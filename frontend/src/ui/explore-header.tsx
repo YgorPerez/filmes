@@ -19,10 +19,16 @@ import {
 } from '@filmes/finder/explore-chrome'
 import { useRouter } from '@tanstack/react-router'
 import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
+import {
+  kindRow,
+  kindStateOf,
+  type KindFields,
+} from '@filmes/finder/kind-choices'
 import { stateWord, type TriState } from '@filmes/finder/filter-cycle'
 import { posterChoices } from '@filmes/finder/poster-size'
 import type { GallerySearch } from '@filmes/finder/filter-query'
 import { GALLERY_PATH, galleryHref } from '#/content/gallery-search'
+import { kindSearch } from '#/content/kinds-address'
 import { ARRIVALS_HREF, releasesHref } from '#/content/paths'
 import { AppLink, Button } from './ds/button'
 import { cx } from './ds/cx'
@@ -291,6 +297,31 @@ export function KindChips({
           {choice.label}
         </ChipLink>
       ))}
+    </nav>
+  )
+}
+
+/** The kinds over a list of its own (#4084), kept in its address: the same
+ * three taps, each leading to the list with the kinds it says. */
+export function ListKindChips<S extends KindFields>({
+  search,
+  hrefOf,
+  go,
+}: {
+  search: S
+  hrefOf: (next: S) => string
+  go?: (next: S) => void
+}) {
+  return (
+    <nav aria-label={EXPLORE_WORDS.kinds} className={GROUP}>
+      <ShelfChips
+        choices={kindRow(kindStateOf(search)).map((choice) => ({
+          ...choice,
+          next: kindSearch(choice.next)(search),
+        }))}
+        hrefOf={hrefOf}
+        go={go}
+      />
     </nav>
   )
 }

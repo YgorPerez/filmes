@@ -10,7 +10,7 @@ import {
   RELEASE_MINIMUMS,
   releasesHref,
   type ReleasesSearch,
-  tmdbFilmUrl,
+  tmdbTitleUrl,
   releasesSearch,
 } from '#/content/paths'
 import type { ShelfFilm } from '#/platform/sessions'
@@ -39,11 +39,19 @@ import {
   ExploreHeader,
   FiltersButton,
   HighlightChips,
-  KindChips,
+  ListKindChips,
   GridRateLink,
 } from './explore-header'
 import { useVisitorSignIn } from './visitor-sign-in'
 import type { Group } from '@filmes/finder/discovery'
+import {
+  GALLERY_KINDS,
+  KIND_WORDS,
+  kindFields,
+  singleKind,
+} from '@filmes/finder/kind-choices'
+import { titleWord } from '@filmes/engine/title-word'
+import { nounOf } from './gallery-query'
 
 // A shelf's own page (#1479): `/prateleiras/<slug>`, where "Ver todos" of a Hoje row leads. Every film the shelf
 // keeps (up to 100), in her taste order (the Recomendação's), as a grid of posters that grows as it scrolls, as the
@@ -178,9 +186,15 @@ const RELEASES = {
   search: 'Buscar pelo título em português ou original',
   placeholder: 'Buscar lançamentos',
   noMatch: 'Nenhum lançamento encontrado. Tente outro título.',
-  sections: { now: 'Nos cinemas', coming: 'Chegando' },
+  sections: {
+    /** With films alone, all of them are in cinemas (#4084). */
+    cinema: 'Nos cinemas',
+    now: 'Já estreou',
+    coming: 'Chegando',
+  },
   empty: {
-    now: 'Nada nos cinemas agora.',
+    cinema: 'Nada nos cinemas agora.',
+    now: 'Nada estreou nas últimas semanas.',
     coming: 'Nada estreando nos próximos meses.',
   },
   /** Ordenar's choices (#1543). */
@@ -208,13 +222,15 @@ const RELEASES = {
   /** With Na minha lista, Já vi or Nota prevista mínima on (#1543). */
   outside: (n: number) =>
     n === 1
-      ? '1 filme fora do Catálogo ficou de fora: não sabemos se você o viu nem a sua Nota prevista.'
-      : `${n} filmes fora do Catálogo ficaram de fora: não sabemos se você os viu nem a sua Nota prevista.`,
+      ? '1 título fora do Catálogo ficou de fora: não sabemos se você o viu nem a sua Nota prevista.'
+      : `${n} títulos fora do Catálogo ficaram de fora: não sabemos se você os viu nem a sua Nota prevista.`,
   /** The filters left nothing. */
   filteredEmpty: 'Nenhum lançamento com esses filtros',
   filteredEmptyHint: 'Tire um filtro ou troque os outros.',
   clearFilters: 'Tirar os filtros',
-  count: (n: number) => (n === 1 ? '1 filme' : `${n} filmes`),
+  count: (n: number, one: string, many: string) =>
+    `${n} ${n === 1 ? one : many}`,
+  kinds: 'Tipo',
   tmdb: 'no TMDB',
   tmdbLabel: (title: string) => `${title} no TMDB`,
   noSourceTitle: 'O TMDB não respondeu',
@@ -413,14 +429,17 @@ function OwnerFilters({
 }
 
 /** How many of the Lançamentos' filters are on: each value of a list, and
- * each of the others; the order is none. */
+ * each of the others; the order is none, nor the kinds, as in Explorar. */
 const releasesOn = (search: ReleasesSearch) =>
   Object.entries(search).flatMap(([name, value]) =>
-    name === 'ordem' ? [] : String(value).split(','),
+    name === 'ordem' || name in NO_KINDS ? [] : String(value).split(','),
   ).length
 
 const countReleases = async (search: ReleasesSearch) =>
   (await readReleases({ data: search }))?.items.length ?? null
+
+/** The address's kinds, which are no filter to count. */
+const NO_KINDS = { tipo: undefined, 'sem-tipo': undefined }
 
 const NO_LISTS = { listOf: () => ({}), groups: () => [] }
 
@@ -431,14 +450,24 @@ function releaseGroups(
   visitor: boolean,
 ): Group[] {
   const words = RELEASES.filters
+  const kinds = {
+    key: 'tipo',
+    exclude: 'sem-tipo',
+    title: RELEASES.kinds,
+    options: GALLERY_KINDS.map((value) => ({
+      value,
+      label: KIND_WORDS[value],
+    })),
+  }
   const genre = {
     key: 'genero',
     title: words.genre,
     many: true,
     options: genres.map((value) => ({ value, label: value })),
   }
-  if (visitor) return [genre]
+  if (visitor) return [kinds, genre]
   return [
+    kinds,
     genre,
     {
       key: 'onde',
@@ -510,17 +539,30 @@ function ReleasesDisplay({
   )
 }
 
-// The Lançamentos page (#641): what is in Brazil's cinemas (released on Today or before) and what is coming, each one
+// The Lançamentos page (#641): what has opened (on Today or before) and what is coming, films and shows (#4084), each one
 // grid of posters in the engine's order: TMDB's popularity, the most popular first (#1971; before, the oldest date
 // first, and a film opening today was the last of 132 posters). `?ordem=data` is the dates' order (#931) and
 // `?ordem=nota` the Nota prevista's. Each card says its date where the year goes, the Brazilian one for the most
-// popular, and the original title under the title when it differs, and the search matches either title.
-// A film the Catálogo has opens its film sheet (#2458) and carries the Dono's Nota prevista in the aisle light; one it does not is a
+// popular, where it opens, and the original title when it differs, and the search matches either title.
+// A title the Catálogo has opens its film sheet (#2458) and carries the Dono's Nota prevista in the aisle light; one it does not is a
 // card with no link and TMDB's credit under it. Redrawn on the design system's poster cards in #992. Over the
 // sections, the filter row of #1543, with the order in Ordenar beside the search (#2942); a line says how many films outside the
 // Catálogo a filter about her left out.
 
-type Section = 'now' | 'coming'
+type Section = keyof typeof RELEASES.sections
+
+/** Whether every release of the query is in the cinemas' lists. */
+const onlyFilms = (search: ReleasesSearch) =>
+  singleKind(search) === 'filme' || search.onde === 'cinema'
+
+const FILMS = { one: 'filme', many: 'filmes' }
+
+/** Where a release opens, as its cover says it: the cinema or the service;
+ * a show TMDB names no service for says what it is. */
+const placeOf = (item: Release) =>
+  item.where === 'cinema'
+    ? RELEASES.filters.cinema
+    : (item.where?.name ?? titleWord(item))
 
 function OutsideCard(props: ComponentProps<typeof FinderCard>) {
   return <FinderCard {...props} sizes={usePosterImage()} />
@@ -533,13 +575,16 @@ function releaseItem(
   first: boolean,
 ) {
   const date = shortDate(item.date, year)
+  const place = placeOf(item)
+  const key = `${item.kind}-${item.tmdbId}`
   if (item.film)
     return (
-      <li key={item.tmdbId}>
+      <li key={key}>
         <GalleryPoster
           film={item.film}
           n={n}
           date={date}
+          place={place}
           originalTitle={item.originalTitle}
         />
       </li>
@@ -554,18 +599,20 @@ function releaseItem(
           poster: item.poster,
         }}
         priority={first}
-        release={{ date, originalTitle: item.originalTitle }}
+        release={{ date, place, originalTitle: item.originalTitle }}
       />
       <span className="sr-only">
-        {[item.title, item.originalTitle, date].filter(Boolean).join(', ')}
+        {[item.title, item.originalTitle, date, place]
+          .filter(Boolean)
+          .join(', ')}
       </span>
     </>
   )
   return (
-    <li key={item.tmdbId} className="flex flex-col">
+    <li key={key} className="flex flex-col">
       {card}
       <AppLink
-        href={tmdbFilmUrl(item.tmdbId)}
+        href={tmdbTitleUrl(item.tmdbId, item.kind)}
         aria-label={RELEASES.tmdbLabel(item.title)}
         className="inline-flex min-h-11 items-center self-start font-ui text-caption text-brand-ink underline underline-offset-4"
       >
@@ -579,8 +626,11 @@ function ReleaseSection({
   section,
   items,
   year,
+  noun,
 }: {
   section: Section
+  /** What the kinds on are called. */
+  noun: { one: string; many: string }
   items: ReleasesPage['items']
   year: number
 }) {
@@ -593,7 +643,7 @@ function ReleaseSection({
         </h2>
         {items.length > 0 && (
           <span className="text-caption text-fg-2 tabular-nums">
-            {RELEASES.count(items.length)}
+            {RELEASES.count(items.length, noun.one, noun.many)}
           </span>
         )}
       </div>
@@ -602,7 +652,7 @@ function ReleaseSection({
       ) : (
         <ul className="poster-grid relative">
           {items.map((item, i) =>
-            releaseItem(item, year, i + 1, section === 'now' && i < 3),
+            releaseItem(item, year, i + 1, section !== 'coming' && i < 3),
           )}
         </ul>
       )}
@@ -626,9 +676,11 @@ function matchesTitle(item: Release, key: string) {
 
 function ReleaseResults({
   page,
+  search,
   query,
 }: {
   page: ReleasesPage
+  search: ReleasesSearch
   query: string
 }) {
   const key = titleKey(query)
@@ -644,13 +696,25 @@ function ReleaseResults({
   const year = Number(page.today.slice(0, 4))
   const now = matches.filter((item) => item.date <= page.today)
   const coming = matches.filter((item) => item.date > page.today)
+  const films = onlyFilms(search)
+  const noun = films ? FILMS : (nounOf(kindFields(search)) ?? FILMS)
   return (
     <>
       {(!key || now.length > 0) && (
-        <ReleaseSection section="now" items={now} year={year} />
+        <ReleaseSection
+          section={films ? 'cinema' : 'now'}
+          items={now}
+          year={year}
+          noun={noun}
+        />
       )}
       {(!key || coming.length > 0) && (
-        <ReleaseSection section="coming" items={coming} year={year} />
+        <ReleaseSection
+          section="coming"
+          items={coming}
+          year={year}
+          noun={noun}
+        />
       )}
     </>
   )
@@ -686,13 +750,13 @@ function ReleasesBody({
       {page.items.length === 0 && filtered(search) ? (
         <FilteredEmpty search={search} go={go} />
       ) : (
-        <ReleaseResults page={page} query={query} />
+        <ReleaseResults page={page} search={search} query={query} />
       )}
     </>
   )
 }
 
-/** No film passed the filters: "Tirar os filtros" keeps the order. */
+/** No title passed the filters: "Tirar os filtros" keeps the order. */
 function FilteredEmpty({
   search,
   go,
@@ -728,9 +792,9 @@ function FilteredEmpty({
 }
 
 /** The Lançamentos as a Destaque of Explorar (#2715): under its header,
- * the box searching their titles, their own Filtros, the kinds leading to the Galeria, the
- * Destaques with Lançamentos on and their filters, Ordenar beside the box; then Nos
- * cinemas and Chegando. */
+ * the box searching their titles, their own Filtros, the kinds over them (#4084), the
+ * Destaques with Lançamentos on and their filters, Ordenar beside the box; then what
+ * has opened and what is coming. */
 export function Releases({
   page,
   search = {},
@@ -746,7 +810,7 @@ export function Releases({
   arrivals?: boolean
 }) {
   const [query, setQuery] = useState('')
-  // A visitor (#2062) has the genres and the order alone.
+  // A visitor (#2062) has the kinds, the genres and the order alone.
   const visitor = useVisitorSignIn() !== null
   return (
     <>
@@ -791,7 +855,13 @@ export function Releases({
             }
             rate={<GridRateLink />}
             row={{
-              kinds: <KindChips none />,
+              kinds: (
+                <ListKindChips
+                  search={search}
+                  hrefOf={releasesHref}
+                  go={onSearch}
+                />
+              ),
               highlights: (
                 <HighlightChips current="lancamentos" arrivals={arrivals} />
               ),

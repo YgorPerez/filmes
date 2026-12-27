@@ -43,7 +43,7 @@ import {
   engineError,
   type EngineError,
 } from '../runtime/EngineError.ts'
-import { Run, cachedRead } from '../runtime/Run.ts'
+import { Run, cachedRead, sharedRead } from '../runtime/Run.ts'
 import {
   DDD_ATTRIBUTION,
   DDD_NAME,
@@ -59,17 +59,24 @@ import {
   list,
   ON_DEMAND_CONCURRENCY,
   JUSTWATCH_ATTRIBUTION,
+  type WatchProvider,
   type WatchProviders,
 } from '../sources/Source.ts'
 import { resolvePerson } from '../people/people.ts'
-import { catalogFilm, type Candidate } from '../recommendation/candidates.ts'
+import { catalogFilms, type Candidate } from '../recommendation/candidates.ts'
 import { timedPart, type EngineServices } from '../runtime/Engine.ts'
-import { passesServices, withAliases } from './list-filters.ts'
+import { FILTER_KINDS, passesServices, withAliases } from './list-filters.ts'
+import { keepsKind, type KindSides } from './title-word.ts'
 import { searchKey } from './title.ts'
 import { allowedTitles } from '../households/child-limit.ts'
 import { CLASSIND_BADGES, type ClassIndRating } from './credits.ts'
 import { joinCatalog, type TitleToAdd } from './additions.ts'
-import { showPremieres } from './show-premieres.ts'
+import {
+  isListedAnime,
+  type ShowPremiere,
+  showPremieres,
+  TMDB_SHOW_GENRES,
+} from './show-premieres.ts'
 import {
   posterUrl,
   Tmdb,
@@ -1068,6 +1075,9 @@ export const contentNotes = (
 // has carries its tconst and, for a viewer, her Nota prevista; one it does not still shows, with TMDB's title,
 // poster and date. No Evidence, no Fato. Without TMDB, the list is empty and the request warns.
 //
+// The show premieres are Lançamentos too (#4084), each release with its `kind`. The window is read once a day
+// (`foundReleases`), whatever is asked of it: the kinds, the filters, the order and the viewer cut that one list.
+//
 // The filters (#1543) combine with AND: Gênero (TMDB's genres of each release, any of them), Onde assistir (in
 // cinemas now, or offered in Brazil by one of the services by subscription, free or with ads), Na minha lista, Já
 // vi and a minimum Nota prevista. The last three are about the viewer and the Catálogo: with any of them on, a film
@@ -1090,7 +1100,7 @@ const RELEASES_BR_DATES = 60
 export const RELEASE_MIN_PREDICTED = [6, 7, 8] as const
 
 /** TMDB's movie genres, in Portuguese (TMDB's own pt-BR names). */
-export const TMDB_GENRES: Readonly<Record<number, string>> = {
+const TMDB_GENRES: Readonly<Record<number, string>> = {
   28: 'Ação',
   12: 'Aventura',
   16: 'Animação',
@@ -1112,6 +1122,15 @@ export const TMDB_GENRES: Readonly<Record<number, string>> = {
   37: 'Faroeste',
 }
 
+/** The genres of the Lançamentos: the films' and the shows', under one name
+ * each (#4084). */
+export const RELEASE_GENRES: ReadonlyArray<string> = [
+  ...new Set([
+    ...Object.values(TMDB_GENRES),
+    ...Object.values(TMDB_SHOW_GENRES).flat(),
+  ]),
+]
+
 export interface ReleasesRequest {
   /** The Pessoa whose Nota prevista the Catálogo's films carry, and whom
    * `onWatchlist`, `seen` and `minPredicted` are about. */
@@ -1122,13 +1141,16 @@ export interface ReleasesRequest {
   /** By TMDB's popularity (the default, #1971), by date, or by the safe
    * score of her Nota prevista (#1702), highest first. */
   readonly sort?: ReleaseSort
-  /** Genres, as `TMDB_GENRES` names them: a release of any of them. */
+  /** Films, shows and anime, as Explorar combines them (#4084); all of them
+   * without it. */
+  readonly kinds?: KindSides
+  /** Genres, as `RELEASE_GENRES` names them: a release of any of them. */
   readonly genres?: ReadonlyArray<string>
-  /** Where to watch it: `cinema` (released on `Today` or before) or a
+  /** Where to watch it: `cinema` (a film out on `Today` or before) or a
    * TMDB provider id offering it in Brazil by subscription, free or with
    * ads; any of them. */
   readonly where?: ReadonlyArray<'cinema' | number>
-  /** Only the films on her current Watchlist she has not seen. */
+  /** Only the titles on her current Watchlist she has not seen. */
   readonly onWatchlist?: boolean
   /** Only the films she has a Já visto of, or only the others. */
   readonly seen?: 'seen' | 'unseen'
@@ -1139,22 +1161,32 @@ export interface ReleasesRequest {
   readonly maxAgeRating?: ClassIndRating
 }
 
-/** One Lançamento. `kind` is `cinema` for TMDB's lists; `digital` comes
- * with the BR digital release date of #563's extras. */
+/** What a Lançamento is: a film, or a show whose first season opens
+ * (`ShowPremiere`). */
+export type ReleaseKind = 'film' | 'show'
+
+/** One Lançamento. */
 export interface Release {
+  /** TMDB numbers films and shows apart: it names a release only with its
+   * `kind`. */
   readonly tmdbId: number
-  /** The tconst, when the Catálogo has the film. */
+  /** The tconst, when the Catálogo has the title. */
   readonly filmId: string | null
+  readonly kind: ReleaseKind
+  /** Only on an anime, which is a film or a show too. */
+  readonly anime?: true
+  /** Where it opens: the cinemas for a film; for a show, the first service
+   * that offers it in Brazil, or null when TMDB names none. */
+  readonly where: 'cinema' | WatchProvider | null
   readonly title: string
   /** TMDB's original title when it is not the same words as `title`
    * (#1971), else `null`. */
   readonly originalTitle: string | null
   /** TMDB's popularity, 0 when the list gives none. */
   readonly popularity: number
-  /** `YYYY-MM-DD`: the Brazilian theatrical date for the most popular,
-   * else the list's. */
+  /** `YYYY-MM-DD`: a film's Brazilian theatrical date for the most popular,
+   * else the list's; a show's is TMDB's, which has none per country. */
   readonly date: string
-  readonly kind: 'cinema' | 'digital'
   readonly poster: string | null
   /** The viewer's Nota prevista, from 1 to 10. */
   readonly predicted: number | null
@@ -1170,8 +1202,8 @@ export interface Release {
 export interface Releases {
   readonly items: ReadonlyArray<Release>
   readonly warnings: ReadonlyArray<string>
-  /** The genres of the window's releases, before the filters, in
-   * alphabetical order: the Gênero filter's choices. */
+  /** The genres of the window's releases of the kinds asked for, before the
+   * other filters, in alphabetical order: the Gênero filter's choices. */
   readonly genres: ReadonlyArray<string>
   /** With Na minha lista, Já vi or Nota prevista mínima on: how many
    * releases outside the Catálogo dropped out for it. */
@@ -1202,7 +1234,10 @@ const windowOf = (request: ReleasesRequest, today: string) => {
   }
 }
 
+/** A release as the lists give it, before what the viewer's data says. */
 interface Listed {
+  readonly kind: ReleaseKind
+  readonly anime: boolean
   readonly tmdbId: number
   readonly title: string
   readonly originalTitle: string | null
@@ -1210,7 +1245,12 @@ interface Listed {
   readonly date: string
   readonly poster: string | null
   readonly genres: ReadonlyArray<string>
+  readonly where: Release['where']
 }
+
+/** The original title, when it is not the same words as `title` (#1971). */
+const otherWords = (original: string, title: string) =>
+  original === '' || searchKey(original) === searchKey(title) ? null : original
 
 const genresOf = (film: unknown) =>
   list(field(film, 'genre_ids')).flatMap((id) => {
@@ -1227,18 +1267,37 @@ const listed = (film: unknown): Listed | undefined => {
   const original = jsonText(field(film, 'original_title'))
   const popularity = Number(field(film, 'popularity'))
   return {
+    kind: 'film',
+    anime: isListedAnime(film),
+    where: 'cinema',
     tmdbId: id as number,
     title,
-    originalTitle:
-      original === '' || searchKey(original) === searchKey(title)
-        ? null
-        : original,
+    originalTitle: otherWords(original, title),
     popularity: Number.isFinite(popularity) ? popularity : 0,
     date,
     poster: posterUrl(field(film, 'poster_path')),
     genres: genresOf(film),
   }
 }
+
+/** The kinds of offer, the one a cover says first. */
+const OFFER_ORDER = ['flatrate', 'free', 'ads', 'rent', 'buy'] as const
+
+const firstService = (offers: WatchProviders | null): WatchProvider | null =>
+  OFFER_ORDER.flatMap((kind) => offers?.[kind] ?? [])[0] ?? null
+
+const listedShow = (show: ShowPremiere): Listed => ({
+  kind: 'show',
+  anime: show.anime,
+  where: firstService(show.offers),
+  tmdbId: show.tmdbId,
+  title: show.title,
+  originalTitle: otherWords(show.originalTitle, show.title),
+  popularity: show.popularity,
+  date: show.date,
+  poster: show.poster,
+  genres: show.genres,
+})
 
 /** By popularity, the most popular first; then by date and TMDB id. */
 const byPopularity = (a: Listed, b: Listed) =>
@@ -1248,6 +1307,11 @@ const byPopularity = (a: Listed, b: Listed) =>
 
 const byDate = (a: Listed, b: Listed) =>
   a.date.localeCompare(b.date) || a.tmdbId - b.tmdbId
+
+const within =
+  ({ from, to }: ReturnType<typeof releaseWindow>) =>
+  ({ date }: Listed) =>
+    date >= from && date <= to
 
 /** Both lists' films, each once, the most popular with their Brazilian
  * date (#1971). */
@@ -1274,20 +1338,6 @@ const listedFilms = Effect.gen(function* () {
   for (const film of dated) byId.set(film.tmdbId, film)
   return [...byId.values()]
 })
-
-/** Both lists' films in the window, each once, in the request's order
- * (by Nota prevista starts from the date order). */
-const listedIn = (
-  window: { from: string; to: string },
-  sort: ReleaseSort | undefined,
-) =>
-  Effect.map(listedFilms, (films) =>
-    films
-      .filter((film) => film.date >= window.from && film.date <= window.to)
-      .sort(
-        sort === undefined || sort === 'popularity' ? byPopularity : byDate,
-      ),
-  )
 
 /** The tconst TMDB gives each listed film, by TMDB id; one without stays
  * out. */
@@ -1332,19 +1382,84 @@ const toAdd = (
         ]
   })
 
-/** The Catálogo's film for each listed one, by TMDB id. */
-const releasesInCatalog = (
-  db: Connection,
-  tconsts: ReadonlyMap<number, string>,
-) =>
-  Effect.gen(function* () {
-    const out = new Map<number, Candidate>()
-    for (const [id, tconst] of tconsts) {
-      const candidate = yield* catalogFilm(db, db.releases().shown(tconst))
-      if (candidate !== undefined) out.set(id, candidate)
+/** A listed release with the Catálogo's title of it and a show's offers. */
+interface FoundRelease extends Listed {
+  readonly inCatalog: Candidate | undefined
+  readonly offers: WatchProviders | null
+}
+
+/** The Catálogo's title of each tconst; one the IMDb lists twice gives the
+ * entry shown. */
+const releasesInCatalog = (tconsts: ReadonlyArray<string>) =>
+  Effect.flatMap(Sqlite, (sqlite) =>
+    sqlite.read((db) =>
+      Effect.gen(function* () {
+        const { shown } = db.releases()
+        const titles = yield* catalogFilms(db, tconsts.map(shown))
+        return (tconst: string | undefined) =>
+          tconst === undefined ? undefined : titles.get(shown(tconst))
+      }),
+    ),
+  )
+
+/** Reads the window from TMDB: the films, then the shows, those the Catálogo
+ * lacks joining it. `failure` says a source did not answer. */
+const readWindow = Effect.gen(function* () {
+  const run = yield* Run
+  const before = yield* run.failedSources
+  const window = releaseWindow(run.today)
+  const films = (yield* listedFilms).filter(within(window))
+  const tconsts = yield* releaseTconsts(films)
+  yield* joinCatalog(toAdd(films, tconsts))
+  const shows = yield* showPremieres(window)
+  const listed = [
+    ...films.map((film) => ({
+      ...film,
+      tconst: tconsts.get(film.tmdbId),
+      offers: null,
+    })),
+    ...shows.map((show) => ({
+      ...listedShow(show),
+      tconst: show.tconst ?? undefined,
+      offers: show.offers,
+    })),
+  ]
+  const titleOf = yield* releasesInCatalog(
+    listed.flatMap(({ tconst }) => tconst ?? []),
+  )
+  // TMDB may have one work as a film and as a show: the film stays.
+  const taken = new Set<string>()
+  const found = listed.flatMap(({ tconst, ...release }): FoundRelease[] => {
+    const inCatalog = titleOf(tconst)
+    if (inCatalog !== undefined) {
+      if (taken.has(inCatalog.id)) return []
+      taken.add(inCatalog.id)
     }
-    return out
+    return [{ ...release, inCatalog }]
   })
+  const failed = (yield* run.failedSources) > before
+  return {
+    found,
+    warnings: yield* run.warnings,
+    failure: failed ? yield* run.failure : undefined,
+  }
+})
+
+/** The whole window, read once a day for every order, filter and viewer
+ * (#4084): those who ask together wait for one read, and a filter asks
+ * neither TMDB nor its cache again. One a source failed is not kept. */
+const foundReleases = Effect.gen(function* () {
+  const window = yield* sharedRead('releases-window', null, readWindow, {
+    scope: { catalog: true },
+    perViewer: false,
+    clone: false,
+  })
+  // Who waited for another's read did not see it fail: her answer is not kept
+  // either.
+  if (window.failure !== undefined)
+    yield* (yield* Run).disableSource('tmdb-releases', window.failure)
+  return window
+})
 
 /** By the safe score of the Nota prevista (#1702), the highest first;
  * a film with none last. */
@@ -1360,7 +1475,17 @@ const asksCatalog = (request: ReleasesRequest) =>
 
 const checkFilters = (request: ReleasesRequest) =>
   Effect.gen(function* () {
-    const genres = Object.values(TMDB_GENRES)
+    const genres = RELEASE_GENRES
+    if (
+      [
+        ...(request.kinds?.include ?? []),
+        ...(request.kinds?.exclude ?? []),
+      ].some((kind) => !FILTER_KINDS.includes(kind))
+    )
+      return yield* engineError(
+        'invalid_usage',
+        `cada tipo é um de: ${FILTER_KINDS.join(', ')}`,
+      )
     if (request.genres?.some((genre) => !genres.includes(genre)))
       return yield* engineError(
         'invalid_usage',
@@ -1429,21 +1554,23 @@ const marksOf = (db: Connection, viewer: string, ids: ReadonlyArray<string>) =>
     }
   })
 
-/** Whether a release passes the Onde assistir filter: in cinemas now, or
- * on one of the services. */
+/** Whether a release passes the Onde assistir filter: a film in cinemas now,
+ * or a title on one of the services. */
 const passesWhere = (
-  item: Release,
+  { item, offers }: Pick<FoundRelease, 'offers'> & { readonly item: Release },
   today: string,
   where: ReleasesRequest['where'],
 ) =>
   Effect.gen(function* () {
     if (where === undefined || where.length === 0) return true
-    if (where.includes('cinema') && item.date <= today) return true
+    const inCinema = item.where === 'cinema'
+    if (inCinema && where.includes('cinema') && item.date <= today) return true
     const services = where.filter((w): w is number => w !== 'cinema')
     if (services.length === 0) return false
-    const offers = yield* (yield* Tmdb).releaseWatchProviders(item.tmdbId)
     return passesServices(
-      offers,
+      inCinema
+        ? yield* (yield* Tmdb).releaseWatchProviders(item.tmdbId)
+        : offers,
       yield* withAliases({ include: new Set(services), exclude: null }),
     )
   })
@@ -1472,6 +1599,53 @@ const passesMarks = (
   )
 }
 
+/** A release as the answer gives it, with the viewer's Nota prevista. */
+const releaseOf = (
+  { inCatalog, offers: _offers, anime, ...listed }: FoundRelease,
+  predicted: ReadonlyMap<string, Predicted>,
+): Release => {
+  const prediction =
+    inCatalog === undefined ? undefined : predicted.get(inCatalog.id)
+  return {
+    ...listed,
+    ...((anime || inCatalog?.anime) && { anime: true }),
+    // The page and the sheet it opens go by the Catálogo's.
+    kind: inCatalog?.kind ?? listed.kind,
+    filmId: inCatalog?.id ?? null,
+    predicted: prediction?.value ?? null,
+    confidence: prediction?.confidence ?? null,
+    safe: prediction?.safe ?? null,
+  }
+}
+
+/** What the viewer's data says of the titles: her Notas previstas and, for
+ * the filters that need them, her marks. A visitor's reads nothing. */
+const aboutViewer = (
+  viewer: string | undefined,
+  request: ReleasesRequest,
+  titles: ReadonlyArray<Candidate>,
+) =>
+  Effect.gen(function* () {
+    if (viewer === undefined)
+      return { predicted: new Map<string, Predicted>(), marks: null }
+    // Her stored set when it is fresh (#1703), else computed here.
+    const stored = yield* freshPredictions(viewer)
+    return yield* (yield* Sqlite).read((db) =>
+      Effect.all({
+        predicted: stored
+          ? Effect.succeed(stored.films)
+          : predictedFor(db, viewer, titles),
+        marks: asksCatalog(request)
+          ? marksOf(
+              db,
+              viewer,
+              titles.map((title) => title.id),
+            )
+          : Effect.succeed(null),
+      }),
+    )
+  })
+
 /** The Lançamentos in the window, by popularity, by date or by the viewer's
  * Nota prevista (a stable sort: a tie, or no Nota prevista, keeps the date
  * order), with the filters. */
@@ -1481,66 +1655,44 @@ const computeReleases = (
 ): Effect.Effect<Releases, EngineError | SqliteError, EngineServices | Run> =>
   Effect.gen(function* () {
     const run = yield* Run
-    const films = yield* listedIn(windowOf(request, run.today), request.sort)
-    const tconsts = yield* releaseTconsts(films)
-    yield* joinCatalog(toAdd(films, tconsts))
-    yield* showPremieres(releaseWindow(run.today))
-    // Her stored set when it is fresh (#1703), else computed here.
-    const stored =
-      viewer === undefined ? undefined : yield* freshPredictions(viewer)
-    const { items, marks } = yield* (yield* Sqlite).read((db) =>
-      Effect.gen(function* () {
-        const catalog = yield* releasesInCatalog(db, tconsts)
-        const predicted: ReadonlyMap<string, Predicted> =
-          viewer === undefined
-            ? new Map()
-            : (stored?.films ??
-              (yield* predictedFor(db, viewer, [...catalog.values()])))
-        const all = films.map((film): Release => {
-          const filmId = catalog.get(film.tmdbId)?.id ?? null
-          const prediction = filmId === null ? undefined : predicted.get(filmId)
-          return {
-            ...film,
-            filmId,
-            kind: 'cinema',
-            predicted: prediction?.value ?? null,
-            confidence: prediction?.confidence ?? null,
-            safe: prediction?.safe ?? null,
-          }
-        })
-        const marks =
-          viewer === undefined || !asksCatalog(request)
-            ? null
-            : yield* marksOf(
-                db,
-                viewer,
-                [...catalog.values()].map((film) => film.id),
-              )
-        return { items: all, marks }
-      }),
+    const { found, warnings } = yield* foundReleases
+    const listed = found
+      .filter(within(windowOf(request, run.today)))
+      .sort(
+        request.sort === undefined || request.sort === 'popularity'
+          ? byPopularity
+          : byDate,
+      )
+    const { predicted, marks } = yield* aboutViewer(
+      viewer,
+      request,
+      listed.flatMap(({ inCatalog }) => inCatalog ?? []),
     )
-    const genres = [...new Set(items.flatMap((item) => item.genres))].sort(
-      (a, b) => a.localeCompare(b, 'pt'),
-    )
+    const ofKinds = listed
+      .map((release) => ({
+        item: releaseOf(release, predicted),
+        offers: release.offers,
+      }))
+      .filter(({ item }) => keepsKind(item, request.kinds ?? {}))
+    const genres = [
+      ...new Set(ofKinds.flatMap(({ item }) => item.genres)),
+    ].sort((a, b) => a.localeCompare(b, 'pt'))
     const asked = request.genres ?? []
-    const byGenre = items.filter(
-      (item) =>
-        asked.length === 0 || item.genres.some((g) => asked.includes(g)),
-    )
-    const placed = yield* Effect.filter(
-      byGenre,
-      (item) => passesWhere(item, run.today, request.where),
-      {
-        concurrency: ON_DEMAND_CONCURRENCY,
-      },
-    )
+    const placed = (yield* Effect.filter(
+      ofKinds.filter(
+        ({ item }) =>
+          asked.length === 0 || item.genres.some((g) => asked.includes(g)),
+      ),
+      (release) => passesWhere(release, run.today, request.where),
+      { concurrency: ON_DEMAND_CONCURRENCY },
+    )).map(({ item }) => item)
     const kept =
       marks === null
         ? placed
         : placed.filter((item) => passesMarks(item, request, marks))
     return {
       items: request.sort === 'predicted' ? kept.toSorted(byPredicted) : kept,
-      warnings: yield* run.warnings,
+      warnings: [...new Set([...warnings, ...(yield* run.warnings)])],
       genres,
       ...(marks !== null && {
         outside: placed.filter((item) => item.filmId === null).length,
@@ -1549,7 +1701,7 @@ const computeReleases = (
   })
 
 /** The Lançamentos, from the cache of results for the day when the data
- * did not change (#890). A list that warned is never kept. */
+ * did not change (#890). A list TMDB failed is never kept. */
 export const releases = (
   request: ReleasesRequest,
 ): Effect.Effect<Releases, EngineError | SqliteError, EngineServices | Run> =>

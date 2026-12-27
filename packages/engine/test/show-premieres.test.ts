@@ -340,7 +340,8 @@ describe('TMDB out for the shows', () => {
 
   test('the films are as they were, the log has the reason, and the next read tries again', async () => {
     const fixture = useFixture()
-    const whole = await fixture.ok(releases({}), RECORDED)
+    const films = releases({ kinds: { include: ['film'] } })
+    const whole = await fixture.ok(films, RECORDED)
     const other = useFixture()
     const recordings = recordingsCopy(other)
     recordFailure(recordings, 'tmdb', 'estreias-tv-servicos-BR', {
@@ -351,7 +352,8 @@ describe('TMDB out for the shows', () => {
 
     const listed = await other.ok(releases({}), vars)
 
-    expect(listed).toEqual(whole)
+    expect(listed.items).toEqual(whole.items)
+    expect(listed.warnings).toEqual([])
     expect(log.mock.calls.flat().join('\n')).toContain('HTTP 503')
     expect(await addedShows(other, vars)).toEqual([])
   })

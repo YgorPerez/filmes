@@ -736,10 +736,10 @@ function profileList(
   }
 }
 
-/** The home's Lançamentos (#1953): the ones the Catálogo has, so each
+/** The home's Lançamentos (#1953): the films, the ones the Catálogo has, so each
  * opens and plays like any other card. A source that fails leaves the row
  * empty, never the home. */
-const homeReleases = releases({}).pipe(
+const homeReleases = releases({ kinds: { include: ['film'] } }).pipe(
   Effect.map(({ items }) =>
     items.flatMap<ReturnType<typeof card>>((item) =>
       item.filmId === null
