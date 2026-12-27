@@ -302,22 +302,35 @@ export const episodeHistory = (person: string) =>
     const db = yield* Sqlite
     return yield* db.read(
       Effect.fnUntraced(function* (connection: Connection) {
+        // Ratings without a watch stay visible here, outside episodios_vistos and progress.
+        const ratingsOnly = (yield* readHistory(person)).filter(
+          (line) => line.ratingOnly,
+        )
         const rows = yield* connection.all(
-          `SELECT v.serie_id, v.episodio_id, v.data, v.sem_data, v.fonte, v.nota,
+          `WITH marks AS (
+             SELECT serie_id, episodio_id, data, sem_data, fonte, nota FROM episodios_vistos WHERE pessoa = ?
+             UNION ALL
+             SELECT shown_title(value ->> 'show'), value ->> 'episode', value ->> 'date', 1,
+                    value ->> 'source', value ->> 'rating' FROM json_each(?)
+           )
+           SELECT v.serie_id, v.episodio_id, v.data, v.sem_data, v.fonte, v.nota,
                   e.temporada, e.numero, ${episodeNameSql('e')} AS episode_title, ${titlesSql('f', 'title')}
-           FROM episodios_vistos v
+           FROM marks v
            LEFT JOIN episodios e ON e.id = v.episodio_id
            LEFT JOIN filmes f ON f.id = v.serie_id
-           WHERE v.pessoa = ? ORDER BY title, v.serie_id, e.temporada, e.numero, v.episodio_id`,
+           ORDER BY title, v.serie_id, e.temporada, e.numero, v.episodio_id`,
           person,
+          JSON.stringify(ratingsOnly),
         )
         // Keep the latest rating per series, preferring an explicit Nota.
         const ratings = yield* connection.all(
           `SELECT filme_id, fato_id, nota FROM notas
-           WHERE pessoa = ? AND filme_id IN (SELECT serie_id FROM episodios_vistos WHERE pessoa = ?)
+           WHERE pessoa = ? AND filme_id IN (SELECT value FROM json_each(?))
            ORDER BY fato_id LIKE 'notas_de_episodios:%' DESC, data, fato_id`,
           person,
-          person,
+          JSON.stringify([
+            ...new Set(rows.map((row) => text(row, 'serie_id'))),
+          ]),
         )
         return groupEpisodeHistory(rows, ratings)
       }),
@@ -598,14 +611,15 @@ function addMarks(
   for (const e of episodes) {
     const at = held.at(e.episode)
     let line: WatchedEpisode
-    if (at === undefined) {
+    if (at === undefined || lines[at]!.ratingOnly) {
       line = {
         ...entry,
-        rating,
+        rating: rating ?? (at === undefined ? null : lines[at]!.rating),
         episode: e.episode,
         episodeLabel: labelOfEpisode(e),
       }
-      held.add(line)
+      if (at === undefined) held.add(line)
+      else lines[at] = line
       marked.push(e)
       history.push(line)
     } else {

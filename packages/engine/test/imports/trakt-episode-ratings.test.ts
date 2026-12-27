@@ -6,6 +6,8 @@ import {
   episodeHistory,
   makeEngine,
   markEpisodes,
+  progress,
+  reloadData,
   syncService,
   syncServices,
   type Outcome,
@@ -247,3 +249,81 @@ test('a Finder rating survives removing just its watch on Trakt', async ({
   )
   expect(trakt.written).toHaveLength(sent)
 })
+
+test('Finder can mark an undated watch again after Trakt removed it but kept the rating', async ({
+  onTestFinished,
+}) => {
+  const { engine, trakt, sync, history } = useTrakt()
+  onTestFinished(() => engine.dispose())
+  const clock = vi
+    .spyOn(Date, 'now')
+    .mockReturnValue(Date.parse('2026-11-20T15:00:00Z'))
+  onTestFinished(() => clock.mockRestore())
+  const mark = () =>
+    ok(engine.run(markEpisodes({ person, show, episodes: [episode] })))
+  await ok(
+    engine.run(markEpisodes({ person, show, episodes: [episode], rating: 8 })),
+  )
+  await sync()
+  await sync()
+  expect((await mark()).already).toHaveLength(1)
+  const watching = async () =>
+    (await ok(engine.run(progress({ person })))).shows.some(
+      (row) => row.show === show,
+    )
+  expect(await watching()).toBe(true)
+  const sent = trakt.written.length
+  clock.mockReturnValue(Date.parse('2026-11-21T15:00:00Z'))
+  trakt.does(person, { change: 'unwatched', title })
+  await sync()
+  await sync()
+  expect(trakt.written).toHaveLength(sent)
+  await ok(engine.run(reloadData))
+  expect(await watching()).toBe(false)
+  expect(await history()).toContainEqual(
+    expect.objectContaining({ episode, rating: 8, date: null }),
+  )
+  clock.mockReturnValue(Date.parse('2026-11-22T15:00:00Z'))
+  expect((await mark()).marked).toHaveLength(1)
+  expect(await watching()).toBe(true)
+  expect((await mark()).already).toHaveLength(1)
+  await sync()
+  await sync()
+  expect(await history()).toContainEqual(
+    expect.objectContaining({ episode, rating: 8, date: null }),
+  )
+  expect(trakt.written.slice(sent)).toEqual([
+    { person, changes: [{ change: 'watched', title, at: null }] },
+  ])
+})
+
+test.each([true, false])(
+  'an imported watch and a separate Trakt rating both survive (rating first: %s)',
+  async (ratingFirst) => {
+    const other = new FakeService({ id: 'simkl' }).connect(person)
+    const { engine, trakt, history } = useTrakt(other)
+    try {
+      trakt.does(person, { change: 'rated', title, rating: 7, at })
+      other.does(person, {
+        change: 'watched',
+        title: { kind: 'episode', ids: { imdb: show }, season: 1, number: 1 },
+        at,
+      })
+      const rating = () =>
+        ok(engine.run(syncService({ person, service: 'trakt', asked: true })))
+      const watch = () =>
+        ok(engine.run(syncService({ person, service: 'simkl', asked: true })))
+      await (ratingFirst ? rating() : watch())
+      await (ratingFirst ? watch() : rating())
+      await ok(engine.run(reloadData))
+      expect(await history()).toContainEqual(
+        expect.objectContaining({ episode, rating: 7, date: '2026-11-01' }),
+      )
+      expect((await ok(engine.run(progress({ person })))).shows).toContainEqual(
+        expect.objectContaining({ show }),
+      )
+    } finally {
+      await engine.dispose()
+    }
+  },
+)

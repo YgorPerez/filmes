@@ -122,27 +122,17 @@ const local = Effect.fnUntraced(function* (
     const kind = kinds.get(id)
     if (kind) add({ id, kind, field: 'state', value: 'planned', at: line.date })
   }
-  // An undated history line can represent a rating alone. Consult its
-  // source only when we encounter such a line, once per service.
-  const sources = Object.entries(SERVICE_NAMES)
-  const ratingsOnly = new Map<string, Set<string>>()
   for (const line of yield* readHistory(person.slug)) {
-    const source = sources.find(([, name]) =>
-      line.source.startsWith(name + ' de '),
-    )?.[0]
-    if (ownOnly && source) continue
+    if (
+      ownOnly &&
+      Object.values(SERVICE_NAMES).some((name) =>
+        line.source.startsWith(name + ' de '),
+      )
+    )
+      continue
     const id = shownEpisode(line.episode)
     const at = line.undated ? null : line.date
-    if (line.undated && source && !ratingsOnly.has(source)) {
-      const ratings = new Set<string>()
-      for (const entry of yield* readServiceList(person.slug, source))
-        for (const watch of entry.watched)
-          if (watch.ratingOnly)
-            for (const episode of watch.episodes ?? [])
-              ratings.add(shownEpisode(episode))
-      ratingsOnly.set(source, ratings)
-    }
-    if (!line.undated || !source || !ratingsOnly.get(source)?.has(id))
+    if (!line.ratingOnly)
       add({ id, kind: 'episode', field: 'watched', value: 'watched', at })
     if (line.rating !== null)
       add({
@@ -414,16 +404,25 @@ const applyLocal = Effect.fnUntraced(function* (
     // A watch and a rating share a history line, but are removed independently.
     if (watch?.value === null) {
       if (rating === null) return []
-      if (!line.undated) return [{ ...line, rating, undated: true }]
+      if (!line.ratingOnly)
+        return [{ ...line, rating, undated: true, ratingOnly: true }]
     }
     // The rating may belong to the Finder even when the restored watch came from elsewhere.
     if (
       line.undated &&
       watch?.value === 'watched' &&
       watch.origin !== 'finder' &&
-      watch.at
+      (line.ratingOnly || watch.at)
     )
-      return [{ ...line, rating, date: dayOf(watch.at)!, undated: false }]
+      return [
+        {
+          ...line,
+          rating,
+          date: dayOf(watch.at) ?? line.date,
+          undated: watch.at === null,
+          ratingOnly: false,
+        },
+      ]
     return line.rating === rating ? [line] : [{ ...line, rating }]
   })
   if (

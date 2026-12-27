@@ -259,6 +259,27 @@ describe('collection', () => {
     ])
   })
 
+  test('a household mark adds a watch to a rating alone, and undo keeps the rating', async () => {
+    const f = useFixture()
+    const episode = 'tt9050711'
+    f.docs.write(
+      'episodes/teo.md',
+      '- 2026-11-01 · Finder TV · Vila Serena (tt9050701) · T1E1 (tt9050711) · só nota · nota 8\n',
+    )
+    await asBruno(
+      f,
+      markHouseholdEpisodes({ ...casa, show: VILA, upTo: episode }),
+    )
+    expect(await nextOf(f, 'teo')).toBe('T1E2')
+    expect(f.docs.read('episodes/teo.md')).toContain('nota 8')
+    await asBruno(
+      f,
+      unmarkHouseholdEpisodes({ ...casa, show: VILA, episodes: [episode] }),
+    )
+    expect(await nextOf(f, 'teo')).toBeUndefined()
+    expect(f.docs.read('episodes/teo.md')).toContain('só nota · nota 8')
+  })
+
   test('marking "pela Casa" marks every member, and the undo takes it back', async () => {
     const f = useFixture()
     await f.ok(

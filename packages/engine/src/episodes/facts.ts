@@ -34,6 +34,8 @@ export interface WatchedEpisode {
   /** When she watched it; the day it was marked when `undated`. */
   readonly date: string
   readonly undated: boolean
+  /** A Nota without a watch, distinct from a real watch with an unknown date. */
+  readonly ratingOnly?: boolean
   readonly source: string
   /** The Série de TV (tt...). */
   readonly show: string
@@ -48,7 +50,7 @@ export interface WatchedEpisode {
 const LINE = new RegExp(
   '^- (?<date>[0-9]{4}-[0-9]{2}-[0-9]{2}) · (?<source>.+?) · (?<showLabel>.+?) \\((?<show>tt[0-9]+)\\)' +
     ' · (?<episodeLabel>.+?) \\((?<episode>tt[0-9]+)\\)' +
-    '(?<undated> · sem data)?(?: · nota (?<rating>[0-9]+(?:,[0-9]+)?))?$',
+    '(?<undated> · sem data)?(?<ratingOnly> · só nota)?(?: · nota (?<rating>[0-9]+(?:,[0-9]+)?))?$',
   'u',
 )
 
@@ -62,7 +64,8 @@ const episodeLine = (e: WatchedEpisode): string => {
     `${clean(e.showLabel)} (${e.show})`,
     `${clean(e.episodeLabel)} (${e.episode})`,
   ]
-  if (e.undated) fields.push('sem data')
+  if (e.ratingOnly) fields.push('só nota')
+  else if (e.undated) fields.push('sem data')
   if (e.rating !== null)
     fields.push(`nota ${String(e.rating).replace('.', ',')}`)
   return `- ${fields.join(' · ')}`
@@ -83,7 +86,8 @@ const parseLine = (
     )
   return Effect.succeed({
     date: g.date!,
-    undated: g.undated !== undefined,
+    undated: g.undated !== undefined || g.ratingOnly !== undefined,
+    ...(g.ratingOnly !== undefined && { ratingOnly: true }),
     source: g.source!,
     show: g.show!,
     showLabel: g.showLabel!,
@@ -262,7 +266,11 @@ export const syncEpisodes = Effect.fnUntraced(function* (
 ) {
   const history = yield* readHistory(slug)
   yield* db.run('DELETE FROM episodios_vistos WHERE pessoa = ?', slug)
-  yield* insertWatched(db, slug, history)
+  yield* insertWatched(
+    db,
+    slug,
+    history.filter((line) => !line.ratingOnly),
+  )
   yield* refreshDerived(db, slug, history)
 })
 
@@ -290,8 +298,12 @@ export const saveHistory = Effect.fnUntraced(function* (
   lines: readonly WatchedEpisode[],
   imported?: ImportedAt,
 ) {
-  const had = new Set((yield* readHistory(slug)).map((e) => e.episode))
-  const added = lines.filter((e) => !had.has(e.episode))
+  const had = new Set(
+    (yield* readHistory(slug))
+      .filter((e) => !e.ratingOnly)
+      .map((e) => e.episode),
+  )
+  const added = lines.filter((e) => !e.ratingOnly && !had.has(e.episode))
   yield* writeHistory(slug, lines)
   if (added.length > 0) {
     const { same } = db.releases()
@@ -382,7 +394,19 @@ export const mergeImportedEpisodes = Effect.fnUntraced(function* (
       if (e.rating !== null) rated += 1
       continue
     }
-    const line = alsoFrom(lines[i]!, source)
+    const previous = lines[i]!
+    if (previous.ratingOnly && !e.ratingOnly) {
+      const rating =
+        previous.source === source
+          ? (e.rating ?? previous.rating)
+          : (previous.rating ?? e.rating)
+      lines[i] = { ...e, source, undated: e.undated ?? false, rating }
+      imported.set(e.episode, at)
+      added += 1
+      if (rating !== previous.rating) rated += 1
+      continue
+    }
+    const line = alsoFrom(previous, source)
     if (line !== lines[i]) {
       lines[i] = line
       shared += 1

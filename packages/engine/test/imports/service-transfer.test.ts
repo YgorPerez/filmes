@@ -636,3 +636,59 @@ test('a local rating dated before a remote change cannot win from the time of th
       .output,
   ).toEqual({ tt9050701: 9 })
 })
+
+test.each([null, at])(
+  'after a confirmed deletion a new watch dated %s wins, but a stale incremental list never restores it',
+  async (watchedAt) => {
+    const clock = vi
+      .spyOn(Date, 'now')
+      .mockReturnValue(Date.parse('2026-11-20T10:00:00Z'))
+    const first = new FakeService({ id: 'simkl' }).connect(person, [episode(1)])
+    const second = new FakeService({ id: 'trakt' }).connect(person, [
+      episode(1),
+    ])
+    let silent = false
+    const quiet: LiveService = {
+      ...asLiveService(first),
+      read: (slug, cursor) =>
+        silent && cursor !== null
+          ? Effect.succeed({ whole: false, changes: [], cursor })
+          : first.read!(slug, cursor),
+    }
+    const engine = makeEngine(useFixture().vars, { services: [quiet, second] })
+    engines.push(engine)
+    const sync = async () =>
+      expect(
+        (await engine.run(syncServices({ person, asked: true }))).exitCode,
+      ).toBe(0)
+    await sync()
+    const removal: ServiceChange = {
+      title: episode(1).title,
+      change: 'unwatched',
+    }
+    second.does(person, removal)
+    await sync()
+    silent = true
+    clock.mockReturnValue(Date.parse('2026-11-20T11:00:00Z'))
+    await sync()
+    await sync()
+    expect(second.list(person)).toEqual([])
+    expect(second.written).toHaveLength(0)
+    silent = false
+    await sync()
+    const restored: ServiceChange = {
+      title: episode(1).title,
+      change: 'watched',
+      at: watchedAt,
+    }
+    first.does(person, restored)
+    clock.mockReturnValue(Date.parse('2026-11-20T12:00:00Z'))
+    await sync()
+    await sync()
+    await sync()
+    expect(first.written.flatMap((batch) => batch.changes)).toEqual([removal])
+    expect(second.written.flatMap((batch) => batch.changes)).toEqual([restored])
+    for (const service of [first, second])
+      expect(service.list(person)).toEqual([restored])
+  },
+)

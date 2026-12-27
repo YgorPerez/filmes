@@ -312,7 +312,7 @@ const labelled = Effect.fnUntraced(function* (
   )
   return rows.map((row): ImportedEpisode => {
     const id = text(row, 'id')
-    const { at, rating } = watches.get(id)!
+    const { at, rating, ratingOnly } = watches.get(id)!
     const season = numOrNull(row, 'temporada')
     const number = numOrNull(row, 'numero')
     const title = text(row, 'titulo')
@@ -327,6 +327,7 @@ const labelled = Effect.fnUntraced(function* (
       date: dayOf(at) ?? today,
       undated: at === null,
       rating: rating ?? null,
+      ...(ratingOnly && { ratingOnly }),
       ...(at !== null && at.length > 10 && { at: Date.parse(at) }),
     }
   })
@@ -516,7 +517,10 @@ export const bringEntries = Effect.fnUntraced(function* (
   // A correction belongs only to a watch still owned by this service.
   const changed = new Map(
     [...has].filter(
-      ([id, watch]) => had.has(id) && had.get(id)?.at !== watch.at,
+      ([id, watch]) =>
+        had.has(id) &&
+        (had.get(id)?.at !== watch.at ||
+          had.get(id)?.ratingOnly !== watch.ratingOnly),
     ),
   )
   if (changed.size) {
@@ -539,6 +543,7 @@ export const bringEntries = Effect.fnUntraced(function* (
         ...line,
         date: dayOf(watch.at) ?? today,
         undated: watch.at === null,
+        ratingOnly: !!watch.ratingOnly,
       }
     })
     if (corrected.some((line, i) => line !== history[i]))

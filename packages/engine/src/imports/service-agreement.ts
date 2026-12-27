@@ -189,11 +189,18 @@ export function compare(
       origin === 'simkl' &&
       change.field === 'state' &&
       old?.observed[origin] != null
+    // An account that confirmed the removal and now reports a watch
+    // recorded a new edit, even when the viewing itself was years ago.
+    const restored =
+      change.field === 'watched' &&
+      change.value === 'watched' &&
+      old?.observed[origin] === null &&
+      pending === undefined
     // A viewing day doesn't date the edit. A day-only rating is at least
     // as new as the agreement it changed. For edits seen under the write
     // lock we also know they happened during this read.
     let instant = Number.isFinite(recorded) ? recorded : 0
-    if (change.value === null || changedList) instant = now
+    if (change.value === null || changedList || restored) instant = now
     else if (origin === 'finder' && (old || duringRead)) {
       if (!Number.isFinite(recorded) || change.field === 'watched')
         instant = now
