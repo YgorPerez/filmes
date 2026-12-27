@@ -328,6 +328,10 @@ const ageRatingSql = (
 export const AGE_RATING_SQL = ageRatingSql('<=')
 export const ABOVE_AGE_RATING_SQL = ageRatingSql('>')
 
+/** Limit the IMDb exclusions to the titles in this request or rebuild. */
+export const ADULT_TITLES_SQL =
+  'SELECT filme_id FROM adultos WHERE filme_id IN (SELECT value FROM json_each(?))'
+
 // `catalogo/imdb.py`: the films with 100+ votes in the IMDb's published TSVs, with the genres of title.basics; an
 // adult title is a Fato of `adultos` instead of a film. The TV series and miniseries go in too, as Séries de TV
 // (`kind = 'show'`, #507), with every episode title.episode gives them, whatever its votes. The episodes wait in
@@ -504,25 +508,24 @@ function* filmRows(scan: BasicsScan, rows: readonly string[][]) {
       ])
       continue
     }
+    // An import may bring any title TMDB knows, even below the vote floor.
+    if (adult === '1') {
+      const values = [film!, 'IMDb', scan.basics.date]
+      scan.adults.push([factId('adultos', ...values), ...values])
+      continue
+    }
     const kept = scan.kept.has(film!)
     const animeType = ANIME_TYPES.has(type!)
     const kind = animeType ? 'film' : KIND_OF_TYPE.get(type!)
     if (kind === undefined) continue
     if (animeType && !kept && !mayBeFilm(type!, names!)) continue
     const rated = scan.ratingById.get(film!) ?? (kept ? UNRATED : undefined)
-    // An adult anime counts whatever its votes: an import may bring it.
-    if (rated === undefined && !(animeType && adult === '1')) continue
-    if (adult === '1') {
-      const values = [film!, 'IMDb', scan.basics.date]
-      scan.adults.push([factId('adultos', ...values), ...values])
-      continue
-    }
+    if (rated === undefined) continue
     if (adult !== '0')
       throw pythonError(
         'ValueError',
         `isAdult inesperado no IMDb para ${film}: ${pyReprStr(adult!)}`,
       )
-    if (rated === undefined) continue
     const row = [
       film!,
       title!,
@@ -548,14 +551,10 @@ function* filmRows(scan: BasicsScan, rows: readonly string[][]) {
   }
 }
 
-/** What the scan gathered besides the films: the adult titles, the genres
+/** What the scan gathered besides the films: the genres
  * and the episodes of a show that went in, in title.basics' order. */
 const insertScanned = (db: Connection, scan: BasicsScan) =>
   Effect.gen(function* () {
-    yield* db.runMany(
-      'INSERT INTO adultos (fato_id, filme_id, fonte, data) VALUES (?, ?, ?, ?)',
-      scan.adults,
-    )
     yield* db.runMany(
       'INSERT INTO generos_imdb (filme_id, ordem, genero) VALUES (?, ?, ?)',
       scan.genres,
@@ -616,6 +615,10 @@ export const loadImdb = (
             `INSERT INTO filmes (${FILM_COLUMNS})
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             filmRows(scan, rows),
+          )
+          yield* db.runMany(
+            'INSERT INTO adultos (fato_id, filme_id, fonte, data) VALUES (?, ?, ?, ?)',
+            scan.adults.splice(0),
           )
           yield* db.runMany(
             'INSERT INTO temp.episode_titles (id, titulo, ano, duracao_min) VALUES (?, ?, ?, ?)',

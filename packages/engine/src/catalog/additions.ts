@@ -25,7 +25,11 @@ import {
   lacksEpisodes,
   serveEpisodes,
 } from './added-episodes.ts'
-import { CLASSIND_PROPERTIES, insertAgeRating } from './credits.ts'
+import {
+  ADULT_TITLES_SQL,
+  CLASSIND_PROPERTIES,
+  insertAgeRating,
+} from './credits.ts'
 import { TMDB_PT_BR_TITLE, tmdbCertification } from './film-details.ts'
 import { indexEntryNames } from './tmdb-choices.ts'
 import { writeTmdbCredits } from './tmdb-credits.ts'
@@ -665,14 +669,14 @@ export const keepAddedTitles = (
   db: Connection,
 ): Effect.Effect<void, EngineError | SqliteError, DataStore | Tmdb | Run> =>
   Effect.gen(function* () {
+    const kept = yield* (yield* DataStore).keptAdditions
     const adults = new Set(
-      (yield* db.all('SELECT filme_id FROM adultos')).map((row) =>
-        String(row['filme_id']),
-      ),
+      (yield* db.all(
+        ADULT_TITLES_SQL,
+        JSON.stringify(kept.map((addition) => addition.tconst)),
+      )).map((row) => String(row['filme_id'])),
     )
-    const additions = (yield* (yield* DataStore).keptAdditions).filter(
-      (addition) => !adults.has(addition.tconst),
-    )
+    const additions = kept.filter((addition) => !adults.has(addition.tconst))
     if (additions.length === 0) return
     const sheets = yield* tmdbSheets(additions)
     for (const addition of additions)
