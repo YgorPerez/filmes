@@ -12,7 +12,7 @@ import {
   titleClient,
   writtenReader,
 } from './story-titles'
-import { REASONS, reasonSections, type ReasonLine } from './title-page'
+import { REASONS, reasonSections, type ReasonLine } from './title-reasons'
 import { TitleSections } from './title-sections'
 import { pageRoom, pageWidth } from './viewport'
 import { useViewport } from './viewport-root'

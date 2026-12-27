@@ -114,10 +114,6 @@ const percent = (value: number | null) =>
 const WEIGHT_NAMES: Readonly<Record<string, string>> = {
   'path.weight.series': 'série',
   'path.weight.cast': 'elenco',
-  'strength.multiplier.strong': 'Força forte',
-  'strength.multiplier.moderate': 'Força moderada',
-  'strength.multiplier.weak': 'Força fraca',
-  'strength.multiplier.guess': 'palpite',
   'utility.decay': 'retorno decrescente das Evidências',
   'rating_decay.half_life_years': 'meia-vida da Nota (anos)',
 }
@@ -1122,7 +1118,7 @@ const ALIGN = { left: 'text-left', right: 'text-right', center: 'text-center' }
 
 /** A report table: a grid at 640px and up; on the phone, where its columns
  * do not fit, each row stacks as "column: value" lines under its name, so
- * the last column (the calibration's "Sobe?") is never past the edge, and
+ * the last column is never past the edge, and
  * a cell with no Notas leaves the stack (`report-table` of `base.css`). */
 const REPORT_TABLE = 'report-table w-full text-caption tabular-nums'
 

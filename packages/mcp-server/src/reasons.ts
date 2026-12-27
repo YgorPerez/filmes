@@ -100,25 +100,24 @@ export const withReasons = <
 
 /** A card with each Presente's reasons; in a Session from before their
  * numbers, with the lines it recorded. */
-export const cardReasons = <C extends Billboard['films'][number]>({
-  reasons,
-  lines,
-  ...card
-}: C) => ({
-  ...card,
-  ...(reasons === undefined
-    ? {
-        lines: lines.map(({ text, people, source, against }) => ({
-          text,
-          people,
-          ...(source !== null && { source }),
-          ...(against && { against: true as const }),
-        })),
-      }
-    : {
-        reasons: reasons.map(({ person, reasons: hers }) => ({
-          person,
-          ...limited(hers),
-        })),
-      }),
-})
+export const cardReasons = <C extends Billboard['films'][number]>(film: C) => {
+  const { reasons, lines, rowLine: _, ...card } = film
+  return {
+    ...card,
+    ...(reasons === undefined
+      ? {
+          lines: lines.map(({ text, people, source, against }) => ({
+            text,
+            people,
+            ...(source !== null && { source }),
+            ...(against && { against: true as const }),
+          })),
+        }
+      : {
+          reasons: reasons.map(({ person, reasons: hers }) => ({
+            person,
+            ...limited(hers),
+          })),
+        }),
+  }
+}

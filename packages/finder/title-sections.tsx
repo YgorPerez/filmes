@@ -60,10 +60,7 @@ import type { TitleCard } from './title-card.ts'
 import type { TitleRow } from './title-rows'
 import {
   TITLE_PAGE,
-  REASONS,
   reasonsOn,
-  splitReasons,
-  type ReasonLine,
   titleTabs,
   firstNames,
   moreNames,
@@ -76,6 +73,7 @@ import {
   type TitleTab,
   type TitleYou,
 } from './title-page.ts'
+import { REASONS, splitReasons, type ReasonLine } from './title-reasons.ts'
 
 const text = 'text-body-m text-fg'
 const quiet = 'text-body-m text-fg-2'

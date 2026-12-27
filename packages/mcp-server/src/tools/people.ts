@@ -967,7 +967,7 @@ export const personTool = defineTool({
   },
   description:
     'As Pessoas no repo de dados e o gosto delas. create: nome, apelidos, slug, owner (Dono) com o email do Google dele. view: tudo o que se sabe da ' +
-    'Pessoa (Vetos, Declarados, Relatos com Força, Já vistos, Notas, perguntas abertas, imports). `watched` conta o que ela viu; `seen` traz só o que foi dito no arquivo dela. ' +
+    'Pessoa (Vetos, Declarados, Relatos, Já vistos, Notas, perguntas abertas, imports). `watched` conta o que ela viu; `seen` traz só o que foi dito no arquivo dela. ' +
     'state (Declarado): o que a própria Pessoa disse do gosto dela; report (Relato): o que o Dono sabe do gosto de outra ' +
     'Pessoa; veto: um tipo de filme que ela nunca vê. Alvo por ID: film (tt...) ou entity (Q... de diretor, ator ou gênero). ' +
     'Sobre um filme, reaction love vira Nota 5 e hate vira Nota 1. Sem alvo, o texto fica guardado mas não muda a ordem. ' +

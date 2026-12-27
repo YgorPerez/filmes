@@ -10,13 +10,13 @@ import {
   earlierEpisodes,
   breakdownLines,
   reasonsOn,
-  splitReasons,
   type TitleYou,
   filledFilm,
   firstNames,
   moreNames,
   themeFilters,
 } from './title-page.ts'
+import { splitReasons } from './title-reasons.ts'
 import { titleFacts } from './title-facts.ts'
 import type { Film } from './screens.tsx'
 import { WATCH, offerGroups, type WatchOffers } from './watch-offers.ts'
@@ -333,10 +333,9 @@ await test('her reasons are in sections by side, and a page from before #3825 gi
     why: [
       {
         text: 'dirigido por Helena Prates',
-        strength: 'forte',
         source: 'Wikidata',
       },
-      { text: 'Você deu 3 a Névoa (2011)', strength: 'media', against: true },
+      { text: 'Você deu 3 a Névoa (2011)', against: true },
     ],
     actions: [],
   }

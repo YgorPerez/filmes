@@ -390,7 +390,7 @@ export const recordFeedbackTool = defineTool({
     'número dito). `reports`: o Relato, a impressão do Dono sobre outra Pessoa. `comment`, numa Nota ou num Relato, é o que ' +
     'a Pessoa achou do filme e vira Declarado específico dela sobre ele, sem Nota nova. Presente ' +
     'sem reação fica sem Fato mas ganha o Já visto. Devolve o Filme escolhido (`chosen`), os `facts` gravados (linhas de ' +
-    'Evidência com Força e Tipo) e `withoutReaction`. Aceite texto livre. Se faltar alguma reação, ' +
+    'Evidência com Fonte, data e Tipo) e `withoutReaction`. Aceite texto livre. Se faltar alguma reação, ' +
     'pergunte só por quem faltou. Mostre o registro e só chame depois da confirmação do Dono. Para corrigir uma ' +
     'Sessão já contada, leia o que foi contado (`billboard`) e mande o Feedback inteiro de novo com `correct: true`: ' +
     'ele substitui o anterior, e o Trakt recebe só o que mudou. Se os Presentes mudaram ("o Teo não estava, era o Leo"), ' +

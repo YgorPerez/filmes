@@ -180,7 +180,7 @@ function Reason({ card, view }: { card: SessionCard; view: SessionView }) {
     words ?? (withoutFacts(card) ? `Sem fato sobre ${thisTitle(view)}` : null)
   if (!said) return null
   // A Casa's device gets the Catálogo's facts, no one's reason.
-  const known = words && (card.reasons || card.reason?.strength)
+  const known = words && (card.reasons || card.reason?.who)
   return (
     <Text
       numberOfLines={2}

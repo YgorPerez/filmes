@@ -1,11 +1,11 @@
 import { titleWord } from '@filmes/engine/title-word'
+import type { TitleAbout } from './title-page.ts'
 import {
   REASONS,
   reasonSections,
   type ReasonLine,
   type ReasonSection,
-  type TitleAbout,
-} from './title-page.ts'
+} from './title-reasons.ts'
 import type { WatchOffers } from './watch-offers.ts'
 import type { TitleCard } from './title-card.ts'
 import { starsAmount } from './stars.ts'
@@ -95,58 +95,20 @@ export type GroupTitle = {
   watch?: WatchOffers
 }
 
-export type Strength = 'strong' | 'moderate' | 'weak'
-
-/** One Evidência, in the engine's words, with its Força, its Fonte and the
+/** One Evidência, in the engine's words, with its Fonte and the
  * Presentes it is about by name ("Você" for who looks). */
 export type SessionReason = {
   text: string
   who: string[]
-  strength: Strength
   source?: string
   /** It weighs against the film, as a Já visto does. */
   against?: true
 }
 
-/** The one reason of a film's row (#2957): an Evidência with its Força, or
+/** The one reason of a film's row (#2957): an Evidência, or
  * the Catálogo's facts on a Casa's device. */
 export type RowReason = Pick<SessionReason, 'text'> &
-  Partial<Pick<SessionReason, 'who' | 'strength' | 'against'>>
-
-type Weighed = {
-  readonly text: string
-  readonly people?: readonly string[]
-  readonly strength: Strength
-  readonly against: boolean
-}
-
-const lineKey = (line: Weighed) =>
-  `${line.people?.join(' ')}:${line.strength}:${line.against}:${line.text}`
-
-/** The lines every film of a list of two or more has (#272): between two
- * reasons as strong, a row says the one that is its own. */
-export function sharedLines(
-  films: readonly { readonly lines: readonly Weighed[] }[],
-): ReadonlySet<string> {
-  const [first, ...rest] = films.map(({ lines }) => new Set(lines.map(lineKey)))
-  if (!first || rest.length === 0) return new Set()
-  return new Set([...first].filter((key) => rest.every((l) => l.has(key))))
-}
-
-const STRENGTH_ORDER = { strong: 0, moderate: 1, weak: 2 } as const
-
-/** The one reason of a row (#2957): the strongest for the film, a line
- * against it only when there is no other. */
-export function strongestLine<Line extends Weighed>(
-  lines: readonly Line[],
-  shared: ReadonlySet<string>,
-): Line | undefined {
-  const rank = (line: Line) =>
-    (line.against ? 10 : 0) +
-    STRENGTH_ORDER[line.strength] * 2 +
-    (shared.has(lineKey(line)) ? 1 : 0)
-  return [...lines].sort((a, b) => rank(a) - rank(b))[0]
-}
+  Partial<Pick<SessionReason, 'who' | 'against'>>
 
 /** What a row says on a Casa's device, where nobody's taste shows: what the
  * critics said, else its genres. A Sessão saved before the prizes and the

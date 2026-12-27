@@ -701,6 +701,80 @@ describe('sections', () => {
     )
   }
 
+  describe('the line of a row, in a Session saved with the Força (#3829)', () => {
+    /** Two films, each Presente with these lines and nothing else. */
+    const savedWith = async (
+      fixture: Fixture,
+      films: ReadonlyArray<Readonly<Record<'Bruno' | 'Iara', string>>>,
+    ) => {
+      const session = await recommend(fixture, {
+        attendees: ['bruno', 'iara'],
+        count: films.length,
+      })
+      const id = session.session.id
+      await fixture.ok(
+        Effect.gen(function* () {
+          const { frontmatter, body } = yield* readSession(id)
+          let at = -1
+          const lines = body.split('\n').flatMap((line) => {
+            if (/^\d+\. /u.test(line)) at++
+            if (line.startsWith('     - ')) return []
+            const name = line.replace('   - ', '')
+            return name === 'Bruno' || name === 'Iara'
+              ? [line, `     - Evidência: ${films[at]![name]}`]
+              : [line]
+          })
+          yield* writeSession(id, frontmatter, lines.join('\n'))
+        }),
+      )
+      return id
+    }
+    const strong = (text: string) =>
+      `${text} · Fonte: Wikidata · Força: forte · Tipo: metadado`
+    const moderate = (text: string) =>
+      `${text} · Fonte: Wikidata · Força: moderada · Tipo: metadado`
+    const HELENA = 'dirigido por Helena Prado'
+
+    test('the row says the strongest, its own before one that every film has, and one against it last', async () => {
+      const fixture = useFixture()
+      const id = await savedWith(fixture, [
+        { Bruno: strong(HELENA), Iara: strong('com Rui Tavares no elenco') },
+        { Bruno: strong(HELENA), Iara: moderate('tem farol') },
+        {
+          Bruno: strong(HELENA),
+          Iara: strong('com Ana Serra no elenco') + AGAINST,
+        },
+      ])
+
+      const model = await fixture.ok(billboardModel({ session: id }))
+
+      expect(
+        model.films.map(({ lines, rowLine }) => lines[rowLine!.list]?.text),
+      ).toEqual(['com Rui Tavares no elenco', HELENA, HELENA])
+      expect(model.films[2]?.lines.map(({ against }) => against)).toContain(
+        true,
+      )
+    })
+
+    test('no line has the Força, but for an installed app that asks for it', async () => {
+      const fixture = useFixture()
+      const id = await savedWith(fixture, [
+        { Bruno: strong(HELENA), Iara: moderate('tem farol') },
+      ])
+
+      const model = await fixture.ok(billboardModel({ session: id }))
+      const installed = await fixture.ok(
+        billboardModel({ session: id, installedApp: true }),
+      )
+
+      expect(model.films[0]?.lines).toHaveLength(2)
+      expect(JSON.stringify(model)).not.toMatch(/"strength"/u)
+      expect(installed.films[0]?.lines.map(({ strength }) => strength)).toEqual(
+        ['strong', 'moderate'],
+      )
+    })
+  })
+
   describe('the Cartaz by Motivo, the link it names (#1088)', () => {
     test('a cast link names the actor and the film it starts from, without "gosta de"', async () => {
       const fixture = useFixture()

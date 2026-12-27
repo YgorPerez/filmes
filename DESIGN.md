@@ -585,7 +585,7 @@ O que ela escolheu tem uma aparência só: o contorno de veludo em volta do velu
 
 ### Linha de Evidência: `film-header.tsx`
 
-Uma linha de "Por que cada um vai gostar" no exemplo do Cartaz: de quem é, o texto, "pesa contra" escrito quando pesa contra e a Fonte embaixo, menor, nomeada ("Fonte: Wikidata"). Não tem os pontos da Força nem a legenda deles (#3826); uma Sessão salva antes dos números mostra as linhas dela assim. Os três pontos (`StrengthMark`) ficam só nos Declarados e Relatos da página de uma Pessoa.
+Uma linha de "Por que cada um vai gostar" no exemplo do Cartaz: de quem é, o texto, "pesa contra" escrito quando pesa contra e a Fonte embaixo, menor, nomeada ("Fonte: Wikidata"). Uma Sessão salva antes dos números (#3826) mostra as linhas dela assim. Nenhuma linha tem grau, em pontos ou em palavras, nem os Declarados e Relatos da página de uma Pessoa (#3829).
 
 ### Motivos: `title-reasons.tsx`
 

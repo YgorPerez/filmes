@@ -11,11 +11,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { join } from 'node:path'
-import type {
-  StrengthCalibration,
-  Measures,
-  PredictedRatingError,
-} from './evaluate.ts'
+import type { Measures, PredictedRatingError } from './evaluate.ts'
 import type { Satisfaction } from '../sessions/shortfall.ts'
 import { MIN_PEOPLE, type SignalMeasure, type SignalResult } from './signals.ts'
 
@@ -244,17 +240,9 @@ const rate = (value: number | null) =>
 const fraction = (value: number | null) =>
   value === null ? '—' : pyFixed(value, 3)
 
-const RISES = { true: 'sim', false: 'não', null: '—' } as const
-
-/** One row of the calibration table. */
-const calibrationRow = (name: string, c: StrengthCalibration) =>
-  `| ${name} | ${(['weak', 'moderate', 'strong', 'none'] as const)
-    .map((b) => `${rate(c[b].hitRate)} (${c[b].hits}/${c[b].heldOut})`)
-    .join(' | ')} | ${RISES[`${c.rises}`]} |`
-
 const yamlBlock = (value: ReportValue) => '```yaml\n' + dumpYaml(value) + '```'
 
-/** The offline table, the calibration and the predicted rating. */
+/** The offline table and the predicted rating. */
 const offlineLines = (r: ReportContent): string[] => {
   const lines = [
     '## Offline',
@@ -277,18 +265,6 @@ const offlineLines = (r: ReportContent): string[] => {
     '',
     'O corte retém os 20% mais recentes do histórico de cada Pessoa e de cada usuário sorteado.',
     `A amostra do MovieLens usou a semente ${r.movielensSample.seed} e sorteou ${r.movielensSample.users} usuários.`,
-    '',
-    '## Calibração da Força',
-    '',
-    'Quanto das Notas retidas foi 4 ou mais, pela Força mais alta a favor do filme no dia do corte. Uma Força calibrada acerta mais que as mais fracas.',
-    '',
-    '| Quem | Fraca | Moderada | Forte | Nada a favor | Sobe? |',
-    '| --- | ---: | ---: | ---: | ---: | :---: |',
-    calibrationRow('Pessoas', r.offline.people.calibration.overall),
-    calibrationRow('MovieLens', r.offline.movielens.calibration.overall),
-    ...Object.entries(r.offline.people.calibration.people).map(([person, c]) =>
-      calibrationRow(person, c),
-    ),
     '',
     '## Nota prevista',
     '',

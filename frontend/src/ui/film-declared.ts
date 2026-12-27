@@ -6,7 +6,7 @@ import { CARD_MENU } from '@filmes/finder/card-menu-words'
 import { listed, shortDate } from './dates'
 import { FILM_REFUSALS } from './film-refusals'
 import type { FilmPageViewer } from '@filmes/engine'
-import { reasonSections } from '@filmes/finder/title-page'
+import { reasonSections } from '@filmes/finder/title-reasons'
 import { onOwnList, seenBy } from './film-marks'
 import { ownSourceText } from './account-labels'
 

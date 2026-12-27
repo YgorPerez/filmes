@@ -331,6 +331,9 @@ test('Sessões no celular: her own phone says who each reason is about, as the s
       source: expect.any(String),
     }),
   )
+  // The three dots of an app up to 1139 (#3829), and nowhere else.
+  const rest = cards.map((card) => ({ ...card, why: null, reason: null }))
+  expect(JSON.stringify(rest)).not.toMatch(/"strength"/u)
   // In stars, as every screen writes a Nota (#2966).
   expect(reasons.map((line) => line.text).join(' ')).not.toMatch(/ de 10 /u)
   const reasoned = cards.filter((card) => card.reason)

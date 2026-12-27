@@ -2,7 +2,8 @@ import type { PlaybackProfile } from '@filmes/engine'
 import { exploreChrome } from '@filmes/finder/explore-chrome'
 import { discoveryGroups } from '@filmes/finder/filter-groups'
 import { gallerySearch } from '@filmes/finder/filter-query'
-import { REASONS, type TitlePage } from '@filmes/finder/title-page'
+import type { TitlePage } from '@filmes/finder/title-page'
+import { REASONS } from '@filmes/finder/title-reasons'
 import type { SharedHouseholdView } from '#/content/shared-household'
 import { SAMPLE_CARDS, SHOW_PAGE } from './title-samples.fixture'
 
@@ -184,8 +185,8 @@ const you = {
   ],
   whyTitle: 'Por que pode ser para você',
   why: [
-    { text: 'Dirigido por Helena Prado', strength: 'forte' },
-    { text: 'Você costuma gostar de dramas no litoral', strength: 'moderada' },
+    { text: 'Dirigido por Helena Prado' },
+    { text: 'Você costuma gostar de dramas no litoral' },
   ],
   actions: [{ kind: 'want' }, { kind: 'veto' }],
 } as const

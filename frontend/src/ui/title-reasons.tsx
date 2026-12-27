@@ -3,7 +3,7 @@ import {
   splitReasons,
   type ReasonLine,
   type ReasonSection,
-} from '@filmes/finder/title-page'
+} from '@filmes/finder/title-reasons'
 import type { ReasonSide } from '@filmes/finder/session-view'
 import { useId, type ReactNode } from 'react'
 import { TitlesInItalics } from './ds/film-header'
