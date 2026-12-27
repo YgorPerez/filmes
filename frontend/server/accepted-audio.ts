@@ -12,11 +12,11 @@ const strings = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every((one) => typeof one === 'string')
 
 /** Her languages for this title, in order, or the one of them the app is at;
- * undefined when any may start: "Só estes" is off, or she picked the source
- * herself. */
+ * undefined when any may start: "Só estes" is off, she picked the source
+ * herself or asked for another language ("Assistir em outro idioma"). */
 export function acceptedAudio(body: Body) {
   const { acceptedAudio: list, originalAudio, requestedAudio } = body
-  const hers = body.manual === true || body.anyAudio === true
+  const hers = body.manual === true || typeof body.avoidAudio === 'string'
   if (!strings(list) || hers || body.refresh === true || body.list === true)
     return undefined
   if (typeof requestedAudio === 'string') return [requestedAudio]
@@ -78,37 +78,39 @@ function goingOn(answer: Response, said: Answer, languages: number) {
   return Response.json(body, { status: answer.status, headers: answer.headers })
 }
 
-/** `play` in the first of her `codes` that has something to play. The file she
- * picked by hand comes back before that, when it speaks one of them. Once she
- * tapped "Assistir em outro idioma", any other plays after them. */
+/** What `play` is asked for, in turn: the file she picked by hand, when it
+ * speaks one of her languages; then all of a quality she picked, in any of
+ * them, before a lower one (#3652); then each language. */
+function asksOf(body: Body, codes: readonly string[]) {
+  const { preferredFile, pickedFile, expectedFile, anyAudio } = body
+  const inEach = (ask: Body) => codes.map((code) => ({ code, ask }))
+  return [
+    ...(pickedFile === true && preferredFile && !expectedFile
+      ? inEach({ expectedFile: preferredFile })
+      : []),
+    ...(anyAudio === true && body.exactQuality && !body.resolution
+      ? inEach({ resolution: body.exactQuality })
+      : []),
+    ...inEach({}),
+  ]
+}
+
+/** `play` in the first of her `codes` that has something to play. */
 export async function throughAccepted(
   body: Body,
   codes: readonly string[],
   play: (body: Body) => Promise<Response>,
 ): Promise<Response> {
-  const { avoidAudio, preferredFile, pickedFile, expectedFile } = body
-  const avoided =
-    typeof avoidAudio === 'string' ? languageBase(avoidAudio) : undefined
-  const left = codes.filter((code) => languageBase(code) !== avoided)
-  const again =
-    pickedFile === true && !avoided && !expectedFile && preferredFile
-      ? left.map((code) => ({ code, ask: { expectedFile: preferredFile } }))
-      : []
-  const asks = [...again, ...left.map((code) => ({ code, ask: {} }))]
+  const asks = asksOf(body, codes)
   let first: Response | undefined
   for (const [i, { code, ask }] of asks.entries()) {
-    const found = await inLanguage(
-      { ...body, avoidAudio: undefined, ...ask },
-      code,
-      play,
-    )
+    const found = await inLanguage({ ...body, ...ask }, code, play)
     if (!found) continue
     const { answer, said } = found
     if (typeof said.error !== 'string' || !NOTHING.includes(said.error))
-      return goingOn(answer, said, asks.length - 1 - i + (avoided ? 1 : 0))
+      return goingOn(answer, said, asks.length - 1 - i)
     // A file on its way, or a torrent for the app, says more than nothing.
     if (!first || first.status === 404) first = answer
   }
-  if (avoided) return play({ ...body, acceptedAudio: undefined })
   return first ?? Response.json({ error: 'no_source' }, { status: 404 })
 }

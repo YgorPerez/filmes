@@ -2230,11 +2230,17 @@ test('with "Só estes" only a file in one of her languages starts, in their orde
   const english = file('b', 'English.', 50)
   const italian = file('c', 'Italian.', 9)
   const portuguese = file('d', 'Portuguese.', 3)
+  const sharp = {
+    ...file('e', 'English.', 2),
+    name: 'Torrentio 1080p',
+    title: 'Film.2021.English.1080p.WEB.H264.mkv\n👤 2 ⚙️ IndiceDois',
+  }
   stubRealDebrid('accepted-audio', undefined, [
     russian,
     english,
     italian,
     portuguese,
+    sharp,
   ])
   const ask = async (acceptedAudio: string[], more: object = {}) => {
     const answer = await post('resolver', {
@@ -2262,7 +2268,7 @@ test('with "Só estes" only a file in one of her languages starts, in their orde
   // The device goes on asking: her next language has files yet.
   expect(first.remaining).toBeGreaterThan(0)
   const next = await ask(['ko', 'it', 'en'], { failedFiles: [first.fileId] })
-  expect(next).toMatchObject({ hash: 'b', remaining: 0 })
+  expect(next).toMatchObject({ hash: 'e', remaining: 1 })
   // "Áudio original" is the language of the title, here Portuguese.
   expect(await ask(['original', 'en'])).toMatchObject({ hash: 'd' })
   // No other language starts, whatever is left.
@@ -2270,8 +2276,11 @@ test('with "Só estes" only a file in one of her languages starts, in their orde
   expect(await ask([])).toMatchObject({ status: 404, error: 'no_source' })
   // The file she picked by hand comes back, when its language is accepted.
   const last = { preferredFile: next.fileId, pickedFile: true }
-  expect(await ask(['it', 'en'], last)).toMatchObject({ hash: 'b' })
+  expect(await ask(['it', 'en'], last)).toMatchObject({ hash: 'e' })
   expect(await ask(['it'], last)).toMatchObject({ hash: 'c' })
+  // A quality she picked goes before the order of her languages (#3652).
+  const quality = { exactQuality: 1080, anyAudio: true }
+  expect(await ask(['it', 'en'], quality)).toMatchObject({ hash: 'e' })
   // Her own pick of a source or of a language is not limited.
   expect(await ask(['ko'], { requestedAudio: 'ru' })).toMatchObject({
     hash: 'a',

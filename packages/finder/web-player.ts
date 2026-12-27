@@ -5113,7 +5113,7 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
         requestedAudio,
         // "Só estes": the server starts no other language by itself (#3937).
         acceptedAudio:
-          manual || requestedAudio || exact?.foreign
+          manual || requestedAudio || avoidAudio || exact?.foreign
             ? undefined
             : onlyAudio(props.profile),
         avoidAudio,
