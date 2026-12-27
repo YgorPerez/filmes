@@ -84,6 +84,8 @@ const SEVERAL: readonly DebridKey[] = [
 type Lent = {
   /** An admin lets the Casa use the Chave do Finder (#3451). */
   platformKey?: boolean
+  /** It may ask for one (#4022). */
+  mayAsk?: boolean
   /** The services that refuse the Casa's key. */
   refused?: readonly string[]
 }
@@ -92,12 +94,14 @@ type Lent = {
  * page, and what each key answers comes after it. */
 function casa(
   keys: readonly DebridKey[],
-  { platformKey, refused = ['alldebrid'] }: Lent = {},
+  { platformKey, mayAsk = false, refused = ['alldebrid'] }: Lent = {},
 ) {
   let saved = keys
+  let requestedOn: string | null = null
   return {
     send: async (command: Record<string, unknown>) => {
       const { action, service, services } = command
+      if (action === 'debrid-pedir') requestedOn = '2026-11-20'
       if (action === 'debrid-remover')
         saved = saved.filter((key) => key.service !== service)
       if (action === 'debrid-ordem')
@@ -118,6 +122,7 @@ function casa(
         service: saved[0]?.service,
         debridKeys: saved,
         platformKey,
+        keyRequest: mayAsk ? { requestedOn } : null,
       }
     },
     status: async (): Promise<DeviceStatuses> => ({
@@ -460,6 +465,25 @@ export const TVPlatformKeyCovers = debrid(
   covers,
   COVERING,
 )
+
+/** A Casa without a key asks for the Chave do Finder (#4022): the day it asked
+ * takes the button's place. */
+async function mayAsk({ canvas }: Play) {
+  await canvas.findByText(page.keyRequest)
+  says([page.keyRequestLead])
+}
+async function asks(story: Play) {
+  await mayAsk(story)
+  await story.userEvent.click(await story.canvas.findByText(page.keyRequest))
+  await story.canvas.findByText(
+    'Chave do Finder pedida em 20 nov 2026. Falta um admin responder.',
+  )
+  says([page.keyRequestLead], false)
+}
+export const PhoneKeyRequest = debrid(false, [], mayAsk, { mayAsk: true })
+export const PhoneKeyRequested = debrid(false, [], asks, { mayAsk: true })
+export const TVKeyRequest = debrid(true, [], mayAsk, { mayAsk: true })
+export const TVKeyRequested = debrid(true, [], asks, { mayAsk: true })
 
 /** Before anyone approves. */
 export const PhoneAsking = { ...Phone, play: undefined }

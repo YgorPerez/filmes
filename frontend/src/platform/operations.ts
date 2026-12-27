@@ -10,7 +10,7 @@ import {
   type KeyObject,
   randomUUID,
 } from 'node:crypto'
-import { onNewcomer } from '../../server/access-changes'
+import { onKeyRequest, onNewcomer } from '../../server/access-changes'
 import { torrentOfFile } from '../../server/playback-file'
 import { OAuthError } from '@modelcontextprotocol/server'
 import appVersion from '../../../packages/finder/app-version.json'
@@ -29,6 +29,7 @@ import {
   keepPageSpeed,
   sendFailureNews,
   sendNewcomers,
+  sendPlatformKeyRequest,
   type FailureNews,
   pageSpeeds,
   playbackHouseholds,
@@ -39,6 +40,7 @@ import {
   type Notification,
   type NotificationRun,
   type NotificationSend,
+  type NotificationTally,
   checkDatabase,
   consult,
   consultSchema,
@@ -376,6 +378,8 @@ async function addressOf(
     return new URL(failurePath(notification.failure), origin).href
   if (notification.target === 'pin')
     return new URL(MY_PROFILE_PATH + '#pin', origin).href
+  if (notification.target === 'keyRequests')
+    return new URL('/operacoes#reproducao', origin).href
   if (notification.target === 'film')
     return new URL(filmPath(notification.film), origin).href
   if (notification.target === 'sessionLink')
@@ -407,13 +411,27 @@ function notificationSender(options: SenderOptions): NotificationSend {
       url,
       tag: notification.tag,
     }
-    const { result } = await sendPush(
-      subscription,
-      JSON.stringify(message),
-      { ttl: TTL_SECONDS },
-      { fetch: options.fetch, env: options.env },
-    )
-    return result
+    const failed = (why: string) => {
+      console.warn(`notifications: ${notification.kind} not sent, ${why}`)
+      return 'failed' as const
+    }
+    try {
+      const answer = await sendPush(
+        subscription,
+        JSON.stringify(message),
+        { ttl: TTL_SECONDS },
+        { fetch: options.fetch, env: options.env },
+      )
+      if (answer.result !== 'failed') return answer.result
+      return failed(
+        answer.status === null
+          ? 'the push service did not answer'
+          : `the push service answered ${answer.status}`,
+      )
+    } catch (error) {
+      // Before any request: the VAPID key or the browser's keys do not work.
+      return failed(`could not be signed or sealed (${errorFacts(error).code})`)
+    }
   }
 }
 
@@ -433,6 +451,7 @@ export function startNotificationSender(
   env: NodeJS.ProcessEnv = process.env,
 ): void {
   if (started) return
+  onKeyRequest((household) => void tellKeyRequest(household, engine, env))
   const { FILMES_VAPID_CHAVE, APP_ORIGIN, AUTH_DATABASE_PATH } = serverEnv(env)
   if (!FILMES_VAPID_CHAVE || !APP_ORIGIN) {
     console.log('notifications: no VAPID key or APP_ORIGIN, sender off')
@@ -452,16 +471,17 @@ export function startNotificationSender(
 }
 
 /** Runs an Aviso's sending off the request: the page never waits for it and
- * never fails by it. Nothing without the VAPID key or the site's origin. */
+ * never fails by it. Gives what it sent, null when it failed (logged), and
+ * `off` without the VAPID key or the site's origin. */
 async function sendNow(
-  sending: (send: NotificationSend) => Parameters<Engine['run']>[0],
+  sending: (send: NotificationSend) => ReturnType<typeof sendNewcomers>,
   owner: string | undefined,
   engine: Engine,
   env: NodeJS.ProcessEnv,
   pushFetch: typeof fetch,
-): Promise<void> {
+): Promise<NotificationTally | null | 'off'> {
   const { FILMES_VAPID_CHAVE, APP_ORIGIN, AUTH_DATABASE_PATH } = serverEnv(env)
-  if (!FILMES_VAPID_CHAVE || !APP_ORIGIN) return
+  if (!FILMES_VAPID_CHAVE || !APP_ORIGIN) return 'off'
   const send = notificationSender({
     engine,
     database: AUTH_DATABASE_PATH,
@@ -469,7 +489,9 @@ async function sendNow(
     fetch: pushFetch,
   })
   const outcome = await engine.run(sending(send), owner ? { owner } : undefined)
-  if (outcome.exitCode !== 0) logEngineError(outcome)
+  if (outcome.exitCode === 0) return outcome.output
+  logEngineError(outcome)
+  return null
 }
 
 /** The Convites Session `session` owes (#585), sent as `owner` acts. */
@@ -494,6 +516,28 @@ export const tellNewcomers = (
   env: NodeJS.ProcessEnv = process.env,
   pushFetch: typeof fetch = globalThis.fetch,
 ) => sendNow(sendNewcomers, undefined, engine, env, pushFetch)
+
+/** Tells the admins that a Casa asked for the Chave do Finder (#4022). The
+ * request waits in Operações either way; the log says why nobody was told. */
+export async function tellKeyRequest(
+  household: string,
+  engine: Engine = appEngine(),
+  env: NodeJS.ProcessEnv = process.env,
+  pushFetch: typeof fetch = globalThis.fetch,
+): Promise<void> {
+  const told = await sendNow(
+    (send) => sendPlatformKeyRequest(household, send),
+    undefined,
+    engine,
+    env,
+    pushFetch,
+  )
+  // Each push that failed was logged with its reason.
+  if (told === null || (told !== 'off' && told.sent + told.failed > 0)) return
+  console.warn(
+    `notifications: keyRequest not sent, ${told === 'off' ? 'no VAPID key or APP_ORIGIN' : 'no admin has a browser that takes it'}`,
+  )
+}
 
 /** Tells the admins of a Falha that is news (#2927). */
 export const tellAdmins = (news: FailureNews) =>

@@ -37,3 +37,20 @@ export const onNewcomer = (listener: () => void) => {
 export function newcomerAdded() {
   for (const listener of newcomerListeners()) listener()
 }
+
+// A Casa asked for the Chave do Finder (#4022): whoever sends the Avisos tells
+// the admins then.
+
+const KEY_REQUEST = Symbol.for('finder.key-requests')
+function keyRequestListeners() {
+  const global = globalThis as { [KEY_REQUEST]?: Set<Listener> }
+  return (global[KEY_REQUEST] ??= new Set())
+}
+
+export const onKeyRequest = (listener: Listener) => {
+  keyRequestListeners().add(listener)
+}
+
+export function keyRequested(household: string) {
+  for (const listener of keyRequestListeners()) listener(household)
+}

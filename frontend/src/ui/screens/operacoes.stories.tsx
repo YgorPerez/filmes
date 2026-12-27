@@ -173,6 +173,7 @@ const CASAS: PlaybackHousehold[] = [
     members: 3,
     enabledOn: '2026-10-01',
     platformKeyOn: null,
+    keyRequestedOn: null,
     platformOpens: [],
   },
   {
@@ -181,6 +182,7 @@ const CASAS: PlaybackHousehold[] = [
     members: 2,
     enabledOn: null,
     platformKeyOn: null,
+    keyRequestedOn: null,
     platformOpens: [],
   },
 ]
@@ -304,6 +306,40 @@ export const ChavesDoFinder: StoryObj<typeof Operations> = {
         />
       </>
     ),
+  },
+}
+
+/** Two Casas asked for the Chave do Finder (#4022): what approving turns on is
+ * said before the tap. */
+export const PedidosDaChave: StoryObj<typeof Operations> = {
+  args: {
+    children: (
+      <PlaybackSection
+        households={[
+          { ...CASAS[0]!, keyRequestedOn: '2026-11-20' },
+          { ...CASAS[1]!, keyRequestedOn: '2026-11-18' },
+        ]}
+      />
+    ),
+  },
+  play: async ({ canvas }) => {
+    const requests = within(
+      canvas.getByRole('region', { name: 'Pedidos da Chave do Finder' }),
+    )
+    await expect(
+      requests.getByText(
+        'Aprovar libera a reprodução e autoriza a Chave do Finder para a Casa, de uma vez.',
+      ),
+    ).toBeVisible()
+    // The first to ask comes first.
+    await expect(
+      requests.getAllByRole('button').map((button) => button.ariaLabel),
+    ).toEqual([
+      'Aprovar Casa da Lia: liberar a reprodução e a Chave do Finder',
+      'Recusar o pedido de Casa da Lia',
+      'Aprovar Casa do Bruno: liberar a reprodução e a Chave do Finder',
+      'Recusar o pedido de Casa do Bruno',
+    ])
   },
 }
 

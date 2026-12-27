@@ -54,6 +54,8 @@ export type PlaybackHousehold = {
   /** The day an admin let it use the Chaves do Finder (#3448); null while
    * it may not. */
   platformKeyOn: string | null
+  /** The day it asked for them (#4022); null when no request waits. */
+  keyRequestedOn: string | null
   /** The files it opened through them (#3452) and its Conferências do arquivo
    * (#3456), by day, the latest first. */
   platformOpens: readonly PlatformOpens[]
