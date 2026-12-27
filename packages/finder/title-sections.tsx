@@ -252,7 +252,7 @@ export function TitleSections({
     () => ({ choose: openName, returned: place }),
     [openName, place],
   )
-  const crew = useCrewSheet(openName)
+  const crew = useCrewSheet(openName, place)
   const [chosen, setChosen] = useState<TitleTab | undefined>(
     place && creditTab(place),
   )
@@ -527,8 +527,8 @@ function AboutPart({
             unfolded={unfolded}
             open={openFacet}
           >
-            {!television && page.about.fullCrew && (
-              <FullCrew {...reads} {...crew} />
+            {page.about.fullCrew && (
+              <FullCrew {...reads} {...crew} television={television} />
             )}
           </Ficha>
           {page.about.foreignReleases && (
