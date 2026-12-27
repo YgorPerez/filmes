@@ -42,6 +42,7 @@ import {
   subtitlesPanel,
   switchSource,
   vlcLink,
+  pickVersion,
 } from './playback-steps'
 
 test.describe.configure({ mode: 'default' })
@@ -1208,14 +1209,13 @@ async function chooseSubtitleRelease(page: Page, video: Locator) {
   const list = await subtitlesPanel(page)
   await expect(
     list.getByRole('radio', {
-      name: 'Português 1, combina com este arquivo',
+      name: 'Português, combina com este arquivo',
     }),
   ).toBeChecked()
-  const second = list.getByRole('radio', {
-    name: /^Português 2/,
-  })
-  await second.press('Space')
+  await pickVersion(page, 'Português', /^Português 2/)
+  const second = list.getByRole('radio', { name: 'Português', exact: true })
   await expect(second).toBeChecked()
+  await expect(second).toBeFocused()
   // The credit OpenSubtitles.com asks of a free key (map #2650).
   await expect(
     page.getByRole('link', { name: 'Subtitles provided by OpenSubtitles.com' }),
@@ -1223,15 +1223,9 @@ async function chooseSubtitleRelease(page: Page, video: Locator) {
   await video.evaluate((v: HTMLVideoElement) => {
     v.addTextTrack('captions', 'English', 'en')
   })
-  const others = list.getByRole('button', { name: 'Outros idiomas (1)' })
-  await others.click()
-  await page.getByRole('button', { name: 'Inglês (1)' }).click()
   await expect(
-    page.getByRole('radio', { name: 'Inglês 1, embutida' }),
-  ).toBeFocused()
-  await page.getByRole('button', { name: 'Voltar ao menu' }).click()
-  await page.getByRole('button', { name: 'Voltar ao menu' }).click()
-  await expect(others).toBeFocused()
+    list.getByRole('radio', { name: 'Inglês, embutida' }),
+  ).toBeVisible()
   await expect(second).toBeChecked()
 }
 
