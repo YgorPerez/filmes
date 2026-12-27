@@ -93,35 +93,35 @@ function forDevice(casa: Casa): Casa {
 }
 
 class CastTv {
-  readonly #given: Given
-  readonly #ask: ReturnType<typeof asker>
-  #on: { stage: Stage; tv: Receiver } | undefined
+  private readonly _given: Given
+  private readonly _ask: ReturnType<typeof asker>
+  private _on: { stage: Stage; tv: Receiver } | undefined
   /** What it plays, or played last. */
-  #title: TvTitle | undefined
+  private _title: TvTitle | undefined
   /** What a site that comes back is told. */
-  #frame: TvFrame = { type: 'idle' }
+  private _frame: TvFrame = { type: 'idle' }
   // A new grant creates another receiver on the same channel.
-  #generation = 0
-  #screen: TvFrame | undefined
+  private _generation = 0
+  private _screen: TvFrame | undefined
   /** One title at a time, each with its own grant. */
-  #turn: Promise<void> = Promise.resolve()
-  #idle: ReturnType<typeof setTimeout> | undefined
+  private _turn: Promise<void> = Promise.resolve()
+  private _idle: ReturnType<typeof setTimeout> | undefined
 
   constructor(given: Given) {
-    this.#given = given
-    this.#ask = asker(CAST_RECEIVER, given.request)
+    this._given = given
+    this._ask = asker(CAST_RECEIVER, given.request)
   }
 
   start() {
-    const { context, show } = this.#given
+    const { context, show } = this._given
     context.addCustomMessageListener(CAST_CHANNEL, ({ data }) =>
-      this.#heard(data),
+      this._heard(data),
     )
     // A site that came back, as after a reload, hears where it is.
     context.addEventListener('senderconnected', () =>
-      this.#heard({ type: 'hello' }),
+      this._heard({ type: 'hello' }),
     )
-    context.addEventListener('shutdown', () => void this.#leave())
+    context.addEventListener('shutdown', () => void this._leave())
     context.start({
       // The page has its own `<video>`, which Google's player does not touch.
       skipPlayersLoad: true,
@@ -130,105 +130,109 @@ class CastTv {
       customNamespaces: { [CAST_CHANNEL]: 'JSON' },
     })
     show.casting()
-    this.#rest(false)
+    this._rest(false)
   }
 
-  #say = (frames: TvFrame[]) => {
+  private _say = (frames: TvFrame[]) => {
     for (const each of frames) {
       const nothing = each.type === 'viewing' && each.attendees.length === 0
-      const said: TvFrame = nothing ? this.#nothing() : each
+      const said: TvFrame = nothing ? this._nothing() : each
       if (TOLD.indexOf(said.type) < 0) continue
-      if (said.type === 'idle' && said.loading) {
-        const { choices: _, ...title } = said.loading
-        this.#title = title
-      }
-      if (said.type === 'state') this.#generation = said.generation
-      if (said.type === 'screen') this.#screen = said
-      else if (said.type !== 'title') this.#frame = said
-      this.#given.context.sendCustomMessage(CAST_CHANNEL, undefined, said)
+      this._remember(said)
+      this._given.context.sendCustomMessage(CAST_CHANNEL, undefined, said)
     }
   }
-  /** Nothing is on; when a title did not open, which and why (#4174). */
-  #nothing(): TvFrame {
-    const why = this.#on?.stage.shown().failure
-    if (why === undefined || !this.#title) return { type: 'idle' }
-    return { type: 'idle', failed: { ...this.#title, why } }
+  /** Invitations are answered once. A reconnect replays the screen and playback. */
+  private _remember(said: TvFrame) {
+    if (said.type === 'state') this._generation = said.generation
+    if (said.type === 'idle' && said.loading) {
+      const { choices: _, ...title } = said.loading
+      this._title = title
+    }
+    if (said.type === 'screen') this._screen = said
+    else if (said.type !== 'title') this._frame = said
   }
-  #refuse() {
-    this.#given.show.casting()
-    this.#rest(false)
-    this.#say([
+  /** Nothing is on; when a title did not open, which and why (#4174). */
+  private _nothing(): TvFrame {
+    const why = this._on?.stage.shown().failure
+    if (why === undefined || !this._title) return { type: 'idle' }
+    return { type: 'idle', failed: { ...this._title, why } }
+  }
+  private _refuse() {
+    this._given.show.casting()
+    this._rest(false)
+    this._say([
       { type: 'title', controller: SENDER, answer: 'declined' },
       { type: 'idle' },
     ])
   }
 
-  #rest(playing: boolean) {
+  private _rest(playing: boolean) {
     if (playing) {
-      clearTimeout(this.#idle)
-      this.#idle = undefined
+      clearTimeout(this._idle)
+      this._idle = undefined
     } else
-      this.#idle = this.#idle ?? setTimeout(() => void this.#over(), IDLE_MS)
+      this._idle = this._idle ?? setTimeout(() => void this._over(), IDLE_MS)
   }
-  #draw = () => {
-    if (!this.#on) return
-    const { stage } = this.#on
-    const { show, dress } = this.#given
+  private _draw = () => {
+    if (!this._on) return
+    const { stage } = this._on
+    const { show, dress } = this._given
     const shown = stage.shown()
-    this.#rest(shown.view !== undefined)
+    this._rest(shown.view !== undefined)
     if (!stage.busy()) return show.casting()
     const profile = stage.profile()
     if (profile) dress(profile)
     // There is no remote for them: the site has its own.
     show.stage({ ...shown, buttons: [] })
   }
-  #hear(message: TvReply) {
-    if (!this.#on) return
-    const { tv, stage } = this.#on
+  private _hear(message: TvReply) {
+    if (!this._on) return
+    const { tv, stage } = this._on
     const step = tv.receive(message)
-    this.#say(step.say)
+    this._say(step.say)
     if (step.act) stage.act(step.act)
-    this.#draw()
+    this._draw()
   }
 
   /** Ends what plays, its place kept, and the grant it had. */
-  async #leave() {
-    const ending = this.#on
+  private async _leave() {
+    const ending = this._on
     if (!ending) return
     const kept = ending.stage.close()
-    this.#on = undefined
+    this._on = undefined
     await Promise.race([kept, wait(LAST_PLACE_MS)])
-    await this.#ask('sair')
+    await this._ask('sair')
   }
   /** Nothing plays here any more: the device takes the page away. */
-  async #over() {
-    await this.#leave()
-    this.#given.context.stop()
+  private async _over() {
+    await this._leave()
+    this._given.context.stop()
   }
 
-  async #play({ code, named, ...title }: Sent) {
-    this.#given.show.casting(true)
-    this.#rest(true)
-    await this.#leave()
-    const answer = await this.#ask('receber', { body: { code } })
+  private async _play({ code, named, ...title }: Sent) {
+    this._given.show.casting(true)
+    this._rest(true)
+    await this._leave()
+    const answer = await this._ask('receber', { body: { code } })
     if (answer?.status !== 200) {
       console.warn('Cast: code', answer?.status ?? 'no answer')
-      return this.#refuse()
+      return this._refuse()
     }
     const casa = forDevice(answer.body as Casa)
-    const tv = receiver(casa.household, Date.now, this.#generation)
-    this.#on = { stage: this.#staged(casa, tv, named), tv }
+    const tv = receiver(casa.household, Date.now, this._generation)
+    this._on = { stage: this._staged(casa, tv, named), tv }
     const remotes = [{ id: SENDER, name: '', connected: true }]
-    this.#hear({ type: 'opened', id: CAST_RECEIVER, remotes })
+    this._hear({ type: 'opened', id: CAST_RECEIVER, remotes })
     const [{ person }] = casa.profiles as [Casa['profiles'][number]]
-    this.#hear({ ...title, type: 'title', chooser: person, controller: SENDER })
+    this._hear({ ...title, type: 'title', chooser: person, controller: SENDER })
   }
-  #staged(casa: Casa, tv: Receiver, named?: Named) {
-    const { player, film } = this.#given
-    const ask = askingBy(this.#ask)
+  private _staged(casa: Casa, tv: Receiver, named?: Named) {
+    const { player, film } = this._given
+    const ask = askingBy(this._ask)
     return new Stage({
       receiver: tv,
-      say: this.#say,
+      say: this._say,
       site: {
         casa: () => Promise.resolve(casa),
         // Whoever sent it opened the profile there, and no PIN is asked here.
@@ -237,7 +241,7 @@ class CastTv {
         // A late result from the previous title must never make a follow-up
         // request with the new grant's cookie.
         asking: (action, body) =>
-          this.#on?.tv === tv ? ask(action, body) : Promise.resolve(null),
+          this._on?.tv === tv ? ask(action, body) : Promise.resolve(null),
       },
       player,
       capabilities: () => Promise.resolve(CAST_CAPABILITIES),
@@ -245,20 +249,20 @@ class CastTv {
       kind: CAST_RECEIVER,
       words: WORDS,
       named,
-      changed: this.#draw,
+      changed: this._draw,
     })
   }
 
-  #heard(data: unknown) {
+  private _heard(data: unknown) {
     const message = data as { type: string }
     if (message.type === 'hello')
-      return this.#say(
-        this.#screen ? [this.#screen, this.#frame] : [this.#frame],
+      return this._say(
+        this._screen ? [this._screen, this._frame] : [this._frame],
       )
     if (message.type === 'title') {
       const sent = message as unknown as Sent
-      this.#turn = this.#turn.then(() => this.#play(sent))
-    } else if (HEARD.indexOf(message.type) >= 0) this.#hear(message as TvReply)
+      this._turn = this._turn.then(() => this._play(sent))
+    } else if (HEARD.indexOf(message.type) >= 0) this._hear(message as TvReply)
   }
 }
 export const castTv = (given: Given) => new CastTv(given).start()

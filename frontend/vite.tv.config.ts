@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { defineConfig, type Plugin } from 'vite-plus'
+import { defineConfig, minifySync, type Plugin } from 'vite-plus'
 
 /** The server finds the page's files by their names (`src/platform/tv-page.ts`),
  * beside its own entry. */
@@ -47,6 +47,31 @@ const plainImport = (): Plugin => ({
       : undefined,
 })
 
+const target = 'chrome68'
+
+/** On these TVs a #field needs a WeakMap and helpers for every access. Keep
+ * private members local to their class with TypeScript and reserve the _ prefix
+ * for those members. Shorten them within their own module, before chunking.
+ * Public members and every property crossing a module or the wire keep their names. */
+const privateMembers = (): Plugin => ({
+  name: 'tv-page-private-members',
+  enforce: 'post',
+  transform(code, id) {
+    if (!id.includes('/src/ui/tv-page/') || !id.endsWith('.ts')) return
+    const {
+      code: js,
+      map,
+      errors,
+    } = minifySync(id, code, {
+      compress: { target },
+      mangleProps: { include: /^_[a-z]/ },
+      sourcemap: true,
+    })
+    if (errors.length) throw new Error('Could not minify the TV page')
+    return { code: js, map: JSON.stringify(map) }
+  },
+})
+
 // `pnpm build`'s fourth bundle: the page a TV's own browser opens at `/tv`
 // (#4024), one CSS file and one script among the site's assets, and what the
 // script loads only for a file it converts (#4026). TVs from 2020
@@ -55,19 +80,24 @@ const plainImport = (): Plugin => ({
 export default defineConfig({
   publicDir: false,
   resolve: { tsconfigPaths: true },
-  plugins: [plainImport(), fileNames()],
+  plugins: [plainImport(), fileNames(), privateMembers()],
   build: {
     outDir: '.output/public',
     // The site is already there: `vp build` made it just before.
     emptyOutDir: false,
-    target: 'chrome68',
-    cssTarget: 'chrome68',
+    target,
+    cssTarget: target,
     cssCodeSplit: false,
     modulePreload: false,
     rolldownOptions: {
+      // Plain data tables like the playback settings have no getters.
+      treeshake: { propertyReadSideEffects: false },
       // A field of a class is set, not defined by a chain of helpers: no class
       // of the page extends another, where the two would differ.
-      transform: { assumptions: { setPublicClassFields: true } },
+      transform: {
+        typescript: { removeClassFieldsWithoutInitializer: true },
+        assumptions: { setPublicClassFields: true },
+      },
       input: { 'tv-page': 'src/ui/tv-page/build.ts' },
       output: {
         // A module, as those browsers take, to have parts.

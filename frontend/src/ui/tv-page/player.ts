@@ -46,103 +46,103 @@ const wordsOf = (cues: TextTrackCueList | null) =>
     .join('\n')
 
 export class VideoPlayer implements Player {
-  readonly #video: HTMLVideoElement
+  private readonly _video: HTMLVideoElement
   /** Where the subtitles go, drawn by the page. */
-  readonly #line: HTMLElement
-  #opening: ((reason?: string) => void) | undefined
-  #stall: ReturnType<typeof setTimeout> | undefined
-  #track: HTMLTrackElement | undefined
-  #pending: HTMLTrackElement | undefined
-  #film: Film | undefined
+  private readonly _line: HTMLElement
+  private _opening: ((reason?: string) => void) | undefined
+  private _stall: ReturnType<typeof setTimeout> | undefined
+  private _track: HTMLTrackElement | undefined
+  private _pending: HTMLTrackElement | undefined
+  private _film: Film | undefined
   heard: Player['heard'] = () => undefined
 
   constructor(video: HTMLVideoElement, line: HTMLElement) {
-    this.#video = video
-    this.#line = line
+    this._video = video
+    this._line = line
     const on = (events: string[], act: () => void) => {
       for (const event of events) video.addEventListener(event, act)
     }
-    on(['timeupdate', 'playing', 'pause'], () => this.#moves())
-    on(['playing', 'pause', 'seeked', 'waiting'], () => this.#changed())
-    on(['waiting'], () => this.#waits())
-    on(['canplay'], () => this.#ready())
+    on(['timeupdate', 'playing', 'pause'], () => this._moves())
+    on(['playing', 'pause', 'seeked', 'waiting'], () => this._changed())
+    on(['waiting'], () => this._waits())
+    on(['canplay'], () => this._ready())
     on(['ended'], () => this.heard('ended'))
-    on(['error'], () => this.#failed())
+    on(['error'], () => this._failed())
   }
 
-  #quiet() {
-    this.#pending?.remove()
-    this.#pending = undefined
-    if (this.#track) this.#track.track.oncuechange = null
-    this.#track?.remove()
-    this.#track = undefined
-    this.#line.textContent = ''
+  private _quiet() {
+    this._pending?.remove()
+    this._pending = undefined
+    if (this._track) this._track.track.oncuechange = null
+    this._track?.remove()
+    this._track = undefined
+    this._line.textContent = ''
   }
-  #moves() {
-    clearTimeout(this.#stall)
-    this.#stall = undefined
+  private _moves() {
+    clearTimeout(this._stall)
+    this._stall = undefined
   }
-  #waits() {
-    if (this.#opening || this.#video.paused) return
-    this.#stall ??= setTimeout(
+  private _waits() {
+    if (this._opening || this._video.paused) return
+    this._stall ??= setTimeout(
       () => this.heard({ failed: 'media_stalled' }),
       STALLS_MS,
     )
   }
-  #changed() {
-    if (!this.#opening) this.heard('changed')
+  private _changed() {
+    if (!this._opening) this.heard('changed')
   }
-  #ready() {
+  private _ready() {
     // A file whose picture it cannot decode may still play its sound.
-    const blind = this.#video.videoWidth === 0
-    if (this.#opening) this.#opening(blind ? 'media_decoder' : undefined)
+    const blind = this._video.videoWidth === 0
+    if (this._opening) this._opening(blind ? 'media_decoder' : undefined)
     else this.heard('changed')
   }
-  #failed() {
+  private _failed() {
     // Taking the file out says an error too.
-    if (!this.#video.getAttribute('src')) return
-    this.#moves()
-    const decoding = this.#video.error?.code === 3
-    this.#fails(decoding ? 'media_decoding' : 'media_error')
+    if (!this._video.getAttribute('src')) return
+    this._moves()
+    const decoding = this._video.error?.code === 3
+    this._fails(decoding ? 'media_decoding' : 'media_error')
   }
-  #fails(failed: string) {
-    this.#leaveFilm()
-    if (this.#opening) this.#opening(failed)
+  private _fails(failed: string) {
+    this._leaveFilm()
+    if (this._opening) this._opening(failed)
     else this.heard({ failed })
   }
 
-  #leaveFilm() {
-    this.#film?.stop()
-    this.#film = undefined
+  private _leaveFilm() {
+    this._film?.stop()
+    this._film = undefined
   }
 
   open(url: string, at: number, film?: Film) {
-    this.#quiet()
-    this.#moves()
-    this.#opening?.('media_error')
-    this.#leaveFilm()
-    const video = this.#video
+    this._quiet()
+    this._moves()
+    this._opening?.('media_error')
+    this._leaveFilm()
+    const video = this._video
     return new Promise<string | undefined>((resolve) => {
       const place = () => {
         if (at > 0) video.currentTime = at / 1000
       }
-      const late = setTimeout(() => this.#opening?.('media_stalled'), OPENS_MS)
-      this.#opening = (reason) => {
-        this.#opening = undefined
+      const late = setTimeout(() => this._opening?.('media_stalled'), OPENS_MS)
+      this._opening = (reason) => {
+        this._opening = undefined
         clearTimeout(late)
         video.removeEventListener('loadedmetadata', place)
         resolve(reason)
       }
       video.addEventListener('loadedmetadata', place)
-      this.#film = film
-      if (film) return film.start(video, at, () => this.#fails('media_stalled'))
+      this._film = film
+      if (film) return film.start(video, at, () => this._fails('media_stalled'))
       video.src = url
       video.load()
     })
   }
   async play() {
     try {
-      await this.#video.play()
+      await this._video.play()
       return true
     } catch (error) {
       // Any other end of it comes as an `error`, or a pause came first.
@@ -152,62 +152,62 @@ export class VideoPlayer implements Player {
     }
   }
   pause() {
-    this.#video.pause()
+    this._video.pause()
   }
   seek(position: number) {
-    this.#video.currentTime = position / 1000
+    this._video.currentTime = position / 1000
   }
   now() {
-    const { paused, ended, seeking, readyState } = this.#video
+    const { paused, ended, seeking, readyState } = this._video
     return {
       playing: !(paused || ended),
-      position: ms(this.#video.currentTime),
-      duration: ms(this.#video.duration),
+      position: ms(this._video.currentTime),
+      duration: ms(this._video.duration),
       buffering: seeking || (!paused && readyState < 3),
     }
   }
   delaySubtitles(delay: number) {
-    applyDelay(this.#video.textTracks, delay)
+    applyDelay(this._video.textTracks, delay)
   }
   subtitles(url?: string, applied?: (ok: boolean) => void) {
-    this.#pending?.remove()
+    this._pending?.remove()
     if (url === undefined) {
-      this.#quiet()
+      this._quiet()
       return applied?.(true)
     }
     const element = document.createElement('track')
-    this.#pending = element
+    this._pending = element
     element.kind = 'subtitles'
     element.src = url
     element.onerror = () => {
-      if (this.#pending !== element) return
+      if (this._pending !== element) return
       console.warn('TV page: subtitle load failed')
       element.remove()
-      this.#pending = undefined
+      this._pending = undefined
       applied?.(false)
     }
     element.onload = () => {
-      if (this.#pending !== element) return
-      this.#pending = undefined
-      this.#quiet()
-      this.#track = element
+      if (this._pending !== element) return
+      this._pending = undefined
+      this._quiet()
+      this._track = element
       const draw = () => {
-        this.#line.textContent = wordsOf(element.track.activeCues)
+        this._line.textContent = wordsOf(element.track.activeCues)
       }
       element.track.oncuechange = draw
       draw()
       applied?.(true)
     }
-    this.#video.append(element)
+    this._video.append(element)
     // The page draws them, to follow the profile's look.
     element.track.mode = 'hidden'
   }
   close() {
-    this.#quiet()
-    this.#moves()
-    this.#opening?.('media_error')
-    this.#leaveFilm()
-    this.#video.removeAttribute('src')
-    this.#video.load()
+    this._quiet()
+    this._moves()
+    this._opening?.('media_error')
+    this._leaveFilm()
+    this._video.removeAttribute('src')
+    this._video.load()
   }
 }
