@@ -21,6 +21,7 @@ import {
   progress,
   rebuild,
   refreshAddedEpisodes,
+  seasonPreviews,
   showEpisodes,
   tvPosition,
   pairTv,
@@ -95,6 +96,11 @@ describe('an added show has the Episódios of TMDB', () => {
     const fixture = useFixture()
     await fixture.ok(releasesOfTheDay({}), RECORDED)
 
+    const calendar = await fixture.ok(seasonPreviews(LUZES, 1), OFFLINE)
+    expect(calendar.episodes).toMatchObject([
+      { episode: FIRST, airDate: '2026-11-15', today: '2026-11-20' },
+      { episode: SECOND, airDate: '2026-11-19' },
+    ])
     const listed = await fixture.ok(showEpisodes({ show: LUZES }), OFFLINE)
     expect(listed.episodes).toEqual([
       {
@@ -241,6 +247,12 @@ describe('when the IMDb id arrives, everything under the provisional one moves',
     expect(await fixture.ok(refreshAddedEpisodes(), known)).toBe(true)
 
     await expectMoved(fixture)
+    expect(
+      (await fixture.ok(seasonPreviews(LUZES, 1), OFFLINE)).episodes,
+    ).toMatchObject([
+      { episode: FIRST_IMDB, airDate: '2026-11-15' },
+      { episode: SECOND_IMDB, airDate: '2026-11-19' },
+    ])
     expect(fixture.docs.read('sessions/2026-11-19-luzes.md')).toContain(
       `up_to: ${FIRST_IMDB}`,
     )

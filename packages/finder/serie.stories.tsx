@@ -234,6 +234,8 @@ function Episodes({
           {
             ...item,
             still: FILM.backdrop! + '#' + item.number,
+            airDate: '2026-11-19',
+            today: '2026-11-20',
             directors: ['Ana'],
             imdbRating: 8.2,
           },
@@ -501,6 +503,9 @@ async function expandEpisode(page: Page) {
   button.focus()
   await page.userEvent.click(button)
   const credit = await page.canvas.findByText('Direção · Ana')
+  await page.canvas.findByText('Estreou em 19 nov · 32min · IMDb 8,2', {
+    exact: false,
+  })
   if (button !== document.activeElement) throw new Error('Details lost focus')
   await page.userEvent.click(button)
   if (credit.isConnected || button !== document.activeElement)

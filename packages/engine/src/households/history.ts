@@ -2,7 +2,11 @@ import { animeOf, animeSql } from '../catalog/title-kind.ts'
 import { timedPart } from '../runtime/Engine.ts'
 import { storedExtras } from '../catalog/film-details.ts'
 import { cachedBackdrops } from '../catalog/same-work.ts'
-import { labelOfEpisode, seasonWithNames } from '../catalog/episode-names.ts'
+import {
+  episodeDates,
+  labelOfEpisode,
+  seasonWithNames,
+} from '../catalog/episode-names.ts'
 import { filmTileMeta } from '../catalog/film-page.ts'
 import { numOrNull, text } from '../sqlite/row.ts'
 import {
@@ -2143,6 +2147,28 @@ export const tvEpisodes = Effect.fnUntraced(function* (
     : seasonPreviews(show, season)
 })
 
+const seasonFacts = Effect.fnUntraced(function* (show: string, season: number) {
+  const rows = yield* (yield* Sqlite).read((db) =>
+    db.all(
+      `SELECT e.id, e.ano, e.duracao_min, i.nota_imdb FROM episodios e
+       LEFT JOIN episodios_imdb i ON i.episodio_id = e.id
+       WHERE e.serie_id = ? AND e.temporada = ?`,
+      show,
+      season,
+    ),
+  )
+  return new Map(
+    rows.map((row) => [
+      text(row, 'id'),
+      {
+        imdbRating: numOrNull(row, 'nota_imdb'),
+        year: numOrNull(row, 'ano'),
+        runtime: numOrNull(row, 'duracao_min'),
+      },
+    ]),
+  )
+})
+
 export const seasonPreviews = Effect.fnUntraced(function* (
   show: string,
   season: number,
@@ -2151,37 +2177,33 @@ export const seasonPreviews = Effect.fnUntraced(function* (
   const { details, failure } = yield* seasonWithNames(show, season)
   const catalog = yield* showEpisodes({ show })
   const episodes = catalog.episodes.filter((item) => item.season === season)
-  if (!episodes.length) return { ...catalog, episodes }
-  const rows = yield* (yield* Sqlite).read((db) =>
-    db.all(
-      `SELECT e.id, e.duracao_min, i.nota_imdb FROM episodios e
-       LEFT JOIN episodios_imdb i ON i.episodio_id = e.id
-       WHERE e.serie_id = ? AND e.temporada = ?`,
-      show,
-      season,
-    ),
-  )
-  const facts = new Map(
-    rows.map(
-      (row) =>
-        [
-          text(row, 'id'),
-          {
-            runtime: numOrNull(row, 'duracao_min'),
-            imdbRating: numOrNull(row, 'nota_imdb'),
-          },
-        ] as const,
-    ),
-  )
+  const today = yield* requestToday
+  const facts = yield* seasonFacts(show, season)
+  const dates = yield* episodeDates(show, [season])
+  const calendar = (id: string, date?: string, year?: number) => {
+    const airDate = date ?? dates.get(id)
+    return {
+      today,
+      ...(airDate && { airDate }),
+      year: facts.get(id)?.year ?? year ?? null,
+    }
+  }
+  const preview = (item: EpisodeJson) => {
+    const detail = item.number === null ? undefined : details?.get(item.number)
+    const known = facts.get(item.episode)
+    return {
+      ...detail,
+      ...item,
+      ...calendar(item.episode, detail?.airDate, detail?.year),
+      imdbRating: known?.imdbRating ?? null,
+      runtime: known?.runtime ?? null,
+    }
+  }
   return {
     ...catalog,
     /** Something of it did not come, and may at another try. */
     ...(failure && { sourceFailed: true }),
-    episodes: episodes.map((item) => ({
-      ...(item.number === null ? undefined : details?.get(item.number)),
-      ...item,
-      ...facts.get(item.episode),
-    })),
+    episodes: episodes.map(preview),
   }
 })
 

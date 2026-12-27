@@ -18,7 +18,12 @@ import {
 import { Platform, ScrollView, Text, View } from 'react-native'
 import type { ViewNode, ScrollNode } from './native-refs'
 import { Choice, label, link } from './access'
-import { episodePlayLabel, episodeStatus, watchedLabel } from './play-labels'
+import {
+  episodeAirDate,
+  episodePlayLabel,
+  episodeStatus,
+  watchedLabel,
+} from './play-labels'
 import { useViewport } from './viewport-root'
 import type { Episode, Season } from './client'
 import { episodeDetails, episodeOffer } from './episode-marks'
@@ -485,17 +490,17 @@ function Facts({
 }) {
   const status = episodeStatus(position, next)
   const facts = [
+    episodeAirDate(item),
     item.runtime && runtimeText(item.runtime),
     rating,
     watched && watchedLabel,
   ]
     .filter(Boolean)
     .join(' · ')
-  if (!status && !facts) return null
   return (
     <View className="flex-row flex-wrap items-baseline gap-x-2">
       {!!status && <Text className={link}>{status}</Text>}
-      {!!facts && <Text className="text-body-m text-fg-2">{facts}</Text>}
+      <Text className="text-body-m text-fg-2">{facts}</Text>
     </View>
   )
 }

@@ -1978,6 +1978,8 @@ await test('phone requests details for the selected season in one call', async (
     season: 2,
     number: 1,
     title: 'Inverno',
+    airDate: '2026-11-21',
+    today: '2026-11-20',
     synopsis: 'A vila enfrenta uma tempestade.',
   }
   const client = finderClient(async (action, body) => {

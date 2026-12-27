@@ -4,7 +4,11 @@ import {
   episodeDetails,
   episodeOffer,
 } from '@filmes/finder/episode-marks'
-import { episodePlayLabel, watchedLabel } from '@filmes/finder/play-labels'
+import {
+  episodeAirDate,
+  episodePlayLabel,
+  watchedLabel,
+} from '@filmes/finder/play-labels'
 import type { FilmPlayerProps } from '@filmes/finder/web-player'
 import { cx } from './ds/cx'
 import { PlayIcon } from './ds/icons'
@@ -56,7 +60,7 @@ type EpisodeCardProps = {
   show: string
   /** "Continuar" or "A seguir". */
   status?: string | null
-  /** Its year and length. */
+  /** Facts beside the original air date. */
   facts?: string
   seen?: boolean
   /** How far she got in it, 0 to 1. */
@@ -117,7 +121,9 @@ export function EpisodeCard({
       <CardText
         name={name}
         status={status}
-        facts={[facts, details.rating].filter(Boolean).join(' · ')}
+        facts={[episodeAirDate(item), facts, details.rating]
+          .filter(Boolean)
+          .join(' · ')}
         seen={seen}
         outcome={setOutcome}
       >

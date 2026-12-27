@@ -6,6 +6,7 @@ import { rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from 'vite-plus/test'
 import {
+  filmPage,
   markEpisodes,
   nameEpisodes,
   nameWatchedShows,
@@ -62,6 +63,7 @@ test('a localized title can still need the English synopsis and episode credits'
         season_number: 1,
         episode_number: number,
         name: 'Arrival',
+        air_date: '2019-05-03',
         overview: number === 1 ? 'A storm comes.' : '',
         crew: [
           { job: 'Director', name: 'Ana' },
@@ -76,6 +78,7 @@ test('a localized title can still need the English synopsis and episode credits'
   const { episodes } = await fixture.ok(seasonPreviews(SHOW, 1), vars)
   expect(episodes[0]).toMatchObject({
     title: 'Chegada',
+    airDate: '2019-05-01',
     synopsis: 'A storm comes.',
     synopsisLanguage: 'en',
     directors: ['Ana'],
@@ -133,7 +136,13 @@ test('a name in another language never shows: Portuguese, else English, else the
     ['Exposed', 'Noblesse Oblige'],
   )
   const { episodes } = await fixture.ok(seasonPreviews(SHOW, 1), vars)
+  expect(episodes.map((e) => e.airDate)).toEqual(['2019-05-01', '2019-05-01'])
   expect(episodes.map((e) => e.title)).toEqual(['Expostos', 'Noblesse Oblige'])
+  const page = await fixture.ok(filmPage({ id: SHOW }), vars)
+  expect(page.seasons[0]?.episodes[0]).toMatchObject({
+    airDate: '2019-05-01',
+    today: '2026-11-20',
+  })
   // The player's list and Continuar assistindo read the stored ones.
   expect(await names(fixture)).toEqual(['Expostos', 'Noblesse Oblige'])
   await fixture.ok(
@@ -179,6 +188,77 @@ test('a season TMDB does not answer is read again', async () => {
   rmSync(join(vars.FILMES_GRAVACOES, 'tmdb', `${key}.falha.json`))
   await fixture.ok(nameEpisodes(SHOW), vars)
   expect(await names(fixture)).toEqual(['Expostos', 'Nobreza'])
+})
+
+test('the daily read revises pending dates even when every name is known', async () => {
+  const fixture = useFixture()
+  const vars = named(fixture, ['Expostos', 'Nobreza'], [])
+  const path = join(vars.FILMES_GRAVACOES, 'tmdb/temporada-9501-1-pt-BR.json')
+  const schedule = (date: string) =>
+    writeFileSync(
+      path,
+      JSON.stringify({
+        episodes: ['Expostos', 'Nobreza'].map((name, n) => ({
+          season_number: 1,
+          episode_number: n + 1,
+          name,
+          air_date: n ? date : '2019-05-01',
+        })),
+      }),
+    )
+  await fixture.ok(
+    markEpisodes({ person: 'iara', show: SHOW, upTo: 'tt9050711' }),
+  )
+  const read = async (day: string) =>
+    (await fixture.ok(seasonPreviews(SHOW, 1), { ...vars, FILMES_HOJE: day }))
+      .episodes[1]?.airDate
+  change(fixture, "UPDATE episodios SET ano = NULL WHERE id = 'tt9050712'")
+  schedule('2019')
+  const uncertain = await fixture.ok(seasonPreviews(SHOW, 1), {
+    ...vars,
+    FILMES_HOJE: '2019-04-30',
+  })
+  expect(uncertain.episodes[1]).toMatchObject({ year: 2019 })
+  expect(uncertain.episodes[1]).not.toHaveProperty('airDate')
+  schedule('2019-02-29')
+  await fixture.ok(nameWatchedShows, { ...vars, FILMES_HOJE: '2019-05-01' })
+  expect(await read('2019-05-01')).toBeUndefined()
+  schedule('2019-05-04')
+  expect(await read('2019-05-01')).toBeUndefined()
+  await fixture.ok(nameWatchedShows, { ...vars, FILMES_HOJE: '2019-05-02' })
+  expect(await read('2019-05-02')).toBe('2019-05-04')
+  schedule('2019-05-07')
+  await fixture.ok(nameWatchedShows, { ...vars, FILMES_HOJE: '2019-05-03' })
+  expect(await read('2019-05-03')).toBe('2019-05-07')
+  recordFailure(vars.FILMES_GRAVACOES, 'tmdb', 'temporada-9501-1-pt-BR', {
+    motivo: 'HTTP 503',
+  })
+  await fixture.ok(nameWatchedShows, { ...vars, FILMES_HOJE: '2019-05-04' })
+  expect(await read('2019-05-04')).toBe('2019-05-07')
+})
+
+test('a missing episode keeps its season pending after the others aired', async () => {
+  const fixture = useFixture()
+  const vars = named(fixture, ['Expostos'], ['Exposed', 'Nobility'])
+  await fixture.ok(
+    markEpisodes({ person: 'iara', show: SHOW, upTo: 'tt9050711' }),
+  )
+  await fixture.ok(seasonPreviews(SHOW, 1), vars)
+  writeFileSync(
+    join(vars.FILMES_GRAVACOES, 'tmdb/temporada-9501-1-pt-BR.json'),
+    JSON.stringify({
+      episodes: ['Expostos', 'Nobreza'].map((name, n) => ({
+        season_number: 1,
+        episode_number: n + 1,
+        name,
+        air_date: '2019-05-02',
+      })),
+    }),
+  )
+  const tomorrow = { ...vars, FILMES_HOJE: '2026-11-21' }
+  await fixture.ok(nameWatchedShows, tomorrow)
+  const read = await fixture.ok(seasonPreviews(SHOW, 1), tomorrow)
+  expect(read.episodes[1]?.airDate).toBe('2019-05-02')
 })
 
 test('the shows someone watches are named ahead', async () => {

@@ -92,6 +92,7 @@ import { criticsLines } from '../recommendation/attributions.ts'
 import { listText } from '../evidence/wording.ts'
 import { groupByLink, type LinkDetail } from '../evidence/link-group.ts'
 import { reasonsOf, type Reason } from '../evidence/reasons.ts'
+import { episodeDates } from './episode-names.ts'
 import { DataStore } from '../data/DataStore.ts'
 import {
   catalogTitles,
@@ -441,6 +442,8 @@ export const filmCard = (
 
 /** An episode as the page lists it. */
 export interface PageEpisode extends EpisodeJson {
+  readonly airDate?: string
+  readonly today?: string
   readonly year: number | null
   /** In minutes. */
   readonly runtime: number | null
@@ -1289,12 +1292,35 @@ const catalogPage = (
  * change (#890). Fails as `computeFilmPage`; a page that warned (no TMDB
  * key, a source down) is never kept. */
 export const filmPage = (request: FilmPageRequest): PageEffect<FilmPage> =>
-  cachedRead(
-    'filmPage',
-    request,
-    { perViewer: true, scope: { viewer: true, social: true, sessions: true } },
-    computeFilmPage(request),
-  )
+  Effect.gen(function* () {
+    const page = yield* cachedRead(
+      'filmPage',
+      request,
+      {
+        perViewer: true,
+        scope: { viewer: true, social: true, sessions: true },
+      },
+      computeFilmPage(request),
+    )
+    if (!page.seasons.length) return page
+    const dates = yield* episodeDates(
+      page.id,
+      page.seasons.map((s) => s.number),
+    )
+    if (!dates.size) return page
+    const { today } = yield* Run
+    return {
+      ...page,
+      seasons: page.seasons.map((season) => ({
+        ...season,
+        episodes: season.episodes.map((e) =>
+          dates.has(e.episode)
+            ? { ...e, airDate: dates.get(e.episode), today }
+            : e,
+        ),
+      })),
+    }
+  })
 
 // The name page (#474): the films in the Catálogo of anyone a title's page names, one list per role, newest first.
 // Wikidata's roles and TMDB's credits together (#3819, ADR 0022): someone only TMDB knows has her page too, by TMDB's

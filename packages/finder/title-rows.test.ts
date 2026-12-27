@@ -92,7 +92,12 @@ await test('a season starts at the Episódio she stopped in, and a code she look
 
 await test('each Episódio carries what its card says, by the Episódio and not by its place', () => {
   const chosen = season(5)
-  const detailed = { ...chosen.episodes[2]!, synopsis: 'A ponte caiu.' }
+  const detailed = {
+    ...chosen.episodes[2]!,
+    synopsis: 'A ponte caiu.',
+    airDate: '2026-12-01',
+    today: '2026-11-20',
+  }
   const rows = (from: number) =>
     new Map(
       seasonRows(openFrom(chosen, from), {
