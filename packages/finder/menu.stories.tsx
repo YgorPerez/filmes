@@ -1,14 +1,14 @@
 import black from '../../frontend/src/ui/fixture-posters/black.svg?url'
 import white from '../../frontend/src/ui/fixture-posters/white.svg?url'
 import { useState } from 'react'
-import { View } from 'react-native'
+import { DeviceEventEmitter, View } from 'react-native'
 import { Catalog } from './cinema'
 import { holdHint, HOLD_OK } from './hold-hint'
 import { homePlace } from './home-place'
 import { EXIT_HINT } from './last-viewers'
 import { deviceDestinations } from './navigation'
 import { PageSkeleton } from './page-skeleton'
-import { holdOk } from './story-press'
+import { holdOk, onTv } from './story-press'
 import { framed, tv } from './story-rooms'
 import { TvMenu } from './story-screen'
 import { ANA, SHELF } from './story-titles'
@@ -269,6 +269,29 @@ export const TVLeavesTrailer = {
     watcher.disconnect()
     if (played) throw new Error('The trailer goes on in the page she left')
   },
+}
+
+/** What she was on goes away and Android passes the focus through the menu to
+ * the page: the word that it left can come before the item's own focus event,
+ * and the menu stays closed (#3968). */
+export const TVPassesMenu = {
+  ...tv,
+  render: () => <Shell />,
+  play: ({ canvasElement }: Room) =>
+    onTv(async () => {
+      const piece = (id: string) =>
+        canvasElement.querySelector<HTMLElement>(`[data-testid="${id}"]`)!
+      const width = () => piece('menu').getBoundingClientRect().width
+      const closed = width()
+      // As the TV tells it (FinderHost.kt).
+      DeviceEventEmitter.emit('FinderFocus', 'menu/today')
+      await until('open menu', () => width() > closed)
+      DeviceEventEmitter.emit('FinderFocus', 'poster/0/' + films[0]!.id)
+      piece('menu/today').focus()
+      await until('closed menu', () => width() === closed)
+      for (let frames = 0; frames < 5; frames++) await frame()
+      if (width() !== closed) throw new Error('The menu opened again')
+    }),
 }
 
 /** On the way to another profile nothing of whoever was in is there (#3671):

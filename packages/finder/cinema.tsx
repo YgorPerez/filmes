@@ -240,9 +240,10 @@ export function Navigation({
       : undefined,
     testID: 'menu/' + key,
     focusable: !still,
-    onFocus: () => setActive(key),
     // On the TV, where the focus went tells it (`FinderFocus`): a blur
-    // comes before that, and closed the rail on each step.
+    // comes before that, and closed the rail on each step, and a focus that
+    // only passed by comes after it, and left the rail open (#3968).
+    onFocus: Platform.isTV ? undefined : () => setActive(key),
     onBlur: Platform.isTV ? undefined : () => setActive(''),
     className: cn(
       'min-h-[52px] items-center rounded-sm active:bg-brand',

@@ -512,7 +512,7 @@ function AboutPart({
       {synopsis && (
         <ReadingRow
           television={television}
-          className={cn('mx-[-3px]', READING)}
+          className={cn('mx-[-8px] px-[5px]', READING)}
         >
           <Text
             // The remote has no tap for the rest.
@@ -786,7 +786,7 @@ function Friends({
         <ReadingRow
           key={entry.id}
           television={television}
-          className={cn('mx-[-3px] gap-0.5', READING)}
+          className={cn('mx-[-8px] gap-0.5 px-[5px]', READING)}
         >
           <Text className={text}>
             {TITLE_PAGE.friendSaw(person.name, entry.rewatched)}
@@ -997,7 +997,7 @@ function FichaLine({
       <ReadingRow
         television={television}
         preferred={pressed}
-        className="mx-[-3px] flex-row gap-4"
+        className="mx-[-8px] flex-row gap-4 px-[5px]"
       >
         <Text className={small + ' w-28 pt-2'}>{role}</Text>
         <Text className={cn(text, 'flex-1 py-1.5', READING)}>

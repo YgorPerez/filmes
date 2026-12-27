@@ -1499,6 +1499,27 @@ function crewFailsOnce(): typeof client {
   }
 }
 
+/** The ring of a row in the right column stands clear of its words, and the
+ * column does not cut it (#3968). */
+function ringsClear(content: Element) {
+  const scroll = [...content.querySelectorAll('*')].find(
+    (piece) => getComputedStyle(piece).overflowX !== 'visible',
+  )!
+  const cut = scroll.getBoundingClientRect().left
+  const rows = [...content.querySelectorAll('[tabindex="0"]')].filter(
+    ({ textContent }) => textContent,
+  )
+  if (!rows.length) throw new Error('No row in the column')
+  for (const row of rows) {
+    const { left } = row.getBoundingClientRect()
+    const words = document.createRange()
+    words.selectNodeContents(row)
+    if (left < cut) throw new Error(row.textContent + ' is cut by the column')
+    if (words.getBoundingClientRect().left - left < 6)
+      throw new Error('The ring is on the words of ' + row.textContent)
+  }
+}
+
 export const TVFicha = {
   ...remote,
   render: () => <Filme television reads={wholeCrew} />,
@@ -1506,6 +1527,9 @@ export const TVFicha = {
     await read()
     await play.userEvent.click(line('Sobre'))
     await tenRoles(play)
+    ringsClear(
+      play.canvasElement.querySelector('[data-testid="columns-content"]')!,
+    )
     // The long lists are not for the remote (#3812, #3814, #3815), and of the
     // videos it has the trailer alone (#3838).
     for (const words of [FOREIGN, NAMES, VIDEOS, WHOLE_CREW])
