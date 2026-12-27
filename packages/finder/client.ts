@@ -916,7 +916,7 @@ export function finderClient(request: Request) {
             id: episode,
             season,
             number,
-            title: [show.title, code, title].join(' · '),
+            title: [show.title, code, title].filter(Boolean).join(' · '),
           }),
         ),
       }
