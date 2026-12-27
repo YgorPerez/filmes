@@ -218,6 +218,7 @@ export function preload(file: string): string[] {
     'playback-start.e2e.ts',
     'playback-controls.e2e.ts',
     'playback-handoff.e2e.ts',
+    'episode-comments.e2e.ts',
     'playback-recovery.e2e.ts',
     'playback-language.e2e.ts',
     'browser-torrent.e2e.ts',

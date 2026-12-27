@@ -671,6 +671,8 @@ const watchOf = (
 /** What the page shows the Pessoa who looks: her own Fatos on the film,
  * her Nota prevista and the Evidence behind it. */
 export interface FilmPageViewer {
+  /** The web offers episode comments to signed-in adults. */
+  readonly episodeComments?: true
   readonly episodePlayback?: {
     interrupted?: string
     households: Record<string, string>

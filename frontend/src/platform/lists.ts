@@ -1945,12 +1945,22 @@ export const feedRun = (engine: Engine, post: ReactionPost, owner: Owner) => {
       return engine.run(unheart({ target: post.target, author }), options)
     case 'comment':
       return engine.run(
-        comment({ target: post.target, text: post.text, author }),
+        comment({
+          target: post.target,
+          text: post.text,
+          spoiler: post.spoiler,
+          author,
+        }),
         options,
       )
     case 'edit':
       return engine.run(
-        commentEdit({ id: post.id, text: post.text, author }),
+        commentEdit({
+          id: post.id,
+          text: post.text,
+          spoiler: post.spoiler,
+          author,
+        }),
         options,
       )
     case 'remove':
@@ -2386,4 +2396,11 @@ export const serveHouseholdShows = async (
     householdShelfFromEngine(appEngine(), owner?.person ?? ''),
     origin,
   )
+}
+
+export async function appEpisodeComments(
+  input: import('#/content/episode-comments').EpisodeThread,
+) {
+  const result = await appEngine().run(publicComments(input))
+  return outputOf(result)
 }

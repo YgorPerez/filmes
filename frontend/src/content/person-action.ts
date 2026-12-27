@@ -349,8 +349,14 @@ const BACK = /^\/(?!\/)(?:[\w.~/-]|%3A)*$/
  * page it came from (`back`) is where the answer goes. */
 export type ReactionPost =
   | { kind: 'heart' | 'unheart'; target: string; back: string }
-  | { kind: 'comment'; target: string; text: string; back: string }
-  | { kind: 'edit'; id: string; text: string; back: string }
+  | {
+      kind: 'comment'
+      target: string
+      text: string
+      spoiler?: boolean
+      back: string
+    }
+  | { kind: 'edit'; id: string; text: string; spoiler?: boolean; back: string }
   | { kind: 'remove'; id: string; back: string }
 
 /** The post, or null when a field holds what the page never sends. */
@@ -361,10 +367,14 @@ export function parseReactionForm(form: ReactionsInput): ReactionPost | null {
   const id = form.id?.trim() || undefined
   // The engine says what an empty or too long text is.
   const text = form.text ?? ''
+  const episode = target && /^episode:tt\d+(?:\.\d+\.\d+)?$/u.test(target)
+  const spoiler = episode ? { spoiler: form.spoiler === 'sim' } : {}
   switch (form.action) {
     case 'curtir':
     case 'descurtir':
-      return isReactionTarget(target)
+      return target &&
+        (isReactionTarget(target) ||
+          (target.startsWith('comment:') && isCommentId(target.slice(8))))
         ? {
             kind: form.action === 'curtir' ? 'heart' : 'unheart',
             target,
@@ -372,11 +382,13 @@ export function parseReactionForm(form: ReactionsInput): ReactionPost | null {
           }
         : null
     case 'comentar':
-      return isReactionTarget(target)
-        ? { kind: 'comment', target, text, back }
+      return target && (episode || isReactionTarget(target))
+        ? { kind: 'comment', target, text, back, ...spoiler }
         : null
     case 'editar-comentario':
-      return isCommentId(id) ? { kind: 'edit', id, text, back } : null
+      return isCommentId(id)
+        ? { kind: 'edit', id, text, back, ...spoiler }
+        : null
     case 'apagar-comentario':
       return isCommentId(id) ? { kind: 'remove', id, back } : null
     default:

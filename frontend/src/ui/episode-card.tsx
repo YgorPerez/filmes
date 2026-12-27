@@ -1,7 +1,17 @@
-import { use, useEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  lazy,
+  Suspense,
+  use,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import { EPISODE_MENU, episodeOffer } from '@filmes/finder/episode-marks'
 import { episodePlayLabel, watchedLabel } from '@filmes/finder/play-labels'
 import type { FilmPlayerProps } from '@filmes/finder/web-player'
+import { Button } from './ds/button'
+import { Sheet } from './ds/sheet'
 import { cx } from './ds/cx'
 import { PlayIcon } from './ds/icons'
 import { PlaybackBar } from './ds/playback-bar'
@@ -42,7 +52,10 @@ export type EpisodePlay = Omit<FilmPlayerProps, 'episode' | 'position'> & {
   select: () => void
 }
 
+const EpisodeComments = lazy(() => import('./episode-comments'))
+
 type EpisodeCardProps = {
+  comments?: { target: string; viewer: string; back: string }
   item: Preview
   /** False while its still may yet come. */
   settled?: boolean
@@ -65,6 +78,7 @@ type EpisodeCardProps = {
 
 export function EpisodeCard({
   item,
+  comments,
   settled = true,
   art,
   show,
@@ -76,6 +90,7 @@ export function EpisodeCard({
   mark,
 }: EpisodeCardProps) {
   const { many, whole, away } = use(ManyCards)
+  const [reading, read] = useState(false)
   const [outcome, setOutcome] = useState<HTMLElement | null>(null)
   const [extras, setExtras] = useState<HTMLElement | null>(null)
   const [cut, measure] = useState(false)
@@ -104,6 +119,7 @@ export function EpisodeCard({
       <Scene
         {...{ item, settled, art, fraction, play, extras, outcome }}
         held={player}
+        discuss={comments ? () => read(true) : undefined}
         onSupplied={() => {
           play?.select()
           sheet.close()
@@ -126,6 +142,30 @@ export function EpisodeCard({
         {offer === 'mark' && mark?.(place(true))}
       </CardText>
       <Synopsis item={item} measure={measure} opens={offer === 'synopsis'} />
+      {comments && (
+        <>
+          <Button
+            variant="quiet"
+            icon="comment"
+            aria-label={`Comentários de ${item.code ?? item.title}`}
+            aria-haspopup="dialog"
+            onClick={() => read(true)}
+          >
+            Comentários
+          </Button>
+          <Sheet
+            open={reading}
+            onClose={() => read(false)}
+            title={`Comentários de ${item.code ?? item.title}`}
+          >
+            {reading && (
+              <Suspense fallback={null}>
+                <EpisodeComments {...comments} />
+              </Suspense>
+            )}
+          </Sheet>
+        </>
+      )}
       <EpisodeSheet
         name={name}
         synopsis={item.synopsis}
@@ -178,13 +218,14 @@ function Scene({
   extras,
   outcome,
   onSupplied,
+  discuss,
   ...picture
 }: Omit<Parameters<typeof Picture>[0], 'play'> & {
   play?: EpisodePlay
   held: boolean
 } & Pick<
     Parameters<typeof FilmPlayer>[0],
-    'extras' | 'outcome' | 'onSupplied'
+    'extras' | 'outcome' | 'onSupplied' | 'discuss'
   >) {
   if (!play || !held) return <Picture {...picture} play={play?.select} />
   const { playing, select, ...player } = play
@@ -192,7 +233,7 @@ function Scene({
     <FilmPlayer
       key={player.episode.episodeId}
       {...player}
-      {...{ extras, outcome, onSupplied }}
+      {...{ extras, outcome, onSupplied, discuss }}
       idle={!playing}
       position={0}
       still={(start) => (
