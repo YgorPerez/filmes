@@ -1,6 +1,5 @@
 import type { ConvertedFile } from '@filmes/finder/converted-file'
 import { errorCode } from '@filmes/finder/failure-report'
-import { audioOrder } from '@filmes/finder/language-lists'
 import type { Asking } from './site'
 import { fileSources, type Found, type NoSource, type Sources } from './sources'
 import { troubles } from './trouble'
@@ -54,12 +53,12 @@ function converter(
         )
         return undefined
       }
-      const wanted = body.audio === 'original' ? original : [body.audio]
+      const wanted = acceptedAudio ?? [body.audio, fallback]
       try {
         const play = (await film())(answer.body as ConvertedFile, {
-          languages: acceptedAudio
-            ? audioOrder(acceptedAudio, original)
-            : [...wanted, fallback],
+          languages: ([] as string[]).concat(
+            ...wanted.map((code) => (code === 'original' ? original : code)),
+          ),
           resolution,
           trouble,
         })
@@ -76,8 +75,8 @@ function converter(
 /** Why nothing is left, once the files say that they are over. */
 function whyNone(why: NoSource, asked: number, never: boolean): NoSource {
   if (why.error !== 'no_source' || why.tried === 0) return why
-  if (asked > 0) return { ...why, error: 'conversion' }
-  return never ? { ...why, error: 'no_conversion' } : why
+  const error = never ? 'no_conversion' : why.error
+  return { ...why, error: asked > 0 ? 'conversion' : error }
 }
 
 class TitleSources implements Sources {
@@ -85,7 +84,6 @@ class TitleSources implements Sources {
   readonly #opensMkv: boolean
   readonly #converted: ReturnType<typeof converter>
   readonly #judge: Judge
-  readonly #onlyHers: boolean
   /** The best first, as they came. */
   readonly #kept: Found[] = []
   /** Those that `ask`, none of them opened as it is. */
@@ -106,7 +104,6 @@ class TitleSources implements Sources {
     this.#opensMkv = opens.includes('mkv')
     this.#converted = converter(ask, asked, film)
     this.#judge = judge
-    this.#onlyHers = asked.acceptedAudio !== undefined
   }
 
   async next() {
@@ -154,8 +151,7 @@ class TitleSources implements Sources {
   /** What of a file just listed to open now; none when it waits or is out. */
   async #chosen(file: Found): Promise<Found | undefined> {
     // Only the converted version lets this page choose what is heard.
-    const unsure = this.#onlyHers && file.mixed === true
-    const said = unsure ? 'convert' : this.#judge(file, file.detail)
+    const said = file.unsure ? 'convert' : this.#judge(file, file.detail)
     if (said === 'plays') return this.#asItIs(file)
     if (!file.converts.download) return said === 'ask' ? file : undefined
     if (said === 'ask') this.#unsaid.push(file)

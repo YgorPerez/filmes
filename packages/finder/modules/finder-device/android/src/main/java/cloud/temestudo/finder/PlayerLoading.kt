@@ -90,6 +90,8 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
         }
     }.apply {
         addView(answers, LayoutParams(-2, -2))
+        // It would lie over the buttons; one cut at the edge says that there are more.
+        isVerticalScrollBarEnabled = false
         visibility = GONE
     }
     private var image: String? = null
@@ -443,7 +445,7 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
         /** In [chosen]: no button of this screen says nothing. */
         const val OUTSIDE = ""
         /** What the languages of a question take of the screen's height at most. */
-        const val QUESTION_SHARE = .45
+        const val QUESTION_SHARE = .4
         val loader = Executors.newSingleThreadExecutor()
         val USUAL_MS = listOf(1260L, 1000L, 2500L)
     }

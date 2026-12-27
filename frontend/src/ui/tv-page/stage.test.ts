@@ -846,7 +846,7 @@ test('with "Só estes" a file of several languages plays only converted, in hers
 
 test('without "Só estes" the server is told of no limit', async () => {
   const { of } = await playing()
-  expect(of('resolver')[0]).not.toHaveProperty('acceptedAudio')
+  expect(of('resolver')[0]?.acceptedAudio).toBeUndefined()
 })
 
 test('the subtitle follows the profile: none for a film heard in its language', async () => {

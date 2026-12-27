@@ -1,7 +1,6 @@
 // "Só estes" is on and nothing of the title in her audio plays (#3940): the
-// question before any other language does. The server asks it in its answer
-// (`accepted-audio.ts`), so the app and the page of a TV only show it; the
-// site also asks by itself, once the files it knew ran out.
+// question before any other language does. The server alone asks it, in its
+// answer (`accepted-audio.ts`): the site, the app and the page of a TV show it.
 
 import { voiceLanguage } from './language-lines.ts'
 import { audioOrder, languageBase, namesLanguage } from './language-lists.ts'

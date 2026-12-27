@@ -48,8 +48,9 @@ export type Found = {
   detail: Partial<SourceDetail>
   /** The language it is heard in, when only one is possible. */
   audio?: string
-  /** It has several, and the TV opens it in the first, whichever that is. */
-  mixed?: boolean
+  /** With "Só estes": it has several, and the TV opens it in the first,
+   * whichever that is. */
+  unsure?: boolean
   /** Its release name, which tells the subtitles made for it. */
   release?: string
   /** Who lists it, for the anonymous counts. */
@@ -87,16 +88,22 @@ type Refused = { error?: string; debrid?: string; asks?: AskedLanguage }
 
 /** What the TV hears first in the file: the one language it has, or the one
  * asked for, when the server knows that it comes first. */
-function heard(found: Resolved, detail: Partial<SourceDetail>, wanted: string) {
+function heard(
+  found: Resolved,
+  detail: Partial<SourceDetail>,
+  wanted: string,
+  only: boolean,
+) {
   if (found.selfSufficient)
     return {
       audio: wanted === 'original' ? found.originalAudio?.[0] : wanted,
     }
   const codes = new Set((found.audio ?? []).concat(detail.audio ?? []))
-  const mixed = detail.ambiguousAudio === true || codes.size > 1
-  return { audio: mixed ? undefined : [...codes][0], mixed }
+  return detail.ambiguousAudio || codes.size > 1
+    ? { unsure: only }
+    : { audio: [...codes][0] }
 }
-function fileOf(said: Resolved, wanted: string): Found {
+function fileOf(said: Resolved, wanted: string, only: boolean): Found {
   const { url, next, nextEpisode, sourceDetails = [] } = said
   const detail: Partial<SourceDetail> =
     sourceDetails.find((each) => each.next === next) ?? {}
@@ -111,7 +118,7 @@ function fileOf(said: Resolved, wanted: string): Found {
       original: said.originalAudio ?? [],
     },
     detail,
-    ...heard(said, detail, wanted),
+    ...heard(said, detail, wanted, only),
     release: detail.release,
     provider: detail.addons?.[0] ?? 'unknown',
     nextEpisode,
@@ -129,8 +136,8 @@ export function fileSources(
   ask: Asking,
   { audio, ...body }: { audio: string } & Record<string, unknown>,
 ): Sources {
-  // Each of her languages starts from the first file, less the ones tried.
-  const failedFiles: string[] | undefined = body.acceptedAudio ? [] : undefined
+  const only = Boolean(body.acceptedAudio)
+  let opened: string[] = []
   let from = 0
   let tried = 0
   return {
@@ -140,14 +147,15 @@ export function fileSources(
         ...body,
         audio,
         from,
-        failedFiles: failedFiles?.slice(),
+        // Each of her languages starts from the first file, less these.
+        failedFiles: only ? opened : undefined,
       })
       if (answer?.status !== 200) return { ...refusalOf(answer), tried }
       const said = answer.body as Resolved
-      if (said.fileId) failedFiles?.push(said.fileId)
+      opened = opened.concat(said.fileId || [])
       from = said.next
       tried += 1
-      return fileOf(said, audio)
+      return fileOf(said, audio, only)
     },
   }
 }

@@ -1,7 +1,6 @@
 import type { TestedTvKind } from '@filmes/engine/tv-kinds'
 import type { TvTitle } from '@filmes/finder/live'
 import type { AskedLanguage } from '@filmes/finder/ask-language'
-import { onlyAudio, withAudioFirst } from '@filmes/finder/language-lists'
 import type { PlayerReport } from '@filmes/finder/receiver'
 import { chooseSubtitle, type ExternalSubtitle } from '@filmes/finder/subtitles'
 import { type Listing, titleSources } from './converted-sources'
@@ -100,11 +99,8 @@ export class Viewing {
   #view: View = { at: 'loading', tried: 0 }
   #place: Place | undefined
   #files: Sources | undefined
-  /** What the TV opens, and where the title goes on from, for when she
-   * accepts another language: that one, or any (`any`), in this title. */
-  #opens: object = {}
-  #from = 0
-  #accepted: { code?: string } | undefined
+  /** The language she took in this title when it had none of hers; empty, any. */
+  #accepted: string | undefined
   #found: Found | undefined
   /** The subtitles for it, and the language it was heard in as one was chosen. */
   #listed: ExternalSubtitle[] = []
@@ -261,7 +257,6 @@ export class Viewing {
     if (typeof read === 'string')
       return this.#given.over({ error: read, tried: 0 })
     this.#trouble = troubles(ask)
-    this.#opens = opens
     this.#files = sources(ask, this.#request(opens))
     // Where the sender stopped is newer than what was saved.
     const begins = position ?? read
@@ -282,13 +277,11 @@ export class Viewing {
     return why
   }
   #request(capabilities: object) {
-    const { person, playbackProfile } = this.#given.profile
+    const { person, playbackProfile: tastes } = this.#given.profile
+    const { preferredAudioLanguage: first, audioLanguages = [] } = tastes
     const accepted = this.#accepted
-    const tastes = accepted?.code
-      ? withAudioFirst(playbackProfile, accepted.code)
-      : playbackProfile
-    const list = onlyAudio(tastes)
-    const isAny = accepted !== undefined && !accepted.code
+    // Any other plays: no list, and hers goes behind.
+    const only = tastes.onlyAudioLanguages && accepted !== ''
     return {
       ...this.#who,
       ...this.#named(),
@@ -298,11 +291,12 @@ export class Viewing {
       ...(this.#title.episodeId === undefined
         ? { title: true }
         : { successor: true }),
-      audio: tastes.preferredAudioLanguage,
+      audio: accepted || first,
       fallback: tastes.fallbackAudioLanguage,
-      ...(isAny
-        ? { avoidAudio: tastes.preferredAudioLanguage }
-        : list && { acceptedAudio: list }),
+      acceptedAudio: only
+        ? (accepted ? [accepted] : []).concat(audioLanguages)
+        : undefined,
+      avoidAudio: accepted === '' ? first : undefined,
       maxResolution: tastes.maxResolution,
       pickedQuality: false,
       play: playId(),
@@ -314,14 +308,16 @@ export class Viewing {
   async #play(position: number) {
     const mine = ++this.#turn
     this.#found = undefined
-    this.#from = position
     for (let tried = 0; ; tried++) {
       this.#show({ at: 'loading', tried })
       const next = await this.#files!.next()
       if (mine !== this.#turn) return
       if ('error' in next) {
         const { asks } = next
-        return asks ? this.#show({ at: 'ask', asks }) : this.#given.over(next)
+        if (!asks) return this.#given.over(next)
+        // The language she takes goes on from here.
+        this.#title = { ...this.#title, position }
+        return this.#show({ at: 'ask', asks })
       }
       const asked = Date.now()
       const reason = await this.#given.player.open(
@@ -342,15 +338,12 @@ export class Viewing {
     }
   }
   /** Her answer, by the words of the button. */
-  choose(label: string) {
-    const { ask, sources = titleSources } = this.#given
-    if (this.#view.at !== 'ask') return
-    const { languages } = this.#view.asks
-    const chosen = languages.find((each) => each.label === label)
-    if (!chosen) return
-    this.#accepted = chosen
-    this.#files = sources(ask, this.#request(this.#opens))
-    void this.#play(this.#from)
+  choose = (label: string) => {
+    const view = this.#view
+    if (view.at !== 'ask') return
+    for (const offered of view.asks.languages)
+      if (offered.label === label) this.#accepted = offered.code || ''
+    void this.#open()
   }
   async #begin() {
     const mine = this.#turn

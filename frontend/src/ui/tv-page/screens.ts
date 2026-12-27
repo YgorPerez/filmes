@@ -151,7 +151,7 @@ function viewOf(view: OnView, bar: boolean): Child[] {
       return loadingOf(view.name, view.tried)
     case 'ask':
       return [
-        heading(view.name ?? 'Outro idioma?'),
+        view.name ? heading(view.name) : undefined,
         text('p', view.asks.message),
       ]
     case 'sound':

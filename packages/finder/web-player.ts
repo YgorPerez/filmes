@@ -84,11 +84,7 @@ import {
   type TitleCheck,
 } from './background-check'
 import { useAskFirst, type LanguageChoice } from './ask-first'
-import {
-  askLanguage,
-  type AskedLanguage,
-  type OfferedLanguage,
-} from './ask-language'
+import type { AskedLanguage, OfferedLanguage } from './ask-language'
 import {
   extensionVersion,
   neutralLink,
@@ -2321,26 +2317,32 @@ function useSource(
     )
   }
   /** The question before another language than hers plays (#3940), once a
-   * play that looks only for hers has no more to try; nothing when the title
-   * has no more to offer. */
-  function askedLanguage(error?: NoSource): Partial<Failure> {
-    const list = onlyAudio(props.profile)
-    if (!list || avoided.current || exact.current?.foreign) return {}
-    if (error?.asks) return error.asks
-    const { sourceDetails = [], originalAudio } = listed.current
-    const isGone = (id = '') =>
-      failedFiles.current.has(id) || blocked.current.has(id)
-    return (
-      askLanguage(
-        sourceDetails.filter(({ fileId }) => !isGone(fileId)),
-        {
-          list,
-          original: originalAudio,
-          episode: Boolean(props.episode),
-          tried: Math.max(tried.current, error?.tried ?? 0),
-        },
-      ) ?? {}
-    )
+   * play that looks only for hers has no more to try. The server writes it
+   * when it has no file left, and is asked when they ended here. */
+  async function askedLanguage(): Promise<AskedLanguage | undefined> {
+    const { profile } = props
+    const acceptedAudio = onlyAudio(profile)
+    if (!acceptedAudio || avoided.current || exact.current?.foreign) return
+    try {
+      await post(props, 'resolver', {
+        audio: profile.preferredAudioLanguage,
+        acceptedAudio,
+        maxResolution: capOf(profile.maxResolution),
+        capabilities: browserCapabilities(),
+        browser: true,
+        pickedQuality: false,
+        failedFiles: [...failedFiles.current, ...preparing.current],
+        blocked: [...blocked.current],
+      })
+    } catch (error) {
+      if (error instanceof NoSource) return error.asks
+      // The play already says why it ended; this only had more to offer.
+      console.warn(
+        'The languages of the title did not come',
+        error instanceof PlaybackProblem ? error.code : kindOf(error),
+      )
+    }
+    return undefined
   }
   /** Any language plays, for this viewing. */
   function acceptAnyLanguage() {
@@ -2351,7 +2353,7 @@ function useSource(
   }
   /** The automatic attempts ended on `shown`: what else plays it, and the
    * files Real-Debrid did not block (#2762). */
-  function ranOut(shown: Source, chosen?: number, error?: string) {
+  async function ranOut(shown: Source, chosen?: number, error?: string) {
     const refused = restrictions(shown)
     const left = {
       ...shown,
@@ -2363,13 +2365,14 @@ function useSource(
       blocked: Object.keys(refused).length,
       motor: engine.hasMotor(),
     })
-    fail(
-      shown.manual || shown.supplied || chosen
-        ? failed
-        : { ...failed, ...askedLanguage() },
-      chosen,
-      error,
-    )
+    if (shown.manual || shown.supplied || chosen || !onlyAudio(props.profile))
+      return fail(failed, chosen, error)
+    const version = revision.current
+    setPending(true)
+    const asked = await askedLanguage()
+    if (version !== revision.current) return
+    setPending(false)
+    fail({ ...failed, ...asked }, chosen, error)
   }
   const preparing = useRef(new Set<string>())
   useEffect(
@@ -3602,7 +3605,7 @@ function useSource(
       ? leaving(change.current, pictured.current === source?.url)
       : NO_CHANGE
     if (mediaFailed && source && (source.manual || source.remaining === 0)) {
-      ranOut(source, torrents?.chosen, NOT_PLAYED)
+      await ranOut(source, torrents?.chosen, NOT_PLAYED)
       return
     }
     if (mediaFailed) recover('next_file')
@@ -4258,7 +4261,8 @@ function useSource(
         (error instanceof NoSource ||
           (!manual && fileFailure(error) === 'restricted'))
       ) {
-        ranOut(source, manual ? from + 1 : undefined)
+        await ranOut(source, manual ? from + 1 : undefined)
+        if (version !== revision.current) return
       } else {
         const failed =
           error instanceof PreviewFailure
@@ -4286,8 +4290,9 @@ function useSource(
           if (every) Object.assign(failed, allBlocked(files.length))
         }
         if (automatic && !pick && error instanceof NoSource) {
-          const asked = askedLanguage(error)
-          if (asked.languages)
+          const asked = error.asks ?? (await askedLanguage())
+          if (version !== revision.current) return
+          if (asked)
             Object.assign(failed, asked, {
               actions: ['settings'],
               // Her own limit: nothing broke.
@@ -4422,7 +4427,7 @@ function useSource(
     remember()
     if (source.manual || (source.remaining === 0 && tried.current > 0)) {
       mediaFailure('stalled')
-      return ranOut(source, torrents?.chosen, NOT_PLAYED)
+      return void ranOut(source, torrents?.chosen, NOT_PLAYED)
     }
     const attempt = stalled.current++
     if (attempt === 0) {

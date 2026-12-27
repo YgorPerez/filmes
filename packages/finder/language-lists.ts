@@ -68,11 +68,8 @@ export function audioOrder(
   list: readonly string[],
   original: readonly string[] = [],
 ) {
-  // The browser of a TV may be older than `flatMap`.
-  const codes = ([] as string[]).concat(
-    ...list.map((code) =>
-      code === 'original' ? original.filter(namesLanguage) : [code],
-    ),
+  const codes = list.flatMap((code) =>
+    code === 'original' ? original.filter(namesLanguage) : [code],
   )
   return codes.filter(
     (code, index) =>

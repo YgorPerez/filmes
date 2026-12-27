@@ -111,7 +111,7 @@ export function receiver(household: string, now: () => number = Date.now) {
   let asked: number | undefined
   let playing: Sent | undefined
   let offer: Offer | undefined
-  let loading = false
+  /** The buttons it shows with no picture; none once it plays. */
   let choices: string[] = []
   let generation = 0
   let sample = 0
@@ -262,11 +262,12 @@ export function receiver(household: string, now: () => number = Date.now) {
         case 'submit':
           return state.question?.pin ? act({ do: 'submit' }) : nothing
         case 'choose':
-          if (!loading) return nothing
-          if (frame.value === CANCEL) return act({ do: 'close' })
-          return choices.includes(frame.value)
-            ? act({ do: 'choose', value: frame.value })
-            : nothing
+          if (!choices.includes(frame.value)) return nothing
+          return act(
+            frame.value === CANCEL
+              ? { do: 'close' }
+              : { do: 'choose', value: frame.value },
+          )
         case 'here':
         case 'volume':
           return nothing
@@ -320,20 +321,19 @@ export function receiver(household: string, now: () => number = Date.now) {
     /** The player closed. */
     stopped(): Step {
       playing = undefined
-      loading = false
+      choices = []
       reported = undefined
       return { say: [viewing(), here()] }
     },
     report(player: PlayerReport): TvFrame[] {
       if (!playing) return []
-      choices =
-        player !== 'loading' && 'choices' in player ? player.choices : []
-      loading = player === 'loading' || 'choices' in player
+      choices = []
       const { position: _, ...title } = playing.title
       if (player === 'loading' || 'choices' in player) {
         reported = undefined
-        const offers = [...choices, CANCEL]
-        return [{ type: 'idle', loading: { ...title, choices: offers } }]
+        if (player !== 'loading') choices = player.choices
+        choices = choices.concat(CANCEL)
+        return [{ type: 'idle', loading: { ...title, choices } }]
       }
       reported = now()
       sample += 1
