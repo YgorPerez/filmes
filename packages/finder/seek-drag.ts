@@ -40,8 +40,16 @@ export function seekDrag(
   return { dragging: true, near, back: near && !press.near }
 }
 
+/** A seek asked of a TV: where to, and where it was `from`, in ms. */
+export type AskedPlace = { to: number; from: number }
+
+/** The TV went there: what it reports is nearer the new place than the old
+ * one, which one more report may still say. */
+export const reached = ({ to, from }: AskedPlace, position: number) =>
+  Math.abs(position - to) <= Math.abs(position - from)
+
 /** "15:23", and "1:02:03" from the first hour on. */
-function barClock(milliseconds: number) {
+export function barClock(milliseconds: number) {
   const seconds = Math.floor(milliseconds / 1000)
   const two = (value: number) => String(value % 60).padStart(2, '0')
   const minutes = Math.floor(seconds / 60)

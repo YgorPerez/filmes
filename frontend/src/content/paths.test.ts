@@ -149,6 +149,9 @@ describe('paths', () => {
     expect(loginBack('/filme/tt9000101')).toBe('/filme/tt9000101')
     expect(loginBack('/serie/tt9050701')).toBe('/serie/tt9050701')
     expect(loginBack('/nome/Q9000001')).toBe('/nome/Q9000001')
+    for (const path of ['/nome/tmdb-person-502', '/estudio/tmdb-company-601'])
+      expect(loginBack(path)).toBe(path)
+    expect(loginBack('/pais/Q17')).toBe('/pais/Q17')
     for (const other of [
       undefined,
       7,
@@ -216,6 +219,23 @@ describe('paths', () => {
       '/explorar?a=<b>',
       '/explorarx',
       '//evil.example/explorar',
+    ])
+      expect(loginBack(other)).toBeUndefined()
+  })
+
+  it('takes a studio, a country or a language back with its filters (#3808)', () => {
+    for (const page of [
+      '/estudio/tmdb-company-601?genero=Drama',
+      '/pais/Q155?visto=nao&ordem=votos',
+      '/idioma/Q5146?genero=Drama%2CComedy',
+    ])
+      expect(loginBack(page)).toBe(page)
+    for (const other of [
+      '/pais/Q155?',
+      '/pais/Q155?a=b#x',
+      '/pais/Q155?a=<b>',
+      '/pais/Q155/x?a=b',
+      '//evil.example/pais/Q155?a=b',
     ])
       expect(loginBack(other)).toBeUndefined()
   })
@@ -528,6 +548,16 @@ describe('paths', () => {
           exclude: { studios: ['Q4'] },
         })
         expect(filtersOn(search)).toBe(4)
+      })
+
+      it('takes the people and the studios only TMDB has, each kind in its own field (#3820)', () => {
+        const search = gallerySearch({
+          com: 'tmdb-person-7,tmdb-company-8',
+          estudio: 'tmdb-company-8,tmdb-person-7',
+        })
+        expect(browseRequestOf(search, 'bruno')).toMatchObject({
+          include: { people: ['tmdb-person-7'], studios: ['tmdb-company-8'] },
+        })
       })
 
       it('writes the query back in a fixed order, the plain Galeria with none', () => {
@@ -957,6 +987,16 @@ describe('paths', () => {
       const parsed = parseSessionRequest(form([...BASIC, ...fields]))
       return 'ok' in parsed ? parsed.ok.child : parsed
     }
+
+    it('Com fulano takes a person only TMDB has, and never a studio (#3820)', () => {
+      const asked = (com: string) =>
+        parseSessionRequest(form([...BASIC, ['com', com]]))
+
+      expect(asked('tmdb-person-7')).toMatchObject({
+        ok: { withPeople: ['tmdb-person-7'] },
+      })
+      expect(asked('tmdb-company-8')).toEqual({ refused: 'com' })
+    })
 
     describe('the "por causa de" box', () => {
       it('checked asks her age; unchecked turns the Restrição off', () => {

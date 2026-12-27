@@ -90,9 +90,11 @@ export {
   type TitleKindFields,
 } from './catalog/title-word.ts'
 export type { TitleKindMark } from './catalog/title-kind.ts'
+export { oneNamed } from './catalog/tmdb-choices.ts'
 export {
   searchFilterItems,
   type FilterItemField,
+  type FilterItemMatch,
   AWARD_STATUSES,
   type AwardOption,
   type AwardStatus,
@@ -120,12 +122,11 @@ export {
   type SagasRequest,
   RELEASE_YEARS,
   type ReleaseYear,
+  type FacetKind,
+  type FacetRef,
 } from './catalog/list-filters.ts'
-export {
-  personIds,
-  CLASSIND_BADGES,
-  type ClassIndRating,
-} from './catalog/credits.ts'
+export { personIds } from './catalog/person-names.ts'
+export { CLASSIND_BADGES, type ClassIndRating } from './catalog/credits.ts'
 export * from './catalog/browse.ts'
 export type { OriginOption } from './catalog/origins.ts'
 export type { BrowseTagGroup, GroupedTag } from './catalog/tag-groups.ts'
@@ -139,6 +140,7 @@ export {
   type NeighborPair,
 } from './catalog/predicted.ts'
 export * from './catalog/list-filter-fields.ts'
+export * from './catalog/facet-page.ts'
 export * from './catalog/film-page.ts'
 export {
   filmNews,
@@ -189,6 +191,33 @@ export {
   type Tip,
   tip,
 } from './recommendation/shelves.ts'
+export {
+  fullCrew,
+  type CrewDepartment,
+  type FullCrew,
+  type FullCrewMember,
+  type FullCrewRequest,
+} from './catalog/full-crew.ts'
+export {
+  filmReleases,
+  type FilmReleases,
+  type FilmReleasesRequest,
+  type ForeignRelease,
+  type ReleaseType,
+} from './catalog/film-releases.ts'
+export {
+  otherTitles,
+  type OtherTitle,
+  type OtherTitles,
+  type OtherTitlesRequest,
+} from './catalog/other-titles.ts'
+export {
+  otherVideos,
+  type OtherVideos,
+  type OtherVideosRequest,
+  type TitleVideo,
+  type VideoType,
+} from './catalog/other-videos.ts'
 export {
   filmDetails,
   type CastMember,
@@ -248,6 +277,10 @@ export {
   type SimilarTitle,
   type SimilarTitlesRequest,
 } from './recommendation/similar-titles.ts'
+export {
+  similarThemes,
+  type SimilarTheme,
+} from './recommendation/similar-themes.ts'
 export {
   type Attribution,
   TRAKT_ATTRIBUTION,
@@ -1312,7 +1345,12 @@ export {
   type TraktWatchRemoveInput,
   type TraktWatchResult,
 } from './imports/trakt-edit.ts'
-export { rebuild, type Rebuilt, schemaHash } from './rebuild/rebuild.ts'
+export {
+  missingDumps,
+  rebuild,
+  type Rebuilt,
+  schemaHash,
+} from './rebuild/rebuild.ts'
 export * from './rebuild/schema-version.ts'
 import { Effect } from 'effect'
 import * as migration from './rebuild/migrations.ts'

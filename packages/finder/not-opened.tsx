@@ -8,7 +8,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { Text } from 'react-native'
+import { Text, View } from 'react-native'
 import { Choice, label, primaryLabel } from './access'
 import { body } from './cinema'
 import { isOnline, whenBack } from './connection'
@@ -98,5 +98,34 @@ export function PartNotOpened({
     <Text accessibilityRole="alert" className={body}>
       {children}
     </Text>
+  )
+}
+
+/** The titles that a filter leaves of an open page or list did not come: what
+ * is around them stays, and she asks again or, with `clear`, takes the filters
+ * out. */
+export function TitlesNotOpened({
+  again,
+  clear,
+}: {
+  again: () => void
+  clear?: () => void
+}) {
+  return (
+    <View className="gap-3">
+      <PartNotOpened again={again}>
+        Não deu para abrir os títulos agora.
+      </PartNotOpened>
+      <View className="flex-row flex-wrap gap-2">
+        <Choice onPress={again}>
+          <Text className={label}>Tentar de novo</Text>
+        </Choice>
+        {clear && (
+          <Choice onPress={clear}>
+            <Text className={label}>Limpar filtros</Text>
+          </Choice>
+        )}
+      </View>
+    </View>
   )
 }

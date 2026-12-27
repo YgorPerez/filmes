@@ -23,6 +23,7 @@ import { menuOver } from './story-menu'
 import { ScreenFrame } from './story-screen'
 import { find, press as pressing, type Play } from './story-press'
 import { framed, framedLargeText, phone, tv } from './story-rooms'
+import { useStorySimilar } from './story-similar'
 import {
   account,
   ANA,
@@ -367,6 +368,7 @@ export function Serie({
   series?: Series
 }) {
   const { show, reads } = series
+  const similarList = useStorySimilar({ television })
   const { width } = useViewport()
   const { posterWidth } = catalogLayout(
     pageWidth(width, television),
@@ -387,6 +389,9 @@ export function Serie({
         television={television}
         open={press}
         askSimilar={press}
+        similarList={similarList}
+        openWeb={press}
+        explore={press}
         reader={writtenReader(television ? undefined : press)}
         show
         synopsis={show.synopsis}

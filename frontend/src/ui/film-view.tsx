@@ -121,6 +121,7 @@ export function FilmView({
     <article className="flex flex-col gap-section font-ui text-fg">
       <FilmHead
         page={page}
+        brazil={view?.about.brazil}
         heading={heading}
         column={column}
         top={
@@ -170,7 +171,12 @@ export function FilmView({
             <PageCast cast={page.details.cast} />
           </FilmTabPanel>
           <FilmTabPanel {...parts} name="similar">
-            <SimilarTitles page={page} {...similar} />
+            <SimilarTitles
+              page={page}
+              {...similar}
+              open={parts.tab === 'similar'}
+              paged={paged}
+            />
           </FilmTabPanel>
         </div>
       </div>

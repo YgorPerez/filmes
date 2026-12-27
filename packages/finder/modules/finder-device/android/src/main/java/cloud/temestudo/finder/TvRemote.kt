@@ -295,6 +295,7 @@ internal class TvRemote(
         val next = screen.toString()
         if (next == told) return
         told = next
+        (FinderHost.shown?.get() as? ViewingActivity)?.showVolume()
         send(screen)
     }
 

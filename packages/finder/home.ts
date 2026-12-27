@@ -42,9 +42,21 @@ export function groupShelf<P, Result>(
 
 /** Leave the whole detail/search stack without reselecting the group or chooser. */
 export function returnToShelf<
-  T extends { kind: 'shelf'; fromSession?: unknown; from?: unknown },
+  T extends {
+    kind: 'shelf'
+    fromSession?: unknown
+    from?: unknown
+    exploredFrom?: unknown
+    similar?: unknown
+  },
 >(screen: T) {
-  const { fromSession: _, from: __, ...home } = screen
+  const {
+    fromSession: _,
+    from: __,
+    exploredFrom: ___,
+    similar: ____,
+    ...home
+  } = screen
   return { ...home, film: undefined, search: undefined }
 }
 
@@ -104,7 +116,9 @@ export const withoutContinue = <
 ): S => ({
   ...shelf,
   unfinished: shelf.unfinished?.map((point) =>
-    point.id === film ? { ...point, position: 0, dismissed: true } : point,
+    point.id === film
+      ? { ...point, position: 0, places: undefined, dismissed: true }
+      : point,
   ),
 })
 

@@ -67,8 +67,14 @@ type SessionAction =
 
 export type PersonalPairing = { code: string; url: string }
 
-/** Where the sign-in stands after the browser: `done` once she confirmed. */
-export type PersonalPoll = 'pending' | 'done' | 'expired' | 'denied'
+/** Where the sign-in stands after the browser: `done` once she confirmed, `unpaired` when she is in and the Casa she
+ * chose is not (#3985). */
+export type PersonalPoll =
+  | 'pending'
+  | 'done'
+  | 'unpaired'
+  | 'expired'
+  | 'denied'
 
 type Request = (
   action: 'conta',
@@ -76,7 +82,13 @@ type Request = (
 ) => Promise<unknown>
 
 const RETURNS = ['done', 'unpaired', 'none'] as const
-const POLLS: readonly PersonalPoll[] = ['pending', 'done', 'expired', 'denied']
+const POLLS: readonly PersonalPoll[] = [
+  'pending',
+  'done',
+  'unpaired',
+  'expired',
+  'denied',
+]
 
 /** The answer as `T` when `valid` says it is one, or the error. */
 function shaped<T>(value: unknown, what: string, valid: (v: T) => boolean): T {

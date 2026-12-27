@@ -1,6 +1,8 @@
 package cloud.temestudo.finder
 
 import android.app.Application
+import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
@@ -15,7 +17,7 @@ class LocalReadingTest {
     private val url = "http://127.0.0.1:40000/abc/0"
 
     private fun reading(needs: List<String>, embedded: Embedded?, sent: MutableList<JSONObject>, asked: MutableList<String> = mutableListOf()) =
-        FileReading(file, url, needs, { it.run() }, { sent += it }) { at, _, _ -> asked += at; embedded }
+        FileReading(file, url, needs, { it.run() }, { false }, { sent += it }, { throw it }) { at, _, _ -> asked += at; embedded }
 
     @Test fun theEmbeddedTrackGoesAsTextUnderTheFilesQuery() {
         val sent = mutableListOf<JSONObject>()
@@ -37,6 +39,49 @@ class LocalReadingTest {
         assertTrue(sent.isEmpty())
     }
 
+    @Test fun onMobileDataNothingIsAskedAndTheReadingGoesOnOnWifi() {
+        val wifi = AtomicBoolean(false)
+        val read = FixtureReading(wifi::get)
+        read.file.start(TitlePlayback(null).apply { loading = false })
+        read.assertWaits()
+        wifi.set(true)
+        read.assertSent()
+    }
+
+    /** A file the disk does not keep has no reading ahead. */
+    @Test fun withNothingReadAheadItFollowsThePlayersLoading() {
+        val playback = TitlePlayback(null)
+        val read = FixtureReading()
+        read.file.start(playback)
+        read.assertWaits()
+        playback.loading = false
+        read.assertSent()
+    }
+
+    @Test fun leavingTheFilmEndsAReadingThatWaitsAndNothingIsSent() {
+        val playback = TitlePlayback(null)
+        val read = FixtureReading()
+        read.file.start(playback)
+        read.assertWaits()
+        read.file.stop(playback)
+        read.working.join(10_000)
+        assertFalse(read.working.isAlive)
+        assertTrue(read.source.opened.isEmpty())
+        assertFalse(read.sent.isDone)
+        assertTrue("leaving is no failure", read.reasons.isEmpty())
+    }
+
+    @Test fun aReadingThatFailsSaysWhyAndSendsNothing() {
+        val sent = mutableListOf<JSONObject>()
+        val told = mutableListOf<String>()
+        FileReading(file, url, listOf("embedded"), { it.run() }, { true }, { sent += it }, { told += it.kind() }) { _, _, _ ->
+            throw IOException("the source is gone")
+        }.start(TitlePlayback(null))
+        assertEquals(listOf("ioexception"), told)
+        assertTrue(sent.isEmpty())
+    }
+
+    /** On mobile data too: [reading] is never on Wi-Fi. */
     @Test fun theSpeechHeardIsSentWhenTheFileStops() {
         val sent = mutableListOf<JSONObject>()
         val playback = TitlePlayback(null)

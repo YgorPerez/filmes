@@ -16,11 +16,15 @@ import { FILM_ACTIONS } from '#/ui/film-declared'
 import { episodeKey, changeEpisodes } from './episode-marks'
 import { missing, reply, unavailable } from './app-reply'
 import { runFilmAction } from './film-action'
+import { fullCrewView } from './full-crew'
 import { ownerAuthor, peopleFromEngine, type Acting } from './people'
+import { titlesElsewhere } from './other-titles'
+import { videosBesides } from './other-videos'
 import { outsideReviewViews } from './outside-reviews'
-import { similarCards } from './similar-titles'
+import { similarCards, similarThemeCards } from './similar-titles'
 import { newsOf } from './title-news'
 import {
+  foreignReleases,
   personalShowProgress,
   titlePage,
   type Allowed,
@@ -138,6 +142,88 @@ async function appNews(
   return pageReply(found, refused, (news) => ({ news }))
 }
 
+/** `titulo` with `part: 'crew'` (#3814): everyone who worked on the title,
+ * which the app asks for when she opens the list. */
+async function appTitleCrew(
+  engine: Engine,
+  token: string,
+  { person, film }: Asked,
+  log: Log,
+  refused: (outcome: Outcome<never>) => Response,
+) {
+  const found = await granted(engine, token, person, async (allowed) =>
+    (await allowed([film])).includes(film)
+      ? fullCrewView(engine, film, log)
+      : 'unknown',
+  )
+  return pageReply(found, refused, (crew) => ({ crew }))
+}
+
+/** `titulo` with `part: 'themes'` (#3842): the same titles in rows by theme. */
+async function appSimilarThemes(
+  engine: Engine,
+  token: string,
+  { person, film }: Asked,
+  log: Log,
+  refused: (outcome: Outcome<never>) => Response,
+) {
+  const rows = await granted(engine, token, person, (allowed) =>
+    similarThemeCards(engine, film, person, { log, allowed }),
+  )
+  return pageReply(rows, refused, (themes) => ({ themes }))
+}
+
+/** `titulo` with `part: 'videos'` (#3838): its videos besides the trailer,
+ * which the app asks for when she opens the section. */
+async function appOtherVideos(
+  engine: Engine,
+  token: string,
+  { person, film }: Asked,
+  log: Log,
+  refused: (outcome: Outcome<never>) => Response,
+) {
+  const found = await granted(engine, token, person, async (allowed) =>
+    (await allowed([film])).includes(film)
+      ? videosBesides(engine, film, log)
+      : 'unknown',
+  )
+  return pageReply(found, refused, (videos) => ({ videos }))
+}
+
+/** `titulo` with `part: 'releases'` (#3812): when the film opens out of
+ * Brazil, which the app asks for when she opens the section. */
+async function appForeignReleases(
+  engine: Engine,
+  token: string,
+  { person, film }: Asked,
+  log: Log,
+  refused: (outcome: Outcome<never>) => Response,
+) {
+  const found = await granted(engine, token, person, async (allowed) =>
+    (await allowed([film])).includes(film)
+      ? foreignReleases(engine, film, log)
+      : 'unknown',
+  )
+  return pageReply(found, refused, (releases) => ({ releases }))
+}
+
+/** `titulo` with `part: 'titles'` (#3815): its names in other countries,
+ * which the app asks for when she opens the section. */
+async function appOtherTitles(
+  engine: Engine,
+  token: string,
+  { person, film }: Asked,
+  log: Log,
+  refused: (outcome: Outcome<never>) => Response,
+) {
+  const found = await granted(engine, token, person, async (allowed) =>
+    (await allowed([film])).includes(film)
+      ? titlesElsewhere(engine, film, log)
+      : 'unknown',
+  )
+  return pageReply(found, refused, (titles) => ({ titles }))
+}
+
 /** `titulo`: the title page as the profile sees it. */
 async function appTitle(
   engine: Engine,
@@ -151,9 +237,26 @@ async function appTitle(
 
 /** What reads a `titulo`, by the part of the page it asks for. */
 export function titleRead(part: unknown) {
-  if (part === 'similar') return appSimilarTitles
-  if (part === 'outside') return appOutsideReviews
-  return part === 'news' ? appNews : appTitle
+  switch (part) {
+    case 'similar':
+      return appSimilarTitles
+    case 'themes':
+      return appSimilarThemes
+    case 'crew':
+      return appTitleCrew
+    case 'releases':
+      return appForeignReleases
+    case 'titles':
+      return appOtherTitles
+    case 'videos':
+      return appOtherVideos
+    case 'outside':
+      return appOutsideReviews
+    case 'news':
+      return appNews
+    default:
+      return appTitle
+  }
 }
 
 /** Vi sem nota, from a card's menu and Dar notas (#2841). */

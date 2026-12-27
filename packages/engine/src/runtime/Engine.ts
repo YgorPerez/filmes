@@ -14,7 +14,7 @@ import { limitWrites } from '../data/yaml.ts'
 import { nightlyLayer } from '../data/transfer.ts'
 import { reportExpiryLayer } from '../failures/store.ts'
 import { speedExpiryLayer } from '../speed/speed.ts'
-import { restoreAddedFilms } from '../catalog/additions.ts'
+import { keepMissingExtras, restoreAddedFilms } from '../catalog/additions.ts'
 import {
   HomeJobs,
   type HomeJobRequest,
@@ -117,16 +117,24 @@ const dataStoreLayer = limitWrites.pipe(
 
 /** When the engine starts, the films on the list of the Filmes acrescentados
  * that the served database lacks go back in (ADR 0018): a deploy swaps in a
- * snapshot taken before its last minutes of additions. */
-const restoreLayer = Layer.effectDiscard(
-  restoreAddedFilms.pipe(Effect.provide(Run.layer)),
-)
+ * snapshot taken before its last minutes of additions. With `ask`, what TMDB
+ * says of those that joined before the list kept it (#3808) is asked for in
+ * the background: nobody waits for TMDB when the engine starts. */
+const restoreLayer = (ask: boolean) =>
+  Layer.effectDiscard(
+    restoreAddedFilms.pipe(
+      Effect.tap((listed) =>
+        ask ? Effect.forkScoped(keepMissingExtras(listed)) : Effect.void,
+      ),
+      Effect.provide(Run.layer),
+    ),
+  )
 
 /** The process-wide services, from the environment variables. The store
  * shares the one `Sqlite` (and so its write lock). With the sqlite store
  * and a backup folder, the nightly backup runs for as long as the engine
  * (`nightly.ts`), and so does the deletion of expired failure reports and
- * page speeds, unless `nightly` is false (the admin worker's engine, which lives beside
+ * page speeds and what the older Filmes acrescentados lack, unless `nightly` is false (the admin worker's engine, which lives beside
  * the app's). */
 export const engineLayer = (
   vars: Vars,
@@ -141,7 +149,7 @@ export const engineLayer = (
           guardianExpiryLayer,
         )
       : Layer.empty,
-    restoreLayer,
+    restoreLayer(nightly),
   ).pipe(
     Layer.provideMerge(
       Layer.mergeAll(

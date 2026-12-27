@@ -2,6 +2,7 @@
 // when the test says so.
 import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import { AddonFailure, type Addon, type Stream } from './addons/stremio'
+import type { DebridClient } from './debrid-client'
 import { closeFileTracks, recordTracks } from './file-tracks'
 import { playbackFile } from './playback-file'
 import {
@@ -691,4 +692,63 @@ test('a "Dual" debrid file does not stop the wait for slower addons when a langu
   expect(await waits(found)).toBe(true)
   slow.answer(stream('b'))
   expect(numbers(await found)).toEqual({ a: 1, b: 2 })
+})
+
+test('recursive all-addon discovery reuses the parent deadline instead of doubling the search budget (#4049)', async () => {
+  const [quick, slow] = [held('quick'), held('slow')]
+  const heldSignals: AbortSignal[] = []
+  const client: DebridClient = {
+    service: 'torbox',
+    account: 'bounded-deadline',
+    kinds: ['torrent'],
+    checksCache: true,
+    async held(signal, files) {
+      heldSignals.push(signal)
+      const listed = await files()
+      const cached = listed.find((file) => file.hash === stream('b').hash)
+      return cached ? new Map([[cached.hash, 'entry-b']]) : new Map()
+    },
+    contents: async () => undefined,
+    find: async () => undefined,
+    add: async () => ({ id: 'entry-b' }),
+    fetch: async () => 'entry-b',
+    state: async () => ({
+      isNew: false,
+      file: () => ({ position: 0, link: 'https://cdn.example/b.mp4' }),
+    }),
+    ready: async () => ({ position: 0, link: 'https://cdn.example/b.mp4' }),
+    open: async () => ({ url: 'https://cdn.example/b.mp4', position: 0 }),
+    remove: async () => {},
+  }
+  quick.answer(stream('a'))
+  const found = resolveAddon(film, client, pt, allow, [quick.addon, slow.addon])
+  expect(await waits(found)).toBe(true)
+  slow.answer(stream('b'))
+  const opened = await found
+  if (opened instanceof Response) throw new Error('refused')
+  expect(opened).toMatchObject({ url: 'https://cdn.example/b.mp4' })
+  // Recursive expansion ran a second held() check, reusing the exact same deadline.
+  expect(heldSignals).toHaveLength(2)
+  expect(heldSignals[1]).toBe(heldSignals[0])
+
+  // Aborting the caller's deadline also aborts the recursive all-addon discovery.
+  forgetAddonAnswers()
+  const [fast2, slow2] = [held('quick'), held('slow')]
+  const parent = new AbortController()
+  heldSignals.length = 0
+  fast2.answer(stream('a'))
+  const aborted = resolveAddon(
+    film,
+    client,
+    { ...pt, signal: parent.signal },
+    allow,
+    [fast2.addon, slow2.addon],
+  )
+  expect(await waits(aborted)).toBe(true)
+  expect(heldSignals).toHaveLength(2)
+  expect(heldSignals[1]!.aborted).toBe(false)
+  parent.abort()
+  expect(heldSignals[1]!.aborted).toBe(true)
+  slow2.answer(stream('b'))
+  await aborted.catch(() => undefined)
 })

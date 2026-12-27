@@ -483,6 +483,29 @@ const Weights = Schema.Struct({
     /** By similarity source, in file order. */
     weight: Schema.Record(Schema.String, Weight),
   }),
+  /** The Parecidos of a title in rows by theme (#3842): the fewest titles of
+   * a row, the most it shows, the most rows, and from what share of titles in
+   * common, of all in either, two rows are one. */
+  similar_themes: Schema.Struct({
+    min_relevance: Weight.check(Schema.isBetween({ minimum: 0, maximum: 1 })),
+    min_titles: Count.check(Schema.isGreaterThan(0)),
+    titles: Count.check(Schema.isGreaterThan(0)),
+    rows: Count,
+    same_titles: Weight.check(Schema.isBetween({ minimum: 0, maximum: 1 })),
+    combined_rows: Count,
+    combined_min_users: Count,
+    combined_min_users_share: Weight.check(
+      Schema.isBetween({ minimum: 0, maximum: 1 }),
+    ),
+    combined_well_tagged: Count,
+    combined_narrows: Weight.check(
+      Schema.isBetween({ minimum: 0, maximum: 1 }),
+    ),
+    combined_theme_rows: Count,
+    combined_same_titles: Weight.check(
+      Schema.isBetween({ minimum: 0, maximum: 1 }),
+    ),
+  }),
   /** The Listas (#595): the most films one takes. */
   film_lists: Schema.Struct({
     max_films: Count.check(Schema.isGreaterThan(0)),
@@ -615,6 +638,7 @@ export type ConfigName =
   | 'panel'
   | 'content_notes'
   | 'popular_tags'
+  | 'theme_rows'
   | 'official_languages'
   | 'origins'
   | 'other_releases'
@@ -947,8 +971,8 @@ export const databasePath: Effect.Effect<string, EngineError, Environment> =
   })
 
 // Today's date, the engine's clock. `FILMES_HOJE` pins it (tests); otherwise it is the date in America/Sao_Paulo,
-// from Effect's `Clock`, so a `TestClock` moves it. Python's `date.today()` was the host's local date, which is BRT
-// on servidor-azul but UTC in a container (risk R9 of #76): the zone is fixed here instead.
+// from Effect's `Clock`, so a `TestClock` moves it. Python's `date.today()` was the host's local date, which was BRT
+// where the database was built but UTC in a container (risk R9 of #76): the zone is fixed here instead.
 //
 // Named `Today` and not `Clock` so it never shadows Effect's `Clock`.
 
