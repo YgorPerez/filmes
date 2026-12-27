@@ -23,6 +23,8 @@ export const MANY_TITLES: readonly OtherTitle[] = [
     ],
     'de',
   ),
+  // Black under the words, as Japan's is white.
+  of('O Farol das Areias', [['AO', 'Angola']], 'pt'),
   of('The Sand Lighthouse', [
     ['AU', 'Austrália'],
     ['CA', 'Canadá'],
@@ -32,6 +34,16 @@ export const MANY_TITLES: readonly OtherTitle[] = [
     ['NZ', 'Nova Zelândia'],
     ['GB', 'Reino Unido'],
   ]),
+  of(
+    'Le Phare de sable',
+    [
+      ['BE', 'Bélgica'],
+      ['CA', 'Canadá'],
+      ['FR', 'França'],
+      ['CH', 'Suíça'],
+    ],
+    'fr',
+  ),
   of('Пясъчният фар', [['BG', 'Bulgária']], 'bg'),
   of('沙之灯塔', [['CN', 'China']], 'cmn'),
   of(
@@ -47,6 +59,7 @@ export const MANY_TITLES: readonly OtherTitle[] = [
     [['ES', 'Espanha']],
     'es',
   ),
+  of('रेत का प्रकाशस्तंभ', [['IN', 'Índia']], 'hi'),
   of('מגדלור החול', [['IL', 'Israel']], 'he'),
   of('砂の灯台', [['JP', 'Japão']], 'ja'),
   of(

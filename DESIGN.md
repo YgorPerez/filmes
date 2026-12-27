@@ -629,9 +629,13 @@ Um estúdio é o logo dele (#4524), no site (`frontend/src/ui/ds/`) e no app (`p
 
 Uma seção de prévia com um cartão por data (#4522). Em cima do cartão vão o ano, só onde ele começa, e um traço em line-strong com um ponto. A data do Brasil troca o ponto pela palavra "Brasil", em canvas sobre fg: é um fato, então não leva veludo nem a luz do corredor. Um ano ou mais até a data seguinte é um traço pontilhado, com "18 anos depois" ao lado do ano, e nunca um espaço vazio. A data aberta tem a cara do escolhido, e os países dela ficam embaixo da fileira, em sunken.
 
+### Título sobre a bandeira: `film-other-titles.tsx`, `title-other-titles.tsx` (app)
+
+Uma seção de prévia com um cartão por título (#4523), na proporção da bandeira, 3 por 2. A bandeira (`cover`) enche o cartão e as palavras ficam no pé, sobre uma chapa em raised a 85%: título e país em fg leem a 4,5:1 ou mais sobre o branco e sobre o preto, nos dois temas. O título vai em `title-l`, `title-m` ou `title-s`, conforme o comprimento, para caber inteiro. Um título de vários países mostra a primeira bandeira e "Alemanha +2". Sem bandeira, o código do país fica no canto de cima, e "?" quando o IMDb não diz o país.
+
 ### Grade de países: `country-grid.tsx`
 
-O "Ver tudo" por país (#4522), no site (`frontend/src/ui/`) e no app (`packages/finder/`): a busca em cima e uma grade de cartões com a bandeira `tile`, o nome e uma linha. Um país abre embaixo da fileira dele, um por vez, com a cara do escolhido. Quem a usa dá a lista na ordem que quer e desenha o que um país abre. A busca ignora acentos e maiúsculas, e diz quando nenhum país serve (`packages/finder/country-search.ts`).
+O "Ver tudo" por país (#4522), no site (`frontend/src/ui/`) e no app (`packages/finder/`): a busca em cima e uma grade de cartões com a bandeira `tile`, o nome e um detalhe de até três linhas. Um país abre embaixo da fileira dele, um por vez, com a cara do escolhido. Quem a usa dá a lista na ordem que quer e desenha o que um país abre. A busca ignora acentos e maiúsculas, e diz quando nenhum país serve (`packages/finder/country-search.ts`).
 
 ### Esqueletos: `skeleton.tsx`
 

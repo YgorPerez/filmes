@@ -122,7 +122,9 @@ const Tile = ({
     >
       <CountryFlag code={code} size="tile" />
       <Text className="text-center text-control-s text-fg">{name}</Text>
-      <Text className="text-center text-caption text-fg-2">{detail}</Text>
+      <Text numberOfLines={3} className="text-center text-caption text-fg-2">
+        {detail}
+      </Text>
     </View>
   </Choice>
 )
