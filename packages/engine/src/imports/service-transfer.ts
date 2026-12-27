@@ -12,6 +12,7 @@ import { readShowStates, writeShowStates } from '../episodes/show-states.ts'
 import { savePersonAndSync } from '../people/actions.ts'
 import {
   childAgeOn,
+  finderSource,
   items,
   replaceItem,
   removeItem,
@@ -71,6 +72,11 @@ const local = Effect.fnUntraced(function* (
   const { shown, shownEpisode } = db.releases()
   const result: Snapshot = new Map()
   const add = (item: Observation) => result.set(key(item), item)
+  const ratedAt = (source: string, target: string, day: string | null) => {
+    const at =
+      source === finderSource ? person.playbackRatings?.get(target) : undefined
+    return at === undefined ? day : new Date(at).toISOString()
+  }
   const seen = yield* items(person, 'seen')
   const ids = [
     ...seen.map((line) => shown(line.target)),
@@ -104,7 +110,11 @@ const local = Effect.fnUntraced(function* (
         kind,
         field: 'rated',
         value: Math.round(line.rating * 2),
-        at: line.date,
+        at: ratedAt(
+          line.source,
+          line.target + ':' + line.watched,
+          line.edited ?? line.date,
+        ),
       })
   }
   for (const line of person.watchlist) {
@@ -140,7 +150,7 @@ const local = Effect.fnUntraced(function* (
         kind: 'episode',
         field: 'rated',
         value: Math.round(line.rating),
-        at,
+        at: ratedAt(line.source, line.episode, at),
       })
   }
   for (const mark of yield* readShowStates(person.slug))
@@ -397,14 +407,24 @@ const applyLocal = Effect.fnUntraced(function* (
   const history = yield* readHistory(person.slug)
   const next = history.flatMap((line) => {
     const id = shownEpisode(line.episode)
-    if (ledger.get('watched ' + id)?.value === null) return []
-    const rating = ledger.get('rated ' + id)?.value
+    const watch = ledger.get('watched ' + id)
+    const rated = ledger.get('rated ' + id)?.value
+    const rating =
+      typeof rated === 'number' || rated === null ? rated : line.rating
+    // A watch and a rating share a history line, but are removed independently.
+    if (watch?.value === null) {
+      if (rating === null) return []
+      if (!line.undated) return [{ ...line, rating, undated: true }]
+    }
+    // The rating may belong to the Finder even when the restored watch came from elsewhere.
     if (
-      (typeof rating === 'number' || rating === null) &&
-      line.rating !== rating
+      line.undated &&
+      watch?.value === 'watched' &&
+      watch.origin !== 'finder' &&
+      watch.at
     )
-      return [{ ...line, rating }]
-    return [line]
+      return [{ ...line, rating, date: dayOf(watch.at)!, undated: false }]
+    return line.rating === rating ? [line] : [{ ...line, rating }]
   })
   if (
     next.length !== history.length ||
@@ -664,18 +684,16 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
       for (const [place, item] of during) latest.set(place, item)
       for (const place of ownBefore.keys())
         if (!during.has(place)) latest.delete(place)
-      compare(ledger, 'finder', latest, yield* Clock.currentTimeMillis)
+      compare(ledger, 'finder', latest, yield* Clock.currentTimeMillis, {
+        duringRead: true,
+      })
       for (const {
         service: { id, read },
       } of ready)
         if (read)
-          compare(
-            ledger,
-            id,
-            yield* snapshot(db, slug, id, mapped),
-            now,
-            covered.get(id),
-          )
+          compare(ledger, id, yield* snapshot(db, slug, id, mapped), now, {
+            covered: covered.get(id),
+          })
       const updated = yield* applyLocal(db, current, ledger)
       yield* applyStates(slug, ledger)
       const after = yield* local(db, updated)

@@ -1,7 +1,7 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { recordingsCopy } from '../sources/support.ts'
-import { expect, test } from 'vite-plus/test'
+import { expect, test, vi } from 'vite-plus/test'
 import {
   episodeHistory,
   makeEngine,
@@ -180,4 +180,70 @@ test('removing a Trakt rating alone leaves no Finder watch to send', async ({
   )
   expect(trakt.written).toEqual([])
   expect(watchesSent(other)).toEqual([])
+})
+
+test('removing a Trakt watch keeps its independent rating until that is removed too', async ({
+  onTestFinished,
+}) => {
+  const other = new FakeService({ id: 'simkl' }).connect(person)
+  const { engine, trakt, sync, history } = useTrakt(other)
+  onTestFinished(() => engine.dispose())
+  trakt.does(
+    person,
+    { change: 'watched', title, at },
+    { change: 'rated', title, rating: 8, at },
+  )
+  await sync()
+  await sync()
+  expect(await history()).toContainEqual(
+    expect.objectContaining({ episode, rating: 8, date: '2026-11-01' }),
+  )
+  trakt.does(person, { change: 'unwatched', title })
+  await sync()
+  await sync()
+  expect(await history()).toContainEqual(
+    expect.objectContaining({ episode, rating: 8, date: null }),
+  )
+  expect(trakt.written).toEqual([])
+  expect(watchesSent(other)).toHaveLength(1)
+  trakt.does(person, { change: 'unrated', title })
+  await sync()
+  await sync()
+  expect(await history()).not.toContainEqual(
+    expect.objectContaining({ episode }),
+  )
+  expect(trakt.written).toEqual([])
+  expect(watchesSent(other)).toHaveLength(1)
+})
+
+test('a Finder rating survives removing just its watch on Trakt', async ({
+  onTestFinished,
+}) => {
+  const { engine, trakt, sync, history } = useTrakt()
+  onTestFinished(() => engine.dispose())
+  const clock = vi
+    .spyOn(Date, 'now')
+    .mockReturnValue(Date.parse('2026-11-20T15:00:00Z'))
+  onTestFinished(() => clock.mockRestore())
+  await ok(
+    engine.run(markEpisodes({ person, show, episodes: [episode], rating: 8 })),
+  )
+  await sync()
+  await sync()
+  const sent = trakt.written.length
+  trakt.does(person, { change: 'unwatched', title })
+  await sync()
+  await sync()
+  expect(await history()).toContainEqual(
+    expect.objectContaining({ episode, rating: 8, date: null }),
+  )
+  expect(trakt.written).toHaveLength(sent)
+  clock.mockReturnValue(Date.parse('2026-11-22T15:00:00Z'))
+  trakt.does(person, { change: 'watched', title, at: '2026-11-21T16:00:00Z' })
+  await sync()
+  await sync()
+  expect(await history()).toContainEqual(
+    expect.objectContaining({ episode, rating: 8, date: '2026-11-21' }),
+  )
+  expect(trakt.written).toHaveLength(sent)
 })

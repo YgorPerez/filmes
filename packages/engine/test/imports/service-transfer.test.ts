@@ -289,9 +289,10 @@ test('disconnect discards the old account baseline and never exports its orphane
 })
 
 test('a local rating made while another service is answering wins, even when one grant store fails', async () => {
+  vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-11-20T12:00:00Z'))
   const fixture = useFixture()
   const first = new FakeService({ id: 'simkl' }).connect(person, [
-    { change: 'rated', title, rating: 5, at },
+    { change: 'rated', title, rating: 5, at: '2026-11-20T09:00:00Z' },
   ])
   const down = new FakeService({ id: 'anilist' }).connect(person)
   const offline = {
@@ -562,3 +563,76 @@ test.each(['complete', 'listed', 'explicit', 'native'])(
     )
   },
 )
+
+test.each([
+  ['10', '11', 'left'],
+  ['11', '10', 'paused'],
+  ['10', '10', 'paused'],
+])(
+  'after agreement, compare the Finder pause at %s with Kitsu leaving at %s, independently of the noon sync',
+  async (localHour, remoteHour, expected) => {
+    const { second, engine, sync } = useServices()
+    const hour = (h: string) => '2026-11-20T' + h + ':00:00Z'
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.parse(hour('09')))
+    second.does(person, {
+      title,
+      change: 'state',
+      state: 'watching',
+      at: hour('08'),
+    })
+    await sync()
+    clock.mockReturnValue(Date.parse(hour(localHour)))
+    await engine.run(
+      setShowState({ person, show: 'tt9050701', state: 'paused' }),
+    )
+    second.does(person, {
+      title,
+      change: 'state',
+      state: 'left',
+      at: hour(remoteHour),
+    })
+    clock.mockReturnValue(Date.parse(hour('12')))
+    await sync()
+    await sync()
+    expect((await engine.run(showStates({ person }))).output).toMatchObject({
+      shows: [{ show: 'tt9050701', state: expected }],
+    })
+    expect(second.list(person)).toContainEqual(
+      expect.objectContaining({ state: expected }),
+    )
+  },
+)
+
+test('a local rating dated before a remote change cannot win from the time of the next sync', async () => {
+  const { second, engine, sync } = useServices()
+  const clock = vi
+    .spyOn(Date, 'now')
+    .mockReturnValue(Date.parse('2026-11-18T08:00:00Z'))
+  second.does(person, {
+    title,
+    change: 'rated',
+    rating: 3,
+    at: '2026-11-18T07:00:00Z',
+  })
+  await sync()
+  clock.mockReturnValue(Date.parse('2026-11-20T10:00:00Z'))
+  await engine.run(
+    personRate({ person, ratings: [{ film: 'tt9050701', rating: 7 }] }),
+  )
+  second.does(person, {
+    title,
+    change: 'rated',
+    rating: 9,
+    at: '2026-11-21T11:00:00Z',
+  })
+  clock.mockReturnValue(Date.parse('2026-11-21T12:00:00Z'))
+  await sync()
+  await sync()
+  expect(second.list(person)).toContainEqual(
+    expect.objectContaining({ rating: 9 }),
+  )
+  expect(
+    (await engine.run(personRatingsOf({ person, films: ['tt9050701'] })))
+      .output,
+  ).toEqual({ tt9050701: 9 })
+})

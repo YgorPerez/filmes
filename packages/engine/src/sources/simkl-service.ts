@@ -194,7 +194,10 @@ const nextOf = (answered: Answered, tries: number): Next => {
       fail: failed(answered, APP_REFUSED_S),
       forMs: APP_REFUSED_S * 1000,
     }
-  if (status === 429 && error !== null && DAY_SPENT.has(error))
+  if (
+    status === 429 &&
+    (retryAfter !== null || (error !== null && DAY_SPENT.has(error)))
+  )
     return {
       fail: failed(answered, retryAfter ?? DAY_LEFT_S),
     }

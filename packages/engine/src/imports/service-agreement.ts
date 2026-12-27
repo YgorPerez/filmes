@@ -145,7 +145,13 @@ export function compare(
   origin: ServiceId | 'finder',
   snapshot: Snapshot,
   now: number,
-  covered?: (row: Agreement) => boolean,
+  {
+    covered,
+    duringRead,
+  }: {
+    covered?: ((row: Agreement) => boolean) | undefined
+    duringRead?: boolean
+  } = {},
 ) {
   for (const [place, row] of ledger)
     if (
@@ -178,19 +184,22 @@ export function compare(
       continue
     }
     const observed = { ...old?.observed, [origin]: change.value }
-    const remote = Date.parse(change.at ?? '')
+    const recorded = Date.parse(change.at ?? '')
     const changedList =
       origin === 'simkl' &&
       change.field === 'state' &&
       old?.observed[origin] != null
-    const instant =
-      (origin === 'finder' && old !== undefined) ||
-      change.value === null ||
-      changedList
-        ? now
-        : Number.isFinite(remote)
-          ? remote
-          : 0
+    // A viewing day doesn't date the edit. A day-only rating is at least
+    // as new as the agreement it changed. For edits seen under the write
+    // lock we also know they happened during this read.
+    let instant = Number.isFinite(recorded) ? recorded : 0
+    if (change.value === null || changedList) instant = now
+    else if (origin === 'finder' && (old || duringRead)) {
+      if (!Number.isFinite(recorded) || change.field === 'watched')
+        instant = now
+      else if (change.at?.length === 10)
+        instant = duringRead ? now : Math.max(instant, old?.instant ?? 0)
+    }
     const wins =
       !old ||
       instant > old.instant ||
