@@ -31,7 +31,7 @@ import {
   type ServiceTitle,
 } from '../sources/connected-service.ts'
 import { SERVICE_NAMES, type ServiceId } from '../sources/service-ids.ts'
-import { Sqlite, type SqliteError, type Connection } from '../sqlite/Sqlite.ts'
+import type { SqliteError, Connection } from '../sqlite/Sqlite.ts'
 import { text, numOrNull } from '../sqlite/row.ts'
 import {
   agreements,
@@ -666,8 +666,16 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
   }
   if (accounts.length === 0) return
   const overrides = new Map<string, PriorScore>()
-  const [before, ownBefore] = yield* (yield* Sqlite).read((db) =>
-    Effect.all([local(db, person, false, overrides), local(db, person, true)]),
+  // Capture Finder observations together with the agreement they describe.
+  const [before, ownBefore, baseline] = yield* store.transaction(commit, (db) =>
+    Effect.gen(function* () {
+      const initial = yield* resolvePerson(slug)
+      return [
+        yield* local(db, initial, false, overrides),
+        yield* local(db, initial, true),
+        yield* agreements(slug),
+      ] as const
+    }),
   )
   const prior: [ServiceId, PlacedEntry][] = []
   const ready: Account[] = []
@@ -752,6 +760,19 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
       if (childAgeOn(current.birthYear, (yield* Run).today) !== null)
         return null
       const ledger = yield* agreements(slug)
+      // A different account may have reconciled during the network read.
+      // An older local snapshot would turn its additions into deletions
+      // (or resurrect removals). Refresh only those changed observations.
+      let refreshed: Snapshot | undefined
+      for (const [place, row] of ledger) {
+        if (baseline.get(place)?.observed.finder === row.observed.finder)
+          continue
+        refreshed ??= yield* local(db, current)
+        const item = refreshed.get(place)
+        if (item) before.set(place, item)
+        else before.delete(place)
+        ownBefore.delete(place)
+      }
       // An individual read can populate history before the first agreement.
       // The previous account list identifies mirrors, even if this read removed
       // them. A Finder edit or a file from the same service is independent.

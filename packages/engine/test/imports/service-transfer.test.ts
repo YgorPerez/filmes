@@ -12,6 +12,7 @@ import {
   personSeen,
   syncService,
   markEpisodes,
+  unmarkEpisodes,
   personRate,
   personRatingsOf,
   reloadData,
@@ -924,5 +925,94 @@ test.each(['trakt', 'simkl'])(
       expect(endSync).toHaveBeenCalledTimes(2)
       expect(fake.written).toHaveLength(1)
     }
+  },
+)
+
+test.each(['trakt', 'simkl'])(
+  'a split read preserves a concurrent episode and rating when %s finishes first',
+  async (winner) => {
+    const { vars } = useFixture()
+    const accounts = (['trakt', 'simkl'] as const).map((id) => {
+      const fake = new FakeService({ id }).connect(person)
+      const gate = {
+        reading: Promise.withResolvers<void>(),
+        resume: Promise.withResolvers<void>(),
+      }
+      const service: LiveService = {
+        ...asLiveService(fake),
+        read: (slug, cursor) =>
+          Effect.promise(() => {
+            gate.reading.resolve()
+            return gate.resume.promise
+          }).pipe(Effect.andThen(() => fake.read!(slug, cursor))),
+      }
+      const engine = makeEngine(vars, { services: [service] })
+      engines.push(engine)
+      return { fake, engine, gate }
+    })
+    const [trakt, simkl] = [accounts[0]!, accounts[1]!]
+    const sync = async (engine: Engine, asked = false) =>
+      expect((await engine.run(syncServices({ person, asked }))).exitCode).toBe(
+        0,
+      )
+    const rating: ServiceChange = {
+      change: 'rated',
+      title: episode(1).title,
+      rating: 8,
+      at,
+    }
+    trakt.fake.does(person, episode(1), rating)
+    await simkl.fake.connection.keepSync!(person, {
+      cursor: '0',
+      syncedAt: 1,
+      triedAt: 1,
+      failure: null,
+    })
+    const split = async () => {
+      for (const { fake, gate } of accounts) {
+        gate.reading = Promise.withResolvers<void>()
+        gate.resume = Promise.withResolvers<void>()
+        const previous = await fake.connection.lastSync!(person)
+        if (previous)
+          await fake.connection.keepSync!(person, { ...previous, triedAt: 1 })
+      }
+      const runs = accounts.map((account) => ({
+        ...account,
+        done: sync(account.engine),
+      }))
+      await Promise.all(runs.map((a) => a.gate.reading.promise))
+      for (const run of winner === 'trakt' ? runs : runs.toReversed()) {
+        run.gate.resume.resolve()
+        await run.done
+      }
+    }
+    await split()
+    const both = makeEngine(vars, { services: accounts.map((a) => a.fake) })
+    engines.push(both)
+    await sync(both, true)
+    for (const { fake } of accounts) {
+      expect(fake.list(person)).toContainEqual(
+        expect.objectContaining({ change: 'watched', title: episode(1).title }),
+      )
+      expect(fake.list(person)).toContainEqual(
+        expect.objectContaining({ change: 'rated', rating: 8 }),
+      )
+    }
+    expect(trakt.fake.written).toHaveLength(0)
+    expect(
+      (await both.run(unmarkEpisodes({ person, episodes: ['tt9050711'] })))
+        .exitCode,
+    ).toBe(0)
+    await sync(both, true)
+    for (const { fake } of accounts)
+      expect(fake.list(person)).toEqual([
+        expect.objectContaining({ change: 'rated', rating: 8 }),
+      ])
+
+    await sync(both, true)
+    trakt.fake.does(person, { change: 'unrated', title: episode(1).title })
+    await split()
+    await sync(both, true)
+    for (const { fake } of accounts) expect(fake.list(person)).toEqual([])
   },
 )
