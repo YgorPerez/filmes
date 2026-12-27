@@ -2,7 +2,11 @@ import { animeOf, animeSql } from '../catalog/title-kind.ts'
 import { timedPart } from '../runtime/Engine.ts'
 import { storedExtras } from '../catalog/film-details.ts'
 import { cachedBackdrops } from '../catalog/same-work.ts'
-import { labelOfEpisode, seasonWithNames } from '../catalog/episode-names.ts'
+import {
+  episodeDates,
+  labelOfEpisode,
+  seasonWithNames,
+} from '../catalog/episode-names.ts'
 import { filmTileMeta } from '../catalog/film-page.ts'
 import { numOrNull, text } from '../sqlite/row.ts'
 import {
@@ -2151,26 +2155,39 @@ export const seasonPreviews = Effect.fnUntraced(function* (
   const { details, failure } = yield* seasonWithNames(show, season)
   const catalog = yield* showEpisodes({ show })
   const episodes = catalog.episodes.filter((item) => item.season === season)
-  if (!episodes.length) return { ...catalog, episodes }
+  const today = yield* requestToday
   const rows = yield* (yield* Sqlite).read((db) =>
     db.all(
-      'SELECT id, duracao_min FROM episodios WHERE serie_id = ? AND temporada = ?',
+      'SELECT id, ano, duracao_min FROM episodios WHERE serie_id = ? AND temporada = ?',
       show,
       season,
     ),
   )
-  const runtimes = new Map(
-    rows.map((row) => [text(row, 'id'), numOrNull(row, 'duracao_min')]),
+  const dates = yield* episodeDates(show, [season])
+  const facts = new Map(
+    rows.map((row) => [
+      text(row, 'id'),
+      { year: numOrNull(row, 'ano'), runtime: numOrNull(row, 'duracao_min') },
+    ]),
   )
   return {
     ...catalog,
     /** Something of it did not come, and may at another try. */
     ...(failure && { sourceFailed: true }),
-    episodes: episodes.map((item) => ({
-      ...(item.number === null ? undefined : details?.get(item.number)),
-      ...item,
-      runtime: runtimes.get(item.episode) ?? null,
-    })),
+    episodes: episodes.map((item) => {
+      const detail =
+        item.number === null ? undefined : details?.get(item.number)
+      const known = facts.get(item.episode)
+      const airDate = detail?.airDate ?? dates.get(item.episode)
+      return {
+        ...detail,
+        ...item,
+        today,
+        ...(airDate && { airDate }),
+        year: known?.year ?? detail?.year ?? null,
+        runtime: known?.runtime ?? null,
+      }
+    }),
   }
 })
 

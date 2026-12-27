@@ -1,3 +1,4 @@
+import type { EpisodeCalendar } from './play-labels.ts'
 import type { KindFields } from './kind-choices.ts'
 import type { HouseholdHome } from './household-page.ts'
 import { shownSessions } from './home-sessions.ts'
@@ -247,7 +248,7 @@ export function downloading(
     : next
 }
 
-export type Episode = {
+export type Episode = EpisodeCalendar & {
   successorCode?: string
   playable?: boolean
   still?: string

@@ -67,6 +67,9 @@ const answer = (season: number, sourceFailed = false) =>
       season,
       number: Number(e.code.at(-1)),
       runtime: null,
+      today: '2026-11-20',
+      airDate: e.code === 'T1E1' ? '2026-11-21' : undefined,
+      year: 2026,
       synopsis: `Sinopse de ${e.code}`,
     })),
     sourceFailed,
@@ -114,6 +117,7 @@ const selector = () => screen.getByRole('button', { name: /^Escolher tempor/ })
 const choose = async (season: number) => {
   await act(async () => selector().click())
   // The sheet comes with its first opening.
+  await act(() => vi.dynamicImportSettled())
   const row = await screen.findByRole('button', { name: `Temporada ${season}` })
   await act(async () => row.click())
 }
@@ -122,6 +126,8 @@ test('a Temporada she comes back to is there at once, and nothing is asked again
   const { client, leave } = await open()
   expect(asked()).toEqual([1])
   await comes('T1E1')
+  expect(screen.getByText(/Estreia amanhã · 21 nov/)).toBeTruthy()
+  expect(screen.getByText(/Data a confirmar · 2026/)).toBeTruthy()
   await choose(3)
   await comes('T3E1')
   read.mockClear()

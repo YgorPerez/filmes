@@ -1,3 +1,4 @@
+import type { EpisodeCalendar } from '@filmes/finder/play-labels'
 import {
   queryOptions,
   useQueries,
@@ -21,7 +22,7 @@ import { type Jump, SeasonList } from './season-list'
 import { createReading } from './season-reading'
 import { SeasonSelectors } from './season-selectors'
 
-export type Preview = {
+export type Preview = EpisodeCalendar & {
   episode: string
   title: string
   code: string | null

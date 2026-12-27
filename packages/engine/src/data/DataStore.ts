@@ -843,6 +843,9 @@ export interface DataStoreShape {
     ReadonlyArray<CatalogAddition>,
     EngineError
   >
+  readonly addedEpisodes: (
+    show: string,
+  ) => Effect.Effect<ReadonlyArray<AddedEpisode>, EngineError>
   /** The same list with the extras each film keeps; only what writes the
    * Catálogo or exports the list needs them. */
   readonly keptAdditions: Effect.Effect<
@@ -944,6 +947,12 @@ export class DataStore extends Context.Service<DataStore, DataStoreShape>()(
         return DataStore.of({
           ...documents,
           keptAdditions,
+          addedEpisodes: (show) =>
+            Effect.map(
+              keptAdditions,
+              (list) =>
+                list.find((entry) => entry.tconst === show)?.episodes ?? [],
+            ),
           catalogAdditions: Effect.map(keptAdditions, (kept) =>
             kept.map(bareAddition),
           ),
@@ -1407,6 +1416,15 @@ const makeSqliteStore = Effect.gen(function* () {
         .all()
         .map(additionOfRow),
     ),
+    addedEpisodes: (show) =>
+      reading((db) => {
+        const row = db
+          .prepare('SELECT episodes FROM catalog_additions WHERE tconst = ?')
+          .get(show)
+        return row?.['episodes'] == null
+          ? []
+          : (JSON.parse(String(row['episodes'])) as AddedEpisode[])
+      }),
     keptAdditions: reading((db) =>
       db
         .prepare('SELECT * FROM catalog_additions ORDER BY tconst')

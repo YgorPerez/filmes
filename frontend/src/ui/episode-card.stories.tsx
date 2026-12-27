@@ -72,7 +72,7 @@ function Season({
           art={art}
           show="Vila Serena"
           status={i ? 'A seguir' : 'Continuar'}
-          facts="2021 · 45min"
+          facts="45min"
           fraction={i ? undefined : 0.4}
           seen={!i && marked}
           mark={i || !marks ? undefined : mark}

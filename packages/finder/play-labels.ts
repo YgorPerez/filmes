@@ -2,6 +2,7 @@
 // map #2090): one wording for the web player and the Android one, whose port
 // is PlayLabels.kt. play-labels-golden.json holds the examples both read.
 
+import { shortDate } from './dates.ts'
 import { clockText } from './clock.ts'
 import type { LeftSource } from './playback-recovery.ts'
 import { languageName } from './subtitles.ts'
@@ -108,6 +109,24 @@ export function switchNotice(change: Switch) {
         ? 'Legendas desligadas'
         : 'Legenda: ' + change.label
   }
+}
+
+export type EpisodeCalendar = {
+  airDate?: string
+  today?: string
+  year?: number | null
+}
+
+/** Both ISO days come from the engine, independent of the device's zone. */
+export function episodeAirDate({ airDate, today, year }: EpisodeCalendar) {
+  if (!airDate || !today)
+    return year ? `Data a confirmar · ${year}` : 'Data a confirmar'
+  const date = shortDate(airDate, Number(today.slice(0, 4)))
+  if (airDate === today) return `Estreia hoje · ${date}`
+  if (airDate < today) return `Estreou em ${date}`
+  if (Date.parse(airDate) - Date.parse(today) === 86_400_000)
+    return `Estreia amanhã · ${date}`
+  return `Estreia em ${date}`
 }
 
 export const watchedLabel = 'Já visto'
