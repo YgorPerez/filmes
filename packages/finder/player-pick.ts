@@ -154,3 +154,17 @@ export function takesOver(asked?: number, opened?: number, playing?: number) {
   const down = (height = 0) => (height > asked ? Infinity : asked - height)
   return down(opened) < down(playing)
 }
+
+/** The quality kept for the title once a pick is at `stage`: the one she
+ * `asked` for, until a lower one `opened` in its place, or nothing of it opened
+ * or she left it, which gives back the one `before` (#3916). A tap on the
+ * quality that plays asks for that one. */
+export const choiceAfter = <T>(
+  stage: PickStage,
+  asked: T,
+  before: T,
+  opened = asked,
+): T => {
+  if (stage === 'changed') return opened
+  return stage === 'asked' ? asked : before
+}

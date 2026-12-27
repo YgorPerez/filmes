@@ -120,6 +120,7 @@ it('keeps it for the episodes of the séries, in her language, until Automática
   const player = open()
   first = id('c')
   await act(() => player.current.play(0))
+  first = id('a')
   await choose(player, 1080)
   const next = open(at(2))
   await act(() => next.current.play(0))
