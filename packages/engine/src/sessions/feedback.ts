@@ -63,11 +63,8 @@ import {
 import { authorFor, isPartial } from './directory.ts'
 import { syncTraktFeedback, traktSent } from './history.ts'
 import { advanceHouseholds } from '../households/episodes.ts'
-import {
-  type EpisodeJson,
-  sendEpisodesToTrakt,
-  type EpisodesDue,
-} from '../episodes/actions.ts'
+import { type EpisodeJson } from '../episodes/actions.ts'
+import { sendEpisodesToTrakt, type EpisodesDue } from '../episodes/trakt.ts'
 import { displayTitleSql } from '../catalog/title.ts'
 
 // The Feedback (`sessao/feedback.py`, `comandos/feedback.py`): writes in the Session's file the chosen film and how

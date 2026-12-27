@@ -50,7 +50,7 @@ import {
   type SqliteError,
   type Row,
 } from '../sqlite/Sqlite.ts'
-import { field, truthy } from '../sources/Source.ts'
+import { field, truthy } from '../sources/json.ts'
 import { TMDB_ATTRIBUTION, Tmdb, type TmdbMovie } from '../sources/Tmdb.ts'
 import {
   filmKey,

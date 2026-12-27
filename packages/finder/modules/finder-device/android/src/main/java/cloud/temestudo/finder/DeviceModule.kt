@@ -887,6 +887,8 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
                         requests.request(action, requireNotNull(token), body)
                     else -> error("Unsupported device request")
                 }
+                // Before the page has the list, and looks for its downloads.
+                if (action == "episodios" && status in 200..299) downloads.follow(data)
                 if (action == "retomar" && status in 400..499 && status != 401) {
                     // A refused Continuar no app (#2571) names why; the device stays paired.
                     promise.resolve(data)

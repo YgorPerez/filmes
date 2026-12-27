@@ -25,7 +25,7 @@ import { HOME, SHELVES, isFirstVisit } from './home-setup'
 
 import { Icon as DsIcon } from './ds/icons'
 
-import { filmPath, titlePath } from '#/content/paths'
+import { filmPath, seasonPath } from '#/content/paths'
 import { ROW_MAX, shelfPath } from '#/content/paths'
 import { CardMenu } from './ds/card-menu'
 import {
@@ -257,7 +257,8 @@ export function Shelves({
           first: n === 0 && !visitor,
         }
         const key = `${shelf.key}-${shelf.title}`
-        return rowOf ? (
+        // One with an address of its own is no Prateleira to read more of.
+        return rowOf && !shelf.href ? (
           <GrowingRow key={key} {...row} rowOf={rowOf} />
         ) : (
           <Row key={key} {...row} />
@@ -319,7 +320,7 @@ function Row({
       deferDrag
       title={shelf.title}
       aside={
-        shelf.total > shelf.films.length && (
+        (shelf.key === 'openings' || shelf.total > shelf.films.length) && (
           <AppLink
             href={shelf.href ?? shelfPath(shelf.slug)}
             aria-label={SHELVES.seeAllLabel(shelf.title)}
@@ -410,7 +411,7 @@ export function FilmCard({
   const visitor = useVisitorSignIn()
   const Anchor = inApp ? AppLink : 'a'
   const isShow = film.kind === 'show'
-  const href = titlePath(film.id, isShow ? 'show' : 'film')
+  const href = seasonPath(film.id, isShow ? 'show' : 'film', film.newSeason)
   const card = {
     ...(marks?.film(film) ?? film),
     progress: useContext(PlaybackFractions)[film.id] ?? film.progress,

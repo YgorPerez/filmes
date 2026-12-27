@@ -323,7 +323,9 @@ export function ReleasesPanel<T extends object>({
       initial={fieldsOf(search)}
       hints={{ onde: GALLERY.justWatch }}
       count={counted}
-      words={(n) => FILTER_SHEET.apply(n, FILMS)}
+      words={(n, draft) =>
+        FILTER_SHEET.apply(n, nounOf(gallerySearch(draft)) ?? FILMS)
+      }
       onApply={(next) => onApply(read(next))}
     />
   )

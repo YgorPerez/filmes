@@ -173,7 +173,7 @@ export default defineConfig({
                 // ones (#3841) share the catalog grid.
                 {
                   name: 'shelf-pages',
-                  test: /\/ui\/(?:facet-(?:load|route|screen)|similar-list)\.tsx?$|\/finder\/similar-list\.ts$|\/content\/facet-page\.ts$|\/routes\/(?:lancamentos|_owner\/(?:prateleiras\/\$nome|para-ver))\.tsx\?|\/ui\/to-watch\.tsx$|\/finder\/to-watch\.ts$/,
+                  test: /\/ui\/(?:facet-(?:load|route|screen)|shelf-page|similar-list)\.tsx?$|\/finder\/similar-list\.ts$|\/content\/facet-page\.ts$|\/routes\/(?:lancamentos|_owner\/(?:prateleiras\/\$nome|para-ver))\.tsx\?|\/ui\/to-watch\.tsx$|\/finder\/to-watch\.ts$/,
                   minSize: 0,
                   priority: 7,
                 },

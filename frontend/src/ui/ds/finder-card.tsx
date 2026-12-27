@@ -1,5 +1,9 @@
 import { STAR_SCALE } from '@filmes/finder/stars'
-import { cardInfo, type SeenMark } from '@filmes/finder/title-card'
+import {
+  cardInfo,
+  newSeasonText,
+  type SeenMark,
+} from '@filmes/finder/title-card'
 import type { HomeFilm } from './finder-home'
 import { Icon } from './icons'
 import { Poster } from './poster'
@@ -11,7 +15,12 @@ import { Stars } from './stars'
 export const CARD_LINK =
   'group block rounded-md font-ui text-fg no-underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-ink'
 
-type ReleaseCaption = { date: string; originalTitle?: string | null }
+type ReleaseCaption = {
+  date: string
+  /** Where it opens: the cinema, a service, or what it is (#4084). */
+  place?: string
+  originalTitle?: string | null
+}
 
 type FinderCardProps = {
   film: HomeFilm
@@ -80,7 +89,7 @@ export function FinderCard({
       {caption && (
         <CardCaption
           title={film.title}
-          year={film.year}
+          year={newSeasonText(film) ?? film.year}
           menu={menu}
           heading={heading}
           facts={facts}
@@ -127,7 +136,8 @@ function CardCaption({
   menu,
 }: {
   title: string
-  year?: number | null
+  /** Or the season the card stands for. */
+  year?: number | string | null
   heading?: 'h2' | 'h3'
   release?: ReleaseCaption
   facts: ReturnType<typeof cardInfo>
@@ -167,13 +177,22 @@ function CardCaption({
           </span>
         )}
       </span>
-      {release?.originalTitle && (
-        <span aria-hidden="true" className="truncate text-caption text-fg-2">
-          {release.originalTitle}
-        </span>
-      )}
+      {release && <ReleaseLines {...release} />}
     </div>
   )
+}
+
+/** Under a release's date, each on a line of its own. */
+function ReleaseLines({ place, originalTitle }: ReleaseCaption) {
+  return [place, originalTitle].filter(Boolean).map((line) => (
+    <span
+      key={line}
+      aria-hidden="true"
+      className="truncate text-caption text-fg-2"
+    >
+      {line}
+    </span>
+  ))
 }
 
 /** The card while it loads: the same box, so the grid does not move. */

@@ -43,7 +43,7 @@ import { CATALOG_FOLDER } from '../data/catalog-additions.ts'
 // #890), a write does not drop it. Only a value that reads nothing but the Catálogo and the config goes here; the
 // config does not change while the process runs.
 //
-// The one write to the Catálogo's tables in a file's life is a Filme acrescentado (#2459, ADR 0018): a transaction
+// The one write to the Catálogo's tables in a file's life is a Título acrescentado (#2459, ADR 0018): a transaction
 // whose paths include the list's (`catalog/...`) starts a new generation of the memo, and a value computed in an
 // older one is never read again. Only the app's engine adds one.
 //

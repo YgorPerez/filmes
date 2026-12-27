@@ -1,3 +1,4 @@
+import { ON_DEMAND_CONCURRENCY } from '../sources/concurrency.ts'
 import { num, text, numOrNull, LINK_PREDICATE } from '../sqlite/row.ts'
 import { originNames, readOrigins } from './origins.ts'
 import {
@@ -42,11 +43,7 @@ import {
 import { resolvePerson } from '../people/people.ts'
 import { cachedRead, Run } from '../runtime/Run.ts'
 import { SEARCH_MIN_LENGTH, SEARCH_LIMIT } from './search.ts'
-import {
-  ON_DEMAND_CONCURRENCY,
-  sameServiceIds,
-  type WatchProviders,
-} from '../sources/Source.ts'
+import { sameServiceIds, type WatchProviders } from '../sources/Source.ts'
 import { Tmdb } from '../sources/Tmdb.ts'
 import type { TitleKind } from '../recommendation/candidates.ts'
 import { ANIME_SQL } from './title-kind.ts'

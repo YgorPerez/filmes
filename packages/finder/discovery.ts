@@ -5,6 +5,7 @@ import { INDIVIDUAL_FILTERS } from './filter-fields.ts'
 import { useEffect } from 'react'
 import type { Film } from './screens'
 import type { ExploreChrome } from './explore-chrome.ts'
+import type { SentSection } from './release-list.ts'
 
 export type Filters = Record<string, string>
 export type Option = {
@@ -40,6 +41,8 @@ export type Discovery = {
   next: string | null
   /** Explorar's chips (#2154): sort, quick, logos and what is on. */
   chrome?: ExploreChrome
+  /** The Lançamentos' two parts (#4086), over `films` in their order. */
+  sections?: readonly SentSection[]
 }
 
 export const resultCount = (total: number) =>

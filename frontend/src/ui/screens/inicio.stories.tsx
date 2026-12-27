@@ -176,6 +176,56 @@ export const Web: Story = {
   },
 }
 
+/** The shows that open (#4087): a season says which it is and opens the show
+ * at it, and the row leads to the Lançamentos with Séries alone. */
+export const ShowsThatOpen: Story = {
+  args: {
+    shelves: {
+      shelves: [
+        {
+          key: 'releases',
+          title: 'Lançamentos',
+          slug: 'lancamentos',
+          total: 6,
+          films: rows(1),
+        },
+        {
+          key: 'openings',
+          title: 'Estreias de séries',
+          slug: 'estreias',
+          href: '/explorar?destaque=lancamentos&tipo=serie',
+          total: 6,
+          films: rows(3).map((film, i) => ({
+            ...film,
+            id: `tt940820${i}`,
+            kind: 'show' as const,
+            ...(i === 0 && { newSeason: 4 }),
+          })),
+        },
+      ],
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const row = within(
+      await within(canvasElement).findByRole('region', {
+        name: 'Estreias de séries',
+      }),
+    )
+    const [season, premiere] = row.getAllByRole('link', {
+      name: /^(?!Ver todos)/,
+    })
+    await expect(season).toHaveAccessibleName(/Temporada 4/)
+    await expect(season).toHaveTextContent('Temporada 4')
+    await expect(season).toHaveAttribute('href', '/serie/tt9408200?temporada=4')
+    await expect(premiere).toHaveAttribute('href', '/serie/tt9408201')
+    await expect(row.getByRole('link', { name: /^Ver todos/ })).toHaveAttribute(
+      'href',
+      '/explorar?destaque=lancamentos&tipo=serie',
+    )
+    await sectionGaps(canvasElement)
+  },
+}
+
 const LONG_TITLE =
   'Aquele Querido Mês de Agosto em que Ninguém Voltou para a Casa do Farol'
 

@@ -114,8 +114,32 @@ class PhoneDownloads(
         }
     }
 
-    private fun same(a: JSONObject, b: JSONObject) =
-        a.getString("id") == b.getString("id") && a.getString("person") == b.getString("person")
+    private fun same(a: JSONObject, b: JSONObject) = Download(a).isSame(Download(b))
+
+    private fun List<JSONObject>.of(person: String, id: String) =
+        firstOrNull { it.getString("person") == person && Download(it).goesBy(id) }
+
+    /**
+     * Reads in a show's list of Episódios the ids they went by before, and what this phone has under one of those goes
+     * by the new one (#4137): else the title's page would not know the file is here, and would download another.
+     */
+    fun follow(episodes: String) {
+        try {
+            val rows = JSONObject(episodes).optJSONArray("episodes") ?: return
+            val moves = (0 until rows.length()).map(rows::getJSONObject).flatMap { row ->
+                row.optJSONArray("former")?.everyString().orEmpty().map { it to row.getString("episode") }
+            }.toMap()
+            if (moves.isEmpty()) return
+            synchronized(lock) {
+                val people = store.move(moves)
+                progress = progress?.let { store.current(Download(it)).json().put("progress", it.opt("progress")) }
+                for (person in people) current(person) { notifyDownload(JSONObject().put("person", person).put("films", it)) }
+            }
+        } catch (error: Exception) {
+            // The list still opens, and the next one tries again.
+            android.util.Log.w("FinderDownloads", "The downloads kept their old ids: ${error.javaClass.simpleName}")
+        }
+    }
 
     private val settings = context.getSharedPreferences("download-preferences", Context.MODE_PRIVATE)
 
@@ -138,8 +162,7 @@ class PhoneDownloads(
         val jobs = store.jobs()
         val person = data.getString("person")
         check(device.member(person))
-        val ids = device.library(person).mapTo(mutableSetOf()) { it.id }
-        val existing = jobs.filter { it.getString("person") == person }.associateBy { it.getString("id") }
+        val ids = device.library(person).flatMapTo(mutableSetOf()) { it.former + it.id }
         val options = preferences() ?: data
         val show = if (data.has("show")) data.getString("show") else null
         val episodes = if (show == null) JSONArray().put(data) else data.getJSONArray("episodes")
@@ -147,7 +170,7 @@ class PhoneDownloads(
             val item = episodes.getJSONObject(i)
             val id = item.getString("id")
             if (!ids.add(id)) continue
-            val previous = existing[id]
+            val previous = jobs.of(person, id)
             if (previous != null) {
                 if (previous.optString("progress") == "queued") continue
                 jobs.remove(previous)
@@ -166,7 +189,7 @@ class PhoneDownloads(
         val jobs = store.jobs()
         // A late cancel must never delete a copy that already finished.
         check((store.file(person, id) != null) == saved)
-        val job = jobs.firstOrNull { it.getString("person") == person && it.getString("id") == id }
+        val job = jobs.of(person, id)
         if (job != null) {
             jobs.remove(job)
             store.saveJobs(jobs)
@@ -183,7 +206,7 @@ class PhoneDownloads(
         check(device.deviceToken() == token)
         check(device.member(person) && !device.locked(person))
         val jobs = store.jobs()
-        val job = jobs.firstOrNull { it.getString("person") == person && it.getString("id") == id }
+        val job = jobs.of(person, id)
             ?: return@synchronized
         job.put("progress", "queued")
         store.saveJobs(jobs)
@@ -262,7 +285,7 @@ class PhoneDownloads(
                     val entry = jobs.firstOrNull { same(it, job) } ?: return@synchronized
                     broke?.let { (code, error) -> tell(token, film, code, error, file) }
                     if (failure == null) jobs.remove(entry) else entry.put("progress", failure)
-                    val event = film.json().put("progress", failure)
+                    val event = Download(entry).json().put("progress", failure)
                     try {
                         store.saveJobs(jobs)
                     } catch (error: IOException) {
@@ -308,7 +331,7 @@ class PhoneDownloads(
 
     private fun report(client: OkHttpClient, film: Download, label: String) = synchronized(lock) {
         check(active === client)
-        val event = film.json().put("progress", label)
+        val event = store.current(film).json().put("progress", label)
         progress = event
         if (!device.locked(film.person)) notifyDownload(event)
     }

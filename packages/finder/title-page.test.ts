@@ -6,6 +6,7 @@ import {
   titleTabs,
   showAction,
   seasonFor,
+  withSeason,
   seasonStart,
   earlierEpisodes,
   breakdownLines,
@@ -296,6 +297,19 @@ await test('browse a long series from the interruption, next episode or first se
     8,
   )
   assert.equal(seasonFor(seasons)?.number, 1)
+})
+
+await test('the season she was sent to is there before its episodes are (#4086)', () => {
+  const seasons = [1, 3].map((number) => ({ number, episodes: ['e'] }))
+  assert.deepEqual(withSeason(seasons, 2), [
+    seasons[0],
+    { number: 2, episodes: [] },
+    seasons[1],
+  ])
+  assert.equal(withSeason(seasons, 3), seasons)
+  assert.equal(withSeason(seasons), seasons)
+  // A show with no episode at all says so instead.
+  assert.deepEqual(withSeason([], 1), [])
 })
 
 await test('a season opens on the episode she stopped in, else on her next one', () => {

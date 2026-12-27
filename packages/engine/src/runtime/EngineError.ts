@@ -329,6 +329,9 @@ const Weights = Schema.Struct({
     same_link_weight: Weight,
   }),
   catalog: Schema.Struct({ min_votes: Count, min_imdb_rating: Weight }),
+  /** The show premieres that join the Catálogo with no service in Brazil
+   * (#4082): the first `popular` of the window. */
+  show_premieres: Schema.Struct({ popular: Count }),
   recommendation: Schema.Struct({ size: Count }),
   satisfaction: Schema.Struct({ factor: Weight, window: Count }),
   neighbors: Schema.Struct({

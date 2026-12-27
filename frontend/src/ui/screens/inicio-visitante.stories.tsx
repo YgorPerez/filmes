@@ -26,6 +26,19 @@ const SHELVES = [
     films: SAMPLE_CARDS,
   },
   {
+    key: 'openings' as const,
+    title: 'Estreias de séries',
+    slug: 'estreias',
+    href: '/explorar?destaque=lancamentos&tipo=serie',
+    total: SAMPLE_CARDS.length,
+    films: SAMPLE_CARDS.map((film, i) => ({
+      ...film,
+      id: `tt940820${i}`,
+      kind: 'show' as const,
+      ...(i === 1 && { newSeason: 4 }),
+    })),
+  },
+  {
     key: 'genre' as const,
     title: 'Comédia',
     slug: 'Comedy',

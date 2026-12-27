@@ -312,8 +312,12 @@ function Title({
           return film.kind === 'show' ? (
             <ShowEpisodes
               lookupCode={screen.film?.lookupCode}
+              newSeason={screen.film?.newSeason}
               // Another episode asked for opens its season anew.
-              key={film.id + (screen.film?.lookupCode ?? '')}
+              key={
+                film.id +
+                (screen.film?.lookupCode ?? screen.film?.newSeason ?? '')
+              }
               show={film.id}
               seriesImage={wide.backdrop || wide.poster}
               resume={resume}

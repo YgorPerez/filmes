@@ -66,64 +66,76 @@ jobs:
           path: settled/
           if-no-files-found: ignore
           retention-days: 7
+  # The APK, beside the Kotlin tests and not before them (#4259): some 5
+  # minutes of Gradle. A PR into a `spec/*` leaves it to the spec's own PR into
+  # `master`, as `pr.yml` does with the stories and the build.
   android:
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    env:
-      TEST_BASE: ${{ (github.base_ref || inputs.base) && format('origin/{0}', github.base_ref || inputs.base) || '' }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
       - run: pnpm install --frozen-lockfile
-      # This job proves the native app, some 20 minutes of Gradle.
       # The runtime version says what the APK compiles or carries
-      # (`packages/finder/fingerprint.config.cjs`, #2867); with it, the key has
-      # what else the Kotlin tests read. A key that is there was green already.
-      - name: What the native app is made of
+      # (`packages/finder/fingerprint.config.cjs`, #2867). A key that is there
+      # was built already.
+      - name: What the APK is made of
         id: native
         working-directory: packages/finder
-        run: |
+        run: &native |
           RUNTIME=$(pnpm exec expo-updates runtimeversion:resolve --platform android | node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(0, "utf8")).runtimeVersion ?? "")')
           [ -n "$RUNTIME" ] || { echo "::error::No runtime version."; exit 1; }
-          mkdir -p "$RUNNER_TEMP/native-green"
-          echo "$GITHUB_SHA" > "$RUNNER_TEMP/native-green/commit"
+          mkdir -p "$RUNNER_TEMP/green"
+          echo "$GITHUB_SHA" > "$RUNNER_TEMP/green/commit"
           echo "runtime=$RUNTIME" >> "$GITHUB_OUTPUT"
       - uses: actions/cache/restore@v4
         id: green
         with:
-          path: ${{ runner.temp }}/native-green
-          key: native-green-${{ steps.native.outputs.runtime }}-${{ hashFiles('packages/finder/modules/*/android/src/test/**', 'packages/finder/*-golden.json', '.github/workflows/finder.yml') }}
+          path: ${{ runner.temp }}/green
+          key: apk-green-${{ steps.native.outputs.runtime }}-${{ hashFiles('.github/workflows/finder.yml') }}
           lookup-only: true
+      - name: Whether the APK is built
+        id: apk
+        env:
+          BASE: ${{ github.base_ref || inputs.base }}
+          GREEN: ${{ steps.green.outputs.cache-hit }}
+        run: |
+          case "$BASE" in
+            spec/*) build=false; why="the PR goes into $BASE, whose own PR into master builds it" ;;
+            *) if [ "$GREEN" = true ]; then build=false; why='one of the same runtime version was built already'
+               else build=true; why='no build of this runtime version is green yet'; fi ;;
+          esac
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+          echo "Builds the APK: $build, since $why." | tee -a "$GITHUB_STEP_SUMMARY"
       # Without the APK's build, this proves that the app's JS still bundles.
       - name: The app's JS
-        if: steps.green.outputs.cache-hit == 'true'
+        if: steps.apk.outputs.build != 'true'
         working-directory: packages/finder
         run: pnpm exec expo export --platform android --output-dir "$RUNNER_TEMP/bundle"
 
       - uses: actions/setup-java@v4
-        if: steps.green.outputs.cache-hit != 'true'
+        if: steps.apk.outputs.build == 'true'
         with:
           distribution: temurin
           java-version: '21'
-      # ~/.gradle (dependencies, the wrapper and the build cache). Only `master`
-      # writes it, the action's default, and every branch reads that copy: one
-      # copy per branch (1.7 GB each) pushed it out of the repository's 10 GB.
+      # ~/.gradle (dependencies, the wrapper and the build cache). Only this
+      # job on `master` writes it, the action's default, and every branch and
+      # the `kotlin` job read that copy: one copy per branch (1.7 GB each)
+      # pushed it out of the repository's 10 GB.
       - uses: gradle/actions/setup-gradle@v4
-        if: steps.green.outputs.cache-hit != 'true'
+        if: steps.apk.outputs.build == 'true'
       # The torrent engine (#1937): Go and NDK r27 build it, and the cache
       # keeps it until its build script or bridge changes.
       - uses: actions/cache@v4
-        if: steps.green.outputs.cache-hit != 'true'
+        if: steps.apk.outputs.build == 'true'
         with:
           path: packages/finder/modules/finder-device/android/build/generated/engine
           key: torrent-engine-${{ hashFiles('packages/finder/modules/finder-device/android/engine/**') }}
       - uses: actions/setup-go@v5
-        if: steps.green.outputs.cache-hit != 'true'
+        if: steps.apk.outputs.build == 'true'
         with:
           go-version: '1.27.5'
           cache: false
@@ -131,24 +143,25 @@ jobs:
       # push to master saves it, below: a PR's copy serves no other branch.
       - uses: actions/cache/restore@v4
         id: ccache
-        if: steps.green.outputs.cache-hit != 'true'
+        if: steps.apk.outputs.build == 'true'
         with:
           path: ~/.cache/ccache
           key: ccache-${{ hashFiles('pnpm-lock.yaml') }}
           restore-keys: ccache-
       - name: NDK r27 and ccache
-        if: steps.green.outputs.cache-hit != 'true'
+        if: steps.apk.outputs.build == 'true'
         run: |
           ls -d "$ANDROID_HOME"/ndk/27.* || yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'ndk;27.1.12297006' > /dev/null
           sudo apt-get install -y --no-install-recommends ccache > /dev/null
       # `expo prebuild --clean` writes android/ (ADR 0019), then Gradle builds
-      # the debug APK and runs the module's Kotlin tests.
-      - name: The APK and the Kotlin tests
-        if: steps.green.outputs.cache-hit != 'true'
+      # the debug APK.
+      - name: The APK
+        if: steps.apk.outputs.build == 'true'
+        working-directory: packages/finder
         # Maven Central throttles GitHub's runners (429) when many PRs build at
         # once: retry with backoff, and download little thanks to the cache.
         env:
-          GRADLE_OPTS: >-
+          GRADLE_OPTS: &gradle-opts >-
             -Dorg.gradle.caching=true
             -Dorg.gradle.internal.repository.max.retries=5
             -Dorg.gradle.internal.repository.initial.backoff=2000
@@ -162,29 +175,90 @@ jobs:
           CCACHE_PCH_EXTSUM: 'true'
           CCACHE_SLOPPINESS: pch_defines,time_macros
         run: |
-          node .github/scripts/run-tests.ts android --base "$TEST_BASE" --out settled/android.json
+          pnpm run prebuild
+          cd android
+          ./gradlew assembleDebug
           ccache --show-stats
+      # The copy of ~/.gradle this job writes is also the `kotlin` job's: a dry
+      # run compiles the tests and fetches what they need, and runs none. What
+      # no build of this job used, the action takes out of the copy.
+      - name: What the Kotlin tests need, for the Gradle cache
+        if: github.event_name == 'push' && steps.apk.outputs.build == 'true'
+        working-directory: packages/finder/android
+        env:
+          GRADLE_OPTS: *gradle-opts
+        run: ./gradlew :finder-device:testDebugUnitTest --test-dry-run
       - uses: actions/cache/save@v4
         if: >-
-          github.event_name == 'push' && steps.green.outputs.cache-hit != 'true'
+          github.event_name == 'push' && steps.apk.outputs.build == 'true'
           && steps.ccache.outputs.cache-hit != 'true'
         with:
           path: ~/.cache/ccache
           key: ${{ steps.ccache.outputs.cache-primary-key }}
       - uses: actions/cache/save@v4
+        if: steps.apk.outputs.build == 'true'
+        with:
+          path: ${{ runner.temp }}/green
+          key: ${{ steps.green.outputs.cache-primary-key }}
+  # The module's Kotlin tests, several classes at a time
+  # (`packages/finder/kotlin-forks.gradle`), without the APK, Go or the NDK.
+  kotlin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      TEST_BASE: ${{ (github.base_ref || inputs.base) && format('origin/{0}', github.base_ref || inputs.base) || '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+      # What the APK is made of, and with it, in the key, what else the tests
+      # read. A key that is there was green already.
+      - name: What the tests run on
+        id: native
+        working-directory: packages/finder
+        run: *native
+      - uses: actions/cache/restore@v4
+        id: green
+        with:
+          path: ${{ runner.temp }}/green
+          key: kotlin-green-${{ steps.native.outputs.runtime }}-${{ hashFiles('packages/finder/modules/*/android/src/test/**', 'packages/finder/*-golden.json', 'packages/finder/kotlin-forks.gradle', '.github/workflows/finder.yml') }}
+          lookup-only: true
+      - uses: actions/setup-java@v4
         if: steps.green.outputs.cache-hit != 'true'
         with:
-          path: ${{ runner.temp }}/native-green
+          distribution: temurin
+          java-version: '21'
+      # The `android` job's copy, read and never written here.
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.green.outputs.cache-hit != 'true'
+        with:
+          cache-read-only: true
+      # A failing test runs again alone, and a flaky one gets an issue
+      # (#2999), as in `pr.yml`.
+      - name: The Kotlin tests
+        if: steps.green.outputs.cache-hit != 'true'
+        env:
+          GRADLE_OPTS: *gradle-opts
+        run: node .github/scripts/run-tests.ts kotlin --base "$TEST_BASE" --out settled/kotlin.json
+      - uses: actions/cache/save@v4
+        if: steps.green.outputs.cache-hit != 'true'
+        with:
+          path: ${{ runner.temp }}/green
           key: ${{ steps.green.outputs.cache-primary-key }}
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
-          name: settled-android
+          name: settled-kotlin
           path: settled/
           if-no-files-found: ignore
           retention-days: 7
   flaky-issues:
-    needs: [client, android]
+    needs: [client, android, kotlin]
     if: >-
       ${{ !cancelled() && (github.event_name != 'pull_request'
       || github.event.pull_request.head.repo.full_name == github.repository) }}
@@ -217,7 +291,7 @@ jobs:
           RUN_ID: ${{ github.run_id }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           SHA: ${{ github.sha }}
-          SUITE: ${{ needs.client.result == 'success' && needs.android.result || needs.client.result }}
+          SUITE: ${{ contains(needs.*.result, 'failure') && 'failure' || contains(needs.*.result, 'cancelled') && 'cancelled' || 'success' }}
         run: node .github/scripts/nightly-issue.ts
   # Each push to master that builds the APK saves another 600 MB of Gradle's
   # `transforms`, and ten of them filled the repository's 10 GB, so GitHub threw
@@ -238,3 +312,6 @@ jobs:
           gh cache list --key gradle-transforms-v1- --ref refs/heads/master \
             --sort created_at --order desc --limit 100 --json id --jq '.[2:][].id' |
             while read -r id; do gh cache delete "$id" || true; done
+          gh api "repos/$GH_REPO/actions/cache/usage" \
+            --jq '"The caches take \(.active_caches_size_in_bytes / 1e9 * 100 | round / 100) GB of 10."' |
+            tee -a "$GITHUB_STEP_SUMMARY"

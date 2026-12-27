@@ -140,7 +140,7 @@ describe('data store git', () => {
   }
 
   describe('write', () => {
-    test('keeps the Filmes acrescentados as JSON Lines in filmes-dados, each once, committed by the engine', async () => {
+    test('keeps the Títulos acrescentados as JSON Lines in filmes-dados, each once, committed by the engine', async () => {
       const { fixture, vars, log } = useScratchRepo()
       const add = (tconst: string, tmdbId: number, title: string) =>
         Effect.flatMap(DataStore, (store) =>
@@ -150,6 +150,7 @@ describe('data store git', () => {
               store.addToCatalog([
                 {
                   tconst,
+                  kind: 'film',
                   tmdbId,
                   addedOn: '2026-11-20',
                   title,

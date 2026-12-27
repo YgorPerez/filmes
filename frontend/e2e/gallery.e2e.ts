@@ -27,11 +27,13 @@ import {
   pastSignUpStep,
 } from './support'
 
-// The home can add two releases to the 123 films (#2459). Read them
-// before anyone opens Explorar, whose visitor page is cached for 10 min.
+// The home can add two releases to the 123 films (#2459) and two show
+// premieres to the 6 Séries de TV (#4082). Read them before anyone opens
+// Explorar, whose visitor page is cached for 10 min.
 const filmCount = 125
-/** Every kind, the default (#2713): the films and the 6 Séries de TV. */
-const catalogSize = filmCount + 6
+const showCount = 8
+/** Every kind, the default (#2713): the films and the Séries de TV. */
+const catalogSize = filmCount + showCount
 
 test.beforeEach(async ({ request }) => {
   await expect(await request.get('/explorar?destaque=lancamentos')).toBeOK()
@@ -228,11 +230,11 @@ test(
     await snap(page, info, 'galeria-fim')
 
     // #990: a poster opens the film's page in a sheet over the grid, which
-    // links the page itself.
+    // links the page itself. The last one has no votes: a show premiere.
     await posters(page).last().getByRole('link').first().click()
     const film = page.getByRole('dialog')
     await expect(
-      film.getByRole('heading', { name: 'Filme', exact: true }),
+      film.getByRole('heading', { name: 'Série', exact: true }),
     ).toBeVisible()
     await expect(page).toHaveURL(/\/explorar$/)
     await film.getByRole('link', { name: 'Abrir página' }).click()
@@ -618,11 +620,10 @@ test('a logo turns its service on, and the offer type says what counts', async (
 
   await pick(page, 'Onde assistir', 'Netflix')
   await expect(page).toHaveURL(/\/explorar\?servico=8$/)
-  await expect(posters(page)).toHaveCount(2)
+  await expect(posters(page)).toHaveCount(3)
   await expect(hours).toBeVisible()
-  await expect(
-    page.getByRole('link', { name: 'Guardiões: Hora Final (2026)' }),
-  ).toBeVisible()
+  for (const name of ['Guardiões: Hora Final (2026)', 'Luzes do Porto (2026)'])
+    await expect(page.getByRole('link', { name })).toBeVisible()
   await snap(page, info, 'galeria-servicos')
   await pick(page, 'Onde assistir', 'Netflix , incluído')
   await expect(page).toHaveURL(/\/explorar\?sem-servico=8$/)
@@ -977,9 +978,9 @@ test('the Séries list the fixture’s shows, and a poster’s stars write a sho
     .getByRole('link', { name: 'Séries' })
     .click()
   await expect(page).toHaveURL(/\/explorar\?tipo=serie$/)
-  await expect(resultCount(page)).toHaveText('6 títulos')
+  await expect(resultCount(page)).toHaveText(`${showCount} títulos`)
   const shows = page.getByRole('list', { name: 'Séries' }).getByRole('listitem')
-  await expect(shows).toHaveCount(6)
+  await expect(shows).toHaveCount(showCount)
   const vila = shows.filter({
     has: page.getByRole('link', { name: 'Vila Serena (2019)' }),
   })
@@ -1086,17 +1087,17 @@ test(
       'aria-current',
       'page',
     )
-    await expect(resultCount(page)).toHaveText('6 títulos')
+    await expect(resultCount(page)).toHaveText(`${showCount} títulos`)
 
     // The union of the included: the anime film comes in.
     await kind('Anime').click()
     await expect(page).toHaveURL(/tipo=serie%2Canime$/)
-    await expect(resultCount(page)).toHaveText('7 títulos')
+    await expect(resultCount(page)).toHaveText(`${showCount + 1} títulos`)
 
     // Less the excluded, by the keyboard.
     await kind('Anime', ', incluído').press('Enter')
     await expect(page).toHaveURL(/tipo=serie&sem-tipo=anime$/)
-    await expect(resultCount(page)).toHaveText('5 títulos')
+    await expect(resultCount(page)).toHaveText(`${showCount - 1} títulos`)
     const out = kind('Anime', ', excluído')
     await expect(out.getByText('Anime')).toHaveCSS(
       'text-decoration-line',
@@ -1105,7 +1106,7 @@ test(
     await snap(page, info, 'tipos-serie-sem-anime')
     await openSheet(page, 'Filtros')
     await sheet(page, 'Filtros')
-      .getByRole('button', { name: 'Ver 5 séries' })
+      .getByRole('button', { name: `Ver ${showCount - 1} séries` })
       .click()
 
     // Remembered: back to the combination, not to one kind.
@@ -1806,6 +1807,7 @@ test(
     await snap(page, info, 'filtros-lancamentos')
     // Only its own, in the same pattern (#3176).
     await expect(panel.getByRole('heading', { level: 3 })).toHaveText([
+      'Tipo',
       'Já vi',
       'Gênero',
       'Nota prevista',

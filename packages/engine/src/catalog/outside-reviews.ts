@@ -2,12 +2,10 @@ import { Effect, Result } from 'effect'
 import { groupLimit } from '../households/child-limit.ts'
 import { engineError } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
+import { field, jsonText, list } from '../sources/json.ts'
 import {
   failureKind,
-  field,
   getPage,
-  jsonText,
-  list,
   SourceFailure,
   TraktAccess,
   Transport,

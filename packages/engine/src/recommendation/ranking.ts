@@ -25,7 +25,7 @@ import {
 } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
 import { readBetRecord } from '../sessions/votes.ts'
-import { ON_DEMAND_CONCURRENCY } from '../sources/Source.ts'
+import { ON_DEMAND_CONCURRENCY } from '../sources/concurrency.ts'
 import { text } from '../sqlite/row.ts'
 import {
   type Connection,
