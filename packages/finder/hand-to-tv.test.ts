@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { handToTv, type HandStep } from './hand-to-tv.ts'
 import type { Playback, TvAccepts } from './live.ts'
 import { remoteLink } from './remote-link.ts'
-import { watchOnTv } from './watch-on-tv.ts'
+import { watchOnTv, WHICH_TV } from './watch-on-tv.ts'
 
 const sala = { id: 'aabbccdd', name: 'TV da sala' }
 const quarto = { id: 'eeff0011', name: 'TV do quarto' }
@@ -78,6 +78,23 @@ void test('the film goes with its place, and this player waits for the TV to acc
   link.receive({ type: 'title', answer: 'opening' })
   link.receive({ type: 'tvs', tvs: [] })
   assert.deepEqual(steps(), [])
+})
+
+void test("a title's page asks for the TV in its own words, and sends no place", () => {
+  const { link, hand, sent, last, connected } = player(sala, quarto)
+  hand.start(film, 'Maré Baixa', WHICH_TV)
+  assert.deepEqual(last(), {
+    step: 'ask',
+    title: 'Assistir em qual TV?',
+    answers: ['TV da sala', 'TV do quarto'],
+  })
+  hand.answer(1)
+  connected(['place'], quarto)
+  link.receive({ type: 'idle' })
+  assert.deepEqual(sent(), [
+    { type: 'control', id: quarto.id },
+    { type: 'title', ...film },
+  ])
 })
 
 void test('an older TV gets the title without the place', () => {

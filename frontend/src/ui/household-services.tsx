@@ -21,6 +21,7 @@ import {
   type TechnicalService,
 } from '@filmes/finder/household-page'
 import type { HouseholdRefusal } from '#/content/session-request'
+import { shortDate } from './dates'
 import { AppLink, Button } from './ds/button'
 import { buttonClass } from './ds/button-class'
 import { FoldRow } from './ds/fold-row'
@@ -328,8 +329,35 @@ function DebridKeyItem({
   )
 }
 
+/** Asks an admin for the Chave do Finder (#4022), and once asked, since
+ * when. */
+function KeyRequest({
+  slug,
+  request: { requestedOn },
+}: {
+  slug: string
+  request: NonNullable<HouseholdPage['keyRequest']>
+}) {
+  if (requestedOn !== null)
+    return <Notice>{page.keyRequested(shortDate(requestedOn))}</Notice>
+  return (
+    <div className="flex flex-col items-start gap-2.5">
+      <p className="max-w-[60ch] text-body-m text-pretty">
+        {page.keyRequestLead}
+      </p>
+      <HouseholdForm slug={slug} action="debrid-pedir" label={page.keyRequest}>
+        {(busy) => (
+          <Submit disabled={busy}>
+            {busy ? page.keyRequesting : page.keyRequest}
+          </Submit>
+        )}
+      </HouseholdForm>
+    </div>
+  )
+}
+
 function DebridServiceBody({ household, refusal }: ServiceProps) {
-  const { household: slug, debrid, platformKey } = household
+  const { household: slug, debrid, platformKey, keyRequest } = household
   const { data: statuses } = useServiceStatus(slug, debrid.length > 0)
   const lent = platformKeyLines(platformKey, debrid, statuses?.debrid)
   // The key to paste again, or a service the Casa does not have yet.
@@ -342,6 +370,7 @@ function DebridServiceBody({ household, refusal }: ServiceProps) {
     <>
       {lent.covers && <Notice tone="alert">{lent.covers}</Notice>}
       {lent.may && <Notice>{lent.may}</Notice>}
+      {keyRequest && <KeyRequest slug={slug} request={keyRequest} />}
       {debrid.length > 0 && (
         <section
           aria-labelledby="chaves-titulo"

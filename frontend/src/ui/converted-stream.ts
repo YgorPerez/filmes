@@ -24,8 +24,8 @@ import {
   type ConverterAnswer,
   type EmbeddedFile,
 } from './embedded-file'
+import { boxName, CONVERTED_TYPE, Fragments } from './mp4-fragments'
 
-const TYPE = 'video/mp4; codecs="avc1.640028, mp4a.40.2"'
 /** Seconds before the playhead kept for a short seek back. */
 const BEHIND = 15
 /** Pieces in a row that may bring nothing, and the wait after each: at times
@@ -77,7 +77,7 @@ function playsCodec(kind: 'audio' | 'video', name: string | undefined) {
 export function convertedFile(file: ConvertedFile): EmbeddedFile | undefined {
   if (
     typeof MediaSource === 'undefined' ||
-    !MediaSource.isTypeSupported(TYPE) ||
+    !MediaSource.isTypeSupported(CONVERTED_TYPE) ||
     !file.audio.length
   )
     return undefined
@@ -180,7 +180,7 @@ function placed(bytes: Uint8Array<ArrayBuffer>) {
   const view = new DataView(bytes.buffer)
   const inside = (from: number, to: number, path: readonly string[]) => {
     for (let at = from; at + 8 <= to; at += view.getUint32(at)) {
-      if (NAME.decode(bytes.subarray(at + 4, at + 8)) !== path[0]) continue
+      if (boxName(bytes, at) !== path[0]) continue
       if (path.length > 1)
         inside(at + 8, at + view.getUint32(at), path.slice(1))
       else view.setUint8(at + 9, view.getUint8(at + 9) | 0x02)
@@ -188,37 +188,6 @@ function placed(bytes: Uint8Array<ArrayBuffer>) {
   }
   inside(0, bytes.length, ['moof', 'traf', 'tfhd'])
   return bytes
-}
-
-const NAME = new TextDecoder()
-
-/** The MP4 cut in what the buffer takes whole: the header (`ftyp` and
- * `moov`), then each fragment (`moof` and `mdat`). What is left when the
- * answer ends is half a fragment. */
-class Fragments {
-  private pending = new Uint8Array(0)
-
-  add(bytes: Uint8Array) {
-    const whole: Uint8Array<ArrayBuffer>[] = []
-    const joined = new Uint8Array(this.pending.length + bytes.length)
-    joined.set(this.pending)
-    joined.set(bytes, this.pending.length)
-    const view = new DataView(joined.buffer)
-    let from = 0
-    let at = 0
-    while (at + 8 <= joined.length) {
-      const size = view.getUint32(at)
-      if (size < 8) throw new EmbeddedSwitchError('format')
-      if (at + size > joined.length) break
-      const name = NAME.decode(joined.subarray(at + 4, at + 8))
-      at += size
-      if (name !== 'moov' && name !== 'mdat') continue
-      whole.push(joined.slice(from, at))
-      from = at
-    }
-    this.pending = joined.slice(from)
-    return whole
-  }
 }
 
 class Pieces {
@@ -244,7 +213,7 @@ class Pieces {
     private readonly file: ConvertedFile,
     private readonly audio: string,
   ) {
-    this.buffer = media.addSourceBuffer(TYPE)
+    this.buffer = media.addSourceBuffer(CONVERTED_TYPE)
     this.ahead = new FilmAhead(
       element,
       // A fresh element says 0 until the first piece gives it metadata.

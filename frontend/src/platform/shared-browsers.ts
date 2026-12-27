@@ -5,6 +5,7 @@
 // `engine` below takes each call's `account` as it comes (`appSignedEngine`): nobody is signed in there.
 
 import {
+  browserRemoteId,
   openableInCasa,
   openInCasa,
   profileInCasa,
@@ -14,13 +15,19 @@ import {
   type Outcome,
 } from '@filmes/engine'
 import { randomBytes } from 'node:crypto'
+import { loginBack } from '#/content/paths'
 import { logEngineError } from './engine-log'
+import type { HandedProfile } from './profile-session'
 import { readCookie } from './server-env'
 
 type Browser = {
   /** `proofs`: of each PIN typed there, by whose it is. */
   readonly access: HouseholdAccess & { readonly proofs: Map<string, string> }
   readonly expires: number
+  /** The hash of its cookie, which names it where the cookie may not go. */
+  readonly hash: string
+  /** Where it was going when it had to enter the Casa (#4068), and until when. */
+  back?: { readonly to: string; readonly until: number }
   /** Whose pages are open there besides the Casa's own (#3679). */
   pages?: CasaPages
   /** This opening of the browser, which a cookie of its own names. */
@@ -120,6 +127,62 @@ export function closePages(request: Request) {
 export const openHousehold = (request: Request) =>
   browserOf(request)?.access.household
 
+/** Someone entered the Casa on her way to one of a TV's pages. */
+const BACK_MS = 10 * 60_000
+/** `value` when it is one of them: a code of `/tv`, or a title to cast. */
+export function tvBack(value: unknown) {
+  const back = loginBack(value)
+  return back && /^\/(?:tv|transmitir)(?:\?|$)/.test(back) ? back : undefined
+}
+export const backTo = (to: string | undefined) =>
+  to === undefined ? {} : { back: { to, until: Date.now() + BACK_MS } }
+
+/** Where that browser was going, said once there is who watches there. */
+export function takeBack(request: Request) {
+  const entry = browserOf(request)
+  if (!entry?.back || !entry.pages?.opened) return null
+  const { to, until } = entry.back
+  delete entry.back
+  return until > Date.now() ? to : null
+}
+
+/** What puts a TV in that browser's Casa (#4068): what it entered by, and no
+ * PIN typed there. */
+export function casaAccess(request: Request): HouseholdAccess | null {
+  const entry = browserOf(request)
+  if (!entry) return null
+  const { household, session, revision } = entry.access
+  return { household, session, revision }
+}
+
+/** What a TV remembers of that browser: the start of its cookie's hash, which
+ * opens nothing and ends with its stay in the Casa. */
+export function casaRemote(request: Request) {
+  const entry = browserOf(request)
+  return entry ? browserRemoteId(entry.hash) : null
+}
+
+const byHash = (matches: (hash: string) => boolean) =>
+  [...browsers.values()].find(
+    ({ hash, expires }) => expires > Date.now() && matches(hash),
+  )
+
+/** Whether the browser a TV of `household` remembers as `id` is still in that
+ * Casa. It is while nobody can say. */
+export async function hasCasaRemote(
+  engine: Engine,
+  id: string,
+  household: string,
+) {
+  const entry = byHash((hash) => browserRemoteId(hash) === id)
+  if (entry?.access.household !== household) return false
+  const outcome = await engine.run(openableInCasa(entry.access))
+  if (outcome.exitCode === 0) return true
+  if (ended(outcome)) return false
+  logEngineError(outcome)
+  return true
+}
+
 /** The Casa has another password: what it opened is over, and nothing failed. */
 const ended = (outcome: Outcome<unknown>) =>
   outcome.exitCode !== 0 &&
@@ -146,6 +209,47 @@ export async function openPages(
   else delete entry.pages
 }
 
+/** `opened` as the Casa has her now: null when something of her changed, or
+ * of the Casa's password. */
+async function standing(engine: Engine, entry: Browser, opened: OpenedProfile) {
+  const { proofs, ...access } = entry.access
+  const outcome = await engine.run(
+    profileInCasa(access, opened, [...proofs.values()]),
+  )
+  if (outcome.exitCode === 0) return outcome.output
+  if (ended(outcome)) return null
+  logEngineError(outcome)
+  return 'unavailable'
+}
+
+/** The profile that browser has open, for what plays it on a Chromecast
+ * (#4068), and until when it is in the Casa at most. */
+export function handedInCasa(
+  request: Request,
+): (HandedProfile & { until: number }) | null {
+  const entry = browserOf(request)
+  const opened = entry?.pages?.opened
+  return entry && opened
+    ? {
+        casa: true,
+        session: entry.hash,
+        account: '',
+        opened,
+        until: entry.expires,
+      }
+    : null
+}
+
+/** Who plays as `handed`, while its browser is in the Casa and the profile
+ * stands. One with a PIN ends as soon as that browser forgets the PIN. */
+export async function stillHandedInCasa(
+  engine: Engine,
+  { session, opened }: HandedProfile,
+) {
+  const entry = byHash((hash) => hash === session)
+  return entry ? standing(engine, entry, opened) : null
+}
+
 /** The profile a Casa's browser has open, looked up at each request
  * (`Auth.profileSession`), or null. It asks for the password, her place in the
  * Casa and her PIN as they were, and what changed closes it. */
@@ -154,16 +258,9 @@ export async function casaProfile(engine: Engine, request: Request) {
   const pages = entry?.pages
   const opened = pages?.opened
   if (!entry || !pages || !opened) return null
-  const { proofs, ...access } = entry.access
-  const outcome = await engine.run(
-    profileInCasa(access, opened, [...proofs.values()]),
-  )
-  if (outcome.exitCode !== 0 && !ended(outcome)) {
-    // Nothing is known to have changed: closed for this request alone.
-    logEngineError(outcome)
-    return null
-  }
-  const profile = outcome.exitCode === 0 ? outcome.output : null
+  const profile = await standing(engine, entry, opened)
+  // Nothing is known to have changed: closed for this request alone.
+  if (profile === 'unavailable') return null
   if (!profile) {
     if (pages.opened === opened) pages.opened = null
     return null
@@ -190,10 +287,13 @@ export async function casaFaces(engine: Engine, request: Request) {
 }
 
 /** Where that browser opens again the profile that closed, said once: the
- * Casa's page asks for the PIN or who is watching. */
-export function reopenPath(request: Request) {
+ * Casa's page asks for the PIN or who is watching. On her way to a TV's page
+ * (`back`) it is always there, and then goes on to it. */
+export function reopenPath(request: Request, back?: string) {
   const entry = browserOf(request)
-  if (!entry?.pages || entry.pages.opened) return null
+  if (entry && back !== undefined) Object.assign(entry, backTo(back))
+  if (!entry?.pages || entry.pages.opened)
+    return entry && back !== undefined ? '/perfis' : null
   const { home } = entry.pages
   delete entry.pages
   return home

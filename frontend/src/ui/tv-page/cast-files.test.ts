@@ -1,0 +1,152 @@
+import type { SourceDetail } from '@filmes/finder/source-details'
+import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
+import { CAST_CAPABILITIES, castPlays } from './cast-files'
+import { titleSources } from './converted-sources'
+
+beforeEach(() => {
+  vi.spyOn(console, 'warn').mockReturnValue(undefined)
+})
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+const plain: Partial<SourceDetail> = {
+  resolution: 1080,
+  codec: 'H.264',
+  release: 'Filme.2020.1080p.WEB.H264.AAC2.0',
+  channels: '2.0',
+}
+const verdict = (more: Partial<SourceDetail>, packed = false) =>
+  castPlays(
+    { converts: { never: false, packed, original: [] } },
+    { ...plain, ...more },
+  )
+
+test('only H.264 up to 1080p with AAC in stereo plays as it is', () => {
+  expect(verdict({})).toBe('plays')
+  expect(verdict({ resolution: 720, channels: undefined })).toBe('plays')
+  for (const more of [
+    { resolution: 2160 },
+    { codec: 'HEVC' },
+    { codec: 'AV1' },
+    { hdr: ['HDR10'] },
+    { channels: '5.1' },
+    { release: 'Filme.1080p.x264.10bit.AAC' },
+    { release: 'Filme.1080p.60fps.x264.AAC' },
+    { release: 'Filme.1080p.x264.DDP5.1' },
+    { release: 'Filme.1080p.x264.AC3' },
+    { release: 'Filme.1080p.BluRay.x264.DTS-HD' },
+  ])
+    expect([more, verdict(more)]).toEqual([more, 'convert'])
+  expect(verdict({}, true)).toBe('convert')
+})
+
+test('a name that does not say enough is not trusted', () => {
+  expect(verdict({ release: 'Filme.1080p.x264' })).toBe('ask')
+  expect(verdict({ codec: undefined })).toBe('ask')
+  expect(verdict({ resolution: undefined })).toBe('ask')
+})
+
+type File = Partial<SourceDetail> & { download?: string; converts?: false }
+/** What the Chromecast opens of these files, one after another. */
+async function opens(files: File[], converter = 200) {
+  const asked: string[] = []
+  const sources = titleSources(
+    async (action, body) => {
+      if (action === 'conversao') {
+        const { download } = body as { download: string }
+        asked.push(download)
+        return { status: converter, body: { download } }
+      }
+      const { from } = body as { from: number }
+      const file = files[from]
+      if (!file) return { status: 404, body: { error: 'no_source' } }
+      const { download, converts, ...detail } = file
+      const next = from + 1
+      return {
+        status: 200,
+        body: {
+          url: `file-${next}`,
+          next,
+          download,
+          converts,
+          sourceDetails: [{ next, ...detail }],
+        },
+      }
+    },
+    { audio: 'pt-BR', fallback: 'en', capabilities: CAST_CAPABILITIES },
+    async () => () => ({
+      start: () => undefined,
+      stop: () => undefined,
+      voices: {
+        names: [],
+        on: () => 0,
+        language: () => 'pt',
+        hear: () => undefined,
+      },
+    }),
+    castPlays,
+  )
+  const played: string[] = []
+  for (;;) {
+    const found = await sources.next()
+    if ('error' in found) return { played, asked, error: found.error }
+    played.push(found.film ? `converted ${found.url}` : found.url)
+  }
+}
+
+test('a file outside of it goes to the converted version, and not to the player first', async () => {
+  const hevc = { ...plain, codec: 'HEVC', download: 'a' }
+  expect(await opens([hevc, { ...plain, download: 'b' }])).toMatchObject({
+    // The one that did play is there converted too, in case it did not open.
+    played: ['converted file-1', 'file-2', 'converted file-2'],
+    asked: ['a', 'b'],
+  })
+})
+
+test('where nothing converts, one that may play is tried and one that cannot is not', async () => {
+  const unsaid = { ...plain, release: 'Filme.1080p.x264' }
+  const never = { converts: false as const }
+  expect(
+    await opens([
+      { ...plain, codec: 'HEVC', ...never },
+      { ...unsaid, ...never },
+    ]),
+  ).toEqual({ played: ['file-2'], asked: [], error: 'no_conversion' })
+})
+
+test('a converter that is down is left alone, and what plays by itself still does', async () => {
+  const hevc = { ...plain, codec: 'HEVC' }
+  const files = ['a', 'b', 'c', 'd'].map((download) => ({ ...hevc, download }))
+  const { played, asked } = await opens([...files, plain], 503)
+  expect(asked).toEqual(['a', 'b', 'c'])
+  expect(played).toEqual(['file-5'])
+})
+
+test('a file whose name does not say enough opens as it is once nothing converted plays', async () => {
+  const unsaid = { ...plain, release: 'Filme.1080p.x264' }
+  const hevc = { ...plain, codec: 'HEVC' }
+  // The converter is out.
+  expect(
+    await opens(
+      [
+        { ...unsaid, download: 'a' },
+        { ...hevc, download: 'b' },
+      ],
+      503,
+    ),
+  ).toEqual({ played: ['file-1'], asked: ['a', 'b'], error: 'conversion' })
+  // Three were tried before it.
+  const three = ['a', 'b', 'c'].map((download) => ({ ...hevc, download }))
+  expect(
+    await opens([...three, { ...unsaid, download: 'd' }, plain], 503),
+  ).toEqual({
+    played: ['file-5', 'file-4'],
+    asked: ['a', 'b', 'c'],
+    error: 'conversion',
+  })
+  // Its converted version came, and the player did not open it.
+  expect(await opens([{ ...unsaid, download: 'a' }])).toMatchObject({
+    played: ['converted file-1', 'file-1'],
+  })
+})

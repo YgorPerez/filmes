@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // Entrar na Casa (#3205) on the Casa's page and on the page its link opens:
 // what a Dono can still end, and where the link's token is.
-import { act, cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { afterEach, expect, it, vi } from 'vite-plus/test'
@@ -114,6 +114,40 @@ it('the link’s page takes its token out of the address and still enters with i
       body: { chave: 'token-de-exemplo' },
     })),
   )
+})
+
+const joins = {
+  ...invite(false),
+  aceitar: () => Response.json({}),
+}
+const OFFER = 'Quer o Finder na sua TV?'
+
+it('who joined by the link is offered Finder on the TV, and skipping leads to the profiles (#4027)', async () => {
+  server(joins)
+  const went = vi.spyOn(window.location, 'replace').mockReturnValue()
+  window.history.replaceState(null, '', '/entrar-na-casa#token-de-exemplo')
+  await show('/entrar-na-casa', <HouseholdInvitePage />)
+  await userEvent.click(
+    await screen.findByRole('button', { name: 'Entrar na Casa' }),
+  )
+  await screen.findByRole('heading', { name: OFFER })
+  expect(
+    screen
+      .getByRole('link', { name: 'Como colocar o Finder na TV' })
+      .getAttribute('href'),
+  ).toBe('/na-tv')
+  expect(went).not.toHaveBeenCalled()
+  await userEvent.click(screen.getByRole('button', { name: 'Agora não' }))
+  expect(went.mock.calls).toEqual([['/perfis']])
+  cleanup()
+
+  // Back from the guide, or the page again: the step came once.
+  await show('/entrar-na-casa', <HouseholdInvitePage />)
+  await waitFor(() => expect(went).toHaveBeenCalledTimes(2))
+  expect(went).toHaveBeenLastCalledWith('/perfis')
+  expect(screen.queryByRole('heading', { name: OFFER })).toBeNull()
+  expect(screen.queryByText('Este link não abre a Casa')).toBeNull()
+  went.mockRestore()
 })
 
 it('the link’s page says it will leave the Casa open in this browser', async () => {
