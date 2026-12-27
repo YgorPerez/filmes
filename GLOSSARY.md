@@ -930,6 +930,10 @@ Um Fato sobre o filme em si, vindo de uma base pública: elenco, diretor, gêner
 A mesma entidade em dois títulos, pela qual o caminho de conteúdo leva uma Nota de um ao outro: diretor, roteiro, elenco, série, gênero, fotografia (o diretor de fotografia, P344 do Wikidata), produtor (P162) e o criador de uma Série de TV (P170, #509). No banco, cada um é o predicado de `arestas` em português (`diretor`, `fotografia`, `produtor`...). Cada Elo tem um peso em `[path.weight]` e um teto de Força na régua. Música, estúdio e país estão no Catálogo, mas não são Elos (#283). As Evidências de uma Pessoa pela mesma entidade e o mesmo Elo são uma conta só na utilidade e uma linha só na tela (#1535).
 _Evitar_: aresta (é a linha do banco), relação
 
+**Selo do cartão** [card badge, `badge`]:
+O que o cartão em foco do Início da TV diz de um título além dos fatos: no máximo um, sempre com um motivo. Em grupo, para quem ele combina (`group`, "Combina com Ana e Teo"), só quem tem Evidência a favor dele; senão, um Prêmio ou indicação que o Catálogo tem (`award`). A ordem mora só em `packages/engine/src/households/card-badges.ts`. Título sem motivo não tem selo (#3960).
+_Evitar_: etiqueta, destaque
+
 **Prêmio ou indicação** [award or nomination, `awards`]:
 Uma distinção do Wikidata da lista de `config/awards.toml`. Cada distinção aparece como linha do filme no Cartaz. A Regra soma o bônus uma vez por filme, e a distinção não conta como Fato da Recomendação.
 

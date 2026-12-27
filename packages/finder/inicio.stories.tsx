@@ -350,6 +350,67 @@ const largeWide = (scale: number) => ({
 export const TVOpenCardLarge = largeWide(1.3)
 export const TVOpenCardLargest = largeWide(2)
 
+/** The open card of a group's home, or of one alone, with its one badge
+ * (#3960): in sight inside the card, clear of the title, and in the label the
+ * screen reader says. */
+const badged = (
+  badge: NonNullable<Film['badge']>,
+  { scale = 1, ...film }: Partial<Film> & { scale?: number } = {},
+) => ({
+  ...tv,
+  render: () => (
+    <FontScale value={scale}>
+      <Inicio
+        television
+        shelf={{
+          ...WIDE,
+          home: {
+            shelves: [
+              {
+                slug: 'para-voce',
+                title: 'Para você',
+                films: [{ ...FILM, ...film, badge }, ...FULL_SHELF.slice(1)],
+              },
+            ],
+          },
+        }}
+      />
+    </FontScale>
+  ),
+  play: (room: Room) => {
+    wholeCard(room)
+    const { card, picture } = openIn(room.canvasElement)
+    const seals = card.querySelectorAll('[data-testid="card-badge"]')
+    if (seals.length !== 1) throw new Error(seals.length + ' badges')
+    if (seals[0]!.textContent !== badge.text)
+      throw new Error('The badge says ' + seals[0]!.textContent)
+    const seal = seals[0]!.firstElementChild!.getBoundingClientRect()
+    if (seal.top < picture.top || seal.right > picture.right)
+      throw new Error('The badge leaves the card')
+    if (!film.backdrop && 'backdrop' in film) {
+      const poster = card.querySelector('[data-testid="wide-picture"]')!
+      if (seal.right > poster.getBoundingClientRect().left)
+        throw new Error('The badge is over the poster')
+    }
+    for (const text of card.querySelectorAll('[role="presentation"]'))
+      if (text.getBoundingClientRect().top < seal.bottom)
+        throw new Error('The badge is over the title')
+    if (!card.getAttribute('aria-label')!.endsWith(', ' + badge.text))
+      throw new Error('The label is ' + card.getAttribute('aria-label'))
+  },
+})
+const SUITS = { kind: 'group', text: 'Combina com Ana e Teo' } as const
+export const TVSuits = badged(SUITS)
+export const TVSuitsMany = badged(
+  { kind: 'group', text: 'Combina com Maria Eduarda, Teo, Iara e Bartolomeu' },
+  { backdrop: null },
+)
+export const TVSuitsLargest = badged(SUITS, {
+  scale: 2,
+  title: FULL_SHELF[1]!.title,
+})
+export const TVAward = badged({ kind: 'award', text: 'Palma de Ouro' })
+
 /** Right and Left bring each title of the row to one spot, the last too, and
  * Down brings the next row there; a row keeps the card she left it on, and the
  * remote comes back to it (#3955). */
