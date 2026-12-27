@@ -1447,10 +1447,12 @@ export const TVFetchesAhead = {
   play: async ({ canvasElement }: Room) => {
     const fetch = Image.prefetch
     const asked: string[] = []
-    Image.prefetch = (picture: string) => {
-      asked.push(picture)
-      return Promise.resolve(true)
-    }
+    Object.assign(Image, {
+      prefetch: (picture: string) => {
+        asked.push(picture)
+        return Promise.resolve(true)
+      },
+    })
     try {
       await comes('No card', () => cardAt(canvasElement, 0, 8))
       cardAt(canvasElement, 0, 6)!.focus()
@@ -1458,7 +1460,7 @@ export const TVFetchesAhead = {
       cardAt(canvasElement, 0, 7)!.focus()
       await comes('The next one is not', () => asked.includes(pictureAt(9)))
     } finally {
-      Image.prefetch = fetch
+      Object.assign(Image, { prefetch: fetch })
     }
     for (const index of [5, 7, 8, 9])
       if (asked.filter((picture) => picture === pictureAt(index)).length !== 1)

@@ -32,7 +32,14 @@ import type { FocusGuide, ScrollNode, ViewNode } from './native-refs'
 import { focusOn as remoteOn } from './question'
 import { useInsets, useViewport } from './viewport-root'
 import { openCard, RAIL_WIDTH, shelfCardWidth } from './viewport'
-import { cardsKept, cardsNear, oneMore, shelfNear } from './shelf-window'
+import {
+  cardsKept,
+  cardsNear,
+  oneTowards,
+  SEEN,
+  shelfNear,
+  WHOLE,
+} from './shelf-window'
 import { Separator } from './ui/separator'
 import { PosterArt, CinemaRow } from './posters'
 import type { Film } from './screens'
@@ -47,13 +54,14 @@ import {
   heroRow,
   behindHero,
   homeFeature,
+  openCheck,
   openingTitle,
-  openTitle,
   shelfRows,
   START_TASTE,
   type HomeRow,
 } from './home'
 import type { HomePlace } from './home-place'
+import { restWork, type RestWork } from './home-rest'
 import { RING } from './focus-ring'
 import { startsFocus } from './tv-focus'
 import { HoldHintContext } from './use-hold-hint'
@@ -623,6 +631,8 @@ type ShelfProps = {
   isOpen: (row: string, id: string) => boolean
   /** The system's animations are off (#3957). */
   still: boolean
+  /** The TV's page draws its shelves with it while the remote rests. */
+  rest: RestWork
 }
 
 type TrackProps = ShelfProps & {
@@ -839,7 +849,8 @@ function trackHeight(poster: number, fontScale: number) {
 }
 
 /** A shelf of Início. Far from what she sees it keeps its place on the page,
- * with no cards (#3416). */
+ * with no cards (#3416). The TV's gets them while the remote rests, and then
+ * keeps them: a held arrow goes past shelves that are there (#4277). */
 function Shelf({
   row,
   near: starts,
@@ -860,21 +871,34 @@ function Shelf({
           ? shelfHeight(width, fontScale)
           : shelfCardWidth(width, tv) * 1.5 + SHELF_WORDS)),
   )
+  /** It came while the remote rested, and gets its cards one by one. */
+  const [slowly, setSlowly] = useState(false)
   const spot = useRef<{ y: number; height: number }>(undefined)
   const whole = useRef<ViewNode>(null)
   // The card the focus lands on stays: the page is not there yet.
   const shown = away === undefined || !!focusFilm
   const look = (offset: number) => {
     const at = spot.current
-    if (at)
-      setAway((was) =>
-        shelfNear(at, { offset, view }, was === undefined)
-          ? undefined
-          : (was ?? at.height),
-      )
+    if (!at) return
+    const near = shelfNear(at, { offset, view }, away === undefined)
+    if (near) setSlowly(false)
+    if (near || !tv) setAway((was) => (near ? undefined : (was ?? at.height)))
   }
   const follow = useEffectEvent(look)
   useEffect(() => page.watch((offset) => follow(offset)), [page])
+  const { rest, number } = track
+  const waits = tv && !shown
+  useEffect(() => {
+    if (!waits) return
+    return rest.add({
+      number,
+      next: () => {
+        setSlowly(true)
+        setAway(undefined)
+        return true
+      },
+    })
+  }, [waits, rest, number])
   return (
     <View
       ref={whole}
@@ -905,6 +929,7 @@ function Shelf({
           <ShelfTrack
             row={row}
             {...track}
+            slowly={slowly}
             bring={() => {
               // Android scrolls to it, unless the page had no layout yet as the
               // focus came.
@@ -926,13 +951,20 @@ const shelfHeight = (width: number, fontScale: number) =>
   6 +
   trackHeight(shelfCardWidth(width, true), fontScale)
 
+/** The arrows as React Native names them, tapped and held. */
+const ARROWS = new Set([
+  'up',
+  'down',
+  'left',
+  'right',
+  'longUp',
+  'longDown',
+  'longLeft',
+  'longRight',
+])
+
 /** Over the TV's Início: the safe area. */
 const TV_TOP = 27
-
-/** How long the remote is still before its row draws the rest of its cards
- * (#4277), and the time between two of them. */
-const ROW_REST_MS = 600
-const MORE_MS = 100
 
 /** The cards of a shelf, scrolled to where she left it: those near what she
  * sees, in the room of all of them (#3416). */
@@ -953,8 +985,12 @@ function ShelfTrack({
   trailers,
   isOpen,
   still,
+  rest,
+  slowly,
   bring,
 }: TrackProps & {
+  /** Its cards come one by one, while the remote rests. */
+  slowly: boolean
   /** Brings the whole shelf onto the page. */
   bring: () => void
 }) {
@@ -977,15 +1013,23 @@ function ShelfTrack({
     const at = open()
     return at < 0 ? place.along(row.key) : at * step
   })
+  /** Where its row is, in cards. */
+  const inSpot = () =>
+    Math.min(Math.round(place.along(row.key) / step), films.length - 1)
   const [last, setLast] = useState(() =>
-    cardsNear({
-      ...size,
-      offset: along,
-      held: focusIndex,
-    }),
+    slowly
+      ? { from: inSpot(), to: inSpot() + 1 }
+      : cardsNear(
+          { ...size, offset: along, held: focusIndex },
+          undefined,
+          tv && open() < 0 ? SEEN : undefined,
+        ),
   )
   // The shelf may have come back with other titles.
-  const cards = cardsKept(last, size)
+  const cards =
+    slowly && last.to <= films.length
+      ? last
+      : cardsKept(last, size, tv ? SEEN : undefined)
   // The card may be far along it now.
   if (focusIndex >= 0 && (focusIndex < cards.from || focusIndex >= cards.to))
     setLast(
@@ -996,34 +1040,29 @@ function ShelfTrack({
       }),
     )
   const look = () => {
+    if (slowly) return
     const offset = place.along(row.key)
-    setLast((was) => cardsNear({ ...size, offset }, was))
+    const room = tv && open() < 0 ? SEEN : undefined
+    setLast((was) => cardsNear({ ...size, offset }, was, room))
   }
-  /** Draws one card more of the row she rests on. Whether more are to come. */
-  const drawMore = useEffectEvent(() => {
-    if (place.passing() || open() < 0) return false
-    const next = oneMore(cards, films.length)
+  /** One card more, or one less, while the remote rests: the shelf she is on
+   * gets all of them, and the others keep those she sees. */
+  const drawNext = useEffectEvent(() => {
+    const near = { ...size, offset: place.along(row.key) }
+    const goal =
+      open() < 0
+        ? cardsNear(near, undefined, SEEN)
+        : films.length > WHOLE
+          ? cardsNear(near, cards)
+          : { from: 0, to: films.length }
+    const next = oneTowards(cards, goal)
     if (next === cards) return false
     setLast(next)
     return true
   })
   useEffect(() => {
-    if (!tv) return
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const more = () => {
-      if (drawMore()) timer = setTimeout(more, MORE_MS)
-    }
-    const rest = () => {
-      clearTimeout(timer)
-      timer = setTimeout(more, ROW_REST_MS)
-    }
-    rest()
-    const stop = place.onStepOrStop(rest)
-    return () => {
-      clearTimeout(timer)
-      stop()
-    }
-  }, [tv, place])
+    if (tv) return rest.add({ number, next: () => drawNext() })
+  }, [tv, rest, number])
   // New rows came over the card she is on: it has the focus already, and only
   // that event brings the shelf's heading with it (#3426).
   const landAgain = useEffectEvent(() => {
@@ -1050,6 +1089,13 @@ function ShelfTrack({
   )
   useEffect(() => {
     if (tv) aimAtSpot(films)
+  }, [tv, films])
+  // Down or up, she gets to the card in the spot.
+  const fetchSpot = useEffectEvent((titles: readonly Film[]) =>
+    fetchAhead([titles[inSpot()]]),
+  )
+  useEffect(() => {
+    if (tv) fetchSpot(films)
   }, [tv, films])
   /** The remote got to that card: the row brings it to the fixed spot. */
   const bringToSpot = (index: number) => {
@@ -1294,10 +1340,7 @@ export function Catalog({
   // card.
   const focusOn = takesFocus && (!active || lastCard) ? opens : undefined
   const first = active && !lastCard ? undefined : opens
-  const isOpen = (row: string, id: string) => {
-    const open = openTitle(rows, place.last(), first)
-    return open?.row === row && open.film.id === id
-  }
+  const isOpen = openCheck(rows, place.last, first)
   // The page opens where she left it. The focus gets there before the page has a
   // layout, and bringing the page to it would start from the top (#3963).
   const [landing] = useState(tv && !!focusOn)
@@ -1306,8 +1349,27 @@ export function Catalog({
   useEffect(() => {
     if (!tv) return
     const arrow = DeviceEventEmitter.addListener('FinderArrow', place.onArrow)
-    return () => arrow.remove()
+    // React Native tells each key as it comes up.
+    const up = DeviceEventEmitter.addListener(
+      'onHWKeyEvent',
+      ({
+        eventType,
+        eventKeyAction,
+      }: {
+        eventType?: string
+        eventKeyAction?: number
+      }) => {
+        if (eventKeyAction === 1 && ARROWS.has(eventType ?? ''))
+          place.onArrowUp()
+      },
+    )
+    return () => {
+      arrow.remove()
+      up.remove()
+    }
   }, [tv, place])
+  const [rest] = useState(() => restWork(place))
+  useEffect(() => (tv ? rest.begin() : undefined), [tv, rest])
   const edge = tv ? 'px-1.5' : 'px-gutter'
   // The shelf she was on, or the first: where the page opens.
   const [from] = useState(() =>
@@ -1333,6 +1395,7 @@ export function Catalog({
     trailers,
     isOpen,
     still,
+    rest,
   }
   const invited = useRef<ViewNode>(null)
   const invitation = dismissInvitation && (

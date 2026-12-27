@@ -27,6 +27,8 @@ export function homePlace() {
   let passing = false
   /** An arrow went down, and no card was reached since. */
   let pressed = false
+  /** The arrow is up: she stops on the card she gets to. */
+  let released = false
   let stopping: ReturnType<typeof setTimeout> | undefined
   let from: HomeCard | undefined
   const steps = heard()
@@ -55,12 +57,21 @@ export function homePlace() {
      * and no arrow held (#3963). */
     onArrow(this: void) {
       pressed = true
+      released = false
+    },
+    /** The arrow came up: she is where she stops, with nothing to wait for
+     * (#4277). Its card may still be on its way here. */
+    onArrowUp(this: void) {
+      released = true
+      if (!passing) return
+      stop()
+      stops.tell()
     },
     /** She reached a card. */
     onCard(next: HomeCard) {
       if (card?.id !== next.id || card.row !== next.row) {
         const now = Date.now()
-        const held = !pressed && now - since < CARD_REST_MS
+        const held = !pressed && !released && now - since < CARD_REST_MS
         pressed = false
         stop()
         if (held) {
