@@ -324,6 +324,30 @@ function useMainEpisode(
   )
 }
 
+/** The series' buttons: play here, and on a TV (#4068). */
+function useCasaControls(
+  playback: ComponentProps<typeof CasaEpisodes>['playback'],
+  episodes: readonly CasaEpisode[],
+  progress: SharedSelection['viewerProgress'],
+) {
+  const item = playback.details
+  const player = (episode: CasaEpisode) => ({
+    ...playback,
+    episode: played(episode),
+    position: 0,
+  })
+  return useShowControls(
+    episodes,
+    player,
+    progress && {
+      ...progress,
+      interrupted: item.position ? item.episode?.episode : undefined,
+    },
+    undefined,
+    (episode) => <SendToTv title={player(episode)} />,
+  )
+}
+
 /** A series' seasons, each episode with its play button. */
 function CasaEpisodes({
   ask,
@@ -346,21 +370,7 @@ function CasaEpisodes({
 }) {
   const item = playback.details
   const episodes = seasons.flatMap((s) => s.episodes)
-  const player = (episode: CasaEpisode) => ({
-    ...playback,
-    episode: played(episode),
-    position: 0,
-  })
-  const show = useShowControls(
-    episodes,
-    player,
-    viewerProgress && {
-      ...viewerProgress,
-      interrupted: item.position ? item.episode?.episode : undefined,
-    },
-    undefined,
-    (episode) => <SendToTv title={player(episode)} />,
-  )
+  const show = useCasaControls(playback, episodes, viewerProgress)
   useMainEpisode(
     playback,
     episodes.find((e) => e.episode === show.main),

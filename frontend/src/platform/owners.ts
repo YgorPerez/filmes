@@ -2362,13 +2362,8 @@ export class Auth {
   async stillHanded(
     handed: HandedProfile,
   ): Promise<Owner | null | 'unavailable'> {
-    const { casa, session, account, opened } = handed
-    if (casa) {
-      const profile = await this.options.casaHanded?.(handed)
-      if (!profile || profile === 'unavailable') return profile ?? null
-      setBorrowedProfile(opened.person, { openedIn: opened.household ?? '' })
-      return borrowedActor(profile)
-    }
+    if (handed.casa) return this.stillInCasa(handed)
+    const { session, account, opened } = handed
     if (!this.withDatabase((db) => db.session(session, this.now()))) return null
     const signed = await this.options.accounts.login(account, false)
     if (!signed) return null
@@ -2384,6 +2379,15 @@ export class Auth {
     }
     setBorrowedProfile(opened.person, { openedBy: signed.person })
     return borrowedActor(found.output)
+  }
+
+  /** The same of a browser that entered with the Casa's password (#4068). */
+  private async stillInCasa(handed: HandedProfile) {
+    const profile = await this.options.casaHanded?.(handed)
+    if (!profile || profile === 'unavailable') return profile ?? null
+    const { person, household } = handed.opened
+    setBorrowedProfile(person, { openedIn: household ?? '' })
+    return borrowedActor(profile)
   }
 
   private async openedIn(
