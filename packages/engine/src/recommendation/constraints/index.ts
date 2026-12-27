@@ -89,6 +89,7 @@ import {
 import { gesturedFilms } from '../../sessions/facts.ts'
 import { taggedByGroup } from '../vetoes.ts'
 import type { SQLInputValue } from 'node:sqlite'
+import { sharedCountries, type SharedCountry } from '../shared-countries.ts'
 import { mainThemes, measure, pairValue, type Pair } from '../similarity.ts'
 import {
   childModule,
@@ -1438,7 +1439,8 @@ export const noSadModule: ConstraintModule<NoSadRequest> = {
 //
 // Each film that passes carries, per reference it has something in common with, the line "parecido com X: tags em
 // comum; vizinho do MovieLens; mesmo diretor", cited from what comes first (the Wikidata edge when it is only the
-// director). The line is no Fato: it adds to nobody's utility, and a film with only it is still "só palpites". The
+// director). The country in common comes last, and counts in the order beside the similarity (#3824,
+// `shared-countries.ts`). The line is no Fato: it adds to nobody's utility, and a film with only it is still "só palpites". The
 // line of the closest reference adds `[similar] order_weight` × that Parecença to the Regra's score, as the Clima's
 // does (#534), so the similarity orders too.
 //
@@ -1474,6 +1476,7 @@ const line = (
   referenceId: string,
   filmId: string,
   pair: Pair,
+  country: SharedCountry | undefined,
   base: number,
   keywordLabel: (keyword: string) => string | undefined,
 ): Evidence => {
@@ -1486,10 +1489,12 @@ const line = (
   }
   if (pair.tmdbRecommendation) parts.push('recomendado pelo TMDB')
   if (pair.director) parts.push('mesmo diretor')
+  if (country) parts.push(`mesmo país: ${country.name}`)
   const cited = themes[0]?.[1] ??
     pair.neighbor ??
     pair.tmdbRecommendation ??
-    pair.director ?? {
+    pair.director ??
+    country ?? {
       source: 'IMDb',
       date: textOrNull(reference, 'data_imdb'),
     }
@@ -1533,8 +1538,9 @@ const readReferences = (db: Connection, films: ReadonlyArray<string>) =>
 const sharesGenre = (pair: Pair): boolean =>
   (pair.sources.get('genre') ?? 1) > 0
 
-/** The pairs and the order by mean similarity among the remaining Candidates;
- * a title's page shows the same films (`similar-titles.ts`). */
+/** The pairs and the order by mean similarity among the remaining Candidates,
+ * with `country_weight` × what each pair shares in its countries on top
+ * (#3824); a title's page shows the same films (`similar-titles.ts`). */
 export const similarOrder = (
   db: Connection,
   films: Iterable<string>,
@@ -1556,15 +1562,20 @@ export const similarOrder = (
           .map(([id]) => id),
       ),
     )
+    const countries = yield* sharedCountries(db, references, sharing)
     const values = new Map<string, number>()
-    for (const ofReference of pairs.values())
+    for (const [reference, ofReference] of pairs)
       for (const [filmId, pair] of ofReference)
-        if (!references.has(filmId) && sharing.has(filmId))
+        if (!references.has(filmId) && sharing.has(filmId)) {
+          const country = countries.get(reference)?.get(filmId)?.value ?? 0
           values.set(
             filmId,
             (values.get(filmId) ?? 0) +
-              pairValue(pair, config.weight) / references.size,
+              (pairValue(pair, config.weight) +
+                config.country_weight * country) /
+                references.size,
           )
+        }
     const key = (id: string) => [
       -(values.get(id) ?? 0),
       -(alive.get(id)?.votes ?? 0),
@@ -1573,7 +1584,7 @@ export const similarOrder = (
     const ordered = [...values.keys()].sort((a, b) =>
       compareTuple(key(a), key(b)),
     )
-    return { pairs, ordered }
+    return { pairs, countries, ordered }
   })
 
 /** A film's lines, one per reference it is close to; the closest
@@ -1582,7 +1593,13 @@ export const similarOrder = (
 const verdictOf = (
   filmId: string,
   references: ReadonlyMap<string, Row>,
-  pairs: ReadonlyMap<string, ReadonlyMap<string, Pair>>,
+  {
+    pairs,
+    countries,
+  }: Pick<
+    Effect.Success<ReturnType<typeof similarOrder>>,
+    'pairs' | 'countries'
+  >,
   weights: Weights,
   keywordLabel: (keyword: string) => string | undefined,
 ): Pass => {
@@ -1600,7 +1617,15 @@ const verdictOf = (
       : 0
   return pass(
     ofFilm.map(({ referenceId, reference, pair }) =>
-      line(reference, referenceId, filmId, pair, bonus(pair), keywordLabel),
+      line(
+        reference,
+        referenceId,
+        filmId,
+        pair,
+        countries.get(referenceId)?.get(filmId),
+        bonus(pair),
+        keywordLabel,
+      ),
     ),
   )
 }
@@ -1626,7 +1651,7 @@ const similar = (films: ReadonlyArray<string>): Constraint => {
         const { db } = context
         const references = yield* readReferences(db, films)
         titles = [...references.values()].map((row) => text(row, 'exibido'))
-        const { pairs, ordered } = yield* similarOrder(
+        const { ordered, ...compared } = yield* similarOrder(
           db,
           references.keys(),
           context.weights,
@@ -1638,7 +1663,7 @@ const similar = (films: ReadonlyArray<string>): Constraint => {
         for (const filmId of ordered)
           verdicts.set(
             filmId,
-            verdictOf(filmId, references, pairs, weights, keywordLabel),
+            verdictOf(filmId, references, compared, weights, keywordLabel),
           )
         return verdicts
       }),
