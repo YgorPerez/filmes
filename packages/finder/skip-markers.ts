@@ -12,6 +12,7 @@ type Segment = {
 type Kind = 'recap' | 'intro' | 'credits'
 type Parts = Partial<Record<Kind, Segment>>
 export type EpisodeMarkers = Parts & {
+  ending?: Segment
   chapter?: Parts | undefined
   aniSkip?: Array<Segment & { kind: Kind }>
   fingerprint?: Parts
@@ -62,7 +63,7 @@ export function episodeSkips(
   duration: number,
 ) {
   if (!markers) return undefined
-  const selected: Parts = {}
+  const selected: EpisodeMarkers = {}
   const valid = (m: Segment | undefined) =>
     m &&
     m.start >= 0 &&
@@ -102,6 +103,16 @@ export function episodeSkips(
     )
       delete selected[kind]
   }
+  const closing = selected.credits
+  if (
+    closing &&
+    (closing.source === 'chapter' || closing.source === 'aniskip') &&
+    Number.isFinite(duration) &&
+    closing.end + 1 < duration
+  ) {
+    selected.ending = closing
+    delete selected.credits
+  }
   return selected
 }
 
@@ -112,6 +123,7 @@ const TAIL = 0.5
 const SKIPS = [
   ['recap', 'Pular resumo'],
   ['intro', 'Pular abertura'],
+  ['ending', 'Pular encerramento'],
 ] as const
 
 /** The skip on offer at `time`, in seconds: its label and where it jumps. */

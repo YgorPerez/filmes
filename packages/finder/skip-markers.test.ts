@@ -145,3 +145,17 @@ void test('an indexed chapter in Portuguese, English or Japanese needs only its 
     })
   }
 })
+
+void test('a scene after the ending is kept instead of starting the next episode', async () => {
+  const { episodeSkips } = await import('./skip-markers.ts')
+  const picked = episodeSkips(
+    { chapter: { credits: { source: 'chapter', start: 80, end: 90 } } },
+    100,
+  )
+  assert.equal(inCredits(picked, 85), false)
+  assert.deepEqual(skipAt(picked, 85), {
+    label: 'Pular encerramento',
+    to: 90,
+    source: 'chapter',
+  })
+})

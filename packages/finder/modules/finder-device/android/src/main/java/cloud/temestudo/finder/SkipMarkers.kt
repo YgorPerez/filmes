@@ -14,23 +14,24 @@ import org.json.JSONObject
  * credits are, in seconds. The same rules as the web's `skip-markers.ts`: a skip while the recap or the intro passes,
  * until half a second before its end, and the next episode's countdown from where the credits start.
  */
-internal class EpisodeMarkers private constructor(private val segments: Map<String, LongRange>) {
-    data class Skip(val label: String, val toMs: Long)
+internal class EpisodeMarkers private constructor(private val segments: Map<String, LongRange>, private val sources: Map<String, String>) {
+    data class Skip(val label: String, val toMs: Long, val source: String? = null)
 
     fun skipAt(ms: Long): Skip? = SKIPS.firstNotNullOfOrNull { (kind, label) ->
-        segments[kind]?.takeIf { ms >= it.first && ms < it.last - TAIL_MS }?.let { Skip(label, it.last) }
+        segments[kind]?.takeIf { ms >= it.first && ms < it.last - TAIL_MS }?.let { Skip(label, it.last, sources[kind]) }
     }
 
     fun inCredits(ms: Long) = segments["credits"]?.let { ms >= it.first } == true
 
     companion object {
         private const val TAIL_MS = 500L
-        private val SKIPS = listOf("recap" to "Pular resumo", "intro" to "Pular abertura")
+        private val SKIPS = listOf("recap" to "Pular resumo", "intro" to "Pular abertura", "ending" to "Pular encerramento")
 
         /** None without a segment: no marker, no button. */
         fun of(json: JSONObject?, durationMs: Long = 0): EpisodeMarkers? {
             if (json == null) return null
             val segments = mutableMapOf<String, LongRange>()
+            val sources = mutableMapOf<String, String>()
             fun add(kind: String, segment: JSONObject?) {
                 if (segment == null || kind in segments) return
                 val start = (segment.optDouble("start", -1.0) * 1000).toLong()
@@ -40,7 +41,9 @@ internal class EpisodeMarkers private constructor(private val segments: Map<Stri
                     val duration = segment.optDouble("duration") * 1000
                     if (!duration.isFinite() || durationMs <= 0 || kotlin.math.abs(duration - durationMs) > 1000) return
                 }
-                if (segments.values.none { it.first < end && it.last > start }) segments[kind] = start..end
+                if (segments.values.any { it.first < end && it.last > start }) return
+                segments[kind] = start..end
+                if (segment.has("source")) sources[kind] = segment.optString("source")
             }
             val kinds = listOf("intro", "recap", "credits")
             for (kind in kinds) add(kind, json.optJSONObject("chapter")?.optJSONObject(kind))
@@ -53,7 +56,13 @@ internal class EpisodeMarkers private constructor(private val segments: Map<Stri
             }
             for (kind in kinds) add(kind, json.optJSONObject(kind))
             for (kind in kinds) add(kind, json.optJSONObject("fingerprint")?.optJSONObject(kind))
-            return if (segments.isEmpty()) null else EpisodeMarkers(segments)
+            val closing = segments["credits"]
+            if (closing != null && closing.last + 1000 < durationMs && sources["credits"] in listOf("chapter", "aniskip")) {
+                segments.remove("credits")
+                segments["ending"] = closing
+                sources.remove("credits")?.let { sources["ending"] = it }
+            }
+            return if (segments.isEmpty()) null else EpisodeMarkers(segments, sources)
         }
     }
 }
@@ -90,6 +99,7 @@ internal class SkipButton(private val activity: Activity, private val television
         }
         target = skip.toMs
         button.text = skip.label
+        button.contentDescription = skip.source?.let { "${skip.label}, fonte $it" }
         if (shown) return
         button.visibility = View.VISIBLE
         button.bringToFront()

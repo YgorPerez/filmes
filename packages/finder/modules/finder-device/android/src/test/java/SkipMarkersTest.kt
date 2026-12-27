@@ -40,6 +40,13 @@ class SkipMarkersTest {
         assertEquals(2000L, EpisodeMarkers.of(options, 30000)?.skipAt(1)?.toMs)
     }
 
+    @Test fun aSceneAfterTheEndingIsKept() {
+        val options = JSONObject("""{"chapter":{"credits":{"source":"chapter","start":80,"end":90}}}""")
+        val picked = EpisodeMarkers.of(options, 100000)!!
+        assertFalse(picked.inCredits(85000))
+        assertEquals(90000L, picked.skipAt(85000)?.toMs)
+    }
+
     @Test fun theRecapAndTheIntroOfferTheirSkipUntilHalfASecondBeforeTheirEnd() {
         assertEquals(EpisodeMarkers.Skip("Pular resumo", 8500), markers.skipAt(0))
         assertEquals(EpisodeMarkers.Skip("Pular abertura", 30000), markers.skipAt(12000))
