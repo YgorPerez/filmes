@@ -7,7 +7,6 @@ import { OutsideShell, VisitorNotFound } from './ui/outside-shell'
 import { LoadFailed } from './ui/lost-page'
 import { refusedStays } from './ui/refused-stays'
 import { pageFailed, watchPage } from './ui/page-failures'
-import { watchLowFpsOf } from './ui/page-low-fps'
 import { watchOpeningsOf } from './ui/page-openings'
 import { PageSkeleton } from './ui/page-skeleton'
 import { routeTree } from './routeTree.gen'
@@ -71,7 +70,12 @@ export function getRouter() {
   if (!import.meta.env.SSR) {
     watchPage(router)
     watchOpeningsOf(router, queryClient)
-    watchLowFpsOf(router)
+    // Lazy-loaded so the UI FPS monitor stays out of the initial entry chunk.
+    void import('./ui/page-low-fps')
+      .then(({ watchLowFpsOf }) => watchLowFpsOf(router))
+      .catch(() => {
+        // Best-effort UI FPS telemetry; chunk load failure must not disrupt navigation.
+      })
   }
   setupRouterSsrQueryIntegration({ router, queryClient })
   return router
