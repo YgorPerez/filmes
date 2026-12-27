@@ -1,4 +1,3 @@
-import { releaseTitleKind } from '@filmes/engine/title-word'
 import { kindSlot } from '@filmes/finder/kind-choices'
 import { catalogPreferences } from '#/ui/catalog-preferences'
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
@@ -17,6 +16,7 @@ import {
   readReleasesPreview,
 } from '#/content/gallery'
 import {
+  keepRate,
   exploreHref,
   exploreList,
   exploreRouteSearch,
@@ -30,7 +30,7 @@ import {
   releasesAskForAPessoa,
   visitorReleasesSearch,
 } from '#/content/paths'
-import { useKeptListPages, useListPages } from '#/ui/cursor-list'
+import { useKeptListPages } from '#/ui/cursor-list'
 import { arrivalsQuery } from '#/ui/social-queries'
 import {
   galleryHref,
@@ -42,7 +42,7 @@ import {
   asksForAPessoa,
 } from '#/content/gallery-search'
 import { arrivalsTab } from '#/ui/social-queries'
-import { FilmSheetHost, GalleryScreen } from '#/ui/gallery'
+import { GalleryScreen } from '#/ui/gallery'
 import { LoadFailed } from '#/ui/lost-page'
 import {
   nominationSessionsQuery,
@@ -87,15 +87,15 @@ const RatingMode = import.meta.env.SSR
 
 // The Lançamentos and Chegou load only when their Destaque is on (#2715):
 // the plain Explorar keeps within its network budget.
-const Releases = import.meta.env.SSR
-  ? (await import('#/ui/shelf-page')).Releases
+const ReleasesRoute = import.meta.env.SSR
+  ? (await import('#/ui/shelf-page')).ReleasesRoute
   : lazy(async () => ({
-      default: (await import('#/ui/shelf-page')).Releases,
+      default: (await import('#/ui/shelf-page')).ReleasesRoute,
     }))
-const Arrivals = import.meta.env.SSR
-  ? (await import('#/ui/arrivals')).Arrivals
+const ArrivalsRoute = import.meta.env.SSR
+  ? (await import('#/ui/arrivals')).ArrivalsRoute
   : lazy(async () => ({
-      default: (await import('#/ui/arrivals')).Arrivals,
+      default: (await import('#/ui/arrivals')).ArrivalsRoute,
     }))
 
 // Explorar is the Galeria (#556, #1478): the grid of the whole Catálogo,
@@ -291,7 +291,10 @@ function ExploreRoute() {
           {'destaque' in search ? (
             <Suspense fallback={<PageSkeleton shape="grid" />}>
               {search.destaque === 'lancamentos' ? (
-                <ReleasesRoute search={search} />
+                <ReleasesRoute
+                  search={search}
+                  sends={owner ? cardSends(owner.person) : undefined}
+                />
               ) : (
                 <ArrivalsRoute />
               )}
@@ -373,12 +376,6 @@ function Rateable({
   )
 }
 
-/** Another list's query, with Dar notas as it is. */
-const keepRate =
-  <const S extends object>(next: S) =>
-  ({ avaliar }: ExploreRouteSearch) =>
-    avaliar ? { avaliar, ...next } : next
-
 /** Explorar's grid. A visitor's (#2061) has the same props: under her
  * frame (`VisitorSignIn`) the posters and the sheet show Entrar instead of
  * what writes, and she has no Sessions to read. */
@@ -394,8 +391,48 @@ function CatalogRoute({ search: address }: { search: RatingModeSearch }) {
     select: ({ resolvedLocation }) => resolvedLocation?.state.searchFilm,
   })
   const { arrivals } = Route.useLoaderData()
-  const navigate = useNavigate({ from: Route.fullPath })
   const person = owner?.person
+  const { handleSearch, handleOpenFilm } = useCatalogNavigation(
+    address,
+    search,
+    person,
+  )
+  const sessions =
+    useQuery({ ...nominationSessionsQuery(), enabled: !visitor }).data ?? []
+  const { list, failed } = useKeptListPages(galleryQuery(search, person))
+  if (list === null)
+    return failed ? <LoadFailed /> : <PageSkeleton shape="grid" />
+  return (
+    <GalleryScreen
+      sheet={
+        search.q
+          ? {
+              film,
+              onOpen: handleOpenFilm,
+              onClose: () => router.history.back(),
+            }
+          : undefined
+      }
+      gallery={galleryViewOf(list.pages)}
+      more={list}
+      pending={list.pending}
+      search={search}
+      onSearch={handleSearch}
+      arrivals={arrivals}
+      sessions={sessions}
+      sendNominate={postNominate}
+      sends={owner ? cardSends(owner.person) : undefined}
+    />
+  )
+}
+
+/** Restore the saved filters on entry and keep them when opening a title. */
+function useCatalogNavigation(
+  address: RatingModeSearch,
+  search: GallerySearch,
+  person: string | undefined,
+) {
+  const navigate = useNavigate({ from: Route.fullPath })
   const edited = useLocation({
     select: (location) => location.state.catalogEdited,
   })
@@ -432,71 +469,5 @@ function CatalogRoute({ search: address }: { search: RatingModeSearch }) {
       resetScroll: false,
     })
   }
-  const sessions =
-    useQuery({ ...nominationSessionsQuery(), enabled: !visitor }).data ?? []
-  const { list, failed } = useKeptListPages(galleryQuery(search, person))
-  if (list === null)
-    return failed ? <LoadFailed /> : <PageSkeleton shape="grid" />
-  return (
-    <GalleryScreen
-      sheet={
-        search.q
-          ? {
-              film,
-              onOpen: handleOpenFilm,
-              onClose: () => router.history.back(),
-            }
-          : undefined
-      }
-      gallery={galleryViewOf(list.pages)}
-      more={list}
-      pending={list.pending}
-      search={search}
-      onSearch={handleSearch}
-      arrivals={arrivals}
-      sessions={sessions}
-      sendNominate={postNominate}
-      sends={owner ? cardSends(owner.person) : undefined}
-    />
-  )
-}
-
-/** The Lançamentos under Explorar's header (#2715). */
-function ReleasesRoute({ search }: { search: ReleasesHighlight }) {
-  const { releases, arrivals } = Route.useLoaderData()
-  const person = Route.useRouteContext().owner?.person
-  const navigate = useNavigate({ from: Route.fullPath })
-  // A title is there once, as a premiere or as a season.
-  const itemOf = (id: string) =>
-    releases?.items.find((item) => item.filmId === id)
-  return (
-    <FilmSheetHost
-      sends={person ? cardSends(person) : undefined}
-      kind={(id) => releaseTitleKind(itemOf(id)?.kind ?? 'film')}
-      season={(id) => itemOf(id)?.season}
-    >
-      <Releases
-        page={releases}
-        search={releasesOf(search)}
-        arrivals={arrivals}
-        onSearch={(next) =>
-          void navigate({
-            search: keepRate({ destaque: 'lancamentos', ...next }),
-          })
-        }
-      />
-    </FilmSheetHost>
-  )
-}
-
-/** Chegou (`Arrivals`), a page at a time (#895). */
-function ArrivalsRoute() {
-  const navigate = useNavigate({ from: Route.fullPath })
-  return (
-    <Arrivals
-      list={useListPages(arrivalsQuery())}
-      person={Route.useRouteContext().owner?.person}
-      onSearch={(next) => void navigate({ search: keepRate(next) })}
-    />
-  )
+  return { handleSearch, handleOpenFilm }
 }

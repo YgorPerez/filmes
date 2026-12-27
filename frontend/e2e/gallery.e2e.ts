@@ -553,6 +553,12 @@ test(
 
     // On again, another list keeps it on, and "Vi sem nota" waits with it.
     await rate.click()
+    // Filmes now filters the active Destaque. Leave it to rate the whole catalog.
+    await page
+      .getByRole('navigation', { name: 'Destaques' })
+      .getByRole('link', { name: 'Lançamentos' })
+      .click()
+    await expect(page).toHaveURL('/explorar?avaliar=1')
     await page.getByRole('link', { name: /^Filmes/ }).click()
     await expect(page).toHaveURL('/explorar?avaliar=1&tipo=filme')
     await expect(page.getByText('1 nota a gravar')).toBeVisible()
