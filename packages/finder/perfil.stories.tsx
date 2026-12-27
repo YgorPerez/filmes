@@ -236,7 +236,9 @@ export const FavoritesPhoneAccount = {
   ),
   play: async ({ canvas, userEvent }: Play) => {
     await userEvent.click(await canvas.findByLabelText('Editar Favoritos'))
-    await canvas.findByLabelText('O Farol de Areia (2012), lugar 1')
+    await canvas.findByLabelText(
+      'O Farol de Areia (2012) · Suna no Tōdai, lugar 1',
+    )
   },
 }
 

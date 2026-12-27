@@ -30,6 +30,7 @@ const DECK: SessionCard[] = [
   {
     id: farol!.id,
     title: farol!.title,
+    secondTitle: 'Suna no Tōdai',
     year: 2012,
     runtimeMinutes: 104,
     imdbRating: 7.6,

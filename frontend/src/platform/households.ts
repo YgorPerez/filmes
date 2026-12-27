@@ -374,6 +374,7 @@ import { forProfile, TV_SOCIAL } from './finder-tv-social'
 import { toWatchPage } from './to-watch'
 import { continuations, handoffTarget, readPlace } from './finder-handoff'
 import { appTaste } from './app-taste'
+import { titleLine } from '@filmes/finder/title-card'
 import type { TitlePage } from '@filmes/finder/title-page'
 import { titlePage } from './title-page'
 import { peopleFromEngine, type Acting } from './people'
@@ -2291,11 +2292,7 @@ async function deviceFilmRequest(
     body.request === undefined &&
     strings(body.attendees)
   )
-    return groupShelf(
-      engine,
-      body,
-      await engine.run(tvSession(token, body.attendees)),
-    )
+    return groupShelf(engine, token, body.attendees, body.chooser)
   const profiles = await engine.run(tvProfiles(token))
   if (profiles.exitCode !== 0) return result(profiles)
   if (body.guide === true) return deviceGuide(engine)
@@ -2307,17 +2304,19 @@ async function deviceFilmRequest(
  * of the group, whose PINs `tvSession` has checked. */
 async function groupShelf(
   engine: Engine,
-  { attendees, chooser }: Record<string, unknown>,
-  read: Outcome<{ films: readonly { id: string }[] }>,
+  token: string,
+  attendees: string[],
+  chooser: unknown,
 ) {
-  if (
-    read.exitCode !== 0 ||
-    typeof chooser !== 'string' ||
-    !strings(attendees) ||
-    !attendees.includes(chooser)
-  )
-    return result(read)
-  const films = await withMarks(engine, chooser, read.output.films)
+  // Only an attendee can choose the names. Override even a conflicting
+  // body.person from readBy, falling back to the session owner without one.
+  const reader =
+    typeof chooser === 'string' && attendees.includes(chooser)
+      ? chooser
+      : undefined
+  const read = await engine.run(tvSession(token, attendees), { reader })
+  if (read.exitCode !== 0 || reader === undefined) return result(read)
+  const films = await withMarks(engine, reader, read.output.films)
   return response({ ...read.output, films })
 }
 
@@ -2671,11 +2670,11 @@ async function addonTitle(
   if (body.resolution !== undefined && !validResolution(body.resolution))
     return null
   const [title, valid] = await Promise.all([
-    engine.run(filmTileMeta([request.film])),
+    engine.run(filmTileMeta([request.film]), { reader: request.attendees[0] }),
     validEpisode(engine, request),
   ])
   if (!valid || title.exitCode !== 0 || !title.output.length) return null
-  return title.output[0].title
+  return titleLine(title.output[0])
 }
 function addonAuthorization(
   authorize: () => Promise<Outcome<PlaybackCredential>>,
@@ -3572,9 +3571,10 @@ async function receiverTitle(
   const available = availableTitles(household, options)
   const catalog = await engine.run(
     castTitles(household, attendees, token, available),
+    { reader: attendees[0] },
   )
   if (catalog.exitCode !== 0) return playbackDenied(catalog.output.error)
-  return catalog.output[0]?.title
+  return catalog.output[0] && titleLine(catalog.output[0])
 }
 
 /** The Casa's credential for who watches, refused as before, and refused
@@ -8018,13 +8018,21 @@ async function casting(
     token,
     await titlesToCast(engine, household, film),
   )
-  const titles = await engine.run(read)
+  const titles = await engine.run(read, { reader: attendees[0] })
   if (titles.exitCode !== 0 || film === undefined) return result(titles)
   if (typeof film !== 'string') return invalid()
   const allowed = await engine.run(childMayPlay(attendees, film))
   if (allowed.exitCode !== 0) return result(allowed)
   if (!allowed.output) return response({ error: 'age_rating' }, 403)
-  return response(titles.output.filter((entry) => entry.film === film))
+  // CastHandoff and ViewingActivity read one display string, plus the episode.
+  return response(
+    titles.output
+      .filter((entry) => entry.film === film)
+      .map(({ secondTitle, ...entry }) => ({
+        ...entry,
+        title: titleLine({ title: entry.title, secondTitle }),
+      })),
+  )
 }
 
 export async function householdEpisodeChange(

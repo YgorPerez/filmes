@@ -38,11 +38,11 @@ const FULL = [
   {
     ...FILM,
     title: 'O Farol de Areia e a Última Noite de Verão na Ilha dos Afogados',
-    originalTitle: 'The Sand Lighthouse and the Last Night of Summer',
+    secondTitle: 'The Sand Lighthouse and the Last Night of Summer',
   },
   {
     ...SHOW,
-    originalTitle: 'The Quiet Village at the End of the World',
+    secondTitle: 'The Quiet Village at the End of the World',
     predicted: { value: 9, confidence: 0.7 },
     imdbRating: 9.5,
   },
@@ -119,6 +119,9 @@ export const TVFacts = {
   render: () => <Buscar films={FULL} />,
   play: (room: Room) => {
     fits(room)
+    for (const film of FULL)
+      if (!room.canvasElement.textContent?.includes(film.secondTitle))
+        throw new Error('A second name is missing')
     // On one line: the first fact and the last.
     for (const result of room.canvasElement.querySelectorAll(
       '[data-testid^="search/"]',

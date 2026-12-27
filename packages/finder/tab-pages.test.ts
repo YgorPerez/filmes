@@ -177,6 +177,15 @@ void test('and Você has the Avatar, the name and the Reprodução she has just 
   })
 })
 
+void test('only a different pair on the profile refreshes the shelves behind it', () => {
+  const { visit, page } = editing({ pin: true })
+  assert.equal(visit.namesChanged(), false)
+  visit.answered({ ...page, titleNames: { main: 'english', second: 'none' } })
+  assert.equal(visit.namesChanged(), true)
+  visit.answered(page)
+  assert.equal(visit.namesChanged(), false)
+})
+
 void test('another PIN, answered or not, has the profiles read again: the old one opens nothing (#3686)', () => {
   const { visit, home } = editing({ pin: true })
   visit.sent({ action: 'pin' })

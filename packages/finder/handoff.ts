@@ -1,5 +1,6 @@
 import { reportFailure } from './failure-report.ts'
 import type { Episode, finderClient, Profile } from './client'
+import { titleLine } from './title-card.ts'
 import type { Film } from './screens'
 import { HOUSEHOLD_LINK_PATH } from './app-links.ts'
 import { withAudioFirst } from './language-lists.ts'
@@ -428,7 +429,16 @@ export async function handoffViewing(
       : undefined
   const viewing = {
     ...(page?.anime && {
-      details: { id: target.film, anime: true, title: page.title },
+      details: {
+        id: target.film,
+        anime: true,
+        title:
+          page.title &&
+          titleLine({
+            title: page.title,
+            secondTitle: page.header?.secondTitle,
+          }),
+      },
     }),
     film: target.film,
     household,
@@ -513,6 +523,7 @@ export function playbackDetails({
   anime,
   id,
   title,
+  secondTitle,
   year,
   synopsis,
   genres,
@@ -523,7 +534,7 @@ export function playbackDetails({
   return {
     ...(anime && { anime }),
     id,
-    title,
+    title: titleLine({ title, secondTitle }),
     year,
     synopsis,
     genres,

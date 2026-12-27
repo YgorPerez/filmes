@@ -640,6 +640,12 @@ test('Editar perfil and Reprodução open in a profile of the Casa, and its PIN 
   expect(await read('iara', { action: 'avatar', avatar: 'fox' })).toMatchObject(
     { saved: true, avatar: 'fox' },
   )
+  const titleNames = { main: 'romaji', second: 'none' }
+  expect(
+    await read('iara', { action: 'titleNames', titleNames }),
+  ).toMatchObject({ saved: true, titleNames })
+  expect(await read('iara')).toMatchObject({ titleNames })
+  expect(await read('bruno')).not.toHaveProperty('titleNames')
   for (const pin of ['1234', null])
     expect((await ask(token, 'iara', { action: 'pin', pin })).status).toBe(403)
   // The person in the body is the one the device has open.

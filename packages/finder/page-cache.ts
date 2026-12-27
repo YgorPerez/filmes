@@ -608,9 +608,20 @@ export function authorizedPages(
       }
       if (
         action === 'administrar' ||
-        (action === 'meu-perfil' && body?.action === 'playback')
+        (action === 'meu-perfil' &&
+          (body?.action === 'playback' || body?.action === 'titleNames'))
       ) {
         const result = await request(action, body)
+        if (
+          body?.action === 'titleNames' &&
+          typeof body.person === 'string' &&
+          result instanceof Object &&
+          'saved' in result &&
+          result.saved
+        ) {
+          generation++
+          await cache.forgetPerson(body.person)
+        }
         if (
           body?.action === 'playback' &&
           typeof body.person === 'string' &&

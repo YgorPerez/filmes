@@ -173,7 +173,14 @@ const buttonOf = (canvas: HTMLElement, name: string) => {
 
 /** The hero's words and both buttons stand over the first row and the tab
  * bar, and Minha lista answers in place. */
-async function heroWorks({ canvasElement }: Room) {
+async function heroWorks({ canvasElement }: Room, title: string) {
+  for (const action of ['Assistir', 'Minha lista']) {
+    if (
+      buttonOf(canvasElement, action).ariaLabel !==
+      action + ': ' + title + ' · Suna no Tōdai'
+    )
+      throw new Error('Missing the pair on ' + action)
+  }
   const list = buttonOf(canvasElement, 'Minha lista')
   for (const button of [buttonOf(canvasElement, 'Assistir'), list])
     if (button.getBoundingClientRect().bottom > innerHeight - 57)
@@ -191,7 +198,7 @@ async function heroWorks({ canvasElement }: Room) {
 export const Phone = {
   ...phone,
   render: () => <Inicio television={false} />,
-  play: heroWorks,
+  play: (room: Room) => heroWorks(room, 'O Farol de Areia'),
 }
 
 /** Under the phone's system bars (#2885): the page starts below the status
@@ -608,7 +615,10 @@ function Renewing() {
   const [newer] = useState(() => {
     const shelf = async () => NEWER
     const group = async () => NEWER
-    return newerShelves({ kept: { shelf, group }, live: { shelf, group } })
+    return newerShelves({
+      kept: { shelf, group },
+      live: { shelf, group, session: async () => null },
+    })
   })
   const [screen, setScreen] = useState<Screen>(HOME)
   const [came, come] = useState(false)
@@ -1234,6 +1244,57 @@ function keepsTheGap({ canvasElement }: { canvasElement: HTMLElement }) {
     throw new Error('The gaps between the rows are ' + gaps.join(', '))
 }
 
+const OTHER_NAME = 'Ano Natsu no Tōdai ni Daremo Kaette Konakatta Nagai Yoru'
+const PAIR: ShelfData = {
+  ...SHELF,
+  unfinished: SHELF.unfinished!.map((film, i) =>
+    i ? film : { ...film, title: LONG_TITLE, secondTitle: OTHER_NAME },
+  ),
+}
+
+function pairFits(canvas: HTMLElement) {
+  const card = canvas.querySelector<HTMLElement>('[data-testid^="poster/0/"]')!
+  if (
+    !card.textContent?.includes(OTHER_NAME) ||
+    !card.ariaLabel?.includes(LONG_TITLE + ' (2019), ' + OTHER_NAME)
+  )
+    throw new Error('Missing the pair on ' + card.ariaLabel)
+  for (const name of [LONG_TITLE, OTHER_NAME]) {
+    const line = [...card.querySelectorAll<HTMLElement>('[dir="auto"]')].find(
+      (node) => node.textContent?.endsWith(name),
+    )
+    if (!line || line.clientHeight > 20)
+      throw new Error('Not one line: ' + name)
+  }
+  return card
+}
+
+export const PhonePair = {
+  ...phone,
+  render: () => <Inicio television={false} shelf={PAIR} />,
+  play: ({ canvasElement }: Room) => {
+    pairFits(canvasElement)
+  },
+}
+export const TVPair = {
+  ...tv,
+  render: () => <Inicio television shelf={PAIR} />,
+  play: ({ canvasElement }: Room) =>
+    onTv(async () => {
+      const card = pairFits(canvasElement)
+      card.focus()
+      await settles(() => {
+        if (
+          document.activeElement !== card ||
+          card.getBoundingClientRect().bottom > innerHeight
+        )
+          throw new Error('The whole card must stay in focus')
+        if (!heroSays(canvasElement).includes(OTHER_NAME))
+          throw new Error('No second name in the hero')
+      })
+    }),
+}
+
 export const PhoneLongTitle = {
   ...phone,
   render: () => <Inicio television={false} shelf={LONG} />,
@@ -1382,7 +1443,7 @@ const POSTER_ONLY = heroOf({ backdrop: undefined })
 export const PhoneWhite = {
   ...phone,
   render: () => <Inicio television={false} shelf={WHITE} />,
-  play: heroWorks,
+  play: (room: Room) => heroWorks(room, LONG_TITLE),
 }
 export const PhoneBlack = {
   ...phone,

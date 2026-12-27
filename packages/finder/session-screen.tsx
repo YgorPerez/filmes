@@ -1,3 +1,4 @@
+import { titleLine } from './title-card'
 import {
   useCallback,
   useEffect,
@@ -446,7 +447,7 @@ function SessionBody({
             seen
               ? more()
               : more(
-                  film.title,
+                  titleLine(film),
                   () => void act(voter.person, 'answer', film.id, 'never'),
                 )
           }
@@ -568,7 +569,7 @@ function SessionBody({
       onPress={() => open(chosen)}
     >
       <Text className={telling ? label : primaryLabel}>
-        Abrir {chosen.title}
+        Abrir {titleLine(chosen)}
       </Text>
     </Choice>
   )
@@ -733,7 +734,7 @@ function SharedMatches({
               <Artwork film={card} lettering="small" />
             </View>
             <View className="flex-1 gap-2">
-              <SectionTitle>{card.title}</SectionTitle>
+              <SectionTitle>{titleLine(card)}</SectionTitle>
               {voteLines(card.namedVotes).map((line) => (
                 <Words key={line} variant="muted">
                   {line}
@@ -742,7 +743,9 @@ function SharedMatches({
               {view.canConfirm && (
                 <Choice
                   preferred={index === 0}
-                  accessibilityLabel={sharedVoting.choose + ' · ' + card.title}
+                  accessibilityLabel={
+                    sharedVoting.choose + ' · ' + titleLine(card)
+                  }
                   onPress={() => void select(id)}
                 >
                   <Text className={label}>{sharedVoting.choose}</Text>
@@ -772,7 +775,7 @@ function Tonight({
   return (
     <View className="gap-2 rounded-md bg-raised p-4">
       <Text className={label}>{tonightCaption(tonight)}</Text>
-      <Text className={heading}>{tonight.title}</Text>
+      <Text className={heading}>{titleLine(tonight)}</Text>
       {voteLines(
         (view.sharedCard?.id === tonight.film
           ? view.sharedCard
@@ -924,7 +927,7 @@ function CardVote({ card, vote }: { card: SessionCard; vote: Vote }) {
     <Button
       focusable
       selected={card.vote === value}
-      accessibilityLabel={`${words}: ${card.title}`}
+      accessibilityLabel={`${words}: ${titleLine(card)}`}
       accessibilityState={{
         selected: card.vote === value,
         busy: saving === value,

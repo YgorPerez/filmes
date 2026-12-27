@@ -13,6 +13,7 @@ import {
   audioProfile,
   audioProfileSet,
   avatarSet,
+  titleNamesSet,
   publicProfile,
   setProfilePin,
   setProfilePublic,
@@ -918,6 +919,14 @@ const PROFILE_CHANGES: Readonly<
           owner: by.person,
         }),
       ),
+  titleNames:
+    (by, { titleNames }, { authorized, profile: approve }) =>
+    () =>
+      done(
+        authorized.run(approve(titleNamesSet({ ...by, titleNames })), {
+          owner: by.person,
+        }),
+      ),
   // Her Avatar (#1951): an id the gallery lists, or null for her initial.
   avatar: (by, { avatar }, { authorized, profile: approve }) =>
     avatar === null || (typeof avatar === 'string' && avatarOf(avatar))
@@ -1016,6 +1025,9 @@ async function profileView(
     public: perfil?.public ?? null,
     showHistory: perfil?.showHistory ?? true,
     playback: playback.output.profile,
+    ...(playback.output.titleNames && {
+      titleNames: playback.output.titleNames,
+    }),
     pin: playback.output.protected === true,
     ...(playback.output.avatar !== undefined && {
       avatar: playback.output.avatar,

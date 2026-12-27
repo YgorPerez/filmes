@@ -32,6 +32,7 @@ export type WatchView = {
   readonly id: string
   readonly film: string
   readonly title: string
+  readonly secondTitle?: string
   readonly year: number | null
   readonly kind: 'film' | 'show'
   /** The day watched; `null` for "não lembro". */
@@ -96,6 +97,7 @@ export type HistoryView = {
 export type FeedFilmView = {
   readonly film: string
   readonly title: string
+  readonly secondTitle?: string
   readonly year: number | null
 }
 
@@ -196,6 +198,7 @@ export type ListItemView = {
   readonly kind?: 'film' | 'show'
   readonly anime?: true
   readonly title: string
+  readonly secondTitle?: string
   readonly year: number | null
   readonly note: string | null
 }
@@ -231,6 +234,7 @@ export type ListView = {
 export type FavoriteView = {
   readonly film: string
   readonly title: string
+  readonly secondTitle?: string
   readonly year: number | null
   readonly poster: string | null
   /** A series or a film (#3197); a page kept from before does not say. */

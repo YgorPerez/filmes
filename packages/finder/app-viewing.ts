@@ -1,4 +1,5 @@
 // What a play sends to the player, for the pages that start one.
+import { titleLine } from './title-card'
 import { actionFailed } from './app-failure-report'
 import { client, device, liveClient, request } from './app-device'
 import {
@@ -246,7 +247,7 @@ export function shelfPlay(
       ...selection,
       downloadName: device.television ? undefined : primary.name,
       film: id,
-      title: viewing?.id === id ? viewing?.title : undefined,
+      title: viewing && viewing.id === id ? titleLine(viewing) : undefined,
       details:
         viewing && viewing.id === id ? playbackDetails(viewing) : undefined,
       resolution:

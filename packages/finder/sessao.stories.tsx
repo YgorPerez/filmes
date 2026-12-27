@@ -35,6 +35,7 @@ const CARDS: SessionCard[] = [
     id: farol!.id,
     number: 1,
     title: farol!.title,
+    secondTitle: 'Suna no Tōdai',
     year: 2012,
     poster: farol!.poster ?? undefined,
     imdbRating: 7.6,
@@ -250,6 +251,7 @@ const SUGGESTED: SessionView = {
   tonight: {
     film: farol!.id,
     title: farol!.title,
+    secondTitle: 'Suna no Tōdai',
     poster: farol!.poster ?? undefined,
   },
 }
@@ -262,6 +264,7 @@ const MATCHED: SessionView = {
   tonight: {
     film: farol!.id,
     title: farol!.title,
+    secondTitle: 'Suna no Tōdai',
     confirmed: true,
     match: true,
   },

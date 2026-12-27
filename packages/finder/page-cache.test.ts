@@ -891,6 +891,27 @@ void test('a Para ver asked for before a change does not come back after it (#36
   assert.equal(await pages.request('para-ver', { person }), 'new')
 })
 
+void test('changing title names replaces fresh shelves of the open profile', async () => {
+  for (const action of ['meu-perfil', 'administrar']) {
+    let title = 'Farol'
+    const pages = authorizedPages(async (read) => {
+      if (read === 'perfis') return { profiles: [{ person: 'ana' }] }
+      if (read !== action) return title
+      title = 'Tōdai'
+      return { saved: true }
+    }, memoryStore())
+    await pages.request('perfis')
+    const home = () => pages.request('prateleiras', { attendees: ['ana'] })
+    assert.equal(await home(), 'Farol')
+    await pages.request(action, {
+      action: 'titleNames',
+      person: 'ana',
+      titleNames: { main: 'romaji', second: 'none' },
+    })
+    assert.equal(await home(), 'Tōdai')
+  }
+})
+
 void test('saving spoiler protection replaces even fresh episodes and Continue watching', async () => {
   for (const action of ['meu-perfil', 'administrar']) {
     let hidden = false

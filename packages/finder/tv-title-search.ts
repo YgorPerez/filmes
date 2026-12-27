@@ -58,9 +58,9 @@ export function tvTitleSearch(
     const films = await initial
     return chars.length
       ? films.filter((card) =>
-          searchable(card.title + ' ' + (card.originalTitle ?? '')).includes(
-            chars[0],
-          ),
+          searchable(
+            [card.title, card.secondTitle, card.originalTitle].join(' '),
+          ).includes(chars[0]),
         )
       : films
   }

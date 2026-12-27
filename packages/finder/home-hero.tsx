@@ -18,6 +18,7 @@ import { PlayLabel } from './play-action'
 import type { Film } from './screens'
 import { theme } from './theme'
 import { heroAction, HERO_LIST, titleFacts } from './title-facts'
+import { titleLine } from './title-card'
 import { TITLE_PAGE } from './title-page'
 import { Button } from './ui/button'
 import { Skeleton } from './ui/skeleton'
@@ -161,7 +162,7 @@ function ListButton({
       <Button
         selected={listed}
         focusable
-        accessibilityLabel={HERO_LIST + ': ' + film.title}
+        accessibilityLabel={HERO_LIST + ': ' + titleLine(film)}
         accessibilityState={{ selected: listed, busy: mine.busy }}
         onPress={() => void toggle()}
       >
@@ -198,7 +199,7 @@ function HeroButtons({
       <Button
         variant="primary"
         focusable
-        accessibilityLabel={action.label + ': ' + film.title}
+        accessibilityLabel={action.label + ': ' + titleLine(film)}
         onPress={action.playsAtOnce ? resume : open}
         className={wide ? 'px-6' : 'min-h-[58px]'}
       >
@@ -250,9 +251,13 @@ export function Hero({
           {title}
         </Text>
       )}
-      <Text variant="display" numberOfLines={tv ? 2 : 4}>
+      <Text
+        variant="display"
+        numberOfLines={tv ? (film.secondTitle ? 1 : 2) : 4}
+      >
         {film.title}
       </Text>
+      {!!film.secondTitle && <Text numberOfLines={1}>{film.secondTitle}</Text>}
       {!!facts && <Text>{facts}</Text>}
       {wide && film.synopsis && (
         <Text variant={tv ? 'default' : 'lead'} numberOfLines={3}>

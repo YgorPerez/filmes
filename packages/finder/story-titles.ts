@@ -48,6 +48,7 @@ export const ANA: Profile = {
 export const FILM: Film = {
   ...farol,
   originalTitle: 'The Sand Lighthouse',
+  secondTitle: 'Suna no Tōdai',
   backdrop,
   genres: ['Drama', 'Mistério'],
   synopsis:

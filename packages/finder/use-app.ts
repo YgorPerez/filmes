@@ -126,6 +126,7 @@ import { toWatchList } from './to-watch-list'
 import { useExitHint } from './use-exit-hint'
 import { useEditSync } from './use-edit-sync'
 import { inSettings } from './you-words'
+import { throughShelves } from './through-shelves'
 import { useKeptPages, useNewerShelves } from './use-kept-pages'
 import { useReports } from './use-reports'
 import { useWaitingNotices } from './use-waiting-notices'
@@ -975,6 +976,30 @@ export function useApp() {
         openHousehold(household.from.menu, household.from),
       )
     const back = menu?.back
+    if (
+      back &&
+      !back.pending &&
+      personal === back.chooser.person &&
+      visit?.namesChanged()
+    ) {
+      toWatch.forget()
+      void newerHome.renamed(back).then((next) => {
+        if (!next) return
+        lastShelves.remember(
+          back.viewers.map((v) => v.person),
+          personal,
+          next,
+        )
+        setShelves((current) =>
+          throughShelves(current, personal, (shelf) =>
+            shelf === back.shelf ||
+            (next.session && shelf.session === next.session)
+              ? next
+              : shelf,
+          ),
+        )
+      })
+    }
     const kept = personal && back && visit?.home(menu.home)
     if (!kept) return settings(back, personal ? section : 'household')
     interrupt()
