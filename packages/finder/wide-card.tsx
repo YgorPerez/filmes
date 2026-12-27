@@ -2,11 +2,11 @@
 // spot, 16:9 and as tall as the posters beside it, with what it says of the
 // title right below.
 import { useEffect, useState, type ReactNode } from 'react'
-import { Animated, Image as NativeImage, StyleSheet, View } from 'react-native'
+import { Animated, StyleSheet, View } from 'react-native'
 import { asset } from './asset'
 import { FilmLogo } from './film-logo'
 import { dark, large } from './home-hero'
-import { Image } from './image'
+import { Image, prefetchPicture } from './image'
 import type { Film } from './screens'
 import { SLIDE_MS, useCrossfade } from './shelf-slide'
 import { theme } from './theme'
@@ -50,7 +50,7 @@ export function fetchAhead(films: readonly (Film | undefined)[]) {
     ahead.add(picture)
     // The reason comes again when the card itself asks for the picture and goes
     // on to the next one (`onError`).
-    NativeImage.prefetch(picture).catch(() => ahead.delete(picture))
+    prefetchPicture(picture).catch(() => ahead.delete(picture))
   }
 }
 
