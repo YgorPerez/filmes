@@ -1,4 +1,4 @@
-// "Ver toda a equipe" (#3814), on the site and the phone: what the server
+// "Ver toda a equipe" (#3814), on the site, the phone and the TV: what the server
 // answers when she opens the list, and the words around it.
 
 export type CrewPerson = {
@@ -23,10 +23,31 @@ export type CrewSection = {
   readonly people: readonly CrewPerson[]
 }
 
+/** A department as it is shown (#4525): the portraits, then whoever has no
+ * photo. */
+export type Department = {
+  readonly title: string
+  readonly faces: readonly CrewPerson[]
+  readonly names: readonly CrewPerson[]
+}
+
+export const departments = (
+  sections: readonly CrewSection[],
+): readonly Department[] =>
+  sections.map(({ title, people }) => ({
+    title,
+    faces: people.filter(({ photo }) => photo),
+    names: people.filter(({ photo }) => !photo),
+  }))
+
 export const FULL_CREW = {
   open: 'Ver toda a equipe',
   title: 'Toda a equipe',
   failed: 'Não deu para carregar a equipe.',
   none: 'O TMDB não tem a equipe deste título.',
+  /** The chips' name. */
+  departments: 'Departamentos',
+  /** What one of them does. */
+  chip: 'Ir para este departamento',
   close: 'Fechar',
 } as const

@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { Choice } from './access'
 import { TitleCard } from './cinema'
 import type { Filters } from './discovery'
@@ -5,15 +6,17 @@ import { facetChrome, facetGroups, facetQuery } from './facet-chrome'
 import type { FacetAnswer, FacetTitles } from './facet-titles'
 import { FacetView, type FacetViewProps } from './facet-view'
 import { FULL_SHELF } from './story-films'
-import { framed, framedLargeText, phone } from './story-rooms'
+import { onTv, settles } from './story-press'
+import { focused, OnTv, starts } from './story-remote'
+import { framed, framedLargeText, phone, tv } from './story-rooms'
 import { ScreenFrame } from './story-screen'
 import { posterGrid } from './viewport'
 import { useViewport } from './viewport-root'
 
 // The page of a studio, a country or an original language on the phone
-// (#3818, paths `/estudio/$id`, `/pais/$id` and `/idioma/$id`), over the
-// title that opened it: the site's is Screens/Página de estúdio, país ou
-// idioma. The TV has none of them, so there is no TV story.
+// (#3818) and the TV (#4519), paths `/estudio/$id`, `/pais/$id` and
+// `/idioma/$id`, over the title that opened it: the site's is Screens/Página de
+// estúdio, país ou idioma.
 
 export default {
   title: 'Screens/Estúdio, país e idioma',
@@ -75,26 +78,30 @@ const does =
     void (did = [what, ...args])
 
 function Pais({
+  television = false,
   filters = { ordem: 'ano' },
   page,
   films,
   read,
   name,
   explore = does('explore'),
+  ...others
 }: {
+  television?: boolean
   filters?: Filters
   page?: FacetAnswer['page']
   films?: typeof FULL_SHELF
   read?: Partial<FacetViewProps['read']>
   name?: string
   explore?: () => void
-}) {
+} & Partial<Pick<FacetViewProps, 'returned' | 'opened' | 'picked' | 'apply'>>) {
   const { width } = useViewport()
-  const posters = posterGrid(width, false, 'medium')
+  const posters = posterGrid(width, television, 'medium')
   const first = answer(filters, page, films)
   return (
-    <ScreenFrame television={false} tab="today" layout="wide">
+    <ScreenFrame television={television} tab="today" layout="wide">
       <FacetView
+        television={television}
         facet={BRASIL}
         name={name}
         filters={filters}
@@ -109,8 +116,14 @@ function Pais({
           reorder: does('reorder'),
           ...read,
         }}
-        card={(film) => (
-          <Choice key={film.id} card width={posters.cardWidth} onPress={press}>
+        card={(film, lands) => (
+          <Choice
+            key={film.id}
+            card
+            preferred={lands}
+            width={posters.cardWidth}
+            onPress={press}
+          >
             <TitleCard caption lettering film={film} />
           </Choice>
         )}
@@ -119,6 +132,7 @@ function Pais({
         explore={explore}
         edit={does('edit')}
         apply={does('apply')}
+        {...others}
       />
     </ScreenFrame>
   )
@@ -131,7 +145,10 @@ type Play = {
     getByLabelText: (text: string | RegExp) => HTMLElement
     queryByLabelText: (text: string | RegExp) => HTMLElement | null
   }
-  userEvent: { click: (element: Element) => Promise<void> }
+  userEvent: {
+    click: (element: Element) => Promise<void>
+    keyboard: (keys: string) => Promise<void>
+  }
 }
 
 const asked = (...expected: unknown[]) => {
@@ -309,4 +326,198 @@ export const PhoneLargeText = {
   ...phone,
   decorators: [framedLargeText],
   render: () => <Pais filters={{ genero: 'Drama', ordem: 'ano' }} />,
+}
+
+const [FIRST, , THIRD] = FULL_SHELF
+
+/** The page as the app holds it: a press reads its titles, and the last answer
+ * stays until they come. */
+function Reading(props: Pick<Parameters<typeof Pais>[0], 'filters'>) {
+  const [filters, setFilters] = useState(props.filters ?? {})
+  const [picked, pick] = useState<string>()
+  const [last, setLast] = useState(() => answer(filters))
+  const [read, setRead] = useState(filters)
+  useEffect(() => {
+    if (read === filters) return
+    const timer = setTimeout(() => {
+      setLast(answer(filters))
+      setRead(filters)
+    }, 100)
+    return () => clearTimeout(timer)
+  }, [filters, read])
+  return (
+    <Pais
+      television
+      filters={filters}
+      picked={picked}
+      read={{ last, ...(read !== filters && { titles: undefined }) }}
+      apply={(next, key) => {
+        setFilters(next)
+        pick(key)
+      }}
+    />
+  )
+}
+
+/** The remote lands on the first title, with Explorar beside the filters and
+ * nothing to share. */
+export const TV = {
+  ...tv,
+  render: () => (
+    <OnTv>
+      <Pais television />
+    </OnTv>
+  ),
+  play: ({ canvas, userEvent }: Play) =>
+    onTv(async () => {
+      canvas.getByText('126 filmes, 12% vistos')
+      await starts(FIRST!.title)
+      if (canvas.queryByText('Compartilhar') ?? canvas.queryByText('Voltar'))
+        throw new Error('The TV shares the page, or repeats the remote’s Back')
+      const ok = async (words: string) => {
+        canvas.getByLabelText(words).focus()
+        await userEvent.keyboard('{Enter}')
+      }
+      await ok('Filtros')
+      asked('edit')
+      await ok('Ordenar e exibir: Mais novos')
+      asked('edit', 'ordem')
+      canvas
+        .getByText('Ver no Explorar')
+        .closest<HTMLElement>('[role=button]')!
+        .focus()
+      await userEvent.keyboard('{Enter}')
+      asked('explore')
+    }),
+}
+
+/** A chip keeps the focus while its titles are read; one that goes away with
+ * its filter leaves it to the first title. */
+export const TVFiltered = {
+  ...tv,
+  render: () => (
+    <OnTv>
+      <Reading filters={{ genero: 'Drama', ordem: 'ano' }} />
+    </OnTv>
+  ),
+  play: ({ canvas, userEvent }: Play) =>
+    onTv(async () => {
+      await starts(FIRST!.title)
+      canvas.getByLabelText('Filmes').focus()
+      await userEvent.keyboard('{Enter}')
+      await settles(focused('Filmes, incluído'))
+      canvas.getByLabelText('Tirar Drama').focus()
+      await userEvent.keyboard('{Enter}')
+      await settles(focused(FIRST!.title))
+      if (canvas.queryByLabelText('Tirar Drama'))
+        throw new Error('Drama is still on')
+    }),
+}
+
+/** Back from a title of the page, the remote is on its poster. */
+export const TVReturned = {
+  ...tv,
+  render: () => (
+    <OnTv>
+      <Pais television opened={THIRD!.id} />
+    </OnTv>
+  ),
+  play: () => onTv(() => starts(THIRD!.title)),
+}
+
+/** Back from Filtros, from a chip's page and from Explorar, it is on what
+ * opened each. */
+export const TVBackFromFilters = {
+  ...tv,
+  render: () => (
+    <OnTv>
+      <Pais television returned="filters" />
+    </OnTv>
+  ),
+  play: () => onTv(() => starts('Filtros')),
+}
+export const TVBackFromChip = {
+  ...tv,
+  render: () => (
+    <OnTv>
+      <Pais television returned="genero" />
+    </OnTv>
+  ),
+  play: () => onTv(() => starts('Gênero')),
+}
+export const TVBackFromExplore = {
+  ...tv,
+  render: () => (
+    <OnTv>
+      <Pais television returned="explore" />
+    </OnTv>
+  ),
+  play: () => onTv(() => starts('Ver no Explorar')),
+}
+
+/** Filters that leave nothing: OK takes them out. */
+export const TVNothingLeft = {
+  ...tv,
+  render: () => (
+    <OnTv>
+      <Pais television filters={{ genero: 'Drama', ordem: 'ano' }} films={[]} />
+    </OnTv>
+  ),
+  play: ({ userEvent }: Play) =>
+    onTv(async () => {
+      await starts('Limpar filtros')
+      await userEvent.keyboard('{Enter}')
+      asked('apply', { ordem: 'ano' })
+    }),
+}
+
+export const TVFilterNotOpened = {
+  ...tv,
+  render: () => (
+    <OnTv>
+      <Pais
+        television
+        filters={{ genero: 'Drama', ordem: 'ano' }}
+        read={{ titles: undefined, failed: true, retry: does('retry') }}
+      />
+    </OnTv>
+  ),
+  play: ({ userEvent }: Play) =>
+    onTv(async () => {
+      await starts('Tentar de novo')
+      await userEvent.keyboard('{Enter}')
+      asked('retry')
+    }),
+}
+
+export const TVEmpty = {
+  ...tv,
+  render: () => (
+    <OnTv>
+      <Pais television page={{ ...BRASIL, total: 0, seen: 0 }} films={[]} />
+    </OnTv>
+  ),
+  play: () => onTv(() => starts('Ver no Explorar')),
+}
+
+export const TVOpening = {
+  ...tv,
+  render: () => (
+    <Pais
+      television
+      name="Brasil"
+      read={{ titles: undefined, last: undefined }}
+    />
+  ),
+}
+
+export const TVUnknown = {
+  ...tv,
+  render: () => <Pais television page={null} films={[]} />,
+}
+
+export const TVLargeText = {
+  ...tv,
+  decorators: [framedLargeText],
+  render: () => <Pais television filters={{ genero: 'Drama', ordem: 'ano' }} />,
 }

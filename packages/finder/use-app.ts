@@ -1443,11 +1443,7 @@ export function useApp() {
   function openPlace(place: Place) {
     // The TV shows this QR, it never opens one.
     if (place.page === 'control' && device.television) return
-    if (
-      place.page === 'site' ||
-      // The TV has none of these pages (#4519).
-      (place.page === 'facet' && device.television)
-    ) {
+    if (place.page === 'site') {
       // In a browser, never in the app: the site's verified link would come
       // straight back here (#2788).
       openWeb(placePath(place))

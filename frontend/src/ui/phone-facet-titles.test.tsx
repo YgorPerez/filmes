@@ -31,8 +31,11 @@ const { useFacetTitles } = await vi.importActual<{
     facet: { kind: 'country'; id: string },
     person: string,
     filters: Record<string, string>,
-    asked?: boolean,
-    before?: FacetAnswer,
+    options?: {
+      before?: FacetAnswer
+      held?: FacetTitles
+      attendees?: readonly string[]
+    },
   ) => {
     titles?: FacetTitles
     last?: FacetAnswer
@@ -134,7 +137,7 @@ test('back on a filter, what she had asked for there before does not stop its ne
 test('back from Filtros, the header holds while the new list comes and when it fails', async () => {
   const before = page('ab')
   const { result } = renderHook(() =>
-    useFacetTitles(BRASIL, 'iara', COMEDY, true, before),
+    useFacetTitles(BRASIL, 'iara', COMEDY, { before }),
   )
   expect(result.current.last).toBe(before)
   await fails()
@@ -143,4 +146,29 @@ test('back from Filtros, the header holds while the new list comes and when it f
   const now = page('x')
   await answers(now)
   expect(result.current.last).toBe(now)
+})
+
+test('back from a title on the TV, every title she had read is there at once and takes the new marks (#4519)', async () => {
+  const first = page('ab', 'after-b')
+  const { films } = page('abcd')
+  const { result } = renderHook(() =>
+    useFacetTitles(BRASIL, 'iara', DRAMA, {
+      held: { first, films, next: 'after-d' },
+    }),
+  )
+  const ids = () => result.current.titles?.films.map(({ id }) => id).join('')
+  expect(ids()).toBe('abcd')
+  const seen = page('ab', 'after-b')
+  await answers({ ...seen, page: { ...seen.page, seen: 1 } })
+  expect(ids()).toBe('abcd')
+  expect(result.current.last?.page?.seen).toBe(1)
+})
+
+test('it asks for everyone watching, and for her alone as before (#4519)', () => {
+  const asks = (attendees: string[]) => {
+    renderHook(() => useFacetTitles(BRASIL, 'iara', {}, { attendees }))
+    return asked.at(-1)!.body
+  }
+  expect(asks(['iara', 'teo'])).toMatchObject({ attendees: ['iara', 'teo'] })
+  expect(asks(['iara'])).not.toHaveProperty('attendees')
 })
