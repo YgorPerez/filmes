@@ -429,16 +429,19 @@ class PickOverTheFilmTest {
         assertEquals(english.url, viewing.player().url)
     }
 
-    /** The player says it waits for bytes for as long as [run] lasts. */
     private fun LanguageOrderTest.Viewing.triesAgain() = window.decorView.allViews.filterIsInstance<android.widget.TextView>()
         .any { "Tentando a mesma fonte" in it.text }
 
+    /** The player says it waits for bytes, and stands where the film is, for as long as [run] lasts: the simulated
+     * sound plays on in its own thread, and a film that moves is not stalled (#4105). */
     private fun starved(run: () -> Unit) {
+        PlayerEvents.at = 17_000
         PlayerEvents.held = PlayerEvents.Held(0, state = Player.STATE_BUFFERING)
         try {
             run()
         } finally {
             PlayerEvents.held = null
+            PlayerEvents.at = null
         }
     }
 
