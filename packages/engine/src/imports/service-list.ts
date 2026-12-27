@@ -176,13 +176,25 @@ const latest = (instants: readonly (string | null | undefined)[]) =>
     .toSorted((a, b) => Date.parse(a) - Date.parse(b))
     .at(-1) ?? null
 
+/** A regular show is one title even when an older file lacks the service
+ * ID. An anime can have several separately rated entries on that title. */
+export const entryIdentity = (
+  db: Connection,
+  entry: Pick<PlacedEntry, 'as' | 'title' | 'anime' | 'key'>,
+) =>
+  entry.as === 'show' && !entry.anime
+    ? 'show:' + db.releases().shown(entry.title)
+    : entry.key
+
 /** The entries of each Título, the shown entry of its work (#3377). An entry the connection and a file both brought is the
  * connection's. */
 export const byTitle = (db: Connection, entries: readonly PlacedEntry[]) => {
   const once = new Map<string, PlacedEntry>()
-  for (const entry of entries)
-    if (entry.via === 'account' || !once.has(entry.key))
-      once.set(entry.key, entry)
+  for (const entry of entries) {
+    const key = entryIdentity(db, entry)
+    if (entry.via === 'account' || once.get(key)?.via !== 'account')
+      once.set(key, entry)
+  }
   return Map.groupBy(once.values(), ({ title }) => db.releases().shown(title))
 }
 

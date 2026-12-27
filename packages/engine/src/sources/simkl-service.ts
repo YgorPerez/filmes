@@ -413,9 +413,7 @@ const changesOf = (title: ServiceTitle, item: unknown): ServiceChange[] => {
  * identify one by another site's number alone. */
 export const simklShowChanges = (item: unknown, anime: boolean) => {
   const title = titleOf(item, anime ? 'anime' : 'shows', true)
-  return title?.kind === 'show' && field(item, 'is_rewatch') !== true
-    ? changesOf(title, item)
-    : []
+  return title?.kind === 'show' ? changesOf(title, item) : []
 }
 
 type Items = readonly (readonly [title: ServiceTitle, item: unknown])[]

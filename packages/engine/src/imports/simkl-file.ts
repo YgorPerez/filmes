@@ -6,14 +6,19 @@ import { Run } from '../runtime/Run.ts'
 import { field, list } from '../sources/json.ts'
 import { SIMKL_NUMBERS, simklShowChanges } from '../sources/simkl-service.ts'
 import { readSimklBackup, saveSimkl, type SimklImportInput } from './backups.ts'
-import { readServiceList, type ServiceEntry } from './service-list.ts'
+import {
+  entryIdentity,
+  readServiceList,
+  type ServiceEntry,
+} from './service-list.ts'
 import { matchEntries } from './service-match.ts'
 import { bringEntries, titlesOf, type Placing } from './service-sync.ts'
 import { attempt, storedImports } from './stored.ts'
 
 function seriesOf(json: unknown, today: string) {
-  const entries = new Map<string, ServiceEntry>()
-  const keys = new Map<unknown, string>()
+  const entries: ServiceEntry[] = []
+  const items: unknown[] = []
+  const ignored = new Set<unknown>()
   const excluded = new Set<unknown>()
   for (const kind of ['shows', 'anime']) {
     for (const item of list(field(json, kind))) {
@@ -36,12 +41,14 @@ function seriesOf(json: unknown, today: string) {
         today,
         'file',
       ).entries
-      if (!entry) continue
-      entries.set(entry.key, entry)
-      keys.set(item, entry.key)
+      if (field(item, 'is_rewatch') === true || !entry) ignored.add(item)
+      if (entry) {
+        items.push(item)
+        entries.push(entry)
+      }
     }
   }
-  return { entries: [...entries.values()], keys, excluded }
+  return { entries, items, excluded, ignored }
 }
 
 // The kept copy is also part of her export. Apply the same privacy rules
@@ -49,19 +56,20 @@ function seriesOf(json: unknown, today: string) {
 function keptContent(
   content: Uint8Array,
   json: unknown,
-  { keys, excluded }: ReturnType<typeof seriesOf>,
+  { items, excluded, ignored }: ReturnType<typeof seriesOf>,
   placing: readonly Placing[],
 ) {
   if (
     !excluded.size &&
+    !ignored.size &&
     placing.every(({ match }) => match.kind === 'kept' && match.named)
   )
     return content
-  const matches = new Map(placing.map((one) => [one.entry.key, one]))
+  const matches = new Map(placing.map((one, i) => [items[i], one]))
   const safe = (item: unknown) => {
-    if (excluded.has(item)) return []
-    const one = matches.get(keys.get(item) ?? '')
-    if (!one) return [item]
+    if (excluded.has(item) || ignored.has(item)) return []
+    const one = matches.get(item)
+    if (!one) return field(item, 'anime_type') === 'movie' ? [item] : []
     if (one.match.kind === 'adult') return []
     if (one.match.named) return [item]
     return [
@@ -100,7 +108,13 @@ export const remainingSimklSeries = Effect.fnUntraced(function* (
 ) {
   const { today } = yield* Run
   const backups = yield* storedImports(person, 'simkl', (path, content) =>
-    attempt(() => seriesOf(readSimklBackup(path, content).json, today).entries),
+    attempt(() => {
+      const { entries, items, ignored } = seriesOf(
+        readSimklBackup(path, content).json,
+        today,
+      )
+      return entries.filter((_, i) => !ignored.has(items[i]))
+    }),
   )
   const latest = new Map(backups.flat().map((entry) => [entry.key, entry]))
   return yield* placeSeries([...latest.values()], author)
@@ -109,7 +123,7 @@ export const remainingSimklSeries = Effect.fnUntraced(function* (
 function bringSeries(placing: readonly Placing[], omitted: number) {
   return Effect.fnUntraced(function* (db: Connection, person: Person) {
     const list = yield* readServiceList(person.slug, 'simkl')
-    const known = new Set(list.map((entry) => entry.key))
+    const known = new Set(list.map((entry) => entryIdentity(db, entry)))
     let shows = 0
     let outside = 0
     let adult = omitted
@@ -118,7 +132,11 @@ function bringSeries(placing: readonly Placing[], omitted: number) {
       if (match.kind === 'adult') adult++
       else {
         if (!match.placed) outside++
-        else if (!known.has(entry.key)) shows++
+        else {
+          const key = entryIdentity(db, { ...entry, ...match.placed })
+          if (!known.has(key)) shows++
+          known.add(key)
+        }
         unresolvedEpisodes += match.left?.watched.length ?? 0
       }
     }
@@ -139,9 +157,18 @@ export const importSimkl = Effect.fnUntraced(function* (
   const series = seriesOf(json, today)
   const placing = yield* placeSeries(series.entries, input.author)
   const content = keptContent(input.content, json, series, placing)
+  // Match every row before dropping rewatches. Even a repeated key may
+  // carry a different title in the export.
+  const latest = new Map<string, Placing>()
+  let omitted = series.excluded.size
+  for (const [i, one] of placing.entries()) {
+    if (series.ignored.has(series.items[i])) {
+      if (one.match.kind === 'adult') omitted++
+    } else latest.set(one.entry.key, one)
+  }
   return yield* saveSimkl(
     { ...input, content },
     rows,
-    bringSeries(placing, series.excluded.size),
+    bringSeries([...latest.values()], omitted),
   )
 })

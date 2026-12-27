@@ -11,6 +11,7 @@ import {
   makeEngine,
   markEpisodes,
   personRate,
+  previewImport,
   rebuild,
   removeImport,
   reloadData,
@@ -993,4 +994,44 @@ test('removing the latest backup restores the earlier score and waiting episodes
   )
   expect(facts()).toEqual(before)
   expect((await summary()).waiting).toHaveLength(1)
+})
+
+test('an IMDb-only backup keeps its score for after disconnecting', async () => {
+  const { site, sync, run, ok, facts, forget } = useSimkl()
+  site.put({ ...harbor, rating: 10, ratedAt: '2026-10-04T12:00:00Z' })
+  await sync()
+  const connected = facts()
+  const file = upload({
+    shows: [
+      {
+        ...asBackup({ ...harbor, rating: 4, ratedAt: '2026-09-01T12:00:00Z' }),
+        show: { ids: { imdb: HARBOR } },
+      },
+    ],
+  })
+  for (const operation of [previewImport(file), file]) {
+    expect(await ok(run(operation))).toMatchObject({ shows: 0, episodes: 0 })
+    expect(facts()).toEqual(connected)
+  }
+  await forget()
+  expect(facts().ratings).toEqual([[HARBOR, 2, '2026-09-01']])
+  expect(facts().episodes).toEqual(connected.episodes)
+})
+
+test('two separately scored anime parts still contribute to the show', async () => {
+  const { site, sync, run, ok, facts, withTitan } = useSimkl()
+  await withTitan()
+  site.put(titan)
+  await sync()
+  const first = asBackup({
+    ...titan,
+    simkl: 694485,
+    ids: { mal: '35760' },
+    rating: 6,
+    episodes: [],
+  })
+  expect(await ok(run(upload({ anime: [first] })))).toMatchObject({
+    shows: 1,
+  })
+  expect(facts().ratings).toEqual([[TITAN, 4, '2026-08-10']])
 })
