@@ -1166,6 +1166,7 @@ describe('update', () => {
         backdrops: [
           { iso_639_1: null, file_path: '/fundo.jpg', vote_average: 5 },
         ],
+        logos: [{ iso_639_1: 'en', file_path: '/nome.png', vote_average: 5 }],
       },
       alternative_titles: {
         titles: [{ iso_3166_1: 'BR', title }],
@@ -1310,6 +1311,7 @@ describe('update', () => {
       { id: expect.stringMatching(/^tmdb-person-\d+$/), name: 'Mali Finn' },
     ])
     expect(details!.backdrop).toBe('https://image.tmdb.org/t/p/w1280/fundo.jpg')
+    expect(details!.logo).toBe('https://image.tmdb.org/t/p/w500/nome.png')
     expect(details!.ageRating).toBe('16')
     expect(details!.ageRatingSource).toBe('TMDB')
   })

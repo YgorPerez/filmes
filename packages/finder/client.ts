@@ -21,6 +21,7 @@ import type { TitleCard } from './title-card.ts'
 import type { NewsHeadline } from './news-headlines.ts'
 import type { CrewSection } from './full-crew.ts'
 import type {
+  Filmography,
   SimilarThemeRow,
   TitleAction,
   TitleActionDone,
@@ -651,6 +652,8 @@ export function downloadReceiver(
 }
 
 export function finderClient(request: Request) {
+  /** The trailers asked for since the app opened, by profile and title. */
+  const trailers = new Map<string, Promise<string | undefined>>()
   async function tasteView(
     person: string,
     change?: { target: string; action: TasteChange },
@@ -1360,6 +1363,23 @@ export function finderClient(request: Request) {
       }
       return titles
     },
+    /** The trailer of the card she rests on (#4004), asked once while the app
+     * is open; none also when the server refuses it or does not answer. */
+    cardTrailer(person: string, film: string) {
+      const key = person + ' ' + film
+      const known = trailers.get(key)
+      if (known) return known
+      const body = { person, film, part: 'trailer' }
+      const asked = request('titulo', body).then(
+        (answer) =>
+          (answer as { trailer?: string | null }).trailer ?? undefined,
+        // The still stays. Why it failed is the server's to log, and a
+        // connection that is out shows in the pages she asks for.
+        () => undefined,
+      )
+      trailers.set(key, asked)
+      return asked
+    },
     /** The reviews from Trakt (#3833), read when she opens the section. */
     async outsideReviews(person: string, film: string) {
       const body = { person, film, part: 'outside' }
@@ -1377,6 +1397,26 @@ export function finderClient(request: Request) {
         news?: readonly NewsHeadline[]
       }
       return news
+    },
+    async filmography(
+      person: string,
+      film: string,
+      credit: string,
+      offset: number,
+      attendees?: readonly string[],
+      roleFilter?: string,
+    ) {
+      const { filmography } = (await request('titulo', {
+        person,
+        film,
+        part: 'filmography',
+        ...(roleFilter && { roleFilter }),
+        credit,
+        offset,
+        ...(attendees && attendees.length > 1 && { attendees }),
+      })) as { filmography?: Filmography }
+      if (!filmography) throw new Error('Invalid filmography response')
+      return filmography
     },
     /** Everyone who worked on it (#3814), read once she opens the list:
      * under `titulo`, as the Parecidos. */

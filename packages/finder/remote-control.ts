@@ -1,3 +1,4 @@
+import { resolutionLabel } from './source-details.ts'
 import type {
   liveController,
   Playback,
@@ -59,14 +60,14 @@ export function remoteKeys(
 
 type Remote = ReturnType<typeof liveController>
 
-/** Voz, Legenda and Fonte of what plays, each with its choices, in the
+/** Voz, Legenda, Qualidade and Fonte of what plays, each with its choices, in the
  * player's words; none while the next episode counts down. */
 export function playbackLists(state: Playback, remote: Remote) {
   if (state.countdown !== undefined) return []
   const list = (
-    icon: 'voice' | 'subtitles' | 'source',
+    icon: 'quality' | 'voice' | 'subtitles' | 'source',
     label: string,
-    type: 'audio' | 'subtitles' | 'source',
+    type: 'quality' | 'audio' | 'subtitles' | 'source',
     values: readonly number[] = [],
     names: readonly string[] = [],
     selected?: number,
@@ -99,6 +100,14 @@ export function playbackLists(state: Playback, remote: Remote) {
       subtitles.length > 0 ? [0, ...subtitles] : [],
       ['', ...subtitleNames],
       state.selectedSubtitles,
+    ),
+    list(
+      'quality',
+      'Qualidade',
+      'quality',
+      state.qualities,
+      state.qualities?.map(resolutionLabel),
+      state.quality,
     ),
     list(
       'source',

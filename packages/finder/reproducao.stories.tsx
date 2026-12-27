@@ -1,8 +1,10 @@
 import { useState } from 'react'
 import type { AccountPage } from './administration'
+import { LanguageOrder } from './language-order'
 import { Manage } from './manage'
 import type { ProfileSection } from './profile-sections'
 import { ScreenFrame } from './story-screen'
+import { onTv } from './story-press'
 import { framed, phone, tv } from './story-rooms'
 import { ACCOUNT, ORIGIN } from './story-you'
 import { SAMPLE_CUE } from './subtitle-appearance'
@@ -64,8 +66,8 @@ type Play = {
 let saves: (typeof ANA.playback)[] = []
 
 /** The Conta that answers: it keeps each choice, after `wait` ms. */
-function account(wait = 0) {
-  let kept = ANA
+function account(wait = 0, look: Partial<typeof ANA.playback> = {}) {
+  let kept = { ...ANA, playback: { ...ANA.playback, ...look } }
   saves = []
   return async (command: Record<string, unknown>) => {
     await new Promise((done) => setTimeout(done, wait))
@@ -83,12 +85,14 @@ function Page({
   section,
   television,
   wait,
+  look,
 }: {
   section: ProfileSection
   television: boolean
   wait: number
+  look?: Partial<typeof ANA.playback>
 }) {
-  const [send] = useState(() => account(wait))
+  const [send] = useState(() => account(wait, look))
   return (
     <Manage
       account={{ ...ACCOUNT, authorizeProfile: async () => 'approved' }}
@@ -108,12 +112,17 @@ function Page({
   )
 }
 
-const page = (section: ProfileSection, television: boolean, wait = 0) => ({
+const page = (
+  section: ProfileSection,
+  television: boolean,
+  wait = 0,
+  look?: Partial<typeof ANA.playback>,
+) => ({
   ...(television ? tv : phone),
   render: () => (
     // A TV's code page stands alone; the phone's settings are pages of Você.
     <ScreenFrame television={television} tab={television ? undefined : 'you'}>
-      <Page section={section} television={television} wait={wait} />
+      <Page section={section} television={television} wait={wait} look={look} />
     </ScreenFrame>
   ),
   play: async ({ canvas, userEvent }: Play) => {
@@ -173,6 +182,59 @@ const ordered = (television: boolean) => {
 
 export const PhoneLanguages = ordered(false)
 export const TVLanguages = ordered(true)
+
+function FourLanguages() {
+  const [list, setList] = useState(['original', 'pt-BR', 'en', 'de'])
+  return (
+    <LanguageOrder
+      title="Idiomas do áudio, em ordem"
+      add="Adicionar idioma de áudio"
+      options={[
+        ['original', 'Áudio original'],
+        ['pt-BR', 'Português (Brasil)'],
+        ['en', 'Inglês'],
+        ['de', 'Alemão'],
+      ]}
+      list={list}
+      change={setList}
+    />
+  )
+}
+
+/** "Subir" twice in a row (#3936): the remote is sent to the language on every
+ * move, as Android drops the focus of a row that changes place. */
+export const TVUpTwice = {
+  ...tv,
+  render: () => <FourLanguages />,
+  play: async ({ canvasElement, userEvent }: Play) => {
+    const sent: string[] = []
+    const views = HTMLElement.prototype as { requestTVFocus?: () => void }
+    const asked = views.requestTVFocus
+    views.requestTVFocus = function (this: HTMLElement) {
+      sent.push(this.getAttribute('aria-label') ?? '')
+    }
+    const upTwice = async () => {
+      const up = async () => {
+        await userEvent.click(
+          canvasElement.querySelector('[aria-label="Subir Alemão"]')!,
+        )
+        await settled(50)
+      }
+      await up()
+      const first = sent.length
+      await up()
+      expect(
+        'the remote back on Alemão at each move, not ' + sent.join(),
+        first > 0 &&
+          sent.length > first &&
+          sent.every((name) => name === 'Subir Alemão'),
+      )
+    }
+    await onTv(upTwice).finally(() => {
+      views.requestTVFocus = asked
+    })
+  },
+}
 export const PhoneProfile = page('profile', false)
 export const TVProfile = page('profile', true)
 
@@ -349,3 +411,39 @@ const customized = (television: boolean) => {
 
 export const PhoneCustomize = customized(false)
 export const TVCustomize = customized(true)
+
+/** The largest line at the greatest height stays whole inside the preview, on
+ * the page and in Personalizar (#3936). */
+const highest = (television: boolean) => {
+  const reproducao = page('playback', television, 0, {
+    subtitleScale: 200,
+    subtitlePosition: '80%',
+  })
+  return {
+    ...reproducao,
+    play: async (play: Play) => {
+      await reproducao.play(play)
+      const inside = (what: string, root: Element) => {
+        const picture = root.querySelector('[role=img][aria-label^="Prévia"]')!
+        const { top, bottom } = picture.getBoundingClientRect()
+        const lines = [...picture.querySelectorAll('*')].filter(
+          (node) => node.textContent === SAMPLE_CUE && !node.children.length,
+        )
+        expect(
+          what,
+          lines.length > 0 &&
+            lines.every((node) => {
+              const drawn = node.getBoundingClientRect()
+              return drawn.top >= top - 1 && drawn.bottom <= bottom + 1
+            }),
+        )
+      }
+      inside('the line inside the page’s preview', play.canvasElement)
+      await play.userEvent.click(play.canvas.getByText('Personalizar'))
+      inside('the line inside Personalizar’s preview', customize()!)
+    },
+  }
+}
+
+export const PhoneHighest = highest(false)
+export const TVHighest = highest(true)

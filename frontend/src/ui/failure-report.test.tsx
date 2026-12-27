@@ -576,6 +576,7 @@ it('a stall is reported at once, with the link read, and once for the file', asy
     const { player } = open()
     await act(() => player().play(0))
     const { video, state } = await screen(player)
+    await act(async () => player().recovered())
     video.load = () => {}
     Object.defineProperties(video, {
       paused: { value: false },
@@ -614,6 +615,7 @@ it('a film that stops to load and goes on is reported once she leaves it, and th
     const { player } = open()
     await act(() => player().play(0))
     const { video, state } = await screen(player)
+    await act(async () => player().recovered())
     Object.defineProperties(video, {
       paused: { value: false },
       buffered: { value: { length: 0 } },
@@ -664,6 +666,7 @@ it('a stop as long as a stall, while another file opens, is a pause: no stall is
     const { player } = open()
     await act(() => player().play(0))
     const { video, state } = await screen(player)
+    await act(async () => player().recovered())
     Object.defineProperties(video, {
       paused: { value: false },
       buffered: { value: { length: 0 } },
@@ -827,4 +830,77 @@ it('nothing her own file does becomes a step or a report', async () => {
   expect(
     steps.filter((s) => ['seek', 'link'].includes(s.step as string)),
   ).toEqual([])
+})
+
+it('emits playback/slow_start once when first frame takes over 8 s, with took, file and steps', async () => {
+  using _ = reporting()
+  let now = 1000
+  vi.spyOn(performance, 'now').mockImplementation(() => now)
+  const { player } = open()
+  await act(() => player().play(0))
+  now += 9_500
+  await act(async () => player().recovered())
+  // A second recovered() or leaving later does not emit again.
+  now += 5_000
+  await act(async () => player().recovered())
+  cleanup()
+  await settled()
+  expect(codes()).toEqual(['slow_start'])
+  expect((posted[0] as Sent).report).toMatchObject({
+    operation: 'playback',
+    code: 'slow_start',
+    took: 9500,
+    file: { id: 'a'.repeat(64), name: 'Mare.Baixa.a.1080p.mkv' },
+  })
+  expect((posted[0] as Sent).report.steps.length).toBeGreaterThan(0)
+})
+
+it('emits playback/slow_start when she leaves after waiting over 8 s without a first frame', async () => {
+  using _ = reporting()
+  let now = 1000
+  vi.spyOn(performance, 'now').mockImplementation(() => now)
+  const { player } = open()
+  await act(() => player().play(0))
+  now += 11_200
+  cleanup()
+  await settled()
+  expect(codes()).toEqual(['slow_start'])
+  expect((posted[0] as Sent).report).toMatchObject({
+    operation: 'playback',
+    code: 'slow_start',
+    took: 11_200,
+    file: { id: 'a'.repeat(64) },
+  })
+})
+
+it('does not emit playback/slow_start when first frame or abandon is within 8 s, or after a terminal error', async () => {
+  using _ = reporting()
+  let now = 1000
+  vi.spyOn(performance, 'now').mockImplementation(() => now)
+
+  // Fast first frame (exactly 8,000 ms) -> silent.
+  const fast = open()
+  await act(() => fast.player().play(0))
+  now += 8_000
+  await act(async () => fast.player().recovered())
+  await settled()
+  expect(codes()).toEqual([])
+  cleanup()
+
+  // Fast abandon (5,000 ms) -> silent.
+  const leftFast = open()
+  await act(() => leftFast.player().play(0))
+  now += 5_000
+  cleanup()
+  await settled()
+  expect(codes()).toEqual([])
+
+  // Terminal error before 8,000 ms, then left after > 8,000 ms -> only no_source, no slow_start.
+  resolver = () => Response.json({ error: 'no_source' }, { status: 404 })
+  const errored = open()
+  await act(() => errored.player().play(0))
+  now += 10_000
+  cleanup()
+  await settled()
+  expect(codes()).toEqual(['no_source'])
 })

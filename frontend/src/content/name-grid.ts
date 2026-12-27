@@ -98,9 +98,4 @@ export function nameTitles(
 
 /** The posters the page brings with it, of its first titles; the grid asks
  * for the others as it nears them. */
-const FIRST_POSTERS = 12
-
-export const firstTitleIds = (page: NamePage): readonly string[] =>
-  nameTitles(page)
-    .slice(0, FIRST_POSTERS)
-    .map((film) => film.id)
+export const FIRST_POSTERS = 12

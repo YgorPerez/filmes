@@ -330,6 +330,16 @@ function fichaOf(details: FilmDetails): FichaRow[] {
           details.crew[role],
         ),
         details.crew[role],
+      ).map((r) =>
+        details.crew[role].some((member) => member.id)
+          ? {
+              ...r,
+              credits: details.crew[role].map(({ id, name }) => ({
+                name,
+                ...(id && { id }),
+              })),
+            }
+          : r,
       ),
     ),
     ...facetRow('studio', FILM_DETAILS.studios, details.studios),
@@ -395,6 +405,7 @@ export function catalogDetails(details: FilmDetails) {
   return present({
     ageRating: ageRatingOf(details),
     backdrop: details.backdrop,
+    logo: details.logo,
     ficha: fichaOf(details),
     cast: details.cast.map((member) =>
       present({

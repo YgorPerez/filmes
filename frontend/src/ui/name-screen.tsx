@@ -22,16 +22,9 @@ import { CHOICE_PATH } from '#/content/choice-form'
 import { kindsHeld } from '@filmes/engine/title-word'
 import { NONE_OF_KINDS } from '@filmes/finder/kind-choices'
 import type { NameSearch } from '#/content/name-search'
-import {
-  inOrder,
-  nameHref,
-  nameTitles,
-  rolesOn,
-  toggleRole,
-  withKinds,
-} from '#/content/name-grid'
+import { inOrder, nameHref, nameTitles, withKinds } from '#/content/name-grid'
 import { EmptyState } from './ds/notice'
-import { NAME_PAGE } from './name-words'
+import { NAME_PAGE, nameWeights, roleChoices } from './name-words'
 import { useTitleBack } from './title-back'
 import { PageHeader } from './ds/page-header'
 import { AppLink, Button } from './ds/button'
@@ -348,13 +341,7 @@ function NamePageViewerPart({
   page: NamePage
   viewer: NamePageViewer
 }) {
-  const weights = viewer.links.flatMap(({ role, factor }) => {
-    const rated =
-      page.roles
-        .find((r) => r.role === role)
-        ?.films.filter((f) => f.viewer?.rating != null).length ?? 0
-    return rated === 0 ? [] : [NAME_PAGE.weightLine(role, rated, factor)]
-  })
+  const weights = nameWeights(page)
   if (viewer.statements.length === 0 && weights.length === 0) return null
   return (
     <section
@@ -389,21 +376,6 @@ function NamePageViewerPart({
       ))}
     </section>
   )
-}
-
-/** The roles as filters over the grid; none when the name has only one. */
-const roleChoices = (
-  page: NamePage,
-  search: NameSearch,
-): ExploreChoice<NameSearch>[] => {
-  if (page.roles.length < 2) return []
-  const on = new Set(rolesOn(search))
-  return page.roles.map(({ role }) => ({
-    key: role,
-    label: NAME_PAGE.roles[role],
-    on: on.has(role),
-    next: toggleRole(search, role),
-  }))
 }
 
 /** The orders, in Explorar's words, the default one first. */

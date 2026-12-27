@@ -139,8 +139,9 @@ const personOf = (pt: unknown, en: unknown): TmdbPerson => {
 //     extras-<id>                  GET /movie/<id>?language=pt-BR&append_to_response=credits,
 //                                  release_dates,images,alternative_titles,keywords,
 //                                  recommendations&include_image_language=pt,null,en, for
-//                                  the Ficha técnica's cast photos, BR certification and
-//                                  backdrop (#563), the dates of every country (#3812) and the similarity data of recent
+//                                  the Ficha técnica's cast photos, BR certification,
+//                                  backdrop (#563) and logo (#3959), the dates of every
+//                                  country (#3812) and the similarity data of recent
 //                                  films (#1403: keywords, recommendations, collection),
 //                                  with the id the /find gave; an entry cached before
 //                                  #1403, with no `keywords`, is asked again
@@ -169,11 +170,13 @@ const personOf = (pt: unknown, en: unknown): TmdbPerson => {
 //     classificacao-tv-<id>        GET /tv/<id>/content_ratings, for the `child` Restrição
 //     extras-tv-<id>               GET /tv/<id>?language=pt-BR&append_to_response=credits,images,
 //                                  aggregate_credits&include_image_language=pt,null,en, for the
-//                                  Ficha técnica's cast photos and backdrop (#3178), crew and
-//                                  studios (#3813); `credits` is the cast of the latest season,
-//                                  `aggregate_credits` the crew of them all; its `seasons` say
-//                                  how TMDB splits the show (#3397); the Ficha asks again an
-//                                  entry cached before #3813, with no `aggregate_credits`
+//                                  Ficha técnica's cast photos, backdrop (#3178) and logo
+//                                  (#3959), crew and studios (#3813); `credits` is the cast of
+//                                  the latest season, `aggregate_credits` the crew of them all;
+//                                  its `seasons` say how TMDB splits the show (#3397); the Ficha
+//                                  asks again an entry cached before #3813, with no
+//                                  `aggregate_credits`, and its dates are read again each day for
+//                                  a show someone follows (#3961)
 //     temporadas-tv-<id>           GET /tv/<id>?language=pt-BR&append_to_response=external_ids, a
 //                                  week, for the new seasons of the Lançamentos (#4085)
 //     temporadas-novas-*           GET /discover/tv by `air_date`, the shows that may have one
@@ -221,6 +224,7 @@ export const TMDB_ATTRIBUTION = {
 const URL = 'https://api.themoviedb.org/3'
 const IMAGES = 'https://image.tmdb.org/t/p/w185'
 const BACKDROPS = 'https://image.tmdb.org/t/p/w1280'
+const LOGOS = 'https://image.tmdb.org/t/p/w500'
 const YOUTUBE = 'https://www.youtube.com/watch?v='
 
 const SEARCH: SourceProfile = {
@@ -845,6 +849,8 @@ export interface Extras {
   readonly releases: ReadonlyArray<CountryRelease>
   /** The backdrop's URL, at w1280. */
   readonly backdrop: string | null
+  /** The URL of its title as the film draws it, at w500 (#3959). */
+  readonly logo: string | null
   readonly alternativeTitlesBr: ReadonlyArray<string>
   readonly keywords: ReadonlyArray<TmdbKeyword>
   /** The recommended films' TMDB ids, in TMDB's order. */
@@ -852,6 +858,9 @@ export interface Extras {
   /** `belongs_to_collection`. */
   readonly collection: TmdbCollection | null
 }
+
+/** A title's wide pictures. */
+type TitleArt = Pick<Extras, 'backdrop' | 'logo'>
 
 /** One dated release of a film in a country. */
 export interface CountryRelease {
@@ -939,6 +948,8 @@ const EXTRAS_CAST = 10
 export const RELEASE_TYPES: ReadonlyArray<number> = [3, 4, 5, 1, 2, 6]
 /** The backdrop's languages, the first preferred. */
 const BACKDROP_LANGUAGES = [null, 'pt', 'en']
+/** The logo's; one in no language may be in any. */
+const LOGO_LANGUAGES = ['pt', 'en']
 
 const isBr = (entry: unknown) => field(entry, 'iso_3166_1') === 'BR'
 const orNull = (value: unknown) => (truthy(value) ? String(value) : null)
@@ -1042,11 +1053,15 @@ const certificationOf = (body: unknown): ClassIndRating | null => {
   return null
 }
 
-const backdropOf = (body: unknown): string | null => {
-  const backdrops = list(field(field(body, 'images'), 'backdrops'))
-  for (const language of BACKDROP_LANGUAGES) {
+/** The path of the best voted image, in the first of `languages` that has
+ * one. */
+const bestImage = (
+  images: ReadonlyArray<unknown>,
+  languages: ReadonlyArray<string | null>,
+): string | null => {
+  for (const language of languages) {
     let best: unknown
-    for (const image of backdrops)
+    for (const image of images)
       if (
         (field(image, 'iso_639_1') ?? null) === language &&
         truthy(field(image, 'file_path')) &&
@@ -1055,10 +1070,30 @@ const backdropOf = (body: unknown): string | null => {
             Number(field(best, 'vote_average')))
       )
         best = image
-    if (best !== undefined)
-      return `${BACKDROPS}${String(field(best, 'file_path'))}`
+    if (best !== undefined) return String(field(best, 'file_path'))
   }
   return null
+}
+
+const backdropOf = (body: unknown): string | null => {
+  const path = bestImage(
+    list(field(field(body, 'images'), 'backdrops')),
+    BACKDROP_LANGUAGES,
+  )
+  return path === null ? null : `${BACKDROPS}${path}`
+}
+
+/** `null` too for an answer kept without the list. Portugal's is left out:
+ * a film often has another title there. TMDB draws an SVG as a PNG when
+ * asked for one, and Android reads no SVG. */
+const logoOf = (body: unknown): string | null => {
+  const path = bestImage(
+    list(field(field(body, 'images'), 'logos')).filter(
+      (logo) => field(logo, 'iso_3166_1') !== 'PT',
+    ),
+    LOGO_LANGUAGES,
+  )
+  return path === null ? null : `${LOGOS}${path.replace(/\.svg$/, '.png')}`
 }
 
 const extrasOf = (
@@ -1077,6 +1112,7 @@ const extrasOf = (
     certificationBr: certificationOf(body),
     releases: countryReleases(field(field(body, 'release_dates'), 'results')),
     backdrop: backdropOf(body),
+    logo: logoOf(body),
     alternativeTitlesBr: list(
       field(field(body, 'alternative_titles'), 'titles'),
     )
@@ -1327,8 +1363,8 @@ const staleExtrasIn = (cache: SourceCache['Service'], tconst: string) =>
     return cached !== undefined && !isCurrentExtras(cached)
   })
 
-/** The backdrop of each show whose extras the cache holds (#3178). */
-const showBackdropsIn = (
+/** The kept extras of each show among `tconsts`; never asks TMDB. */
+const showExtrasIn = (
   cache: SourceCache['Service'],
   tconsts: ReadonlyArray<string>,
 ) =>
@@ -1345,13 +1381,29 @@ const showBackdropsIn = (
         : []
     })
     const extras = yield* read(shows.map((show) => show.key))
-    return new Map(
-      shows.flatMap(({ tconst, key }) => {
-        const backdrop = backdropOf(extras.get(key)?.body)
-        return backdrop === null ? [] : [[tconst, backdrop] as const]
-      }),
-    )
+    return shows.flatMap(({ tconst, key }) => {
+      const answer = extras.get(key)
+      return answer === undefined ? [] : [[tconst, answer] as const]
+    })
   })
+
+/** The pictures of each show whose extras the cache holds (#3178). */
+const showArtIn = (
+  cache: SourceCache['Service'],
+  tconsts: ReadonlyArray<string>,
+) =>
+  Effect.map(
+    showExtrasIn(cache, tconsts),
+    (kept) =>
+      new Map(
+        kept.flatMap(([tconst, { body }]) => {
+          const art = { backdrop: backdropOf(body), logo: logoOf(body) }
+          return art.backdrop === null && art.logo === null
+            ? []
+            : [[tconst, art] as const]
+        }),
+      ),
+  )
 
 export interface EpisodeDetails {
   readonly synopsisLanguage?: 'pt' | 'en'
@@ -1384,6 +1436,51 @@ const seasonSizesOf = (
     .toSorted(([a], [b]) => a - b)
   return sizes.length === 0 ? undefined : new Map(sizes)
 }
+
+/** An episode with the day it airs, as TMDB dates it. */
+interface AiringEpisode {
+  readonly season: number
+  readonly number: number
+  readonly day: string
+}
+
+/** The dates of a Série de TV (#3961), without the specials. */
+export interface Airings {
+  /** The day TMDB gave them. */
+  readonly fetchedOn: string
+  readonly premieres: ReadonlyArray<{
+    readonly season: number
+    readonly day: string
+  }>
+  /** The last one to air and the next, where TMDB dates them. */
+  readonly episodes: ReadonlyArray<AiringEpisode>
+}
+
+const airingsOf = ({ body, fetchedOn }: CachedAnswer): Airings => {
+  const datedRow = (row: unknown) => {
+    const season = Number(field(row, 'season_number'))
+    const day = jsonText(field(row, 'air_date'))
+    return season > 0 && DATE.test(day) ? [{ season, day }] : []
+  }
+  return {
+    fetchedOn,
+    premieres: list(field(body, 'seasons')).flatMap(datedRow),
+    episodes: [
+      field(body, 'last_episode_to_air'),
+      field(body, 'next_episode_to_air'),
+    ].flatMap((row) =>
+      datedRow(row).map((at) => ({
+        ...at,
+        number: Number(field(row, 'episode_number')),
+      })),
+    ),
+  }
+}
+
+/** How many days the dates of a show serve before they are read again: one
+ * that is over may still come back. */
+const airingDays = ({ body }: CachedAnswer) =>
+  ['Ended', 'Canceled'].includes(jsonText(field(body, 'status'))) ? 7 : 1
 
 /** An Episódio as TMDB lists it for an added show, by TMDB's number. */
 export interface TmdbEpisode {
@@ -1776,11 +1873,21 @@ export class Tmdb extends Context.Service<
       readonly imdb: string | null
       readonly wikidata: string
     }) => Effect.Effect<number | undefined, SourceError, Run>
-    /** The backdrop of each Série de TV whose extras are cached; never asks
+    /** The pictures of each Série de TV whose extras are cached; never asks
      * TMDB nor creates the cache. */
-    readonly cachedShowBackdrops: (
+    readonly cachedShowArt: (
       tconsts: ReadonlyArray<string>,
-    ) => Effect.Effect<ReadonlyMap<string, string>, SourceError, Run>
+    ) => Effect.Effect<ReadonlyMap<string, TitleArt>, SourceError, Run>
+    /** Reads the show's extras again when their dates are not of today
+     * (#3961). The kept ones stay when TMDB does not answer. */
+    readonly refreshAirings: (
+      tconst: string,
+    ) => Effect.Effect<void, SourceError, Run>
+    /** The dates of each Série de TV whose extras are cached; never asks
+     * TMDB nor creates the cache. */
+    readonly cachedAirings: (
+      tconsts: ReadonlyArray<string>,
+    ) => Effect.Effect<ReadonlyMap<string, Airings>, SourceError, Run>
     /** Of `tconsts`, the ones a cached answer says TMDB does not know; never
      * asks TMDB nor creates the cache. */
     readonly cachedUnknown: (
@@ -2508,6 +2615,25 @@ export class Tmdb extends Context.Service<
             )
             return null
           }),
+        cachedShowArt: (tconsts) => showArtIn(cache, tconsts),
+        refreshAirings: (tconst) =>
+          Effect.gen(function* () {
+            const { today } = yield* Run
+            const found = foundOf(yield* find(tconst))
+            const id = idOf(found)
+            if (found?.path !== '/tv' || id === undefined) return
+            yield* ask(
+              ...showExtrasRequest(id),
+              1,
+              (kept) => today < addDays(kept.fetchedOn, airingDays(kept)),
+            )
+          }),
+        cachedAirings: (tconsts) =>
+          Effect.map(
+            showExtrasIn(cache, tconsts),
+            (kept) =>
+              new Map(kept.map(([id, answer]) => [id, airingsOf(answer)])),
+          ),
         joiningShowExtras: (tmdbId) =>
           Effect.gen(function* () {
             const extras = extrasOf(tmdbId, yield* showSheet(tmdbId))
@@ -2542,7 +2668,6 @@ export class Tmdb extends Context.Service<
             const id = foundPersonId(body)
             return id === undefined ? undefined : Number(id)
           }),
-        cachedShowBackdrops: (tconsts) => showBackdropsIn(cache, tconsts),
         cachedUnknown: (tconsts) =>
           Effect.gen(function* () {
             const { today } = yield* Run

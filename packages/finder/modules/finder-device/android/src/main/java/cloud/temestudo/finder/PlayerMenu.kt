@@ -65,7 +65,6 @@ internal object PlayerOptions {
         "picture" to "Imagem",
         "download" to "Baixar",
         "float" to "Janela flutuante",
-        "cast" to "Transmitir",
         "tv" to "Ver na TV",
         "guide" to "Finder na sua TV",
         "connect" to "Conectar celular",
@@ -88,7 +87,7 @@ internal object PlayerOptions {
 /**
  * The rows of Opções, in the shared order: Velocidade, Imagem, then the rows that act at once,
  * Baixar on a phone ([download], #2973), Ver na TV there too ([tv], #3768) or, with no TV open, the [guide] of them (#4027), Conectar celular
- * ([connect]) and Controles conectados ([remote]) on a TV, the way out of the player and Relatar problema. Transmitir ([cast], #4030) leads to Chrome, since the app itself does not cast. A row this viewing cannot
+ * ([connect]) and Controles conectados ([remote]) on a TV, the way out of the player and Relatar problema. A row this viewing cannot
  * offer is left out, such as [float] on a phone without the floating window. Qualidade and Fonte are the bar's (#3653).
  */
 internal fun optionRows(
@@ -101,15 +100,13 @@ internal fun optionRows(
     download: MenuRow? = null,
     report: (() -> Unit)? = null,
     tv: (() -> Unit)? = null,
-    guide: (() -> Unit)? = null,
-    cast: (() -> Unit)? = null
+    guide: (() -> Unit)? = null
 ): List<MenuRow> {
     val rows = mapOf(
         "speed" to MenuRow(PlayerOptions.label("speed"), R.drawable.player_speed, speed.chosen(), list = speed),
         "picture" to picture?.let { MenuRow(it.title, R.drawable.player_picture, it.chosen(), list = it) },
         "download" to download,
         "float" to float?.let { MenuRow(PlayerOptions.label("float"), R.drawable.player_float, act = it) },
-        "cast" to cast?.let { MenuRow(PlayerOptions.label("cast"), R.drawable.player_cast, act = it) },
         "tv" to tv?.let { MenuRow(PlayerOptions.label("tv"), R.drawable.player_tv, act = it) },
         "guide" to guide?.let { MenuRow(PlayerOptions.label("guide"), R.drawable.player_tv, act = it) },
         "connect" to connect?.let { MenuRow(PlayerOptions.label("connect"), R.drawable.player_connect, act = it) },

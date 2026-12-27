@@ -239,6 +239,9 @@ let cursorKey: Uint8Array | undefined
 /** What the TV does in Amigos as the profile it shows. */
 const TV_ACTIONS = [
   'seguir',
+  'curtir',
+  'comentar',
+  'comentario-apagar',
   'bloquear',
   'convite-criar',
   'convite-cancelar',

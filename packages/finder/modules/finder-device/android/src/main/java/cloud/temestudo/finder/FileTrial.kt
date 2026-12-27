@@ -62,6 +62,9 @@ internal class FileTrial(
     /** It opened no further in its time. */
     class Stuck : Exception()
 
+    /** The file opens, but cannot take over at the current position. */
+    class CannotResume : Exception()
+
     /** The file is ready, for a player that starts at [at], or with none where the film was last. */
     class Ready(val tracks: Tracks, val at: Long?)
 
@@ -80,6 +83,10 @@ internal class FileTrial(
         player.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
                 if (state != Player.STATE_READY || over) return
+                // READY can mean the start of an unindexed stream. Even hurry() must not
+                // hand that file to the player and replace the saved position with zero.
+                if (!player.isCurrentMediaItemSeekable || player.duration <= 0)
+                    return end(Result.failure(CannotResume()))
                 val first = !waiting
                 opened = true
                 if (first) tookMs = SystemClock.elapsedRealtime() - sentAt
@@ -132,7 +139,6 @@ internal class FileTrial(
     private fun join(first: Boolean = false) {
         if (over || !waiting) return
         val place = film() ?: return finish(null)
-        if (!player.isCurrentMediaItemSeekable) return finish(null)
         if (!place.moving) return if (!toWhole && aim == place.at) finish(aim) else send(place.at, whole = false)
         // No whole picture is near: it was sent to where the film is, and goes from there.
         if (!toWhole) return finish(null)

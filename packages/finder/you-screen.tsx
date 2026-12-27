@@ -4,6 +4,7 @@ import { Linking, View } from 'react-native'
 import { YouMenu } from './about-screen'
 import { PinPrompt, ProfileAvatar } from './access'
 import { button } from './app-buttons'
+import { PairedFriends } from './tv-social'
 import { device, pages, client, account, accountOf } from './app-device'
 import {
   type Menu,
@@ -252,6 +253,10 @@ const YouSettingsPage = memo(function YouSettingsPage({
               }),
           }),
         ...(device.television && {
+          ...(home.id &&
+            shelf && {
+              account: () => profileSettings(from('account'), 'profile'),
+            }),
           site: () => setScreen({ kind: 'site', menu: from('site') }),
         }),
       }}
@@ -282,6 +287,17 @@ export const PersonalPage = memo(function PersonalPage({
 }: Pages['personal'] & {
   screen: Extract<Screen, { kind: 'you' | 'friends' }>
 }) {
+  if (device.television && screen.kind === 'friends' && screen.route)
+    return (
+      <PairedFriends
+        key={screen.back.chooser.person}
+        client={client}
+        person={screen.back.chooser.person}
+        initial={screen.route}
+        back={back}
+        openTitle={(id) => openTitleFrom(screen, id)}
+      />
+    )
   // Sua Conta is always of who signed in on this phone.
   const person =
     screen.kind === 'friends'

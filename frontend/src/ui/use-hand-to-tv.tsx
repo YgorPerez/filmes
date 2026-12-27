@@ -2,6 +2,7 @@
 // open TVs while Opções is open, and the film stops here, under a question or
 // a wait, until a TV has it (`handing.ts`).
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { RemoteTv } from '@filmes/finder/remote-link'
 import { useCastDevice } from './cast-device'
 import { castReceiver } from './cast-sender'
 import { HandDialog } from './hand-to-tv'
@@ -47,7 +48,10 @@ export function useCastToTv(given: Handing) {
 
 function useHanding(given: Handing, begin?: Begin) {
   const { household, person } = given.tv?.viewer ?? {}
-  const [offered, setOffered] = useState<Offered>()
+  const [{ offered, tvs }, setOffer] = useState<Pick<ToTv, 'offered' | 'tvs'>>({
+    offered: undefined,
+    tvs: undefined,
+  })
   const [shown, setShown] = useState<Shown>()
   const latest = useRef(given)
   useEffect(() => {
@@ -68,7 +72,7 @@ function useHanding(given: Handing, begin?: Begin) {
           { household, person },
           {
             now: () => latest.current,
-            offer: setOffered,
+            offer: (offered, tvs) => setOffer({ offered, tvs }),
             show: setShown,
           },
         )
@@ -81,13 +85,14 @@ function useHanding(given: Handing, begin?: Begin) {
       current.current?.rest()
     }
   }, [household, person, begin])
-  const start = useCallback((close: () => void) => {
-    void current.current?.start()
+  const start = useCallback((close: () => void, selected?: string) => {
+    void current.current?.start(selected)
     close()
   }, [])
   return {
     look,
     offered,
+    tvs,
     start,
     dialog: shown && (
       <HandDialog
@@ -101,7 +106,8 @@ function useHanding(given: Handing, begin?: Begin) {
 /** What Opções has of it. */
 export type ToTv = {
   look: () => (() => void) | undefined
+  tvs: readonly RemoteTv[] | undefined
   offered: Offered
-  start: (close: () => void) => void
+  start: (close: () => void, selected?: string) => void
 }
 export type OwnCast = Omit<ToTv, 'offered'> & { own: boolean; offered: boolean }

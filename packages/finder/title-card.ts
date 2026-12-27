@@ -77,6 +77,7 @@ export type CardProgress = {
   episode?: {
     code: string
     episode?: string
+    title?: string
     airDate?: string
     today?: string
   } | null

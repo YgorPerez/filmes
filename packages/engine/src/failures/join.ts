@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
-import { SLOW, type FailureReport } from './fields.ts'
+import { LOW_FPS, SLOW, type FailureReport } from './fields.ts'
 import type { FailureLack } from './words.ts'
 
 // Equal Relatórios de falha are one Falha (#2927). What makes them equal is technical and nothing else: never the
@@ -32,8 +32,8 @@ export interface FailureSignature {
   readonly button?: string | undefined
   /** Our innermost line in the stack, as its file and function (#2929). */
   readonly at?: string | undefined
-  /** Only of a slow screen (#3167), which has no line in the code: its route,
-   * with the parameters' names. */
+  /** Only of a slow screen (#3167) or low-FPS screen (#4420), which has no
+   * line in the code: its route, with the parameters' names. */
   readonly route?: string | undefined
 }
 
@@ -62,7 +62,8 @@ const signatureOf = (report: FailureReport): FailureSignature => ({
   engine: report.device?.engine,
   button: report.button && report.code === REPORTED ? randomUUID() : undefined,
   at: placeOf(report),
-  route: report.code === SLOW ? report.route : undefined,
+  route:
+    report.code === SLOW || report.code === LOW_FPS ? report.route : undefined,
 })
 
 /** Whether `version` came after `than`, both of the same `client`. The site's

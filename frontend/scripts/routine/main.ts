@@ -21,7 +21,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
-import { join } from 'node:path'
+import { join, posix } from 'node:path'
 import { parseEnv } from 'node:util'
 import type { KeptReport } from '@filmes/engine'
 import { failureReportOf } from '@filmes/engine/failure-fields'
@@ -71,6 +71,15 @@ function numberOf(id: unknown) {
   return Number(id)
 }
 
+/** Codes the hourly routine records as not_repeated for the Owner to read. */
+function skipLacking(code: string) {
+  if (code.startsWith('missed_')) return ['file'] as const
+  // Slow playback starts and UI frame drops stay for the Owner to read (#4420).
+  if (code === 'slow_start') return ['network'] as const
+  if (code === 'low_fps') return ['device'] as const
+  return undefined
+}
+
 /** The Falha as a job of its own, or where it was left with no report. */
 async function take(world: World, failure: number): Promise<Job | string> {
   const { exit, out } = await world.failures('failure', String(failure))
@@ -95,9 +104,8 @@ async function take(world: World, failure: number): Promise<Job | string> {
     if (said.exit !== 0) throw new Error(`failures state: exit ${said.exit}`)
     return 'over'
   }
-  // Nothing broke: no file of the title is what she asked for. The Falha
-  // still counts them, for the Owner to read.
-  if (code.startsWith('missed_')) return notRepeated(world, failure, ['file'])
+  const skipped = skipLacking(code)
+  if (skipped !== undefined) return notRepeated(world, failure, skipped)
   // A stranger may add to a Falha of someone's: hers is the one read.
   const known = reports.find(
     (kept) => kept.account !== null || client === 'server',
@@ -263,8 +271,9 @@ const ownFolder = (folder: string) => join(folder, 'own')
 
 /** The unit files. The timer is written, and never enabled here. */
 export function units(folder: string) {
-  const script = join(
-    ownFolder(folder),
+  const script = posix.join(
+    folder,
+    'own',
     'frontend',
     'scripts',
     'routine',

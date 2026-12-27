@@ -174,6 +174,7 @@ void test('Explore is kept while writes and a next history page go through', asy
   await pages.request('conta', { op: 'ler', path: 'listas' })
   await pages.request('episodios', { person: 'ana', show: 'tt2' })
   await pages.request('titulo', { person: 'ana', film: 'tt3' })
+  await pages.request('titulo', { person: 'ana', film: 'tt3', part: 'trailer' })
   // Not the Guardian's headlines (#3850): nobody may keep them for a day.
   await pages.request('titulo', { person: 'ana', film: 'tt3', part: 'news' })
   // Nor the reviews from Trakt (#3833).
@@ -823,4 +824,45 @@ void test('a Para ver asked for before a change does not come back after it (#36
   finish('old')
   await before
   assert.equal(await pages.request('para-ver', { person }), 'new')
+})
+
+void test('a child joining the chooser cannot reuse solo filmography posters', async () => {
+  const store = memoryStore()
+  const pages = savedPages(
+    async (_, body) => ({
+      filmography: {
+        name: 'Marina',
+        titles: body?.attendees ? [] : [{ id: 'tt18' }],
+        size: 12,
+        total: body?.attendees ? 0 : 1,
+      },
+    }),
+    store,
+  )
+  const client = finderClient(pages.request)
+  assert.equal((await client.filmography('bruno', 'tt1', 'Q1', 0)).total, 1)
+  assert.equal(
+    (await client.filmography('bruno', 'tt1', 'Q1', 0, ['bruno', 'teo'])).total,
+    0,
+  )
+  assert.equal(
+    [...store.pages.keys()].filter((key) => pageOf(key, 'teo')).length,
+    1,
+  )
+})
+
+void test('a new group limit applies even to a just opened filmography', async () => {
+  let total = 1
+  const pages = savedPages(
+    async () => ({
+      filmography: { name: 'Marina', titles: [], size: 12, total },
+    }),
+    memoryStore(),
+  )
+  const client = finderClient(pages.request)
+  const read = () =>
+    client.filmography('bruno', 'tt1', 'Q1', 0, ['bruno', 'teo'])
+  assert.equal((await read()).total, 1)
+  total = 0
+  assert.equal((await read()).total, 0)
 })
