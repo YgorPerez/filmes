@@ -2,7 +2,13 @@ import black from '../../frontend/src/ui/fixture-posters/black.svg?url'
 import white from '../../frontend/src/ui/fixture-posters/white.svg?url'
 import { useEffect, useState, type ComponentProps } from 'react'
 import type { CardMarks } from './card-marks'
-import { AccessibilityInfo, DeviceEventEmitter, Text, View } from 'react-native'
+import {
+  AccessibilityInfo,
+  DeviceEventEmitter,
+  Image,
+  Text,
+  View,
+} from 'react-native'
 import { Choice } from './access'
 import type { Screen, ShelfScreen } from './app-screens'
 import { Catalog } from './cinema'
@@ -1413,6 +1419,53 @@ export const TVMany = {
   ...tv,
   render: () => <Inicio television shelf={MANY} />,
   play: onlyCardsNear,
+}
+
+const pictureAt = (index: number) => `${white}#${index}`
+
+/** The pictures of the titles beside the open card are on their way before she
+ * steps to them (#4275), each asked for once. */
+export const TVFetchesAhead = {
+  ...tv,
+  render: () => (
+    <Inicio
+      television
+      shelf={{
+        ...MANY,
+        home: {
+          shelves: MANY.home!.shelves.map((row) => ({
+            ...row,
+            films: row.films.map((film, index) => ({
+              ...film,
+              backdrop: pictureAt(index),
+            })),
+          })),
+        },
+      }}
+    />
+  ),
+  play: async ({ canvasElement }: Room) => {
+    const fetch = Image.prefetch
+    const asked: string[] = []
+    Object.assign(Image, {
+      prefetch: (picture: string) => {
+        asked.push(picture)
+        return Promise.resolve(true)
+      },
+    })
+    try {
+      await comes('No card', () => cardAt(canvasElement, 0, 8))
+      cardAt(canvasElement, 0, 6)!.focus()
+      await comes('Nothing on its way', () => asked.length >= 3)
+      cardAt(canvasElement, 0, 7)!.focus()
+      await comes('The next one is not', () => asked.includes(pictureAt(9)))
+    } finally {
+      Object.assign(Image, { prefetch: fetch })
+    }
+    for (const index of [5, 7, 8, 9])
+      if (asked.filter((picture) => picture === pictureAt(index)).length !== 1)
+        throw new Error(`Title ${index} was not asked for once`)
+  },
 }
 
 /** The hero alone: the first of Para você changed, and nothing half seen. */

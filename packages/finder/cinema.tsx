@@ -72,7 +72,7 @@ import { Text as Words } from './ui/text'
 import { SectionTitle } from './page-parts'
 import { Hero } from './home-hero'
 import { timeLeft } from './title-facts'
-import { WideCard, WideWords } from './wide-card'
+import { fetchAhead, WideCard, WideWords } from './wide-card'
 import { SLIDE_CURVE, SLIDE_MS } from './shelf-slide'
 import { useStill } from './use-still'
 import { CardTrailer } from './card-trailer'
@@ -1119,7 +1119,15 @@ function ShelfTrack({
                   if (node) nodes.current.set(item.id, node)
                   else nodes.current.delete(item.id)
                 }}
-                opened={bringToSpot}
+                opened={(index) => {
+                  bringToSpot(index)
+                  // Most steps go on to the right.
+                  fetchAhead([
+                    films[index + 1],
+                    films[index + 2],
+                    films[index - 1],
+                  ])
+                }}
                 before={before}
                 still={still}
                 hold={hold}

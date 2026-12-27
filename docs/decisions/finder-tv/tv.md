@@ -97,6 +97,7 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
   - O movimento leva 250 ms. Num toque a menos de 250 ms do anterior, os pôsteres não deslizam.
   - Vindo de outra fileira, a imagem larga aparece por cima do pôster do próprio título ou, se já tinha sido carregada, na hora.
   - Uma imagem que ainda vem espera até 250 ms sobre a anterior, e depois disso aparece quando chega.
+  - Quando um cartão abre, o app já baixa a imagem larga dos dois títulos seguintes e do anterior, para o próximo não ficar escuro enquanto ela não chega. Elas ficam no armazenamento do aparelho, sem ocupar a memória. Com a seta segurada, não baixa nada. Pedido do Dono de 2026-12-27 (#4275).
   - Nada saiu: medido no emulador, tirar a passagem da imagem não deixou os quadros mais leves (PERF.md).
 - **O trailer do Início da TV toca dentro do cartão em foco.** Depois de 1,5 segundo com o controle parado no cartão, o trailer toca sem som no lugar da imagem, com o título legível por cima. Ele para em outro cartão, no menu e quando o player abre. "Parar trailer" e "Ver trailer" continuam na folha do cartão, e quem pede menos movimento fica com a imagem. Decisão do Dono de 2026-12-26 (#3956, spec #3954). Muda o #3481 só no menu, onde o tempo não conta mais. O celular, o site e a página do título não mudam. Do agente:
   - De volta do menu, o tempo conta de novo desde o começo.

@@ -21,3 +21,7 @@ export function Image(props: NativeImageProps) {
     !!source.uri?.startsWith('http')
   return <NativeImage fadeDuration={remote ? arrival : 0} {...props} />
 }
+
+export function prefetchPicture(uri: string) {
+  return NativeImage.prefetch(uri)
+}

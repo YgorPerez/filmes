@@ -351,3 +351,6 @@ export function Image(props: ComponentProps<typeof WebImage>) {
     />
   )
 }
+
+Image.prefetch = (picture: string): Promise<boolean> =>
+  WebImage.prefetch(picture)
