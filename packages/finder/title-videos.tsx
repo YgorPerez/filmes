@@ -4,9 +4,9 @@
 // trailer comes with the page; the other videos, and all the stills, are asked
 // for once the section is near.
 import { use, useState } from 'react'
-import { Linking, Text, useWindowDimensions, View } from 'react-native'
-import { reportFailure } from './failure-report'
+import { Text, useWindowDimensions, View } from 'react-native'
 import { Image } from './image'
+import { openOutside } from './open-outside'
 import {
   NO_STILL_WIDTH,
   titleVideos,
@@ -19,7 +19,6 @@ import {
 import { useColors } from './palette'
 import { PlayGlyph } from './play-action'
 import { PreviewCard, PreviewSection } from './preview-section'
-import { toast } from './toast'
 import { TvVideoPlayer } from './tv-video-player'
 import { VideoStills } from './video-stills'
 
@@ -89,10 +88,7 @@ export function TitleVideos({
 }
 
 const openInYouTube = ({ link }: PageVideo) =>
-  void Linking.openURL(link).catch((error: unknown) => {
-    toast('Não foi possível abrir o vídeo.')
-    reportFailure({ operation: 'action', error })
-  })
+  openOutside(link, 'Não foi possível abrir o vídeo.')
 
 /** The focus ring's room around a card. */
 const RING = 6

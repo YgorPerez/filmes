@@ -25,9 +25,7 @@ const meta = {
   parameters: { axe: true },
   args: { code: 'BR', size: 'row' },
   render: ({ size }) => (
-    <ul
-      className={`grid gap-4 p-4 text-body-m ${size === 'card' ? 'grid-cols-2' : 'grid-cols-1 sm:grid-cols-2'}`}
-    >
+    <ul className="grid grid-cols-1 gap-4 p-4 text-body-m sm:grid-cols-2">
       {COUNTRIES.map(([code, name]) => (
         <li
           key={code}
@@ -72,9 +70,6 @@ export const Light: Story = { decorators: [light] }
 
 /** In a grid, over the name. */
 export const Tiles: Story = { args: { size: 'tile' }, decorators: [dark] }
-
-/** As wide as a card. */
-export const Cards: Story = { args: { size: 'card' }, decorators: [light] }
 
 /** A flag that does not load leaves the code: here, a country the set does
  * not have. */

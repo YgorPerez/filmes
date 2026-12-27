@@ -1,4 +1,5 @@
-// What a sheet of a title's page on the phone reads as it opens (#3814).
+// What a sheet of a title's page, or a person's page, reads as it opens (#3814,
+// #4525), on the phone and the TV.
 import { useEffect, useState, type ReactNode } from 'react'
 import { Text, View } from 'react-native'
 import { Choice, label } from './access'

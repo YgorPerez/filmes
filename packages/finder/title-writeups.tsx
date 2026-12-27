@@ -7,6 +7,7 @@ import { personColors } from '@filmes/engine/person-colors'
 import { useEffect, useEffectEvent, useState, type ComponentProps } from 'react'
 import { Text, View } from 'react-native'
 import { Choice, label, link, ProfileAvatar } from './access'
+import { readFailed } from './failure-report'
 import { READING, ReadingRow } from './page-parts'
 import type { PersonalClient } from './personal'
 import { PreviewSection, PreviewSheet } from './preview-section'
@@ -46,14 +47,17 @@ export function useTitleWriteups(
   const { cursor, ...shown } = shownWriteups(first, read)
   const more = () => {
     setStatus('busy')
-    account.titleWriteups(id, cursor).then(
-      (page) => {
-        setRead(withPage(first, shown.items, page))
-        setStatus('idle')
-      },
-      // The request reports why; here she asks again.
-      () => setStatus('failed'),
-    )
+    account
+      .titleWriteups(id, cursor)
+      .catch(readFailed)
+      .then(
+        (page) => {
+          setRead(withPage(first, shown.items, page))
+          setStatus('idle')
+        },
+        // `readFailed` said why; here she asks again.
+        () => setStatus('failed'),
+      )
   }
   return {
     ...shown,

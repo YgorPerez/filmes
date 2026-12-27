@@ -15,15 +15,13 @@ import type {
   NameFilm,
 } from '@filmes/engine'
 import { readFailed } from '@filmes/finder/failure-report'
-import { SORT_LABELS } from '@filmes/finder/filter-options'
-import type { ExploreChoice } from '@filmes/finder/explore-chrome'
 import type { SeenMark } from '@filmes/finder/title-card'
 import { CHOICE_PATH } from '#/content/choice-form'
 import { kindsHeld } from '@filmes/engine/title-word'
 import { NONE_OF_KINDS } from '@filmes/finder/kind-choices'
-import { ORDERED_FROM } from '@filmes/finder/name-page'
+import { orderChips, ORDERED_FROM } from '@filmes/finder/name-page'
 import type { NameSearch } from '@filmes/finder/name-search'
-import { inOrder, nameHref, nameTitles, withKinds } from '#/content/name-grid'
+import { nameHref, nameTitles, withKinds } from '#/content/name-grid'
 import { EmptyState } from './ds/notice'
 import {
   bornLine,
@@ -373,15 +371,6 @@ function NamePageViewerPart({
   )
 }
 
-/** The orders, in Explorar's words, the default one first. */
-const orderChoices = (search: NameSearch): ExploreChoice<NameSearch>[] =>
-  (['ano', 'votos'] as const).map((order) => ({
-    key: order,
-    label: SORT_LABELS[order],
-    on: order === (search.ordem ?? 'ano'),
-    next: inOrder(search, order),
-  }))
-
 /** The titles in one grid, under how many they are, their order and the
  * filters. */
 function NameTitles({
@@ -405,7 +394,7 @@ function NameTitles({
           {NAME_PAGE.count(titles.length)}
         </h2>
         {all.length >= ORDERED_FROM && (
-          <DisplayButton choices={orderChoices(search)} {...link} />
+          <DisplayButton choices={orderChips(search)} {...link} />
         )}
       </div>
       <KindRow

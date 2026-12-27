@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { View } from 'react-native'
 import { receiveFailures } from './failure-report'
+import { OTHER_VIDEOS } from './other-videos'
 import { find, settles, type Play } from './story-press'
 import { MANY_VIDEOS } from './story-other-videos'
 import { hardwareBack } from './story-react-native'
@@ -21,8 +22,10 @@ export default {
 const TITLE = 'O Farol de Areia'
 const TRAILER = `${TITLE}, Trailer`
 
-function Videos() {
-  const [client] = useState(() => ({ otherVideos: async () => MANY_VIDEOS }))
+type Load = () => Promise<typeof MANY_VIDEOS>
+
+function Videos({ load = async () => MANY_VIDEOS }: { load?: Load }) {
+  const [client] = useState(() => ({ otherVideos: load }))
   return (
     <View style={{ padding: 48 }}>
       <TitleVideos
@@ -101,6 +104,21 @@ export const Fileira = {
     for (const guide of document.querySelectorAll('[data-guides="true"]'))
       if (!guide.querySelector('[role=button]'))
         throw new Error('A guide with nothing to focus')
+  },
+}
+
+/** The trailer comes with the page: it plays though the others failed. */
+export const OutrosFalharam = {
+  ...story,
+  render: () => (
+    <Videos load={() => Promise.reject(new TypeError('offline'))} />
+  ),
+  play: async (play: Play) => {
+    await find('[role=button]', 'Tentar de novo')
+    if (!document.body.textContent.includes(OTHER_VIDEOS.othersFailed))
+      throw new Error('It does not say that the others failed')
+    if (reports.length !== 1) throw new Error(`${reports.length} reports`)
+    await back(await opened(play, TRAILER))
   },
 }
 

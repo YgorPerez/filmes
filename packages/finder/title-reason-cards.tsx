@@ -4,7 +4,7 @@
 // reason. React Native has no grid: the row counts its own columns.
 import { type ComponentProps, use, useRef, useState } from 'react'
 import { Platform, ScrollView, Text, View } from 'react-native'
-import { Choice, label } from './access'
+import { Choice } from './access'
 import { Icon } from './app-icon'
 import { cn } from './cn'
 import { Image } from './image'
@@ -12,6 +12,7 @@ import type { ViewNode } from './native-refs'
 import { READING, ReadingRow } from './page-parts'
 import { useColors } from './palette'
 import { ReasonImages } from './reason-images'
+import { SheetHeader } from './sheet-header'
 import {
   REASONS,
   drawnPicture,
@@ -219,17 +220,11 @@ function ReasonCard({
       </Choice>
       <Dialog open={open} onOpenChange={turn}>
         <DialogContent side={television ? 'center' : 'bottom'}>
-          <View className="flex-row items-center justify-between gap-4 px-5 pt-4 pb-2">
-            <Text
-              accessibilityRole="header"
-              className="shrink text-title-m text-fg"
-            >
-              {REASONS.whole}
-            </Text>
-            <Choice quiet preferred={television} onPress={() => turn(false)}>
-              <Text className={label}>{REASONS.close}</Text>
-            </Choice>
-          </View>
+          <SheetHeader
+            title={REASONS.whole}
+            close={() => turn(false)}
+            television={television}
+          />
           <Whole line={line} drawn={drawn} television={television} />
         </DialogContent>
       </Dialog>

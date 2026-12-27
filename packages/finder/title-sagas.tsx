@@ -70,13 +70,12 @@ export function TitleSagas({
           <Chips sagas={sagas} chosen={saga} choose={choose} />
         )
       }
+      sheetTitle={saga.name}
       sheet={(all) => (
-        <>
-          {sagas.length > 1 && (
-            <Text className="text-title-s text-fg">{saga.name}</Text>
-          )}
+        // Right on the last poster of a row stays there.
+        <TVFocusGuideView trapFocusRight>
           <Grid films={all} card={card} television={television} open={open} />
-        </>
+        </TVFocusGuideView>
       )}
     >
       {(all) =>

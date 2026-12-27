@@ -92,6 +92,7 @@ const sagas = async ({ canvas, canvasElement, userEvent }: Play) => {
   await settles(() => check(asked(sheet()) > 0, 'No poster in the grid'))
   check(asked(sheet()) < 41, 'The grid asked for every poster')
   check(sheet().textContent.includes('Universo das Ilhas do Norte'), 'No name')
+  check(!sheet().textContent.includes('Sagas e coleções'), 'Two titles')
   const last = [...sheet().querySelectorAll('[aria-label]')].at(-1)!
   last.scrollIntoView()
   await settles(() =>

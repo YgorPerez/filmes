@@ -20,19 +20,14 @@ import {
   type ReactNode,
   type Ref,
 } from 'react'
-import {
-  ScrollView,
-  Text,
-  TVFocusGuideView,
-  useWindowDimensions,
-  View,
-} from 'react-native'
+import { ScrollView, Text, TVFocusGuideView, View } from 'react-native'
 import { Choice, FillsCell, label, link } from './access'
 import { readFailed } from './failure-report'
 import { PartNotOpened } from './not-opened'
 import type { FocusGuide, ScrollNode, ViewNode } from './native-refs'
 import { ReadingRow, SectionTitle } from './page-parts'
 import { PREVIEW, type PreviewWords } from './preview-words'
+import { SheetHeader } from './sheet-header'
 import { Dialog, DialogContent } from './ui/dialog'
 import { pageFrame } from './page-frame'
 import { PageSeen } from './page-seen'
@@ -42,7 +37,7 @@ import { useNearEnd } from './use-near-end'
 import { useViewport } from './viewport-root'
 
 /** The size of the section's cards, focus ring and all, in dp. A card's words
- * must fit in it at any font size (`useTextCard`). */
+ * must fit in it at any font size. */
 type CardSize = { readonly width: number; readonly height: number }
 
 type Kept = {
@@ -132,6 +127,7 @@ export function PreviewSection<T extends readonly unknown[]>({
   start = 0,
   rail = '',
   sheet,
+  sheetTitle,
   above,
   below,
   children,
@@ -152,6 +148,8 @@ export function PreviewSection<T extends readonly unknown[]>({
   rail?: string
   /** The whole list, in the sheet of "Ver tudo"; without it, no button. */
   sheet?: (list: T) => ReactNode
+  /** What the sheet is called, when it is not the section's title. */
+  sheetTitle?: string
   /** Over the rail and under it: chips, a warning, what a card opens in
    * place. Drawn before the list too, so that it can hold its own room. */
   above?: (list: T | undefined) => ReactNode
@@ -255,7 +253,7 @@ export function PreviewSection<T extends readonly unknown[]>({
       {below?.(list)}
       {list && sheet && (
         <PreviewSheet
-          title={words.title}
+          title={sheetTitle ?? words.title}
           open={open && seen}
           close={() => setOpen(false)}
           television={television}
@@ -287,14 +285,7 @@ export const PreviewSheet = ({
       className={television ? 'max-w-4xl' : undefined}
     >
       <PageFrameContext value={null}>
-        <View className="flex-row items-center justify-between gap-4 px-5 pt-4 pb-2">
-          <View className="shrink">
-            <SectionTitle>{title}</SectionTitle>
-          </View>
-          <Choice quiet preferred={television} onPress={close}>
-            <Text className={label}>{PREVIEW.close}</Text>
-          </Choice>
-        </View>
+        <SheetHeader title={title} close={close} television={television} />
         <SheetScroll>{children}</SheetScroll>
       </PageFrameContext>
     </DialogContent>
@@ -496,28 +487,4 @@ export function PreviewCard({
       )}
     </View>
   )
-}
-
-/** The plain card's look: a name over a line about it. */
-export const TextCard = ({
-  name,
-  detail,
-}: {
-  name: string
-  detail: string
-}) => (
-  <View className="grow justify-between gap-1 rounded-md border border-line bg-raised p-3">
-    <Text numberOfLines={2} className="text-title-s text-fg">
-      {name}
-    </Text>
-    <Text numberOfLines={2} className="text-caption text-fg-2">
-      {detail}
-    </Text>
-  </View>
-)
-
-/** Its size, with the two lines of each at her phone's font size. */
-export function useTextCard(): CardSize {
-  const { fontScale } = useWindowDimensions()
-  return { width: 188, height: 40 + 84 * fontScale }
 }

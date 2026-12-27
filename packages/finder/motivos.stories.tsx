@@ -1,3 +1,4 @@
+import { PREVIEW } from './preview-words'
 import { ReasonImages } from './reason-images'
 import { framed, phone, tv } from './story-rooms'
 import { ScreenFrame } from './story-screen'
@@ -189,7 +190,7 @@ const opensWhole = async ({ canvas, userEvent }: Play) => {
   const sheet = await shown(() => dialogWith(REASONS.whole))
   if (!sheet.textContent.includes(LONG.text)) throw new Error('Still cut')
   const close = [...sheet.querySelectorAll('[role=button]')].find(
-    (button) => button.textContent === REASONS.close,
+    (button) => button.textContent === PREVIEW.close,
   )
   await userEvent.click(close!)
   await shown(() => !dialogWith(REASONS.whole))

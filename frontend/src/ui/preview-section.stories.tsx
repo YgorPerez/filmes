@@ -4,7 +4,7 @@ import { type ReactNode, useState } from 'react'
 import { expect, fn, mocked, screen, waitFor, within } from 'storybook/test'
 import { Button } from './ds/button'
 import { dark } from './ds/theme-decorators'
-import { PreviewCard, PreviewSection, TextCard } from './preview-section'
+import { PreviewCard, PreviewSection } from './preview-section'
 
 // The frame of a long section of a title's page (#4517): the rail, "Ver tudo" and its sheet. It asks for its list near
 // the screen, and stays as tall as it was whether the list comes or fails.
@@ -16,6 +16,25 @@ export default {
 } satisfies Meta
 
 type Story = StoryObj<{ ask: () => Promise<readonly string[]> }>
+
+const CARD = { width: 'w-44', height: 'h-28' }
+
+const TextCard = ({ name, detail }: { name: string; detail: string }) => (
+  <div className="flex size-full flex-col justify-between rounded-md border border-line bg-raised p-3">
+    <p className="text-title-s">{name}</p>
+    <p className="text-caption text-fg-2">{detail}</p>
+  </div>
+)
+
+/** The browser has said where `node` is: by then it has told the section, which asked before. */
+const looked = (node: Element) =>
+  new Promise<void>((resolve) => {
+    const observer = new IntersectionObserver(() => {
+      observer.disconnect()
+      resolve()
+    })
+    observer.observe(node)
+  })
 
 const PLACES = Array.from({ length: 12 }, (_, n) => `Lugar ${n + 1}`)
 
@@ -39,6 +58,7 @@ function Section({
           title: 'Lugares',
           failed: 'Não deu para carregar os lugares.',
         }}
+        card={CARD}
         query={queryOptions({ queryKey: ['lugares', key], queryFn: ask })}
         sheet={(places) => <p>{places.join(', ')}</p>}
       >
@@ -129,7 +149,7 @@ export const FarAway: Story = {
     </Section>
   ),
   play: async ({ args, canvas }) => {
-    await new Promise((resolve) => setTimeout(resolve, 200))
+    await looked(canvas.getByText('Depois da seção'))
     await expect(args.ask).not.toHaveBeenCalled()
     canvas.getByText('Depois da seção').scrollIntoView()
     await canvas.findByText('Lugar 1')
@@ -151,6 +171,7 @@ function Sagas() {
     <PreviewSection
       id="sagas"
       words={{ title: 'Sagas' }}
+      card={CARD}
       query={{ queryKey: ['sagas', saga], initialData: places }}
       start={here}
       rail={saga}
@@ -192,8 +213,10 @@ export const OpensAtACard: Story = {
         return expect(here.left >= left && here.left < right).toBe(true)
       })
     await inSight()
-    // Embla is there now, and it is still in sight.
-    await new Promise((resolve) => setTimeout(resolve, 300))
+    // Only Embla lights this arrow: it is there now, and the card still in sight.
+    await waitFor(() =>
+      expect(canvas.getByRole('button', { name: 'Anteriores' })).toBeEnabled(),
+    )
     await inSight()
     await userEvent.click(canvas.getByRole('button', { name: 'Trilogia' }))
     await inSight()

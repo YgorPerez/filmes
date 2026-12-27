@@ -14,7 +14,7 @@ const meta = {
   title: 'Title page/Sagas',
   component: FilmSagas,
   decorators: [dark],
-  args: { sagas: SAGAS_OF_FAROL },
+  args: { film: 'tt9000101', sagas: SAGAS_OF_FAROL },
   parameters: { axe: true },
 } satisfies Meta<typeof FilmSagas>
 export default meta

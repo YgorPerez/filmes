@@ -41,6 +41,7 @@ import type { ScrollNode, ViewNode } from './native-refs'
 import { PageSeen } from './page-seen'
 import { PersonName, PersonPortrait } from './person-portrait'
 import { ReadBody } from './read-body'
+import { SheetHeader } from './sheet-header'
 import type { CreditVisit } from './title-page'
 import { Dialog, DialogContent } from './ui/dialog'
 import { PageFrameContext } from './use-landing'
@@ -140,22 +141,12 @@ export function FullCrew({
           }
         >
           <PageFrameContext value={null}>
-            <View className="flex-row items-center justify-between gap-4 px-4 pt-4 pb-2">
-              <Text
-                accessibilityRole="header"
-                className="shrink text-title-m text-fg"
-              >
-                {FULL_CREW.title}
-              </Text>
-              <Choice
-                quiet
-                preferred={television}
-                onPress={() => setOpen(false)}
-              >
-                <Text className={label}>{FULL_CREW.close}</Text>
-              </Choice>
-            </View>
-            <View className="shrink px-4 pb-4">
+            <SheetHeader
+              title={FULL_CREW.title}
+              close={() => setOpen(false)}
+              television={television}
+            />
+            <View className="shrink px-5 pb-5">
               <ReadBody failed={FULL_CREW.failed} read={read}>
                 {(sections) =>
                   sections.length === 0 ? (
@@ -374,15 +365,15 @@ function Departments({
   const places = useRef<number[]>([])
   useEffect(() => {
     const x = places.current[current]
-    if (x !== undefined) row.current?.scrollTo({ x: x - 16, animated: false })
+    if (x !== undefined) row.current?.scrollTo({ x: x - 20, animated: false })
   }, [current])
   const line = (
     <ScrollView
       ref={row}
       horizontal
       showsHorizontalScrollIndicator={false}
-      className="mx-[-16px]"
-      contentContainerClassName="gap-2 px-4 py-[3px]"
+      className="mx-[-20px]"
+      contentContainerClassName="gap-2 px-5 py-[3px]"
     >
       {sections.map(({ title }, at) => (
         <View

@@ -167,8 +167,7 @@ export const Failed: Story = {
     // Storybook clears the mocks before each story.
     fails.mockResolvedValue(null)
     await gone(play)
-    await new Promise((resolve) => setTimeout(resolve, 200))
-    await expect(fails.mock.calls.length).toBeLessThan(2)
+    await expect(fails).toHaveBeenCalledOnce()
   },
 }
 
