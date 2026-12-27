@@ -355,6 +355,49 @@ test.each([
   },
 )
 
+test('a join without titles keeps the last map until a partial map links a title', async () => {
+  const { add, update, resolve, recordings } = useAnime()
+  add(TITAN, TITAN_SEASONS)
+  add(SPIRITED)
+  await update()
+  const tomorrow = { FILMES_HOJE: '2026-11-21' }
+  const list = join(recordings, 'anime/anime-lists.json')
+  const ids = { mal_id: 48583, kitsu_id: 123 }
+  writeFileSync(list, JSON.stringify([ids]))
+  writeFileSync(
+    join(recordings, 'anime/mappings.json'),
+    JSON.stringify({
+      ...meta,
+      'mal:48583': { 'tmdb_show:1429:s4': { '1-12': '17-28' } },
+    }),
+  )
+  expect(await update(tomorrow)).toMatchObject({
+    exitCode: 1,
+    output: {
+      error: {
+        code: 'source_unavailable',
+        message: 'mapa de anime: mappings e anime-lists sem vínculo com o IMDb',
+      },
+    },
+  })
+  expect(await update()).toMatchObject({
+    output: { fetchedOn: '2026-11-20', updated: false },
+  })
+  expect(await resolve({ site: 'mal', id: 48583, episode: 12 })).toEqual(
+    at(TITAN, 4, 28),
+  )
+
+  const film = { type: 'MOVIE', mal_id: 199, imdb_id: [SPIRITED] }
+  writeFileSync(list, JSON.stringify([ids, film]))
+  expect(await update(tomorrow)).toMatchObject({
+    output: { updated: true, fetchedOn: '2026-11-21', entries: 2 },
+  })
+  expect(await resolve({ site: 'mal', id: 199 })).toMatchObject({
+    status: 'resolved',
+    title: SPIRITED,
+  })
+})
+
 test('the credits name both sources and their licences', () => {
   const notice = (source: string) =>
     CREDITS.find((credit) => credit.source === source)?.notice
