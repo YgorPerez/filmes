@@ -23,7 +23,7 @@ import {
   languageBase,
   namesLanguage,
 } from '@filmes/finder/language-lists'
-import { castSources } from './cast-files'
+import { castSources, sameFile } from './cast-files'
 import { type Listing, titleSources } from './converted-sources'
 import type { TvKey } from './keys'
 import { Place } from './place'
@@ -640,10 +640,10 @@ export class Viewing {
     const options = this._options()
     if (options.report[kind] === value || !value) return
     const quality = kind === 'quality'
-    const choices = options.choices.filter(
-      ({ resolution, next }) =>
-        next !== options.report.source &&
-        (quality ? resolution : next) === value,
+    const choices = options.choices.filter((detail) =>
+      quality
+        ? detail.resolution === value && !sameFile(this._found!, detail)
+        : detail.next === value,
     )
     return this._switchFile(choices, quality ? value : undefined)
   }

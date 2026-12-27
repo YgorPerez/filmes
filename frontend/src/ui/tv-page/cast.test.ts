@@ -518,8 +518,8 @@ test.each([451, 404, 409, 503])(
   async (status) => {
     const { on, last, of } = chromecast({
       resolver: (body) => {
-        const ids = ['first', 'second', 'second', 'third']
-        if (body.from === 1) return status
+        const ids = ['first', 'first', 'second', 'second', 'third']
+        if (body.from === 2) return status
         return {
           ...listed(body),
           fileId: ids[Number(body.from)],
@@ -537,10 +537,10 @@ test.each([451, 404, 409, 503])(
     await settle()
     const blocked = status === 503
     expect(of('resolver').map((body) => body.from)).toEqual(
-      blocked ? [0, 1] : [0, 1, 3],
+      blocked ? [0, 2] : [0, 2, 4],
     )
     expect(last('state')).toMatchObject({
-      source: blocked ? 1 : 4,
+      source: blocked ? 1 : 5,
       position: title.position,
     })
   },
