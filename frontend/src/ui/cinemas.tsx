@@ -55,19 +55,16 @@ function ShowtimeLink({ showtime }: { showtime: Showtime }) {
   )
 }
 
-function FilmTimes({
-  inventory,
-  items,
-  blocks,
-  label,
-  missing,
-}: {
+type FilmTimesProps = {
   items: Showtime[]
   inventory: Inventory
   blocks: ReturnType<typeof filterShowtimes>['blocks']
   label: ReturnType<typeof useCinemaRadius>['label']
   missing: Map<Showtime, string[]>
-}) {
+}
+
+function FilmTimes(props: FilmTimesProps) {
+  const { items } = props
   const first = items[0]!
   const rooms = Map.groupBy(items, (item) =>
     JSON.stringify([
@@ -84,52 +81,57 @@ function FilmTimes({
   return (
     <article className="flex flex-col gap-3 rounded-md border border-line bg-raised p-4">
       <h3 className="text-title-m">{first.title}</h3>
-      {[...rooms].map(([key, times]) => {
-        const { day, cinema, room, features, preSale } = times[0]!
-        const block = blocks.get(times[0]!)
-        return (
-          <div
-            key={key}
-            className="flex flex-col gap-2 border-t border-line pt-3"
-          >
-            <p className="text-body-m font-bold">{label(cinema)}</p>
-            <p className="text-caption text-fg-2">
-              {[dateLabel(day), room, ...features, saleLabel(preSale)].join(
-                ' · ',
-              )}
-            </p>
-            <p className="text-caption text-fg-2">{ticketPrice(times[0]!)}</p>
-            {!!missing.get(times[0]!)?.length && (
-              <p className="text-caption">
-                Conferir: {missing.get(times[0]!)?.join(', ')}
-              </p>
-            )}
-            {times[0]!.seatMap === null && (
-              <p role="status" className="text-caption">
-                Não foi possível verificar os assentos. Confira no site de
-                venda.
-              </p>
-            )}
-            {block ? (
-              <Suspense fallback={null}>
-                <CinemaCheckout
-                  key={inventory.criteria}
-                  item={times[0]!}
-                  block={block}
-                  inventory={inventory}
-                />
-              </Suspense>
-            ) : (
-              <div className="flex flex-wrap gap-2">
-                {times.map((item) => (
-                  <ShowtimeLink key={item.id} showtime={item} />
-                ))}
-              </div>
-            )}
-          </div>
-        )
-      })}
+      {[...rooms].map(([key, times]) => (
+        <RoomTimes key={key} {...props} items={times} />
+      ))}
     </article>
+  )
+}
+
+function RoomTimes({
+  items: times,
+  blocks,
+  inventory,
+  label,
+  missing,
+}: FilmTimesProps) {
+  const item = times[0]!
+  const { day, cinema, room, features, preSale } = item
+  const block = blocks.get(item)
+  return (
+    <div className="flex flex-col gap-2 border-t border-line pt-3">
+      <p className="text-body-m font-bold">{label(cinema)}</p>
+      <p className="text-caption text-fg-2">
+        {[dateLabel(day), room, ...features, saleLabel(preSale)].join(' · ')}
+      </p>
+      <p className="text-caption text-fg-2">{ticketPrice(item)}</p>
+      {!!missing.get(item)?.length && (
+        <p className="text-caption">
+          Conferir: {missing.get(item)?.join(', ')}
+        </p>
+      )}
+      {item.seatMap === null && (
+        <p role="status" className="text-caption">
+          Não foi possível verificar os assentos. Confira no site de venda.
+        </p>
+      )}
+      {block ? (
+        <Suspense fallback={null}>
+          <CinemaCheckout
+            key={inventory.criteria}
+            item={item}
+            block={block}
+            inventory={inventory}
+          />
+        </Suspense>
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          {times.map((item) => (
+            <ShowtimeLink key={item.id} showtime={item} />
+          ))}
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -218,23 +220,19 @@ function matches(title: string | null, query: string) {
   return title !== null && fold(title).includes(query)
 }
 
-export function Cinemas({
-  refresh = async () => null,
-  initialTitle,
-  owner,
-  schedules,
-  location,
-}: {
+type CinemasProps = {
   refresh?: (id: string) => Promise<SeatMap | null>
   initialTitle?: string
   location?: LocationProvider
   owner: string
   schedules: CinemaSchedule[]
-}) {
-  const radius = useCinemaRadius(owner)
-  const [search, setSearch] = useState(initialTitle ?? '')
-  const [mode, setMode] = useState<boolean | null>(initialTitle ? false : null)
-  const filters = useShowtimeFilters(owner)
+}
+
+function useInventory(
+  schedules: CinemaSchedule[],
+  filters: ReturnType<typeof useShowtimeFilters>,
+  refresh: CinemasProps['refresh'] = async () => null,
+) {
   const [maps, setMaps] = useState(() => new Map<string, SeatMap | null>())
   const requests = useRef(new Map<string, Promise<SeatMap | null>>())
   const inventory = {
@@ -263,14 +261,30 @@ export function Cinemas({
       filters.seats.minimumRow,
     ]),
   }
+  const updated = schedules.map((schedule) => ({
+    ...schedule,
+    showtimes: schedule.showtimes.map((item) => {
+      const map = maps.get(showtimeKey(item))
+      return map === undefined ? item : { ...item, seatMap: map }
+    }),
+  }))
+  return { inventory, updated }
+}
+
+export function Cinemas({
+  refresh,
+  initialTitle,
+  owner,
+  schedules,
+  location,
+}: CinemasProps) {
+  const radius = useCinemaRadius(owner)
+  const [search, setSearch] = useState(initialTitle ?? '')
+  const [mode, setMode] = useState<boolean | null>(initialTitle ? false : null)
+  const filters = useShowtimeFilters(owner)
+  const { inventory, updated } = useInventory(schedules, filters, refresh)
   const { results, missing, excluded, blocks } = matchingFilms(
-    schedules.map((schedule) => ({
-      ...schedule,
-      showtimes: schedule.showtimes.map((item) => {
-        const map = maps.get(showtimeKey(item))
-        return map === undefined ? item : { ...item, seatMap: map }
-      }),
-    })),
+    updated,
     search,
     mode,
     filters,

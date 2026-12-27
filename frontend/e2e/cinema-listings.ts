@@ -1,40 +1,41 @@
+const film = (title: string, id: string | number, day = '2026-11-20') => ({
+  titulo: title,
+  emPreVenda: day === '2026-12-01',
+  salas: [
+    {
+      nome: 'Sala 4',
+      sessoes: [
+        {
+          id,
+          sessaoAtiva: true,
+          preco: 39.9,
+          tipos: [
+            ...(id === '108'
+              ? []
+              : [
+                  {
+                    nome: id === '109' ? 'Nacional' : 'Dublado',
+                    apelido: 'DUB',
+                  },
+                ]),
+            { nome: 'Normal', apelido: '2D' },
+            { nome: 'D-Box', apelido: 'D-BOX' },
+          ],
+          horario: { dataHora: day + 'T13:10:00-03:00' },
+          urlCompra:
+            'https://checkout.ingresso.com/?sessionId=' +
+            id +
+            '&partnership=home',
+        },
+      ],
+    },
+  ],
+})
+
 // Replay the two public mall listings in the built app without reaching a provider.
 async function offlineCinemaListing(input: string) {
   const url = new URL(input)
   if (url.hostname === 'moocaplaza.com.br') {
-    const film = (titulo: string, id: string | number, day = '2026-11-20') => ({
-      titulo,
-      emPreVenda: day === '2026-12-01',
-      salas: [
-        {
-          nome: 'Sala 4',
-          sessoes: [
-            {
-              id,
-              sessaoAtiva: true,
-              preco: 39.9,
-              tipos: [
-                ...(id === '108'
-                  ? []
-                  : [
-                      {
-                        nome: id === '109' ? 'Nacional' : 'Dublado',
-                        apelido: 'DUB',
-                      },
-                    ]),
-                { nome: 'Normal', apelido: '2D' },
-                { nome: 'D-Box', apelido: 'D-BOX' },
-              ],
-              horario: { dataHora: day + 'T13:10:00-03:00' },
-              urlCompra:
-                'https://checkout.ingresso.com/?sessionId=' +
-                id +
-                '&partnership=home',
-            },
-          ],
-        },
-      ],
-    })
     return Response.json({
       Sucesso: true,
       httpcode: 200,
