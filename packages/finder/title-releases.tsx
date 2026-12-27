@@ -3,10 +3,11 @@
 // says Brazil's alone, in the header (title-header.tsx).
 import { useCallback, useState } from 'react'
 import { Text, View } from 'react-native'
+import { CountryFlag } from './country-flag'
 import {
   RELEASES,
   releaseSections,
-  type ForeignRelease,
+  type FilmRelease,
   type ReleaseOrder,
 } from './release-dates'
 import { FoldRead } from './title-fold-read'
@@ -14,10 +15,7 @@ import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group'
 import { Text as Words } from './ui/text'
 
 export type ReleasesClient = {
-  foreignReleases(
-    person: string,
-    film: string,
-  ): Promise<readonly ForeignRelease[]>
+  foreignReleases(person: string, film: string): Promise<readonly FilmRelease[]>
 }
 
 export function ForeignReleases({
@@ -51,7 +49,7 @@ export function ForeignReleases({
   )
 }
 
-function Lists({ releases }: { releases: readonly ForeignRelease[] }) {
+function Lists({ releases }: { releases: readonly FilmRelease[] }) {
   const [order, setOrder] = useState<ReleaseOrder>('date')
   return (
     <>
@@ -76,13 +74,16 @@ function Lists({ releases }: { releases: readonly ForeignRelease[] }) {
               {title}
             </Text>
           )}
-          {rows.map(({ name, lines }) => (
+          {rows.map(({ code, name, lines }) => (
             <View
               key={name + lines[0]}
               accessible
               className="flex-row justify-between gap-4 border-b border-line py-2"
             >
-              <Text className="flex-1 text-body-m text-fg">{name}</Text>
+              <View className="flex-1 flex-row gap-2">
+                <CountryFlag code={code} />
+                <Text className="flex-1 text-body-m text-fg">{name}</Text>
+              </View>
               <View className="items-end">
                 {lines.map((line) => (
                   <Text key={line} className="text-body-m text-fg-2">

@@ -365,6 +365,12 @@ const DRAWN: Record<string, string> = {
   ),
 }
 
+/** A country's flag (#4516) is the site's file, which finder-assets.ts draws. */
+const packagedPicture = (uri: string) =>
+  uri.startsWith('asset:/country-')
+    ? uri.replace('asset:/country-', '/flags/').replace(/png$/, 'svg')
+    : (DRAWN[uri] ?? NOTHING)
+
 export function Image(props: ComponentProps<typeof WebImage>) {
   const { source } = props
   const packaged =
@@ -380,7 +386,7 @@ export function Image(props: ComponentProps<typeof WebImage>) {
       {...props}
       style={style}
       tintColor={props.tintColor ?? tintColor}
-      source={packaged ? { uri: DRAWN[source.uri!] ?? NOTHING } : source}
+      source={packaged ? { uri: packagedPicture(source.uri!) } : source}
     />
   )
 }

@@ -4,31 +4,58 @@ import type { OtherTitle } from './other-titles'
 
 const of = (
   title: string,
-  countries: readonly string[],
+  countries: readonly (readonly [code: string, country: string])[],
   language: string | null = null,
-): OtherTitle => ({ title, countries, language })
+): OtherTitle => ({
+  title,
+  countries: countries.map(([, country]) => country),
+  codes: countries.map(([code]) => code),
+  language,
+})
 
 export const MANY_TITLES: readonly OtherTitle[] = [
-  of('Der Sandleuchtturm', ['Alemanha', 'Áustria', 'Suíça'], 'de'),
+  of(
+    'Der Sandleuchtturm',
+    [
+      ['DE', 'Alemanha'],
+      ['AT', 'Áustria'],
+      ['CH', 'Suíça'],
+    ],
+    'de',
+  ),
   of('The Sand Lighthouse', [
-    'Austrália',
-    'Canadá',
-    'Estados Unidos',
-    'Irlanda',
-    'Mundial',
-    'Nova Zelândia',
-    'Reino Unido',
+    ['AU', 'Austrália'],
+    ['CA', 'Canadá'],
+    ['US', 'Estados Unidos'],
+    ['IE', 'Irlanda'],
+    ['XWW', 'Mundial'],
+    ['NZ', 'Nova Zelândia'],
+    ['GB', 'Reino Unido'],
   ]),
-  of('Пясъчният фар', ['Bulgária'], 'bg'),
-  of('沙之灯塔', ['China'], 'cmn'),
-  of('منارة الرمال (الجزء 1)', ['Egito', 'Emirados Árabes Unidos'], 'ar'),
+  of('Пясъчният фар', [['BG', 'Bulgária']], 'bg'),
+  of('沙之灯塔', [['CN', 'China']], 'cmn'),
+  of(
+    'منارة الرمال (الجزء 1)',
+    [
+      ['EG', 'Egito'],
+      ['AE', 'Emirados Árabes Unidos'],
+    ],
+    'ar',
+  ),
   of(
     'El faro de arena: la extraordinaria historia de los últimos guardianes de la costa',
-    ['Espanha'],
+    [['ES', 'Espanha']],
     'es',
   ),
-  of('מגדלור החול', ['Israel'], 'he'),
-  of('砂の灯台', ['Japão'], 'ja'),
-  of('Маяк из песка', ['Rússia', 'União Soviética'], 'ru'),
+  of('מגדלור החול', [['IL', 'Israel']], 'he'),
+  of('砂の灯台', [['JP', 'Japão']], 'ja'),
+  of(
+    'Маяк из песка',
+    [
+      ['RU', 'Rússia'],
+      ['SUHH', 'União Soviética'],
+    ],
+    'ru',
+  ),
   of('Zandvuurtoren', []),
 ]
