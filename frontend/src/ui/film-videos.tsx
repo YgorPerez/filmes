@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { PlayIcon } from './ds/icons'
 import { SECTION_IDS } from './film-sections'
 import { otherVideosQuery } from './other-videos-query'
-import { PreviewCard, PreviewSection, TEXT_CARD } from './preview-section'
+import { PreviewCard, PreviewSection } from './preview-section'
 import { PlayingVideo } from './trailer-player'
 
 // "Vídeos" (#3838), on the title's page: a rail of its videos besides the trailer. One plays at a time, under the rail,
@@ -18,7 +18,6 @@ export function FilmVideos({ film }: { film: string }) {
       id={SECTION_IDS.videos}
       words={OTHER_VIDEOS}
       query={otherVideosQuery(film)}
-      card={TEXT_CARD}
       below={(videos) =>
         videos
           ?.filter(({ link }) => link === playing)

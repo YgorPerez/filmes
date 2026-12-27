@@ -12,12 +12,7 @@ import { CountryFlag } from './ds/country-flag'
 import { Segmented } from './ds/segmented'
 import { releasesQuery } from './film-releases-query'
 import { SECTION_IDS } from './film-sections'
-import {
-  PreviewCard,
-  PreviewSection,
-  TEXT_CARD,
-  TextCard,
-} from './preview-section'
+import { PreviewCard, PreviewSection, TextCard } from './preview-section'
 
 // "Estreias em outros países" (#3812), on the film's page: a rail of the first ones, and in the sheet of "Ver tudo" all
 // of them by type of release and date, or by country. Brazil's are in the header (`film-head`).
@@ -27,7 +22,6 @@ export const FilmReleases = ({ film }: { film: string }) => (
     id={SECTION_IDS.releases}
     words={RELEASES}
     query={releasesQuery(film)}
-    card={TEXT_CARD}
     sheet={(releases) => <Releases releases={releases} />}
   >
     {(releases) =>

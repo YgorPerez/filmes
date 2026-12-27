@@ -6,12 +6,7 @@ import {
 import { FEW_CARDS } from '@filmes/finder/preview-words'
 import { SECTION_IDS } from './film-sections'
 import { otherTitlesQuery } from './other-titles-query'
-import {
-  PreviewCard,
-  PreviewSection,
-  TEXT_CARD,
-  TextCard,
-} from './preview-section'
+import { PreviewCard, PreviewSection, TextCard } from './preview-section'
 
 /** "Outros títulos" (#3815), on the page of a film or a series: a rail of the
  * first names it has in other countries, and all of them in the sheet. */
@@ -20,7 +15,6 @@ export const FilmOtherTitles = ({ film }: { film: string }) => (
     id={SECTION_IDS.titles}
     words={OTHER_TITLES}
     query={otherTitlesQuery(film)}
-    card={TEXT_CARD}
     sheet={(titles) => <Titles titles={titles} />}
   >
     {(titles) =>

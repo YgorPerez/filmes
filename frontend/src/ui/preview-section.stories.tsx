@@ -4,12 +4,7 @@ import { type ReactNode, useState } from 'react'
 import { expect, fn, mocked, screen, waitFor, within } from 'storybook/test'
 import { Button } from './ds/button'
 import { dark } from './ds/theme-decorators'
-import {
-  PreviewCard,
-  PreviewSection,
-  TEXT_CARD,
-  TextCard,
-} from './preview-section'
+import { PreviewCard, PreviewSection, TextCard } from './preview-section'
 
 // The frame of a long section of a title's page (#4517): the rail, "Ver tudo" and its sheet. It asks for its list near
 // the screen, and stays as tall as it was whether the list comes or fails.
@@ -45,7 +40,6 @@ function Section({
           failed: 'Não deu para carregar os lugares.',
         }}
         query={queryOptions({ queryKey: ['lugares', key], queryFn: ask })}
-        card={TEXT_CARD}
         sheet={(places) => <p>{places.join(', ')}</p>}
       >
         {(places) =>
@@ -158,7 +152,6 @@ function Sagas() {
       id="sagas"
       words={{ title: 'Sagas' }}
       query={{ queryKey: ['sagas', saga], initialData: places }}
-      card={TEXT_CARD}
       start={here}
       rail={saga}
       above={() => (

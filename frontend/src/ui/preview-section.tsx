@@ -36,6 +36,9 @@ import {
  * skeletons are this tall, so a card's words must fit in it. */
 type CardSize = { width: string; height: string }
 
+/** The plain card's (`TextCard`). */
+const TEXT_CARD: CardSize = { width: 'w-44', height: 'h-28' }
+
 const Size = createContext<CardSize>({ width: '', height: '' })
 
 /** How far from the screen a section asks for its list. */
@@ -51,7 +54,7 @@ export function PreviewSection<
   id,
   words,
   query,
-  card,
+  card = TEXT_CARD,
   start,
   rail,
   sheet,
@@ -65,7 +68,8 @@ export function PreviewSection<
   /** With `initialData` alone nothing is asked for; `enabled: false` holds the ask,
    * for a list that a crawler must not spend. */
   query: UseQueryOptions<T, Error, T, K>
-  card: CardSize
+  /** The plain card's, unless it says another. */
+  card?: CardSize
   /** The card the rail opens at, and which rail it is: another one in its
    * place, by a chip, opens at its own. */
   start?: number
@@ -229,6 +233,3 @@ export function TextCard({
     </span>
   )
 }
-
-/** Its size, in the sections whose cards are plain. */
-export const TEXT_CARD: CardSize = { width: 'w-44', height: 'h-28' }
