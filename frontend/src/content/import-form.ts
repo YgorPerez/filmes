@@ -63,7 +63,7 @@ export function csvTextOf(bytes: Uint8Array, requireHeader = false): string {
     const csv = new TextDecoder('windows-1252').decode(bytes)
     if (requireHeader && !/^[^\r\n]*[,;\t]/.test(csv)) {
       // A single title column has no delimiter. Require a header and a data row.
-      if (!/^[^\r\n]+[\r\n]+\s*\S/.test(csv) || /[[{<]/.test(csv)) return ''
+      if (!/^[^\r\n]+[\r\n]+\s*\S/.test(csv)) return ''
     }
     return csv
   }
@@ -544,7 +544,9 @@ function invalidCsvText(text: string) {
     binaryText(text) ||
     header.startsWith('<') ||
     header.startsWith('[') ||
-    /^[^\r\n]*\{/.test(header) ||
+    header.startsWith('{') ||
+    // Account objects can follow ordinary rows, even in a quoted CSV cell.
+    /\{\s*\\?["']|<\s*(?:\?xml|myanimelist\b)/i.test(text) ||
     !/[\n\r,;\t]/.test(text)
   )
 }

@@ -13,7 +13,7 @@ import {
   reportsLeave,
 } from './failure-report.ts'
 
-test('picker reports only fixed failure codes without input or parser diagnostics', () => {
+void test('picker reports only fixed failure codes without input or parser diagnostics', () => {
   const reports: unknown[] = []
   const stop = receiveFailures({
     leaves: async () => true,

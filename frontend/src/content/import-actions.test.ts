@@ -20,6 +20,7 @@ const partial =
 
 test.each([
   partial,
+  'T\u00edtulo\r\nMar\u00e9 Baixa\r\n' + partial,
   '\u0001' + partial,
   '{"movies":[' + partial + '],"movies":[]}',
   '{"anime":[{"\\u006dessages":["private"]}]}',
@@ -69,6 +70,26 @@ test('the JSON filter refuses partial and overflowing exports and leaves unrelat
   ])
     expect(animeNumbers(source)).toBeNull()
 })
+
+test.each(['utf8', 'latin1'] as const)(
+  'CSV distinguishes title punctuation from account records in %s',
+  (encoding) => {
+    const text = 'T\u00edtulo\r\n[REC]'
+    const encode = (source: string) =>
+      new Uint8Array(Buffer.from(source, encoding))
+    expect(csvUpload(encode(text))).toBe(text)
+    expect(genericUpload(encode(text))).toBe(true)
+    for (const record of [
+      partial,
+      JSON.stringify(partial),
+      JSON.stringify(JSON.parse(partial), null, 2),
+    ]) {
+      const bytes = encode(text + '\r\n' + record)
+      expect(csvUpload(bytes)).toBeNull()
+      expect(genericUpload(bytes)).toBe(false)
+    }
+  },
+)
 
 test('a Windows-1252 title column works for both generic upload and CSV mapping', () => {
   const text = 'T\u00edtulo\r\nMar\u00e9 Baixa'

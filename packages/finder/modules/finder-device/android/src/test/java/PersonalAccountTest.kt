@@ -144,7 +144,9 @@ class PersonalAccountTest {
             account.toByteArray(Charsets.UTF_16BE),
             "[$account]".toByteArray(),
             JSONObject.quote(account).toByteArray(),
-            "T\u00edtulo\r\n$account".toByteArray(charset("windows-1252")),
+            "T\u00edtulo\r\nMar\u00e9 Baixa\r\n$account".toByteArray(),
+            "T\u00edtulo\r\n[REC]\r\n$account".toByteArray(charset("windows-1252")),
+            "Title,Year\nCais,2025\n${JSONObject.quote(account)}".toByteArray(),
             ("\uFFFD" + account).toByteArray(),
             """[{"id":{"tvdb":1},"extra":$account}]""".toByteArray(),
             """{"movies":[],"more":{"messages":["private"]}}""".toByteArray(),
@@ -162,6 +164,8 @@ class PersonalAccountTest {
         for (bytes in listOf(
             """[{"id":{"tvdb":123},"seasons":[]}]""".toByteArray(),
             "T\u00edtulo\r\nMar\u00e9 Baixa".toByteArray(charset("windows-1252")),
+            "T\u00edtulo\r\n[REC]".toByteArray(charset("windows-1252")),
+            "T\u00edtulo\r\n[REC]".toByteArray(),
             "Title,Year\nCaf\u00e9,2025".toByteArray(charset("windows-1252")),
         )) {
             val metadata = JSONObject(file.select("export", bytes))

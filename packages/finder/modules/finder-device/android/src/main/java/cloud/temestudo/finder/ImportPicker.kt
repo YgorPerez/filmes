@@ -64,7 +64,6 @@ internal class ImportFile {
             val header = csv.lineSequence().first()
             if (header.none { it == ',' || it == ';' || it == '\t' }) {
                 require(header.isNotBlank() && csv.lineSequence().drop(1).any { it.isNotBlank() })
-                require(csv.none { it in "[{<" })
             }
             require(csv.trimStart().firstOrNull() !in listOf('<', '[', '{'))
             csv
@@ -77,7 +76,8 @@ internal class ImportFile {
         val marks = if (text.startsWith("{") || text.startsWith("[")) {
             parsed("anime_json") { jsonMarks(text) }
         } else {
-            require(!text.lineSequence().first().contains('{'))
+            // Match the web picker even for quoted cells and multiline records.
+            require(!Regex("""\{\s*\\?["']|<\s*(?:\?xml|myanimelist\b)""", RegexOption.IGNORE_CASE).containsMatchIn(text))
             require(text.any { it == ',' || it == ';' || it == '\t' || it == '\r' || it == '\n' })
             null
         }
