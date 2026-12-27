@@ -100,7 +100,7 @@ const LOOK = JSON.parse(
   ),
 ) as {
   standard: Fields
-  saved: { kept: Fields; look: Fields }[]
+  saved: { kept: Record<string, string | number>; look: Fields }[]
   before: { look: Fields; size: string; style: string }[]
   written: { name: string; look: Fields; write: Fields; after: Fields }[]
 }

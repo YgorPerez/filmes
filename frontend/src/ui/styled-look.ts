@@ -64,11 +64,11 @@ export async function restyle(
     })
     // The override leaves the margins to the file: its styles take the height.
     await Promise.all(
-      styles.map((style, at) => {
-        if (style.Alignment > LAST_AT_BOTTOM) return undefined
+      styles.flatMap((style, at) => {
+        if (style.Alignment > LAST_AT_BOTTOM) return []
         const atFile = appearance.subtitlePosition === 'bottom'
         const MarginV = atFile ? style.MarginV : look.MarginV
-        return renderer.renderer.setStyle({ ...style, MarginV }, at)
+        return [renderer.renderer.setStyle({ ...style, MarginV }, at)]
       }),
     )
     await redraw(renderer, video)
