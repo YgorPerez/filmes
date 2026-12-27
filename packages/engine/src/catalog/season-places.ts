@@ -88,10 +88,12 @@ const placeIn = (sizes: SeasonSizes, place: number) => {
 }
 
 const details = ({
+  airDate,
   title,
   synopsis,
   still,
 }: ListedEpisode): EpisodeDetails => ({
+  ...(airDate && { airDate }),
   ...(title && { title }),
   ...(synopsis && { synopsis }),
   ...(still && { still }),

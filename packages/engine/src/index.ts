@@ -151,6 +151,10 @@ export * from './catalog/list-filter-fields.ts'
 export * from './catalog/facet-page.ts'
 export * from './catalog/film-page.ts'
 export { RELEASES_AFTER, RELEASES_BEFORE } from './catalog/release-window.ts'
+export {
+  episodeCalendar,
+  type EpisodeCalendarRequest,
+} from './catalog/episode-calendar.ts'
 export { refreshReleases } from './catalog/daily-releases.ts'
 export { refreshAgeRatings } from './catalog/additions.ts'
 export {

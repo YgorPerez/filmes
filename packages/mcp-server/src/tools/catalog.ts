@@ -17,6 +17,7 @@ import {
   watchOrder,
   searchCatalog,
   releases,
+  episodeCalendar,
   RELEASE_MIN_PREDICTED,
   RELEASES_AFTER,
   RELEASES_BEFORE,
@@ -622,4 +623,42 @@ export const watchOrderTool = defineTool({
     'seen indica o que a Pessoa já viu e next marca o próximo da história principal. Inclua o link simkl de cada título que o trouxer. Sem ordem conhecida, a lista vem vazia.',
   input: z.object({ id: imdbId }),
   run: ({ id }) => asRequestOwner(watchOrder(id)),
+})
+
+export const episodeCalendarTool = defineTool({
+  name: 'episode_calendar',
+  annotations: {
+    readOnlyHint: true,
+    destructiveHint: false,
+    openWorldHint: true,
+  },
+  description:
+    'Calendário de episódios de séries e animes. week traz a semana de segunda a domingo e season o trimestre de anime do Japão. ' +
+    'Cada item traz a série (show), o episódio (episode, null se ainda não consta no Catálogo), temporada, número, dia (date), hora local (time), instante UTC (airsAt), fonte (source), link (url), se a Pessoa acompanha (followed) e se viu (watched). ' +
+    'Com time e airsAt nulos, informe apenas o dia. Para o Simkl, inclua o link do título e diga que é a exibição no Japão. A data do TMDB é a original. Nenhuma indica disponibilidade em um serviço no Brasil.',
+  input: z.object({
+    view: z.enum(['week', 'season']),
+    date: day('um dia da semana ou temporada, hoje se omitido'),
+    timeZone: z
+      .string()
+      .optional()
+      .describe('fuso IANA, por padrão America/Sao_Paulo'),
+    viewer: personName(
+      'de quem são as marcações, por padrão quem está logado',
+    ).optional(),
+    followed: z.boolean().optional().describe('só as séries que acompanha'),
+    kinds: z
+      .array(z.enum(['anime', 'show']))
+      .optional()
+      .describe('anime ou demais séries'),
+  }),
+  run: ({ view, date, timeZone, viewer, followed, kinds }) =>
+    episodeCalendar({
+      view,
+      viewer: viewer ?? 'dono',
+      ...(date !== undefined && { date }),
+      ...(timeZone !== undefined && { timeZone }),
+      ...(followed !== undefined && { followed }),
+      ...(kinds !== undefined && { kinds }),
+    }),
 })

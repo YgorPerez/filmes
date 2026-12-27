@@ -1,0 +1,120 @@
+import { Effect, Redacted } from 'effect'
+import { Environment } from '../runtime/EngineError.ts'
+import { Run } from '../runtime/Run.ts'
+import { field, jsonText } from './json.ts'
+import { simklGate } from './public-anime.ts'
+import { failureKind, getJson, Transport } from './Source.ts'
+import { SourceCache } from './SourceCache.ts'
+
+interface Broadcast {
+  id: number
+  number: number
+  instant: string
+  timed: boolean
+  url: string
+}
+
+// The v2 archives give UTC even for a day alone (midnight in Japan).
+// Keep only the schedule and the title link required by Simkl.
+const schedule = (body: unknown) => {
+  const calendar = field(body, 'calendar')
+  const metadata = field(body, 'metadata')
+  if (!Array.isArray(calendar) || !metadata) return
+  const rows: Broadcast[] = []
+  for (const row of calendar) {
+    const episode = field(row, 'episode')
+    const id = Number(field(row, 'simkl_id'))
+    const title = field(metadata, String(id))
+    if (!title || !Number.isSafeInteger(id) || id <= 0) return
+    if (!episode || field(episode, 'season') === 0) continue
+    const number = Number(field(episode, 'episode'))
+    const instant = jsonText(field(row, 'date'))
+    if (
+      !Number.isSafeInteger(number) ||
+      number <= 0 ||
+      !instant.endsWith('Z') ||
+      !Number.isFinite(Date.parse(instant))
+    )
+      return
+    const path = jsonText(field(title, 'url'))
+    const base = '/anime/' + id + '/'
+    rows.push({
+      id,
+      number,
+      instant,
+      timed: field(row, 'has_time') !== false,
+      url: 'https://simkl.com' + (path.startsWith(base) ? path : base),
+    })
+  }
+  return rows
+}
+
+const monthOf = (day: string) =>
+  Number(day.slice(0, 4)) * 12 + Number(day.slice(5, 7)) - 1
+
+const monthSchedule = Effect.fnUntraced(function* (
+  month: number,
+  cachedOnly: boolean,
+) {
+  const client = (yield* Environment).animeClients.simkl
+  const run = yield* Run
+  if (!client || month < 2024 * 12 + 6 || month > monthOf(run.today) + 3)
+    return []
+  const year = Math.floor(month / 12)
+  const part = (month % 12) + 1
+  const key = `calendar-${year}-${part}`
+  const cache = yield* SourceCache
+  const kept = yield* cache.read('simkl-calendar', key, run.today)
+  const last = (kept?.body ?? []) as Broadcast[]
+  if (
+    cachedOnly ||
+    kept?.fetchedOn === run.today ||
+    (yield* run.isSourceDisabled('simkl'))
+  )
+    return last
+  const params = new URLSearchParams({
+    client_id: Redacted.value(client),
+    'app-name': 'Finder',
+    'app-version': '1.0',
+  })
+  const answer = yield* (yield* Transport)
+    .answer(
+      { id: 'simkl', folder: 'anime', notFound: null },
+      key,
+      simklGate.withPermits(1)(
+        Effect.andThen(
+          Effect.sleep(110),
+          getJson(
+            `https://data.simkl.in/calendar/v2/${year}/${part}/anime.json?${params}`,
+          ),
+        ),
+      ),
+    )
+    .pipe(Effect.result)
+  const rows = answer._tag === 'Success' ? schedule(answer.success) : undefined
+  if (!rows) {
+    const reason =
+      answer._tag === 'Failure'
+        ? failureKind(answer.failure)
+        : answer.success === null
+          ? 'HTTP 404'
+          : 'invalid calendar'
+    yield* Effect.logWarning('Simkl calendar', reason)
+    if (answer._tag === 'Failure') yield* run.disableSource('simkl', reason)
+    return last
+  }
+  yield* cache.write('simkl-calendar', key, rows, run.today, 3650)
+  return rows
+})
+
+export const broadcasts = Effect.fnUntraced(function* (
+  from: string,
+  to: string,
+  cachedOnly = false,
+) {
+  const entries = new Map<string, Broadcast>()
+  for (let month = monthOf(from); month <= monthOf(to); month++)
+    for (const row of yield* monthSchedule(month, cachedOnly))
+      entries.set(`${row.id}:${row.number}`, row)
+  return [...entries.values()]
+})
