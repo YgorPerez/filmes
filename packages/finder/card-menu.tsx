@@ -358,7 +358,7 @@ function Options({
 /** What the site said of her last mark. Minha lista waits for its answer, one
  * at a time (`say`); her Já vi and her Nota show at once (`tell`), and with
  * the sheet closed the foot of the screen says what went wrong. */
-function useSay(title: string) {
+export function useSay(title: string) {
   const here = useHere()
   const [status, set] = useState<{ busy?: boolean } & Partial<Told>>({})
   return {

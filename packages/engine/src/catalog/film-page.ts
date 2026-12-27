@@ -79,8 +79,9 @@ import {
   episodeVisibility,
   orderedEpisodes,
   followsEpisode,
-  absoluteEpisodeNumber,
   type EpisodeJson,
+  type NumberedEpisode,
+  withAbsolute,
 } from '../episodes/actions.ts'
 import {
   type Evidence,
@@ -462,14 +463,11 @@ export const filmCard = (
 // unnumbered episodes are left out, as in the Progresso.
 
 /** An episode as the page lists it. */
-export interface PageEpisode extends EpisodeJson {
+export interface PageEpisode extends NumberedEpisode {
   readonly ambiguous?: true
   readonly year: number | null
   /** In minutes. */
   readonly runtime: number | null
-  /** Only on an anime: its number in the whole show, without the specials
-   * (#4189). */
-  readonly absolute?: number
 }
 
 export interface ShowSeason {
@@ -496,7 +494,8 @@ const seasonsOf = (
   anime: boolean,
 ): Effect.Effect<ShowSeason[], SqliteError> =>
   Effect.gen(function* () {
-    const episodes = yield* orderedEpisodes(db, id)
+    const ordered = yield* orderedEpisodes(db, id)
+    const episodes = anime ? withAbsolute(ordered) : ordered
     const extra = new Map(
       (yield* db.all(
         `SELECT id, ano, duracao_min, count(*) OVER (PARTITION BY temporada, numero) AS copies
@@ -512,7 +511,6 @@ const seasonsOf = (
       ]),
     )
     const seasons = new Map<number, PageEpisode[]>()
-    const absolute = absoluteEpisodeNumber()
     for (const episode of episodes) {
       const season = episode.season ?? 0
       seasons.set(season, [
@@ -520,7 +518,6 @@ const seasonsOf = (
         {
           ...episode,
           ...extra.get(episode.episode)!,
-          ...(anime && { absolute: absolute(episode) }),
         },
       ])
     }
