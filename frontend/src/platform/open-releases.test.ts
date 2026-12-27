@@ -42,8 +42,9 @@ const ids = (page: ReleasesPage | null) =>
   page?.items.map((item) => item.tmdbId) ?? []
 
 // Guardiões: Hora Final is the most popular; Pequenos Milagres the oldest date.
-const BY_POPULARITY = [64006, 64004, 64001, 64002, 64005]
-const BY_DATE = [64001, 64002, 64006, 64004, 64005]
+// 65001 to 65003 are shows.
+const BY_POPULARITY = [64006, 65003, 64004, 64001, 64002, 65001, 64005, 65002]
+const BY_DATE = [64001, 65001, 64002, 64006, 65002, 64004, 65003, 64005]
 
 test('a visitor reads the Lançamentos by popularity, with no taste of anyone', async () => {
   const page = await appVisitorReleases({})
@@ -81,6 +82,18 @@ test('a visitor reads Nos cinemas alone, the Ver todos of her Hoje’s row', asy
   expect(ids(cinema)).toEqual([64006, 64001, 64002])
   for (const item of cinema!.items)
     expect(item.date <= cinema!.today).toBe(true)
+})
+
+test('a visitor reads the kinds she chose, each cover with its own (#4084)', async () => {
+  expect(ids(await appVisitorReleases({ 'sem-tipo': 'serie' }))).toEqual([
+    64006, 64004, 64001, 64002, 64005,
+  ])
+  const shows = await appVisitorReleases({ tipo: 'serie' })
+  expect(ids(shows)).toEqual([65003, 65001, 65002])
+  expect(shows!.items[1]).toMatchObject({
+    where: { name: 'Netflix' },
+    film: { id: 'tt9408201', kind: 'show' },
+  })
 })
 
 test('the app keeps a visitor’s Lançamentos by the query', async () => {

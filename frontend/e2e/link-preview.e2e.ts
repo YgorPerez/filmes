@@ -385,9 +385,9 @@ test("a bot sees Explorar's card, which follows its filters", async ({
   expect(horror?.searchParams.get('v')).not.toBe(plain?.searchParams.get('v'))
 })
 
-// The Lançamentos (#2065, map #2059): their own card, "Nos cinemas agora" over the first posters in cinemas, read as
+// The Lançamentos (#2065, map #2059): their own card, "Já estreou" over the first posters of what has opened, read as
 // a visitor reads the page.
-test("a bot sees the Lançamentos' card of what is in cinemas", async ({
+test("a bot sees the Lançamentos' card of what has opened", async ({
   request,
   baseURL,
 }) => {
@@ -395,12 +395,12 @@ test("a bot sees the Lançamentos' card of what is in cinemas", async ({
   expect(page.status()).toBe(200)
   const meta = metaOf(await page.text())
   expect(meta.get('robots')).toBeUndefined()
-  expect(meta.get('og:title')).toBe('Nos cinemas agora')
+  expect(meta.get('og:title')).toBe('Já estreou')
   expect(meta.get('og:description')).toBeTruthy()
   expect(meta.get('og:url')).toBe(`${baseURL}/explorar?destaque=lancamentos`)
   expect(meta.get('og:image:type')).toBe('image/jpeg')
   expect(meta.get('og:image:alt')).toBe(
-    `Nos cinemas agora: ${meta.get('og:description')}`,
+    `Já estreou: ${meta.get('og:description')}`,
   )
   const image = meta.get('og:image') ?? ''
   expect(image).toMatch(

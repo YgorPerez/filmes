@@ -732,7 +732,7 @@ export async function posterMarks(
   )
 }
 
-/** The Galeria's cover of a film read outside a page of `browseCatalog` (a Lançamento, #2458): its title and poster, her
+/** The Galeria's cover of a title read outside a page of `browseCatalog` (a Lançamento, #2458): its kind, title and poster, her
  * Nota prevista when there is one, and the mark `posterMarks` read for it. */
 export const markedCover = (
   film: {
@@ -741,10 +741,14 @@ export const markedCover = (
     readonly poster: string | null
     readonly predicted: number | null
     readonly confidence: number | null
+    readonly kind: 'film' | 'show'
+    readonly anime?: true
   },
   mark: PosterMark | undefined,
 ): GalleryFilm => ({
   id: film.id,
+  ...(film.kind === 'show' && { kind: 'show' }),
+  ...(film.anime && { anime: true }),
   title: film.title,
   poster: film.poster ?? undefined,
   ...mark,

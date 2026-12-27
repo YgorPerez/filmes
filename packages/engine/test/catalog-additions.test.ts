@@ -40,10 +40,9 @@ const additions = Effect.flatMap(DataStore, (store) => store.catalogAdditions)
 
 const filmIds = async (fixture: Fixture) =>
   new Map(
-    (await fixture.ok(releases({}), RECORDED)).items.map((item) => [
-      item.tmdbId,
-      item.filmId,
-    ]),
+    (
+      await fixture.ok(releases({ kinds: { include: ['film'] } }), RECORDED)
+    ).items.map((item) => [item.tmdbId, item.filmId]),
   )
 
 describe('a Lançamento joins the Catálogo', () => {

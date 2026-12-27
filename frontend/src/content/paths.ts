@@ -1,3 +1,9 @@
+import {
+  anyKind,
+  kindFields,
+  type KindFields,
+  kindSides,
+} from '@filmes/finder/kind-choices'
 import { STATS_KIND_PARAM, type StatsKind } from '@filmes/finder/stats-kind'
 import { within } from './form-fields'
 import { IMPORT_REFUSALS, type ImportRefusal } from './gallery-search'
@@ -799,14 +805,14 @@ export const GRID_PAGE = 24
 
 // The Lançamentos' address (#641): Explorar's `?destaque=lancamentos` since #2715 (`/lancamentos` leads there), sorted
 // by TMDB's popularity (#1971), with `?ordem=data` by date and with `?ordem=nota` by the Dono's Nota prevista. The
-// filters (#1543) live in it too, so a filtered page is a link: `genero` (TMDB genres, a comma list), `onde` (`cinema`
+// filters (#1543) live in it too, so a filtered page is a link: `tipo` and `sem-tipo` (the kinds, as Explorar's, #4084), `genero` (TMDB genres, a comma list), `onde` (`cinema`
 // or TMDB provider ids, a comma list), `lista=sim`, `visto=sim|nao` and `prevista=6|7|8`. Client-safe.
 
 /** The minimum Nota prevista the filter offers (the engine's `RELEASE_MIN_PREDICTED`). */
 export const RELEASE_MINIMUMS = [6, 7, 8] as const
 export type ReleaseMinimum = (typeof RELEASE_MINIMUMS)[number]
 
-export type ReleasesSearch = {
+export type ReleasesSearch = KindFields & {
   readonly ordem?: 'data' | 'nota'
   readonly genero?: string
   readonly onde?: string
@@ -816,6 +822,8 @@ export type ReleasesSearch = {
 }
 
 const KEYS = [
+  'tipo',
+  'sem-tipo',
   'ordem',
   'genero',
   'onde',
@@ -849,6 +857,7 @@ export function releasesSearch(
 ): ReleasesSearch {
   const minimum = Number(search.prevista)
   const read: Record<string, unknown> = {
+    ...kindFields(search),
     ordem:
       search.ordem === 'nota' || search.ordem === 'data'
         ? search.ordem
@@ -896,12 +905,14 @@ const EXPLORE_PATH = '/explorar'
  * leads (301). */
 export const ARRIVALS_HREF = `${EXPLORE_PATH}?destaque=chegou`
 
-// The Lançamentos for a visitor (#2062, map #2059): the genres, the order by popularity or by date, and Nos cinemas
+// The Lançamentos for a visitor (#2062, map #2059): the kinds, the genres, the order by popularity or by date, and Nos cinemas
 // alone (`onde=cinema`, the "Ver todos" of her Hoje's row), which only compares a release's date with Today. What
 // reads a Pessoa (Na minha lista, Já vi, the Nota prevista and its order) and what asks TMDB of each film (Onde
 // assistir's services) are dropped, so the read is the same for every visitor.
 
 const VISITOR_RELEASE_KEYS: ReadonlySet<string> = new Set([
+  'tipo',
+  'sem-tipo',
   'genero',
   'ordem',
   'onde',
@@ -918,7 +929,9 @@ export const visitorReleasesSearch = ({
   genero,
   ordem,
   onde,
+  ...others
 }: ReleasesSearch): ReleasesSearch => ({
+  ...kindFields(others),
   ...(genero !== undefined && { genero }),
   ...(ordem === 'data' && { ordem }),
   ...(listOf(onde).includes('cinema') && { onde: 'cinema' }),
@@ -939,6 +952,7 @@ export function releasesRequestOf(
         : search.ordem === 'data'
           ? 'date'
           : 'popularity',
+    ...(anyKind(search) && { kinds: kindSides(search) }),
     ...(genres.length > 0 && { genres }),
     ...(where.length > 0 && { where }),
     ...(search.lista === 'sim' && { onWatchlist: true }),
@@ -955,9 +969,9 @@ export const filmPath = (film: string) => `/filme/${encodeURIComponent(film)}`
 /** The id of the film page's Nota scale (#1280). */
 export const FILM_RATING_ID = 'sua-nota'
 
-/** A film's page on TMDB, its credit when the Catálogo has no page. */
-export const tmdbFilmUrl = (tmdbId: number) =>
-  `https://www.themoviedb.org/movie/${tmdbId}`
+/** A title's page on TMDB, its credit when the Catálogo has no page. */
+export const tmdbTitleUrl = (tmdbId: number, kind: 'film' | 'show') =>
+  `https://www.themoviedb.org/${kind === 'show' ? 'tv' : 'movie'}/${tmdbId}`
 
 // Meu gosto's parts (#926, map #919). Meu gosto is one page (#2985, map #2937 D33): what she likes, her Vetos, what she
 // said and her Compatibilidade. Two lists it leads to are views of it (`?aba=`): her Notas and her Programas. Dados e apps (the connector and her package) and Conta (her name, her Perfil, her
