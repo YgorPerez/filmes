@@ -52,6 +52,7 @@ describe('server', () => {
           'lists',
           'search_sagas',
           'saga_films',
+          'watch_order',
           'record_seen',
           'import',
           'import_queue',

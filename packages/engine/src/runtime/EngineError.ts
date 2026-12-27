@@ -3,6 +3,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, extname, join } from 'node:path'
 import { parse as parseToml } from 'smol-toml'
+import { serviceNames } from '../sources/service-ids.ts'
 import { DatabasePool } from '../sqlite/pool.ts'
 
 // The error a person can see: a code from a closed list and a PT-BR message. It replaces the Python
@@ -736,6 +737,10 @@ export interface EnvironmentShape {
   /** The on-demand sources' API keys that are set. */
   /** FILMES_ANIMETHEMES=off skips even cached songs on title pages. */
   readonly animeThemes: boolean
+  readonly animeClients: {
+    mal: Redacted.Redacted<string> | undefined
+    simkl: Redacted.Redacted<string> | undefined
+  }
   readonly sourceKeys: Readonly<
     Partial<Record<SourceKeyVariable, Redacted.Redacted<string>>>
   >
@@ -951,7 +956,16 @@ const makeEnvironment = Effect.fnUntraced(function* (vars: Vars) {
   const dataKey = get('FILMES_DATA_KEY')
   const usersPool = new DatabasePool()
   yield* Effect.addFinalizer(() => Effect.sync(() => usersPool.close()))
+  const off = serviceNames(get('FILMES_CONNECTIONS_OFF'))
+  const client = (service: string, variable: string) => {
+    const id = get(variable)
+    return id && !off.includes(service) ? Redacted.make(id) : undefined
+  }
   return Environment.of({
+    animeClients: {
+      mal: client('myanimelist', 'FILMES_MAL_CLIENT_ID'),
+      simkl: client('simkl', 'FILMES_SIMKL_CLIENT_ID'),
+    },
     usersPool,
     config,
     paths,
