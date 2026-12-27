@@ -94,7 +94,7 @@ function Inicio({
   answers?: ComponentProps<typeof Catalog>['sessions']
 } & Pick<
   ComponentProps<typeof Catalog>,
-  'dismissInvitation' | 'marks' | 'notice' | 'remove'
+  'dismissInvitation' | 'marks' | 'notice' | 'remove' | 'trailerOf'
 > &
   Partial<
     Pick<ComponentProps<typeof Catalog>, 'place' | 'resume' | 'select'>
@@ -1598,6 +1598,47 @@ export const TVTrailerLeft = {
     await holdOk(card)
     inSheet('Assistir')!.click()
     await ends('under the player')
+  },
+}
+
+/** What the page asked the trailer of, in order. */
+const askedFor: string[] = []
+
+/** A title that came with no trailer has it asked for once she rests on its
+ * card (#4004): once, never for a card she passes, and never on another. */
+export const TVTrailerAsked = {
+  ...tv,
+  render: () => (
+    <Inicio
+      television
+      trailerOf={async (film) => {
+        askedFor.push(film)
+        return 'https://www.youtube.com/watch?v=abcDEF123'
+      }}
+    />
+  ),
+  play: async ({ canvasElement }: Room) => {
+    askedFor.length = 0
+    const card = startsOn(canvasElement)!
+    const other = canvasElement.querySelector<HTMLElement>(
+      '[data-testid^="poster/1/"]',
+    )!
+    let there = false
+    await noTrailerFor(1.5 * TRAILER_STILL_MS, canvasElement, () => {
+      there = !there
+      ;(there ? card : other).focus()
+    })
+    if (askedFor.length) throw new Error('It asked for a card she passed')
+    card.focus()
+    const id = card.dataset.testid!.split('/').at(-1)
+    const start = performance.now()
+    await until('trailer', () => !!trailerIn(canvasElement))
+    // It does not wait for another still moment once the answer is here.
+    if (performance.now() - start > 1.8 * TRAILER_STILL_MS)
+      throw new Error('The trailer waited twice')
+    if (askedFor.join() !== id) throw new Error('It asked for ' + askedFor)
+    other.focus()
+    await until('card without it', () => !trailerIn(canvasElement))
   },
 }
 

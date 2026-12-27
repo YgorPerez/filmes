@@ -784,9 +784,7 @@ function OpenableCard({
       open={open}
       passing={place.passing}
       trailer={
-        open &&
-        trailers &&
-        film.trailer && <CardTrailer {...{ film, place, trailers }} />
+        open && trailers && <CardTrailer {...{ film, place, trailers }} />
       }
     />
   )
@@ -1101,6 +1099,7 @@ export function Catalog({
   resume,
   remove,
   marks,
+  trailerOf,
   explore,
   toTell,
   frame,
@@ -1131,6 +1130,8 @@ export function Catalog({
   /** Remover de Continuar assistindo, from the sheet of its cards. */
   remove?: (item: Film) => void
   marks?: CardMarks
+  /** The trailer of the TV's open card, once she rests on it (#4004). */
+  trailerOf?: (film: string) => Promise<string | undefined>
   explore: () => void
   /** To the Sessões still to tell. */
   toTell?: () => void
@@ -1192,7 +1193,7 @@ export function Catalog({
       rows.findIndex(({ key }) => key === (opens?.row ?? lastCard?.row)),
     ),
   )
-  const [trailers] = useState(trailerSwitch)
+  const [trailers] = useState(() => trailerSwitch(trailerOf))
   // The TV's trailer stops before the player stands over it.
   const watch: typeof resume = (item, row) => {
     trailers.now()?.trailer.leave()

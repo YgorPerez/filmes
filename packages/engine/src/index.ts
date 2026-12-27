@@ -156,6 +156,7 @@ export {
   contentNotes,
   type WatchProvidersRequest,
   type FilmWatchProviders,
+  filmTrailer,
   watchProviders,
   withWatchProviders,
   formatModelTags,
