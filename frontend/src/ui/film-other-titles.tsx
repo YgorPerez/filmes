@@ -57,11 +57,13 @@ function TitleOverFlag({ other }: { other: OtherTitle }) {
       </div>
       <div className="relative flex flex-col items-start bg-raised/85 px-3 py-2">
         {/* `bdi`: a title in Arabic reads from the right, and starts where the
-            others do. The lines are apart for the scripts that are taller. */}
+            others do. The lines are apart, with room around them, for the
+            scripts and the fallback fonts that are taller: the clamp cuts
+            what is out of the box. */}
         <bdi
           lang={other.language ?? undefined}
           className={cx(
-            'max-w-full leading-tight break-words',
+            'max-w-full py-0.5 leading-tight break-words',
             SIZES[titleSize(other.title)],
           )}
         >
