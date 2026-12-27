@@ -242,11 +242,11 @@ class TorrentPlaybackTest {
         fake.stats = """{"peers":12,"downloadSpeed":0,"unique":30}"""
         PlayerEvents.at = 5_000L
         PlayerEvents.held = PlayerEvents.Held(0, state = Player.STATE_BUFFERING)
-        after(16)
+        after(18)
         assertFalse("active torrent closed on first in-place stall retry", 'a' in removed())
         assertEquals(url, video.view!!.player!!.url)
         // A second stall without recovering closes the torrent and hands off to the race.
-        after(16)
+        after(18)
         assertTrue("active torrent not closed after repeated stall", 'a' in removed())
         controller.pause().stop().destroy()
     }
@@ -264,11 +264,11 @@ class TorrentPlaybackTest {
         fake.stats = """{"peers":12,"downloadSpeed":0,"unique":30}"""
         PlayerEvents.at = 5_000L
         PlayerEvents.held = PlayerEvents.Held(0, state = Player.STATE_BUFFERING)
-        after(16)
+        after(18)
         assertFalse("last torrent closed on first in-place stall retry", 'b' in removed())
         assertEquals(url, video.view!!.player!!.url)
         // A second stall without recovering terminates playback.
-        after(16)
+        after(18)
         assertNull(video.view?.player)
         controller.pause().stop().destroy()
     }
