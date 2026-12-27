@@ -86,6 +86,10 @@ const TITLES: Record<string, string | ((data: unknown) => string | null)> = {
   '/trakt': 'Trakt',
   '/creditos': 'Créditos',
   '/na-tv': 'Finder na sua TV',
+  '/_owner/transmitir': (data) => {
+    const title = text(read(data, 'page', 'title'))
+    return title && `Transmitir ${title}`
+  },
   '/privacidade': 'Política de privacidade',
   '/termos': 'Termos de uso',
   '/creditos_/bibliotecas': 'Bibliotecas de terceiros',
