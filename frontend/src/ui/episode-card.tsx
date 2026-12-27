@@ -10,6 +10,8 @@ import { FilmPlayer, PhoneDownload } from './film-watch'
 import { ManyCards } from './many-cards'
 import { SendToTv } from './send-to-tv'
 import type { Preview } from './season-previews'
+import { reportFailure } from '@filmes/finder/failure-report'
+import { Button } from './ds/button'
 
 // An episode as a card led by its picture (#2976, map #2937 D23), on the
 // series' page, in its sheet and in the Casa's `/perfis`: the picture as wide
@@ -64,7 +66,7 @@ type EpisodeCardProps = {
 }
 
 export function EpisodeCard({
-  item,
+  item: preview,
   settled = true,
   art,
   show,
@@ -75,6 +77,23 @@ export function EpisodeCard({
   play,
   mark,
 }: EpisodeCardProps) {
+  const [opened, open] = useState<Preview>()
+  const [failed, fail] = useState(false)
+  const item =
+    preview.hidden && opened?.episode === preview.episode ? opened : preview
+  async function reveal() {
+    try {
+      const details = await preview.reveal?.()
+      if (details) open(details)
+      else {
+        reportFailure({ operation: 'page', code: 'missing_episode' })
+        fail(true)
+      }
+    } catch (error) {
+      reportFailure({ operation: 'page', error })
+      fail(true)
+    }
+  }
   const { many, whole, away } = use(ManyCards)
   const [outcome, setOutcome] = useState<HTMLElement | null>(null)
   const [extras, setExtras] = useState<HTMLElement | null>(null)
@@ -125,6 +144,11 @@ export function EpisodeCard({
         )}
         {offer === 'mark' && mark?.(place(true))}
       </CardText>
+      {item.reveal && (
+        <Button variant="quiet" onClick={reveal}>
+          {failed ? 'Tentar novamente' : 'Mostrar detalhes'} de {item.code}
+        </Button>
+      )}
       <Synopsis item={item} measure={measure} opens={offer === 'synopsis'} />
       <EpisodeSheet
         name={name}

@@ -9,9 +9,11 @@ import {
   progress as episodeProgress,
   sendEpisodesToTrakt,
   episodeCatalog,
+  episodeVisibility,
   orderedEpisodes,
   showEpisodes,
   type EpisodeJson,
+  type EpisodeViewer,
 } from '../episodes/actions.ts'
 import { mergeImportedEpisodes } from '../episodes/facts.ts'
 import * as crypto from 'node:crypto'
@@ -1108,6 +1110,9 @@ const unfinished = Effect.fnUntraced(function* (
       const byId = yield* yearAndRuntime(db, ids)
       const shows = positions.filter((p) => p.episode).map((p) => p.film)
       const read = yield* episodeCatalog(db, shows)
+      const visible = yield* episodeVisibility(db, shows, {
+        person: person.slug,
+      })
       return positions.flatMap<Unfinished>((p) => {
         const { film: id, household, position } = p
         const title = titles.get(id)
@@ -1134,7 +1139,7 @@ const unfinished = Effect.fnUntraced(function* (
             (!available || available(household, id, e.season!, e.number!, key)),
         )
         if (!episode?.code) return []
-        const item = { ...episode, code: episode.code }
+        const item = { ...visible(episode), code: episode.code }
         const kept = p.completed && keptProgress(p, episode.episode)
         return [{ ...card, ...kept, kind: 'show', episode: item }]
       })
@@ -2065,21 +2070,23 @@ export const tvEpisodes = Effect.fnUntraced(function* (
   person: string,
   show: string,
   season?: number,
+  reveal?: string,
 ) {
   const { members } = yield* paired(token)
   if (!includesAll(members, [person])) return yield* invalid()
   return yield* season === undefined
-    ? showEpisodes({ show })
-    : seasonPreviews(show, season)
+    ? showEpisodes({ show, viewer: { person } })
+    : seasonPreviews(show, season, { person, reveal })
 })
 
 export const seasonPreviews = Effect.fnUntraced(function* (
   show: string,
   season: number,
+  viewer?: EpisodeViewer,
 ) {
   // First the names, which the list then has.
   const { details, failure } = yield* seasonWithNames(show, season)
-  const catalog = yield* showEpisodes({ show })
+  const catalog = yield* showEpisodes({ show, viewer })
   const episodes = catalog.episodes.filter((item) => item.season === season)
   if (!episodes.length) return { ...catalog, episodes }
   const rows = yield* (yield* Sqlite).read((db) =>
@@ -2097,7 +2104,9 @@ export const seasonPreviews = Effect.fnUntraced(function* (
     /** Something of it did not come, and may at another try. */
     ...(failure && { sourceFailed: true }),
     episodes: episodes.map((item) => ({
-      ...(item.number === null ? undefined : details?.get(item.number)),
+      ...(item.hidden || item.number === null
+        ? undefined
+        : details?.get(item.number)),
       ...item,
       runtime: runtimes.get(item.episode) ?? null,
     })),
@@ -2235,6 +2244,7 @@ export const castTitles = Effect.fnUntraced(function* (
         JSON.stringify(ids),
       )
       const read = yield* episodeCatalog(db, ids)
+      const visible = yield* episodeVisibility(db, ids, { attendees })
       return rows.flatMap<CastEntry>((row) => {
         const film = text(row, 'id'),
           title = text(row, 'title')
@@ -2242,7 +2252,9 @@ export const castTitles = Effect.fnUntraced(function* (
         if (text(row, 'kind') === 'film')
           return codes.has('') ? [{ film, title }] : []
         return unambiguousEpisodes(read(film)).flatMap((item) =>
-          item.code && codes.has(item.code) ? [{ film, title, item }] : [],
+          item.code && codes.has(item.code)
+            ? [{ film, title, item: visible(item) }]
+            : [],
         )
       })
     }),

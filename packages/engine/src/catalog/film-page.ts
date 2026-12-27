@@ -62,7 +62,11 @@ import {
   type FilmDetails,
 } from './film-details.ts'
 import { belowFilmFloor, type ClassIndRating } from './credits.ts'
-import { orderedEpisodes, type EpisodeJson } from '../episodes/actions.ts'
+import {
+  episodeVisibility,
+  orderedEpisodes,
+  type EpisodeJson,
+} from '../episodes/actions.ts'
 import {
   type Evidence,
   contribution,
@@ -1225,9 +1229,24 @@ const catalogPage = (
           synopsis !== null ||
           videos.trailer !== null ||
           tmdbCollection !== null
+        const kind = yield* titleKindPart(db, film)
+        const viewer =
+          request.viewer === undefined
+            ? null
+            : yield* viewerOf(db, round, request.viewer, film.id)
+        const visible =
+          film.kind === 'show' && viewer
+            ? yield* episodeVisibility(db, [film.id], viewer)
+            : undefined
         return {
           id: film.id,
-          ...(yield* titleKindPart(db, film)),
+          ...kind,
+          seasons: visible
+            ? kind.seasons.map((season) => ({
+                ...season,
+                episodes: season.episodes.map(visible),
+              }))
+            : kind.seasons,
           ...animeOf(film),
           title: header.title,
           originalTitle: header.originalTitle,
@@ -1248,9 +1267,15 @@ const catalogPage = (
           ...videos,
           attributions: fromTmdb ? [TMDB_ATTRIBUTION] : [],
           viewer:
-            request.viewer === undefined
-              ? null
-              : yield* viewerOf(db, round, request.viewer, film.id),
+            visible && viewer?.progress?.next
+              ? {
+                  ...viewer,
+                  progress: {
+                    ...viewer.progress,
+                    next: visible(viewer.progress.next),
+                  },
+                }
+              : viewer,
         }
       }),
     )

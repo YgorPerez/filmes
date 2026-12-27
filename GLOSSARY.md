@@ -113,7 +113,7 @@ O texto que a Pessoa escreve sobre o filme numa vez do Diário (o Já vi ou a No
 _Evitar_: review (é o Tipo de Evidência de terceiros), crítica, comentário
 
 **Spoiler** [spoiler, `spoiler`]:
-A marca de que uma Resenha conta o que acontece no filme. Quem lê vê a Resenha escondida até pedir para abrir.
+A marca de que uma Resenha conta o que acontece no filme. Quem lê vê a Resenha escondida até pedir para abrir. No Perfil de reprodução, ocultar spoilers [`hideSpoilers`] esconde a imagem, o nome e a sinopse de cada Episódio ainda não visto, até a Pessoa pedir para revelar aquele Episódio.
 
 **Lista** [film list, `FilmList`]:
 Uma coleção de filmes que a Pessoa monta e nomeia, numerada ou não, com uma nota de texto por filme, pública ou só dela. Copiar a Lista de outra Pessoa cria uma cópia privada que lembra de onde veio. Não é Evidência.

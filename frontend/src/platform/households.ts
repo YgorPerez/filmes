@@ -3470,7 +3470,9 @@ async function playbackEpisodes(
     if (named.exitCode !== 0)
       console.error(`engine: episode names: ${named.output.error.code}`)
   })
-  const result = await engine.run(showEpisodes({ show: film }))
+  const result = await engine.run(
+    showEpisodes({ show: film, viewer: { attendees: request.attendees } }),
+  )
   if (result.exitCode !== 0) return {}
   const available = episodeAvailability()
   return playerEpisodes(result.output.episodes, season, episode, (s, n) =>
@@ -4510,6 +4512,7 @@ async function pairedEpisodes(
   person: string,
   show: string,
   season?: number,
+  reveal?: string,
 ) {
   if (season !== undefined) {
     const kept = await engine.run(tvTitles(token, person, [show]))
@@ -4517,7 +4520,9 @@ async function pairedEpisodes(
     if (!kept.output.includes(show))
       return response({ error: 'not_found' }, 404)
   }
-  const catalog = await engine.run(tvEpisodes(token, person, show, season))
+  const catalog = await engine.run(
+    tvEpisodes(token, person, show, season, reveal),
+  )
   if (catalog.exitCode !== 0 || season !== undefined) return result(catalog)
   const profiles = await engine.run(tvProfiles(token))
   if (profiles.exitCode !== 0) return result(profiles)
@@ -4606,12 +4611,13 @@ const PLAY: Readonly<Record<string, Play>> = {
   conversao: tvPageConversion,
   baixar: pairedDownload,
   transmitir: casting,
-  episodios: async (engine, token, { person, show, season }) =>
+  episodios: async (engine, token, { person, show, season, reveal }) =>
+    (reveal === undefined || typeof reveal === 'string') &&
     typeof person === 'string' &&
     typeof show === 'string' &&
     (season === undefined ||
       (typeof season === 'number' && Number.isSafeInteger(season)))
-      ? pairedEpisodes(engine, token, person, show, season)
+      ? pairedEpisodes(engine, token, person, show, season, reveal)
       : invalid(),
   'episodio-visto': async (engine, token, { show, episode, attendees }) =>
     typeof show === 'string' &&
@@ -6060,7 +6066,9 @@ async function addonSeries(
   )
   const enabled = grant.exitCode === 0 && !!grant.output?.plays
   const show =
-    enabled && film ? await engine.run(showEpisodes({ show: film })) : null
+    enabled && film
+      ? await engine.run(showEpisodes({ show: film, viewer: { attendees } }))
+      : null
   const items =
     show?.exitCode === 0 ? unambiguousEpisodes(show.output.episodes) : []
   const episodes = items.flatMap((e) =>
@@ -6072,6 +6080,7 @@ async function addonSeries(
             number: e.number,
             code: e.code,
             title: e.title,
+            hidden: e.hidden,
           },
         ]
       : [],
@@ -6124,6 +6133,7 @@ async function browserSeries(
             number: item.number,
             code: item.code,
             title: item.title,
+            hidden: item.hidden,
           },
         ]
       : [],
