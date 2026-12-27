@@ -1,7 +1,6 @@
 import { Effect } from 'effect'
 import type { AddedEpisode, KeptAddition } from '../data/catalog-additions.ts'
 import { DataStore, ENGINE_AUTHOR } from '../data/DataStore.ts'
-import { type EpisodesDue, sendEpisodesToTrakt } from '../episodes/actions.ts'
 import {
   afterAnswer,
   type CatalogRow,
@@ -16,6 +15,7 @@ import {
   moveEpisodes,
   provisionalIn,
 } from '../episodes/move.ts'
+import { sendTraktDue } from '../episodes/trakt-due.ts'
 import { AccountAccess, Run } from '../runtime/Run.ts'
 import { ON_DEMAND_CONCURRENCY } from '../sources/Source.ts'
 import { Tmdb, type TmdbEpisode } from '../sources/Tmdb.ts'
@@ -234,42 +234,19 @@ const logLeft = ({ documents, moves, left, served }: Plan) =>
         )
   })
 
-const sendDue = (due: ReadonlyMap<string, EpisodesDue>) =>
-  Effect.gen(function* () {
-    if (due.size === 0) return
-    const names = yield* (yield* Sqlite).read((db) =>
-      db.all('SELECT slug, nome FROM pessoas'),
-    )
-    const nameOfPerson = new Map(
-      names.map((row) => [text(row, 'slug'), text(row, 'nome')]),
-    )
-    for (const [slug, episodes] of due) {
-      const warnings = yield* sendEpisodesToTrakt(
-        { slug, name: nameOfPerson.get(slug) ?? slug },
-        episodes,
-      )
-      if (warnings.length > 0)
-        yield* Effect.logWarning(
-          `Trakt: ${warnings.length} warnings about episodes that got their IMDb id`,
-        )
-    }
-  })
-
 /** Puts the Catálogo and what people marked in agreement with the list of
  * Episódios `update` gives, in one transaction by the engine, or in none when
- * they already are. Gives what is left to send to Trakt: the marks that could
- * not go while their Episódio had no IMDb id. */
+ * they already are. */
 const settleEpisodes = (update: Update = asListed) =>
   Effect.gen(function* () {
     const store = yield* DataStore
     // With no added show there may be no database yet: a first rebuild.
     if (!(yield* store.keptAdditions).some(({ kind }) => kind === 'show'))
-      return new Map<string, EpisodesDue>()
+      return
     const seen = yield* (yield* Sqlite).read((db) => planAll(db, update))
     yield* logLeft(seen)
-    if (seen.plans.length + seen.lists.length === 0 && !namesOld(seen))
-      return new Map<string, EpisodesDue>()
-    return yield* store.transaction(
+    if (seen.plans.length + seen.lists.length === 0 && !namesOld(seen)) return
+    yield* store.transaction(
       { author: ENGINE_AUTHOR, message: 'catalog episodes of the added shows' },
       (db) =>
         Effect.gen(function* () {
@@ -282,30 +259,17 @@ const settleEpisodes = (update: Update = asListed) =>
                 plan.lists.map(({ show, placed }) => [show, placed.episodes]),
               ),
             )
-          return yield* moveEpisodes(db, plan.documents, plan.moves)
+          yield* moveEpisodes(db, plan.documents, plan.moves)
         }),
     )
   }).pipe(Effect.provideService(AccountAccess, null))
 
-/** Settles; what fails goes to the log, and the next time tries again. Gives
- * the send to each Trakt of what was waiting, which nobody waits for. */
+/** Settles; what fails goes to the log, and the next time tries again. The
+ * marks that now have an IMDb id wait for `sendTraktDue`. */
 export const settleOrLog = (update?: Update) =>
   settleEpisodes(update).pipe(
     Effect.catch((error) =>
-      Effect.as(
-        Effect.logWarning('Episódios: the added shows were not settled', error),
-        new Map<string, EpisodesDue>(),
-      ),
-    ),
-    Effect.map((due) =>
-      sendDue(due).pipe(
-        Effect.catch((error) =>
-          Effect.logWarning(
-            'Trakt: the episodes that got their IMDb id were not sent',
-            error,
-          ),
-        ),
-      ),
+      Effect.logWarning('Episódios: the added shows were not settled', error),
     ),
   )
 
@@ -319,9 +283,9 @@ const SOON_DAYS = 7
 const LATEST_DAYS = 180
 
 /** Days from `date` to `today`; negative for one to come. */
-const daysSince = (date: string, today: string) =>
+export const daysSince = (date: string, today: string) =>
   Math.round((Date.parse(today) - Date.parse(date)) / DAY_MS)
-const isItsDay = (tmdbId: number, today: string) =>
+export const isItsDay = (tmdbId: number, today: string) =>
   (Date.parse(today) / DAY_MS) % 7 === tmdbId % 7
 
 /** A show TMDB has not listed the Episódios of yet. */
@@ -451,7 +415,8 @@ export const refreshAddedEpisodes = ({
       { concurrency: ON_DEMAND_CONCURRENCY },
     )
     const imdbIds = yield* soundIds(found.flat(), shows)
-    yield* yield* settleOrLog((entry) => episodesNow(entry, imdbIds))
+    yield* settleOrLog((entry) => episodesNow(entry, imdbIds))
+    yield* sendTraktDue
     const failure = yield* (yield* Run).failure
     if (failure !== undefined)
       yield* Effect.logWarning(

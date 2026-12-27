@@ -45,7 +45,7 @@ import {
   parseAdditions,
   sortedAdditions,
   withEpisodes,
-  withoutExtras,
+  bareAddition,
 } from './catalog-additions.ts'
 
 // The documents and the audit trail (#465). `body` holds the exact text or bytes the git store would write at
@@ -850,7 +850,7 @@ export interface DataStoreShape {
     EngineError
   >
   /** Puts the films on the list of the Títulos acrescentados; a tconst
-   * already there keeps its entry, and takes the extras if it has none. Inside a `transaction`, so it commits
+   * already there keeps its entry, and takes the extras if they say more (`mergedAdditions`). Inside a `transaction`, so it commits
    * with the Catálogo rows the use writes. */
   readonly addToCatalog: (
     additions: ReadonlyArray<AdditionToKeep>,
@@ -940,7 +940,7 @@ export class DataStore extends Context.Service<DataStore, DataStoreShape>()(
           ...documents,
           keptAdditions,
           catalogAdditions: Effect.map(keptAdditions, (kept) =>
-            kept.map(withoutExtras),
+            kept.map(bareAddition),
           ),
           addToCatalog: (additions) =>
             Effect.gen(function* () {
@@ -1437,7 +1437,9 @@ const makeSqliteStore = Effect.gen(function* () {
              (tconst, kind, tmdb_id, added_on, title, original_title, year, poster, extras, episodes)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT (tconst) DO UPDATE SET extras = excluded.extras
-           WHERE catalog_additions.extras IS NULL AND excluded.extras IS NOT NULL`,
+           WHERE excluded.extras IS NOT NULL AND (catalog_additions.extras IS NULL OR (
+             catalog_additions.extras ->> 'certificationBr' IS NULL
+             AND excluded.extras ->> 'certificationBr' IS NOT NULL))`,
         )
         let added = 0
         for (const a of sortedAdditions(additions))

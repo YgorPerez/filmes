@@ -20,6 +20,7 @@ import {
   refreshAddedEpisodes,
   settleOrLog,
 } from '../catalog/added-episodes.ts'
+import { sendTraktDue } from '../episodes/trakt-due.ts'
 import { keepMissingExtras, restoreAddedTitles } from '../catalog/additions.ts'
 import {
   HomeJobs,
@@ -38,6 +39,7 @@ import { SourceCache } from '../sources/SourceCache.ts'
 import { Tmdb } from '../sources/Tmdb.ts'
 import { Sqlite } from '../sqlite/Sqlite.ts'
 import { accessFor } from '../people/people.ts'
+import { BackgroundReads } from './BackgroundReads.ts'
 import { AccountAccess, Owner, ResultCache, Run } from './Run.ts'
 import {
   EngineError,
@@ -93,6 +95,7 @@ export type EngineServices =
   | Transport
   | ShelfCache
   | ResultCache
+  | BackgroundReads
   | PredictionStore
 
 /** The on-demand sources, sharing one cache connection and one transport
@@ -130,11 +133,12 @@ const restoreLayer = (ask: boolean) =>
     restoreAddedTitles.pipe(
       Effect.tap((listed) =>
         ask
-          ? Effect.flatMap(settleOrLog(), (send) =>
+          ? Effect.andThen(
+              settleOrLog(),
               Effect.forkScoped(
                 Effect.all(
                   [
-                    send,
+                    sendTraktDue,
                     keepMissingExtras(listed),
                     listed.some(lacksEpisodes)
                       ? refreshAddedEpisodes({ missing: true })
@@ -186,6 +190,7 @@ export const engineLayer = (
         sourcesLayer,
         ShelfCache.layer,
         ResultCache.layer,
+        BackgroundReads.layer,
         PredictionStore.layer,
         restartStoreLayer,
       ),

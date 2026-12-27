@@ -298,6 +298,12 @@ const SHOW_SEASONS: SourceProfile = {
   withoutIt: 'nenhuma temporada nova entra nos Lançamentos',
 }
 
+/** The days, `YYYY-MM-DD`, a list is asked for: both ends are in it. */
+export interface Window {
+  readonly from: string
+  readonly to: string
+}
+
 /** The offers of a service in Brazil that put a show on its list. */
 const ANY_OFFER = 'flatrate|free|ads|rent|buy'
 
@@ -1383,13 +1389,13 @@ export class Tmdb extends Context.Service<
      * (#4082), in pt-BR, the most popular first: those a service offers in
      * Brazil, or the first `popular` of all; `undefined` when TMDB is out. */
     readonly showPremieres: (
-      window: { readonly from: string; readonly to: string },
+      window: Window,
       which: 'on-service' | { readonly popular: number },
     ) => Effect.Effect<ReadonlyArray<unknown> | undefined, SourceError, Run>
     /** The Séries de TV with an episode airing from `from` to `to` (#4085),
      * as `showPremieres` gives the ones that open. */
     readonly airingShows: (
-      window: { readonly from: string; readonly to: string },
+      window: Window,
       which: 'on-service' | { readonly popular: number },
     ) => Effect.Effect<ReadonlyArray<unknown> | undefined, SourceError, Run>
     /** TMDB's sheet of a show with its `seasons` and its IMDb id (#4085), in
@@ -1567,8 +1573,14 @@ export class Tmdb extends Context.Service<
     readonly showCertificationBr: (
       tconst: string,
     ) => Effect.Effect<ClassIndRating | null, SourceError, Run>
+    /** What a film joins the Catálogo with: `extras`, asked again when the
+     * answer kept is of another day and has no Brazilian rating. */
+    readonly joiningFilmExtras: (
+      tconst: string,
+    ) => Effect.Effect<Extras | null, SourceError, Run>
     /** What a Série de TV joins the Catálogo with (#4082): its extras, waited
-     * for, and its Brazilian rating; `null` when either was not answered. */
+     * for, and its Brazilian rating, asked again as a film's; `null` when
+     * either was not answered. */
     readonly joiningShowExtras: (
       tmdbId: number,
     ) => Effect.Effect<Extras | null, SourceError, Run>
@@ -1720,19 +1732,33 @@ export class Tmdb extends Context.Service<
           )
         })
 
-      const tvImdbId = (id: string | number) =>
-        Effect.map(
-          ask(SEARCH, `externos-tv-${id}`, `/tv/${id}/external_ids`),
-          imdbIdOf,
-        )
+      /** One TMDB has no IMDb id of yet is asked about again each day: a new
+       * show gets it after TMDB lists it. */
+      const tvImdbId = (id: string | number, profile = SEARCH) =>
+        Effect.gen(function* () {
+          const { today } = yield* Run
+          const answer = yield* ask(
+            profile,
+            `externos-tv-${id}`,
+            `/tv/${id}/external_ids`,
+            {},
+            1,
+            (cached) =>
+              imdbIdOf(cached) !== undefined || cached.fetchedOn === today,
+          )
+          return imdbIdOf(answer)
+        })
 
       const showSheet = (tmdbId: string | number) =>
         ask(...showExtrasRequest(String(tmdbId)), 1, isCurrentShowExtras)
 
-      const contentRatings = (id: string | number) => {
+      const contentRatings = (
+        id: string | number,
+        current?: (cached: CachedAnswer) => boolean,
+      ) => {
         const key = `classificacao-tv-${id}`
         return Effect.map(
-          ask(POSTERS, key, `/tv/${id}/content_ratings`),
+          ask(POSTERS, key, `/tv/${id}/content_ratings`, {}, 1, current),
           (answer) => ({ answer, factId: `${POSTERS.folder}:${key}` }),
         )
       }
@@ -1774,7 +1800,7 @@ export class Tmdb extends Context.Service<
       const discoverShows =
         (key: string, date: 'first_air_date' | 'air_date') =>
         (
-          { from, to }: { readonly from: string; readonly to: string },
+          { from, to }: Window,
           which: 'on-service' | { readonly popular: number },
         ) =>
           Effect.map(
@@ -1824,7 +1850,7 @@ export class Tmdb extends Context.Service<
             return results(yield* cache.peek(SEARCH.folder, key, today))
           }),
         imdbId: imdbIdWith(ask, SEARCH),
-        tvImdbId,
+        tvImdbId: (tmdbId) => tvImdbId(tmdbId),
         showImdbId: (tvdbId) =>
           Effect.gen(function* () {
             const found = foundOf(
@@ -1899,15 +1925,7 @@ export class Tmdb extends Context.Service<
             )
             return new Set(tmdbIds.filter((id) => kept.has(offersKey(id))))
           }),
-        premiereImdbId: (tmdbId) =>
-          Effect.map(
-            ask(
-              PREMIERE_IDS,
-              `externos-tv-${tmdbId}`,
-              `/tv/${tmdbId}/external_ids`,
-            ),
-            imdbIdOf,
-          ),
+        premiereImdbId: (tmdbId) => tvImdbId(tmdbId, PREMIERE_IDS),
         showEpisodes: (tmdbId) =>
           Effect.gen(function* () {
             const askFrom = (first: number) => {
@@ -2223,6 +2241,26 @@ export class Tmdb extends Context.Service<
             if (found?.path !== '/movie' || id === undefined) return null
             return extrasOf(Number(id), yield* ask(...extrasRequest(id)))
           }),
+        joiningFilmExtras: (tconst) =>
+          Effect.gen(function* () {
+            const found = foundOf(yield* find(tconst))
+            const id = idOf(found)
+            if (found?.path !== '/movie' || id === undefined) return null
+            const { today } = yield* Run
+            const [profile, key, path, params, pages] = extrasRequest(id)
+            const answer = yield* ask(
+              profile,
+              key,
+              path,
+              params,
+              pages,
+              (cached) =>
+                isCurrentExtras(cached) &&
+                (certificationOf(cached.body) !== null ||
+                  cached.fetchedOn === today),
+            )
+            return extrasOf(Number(id), answer)
+          }),
         showExtras: (tconst) =>
           Effect.gen(function* () {
             const found = foundOf(yield* find(tconst))
@@ -2249,7 +2287,13 @@ export class Tmdb extends Context.Service<
         joiningShowExtras: (tmdbId) =>
           Effect.gen(function* () {
             const extras = extrasOf(tmdbId, yield* showSheet(tmdbId))
-            const { answer, factId } = yield* contentRatings(tmdbId)
+            const { today } = yield* Run
+            const { answer, factId } = yield* contentRatings(
+              tmdbId,
+              (cached) =>
+                brBadgeOf(contentRatingOf(cached, '')) !== null ||
+                cached.fetchedOn === today,
+            )
             if (extras === null || answer === undefined) return null
             return {
               ...extras,

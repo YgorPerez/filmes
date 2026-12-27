@@ -7,10 +7,10 @@ import {
   field,
   jsonText,
   list,
-  ON_DEMAND_CONCURRENCY,
+  BACKGROUND_CONCURRENCY,
   type WatchProviders,
 } from '../sources/Source.ts'
-import { posterUrl, Tmdb } from '../sources/Tmdb.ts'
+import { posterUrl, Tmdb, type Window } from '../sources/Tmdb.ts'
 import type { Sqlite } from '../sqlite/Sqlite.ts'
 import { joinCatalog } from './additions.ts'
 
@@ -73,11 +73,6 @@ export const isListedAnime = (entry: unknown): boolean =>
   (field(entry, 'original_language') === 'ja' ||
     list(field(entry, 'origin_country')).includes('JP'))
 
-export interface Window {
-  readonly from: string
-  readonly to: string
-}
-
 /** A show as TMDB's lists give it. */
 type ListedShow = Omit<ShowPremiere, 'tconst' | 'offers'>
 
@@ -116,25 +111,33 @@ const premiereOf = (
     : { ...fields, date }
 }
 
-/** The shows of both lists, each once, the most popular first, and whether a
- * service in Brazil offers each: TMDB is asked which only for those. */
+type Lists = Tmdb['Service']['showPremieres']
+
+/** The shows of both lists of `ask`, each once, by TMDB's id, and whether a
+ * service in Brazil offers it: TMDB is asked which only for those. */
+export const relevantShows = (ask: Lists, window: Window) =>
+  Effect.gen(function* () {
+    const { popular } = (yield* Environment).weights.show_premieres
+    const byId = new Map<number, { show: unknown; onService: boolean }>()
+    for (const which of ['on-service', { popular }] as const)
+      for (const show of list(yield* ask(window, which))) {
+        const id = field(show, 'id')
+        if (Number.isSafeInteger(id) && !byId.has(Number(id)))
+          byId.set(Number(id), { show, onService: which === 'on-service' })
+      }
+    return byId
+  })
+
+/** Those that open in the window, the most popular first. */
 const listedShows = (window: Window) =>
   Effect.gen(function* () {
-    const tmdb = yield* Tmdb
-    const { popular } = (yield* Environment).weights.show_premieres
-    const byId = new Map<number, ListedShow & { onService: boolean }>()
-    for (const which of ['on-service', { popular }] as const)
-      for (const show of list(yield* tmdb.showPremieres(window, which))) {
+    const shows = yield* relevantShows((yield* Tmdb).showPremieres, window)
+    return [...shows.values()]
+      .flatMap(({ show, onService }) => {
         const premiere = premiereOf(show, window)
-        if (premiere !== undefined && !byId.has(premiere.tmdbId))
-          byId.set(premiere.tmdbId, {
-            ...premiere,
-            onService: which === 'on-service',
-          })
-      }
-    return [...byId.values()].sort(
-      (a, b) => b.popularity - a.popularity || a.tmdbId - b.tmdbId,
-    )
+        return premiere === undefined ? [] : [{ ...premiere, onService }]
+      })
+      .toSorted((a, b) => b.popularity - a.popularity || a.tmdbId - b.tmdbId)
   })
 
 const readPremieres = (window: Window) =>
@@ -155,7 +158,7 @@ const readPremieres = (window: Window) =>
           }
           return premiere
         }),
-      { concurrency: ON_DEMAND_CONCURRENCY },
+      { concurrency: BACKGROUND_CONCURRENCY },
     )
     yield* joinCatalog(
       premieres.flatMap(
@@ -179,14 +182,11 @@ const readPremieres = (window: Window) =>
   })
 
 /** What `read` gives, in a `Run` of its own: TMDB failing on it neither warns
- * nor stops the films. Then what was read comes, the reason goes to the log,
- * and the caller's result is not kept (`cachedRead`): the next read asks
- * again. `source` names it in the caller's `Run`. */
-export const readApart = <A, E, R>(
-  source: string,
+ * nor stops the rest. The reason goes to the log, and comes as `failure`. */
+export const apart = <A, E, R>(
   what: string,
-  read: Effect.Effect<ReadonlyArray<A>, E, R | Run>,
-): Effect.Effect<ReadonlyArray<A>, never, Exclude<R, Run> | Today | Run> =>
+  read: Effect.Effect<A, E, R | Run>,
+) =>
   Effect.gen(function* () {
     const { found, failure } = yield* Effect.gen(function* () {
       const found = yield* read
@@ -197,17 +197,29 @@ export const readApart = <A, E, R>(
       Effect.catch((error) =>
         Effect.as(
           Effect.logWarning(`Lançamentos: ${what} were not read`, error),
-          { found: [], failure: 'internal' },
+          { found: undefined, failure: 'internal' },
         ),
       ),
     )
-    if (failure !== undefined) {
+    if (failure !== undefined)
       yield* Effect.logWarning(
         `Lançamentos: TMDB did not answer about ${what} (${failure})`,
       )
+    return { found, failure }
+  })
+
+/** A list read `apart`: what came of it. `source` names a failure in the
+ * caller's `Run`, so nothing is kept of what lacks it. */
+export const readApart = <A, E, R>(
+  source: string,
+  what: string,
+  read: Effect.Effect<ReadonlyArray<A>, E, R | Run>,
+): Effect.Effect<ReadonlyArray<A>, never, Exclude<R, Run> | Today | Run> =>
+  Effect.gen(function* () {
+    const { found, failure } = yield* apart(what, read)
+    if (failure !== undefined)
       yield* (yield* Run).disableSource(source, failure)
-    }
-    return found
+    return found ?? []
   })
 
 /** The show premieres of `window`, the most popular first, those with a

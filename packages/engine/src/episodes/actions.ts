@@ -86,17 +86,26 @@ const known = (lines: readonly WatchedEpisode[]) =>
 export const sendEpisodesToTrakt = (
   person: { readonly slug: string; readonly name: string },
   marked: EpisodesDue,
+) => Effect.map(sendEpisodes(person, marked), ({ warnings }) => warnings)
+
+/** The same send, with whether it is over: Trakt took it, or she has no Trakt
+ * to send to. False when a later try may do better. */
+export const sendEpisodes = (
+  person: { readonly slug: string; readonly name: string },
+  marked: EpisodesDue,
 ) =>
   Effect.gen(function* () {
     const due = {
       history: known(marked.history),
       ratings: known(marked.ratings),
     }
+    const none: ReadonlyArray<string> = []
     if (due.history.length + due.ratings.length === 0)
-      return [] as ReadonlyArray<string>
+      return { warnings: none, taken: true }
     const connection = yield* TraktAccess
-    if (!connection) return [] as ReadonlyArray<string>
-    return yield* guardTraktSend(FAILED, (warnings) =>
+    if (!connection) return { warnings: none, taken: false }
+    const revoked = traktRevokedWarning(person.name)
+    const warnings = yield* guardTraktSend(FAILED, (warnings) =>
       Effect.gen(function* () {
         const missing = new Set<string>()
         const post = (kind: 'history' | 'ratings', items: unknown[]) =>
@@ -105,7 +114,7 @@ export const sendEpisodesToTrakt = (
           const out = yield* post('history', due.history.map(historyItem))
           if (out === null) return warnings
           if (out === TRAKT_REVOKED) {
-            warnings.push(traktRevokedWarning(person.name))
+            warnings.push(revoked)
             return warnings
           }
           for (const episode of out) missing.add(episode)
@@ -113,8 +122,7 @@ export const sendEpisodesToTrakt = (
         const rated = due.ratings.filter((e) => !missing.has(e.episode))
         if (rated.length > 0) {
           const out = yield* post('ratings', rated.map(ratingItem))
-          if (out === TRAKT_REVOKED)
-            warnings.push(traktRevokedWarning(person.name))
+          if (out === TRAKT_REVOKED) warnings.push(revoked)
           else if (out !== null) for (const episode of out) missing.add(episode)
         }
         const all = [...due.history, ...due.ratings]
@@ -125,6 +133,10 @@ export const sendEpisodesToTrakt = (
         return warnings
       }),
     )
+    return {
+      warnings,
+      taken: !warnings.some((said) => said === FAILED || said === revoked),
+    }
   })
 
 // Progress follows the furthest numbered episode, excluding specials and unaired pilots.

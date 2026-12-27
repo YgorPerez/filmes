@@ -151,7 +151,7 @@ export const importData = (folder: string) =>
   })
 
 // `data:export` (#477, and the nightly export of #480): users.sqlite back to a filmes-dados tree. Each document is
-// written at its path, byte for byte, and the list of the Títulos acrescentados as its CSV; a file the store no
+// written at its path, byte for byte, and the list of the Títulos acrescentados as its JSON Lines; a file the store no
 // longer has is removed, with the folders it leaves empty; `.git` is never touched. The documents are read inside
 // one transaction, so the tree is the store at one moment even while the app writes (a transaction that changes
 // nothing records no `changes` row).

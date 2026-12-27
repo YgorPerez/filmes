@@ -74,6 +74,9 @@ const TIMEOUT = '10 seconds'
 /** How many films ask a source at once. The answers are the same in any
  * order; the Recomendação only stops waiting for them one by one (#438). */
 export const ON_DEMAND_CONCURRENCY = 8
+/** The same for a read nobody waits for: the server has one core, and pages
+ * to answer meanwhile. */
+export const BACKGROUND_CONCURRENCY = 4
 /** Tries for a transient failure. */
 const TRIES = 3
 /** The pause before the second try; it doubles for each one after. */
@@ -326,7 +329,10 @@ export const makeObtain: Effect.Effect<
       const run = yield* Run
       const read = yield* cache.read(profile.folder, key, run.today)
       if (read !== undefined && current(read)) return read
-      if (yield* run.isSourceDisabled(profile.id)) return read
+      if (yield* run.isSourceDisabled(profile.id)) {
+        yield* run.leaveUnanswered(profile.id)
+        return read
+      }
       // Films ask at once (`ON_DEMAND_CONCURRENCY`): the first to fail
       // warns, and the others that were already waiting say nothing.
       const disable = (warning: string, failure?: string) =>

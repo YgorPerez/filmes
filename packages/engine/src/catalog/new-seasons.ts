@@ -1,21 +1,22 @@
 import { Effect } from 'effect'
-import { Environment } from '../runtime/EngineError.ts'
+import type { Environment } from '../runtime/EngineError.ts'
 import type { Today } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
 import {
   field,
   jsonText,
   list,
-  ON_DEMAND_CONCURRENCY,
+  BACKGROUND_CONCURRENCY,
 } from '../sources/Source.ts'
-import { posterUrl, Tmdb } from '../sources/Tmdb.ts'
+import { posterUrl, Tmdb, type Window } from '../sources/Tmdb.ts'
 import { text } from '../sqlite/row.ts'
 import { Sqlite } from '../sqlite/Sqlite.ts'
 import {
+  apart,
   readApart,
+  relevantShows,
   showFields,
   type ShowPremiere,
-  type Window,
 } from './show-premieres.ts'
 
 // The new seasons among the Lançamentos (#4085, spec #4076): from the second on, one that opens in their window. Those
@@ -30,8 +31,8 @@ export interface NewSeason extends ShowPremiere {
   readonly season: number
 }
 
-/** How many shows a page may ask TMDB about for one Pessoa, up to three
- * questions each; the rest wait for the next read. */
+/** How many shows one read for a Pessoa asks TMDB about, up to three questions
+ * each; the rest wait for the next. */
 const ASKED_BY_A_READ = 20
 /** The same for the daily read, for the shows of everyone. */
 const ASKED_BY_THE_DAY = 500
@@ -86,28 +87,18 @@ const readNewSeasons = (window: Window) =>
   Effect.gen(function* () {
     const tmdb = yield* Tmdb
     const { today } = yield* Run
-    const { popular } = (yield* Environment).weights.show_premieres
-    // Whether each show is on a service in Brazil.
-    const shows = new Map<number, boolean>()
-    for (const which of ['on-service', { popular }] as const)
-      for (const show of list(yield* tmdb.airingShows(window, which))) {
-        const id = field(show, 'id')
-        // One that opened in the window is a premiere.
-        if (
-          Number.isSafeInteger(id) &&
-          !shows.has(Number(id)) &&
-          jsonText(field(show, 'first_air_date')) < window.from
-        )
-          shows.set(Number(id), which === 'on-service')
-      }
+    // One that opened in the window is a premiere.
+    const shows = [...(yield* relevantShows(tmdb.airingShows, window))].filter(
+      ([, { show }]) => jsonText(field(show, 'first_air_date')) < window.from,
+    )
     const seasons = yield* Effect.forEach(
       shows,
-      ([id, onService]) =>
+      ([id, { onService }]) =>
         Effect.gen(function* () {
           const season = newSeasonOf(yield* tmdb.showSeasons(id), window, today)
           return season && (yield* withOffers(season, onService))
         }),
-      { concurrency: ON_DEMAND_CONCURRENCY },
+      { concurrency: BACKGROUND_CONCURRENCY },
     )
     return seasons.filter((season) => season !== undefined)
   })
@@ -182,57 +173,50 @@ const askSeason = (tconst: string, window: Window) =>
     return season && (yield* withOffers({ ...season, tconst }, true))
   })
 
-/** The new seasons of `window` of the shows she follows, for her alone: the
- * caller keeps them by viewer. A read asks TMDB about `asks` shows at most, and
- * one that left some out is not kept. */
-export const followedSeasons = (
-  person: string,
-  window: Window,
-  asks = ASKED_BY_A_READ,
-): Effect.Effect<
-  ReadonlyArray<NewSeason>,
-  never,
-  Sqlite | Tmdb | Environment | Today | Run
-> =>
+/** What of the new seasons of the shows she follows is known without asking
+ * TMDB, for her alone: the caller keeps them by viewer. `missing` are the shows
+ * nothing is known of yet, the latest she touched first. */
+export const followedSeasons = (person: string, window: Window) =>
   Effect.gen(function* () {
-    const outer = yield* Run
-    return yield* readApart(
-      'tmdb-followed-seasons',
-      'the seasons of the shows someone follows',
-      Effect.gen(function* () {
-        const { kept, missing } = yield* keptSeasons(
-          yield* followedShows(person),
-          window,
-        )
-        if (missing.length > asks)
-          yield* outer.disableSource('tmdb-followed-seasons-left')
-        const asked = yield* Effect.forEach(
-          missing.slice(0, asks),
-          (tconst) => askSeason(tconst, window),
-          { concurrency: ON_DEMAND_CONCURRENCY },
-        )
-        return [
-          ...(yield* Effect.forEach(kept, (season) =>
-            withOffers(season, true),
-          )),
-          ...asked.filter((season) => season !== undefined),
-        ]
-      }),
+    const { kept, missing } = yield* keptSeasons(
+      yield* followedShows(person),
+      window,
     )
+    const seasons = yield* Effect.forEach(kept, (season) =>
+      withOffers(season, true),
+    )
+    return { seasons, missing }
   })
 
+const askSeasons = (shows: ReadonlyArray<string>, window: Window) =>
+  Effect.forEach(shows, (tconst) => askSeason(tconst, window), {
+    concurrency: BACKGROUND_CONCURRENCY,
+    discard: true,
+  })
+
+/** Asks TMDB about the first of `shows`, so the next read of
+ * `followedSeasons` has them. */
+export const askFollowedSeasons = (
+  shows: ReadonlyArray<string>,
+  window: Window,
+) =>
+  apart(
+    'the seasons of the shows someone follows',
+    askSeasons(shows.slice(0, ASKED_BY_A_READ), window),
+  ).pipe(
+    Effect.map(({ failure }) => ({
+      value: undefined,
+      complete: failure === undefined,
+    })),
+  )
+
 /** Asks TMDB ahead about the shows anyone follows whose answer is missing or
- * a week old, so a page seldom does. */
+ * a week old. False when it did not answer about all of them. */
 export const refreshFollowedSeasons = (window: Window) =>
-  readApart(
-    'tmdb-followed-seasons',
+  apart(
     'the seasons of the shows people follow',
     Effect.gen(function* () {
       const { missing } = yield* keptSeasons(yield* followedShows(null), window)
-      return yield* Effect.forEach(
-        missing.slice(0, ASKED_BY_THE_DAY),
-        (tconst) => askSeason(tconst, window),
-        { concurrency: ON_DEMAND_CONCURRENCY },
-      )
+      yield* askSeasons(missing.slice(0, ASKED_BY_THE_DAY), window)
     }),
-  )
+  ).pipe(Effect.map(({ failure }) => failure === undefined))

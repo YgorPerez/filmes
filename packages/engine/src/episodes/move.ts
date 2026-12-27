@@ -1,11 +1,11 @@
 import { Effect } from 'effect'
 import { DataStore } from '../data/DataStore.ts'
-import type { EpisodesDue } from './actions.ts'
 import type { Person } from '../people/Person.ts'
 import { readPersonBySlug, savePerson } from '../people/people.ts'
 import { text } from '../sqlite/row.ts'
 import { type Connection, Sqlite } from '../sqlite/Sqlite.ts'
 import { isProvisional, movesOf } from './added.ts'
+import { oweTrakt, type TraktDue } from './trakt-due.ts'
 import {
   type WatchedEpisode,
   readHistory,
@@ -18,6 +18,7 @@ import {
 //
 //     episodes/<slug>.md             her marks and ratings, a line each
 //     episode-receipts/<slug>.json   the marks a request made, for its retry and its undo
+//     trakt-due/<slug>.json          the marks and ratings her Trakt has not had (`trakt-due.ts`)
 //     people/<slug>.md               where she stopped (`playback_positions`) and when she rated (`playback_ratings`)
 //     households/<slug>.md           where the Casa stopped in a show
 //     sessions/<id>.md               the last episode of the night (`feedback.up_to`)
@@ -27,6 +28,7 @@ import {
 
 const MARKDOWN = ['episodes', 'people', 'households', 'sessions'] as const
 const RECEIPTS = 'episode-receipts'
+const DUE = 'trakt-due'
 
 const ID = /\btt\d{7,10}\b/gu
 
@@ -47,6 +49,7 @@ export const documentsNaming = (wanted: (id: string) => boolean) =>
       for (const [path, body] of yield* store.markdown(MARKDOWN))
         look(path, body)
     yield* readEach(RECEIPTS)
+    yield* readEach(DUE)
     return found
   })
 
@@ -74,33 +77,40 @@ const union = (a: WatchedEpisode, b: WatchedEpisode): WatchedEpisode => {
  * not get it. */
 const IMPORTED = /^(Trakt|TV Time) de /u
 
+/** Whether the id of `line` is now one Trakt knows, after one it did not. */
+const reachesTrakt = (line: WatchedEpisode, episode: string) =>
+  isProvisional(line.episode) &&
+  !isProvisional(episode) &&
+  !IMPORTED.test(line.source)
+
 /** Her history under the new ids, and what Trakt has not had yet: the marks
- * that were on a provisional id alone. */
+ * that were on a provisional id alone, and the ratings. One whose IMDb id also
+ * had a mark was sent with that one, but not the rating it lacked. */
 const movedLines = (lines: ReadonlyArray<WatchedEpisode>, moves: Moves) => {
   const out: WatchedEpisode[] = []
   const at = new Map<string, number>()
   const had = new Map(lines.map((line) => [line.episode, line]))
-  const due = new Set<string>()
+  const reached = new Set<string>()
   for (const line of lines) {
     const episode = now(moves)(line.episode)
-    if (
-      episode !== line.episode &&
-      isProvisional(line.episode) &&
-      !isProvisional(episode) &&
-      !had.has(episode) &&
-      !IMPORTED.test(line.source)
-    )
-      due.add(episode)
+    if (reachesTrakt(line, episode)) reached.add(episode)
     const moved = { ...line, episode }
     const place = at.get(episode)
     if (place === undefined) at.set(episode, out.push(moved) - 1)
     else out[place] = union(out[place]!, moved)
   }
-  const history = out.filter((line) => due.has(line.episode))
-  return {
-    lines: out,
-    due: { history, ratings: history.filter((e) => e.rating !== null) },
+  const ids = (due: ReadonlyArray<WatchedEpisode>) => due.map((e) => e.episode)
+  const arrived = out.filter((line) => reached.has(line.episode))
+  const due: TraktDue = {
+    history: ids(arrived.filter((line) => !had.has(line.episode))),
+    ratings: ids(
+      arrived.filter(
+        (line) =>
+          line.rating !== null && line.rating !== had.get(line.episode)?.rating,
+      ),
+    ),
   }
+  return { lines: out, due }
 }
 
 type Point = NonNullable<Person['playbackPositions']>[number]
@@ -160,7 +170,7 @@ const movedReceipts = (body: string, moves: Moves) =>
   )}\n`
 
 /** Moves what `documents` name from the old ids to the new ones, inside the
- * caller's write. Gives what each Pessoa's Trakt is now due, by slug. */
+ * caller's write, and writes down what each Pessoa's Trakt is now owed. */
 export const moveEpisodes = (
   db: Connection,
   documents: ReadonlyMap<string, string>,
@@ -168,7 +178,6 @@ export const moveEpisodes = (
 ) =>
   Effect.gen(function* () {
     const store = yield* DataStore
-    const due = new Map<string, EpisodesDue>()
     for (const [path, body] of documents) {
       if (!body.match(ID)?.some((id) => moves.has(id))) continue
       const slug = slugOf(path)
@@ -177,7 +186,7 @@ export const moveEpisodes = (
           const moved = movedLines(yield* readHistory(slug), moves)
           yield* writeHistory(slug, moved.lines)
           yield* syncEpisodes(db, slug)
-          if (moved.due.history.length > 0) due.set(slug, moved.due)
+          yield* oweTrakt(slug, moved.due)
           break
         }
         case 'people':
@@ -186,11 +195,17 @@ export const moveEpisodes = (
         case RECEIPTS:
           yield* store.write(path, movedReceipts(body, moves))
           break
+        case DUE:
+          // As it is now: her history may have added to it above.
+          yield* store.write(
+            path,
+            renamed((yield* store.read(path)) ?? body, moves),
+          )
+          break
         default:
           yield* store.write(path, renamed(body, moves))
       }
     }
-    return due
   })
 
 /** What an Episódio's id is now, for the ids a request says: a page left

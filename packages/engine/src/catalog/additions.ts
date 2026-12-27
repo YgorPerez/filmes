@@ -19,7 +19,7 @@ import {
   type TmdbMovie,
 } from '../sources/Tmdb.ts'
 import { afterAnswer } from '../episodes/added.ts'
-import { serveEpisodes } from './added-episodes.ts'
+import { daysSince, isItsDay, serveEpisodes } from './added-episodes.ts'
 import { CLASSIND_PROPERTIES, insertAgeRating } from './credits.ts'
 import { TMDB_PT_BR_TITLE, tmdbCertification } from './film-details.ts'
 import { indexEntryNames } from './tmdb-choices.ts'
@@ -36,6 +36,12 @@ import { writeTmdbCredits } from './tmdb-credits.ts'
 // with no rating. The same answer has its cast, crew and studios, which put it on their pages (#3819). The entry on
 // the list keeps both, so a rebuild with no TMDB key (`db:publish --build`) writes the same Fatos.
 
+/** Says in the `Run` that the Catálogo took no write, so what was read is not
+ * kept as if it had joined. */
+const notWritten = Effect.flatMap(Run, (run) =>
+  run.disableSource('catalog-additions', 'not_written'),
+)
+
 /** What tells a Título acrescentado apart: at IMDb and at TMDB. */
 type TitleIds = Pick<CatalogAddition, 'tconst' | 'kind' | 'tmdbId'>
 
@@ -43,7 +49,9 @@ type TitleIds = Pick<CatalogAddition, 'tconst' | 'kind' | 'tmdbId'>
  * then joins unrated and with no credits. */
 const extrasOf = ({ tconst, kind, tmdbId }: TitleIds) =>
   Effect.flatMap(Tmdb, (tmdb) =>
-    kind === 'show' ? tmdb.joiningShowExtras(tmdbId) : tmdb.extras(tconst),
+    kind === 'show'
+      ? tmdb.joiningShowExtras(tmdbId)
+      : tmdb.joiningFilmExtras(tconst),
   ).pipe(
     Effect.catch((error) =>
       Effect.as(
@@ -314,19 +322,29 @@ const restoreFrom = (listed: ReadonlyArray<KeptAddition>) =>
     )
   })
 
-/** Asks TMDB for the extras of the films that joined before the list kept
- * them, keeps them there and writes them into the served database. The engine
- * runs it once, in the background, since it asks for every such film. */
-export const keepMissingExtras = (
-  listed: ReadonlyArray<KeptAddition>,
-): Effect.Effect<void, never, Sqlite | DataStore | Tmdb | Run> =>
+/** What an entry keeps once TMDB says `asked` of the title: all of it when it
+ * kept nothing, else the Brazilian rating it did not have. Null when there is
+ * nothing new. */
+const gained = (
+  kept: AddedExtras | null,
+  asked: AddedExtras | null | undefined,
+): AddedExtras | null => {
+  if (!asked) return null
+  if (kept === null) return asked
+  return kept.certificationBr === null && asked.certificationBr !== null
+    ? { ...kept, certificationBr: asked.certificationBr }
+    : null
+}
+
+/** Asks TMDB for the extras of `titles`, keeps on the list what each gained
+ * and writes it into the served database. */
+const keepGained = (titles: ReadonlyArray<KeptAddition>) =>
   Effect.gen(function* () {
-    const without = listed.filter((film) => film.extras === null)
-    if (without.length === 0) return
-    const extras = yield* extrasOfAll(without)
-    const found = without.flatMap((film) => {
-      const kept = extras.get(film.tconst) ?? null
-      return kept === null ? [] : [{ ...film, extras: kept }]
+    if (titles.length === 0) return
+    const asked = yield* extrasOfAll(titles)
+    const found = titles.flatMap((title) => {
+      const extras = gained(title.extras, asked.get(title.tconst))
+      return extras === null ? [] : [{ ...title, extras }]
     })
     if (found.length === 0) return
     const store = yield* DataStore
@@ -346,12 +364,49 @@ export const keepMissingExtras = (
       .pipe(Effect.provideService(AccountAccess, null))
   }).pipe(
     Effect.catch((error) =>
-      Effect.logWarning(
-        'Catálogo: the extras of the added titles were not kept',
-        error,
+      Effect.andThen(
+        Effect.logWarning(
+          'Catálogo: the extras of the added titles were not kept',
+          error,
+        ),
+        notWritten,
       ),
     ),
   )
+
+/** Asks TMDB for the extras of the films that joined before the list kept
+ * them. The engine runs it once, in the background, since it asks for every
+ * such film. */
+export const keepMissingExtras = (
+  listed: ReadonlyArray<KeptAddition>,
+): Effect.Effect<void, never, Sqlite | DataStore | Tmdb | Run> =>
+  keepGained(listed.filter((film) => film.extras === null))
+
+/** For how long after it joins a title with no Brazilian rating is asked about
+ * each day: from 90 days before it opens to a month after. Later, once a
+ * week. */
+const UNRATED_DAYS = 120
+
+/** Asks TMDB each day for the Brazilian rating of the titles that joined with
+ * none, so a child it suits sees each about a day after it is rated. False when
+ * TMDB did not answer about all of them. */
+export const refreshAgeRatings: Effect.Effect<
+  boolean,
+  EngineError,
+  Sqlite | DataStore | Tmdb | Run
+> = Effect.gen(function* () {
+  const run = yield* Run
+  const before = yield* run.missedByFailure
+  yield* keepGained(
+    (yield* (yield* DataStore).keptAdditions).filter(
+      ({ extras, addedOn, tmdbId }) =>
+        !extras?.certificationBr &&
+        (daysSince(addedOn, run.today) <= UNRATED_DAYS ||
+          isItsDay(tmdbId, run.today)),
+    ),
+  )
+  return (yield* run.missedByFailure) === before
+})
 
 /** Gives back to the served database every film on the list it lacks, when
  * the engine starts, and gives the list; a failure goes to the log, gives
@@ -387,7 +442,8 @@ export const addedPoster = (
  * write limit: reading a list is no write of hers). The titles already on
  * the list that the served database lacks come back first. A write that
  * fails (maintenance, a busy store) adds nothing and goes to the log: the
- * list is read as it is, and the next reading adds them. */
+ * list is read as it is, and the next reading adds them: the `Run` says that
+ * it failed. */
 export const joinCatalog = (
   titles: ReadonlyArray<TitleToAdd>,
 ): Effect.Effect<void, never, Sqlite | DataStore | Tmdb | Run> =>
@@ -429,7 +485,10 @@ export const joinCatalog = (
       .pipe(Effect.provideService(AccountAccess, null))
   }).pipe(
     Effect.catch((error) =>
-      Effect.logWarning('Lançamentos: no title joined the Catálogo', error),
+      Effect.andThen(
+        Effect.logWarning('Lançamentos: no title joined the Catálogo', error),
+        notWritten,
+      ),
     ),
   )
 
@@ -501,13 +560,19 @@ export const keepAddedTitles = (
     const sheets = yield* tmdbSheets(additions)
     for (const addition of additions)
       yield* writeAddedTitle(db, keptRow(addition, sheets.get(addition.tconst)))
-    const extras = yield* extrasOfAll(additions)
-    for (const addition of additions)
+    const asked = yield* extrasOfAll(additions)
+    for (const { tconst, extras, addedOn } of additions) {
+      const now = asked.get(tconst) ?? extras
       yield* writeExtras(
         db,
-        addition.tconst,
-        extras.get(addition.tconst) ?? addition.extras,
-        addition.addedOn,
+        tconst,
+        now && {
+          ...now,
+          certificationBr:
+            now.certificationBr ?? extras?.certificationBr ?? null,
+        },
+        addedOn,
       )
+    }
     yield* serveEpisodes(db, additions)
   })
