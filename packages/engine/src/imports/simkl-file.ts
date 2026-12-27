@@ -10,6 +10,7 @@ import { readSimklBackup, saveSimkl, type SimklImportInput } from './backups.ts'
 import {
   entryIdentity,
   readServiceList,
+  readUnmatched,
   type ServiceEntry,
 } from './service-list.ts'
 import { matchEntries } from './service-match.ts'
@@ -115,6 +116,13 @@ const placeSeries = Effect.fnUntraced(function* (
   return entries.map((entry, i) => ({ entry, match: matches[i]! }))
 })
 
+// A Map keeps the first insertion position on replacement. The order of
+// the last occurrences decides between aliases once titles are placed.
+function remember<A>(latest: Map<string, A>, key: string, value: A) {
+  latest.delete(key)
+  latest.set(key, value)
+}
+
 /** Removing one backup leaves the last other copy of each show. */
 export const remainingSimklSeries = Effect.fnUntraced(function* (
   person: Person,
@@ -133,18 +141,44 @@ export const remainingSimklSeries = Effect.fnUntraced(function* (
         return entries.filter((_, i) => !ignored.has(items[i]))
       }),
   )
-  const latest = new Map(backups.flat().map((entry) => [entry.key, entry]))
+  const latest = new Map<string, ServiceEntry>()
+  for (const entry of backups.flat()) remember(latest, entry.key, entry)
   return yield* placeSeries([...latest.values()], author)
 })
 
-function bringSeries(placing: readonly Placing[], omitted: number) {
-  return Effect.fnUntraced(function* (db: Connection, person: Person) {
+function bringSeries(incoming: readonly Placing[], omitted: number) {
+  return Effect.fnUntraced(function* (
+    db: Connection,
+    person: Person,
+    replayOn: string | undefined,
+  ) {
     const list = yield* readServiceList(person.slug, 'simkl')
     const identity = entryIdentity(db)
     const known = new Set(list.map(identity))
+    let adult = omitted
+    let placing = incoming
+    if (replayOn !== undefined) {
+      // Movie-only imports kept the whole backup. Fill missing series
+      // without replaying an older copy over newer progress or removals.
+      const files = list.filter((entry) => entry.via === 'file')
+      const placed = new Set(files.map(identity))
+      const keys = new Set(files.map((entry) => entry.key))
+      for (const { service, entry } of yield* readUnmatched(person.slug))
+        if (service === 'simkl' && entry.via === 'file') keys.add(entry.key)
+      placing = incoming.flatMap(({ entry, match }) => {
+        if (match.kind === 'adult') {
+          adult++
+          return []
+        }
+        if (keys.has(entry.key)) return []
+        if (match.placed && placed.has(identity({ ...entry, ...match.placed })))
+          return []
+        const since = isIsoDate(replayOn) ? replayOn : entry.since
+        return [{ entry: { ...entry, since }, match }]
+      })
+    }
     let shows = 0
     let outside = 0
-    let adult = omitted
     let unresolvedEpisodes = 0
     for (const { entry, match } of placing) {
       if (match.kind === 'adult') adult++
@@ -182,7 +216,7 @@ export const importSimkl = Effect.fnUntraced(function* (
   for (const [i, one] of placing.entries()) {
     if (series.ignored.has(series.items[i])) {
       if (one.match.kind === 'adult') omitted++
-    } else latest.set(one.entry.key, one)
+    } else remember(latest, one.entry.key, one)
   }
   return yield* saveSimkl(
     { ...input, content },

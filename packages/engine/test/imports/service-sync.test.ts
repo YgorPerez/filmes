@@ -955,6 +955,12 @@ test('shows alone identify a Simkl backup and adult entries stay out of the kept
   )
   const result = await ok(run(upload({ shows })))
   expect(result).toMatchObject({ shows: 1, episodes: 2, adult: 2 })
+  expect(await ok(run(previewImport(upload({ shows }))))).toMatchObject({
+    newFile: false,
+    shows: 0,
+    episodes: 0,
+    adult: 2,
+  })
   expect(facts().episodes).toHaveLength(2)
   for (const path of fixture.docs.list(''))
     expect(fixture.docs.read(path)).not.toMatch(
@@ -1219,4 +1225,75 @@ test('restoring an undated score uses the day its backup was imported', async ()
   const other = await ok(november.run(upload({ shows: [asBackup(lost)] })))
   await ok(november.run(removeBackup(other.file)))
   expect(facts().ratings).toEqual([[HARBOR, 4, '2026-10-08']])
+})
+
+test('restore respects the last occurrence across Simkl and IMDb keys', async () => {
+  const { run, ok, facts } = useSimkl()
+  const both = (rating: number) => asBackup({ ...harbor, rating })
+  const imdb = { ...both(4), show: { ids: { imdb: HARBOR } } }
+  for (const item of [both(6), imdb, both(10)])
+    await ok(run(upload({ shows: [item] })))
+  const before = facts()
+  expect(before.ratings).toEqual([[HARBOR, 5, '2026-10-02']])
+  const other = await ok(run(upload({ shows: [asBackup(lost)] })))
+  await ok(run(removeBackup(other.file)))
+  await ok(run(reloadData))
+  expect(facts()).toEqual(before)
+})
+
+test('a mixed backup kept by the movie-only importer gains its episodes once', async () => {
+  const { fixture, ok, facts } = useSimkl()
+  const file = upload({
+    movies: [
+      {
+        movie: { ids: tram.ids },
+        status: 'completed',
+        last_watched_at: tram.watchedAt,
+      },
+    ],
+    shows: [{ ...asBackup({ ...harbor, rating: 8 }), last_watched_at: null }],
+  })
+  const october = makeEngine({ ...fixture.vars, FILMES_HOJE: '2026-10-08' })
+  try {
+    await ok(october.run(file))
+  } finally {
+    await october.dispose()
+  }
+  // The old importer kept the bytes and film facts but no series documents.
+  fixture.docs.remove('connected-services/teo/simkl.json')
+  fixture.docs.remove('episodes/teo.md')
+  const november = makeEngine(fixture.vars)
+  engines.push(november)
+  const run = november.run
+  await ok(run(reloadData))
+  const movies = facts().seen
+  expect(movies).toHaveLength(1)
+  expect(await ok(run(previewImport(file)))).toMatchObject({
+    newFile: false,
+    episodes: 2,
+  })
+  expect(await ok(run(file))).toMatchObject({ newFile: false, episodes: 2 })
+  const upgraded = facts()
+  expect(upgraded.episodes).toHaveLength(2)
+  expect(upgraded.ratings).toEqual([[HARBOR, 4, '2026-10-08']])
+  expect(upgraded.seen).toEqual(movies)
+  expect(await ok(run(file))).toMatchObject({ newFile: false, episodes: 0 })
+  await ok(run(reloadData))
+  expect(facts()).toEqual(upgraded)
+  const newer = await ok(
+    run(
+      upload({
+        shows: [
+          {
+            ...asBackup({ ...harbor, rating: 6 }),
+            show: { ids: { imdb: HARBOR } },
+          },
+        ],
+      }),
+    ),
+  )
+  expect(await ok(run(file))).toMatchObject({ newFile: false, episodes: 0 })
+  expect(facts().ratings).toEqual([[HARBOR, 3, '2026-10-02']])
+  await ok(run(removeBackup(newer.file)))
+  expect(facts()).toEqual(upgraded)
 })
