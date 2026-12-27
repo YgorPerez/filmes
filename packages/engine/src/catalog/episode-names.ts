@@ -129,7 +129,7 @@ const readSeason = Effect.fnUntraced(function* (
       const date = details?.get(number)?.airDate
       return date ? [{ show, season, episode, number, date }] : []
     })
-    if (dates.length)
+    if (details?.size)
       yield* (yield* SourceCache).write(
         'episode-dates',
         show + ':' + season,

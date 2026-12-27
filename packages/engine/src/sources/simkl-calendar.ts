@@ -42,6 +42,7 @@ const schedule = (body: unknown) => {
       id,
       number,
       instant,
+      // Simkl v2 explicitly retains the timestamp in archives predating has_time.
       timed: field(row, 'has_time') !== false,
       url: 'https://simkl.com' + (path.startsWith(base) ? path : base),
     })
@@ -59,13 +60,16 @@ const monthSchedule = Effect.fnUntraced(function* (
   const client = (yield* Environment).animeClients.simkl
   const run = yield* Run
   if (!client || month < 2024 * 12 + 6 || month > monthOf(run.today) + 3)
-    return []
+    return { rows: [], fetchedOn: '' }
   const year = Math.floor(month / 12)
   const part = (month % 12) + 1
   const key = `calendar-${year}-${part}`
   const cache = yield* SourceCache
   const kept = yield* cache.read('simkl-calendar', key, run.today)
-  const last = (kept?.body ?? []) as Broadcast[]
+  const last = {
+    rows: (kept?.body ?? []) as Broadcast[],
+    fetchedOn: kept?.fetchedOn ?? '',
+  }
   if (
     cachedOnly ||
     kept?.fetchedOn === run.today ||
@@ -100,11 +104,12 @@ const monthSchedule = Effect.fnUntraced(function* (
           ? 'HTTP 404'
           : 'invalid calendar'
     yield* Effect.logWarning('Simkl calendar', reason)
-    if (answer._tag === 'Failure') yield* run.disableSource('simkl', reason)
+    // An archive may fail independently. Still ask for the adjacent month.
+    if (reason === 'HTTP 429') yield* run.disableSource('simkl', reason)
     return last
   }
   yield* cache.write('simkl-calendar', key, rows, run.today, 3650)
-  return rows
+  return { rows, fetchedOn: run.today }
 })
 
 export const broadcasts = Effect.fnUntraced(function* (
@@ -112,9 +117,15 @@ export const broadcasts = Effect.fnUntraced(function* (
   to: string,
   cachedOnly = false,
 ) {
-  const entries = new Map<string, Broadcast>()
-  for (let month = monthOf(from); month <= monthOf(to); month++)
-    for (const row of yield* monthSchedule(month, cachedOnly))
-      entries.set(`${row.id}:${row.number}`, row)
-  return [...entries.values()]
+  // A move can leave an older copy in the adjacent archive during an outage.
+  const entries = new Map<string, { row: Broadcast; fetchedOn: string }>()
+  for (let month = monthOf(from); month <= monthOf(to); month++) {
+    const { rows, fetchedOn } = yield* monthSchedule(month, cachedOnly)
+    for (const row of rows) {
+      const key = row.id + ':' + row.number
+      if ((entries.get(key)?.fetchedOn ?? '') <= fetchedOn)
+        entries.set(key, { row, fetchedOn })
+    }
+  }
+  return [...entries.values()].map(({ row }) => row)
 })

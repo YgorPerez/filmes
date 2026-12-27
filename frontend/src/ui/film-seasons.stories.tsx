@@ -358,3 +358,22 @@ export const WithoutParts: Story = {
     await expect(canvas.queryByRole('button', PARTS)).toBeNull()
   },
 }
+
+export const CaughtUp: Story = {
+  args: {
+    page: {
+      ...SHOW_PAGE,
+      viewer: {
+        ...SHOW_PAGE.viewer!,
+        progress: {
+          watched: SHOW_PAGE.seasons.flatMap((s) =>
+            s.episodes.map((e) => e.episode),
+          ),
+          last: 'T2E3',
+          next: null,
+          caughtUp: true,
+        },
+      },
+    },
+  },
+}

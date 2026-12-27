@@ -20,7 +20,7 @@ import {
 } from './film-set.ts'
 import { isMilestone, topOf, type YearHighlights } from './highlights.ts'
 import { publicReader, yearHighlights, type StatsReader } from './titles.ts'
-import { withMarkdown, type DataStore } from '../data/DataStore.ts'
+import { withMarkdown } from '../data/DataStore.ts'
 import { Effect } from 'effect'
 import {
   AwardsToml,
@@ -32,14 +32,8 @@ import {
   Environment,
   engineError,
 } from '../runtime/EngineError.ts'
-import {
-  cachedRead,
-  type ResultCache,
-  Run,
-  Owner,
-  AccountAccess,
-} from '../runtime/Run.ts'
-import { Timing, timedPart } from '../runtime/Engine.ts'
+import { cachedRead, Run, Owner, AccountAccess } from '../runtime/Run.ts'
+import { Timing, timedPart, type EngineServices } from '../runtime/Engine.ts'
 import {
   filmSections,
   showSection,
@@ -249,7 +243,7 @@ export const personStats = (
 ): Effect.Effect<
   PersonStats,
   EngineError | SqliteError,
-  Sqlite | DataStore | Environment | ResultCache | Run
+  EngineServices | Run
 > =>
   cachedRead(
     'personStats',
@@ -968,7 +962,11 @@ const fromDatabase = (
   year: number,
   tuning: Parameters<typeof crew>[2],
   audience: StatsAudience,
-): Effect.Effect<Omit<YearStory, 'highlights'>, SqliteError> =>
+): Effect.Effect<
+  Omit<YearStory, 'highlights'>,
+  EngineError | SqliteError,
+  EngineServices | Run
+> =>
   Effect.gen(function* () {
     const set = yield* filmSet(db, slug, { year }, audience)
     const rows = yield* filmRows(db, set)

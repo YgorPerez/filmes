@@ -1,6 +1,7 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from 'vite-plus/test'
+import { AS_BRUNO, CASA } from './households/support.ts'
 import { useFixture } from './fixture.ts'
 import {
   OFFLINE,
@@ -10,6 +11,10 @@ import {
   releasesOfTheDay,
 } from './sources/support.ts'
 import {
+  filmPage,
+  householdProgress,
+  markHouseholdEpisodes,
+  personStats,
   childBirthYearSet,
   setShowState,
   progress,
@@ -168,6 +173,30 @@ test('the aligned season supplies all its dates without a second request', async
     { episode: 'tt9050711', date: '2019-05-01', time: null },
     { episode: 'tt9050712', date: '2019-05-02', time: null },
   ])
+  writeFileSync(
+    join(dir, 'tmdb', 'temporada-9501-1-pt-BR.json'),
+    JSON.stringify({
+      episodes: [1, 2].map((episode_number) => ({
+        season_number: 1,
+        episode_number,
+        name: 'Chegada',
+        air_date: null,
+      })),
+    }),
+  )
+  await fixture.ok(seasonPreviews('tt9050701', 1), {
+    ...RECORDED,
+    FILMES_GRAVACOES: dir,
+    FILMES_HOJE: '2027-11-20',
+  })
+  expect(
+    (
+      await fixture.ok(
+        episodeCalendar({ view: 'week', date: '2019-05-01' }),
+        OFFLINE,
+      )
+    ).items,
+  ).toEqual([])
 })
 
 test('a scheduled episode missing from the catalog keeps the show out of finished', async () => {
@@ -186,6 +215,25 @@ test('a scheduled episode missing from the catalog keeps the show out of finishe
     FILMES_SIMKL_CLIENT_ID: 'test',
   })
   expect(result.finished.map((show) => show.show)).not.toContain(TITAN)
+  const vars = { ...RECORDED, FILMES_SIMKL_CLIENT_ID: 'test' }
+  const page = await fixture.ok(filmPage({ id: TITAN, viewer: 'bruno' }), vars)
+  expect(page.viewer?.progress).toMatchObject({ next: null, caughtUp: true })
+  const stats = await fixture.ok(
+    personStats({ person: 'bruno', period: 'all' }),
+    vars,
+  )
+  expect(stats.shows.finished.map((show) => show.showId)).not.toContain(TITAN)
+  await fixture.ok(
+    markHouseholdEpisodes({ household: CASA, show: TITAN, upTo: last }),
+    vars,
+    AS_BRUNO,
+  )
+  const home = await fixture.ok(
+    householdProgress({ household: CASA }),
+    vars,
+    AS_BRUNO,
+  )
+  expect(home.finished.map((show) => show.show)).not.toContain(TITAN)
 })
 
 test('pausing hides followed episodes, and disabling Simkl hides even cached rows', async () => {
@@ -217,4 +265,35 @@ test('pausing hides followed episodes, and disabling Simkl hides even cached row
     (await fixture.ok(calendar, { ...vars, FILMES_CONNECTIONS_OFF: 'simkl' }))
       .items,
   ).toEqual([])
+})
+
+test('a fresh November move beats a stale December archive, including legacy timestamps', async () => {
+  const { fixture, recordings } = await scene(useAnime())
+  const month = (part: number, date?: string) =>
+    writeFileSync(
+      join(recordings, 'anime', 'calendar-2026-' + part + '.json'),
+      JSON.stringify({
+        calendar: date
+          ? [{ simkl_id: 931899, date, episode: { episode: 1 } }]
+          : [],
+        metadata: { 931899: { url: '/anime/931899/attack-on-titan' } },
+      }),
+    )
+  const week = (today: string) =>
+    fixture.ok(episodeCalendar({ view: 'week', date: '2026-11-30' }), {
+      ...RECORDED,
+      FILMES_GRAVACOES: recordings,
+      FILMES_SIMKL_CLIENT_ID: 'test',
+      FILMES_HOJE: today,
+    })
+  month(11)
+  month(12, '2026-12-01T15:30:00Z')
+  expect((await week('2026-11-20')).items).toMatchObject([
+    { date: '2026-12-01', time: '12:30' },
+  ])
+  month(11, '2026-11-30T15:30:00Z')
+  recordFailure(recordings, 'anime', 'calendar-2026-12', { motivo: 'HTTP 503' })
+  expect((await week('2026-11-21')).items).toMatchObject([
+    { date: '2026-11-30', time: '12:30' },
+  ])
 })
