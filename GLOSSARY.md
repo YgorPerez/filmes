@@ -656,6 +656,9 @@ _Evitar_: cour, arco, temporada (é a do IMDb)
 **Nota da parte** [part rating, `PartRating`, `ratePart`]:
 O que uma Pessoa achou de uma Parte, de 1 a 10. Guarda os Episódios que a Parte tinha, e por isso sobrevive a uma mudança do mapa. Não é a Nota da Série de TV, que continua a que ela deu; sem essa, a média das Notas das partes, com o peso dos Episódios de cada uma, é a Nota derivada da série, antes da mediana dos Episódios (#4189).
 
+**Filler** [filler, `filler`]:
+Um Episódio de Anime fora da história principal. A classificação [`episodeKind`] distingue Filler, Misto [`mixed`, com trechos da história principal] e Canônico [`canon`]. Pular fillers [`skipFiller`] vale por Pessoa e Série de TV (#4206).
+
 **Número absoluto** [absolute number, `absolute`]:
 O lugar de um Episódio na série inteira, contado do primeiro, sem os especiais: o primeiro da segunda Temporada de uma série com 25 na primeira é o 26. Só um Anime o diz, e a tela só o mostra numa série de mais de uma Temporada (#4189).
 

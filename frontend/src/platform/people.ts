@@ -24,6 +24,7 @@ import {
   watchlistAdd,
   watchlistRemove,
   setShowState,
+  setSkipFiller,
   personRename,
   grantAccess,
   peopleCounts,
@@ -1461,6 +1462,11 @@ function changeFile(
       return map(
         run(watchlistRemove({ ...by, film: action.film })),
         (): PersonNotice => 'removido',
+      )
+    case 'skipFiller':
+      return map(
+        run(setSkipFiller({ ...by, show: action.show, skip: action.skip })),
+        newOrSame,
       )
     case 'showState':
       return map(

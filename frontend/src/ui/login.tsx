@@ -687,6 +687,7 @@ const CREDIT_USES: Readonly<Record<CreditSource, string>> = {
     'A tradução da legenda em inglês, com a chave da Casa, quando nenhuma fonte tem legenda no idioma do perfil.',
   IntroDB:
     'Onde começam o resumo, a abertura e os créditos de cada episódio, para os botões de pular.',
+  SkipTheFiller: 'Quais episódios de anime são canônicos, mistos ou fillers.',
   AniBridge:
     'Qual episódio do Finder é cada episódio de um anime no AniList, no MyAnimeList e no AniDB.',
   'Fribb/anime-lists':

@@ -65,6 +65,8 @@ export const FILM_ACTIONS = {
     vez: 'Salvo no seu Diário.',
     'na-lista': 'Na sua lista para ver.',
     'fora-da-lista': 'Fora da sua lista para ver.',
+    'sem-fillers': 'Próximo episódio vai pular os fillers desta série.',
+    'com-fillers': 'Próximo episódio volta a incluir os fillers desta série.',
     pausada:
       'Pausada: saiu de Continuar assistindo até você ver outro episódio.',
     largada:

@@ -318,6 +318,7 @@ describe('content', () => {
       expect(named('OpenSubtitles').url).toBe('https://opensubtitles.com')
       expect(named('Subdl').url).toBe('https://subdl.com')
       expect(named('SubSource').url).toBe('https://subsource.net')
+      expect(named('SkipTheFiller').notice).toContain('CC BY 4.0')
       expect(named('IntroDB').notice).toContain('introdb.app')
     })
   })

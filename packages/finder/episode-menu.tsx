@@ -2,6 +2,7 @@
 // D24), as the site's (`frontend/src/ui/episode-menu.tsx`): the whole
 // synopsis, Vi até aqui with its undo, the downloads and, on the phone, her
 // own file. Where one action alone applies, it stands in the ⋯'s place.
+import { episodeKindLabel } from './player-options'
 import { useRef, type ReactNode } from 'react'
 import { Platform, Pressable, ScrollView } from 'react-native'
 import { More } from './card-menu'
@@ -126,7 +127,9 @@ export function EpisodeSheet({
             contentContainerClassName="gap-3 p-4"
           >
             <Text accessibilityRole="header" className="text-title-m text-fg">
-              {[item.code, item.title].filter(Boolean).join(' · ')}
+              {[item.code, episodeKindLabel(item.episodeKind), item.title]
+                .filter(Boolean)
+                .join(' · ')}
             </Text>
             {item.synopsis && (
               <Text className="text-body-m text-fg">{item.synopsis}</Text>

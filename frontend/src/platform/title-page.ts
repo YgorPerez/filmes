@@ -390,6 +390,13 @@ function actionsOf(viewer: FilmPageViewer): TitleAction[] {
       : []
   return [
     ...list,
+    ...(viewer.progress?.skipFiller === undefined
+      ? []
+      : [
+          viewer.progress.skipFiller
+            ? { kind: 'includeFiller' as const }
+            : { kind: 'skipFiller' as const },
+        ]),
     ...(vetoes.length
       ? vetoes.map((veto) => ({
           kind: 'unveto' as const,

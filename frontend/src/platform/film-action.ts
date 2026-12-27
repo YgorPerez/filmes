@@ -89,6 +89,11 @@ function personActions(action: PersonFilmAction, film: string): PersonAction[] {
       return [{ kind: 'want', film }]
     case 'unwant':
       return [{ kind: 'unwant', film }]
+    case 'skipFiller':
+    case 'includeFiller':
+      return [
+        { kind: 'skipFiller', show: film, skip: action.kind === 'skipFiller' },
+      ]
     case 'showState':
       return [{ kind: 'showState', show: film, state: action.state }]
   }
@@ -126,6 +131,8 @@ const NOTICES: Record<
   Exclude<PersonFilmAction['kind'], 'showState'>,
   FilmNotice
 > = {
+  skipFiller: 'sem-fillers',
+  includeFiller: 'com-fillers',
   rate: 'nota',
   veto: 'vetado',
   unveto: 'veto-removido',

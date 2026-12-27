@@ -167,7 +167,9 @@ export type TitleAbout = {
 
 /** What she may do on the title from the page. */
 export type TitleAction =
-  | { readonly kind: 'want' | 'unwant' | 'veto' }
+  | {
+      readonly kind: 'want' | 'unwant' | 'veto' | 'skipFiller' | 'includeFiller'
+    }
   | { readonly kind: 'unveto'; readonly id: string; readonly text: string }
 
 /** Her part of the page: none for a visitor. */
@@ -373,6 +375,8 @@ export const TITLE_PAGE = {
   favorites: (total: number) =>
     `Nos Favoritos de ${plural(total, 'pessoa', 'pessoas')}`,
   actions: {
+    skipFiller: 'Pular fillers',
+    includeFiller: 'Incluir fillers',
     want: 'Quero ver',
     unwant: 'Tirar da minha lista',
     veto: 'Nunca mais',
@@ -469,6 +473,8 @@ export function actionKeys(actions: readonly TitleAction[]) {
   let vetoed = false
   return actions.map((action) => {
     if (action.kind === 'want' || action.kind === 'unwant') return 'want'
+    if (action.kind === 'skipFiller' || action.kind === 'includeFiller')
+      return 'filler'
     const first = !vetoed
     vetoed = true
     return !first && action.kind === 'unveto' ? 'veto ' + action.id : 'veto'
@@ -487,7 +493,9 @@ export const caughtUpLabel = 'Você está em dia'
 
 /** Only episodes the host can play, in catalog order. A gap in history
  * after the last numbered episode is not proof of completion. */
-export function showAction<T extends { episode: string; code: string | null }>(
+export function showAction<
+  T extends { episode: string; code: string | null; skipFiller?: boolean },
+>(
   available: readonly T[],
   viewerProgress?: ShowProgressView,
   interrupted = viewerProgress?.interrupted,
@@ -499,6 +507,7 @@ export function showAction<T extends { episode: string; code: string | null }>(
     (next
       ? available.find(
           (e) =>
+            !e.skipFiller &&
             e.code &&
             e.code.localeCompare(next, 'pt-BR', { numeric: true }) >= 0,
         )
@@ -512,7 +521,7 @@ export function showAction<T extends { episode: string; code: string | null }>(
       !item &&
       !interrupted &&
       available.length > 0 &&
-      available.every((e) => watched.has(e.episode)),
+      available.every((e) => e.skipFiller || watched.has(e.episode)),
   }
 }
 

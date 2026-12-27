@@ -130,6 +130,8 @@ export const sendEpisodesToTrakt = (
 
 /** An Episódio of the Catalog. */
 export interface EpisodeJson {
+  readonly episodeKind?: 'canon' | 'filler' | 'mixed'
+  readonly skipFiller?: true
   readonly hidden?: true
   readonly episode: string
   readonly season: number | null
@@ -185,7 +187,25 @@ export const episodeCatalog = Effect.fnUntraced(function* (
     JSON.stringify(shows),
   )
   const grouped = Map.groupBy(rows, (row) => text(row, 'serie_id'))
-  return (show: string) => (grouped.get(show) ?? []).map(episodeJson)
+  return (show: string) => {
+    const episodes = (grouped.get(show) ?? []).map(episodeJson)
+    const guide = db.filler[show]
+    if (!guide) return episodes
+    const codes = new Set<string | null>()
+    return episodes.map((episode): EpisodeJson => {
+      codes.add(episode.code)
+      const kind = guide[codes.size - 1]
+      const episodeKind =
+        kind === 'F'
+          ? 'filler'
+          : kind === 'M'
+            ? 'mixed'
+            : kind === 'C'
+              ? 'canon'
+              : undefined
+      return episodeKind ? { ...episode, episodeKind } : episode
+    })
+  }
 })
 
 export const orderedEpisodes = (db: Connection, show: string) =>
@@ -207,6 +227,7 @@ const progressIn = Effect.fnUntraced(function* (
   db: Connection,
   slug: string,
   hideSpoilers?: boolean,
+  skipFiller?: readonly string[],
   within?: string,
 ) {
   const { episodeIds, shown, shownEpisode } = db.releases()
@@ -249,7 +270,10 @@ const progressIn = Effect.fnUntraced(function* (
     const at = episodes.findLastIndex((e) => seen.has(e.episode))
     if (at < 0) continue
     const last = episodes[at],
-      next = episodes[at + 1]
+      next = episodes.find(
+        (e, i) =>
+          i > at && !(skipFiller?.includes(show) && e.episodeKind === 'filler'),
+      )
     const title = titles.get(show)
     if (title === undefined) continue
     const base = { show, title, last, watched: count, date }
@@ -273,6 +297,7 @@ export const progress = (input: {
           db,
           person.slug,
           person.audioProfile?.hideSpoilers,
+          person.audioProfile?.skipFiller,
         )
         return {
           person: person.slug,
@@ -388,8 +413,10 @@ export const episodeVisibility = Effect.fnUntraced(function* (
       ? [viewer.person]
       : viewer.attendees
   const histories: Set<string>[] = []
+  let skip = shows.length === 1 && people.length > 0
   for (const slug of new Set(people)) {
     const person = yield* readPersonBySlug(slug)
+    skip = skip && !!person.audioProfile?.skipFiller?.includes(shows[0]!)
     if (!person.audioProfile?.hideSpoilers) continue
     const marks = yield* db.all(
       `SELECT episodio_id FROM episodios_vistos WHERE pessoa = ?
@@ -405,11 +432,14 @@ export const episodeVisibility = Effect.fnUntraced(function* (
       ),
     )
   }
-  return <T extends EpisodeJson>(item: T): T =>
-    item.episode === viewer?.reveal ||
-    histories.every((seen) => seen.has(item.episode))
+  return <T extends EpisodeJson>(item: T): T => {
+    if (skip && item.episodeKind === 'filler')
+      item = { ...item, skipFiller: true }
+    return item.episode === viewer?.reveal ||
+      histories.every((seen) => seen.has(item.episode))
       ? item
       : covered(item)
+  }
 })
 
 /** The episodes of a Série de TV, the ones a Pessoa marks one after the
@@ -489,7 +519,7 @@ const allEpisodes = (db: Connection, show: string) =>
   )
 
 /** The episodes the input names, in watching order for `upTo`. */
-const chosen = (db: Connection, input: MarkEpisodesInput) =>
+const chosen = (db: Connection, input: MarkEpisodesInput, skipFiller = false) =>
   Effect.gen(function* () {
     const known = yield* allEpisodes(db, input.show)
     const find = (id: string) => {
@@ -510,7 +540,13 @@ const chosen = (db: Connection, input: MarkEpisodesInput) =>
     const end = yield* find(input.upTo!)
     const ordered = yield* orderedEpisodes(db, input.show)
     const at = ordered.findIndex((e) => e.episode === end.episode)
-    return at === -1 ? [end] : ordered.slice(0, at + 1)
+    return at === -1
+      ? [end]
+      : ordered
+          .slice(0, at + 1)
+          .filter(
+            (e, i) => i === at || !skipFiller || e.episodeKind !== 'filler',
+          )
   })
 
 const ratingOf = (rating: number | undefined, count: number) => {
@@ -626,7 +662,11 @@ const writeMarking = (input: MarkEpisodesInput) =>
       const db = yield* required(maybeDb)
       const person = yield* resolvePerson(input.person)
       const showLabel = yield* showTitle(db, input.show)
-      const episodes = yield* chosen(db, input)
+      const episodes = yield* chosen(
+        db,
+        input,
+        person.audioProfile?.skipFiller?.includes(input.show),
+      )
       const rating = yield* ratingOf(input.rating, episodes.length)
       const source = yield* sourceOf(input.source ?? 'conversa com o Dono')
       const date = yield* dateOf(input.date)
@@ -655,6 +695,7 @@ const writeMarking = (input: MarkEpisodesInput) =>
         db,
         person.slug,
         person.audioProfile?.hideSpoilers,
+        person.audioProfile?.skipFiller,
         show,
       )
       const progress = shows.find((s) => s.show === show) ?? null

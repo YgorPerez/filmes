@@ -31,6 +31,8 @@ const FILM_ACTIONS = [
   'vez',
   'nao-vi',
   'desfazer-nao-vi',
+  'pular-fillers',
+  'incluir-fillers',
   'pausar',
   'largar',
   'retomar',
@@ -57,6 +59,8 @@ export type FilmAction =
   | { kind: 'unsee' }
   | { kind: 'restore' }
   // Pausado or Larguei of a série (#4190), or neither.
+  | { kind: 'skipFiller' }
+  | { kind: 'includeFiller' }
   | { kind: 'showState'; state: ShowState | null }
 
 /** What she says of the watch of her Nota (#1742): the day (`today`, a date, or null for "não lembro"), "já tinha visto", "o
@@ -148,6 +152,8 @@ const FILM_ACTION_READERS: Record<
   registrar: readWatch,
   'nao-vi': () => ({ kind: 'unsee' }),
   'desfazer-nao-vi': () => ({ kind: 'restore' }),
+  'pular-fillers': () => ({ kind: 'skipFiller' }),
+  'incluir-fillers': () => ({ kind: 'includeFiller' }),
   pausar: readShowState,
   largar: readShowState,
   retomar: readShowState,

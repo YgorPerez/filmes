@@ -1,3 +1,4 @@
+import { episodeKindLabel } from '@filmes/finder/player-options'
 import {
   lazy,
   Suspense,
@@ -118,7 +119,9 @@ export function EpisodeCard({
   const offer = episodeOffer({ more: !!play, mark: !!mark, cut })
   const [player, holdPlayer] = useHeldPlayer(!!play?.playing)
   const sheet = useSheet(holdPlayer)
-  const name = [item.code, item.title].filter(Boolean).join(' · ')
+  const name = [item.code, episodeKindLabel(item.episodeKind), item.title]
+    .filter(Boolean)
+    .join(' · ')
   const place = (compact: boolean): MarkPlace => ({
     compact,
     asking: !compact && sheet.asking,

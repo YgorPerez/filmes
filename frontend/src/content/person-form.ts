@@ -73,6 +73,7 @@ export type PersonAction =
   | { kind: 'want'; film: string }
   | { kind: 'unwant'; film: string }
   // Pausado or Larguei (#4190), from a série's page too.
+  | { kind: 'skipFiller'; show: string; skip: boolean }
   | { kind: 'showState'; show: string; state: ShowState | null }
 
 const REACTIONS = ['love', 'like', 'dislike', 'hate'] as const

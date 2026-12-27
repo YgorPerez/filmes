@@ -236,6 +236,8 @@ export function downloading(
 }
 
 export type Episode = {
+  episodeKind?: 'mixed' | 'canon' | 'filler'
+  skipFiller?: boolean
   hidden?: boolean
   successorCode?: string
   playable?: boolean
@@ -1389,6 +1391,8 @@ export function finderClient(request: Request) {
       action: TitleAction,
     ): Promise<TitleActionDone> {
       const fields = {
+        skipFiller: { acao: 'pular-fillers' },
+        includeFiller: { acao: 'incluir-fillers' },
         want: { acao: 'quero-ver' },
         unwant: { acao: 'tirar-da-lista' },
         veto: { acao: 'vetar' },

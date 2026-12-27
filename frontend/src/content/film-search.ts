@@ -15,6 +15,8 @@ const FILM_NOTICES = [
   'na-lista',
   'fora-da-lista',
   // Pausado, Larguei, or neither any more (#4190).
+  'sem-fillers',
+  'com-fillers',
   'pausada',
   'largada',
   'retomada',

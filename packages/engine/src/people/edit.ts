@@ -448,6 +448,29 @@ export const avatarSet = (
     return { ...result, new: true }
   })
 
+export const setSkipFiller = (
+  input: WrittenBy & { person: string; show: string; skip: boolean },
+) =>
+  writePerson(input, `filler ${input.person}: ${input.show}`, (maybeDb) =>
+    Effect.gen(function* () {
+      const db = yield* required(maybeDb)
+      if (!db.filler[input.show])
+        return yield* invalidUsage('série sem classificação de filler')
+      const person = yield* resolvePerson(input.person)
+      const profile = person.audioProfile ?? DEFAULT_AUDIO_PROFILE
+      const shows = new Set(profile.skipFiller)
+      if (shows.has(input.show) === input.skip) return false
+      if (input.skip) shows.add(input.show)
+      else shows.delete(input.show)
+      yield* yield* profileApproval
+      yield* savePersonAndSync(db, {
+        ...person,
+        audioProfile: { ...profile, skipFiller: [...shows] },
+      })
+      return true
+    }),
+  )
+
 /** Saves the complete audio and subtitle profile for a Pessoa (#1811). */
 export const audioProfileSet = (
   input: PlaybackProfileSetInput,
