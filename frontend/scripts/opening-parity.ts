@@ -1,5 +1,5 @@
-// Whether two versions of the engine open the same Sessões (#4544, spec #4540), whatever was prepared. It takes about
-// four minutes over the 20,000 made-up films, and ends with an error when one answer differs.
+// Whether two versions of the engine open the same Sessões (#4544, spec #4540), whatever was prepared. It takes some
+// minutes over the 20,000 made-up films, and ends with an error when one answer differs.
 //
 //   node frontend/scripts/opening-parity.ts --engine <checkout> --engine . [--films 0,20000]
 //
