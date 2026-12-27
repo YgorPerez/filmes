@@ -431,7 +431,15 @@ open class ViewingActivity : Activity() {
             report()
         }
         if (online == null || source == null || view == null || markers?.inCredits(position) != true) return
-        if (online.isPlaying && !overlay.panel.isOpen && !nextEpisode.offered) offerNext(titleId, source, view)
+        if (online.isPlaying && !overlay.panel.isOpen && !nextEpisode.offered && source.data.has("nextEpisode")) {
+            offerEnding(titleId, source, view)
+        }
+    }
+
+    /** Credits may advance before the last frame. Keep their countdown when the player reaches the end. */
+    private fun offerEnding(id: String, source: Source, view: PlayerView) {
+        if (!nextEpisode.offered) offerNext(id, source, view)
+        if (episode != null && !session.optBoolean("noConversation")) nextEpisode.comments(titlePage(conversation = true))
     }
 
     /** The skip the phones' remotes know of, by its label. */
@@ -4911,9 +4919,7 @@ open class ViewingActivity : Activity() {
                     if (controls.player == null || replacing) return
                     completePlayback()
                     phone?.refreshAction()
-                    // The credits may already have offered it (#1946): the countdown goes on as it was.
-                    if (!nextEpisode.offered) offerNext(id, source, view)
-                    if (episode != null && !session.optBoolean("noConversation")) nextEpisode.comments(titlePage(conversation = true))
+                    offerEnding(id, source, view)
                 } else if (state == Player.STATE_READY) {
                     if (soundAlone(media.currentTracks)) return
                     stages.ready()
