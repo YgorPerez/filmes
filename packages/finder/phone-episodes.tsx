@@ -31,7 +31,7 @@ import { cutShort, SYNOPSIS_LINES, type KeptCards } from './kept-cards'
 import type { SeasonReading } from './season-reading'
 import type { EpisodeRow } from './title-rows'
 import { Dialog, DialogContent } from './ui/dialog'
-import { PageFrameContext } from './use-landing'
+import { PageFrameContext, useColumnEntry } from './use-landing'
 import { ProgressBar } from './cinema'
 import { runtimeText } from './title-card'
 import { useColors } from './palette'
@@ -69,7 +69,8 @@ function useRangeRead({ chosen, ranges, first, reading }: SelectorProps) {
 
 /** The season's button and, beside it, the one of its Faixas de episódios
  * (#3475), when it has them; a season alone has none. As on the site, what
- * they open is a sheet on the phone. On the TV it is a line under them. */
+ * they open is a sheet on the phone. On the TV it is a line under them, and
+ * the seasons have a column of their own (#3967). */
 export function SeasonSelector({
   download,
   ...selector
@@ -87,7 +88,7 @@ export function SeasonSelector({
     television = Platform.isTV,
   } = selector
   const range = useRangeRead(selector)
-  const alone = seasons.length < 2
+  const alone = television || seasons.length < 2
   const [choosing, open] = useState<'season' | 'range'>()
   // The button that opened the options takes the remote back once they are gone.
   const [left, leave] = useState<ViewNode | null>(null)
@@ -365,6 +366,7 @@ export function PhoneEpisode({
   const { width } = useViewport()
   const { key, item, next, watched, position, percent } = row
   const kept = useSyncExternalStore(cards.watch, () => cards.of(key))
+  const node = useColumnEntry(row.first)
   const cut = !!kept.cut
   const beside = television || width >= BESIDE_FROM
   const offer = episodeOffer({ more, mark: !!history, cut })
@@ -418,6 +420,7 @@ export function PhoneEpisode({
         <View className="m-[-6px] shrink grow basis-0">
           <Choice
             card
+            ref={node}
             preferred={preferred}
             accessibilityLabel={episodePlayLabel(item, {
               watched,

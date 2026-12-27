@@ -7,6 +7,7 @@ import type { Episode, Profile, Season, ShelfData } from './client'
 import { personalClient } from './personal'
 import type { Film } from './screens'
 import { FILMS } from './story-films'
+import type { TitleCard } from './title-card'
 import type { TitlePage } from './title-page'
 
 const [farol, milagres, cais, vila] = FILMS as [Film, Film, Film, Film]
@@ -66,7 +67,7 @@ const related = [
 ] as const
 
 /** The Parecidos of either page. */
-const SIMILAR = [
+const SIMILAR: readonly TitleCard[] = [
   { ...related[0], seen: 8, imdbRating: 7.4 },
   ...related.slice(1),
   { id: 'tt9000403', title: 'A Volta do Mar', year: 2011, imdbRating: 6.9 },
@@ -237,6 +238,14 @@ export const SEASONS: Season[] = [1, 2].map((number) => ({
   episodes: [1, 2, 3, 4, 5, 6].map((n) => episode(number, n)),
 }))
 
+/** Eight Temporadas, to pass over (#3967). */
+export const MANY_SEASONS: Season[] = [1, 2, 3, 4, 5, 6, 7, 8].map(
+  (number) => ({
+    number,
+    episodes: [1, 2, 3, 4, 5, 6].map((n) => episode(number, n)),
+  }),
+)
+
 /** A series with one Temporada of 291 Episódios (#3471), as Dragon Ball Z's
  * (#3463): the same one as in `tests/fixture`. */
 export const LONG_SHOW: Film = {
@@ -279,12 +288,24 @@ export const LONG_SEASONS = [leagues(1, 291)]
 /** More than three ranges, and a Temporada after it (#3475). */
 export const LONGER_SEASONS = [leagues(1, 350), leagues(2, 3)]
 
+/** The longest Temporada there is (#3967), over one of three Episódios. */
+export const LONGEST_SEASONS = [leagues(1, 3), leagues(2, 1180)]
+
 /** She is far into it. */
 export const LONG_PROGRESS = {
   person: ANA.person,
   name: ANA.name,
   watched: LONG_SEASONS[0]!.episodes.slice(0, 249).map((row) => row.episode),
   next: 'T1:E250',
+}
+
+export const LONGEST_PROGRESS = {
+  person: ANA.person,
+  name: ANA.name,
+  watched: LONGEST_SEASONS.flatMap(({ episodes }) => episodes)
+    .slice(0, 602)
+    .map((row) => row.episode),
+  next: 'T2:E600',
 }
 
 export const LONG_PAGE: TitlePage = {

@@ -1,7 +1,8 @@
-// What she does with a title on its page's first screen (#2948), on the phone
-// and the TV: Minha lista, Já vi and her stars under Assistir, as the site's
+// What she does with a title on its page's first screen (#2948), on the phone:
+// Minha lista, Já vi and her stars under Assistir, as the site's
 // (`frontend/src/ui/film-actions.tsx`), and the rare actions in the ⋯, or
-// written out when they are too few for a menu (map #2937, D37).
+// written out when they are too few for a menu (map #2937, D37). The TV's
+// list (tv-title-list.tsx) takes what they do from here.
 import { type ReactNode, useEffect, useState } from 'react'
 import { Pressable, ScrollView, View } from 'react-native'
 import { announceTrouble, NOT_SAVED, TRY_AGAIN, type Told } from './announce'
@@ -11,7 +12,6 @@ import type { finderClient } from './client'
 import { editResult } from './edit-feedback'
 import type { FilmInput } from './edits'
 import { MarkGlyph, type MarkIcon } from './mark-glyph'
-import type { ViewNode } from './native-refs'
 import { optimisticWrites } from './optimistic'
 import type { PersonalClient } from './personal'
 import { Stars, StarScale } from './star-scale'
@@ -26,7 +26,6 @@ import {
   type TitlePage,
   type TitleYou,
 } from './title-page'
-import { landFocus } from './tv-focus'
 import { Button } from './ui/button'
 import { Dialog, DialogContent } from './ui/dialog'
 import { Text } from './ui/text'
@@ -45,7 +44,8 @@ export type ActionClient = Pick<
 type Shown = { page: TitlePage; notice?: string }
 
 /** What a mark of hers changes on the page before the site answers (#3789). */
-type Marked = Pick<TitleYou, 'watched' | 'rating' | 'derived'>
+type Marked = Pick<TitleYou, 'watched' | 'rating' | 'derived'> &
+  Partial<Pick<TitleYou, 'actions'>>
 
 const marksOf = ({ you }: TitlePage): Marked => ({
   watched: you?.watched,
@@ -64,6 +64,14 @@ const NOT_WATCHED: Marked = {
   derived: undefined,
 }
 
+/** Minha lista on or off, as she has just asked. */
+const listMarks = (from: TitlePage, { kind }: TitleAction): Marked => ({
+  ...marksOf(from),
+  actions: (from.you?.actions ?? []).map((action) =>
+    isWant(action) ? { kind: kind === 'want' ? 'unwant' : 'want' } : action,
+  ),
+})
+
 /** Não vi's Desfazer: how long it lasts, and what it brings back. */
 type Held = { ms: number; before: Marked }
 
@@ -72,6 +80,8 @@ type Asked = {
   account: PersonalClient
   /** The page's profile is this phone's own Conta. */
   personal: boolean
+  /** Minha lista says her pick at once too (#3964). */
+  television: boolean
   page?: TitlePage
   person: string
   film: string
@@ -91,6 +101,7 @@ export function useTitleActions({
   client,
   account,
   personal,
+  television,
   page,
   person,
   film,
@@ -247,10 +258,18 @@ export function useTitleActions({
     rate,
     /** Asks again what was not saved. */
     retry: retry && (() => void settle(retry())),
-    run: (action: TitleAction) =>
+    run: (action: TitleAction) => {
+      const list = isWant(action)
+      if (television && list && page)
+        return void settle(
+          put(
+            page,
+            () => client.titleAction(person, film, action),
+            listMarks(page, action),
+          ),
+        )
       once(async () => {
         if (!page) return
-        const list = action.kind === 'want' || action.kind === 'unwant'
         await settle(
           mine && list
             ? save(page, {
@@ -258,11 +277,12 @@ export function useTitleActions({
               })
             : put(page, () => client.titleAction(person, film, action)),
         )
-      }),
+      })
+    },
   }
 }
 
-type TitleActions = ReturnType<typeof useTitleActions>
+export type TitleActions = ReturnType<typeof useTitleActions>
 
 /** A mark of hers, on or off, by its name alone: the check, in the place of
  * its icon, says it is on. */
@@ -272,11 +292,8 @@ function Mark({
   busy,
   disabled,
   press,
-  beside,
   children,
 }: {
-  /** One over the other, beside her stars. */
-  beside: boolean
   icon: MarkIcon
   on: boolean
   busy: boolean
@@ -292,7 +309,7 @@ function Mark({
       disabled={disabled}
       accessibilityState={{ selected: on, busy, disabled }}
       onPress={press}
-      className={beside || fontScale >= 1.4 ? 'w-full' : SHARE}
+      className={fontScale >= 1.4 ? 'w-full' : SHARE}
     >
       <View className="flex-row items-center justify-center gap-2">
         <MarkGlyph icon={on ? 'check' : icon} />
@@ -305,7 +322,20 @@ function Mark({
 /** A button's share of a row on the page. */
 const SHARE = 'min-w-36 flex-1'
 
-const isWant = ({ kind }: TitleAction) => kind === 'want' || kind === 'unwant'
+export const isWant = ({ kind }: TitleAction) =>
+  kind === 'want' || kind === 'unwant'
+
+/** Nunca mais, or a Tirar o Veto for each of hers. */
+export const vetoesOf = (you?: TitleYou) =>
+  you?.actions.filter((action) => !isWant(action)) ?? []
+
+/** What her Nota is called on the title's page. */
+export const ratingTitle = (you: TitleYou, group: boolean, name: string) =>
+  you.derived
+    ? 'Nota calculada pelos episódios'
+    : group
+      ? 'Nota de ' + name
+      : 'Sua nota'
 
 /** Minha lista and Já vi, side by side, then her stars. A Casa of two or more
  * logs the watch and each one's Nota together (`registration`). */
@@ -317,9 +347,7 @@ export function TitleMarks({
   group,
   registration,
   notice,
-  television,
 }: {
-  television: boolean
   you: TitleYou
   /** A series: its episodes are what a Casa logs. */
   show: boolean
@@ -335,54 +363,32 @@ export function TitleMarks({
   const list = you.actions.find(isWant)
   const together = group && !show
   const seen = !!you.watched
-  const { fontScale } = useViewport()
-  // On the TV the two marks, one over the other, stand beside her stars, which
-  // are as tall: the tabs fit on the first screen (#3553).
-  const beside = television && !together && fontScale < 1.4
-  const stars = !together && (
-    <StarScale
-      title={
-        you.derived
-          ? 'Nota calculada pelos episódios'
-          : group
-            ? 'Nota de ' + name
-            : 'Sua nota'
-      }
-      rating={you.rating}
-      choose={actions.rate}
-    />
-  )
   return (
     <View className="gap-3">
-      <View className={beside ? 'flex-row items-center gap-5' : 'gap-3'}>
-        <View className={beside ? 'flex-1 gap-2' : 'flex-row flex-wrap gap-2'}>
+      <View className="flex-row flex-wrap gap-2">
+        <Mark
+          icon="plus"
+          on={list?.kind !== 'want'}
+          busy={busy}
+          // An import put it there: it does not leave from here.
+          disabled={!list}
+          press={() => list && actions.run(list)}
+        >
+          {CARD_MENU.list}
+        </Mark>
+        {together ? (
+          registration
+        ) : (
           <Mark
-            beside={beside}
-            icon="plus"
-            on={list?.kind !== 'want'}
+            icon="eye"
+            on={seen}
             busy={busy}
-            // An import put it there: it does not leave from here.
-            disabled={!list}
-            press={() => list && actions.run(list)}
+            disabled={seen && !!you.seenElsewhere}
+            press={actions.see}
           >
-            {CARD_MENU.list}
+            {CARD_MENU.seen}
           </Mark>
-          {together ? (
-            registration
-          ) : (
-            <Mark
-              beside={beside}
-              icon="eye"
-              on={seen}
-              busy={busy}
-              disabled={seen && !!you.seenElsewhere}
-              press={actions.see}
-            >
-              {CARD_MENU.seen}
-            </Mark>
-          )}
-        </View>
-        {beside && <View className="w-82">{stars}</View>}
+        )}
       </View>
       {(!!notice || !!undoMs || !!retry) && (
         <View className="flex-row flex-wrap items-center gap-3">
@@ -399,7 +405,13 @@ export function TitleMarks({
           )}
         </View>
       )}
-      {!beside && stars}
+      {!together && (
+        <StarScale
+          title={ratingTitle(you, group, name)}
+          rating={you.rating}
+          choose={actions.rate}
+        />
+      )}
       {together && you.rating != null && (
         <Stars rating={you.rating} lead={'Nota de ' + name + ' ·'} />
       )}
@@ -411,7 +423,7 @@ export function TitleMarks({
 }
 
 /** Desfazer, while the site still holds what a Não vi took. */
-function Undo({ ms, press }: { ms: number; press: () => void }) {
+export function Undo({ ms, press }: { ms: number; press: () => void }) {
   const [open, setOpen] = useState(true)
   useEffect(() => {
     const timer = setTimeout(() => setOpen(false), ms)
@@ -430,7 +442,6 @@ function Undo({ ms, press }: { ms: number; press: () => void }) {
  * the page. `close` closes the menu. Each has its key. */
 export type RareActions = (menu: boolean, close: () => void) => ReactNode[]
 
-/** Nunca mais, or a Tirar o Veto for each of hers. */
 function Vetoes({
   you,
   actions,
@@ -442,7 +453,7 @@ function Vetoes({
   menu: boolean
   close: () => void
 }) {
-  const vetoes = you?.actions.filter((action) => !isWant(action)) ?? []
+  const vetoes = vetoesOf(you)
   return vetoes.map((action, index) => (
     <Button
       key={actionKeys(vetoes)[index]}
@@ -463,8 +474,7 @@ function Vetoes({
 export function rareInMenu(rare: RareActions, you?: TitleYou, reading = false) {
   const hosts = rare(true, () => undefined).filter(Boolean).length
   if (reading) return hosts > 0
-  const vetoes = you?.actions.filter((action) => !isWant(action)).length ?? 0
-  return inMenu(hosts + vetoes)
+  return inMenu(hosts + vetoesOf(you).length)
 }
 
 type RareProps = { rare: RareActions; you?: TitleYou; actions: TitleActions }
@@ -487,35 +497,18 @@ export function RareRow({ rare, you, actions }: RareProps) {
   )
 }
 
-/** The ⋯'s own piece, which has the focus back. */
-function remember() {
-  let last: ViewNode | null = null
-  return {
-    keep: (node: ViewNode | null) => {
-      last = node
-    },
-    node: () => last,
-  }
-}
-
 /** The ⋯: the rare actions in a sheet, as a card's. */
 export function RareMenu({
   title,
-  television,
   rare,
   you,
   actions,
-}: RareProps & { title: string; television: boolean }) {
+}: RareProps & { title: string }) {
   const [open, setOpen] = useState(false)
-  const [opener] = useState(remember)
-  function close() {
-    setOpen(false)
-    landFocus(television, opener.node())
-  }
+  const close = () => setOpen(false)
   return (
     <>
       <Pressable
-        ref={(node: ViewNode | null) => opener.keep(node)}
         focusable
         accessibilityRole="button"
         accessibilityLabel={TITLE_PAGE.more}
@@ -526,7 +519,7 @@ export function RareMenu({
         <More bare />
       </Pressable>
       <Dialog open={open} onOpenChange={(next) => next || close()}>
-        <DialogContent side={television ? 'center' : 'bottom'}>
+        <DialogContent side="bottom">
           {/* The sheet has a scroll of its own, not the page's. */}
           <PageFrameContext value={null}>
             <ScrollView
@@ -543,17 +536,14 @@ export function RareMenu({
               </Text>
               {rare(true, close)}
               <Vetoes you={you} actions={actions} menu close={close} />
-              {/* The TV has Back. */}
-              {!television && (
-                <Button
-                  variant="quiet"
-                  focusable
-                  className="items-center"
-                  onPress={close}
-                >
-                  <Text>{CARD_MENU.close}</Text>
-                </Button>
-              )}
+              <Button
+                variant="quiet"
+                focusable
+                className="items-center"
+                onPress={close}
+              >
+                <Text>{CARD_MENU.close}</Text>
+              </Button>
             </ScrollView>
           </PageFrameContext>
         </DialogContent>

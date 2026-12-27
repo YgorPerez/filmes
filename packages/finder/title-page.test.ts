@@ -4,6 +4,7 @@ import { finderClient } from './client.ts'
 import {
   actionKeys,
   titleTabs,
+  tvSections,
   showAction,
   seasonFor,
   seasonStart,
@@ -207,6 +208,19 @@ await test('a film opens on Sobre and a series on Episódios, and no tab is empt
     'episodes',
     'about',
   ])
+})
+
+await test("the TV's list says Por que on its own, before Sobre, and none of what is empty (#3964)", () => {
+  const all = { why: true, cast: 3, similar: 24 }
+  assert.deepEqual(tvSections({ kind: 'show', ...all }), [
+    'episodes',
+    'why',
+    'about',
+    'cast',
+    'similar',
+  ])
+  const none = { why: false, cast: 0, similar: 0 }
+  assert.deepEqual(tvSections({ kind: 'film', ...none }), ['about'])
 })
 
 await test('a row of the Ficha shows three names and says how many wait', () => {

@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import type { Episode } from './client.ts'
 import {
   listParts,
+  seasonLines,
   seasonPlace,
   seasonRows,
   settledPart,
@@ -34,6 +35,20 @@ const openFrom = (
     chosen,
     {},
   )
+
+await test('each Temporada has a line that says how many Episódios it has, and Episódios one of its own until they come', () => {
+  assert.deepEqual(
+    seasonLines([season(1), { ...season(1180), number: 2 }]).map(
+      ({ key, name, detail }) => [key, name, detail],
+    ),
+    [
+      [1, 'Temporada 1', '1 episódio'],
+      [2, 'Temporada 2', '1.180 episódios'],
+    ],
+  )
+  for (const none of [undefined, null, []])
+    assert.deepEqual(seasonLines(none), [{ key: 0, name: 'Episódios' }])
+})
 
 const viewer = { watched: ['e1', 'e2'], next: 'T1E3' }
 

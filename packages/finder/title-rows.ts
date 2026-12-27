@@ -11,8 +11,9 @@ import {
   openAt,
   type SeasonWindow,
 } from './season-window.ts'
-import type { ShowProgressView, TitleTab } from './title-page.ts'
-import { seasonStart } from './title-page.ts'
+import type { ShowProgressView, TvSection } from './title-page.ts'
+import { seasonStart, TV_SECTIONS } from './title-page.ts'
+import { plural } from './words.ts'
 
 type Viewer = Pick<ShowProgressView, 'watched' | 'next'>
 
@@ -67,17 +68,18 @@ export type SeasonRow =
 export type TitleRow =
   | { readonly kind: 'head' | 'tabs'; readonly key: string }
   | {
-      readonly kind: Exclude<TitleTab, 'episodes'>
+      readonly kind: Exclude<TvSection, 'episodes'>
       readonly key: string
     }
   | SeasonRow
 
 /** The tab a row is under; none for what is over the tabs, and for them. */
-export function tabOf({ kind }: TitleRow): TitleTab | undefined {
+export function tabOf({ kind }: TitleRow): TvSection | undefined {
   switch (kind) {
     case 'head':
     case 'tabs':
       return undefined
+    case 'why':
     case 'about':
     case 'cast':
     case 'similar':
@@ -90,7 +92,7 @@ export function tabOf({ kind }: TitleRow): TitleTab | undefined {
 /** The whole page, every tab's rows in order: a page shows the ones of the
  * tab that is open (`tabOf`). One tab alone is not drawn. */
 export function titleRows(
-  tabs: readonly TitleTab[],
+  tabs: readonly TvSection[],
   episodes: readonly SeasonRow[],
 ): readonly TitleRow[] {
   return [
@@ -105,11 +107,15 @@ export function titleRows(
 /** The page's rows for a list with the tab `tab` open (#3472): the ones that
  * stay on the page whichever the list draws, since the season's button and the
  * downloads keep what she opened in them, and the ones it draws and recycles. */
-export function listParts(rows: readonly TitleRow[], tab: TitleTab) {
+export function listParts(
+  rows: readonly TitleRow[],
+  /** None: the TV's page is at its own list (#3964). */
+  tab: TvSection | undefined,
+) {
   const stays = ({ kind }: TitleRow) => kind === 'progress' || kind === 'season'
   return {
     held: rows.filter(stays),
-    listed: rows.filter((row) => tabOf(row) === tab && !stays(row)),
+    listed: tab ? rows.filter((row) => tabOf(row) === tab && !stays(row)) : [],
   }
 }
 
@@ -122,6 +128,19 @@ export function wholeOf(season: Season | undefined) {
     playing: -1,
   }
 }
+
+/** The TV's lines of Temporadas (#3967), by number. Until they come, and with
+ * none, Episódios has one of its own. */
+export const seasonLines = (
+  seasons: readonly Season[] | null | undefined,
+): readonly { key: number; name: string; detail?: string }[] =>
+  seasons?.length
+    ? seasons.map(({ number, episodes }) => ({
+        key: number,
+        name: 'Temporada ' + number,
+        detail: plural(episodes.length, 'episódio', 'episódios'),
+      }))
+    : [{ key: 0, name: TV_SECTIONS.episodes }]
 
 type Places = { start?: number; place?: number }
 

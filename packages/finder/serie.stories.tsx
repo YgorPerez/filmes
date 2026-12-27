@@ -8,7 +8,7 @@ import { BackLink } from './page-parts'
 import type { Season, ShelfData } from './client'
 import type { ShowProgress } from './personal'
 import { SeasonSelector } from './phone-episodes'
-import { PlayLabel } from './play-action'
+import { PlayLabel, TvPlay } from './play-action'
 import { phoneDestination } from './send-to-phone'
 import type { Film } from './screens'
 import {
@@ -18,10 +18,28 @@ import {
   useKeptSeason,
   type EpisodesPart,
 } from './season-part'
-import { readable, titleOnScreen, uncut } from './story-fit'
+import { onScreen, readable, uncut } from './story-fit'
 import { menuOver } from './story-menu'
 import { ScreenFrame } from './story-screen'
-import { find, press as pressing, type Play } from './story-press'
+import {
+  columnLine,
+  comesInTo,
+  columnSays,
+  goIn,
+  opensBeside,
+  remoteOnLine,
+} from './story-columns'
+import { find, press as pressing, settles, type Play } from './story-press'
+import {
+  firstScreen,
+  goBack,
+  line,
+  listSays,
+  remote,
+  remoteOn,
+  ShownPage,
+  vertical,
+} from './story-title-list'
 import { framed, framedLargeText, phone, tv } from './story-rooms'
 import {
   account,
@@ -32,6 +50,9 @@ import {
   LONG_PAGE,
   LONG_PROGRESS,
   LONG_SEASONS,
+  LONGEST_PROGRESS,
+  LONGEST_SEASONS,
+  MANY_SEASONS,
   LONGER_SEASONS,
   LONG_SHOW,
   noChoices,
@@ -52,9 +73,11 @@ import {
 } from './title-page'
 import { TitleHeader } from './title-header'
 import { TITLE_PAGE } from './title-page'
-import { seasonPlace, seasonRows } from './title-rows'
+import { seasonLines, seasonPlace, seasonRows } from './title-rows'
 import { TitleSections } from './title-sections'
 import { TvAction } from './tv-action'
+import { TvTitleHeader } from './tv-title-header'
+import type { EpisodesLine } from './tv-title-list'
 import { catalogLayout, pageRoom, pageWidth } from './viewport'
 import { useViewport } from './viewport-root'
 import { ViewingChoices } from './viewing-choices'
@@ -72,7 +95,7 @@ import { ViewingChoices } from './viewing-choices'
 export default {
   title: 'Screens/Serie',
   // The long Temporada has a file of its own.
-  excludeStories: ['Serie', 'LONG', 'LONGER', 'LOOKED_FOR'],
+  excludeStories: ['Serie', 'LONG', 'LONGER', 'LONGEST', 'LOOKED_FOR'],
   decorators: [framed],
   parameters: { layout: 'fullscreen' },
 }
@@ -131,6 +154,14 @@ export const LONG: Series = {
 /** The same with 350, and a second Temporada. */
 export const LONGER: Series = { ...LONG, seasons: LONGER_SEASONS }
 
+/** A Temporada of 1,180 Episódios (#3967), and she is on its 600th. */
+export const LONGEST: Series = {
+  ...LONG,
+  seasons: LONGEST_SEASONS,
+  progress: LONGEST_PROGRESS,
+  reads: titleClient({ ...LONG_PAGE, viewerProgress: LONGEST_PROGRESS }),
+}
+
 /** She never saw it, and looked for its 250th Episódio. */
 export const LOOKED_FOR: Series = {
   ...LONG,
@@ -187,6 +218,7 @@ function Episodes({
   layout: (parts: {
     play: ReactNode
     under: ReactNode
+    line: EpisodesLine
     episodes: EpisodesPart
   }) => ReactNode
   viewer?: ShowProgressView
@@ -267,13 +299,15 @@ function Episodes({
         )
       : undefined,
   }
+  const select = (number: number) => {
+    land(undefined)
+    setCurrent(number)
+    kept.choseSeason()
+  }
   const selector = {
     seasons,
     chosen,
-    select: (number: number) => {
-      setCurrent(number)
-      kept.choseSeason()
-    },
+    select,
     ranges: kept.whole.ranges,
     first: kept.window.first,
     selectRange: (range: EpisodeRange) => {
@@ -283,8 +317,22 @@ function Episodes({
     reading: kept.reading,
     television,
   }
+  const landsOn =
+    landing && (landing === 'first' ? firstCard(rows) : target?.episode)
+  const choose = () => {
+    open()
+    kept.reach(target?.episode)
+    land('hers')
+  }
   return layout({
-    play: (
+    line: { press: choose, preferred: !primary },
+    play: television ? (
+      primary && (
+        <TvPlay preferred press={press}>
+          {primary.label}
+        </TvPlay>
+      )
+    ) : (
       <View className="flex-row flex-wrap items-center gap-2">
         {primary && (
           <Choice primary preferred onPress={press}>
@@ -292,13 +340,7 @@ function Episodes({
           </Choice>
         )}
         {tvOpen && <TvAction play={press} />}
-        <Choice
-          onPress={() => {
-            open()
-            kept.reach(target?.episode)
-            land('hers')
-          }}
-        >
+        <Choice onPress={choose}>
           <Text className={label}>{chooseEpisode}</Text>
         </Choice>
       </View>
@@ -306,9 +348,13 @@ function Episodes({
     under: null,
     episodes: {
       rows,
+      seasons: {
+        lines: seasonLines(seasons),
+        open: chosen.number,
+        choose: select,
+      },
       going: kept.going(rows, target),
-      landing:
-        landing && (landing === 'first' ? firstCard(rows) : target?.episode),
+      landing: landsOn,
       long: kept.whole.ranges.length
         ? { reading: kept.reading, bar: <SeasonSelector {...selector} /> }
         : undefined,
@@ -339,6 +385,8 @@ function Episodes({
             />
           }
           play={press}
+          landing={landsOn}
+          landed={() => land(undefined)}
           onward={(to) => {
             land('first')
             if ('season' in to) setCurrent(to.season)
@@ -373,6 +421,7 @@ export function Serie({
   )
   return (
     <ScreenFrame television={television} tab="today" scrolls={false}>
+      <ShownPage />
       <TitleSections
         title={show.title}
         group={false}
@@ -390,7 +439,7 @@ export function Serie({
         synopsis={show.synopsis}
         room={pageRoom(pageWidth(width, television), television, 'film')}
       >
-        {({ page, actions, more, draw, openTab }) => (
+        {({ page, actions, more, draw, openTab, cutSynopsis, list, away }) => (
           <Episodes
             open={() => openTab('episodes')}
             television={television}
@@ -398,24 +447,33 @@ export function Serie({
             plays={plays}
             series={series}
             viewer={page?.viewerProgress}
-            layout={({ play, under, episodes }) =>
+            layout={({ play, under, line, episodes }) =>
               draw(
                 <>
-                  {!television && (
-                    <View className="flex-row items-center justify-between">
-                      <BackLink label="Voltar" onPress={press} />
-                      {more}
-                    </View>
+                  {television ? (
+                    <TvTitleHeader
+                      film={show}
+                      page={page}
+                      away={away}
+                      cutSynopsis={cutSynopsis}
+                    >
+                      {(trailer) => list({ play, episodes: line, trailer })}
+                    </TvTitleHeader>
+                  ) : (
+                    <>
+                      <View className="flex-row items-center justify-between">
+                        <BackLink label="Voltar" onPress={press} />
+                        {more}
+                      </View>
+                      <TitleHeader
+                        film={show}
+                        page={page}
+                        posterWidth={posterWidth}
+                        play={play}
+                        actions={actions}
+                      />
+                    </>
                   )}
-                  <TitleHeader
-                    film={show}
-                    page={page}
-                    posterWidth={posterWidth}
-                    television={television}
-                    play={play}
-                    more={more}
-                    actions={actions}
-                  />
                   <ViewingChoices person={ANA.person} request={noChoices} />
                   {under}
                 </>,
@@ -457,17 +515,25 @@ async function menu(page: Page) {
   await find('[role=button]', `Vi até aqui, T2:E4, ${ANA.name}`)
 }
 
+/** Opens a part of the page: its tab, or its line on the TV. */
+async function part(page: Page, name: string) {
+  await episodes(page)
+  await page.userEvent.click(
+    document.querySelector('[data-testid="title-list"]')
+      ? line(name)
+      : await find('[role=tab]', name),
+  )
+}
+
 /** The Elenco (#3178): a photo, and the initial of who has none. */
 async function cast(page: Page) {
-  await episodes(page)
-  await page.userEvent.click(await find('[role=tab]', 'Elenco'))
+  await part(page, 'Elenco')
   await page.canvas.findByText('Rosa Amaral')
 }
 
 /** Sobre, down to the link to the other release (#3377). */
 async function other(page: Page) {
-  await episodes(page)
-  await page.userEvent.click(await find('[role=tab]', 'Sobre'))
+  await part(page, 'Sobre')
   const link = await page.canvas.findByText(
     `Outro lançamento: ${SHOW.title} (2024)`,
   )
@@ -520,13 +586,27 @@ const NOTED: Series = {
 }
 const noted = () => <Serie television series={NOTED} />
 
-/** Her first screen on the TV (#3553), and the lines of Sobre. */
+/** Her first screen on the TV (#3964): Continuar and Episódios come first. */
 export const TV = {
-  ...tv,
+  ...remote,
   render: noted,
   play: async (page: TvPage) => {
     await episodes(page)
-    titleOnScreen(page.canvasElement, SHOW.synopsis!)
+    await remoteOn('Continuar T2:E4')
+    await listSays([
+      'Continuar T2:E4',
+      'Episódios',
+      'Minha lista, Na lista',
+      'Já vi, Visto',
+      'Sua nota, 4 de 5 estrelas',
+      'Por que',
+      'Sobre',
+      'Elenco',
+      'Parecidos',
+      'Nunca mais',
+    ])
+    vertical()
+    firstScreen(page.canvasElement, SHOW.synopsis!)
     readable(page.canvasElement)
   },
 }
@@ -534,8 +614,7 @@ export const TVAbout = {
   ...tv,
   render: noted,
   play: async (page: TvPage) => {
-    await episodes(page)
-    await page.userEvent.click(await find('[role=tab]', 'Sobre'))
+    await part(page, 'Sobre')
     await page.canvas.findByText('Rotten Tomatoes', { exact: false })
     readable(page.canvasElement)
   },
@@ -556,7 +635,72 @@ export const TVMenuOver = {
     await menuOver('Início')(page)
   },
 }
-export const TVMenu = { ...tvPage, play: menu }
+export const TVMenu = {
+  ...tvPage,
+  play: async (page: TvPage) => {
+    await part(page, 'Episódios')
+    await menu(page)
+  },
+}
+/** Episódios opens on her Temporada and her Episódio (#3967), with the remote
+ * on it. Back comes to the Temporada's line and then to the list's, as many
+ * times as she goes. */
+export const TVEpisodes = {
+  ...tvPage,
+  ...remote,
+  play: async (page: TvPage) => {
+    for (let time = 0; time < 2; time++) {
+      await part(page, 'Episódios')
+      await remoteOn('Continuar T2:E4 · Fim de estação')
+      await settles(() => onScreen([document.activeElement!]))
+      await columnSays(['Temporada 1, 6 episódios', 'Temporada 2, 6 episódios'])
+      goBack()
+      await remoteOnLine('Temporada 2, 6 episódios')
+      goBack()
+      await remoteOn('Episódios')
+      await settles(() => {
+        if (!line('Continuar').offsetParent) throw new Error('No list')
+      })
+    }
+  },
+}
+const MANY: Series = { ...VILA, seasons: MANY_SEASONS }
+
+/** She passes over Temporadas: only the one the remote rests on is drawn, with
+ * no OK, and Right goes to its first Episódio, or to hers. */
+export const TVSeasons = {
+  ...remote,
+  render: () => <Serie television series={MANY} />,
+  play: async (page: TvPage) => {
+    const season = (number: number) => `Temporada ${number}, 6 episódios`
+    await part(page, 'Episódios')
+    await remoteOn('Continuar T2:E4')
+    goBack()
+    await remoteOnLine(season(2))
+    const drawn = new Set<string>()
+    const see = new MutationObserver(() => {
+      for (const card of document.querySelectorAll(
+        '[data-testid="columns-content"] [aria-label*=":E"]',
+      ))
+        drawn.add(/T\d+/.exec(card.ariaLabel!)![0])
+    })
+    see.observe(document.body, { childList: true, subtree: true })
+    for (const number of [3, 4, 5, 6]) columnLine(season(number)).focus()
+    await opensBeside(season(6), 'T6:E1')
+    see.disconnect()
+    if ([...drawn].join() !== 'T6') throw new Error('Drawn: ' + [...drawn])
+    await remoteOnLine(season(6))
+    await comesInTo('Reproduzir T6:E1 · A chegada')
+    goIn()
+    await remoteOn('Reproduzir T6:E1')
+    goBack()
+    await remoteOnLine(season(6))
+    columnLine(season(2)).focus()
+    await opensBeside(season(2), 'T2:E4')
+    goIn()
+    await remoteOn('Continuar T2:E4')
+  },
+}
 export const TVCast = { ...tvPage, play: cast }
 export const TVOtherRelease = {
   ...tv,
