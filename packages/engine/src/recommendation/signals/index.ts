@@ -44,6 +44,7 @@ import {
   listText,
   TMDB_COLLECTION_WORDING,
 } from '../../evidence/wording.ts'
+import { entryLinks, type EntryLink } from '../../catalog/tmdb-choices.ts'
 import { FILMES_SOURCE, WATCHLIST_SERVICES } from '../../people/people.ts'
 import {
   text,
@@ -68,7 +69,7 @@ import {
 import { factId, pyFloat, pyInt, pythonError } from '../../compat/text.ts'
 import { SEEN_AGAINST } from '../../people/actions.ts'
 import { Environment, engineError } from '../../runtime/EngineError.ts'
-import type { Row } from '../../sqlite/Sqlite.ts'
+import type { Connection, Row } from '../../sqlite/Sqlite.ts'
 import {
   displayTitleSql,
   labelAsIs,
@@ -270,10 +271,12 @@ export const awards: Signal = {
       const rows = yield* round.db.all(
         `SELECT filme_id, entidade_id, predicado, fato_id, fonte, data
            FROM arestas
-          WHERE entidade_id IN (SELECT value FROM json_each(?))
+          WHERE ${round.few ? '+' : ''}entidade_id IN (SELECT value FROM json_each(?))
             AND predicado IN ('premio', 'indicacao')
+            ${round.few ? 'AND filme_id IN (SELECT value FROM json_each(?))' : ''}
           ORDER BY filme_id, predicado DESC, entidade_id, data DESC, fato_id`,
         JSON.stringify(Object.keys(labels)),
+        ...(round.few ? [candidatesJson(round)] : []),
       )
 
       const byFilm = new Map<string, Set<string>>()
@@ -1061,8 +1064,9 @@ const SEED_COLUMNS = `n.filme_id,
        n.tipo AS nota_tipo, n.sessao AS nota_sessao, n.par_a_par,
        ${displayTitleSql('f')} AS titulo, f.ano, f.kind`
 
-/** The Pessoa's Notas on films linked to each entity of the predicate. */
-const SEEDS = `
+/** The Pessoa's Notas on films linked to each entity of the predicate; with
+ * `entities`, only to those of the JSON list `?3`. */
+const seedsSql = (entities = '') => `
 SELECT s.entidade_id, e.rotulo AS entidade,
        ${portugueseLabelSql('e')} AS entidade_pt,
        ${SEED_COLUMNS}, ${GENRES('n.filme_id')}
@@ -1070,9 +1074,13 @@ FROM notas_vigentes n
 JOIN arestas s   ON s.filme_id = n.filme_id AND s.predicado = ?1
 JOIN entidades e ON e.id = s.entidade_id
 JOIN filmes f    ON f.id = n.filme_id
-WHERE n.pessoa = ?2
+WHERE n.pessoa = ?2${entities}
 ORDER BY s.entidade_id, n.nota DESC, f.titulo, f.ano, n.filme_id
 `
+const SEEDS = seedsSql()
+const SEEDS_OF = seedsSql(
+  ' AND +s.entidade_id IN (SELECT value FROM json_each(?3))',
+)
 
 /** The TMDB collection link (`colecao_tmdb`) uses the series path with its
  * own catalog rows. Wikidata takes precedence for each candidate-seed pair. */
@@ -1129,6 +1137,13 @@ ORDER BY c.filme_id, c.entidade_id
 const EDGES_BY_ENTITY = `${EDGE_COLUMNS}
 WHERE c.predicado = ?1 AND c.entidade_id IN (SELECT value FROM json_each(?2))
   AND +c.filme_id IN (SELECT value FROM json_each(?3))
+ORDER BY c.filme_id, c.entidade_id
+`
+
+/** Every edge of the Candidates, `?2`, whatever it links to: for a round of
+ * a `few` titles, whose entities then say which seeds to read. */
+const EDGES_OF_FEW = `${EDGE_COLUMNS}
+WHERE c.predicado = ?1 AND c.filme_id IN (SELECT value FROM json_each(?2))
 ORDER BY c.filme_id, c.entidade_id
 `
 
@@ -1384,6 +1399,39 @@ const candidateTurns = (round: Round): ReadonlyArray<string> => {
   return turns
 }
 
+const byEntityOf = (path: LinkPath, seeds: ReadonlyArray<Row>) =>
+  Map.groupBy(seeds.map(path.readSeed), (seed) => text(seed.row, 'entidade_id'))
+
+/** `linkEvidence` from the Candidates' side, for a round of a `few` titles:
+ * the entities of a Pessoa with a thousand Notas have tens of thousands of
+ * edges, read from all over the file (#3963). */
+const fewLinkEvidence = Effect.fnUntraced(function* (
+  path: LinkPath,
+  into: EvidenceOutput,
+) {
+  const { db } = path.round
+  const predicate = LINK_PREDICATE[path.link]
+  yield* Effect.yieldNow
+  const edges = yield* db.all(
+    EDGES_OF_FEW,
+    predicate,
+    candidatesJson(path.round),
+  )
+  if (edges.length === 0) return
+  const entities = new Set(edges.map((row) => text(row, 'entidade_id')))
+  yield* Effect.yieldNow
+  const byEntity = byEntityOf(
+    path,
+    yield* db.all(
+      SEEDS_OF,
+      predicate,
+      path.person,
+      JSON.stringify([...entities]),
+    ),
+  )
+  for (const row of edges) addEdge(path, byEntity, row, into)
+})
+
 const linkEvidence = Effect.fnUntraced(function* (
   path: LinkPath,
   turns: ReadonlyArray<string>,
@@ -1392,10 +1440,7 @@ const linkEvidence = Effect.fnUntraced(function* (
   const { db } = path.round
   const params = [LINK_PREDICATE[path.link], path.person] as const
 
-  const byEntity = Map.groupBy(
-    (yield* db.all(SEEDS, ...params)).map(path.readSeed),
-    (seed) => text(seed.row, 'entidade_id'),
-  )
+  const byEntity = byEntityOf(path, yield* db.all(SEEDS, ...params))
 
   // Walking the entities costs the same for any number of Candidates.
   const byEntityWalk = path.link !== 'genre' && byEntity.size <= BY_ENTITY_MAX
@@ -1523,7 +1568,9 @@ const content: Signal = {
       // every link hold the event loop for seconds (#2632).
       const turns = candidateTurns(round)
       for (const path of yield* contentPaths(round, person)) {
-        yield* linkEvidence(path, turns, { out, seeds })
+        yield* round.few
+          ? fewLinkEvidence(path, { out, seeds })
+          : linkEvidence(path, turns, { out, seeds })
         if (path.link === 'series')
           yield* collectionEvidence(
             {
@@ -1560,6 +1607,13 @@ const LINK: Readonly<Record<string, string>> = {
   diretor: 'dirigido por {}',
   elenco: 'com {} no elenco',
   genero: 'do gênero {}',
+  // "role: name", the form the Motivo reads (`reason.ts`).
+  montador: 'montagem: {}',
+  figurinista: 'figurino: {}',
+  diretor_de_arte: 'direção de arte: {}',
+  // Only TMDB's credits have these (#3820).
+  autoria_original: 'autoria original: {}',
+  producao_de_elenco: 'produção de elenco: {}',
 }
 
 const TABLES = [
@@ -1581,53 +1635,125 @@ const linkText = (
     : `; ${(LINK[predicate] ?? `${predicate}: {}`).replace('{}', () => name)}`
 }
 
+/** A Declarado or a Relato on a film, by one link of what it speaks of. */
+interface StatedLink {
+  readonly fact: Row
+  readonly film: string
+  readonly predicate: string
+  /** The entity's label, and whether it is in Portuguese. */
+  readonly entity: string
+  readonly portuguese: boolean
+}
+
+/** The roles of #3811 and the two only TMDB has come last: a director who also
+ * edits, or cast the film, is still named as the director. */
+const LATER_ROLES = [
+  'montador',
+  'figurinista',
+  'diretor_de_arte',
+  'autoria_original',
+  'producao_de_elenco',
+]
+
+/** The links of a row of `statedLinks`: its own edge, or those of the entry
+ * it speaks of. */
+const linksOf = (
+  row: Row,
+  entries: ReadonlyMap<string, ReadonlyArray<EntryLink>>,
+): StatedLink[] => {
+  if (row['filme_id'] !== null)
+    return [
+      {
+        fact: row,
+        film: text(row, 'filme_id'),
+        predicate: text(row, 'predicado'),
+        entity: text(row, 'entidade'),
+        portuguese: num(row, 'entidade_pt') === 1,
+      },
+    ]
+  const order = ({ film, predicate }: EntryLink) =>
+    `${film} ${LATER_ROLES.includes(predicate) ? 1 : 0} ${predicate}`
+  return (entries.get(text(row, 'alvo')) ?? [])
+    .toSorted((a, b) => (order(a) < order(b) ? -1 : 1))
+    .map(({ film, predicate, name }) => ({
+      fact: row,
+      film,
+      predicate,
+      entity: name,
+      portuguese: true,
+    }))
+}
+
+/** Hers in both tables, each film's best link first: on the Catálogo's
+ * entities by their edges and, on someone only TMDB had when she said it
+ * (#3820), by TMDB's credits and the match's own links. The first read has
+ * those facts too, so only someone with one costs another query. */
+const statedLinks = (db: Connection, person: string) =>
+  Effect.gen(function* () {
+    const tables = yield* Effect.forEach(TABLES, (said) =>
+      Effect.map(
+        db.all(
+          `SELECT d.fato_id, d.data, d.fonte, d.especifico, d.reacao, d.texto,
+                  d.alvo, a.filme_id, a.predicado, e.rotulo AS entidade,
+                  ${portugueseLabelSql('e')} AS entidade_pt
+           FROM ${said.table} d
+           LEFT JOIN entidades e ON e.id = d.alvo
+           LEFT JOIN arestas a   ON a.entidade_id = e.id
+           WHERE d.pessoa = ? AND d.reacao IS NOT NULL
+             AND (a.filme_id IS NOT NULL OR d.alvo LIKE 'tmdb-%')
+           ORDER BY d.fato_id, a.filme_id,
+             a.predicado IN (${LATER_ROLES.map((role) => `'${role}'`).join(', ')}),
+             a.predicado`,
+          person,
+        ),
+        (rows) => ({ ...said, rows }),
+      ),
+    )
+    const entries = yield* entryLinks(
+      db,
+      tables.flatMap(({ rows }) => rows.map((row) => text(row, 'alvo'))),
+    )
+    return tables.map(({ rows, ...said }) => ({
+      ...said,
+      links: rows.flatMap((row) => linksOf(row, entries)),
+    }))
+  })
+
 const stated: Signal = {
   module: 'declarados',
   forPerson: (round, person) =>
     Effect.gen(function* () {
       const weight = round.weights.people.statement_weight
       const out: Evidence[] = []
-      for (const { table, kind, opening } of TABLES) {
+      for (const { kind, opening, links } of yield* statedLinks(
+        round.db,
+        person,
+      )) {
         const seen = new Set<string>()
-        for (const row of yield* round.db.all(
-          `SELECT d.fato_id, d.data, d.fonte, d.especifico, d.reacao, d.texto,
-                  a.filme_id, a.predicado, e.rotulo AS entidade,
-                  ${portugueseLabelSql('e')} AS entidade_pt
-           FROM ${table} d
-           JOIN arestas a   ON a.entidade_id = d.alvo
-           JOIN entidades e ON e.id = d.alvo
-           WHERE d.pessoa = ? AND d.reacao IS NOT NULL
-           ORDER BY d.fato_id, a.filme_id, a.predicado`,
-          person,
-        )) {
-          const filmId = text(row, 'filme_id')
-          const key = `${text(row, 'fato_id')}\0${filmId}`
-          if (!round.candidates.has(filmId) || seen.has(key)) continue
+        for (const { fact, film, predicate, entity, portuguese } of links) {
+          const key = `${text(fact, 'fato_id')}\0${film}`
+          if (!round.candidates.has(film) || seen.has(key)) continue
           seen.add(key)
-          const reaction = text(row, 'reacao')
+          const reaction = text(fact, 'reacao')
           const direction = DIRECTION[reaction]
           if (direction === undefined)
             throw pythonError('KeyError', `'${reaction}'`)
+          const genreLabel = round.genreLabel ?? labelAsIs
           out.push(
             makeEvidence({
               person,
-              filmId,
-              text: `${opening.replace('{}', () => text(row, 'texto'))}${linkText(
-                text(row, 'predicado'),
-                text(row, 'entidade'),
-                round.genreLabel ?? labelAsIs,
-                num(row, 'entidade_pt') === 1,
-              )}`,
-              source: text(row, 'fonte'),
-              date: text(row, 'data'),
+              filmId: film,
+              text: `${opening.replace('{}', () => text(fact, 'texto'))}${linkText(predicate, entity, genreLabel, portuguese)}`,
+              source: text(fact, 'fonte'),
+              date: text(fact, 'data'),
               strength: statedStrength(
                 kind,
-                num(row, 'especifico') !== 0,
-                text(row, 'data'),
+                num(fact, 'especifico') !== 0,
+                text(fact, 'data'),
                 round.today,
               ),
               kind,
-              factId: text(row, 'fato_id'),
+              factId: text(fact, 'fato_id'),
               base: weight * direction,
             }),
           )

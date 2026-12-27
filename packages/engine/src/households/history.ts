@@ -1256,18 +1256,14 @@ export const tvShelves = Effect.fnUntraced(function* (
   return { ...badged, unfinished: yield* withScenes(badged.unfinished) }
 })
 
-/** The home with the badge of each card (#3960), for the TV alone. Kept, as
- * the rows are, while the titles, the taste of who watches and the new
- * Episódios are the same: these are read each time, as they end with the day
- * and with what she sees (#3961). */
-const withBadges = Effect.fnUntraced(function* (
-  home: Effect.Success<ReturnType<typeof memberShelves>>,
+/** Gives each of the titles `ids` its card's badge (#3960), for the TV alone.
+ * Kept, as the rows are, while the titles, the taste of who watches and the
+ * new Episódios are the same: these are read each time, as they end with the
+ * day and with what she sees (#3961). */
+const badgesOf = Effect.fnUntraced(function* (
+  ids: readonly string[],
   watching: readonly Person[],
 ) {
-  const { unfinished, shelves } = home
-  const ids = [...unfinished, ...shelves.flatMap((row) => row.films)].map(
-    (film) => film.id,
-  )
   const sessions = new Set<string>()
   for (const { slug } of watching)
     for (const id of yield* attendedSessions(slug)) sessions.add(id)
@@ -1287,10 +1283,22 @@ const withBadges = Effect.fnUntraced(function* (
       clone: false,
     },
   )
-  const badged = <T extends { id: string }>(film: T) => {
+  return <T extends { id: string }>(film: T) => {
     const badge = badges.get(film.id)
     return badge ? { ...film, badge } : film
   }
+})
+
+/** The home with the badge of each card. */
+const withBadges = Effect.fnUntraced(function* (
+  home: Effect.Success<ReturnType<typeof memberShelves>>,
+  watching: readonly Person[],
+) {
+  const { unfinished, shelves } = home
+  const badged = yield* badgesOf(
+    [...unfinished, ...shelves.flatMap((row) => row.films)].map(({ id }) => id),
+    watching,
+  )
   return {
     ...home,
     unfinished: unfinished.map(badged),
@@ -1664,11 +1672,23 @@ export const tvSession = Effect.fnUntraced(function* (
     Effect.provideService(Owner, dono.slug),
     Effect.provideService(OpeningTv, id),
   )
+  const ids = result.films.map((film) => film.id)
+  const films = (yield* withTrailer(result.films.map(card))).map(
+    yield* artwork(ids),
+  )
+  // The site's cards have none.
+  const badged =
+    typeof token === 'string' &&
+    (yield* timedPart(
+      'finderBadges',
+      badgesOf(
+        ids,
+        members.filter((m) => attendees.includes(m.slug)),
+      ),
+    ))
   return {
     session: result.session.id,
-    films: (yield* withTrailer(result.films.map(card))).map(
-      yield* artwork(result.films.map((film) => film.id)),
-    ),
+    films: badged ? films.map(badged) : films,
     warnings: result.warnings,
   }
 })

@@ -11,9 +11,10 @@ import {
   client,
   account,
   accountOf,
+  openWeb,
 } from './app-device'
 import { playOnTv, useTvOpen } from './app-remote'
-import { type ShelfScreen } from './app-screens'
+import { facetScreen, type ShelfScreen } from './app-screens'
 import { sessionAccess } from './app-shelves'
 import { PLAYBACK_OFF, removeContinue, shelfPlay } from './app-viewing'
 import { phoneAction, type Episode, type Profile } from './client'
@@ -29,12 +30,13 @@ import { type Film } from './screens'
 import { phoneDestination } from './send-to-phone'
 import { afterFilm, type SessionAccess } from './session-access'
 import { ShowEpisodes } from './show-episodes'
+import { useSimilarList } from './similar-screen'
 import { SuppliedChoice } from './supplied-choice'
 import type { TellForm } from './tell'
 import { TellButton, TellScreen } from './tell-session'
 import type { RareActions } from './title-actions'
 import { TitleHeader } from './title-header'
-import { filledFilm } from './title-page'
+import { filledFilm, themeFilters } from './title-page'
 import { TitleSections } from './title-sections'
 import { TvTitleHeader } from './tv-title-header'
 import { type EpisodesLine, StartOver } from './tv-title-list'
@@ -57,6 +59,7 @@ function Title({
     askPlaybackTerms,
     askSimilar,
     back,
+    exploreFrom,
     household,
     goHome,
     library,
@@ -76,6 +79,7 @@ function Title({
     app,
     screen,
   )
+  const similarList = useSimilarList({ screen, film: film.id, setScreen })
   const resume = shelf.unfinished?.find((item) => item.id === film.id)
   const sendToPhone = phoneDestination(
     household,
@@ -233,7 +237,15 @@ function Title({
             fromSession: undefined,
           })
         }
+        openFacet={
+          device.television
+            ? undefined
+            : (facet, name) => setScreen(facetScreen(screen, facet, { name }))
+        }
         askSimilar={() => askSimilar(screen, film)}
+        openWeb={openWeb}
+        similarList={similarList}
+        explore={(tags) => exploreFrom(screen, themeFilters(tags))}
       >
         {({ page, actions, more, draw, openTab, cutSynopsis, list, away }) => {
           // A series' wide image comes with its page (#3178): the player opens on it.

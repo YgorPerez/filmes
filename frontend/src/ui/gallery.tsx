@@ -1,31 +1,17 @@
-import { stateWord } from '@filmes/finder/filter-cycle'
 import { kindFields, singleKind } from '@filmes/finder/kind-choices'
 import { cardLabel } from '@filmes/finder/home'
 import { titlePath } from '#/content/paths'
 import { TitleSearch } from '@filmes/finder/title-search'
 import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
 import {
-  chipWords,
-  chosenOf,
   filtersOn,
-  otherChips,
   shelfChoices,
-  ratingChoices,
-  seenChip,
-  serviceChoices,
-  listChoices,
   sortChoices,
-  withAny,
-  type ExploreChoice,
 } from '@filmes/finder/explore-chrome'
 import {
-  galleryListState,
   type GallerySearch,
   galleryHref,
-  withListState,
   searchOnly,
-  LIST_GROUPS,
-  type ListState,
   type NominationSession,
   similarPath,
 } from '#/content/gallery-search'
@@ -36,10 +22,18 @@ import {
   useNominations,
   type Nominations,
   type SendNominate,
-  listGroups,
   titleWords,
 } from './gallery-query'
-import { AppLink, Button, IconButton } from './ds/button'
+import {
+  type HrefOf,
+  GalleryQuickFilters,
+  Warnings,
+  PendingResults,
+  ResultsHeader,
+  type GoSearch,
+  GalleryFilters,
+} from './gallery-filters'
+import { AppLink, IconButton } from './ds/button'
 import {
   createContext,
   useContext,
@@ -52,12 +46,7 @@ import {
   useState,
 } from 'react'
 import type { GalleryView, GalleryFilm } from '#/platform/people'
-import { cx } from './ds/cx'
 import { GridRate, useRateTap } from './grid-rate'
-import { Icon } from './ds/icons'
-import { Menu, MenuLink } from './ds/popover'
-import { ListFilterControls, useLearned } from './list-filters'
-import { ServiceLogo } from './explore-tabs'
 import {
   DisplayButton,
   ExploreHeader,
@@ -73,7 +62,7 @@ import { buttonClass, CARD_ACTION, MENU_LABEL } from './ds/button-class'
 import { TextField } from './ds/field'
 import { useHydrated } from './post-form'
 import { weekdayDate } from './dates'
-import { CARD_LINK, FinderCard, FinderCardSkeleton } from './ds/finder-card'
+import { CARD_LINK, FinderCard } from './ds/finder-card'
 import { CardMenu } from './ds/card-menu'
 import { sameRead, useCardMarks, type CardSends } from './card-marks'
 import { takeSheet } from './kept-sheet'
@@ -81,283 +70,7 @@ import { LINK_WORDS } from './link-words'
 import { EmptyState } from './ds/notice'
 import { LoadMore, VirtualGrid } from './ds/virtual-grid'
 import { usePosterGrid, usePosterImage } from './poster-grid'
-import { SkeletonText } from './ds/skeleton'
 import type { MorePages } from './feed'
-
-// Explorar's five most used filters (#1478): Gênero, Ano, Nota mínima, Onde assistir, each a chip that opens a
-// small menu under it (`Menu`, shadcn's DropdownMenu, #2745), and Já vi, a chip that goes around in place (#3173: Já
-// vi, Não vi, off). Every choice is a link to the Galeria with it (a list value one step
-// along the cycle, #2941, a minimum, a mark); a tap (`go`) stays on the page and closes the menu. A chip with its filter on is on the
-// velvet's tint and says what is on. The rating mode (#1508) has the same chips, its links to its own page (`hrefOf`),
-// without Onde assistir and Já vi (`marks`): it shows only the films not seen, and the services would ask TMDB of
-// each one.
-
-/** The address of a choice: the Galeria's, or the rating mode's. */
-type HrefOf = (next: GallerySearch) => string
-
-export type Choice<S = GallerySearch> = ExploreChoice<S>
-
-type QuickMenuProps<S> = {
-  name: string
-  choices: readonly Choice<S>[]
-  /** One value at a time: the first choice is "any". */
-  single: boolean
-  go?: (next: S) => void
-  /** A line under the choices (the services' source). */
-  foot?: ReactNode
-  words?: string
-  hrefOf?: (next: S) => string
-  /** A narrower chip that gives way to its row, its words cut short
-   * rather than wrapping the row (the Grade de sementes's, #1646). */
-  dense?: boolean
-  /** Under 900px the chip is a button that opens this in place of the
-   * menu: Gênero's full screen (spec #2709 D7, #2717). */
-  onPhone?: () => void
-}
-
-/** One chip and its menu. A `single` menu's first choice ("Todos",
- * "Tanto faz") is the filter off, so it never counts as on. `words` in
- * place of the chip's own. */
-export function QuickMenu<S = GallerySearch>({
-  name,
-  choices,
-  single,
-  go,
-  foot,
-  words,
-  hrefOf = galleryHref as (next: S) => string,
-  dense = false,
-  onPhone,
-}: QuickMenuProps<S>) {
-  const on = chosenOf(choices, single)
-  if (choices.length === 0) return null
-  const size = dense ? 'seat-dense' : 'seat'
-  const text = words ?? chipWords(name, on, single)
-  return (
-    <>
-      {onPhone && (
-        <PhoneChip
-          onOpen={onPhone}
-          size={size}
-          on={on.length > 0}
-          text={text}
-        />
-      )}
-      <Menu
-        title={name}
-        triggerClassName={cx(
-          'group',
-          buttonClass({
-            size,
-            selected: on.length > 0,
-            className: 'max-w-full',
-          }),
-          onPhone && 'max-[900px]:hidden',
-        )}
-        trigger={
-          <>
-            <ChipText on={on.length > 0}>{text}</ChipText>
-            <Icon
-              name="chevronDown"
-              size={16}
-              className="-ml-0.5 shrink-0 transition-transform duration-(--duration-state) group-data-popup-open:rotate-180"
-            />
-          </>
-        }
-      >
-        <QuickChoices choices={choices} go={go} hrefOf={hrefOf} />
-        {foot && (
-          <p className="px-3 pt-1 pb-2 text-caption text-fg-2">{foot}</p>
-        )}
-      </Menu>
-    </>
-  )
-}
-
-/** A chip's words, marked while it has a value on: Explorar's row keeps the
- * one she picks in sight (`usePickedInSight`). */
-function ChipText({ on, children }: { on: boolean; children: string }) {
-  return (
-    <span data-on={on || undefined} className="max-w-[24ch] truncate">
-      {children}
-    </span>
-  )
-}
-
-/** Under 900px, a chip that opens its facet's screen (#2717). */
-function PhoneChip({
-  onOpen,
-  size,
-  on,
-  text,
-}: {
-  onOpen: () => void
-  size: 'seat' | 'seat-dense'
-  on: boolean
-  text: string
-}) {
-  return (
-    <Button
-      type="button"
-      onClick={onOpen}
-      size={size}
-      selected={on}
-      className="max-w-full min-[900px]:hidden"
-    >
-      <ChipText on={on}>{text}</ChipText>
-      <Icon name="chevronRight" size={16} className="-ml-0.5 shrink-0" />
-    </Button>
-  )
-}
-
-function QuickChoices<S>({
-  choices,
-  go,
-  hrefOf,
-}: Pick<QuickMenuProps<S>, 'choices' | 'go'> & {
-  hrefOf: (next: S) => string
-}) {
-  return (
-    <>
-      {choices.map((choice) => (
-        <MenuLink
-          key={choice.key}
-          href={hrefOf(choice.next)}
-          current={choice.on}
-          onClick={
-            go &&
-            ((event) => {
-              if (event.metaKey || event.ctrlKey || event.shiftKey) return
-              event.preventDefault()
-              go(choice.next)
-            })
-          }
-          className={choice.on ? 'font-bold text-brand-ink' : undefined}
-        >
-          {choice.logo && (
-            <ServiceLogo
-              name={choice.logo.name}
-              logo={choice.logo.logo}
-              className="size-6"
-            />
-          )}
-          <span className="flex-1">
-            <span
-              className={cx(
-                choice.state === 'exclude' &&
-                  'text-fg-2 line-through decoration-2',
-              )}
-            >
-              {choice.label}
-            </span>
-            {choice.state && (
-              <span className="sr-only">{stateWord(choice.state)}</span>
-            )}
-          </span>
-          {choice.on && <Icon name="check" size={16} />}
-          {choice.state === 'exclude' && <Icon name="exclude" size={16} />}
-        </MenuLink>
-      ))}
-    </>
-  )
-}
-
-/** A list group's chip choices, with "Tanto faz" first. */
-const listOf = (
-  options: GalleryView['options'],
-  search: GallerySearch,
-  group: 'genres' | 'decades',
-) => withAny(search, group, listChoices(options, search, group))
-
-type QuickFiltersProps = {
-  options: GalleryView['options']
-  search: GallerySearch
-  /** Goes to the Galeria of `next` without loading the page again. */
-  go?: (next: GallerySearch) => void
-  hrefOf?: HrefOf
-  /** Onde assistir and Já vi; off in the rating mode. */
-  marks?: boolean
-  /** On a phone, the filters' screen of a facet (#2717). */
-  openFacet: (facet: string) => void
-}
-
-function GalleryQuickFilters({
-  options,
-  search,
-  go,
-  hrefOf,
-  marks = true,
-  openFacet,
-}: QuickFiltersProps) {
-  const place = { go, hrefOf }
-  return (
-    <>
-      <QuickMenu
-        {...place}
-        name={GALLERY.genre}
-        choices={listOf(options, search, 'genres')}
-        single={false}
-        onPhone={() => openFacet('genero')}
-      />
-      <QuickMenu
-        {...place}
-        name={GALLERY.year}
-        choices={listOf(options, search, 'decades')}
-        single={false}
-      />
-      <RatingMenu search={search} {...place} />
-      {marks && (
-        <QuickMenu
-          {...place}
-          name={GALLERY.services}
-          choices={serviceChoices(options, search)}
-          single={false}
-          foot={GALLERY.justWatch}
-        />
-      )}
-      {marks && <SeenLink {...seenChip(search)} {...place} />}
-    </>
-  )
-}
-
-/** Já vi as one chip of the row (#3173): each tap goes on to the next of
- * "Já vi", "Não vi" and off, and its words change with it. */
-export function SeenLink({
-  text,
-  on,
-  next,
-  go,
-  hrefOf = galleryHref,
-}: Omit<ReturnType<typeof seenChip>, 'next'> & {
-  next: GallerySearch
-  go?: (next: GallerySearch) => void
-  hrefOf?: HrefOf
-}) {
-  return (
-    <ChipLink
-      href={hrefOf(next)}
-      on={on}
-      state={on ? 'include' : 'none'}
-      current="true"
-      go={go && (() => go(next))}
-    >
-      {text}
-    </ChipLink>
-  )
-}
-
-/** Nota mínima and its menu. */
-const RatingMenu = ({
-  search,
-  ...place
-}: Pick<QuickFiltersProps, 'search' | 'go' | 'hrefOf'>) => (
-  <QuickMenu
-    {...place}
-    name={GALLERY.quickRating}
-    choices={ratingChoices(search)}
-    single
-  />
-)
 
 /** Ordenar, beside Filtros (#2942). A visitor has no Nota prevista
  * (#2061). */
@@ -378,11 +91,6 @@ function GalleryDisplay({
     />
   )
 }
-
-/** Filtros (#3176), read when she first opens it. */
-const GalleryPanel = lazy(async () => ({
-  default: (await import('./filter-panel')).GalleryPanel,
-}))
 
 // The Galeria's Indicação (#567): in a poster's ⋯ menu, one row per open Session where she is a Presente, which
 // nominates the film for it (#506); with no open Session, "O que assistir parecido com este?", the form with the Parecido filled
@@ -693,6 +401,8 @@ type GridProps = {
   focusOn: number | null
   /** The end of the grid nears the screen. */
   onEnd?: () => void
+  /** The poster of another page than Explorar's (#3817). */
+  poster?: (film: GalleryFilm, n: number) => ReactNode
 }
 
 /** The poster "Mais filmes" asked for, once: the virtual grid draws its
@@ -724,7 +434,7 @@ const PosterActions = createContext<
   | null
 >(null)
 
-function Grid({ films, label, focusOn, onEnd }: GridProps) {
+function Grid({ films, label, focusOn, onEnd, poster }: GridProps) {
   useFocusPoster(films, focusOn)
   const grid = usePosterGrid()
   return (
@@ -735,9 +445,15 @@ function Grid({ films, label, focusOn, onEnd }: GridProps) {
       onEnd={onEnd}
       label={label}
       className="poster-grid relative"
-      renderItem={(film, i) => (
-        <GalleryPoster film={film} n={i + 1} anchor={posterAnchor(i + 1)} />
-      )}
+      renderItem={(film, i) =>
+        poster ? (
+          <div id={posterAnchor(i + 1)} className="min-w-0">
+            {poster(film, i + 1)}
+          </div>
+        ) : (
+          <GalleryPoster film={film} n={i + 1} anchor={posterAnchor(i + 1)} />
+        )
+      }
     />
   )
 }
@@ -772,44 +488,33 @@ function GoLink({
   )
 }
 
-/** Under a streaming service the total is unknown (#559). */
-function SortCaption({
-  gallery,
-  search,
-}: {
-  gallery: GalleryView
-  search: GallerySearch
-}) {
-  const { streaming } = gallery
-  const order = search.ordem ?? 'votos'
-  const caption = [
-    streaming && GALLERY.looked(streaming.looked, order),
-    order === 'prevista' &&
-      (gallery.computing === true
-        ? GALLERY.predictedComputing
-        : GALLERY.predictedRated),
-    order === 'nota' &&
-      (search.votos === undefined
-        ? GALLERY.ratingFloor(gallery.options.topRated.minVotes)
-        : GALLERY.ratingOrder),
-  ]
-    .filter(Boolean)
-    .join('. ')
-  return caption ? (
-    <p aria-live="polite" className="font-ui text-caption text-fg-2">
-      {caption}
-    </p>
-  ) : null
-}
-
-/** What the engine said about the filters: the streaming one off. */
-export function Warnings({ warnings }: { warnings: ReadonlyArray<string> }) {
-  if (warnings.length === 0) return null
-  return (
-    <p role="status" className="font-ui text-caption text-fg-2">
-      {warnings.join(' ')}
-    </p>
-  )
+/** What an empty list says, and the search its button goes to. */
+function emptyWords(
+  search: GallerySearch,
+  stopped: boolean,
+  page?: ResultsPage,
+) {
+  // A search with filters on, nothing left: the search alone (#1478).
+  if (search.q !== undefined && filtersOn(search) > 0 && !stopped)
+    return {
+      icon: 'search',
+      title: GALLERY.searchEmpty(search.q),
+      hint: GALLERY.searchEmptyHint,
+      action: GALLERY.searchWithoutFilters,
+      target: searchOnly(search),
+    } as const
+  const words = titleWords(search)
+  // With no filter to drop, what leaves nothing is the kinds (#3172).
+  const kinds = filtersOn(search) > 0 || search.q ? kindFields(search) : {}
+  return {
+    icon: 'filter',
+    title: stopped ? GALLERY.emptySoFar : words.empty,
+    hint: stopped
+      ? GALLERY.emptySoFarHint
+      : (page?.emptyHint ?? words.emptyHint),
+    action: GALLERY.clear,
+    target: page?.cleared ?? kinds,
+  } as const
 }
 
 /** No film on the page, and the way back to the whole Galeria of its
@@ -819,42 +524,29 @@ function Empty({
   search,
   stopped,
   go,
+  page,
 }: {
   search: GallerySearch
   stopped: boolean
   go?: (next: GallerySearch) => void
+  page?: ResultsPage
 }) {
-  const words = titleWords(search)
-  // A search with filters on, nothing left: the search alone (#1478).
-  const searched = search.q !== undefined && filtersOn(search) > 0 && !stopped
-  // With no filter to drop, what leaves nothing is the kinds (#3172).
-  const kinds = filtersOn(search) > 0 || search.q ? kindFields(search) : {}
-  const target = searched ? searchOnly(search) : kinds
+  const words = emptyWords(search, stopped, page)
   return (
     <EmptyState
-      icon={searched ? 'search' : 'filter'}
-      title={
-        stopped
-          ? GALLERY.emptySoFar
-          : searched
-            ? GALLERY.searchEmpty(search.q ?? '')
-            : words.empty
-      }
+      icon={words.icon}
+      title={words.title}
       action={
         <GoLink
-          href={galleryHref(target)}
-          go={go && (() => go(target))}
+          href={(page?.hrefOf ?? galleryHref)(words.target)}
+          go={go && (() => go(words.target))}
           className={buttonClass({ variant: 'secondary' })}
         >
-          {searched ? GALLERY.searchWithoutFilters : GALLERY.clear}
+          {words.action}
         </GoLink>
       }
     >
-      {stopped
-        ? GALLERY.emptySoFarHint
-        : searched
-          ? GALLERY.searchEmptyHint
-          : words.emptyHint}
+      {words.hint}
     </EmptyState>
   )
 }
@@ -931,25 +623,16 @@ function Foot({ reply }: Pick<Nominations, 'reply'>) {
   )
 }
 
-/** The count and the grid while a change of filters is on its way. */
-function PendingResults({ label }: { label: string }) {
-  return (
-    <section
-      aria-label={label}
-      aria-busy="true"
-      className="flex min-w-0 flex-col gap-4"
-    >
-      <p className="font-ui text-control-m">
-        <span className="sr-only">{GALLERY.counting}</span>
-        <SkeletonText width="40%" />
-      </p>
-      <div className="poster-grid">
-        {Array.from({ length: 9 }, (_, i) => (
-          <FinderCardSkeleton key={i} />
-        ))}
-      </div>
-    </section>
-  )
+/** Another page than Explorar whose titles these are (#3817). */
+type ResultsPage = {
+  readonly hrefOf: HrefOf
+  /** Its query with every filter off, for a list they leave empty. */
+  readonly cleared: GallerySearch
+  /** Under the list they leave empty. */
+  readonly emptyHint: string
+  /** A filter or a kind is on: the count is not the page's own. */
+  readonly narrowed: boolean
+  readonly poster: NonNullable<GridProps['poster']>
 }
 
 type ResultsProps = {
@@ -957,9 +640,10 @@ type ResultsProps = {
   search: GallerySearch
   go?: (next: GallerySearch) => void
   more?: MorePages
+  page?: ResultsPage
 }
 
-function Results({ gallery, search, go, more }: ResultsProps) {
+export function Results({ gallery, search, go, more, page }: ResultsProps) {
   const [focusOn, setFocusOn] = useState<number | null>(null)
   const stopped = gallery.streaming?.stopped === true
   const words = titleWords(search)
@@ -973,16 +657,19 @@ function Results({ gallery, search, go, more }: ResultsProps) {
       className="flex min-w-0 flex-col gap-3 min-[560px]:gap-4"
     >
       <PeopleRow people={gallery.people} />
-      <ResultsHeader gallery={gallery} search={search} />
+      {page?.narrowed !== false && (
+        <ResultsHeader gallery={gallery} search={search} />
+      )}
       <Warnings warnings={gallery.warnings ?? []} />
       {gallery.films.length === 0 ? (
-        <Empty search={search} stopped={stopped} go={go} />
+        <Empty search={search} stopped={stopped} go={go} page={page} />
       ) : (
         <Grid
           films={gallery.films}
           label={words.list}
           focusOn={focusOn}
           onEnd={auto}
+          poster={page?.poster}
         />
       )}
       {gallery.more && more && (
@@ -1000,37 +687,6 @@ function Results({ gallery, search, go, more }: ResultsProps) {
     </section>
   )
 }
-
-/** The count, read out on the phone and shown from 560px, where it does
- * not take a row of its own over the posters (#2715); under the Nota
- * prevista order, what it ranks. */
-export function ResultsHeader({
-  gallery,
-  search,
-}: Pick<ResultsProps, 'gallery' | 'search'>) {
-  return (
-    <div className="flex flex-col gap-1">
-      {!gallery.streaming && (
-        <p
-          aria-live="polite"
-          className="font-ui text-control-m text-fg tabular-nums max-[559px]:sr-only"
-        >
-          {GALLERY.count(gallery.total)}
-        </p>
-      )}
-      <SortCaption gallery={gallery} search={search} />
-    </div>
-  )
-}
-
-/** Goes to the Galeria of `next` without loading the page again: `replace`,
- * in place of the address (the search box as she types); `whole`, as she
- * chose it in Filtros, and not with what its kinds had on before (#3176). */
-type GoSearch = (
-  next: GallerySearch,
-  replace?: boolean,
-  whole?: boolean,
-) => void
 
 type CatalogFiltersProps = {
   children?: ReactNode
@@ -1103,65 +759,6 @@ export function CatalogFilters({
       />
       {children}
     </>
-  )
-}
-
-/** What the Galeria offers before its options are here. */
-const NO_OPTIONS: GalleryView['options'] = {
-  genres: [],
-  countries: [],
-  languages: [],
-  moods: [],
-  services: [],
-  curatedLists: [],
-  awards: [],
-  topRated: { size: 0, minVotes: 0 },
-  tags: [],
-  serviceRow: [],
-}
-
-/** The Galeria's Filtros over `search`: `opener` draws the header, whose
- * button opens them. Chegou has them too (#2970), read when she asks, and
- * what she picks there opens the Galeria. */
-export function GalleryFilters({
-  options = NO_OPTIONS,
-  search,
-  onSearch,
-  rating,
-  opener,
-}: {
-  options?: GalleryView['options']
-  search: GallerySearch
-  onSearch: GoSearch
-  rating?: Pick<NonNullable<CatalogFiltersProps['rating']>, 'person'>
-  opener: (open: (start?: string) => void, band: ReactNode) => ReactNode
-}) {
-  const { learned, learn } = useLearned(galleryListState(search))
-  const visitor = useVisitorSignIn() !== null
-  const named = (state: ListState) =>
-    listGroups(options, state, learned, LIST_GROUPS, true)
-  return (
-    <ListFilterControls
-      applied={search}
-      groups={named}
-      opener={opener}
-      listOf={galleryListState}
-      withList={withListState}
-      onApply={onSearch}
-      others={(applied) => otherChips(applied, options.topRated.size, true)}
-      panel={(opening) => (
-        <GalleryPanel
-          {...opening}
-          search={search}
-          options={options}
-          visitor={visitor}
-          rating={rating?.person}
-          named={named}
-          onFound={learn}
-          onApply={(next) => onSearch(next, false, true)}
-        />
-      )}
-    />
   )
 }
 

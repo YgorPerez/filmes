@@ -88,13 +88,18 @@ const speaksFor = (evidence: ReadonlyArray<Evidence>, round: Round) =>
 const suiting = Effect.fnUntraced(function* (round: Round, person: string) {
   const evidence: Evidence[] = []
   for (const signal of SIGNALS)
-    if (signal.forPerson)
+    if (signal.forPerson) {
+      // Each reads all her Notas: the server answers others in between.
+      yield* Effect.yieldNow
       evidence.push(...(yield* signal.forPerson(round, person)))
+    }
   const { remaining } = yield* applyVetoes(
     round.db,
     [person],
     round.candidates,
     round.weights,
+    undefined,
+    round.few,
   )
   const disliked = yield* dislikedBy(round, person)
   return new Set(
@@ -167,6 +172,7 @@ export const cardBadges = Effect.fnUntraced(function* (
       const round = {
         ...(yield* roundOf(db, films, people)),
         linkWeights: links,
+        few: true,
       }
       const badges = new Map<string, CardBadge>()
       for (const reason of REASONS) {

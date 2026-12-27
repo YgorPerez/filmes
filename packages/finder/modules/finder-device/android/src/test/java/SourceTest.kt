@@ -476,6 +476,45 @@ class SourceTest {
         phone.finish()
     }
 
+    /** The file in play has a picture this device does not decode, and the next one takes its place where it opened (#3916). */
+    private fun leavesDark(place: Long) {
+        val asked = phone.resolutions
+        val events = PlayerEvents.listener
+        val picture = Format.Builder().setSampleMimeType("video/theora").build()
+        events.onTracksChanged(Tracks(listOf(Tracks.Group(TrackGroup(picture), false, intArrayOf(C.FORMAT_UNSUPPORTED_SUBTYPE), booleanArrayOf(false)))))
+        // Its sound is ready all the same.
+        events.onPlaybackStateChanged(Player.STATE_READY)
+        shadowOf(Looper.getMainLooper()).idle()
+        phone.worker.runAll()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(asked + 1, phone.resolutions)
+        assertTrue(views.isEmpty())
+        phone.answer(source(2))
+        assertEquals("https://fixture.test/2", player.url)
+        assertEquals(place, player.currentPosition)
+        assertTrue(openedPlayback!!.playWhenReady)
+    }
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun aFilmThatResumesLeavesAFileWithoutPicture() {
+        intent.putExtra("post", true).putExtra("source", source(1).toString())
+        phone.savedPosition = 42000
+        phone.worker.runAll()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(42000L, player.currentPosition)
+        phone.intent.removeExtra("post")
+        leavesDark(42000)
+    }
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun theNextEpisodeLeavesAFileWithoutPicture() {
+        finishEpisode()
+        phone.receive(phone.state().put("type", "next"))
+        phone.answer(source(1))
+        leavesDark(0)
+        assertEquals("tt9050714", phone.request.getString("episodeId"))
+    }
+
     @Config(shadows = [PausedTitle::class, PlayerEvents::class])
     @Test fun continuarNoAppRestoresTheBrowsersPlacePauseAudioAndSubtitlesOff() {
         intent.putExtra("post", true)
@@ -1231,11 +1270,8 @@ class SourceTest {
         assertEquals("state", phone.state().getString("type"))
         assertEquals("Mudando para a Fonte 2…", phone.state().getString("pick"))
         assertFalse(phone.state().has("loading"))
-        // It takes the place of the first one, and its picture takes longer than a moment.
+        // While its picture comes the remotes hear nothing (PickOverTheFilmTest, #3916).
         takes()
-        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2))
-        assertEquals("idle", phone.state().getString("type"))
-        assertEquals(loading, title())
         ready()
         assertEquals(2, phone.state().getInt("source"))
     }

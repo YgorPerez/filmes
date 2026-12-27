@@ -1,3 +1,4 @@
+import { FILTER_HINTS } from '@filmes/finder/filter-layout'
 import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { clearAll } from '@filmes/finder/filter-facets'
@@ -146,6 +147,26 @@ export const PageOfTags: Story = {
     await userEvent.click(more)
     const first = await panel().findByRole('button', { name: 'morte' })
     await waitFor(() => expect(first).toHaveFocus())
+  },
+}
+
+/** "Só com todas elas" (#3843), over the tags: one tap on, one off, and no
+ * chip changes place. */
+export const PageOfTagsEveryOne: Story = {
+  args: {
+    hints: FILTER_HINTS,
+    navigation: openFilters('tag'),
+    opened: { tag: 'psicologia,morte' },
+    filters: { tag: 'psicologia,morte' },
+  },
+  play: async () => {
+    const first = await panel().findByRole('button', { name: /^morte/ })
+    const place = top(first)
+    const every = () =>
+      panel().getByRole('button', { name: /^Só com todas elas/ })
+    await userEvent.click(every())
+    await expect(every()).toHaveAccessibleName(/, incluído$/)
+    await expect(top(first)).toBe(place)
   },
 }
 

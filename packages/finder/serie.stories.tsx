@@ -41,6 +41,7 @@ import {
   vertical,
 } from './story-title-list'
 import { framed, framedLargeText, phone, tv } from './story-rooms'
+import { useStorySimilar } from './story-similar'
 import {
   account,
   ANA,
@@ -417,6 +418,7 @@ export function Serie({
   series?: Series
 }) {
   const { show, reads } = series
+  const similarList = useStorySimilar({ television })
   const { width } = useViewport()
   const { posterWidth } = catalogLayout(
     pageWidth(width, television),
@@ -438,6 +440,9 @@ export function Serie({
         television={television}
         open={press}
         askSimilar={press}
+        similarList={similarList}
+        openWeb={press}
+        explore={press}
         show
         synopsis={show.synopsis}
         room={pageRoom(pageWidth(width, television), television, 'film')}

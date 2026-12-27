@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { NOT_SAVED, type Told } from './announce'
 import { CARD_MENU, importedFrom } from './card-menu-words'
-import { NEW_LIST } from './list-card'
+import { NEW_LIST } from './new-list-words'
 import type { finderClient, Profile } from './client'
 import { optimisticWrites } from './optimistic'
 import type { Film } from './screens'

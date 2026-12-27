@@ -1245,6 +1245,10 @@ export function Catalog({
     const open = openTitle(rows, place.last(), first)
     return open?.row === row && open.film.id === id
   }
+  // The page opens where she left it. The focus gets there before the page has a
+  // layout, and bringing the page to it would start from the top (#3963).
+  const [landing] = useState(tv && !!focusOn)
+  const landed = useSyncExternalStore(tv ? place.onStep : never, place.landed)
   const still = useStill()
   const edge = tv ? 'px-1.5' : 'px-gutter'
   // The shelf she was on, or the first: where the page opens.
@@ -1291,6 +1295,7 @@ export function Catalog({
           onPress={dismissInvitation}
           // With its words: Android brings the button alone (#3426).
           onFocus={() => {
+            place.offCards()
             if (tv && invited.current) page.bring(invited.current)
           }}
         >
@@ -1344,6 +1349,7 @@ export function Catalog({
           // by Android's own scroll, which its animations turned off turn off.
           // An arrow ends it, and one held skips it (FinderHost.kt, #3957).
           snapToAlignment={tv ? 'item' : undefined}
+          scrollsChildToFocus={!landing || landed}
           scrollAnimationDuration={SLIDE_MS}
           scrollAnimationEasing={SLIDE_CURVE}
           className="flex-1"
@@ -1368,6 +1374,7 @@ export function Catalog({
               {...active}
               tv={tv}
               focus={!lastCard}
+              reached={place.offCards}
               open={() => openSession(session)}
             />
           )}
@@ -1411,7 +1418,7 @@ export function Catalog({
             </Fragment>
           ))}
           {hers?.last && (
-            <View className={edge}>
+            <View className={edge} onFocus={place.offCards}>
               <LastSession
                 sessions={hers}
                 tv={tv}

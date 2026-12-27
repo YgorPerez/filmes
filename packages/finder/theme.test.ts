@@ -64,6 +64,7 @@ await test('phone loading, viewer changes, playback return and TV keep the activ
     { kind: 'menu' },
     { kind: 'start', shape: 'film' },
     { kind: 'shelf' },
+    { kind: 'facet' },
     { kind: 'you' },
   ]
   const palettes = (television: boolean, preference: 'dark' | 'light') =>
@@ -75,6 +76,7 @@ await test('phone loading, viewer changes, playback return and TV keep the activ
     'dark',
     'light',
     'light',
+    'dark',
     'dark',
     'dark',
     'light',

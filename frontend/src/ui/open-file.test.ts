@@ -258,9 +258,24 @@ const soon = (check: () => void) =>
 /** Media Source as far as a play needs it to ask for film. */
 function mediaSource() {
   stopClock()
+  let bufferedEnd = 0
   class Buffer extends EventTarget {
     updating = false
-    buffered = { length: 0 }
+    timestampOffset = 0
+    buffered = {
+      get length() {
+        return bufferedEnd > 0 ? 1 : 0
+      },
+      start: () => 0,
+      end: () => bufferedEnd,
+    }
+    appendBuffer() {
+      bufferedEnd = 20
+      queueMicrotask(() => this.dispatchEvent(new Event('updateend')))
+    }
+    remove() {
+      queueMicrotask(() => this.dispatchEvent(new Event('updateend')))
+    }
   }
   class Media extends EventTarget {
     static isTypeSupported = (type: string) => !type.includes('ec-3')
@@ -418,4 +433,88 @@ test('a link in one language whose sound the browser cannot play goes to the Fin
       format: 'proxy',
     }),
   )
+})
+
+/** A minimal MP4 box: 4-byte big-endian size followed by 4-byte ASCII type. */
+function mp4Box(name: string, payload = 0) {
+  const bytes = new Uint8Array(8 + payload)
+  new DataView(bytes.buffer).setUint32(0, bytes.length)
+  for (let i = 0; i < 4; i++) bytes[4 + i] = name.charCodeAt(i)
+  return bytes
+}
+
+function hangingFetch() {
+  vi.stubGlobal(
+    'fetch',
+    (_url: string, init?: RequestInit) =>
+      new Promise<Response>((_, reject) => {
+        init?.signal?.addEventListener(
+          'abort',
+          () => reject(new DOMException('Aborted', 'AbortError')),
+          { once: true },
+        )
+      }),
+  )
+}
+
+test('the converter gets 15 seconds for the first fragment before timing out as silent', async () => {
+  mediaSource()
+  hangingFetch()
+  const file = await openTracks(LINK, { converted: converter() })
+  const lost = vi.fn<Lost>()
+  await startsGerman(file!, lost)
+  await vi.advanceTimersByTimeAsync(14_000)
+  expect(lost).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(1_000)
+  expect(lost).toHaveBeenCalledExactlyOnceWith('converter', {
+    answer: 'silent',
+  })
+  file!.dispose()
+})
+
+test('mid-stream converter silence timeout remains 10 seconds once film has started', async () => {
+  mediaSource()
+
+  const firstPiece = new Uint8Array([
+    ...mp4Box('ftyp'),
+    ...mp4Box('moov'),
+    ...mp4Box('moof'),
+    ...mp4Box('mdat'),
+  ])
+  let calls = 0
+  let secondSignal: AbortSignal | undefined
+  vi.stubGlobal('fetch', (_url: string, init?: RequestInit) => {
+    calls++
+    if (calls === 1) {
+      return Promise.resolve(
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.enqueue(firstPiece)
+              controller.close()
+            },
+          }),
+          { status: 200 },
+        ),
+      )
+    }
+    return new Promise<Response>((_, reject) => {
+      secondSignal = init?.signal ?? undefined
+      secondSignal?.addEventListener(
+        'abort',
+        () => reject(new DOMException('Aborted', 'AbortError')),
+        { once: true },
+      )
+    })
+  })
+
+  const file = await openTracks(LINK, { converted: converter() })
+  const lost = vi.fn<Lost>()
+  await startsGerman(file!, lost)
+  await vi.waitFor(() => expect(secondSignal).toBeDefined())
+  await vi.advanceTimersByTimeAsync(9_000)
+  expect(secondSignal!.aborted).toBe(false)
+  await vi.advanceTimersByTimeAsync(1_000)
+  expect(secondSignal!.aborted).toBe(true)
+  file!.dispose()
 })

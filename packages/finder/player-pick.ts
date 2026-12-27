@@ -154,3 +154,24 @@ export function takesOver(asked?: number, opened?: number, playing?: number) {
   const down = (height = 0) => (height > asked ? Infinity : asked - height)
   return down(opened) < down(playing)
 }
+
+/** The quality kept for the title once a pick is at `stage`: the one she
+ * `asked` for, until a lower one `opened` in its place, or nothing of it opened
+ * or she left it, which gives back the one `before` (#3916). A tap on the
+ * quality that plays asks for that one. */
+export const choiceAfter = <T>(
+  stage: PickStage,
+  asked: T,
+  before: T,
+  opened = asked,
+): T => {
+  if (stage === 'changed') return opened
+  return stage === 'asked' ? asked : before
+}
+
+/** How long a pick has to open a file, whatever is waited for: the server's
+ * answer, one file or several (#3916). Then the film goes on as `failed`. A
+ * file that got ready by then still takes over, and is the last one tried. */
+export const PICK_LIMIT_MS = 60_000
+/** How long one file of them has, when others may come after it. */
+export const PICK_FILE_LIMIT_MS = 20_000

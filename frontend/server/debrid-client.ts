@@ -292,6 +292,13 @@ export function chooseFile<File extends { path: string }>(
 export const refusedFile = (error: unknown): error is DebridFailure =>
   error instanceof DebridFailure && error.kind === 'file_refused'
 
+/** A magnet or source the service itself refused to add (`add/rejected`), as
+ * unavailable, oversized or invalid (#4049). */
+export const rejectedAdd = (error: unknown): error is DebridFailure =>
+  error instanceof DebridFailure &&
+  error.kind === 'file_not_found' &&
+  error.diagnostic === 'add/rejected'
+
 /** Whether the service does not have the file ready. */
 export const notReady = (error: unknown) =>
   error instanceof DebridFailure && error.kind === 'file_not_ready'

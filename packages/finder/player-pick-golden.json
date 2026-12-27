@@ -1,4 +1,6 @@
 {
+  "limitMs": 60000,
+  "fileLimitMs": 20000,
   "told": [
     {
       "name": "a quality asked for",
@@ -268,6 +270,59 @@
       "opened": 480,
       "playing": 720,
       "takes": true
+    }
+  ],
+  "choice": [
+    {
+      "name": "it is on its way",
+      "stage": "asked",
+      "asked": 1080,
+      "before": 720,
+      "choice": 1080
+    },
+    {
+      "name": "it plays",
+      "stage": "changed",
+      "asked": 1080,
+      "before": null,
+      "opened": 1080,
+      "choice": 1080
+    },
+    {
+      "name": "a lower one plays in its place",
+      "stage": "changed",
+      "asked": 2160,
+      "before": 720,
+      "opened": 1080,
+      "choice": 1080
+    },
+    {
+      "name": "nothing of it opened",
+      "stage": "failed",
+      "asked": 1080,
+      "before": 720,
+      "choice": 720
+    },
+    {
+      "name": "nothing opened after Automática",
+      "stage": "failed",
+      "asked": 1080,
+      "before": null,
+      "choice": null
+    },
+    {
+      "name": "Automática opened nothing",
+      "stage": "failed",
+      "asked": null,
+      "before": 720,
+      "choice": 720
+    },
+    {
+      "name": "she left it for the source that plays",
+      "stage": "cancelled",
+      "asked": 1080,
+      "before": 720,
+      "choice": 720
     }
   ]
 }

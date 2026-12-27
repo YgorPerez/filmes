@@ -287,6 +287,10 @@ export interface Round {
   readonly today: string
   /** Left after the Vetos and the Restrições, in id order. */
   readonly candidates: ReadonlyMap<string, Candidate>
+  /** The Candidates are the few titles of a screen (#3963): a signal starts
+   * from their rows instead of walking what the entities have in the whole
+   * Catálogo, for the same Evidence. */
+  readonly few?: boolean
   readonly attendees: ReadonlyArray<string>
   /** The Climas asked for, in the order asked. */
   readonly moods: ReadonlyArray<Mood>
@@ -1239,21 +1243,27 @@ const PopularTagsToml = Schema.Struct({
   lists: Schema.Array(Schema.String),
 })
 
-/** Whether the picker leaves the tag out of the populares: a genre, a
- * Clima's name or tag, or a list or award. */
-const leftOut = Effect.gen(function* () {
-  const moods = yield* readMoods
+/** Whether a tag's name or label, by its search key, names a list or an
+ * award (`config/popular_tags.toml`). */
+export const namesAList = Effect.gen(function* () {
   const { lists } = yield* (yield* Environment).readConfig(
     'popular_tags',
     PopularTagsToml,
   )
+  const prefixes = lists.map(searchKey)
+  return (key: string): boolean =>
+    prefixes.some((list) => key === list || key.startsWith(`${list} `))
+})
+
+/** Whether the picker leaves the tag out of the populares: a genre, a
+ * Clima's name or tag, or a list or award. */
+const leftOut = Effect.gen(function* () {
+  const moods = yield* readMoods
+  const ofAList = yield* namesAList
   const climas = new Set(
     moods.flatMap((mood) => [mood.name, ...mood.tags]).map(searchKey),
   )
-  const prefixes = lists.map(searchKey)
-  const named = (key: string) =>
-    climas.has(key) ||
-    prefixes.some((list) => key === list || key.startsWith(`${list} `))
+  const named = (key: string) => climas.has(key) || ofAList(key)
   return (tag: Tag): boolean =>
     tag.imdbGenres.length > 0 ||
     tag.genres.length > 0 ||

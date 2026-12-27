@@ -1,7 +1,9 @@
 import type { ComponentProps, ReactNode } from 'react'
-import { AccessibilityInfo, Text, View } from 'react-native'
+import { AccessibilityInfo, Linking, Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { DownloadAction } from './downloads'
+import { receiveFailures } from './failure-report'
+import type { Filters } from './discovery'
 import { EPISODE_MENU } from './episode-marks'
 import { BackLink } from './page-parts'
 import { PlayLabel, TvPlay } from './play-action'
@@ -32,8 +34,10 @@ import {
   ShownPage,
   vertical,
 } from './story-title-list'
+import type { Film } from './screens'
 import { ScreenFrame } from './story-screen'
 import { framed, framedLargeText, phone, tv } from './story-rooms'
+import { useStorySimilar } from './story-similar'
 import {
   account,
   ANA,
@@ -43,6 +47,7 @@ import {
   listen,
   noChoices,
   titleClient,
+  WHOLE_CREW_PAGE,
 } from './story-titles'
 import { SuppliedChoice } from './supplied-choice'
 import type { RareActions } from './title-actions'
@@ -85,6 +90,10 @@ const fails: typeof client = {
   ...client,
   title: () => Promise.reject(new Error('no network')),
 }
+const manySimilar = Array.from({ length: 200 }, (_, at) => ({
+  id: 'tt' + (9100000 + at),
+  title: `Parecido ${at + 1}`,
+}))
 const many: typeof client = {
   ...titleClient({
     ...FILM_PAGE,
@@ -95,11 +104,7 @@ const many: typeof client = {
       })),
     },
   }),
-  similarTitles: async () =>
-    Array.from({ length: 200 }, (_, at) => ({
-      id: 'tt' + (9100000 + at),
-      title: `Parecido ${at + 1}`,
-    })),
+  similarTitles: async () => manySimilar.slice(0, 20),
 }
 /** A page that does not come. */
 const never = { ...client, title: () => new Promise<never>(() => undefined) }
@@ -145,6 +150,8 @@ function Filme({
   stopped = false,
   startOver = press,
   registration,
+  openWeb = press,
+  similar: similarOf = {},
 }: {
   television: boolean
   tvOpen?: boolean
@@ -157,7 +164,10 @@ function Filme({
   startOver?: () => void
   /** A Casa of two or more: what stands in Já vi's place. */
   registration?: ReactNode
+  openWeb?: (path: string) => void
+  similar?: { filters?: Filters; failed?: boolean; all?: readonly Film[] }
 }) {
+  const similarList = useStorySimilar({ television, ...similarOf })
   const { width } = useViewport()
   const { posterWidth } = catalogLayout(
     pageWidth(width, television),
@@ -190,6 +200,9 @@ function Filme({
         television={television}
         open={press}
         askSimilar={press}
+        similarList={similarList}
+        openWeb={openWeb}
+        explore={press}
         room={pageRoom(pageWidth(width, television), television, 'film')}
         synopsis={film.synopsis}
       >
@@ -254,9 +267,12 @@ function Filme({
 
 type Play = {
   canvas: {
-    findByText: (text: string) => Promise<HTMLElement>
+    findByText: (text: string | RegExp) => Promise<HTMLElement>
+    findByLabelText: (text: string) => Promise<HTMLElement>
     getByLabelText: (text: string) => HTMLElement
-    queryByText: (text: string) => HTMLElement | null
+    queryByLabelText: (text: string) => HTMLElement | null
+    getByText: (text: string) => HTMLElement
+    queryByText: (text: string | RegExp) => HTMLElement | null
     getByRole: (role: string, options?: { name: string }) => HTMLElement
   }
   userEvent: {
@@ -402,6 +418,253 @@ export const PhoneParecidos = {
     )
     button('O que assistir parecido com este?')
     similar()
+  },
+}
+
+const parecidos = async (play: Play) => {
+  await sections(play)
+  await play.canvas.findByText('Parecidos')
+  await play.userEvent.click(
+    play.canvas.getByRole('tab', { name: 'Parecidos' }),
+  )
+}
+const NEXT = 'Aquele Querido Mês de Agosto em que Ninguém Voltou para Casa'
+
+/** Explorar's filters over the longer list (#3841): Já vi leaves three of
+ * them, and Não vi none, which says so and gives the way back. */
+export const PhoneParecidosFiltros = {
+  ...phone,
+  render: () => <Filme television={false} />,
+  play: async (play: Play) => {
+    await parecidos(play)
+    await play.canvas.findByLabelText('Filtros')
+    await play.canvas.findByText(NEXT)
+    await play.userEvent.click(play.canvas.getByLabelText('Já vi'))
+    await play.canvas.findByText('3 resultados')
+    if (play.canvas.queryByText(NEXT)) throw new Error('The filter left it')
+  },
+}
+export const PhoneParecidosNenhum = {
+  ...phone,
+  render: () => (
+    <Filme television={false} similar={{ filters: { visto: 'nao' } }} />
+  ),
+  play: async (play: Play) => {
+    await parecidos(play)
+    await play.canvas.findByText('Nenhum parecido com esses filtros')
+    await play.userEvent.click(play.canvas.getByText('Limpar filtros'))
+    similar()
+  },
+}
+/** The list did not come: the first ones stay, with nothing to filter. */
+export const PhoneParecidosSemLista = {
+  ...phone,
+  render: () => <Filme television={false} similar={{ failed: true }} />,
+  play: async (play: Play) => {
+    await parecidos(play)
+    similar()
+    if (play.canvas.queryByLabelText('Filtros'))
+      throw new Error('Filters over a list that did not come')
+  },
+}
+
+/** What a filter leaves did not come (#3808): she asks again, or takes it
+ * out. */
+export const PhoneParecidosFiltroNaoAbriu = {
+  ...phone,
+  render: () => (
+    <Filme
+      television={false}
+      similar={{ filters: { visto: 'sim' }, failed: true }}
+    />
+  ),
+  play: async (play: Play) => {
+    await parecidos(play)
+    const failed = 'Não deu para abrir os títulos agora.'
+    await play.canvas.findByText(failed)
+    play.canvas.getByLabelText('Filtros, 1 ligados')
+    await play.userEvent.click(play.canvas.getByText('Tentar de novo'))
+    await play.canvas.findByText('3 resultados')
+    if (play.canvas.queryByText(failed)) throw new Error('It came')
+  },
+}
+
+/** "Por tema" (#3842), a row per theme with its name over it. */
+export const PhoneParecidosPorTema = {
+  ...phone,
+  render: () => <Filme television={false} />,
+  play: async (play: Play) => {
+    await sections(play)
+    await play.canvas.findByText('Parecidos')
+    await play.userEvent.click(
+      play.canvas.getByRole('tab', { name: 'Parecidos' }),
+    )
+    await play.canvas.findByText('Por tema')
+    await play.userEvent.click(
+      play.canvas.getByRole('tab', { name: 'Por tema' }),
+    )
+    button('Cidade pequena')
+    button('Família')
+    button('Cidade pequena, família, aconchegante')
+    similar()
+  },
+}
+
+const FOREIGN = 'Estreias em outros países'
+const NAMES = 'Outros títulos'
+
+/** Estreias em outros países (#3812), closed until she opens it: by type and
+ * date, or by country. */
+export const PhoneEstreias = {
+  ...phone,
+  render: () => <Filme television={false} />,
+  play: async (play: Play) => {
+    const { canvas, userEvent } = play
+    await sections(play)
+    await canvas.findByText(/^No Brasil: 14 jun 2012 nos cinemas/)
+    if (canvas.queryByText('Pré-estreia')) throw new Error('It is open')
+    await userEvent.click(button(FOREIGN))
+    await canvas.findByText('Pré-estreia')
+    const pick = (name: string) => canvas.getByRole('radio', { name })
+    if (pick('Por data').getAttribute('aria-checked') !== 'true')
+      throw new Error('Not by date')
+    await userEvent.click(pick('Por país'))
+    await canvas.findByText('Limitada: 1 jun 2012 · PG-13')
+    if (canvas.queryByText('Pré-estreia'))
+      throw new Error('Still by type of release')
+    await userEvent.click(button(FOREIGN))
+    if (canvas.queryByText('Limitada: 1 jun 2012 · PG-13'))
+      throw new Error('It did not close')
+    await userEvent.click(button(FOREIGN))
+    await canvas.findByText('Pré-estreia')
+    button(FOREIGN).scrollIntoView()
+  },
+}
+
+const VIDEOS = 'Vídeos'
+
+/** Vídeos (#3838), closed until she opens it: each with its type. */
+export const PhoneVideos = {
+  ...phone,
+  render: () => <Filme television={false} />,
+  play: async (play: Play) => {
+    await sections(play)
+    if (play.canvas.queryByText('O Farol de Areia | Teaser'))
+      throw new Error('It is open')
+    await play.userEvent.click(button(VIDEOS))
+    await play.canvas.findByText('O Farol de Areia | Teaser')
+    await play.canvas.findByText('Bastidores')
+    button(VIDEOS).scrollIntoView()
+  },
+}
+
+const refused: unknown[] = []
+
+/** The device opens no link: the failure leaves its reason (#3808). */
+export const PhoneVideoNaoAbre = {
+  ...phone,
+  beforeEach: () => {
+    refused.length = 0
+    const openURL = Linking.openURL.bind(Linking)
+    Linking.openURL = () => Promise.reject(new TypeError('No Activity'))
+    const stop = receiveFailures({
+      leaves: async () => true,
+      send: (failure) => refused.push(failure),
+    })
+    return () => {
+      Linking.openURL = openURL
+      stop()
+    }
+  },
+  render: () => <Filme television={false} />,
+  play: async (play: Play) => {
+    await sections(play)
+    await play.userEvent.click(button(VIDEOS))
+    await play.userEvent.click(
+      await play.canvas.findByText('O Farol de Areia | Teaser'),
+    )
+    await until('it says why', () => refused.length === 1)
+  },
+}
+
+/** The dates did not come: she asks again. */
+export const PhoneEstreiasFailed = {
+  ...phone,
+  render: () => (
+    <Filme
+      television={false}
+      reads={{ ...client, foreignReleases: failsOnce() }}
+    />
+  ),
+  play: async (play: Play) => {
+    await sections(play)
+    await play.userEvent.click(button(FOREIGN))
+    await play.canvas.findByText('Não deu para carregar as estreias.')
+    await play.userEvent.click(button('Tentar de novo'))
+    await play.canvas.findByText('Pré-estreia')
+  },
+}
+
+function failsOnce() {
+  let failed = false
+  return async () => {
+    if (failed) return client.foreignReleases()
+    failed = true
+    throw new Error('offline')
+  }
+}
+
+/** Outros títulos (#3815), closed until she opens it. */
+export const PhoneOutrosTitulos = {
+  ...phone,
+  render: () => <Filme television={false} />,
+  play: async (play: Play) => {
+    const { canvas, userEvent } = play
+    await sections(play)
+    if (canvas.queryByText('Der Sandleuchtturm')) throw new Error('It is open')
+    await userEvent.click(button(NAMES))
+    await canvas.findByText('Der Sandleuchtturm')
+    await canvas.findByText('Alemanha, Áustria, Suíça')
+    const arabic = await canvas.findByText('منارة الرمال (الجزء 1)')
+    if (getComputedStyle(arabic).direction !== 'rtl')
+      throw new Error('The Arabic title does not read from the right')
+    const german = await canvas.findByText('Der Sandleuchtturm')
+    if (
+      arabic.getBoundingClientRect().left !==
+      german.getBoundingClientRect().left
+    )
+      throw new Error('The Arabic title is away from its countries')
+    button(NAMES).scrollIntoView()
+  },
+}
+
+const {
+  brazil: _dates,
+  foreignReleases: _others,
+  otherTitles: _names,
+  otherVideos: _videos,
+  ...undated
+} = FILM_PAGE.about
+
+/** TMDB has no date of it, nor other videos (#3838), nor IMDb
+ * another name (#3815). */
+export const PhoneNoDates = {
+  ...phone,
+  render: () => (
+    <Filme
+      television={false}
+      reads={titleClient({ ...FILM_PAGE, about: undated })}
+    />
+  ),
+  play: async (play: Play) => {
+    await sections(play)
+    if (
+      play.canvas.queryByText(/No Brasil/) ||
+      play.canvas.queryByText(FOREIGN) ||
+      play.canvas.queryByText(NAMES) ||
+      play.canvas.queryByText(VIDEOS)
+    )
+      throw new Error('It has dates, names or videos')
   },
 }
 
@@ -615,6 +878,8 @@ export const TV = {
     )
       throw new Error('The TV has tabs')
     await remoteOn(FIRST)
+    // Brazil's dates alone (#3812).
+    await play.canvas.findByText(/^No Brasil: 14 jun 2012 nos cinemas/)
   },
 }
 
@@ -925,11 +1190,14 @@ export const TVNotOpened = {
   },
 }
 
-/** An Elenco of 300 and 200 Parecidos: only what is near is drawn, and she
+/** An Elenco of 300 and 200 Parecidos, which come as she nears the end of the
+ * first ones: only what is near is drawn, and she
  * gets to the last. */
 export const TVLongLists = {
   ...remote,
-  render: () => <Filme television reads={many} />,
+  render: () => (
+    <Filme television reads={many} similar={{ all: manySimilar }} />
+  ),
   play: async (play: TvPage) => {
     await read()
     for (const [name, first, last] of [
@@ -1114,11 +1382,133 @@ export const TVNotSaved = {
   },
 }
 
+/** The longer list and the themes (#3841, #3842) are beside Parecidos: the
+ * next ones come by themselves, the filters stay on the phone, and the remote
+ * opens "Por tema" and stays on it. */
+export const TVParecidosPorTema = {
+  ...remote,
+  render: () => <Filme television />,
+  play: async (play: TvPage) => {
+    await read()
+    await play.userEvent.click(line('Parecidos'))
+    await opensBeside('Parecidos', NEXT)
+    if (play.canvas.queryByLabelText('Filtros'))
+      throw new Error('Filters on the TV')
+    await play.canvas.findByText('Por tema')
+    const tab = play.canvas.getByRole('tab', { name: 'Por tema' })
+    tab.focus()
+    await play.userEvent.keyboard('{Enter}')
+    button('Cidade pequena')
+    button('Família')
+    button('Cidade pequena, família, aconchegante')
+    similar()
+    if (!document.activeElement?.textContent.includes('Por tema'))
+      throw new Error('The focus left Por tema')
+  },
+}
+
 export const TVMenuOver = {
   ...tv,
   render: () => <Filme television />,
   play: async (play: TvPage) => {
     await read()
     await menuOver('Início')(play)
+  },
+}
+
+const wholeCrew = titleClient(WHOLE_CREW_PAGE)
+
+/** The ten roles of the Ficha técnica (#3813), each in its row. */
+async function tenRoles(play: Play) {
+  await sections(play)
+  for (const { label: role, value } of WHOLE_CREW_PAGE.about.ficha!) {
+    await play.canvas.findByText(role)
+    await play.canvas.findByText(value)
+  }
+  play.canvas.queryByText('Figurino')?.scrollIntoView({ block: 'end' })
+}
+
+export const PhoneFicha = {
+  ...phone,
+  render: () => <Filme television={false} reads={wholeCrew} />,
+  play: tenRoles,
+}
+
+const WHOLE_CREW = 'Ver toda a equipe'
+
+const wentTo: string[] = []
+
+/** Ver toda a equipe (#3814): a sheet of more than a hundred people, of whom
+ * only those near the screen are drawn; a person with a page opens it on the
+ * site, and the focus goes back to the button after. */
+export const PhoneEquipe = {
+  ...phone,
+  render: () => (
+    <Filme television={false} openWeb={(path) => wentTo.push(path)} />
+  ),
+  play: async (play: Play) => {
+    await sections(play)
+    const opener = button(WHOLE_CREW)
+    opener.focus()
+    await play.userEvent.click(opener)
+    const sheet = () => document.querySelector('[role="dialog"]')
+    const says = (words: string) => sheet()?.textContent.includes(words)
+    await until(
+      'the crew is listed',
+      () => !!says('Direção, Roteiro, Produção'),
+    )
+    // Caio Quadros has no photo.
+    if (!says('CQ')) throw new Error('No initials')
+    if (says('Zuleica Maia')) throw new Error('It draws the whole list')
+    wentTo.length = 0
+    await play.userEvent.click(
+      button('Helena Prates, Direção, Roteiro, Produção'),
+    )
+    if (wentTo.join() !== '/nome/Q9000001') throw new Error('No page of hers')
+    await play.userEvent.click(button('Fechar'))
+    await until('the focus is back', () => document.activeElement === opener)
+    await play.userEvent.click(opener)
+    await until('it opens again', () => !!says('Helena Prates'))
+  },
+}
+
+/** The crew did not come: she asks again. */
+export const PhoneEquipeFailed = {
+  ...phone,
+  render: () => <Filme television={false} reads={crewFailsOnce()} />,
+  play: async (play: Play) => {
+    await sections(play)
+    await play.userEvent.click(button(WHOLE_CREW))
+    const says = (words: string) =>
+      !!document.querySelector('[role="dialog"]')?.textContent.includes(words)
+    await until('it says so', () => says('Não deu para carregar a equipe.'))
+    await play.userEvent.click(button('Tentar de novo'))
+    await until('the crew is listed', () => says('Helena Prates'))
+  },
+}
+
+function crewFailsOnce(): typeof client {
+  let failed = false
+  return {
+    ...client,
+    fullCrew: async () => {
+      if (failed) return client.fullCrew()
+      failed = true
+      throw new Error('offline')
+    },
+  }
+}
+
+export const TVFicha = {
+  ...remote,
+  render: () => <Filme television reads={wholeCrew} />,
+  play: async (play: TvPage) => {
+    await read()
+    await play.userEvent.click(line('Sobre'))
+    await tenRoles(play)
+    // The long lists are not for the remote (#3812, #3814, #3815), and of the
+    // videos it has the trailer alone (#3838).
+    for (const words of [FOREIGN, NAMES, VIDEOS, WHOLE_CREW])
+      if (play.canvas.queryByText(words)) throw new Error('The TV has ' + words)
   },
 }

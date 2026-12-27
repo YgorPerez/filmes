@@ -4,9 +4,11 @@ O que `docs/agents/engine.md` deixa para quem mexe na VPS, no `db:pull`, no stor
 
 O `db:pull` usa o mesmo acesso do `db:publish` (as variáveis `VPS_*`; `set -a; . ./.env.deploy; set +a` antes) e baixa o banco que a VPS serve para `FILMES_BANCO` ou `[paths] database` do `config/local.toml`, com o rsync mandando só o que mudou. Ele recusa quando o schema do banco publicado não é o `SCHEMA_VERSION` deste checkout: rode-o de um checkout do código que está no ar. Se só o WAL remoto tem o novo schema, aguarde o checkpoint antes de baixar o arquivo principal. Um `-wal` com páginas ao lado do banco local também é recusa. A saída não mostra o host nem a chave.
 
+O banco é montado e publicado do PC do Dono, que é Windows. O `db:pull` e o `db:publish` usam o `ssh` e o `rsync` do MSYS2 (`C:/msys64`), e os dois precisam vir do mesmo lugar: no Git Bash, ponha `PATH="/c/msys64/usr/bin:$PATH"` antes do comando. O `VPS_SSH_KEY` é o caminho da chave, não o texto dela.
+
 `FILMES_DATA_STORE=sqlite` guarda os documentos de filmes-dados em `FILMES_USERS_DB` (ou `<banco>-users.sqlite`), não na pasta em git (#465). O padrão do motor continua `git`. As suítes do motor e do MCP rodam inteiras no `sqlite`, o store da produção, e no `git` só os testes do próprio store; `FILMES_TEST_STORES=all` roda as duas inteiras ("Verificar", no `AGENTS.md`). Na VPS, o deploy fixa `FILMES_USERS_DB=/data/users.sqlite` no `app.env`, fora de `db/` (cuja retenção apaga as versões velhas), e as Contas moram lá nos dois stores. A troca da produção para `sqlite` e a volta para `git` são o `frontend/scripts/cutover-wizard.sh` (`--rollback` para voltar), um passo por vez de `vps.ts --store <passo>` (`storePlan` em `deploy-plan.ts`): manutenção, clone em dia, `data:import`, `sqlite`, o export da noite à mão com diff vazio, abrir; a volta é manutenção, `data:export` com commit e push, `git`. Os passos rodam o `ops/data-store.mjs` que o `pnpm build` empacota na imagem (`frontend/vite.ops.config.ts`) num contêiner descartável da imagem no ar, e imprimem contagens e commits, nunca um documento. A operação única do mapa #1151 (#1152: todo Perfil público, todos seguem todos, e uma Conta deixa de cuidar de quem está fora das Casas dela e tem outra Conta) roda do mesmo jeito, por `vps.ts --social profiles|follows|keepers [--account <slug>] [--apply]` (`socialPlan`): sem `--apply` só conta, e com ele grava e troca a imagem no ar por ela mesma, para o recarregar da subida pôr a tabela `follows` em dia. `FILMES_MAINTENANCE=1` faz o store recusar toda gravação com `maintenance` (o app diz `indisponivel`) e deixa as leituras; o `/saude` lê o store, e o `check-live.ts` pergunta a ele.
 
-Depois da troca, o filmes-dados é o export da noite: o `db:publish --build` continua lendo o clone dele em servidor-azul, que fica até um dia atrás do `users.sqlite`, e o reload da subida do app (`reloadData`) lê o `users.sqlite` pelo store e preenche essa diferença no banco novo.
+Depois da troca, o filmes-dados é o export da noite: o `db:publish --build` continua lendo o clone dele no PC do Dono (feito com `git clone -c core.autocrlf=false`; com CRLF, ele recusa), que fica até um dia atrás do `users.sqlite`, e o reload da subida do app (`reloadData`) lê o `users.sqlite` pelo store e preenche essa diferença no banco novo.
 
 Com `FILMES_DATA_STORE=sqlite` e `FILMES_BACKUPS`, o app faz às 04:00 de São Paulo o backup da noite (`packages/engine/src/data/nightly.ts`, #480): uma cópia `VACUUM INTO` do users.sqlite na pasta (as 7 mais novas e, antes delas, a mais nova de 4 semanas, nenhuma com 30 dias ou mais), o export para o clone do filmes-dados num commit sem pai "nightly export <data>", que substitui o da noite anterior, com as mensagens de `changes` desde o último que o remoto recebeu, e o push com lease pela fila de sempre, com o banner do admin quando falha.
 
@@ -79,6 +81,25 @@ como `filmes-app-old`. Depois de publicar à mão, rode `node scripts/vps.ts
 --finish`, que o aposenta e cuida dos addons. Se um deploy morrer no meio da
 troca, publique de novo ou faça o rollback: os dois terminam ou desfazem a
 troca pela metade antes de começar (#3429). Não apague `/opt/filmes/switching`.
+
+**Antes de um rollback para uma imagem anterior ao spec #3808.** O
+`users.sqlite` não volta com a imagem, e a de antes não conhece os ids
+`tmdb-person-…` e `tmdb-company-…`. Ela lê um Veto com um deles como grupo de
+tags, e toda Recomendação com aquela Pessoa falha com `invalid_config`. Um filtro
+guardado com um deles falha com `invalid_usage`. Então:
+
+1. Ache os documentos que os têm, só lendo o `users.sqlite` da VPS:
+   `SELECT path FROM documents WHERE instr(CAST(body AS TEXT), 'tmdb-person-') OR instr(CAST(body AS TEXT), 'tmdb-company-')`.
+   O caminho diz de quem é: não o copie para um log, uma issue ou um PR.
+2. Sem nenhum em `people/` nem num filtro guardado, faça o rollback.
+3. Senão, com o site novo ainda no ar, anote fora do repositório cada Veto e
+   filtro com esses ids e remova-os pelo app ou pelo MCP. Só então faça o
+   rollback. Não edite o `users.sqlite` à mão.
+4. Quando a versão nova voltar, refaça-os com os mesmos ids.
+
+Do #3808 em diante, um Veto com um alvo que a versão não conhece não tira
+nenhum filme, e a Recomendação sai com um aviso. Um filtro guardado com um id
+desconhecido continua a falhar.
 
 ## Diagnóstico da reprodução (#2432)
 

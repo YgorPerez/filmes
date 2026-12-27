@@ -125,6 +125,7 @@ export function TvTitleHeader({
     !!backdrop && !away,
   )
   const { fontScale } = useViewport()
+  const brazil = page?.about.brazil
   return (
     <View className="gap-4">
       <Picture film={{ backdrop, poster: film.poster }}>
@@ -156,11 +157,20 @@ export function TvTitleHeader({
           <Original>{film.originalTitle}</Original>
         )}
         <Facts badge={null}>{headerFacts(film, page)}</Facts>
-        <Scores
-          imdb={film.imdbRating}
-          votes={page?.about.votes}
-          predicted={page?.you?.predicted}
-        />
+        <View className="flex-row flex-wrap items-end gap-x-8 gap-y-1">
+          <Scores
+            imdb={film.imdbRating}
+            votes={page?.about.votes}
+            predicted={page?.you?.predicted}
+          />
+          {/* A line of its own would push the list off the first screen
+              (#3812). */}
+          {brazil && (
+            <Text className="text-caption text-fg-2">
+              {brazil.replace(' · ', '\n')}
+            </Text>
+          )}
+        </View>
         {film.synopsis && (
           <Synopsis
             text={film.synopsis}

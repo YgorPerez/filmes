@@ -104,6 +104,7 @@ export function TitleHeader({
   actions?: ReactNode
 }) {
   const still = page?.about.backdrop ?? film.backdrop
+  const brazil = page?.about.brazil
   return (
     <View className="gap-4">
       {still && <Still uri={still} />}
@@ -118,6 +119,7 @@ export function TitleHeader({
             <Original>{film.originalTitle}</Original>
           )}
           <Facts badge={null}>{headerFacts(film, page)}</Facts>
+          {brazil && <Text className={small}>{brazil}</Text>}
           <Scores
             imdb={film.imdbRating}
             votes={page?.about.votes}

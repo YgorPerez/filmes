@@ -23,6 +23,8 @@ import { blocksOf } from './blocks'
 import { cn } from './cn'
 import { Linking, ScrollView, Text, View } from 'react-native'
 import { listRead } from './app-openings'
+import type { Facet } from './facet-page.ts'
+import { FichaNames } from './ficha-names'
 import { PartNotOpened } from './not-opened'
 import { pageKey, savedOn, type PageEvent } from './page-cache'
 import { Choice, label, link } from './access'
@@ -39,6 +41,10 @@ import {
   type ActionClient,
   type RareActions,
 } from './title-actions'
+import { FullCrew, type CrewReader } from './title-crew'
+import { OtherVideos, type OtherVideosClient } from './title-other-videos'
+import { ForeignReleases, type ReleasesClient } from './title-releases'
+import { OtherTitles, type OtherTitlesClient } from './title-other-titles'
 import { SeasonList, TitleScroll } from './title-scroll'
 import { TvColumns } from './tv-columns'
 import { TvTitleList, type EpisodesLine } from './tv-title-list'
@@ -48,6 +54,8 @@ import {
   useSimilarTitles,
   type SimilarClient,
 } from './title-similar'
+import type { Film } from './screens'
+import type { SimilarList } from './similar-all'
 import type { TitleCard } from './title-card.ts'
 import type { TitleRow } from './title-rows'
 import {
@@ -61,6 +69,7 @@ import {
   breakdownLines,
   type CastEntry,
   type FichaRow,
+  type SimilarView,
   type TitlePage,
   type TvSection,
   type TitleYou,
@@ -72,7 +81,11 @@ const small = 'text-caption text-fg-2'
 
 /** The app's reads and writes of the title page (`finderClient`). */
 type TitleClient = ActionClient &
-  SimilarClient & {
+  OtherVideosClient &
+  SimilarClient &
+  CrewReader['client'] &
+  ReleasesClient &
+  OtherTitlesClient & {
     title(person: string, film: string): Promise<TitlePage>
   }
 
@@ -97,7 +110,11 @@ export function TitleSections({
   listen,
   television,
   open,
+  openFacet,
   askSimilar,
+  openWeb,
+  explore,
+  similarList,
 }: {
   group: boolean
   title: string
@@ -146,10 +163,20 @@ export function TitleSections({
   client: TitleClient
   television: boolean
   /** Opens the page of another title, from a card on this one. */
-  open: (card: TitleCard) => void
+  open: (card: Film) => void
+  /** Opens the page of a country, a language or a studio (#3818); the TV has
+   * none of them. */
+  openFacet?: (facet: Facet, name: string) => void
   /** Opens O que assistir? with the title as its Parecido. */
   askSimilar: () => void
+  /** Opens a page of the site the app has none for: a person's. */
+  openWeb: (path: string) => void
+  /** Opens Explorar with the tag of a theme of its Parecidos (#3842). */
+  explore: (tags: readonly string[]) => void
+  /** Its Parecidos past the first ones (#3841). */
+  similarList: SimilarList
 }) {
+  const [similarView, chooseView] = useState<SimilarView>('all')
   const [cut, cutSynopsis] = useState(false)
   const [personal, setPersonal] = useState(false)
   useEffect(() => {
@@ -197,7 +224,11 @@ export function TitleSections({
       stop()
     }
   }, [client, person, film, attempt, listen])
-  const [chosen, choose] = useState<TvSection>()
+  const [chosen, setChosen] = useState<TvSection>()
+  const choose = (tab: TvSection) => {
+    setChosen(tab)
+    if (tab === 'similar') similarList.opened?.()
+  }
   // The TV's line she opened, which has the remote back.
   const [left, leave] = useState<TvSection>()
   const openTab = (tab: TvSection) => {
@@ -205,7 +236,7 @@ export function TitleSections({
     choose(tab)
   }
   const away = television && chosen !== undefined
-  const goBack = () => choose(undefined)
+  const goBack = () => setChosen(undefined)
   const unfolded = useUnfolded()
   const page = shown?.page
   const similar = useSimilarTitles({
@@ -254,7 +285,7 @@ export function TitleSections({
   const parts = {
     kind: show || page?.kind === 'show' ? 'show' : 'film',
     cast: page?.about.cast?.length ?? 0,
-    similar: similar.length,
+    similar: similar.titles.length,
   } as const
   const tabs = television
     ? tvSections({
@@ -284,7 +315,10 @@ export function TitleSections({
             page={page}
             television={television}
             open={open}
+            openFacet={openFacet}
             unfolded={unfolded}
+            openWeb={openWeb}
+            reads={{ client, person, film }}
           />
         )
       case 'cast':
@@ -296,10 +330,14 @@ export function TitleSections({
       case 'similar':
         return (
           <SimilarTitles
-            titles={similar}
+            {...similar}
+            list={similarList}
+            view={similarView}
+            choose={chooseView}
             kind={page?.anime ? 'anime' : show ? 'show' : 'film'}
             television={television}
             ask={askSimilar}
+            explore={explore}
             open={open}
           />
         )
@@ -446,13 +484,28 @@ function AboutPart({
   page,
   television,
   open,
+  openFacet,
   unfolded,
+  openWeb,
+  reads,
 }: {
   synopsis?: string | null
   page?: TitlePage
   television: boolean
   open: (card: TitleCard) => void
+  openFacet?: (facet: Facet, name: string) => void
   unfolded: Unfolded
+  openWeb: (path: string) => void
+  /** What reads the closed lists: the crew, the dates and the names in other
+   * countries, and the videos. */
+  reads: {
+    client: ReleasesClient &
+      OtherTitlesClient &
+      OtherVideosClient &
+      CrewReader['client']
+    person: string
+    film: string
+  }
 }) {
   return (
     <View className="gap-section">
@@ -496,7 +549,37 @@ function AboutPart({
           <Lines title={TITLE_PAGE.critics} lines={page.about.critics} />
           <Related page={page} television={television} open={open} />
           <Social page={page} />
-          <Ficha page={page} television={television} unfolded={unfolded} />
+          <Ficha
+            page={page}
+            television={television}
+            unfolded={unfolded}
+            open={openFacet}
+          >
+            {!television && page.about.fullCrew && (
+              <FullCrew {...reads} openWeb={openWeb} />
+            )}
+          </Ficha>
+          {!television && page.about.foreignReleases && (
+            <ForeignReleases
+              {...reads}
+              open={unfolded.has('releases')}
+              turn={() => unfolded.turn('releases')}
+            />
+          )}
+          {!television && page.about.otherTitles && (
+            <OtherTitles
+              {...reads}
+              open={unfolded.has('titles')}
+              turn={() => unfolded.turn('titles')}
+            />
+          )}
+          {!television && page.about.otherVideos && (
+            <OtherVideos
+              {...reads}
+              open={unfolded.has('videos')}
+              turn={() => unfolded.turn('videos')}
+            />
+          )}
           {!television && <Links page={page} />}
           <OtherRelease about={page.about} open={open} />
         </>
@@ -861,7 +944,14 @@ function Ficha({
   page,
   television,
   unfolded,
-}: SectionProps & { unfolded: Unfolded }) {
+  open,
+  children,
+}: SectionProps & {
+  unfolded: Unfolded
+  open?: (facet: Facet, name: string) => void
+  /** Under its rows: the way to the whole crew. */
+  children?: ReactNode
+}) {
   const rows = page.about.ficha
   if (!rows) return null
   return (
@@ -874,29 +964,34 @@ function Ficha({
             television={television}
             all={unfolded.has('ficha ' + row.label)}
             show={() => unfolded.open('ficha ' + row.label)}
+            open={open}
           />
         ))}
       </View>
+      {children}
     </Section>
   )
 }
 
 function FichaLine({
-  row: { label: role, value, names = [] },
+  row: { label: role, value, names = [], links },
   television,
   all,
   show,
+  open,
 }: {
   row: FichaRow
   television: boolean
   /** Every name, not the first three. */
   all: boolean
   show: () => void
+  open?: (facet: Facet, name: string) => void
 }) {
-  const { shown, more } = firstNames(names)
-  const folded = more > 0 && !all
   // The button leaves as she presses it: the TV's remote goes on to the names.
   const [pressed, press] = useState(false)
+  if (open && links) return <FichaNames role={role} links={links} open={open} />
+  const { shown, more } = firstNames(names)
+  const folded = more > 0 && !all
   return (
     <View className="border-b border-line">
       <ReadingRow

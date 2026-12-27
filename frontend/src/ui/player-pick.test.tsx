@@ -113,6 +113,14 @@ const props: FilmPlayerProps = {
   profile: { ...film.profile, maxResolution: 2160 },
 }
 
+/** The quality of the title's next play. */
+const kept = () => {
+  const { household, person, film } = props
+  const owner = JSON.stringify([household, person, film])
+  const height = localStorage.getItem('finder:quality:' + owner)
+  return height ? Number(height) : undefined
+}
+
 /** An element whose file is open, at `time`. */
 function element(time = 0, paused = true) {
   const video = document.createElement('video')
@@ -211,8 +219,33 @@ it('tries every file of the quality, and leaves the film alone when none opens',
     changing: false,
     notice: '1080p não abriu. Continua em 720p.',
   })
-  // Her choice stays, for the next time.
+  // The panel ticks what plays, and what failed is not the title's choice.
+  expect(player().pickedQuality).toBeUndefined()
+  expect(kept()).toBeUndefined()
+})
+
+it('after two picks in a row, the one that fails gives back the quality of before the first', async () => {
+  const { player, quality, opens } = await playing()
+  await quality(1080)
+  await opens()
+  expect(kept()).toBe(1080)
+  refused = new Set([id('d')])
+  await quality(720)
+  await quality(2160)
   expect(player().pickedQuality).toBe(1080)
+  expect(kept()).toBe(1080)
+})
+
+it('a quality left for the source that plays is not kept', async () => {
+  const { player, quality, source } = await playing()
+  await quality(1080)
+  await source(1)
+  expect(player().pickedQuality).toBeUndefined()
+  expect(kept()).toBeUndefined()
+  await quality(1080)
+  await quality(720)
+  expect(player().pickedQuality).toBe(720)
+  expect(kept()).toBe(720)
 })
 
 it('plays a lower quality that is still above the one in play, and says so in one line', async () => {
@@ -225,6 +258,9 @@ it('plays a lower quality that is still above the one in play, and says so in on
     fileId: id('b'),
     otherQuality: 'Nenhuma fonte em 4K abriu. Tocando em 1080p.',
   })
+  // What failed is not the title's choice (#3916).
+  expect(player().pickedQuality).toBe(1080)
+  expect(kept()).toBe(1080)
 })
 
 it('the last pick is the one that plays, and the answer to the first changes nothing', async () => {
@@ -327,7 +363,9 @@ it('goes on to another file when the one in play dies and the pick fails', async
   await act(async () => void player().play(1, true))
   refused = new Set([id('b'), id('c')])
   await act(async () => resolve())
-  expect(file()).toBe('e')
+  // The title's quality is Automática again: its next file.
+  expect(player().pickedQuality).toBeUndefined()
+  expect(file()).toBe('d')
 })
 
 it('a file ready while a TV decides waits for the answer (#3768)', async () => {
@@ -397,4 +435,65 @@ it('a file the converter gave nothing of says why, though a later one opens', as
   await opens()
   expect(file()).toBe('c')
   expect(await codes()).toEqual([['preview_unconfirmed', id('b')]])
+})
+
+/** The clock from here on, with what the page waits for in between. */
+const pass = (ms: number) =>
+  act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
+
+it.each(['the server never answers', 'no file shows its picture'])(
+  'a pick ends in a minute when %s, and the film goes on',
+  async (why) => {
+    const page = await playing()
+    const { player, quality, said, beside } = page
+    vi.useFakeTimers()
+    try {
+      const silent = why === 'the server never answers'
+      if (silent) held = new Promise(() => {})
+      else files.push(file(7, 'g', 1080), file(8, 'h', 1080))
+      await quality(1080)
+      await pass(19_000)
+      expect(beside()).toBe(silent ? undefined : 'b')
+      // The next file has its turn, and the last one only what is left.
+      await pass(2_000)
+      expect(beside()).toBe(silent ? undefined : 'c')
+      await pass(38_000)
+      expect(said()?.changing).toBe(true)
+      await pass(2_000)
+      expect(said()).toEqual({
+        button: '720p',
+        changing: false,
+        notice: '1080p não abriu. Continua em 720p.',
+      })
+      expect(player().pending).toBe(false)
+      expect(player().replacement).toBeUndefined()
+      expect(player().failure).toBeUndefined()
+      expect(page.file()).toBe('a')
+      expect(kept()).toBeUndefined()
+    } finally {
+      vi.useRealTimers()
+    }
+  },
+)
+
+it('a source she picked ends in a minute too, and one that opened stays', async () => {
+  const { player, source, quality, opens, file } = await playing()
+  vi.useFakeTimers()
+  try {
+    await source(2)
+    await pass(59_000)
+    expect(player().pending).toBe(true)
+    await pass(2_000)
+    expect(player().pending).toBe(false)
+    expect(player().failure?.message).toMatch(
+      /^Fonte 2 não abriu. Continua na Fonte 1./,
+    )
+    await quality(1080)
+    await opens()
+    await pass(61_000)
+    expect(file()).toBe('b')
+    expect(player().failure).toBeUndefined()
+  } finally {
+    vi.useRealTimers()
+  }
 })

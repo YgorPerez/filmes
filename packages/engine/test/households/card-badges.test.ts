@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite'
 import { expect, test } from 'vite-plus/test'
-import { personVeto, tvShelves, tvWatched } from '../../src/index.ts'
+import { personVeto, tvSession, tvShelves, tvWatched } from '../../src/index.ts'
 import { type Fixture, useFixture } from '../fixture.ts'
 import { asBruno, viewingFixture, VILA } from './support.ts'
 
@@ -56,6 +56,14 @@ test('in a group, a card names who has Evidence for the title, and nobody else',
   expect(cards.get(VILA)).toBeDefined()
   expect(cards.get(VILA)).not.toHaveProperty('badge')
   for (const card of cards.values()) expect(card).not.toHaveProperty('evidence')
+})
+
+test("the group's own row has the badges too", async () => {
+  const { f, token } = await viewingFixture(useFixture())
+  const { films } = await f.ok(tvSession(token, ALL))
+  expect(films.find(({ id }) => id === HORAS)).toMatchObject({
+    badge: { kind: 'group', text: 'Combina com Bruno e Iara' },
+  })
 })
 
 test('a card names nobody who vetoed the title or gave it a Nota against', async () => {

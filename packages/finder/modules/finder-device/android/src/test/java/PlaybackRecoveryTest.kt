@@ -119,13 +119,17 @@ class PlaybackRecoveryTest {
         assertFalse(watch.afterJump)
     }
 
-    @Test fun aloneAJumpChangesNothing() {
+    /** #4051: alone, a jump still gets twenty seconds while peers switch pieces before quiet stalls trip. */
+    @Test fun aloneAJumpStillHasTwentySecondsBeforeQuietStall() {
         val watch = StallWatch()
         watch.jumped(0)
         assertEquals(40_000L, watch.stands(0, 60_000, 900_000, arriving = true, others = false))
         val quiet = StallWatch()
         quiet.jumped(0)
-        assertEquals(15_000L, quiet.stands(0, 60_000, 900_000, arriving = false, others = false))
+        assertEquals(20_000L, quiet.stands(0, 60_000, 900_000, arriving = false, others = false))
+        // Without a jump, quiet alone still stalls at fifteen seconds.
+        val noJump = StallWatch()
+        assertEquals(15_000L, noJump.stands(0, 60_000, 900_000, arriving = false, others = false))
     }
 
     @Test fun aGrowingBufferRestartsTheStallClock() {

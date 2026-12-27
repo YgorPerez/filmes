@@ -27,9 +27,12 @@ import {
   type SchemaMigration,
   validateMigrations,
   recommend,
+  searchTitles,
   update,
   filmPage,
   filmDetails,
+  namePage,
+  filmReleases,
   DataStore,
   ENGINE_AUTHOR,
 } from '../src/index.ts'
@@ -600,6 +603,65 @@ describe('catalog dumps', () => {
     ])
   })
 
+  test("title.akas's titles of other countries are searched, and the Brazilian title stays (#3816)", async () => {
+    const pinned = usePinnedDumps((dumps) =>
+      dumps.map(([file, bytes]) =>
+        file === 'title.akas.tsv.gz'
+          ? ([
+              file,
+              gzipSync(
+                gunzipSync(bytes).toString() +
+                  'tt0108052\t5\tSchindlers Liste\tDE\t\\N\timdbDisplay\t\\N\t0\n' +
+                  'tt0108052\t6\tSchindlers Liste\tAT\tde\t\\N\t\\N\t0\n' +
+                  'tt0108052\t7\tSchindlers Liste\t\\N\t\\N\t\\N\t\\N\t0\n' +
+                  'tt0108052\t8\tシンドラーのリスト\t\\N\t\\N\t\\N\t\\N\t0\n' +
+                  "tt0108052\t9\tSchindler's List\tUS\t\\N\timdbDisplay\t\\N\t0\n" +
+                  "tt0108052\t10\tSchindler's List\tCA\ten\t\\N\t\\N\t0\n" +
+                  "tt0108052\t11\tSchindler's List\tCA\tfr\t\\N\t\\N\t0\n" +
+                  // Only Finland says Swedish, and Norway has it too.
+                  'tt0108052\t12\tSchindlers liste\tFI\tsv\t\\N\t\\N\t0\n' +
+                  'tt0108052\t13\tSchindlers liste\tNO\t\\N\t\\N\t\\N\t0\n' +
+                  'tt0108052\t14\tDe lijst van Schindler\tBE\tqbn\t\\N\t\\N\t0\n' +
+                  'tt0108052\t15\tDe lijst van Schindler\tNL\t\\N\t\\N\t\\N\t0\n' +
+                  'tt0108052\t16\tLa liste de Schindler\tFR\tqal\t\\N\t\\N\t0\n' +
+                  'tt0108052\t17\tSchindlerova listina\tXYU\t\\N\t\\N\t\\N\t0\n',
+              ),
+            ] as const)
+          : ([file, bytes] as const),
+      ),
+    )
+    const query = await rebuilt(pinned)
+
+    expect(
+      await query(
+        "SELECT titulo, paises, idioma, chave IS NULL FROM titulos_de_paises WHERE filme_id = 'tt0108052' ORDER BY titulo",
+      ),
+    ).toEqual([
+      ['De lijst van Schindler', 'BE,NL', 'nl', 0],
+      ['La lista de Schindler', 'ES', 'es', 0],
+      // A code of IMDb's own that nobody explains.
+      ['La liste de Schindler', 'FR', null, 0],
+      // The film's own title, already searched.
+      ["Schindler's List", 'CA,US', null, 1],
+      ['Schindlerova listina', 'XYU', null, 0],
+      ['Schindlers Liste', 'AT,DE', 'de', 0],
+      ['Schindlers liste', 'FI,NO', null, 0],
+      ['シンドラーのリスト', '', null, 0],
+    ])
+    expect(
+      await query("SELECT titulo_br FROM filmes WHERE id = 'tt0108052'"),
+    ).toEqual([['A Lista de Schindler']])
+    for (const words of ['schindlers liste', 'シンドラー']) {
+      const { titles } = await pinned.fixture.ok(
+        searchTitles({ query: words }),
+        pinned.vars,
+      )
+      expect(titles.map((t) => [t.id, t.title])).toEqual([
+        ['tt0108052', "Schindler's List"],
+      ])
+    }
+  })
+
   test("a Filme acrescentado under the floor takes the dump's data; one the dump lacks takes TMDB's (#2460)", async () => {
     const appended =
       (name: string, line: string) =>
@@ -688,6 +750,57 @@ describe('catalog dumps', () => {
       await query("SELECT count(*) FROM filmes WHERE kind = 'show'"),
     ).toEqual([[2]])
     expect(await query('SELECT count(*) FROM episodios')).toEqual([[0]])
+  })
+
+  // #3811: Wikidata's P1040, P2515 and P2554. The content dump also has a
+  // P915, the filming location, which used to come out as the editor.
+  const SCHINDLER = 'tt0108052'
+
+  test('the crew dump gives the editor, costume designer and production designer, never a filming location', async () => {
+    const pinned = usePinnedDumps()
+    await rebuilt(pinned)
+
+    const [details] = await pinned.fixture.ok(
+      filmDetails({ films: [SCHINDLER] }),
+      pinned.vars,
+    )
+
+    expect(details!.crew).toMatchObject({
+      editor: [{ id: 'Q692550', name: 'Michael Kahn' }],
+      costumeDesigner: [{ id: 'Q585823', name: 'Anna B. Sheppard' }],
+      productionDesigner: [{ id: 'Q513625', name: 'Ewa Braun' }],
+    })
+    expect(JSON.stringify(details)).not.toContain('Q31487')
+  })
+
+  test("Wikidata's TMDB numbers lead TMDB's address to the page, with no TMDB (#3819)", async () => {
+    const pinned = usePinnedDumps()
+    await rebuilt(pinned)
+
+    const page = await pinned.fixture.ok(
+      namePage({ id: 'tmdb-person-488' }),
+      pinned.vars,
+    )
+
+    expect([page.id, page.name]).toEqual(['Q8877', 'Steven Spielberg'])
+    expect(page.roles).toMatchObject([{ role: 'director' }])
+  })
+
+  test('takes a manifest without the crew dump', async () => {
+    const pinned = usePinnedDumps(without('wikidata-equipe.json.gz'))
+    await rebuilt(pinned)
+
+    const [details] = await pinned.fixture.ok(
+      filmDetails({ films: [SCHINDLER] }),
+      pinned.vars,
+    )
+
+    expect(details!.crew).toMatchObject({
+      director: [{ id: 'Q8877' }],
+      editor: [],
+      costumeDesigner: [],
+      productionDesigner: [],
+    })
   })
 
   test('the genres of a recommendation come from title.basics', async () => {
@@ -967,12 +1080,23 @@ describe('update', () => {
             order: 0,
           },
         ],
+        crew: [
+          { id: 9339, name: 'Zach Staenberg', job: 'Editor' },
+          { id: 9340, name: 'Mali Finn', job: 'Casting' },
+        ],
       },
+      production_companies: [{ id: 79, name: 'Village Roadshow Pictures' }],
       release_dates: {
         results: [
           {
             iso_3166_1: 'BR',
-            release_dates: [{ type: 3, certification: rating }],
+            release_dates: [
+              {
+                type: 3,
+                certification: rating,
+                release_date: '1999-05-21T00:00:00.000Z',
+              },
+            ],
           },
         ],
       },
@@ -1095,6 +1219,18 @@ describe('update', () => {
     expect(output.films.map((film) => film.id)).not.toContain(MATRIX)
   })
 
+  test('the dates of every country come from the prefetched extras (#3812)', async () => {
+    const run = matrixExtras()
+
+    const { brazil } = await run.fixture.ok(filmReleases({ film: MATRIX }), {
+      ...run.vars,
+      FILMES_TMDB_CHAVE: undefined,
+      FILMES_CACHE: join(run.fixture.root, 'empty-cache.sqlite'),
+    })
+
+    expect(brazil).toEqual({ cinema: '1999-05-21', digital: null })
+  })
+
   test('the Ficha técnica reads the prefetched extras without asking TMDB', async () => {
     const run = matrixExtras()
 
@@ -1108,6 +1244,10 @@ describe('update', () => {
       character: 'Neo',
       photo: 'https://image.tmdb.org/t/p/w185/keanu.jpg',
     })
+    // Of the crew, what the dumps' Wikidata does not have (#3813).
+    expect(details!.crew.casting).toEqual([
+      { id: expect.stringMatching(/^tmdb-person-\d+$/), name: 'Mali Finn' },
+    ])
     expect(details!.backdrop).toBe('https://image.tmdb.org/t/p/w1280/fundo.jpg')
     expect(details!.logo).toBe('https://image.tmdb.org/t/p/w500/nome.png')
     expect(details!.ageRating).toBe('16')
