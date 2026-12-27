@@ -57,7 +57,7 @@ export function TabBar({ end, ...tabs }: TabBarProps) {
             <Logo height={24} />
           </AppLink>
         )}
-        <ul className="flex flex-1 min-[900px]:flex-none min-[900px]:gap-1">
+        <ul className="group/tabs flex flex-1 min-[900px]:flex-none min-[900px]:gap-1">
           <TabLinks {...tabs} />
         </ul>
         {end && <div className="ml-auto hidden min-[900px]:block">{end}</div>}
@@ -110,20 +110,26 @@ function TabLink({
       className={cx(
         'relative flex min-h-14 flex-col items-center justify-center gap-0.5 text-tab-label no-underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink',
         'min-[900px]:min-h-11 min-[900px]:flex-row min-[900px]:gap-2 min-[900px]:rounded-sm min-[900px]:px-3 min-[900px]:text-control-m',
+        // `data-going` is the tab pressed before the page hydrated
+        // (`tab-press-script.ts`): it takes the look of the current one,
+        // which gives it up.
         here
-          ? 'text-brand-ink min-[900px]:bg-brand-tint'
+          ? 'text-brand-ink group-has-data-going/tabs:text-fg-2 min-[900px]:bg-brand-tint min-[900px]:group-has-data-going/tabs:bg-transparent'
           : // The hover only on the top bar: on a phone a tap
             // left it on, and the tab she did not pick read as
             // bold beside the current one (#1462).
-            'text-fg-2 min-[900px]:hover:text-fg',
+            'text-fg-2 data-going:text-brand-ink min-[900px]:not-data-going:hover:text-fg min-[900px]:data-going:bg-brand-tint',
       )}
     >
-      {here && (
-        <span
-          aria-hidden="true"
-          className="absolute top-0 h-[3px] w-8 rounded-b-full bg-brand-ink min-[900px]:hidden"
-        />
-      )}
+      <span
+        aria-hidden="true"
+        className={cx(
+          'absolute top-0 h-[3px] w-8 rounded-b-full bg-brand-ink min-[900px]:hidden',
+          here
+            ? 'group-has-data-going/tabs:hidden'
+            : 'not-in-data-going:hidden',
+        )}
+      />
       <TabIcon icon={tab.icon} viewers={viewers} />
       {tab.label}
     </AppLink>

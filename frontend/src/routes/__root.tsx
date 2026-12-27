@@ -15,6 +15,7 @@ import css from '../ui/app.css?url'
 // Inlined as a data URL so the tab's icon costs no request (perf budget).
 import icon from '../../public/favicon.svg?inline'
 import { POSTER_SIZE_SCRIPT } from '#/ui/poster-size-script'
+import { TAB_PRESS_SCRIPT } from '#/ui/tab-press-script'
 import {
   type ThemePreference,
   viewingPath,
@@ -223,7 +224,8 @@ function Document({
   return (
     // `data-build` is the version this tab is on (`ui/next-version.ts`).
     // Two scripts mark <html> before hydration: the size of the posters and
-    // the intro (`ui/intro.tsx`). A third hides Android's install prompt.
+    // the intro (`ui/intro.tsx`). A third hides Android's install prompt, and
+    // a fourth marks a tab pressed before hydration.
     <html
       lang="pt-BR"
       data-build={import.meta.env.FINDER_BUILD}
@@ -237,6 +239,7 @@ function Document({
       <body>
         <script>{POSTER_SIZE_SCRIPT}</script>
         <script>{HIDE_ANDROID_PROMPT}</script>
+        <script>{TAB_PRESS_SCRIPT}</script>
         {children}
         {staticLogin ? (
           <script>{`try {for (const k of ['pages.v1','failures','profile']) localStorage.removeItem('finder.'+k)} catch {} if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js', {scope:'/'}).catch(() => {}))`}</script>
