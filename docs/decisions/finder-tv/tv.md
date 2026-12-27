@@ -110,6 +110,11 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
     - São no máximo 8 arquivos por título, para não gastar a conta de debrid numa TV que não abre nenhum.
     - Os Termos de reprodução se aceitam no celular ou no site, não na TV.
     - O volume fica com o controle da TV: a página não tem como mudá-lo. Ver aqui e escolher a fonte ou a legenda pelo controle também não existem nela; o idioma se troca só na versão convertida (#4026).
+- **O guia aparece ao entrar numa Casa e no player.** Emenda às entradas do guia (#4021). Do spec #4020, combinado com o Dono, de 2026-12-26 (#4027):
+  - Quem entra numa Casa pelo Link da Casa, no site ou no app do celular, vê uma vez "Quer o Finder na sua TV?", com o guia ou "Agora não", que leva aonde entrar levava. O app da TV não mostra essa etapa.
+  - Em Opções do player do site e do celular, "Finder na sua TV" abre o guia quando nenhuma TV está aberta. "Ver na TV" segue a regra dela (#3768), só com uma TV aberta, e as duas nunca aparecem juntas. Enquanto o site não disse quais TVs estão abertas, nenhuma aparece. A TV não tem a linha.
+  - Abrir o guia não perde o ponto. No site, ele abre em outra aba, e o filme espera pausado. No app, o player guarda o ponto antes de abrir o navegador e fecha, como em toda saída do app; o título continua dali. Se o ponto não foi guardado, o guia não abre e o filme segue.
+  - Do agente: no site, voltar do guia ou recarregar a página do convite depois de entrar leva a "Quem vai assistir?", e não a um link que já foi usado.
 - **A página da TV toca a versão convertida do que a TV não abre.** De 2026-12-26 (#4026, spec #4020).
   - Os arquivos que a TV abre como estão vêm antes. Quando nenhum abre, a página toca a versão que o Real-Debrid converte, no idioma de áudio do perfil, com busca, legenda e troca de idioma. O melhor arquivo da lista é o primeiro a ser convertido.
   - Só a página da TV pareada recebe a versão convertida. O app da TV e o do celular continuam sem ela. Valem a Casa, os Termos de reprodução, a idade e o PIN, como em qualquer título.

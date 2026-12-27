@@ -623,6 +623,10 @@ function sendsToTv(page: Page, video: Locator, tv: LiveDevice, info: TestInfo) {
     await expect(
       options.getByRole('button', { name: 'Ver na TV' }),
     ).toBeVisible()
+    // The guide of the TVs is for when none is open (#4027).
+    await expect(
+      options.getByRole('link', { name: 'Finder na sua TV' }),
+    ).toHaveCount(0)
     await snap(page, info, `ver-na-tv-opcoes-${++times}`)
     await options.getByRole('button', { name: 'Ver na TV' }).click()
     const title = await heard(tv)
@@ -1071,4 +1075,34 @@ test('the QR read by the camera of a phone offers the app, and connects nothing 
   await expect(page.getByRole('link', { name: 'Abrir no Finder' })).toHaveCount(
     0,
   )
+})
+
+test('with no TV open, the player leads to the guide and keeps the film at its place (#4027)', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  await keepPositionsInPage(page)
+  const video = await startFilm(page, await filmPage(page))
+  const options = await openOptions(page)
+  const way = options.getByRole('link', { name: 'Finder na sua TV' })
+  await expect(way).toBeVisible()
+  await expect(options.getByRole('button', { name: 'Ver na TV' })).toHaveCount(
+    0,
+  )
+  await snap(page, info, 'player-guia')
+  const opened = page.waitForEvent('popup')
+  await way.click()
+  const guide = await opened
+  await expect(
+    guide.getByRole('heading', { name: 'Finder na sua TV' }),
+  ).toBeVisible()
+  await expect(guide).toHaveURL(/\/na-tv$/)
+  const place = () =>
+    video.evaluate((v: HTMLVideoElement) => [v.paused, v.currentTime] as const)
+  const [paused, at] = await place()
+  expect(paused).toBe(true)
+  expect(at).toBeGreaterThan(0)
+  await guide.close()
+  await expect(video).toBeVisible()
+  expect(await place()).toEqual([true, at])
 })
