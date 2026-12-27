@@ -27,6 +27,7 @@ import {
   pathStrength,
   sharesGenre,
   type RatingScale,
+  type RatedLink,
   statedStrength,
 } from '../../evidence/ruler.ts'
 import {
@@ -1161,6 +1162,8 @@ interface SeedFacts {
   readonly direction: number
   /** The Decaimento, to multiply by the direction and the link's weight. */
   readonly decay: number
+  /** "X (2010)". */
+  readonly title: string
   /** The line up to the link: "deu 9 de 10 a X". */
   readonly start: string
   readonly high: boolean
@@ -1203,6 +1206,7 @@ const seedReader = (round: Round, scale: RatingScale): ReadSeed => {
       strength,
       direction,
       decay: seedDecay(kind, date, today, weights.rating_decay),
+      title: film,
       start:
         seedText(kind, rating, film) +
         ownScaleText(kind, rating, [strength, direction]),
@@ -1245,6 +1249,8 @@ interface LinkPath {
   readonly link: ContentLink
   readonly weight: number
   readonly wording: (typeof WORDING)[ContentLink]
+  /** How a reason names the link (#3825). */
+  readonly reason: RatedLink['link']
 }
 
 /** One edge of a Candidate to an entity, with the seeds linked to it. */
@@ -1259,6 +1265,35 @@ interface Edge {
   readonly link: string
 }
 
+/** Her Notas on the titles of the edge's entity (#3825), out of the seeds
+ * already read: no "ama" nor pairwise answer, which are no Nota she gave. */
+const ratedLink = (path: LinkPath, edge: Edge): RatedLink | null => {
+  const films = new Set<string>()
+  const kinds = new Set<string>()
+  let sum = 0
+  let only: string | null = null
+  for (const { row, film, facts } of edge.linked) {
+    if (facts.kind !== 'rating' || num(row, 'par_a_par') === 1) continue
+    if (films.has(film)) continue
+    films.add(film)
+    kinds.add(text(row, 'kind'))
+    sum += num(row, 'nota')
+    only = films.size === 1 ? facts.title : null
+  }
+  const count = films.size
+  if (count === 0) return null
+  const mean = sum / count
+  return {
+    link: path.reason,
+    name: edge.entity,
+    titles: kinds.size > 1 ? 'both' : kinds.has('show') ? 'show' : 'film',
+    count,
+    mean,
+    difference: mean - (scaleOf(path.round, path.person).ownMean ?? mean),
+    only,
+  }
+}
+
 interface EvidenceOutput {
   readonly out: Evidence[]
   readonly seeds: Map<string, Evidence>
@@ -1268,6 +1303,7 @@ interface EvidenceOutput {
 const seedEvidence = (
   path: LinkPath,
   edge: Edge,
+  rated: RatedLink | null,
   seeds: EvidenceOutput['seeds'],
 ) => {
   const { link, person, weight } = path
@@ -1306,6 +1342,7 @@ const seedEvidence = (
         kind,
         factId: facts.factId,
         link: edge.link,
+        rated,
         base,
       }),
     )
@@ -1317,7 +1354,8 @@ const seedEvidence = (
 const edgeEvidence = (path: LinkPath, edge: Edge, into: EvidenceOutput) => {
   const { link, person, weight } = path
   const { candidate, linked } = edge
-  seedEvidence(path, edge, into.seeds)
+  const rated = ratedLink(path, edge)
+  seedEvidence(path, edge, rated, into.seeds)
 
   const high = linked.filter((s) => s.facts.high)
   const nodeStrength = pathStrength(high.length, link)
@@ -1334,6 +1372,7 @@ const edgeEvidence = (path: LinkPath, edge: Edge, into: EvidenceOutput) => {
       kind: 'metadata',
       factId: text(edge.row, 'fato_id'),
       link: edge.link,
+      rated,
       base: weight,
     }),
   )
@@ -1473,6 +1512,7 @@ const contentPaths = Effect.fnUntraced(function* (
       link,
       weight,
       wording: WORDING[link],
+      reason: link,
     }
     paths.push(path)
   }
@@ -1497,7 +1537,11 @@ const walkContent = Effect.fnUntraced(function* (
     yield* linkEvidence(path, turns, into(path.link))
     if (path.link === 'series')
       yield* collectionEvidence(
-        { ...path, wording: TMDB_COLLECTION_WORDING },
+        {
+          ...path,
+          wording: TMDB_COLLECTION_WORDING,
+          reason: 'tmdbCollection',
+        },
         into('tmdb_collection'),
       )
   }

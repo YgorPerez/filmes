@@ -425,13 +425,17 @@ export function StrengthMark({
  * A", #1348), or the film before it in that list. It ends before its
  * year. */
 const FILM_TITLE =
-  /(?<=estrelas? a |estrelas? ou mais a |\bamam? |\bodeiam? |nota alta: |entre eles |\(\d{4}\), |\(\d{4}\) e |parecido com )(.+?)(?= \(\d{4}\))/gu
+  /(?<=(?:estrelas?|deu [\d,]+|8) (?:ou mais )?a |\bamam? |\bodeiam? |nota alta: |entre eles |\(\d{4}\), |\(\d{4}\) e |parecido com )(.+?)(?= \(\d{4}\))/gu
 
 /** An Evidência line as the screens say it: its Notas in stars (#2966), and
  * each film's title in italics (#1088), since "deu 4 estrelas a 50% (2011)"
  * read "50%" as a score. */
-export function EvidenceText({ text: written }: { text: string }) {
-  const text = evidenceInStars(written)
+export function EvidenceText({ text }: { text: string }) {
+  return <TitlesInItalics text={evidenceInStars(text)} />
+}
+
+/** The line as it is written, each film's title in italics. */
+export function TitlesInItalics({ text }: { text: string }) {
   const parts: ReactNode[] = []
   let at = 0
   for (const match of text.matchAll(FILM_TITLE)) {

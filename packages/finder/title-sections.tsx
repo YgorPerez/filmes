@@ -47,6 +47,11 @@ import type { TitleCard } from './title-card.ts'
 import type { TitleRow } from './title-rows'
 import {
   TITLE_PAGE,
+  REASONS,
+  reasonsOn,
+  splitReasons,
+  type ReasonLine,
+  type ReasonSection,
   titleTabs,
   firstNames,
   moreNames,
@@ -607,7 +612,60 @@ function Watch({ page, television }: SectionProps) {
   )
 }
 
-/** "Por que": her Nota prevista with how it came about, and her lines. */
+/** A reason: one stop of the remote and of the screen reader. */
+function Reason({
+  line,
+  television,
+}: {
+  line: ReasonLine
+  television: boolean
+}) {
+  return (
+    <ReadingRow
+      television={television}
+      className={cn('mx-[-8px] gap-0.5 px-[5px]', READING)}
+    >
+      <Text className={text}>{line.text}</Text>
+      {line.source && (
+        <Text className={small}>{REASONS.source(line.source)}</Text>
+      )}
+    </ReadingRow>
+  )
+}
+
+/** One side of her reasons: the three that count most, and the rest under the
+ * button that opens them, which keeps its place and the remote's focus. */
+function Reasons({
+  section: { title, lines },
+  television,
+  unfolded,
+}: {
+  section: ReasonSection
+  television: boolean
+  unfolded: Unfolded
+}) {
+  const { shown, rest } = splitReasons(lines)
+  const open = unfolded.has(title)
+  return (
+    <Section title={title}>
+      {shown.map((line) => (
+        <Reason key={line.text} line={line} television={television} />
+      ))}
+      {rest.length > 0 && (
+        <Choice quiet expanded={open} onPress={() => unfolded.turn(title)}>
+          <Text className={label}>{REASONS.more(rest.length)}</Text>
+        </Choice>
+      )}
+      {open &&
+        rest.map((line) => (
+          <Reason key={line.text} line={line} television={television} />
+        ))}
+    </Section>
+  )
+}
+
+/** Her reasons for the title and against it, then how her Nota prevista came
+ * about: the header says the Nota itself. */
 function Why({
   you,
   television,
@@ -618,38 +676,33 @@ function Why({
   unfolded: Unfolded
 }) {
   return (
-    <Section title={you.whyTitle}>
-      {!you.predicted && !you.why.length && (
-        <Text className={quiet}>{TITLE_PAGE.noReasons}</Text>
-      )}
-      {you.breakdown && (
-        <Choice quiet onPress={() => unfolded.turn('why')}>
-          <Text className={label}>{BREAKDOWN.title}</Text>
-        </Choice>
-      )}
-      {unfolded.has('why') &&
-        you.breakdown &&
-        breakdownLines(you.breakdown).map((line) => (
-          <Text key={line} className={cn(quiet, READING)}>
-            {line}
-          </Text>
-        ))}
-      {you.why.map((line) => (
-        <ReadingRow
-          key={line.text}
+    <>
+      {reasonsOn(you).map((section) => (
+        <Reasons
+          key={section.title}
+          section={section}
           television={television}
-          className={cn('mx-[-8px] flex-row gap-2 px-[5px]', READING)}
-        >
-          <Text className={line.against ? 'text-body-m text-brand-ink' : text}>
-            {line.against ? '−' : '+'}
-          </Text>
-          <Text className={`${text} shrink`}>
-            {line.text}
-            {line.source && <Text className={small}> · {line.source}</Text>}
-          </Text>
-        </ReadingRow>
+          unfolded={unfolded}
+        />
       ))}
-    </Section>
+      {you.breakdown && (
+        <Section title={TITLE_PAGE.predicted}>
+          <Choice
+            quiet
+            expanded={unfolded.has('why')}
+            onPress={() => unfolded.turn('why')}
+          >
+            <Text className={label}>{BREAKDOWN.title}</Text>
+          </Choice>
+          {unfolded.has('why') &&
+            breakdownLines(you.breakdown).map((line) => (
+              <Text key={line} className={cn(quiet, READING)}>
+                {line}
+              </Text>
+            ))}
+        </Section>
+      )}
+    </>
   )
 }
 

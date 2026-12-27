@@ -90,6 +90,7 @@ import type { EngineServices } from '../runtime/Engine.ts'
 import { criticsLines } from '../recommendation/attributions.ts'
 import { listText } from '../evidence/wording.ts'
 import { groupByLink, type LinkDetail } from '../evidence/link-group.ts'
+import { reasonsOf, type Reason } from '../evidence/reasons.ts'
 import { DataStore } from '../data/DataStore.ts'
 import {
   catalogTitles,
@@ -740,6 +741,9 @@ export interface FilmPageViewer {
   /** Her Evidence on the film, the strongest first, without her Já visto
    * (#930); empty: "sem fato". */
   readonly lines: ReadonlyArray<FilmPageLine>
+  /** The same Evidence as she reads it (#3825): her own numbers, for the
+   * title and against it, the one that counts most first. */
+  readonly reasons: ReadonlyArray<Reason>
   /** Her place in a Série de TV (#529); null on a film. */
   readonly progress: ShowPageProgress | null
 }
@@ -1035,6 +1039,7 @@ const viewerOf = (
     for (const signal of SIGNALS)
       if (signal.forPerson)
         evidence.push(...(yield* signal.forPerson(round, person)))
+    const onFilm = evidence.filter((e) => e.filmId === id)
     const prediction = (yield* predictRatings(round, person)).get(id)
     const ten = rating === undefined ? null : num(rating, 'nota') * 2
     const kind = round.candidates.get(id)?.kind
@@ -1079,8 +1084,8 @@ const viewerOf = (
       // opened the list as what weighs most against the film.
       lines: mergeGenres(
         groupByLink(
-          evidence
-            .filter((e) => e.shown && !e.seen && e.filmId === id)
+          onFilm
+            .filter((e) => e.shown && !e.seen)
             .sort(strongestFirst(round.weights))
             .map((e) => ({
               strength: e.strength,
@@ -1090,6 +1095,7 @@ const viewerOf = (
             })),
         ),
       ),
+      reasons: reasonsOf(onFilm, round.weights),
     }
   })
 

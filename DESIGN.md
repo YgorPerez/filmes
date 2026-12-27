@@ -585,7 +585,11 @@ O que ela escolheu tem uma aparência só: o contorno de veludo em volta do velu
 
 ### Linha de Evidência: `film-header.tsx`
 
-Uma linha do "Por que": três pontos da Força em mark-ink (é a leitura do app), a Força em palavras para o leitor de tela ("Força forte"), o texto, "pesa contra" escrito quando pesa contra e a Fonte embaixo, menor, nomeada ("Fonte: Wikidata"). Acima das linhas, `EvidenceKey` diz uma vez o que os pontos querem dizer ("Força: ●●● forte ●●○ moderada ●○○ fraca"), só com as palavras para o leitor de tela.
+Uma linha de "Por que cada um vai gostar", no Cartaz e no Link da Sessão: três pontos da Força em mark-ink (é a leitura do app), a Força em palavras para o leitor de tela ("Força forte"), o texto, "pesa contra" escrito quando pesa contra e a Fonte embaixo, menor, nomeada ("Fonte: Wikidata"). Acima das linhas, `EvidenceKey` diz uma vez o que os pontos querem dizer ("Força: ●●● forte ●●○ moderada ●○○ fraca"), só com as palavras para o leitor de tela.
+
+### Motivos na página do título: `title-reasons.tsx`
+
+"Por que você vai gostar" e "Por que você pode não gostar" (#3825): cada Motivo é uma frase inteira em `body-m`, sem pontos nem sinal, com a Fonte embaixo em caption. Três à vista por seção; o resto abre em "Mais N motivos". No app, cada Motivo é uma parada do controle e do leitor de tela (`title-sections.tsx`), e o botão continua no lugar, com o foco, depois de abrir.
 
 ### Página do filme
 

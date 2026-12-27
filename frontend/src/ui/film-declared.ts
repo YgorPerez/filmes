@@ -6,7 +6,8 @@ import { CARD_MENU } from '@filmes/finder/card-menu-words'
 import { listed, shortDate } from './dates'
 import { FILM_REFUSALS } from './film-refusals'
 import type { FilmPageViewer } from '@filmes/engine'
-import { onOwnList } from './film-marks'
+import { reasonSections } from '@filmes/finder/title-page'
+import { onOwnList, seenBy } from './film-marks'
 import { ownSourceText } from './account-labels'
 
 /** A film or a Série de TV. */
@@ -164,7 +165,29 @@ export function viewerFacts(viewer: FilmPageViewer): string[] {
   ]
 }
 
-/** "Por que pode ser para você" only while it reads as that, on a film she has not seen and whose lines are all for it
+const sourced = (fact: string | null) => {
+  const source = ownSourceText(fact)
+  return source ? { source } : {}
+}
+
+/** Her reasons for the title and against it, as the page says them (#3825). */
+export const viewerReasons = (viewer: FilmPageViewer) =>
+  reasonSections(
+    viewer.reasons.map(({ text, against, source, details }) => ({
+      text,
+      against,
+      ...sourced(source),
+      ...(details.length > 0 && {
+        details: details.map((detail) => ({
+          text: detail.text,
+          ...sourced(detail.source),
+        })),
+      }),
+    })),
+    seenBy(viewer) || viewer.rating !== null,
+  )
+
+/** The title an app from before #3825 puts over `why`. "Por que pode ser para você" only while it reads as that, on a film she has not seen and whose lines are all for it
  * (#930): over a line that weighs against, it is "O que o Finder sabe" (#1348). */
 export const whyTitle = (viewer: FilmPageViewer) =>
   viewer.seen || viewer.rating || viewer.lines.some((line) => line.against)

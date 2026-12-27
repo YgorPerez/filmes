@@ -40,7 +40,12 @@ import {
   hasCrew,
   ratingCountry,
 } from '#/ui/ficha-words'
-import { FILM_PAGE, viewerFacts, whyTitle } from '#/ui/film-declared'
+import {
+  FILM_PAGE,
+  viewerFacts,
+  viewerReasons,
+  whyTitle,
+} from '#/ui/film-declared'
 import { seenElsewhereText, titleCards, type CardSource } from './title-cards'
 
 // The title page's view model (#2153, ADR 0017): the one place the server
@@ -418,6 +423,7 @@ function youOf(
         source: ownSourceText(line.source),
       }),
     })),
+    reasons: viewerReasons(viewer),
     actions: actionsOf(viewer),
     ...present({
       seenElsewhere: seenElsewhereText(viewer.seenElsewhere),

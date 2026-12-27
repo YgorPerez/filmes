@@ -37,6 +37,7 @@ export { addDays } from './compat/days.ts'
 export { pyDecodeUtf8, type Decoded } from './compat/utf8.ts'
 export * from './consult/consult.ts'
 export * from './evidence/ruler.ts'
+export type { Reason, ReasonDetail } from './evidence/reasons.ts'
 export {
   ratingText,
   type PluralWording,
