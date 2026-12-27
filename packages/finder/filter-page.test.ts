@@ -5,7 +5,7 @@ import { discoveryGroups } from './filter-groups.ts'
 import { EXPLORE_FILTERS, filterPage, fitting } from './filter-layout.ts'
 import { pageSections, partSections } from './filter-page.ts'
 import { longParts } from './long-list.ts'
-import { groupAsOn } from './option-names.ts'
+import { groupAsOn, namedOptions } from './option-names.ts'
 import { tagParts, type TagMenu } from './tag-menu.ts'
 
 // A page of Filtros (#3177, D23 of #3166), read the same way by the site, the
@@ -225,4 +225,25 @@ await test('a search finds a language by the name of a variant', () => {
   }
   const asked = { text: 'AMERICANO', opened: {}, found: [] }
   assert.deepEqual(labelsOf(pageSections(page, {}, asked)[0]), ['inglês'])
+})
+
+await test('two a search finds under one name say a title of theirs, and the chip only the name (#3820)', () => {
+  const named = (id: string, label: string, title: string) => ({
+    id,
+    label,
+    knownFor: [{ title }],
+  })
+
+  assert.deepEqual(
+    namedOptions([
+      named('Q1', 'José Lima', 'Maré'),
+      named('tmdb-person-2', 'Jose Lima', 'Sal'),
+      named('Q3', 'Rita Lobo', 'Cais'),
+    ]),
+    [
+      { value: 'Q1', label: 'José Lima (Maré)', chip: 'José Lima' },
+      { value: 'tmdb-person-2', label: 'Jose Lima (Sal)', chip: 'Jose Lima' },
+      { value: 'Q3', label: 'Rita Lobo' },
+    ],
+  )
 })

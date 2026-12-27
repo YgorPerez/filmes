@@ -1,0 +1,193 @@
+# As linhas de "Por tema" nos Parecidos de um título (#3842). Uma linha é uma
+# Tag própria do título, pelo rótulo dela em português (tag_labels.toml). Aqui
+# ficam os rótulos que não são tema e os que dizem o mesmo, conferidos à mão,
+# com as linhas de dez filmes do Catálogo real lidas, e comparados sem acento,
+# maiúscula nem o "s" do fim de cada palavra ("fantasma" e "fantasmas" já são
+# um só). As tags de prêmio e de lista saem pelo popular_tags.toml. Quantas
+# linhas e quantos títulos: [similar_themes] de weights.toml.
+
+# Grupos do tag_groups.toml que não são tema: um nome (no Tag Genome, a tag de
+# um diretor pega também filme que não é dele) e um tom.
+left_out_groups = ["names", "tone"]
+
+# Dos rótulos desses grupos, os que são um assunto e ficam.
+kept = [
+  "007", "comida", "de chorar", "Drácula", "fantasia sombria", "Frankenstein", "Godzilla", "gótico",
+  "humor negro", "James Bond", "Jesus", "Jesus Cristo", "nuclear", "Papai Noel", "político",
+  "Rei Arthur", "religioso", "Robin Hood", "Sherlock Holmes", "tempo de guerra",
+]
+
+# Os outros que não são tema: só elogiam, dão nota, falam da produção ou dizem
+# um tom. "Primeira Guerra" e "história dos EUA" são tema, mas o Tag Genome as
+# dá alto a filmes da Segunda Guerra e a Coração Valente.
+left_out = [
+  "3D", "70mm", "ação com efeitos digitais", "agridoce", "alto astral", "aquece o coração", "armas",
+  "arte", "assustador", "atuação", "baixo orçamento", "batalha longa", "bobo", "bobo e engraçado",
+  "CGI", "cheio de ação", "cinema de arte", "cinema independente", "clássico", "clássico cult",
+  "continuação", "cru", "cult", "design gráfico", "diálogos", "diversão boba", "drama",
+  "efeitos especiais", "espirituoso", "estrangeiro", "estreia na direção", "estupidez",
+  "ficção científica cult", "ficção científica inteligente", "filme cult", "filosófico",
+  "final fora do padrão", "final marcante", "fotografia", "franquia", "história",
+  "história dos EUA", "imaginação", "independente", "leve", "língua estrangeira", "meditativo",
+  "muito diálogo", "narrativa", "Neil Gaiman", "paisagens bonitas", "personagens complexos",
+  "perturbador", "prequel", "Primeira Guerra", "refilmagem", "reflexivo", "ritmo acelerado",
+  "romântico", "roteiro", "sem enredo", "série", "Sofia Coppola", "sombrio", "superprodução",
+  "tenso", "trama complicada", "trilha sonora", "trilha sonora marcante", "trilogia",
+  "Truman Capote",
+]
+
+# Temas de verdade, mas que não são assunto para se escolher um filme: violência
+# sexual, suicídio e abuso. Não dão linha, nem sozinhos nem com outro tema, e o
+# Explorar continua achando os títulos de quem pede a tag. Decisão de 2026-12-26
+# (#3843), com os rótulos do tag_labels.toml lidos. "abuso de drogas", "abuso de
+# poder", "missão suicida" e "homem-bomba" são outro assunto e ficam.
+not_to_browse_by = [
+  # Violência sexual, e o aviso "conteúdo sexual" (#3841).
+  "acusação de estupro", "agressão sexual", "aliciamento", "assédio", "assédio físico",
+  "assédio no trabalho", "assédio sexual", "chantagem sexual", "conteúdo sexual", "crime sexual",
+  "criminoso sexual", "culpar a vítima", "cultura do estupro", "escravidão sexual", "estuprador",
+  "estuprador em série", "estupro", "estupro coletivo", "estupro conjugal",
+  "estupro de adolescente", "estupro de homem", "estupro de vulnerável", "estupro e assassinato",
+  "estupro e vingança", "estupro masculino", "estupro na prisão", "exploração infantil",
+  "exploração sexual", "exploração sexual infantil", "humilhação sexual", "incesto",
+  "insinuação de incesto", "jovem prostituta", "julgamento de estupro", "Lolita",
+  "menor de idade", "morto durante o sexo", "mutilação genital", "mutilação genital feminina",
+  "namorada menor de idade", "necrofilia", "padre pedófilo", "pedofilia", "pedófilo",
+  "predador de crianças", "predador sexual", "prostituição forçada", "prostituição juvenil",
+  "rede de exploração de menores", "sadismo sexual", "sexo com menor", "sexo com menores",
+  "tentativa de estupro", "tortura sexual", "tráfico de crianças", "tráfico de escravas brancas",
+  "tráfico de pessoas", "tráfico sexual", "vingança de estupro", "violência em encontro",
+  "violência sexual", "vítima de estupro",
+  # Suicídio e ferir a si mesmo.
+  "assassinato seguido de suicídio", "autodestruição", "autoimolação", "autolesão",
+  "automutilação", "bilhete de suicida", "comportamento autodestrutivo", "corte nos pulsos",
+  "investigação de suicídio", "levado ao suicídio", "pacto de suicídio", "pensamentos suicidas",
+  "pensar em suicídio", "possível suicídio", "suicida", "suicídio", "suicídio assistido",
+  "suicídio com arma", "suicídio da mãe", "suicídio do pai", "suicídio em massa",
+  "suicídio fingido", "suicídio forçado", "suicídio infantil", "suicídio na adolescência",
+  "suicídio por afogamento", "suicídio por enforcamento", "suicídio por gás",
+  "suicídio por hipotermia", "suicídio por salto", "suicídio por veneno", "tendência suicida",
+  "tentativa de suicídio",
+  # Abuso e maus-tratos.
+  "abusado", "abusado na infância", "abusador de crianças", "abusadora de crianças", "abusivo",
+  "abuso", "abuso de idosos", "abuso de prisioneiros", "abuso doméstico", "abuso dos pais",
+  "abuso emocional", "abuso familiar", "abuso físico", "abuso infantil", "abuso psicológico",
+  "abuso sexual", "abuso sexual infantil", "abuso verbal", "casamento abusivo",
+  "casamento forçado", "casamento infantil", "criança abusada", "criança negligenciada",
+  "crueldade com animais", "escravidão infantil", "esposa abusada", "esposa abusiva",
+  "família abusiva", "família tóxica", "gaslighting", "gaslighting médico", "mãe abusiva",
+  "mãe negligente", "marido abusivo", "marido agressor", "marido sádico", "marido violento",
+  "maus-tratos", "maus-tratos a animais", "maus-tratos infantis", "mulher abusada",
+  "mulher agredida", "namorado abusivo", "negligência infantil", "padrasto abusivo",
+  "pai abusivo", "pais abusivos", "pais tóxicos", "pessoa abusiva", "relacionamento abusivo",
+  "relacionamento tóxico", "sobrevivente de abuso", "tortura de animais", "violência conjugal",
+  "violência contra animais", "violência contra criança", "violência contra mulheres",
+  "violência de gênero", "violência doméstica", "violência patriarcal",
+]
+
+# Cada grupo diz a mesma coisa: do grupo, só a mais própria do título vira
+# linha.
+same = [
+  ["Alemanha", "alemão"],
+  ["artes marciais", "kung fu", "lutas"],
+  ["Austrália", "australiano"],
+  ["Coreia", "Coreia do Sul", "coreano"],
+  ["doença mental", "loucura"],
+  ["Espanha", "espanhol"],
+  ["França", "francês"],
+  ["Inglaterra", "britânico"],
+  ["isolamento", "solidão"],
+  ["Itália", "italiano"],
+  ["Noruega", "norueguês"],
+  ["Rússia", "russo"],
+  ["Suécia", "sueco"],
+  ["computadores", "hackers"],
+  ["crianças", "família e crianças", "infância"],
+  ["futurista", "futuro"],
+  ["homem contra máquina", "inteligência artificial"],
+  ["Japão", "japonês"],
+  ["adaptação literária", "adaptado de livro", "baseado em livro"],
+  ["adaptado de quadrinhos", "baseado em quadrinhos", "quadrinhos"],
+  ["adaptação de videogame", "adaptado de videogame", "baseado em videogame"],
+  ["adolescência", "adolescentes", "amadurecimento", "autodescoberta", "filme adolescente", "juventude"],
+  ["alienígena", "contato alienígena", "primeiro contato"],
+  ["androide", "androides e ciborgues", "ciborgue", "robôs"],
+  ["animação", "animação por computador", "animado", "desenho animado"],
+  ["anos 80", "anos 1980"],
+  ["apocalipse", "fim do mundo", "pós-apocalíptico", "futuro pós-apocalíptico"],
+  ["apocalipse zumbi", "zumbis", "mortos-vivos"],
+  ["assalto", "assalto a banco"],
+  ["assassino", "assassinato"],
+  ["assassino de aluguel", "assassinos de aluguel"],
+  ["baseado em fatos", "baseado em fatos reais"],
+  ["biográfico", "cinebiografia"],
+  ["bruxaria", "bruxas"],
+  ["casa mal-assombrada", "assombração", "fantasma", "fantasmas e além", "história de fantasma"],
+  ["comédia romântica", "romance leve"],
+  ["comovente", "de chorar", "de partir o coração", "triste"],
+  ["conto de fadas", "contos de fadas"],
+  ["crime organizado", "máfia", "gângster", "gângsteres"],
+  ["demônio", "possessão", "possessão demoníaca", "exorcismo"],
+  ["detetive", "detetive particular", "investigação", "investigação policial"],
+  ["distopia", "futuro distópico"],
+  ["dragão", "dragões"],
+  ["engraçado", "hilário", "humor"],
+  ["espaço", "espaço sideral", "nave espacial", "viagem espacial", "astronautas"],
+  ["espionagem", "espiões", "agente secreto", "thriller de espionagem"],
+  ["família", "laços familiares", "relações familiares"],
+  ["feminismo", "feminista"],
+  ["filme de época", "drama de época"],
+  ["final com reviravolta", "final surpreendente", "reviravolta", "reviravoltas"],
+  ["fuga", "fugitivo", "em fuga"],
+  ["golpe elaborado", "golpista", "golpistas"],
+  ["onírico", "surreal", "surrealismo"],
+  ["horrores da guerra", "tempo de guerra"],
+  ["loop temporal", "paradoxo temporal", "viagem no tempo"],
+  ["magia", "mágica", "magos"],
+  ["melancolia", "melancólico"],
+  ["meloso", "sentimental"],
+  ["monstro", "filme de monstro"],
+  ["músico", "músicos", "banda"],
+  ["Natal", "Papai Noel"],
+  ["nazismo", "nazistas", "Alemanha nazista"],
+  ["neo-noir", "noir", "thriller noir"],
+  ["nostalgia", "nostálgico"],
+  ["paródia", "sátira"],
+  ["polícia", "policial", "policiais"],
+  ["prisão", "fuga da prisão"],
+  ["relação gay", "romance gay", "temática gay", "homossexualidade"],
+  ["road movie", "viagem de carro"],
+  ["sangrento", "sangue", "gore", "violento", "violência"],
+  ["serial killer", "psicopata"],
+  ["terror psicológico", "thriller psicológico", "psicológico"],
+  ["vício", "vício em drogas", "drogas"],
+  ["vingança", "justiceiro"],
+]
+
+# O primeiro já diz os outros: uma linha de temas juntos (#3843) não leva os
+# dois ("anime, animado"). Sozinhos, cada um tem a sua linha.
+within = [
+  ["animação da Disney", "animado"],
+  ["animais falantes", "animais"],
+  ["anime", "animado", "japonês"],
+  ["assassino de aluguel", "assassino", "crime"],
+  ["Brasil", "América Latina"],
+  ["bruxas", "magia"],
+  ["contos de fadas", "fantasia"],
+  ["crime organizado", "crime"],
+  ["cyberpunk", "ficção científica", "futurista"],
+  ["espaço", "ficção científica"],
+  ["fantasia sombria", "fantasia"],
+  ["futuro distópico", "futurista"],
+  ["gangues", "crime"],
+  ["guerra civil", "guerra"],
+  ["Guerra Civil Americana", "guerra", "guerra civil"],
+  ["horrores da guerra", "guerra"],
+  ["invasão alienígena", "alienígena", "ficção científica"],
+  ["México", "América Latina"],
+  ["nazistas", "Segunda Guerra", "guerra"],
+  ["Rio de Janeiro", "Brasil", "América Latina"],
+  ["Segunda Guerra", "guerra"],
+  ["serial killer", "assassino", "crime"],
+  ["zumbis", "terror"],
+]

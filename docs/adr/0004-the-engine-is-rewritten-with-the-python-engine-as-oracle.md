@@ -12,7 +12,7 @@ The engine is about forty commands, Constraints, signal paths and loaders in Pyt
 
 ## Why
 
-A port without an oracle trusts that every rule written in prose in `AGENTS.md`, every tie-break and every rounding survived the translation; the Recommendation would change silently. Comparing JSON on real data finds what the fixture does not cover. Porting reconstruct last lets launch happen on the database already built, since reconstruct runs on servidor-azul and not on the VPS.
+A port without an oracle trusts that every rule written in prose in `AGENTS.md`, every tie-break and every rounding survived the translation; the Recommendation would change silently. Comparing JSON on real data finds what the fixture does not cover. Porting reconstruct last lets launch happen on the database already built, since reconstruct does not run on the VPS (then on servidor-azul, now on the Owner's PC, ADR 0005).
 
 ## Consequences
 

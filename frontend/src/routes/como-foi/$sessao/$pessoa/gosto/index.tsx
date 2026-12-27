@@ -1,7 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { guestImportResult, sessionLinkHeaders } from '#/content/paths'
 import { quickReactionHome, quickReactionTastePostPath } from '#/content/paths'
-import { readQuickReactionTaste } from '#/content/session-link'
 import { GuestImport } from '#/ui/guest-link'
 import { GUEST_IMPORT } from '#/ui/import-status'
 import { QuickReactionExpired } from '#/ui/operations'
@@ -16,7 +15,9 @@ export const Route = createFileRoute('/como-foi/$sessao/$pessoa/gosto/')({
   }),
   loaderDeps: ({ search: { chave } }) => ({ chave }),
   loader: async ({ params, deps }) => ({
-    taste: await readQuickReactionTaste({
+    taste: await (
+      await import('#/content/session-link')
+    ).readQuickReactionTaste({
       data: {
         session: params.sessao,
         person: params.pessoa,

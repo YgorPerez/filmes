@@ -16,9 +16,13 @@ import { FILM_ACTIONS } from '#/ui/film-declared'
 import { episodeKey, changeEpisodes } from './episode-marks'
 import { missing, reply, unavailable } from './app-reply'
 import { runFilmAction } from './film-action'
+import { fullCrewView } from './full-crew'
 import { ownerAuthor, peopleFromEngine, type Acting } from './people'
-import { similarCards } from './similar-titles'
+import { titlesElsewhere } from './other-titles'
+import { videosBesides } from './other-videos'
+import { similarCards, similarThemeCards } from './similar-titles'
 import {
+  foreignReleases,
   personalShowProgress,
   titlePage,
   type Allowed,
@@ -104,6 +108,88 @@ export async function appSimilarTitles(
     similarCards(engine, film, person, { log, allowed }),
   )
   return pageReply(cards, refused, (titles) => ({ titles }))
+}
+
+/** `titulo` with `part: 'crew'` (#3814): everyone who worked on the title,
+ * which the app asks for when she opens the list. */
+export async function appTitleCrew(
+  engine: Engine,
+  token: string,
+  { person, film }: Asked,
+  log: Log,
+  refused: (outcome: Outcome<never>) => Response,
+) {
+  const found = await granted(engine, token, person, async (allowed) =>
+    (await allowed([film])).includes(film)
+      ? fullCrewView(engine, film, log)
+      : 'unknown',
+  )
+  return pageReply(found, refused, (crew) => ({ crew }))
+}
+
+/** `titulo` with `part: 'themes'` (#3842): the same titles in rows by theme. */
+export async function appSimilarThemes(
+  engine: Engine,
+  token: string,
+  { person, film }: Asked,
+  log: Log,
+  refused: (outcome: Outcome<never>) => Response,
+) {
+  const rows = await granted(engine, token, person, (allowed) =>
+    similarThemeCards(engine, film, person, { log, allowed }),
+  )
+  return pageReply(rows, refused, (themes) => ({ themes }))
+}
+
+/** `titulo` with `part: 'videos'` (#3838): its videos besides the trailer,
+ * which the app asks for when she opens the section. */
+export async function appOtherVideos(
+  engine: Engine,
+  token: string,
+  { person, film }: Asked,
+  log: Log,
+  refused: (outcome: Outcome<never>) => Response,
+) {
+  const found = await granted(engine, token, person, async (allowed) =>
+    (await allowed([film])).includes(film)
+      ? videosBesides(engine, film, log)
+      : 'unknown',
+  )
+  return pageReply(found, refused, (videos) => ({ videos }))
+}
+
+/** `titulo` with `part: 'releases'` (#3812): when the film opens out of
+ * Brazil, which the app asks for when she opens the section. */
+export async function appForeignReleases(
+  engine: Engine,
+  token: string,
+  { person, film }: Asked,
+  log: Log,
+  refused: (outcome: Outcome<never>) => Response,
+) {
+  const found = await granted(engine, token, person, async (allowed) =>
+    (await allowed([film])).includes(film)
+      ? foreignReleases(engine, film, log)
+      : 'unknown',
+  )
+  return pageReply(found, refused, (releases) => ({ releases }))
+}
+
+/** `titulo` with `part: 'titles'` (#3815): its names in other countries,
+ * which the app asks for when she opens the section. */
+export async function appOtherTitles(
+  engine: Engine,
+  token: string,
+  { person, film }: Asked,
+  log: Log,
+  refused: (outcome: Outcome<never>) => Response,
+) {
+  const found = await granted(engine, token, person, async (allowed) =>
+    (await allowed([film])).includes(film)
+      ? titlesElsewhere(engine, film, log)
+      : 'unknown',
+  )
+  return pageReply(found, refused, (titles) => ({ titles }))
 }
 
 /** `titulo`: the title page as the profile sees it. */

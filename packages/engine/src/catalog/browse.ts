@@ -15,11 +15,18 @@ import {
 } from '../sqlite/Sqlite.ts'
 import { isShownSql } from './shown-entry.ts'
 import { searchEntities, titleClause } from './search.ts'
-import { cachedRead, type ResultCache, Run } from '../runtime/Run.ts'
+import { cachedRead, Run } from '../runtime/Run.ts'
 import { visibleFilmList } from '../social/lists.ts'
 import { resolvePerson } from '../people/people.ts'
 import { searchKey } from './search-key.ts'
 import { genreFilms, passing } from './tag-films.ts'
+import {
+  companyTitles,
+  filmsClause,
+  orCredited,
+  studioOf,
+  tmdbNumberOf,
+} from './tmdb-credits.ts'
 import {
   backsAny,
   groupedTags,
@@ -34,9 +41,9 @@ import {
   tagsNamed,
   type TagMatch,
 } from '../recommendation/preferences.ts'
+import type { EngineServices } from '../runtime/Engine.ts'
+import { similarList } from '../recommendation/similar-titles.ts'
 import { titleKindOf, titleKindSql, type TitleKindMark } from './title-kind.ts'
-import type { Tmdb } from '../sources/Tmdb.ts'
-import type { DataStore } from '../data/DataStore.ts'
 import {
   browseServices,
   OFFER_TYPES,
@@ -51,6 +58,8 @@ import {
   shelfOptions,
   type ShelfOptions,
   type ShelfRequest,
+  FACET_FIELD,
+  type FacetRef,
   listFilterClauses,
   type Clause,
   type ListFilter,
@@ -67,7 +76,6 @@ import {
 } from './credits.ts'
 import { genreInPortuguese, imdbGenresOf, displayTitleSql } from './title.ts'
 import {
-  type PredictionStore,
   type StoredPrediction,
   type StoredSet,
   storedPredictions,
@@ -168,8 +176,22 @@ export const BROWSE_LIMIT_MAX = 60
 export const BROWSE_KINDS = ['film', 'show', 'all', 'anime'] as const
 export type BrowseKind = (typeof BROWSE_KINDS)[number]
 
+/** The titles most like `id`, a title's (`similarList`), without what a Veto
+ * of whoever is logged in removes. */
+export interface SimilarRef {
+  readonly kind: 'similar'
+  readonly id: string
+}
+
+export type BrowseWithin = FacetRef | SimilarRef
+
 export interface BrowseRequest extends ShelfRequest {
   readonly requiredCuratedList?: string
+  /** Only the titles of a studio, a country or an original language, whose
+   * page this is (#3817). It narrows whatever the filters ask, one of its
+   * own field too, which `include` would join. Or only the titles most
+   * like one (#3841), always in the Parecido's order, whatever `sort` says. */
+  readonly within?: BrowseWithin | undefined
   /** Films, Séries de TV (#531), every Título (`all`) or the Anime
    * (#2713); each title on the page says its kind. It joins the kinds of
    * `include` (#3172). With no kind here, in `include` or in `exclude`, a
@@ -198,6 +220,9 @@ export interface BrowseRequest extends ShelfRequest {
   readonly belowRating?: number
   /** Without "Os 250 de maior nota" (#3173): every other title. */
   readonly notTopRated?: boolean
+  /** Only the titles with every tag of `include`, not with one of them
+   * (#3843). */
+  readonly allTags?: boolean
   readonly minVotes?: number
   /** Only the titles with fewer IMDb votes than this (#3175), never with
    * `minVotes`. */
@@ -507,7 +532,8 @@ const checked = (
   request: BrowseRequest,
 ): Effect.Effect<BrowseWindow, EngineError> =>
   Effect.gen(function* () {
-    const sort = request.sort ?? 'votes'
+    const sort =
+      request.within?.kind === 'similar' ? 'votes' : (request.sort ?? 'votes')
     if (!BROWSE_SORTS.includes(sort))
       return yield* invalid(`a ordem é uma de: ${BROWSE_SORTS.join(', ')}`)
     if (request.kind !== undefined && !BROWSE_KINDS.includes(request.kind))
@@ -557,6 +583,71 @@ interface Row {
   /** Under the `predicted` order, her Nota prevista. */
   readonly predicted?: StoredPrediction | null
 }
+
+/** `rowsAfter` of a title query by votes (#3816), over the other filters:
+ * the films their own titles find, then the ones only a title of another country does. The film the
+ * cursor names says which of the two the page goes on in. */
+const ownTitlesFirst =
+  (
+    { own, others }: Record<'own' | 'others', Clause>,
+    {
+      where,
+      params,
+    }: { readonly where: ReadonlyArray<string>; readonly params: Params },
+  ): Pager['fetch'] =>
+  (after, n) =>
+    Effect.gen(function* () {
+      const inOthers =
+        after !== null &&
+        (yield* (yield* Sqlite).read((db) =>
+          db.get(
+            `SELECT 1 FROM filmes f WHERE ${own.sql} AND f.id = ?`,
+            ...own.params,
+            after.id,
+          ),
+        )) === undefined
+      const rows = inOthers
+        ? []
+        : yield* rowsAfter(
+            'votes',
+            [...where, own.sql],
+            [...params, ...own.params],
+          )(after, n)
+      if (rows.length === n) return rows
+      const rest = yield* rowsAfter(
+        'votes',
+        [...where, others.sql, `NOT ${own.sql}`],
+        [...params, ...others.params, ...own.params],
+      )(inOthers ? after : null, n - rows.length)
+      return [...rows, ...rest]
+    })
+
+/** The pages of a title query by votes. A film whose title in another
+ * country is the whole query, the most voted of them, is always on the first
+ * one: partial matches of the films' own titles do not push it out. Under
+ * the streaming filter (`walked`) the walk alone says what a page has. */
+const titlePager = (
+  title: NonNullable<ReturnType<typeof titleClause>>,
+  untitled: { readonly where: ReadonlyArray<string>; readonly params: Params },
+  { limit, after }: Pick<BrowseWindow, 'limit' | 'after'>,
+  walked: boolean,
+) =>
+  Effect.gen(function* () {
+    const { where, params } = untitled
+    const [pinned] =
+      walked || limit < 2
+        ? []
+        : yield* rowsAfter(
+            'votes',
+            [...where, title.whole.sql],
+            [...params, ...title.whole.params],
+          )(null, 1)
+    const rest =
+      pinned === undefined || after === null
+        ? untitled
+        : { where: [...where, 'f.id <> ?'], params: [...params, pinned.id] }
+    return { fetch: ownTitlesFirst(title, rest), pinned }
+  })
 
 /** The filtered films in the order, after `after`, up to `n`. */
 const rowsAfter =
@@ -839,6 +930,42 @@ const predictedPager = (
     }
   })
 
+/** The pages of the titles most like one (#3841), in the Parecido's order.
+ * The cursor's key is the place on the list, which a Veto since the page
+ * before moves: the film it names says where to go on, while it is there. */
+const similarPager = (
+  film: string,
+  where: ReadonlyArray<string>,
+  params: Params,
+) =>
+  Effect.gen(function* () {
+    const list = yield* similarList(film)
+    const place = new Map(list.map((id, at) => [id, at]))
+    const rows = (yield* (yield* Sqlite).read((db) =>
+      db.all(
+        `SELECT ${PAGE_COLUMNS} FROM filmes f WHERE ${where.join(' AND ')}`,
+        ...params,
+      ),
+    ))
+      .map((row) => {
+        const id = text(row, 'id')
+        return { row, id, position: { key: place.get(id)!, id } }
+      })
+      .sort((a, b) => a.position.key - b.position.key)
+    const fetch: Pager['fetch'] = (after, n) => {
+      const from =
+        after === null
+          ? 0
+          : place.has(after.id)
+            ? place.get(after.id)! + 1
+            : Number(after.key)
+      return Effect.succeed(
+        rows.filter(({ position }) => position.key >= from).slice(0, n),
+      )
+    }
+    return { fetch, total: rows.length }
+  })
+
 /** How a page of one order is fetched and its cursor written. */
 interface Pager {
   readonly fetch: (
@@ -848,16 +975,27 @@ interface Pager {
   readonly cursorOf: (at: Position, looked?: number) => string
   readonly limit: number
   readonly after: Cursor | null
+  /** The film the first page must have, in its last place when the order
+   * leaves it to a later one. The later pages' `fetch` leaves it out. */
+  readonly pinned?: Row | undefined
 }
 
 /** A page of the plain order: the next `limit` films. */
-const plainPage = ({ fetch, cursorOf, limit, after }: Pager) =>
+const plainPage = ({ fetch, cursorOf, limit, after, pinned }: Pager) =>
   Effect.gen(function* () {
     const rows = yield* fetch(positionOf(after), limit + 1)
-    const shown = rows.slice(0, limit)
-    const last = shown.at(-1)
+    const page = rows.slice(0, limit)
+    const added =
+      pinned !== undefined &&
+      after === null &&
+      rows.length > limit &&
+      !page.some((row) => row.id === pinned.id)
+        ? [pinned]
+        : []
+    const inOrder = page.slice(0, limit - added.length)
+    const last = inOrder.at(-1)
     return {
-      films: yield* filmsOf(shown),
+      films: yield* filmsOf([...inOrder, ...added]),
       next:
         rows.length > limit && last !== undefined
           ? cursorOf(last.position)
@@ -936,6 +1074,7 @@ const listFiltersOf = (request: BrowseRequest): ListFilters => {
       curatedLists: join(include.curatedLists, one(request.curatedList)),
     },
     ...(request.exclude !== undefined && { exclude: request.exclude }),
+    ...(request.allTags === true && { allTags: true }),
     ...(request.notTopRated === true && { notTopRated: true }),
     ...(request.belowRating !== undefined && {
       belowRating: request.belowRating,
@@ -976,10 +1115,20 @@ const durationClauses = (
       ]),
 ]
 
-/** The title query's clause (#1477), none under 2 letters. */
-const titleClauses = (q: string | undefined): Clause[] => {
-  const clause = q === undefined ? null : titleClause(q)
-  return clause === null ? [] : [clause]
+/** The title query's clauses (#1477), null with none or under 2 letters. */
+const titleOf = ({ q }: Pick<BrowseRequest, 'q'>) =>
+  q === undefined ? null : titleClause(q)
+
+/** Adds the films any title of theirs finds to the request's filters. */
+const withTitle = (
+  request: BrowseRequest,
+  where: string[],
+  params: Array<string | number>,
+) => {
+  const title = titleOf(request)
+  if (title === null) return
+  where.push(title.any.sql)
+  params.push(...title.any.params)
 }
 
 /** The people row of a title query, absent with none. */
@@ -989,28 +1138,75 @@ const peopleOf = (q: string | undefined) =>
     return { people: yield* browsePeople(q) }
   })
 
+/** The clause of the page the titles are of, by the rule of its filter; a
+ * studio's page has TMDB's credits too (#3819), which no filter reads. */
+const withinClauses = (within: BrowseWithin | undefined) =>
+  Effect.gen(function* () {
+    if (within === undefined) return []
+    if (within.kind === 'similar')
+      return [filmsClause(yield* similarList(within.id))]
+    const { id, tmdbId } = yield* studioOf(within)
+    if (tmdbId !== undefined)
+      return [filmsClause((yield* companyTitles(tmdbId)).films)]
+    const include = { [FACET_FIELD[within.kind]]: [id] }
+    return yield* (yield* Sqlite).read((db) =>
+      Effect.gen(function* () {
+        const { clauses } = yield* listFilterClauses(db, { include })
+        return within.kind === 'studio'
+          ? yield* orCredited(db, id, clauses)
+          : clauses
+      }),
+    )
+  })
+
+/** The most studios by TMDB's number that one request names: each may ask TMDB
+ * for its titles (#3808). */
+const MAX_TMDB_STUDIOS = 20
+
+/** The titles of the studios only TMDB has that the filters name: as many as
+ * on each one's page (#3820). */
+const titlesOfStudios = ({ include, exclude }: ListFilters) =>
+  Effect.gen(function* () {
+    const titles = new Map<string, ReadonlyArray<string>>()
+    const asked = new Set(
+      [...(include?.studios ?? []), ...(exclude?.studios ?? [])].filter(
+        (id) => tmdbNumberOf('company', id) !== undefined,
+      ),
+    )
+    if (asked.size > MAX_TMDB_STUDIOS)
+      return yield* engineError(
+        'invalid_usage',
+        `no máximo ${MAX_TMDB_STUDIOS} estúdios do TMDB (tmdb-company-...) por pedido`,
+      )
+    for (const id of asked) {
+      const { tmdbId } = yield* studioOf({ kind: 'studio', id })
+      if (tmdbId !== undefined)
+        titles.set(id, (yield* companyTitles(tmdbId)).films)
+    }
+    return titles
+  })
+
 /** The WHERE of the request's filters, with its parameters, and the
  * services part, which no WHERE can hold. */
 const whereOf = (request: BrowseRequest, person: string | null) =>
   Effect.gen(function* () {
     const filters = listFiltersOf(request)
+    const studioTitles = yield* titlesOfStudios(filters)
     const lists = yield* (yield* Sqlite).read((db) =>
-      listFilterClauses(
-        db,
-        filters,
-        request.awardStatus,
-        // A page that may hold Séries de TV counts their creators as people.
-        holdsShows(filters) ? 'show' : 'film',
-      ),
+      listFilterClauses(db, filters, {
+        ...(request.awardStatus && { awardStatus: request.awardStatus }),
+        kind: holdsShows(filters) ? 'show' : 'film',
+        studioTitles,
+      }),
     )
     const { where, params } = filtersOf(request, person, [
+      ...(yield* withinClauses(request.within)),
       ...lists.clauses,
       ...(yield* shelfClauses({
         topRated: request.topRated,
         requiredAwards: request.requiredAwards,
         curatedList: request.requiredCuratedList,
       })),
-      ...titleClauses(request.q),
       ...durationClauses(request),
     ])
     if (request.filmList !== undefined) {
@@ -1043,6 +1239,43 @@ const ratingFloor = (
     params.push((yield* Environment).weights.stats.top_rated_min_votes)
   })
 
+/** A page's filters, whole and without the title query. */
+const pageWhere = (
+  request: BrowseRequest,
+  sort: BrowseSort,
+  person: string | null,
+) =>
+  Effect.gen(function* () {
+    const { where, params, services } = yield* whereOf(request, person)
+    yield* ratingFloor(sort, request, where, params)
+    const untitled = { where: [...where], params: [...params] }
+    withTitle(request, where, params)
+    return { where, params, services, title: titleOf(request), untitled }
+  })
+
+/** A page under the streaming filter, with what it warns of. */
+const streamedPage = (services: ServiceFilter, pager: Pager) =>
+  Effect.gen(function* () {
+    const page = (yield* streamingOn)
+      ? yield* servicesPage(services, pager)
+      : yield* plainPage(pager)
+    return { ...page, warnings: yield* (yield* Run).warnings }
+  })
+
+/** Writes the cursors of an order. */
+const cursorsOf =
+  (walked: BrowseSort): Pager['cursorOf'] =>
+  (at, looked) =>
+    encodeCursor(
+      TIED.includes(walked)
+        ? looked === undefined
+          ? [walked, at.key, at.id, at.tie ?? 0]
+          : [walked, at.key, at.id, at.tie ?? 0, looked]
+        : looked === undefined
+          ? [walked, at.key, at.id]
+          : [walked, at.key, at.id, looked],
+    )
+
 /** One page of the Galeria. Fails `invalid_usage` on a limit out of range,
  * a negative minimum, a Clima or a tag outside the vocabulary, a curated
  * list or an award outside the config, a value of the wrong shape (a
@@ -1053,14 +1286,13 @@ const computeBrowseCatalog = (
   request: BrowseRequest,
   { sort, limit, after }: BrowseWindow,
   person: string | null,
-): Effect.Effect<
-  BrowsePage,
-  EngineError | SqliteError,
-  Sqlite | DataStore | Environment | Tmdb | Run | ResultCache | PredictionStore
-> =>
+): Effect.Effect<BrowsePage, EngineError | SqliteError, EngineServices | Run> =>
   Effect.gen(function* () {
-    const { where, params, services } = yield* whereOf(request, person)
-    yield* ratingFloor(sort, request, where, params)
+    const { where, params, services, title, untitled } = yield* pageWhere(
+      request,
+      sort,
+      person,
+    )
     const viewer =
       sort === 'predicted'
         ? (person ?? (yield* resolvePerson(request.person ?? 'dono')).slug)
@@ -1073,22 +1305,24 @@ const computeBrowseCatalog = (
     const ranked =
       viewer !== null && set !== undefined
         ? yield* predictedPager(where, params, viewer, set)
-        : null
+        : request.within?.kind === 'similar'
+          ? yield* similarPager(request.within.id, where, params)
+          : null
     const walked: BrowseSort =
       sort === 'predicted' && ranked === null ? 'votes' : sort
     const total = ranked?.total ?? (yield* countOf(where, params))
     const pager: Pager = {
-      fetch: ranked?.fetch ?? rowsAfter(sortKeyed(walked), where, params),
-      cursorOf: (at, looked) =>
-        encodeCursor(
-          TIED.includes(walked)
-            ? looked === undefined
-              ? [walked, at.key, at.id, at.tie ?? 0]
-              : [walked, at.key, at.id, at.tie ?? 0, looked]
-            : looked === undefined
-              ? [walked, at.key, at.id]
-              : [walked, at.key, at.id, looked],
-        ),
+      ...(ranked === null && title !== null && walked === 'votes'
+        ? yield* titlePager(
+            title,
+            untitled,
+            { limit, after },
+            services !== null,
+          )
+        : {
+            fetch: ranked?.fetch ?? rowsAfter(sortKeyed(walked), where, params),
+          }),
+      cursorOf: cursorsOf(walked),
       limit,
       after,
     }
@@ -1096,17 +1330,11 @@ const computeBrowseCatalog = (
       ...(yield* peopleOf(request.q)),
       ...(viewer !== null && { predicted: { computing: ranked === null } }),
     }
-    if (services === null)
-      return { ...(yield* plainPage(pager)), total, ...people }
-    const page = (yield* streamingOn)
-      ? yield* servicesPage(services, pager)
-      : yield* plainPage(pager)
-    return {
-      ...page,
-      total,
-      warnings: yield* (yield* Run).warnings,
-      ...people,
-    }
+    const page =
+      services === null
+        ? yield* plainPage(pager)
+        : yield* streamedPage(services, pager)
+    return { ...page, total, ...people }
   })
 
 export interface BrowseCountRequest extends Omit<
@@ -1127,6 +1355,7 @@ const countedWhere = (
   Effect.gen(function* () {
     const { where, params } = yield* whereOf(request, person)
     yield* ratingFloor(sort, request, where, params)
+    withTitle(request, where, params)
     if (request.candidates === true) {
       const { catalog } = (yield* Environment).weights
       where.push('f.votos >= ?', '(f.nota_imdb IS NULL OR f.nota_imdb >= ?)')
@@ -1146,7 +1375,7 @@ const computeBrowseCount = (
 ): Effect.Effect<
   { readonly total: number },
   EngineError | SqliteError,
-  Sqlite | DataStore | Environment | Run
+  EngineServices | Run
 > =>
   Effect.gen(function* () {
     const { where, params } = yield* countedWhere(request, sort, person)
@@ -1212,6 +1441,22 @@ const readsPerson = (request: BrowseRequest) =>
   request.onWatchlist === true ||
   request.notOnWatchlist === true
 
+/** What a read of the Galeria is kept by, and dropped with. */
+const keptBy = (request: BrowseRequest, person: string | null) => {
+  const social = request.filmList !== undefined
+  // Her Vetos are off the titles most like one (#3841).
+  const similar = request.within?.kind === 'similar'
+  return {
+    perViewer: social || similar || person !== null,
+    scope: {
+      viewer: similar,
+      catalog: true,
+      social,
+      people: person === null ? [] : [person],
+    },
+  }
+}
+
 // Resolve the filter once so the SQL and the cache follow the same Pessoa, including aliases and the default Dono
 // when there is no login.
 const browseRead = <A, R>(
@@ -1233,18 +1478,10 @@ const browseRead = <A, R>(
     // The prediction store has its own generation key (#1703).
     if (name === 'browseCatalog' && page.sort === 'predicted')
       return yield* read
-    const social = request.filmList !== undefined
     return yield* cachedRead(
       name,
       asked === null ? request : [request, asked],
-      {
-        perViewer: social || person !== null,
-        scope: {
-          catalog: true,
-          social,
-          people: person === null ? [] : [person],
-        },
-      },
+      keptBy(request, person),
       read,
     )
   })
