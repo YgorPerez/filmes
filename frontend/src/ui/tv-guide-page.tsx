@@ -94,7 +94,10 @@ function KeyRequests({ casas }: { casas: readonly Asking[] }) {
 }
 
 /** The kinds whose own path is the TV page. */
-const ON_TV_PAGE: ReadonlySet<TvKind> = new Set(['vega-os', 'samsung-lg'])
+const ON_TV_PAGE: ReadonlySet<TvKind> = new Set<TvKind>([
+  'vega-os',
+  'samsung-lg',
+])
 
 function KindPath({
   kind,
