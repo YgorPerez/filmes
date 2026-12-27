@@ -32,7 +32,8 @@ class RowSlideTest {
 
     /** A shelf as React Native lays it out: closed cards are 100 wide and the open one 250. */
     private inner class Shelf {
-        val track = LinearLayout(activity)
+        /** The last card reaches the start of the row too. */
+        val track = LinearLayout(activity).apply { setPadding(0, 0, 300, 0) }
         val scroll = HorizontalScrollView(activity).apply {
             tag = "shelf-row"
             isSmoothScrollingEnabled = false
@@ -57,7 +58,7 @@ class RowSlideTest {
             for ((index, card) in cards.withIndex())
                 card.layoutParams = card.layoutParams.apply { width = if (index == at) 250 else 100 }
             layout()
-            scroll.scrollTo(at * 100, 0)
+            if (at >= 0) scroll.scrollTo(at * 100, 0)
             page.viewTreeObserver.dispatchOnPreDraw()
         }
 
@@ -130,6 +131,26 @@ class RowSlideTest {
         shelf.step(to = 2, after = 100)
         shelf.opens(at = 2)
         assertEquals("held", 250, shelf.at(3))
+    }
+
+    @Test fun withTheArrowHeldTheRowKeepsTheFocusInTheSpotByItself() {
+        start()
+        shelf.step(to = 1)
+        shelf.opens(at = 1)
+        for (card in 2..5) {
+            shelf.step(to = card, after = 100)
+            assertEquals("with the last card still open", 0, shelf.at(card))
+        }
+        // React Native closes it, and says where the row was some steps ago.
+        shelf.opens(at = -1)
+        assertEquals(0, shelf.at(5))
+        shelf.scroll.scrollTo(300, 0)
+        page.viewTreeObserver.dispatchOnPreDraw()
+        assertEquals("a word that comes late", 0, shelf.at(5))
+        shelf.step(to = 4, after = 100)
+        assertEquals("back", 0, shelf.at(4))
+        shelf.opens(at = 4)
+        assertEquals("open", 0, shelf.at(4))
     }
 
     @Test fun nothingSlidesWithTheAnimationsOfTheSystemOff() {
