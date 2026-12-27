@@ -97,14 +97,10 @@ export function SendsToTv({
     },
     [accepts, current],
   )
+  const at = offered ? household : undefined
   const sends = useMemo(
-    () => ({
-      offered: offered ? household : undefined,
-      send,
-      remote,
-      setRemote,
-    }),
-    [offered, household, send, remote],
+    () => ({ offered: at, send, remote, setRemote }),
+    [at, send, remote],
   )
   return (
     <TvSends value={sends}>

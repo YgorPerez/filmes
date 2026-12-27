@@ -282,7 +282,7 @@ const WAYS = {
   public: [
     'readExplorePreview',
     'readCredits',
-    'readKinds',
+    'readTvKinds',
     'readTitlePreview',
     'readNamePosters',
     'readFilterItems',

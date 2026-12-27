@@ -241,6 +241,18 @@ function stateOf(
   return device ? 'ready' : 'no_device'
 }
 
+const CastRemote = ({
+  connection,
+  close,
+}: {
+  connection: BrowserLink
+  close: () => void
+}) => (
+  <Suspense fallback={<p role="status">Abrindo o controle…</p>}>
+    <TvRemote {...connection.viewer} connection={connection} close={close} />
+  </Suspense>
+)
+
 export function CastPage({
   page,
   title,
@@ -269,15 +281,7 @@ export function CastPage({
       // The Chromecast would refuse to play as her (#2611).
       start={() => (terms ? setTerms('asked') : casting.start())}
       remote={
-        remote && (
-          <Suspense fallback={<p role="status">Abrindo o controle…</p>}>
-            <TvRemote
-              {...remote.viewer}
-              connection={remote}
-              close={casting.close}
-            />
-          </Suspense>
-        )
+        remote && <CastRemote connection={remote} close={casting.close} />
       }
     >
       {shown && (

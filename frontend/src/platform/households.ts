@@ -1338,6 +1338,20 @@ const coversFrom =
       ? {}
       : (succeeded(await engine.run(filmCovers({ films }))) ?? {})
 
+async function householdFilms(
+  engine: Engine,
+  covers: ReturnType<typeof coversFrom>,
+  household: string,
+  owner: Reader,
+) {
+  const as = { owner: owner.person }
+  const [collection, wanted] = await Promise.all([
+    engine.run(householdCollection({ household }), as),
+    engine.run(readHouseholdList({ household }), as),
+  ])
+  return filmsOf(covers, collection, wanted)
+}
+
 export function householdsFromEngine(
   engine: Engine,
   clock: ServiceClock = SYSTEM_CLOCK,
@@ -1350,14 +1364,8 @@ export function householdsFromEngine(
     services: () => engine.run(streamingServices),
     tvs: (household, owner) =>
       engine.run(householdTvs(household), { owner: owner.person }),
-    films: async (household, owner) => {
-      const as = { owner: owner.person }
-      const [collection, wanted] = await Promise.all([
-        engine.run(householdCollection({ household }), as),
-        engine.run(readHouseholdList({ household }), as),
-      ])
-      return filmsOf(covers, collection, wanted)
-    },
+    films: (household, owner) =>
+      householdFilms(engine, covers, household, owner),
     covers,
     history: (household, owner) =>
       engine.run(householdHistory({ household }), { owner: owner.person }),
@@ -5442,22 +5450,17 @@ const castCasas: CastCasas = async (household, person) => {
   return 'unavailable'
 }
 
-const castPlay = (
-  request: Request,
-  action: string,
-  body: Record<string, unknown>,
-  owner: Owner,
-) =>
-  action === 'desfecho'
-    ? outcomeOrProof(appEngine(), body)
-    : personalPlayback(
-        appEngine(),
-        action,
-        body,
-        owner,
-        pairing.handoffs,
-        request,
-      )
+const castPlay =
+  (request: Request, action: string) =>
+  (body: Record<string, unknown>, owner: Owner) =>
+    personalPlayback(
+      appEngine(),
+      action,
+      body,
+      owner,
+      pairing.handoffs,
+      request,
+    )
 
 export async function serveTv(request: Request, action: string) {
   if (isWebTv(request)) {
@@ -5469,7 +5472,10 @@ export async function serveTv(request: Request, action: string) {
   if (isCastReceiver(request))
     return serveCastReceiver(request, action, {
       casas: castCasas,
-      play: (body, owner) => castPlay(request, action, body, owner),
+      play:
+        action === 'desfecho'
+          ? (body) => outcomeOrProof(appEngine(), body)
+          : castPlay(request, action),
     })
   if (action === 'transmissao') return serveCastSender(request, castCasas)
   if (action === 'administrar')

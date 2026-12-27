@@ -49,12 +49,8 @@ function useToken() {
   return token
 }
 
-export function HouseholdInvitePage() {
-  const token = useToken()
-  const [refused, setRefused] = useState<InviteRefusal>()
-  const [busy, setBusy] = useState(false)
-  const [joined, setJoined] = useState(false)
-  const before = token === '' && !joined && hasJoined()
+/** Who joined already goes home. */
+function useHomeOnceJoined(before: boolean) {
   useEffect(() => {
     if (before) window.location.replace(HOME)
   }, [before])
@@ -66,6 +62,15 @@ export function HouseholdInvitePage() {
     window.addEventListener('pageshow', back)
     return () => window.removeEventListener('pageshow', back)
   }, [])
+}
+
+export function HouseholdInvitePage() {
+  const token = useToken()
+  const [refused, setRefused] = useState<InviteRefusal>()
+  const [busy, setBusy] = useState(false)
+  const [joined, setJoined] = useState(false)
+  const before = token === '' && !joined && hasJoined()
+  useHomeOnceJoined(before)
   // In memory only, and forgotten with the page.
   const { data, isError, refetch } = useQuery({
     queryKey: ['convite-da-casa', token],
