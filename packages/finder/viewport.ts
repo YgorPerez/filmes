@@ -109,6 +109,19 @@ export function posterGrid(
   }
 }
 
+/** The TV's Buscar (#3969): the width of its keys, the space between them and
+ * the posters, and the posters, four a line in what the page's margins leave. */
+const SEARCH = { columns: 4, keyboard: 252, gap: 20, between: 4, margin: 20 }
+
+export function searchGrid(width: number) {
+  const { columns, keyboard, gap, between, margin } = SEARCH
+  const room = width - 2 * margin - keyboard - gap
+  return {
+    ...SEARCH,
+    cardWidth: Math.floor((room - (columns - 1) * between) / columns),
+  }
+}
+
 /** Where a page scrolls so the first poster she saw stays where it was,
  * once the lines hold another number of posters. `top` is where the grid
  * starts on the page; over it, the page stays. */
