@@ -22,9 +22,18 @@ import {
 import { readable, titleOnScreen, uncut } from './story-fit'
 import { menuOver } from './story-menu'
 import { ScreenFrame } from './story-screen'
-import { find, press as pressing, type Play } from './story-press'
+import {
+  find,
+  onTv,
+  press as pressing,
+  settles,
+  type Play,
+} from './story-press'
 import { framed, framedLargeText, phone, tv } from './story-rooms'
+import { stateSite } from './story-show-state'
 import { useStorySimilar } from './story-similar'
+import { Announcements } from './announcements'
+import { useCardMarks } from './card-marks'
 import {
   account,
   ANA,
@@ -375,6 +384,7 @@ export function Serie({
   series?: Series
 }) {
   const { show, reads } = series
+  const marks = useCardMarks(reads, ANA)
   const similarList = useStorySimilar({ television })
   const { width } = useViewport()
   const { posterWidth } = catalogLayout(
@@ -387,6 +397,7 @@ export function Serie({
         title={show.title}
         group={false}
         rare={() => []}
+        marks={marks}
         account={account}
         name={ANA.name}
         listen={listen}
@@ -667,3 +678,81 @@ export const PhoneLongConversation = {
   render: () => thread(false, 10),
 }
 export const TVLongConversation = { ...tv, render: () => thread(true, 10) }
+
+/** Pausado and Larguei in the page's ⋯ (#4230), the site's own order. */
+function PausedSerie({
+  television,
+  state,
+}: {
+  television: boolean
+  state?: 'paused'
+}) {
+  const [series] = useState(() => ({
+    ...VILA,
+    reads: stateSite(state).client,
+  }))
+  return (
+    <>
+      <Serie television={television} series={series} />
+      <Announcements />
+    </>
+  )
+}
+
+const paused = async (page: Page) => {
+  await episodes(page)
+  await pressing(page.userEvent)(TITLE_PAGE.more)
+  await find('[role=dialog] [role=button]', 'Pausado')
+}
+
+/** The sheet closes, the foot of the screen has Desfazer, and the page says
+ * since when; Desfazer takes it off. */
+async function pauses(page: Page) {
+  await paused(page)
+  const click = pressing(page.userEvent)
+  await click('Pausado')
+  await page.canvas.findByText('Você pausou esta série', { exact: false })
+  await click('Desfazer')
+  await click(TITLE_PAGE.more)
+  await find('[role=dialog] [role=button]', 'Pausado')
+}
+
+export const PhoneAside = {
+  ...phone,
+  render: () => <PausedSerie television={false} />,
+  play: paused,
+}
+export const TVAside = {
+  ...tv,
+  render: () => <PausedSerie television />,
+  play: paused,
+}
+export const PhonePaused = { ...PhoneAside, play: pauses }
+
+/** The remote goes to Desfazer, and back to the ⋯ once it is pressed. */
+export const TVPaused = {
+  ...TVAside,
+  play: (page: Page) =>
+    onTv(async () => {
+      await paused(page)
+      const click = pressing(page.userEvent)
+      await click('Pausado')
+      const undo = await find('[role=button]', 'Desfazer')
+      await settles(() => {
+        if (document.activeElement !== undo) throw new Error('Not on Desfazer')
+      })
+      await click('Desfazer')
+      const more = await find('[role=button]', TITLE_PAGE.more)
+      await settles(() => {
+        if (document.activeElement !== more) throw new Error('Not on the ⋯')
+      })
+    }),
+}
+
+export const PhonePausedBefore = {
+  ...phone,
+  render: () => <PausedSerie television={false} state="paused" />,
+  play: async ({ canvas }: Page) => {
+    await canvas.findByText('Você pausou esta série', { exact: false })
+  },
+}

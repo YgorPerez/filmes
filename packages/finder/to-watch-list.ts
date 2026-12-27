@@ -59,6 +59,7 @@ const asItWas = (before?: ToWatchCard, next?: ToWatchCard) =>
   !!next &&
   before.seen === next.seen &&
   before.watchlist === next.watchlist &&
+  before.state === next.state &&
   before.started === next.started &&
   before.position === next.position
 
@@ -246,7 +247,7 @@ export type ToWatchList = ReturnType<typeof toWatchList>
 /** A card's row, for its sheet: Para ver is no row of Início. */
 export const TO_WATCH_ROW = 'para-ver'
 
-type Marks = Pick<CardMarks, 'film' | 'listed'>
+type Marks = Pick<CardMarks, 'film' | 'listed' | 'aside'>
 
 /** The cards as she has left them: one that left with what she did in its
  * sheet is out, but not while the sheet is open, so that the same button brings
@@ -267,6 +268,7 @@ export function shownToWatch(
         seen: marked.seen != null && marked.seen !== card.seen,
         watchlist: listed ? (card.watchlist ?? OWN_LIST) : null,
         removed: said.removed,
+        state: marks?.aside(card),
       },
       fields,
     )

@@ -14,7 +14,7 @@ import {
 } from './account-to-watch'
 import { toWatchList } from './to-watch-list'
 import { DiaryPage, ProfileDiaryScreen } from './diary-screen'
-import { ProfileTop } from './profile-top'
+import { ProfileAside, ProfileTop } from './profile-top'
 import { PROFILE_WORDS } from './profile-words'
 import { PhoneEdits } from './phone-edits'
 import { leaveAccount, storageFailed } from './edit-feedback'
@@ -277,6 +277,7 @@ function YouTab({
             }),
         }}
       />
+      <ProfileAside aside={profile.aside} own open={nav.openTitle} />
       {profile.profile.public ? (
         <ListRow
           title={PROFILE_WORDS.asFollower.label}

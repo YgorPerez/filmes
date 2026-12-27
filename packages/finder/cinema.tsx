@@ -917,6 +917,15 @@ function ShelfTrack({
             remove={
               remove && row.key === 'continuar' ? () => remove(item) : undefined
             }
+            asideRow={
+              row.key === 'continuar'
+                ? {
+                    back: { requestTVFocus: () => place.land() },
+                    // Its card is back: the remote goes to it.
+                    undone: here,
+                  }
+                : undefined
+            }
           >
             {(hold) => (
               <ShelfCard
