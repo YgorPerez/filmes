@@ -1,7 +1,11 @@
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { recordingsCopy } from '../sources/support.ts'
 import { createHash } from 'node:crypto'
 import { expect, test } from 'vite-plus/test'
 import {
   exportMyData,
+  restoreMyData,
   importSimkl,
   previewImport,
   removeImport,
@@ -147,5 +151,69 @@ test.each(['json', 'zip'])(
       removed: { date: '2026-10-08' },
     })
     expect(await episodes()).toHaveLength(0)
+  },
+)
+
+test.each(['json', 'zip'])(
+  'newly adult series disappear from the stored %s and waiting list',
+  async (extension) => {
+    const f = useFixture()
+    const { account, person, as } = await signUp(f, 'ana-test', 'Ana')
+    const json = JSON.stringify({
+      shows: [
+        {
+          show: {
+            title: 'Hidden name',
+            ids: { simkl: 888, imdb: 'tt9999901' },
+          },
+          status: 'watching',
+        },
+      ],
+    })
+    const op = importSimkl({
+      person,
+      original: 'SimklBackup.' + extension,
+      content:
+        extension === 'zip'
+          ? zipOf([['SimklBackup.json', json]])
+          : Buffer.from(json),
+      author: AUTHOR,
+    })
+    const first = await f.ok(op, {}, as)
+    const waiting = 'unmatched/' + person + '.json'
+    const recordings = recordingsCopy(f)
+    writeFileSync(
+      join(recordings, 'tmdb', 'find-tt9999901-pt-BR.json'),
+      JSON.stringify({
+        movie_results: [],
+        tv_results: [{ id: 1, adult: true }],
+      }),
+    )
+    const env = { FILMES_GRAVACOES: recordings, FILMES_TMDB_CHAVE: 'k' }
+    expect(await f.ok(previewImport(op), env, as)).toMatchObject({
+      adult: 1,
+      newFile: false,
+    })
+    for (const path of [first.file, waiting])
+      expect(f.docs.read(path)).toContain('tt9999901')
+    const saved = await f.ok(op, env, as)
+    expect(saved).toMatchObject({ adult: 1, newFile: false })
+    expect(f.docs.read(saved.file)).not.toContain('tt9999901')
+    expect(f.docs.exists(first.file)).toBe(false)
+    await f.ok(reloadData)
+    const zip = (await f.ok(exportMyData({ account }), {}, as)).content
+    const other = await signUp(f, 'beto-test', 'Beto')
+    await f.ok(
+      restoreMyData({ account: other.account, zip, dryRun: false }),
+      {},
+      other.as,
+    )
+    for (const archive of [
+      zip,
+      (await f.ok(exportMyData({ account: other.account }), {}, other.as))
+        .content,
+    ])
+      for (const bytes of unzipStored(archive).values())
+        expect(String(bytes)).not.toMatch(/Hidden name|tt9999901|simkl:888/)
   },
 )

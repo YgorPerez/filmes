@@ -23,7 +23,7 @@ import { byP4835 } from './history.ts'
 // An adult title is found here and is not kept, not even its name. The Catálogo has none, so only one with no place can be, and
 // no service tells: IMDb's list and TMDB say. When neither knows the title, it is kept as its number there, with no name.
 
-type Place = Pick<PlacedEntry, 'title' | 'as' | 'watched'>
+type Place = Pick<PlacedEntry, 'title' | 'as' | 'watched' | 'partNumbers'>
 
 /** Where a title went. */
 export type Match =
@@ -242,7 +242,7 @@ const placeAnime = Effect.fnUntraced(function* (entry: ServiceEntry) {
   const ranges =
     part?.sites.find((of) => of.site === site && of.id === id)?.ranges ?? []
   const at = yield* placesOf(answer.title)
-  return sorted(numbered, answer.title, ({ season, number }) => {
+  const result = sorted(numbered, answer.title, ({ season, number }) => {
     const places =
       season === 0 || number === null ? [] : inRanges(ranges, number)
     const ids = places.flatMap((place) => at(place.season, place.number) ?? [])
@@ -251,6 +251,9 @@ const placeAnime = Effect.fnUntraced(function* (entry: ServiceEntry) {
       reason: season === 0 ? 'special' : (part?.unresolved ?? 'no_episode'),
     }
   })
+  if (!part) return result
+  const partNumbers = part.sites.map(({ site, id }) => site + ':' + id)
+  return { ...result, placed: { ...result.placed, partNumbers } }
 })
 
 /** An entry of more than one Título, when all it has watched is in the same. */

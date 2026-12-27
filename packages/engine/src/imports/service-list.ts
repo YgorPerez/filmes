@@ -71,6 +71,9 @@ const Raw = Schema.Struct(FIELDS)
 export type ServiceEntry = typeof Raw.Type
 
 const Placed = Schema.Struct({
+  // All site numbers of the resolved anime part, independent of which
+  // numbers the account or file actually supplied.
+  partNumbers: Schema.optionalKey(Schema.Array(Schema.String)),
   ...FIELDS,
   /** The Título (tt...), and whether it is a film there. */
   title: Schema.String,
@@ -185,10 +188,12 @@ export const entryIdentity = (db: Connection) => {
     if (entry.as !== 'show') return entry.key
     const title = db.releases().shown(entry.title)
     if (!entry.anime) return 'show:' + title
-    const numbers = ANIME_SITES.flatMap((site) => {
-      const id = entry.ids[site]
-      return id === undefined ? [] : [title + ':' + site + ':' + id]
-    })
+    const numbers =
+      entry.partNumbers?.map((number) => title + ':' + number) ??
+      ANIME_SITES.flatMap((site) => {
+        const id = entry.ids[site]
+        return id === undefined ? [] : [title + ':' + site + ':' + id]
+      })
     const known = numbers.find((number) => parts.has(number))
     const key = known === undefined ? entry.key : parts.get(known)!
     for (const number of numbers) parts.set(number, key)

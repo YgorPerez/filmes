@@ -1360,6 +1360,7 @@ export const saveSimkl = (
     EngineError | SqliteError,
     Environment | Run | DataStore
   >,
+  redact?: (bytes: Uint8Array) => Uint8Array,
 ): Effect.Effect<
   SimklImport,
   EngineError | SqliteError | GitError,
@@ -1387,6 +1388,7 @@ export const saveSimkl = (
             {
               content: input.content,
               extension: simklExtension(input.content),
+              redact,
             },
           )
           const saved = yield* recordTmdbAnswers(

@@ -99,12 +99,18 @@ export const storeImport = (
   person: Person,
   kind: string,
   original: string,
-  content: Uint8Array,
-  extension: string,
-  unfiltered?: { content: Uint8Array; extension: string },
+  filtered: Uint8Array,
+  suffix: string,
+  unfiltered?: {
+    content: Uint8Array
+    extension: string
+    redact?: ((bytes: Uint8Array) => Uint8Array) | undefined
+  },
 ): Effect.Effect<Stored, EngineError, DataStore | Environment | Run> =>
   Effect.gen(function* () {
-    const sha = createHash('sha256').update(content).digest('hex')
+    let content = filtered
+    let extension = suffix
+    let sha = createHash('sha256').update(content).digest('hex')
     const records = recordsOf(person, kind)
     // Classification may change between uploads. Identify the original
     // bytes by digest while keeping only the filtered copy.
@@ -118,28 +124,37 @@ export const storeImport = (
     }
     const originalRecord =
       unfiltered && records.find((r) => uploads(r).includes(raw))
-    if (originalRecord)
-      return {
-        person,
-        file: pyStrValue(originalRecord.get('file') ?? null),
-        new: false,
-      }
+    if (originalRecord) {
+      const file = pyStrValue(originalRecord.get('file') ?? null)
+      const redact = unfiltered?.redact
+      if (!redact) return { person, file, new: false }
+      const bytes = yield* (yield* DataStore).readBytes(file)
+      if (!bytes) return yield* engineError('invalid_data', 'Backup ausente')
+      content = yield* attempt(() => redact(bytes))
+      if (content === bytes) return { person, file, new: false }
+      sha = createHash('sha256').update(content).digest('hex')
+      extension = 'json'
+    }
     const same = records.find((record) => record.get('sha256') === sha)
     const prefix = `imports/${person.slug}/${kind}-`
     const file = `${prefix}${sha}.${extension}`
     // Earlier importers kept the upload verbatim. Replace its bytes and
     // digest in the original slot, keeping the date and resolution data.
-    if (unfiltered && raw !== sha) {
-      const path = `${prefix}${raw}.${unfiltered.extension}`
-      const legacy = records.find(
-        (record) => record.get('sha256') === raw && record.get('file') === path,
-      )
+    if (unfiltered && (originalRecord || raw !== sha)) {
+      const path = originalRecord
+        ? pyStrValue(originalRecord.get('file') ?? null)
+        : `${prefix}${raw}.${unfiltered.extension}`
+      const legacy =
+        originalRecord ??
+        records.find(
+          (record) =>
+            record.get('sha256') === raw && record.get('file') === path,
+        )
       if (legacy && legacy !== same) {
         const store = yield* DataStore
         const target = same ?? legacy
         const clean = new Map(target).set('upload_sha256', [
-          ...uploads(target),
-          raw,
+          ...new Set([...uploads(target), ...uploads(legacy), raw]),
         ])
         if (!same) clean.set('file', file).set('sha256', sha)
         const imports = person.imports

@@ -1299,9 +1299,13 @@ test('a mixed backup kept by the movie-only importer gains its episodes once', a
   expect(facts()).toEqual(upgraded)
 })
 
-test.each(['json', 'zip'])(
-  'a %s backup stays a duplicate when classification changes',
-  async (extension) => {
+test.each(
+  ['json', 'zip'].flatMap((extension) =>
+    [true, false].map((adult) => ({ extension, adult })),
+  ),
+)(
+  'a $extension backup stays a duplicate when classification changes to adult=$adult',
+  async ({ extension, adult }) => {
     const { fixture, run, ok, tmdb, facts } = useSimkl()
     const unknown = {
       status: 'watching',
@@ -1349,19 +1353,21 @@ test.each(['json', 'zip'])(
     const before = facts()
     tmdb('find-tt9999901-pt-BR', {
       movie_results: [],
-      tv_results: [{ id: 1, adult: false }],
+      tv_results: [{ id: 1, adult }],
     })
     await ok(run(reloadData))
     for (const op of [previewImport(file), file, other]) {
       expect(await ok(run(op))).toMatchObject({
         newFile: false,
-        file: first.file,
+        adult: adult ? 1 : 0,
         episodes: 0,
       })
       expect(facts()).toEqual(before)
     }
     expect(fixture.docs.list('imports/teo')).toHaveLength(2)
-    expect(fixture.docs.read(first.file)).not.toContain('Hidden name')
+    expect(fixture.docs.exists(first.file)).toBe(!adult)
+    for (const path of fixture.docs.list('imports/teo'))
+      expect(fixture.docs.read(path)).not.toContain('Hidden name')
     await ok(run(removeBackup(newer.file)))
     expect(facts().episodes).toHaveLength(1)
     expect(facts().ratings).toEqual([[HARBOR, 3, '2026-10-02']])
@@ -1414,3 +1420,29 @@ test('a linked shorter episode list wins until disconnect', async () => {
   await forget()
   expect(facts().episodes).toHaveLength(2)
 })
+
+test.each([{ mal: '38524' }, { anilist: '104578' }])(
+  'disjoint ids for the same part respect linked progress %j',
+  async (ids) => {
+    const { site, sync, run, ok, facts, withTitan, forget } = useSimkl()
+    await withTitan()
+    site.put({
+      ...titan,
+      simkl: 931899,
+      ids: {},
+      episodes: titan.episodes!.slice(0, 1),
+    })
+    await sync()
+    const connected = facts()
+    expect(connected.episodes).toHaveLength(1)
+    const file = upload({
+      anime: [{ ...asBackup({ ...titan, rating: 4 }), show: { ids } }],
+    })
+    await ok(run(file))
+    await ok(run(reloadData))
+    expect(facts()).toEqual(connected)
+    await forget()
+    expect(facts().episodes).toHaveLength(2)
+    expect(facts().ratings).toEqual([[TITAN, 2, '2026-08-10']])
+  },
+)

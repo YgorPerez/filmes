@@ -165,11 +165,9 @@ function bringSeries(incoming: readonly Placing[], omitted: number) {
       const keys = new Set(files.map((entry) => entry.key))
       for (const { service, entry } of yield* readUnmatched(person.slug))
         if (service === 'simkl' && entry.via === 'file') keys.add(entry.key)
-      placing = incoming.flatMap(({ entry, match }) => {
-        if (match.kind === 'adult') {
-          adult++
-          return []
-        }
+      placing = incoming.flatMap<Placing>(({ entry, match }) => {
+        // Remove a previously unknown row from the waiting list as well.
+        if (match.kind === 'adult') return [{ entry, match }]
         if (keys.has(entry.key)) return []
         if (match.placed && placed.has(identity({ ...entry, ...match.placed })))
           return []
@@ -218,10 +216,33 @@ export const importSimkl = Effect.fnUntraced(function* (
       if (one.match.kind === 'adult') omitted++
     } else remember(latest, one.entry.key, one)
   }
+  const adults = new Set(
+    placing
+      .filter((one) => one.match.kind === 'adult')
+      .map((one) => one.entry.key),
+  )
+  // Only remove rows from an already filtered copy. Rebuilding it from
+  // the upload could restore previously redacted names or adult series.
+  const redact = (bytes: Uint8Array) => {
+    const saved = readSimklBackup('SimklBackup.json', bytes).json
+    const previous = seriesOf(saved, today)
+    for (const [i, entry] of previous.entries.entries())
+      if (adults.has(entry.key)) previous.excluded.add(previous.items[i])
+    if (!previous.excluded.size) return bytes
+    const keep = (item: unknown) => !previous.excluded.has(item)
+    return Buffer.from(
+      JSON.stringify({
+        movies: list(field(saved, 'movies')),
+        shows: list(field(saved, 'shows')).filter(keep),
+        anime: list(field(saved, 'anime')).filter(keep),
+      }),
+    )
+  }
   return yield* saveSimkl(
     input,
     content,
     rows,
     bringSeries([...latest.values()], omitted),
+    adults.size ? redact : undefined,
   )
 })
