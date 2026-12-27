@@ -87,7 +87,7 @@ describe('checkBuilt', () => {
         vectors: VECTORS,
         added: [FILMS[0]!, SHOWS[0]!],
       }),
-    ).toEqual({ problems: [], counts: LIVE })
+    ).toMatchObject({ problems: [], counts: LIVE })
   })
 
   it('refuses a file with damaged pages, without quoting them', () => {
@@ -177,6 +177,26 @@ describe('checkBuilt', () => {
     ])
   })
 
+  it('says the numbers of each check, passed or not', () => {
+    const { lines } = checkBuilt({
+      file: aDatabase({ shows: SHOWS.slice(0, -3) }),
+      live: LIVE,
+      largestFall: 0.01,
+      vectors: VECTORS,
+      added: ['tt4242', FILMS[0]!],
+    })
+    expect(lines).toEqual([
+      'integrity: ok',
+      'foreign keys: broken in 0 tables',
+      `schema: ${SCHEMA}, and ${SCHEMA} live`,
+      'films: 200, and 200 live; 1% may go',
+      'shows: 197, and 200 live; 1% may go',
+      'episodes: 400, and 400 live; 1% may go',
+      'plot vectors: 100 in the database, 100 pinned, 100 of them with their film',
+      'Filmes acrescentados: 1 of 2',
+    ])
+  })
+
   it('says every problem it finds', () => {
     expect(
       problemsOf(aDatabase({ schema: 5, shows: [] }), { added: ['tt4242'] }),
@@ -200,7 +220,7 @@ describe('checkBuilt', () => {
         vectors: [],
         added: [],
       }),
-    ).toEqual({
+    ).toMatchObject({
       problems: ['The manifest pins no plot vectors.'],
       counts: live,
     })

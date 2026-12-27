@@ -1529,20 +1529,7 @@ ${pruneOlderDatabasesBody(paths)}
 `
 }
 
-/** Publishing a database built on the Owner's PC (ADR 0005): the upload to
- * `db/<version>.sqlite`, then the swap onto it, then the retention. The
- * swap starts the live image, or with `sha` that commit's (#258): when the
- * schema changes, the deploy of the new code is refused on the old database,
- * and the new database is refused by the old code, so both go live
- * together here. `auth.sqlite` and the sources' cache, beside `db/`, are not
- * touched. */
-export function databasePublishPlan({
-  file,
-  size,
-  version,
-  sha,
-  paths = ON_VPS,
-}: {
+type DatabasePublish = {
   /** The local database file. */
   file: string
   /** Its size in bytes, checked against the upload. */
@@ -1551,29 +1538,71 @@ export function databasePublishPlan({
   /** The image that goes live with it; the live one when absent. */
   sha?: string
   paths?: VpsPaths
-}): Step[] {
+}
+
+const imageOf = (sha: string | undefined): Image =>
+  sha === undefined ? 'live' : { sha }
+
+/** The first part of `databasePublishPlan`: the version is on the VPS, and
+ * what was live stays. */
+export function databaseUploadPlan({
+  file,
+  size,
+  version,
+  sha,
+  paths = ON_VPS,
+}: DatabasePublish): Step[] {
   checkVersion(version)
   if (sha !== undefined) checkSha(sha)
-  const image: Image = sha === undefined ? 'live' : { sha }
   if (!Number.isSafeInteger(size) || size <= 0)
     throw new Error(`${size} is not a file size.`)
   return [
     {
       name: 'Upload',
-      script: makeRoom(version, size, image, paths),
+      script: makeRoom(version, size, imageOf(sha), paths),
       send: { file, to: `${paths.data}/db/${version}.sqlite.part` },
     },
     { name: 'Install', script: installDatabase(version, size, paths) },
+  ]
+}
+
+/** The swap onto a version the VPS has. */
+export function databaseSwapPlan({
+  version,
+  sha,
+  paths = ON_VPS,
+}: Pick<DatabasePublish, 'version' | 'sha' | 'paths'>): Step[] {
+  checkVersion(version)
+  if (sha !== undefined) checkSha(sha)
+  return [
     {
       name: 'Swap',
       script: swapApp(
-        { image, database: { version }, withConfig: false },
+        { image: imageOf(sha), database: { version }, withConfig: false },
         paths,
       ),
     },
-    { name: 'Retention', script: olderDatabases(paths) },
   ]
 }
+
+/** What a publish ends with (`olderDatabases`). */
+export const databaseRetentionPlan = (paths: VpsPaths = ON_VPS): Step[] => [
+  { name: 'Retention', script: olderDatabases(paths) },
+]
+
+/** Publishing a database built on the Owner's PC (ADR 0005): the upload to
+ * `db/<version>.sqlite`, then the swap onto it, then the retention. The weekly
+ * update takes the same parts one by one (`weekly-publish.ts`). The
+ * swap starts the live image, or with `sha` that commit's (#258): when the
+ * schema changes, the deploy of the new code is refused on the old database,
+ * and the new database is refused by the old code, so both go live
+ * together here. `auth.sqlite` and the sources' cache, beside `db/`, are not
+ * touched. */
+export const databasePublishPlan = (publish: DatabasePublish): Step[] => [
+  ...databaseUploadPlan(publish),
+  ...databaseSwapPlan(publish),
+  ...databaseRetentionPlan(publish.paths),
+]
 
 /** Rolling the live image back to a database version the VPS kept: the
  * asked one, or the previous one. */

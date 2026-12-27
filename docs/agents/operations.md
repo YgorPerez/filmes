@@ -43,14 +43,36 @@ No fim, o `send` apaga o que não está no manifesto do banco no ar, do anterior
 
 Até a segunda publicação depois disso, o banco anterior não tem manifesto, e o `send` não apaga dump nenhum.
 
-## Ensaio da atualização semanal (#4079)
+## Atualização semanal do Catálogo (#4075)
 
-`.github/workflows/weekly-catalog.yml` traz os dumps privados da VPS, atualiza os dumps, monta o banco no commit da imagem no ar, confere e escreve o resumo da execução. Ele não publica nada. Antes do primeiro, semeie a pasta (acima) com o manifesto do ramo de onde o ensaio vai sair.
+`.github/workflows/weekly-catalog.yml` roda toda segunda às 04:23 de Brasília e publica sozinho. À mão, é um ensaio, que confere e não muda nada, a menos que se peça para publicar, e isso só com o pedido do Dono:
 
-- Com o arquivo no `master`: `gh workflow run weekly-catalog.yml`.
-- De um ramo, antes disso: `gh workflow run nightly.yml --ref <ramo> -f branch=weekly-catalog`. O GitHub só inicia à mão um workflow que o `master` tem, e a Nightly tem um job que chama este. Nada mais dela roda.
+```sh
+gh workflow run weekly-catalog.yml                    # ensaio
+gh workflow run weekly-catalog.yml -f dry_run=false   # publica
+gh workflow disable weekly-catalog.yml                # pausa: nem agenda nem à mão
+gh workflow enable weekly-catalog.yml                 # volta
+```
 
-O resumo dá as contagens antes e depois, a data de cada fonte, as que ficaram na última cópia, o tempo de cada etapa e o pico de memória e de disco. Uma execução parada fica vermelha e diz ali o motivo:
+A pausa não para uma execução em curso: `gh run cancel <id>`. Só o `master` publica. Antes da primeira, semeie a pasta (acima) com o manifesto do `master`.
+
+A ordem:
+
+1. `build` (`weekly-catalog.ts`), fora da vez do deploy: traz os dumps privados, atualiza os dumps, monta o banco no commit da imagem no ar e confere. Para publicar, envia os arquivos privados com o `catalog:store send` e depois o banco `weekly-<id da execução>`, que ninguém abre ainda.
+2. `publish` (`weekly-publish.ts`), na vez do deploy: confere que o `master`, o banco no ar e o site estão como o `build` os achou, troca o banco, abre páginas de verdade, apaga os bancos velhos e põe o manifesto no `master`.
+
+Quando o `publish` para:
+
+- **antes da troca, ou o app novo não responde:** o site fica como estava, e o banco enviado é apagado na hora ou na próxima execução;
+- **uma página falha depois da troca:** o site volta ao banco anterior;
+- **o manifesto não entra no `master`:** o banco novo fica no ar. Rode de novo o job que falhou (`gh run rerun <id> --failed`), que só põe o manifesto. O log tem o manifesto, para o commit à mão;
+- **um deploy tomou a vez enquanto ele esperava:** o Actions o cancela, e nada mudou. Rode de novo o job do mesmo jeito.
+
+O commit do manifesto sai com o token do job, e por isso não inicia nenhum workflow: nem deploy, nem testes. O próximo push publica como sempre. Como esse commit não tem imagem na VPS, um `db:publish --build` com ele no `HEAD` pede `--sha` com o commit da imagem no ar.
+
+O envio é lento de propósito: no fim de um envio de 590 MB, o site parou por uns 10 segundos. O rsync tem limite de 8 MB/s, e ele e a conferência do SHA-256 na VPS só usam a CPU e o disco que sobram.
+
+O resumo dá as contagens antes e depois, a data de cada fonte, as que ficaram na última cópia, o tempo de cada etapa e o pico de memória e de disco. O log repete os números de cada conferência e as fontes na última cópia, já que o `gh` não lê o resumo. Uma execução parada fica vermelha e diz o motivo:
 
 - o schema do `master` ou do banco montado não é o do banco no ar: há uma publicação de banco pendente;
 - a integridade ou as chaves estrangeiras falham;
@@ -58,7 +80,7 @@ O resumo dá as contagens antes e depois, a data de cada fonte, as que ficaram n
 - os vetores de enredo não são os do dump fixado, ou mais que essa parte deles perdeu o filme;
 - falta um Filme acrescentado.
 
-O log é público. O motor e a instalação dele rodam em contêineres que não veem a chave da VPS, e do que eles dizem só sai o código do erro, porque a mensagem pode citar o filmes-dados. Para ver a mensagem, repita a etapa no PC. A conexão com a VPS é o SSH direto: o túnel tem um peer só, e a montagem seguraria os deploys.
+O log é público. O motor e a instalação dele rodam em contêineres que não veem a chave da VPS, e do que eles dizem só sai o código do erro, porque a mensagem pode citar o filmes-dados. Para ver a mensagem, repita a etapa no PC. O que um script da VPS escreve ao falhar também não sai, só o motivo que `vpsReason` reconhece; o log do app recusado fica na VPS, em `/opt/filmes/logs/app.log`. A conexão é o SSH direto, na porta de sempre: o túnel tem um peer só, e a montagem seguraria os deploys. O secret da porta não entra no workflow, porque o GitHub esconderia os dígitos dele em toda contagem.
 
 ## Votação compartilhada (#2232)
 

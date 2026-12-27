@@ -1,21 +1,45 @@
-# The weekly update of the Catálogo (spec #4075), for now only its dry run
-# (#4079): it updates the dumps, builds the database at the live image's
-# commit, checks it against the live one and writes a summary. It publishes
-# nothing. What it does is `frontend/scripts/weekly-catalog.ts`.
+# The weekly update of the Catálogo (spec #4075): every Monday before dawn in
+# Brasília, it updates the dumps, builds the database at the live image's
+# commit, checks it against the live one and, when every check passes, puts it
+# live and its manifest on `master`, without asking anyone (the Owner's
+# decision of 2026-12-27). By hand it is a dry run unless told otherwise:
+#   gh workflow run weekly-catalog.yml                    # dry run
+#   gh workflow run weekly-catalog.yml -f dry_run=false   # publishes
+#   gh workflow disable weekly-catalog.yml                # pauses it
 #
-# The repository is public, and so are its logs, artifacts and caches: the job
-# keeps no artifact and no cache, and prints nothing the engine or git said.
+# `build` takes half an hour out of the deploy's turn
+# (`frontend/scripts/weekly-catalog.ts`) and leaves the database on the VPS,
+# where nothing opens it. `publish` waits for its turn, swaps it, opens real
+# pages, goes back if one is slow, and only then commits the manifest
+# (`frontend/scripts/weekly-publish.ts`).
+#
+# That commit starts no workflow, since GitHub starts none for a push made with
+# a job's token, and none is needed: the image reads no manifest, and the next
+# push deploys as always.
+#
+# The repository is public, and so are its logs, artifacts and caches: no job
+# keeps an artifact or a cache, or prints what the engine, git or the app said.
 # It starts by hand or on a schedule, never from a pull request
 # (`frontend/scripts/weekly-catalog.test.ts`).
 #
 # It goes to the VPS by direct SSH: the tunnel has one peer, and a job in it
-# would hold every deploy for as long as the build takes.
+# would hold every deploy for as long as the build takes. The secret with the
+# SSH port is left out, and the scripts take the usual one: GitHub hides a
+# secret wherever its characters appear, which took digits out of the counts,
+# and drops a job's output that has them.
 name: Weekly catalog
 
 'on':
+  schedule:
+    # Mondays, 07:23 UTC, 04:23 in Brasília: after the night's export of
+    # filmes-dados (04:00), and off the hour, when GitHub delays the most.
+    - cron: '23 7 * * 1'
   workflow_dispatch:
-  # From the Nightly, for the runs before this file is on `master`.
-  workflow_call:
+    inputs:
+      dry_run:
+        description: Build and check only, publishing nothing
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -25,10 +49,11 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  dry-run:
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 180
+    outputs:
+      plan: ${{ steps.build.outputs.plan }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -42,12 +67,49 @@ jobs:
           node-version: 24
 
       - name: Update, build and check
+        id: build
         env:
+          PUBLISH: ${{ github.event_name == 'schedule' || !inputs.dry_run }}
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_USER: ${{ secrets.VPS_USER }}
-          VPS_PORT: ${{ secrets.VPS_PORT || '22' }}
           VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
           FILMES_DATA_REMOTE: ${{ secrets.FILMES_DATA_REMOTE }}
           FILMES_DATA_DEPLOY_KEY: ${{ secrets.FILMES_DATA_DEPLOY_KEY }}
           FILMES_TMDB_CHAVE: ${{ secrets.FILMES_TMDB_CHAVE }}
         run: node frontend/scripts/weekly-catalog.ts
+
+  publish:
+    needs: build
+    if: needs.build.outputs.plan != ''
+    runs-on: ubuntu-latest
+    # The deploy's turn: a code deploy waits for this, and this for it. `max`
+    # keeps this job from cancelling a deploy that waits. A deploy that comes
+    # while this one waits cancels it: nothing is lost, and running the failed
+    # job again publishes what the build left on the VPS.
+    concurrency:
+      group: deploy
+      cancel-in-progress: false
+      queue: max
+    timeout-minutes: 40
+    # The commit of the manifest.
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Swap, open real pages and land the manifest
+        env:
+          WEEKLY_PLAN: ${{ needs.build.outputs.plan }}
+          GH_TOKEN: ${{ github.token }}
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: node frontend/scripts/weekly-publish.ts

@@ -116,6 +116,24 @@ function store(
 }
 
 describe.skipIf(NO_BASH)('catalog:store', () => {
+  it('checks a file bigger than what it reads at a time, to its last byte', () => {
+    const vps = aVps()
+    const local = aMachine()
+    const big = 'a'.repeat(8 * 1024 ** 2 + 1)
+    const dumps = { 'embeddings.jsonl.gz': big }
+    pin(local, dumps)
+    store(['send'], vps, local)
+    const file = vps.stored(big, 'embeddings.jsonl.gz')
+    expect(vps.read(file)).toBe(big)
+
+    writeFileSync(file, `${big.slice(0, -1)}b`)
+    const runner = aMachine()
+    pin(runner, dumps, { files: false })
+    expect(() => store(['fetch'], vps, runner)).toThrow(
+      'The store does not have embeddings.jsonl.gz',
+    )
+  })
+
   it('sends the dumps a runner cannot download again, and brings them back to another catalog', () => {
     const vps = aVps()
     const local = aMachine()

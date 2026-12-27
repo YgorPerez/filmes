@@ -1,7 +1,8 @@
-// The weekly update's dry run (#4079) with a fake VPS, fake processes and no
-// network: what it runs, what it refuses and what it tells the public log.
+// The weekly update's build (#4079) with a fake VPS, fake processes and no
+// network: what it runs, what it refuses, what it tells the public log, and
+// what it leaves for the job that publishes (#4080).
 import { createHash } from 'node:crypto'
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { createRequire } from 'node:module'
 import { DatabaseSync } from 'node:sqlite'
@@ -93,6 +94,15 @@ type Asked = {
   fails?: string
   env?: Record<string, string>
   liveSha?: string
+  /** The upload of the database loses its connection. */
+  uploadFails?: boolean
+}
+
+/** What makes a run publish. */
+const PUBLISH = {
+  PUBLISH: 'true',
+  GITHUB_REF: 'refs/heads/master',
+  GITHUB_RUN_ID: '77',
 }
 
 /** Runs the dry run over a machine where all goes well but for `asked`. */
@@ -118,18 +128,34 @@ function dryRun(asked: Asked = {}) {
   const said: string[] = []
   const calls: { line: string; env: Record<string, string | undefined> }[] = []
 
+  const publishes = asked.env?.['PUBLISH'] === 'true'
+  /** What the VPS was asked to change, in order. */
+  const onVps: string[] = []
   const vps: Vps = {
     run(script) {
       if (asked.sshFails) throw new Error(asked.sshFails)
+      if (script.includes('/db/weekly-*')) onVps.push('drop')
+      if (script.includes('manifests/weekly-77') && script.includes('.new'))
+        onVps.push('store manifest')
+      if (script.includes('echo "incoming $BIGGER"'))
+        return `database weekly-77\nincoming 1\nfree ${1024 ** 4}\n${Object.values(
+          FILES,
+        )
+          .map((bytes) => `stored ${shaOf(bytes)}\n`)
+          .join('')}`
       if (script.includes('docker run'))
-        return asked.probe ?? `${liveSha} ${SCHEMA} 3 1 1\n`
+        return asked.probe ?? `${liveSha} v9 ${SCHEMA} 3 1 1\n`
       if (asked.noStore) return ''
       return Object.values(FILES)
         .map((bytes) => `stored ${shaOf(bytes)}\n`)
         .join('')
     },
     upload: () => expect.unreachable('nothing goes up'),
-    send: () => expect.unreachable('nothing goes up'),
+    send(_, to) {
+      expect(publishes).toBe(true)
+      onVps.push(`send ${to}`)
+      if (asked.uploadFails) throw new Error('rsync failed (exited with 12)')
+    },
     receive(_, to) {
       const name = Object.keys(FILES).find((file) => to.includes(file))!
       writeFileSync(to, FILES[name as keyof typeof FILES])
@@ -190,6 +216,7 @@ function dryRun(asked: Asked = {}) {
   }
 
   let summary = ''
+  const plans: object[] = []
   const passed = runWeekly({
     env: { ...SECRETS, GITHUB_TOKEN: 'github-token', ...asked.env },
     repo,
@@ -200,10 +227,12 @@ function dryRun(asked: Asked = {}) {
     summarize: (text) => {
       summary = text
     },
+    handOver: (plan) => plans.push(plan),
     peaks: () => ({ memory: 4 * 1024 ** 3, disk: 9 * 1024 ** 3 }),
   })
   const log = said.join('\n')
-  return { passed, log, summary, calls, all: `${log}\n${summary}` }
+  const all = `${log}\n${summary}`
+  return { passed, log, summary, calls, all, onVps, plans }
 }
 
 describe('the dry run', () => {
@@ -231,6 +260,17 @@ describe('the dry run', () => {
     )!
     const tree = worktree.line.split(' ').at(-2)!
     expect(built.line).toContain(`${tree}:/repo:ro`)
+  })
+
+  it('changes nothing on the VPS, leaves no plan, and says the numbers in the log too', () => {
+    const { log, onVps, plans } = dryRun()
+    expect(onVps).toEqual([])
+    expect(plans).toEqual([])
+    expect(log).toContain('Check, films: 3, and 3 live; 1% may go.')
+    expect(log).toContain('Check, Filmes acrescentados: 1 of 1.')
+    expect(log).toContain(
+      'wikidata-ids kept its copy of 2026-12-26: QLever: HTTP 429.',
+    )
   })
 
   it('installs one tree when the live commit is the one it runs from', () => {
@@ -270,6 +310,55 @@ describe('the dry run', () => {
       expect(line.includes(':/data:ro')).toBe(builds)
       expect(line.includes('--network none')).toBe(builds)
     }
+  })
+})
+
+describe('a run that publishes', () => {
+  it('sends the private files, then the database, and leaves the plan', () => {
+    const { passed, summary, onVps, plans } = dryRun({ env: PUBLISH })
+
+    expect(summary).toContain('the next job publishes it')
+    expect(passed).toBe(true)
+    expect(onVps).toEqual([
+      'drop',
+      'store manifest',
+      'send /opt/filmes/data/db/weekly-77.sqlite.part',
+    ])
+    expect(plans).toEqual([
+      { replaces: 'v9', schema: SCHEMA, manifest: expect.any(String) },
+    ])
+    const [{ manifest }] = plans as [{ manifest: string }]
+    expect(manifest).toContain('2027-01-01')
+  })
+
+  it('sends nothing that a check refused', () => {
+    const { passed, onVps, plans } = dryRun({
+      env: PUBLISH,
+      films: ['tt1', 'tt2'],
+    })
+    expect(passed).toBe(false)
+    expect(onVps).toEqual([])
+    expect(plans).toEqual([])
+  })
+
+  it('takes away a database that did not go up whole, and leaves no plan', () => {
+    const { passed, summary, onVps, plans } = dryRun({
+      env: PUBLISH,
+      uploadFails: true,
+    })
+    expect(passed).toBe(false)
+    expect(summary).toContain('Send the database: rsync failed')
+    expect(onVps.at(-1)).toBe('drop')
+    expect(plans).toEqual([])
+  })
+
+  it('stops before anything on a branch that is not master', () => {
+    const { passed, summary, calls } = dryRun({
+      env: { ...PUBLISH, GITHUB_REF: 'refs/heads/spec/1-x' },
+    })
+    expect(passed).toBe(false)
+    expect(summary).toContain('Only a run from master publishes')
+    expect(calls).toEqual([])
   })
 })
 
@@ -406,12 +495,13 @@ describe.skipIf(NO_BASH)('what is live on the VPS', () => {
     const file = join(vps.paths.data, 'db', 'v1.sqlite')
     writeFileSync(file, readFileSync(database))
 
-    const [sha, ...counts] = vps.vps.run(liveProbe(vps.paths)).trim().split(' ')
+    const [sha, ...rest] = vps.vps.run(liveProbe(vps.paths)).trim().split(' ')
 
     expect(sha).toBe('fixture')
-    expect(counts).toHaveLength(4)
-    expect(parseLiveProbe([LIVE_SHA, ...counts].join(' '))).toMatchObject({
+    expect(rest).toHaveLength(5)
+    expect(parseLiveProbe([LIVE_SHA, ...rest].join(' '))).toMatchObject({
       sha: LIVE_SHA,
+      database: 'v1',
       counts: { films: expect.any(Number) },
     })
   })
@@ -429,34 +519,51 @@ const { parse } = createRequire(join(ROOT, 'packages/engine/package.json'))(
 ) as { parse: (text: string, options: object) => Workflow }
 type Workflow = {
   on: Record<string, unknown>
-  jobs: Record<string, { uses?: string; if?: string; steps?: object[] }>
+  permissions?: object
+  concurrency?: { group: string }
+  jobs: Record<
+    string,
+    { if?: string; permissions?: object; concurrency?: object }
+  >
 }
 
 describe('the workflow', () => {
   const folder = resolve(ROOT, '.github/workflows')
   const read = (name: string) =>
     parse(readFileSync(join(folder, name), 'utf8'), { merge: true })
+  const own = read('weekly-catalog.yml')
 
-  it('starts by hand or on a schedule, never from a pull request or a push', () => {
-    const own = read('weekly-catalog.yml')
+  it('starts by hand or on a schedule, and no other workflow calls it', () => {
     expect(Object.keys(own.on).sort()).toEqual([
-      'workflow_call',
+      'schedule',
       'workflow_dispatch',
     ])
-    const callers = readdirSync(folder).filter((name) =>
-      Object.values(read(name).jobs).some(({ uses }) =>
-        uses?.endsWith('/weekly-catalog.yml'),
-      ),
-    )
-    for (const name of callers)
-      expect(Object.keys(read(name).on).sort()).toEqual([
-        'schedule',
-        'workflow_dispatch',
-      ])
+  })
+
+  it("publishes in the deploy's turn, without cancelling who waits for it, and builds out of it", () => {
+    expect(own.jobs['publish']!.concurrency).toEqual({
+      group: read('deploy.yml').concurrency!.group,
+      'cancel-in-progress': false,
+      queue: 'max',
+    })
+    expect(own.jobs['build']!.concurrency).toBeUndefined()
+    expect(own.concurrency!.group).toBe('weekly-catalog')
+  })
+
+  it('publishes only what the build handed over, and only that job writes to the repository', () => {
+    expect(own.jobs['publish']!.if).toBe("needs.build.outputs.plan != ''")
+    expect(own.jobs['publish']!.permissions).toEqual({ contents: 'write' })
+    expect(own.jobs['build']!.permissions).toBeUndefined()
+    expect(own.permissions).toEqual({ contents: 'read' })
+  })
+
+  it('never names the secret of the port, whose digits would vanish from every number', () => {
+    const text = readFileSync(join(folder, 'weekly-catalog.yml'), 'utf8')
+    expect(text).not.toContain('secrets.VPS_PORT')
   })
 
   it('keeps nothing in an artifact or a cache', () => {
-    const text = JSON.stringify(read('weekly-catalog.yml').jobs)
+    const text = JSON.stringify(own.jobs)
     expect(text).not.toMatch(/artifact|cache/)
   })
 })

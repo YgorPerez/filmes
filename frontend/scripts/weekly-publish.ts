@@ -1,0 +1,421 @@
+// The last job of the weekly update of the Catálogo (#4080, spec #4075). The
+// database `weekly-catalog.ts` built and checked is on the VPS, with the
+// private files, and nothing opens it. In the deploy's turn, this one:
+//
+//   checks that `master`, the live database and the site are as the build
+//   found them;
+//   swaps the live app onto the database, as `db:publish` does;
+//   opens real pages from outside, and goes back when one is slow or wrong;
+//   deletes the databases that are neither live nor the previous one;
+//   puts the manifest on `master`, alone in its commit.
+//
+// The Owner allowed that commit and this publication without asking anyone, on
+// 2026-12-27, for this workflow alone (AGENTS.md). GitHub starts no workflow
+// for a commit made with a job's own token, so it deploys nothing: the image
+// reads no manifest, and the next deploy finds a database of its schema.
+//
+// `.github/workflows/weekly-catalog.yml` runs it from the repository's root:
+//
+//   WEEKLY_PLAN=<the build's output> GH_TOKEN=… VPS_HOST=… VPS_SSH_KEY=… \
+//     node frontend/scripts/weekly-publish.ts
+//
+// Running the failed job again is safe: a database already live is not swapped
+// again, and a manifest already on `master` is not committed again.
+//
+// Runs on plain `node`, which reads TypeScript by itself: only syntax it
+// strips.
+
+import { createHash } from 'node:crypto'
+import { appendFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import {
+  APP,
+  databaseRetentionPlan,
+  databaseRollbackPlan,
+  databaseSwapPlan,
+  type Step,
+  type VpsPaths,
+  vpsPaths,
+} from './deploy-plan.ts'
+import { duration } from './stopwatch.ts'
+import { followThePlan, type Target, targetFrom, type Vps } from './vps.ts'
+import {
+  type Env,
+  fromRunner,
+  kindOf,
+  masterSchema,
+  must,
+  pendingRelease,
+  plainly,
+  spawnTool,
+  Stopped,
+  table,
+  type Tool,
+} from './weekly-catalog.ts'
+import {
+  dropUnusedScript,
+  forgetScript,
+  parsePointers,
+  planFrom,
+  type Pointers,
+  pointersScript,
+  settledPointersScript,
+  vpsReason,
+  weeklyVersion,
+} from './weekly-catalog-plan.ts'
+
+const MANIFEST = 'config/catalog-versions.json'
+
+// --- the site, from outside --------------------------------------------------
+
+/** Pages people open, each with something only the database puts in it.
+ * `/saude` alone answered 200 while a page took too long (2026-12-27). */
+const PAGES = [
+  ['/', /tt\d{7}/],
+  ['/filme/tt0111161', /tt0111161/],
+  ['/serie/tt0903747', /tt0903747/],
+  ['/nome/Q25191', /Christopher Nolan/],
+  ['/explorar?q=matrix', /tt0133093/],
+] as const
+
+/** The slowest a page may be, whole. Each takes under a second. */
+const PAGE_LIMIT_MS = 8_000
+
+/** The caches of a new app are cold: a page that fails gets 3 more chances,
+ * 15 s apart. */
+const ROUNDS = 4
+const BETWEEN_ROUNDS_MS = 15_000
+
+type Fetch = (url: string, init?: RequestInit) => Promise<Response>
+
+/** What is wrong with a page, or null. */
+async function pageProblem(fetch: Fetch, path: string, has: RegExp) {
+  try {
+    const page = await fetch(`https://${APP.host}${path}`, {
+      cache: 'no-store',
+      headers: { 'cache-control': 'no-cache' },
+      redirect: 'manual',
+      signal: AbortSignal.timeout(PAGE_LIMIT_MS),
+    })
+    const html = await page.text()
+    if (page.status !== 200) return `${path} answered ${page.status}`
+    return has.test(html) ? null : `${path} came without what it shows`
+  } catch (error) {
+    return error instanceof Error && error.name === 'TimeoutError'
+      ? `${path} took more than ${PAGE_LIMIT_MS / 1000} s`
+      : `${path} did not connect`
+  }
+}
+
+/** Opens the pages one by one, as many rounds as it takes for all of them to
+ * be right in the same one; the last problem, or null. */
+async function siteProblem({ fetch, wait, say }: Publish) {
+  let problem: string | null = null
+  for (let round = 1; round <= ROUNDS; round += 1) {
+    if (round > 1) await wait(BETWEEN_ROUNDS_MS)
+    problem = null
+    for (const [path, has] of PAGES) {
+      problem = await pageProblem(fetch, path, has)
+      if (problem) break
+    }
+    if (!problem) return null
+    say(`${problem} (${round} of ${ROUNDS}).`)
+  }
+  return problem
+}
+
+// --- the manifest on master --------------------------------------------------
+
+/** The name git gives to a file with this text. */
+const blobOf = (text: string) =>
+  createHash('sha1')
+    .update(`blob ${Buffer.byteLength(text)}\0`)
+    .update(text)
+    .digest('hex')
+
+const LANDING_TRIES = 5
+
+/** Commits the manifest on top of `master`, whatever else landed there. The
+ * API replaces the file only while it is still `before`, so nobody's manifest
+ * is lost. Returns why it did not land, or null. */
+async function landManifest(
+  { env, run, wait }: Publish,
+  {
+    manifest,
+    before,
+    message,
+  }: Record<'manifest' | 'before' | 'message', string>,
+): Promise<string | null> {
+  const file = `repos/${env.GITHUB_REPOSITORY}/contents/${MANIFEST}`
+  const gh = (...args: string[]) =>
+    run('gh', ['api', ...args], {
+      env: { PATH: env.PATH, HOME: env.HOME, GH_TOKEN: env.GH_TOKEN },
+    })
+  const wanted = blobOf(manifest)
+  let reason = ''
+  for (let attempt = 1; attempt <= LANDING_TRIES; attempt += 1) {
+    if (attempt > 1) await wait(5_000 * attempt)
+    const now = gh(`${file}?ref=master`, '--jq', '.sha')
+    const there = now.stdout.trim()
+    // An earlier try may have landed without its answer coming back.
+    if (now.status === 0 && there === wanted) return null
+    if (now.status === 0 && there !== before)
+      return 'master pins other dumps since the build.'
+    const put = gh(
+      '--method',
+      'PUT',
+      file,
+      ...['branch=master', `sha=${before}`, `message=${message}`].flatMap(
+        (field) => ['-f', field],
+      ),
+      '-f',
+      `content=${Buffer.from(manifest).toString('base64')}`,
+      '--silent',
+    )
+    if (put.status === 0) return null
+    const code = /HTTP (\d{3})/.exec(put.stderr)?.[1]
+    reason = code ? `GitHub answered ${code}.` : 'GitHub did not answer.'
+  }
+  return reason
+}
+
+// --- the run -----------------------------------------------------------------
+
+type Publish = {
+  env: Env
+  /** This checkout, of the commit the build started from. */
+  repo: string
+  connect: (target: Target) => Vps
+  run: Tool
+  fetch: Fetch
+  wait: (ms: number) => Promise<void>
+  say: (line: string) => void
+  summarize: (text: string) => void
+  paths?: VpsPaths
+}
+
+type Report = {
+  version?: string
+  /** What the site has now, in a sentence. */
+  now: string
+  phases: { name: string; ms: number }[]
+}
+
+function accessOf(env: Env) {
+  const target = targetFrom(env)
+  if (typeof target === 'string') throw new Stopped(target)
+  if (!env.GH_TOKEN || !env.GITHUB_REPOSITORY)
+    throw new Stopped('The token that commits the manifest is missing.')
+  if (env.GITHUB_REF !== 'refs/heads/master')
+    throw new Stopped('Only a run from master publishes.')
+  return target
+}
+
+/** Does what throws the words of a script on the VPS, and keeps the reason. */
+function fromVps<T>(does: () => T): T {
+  try {
+    return does()
+  } catch (error) {
+    throw new Stopped(vpsReason(error instanceof Error ? error.message : ''))
+  }
+}
+
+async function work(publish: Publish, report: Report) {
+  const { env, repo, connect, run, say, paths = vpsPaths() } = publish
+  const phase = async <T>(name: string, does: () => T | Promise<T>) => {
+    say(`${name}…`)
+    const start = performance.now()
+    try {
+      return await does()
+    } catch (error) {
+      if (error instanceof Stopped)
+        throw new Stopped(`${name}: ${error.message}`)
+      throw error
+    } finally {
+      const ms = performance.now() - start
+      report.phases.push({ name, ms })
+      say(`${name} took ${duration(ms)}.`)
+    }
+  }
+  const git = (...args: string[]) =>
+    must(
+      run('git', ['-C', repo, ...args], {
+        env: { PATH: env.PATH, HOME: env.HOME },
+      }),
+    ).stdout.trim()
+
+  const target = accessOf(env)
+  const plan = plainly(() => planFrom(env.WEEKLY_PLAN))
+  const version = plainly(() => weeklyVersion(env.GITHUB_RUN_ID))
+  report.version = version
+  const vps = connect(target)
+  const follow = (steps: Step[]) =>
+    fromVps(() => followThePlan({ steps, vps, say }))
+  const ask = (script: string): Pointers =>
+    plainly(() => parsePointers(fromVps(() => vps.run(script))))
+
+  const before = await phase("Look at master's schema and manifest", () => {
+    const schema = masterSchema(git)
+    if (schema !== plan.schema)
+      throw new Stopped(pendingRelease(schema, plan.schema))
+    const start = git('rev-parse', `HEAD:${MANIFEST}`)
+    const now = git('rev-parse', `FETCH_HEAD:${MANIFEST}`)
+    if (now !== start && now !== blobOf(plan.manifest))
+      throw new Stopped(
+        'master pins other dumps since the build: run the update again.',
+      )
+    return start
+  })
+  const found = await phase('Ask which database is live', () =>
+    ask(pointersScript()),
+  )
+  const alreadyLive = found.live === version
+  if (!alreadyLive) {
+    if (found.live !== plan.replaces)
+      throw new Stopped(
+        `The live database is ${found.live}, and this one was checked against ${plan.replaces}: run the update again.`,
+      )
+    await phase('Open the site before the swap', async () => {
+      const problem = await siteProblem(publish)
+      if (problem)
+        throw new Stopped(
+          `The site is not well, and nothing changed: ${problem}.`,
+        )
+    })
+    await phase('Swap the database', () => swap())
+  }
+  report.now = `The site has the database ${version}.`
+
+  await phase('Open real pages', async () => {
+    const problem = await siteProblem(publish)
+    if (problem) await goBack(problem)
+  })
+  await phase('Delete the older databases', () =>
+    follow(databaseRetentionPlan(paths)),
+  )
+  await phase('Put the manifest on master', async () => {
+    const { dumps } = JSON.parse(plan.manifest) as {
+      dumps: Record<string, { date: string }>
+    }
+    const problem = await landManifest(publish, {
+      manifest: plan.manifest,
+      before,
+      message: `Weekly catalog: pin the dumps of ${dumps['title.basics.tsv.gz']?.date ?? 'the week'}\n\nThe database ${version} is live with them.`,
+    })
+    if (!problem) return
+    // Its log is where the new manifest is, for a hand to commit it.
+    say(
+      `The manifest that did not land: ${JSON.stringify(JSON.parse(plan.manifest))}`,
+    )
+    throw new Stopped(
+      `${problem} The new database is live and stays, and master still pins the dumps of the one before. Run the failed job again.`,
+    )
+  })
+
+  /** The swap; when its connection falls the VPS goes on by itself, so what
+   * it says is live decides. */
+  function swap() {
+    try {
+      follow(databaseSwapPlan({ version, paths }))
+    } catch (error) {
+      report.now =
+        'Nobody knows which database the site has: the VPS did not say.'
+      const { live } = ask(settledPointersScript(paths))
+      if (live === version) {
+        say('The connection fell, and the swap ended well.')
+        return
+      }
+      report.now = `The site still has the database ${live}.`
+      drop(dropUnusedScript(paths))
+      throw error
+    }
+  }
+
+  /** The way back after a page that failed, which always throws. */
+  async function goBack(problem: string) {
+    if (alreadyLive && found.previous === '')
+      throw new Stopped(`${problem}, and there is no database to go back to.`)
+    const back = alreadyLive ? found.previous : found.live
+    say(`Going back to the database ${back}.`)
+    try {
+      follow(databaseRollbackPlan({ version: back, paths }))
+    } catch (error) {
+      const { live } = ask(settledPointersScript(paths))
+      if (live !== back) {
+        report.now = `The site has the database ${version}, and going back to ${back} failed: look at it now.`
+        throw new Stopped(
+          `${problem}, and going back failed: ${error instanceof Error ? error.message : ''}`,
+        )
+      }
+    }
+    report.now = `The site went back to the database ${back}.`
+    drop(
+      forgetScript(
+        { version, before: alreadyLive ? '' : found.previous },
+        paths,
+      ),
+    )
+    const still = await siteProblem(publish)
+    if (still) report.now += ` It is still not well: ${still}.`
+    throw new Stopped(`${problem}.`)
+  }
+
+  /** Cleaning up never hides why the run stopped. */
+  function drop(script: string) {
+    try {
+      const said = fromVps(() => vps.run(script)).trim()
+      if (said) say(said)
+    } catch (error) {
+      say(
+        `The database that failed stays on the VPS until the next run: ${error instanceof Error ? error.message : ''}`,
+      )
+    }
+  }
+}
+
+function reportOf({ now, phases }: Report, problem: string | null) {
+  return `${[
+    '## Weekly update of the Catálogo, the publication',
+    problem ? `The run stopped. ${problem}` : 'It is published.',
+    now,
+    table(
+      ['What', 'How long'],
+      phases.map(({ name, ms }) => [name, duration(ms)]),
+    ),
+  ].join('\n\n')}\n`
+}
+
+/** Publishes the database and lands the manifest, and writes the summary
+ * whatever happens; whether both went well. */
+export async function publishWeekly(publish: Publish): Promise<boolean> {
+  const report: Report = { now: 'Nothing was published.', phases: [] }
+  let problem: string | null = null
+  try {
+    await work(publish, report)
+  } catch (error) {
+    const where = report.phases.at(-1)?.name ?? 'Start'
+    problem =
+      error instanceof Stopped ? error.message : `${where}: ${kindOf(error)}`
+    publish.say(`Stopped. ${problem}`)
+  }
+  publish.say(report.now)
+  publish.summarize(reportOf(report, problem))
+  return problem === null
+}
+
+if (import.meta.main) {
+  const { GITHUB_STEP_SUMMARY } = process.env
+  if (!GITHUB_STEP_SUMMARY)
+    throw new Error('It runs on GitHub Actions (weekly-catalog.yml).')
+  const passed = await publishWeekly({
+    env: process.env,
+    repo: resolve(import.meta.dirname, '../..'),
+    connect: fromRunner,
+    run: spawnTool,
+    fetch,
+    wait: (ms) => new Promise((ready) => setTimeout(ready, ms)),
+    say: (line) => console.log(`[weekly] ${line}`),
+    summarize: (text) => appendFileSync(GITHUB_STEP_SUMMARY, text),
+  })
+  if (!passed) process.exitCode = 1
+}
