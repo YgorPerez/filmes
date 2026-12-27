@@ -1,12 +1,17 @@
 import { useState, type ReactNode } from 'react'
 import { personColors } from '@filmes/engine/person-colors'
 import type { FilmListJson, PublicProfile } from '@filmes/engine'
-import { LISTS_OPEN, PROFILE_WORDS } from '@filmes/finder/profile-words'
+import {
+  ASIDE_OPEN,
+  LISTS_OPEN,
+  PROFILE_WORDS,
+} from '@filmes/finder/profile-words'
 import { followerViewPath, myTastePath, publicStatsPath } from '#/content/paths'
 import { profilePath } from '#/content/moderation-form'
 import { HISTORY_PATH } from '#/content/history-paths'
 import { MY_LISTS } from '#/content/session-request'
 import type { ProfileFavorite } from '#/platform/favorites'
+import type { ProfileAside } from '#/platform/lists'
 import { MODERATION, targetSubject } from './account-labels'
 import { Avatar } from './ds/avatar'
 import { AppLink, Button } from './ds/button'
@@ -47,6 +52,7 @@ export function ProfileScreen({
   favorites,
   latest,
   lists,
+  aside,
 }: {
   profile: PublicProfile
   /** The Avatar she chose, which only she gets. */
@@ -71,6 +77,8 @@ export function ProfileScreen({
   latest?: ReactNode
   /** Her Listas (#596); none when she has none to show. */
   lists?: ReactNode
+  /** The séries she paused or left (#4190). */
+  aside?: ReactNode
 }) {
   const { counts } = profile
   return (
@@ -113,6 +121,7 @@ export function ProfileScreen({
     >
       {latest}
       {lists}
+      {aside}
       {lists === undefined && !counts.history && !counts.shows && (
         <p className="text-body-m text-fg-2">{PROFILE_WORDS.nothingYet}</p>
       )}
@@ -417,6 +426,50 @@ export function ProfileLists({
           onClick={() => setAll(true)}
         >
           {PROFILE_WORDS.allLists(lists.length)}
+        </Button>
+      )}
+    </section>
+  )
+}
+
+/** The séries she paused and the ones she left (#4190), the newest first; nothing of the one she has none of. */
+export function ProfileAsideShows({
+  aside,
+  own = false,
+}: {
+  aside: ProfileAside | undefined
+  own?: boolean
+}) {
+  if (!aside) return null
+  const { paused, left } = PROFILE_WORDS.aside
+  return (
+    <>
+      <AsideShows title={paused()} shows={aside.paused} />
+      <AsideShows title={left(own)} shows={aside.left} />
+    </>
+  )
+}
+
+function AsideShows({
+  title,
+  shows,
+}: {
+  title: string
+  shows: ProfileAside['paused']
+}) {
+  const [all, setAll] = useState(false)
+  if (shows.length === 0) return null
+  return (
+    <section aria-label={title} className="flex flex-col gap-group">
+      <h2 className="text-title-m">{title}</h2>
+      <FavoritePosters favorites={all ? shows : shows.slice(0, ASIDE_OPEN)} />
+      {!all && shows.length > ASIDE_OPEN && (
+        <Button
+          variant="secondary"
+          className="self-start"
+          onClick={() => setAll(true)}
+        >
+          {PROFILE_WORDS.aside.all(shows.length)}
         </Button>
       )}
     </section>

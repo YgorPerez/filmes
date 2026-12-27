@@ -65,6 +65,7 @@ export function useToWatch(fields: ToWatchFields) {
       films: read.flatMap((page) => page.films),
       total: read.at(-1)?.total ?? 0,
       next: read.at(-1)?.next ?? null,
+      ...(read.at(-1)?.aside && { aside: read.at(-1)?.aside }),
       ...(read[0]?.computing && { computing: true as const }),
     } satisfies ToWatchView,
     /** Takes `film` out of the pages read; the next ones go on from where

@@ -1,3 +1,5 @@
+import { stateOf, type StatedShow } from '../episodes/show-state-actions.ts'
+import { readShowStates } from '../episodes/show-states.ts'
 import {
   animeOf,
   titleKindOf,
@@ -62,7 +64,11 @@ import {
   type FilmDetails,
 } from './film-details.ts'
 import { belowFilmFloor, type ClassIndRating } from './credits.ts'
-import { orderedEpisodes, type EpisodeJson } from '../episodes/actions.ts'
+import {
+  episodeVisibility,
+  orderedEpisodes,
+  type EpisodeJson,
+} from '../episodes/actions.ts'
 import {
   type Evidence,
   contribution,
@@ -745,6 +751,9 @@ export interface FilmPageViewer {
   readonly lines: ReadonlyArray<FilmPageLine>
   /** Her place in a Série de TV (#529); null on a film. */
   readonly progress: ShowPageProgress | null
+  /** Her Pausado or Larguei of a Série de TV, and since when (#4190); null
+   * without one, and on a film. */
+  readonly showState: Pick<StatedShow, 'state' | 'date'> | null
 }
 
 /** The page of the same work under its other IMDb id. */
@@ -1041,8 +1050,13 @@ const viewerOf = (
     const prediction = (yield* predictRatings(round, person)).get(id)
     const ten = rating === undefined ? null : num(rating, 'nota') * 2
     const kind = round.candidates.get(id)?.kind
+    const mark =
+      kind === 'show'
+        ? stateOf(db.releases(), yield* readShowStates(person), id)
+        : undefined
     return {
       person,
+      showState: mark ? { state: mark.state, date: mark.date } : null,
       progress:
         kind === 'show' ? yield* showPageProgress(db, person, page) : null,
       rating:
@@ -1225,9 +1239,24 @@ const catalogPage = (
           synopsis !== null ||
           videos.trailer !== null ||
           tmdbCollection !== null
+        const kind = yield* titleKindPart(db, film)
+        const viewer =
+          request.viewer === undefined
+            ? null
+            : yield* viewerOf(db, round, request.viewer, film.id)
+        const visible =
+          film.kind === 'show' && viewer
+            ? yield* episodeVisibility(db, [film.id], viewer)
+            : undefined
         return {
           id: film.id,
-          ...(yield* titleKindPart(db, film)),
+          ...kind,
+          seasons: visible
+            ? kind.seasons.map((season) => ({
+                ...season,
+                episodes: season.episodes.map(visible),
+              }))
+            : kind.seasons,
           ...animeOf(film),
           title: header.title,
           originalTitle: header.originalTitle,
@@ -1248,9 +1277,15 @@ const catalogPage = (
           ...videos,
           attributions: fromTmdb ? [TMDB_ATTRIBUTION] : [],
           viewer:
-            request.viewer === undefined
-              ? null
-              : yield* viewerOf(db, round, request.viewer, film.id),
+            visible && viewer?.progress?.next
+              ? {
+                  ...viewer,
+                  progress: {
+                    ...viewer.progress,
+                    next: visible(viewer.progress.next),
+                  },
+                }
+              : viewer,
         }
       }),
     )

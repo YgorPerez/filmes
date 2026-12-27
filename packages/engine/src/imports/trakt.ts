@@ -537,6 +537,7 @@ const merged = (found: Row, rows: readonly TraktEpisodeRow[]) => {
     episode: text(found, 'id'),
     episodeLabel: labelOf(found),
     date: byTime[0]!.instant.slice(0, 10),
+    at: Date.parse(byTime[0]!.instant),
     rating,
   } satisfies ImportedEpisode
 }

@@ -9,11 +9,14 @@ import {
   progress as episodeProgress,
   sendEpisodesToTrakt,
   episodeCatalog,
+  episodeVisibility,
   orderedEpisodes,
   showEpisodes,
   type EpisodeJson,
+  type EpisodeViewer,
 } from '../episodes/actions.ts'
 import { mergeImportedEpisodes } from '../episodes/facts.ts'
+import { endShowStates, readShowStates } from '../episodes/show-states.ts'
 import * as crypto from 'node:crypto'
 import { Clock, Effect } from 'effect'
 import {
@@ -1084,10 +1087,15 @@ const unfinished = Effect.fnUntraced(function* (
   available?: Availability,
   finderHousehold?: string,
 ) {
-  const { shown } = yield* otherReleases
+  const { shown, same } = yield* otherReleases
+  // A show she paused or left keeps its place, and is not one to continue (#4190).
+  const stopped = yield* readShowStates(person.slug)
   // Saves are prepended: of two releases of a show (#3377), she continues the one she played last.
   const paused = (person.playbackPositions ?? []).filter(
-    (p) => (p.position > 0 || p.episode) && households.has(p.household),
+    (p) =>
+      (p.position > 0 || p.episode) &&
+      households.has(p.household) &&
+      !stopped.some((mark) => same(mark.show, p.film)),
   )
   const playing = new Map(
     paused.toReversed().map((p) => [shown(p.film), p.film]),
@@ -1108,6 +1116,9 @@ const unfinished = Effect.fnUntraced(function* (
       const byId = yield* yearAndRuntime(db, ids)
       const shows = positions.filter((p) => p.episode).map((p) => p.film)
       const read = yield* episodeCatalog(db, shows)
+      const visible = yield* episodeVisibility(db, shows, {
+        person: person.slug,
+      })
       return positions.flatMap<Unfinished>((p) => {
         const { film: id, household, position } = p
         const title = titles.get(id)
@@ -1134,7 +1145,7 @@ const unfinished = Effect.fnUntraced(function* (
             (!available || available(household, id, e.season!, e.number!, key)),
         )
         if (!episode?.code) return []
-        const item = { ...episode, code: episode.code }
+        const item = { ...visible(episode), code: episode.code }
         const kept = p.completed && keptProgress(p, episode.episode)
         return [{ ...card, ...kept, kind: 'show', episode: item }]
       })
@@ -1865,6 +1876,26 @@ function withEpisode(viewer: Person, point: Point) {
       : point,
   )
 }
+/** Playing an Episode ends her Pausado or Larguei of the series (#4190), unless she said it after she played, as an
+ * offline device may tell. */
+const endByPlaying = (
+  db: Connection,
+  person: string,
+  {
+    film,
+    episode,
+    position,
+    completed,
+    at,
+  }: Omit<Point, 'household' | 'revision'>,
+) =>
+  !episode || at === undefined || !(position > 0 || completed)
+    ? Effect.void
+    : endShowStates(
+        person,
+        (mark) => db.releases().same(mark.show, film) && at > mark.at,
+      )
+
 /** Where she stopped an Episode that is not the last she played. */
 const placeOf = (
   point: Point | undefined,
@@ -1958,9 +1989,12 @@ export const tvPosition = Effect.fnUntraced(function* (
     const at = yield* Clock.currentTimeMillis
     const progress = { episode, completed, checkpoint, at, duration }
     const point = { film, household: h.slug, position, ...progress }
-    for (const [i, viewer] of viewers.entries())
+    for (const [i, viewer] of viewers.entries()) {
       yield* savePerson(withEpisode(viewer, { ...point, revision: next[i] }))
-    const added = completed && (yield* recordEpisode(db, attendees, film, item))
+      yield* endByPlaying(db, viewer.slug, point)
+    }
+    const added =
+      completed && (yield* recordEpisode(db, attendees, film, item, at))
     const due = added ? { person: viewers[0], history: [added] } : undefined
     return { result: { film, position, revisions: next }, due }
   })
@@ -2022,7 +2056,8 @@ const recordEpisode = Effect.fnUntraced(function* (
   db: Connection,
   attendees: readonly string[],
   show: string,
-  item?: EpisodeJson,
+  item: EpisodeJson | undefined,
+  at: number | undefined,
   date?: string,
   rating: number | null = null,
 ) {
@@ -2034,7 +2069,9 @@ const recordEpisode = Effect.fnUntraced(function* (
   const line = { date, show, showLabel, episode, episodeLabel, rating }
   let added = false
   for (const person of attendees) {
-    const out = yield* mergeImportedEpisodes(db, person, source, [line])
+    const out = yield* mergeImportedEpisodes(db, person, source, [
+      { ...line, at },
+    ])
     if (out.added) added = true
   }
   return added ? { ...line, source, undated: false } : null
@@ -2054,7 +2091,8 @@ export const tvWatchedEpisode = Effect.fnUntraced(function* (
       const list = yield* orderedEpisodes(db, show)
       const item = list.find((e) => e.episode === episode)
       if (!item) return yield* invalid()
-      yield* recordEpisode(db, attendees, show, item)
+      const at = yield* Clock.currentTimeMillis
+      yield* recordEpisode(db, attendees, show, item, at)
       return { show, episode }
     }),
   )
@@ -2065,21 +2103,23 @@ export const tvEpisodes = Effect.fnUntraced(function* (
   person: string,
   show: string,
   season?: number,
+  reveal?: string,
 ) {
   const { members } = yield* paired(token)
   if (!includesAll(members, [person])) return yield* invalid()
   return yield* season === undefined
-    ? showEpisodes({ show })
-    : seasonPreviews(show, season)
+    ? showEpisodes({ show, viewer: { person } })
+    : seasonPreviews(show, season, { person, reveal })
 })
 
 export const seasonPreviews = Effect.fnUntraced(function* (
   show: string,
   season: number,
+  viewer?: EpisodeViewer,
 ) {
   // First the names, which the list then has.
   const { details, failure } = yield* seasonWithNames(show, season)
-  const catalog = yield* showEpisodes({ show })
+  const catalog = yield* showEpisodes({ show, viewer })
   const episodes = catalog.episodes.filter((item) => item.season === season)
   if (!episodes.length) return { ...catalog, episodes }
   const rows = yield* (yield* Sqlite).read((db) =>
@@ -2097,7 +2137,9 @@ export const seasonPreviews = Effect.fnUntraced(function* (
     /** Something of it did not come, and may at another try. */
     ...(failure && { sourceFailed: true }),
     episodes: episodes.map((item) => ({
-      ...(item.number === null ? undefined : details?.get(item.number)),
+      ...(item.hidden || item.number === null
+        ? undefined
+        : details?.get(item.number)),
       ...item,
       runtime: runtimes.get(item.episode) ?? null,
     })),
@@ -2235,6 +2277,7 @@ export const castTitles = Effect.fnUntraced(function* (
         JSON.stringify(ids),
       )
       const read = yield* episodeCatalog(db, ids)
+      const visible = yield* episodeVisibility(db, ids, { attendees })
       return rows.flatMap<CastEntry>((row) => {
         const film = text(row, 'id'),
           title = text(row, 'title')
@@ -2242,7 +2285,9 @@ export const castTitles = Effect.fnUntraced(function* (
         if (text(row, 'kind') === 'film')
           return codes.has('') ? [{ film, title }] : []
         return unambiguousEpisodes(read(film)).flatMap((item) =>
-          item.code && codes.has(item.code) ? [{ film, title, item }] : [],
+          item.code && codes.has(item.code)
+            ? [{ film, title, item: visible(item) }]
+            : [],
         )
       })
     }),
@@ -2301,11 +2346,21 @@ export const tvSync = Effect.fnUntraced(function* (
       const at = viewingTime(event, yield* Clock.currentTimeMillis)
       const next = reconcile(viewer, event, h.slug, at)
       const playbackEvents = [...events, id]
+      // Recording a viewing from the title page is a mark, not a play.
+      if (item && !event.manual)
+        yield* endByPlaying(db, person, {
+          film,
+          episode: item.episode,
+          position: event.position,
+          completed,
+          at,
+        })
       const { rating, playbackRatings } = rate(viewer, event, at)
       const updated = { ...next, playbackRatings, playbackEvents }
       let history
       if (completed) {
-        if (item) yield* recordEpisode(db, [person], film, item, day, rating)
+        if (item)
+          yield* recordEpisode(db, [person], film, item, at, day, rating)
         else {
           const label = yield* targetLabel(db, film)
           history = yield* viewing(

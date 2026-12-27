@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite'
 import { expect, test } from 'vite-plus/test'
-import { personVeto, similarTitles } from '../../src/index.ts'
+import { personVeto, setShowState, similarTitles } from '../../src/index.ts'
 import { useFixture } from '../fixture.ts'
 
 // The Parecidos of a title's page (#2978): the Parecido's own films, in its
@@ -47,6 +47,13 @@ test('a series has the series most like it, and never a film', async () => {
   db.close()
   const titles = await fixture.ok(similarTitles({ film: 'tt9050701' }))
   expect(titles).toMatchObject([{ id: 'tt9050702', kind: 'show' }])
+  // One she left is not offered to her here either (#4190).
+  const viewer = 'teo'
+  await fixture.ok(
+    setShowState({ person: viewer, show: 'tt9050702', state: 'left' }),
+  )
+  const hers = similarTitles({ film: 'tt9050701', viewer })
+  expect(await fixture.ok(hers)).toEqual([])
 })
 
 test('what she vetoed is not there, and it is for whoever did not', async () => {

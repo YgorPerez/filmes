@@ -20,6 +20,8 @@ import { titleCards } from './title-cards'
 const SITUATION = {
   comecados: 'started',
   'minha-lista': 'list',
+  pausadas: 'paused',
+  larguei: 'left',
 } as const satisfies Record<
   NonNullable<ToWatchFields['situacao']>,
   ToWatchRequest['situation']
@@ -80,12 +82,17 @@ export async function toWatchPage(
   const startedOf = new Map(
     titles.flatMap(({ id, started }) => (started ? [[id, started]] : [])),
   )
+  const stateOf = new Map(
+    titles.flatMap(({ id, state }) => (state ? [[id, state]] : [])),
+  )
   return {
     ...read,
     output: {
       ...page,
       films: cards.map((card) => {
         const started = startedOf.get(card.id)
+        const state = stateOf.get(card.id)
+        if (state) return { ...card, state }
         return started ? { ...card, ...started, started: true as const } : card
       }),
     },

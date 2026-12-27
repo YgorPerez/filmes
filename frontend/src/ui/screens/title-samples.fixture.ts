@@ -149,6 +149,7 @@ export const FILM_PAGE: FilmPage = {
       },
     ],
     progress: null,
+    showState: null,
   },
 }
 

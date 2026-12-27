@@ -1505,6 +1505,7 @@ export {
   unmarkEpisode,
   unmarkEpisodes,
   type EpisodeJson,
+  type EpisodeViewer,
   type FinishedShow,
   type MarkEpisodesInput,
   type MarkEpisodesResult,
@@ -1516,6 +1517,20 @@ export {
   type UnmarkEpisodesInput,
   type UnmarkEpisodesResult,
 } from './episodes/actions.ts'
+export { SHOW_STATES, type ShowState } from './episodes/show-states.ts'
+export {
+  setShowState,
+  showStates,
+  type SetShowStateInput,
+  type SetShowStateResult,
+  type ShowStatesResult,
+  type StatedShow,
+} from './episodes/show-state-actions.ts'
+export {
+  profileShowStates,
+  type ProfileShowStates,
+  type ProfileStatedShow,
+} from './social/profile-show-states.ts'
 export {
   canSee,
   isPublic,
