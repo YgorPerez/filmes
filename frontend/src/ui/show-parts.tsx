@@ -31,8 +31,8 @@ import { UndoMarked } from './stale-sessions'
 
 // The Partes of an anime (#4189), under a button beside its Temporadas: what the anime sites call each stretch of its
 // Episódios. A part opens on what she does with it: go to its Episódios, mark them all, give it a Nota. They come after
-// the page, since the map may ask TMDB, and a show with none, or whose parts did not come, has no button. The button
-// takes a place in the row that is there, so its coming moves nothing else.
+// the page, since the map may ask TMDB, and a show with none, or whose parts did not come, has no button. While an anime
+// of several Temporadas waits, which most often has parts, the button's place is kept so the cards under it stay.
 
 type Marked = Extract<ShowDone, { kind: 'marked' }>
 
@@ -51,8 +51,22 @@ type PartsProps = {
 
 export function ShowParts({ go, ...props }: PartsProps) {
   const { show, person } = props
-  const { data } = useQuery(showPartsQuery(show, person), usePageClient())
+  const { data, isPending } = useQuery(
+    showPartsQuery(show, person),
+    usePageClient(),
+  )
   const [open, setOpen] = useState(false)
+  if (isPending && props.seasons > 1)
+    return (
+      <Button
+        type="button"
+        variant="secondary"
+        className="invisible min-h-12 self-start"
+        disabled
+      >
+        {PART_WORDS.title}
+      </Button>
+    )
   if (!data || data.parts.length === 0) return null
   const close = () => setOpen(false)
   return (

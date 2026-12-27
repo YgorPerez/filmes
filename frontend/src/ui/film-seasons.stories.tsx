@@ -1,4 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { type ReactNode, useState } from 'react'
 import { expect, screen, waitFor, within } from 'storybook/test'
 import { dark } from './ds/theme-decorators'
 import { ShowSeasons } from './film-seasons'
@@ -243,11 +245,26 @@ export const LinkedEpisode: Story = {
 
 const PARTS = { name: 'Partes' }
 
+/** What the page read stays as the story gave it. */
+function Reads(Story: () => ReactNode) {
+  const [client] = useState(
+    () =>
+      new QueryClient({
+        defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+      }),
+  )
+  return (
+    <QueryClientProvider client={client}>
+      <Story />
+    </QueryClientProvider>
+  )
+}
+
 /** The parts of an anime with split cours (#4189): each says where it is and
  * how much of it she watched, and opens on what she does with it. */
 export const Parts: Story = {
   args: { page: ANIME_SHOW },
-  decorators: [withParts(ANIME_SHOW, SPLIT_COURS)],
+  decorators: [withParts(ANIME_SHOW, SPLIT_COURS), Reads],
   play: async ({ canvas, userEvent }) => {
     await expect(
       canvas.getByText('Nº 15 na série · 2020 · 24min'),
@@ -276,7 +293,7 @@ export const Parts: Story = {
 /** A part takes her to its first Episódio, in the middle of a Temporada. */
 export const GoesToAPart: Story = {
   args: { page: ANIME_SHOW },
-  decorators: [withParts(ANIME_SHOW, SPLIT_COURS)],
+  decorators: [withParts(ANIME_SHOW, SPLIT_COURS), Reads],
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole('button', PARTS))
     const sheet = within(await screen.findByRole('dialog', PARTS))
@@ -313,6 +330,7 @@ export const PartsOfOneSeason: Story = {
       { label: 'Parte 1', size: 220 },
       { label: 'Parte 2', size: 30 },
     ]),
+    Reads,
   ],
   play: async ({ canvas, userEvent }) => {
     await expect(canvas.queryByText(/na série/)).toBeNull()
@@ -335,7 +353,7 @@ export const PartsOfOneSeason: Story = {
 /** An anime with no parts reads as it did. */
 export const WithoutParts: Story = {
   args: { page: ONE_SEASON },
-  decorators: [withParts(ONE_SEASON, [])],
+  decorators: [withParts(ONE_SEASON, []), Reads],
   play: async ({ canvas }) => {
     await expect(canvas.queryByRole('button', PARTS)).toBeNull()
   },
