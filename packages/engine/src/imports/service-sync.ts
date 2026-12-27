@@ -222,6 +222,14 @@ export const titlesOf = (
 
 // Into her data
 
+// Use the same part and account precedence as ratings and show states.
+// Keep the underlying files for rollback and disconnection.
+const activeEntries = (
+  db: Connection,
+  service: ServiceId,
+  list: readonly PlacedEntry[],
+) => (service === 'simkl' ? [...byTitle(db, list).values()].flat() : list)
+
 /** The Episódios of her entries, each with its watch. */
 const episodesOf = (entries: Iterable<PlacedEntry>) =>
   new Map(
@@ -278,7 +286,7 @@ const takeEpisodes = Effect.fnUntraced(function* (
   const others = new Map<string, ServiceId>()
   for (const id of SERVICE_IDS)
     for (const episode of episodesOf(
-      yield* readServiceList(person.slug, id),
+      activeEntries(db, id, yield* readServiceList(person.slug, id)),
     ).keys())
       if (id === service || !others.has(episode)) others.set(episode, id)
   const history = yield* readHistory(person.slug)
@@ -436,8 +444,9 @@ export const bringEntries = Effect.fnUntraced(function* (
   if (via !== 'file' || service !== 'simkl')
     yield* reloadFacts(db, person, service)
 
-  const had = episodesOf(before)
-  const has = episodesOf(list)
+  const had = episodesOf(activeEntries(db, service, before))
+  const active = activeEntries(db, service, list)
+  const has = episodesOf(active)
   yield* takeEpisodes(
     db,
     person,
@@ -451,12 +460,14 @@ export const bringEntries = Effect.fnUntraced(function* (
     ),
   )
   if (changed.size) {
-    for (const entry of list)
-      if (entry.via !== via)
+    for (const entry of active)
+      if (service !== 'simkl' && entry.via !== via)
         for (const id of episodesOf([entry]).keys()) changed.delete(id)
     for (const other of SERVICE_IDS)
       if (other !== service)
-        for (const id of episodesOf(yield* readServiceList(slug, other)).keys())
+        for (const id of episodesOf(
+          activeEntries(db, other, yield* readServiceList(slug, other)),
+        ).keys())
           changed.delete(id)
     const history = yield* readHistory(slug)
     const corrected = history.map((line) => {

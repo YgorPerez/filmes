@@ -9,8 +9,10 @@ import { DataStore } from '../data/DataStore.ts'
 import {
   checkImportsQuota,
   isMapping,
+  isSequence,
   pyStrValue,
   type YamlMapping,
+  type YamlValue,
 } from '../data/yaml.ts'
 import { savePerson } from '../people/people.ts'
 import type { Person } from '../people/Person.ts'
@@ -104,23 +106,45 @@ export const storeImport = (
   Effect.gen(function* () {
     const sha = createHash('sha256').update(content).digest('hex')
     const records = recordsOf(person, kind)
+    // Classification may change between uploads. Identify the original
+    // bytes by digest while keeping only the filtered copy.
+    const raw =
+      unfiltered && unfiltered.content !== content
+        ? createHash('sha256').update(unfiltered.content).digest('hex')
+        : sha
+    const uploads = (record: YamlMapping) => {
+      const hashes = record.get('upload_sha256')
+      return isSequence(hashes) ? hashes : []
+    }
+    const originalRecord =
+      unfiltered && records.find((r) => uploads(r).includes(raw))
+    if (originalRecord)
+      return {
+        person,
+        file: pyStrValue(originalRecord.get('file') ?? null),
+        new: false,
+      }
     const same = records.find((record) => record.get('sha256') === sha)
     const prefix = `imports/${person.slug}/${kind}-`
     const file = `${prefix}${sha}.${extension}`
     // Earlier importers kept the upload verbatim. Replace its bytes and
     // digest in the original slot, keeping the date and resolution data.
-    if (unfiltered && unfiltered.content !== content) {
-      const raw = createHash('sha256').update(unfiltered.content).digest('hex')
+    if (unfiltered && raw !== sha) {
       const path = `${prefix}${raw}.${unfiltered.extension}`
       const legacy = records.find(
         (record) => record.get('sha256') === raw && record.get('file') === path,
       )
       if (legacy && legacy !== same) {
         const store = yield* DataStore
-        const clean = new Map(legacy).set('file', file).set('sha256', sha)
-        const imports = same
-          ? person.imports.filter((record) => record !== legacy)
-          : person.imports.map((record) => (record === legacy ? clean : record))
+        const target = same ?? legacy
+        const clean = new Map(target).set('upload_sha256', [
+          ...uploads(target),
+          raw,
+        ])
+        if (!same) clean.set('file', file).set('sha256', sha)
+        const imports = person.imports
+          .filter((record) => !same || record !== legacy)
+          .map((record) => (record === target ? clean : record))
         const updated = { ...person, imports }
         if (!same) yield* store.write(file, content)
         yield* savePerson(updated)
@@ -132,18 +156,29 @@ export const storeImport = (
         }
       }
     }
-    if (same !== undefined)
-      return { person, file: pyStrValue(same.get('file') ?? null), new: false }
+    if (same !== undefined) {
+      const stored = pyStrValue(same.get('file') ?? null)
+      if (raw === sha) return { person, file: stored, new: false }
+      // A ZIP and JSON upload may produce the same filtered copy.
+      const alias = new Map(same).set('upload_sha256', [...uploads(same), raw])
+      const imports = person.imports.map((record) =>
+        record === same ? alias : record,
+      )
+      const updated = { ...person, imports }
+      yield* savePerson(updated)
+      return { person: updated, file: stored, new: false }
+    }
     const { today } = yield* Run
     if (kind !== TRAKT_API_KIND) yield* checkImportsQuota(today, TRAKT_API_KIND)
     yield* (yield* DataStore).write(file, content)
-    const record: YamlMapping = new Map<string, string>([
+    const record = new Map<string, YamlValue>([
       ['kind', kind],
       ['file', file],
       ['date', today],
       ['original', original],
       ['sha256', sha],
     ])
+    if (raw !== sha) record.set('upload_sha256', [raw])
     const updated: Person = { ...person, imports: [...person.imports, record] }
     yield* savePerson(updated)
     return { person: updated, file, new: true }

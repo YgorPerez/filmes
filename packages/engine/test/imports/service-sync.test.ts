@@ -24,6 +24,7 @@ import {
   type Engine,
   type Outcome,
 } from '../../src/index.ts'
+import { zipOf } from './zip.ts'
 import { ROOT, useFixture } from '../fixture.ts'
 import { recordingsCopy } from '../sources/support.ts'
 import {
@@ -1296,4 +1297,120 @@ test('a mixed backup kept by the movie-only importer gains its episodes once', a
   expect(facts().ratings).toEqual([[HARBOR, 3, '2026-10-02']])
   await ok(run(removeBackup(newer.file)))
   expect(facts()).toEqual(upgraded)
+})
+
+test.each(['json', 'zip'])(
+  'a %s backup stays a duplicate when classification changes',
+  async (extension) => {
+    const { fixture, run, ok, tmdb, facts } = useSimkl()
+    const unknown = {
+      status: 'watching',
+      show: { title: 'Hidden name', ids: { simkl: 888, imdb: 'tt9999901' } },
+    }
+    const json = JSON.stringify({
+      shows: [
+        asBackup({
+          ...harbor,
+          rating: 6,
+          episodes: harbor.episodes!.slice(0, 1),
+        }),
+        unknown,
+      ],
+    })
+    const file = importSimkl({
+      person: 'teo',
+      original: 'SimklBackup.' + extension,
+      content:
+        extension === 'zip'
+          ? zipOf([['SimklBackup.json', json]])
+          : Buffer.from(json),
+      author: { name: 'Teo', email: 'teo@example.org' },
+    })
+    const offline = makeEngine(fixture.vars)
+    engines.push(offline)
+    const first = await ok(offline.run(file))
+    const other = importSimkl({
+      person: 'teo',
+      original: 'SimklBackup.' + (extension === 'zip' ? 'json' : 'zip'),
+      content:
+        extension === 'zip'
+          ? Buffer.from(json)
+          : zipOf([['SimklBackup.json', json]]),
+      author: { name: 'Teo', email: 'teo@example.org' },
+    })
+    expect(await ok(offline.run(other))).toMatchObject({
+      newFile: false,
+      file: first.file,
+    })
+    expect(fixture.docs.read(first.file)).not.toContain('Hidden name')
+    const newer = await ok(
+      run(upload({ shows: [asBackup({ ...harbor, rating: 10 })] })),
+    )
+    const before = facts()
+    tmdb('find-tt9999901-pt-BR', {
+      movie_results: [],
+      tv_results: [{ id: 1, adult: false }],
+    })
+    await ok(run(reloadData))
+    for (const op of [previewImport(file), file, other]) {
+      expect(await ok(run(op))).toMatchObject({
+        newFile: false,
+        file: first.file,
+        episodes: 0,
+      })
+      expect(facts()).toEqual(before)
+    }
+    expect(fixture.docs.list('imports/teo')).toHaveLength(2)
+    expect(fixture.docs.read(first.file)).not.toContain('Hidden name')
+    await ok(run(removeBackup(newer.file)))
+    expect(facts().episodes).toHaveLength(1)
+    expect(facts().ratings).toEqual([[HARBOR, 3, '2026-10-02']])
+  },
+)
+
+test.each(['file', 'account', 'local'])(
+  'a newer backup replaces the episode list across aliases (%s)',
+  async (mode) => {
+    const { run, ok, site, sync, forget, facts } = useSimkl()
+    if (mode === 'account') {
+      site.put(harbor)
+      await sync()
+    }
+    await ok(run(upload({ shows: [asBackup(harbor)] })))
+    if (mode === 'local')
+      await ok(
+        run(
+          markEpisodes({
+            person: 'teo',
+            show: HARBOR,
+            episodes: ['tt9050712'],
+            rating: 8,
+          }),
+        ),
+      )
+    const shorter = {
+      ...asBackup({ ...harbor, episodes: harbor.episodes!.slice(0, 1) }),
+      show: { ids: { imdb: HARBOR } },
+    }
+    const newer = await ok(run(upload({ shows: [shorter] })))
+    await ok(run(reloadData))
+    expect(facts().episodes).toHaveLength(mode === 'file' ? 1 : 2)
+    if (mode === 'account') await forget()
+    expect(facts().episodes).toHaveLength(mode === 'local' ? 2 : 1)
+    await ok(run(removeBackup(newer.file)))
+    expect(facts().episodes).toHaveLength(2)
+  },
+)
+
+test('a linked shorter episode list wins until disconnect', async () => {
+  const { site, sync, run, ok, facts, forget } = useSimkl()
+  site.put({ ...harbor, episodes: harbor.episodes!.slice(0, 1) })
+  await sync()
+  const file = upload({
+    shows: [{ ...asBackup(harbor), show: { ids: { imdb: HARBOR } } }],
+  })
+  expect(await ok(run(file))).toMatchObject({ episodes: 0 })
+  expect(facts().episodes).toHaveLength(1)
+  await forget()
+  expect(facts().episodes).toHaveLength(2)
 })
