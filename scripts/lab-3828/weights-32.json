@@ -1,0 +1,20 @@
+{
+  "p0": 0,
+  "p20": 0,
+  "p70": 0.5,
+  "p90": 0.63,
+  "seriesSeed": 0.7,
+  "seriesNode": 0.85,
+  "castSeed": 0.255,
+  "castNode": 0.3,
+  "nodeHalf": 1.5,
+  "supporting": 0.425,
+  "otherGenre": 0.5,
+  "neighbor": 1,
+  "liftFull": 1.2125,
+  "baseHalf": 0,
+  "taste": 1,
+  "ratersHalf": 4.29,
+  "spreadZero": 1.2,
+  "overlapHalf": 0
+}

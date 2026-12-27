@@ -1,5 +1,5 @@
 // The utility of today and the measured one, over the reasons `dumpReasons` wrote. #3828.
-import { readFileSync } from 'node:fs'
+import { closeSync, openSync, readFileSync, readSync, statSync } from 'node:fs'
 
 const TYPES = { Float64Array, Uint32Array, Uint16Array, Uint8Array }
 export const MULTIPLIER = [0.3, 0.6, 1]
@@ -7,14 +7,21 @@ const DECAY = 0.8
 const SAME_LINK = 0.25
 const TODAY_LINK = [1, 0.5, 1]
 
-export const load = (path) => {
+export const readBin = (path) => {
+  const { size } = statSync(`${path}.bin`)
+  const shared = new SharedArrayBuffer(size)
+  const fd = openSync(`${path}.bin`)
+  const STEP = 1 << 26
+  for (let at = 0; at < size;)
+    at += readSync(fd, new Uint8Array(shared, at, Math.min(STEP, size - at)))
+  closeSync(fd)
+  return shared
+}
+
+/** `mine` leaves the people it refuses out, by their index in the dump. */
+export const load = (path, buffer = readBin(path), mine = () => true) => {
   const { films, people, ...head } = JSON.parse(
     readFileSync(`${path}.json`, 'utf8'),
-  )
-  const bin = readFileSync(`${path}.bin`)
-  const buffer = bin.buffer.slice(
-    bin.byteOffset,
-    bin.byteOffset + bin.byteLength,
   )
   const ids = films.map(([id]) => id)
   // Ties go to the most voted, then to the id.
@@ -22,7 +29,14 @@ export const load = (path) => {
   ;[...films.keys()]
     .sort((a, b) => films[b][1] - films[a][1] || (ids[a] < ids[b] ? -1 : 1))
     .forEach((film, i) => (tie[film] = i))
-  return { ...head, ids, tie, people: people.map((p) => prepare(p, buffer)) }
+  return {
+    ...head,
+    ids,
+    tie,
+    people: people.flatMap((p, i) =>
+      mine(i) ? [{ index: i, ...prepare(p, buffer) }] : [],
+    ),
+  }
 }
 
 /** One person's columns, and her reasons grouped by film. */

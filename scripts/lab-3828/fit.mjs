@@ -1,44 +1,52 @@
 // node fit.mjs <dump> <out.json> [half]: one weight at a time, by the Lugar of the fit users, without TMDB. #3828.
 import { writeFileSync } from 'node:fs'
+import os from 'node:os'
 import {
   isMainThread,
   parentPort,
   Worker,
   workerData,
 } from 'node:worker_threads'
-import { change, load, measured, place, scoresOf, START } from './score.mjs'
+import { compile, fastPlace } from './fast.mjs'
+import { change, load, readBin, START } from './score.mjs'
 
-const THREADS = 4
+os.setPriority(os.constants.priority.PRIORITY_LOW)
+const THREADS = 8
 if (!isMainThread) {
-  const { path, part, half } = workerData
-  const data = load(path)
-  const mine = [...data.people.entries()].filter(
-    ([i, p]) =>
-      p.targets.length > 0 &&
+  const { path, part, half, buffer } = workerData
+  const data = load(
+    path,
+    buffer,
+    (i) =>
       (half === undefined || i % 2 === half) &&
-      i % THREADS === part,
+      Math.floor(i / 2) % THREADS === part,
   )
+  const mine = data.people
+    .filter((p) => p.targets.length > 0)
+    .map((p) => [p.index, compile(data, p)])
   parentPort.on('message', (w) => {
-    const by = measured(w, true)
-    parentPort.postMessage(
-      mine.map(([i, p]) => [i, place(data, p, scoresOf(p, by), p.bandNoTmdb)]),
-    )
+    parentPort.postMessage(mine.map(([i, c]) => [i, fastPlace(c, w)]))
   })
   parentPort.postMessage(mine.length)
 } else {
   const [, , path, out, halfText] = process.argv
   const half = halfText === undefined ? undefined : Number(halfText)
+  const buffer = readBin(path)
   const workers = Array.from(
     { length: THREADS },
     (_, part) =>
       new Worker(new URL(import.meta.url), {
-        workerData: { path, part, half },
+        workerData: { path, part, half, buffer },
       }),
   )
   const once = (w) =>
     new Promise((ok, no) => {
-      w.once('message', ok)
-      w.once('error', no)
+      const fail = (error) => no(error)
+      w.once('error', fail)
+      w.once('message', (value) => {
+        w.off('error', fail)
+        ok(value)
+      })
     })
   await Promise.all(workers.map(once))
   const score = async (w) => {
