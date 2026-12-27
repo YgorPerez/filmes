@@ -1,14 +1,8 @@
 // A panel of the TV's player on the phone's remote (#3765): the TV says its
 // rows (`remote-panels.ts`), and here is only how they look, as in the
 // phone's own player (`PlayerPanel.kt`).
-import { useRef, useState, type ComponentProps } from 'react'
-import {
-  Linking,
-  Pressable,
-  ScrollView,
-  View,
-  type GestureResponderEvent,
-} from 'react-native'
+import { useState, type ComponentProps } from 'react'
+import { Linking, Pressable, ScrollView, View } from 'react-native'
 import { asset } from './asset'
 import { RING } from './focus-ring'
 import { WATCH_HERE } from './from-tv'
@@ -26,6 +20,7 @@ import {
   type PanelSlider,
   type PanelStepper,
 } from './remote-panels'
+import { Slider } from './slider'
 import { TITLE_PAGE } from './title-page'
 import { Button } from './ui/button'
 import { Dialog, DialogContent } from './ui/dialog'
@@ -187,105 +182,26 @@ function Stepper({
   )
 }
 
-const between = (value: number, { min, max }: PanelSlider) =>
-  Math.min(max, Math.max(min, value))
-
-/** Where the finger is on the slider, from its press to its release. */
-function useSliderDrag(slider: PanelSlider, move: (to: number) => void) {
-  const width = useRef(0)
-  const press = useRef<{ x: number; pageX: number }>(undefined)
+/** The value goes to the TV once she lets go, and stays where she left it
+ * until the TV says its own. */
+function AskedSlider({ slider, take }: { slider: PanelSlider; take: Take }) {
   const [aimed, aim] = useState<{ of: PanelSlider; to: number }>()
-  function at({ nativeEvent: { pageX } }: GestureResponderEvent) {
-    if (!press.current || !width.current) return
-    const x = press.current.x + pageX - press.current.pageX
-    const { min, max, step } = slider
-    const steps = Math.round(((x / width.current) * (max - min)) / step)
-    return between(min + steps * step, slider)
-  }
-  function follow(event: GestureResponderEvent) {
-    const to = at(event)
-    if (to !== undefined) aim({ of: slider, to })
-  }
-  return {
-    // It stays where she left it until the TV says its own.
-    value: aimed?.of === slider ? aimed.to : slider.value,
-    track: {
-      onLayout: ({
-        nativeEvent,
-      }: {
-        nativeEvent: { layout: { width: number } }
-      }) => {
-        width.current = nativeEvent.layout.width
-      },
-      onStartShouldSetResponder: () => true,
-      // The list under it does not scroll with her finger.
-      onResponderTerminationRequest: () => false,
-      onResponderGrant: (event: GestureResponderEvent) => {
-        const { locationX: x, pageX } = event.nativeEvent
-        press.current = { x, pageX }
-        follow(event)
-      },
-      onResponderMove: follow,
-      onResponderRelease: (event: GestureResponderEvent) => {
-        const to = at(event)
-        press.current = undefined
-        if (to !== undefined && to !== slider.value) move(to)
-      },
-      onResponderTerminate: () => {
-        press.current = undefined
-        aim(undefined)
-      },
-    },
-  }
-}
-
-/** The value goes to the TV once she lets go. The screen reader moves it a
- * tenth at a time. */
-function Slider({ slider, take }: { slider: PanelSlider; take: Take }) {
-  const { row, name, min, max, step } = slider
-  const move = (value: number) => take(row, { value })
-  const { value, track } = useSliderDrag(slider, move)
-  const said = aimedWords(slider, value)
-  const stride = Math.max(step, Math.round((max - min) / 10 / step) * step)
-  const place = `${((value - min) / (max - min)) * 100}%` as const
+  const value = aimed?.of === slider ? aimed.to : slider.value
   return (
-    <View className="gap-1 py-1">
-      <Text>
-        {name} · {said}
-      </Text>
-      <View
-        accessible
-        accessibilityRole="adjustable"
-        accessibilityLabel={name}
-        accessibilityValue={{ text: said }}
-        accessibilityActions={[
-          { name: 'increment', label: 'Aumentar' },
-          { name: 'decrement', label: 'Diminuir' },
-        ]}
-        onAccessibilityAction={({ nativeEvent }) =>
-          move(
-            between(
-              value +
-                (nativeEvent.actionName === 'increment' ? stride : -stride),
-              slider,
-            ),
-          )
-        }
-        {...track}
-        className="h-control-lg justify-center"
-      >
-        <View className="pointer-events-none h-1.5 rounded-full bg-fg/30">
-          <View
-            className="h-full rounded-full bg-fg"
-            style={{ width: place }}
-          />
-          <View
-            className="absolute -top-[7px] -ml-2.5 size-5 rounded-full bg-fg"
-            style={{ left: place }}
-          />
-        </View>
-      </View>
-    </View>
+    <Slider
+      name={slider.name}
+      said={aimedWords(slider, value)}
+      value={value}
+      range={slider}
+      drag={{
+        follow: (to) => aim({ of: slider, to }),
+        settle(to) {
+          aim(to === undefined ? undefined : { of: slider, to })
+          if (to !== undefined && to !== slider.value)
+            take(slider.row, { value: to })
+        },
+      }}
+    />
   )
 }
 
@@ -377,7 +293,7 @@ function Section({
           </Text>
         </Pressable>
       )}
-      {slider && <Slider slider={slider} take={take} />}
+      {slider && <AskedSlider slider={slider} take={take} />}
       <Rows rows={under} take={take} />
       {stepper && <Stepper stepper={stepper} take={take} />}
     </View>

@@ -77,8 +77,6 @@ type Range = {
   min: number
   max: number
   step: number
-  /** The values of a player with a list in place of the slider. */
-  stops: readonly number[]
 }
 type Listed = {
   kind: 'colour' | 'list'
@@ -97,7 +95,6 @@ export const LOOK_CONTROLS: readonly LookControl[] = [
     min: 50,
     max: 200,
     step: 2.5,
-    stops: [75, 87.5, 100, 125, 150],
   },
   {
     kind: 'range',
@@ -106,7 +103,6 @@ export const LOOK_CONTROLS: readonly LookControl[] = [
     min: 5,
     max: 80,
     step: 1,
-    stops: [6, 22, 50, 80],
   },
   {
     kind: 'list',
@@ -133,7 +129,6 @@ export const LOOK_CONTROLS: readonly LookControl[] = [
     min: 25,
     max: 300,
     step: 5,
-    stops: [50, 100, 150, 200],
   },
   {
     kind: 'colour',
@@ -148,7 +143,6 @@ export const LOOK_CONTROLS: readonly LookControl[] = [
     min: 0,
     max: 100,
     step: 1,
-    stops: [0, 25, 50, 75, 100],
   },
   {
     kind: 'colour',
@@ -195,44 +189,6 @@ export const withRange = (
         : `${value}%`
       : value,
 })
-
-/** The choices of Personalizar for this look where each control is a list: a
- * value set elsewhere by a slider stands beside the ready ones. */
-export function appearanceChoices(look: SubtitleAppearance) {
-  return lookControls(look).map((control) => {
-    const { field, label: title } = control
-    const own =
-      control.kind === 'range'
-        ? rangeOf(look, control)
-        : { value: look[control.field], text: look[control.field] }
-    const value = String(own.value)
-    const ready: Options =
-      control.kind === 'range'
-        ? control.stops.map((stop) => [String(stop), percent(stop)])
-        : control.options
-    return {
-      field,
-      title,
-      value,
-      options: ready.some(([id]) => id === value)
-        ? ready
-        : [...ready, [value, own.text] as const],
-    }
-  })
-}
-
-/** The look after one choice of a list. */
-export const withChoice = (
-  look: SubtitleAppearance,
-  field: Field,
-  value: string,
-): SubtitleAppearance =>
-  field === 'subtitleScale' ||
-  field === 'subtitlePosition' ||
-  field === 'subtitleBackground' ||
-  field === 'subtitleEdgeWidth'
-    ? withRange(look, field, Number(value))
-    : { ...look, [field]: value }
 
 /** What Personalizar's sheet, dialog and page say (#3369). */
 export const CUSTOMIZE = {
@@ -373,6 +329,90 @@ export function vanishesIn(look: SubtitleAppearance) {
   ).flatMap(([name, scene]) =>
     contrast(text, behind(scene)) < 3 ? [name] : [],
   )
+}
+
+/** Says so beside the colours of a look `vanishesIn` finds. */
+export function lostWords(look: SubtitleAppearance) {
+  const scenes = vanishesIn(look)
+  return scenes.length
+    ? `Esta legenda pode sumir em cenas ${scenes.join(' e ')}.`
+    : undefined
+}
+
+/** A colour as the sliders of "Outra cor" move it (#3945): the hue in degrees,
+ * the other two in percent. */
+export type Tint = { hue: number; saturation: number; light: number }
+
+type TintControl = {
+  part: keyof Tint
+  label: string
+  unit: string
+  min: number
+  max: number
+  step: number
+}
+
+/** The sliders of "Outra cor", in order. The TV leaves the saturation out. */
+export const TINT_CONTROLS: readonly TintControl[] = [
+  { part: 'hue', label: 'Matiz', unit: '°', min: 0, max: 355, step: 5 },
+  {
+    part: 'saturation',
+    label: 'Saturação',
+    unit: '%',
+    min: 0,
+    max: 100,
+    step: 1,
+  },
+  { part: 'light', label: 'Brilho', unit: '%', min: 0, max: 100, step: 1 },
+]
+
+export function tintOf(colour: string): Tint {
+  const [r, g, b] = channels(colour) as [number, number, number]
+  const most = Math.max(r, g, b)
+  const span = most - Math.min(r, g, b)
+  const light = most - span / 2
+  if (span === 0) return { hue: 0, saturation: 0, light: light * 100 }
+  const sixth =
+    most === r
+      ? ((g - b) / span + 6) % 6
+      : most === g
+        ? (b - r) / span + 2
+        : (r - g) / span + 4
+  return {
+    hue: sixth * 60,
+    saturation: (span / (1 - Math.abs(2 * light - 1))) * 100,
+    light: light * 100,
+  }
+}
+
+export function colourOf({ hue, saturation, light }: Tint) {
+  const middle = light / 100
+  const reach = (saturation / 100) * Math.min(middle, 1 - middle)
+  return (
+    '#' +
+    [0, 8, 4]
+      .map((from) => {
+        const at = (from + hue / 30) % 12
+        const part = middle - reach * Math.max(-1, Math.min(at - 3, 9 - at, 1))
+        return Math.round(part * 255)
+          .toString(16)
+          .padStart(2, '0')
+      })
+      .join('')
+      .toUpperCase()
+  )
+}
+
+/** The colour after one slider moves. A grey has no hue to turn, nor has black
+ * or white: they take a full one. */
+export function withTint(tint: Tint, part: keyof Tint, value: number): Tint {
+  const moved = { ...tint, [part]: value }
+  if (part !== 'hue') return moved
+  return {
+    hue: value,
+    saturation: tint.saturation || 100,
+    light: tint.light > 0 && tint.light < 100 ? tint.light : 50,
+  }
 }
 
 const ASS_FONTS: Record<string, string> = {

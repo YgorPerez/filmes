@@ -33,9 +33,6 @@
     <color name="finder_swipe_dislike">#FFF59A3C</color>
     <color name="finder_on_swipe_dislike">#FF130C10</color>
     <color name="finder_subtitle_white">#FFFFFFFF</color>
-    <color name="finder_subtitle_yellow">#FFFFEB3B</color>
-    <color name="finder_subtitle_cyan">#FF4DD0E1</color>
-    <color name="finder_subtitle_green">#FF8BC34A</color>
     <color name="finder_subtitle_edge">#FF000000</color>
     <dimen name="finder_text_display">34sp</dimen>
     <dimen name="finder_text_title_l">26sp</dimen>

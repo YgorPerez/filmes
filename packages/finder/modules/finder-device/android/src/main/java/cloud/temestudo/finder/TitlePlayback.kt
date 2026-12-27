@@ -102,17 +102,20 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
         val captions = view.subtitleView ?: return
         val look = appearance
         val placement = placement()
-        val size = SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * look.scale
+        val size = SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * look.scale / 100
         if (styled) {
             captions.setApplyEmbeddedStyles(false)
             captions.setFractionalTextSize(minOf(size, placement.largest ?: size))
-            captions.setStyle(look.captionStyle(view.context.token(look.colorToken), view.context.token(R.color.finder_subtitle_edge)))
+            captions.setStyle(look.captionStyle())
         }
         captions.setBottomPaddingFraction(placement.bottomFraction)
         cues?.again()
     }
 
     internal fun placement() = appearance.placement(captionRoom.takeUnless { sample })
+
+    /** [cues] where the look puts them, with its outline. */
+    internal fun dress(cues: List<Cue>) = placement().place(cues).let { if (styled) appearance.outlined(it) else it }
 
     fun restore(position: Int, playing: Boolean = playWhenReady) {
         positionMs = position.toLong()
@@ -365,7 +368,7 @@ internal class PlacedCues(private val output: TextOutput, private val playback: 
     private fun send() {
         val current = playback()
         val cues = last.cues.ifEmpty { if (current?.sample == true) listOf(SAMPLE) else emptyList() }
-        val placed = current?.placement()?.place(cues) ?: cues
+        val placed = current?.dress(cues) ?: cues
         output.onCues(CueGroup(placed, last.presentationTimeUs))
     }
 

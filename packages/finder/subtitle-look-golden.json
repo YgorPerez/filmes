@@ -251,5 +251,60 @@
       },
       "scenes": []
     }
-  ]
+  ],
+  "tint": {
+    "about": "\"Outra cor\" of the app (#3945): the hue in degrees, the saturation and the brightness in percent. The TV has no slider of saturation.",
+    "ranges": {
+      "hue": { "min": 0, "max": 355, "step": 5 },
+      "saturation": { "min": 0, "max": 100, "step": 1 },
+      "light": { "min": 0, "max": 100, "step": 1 }
+    },
+    "colours": [
+      {
+        "colour": "#FFB52E",
+        "tint": { "hue": 39, "saturation": 100, "light": 59 }
+      },
+      {
+        "colour": "#0D2B52",
+        "tint": { "hue": 214, "saturation": 73, "light": 19 }
+      },
+      {
+        "colour": "#4DD0E1",
+        "tint": { "hue": 187, "saturation": 71, "light": 59 }
+      },
+      {
+        "colour": "#8BC34A",
+        "tint": { "hue": 88, "saturation": 50, "light": 53 }
+      },
+      {
+        "colour": "#FF00FF",
+        "tint": { "hue": 300, "saturation": 100, "light": 50 }
+      },
+      {
+        "colour": "#424242",
+        "tint": { "hue": 0, "saturation": 0, "light": 26 }
+      },
+      {
+        "colour": "#FFFFFF",
+        "tint": { "hue": 0, "saturation": 0, "light": 100 }
+      }
+    ],
+    "moves": [
+      { "from": "#FFB52E", "moves": [{ "hue": 210 }], "colour": "#2E97FF" },
+      { "from": "#FFB52E", "moves": [{ "light": 80 }], "colour": "#FFDB99" },
+      {
+        "from": "#FF5252",
+        "moves": [{ "saturation": 40 }],
+        "colour": "#CB8686"
+      },
+      { "from": "#424242", "moves": [{ "hue": 120 }], "colour": "#008400" },
+      { "from": "#000000", "moves": [{ "hue": 240 }], "colour": "#0000FF" },
+      { "from": "#FFFFFF", "moves": [{ "hue": 0 }], "colour": "#FF0000" },
+      {
+        "from": "#0D2B52",
+        "moves": [{ "light": 0 }, { "light": 50 }],
+        "colour": "#2373DC"
+      }
+    ]
+  }
 }

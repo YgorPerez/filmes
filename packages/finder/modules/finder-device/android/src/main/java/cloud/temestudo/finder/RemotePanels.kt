@@ -63,7 +63,7 @@ internal class RemotePanels(
 
     /** Another source plays: the pages about the one before give way to the first. */
     fun first() = open.values.forEach { now ->
-        if (now.name in OF_THE_SOURCE && now.pages.lastOrNull()?.title != APPEARANCE) now.pages.clear()
+        if (now.name in OF_THE_SOURCE && !changesTheLook(now.pages.lastOrNull()?.title)) now.pages.clear()
     }
 
     /** The player closes its panel, and so the ones of the phones. */
@@ -138,6 +138,7 @@ internal class RemotePanels(
                     ruler.move(ruler.range.first + steps * ruler.step)
                 }).put("name", ruler.name).put("min", ruler.range.first).put("max", ruler.range.last).put("step", ruler.step)
                     .put("value", ruler.value).put("said", ruler.said(ruler.value))
+                    .put("parts", ruler.parts.takeIf { it > 1 })
             }).put("under", rows(section.ruler?.under?.invoke().orEmpty()))
             .put("stepper", section.stepper?.let { stepper ->
                 JSONObject().put("row", number(stepper.less + stepper.more) { frame ->

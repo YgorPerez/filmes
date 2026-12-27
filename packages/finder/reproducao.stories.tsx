@@ -54,19 +54,26 @@ type Play = {
     findByText: (text: string) => Promise<HTMLElement>
   }
   canvasElement: HTMLElement
-  userEvent: { click: (element: Element) => Promise<void> }
+  userEvent: {
+    click: (element: Element) => Promise<void>
+    keyboard: (keys: string) => Promise<void>
+  }
 }
+
+/** What the Conta was asked to keep. */
+let saves: (typeof ANA.playback)[] = []
 
 /** The Conta that answers: it keeps each choice, after `wait` ms. */
 function account(wait = 0) {
   let kept = ANA
+  saves = []
   return async (command: Record<string, unknown>) => {
     await new Promise((done) => setTimeout(done, wait))
-    if (command.action === 'playback')
-      kept = {
-        ...ANA,
-        playback: command.profile as typeof ANA.playback,
-      }
+    if (command.action === 'playback') {
+      const playback = command.profile as typeof ANA.playback
+      saves.push(playback)
+      kept = { ...ANA, playback }
+    }
     // A new answer each time, as the server's.
     return { ...kept }
   }
@@ -227,9 +234,52 @@ const line = () => {
 
 const YELLOW = 'rgb(255, 235, 59)'
 
-/** Personalizar (#3369): the line changes before the Conta answers, the
- * choices scroll under the preview, and closing keeps the last of two choices
- * made while the first was on its way. */
+const settled = (ms = 0) => new Promise((done) => setTimeout(done, ms))
+
+/** Moves a slider to the right: by the finger, or by `presses` of the arrow. */
+async function slide(
+  { userEvent }: Play,
+  television: boolean,
+  name: string,
+  presses: number,
+) {
+  const slider = choice(name) as HTMLElement
+  slider.scrollIntoView({ block: 'center' })
+  if (television) {
+    slider.focus()
+    await settled()
+    await userEvent.keyboard('{ArrowRight}'.repeat(presses - 1))
+    await settled()
+    const before = customize()!.textContent
+    // Held, and let go as soon as it counts as held.
+    const key = { key: 'ArrowRight', bubbles: true }
+    slider.dispatchEvent(new KeyboardEvent('keydown', { ...key, repeat: true }))
+    slider.dispatchEvent(new KeyboardEvent('keyup', key))
+    await settled()
+    expect('a held arrow to move at once', customize()!.textContent !== before)
+  } else {
+    const { left, top, width } = slider.getBoundingClientRect()
+    const finger = (type: string, part: number) =>
+      slider.dispatchEvent(
+        new MouseEvent(type, {
+          bubbles: true,
+          buttons: type === 'mouseup' ? 0 : 1,
+          clientX: left + width * part,
+          clientY: top + 1,
+        }),
+      )
+    finger('mousedown', 0.5)
+    finger('mousemove', 0.7)
+    await settled()
+    finger('mousemove', 0.8)
+    finger('mouseup', 0.8)
+  }
+  await settled()
+}
+
+/** Personalizar (#3369, #3945): the line changes with the slider and the
+ * colour before the Conta answers, the choices scroll under the preview, one
+ * save says where a slider stopped, and closing keeps it all. */
 const customized = (television: boolean) => {
   const reproducao = page('playback', television, 300)
   return {
@@ -239,13 +289,25 @@ const customized = (television: boolean) => {
       await reproducao.play(play)
       await userEvent.click(canvas.getByText('Personalizar'))
       const medium = Number.parseFloat(line().fontSize)
-      await userEvent.click(choice('Tamanho, 150%'))
+      await slide(play, television, 'Tamanho', 20)
       expect('a larger line', Number.parseFloat(line().fontSize) > medium * 1.4)
       await userEvent.click(choice('Cor do texto, Amarela'))
       expect('a yellow line', line().color === YELLOW)
+      const before = saves.length
+      await userEvent.click(choice('Cor do texto, Outra cor'))
+      expect(
+        'saturation on the phone alone',
+        !customize()!.querySelector(
+          '[aria-label="Cor do texto, saturação"]',
+        ) === television,
+      )
+      await slide(play, television, 'Cor do texto, matiz', 10)
+      const mixed = line().color
+      expect('a line in another colour', mixed !== YELLOW)
+      expect('no save on the way', saves.length === before)
       const picture = customize()!.querySelector('[role=img]')!
       const { top } = picture.getBoundingClientRect()
-      const last = choice('Cor da borda, Branca')
+      const last = choice('Opacidade do fundo')
       last.scrollIntoView({ block: 'end' })
       expect(
         'the preview in place',
@@ -257,9 +319,15 @@ const customized = (television: boolean) => {
           picture.getBoundingClientRect().bottom &&
           last.getBoundingClientRect().bottom <= window.innerHeight,
       )
-      // Both saves have answered.
-      await new Promise((done) => setTimeout(done, 900))
-      expect('the yellow line kept', line().color === YELLOW)
+      // It rested, and every save has answered.
+      await settled(1300)
+      expect('one save of the slider', saves.length === before + 1)
+      const kept = saves.at(-1)!
+      expect(
+        'no name of an app from before',
+        !('subtitleSize' in kept || 'subtitleStyle' in kept),
+      )
+      expect('the mixed colour kept', line().color === mixed)
       const close = television ? 'Voltar para Reprodução' : undefined
       await userEvent.click(
         close

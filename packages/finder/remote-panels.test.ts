@@ -162,6 +162,7 @@ void test('a press is one step, and a held one a second of delay in each second'
 void test('a slider says the value she aims at in the words of the TV', () => {
   assert.equal(aimedWords({ value: 8, said: '8%' }, 42), '42%')
   assert.equal(aimedWords({ value: 100, said: 'Som em 100%' }, 0), 'Som em 0%')
+  assert.equal(aimedWords({ value: 875, said: '87,5%', parts: 10 }, 900), '90%')
 })
 
 void test('a row is said as the TV says it', () => {

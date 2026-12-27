@@ -1,10 +1,9 @@
 import { useId } from 'react'
 import {
   CUSTOMIZE,
+  lostWords,
   lookControls,
   rangeOf,
-  vanishesIn,
-  withChoice,
   withRange,
   type LookControl,
   type SubtitleAppearance,
@@ -74,7 +73,7 @@ function Listed({
             name={name}
             value={id}
             checked={id === value}
-            onChange={() => change(withChoice(look, field, id))}
+            onChange={() => change({ ...look, [field]: id })}
           >
             {control.kind === 'colour' ? (
               <span className="flex items-center gap-2">
@@ -94,13 +93,10 @@ function Listed({
               aria-label={`${label}, ${CUSTOMIZE.colour}`}
               className="h-11 w-20 cursor-pointer"
               onChange={(event) =>
-                change(
-                  withChoice(
-                    look,
-                    field,
-                    event.currentTarget.value.toUpperCase(),
-                  ),
-                )
+                change({
+                  ...look,
+                  [field]: event.currentTarget.value.toUpperCase(),
+                })
               }
             />
             {CUSTOMIZE.colour}
@@ -115,12 +111,12 @@ function Listed({
 /** Every control of a look of her own, open: a closed list would cover the
  * line it changes. */
 export function LookControls({ look, change }: Look) {
-  const lost = vanishesIn(look)
+  const lost = lostWords(look)
   return (
     <>
-      {lost.length > 0 && (
+      {lost && (
         <p role="status" className="text-body-m">
-          Esta legenda pode sumir em cenas {lost.join(' e ')}.
+          {lost}
         </p>
       )}
       {lookControls(look).map((control) =>
