@@ -1,3 +1,4 @@
+import { Effect } from 'effect'
 import { watch } from '../../../packages/engine/test/social/watch.ts'
 import { consentingAccounts } from '../../test/consent'
 import {
@@ -47,6 +48,7 @@ import {
   listGet,
   type RunOptions,
   readSession,
+  writeSession,
   parseYaml,
   yamlToJson,
   type SatisfactionNow,
@@ -132,7 +134,10 @@ import {
   guestJoinInput,
   joinCodeInput,
 } from '#/content/session-link'
-import { tasteWeights } from '../../../packages/engine/test/recommendation/support'
+import {
+  loveHelena,
+  tasteWeights,
+} from '../../../packages/engine/test/recommendation/support'
 import {
   pairwiseWaiting,
   filmSheets,
@@ -2041,6 +2046,7 @@ describe('session-link', () => {
 
   test('Hoje é este on the link says where to watch it, as its card does (#482)', async () => {
     const fixture = SessionLinkuseFixture()
+    await loveHelena(fixture)
     const engine = makeEngine({
       ...fixture.vars,
       FILMES_TMDB_CHAVE: 'x',
@@ -2446,6 +2452,100 @@ describe('session-votes', () => {
       owner.sheets.get(film.id)?.predictedRatings.map((p) => p.person),
     ).toEqual(['bruno'])
   })
+
+  /** Puts these lines under each Presente of every film, and nothing else. */
+  const withBody = (
+    fixture: ReturnType<typeof SessionVotesuseFixture>,
+    session: string,
+    lines: Readonly<Record<'Bruno' | 'Iara', readonly string[]>>,
+  ) =>
+    fixture.ok(
+      Effect.gen(function* () {
+        const { frontmatter, body } = yield* readSession(session)
+        const out = body
+          .split('\n')
+          .filter((line) => !line.startsWith('     - '))
+          .flatMap((line) => {
+            const name = line.replace('   - ', '')
+            return name === 'Bruno' || name === 'Iara'
+              ? [line, ...lines[name].map((said) => `     - ${said}`)]
+              : [line]
+          })
+        yield* writeSession(session, frontmatter, out.join('\n'))
+      }),
+    )
+
+  const evidence = (text: string) =>
+    `Evidência: ${text} · Fonte: MovieLens ml-32m, 2023-10-13 · Força: forte · Tipo: review`
+  const reason = (text: string, at: number) =>
+    `Motivo: ${text} · Evidências: ${at} · Peso: 0.5`
+  const SHARED =
+    'deu 10 de 10 a Cais (2010); das 50 pessoas que deram 8 ou mais a ele, 30% fizeram o mesmo com este'
+  // 9,7, 2,6 and 97% are Bruno's alone, and 4,3 and 41% Iara's.
+  const BRUNO = [
+    'deu 9,7 de 10 a Cais 2 (2018); das 97 pessoas que deram 8 ou mais a ele, 97% fizeram o mesmo com este',
+    'deu nota a 26 filmes com Nina Sol: média 9,7, 2,6 acima da própria média',
+  ] as const
+  const IARA =
+    'deu nota a 2 filmes com Nina Sol: média 4,3, 4,1 abaixo da própria média'
+  const HIS_NUMBERS = /9,7|97%|97 pessoas|2,6|26 filmes/u
+
+  test.each([
+    [
+      'with the reasons',
+      {
+        Bruno: [
+          evidence(SHARED),
+          evidence(BRUNO[0]),
+          reason(SHARED, 1),
+          reason(BRUNO[1], 2),
+        ],
+        Iara: [evidence(SHARED), reason(SHARED, 1), reason(IARA, 1)],
+      },
+    ],
+    [
+      'saved before them',
+      {
+        Bruno: [evidence(BRUNO[0]), evidence(SHARED)],
+        Iara: [evidence(SHARED)],
+      },
+    ],
+    [
+      'saved before them, on a line two Presentes share',
+      { Bruno: [evidence(SHARED)], Iara: [evidence(SHARED)] },
+    ],
+  ])(
+    'the Link gives a Presente no number from another’s Notas, in a Session %s (#3826)',
+    async (_, lines) => {
+      const fixture = SessionVotesuseFixture()
+      const { engine, session, deck, read } = await linkedSession(fixture)
+      await withBody(fixture, session, lines)
+
+      const hers = await deck('iara')
+      const all = JSON.stringify([
+        hers?.films.map((f) => [f.sheet?.reasons, f.sheet?.lines]),
+        hers?.people,
+        await read('iara'),
+      ])
+
+      expect(hers?.films.length).toBeGreaterThan(0)
+      for (const { sheet } of hers?.films ?? []) {
+        // What she reads is there, and is hers alone.
+        expect(sheet?.lines.map((l) => l.people)).toEqual([['iara']])
+        expect(sheet?.reasons?.map((r) => r.person) ?? ['iara']).toEqual([
+          'iara',
+        ])
+      }
+      expect(all).not.toMatch(HIS_NUMBERS)
+      expect(all).not.toMatch(/"strength"/u)
+
+      // The same Session does have his, for the Dono.
+      const dono = await filmSheets(engine, session, 'all')
+      const his = JSON.stringify([...dono.sheets.values()])
+      expect(HIS_NUMBERS.test(his)).toBe(lines.Bruno.length > 1)
+      expect([...dono.sheets.values()][0]?.lines[0]?.people).toContain('bruno')
+    },
+  )
 
   test('the Dono who opens the deck by her login sees everyone’s Evidence and Nota prevista, as on the Cartaz', async () => {
     const { engine, session, deck } = await linkedSession(

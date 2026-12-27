@@ -1,63 +1,50 @@
 package cloud.temestudo.finder
 
-import cloud.temestudo.finder.device.R
-
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.TextPaint
+import android.text.style.CharacterStyle
+import androidx.media3.common.text.LanguageFeatureSpan
 import androidx.media3.common.text.Cue
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.SubtitleView
 import org.json.JSONObject
 
 /**
- * The Aparência da legenda (#2045, #2057): how a subtitle looks, saved in the Perfil de reprodução
- * and the same on the web, the phone and the TV. A port of packages/finder/subtitle-appearance.ts;
- * the values are the engine's `SubtitleAppearance`.
+ * The Aparência da legenda (#2045, #3945): how a subtitle looks, saved in the Perfil de reprodução and the same on the
+ * web, the phone and the TV. A port of packages/finder/subtitle-appearance.ts, whose examples are in
+ * subtitle-look-golden.json; the values are the engine's `SubtitleAppearance`.
  */
 data class SubtitleAppearance(
-    val size: String = "medium",
-    val color: String = "white",
+    /** The letters, in percent of the standard size. */
+    val scale: Float = 100f,
+    val color: String = SubtitleColors.ORANGE,
     val edge: String = "outline",
+    /** The outline's width, in percent of the standard one. */
+    val edgeWidth: Int = 100,
+    val edgeColor: String = SubtitleColors.BLACK,
     /** The box behind the text: its opacity, 0 to 100. */
     val background: Int = 0,
+    val backgroundColor: String = SubtitleColors.BLACK,
     val font: String = "sans",
     val position: String = "bottom"
 ) {
     /** The preset that looks like this; none for a Personalizada one. */
     internal val preset get() = SUBTITLE_PRESETS.firstOrNull { it.values == this }
 
-    /** The text size against Média. */
-    val scale get() = SCALES[size] ?: 1f
+    /** What the profile keeps. The two names an app from before reads stay out: they would undo a slider (#3944). */
+    internal fun fields(): JSONObject = JSONObject().put("subtitleScale", scale.toDouble()).put("subtitleColor", color)
+        .put("subtitleEdge", edge).put("subtitleEdgeWidth", edgeWidth).put("subtitleEdgeColor", edgeColor)
+        .put("subtitleBackground", background).put("subtitleBackgroundColor", backgroundColor)
+        .put("subtitleFont", font).put("subtitlePosition", position)
 
-    internal fun fields() = JSONObject().also { item ->
-        for ((field, _, _) in APPEARANCE_CHOICES)
-            item.put(field, if (field == "subtitleBackground") background else value(field))
-    }
-
-    /** The value of the Personalizar [field] (`subtitleSize`...), as the profile writes it. */
-    fun value(field: String) = when (field) {
-        "subtitleSize" -> size
-        "subtitleStyle" -> color
-        "subtitleEdge" -> edge
-        "subtitleBackground" -> background.toString()
-        "subtitleFont" -> font
-        else -> position
-    }
-
-    fun with(field: String, value: String) = when (field) {
-        "subtitleSize" -> copy(size = value)
-        "subtitleStyle" -> copy(color = value)
-        "subtitleEdge" -> copy(edge = value)
-        "subtitleBackground" -> copy(background = value.toIntOrNull() ?: background)
-        "subtitleFont" -> copy(font = value)
-        else -> copy(position = value)
-    }
-
-    /** Media3's style for these cues: the colour, the box in the edge colour, the edge and the font. */
-    fun captionStyle(text: Int, edgeColor: Int) = CaptionStyleCompat(
-        text,
-        edgeColor.seenThrough(background / 100f),
+    /** Media3's style for these cues: the colours, the box, the edge and the font. */
+    fun captionStyle() = CaptionStyleCompat(
+        SubtitleColors.ink(color),
+        SubtitleColors.ink(backgroundColor).seenThrough(background / 100f),
         Color.TRANSPARENT,
         when (edge) {
             "none" -> CaptionStyleCompat.EDGE_TYPE_NONE
@@ -65,16 +52,16 @@ data class SubtitleAppearance(
             "raised" -> CaptionStyleCompat.EDGE_TYPE_RAISED
             else -> CaptionStyleCompat.EDGE_TYPE_OUTLINE
         },
-        edgeColor,
+        SubtitleColors.ink(edgeColor),
         typeface
     )
 
-    /** The `finder_subtitle_*` colour of the text (DESIGN.md: the same over the video in any theme). */
-    val colorToken get() = when (color) {
-        "yellow" -> R.color.finder_subtitle_yellow
-        "cyan" -> R.color.finder_subtitle_cyan
-        "green" -> R.color.finder_subtitle_green
-        else -> R.color.finder_subtitle_white
+    /** [cues] with the outline as wide as she chose: Media3's own is 2 dp whatever the letters. */
+    internal fun outlined(cues: List<Cue>): List<Cue> = if (edge != "outline") cues else cues.map { cue ->
+        val text = cue.text ?: return@map cue
+        cue.buildUpon().setText(SpannableString(text).apply {
+            setSpan(OutlineSpan(OUTLINE_EM * edgeWidth / 100), 0, length, Spanned.SPAN_INCLUSIVE_EXCLUSIVE)
+        }).build()
     }
 
     /**
@@ -85,7 +72,7 @@ data class SubtitleAppearance(
     fun placement(room: CaptionRoom? = null): CuePlacement {
         if (position == "top") return CuePlacement(SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION, maxOf(0.06f, room?.top ?: 0f))
         // No higher than three lines fit (#3419): Media3 lets the first ones out of the picture.
-        val base = minOf(height / 100f, 1 - EDGE - lines(3) * SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * scale)
+        val base = minOf(height / 100f, 1 - EDGE - lines(3) * SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * scale / 100)
         if (room == null) return CuePlacement(base, null)
         val bottom = maxOf(if (room.ceiling == null) base else minOf(base, SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION), room.bottom)
         return CuePlacement(bottom, null, room.ceiling?.let { (it - bottom) / lines(2) })
@@ -95,7 +82,7 @@ data class SubtitleAppearance(
     val height get() = when (position) {
         "top" -> 80
         "higher" -> 22
-        else -> position.removeSuffix("%").toIntOrNull()?.coerceIn(5, 80) ?: Math.round(SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION * 100)
+        else -> position.removeSuffix("%").toIntOrNull()?.takeIf { it in 5..80 } ?: 6
     }
 
     /** The height of [count] lines of text of size 1, as Media3 lays them out. */
@@ -110,25 +97,55 @@ data class SubtitleAppearance(
         else -> Typeface.SANS_SERIF
     }
 
+    /** The scenes this look is lost on: neither what is behind the letters nor their edge sets them apart, at WCAG's 3:1. */
+    internal fun vanishesIn(): List<String> {
+        val text = channels(color)
+        if (edge != "none" && contrast(text, channels(edgeColor)) >= 3) return emptyList()
+        val box = background / 100.0
+        return listOf("claras" to 1.0, "escuras" to 0.0).filter { (_, scene) ->
+            contrast(text, channels(backgroundColor).map { it * box + scene * (1 - box) }) < 3
+        }.map { it.first }
+    }
+
     companion object {
+        /** The standard outline, in the letters' own size, as the site's. */
+        private const val OUTLINE_EM = .1f
         /** What stays free over the lines, of the picture's height. */
         private const val EDGE = .03f
-        private val SCALES = mapOf("x-small" to .75f, "small" to .875f, "medium" to 1f, "large" to 1.25f, "x-large" to 1.5f)
+        /** What a look kept before the sliders called its size and its colour. White was the default: it has today's. */
+        private val OLD_SCALES = mapOf("x-small" to 75f, "small" to 87.5f, "medium" to 100f, "large" to 125f, "x-large" to 150f)
+        private val OLD_COLORS = mapOf("yellow" to SubtitleColors.YELLOW, "cyan" to SubtitleColors.CYAN, "green" to SubtitleColors.GREEN)
 
-        /** The profile's look; a field an older profile lacks is Padrão's. */
+        /** The look of a profile, or of one kept on the device, from before the sliders too; what it lacks is Padrão's. */
         fun of(profile: JSONObject?): SubtitleAppearance {
             val padrao = SubtitleAppearance()
             if (profile == null) return padrao
             fun text(key: String, fallback: String) = profile.optString(key).takeIf { it.isNotBlank() } ?: fallback
+            fun color(key: String, fallback: String) = profile.optString(key).takeIf { COLOR.matches(it) } ?: fallback
+            fun share(key: String, fallback: Int, range: IntRange) = profile.optInt(key, fallback).coerceIn(range)
             return SubtitleAppearance(
-                text("subtitleSize", padrao.size),
-                text("subtitleStyle", padrao.color),
+                profile.optDouble("subtitleScale").takeUnless { it.isNaN() }?.toFloat()?.coerceIn(50f, 200f)
+                    ?: OLD_SCALES[profile.optString("subtitleSize")] ?: padrao.scale,
+                color("subtitleColor", OLD_COLORS[profile.optString("subtitleStyle")] ?: padrao.color),
                 text("subtitleEdge", padrao.edge),
-                profile.optInt("subtitleBackground", padrao.background).coerceIn(0, 100),
+                share("subtitleEdgeWidth", padrao.edgeWidth, 25..300),
+                color("subtitleEdgeColor", padrao.edgeColor),
+                share("subtitleBackground", padrao.background, 0..100),
+                color("subtitleBackgroundColor", padrao.backgroundColor),
                 text("subtitleFont", padrao.font),
                 text("subtitlePosition", padrao.position)
             )
         }
+
+        private val COLOR = Regex("#[0-9A-Fa-f]{6}")
+    }
+}
+
+/** Media3 draws the outline as one stroke under the letters: this sets how wide, in [em]. It drops every span of the file's but
+ * this kind, which it takes for one of a language. */
+private data class OutlineSpan(private val em: Float) : CharacterStyle(), LanguageFeatureSpan {
+    override fun updateDrawState(paint: TextPaint) {
+        if (paint.style != Paint.Style.FILL) paint.strokeWidth = paint.textSize * em
     }
 }
 
@@ -165,52 +182,4 @@ data class CuePlacement(val bottomFraction: Float, val topLine: Float?, val larg
             }
         }
     }
-}
-
-/** Legenda's line, and its page in the panel (#3655). */
-internal const val APPEARANCE = "Aparência"
-
-internal class SubtitlePreset(val id: String, val label: String, val values: SubtitleAppearance)
-
-private val PADRAO = SubtitleAppearance()
-
-/** The ready-made looks; Padrão is a streaming service's: white, medium, a dark outline, no box. */
-internal val SUBTITLE_PRESETS = listOf(
-    SubtitlePreset("padrao", "Padrão", PADRAO),
-    SubtitlePreset("grande", "Grande e legível", PADRAO.copy(size = "x-large", background = 50)),
-    SubtitlePreset("amarelo", "Amarelo clássico", PADRAO.copy(color = "yellow", edge = "shadow")),
-    SubtitlePreset("fundo", "Com fundo", PADRAO.copy(edge = "none", background = 75))
-)
-
-/** Each choice of Personalizar: the field, its name and its options, smallest or plainest first. */
-internal val APPEARANCE_CHOICES: List<Triple<String, String, List<Pair<String, String>>>> = listOf(
-    Triple("subtitleSize", "Tamanho", listOf("x-small" to "Muito pequena", "small" to "Pequena", "medium" to "Média",
-        "large" to "Grande", "x-large" to "Muito grande")),
-    Triple("subtitleStyle", "Cor do texto", listOf("white" to "Branca", "yellow" to "Amarela", "cyan" to "Ciano", "green" to "Verde")),
-    Triple("subtitleEdge", "Borda", listOf("outline" to "Contorno", "shadow" to "Sombra", "raised" to "Relevo", "none" to "Nenhuma")),
-    Triple("subtitleBackground", "Fundo", listOf("0" to "Sem fundo", "25" to "25%", "50" to "50%", "75" to "75%", "100" to "Sólido")),
-    Triple("subtitleFont", "Fonte", listOf("sans" to "Sem serifa", "serif" to "Com serifa", "mono" to "Monoespaçada")),
-    Triple("subtitlePosition", "Posição", listOf("bottom" to "Embaixo", "higher" to "Um pouco acima", "top" to "No alto"))
-)
-
-/**
- * Legenda › Aparência, as the web's `appearanceRow`: the presets, then Personalizar with
- * each option. Personalizar starts open when the look is no preset; [customize] opens it.
- */
-internal fun appearanceRow(current: SubtitleAppearance, open: Boolean, customize: () -> Unit,
-                           change: (SubtitleAppearance) -> Unit): MenuRow {
-    val preset = current.preset
-    val styles = SUBTITLE_PRESETS.map { PanelChoice(it.label, it === preset) { change(it.values) } } +
-        (if (preset == null) listOf(PanelChoice("Personalizada", true) {}) else emptyList()) +
-        (if (preset != null && !open) listOf(PanelChoice("Personalizar", false, pick = customize)) else emptyList())
-    val fields = if (preset == null || open) APPEARANCE_CHOICES.map { (field, label, options) ->
-        PanelSection(field, label, options.map { (value, text) ->
-            PanelChoice(text, current.value(field) == value) { change(current.with(field, value)) }
-        })
-    } else emptyList()
-    return MenuRow(APPEARANCE, R.drawable.player_text_size, preset?.label ?: "Personalizada",
-        lists = listOf(PanelSection("appearance", APPEARANCE, styles,
-            ruler = PanelRuler("Altura da legenda", "subtitle-height", 5..80, 1, current.height,
-                { "$it%" }, { change(current.copy(position = "$it%")) }),
-            note = "Legendas em imagem ou gravadas no vídeo não aceitam mudanças de estilo.")) + fields)
 }

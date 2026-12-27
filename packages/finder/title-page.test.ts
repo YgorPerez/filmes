@@ -6,14 +6,18 @@ import {
   titleTabs,
   showAction,
   seasonFor,
+  withSeason,
   seasonStart,
   earlierEpisodes,
   breakdownLines,
+  reasonsOn,
+  type TitleYou,
   filledFilm,
   firstNames,
   moreNames,
   themeFilters,
 } from './title-page.ts'
+import { splitReasons } from './title-reasons.ts'
 import { titleFacts } from './title-facts.ts'
 import type { Film } from './screens.tsx'
 import { WATCH, offerGroups, type WatchOffers } from './watch-offers.ts'
@@ -237,6 +241,27 @@ await test('a theme opens Explorar with its tag, and themes together with all of
   })
 })
 
+await test('Notícias are read under titulo, and a server from before them has none', async () => {
+  const headline = {
+    headline: 'Tinta e Papel review',
+    byline: null,
+    date: '2026-11-02',
+    url: 'https://www.theguardian.com/film/2026/invented-1',
+  }
+  const asked: unknown[] = []
+  let answer: unknown = { news: [headline] }
+  const client = finderClient(async (path, body) => {
+    asked.push([path, body])
+    return answer
+  })
+  assert.deepEqual(await client.titleNews('bruno', 'tt9006701'), [headline])
+  assert.deepEqual(asked, [
+    ['titulo', { person: 'bruno', film: 'tt9006701', part: 'news' }],
+  ])
+  answer = { id: 'tt9006701', about: {} }
+  assert.deepEqual(await client.titleNews('bruno', 'tt9006701'), [])
+})
+
 await test('a film opens on Sobre and a series on Episódios, and no tab is empty', () => {
   assert.deepEqual(titleTabs({ kind: 'film', cast: 3, similar: 0 }), [
     'about',
@@ -304,6 +329,19 @@ await test('browse a long series from the interruption, next episode or first se
   assert.equal(seasonFor(seasons)?.number, 1)
 })
 
+await test('the season she was sent to is there before its episodes are (#4086)', () => {
+  const seasons = [1, 3].map((number) => ({ number, episodes: ['e'] }))
+  assert.deepEqual(withSeason(seasons, 2), [
+    seasons[0],
+    { number: 2, episodes: [] },
+    seasons[1],
+  ])
+  assert.equal(withSeason(seasons, 3), seasons)
+  assert.equal(withSeason(seasons), seasons)
+  // A show with no episode at all says so instead.
+  assert.deepEqual(withSeason([], 1), [])
+})
+
 await test('a season opens on the episode she stopped in, else on her next one', () => {
   const episodes = [1, 2, 3, 4].map((n) => ({
     episode: String(n),
@@ -330,4 +368,44 @@ await test('an action and its undo are one button, so the focus stays on it (#28
     'veto',
     'veto 2',
   ])
+})
+
+await test('her reasons are in sections by side, and a page from before #3825 gives its old lines', () => {
+  const old: TitleYou = {
+    facts: [],
+    whyTitle: 'O que o Finder sabe',
+    why: [
+      {
+        text: 'dirigido por Helena Prates',
+        source: 'Wikidata',
+      },
+      { text: 'Você deu 3 a Névoa (2011)', against: true },
+    ],
+    actions: [],
+  }
+  assert.deepEqual(reasonsOn(old), [
+    {
+      title: 'Por que você vai gostar',
+      lines: [{ text: 'dirigido por Helena Prates', source: 'Wikidata' }],
+    },
+    {
+      title: 'Por que você pode não gostar',
+      lines: [{ text: 'Você deu 3 a Névoa (2011)' }],
+    },
+  ])
+  assert.deepEqual(
+    reasonsOn({ ...old, watched: true }).map(({ title }) => title),
+    ['O que combina com você', 'O que não combina com você'],
+  )
+  // The server's own answer wins, and none is no section.
+  assert.deepEqual(reasonsOn({ ...old, reasons: [] }), [])
+})
+
+await test('three reasons are in sight and the others wait', () => {
+  const lines = ['a', 'b', 'c', 'd', 'e'].map((text) => ({ text }))
+  assert.deepEqual(splitReasons(lines), {
+    shown: lines.slice(0, 3),
+    rest: lines.slice(3),
+  })
+  assert.deepEqual(splitReasons(lines.slice(0, 3)).rest, [])
 })

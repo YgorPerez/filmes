@@ -64,6 +64,21 @@ export async function audioGroup(page: Page) {
     .getByRole('group', { name: 'Voz', exact: true })
 }
 
+/** Picks one version of a language, behind the arrow of its line in Voz or
+ * Legenda, already open, and comes back to the line. */
+export async function pickVersion(
+  page: Page,
+  language: string,
+  version: RegExp,
+) {
+  await page.getByRole('button', { name: 'Versões: ' + language }).click()
+  await page
+    .getByRole('dialog', { name: language, exact: true })
+    .getByRole('radio', { name: version })
+    .click()
+  await page.getByRole('button', { name: 'Voltar ao menu' }).click()
+}
+
 /** Legenda, open. */
 export async function subtitlesPanel(page: Page) {
   await openPlayerPanel(page, 'Legenda')
@@ -400,10 +415,13 @@ export async function barPointer(page: Page, video: Locator, finger: boolean) {
   // The slider itself has no size.
   const bar = page.getByRole('slider', { name: 'Buscar' }).locator('xpath=..')
   if (!finger) await bar.hover()
-  const at = async (second: number, beside = 0) => {
+  const at = async (second: number, beside = 0, up = 0) => {
     const { x, y, width, height } = (await bar.boundingBox())!
     const duration = await video.evaluate((v: HTMLVideoElement) => v.duration)
-    return { x: x + (second / duration) * width + beside, y: y + height / 2 }
+    return {
+      x: x + (second / duration) * width + beside,
+      y: y + height / 2 - up,
+    }
   }
   const send = (
     type: 'touchStart' | 'touchMove' | 'touchEnd' | 'touchCancel',
@@ -417,8 +435,8 @@ export async function barPointer(page: Page, video: Locator, finger: boolean) {
       await page.mouse.move(point.x, point.y)
       await page.mouse.down()
     },
-    async move(second: number, beside = 0) {
-      const point = await at(second, beside)
+    async move(second: number, beside = 0, up = 0) {
+      const point = await at(second, beside, up)
       if (touch) return send('touchMove', [point])
       await page.mouse.move(point.x, point.y, { steps: 4 })
     },

@@ -1,3 +1,4 @@
+import { ON_DEMAND_CONCURRENCY } from '../sources/concurrency.ts'
 import { num, text, numOrNull, LINK_PREDICATE } from '../sqlite/row.ts'
 import { originNames, readOrigins } from './origins.ts'
 import {
@@ -14,7 +15,12 @@ import {
   genreInPortuguese,
 } from './title.ts'
 import type { FilmRef } from './search.ts'
-import { orCredited, type TmdbKind, tmdbNumberOf } from './tmdb-credits.ts'
+import {
+  filmsClause,
+  orCredited,
+  type TmdbKind,
+  tmdbNumberOf,
+} from './tmdb-credits.ts'
 import {
   entryKnownFor,
   byRank,
@@ -37,16 +43,13 @@ import {
 import { resolvePerson } from '../people/people.ts'
 import { cachedRead, Run } from '../runtime/Run.ts'
 import { SEARCH_MIN_LENGTH, SEARCH_LIMIT } from './search.ts'
-import {
-  ON_DEMAND_CONCURRENCY,
-  sameServiceIds,
-  type WatchProviders,
-} from '../sources/Source.ts'
+import { sameServiceIds, type WatchProviders } from '../sources/Source.ts'
 import { Tmdb } from '../sources/Tmdb.ts'
 import type { TitleKind } from '../recommendation/candidates.ts'
 import { ANIME_SQL } from './title-kind.ts'
 import {
   PERSON_PREDICATES,
+  PERSON_ROLES,
   moodMembership,
   tagMembership,
 } from '../recommendation/constraints/filters.ts'
@@ -1374,10 +1377,18 @@ interface ClauseOptions {
   readonly kind?: TitleKind
   /** The titles TMDB lists now for each studio only it has (#3820). */
   readonly studioTitles?: ReadonlyMap<string, ReadonlyArray<string>>
-  /** A studio of the Catálogo also has the titles TMDB credits it on, as on
-   * its page (#4128). Explorar's; a Sessão reads `arestas` (ADR 0022). */
-  readonly studioCredits?: boolean
+  /** The titles on the page of each person (#4134). Explorar's; without it, as
+   * in a Sessão, she has her titles in `PERSON_ROLES`. */
+  readonly personTitles?: ReadonlyMap<string, ReadonlyArray<string>>
+  /** A studio or a person of the Catálogo also has the titles TMDB credits it
+   * on (#4128, #4149, #4227); with false, `arestas` alone. */
+  readonly credits?: boolean
 }
+
+const either = (one: Clause, other: Clause): Clause => ({
+  sql: `(${one.sql} OR ${other.sql})`,
+  params: [...one.params, ...other.params],
+})
 
 /** The test of one field's values: a film with any of them. Fails
  * `invalid_usage` on a Clima or a tag outside the vocabulary and on a
@@ -1386,7 +1397,13 @@ const fieldClause = (
   db: Connection,
   field: Exclude<ListFilterField, 'services' | YearField>,
   values: ReadonlyArray<string | number>,
-  { awardStatus, kind, studioTitles, studioCredits }: Required<ClauseOptions>,
+  {
+    awardStatus,
+    kind,
+    studioTitles,
+    personTitles,
+    credits,
+  }: Required<ClauseOptions>,
 ): Effect.Effect<Clause, EngineError | SqliteError, Environment> =>
   Effect.gen(function* () {
     const { weights } = yield* Environment
@@ -1482,19 +1499,37 @@ const fieldClause = (
           CREDIT_ROLES[field],
           studioTitles,
         )
-        if (field !== 'studios' || !studioCredits) return named
+        if (field !== 'studios' || !credits) return named
         const studios = yield* entitiesOf(db, values.map(String))
-        return yield* orCredited(db, [...new Set(studios.values())], named)
+        return yield* orCredited(
+          db,
+          'company',
+          [...new Set(studios.values())],
+          named,
+          [CREDIT_ROLES.studios],
+        )
       }
       case 'people': {
         const roles =
           kind === 'show'
             ? [...PERSON_PREDICATES, LINK_PREDICATE.creator]
             : PERSON_PREDICATES
-        return yield* withEntries(db, values.map(String), (items) => ({
+        const ids = values.map(String)
+        const named = yield* withEntries(db, ids, (items) => ({
           sql: `f.id IN (SELECT filme_id FROM arestas WHERE entidade_id IN (${marks(items)}) AND predicado IN (${marks(roles)}))`,
           params: [...items, ...roles],
         }))
+        const onPages = ids.flatMap((id) => personTitles.get(id) ?? [])
+        if (onPages.length > 0) return either(named, filmsClause(onPages))
+        if (!credits) return named
+        const people = yield* entitiesOf(db, ids)
+        return yield* orCredited(
+          db,
+          'person',
+          [...new Set(people.values())],
+          named,
+          PERSON_ROLES,
+        )
       }
     }
   })
@@ -1562,10 +1597,11 @@ export const listFilterClauses = (
   db: Connection,
   filters: ListFilters,
   {
+    personTitles = new Map(),
     awardStatus = 'won',
     kind = 'film',
     studioTitles = new Map(),
-    studioCredits = false,
+    credits = true,
   }: ClauseOptions = {},
 ): Effect.Effect<
   {
@@ -1578,7 +1614,13 @@ export const listFilterClauses = (
   Effect.gen(function* () {
     yield* checkListFilters(filters)
     const { today } = yield* Run
-    const options = { awardStatus, kind, studioTitles, studioCredits }
+    const options = {
+      awardStatus,
+      kind,
+      studioTitles,
+      personTitles,
+      credits,
+    }
     const clauses: Clause[] = [
       ...yearClause(filters.include, today),
       ...yearClause(filters.exclude, today).map(without),

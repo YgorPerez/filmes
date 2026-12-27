@@ -22,7 +22,7 @@ import { closeSync, mkdirSync, openSync, readSync, statSync } from 'node:fs'
 import { dirname, join, posix, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { SCHEMA_VERSION } from '@filmes/engine/schema-version'
-import { localDatabase, REPO } from './db-build.ts'
+import { localPaths, REPO } from './db-build.ts'
 import {
   liveDatabaseProbe,
   parseLiveDatabaseProbe,
@@ -143,10 +143,10 @@ if (import.meta.main) {
       env: process.env,
       connect: (target) => overSsh({ ...target, key: keyFile(target.key) }),
       say: (line) => console.log(`[db] ${line}`),
-      database: localDatabase({
+      database: localPaths({
         config: resolve(here, config ?? join(REPO, 'config')),
         env: process.env,
-      }),
+      }).database,
       schema: SCHEMA_VERSION,
     })
   } catch (error) {

@@ -11,6 +11,8 @@
 //   Failing there too, it is not the PR's, and does not hold it.
 //
 // What it finds goes to `--out`, which `flaky-issues.ts` turns into issues.
+// `--ran` says whether the suite ran to its end and which test files failed,
+// for the PR's next run (`scripts/ci-record.ts`, #4261).
 // A suite that breaks without naming a failing test (a crash, an unhandled
 // error) stays red: there is nothing to run again.
 //
@@ -19,12 +21,12 @@
 //     -- [the first run's own arguments]
 //
 // The suites are `vitest`, `e2e` (Playwright), `node` (the finder's
-// `node --test`) and `android` (Gradle). It imports only Node's own modules,
+// `node --test`) and `kotlin` (Gradle). It imports only Node's own modules,
 // so the nightly can take it from `master` into an older branch.
 import { spawn, spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import {
   appendFileSync,
-  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -191,12 +193,38 @@ export function junitCases(xml: string) {
     return {
       name: attribute('name'),
       classname: attribute('classname'),
+      seconds: attribute('time') ? Number(attribute('time')) : null,
       file: attribute('file'),
       failed: /<(?:failure|error)\b/.test(body),
       skipped: /<skipped\b/.test(body),
       error: unescapeXml(failure.exec(body)?.[1] ?? ''),
     }
   })
+}
+
+/** Fork completion order and timings vary. Keep duplicate cases in both comparisons. */
+export function kotlinReport(cases: ReturnType<typeof junitCases>) {
+  const tests = cases
+    .map(({ classname, name, failed, skipped, seconds }) => ({
+      classname,
+      name,
+      result: failed ? 'failed' : skipped ? 'skipped' : 'passed',
+      seconds,
+    }))
+    .sort((a, b) => {
+      for (const key of ['classname', 'name', 'result'] as const) {
+        if (a[key] < b[key]) return -1
+        if (a[key] > b[key]) return 1
+      }
+      return 0
+    })
+  const hash = (rows: string[][]) =>
+    createHash('sha256').update(JSON.stringify(rows)).digest('hex')
+  return {
+    identitiesHash: hash(tests.map((t) => [t.classname, t.name])),
+    resultsHash: hash(tests.map((t) => [t.classname, t.name, t.result])),
+    tests,
+  }
 }
 
 /** What to do about each failure, from how it ran alone and on the base. */
@@ -313,8 +341,6 @@ type Suite = {
   headOnly?: true
   /** Readies a checkout of the base. */
   prepare?: (root: string) => Promise<void>
-  /** What a failing test may have kept the first run from doing. */
-  after?: () => Promise<number>
 }
 
 type Options = { root: string; folder: string; args: readonly string[] }
@@ -339,8 +365,9 @@ function scratch() {
 }
 
 function vitest({ root, folder, args }: Options): Suite {
-  // `--config` names the suite, so a test alone needs it too.
-  const config = args.filter((arg) => arg.startsWith('--config='))
+  // `--config` names the suite, and `--project` the part of it that failed,
+  // so a test alone needs them too.
+  const config = args.filter((arg) => /^--(config|project)=/.test(arg))
   const start = async (at: string, extra: readonly string[], file: string) => {
     const { code, output } = await run(
       'pnpm',
@@ -506,10 +533,16 @@ export function nodeTest({
 
 const FINDER = 'packages/finder'
 const KOTLIN_RESULTS = `${FINDER}/modules/finder-device/android/build/test-results/testDebugUnitTest`
-/** The torrent engine's build, which needs Go and the NDK. */
-const TORRENT_ENGINE = `${FINDER}/modules/finder-device/android/build/generated/engine`
+const KOTLIN_TESTS = [
+  // The torrent engine needs Go and the NDK, and no test loads it.
+  '-PfinderNoEngine',
+  ':finder-device:testDebugUnitTest',
+  // Gradle does not see the golden files the tests read, so a result from its
+  // cache may be an old one's.
+  '--rerun',
+]
 
-function android({ root }: Options): Suite {
+function kotlin({ root }: Options): Suite {
   const cases = (at: string) => {
     const folder = join(at, KOTLIN_RESULTS)
     if (!existsSync(folder)) return []
@@ -533,10 +566,49 @@ function android({ root }: Options): Suite {
   return {
     async first() {
       clean(root)
-      const { code } = await run('pnpm', ['run', 'apk'], join(root, FINDER))
+      const timing = process.env.KOTLIN_TIMING_FILE
+      const start = performance.now()
+      const prebuilt = await run(
+        'pnpm',
+        ['run', 'prebuild'],
+        join(root, FINDER),
+      )
+      if (prebuilt.code !== 0)
+        return { code: prebuilt.code, failures: [], broken: true }
+      const gradleStart = performance.now()
+      const { code } = await gradle(
+        root,
+        ...(timing ? ['--profile'] : []),
+        '--init-script',
+        join(root, FINDER, 'kotlin-forks.gradle'),
+        ...KOTLIN_TESTS,
+      )
+      const end = performance.now()
+      const ran = cases(root)
+      // A retry deletes the XML and runs only the failed case.
+      if (timing) {
+        const report = kotlinReport(ran)
+        writeFileSync(
+          timing,
+          JSON.stringify(
+            {
+              prebuildMs: Math.round(gradleStart - start),
+              gradleMs: Math.round(end - gradleStart),
+              exitCode: code,
+              ...report,
+            },
+            null,
+            2,
+          ),
+        )
+        console.log(
+          `Kotlin identities: ${report.identitiesHash}, results: ${report.resultsHash}`,
+        )
+      }
+      console.log(`${ran.length} Kotlin tests ran.`)
       return {
         code,
-        failures: cases(root)
+        failures: ran
           .filter((test) => test.failed)
           .map((test) => ({
             file: sourceOf(test.classname),
@@ -550,29 +622,17 @@ function android({ root }: Options): Suite {
     },
     async alone({ title }, _attempt, at) {
       clean(at)
-      const { code } = await gradle(
-        at,
-        ':finder-device:testDebugUnitTest',
-        '--rerun',
-        '--tests',
-        title!,
-      )
+      const { code } = await gradle(at, ...KOTLIN_TESTS, '--tests', title!)
       if (cases(at).length === 0) return 'missing'
       return code === 0 ? 'passed' : 'failed'
     },
     async prepare(at) {
-      if (existsSync(join(root, TORRENT_ENGINE)))
-        cpSync(join(root, TORRENT_ENGINE), join(at, TORRENT_ENGINE), {
-          recursive: true,
-        })
       await run('pnpm', ['run', 'prebuild'], join(at, FINDER))
     },
-    // Gradle stops at the failing test, maybe before the APK.
-    after: async () => (await gradle(root, 'assembleDebug')).code,
   }
 }
 
-const SUITES = { vitest, e2e, node: nodeTest, android }
+const SUITES = { vitest, e2e, node: nodeTest, kotlin }
 
 /** A checkout of `ref`, made on the first use. */
 function baseCheckout(root: string, ref: string, suite: Suite) {
@@ -610,14 +670,29 @@ export async function runSuite({
   root,
   base,
   out,
+  ran,
 }: {
   name: string
   suite: Suite
   root: string
   base: string | undefined
   out: string | undefined
+  ran?: string | undefined
 }): Promise<number> {
   const { code, failures, broken } = await suite.first()
+  if (ran) {
+    mkdirSync(dirname(ran), { recursive: true })
+    writeFileSync(
+      ran,
+      JSON.stringify({
+        suite: name,
+        // One that broke without naming a test did not say what it tested.
+        finished: code === 0 || (failures.length > 0 && !broken),
+        // A flaky one too: it runs again next time.
+        failed: [...new Set(failures.map(({ file }) => file))],
+      }),
+    )
+  }
   if (code === 0) return 0
   if (failures.length === 0) return code
   const checkout =
@@ -650,7 +725,7 @@ export async function runSuite({
     console.log('Something besides these tests failed: see the first run.')
     return code
   }
-  return (await suite.after?.()) ?? 0
+  return 0
 }
 
 if (import.meta.main) {
@@ -661,12 +736,13 @@ if (import.meta.main) {
       name: { type: 'string' },
       base: { type: 'string' },
       out: { type: 'string' },
+      ran: { type: 'string' },
     },
   })
   const [kind = '', ...args] = positionals
   if (!(kind in SUITES))
     throw new Error(
-      `usage: run-tests.ts <${Object.keys(SUITES).join('|')}> [--folder <folder>] [--name <name>] [--base <ref>] [--out <file>] -- [arguments]`,
+      `usage: run-tests.ts <${Object.keys(SUITES).join('|')}> [--folder <folder>] [--name <name>] [--base <ref>] [--out <file>] [--ran <file>] -- [arguments]`,
     )
   const root = resolve(import.meta.dirname, '../..')
   process.exit(
@@ -680,6 +756,7 @@ if (import.meta.main) {
       root,
       base: values.base || undefined,
       out: values.out && resolve(values.out),
+      ran: values.ran && resolve(values.ran),
     }),
   )
 }

@@ -40,6 +40,8 @@ import {
   shownCard,
   groupShelf,
   returnToShelf,
+  listOf,
+  SEE_ALL,
   homeRows,
   trailerStart,
   withoutContinue,
@@ -143,6 +145,7 @@ const shelves = [
   { slug: 'aposta', title: 'Aposta', films: [film('d')] },
   { slug: 'lancamentos', title: 'Lançamentos', films: [film('e')] },
   { slug: 'da-sua-lista', title: 'Da sua lista', films: [film('f')] },
+  { slug: 'estreias', title: 'Estreias de séries', films: [film('n')] },
   { slug: 'tenso', title: 'Tenso', films: [film('g')] },
   { slug: 'pra-pensar', title: 'Pra pensar', films: [] },
 ]
@@ -158,7 +161,7 @@ void test('the first visit keeps the catalog label on both the shelf and the her
   assert.equal(homeHero(rows)?.id, 'a')
 })
 
-void test('the home follows the map: continue, Para você, moods, lists, releases, Aposta', () => {
+void test('the home follows the map: continue, Para você, moods, lists, releases, the shows that open, Aposta', () => {
   const rows = homeRows({ shelves, unfinished: [film('z')] })
   assert.deepEqual(
     rows.map((row) => row.key),
@@ -169,6 +172,7 @@ void test('the home follows the map: continue, Para você, moods, lists, release
       'tenso',
       'da-sua-lista',
       'lancamentos',
+      'estreias',
       'aposta',
       'series',
     ],
@@ -955,4 +959,30 @@ await test('the focus follows its card only when the new rows moved it (#3422)',
   assert.equal(moved(row('leve', 'b', 'c')), true)
   assert.equal(moved(row('continuar', 'a'), row('leve', 'c', 'b')), true)
   assert.equal(moved(row('continuar', 'b'), row('leve', 'c')), true)
+})
+
+await test('the remote on Ver todos keeps its place, with the last card behind it (#4086)', () => {
+  const row = (key: string, ...ids: string[]) => ({
+    key,
+    title: key,
+    films: ids.map((id) => ({ id })),
+  })
+  const rows = [row('leve', 'a'), row('estreias', 'b', 'c')]
+  const at = { id: SEE_ALL.id, row: 'estreias', number: 1, index: 2 }
+  assert.equal(openingTitle(rows, at)?.film.id, 'c')
+  assert.equal(shownCard(rows, at)?.film.id, 'c')
+  assert.equal(cardMoved(rows, [row('leve', 'z'), rows[1]!], at), false)
+  assert.equal(cardMoved(rows, [rows[0]!, row('estreias', 'b')], at), true)
+  assert.equal(cardMoved(rows, [rows[0]!], at), true)
+  assert.deepEqual(listOf('estreias'), {
+    destaque: 'lancamentos',
+    tipo: 'serie',
+  })
+  assert.equal(listOf('leve'), undefined)
+})
+
+await test('a Lançamento’s card says its opening after the title (#4086)', () => {
+  const release = { date: '25 dez', place: 'Temporada 2' }
+  const card = { title: 'Vila', kind: 'show', newSeason: 2, release }
+  assert.equal(cardLabel(card), 'Vila, 25 dez, Temporada 2')
 })

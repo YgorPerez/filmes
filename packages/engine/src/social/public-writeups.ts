@@ -20,6 +20,7 @@ import {
 import type { FeedPerson } from './feed.ts'
 import { profileWatchedMarks, type WatchedMark } from './watched.ts'
 import {
+  claimedPeople,
   visibilityFor,
   type Viewer,
   type Visibility,
@@ -399,25 +400,34 @@ const WRITTEN_SQL = `
     LEFT JOIN filmes f ON f.id = x.filme_id
    WHERE w.visibility = 'public' AND trim(coalesce(w.writeup, '')) <> ''`
 
-/** Every watch with a text the viewer may read, in the tab's order. `shown` says whose Histórico is on her Perfil. */
+/** What a Curtida names: the Diário entry it was, or her watched mark. */
+const writtenTarget = (row: Record<string, unknown>) => {
+  const entry = text(row['entry'])
+  return entry === null
+    ? watchedTarget(String(row['person']), String(row['film']))
+    : `diary:${entry}`
+}
+
+/** Every watch with a text the viewer may read, in the tab's order, of one title when `film` names it. `shown` says whose
+ * Histórico is on her Perfil. */
 const visibleRows = (
   db: Connection,
   rule: Visibility,
   today: string,
   shown: (owner: string) => boolean,
+  film?: string,
 ) =>
   Effect.gen(function* () {
+    const written = yield* film === undefined
+      ? db.all(WRITTEN_SQL)
+      : db.all(`${WRITTEN_SQL} AND x.filme_id = ?`, film)
+    // Most titles have none: their page reads no reaction.
+    if (written.length === 0) return []
     const since = addDays(today, 1 - POPULAR_DAYS)
     const reactions = yield* reactionsOf(db, rule)
     const recent = (list: readonly Reaction[]) =>
       list.filter((it) => it.on >= since && it.on <= today).length
-    const targetOf = (row: Record<string, unknown>) => {
-      const entry = text(row['entry'])
-      return entry === null
-        ? watchedTarget(String(row['person']), String(row['film']))
-        : `diary:${entry}`
-    }
-    return (yield* db.all(WRITTEN_SQL))
+    return written
       .filter((row) => {
         const owner = String(row['person'])
         return (
@@ -427,13 +437,13 @@ const visibleRows = (
             owner,
             visibility: 'public',
             hidden: false,
-            target: targetOf(row),
+            target: writtenTarget(row),
           })
         )
       })
       .map((row): PublicWriteupsRow => {
         const id = text(row['entry']) ?? String(row['fato_id'])
-        const target = targetOf(row)
+        const target = writtenTarget(row)
         const at = String(row['created'])
         const hearts = reactions.hearts.get(target) ?? []
         const comments = reactions.comments.get(target) ?? []
@@ -477,31 +487,28 @@ const personOf = (handle: string) =>
     name: person.name,
   }))
 
-/** A page of the Resenhas tab: the entries after `cursor`. While the
- * reactions stay the same, paging never repeats nor skips one. */
-export const publicWriteups = (
-  input: PublicWriteupsInput,
-): Effect.Effect<
-  PublicWriteupsPage,
-  EngineError | SqliteError,
-  DataStore | Environment | Sqlite | Run
-> =>
-  Effect.gen(function* () {
-    const limit = input.limit ?? PUBLIC_REVIEWS_PAGE_SIZE
-    if (!Number.isInteger(limit) || limit < 1 || limit > PAGE_MAX)
-      return yield* engineError(
+/** The page's size, or `invalid_usage`. */
+const pageLimit = (limit = PUBLIC_REVIEWS_PAGE_SIZE) =>
+  !Number.isInteger(limit) || limit < 1 || limit > PAGE_MAX
+    ? engineError(
         'invalid_usage',
         `o tamanho da página vai de 1 a ${PAGE_MAX}: ${limit}`,
       )
-    if (input.viewer === null) return { items: [], next: null }
-    const rule = yield* visibilityFor(input.viewer)
-    const today = (yield* Run).today
-    const sqlite = yield* Sqlite
-    const owners = yield* sqlite.read((db) =>
-      db.all(
-        `SELECT DISTINCT person FROM watch_notes
-          WHERE visibility = 'public' AND trim(coalesce(writeup, '')) <> ''`,
-      ),
+    : Effect.succeed(limit)
+
+/** Whose Histórico is on her Perfil, among who wrote a public Resenha (of `film`, when named). */
+const historyOwners = (film?: string) =>
+  Effect.gen(function* () {
+    const owners = yield* (yield* Sqlite).read((db) =>
+      film === undefined
+        ? db.all(
+            `SELECT DISTINCT person FROM watch_notes
+              WHERE visibility = 'public' AND trim(coalesce(writeup, '')) <> ''`,
+          )
+        : db.all(
+            `SELECT DISTINCT person FROM (${WRITTEN_SQL} AND x.filme_id = ?)`,
+            film,
+          ),
     )
     const shown = new Set<string>()
     for (const row of owners) {
@@ -512,10 +519,16 @@ export const publicWriteups = (
       )
       if (person) shown.add(owner)
     }
-    const rows = yield* sqlite.read((db) =>
-      visibleRows(db, rule, today, (owner) => shown.has(owner)),
-    )
-    const cursor = input.cursor
+    return shown
+  })
+
+/** The rows after `cursor`, up to `limit`, with who wrote each. */
+const pageOf = (
+  rows: readonly PublicWriteupsRow[],
+  cursor: string | undefined,
+  limit: number,
+) =>
+  Effect.gen(function* () {
     const after =
       cursor === undefined ? rows : rows.filter((row) => row.key > cursor)
     const page = after.slice(0, limit)
@@ -524,6 +537,91 @@ export const publicWriteups = (
         Effect.map(personOf(row.owner), row.build),
       ),
       next: after.length > limit ? (page.at(-1)?.key ?? null) : null,
+    }
+  })
+
+/** A page of the Resenhas tab: the entries after `cursor`. While the
+ * reactions stay the same, paging never repeats nor skips one. */
+export const publicWriteups = (
+  input: PublicWriteupsInput,
+): Effect.Effect<
+  PublicWriteupsPage,
+  EngineError | SqliteError,
+  DataStore | Environment | Sqlite | Run
+> =>
+  Effect.gen(function* () {
+    const limit = yield* pageLimit(input.limit)
+    if (input.viewer === null) return { items: [], next: null }
+    const rule = yield* visibilityFor(input.viewer)
+    const today = (yield* Run).today
+    const shown = yield* historyOwners()
+    const rows = yield* (yield* Sqlite).read((db) =>
+      visibleRows(db, rule, today, (owner) => shown.has(owner)),
+    )
+    return yield* pageOf(rows, input.cursor, limit)
+  })
+
+// The Finder's Resenhas of one title (#3832, spec #3810), on the page of a film and of a series: the tab's own, of that
+// title alone, in the tab's order and behind the same barriers. Unlike the tab, a visitor reads them: each one is already
+// open to her on its own page.
+
+export interface TitleWriteupsInput {
+  /** The film's or series' Catalog id (tt...). */
+  readonly film: string
+  /** Quem olha; `null` is a visitor. */
+  readonly viewer: Viewer
+  /** The `next` of the page before; the first page without it. */
+  readonly cursor?: string
+  /** From 1 to 100. */
+  readonly limit?: number
+}
+
+/** One of the title's Resenhas; an Oculto one, which only its author and the admins see, with the notice. */
+export interface TitleWriteup extends PublicWriteup {
+  readonly hidden?: HiddenNotice
+}
+
+export interface TitleWriteups {
+  readonly film: string
+  /** How many the viewer may read, all pages. */
+  readonly total: number
+  readonly items: readonly TitleWriteup[]
+  /** The `cursor` of the next page; `null` on the last. */
+  readonly next: string | null
+  /** Whether the viewer has a Conta of her own, to give a Curtida or comment. */
+  readonly canReact: boolean
+}
+
+/** The public Resenhas of `film`, as `viewer` may see them. */
+export const titleWriteups = (
+  input: TitleWriteupsInput,
+): Effect.Effect<
+  TitleWriteups,
+  EngineError | SqliteError,
+  DataStore | Environment | Sqlite | Run
+> =>
+  Effect.gen(function* () {
+    const limit = yield* pageLimit(input.limit)
+    const { viewer } = input
+    const film = (yield* otherReleases).shown(input.film)
+    const shown = yield* historyOwners(film)
+    if (shown.size === 0)
+      return { film, total: 0, items: [], next: null, canReact: false }
+    const rule = yield* visibilityFor(viewer)
+    const today = (yield* Run).today
+    const rows = yield* (yield* Sqlite).read((db) =>
+      visibleRows(db, rule, today, (owner) => shown.has(owner), film),
+    )
+    const page = yield* pageOf(rows, input.cursor, limit)
+    return {
+      film,
+      total: rows.length,
+      items: page.items.map((item) => ({
+        ...item,
+        ...hiddenNotice(rule, item.entry.target),
+      })),
+      next: page.next,
+      canReact: viewer !== null && (yield* claimedPeople).includes(viewer),
     }
   })
 

@@ -620,9 +620,13 @@ test(
     if (mobile) await page.touchscreen.tap(x + 40, y + 60)
     else await page.mouse.click(x + 40, y + 60)
     await expect(title).toHaveAttribute('aria-expanded', 'true')
-    await expect(
-      film.getByRole('list', { name: 'Por que cada um vai gostar' }),
-    ).toBeVisible()
+    for (const person of ['Você', 'Iara'])
+      await expect(
+        film.getByRole('list', {
+          name: `Por que cada um vai gostar ${person}`,
+          exact: true,
+        }),
+      ).toBeVisible()
     await snap(page, info, 'cartaz-linha-aberta')
 
     // A Nota given stays while the sheet and the row open and close.

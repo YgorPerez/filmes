@@ -170,14 +170,12 @@ export const siteFailures = (
     takeRaw()
     for (;;) {
       const [first] = readWaiting()
-      if (!first) return
+      if (!first) return localStorage.removeItem(WAITING)
       const leaves =
         first.who === page().who && Date.now() - first.at < MONTH_MS
       if (leaves && !(await sent(first))) return
       // Another may have come meanwhile.
-      const rest = readWaiting().filter(({ at }) => at !== first.at)
-      if (rest.length > 0) saveWaiting(rest)
-      else localStorage.removeItem(WAITING)
+      saveWaiting(readWaiting().filter(({ at }) => at !== first.at))
     }
   }
   /** What a page that could not load this left has no code yet
@@ -187,9 +185,11 @@ export const siteFailures = (
     const told = waiting.filter(({ failure }) => failure.code)
     if (told.length === waiting.length) return
     saveWaiting(told)
-    for (const { raw, ...left } of waiting) {
+    for (const { raw, leaving, ...left } of waiting) {
       const facts = !left.failure.code && siteError(raw)
-      if (facts) wait({ ...left, failure: { ...left.failure, ...facts } })
+      // What a page on its way out gave up is no failure, as in `keep`.
+      if (facts && !(leaving && facts.code === 'network_error'))
+        wait({ ...left, failure: { ...left.failure, ...facts } })
     }
   }
   /** One tab at a time, or each would send them all. */

@@ -450,12 +450,13 @@ const panel = {
         { row: 0, label: 'Desligada', selected: true },
         {
           row: 1,
-          label: 'Português 1',
-          spoken: 'Português do Brasil 1',
+          label: 'Português',
+          spoken: 'Português',
+          versions: 7,
           note: 'combina com este arquivo',
           mark: { code: 'PT', flag: 'BR' },
         },
-        { row: 2, label: 'Outros idiomas (57)', opens: true },
+        { row: 2, label: 'Aparência', opens: true },
       ],
       credit: { text: 'Subtitles provided', url: 'https://example.test' },
     },
@@ -469,6 +470,19 @@ const panel = {
         step: 1,
         value: 8,
         said: '8%',
+      },
+    },
+    {
+      title: 'Aparência',
+      slider: {
+        row: 6,
+        name: 'Tamanho',
+        min: 500,
+        max: 2000,
+        step: 25,
+        value: 875,
+        parts: 10,
+        said: '87,5%',
       },
     },
     {
@@ -683,6 +697,16 @@ test('the phone hears what the TV loads, and that what plays waits for its file'
     type: 'idle',
     loading: { ...film, choices },
   })
+  // A title of many languages (#3940) still has the way out.
+  const many = Array.from({ length: 14 }, (_, at) => `Idioma ${at + 1}`)
+  tv.say({
+    type: 'idle',
+    loading: { ...film, choices: [...many, 'Cancelar'] },
+  })
+  expect(await phone.next('idle')).toEqual({
+    type: 'idle',
+    loading: { ...film, choices: [...many.slice(0, 11), 'Cancelar'] },
+  })
   phone.say({ type: 'choose', value: 'Cancelar', more: 1 })
   expect(await tv.next('choose')).toEqual({ type: 'choose', value: 'Cancelar' })
   const ready = { type: 'ready', generation: 0, sample: 1 }
@@ -879,6 +903,43 @@ test('the place goes with a title, a start and a replacement, and only as a time
     type: 'title',
     answer: 'declined',
   })
+  phone.leave()
+  tv.leave()
+})
+
+test('a report that crosses a press leaves it good, and one press spends every report (#4138)', async () => {
+  const { tv, phone } = await controlled()
+  tv.say({ type: 'viewing', attendees: ['iara'] })
+  const heard = async (sample: number, more = {}) => {
+    tv.say({ ...reported, sample, ...more })
+    for (;;) {
+      const state = await phone.next('state')
+      if (state.sample === sample) return state.nonce
+    }
+  }
+  // She presses on the first, and the TV has said the second already.
+  const first = await heard(1)
+  const second = await heard(2)
+  phone.say({ type: 'pause', nonce: first })
+  expect(await tv.next('pause')).toEqual({
+    type: 'pause',
+    generation: 1,
+    sample: 2,
+  })
+  // The second is spent too, and the third while the server checks her press.
+  phone.say({ type: 'pause', nonce: second })
+  const third = await heard(3)
+  phone.say({ type: 'play', nonce: third })
+  tv.say({ ...reported, sample: 4 })
+  expect(await tv.next('play')).toMatchObject({ generation: 1 })
+  expect(tv.heard().filter((type) => type === 'pause')).toHaveLength(1)
+  // Of another title, it is not what she saw.
+  const stale = await heard(5)
+  const next = await heard(1, { generation: 2, film: 'tt9000102' })
+  phone.say({ type: 'pause', nonce: stale })
+  phone.say({ type: 'seek', position: 9000, nonce: next })
+  expect(await tv.next('seek')).toMatchObject({ generation: 2, sample: 1 })
+  expect(tv.heard().filter((type) => type === 'pause')).toHaveLength(1)
   phone.leave()
   tv.leave()
 })

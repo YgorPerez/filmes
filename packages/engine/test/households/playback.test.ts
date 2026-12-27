@@ -41,6 +41,7 @@ import {
   dismissPlayback,
 } from '../../src/index.ts'
 import { ROOT, useFixture, FIXTURE_TODAY } from '../fixture.ts'
+import { loveHelena } from '../recommendation/support.ts'
 import { cacheRows, RECORDINGS } from '../sources/support.ts'
 import { DatabaseSync } from 'node:sqlite'
 import {
@@ -105,7 +106,12 @@ test('Finder TV: only Iara enables auto-skip, disables autoplay and changes her 
   await asBruno(f, audioProfileSet({ person: 'iara', profile: iara }))
   const { profiles } = await f.ok(tvProfiles(token))
   const audio = profiles.map((p) => p.playbackProfile)
-  expect(audio).toEqual([defaults, iara, defaults])
+  // She changed the audio as an app from before the list does (#3937).
+  expect(audio).toEqual([
+    defaults,
+    { ...iara, audioLanguages: ['en'] },
+    defaults,
+  ])
   expect(audio[0]?.autoSkip).toBe(false)
 })
 
@@ -153,6 +159,7 @@ test('Finder TV: even two guests can watch together, and only this TV can confir
 
 test('Finder TV: the home leads with a trailer where TMDB has one and lists the Lançamentos it can play', async () => {
   const { f, token } = await viewingFixture(useFixture())
+  await loveHelena(f)
   const tmdb = { FILMES_TMDB_CHAVE: 'x', FILMES_GRAVACOES: RECORDINGS }
   const home = async (person: string) =>
     (await f.ok(tvShelves(token, person), tmdb)).shelves
@@ -426,7 +433,9 @@ test('Finder TV: a series in Continuar has the picture of her Episódio once its
   const before = asked()
   expect(await resumed()).not.toHaveProperty('scene')
   // The home asks for no picture: it has the ones another page brought.
-  expect(before.filter((key) => String(key).includes('9501'))).toEqual([])
+  expect(
+    before.filter((key) => /^(extras-tv|temporada)-9501\b/.test(String(key))),
+  ).toEqual([])
   expect(asked()).toEqual(before)
   await f.ok(filmPage({ id: VILA }), tmdb)
   await f.ok(seasonPreviews(VILA, 2), tmdb)

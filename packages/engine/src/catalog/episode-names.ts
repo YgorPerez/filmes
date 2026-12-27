@@ -4,8 +4,8 @@ import { numOrNull, text } from '../sqlite/row.ts'
 import { Sqlite, type Connection } from '../sqlite/Sqlite.ts'
 import { KeptAnswersOnly } from '../sources/Source.ts'
 import type { EpisodeDetails } from '../sources/Tmdb.ts'
+import { nameOf } from '../episodes/added.ts'
 import { originalOf, seasonDetails } from './same-work.ts'
-import { searchKey } from './search-key.ts'
 
 // The name every screen says of an episode (#3790): TMDB's in Portuguese, else its English one, else none, and the
 // code stands alone. The Catálogo has the IMDb's, which may be in any language: it only stands in for the one TMDB
@@ -34,13 +34,7 @@ export const labelOfEpisode = (e: {
   readonly title: string
 }) => [e.code, e.title].filter(Boolean).join(' ') || e.episode
 
-/** What TMDB puts where it has no name: "Episódio 2", "Episode 2". */
-const PLACEHOLDER = /^(episodio|episode|capitulo|chapter) [\d ]+$/
-
-const realName = (details: EpisodeDetails | undefined) => {
-  const name = details?.title ?? ''
-  return PLACEHOLDER.test(searchKey(name)) ? '' : name
-}
+const realName = (details: EpisodeDetails | undefined) => nameOf(details?.title)
 
 interface CatalogEpisode {
   readonly episode: string

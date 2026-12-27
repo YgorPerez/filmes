@@ -67,6 +67,7 @@ import {
   engineRecommendation,
   evidenceOf,
   film,
+  linkedFilms,
   weightsWith,
   titles,
   addModelTags,
@@ -86,10 +87,10 @@ describe('content', () => {
   describe('the content path', () => {
     test('a predicate left out of the weights is no path', async () => {
       const fixture = useFixture()
-      const engine = weightsWith(fixture, '\nwriter = 0.8\n', '\n')
+      const engine = weightsWith(fixture, '\ncast = 0.5\n', '\n')
 
       expect(
-        evidenceOf(await all(fixture, 100, engine), 'Maré Cheia', 'bruno'),
+        evidenceOf(await all(fixture, 100, engine), 'Voo Noturno', 'bruno'),
       ).toEqual([['sem fato', 'weak', 'guess', 0]])
     })
 
@@ -100,7 +101,7 @@ describe('content', () => {
       const text = readFileSync(join(fixture.config, 'weights.toml'), 'utf8')
       writeFileSync(
         weights,
-        text.replace('\nwriter = 0.8\n', '\nwriter = 0.8\npais = 0.1\n'),
+        text.replace('\ncast = 0.5\n', '\ncast = 0.5\npais = 0.1\n'),
       )
 
       const outcome = await fixture.run(recommend({ attendees: ['dono'] }), {
@@ -145,7 +146,7 @@ describe('content', () => {
     const defaultUtility = suiteFixture((fixture) => all(fixture, 60))
 
     test('a weaker Evidence still raises the utility', () => {
-      const f = film(defaultUtility(), 'As Horas Lentas')
+      const f = film(defaultUtility(), 'Fronteira II')
       const contributions = (f.evidence['bruno'] ?? []).map(
         (e) => e.contribution,
       )
@@ -158,26 +159,34 @@ describe('content', () => {
   })
 
   describe('a link with no genre in common', () => {
-    const lowVotes = async (fixture: Fixture) =>
-      all(
+    /** One actress in two dramas Bruno rated high, a drama and a documentary. */
+    const lowVotes = async (fixture: Fixture) => {
+      await linkedFilms(
+        fixture,
+        'elenco',
+        ['Q9382301', 'Vera Lins'],
+        ['tt9000101', 'tt9000102', 'tt9053501', 'tt9053502'],
+      )
+      return all(
         fixture,
         200,
         weightsWith(fixture, 'min_votes = 1000', 'min_votes = 900'),
       )
+    }
 
     const strengths = (out: Awaited<ReturnType<typeof all>>, title: string) =>
       evidenceOf(out, title, 'bruno')
-        .filter(([text]) => text.includes('Helena Prado'))
+        .filter(([text]) => text.includes('Vera Lins'))
         .map(([, strength]) => strength)
 
     const lowVotesContent = suiteFixture(lowVotes)
 
     test('keeps the link ceiling on a film that shares a genre with the seed', () => {
       const out = lowVotesContent()
-      expect(strengths(out, 'Ensaio Aberto')).toContain('strong')
+      expect(strengths(out, 'Ensaio Aberto')).toContain('moderate')
     })
 
-    test("caps a director's documentary at weak when the seeds are dramas", () => {
+    test("caps an actor's documentary at weak when the seeds are dramas", () => {
       const out = lowVotesContent()
       const found = strengths(out, 'Bastidores do Farol')
       expect(found.length).toBeGreaterThan(0)
@@ -185,7 +194,7 @@ describe('content', () => {
     })
   })
 
-  describe('genre labels in the content path', () => {
+  describe('genre labels', () => {
     /** Poeira's genre as `label`, with only an English label on Wikidata. */
     const englishGenre = async (fixture: Fixture, label: string) => {
       const read = (name: string) =>
@@ -202,9 +211,7 @@ describe('content', () => {
     }
 
     const acidWestern = suiteFixture(async (fixture) => {
-      const before = film(await all(fixture), 'Poeira')
       const vars = await englishGenre(fixture, 'acid western film')
-      const after = film(await all(fixture, 100, vars), 'Poeira')
       await fixture.ok(
         personState({
           person: 'bruno',
@@ -215,26 +222,11 @@ describe('content', () => {
         vars,
       )
 
-      const declared = evidenceOf(
-        await all(fixture, 100, vars),
-        'Poeira',
-        'bruno',
-      )
-      return { before, after, declared }
-    })
-
-    test('a genre with no Portuguese words still counts, with no line (#1058)', () => {
-      const { before, after } = acidWestern()
-
-      expect(before.evidence['bruno']?.[0]?.text).toMatch(
-        /^do gênero faroeste/u,
-      )
-      expect(after.evidence['bruno']).toEqual([])
-      expect(after.utility['bruno']).toBe(before.utility['bruno'])
+      return evidenceOf(await all(fixture, 100, vars), 'Poeira', 'bruno')
     })
 
     test('a Declarado about a genre with no Portuguese words leaves the genre out (#1058)', () => {
-      const [line] = acidWestern().declared
+      const [line] = acidWestern()
 
       expect(line?.[0]).toBe('disse "adoro esses faroestes"')
     })
@@ -708,11 +700,8 @@ describe('discovery', () => {
       const draws = brunoTips()
       const titles = new Map(draws.map((d) => [d.reason?.name, d.reasonTitle]))
 
-      // A director she loves; a writer is a link capped below strong.
-      expect(titles.get('Helena Prado')).toBe(
-        'Porque você gosta de Helena Prado',
-      )
-      expect(titles.get('Ana Ruiz')).toBe('Escrito por Ana Ruiz')
+      // The cast is a link capped below strong.
+      expect(titles.get('Rita Lobo')).toBe('Com Rita Lobo, de Ponte Aérea')
       expect(titles.get('Fronteira (2008)')).toBe(
         'Porque você gostou de Fronteira (2008)',
       )

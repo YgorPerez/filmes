@@ -1,7 +1,14 @@
 import { DatabaseSync } from 'node:sqlite'
 import { expect, test } from 'vite-plus/test'
-import { personVeto, tvSession, tvShelves, tvWatched } from '../../src/index.ts'
+import {
+  personState,
+  personVeto,
+  tvSession,
+  tvShelves,
+  tvWatched,
+} from '../../src/index.ts'
 import { type Fixture, useFixture } from '../fixture.ts'
+import { loveHelena } from '../recommendation/support.ts'
 import { asBruno, viewingFixture, VILA } from './support.ts'
 
 // The badge of a card of the TV's Início (#3960): one at most, with a reason.
@@ -13,6 +20,30 @@ const HORAS = 'tt9000104'
 const MAR = 'tt9000403'
 const NOITE = 'tt9000203'
 const ALL = ['bruno', 'iara', 'teo']
+
+// A director alone no longer gives Evidence (#3823). Their explicit likes do.
+async function groupFixture(f: Fixture) {
+  for (const person of ['bruno', 'iara']) {
+    await loveHelena(f, person)
+    await f.ok(
+      personState({
+        person,
+        text: 'adoro Rui Tavares',
+        target: 'Q9000004',
+        reaction: 'love',
+      }),
+    )
+  }
+  await f.ok(
+    personState({
+      person: 'bruno',
+      text: 'adoro Otávio Lins',
+      target: 'Q9000002',
+      reaction: 'love',
+    }),
+  )
+  return viewingFixture(f)
+}
 
 const PALME = 'Q179808'
 const OSCAR = 'Q102427'
@@ -45,7 +76,7 @@ const badges = async (f: Fixture, token: string, attendees: string[]) => {
 }
 
 test('in a group, a card names who has Evidence for the title, and nobody else', async () => {
-  const { f, token } = await viewingFixture(useFixture())
+  const { f, token } = await groupFixture(useFixture())
   const cards = await badges(f, token, ALL)
   expect(cards.get(HORAS)).toMatchObject({
     badge: { kind: 'group', text: 'Combina com Bruno e Iara' },
@@ -59,7 +90,7 @@ test('in a group, a card names who has Evidence for the title, and nobody else',
 })
 
 test("the group's own row has the badges too", async () => {
-  const { f, token } = await viewingFixture(useFixture())
+  const { f, token } = await groupFixture(useFixture())
   const { films } = await f.ok(tvSession(token, ALL))
   expect(films.find(({ id }) => id === HORAS)).toMatchObject({
     badge: { kind: 'group', text: 'Combina com Bruno e Iara' },
@@ -67,7 +98,7 @@ test("the group's own row has the badges too", async () => {
 })
 
 test('a card names nobody who vetoed the title or gave it a Nota against', async () => {
-  const { f, token } = await viewingFixture(useFixture())
+  const { f, token } = await groupFixture(useFixture())
   await asBruno(f, personVeto({ person: 'iara', text: 'nunca', target: MAR }))
   await f.ok(tvWatched(token, HORAS, [{ person: 'iara', rating: 1 }]))
   const cards = await badges(f, token, ALL)
@@ -82,7 +113,7 @@ test('with nobody it suits, a card says an award the Catálogo has: one won befo
   award(f, VILA, 'indicacao', PALME)
   award(f, VILA, 'premio', OSCAR)
   award(f, HORAS, 'premio', PALME)
-  const { token } = await viewingFixture(f)
+  const { token } = await groupFixture(f)
   const together = await badges(f, token, ALL)
   expect(together.get(VILA)).toMatchObject({
     badge: { kind: 'award', text: 'Oscar de melhor filme' },

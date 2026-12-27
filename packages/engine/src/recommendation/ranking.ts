@@ -16,6 +16,7 @@ import {
   MIN_TASTE_RATERS,
   type RatingScale,
 } from '../evidence/ruler.ts'
+import { rankReasons, type RankedReason } from '../evidence/reasons.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
 import {
   Environment,
@@ -24,7 +25,7 @@ import {
 } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
 import { readBetRecord } from '../sessions/votes.ts'
-import { ON_DEMAND_CONCURRENCY } from '../sources/Source.ts'
+import { ON_DEMAND_CONCURRENCY } from '../sources/concurrency.ts'
 import { text } from '../sqlite/row.ts'
 import {
   type Connection,
@@ -95,6 +96,7 @@ import {
   scaleOf,
   type LinkWeightOverride,
   type Round,
+  type Signal,
 } from './preferences.ts'
 import {
   byConstraint,
@@ -124,7 +126,12 @@ import {
   type ChoiceSettings,
   type UsedSettings,
 } from './choice-settings.ts'
-import { SIGNALS } from './signals/index.ts'
+import {
+  contentByPart,
+  SIGNAL_NAMES,
+  SIGNALS,
+  strongestSeeds,
+} from './signals/index.ts'
 import { predictRatings } from './similarity.ts'
 import { applyVetoes, type VetoReport } from './vetoes.ts'
 
@@ -166,6 +173,12 @@ export interface PredictedRating {
   readonly confidence: number
 }
 
+/** One of a Presente's reasons, in words that name nobody. */
+export interface FilmReasonJson extends Omit<RankedReason, 'members'> {
+  /** The Evidências it joins, by their place in her `evidence`, from 0. */
+  readonly evidence: ReadonlyArray<number>
+}
+
 export interface RecommendedFilm extends FilmHeader {
   readonly position: number
   readonly id: string
@@ -185,6 +198,8 @@ export interface RecommendedFilm extends FilmHeader {
   readonly predictedRating?: Readonly<Record<string, PredictedRating>>
   /** By Presente, in the Presentes' order; the strongest first. */
   readonly evidence: Readonly<Record<string, ReadonlyArray<EvidenceJson>>>
+  /** By Presente, her reasons (#3826), the one that counts most first. */
+  readonly reasons: Readonly<Record<string, ReadonlyArray<FilmReasonJson>>>
   /** The Restrições' lines, the film signals and the satisfaction line. */
   readonly filmLines: ReadonlyArray<EvidenceJson>
   /** Only when regenerating: the previous version did not show it. */
@@ -476,6 +491,7 @@ const prepare = (
       today: run.today,
       attendees,
       householdFilms: new Set(options.householdList?.keys()),
+      kept,
     }
     const asked = makeConstraintSet(context, options.constraints ?? [])
     const scales = new Map(loaded?.scales)
@@ -565,6 +581,23 @@ const collect = (
   }
 }
 
+/** A signal's film lines, times the slider that multiplies them. */
+const scaledLines = (
+  round: Round,
+  signal: Signal,
+  lines: ReadonlyArray<Evidence>,
+): ReadonlyArray<Evidence> => {
+  const scale =
+    signal.requested === true
+      ? requestMultiplier(round)
+      : signal.acclaim === true
+        ? acclaimMultiplier(round)
+        : 1
+  return scale === 1
+    ? lines
+    : lines.map((line) => ({ ...line, base: line.base * scale }))
+}
+
 /** The Evidence of the Pessoa signals (`byFilm`) and the film signals (`ofFilm`), by film, the request bonuses times the
  * Pedido ↔ Gosto slider's number (#490) and the acclaim bonuses times the Aclamado ↔ Tanto faz slider's (#1007). */
 const signalEvidence = (
@@ -577,8 +610,6 @@ const signalEvidence = (
   Effect.gen(function* () {
     const byFilm = new Map<string, Evidence[]>()
     const ofFilm = new Map<string, Evidence[]>()
-    const request = requestMultiplier(round)
-    const acclaim = acclaimMultiplier(round)
     const results = yield* Effect.forEach(SIGNALS, (signal) =>
       Effect.gen(function* () {
         const forPerson = signal.forPerson
@@ -594,18 +625,7 @@ const signalEvidence = (
     for (const { people, lines, signal } of results) {
       for (const evidence of people) collect(byFilm, evidence)
       if (lines) {
-        const scale =
-          signal.requested === true
-            ? request
-            : signal.acclaim === true
-              ? acclaim
-              : 1
-        collect(
-          ofFilm,
-          scale !== 1
-            ? lines.map((line) => ({ ...line, base: line.base * scale }))
-            : lines,
-        )
+        collect(ofFilm, scaledLines(round, signal, lines))
       }
     }
     return { byFilm, ofFilm, moods: yield* moodSupport(round) }
@@ -678,6 +698,49 @@ const idsToOrder = (r: Ranking, signals: Signals): Iterable<string> => {
   return some
 }
 
+/** One film's place in the order, from its signals. */
+const orderedFilm = (r: Ranking, signals: Signals, filmId: string) => {
+  const { weights, rule } = r
+  const film = r.round.candidates.get(filmId)
+  if (film === undefined) throw pythonError('KeyError', `'${filmId}'`)
+  const evidence = signals.byFilm.get(filmId) ?? []
+  const utilities =
+    r.shelf?.utilities.get(filmId) ??
+    new Map(
+      r.options.attendees.map((person) => [
+        person,
+        individualUtility(
+          evidence.filter((e) => e.person === person),
+          weights,
+        ),
+      ]),
+    )
+  r.shelf?.utilities.set(filmId, utilities)
+  const filmSignals = signals.ofFilm.get(filmId) ?? []
+  const bonus = pySum(
+    [...r.asked.linesOf(filmId), ...filmSignals].map((e) =>
+      contribution(e, weights),
+    ),
+  )
+  const hasFact = [...evidence, ...filmSignals].some(
+    (e) => e.kind !== 'guess' && e.countsAsFact,
+  )
+  const byRule = ruleKey(rule, utilities, signals.adjustment)
+  const tier = r.asked.tierOf(filmId)
+  const steered = (2 * tier + moodMiss(r, signals, filmId)) * BANDS
+  const item: Ordered = {
+    key: orderKey(byRule, steered + evidenceBand(byRule, hasFact), film, bonus),
+    id: film.id,
+    tier,
+    onlyGuesses: byRule === null && !hasFact,
+    film,
+    utilities,
+    evidence,
+    swappedRecently: swappedRecently(filmSignals),
+  }
+  return { item, bonus, hasFact, steered }
+}
+
 /** The films by the Regra (`ordered`) and, with a satisfaction adjustment, their keys without it (`unweighed`). */
 const orderFilms = (
   r: Ranking,
@@ -686,53 +749,20 @@ const orderFilms = (
   readonly ordered: ReadonlyArray<Ordered>
   readonly unweighed: { key: Key; id: string }[]
 } => {
-  const { weights, rule } = r
-  const { byFilm, ofFilm, adjustment } = signals
   const ordered: Ordered[] = []
   const unweighed: { key: Key; id: string }[] = []
   for (const filmId of idsToOrder(r, signals)) {
-    const film = r.round.candidates.get(filmId)
-    if (film === undefined) throw pythonError('KeyError', `'${filmId}'`)
-    const evidence = byFilm.get(filmId) ?? []
-    const utilities =
-      r.shelf?.utilities.get(filmId) ??
-      new Map(
-        r.options.attendees.map((person) => [
-          person,
-          individualUtility(
-            evidence.filter((e) => e.person === person),
-            weights,
-          ),
-        ]),
-      )
-    r.shelf?.utilities.set(filmId, utilities)
-    const filmSignals = ofFilm.get(filmId) ?? []
-    const bonus = pySum(
-      [...r.asked.linesOf(filmId), ...filmSignals].map((e) =>
-        contribution(e, weights),
-      ),
-    )
-    const hasFact = [...evidence, ...filmSignals].some(
-      (e) => e.kind !== 'guess' && e.countsAsFact,
-    )
-    const byRule = ruleKey(rule, utilities, adjustment)
-    const tier = r.asked.tierOf(filmId)
-    const steered = (2 * tier + moodMiss(r, signals, filmId)) * BANDS
-    const band = steered + evidenceBand(byRule, hasFact)
-    ordered.push({
-      key: orderKey(byRule, band, film, bonus),
-      id: film.id,
-      tier,
-      onlyGuesses: byRule === null && !hasFact,
-      film,
-      utilities,
-      evidence,
-      swappedRecently: swappedRecently(filmSignals),
-    })
-    if (adjustment.size > 0) {
-      const raw = ruleKey(rule, utilities)
+    const { item, bonus, hasFact, steered } = orderedFilm(r, signals, filmId)
+    ordered.push(item)
+    if (signals.adjustment.size > 0) {
+      const raw = ruleKey(r.rule, item.utilities)
       unweighed.push({
-        key: orderKey(raw, steered + evidenceBand(raw, hasFact), film, bonus),
+        key: orderKey(
+          raw,
+          steered + evidenceBand(raw, hasFact),
+          item.film,
+          bonus,
+        ),
         id: filmId,
       })
     }
@@ -1317,6 +1347,28 @@ const predictedRatingsOf = (
     return predicted
   })
 
+/** A reason points into the same person's visible evidence, in its displayed order. */
+const reasonsAndEvidence = (
+  shownTo: ReadonlyMap<string, ReadonlyArray<Evidence>>,
+  weights: Weights,
+): Pick<RecommendedFilm, 'evidence' | 'reasons'> => ({
+  evidence: Object.fromEntries(
+    [...shownTo].map(([p, hers]) => [
+      p,
+      hers.map((e) => evidenceToJson(e, weights)),
+    ]),
+  ),
+  reasons: Object.fromEntries(
+    [...shownTo].map(([p, hers]) => [
+      p,
+      rankReasons(hers, weights).map(({ members, ...reason }) => ({
+        ...reason,
+        evidence: members.map((e) => hers.indexOf(e)),
+      })),
+    ]),
+  ),
+})
+
 const recommendedFilm = (
   r: Ranking,
   finish: Finish,
@@ -1335,6 +1387,10 @@ const recommendedFilm = (
       ...evidence,
       ...withoutFactOn.map((p) => withoutFact(p, film.id)),
     ].sort(strongestFirst(weights))
+    // A line with no words, such as a genre's with no Portuguese label (#1058), still counted in the utility.
+    const shownTo = new Map(
+      attendees.map((p) => [p, all.filter((e) => e.person === p && e.shown)]),
+    )
     const lines = filmLinesOf(r, finish, item)
     const predicted = yield* predictedRatingsOf(
       r.shelf?.round ?? r.round,
@@ -1359,15 +1415,7 @@ const recommendedFilm = (
       ...(predicted.length > 0 && {
         predictedRating: Object.fromEntries(predicted),
       }),
-      evidence: Object.fromEntries(
-        attendees.map((p) => [
-          p,
-          all
-            // A line with no words, such as a genre's with no Portuguese label (#1058), still counted in the utility.
-            .filter((e) => e.person === p && e.shown)
-            .map((e) => evidenceToJson(e, weights)),
-        ]),
-      ),
+      ...reasonsAndEvidence(shownTo, weights),
       filmLines: lines.map((e) => evidenceToJson(e, weights)),
       ...(regenerate !== undefined && { new: isNew(regenerate, film.id) }),
       ...(isBet && { bet: true as const }),
@@ -1606,6 +1654,170 @@ export const nominationRefusals = (
         weights: weightsWith(env.weights, values, options.kind ?? 'film'),
       }),
     )
+  })
+
+/** What one signal says of one film. */
+interface SignalLines {
+  readonly signal: string
+  /** Evidence about the Pessoa, but the content path's. */
+  readonly person: Evidence[]
+  /** The content path's Evidence of an entity. */
+  readonly nodes: Evidence[]
+  /** The content path's of her Notas, each counted once per film. */
+  readonly seeds: Evidence[]
+  /** Film lines, about no one. */
+  readonly film: Evidence[]
+}
+
+/** The signals' Evidence by film, each signal's apart, in the order the signals run. */
+const linesBySignal = (
+  round: Round,
+): RankEffect<ReadonlyMap<string, ReadonlyArray<SignalLines>>> =>
+  Effect.gen(function* () {
+    const byFilm = new Map<string, SignalLines[]>()
+    const add = (
+      signal: string,
+      kind: 'person' | 'nodes' | 'seeds' | 'film',
+      evidence: ReadonlyArray<Evidence>,
+    ) => {
+      for (const e of evidence) {
+        const parts = byFilm.get(e.filmId) ?? []
+        if (parts.length === 0) byFilm.set(e.filmId, parts)
+        let part = parts.at(-1)
+        if (part?.signal !== signal) {
+          part = { signal, person: [], nodes: [], seeds: [], film: [] }
+          parts.push(part)
+        }
+        part[kind].push(e)
+      }
+    }
+    for (const signal of SIGNALS) {
+      const name = SIGNAL_NAMES.get(signal)
+      for (const person of round.attendees)
+        if (name === undefined)
+          for (const part of yield* contentByPart(round, person)) {
+            add(part.part, 'nodes', part.nodes)
+            add(part.part, 'seeds', part.seeds)
+          }
+        else if (signal.forPerson)
+          add(name, 'person', yield* signal.forPerson(round, person))
+      if (name !== undefined && signal.forFilm)
+        add(
+          name,
+          'film',
+          scaledLines(round, signal, yield* signal.forFilm(round)),
+        )
+    }
+    return byFilm
+  })
+
+/** A Candidate as `evaluate` reads it in a whole order. */
+export interface MeasuredFilm {
+  readonly id: string
+  readonly key: Key
+  readonly evidence: ReadonlyArray<Evidence>
+  readonly lines: ReadonlyArray<Evidence>
+}
+
+/** One Pessoa's order of every Candidate, and the same without some signals. */
+export interface SignalOrders {
+  readonly whole: ReadonlyArray<MeasuredFilm>
+  /** The films each signal says something of. */
+  readonly spokenOf: ReadonlyMap<string, ReadonlySet<string>>
+  readonly without: (
+    signals: ReadonlySet<string>,
+  ) => ReadonlyArray<MeasuredFilm>
+}
+
+type LinesByFilm = Effect.Success<ReturnType<typeof linesBySignal>>
+
+/** One film's place from its signals' lines, all of them or all but one's. */
+const filmMeasurer =
+  (r: Ranking, parts: LinesByFilm, moods: MoodSupport | null) =>
+  (id: string, without?: ReadonlySet<string>): MeasuredFilm => {
+    const left = (parts.get(id) ?? []).filter((p) => !without?.has(p.signal))
+    const seeds = left.flatMap((p) => p.seeds)
+    const evidence = [
+      // In the order `rank` has them: the content path runs first.
+      ...left.flatMap((p) => p.nodes),
+      ...(seeds.length > 1 ? strongestSeeds(seeds, r.weights) : seeds),
+      ...left.flatMap((p) => p.person),
+    ]
+    const lines = left.flatMap((p) => p.film)
+    const { item } = orderedFilm(
+      r,
+      {
+        byFilm: new Map([[id, evidence]]),
+        ofFilm: new Map([[id, lines]]),
+        moods,
+        adjustment: new Map(),
+      },
+      id,
+    )
+    return { id, key: item.key, evidence, lines }
+  }
+
+const filmsSpokenOf = (r: Ranking, parts: LinesByFilm) => {
+  const spokenOf = new Map<string, Set<string>>()
+  for (const [id, lines] of parts)
+    if (r.round.candidates.has(id))
+      for (const { signal } of lines) {
+        const films = spokenOf.get(signal)
+        if (films === undefined) spokenOf.set(signal, new Set([id]))
+        else films.add(id)
+      }
+  return spokenOf
+}
+
+/** Two orders in one. The key ends in the film's id, so no two are equal. */
+const merged = (
+  a: ReadonlyArray<MeasuredFilm>,
+  b: ReadonlyArray<MeasuredFilm>,
+): ReadonlyArray<MeasuredFilm> => {
+  const out: MeasuredFilm[] = []
+  let next = 0
+  for (const film of a) {
+    while (next < b.length && byKey(b[next]!, film) < 0) out.push(b[next++]!)
+    out.push(film)
+  }
+  return [...out, ...b.slice(next)]
+}
+
+/** The order of every Candidate with every signal, and without each (#3822): the signals run once, and only the films a
+ * signal spoke of are ordered again. Before the on-demand sources, so without the critics' score. */
+export const signalOrders = (
+  db: Connection,
+  options: RankOptions,
+): RankEffect<SignalOrders> =>
+  Effect.gen(function* () {
+    const env = yield* Environment
+    const { values, links } = yield* attendeeValues(options.attendees)
+    const weights = weightsWith(env.weights, values, options.kind ?? 'film')
+    const linkWeights = withOverride(links, options.linkWeight)
+    return yield* Effect.gen(function* () {
+      const r = yield* prepare(db, { ...options, linkWeights })
+      const parts = yield* linesBySignal(r.round)
+      const moods = yield* moodSupport(r.round)
+      const measured = filmMeasurer(r, parts, moods)
+      const whole = [...r.round.candidates.keys()]
+        .map((id) => measured(id))
+        .sort(byKey)
+      const spokenOf = filmsSpokenOf(r, parts)
+      return {
+        whole,
+        spokenOf,
+        without: (signals: ReadonlySet<string>) => {
+          const spoken = new Set(
+            [...signals].flatMap((signal) => [...(spokenOf.get(signal) ?? [])]),
+          )
+          if (spoken.size === 0) return whole
+          return merged(
+            whole.filter((film) => !spoken.has(film.id)),
+            [...spoken].map((id) => measured(id, signals)).sort(byKey),
+          )
+        },
+      }
+    }).pipe(Effect.provideService(Environment, { ...env, weights }))
   })
 
 const rankWith = (

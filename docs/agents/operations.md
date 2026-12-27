@@ -4,7 +4,7 @@ O que `docs/agents/engine.md` deixa para quem mexe na VPS, no `db:pull`, no stor
 
 O `db:pull` usa o mesmo acesso do `db:publish` (as variáveis `VPS_*`; `set -a; . ./.env.deploy; set +a` antes) e baixa o banco que a VPS serve para `FILMES_BANCO` ou `[paths] database` do `config/local.toml`, com o rsync mandando só o que mudou. Ele recusa quando o schema do banco publicado não é o `SCHEMA_VERSION` deste checkout: rode-o de um checkout do código que está no ar. Se só o WAL remoto tem o novo schema, aguarde o checkpoint antes de baixar o arquivo principal. Um `-wal` com páginas ao lado do banco local também é recusa. A saída não mostra o host nem a chave.
 
-O banco é montado e publicado do PC do Dono, que é Windows. O `db:pull` e o `db:publish` usam o `ssh` e o `rsync` do MSYS2 (`C:/msys64`), e os dois precisam vir do mesmo lugar: no Git Bash, ponha `PATH="/c/msys64/usr/bin:$PATH"` antes do comando. O `VPS_SSH_KEY` é o caminho da chave, não o texto dela.
+Toda semana o GitHub Actions monta e publica o banco ("Atualização semanal do Catálogo", abaixo). À mão, ele é montado e publicado do PC do Dono, que é Windows. O `db:pull` e o `db:publish` usam o `ssh` e o `rsync` do MSYS2 (`C:/msys64`), e os dois precisam vir do mesmo lugar: no Git Bash, ponha `PATH="/c/msys64/usr/bin:$PATH"` antes do comando. O `VPS_SSH_KEY` é o caminho da chave, não o texto dela.
 
 `FILMES_DATA_STORE=sqlite` guarda os documentos de filmes-dados em `FILMES_USERS_DB` (ou `<banco>-users.sqlite`), não na pasta em git (#465). O padrão do motor continua `git`. As suítes do motor e do MCP rodam inteiras no `sqlite`, o store da produção, e no `git` só os testes do próprio store; `FILMES_TEST_STORES=all` roda as duas inteiras ("Verificar", no `AGENTS.md`). Na VPS, o deploy fixa `FILMES_USERS_DB=/data/users.sqlite` no `app.env`, fora de `db/` (cuja retenção apaga as versões velhas), e as Contas moram lá nos dois stores. A troca da produção para `sqlite` e a volta para `git` são o `frontend/scripts/cutover-wizard.sh` (`--rollback` para voltar), um passo por vez de `vps.ts --store <passo>` (`storePlan` em `deploy-plan.ts`): manutenção, clone em dia, `data:import`, `sqlite`, o export da noite à mão com diff vazio, abrir; a volta é manutenção, `data:export` com commit e push, `git`. Os passos rodam o `ops/data-store.mjs` que o `pnpm build` empacota na imagem (`frontend/vite.ops.config.ts`) num contêiner descartável da imagem no ar, e imprimem contagens e commits, nunca um documento. A operação única do mapa #1151 (#1152: todo Perfil público, todos seguem todos, e uma Conta deixa de cuidar de quem está fora das Casas dela e tem outra Conta) roda do mesmo jeito, por `vps.ts --social profiles|follows|keepers [--account <slug>] [--apply]` (`socialPlan`): sem `--apply` só conta, e com ele grava e troca a imagem no ar por ela mesma, para o recarregar da subida pôr a tabela `follows` em dia. `FILMES_MAINTENANCE=1` faz o store recusar toda gravação com `maintenance` (o app diz `indisponivel`) e deixa as leituras; o `/saude` lê o store, e o `check-live.ts` pergunta a ele.
 
@@ -23,6 +23,69 @@ As linhas de código de um relatório (#2929) vêm dos source maps, que entram n
 O app tem os dele (#2935), cifrados com a mesma chave, em `/opt/filmes/data/updates/maps`. O de cada atualização de JavaScript vai com ela, pelo `app-update.yml`, e fica 30 dias. O do JavaScript que vem dentro de um APK sai da máquina que o compilou, logo depois do `assembleRelease` e antes de outra compilação: `node frontend/scripts/app-map.ts apk`, com `FILMES_SOURCE_MAPS_KEY` e as `VPS_*` do deploy no ambiente. Sem ele, um erro das telas daquele APK traz só as linhas do bundle. O Kotlin não precisa de map.
 
 O `db:publish --build` e o `db:pull` rodam o motor num processo à parte, que recebe só as variáveis de `ENGINE_ENV` (`frontend/scripts/db-build.ts`) e nenhuma chave. Uma variável nova que o motor passe a ler ali entra nessa lista.
+
+## Dumps privados na VPS (#4077)
+
+`/opt/filmes/catalog`, que só o root lê, guarda o que o runner da atualização semanal não consegue baixar de novo ou não pode expor: os vetores de enredo, os dumps do Wikidata, da Wikipedia e do TMDB, e as respostas do TMDB que a atualização usa, tiradas do cache das fontes. O resto do cache (buscas, Notas previstas, outras fontes) não vai. Nada daqui entra num cache ou artefato do Actions. O acesso é o do `db:publish`:
+
+- `pnpm catalog:store send [--database <versão>]` envia o que o manifesto do config fixa e a VPS não tem, a partir do catálogo desta máquina. Os arquivos ficam como o manifesto do banco `<versão>`: o que está no ar ou, antes de um `db:publish --version <versão>`, o que vai subir.
+- `pnpm catalog:store fetch` traz os arquivos do manifesto do config para o catálogo desta máquina, e o cache só quando ela não tem um.
+
+Os dois conferem o SHA-256 dos dois lados e, interrompidos, continuam de onde pararam quando rodam de novo. Com `--dry-run`, leem a VPS, dizem o que fariam e não mudam nada. O `send` recusa quando o disco não guardaria mais um banco do tamanho do maior dos dois que a VPS mantém, com 1 GB de folga.
+
+No fim, o `send` apaga o que não está no manifesto do banco no ar, do anterior nem do que acabou de ir. Se a VPS tem um banco sem manifesto (publicado à mão, sem `send` antes), ele não apaga dump nenhum e diz qual é. Um banco que o deploy migra herda o manifesto do original.
+
+**Para semear a pasta**, no PC do Dono, de um checkout cujo `config/catalog-versions.json` é o do banco no ar:
+
+1. `pnpm catalog:store send --dry-run`, e confira a lista e o banco que ele diz.
+2. `pnpm catalog:store send`.
+3. `pnpm catalog:store fetch --dry-run` na mesma máquina: `0 files come down` diz que o catálogo local está inteiro. Para provar a volta, rode `fetch` com `FILMES_CATALOGO` e `FILMES_CACHE` apontando para uma pasta vazia.
+
+Até a segunda publicação depois disso, o banco anterior não tem manifesto, e o `send` não apaga dump nenhum.
+
+## Atualização semanal do Catálogo (#4075)
+
+`.github/workflows/weekly-catalog.yml` roda toda segunda às 04:23 de Brasília e publica sozinho. À mão, é um ensaio, que confere e não muda nada, a menos que se peça para publicar, e isso só com o pedido do Dono:
+
+```sh
+gh workflow run weekly-catalog.yml                    # ensaio
+gh workflow run weekly-catalog.yml -f dry_run=false   # publica
+gh workflow disable weekly-catalog.yml                # pausa: nem agenda nem à mão
+gh workflow enable weekly-catalog.yml                 # volta
+```
+
+A pausa não para uma execução em curso: `gh run cancel <id>`. Só o `master` publica. Antes da primeira, semeie a pasta (acima) com o manifesto do `master`.
+
+A ordem:
+
+1. `build` (`weekly-catalog.ts`), fora da vez do deploy: traz os dumps privados, atualiza os dumps, monta o banco no commit da imagem no ar e confere. Para publicar, envia os arquivos privados com o `catalog:store send` e depois o banco `weekly-<id da execução>`, que ninguém abre ainda.
+2. `turn` (`weekly-turn.ts`), fora da vez do deploy: espera, por até 3 horas, não haver deploy rodando nem na fila.
+3. `publish` (`weekly-publish.ts`), na vez do deploy: confere que o `master`, o banco no ar e o site estão como o `build` os achou, troca o banco, abre páginas de verdade, apaga os bancos velhos e põe o manifesto no `master`.
+
+Quando o `publish` para:
+
+- **antes da troca, ou o app novo não responde:** o site fica como estava, e o banco enviado é apagado na hora ou na próxima execução;
+- **uma página falha depois da troca:** o site volta ao banco anterior;
+- **o manifesto não entra no `master`:** o banco novo fica no ar. Rode de novo o job que falhou (`gh run rerun <id> --failed`), que só põe o manifesto: as páginas já abriram uma vez com esse banco (`db-proven`, na VPS), e ele não volta mais ao anterior, mesmo com o site lento. O log tem o manifesto, para o commit à mão;
+- **um deploy tomou a vez entre o `turn` e o `publish`:** o Actions cancela o `publish`, nada mudou, e o workflow tenta de novo sozinho (`turn-2` e `publish-2`, depois `turn-3` e `publish-3`). Só depois da terceira vez ele abre a issue; aí, rode de novo do mesmo jeito. O `deploy.yml` fica sem `queue: max` de propósito: com ele, 13 pushes seguidos seriam 13 deploys, e hoje só o mais novo espera.
+
+Uma execução que devia publicar e não publicou abre uma issue com o label `weekly-catalog`, ou comenta na que está aberta, com a etapa, o motivo e o link; a próxima que publicar a fecha (`.github/scripts/weekly-issue.ts`, #4081). Uma execução cancelada conta como falha. Ela diz qual fonte falhou e o tipo da falha (`title.basics.tsv.gz did not come (HTTP 503)`), só com as palavras das listas de `weekly-reasons.ts`: um motivo novo do `update` sai como `another reason` até entrar ali. O ensaio não abre nem fecha nada.
+
+O commit do manifesto sai com o token do job, e por isso não inicia nenhum workflow: nem deploy, nem testes. O próximo push publica como sempre. Como esse commit não tem imagem na VPS, um `db:publish --build` com ele no `HEAD` pede `--sha` com o commit da imagem no ar.
+
+O envio é lento de propósito: no fim de um envio de 590 MB, o site parou por uns 10 segundos. O rsync tem limite de 8 MB/s, e ele e a conferência do SHA-256 na VPS só usam a CPU e o disco que sobram. Isso vale também para o `db:publish`, o `catalog:store` e o `db:pull` à mão (este sem o limite, que é só do envio), porque a VPS é a mesma, de um núcleo.
+
+Uma resposta vazia, ou com menos da metade dos bytes da última, conta como falha da fonte: Wikidata, Wikipedia e TMDB ficam na última cópia, e o IMDb para a atualização. Se a queda for de verdade, a fonte fica na cópia velha toda semana, e o resumo a mostra.
+
+O resumo dá as contagens antes e depois, a data de cada fonte, as que ficaram na última cópia, o tempo de cada etapa e o pico de memória e de disco. O log repete os números de cada conferência e as fontes na última cópia, já que o `gh` não lê o resumo. Uma execução parada fica vermelha e diz o motivo:
+
+- o schema do `master` ou do banco montado não é o do banco no ar: há uma publicação de banco pendente;
+- a integridade ou as chaves estrangeiras falham;
+- os filmes, as séries ou os Episódios caíram mais que `largestFall`, de `config/catalog-checks.json` (0,005 é 0,5%);
+- os vetores de enredo não são os do dump fixado, ou mais que essa parte deles perdeu o filme;
+- falta um Filme acrescentado (`catalog additions` no log). Quem lê a lista é o motor, pelo `DataStore`, num contêiner com o filmes-dados e sem rede nem segredo.
+
+O log é público. O motor e a instalação dele rodam em contêineres que não veem a chave da VPS, e do que eles dizem só sai o código do erro ou, da atualização, a fonte e o tipo da falha, porque a mensagem pode citar o filmes-dados. Para ver a mensagem, repita a etapa no PC. O que um script da VPS escreve ao falhar também não sai, só o motivo que `vpsReason` reconhece; o log do app recusado fica na VPS, em `/opt/filmes/logs/app.log`. A conexão é o SSH direto, na porta de sempre: o túnel tem um peer só, e a montagem seguraria os deploys. O secret da porta não entra no workflow, porque o GitHub esconderia os dígitos dele em toda contagem.
 
 ## Votação compartilhada (#2232)
 

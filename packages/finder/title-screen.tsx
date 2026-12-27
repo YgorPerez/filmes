@@ -215,6 +215,15 @@ function Title({
             ? account
             : accountOf(chooser.person, app.verifiedPerson)
         }
+        reader={
+          device.television
+            ? { account: client.friends(chooser.person) }
+            : {
+                account: accountOf(chooser.person, app.verifiedPerson),
+                go: (route) =>
+                  setScreen({ kind: 'friends', back: screen, route }),
+              }
+        }
         key={JSON.stringify([chooser.person, film.id])}
         revision={viewingRevision}
         name={chooser.name}
@@ -304,8 +313,12 @@ function Title({
           return film.kind === 'show' ? (
             <ShowEpisodes
               lookupCode={screen.film?.lookupCode}
+              newSeason={screen.film?.newSeason}
               // Another episode asked for opens its season anew.
-              key={film.id + (screen.film?.lookupCode ?? '')}
+              key={
+                film.id +
+                (screen.film?.lookupCode ?? screen.film?.newSeason ?? '')
+              }
               show={film.id}
               seriesImage={wide.backdrop || wide.poster}
               resume={resume}

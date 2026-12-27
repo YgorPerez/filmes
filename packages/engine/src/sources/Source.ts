@@ -1,3 +1,4 @@
+import { field, jsonText, list, truthy } from './json.ts'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
@@ -20,33 +21,6 @@ import type { SqliteError } from '../sqlite/Sqlite.ts'
 import { SourceCache, type CachedAnswer } from './SourceCache.ts'
 import { casefold, pyStrip } from '../compat/text.ts'
 import { createHash } from 'node:crypto'
-
-// Reading an API's JSON the way the Python did, with `dict.get` and truthiness: a field that is missing, null or of
-// another shape reads as nothing, never as a failure.
-
-/** `value.get(key)` on a JSON object; `undefined` for anything else. */
-export const field = (value: unknown, key: string): unknown =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)[key]
-    : undefined
-
-/** Python's `bool(value)` for a JSON value: `null`, `false`, `0`, `""`,
- * `[]` and `{}` are false. */
-export const truthy = (value: unknown): boolean => {
-  if (Array.isArray(value)) return value.length > 0
-  if (typeof value === 'object' && value !== null)
-    return Object.keys(value).length > 0
-  return Boolean(value)
-}
-
-/** A JSON string as it is, anything else as `""` (Python's `x or ""` on a
- * field that should be a string). */
-export const jsonText = (value: unknown): string =>
-  typeof value === 'string' ? value : ''
-
-/** A JSON array as it is, anything else as `[]`. */
-export const list = (value: unknown): ReadonlyArray<unknown> =>
-  Array.isArray(value) ? value : []
 
 // An on-demand source: the cache first, then the API, and a warning instead of a failure
 // (`filmes/sob_demanda/fonte.py`). OMDb, Does the Dog Die and TMDB each say how to ask their API; the rules they
@@ -71,9 +45,6 @@ export const list = (value: unknown): ReadonlyArray<unknown> =>
 
 /** Seconds per HTTP request. */
 const TIMEOUT = '10 seconds'
-/** How many films ask a source at once. The answers are the same in any
- * order; the Recomendação only stops waiting for them one by one (#438). */
-export const ON_DEMAND_CONCURRENCY = 8
 /** Tries for a transient failure. */
 const TRIES = 3
 /** The pause before the second try; it doubles for each one after. */
@@ -238,12 +209,13 @@ export const networkReason = (error: unknown): string => {
   return message
 }
 
-/** Reads JSON within `TIMEOUT`. A 404 returns null, other errors fail. */
-const requestJson = (
+/** Reads JSON within `TIMEOUT`, with the answer's headers. A 404 has a null
+ * body, other errors fail. */
+const requestAnswer = (
   url: string,
   headers: Readonly<Record<string, string>>,
   postBody?: string,
-): Effect.Effect<unknown, SourceFailure> =>
+): Effect.Effect<{ body: unknown; headers: Headers }, SourceFailure> =>
   Effect.gen(function* () {
     const fetch = yield* Fetch
     const response = yield* Effect.tryPromise({
@@ -266,7 +238,8 @@ const requestJson = (
           postBody === undefined ? networkReason(error) : 'erro de conexão',
         ),
     })
-    if (response.status === 404) return null
+    if (response.status === 404)
+      return { body: null, headers: response.headers }
     if (response.status >= 400)
       return yield* new SourceFailure({
         reason: `HTTP ${response.status}`,
@@ -279,11 +252,12 @@ const requestJson = (
           postBody === undefined ? networkReason(error) : 'erro de conexão',
         ),
     })
-    return yield* Effect.try({
+    const json = yield* Effect.try({
       try: (): unknown => JSON.parse(body),
       catch: () =>
         new SourceFailure({ reason: 'resposta não é JSON', transient: false }),
     })
+    return { body: json, headers: response.headers }
   }).pipe(
     Effect.timeoutOrElse({
       duration: TIMEOUT,
@@ -291,10 +265,24 @@ const requestJson = (
     }),
   )
 
+const requestJson = (...request: Parameters<typeof requestAnswer>) =>
+  Effect.map(requestAnswer(...request), ({ body }) => body)
+
 export const getJson = (
   url: string,
   headers: Readonly<Record<string, string>> = {},
 ) => requestJson(url, headers)
+
+/** A page of a list, with how many pages the API's headers count: a page
+ * with fewer items than asked for may not be the last. */
+export const getPage = (
+  url: string,
+  headers: Readonly<Record<string, string>>,
+) =>
+  Effect.map(requestAnswer(url, headers), (answer) => ({
+    items: answer.body,
+    pages: Number(answer.headers.get('x-pagination-page-count')),
+  }))
 
 const postJson = (
   url: string,
@@ -304,7 +292,7 @@ const postJson = (
 
 /** What the log may say of a failure: its status, the network's code or that
  * the time ran out. The rest of a reason can quote an address. */
-const failureKind = ({ reason }: SourceFailure) =>
+export const failureKind = ({ reason }: SourceFailure) =>
   /^(?:HTTP \d{3}|timed out)$|\bE[A-Z_]{4,}\b/.exec(reason)?.[0] ?? 'failed'
 
 /** Asks a source for `key`: the cache, then (with the key, unless the
@@ -335,7 +323,11 @@ export const makeObtain: Effect.Effect<
       const from = keptOnly ? cache.peek : cache.read
       const read = yield* from(profile.folder, key, run.today)
       if (read !== undefined && current(read)) return read
-      if (keptOnly || (yield* run.isSourceDisabled(profile.id))) return read
+      if (keptOnly) return read
+      if (yield* run.isSourceDisabled(profile.id)) {
+        yield* run.leaveUnanswered(profile.id)
+        return read
+      }
       // Films ask at once (`ON_DEMAND_CONCURRENCY`): the first to fail
       // warns, and the others that were already waiting say nothing.
       const disable = (warning: string, failure?: string) =>

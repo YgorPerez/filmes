@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import type { Filters } from './discovery.ts'
 import {
+  downloadReceiver,
   finderClient,
   chooseViewer,
   type Profile,
@@ -786,6 +787,8 @@ await test('the app restores the held place for the confirmed profile, once', as
     playbackProfile: {
       ...profile.playbackProfile,
       preferredAudioLanguage: 'de',
+      // What she was hearing leads the list she had (#3937).
+      audioLanguages: ['de', 'pt-BR', 'en'],
     },
     resume: { position: 754000, paused: true, subtitlesOff: true },
   })
@@ -2341,4 +2344,27 @@ await test('Para ver on the TV is of who chooses, with who watches too (#3684)',
     ],
     ['para-ver', { person: 'ana' }],
   ])
+})
+
+await test('a request of the TV under an Episódio’s old id finds the file by it (#4137)', async () => {
+  const said: unknown[] = []
+  const receiver = downloadReceiver((action, body) => {
+    if (action === 'downloads')
+      return Promise.resolve([
+        { id: 'tt9408211', title: '', quality: 0, former: ['tt0006500101'] },
+      ])
+    if (action !== 'baixar') throw new Error('It asks for ' + action)
+    if (body.status) said.push(body.status)
+    return Promise.resolve({
+      items: [
+        { id: 'tt0006500101', title: '', operation: 'a', status: 'received' },
+      ],
+    })
+  })
+  assert.deepEqual(await receiver.read('casa', 'ana'), [])
+  assert.deepEqual(said, ['ready'])
+  const [item] = [
+    { id: 'tt0006500101', title: '', operation: 'a', status: 'received' },
+  ] as const
+  await receiver.accept('casa', { person: 'ana', name: 'Ana' }, item)
 })

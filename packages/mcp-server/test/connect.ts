@@ -88,6 +88,8 @@ export async function connect(
     ok: async (name, args) => {
       const result = await call(name, args)
       assert.ok(!result.isError, text(result))
+      // No tool's answer grades a reason (#3829).
+      assert.doesNotMatch(text(result), /"strength|Força|●/u)
       return JSON.parse(text(result))
     },
     error: async (name, args) => {

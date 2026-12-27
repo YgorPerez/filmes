@@ -91,6 +91,8 @@ class CastTv {
   readonly #given: Given
   readonly #ask: ReturnType<typeof asker>
   #on: { stage: Stage; tv: Receiver } | undefined
+  /** What it plays, or played last. */
+  #title: TvTitle | undefined
   /** What a site that comes back is told. */
   #frame: TvFrame = { type: 'idle' }
   #screen: TvFrame | undefined
@@ -127,12 +129,22 @@ class CastTv {
   #say = (frames: TvFrame[]) => {
     for (const each of frames) {
       const nothing = each.type === 'viewing' && each.attendees.length === 0
-      const said: TvFrame = nothing ? { type: 'idle' } : each
+      const said: TvFrame = nothing ? this.#nothing() : each
       if (TOLD.indexOf(said.type) < 0) continue
+      if (said.type === 'idle' && said.loading) {
+        const { choices: _, ...title } = said.loading
+        this.#title = title
+      }
       if (said.type === 'screen') this.#screen = said
       else if (said.type !== 'title') this.#frame = said
       this.#given.context.sendCustomMessage(CAST_CHANNEL, undefined, said)
     }
+  }
+  /** Nothing is on; when a title did not open, which and why (#4174). */
+  #nothing(): TvFrame {
+    const why = this.#on?.stage.shown().failure
+    if (why === undefined || !this.#title) return { type: 'idle' }
+    return { type: 'idle', failed: { ...this.#title, why } }
   }
   #refuse() {
     this.#given.show.casting()

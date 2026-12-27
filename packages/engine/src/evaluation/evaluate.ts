@@ -17,10 +17,15 @@ import { similarityTo } from '../recommendation/similarity.ts'
 import { type Connection, type SqliteError, Sqlite } from '../sqlite/Sqlite.ts'
 import {
   STRENGTHS as strengthSTRENGTHS,
-  type Strength,
-  HIGH_RATING,
+  contribution,
 } from '../evidence/ruler.ts'
-import { type RecommendedFilm, rank } from '../recommendation/ranking.ts'
+import {
+  type MeasuredFilm,
+  type RecommendedFilm,
+  rank,
+  type RankOptions,
+  signalOrders,
+} from '../recommendation/ranking.ts'
 import {
   predictionConfidence,
   type ConfidenceWeights,
@@ -44,16 +49,17 @@ import { join } from 'node:path'
 import { sessionOrder } from '../sessions/directory.ts'
 import { dataVersions, writeReport, type ReportValue } from './report.ts'
 import { satisfaction, type Satisfaction } from '../sessions/shortfall.ts'
+import { type SignalResult, type SignalSets, signalTally } from './signals.ts'
 
-// The grid of path weights and Força multipliers (`avaliacao/grade.py`).
+// The grid of path weights (`avaliacao/grade.py`).
 //
-// The multipliers vary together (a product). The path weights vary one at a time: with five predicates the full
-// product would give 243 sets of path weights for each set of multipliers, and the grid would stop being small. The
+// The path weights vary one at a time, so the grid stays small. The Força multipliers stay as the config has them: they
+// are the engine's own, and no answer nor screen names them (#3829). The
 // diminishing return of the Evidence (`[utility] decay`, #997) varies on its own, with the rest as the config has
 // it (#57), and so does the half-life of the Decaimento (`[rating_decay] half_life_years`, #173).
 //
-// The order of the combinations follows Python's, which walks the path weights by their Portuguese names (`diretor,
-// elenco, genero, roteiro, serie`): the best three are sorted stably, so the order breaks ties.
+// The order of the combinations follows Python's, which walks the path weights by their Portuguese names (`elenco,
+// serie`): the best three are sorted stably, so the order breaks ties.
 
 /** The decays of the diminishing return tried (#997). */
 const DECAY = [0.5, 0.7, 0.8, 0.9] as const
@@ -61,14 +67,7 @@ const DECAY = [0.5, 0.7, 0.8, 0.9] as const
 /** The Decaimento half-lives tried, in years (#173). */
 const HALF_LIFE_YEARS = [2.5, 5, 10, 20] as const
 
-/** The Forças, weakest first (Python's `FORCAS`). */
-const STRENGTHS = ['weak', 'moderate', 'strong'] as const
-
-type Section =
-  | 'path.weight'
-  | 'strength.multiplier'
-  | 'utility'
-  | 'rating_decay'
+type Section = 'path.weight' | 'utility' | 'rating_decay'
 
 /** The values tried, by section and key (`valores`). Keys are the EN
  * config keys. */
@@ -90,9 +89,6 @@ const gridSpace = (weights: Weights): GridSpace => ({
       .sort((a, b) => compareTuple([portugueseName(a)], [portugueseName(b)]))
       .map((link) => [link, variations(weights.path.weight[link]!)]),
   ),
-  'strength.multiplier': new Map(
-    STRENGTHS.map((s) => [s, variations(weights.strength.multiplier[s])]),
-  ),
   utility: new Map([['decay', DECAY]]),
   rating_decay: new Map([['half_life_years', HALF_LIFE_YEARS]]),
 })
@@ -112,14 +108,6 @@ const withValue = (
           weight: { ...weights.path.weight, [key]: value },
         },
       }
-    case 'strength.multiplier':
-      return {
-        ...weights,
-        strength: {
-          ...weights.strength,
-          multiplier: { ...weights.strength.multiplier, [key]: value },
-        },
-      }
     case 'utility':
       return { ...weights, utility: { ...weights.utility, [key]: value } }
     case 'rating_decay':
@@ -129,11 +117,6 @@ const withValue = (
       }
   }
 }
-
-const sameMultipliers = (a: Weights, b: Weights): boolean =>
-  (['strong', 'moderate', 'weak', 'guess'] as const).every(
-    (s) => a.strength.multiplier[s] === b.strength.multiplier[s],
-  )
 
 /** Deep equality of two weight sets (Python's `config == pesos`). */
 const sameWeights = (a: unknown, b: unknown): boolean => {
@@ -168,7 +151,6 @@ const combinations = (weights: Weights, space: GridSpace): Weights[] => {
   const out: Weights[] = []
   const walk = (at: number, config: Weights) => {
     if (at === parameters.length) {
-      const strengths = config.strength.multiplier
       const pathsChanged = Object.entries(config.path.weight).filter(
         ([link, value]) => value !== weights.path.weight[link],
       ).length
@@ -179,18 +161,7 @@ const combinations = (weights: Weights, space: GridSpace): Weights[] => {
           config.rating_decay.half_life_years !==
             weights.rating_decay.half_life_years,
         )
-      if (
-        aloneChanged > 1 ||
-        (aloneChanged === 1 &&
-          (pathsChanged || !sameMultipliers(config, weights)))
-      )
-        return
-      if (
-        strengths.weak <= strengths.moderate &&
-        strengths.moderate <= strengths.strong &&
-        pathsChanged <= 1
-      )
-        out.push(config)
+      if (pathsChanged + aloneChanged <= 1) out.push(config)
       return
     }
     const { section, key, options } = parameters[at]!
@@ -211,7 +182,6 @@ interface OfflineResult {
 interface GridEntry {
   readonly weights: {
     readonly 'path.weight': Readonly<Record<string, number>>
-    readonly 'strength.multiplier': Weights['strength']['multiplier']
     readonly utility: { readonly decay: number }
     readonly rating_decay: { readonly half_life_years: number }
   }
@@ -236,7 +206,6 @@ const entry = (
 ): GridEntry => ({
   weights: {
     'path.weight': config.path.weight,
-    'strength.multiplier': config.strength.multiplier,
     utility: { decay: config.utility.decay },
     rating_decay: {
       half_life_years: config.rating_decay.half_life_years,
@@ -339,102 +308,6 @@ const meanSimilarity = (
     ? measured.reduce((a, b) => a + b, 0) / measured.length
     : null
 }
-
-// Força calibration (#171): how often a held-out Nota was high (4 or more), by the Força the engine gave the film
-// before the cut.
-//
-// Each held-out film that is still a Candidate goes into one bucket: the strongest Força among the Pessoa's
-// Evidence in favour of it (a positive contribution that is not a guess), or `none` when nothing speaks for it. A
-// calibrated ruler hits more often as the Força rises; `rises` says whether it does, from weak to strong, over the
-// Forças that have held-out Notas (`null` with fewer than two of them). `none` is the baseline and stays out of
-// that check.
-
-type CalibrationBucket = Strength | 'none'
-
-/** The held-out Notas of one bucket and how many were 4 or more. */
-interface HitRate {
-  readonly heldOut: number
-  readonly hits: number
-  readonly hitRate: number | null
-}
-
-export interface StrengthCalibration extends Readonly<
-  Record<CalibrationBucket, HitRate>
-> {
-  readonly rises: boolean | null
-}
-
-interface Calibration {
-  readonly overall: StrengthCalibration
-  /** By Pessoa, only for the Pessoas' sample: a thousand MovieLens users
-   * would drown the report. */
-  readonly people: Readonly<Record<string, StrengthCalibration>>
-}
-
-/** One held-out film as the ranking scored it. */
-interface Scored {
-  readonly person: string
-  readonly bucket: CalibrationBucket
-  readonly hit: boolean
-}
-
-/** The strongest Força in favour of `film` among `person`'s Evidence. */
-const bucketOf = (film: RecommendedFilm, person: string): CalibrationBucket => {
-  const inFavour = new Set(
-    (film.evidence[person] ?? [])
-      .filter((e) => e.kind !== 'guess' && e.contribution > 0)
-      .map((e) => e.strength),
-  )
-  return strengthSTRENGTHS.findLast((s) => inFavour.has(s)) ?? 'none'
-}
-
-const BUCKETS: ReadonlyArray<CalibrationBucket> = [...strengthSTRENGTHS, 'none']
-
-const calibrate = (scored: ReadonlyArray<Scored>): StrengthCalibration => {
-  const rates = Object.fromEntries(
-    BUCKETS.map((bucket) => {
-      const inBucket = scored.filter((s) => s.bucket === bucket)
-      const hits = inBucket.filter((s) => s.hit).length
-      return [
-        bucket,
-        {
-          heldOut: inBucket.length,
-          hits,
-          hitRate: inBucket.length ? hits / inBucket.length : null,
-        },
-      ]
-    }),
-  ) as Record<CalibrationBucket, HitRate>
-  const measured = strengthSTRENGTHS
-    .map((s) => rates[s].hitRate)
-    .filter((rate): rate is number => rate !== null)
-  return {
-    ...rates,
-    rises:
-      measured.length < 2
-        ? null
-        : measured.every((rate, i) => i === 0 || rate >= measured[i - 1]!),
-  }
-}
-
-/** The calibration of a sample, with the Pessoas in slug order when
- * `perPerson`. */
-const calibration = (
-  scored: ReadonlyArray<Scored>,
-  perPerson: boolean,
-): Calibration => ({
-  overall: calibrate(scored),
-  people: perPerson
-    ? Object.fromEntries(
-        [...new Set(scored.map((s) => s.person))]
-          .sort()
-          .map((person) => [
-            person,
-            calibrate(scored.filter((s) => s.person === person)),
-          ]),
-      )
-    : {},
-})
 
 // The predicted rating's error (#171): the mean absolute error between the Nota prevista [predicted rating] and the
 // held-out Nota, both from 1 to 10.
@@ -647,8 +520,6 @@ export interface Measures {
   readonly filmsTop5: number
   readonly recall50: number | null
   readonly coverageTop5: number | null
-  /** Força calibration on the held-out films (#171). */
-  readonly calibration: Calibration
   /** Predicted rating against the held-out Nota (#171; absent until
    * #174). */
   readonly predictedRatingError: PredictedRatingError
@@ -658,8 +529,6 @@ export interface Measures {
 }
 
 interface MeasureOptions {
-  /** Keeps each Pessoa's calibration. */
-  readonly perPerson: boolean
   readonly similarity: ListSimilarity
 }
 
@@ -704,13 +573,11 @@ interface Tally {
   heldOut4Plus: number
   withEvidence: number
   filmsTop5: number
-  readonly scored: Scored[]
   readonly predicted: PredictedPair[]
   readonly similarities: Array<number | null>
 }
 
-/** The held-out films as the ranking scored them: each one's Força bucket
- * and whether it was a hit, and its predicted rating. */
+/** The predicted rating of the held-out films. */
 const scoreHeldOut = (
   tally: Tally,
   person: MeasuredPerson,
@@ -719,11 +586,6 @@ const scoreHeldOut = (
 ): void => {
   for (const film of films) {
     const rating = person.heldOutRatings.get(film.id)!
-    tally.scored.push({
-      person: person.person,
-      bucket: bucketOf(film, person.person),
-      hit: rating >= HIGH_RATING,
-    })
     const prediction = predictedRating(film, person.person, confidence)
     if (prediction !== null)
       tally.predicted.push({
@@ -740,7 +602,6 @@ const emptyTally = (): Tally => ({
   heldOut4Plus: 0,
   withEvidence: 0,
   filmsTop5: 0,
-  scored: [],
   predicted: [],
   similarities: [],
 })
@@ -759,11 +620,7 @@ const countTop = (
   tally.filmsTop5 += top.length
 }
 
-const measuresOf = (
-  tally: Tally,
-  perPerson: boolean,
-  confidence: ConfidenceWeights,
-): Measures => {
+const measuresOf = (tally: Tally, confidence: ConfidenceWeights): Measures => {
   const { retrieved, heldOut4Plus, withEvidence, filmsTop5 } = tally
   return {
     people: tally.measured,
@@ -773,10 +630,89 @@ const measuresOf = (
     filmsTop5,
     recall50: heldOut4Plus ? retrieved / heldOut4Plus : null,
     coverageTop5: filmsTop5 ? withEvidence / filmsTop5 : null,
-    calibration: calibration(tally.scored, perPerson),
     predictedRatingError: predictedRatingError(tally.predicted, confidence),
     similarityTop5: meanSimilarity(tally.similarities),
   }
+}
+
+/** `ranking` of one Pessoa on the day of her cut, with these weights; its
+ * warnings are not the evaluation's (Python's were a list of its own). */
+const onTheCut = <A, E, R>(
+  person: MeasuredPerson,
+  weights: Weights,
+  ranking: (attendees: RankOptions['attendees']) => Effect.Effect<A, E, R>,
+) =>
+  Effect.gen(function* () {
+    const env = yield* Environment
+    const run = yield* Run
+    return yield* ranking([person.person]).pipe(
+      Effect.provideService(Environment, { ...env, weights }),
+      Effect.provideService(Run, {
+        ...run,
+        today: person.cut,
+        warn: () => Effect.void,
+      }),
+    )
+  })
+
+/** What each signal adds, by sample, and the MovieLens sample's totals with
+ * every signal. */
+export interface SignalEvaluation {
+  readonly movielens: ReadonlyArray<SignalResult>
+  readonly people: ReadonlyArray<SignalResult>
+  readonly whole: {
+    readonly retrieved: number
+    readonly filmsTop5: number
+    readonly withEvidence: number
+  }
+}
+
+/** The strongest Força in favour among a film's Evidence, by its place in
+ * the Forças; -1 with none. */
+const strengthInFavour =
+  (weights: Weights) =>
+  (evidence: MeasuredFilm['evidence']): number =>
+    Math.max(
+      -1,
+      ...evidence
+        .filter((e) => e.kind !== 'guess' && contribution(e, weights) > 0)
+        .map((e) => strengthSTRENGTHS.indexOf(e.strength)),
+    )
+
+/** Each signal taken out alone, over each sample (#3822). */
+const measureSignals = <R>(
+  db: Connection,
+  weights: Weights,
+  measured: Readonly<
+    Record<'people' | 'sample', ReadonlyArray<MeasuredPerson>>
+  >,
+  selection: CandidateSelection,
+  options: {
+    readonly advance: Effect.Effect<void, never, R>
+    readonly similarity: ListSimilarity
+    readonly asked: true | SignalSets
+  },
+) => {
+  const over = (people: ReadonlyArray<MeasuredPerson>) =>
+    Effect.gen(function* () {
+      const tally = signalTally(
+        strengthInFavour(weights),
+        options.asked === true ? undefined : options.asked,
+      )
+      for (const person of people) {
+        const orders = yield* onTheCut(person, weights, (attendees) =>
+          signalOrders(db, { attendees, count: 50, selection }),
+        )
+        yield* tally.add(person, orders, options.similarity)
+        yield* options.advance
+      }
+      return tally.result()
+    })
+  return Effect.gen(function* () {
+    const { signals: movielens, whole } = yield* over(measured.sample)
+    const { signals: people } = yield* over(measured.people)
+    return { movielens, people, whole } satisfies SignalEvaluation
+  })
 }
 
 /** `medir`: each Pessoa's top 50 on the day of her cut, with `weights`,
@@ -795,22 +731,12 @@ const measure = <R>(
   EngineServices | Run | R
 > =>
   Effect.gen(function* () {
-    const env = yield* Environment
-    const run = yield* Run
     const tally = emptyTally()
     for (const person of people) {
-      // The ranking sees the day of the cut and these weights; its warnings
-      // are not the evaluation's (Python's were a list of its own).
       const ranked = (count: number, among: CandidateSelection) =>
-        rank(db, { attendees: [person.person], count, selection: among }).pipe(
-          Effect.map((recommendation) => recommendation.films),
-          Effect.provideService(Environment, { ...env, weights }),
-          Effect.provideService(Run, {
-            ...run,
-            today: person.cut,
-            warn: () => Effect.void,
-          }),
-        )
+        onTheCut(person, weights, (attendees) =>
+          rank(db, { attendees, count, selection: among }),
+        ).pipe(Effect.map((recommendation) => recommendation.films))
       const films = yield* ranked(50, selection)
       const heldOut = heldOutSelection(selection, person.heldOutRatings)
       if (heldOut.films.size > 0)
@@ -827,7 +753,7 @@ const measure = <R>(
       countTop(tally, person, films)
       yield* advance
     }
-    return measuresOf(tally, options.perPerson, weights.prediction_confidence)
+    return measuresOf(tally, weights.prediction_confidence)
   })
 
 // `avaliar` (`avaliacao/__init__.py`): measures the Recommendation offline and reads the Feedback of the latest
@@ -848,6 +774,11 @@ export interface EvaluationProgress {
 export interface EvaluateRequest {
   /** Also tries the weight grid (`--grade`). */
   readonly grid?: boolean
+  /** Also takes each signal out alone and says what it adds (#3822), or the signals of each set together (#3823). */
+  readonly signals?: boolean | SignalSets
+  /** Draws other MovieLens users, to check a signal close to its margin
+   * (#3822): a positive integer, `SEED` when left out. */
+  readonly seed?: number
   /** Called with each progress event (`--progresso`; the MCP's progress
    * notifications). */
   readonly onProgress?: (event: EvaluationProgress) => Effect.Effect<void>
@@ -900,6 +831,7 @@ export interface Evaluation {
     readonly combinations: number
     readonly best: ReportValue
   }
+  readonly signals?: SignalEvaluation
   readonly file: string
 }
 
@@ -1049,10 +981,14 @@ const measureAll = (
   weights: Weights,
   people: ReadonlyArray<MeasuredPerson>,
   sample: ReadonlyArray<MeasuredPerson>,
-  withGrid: boolean,
+  tries: Required<Pick<EvaluateRequest, 'grid' | 'signals'>>,
   progress: Progress,
 ): Effect.Effect<
-  { readonly current: OfflineResult; readonly grid: Evaluation['grid'] | null },
+  {
+    readonly current: OfflineResult
+    readonly grid: Evaluation['grid'] | null
+    readonly signals: SignalEvaluation | null
+  },
   EngineError | SqliteError,
   EngineServices | Run
 > =>
@@ -1060,10 +996,13 @@ const measureAll = (
     const count = people.length + sample.length
     const selection = yield* prepareSelection(db, weights)
     const similarity = listSimilarity(db, weights.similar, weights.model_tags)
-    const space = withGrid ? gridSpace(weights) : null
+    const space = tries.grid ? gridSpace(weights) : null
     const configs = space && count ? combinations(weights, space) : []
     const total =
-      count * (1 + configs.filter((c) => !sameWeights(c, weights)).length)
+      count *
+      (1 +
+        Number(tries.signals !== false) +
+        configs.filter((c) => !sameWeights(c, weights)).length)
     const ticker = yield* makeTicker(total, progress)
     const advance = ticker.advance
 
@@ -1072,18 +1011,24 @@ const measureAll = (
       Effect.gen(function* () {
         return {
           people: yield* measure(db, config, people, selection, advance, {
-            perPerson: true,
             similarity,
           }),
           movielens: yield* measure(db, config, sample, selection, advance, {
-            perPerson: false,
             similarity,
           }),
         }
       }).pipe(Effect.provideService(Environment, env))
 
     const current = yield* measureWith(weights)
-    if (!withGrid || space === null) return { current, grid: null }
+    if (tries.signals) ticker.message = 'Medindo sem cada sinal'
+    const signals = tries.signals
+      ? yield* measureSignals(db, weights, { people, sample }, selection, {
+          advance,
+          similarity,
+          asked: tries.signals,
+        }).pipe(Effect.provideService(Environment, env))
+      : null
+    if (space === null) return { current, grid: null, signals }
     ticker.message = 'Comparando as combinações de pesos'
     const results: Array<readonly [Weights, OfflineResult]> = []
     for (const config of configs)
@@ -1093,6 +1038,7 @@ const measureAll = (
       ])
     return {
       current,
+      signals,
       grid: {
         values: spaceToJson(space),
         combinations: configs.length,
@@ -1110,6 +1056,8 @@ const measureInRead = (
     readonly movielensFolder: string
     readonly manifest: string
     readonly grid: boolean
+    readonly signals: boolean | SignalSets
+    readonly seed: number
     readonly progress: Progress
   },
 ) =>
@@ -1122,6 +1070,7 @@ const measureInRead = (
     const sample = yield* readSample(
       movielensFolder,
       options.manifest,
+      options.seed,
       progress,
     )
     const sampled = sample?.measured ?? []
@@ -1135,15 +1084,14 @@ const measureInRead = (
       options.weights,
       people,
       sampled,
-      options.grid,
+      options,
       progress,
     )
     return { onlineMeasures, sample, ...result }
   })
 
-/** What the report warns of: the MovieLens sample missing or short, and a
- * Força that does not rise. */
-const warningsOf = (sample: Sample | null, current: OfflineResult) => {
+/** What the report warns of: the MovieLens sample missing or short. */
+const warningsOf = (sample: Sample | null) => {
   const warnings: string[] = []
   if (sample === null)
     warnings.push(
@@ -1153,16 +1101,31 @@ const warningsOf = (sample: Sample | null, current: OfflineResult) => {
     warnings.push(
       `O MovieLens tinha só ${sample.users.size} usuários para sortear.`,
     )
-  for (const [name, measures] of [
-    ['Pessoas', current.people],
-    ['MovieLens', current.movielens],
-  ] as const)
-    if (measures.calibration.overall.rises === false)
-      warnings.push(
-        `Na amostra ${name}, a Força não sobe de fraca para forte: uma Força acerta menos que outra mais fraca.`,
-      )
   return warnings
 }
+
+const progressOf =
+  ({ onProgress }: EvaluateRequest): Progress =>
+  (progress, message) =>
+    onProgress ? onProgress({ progress, total: 100, message }) : Effect.void
+
+/** Writes the report in the evaluations folder and gives its path. */
+const writtenReport = (result: Omit<Evaluation, 'file'>) =>
+  Effect.gen(function* () {
+    const env = yield* Environment
+    const folder = yield* env.path('evaluations')
+    const { grid } = result
+    return yield* Effect.sync(() =>
+      writeReport(folder, {
+        ...result,
+        weights: camelKeys(env.weights),
+        versions: result.versions as ReportValue,
+        ...(grid
+          ? { grid: { combinations: grid.combinations, best: grid.best } }
+          : {}),
+      }),
+    )
+  })
 
 /** `avaliar`. */
 export const evaluate = (
@@ -1172,10 +1135,8 @@ export const evaluate = (
     const env = yield* Environment
     const sqlite = yield* Sqlite
     const run = yield* Run
-    const progress: Progress = (value, message) =>
-      request.onProgress
-        ? request.onProgress({ progress: value, total: 100, message })
-        : Effect.void
+    const progress = progressOf(request)
+    const seed = request.seed ?? SEED
     yield* progress(0, 'Lendo o Feedback e os diários')
     const catalog = yield* env.path('catalog')
     const manifest = yield* env.path('versions')
@@ -1184,21 +1145,26 @@ export const evaluate = (
     // it back), from the first SELECT on, so every measure sees one state of
     // the database. In WAL mode it blocks no writer; it only keeps the `-wal`
     // from being checkpointed past it, so the `-wal` grows until it ends.
-    const { onlineMeasures, sample, current, grid } = yield* sqlite.read(
-      (db) =>
-        measureInRead(db, {
-          weights: env.weights,
-          today: run.today,
-          movielensFolder,
-          manifest,
-          grid: request.grid ?? false,
-          progress,
-        }),
-      // The cut's TEMP tables die with a connection of its own.
-      { temporary: true },
-    )
+    const { onlineMeasures, sample, current, grid, signals } =
+      yield* sqlite.read(
+        (db) =>
+          measureInRead(db, {
+            weights: env.weights,
+            today: run.today,
+            movielensFolder,
+            manifest,
+            grid: request.grid ?? false,
+            signals: request.signals ?? false,
+            seed,
+            progress,
+          }),
+        // The cut's TEMP tables die with a connection of its own.
+        { temporary: true },
+      )
 
     yield* progress(96, 'Gravando o relatório')
+    // The Força multipliers stay in the engine and in the report's file (#3829).
+    const { strength: _, ...ownWeights } = env.weights
     const result = {
       date: run.today,
       offline: current,
@@ -1207,23 +1173,14 @@ export const evaluate = (
         onlineMeasures.sessions >= WINDOW
           ? ('online' as const)
           : ('offline' as const),
-      weights: camelKeys(env.weights),
+      weights: camelKeys(ownWeights),
       versions: dataVersions(catalog, manifest),
-      warnings: warningsOf(sample, current),
-      movielensSample: { seed: SEED, users: sample ? sample.users.size : 0 },
+      warnings: warningsOf(sample),
+      movielensSample: { seed, users: sample ? sample.users.size : 0 },
       ...(grid ? { grid } : {}),
+      ...(signals ? { signals } : {}),
     }
-    const folder = yield* env.path('evaluations')
-    const file = yield* Effect.sync(() =>
-      writeReport(folder, {
-        ...result,
-        versions: result.versions as ReportValue,
-        offline: current,
-        ...(grid
-          ? { grid: { combinations: grid.combinations, best: grid.best } }
-          : {}),
-      }),
-    )
+    const file = yield* writtenReport(result)
     yield* progress(100, 'Relatório gravado')
     return { ...result, file }
   })

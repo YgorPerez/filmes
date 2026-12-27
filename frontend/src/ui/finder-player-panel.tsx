@@ -25,17 +25,16 @@ import './finder-player.css'
 export type PanelChoice = {
   value: string
   label: string
-  details?: ReactNode
   /** At the row's right, such as a size. */
   detail?: string
   /** A line under the label, such as "atual" for the source in play. */
   note?: string
-  /** The heading it sits under, such as the source of an audio. */
-  section?: string
   /** A subtitle's language, as its flag and code before the label, and the
    * label as a screen reader says it, the language in full (#3551). */
   mark?: Mark
   spoken?: string
+  /** The versions of a language, behind the arrow of its line (#3938). */
+  versions?: readonly PanelChoice[]
 }
 
 export type PanelGroup = {
@@ -59,16 +58,33 @@ export const Note = ({ children }: { children: ReactNode }) => (
   </span>
 )
 
+const ChoiceName = ({ choice }: { choice: PanelChoice }) => (
+  <span className="flex min-w-0 flex-col">
+    {choice.mark ? (
+      <span className="flex flex-wrap items-center gap-x-2">
+        <LanguageMark mark={choice.mark} />
+        <span data-name>{choice.label}</span>
+      </span>
+    ) : (
+      <span data-name>{choice.label}</span>
+    )}
+    {choice.note && <Note>{choice.note}</Note>}
+  </span>
+)
+
 function ChoiceRow({
   choice,
   name,
   group,
+  versions,
 }: {
   choice: PanelChoice
   name: string
   group: PanelGroup
+  /** Opens its versions, of a line with an arrow. */
+  versions?: () => void
 }) {
-  return (
+  const row = (
     <label className="relative flex min-h-11 cursor-pointer items-center gap-3 rounded-sm px-2 text-body-m hover:bg-lifted has-checked:font-semibold has-focus-visible:outline-2 has-focus-visible:outline-fg">
       <input
         type="radio"
@@ -79,6 +95,7 @@ function ChoiceRow({
           [choice.spoken, choice.note].filter(Boolean).join(', ')
         }
         checked={choice.value === group.value}
+        data-line={versions && choice.label}
         onChange={() => group.choose(choice.value)}
         onKeyDownCapture={(event) => {
           // Space selects the focused radio before the player can toggle pause.
@@ -90,40 +107,31 @@ function ChoiceRow({
         name="check"
         className="size-[18px] shrink-0 opacity-0 peer-checked:opacity-100"
       />
-      <span className="flex min-w-0 flex-col">
-        {choice.mark ? (
-          <span className="flex flex-wrap items-center gap-x-2">
-            <LanguageMark mark={choice.mark} />
-            <span data-name>{choice.label}</span>
-          </span>
-        ) : (
-          <span data-name>{choice.label}</span>
-        )}
-        {choice.note && <Note>{choice.note}</Note>}
-      </span>
+      <ChoiceName choice={choice} />
       {choice.detail && (
         <span className="ml-auto text-fg-2">{choice.detail}</span>
       )}
     </label>
   )
-}
-
-/** The choices in order, each section under its heading. */
-function Rows({ name, group }: { name: string; group: PanelGroup }) {
-  const { choices } = group
-  return choices.map((choice, index) => (
-    <div key={choice.value} className="contents">
-      {choice.section && choice.section !== choices[index - 1]?.section && (
-        <p className="mt-3 px-2 text-caption text-fg-2">{choice.section}</p>
-      )}
-      <ChoiceRow choice={choice} name={name} group={group} />
-      {choice.details}
+  if (!versions) return row
+  return (
+    <div className="flex items-center">
+      <div className="min-w-0 flex-1">{row}</div>
+      <button
+        type="button"
+        data-versions={choice.label}
+        aria-label={'Versões: ' + choice.label}
+        onClick={versions}
+        className={round}
+      >
+        <Icon name="back" size={18} className="rotate-180 text-fg-2" />
+      </button>
     </div>
-  ))
+  )
 }
 
 /** Who provided a list's subtitles, as their terms ask (map #2650). */
-export const Credit = ({ text, url }: { text: string; url: string }) => (
+const Credit = ({ text, url }: { text: string; url: string }) => (
   <a
     href={url}
     target="_blank"
@@ -140,10 +148,13 @@ export function Choices({
   group,
   disabled = false,
   legend = true,
+  onVersions,
 }: {
   group: PanelGroup
   disabled?: boolean
   legend?: boolean
+  /** Opens the versions of the line with that label. */
+  onVersions?: (label: string) => void
 }) {
   const name = useId()
   return (
@@ -161,7 +172,19 @@ export function Choices({
       {!group.choices.length && (
         <p className="text-body-m text-fg-2">{group.empty}</p>
       )}
-      <Rows name={name} group={group} />
+      {group.choices.map((choice) => (
+        <ChoiceRow
+          key={choice.value}
+          choice={choice}
+          name={name}
+          group={group}
+          versions={
+            onVersions && choice.versions?.length
+              ? () => onVersions(choice.label)
+              : undefined
+          }
+        />
+      ))}
       {group.credit && <Credit {...group.credit} />}
     </fieldset>
   )

@@ -110,6 +110,17 @@ void test('the QR of Conectar celular opens as the code it carries, and only tha
     assert.equal(linkPlace(link), null, link)
 })
 
+void test('what a Resenha opens stands over its title, which stays as it was (#3832)', () => {
+  const route = { kind: 'profile', handle: 'iara' }
+  const path = screenPath({ kind: 'friends', route }, false)!
+  const opened = tabMove(['/', '/filme/tt9000101'], path)
+  assert.equal(opened.move, 'push')
+  assert.deepEqual(tabMove(opened.stack, '/filme/tt9000101'), {
+    move: 'pop',
+    stack: ['/', '/filme/tt9000101'],
+  })
+})
+
 void test('every other page has a path, the site one when the site has it', () => {
   const paths = {
     sessions: '/sessoes',
@@ -417,10 +428,30 @@ void test('a link to Lançamentos, Chegou or a search opens it in the app (#2868
       page: 'explore',
       filters: { destaque },
     })
+  // With its kinds, as the site's address has them (#4086).
+  for (const [query, kinds] of [
+    ['&tipo=serie', { tipo: 'serie' }],
+    [
+      '&tipo=serie,filme&sem-tipo=anime',
+      { tipo: 'filme,serie', 'sem-tipo': 'anime' },
+    ],
+  ] as const)
+    assert.deepEqual(
+      linkPlace(site + '/explorar?destaque=lancamentos' + query),
+      { page: 'explore', filters: { destaque: 'lancamentos', ...kinds } },
+    )
   assert.deepEqual(linkPlace(site + '/buscar?q=matrix+reloaded'), {
     page: 'explore',
     filters: { q: 'matrix reloaded' },
   })
+})
+
+void test('a link to a season opens the show on it (#4086)', () => {
+  const show = { page: 'title', id: 'tt9050703', show: true }
+  const path = site + '/serie/tt9050703'
+  assert.deepEqual(linkPlace(path + '?temporada=4'), { ...show, season: 4 })
+  assert.deepEqual(linkPlace(path + '?temporada=x'), show)
+  assert.deepEqual(linkPlace(path), show)
 })
 
 void test('a query the app cannot show whole opens in the browser (#2868)', () => {

@@ -257,6 +257,7 @@ export const PUSH_SETTINGS = {
     reminder: 'Lembrete do dia seguinte',
     invite: 'Convite para Sessão',
     arrival: 'Título da lista chegou num serviço da Casa',
+    release: 'Filme da lista estreou nos cinemas ou saiu em digital',
     newcomer: 'Alguém pôs você numa Casa',
     failure: 'Falha nova no Finder, ou uma que voltou',
     keyRequest: 'Casa pediu a Chave do Finder',
@@ -866,14 +867,8 @@ export const CHOICE = {
     title: 'O que liga um título a outro',
     lead: 'Quanto conta ter algo em comum com o que você deu nota alta. Numa Sessão, cada um pesa o próprio gosto do seu jeito. Ao mudar um, você vê o que muda no seu top 10 antes de salvar.',
     labels: {
-      director: ['Direção', 'Mesmo diretor ou diretora.'],
-      writer: ['Roteiro', 'Mesmo roteirista.'],
       cast: ['Elenco', 'Mesmo ator ou atriz entre os principais.'],
-      cinematography: ['Fotografia', 'Mesmo diretor de fotografia.'],
-      producer: ['Produção', 'Mesmo produtor ou produtora.'],
       series: ['Série de filmes', 'Da mesma série, como uma trilogia.'],
-      creator: ['Criação', 'Série de TV de quem criou outra que você gostou.'],
-      genre: ['Gênero', 'Mesmo gênero dos títulos de que você gostou.'],
     } as Readonly<Record<string, readonly [string, string]>>,
   },
   bonuses: {
@@ -883,11 +878,6 @@ export const CHOICE = {
       imdb_rating: [
         'Nota do IMDb',
         'Quanto mais alta a nota, mais o título sobe.',
-      ],
-      awards: ['Prêmios', 'Ganhou ou foi indicado a um prêmio como o Oscar.'],
-      curated_lists: [
-        'Listas de cinema',
-        'Está na Criterion ou competiu em Cannes, Berlim ou Veneza.',
       ],
       critics: ['Crítica', 'A nota no Rotten Tomatoes e no Metacritic.'],
       era: [

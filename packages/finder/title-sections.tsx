@@ -41,12 +41,26 @@ import {
   useSimilarTitles,
   type SimilarClient,
 } from './title-similar'
+import { TitleNews, type NewsClient } from './title-news'
+import {
+  TitleWriteups,
+  useTitleWriteups,
+  type WriteupsReader,
+} from './title-writeups'
+import {
+  OutsideReviews,
+  useOutsideReviews,
+  type OutsideClient,
+} from './title-outside'
+import { type Unfolded, useUnfolded } from './use-unfolded'
 import type { Film } from './screens'
+import type { ReasonSide } from './session-view'
 import type { SimilarList } from './similar-all'
 import type { TitleCard } from './title-card.ts'
 import type { TitleRow } from './title-rows'
 import {
   TITLE_PAGE,
+  reasonsOn,
   titleTabs,
   firstNames,
   moreNames,
@@ -59,6 +73,7 @@ import {
   type TitleTab,
   type TitleYou,
 } from './title-page.ts'
+import { REASONS, splitReasons, type ReasonLine } from './title-reasons.ts'
 
 const text = 'text-body-m text-fg'
 const quiet = 'text-body-m text-fg-2'
@@ -70,7 +85,9 @@ type TitleClient = ActionClient &
   SimilarClient &
   CrewReader['client'] &
   ReleasesClient &
-  OtherTitlesClient & {
+  OtherTitlesClient &
+  NewsClient &
+  OutsideClient & {
     title(person: string, film: string): Promise<TitlePage>
   }
 
@@ -100,6 +117,7 @@ export function TitleSections({
   openWeb,
   explore,
   similarList,
+  reader,
 }: {
   group: boolean
   title: string
@@ -151,6 +169,8 @@ export function TitleSections({
   explore: (tags: readonly string[]) => void
   /** Its Parecidos past the first ones (#3841). */
   similarList: SimilarList
+  /** Reads the Resenhas after the first few, and opens one's page. */
+  reader: WriteupsReader
 }) {
   const [similarView, chooseView] = useState<SimilarView>('all')
   const [cut, cutSynopsis] = useState(false)
@@ -207,6 +227,8 @@ export function TitleSections({
   }
   const unfolded = useUnfolded()
   const page = shown?.page
+  const writeups = useTitleWriteups(film, page?.writeups, reader)
+  const outside = useOutsideReviews(client, person, film)
   const similar = useSimilarTitles({
     client,
     person,
@@ -277,6 +299,33 @@ export function TitleSections({
             unfolded={unfolded}
             openWeb={openWeb}
             reads={{ client, person, film }}
+            writeups={
+              writeups && (
+                <TitleWriteups
+                  read={writeups}
+                  reader={reader}
+                  television={television}
+                  unfolded={unfolded}
+                />
+              )
+            }
+            outside={
+              page?.outside && (
+                <OutsideReviews read={outside} television={television} />
+              )
+            }
+            news={
+              page?.news &&
+              !television && (
+                <TitleNews
+                  key={film}
+                  client={client}
+                  person={person}
+                  film={film}
+                  unfolded={unfolded}
+                />
+              )
+            }
           />
         )
       case 'cast':
@@ -342,25 +391,9 @@ export function TitleSections({
   })
 }
 
-/** What she unfolded in a tab, by name. The page keeps it, not the piece:
- * the rows of a tab may go while another is open (#3471). */
-function useUnfolded() {
-  const [names, set] = useState<readonly string[]>([])
-  const open = (name: string) => set((now) => [...now, name])
-  return {
-    has: (name: string) => names.includes(name),
-    open,
-    turn: (name: string) =>
-      names.includes(name)
-        ? set((now) => now.filter((other) => other !== name))
-        : open(name),
-  }
-}
-
-type Unfolded = ReturnType<typeof useUnfolded>
-
 /** Sobre, in the web's order: the synopsis, Por que, Onde assistir, the
- * friends, the prizes, what it goes with, the Ficha, and it elsewhere. */
+ * friends, the Resenhas, the Notícias, the prizes, what it goes with, the Ficha,
+ * and it elsewhere. */
 function AboutPart({
   synopsis,
   page,
@@ -370,6 +403,9 @@ function AboutPart({
   unfolded,
   openWeb,
   reads,
+  writeups,
+  outside,
+  news,
 }: {
   synopsis?: string | null
   page?: TitlePage
@@ -388,6 +424,12 @@ function AboutPart({
     person: string
     film: string
   }
+  /** The Finder's Resenhas (#3832); none, no section. */
+  writeups: ReactNode
+  /** The ones from Trakt (#3833). */
+  outside: ReactNode
+  /** The Guardian's headlines (#3850), a film's on the phone. */
+  news: ReactNode
 }) {
   return (
     <View className="gap-section">
@@ -422,6 +464,9 @@ function AboutPart({
       {!!page?.friends?.friends.length && (
         <Friends page={page} television={television} />
       )}
+      {writeups}
+      {outside}
+      {news}
       {page && (
         <>
           <Lines
@@ -607,7 +652,100 @@ function Watch({ page, television }: SectionProps) {
   )
 }
 
-/** "Por que": her Nota prevista with how it came about, and her lines. */
+/** A reason: one stop of the remote and of the screen reader. */
+function Reason({
+  line,
+  television,
+}: {
+  line: ReasonLine
+  television: boolean
+}) {
+  return (
+    <ReadingRow
+      television={television}
+      className={cn('mx-[-8px] gap-0.5 px-[5px]', READING)}
+    >
+      <Text className={text}>{line.text}</Text>
+      {line.source && (
+        <Text className={small}>{REASONS.source(line.source)}</Text>
+      )}
+    </ReadingRow>
+  )
+}
+
+/** The three reasons that count most, and the rest under the button that
+ * opens them, which keeps its place and the remote's focus. */
+function ReasonLines({
+  id,
+  who,
+  lines,
+  television,
+  unfolded,
+}: {
+  /** What the button folds, by name. */
+  id: string
+  /** Whose they are, where several Presentes have theirs. */
+  who?: string
+  lines: readonly ReasonLine[]
+  television: boolean
+  unfolded: Unfolded
+}) {
+  const { shown, rest } = splitReasons(lines)
+  const open = unfolded.has(id)
+  const more = REASONS.more(rest.length)
+  return (
+    <>
+      {shown.map((line) => (
+        <Reason key={line.text} line={line} television={television} />
+      ))}
+      {rest.length > 0 && (
+        <Choice
+          quiet
+          expanded={open}
+          accessibilityLabel={who ? `${who}: ${more}` : more}
+          onPress={() => unfolded.turn(id)}
+        >
+          <Text className={label}>{more}</Text>
+        </Choice>
+      )}
+      {open &&
+        rest.map((line) => (
+          <Reason key={line.text} line={line} television={television} />
+        ))}
+    </>
+  )
+}
+
+/** Each Presente's reasons for a title of the Cartaz, under her name, then
+ * the ones against it (#3826). */
+export function GroupReasons({
+  sides,
+  television,
+}: {
+  sides: readonly ReasonSide[]
+  television: boolean
+}) {
+  const unfolded = useUnfolded()
+  return sides.map(({ title, people }) => (
+    <Section key={title} title={title}>
+      {people.map(({ name, lines }) => (
+        <View key={name ?? title} className="gap-2">
+          {name && <Text className={cn(text, 'font-strong')}>{name}</Text>}
+          <ReasonLines
+            id={`${title}:${name ?? ''}`}
+            who={name}
+            lines={lines}
+            television={television}
+            unfolded={unfolded}
+          />
+        </View>
+      ))}
+    </Section>
+  ))
+}
+
+/** Her reasons for the title and against it, then how her Nota prevista came
+ * about: the header says the Nota itself. */
 function Why({
   you,
   television,
@@ -618,38 +756,35 @@ function Why({
   unfolded: Unfolded
 }) {
   return (
-    <Section title={you.whyTitle}>
-      {!you.predicted && !you.why.length && (
-        <Text className={quiet}>{TITLE_PAGE.noReasons}</Text>
-      )}
-      {you.breakdown && (
-        <Choice quiet onPress={() => unfolded.turn('why')}>
-          <Text className={label}>{BREAKDOWN.title}</Text>
-        </Choice>
-      )}
-      {unfolded.has('why') &&
-        you.breakdown &&
-        breakdownLines(you.breakdown).map((line) => (
-          <Text key={line} className={cn(quiet, READING)}>
-            {line}
-          </Text>
-        ))}
-      {you.why.map((line) => (
-        <ReadingRow
-          key={line.text}
-          television={television}
-          className={cn('mx-[-8px] flex-row gap-2 px-[5px]', READING)}
-        >
-          <Text className={line.against ? 'text-body-m text-brand-ink' : text}>
-            {line.against ? '−' : '+'}
-          </Text>
-          <Text className={`${text} shrink`}>
-            {line.text}
-            {line.source && <Text className={small}> · {line.source}</Text>}
-          </Text>
-        </ReadingRow>
+    <>
+      {reasonsOn(you).map(({ title, lines }) => (
+        <Section key={title} title={title}>
+          <ReasonLines
+            id={title}
+            lines={lines}
+            television={television}
+            unfolded={unfolded}
+          />
+        </Section>
       ))}
-    </Section>
+      {you.breakdown && (
+        <Section title={TITLE_PAGE.predicted}>
+          <Choice
+            quiet
+            expanded={unfolded.has('why')}
+            onPress={() => unfolded.turn('why')}
+          >
+            <Text className={label}>{BREAKDOWN.title}</Text>
+          </Choice>
+          {unfolded.has('why') &&
+            breakdownLines(you.breakdown).map((line) => (
+              <Text key={line} className={cn(quiet, READING)}>
+                {line}
+              </Text>
+            ))}
+        </Section>
+      )}
+    </>
   )
 }
 

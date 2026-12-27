@@ -25,6 +25,8 @@ export type Film = import('./home').CardProgress & {
    * its new Episódios (#3961), who in the group it suits, in amber, or an
    * award. */
   badge?: { kind: 'episodes' | 'group' | 'award'; text: string }
+  /** TMDB's address of a Lançamento the Catálogo has no page of (#4086). */
+  outside?: string
 }
 
 export function Shelf<T extends Film>({

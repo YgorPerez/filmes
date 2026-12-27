@@ -43,7 +43,7 @@ const rolesOf = async (tmdb: Tmdb, id: string) => {
   )
 }
 
-describe('the credits of a Filme acrescentado (#2511)', () => {
+describe('the credits of a Título acrescentado (#2511)', () => {
   test('its cast and director are on their pages, with their own, and a rebuild keeps the Fatos', async () => {
     const tmdb = useTmdb()
     await wikidataSays(tmdb, `person,77001,${RITA}`, 'person,502,Q9000001')
@@ -305,6 +305,79 @@ test("Explorar's filter has the titles of the page (#4128)", async () => {
   expect(await explorar({ q: 'guardioes', exclude: studios })).toEqual(
     every.filter((id) => !page.includes(id)),
   )
+})
+
+const pageOf = async (tmdb: Tmdb, id: string) => [
+  ...new Set(Object.values(await rolesOf(tmdb, id)).flat()),
+]
+const explored = async (
+  tmdb: Tmdb,
+  filters: Parameters<typeof browseCatalog>[0],
+) => {
+  const { films, total } = await tmdb.ok(
+    browseCatalog({ kind: 'all', limit: 48, ...filters }),
+  )
+  expect(await tmdb.ok(browseCount({ kind: 'all', ...filters }))).toEqual({
+    total,
+  })
+  expect(films).toHaveLength(total)
+  return films.map(({ id }) => id).toSorted()
+}
+
+test('the filter by a person has the titles of her page (#4134): from Wikidata, a stored credit and the list on TMDB', async () => {
+  const tmdb = useTmdb({
+    'pessoa-77001-pt-BR': person(77001, 'Rita Lobo', {
+      combined_credits: {
+        cast: [
+          {
+            media_type: 'tv',
+            id: 90701,
+            name: 'Vila Serena',
+            first_air_date: '2019-01-01',
+            character: 'Bia',
+          },
+        ],
+        crew: [],
+      },
+    }),
+    'externos-tv-90701': { imdb_id: 'tt9050701' },
+  })
+  await wikidataSays(tmdb, `person,77001,${RITA}`)
+  await tmdb.ok(releases({}))
+  const page = (await pageOf(tmdb, RITA)).toSorted()
+  const people = { people: [RITA] }
+
+  expect(page).toEqual(expect.arrayContaining([GUARDIOES, 'tt9050701']))
+  expect(page.length).toBeGreaterThan(2)
+  expect(await explored(tmdb, { include: people })).toEqual(page)
+  expect(
+    await explored(tmdb, { include: { people: ['tmdb-person-77001'] } }),
+  ).toEqual(page)
+  // Only Guardiões has an age rating.
+  expect(await explored(tmdb, { include: people, maxAgeRating: '12' })).toEqual(
+    [GUARDIOES],
+  )
+  const every = await explored(tmdb, { q: 'guardioes' })
+  expect(every).toContain(GUARDIOES)
+  expect(await explored(tmdb, { q: 'guardioes', exclude: people })).toEqual(
+    every.filter((id) => !page.includes(id)),
+  )
+})
+
+test('the filter by a person counts every role of her page (#4134)', async () => {
+  const tmdb = useTmdb()
+
+  expect(await explored(tmdb, { include: { people: ['Q9381111'] } })).toEqual(
+    await pageOf(tmdb, 'Q9381111'),
+  )
+})
+
+test('Explorar takes 20 people at most', async () => {
+  const people = Array.from({ length: 21 }, (_, at) => `Q${at + 1}`)
+
+  expect(
+    (await useTmdb().run(browseCatalog({ include: { people } }))).output,
+  ).toMatchObject({ error: { code: 'invalid_usage' } })
 })
 
 test('the Recomendação is the same with and without what TMDB credits', async () => {

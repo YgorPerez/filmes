@@ -3,8 +3,9 @@ import { test } from 'node:test'
 import {
   groupReasons,
   publicReason,
-  sharedLines,
-  strongestLine,
+  personReasons,
+  reasonSides,
+  rowReason,
   cardNotes,
   inviteWords,
   tellFirst,
@@ -274,26 +275,64 @@ void test('a poll keeps a reaction only on the same active card of the same Vez'
   assert.equal(currentReaction({ ...turn, films: ['tt2'] }, pending), undefined)
 })
 
-void test('a row says the strongest reason for the film, its own before a shared one (#2957)', () => {
-  const line = (text: string, strength: 'strong' | 'moderate' | 'weak') => ({
-    text,
-    people: ['iara'],
-    strength,
-    against: false,
+const BRUNO = { slug: 'bruno', label: 'Você', owner: true }
+const IARA = { slug: 'iara', label: 'Iara', owner: false }
+const said = (text: string, weight: number, against = false) => ({
+  text,
+  weight,
+  against,
+  source: 'Wikidata',
+  details: [],
+})
+const NIGHT = [
+  {
+    person: 'bruno',
+    reasons: [said('Você deu 8 a Cais.', 0.4), said('Drama.', 0.9, true)],
+  },
+  { person: 'iara', reasons: [said('Deu 9 a Cais.', 0.7)] },
+]
+
+void test('a row says the reason that counts most, whose it is, and one against only alone (#3826)', () => {
+  const both = [BRUNO, IARA]
+  assert.deepEqual(rowReason(NIGHT, both), { text: 'Iara: deu 9 a Cais.' })
+  assert.deepEqual(rowReason(NIGHT.slice(0, 1), both), {
+    text: 'Você deu 8 a Cais.',
   })
-  const seen = { ...line('já viu', 'strong'), against: true }
-  const director = line('dirigido por Helena Prado', 'strong')
-  const cast = line('com Rui Tavares', 'strong')
-  const tag = line('tem farol', 'moderate')
-  const shared = sharedLines([
-    { lines: [director, cast] },
-    { lines: [director, tag] },
-  ])
-  assert.equal(strongestLine([director, cast], shared), cast)
-  assert.equal(strongestLine([director, tag], shared), director)
-  assert.equal(strongestLine([seen, tag], shared), tag)
-  assert.equal(strongestLine([seen], shared), seen)
-  assert.equal(strongestLine([], shared), undefined)
+  assert.deepEqual(
+    rowReason(
+      [{ person: 'bruno', reasons: [said('Drama.', 0.9, true)] }],
+      both,
+    ),
+    { text: 'Drama.', against: true },
+  )
+  assert.equal(rowReason([], both), undefined)
+})
+
+void test('opened, each Presente has her own reasons, the ones against apart (#3826)', () => {
+  const say = (source: string) => source
+  assert.deepEqual(
+    reasonSides(NIGHT, [BRUNO, IARA], say).map(({ title, people }) => [
+      title,
+      people.map(({ name, lines }) => [name, lines.map((l) => l.text)]),
+    ]),
+    [
+      [
+        'Por que cada um vai gostar',
+        [
+          ['Você', ['Você deu 8 a Cais.']],
+          ['Iara', ['Deu 9 a Cais.']],
+        ],
+      ],
+      ['Por que alguém pode não gostar', [['Você', ['Drama.']]]],
+    ],
+  )
+  const [alone] = reasonSides(NIGHT, [BRUNO], say)
+  assert.equal(alone?.title, 'Por que você vai gostar')
+  assert.equal(alone?.people[0]?.name, undefined)
+  assert.deepEqual(
+    personReasons(NIGHT, IARA, say).map(({ title }) => title),
+    ['Por que vai gostar'],
+  )
 })
 
 void test('on the room’s screen a row says what the Catálogo knows (#2957)', () => {

@@ -73,6 +73,37 @@ export const Small: Story = {
   },
 }
 
+/** The percentage shows while the level moves, by the bar or by the keys of
+ * the player, and the screen reader hears it. */
+export const Percent: Story = {
+  decorators: [width('w-[700px]')],
+  play: async ({ canvasElement }) => {
+    const row = await bar(canvasElement)
+    const video = canvasElement.querySelector('video')!
+    const slider = await row.findByRole('slider', level)
+    const percent = () =>
+      canvasElement.querySelector('[data-volume-percent]')?.textContent
+    await expect(percent()).toBeUndefined()
+    slider.focus()
+    await userEvent.keyboard('{ArrowLeft}{ArrowLeft}')
+    await waitFor(() => expect(percent()).toBe('90%'))
+    await expect(video.volume).toBeCloseTo(0.9, 2)
+    await expect(slider).toHaveAttribute('aria-valuetext', '90%')
+    await waitFor(() => expect(percent()).toBeUndefined(), { timeout: 3000 })
+    canvasElement.querySelector<HTMLElement>('[data-player]')!.focus()
+    await userEvent.keyboard('{ArrowDown}')
+    await waitFor(() => expect(percent()).toMatch(/^8\d%$/))
+    const said = percent()!
+    await waitFor(() =>
+      expect(
+        within(canvasElement)
+          .getAllByRole('status')
+          .some((each) => each.textContent.includes(said)),
+      ).toBe(true),
+    )
+  },
+}
+
 /** A browser that keeps the volume to itself, as an iPhone's: mute alone, in
  * a wide frame too. */
 export const LevelOutOfReach: Story = {

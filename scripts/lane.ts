@@ -34,6 +34,10 @@ import { installHooks } from './install-hooks.ts'
 import { machineLoad } from './local-workers.ts'
 import { takeTurn } from './turn.ts'
 
+import { workEvents, workFailure } from './work-events.ts'
+
+class NoCapacity extends Error {}
+
 const LOCK_PORT = 47_673
 const DEFAULT_LANES = 2
 /** What an agent and its tests take, in GB, and what a lane's files do. */
@@ -157,13 +161,13 @@ export function lanes(
     const free = all.find(isFree)
     if (free) return free.path
     if (all.length >= limit)
-      throw new Error(
+      throw new NoCapacity(
         `all ${limit} lanes of this machine are taken. Release one whose work is merged, or use another machine:\n${describe(all)}`,
       )
     mkdirSync(root, { recursive: true })
     const problems = roomProblems(machine(root))
     if (problems.length > 0)
-      throw new Error(
+      throw new NoCapacity(
         `no room for a new lane: ${problems.join('; ')}. Wait, or use another machine.`,
       )
     const taken = new Set(all.map(({ number }) => number))
@@ -177,7 +181,7 @@ export function lanes(
     return path
   }
 
-  const take = async (branch: string, base = 'origin/master') => {
+  const acquire = async (branch: string, base: string) => {
     const release = await takeTurn([LOCK_PORT], () =>
       log('Waiting: another take or release is running.'),
     )
@@ -200,6 +204,31 @@ export function lanes(
     }
     sync(path)
     return path
+  }
+
+  const take = async (branch: string, base = 'origin/master') => {
+    const id = /^ticket\/([1-9]\d*)-/.exec(branch)?.[1]
+    if (!id) return acquire(branch, base)
+    const record = (...args: string[]) => {
+      try {
+        workEvents(main).record(id, ...args)
+      } catch (error) {
+        // A local journal failure must leave lane management usable.
+        log(workFailure(error))
+      }
+    }
+    record('lane-requested')
+    try {
+      const path = await acquire(branch, base)
+      record('lane-acquired')
+      return path
+    } catch (error) {
+      record(
+        'wait',
+        error instanceof NoCapacity ? 'machine-capacity' : 'failure',
+      )
+      throw error
+    }
   }
 
   const release = async (which: string) => {

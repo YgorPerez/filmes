@@ -37,6 +37,8 @@ private const val SMALL = "w640dp-h360dp-land-mdpi"
 class PhoneVolumeTest {
     private val app get() = RuntimeEnvironment.getApplication()
     private val seeks = mutableListOf<Int>()
+    /** The title that took the place of the first. */
+    private var playing: TitleVolume? = null
     private val volume by lazy { TitleVolume(app, "bruno", "serena") }
 
     /** The phone's controls with every button an episode can have. */
@@ -45,7 +47,7 @@ class PhoneVolumeTest {
         val controls = PlayerControls(activity, false)
         controls.onSeek = { seeks += it }
         controls.attachTransport(Button(activity), Button(activity), Button(activity))
-        controls.attachVolume { volume }
+        controls.attachVolume { playing ?: volume }
         volume.changed = controls::showVolume
         for (label in PlayerOptions.bar - TitleVolume.LABEL + "Avaliar episódio anterior")
             if (label == PlayerOptions.QUALITY) controls.attachQuality {} else controls.action(label, R.drawable.player_options) {}
@@ -64,6 +66,7 @@ class PhoneVolumeTest {
 
     private fun idle(ms: Long = 0) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
     private val PlayerControls.level get() = allViews.filterIsInstance<SeekBar>().single { it.contentDescription == "Volume do filme" }
+    private val PlayerControls.bar get() = allViews.filterIsInstance<SeekBar>().single { it.contentDescription == "Posição de reprodução" }
     private val PlayerControls.mute get() = actions.getChildAt(0) as Button
     private fun PlayerControls.at(view: View) = Rect(0, 0, view.width, view.height).also { offsetDescendantRectToMyCoords(view, it) }
     private fun PlayerControls.touch(action: Int, x: Float, y: Float) =
@@ -90,7 +93,45 @@ class PhoneVolumeTest {
         assertEquals(0, volume.level)
         assertTrue(volume.silent)
         assertEquals(emptyList<Int>(), seeks)
-        assertEquals(5000, controls.allViews.filterIsInstance<SeekBar>().single { it.contentDescription == "Posição de reprodução" }.progress)
+        assertEquals(5000, controls.bar.progress)
+    }
+
+    private fun PlayerControls.percent() = allViews.filterIsInstance<TextView>()
+        .filter { it.isShown }.map { it.text.toString() }.filter { it.endsWith("%") }.toList()
+
+    @Test fun thePercentageShowsWhileTheLevelMovesAndForASecondAfter() {
+        val controls = controls()
+        assertEquals(emptyList<String>(), controls.percent())
+        controls.finger(MotionEvent.ACTION_DOWN, 20)
+        controls.finger(MotionEvent.ACTION_MOVE, 500)
+        assertEquals(listOf("200%"), controls.percent())
+        // Her finger rests on it.
+        idle(3_000)
+        assertEquals(listOf("200%"), controls.percent())
+        controls.finger(MotionEvent.ACTION_MOVE, -500)
+        assertEquals(listOf("0%"), controls.percent())
+        controls.lay(640, 360)
+        val shown = controls.at(controls.allViews.filterIsInstance<TextView>().single { it.isShown && it.text.toString() == "0%" })
+        assertTrue("$shown", shown.left >= 0 && shown.bottom <= controls.at(controls.bar).top)
+        controls.finger(MotionEvent.ACTION_UP, -500)
+        idle(2_100)
+        assertEquals(emptyList<String>(), controls.percent())
+        // A key and the screen reader too.
+        controls.level.performAccessibilityAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, null)
+        assertEquals(listOf("${volume.level}%"), controls.percent())
+        controls.hide()
+        controls.show()
+        assertEquals(emptyList<String>(), controls.percent())
+    }
+
+    @Test fun thePercentageStaysAwayForAnotherTitlesLevelAndForMute() {
+        val controls = controls()
+        controls.tap(controls.mute)
+        assertEquals(emptyList<String>(), controls.percent())
+        playing = TitleVolume(app, "bruno", "farol").also { it.move(60) }
+        controls.showVolume()
+        assertEquals("60%", ViewCompat.getStateDescription(controls.level))
+        assertEquals(emptyList<String>(), controls.percent())
     }
 
     @Test fun theMarkAtAHundredHoldsTheFingerAndEveryStepBesideItIsStillThere() {

@@ -7,7 +7,9 @@ import {
   filmReleases,
   friendsWatched,
   listsWithFilm,
+  outsideReviewsOffered,
   predictionBreakdown,
+  titleWriteups,
   watchProviders,
   type Engine,
   type FilmDetails,
@@ -26,6 +28,8 @@ import type {
   TitleHeaderFacts,
   TitlePage,
   TitleSocial,
+  TitleWriteupsPage,
+  TitleWriteupsView,
   TitleYou,
 } from '@filmes/finder/title-page'
 import type { WatchOffers } from '@filmes/finder/watch-offers'
@@ -40,8 +44,14 @@ import {
   hasCrew,
   ratingCountry,
 } from '#/ui/ficha-words'
-import { FILM_PAGE, viewerFacts, whyTitle } from '#/ui/film-declared'
+import {
+  FILM_PAGE,
+  viewerFacts,
+  viewerReasons,
+  whyTitle,
+} from '#/ui/film-declared'
 import { seenElsewhereText, titleCards, type CardSource } from './title-cards'
+import { newsOffered } from './title-news'
 
 // The title page's view model (#2153, ADR 0017): the one place the server
 // says what the page of a film or a series shows beside its header. The
@@ -171,6 +181,81 @@ async function friendsOf(
 ): Promise<FriendsWatchedView | null> {
   return outputOf(await engine.run(friendsWatched({ film: id, viewer })), log)
 }
+
+/** How many Resenhas the page has in sight before she asks for the rest. */
+const FIRST_WRITEUPS = 3
+
+/** A page of the Finder's Resenhas of the title (#3832), as `viewer` may see
+ * them; null when the engine failed (logged). */
+export async function titleWriteupsPage(
+  engine: Engine,
+  id: string,
+  viewer: string | null,
+  { log, cursor, limit }: { log: Log; cursor?: string; limit?: number },
+): Promise<TitleWriteupsPage | null> {
+  const page = outputOf(
+    await engine.run(
+      titleWriteups({
+        film: id,
+        viewer,
+        ...(cursor !== undefined && { cursor }),
+        ...(limit !== undefined && { limit }),
+      }),
+    ),
+    log,
+  )
+  if (!page) return null
+  const { total, next, canReact } = page
+  return {
+    total,
+    next,
+    canReact,
+    items: page.items.map(({ person, entry, hidden, ...given }) => ({
+      id: entry.id,
+      target: entry.target,
+      person,
+      watched: entry.watched,
+      rating: entry.rating,
+      rewatched: entry.rewatched,
+      text: entry.writeup,
+      spoiler: entry.spoiler,
+      counts: {
+        hearts: given.hearts,
+        comments: given.comments,
+        // No one hearts her own.
+        ...(canReact && person.handle !== viewer && { hearted: given.hearted }),
+      },
+      ...(hidden && { hidden }),
+    })),
+  }
+}
+
+/** The first few, for the title's page; null with none. */
+async function firstWriteups(
+  engine: Engine,
+  id: string,
+  viewer: string | null,
+  log: Log,
+): Promise<TitleWriteupsView | null> {
+  const page = await titleWriteupsPage(engine, id, viewer, {
+    log,
+    limit: FIRST_WRITEUPS,
+  })
+  if (!page?.total) return null
+  const { next: _, ...first } = page
+  return first
+}
+
+/** Whether the page has the closed section of the reviews from Trakt
+ * (#3833). Asking takes none of Trakt's time. */
+const outsideOf = async (
+  engine: Engine,
+  film: string,
+  viewer: string | null,
+  log: Log,
+) =>
+  outputOf(await engine.run(outsideReviewsOffered({ film, viewer })), log) ||
+  null
 
 async function breakdownOf(
   engine: Engine,
@@ -413,12 +498,12 @@ function youOf(
     whyTitle: whyTitle(viewer),
     why: viewer.lines.map((line) => ({
       text: evidenceInStars(line.text),
-      strength: line.strength,
       ...present({
         against: line.against ? (true as const) : null,
         source: ownSourceText(line.source),
       }),
     })),
+    reasons: viewerReasons(viewer),
     actions: actionsOf(viewer),
     ...present({
       seenElsewhere: seenElsewhereText(viewer.seenElsewhere),
@@ -454,15 +539,21 @@ export async function titlePageOf(
   { friends, log, allowed, owner }: Options,
 ): Promise<TitlePage> {
   const person = page.viewer?.person ?? null
-  const [about, watch, social, watched, breakdown] = await Promise.all([
-    aboutOf(engine, page, person, allowed, log),
-    watchOf(engine, page.id, log),
-    socialOf(engine, page.id, person, log),
-    friends && person !== null ? friendsOf(engine, page.id, person, log) : null,
-    person !== null && page.viewer?.predicted
-      ? breakdownOf(engine, person, page.id, log)
-      : null,
-  ])
+  const [about, watch, social, watched, writeups, outside, news, breakdown] =
+    await Promise.all([
+      aboutOf(engine, page, person, allowed, log),
+      watchOf(engine, page.id, log),
+      socialOf(engine, page.id, person, log),
+      friends && person !== null
+        ? friendsOf(engine, page.id, person, log)
+        : null,
+      firstWriteups(engine, page.id, person, log),
+      outsideOf(engine, page.id, person, log),
+      page.kind === 'film' ? newsOffered(engine, page.id, person, log) : null,
+      person !== null && page.viewer?.predicted
+        ? breakdownOf(engine, person, page.id, log)
+        : null,
+    ])
   return {
     id: page.id,
     ...(page.kind === 'show' && { kind: 'show' as const }),
@@ -474,6 +565,9 @@ export async function titlePageOf(
       watch,
       social,
       friends: watched,
+      writeups,
+      outside,
+      news,
       viewerProgress: projectProgress(page),
       progress: owner && progressOf(page, owner),
     }),

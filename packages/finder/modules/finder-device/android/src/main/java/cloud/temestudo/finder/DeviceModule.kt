@@ -689,6 +689,16 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
             else promise.reject("missing", "No browser")
             return
         }
+        if (action == "tradutor") {
+            // Whether the phone has it, or the text to open there (#3847).
+            val text = body?.let { JSONObject(it).getString("text") }
+            val intent = GoogleTranslate.intent(reactApplicationContext.packageManager, text.orEmpty())
+            val activity = reactApplicationContext.currentActivity
+            if (text == null) promise.resolve((intent != null).toString())
+            else if (intent != null && activity != null && runCatching { activity.startActivity(intent) }.isSuccess) promise.resolve("{}")
+            else promise.reject("missing", "No translator")
+            return
+        }
         if (action == "pagina") {
             calls.kept.execute {
                 runCatching { page(JSONObject(requireNotNull(body))) }
@@ -885,6 +895,8 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
                         requests.request(action, requireNotNull(token), body)
                     else -> error("Unsupported device request")
                 }
+                // Before the page has the list, and looks for its downloads.
+                if (action == "episodios" && status in 200..299) downloads.follow(data)
                 if (action == "retomar" && status in 400..499 && status != 401) {
                     // A refused Continuar no app (#2571) names why; the device stays paired.
                     promise.resolve(data)

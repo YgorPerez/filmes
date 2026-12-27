@@ -4,7 +4,7 @@ import type { EngineServices } from '../runtime/Engine.ts'
 import type { EngineError, Weights } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
 import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
-import { ON_DEMAND_CONCURRENCY } from '../sources/Source.ts'
+import { ON_DEMAND_CONCURRENCY } from '../sources/concurrency.ts'
 import type { Candidate } from './candidates.ts'
 
 // Restrições [constraints] of the Session: limits that hold only for today's request and remove films before any
@@ -143,6 +143,8 @@ export interface ConstraintContext {
   readonly attendees: ReadonlyArray<string>
   /** The films on the Lista da Casa of the Session's Casa (#502). */
   readonly householdFilms?: ReadonlySet<string>
+  /** Whether a refazer keeps the film. */
+  readonly kept?: (filmId: string) => boolean
 }
 
 export type ConstraintEffect<A> = Effect.Effect<
