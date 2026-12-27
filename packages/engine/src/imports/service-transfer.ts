@@ -17,6 +17,7 @@ import {
   replaceItem,
   removeItem,
   type Person,
+  type Seen,
 } from '../people/Person.ts'
 import { ownSignIn, Run } from '../runtime/Run.ts'
 import { resolvePerson } from '../people/people.ts'
@@ -58,7 +59,7 @@ import {
 } from '../sources/Source.ts'
 import {
   LEASE_MS,
-  SYNC_EVERY_MS,
+  syncDelay,
   promised,
   NOTHING,
   readAndBring,
@@ -66,6 +67,32 @@ import {
 } from './service-sync.ts'
 
 type PriorScore = { service: ServiceId; rating: number }
+
+// A service has one watch and one rating per title. Earlier diary
+// entries are independent, and the newest watch can be unrated.
+function currentSeen(db: Connection, seen: readonly Seen[]) {
+  const { shown } = db.releases()
+  const watched = new Map<string, Seen>()
+  const rated = new Map<string, Seen>()
+  for (const line of seen) {
+    if (line.private || line.pairwise) continue
+    const id = shown(line.target)
+    const watch = watched.get(id)
+    if (!watch || (line.watched ?? '') >= (watch.watched ?? ''))
+      watched.set(id, line)
+    if (line.rating === null) continue
+    const score = rated.get(id)
+    const date = line.edited ?? line.date
+    const previous = score?.edited ?? score?.date
+    if (
+      !previous ||
+      date > previous ||
+      (date === previous && (line.watched ?? '') >= (score?.watched ?? ''))
+    )
+      rated.set(id, line)
+  }
+  return { watched, rated }
+}
 
 const local = Effect.fnUntraced(function* (
   db: Connection,
@@ -82,6 +109,7 @@ const local = Effect.fnUntraced(function* (
     return at === undefined ? day : new Date(at).toISOString()
   }
   const seen = yield* items(person, 'seen')
+  const current = currentSeen(db, seen)
   const ids = [
     ...seen.map((line) => shown(line.target)),
     ...person.watchlist.map((line) => shown(line.film)),
@@ -100,7 +128,7 @@ const local = Effect.fnUntraced(function* (
     const id = shown(line.target)
     const kind = kinds.get(id)
     if (!kind || line.private || line.pairwise) continue
-    if (kind === 'film')
+    if (kind === 'film' && current.watched.get(id) === line)
       add({
         id,
         kind,
@@ -108,7 +136,7 @@ const local = Effect.fnUntraced(function* (
         value: 'watched',
         at: line.watched ?? null,
       })
-    if (line.rating !== null)
+    if (line.rating !== null && current.rated.get(id) === line)
       add({
         id,
         kind,
@@ -403,6 +431,7 @@ const applyLocal = Effect.fnUntraced(function* (
   db: Connection,
   person: Person,
   ledger: Ledger,
+  removed: ReadonlySet<string>,
 ) {
   const { shown, shownEpisode } = db.releases()
   const history = yield* readHistory(person.slug)
@@ -456,18 +485,29 @@ const applyLocal = Effect.fnUntraced(function* (
   })
   if (watchlist.length !== updated.watchlist.length)
     updated = { ...updated, watchlist }
-  for (const line of yield* items(person, 'seen')) {
+  const seen = yield* items(person, 'seen')
+  const current = currentSeen(db, seen)
+  for (const line of seen) {
     if (line.private || line.pairwise) continue
     const id = shown(line.target)
     const rating = ledger.get('rated ' + id)
     if (
+      current.watched.get(id) === line &&
+      !removed.has('watched ' + id) &&
       ledger.get('watched ' + id)?.value === null &&
       !line.text &&
       !line.entry &&
       !line.rating
     ) {
       updated = yield* removeItem(updated, 'seen', line)
-    } else if (rating && rating.origin !== 'finder' && line.rating !== null) {
+    } else if (
+      rating &&
+      rating.origin !== 'finder' &&
+      current.rated.get(id) === line &&
+      // A removal applies once. Clearing the current score exposes an
+      // older diary score that the next read must leave alone.
+      (rating.value !== null || !removed.has('rated ' + id))
+    ) {
       const value = typeof rating.value === 'number' ? rating.value / 2 : null
       if (line.rating !== value)
         updated = yield* replaceItem(updated, 'seen', line, {
@@ -525,11 +565,7 @@ const claim = Effect.fnUntraced(function* (
     return null
   const previous =
     (yield* promised(lastSync && (() => lastSync(slug)), null)) ?? NOTHING
-  if (
-    (previous.waitUntil ?? 0) > now ||
-    (!asked && now - (previous.triedAt ?? 0) < SYNC_EVERY_MS)
-  )
-    return null
+  if (syncDelay(previous, now, asked)) return null
   const lease = yield* Effect.acquireRelease(
     promised(startSync && (() => startSync(slug, LEASE_MS)), undefined),
     (token) =>
@@ -546,7 +582,8 @@ const claim = Effect.fnUntraced(function* (
     lease && lastSync
       ? yield* promised(() => lastSync(slug, lease), null)
       : previous
-  return current ? { service, lease, previous: current } : null
+  if (!current || syncDelay(current, now, asked)) return null
+  return { service, lease, previous: current }
 })
 
 const saveResult = Effect.fnUntraced(function* (
@@ -738,6 +775,9 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
           )
             known.set(place, saved)
         })
+      const removed = new Set<string>()
+      for (const [place, row] of ledger)
+        if (row.value === null) removed.add(place)
       compare(ledger, 'finder', new Map(before), now)
       for (const [place, { service, rating }] of known) {
         const row = ledger.get(place)
@@ -759,7 +799,7 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
       })
       for (const [id, entries] of snapshots)
         compare(ledger, id, entries, now, { covered: covered.get(id) })
-      const updated = yield* applyLocal(db, current, ledger)
+      const updated = yield* applyLocal(db, current, ledger, removed)
       yield* applyStates(slug, ledger)
       const after = yield* local(db, updated)
       for (const [place, row] of ledger)

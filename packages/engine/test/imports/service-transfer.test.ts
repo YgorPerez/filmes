@@ -8,6 +8,9 @@ import { afterEach, expect, test, vi } from 'vite-plus/test'
 import {
   SourceFailure,
   forgetService,
+  history,
+  personSeen,
+  syncService,
   markEpisodes,
   personRate,
   personRatingsOf,
@@ -690,5 +693,119 @@ test.each([null, at])(
     expect(second.written.flatMap((batch) => batch.changes)).toEqual([restored])
     for (const service of [first, second])
       expect(service.list(person)).toEqual([restored])
+  },
+)
+
+test.each([
+  ['single', true],
+  ['combined', true],
+  ['single', false],
+  ['combined', false],
+] as const)(
+  '%s sync rechecks cooldown during lease acquisition and releases it (Retry-After %s)',
+  async (mode, asked) => {
+    const fake = new FakeService({ id: 'trakt' }).connect(person, [episode(1)])
+    const { connection } = fake
+    const now = Date.parse(at)
+    vi.spyOn(Date, 'now').mockReturnValue(now)
+    const record = {
+      cursor: null,
+      syncedAt: null,
+      triedAt: now,
+      waitUntil: asked ? now + 60_000 : null,
+      failure: asked ? 'HTTP 429' : null,
+    }
+    const startSync = vi.fn<NonNullable<typeof connection.startSync>>(
+      connection.startSync!,
+    )
+    startSync.mockImplementationOnce(async (slug, ms) => {
+      await connection.keepSync!(slug, record)
+      return connection.startSync!(slug, ms)
+    })
+    const read = vi.fn<NonNullable<typeof fake.read>>(fake.read!)
+    const end = vi.fn<NonNullable<typeof connection.endSync>>(
+      connection.endSync!,
+    )
+    const service: LiveService = {
+      ...asLiveService(fake),
+      read,
+      connection: { ...connection, startSync, endSync: end },
+    }
+    const engine = makeEngine(useFixture().vars, { services: [service] })
+    engines.push(engine)
+    const run = () =>
+      mode === 'single'
+        ? engine.run(syncService({ person, service: 'trakt', asked }))
+        : engine.run(syncServices({ person, asked }))
+    const result = await run()
+    expect(result.exitCode).toBe(0)
+    expect(read).not.toHaveBeenCalled()
+    expect(fake.written).toEqual([])
+    expect(end).toHaveBeenCalledTimes(1)
+    expect(await connection.lastSync!(person)).toEqual(record)
+    await connection.keepSync!(person, {
+      ...record,
+      waitUntil: null,
+      triedAt: null,
+    })
+    await run()
+    expect(read).toHaveBeenCalledTimes(1)
+  },
+)
+
+test.each([true, false])(
+  'diary ratings keep older scores during sync and removal (newest first %s)',
+  async (newestFirst) => {
+    const fixture = useFixture()
+    const film = 'tt9001801'
+    const movie = { kind: 'film', ids: { imdb: film } } as const
+    const fake = new FakeService({ id: 'trakt', sinceCursor: false }).connect(
+      person,
+    )
+    const engine = makeEngine(fixture.vars, { services: [fake] })
+    engines.push(engine)
+    const dates = ['2026-09-01', '2026-10-01']
+    for (const day of newestFirst ? dates.toReversed() : dates)
+      await fixture.ok(
+        personSeen({
+          person,
+          film,
+          date: day,
+          watched: day,
+          rating: day === dates[0] ? '4/10' : '8/10',
+          text: day,
+        }),
+      )
+    const sync = async () => {
+      expect(
+        (await engine.run(syncServices({ person, asked: true }))).exitCode,
+      ).toBe(0)
+    }
+    const diary = async () =>
+      (await fixture.ok(history({ person, viewer: person }))).items
+        .filter((item) => item.film === film && item.text)
+        .map((item) => [item.text, item.rating])
+    await sync()
+    expect(fake.list(person)).toContainEqual(
+      expect.objectContaining({ change: 'rated', rating: 8 }),
+    )
+    await sync()
+    fake.does(person, { change: 'rated', title: movie, rating: 9, at })
+    await sync()
+    expect(await diary()).toEqual([
+      [dates[1], 9],
+      [dates[0], 4],
+    ])
+    fake.does(person, { change: 'unrated', title: movie })
+    await sync()
+    await engine.run(reloadData)
+    await sync()
+    expect(await diary()).toEqual([
+      [dates[1], null],
+      [dates[0], 4],
+    ])
+    expect(fake.list(person).some((item) => item.change === 'rated')).toBe(
+      false,
+    )
   },
 )

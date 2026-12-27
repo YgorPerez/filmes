@@ -703,6 +703,16 @@ export type ServiceSync =
   /** The service takes no more requests of hers until then. */
   | { readonly status: 'waiting'; readonly until: number }
 
+// Check again under the lease: another run may have finished or hit
+// a rate limit since the preliminary check.
+export function syncDelay(record: SyncRecord, now: number, asked: boolean) {
+  if (record.waitUntil && record.waitUntil > now)
+    return { status: 'waiting', until: record.waitUntil } as const
+  if (!asked && now - (record.triedAt ?? 0) < SYNC_EVERY_MS)
+    return { status: 'recent' } as const
+  return null
+}
+
 export const promised = <A>(ask: (() => Promise<A>) | undefined, without: A) =>
   ask === undefined
     ? Effect.succeed(without)
@@ -866,13 +876,9 @@ export const syncService = Effect.fnUntraced(function* (
       )
     const initial = (yield* previous()) ?? NOTHING
     const now = yield* Clock.currentTimeMillis
-    if (initial.waitUntil && initial.waitUntil > now)
-      return { status: 'waiting', until: initial.waitUntil }
-    if (
-      (input.incrementalOnly && !initial.cursor) ||
-      (!input.asked && now - (initial.triedAt ?? 0) < SYNC_EVERY_MS)
-    )
-      return { status: 'recent' }
+    const delay = syncDelay(initial, now, input.asked ?? false)
+    if (delay) return delay
+    if (input.incrementalOnly && !initial.cursor) return { status: 'recent' }
     return yield* Effect.acquireUseRelease(
       promised(
         connection.startSync && (() => connection.startSync!(slug, LEASE_MS)),
@@ -888,6 +894,8 @@ export const syncService = Effect.fnUntraced(function* (
           // The account may have changed since the preliminary rate check.
           const before = lease ? yield* previous(lease) : initial
           if (!before) return { status: 'not_connected' }
+          const refreshed = syncDelay(before, now, input.asked ?? false)
+          if (refreshed) return refreshed
           if (input.incrementalOnly && !before.cursor)
             return { status: 'recent' }
           const failed = (failure: string, waitUntil: number | null = null) => {
