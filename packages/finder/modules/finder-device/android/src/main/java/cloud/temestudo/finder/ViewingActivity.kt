@@ -2808,6 +2808,13 @@ open class ViewingActivity : Activity() {
         failedFiles + blockedFiles + preparingFiles + source.data.optString("fileId"), ceiling, wanted)
         .filter { !onlyHers || language.accepts(it) }
 
+    /**
+     * [source] plays with no sound, and another file takes its place, as on the site. One she chose stays, and so does
+     * the last one left; a film that never had sound stops at the same limit as the others passed over.
+     */
+    private fun givesWayInSilence(source: Source) = !source.manual && !source.local &&
+        passedOver < MOST_PASSED_OVER && othersThan(source, null).isNotEmpty()
+
     /** The film's duration, from the answer that gave [source] or from what the play already knew. */
     private fun filmDuration(source: Source) = if (episode != null) null
         else FilmFacts.of("", source.data.optJSONObject("details"), null).duration ?: currentFilm().first.duration
@@ -4871,10 +4878,13 @@ open class ViewingActivity : Activity() {
             SpeechSync(playback, query, source.subtitles, main, torrentWorker,
                 { alignSpeech(device, it) }, { refreshPanels() })
         val journey = trace
+        // Bound below, once the player's own way out is.
+        var leaveSilent = {}
         val watching = PlayWatch(media, playback, { language.preferred }, { source.promises(it) },
             { step, reason, said -> journey.note(step, reason, *said) }) { code, chosen ->
             if (code == "media_silent") whole.failed()
             tellFailure(code, chosen = chosen)
+            if (code == "media_silent") leaveSilent()
         }
         watch = watching
         stutterWatch?.end()
@@ -4895,6 +4905,12 @@ open class ViewingActivity : Activity() {
             dark = true
             media.stop()
             broken(error)
+        }
+        leaveSilent = {
+            if (givesWayInSilence(source)) {
+                passedOver++
+                broken(noSound())
+            }
         }
         val picture = PictureWatch()
         val promised = (playingResolution(source.data, source.next) ?: 0) > 0
