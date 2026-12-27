@@ -13,7 +13,7 @@ import { type Filters } from './discovery'
 import { type opening, type Opening, type Tab } from './loading'
 import { type AskDraft } from './request-guide'
 import { type Facet } from './facet-page'
-import { type PageTitles } from './facet-titles'
+import { type FacetTitles, type PageTitles } from './facet-titles'
 import { type NameAnswer } from './name-page'
 import { type NameSearch } from './name-search'
 import { type CreditVisit } from './title-page'
@@ -248,8 +248,8 @@ export type Screen =
 /** The filters over the Parecidos of the title `film` (#3841). */
 export type SimilarSearch = Search & { film: string; filters: Filters }
 
-/** The page of a studio, a country or a language on the phone (#3818), over the
- * title or the shelves that opened it. */
+/** The page of a studio, a country or a language (#3818, #4519), over the title
+ * or the shelves that opened it. */
 export type FacetScreen = {
   kind: 'facet'
   facet: Facet
@@ -257,6 +257,10 @@ export type FacetScreen = {
   name?: string
   back: ShelfScreen
   search: Search & { filters: Filters }
+  /** On the TV, which mounts the page again: the title she opened from it, and
+   * the ones that were there. */
+  picked?: string
+  held?: FacetTitles
 }
 
 /** The page as it opens, the newest first unless `filters` says so. */

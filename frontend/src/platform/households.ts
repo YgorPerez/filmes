@@ -344,7 +344,7 @@ import {
 } from '#/content/household-share'
 import { waitSeconds } from '@filmes/finder/pin-wait'
 import { OWNER_REQUIRED } from '#/content/required'
-import { facetDiscovery, facetTags } from './app-facet'
+import { facetDiscovery, facetTags, type Watching } from './app-facet'
 import { nameRead } from './app-name'
 import { withinChild } from './child-profile'
 import { childSearch } from './child-search'
@@ -7384,7 +7384,8 @@ function groupCards(
 
 /** Explorar's titles, or a field's options, for a profile open on the device;
  * `within`, those of the page of a studio, a country or a language (#3818),
- * or the Parecidos of a title (#3841). */
+ * or the Parecidos of a title (#3841), which `attendees`, everyone watching,
+ * keep to the youngest child among them (#4519). */
 async function discover(
   engine: Engine,
   shown: Parameters<typeof discovery>[3],
@@ -7398,6 +7399,13 @@ async function discover(
 ) {
   const within = withinOf(asked.within)
   if (asked.within !== undefined && !within) return invalid()
+  const { attendees = [] } = asked
+  if (
+    !strings(attendees) ||
+    attendees.some((id) => !shown.profiles.some((p) => p.person === id))
+  )
+    return invalid()
+  const watching: Watching = [person, ...attendees]
   if (typeof field === 'string' && validLookupQuery(query))
     return response({
       options: await discoveryOptions(engine, {
@@ -7406,6 +7414,7 @@ async function discover(
         query,
         filters,
         within,
+        watching,
       }),
     })
   if (!object(filters)) return invalid()
@@ -7413,13 +7422,13 @@ async function discover(
     return response({
       tags: await tagMenu(
         engine,
-        await tagsOf(engine, person, filters, within),
+        await tagsOf(engine, person, filters, within, watching),
         tagsAsked(asked),
       ),
     })
   return discoveryResponse(
     await (within
-      ? facetDiscovery(engine, person, within, filters, logEngineError)
+      ? facetDiscovery(engine, watching, within, filters, logEngineError)
       : discovery(engine, person, filters, shown, {
           shows: asked.shows === true,
         })),
@@ -7537,9 +7546,10 @@ async function tagsOf(
   person: string,
   filters: unknown,
   within?: Within,
+  watching: Watching = [person],
 ): Promise<TagsOf> {
   const { grupo, ...own } = object(filters) ? filters : {}
-  if (within) return facetTags(engine, person, within, own)
+  if (within) return facetTags(engine, watching, within, own)
   const group = typeof grupo === 'string' && grupo ? grupo.split(',') : []
   const search = await childSearch(
     engine,
@@ -7576,11 +7586,12 @@ type OptionsAsked = {
   query: string
   filters: unknown
   within?: Within
+  watching?: Watching
 }
 
 async function discoveryOptions(
   engine: Engine,
-  { person, field, query, filters, within }: OptionsAsked,
+  { person, field, query, filters, within, watching }: OptionsAsked,
 ) {
   const lookup = {
     saga: 'sagas',
@@ -7591,7 +7602,7 @@ async function discoveryOptions(
     return (
       (await tagsFound(
         engine,
-        await tagsOf(engine, person, filters, within),
+        await tagsOf(engine, person, filters, within, watching),
         query,
       )) ?? []
     )

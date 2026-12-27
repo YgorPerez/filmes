@@ -17,6 +17,7 @@ import { readable, titleOnScreen, uncut } from './story-fit'
 import { menuOver } from './story-menu'
 import { TRY_AGAIN } from './announce'
 import { find, onTv, pinnedLogo, settles } from './story-press'
+import { hardwareBack } from './story-react-native'
 import { ScreenFrame } from './story-screen'
 import { framed, framedLargeText, phone, tv } from './story-rooms'
 import { useStorySimilar } from './story-similar'
@@ -1179,48 +1180,167 @@ export const PhoneFicha = {
 
 const WHOLE_CREW = 'Ver toda a equipe'
 
-/** A linked name opens its page, and Back finds the crew where she left it. */
+const crewSheet = () => document.querySelector<HTMLElement>('[role="dialog"]')
+const crewSays = (words: string) => !!crewSheet()?.textContent.includes(words)
+
+/** The crew's list, which the chips are over. */
+function crewList() {
+  let node = button('Helena Prates, Direção, Roteiro, Produção').parentElement
+  while (node && !(node.scrollHeight > node.clientHeight + 60))
+    node = node.parentElement
+  if (!node || node.contains(crewSheet())) throw new Error('No list to scroll')
+  return node
+}
+
+async function openCrew(play: Play) {
+  await sections(play)
+  await play.userEvent.click(button(WHOLE_CREW))
+  await until('the crew is listed', () =>
+    crewSays('Direção, Roteiro, Produção'),
+  )
+  await until('the current department', () => isCurrent('Direção'))
+}
+
+/** The chip has the look of the chosen one: react-native-web drops the state a
+ * screen reader hears. */
+const isCurrent = (department: string) =>
+  !!button(department).querySelector('.bg-brand-tint')
+
+/** The title of a department stands at the top of the list. */
+const leads = (list: HTMLElement, department: string) => {
+  const title = [...list.querySelectorAll('[role="heading"]')].find(
+    (node) => node.textContent === department,
+  )
+  if (!title) return false
+  const gap =
+    title.getBoundingClientRect().top - list.getBoundingClientRect().top
+  return gap >= 0 && gap < 40
+}
+
+/** No words of a person go out of the room her line has. */
+function crewFits(list: HTMLElement) {
+  for (const card of list.querySelectorAll('[aria-label]')) {
+    const line = card.parentElement!.parentElement!
+    const over =
+      card.getBoundingClientRect().bottom - line.getBoundingClientRect().bottom
+    if (over > 0)
+      throw new Error(`${card.getAttribute('aria-label')} is ${over} over`)
+  }
+}
+
+/** The portraits, then who has no photo. A linked name opens its page, and
+ * Back finds the crew where she left it. */
 export const PhoneEquipe = {
   ...phone,
   render: () => <NameTrip television={false} />,
   play: async (play: Play) => {
-    await sections(play)
-    const opener = button(WHOLE_CREW)
-    opener.focus()
-    await play.userEvent.click(opener)
-    const sheet = () => document.querySelector<HTMLElement>('[role="dialog"]')
-    const says = (words: string) => !!sheet()?.textContent.includes(words)
-    await until('the crew is listed', () => says('Direção, Roteiro, Produção'))
-    // Caio Quadros has no photo.
-    if (!says('CQ')) throw new Error('No initials')
-    if (says('Zuleica Maia')) throw new Error('It draws the whole list')
+    await openCrew(play)
+    // Caio Quadros has no photo: his name alone, after the portraits.
+    if (crewSays('CQ')) throw new Error('Initials in the compact list')
+    if (crewSays('Zuleica Maia')) throw new Error('It draws the whole list')
     const helena = () => button('Helena Prates, Direção, Roteiro, Produção')
-    /** The list, once it has more rows than the sheet shows. */
-    const list = () => {
-      let node: HTMLElement | null = helena()
-      while (node && !(node.scrollHeight > node.clientHeight + 60))
-        node = node.parentElement
-      return node?.contains(sheet()) ? null : node
-    }
-    await until('a list to scroll', () => !!list())
+    const caio = [...crewSheet()!.querySelectorAll('[aria-label]')].find(
+      (node) => node.ariaLabel?.startsWith('Caio Quadros'),
+    )!
+    if (
+      caio.getBoundingClientRect().top < helena().getBoundingClientRect().bottom
+    )
+      throw new Error('A name stands over the portraits')
+    crewFits(crewList())
     let heard = false
-    list()!.addEventListener('scroll', () => (heard = true), { once: true })
-    list()!.scrollTop = 60
+    crewList().addEventListener('scroll', () => (heard = true), { once: true })
+    crewList().scrollTop = 60
     await until('she scrolled', () => heard)
     await new Promise(requestAnimationFrame)
     helena().click()
-    await until('her page alone', () => !sheet())
+    await until('her page alone', () => !crewSheet())
     await play.userEvent.click(
       await play.canvas.findByText('Voltar de Helena Prates'),
     )
-    await until('back to the crew', () => says('Direção, Roteiro, Produção'))
+    await until('back to the crew', () =>
+      crewSays('Direção, Roteiro, Produção'),
+    )
     await until(
       'the crew where it was',
-      () => Math.round(list()?.scrollTop ?? 0) === 60,
+      () => Math.round(crewList().scrollTop) === 60,
     )
     await play.userEvent.click(button('Fechar'))
-    await until('it closes', () => !sheet())
+    await until('it closes', () => !crewSheet())
   },
+}
+
+/** A chip leads to its department, and scrolling marks the current one. Only
+ * the photos near what she sees are asked for. */
+export const PhoneEquipeDepartamentos = {
+  ...phone,
+  render: () => <Filme television={false} reads={wholeCrew} />,
+  play: async (play: Play) => {
+    await openCrew(play)
+    const list = crewList()
+    const near = () => {
+      const photos = list.querySelectorAll('img').length
+      if (photos > 40) throw new Error(`${photos} photos at once`)
+    }
+    near()
+    await play.userEvent.click(button('Efeitos visuais'))
+    await until('Efeitos visuais on top', () => leads(list, 'Efeitos visuais'))
+    if (!isCurrent('Efeitos visuais')) throw new Error('Its chip is not marked')
+    near()
+    crewFits(list)
+    // Too short to reach the top.
+    await play.userEvent.click(button('Outras funções'))
+    await until('the last one', () => crewSays('Zuleica Maia'))
+    if (!isCurrent('Outras funções')) throw new Error('Its chip is not marked')
+    list.scrollTop = 0
+    await until('Direção again', () => isCurrent('Direção'))
+    list.scrollTop = list.scrollHeight
+    await until('the end', () => isCurrent('Outras funções'))
+    await play.userEvent.click(button('Fotografia'))
+    await until('Fotografia on top', () => leads(list, 'Fotografia'))
+  },
+}
+
+/** A large font: two on a line, and nothing cut. */
+export const PhoneEquipeLetraGrande = {
+  ...phone,
+  decorators: [framedLargeText],
+  render: () => <Filme television={false} reads={wholeCrew} />,
+  play: async (play: Play) => {
+    await openCrew(play)
+    crewFits(crewList())
+  },
+}
+
+/** The remote: OK on a chip lands on its department's first person, OK on her
+ * opens her page, and Back finds her. Back in the list goes to the chips. */
+export const TVEquipe = {
+  ...tv,
+  render: () => <NameTrip television />,
+  play: (play: Play) =>
+    onTv(async () => {
+      const on = () => document.activeElement?.ariaLabel ?? ''
+      await openCrew(play)
+      const opener = button('Direção')
+      await until('the first chip', () => document.activeElement === opener)
+      button('Som e música').focus()
+      await play.userEvent.keyboard('{Enter}')
+      const first = 'Ana Luz, Edição de som, Mixagem de som'
+      await until('its first person', () => on() === first)
+      if (!isCurrent('Som e música')) throw new Error('Its chip is not marked')
+      await play.userEvent.keyboard('{Enter}')
+      await play.userEvent.click(
+        await play.canvas.findByText('Voltar de Ana Luz'),
+      )
+      await until('back on her', () => on() === first)
+      if (!isCurrent('Som e música')) throw new Error('Another department')
+      hardwareBack()
+      await until(
+        'the chips',
+        () => document.activeElement === button('Som e música'),
+      )
+      hardwareBack()
+      await until('it closes', () => !crewSheet())
+    }),
 }
 
 /** The crew did not come: she asks again. */
@@ -1253,10 +1373,5 @@ function crewFailsOnce(): typeof client {
 export const TVFicha = {
   ...tv,
   render: () => <Filme television reads={wholeCrew} />,
-  play: async (play: Play) => {
-    await tenRoles(play)
-    // The long list is not for the remote (#3814).
-    if (play.canvas.queryByText(WHOLE_CREW))
-      throw new Error('The TV offers the whole crew')
-  },
+  play: tenRoles,
 }

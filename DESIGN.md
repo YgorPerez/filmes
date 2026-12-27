@@ -615,6 +615,10 @@ A moldura das seções longas da página do título (#4517), no site (`frontend/
 - A seção ocupa a largura que recebe e não sabe o que há ao lado dela.
 - Na TV, a fileira segura a direita no último cartão, subir leva a "Ver tudo" e descer sai para a próxima seção.
 
+### Retrato: `person-portrait.tsx`
+
+O rosto grande de uma pessoa (#4525), no site (`frontend/src/ui/ds/`) e no app (`packages/finder/`): a foto em 4:5, com o canto `md`, sobre o nome e as funções. Quem tem página é um link só, foto e nome. A foto que falha dá lugar às iniciais, na mesma caixa. Quem não tem foto não leva retrato numa lista longa: vai para a lista compacta depois dele, só com o nome e as funções (`PersonWords` no site, `PersonName` no app). O retrato ocupa a largura do lugar que recebe; `packages/finder/portrait.ts` guarda a proporção e escolhe o tamanho da foto.
+
 ### Linha do tempo das estreias: `film-releases.tsx`, `title-releases.tsx` (app)
 
 Uma seção de prévia com um cartão por data (#4522). Em cima do cartão vão o ano, só onde ele começa, e um traço em line-strong com um ponto. A data do Brasil troca o ponto pela palavra "Brasil", em canvas sobre fg: é um fato, então não leva veludo nem a luz do corredor. Um ano ou mais até a data seguinte é um traço pontilhado, com "18 anos depois" ao lado do ano, e nunca um espaço vazio. A data aberta tem a cara do escolhido, e os países dela ficam embaixo da fileira, em sunken.

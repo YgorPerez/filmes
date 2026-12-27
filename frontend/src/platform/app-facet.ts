@@ -21,14 +21,18 @@ import type { Log } from './title-page'
 const queryOf = ({ kind }: Within, filters: Record<string, unknown>) =>
   kind === 'similar' ? similarSearch(filters) : facetQuery(filters)
 
+/** Who reads the page, then everyone else watching. */
+export type Watching = readonly [person: string, ...others: string[]]
+
 /** What the page's tags are read under. */
 export async function facetTags(
   engine: Engine,
-  person: string,
+  watching: Watching,
   within: Within,
   filters: Record<string, unknown>,
 ): Promise<TagsOf> {
-  const limit = await childLimit(engine, [person])
+  const [person] = watching
+  const limit = await childLimit(engine, watching)
   const search = queryOf(within, filters)
   return {
     person,
@@ -43,12 +47,13 @@ const NOWHERE = { page: null, films: [], total: 0, next: null, groups: [] }
  * (logged). */
 export async function facetDiscovery(
   engine: Engine,
-  person: string,
+  watching: Watching,
   within: Within,
   { cursor, ...filters }: Record<string, unknown>,
   log: Log,
 ) {
-  const limit = await childLimit(engine, [person])
+  const [person] = watching
+  const limit = await childLimit(engine, watching)
   const asked = queryOf(within, filters)
   const search = limit ? searchWithin(asked, limit) : asked
   const after =
