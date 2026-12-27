@@ -264,6 +264,17 @@ void test('a title she removed leaves Continuar assistindo and starts over', () 
   )
 })
 
+void test('a future episode on Continuar assistindo says when to return, including a different year', () => {
+  const episode = { code: 'T2E1', airDate: '2027-01-02', today: '2026-12-30' }
+  const film = { title: 'Vila', episode, position: 0 }
+  assert.equal(cardLabel(film), 'Vila, Em dia · Próximo em 2 jan 2027')
+  assert.equal(cardLabel({ ...film, position: 30000 }), 'Vila, T2E1')
+  assert.equal(
+    cardLabel({ ...film, episode: { ...episode, today: '2027-01-02' } }),
+    'Vila, T2E1',
+  )
+})
+
 void test('a title card says the Nota prevista and her Nota in stars, and the IMDb out of 10', () => {
   const film = {
     title: 'A longa viagem de volta para casa',

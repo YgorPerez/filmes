@@ -541,7 +541,7 @@ export function TitleCard({
   seal?: string
   onNoPicture?: () => void
 }) {
-  const { percent } = cardInfo(film)
+  const { percent, episodeLabel } = cardInfo(film)
   /** It leaves them their room. */
   const dots = use(DotsBeside)
   return (
@@ -560,14 +560,14 @@ export function TitleCard({
         <View
           importantForAccessibility="no-hide-descendants"
           accessibilityElementsHidden
-          className="absolute bottom-1.5 left-1.5 items-start gap-1"
+          className="absolute right-1.5 bottom-1.5 left-1.5 items-start gap-1"
         >
           {film.episode && (
             <Text
               maxFontSizeMultiplier={1.2}
               className="overflow-hidden rounded-xs bg-canvas px-1.5 text-caption text-fg tabular-nums"
             >
-              {film.episode.code}
+              {episodeLabel}
             </Text>
           )}
           {film.seen != null && <SeenSeal mark={film.seen} />}

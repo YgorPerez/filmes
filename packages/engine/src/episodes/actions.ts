@@ -29,7 +29,12 @@ import {
   type Row,
   type SqliteError,
 } from '../sqlite/Sqlite.ts'
-import { episodeNameSql, labelOfEpisode } from '../catalog/episode-names.ts'
+import { requestToday } from '../runtime/Run.ts'
+import {
+  episodeDates,
+  episodeNameSql,
+  labelOfEpisode,
+} from '../catalog/episode-names.ts'
 import { currentEpisodes } from './move.ts'
 import { sendEpisodesToTrakt } from './trakt.ts'
 import { displayTitleSql, displayTitlesOf } from '../catalog/title.ts'
@@ -39,6 +44,8 @@ import type { OtherReleases } from '../catalog/shown-entry.ts'
 
 /** An Episódio of the Catalog. */
 export interface EpisodeJson {
+  readonly airDate?: string
+  readonly today?: string
   readonly episode: string
   readonly season: number | null
   readonly number: number | null
@@ -258,18 +265,30 @@ export interface ShowEpisodesResult {
 
 /** The episodes of a Série de TV, the ones a Pessoa marks one after the
  * other. */
-export const showEpisodes = (input: {
+export const showEpisodes = Effect.fnUntraced(function* (input: {
   readonly show: string
-}): Effect.Effect<ShowEpisodesResult, EngineError | SqliteError, Sqlite> =>
-  Effect.flatMap(Sqlite, (sqlite) =>
-    sqlite.read((db) =>
-      Effect.gen(function* () {
-        const title = yield* showTitle(db, input.show)
-        const episodes = yield* orderedEpisodes(db, input.show)
-        return { show: input.show, title, episodes }
-      }),
-    ),
+  readonly calendar?: boolean
+}) {
+  const { show } = input
+  const catalog = yield* (yield* Sqlite).read((db) =>
+    Effect.gen(function* () {
+      const title = yield* showTitle(db, show)
+      const episodes = yield* orderedEpisodes(db, show)
+      return { show, title, episodes }
+    }),
   )
+  if (!input.calendar) return catalog
+  const seasons = new Set(catalog.episodes.flatMap((e) => e.season ?? []))
+  const dates = yield* episodeDates(show, [...seasons])
+  const today = yield* requestToday
+  return {
+    ...catalog,
+    episodes: catalog.episodes.map((e) => {
+      const airDate = dates.get(e.episode)
+      return airDate ? { ...e, airDate, today } : e
+    }),
+  }
+})
 
 export interface MarkEpisodesInput extends WrittenBy {
   /** Opaque digest of the authorized actor, target and client operation. */

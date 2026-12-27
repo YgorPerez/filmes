@@ -93,6 +93,25 @@ void test('the immediate catalog successor can cross seasons but a later source 
   )
 })
 
+void test('a future successor stops autoplay without removing manual play or skipping ahead', () => {
+  const rows = ['2026-11-19', '2026-11-21', '2026-11-20', undefined].map(
+    (airDate, i) => ({
+      episode: 'tt' + i,
+      number: i + 1,
+      season: 1,
+      code: 'T1E' + (i + 1),
+      title: '',
+      airDate,
+      today: '2026-11-20',
+    }),
+  )
+  const after = (number: number) => playerEpisodes(rows, 1, number, () => true)
+  assert.equal(after(1).nextEpisode, undefined)
+  assert.equal(after(1).allEpisodes?.[1]?.unavailable, false)
+  assert.equal(after(2).nextEpisode?.code, 'T1E3')
+  assert.equal(after(3).nextEpisode?.code, 'T1E4')
+})
+
 void test('an ambiguous successor blocks automatic advance even across seasons', () => {
   for (const season of [1, 2]) {
     const rows = [1, 2, 2, 3].map((number, index) => ({

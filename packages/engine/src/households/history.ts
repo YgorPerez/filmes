@@ -1059,7 +1059,7 @@ const addWatchedShows = Effect.fnUntraced(function* (
   household: string,
   positions: Stop[],
 ) {
-  const { shows } = yield* episodeProgress({ person: person.slug })
+  const { shows, finished } = yield* episodeProgress({ person: person.slug })
   const { same } = yield* otherReleases
   for (const show of shows) {
     if (person.playbackPositions?.some((p) => same(p.film, show.show))) continue
@@ -1075,6 +1075,7 @@ const addWatchedShows = Effect.fnUntraced(function* (
     })
   }
   positions.sort((a, b) => (b.at ?? 0) - (a.at ?? 0))
+  return new Map([...shows, ...finished].map((s) => [s.show, s.last.episode]))
 })
 
 /** The debrid key of each Casa with a series to continue, for whether
@@ -1124,6 +1125,32 @@ interface Unfinished {
   stopped?: { day: string; at: number }
 }
 
+/** A pause belongs to that episode, even before its premiere. Replaying an
+ * earlier episode to the end must not undo later marks. */
+function continueEpisode(
+  point: Position,
+  catalog: readonly EpisodeJson[],
+  last: string | undefined,
+  available: Availability | undefined,
+  key: Credential,
+) {
+  const list = unambiguousEpisodes(catalog)
+  const at = list.findIndex((e) => e.episode === point.episode)
+  if (at < 0) return
+  const through = last
+    ? Math.max(
+        at,
+        list.findIndex((e) => e.episode === last),
+      )
+    : at
+  return list.find(
+    (e, i) =>
+      (point.completed ? i > through : i === at) &&
+      (!available ||
+        available(point.household, point.film, e.season!, e.number!, key)),
+  )
+}
+
 const unfinished = Effect.fnUntraced(function* (
   person: Person,
   households: ReadonlySet<string>,
@@ -1141,13 +1168,14 @@ const unfinished = Effect.fnUntraced(function* (
   const positions: Stop[] = paused.filter(
     (p) => playing.get(shown(p.film)) === p.film,
   )
-  if (finderHousehold)
-    yield* addWatchedShows(person, finderHousehold, positions)
+  const furthest = finderHousehold
+    ? yield* addWatchedShows(person, finderHousehold, positions)
+    : undefined
   if (!positions.length) return []
   const credentials = available
     ? yield* episodeCredentials(positions)
     : new Map<string, Credential>()
-  return yield* (yield* Sqlite).read((db) =>
+  const cards = yield* (yield* Sqlite).read((db) =>
     Effect.gen(function* () {
       const ids = positions.map((p) => p.film)
       const titles = yield* displayTitlesOf(db, ids)
@@ -1170,14 +1198,12 @@ const unfinished = Effect.fnUntraced(function* (
           }),
         }
         if (!p.episode) return [card]
-        const list = unambiguousEpisodes(read(id))
-        const at = list.findIndex((e) => e.episode === p.episode)
-        if (at < 0) return []
-        const key = credentials.get(household) ?? null
-        const episode = list.find(
-          (e, i) =>
-            (p.completed ? i > at : i === at) &&
-            (!available || available(household, id, e.season!, e.number!, key)),
+        const episode = continueEpisode(
+          p,
+          read(id),
+          furthest?.get(id),
+          available,
+          credentials.get(household) ?? null,
         )
         if (!episode?.code) return []
         const item = { ...episode, code: episode.code }
@@ -1186,6 +1212,16 @@ const unfinished = Effect.fnUntraced(function* (
       })
     }),
   )
+  const today = yield* requestToday
+  for (const card of cards) {
+    const episode = card.episode
+    if (!episode?.season || card.position || card.dismissed) continue
+    const dates = yield* episodeDates(card.id, [episode.season])
+    const airDate = dates.get(episode.episode)
+    if (airDate && airDate > today)
+      card.episode = { ...episode, airDate, today }
+  }
+  return cards
 })
 
 /** What she stopped in the middle of in the Casa, within what the youngest child of `attendees` may see. */
@@ -2143,7 +2179,7 @@ export const tvEpisodes = Effect.fnUntraced(function* (
   const { members } = yield* paired(token)
   if (!includesAll(members, [person])) return yield* invalid()
   return yield* season === undefined
-    ? showEpisodes({ show })
+    ? showEpisodes({ show, calendar: true })
     : seasonPreviews(show, season)
 })
 

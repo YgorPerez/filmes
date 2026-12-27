@@ -11,11 +11,11 @@ import org.json.JSONObject
 data class Download(val person: String, val name: String, val id: String, val title: String, val quality: Int,
                     val show: String? = null, val season: Int = 0, val number: Int = 0, val successorCode: String = "",
                     /** The ids an Episódio went by before this one (#4137). */
-                    val former: List<String> = emptyList()) {
+                    val former: List<String> = emptyList(), val airDate: String = "") {
     constructor(data: JSONObject) : this(data.getString("person"), data.getString("name"),
         data.getString("id"), data.getString("title"), data.getInt("quality"),
         if (data.has("show")) data.getString("show") else null, data.optInt("season"), data.optInt("number"), data.optString("successorCode"),
-        data.optJSONArray("former")?.everyString().orEmpty())
+        data.optJSONArray("former")?.everyString().orEmpty(), data.optString("airDate"))
 
     fun goesBy(id: String) = id == this.id || id in former
 
@@ -24,6 +24,7 @@ data class Download(val person: String, val name: String, val id: String, val ti
 
     fun json() = JSONObject().put("person", person).put("name", name).put("id", id)
         .put("title", title).put("quality", quality).apply {
+            if (airDate.isNotEmpty()) put("airDate", airDate)
             if (successorCode.isNotEmpty()) put("successorCode", successorCode)
             if (show != null) put("show", show).put("season", season).put("number", number)
             if (former.isNotEmpty()) put("former", JSONArray(former))

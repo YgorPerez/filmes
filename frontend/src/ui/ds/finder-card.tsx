@@ -77,10 +77,10 @@ export function FinderCard({
             {seal}
           </span>
         )}
-        <span className="absolute bottom-1.5 left-1.5 flex flex-col items-start gap-1">
+        <span className="absolute right-1.5 bottom-1.5 left-1.5 flex flex-col items-start gap-1">
           {film.episode && (
             <span className="rounded-xs bg-canvas px-1.5 text-caption text-fg tabular-nums">
-              {film.episode.code}
+              {facts.episodeLabel}
             </span>
           )}
           {film.seen != null && <SeenSeal mark={film.seen} />}

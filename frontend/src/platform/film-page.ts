@@ -1361,7 +1361,7 @@ async function showAction(
 function showShelfFromEngine(engine: Engine): ShowShelf {
   return {
     progress: (person) => engine.run(progress({ person })),
-    episodes: (show) => engine.run(showEpisodes({ show })),
+    episodes: (show) => engine.run(showEpisodes({ show, calendar: true })),
     covers: async (ids) => {
       const read = await engine.run(filmCovers({ films: ids }))
       return read.exitCode === 0 ? read.output : {}
