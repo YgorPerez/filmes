@@ -16,8 +16,6 @@ import { TITLE_PAGE, type TitleWriteupView } from './title-page.ts'
 
 export type ReviewCardView = {
   readonly author: string
-  /** The author's Avatar, which only she sees (#1951). */
-  readonly avatar?: string
   /** From 1 to 10. */
   readonly rating: number | null
   /** The day it was written, or when she watched the title. */
@@ -51,7 +49,6 @@ export function writeupCard(item: TitleWriteupView): ReviewCardView {
   const { person, rating, text, spoiler, hidden } = item
   return {
     author: person.name,
-    ...(person.avatar && { avatar: person.avatar }),
     rating,
     day: TITLE_PAGE.writeups.when(item),
     text: spoiler ? null : startOf(text),

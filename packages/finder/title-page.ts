@@ -547,6 +547,7 @@ export const TITLE_PAGE = {
   /** What was written of the title in the Finder (#3832). */
   writeups: {
     title: 'Resenhas do Finder',
+    all: (total: number) => `Ver todas as ${total.toLocaleString('pt-BR')}`,
     more: 'Carregar mais',
     failed: 'Não deu para trazer mais.',
     /** After the author's name: when she watched it. */
