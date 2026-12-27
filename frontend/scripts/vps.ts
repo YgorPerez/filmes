@@ -533,7 +533,7 @@ export function overSsh(target: Target, sshOptions: OverSshOptions = {}): Vps {
           `${session.account}:${from}`,
           `./${basename(to)}`,
         ],
-        'the local database is as it was; run it again to resume.',
+        'the local file is as it was; run it again to resume.',
         dirname(to),
       ),
   }

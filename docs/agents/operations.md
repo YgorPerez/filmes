@@ -24,6 +24,25 @@ O app tem os dele (#2935), cifrados com a mesma chave, em `/opt/filmes/data/upda
 
 O `db:publish --build` e o `db:pull` rodam o motor num processo à parte, que recebe só as variáveis de `ENGINE_ENV` (`frontend/scripts/db-build.ts`) e nenhuma chave. Uma variável nova que o motor passe a ler ali entra nessa lista.
 
+## Dumps privados na VPS (#4077)
+
+`/opt/filmes/catalog`, que só o root lê, guarda o que o runner da atualização semanal não consegue baixar de novo ou não pode expor: os vetores de enredo, os dumps do Wikidata, da Wikipedia e do TMDB, e as respostas do TMDB que a atualização usa, tiradas do cache das fontes. O resto do cache (buscas, Notas previstas, outras fontes) não vai. Nada daqui entra num cache ou artefato do Actions. O acesso é o do `db:publish`:
+
+- `pnpm catalog:store send [--database <versão>]` envia o que o manifesto do config fixa e a VPS não tem, a partir do catálogo desta máquina. Os arquivos ficam como o manifesto do banco `<versão>`: o que está no ar ou, antes de um `db:publish --version <versão>`, o que vai subir.
+- `pnpm catalog:store fetch` traz os arquivos do manifesto do config para o catálogo desta máquina, e o cache só quando ela não tem um.
+
+Os dois conferem o SHA-256 dos dois lados e, interrompidos, continuam de onde pararam quando rodam de novo. Com `--dry-run`, leem a VPS, dizem o que fariam e não mudam nada. O `send` recusa quando o disco não guardaria mais um banco do tamanho do maior dos dois que a VPS mantém, com 1 GB de folga.
+
+No fim, o `send` apaga o que não está no manifesto do banco no ar, do anterior nem do que acabou de ir. Se a VPS tem um banco sem manifesto (publicado à mão, sem `send` antes), ele não apaga dump nenhum e diz qual é. Um banco que o deploy migra herda o manifesto do original.
+
+**Para semear a pasta**, no PC do Dono, de um checkout cujo `config/catalog-versions.json` é o do banco no ar:
+
+1. `pnpm catalog:store send --dry-run`, e confira a lista e o banco que ele diz.
+2. `pnpm catalog:store send`.
+3. `pnpm catalog:store fetch --dry-run` na mesma máquina: `0 files come down` diz que o catálogo local está inteiro. Para provar a volta, rode `fetch` com `FILMES_CATALOGO` e `FILMES_CACHE` apontando para uma pasta vazia.
+
+Até a segunda publicação depois disso, o banco anterior não tem manifesto, e o `send` não apaga dump nenhum.
+
 ## Votação compartilhada (#2232)
 
 Com `FILMES_USERS_DB` definido, rode `pnpm data:voting` na raiz ou `node .output/ops/data-store.mjs voting` na imagem. O DataStore lê as Sessões e imprime um JSON agregado. A janela inclui Hoje (`through`, horário de São Paulo) e os 29 dias anteriores, pela data de início. É uma fotografia do estado atual. Sessões excluídas ou anteriores à instrumentação ficam de fora.

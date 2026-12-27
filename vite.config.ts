@@ -153,6 +153,7 @@ export default defineConfig({
           '.github/scripts/run-tests.ts',
           'frontend/scripts/app-map.ts',
           'frontend/scripts/app-update.ts',
+          'frontend/scripts/catalog-store.ts',
           'frontend/scripts/db-publish.ts',
           'frontend/scripts/ssh-key.ts',
           'frontend/scripts/vps.ts',

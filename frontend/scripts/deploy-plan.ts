@@ -262,7 +262,7 @@ const DATABASE_ENV = 'FILMES_DATABASE'
 
 /** Free room the VPS keeps after a database upload, in bytes: the disk is
  * shared with temestudo and saude. */
-const DISK_MARGIN = 1024 ** 3
+export const DISK_MARGIN = 1024 ** 3
 
 /** The VPS paths the scripts touch. On the VPS the root is `/`; in the test
  * it is a temporary folder, and the script is the same. */
@@ -294,6 +294,9 @@ export function vpsPaths(root = '') {
      * `auth.sqlite` and the sources' cache beside them, outside the swap
      * (ADR 0005). */
     data: at(`${APP.folder}/data`),
+    /** The private store of the pinned dumps (`catalog-store-plan.ts`),
+     * outside the volume: the app never reads it. */
+    catalog: at(`${APP.folder}/catalog`),
     sitesEnabled: at('/etc/nginx/sites-enabled'),
     nginxPid: at('/run/nginx.pid'),
     nginxTOutput: at('/tmp/filmes-nginx-t.txt'),
@@ -341,7 +344,7 @@ const OLDER_IMAGES = String.raw`{ docker images ${APP.container} --format '{{.Ta
   | while read -r TAG; do docker rmi "${APP.container}:$TAG" >/dev/null || true; done`
 
 /** One deploy at a time on the VPS. */
-const LOCK = String.raw`exec 9>publish.lock
+export const LOCK = String.raw`exec 9>publish.lock
 flock -w 600 9 || { echo "Another deploy has been running on the VPS for 10 min." >&2; exit 1; }`
 
 /** The image, pulled from the registry and tagged `filmes-app:sha-<sha>`,
@@ -799,6 +802,11 @@ if [ -n "$DB" ]; then
         rm -f "${dbDir}/$TARGET_DB.sqlite"*
         echo "Migration did not produce a SQLite database at $TARGET_DB; what was live stays." >&2
         exit 1
+      fi
+      # The copy came from the same dumps: the store keeps them for it too.
+      MANIFEST="${paths.catalog}/manifests/$DB"
+      if [ -f "$MANIFEST" ]; then
+        cp "$MANIFEST" "${paths.catalog}/manifests/$TARGET_DB" || echo "Warning: the store has no manifest for $TARGET_DB." >&2
       fi
       MIGRATED_DB="$TARGET_DB"
       DB="$TARGET_DB"
@@ -1463,7 +1471,7 @@ export function rollbackPlan({
   ]
 }
 
-function checkVersion(version: string) {
+export function checkVersion(version: string) {
   if (!VERSION.test(version))
     throw new Error(
       `"${version}" is not a database version: letters, digits, - and _, up to 64.`,
