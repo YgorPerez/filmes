@@ -46,6 +46,20 @@ export const linesOf = (files: readonly StoredFile[]) =>
 export const storedPath = ({ sha256, name }: StoredFile, paths: VpsPaths) =>
   `${paths.catalog}/${sha256}/${name}`
 
+/** `sha_of <file>`: its SHA-256, read 8 MB at a time with a pause after each,
+ * when nothing else wants the CPU or the disk. The VPS has one vCPU, and the
+ * sources' cache has 590 MB (#4080). `nocache` leaves the memory to the pages
+ * of the live database. */
+const SHA_OF = String.raw`sha_of() {
+  { SIZE=$(stat -c %s "$1")
+    for ((AT = 0; AT * 8388608 < SIZE; AT++)); do
+      nice -n 19 ionice -c 3 dd if="$1" bs=8M skip="$AT" count=1 iflag=fullblock,nocache status=none
+      sleep 0.1
+    done
+  } | nice -n 19 sha256sum | cut -d' ' -f1
+}
+`
+
 /** What the VPS has of `files`, only reading: `stored <sha256>` for each one
  * that is whole, `part <sha256> <bytes>` for one still on its way up, and
  * `cache <line>` for the sources' cache it keeps. */
@@ -53,11 +67,11 @@ export function lookScript(
   files: readonly StoredFile[],
   paths: VpsPaths = vpsPaths(),
 ) {
-  return String.raw`STORE="${paths.catalog}"
+  return String.raw`${SHA_OF}STORE="${paths.catalog}"
 if [ -f "$STORE/cache" ]; then echo "cache $(cat "$STORE/cache")"; fi
 while read -r SHA BYTES NAME; do
   FILE="$STORE/$SHA/$NAME"
-  if [ -f "$FILE" ] && [ "$(sha256sum < "$FILE" | cut -d' ' -f1)" = "$SHA" ]; then
+  if [ -f "$FILE" ] && [ "$(sha_of "$FILE")" = "$SHA" ]; then
     echo "stored $SHA"
   elif [ -f "$FILE.part" ]; then
     echo "part $SHA $(stat -c %s "$FILE.part")"
@@ -132,8 +146,8 @@ export function foldersScript(
 /** The part becomes the file once its SHA-256 is right; a wrong one goes, so
  * that the next upload starts over. */
 export function installScript(file: StoredFile, paths: VpsPaths = vpsPaths()) {
-  return String.raw`FILE="${storedPath(file, paths)}"
-if [ "$(sha256sum < "$FILE.part" | cut -d' ' -f1)" != "${file.sha256}" ]; then
+  return String.raw`${SHA_OF}FILE="${storedPath(file, paths)}"
+if [ "$(sha_of "$FILE.part")" != "${file.sha256}" ]; then
   rm -f "$FILE.part"
   echo "${file.name} did not arrive whole: send it again." >&2
   exit 1

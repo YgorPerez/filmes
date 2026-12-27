@@ -72,6 +72,9 @@ export function addedFilms(data: string) {
   return existsSync(file) ? tconstsOf(readFileSync(file, 'utf8')) : []
 }
 
+/** What a check found, and its numbers for the log, passed or not. */
+type Check = { problems: string[]; line: string }
+
 const INTEGRITY = 'The integrity check of the database fails.'
 
 /** Damaged pages may make any query throw, with words of the file. */
@@ -85,29 +88,45 @@ function isWhole(db: DatabaseSync) {
   }
 }
 
-function foreignKeyProblems(db: DatabaseSync) {
+function foreignKeyProblems(db: DatabaseSync): Check {
   const tables = new Set<string>()
   for (const row of db.prepare('PRAGMA foreign_key_check').iterate())
     tables.add(String(row['table']))
-  return tables.size === 0
-    ? []
-    : [
-        `The foreign keys of the database are broken in ${[...tables].sort().join(', ')}.`,
-      ]
+  return {
+    problems:
+      tables.size === 0
+        ? []
+        : [
+            `The foreign keys of the database are broken in ${[...tables].sort().join(', ')}.`,
+          ],
+    line: `foreign keys: broken in ${tables.size} tables`,
+  }
 }
 
-const schemaProblems = (now: Counts, live: Counts) =>
-  now.schema === live.schema
-    ? []
-    : [
-        `The database has schema ${now.schema}, and the live one ${live.schema}: a database release is pending.`,
-      ]
+const schemaProblems = (now: Counts, live: Counts): Check => ({
+  problems:
+    now.schema === live.schema
+      ? []
+      : [
+          `The database has schema ${now.schema}, and the live one ${live.schema}: a database release is pending.`,
+        ],
+  line: `schema: ${now.schema}, and ${live.schema} live`,
+})
 
-const fallProblems = (now: Counts, live: Counts, largestFall: number) =>
-  KINDS.filter((kind) => live[kind] - now[kind] > live[kind] * largestFall).map(
-    (kind) =>
-      `The ${kind} fell from ${live[kind]} to ${now[kind]}, more than the ${largestFall * 100}% that may go.`,
-  )
+const fallProblems = (
+  now: Counts,
+  live: Counts,
+  largestFall: number,
+): Check[] =>
+  KINDS.map((kind) => ({
+    problems:
+      live[kind] - now[kind] > live[kind] * largestFall
+        ? [
+            `The ${kind} fell from ${live[kind]} to ${now[kind]}, more than the ${largestFall * 100}% that may go.`,
+          ]
+        : [],
+    line: `${kind}: ${now[kind]}, and ${live[kind]} live; ${largestFall * 100}% may go`,
+  }))
 
 /** How many of `ids` the database has, of the kinds `kinds`. */
 const having = (
@@ -129,35 +148,49 @@ function vectorProblems(
   db: DatabaseSync,
   vectors: readonly string[],
   largestFall: number,
-) {
-  if (vectors.length === 0) return ['The manifest pins no plot vectors.']
+): Check {
   const wanted = having(db, vectors, ['film'])
-  if (vectors.length - wanted > vectors.length * largestFall)
-    return [
-      `Only ${wanted} of the ${vectors.length} plot vectors of the pinned dump have their film in the database.`,
-    ]
   const has = Number(
     db.prepare('SELECT count(*) AS n FROM vetores_do_enredo').get()!['n'],
   )
-  return has === wanted
-    ? []
-    : [
-        `The database has ${has} plot vectors, and the pinned dump has ${wanted} for its films.`,
-      ]
+  const line = `plot vectors: ${has} in the database, ${vectors.length} pinned, ${wanted} of them with their film`
+  if (vectors.length === 0)
+    return { problems: ['The manifest pins no plot vectors.'], line }
+  if (vectors.length - wanted > vectors.length * largestFall)
+    return {
+      problems: [
+        `Only ${wanted} of the ${vectors.length} plot vectors of the pinned dump have their film in the database.`,
+      ],
+      line,
+    }
+  return {
+    problems:
+      has === wanted
+        ? []
+        : [
+            `The database has ${has} plot vectors, and the pinned dump has ${wanted} for its films.`,
+          ],
+    line,
+  }
 }
 
-function addedProblems(db: DatabaseSync, added: readonly string[]) {
+function addedProblems(db: DatabaseSync, added: readonly string[]): Check {
   // IMDb may call one a show since it joined.
   const missing = added.length - having(db, added, ['film', 'show'])
-  return missing === 0
-    ? []
-    : [
-        `${missing} of the ${added.length} Filmes acrescentados are not in the database.`,
-      ]
+  return {
+    problems:
+      missing === 0
+        ? []
+        : [
+            `${missing} of the ${added.length} Filmes acrescentados are not in the database.`,
+          ],
+    line: `Filmes acrescentados: ${added.length - missing} of ${added.length}`,
+  }
 }
 
 /** Everything that keeps the database `file` from going live in place of one
- * with the counts `live`; `counts` is null when it cannot be read. */
+ * with the counts `live`, and the numbers of each check; `counts` is null when
+ * it cannot be read. */
 export function checkBuilt({
   file,
   live,
@@ -172,20 +205,23 @@ export function checkBuilt({
   vectors: readonly string[]
   /** The Filmes acrescentados. */
   added: readonly string[]
-}): { problems: string[]; counts: Counts | null } {
+}): { problems: string[]; counts: Counts | null; lines: string[] } {
   const db = new DatabaseSync(file, { readOnly: true })
   try {
-    if (!isWhole(db)) return { problems: [INTEGRITY], counts: null }
+    if (!isWhole(db))
+      return { problems: [INTEGRITY], counts: null, lines: ['integrity: no'] }
     const counts = countsOf(db)
+    const checks = [
+      foreignKeyProblems(db),
+      schemaProblems(counts, live),
+      ...fallProblems(counts, live, largestFall),
+      vectorProblems(db, vectors, largestFall),
+      addedProblems(db, added),
+    ]
     return {
-      problems: [
-        ...foreignKeyProblems(db),
-        ...schemaProblems(counts, live),
-        ...fallProblems(counts, live, largestFall),
-        ...vectorProblems(db, vectors, largestFall),
-        ...addedProblems(db, added),
-      ],
+      problems: checks.flatMap(({ problems }) => problems),
       counts,
+      lines: ['integrity: ok', ...checks.map(({ line }) => line)],
     }
   } finally {
     db.close()

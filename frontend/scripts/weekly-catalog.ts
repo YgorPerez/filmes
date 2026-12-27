@@ -1,10 +1,12 @@
-// The weekly update of the Catálogo (spec #4075), for now only its dry run
-// (#4079): it fetches the private store from the VPS, updates the dumps,
-// builds the database at the live image's commit, checks it against the live
-// one and reports. Nothing goes live. `.github/workflows/weekly-catalog.yml`
-// runs it from the repository's root:
+// The first job of the weekly update of the Catálogo (spec #4075): it fetches
+// the private store from the VPS, updates the dumps, builds the database at
+// the live image's commit, checks it against the live one and reports. A dry
+// run ends there (#4079). With `PUBLISH=true` it then sends the private files
+// and the database to the VPS, where nothing opens it yet, and leaves the plan
+// in the job's outputs for `weekly-publish.ts`, which puts it live (#4080).
+// `.github/workflows/weekly-catalog.yml` runs it from the repository's root:
 //
-//   VPS_HOST=… [VPS_USER=root] [VPS_PORT=22] VPS_SSH_KEY=… \
+//   [PUBLISH=true] VPS_HOST=… [VPS_USER=root] [VPS_PORT=22] VPS_SSH_KEY=… \
 //   FILMES_DATA_REMOTE=… FILMES_DATA_DEPLOY_KEY=… FILMES_TMDB_CHAVE=… \
 //     node frontend/scripts/weekly-catalog.ts
 //
@@ -46,20 +48,34 @@ import {
   vectorFilms,
 } from './catalog-checks.ts'
 import { runCommand as catalogStore } from './catalog-store.ts'
-import { APP, type VpsPaths, vpsPaths } from './deploy-plan.ts'
+import { checkDatabase } from './database-file.ts'
+import {
+  APP,
+  checkVersion,
+  databaseUploadPlan,
+  type VpsPaths,
+  vpsPaths,
+} from './deploy-plan.ts'
 import { keyFile } from './ssh-key.ts'
 import { duration } from './stopwatch.ts'
 import {
   dataRepoFrom,
+  followThePlan,
   overSsh,
   type Target,
   targetFrom,
   type Vps,
 } from './vps.ts'
+import {
+  dropUnusedScript,
+  vpsReason,
+  weeklyVersion,
+  type WeeklyPlan,
+} from './weekly-catalog-plan.ts'
 
 const REPO = resolve(import.meta.dirname, '../..')
 
-type Env = Record<string, string | undefined>
+export type Env = Record<string, string | undefined>
 
 /** What a command gave back. */
 type Ran = { status: number | null; stdout: string; stderr: string }
@@ -75,11 +91,11 @@ export type Tool = (
 type Peaks = { memory: number; disk: number }
 
 /** Why the run stopped, in words that may be public. */
-class Stopped extends Error {}
+export class Stopped extends Error {}
 
 /** Does what only throws words made for the log: `vps.ts` and
  * `catalog-store.ts` never say the host, the key or what a file holds. */
-function plainly<T>(does: () => T): T {
+export function plainly<T>(does: () => T): T {
   try {
     return does()
   } catch (error) {
@@ -89,8 +105,8 @@ function plainly<T>(does: () => T): T {
 
 // --- what is live ------------------------------------------------------------
 
-/** Prints `<image's commit> <schema> <films> <shows> <episodes>` of what is
- * live, only reading, with the Node of the live image as `liveDatabaseProbe`
+/** Prints `<image's commit> <database> <schema> <films> <shows> <episodes>` of
+ * what is live, only reading, with the Node of the live image as `liveDatabaseProbe`
  * does. */
 export function liveProbe(paths: VpsPaths = vpsPaths()) {
   return String.raw`SHA=$(cat live 2>/dev/null || true)
@@ -103,18 +119,22 @@ COUNTS=$(docker run --rm --read-only --cap-drop ALL --security-opt no-new-privil
     const { schema, films, shows, episodes } = db.prepare(${'`'}${COUNTS_SQL.replaceAll("'", `'"'"'`)}${'`'}).get()
     console.log(schema, films, shows, episodes)
     db.close()' "/data/db/$DB.sqlite")
-echo "$SHA $COUNTS"
+echo "$SHA $DB $COUNTS"
 `
 }
 
-type Live = { sha: string; counts: Counts }
+type Live = { sha: string; database: string; counts: Counts }
 
 export function parseLiveProbe(line: string): Live {
-  const found = /^([0-9a-f]{40}) (\d+) (\d+) (\d+) (\d+)$/.exec(line.trim())
+  const found = /^([0-9a-f]{40}) ([\w-]+) (\d+) (\d+) (\d+) (\d+)$/.exec(
+    line.trim(),
+  )
   if (!found) throw new Stopped('The VPS did not say what is live.')
-  const [schema, films, shows, episodes] = found.slice(2).map(Number)
+  const [schema, films, shows, episodes] = found.slice(3).map(Number)
+  checkVersion(found[2]!)
   return {
     sha: found[1]!,
+    database: found[2]!,
     counts: {
       schema: schema!,
       films: films!,
@@ -155,7 +175,7 @@ function answerOf({ stdout }: Ran): Record<string, unknown> {
 
 /** Runs a command and returns what it printed; a failure stops the run with
  * the engine's code or the exit code. */
-function must(ran: Ran) {
+export function must(ran: Ran) {
   if (ran.status === 0) return ran
   const { code } = (answerOf(ran)['error'] ?? {}) as { code?: unknown }
   throw new Stopped(
@@ -256,7 +276,7 @@ type Report = {
   phases: { name: string; ms: number }[]
 }
 
-const table = (head: readonly string[], rows: readonly string[][]) =>
+export const table = (head: readonly string[], rows: readonly string[][]) =>
   [head, head.map(() => '---'), ...rows]
     .map((cells) => `| ${cells.join(' | ')} |`)
     .join('\n')
@@ -270,11 +290,12 @@ function reportOf(
   { live, counts, before, after, kept, phases }: Report,
   problems: readonly string[],
   peaks: Peaks,
+  publishes: boolean,
 ) {
   const parts = [
-    '## Weekly update of the Catálogo, dry run',
+    `## Weekly update of the Catálogo, ${publishes ? 'the build' : 'dry run'}`,
     problems.length === 0
-      ? 'The database passed every check. Nothing was published.'
+      ? `The database passed every check. ${publishes ? 'It is on the VPS, and the next job publishes it.' : 'Nothing was published.'}`
       : `The run stopped, and nothing was published:\n\n${problems.map((problem) => `- ${problem}`).join('\n')}`,
   ]
   if (live)
@@ -339,8 +360,13 @@ type Weekly = {
   say: (line: string) => void
   /** Where the summary goes. */
   summarize: (text: string) => void
+  /** Leaves the plan for the job that publishes. */
+  handOver: (plan: WeeklyPlan) => void
   peaks: () => Peaks
+  paths?: VpsPaths
 }
+
+const publishes = (env: Env) => env.PUBLISH === 'true'
 
 /** The secrets of the run; the first one missing stops it. */
 function accessOf(env: Env) {
@@ -351,13 +377,81 @@ function accessOf(env: Env) {
   if (data === undefined) throw new Stopped('FILMES_DATA_REMOTE is missing.')
   // Without it the update keeps the TMDB of last week and says nothing new.
   if (!env.FILMES_TMDB_CHAVE) throw new Stopped('FILMES_TMDB_CHAVE is missing.')
+  // The manifest lands on `master`, so it starts from the one there.
+  if (publishes(env) && env.GITHUB_REF !== 'refs/heads/master')
+    throw new Stopped('Only a run from master publishes: ask for a dry run.')
   return { target, data }
+}
+
+type Git = (...args: string[]) => string
+
+/** Fetches `master` to `FETCH_HEAD`; the schema its code expects. */
+export function masterSchema(git: Git) {
+  git('fetch', '--quiet', '--depth', '1', 'origin', 'master')
+  const source = git(
+    'show',
+    'FETCH_HEAD:packages/engine/src/rebuild/schema-version.ts',
+  )
+  return Number(/SCHEMA_VERSION = (\d+)/.exec(source)?.[1])
+}
+
+export const pendingRelease = (master: number, live: number) =>
+  `A database release is pending: master expects schema ${master}, and the live database has ${live}. Publish it by hand (pnpm db:publish --build), then run this again.`
+
+/** Puts what a run made on the VPS, with nothing live yet: the private files
+ * first, as the ones of the new database (#4077), and then the database. */
+function stage({
+  vps,
+  say,
+  phase,
+  version,
+  file,
+  sendFiles,
+  paths,
+}: {
+  vps: Vps
+  say: (line: string) => void
+  phase: <T>(name: string, does: () => T) => T
+  version: string
+  file: string
+  sendFiles: () => void
+  paths: VpsPaths
+}) {
+  const drop = () => {
+    const said = vps.run(dropUnusedScript(paths)).trim()
+    if (said) say(said)
+  }
+  phase('Make room on the VPS', () => plainly(drop))
+  phase('Send the private files', () => plainly(sendFiles))
+  phase('Send the database', () => {
+    const size = plainly(() => checkDatabase(file))
+    try {
+      const steps = databaseUploadPlan({ file, size, version, paths })
+      plainly(() => followThePlan({ steps, vps, say }))
+    } catch (error) {
+      try {
+        drop()
+      } catch {
+        // The upload's own reason says more, and the next run drops it.
+      }
+      throw error
+    }
+  })
 }
 
 /** Does the run's work, writing in `report` as it learns; the problems of the
  * built database. */
 function work(
-  { env, repo, work: folder, connect, run, say }: Weekly,
+  {
+    env,
+    repo,
+    work: folder,
+    connect,
+    run,
+    say,
+    handOver,
+    paths: onVps = vpsPaths(),
+  }: Weekly,
   report: Report,
 ) {
   const at = (...names: string[]) => join(folder, ...names)
@@ -399,37 +493,29 @@ function work(
   )
   report.live = live
   const pending = phase("Look at master's schema", () => {
-    git('fetch', '--quiet', '--depth', '1', 'origin', 'master')
-    const source = git(
-      'show',
-      'FETCH_HEAD:packages/engine/src/rebuild/schema-version.ts',
-    )
-    const master = Number(/SCHEMA_VERSION = (\d+)/.exec(source)?.[1])
+    const master = masterSchema(git)
     return master === live.counts.schema ? null : master
   })
   if (pending !== null)
-    throw new Stopped(
-      `A database release is pending: master expects schema ${pending}, and the live database has ${live.counts.schema}. Publish it by hand (pnpm db:publish --build), then run this again.`,
-    )
+    throw new Stopped(pendingRelease(pending, live.counts.schema))
 
   const versions = at('state', 'catalog-versions.json')
   copyFileSync(join(repo, 'config/catalog-versions.json'), versions)
   report.before = dumpsOf(versions)
-  phase('Fetch the private store', () =>
-    plainly(() =>
-      catalogStore({
-        argv: ['fetch'],
-        env,
-        connect: () => vps,
-        say,
-        local: {
-          catalog: at('catalog'),
-          versions,
-          cache: at('state', 'cache.sqlite'),
-        },
-      }),
-    ),
-  )
+  const store = (...argv: string[]) =>
+    catalogStore({
+      argv,
+      env,
+      connect: () => vps,
+      say,
+      local: {
+        catalog: at('catalog'),
+        versions,
+        cache: at('state', 'cache.sqlite'),
+      },
+      paths: onVps,
+    })
+  phase('Fetch the private store', () => plainly(() => store('fetch')))
 
   const head = git('rev-parse', 'HEAD')
   const trees = phase('Check out the code', () => {
@@ -475,6 +561,9 @@ function work(
       ),
     ),
   )
+  if (report.kept.length === 0) say('Every source came.')
+  for (const { source, date, reason } of report.kept)
+    say(`${source} kept its copy of ${date}: ${reason}.`)
   const dumps = dumpsOf(versions)
   report.after = dumps
 
@@ -521,10 +610,11 @@ function work(
     }),
   )
 
-  const { problems, counts } = phase('Check the database', () => {
+  const file = at('out', 'filmes.sqlite')
+  const { problems, counts, lines } = phase('Check the database', () => {
     const vectors = dumps['embeddings.jsonl.gz']
     return checkBuilt({
-      file: at('out', 'filmes.sqlite'),
+      file,
       live: live.counts,
       ...plainly(() => checksConfig(join(repo, 'config'))),
       vectors: vectors
@@ -534,11 +624,29 @@ function work(
     })
   })
   report.counts = counts
+  for (const line of lines) say(`Check, ${line}.`)
+  if (problems.length > 0 || !publishes(env)) return problems
+
+  const version = plainly(() => weeklyVersion(env.GITHUB_RUN_ID))
+  stage({
+    vps,
+    say,
+    phase,
+    version,
+    file,
+    sendFiles: () => store('send', '--database', version),
+    paths: onVps,
+  })
+  handOver({
+    replaces: live.database,
+    schema: live.counts.schema,
+    manifest: readFileSync(versions, 'utf8'),
+  })
   return problems
 }
 
 /** An error nobody foresaw, by its kind: its words may be private. */
-function kindOf(error: unknown) {
+export function kindOf(error: unknown) {
   if (!(error instanceof Error)) return 'an unknown error'
   const { code } = error as NodeJS.ErrnoException
   return typeof code === 'string' && /^\w+$/.test(code)
@@ -546,8 +654,8 @@ function kindOf(error: unknown) {
     : error.name
 }
 
-/** Runs the dry run and writes its summary, whatever happens; whether the
- * database passed. */
+/** Runs it all and writes the summary, whatever happens; whether the database
+ * passed and, to be published, went up. */
 export function runWeekly(weekly: Weekly): boolean {
   const report: Report = { phases: [] }
   let problems: string[]
@@ -560,7 +668,9 @@ export function runWeekly(weekly: Weekly): boolean {
     ]
   }
   for (const problem of problems) weekly.say(`Stopped. ${problem}`)
-  weekly.summarize(reportOf(report, problems, weekly.peaks()))
+  weekly.summarize(
+    reportOf(report, problems, weekly.peaks(), publishes(weekly.env)),
+  )
   return problems.length === 0
 }
 
@@ -570,13 +680,43 @@ export function runWeekly(weekly: Weekly): boolean {
  * each step. */
 const MAX_OUTPUT = 256 * 1024 ** 2
 
-const spawnTool: Tool = (command, args, { env }) => {
+export const spawnTool: Tool = (command, args, { env }) => {
   const { status, stdout, stderr } = spawnSync(command, args, {
     env,
     encoding: 'utf8',
     maxBuffer: MAX_OUTPUT,
   })
   return { status, stdout: stdout ?? '', stderr: stderr ?? '' }
+}
+
+/** The VPS from a runner. A first connection that times out is common there
+ * (#1835), and by then the build took half an hour: it waits longer than a
+ * deploy. What a script wrote as it failed never reaches the public log, only
+ * the reason `vpsReason` knows in it. */
+export function fromRunner(target: Target): Vps {
+  let said = ''
+  const vps = overSsh(
+    { ...target, key: keyFile(target.key) },
+    {
+      waitsMs: [5_000, 15_000, 30_000, 60_000],
+      say: (line) => console.log(`[vps] ${line}`),
+      writeErr: (text) => {
+        said += text
+      },
+    },
+  )
+  return {
+    ...vps,
+    run(script) {
+      said = ''
+      try {
+        return vps.run(script)
+      } catch (error) {
+        const own = error instanceof Error ? error.message : ''
+        throw new Error(vpsReason(`${said}\n${own}`))
+      }
+    },
+  }
 }
 
 const used = (folder: string) => {
@@ -605,8 +745,8 @@ export function peaksOf(log: string, start: number): Peaks {
 }
 
 function main() {
-  const { RUNNER_TEMP, GITHUB_STEP_SUMMARY } = process.env
-  if (!RUNNER_TEMP || !GITHUB_STEP_SUMMARY)
+  const { RUNNER_TEMP, GITHUB_STEP_SUMMARY, GITHUB_OUTPUT } = process.env
+  if (!RUNNER_TEMP || !GITHUB_STEP_SUMMARY || !GITHUB_OUTPUT)
     throw new Error('It runs on GitHub Actions (weekly-catalog.yml).')
   const folder = join(RUNNER_TEMP, 'weekly-catalog')
   rmSync(folder, { recursive: true, force: true })
@@ -624,10 +764,12 @@ function main() {
       env: process.env,
       repo: REPO,
       work: folder,
-      connect: (target) => overSsh({ ...target, key: keyFile(target.key) }),
+      connect: fromRunner,
       run: spawnTool,
       say: (line) => console.log(`[weekly] ${line}`),
       summarize: (text) => appendFileSync(GITHUB_STEP_SUMMARY, text),
+      handOver: (plan) =>
+        appendFileSync(GITHUB_OUTPUT, `plan=${JSON.stringify(plan)}\n`),
       peaks: () => peaksOf(readFileSync(log, 'utf8'), start.disk),
     })
     if (!passed) process.exitCode = 1
