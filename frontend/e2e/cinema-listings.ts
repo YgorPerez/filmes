@@ -43,7 +43,11 @@ globalThis.fetch = async (input, init) => {
         },
         {
           data: '2026-11-23',
-          filmes: [film('Navegantes', '106', '2026-11-23')],
+          filmes: [
+            film('Navegantes', '106', '2026-11-23'),
+            film('As Horas Lentas', '108', '2026-11-23'),
+            film('Reprise', '109', '2026-11-23'),
+          ],
         },
         {
           data: '2026-12-01',

@@ -297,6 +297,8 @@ function AskRequest({ billboard, marks, onAddition, onMoods }: Props) {
 
 const GroupSession = createContext<BillboardModel | undefined>(undefined)
 const PlaybackFractions = createContext<Record<string, number>>({})
+export const CinemaMatches = createContext<Record<string, string>>({})
+
 const BillboardKind = createContext<TitleKind>('film')
 
 /** The kind of the Cartaz around: films unless it is a show Sessão. */
@@ -1524,6 +1526,7 @@ function FilmRow(props: FilmRowProps) {
 /** What a tap shows: each Presente's reasons, the marks, what the Session
  * says of the film, and the way to everything else about it. */
 function OpenRow({ film, people, level = 2, marks, onChange }: FilmRowProps) {
+  const listing = useContext(CinemaMatches)[film.id]
   const marking = marks !== undefined && onChange !== undefined
   return (
     <div className="flex flex-col gap-3 px-2.5 pt-1.5 pb-3 min-[560px]:pl-20">
@@ -1565,6 +1568,17 @@ function OpenRow({ film, people, level = 2, marks, onChange }: FilmRowProps) {
           onChange={onChange}
         />
         {people.length > 1 && <GroupExplanation film={film} />}
+        {listing && (
+          <AppLink
+            href={`/cinemas?filme=${encodeURIComponent(listing)}`}
+            target="_blank"
+            rel="noreferrer"
+            className={buttonVariants({ variant: 'link' })}
+            aria-label={`Horários de ${film.title} nos cinemas (nova aba)`}
+          >
+            Horários nos cinemas
+          </AppLink>
+        )}
       </div>
     </div>
   )

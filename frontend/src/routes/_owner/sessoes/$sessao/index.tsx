@@ -15,6 +15,8 @@ import {
   readSessionPage,
 } from '#/content/sessions'
 import { surpriseParam } from '#/content/session-request'
+import { readCinemaMatches } from '#/content/cinema-matches'
+import { CinemaMatches } from '#/ui/billboard'
 import { CardWanted } from '#/ui/household-settings'
 import { NotFound } from '#/ui/not-found'
 import { SessionAttendees } from '#/ui/session-link'
@@ -158,6 +160,20 @@ function SessionRoute() {
   const { page: loaded, editing, people, wanted } = Route.useLoaderData()
   const { sessao } = Route.useParams()
   const page = withSince(useNoted(loaded, search.nota), search.desde)
+  const owner = Route.useRouteContext().owner
+  const listings = useQuery({
+    queryKey: ['cinema-matches'],
+    queryFn: () => readCinemaMatches(),
+    enabled:
+      !owner.borrowed &&
+      !editing &&
+      page !== null &&
+      page !== 'unknown' &&
+      Boolean(page.billboard?.films.length) &&
+      page.billboard?.kind !== 'show',
+    staleTime: 60_000,
+    retry: false,
+  })
   const surprise = useSurprise(
     sessao,
     search.surpresa,
@@ -182,16 +198,18 @@ function SessionRoute() {
       {page && page !== 'unknown' && (
         <PhoneSwipeOver session={sessao} page={page} />
       )}
-      <SessionScreen
-        page={page}
-        notice={search.feito}
-        refusal={search.erro}
-        words={search.palavra}
-        filters={search.filtro}
-        excluded={search.tirar}
-        suggest={search.sugestao === 'sim'}
-        surprise={surprise}
-      />
+      <CinemaMatches value={listings.isEnabled ? (listings.data ?? {}) : {}}>
+        <SessionScreen
+          page={page}
+          notice={search.feito}
+          refusal={search.erro}
+          words={search.palavra}
+          filters={search.filtro}
+          excluded={search.tirar}
+          suggest={search.sugestao === 'sim'}
+          surprise={surprise}
+        />
+      </CinemaMatches>
     </CardWanted.Provider>
   )
 }

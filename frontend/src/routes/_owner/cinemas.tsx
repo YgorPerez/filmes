@@ -4,6 +4,12 @@ import { Cinemas } from '#/ui/cinemas'
 import { pendingShape } from '#/ui/page-pending'
 
 export const Route = createFileRoute('/_owner/cinemas')({
+  validateSearch: ({ filme }): { filme: string | undefined } => ({
+    filme:
+      typeof filme === 'string' || typeof filme === 'number'
+        ? String(filme)
+        : undefined,
+  }),
   beforeLoad: ({ context: { owner } }) => {
     if (owner.borrowed) throw redirect({ href: '/explorar' })
   },
@@ -14,5 +20,13 @@ export const Route = createFileRoute('/_owner/cinemas')({
 
 function CinemaPage() {
   const owner = Route.useRouteContext().owner.person
-  return <Cinemas key={owner} owner={owner} schedules={Route.useLoaderData()} />
+  const { filme } = Route.useSearch()
+  return (
+    <Cinemas
+      key={JSON.stringify([owner, filme])}
+      initialTitle={filme}
+      owner={owner}
+      schedules={Route.useLoaderData()}
+    />
+  )
 }
