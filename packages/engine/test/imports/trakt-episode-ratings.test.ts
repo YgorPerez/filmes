@@ -4,12 +4,16 @@ import { recordingsCopy } from '../sources/support.ts'
 import { expect, test, vi } from 'vite-plus/test'
 import {
   episodeHistory,
+  feedbackEpisodes,
+  recordFeedback,
+  recommendSession,
   makeEngine,
   markEpisodes,
   progress,
   reloadData,
   syncService,
   syncServices,
+  unmarkEpisodes,
   type Outcome,
   type ServiceTitle,
 } from '../../src/index.ts'
@@ -327,3 +331,118 @@ test.each([true, false])(
     }
   },
 )
+
+test.each([false, true])(
+  'undo restores the independent rating without sending a play or an unrating (receipt: %s)',
+  async (withReceipt) => {
+    const { engine, trakt, sync, history } = useTrakt()
+    try {
+      trakt.does(person, { change: 'rated', title, rating: 7, at })
+      await sync()
+      const input = {
+        person,
+        episodes: [episode],
+        ...(withReceipt && { receipt: 'b'.repeat(64) }),
+      }
+      const mark = () =>
+        ok(
+          engine.run(
+            markEpisodes({ ...input, show, ...(withReceipt && { rating: 5 }) }),
+          ),
+        )
+      const undo = () => ok(engine.run(unmarkEpisodes(input)))
+      expect((await mark()).marked).toHaveLength(1)
+      await ok(engine.run(reloadData))
+      expect((await undo()).removed).toEqual([episode])
+      expect((await undo()).removed).toEqual([])
+      await sync()
+      await sync()
+      expect(await history()).toContainEqual(
+        expect.objectContaining({ episode, rating: 7, date: null }),
+      )
+      expect(trakt.written).toEqual([])
+      expect(
+        (await ok(engine.run(progress({ person })))).shows,
+      ).not.toContainEqual(expect.objectContaining({ show }))
+      expect((await mark()).marked).toHaveLength(withReceipt ? 0 : 1)
+    } finally {
+      await engine.dispose()
+    }
+  },
+)
+
+test.each([false, true])(
+  'undo removes a rating from the mark but keeps a later edit (edited: %s)',
+  async (edited) => {
+    const { engine, history } = useTrakt()
+    try {
+      const input = { person, episodes: [episode], receipt: 'c'.repeat(64) }
+      await ok(engine.run(markEpisodes({ ...input, show, rating: 6 })))
+      if (edited)
+        await ok(
+          engine.run(
+            markEpisodes({ person, show, episodes: [episode], rating: 9 }),
+          ),
+        )
+      expect((await ok(engine.run(unmarkEpisodes(input)))).removed).toEqual([
+        episode,
+      ])
+      const line = (await history()).find((item) => item.episode === episode)
+      expect(line && [line.rating, line.date]).toEqual(
+        edited ? [9, null] : undefined,
+      )
+    } finally {
+      await engine.dispose()
+    }
+  },
+)
+
+test('a receipt from before a Trakt removal cannot undo the next watch', async ({
+  onTestFinished,
+}) => {
+  const { engine, trakt, sync } = useTrakt()
+  onTestFinished(() => engine.dispose())
+  const input = { person, episodes: [episode], receipt: 'd'.repeat(64) }
+  await ok(engine.run(markEpisodes({ ...input, show, rating: 8 })))
+  await sync()
+  await sync()
+  trakt.does(person, { change: 'unwatched', title })
+  await sync()
+  await ok(engine.run(markEpisodes({ person, show, episodes: [episode] })))
+  expect((await ok(engine.run(unmarkEpisodes(input)))).removed).toEqual([])
+})
+
+test('a session starts at the rated but unwatched episode and a correction keeps the rating', async ({
+  onTestFinished,
+}) => {
+  const { engine, trakt, sync, history } = useTrakt()
+  onTestFinished(() => engine.dispose())
+  trakt.does(person, { change: 'rated', title, rating: 7, at })
+  await sync()
+  const {
+    session: { id: session },
+  } = await ok(
+    engine.run(recommendSession({ attendees: [person], kind: 'show' })),
+  )
+  const { shows } = await ok(
+    engine.run(feedbackEpisodes({ session, shows: [show] })),
+  )
+  expect(shows[show]?.start).toBe(episode)
+  await ok(engine.run(recordFeedback({ session, film: show, upTo: episode })))
+  expect(await history()).toContainEqual(
+    expect.objectContaining({ episode, rating: 7, date: '2026-11-20' }),
+  )
+  await ok(
+    engine.run(
+      recordFeedback({
+        session,
+        film: 'tt9050703',
+        upTo: 'tt9050731',
+        correct: true,
+      }),
+    ),
+  )
+  expect(await history()).toContainEqual(
+    expect.objectContaining({ episode, rating: 7, date: null }),
+  )
+})

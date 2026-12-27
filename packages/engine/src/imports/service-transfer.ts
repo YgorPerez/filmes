@@ -402,7 +402,7 @@ const applyLocal = Effect.fnUntraced(function* (
     const rating =
       typeof rated === 'number' || rated === null ? rated : line.rating
     // A watch and a rating share a history line, but are removed independently.
-    if (watch?.value === null) {
+    if (watch?.value === null || (line.ratingOnly && watch === undefined)) {
       if (rating === null) return []
       if (!line.ratingOnly)
         return [{ ...line, rating, undated: true, ratingOnly: true }]

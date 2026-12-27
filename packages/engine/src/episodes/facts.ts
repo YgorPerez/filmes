@@ -36,6 +36,8 @@ export interface WatchedEpisode {
   readonly undated: boolean
   /** A Nota without a watch, distinct from a real watch with an unknown date. */
   readonly ratingOnly?: boolean
+  /** If this mark assigned a rating, the value to put back on undo. */
+  readonly beforeWatch?: number | null
   readonly source: string
   /** The Série de TV (tt...). */
   readonly show: string
@@ -50,7 +52,8 @@ export interface WatchedEpisode {
 const LINE = new RegExp(
   '^- (?<date>[0-9]{4}-[0-9]{2}-[0-9]{2}) · (?<source>.+?) · (?<showLabel>.+?) \\((?<show>tt[0-9]+)\\)' +
     ' · (?<episodeLabel>.+?) \\((?<episode>tt[0-9]+)\\)' +
-    '(?<undated> · sem data)?(?<ratingOnly> · só nota)?(?: · nota (?<rating>[0-9]+(?:,[0-9]+)?))?$',
+    '(?<undated> · sem data)?(?<ratingOnly> · só nota)?(?: · nota (?<rating>[0-9]+(?:,[0-9]+)?))?' +
+    '(?: · antes (?<beforeWatch>sem nota|[0-9]+(?:,[0-9]+)?))?$',
   'u',
 )
 
@@ -68,6 +71,13 @@ const episodeLine = (e: WatchedEpisode): string => {
   else if (e.undated) fields.push('sem data')
   if (e.rating !== null)
     fields.push(`nota ${String(e.rating).replace('.', ',')}`)
+  if (e.beforeWatch !== undefined && !e.ratingOnly)
+    fields.push(
+      'antes ' +
+        (e.beforeWatch === null
+          ? 'sem nota'
+          : String(e.beforeWatch).replace('.', ',')),
+    )
   return `- ${fields.join(' · ')}`
 }
 
@@ -88,6 +98,12 @@ const parseLine = (
     date: g.date!,
     undated: g.undated !== undefined || g.ratingOnly !== undefined,
     ...(g.ratingOnly !== undefined && { ratingOnly: true }),
+    ...(g.beforeWatch !== undefined && {
+      beforeWatch:
+        g.beforeWatch === 'sem nota'
+          ? null
+          : Number(g.beforeWatch.replace(',', '.')),
+    }),
     source: g.source!,
     show: g.show!,
     showLabel: g.showLabel!,
@@ -95,6 +111,15 @@ const parseLine = (
     episodeLabel: g.episodeLabel!,
     rating: g.rating === undefined ? null : Number(g.rating.replace(',', '.')),
   })
+}
+
+/** Undo the watch and only the rating assigned by that same action. */
+export const undoWatch = (line: WatchedEpisode): WatchedEpisode[] => {
+  if (line.ratingOnly) return [line]
+  const { beforeWatch = line.rating, ...rest } = line
+  return beforeWatch === null
+    ? []
+    : [{ ...rest, rating: beforeWatch, undated: true, ratingOnly: true }]
 }
 
 /** Her watched episodes, in the file's order; none without a file. */
@@ -290,6 +315,34 @@ const watchedAfter = (
   return !line.undated && line.date > on
 }
 
+// Keep receipts in the same document transaction as history. An empty entry
+// remains a completed request even after undo. Never persist device credentials.
+export const receiptsFor = Effect.fnUntraced(function* (slug: string) {
+  const store = yield* DataStore
+  const path = 'episode-receipts/' + slug + '.json'
+  const raw = yield* store.read(path)
+  const entries: Record<string, string[]> = raw
+    ? (JSON.parse(raw) as Record<string, string[]>)
+    : {}
+  const save = () => store.write(path, JSON.stringify(entries) + '\n')
+  return { entries, save }
+})
+
+function revokeAdditions(
+  entries: Record<string, string[]>,
+  gone: ReadonlySet<string>,
+) {
+  let changed = false
+  for (const [key, ids] of Object.entries(entries)) {
+    const remaining = ids.filter((id) => !gone.has(id))
+    if (remaining.length !== ids.length) {
+      entries[key] = remaining
+      changed = true
+    }
+  }
+  return changed
+}
+
 /** Keeps her history after a change and syncs her rows. Every new watch comes through here, a mark, the player's, a
  * Sessão's or an import's (`imported`), so it is here that one ends a Pausado or a Larguei (#4190). */
 export const saveHistory = Effect.fnUntraced(function* (
@@ -298,13 +351,34 @@ export const saveHistory = Effect.fnUntraced(function* (
   lines: readonly WatchedEpisode[],
   imported?: ImportedAt,
 ) {
-  const had = new Set(
+  const had = new Map(
     (yield* readHistory(slug))
-      .filter((e) => !e.ratingOnly)
-      .map((e) => e.episode),
+      .filter((line) => !line.ratingOnly)
+      .map((line) => [line.episode, line]),
   )
-  const added = lines.filter((e) => !e.ratingOnly && !had.has(e.episode))
-  yield* writeHistory(slug, lines)
+  const added = lines.filter(
+    (line) => !line.ratingOnly && !had.has(line.episode),
+  )
+  const gone = new Set(had.keys())
+  const updated = lines.map((line) => {
+    if (!line.ratingOnly) gone.delete(line.episode)
+    // A later edit is independent of the marking that assigned the first rating.
+    const before = had.get(line.episode)
+    if (
+      line.beforeWatch === undefined ||
+      !before ||
+      line.rating === before.rating
+    )
+      return line
+    const { beforeWatch: _prior, ...edited } = line
+    return edited
+  })
+  // Every removal retires the original receipt, including one synced from a service.
+  if (gone.size) {
+    const book = yield* receiptsFor(slug)
+    if (revokeAdditions(book.entries, gone)) yield* book.save()
+  }
+  yield* writeHistory(slug, updated)
   if (added.length > 0) {
     const { same } = db.releases()
     yield* endShowStates(slug, (mark) =>
