@@ -225,7 +225,9 @@ export const traktService = (connection: ServiceConnection): LiveService => ({
     Effect.gen(function* () {
       const token = yield* Effect.tryPromise({
         try: (signal) =>
-          connection.accessToken(person, signal, undefined, lease),
+          lease === undefined
+            ? connection.accessToken(person, signal)
+            : connection.accessToken(person, signal, undefined, lease),
         catch: () =>
           new SourceFailure({
             reason: 'não deu para ler a conexão com o Trakt',
@@ -238,11 +240,13 @@ export const traktService = (connection: ServiceConnection): LiveService => ({
     }),
   write: (person, changes, lease) =>
     write(
-      {
-        ...connection,
-        accessToken: (slug, signal, refused) =>
-          connection.accessToken(slug, signal, refused, lease),
-      },
+      lease === undefined
+        ? connection
+        : {
+            ...connection,
+            accessToken: (slug, signal, refused) =>
+              connection.accessToken(slug, signal, refused, lease),
+          },
       person,
       changes,
       lease,

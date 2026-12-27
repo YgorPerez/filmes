@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import {
+  Clock,
   Context,
   type Duration,
   Effect,
@@ -113,7 +114,8 @@ export class Transport extends Context.Service<
         Effect.retry(live, {
           schedule: Schedule.exponential(PAUSE),
           times: TRIES - 1,
-          while: (failure) => failure.transient,
+          while: (failure) =>
+            failure.transient && failure.retryAfter === undefined,
         }),
     }),
   )
@@ -273,11 +275,23 @@ const requestAnswer = (
     })
     if (response.status === 404)
       return { body: null, headers: response.headers }
-    if (response.status >= 400)
+    if (response.status >= 400) {
+      const header = response.headers.get('retry-after')
+      const delay =
+        response.status === 429 && header !== null
+          ? /^\d+$/.test(header)
+            ? Number(header)
+            : Math.ceil(
+                (Date.parse(header) - (yield* Clock.currentTimeMillis)) / 1000,
+              )
+          : 0
       return yield* new SourceFailure({
+        ...(Number.isSafeInteger(delay * 1000) &&
+          delay > 0 && { retryAfter: delay }),
         reason: `HTTP ${response.status}`,
         transient: response.status === 429 || response.status >= 500,
       })
+    }
     const body = yield* Effect.tryPromise({
       try: () => response.text(),
       catch: (error) =>
@@ -1208,6 +1222,8 @@ export const readTraktLists = (
     for (const [key, read] of reads) {
       const answer = yield* Effect.result(read)
       if (Result.isFailure(answer)) {
+        if (answer.failure.retryAfter !== undefined)
+          return yield* answer.failure
         yield* logServiceFailure('trakt', 'read', answer.failure)
         showsFailed ??= answer.failure.reason
       } else if (typeof answer.success !== 'string') shows[key] = answer.success

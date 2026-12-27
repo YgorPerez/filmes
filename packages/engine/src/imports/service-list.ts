@@ -33,6 +33,10 @@ const Watch = Schema.Struct({
   at: Schema.NullOr(Schema.String),
   /** The Episódios (tt...) it is, once placed; on a film, none. */
   episodes: Schema.optionalKey(Schema.Array(Schema.String)),
+  /** An episode can have a rating without a history entry on Trakt. */
+  rating: Schema.optionalKey(Schema.Int),
+  ratedAt: Schema.optionalKey(Schema.String),
+  ratingOnly: Schema.optionalKey(Schema.Literal(true)),
 })
 export type ListedWatch = typeof Watch.Type
 
@@ -167,7 +171,7 @@ export const dayOf = (at: string | null | undefined) =>
   at === null || at === undefined ? null : at.length === 10 ? at : dayThere(at)
 
 /** The latest of the instants; null with none. */
-const latest = (instants: readonly (string | null | undefined)[]) =>
+export const latest = (instants: readonly (string | null | undefined)[]) =>
   instants
     .filter((at) => at !== null && at !== undefined)
     .toSorted((a, b) => Date.parse(a) - Date.parse(b))
@@ -255,7 +259,7 @@ const filmFact = (entry: PlacedEntry, own: boolean): Fato | null => {
 }
 
 /** A show's Nota, the average of its entries', and its place in the watchlist. Its Episódios are in her history. */
-const showFacts = (
+export const showFacts = (
   of: string,
   entries: readonly PlacedEntry[],
   own: boolean,

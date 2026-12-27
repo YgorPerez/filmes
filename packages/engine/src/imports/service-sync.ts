@@ -103,31 +103,61 @@ const keyOf = (service: Pick<LiveService, 'numbers'>, title: ServiceTitle) => {
 const sameWatch = (a: ListedWatch, b: ListedWatch) =>
   a.season === b.season && a.number === b.number
 
+// Trakt returns history and ratings in separate lists. Keep their dates
+// independent, whichever one we encounter first.
+const episodeAfter = (
+  previous: ListedWatch | undefined,
+  watch: ListedWatch,
+  change: ServiceChange,
+): ListedWatch | undefined => {
+  switch (change.change) {
+    case 'state':
+    case 'unlisted':
+      return previous
+    case 'watched':
+      return previous ? { ...without(previous, 'ratingOnly'), ...watch } : watch
+    case 'unwatched':
+      return previous?.rating === undefined
+        ? undefined
+        : { ...previous, at: null, ratingOnly: true }
+    case 'rated':
+      return {
+        ...(previous
+          ? without(previous, 'ratedAt')
+          : { ...watch, at: null, ratingOnly: true as const }),
+        rating: change.rating,
+        ...(change.at !== null && { ratedAt: change.at }),
+      }
+    case 'unrated':
+      return previous && !previous.ratingOnly
+        ? without(previous, 'rating', 'ratedAt')
+        : undefined
+  }
+}
+
 /** The entry after a change. An Episódio has one watch. */
 const after = (entry: ServiceEntry, change: ServiceChange): ServiceEntry => {
   const { title } = change
-  const watch: ListedWatch = {
-    season: title.season ?? (title.anime ? 1 : null),
-    number: title.number ?? null,
-    at: 'at' in change ? change.at : null,
+  if (
+    change.change === 'watched' ||
+    change.change === 'unwatched' ||
+    (title.kind === 'episode' &&
+      (change.change === 'rated' || change.change === 'unrated'))
+  ) {
+    if (change.change === 'unwatched' && title.number === undefined)
+      return { ...entry, watched: [] }
+    const watch: ListedWatch = {
+      season: title.season ?? (title.anime ? 1 : null),
+      number: title.number ?? null,
+      at: 'at' in change ? change.at : null,
+    }
+    const previous = entry.watched.find((one) => sameWatch(one, watch))
+    const watched = entry.watched.filter((one) => !sameWatch(one, watch))
+    const next = episodeAfter(previous, watch, change)
+    if (next) watched.push(next)
+    return { ...entry, watched }
   }
   switch (change.change) {
-    case 'watched':
-      return {
-        ...entry,
-        watched: [
-          ...entry.watched.filter((one) => !sameWatch(one, watch)),
-          watch,
-        ],
-      }
-    case 'unwatched':
-      return {
-        ...entry,
-        watched:
-          title.number === undefined
-            ? []
-            : entry.watched.filter((one) => !sameWatch(one, watch)),
-      }
     case 'rated':
       return {
         ...without(entry, 'ratedAt'),
@@ -157,11 +187,7 @@ const whole = (
   return {
     ...entry,
     watched: [
-      ...entry.watched.map(({ season, number, at }) => ({
-        season,
-        number,
-        at,
-      })),
+      ...entry.watched.map((watch) => without(watch, 'episodes')),
       ...(left?.entry.watched ?? []),
     ],
   }
@@ -221,8 +247,7 @@ const titlesOf = (
 }
 
 // Trakt names an episode by its own IMDb number. Resolve it in the
-// catalog before grouping watches by title. Never put an episode rating
-// on the show: those belong to the episode importer.
+// catalog before grouping its watches and ratings by show.
 const numbered = Effect.fnUntraced(function* (read: ServiceRead) {
   const own = read.changes.flatMap(({ title }) =>
     title.kind === 'episode' && title.number === undefined && title.ids.imdb
@@ -239,7 +264,6 @@ const numbered = Effect.fnUntraced(function* (read: ServiceRead) {
   const changes = read.changes.flatMap((change): ServiceChange[] => {
     const { title } = change
     if (title.kind !== 'episode') return [change]
-    if (change.change === 'rated' || change.change === 'unrated') return []
     if (title.number !== undefined) return [change]
     const row = positions.get(title.ids.imdb ?? '')
     if (!row) return [change]
@@ -287,7 +311,7 @@ const labelled = Effect.fnUntraced(function* (
   )
   return rows.map((row): ImportedEpisode => {
     const id = text(row, 'id')
-    const at = watches.get(id)?.at ?? null
+    const { at, rating } = watches.get(id)!
     const season = numOrNull(row, 'temporada')
     const number = numOrNull(row, 'numero')
     const title = text(row, 'titulo')
@@ -301,7 +325,7 @@ const labelled = Effect.fnUntraced(function* (
           : `T${season}E${number} ${title}`,
       date: dayOf(at) ?? today,
       undated: at === null,
-      rating: null,
+      rating: rating ?? null,
       ...(at !== null && at.length > 10 && { at: Date.parse(at) }),
     }
   })

@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { recordingsCopy } from '../sources/support.ts'
-import { afterEach, expect, test } from 'vite-plus/test'
+import { afterEach, expect, test, vi } from 'vite-plus/test'
 import {
   SourceFailure,
   forgetService,
@@ -13,18 +13,31 @@ import {
   personRatingsOf,
   reloadData,
   showStates,
+  setShowState,
   makeEngine,
   syncServices,
   type Engine,
+  type LiveService,
   type ServiceChange,
   type ServiceTitle,
 } from '../../src/index.ts'
 import { useFixture } from '../fixture.ts'
 import { FakeService } from '../sources/fake-service.ts'
 
+const asLiveService = (fake: FakeService): LiveService => ({
+  id: fake.id,
+  name: fake.name,
+  numbers: fake.numbers,
+  scale: fake.scale,
+  connection: fake.connection,
+  read: fake.read && ((...args) => fake.read!(...args)),
+  write: (...args) => fake.write(...args),
+})
+
 const person = 'teo'
 const engines: Engine[] = []
 afterEach(async () => {
+  vi.restoreAllMocks()
   for (const engine of engines.splice(0)) await engine.dispose()
 })
 
@@ -281,8 +294,7 @@ test('a local rating made while another service is answering wins, even when one
   ])
   const down = new FakeService({ id: 'anilist' }).connect(person)
   const offline = {
-    ...down,
-    write: down.write,
+    ...asLiveService(down),
     connection: {
       ...down.connection,
       connected: async () => {
@@ -292,8 +304,7 @@ test('a local rating made while another service is answering wins, even when one
   }
   const other = makeEngine(fixture.vars)
   const service = {
-    ...first,
-    write: first.write,
+    ...asLiveService(first),
     read: (slug: string, cursor: string | null) =>
       Effect.andThen(
         Effect.promise(() =>
@@ -320,7 +331,7 @@ test('a refused write waits for Retry-After even on an explicit run and catches 
   const second = new FakeService({ id: 'kitsu' }).connect(person)
   let attempts = 0
   const service = {
-    ...second,
+    ...asLiveService(second),
     write: (slug: string, changes: readonly ServiceChange[]) =>
       ++attempts === 1
         ? Effect.fail(
@@ -345,4 +356,140 @@ test('a refused write waits for Retry-After even on an explicit run and catches 
   expect(second.list(person)).toEqual([episode(1)])
   await run()
   expect(attempts).toBe(2)
+})
+
+test('incremental reads without an echo neither erase nor repeat a successful send', async () => {
+  const first = new FakeService({ id: 'simkl' }).connect(person)
+  const second = new FakeService({ id: 'trakt' }).connect(person, [episode(1)])
+  let silent = true
+  const quiet: LiveService = {
+    ...asLiveService(first),
+    read: (slug, cursor) =>
+      silent && cursor !== null
+        ? Effect.succeed({ changes: [], cursor, whole: false })
+        : first.read!(slug, cursor),
+  }
+  const engine = makeEngine(useFixture().vars, { services: [quiet, second] })
+  engines.push(engine)
+  const sync = async () =>
+    expect(
+      (await engine.run(syncServices({ person, asked: true }))).exitCode,
+    ).toBe(0)
+  await sync()
+  await sync()
+  await sync()
+  expect(second.list(person)).toEqual([episode(1)])
+  expect(first.written).toHaveLength(1)
+  silent = false
+  await sync()
+  first.does(person, { change: 'unwatched', title: episode(1).title })
+  await sync()
+  expect(second.list(person)).toEqual([])
+})
+
+test('first sync compares a local rating by its original date', async () => {
+  const { first, second, engine, sync } = useServices()
+  await engine.run(
+    personRate({ person, ratings: [{ film: 'tt9050701', rating: 5 }] }),
+  )
+  const newest = {
+    title,
+    change: 'rated',
+    rating: 8,
+    at: '2026-11-21T01:02:03Z',
+  } as const
+  first.does(person, newest)
+  await sync()
+  await sync()
+  expect(first.written).toEqual([])
+  expect(second.list(person)).toContainEqual(newest)
+  expect(
+    (await engine.run(personRatingsOf({ person, films: ['tt9050701'] })))
+      .output,
+  ).toEqual({ tt9050701: 8 })
+})
+
+test.each([false, true])(
+  'part scores and states survive reversed order (%s) and repeated reads',
+  async (reversed) => {
+    const { fixture, vars, add, update } = useAnime()
+    add(TITAN, TITAN_SEASONS)
+    await update()
+    const part = (mal: string): ServiceTitle => ({
+      kind: 'show',
+      anime: true,
+      ids: { mal },
+    })
+    const later = '2026-10-03T21:00:00Z'
+    const parts: ServiceChange[] = [
+      { title: part('25777'), change: 'rated', rating: 6, at },
+      { title: part('38524'), change: 'rated', rating: 10, at: later },
+      { title: part('25777'), change: 'state', state: 'left', at },
+      { title: part('38524'), change: 'state', state: 'paused', at: later },
+    ]
+    const first = new FakeService({ id: 'kitsu', numbers: ['mal'] }).connect(
+      person,
+      reversed ? parts.toReversed() : parts,
+    )
+    const second = new FakeService({ id: 'trakt' }).connect(person)
+    const third = new FakeService({
+      id: 'anilist',
+      numbers: ['anilist'],
+    }).connect(person)
+    const engine = makeEngine(
+      { ...fixture.vars, ...vars },
+      { services: [first, second, third] },
+    )
+    engines.push(engine)
+    for (let i = 0; i < 3; i++)
+      expect(
+        (await engine.run(syncServices({ person, asked: true }))).exitCode,
+      ).toBe(0)
+    expect(first.written).toEqual([])
+    expect(second.list(person)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ change: 'rated', rating: 8 }),
+        expect.objectContaining({ change: 'state', state: 'paused' }),
+      ]),
+    )
+    expect(third.list(person)).toEqual(
+      expect.arrayContaining(
+        parts.map((change) => ({
+          ...change,
+          title: {
+            kind: 'show',
+            anime: true,
+            ids: {
+              anilist: change.title.ids.mal === '25777' ? '20958' : '104578',
+            },
+          },
+        })),
+      ),
+    )
+    expect(third.written).toHaveLength(1)
+  },
+)
+
+test('first sync compares the instant a local state changed and keeps the Finder on a tie', async () => {
+  const { first, second, engine, sync } = useServices()
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.parse(at))
+  const series = 'tt9050701'
+  await engine.run(setShowState({ person, show: series, state: 'paused' }))
+  clock.mockReturnValue(Date.parse('2026-11-21T10:00:00Z'))
+  first.does(person, { title, change: 'state', state: 'left', at })
+  await sync()
+  expect(first.list(person)).toContainEqual(
+    expect.objectContaining({ state: 'paused' }),
+  )
+  second.does(person, {
+    title,
+    change: 'state',
+    state: 'left',
+    at: '2026-10-03T21:00:00Z',
+  })
+  await sync()
+  await sync()
+  expect((await engine.run(showStates({ person }))).output).toMatchObject({
+    shows: [{ show: series, state: 'left' }],
+  })
 })

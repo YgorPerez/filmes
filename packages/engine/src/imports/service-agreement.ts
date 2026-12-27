@@ -19,6 +19,7 @@ const Value = Schema.Union([
 ])
 const Field = Schema.Struct({
   id: Schema.String,
+  part: Schema.optionalKey(Schema.String),
   kind: Schema.Literals(['film', 'show', 'episode']),
   field: Schema.Literals(['rated', 'watched', 'state']),
   value: Value,
@@ -31,13 +32,16 @@ const Row = Schema.Struct({
   ...Field.fields,
   origin: Origin,
   instant: Schema.Finite,
+  /** The last read before a send. A delta can leave that stale image in place. */
+  awaiting: Schema.optionalKey(Schema.Record(Schema.String, Value)),
   observed: Schema.Record(Schema.String, Value),
 })
 export type Observation = typeof Field.Type
 export type Agreement = typeof Row.Type
 export type Ledger = Map<string, Agreement>
 export type Snapshot = Map<string, Observation>
-export const key = (item: Observation) => item.field + ' ' + item.id
+export const key = (item: Observation) =>
+  item.field + ' ' + item.id + (item.part ? ' ' + item.part : '')
 const path = (slug: string) => 'connected-services/' + slug + '/agreement.json'
 const decode = Schema.decodeUnknownEffect(
   Schema.fromJsonString(Schema.Array(Row)),
@@ -66,11 +70,16 @@ export function compare(
   origin: ServiceId | 'finder',
   snapshot: Snapshot,
   now: number,
+  whole = false,
 ) {
   for (const [place, row] of ledger)
-    if (row.observed[origin] != null && !snapshot.has(place))
+    if (
+      (row.observed[origin] != null || row.awaiting?.[origin] !== undefined) &&
+      !snapshot.has(place)
+    )
       snapshot.set(place, {
         id: row.id,
+        ...(row.part && { part: row.part }),
         field: row.field,
         kind: row.kind,
         value: null,
@@ -78,7 +87,20 @@ export function compare(
       })
   for (const [place, change] of snapshot) {
     const old = ledger.get(place)
-    if (old?.observed[origin] === change.value) continue
+    const stale = old?.awaiting?.[origin]
+    if (
+      !whole &&
+      stale !== undefined &&
+      stale === change.value &&
+      old?.observed[origin] !== change.value
+    )
+      continue
+    const awaiting = { ...old?.awaiting }
+    delete awaiting[origin]
+    if (old?.observed[origin] === change.value) {
+      if (stale !== undefined) ledger.set(place, { ...old, awaiting })
+      continue
+    }
     const observed = { ...old?.observed, [origin]: change.value }
     const remote = Date.parse(change.at ?? '')
     const changedList =
@@ -86,7 +108,9 @@ export function compare(
       change.field === 'state' &&
       old?.observed[origin] != null
     const instant =
-      origin === 'finder' || change.value === null || changedList
+      (origin === 'finder' && old !== undefined) ||
+      change.value === null ||
+      changedList
         ? now
         : Number.isFinite(remote)
           ? remote
@@ -104,9 +128,10 @@ export function compare(
             origin,
             instant,
             observed,
+            awaiting,
             pending: old?.value !== change.value || !!old?.pending,
           }
-        : { ...old, observed },
+        : { ...old, observed, awaiting },
     )
   }
 }
@@ -122,6 +147,8 @@ export const forgetAgreement = Effect.fnUntraced(function* (
   if (!ledger.size) return
   for (const [place, row] of ledger) {
     const { [id]: _gone, ...observed } = row.observed
+    const awaiting = { ...row.awaiting }
+    delete awaiting[id]
     const origin =
       row.origin === id
         ? SERVICE_IDS.find(
@@ -133,6 +160,7 @@ export const forgetAgreement = Effect.fnUntraced(function* (
       ledger.set(place, {
         ...row,
         origin,
+        awaiting,
         observed,
         ...(id === 'myanimelist' && { pending: false }),
       })

@@ -20,10 +20,11 @@ const useServices = () => {
   const posts: Array<{ path: string; body: unknown }> = []
   const replies: Response[] = []
   const fetch: typeof globalThis.fetch = async (url, init) => {
-    expect(init?.method).toBe('POST')
+    const request = new Request(url, init)
+    expect(request.method).toBe('POST')
     posts.push({
-      path: new URL(String(url)).pathname,
-      body: JSON.parse(String(init?.body)),
+      path: new URL(request.url).pathname,
+      body: await request.json(),
     })
     return (
       replies.shift() ??

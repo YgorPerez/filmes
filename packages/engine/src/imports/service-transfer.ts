@@ -39,7 +39,14 @@ import {
   type Observation,
   type Snapshot,
 } from './service-agreement.ts'
-import { dayOf, readServiceList } from './service-list.ts'
+import {
+  byTitle,
+  dayOf,
+  latest,
+  readServiceList,
+  showFacts,
+  showStanding,
+} from './service-list.ts'
 import {
   failureKind,
   logServiceFailure,
@@ -139,45 +146,122 @@ const snapshot = Effect.fnUntraced(function* (
   db: Connection,
   slug: string,
   service: ServiceId,
+  mapped: Map<string, readonly OutsideEntry[]>,
 ) {
-  const { shown, shownEpisode } = db.releases()
+  const { shownEpisode } = db.releases()
   const result: Snapshot = new Map()
   const add = (item: Observation) => result.set(key(item), item)
-  for (const entry of yield* readServiceList(slug, service)) {
-    if (entry.via !== 'account') continue
-    const id = shown(entry.title)
-    const kind = entry.as
-    if (entry.rating !== undefined)
-      add({
-        id,
-        kind,
-        field: 'rated',
-        value: entry.rating,
-        at: entry.ratedAt ?? null,
-      })
-    if (entry.state !== undefined)
-      add({
-        id,
-        kind,
-        field: 'state',
-        value: entry.state,
-        at: entry.stateAt ?? null,
-      })
-    for (const { episodes, at } of entry.watched) {
-      if (kind === 'film')
-        add({ id, kind, field: 'watched', value: 'watched', at })
-      for (const episode of episodes ?? [])
+  const accounts = (yield* readServiceList(slug, service)).filter(
+    (entry) => entry.via === 'account',
+  )
+  for (const [id, group] of byTitle(db, accounts)) {
+    // The title-level result is what the Finder itself displays. Sites that
+    // split a show receive each entry under its own mapped number below.
+    const parts = group.toSorted((a, b) => a.key.localeCompare(b.key))
+    const split = parts.some((entry) => entry.as === 'show' && entry.anime)
+    if (split) {
+      const rated = parts.filter((entry) => entry.rating !== undefined)
+      const score = showFacts(id, parts, false).find(
+        (fact) => fact.table === 'notas',
+      )?.rating
+      if (score !== undefined)
         add({
-          id: shownEpisode(episode),
-          kind: 'episode',
-          field: 'watched',
-          value: 'watched',
-          at,
+          id,
+          kind: 'show',
+          field: 'rated',
+          value: Math.round(score * 2),
+          at: latest(rated.map((entry) => entry.ratedAt ?? entry.stateAt)),
         })
+      const standing = showStanding(parts)
+      const watching = parts.filter((entry) => entry.state === 'watching')
+      const completed = parts.filter((entry) => entry.state === 'completed')
+      if (standing)
+        add({
+          id,
+          kind: 'show',
+          field: 'state',
+          value: standing.state,
+          at: standing.at,
+        })
+      else if (watching.length || completed.length)
+        add({
+          id,
+          kind: 'show',
+          field: 'state',
+          value: watching.length ? 'watching' : 'completed',
+          at: latest(
+            (watching.length ? watching : completed).map(
+              (entry) => entry.stateAt,
+            ),
+          ),
+        })
+    }
+    for (const entry of parts) {
+      const kind = entry.as
+      const outside = mapped
+        .get(id)
+        ?.filter((candidate) =>
+          candidate.sites.some(
+            (site) => site.site + ':' + site.id === entry.key,
+          ),
+        )
+      const part =
+        split && outside?.length === 1 ? partKey(outside[0]!) : undefined
+      if ((!split || part) && entry.rating !== undefined)
+        add({
+          id,
+          kind,
+          field: 'rated',
+          ...(part && { part }),
+          value: entry.rating,
+          at: entry.ratedAt ?? null,
+        })
+      if ((!split || part) && entry.state !== undefined)
+        add({
+          id,
+          kind,
+          field: 'state',
+          ...(part && { part }),
+          value: entry.state,
+          at: entry.stateAt ?? null,
+        })
+      for (const {
+        episodes,
+        at,
+        rating,
+        ratedAt,
+        ratingOnly,
+      } of entry.watched) {
+        if (kind === 'film')
+          add({ id, kind, field: 'watched', value: 'watched', at })
+        for (const episode of episodes ?? []) {
+          if (rating !== undefined)
+            add({
+              id: shownEpisode(episode),
+              kind: 'episode',
+              field: 'rated',
+              value: rating,
+              at: ratedAt ?? null,
+            })
+          if (ratingOnly) continue
+          add({
+            id: shownEpisode(episode),
+            kind: 'episode',
+            field: 'watched',
+            value: 'watched',
+            at,
+          })
+        }
+      }
     }
   }
   return result
 })
+
+// An entry has different numbers on different sites. The same map row
+// supplies both its stable identity for comparison and the recipient ID.
+const partKey = (entry: OutsideEntry) =>
+  entry.sites.map((site) => site.site + ':' + site.id).toSorted()[0]
 
 // One lookup per show. Never turn a partial or one-to-many match into
 // a watch of a whole outside episode.
@@ -195,12 +279,18 @@ const target = Effect.fnUntraced(function* (
   const imdb = title?.ids.imdb
   if (!title || !imdb) return null
   const base = service.numbers[0]
-  if (base === 'imdb' || (base === 'simkl' && !anime.has(imdb))) return title
+  if (
+    base === 'imdb' ||
+    (base === 'simkl' && !anime.has(imdb) && !mapped.get(imdb)?.length)
+  )
+    return row.part ? null : title
+  if (kind === 'show' && !row.part && mapped.get(imdb)?.length) return null
   const entries = mapped.get(imdb) ?? (yield* outsideEntriesOf(imdb))
   mapped.set(imdb, entries)
   const matches = entries.flatMap((entry) =>
     entry.sites.flatMap((site): ServiceTitle[] => {
-      if (site.site !== base) return []
+      if (site.site !== base || (row.part && partKey(entry) !== row.part))
+        return []
       const ids = { [site.site]: String(site.id) }
       if (kind !== 'episode')
         return site.ranges.length ? [{ kind, ids, anime: true }] : []
@@ -340,7 +430,16 @@ const applyLocal = Effect.fnUntraced(function* (
 const applyStates = Effect.fnUntraced(function* (slug: string, ledger: Ledger) {
   const previous = yield* readShowStates(slug)
   const marks = new Map(previous.map((mark) => [mark.show, mark]))
-  for (const { id, kind, field, value, instant, origin } of ledger.values()) {
+  for (const {
+    id,
+    kind,
+    field,
+    value,
+    instant,
+    origin,
+    part,
+  } of ledger.values()) {
+    if (part) continue
     if (kind !== 'show' || field !== 'state' || origin === 'finder') continue
     if (value === 'paused' || value === 'left')
       marks.set(id, {
@@ -463,6 +562,7 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
     Effect.all([local(db, person), local(db, person, true)]),
   )
   const ready: Account[] = []
+  const whole = new Set<ServiceId>()
   for (const account of accounts) {
     const { service, lease, previous } = account
     const { read } = service
@@ -471,7 +571,18 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
       continue
     }
     const done = yield* readAndBring(
-      { ...service, read },
+      {
+        ...service,
+        read: (...args) =>
+          read(...args).pipe(
+            Effect.tap((result) =>
+              Effect.sync(() => {
+                if (result && result !== ACCESS_REVOKED && result.whole)
+                  whole.add(service.id)
+              }),
+            ),
+          ),
+      },
       person,
       previous.cursor,
       commit.author,
@@ -511,6 +622,19 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
     return true
   })
   if (!(yield* stillHeld())) return
+  const mapped = new Map<string, readonly OutsideEntry[]>()
+  for (const { service } of ready) {
+    if (!service.read) continue
+    for (const entry of yield* readServiceList(slug, service.id)) {
+      if (
+        entry.via === 'account' &&
+        entry.anime &&
+        entry.as === 'show' &&
+        !mapped.has(entry.title)
+      )
+        mapped.set(entry.title, yield* outsideEntriesOf(entry.title))
+    }
+  }
   const planned = yield* store.transaction(commit, (db) =>
     Effect.gen(function* () {
       const current = yield* resolvePerson(slug)
@@ -529,7 +653,14 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
       for (const {
         service: { id, read },
       } of ready)
-        if (read) compare(ledger, id, yield* snapshot(db, slug, id), now)
+        if (read)
+          compare(
+            ledger,
+            id,
+            yield* snapshot(db, slug, id, mapped),
+            now,
+            whole.has(id),
+          )
       const updated = yield* applyLocal(db, current, ledger)
       yield* applyStates(slug, ledger)
       const after = yield* local(db, updated)
@@ -549,7 +680,6 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
   )
   if (!planned) return
   const { ledger, places, anime } = planned
-  const mapped = new Map<string, readonly OutsideEntry[]>()
   for (const account of ready) {
     const { service, lease, previous } = account
     const { id } = service
@@ -582,6 +712,15 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
       ledger.set(place, {
         ...row,
         ...(!service.read && { pending: false }),
+        ...(service.read && {
+          awaiting: {
+            ...row.awaiting,
+            [id]:
+              row.awaiting?.[id] !== undefined
+                ? row.awaiting[id]
+                : (row.observed[id] ?? null),
+          },
+        }),
         observed: { ...row.observed, [id]: row.value },
       })
     }
