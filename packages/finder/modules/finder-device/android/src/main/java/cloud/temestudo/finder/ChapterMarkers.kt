@@ -3,7 +3,7 @@ package cloud.temestudo.finder
 import org.json.JSONObject
 
 /** Matroska chapters. Only free-form chapter display names are matched, not the track labels. */
-private const val CHAPTERS = 0x1043a770
+private const val CHAPTERS = 0x1043_a770
 private const val MAX_CHAPTER_BYTES = 256 * 1024
 
 private class Element(val bytes: ByteArray, val id: Int = 0, val start: Int = 0,
@@ -48,10 +48,10 @@ private val names = listOf(
 
 internal fun chapterMarkers(head: ByteArray, length: Long, range: (Long, Long) -> ByteArray): JSONObject? {
     if (head.firstOrNull()?.toInt() != 0x1a) return null
-    val segment = Element(head).child(0x18538067) ?: return null
+    val segment = Element(head).child(0x1853_8067) ?: return null
     val direct = segment.child(CHAPTERS)
     val chapters = direct?.takeIf { it.whole } ?: run {
-        val pointer = segment.child(0x114d9b74)?.children()?.firstOrNull {
+        val pointer = segment.child(0x114d_9b74)?.children()?.firstOrNull {
             it.id == 0x4dbb && it.uint(0x53ab) == CHAPTERS.toLong()
         }?.uint(0x53ac) ?: return null
         if (pointer >= length - segment.start) return null

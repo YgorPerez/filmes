@@ -73,7 +73,10 @@ test('a segment that ends before it starts, or out of the episode, is left out',
 })
 
 test('a post-credit scene does not certify the credits end as runtime', async () => {
-  const body = JSON.parse(recorded('tt9050703-s1e2.json'))
+  const body = JSON.parse(recorded('tt9050703-s1e2.json')) as Record<
+    string,
+    unknown
+  >
   stub(() =>
     Response.json({ ...body, post_credits: { start_sec: 61, end_sec: 90 } }),
   )
