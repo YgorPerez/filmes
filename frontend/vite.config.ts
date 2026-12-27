@@ -105,12 +105,12 @@ export const startInstance = { getOptions: () => ({ serverFns: { fetch: readFetc
   // and the guide of the TVs) never draw again. Their generated memo caches
   // cost more client code than the few interactive controls warrant.
   // Title reasons are a static list too. The browser opens the native details.
-  // The operations reports and year-end cards also render snapshots.
+  // The operations dashboard, its reports and year-end cards render snapshots too.
   babel({
     presets: [reactCompilerPreset()],
     exclude: [
       /[/\\]node_modules[/\\]/,
-      /[/\\]ui[/\\](?:stats(?:-(?:compare|group|years|rows))?|legal-page|privacy-policy|terms|third-party-notices|tv-guide-page|title-reasons|year-in-review-card|stale-sessions|operations-playback|failure-report-screen|operations-speed|report-facts)\.tsx$/,
+      /[/\\]ui[/\\](?:stats(?:-(?:compare|group|years|rows))?|legal-page|privacy-policy|terms|third-party-notices|tv-guide-page|title-reasons|year-in-review-card|stale-sessions|operations(?:-(?:playback|speed))?|failure-report-screen|report-facts)\.tsx$/,
     ],
   }),
 ]
