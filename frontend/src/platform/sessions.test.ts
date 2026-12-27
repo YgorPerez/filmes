@@ -1838,6 +1838,14 @@ describe('session-link', () => {
   )
 
   test(
+    'with Trakt turned off, the link says so to whoever draws it',
+    withLink(['dono', 'iara'], 2, async ({ read }) => {
+      vi.stubEnv('FILMES_CONNECTIONS_OFF', 'trakt')
+      expect(await read({})).toMatchObject({ traktOff: true })
+    }),
+  )
+
+  test(
     'the link follows the Session’s next version, with only the public card',
     withLink(['dono', 'iara'], 2, async ({ fixture, session, read }) => {
       const second = await fixture.ok(

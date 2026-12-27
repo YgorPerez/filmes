@@ -40,6 +40,7 @@ import {
   type SessionLinkSearch,
 } from '#/content/paths'
 import type { CardImage } from '#/ui/link-preview'
+import { serviceOff } from './connected-service'
 import { serverEnv } from './server-env'
 import { signingKey } from './signing-key'
 
@@ -122,6 +123,8 @@ export type SessionLinkView = {
   /** The night's request line, the Cartaz's words (#939): the duration,
    * the Climas and the Restrições the Dono asked for. */
   shelf: string[]
+  /** Trakt is turned off (#4193): a guest is not offered it. */
+  traktOff?: true
   /** The current screen, only once a Presente is chosen. */
   films: LinkFilm[]
   /** The films her não (`no`) and her "vi" (`seen`) took out of the
@@ -731,6 +734,7 @@ export async function resolveSessionLink(
     shelf: shelfOf(front).filter(
       (part) => !(selected?.child && CHILD_PART.test(part)),
     ),
+    ...(serviceOff('trakt') && { traktOff: true as const }),
     ...(selected
       ? {
           ...(await screenOf(
