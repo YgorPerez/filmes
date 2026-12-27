@@ -1104,6 +1104,122 @@ export const brCinemaDate = (
   return (dates.find((d) => d.type === 3) ?? dates[0])?.date ?? null
 }
 
+/** Brazil's first digital date (type 4); `null` without one. */
+export const brDigitalDate = (
+  releases: ReadonlyArray<CountryRelease>,
+): string | null =>
+  releases
+    .filter(({ country, type }) => country === 'BR' && type === 4)
+    .map(({ date }) => date)
+    .toSorted()[0] ?? null
+
+/** A film's dates and the day TMDB gave them. */
+export interface DatedReleases {
+  readonly releases: ReadonlyArray<CountryRelease>
+  /** `YYYY-MM-DD`. */
+  readonly fetchedOn: string
+}
+
+const datedReleases = (answer: CachedAnswer): DatedReleases => ({
+  releases: countryReleases(field(answer.body, 'results')),
+  fetchedOn: answer.fetchedOn,
+})
+
+/** The TMDB id a film's /find gave; `null` when TMDB has no such film. */
+const movieIdOf = (answer: CachedAnswer): string | null => {
+  const found = foundOf(answer)
+  const id = idOf(found)
+  return found?.path === '/movie' && id !== undefined ? String(id) : null
+}
+
+/** How long the Estreou trusts that TMDB does not have a film: it may learn
+ * of one about to open (#3834). */
+const UNKNOWN_DAYS = 3
+
+/** Whether a /find still says which film it is, or that TMDB has none. */
+const isKnownStill = (answer: CachedAnswer, today: string) =>
+  movieIdOf(answer) !== null || today < addDays(answer.fetchedOn, UNKNOWN_DAYS)
+
+/** A film's /find: its key, path and parameters. */
+const findRequest = (tconst: string) =>
+  [
+    `find-${tconst}-pt-BR`,
+    `/find/${tconst}`,
+    { external_source: 'imdb_id', language: 'pt-BR' },
+  ] as const
+
+/** `cachedReleaseDates`, in two reads of the cache. */
+const cachedReleaseDatesIn =
+  (cache: SourceCache['Service']) => (tconsts: ReadonlyArray<string>) =>
+    Effect.gen(function* () {
+      const { today } = yield* Run
+      const read = (keys: ReadonlyArray<string>) =>
+        cache.readMany(SEARCH.folder, keys, today)
+      const findKey = (tconst: string) => `find-${tconst}-pt-BR`
+      const found = yield* read(tconsts.map(findKey))
+      const ids = new Map(
+        tconsts.flatMap((tconst) => {
+          const answer = found.get(findKey(tconst))
+          return answer === undefined || !isKnownStill(answer, today)
+            ? []
+            : [[tconst, movieIdOf(answer)]]
+        }),
+      )
+      const dates = yield* read(
+        [...ids.values()].flatMap((id) => (id ? [`estreia-${id}-BR`] : [])),
+      )
+      const out = new Map<string, DatedReleases | null>()
+      for (const [tconst, id] of ids) {
+        const answer = id === null ? null : dates.get(`estreia-${id}-BR`)
+        if (answer !== undefined)
+          out.set(tconst, answer && datedReleases(answer))
+      }
+      return out
+    })
+
+/** TMDB gave no answer about a film; `failed` is how (`failureKind`). */
+interface Unanswered {
+  readonly failed: string
+}
+
+/** `todaysReleases`: a cached answer of another day is asked again. */
+const todaysReleasesWith =
+  (ask: ReturnType<typeof askWith>) =>
+  (
+    tconst: string,
+  ): Effect.Effect<DatedReleases | null | Unanswered, SourceError, Run> =>
+    Effect.gen(function* () {
+      const run = yield* Run
+      // On and off by itself: TMDB may refuse one film and answer the next.
+      const own = `${RELEASE_DATES.id}-${tconst}`
+      const unanswered = Effect.map(
+        run.failureOf(own),
+        (failed): Unanswered => ({ failed: failed ?? 'failed' }),
+      )
+      const found = yield* ask(
+        { ...POSTERS, id: own },
+        ...findRequest(tconst),
+        1,
+        (cached) => isKnownStill(cached, run.today),
+      )
+      if (found === undefined || !isKnownStill(found, run.today))
+        return yield* unanswered
+      const id = movieIdOf(found)
+      if (id === null) return null
+      const answer = yield* ask(
+        { ...RELEASE_DATES, id: own },
+        `estreia-${id}-BR`,
+        `/movie/${id}/release_dates`,
+        {},
+        1,
+        ({ fetchedOn }) => fetchedOn === run.today,
+      )
+      // TMDB did not answer: `ask` gives the old one back.
+      return answer?.fetchedOn === run.today
+        ? datedReleases(answer)
+        : yield* unanswered
+    })
+
 /** Days from today, either way, in which a date is kept for one day. */
 const NEAR_DAYS = 14
 /** Days after a date in which it is kept for a week: the digital release
@@ -1455,6 +1571,22 @@ export class Tmdb extends Context.Service<
       SourceError,
       Run
     >
+    /** What the cache has of the films' dates, for the Estreou (#3834): null
+     * for a film TMDB does not have, absent for one to ask about. Never asks
+     * TMDB nor creates the cache. */
+    readonly cachedReleaseDates: (
+      tconsts: ReadonlyArray<string>,
+    ) => Effect.Effect<
+      ReadonlyMap<string, DatedReleases | null>,
+      SourceError,
+      Run
+    >
+    /** The film's dates as TMDB gives them today, whatever the cache's
+     * validity; null when TMDB does not have the film. One film it does not
+     * answer for leaves the others to be asked. */
+    readonly todaysReleases: (
+      tconst: string,
+    ) => Effect.Effect<DatedReleases | null | Unanswered, SourceError, Run>
     /** `imdbId` for the Lançamentos, which warn as their own. */
     readonly releaseImdbId: (
       tmdbId: string | number,
@@ -1658,10 +1790,7 @@ export class Tmdb extends Context.Service<
       const search = searchWith(ask)
       const find = (tconst: string) =>
         TCONST.test(tconst)
-          ? ask(POSTERS, `find-${tconst}-pt-BR`, `/find/${tconst}`, {
-              external_source: 'imdb_id',
-              language: 'pt-BR',
-            })
+          ? ask(POSTERS, ...findRequest(tconst))
           : Effect.undefined
 
       const sheet = (tmdbId: string | number) => {
@@ -2017,6 +2146,8 @@ export class Tmdb extends Context.Service<
             const dates = datesOf(Option.getOrUndefined(answer))
             return dates.length > 0 ? dates : known
           }),
+        cachedReleaseDates: cachedReleaseDatesIn(cache),
+        todaysReleases: todaysReleasesWith(ask),
         releaseImdbId: imdbIdWith(ask, RELEASES),
         runtime: (tmdbId) => {
           const id = String(tmdbId)

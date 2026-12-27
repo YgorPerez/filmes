@@ -148,6 +148,12 @@ export { RELEASES_AFTER, RELEASES_BEFORE } from './catalog/release-window.ts'
 export { refreshReleases } from './catalog/daily-releases.ts'
 export { refreshAgeRatings } from './catalog/additions.ts'
 export {
+  filmNews,
+  filmNewsOffered,
+  type FilmNewsRequest,
+} from './catalog/film-news.ts'
+export type { GuardianHeadline } from './sources/Guardian.ts'
+export {
   type OpeningShow,
   openingShows,
   type ReleaseSort,
@@ -1693,3 +1699,5 @@ export {
 export * from './social/people-search.ts'
 export { votingReport } from './sessions/voting-report.ts'
 export { presenteName } from './sessions/history.ts'
+export * from './catalog/outside-reviews.ts'
+export type { ReviewBlock, ReviewRun } from './catalog/review-text.ts'

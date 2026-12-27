@@ -142,8 +142,11 @@ _Evitar_: histórico, atividade
 **Escolha da Sessão** [session pick, `SessionPick`]:
 No lado público, o filme de uma Sessão de que a Pessoa foi Presente (o Filme escolhido, ou o Hoje é este confirmado), no dia da Sessão: só ela e o filme, nunca os outros Presentes (#1677).
 
+**Notícias** [film news, `filmNews`]:
+As manchetes do The Guardian sobre um filme, na página dele no site e no celular (#3850). Não são Evidência nem Fato: a Recomendação não as lê.
+
 **Resenhas** [public writeups, `publicWriteups`]:
-A aba de Amigos com as vezes públicas que têm Resenha, de qualquer Perfil público, não só de quem a Pessoa segue: primeiro as Populares da semana, pelas Curtidas e Comentários públicos dos últimos 7 dias, depois as mais novas. A resenha importada do Letterboxd não entra.
+A aba de Amigos com as vezes públicas que têm Resenha, de qualquer Perfil público, não só de quem a Pessoa segue: primeiro as Populares da semana, pelas Curtidas e Comentários públicos dos últimos 7 dias, depois as mais novas. A resenha importada do Letterboxd não entra. A página de um título mostra as dele (`titleWriteups`), também para quem não tem Conta.
 _Evitar_: críticas, reviews (review é o Tipo de Evidência de terceiros)
 
 **Amigos que viram** [friends watched, `friendsWatched`]:
@@ -946,8 +949,8 @@ _Evitar_: revisto, rever (são do Já vi, mas reveria)
 
 ## Avisos
 
-**Aviso** [notification, `Notification`; tipo [kind, `NotificationKind`: `reminder`, `invite`, `arrival`, `newcomer`, `failure`]]:
-Uma notificação push do app para uma Pessoa sobre uma Sessão, um filme ou uma Casa, com um tipo: o Lembrete, o Convite, o Chegou ou o Pôs você na Casa. Outro tipo, `failure`, vai só aos admins e fala de uma Falha (#2927). Cada tipo diz quais Avisos vencem hoje e em que campo do arquivo da Sessão o enviado fica guardado, para ninguém receber o mesmo duas vezes; o Chegou e o Pôs você na Casa, que não são de Sessão, guardam na Casa. Tocar o Aviso abre a página Como foi da Pessoa (`quickReaction`), o Contar como foi da Sessão (`tell`), o Link da Sessão com ela escolhida (`sessionLink`), a página do filme (`film`) ou o PIN em Editar perfil (`pin`). Só em português, e só para quem tem uma Inscrição de aviso (mapa #457).
+**Aviso** [notification, `Notification`; tipo [kind, `NotificationKind`: `reminder`, `invite`, `arrival`, `newcomer`, `release`, `failure`]]:
+Uma notificação push do app para uma Pessoa sobre uma Sessão, um filme ou uma Casa, com um tipo: o Lembrete, o Convite, o Chegou, o Pôs você na Casa ou o Estreou. Outro tipo, `failure`, vai só aos admins e fala de uma Falha (#2927). Cada tipo diz quais Avisos vencem hoje e em que campo do arquivo da Sessão o enviado fica guardado, para ninguém receber o mesmo duas vezes; o Chegou e o Pôs você na Casa, que não são de Sessão, guardam na Casa, e o Estreou, por Pessoa. Tocar o Aviso abre a página Como foi da Pessoa (`quickReaction`), o Contar como foi da Sessão (`tell`), o Link da Sessão com ela escolhida (`sessionLink`), a página do filme (`film`) ou o PIN em Editar perfil (`pin`). Só em português, e só para quem tem uma Inscrição de aviso (mapa #457).
 _Evitar_: notificação, alerta, push
 
 **Lembrete** [reminder, `reminder`, `reminded`]:
@@ -965,6 +968,10 @@ _Evitar_: alerta de chegada, disponível
 **Pôs você na Casa** [newcomer, `newcomer`, `newcomers`]:
 O Aviso a quem tem Conta própria e foi posto numa Casa por outra Pessoa: quem pôs, em qual Casa, que os membros dela abrem o perfil inteiro e que um PIN o fecha. Leva ao PIN, em Editar perfil. Quem ainda não foi avisado fica em `newcomers:` no arquivo da Casa, com quem a pôs, e sai de lá no envio, que espera ela ter Conta e um navegador que o receba (#3671).
 _Evitar_: convite (é da Sessão), aceite
+
+**Estreou** [release, `release`, `release-notices`]:
+O Aviso de que um filme da Watchlist dela estreou nos cinemas do Brasil ou saiu em digital aqui: "Linha Cruzada estreia hoje nos cinemas", até três dias depois se o envio perdeu o dia. Uma vez por Pessoa, filme e tipo, nunca mais, mesmo se a data muda; leva à página do filme. Só sai com a data que o TMDB deu no próprio dia. Filme que já tinha estreado quando entrou na lista, que ela viu ou tirou, ou que já teve o Chegou não dá Aviso. O que cada uma recebeu fica em `release-notices/<slug>.json` (#3834).
+_Evitar_: lançamento (é a lista Lançamentos), alerta de estreia
 
 **Inscrição de aviso** [push subscription, `pushSubscription`]:
 Um navegador de uma Pessoa que aceitou receber Avisos: o endereço do serviço de push dele, as chaves com que a mensagem é cifrada e os tipos de Aviso que ele aceita, com os que havia quando ela escolheu [`offered`]: um tipo criado depois ele também recebe. Uma Pessoa pode ter várias, uma por navegador; um navegador é de uma Pessoa só, e inscrevê-lo para outra o passa para ela. Fica no filmes-dados, em `push/<slug>.json`. Quem tem conta se inscreve em Meu gosto; um Presente sem conta, pelo Link da Sessão. Quando o serviço de push diz que o navegador saiu (404 ou 410), a Inscrição é apagada (mapa #457).

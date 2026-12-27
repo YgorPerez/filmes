@@ -205,12 +205,13 @@ export const networkReason = (error: unknown): string => {
   return message
 }
 
-/** Reads JSON within `TIMEOUT`. A 404 returns null, other errors fail. */
-const requestJson = (
+/** Reads JSON within `TIMEOUT`, with the answer's headers. A 404 has a null
+ * body, other errors fail. */
+const requestAnswer = (
   url: string,
   headers: Readonly<Record<string, string>>,
   postBody?: string,
-): Effect.Effect<unknown, SourceFailure> =>
+): Effect.Effect<{ body: unknown; headers: Headers }, SourceFailure> =>
   Effect.gen(function* () {
     const fetch = yield* Fetch
     const response = yield* Effect.tryPromise({
@@ -233,7 +234,8 @@ const requestJson = (
           postBody === undefined ? networkReason(error) : 'erro de conexão',
         ),
     })
-    if (response.status === 404) return null
+    if (response.status === 404)
+      return { body: null, headers: response.headers }
     if (response.status >= 400)
       return yield* new SourceFailure({
         reason: `HTTP ${response.status}`,
@@ -246,11 +248,12 @@ const requestJson = (
           postBody === undefined ? networkReason(error) : 'erro de conexão',
         ),
     })
-    return yield* Effect.try({
+    const json = yield* Effect.try({
       try: (): unknown => JSON.parse(body),
       catch: () =>
         new SourceFailure({ reason: 'resposta não é JSON', transient: false }),
     })
+    return { body: json, headers: response.headers }
   }).pipe(
     Effect.timeoutOrElse({
       duration: TIMEOUT,
@@ -258,10 +261,24 @@ const requestJson = (
     }),
   )
 
+const requestJson = (...request: Parameters<typeof requestAnswer>) =>
+  Effect.map(requestAnswer(...request), ({ body }) => body)
+
 export const getJson = (
   url: string,
   headers: Readonly<Record<string, string>> = {},
 ) => requestJson(url, headers)
+
+/** A page of a list, with how many pages the API's headers count: a page
+ * with fewer items than asked for may not be the last. */
+export const getPage = (
+  url: string,
+  headers: Readonly<Record<string, string>>,
+) =>
+  Effect.map(requestAnswer(url, headers), (answer) => ({
+    items: answer.body,
+    pages: Number(answer.headers.get('x-pagination-page-count')),
+  }))
 
 const postJson = (
   url: string,
@@ -271,7 +288,7 @@ const postJson = (
 
 /** What the log may say of a failure: its status, the network's code or that
  * the time ran out. The rest of a reason can quote an address. */
-const failureKind = ({ reason }: SourceFailure) =>
+export const failureKind = ({ reason }: SourceFailure) =>
   /^(?:HTTP \d{3}|timed out)$|\bE[A-Z_]{4,}\b/.exec(reason)?.[0] ?? 'failed'
 
 /** Asks a source for `key`: the cache, then (with the key, unless the

@@ -713,11 +713,13 @@ const refused = (
 })
 
 /** The folders whose document of hers says nothing she would miss: her
- * browsers' push subscriptions, the receipts of episodes already kept, what of
- * them her Trakt is owed, and the retired Stremio add-on (#1818). */
+ * browsers' push subscriptions, which Estreou she had (#3834), the receipts
+ * of episodes already kept, what of them her Trakt is owed, and the retired
+ * Stremio add-on (#1818). */
 const NO_CONTENT = new Set([
   'people',
   'push',
+  'release-notices',
   'episode-receipts',
   'trakt-due',
   'stremio',

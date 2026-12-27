@@ -133,6 +133,8 @@ export class Run extends Context.Service<
     readonly missedByFailure: Effect.Effect<number>
     /** How the first of them failed. */
     readonly failure: Effect.Effect<string | undefined>
+    /** How `source` failed, when it did. */
+    readonly failureOf: (source: string) => Effect.Effect<string | undefined>
     /** Counts one more failure of a recorded answer (`source`, `key`) and
      * gives how many there were before it. */
     readonly countRecordedFailure: (
@@ -186,6 +188,8 @@ export class Run extends Context.Service<
           (count) => count.byFailure,
         ),
         failure: Effect.map(Ref.get(failed), (map) => [...map.values()][0]),
+        failureOf: (source) =>
+          Effect.map(Ref.get(failed), (map) => map.get(source)),
         countRecordedFailure: (source, key) =>
           Ref.modify(recordedFailures, (counts) => {
             const id = `${source}\0${key}`
