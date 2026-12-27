@@ -19,6 +19,7 @@ import { sessionAccess } from './app-shelves'
 import { PLAYBACK_OFF, removeContinue, shelfPlay } from './app-viewing'
 import { phoneAction, type Episode, type Profile } from './client'
 import { DownloadAction } from './downloads'
+import { ConversationButton } from './episode-comments'
 import { EPISODE_MENU } from './episode-marks'
 import { cardInfo, withProgress } from './home'
 import { Brand } from './cinema'
@@ -332,26 +333,42 @@ function Title({
                 )
               }
               more={
-                plays
-                  ? (item, { close, first }) => (
+                !plays && viewers.some((p) => p.child)
+                  ? undefined
+                  : (item, { close, first }) => (
                       <>
-                        {onTv?.(item, close)}
-                        <EpisodesDownload
-                          app={app}
-                          film={film}
-                          viewers={viewers}
-                          episodes={[item]}
-                          first={first}
-                          leave={close}
-                        />
-                        {device.television ? (
-                          sendEpisode(film.id, item.season, item.episode)
-                        ) : (
-                          <SuppliedChoice inSheet />
+                        {!viewers.some((p) => p.child) && (
+                          <ConversationButton
+                            account={accountOf(
+                              chooser.person,
+                              app.verifiedPerson,
+                            )}
+                            viewer={chooser.person}
+                            code={item.code}
+                            target={`episode:${film.id}.${item.season}.${item.number}`}
+                            television={device.television}
+                          />
+                        )}
+                        {plays && (
+                          <>
+                            {onTv?.(item, close)}
+                            <EpisodesDownload
+                              app={app}
+                              film={film}
+                              viewers={viewers}
+                              episodes={[item]}
+                              first={first}
+                              leave={close}
+                            />
+                            {device.television ? (
+                              sendEpisode(film.id, item.season, item.episode)
+                            ) : (
+                              <SuppliedChoice inSheet />
+                            )}
+                          </>
                         )}
                       </>
                     )
-                  : undefined
               }
               profiles={profiles}
               viewerProgress={page?.viewerProgress}

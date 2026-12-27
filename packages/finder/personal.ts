@@ -27,6 +27,7 @@ import type { SessionRow } from './session-list.ts'
 import type { SessionView } from './session-view.ts'
 import type { QrPath, SitePath } from './site-pages.ts'
 import type {
+  CommentView,
   FeedItemView,
   BlockView,
   CompanyView,
@@ -118,6 +119,20 @@ export type ShowProgress = {
 }
 
 type Queues = Map<string, ReturnType<typeof editQueue>>
+
+export type EpisodeComment = CommentView & {
+  spoiler?: boolean
+  hearts?: number
+  hearted?: boolean
+}
+
+type Conversation = {
+  watched: boolean
+  admin: boolean
+  total: number
+  more: boolean
+  comments: readonly EpisodeComment[]
+}
 
 /** `queues`: of the clients of one device, which write the same kept edits. */
 export function personalClient(
@@ -475,6 +490,23 @@ export function personalClient(
       )
     },
     /** An item's Curtidas and comments. */
+    async conversation(
+      this: void,
+      target: string,
+      reveal: boolean,
+      page: number,
+    ) {
+      return shaped<Conversation>(
+        await read('conversa', {
+          alvo: target,
+          mostrar: reveal && 'sim',
+          pag: String(page),
+        }),
+        'conversation',
+        (view) =>
+          typeof view.watched === 'boolean' && Array.isArray(view.comments),
+      )
+    },
     async reactions(this: void, target: string) {
       return shaped<ReactionsView>(
         await read('reacoes', { alvo: target }),
