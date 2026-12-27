@@ -93,3 +93,46 @@ export function nextBroadcast<T extends { airsAt: string | null }>(
     remaining: hours ? `${hours} h ${minutes % 60} min` : `${minutes} min`,
   }
 }
+
+export const CALENDAR_WORDS = {
+  kinds: [
+    ['Tudo', undefined],
+    ['Séries', 'serie'],
+    ['Anime', 'anime'],
+  ],
+  followed: 'Acompanho',
+  all: 'Todas',
+  week: {
+    title: 'Semana',
+    previous: 'Semana anterior',
+    next: 'Próxima semana',
+    empty: 'Nenhum episódio nesta semana.',
+  },
+  season: {
+    title: 'Temporada',
+    previous: 'Temporada anterior',
+    next: 'Próxima temporada',
+    empty: 'Nenhum anime nesta temporada.',
+  },
+  note: (zone: string) =>
+    `Horários no seu fuso (${zone}). Para anime, vale a exibição no Japão. A estreia no streaming no Brasil pode ser em outro horário.`,
+} as const
+
+export function airingLabel(
+  item: {
+    season: number | null
+    number: number
+    time: string | null
+    watched: boolean
+  },
+  personal: boolean,
+) {
+  return [
+    item.season !== null && `Temporada ${item.season}`,
+    `Episódio ${item.number}`,
+    item.time ?? 'Horário a confirmar',
+    personal && item.watched && 'Já vi',
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}

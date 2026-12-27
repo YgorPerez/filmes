@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, within } from 'storybook/test'
+import { expect, spyOn, within } from 'storybook/test'
 import { Calendar, ReleaseViews } from '../episode-calendar'
 import { onScreen } from './screen.fixture'
 
@@ -57,11 +57,18 @@ export default {
 type Story = StoryObj<typeof Calendar>
 
 export const Week: Story = {
+  beforeEach: () => {
+    const clock = spyOn(Date, 'now').mockReturnValue(
+      Date.parse('2026-11-19T15:00:00Z'),
+    )
+    return () => clock.mockRestore()
+  },
   play: async ({ canvasElement }) => {
     const screen = within(canvasElement)
     await expect(
       screen.getByRole('link', { name: /Attack on Titan.*13:30/ }),
     ).toHaveAttribute('href', '/serie/tt2560140')
+    await expect(screen.getByRole('timer')).toHaveTextContent('Em 1 h 30 min')
     await expect(screen.getByText(/Horário a confirmar/)).toBeVisible()
     await expect(screen.getAllByRole('link', { name: /^Simkl/ })).toHaveLength(
       2,

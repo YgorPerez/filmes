@@ -6,6 +6,8 @@ import {
 } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import {
+  CALENDAR_WORDS,
+  airingLabel,
   calendarDays,
   calendarKind,
   calendarPeriod,
@@ -71,12 +73,12 @@ export function ReleaseViews({
     >
       <Choice label="Lista" active={!search.vista} search={{ tipo }} />
       <Choice
-        label="Semana"
+        label={CALENDAR_WORDS.week.title}
         active={search.vista === 'semana'}
         search={{ vista: 'semana', data, tipo, todas: search.todas }}
       />
       <Choice
-        label="Temporada"
+        label={CALENDAR_WORDS.season.title}
         active={search.vista === 'temporada'}
         search={{ vista: 'temporada', data, tipo }}
       />
@@ -179,9 +181,7 @@ function Broadcast({
         <span className="min-w-0 break-words">
           <strong className="block text-body-m">{item.title}</strong>
           <span className="text-body-m text-fg-2">
-            {item.season !== null && `Temporada ${item.season} · `}Episódio{' '}
-            {item.number} · {item.time ?? 'Horário a confirmar'}
-            {personal && item.watched && ' · Já vi'}
+            {airingLabel(item, personal)}
           </span>
         </span>
       </AppLink>
@@ -217,6 +217,7 @@ export function Calendar({
   const { view, from, to, items } = page
   const period = calendarPeriod(view, from, to)
   const week = view === 'week'
+  const words = CALENDAR_WORDS[view]
   const here = { ...search, data: from }
   const move = (data: string, label: string) => (
     <AppLink
@@ -237,11 +238,8 @@ export function Calendar({
           {period.label}
         </h2>
         <nav aria-label="Período" className="flex flex-wrap justify-between">
-          {move(
-            period.previous,
-            week ? 'Semana anterior' : 'Temporada anterior',
-          )}
-          {move(period.next, week ? 'Próxima semana' : 'Próxima temporada')}
+          {move(period.previous, words.previous)}
+          {move(period.next, words.next)}
         </nav>
       </header>
       {week && (
@@ -249,25 +247,19 @@ export function Calendar({
           {personal && (
             <nav aria-label="Acompanhamento" className="flex flex-wrap gap-2">
               <Choice
-                label="Acompanho"
+                label={CALENDAR_WORDS.followed}
                 active={!search.todas}
                 search={{ ...here, todas: undefined }}
               />
               <Choice
-                label="Todas"
+                label={CALENDAR_WORDS.all}
                 active={!!search.todas}
                 search={{ ...here, todas: 'sim' }}
               />
             </nav>
           )}
           <nav aria-label="Tipo de série" className="flex flex-wrap gap-2">
-            {(
-              [
-                ['Tudo', undefined],
-                ['Séries', 'serie'],
-                ['Anime', 'anime'],
-              ] as const
-            ).map(([label, tipo]) => (
+            {CALENDAR_WORDS.kinds.map(([label, tipo]) => (
               <Choice
                 key={label}
                 label={label}
@@ -279,16 +271,9 @@ export function Calendar({
         </div>
       )}
       <p className="text-body-m text-fg-2">
-        Horários no seu fuso ({page.timeZone}). Para anime, vale a exibição no
-        Japão. A estreia no streaming no Brasil pode ser em outro horário.
+        {CALENDAR_WORDS.note(page.timeZone)}
       </p>
-      {!items.length && (
-        <p role="status">
-          {week
-            ? 'Nenhum episódio nesta semana.'
-            : 'Nenhum anime nesta temporada.'}
-        </p>
-      )}
+      {!items.length && <p role="status">{words.empty}</p>}
       {items.length > 0 && <Countdown key={releasesHref(here)} items={items} />}
       {calendarDays(items).map(([date, rows]) => (
         <section key={date} aria-label={weekdayDate(date)}>

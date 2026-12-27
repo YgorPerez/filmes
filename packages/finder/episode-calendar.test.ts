@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import {
   calendarRequest,
+  airingLabel,
   calendarKind,
   calendarPeriod,
   nextBroadcast,
@@ -59,4 +60,13 @@ test('the week keeps the anime and series choices from the list', () => {
   assert.equal(calendarKind({ tipo: 'filme,anime' }), 'anime')
   assert.equal(calendarKind({ tipo: 'filme' }), undefined)
   assert.equal(calendarKind({ tipo: 'serie,anime' }), undefined)
+})
+
+test('an unmapped episode with no hour promises neither a season nor a midnight release', () => {
+  const item = { season: null, number: 8, time: null, watched: true }
+  assert.equal(airingLabel(item, false), 'Episódio 8 · Horário a confirmar')
+  assert.equal(
+    airingLabel({ ...item, season: 2, time: '21:30' }, true),
+    'Temporada 2 · Episódio 8 · 21:30 · Já vi',
+  )
 })
