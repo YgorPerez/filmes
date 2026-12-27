@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs'
 import { STORE_ID } from '@filmes/extension/store'
 import { localWorkers } from '../scripts/local-workers'
 import { compactHevcWorker } from './scripts/hevc-worker'
-import { routePreloads } from './scripts/route-preloads'
+import { routePreloads, routeDependencies } from './scripts/route-preloads'
 import { hasSourceMaps, sourceMapFiles } from './scripts/source-maps'
 import { thirdPartyNotices } from './scripts/third-party-notices'
 
@@ -154,6 +154,10 @@ export default defineConfig({
   environments: {
     client: {
       build: {
+        modulePreload: {
+          resolveDependencies: (_, files, { hostType }) =>
+            routeDependencies(files, hostType),
+        },
         rolldownOptions: {
           output: {
             // Rolldown's codeSplitting replaces advancedChunks. Keep the Start

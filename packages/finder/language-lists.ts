@@ -78,9 +78,12 @@ export function audioOrder(
   list: readonly string[],
   original: readonly string[] = [],
 ) {
-  const codes = list.flatMap((code) =>
-    code === 'original' ? original.filter(namesLanguage) : [code],
-  )
+  // The Cast receiver still runs on Chromium 68, before Array.flatMap.
+  const codes: string[] = []
+  for (const code of list) {
+    if (code === 'original') codes.push(...original.filter(namesLanguage))
+    else codes.push(code)
+  }
   return codes.filter(
     (code, index) =>
       codes.findIndex((other) => sameLanguage(other, code)) === index,

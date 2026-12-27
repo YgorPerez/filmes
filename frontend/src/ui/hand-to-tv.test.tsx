@@ -25,7 +25,10 @@ class Socket {
   constructor() {
     sockets.push(this)
   }
-  send() {}
+  sent: object[] = []
+  send(data: string) {
+    this.sent.push(JSON.parse(data) as object)
+  }
   close() {}
   says(frame: object) {
     act(() => this.onmessage?.({ data: JSON.stringify(frame) }))
@@ -67,4 +70,42 @@ it('offers the guide only once no TV is known to be open, and Ver na TV only wit
   expect(result.current.offered).toBe('tv')
   act(() => close?.())
   expect(result.current.offered).toBeUndefined()
+})
+
+it('hands the current position only to the selected Finder TV even with a namesake', async () => {
+  const accepted = vi.fn<() => void>()
+  const { result } = renderHook(() =>
+    useHandToTv({
+      player,
+      film: 'tt9000101',
+      tv: { viewer: { household: 'casa-do-bruno', person: 'bruno' }, accepted },
+      tell: () => undefined,
+    }),
+  )
+  act(() => void result.current.look())
+  await waitFor(() => expect(sockets).toHaveLength(1))
+  const socket = sockets[0]!
+  const tvs = [
+    { id: 'aabbccdd', name: 'Sala' },
+    { id: 'eeff0011', name: 'Sala' },
+  ]
+  socket.says({ type: 'tvs', tvs, cast: true })
+  expect(result.current.tvs).toEqual(tvs)
+  await act(async () => result.current.start(() => undefined, 'eeff0011'))
+  expect(socket.sent).toEqual([{ type: 'control', id: 'eeff0011' }])
+  socket.says({
+    type: 'connected',
+    tv: 'eeff0011',
+    name: 'Sala',
+    accepts: ['place'],
+  })
+  socket.says({ type: 'idle' })
+  expect(socket.sent.at(-1)).toEqual({
+    type: 'title',
+    film: 'tt9000101',
+    position: 754_000,
+  })
+  expect(accepted).not.toHaveBeenCalled()
+  socket.says({ type: 'title', answer: 'opening' })
+  expect(accepted).toHaveBeenCalledOnce()
 })
