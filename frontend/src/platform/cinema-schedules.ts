@@ -391,30 +391,33 @@ export async function cinemaSchedules() {
 
 // Always re-resolve from the public listings. A caller cannot supply a URL
 // or the expected details against which the page is verified.
+function confirmedShowtime(schedules: CinemaSchedule[], id: string) {
+  const matches = schedules
+    .flatMap((s) => s.showtimes)
+    .filter((s) => showtimeKey(s) === id)
+  const [item] = matches
+  if (
+    matches.length !== 1 ||
+    !item?.canCheckSeats ||
+    !item.checkout ||
+    (item.cinema.id === 'guarulhos' &&
+      partner.exec(item.checkout)?.[1] !== item.id)
+  )
+    throw new ListingFailure('unconfirmed showtime')
+  return item
+}
+
 async function freshSeatMap(
   id: string,
   source: () => ReturnType<typeof listings>,
   signal: AbortSignal,
 ): Promise<SeatMap | null> {
-  const replay = offline && process.env.E2E_CINEMA_REFRESH
-  if (replay) return recordedMaps(replay).get(id) ?? null
   if (!cinemark || !/^(guarulhos|mooca):/.test(id) || id.length > 64)
     return null
   try {
     const { schedules, today } = await source()
     signal.throwIfAborted()
-    const matches = schedules
-      .flatMap((s) => s.showtimes)
-      .filter((s) => showtimeKey(s) === id)
-    const [item] = matches
-    if (
-      matches.length !== 1 ||
-      !item?.canCheckSeats ||
-      !item.checkout ||
-      (item.cinema.id === 'guarulhos' &&
-        partner.exec(item.checkout)?.[1] !== item.id)
-    )
-      throw new ListingFailure('unconfirmed showtime')
+    const item = confirmedShowtime(schedules, id)
     const { title, day, time, room, features } = item
     const map = await cinemark(
       {
@@ -438,6 +441,11 @@ async function freshSeatMap(
 }
 
 export async function freshSeatMaps(ids: string[]) {
+  const replay = offline && process.env.E2E_CINEMA_REFRESH
+  if (replay) {
+    const maps = recordedMaps(replay)
+    return compareSeatMaps(ids, async (id) => maps.get(id) ?? null)
+  }
   let source: ReturnType<typeof listings> | undefined
   const resolveListings = () => (source ??= listings())
   return compareSeatMaps(ids, (id, signal) =>
