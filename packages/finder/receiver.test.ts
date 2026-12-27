@@ -296,6 +296,16 @@ void test('another language is chosen among the ones the player reports (#4026)'
   })
 })
 
+void test('a report that crosses a command leaves it good, once (#4138)', () => {
+  const it = playing()
+  const pause = it.over({ type: 'pause' })
+  const play = it.over({ type: 'play' })
+  assert.deepEqual(it.receive(pause), { say: [], act: { do: 'pause' } })
+  // One command spends them all.
+  assert.deepEqual(it.receive(pause), { say: [] })
+  assert.deepEqual(it.receive(play), { say: [] })
+})
+
 void test('it reports the title, and the episode it went on to as another', () => {
   const first = {
     film: 'tt9050701',

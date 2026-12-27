@@ -129,6 +129,26 @@ class LivePlayerTest {
         assertEquals("tt9000102", ready.accept(fresh))
         assertNull(ready.accept(fresh))
     }
+    @Test fun aReportThatCrossesACommandLeavesItGoodOnce() {
+        val media = androidx.media3.exoplayer.ExoPlayer.Builder(org.robolectric.RuntimeEnvironment.getApplication()).build()
+        var now = 0L
+        val player = LivePlayer(media, "tt9000102", 1) { now }
+        val first = player.state()
+        now += 2500
+        val second = player.state()
+        assertTrue(player.consume(first))
+        // One command spends them all.
+        assertFalse(player.consume(first))
+        assertFalse(player.consume(second))
+        val late = player.state()
+        now += 9000
+        val fresh = player.state()
+        now += 1000
+        assertFalse(player.consume(late))
+        assertTrue(player.consume(fresh))
+        media.release()
+    }
+
     @Test fun reportsThePlayerAfterSeekAndIgnoresRepeatedOrLateCommands() {
         val media = androidx.media3.exoplayer.ExoPlayer.Builder(org.robolectric.RuntimeEnvironment.getApplication()).build()
         media.setMediaSource(androidx.media3.exoplayer.source.SilenceMediaSource(60_000_000))
