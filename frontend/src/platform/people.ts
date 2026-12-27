@@ -2157,6 +2157,20 @@ export const serveChoiceSettings = async (request: ChoiceSettingsCommand) => {
   return choiceSettingsAction(request, owner, appEngine(), origin)
 }
 
+/** The Aparência da legenda of the form, a JSON of its fields, which the
+ * engine checks; anything else in its place is no look, and the engine refuses
+ * the save. */
+function lookSent(look: string | undefined): object {
+  if (look === undefined) return {}
+  try {
+    const sent: unknown = JSON.parse(look)
+    if (typeof sent === 'object' && sent !== null) return sent
+  } catch {
+    // Not the page's own form: said to her as an invalid choice.
+  }
+  return { subtitleColor: '' }
+}
+
 /** The profile Reprodução's form sends: every field of the page. The theme
  * is not one of them, and the engine keeps hers. */
 function playbackChoices(data: AudioProfileInput) {
@@ -2167,15 +2181,12 @@ function playbackChoices(data: AudioProfileInput) {
     maxResolution,
     subtitlesOnlyWhenAudioDiffers,
     subtitleAutosync,
-    subtitleBackground,
+    look,
     ...choices
   } = data
   return {
+    ...lookSent(look),
     ...choices,
-    // The box's opacity is a number; a form without it keeps hers.
-    ...(subtitleBackground !== undefined && {
-      subtitleBackground: Number(subtitleBackground),
-    }),
     autoplay: autoplay === 'sim',
     autoSkip: autoSkip === 'sim',
     maxResolution:

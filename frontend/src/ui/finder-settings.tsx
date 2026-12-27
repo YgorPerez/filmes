@@ -11,6 +11,7 @@ import {
   saveMaxQuality,
   type PlaybackPreferences,
 } from '@filmes/finder/settings'
+import { appearanceOf, presetOf } from '@filmes/finder/subtitle-appearance'
 import { AUDIO_PROFILE_PATH } from '#/content/paths'
 import { householdPath } from '#/content/session-request'
 import { AppLink } from '#/ui/outside-shell'
@@ -117,6 +118,10 @@ function PlaybackChoices({ playback }: { playback: PlaybackPreferences }) {
           value={optionLabel(options, playback[field] ?? 'system')}
         />
       ))}
+      <Row
+        title="Aparência da legenda"
+        value={presetOf(appearanceOf(playback))?.label ?? 'Personalizada'}
+      />
       {PLAYBACK_SWITCHES.map(([field, title]) => (
         <Row
           key={field}

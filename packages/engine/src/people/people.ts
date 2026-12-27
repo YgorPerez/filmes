@@ -51,6 +51,7 @@ import {
 import {
   factId,
   isIsoDate,
+  pyFloat,
   pyInt,
   casefold,
   personSlug,
@@ -95,6 +96,7 @@ import {
 } from './trakt-edits.ts'
 import {
   checkPlaybackProfile,
+  savedLook,
   DEFAULT_AUDIO_PROFILE,
   type PlaybackProfile,
 } from './audio-profile.ts'
@@ -587,11 +589,14 @@ const AUDIO_PROFILE_KEYS = [
   ['auto_skip', 'autoSkip'],
   ['max_resolution', 'maxResolution'],
   ['subtitles_only_when_audio_differs', 'subtitlesOnlyWhenAudioDiffers'],
-  ['subtitle_size', 'subtitleSize'],
-  ['subtitle_style', 'subtitleStyle'],
+  ['subtitle_scale', 'subtitleScale'],
+  ['subtitle_color', 'subtitleColor'],
   ['subtitle_autosync', 'subtitleAutosync'],
   ['subtitle_edge', 'subtitleEdge'],
+  ['subtitle_edge_width', 'subtitleEdgeWidth'],
+  ['subtitle_edge_color', 'subtitleEdgeColor'],
   ['subtitle_background', 'subtitleBackground'],
+  ['subtitle_background_color', 'subtitleBackgroundColor'],
   ['subtitle_font', 'subtitleFont'],
   ['subtitle_position', 'subtitlePosition'],
 ] as const satisfies ReadonlyArray<readonly [string, keyof PlaybackProfile]>
@@ -610,7 +615,11 @@ const decodeAudioProfile = (
   if (value === undefined || value === null) return Effect.succeed({})
   if (!isMapping(value))
     return Effect.fail(invalid(`${file}: audio_profile: informe um mapa`))
-  const raw: Record<string, unknown> = { ...DEFAULT_AUDIO_PROFILE }
+  const raw: Record<string, unknown> = {
+    ...DEFAULT_AUDIO_PROFILE,
+    // The two fields of a look saved before #3944.
+    ...savedLook(value.get('subtitle_size'), value.get('subtitle_style')),
+  }
   for (const [key, field] of AUDIO_PROFILE_KEYS)
     if (value.has(key)) raw[field] = yamlToJson(value.get(key) ?? null)
   const profile = checkPlaybackProfile(raw)
@@ -621,6 +630,9 @@ const decodeAudioProfile = (
   )
 }
 
+const yamlNumber = (value: number) =>
+  Number.isInteger(value) ? pyInt(value) : pyFloat(value)
+
 const encodeAudioProfile = (
   front: Map<string, YamlValue>,
   profile = DEFAULT_AUDIO_PROFILE,
@@ -629,7 +641,7 @@ const encodeAudioProfile = (
   for (const [key, field] of profileOverrides(profile)) {
     const value = profile[field]
     if (value === undefined) continue
-    values.set(key, typeof value === 'number' ? pyInt(value) : value)
+    values.set(key, typeof value === 'number' ? yamlNumber(value) : value)
   }
   if (values.size) front.set('audio_profile', values)
 }

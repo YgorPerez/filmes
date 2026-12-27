@@ -70,8 +70,8 @@ test('Legenda › Aparência changes the cue at once over the paused picture and
   const personal = await canvas()
   const { video, cue } = await playWithCue(page, 'tt9000601')
   await video.evaluate((v: HTMLVideoElement) => v.pause())
-  // Padrão: white, outlined, no box.
-  await expect(cue).toHaveCSS('color', 'rgb(255, 255, 255)')
+  // Padrão: orange yellow, outlined, no box.
+  await expect(cue).toHaveCSS('color', 'rgb(255, 181, 46)')
   // Transparent, however the browser writes `color-mix` at 0%.
   await expect(cue).toHaveCSS(
     'background-color',
@@ -104,11 +104,12 @@ test('Legenda › Aparência changes the cue at once over the paused picture and
       return profile
     })
     .toMatchObject({
-      subtitleStyle: 'yellow',
+      subtitleColor: '#4DD0E1',
       subtitleEdge: 'shadow',
-      subtitleSize: 'x-large',
+      subtitleScale: 150,
       subtitleBackground: 100,
-      subtitlePosition: 'top',
+      subtitleBackgroundColor: '#0D2B52',
+      subtitlePosition: '80%',
     })
   await page.goBack()
   await expect(page).toHaveURL(/\/voce$/)
@@ -133,6 +134,8 @@ async function verifySignPlacement(
   const sign = page.getByText('Estação central', { exact: true })
   await expect(sign).toBeVisible()
   const anchor = await top(sign)
+  // The height is one of Personalizar's sliders, open with a look of her own.
+  await panel.locator('summary').click()
   const height = panel.getByRole('slider', { name: /Altura da legenda/ })
   await height.fill('45')
   await expect.poll(() => heightPercent(cue)).toBeCloseTo(45, 1)
@@ -156,17 +159,29 @@ async function customize(page: Page, panel: Locator, cue: Locator) {
   const size = () =>
     cue.evaluate((e) => parseFloat(getComputedStyle(e).fontSize))
   const before = await size()
-  await panel.getByRole('radio', { name: 'Muito grande' }).click()
+  // The keyboard moves a slider, and the slider says where it is.
+  const letters = panel.getByRole('slider', { name: 'Tamanho' })
+  await letters.press('ArrowRight')
+  await expect(letters).toHaveAttribute('aria-valuetext', '102,5%')
+  await letters.fill('150')
   await expect.poll(size).toBeCloseTo(before * 1.5, 0)
-  await panel.getByRole('radio', { name: 'Sólido' }).click()
-  // Opaque black, however the browser writes `color-mix` at 100%.
+  await panel.getByRole('slider', { name: 'Opacidade do fundo' }).fill('100')
+  await panel
+    .getByRole('group', { name: 'Cor do fundo' })
+    .getByRole('radio', { name: 'Azul-escura' })
+    .click()
+  // Opaque, however the browser writes `color-mix` at 100%.
   await expect(cue).toHaveCSS(
     'background-color',
-    /^(rgb\(0, 0, 0\)|color\(srgb 0 0 0\))$/,
+    /^(rgb\(13, 43, 82\)|color\(srgb 0\.05\d* 0\.16\d* 0\.32\d*\))$/,
   )
+  await panel.getByLabel('Cor do texto, Outra cor').fill('#ff5252')
+  await expect(cue).toHaveCSS('color', 'rgb(255, 82, 82)')
+  await panel.getByRole('radio', { name: 'Ciano' }).click()
+  await expect(cue).toHaveCSS('color', 'rgb(77, 208, 225)')
   await panel.getByRole('radio', { name: 'Com serifa' }).click()
   await expect(cue).toHaveCSS('font-family', /Georgia/)
-  await panel.getByRole('radio', { name: 'No alto' }).click()
+  await panel.getByRole('slider', { name: 'Altura da legenda' }).fill('80')
   const frame = page.locator('[data-player]')
   const middle = await frame.evaluate((e) => {
     const box = e.getBoundingClientRect()

@@ -34,7 +34,7 @@ const ANA: Extract<AccountPage, { playback: unknown }> = {
     maxResolution: 1080,
     subtitlesOnlyWhenAudioDiffers: true,
     subtitleSize: 'medium',
-    subtitleStyle: 'white',
+    subtitleStyle: 'yellow',
     subtitleAutosync: true,
     subtitleEdge: 'outline',
     subtitleBackground: 0,
@@ -194,13 +194,13 @@ const customized = (television: boolean) => {
       await reproducao.play(play)
       await userEvent.click(canvas.getByText('Personalizar'))
       const medium = Number.parseFloat(line().fontSize)
-      await userEvent.click(choice('Tamanho, Muito grande'))
+      await userEvent.click(choice('Tamanho, 150%'))
       expect('a larger line', Number.parseFloat(line().fontSize) > medium * 1.4)
       await userEvent.click(choice('Cor do texto, Amarela'))
       expect('a yellow line', line().color === YELLOW)
       const picture = customize()!.querySelector('[role=img]')!
       const { top } = picture.getBoundingClientRect()
-      const last = choice('Posição, No alto')
+      const last = choice('Cor da borda, Branca')
       last.scrollIntoView({ block: 'end' })
       expect(
         'the preview in place',

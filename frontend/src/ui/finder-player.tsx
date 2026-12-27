@@ -259,18 +259,17 @@ function styledRenderer(
 
 const scriptHeights = new WeakMap<object, number>()
 
-/** The Aparência da legenda over the file's first style; Padrão gives the
- * file its own styles back. */
+/** The Aparência da legenda over the file's first style (#3944). */
 async function restyle(
   renderer: NonNullable<Renderer>,
   appearance: SubtitleAppearance,
 ) {
   try {
     const [style] = await renderer.renderer.getStyles()
-    const look =
-      style && assStyle(appearance, style, scriptHeights.get(renderer))
-    if (look) await renderer.renderer.styleOverride(look)
-    else await renderer.renderer.disableStyleOverride()
+    if (style)
+      await renderer.renderer.styleOverride(
+        assStyle(appearance, style, scriptHeights.get(renderer)),
+      )
   } catch {
     // A renderer gone or failing keeps the file's look: the film plays on.
   }

@@ -1,4 +1,5 @@
 import * as names from '../python-names.ts'
+import { readFileSync } from 'node:fs'
 import { Effect } from 'effect'
 import { describe, expect, test } from 'vite-plus/test'
 import {
@@ -89,6 +90,41 @@ import {
 } from '../recommendation/support.ts'
 import { zipOf } from '../imports/zip.ts'
 import { AUTHOR, signUp } from '../data/accounts.ts'
+
+type Fields = Record<string, unknown>
+/** The table every player follows (#3944). */
+const LOOK = JSON.parse(
+  readFileSync(
+    new URL('../../../finder/subtitle-look-golden.json', import.meta.url),
+    'utf8',
+  ),
+) as {
+  standard: Fields
+  saved: { kept: Fields; look: Fields }[]
+  before: { look: Fields; size: string; style: string }[]
+  written: { name: string; look: Fields; write: Fields; after: Fields }[]
+}
+
+const lookKept = async (fixture: Fixture): Promise<Fields> => ({
+  ...(await fixture.ok(audioProfile({ person: 'iara' }))).profile,
+})
+
+/** Her file with these lines of `audio_profile:`. */
+const keepProfile = (fixture: Fixture, lines: readonly string[]) => {
+  const path = doc('people', 'iara.md')
+  fixture.docs.write(
+    path,
+    fixture.docs
+      .read(path)
+      .replace(
+        'imports: []\n',
+        `imports: []\n${lines.length ? `audio_profile:\n${lines.join('\n')}\n` : ''}`,
+      ),
+  )
+}
+
+const snake = (field: string) =>
+  field.replace(/[A-Z]/gu, (letter) => `_${letter.toLowerCase()}`)
 
 describe('actions', () => {
   const FAROL = 'tt9000101'
@@ -762,6 +798,7 @@ Amiga da faculdade.
         (await fixture.ok(audioProfile({ person: 'ana' }))).profile,
       ).toEqual({
         ...DEFAULT_AUDIO_PROFILE,
+        subtitleScale: 125,
         subtitleSize: 'large',
       })
     })
@@ -1521,8 +1558,10 @@ describe('taste', () => {
       fallbackAudioLanguage: 'pt-BR',
       subtitleLanguage: 'es',
       subtitlesOnlyWhenAudioDiffers: false,
+      subtitleScale: 125,
       subtitleSize: 'large' as const,
-      subtitleStyle: 'yellow' as const,
+      subtitleColor: '#4DD0E1' as const,
+      subtitleStyle: 'cyan' as const,
       subtitleAutosync: false,
     }
     await fixture.ok(audioProfileSet({ person: 'iara', profile }))
@@ -1537,8 +1576,8 @@ describe('taste', () => {
       fallback_audio_language: 'pt-BR',
       subtitle_language: 'es',
       subtitles_only_when_audio_differs: false,
-      subtitle_size: 'large',
-      subtitle_style: 'yellow',
+      subtitle_scale: 125,
+      subtitle_color: '#4DD0E1',
       subtitle_autosync: false,
     })
   })
@@ -1602,13 +1641,17 @@ describe('taste', () => {
 
   test('Perfil de reprodução: saving the same profile writes nothing, and the default leaves the file clean', async () => {
     const fixture = useFixture()
-    const profile = { ...DEFAULT_AUDIO_PROFILE, subtitleSize: 'large' }
+    const profile = {
+      ...DEFAULT_AUDIO_PROFILE,
+      subtitleScale: 87.5,
+      subtitleSize: 'small',
+    }
 
     expect(
       (await fixture.ok(audioProfileSet({ person: 'iara', profile }))).new,
     ).toBe(true)
     expect(plain(frontmatter(fixture, 'iara').audio_profile)).toEqual({
-      subtitle_size: 'large',
+      subtitle_scale: 87.5,
     })
     expect(
       (await fixture.ok(audioProfileSet({ person: 'iara', profile }))).new,
@@ -1620,61 +1663,165 @@ describe('taste', () => {
     expect(frontmatter(fixture, 'iara').audio_profile).toBeUndefined()
   })
 
-  test('Aparência da legenda: Padrão is white, medium, outlined and boxless; an older client keeps what she chose', async () => {
+  test('Aparência da legenda: Padrão is orange yellow, outlined in black and boxless; every field is kept', async () => {
     const fixture = useFixture()
-    expect(DEFAULT_AUDIO_PROFILE).toMatchObject({
+    expect(DEFAULT_AUDIO_PROFILE).toMatchObject(LOOK.standard)
+    const appearance = {
+      subtitleScale: 112.5,
+      subtitleColor: '#ff5252',
+      subtitleEdge: 'outline',
+      subtitleEdgeWidth: 180,
+      subtitleEdgeColor: '#0D2B52',
+      subtitleBackground: 33,
+      subtitleBackgroundColor: '#FFFFFF',
+      subtitleFont: 'serif',
+      subtitlePosition: '41%',
+    }
+    await fixture.ok(subtitleAppearanceSet({ person: 'iara', appearance }))
+    expect(plain(frontmatter(fixture, 'iara').audio_profile)).toEqual({
+      subtitle_scale: 112.5,
+      subtitle_color: '#FF5252',
+      subtitle_edge_width: 180,
+      subtitle_edge_color: '#0D2B52',
+      subtitle_background: 33,
+      subtitle_background_color: '#FFFFFF',
+      subtitle_font: 'serif',
+      subtitle_position: '41%',
+    })
+    expect(await lookKept(fixture)).toMatchObject({
+      ...appearance,
+      subtitleColor: '#FF5252',
+    })
+  })
+
+  test('a look saved before the sliders reads the same, white is the new default, and the next save writes today’s fields', async () => {
+    for (const { kept, look } of LOOK.saved) {
+      const fixture = useFixture()
+      keepProfile(
+        fixture,
+        Object.entries(kept)
+          // The file never held the default of then.
+          .filter(([, value]) => value !== 'white' && value !== 'medium')
+          .map(([field, value]) => `  ${snake(field)}: ${value}`),
+      )
+      expect(await lookKept(fixture)).toMatchObject({
+        ...LOOK.standard,
+        ...look,
+      })
+      await fixture.ok(
+        subtitleAppearanceSet({
+          person: 'iara',
+          appearance: { subtitleEdgeWidth: 200 },
+        }),
+      )
+      const saved = plain(frontmatter(fixture, 'iara').audio_profile)
+      expect(saved).toMatchObject({ subtitle_edge_width: 200 })
+      expect(saved).not.toHaveProperty('subtitle_size')
+      expect(saved).not.toHaveProperty('subtitle_style')
+      expect(await lookKept(fixture)).toMatchObject({
+        ...LOOK.standard,
+        ...look,
+        subtitleEdgeWidth: 200,
+      })
+    }
+  })
+
+  test('an app from before reads the nearest size and colour it knows', async () => {
+    const fixture = useFixture()
+    for (const { look, size, style } of LOOK.before) {
+      await fixture.ok(
+        subtitleAppearanceSet({
+          person: 'iara',
+          appearance: { ...LOOK.standard, ...look },
+        }),
+      )
+      expect(await lookKept(fixture)).toMatchObject({
+        subtitleSize: size,
+        subtitleStyle: style,
+      })
+    }
+  })
+
+  test.each(LOOK.written)(
+    'an app from before writes: $name',
+    async ({ look, write, after }) => {
+      const kept = { ...LOOK.standard, ...look }
+      const expected = { ...LOOK.standard, ...after }
+      const known = [
+        'subtitleSize',
+        'subtitleStyle',
+        'subtitleEdge',
+        'subtitleBackground',
+        'subtitleFont',
+        'subtitlePosition',
+      ] as const
+      // Its player sends the six fields of then, and its Reprodução the whole
+      // profile it read, with what it does not know.
+      for (const whole of [false, true]) {
+        const fixture = useFixture()
+        await fixture.ok(
+          subtitleAppearanceSet({ person: 'iara', appearance: kept }),
+        )
+        const read = await lookKept(fixture)
+        const sent = { ...read, ...write }
+        await fixture.ok(
+          whole
+            ? audioProfileSet({ person: 'iara', profile: sent })
+            : subtitleAppearanceSet({
+                person: 'iara',
+                appearance: Object.fromEntries(
+                  known.map((field) => [field, sent[field]]),
+                ),
+              }),
+        )
+        expect(await lookKept(fixture)).toMatchObject(expected)
+      }
+    },
+  )
+
+  test('a profile an app read before the new default does not bring white back when it saves', async () => {
+    const fixture = useFixture()
+    const before = {
+      preferredAudioLanguage: 'original',
+      fallbackAudioLanguage: 'en',
+      subtitleLanguage: 'es',
+      subtitlesOnlyWhenAudioDiffers: true,
       subtitleSize: 'medium',
       subtitleStyle: 'white',
       subtitleEdge: 'outline',
       subtitleBackground: 0,
       subtitleFont: 'sans',
       subtitlePosition: 'bottom',
-    })
-    const appearance = {
-      subtitleSize: 'x-large',
-      subtitleStyle: 'yellow',
-      subtitleEdge: 'raised',
-      subtitleBackground: 75,
-      subtitleFont: 'serif',
-      subtitlePosition: 'top',
-    } as const
-    await fixture.ok(
-      audioProfileSet({
-        person: 'iara',
-        profile: { ...DEFAULT_AUDIO_PROFILE, ...appearance },
-      }),
-    )
-    expect(plain(frontmatter(fixture, 'iara').audio_profile)).toEqual({
-      subtitle_size: 'x-large',
-      subtitle_style: 'yellow',
-      subtitle_edge: 'raised',
-      subtitle_background: 75,
-      subtitle_font: 'serif',
-      subtitle_position: 'top',
-    })
-    // The TV of before sends the profile without the new fields.
-    const {
-      subtitleEdge: _edge,
-      subtitleBackground: _box,
-      subtitleFont: _font,
-      subtitlePosition: _position,
-      ...older
-    } = DEFAULT_AUDIO_PROFILE
-    await fixture.ok(
-      audioProfileSet({
-        person: 'iara',
-        profile: { ...older, subtitleLanguage: 'es' },
-      }),
-    )
-    expect(
-      (await fixture.ok(audioProfile({ person: 'iara' }))).profile,
-    ).toMatchObject({
+    }
+    await fixture.ok(audioProfileSet({ person: 'iara', profile: before }))
+    expect(await lookKept(fixture)).toMatchObject({
+      ...LOOK.standard,
       subtitleLanguage: 'es',
-      subtitleEdge: 'raised',
-      subtitleBackground: 75,
-      subtitleFont: 'serif',
-      subtitlePosition: 'top',
     })
+  })
+
+  test('a look out of its range or with no real colour is refused', async () => {
+    const fixture = useFixture()
+    for (const [field, value, says] of [
+      ['subtitleScale', 201, 'tamanho da legenda'],
+      ['subtitleScale', '100', 'tamanho da legenda'],
+      ['subtitleEdgeWidth', 0, 'espessura do contorno'],
+      ['subtitleBackground', 101, 'fundo da legenda'],
+      ['subtitleBackground', 12.5, 'fundo da legenda'],
+      ['subtitleColor', 'red', 'cor da legenda'],
+      ['subtitleEdgeColor', '#FFF', 'cor da legenda'],
+      ['subtitleBackgroundColor', '#0000000', 'cor da legenda'],
+      ['subtitlePosition', '4%', 'altura da legenda'],
+    ] as const) {
+      const odd = await fixture.run(
+        subtitleAppearanceSet({
+          person: 'iara',
+          appearance: { [field]: value },
+        }),
+      )
+      expect(odd.exitCode).toBe(2)
+      expect(JSON.stringify(odd.output)).toContain(says)
+    }
   })
 
   test('theme belongs to a Pessoa, survives an older client and can follow the system again', async () => {
@@ -1729,7 +1876,7 @@ describe('taste', () => {
     const saved = await fixture.ok(
       subtitleAppearanceSet({
         person: 'iara',
-        appearance: { subtitleStyle: 'yellow', subtitleEdge: 'shadow' },
+        appearance: { subtitleColor: '#FFEB3B', subtitleEdge: 'shadow' },
       }),
     )
     expect(saved.new).toBe(true)
@@ -1738,17 +1885,9 @@ describe('taste', () => {
     ).toEqual({
       ...DEFAULT_AUDIO_PROFILE,
       subtitleLanguage: 'es',
-      subtitleStyle: 'yellow',
+      subtitleColor: '#FFEB3B',
       subtitleEdge: 'shadow',
     })
-    const odd = await fixture.run(
-      subtitleAppearanceSet({
-        person: 'iara',
-        appearance: { subtitleBackground: 33 },
-      }),
-    )
-    expect(odd.exitCode).toBe(2)
-    expect(JSON.stringify(odd.output)).toContain('fundo da legenda')
     const language = await fixture.run(
       subtitleAppearanceSet({
         person: 'iara',

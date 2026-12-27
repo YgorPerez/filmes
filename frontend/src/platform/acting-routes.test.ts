@@ -165,13 +165,13 @@ test('what the player keeps is of the profile in use', async () => {
   const { serveTv } = await import('./households')
   const save = (body: object) =>
     route(() => serveTv(post(body), 'aparencia')).then(said)
-  const appearance = { subtitleStyle: 'yellow', subtitleBackground: 75 }
-  const yellow = (person: string) =>
-    fixture.docs.read(`people/${person}.md`).includes('yellow')
+  const appearance = { subtitleColor: '#4DD0E1', subtitleBackground: 75 }
+  const cyan = (person: string) =>
+    fixture.docs.read(`people/${person}.md`).includes('#4DD0E1')
   expect((await save({ appearance, person: 'vera' })).status).not.toBe(200)
   expect(await save({ appearance })).toEqual({ status: 200, error: undefined })
-  expect(yellow('iara')).toBe(true)
-  expect(yellow('vera')).toBe(false)
+  expect(cyan('iara')).toBe(true)
+  expect(cyan('vera')).toBe(false)
 })
 
 test("of a Casa's own addresses, what outlives the profile is closed", async () => {

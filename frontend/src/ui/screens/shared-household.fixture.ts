@@ -1,4 +1,5 @@
-import type { PlaybackProfile } from '@filmes/engine'
+import { PADRAO } from '@filmes/finder/subtitle-appearance'
+import type { PlaybackProfile, SubtitleAppearance } from '@filmes/engine'
 import { exploreChrome } from '@filmes/finder/explore-chrome'
 import { discoveryGroups } from '@filmes/finder/filter-groups'
 import { gallerySearch } from '@filmes/finder/filter-query'
@@ -21,12 +22,9 @@ export const PLAYBACK_PROFILE: PlaybackProfile = {
   maxResolution: 1080,
   subtitlesOnlyWhenAudioDiffers: true,
   subtitleSize: 'medium',
-  subtitleStyle: 'white',
+  subtitleStyle: 'yellow',
   subtitleAutosync: true,
-  subtitleEdge: 'outline',
-  subtitleBackground: 0,
-  subtitleFont: 'sans',
-  subtitlePosition: 'bottom',
+  ...(PADRAO as SubtitleAppearance),
 }
 
 const profile = (person: string, name: string, color: number) => ({

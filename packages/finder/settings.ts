@@ -1,5 +1,5 @@
 import type { ThemePreference } from './viewer-theme'
-import { COLOR_OPTIONS, SIZE_OPTIONS } from './subtitle-appearance.ts'
+import type { KeptAppearance } from './subtitle-appearance.ts'
 import { EDIT_PROFILE } from './you-words.ts'
 
 /** Shared scopes for the web, phone and TV. */
@@ -55,14 +55,8 @@ export type PlaybackPreferences = {
   autoSkip: boolean
   maxResolution: number
   subtitlesOnlyWhenAudioDiffers: boolean
-  subtitleSize: string
-  subtitleStyle: string
   subtitleAutosync: boolean
-  subtitleEdge: string
-  subtitleBackground: number
-  subtitleFont: string
-  subtitlePosition: string
-}
+} & KeptAppearance
 
 /** Editar perfil on the site (#2961): her Avatar, her PIN and the theme, or
  * those of a Pessoa she keeps. Here, and not in the site's `paths.ts`,
@@ -104,10 +98,6 @@ export const PREFERRED_AUDIO: Options = [
   ...LANGUAGES,
 ]
 
-export const SUBTITLE_SIZES: Options = SIZE_OPTIONS
-
-export const SUBTITLE_STYLES: Options = COLOR_OPTIONS
-
 export const THEME_OPTIONS: Options = [
   ['system', 'Seguir o aparelho'],
   ['light', 'Claro'],
@@ -138,8 +128,6 @@ export const PLAYBACK_CHOICES = [
   ],
   ['fallbackAudioLanguage', PLAYBACK_LABELS.fallbackAudioLanguage, LANGUAGES],
   ['subtitleLanguage', PLAYBACK_LABELS.subtitleLanguage, LANGUAGES],
-  ['subtitleSize', 'Tamanho da legenda', SUBTITLE_SIZES],
-  ['subtitleStyle', 'Cor da legenda', SUBTITLE_STYLES],
 ] as const
 
 export const PLAYBACK_SWITCHES = [

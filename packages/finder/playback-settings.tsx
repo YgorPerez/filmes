@@ -4,6 +4,7 @@ import { type ReactNode, useState } from 'react'
 import { View } from 'react-native'
 import { CaptionLook } from './caption-look'
 import { SectionTitle } from './page-parts'
+import { appearanceOf } from './subtitle-appearance'
 import {
   PLAYBACK_LABELS,
   LANGUAGES,
@@ -52,7 +53,12 @@ export function PlaybackSettings({
     setPlayback(saved)
   }
   const update: Update = (patch) => {
-    const profile = { ...playback, ...patch }
+    // The names an app from before reads would undo what a slider set (#3944).
+    const {
+      subtitleSize: _size,
+      subtitleStyle: _style,
+      ...profile
+    } = { ...playback, ...patch }
     setPlayback(profile)
     save({ action: 'playback', person, profile })
   }
@@ -108,7 +114,11 @@ export function PlaybackSettings({
         />
       </Group>
       <Group title="Aparência da legenda">
-        <CaptionLook look={playback} television={television} update={update} />
+        <CaptionLook
+          look={appearanceOf(playback)}
+          television={television}
+          update={update}
+        />
       </Group>
       <Group title="Vídeo">
         <ChoiceField

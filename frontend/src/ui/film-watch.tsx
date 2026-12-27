@@ -247,17 +247,25 @@ function OpenedPlayer({
   )
 }
 
-/** Saves each Aparência da legenda Legenda picks, in the order picked. */
+/** Saves the Aparência da legenda Legenda picks, one save at a time. While one
+ * is on its way, a slider moves on: only the last look waits for its turn. */
 function useAppearanceSave(props: FilmPlayerProps) {
   const [unsaved, setUnsaved] = useState(false)
   const saving = useRef<Promise<void>>(undefined)
   const latest = useRef(props)
+  const waiting = useRef<object>(undefined)
   useEffect(() => {
     latest.current = props
   })
   const save = useCallback((appearance: object) => {
     const target = latest.current
+    waiting.current = appearance
     saving.current = (saving.current ?? Promise.resolve()).then(async () => {
+      if (
+        waiting.current !== appearance &&
+        target.person === latest.current.person
+      )
+        return
       const ok = await saveSubtitleAppearance(target, appearance)
       if (target.person === latest.current.person) setUnsaved(!ok)
     })

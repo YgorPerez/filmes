@@ -10,7 +10,10 @@ import {
 import { useState } from 'react'
 import { afterEach, expect, it, vi } from 'vite-plus/test'
 import golden from '../../../packages/finder/subtitle-pages-golden.json' with { type: 'json' }
-import { PADRAO } from '@filmes/finder/subtitle-appearance'
+import {
+  PADRAO,
+  type SubtitleAppearance,
+} from '@filmes/finder/subtitle-appearance'
 import { subtitleNote } from '@filmes/finder/subtitle-pages'
 import type { ListedTrack } from '@filmes/finder/web-player'
 import { SubtitlesMenu, type SubtitleTime } from './finder-player-subtitles'
@@ -49,14 +52,20 @@ function Legenda({
   tracks,
   languages,
   time,
+  onLook,
 }: {
   tracks: readonly ExampleTrack[]
   languages: readonly string[]
   time?: SubtitleTime
+  onLook?: (look: SubtitleAppearance) => void
 }) {
   const on = tracks.findIndex((track) => track.on)
   const [value, setValue] = useState(on < 0 ? 'off' : String(on))
-  const [appearance, change] = useState(PADRAO)
+  const [appearance, setAppearance] = useState(PADRAO)
+  const change = (look: SubtitleAppearance) => {
+    setAppearance(look)
+    onLook?.(look)
+  }
   const listed = tracks.map(
     ({ from, language, provider, ...marks }, index): ListedTrack => ({
       value: String(index),
@@ -93,7 +102,7 @@ const body = () => dialog().querySelector('[data-menu-body]')!
 
 /** A line's own words: its name, then its note after a dot. */
 function words(line: Element) {
-  const radio = line.querySelector('input')
+  const radio = line.querySelector('input[type=radio]')
   if (radio) {
     const name = radio.getAttribute('aria-label')
     if (!name) return line.textContent
@@ -246,4 +255,54 @@ it('the page of the time moves the subtitle, syncs it and gives its own time bac
     screen.getByRole('button', { name: 'Voltar ao tempo original' }),
   )
   expect(time.original).toHaveBeenCalledOnce()
+})
+
+it('Aparência has a slider for each measure and any colour, and each one changes the look at once', () => {
+  let look = PADRAO
+  render(
+    <Legenda
+      tracks={[{ language: 'pt-BR', from: 'imdb', on: true }]}
+      languages={['pt-BR']}
+      onLook={(next) => (look = next)}
+    />,
+  )
+  fireEvent.click(row('Aparência'))
+  const slide = (name: string, value: string) => {
+    fireEvent.change(screen.getByRole('slider', { name, hidden: true }), {
+      target: { value },
+    })
+    return screen
+      .getByRole('slider', { name, hidden: true })
+      .getAttribute('aria-valuetext')
+  }
+  const paint = (field: string, value: string) =>
+    fireEvent.input(screen.getByLabelText(`${field}, Outra cor`), {
+      target: { value },
+    })
+  expect(slide('Tamanho', '87.5')).toBe('87,5%')
+  expect(slide('Altura da legenda', '41')).toBe('41%')
+  expect(slide('Espessura do contorno', '180')).toBe('180%')
+  // With no box there is no colour of it to choose.
+  expect(screen.queryByLabelText('Cor do fundo, Outra cor')).toBeNull()
+  expect(slide('Opacidade do fundo', '33')).toBe('33%')
+  paint('Cor do texto', '#ff5252')
+  paint('Cor da borda', '#0d2b52')
+  paint('Cor do fundo', '#ffffff')
+  expect(look).toEqual({
+    ...PADRAO,
+    subtitleScale: 87.5,
+    subtitlePosition: '41%',
+    subtitleEdgeWidth: 180,
+    subtitleBackground: 33,
+    subtitleColor: '#FF5252',
+    subtitleEdgeColor: '#0D2B52',
+    subtitleBackgroundColor: '#FFFFFF',
+  })
+  expect(screen.queryByText('Posição')).toBeNull()
+  fireEvent.click(
+    within(screen.getByRole('group', { name: 'Estilo' })).getByRole('radio', {
+      name: 'Branca',
+    }),
+  )
+  expect(look).toEqual({ ...PADRAO, subtitleColor: '#FFFFFF' })
 })
