@@ -239,7 +239,7 @@ const supplement = (
     const role = binding(row, 'role')
     if (role === 'work') {
       const kind = binding(row, 'kind')
-      const work =
+      const work: AnimeFacts['sourceWorks'][number] =
         works.get(id) ?? fromSource(title, role, id, name, 'Wikidata', day)
       const author = binding(row, 'author')
       works.set(id, {
