@@ -1,0 +1,240 @@
+import { type Receiver, receiver } from '@filmes/finder/receiver'
+import type { TvFrame, TvReply, TvTitle } from '@filmes/finder/live'
+import { CAST_CHANNEL, CAST_RECEIVER } from '#/content/cast'
+import { CAST_CAPABILITIES, CAST_HEIGHT, castPlays } from './cast-files'
+import { titleSources } from './converted-sources'
+import type { Player } from './player'
+import { asker, askingBy, type Casa } from './site'
+import { Stage } from './stage'
+import type { Named } from './viewing'
+import { wait } from './wait'
+
+// Finder's receiver on a Chromecast (#4029): the page of a TV with the Cast
+// channel in place of the socket, no remote of its own, and the grant of each
+// title in place of a pairing. `main.ts` loads it only on the receiver's page.
+// Google's script comes in the page (`platform/tv-page.ts`).
+
+/** What this uses of `cast.framework.CastReceiverContext`. */
+export type CastReceiver = {
+  start: (options: object) => void
+  stop: () => void
+  addCustomMessageListener: (
+    channel: string,
+    heard: (event: { data: unknown }) => void,
+  ) => void
+  /** With no sender named, to all of them. */
+  sendCustomMessage: (
+    channel: string,
+    sender: undefined,
+    message: object,
+  ) => void
+  addEventListener: (type: string, heard: () => void) => void
+}
+
+/** The one remote there is: whoever is in the Cast session. */
+const SENDER = 'site'
+/** What the site hears; the rest is for the server of the live connection. */
+const TOLD: readonly string[] = ['title', 'screen', 'state', 'idle']
+/** What the site may say while a title is on. */
+const HEARD: readonly string[] = [
+  'play',
+  'pause',
+  'seek',
+  'next',
+  'cancel',
+  'audio',
+  'key',
+  'choose',
+]
+/** With nothing on for this long, the TV goes back to its own screen. */
+const IDLE_MS = 5 * 60_000
+/** A place that does not get through does not hold the next title longer. */
+const LAST_PLACE_MS = 5000
+
+const WORDS = {
+  unauthorized:
+    'A transmissão terminou. No Finder, transmita o título de novo.',
+  unknown: 'A transmissão terminou. No Finder, transmita o título de novo.',
+}
+
+type Sent = TvTitle & { code?: string; named?: Named }
+type Show = {
+  casting: (opening?: boolean) => void
+  stage: (shown: ReturnType<Stage['shown']>) => void
+}
+type Given = {
+  context: CastReceiver
+  player: Player
+  show: Show
+  /** The subtitles are drawn by this profile's look. */
+  dress: (profile: Casa['profiles'][number]) => void
+  /** What plays a converted file; a test brings its own. */
+  film?: Parameters<typeof titleSources>[2]
+  request?: typeof fetch
+}
+
+/** The title is resolved for this device, whatever the profile asks for. */
+function forDevice(casa: Casa): Casa {
+  const within = (height: number) =>
+    height > 0 ? Math.min(height, CAST_HEIGHT) : CAST_HEIGHT
+  const profiles = casa.profiles.map((profile) => ({
+    ...profile,
+    playbackProfile: {
+      ...profile.playbackProfile,
+      maxResolution: within(profile.playbackProfile.maxResolution),
+    },
+  }))
+  return { ...casa, profiles }
+}
+
+class CastTv {
+  readonly #given: Given
+  readonly #ask: ReturnType<typeof asker>
+  #on: { stage: Stage; tv: Receiver } | undefined
+  /** What a site that comes back is told. */
+  #frame: TvFrame = { type: 'idle' }
+  #screen: TvFrame | undefined
+  /** One title at a time, each with its own grant. */
+  #turn: Promise<void> = Promise.resolve()
+  #idle: ReturnType<typeof setTimeout> | undefined
+
+  constructor(given: Given) {
+    this.#given = given
+    this.#ask = asker(CAST_RECEIVER, given.request)
+  }
+
+  start() {
+    const { context, show } = this.#given
+    context.addCustomMessageListener(CAST_CHANNEL, ({ data }) =>
+      this.#heard(data),
+    )
+    // A site that came back, as after a reload, hears where it is.
+    context.addEventListener('senderconnected', () =>
+      this.#heard({ type: 'hello' }),
+    )
+    context.addEventListener('shutdown', () => void this.#leave())
+    context.start({
+      // The page has its own `<video>`, which Google's player does not touch.
+      skipPlayersLoad: true,
+      // Google counts only what its own player plays.
+      disableIdleTimeout: true,
+      customNamespaces: { [CAST_CHANNEL]: 'JSON' },
+    })
+    show.casting()
+    this.#rest(false)
+  }
+
+  #say = (frames: TvFrame[]) => {
+    for (const each of frames) {
+      const nothing = each.type === 'viewing' && each.attendees.length === 0
+      const said: TvFrame = nothing ? { type: 'idle' } : each
+      if (TOLD.indexOf(said.type) < 0) continue
+      if (said.type === 'screen') this.#screen = said
+      else if (said.type !== 'title') this.#frame = said
+      this.#given.context.sendCustomMessage(CAST_CHANNEL, undefined, said)
+    }
+  }
+  #refuse() {
+    this.#given.show.casting()
+    this.#rest(false)
+    this.#say([
+      { type: 'title', controller: SENDER, answer: 'declined' },
+      { type: 'idle' },
+    ])
+  }
+
+  #rest(playing: boolean) {
+    if (playing) {
+      clearTimeout(this.#idle)
+      this.#idle = undefined
+    } else
+      this.#idle = this.#idle ?? setTimeout(() => void this.#over(), IDLE_MS)
+  }
+  #draw = () => {
+    if (!this.#on) return
+    const { stage } = this.#on
+    const { show, dress } = this.#given
+    const shown = stage.shown()
+    this.#rest(shown.view !== undefined)
+    if (!stage.busy()) return show.casting()
+    const profile = stage.profile()
+    if (profile) dress(profile)
+    // There is no remote for them: the site has its own.
+    show.stage({ ...shown, buttons: [] })
+  }
+  #hear(message: TvReply) {
+    if (!this.#on) return
+    const { tv, stage } = this.#on
+    const step = tv.receive(message)
+    this.#say(step.say)
+    if (step.act) stage.act(step.act)
+    this.#draw()
+  }
+
+  /** Ends what plays, its place kept, and the grant it had. */
+  async #leave() {
+    const ending = this.#on
+    if (!ending) return
+    const kept = ending.stage.close()
+    this.#on = undefined
+    await Promise.race([kept, wait(LAST_PLACE_MS)])
+    await this.#ask('sair')
+  }
+  /** Nothing plays here any more: the device takes the page away. */
+  async #over() {
+    await this.#leave()
+    this.#given.context.stop()
+  }
+
+  async #play({ code, named, ...title }: Sent) {
+    this.#given.show.casting(true)
+    this.#rest(true)
+    await this.#leave()
+    const answer = await this.#ask('receber', { body: { code } })
+    if (answer?.status !== 200) {
+      console.warn('Cast: code', answer?.status ?? 'no answer')
+      return this.#refuse()
+    }
+    const casa = forDevice(answer.body as Casa)
+    const tv = receiver(casa.household)
+    this.#on = { stage: this.#staged(casa, tv, named), tv }
+    const remotes = [{ id: SENDER, name: '', connected: true }]
+    this.#hear({ type: 'opened', id: CAST_RECEIVER, remotes })
+    const [{ person }] = casa.profiles as [Casa['profiles'][number]]
+    this.#hear({ ...title, type: 'title', chooser: person, controller: SENDER })
+  }
+  #staged(casa: Casa, tv: Receiver, named?: Named) {
+    const { player, film } = this.#given
+    return new Stage({
+      receiver: tv,
+      say: this.#say,
+      site: {
+        casa: () => Promise.resolve(casa),
+        // Whoever sent it opened the profile there, and no PIN is asked here.
+        unlock: () => Promise.resolve(null),
+        lock: () => Promise.resolve(null),
+        asking: askingBy(this.#ask),
+      },
+      player,
+      capabilities: () => Promise.resolve(CAST_CAPABILITIES),
+      sources: (asking, body) => titleSources(asking, body, film, castPlays),
+      kind: CAST_RECEIVER,
+      words: WORDS,
+      named,
+      changed: this.#draw,
+    })
+  }
+
+  #heard(data: unknown) {
+    const message = data as { type: string }
+    if (message.type === 'hello')
+      return this.#say(
+        this.#screen ? [this.#screen, this.#frame] : [this.#frame],
+      )
+    if (message.type === 'title') {
+      const sent = message as unknown as Sent
+      this.#turn = this.#turn.then(() => this.#play(sent))
+    } else if (HEARD.indexOf(message.type) >= 0) this.#hear(message as TvReply)
+  }
+}
+export const castTv = (given: Given) => new CastTv(given).start()

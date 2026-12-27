@@ -19,12 +19,8 @@ import {
   type LiveDevice,
 } from './live-device'
 import { endOwnServers, startServer } from './own-server'
-import { filmPage, START, startFilm } from './playback-steps'
-import {
-  holdResolver,
-  keepPositionsInPage,
-  openPlayerPanel,
-} from './playback-support'
+import { filmPage, openOptions, START, startFilm } from './playback-steps'
+import { holdResolver, keepPositionsInPage } from './playback-support'
 import {
   engineRoot,
   engineRun,
@@ -32,6 +28,7 @@ import {
   loginAsBruno,
   reactHydrated,
   snap,
+  snapSizes,
   test,
 } from './support'
 
@@ -618,16 +615,6 @@ test('the site controls what the TV plays, and another tab takes the TV over', a
   await expect(panel.getByRole('alert')).toContainText('Outra aba')
 })
 
-/** What the browser heard of the TVs is in: the row is there, or never will be. */
-async function openOptions(page: Page) {
-  const heard = page
-    .waitForEvent('websocket')
-    .then((socket) => socket.waitForEvent('framereceived'))
-  await openPlayerPanel(page, 'Opções')
-  await heard
-  return page.getByRole('dialog', { name: 'Opções' })
-}
-
 /** Ver na TV from Opções: says what the TV heard, and answers it. */
 function sendsToTv(page: Page, video: Locator, tv: LiveDevice, info: TestInfo) {
   let times = 0
@@ -637,6 +624,10 @@ function sendsToTv(page: Page, video: Locator, tv: LiveDevice, info: TestInfo) {
     await expect(
       options.getByRole('button', { name: 'Ver na TV' }),
     ).toBeVisible()
+    // The guide of the TVs is for when none is open (#4027).
+    await expect(
+      options.getByRole('link', { name: 'Finder na sua TV' }),
+    ).toHaveCount(0)
     await snap(page, info, `ver-na-tv-opcoes-${++times}`)
     await options.getByRole('button', { name: 'Ver na TV' }).click()
     const title = await heard(tv)
@@ -915,6 +906,114 @@ test('an episode comes from the TV into its place in the series page (#3767)', a
   await snap(page, info, 'ver-aqui-episodio')
 })
 
+test('a film goes to the TV from its page, which plays nothing here (#4023)', async ({
+  page,
+  baseURL,
+}, info) => {
+  let tv = await connect(baseURL!, true)
+  await openTv(tv, ['place'])
+  tv.send({ type: 'screen', at: 'app' })
+  await controlledFromSite(tv, page)
+  // With the TV closed, the pages are as they were.
+  tv.socket.close()
+  const send = page.getByRole('button', { name: 'Assistir na TV' })
+  await page.goto('/serie/tt9050703')
+  await page.getByRole('button', { name: 'Ir para a Temporada 2' }).click()
+  await page.getByRole('button', { name: /^Mais sobre T2E1/ }).click()
+  await expect(
+    page.getByRole('dialog', { name: 'T2E1 · Linha Nova' }),
+  ).toBeVisible()
+  await expect(send).toHaveCount(0)
+  await snapSizes(page, info, 'assistir-na-tv-serie-sem-tv')
+  await filmPage(page)
+  await expect(page.getByRole('button', { name: START })).toBeVisible()
+  await expect(send).toHaveCount(0)
+  await snapSizes(page, info, 'assistir-na-tv-sem-tv')
+
+  tv = await again(tv)
+  await openTv(tv, ['place'])
+  tv.send({ type: 'screen', at: 'app' })
+  await expect(send).toBeVisible()
+  await snapSizes(page, info, 'assistir-na-tv-filme')
+  await send.click()
+  const title = await heard(tv)
+  expect(title).toEqual({
+    type: 'title',
+    film: 'tt9000101',
+    chooser: 'bruno',
+    controller: title.controller,
+  })
+  const answer = (said: string) =>
+    tv.send({ type: 'title', controller: title.controller, answer: said })
+  answer('nobody')
+  const refused = page.getByRole('dialog', { name: /escolha quem vai/ })
+  await expect(refused).toBeVisible()
+  await snapSizes(page, info, 'assistir-na-tv-recusado')
+  await refused.getByRole('button', { name: 'Fechar' }).click()
+
+  await send.click()
+  expect(await heard(tv)).toMatchObject({ type: 'title', film: 'tt9000101' })
+  answer('opening')
+  tv.send({ type: 'viewing', attendees: ['bruno'] })
+  tv.send({ type: 'screen', at: 'player' })
+  tv.send({ ...film, film: 'tt9000101' })
+  await expect(page.getByRole('button', { name: 'Pausar' })).toBeInViewport()
+  await expect(page.locator('video')).toHaveCount(0)
+  await snapSizes(page, info, 'assistir-na-tv-controle')
+  await page.getByRole('button', { name: 'Pausar' }).click()
+  expect(await heard(tv)).toMatchObject({ type: 'pause' })
+})
+
+test('an episode goes to the TV from its menu, over what plays there, and comes back to its card (#4023)', async ({
+  page,
+  baseURL,
+}, info) => {
+  const tv = await connect(baseURL!, true)
+  await keepPositionsInPage(page)
+  const { options, report } = await watchesOnTv(
+    page,
+    tv,
+    { film: 'tt9000102' },
+    ['bruno'],
+  )
+  await page.goto('/serie/tt9050703')
+  const episode = {
+    film: 'tt9050703',
+    episodeId: 'tt9050733',
+    season: 2,
+    episode: 1,
+  }
+  const card = page.locator(`li[id="${episode.episodeId}"]`)
+  // Not the next one, which the page's own button sends.
+  await page.getByRole('button', { name: 'Ir para a Temporada 2' }).click()
+  await card.getByRole('button', { name: /^Mais sobre/ }).click()
+  const sheet = page.getByRole('dialog').filter({ hasText: 'Assistir na TV' })
+  await expect(sheet).toBeVisible()
+  await snapSizes(page, info, 'assistir-na-tv-episodio')
+  report()
+  await sheet.getByRole('button', { name: 'Assistir na TV' }).click()
+  const replace = page.getByRole('dialog', { name: /^Substituir o que/ })
+  await expect(replace).toContainText('entra no lugar')
+  await snapSizes(page, info, 'assistir-na-tv-substituir')
+  await replace.getByRole('button', { name: 'Substituir na TV' }).click()
+  expect(await heard(tv)).toMatchObject({
+    type: 'replace',
+    ...episode,
+  })
+  let sample = 100
+  const plays = () =>
+    tv.send({ ...film, ...episode, generation: 2, sample: ++sample })
+  plays()
+  await expect(page.getByRole('button', { name: 'Pausar' })).toBeInViewport()
+  await snapSizes(page, info, 'assistir-na-tv-serie-controle')
+
+  const dialog = await options(page)
+  await dialog.getByRole('button', { name: 'Ver aqui' }).click()
+  await expect(card.locator('[data-playing]')).toBeVisible()
+  expect(await heard(tv)).toMatchObject({ type: 'panel', do: 'close' })
+  expect(await heard(tv)).toMatchObject({ type: 'here', ...episode })
+})
+
 test('a browser is removed on the TV, and signing out of the site forgets it', async ({
   page,
   baseURL,
@@ -966,4 +1065,34 @@ test('the QR read by the camera of a phone offers the app, and connects nothing 
   await expect(page.getByRole('link', { name: 'Abrir no Finder' })).toHaveCount(
     0,
   )
+})
+
+test('with no TV open, the player leads to the guide and keeps the film at its place (#4027)', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  await keepPositionsInPage(page)
+  const video = await startFilm(page, await filmPage(page))
+  const options = await openOptions(page)
+  const way = options.getByRole('link', { name: 'Finder na sua TV' })
+  await expect(way).toBeVisible()
+  await expect(options.getByRole('button', { name: 'Ver na TV' })).toHaveCount(
+    0,
+  )
+  await snap(page, info, 'player-guia')
+  const opened = page.waitForEvent('popup')
+  await way.click()
+  const guide = await opened
+  await expect(
+    guide.getByRole('heading', { name: 'Finder na sua TV' }),
+  ).toBeVisible()
+  await expect(guide).toHaveURL(/\/na-tv$/)
+  const place = () =>
+    video.evaluate((v: HTMLVideoElement) => [v.paused, v.currentTime] as const)
+  const [paused, at] = await place()
+  expect(paused).toBe(true)
+  expect(at).toBeGreaterThan(0)
+  await guide.close()
+  await expect(video).toBeVisible()
+  expect(await place()).toEqual([true, at])
 })

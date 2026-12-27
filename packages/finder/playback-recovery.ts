@@ -182,41 +182,41 @@ export const RECOVERY_LABELS: Record<RecoveryAction, string> = {
   terms: 'Ver os termos',
 }
 
-const KINDS: Record<string, RecoveryKind> = {
-  no_source: 'none',
-  preparing: 'preparing',
-  provider_unavailable: 'provider',
-  addon_unavailable: 'provider',
-  addon_throttled: 'provider',
-  provider_denied: 'account',
-  invalid_key: 'account',
-  file_restricted: 'rules',
-  age_rating: 'rules',
-  unauthorized: 'session',
-  locked: 'profile',
-  playback_off: 'playback',
-  playback_terms: 'playback',
-  busy: 'server',
-  unavailable: 'server',
-  gateway_error: 'server',
-  network_timeout: 'network',
-  network_offline: 'network',
-  network_error: 'network',
-  invalid_request: 'request',
-  forbidden: 'request',
-  not_found: 'request',
-  http_error: 'request',
-  app_error: 'app',
-}
+/** A map: the page of a TV runs before `Object.hasOwn` (#4020). */
+const KINDS = new Map<string | undefined, RecoveryKind>(
+  Object.entries({
+    no_source: 'none',
+    preparing: 'preparing',
+    provider_unavailable: 'provider',
+    addon_unavailable: 'provider',
+    addon_throttled: 'provider',
+    provider_denied: 'account',
+    invalid_key: 'account',
+    file_restricted: 'rules',
+    age_rating: 'rules',
+    unauthorized: 'session',
+    locked: 'profile',
+    playback_off: 'playback',
+    playback_terms: 'playback',
+    busy: 'server',
+    unavailable: 'server',
+    gateway_error: 'server',
+    network_timeout: 'network',
+    network_offline: 'network',
+    network_error: 'network',
+    invalid_request: 'request',
+    forbidden: 'request',
+    not_found: 'request',
+    http_error: 'request',
+    app_error: 'app',
+  } satisfies Record<string, RecoveryKind>),
+)
 
 /** The kind of a resolver error code, as the server answers it, or of a
  * transport failure the host named (`network_*`, `gateway_error`,
  * `http_error`). */
-export function recoveryKind(error: string | undefined): RecoveryKind {
-  return error !== undefined && Object.hasOwn(KINDS, error)
-    ? KINDS[error]
-    : 'unknown'
-}
+export const recoveryKind = (error: string | undefined): RecoveryKind =>
+  KINDS.get(error) ?? 'unknown'
 
 const STATUS_CODES: Record<number, string> = {
   401: 'unauthorized',
@@ -446,29 +446,39 @@ export function heldUntil(held: TimeRanges, at: number) {
 }
 
 const QUIET_MS = 15_000
+/** Extra patience after a seek on the web, such as a 4K MKV read through the proxy (#4155). */
+const JUMP_MS = 25_000
 /** The longest wait without the video moving, however much still arrives. */
 const STUCK_MS = 40_000
 
 /** A source is stalled only while neither playback nor its buffer advances.
  * Bytes of a torrent that `arrived`, by the same clock, buy it time: a part of
- * it shows only once it is whole (#2794, #3726). */
+ * it shows only once it is whole (#2794, #3726). A seek (`jumped`) gets
+ * `JUMP_MS` before counting as stalled (#4155). */
 export function stallWatch() {
   let last = 0
   let position = -1
   let buffered = -1
+  let afterJump = false
   return (
     now: number,
     at: number,
     end: number,
     waiting: boolean,
     arrived = 0,
+    jumped = false,
   ) => {
-    if (!waiting || at !== position || end > buffered) last = now
+    const moved = !waiting || at !== position || end > buffered
+    if (jumped || moved) last = now
+    if (jumped) afterJump = true
+    else if (!waiting || end > buffered) afterJump = false
     position = at
     buffered = end
-    if (now - last < STUCK_MS && now - Math.max(last, arrived) < QUIET_MS)
+    const limit = afterJump ? JUMP_MS : QUIET_MS
+    if (now - last < STUCK_MS && now - Math.max(last, arrived) < limit)
       return false
     last = now
+    afterJump = false
     return true
   }
 }
@@ -486,6 +496,11 @@ export function watchStalls(
   const check = stallWatch()
   let arrived = 0
   let asking = false
+  let pendingJump = false
+  const onSeeking = () => {
+    pendingJump = true
+  }
+  video.addEventListener('seeking', onSeeking)
   const ask = async () => {
     if (asking) return
     asking = true
@@ -501,7 +516,12 @@ export function watchStalls(
       !video.error &&
       video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA
     if (waiting) void ask()
-    if (check(performance.now(), at, end, waiting, arrived)) stalled()
+    const jumped = pendingJump
+    pendingJump = false
+    if (check(performance.now(), at, end, waiting, arrived, jumped)) stalled()
   }, 500)
-  return () => window.clearInterval(timer)
+  return () => {
+    video.removeEventListener('seeking', onSeeking)
+    window.clearInterval(timer)
+  }
 }

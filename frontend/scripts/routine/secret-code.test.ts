@@ -106,6 +106,7 @@ const HERE = [
   'frontend/scripts/routine/main.ts',
   'frontend/scripts/failures.ts',
   'frontend/scripts/mcp-token.ts',
+  'frontend/scripts/site-login.ts',
   'frontend/scripts/finder-release.ts',
   'packages/finder/distribution/channels.ts',
   'frontend/scripts/app-map.ts',

@@ -99,10 +99,12 @@ export type PushSettingsView = {
   devices: PushDeviceView[]
 }
 
-/** The Falha (#2927) is only an admin's. */
+/** The Falha (#2927) and the Pedido da Chave do Finder (#4022) are only an
+ * admin's. */
+const ADMIN_KINDS: ReadonlySet<string> = new Set(['failure', 'keyRequest'])
 const kindsFor = (admin: boolean) =>
   NOTIFICATION_KINDS.map((kind) => kind.name).filter(
-    (kind) => admin || kind !== 'failure',
+    (kind) => admin || !ADMIN_KINDS.has(kind),
   )
 
 const viewOf = (

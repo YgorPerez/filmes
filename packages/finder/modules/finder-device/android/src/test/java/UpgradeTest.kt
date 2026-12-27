@@ -8,6 +8,7 @@ import java.security.MessageDigest
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import org.junit.Assert.*
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -17,6 +18,8 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class UpgradeTest {
+    @get:Rule val decoders = Decoders()
+
     /** [DeviceRecord] is the only way into the records, so no feature can take a number outside this list. */
     @Test fun noTwoFeaturesKeepTheirDataInTheSameRecord() {
         val shared = DeviceRecord.entries.groupBy { it.number }.filterValues { it.size > 1 }
@@ -39,6 +42,15 @@ class UpgradeTest {
         assertEquals(FinderQualityPreference(720, true, 0.0), open().quality())
         open().saveMaxResolution(999)
         assertEquals(720, open().quality().maxResolution)
+    }
+
+    /** What someone set stays, above what the device starts with (#4094). */
+    @Test fun aDeviceThatReadsOnlyFullHdStartsThereAndCanBeSetHigher() {
+        decoders.have(true, 1920, 1088, "video/hevc" to android.media.MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10)
+        val settings = FinderQualitySettings(RuntimeEnvironment.getApplication())
+        assertEquals(1080, settings.read().maxResolution)
+        settings.write(settings.read().copy(maxResolution = 2160))
+        assertEquals(2160, settings.read().maxResolution)
     }
 
     @Test fun signInKeepsTheGrantAcrossRestartsAndOutOfTheBridgeResponse() {

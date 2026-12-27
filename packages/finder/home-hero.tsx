@@ -297,7 +297,7 @@ export function Hero({
         </TrailerPicture>
       )}
       {wide ? (
-        <View className={tv ? 'py-4 pl-[84px]' : 'px-gutter py-8'}>
+        <View className={tv ? 'py-4 pl-[111px]' : 'px-gutter py-8'}>
           <View className="w-[46%] gap-1.5">{words}</View>
           {buttons}
         </View>
