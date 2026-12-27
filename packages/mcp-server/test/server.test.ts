@@ -1,11 +1,5 @@
 import assert from 'node:assert/strict'
-import {
-  KIND_IN_BODY,
-  STRENGTH_IN_BODY,
-  personCreate,
-  recommendSession,
-  signIn,
-} from '@filmes/engine'
+import { personCreate, recommendSession, signIn } from '@filmes/engine'
 import { describe, test } from 'vite-plus/test'
 import { INSTRUCTIONS, SERVER_INFO, TOOLS } from '../src/index.ts'
 import { useFixture, type Fixture, doc } from '../../engine/test/fixture.ts'
@@ -74,17 +68,17 @@ describe('server', () => {
       )
     })
 
-    test('sends the instructions, with the PT words for the output values', async () => {
+    test('sends the instructions, which say how to quote a reason and nothing of Força (#3827)', async () => {
       const { client } = await connect(useFixture())
 
       assert.deepEqual(client.getServerVersion(), SERVER_INFO)
       const instructions = client.getInstructions()
       assert.equal(instructions, INSTRUCTIONS)
-      for (const [value, word] of Object.entries({
-        ...STRENGTH_IN_BODY,
-        ...KIND_IN_BODY,
-      }))
-        assert.ok(instructions?.includes(`\`${value}\` é ${word}`), value)
+      assert.doesNotMatch(instructions ?? '', /Força|●|\bstrength\b/u)
+      assert.match(
+        instructions ?? '',
+        /Copie o `text` inteiro, com os números/u,
+      )
       // Every tool is in the instructions, and none is said to be missing.
       assert.doesNotMatch(instructions ?? '', /ainda não dá para fazer/)
       const named = new Set(

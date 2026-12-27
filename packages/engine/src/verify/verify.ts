@@ -7,13 +7,20 @@ import {
   pyStrValue,
   type YamlMapping,
 } from '../data/yaml.ts'
+import { billboard } from '../billboard/billboard.ts'
+import type { Billboard } from '../billboard/model.ts'
+import { toHer, toOthers } from '../evidence/reasons.ts'
+import type { GitError } from '../data/git.ts'
+import type { SqliteError } from '../sqlite/Sqlite.ts'
 import { readPeople } from '../people/people.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
+import { Owner, type Run } from '../runtime/Run.ts'
 import type { EngineError } from '../runtime/EngineError.ts'
 import {
   bodyDirection,
   KIND_IN_BODY,
   readSession,
+  reasonInBody,
   STRENGTH_IN_BODY,
 } from '../sessions/file.ts'
 
@@ -24,7 +31,13 @@ import {
 // synopsis, coverage), which is not Evidence and is not checked. From the first list line on, each line of the
 // block must be an Evidence the Session has for that film and that label.
 //
-// Two Evidence formats count:
+// A reason is written as the tools give it (#3827), under the Presente it is about:
+//
+//     - **Você:** Você deu nota a 6 filmes de Helena Prado: média 8,9, 1,4 acima da sua média.
+//     - **Teo:** Deu nota a 4 filmes de Helena Prado: média 5,0, 1,2 abaixo da própria média. *(pesa contra)*
+//
+// So is a line the Session recorded, with its source ("- **Teo:** <text> (<source>)"). Two older formats, with the
+// Força, still count:
 //
 //     - **Você:** <text> (<source>, <date>) *(forte, nota)*
 //     - ●●● **Você:** <text> (<source>, <date>) *(nota)*      # #32: Força in the marker
@@ -86,6 +99,7 @@ const WITH_MARKER = new RegExp(
   `^- (${any(Object.keys(MARKERS))}) \\*\\*(.+?):\\*\\* (.*) \\*\\((${any(KINDS)})\\)\\*$`,
   'u',
 )
+const LABELLED = /^- \*\*(.+?):\*\* (.*)$/u
 const GUESS_MARK = 'sem fato que o sustente'
 /** The old format (#30): the poster before the title and the `\` break at
  * its end. */
@@ -127,13 +141,14 @@ const rpartition = (
 }
 
 interface SessionFilm {
+  readonly id: string
   readonly title: string
   /** The original title, when the Session wrote one apart (#470). */
   readonly original: string | null
   readonly guess: boolean
   /** The title as the old format writes it: `**N. Título** (ano, duração)`. */
   readonly old: string
-  /** Every allowed line, in the first format. */
+  /** Every allowed line, each under one label. */
   readonly lines: Set<string>
 }
 
@@ -141,14 +156,30 @@ interface SessionFilm {
  * in the answer's order. */
 export const verifyAnswer = (
   request: VerifyRequest,
-): Effect.Effect<Verification, EngineError, EngineServices> =>
+): Effect.Effect<
+  Verification,
+  EngineError | GitError | SqliteError,
+  EngineServices | Run
+> =>
   Effect.gen(function* () {
     const { frontmatter: front, body } = yield* readSession(request.session)
     let owner: unknown = front.get('owner') ?? null
     if (!front.has('owner'))
       owner = (yield* readPeople).find((p) => p.owner)?.slug ?? null
+    // "Você" is who asks, when she is a Presente.
+    const viewer = yield* Owner
+    const attendees = front.get('attendees')
+    if (viewer !== null && isSequence(attendees) && attendees.includes(viewer))
+      owner = viewer
 
     const films = readRecommendation(front, body, owner)
+    // The Cartaz words some lines its own way: a genre, a source the Dono
+    // relayed, one line for two Presentes. A Session with no Cartaz to show
+    // has only what its body says.
+    const shown = yield* billboard({ session: request.session }).pipe(
+      Effect.catchTag('EngineError', () => Effect.succeed(null)),
+    )
+    if (shown !== null) addCards(films, shown.billboard)
     const invalid: string[] = []
     let allowed: ReadonlySet<string> = new Set()
     // null outside a film; 'header' right after the title; 'evidence' from
@@ -210,6 +241,20 @@ const filmOfTitle = (
  * format, once per Presente of a joined label. */
 const isAllowed = (line: string, allowed: ReadonlySet<string>): boolean => {
   if (allowed.has(line)) return true
+  const joined = LABELLED.exec(line)
+  const labels = (joined?.[1] ?? '').split(/, | e /u)
+  if (
+    labels.length > 1 &&
+    labels.every((label) => allowed.has(`- **${label}:** ${joined?.[2]}`))
+  )
+    return true
+  return isAllowedWithMarker(line, allowed)
+}
+
+const isAllowedWithMarker = (
+  line: string,
+  allowed: ReadonlySet<string>,
+): boolean => {
   const match = WITH_MARKER.exec(line)
   if (!match) return false
   const [, marker = '', label = '', text = '', kind = ''] = match
@@ -258,6 +303,7 @@ const readRecommendation = (
       filmLines = new Set()
       if (film && old)
         films.set(decimalValue(position), {
+          id: pyStrValue(film.get('id') ?? null),
           title: pyStrValue(film.get('title') ?? null),
           original: originalOf(film),
           guess: line.endsWith(` · ${GUESS_MARK}`),
@@ -275,7 +321,21 @@ const readRecommendation = (
     } else if (line.startsWith('     - Evidência: ')) {
       const summary = summarize(line.slice('     - Evidência: '.length))
       if (summary !== null)
-        for (const label of labels) filmLines.add(`- **${label}:** ${summary}`)
+        for (const label of labels) {
+          filmLines.add(`- **${label}:** ${summary}`)
+          for (const words of plain(line.slice('     - Evidência: '.length)))
+            filmLines.add(`- **${label}:** ${words}`)
+        }
+    } else {
+      const reason = reasonInBody(line)
+      if (reason !== null)
+        for (const label of labels)
+          filmLines.add(
+            quote(label, {
+              ...reason,
+              text: (label === 'Você' ? toHer : toOthers)(reason.text),
+            }),
+          )
     }
   }
   return films
@@ -293,6 +353,62 @@ const responseHeader = (line: string, film: YamlMapping): string | null => {
   if (!separator || (end !== '' && end !== ` · ${GUESS_MARK}`)) return null
   const mark = end ? ` — ${GUESS_MARK}` : ''
   return `**${title}**${metadata}${mark}`
+}
+
+interface Quoted {
+  readonly text: string
+  readonly against: boolean
+}
+
+const said = ({ text, against }: Quoted): string =>
+  against ? `${text} *(pesa contra)*` : text
+
+/** A reason as the answer writes it. */
+const quote = (label: string, quoted: Quoted): string =>
+  `- **${label}:** ${said(quoted)}`
+
+/** The words of a line with its source, and with none. */
+const sourced = (text: string, source: string | null): string[] =>
+  source === null ? [text] : [text, `${text} (${source})`]
+
+/** What the Cartaz says of each film, as `billboard` gives it. */
+const addCards = (
+  films: ReadonlyMap<number, SessionFilm>,
+  { attendees, films: cards }: Billboard,
+): void => {
+  const labelsOf = (slugs: ReadonlyArray<string>) =>
+    attendees
+      .filter(({ slug }) => slugs.includes(slug))
+      .flatMap(({ name, label }) => [name, label])
+  const linesOf = new Map(
+    [...films.values()].map(({ id, lines }) => [id, lines]),
+  )
+  for (const card of cards) {
+    const lines = linesOf.get(card.id)
+    if (lines === undefined) continue
+    for (const { person, reasons } of card.reasons ?? [])
+      for (const reason of reasons)
+        for (const label of labelsOf([person])) lines.add(quote(label, reason))
+    for (const { people, text, source, against } of card.lines)
+      for (const label of labelsOf(people))
+        for (const words of sourced(text, source))
+          lines.add(quote(label, { text: words, against }))
+  }
+}
+
+/** A body Evidence with no Força and no Tipo: its words, with its source,
+ * with or without the date, or alone. */
+const plain = (full: string): string[] => {
+  const [line, against] = bodyDirection(full)
+  const [rest] = rpartition(rpartition(line, ' · Tipo: ')[0], ' · Força: ')
+  const [reason, separator, source] = rpartition(rest, ' · Fonte: ')
+  const words = separator
+    ? [
+        ...sourced(reason, source),
+        ...sourced(reason, source.replace(/, \d{4}-\d{2}-\d{2}$/u, '')),
+      ]
+    : [rest]
+  return words.map((text) => said({ text, against }))
 }
 
 /** A body Evidence as the answer writes it (`_resumir`). */

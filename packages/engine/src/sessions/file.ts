@@ -672,6 +672,17 @@ const bodyEvidence = (full: string): BodyEvidence => {
 const REASON_START = '     - Motivo: '
 const REASON_LINE = /^(.*) · Evidências: (\d+(?:, \d+)*) · Peso: ([\d.]+)$/u
 
+/** What a reason's line says, before its Evidências; null when the line is
+ * no reason's. */
+export const reasonInBody = (
+  line: string,
+): Pick<BodyReason, 'text' | 'against'> | null => {
+  if (!line.startsWith(REASON_START)) return null
+  const [words, against] = bodyDirection(line.slice(REASON_START.length))
+  const text = REASON_LINE.exec(words)?.[1]
+  return text === undefined ? null : { text, against }
+}
+
 /** A reason's line, its Evidências taken from hers; null when it is not as
  * `reasonLine` writes it (a file edited by hand). */
 const bodyReason = (
