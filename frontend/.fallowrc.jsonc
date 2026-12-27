@@ -20,9 +20,13 @@
     "scripts/db-rebuild.ts",
     // The same, for `db:pull`.
     "scripts/db-path.ts",
-    // `pnpm opening:times`, from the root's package.json. No import points to
-    // it.
+    // `pnpm opening:times`, from the root's package.json, and the other two
+    // (`docs/agents/engine.md`), by path, with the network they give the
+    // server. No import points to them.
     "scripts/opening-times.ts",
+    "scripts/opening-parity.ts",
+    "scripts/opening-browser.ts",
+    "scripts/opening-network.ts",
     // `routine/agent.ts` puts it in the sandbox and runs it there, by path.
     "scripts/routine/relay.ts",
     // The stories' `@tanstack/react-start` and its `/server`:

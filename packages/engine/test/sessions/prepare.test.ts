@@ -7,6 +7,7 @@ import {
   makeEngine,
   personRate,
   prepareSession,
+  readSessionSummary,
   recommendSession,
   Sqlite,
   syncAttendeesTrakt,
@@ -123,6 +124,27 @@ describe('the open after a preparation', () => {
 
     expect(plain.warnings).not.toEqual([])
     expect(valueOf(await engine.open())).toEqual(plain)
+  })
+
+  test('keeps the names its Restrições learnt from the list, in its Session', async () => {
+    const request: RecommendSessionRequest = {
+      ...REQUEST,
+      similar: ['tt9000702'],
+      filters: { exclude: { people: ['Q9000001'] } },
+    }
+    const engine = engineOf(useFixture())
+    const constraints = async () => {
+      const { session } = valueOf(await engine.open(request))
+      const read = await engine.run(readSessionSummary(session.id))
+      return valueOf(read)?.constraints
+    }
+
+    valueOf(await engine.prepare(request))
+
+    expect(await constraints()).toEqual([
+      'parecidos com A Última Estação',
+      'sem Helena Prado',
+    ])
   })
 
   test('waits for the same computation when it still runs', async () => {

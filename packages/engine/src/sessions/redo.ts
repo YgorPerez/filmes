@@ -25,6 +25,7 @@ import {
   OpeningTv,
   recommendationFields,
   requestOwners,
+  keptConstraints,
   sessionContext,
   type SessionRecommendation,
   type SessionRef,
@@ -997,7 +998,13 @@ const rankingOf = (
         reused = found
       }),
     )
-    return { ranked, reused: reused as ReusedSession | undefined }
+    return {
+      ranked,
+      reused: reused as ReusedSession | undefined,
+      // With the names they learnt from the list: a request that takes this
+      // one, prepared, never evaluates its own (#4544).
+      kept: keptConstraints(asked),
+    }
   })
 
 /** The Recomendação of `given` before anything is written: the request as
@@ -1043,7 +1050,7 @@ const rankInSession = (
         rankingOf(ask, household?.slug, count, session, retry),
       ),
     )
-    const { ranked, reused } = yield* rankOnce(
+    const made = yield* rankOnce(
       session,
       request,
       dry ? inPreparingPlace(ranking) : ranking,
@@ -1055,8 +1062,7 @@ const rankInSession = (
       session,
       synced,
       count,
-      ranked,
-      reused,
+      ...made,
     }
   })
 
@@ -1146,13 +1152,13 @@ const recommendInSession = (
       session,
       synced,
       asking,
-      asked,
       regenerate,
       warnings,
       nominations,
       count,
       ranked: rankedWithRelaxed,
       reused,
+      kept,
     } = yield* rankInSession(given, expectedVersion, false)
     const { relaxed, votingDeck, ...ranked } = rankedWithRelaxed
     yield* refuseNomination(request.nominate, ranked)
@@ -1165,7 +1171,7 @@ const recommendInSession = (
     const context = sessionContext(
       asking.request || null,
       recommendation.moods,
-      asked,
+      kept,
       asking.kind,
       recommendation.panel,
       recommendation.settings,

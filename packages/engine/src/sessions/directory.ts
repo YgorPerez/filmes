@@ -251,6 +251,14 @@ export const toYaml = (value: unknown): YamlValue => {
   )
 }
 
+/** What the Session keeps of the Restrições `asked`: the duration apart.
+ * Read once the list is made, it has the names they learnt from it. */
+export const keptConstraints = (asked: ReadonlyArray<Constraint>) => ({
+  maxDuration:
+    asked.find((c) => c.name === 'duration')?.toJson()['maxMinutes'] ?? null,
+  constraints: storedConstraints(asked),
+})
+
 /** The request's context, as the Session keeps it (`_contexto`): the
  * request, the duration, the accepted Climas, the other Restrições, the
  * Painel's steps off the default and `kind: show` on a Session of Séries de
@@ -258,18 +266,16 @@ export const toYaml = (value: unknown): YamlValue => {
 export const sessionContext = (
   request: string | null,
   moods: ReadonlyArray<string>,
-  constraints: ReadonlyArray<Constraint>,
+  { maxDuration, constraints }: ReturnType<typeof keptConstraints>,
   kind: TitleKind = 'film',
   panel?: Panel,
   settings?: UsedSettings,
 ): YamlValue => {
-  const duration = constraints.find((c) => c.name === 'duration')
-  const maxDuration = duration?.toJson()['maxMinutes'] ?? null
   return toYaml({
     request,
     max_duration: maxDuration,
     moods,
-    constraints: storedConstraints(constraints),
+    constraints,
     ...(kind === 'show' && { kind }),
     // Only the steps off the default (#481), and nothing when all are.
     panel:
