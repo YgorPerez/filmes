@@ -50,6 +50,7 @@ import {
   type EpisodeJson,
   type EpisodesDue,
 } from '../episodes/actions.ts'
+import { currentEpisodes } from '../episodes/move.ts'
 import {
   syncEpisodes,
   readHistory,
@@ -867,7 +868,9 @@ export const writeNightEpisodes = (
         ordered,
         input.attendees.map((p) => kept.get(p) ?? []),
       )
-      marked = yield* nightRange(ordered, start, night.upTo)
+      const { upTo } = night
+      const current = yield* currentEpisodes(db, upTo ? [upTo] : [])
+      marked = yield* nightRange(ordered, start, upTo && current(upTo))
     }
     const due = new Map<string, EpisodesDue>()
     for (const person of people) {

@@ -141,6 +141,7 @@ test('sent to a Temporada (#4085), she finds it open, and may go to another', as
   expect(selector().textContent).toContain('Temporada 3')
   await comes('T3E1')
   expect(asked()).toEqual([3])
+  expect(screen.queryByText(/^Ainda não temos/)).toBeNull()
   await choose(1)
   await comes('T1E1')
   expect(selector().textContent).toContain('Temporada 1')

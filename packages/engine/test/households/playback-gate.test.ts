@@ -181,6 +181,7 @@ function unmigrate(path: string) {
     db.exec('DROP TABLE platform_key_opens; DROP TABLE profile_pin_attempts')
     db.exec('ALTER TABLE catalog_additions DROP COLUMN extras')
     db.exec('ALTER TABLE catalog_additions DROP COLUMN kind')
+    db.exec('ALTER TABLE catalog_additions DROP COLUMN episodes')
     db.exec('DROP TABLE household_playback')
     db.exec('DROP TABLE household_passwords; DROP TABLE household_links')
     db.exec('ALTER TABLE accounts DROP COLUMN playback_terms_version')
@@ -189,9 +190,9 @@ function unmigrate(path: string) {
     db.exec('ALTER TABLE accounts DROP COLUMN failure_notice_closed_on')
     db.exec('ALTER TABLE accounts DROP COLUMN failure_reports_off_on')
     db.prepare('DELETE FROM schema_migrations WHERE version >= ?').run(
-      version - 10,
+      version - 11,
     )
-    db.exec(`PRAGMA user_version = ${version - 11}`)
+    db.exec(`PRAGMA user_version = ${version - 12}`)
   } finally {
     db.close()
   }

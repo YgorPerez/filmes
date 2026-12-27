@@ -146,10 +146,11 @@ test.skipIf(!onSqlite)(
     )
     db.exec('ALTER TABLE catalog_additions DROP COLUMN extras')
     db.exec('ALTER TABLE catalog_additions DROP COLUMN kind')
+    db.exec('ALTER TABLE catalog_additions DROP COLUMN episodes')
     db.prepare('DELETE FROM schema_migrations WHERE version >= ?').run(
-      version - 1,
+      version - 2,
     )
-    db.exec(`PRAGMA user_version = ${version - 2}`)
+    db.exec(`PRAGMA user_version = ${version - 3}`)
     const tables = () =>
       db
         .prepare(
@@ -167,7 +168,12 @@ test.skipIf(!onSqlite)(
     const after = await fixture.ok(listed, OFFLINE)
 
     expect(after).toEqual(
-      before.map((film) => ({ ...film, kind: 'film', extras: null })),
+      before.map((film) => ({
+        ...film,
+        kind: 'film',
+        extras: null,
+        episodes: null,
+      })),
     )
     expect(tables()).toEqual(rows)
     expect(db.prepare('PRAGMA user_version').get()?.['user_version']).toBe(

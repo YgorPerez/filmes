@@ -8,7 +8,7 @@ import type { Extras, TmdbCredit } from '../sources/Tmdb.ts'
 // users.sqlite keeps it in `catalog_additions`; the git store and the export keep it as JSON Lines at
 // `CATALOG_ADDITIONS_PATH`, one film per line in tconst order with the keys in one order, so the export of the same
 // list is the same bytes. Once on it, a film stays. An entry also keeps what TMDB's extras say of the film, its credits
-// and its Brazilian certification, since `db:publish --build` has no TMDB key.
+// and its Brazilian certification, since `db:publish --build` has no TMDB key, and a show its Episódios (#4083).
 
 /** A film or a Série de TV. TMDB numbers each kind apart, so `tmdbId` says
  * which title only together with it. */
@@ -42,18 +42,41 @@ export interface AddedExtras extends Pick<Extras, 'crew' | 'certificationBr'> {
   readonly studios: ReadonlyArray<TmdbCredit>
 }
 
+/** An Episódio TMDB gives an added show (#4083). */
+export interface AddedEpisode {
+  /** TMDB's number of the episode, which stays with it when its place
+   * changes. */
+  readonly tmdbId: number
+  /** Its IMDb id, null until one is known: it then goes by its provisional id
+   * (`episodes/added.ts`). */
+  readonly tconst: string | null
+  readonly season: number
+  readonly number: number
+  /** TMDB's name in pt-BR, null when it only counts the episode. */
+  readonly title: string | null
+  /** The day it airs, `YYYY-MM-DD`. */
+  readonly date: string | null
+  readonly runtime: number | null
+  /** TMDB no longer lists it. It stays here, since a Pessoa may have marked
+   * it, and is not in the Catálogo. */
+  readonly gone?: true
+}
+
 /** An entry with its extras; null until TMDB says something of the film. */
 export interface KeptAddition extends CatalogAddition {
   readonly extras: AddedExtras | null
+  /** The Episódios of an added show, null until TMDB lists them, and always
+   * for a film. */
+  readonly episodes: ReadonlyArray<AddedEpisode> | null
 }
 
-/** An entry to write, with its extras when they are known. */
+/** An entry to write, with its extras and Episódios when they are known. */
 export type AdditionToKeep = CatalogAddition &
-  Partial<Pick<KeptAddition, 'extras'>>
+  Partial<Pick<KeptAddition, 'extras' | 'episodes'>>
 
-/** The entry without its extras. */
+/** The entry without its extras and Episódios. */
 export const withoutExtras = (kept: KeptAddition): CatalogAddition => {
-  const { extras: _extras, ...addition } = kept
+  const { extras: _extras, episodes: _episodes, ...addition } = kept
   return addition
 }
 
@@ -70,11 +93,26 @@ export const mergedAdditions = (
     const kept = byTconst.get(addition.tconst)
     if (kept !== undefined && (kept.extras !== null || extras === null))
       continue
-    byTconst.set(addition.tconst, { ...(kept ?? addition), extras })
+    byTconst.set(addition.tconst, {
+      ...(kept ?? addition),
+      extras,
+      episodes: (kept ?? addition).episodes ?? null,
+    })
     changed = true
   }
   return changed ? [...byTconst.values()] : listed
 }
+
+/** `listed` with the Episódios of the shows in `episodes`, by tconst, in the
+ * place of the ones they had. */
+export const withEpisodes = (
+  listed: ReadonlyArray<KeptAddition>,
+  episodes: ReadonlyMap<string, ReadonlyArray<AddedEpisode>>,
+): ReadonlyArray<KeptAddition> =>
+  listed.map((entry) => ({
+    ...entry,
+    episodes: episodes.get(entry.tconst) ?? entry.episodes,
+  }))
 
 /** The folder of the list in filmes-dados, and the cache scope of a write
  * to it (`Sqlite`). */
@@ -95,8 +133,8 @@ export const sortedAdditions = <A extends CatalogAddition>(
   )
 }
 
-/** The JSON Lines of the list; an entry with no extras has no such key, and
- * only a show says its kind. */
+/** The JSON Lines of the list; an entry with no extras or no Episódios has no
+ * such key, and only a show says its kind. */
 export const formatAdditions = (
   additions: ReadonlyArray<AdditionToKeep>,
 ): string =>
@@ -112,6 +150,7 @@ export const formatAdditions = (
         poster: a.poster,
         ...(a.kind === 'show' ? { kind: a.kind } : {}),
         ...(a.extras ? { extras: a.extras } : {}),
+        ...(a.episodes ? { episodes: a.episodes } : {}),
       }),
     )
     .join('\n') + '\n'
@@ -159,6 +198,19 @@ const isExtras = (value: unknown): value is AddedExtras =>
   Object.values(value['crew']).every((people) => areCredits(people, 'id')) &&
   (value['certificationBr'] === null || isText(value['certificationBr']))
 
+const isEpisode = (value: unknown): value is AddedEpisode =>
+  isRecord(value) &&
+  [value['tmdbId'], value['season'], value['number']].every((n) =>
+    Number.isSafeInteger(n),
+  ) &&
+  orNull((id) => isText(id) && TCONST.test(id))(value['tconst']) &&
+  orNull(isText)(value['title']) &&
+  orNull((day) => isText(day) && DAY.test(day))(value['date']) &&
+  orNull(Number.isSafeInteger)(value['runtime'])
+
+const areEpisodes = (value: unknown): value is ReadonlyArray<AddedEpisode> =>
+  Array.isArray(value) && value.every(isEpisode)
+
 const additionOf = (value: unknown): KeptAddition | undefined => {
   if (typeof value !== 'object' || value === null) return undefined
   const entry = value as Record<string, unknown>
@@ -167,8 +219,11 @@ const additionOf = (value: unknown): KeptAddition | undefined => {
   )
   const extras = entry['extras'] ?? null
   const kind = entry['kind'] === 'show' ? 'show' : 'film'
-  return valid && (extras === null || isExtras(extras))
-    ? { ...(entry as unknown as CatalogAddition), kind, extras }
+  const episodes = entry['episodes'] ?? null
+  return valid &&
+    (extras === null || isExtras(extras)) &&
+    (episodes === null || areEpisodes(episodes))
+    ? { ...(entry as unknown as CatalogAddition), kind, extras, episodes }
     : undefined
 }
 

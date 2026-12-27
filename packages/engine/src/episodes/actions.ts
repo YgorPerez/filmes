@@ -39,6 +39,8 @@ import {
   type SqliteError,
 } from '../sqlite/Sqlite.ts'
 import { episodeNameSql, labelOfEpisode } from '../catalog/episode-names.ts'
+import { isProvisional } from './added.ts'
+import { currentEpisodes } from './move.ts'
 import { displayTitleSql, displayTitlesOf } from '../catalog/title.ts'
 import type { OtherReleases } from '../catalog/shown-entry.ts'
 
@@ -75,12 +77,23 @@ const ratingItem = (e: WatchedEpisode) => ({
 
 const label = (e: WatchedEpisode) => `${e.showLabel} ${e.episodeLabel}`
 
+/** What Trakt can know: an Episódio with no IMDb id goes once it has one, by
+ * `episodes/move.ts` (#4083). */
+const known = (lines: readonly WatchedEpisode[]) =>
+  lines.filter((e) => !isProvisional(e.episode))
+
 /** Sends what the marking added to her Trakt; returns its warnings. */
 export const sendEpisodesToTrakt = (
   person: { readonly slug: string; readonly name: string },
-  due: EpisodesDue,
+  marked: EpisodesDue,
 ) =>
   Effect.gen(function* () {
+    const due = {
+      history: known(marked.history),
+      ratings: known(marked.ratings),
+    }
+    if (due.history.length + due.ratings.length === 0)
+      return [] as ReadonlyArray<string>
     const connection = yield* TraktAccess
     if (!connection) return [] as ReadonlyArray<string>
     return yield* guardTraktSend(FAILED, (warnings) =>
@@ -405,9 +418,13 @@ const allEpisodes = (db: Connection, show: string) =>
 /** The episodes the input names, in watching order for `upTo`. */
 const chosen = (db: Connection, input: MarkEpisodesInput) =>
   Effect.gen(function* () {
-    const known = yield* allEpisodes(db, input.show)
+    const all = yield* allEpisodes(db, input.show)
+    const current = yield* currentEpisodes(
+      db,
+      input.episodes ?? [input.upTo ?? ''],
+    )
     const find = (id: string) => {
-      const found = known.get(id)
+      const found = all.get(current(id))
       return found === undefined
         ? Effect.fail(
             invalidUsage(`${pyReprStr(id)} não é um episódio de ${input.show}`),
@@ -419,7 +436,10 @@ const chosen = (db: Connection, input: MarkEpisodesInput) =>
     if (input.episodes !== undefined) {
       if (input.episodes.length === 0)
         return yield* invalidUsage('episodes não pode ser vazio')
-      return yield* Effect.forEach([...new Set(input.episodes)], find)
+      return yield* Effect.forEach(
+        [...new Set(input.episodes.map(current))],
+        find,
+      )
     }
     const end = yield* find(input.upTo!)
     const ordered = yield* orderedEpisodes(db, input.show)
@@ -645,13 +665,15 @@ function revokeAdditions(
 
 const unmarkIn = (
   by: WrittenBy & { readonly person: string; readonly receipt?: string },
-  episodes: readonly string[],
+  asked: readonly string[],
   what: string,
   personal = false,
 ) =>
   writePerson(by, `episódios ${by.person}: ${what}`, (maybeDb) =>
     Effect.gen(function* () {
       const db = yield* required(maybeDb)
+      const current = yield* currentEpisodes(db, asked)
+      const episodes = [...new Set(asked.map(current))]
       const person = yield* resolvePerson(by.person)
       const history = yield* readHistory(person.slug)
       const book = yield* receiptsFor(person.slug)

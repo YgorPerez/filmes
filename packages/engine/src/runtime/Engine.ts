@@ -15,6 +15,11 @@ import { nightlyLayer } from '../data/transfer.ts'
 import { dailyReleasesLayer } from '../catalog/daily-releases.ts'
 import { reportExpiryLayer } from '../failures/store.ts'
 import { speedExpiryLayer } from '../speed/speed.ts'
+import {
+  lacksEpisodes,
+  refreshAddedEpisodes,
+  settleOrLog,
+} from '../catalog/added-episodes.ts'
 import { keepMissingExtras, restoreAddedTitles } from '../catalog/additions.ts'
 import {
   HomeJobs,
@@ -117,12 +122,29 @@ const dataStoreLayer = limitWrites.pipe(
  * that the served database lacks go back in (ADR 0018): a deploy swaps in a
  * snapshot taken before its last minutes of additions. With `ask`, what TMDB
  * says of those that joined before the list kept it (#3808) is asked for in
- * the background: nobody waits for TMDB when the engine starts. */
+ * the background: nobody waits for TMDB when the engine starts. Before any
+ * request, the marks on an Episódio that a rebuild gave an IMDb id move to it
+ * (#4083). */
 const restoreLayer = (ask: boolean) =>
   Layer.effectDiscard(
     restoreAddedTitles.pipe(
       Effect.tap((listed) =>
-        ask ? Effect.forkScoped(keepMissingExtras(listed)) : Effect.void,
+        ask
+          ? Effect.flatMap(settleOrLog(), (send) =>
+              Effect.forkScoped(
+                Effect.all(
+                  [
+                    send,
+                    keepMissingExtras(listed),
+                    listed.some(lacksEpisodes)
+                      ? refreshAddedEpisodes({ missing: true })
+                      : Effect.void,
+                  ],
+                  { discard: true },
+                ),
+              ),
+            )
+          : Effect.void,
       ),
       Effect.provide(Run.layer),
     ),
@@ -136,7 +158,14 @@ const restoreLayer = (ask: boolean) =>
  * the app's). */
 export const engineLayer = (
   vars: Vars,
-  { nightly = true }: { readonly nightly?: boolean } = {},
+  {
+    nightly = true,
+    trakt = null,
+  }: {
+    readonly nightly?: boolean
+    /** For what the engine sends by itself (#4083). */
+    readonly trakt?: TraktConnection | null
+  } = {},
 ): Layer.Layer<EngineServices, EngineError> =>
   Layer.mergeAll(
     nightly
@@ -149,6 +178,7 @@ export const engineLayer = (
       : Layer.empty,
     restoreLayer(nightly),
   ).pipe(
+    Layer.provide(Layer.succeed(TraktAccess, trakt)),
     Layer.provideMerge(
       Layer.mergeAll(
         Today.layer,
@@ -257,7 +287,10 @@ export const makeEngine = (
   } = {},
 ): Engine => {
   const runtime = ManagedRuntime.make(
-    engineLayer(vars, { nightly: options.nightly ?? true }),
+    engineLayer(vars, {
+      nightly: options.nightly ?? true,
+      trakt: options.trakt ?? null,
+    }),
   )
   return {
     run: async (effect, runOptions = {}) => {

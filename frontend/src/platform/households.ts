@@ -190,6 +190,8 @@ import {
   setHouseholdDefaults,
   addHouseholdMember,
   createHousehold,
+  formerEpisodes,
+  currentEpisode,
   deleteHousehold,
   householdHistory,
   householdTvs,
@@ -7326,11 +7328,20 @@ async function downloadCodes(
   if (positive(season)) {
     const show = await engine.run(showEpisodes({ show: film }))
     if (show.exitCode !== 0) return null
-    for (const item of show.output.episodes)
+    const { episodes } = show.output
+    // The page may be from before the episode got its IMDb id (#4083).
+    const current =
+      typeof episodeId === 'string'
+        ? await engine.run(currentEpisode(episodeId))
+        : null
+    if (current && current.exitCode !== 0) return null
+    for (const item of episodes)
       if (
-        item.season === season &&
         item.code &&
-        (!episodeId || item.episode === episodeId)
+        (current
+          ? item.episode === current.output &&
+            (item.season === season || current.output !== episodeId)
+          : !episodeId && item.season === season)
       )
         codes.add(item.code)
   } else codes.add('')
@@ -7376,7 +7387,16 @@ async function sendDownload(
     options,
   )
   if (titles.exitCode !== 0 || !titles.output.length) return invalid()
-  return downloadExchange(scope, body, titles.output)
+  const former = await engine.run(formerEpisodes(film))
+  if (former.exitCode !== 0) return invalid()
+  return downloadExchange(
+    scope,
+    body,
+    titles.output.map((title) => ({
+      ...title,
+      former: title.item && former.output.get(title.item.episode),
+    })),
+  )
 }
 
 /** With the addons there is no list of titles to look in: the one asked
