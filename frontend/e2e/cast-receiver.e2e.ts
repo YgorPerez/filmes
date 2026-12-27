@@ -15,6 +15,8 @@ import {
   test,
 } from './support'
 
+test.use({ hasTouch: true })
+
 test.skip(
   ({ isMobile }) => Boolean(isMobile),
   'Chrome on a computer is what casts',
@@ -230,6 +232,33 @@ test('the title the app opens in Chrome signs in, casts with one tap and stays a
       '/entrar?voltar=' + encodeURIComponent(address),
     )
     await googleLogin(page, 'bruno@example.org')
+    // Two compatible files, both served by the fixture.
+    await tv.route('**/api/tv/resolver', async (route) => {
+      const request = route.request().postDataJSON() as { from: number }
+      const { from } = request
+      const response = await route.fetch({
+        postData: {
+          ...request,
+          from: 0,
+          manual: false,
+        },
+      })
+      const file = (await response.json()) as { url: string }
+      await route.fulfill({
+        json: {
+          ...file,
+          url: file.url + '#source-' + (from + 1),
+          next: from + 1,
+          sources: [1, 2],
+          sourceDetails: [1080, 720].map((resolution, index) => ({
+            next: index + 1,
+            resolution,
+            codec: 'H.264',
+            release: 'Film.AAC',
+          })),
+        },
+      })
+    })
     await expect(page).toHaveURL(address)
 
     const cast = page.getByRole('button', { name: 'Transmitir' })
@@ -243,6 +272,24 @@ test('the title the app opens in Chrome signs in, casts with one tap and stays a
     await page.getByRole('button', { name: 'Pausar' }).click()
     await expect(tv.getByText('Pausado')).toBeVisible()
     await snapSizes(page, info, 'cast-page-remote')
+    const source = page.getByRole('button', { name: 'Fonte', exact: true })
+    const second = page.getByRole('button', { name: 'Fonte 2 · 720p' })
+    await source.press('Enter')
+    await expect(second).toHaveAttribute('aria-pressed', 'false')
+    await snapSizes(page, info, 'cast-sources')
+    const at = await video.evaluate((v: HTMLVideoElement) => v.currentTime)
+    await second.press('Enter')
+    await expect(page.getByText('Tocando na Fonte 2.')).toBeVisible()
+    await expect(video).toHaveAttribute('src', /#source-2$/)
+    expect(await video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true)
+    expect(
+      await video.evaluate((v: HTMLVideoElement) => v.currentTime),
+    ).toBeCloseTo(at, 1)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await source.tap()
+    await expect(second).toHaveAttribute('aria-pressed', 'true')
+    await page.getByRole('button', { name: 'Fonte 1 · 1080p' }).tap()
+    await expect(page.getByText('Tocando na Fonte 1.')).toBeVisible()
     // From now on the server knows the point.
     await expect(page).toHaveURL('/transmitir?titulo=tt9000101')
 

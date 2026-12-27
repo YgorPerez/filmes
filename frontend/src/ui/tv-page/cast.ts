@@ -42,6 +42,7 @@ const HEARD: readonly string[] = [
   'seek',
   'next',
   'cancel',
+  'source',
   'audio',
   'key',
   'choose',
@@ -93,6 +94,7 @@ class CastTv {
   #on: { stage: Stage; tv: Receiver } | undefined
   /** What it plays, or played last. */
   #title: TvTitle | undefined
+  #generation = 0
   /** What a site that comes back is told. */
   #frame: TvFrame = { type: 'idle' }
   #screen: TvFrame | undefined
@@ -135,6 +137,7 @@ class CastTv {
         const { choices: _, ...title } = said.loading
         this.#title = title
       }
+      if (said.type === 'state') this.#generation = said.generation
       if (said.type === 'screen') this.#screen = said
       else if (said.type !== 'title') this.#frame = said
       this.#given.context.sendCustomMessage(CAST_CHANNEL, undefined, said)
@@ -208,7 +211,9 @@ class CastTv {
       return this.#refuse()
     }
     const casa = forDevice(answer.body as Casa)
-    const tv = receiver(casa.household)
+    // A fresh grant gets its own receiver. A delayed command still carries
+    // the previous receiver's generation, even when the sample repeats.
+    const tv = receiver(casa.household, Date.now, this.#generation)
     this.#on = { stage: this.#staged(casa, tv, named), tv }
     const remotes = [{ id: SENDER, name: '', connected: true }]
     this.#hear({ type: 'opened', id: CAST_RECEIVER, remotes })
@@ -217,6 +222,7 @@ class CastTv {
   }
   #staged(casa: Casa, tv: Receiver, named?: Named) {
     const { player, film } = this.#given
+    const ask = askingBy(this.#ask)
     return new Stage({
       receiver: tv,
       say: this.#say,
@@ -225,7 +231,10 @@ class CastTv {
         // Whoever sent it opened the profile there, and no PIN is asked here.
         unlock: () => Promise.resolve(null),
         lock: () => Promise.resolve(null),
-        asking: askingBy(this.#ask),
+        // A late result from the previous title must never make a follow-up
+        // request with the new grant's cookie.
+        asking: (action, body) =>
+          this.#on?.tv === tv ? ask(action, body) : Promise.resolve(null),
       },
       player,
       capabilities: () => Promise.resolve(CAST_CAPABILITIES),
