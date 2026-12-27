@@ -79,6 +79,39 @@ describe('checkDataCheckout', () => {
     )
   })
 
+  it('refuses a checkout whose line ends git changed', () => {
+    const { root, vps } = aDataCheckout()
+    writeFileSync(join(vps, 'olga.md'), '---\nname: Olga\n---\n')
+    git(vps, 'add', 'olga.md')
+    git(vps, 'commit', '--quiet', '-m', 'Olga')
+    git(vps, 'push', '--quiet', 'origin', 'HEAD:master')
+    const clone = (name: string, autocrlf: boolean) => {
+      const data = join(root, name)
+      const config = `core.autocrlf=${autocrlf}`
+      git(root, 'clone', '-q', '-c', config, join(root, 'remote.git'), data)
+      return data
+    }
+
+    const changed = clone('changed', true)
+    expect(() => check(changed)).toThrow(
+      `${changed} has CRLF line ends: clone it again with git clone -c core.autocrlf=false, then build.`,
+    )
+    expect(check(clone('whole', false))).toEqual([])
+  })
+
+  it.runIf(process.platform === 'win32')(
+    'knows a checkout by another spelling of its path',
+    () => {
+      const { data } = aDataCheckout()
+      const other = data.replace(/^[a-z]:/i, (drive) =>
+        drive === drive.toLowerCase()
+          ? drive.toUpperCase()
+          : drive.toLowerCase(),
+      )
+      expect(check(other)).toEqual([])
+    },
+  )
+
   it('builds a folder that is not a checkout of its own as it is', () => {
     const { root, data } = aDataCheckout()
     const inside = join(data, 'people')

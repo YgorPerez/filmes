@@ -1,5 +1,5 @@
-// `pnpm db:publish`: ships a derived SQLite built on servidor-azul to the VPS
-// and swaps the live app onto it (ADR 0005, ADR 0006). From the repository
+// `pnpm db:publish`: ships a derived SQLite built on the Owner's PC to the
+// VPS and swaps the live app onto it (ADR 0005, ADR 0006). From the repository
 // root:
 //
 //   VPS_HOST=… [VPS_USER=root] [VPS_PORT=22] [VPS_SSH_KEY=…] \
@@ -50,7 +50,7 @@ import {
   statSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join, resolve, sep } from 'node:path'
 import { parseArgs } from 'node:util'
 import { SCHEMA_VERSION } from '@filmes/engine/schema-version'
 import {
@@ -316,8 +316,10 @@ function buildAndPublish({
   try {
     follow(publishPlan(file, version, sha, paths))
   } catch (error) {
+    // Git Bash would eat the backslashes of a pasted Windows path.
+    const pasted = file.replaceAll(sep, '/')
     throw new Error(
-      `${error instanceof Error ? error.message : String(error)}\nThe database stays at ${file}: pnpm db:publish ${file} --version ${version} --sha ${sha}`,
+      `${error instanceof Error ? error.message : String(error)}\nThe database stays at ${file}: pnpm db:publish ${pasted} --version ${version} --sha ${sha}`,
       { cause: error },
     )
   }

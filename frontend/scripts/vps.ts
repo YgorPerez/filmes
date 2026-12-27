@@ -507,16 +507,18 @@ export function overSsh(target: Target, sshOptions: OverSshOptions = {}): Vps {
     upload: (folder, names) => runScp(session, folder, names),
     send: (file, to) =>
       // Writes straight into the part, so an interrupted transfer keeps
-      // what arrived and the next one only sends the rest.
+      // what arrived and the next one only sends the rest. rsync runs in the
+      // file's folder, as in `receive`.
       runRsync(
         session,
         [
           '--compress-choice=zstd',
           '--inplace',
-          file,
+          `./${basename(file)}`,
           `${session.account}:${to}`,
         ],
         'run it again to resume.',
+        dirname(file),
       ),
     receive: (from, to) =>
       // The local file is the basis of the delta; the new one is written

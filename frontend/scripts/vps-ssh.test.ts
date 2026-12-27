@@ -545,6 +545,20 @@ it('receives a file by its name, in its own folder: rsync reads `C:` as a host',
   expect(ranIn).toEqual([folder])
 })
 
+it('sends a file by its name too, from its own folder', () => {
+  const { calls, exec } = scriptedRunner([{ status: 0 }])
+  const vps = overSsh(TARGET, { exec })
+  const folder = tempFolder('send')
+
+  vps.send(join(folder, 'v1.sqlite'), '/opt/filmes/data/db/v1.sqlite.part')
+
+  expect(calls[0]?.args.slice(-2)).toEqual([
+    './v1.sqlite',
+    `${TARGET.user}@${TARGET.host}:/opt/filmes/data/db/v1.sqlite.part`,
+  ])
+  expect(calls[0]?.cwd).toBe(folder)
+})
+
 describe('rsync transfer retries and ssh options (#1835)', () => {
   it('retries rsync send and receive on pre-connect ssh failure and never on mid-transfer drop', () => {
     const { vps, calls, waits } = scriptedVps([
