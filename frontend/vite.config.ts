@@ -193,7 +193,7 @@ export default defineConfig({
                 // ones (#3841) share the catalog grid.
                 {
                   name: 'shelf-pages',
-                  test: /\/ui\/(?:facet-(?:load|route|screen)|shelf-page|similar-list|cinemas|cinema-radius|cinema-seats|trip-origin|cinema-features|showtime-filters)\.tsx?$|\/finder\/(?:release-list|similar-list)\.ts$|\/content\/facet-page\.ts$|\/routes\/(?:lancamentos|_owner\/(?:prateleiras\/\$nome|para-ver|cinemas))\.tsx\?|\/ui\/to-watch\.tsx$|\/finder\/to-watch\.ts$/,
+                  test: /\/ui\/(?:facet-(?:load|route|screen)|shelf-page|similar-list|cinemas|cinema-radius|cinema-seats|trip-origin|cinema-features|use-showtime-filters|showtime-filters)\.tsx?$|\/finder\/(?:release-list|similar-list)\.ts$|\/content\/facet-page\.ts$|\/routes\/(?:lancamentos|_owner\/(?:prateleiras\/\$nome|para-ver|cinemas))\.tsx\?|\/ui\/to-watch\.tsx$|\/finder\/to-watch\.ts$/,
                   minSize: 0,
                   priority: 7,
                 },

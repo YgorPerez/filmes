@@ -28,7 +28,8 @@ export type Showtime = {
   day: string
   time: string
   room: string
-  seatMap?: SeatMap
+  // Absent if maps are unsupported, null if a recheck failed.
+  seatMap?: SeatMap | null
   features: string[]
   price: number | null
   fee?: number | null
@@ -50,4 +51,13 @@ export const readCinemaSchedules = createServerFn({ method: 'GET' })
     requireOwner(context.owner)
     const { cinemaSchedules } = await import('#/platform/cinema-schedules')
     return cinemaSchedules()
+  })
+
+export const refreshSeats = createServerFn({ method: 'POST' })
+  .middleware([ownerMiddleware])
+  .validator((id: string) => (typeof id === 'string' ? id : ''))
+  .handler(async ({ context, data }) => {
+    requireOwner(context.owner)
+    const { freshSeatMap } = await import('#/platform/cinema-schedules')
+    return freshSeatMap(data)
   })

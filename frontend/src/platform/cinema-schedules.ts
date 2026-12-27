@@ -356,3 +356,10 @@ export async function cinemaSchedules() {
     })),
   }))
 }
+
+// Separate from the cached schedule and the search snapshot. Neither pilot
+// currently publishes a verified read-only seat map (#4392).
+export function freshSeatMap(id: string) {
+  const replay = process.env.FILMES_GRAVACOES && process.env.E2E_CINEMA_REFRESH
+  return replay ? (recordedMaps(replay).get(id) ?? null) : null
+}

@@ -1,5 +1,5 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
-import { readCinemaSchedules } from '#/content/cinemas'
+import { readCinemaSchedules, refreshSeats } from '#/content/cinemas'
 import { Cinemas } from '#/ui/cinemas'
 import { pendingShape } from '#/ui/page-pending'
 
@@ -24,6 +24,7 @@ function CinemaPage() {
   return (
     <Cinemas
       key={JSON.stringify([owner, filme])}
+      refresh={(data) => refreshSeats({ data })}
       initialTitle={filme}
       owner={owner}
       schedules={Route.useLoaderData()}
