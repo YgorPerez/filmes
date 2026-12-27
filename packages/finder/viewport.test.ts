@@ -66,9 +66,9 @@ void test('every page of the phone has one margin and ends one section gap above
 void test('a TV page beside the closed menu keeps five columns, and a form its reading width (#3552)', () => {
   const page = catalogLayout(pageWidth(960, true), true)
   assert.equal(page.columns, 5)
-  // Five cards and their gaps fill what the menu's 68 and the margins leave.
-  assert.equal(page.cardWidth, 149)
-  assert.equal(892 - 2 * page.narrowPadding(680), 680)
+  // Five cards and their gaps fill what the menu's 95 and the margins leave.
+  assert.equal(page.cardWidth, 144)
+  assert.equal(865 - 2 * page.narrowPadding(680), 680)
   assert.equal(catalogLayout(pageWidth(960, false), true).columns, 5)
 })
 
