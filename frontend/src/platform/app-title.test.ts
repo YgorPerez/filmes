@@ -1005,3 +1005,32 @@ test('the Finder title offers external music only for songs with a service link'
   })
   expect(page.about.animeThemes?.[1]?.song).toBeNull()
 })
+
+test('Sobre names a partial score beside the series IMDb score on every client', async () => {
+  const fixture = useFixture()
+  addThemes(fixture)
+  const { engine } = await pairedDevice({
+    ...fixture,
+    vars: {
+      ...fixture.vars,
+      ...RECORDED,
+      FILMES_MAL_CLIENT_ID: 'fixture',
+      FILMES_CONNECTIONS_OFF: undefined,
+    },
+  })
+  await engine.run(updateAnimeMap)
+  const page = await titlePage(engine, 'tt9050701', 'bruno', { log: () => {} })
+  expect(page && page !== 'unknown' && page.about.animeScores).toEqual({
+    visible: [
+      {
+        label: expect.stringMatching(/^IMDb · .+\/10$/),
+        url: expect.stringContaining('tt9050701'),
+      },
+      {
+        label: 'MyAnimeList · 8,12/10 · T2 E1, T3 E1',
+        url: 'https://myanimelist.net/anime/27989',
+      },
+    ],
+    more: [],
+  })
+})

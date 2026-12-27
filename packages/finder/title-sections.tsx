@@ -58,6 +58,7 @@ import {
   TITLE_PAGE,
   themeLinks,
   type AnimeTheme,
+  type AnimeScores,
   titleTabs,
   firstNames,
   moreNames,
@@ -427,6 +428,9 @@ function AboutPart({
             {synopsis}
           </Text>
         </ReadingRow>
+      )}
+      {page?.about.animeScores && (
+        <PublicScores scores={page.about.animeScores} />
       )}
       {page?.you && (
         <Why you={page.you} television={television} unfolded={unfolded} />
@@ -941,5 +945,38 @@ export function GroupDetails({
       <Ficha page={page} television={television} unfolded={unfolded} />
       {!television && <Links page={page} />}
     </>
+  )
+}
+
+function PublicScores({ scores }: { scores: AnimeScores }) {
+  const [expanded, setExpanded] = useState(false)
+  const shown = expanded ? [...scores.visible, ...scores.more] : scores.visible
+  return (
+    <Section title={TITLE_PAGE.animeScores}>
+      <View className="flex-row flex-wrap gap-3">
+        {shown.map(({ label, url }) => (
+          <Choice
+            key={url}
+            quiet
+            accessibilityLabel={label}
+            onPress={() =>
+              void Linking.openURL(url).catch((error: unknown) => {
+                toast('Não foi possível abrir o link.')
+                reportFailure({ operation: 'action', error })
+              })
+            }
+          >
+            <Text className={link}>{label}</Text>
+          </Choice>
+        ))}
+        {scores.more.length > 0 && (
+          <Choice onPress={() => setExpanded(!expanded)}>
+            <Text className={text}>
+              {expanded ? TITLE_PAGE.fewerScores : TITLE_PAGE.moreScores}
+            </Text>
+          </Choice>
+        )}
+      </View>
+    </Section>
   )
 }

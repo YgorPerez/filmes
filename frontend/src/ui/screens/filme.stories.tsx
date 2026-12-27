@@ -1,3 +1,7 @@
+import {
+  ALL_SCORES,
+  SOME_SCORES,
+} from '../../../../packages/finder/story-anime-scores'
 import { brazilLine } from '@filmes/finder/release-dates'
 import type { TitlePage } from '@filmes/finder/title-page'
 import type { Meta, StoryObj } from '@storybook/react-vite'
@@ -251,5 +255,44 @@ export const ParecidosSemTema: StoryObj<typeof FilmScreen> = {
       canvas.getByRole('link', { name: /^Central do Brasil/ }),
     ).toBeVisible()
     await expect(canvas.queryByRole('radio')).toBeNull()
+  },
+}
+
+export const WebAnimeScores: StoryObj<typeof FilmScreen> = {
+  args: {
+    page: { ...FILM_PAGE, anime: true },
+    view: { id: FILM_PAGE.id, about: { ...ABOUT, animeScores: ALL_SCORES } },
+  },
+  play: async ({ canvas, userEvent }) => {
+    for (const score of ALL_SCORES.visible)
+      await expect(
+        canvas.getByRole('link', { name: score.label }),
+      ).toHaveAttribute('href', score.url)
+    await expect(canvas.queryByRole('link', { name: /Simkl/ })).toBeNull()
+    await userEvent.click(canvas.getByRole('button', { name: 'Mais notas' }))
+    await expect(canvas.getByRole('link', { name: /Simkl/ })).toHaveAttribute(
+      'href',
+      ALL_SCORES.more[0]!.url,
+    )
+    await userEvent.click(canvas.getByRole('button', { name: 'Menos notas' }))
+  },
+}
+export const WebSomeScores: StoryObj<typeof FilmScreen> = {
+  args: {
+    page: { ...FILM_PAGE, anime: true },
+    view: { id: FILM_PAGE.id, about: { ...ABOUT, animeScores: SOME_SCORES } },
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole('link', { name: /Simkl/ })).toBeVisible()
+    await expect(canvas.queryByText('Mais notas')).toBeNull()
+  },
+}
+export const WebNoScores: StoryObj<typeof FilmScreen> = {
+  args: {
+    page: { ...FILM_PAGE, anime: true },
+    view: { id: FILM_PAGE.id, about: ABOUT },
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.queryByText('Notas do público')).toBeNull()
   },
 }

@@ -1,3 +1,4 @@
+import { animeScoresOf, type AnimeScore } from './anime-scores.ts'
 import { animeThemesOf, type AnimeTheme } from './anime-themes.ts'
 import { stateOf, type StatedShow } from '../episodes/show-state-actions.ts'
 import { readShowStates } from '../episodes/show-states.ts'
@@ -780,6 +781,7 @@ export interface OtherReleaseLink extends RelatedFilm {
 /** A film or a Série de TV (#529): the page serves both. */
 export interface FilmPage extends TitleKindMark {
   /** Per outside entry. A season's score is never the show's. */
+  readonly animeScores?: readonly AnimeScore[]
   readonly aniList?: ReadonlyArray<AniListMedia>
   readonly id: string
   /** The year a show ended; null for a film or a show still running. */
@@ -1325,9 +1327,15 @@ export const filmPage = (request: FilmPageRequest): PageEffect<FilmPage> =>
     Effect.filterOrElse(
       (page) => !page.anime,
       (page) =>
-        Effect.map(aniListOf(page.id), (aniList) =>
-          aniList.length ? { ...page, aniList } : page,
-        ),
+        Effect.gen(function* () {
+          const aniList = yield* aniListOf(page.id)
+          const scores = yield* animeScoresOf(page, aniList)
+          return {
+            ...page,
+            ...(aniList.length ? { aniList } : {}),
+            ...(scores.length ? { animeScores: scores } : {}),
+          }
+        }),
     ),
   )
 
