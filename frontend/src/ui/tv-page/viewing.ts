@@ -12,8 +12,16 @@ import {
   languageName,
   type ExternalSubtitle,
 } from '@filmes/finder/subtitles'
-import { acceptsSubtitle, languageBase } from '@filmes/finder/language-lists'
-import { castSources, castVoices } from './cast-files'
+import {
+  resolutionLabel,
+  type SourceDetail,
+} from '@filmes/finder/source-details'
+import {
+  acceptsSubtitle,
+  languageBase,
+  namesLanguage,
+} from '@filmes/finder/language-lists'
+import { castSources } from './cast-files'
 import { type Listing, titleSources } from './converted-sources'
 import type { TvKey } from './keys'
 import { Place } from './place'
@@ -590,62 +598,142 @@ export class Viewing {
   }
   private _options() {
     if (!this._casting || !this._found) return
-    const profile = this._given.profile.playbackProfile
-    const sources = castSources(this._found, profile.maxResolution)
-    const voices = castVoices(this._found, sources.choices, profile)
-    return {
-      choices: sources.choices,
-      voices: voices.rows,
-      report: { ...sources.report, ...voices.report },
+    return castSources(
+      this._found,
+      this._given.profile.playbackProfile,
+      this._height(this._found),
+    )
+  }
+
+  select(kind: 'quality' | 'source', value: number) {
+    const options = this._options()
+    if (!options || options.report[kind] === value) return
+    const quality = kind === 'quality'
+    if (quality && !options.report.qualities.includes(value)) return
+    const choices = options.choices.filter(
+      ({ resolution, next }) =>
+        next !== options.report.source &&
+        (quality ? resolution : next) === value,
+    )
+    return this._switchFile(choices, quality ? value : undefined)
+  }
+
+  private _current(turn: number) {
+    return turn === this._turn && this._view.at === 'playing'
+  }
+
+  private _wantedVoice(keep: boolean, language?: string) {
+    return keep && language && namesLanguage(language)
+      ? languageBase(language)
+      : undefined
+  }
+
+  private _mismatch(file: Found, wanted?: string, quality?: number) {
+    if (quality && file.detail.resolution !== quality) return 'source_changed'
+    if (!wanted) return
+    const heard = file.film
+      ? file.film.voices.language()
+      : file.detail.assumedAudio
+        ? ''
+        : file.audio
+    if (languageBase(heard || '') !== wanted) return 'voice_unavailable'
+  }
+
+  private async _resolvePick(
+    choices: SourceDetail[],
+    language: string | undefined,
+    wanted: string | undefined,
+    quality?: number,
+  ): Promise<Found | 'voice_unavailable' | undefined> {
+    const mine = this._turn
+    const rank = ({ audio = [] }: SourceDetail) =>
+      audio.some((tag) => languageBase(tag) === wanted)
+        ? 0
+        : audio.some(namesLanguage)
+          ? 2
+          : 1
+    if (wanted) choices.sort((a, b) => rank(a) - rank(b))
+    let refusal: 'voice_unavailable' | undefined
+    for (const detail of choices) {
+      if (wanted && rank(detail) === 2) return 'voice_unavailable'
+      const file = await this._files!.pick!(detail, language)
+      if (!this._current(mine)) return
+      if (!file) continue
+      const reason = this._mismatch(file, wanted, quality)
+      if (!reason) return file
+      this._trouble('source', { reason })
+      if (reason === 'voice_unavailable') refusal = reason
     }
+    return refusal
   }
 
-  source(value: number) {
+  private _canPick() {
+    return this._files?.pick && !this._pending && this._view.at === 'playing'
+  }
+
+  /** A voice or quality pick must confirm the language before replacing the
+   * picture. An explicit source can instead change what is heard. */
+  private _switchFile(
+    choices: SourceDetail[],
+    quality?: number,
+    voice?: { name: string; language: string },
+  ) {
     const previous = this._found
-    const detail = this._options()?.choices.find(({ next }) => next === value)
-    if (
-      !previous ||
-      !detail ||
-      previous.detail.next === value ||
-      !this._files?.pick ||
-      this._pending ||
-      this._view.at !== 'playing'
-    )
-      return
-    return this._switchFile(
+    const first = choices[0]
+    if (!first || !previous || !this._canPick()) return
+    const label = quality
+      ? 'qualidade ' + resolutionLabel(quality)
+      : 'Fonte ' + first.next
+    this._pending = true
+    this._pick = 'Mudando para ' + (voice ? voice.name : 'a ' + label) + '…'
+    this._given.changed()
+    const why = voice
+      ? 'Não foi possível mudar para ' + voice.name + '.'
+      : 'A ' + label + ' não abriu.'
+    return this._changeFile(
       previous,
-      `Fonte ${value}`,
-      this._files.pick(detail, this._language()),
+      choices,
+      why + ' Continua na Fonte ' + previous.detail.next + '.',
+      quality,
+      voice?.language,
     )
   }
 
-  /** Source, quality and voice picks can all need another file. Keep playing
-   * through resolution and take the place only when the new file is ready. */
-  private async _switchFile(
+  private async _changeFile(
     previous: Found,
-    label: string,
-    resolving: Promise<Found | undefined>,
+    choices: SourceDetail[],
+    failed: string,
+    quality?: number,
     voice?: string,
   ) {
     const mine = this._turn
-    this._pending = true
-    this._pick = voice ? `Mudando para ${voice}…` : `Mudando para a ${label}…`
-    this._given.changed()
-    const next = await resolving
-    if (mine !== this._turn || this._view.at !== 'playing') return
-    const why = voice
-      ? `Não foi possível mudar para ${voice}.`
-      : `A ${label} não abriu.`
-    const failed = `${why} Continua na Fonte ${previous.detail.next}.`
-    if (!next) {
+    const language = voice || this._language()
+    const wanted = this._wantedVoice(Boolean(voice || quality), language)
+    const next = await this._resolvePick(choices, language, wanted, quality)
+    if (!this._current(mine)) return
+    if (!next || next === 'voice_unavailable') {
       this._pending = false
-      this._pick = failed
+      this._pick =
+        quality && next
+          ? 'Não dá para manter a voz atual em ' +
+            resolutionLabel(quality) +
+            '.'
+          : failed
       return this._given.changed()
     }
-    return this._openChoice(previous, next, failed)
+    return this._openChoice(previous, next, failed, quality)
   }
 
-  private async _openChoice(previous: Found, next: Found, failed: string) {
+  private _height(file: Found) {
+    return this._given.player.height?.() || file.detail.resolution
+  }
+
+  private async _openChoice(
+    previous: Found,
+    next: Found,
+    failed: string,
+    quality?: number,
+  ) {
     const turn = ++this._turn
     this._opening = { ...this.now() }
     const opened = await this._replace(next, turn)
@@ -657,7 +745,11 @@ export class Viewing {
     if (!restored) return this._stopped('media_error')
     const file = opened ? next : previous
     this._useFile(file, turn)
-    this._pick = opened ? `Tocando na Fonte ${file.detail.next}.` : failed
+    this._pick = !opened
+      ? failed
+      : quality
+        ? 'Tocando em ' + resolutionLabel(this._height(file)) + '.'
+        : 'Tocando na Fonte ' + file.detail.next + '.'
     this._show({ at: 'playing', camera: file.detail.camera })
   }
 
@@ -690,19 +782,6 @@ export class Viewing {
     return played
   }
 
-  private async _voiceFile(
-    resolving: Promise<Found | undefined>,
-    language: string,
-  ) {
-    const file = await resolving
-    if (!file) return
-    const direct = file.detail.assumedAudio ? undefined : file.audio
-    const heard = file.film?.voices.language() ?? direct
-    if (heard && languageBase(heard) === language) return file
-    this._trouble('source', { reason: 'voice_unavailable' })
-    return undefined
-  }
-
   /** Another language, by its number in the report. */
   hear(value: number) {
     if (this._view.at !== 'playing') return
@@ -720,19 +799,11 @@ export class Viewing {
       this._pick = 'Esta voz não está disponível.'
       return this._given.changed()
     }
-    if (row.other && this._files?.pick) {
-      const { detail, language } = row.other
-      const resolving = this._voiceFile(
-        this._files.pick(detail, language),
-        language,
-      )
-      return void this._switchFile(
-        previous,
-        `Fonte ${detail.next}`,
-        resolving,
-        row.name,
-      )
-    }
+    if (row.other)
+      return void this._switchFile([row.other.detail], undefined, {
+        name: row.name,
+        language: row.other.language,
+      })
     this._track(previous, row.track, row.name)
   }
   private _track(previous: Found, track: number | undefined, name: string) {
