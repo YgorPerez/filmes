@@ -63,7 +63,10 @@ for (const issue of data.issues)
   issue.createdAt = new Date(issue.createdAt).toISOString()
 for (const pull of data.pulls) {
   pull.openedAt = new Date(pull.openedAt).toISOString()
-  if (pull.mergedAt) pull.mergedAt = new Date(pull.mergedAt).toISOString()
+  if (pull.mergedAt) {
+    const mergedAt = new Date(pull.mergedAt).toISOString()
+    pull.mergedAt = mergedAt < to ? mergedAt : null
+  }
 }
 for (const run of data.deploys)
   for (const job of run.jobs)
@@ -134,10 +137,11 @@ const tickets = data.issues
       .sort(
         (a, b) =>
           (a.mergedAt ?? to).localeCompare(b.mergedAt ?? to) ||
+          a.openedAt.localeCompare(b.openedAt) ||
           a.number - b.number,
       )[0]
     const openedAt = pull?.openedAt ?? null
-    const mergedAt = pull?.mergedAt && pull.mergedAt < to ? pull.mergedAt : null
+    const mergedAt = pull?.mergedAt ?? null
     const commit = mergedAt && pull.sha ? inclusion(pull.sha) : null
     // A direct merge is a single event even if Git and GitHub clocks differ.
     const masterAt =

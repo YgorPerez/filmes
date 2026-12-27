@@ -3,6 +3,7 @@ import { writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { expect, it } from 'vite-plus/test'
 import { tempFolder } from '../packages/engine/test/temp-folder.ts'
+import { ticketReference } from './delivery-github.ts'
 import { envWithoutHookGit } from './git-env.ts'
 
 const at = (minute: number) =>
@@ -156,4 +157,27 @@ it('shows the local window and unavailable measurements', () => {
   )
   expect(result).toContain('21:00')
   expect(result).toContain('lead: n=0 missing=1 P50=— P90=—')
+})
+
+it('chooses the first open PR independently of merges at or after the cutoff', () => {
+  const { direct, replay } = history()
+  const report = replay({
+    issues: [issue(1)],
+    pulls: [
+      pull(2, direct, 70),
+      { ...pull(3, direct, 60), issues: [1], openedAt: at(6) },
+    ],
+    deploys: [],
+    ci: [],
+  })
+  expect(report.tickets[0]).toMatchObject({
+    pr: 2,
+    mergedAt: null,
+    masterAt: null,
+  })
+})
+
+it('links a closing line after PR prose without relying on the title', () => {
+  const body = 'Context for #4365.\r\n\r\nCloses #4368'
+  expect(body.match(ticketReference)?.[1]).toBe('4368')
 })

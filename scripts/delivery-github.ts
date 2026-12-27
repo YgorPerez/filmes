@@ -34,6 +34,9 @@ function pages<T>(
   }
   throw new Error('Metadata limit reached. Select a smaller window.')
 }
+// gh uses Go regexes. Put multiline mode in the pattern, not the jq scan flags.
+export const ticketReference =
+  /^(?:ticket|closes?|fix(?:es)?|resolves?) +#([0-9]+)/im
 const ticketId =
   '[.head_branch // "" | scan("^ticket/([0-9]+)-") | .[0] | tonumber][0]'
 function jobs(id: number) {
@@ -60,7 +63,7 @@ export function collect(from: string, to: string): History {
  number,openedAt:.created_at,mergedAt:.merged_at,sha:.merge_commit_sha,
  target:(if .base.ref=="master" then "master" elif (.base.ref|startswith("spec/")) then "spec" else "other" end),
  ticket:(.head | {head_branch:.ref} | ${ticketId}),
- issues:([(.title,.body//"") | scan("(?i)^(?:ticket|closes?|fix(?:es)?|resolves?) +#([0-9]+)";"m") | .[0] | tonumber]|unique)
+ issues:([(.title,.body//"") | scan("(?${ticketReference.flags})${ticketReference.source}") | .[0] | tonumber]|unique)
  }]`,
     (p) => Date.parse(p.openedAt) < since,
   ).filter((p) => p.issues.some((n) => ids.has(n)))
