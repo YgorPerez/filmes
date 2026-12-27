@@ -329,7 +329,8 @@ export function TvTitleList({
             {...marks}
             you={you}
             actions={actions}
-            first={!play && !episodes && !left}
+            // A series with neither is asking a PIN, which has the remote.
+            first={!play && !marks.show && !left}
           />
         </LineChoices>
       )}
