@@ -170,6 +170,54 @@ class HandToTvTest {
         assertFalse("Ver na TV" in viewing.options())
     }
 
+    @Test fun theGuideIsThereOnlyOnceTheSiteSaysThatNoTvIsOpen() {
+        val viewing = playing()
+        assertFalse("Finder na sua TV" in viewing.options())
+        pages("""{"step":"tvs","open":false,"none":true}""")
+        assertTrue("Finder na sua TV" in viewing.options())
+        assertFalse("Ver na TV" in viewing.options())
+        pages("""{"step":"tvs","open":true,"none":false}""")
+        assertFalse("Finder na sua TV" in viewing.options())
+        pages("""{"step":"tvs","open":false,"none":false}""")
+        assertFalse("Finder na sua TV" in viewing.options())
+    }
+
+    /** Takes the row of the guide, with the film playing. */
+    private fun Viewing.guide() {
+        pages("""{"step":"tvs","open":false,"none":true}""")
+        did()
+        options()
+        player().playWhenReady = true
+        window.decorView.allViews.first { it.tag == "menu:Finder na sua TV" }.performClick()
+        assertFalse(player().playWhenReady)
+    }
+
+    @Test fun theGuideOpensOnlyOnceThePlaceIsSaved() {
+        val viewing = playing()
+        viewing.player().seekTo(50_000)
+        prepared()
+        viewing.guide()
+        // The site does not have the place yet.
+        assertEquals(emptyList<String>(), did())
+        idle()
+        assertEquals(50_000, viewing.saved.last())
+        assertEquals(listOf("guide"), did())
+        assertFalse(viewing.isFinishing)
+        assertFalse(viewing.player().playWhenReady)
+    }
+
+    @Test fun aPlaceThatWasNotSavedKeepsTheFilmHereAndTheGuideClosed() {
+        val viewing = playing()
+        viewing.saves = false
+        viewing.player().seekTo(50_000)
+        prepared()
+        viewing.guide()
+        idle()
+        assertEquals(emptyList<String>(), did())
+        assertTrue(viewing.player().playWhenReady)
+        assertFalse(viewing.isFinishing)
+    }
+
     @Test fun theFilmStopsAtItsPlaceAndThePlayerClosesOnlyOnceTheTvAccepts() {
         val viewing = playing()
         pages("""{"step":"tvs","open":true}""")

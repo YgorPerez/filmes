@@ -86,3 +86,8 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
   - `/apk` responde sempre com o APK estável, sem login. O código numérico do Downloader é um valor só (`DOWNLOADER_CODE`, `packages/finder/tv-guide.ts`): sem ele, o guia mostra o endereço curto.
   - As entradas são Sobre o Finder, Controlar TV e a lista de aparelhos vazia, no site e no app do celular, que abre o guia no navegador. O app da TV não tem entrada: quem o lê já tem o Finder nela.
   - Do agente: a TV escolhida fica no endereço (`?tv=`), para o voltar do navegador funcionar.
+- **O guia aparece ao entrar numa Casa e no player.** Emenda às entradas do guia (#4021). Do spec #4020, combinado com o Dono, de 2026-12-26 (#4027):
+  - Quem entra numa Casa pelo Link da Casa, no site ou no app do celular, vê uma vez "Quer o Finder na sua TV?", com o guia ou "Agora não", que leva aonde entrar levava. O app da TV não mostra essa etapa.
+  - Em Opções do player do site e do celular, "Finder na sua TV" abre o guia quando nenhuma TV está aberta. "Ver na TV" segue a regra dela (#3768), só com uma TV aberta, e as duas nunca aparecem juntas. Enquanto o site não disse quais TVs estão abertas, nenhuma aparece. A TV não tem a linha.
+  - Abrir o guia não perde o ponto. No site, ele abre em outra aba, e o filme espera pausado. No app, o player guarda o ponto antes de abrir o navegador e fecha, como em toda saída do app; o título continua dali. Se o ponto não foi guardado, o guia não abre e o filme segue.
+  - Do agente: no site, voltar do guia ou recarregar a página do convite depois de entrar leva a "Quem vai assistir?", e não a um link que já foi usado.

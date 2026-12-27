@@ -3,7 +3,7 @@
 // a wait, until a TV has it (`handing.ts`).
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { Button } from './ds/button'
-import type { handing, Handing, Shown } from './handing'
+import type { handing, Handing, Offered, Shown } from './handing'
 
 const loadDialog = () => import('./ds/modal-dialog')
 const ModalDialog = lazy(loadDialog)
@@ -16,7 +16,7 @@ const loadRemote = async () => {
 
 export function useHandToTv(given: Handing) {
   const { household, person } = given.tv?.viewer ?? {}
-  const [offered, setOffered] = useState(false)
+  const [offered, setOffered] = useState<Offered>()
   const [shown, setShown] = useState<Shown>()
   const latest = useRef(given)
   useEffect(() => {
@@ -69,7 +69,7 @@ export function useHandToTv(given: Handing) {
 /** What Opções has of it. */
 export type ToTv = {
   look: () => (() => void) | undefined
-  offered: boolean
+  offered: Offered
   start: (close: () => void) => void
 }
 

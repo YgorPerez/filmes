@@ -13,10 +13,11 @@ import {
 const LINK = 'https://finder.temestudo.cloud/entrar-na-casa#' + 'k'.repeat(43)
 const CASA = { name: 'Casa do Bruno', here: false, leaves: false }
 
-function phone(answers: (object | Error)[]) {
+function phone(answers: (object | Error)[], television = false) {
   const asked: object[] = []
   const steps: (LinkStep | null)[] = []
   const flow = householdLinkFlow({
+    television,
     ask: (body) => {
       asked.push(body)
       const next = answers.shift() ?? {}
@@ -38,8 +39,25 @@ void test('the link opens on the name of its Casa, and entering says so', async 
   ])
   assert.equal(await flow.enter(), true)
   assert.deepEqual(asked, [{ op: 'abrir', link: LINK }, { op: 'entrar' }])
-  assert.equal(steps.at(-1), null)
+  assert.deepEqual(steps.at(-1), { step: 'joined' })
   assert.ok(!JSON.stringify(steps).includes('k'.repeat(43)))
+})
+
+void test('a phone that joined is offered Finder on the TV once, and a TV is not (#4027)', async () => {
+  const joined = phone([CASA, {}, { ...CASA, here: true }])
+  await joined.flow.open(LINK)
+  await joined.flow.enter()
+  joined.flow.close()
+  assert.equal(joined.steps.at(-1), null)
+  // The same link again: this phone is in the Casa already.
+  await joined.flow.open(LINK)
+  assert.equal(joined.steps.filter((step) => step?.step === 'joined').length, 1)
+
+  const tv = phone([CASA, {}], true)
+  await tv.flow.open(LINK)
+  assert.equal(await tv.flow.enter(), true)
+  assert.equal(tv.steps.at(-1), null)
+  assert.ok(tv.steps.every((step) => step?.step !== 'joined'))
 })
 
 void test('a refusal says why, and one that may pass is asked again without the link', async () => {

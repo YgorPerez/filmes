@@ -242,7 +242,7 @@ _Evitar_: grupo, turma, família
 Um Dono membro confirma em `/tv` o código que a TV mostra e escolhe a Casa. O QR abre a página com o código preenchido (#1810).
 
 **Finder na sua TV** [TV guide, `tvGuide`]:
-O guia em `/na-tv` que pergunta qual é a TV e mostra o caminho que funciona nela (#4021).
+O guia em `/na-tv` que pergunta qual é a TV e mostra o caminho que funciona nela (#4021). Com nenhuma TV aberta, é também uma linha de Opções no player [`guide`] (#4027).
 _Evitar_: tutorial da TV
 
 **Tipo de TV** [TV kind, `TvKind`]:

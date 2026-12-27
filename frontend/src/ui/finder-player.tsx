@@ -137,6 +137,7 @@ import {
 } from '@filmes/finder/source-details'
 import type { NowPlaying } from '@filmes/finder/details-panel'
 import { holdsWithNetwork, secondsAhead } from '@filmes/finder/playback-outcome'
+import { tvGuidePath } from '@filmes/finder/tv-guide'
 import { audioTrackLabel, switchNotice } from '@filmes/finder/play-labels'
 import { voiceName, voiceRows } from '@filmes/finder/voice-labels'
 import { embeddedLabel } from '@filmes/finder/embedded-audio'
@@ -976,10 +977,10 @@ function optionRows(
   report: MenuRow,
   app: PlayerControls['inApp'],
   floats: boolean,
-  tv: MenuRow | false,
+  tv: MenuRow | undefined,
 ): MenuRow[] {
   const rows: Record<
-    Exclude<PlayerOptionKey, (typeof ELSEWHERE)[number] | 'tv'>,
+    Exclude<PlayerOptionKey, (typeof ELSEWHERE)[number] | 'tv' | 'guide'>,
     MenuRow
   > = {
     speed: {
@@ -1000,7 +1001,9 @@ function optionRows(
   // Only the web leads to the app.
   return PLAYER_OPTION_ROWS.flatMap(({ key }) => {
     if (isElsewhere(key)) return []
+    // Either one, in the same place.
     if (key === 'tv') return tv ? [tv] : []
+    if (key === 'guide') return []
     if (key === 'float' && !floats) return []
     return key === 'settings' && app ? [appRow(app), rows[key]] : [rows[key]]
   })
@@ -1069,6 +1072,24 @@ const tvRow = (start: () => void): MenuRow => ({
   icon: <Icon name="tv" size={20} />,
 })
 
+/** The guide of the TVs (#4027), in a tab of its own: the film waits here,
+ * stopped at its place. */
+const guideRow = (video: HTMLVideoElement | null): MenuRow => ({
+  label: optionRowLabel('guide'),
+  render: ({ className, children }) => (
+    <a
+      href={tvGuidePath()}
+      target="_blank"
+      rel="noreferrer"
+      className={className}
+      onClick={() => video?.pause()}
+    >
+      {children}
+    </a>
+  ),
+  icon: <Icon name="tv" size={20} />,
+})
+
 /** "Relatar problema" (#2928): a report is about what is on the screen,
  * so the film stops there while she writes. */
 const reportRow = (
@@ -1133,7 +1154,8 @@ function OptionsMenu({
     reportRow(video, props.report),
     player.inApp,
     !useDrawing(video),
-    offered && tvRow(() => start(onClose)),
+    offered &&
+      (offered === 'tv' ? tvRow(() => start(onClose)) : guideRow(video)),
   )
   const episodes = source.allEpisodes ?? source.seasonEpisodes
   if (!small && advance && episodes?.length)

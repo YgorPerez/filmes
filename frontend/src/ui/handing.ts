@@ -1,7 +1,7 @@
 // Ver na TV (#3768), in the site's player: one connection to the Casa's TVs,
 // from Opções opening to the end of what came of it. It loads with the
 // remote (`tv-remote.tsx`), which goes on with the connection.
-import { handToTv, tvToOffer, type HandStep } from '@filmes/finder/hand-to-tv'
+import { handToTv, tvOpen, type HandStep } from '@filmes/finder/hand-to-tv'
 import type { FilmPlayerProps, usePlayer } from '@filmes/finder/web-player'
 import type { TvTitle } from '@filmes/finder/live'
 import { watchOnTv } from '@filmes/finder/watch-on-tv'
@@ -58,10 +58,14 @@ function overFilm(show: (shown?: Shown) => void) {
 
 const UNSAVED = 'Não foi possível guardar o ponto agora. Tente de novo.'
 
+/** What Opções offers of the TVs: one that is open, or the guide of them when
+ * none is (#4027). */
+export type Offered = 'tv' | 'guide' | undefined
+
 /** The player as it is `now`, whether to `offer` a TV and what to `show`. */
 type Around = {
   now: () => Handing
-  offer: (offered: boolean) => void
+  offer: (offered: Offered) => void
   show: (shown?: Shown) => void
 }
 
@@ -72,15 +76,17 @@ export function handing(viewer: Viewer, { now, offer, show }: Around) {
   const state = { is: 'looking' as 'looking' | 'going' | 'over' }
   const hand = handToTv(link, watchOnTv(link, { ask: none, say: none }), step)
   const unsubscribe = link.subscribe(() => {
-    if (state.is === 'looking')
-      offer(tvToOffer(link) && now().player.toTv.ready())
+    if (state.is !== 'looking') return
+    const open = tvOpen(link)
+    if (open) offer(now().player.toTv.ready() ? 'tv' : undefined)
+    else offer(open === false ? 'guide' : undefined)
   })
   link.follow(viewer)
 
   function end() {
     state.is = 'over'
     unsubscribe()
-    offer(false)
+    offer(undefined)
     over.clear()
   }
   /** The film stays here. */
