@@ -115,7 +115,13 @@ describe('a Lançamento joins the Catálogo', () => {
     const fixture = useFixture()
     await filmIds(fixture)
     const page = await fixture.ok(filmPage({ id: GUARDIOES }), RECORDED)
-    expect(page.critics).toContain('93% no Rotten Tomatoes')
+    expect(page.critics).toEqual([
+      {
+        source: 'Rotten Tomatoes',
+        score: 93,
+        text: '93% no Rotten Tomatoes',
+      },
+    ])
     const notes = await fixture.ok(contentNotes({ film: GUARDIOES }), RECORDED)
     expect(notes.notes).toContainEqual(
       expect.objectContaining({ label: 'sustos', no: 4 }),

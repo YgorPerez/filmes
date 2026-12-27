@@ -11,6 +11,7 @@ import {
   markEpisodes,
   personState,
   personView,
+  releases,
 } from '@filmes/engine'
 import {
   breakdownLines,
@@ -178,6 +179,25 @@ test('the title page says the Ficha, the cast, the rating and the related films'
       films: [expect.objectContaining({ id: 'tt9000401', seen: 10 })],
     },
   ])
+})
+
+test('the title page gives the critics as fields, and in sentences for an app from before them (#4526)', async () => {
+  const fixture = useFixture()
+  // What puts the film with a recorded OMDb answer in the Catálogo.
+  await fixture.ok(releases({}), RECORDED)
+  const { api, deviceToken } = await pairedDevice({
+    ...fixture,
+    vars: { ...fixture.vars, ...RECORDED },
+  })
+  const page = (await (
+    await api('titulo', deviceToken, { person: 'bruno', film: 'tt9200601' })
+  ).json()) as TitlePage
+  expect(page.about).toMatchObject({
+    scores: [{ source: 'Rotten Tomatoes', score: 93 }],
+    critics: ['93% no Rotten Tomatoes'],
+  })
+  // It has no prize and is on no list.
+  expect(page.about).not.toHaveProperty('prizes')
 })
 
 test('a work the IMDb lists twice: each page has its episodes and the link to the other (#3377)', async () => {
