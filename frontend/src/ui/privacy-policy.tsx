@@ -628,6 +628,11 @@ function Changes() {
         que é privado. Um PIN o fecha. Passamos a guardar também quantos PINs
         errados um perfil recebeu e qual perfil está em uso em cada navegador.
       </p>
+      <p>
+        <strong>Versão 10:</strong> os relatórios de falha passaram a dizer
+        também quantas vezes e por quanto tempo um filme travou, e quando ele
+        não tocou na qualidade ou no idioma que você pediu.
+      </p>
     </>
   )
 }
