@@ -604,7 +604,10 @@ export const syncPerson = (
     // A Finder Nota can displace a connected rating or give it back.
     if (before !== null) {
       const after = yield* ownRatings(db, person.slug)
-      if (before.size !== after.size || !before.isSubsetOf(after))
+      if (
+        before.size !== after.size ||
+        [...before].some((title) => !after.has(title))
+      )
         yield* reloadPersonSimkl(db, person)
     }
     // A Nota of a show she now gave or took back changes its derived one.
