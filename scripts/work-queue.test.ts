@@ -39,11 +39,16 @@ const input = {
   ],
 }
 const script = join(import.meta.dirname, 'work-queue.ts')
-function clone(remote: string) {
+function checkout(remote: string) {
   const cwd = tempFolder('coordinator')
   const options = { cwd, windowsHide: true, env: envWithoutHookGit() }
   execFileSync('git', ['init', '-q'], options)
   execFileSync('git', ['remote', 'add', 'work-queue', remote], options)
+  return options
+}
+
+function clone(remote: string) {
+  const options = checkout(remote)
   return async (command: string, changes = {}) => {
     const child = promisify(execFile)(
       process.execPath,
@@ -293,4 +298,56 @@ it('keeps assigned or already occupied work out of unassigned recovery', async (
   expect(await second('cancel', { revision: assigned.revision })).toMatchObject(
     { status: 'owned' },
   )
+})
+
+it('rejects a second cancellation even when Git would report an identical push as up to date', async () => {
+  const { first, remote } = queue()
+  const { revision } = await first('claim')
+  const options = checkout(remote)
+  const rival = checkout(remote).cwd
+
+  // Keep both real Git writers on the same second and identity. Let the
+  // rival complete after the first commit is built but before its push.
+  const preload = `
+    import child from 'node:child_process'
+    import { syncBuiltinESMExports } from 'node:module'
+    const spawn = child.spawnSync
+    child.spawnSync = (file, args, options) => {
+      if (file === 'git' && args[0] === 'commit-tree') {
+        options.env.GIT_AUTHOR_DATE = options.env.GIT_COMMITTER_DATE = '2026-12-27T11:00:00Z'
+      }
+      if (file === 'git' && args[0] === 'push' && process.env.RIVAL) {
+        const cwd = process.env.RIVAL
+        delete process.env.RIVAL
+        const result = child.execFileSync(process.execPath, [...process.execArgv, ...process.argv.slice(1)], {
+          cwd, input: process.env.REQUEST, windowsHide: true
+        })
+        process.stdout.write(result)
+      }
+      return spawn(file, args, options)
+    }
+    syncBuiltinESMExports()
+  `
+  const request = JSON.stringify({ ...input, revision })
+  const output = execFileSync(
+    process.execPath,
+    [
+      '--import',
+      'data:text/javascript,' + encodeURIComponent(preload),
+      script,
+      'cancel',
+    ],
+    {
+      ...options,
+      input: request,
+      encoding: 'utf8',
+      env: { ...options.env, RIVAL: rival, REQUEST: request },
+    },
+  )
+  expect(
+    output
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line).status),
+  ).toEqual(['cancelled', 'conflict'])
 })

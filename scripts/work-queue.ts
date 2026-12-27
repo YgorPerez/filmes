@@ -210,11 +210,12 @@ function readClaims(head: string): Claim[] {
 
 function publish(head: string, claims: Claim[]) {
   const tree = git(['mktree'])
+  // Cancellation removes the claim and its revision. Give every write its own
+  // identity so Git cannot accept a competing push as already up to date.
   const next = git(
     ['commit-tree', tree, ...(head ? ['-p', head] : [])],
-    JSON.stringify({ version: 1, claims }),
+    JSON.stringify({ version: 1, writeId: randomUUID(), claims }),
   )
-  // Each attempt has a unique revision, even with identical inputs in the same second.
   try {
     git(['push', '--no-follow-tags', 'work-queue', `${next}:${ref}`])
     return true
