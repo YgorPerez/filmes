@@ -39,7 +39,7 @@ it('Fire OS shows its steps, then the TV page for a failed install', async () =>
   await guide('fire-os')
   const steps = screen.getByRole('region', { name: 'Passo a passo' })
   expect(within(steps).getAllByRole('listitem')).toHaveLength(6)
-  expect(within(steps).getByText('finder.temestudo.cloud/apk')).toBeDefined()
+  expect(within(steps).getByText('3559442')).toBeDefined()
   const failed = screen.getByRole('region', { name: 'Não conseguiu instalar?' })
   expect(within(failed).getByText('finder.temestudo.cloud/tv')).toBeDefined()
 })
