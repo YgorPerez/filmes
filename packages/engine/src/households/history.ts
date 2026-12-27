@@ -1158,6 +1158,21 @@ function continueEpisode(
   )
 }
 
+/** Only an unstarted next episode can announce a future premiere. */
+const addPremieres = Effect.fnUntraced(function* (
+  cards: readonly Unfinished[],
+) {
+  const today = yield* requestToday
+  for (const card of cards) {
+    const episode = card.episode
+    if (!episode?.season || card.position || card.dismissed) continue
+    const dates = yield* episodeDates(card.id, [episode.season])
+    const airDate = dates.get(episode.episode)
+    if (airDate && airDate > today)
+      card.episode = { ...episode, airDate, today }
+  }
+})
+
 const unfinished = Effect.fnUntraced(function* (
   person: Person,
   households: ReadonlySet<string>,
@@ -1219,15 +1234,7 @@ const unfinished = Effect.fnUntraced(function* (
       })
     }),
   )
-  const today = yield* requestToday
-  for (const card of cards) {
-    const episode = card.episode
-    if (!episode?.season || card.position || card.dismissed) continue
-    const dates = yield* episodeDates(card.id, [episode.season])
-    const airDate = dates.get(episode.episode)
-    if (airDate && airDate > today)
-      card.episode = { ...episode, airDate, today }
-  }
+  yield* addPremieres(cards)
   return cards
 })
 
