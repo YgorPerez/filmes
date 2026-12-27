@@ -7,12 +7,12 @@ import { filmTileMeta } from '../catalog/film-page.ts'
 import { numOrNull, text } from '../sqlite/row.ts'
 import {
   progress as episodeProgress,
-  sendEpisodesToTrakt,
   episodeCatalog,
   orderedEpisodes,
   showEpisodes,
   type EpisodeJson,
 } from '../episodes/actions.ts'
+import { sendEpisodesToTrakt } from '../episodes/trakt.ts'
 import { currentEpisodes } from '../episodes/move.ts'
 import { mergeImportedEpisodes } from '../episodes/facts.ts'
 import * as crypto from 'node:crypto'
@@ -1938,6 +1938,9 @@ const placeOf = (
 ) =>
   point?.places?.find((p) => p.episode === episode && p.household === household)
 /** Where the title, or this Episode of it, goes on from in the Casa. */
+const idOf = (item: { readonly episode: string } | undefined | null) =>
+  item?.episode
+
 function startOf(
   point: Point | undefined,
   household: string,
@@ -2003,12 +2006,12 @@ export const tvPosition = Effect.fnUntraced(function* (
   const run = Effect.fnUntraced(function* (db: Connection) {
     const { h, members } = yield* playbackGroup(access, attendees, session)
     const item = yield* positionTarget(db, film, target)
-    const episode = item?.episode
     const viewers = attendees.map((id) => members.find((p) => p.slug === id)!)
     const saved = viewers.map((p) => positionOf(p, film))
     const revisions = saved.map((p) => p?.revision ?? 0)
     const index = attendees.indexOf(chooser)
     if (index < 0) return yield* invalid()
+    const episode = idOf(item)
     const start = startOf(saved[index], h.slug, episode)
     if (reading)
       return { result: { film, position: start, revisions }, due: undefined }
@@ -2346,6 +2349,12 @@ const manualConflict = Effect.fnUntraced(function* (
     return score
 })
 
+/** The event with the id its Episódio has now (#4083). */
+const eventNow = (sent: PlaybackEvent, episode: string | undefined) =>
+  episode !== undefined && sent.target
+    ? { ...sent, target: { ...sent.target, episode } }
+    : sent
+
 export const tvSync = Effect.fnUntraced(function* (
   token: string,
   sent: PlaybackEvent,
@@ -2365,10 +2374,7 @@ export const tvSync = Effect.fnUntraced(function* (
       const conflict = yield* manualConflict(db.releases(), viewer, sent)
       if (conflict !== undefined) return { saved: false, conflict }
       const item = yield* positionTarget(db, film, sent.target)
-      const event =
-        item && sent.target
-          ? { ...sent, target: { ...sent.target, episode: item.episode } }
-          : sent
+      const event = eventNow(sent, item?.episode)
       const at = viewingTime(event, yield* Clock.currentTimeMillis)
       const next = reconcile(viewer, event, h.slug, at)
       const playbackEvents = [...events, id]

@@ -3,8 +3,8 @@ import { DataStore, ENGINE_AUTHOR } from '../data/DataStore.ts'
 import { AccountAccess } from '../runtime/Run.ts'
 import { text } from '../sqlite/row.ts'
 import { Sqlite } from '../sqlite/Sqlite.ts'
-import { sendEpisodes } from './actions.ts'
 import { readHistory } from './facts.ts'
+import { sendEpisodes } from './trakt.ts'
 
 // What her Trakt is owed once an Episódio has its IMDb id (#4083): `trakt-due/<slug>.json`, the ids of the marks and
 // of the ratings that could not go before. It is written with the move that gives the ids, and goes only when Trakt
@@ -12,7 +12,7 @@ import { readHistory } from './facts.ts'
 // since goes nowhere.
 
 const FOLDER = 'trakt-due'
-export const traktDueFile = (slug: string) => `${FOLDER}/${slug}.json`
+const traktDueFile = (slug: string) => `${FOLDER}/${slug}.json`
 
 /** The ids of the Episódios whose mark, and whose rating, are to be sent. */
 export interface TraktDue {

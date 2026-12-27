@@ -3,13 +3,9 @@ import type { DataStore } from '../data/DataStore.ts'
 import { Environment } from '../runtime/EngineError.ts'
 import type { Today } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
-import {
-  field,
-  jsonText,
-  list,
-  BACKGROUND_CONCURRENCY,
-  type WatchProviders,
-} from '../sources/Source.ts'
+import { BACKGROUND_CONCURRENCY } from '../runtime/BackgroundReads.ts'
+import { field, jsonText, list } from '../sources/json.ts'
+import { type WatchProviders } from '../sources/Source.ts'
 import { posterUrl, Tmdb, type Window } from '../sources/Tmdb.ts'
 import type { Sqlite } from '../sqlite/Sqlite.ts'
 import { joinCatalog } from './additions.ts'

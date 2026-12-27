@@ -20,11 +20,76 @@ const LONGEST = '10 minutes'
  * page: a source that is out is not asked at each one. */
 const RETRY_MS = 5 * 60_000
 
+/** How many questions such a read has going at once: half of a page's
+ * (`ON_DEMAND_CONCURRENCY`), since there are pages to answer meanwhile. */
+export const BACKGROUND_CONCURRENCY = 4
+
 /** What a read got, and whether it is all there was to get. */
-export interface BackgroundRead<A> {
+interface BackgroundRead<A> {
   readonly value: A
   readonly complete: boolean
 }
+
+type Done = Deferred.Deferred<BackgroundRead<unknown> | undefined>
+
+/** The reads going on, one per key, and when each last came short. */
+const sharedReads = Effect.gen(function* () {
+  const scope = yield* Effect.scope
+  const oneAtATime = yield* Semaphore.make(1)
+  const running = new Map<string, Done>()
+  const failedAt = new Map<string, number>()
+
+  const settle = (
+    key: string,
+    done: Done,
+    exit: Exit.Exit<BackgroundRead<unknown>, unknown>,
+  ) =>
+    Effect.gen(function* () {
+      const read = Exit.isSuccess(exit) ? exit.value : undefined
+      if (read?.complete) failedAt.delete(key)
+      else failedAt.set(key, yield* Clock.currentTimeMillis)
+      running.delete(key)
+      yield* Deferred.succeed(done, read)
+    })
+
+  const share = <A, R>(
+    key: string,
+    read: Effect.Effect<BackgroundRead<A>, never, R>,
+    inTurn: boolean,
+  ) =>
+    // The read is forked before anyone may interrupt who asked for it.
+    Effect.uninterruptible(
+      Effect.gen(function* () {
+        const there = running.get(key)
+        if (there !== undefined) return there
+        const done = Deferred.makeUnsafe<BackgroundRead<unknown> | undefined>()
+        running.set(key, done)
+        const limited = Effect.timeout(read, LONGEST)
+        yield* (inTurn ? oneAtATime.withPermit(limited) : limited).pipe(
+          Effect.onExit((exit) => settle(key, done, exit)),
+          Effect.catchCause((cause) =>
+            // The engine closed: nothing went wrong.
+            Cause.hasInterruptsOnly(cause)
+              ? Effect.void
+              : Effect.logWarning(
+                  // Without whose it is, which may follow the name.
+                  `Background read ${key.split(':')[0]} did not end`,
+                  cause,
+                ),
+          ),
+          Effect.forkIn(scope),
+        )
+        return done
+      }),
+    )
+
+  const failedLately = (key: string) =>
+    Effect.map(Clock.currentTimeMillis, (now) => {
+      const failed = failedAt.get(key)
+      return failed !== undefined && now - failed < RETRY_MS
+    })
+  return { share, failedLately }
+})
 
 export class BackgroundReads extends Context.Service<
   BackgroundReads,
@@ -45,77 +110,19 @@ export class BackgroundReads extends Context.Service<
 >()('@filmes/engine/runtime/BackgroundReads') {
   static readonly layer: Layer.Layer<BackgroundReads> = Layer.effect(
     BackgroundReads,
-    Effect.gen(function* () {
-      const scope = yield* Effect.scope
-      const oneAtATime = yield* Semaphore.make(1)
-      const running = new Map<
-        string,
-        Deferred.Deferred<BackgroundRead<unknown> | undefined>
-      >()
-      const failedAt = new Map<string, number>()
-
-      const settle = (
-        key: string,
-        done: Deferred.Deferred<BackgroundRead<unknown> | undefined>,
-        exit: Exit.Exit<BackgroundRead<unknown>, unknown>,
-      ) =>
-        Effect.gen(function* () {
-          const read = Exit.isSuccess(exit) ? exit.value : undefined
-          if (read?.complete) failedAt.delete(key)
-          else failedAt.set(key, yield* Clock.currentTimeMillis)
-          running.delete(key)
-          yield* Deferred.succeed(done, read)
-        })
-
-      const share = <A, R>(
+    Effect.map(sharedReads, ({ share, failedLately }) => ({
+      wait: <A, R>(
         key: string,
         read: Effect.Effect<BackgroundRead<A>, never, R>,
-        inTurn: boolean,
       ) =>
-        // The read is forked before anyone may interrupt who asked for it.
-        Effect.uninterruptible(
-          Effect.gen(function* () {
-            const there = running.get(key)
-            if (there !== undefined) return there
-            const done = Deferred.makeUnsafe<
-              BackgroundRead<unknown> | undefined
-            >()
-            running.set(key, done)
-            const limited = Effect.timeout(read, LONGEST)
-            yield* (inTurn ? oneAtATime.withPermit(limited) : limited).pipe(
-              Effect.onExit((exit) => settle(key, done, exit)),
-              Effect.catchCause((cause) =>
-                // The engine closed: nothing went wrong.
-                Cause.hasInterruptsOnly(cause)
-                  ? Effect.void
-                  : Effect.logWarning(
-                      `Background read ${key} did not end`,
-                      cause,
-                    ),
-              ),
-              Effect.forkIn(scope),
-            )
-            return done
-          }),
-        )
-
-      return BackgroundReads.of({
-        wait: <A, R>(
-          key: string,
-          read: Effect.Effect<BackgroundRead<A>, never, R>,
-        ) =>
-          Effect.flatMap(
-            share(key, read, false),
-            Deferred.await,
-          ) as Effect.Effect<BackgroundRead<A> | undefined, never, R>,
-        start: (key, read) =>
-          Effect.gen(function* () {
-            const failed = failedAt.get(key)
-            const now = yield* Clock.currentTimeMillis
-            if (failed !== undefined && now - failed < RETRY_MS) return
-            yield* share(key, read, true)
-          }),
-      })
-    }),
+        Effect.flatMap(
+          share(key, read, false),
+          Deferred.await,
+        ) as Effect.Effect<BackgroundRead<A> | undefined, never, R>,
+      start: (key, read) =>
+        Effect.flatMap(failedLately(key), (lately) =>
+          lately ? Effect.void : Effect.asVoid(share(key, read, true)),
+        ),
+    })),
   )
 }

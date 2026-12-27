@@ -45,11 +45,8 @@ import {
   sessionIds,
 } from './file.ts'
 import type { DataStore } from '../data/DataStore.ts'
-import {
-  orderedEpisodes,
-  type EpisodeJson,
-  type EpisodesDue,
-} from '../episodes/actions.ts'
+import { orderedEpisodes, type EpisodeJson } from '../episodes/actions.ts'
+import type { EpisodesDue } from '../episodes/trakt.ts'
 import { currentEpisodes } from '../episodes/move.ts'
 import {
   syncEpisodes,

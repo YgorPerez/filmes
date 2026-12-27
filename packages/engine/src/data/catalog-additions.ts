@@ -218,19 +218,25 @@ const isEpisode = (value: unknown): value is AddedEpisode =>
 const areEpisodes = (value: unknown): value is ReadonlyArray<AddedEpisode> =>
   Array.isArray(value) && value.every(isEpisode)
 
+/** What an entry has beside its minimal row; undefined out of shape. */
+const keptOf = (entry: Record<string, unknown>) => {
+  const { extras = null, episodes = null } = entry
+  const kind = entry['kind'] === 'show' ? ('show' as const) : ('film' as const)
+  return (extras === null || isExtras(extras)) &&
+    (episodes === null || areEpisodes(episodes))
+    ? { kind, extras, episodes }
+    : undefined
+}
+
 const additionOf = (value: unknown): KeptAddition | undefined => {
   if (typeof value !== 'object' || value === null) return undefined
   const entry = value as Record<string, unknown>
   const valid = Object.entries(FIELDS).every(([key, check]) =>
     check(entry[key]),
   )
-  const extras = entry['extras'] ?? null
-  const kind = entry['kind'] === 'show' ? 'show' : 'film'
-  const episodes = entry['episodes'] ?? null
-  return valid &&
-    (extras === null || isExtras(extras)) &&
-    (episodes === null || areEpisodes(episodes))
-    ? { ...(entry as unknown as CatalogAddition), kind, extras, episodes }
+  const kept = keptOf(entry)
+  return valid && kept
+    ? { ...(entry as unknown as CatalogAddition), ...kept }
     : undefined
 }
 

@@ -7764,31 +7764,26 @@ async function downloadCodes(
   season: unknown,
   episodeId: unknown,
 ) {
-  const codes = new Set<string>()
-  if (positive(season)) {
-    const show = await engine.run(showEpisodes({ show: film }))
-    if (show.exitCode !== 0) return null
-    const { episodes } = show.output
-    // The page may be from before the episode got its IMDb id (#4083).
-    const current =
-      typeof episodeId === 'string'
-        ? valueOrCode(
-            'current episode',
-            await engine.run(currentEpisode(episodeId)),
-          )
-        : undefined
-    if (current === null) return null
-    for (const item of episodes)
-      if (
-        item.code &&
-        (current
-          ? item.episode === current &&
-            (item.season === season || current !== episodeId)
-          : !episodeId && item.season === season)
-      )
-        codes.add(item.code)
-  } else codes.add('')
-  return codes
+  if (!positive(season)) return new Set([''])
+  const show = await engine.run(showEpisodes({ show: film }))
+  if (show.exitCode !== 0) return null
+  // The page may be from before the episode got its IMDb id (#4083).
+  const current =
+    typeof episodeId === 'string'
+      ? valueOrCode(
+          'current episode',
+          await engine.run(currentEpisode(episodeId)),
+        )
+      : undefined
+  if (current === null) return null
+  const isAsked = (item: { episode: string; season: number | null }) =>
+    current
+      ? item.episode === current &&
+        (item.season === season || current !== episodeId)
+      : !episodeId && item.season === season
+  return new Set(
+    show.output.episodes.filter(isAsked).flatMap(({ code }) => code || []),
+  )
 }
 
 async function pairedDownload(

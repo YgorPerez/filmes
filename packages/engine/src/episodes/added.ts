@@ -127,6 +127,21 @@ export const movesOf = (
   return moves
 }
 
+/** From each id to the one it has in `episodes`, `listed` once placed. */
+const allMoves = (
+  listed: ReadonlyArray<AddedEpisode>,
+  episodes: ReadonlyArray<AddedEpisode>,
+) => {
+  const moves = new Map(movesOf(episodes))
+  listed.forEach((before, at) => {
+    const now = episodeId(episodes[at]!)
+    const old = episodeId(before)
+    // An IMDb id the Catálogo has no more: IMDb gave the place to another.
+    if (old !== now) moves.set(old, now)
+  })
+  return moves
+}
+
 /** Places the Episódios of a show among `rows`, the ones the Catálogo has of
  * it: first by the IMDb id, then by season and number. */
 export const placeEpisodes = (
@@ -178,13 +193,7 @@ export const placeEpisodes = (
       ? 'IMDb splits the seasons in another way'
       : undefined
   }
-  const moves = new Map(movesOf(episodes))
-  listed.forEach((before, at) => {
-    const now = episodeId(episodes[at]!)
-    const old = episodeId(before)
-    // An IMDb id the Catálogo has no more: IMDb gave the place to another.
-    if (old !== now) moves.set(old, now)
-  })
+  const moves = allMoves(listed, episodes)
   const fromTmdb: AddedEpisode[] = []
   const left = new Map<string, LeftReason>()
   for (const e of episodes) {

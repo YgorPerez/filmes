@@ -936,6 +936,11 @@ export class DataStore extends Context.Service<DataStore, DataStoreShape>()(
           documents.read(CATALOG_ADDITIONS_PATH),
           (text) => (text === null ? Effect.succeed([]) : parseAdditions(text)),
         )
+        const writeAdditions = (additions: ReadonlyArray<KeptAddition>) =>
+          Effect.andThen(
+            documents.write(CATALOG_ADDITIONS_PATH, formatAdditions(additions)),
+            trackGitPath(CATALOG_ADDITIONS_PATH),
+          )
         return DataStore.of({
           ...documents,
           keptAdditions,
@@ -943,24 +948,14 @@ export class DataStore extends Context.Service<DataStore, DataStoreShape>()(
             kept.map(bareAddition),
           ),
           addToCatalog: (additions) =>
-            Effect.gen(function* () {
-              const kept = yield* keptAdditions
+            Effect.flatMap(keptAdditions, (kept) => {
               const merged = mergedAdditions(kept, additions)
-              if (merged === kept) return
-              yield* documents.write(
-                CATALOG_ADDITIONS_PATH,
-                formatAdditions(merged),
-              )
-              yield* trackGitPath(CATALOG_ADDITIONS_PATH)
+              return merged === kept ? Effect.void : writeAdditions(merged)
             }),
           keepEpisodes: (episodes) =>
-            Effect.gen(function* () {
-              yield* documents.write(
-                CATALOG_ADDITIONS_PATH,
-                formatAdditions(withEpisodes(yield* keptAdditions, episodes)),
-              )
-              yield* trackGitPath(CATALOG_ADDITIONS_PATH)
-            }),
+            Effect.flatMap(keptAdditions, (kept) =>
+              writeAdditions(withEpisodes(kept, episodes)),
+            ),
           write: (path, content) =>
             documents
               .write(path, content)

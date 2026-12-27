@@ -608,7 +608,7 @@ function ReleaseSectionList({
         <h2 id={id} className="text-title-m text-fg">
           {title}
         </h2>
-        {count && (
+        {count === undefined ? null : (
           <span className="text-caption text-fg-2 tabular-nums">{count}</span>
         )}
       </div>

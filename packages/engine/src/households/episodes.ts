@@ -2,12 +2,8 @@ import { labelOfEpisode } from '../catalog/episode-names.ts'
 import { Effect } from 'effect'
 import { authorOf, DataStore } from '../data/DataStore.ts'
 import type { GitError } from '../data/git.ts'
-import {
-  orderedEpisodes,
-  type EpisodeJson,
-  sendEpisodesToTrakt,
-  type EpisodesDue,
-} from '../episodes/actions.ts'
+import { orderedEpisodes, type EpisodeJson } from '../episodes/actions.ts'
+import { sendEpisodesToTrakt, type EpisodesDue } from '../episodes/trakt.ts'
 import { currentEpisodes } from '../episodes/move.ts'
 import {
   syncEpisodes,

@@ -1232,19 +1232,18 @@ const asksCatalog = (request: ReleasesRequest) =>
   request.seen !== undefined ||
   request.minPredicted !== undefined
 
-const checkFilters = (request: ReleasesRequest) =>
-  Effect.gen(function* () {
-    const genres = RELEASE_GENRES
-    if (
-      [
-        ...(request.kinds?.include ?? []),
-        ...(request.kinds?.exclude ?? []),
-      ].some((kind) => !FILTER_KINDS.includes(kind))
-    )
-      return yield* engineError(
+const checkKinds = ({ include = [], exclude = [] }: KindSides = {}) =>
+  [...include, ...exclude].every((kind) => FILTER_KINDS.includes(kind))
+    ? Effect.void
+    : engineError(
         'invalid_usage',
         `cada tipo é um de: ${FILTER_KINDS.join(', ')}`,
       )
+
+const checkFilters = (request: ReleasesRequest) =>
+  Effect.gen(function* () {
+    const genres = RELEASE_GENRES
+    yield* checkKinds(request.kinds)
     if (request.genres?.some((genre) => !genres.includes(genre)))
       return yield* engineError(
         'invalid_usage',
@@ -1383,15 +1382,17 @@ const passesWhere = (
     )
   })
 
+/** A new season is seen when it is, whatever she saw of the show before. */
+const isSeen = (id: string, season: number | undefined, marks: Marks) =>
+  season === undefined
+    ? marks.seen.has(id)
+    : marks.seasons.has(seasonKey(id, season))
+
 /** The filters about the viewer, on a release of the Catálogo. */
 const passesMarks = (item: Release, request: ReleasesRequest, marks: Marks) => {
   const id = item.filmId
   if (id === null) return false
-  // A new season is seen when it is, whatever she saw of the show before.
-  const seen =
-    item.season === undefined
-      ? marks.seen.has(id)
-      : marks.seasons.has(seasonKey(id, item.season))
+  const seen = isSeen(id, item.season, marks)
   if (request.seen !== undefined && seen !== (request.seen === 'seen'))
     return false
   if (request.onWatchlist === true && (!marks.listed.has(id) || seen))
@@ -1402,13 +1403,23 @@ const passesMarks = (item: Release, request: ReleasesRequest, marks: Marks) => {
   )
 }
 
+const NOT_PREDICTED = { predicted: null, confidence: null, safe: null }
+
+/** The viewer's Nota prevista of a title, as a release says it. */
+const predictionOf = (prediction: Predicted | undefined) =>
+  prediction === undefined
+    ? NOT_PREDICTED
+    : {
+        predicted: prediction.value,
+        confidence: prediction.confidence,
+        safe: prediction.safe,
+      }
+
 /** A release as the answer gives it, with the viewer's Nota prevista. */
 const releaseOf = (
   { inCatalog, offers: _offers, anime, ...listed }: FoundRelease,
   predicted: ReadonlyMap<string, Predicted>,
 ): Release => {
-  const prediction =
-    inCatalog === undefined ? undefined : predicted.get(inCatalog.id)
   return {
     ...listed,
     ...((anime || inCatalog?.anime) && { anime: true }),
@@ -1416,9 +1427,7 @@ const releaseOf = (
     kind:
       listed.kind === 'season' ? 'season' : (inCatalog?.kind ?? listed.kind),
     filmId: inCatalog?.id ?? null,
-    predicted: prediction?.value ?? null,
-    confidence: prediction?.confidence ?? null,
-    safe: prediction?.safe ?? null,
+    ...predictionOf(inCatalog && predicted.get(inCatalog.id)),
   }
 }
 

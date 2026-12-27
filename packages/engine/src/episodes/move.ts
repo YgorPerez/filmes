@@ -115,23 +115,33 @@ const movedLines = (lines: ReadonlyArray<WatchedEpisode>, moves: Moves) => {
 
 type Point = NonNullable<Person['playbackPositions']>[number]
 
+type Places = NonNullable<Point['places']>
+
+/** One place for each Episódio: the newest. */
+const movedPlaces = (places: Places, moves: Moves) => {
+  const kept = new Map<string, Places[number]>()
+  for (const place of places) {
+    const moved = { ...place, episode: now(moves)(place.episode) }
+    const other = kept.get(moved.episode)
+    if (other === undefined || (moved.at ?? 0) > (other.at ?? 0))
+      kept.set(moved.episode, moved)
+  }
+  return [...kept.values()]
+}
+
 /** The places of a show under the new ids, each Episódio once: the last time
  * she played it, and none for the one she is at. */
 const movedPoint = (point: Point, moves: Moves): Point => {
   if (point.episode === undefined) return point
   const episode = now(moves)(point.episode)
-  const kept = new Map<string, NonNullable<Point['places']>[number]>()
-  for (const place of point.places ?? []) {
-    const moved = { ...place, episode: now(moves)(place.episode) }
-    const other = kept.get(moved.episode)
-    if (moved.episode === episode) continue
-    if (other === undefined || (moved.at ?? 0) > (other.at ?? 0))
-      kept.set(moved.episode, moved)
-  }
   return {
     ...point,
     episode,
-    ...(point.places && { places: [...kept.values()] }),
+    ...(point.places && {
+      places: movedPlaces(point.places, moves).filter(
+        (place) => place.episode !== episode,
+      ),
+    }),
   }
 }
 

@@ -4,10 +4,8 @@ import { catalogFilms, type Candidate } from '../recommendation/candidates.ts'
 import { BackgroundReads } from '../runtime/BackgroundReads.ts'
 import { Environment } from '../runtime/EngineError.ts'
 import { cachedRead, Run, sharedRead } from '../runtime/Run.ts'
+import { field, jsonText, list } from '../sources/json.ts'
 import {
-  field,
-  jsonText,
-  list,
   ON_DEMAND_CONCURRENCY,
   type WatchProvider,
   type WatchProviders,

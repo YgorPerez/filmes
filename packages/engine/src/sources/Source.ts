@@ -1,3 +1,4 @@
+import { field, jsonText, list, truthy } from './json.ts'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
@@ -20,33 +21,6 @@ import type { SqliteError } from '../sqlite/Sqlite.ts'
 import { SourceCache, type CachedAnswer } from './SourceCache.ts'
 import { casefold, pyStrip } from '../compat/text.ts'
 import { createHash } from 'node:crypto'
-
-// Reading an API's JSON the way the Python did, with `dict.get` and truthiness: a field that is missing, null or of
-// another shape reads as nothing, never as a failure.
-
-/** `value.get(key)` on a JSON object; `undefined` for anything else. */
-export const field = (value: unknown, key: string): unknown =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)[key]
-    : undefined
-
-/** Python's `bool(value)` for a JSON value: `null`, `false`, `0`, `""`,
- * `[]` and `{}` are false. */
-export const truthy = (value: unknown): boolean => {
-  if (Array.isArray(value)) return value.length > 0
-  if (typeof value === 'object' && value !== null)
-    return Object.keys(value).length > 0
-  return Boolean(value)
-}
-
-/** A JSON string as it is, anything else as `""` (Python's `x or ""` on a
- * field that should be a string). */
-export const jsonText = (value: unknown): string =>
-  typeof value === 'string' ? value : ''
-
-/** A JSON array as it is, anything else as `[]`. */
-export const list = (value: unknown): ReadonlyArray<unknown> =>
-  Array.isArray(value) ? value : []
 
 // An on-demand source: the cache first, then the API, and a warning instead of a failure
 // (`filmes/sob_demanda/fonte.py`). OMDb, Does the Dog Die and TMDB each say how to ask their API; the rules they
@@ -74,9 +48,6 @@ const TIMEOUT = '10 seconds'
 /** How many films ask a source at once. The answers are the same in any
  * order; the Recomendação only stops waiting for them one by one (#438). */
 export const ON_DEMAND_CONCURRENCY = 8
-/** The same for a read nobody waits for: the server has one core, and pages
- * to answer meanwhile. */
-export const BACKGROUND_CONCURRENCY = 4
 /** Tries for a transient failure. */
 const TRIES = 3
 /** The pause before the second try; it doubles for each one after. */
