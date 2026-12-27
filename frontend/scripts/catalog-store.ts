@@ -44,6 +44,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { parseArgs } from 'node:util'
+import { dumpsOf } from './catalog-manifest.ts'
 import {
   CACHE_NAME,
   checkFile,
@@ -99,10 +100,7 @@ const megabytes = (bytes: number) =>
 
 /** The files of the store that the manifest pins. */
 function pinnedFiles(manifest: string): StoredFile[] {
-  const { dumps } = JSON.parse(readFileSync(manifest, 'utf8')) as {
-    dumps: Record<string, { sha256: string; bytes: number }>
-  }
-  const files = Object.entries(dumps)
+  const files = Object.entries(dumpsOf(readFileSync(manifest, 'utf8')))
     .filter(([name]) => PRIVATE.test(name))
     .map(([name, { sha256, bytes }]) => ({ name, sha256, bytes }))
   files.forEach(checkFile)
@@ -281,8 +279,10 @@ function parseCommand(argv: readonly string[]) {
         'dry-run': { type: 'boolean' },
       },
     })
-  } catch {
-    throw new Error(USAGE)
+  } catch (error) {
+    // Which option it does not know.
+    const why = error instanceof Error ? error.message : String(error)
+    throw new Error(`${USAGE}\n${why}`)
   }
   const { positionals, values } = parsed
   const [mode, ...extra] = positionals

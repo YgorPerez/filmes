@@ -27,7 +27,7 @@
 // Runs on plain `node`, which reads TypeScript by itself: only syntax it
 // strips.
 
-import { spawn, spawnSync } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import {
   appendFileSync,
   copyFileSync,
@@ -39,7 +39,6 @@ import {
 import { freemem, totalmem } from 'node:os'
 import { join, resolve } from 'node:path'
 import {
-  addedFilms,
   checkBuilt,
   checksConfig,
   type Counts,
@@ -47,6 +46,7 @@ import {
   KINDS,
   vectorFilms,
 } from './catalog-checks.ts'
+import { type Dumps, dumpsOf } from './catalog-manifest.ts'
 import { runCommand as catalogStore } from './catalog-store.ts'
 import { checkDatabase } from './database-file.ts'
 import {
@@ -61,52 +61,38 @@ import { duration } from './stopwatch.ts'
 import {
   dataRepoFrom,
   followThePlan,
-  overSsh,
   type Target,
   targetFrom,
   type Vps,
 } from './vps.ts'
 import {
   dropUnusedScript,
-  vpsReason,
   weeklyVersion,
   type WeeklyPlan,
 } from './weekly-catalog-plan.ts'
+import { keptReason, updateFailure } from './weekly-reasons.ts'
+import {
+  answerOf,
+  type Env,
+  fromRunner,
+  masterSchema,
+  must,
+  pendingRelease,
+  type Phases,
+  plainly,
+  problemOf,
+  spawnTool,
+  Stopped,
+  stoppedOutput,
+  table,
+  timed,
+  type Tool,
+} from './weekly-run.ts'
 
 const REPO = resolve(import.meta.dirname, '../..')
 
-export type Env = Record<string, string | undefined>
-
-/** The line of `GITHUB_OUTPUT` with why a job stopped, for the issue
- * (`.github/scripts/weekly-issue.ts`): the sentences of the public log. */
-export const stoppedOutput = (reasons: readonly string[]) =>
-  `stopped=${JSON.stringify(reasons)}\n`
-
-/** What a command gave back. */
-type Ran = { status: number | null; stdout: string; stderr: string }
-
-/** Runs a command with exactly `env`. */
-export type Tool = (
-  command: string,
-  args: readonly string[],
-  options: { env: Env },
-) => Ran
-
 /** The most the machine used while the run went, in bytes. */
 type Peaks = { memory: number; disk: number }
-
-/** Why the run stopped, in words that may be public. */
-export class Stopped extends Error {}
-
-/** Does what only throws words made for the log: `vps.ts` and
- * `catalog-store.ts` never say the host, the key or what a file holds. */
-export function plainly<T>(does: () => T): T {
-  try {
-    return does()
-  } catch (error) {
-    throw new Stopped(error instanceof Error ? error.message : 'no reason')
-  }
-}
 
 // --- what is live ------------------------------------------------------------
 
@@ -150,43 +136,6 @@ export function parseLiveProbe(line: string): Live {
 }
 
 // --- commands ----------------------------------------------------------------
-
-/** What killed a command that gave no answer, from codes alone. */
-function deathOf({ status, stdout, stderr }: Ran) {
-  // `ERR_MODULE_NOT_FOUND` of Node, `ERR_PNPM_…`, or `code: 'ENOSPC'`.
-  const code = /\bERR_[A-Z0-9_]+\b|(?<=\bcode: ')E[A-Z0-9]+(?=')/.exec(
-    `${stderr}\n${stdout}`,
-  )?.[0]
-  const memory =
-    status === 137 || /heap out of memory/.test(stderr)
-      ? 'killed, perhaps for lack of memory'
-      : undefined
-  return [`exit ${status ?? 'by a signal'}`, memory, code]
-    .filter(Boolean)
-    .join(', ')
-}
-
-/** The engine's answer: the last line it printed, as JSON. */
-function answerOf({ stdout }: Ran): Record<string, unknown> {
-  try {
-    const answer: unknown = JSON.parse(stdout.trim().split('\n').at(-1) ?? '')
-    if (typeof answer === 'object' && answer !== null)
-      return answer as Record<string, unknown>
-  } catch {
-    // Not an answer: whoever asked says how the process ended.
-  }
-  return {}
-}
-
-/** Runs a command and returns what it printed; a failure stops the run with
- * the engine's code or the exit code. */
-export function must(ran: Ran) {
-  if (ran.status === 0) return ran
-  const { code } = (answerOf(ran)['error'] ?? {}) as { code?: unknown }
-  throw new Stopped(
-    typeof code === 'string' && /^[a-z_]+$/.test(code) ? code : deathOf(ran),
-  )
-}
 
 /** The whole Node 24 image: the engine is run by `node`, and Corepack brings
  * the pnpm of `package.json`. */
@@ -254,23 +203,11 @@ function keptOf(answer: Record<string, unknown>): Kept[] {
   return (kept as Record<string, unknown>[]).map((entry) => {
     const source = String(entry['source'])
     const date = String(entry['date'])
-    const reason = String(entry['reason'])
     if (!/^[a-z0-9-]+$/.test(source) || !/^\d{4}-\d{2}-\d{2}$/.test(date))
       throw new Stopped('the update named a source it cannot have kept')
-    return {
-      source,
-      date,
-      reason: /^[\p{L}\d :;,.()-]{1,200}$/u.test(reason)
-        ? reason
-        : 'another reason',
-    }
+    return { source, date, reason: keptReason(String(entry['reason'])) }
   })
 }
-
-type Dumps = Record<string, { sha256: string; date: string }>
-
-const dumpsOf = (versions: string) =>
-  (JSON.parse(readFileSync(versions, 'utf8')) as { dumps: Dumps }).dumps
 
 type Report = {
   live?: Live
@@ -278,13 +215,8 @@ type Report = {
   before?: Dumps
   after?: Dumps
   kept?: readonly Kept[]
-  phases: { name: string; ms: number }[]
+  phases: Phases
 }
-
-export const table = (head: readonly string[], rows: readonly string[][]) =>
-  [head, head.map(() => '---'), ...rows]
-    .map((cells) => `| ${cells.join(' | ')} |`)
-    .join('\n')
 
 const gigabytes = (bytes: number) => `${(bytes / 1024 ** 3).toFixed(1)} GB`
 
@@ -359,7 +291,7 @@ type Weekly = {
   /** This checkout. */
   repo: string
   /** An empty folder for everything the run makes. */
-  work: string
+  folder: string
   connect: (target: Target) => Vps
   run: Tool
   say: (line: string) => void
@@ -389,21 +321,6 @@ function accessOf(env: Env) {
     throw new Stopped('Only a run from master publishes: ask for a dry run.')
   return { target, data }
 }
-
-type Git = (...args: string[]) => string
-
-/** Fetches `master` to `FETCH_HEAD`; the schema its code expects. */
-export function masterSchema(git: Git) {
-  git('fetch', '--quiet', '--depth', '1', 'origin', 'master')
-  const source = git(
-    'show',
-    'FETCH_HEAD:packages/engine/src/rebuild/schema-version.ts',
-  )
-  return Number(/SCHEMA_VERSION = (\d+)/.exec(source)?.[1])
-}
-
-export const pendingRelease = (master: number, live: number) =>
-  `A database release is pending: master expects schema ${master}, and the live database has ${live}. Publish it by hand (pnpm db:publish --build), then run this again.`
 
 /** Puts what a run made on the VPS, with nothing live yet: the private files
  * first, as the ones of the new database (#4077), and then the database. */
@@ -446,13 +363,23 @@ function stage({
   })
 }
 
+/** The ids the engine read of the catalog additions. */
+function addedOf({ added }: Record<string, unknown>): string[] {
+  if (
+    !Array.isArray(added) ||
+    !added.every((id) => typeof id === 'string' && /^tt\d+$/.test(id))
+  )
+    throw new Stopped('the engine did not say which films they are')
+  return added as string[]
+}
+
 /** Does the run's work, writing in `report` as it learns; the problems of the
  * built database. */
-function work(
+function buildAndCheck(
   {
     env,
     repo,
-    work: folder,
+    folder,
     connect,
     run,
     say,
@@ -464,30 +391,14 @@ function work(
   const at = (...names: string[]) => join(folder, ...names)
   // What a program needs of the machine, and nothing of ours.
   const plain: Env = { PATH: env.PATH, HOME: env.HOME }
-  const phase = <T>(name: string, does: () => T): T => {
-    say(`${name}…`)
-    const start = performance.now()
-    try {
-      return does()
-    } catch (error) {
-      if (error instanceof Stopped)
-        throw new Stopped(`${name}: ${error.message}`)
-      throw error
-    } finally {
-      const ms = performance.now() - start
-      report.phases.push({ name, ms })
-      say(`${name} took ${duration(ms)}.`)
-    }
-  }
+  const phase = timed(say, report.phases)
   const git = (...args: string[]) =>
     must(run('git', ['-C', repo, ...args], { env: plain })).stdout.trim()
   const box = (asked: Box) => {
     const secrets = Object.fromEntries(
       (asked.secrets ?? []).map((name) => [name, env[name]]),
     )
-    return must(
-      run('docker', boxArgs(asked), { env: { ...plain, ...secrets } }),
-    )
+    return run('docker', boxArgs(asked), { env: { ...plain, ...secrets } })
   }
 
   const { target, data } = accessOf(env)
@@ -496,7 +407,7 @@ function work(
 
   const vps = connect(target)
   const live = phase('Ask what is live', () =>
-    parseLiveProbe(plainly(() => vps.run(liveProbe()))),
+    parseLiveProbe(plainly(() => vps.run(liveProbe(onVps)))),
   )
   report.live = live
   const pending = phase("Look at master's schema", () => {
@@ -508,7 +419,7 @@ function work(
 
   const versions = at('state', 'catalog-versions.json')
   copyFileSync(join(repo, 'config/catalog-versions.json'), versions)
-  report.before = dumpsOf(versions)
+  report.before = dumpsOf(readFileSync(versions, 'utf8'))
   const store = (...argv: string[]) =>
     catalogStore({
       argv,
@@ -537,12 +448,14 @@ function work(
   })
   phase('Install the engine', () => {
     for (const tree of new Set([trees.update, trees.build]))
-      box({
-        folders: [[tree, '/repo', 'writes']],
-        variables: { COREPACK_ENABLE_DOWNLOAD_PROMPT: '0', CI: 'true' },
-        network: 'bridge',
-        command: ['bash', '-euc', INSTALL],
-      })
+      must(
+        box({
+          folders: [[tree, '/repo', 'writes']],
+          variables: { COREPACK_ENABLE_DOWNLOAD_PROMPT: '0', CI: 'true' },
+          network: 'bridge',
+          command: ['bash', '-euc', INSTALL],
+        }),
+      )
   })
 
   const state = [at('state'), '/state', 'writes'] as const
@@ -551,27 +464,27 @@ function work(
     FILMES_VERSOES: '/state/catalog-versions.json',
     FILMES_CACHE: '/state/cache.sqlite',
   }
-  report.kept = phase('Update the dumps', () =>
-    keptOf(
-      answerOf(
-        box({
-          folders: [
-            [trees.update, '/repo'],
-            [at('catalog'), '/catalog', 'writes'],
-            state,
-          ],
-          variables: paths,
-          secrets: ['FILMES_TMDB_CHAVE'],
-          network: 'bridge',
-          command: ['node', 'frontend/scripts/catalog-update.ts'],
-        }),
-      ),
-    ),
-  )
+  const pinned = report.before
+  report.kept = phase('Update the dumps', () => {
+    const updated = box({
+      folders: [
+        [trees.update, '/repo'],
+        [at('catalog'), '/catalog', 'writes'],
+        state,
+      ],
+      variables: paths,
+      secrets: ['FILMES_TMDB_CHAVE'],
+      network: 'bridge',
+      command: ['node', 'frontend/scripts/catalog-update.ts'],
+    })
+    const why = updateFailure(answerOf(updated), Object.keys(pinned))
+    if (why) throw new Stopped(why)
+    return keptOf(answerOf(must(updated)))
+  })
   if (report.kept.length === 0) say('Every source came.')
   for (const { source, date, reason } of report.kept)
     say(`${source} kept its copy of ${date}: ${reason}.`)
-  const dumps = dumpsOf(versions)
+  const dumps = dumpsOf(readFileSync(versions, 'utf8'))
   report.after = dumps
 
   phase('Fetch filmes-dados', () =>
@@ -597,24 +510,43 @@ function work(
       ),
     ),
   )
+  const added = phase('Read the catalog additions', () =>
+    addedOf(
+      answerOf(
+        must(
+          box({
+            folders: [
+              [trees.update, '/repo'],
+              [at('data'), '/data'],
+            ],
+            variables: { FILMES_CONFIG: '/repo/config', FILMES_DADOS: '/data' },
+            network: 'none',
+            command: ['node', 'frontend/scripts/catalog-additions.ts'],
+          }),
+        ),
+      ),
+    ),
+  )
   phase('Build the database', () =>
-    box({
-      folders: [
-        [trees.build, '/repo'],
-        [at('catalog'), '/catalog'],
-        state,
-        [at('data'), '/data'],
-        [at('out'), '/out', 'writes'],
-      ],
-      variables: {
-        ...paths,
-        FILMES_CONFIG: '/repo/config',
-        FILMES_DADOS: '/data',
-        FILMES_BANCO: '/out/filmes.sqlite',
-      },
-      network: 'none',
-      command: ['node', 'frontend/scripts/db-rebuild.ts'],
-    }),
+    must(
+      box({
+        folders: [
+          [trees.build, '/repo'],
+          [at('catalog'), '/catalog'],
+          state,
+          [at('data'), '/data'],
+          [at('out'), '/out', 'writes'],
+        ],
+        variables: {
+          ...paths,
+          FILMES_CONFIG: '/repo/config',
+          FILMES_DADOS: '/data',
+          FILMES_BANCO: '/out/filmes.sqlite',
+        },
+        network: 'none',
+        command: ['node', 'frontend/scripts/db-rebuild.ts'],
+      }),
+    ),
   )
 
   const file = at('out', 'filmes.sqlite')
@@ -627,7 +559,7 @@ function work(
       vectors: vectors
         ? vectorFilms(at('catalog', vectors.sha256, 'embeddings.jsonl.gz'))
         : [],
-      added: addedFilms(at('data')),
+      added,
     })
   })
   report.counts = counts
@@ -652,27 +584,15 @@ function work(
   return problems
 }
 
-/** An error nobody foresaw, by its kind: its words may be private. */
-export function kindOf(error: unknown) {
-  if (!(error instanceof Error)) return 'an unknown error'
-  const { code } = error as NodeJS.ErrnoException
-  return typeof code === 'string' && /^\w+$/.test(code)
-    ? `${error.name} ${code}`
-    : error.name
-}
-
 /** Runs it all and writes the summary, whatever happens; whether the database
  * passed and, to be published, went up. */
 export function runWeekly(weekly: Weekly): boolean {
   const report: Report = { phases: [] }
   let problems: string[]
   try {
-    problems = work(weekly, report)
+    problems = buildAndCheck(weekly, report)
   } catch (error) {
-    const where = report.phases.at(-1)?.name ?? 'Start'
-    problems = [
-      error instanceof Stopped ? error.message : `${where}: ${kindOf(error)}`,
-    ]
+    problems = [problemOf(error, report.phases)]
   }
   for (const problem of problems) weekly.say(`Stopped. ${problem}`)
   if (problems.length > 0) weekly.stopped(problems)
@@ -683,49 +603,6 @@ export function runWeekly(weekly: Weekly): boolean {
 }
 
 // --- the machine -------------------------------------------------------------
-
-/** Room for the output of the longest command: the engine prints a line for
- * each step. */
-const MAX_OUTPUT = 256 * 1024 ** 2
-
-export const spawnTool: Tool = (command, args, { env }) => {
-  const { status, stdout, stderr } = spawnSync(command, args, {
-    env,
-    encoding: 'utf8',
-    maxBuffer: MAX_OUTPUT,
-  })
-  return { status, stdout: stdout ?? '', stderr: stderr ?? '' }
-}
-
-/** The VPS from a runner. A first connection that times out is common there
- * (#1835), and by then the build took half an hour: it waits longer than a
- * deploy. What a script wrote as it failed never reaches the public log, only
- * the reason `vpsReason` knows in it. */
-export function fromRunner(target: Target): Vps {
-  let said = ''
-  const vps = overSsh(
-    { ...target, key: keyFile(target.key) },
-    {
-      waitsMs: [5_000, 15_000, 30_000, 60_000],
-      say: (line) => console.log(`[vps] ${line}`),
-      writeErr: (text) => {
-        said += text
-      },
-    },
-  )
-  return {
-    ...vps,
-    run(script) {
-      said = ''
-      try {
-        return vps.run(script)
-      } catch (error) {
-        const own = error instanceof Error ? error.message : ''
-        throw new Error(vpsReason(`${said}\n${own}`))
-      }
-    },
-  }
-}
 
 const used = (folder: string) => {
   const { blocks, bfree, bsize } = statfsSync(folder)
@@ -771,7 +648,7 @@ function main() {
     const passed = runWeekly({
       env: process.env,
       repo: REPO,
-      work: folder,
+      folder,
       connect: fromRunner,
       run: spawnTool,
       say: (line) => console.log(`[weekly] ${line}`),

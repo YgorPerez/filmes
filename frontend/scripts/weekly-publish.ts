@@ -20,7 +20,8 @@
 //     node frontend/scripts/weekly-publish.ts
 //
 // Running the failed job again is safe: a database already live is not swapped
-// again, and a manifest already on `master` is not committed again.
+// again, one whose pages opened once is never taken back, and a manifest
+// already on `master` is not committed again.
 //
 // Runs on plain `node`, which reads TypeScript by itself: only syntax it
 // strips.
@@ -37,22 +38,9 @@ import {
   type VpsPaths,
   vpsPaths,
 } from './deploy-plan.ts'
+import { dumpsOf } from './catalog-manifest.ts'
 import { duration } from './stopwatch.ts'
 import { followThePlan, type Target, targetFrom, type Vps } from './vps.ts'
-import {
-  type Env,
-  fromRunner,
-  kindOf,
-  masterSchema,
-  must,
-  pendingRelease,
-  plainly,
-  spawnTool,
-  Stopped,
-  stoppedOutput,
-  table,
-  type Tool,
-} from './weekly-catalog.ts'
 import {
   dropUnusedScript,
   forgetScript,
@@ -60,10 +48,28 @@ import {
   planFrom,
   type Pointers,
   pointersScript,
+  provenScript,
   settledPointersScript,
   vpsReason,
   weeklyVersion,
 } from './weekly-catalog-plan.ts'
+import {
+  type Env,
+  fromRunner,
+  kindOf,
+  masterSchema,
+  must,
+  pendingRelease,
+  type Phases,
+  plainly,
+  problemOf,
+  spawnTool,
+  Stopped,
+  stoppedOutput,
+  table,
+  timed,
+  type Tool,
+} from './weekly-run.ts'
 
 const MANIFEST = 'config/catalog-versions.json'
 
@@ -89,6 +95,12 @@ const BETWEEN_ROUNDS_MS = 15_000
 
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>
 
+/** The code of a connection that failed, which `fetch` keeps in the cause. */
+function connectionKind(error: unknown) {
+  const { cause } = error as { cause?: unknown }
+  return kindOf(cause instanceof Error ? cause : error)
+}
+
 /** What is wrong with a page, or null. */
 async function pageProblem(fetch: Fetch, path: string, has: RegExp) {
   try {
@@ -104,7 +116,7 @@ async function pageProblem(fetch: Fetch, path: string, has: RegExp) {
   } catch (error) {
     return error instanceof Error && error.name === 'TimeoutError'
       ? `${path} took more than ${PAGE_LIMIT_MS / 1000} s`
-      : `${path} did not connect`
+      : `${path} did not connect (${connectionKind(error)})`
   }
 }
 
@@ -201,7 +213,7 @@ type Report = {
   version?: string
   /** What the site has now, in a sentence. */
   now: string
-  phases: { name: string; ms: number }[]
+  phases: Phases
 }
 
 function accessOf(env: Env) {
@@ -214,6 +226,10 @@ function accessOf(env: Env) {
   return target
 }
 
+/** What may be said of an error. */
+const reasonOf = (error: unknown) =>
+  error instanceof Stopped ? error.message : kindOf(error)
+
 /** Does what throws the words of a script on the VPS, and keeps the reason. */
 function fromVps<T>(does: () => T): T {
   try {
@@ -223,23 +239,9 @@ function fromVps<T>(does: () => T): T {
   }
 }
 
-async function work(publish: Publish, report: Report) {
+async function publishDatabase(publish: Publish, report: Report) {
   const { env, repo, connect, run, say, paths = vpsPaths() } = publish
-  const phase = async <T>(name: string, does: () => T | Promise<T>) => {
-    say(`${name}…`)
-    const start = performance.now()
-    try {
-      return await does()
-    } catch (error) {
-      if (error instanceof Stopped)
-        throw new Stopped(`${name}: ${error.message}`)
-      throw error
-    } finally {
-      const ms = performance.now() - start
-      report.phases.push({ name, ms })
-      say(`${name} took ${duration(ms)}.`)
-    }
-  }
+  const phase = timed(say, report.phases)
   const git = (...args: string[]) =>
     must(
       run('git', ['-C', repo, ...args], {
@@ -257,7 +259,7 @@ async function work(publish: Publish, report: Report) {
   const ask = (script: string): Pointers =>
     plainly(() => parsePointers(fromVps(() => vps.run(script))))
 
-  const before = await phase("Look at master's schema and manifest", () => {
+  const before = phase("Look at master's schema and manifest", () => {
     const schema = masterSchema(git)
     if (schema !== plan.schema)
       throw new Stopped(pendingRelease(schema, plan.schema))
@@ -269,9 +271,7 @@ async function work(publish: Publish, report: Report) {
       )
     return start
   })
-  const found = await phase('Ask which database is live', () =>
-    ask(pointersScript()),
-  )
+  const found = phase('Ask which database is live', () => ask(pointersScript()))
   const alreadyLive = found.live === version
   if (!alreadyLive) {
     if (found.live !== plan.replaces)
@@ -285,21 +285,28 @@ async function work(publish: Publish, report: Report) {
           `The site is not well, and nothing changed: ${problem}.`,
         )
     })
-    await phase('Swap the database', () => swap())
+    phase('Swap the database', swap)
   }
   report.now = `The site has the database ${version}.`
 
-  await phase('Open real pages', async () => {
-    const problem = await siteProblem(publish)
-    if (problem) await goBack(problem)
-  })
-  await phase('Delete the older databases', () =>
+  // Its pages opened in an earlier try, which went on to delete the database
+  // to go back to after this one: only the manifest is left.
+  if (alreadyLive && found.proven === version)
+    say('Its real pages opened in an earlier try.')
+  else {
+    await phase('Open real pages', async () => {
+      const problem = await siteProblem(publish)
+      if (problem) await goBack(problem)
+    })
+    phase('Mark it as good', () =>
+      fromVps(() => vps.run(provenScript(version))),
+    )
+  }
+  phase('Delete the older databases', () =>
     follow(databaseRetentionPlan(paths)),
   )
   await phase('Put the manifest on master', async () => {
-    const { dumps } = JSON.parse(plan.manifest) as {
-      dumps: Record<string, { date: string }>
-    }
+    const dumps = dumpsOf(plan.manifest)
     const problem = await landManifest(publish, {
       manifest: plan.manifest,
       before,
@@ -321,6 +328,7 @@ async function work(publish: Publish, report: Report) {
     try {
       follow(databaseSwapPlan({ version, paths }))
     } catch (error) {
+      say(`The swap did not end well: ${reasonOf(error)}`)
       report.now =
         'Nobody knows which database the site has: the VPS did not say.'
       const { live } = ask(settledPointersScript(paths))
@@ -339,15 +347,17 @@ async function work(publish: Publish, report: Report) {
     if (alreadyLive && found.previous === '')
       throw new Stopped(`${problem}, and there is no database to go back to.`)
     const back = alreadyLive ? found.previous : found.live
-    say(`Going back to the database ${back}.`)
+    say(`${problem}: going back to the database ${back}.`)
     try {
       follow(databaseRollbackPlan({ version: back, paths }))
     } catch (error) {
+      say(`Going back did not end well: ${reasonOf(error)}`)
+      report.now = `${problem}, and nobody knows whether the site went back to the database ${back}: look at it now.`
       const { live } = ask(settledPointersScript(paths))
       if (live !== back) {
         report.now = `The site has the database ${version}, and going back to ${back} failed: look at it now.`
         throw new Stopped(
-          `${problem}, and going back failed: ${error instanceof Error ? error.message : ''}`,
+          `${problem}, and going back failed: ${reasonOf(error)}`,
         )
       }
     }
@@ -370,7 +380,7 @@ async function work(publish: Publish, report: Report) {
       if (said) say(said)
     } catch (error) {
       say(
-        `The database that failed stays on the VPS until the next run: ${error instanceof Error ? error.message : ''}`,
+        `The database that failed stays on the VPS until the next run: ${reasonOf(error)}`,
       )
     }
   }
@@ -394,11 +404,9 @@ export async function publishWeekly(publish: Publish): Promise<boolean> {
   const report: Report = { now: 'Nothing was published.', phases: [] }
   let problem: string | null = null
   try {
-    await work(publish, report)
+    await publishDatabase(publish, report)
   } catch (error) {
-    const where = report.phases.at(-1)?.name ?? 'Start'
-    problem =
-      error instanceof Stopped ? error.message : `${where}: ${kindOf(error)}`
+    problem = problemOf(error, report.phases)
     publish.say(`Stopped. ${problem}`)
   }
   publish.say(report.now)

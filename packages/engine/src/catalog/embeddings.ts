@@ -20,6 +20,7 @@ import {
   writeManifest,
   type Dump,
 } from './dumps.ts'
+import type { PinnedDump } from './update.ts'
 
 // The plot embeddings (#1412, map #1401, ADR 0009): one vector per film, from its English Wikipedia plot (else the
 // TMDB overview) and its TMDB keywords, written by a local open model on a GPU machine. No model runs here:

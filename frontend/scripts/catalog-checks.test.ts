@@ -1,12 +1,11 @@
 // What the weekly update refuses to publish (#4079), on small SQLite files
 // with the tables the checks read, and on the fixture's real database.
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { gzipSync } from 'node:zlib'
 import { describe, expect, it } from 'vite-plus/test'
 import {
-  addedFilms,
   checkBuilt,
   checksConfig,
   countsOf,
@@ -173,7 +172,7 @@ describe('checkBuilt', () => {
 
   it('refuses a database without a Filme acrescentado, and does not say which', () => {
     expect(problemsOf(aDatabase(), { added: ['tt4242', FILMS[0]!] })).toEqual([
-      '1 of the 2 Filmes acrescentados are not in the database.',
+      '1 of the 2 catalog additions are not in the database.',
     ])
   })
 
@@ -193,7 +192,7 @@ describe('checkBuilt', () => {
       'shows: 197, and 200 live; 1% may go',
       'episodes: 400, and 400 live; 1% may go',
       'plot vectors: 100 in the database, 100 pinned, 100 of them with their film',
-      'Filmes acrescentados: 1 of 2',
+      'catalog additions: 1 of 2',
     ])
   })
 
@@ -237,17 +236,6 @@ describe('what the checks compare with', () => {
       ),
     )
     expect(vectorFilms(file)).toEqual(['tt1', 'tt2'])
-  })
-
-  it('reads the Filmes acrescentados of filmes-dados, or none', () => {
-    const data = tempFolder('data')
-    expect(addedFilms(data)).toEqual([])
-    mkdirSync(join(data, 'catalog'))
-    writeFileSync(
-      join(data, 'catalog/additions.jsonl'),
-      '{"tconst":"tt1","title":"A"}\n{"tconst":"tt2","title":"B"}\n',
-    )
-    expect(addedFilms(data)).toEqual(['tt1', 'tt2'])
   })
 
   it("has the tolerance in the repository's config, and refuses one that is no small share", () => {
