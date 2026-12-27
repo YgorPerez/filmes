@@ -62,6 +62,15 @@ void test('the buttons are the panels the TV says it has, and an older TV keeps 
       lists: [],
     },
   )
+  // Only a TV that can be updated is told to be (#4026).
+  const note = (accepts: TvAccepts[]) =>
+    panelButtons(
+      playing,
+      liveController(() => {}),
+      accepts,
+    ).note
+  assert.match(note(['place']) ?? '', /^Atualize o Finder na TV/)
+  assert.equal(note(['place', 'lists']), undefined)
   // Episódios is of a series.
   const names = (state: Playback) =>
     buttons(state, ['episodes', 'details', 'options']).ask.map(

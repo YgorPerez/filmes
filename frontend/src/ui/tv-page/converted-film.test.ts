@@ -1,0 +1,285 @@
+// @vitest-environment happy-dom
+// The converted version of a file on the page of a TV (#4026), through the
+// `<video>` and the converter's answers: what it asks for, and how much it
+// holds.
+import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
+import { convertedFilm } from './converted-film'
+import type { Troubles } from './trouble'
+
+const LENGTH = 400
+/** The film a piece brings, in seconds. */
+const PIECE = 30
+const MB = 1024 * 1024
+
+/** What the browser's buffer holds, and how much it takes. */
+let from: number
+let until: number
+let room: number
+/** The size of a second of film. */
+let weight: number
+let most: number
+let readyState: number
+let video: HTMLVideoElement
+let pieces: string[]
+/** Whether the converter gives film, by the address. */
+let gives: (url: string) => boolean
+
+function box(name: string, size = 8) {
+  const bytes = new Uint8Array(size)
+  new DataView(bytes.buffer).setUint32(0, size)
+  bytes.set(new TextEncoder().encode(name), 4)
+  return bytes
+}
+/** A piece that starts at `at`, cut in the middle of its last fragment. */
+function piece(at: number) {
+  const seconds = Math.min(PIECE, LENGTH - at)
+  const fragments = Array.from({ length: seconds }, () => [
+    box('moof'),
+    box('mdat', weight - 8),
+  ])
+  return new Response(new Blob([box('moov'), ...fragments.flat(), box('moof')]))
+}
+
+class Buffer extends EventTarget {
+  updating = false
+  timestampOffset = 0
+  #next = 0
+  get buffered() {
+    return video.buffered
+  }
+  appendBuffer(bytes: Uint8Array) {
+    if (bytes.length === 8) this.#next = this.timestampOffset
+    else {
+      if ((until - from + 1) * weight > room)
+        throw new DOMException('Full', 'QuotaExceededError')
+      if (until === from) from = until = this.#next
+      this.#next += 1
+      until = Math.max(until, this.#next)
+      most = Math.max(most, (until - from) * weight)
+      readyState = 4
+    }
+    this.#updated()
+  }
+  remove(_: number, end: number) {
+    from = Math.min(Math.max(from, end), until)
+    this.#updated()
+  }
+  #updated() {
+    this.updating = true
+    queueMicrotask(() => {
+      this.updating = false
+      this.dispatchEvent(new Event('updateend'))
+    })
+  }
+}
+let ended: boolean
+class Media extends EventTarget {
+  static isTypeSupported = () => true
+  readyState = 'open'
+  duration = 0
+  addSourceBuffer = () => new Buffer()
+  endOfStream() {
+    ended = true
+  }
+}
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  vi.spyOn(console, 'warn').mockReturnValue(undefined)
+  from = until = most = readyState = 0
+  room = Infinity
+  weight = 1000
+  ended = false
+  pieces = []
+  gives = () => true
+  video = document.createElement('video')
+  Object.defineProperties(video, {
+    currentTime: { writable: true, value: 0 },
+    readyState: { get: () => readyState },
+    buffered: {
+      get: () => ({
+        length: until > from ? 1 : 0,
+        start: () => from,
+        end: () => until,
+      }),
+    },
+  })
+  vi.stubGlobal('MediaSource', Media)
+  vi.spyOn(URL, 'createObjectURL').mockImplementation((media) => {
+    queueMicrotask(() =>
+      (media as unknown as Media).dispatchEvent(new Event('sourceopen')),
+    )
+    return 'blob:film'
+  })
+  vi.stubGlobal('fetch', async (url: string) => {
+    const { pathname, searchParams } = new URL(url)
+    const at = Number(searchParams.get('t'))
+    pieces.push(`${pathname.split('/')[1]} ${at}`)
+    return gives(url) ? piece(at) : new Response(null, { status: 503 })
+  })
+})
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+  trouble.mockClear()
+})
+
+const about = {
+  download: 'D',
+  url: 'https://converter.example/{audio}/{quality}.{format}',
+  duration: LENGTH,
+  // As Real-Debrid writes them.
+  audio: [
+    { track: 'eng1', language: 'eng' },
+    { track: 'ger1', language: 'ger' },
+    { track: 'por1', language: 'por' },
+  ],
+}
+const trouble = vi.fn<Troubles>()
+const passes = (ms: number) => vi.advanceTimersByTimeAsync(ms)
+async function started(languages: string[], at = 0) {
+  const film = convertedFilm(about, { languages, trouble })!
+  const lost = vi.fn<() => void>()
+  film.start(video, at * 1000, lost)
+  await passes(0)
+  // The player puts it at its place once it knows the film.
+  video.currentTime = at
+  await passes(1000)
+  return { film, lost, voices: film.voices }
+}
+/** The film goes on for so many seconds. */
+async function plays(seconds: number) {
+  for (let each = 0; each < seconds; each++) {
+    if (video.currentTime + 1 <= until) video.currentTime += 1
+    await passes(1000)
+  }
+}
+async function seeks(to: number) {
+  video.currentTime = to
+  video.dispatchEvent(new Event('seeking'))
+  await passes(1000)
+}
+
+test('it starts in the first language asked that it has, by the names the site uses', async () => {
+  const { voices } = await started(['ja', 'de'])
+  expect(pieces[0]).toBe('ger1 0')
+  expect(voices.names).toEqual(['Inglês', 'Alemão', 'Português'])
+  expect([voices.on(), voices.language()]).toEqual([1, 'de'])
+  expect(
+    convertedFilm(about, { languages: ['pt-BR'], trouble })!.voices.on(),
+  ).toBe(2)
+  expect(
+    convertedFilm(about, { languages: ['ja'], trouble })!.voices.on(),
+  ).toBe(0)
+})
+
+test('the pieces join with no gap, from the place to the end', async () => {
+  const { lost } = await started(['en'], 100.4)
+  expect(pieces.slice(0, 2)).toEqual(['eng1 100', 'eng1 130'])
+  await plays(310)
+  expect(until).toBe(LENGTH)
+  expect(video.currentTime).toBeGreaterThan(395)
+  expect(pieces.at(-1)).toBe('eng1 370')
+  expect(ended).toBe(true)
+  expect(lost).not.toHaveBeenCalled()
+  expect(trouble).not.toHaveBeenCalled()
+})
+
+test('a heavy film stays under what an old Chromecast holds, and goes on', async () => {
+  weight = MB
+  await started(['en'])
+  await plays(120)
+  expect(most).toBeLessThan(28 * MB)
+  expect(video.currentTime).toBeGreaterThan(115)
+  // Paused, it takes no more.
+  const before = until
+  await passes(60_000)
+  expect(until - before).toBeLessThan(28)
+  expect(until - video.currentTime).toBeLessThan(28)
+})
+
+test('a browser that holds less than that still plays', async () => {
+  weight = MB
+  room = 14 * MB
+  const { lost } = await started(['en'])
+  await plays(60)
+  expect(video.currentTime).toBeGreaterThan(50)
+  expect(lost).not.toHaveBeenCalled()
+})
+
+test('a jump asks for the film from there, unless it is held or about to come', async () => {
+  await started(['en'])
+  const { length } = pieces
+  await seeks(20)
+  expect(pieces).toHaveLength(length)
+  await seeks(300.7)
+  expect(pieces[length]).toBe('eng1 300')
+  expect([from <= 300.7, until > 300.7]).toEqual([true, true])
+  await seeks(40)
+  expect(pieces).toContain('eng1 40')
+  expect(from).toBe(40)
+})
+
+test('another language goes on from the same place', async () => {
+  const { voices } = await started(['en'])
+  await plays(12)
+  pieces = []
+  voices.hear(1)
+  await passes(1000)
+  expect(pieces[0]).toBe('ger1 12')
+  expect(voices.language()).toBe('de')
+})
+
+test('a language that does not come gives the one before back', async () => {
+  const { voices, lost } = await started(['en'])
+  gives = (url) => !url.includes('ger1')
+  voices.hear(1)
+  await passes(30_000)
+  expect(voices.on()).toBe(0)
+  expect(pieces.at(-1)).toMatch(/^eng1/)
+  expect(until).toBeGreaterThan(0)
+  expect(lost).not.toHaveBeenCalled()
+})
+
+test('a converter that gives nothing is over in 20 seconds, and one that fails once is asked again', async () => {
+  gives = () => pieces.length > 1
+  const { lost } = await started(['en'])
+  await passes(5000)
+  expect(until).toBeGreaterThan(0)
+  expect(lost).not.toHaveBeenCalled()
+
+  gives = () => false
+  const other = await started(['de'], 200)
+  await passes(20_000)
+  expect(other.lost).toHaveBeenCalledOnce()
+  expect(trouble.mock.lastCall).toEqual(['converted_film', { reason: 'error' }])
+})
+
+test('once stopped it asks for nothing more', async () => {
+  const { film } = await started(['en'])
+  film.stop()
+  const { length } = pieces
+  video.currentTime = 200
+  video.dispatchEvent(new Event('seeking'))
+  await passes(60_000)
+  expect(pieces).toHaveLength(length)
+})
+
+test('a piece that is cut counts as trouble only when it brought nothing', async () => {
+  const cut = (brought: Uint8Array<ArrayBuffer>[]) =>
+    new Response(
+      new ReadableStream({
+        start: (to) => brought.forEach((bytes) => to.enqueue(bytes)),
+        pull: (to) => to.error(new TypeError('network')),
+      }),
+    )
+  const answers = [
+    cut([box('moov'), box('moof'), box('mdat', weight - 8), box('moof')]),
+    cut([]),
+  ]
+  vi.stubGlobal('fetch', async () => answers.shift() ?? piece(1))
+  await started(['en'])
+  await passes(5000)
+  expect(trouble.mock.calls).toEqual([['piece', { reason: 'type_error' }]])
+})

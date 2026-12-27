@@ -61,11 +61,14 @@ export function TextColumn({
   title,
   lead,
   back,
+  aside,
   className,
   children,
 }: {
   title: string
   lead: string
+  /** Beside the title. */
+  aside?: ReactNode
   /** The page it was opened from: Você for a Dono, Créditos for its notices. */
   back?: ScreenBack | undefined
   className?: string
@@ -79,7 +82,7 @@ export function TextColumn({
         className,
       )}
     >
-      <PageHeader title={title} lead={lead} back={back} />
+      <PageHeader title={title} lead={lead} back={back} aside={aside} />
       {children}
     </main>
   )

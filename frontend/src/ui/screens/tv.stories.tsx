@@ -14,3 +14,8 @@ export default {
 } satisfies Meta<typeof TvPairingScreen>
 
 export const Web: StoryObj<typeof TvPairingScreen> = {}
+
+/** On a browser that entered with the Casa's password (#4068). */
+export const InCasa: StoryObj<typeof TvPairingScreen> = {
+  args: { inCasa: true, households: HOUSEHOLDS!.slice(0, 1) },
+}

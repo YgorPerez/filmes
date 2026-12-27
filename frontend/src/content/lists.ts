@@ -349,7 +349,6 @@ export const showHistorySubmit = submit(
 
 const tvInput = input({
   household: 'casa',
-  code: 'codigo',
   device: 'tv',
   // Limpar (#3204): the devices it listed, by comma.
   unused: 'limpar',
@@ -362,3 +361,14 @@ const tvMutation = createServerFn({ method: 'POST' })
     return serveTvAction({ ...requestContext(), data })
   })
 export const tvSubmit = submit(tvMutation, tvInput.read)
+
+/** Conectar TV at `/tv`: by whoever is in the Casa (#4068). */
+const tvConfirmInput = input({ household: 'casa', code: 'codigo' })
+export type TvConfirmCommand = Command<ReturnType<typeof tvConfirmInput.read>>
+const tvConfirmMutation = createServerFn({ method: 'POST' })
+  .validator(tvConfirmInput.decode)
+  .handler(async ({ data }) => {
+    const { serveTvConfirmAction } = await import('#/platform/households')
+    return serveTvConfirmAction({ ...requestContext(), data })
+  })
+export const tvConfirmSubmit = submit(tvConfirmMutation, tvConfirmInput.read)
