@@ -142,6 +142,31 @@ void test('in the menu no trailer starts, and the card she comes back to counts 
   assert.equal(rested(), 1)
 })
 
+void test('off the cards, as on the button of Sessão de hoje, no trailer plays, until she is back on one', (t) => {
+  const { place, rested, wait } = still(t)
+  place.onCard(card('ela'))
+  wait(1000)
+  place.offCards()
+  // The TV says each move of the focus that is not to the menu.
+  place.toMenu(false)
+  assert.equal(place.isOn('ela'), false)
+  wait(10_000)
+  assert.equal(rested(), 0)
+  place.onCard(card('ela'))
+  assert.equal(place.isOn('ela'), true)
+  wait(1500)
+  assert.equal(rested(), 1)
+})
+
+void test('Início has the remote once it reaches a card, until she leaves', () => {
+  const place = homePlace()
+  assert.equal(place.landed(), false)
+  place.onCard(card('ela'))
+  assert.equal(place.landed(), true)
+  place.left()
+  assert.equal(place.landed(), false)
+})
+
 void test('resting on another title starts no trailer of the one before', (t) => {
   const { place, rested, wait } = still(t)
   place.onCard(card('ela'))
