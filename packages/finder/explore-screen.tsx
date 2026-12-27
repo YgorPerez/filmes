@@ -1,9 +1,11 @@
 // Explorar and Buscar: the search, the chips and the results.
-import { Fragment, memo, type ReactNode } from 'react'
+import { Fragment, memo, useCallback, type ReactNode } from 'react'
 import { Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { button } from './app-buttons'
-import { device, openAtTmdb } from './app-device'
+import { CalendarRead, ReleaseViews } from './release-calendar'
+import { calendarKind, type CalendarSearch } from './episode-calendar'
+import { client, device, openAtTmdb, openSource } from './app-device'
 import { type ShelfScreen } from './app-screens'
 import { shelfPlay } from './app-viewing'
 import { highlightVisit } from './catalog-memory'
@@ -104,6 +106,11 @@ function Explore({
     unfinished[0] ?? restoreCard(films, selected, selected ? column : 0)
   const find = () => openSearch(screen)
   const person = screen.viewers[0].person
+  const calendar = search.calendar
+  const readCalendar = useCallback(
+    () => client.calendar(person, calendar ?? {}),
+    [calendar, person],
+  )
   const savedKey = search.filters
     ? pageKey('explorar', exploreBody(person, search.filters))
     : pageKey('buscar', { person, query: search.query.trim() })
@@ -202,6 +209,49 @@ function Explore({
     search.live
       ? liveSearch(screen, query)
       : setScreen({ ...screen, search: { query } })
+  const changeView = (next: CalendarSearch) => {
+    if (!next.vista && !calendar) return
+    setSelected(undefined)
+    if (!next.vista) {
+      const { tipo, 'sem-tipo': excluded, ...rest } = applied
+      if (tipo !== next.tipo || excluded)
+        return explore({ ...rest, ...(next.tipo && { tipo: next.tipo }) })
+    }
+    setScreen({
+      ...screen,
+      search: {
+        ...search,
+        calendar: next.vista ? next : undefined,
+        broadcast: undefined,
+        highlight: undefined,
+      },
+    })
+  }
+  if (calendar?.vista)
+    return (
+      <CalendarRead
+        key={JSON.stringify([person, calendar])}
+        search={calendar}
+        read={readCalendar}
+        change={changeView}
+        broadcast={search.broadcast}
+        source={openSource}
+        open={(item) => {
+          setScreen({
+            ...screen,
+            from: undefined,
+            fromSession: undefined,
+            search: { ...search, broadcast: item.id },
+            film: {
+              kind: 'show',
+              id: item.show,
+              title: item.title,
+              newSeason: item.season ?? undefined,
+            },
+          })
+        }}
+      />
+    )
   if (device.television && !search.filters) {
     const gallery = keyboardGallery(search)
     return (
@@ -447,6 +497,12 @@ function Explore({
             <Text className={label}>{EXPLORE_WORDS.everywhere}</Text>
           </Choice>
         )}
+      {filters?.destaque === 'lancamentos' && !filters.grupo && (
+        <ReleaseViews
+          search={{ tipo: calendarKind(filters) }}
+          change={changeView}
+        />
+      )}
       {messages}
       <HeldGrid
         columns={posters.columns}

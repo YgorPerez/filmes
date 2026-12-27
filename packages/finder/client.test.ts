@@ -2505,3 +2505,14 @@ await test('a request of the TV under an Episódio’s old id finds the file by 
   ] as const
   await receiver.accept('casa', { person: 'ana', name: 'Ana' }, item)
 })
+
+await test('the calendar sends the selected profile and device time zone outside saved gallery pages', async () => {
+  const calendar = { vista: 'semana', todas: 'sim', tipo: 'anime' } as const
+  const timeZone = new Intl.DateTimeFormat().resolvedOptions().timeZone
+  const client = finderClient(async (action, body) => {
+    assert.equal(action, 'explorar')
+    assert.deepEqual(body, { person: 'bruno', calendar, timeZone })
+    return { view: 'week', items: [] }
+  })
+  assert.equal((await client.calendar('bruno', calendar)).view, 'week')
+})

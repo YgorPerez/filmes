@@ -15,6 +15,7 @@ import {
 import type { Filters } from './discovery'
 import { gallerySearch } from './filter-query'
 import { releaseSections } from './release-list'
+import { ReleaseViews, ReleaseCalendar } from './release-calendar'
 import { ReleaseSections } from './release-sections'
 import { cardLabel } from './title-card'
 import { FILMS } from './story-films'
@@ -191,6 +192,9 @@ function Explore({
         television={television}
         lead={<RateChip name="Iara" rating={rating} onPress={press} />}
       />
+      {filters.destaque === 'lancamentos' && (
+        <ReleaseViews search={filters} change={press} />
+      )}
       {sections ? (
         <ReleaseSections
           sections={sections}
@@ -526,3 +530,60 @@ const actorTitles = (television: boolean) => ({
 })
 export const AnimePhone = actorTitles(false)
 export const AnimeTV = actorTitles(true)
+
+const broadcast = {
+  id: 'simkl:931899:1',
+  show: 'tt2560140',
+  title: 'Attack on Titan',
+  season: null,
+  number: 1,
+  date: '2026-11-19',
+  time: '13:30',
+  airsAt: '2026-11-19T16:30:00Z',
+  source: 'simkl' as const,
+  watched: false,
+  url: 'https://simkl.com/anime/931899/attack-on-titan',
+}
+
+function calendarStory(television: boolean, view: 'week' | 'season') {
+  const week = view === 'week'
+  return {
+    ...(television ? tv : phone),
+    render: () => (
+      <ScreenFrame television={television} tab="explore" layout="wide">
+        <ReleaseCalendar
+          search={{ vista: week ? 'semana' : 'temporada' }}
+          page={{
+            view,
+            from: week ? '2026-11-16' : '2026-10-01',
+            to: week ? '2026-11-22' : '2026-12-31',
+            timeZone: 'America/Sao_Paulo',
+            items: [
+              broadcast,
+              {
+                ...broadcast,
+                id: 'simkl:931899:2',
+                number: 2,
+                date: '2026-11-21',
+                time: null,
+                airsAt: null,
+              },
+            ],
+          }}
+          open={press}
+          change={press}
+          source={press}
+        />
+      </ScreenFrame>
+    ),
+    play: ({ canvas }: Play) => {
+      canvas.getByText(week ? /^Próxima semana$/ : /^Próxima temporada$/)
+      canvas.getByText(/Episódio 2 · Horário a confirmar/)
+      canvas.getByLabelText('Simkl · Attack on Titan, episódio 1')
+    },
+  }
+}
+export const PhoneWeek = calendarStory(false, 'week')
+export const TVWeek = calendarStory(true, 'week')
+export const PhoneSeason = calendarStory(false, 'season')
+export const TVSeason = calendarStory(true, 'season')
