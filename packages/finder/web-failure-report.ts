@@ -133,7 +133,8 @@ const MONTH_MS = 30 * 86_400_000
 
 /** Two that say the same are one failure that came again. */
 const said = ({ who, failure }: WaitingFailure) => {
-  const { operation, code, film, episodeId, request, stack, took } = failure
+  const { operation, code, film, episodeId, request, stack, took, fps } =
+    failure
   return JSON.stringify([
     who,
     operation,
@@ -142,8 +143,8 @@ const said = ({ who, failure }: WaitingFailure) => {
     episodeId,
     request,
     stack?.[0],
-    // Of a slow page, which has no line in the code (#3167).
-    took === undefined ? undefined : failure.route,
+    // Of a slow page or low-FPS page, which has no line in the code (#3167, #4420).
+    took === undefined && fps === undefined ? undefined : failure.route,
   ])
 }
 
