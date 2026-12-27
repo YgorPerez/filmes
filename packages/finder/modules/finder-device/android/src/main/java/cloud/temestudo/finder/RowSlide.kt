@@ -31,6 +31,10 @@ internal class RowSlide(private val root: View) {
     /** She stepped to another card, whose opening is still to come. */
     private var stepped = false
 
+    /** With the arrow held the row goes along with the focus by itself (#3963): React Native, busy, moved it some
+     * steps late, and the ring ran ahead of the spot. */
+    private var held = false
+
     init {
         root.viewTreeObserver.addOnPreDrawListener {
             look()
@@ -50,6 +54,18 @@ internal class RowSlide(private val root: View) {
         }
         open = generateSequence(piece) { it.parent as? View }.firstOrNull { it.parent === next }
         stepped = next != null && !held
+        this.held = held
+        keepInSpot()
+    }
+
+    /** What React Native still says of the row's place is of a step before this one. */
+    private fun keepInSpot() {
+        val scroll = row?.parent as? View ?: return
+        val card = open?.takeIf { it.parent === row } ?: return
+        val was = scroll.scrollX
+        if (!held || was == card.left) return
+        scroll.scrollTo(card.left, 0)
+        if (scroll.scrollX != was) scroll.invalidate()
     }
 
     /** The cards are where they go, in this frame. */
@@ -67,6 +83,7 @@ internal class RowSlide(private val root: View) {
 
     private fun look() {
         if (row == null) return
+        keepInSpot()
         val now = seen()
         if (now == places) return
         val was = places

@@ -825,7 +825,7 @@ function ShelfScroll({
   ...scroll
 }: ComponentProps<typeof ScrollView> & {
   along: () => number
-  steps: HomePlace['onStep'] | typeof never
+  steps: HomePlace['onStepOrStop'] | typeof never
 }) {
   const x = useSyncExternalStore(steps, along)
   return <ScrollView {...scroll} contentOffset={{ x, y: 0 }} />
@@ -1002,6 +1002,8 @@ function ShelfTrack({
   useEffect(() => {
     if (aim) landAgain()
   }, [aim])
+  /** Where the row was as she last stopped. */
+  const [rested] = useState(() => new Map<'x', number>())
   const scroll = useRef<ScrollNode>(null)
   const guide = useRef<FocusGuide>(null)
   const nodes = useRef(new Map<string, ViewNode>())
@@ -1023,7 +1025,9 @@ function ShelfTrack({
   const bringToSpot = (index: number) => {
     const x = index * step
     place.scrolledAlong(row.key, x)
-    scroll.current?.scrollTo({ x, animated: false })
+    // With the arrow held, RowSlide.kt does.
+    if (!Platform.isTV || !place.passing())
+      scroll.current?.scrollTo({ x, animated: false })
     aimAt(index, films)
   }
   /** The card she came from, while the row may still move from there. */
@@ -1039,11 +1043,19 @@ function ShelfTrack({
       testID={tv ? 'shelf-row' : undefined}
       along={() => {
         if (!tv) return along
-        const at = open()
-        // Where she left it, on the card in the spot.
-        return (at < 0 ? Math.round(place.along(row.key) / step) : at) * step
+        // With the arrow held RowSlide.kt moves the row, and a step draws
+        // nothing here (#3963).
+        if (!Platform.isTV || !place.passing()) {
+          const at = open()
+          // Where she left it, on the card in the spot.
+          rested.set(
+            'x',
+            (at < 0 ? Math.round(place.along(row.key) / step) : at) * step,
+          )
+        }
+        return rested.get('x') ?? along
       }}
-      steps={tv ? place.onStep : never}
+      steps={tv ? place.onStepOrStop : never}
       horizontal
       // An arrow only moves the focus. Without this, Right on the last card
       // scrolled the row into the room after it, away from the ring (#3955).
