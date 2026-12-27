@@ -1,0 +1,68 @@
+// Her two language lists (#3937): which audio and which subtitles start by
+// themselves, and in what order. "Só estes" (`only…`) leaves no other language
+// to start. The Android app has the same rule (LanguageLists.kt), and both
+// tests read language-lists-golden.json.
+
+import { languageBase, namesLanguage } from './subtitles.ts'
+
+/** What the audio list is read from; a profile an older server or page kept
+ * has only the pair. */
+export type AudioLists = {
+  audioLanguages?: readonly string[]
+  onlyAudioLanguages?: boolean
+  preferredAudioLanguage: string
+  fallbackAudioLanguage: string
+}
+
+export type SubtitleLists = {
+  subtitleLanguage: string
+  subtitleFallbacks: readonly string[]
+  onlySubtitleLanguages?: boolean
+}
+
+const sameLanguage = (a: string, b: string) =>
+  languageBase(a) === languageBase(b)
+
+/** Her audio, in order, as Reprodução shows it: `original` is an item. */
+export const audioList = (profile: AudioLists): readonly string[] =>
+  profile.audioLanguages ?? [
+    ...new Set([profile.preferredAudioLanguage, profile.fallbackAudioLanguage]),
+  ]
+
+/** Her subtitle languages, in order. */
+export const subtitleList = (profile: SubtitleLists): readonly string[] => [
+  profile.subtitleLanguage,
+  ...profile.subtitleFallbacks,
+]
+
+/** Her audio languages for one title, in order: `original` gives its place to
+ * the languages the title was made in, none when nobody knows them. */
+export function audioOrder(
+  list: readonly string[],
+  original: readonly string[] = [],
+) {
+  const codes = list.flatMap((code) =>
+    code === 'original' ? original.filter(namesLanguage) : [code],
+  )
+  return codes.filter(
+    (code, index) =>
+      codes.findIndex((other) => sameLanguage(other, code)) === index,
+  )
+}
+
+/** Whether audio in one of these languages may start by itself. Without a
+ * language it does only with "Só estes" off. */
+export const acceptsAudio = (
+  profile: AudioLists,
+  audio: readonly string[] | undefined,
+  original?: readonly string[],
+) =>
+  !profile.onlyAudioLanguages ||
+  audioOrder(audioList(profile), original).some((code) =>
+    audio?.some((tag) => namesLanguage(tag) && sameLanguage(tag, code)),
+  )
+
+/** The same for a subtitle, a forced one too. */
+export const acceptsSubtitle = (profile: SubtitleLists, language: string) =>
+  !profile.onlySubtitleLanguages ||
+  subtitleList(profile).some((code) => sameLanguage(language, code))
