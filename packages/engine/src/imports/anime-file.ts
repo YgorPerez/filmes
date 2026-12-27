@@ -255,9 +255,7 @@ function placeFile(
     match: {
       ...match,
       placed: { title: previous.title, as: previous.as, watched },
-      left: pending.length
-        ? { ...match.left, title: previous.title, watched: pending }
-        : null,
+      left: pending.length ? { ...match.left, watched: pending } : null,
     },
   }
 }

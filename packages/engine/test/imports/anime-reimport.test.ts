@@ -124,6 +124,16 @@ test('a file covering two shows keeps only the episodes already placed and waits
   })
   expect(await history()).toEqual(before)
   expect(
+    JSON.parse(fixture.docs.read(`unmatched/${person}.json`)),
+  ).toMatchObject([
+    {
+      service: 'myanimelist',
+      reason: 'several_titles',
+      title: null,
+      entry: { watched: [{ number: 3 }] },
+    },
+  ])
+  expect(
     (await fixture.ok(serviceSummary({ person, service: 'myanimelist' }), vars))
       .waiting,
   ).toMatchObject([{ episodes: 1, reason: 'several_titles' }])
