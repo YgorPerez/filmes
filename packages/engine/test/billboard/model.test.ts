@@ -678,7 +678,10 @@ describe('sections', () => {
     await fixture.ok(
       Effect.gen(function* () {
         const { frontmatter, body } = yield* readSession(id)
-        const all = body.split('\n')
+        // A Session from before the reasons (#3826), whose lines are the card's.
+        const all = body
+          .split('\n')
+          .filter((line) => !line.startsWith('     - Motivo: '))
         for (const [index, texts] of [[0, lines] as const, ...more]) {
           const film = session.films[index]!
           const at = all.findIndex((l) => l.includes(film.id))

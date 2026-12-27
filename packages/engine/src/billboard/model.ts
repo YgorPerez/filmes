@@ -1,4 +1,5 @@
 import type { LinkDetail } from '../evidence/link-group.ts'
+import type { ReasonDetail } from '../evidence/reasons.ts'
 import type { Strength } from '../evidence/ruler.ts'
 import type { ChildRating } from '../recommendation/constraints/filters.ts'
 import type { Panel, PanelSlider } from '../recommendation/programs.ts'
@@ -122,6 +123,26 @@ export interface BillboardLine {
   readonly details?: ReadonlyArray<LinkDetail>
 }
 
+/** One of a Presente's reasons (#3826), a whole sentence: to her when she
+ * looks, else to go under her name. */
+export interface BillboardReason {
+  readonly text: string
+  readonly against: boolean
+  /** How much it counts for the film, always positive. */
+  readonly weight: number
+  /** Null when it joins several Evidências: each has its own. */
+  readonly source: string | null
+  readonly details: ReadonlyArray<ReasonDetail>
+}
+
+/** A Presente's reasons on a film, with nobody else's numbers. */
+export interface BillboardReasons {
+  readonly person: string
+  /** The one through the film's Motivo first, since the section's title says
+   * it, then the one that counts most. */
+  readonly reasons: ReadonlyArray<BillboardReason>
+}
+
 /** A Presente's Nota prevista [predicted rating] of a film (#174), as the
  * version recorded it. */
 export interface BillboardPrediction {
@@ -229,6 +250,9 @@ export interface BillboardFilm {
   readonly synopsis: string | null
   /** "en" when the synopsis is the English overview; absent in pt-BR. */
   readonly synopsisLanguage?: 'en'
+  /** Each Presente's reasons (#3826), in the Presentes' order; who has none
+   * is left out. Absent in a Session from before them, which shows `lines`. */
+  readonly reasons?: ReadonlyArray<BillboardReasons>
   /** The strongest Evidence of each Presente with a Fato, the strongest
    * lines first. */
   readonly lines: ReadonlyArray<BillboardLine>
