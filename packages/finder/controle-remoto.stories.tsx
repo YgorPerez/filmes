@@ -82,6 +82,7 @@ function Page(props: Props) {
         volume={press}
         write={press}
         submit={press}
+        choose={press}
         back={press}
         leave={press}
         openTitle={press}
@@ -313,6 +314,7 @@ const LOADING = {
     episodeId: 'tt9050712',
     season: 1,
     episode: 2,
+    choices: ['Assistir em outro idioma', 'Cancelar'],
   },
 } as const
 
@@ -320,10 +322,25 @@ const LOADING = {
  * name stay, with nothing to control yet. */
 export const Loading = {
   ...phone,
-  render: () => <Page screen={player} frame={LOADING} title={show} />,
+  render: () => (
+    <Page
+      screen={player}
+      frame={LOADING}
+      title={show}
+      choose={(words) => sent.push({ words })}
+    />
+  ),
   play: async ({ userEvent }: Play) => {
     await reads('Carregando na TV da sala…')
     if (shows('Para cima')) throw new Error('The arrows')
+    // What the TV's own loading screen offers (#3999).
+    said()
+    await presses(userEvent)('Assistir em outro idioma')
+    await presses(userEvent)('Cancelar')
+    same(
+      said(),
+      LOADING.loading.choices.map((words) => ({ words })),
+    )
     await presses(userEvent)('Controle completo')
     await find('[role=button]', 'Para cima')
     await reads('Carregando na TV da sala…')
@@ -336,6 +353,22 @@ export const LoadingSideways = {
   ...phone,
   render: () => <Sideways screen={player} frame={LOADING} title={show} />,
   play: () => reads('Carregando na TV da sala…'),
+}
+
+/** An older TV says only which title it loads. */
+export const LoadingOlder = {
+  ...phone,
+  render: () => (
+    <Page
+      screen={player}
+      frame={{ type: 'idle', loading: { film: episode.film } }}
+      title={show}
+    />
+  ),
+  play: async () => {
+    await reads('Carregando na TV da sala…')
+    if (shows('Cancelar')) throw new Error('A button of nothing')
+  },
 }
 
 /** The picture stopped for its file: it still plays, and can be paused. */

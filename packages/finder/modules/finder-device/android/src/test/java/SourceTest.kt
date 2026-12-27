@@ -1193,6 +1193,30 @@ class SourceTest {
         assertEquals(2, phone.state().getInt("source"))
     }
 
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun thePhonesOfferWhatTheLoadingScreenOffers() {
+        intent.putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno"],
+            "playbackProfile":{"preferredAudioLanguage":"en","fallbackAudioLanguage":"en","subtitleLanguage":"pt-BR",
+            "subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium","subtitleStyle":"white"}}""")
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        shadowOf(app.packageManager).setSystemFeature("amazon.hardware.fire_tv", true)
+        fun offers() = phone.state().optJSONObject("loading")?.optJSONArray("choices")?.toString()
+        fun choose(words: String) {
+            phone.receive(JSONObject().put("type", "choose").put("value", words))
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        assertEquals("""["Assistir em outro idioma","Cancelar"]""", offers())
+        choose("Trocar fonte")
+        assertTrue(phone.request.has("requestedAudio"))
+        choose("Assistir em outro idioma")
+        assertFalse(phone.request.has("requestedAudio"))
+        assertEquals("""["Cancelar"]""", offers())
+        choose("Assistir em outro idioma")
+        assertFalse(phone.isFinishing)
+        choose("Cancelar")
+        assertTrue(phone.isFinishing)
+    }
+
     @Test fun aTitleThatFailedLoadsNoMore() {
         val app = org.robolectric.RuntimeEnvironment.getApplication()
         shadowOf(app.packageManager).setSystemFeature("amazon.hardware.fire_tv", true)

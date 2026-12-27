@@ -59,6 +59,7 @@ export default function TvRemote({
       volume={(change) => link.send({ type: 'volume', do: change })}
       write={(value) => link.send({ type: 'text', value })}
       submit={() => link.send({ type: 'submit' })}
+      choose={(value) => link.send({ type: 'choose', value })}
       control={link.control}
       claim={link.claim}
       leave={() => link.release()}

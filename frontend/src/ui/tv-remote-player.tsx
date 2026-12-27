@@ -531,10 +531,32 @@ const Stage = ({
   </section>
 )
 
-/** While the TV opens a title there is nothing to control. */
-export const RemoteLoading = (film: Omit<Loaded, 'loading'>) => (
+/** The buttons of the TV's loading screen (#3999), in its words. */
+export const LoadingChoices = ({
+  choices = [],
+  choose,
+}: {
+  choices?: readonly string[]
+  choose: (words: string) => void
+}) =>
+  choices.length > 0 && (
+    <div className="mx-auto flex w-full max-w-md flex-col gap-3">
+      {choices.map((words) => (
+        <Button key={words} variant="secondary" onClick={() => choose(words)}>
+          {words}
+        </Button>
+      ))}
+    </div>
+  )
+
+/** While the TV opens a title there is only what its loading screen offers. */
+export const RemoteLoading = ({
+  children,
+  ...film
+}: Omit<Loaded, 'loading'> & { children?: ReactNode }) => (
   <Stage title={film.title}>
     <Words {...film} loading />
+    <div className="m-auto w-full">{children}</div>
   </Stage>
 )
 
