@@ -209,6 +209,7 @@ export const TVUpTwice = {
   play: async ({ canvasElement, userEvent }: Play) => {
     const sent: string[] = []
     const views = HTMLElement.prototype as { requestTVFocus?: () => void }
+    const asked = views.requestTVFocus
     views.requestTVFocus = function (this: HTMLElement) {
       sent.push(this.getAttribute('aria-label') ?? '')
     }
@@ -229,7 +230,9 @@ export const TVUpTwice = {
           sent.every((name) => name === 'Subir Alemão'),
       )
     }
-    await onTv(upTwice).finally(() => delete views.requestTVFocus)
+    await onTv(upTwice).finally(() => {
+      views.requestTVFocus = asked
+    })
   },
 }
 export const PhoneProfile = page('profile', false)
