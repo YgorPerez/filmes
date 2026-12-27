@@ -274,6 +274,31 @@ test('what does not resolve says why', async () => {
   expect(await entries('tt9000101')).toEqual([])
 })
 
+test('a season of another show under the same title is not taken for one of its own', async () => {
+  const { add, update, resolve, recordings } = useAnime()
+  add(TITAN, TITAN_SEASONS)
+  const file = join(recordings, 'anime/mappings.json')
+  const mappings = JSON.parse(readFileSync(file, 'utf8')) as object
+  const spinOff = { 'tmdb_show:77:s1': { '1-25': '1-25' } }
+  writeFileSync(
+    file,
+    JSON.stringify({
+      ...mappings,
+      'anilist:18397': spinOff,
+      'mal:18397': spinOff,
+    }),
+  )
+  await update()
+  expect(await resolve({ site: 'mal', id: 18397, episode: 1 })).toEqual({
+    status: 'unresolved',
+    reason: 'not_aligned',
+    title: TITAN,
+  })
+  expect(await resolve({ site: 'mal', id: 16498, episode: 1 })).toEqual(
+    at(TITAN, 1, 1),
+  )
+})
+
 test('an override wins over both files, on every site of the entry', async () => {
   const { add, update, resolve, back, config } = useAnime()
   add(TITAN, TITAN_SEASONS)

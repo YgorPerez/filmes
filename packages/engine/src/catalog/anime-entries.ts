@@ -32,7 +32,8 @@ import {
 // 2. The map points at the IMDb: a film, or a season of a show.
 // 3. The entry is the whole show: the IMDb has a single season with as many episodes, from 1 on, and no other entry has
 //    a part of it.
-// 4. The season has as many episodes as the IMDb's of the same number, and so has each one before it.
+// 4. The season has as many episodes as the IMDb's of the same number, and so has each one before it, and no entry of
+//    the Título is a season of another show there.
 // 5. TMDB's list says which Episódio is in that place (`season-places.ts`), by its names and years.
 //
 // Anything else does not resolve, and the answer says why. Kitsu and Simkl have no ranges: they split an anime as
@@ -280,12 +281,24 @@ const at = ({ title }: Context, place: TmdbPlace) =>
     ({ season, number }) => season === place.season && number === place.number,
   )
 
+/** Whether the Título's entries are seasons of one show of TMDB or TheTVDB: a spin-off the IMDb's id is shared with has
+ * seasons of its own, which may have as many episodes. */
+const isOneShow = ({ entries }: Context, provider: string) =>
+  new Set(
+    entries
+      .filter((entry) => !isFilm(entry))
+      .flatMap(({ ranges }) => Object.values(ranges).flat())
+      .filter((range) => range.provider === provider && (range.season ?? 0) > 0)
+      .map(({ id }) => id),
+  ).size === 1
+
 /** The Episódio of a number of an outside season, when every season up to it has as many episodes as the IMDb's. */
 const sameSplit = (
   context: Context,
   { provider, id, season }: AnimeRange,
   number: number,
 ) => {
+  if (!isOneShow(context, provider)) return undefined
   const outside = context.map.seasons(provider, id)
   const own = ownSeasons(context.title.run)
   let before = 0
