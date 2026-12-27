@@ -601,16 +601,16 @@ const newcomer: NotificationKind = {
 
 const RELEASE = 'release'
 
+/** The news itself; the title is the film alone, because a closed notification
+ * on a phone cuts it after some ten letters (#4287). */
 const RELEASE_WORDS = {
   cinema: {
-    today: 'estreia hoje nos cinemas',
-    since: (day: string) => `Nos cinemas desde ${day}. Está na sua lista`,
-    late: 'estreou nos cinemas',
+    today: 'Estreia hoje nos cinemas',
+    since: (day: string) => `Nos cinemas desde ${day}`,
   },
   digital: {
-    today: 'sai hoje em digital',
-    since: (day: string) => `Em digital desde ${day}. Está na sua lista`,
-    late: 'saiu em digital',
+    today: 'Sai hoje em digital',
+    since: (day: string) => `Em digital desde ${day}`,
   },
 } as const
 
@@ -624,9 +624,8 @@ const releaseNotification = (
     session: null,
     film,
     person,
-    title: `${title} ${date === today ? words.today : words.late}`,
-    body:
-      date === today ? 'Está na sua lista' : words.since(dayMonthText(date)),
+    title,
+    body: `${date === today ? words.today : words.since(dayMonthText(date))}. Está na sua lista`,
     target: 'film',
     tag: `${RELEASE}:${type}:${film}`,
   }
