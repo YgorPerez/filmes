@@ -3347,3 +3347,33 @@ test('refreshing a cached browser listing asks the addons again without opening 
   )
   expect(calls.some((path) => path.includes('addMagnet'))).toBe(false)
 })
+
+test('a spoiler preference also covers casting, player labels and the next episode', async () => {
+  const f = useFixture()
+  const { api, deviceToken } = await pairedDevice(f)
+  const first = { film: 'tt9050703', season: 1, episode: 1 }
+  sources({ ...direct, ...first }, { ...direct, ...first, season: 2 })
+  const target = { household: tvCasa, attendees: ['bruno', 'iara'] }
+  await f.ok(
+    audioProfileSet({
+      person: 'iara',
+      profile: { ...DEFAULT_AUDIO_PROFILE, hideSpoilers: true },
+    }),
+  )
+  const resolved = await api('resolver', deviceToken, {
+    ...first,
+    ...target,
+    episodeId: 'tt9050731',
+    successor: true,
+  })
+  const hidden = { code: 'T2E1', title: '', hidden: true }
+  expect(await resolved.json()).toMatchObject({
+    nextEpisode: hidden,
+    allEpisodes: [{ label: 'T1E1' }, { label: 'T1E2' }, { label: 'T2E1' }],
+  })
+  const cast = await api('transmitir', deviceToken, target)
+  expect(await cast.json()).toMatchObject([
+    { item: { title: '' } },
+    { item: hidden },
+  ])
+})

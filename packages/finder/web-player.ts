@@ -158,6 +158,7 @@ import {
   languageBase as language,
   externalLabel,
   fileHash,
+  type FileEnds,
   sourceHash,
   type ExternalSubtitle,
   type SubtitleCandidate,
@@ -530,12 +531,34 @@ export async function externalSubtitles(
   source: Source,
 ): Promise<FoundSubtitles> {
   const url = readAddress(source)
+  let ends: FileEnds | undefined
+  const inspect = (value: FileEnds) => {
+    ends = value
+  }
   const file = await (
     source.local && !source.file
-      ? fileHash(url)
-      : sourceHash(url, () => knownLocalService(browserStorage()))
+      ? fileHash(url, fetch, inspect)
+      : sourceHash(
+          url,
+          () => knownLocalService(browserStorage()),
+          fetch,
+          inspect,
+        )
   ).catch(() => undefined)
-  return listedSubtitles(props, file, releaseOf(source))
+  const listed = listedSubtitles(props, file, releaseOf(source))
+  if (!ends || !file) return listed
+  const { assTracks } = await import('./ass-track')
+  const embedded = assTracks(ends).map((track) => ({
+    ...track,
+    url: track.url + ':' + file.hash,
+  }))
+  return {
+    ...(await listed),
+    styledSubtitles: [
+      ...embedded,
+      ...(source.styledSubtitles ?? []).filter((t) => !t.embedded),
+    ],
+  }
 }
 
 /** The release name of the file `source` plays, which ranks the subtitles
@@ -585,7 +608,11 @@ async function listedSubtitles(
 type SubtitleFile = { hash: string; size: number }
 type FoundSubtitles = Pick<
   Source,
-  'subtitles' | 'subtitleFile' | 'subtitleDelay' | 'needsEmbedded'
+  | 'subtitles'
+  | 'subtitleFile'
+  | 'subtitleDelay'
+  | 'needsEmbedded'
+  | 'styledSubtitles'
 >
 
 /** Saves the subtitle delay of the file `source` plays, for every device
@@ -774,6 +801,7 @@ export type StyledSubtitle = {
   language: string
   label?: string
   forced?: boolean
+  embedded?: import('./ass-track').EmbeddedAss
 }
 
 /** Which ASS subtitle starts showing: the profile's language, unless the
@@ -886,7 +914,7 @@ export type Source = {
   /** Without IntroDB's markers, the file whose Impressão do áudio (#1947)
    * the Motor may read for the server. */
   audioFile?: string
-  /** ASS/SSA subtitles beside the file, when a source has them. */
+  /** ASS/SSA subtitles beside or inside the file. */
   styledSubtitles?: StyledSubtitle[]
   allEpisodes?: ReturnType<typeof playerEpisodes>['allEpisodes']
   seasonEpisodes?: ReturnType<typeof playerEpisodes>['seasonEpisodes']
@@ -6380,6 +6408,10 @@ export function usePlayer(
     attach,
     fileStart,
     audioChosen,
+    styledFailed: (reason: string, language: string) => {
+      note({ step: 'track', reason, language })
+      tell('wrong_subtitle', { subtitle: language })
+    },
     subtitleDelay,
     subtitleSync,
   }

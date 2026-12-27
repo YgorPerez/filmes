@@ -146,6 +146,9 @@ function EpisodeSection({ values }: { values: PlaybackProfile }) {
       <CheckField name="pular-aberturas" checked={values.autoSkip}>
         {PLAYBACK_LABELS.autoSkip}
       </CheckField>
+      <CheckField name="ocultar-spoilers" checked={!!values.hideSpoilers}>
+        {PLAYBACK_LABELS.hideSpoilers}
+      </CheckField>
     </Panel>
   )
 }
