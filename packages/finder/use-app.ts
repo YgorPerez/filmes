@@ -126,7 +126,6 @@ import { toWatchList } from './to-watch-list'
 import { useExitHint } from './use-exit-hint'
 import { useEditSync } from './use-edit-sync'
 import { inSettings } from './you-words'
-import { together } from './newer-shelves'
 import { throughShelves } from './through-shelves'
 import { useKeptPages, useNewerShelves } from './use-kept-pages'
 import { useReports } from './use-reports'
@@ -984,10 +983,8 @@ export function useApp() {
       visit?.namesChanged()
     ) {
       toWatch.forget()
-      void newerHome.renew(back, true).then((own) => {
-        if (!own) return
-        // Reading the group's recommendation again would open another Sessão.
-        const next = back.viewers.length === 1 ? own : together(back.shelf, own)
+      void newerHome.renamed(back).then((next) => {
+        if (!next) return
         lastShelves.remember(
           back.viewers.map((v) => v.person),
           personal,
@@ -995,7 +992,10 @@ export function useApp() {
         )
         setShelves((current) =>
           throughShelves(current, personal, (shelf) =>
-            shelf === back.shelf ? next : shelf,
+            shelf === back.shelf ||
+            (next.session && shelf.session === next.session)
+              ? next
+              : shelf,
           ),
         )
       })

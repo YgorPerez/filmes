@@ -3,7 +3,7 @@
 // comes to it. The phone takes them in place (`reread`, use-screen.ts).
 import { actionFailed } from './app-failure-report.ts'
 import type { Screen, ShelfScreen } from './app-screens.ts'
-import type { Profile, ShelfData } from './client.ts'
+import type { finderClient, Profile, ShelfData } from './client.ts'
 import { homeTimeZone, shelfRequest } from './home-sessions.ts'
 import { isOnline } from './connection.ts'
 import { pageKey, type PageEvent } from './page-cache.ts'
@@ -66,7 +66,7 @@ export function newerShelves({
   locked = () => false,
 }: {
   kept: Reads
-  live: Reads
+  live: Reads & Pick<ReturnType<typeof finderClient>, 'session'>
   locked?: (people: readonly string[]) => boolean
 }) {
   let held: { owner: string; own?: ShelfData; group?: Group } | undefined
@@ -152,6 +152,42 @@ export function newerShelves({
       held = undefined
     },
     renew,
+    /** A change of title preferences applies to the same Sessão. Asking for
+     * the group's recommendation again would open a different one. */
+    async renamed(home: ShelfScreen) {
+      const own = await renew(home, true)
+      if (!own || home.viewers.length === 1) return own
+      const { shelf, chooser } = home
+      if (!shelf.session) return together(shelf, own)
+      const mine = turn
+      try {
+        const view = await live.session(
+          shelf.session,
+          undefined,
+          chooser.person,
+        )
+        if (mine !== turn) return undefined
+        const names = new Map(view?.cards.map((card) => [card.id, card]))
+        const films = shelf.films.map((film) => {
+          const name = names.get(film.id)
+          if (!name) return film
+          const { secondTitle: _old, ...rest } = film
+          return {
+            ...rest,
+            title: name.title,
+            ...(name.secondTitle && { secondTitle: name.secondTitle }),
+          }
+        })
+        const group = { ...shelf, films }
+        hold(ownerOf(home), { group })
+        return together(group, own)
+      } catch (error) {
+        if (mine !== turn) return undefined
+        if (isOnline())
+          actionFailed('renew_shelves', error, people(home.viewers))
+        return together(shelf, own)
+      }
+    },
     /** The player closed: Continuar assistindo at once, and the other rows the
      * next time she comes to Início. `shell` has her shelves on every page:
      * a phone may have started the play from Sessões or Você. */

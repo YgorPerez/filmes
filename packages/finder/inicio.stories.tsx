@@ -173,7 +173,14 @@ const buttonOf = (canvas: HTMLElement, name: string) => {
 
 /** The hero's words and both buttons stand over the first row and the tab
  * bar, and Minha lista answers in place. */
-async function heroWorks({ canvasElement }: Room) {
+async function heroWorks({ canvasElement }: Room, title: string) {
+  for (const action of ['Assistir', 'Minha lista']) {
+    if (
+      buttonOf(canvasElement, action).ariaLabel !==
+      action + ': ' + title + ' · Suna no Tōdai'
+    )
+      throw new Error('Missing the pair on ' + action)
+  }
   const list = buttonOf(canvasElement, 'Minha lista')
   for (const button of [buttonOf(canvasElement, 'Assistir'), list])
     if (button.getBoundingClientRect().bottom > innerHeight - 57)
@@ -191,7 +198,7 @@ async function heroWorks({ canvasElement }: Room) {
 export const Phone = {
   ...phone,
   render: () => <Inicio television={false} />,
-  play: heroWorks,
+  play: (room: Room) => heroWorks(room, 'O Farol de Areia'),
 }
 
 /** Under the phone's system bars (#2885): the page starts below the status
@@ -608,7 +615,10 @@ function Renewing() {
   const [newer] = useState(() => {
     const shelf = async () => NEWER
     const group = async () => NEWER
-    return newerShelves({ kept: { shelf, group }, live: { shelf, group } })
+    return newerShelves({
+      kept: { shelf, group },
+      live: { shelf, group, session: async () => null },
+    })
   })
   const [screen, setScreen] = useState<Screen>(HOME)
   const [came, come] = useState(false)
@@ -1433,7 +1443,7 @@ const POSTER_ONLY = heroOf({ backdrop: undefined })
 export const PhoneWhite = {
   ...phone,
   render: () => <Inicio television={false} shelf={WHITE} />,
-  play: heroWorks,
+  play: (room: Room) => heroWorks(room, LONG_TITLE),
 }
 export const PhoneBlack = {
   ...phone,
