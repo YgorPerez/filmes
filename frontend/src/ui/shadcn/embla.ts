@@ -29,15 +29,33 @@ function useWheel(api: Api) {
   }, [api])
 }
 
-export type EmblaProps = {
+/** Turns the row to the page of `slot`, unless it is whole in view. */
+export function showSlot(api: NonNullable<Api>, slot: Element) {
+  const root = api.rootNode()
+  root.scrollLeft = 0
+  // The row's padding is the bleed past the column, which the page may clip.
+  const bleed = parseFloat(getComputedStyle(api.containerNode()).paddingLeft)
+  const view = root.getBoundingClientRect()
+  const card = slot.getBoundingClientRect()
+  const inView =
+    card.left >= view.left + bleed - 1 && card.right <= view.right - bleed + 1
+  if (inView) return
+  const index = api.slideNodes().indexOf(slot as HTMLElement)
+  const page = api
+    .internalEngine()
+    .slideRegistry.findIndex((group) => group.includes(index))
+  if (page >= 0) api.scrollTo(page, true)
+}
+
+type EmblaProps = {
   viewport: HTMLElement | null
+  /** The page it opens on. */
+  start: number | undefined
   ref: Ref<Api>
-  /** Called by the stand-in when this module cannot load. */
-  onUnavailable: (unavailable: boolean) => void
 }
 
 /** Attach drag to the existing list without remounting its focused links. */
-export default function Embla({ viewport, ref }: EmblaProps) {
+export default function Embla({ viewport, start, ref }: EmblaProps) {
   const root = useRef<HTMLElement | null>(null)
   const [attach, api] = useEmblaCarousel({
     align: () => {
@@ -48,6 +66,7 @@ export default function Embla({ viewport, ref }: EmblaProps) {
     },
     containScroll: 'trimSnaps',
     slidesToScroll: 'auto',
+    startIndex: start,
     watchFocus: false,
     // A finger or a wheel in a card's sheet is not the row's.
     watchDrag: (_, event) => !inSheet(event.target),
