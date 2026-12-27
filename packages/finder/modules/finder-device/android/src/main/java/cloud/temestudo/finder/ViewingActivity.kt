@@ -4787,6 +4787,10 @@ open class ViewingActivity : Activity() {
             else -> "automatic"
         }, "format" to if (source.local) "download" else if (source.torrent != null) "torrent" else "direct")
         val view = titleView(this, playback)
+        playback.subtitleFailure = { reason ->
+            trace.note("track", reason)
+            tellFailure("wrong_subtitle")
+        }
         playback.unread = { trace.note("read_ahead", it.kind(), "status" to it.status()) }
         val media = view.createTitlePlayer(playback, source.url, source.video)
         attach(view)
