@@ -76,13 +76,24 @@ export function browserLink(viewer: Viewer) {
     const timer = setInterval(run, RENEW_MS)
     return () => clearInterval(timer)
   })
-  /** Remotes that show it, and a title on its way from the TV to a player
+  /** What shows it, a remote or the page that offers the TVs (#4023), and a title on its way from the TV to a player
    * here (#3767), which goes on with it. */
   let shown = 0
   let held = false
+  /** Follows the TVs for as long as something here needs them. */
+  function watch() {
+    link.follow(viewer)
+    shown += 1
+    return () => {
+      shown -= 1
+      if (!held && !shown) link.leave()
+    }
+  }
   return {
+    viewer,
     link,
     keys,
+    watch,
     hold(on: boolean) {
       held = on
       // The remote may be on its way back to the player's place.
@@ -101,12 +112,10 @@ export function browserLink(viewer: Viewer) {
         const [only, ...others] = tvs
         if (only && !tv && others.length === 0) link.control(only.id)
       })
-      link.follow(viewer)
-      shown += 1
+      const rest = watch()
       return () => {
         listed()
-        shown -= 1
-        if (!held) link.leave()
+        rest()
       }
     },
   }
