@@ -127,7 +127,7 @@ function ChoiceRow({
 }
 
 /** Who provided a list's subtitles, as their terms ask (map #2650). */
-export const Credit = ({ text, url }: { text: string; url: string }) => (
+const Credit = ({ text, url }: { text: string; url: string }) => (
   <a
     href={url}
     target="_blank"
