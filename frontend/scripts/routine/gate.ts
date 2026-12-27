@@ -218,7 +218,13 @@ const ALWAYS = [
 ]
 /** Jobs the CI's plan may leave out, and says so. */
 const PLANNED = ['check-engine', 'stories']
-const FINDER = ['client', 'android', 'screens (before)', 'screens (after)']
+const FINDER = [
+  'client',
+  'android',
+  'kotlin',
+  'screens (before)',
+  'screens (after)',
+]
 /** The paths of `finder.yml`. */
 const FINDER_PATHS =
   /^(packages\/finder\/|frontend\/src\/ui\/ds\/(button-class\.ts|icons\.tsx|tokens\.css)$)/
