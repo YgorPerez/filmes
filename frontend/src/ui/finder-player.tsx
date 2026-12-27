@@ -120,7 +120,7 @@ import {
   type Voices,
 } from '@filmes/finder/language-lines'
 import { audioList, subtitleList } from '@filmes/finder/language-lists'
-import { seekText } from '@filmes/finder/seek-drag'
+import { barClock } from '@filmes/finder/seek-drag'
 import './finder-player.css'
 import {
   PauseScreen,
@@ -173,6 +173,7 @@ import {
 } from './player-keys'
 import { covered } from './panel-dismiss'
 import type { Look } from './finder-player-appearance'
+import { restyle } from './styled-look'
 import {
   SubtitlesMenu,
   type SubtitleGroup,
@@ -182,7 +183,6 @@ import { subtitleNote } from '@filmes/finder/subtitle-pages'
 import { SubtitleCues, type CueRoom } from './subtitle-cue'
 import {
   appearanceOf,
-  assStyle,
   type SubtitleAppearance,
 } from '@filmes/finder/subtitle-appearance'
 
@@ -257,32 +257,10 @@ function styledRenderer(
   return import('jassub').then(({ default: JASSUB }) => {
     if (!canvas.isConnected) return undefined
     // An element with no picture tells JASSUB neither its size nor its frames.
-    const renderer = new JASSUB(
+    return new JASSUB(
       drawn ? { canvas, subContent } : { video, canvas, subContent },
     )
-    const height = Number(/^PlayResY:\s*(\d+)/imu.exec(subContent)?.[1])
-    scriptHeights.set(renderer, height || 288)
-    return renderer
   })
-}
-
-const scriptHeights = new WeakMap<object, number>()
-
-/** The Aparência da legenda over the file's first style; Padrão gives the
- * file its own styles back. */
-async function restyle(
-  renderer: NonNullable<Renderer>,
-  appearance: SubtitleAppearance,
-) {
-  try {
-    const [style] = await renderer.renderer.getStyles()
-    const look =
-      style && assStyle(appearance, style, scriptHeights.get(renderer))
-    if (look) await renderer.renderer.styleOverride(look)
-    else await renderer.renderer.disableStyleOverride()
-  } catch {
-    // A renderer gone or failing keeps the file's look: the film plays on.
-  }
 }
 
 /** Out of the controls' way, as the plain cues (`CueArea`). */
@@ -299,13 +277,16 @@ const lift = (appearance: SubtitleAppearance, room: CueRoom) =>
 /** Keeps the renderer in the latest look, and the look for the next one. */
 function useRestyle(
   renderer: { current: Renderer | undefined },
+  video: HTMLVideoElement,
+  script: string | undefined,
   appearance: SubtitleAppearance,
 ) {
   const look = useRef(appearance)
   useEffect(() => {
     look.current = appearance
-    if (renderer.current) void restyle(renderer.current, appearance)
-  }, [renderer, appearance])
+    if (renderer.current && script)
+      void restyle(renderer.current, video, script, appearance)
+  }, [renderer, video, script, appearance])
   return look
 }
 
@@ -339,7 +320,7 @@ function StyledSubtitles({
   const script = useSubtitleScript(subtitle.url)
   const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null)
   const renderer = useRef<Renderer>(undefined)
-  const look = useRestyle(renderer, appearance)
+  const look = useRestyle(renderer, video, script, appearance)
   // JASSUB draws the cue of `time + timeOffset`: a later subtitle reads back.
   const offset = -delay / 1000
   const latest = useRef(offset)
@@ -361,7 +342,7 @@ function StyledSubtitles({
       if (!r) return
       r.timeOffset = latest.current
       if (drawn) followDrawn(r, video, canvas, stop.signal)
-      await restyle(r, look.current)
+      await restyle(r, video, script, look.current)
     }
     void attach()
     return () => {
@@ -1438,8 +1419,7 @@ type SeekFrames = {
 }
 
 /** Over the bar, where the pointer is: the frame there, when the Motor on
- * this computer made it (#1948), over the time, which in a drag also says how
- * far that is (#3762). */
+ * this computer made it (#1948), over the time. */
 function SeekPreview({
   video,
   src,
@@ -1464,14 +1444,14 @@ function SeekPreview({
       )}
       <TimeSlider.Value
         type="pointer"
-        format={drag && (() => seekText(drag.to * 1000, drag.from * 1000))}
+        format={drag && (() => barClock(drag.to * 1000))}
         className="rounded-sm bg-scrim/50 px-2 text-caption tabular-nums"
       />
     </TimeSlider.Preview>
   )
 }
 
-/** While she drags, the thumb is where she goes and a mark stays where she
+/** While she drags, the thumb is where she goes and a dot stays where she
  * was; the film goes there when she lets go (#3762). */
 function Progress(frames: SeekFrames) {
   const { drag, bar } = useSeekDrag(useMediaStore((s) => s.duration))
@@ -1492,7 +1472,7 @@ function Progress(frames: SeekFrames) {
             <span
               data-seek-mark
               style={{ left: (drag.from / drag.duration) * 100 + '%' }}
-              className="absolute -inset-y-1.5 w-0.75 -translate-x-1/2 rounded-full bg-fg"
+              className="absolute inset-y-0 aspect-square -translate-x-1/2 rounded-full bg-fg"
             />
           )}
         </TimeSlider.Track>
@@ -1517,7 +1497,7 @@ function Progress(frames: SeekFrames) {
  * (#3651). */
 function Volume() {
   return (
-    <div data-volume className="flex items-center">
+    <div data-volume className="relative flex items-center">
       <MuteButton
         className={control}
         render={(attrs, state) => (
@@ -1535,7 +1515,33 @@ function Volume() {
         </VolumeSlider.Track>
         <VolumeSlider.Thumb className="absolute left-(--media-slider-fill) size-3 -translate-x-1/2 rounded-full bg-fg" />
       </VolumeSlider.Root>
+      <VolumePercent />
     </div>
+  )
+}
+
+/** The volume in percent, from each change of it until a second later. The
+ * slider and Video.js's announcer already say it to the screen reader. */
+function VolumePercent() {
+  const volume = useMediaStore((s) => s.volume)
+  const [last, setLast] = useState({ volume, moving: false })
+  if (volume !== last.volume) setLast({ volume, moving: true })
+  useEffect(() => {
+    if (!last.moving) return
+    const rest = setTimeout(() => setLast({ ...last, moving: false }), 1000)
+    return () => clearTimeout(rest)
+  }, [last])
+  if (!last.moving) return null
+  return (
+    <span
+      aria-hidden
+      data-volume-percent
+      // Between the seek bar and the level.
+      style={{ top: -6 }}
+      className="pointer-events-none absolute right-0 rounded-sm bg-scrim/50 px-2 text-caption tabular-nums"
+    >
+      {Math.round(volume * 100)}%
+    </span>
   )
 }
 

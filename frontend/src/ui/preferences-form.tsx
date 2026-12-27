@@ -4,6 +4,7 @@ import { ownerQuery } from '#/content/owner'
 import { audioProfileSubmit, avatarSubmit } from '#/content/people-mutations'
 import { Button } from './ds/button'
 import { FieldLabel } from './ds/chip'
+import { rest } from './paced-save'
 import { useHydrated } from './post-form'
 import { NativeSelect, NativeSelectOption } from './shadcn/native-select'
 
@@ -25,8 +26,12 @@ function usePreferenceSave(avatar: boolean) {
   const pending = useRef<Promise<void> | null>(null)
   const latest = useRef(0)
   const [revision, setRevision] = useState(0)
+  const moving = useRef(false)
   const [status, setStatus] = useState<'saving' | 'saved' | 'failed'>()
-  function changed() {
+  /** `slides`: more values may follow this one at once, and only the one she
+   * stops at is saved. */
+  function changed(slides = false) {
+    moving.current = slides
     setStatus('saving')
     setRevision((n) => n + 1)
   }
@@ -34,7 +39,10 @@ function usePreferenceSave(avatar: boolean) {
     if (!revision || !form.current) return
     latest.current = revision
     const fields = new FormData(form.current)
+    const slides = moving.current
     pending.current = (pending.current ?? Promise.resolve()).then(async () => {
+      if (revision !== latest.current) return
+      if (slides) await rest()
       if (revision !== latest.current) return
       try {
         if (!(await submitPreference(avatar, fields))) {
@@ -100,7 +108,7 @@ export function PreferencesForm({
   const failure = status === 'failed' && (
     <div role="alert" className="flex flex-wrap items-center gap-2">
       Não foi possível salvar. Confira a conexão.
-      <Button type="button" onClick={changed}>
+      <Button type="button" onClick={() => changed()}>
         Tentar novamente
       </Button>
     </div>
@@ -111,7 +119,12 @@ export function PreferencesForm({
       inert={!useHydrated()}
       aria-label={label}
       className="flex flex-col gap-3.5"
-      onChange={changed}
+      onChange={({ target }) =>
+        changed(
+          target instanceof HTMLInputElement &&
+            ['range', 'color'].includes(target.type),
+        )
+      }
     >
       <input type="hidden" name="pessoa" value={person} />
       {children(changed, failure)}

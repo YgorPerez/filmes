@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
-import { expect, userEvent, waitFor, within } from 'storybook/test'
+import { expect, fireEvent, userEvent, waitFor, within } from 'storybook/test'
 import { subtitleLines } from '@filmes/finder/language-lines'
 import { PADRAO } from '@filmes/finder/subtitle-appearance'
 import FinderPlayer from './finder-player'
@@ -232,14 +232,10 @@ export const Highest: Story = {
     await userEvent.click(choices.getByRole('button', { name: /^Legenda/ }))
     const page = within(await openPage(/^Aparência/, 'Aparência'))
     await expect(page.getByText(/80%/)).toBeVisible()
-    for (const size of [
-      'Muito pequena',
-      'Pequena',
-      'Média',
-      'Grande',
-      'Muito grande',
-    ]) {
-      await userEvent.click(page.getByRole('radio', { name: size }))
+    for (const value of ['50', '100', '150', '200']) {
+      await fireEvent.change(page.getByRole('slider', { name: 'Tamanho' }), {
+        target: { value },
+      })
       await waitFor(async () => {
         const rows = [...frame.querySelectorAll('[data-cue]')].map((row) =>
           row.getBoundingClientRect(),

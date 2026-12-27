@@ -377,7 +377,7 @@ test('Finder playback: the Aparência da legenda she picks in the player is save
   const fixture = useFixture()
   const { api, deviceToken } = await pairedDevice(fixture)
   const { post } = personalPlayback(fixture, { household: tvCasa })
-  const appearance = { subtitleStyle: 'yellow', subtitleBackground: 75 }
+  const appearance = { subtitleColor: '#4DD0E1', subtitleBackground: 33 }
   const origin = 'https://other.example'
   expect((await post('aparencia', { appearance }, { origin })).status).toBe(403)
   expect(
@@ -396,8 +396,10 @@ test('Finder playback: the Aparência da legenda she picks in the player is save
   expect(
     tv.profiles.find((p) => p.person === 'bruno')?.playbackProfile,
   ).toMatchObject({
-    subtitleStyle: 'yellow',
-    subtitleBackground: 75,
+    subtitleColor: '#4DD0E1',
+    // For a TV from before the colours (#3944).
+    subtitleStyle: 'cyan',
+    subtitleBackground: 33,
     subtitleEdge: 'outline',
     subtitleLanguage: 'pt-BR',
   })

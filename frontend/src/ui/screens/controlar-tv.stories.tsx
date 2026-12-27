@@ -279,8 +279,8 @@ export const Dragging: Story = {
     await userEvent.pointer([
       mouse('[MouseLeft>]', mark),
       mouse('', mark + 40),
-      mouse('', mark + 5),
-      mouse('[/MouseLeft]', mark + 5),
+      mouse('', mark + 2),
+      mouse('[/MouseLeft]', mark + 2),
     ])
     await expect(sent).not.toHaveBeenCalled()
     await userEvent.pointer([
@@ -288,7 +288,7 @@ export const Dragging: Story = {
       mouse('', mark + 40),
       mouse('', to),
     ])
-    await expect(canvas.getByText('52:30 (+27:10)')).toBeVisible()
+    await expect(canvas.getByText('52:30')).toBeVisible()
     await expect(sent).not.toHaveBeenCalled()
     await userEvent.pointer(mouse('[/MouseLeft]', to))
     await expect(sent.mock.calls).toEqual([

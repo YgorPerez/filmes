@@ -1,19 +1,17 @@
 import { useEffect } from 'react'
 import {
-  APPEARANCE_CHOICES,
   SUBTITLE_PRESETS,
   presetOf,
-  subtitleHeight,
-  withChoice,
   type SubtitleAppearance,
 } from '@filmes/finder/subtitle-appearance'
 import { Choices, type PanelGroup } from './finder-player-panel'
 import type { MenuRow } from './finder-player-menu'
 import { InlineIcon } from './ds/icons'
+import { LookControls } from './subtitle-look-controls'
 
 // Legenda › Aparência (#2045, #3551): the presets, then Personalizar with each option; every choice
 // changes the cue over the picture at once (a sample line stands in while none shows) and is saved on the account. The
-// same choices are in Você › Reprodução (`subtitle-appearance-fields.tsx`).
+// same controls (`subtitle-look-controls.tsx`) are in Você › Reprodução.
 
 const CUSTOM = 'personalizada'
 
@@ -45,19 +43,6 @@ function presetGroup(
   }
 }
 
-function fieldGroups(
-  appearance: SubtitleAppearance,
-  change: (next: SubtitleAppearance) => void,
-): PanelGroup[] {
-  return APPEARANCE_CHOICES.map(([field, label, options]) => ({
-    label,
-    value: String(appearance[field]),
-    choices: options.map(([value, text]) => ({ value, label: text })),
-    empty: '',
-    choose: (value) => change(withChoice(appearance, field, value)),
-  }))
-}
-
 function AppearancePage({ appearance, change, preview }: Look) {
   useEffect(() => {
     preview(true)
@@ -66,21 +51,6 @@ function AppearancePage({ appearance, change, preview }: Look) {
   return (
     <div className="flex flex-col gap-4">
       <Choices group={presetGroup(appearance, change)} legend={false} />
-      <label className="flex flex-col gap-2">
-        Altura da legenda · {subtitleHeight(appearance.subtitlePosition)}%
-        <input
-          type="range"
-          min={5}
-          max={80}
-          value={subtitleHeight(appearance.subtitlePosition)}
-          onChange={(event) =>
-            change({
-              ...appearance,
-              subtitlePosition: event.currentTarget.value + '%',
-            })
-          }
-        />
-      </label>
       <p className="text-body-m">
         Legendas em imagem ou gravadas no vídeo não aceitam mudanças de estilo.
       </p>
@@ -95,10 +65,14 @@ function AppearancePage({ appearance, change, preview }: Look) {
             className="size-5 transition-transform group-open:rotate-180"
           />
         </summary>
-        <div className="mt-2 flex flex-col gap-5">
-          {fieldGroups(appearance, change).map((group) => (
-            <Choices key={group.label} group={group} />
-          ))}
+        <div
+          className="mt-2 flex flex-col gap-5"
+          // Space is the control's own: it must not pause the film.
+          onKeyDownCapture={(event) => {
+            if (event.key === ' ') event.stopPropagation()
+          }}
+        >
+          <LookControls look={appearance} change={change} />
         </div>
       </details>
     </div>

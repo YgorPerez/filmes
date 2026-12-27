@@ -6,19 +6,27 @@ import { test } from 'node:test'
 import { compileFunction } from 'node:vm'
 import { reached, seekDrag, seekText, type SeekDrag } from './seek-drag.ts'
 
-// The examples every player's bar and remote follow (#3762).
+// The examples of the bars (#3762, #3942). `drags` is only the app's own
+// player's, whose Kotlin test reads it.
 const golden = JSON.parse(
   readFileSync(new URL('./seek-drag-golden.json', import.meta.url), 'utf8'),
 ) as {
   texts: { from: number; to: number; text: string }[]
-  // The thumb waits for more than a click, follows the finger, comes back to
-  // the mark (with a buzz) or is held there.
-  drags: {
+  // The thumb waits for more than a click, follows the finger or goes second
+  // by second, comes back to the mark (with a buzz) or is held there.
+  precise: {
     name: string
+    // How long a second of the film is on the bar, where the finger goes up.
+    second?: number
     steps: {
       distance: number
       moved: number
-      thumb: 'click' | 'follows' | 'back' | 'held'
+      up?: number
+      // Where it is not the distance: past an end of the bar.
+      along?: number
+      thumb: 'click' | 'follows' | 'back' | 'held' | 'slow'
+      // From the mark to where she goes, second by second.
+      seconds?: number
     }[]
   }[]
 }
@@ -28,19 +36,27 @@ for (const { from, to, text } of golden.texts)
     assert.equal(seekText(to, from), text)
   })
 
-const thumb = ({ dragging, near, back }: SeekDrag) =>
-  !dragging ? 'click' : back ? 'back' : near ? 'held' : 'follows'
+function thumb({ dragging, near, back, slow }: SeekDrag) {
+  if (!dragging) return 'click'
+  if (near) return back ? 'back' : 'held'
+  return slow ? 'slow' : 'follows'
+}
 
-for (const { name, steps } of golden.drags)
-  void test('the hold near the mark: ' + name, () => {
+for (const { name, second, steps } of golden.precise)
+  void test('the drag: ' + name, () => {
     let drag: SeekDrag | undefined
-    const seen = steps.map(({ distance, moved }) => {
-      drag = seekDrag(distance, moved, drag)
-      return thumb(drag)
+    const seen = steps.map(({ distance, moved, up = 0, along = distance }) => {
+      drag = seekDrag(
+        distance,
+        moved,
+        drag,
+        second ? { up, along, second } : undefined,
+      )
+      return [thumb(drag), drag.slow?.seconds]
     })
     assert.deepEqual(
       seen,
-      steps.map((step) => step.thumb),
+      steps.map((step) => [step.thumb, step.seconds]),
     )
   })
 

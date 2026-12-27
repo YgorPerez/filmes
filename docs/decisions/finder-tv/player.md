@@ -192,3 +192,9 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
   - O player de um episódio some quando ela olha outra temporada ou outra faixa, e o filme continua, como no computador.
   - A seta passa o foco ao botão Tela cheia.
   - "Mais opções", numa falha, só aparece na tela cheia: na página, a lista já está logo embaixo.
+- **A barra vai aonde ela quer, no site.** O ponto só fica preso a até 2 pixels da marca, e não mais a 8. Com o dedo mais alto que a barra, ela anda um segundo de cada vez, e nada a prende. Voltar exatamente para onde ela estava vibra de leve, e soltar ali não muda nada. A marca é um ponto pequeno, e o texto é só o tempo, sem a diferença; os dois aparecem só durante o arrasto. O mouse sobre a barra continua mostrando o tempo, e os cliques e as teclas continuam como eram. O volume mostra a porcentagem enquanto muda, e o leitor de tela a ouve. Vale também para a barra do controle da TV no site. Decisão do Dono de 2026-12-26 (#3942, spec #3936), que muda o #3762; no app, o player segue o #3763 até o #3943. Do agente:
+  - Preso na marca, o ponto volta a seguir o dedo a mais de 4 pixels, no lugar de 16.
+  - A barra passa a andar por segundos com o dedo 40 pixels acima de onde apertou, e volta a seguir o dedo abaixo de 24. São 4 pixels por segundo, ou mais num vídeo tão curto que um segundo já ocupa mais que isso. Os segundos se contam a partir da marca e continuam depois da ponta da barra. Na descida, o ponto volta para baixo do dedo.
+  - A porcentagem fica até 1 segundo depois da última mudança, também com as teclas e onde só há o botão Mudo.
+  - Os botões do meio continuam escondidos durante o arrasto: no player pequeno, o tempo ainda passa por cima do play.
+  - A regra é a de `packages/finder/seek-drag.ts`, com os exemplos em `precise`, no `seek-drag-golden.json`. `drags` e `texts` ficam ali para o player do app até o #3943.

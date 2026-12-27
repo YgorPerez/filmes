@@ -229,7 +229,7 @@ Neutros quentes, puxados para o vinho, fazem a sala. Dois tons têm papel; o res
 
 ### Legendas do vídeo
 
-A Pessoa escolhe branco, amarelo (`#ffeb3b`), ciano (`#4dd0e1`) ou verde (`#8bc34a`) para as legendas. Essas cores seguem o Finder TV e valem só sobre o vídeo, nos dois temas.
+A legenda começa em amarelo-alaranjado (`#ffb52e`) com contorno preto. A Pessoa escolhe a cor do texto, da borda e do fundo entre as prontas (texto: laranja, branca, `#ffeb3b`, `#4dd0e1` e `#8bc34a`; borda e fundo: preta, `#424242`, `#0d2b52` e branca) ou qualquer outra. São dados do Perfil de reprodução, em `packages/finder/subtitle-appearance.ts`, e valem só sobre o vídeo, nos dois temas. Toda cor pronta se lê em cena clara e em cena escura (3:1, com a borda ou o fundo); uma combinação que some numa delas ganha um aviso (#3944).
 
 ### Primary
 
