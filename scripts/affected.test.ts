@@ -101,6 +101,7 @@ describe('planForDiff', () => {
       'frontend/src/styles.css',
       'frontend/.storybook/preview.ts',
       'frontend/src/platform/storybook/start-stand-in.ts',
+      'frontend/src/platform/storybook/stories.browser.test.tsx',
       'frontend/lint/stories.ts',
       'packages/finder/cinema.tsx',
       'packages/finder/ui/button.tsx',
@@ -124,6 +125,7 @@ describe('planForDiff', () => {
       'frontend/e2e/home.e2e.ts',
       'scripts/affected.ts',
       'packages/finder/home.test.ts',
+      'frontend/src/ui/home.test.tsx',
       'packages/finder/modules/finder-device/android/build.gradle',
     ])
       expect({ file, stories: planForDiff([file]).stories }).toEqual({

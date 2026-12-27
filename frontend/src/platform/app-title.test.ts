@@ -1,5 +1,8 @@
+import {
+  addThemes,
+  addWatchOrder,
+} from '../../../packages/engine/test/make-anime.ts'
 import { animeOn, NARUTO } from '../../../packages/engine/test/anime-shows.ts'
-import { addThemes } from '../../../packages/engine/test/make-anime.ts'
 import { finderClient } from '@filmes/finder/client'
 import { shortDate } from '@filmes/finder/dates'
 import * as engines from './engine'
@@ -1114,4 +1117,20 @@ test('the first three title links give Simkl the empty place when a preferred se
     [page.output.imdbUrl, ani.url, simkl.url],
   )
   expect(await read([])).toBeUndefined()
+})
+
+test('the Finder title lists the next anime for phone and TV', async () => {
+  const fixture = useFixture()
+  addWatchOrder(fixture)
+  const { api, deviceToken } = await pairedDevice(fixture)
+  const response = await api('titulo', deviceToken, {
+    person: 'bruno',
+    film: 'tt9016502',
+  })
+  const page = (await response.json()) as TitlePage
+  expect(page.about.watchOrder?.[0]).toMatchObject({
+    card: { id: 'tt9016501' },
+    label: '1. Cais · Próximo',
+    next: true,
+  })
 })

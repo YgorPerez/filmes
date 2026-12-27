@@ -1,3 +1,4 @@
+import type { TitleCard } from '@filmes/finder/title-card'
 import { onOwnList, seenBy } from '#/ui/film-marks'
 import { createHash } from 'node:crypto'
 import { filmVersion } from '@filmes/finder/edits'
@@ -391,6 +392,31 @@ function themesOf(themes: FilmPage['animeThemes']) {
   )
 }
 
+async function watchOrderOf(page: FilmPage, allowed: Allowed | undefined) {
+  if (!page.watchOrder) return []
+  const ids = page.watchOrder.map(({ id }) => id)
+  const kept = new Set(allowed ? await allowed(ids) : ids)
+  const steps = page.watchOrder.filter(({ id }) => kept.has(id))
+  if (steps.length < 2) return []
+  const first = steps.find((step) => !step.seen && step.role === 'main')
+  return steps.map((step, index) => {
+    const { id, title, role, kind, seen, simkl } = step
+    const next = step === first
+    const card: TitleCard = { id, title, anime: true }
+    if (kind === 'show') card.kind = kind
+    const label = [
+      String(index + 1) + '. ' + title,
+      next && 'Próximo',
+      seen && 'Já vi',
+      role === 'side' && 'História paralela',
+      role === 'recap' && 'Resumo',
+    ]
+      .filter(Boolean)
+      .join(' · ')
+    return { card, label, next, ...(simkl && { simkl }) }
+  })
+}
+
 async function aboutOf(
   engine: Engine,
   page: FilmPage,
@@ -413,6 +439,7 @@ async function aboutOf(
       trailer: page.trailer,
       otherVideos: page.otherVideos,
       animeScores: scoresOf(page),
+      watchOrder: await watchOrderOf(page, allowed),
       animeThemes: themesOf(page.animeThemes),
       ...releases,
       otherTitles:

@@ -5,6 +5,7 @@ import {
   type AnimeScores,
 } from '@filmes/finder/title-page'
 import { AppLink, Button } from './ds/button'
+import { titlePath } from '#/content/paths'
 import { buttonClass } from './ds/button-class'
 import type { FilmPage } from '@filmes/engine'
 import type { TitlePage } from '@filmes/finder/title-page'
@@ -51,6 +52,48 @@ export function FilmAboutTab({
     <>
       <FilmViewWatch providers={view?.watch ?? null} />
       {view?.friends && <FriendsWatched friends={view.friends} />}
+      {view?.about.watchOrder && (
+        <section
+          aria-label={TITLE_PAGE.watchOrder}
+          className="flex flex-col gap-2"
+        >
+          <h2 className="text-title-m">{TITLE_PAGE.watchOrder}</h2>
+          <ol className="divide-y divide-line">
+            {view.about.watchOrder.map(({ card, label, next, simkl }) => (
+              <li
+                key={card.id}
+                className="flex flex-wrap items-center gap-3 py-3"
+              >
+                <AppLink
+                  href={titlePath(card.id, card.kind ?? 'film')}
+                  aria-current={card.id === page.id ? 'page' : undefined}
+                  className={
+                    next
+                      ? 'text-body-l font-bold text-brand-ink underline'
+                      : 'text-body-m underline'
+                  }
+                >
+                  {label}
+                </AppLink>
+                {simkl && (
+                  <AppLink
+                    href={simkl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-caption underline"
+                  >
+                    Simkl
+                    <span className="sr-only">
+                      {' '}
+                      · {card.title} (abre em outra aba)
+                    </span>
+                  </AppLink>
+                )}
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
       <FilmCollectionsAndReviews page={page} related={view?.about.related} />
       {view?.social && <FilmSocial social={view.social} kind={page.kind} />}
     </>

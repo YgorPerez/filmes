@@ -51,3 +51,7 @@ ranges = [{ first = 8, last = 8, season = 2, episode = 1 }, { first = 13, last =
 `,
   )
 }
+
+export function addWatchOrder(fixture: { database: string }) {
+  makeAnime(fixture, 'tt9016501', 'tt9016502', 'tt9016503', 'tt9016504')
+}

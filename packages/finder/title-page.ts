@@ -160,6 +160,12 @@ export type TitleAbout = {
    * opens their section. */
   readonly otherVideos?: true
   readonly animeScores?: AnimeScores
+  readonly watchOrder?: readonly {
+    card: TitleCard
+    label: string
+    next: boolean
+    simkl?: string
+  }[]
   readonly animeThemes?: readonly AnimeTheme[]
   /** When it opens in Brazil (#3812): "No Brasil: 1 ago 2019 nos cinemas". */
   readonly brazil?: string
@@ -374,6 +380,7 @@ export const TITLE_PAGE = {
   animeScores: 'Notas do público',
   moreScores: 'Mais notas',
   fewerScores: 'Menos notas',
+  watchOrder: 'Ordem para assistir',
   animeThemes: 'Aberturas e encerramentos',
   rating: (rating: string) => `Classificação: ${rating}`,
   why: 'Por que',

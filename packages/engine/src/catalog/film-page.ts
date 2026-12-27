@@ -1,4 +1,5 @@
 import { animeScoresOf, type AnimeScore } from './anime-scores.ts'
+import { watchOrderOf, type WatchStep } from './watch-order.ts'
 import type { SourceCache } from '../sources/SourceCache.ts'
 import { voiceIndex, animeFacts, type AnimeFacts } from './anime-facts.ts'
 import { animeThemesOf, type AnimeTheme } from './anime-themes.ts'
@@ -838,6 +839,7 @@ export interface FilmPage extends TitleKindMark {
   readonly trailer: string | null
   /** It has videos besides the trailer (#3838), which `otherVideos` gives. */
   readonly otherVideos?: true
+  readonly watchOrder?: readonly WatchStep[]
   readonly animeThemes?: readonly AnimeTheme[]
   /** The Ficha técnica, with the backdrop (#570). */
   readonly details: FilmDetails
@@ -1201,6 +1203,7 @@ const computeFilmPage = (request: FilmPageRequest): PageEffect<FilmPage> =>
     return {
       ...page,
       ...themes,
+      ...(page.anime ? yield* watchOrderOf(page) : {}),
       details,
       ...(movie ? pageFromSheet(page, movie) : {}),
       duration: details.runtime,

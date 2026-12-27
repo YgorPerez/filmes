@@ -36,6 +36,7 @@ import java.util.concurrent.locks.Condition
 import kotlin.concurrent.thread
 import org.junit.After
 import org.junit.Assert.*
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -53,6 +54,8 @@ private const val MB = 1024 * 1024
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class FilmAheadTest {
+    // Media3 keeps the decoders it found, so another class in this JVM may have found none (#4259).
+    @get:Rule val decoders = Decoders()
     private val app = RuntimeEnvironment.getApplication()
     private val film = FilmServer()
     private val playback = TitlePlayback(null)
