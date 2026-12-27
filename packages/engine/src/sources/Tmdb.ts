@@ -284,6 +284,11 @@ const RELEASE_PAGES = 10
 export type ReleaseList = 'now_playing' | 'upcoming'
 /** Where to watch changes more often than the rest of the card. */
 const PROVIDERS: SourceProfile = { ...POSTERS, validityDays: 7 }
+/** The same answers for the show premieres, which fail as their own. */
+const PREMIERE_PROVIDERS: SourceProfile = {
+  ...PREMIERES,
+  validityDays: PROVIDERS.validityDays,
+}
 
 /** The cache key of a search. */
 const searchKey = (kind: 'filme' | 'serie', title: string, year: number) => {
@@ -518,6 +523,10 @@ const imdbIdWith =
       imdbIdOf,
     )
   }
+
+/** The Brazilian offers of an answer; null with none. */
+const offersIn = (answer: CachedAnswer | undefined) =>
+  answer === undefined ? null : watchProvidersOf(answer.body, answer.fetchedOn)
 
 const imdbIdOf = (answer: CachedAnswer | undefined) => {
   const imdb = jsonText(field(answer?.body, 'imdb_id'))
@@ -1265,6 +1274,11 @@ export class Tmdb extends Context.Service<
     readonly premiereImdbId: (
       tmdbId: number,
     ) => Effect.Effect<string | undefined, SourceError, Run>
+    /** Where to watch a show premiere in Brazil (#4084), the same entry as
+     * `watchProviders`; null with no answer. */
+    readonly premiereWatchProviders: (
+      tmdbId: number,
+    ) => Effect.Effect<WatchProviders | null, SourceError, Run>
     /** A Lançamento's Brazilian theatrical date (#1971), `YYYY-MM-DD`;
      * `null` with no answer or no BR date. */
     readonly releaseDateBr: (
@@ -1668,6 +1682,15 @@ export class Tmdb extends Context.Service<
             ),
             imdbIdOf,
           ),
+        premiereWatchProviders: (tmdbId) =>
+          Effect.map(
+            ask(
+              PREMIERE_PROVIDERS,
+              `provedores-tv-${tmdbId}-BR`,
+              `/tv/${tmdbId}/watch/providers`,
+            ),
+            offersIn,
+          ),
         releaseDateBr: (tmdbId) => {
           const id = String(tmdbId)
           if (!TMDB_ID.test(id)) return Effect.succeed(null)
@@ -1822,9 +1845,7 @@ export class Tmdb extends Context.Service<
               `provedores-${found.prefix}${id}-BR`,
               `${found.path}/${id}/watch/providers`,
             )
-            return answer === undefined
-              ? null
-              : watchProvidersOf(answer.body, answer.fetchedOn)
+            return offersIn(answer)
           }),
         releaseWatchProviders: (tmdbId) => {
           const id = String(tmdbId)
@@ -1835,10 +1856,7 @@ export class Tmdb extends Context.Service<
               `provedores-${id}-BR`,
               `/movie/${id}/watch/providers`,
             ),
-            (answer) =>
-              answer === undefined
-                ? null
-                : watchProvidersOf(answer.body, answer.fetchedOn),
+            offersIn,
           )
         },
         streamingServices: Effect.map(

@@ -8,6 +8,7 @@ import {
   jsonText,
   list,
   ON_DEMAND_CONCURRENCY,
+  type WatchProviders,
 } from '../sources/Source.ts'
 import { posterUrl, Tmdb } from '../sources/Tmdb.ts'
 import type { Sqlite } from '../sqlite/Sqlite.ts'
@@ -31,17 +32,59 @@ export interface ShowPremiere {
   readonly date: string
   readonly popularity: number
   readonly poster: string | null
+  /** TMDB's genres of it, in Portuguese, by the names the films' have. */
+  readonly genres: ReadonlyArray<string>
+  /** TMDB says it is an animation in Japanese or from Japan. */
+  readonly anime: boolean
+  /** Where to watch it in Brazil; null for one on no service there, or when
+   * TMDB did not say. */
+  readonly offers: WatchProviders | null
 }
+
+/** TMDB's genres of shows, in Portuguese. One that joins two of a film's
+ * (Sci-Fi & Fantasy) is both, so a genre asks for films and shows alike. */
+export const TMDB_SHOW_GENRES: Readonly<Record<number, ReadonlyArray<string>>> =
+  {
+    10759: ['Ação', 'Aventura'],
+    16: ['Animação'],
+    35: ['Comédia'],
+    80: ['Crime'],
+    99: ['Documentário'],
+    18: ['Drama'],
+    10751: ['Família'],
+    10762: ['Infantil'],
+    9648: ['Mistério'],
+    10763: ['Notícias'],
+    10764: ['Reality show'],
+    10765: ['Ficção científica', 'Fantasia'],
+    10766: ['Novela'],
+    10767: ['Talk show'],
+    10768: ['Guerra', 'Política'],
+    37: ['Faroeste'],
+  }
+
+const TMDB_ANIMATION = 16
+
+/** Whether an entry of TMDB's lists, of a film or of a show, is an Anime:
+ * the rule of `title-kind.ts` on what the list says, for a title IMDb and
+ * Wikidata say nothing of yet. The films' lists give no country. */
+export const isListedAnime = (entry: unknown): boolean =>
+  list(field(entry, 'genre_ids')).includes(TMDB_ANIMATION) &&
+  (field(entry, 'original_language') === 'ja' ||
+    list(field(entry, 'origin_country')).includes('JP'))
 
 interface Window {
   readonly from: string
   readonly to: string
 }
 
+/** A show as TMDB's lists give it. */
+type ListedShow = Omit<ShowPremiere, 'tconst' | 'offers'>
+
 const premiereOf = (
   show: unknown,
   { from, to }: Window,
-): Omit<ShowPremiere, 'tconst'> | undefined => {
+): ListedShow | undefined => {
   const id = field(show, 'id')
   const title = jsonText(field(show, 'name'))
   const date = jsonText(field(show, 'first_air_date'))
@@ -54,19 +97,32 @@ const premiereOf = (
     date,
     popularity: Number(field(show, 'popularity')) || 0,
     poster: posterUrl(field(show, 'poster_path')),
+    genres: [
+      ...new Set(
+        list(field(show, 'genre_ids')).flatMap(
+          (genre) => TMDB_SHOW_GENRES[Number(genre)] ?? [],
+        ),
+      ),
+    ],
+    anime: isListedAnime(show),
   }
 }
 
-/** The shows of both lists, each once, the most popular first. */
+/** The shows of both lists, each once, the most popular first, and whether a
+ * service in Brazil offers each: TMDB is asked which only for those. */
 const listedShows = (window: Window) =>
   Effect.gen(function* () {
     const tmdb = yield* Tmdb
     const { popular } = (yield* Environment).weights.show_premieres
-    const byId = new Map<number, Omit<ShowPremiere, 'tconst'>>()
+    const byId = new Map<number, ListedShow & { onService: boolean }>()
     for (const which of ['on-service', { popular }] as const)
       for (const show of list(yield* tmdb.showPremieres(window, which))) {
         const premiere = premiereOf(show, window)
-        if (premiere !== undefined) byId.set(premiere.tmdbId, premiere)
+        if (premiere !== undefined && !byId.has(premiere.tmdbId))
+          byId.set(premiere.tmdbId, {
+            ...premiere,
+            onService: which === 'on-service',
+          })
       }
     return [...byId.values()].sort(
       (a, b) => b.popularity - a.popularity || a.tmdbId - b.tmdbId,
@@ -78,11 +134,19 @@ const readPremieres = (window: Window) =>
     const tmdb = yield* Tmdb
     const premieres = yield* Effect.forEach(
       yield* listedShows(window),
-      (show) =>
-        Effect.map(
-          tmdb.premiereImdbId(show.tmdbId),
-          (tconst): ShowPremiere => ({ ...show, tconst: tconst ?? null }),
-        ),
+      ({ onService, ...show }) =>
+        Effect.gen(function* () {
+          const tconst = yield* tmdb.premiereImdbId(show.tmdbId)
+          const offers = onService
+            ? yield* tmdb.premiereWatchProviders(show.tmdbId)
+            : null
+          const premiere: ShowPremiere = {
+            ...show,
+            tconst: tconst ?? null,
+            offers,
+          }
+          return premiere
+        }),
       { concurrency: ON_DEMAND_CONCURRENCY },
     )
     yield* joinCatalog(
