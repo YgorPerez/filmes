@@ -29,7 +29,11 @@ import {
 } from '../people/actions.ts'
 import { readShowStates } from './show-states.ts'
 import { onlineRating, finderSource } from '../people/Person.ts'
-import { resolvePerson, savePerson } from '../people/people.ts'
+import {
+  readPersonBySlug,
+  resolvePerson,
+  savePerson,
+} from '../people/people.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { numOrNull, text } from '../sqlite/row.ts'
 import {
@@ -118,6 +122,7 @@ export const sendEpisodesToTrakt = (
 
 /** An Episódio of the Catalog. */
 export interface EpisodeJson {
+  readonly hidden?: true
   readonly episode: string
   readonly season: number | null
   readonly number: number | null
@@ -193,6 +198,7 @@ const releaseWatched = (marks: readonly Row[]) => {
 const progressIn = Effect.fnUntraced(function* (
   db: Connection,
   slug: string,
+  hideSpoilers?: boolean,
   within?: string,
 ) {
   const { episodeIds, shown, shownEpisode } = db.releases()
@@ -239,7 +245,7 @@ const progressIn = Effect.fnUntraced(function* (
     const title = titles.get(show)
     if (title === undefined) continue
     const base = { show, title, last, watched: count, date }
-    if (next) shows.push({ ...base, next })
+    if (next) shows.push({ ...base, next: hideSpoilers ? covered(next) : next })
     else finished.push(base)
   }
   return { shows, finished }
@@ -255,7 +261,11 @@ export const progress = (input: {
     return yield* (yield* Sqlite).read((db) =>
       Effect.gen(function* () {
         const { same } = db.releases()
-        const { shows, finished } = yield* progressIn(db, person.slug)
+        const { shows, finished } = yield* progressIn(
+          db,
+          person.slug,
+          person.audioProfile?.hideSpoilers,
+        )
         return {
           person: person.slug,
           shows: shows.filter(
@@ -345,17 +355,72 @@ export interface ShowEpisodesResult {
   readonly episodes: readonly EpisodeJson[]
 }
 
+const covered = <T extends EpisodeJson>(item: T): T => ({
+  ...item,
+  title: '',
+  hidden: true,
+})
+
+export type EpisodeViewer = (
+  | { readonly person: string }
+  | { readonly attendees: readonly string[] }
+) & {
+  readonly reveal?: string
+}
+
+/** An explicit reveal lasts one read. A shared screen respects every viewer who opted in. */
+export const episodeVisibility = Effect.fnUntraced(function* (
+  db: Connection,
+  shows: readonly string[],
+  viewer?: EpisodeViewer,
+) {
+  const people = !viewer
+    ? []
+    : 'person' in viewer
+      ? [viewer.person]
+      : viewer.attendees
+  const histories: Set<string>[] = []
+  for (const slug of new Set(people)) {
+    const person = yield* readPersonBySlug(slug)
+    if (!person.audioProfile?.hideSpoilers) continue
+    const marks = yield* db.all(
+      `SELECT episodio_id FROM episodios_vistos WHERE pessoa = ?
+       AND serie_id IN (SELECT shown_title(value) FROM json_each(?))`,
+      person.slug,
+      JSON.stringify(shows),
+    )
+    histories.push(
+      new Set(
+        marks.flatMap((row) =>
+          db.releases().episodeIds(text(row, 'episodio_id')),
+        ),
+      ),
+    )
+  }
+  return <T extends EpisodeJson>(item: T): T =>
+    item.episode === viewer?.reveal ||
+    histories.every((seen) => seen.has(item.episode))
+      ? item
+      : covered(item)
+})
+
 /** The episodes of a Série de TV, the ones a Pessoa marks one after the
  * other. */
 export const showEpisodes = (input: {
   readonly show: string
-}): Effect.Effect<ShowEpisodesResult, EngineError | SqliteError, Sqlite> =>
+  readonly viewer?: EpisodeViewer
+}): Effect.Effect<
+  ShowEpisodesResult,
+  EngineError | SqliteError,
+  Sqlite | DataStore
+> =>
   Effect.flatMap(Sqlite, (sqlite) =>
     sqlite.read((db) =>
       Effect.gen(function* () {
         const title = yield* showTitle(db, input.show)
         const episodes = yield* orderedEpisodes(db, input.show)
-        return { show: input.show, title, episodes }
+        const visible = yield* episodeVisibility(db, [input.show], input.viewer)
+        return { show: input.show, title, episodes: episodes.map(visible) }
       }),
     ),
   )
@@ -578,7 +643,12 @@ const writeMarking = (input: MarkEpisodesInput) =>
         if (receipt) yield* receipt.record(marked)
         yield* saveHistory(db, person.slug, lines)
       }
-      const { shows } = yield* progressIn(db, person.slug, show)
+      const { shows } = yield* progressIn(
+        db,
+        person.slug,
+        person.audioProfile?.hideSpoilers,
+        show,
+      )
       const progress = shows.find((s) => s.show === show) ?? null
       const result = { person: person.slug, show, marked, already, progress }
       return { result, person, due: { history, ratings } }

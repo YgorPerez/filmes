@@ -154,6 +154,34 @@ async function pressPlay({
 
 export const Stills: Story = {}
 
+export const Hidden: Story = {
+  render: () => (
+    <ul>
+      <EpisodeCard
+        show="Vila Serena"
+        item={{
+          ...first,
+          title: '',
+          hidden: true,
+          reveal: async () => ({
+            ...first,
+            title: 'Chegada',
+            still,
+            synopsis: SYNOPSIS,
+          }),
+        }}
+      />
+    </ul>
+  ),
+  play: async ({ canvas, userEvent }) => {
+    await expect(canvas.queryByText(SYNOPSIS)).toBeNull()
+    await userEvent.click(
+      canvas.getByRole('button', { name: 'Mostrar detalhes de T1E1' }),
+    )
+    await expect(await canvas.findByText(SYNOPSIS)).toBeVisible()
+  },
+}
+
 /** The show's own picture, held down, under the episode's number. */
 export const WithoutStill: Story = { args: { stills: false, art: still } }
 

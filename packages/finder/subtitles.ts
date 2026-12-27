@@ -234,6 +234,17 @@ export function subtitleCredit(tracks: readonly ListedTrack[]) {
   return listed ? OPENSUBTITLES_CREDIT : null
 }
 
+/** Only the web player receives this. A link or any of its bytes must never
+ * be included with the hash sent to the server. */
+export type FileEnds = {
+  url: string
+  head: Uint8Array
+  tail: Uint8Array
+  size: number
+  fetcher: typeof fetch
+}
+type InspectFile = (file: FileEnds) => void
+
 const CHUNK = 65536
 
 async function range(
@@ -261,7 +272,11 @@ function sum(bytes: Uint8Array) {
 /** The OpenSubtitles hash of the file at `url`, read in two ranges (its
  * first and last 64 KiB) from where the player reads it: the local engine's
  * URL for a torrent or a relayed Real-Debrid link, or the link itself. */
-export async function fileHash(url: string, fetcher: typeof fetch = fetch) {
+export async function fileHash(
+  url: string,
+  fetcher: typeof fetch = fetch,
+  inspect?: InspectFile,
+) {
   const head = await range(url, 0, CHUNK - 1, fetcher)
   const size = Number(
     /\/(\d+)$/.exec(head.reply.headers.get('content-range') ?? '')?.[1],
@@ -271,6 +286,13 @@ export async function fileHash(url: string, fetcher: typeof fetch = fetch) {
   // readers do.
   const chunk = Math.min(CHUNK, size)
   const tail = await range(url, size - chunk, size - 1, fetcher)
+  // Only an ASS track brings in the Matroska reader and libass (#4204).
+  if (
+    inspect &&
+    head.bytes[0] === 0x1a &&
+    new TextDecoder('latin1').decode(head.bytes).includes('S_TEXT/ASS')
+  )
+    inspect({ url, head: head.bytes, tail: tail.bytes, size, fetcher })
   const total =
     BigInt(size) + sum(head.bytes.subarray(0, chunk)) + sum(tail.bytes)
   const hash = total & 0xffffffffffffffffn
@@ -285,13 +307,14 @@ export async function sourceHash(
   url: string,
   motor: () => Promise<LocalService | null>,
   fetcher: typeof fetch = fetch,
+  inspect?: InspectFile,
 ) {
   const service = /^https?:/.test(url) ? await motor().catch(() => null) : null
   if (service) {
     const relayed = await openLocal(service, { url })
-      .then((local) => fileHash(local, fetcher))
+      .then((local) => fileHash(local, fetcher, inspect))
       .catch(() => undefined)
     if (relayed) return relayed
   }
-  return fileHash(url, fetcher)
+  return fileHash(url, fetcher, inspect)
 }
