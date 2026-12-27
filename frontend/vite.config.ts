@@ -465,13 +465,15 @@ export default defineConfig({
                   // The Casa's fields are built on the ones here, and
                   // `service-ids` names the services they toggle.
                   name: 'social',
-                  test: /\/(?:routes\/_owner\/(?:amigos\/index|feed)\.tsx\?|ui\/(?:gallery-(?:pages|query)\.ts|(?:list-filters|post-form|household-field)\.tsx|ds\/(?:chip|searching|sheet)\.tsx)$)|\/finder\/service-ids\.ts$/,
+                  test: /\/(?:routes\/_owner\/(?:amigos\/index|feed)\.tsx\?|ui\/(?:gallery-query\.ts|(?:list-filters|post-form|household-field)\.tsx|ds\/(?:chip|searching|sheet)\.tsx)$)|\/finder\/service-ids\.ts$/,
                   priority: 6,
                   includeDependenciesRecursively: true,
                 },
                 {
+                  // With the Galeria's pages: every screen that reads them has
+                  // Explorar's grid, and Amigos does without.
                   name: 'explore',
-                  test: /\/routes\/explorar\.tsx\?/,
+                  test: /\/routes\/explorar\.tsx\?|\/ui\/gallery-pages\.ts$/,
                   priority: 5,
                   includeDependenciesRecursively: true,
                 },
