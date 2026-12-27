@@ -32,6 +32,7 @@ import type {
   TitleWriteupsView,
   TitleYou,
 } from '@filmes/finder/title-page'
+import type { SagaFilm } from '@filmes/finder/sagas'
 import type { WatchOffers } from '@filmes/finder/watch-offers'
 import { titlePrizes, titleScores } from '@filmes/finder/prizes'
 import { firstNames, TITLE_PAGE } from '@filmes/finder/title-page'
@@ -360,8 +361,8 @@ function present<T extends object>(fields: T) {
   ) as { [K in keyof T]?: NonNullable<T[K]> }
 }
 
-/** The films of its series and of its TMDB collection, as cards, the
- * page's own film left out. */
+/** The films of its series and of its TMDB collection, as cards: the sagas
+ * of the page (#4535), and the rows of an app from before them. */
 async function relatedOf(
   engine: Engine,
   page: FilmPage,
@@ -370,22 +371,21 @@ async function relatedOf(
 ) {
   const groups = [
     ...page.series.map((s) => ({
+      ...s,
       heading: FILM_PAGE.series(s.name),
-      films: s.films,
     })),
     ...(page.tmdbCollection
       ? [
           {
+            ...page.tmdbCollection,
+            id: 'tmdb',
             heading: FILM_PAGE.tmdbCollection(page.tmdbCollection.name),
-            films: page.tmdbCollection.films,
           },
         ]
       : []),
   ]
-  const ids = [
-    ...new Set(groups.flatMap((g) => g.films.map((film) => film.id))),
-  ].filter((id) => id !== page.id)
-  if (ids.length === 0) return []
+  const ids = [...new Set(groups.flatMap((g) => g.films.map(({ id }) => id)))]
+  if (ids.length === 0) return {}
   const kept = new Set(allowed ? await allowed(ids) : ids)
   const sources: CardSource[] = groups
     .flatMap((g) => g.films)
@@ -397,11 +397,40 @@ async function relatedOf(
   const cards = new Map(
     (await titleCards(engine, person, sources)).map((card) => [card.id, card]),
   )
-  return groups.flatMap(({ heading, films }) => {
-    const shown = films.flatMap((film) => cards.get(film.id) ?? [])
-    return shown.length ? [{ heading, films: shown }] : []
+  const shown = groups.flatMap(({ id, name, heading, films }) => {
+    const own = films.flatMap(({ id: film, current }, at): SagaFilm[] => {
+      const card = cards.get(film)
+      if (!card) return []
+      return [{ ...card, place: at + 1, ...(current && { current }) }]
+    })
+    const others = films.flatMap((film) =>
+      film.id === page.id ? [] : (cards.get(film.id) ?? []),
+    )
+    // A saga of this title alone goes with nothing.
+    return own.some(({ current }) => !current)
+      ? [{ heading, others, whole: films, saga: { id, name, films: own } }]
+      : []
   })
+  return {
+    related: shown.map(({ heading, others }) => ({ heading, films: others })),
+    // Of two as short, the series come by name, and before the collection.
+    sagas: shown
+      .toSorted((a, b) => a.whole.length - b.whole.length)
+      // The same films under two names, as a series and TMDB's collection of
+      // it, are one saga: the first.
+      .filter(
+        ({ whole }, at, all) =>
+          all.findIndex((other) => sameFilms(other.whole, whole)) === at,
+      )
+      .map(({ saga }) => saga),
+  }
 }
+
+type Films = readonly { readonly id: string }[]
+
+const sameFilms = (some: Films, others: Films) =>
+  some.length === others.length &&
+  some.every(({ id }) => others.some((film) => film.id === id))
 
 /** The Catálogo's part of the page, the same for anyone who looks. */
 export function catalogDetails(details: FilmDetails) {
@@ -469,7 +498,7 @@ async function aboutOf(
       ...releases,
       otherTitles:
         Array.isArray(titles) && titles.length > 0 ? (true as const) : null,
-      related,
+      ...related,
       otherRelease: await otherReleaseOf(engine, page, person, allowed),
       prizes: titlePrizes(page),
       scores: titleScores(page),

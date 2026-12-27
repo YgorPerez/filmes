@@ -649,6 +649,7 @@ const ORDER = [
   'Resenhas',
   'Resenhas do Trakt',
   'Notícias',
+  'Sagas e coleções',
   'Ficha técnica',
   FOREIGN,
   NAMES,

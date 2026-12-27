@@ -4,6 +4,7 @@ import { brazilLine, RELEASES } from '@filmes/finder/release-dates'
 import type { TitlePage } from '@filmes/finder/title-page'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, screen, within } from 'storybook/test'
+import { SAGAS_OF_FAROL } from '../../../../packages/finder/story-sagas'
 import { FilmScreen } from '../film-screen'
 import { ALL } from '../title-writeups.fixture'
 import { onScreen } from './screen.fixture'
@@ -179,6 +180,7 @@ const EVERYTHING = {
     id: FILM_PAGE.id,
     about: {
       ...ABOUT,
+      sagas: SAGAS_OF_FAROL,
       foreignReleases: true as const,
       otherTitles: true as const,
     },
@@ -216,6 +218,7 @@ export const Ordem: StoryObj<typeof FilmScreen> = {
       'onde-assistir',
       'videos',
       'resenhas',
+      'sagas',
       'ficha',
       'estreias',
       'outros-titulos',
@@ -241,6 +244,7 @@ export const OrdemVisitante: StoryObj<typeof FilmScreen> = {
       'onde-assistir',
       'videos',
       'resenhas',
+      'sagas',
       'ficha',
       'estreias',
       'outros-titulos',

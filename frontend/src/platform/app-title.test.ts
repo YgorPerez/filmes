@@ -173,11 +173,83 @@ test('the title page says the Ficha, the cast, the rating and the related films'
   // Only the FSK's 6, on ClassInd's scale (#1222): another country's, in words.
   expect((await read('tt9000103')).about.ageRating).toBe('10 (Alemanha)')
   // Fronteira II's series, as cards with Bruno's 5 of 5 on Fronteira.
-  expect((await read('tt9001903')).about.related).toEqual([
+  const { sagas, related } = (await read('tt9001903')).about
+  expect(sagas).toEqual([
+    {
+      id: 'Q9001903',
+      name: 'Trilogia da Fronteira',
+      films: [
+        expect.objectContaining({ id: 'tt9000401', seen: 10, place: 1 }),
+        expect.objectContaining({ id: 'tt9001903', place: 2, current: true }),
+      ],
+    },
+  ])
+  // An app from before the sagas (#4535) lists the others under a heading.
+  expect(related).toEqual([
     {
       heading: 'Série: Trilogia da Fronteira',
       films: [expect.objectContaining({ id: 'tt9000401', seen: 10 })],
     },
+  ])
+})
+
+test('the sagas of a title: the shortest first, one of the same films once, and no mark for a visitor (#4535)', async () => {
+  const { engine } = await pairedDevice(useFixture())
+  const answer = await engine.run(filmPage({ id: 'tt9001903' }))
+  if (answer.exitCode !== 0) throw new Error('No page')
+  const film = (id: string, year: number) => ({
+    id,
+    title: id,
+    year,
+    current: id === 'tt9001903',
+  })
+  const two = [film('tt9000401', 2010), film('tt9001903', 2014)]
+  const three = [...two, film('tt9004901', 2016)]
+  const sagasOf = async (allowed?: readonly string[]) => {
+    const { about } = await titlePageOf(
+      engine,
+      {
+        ...answer.output,
+        series: [
+          { id: 'Q1', name: 'Universo', films: three },
+          { id: 'Q2', name: 'Alfa', films: two },
+          { id: 'Q3', name: 'Beta', films: [two[1]!, three[2]!] },
+        ],
+        // Alfa again, under TMDB's name.
+        tmdbCollection: { name: 'Alfa - Coleção', films: two },
+      },
+      {
+        friends: false,
+        log: () => {},
+        ...(allowed && {
+          allowed: async (ids) => ids.filter((id) => allowed.includes(id)),
+        }),
+      },
+    )
+    return about.sagas?.map(({ name, films }) => [
+      name,
+      films.map(({ id, place }) => `${place} ${id}`),
+    ])
+  }
+  expect(await sagasOf()).toEqual([
+    ['Alfa', ['1 tt9000401', '2 tt9001903']],
+    ['Beta', ['1 tt9001903', '2 tt9004901']],
+    ['Universo', ['1 tt9000401', '2 tt9001903', '3 tt9004901']],
+  ])
+  // A child's profile: only what its age allows, and no saga of the title alone.
+  expect(await sagasOf(['tt9001903', 'tt9004901'])).toEqual([
+    ['Beta', ['1 tt9001903', '2 tt9004901']],
+    ['Universo', ['2 tt9001903', '3 tt9004901']],
+  ])
+  expect(await sagasOf(['tt9001903'])).toBeUndefined()
+
+  const visitor = await titlePageOf(engine, answer.output, {
+    friends: false,
+    log: () => {},
+  })
+  expect(visitor.about.sagas?.[0]?.films.map(({ seen }) => seen)).toEqual([
+    undefined,
+    undefined,
   ])
 })
 

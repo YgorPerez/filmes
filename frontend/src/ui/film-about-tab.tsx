@@ -2,7 +2,6 @@ import type { FilmPage } from '@filmes/engine'
 import type { TitlePage } from '@filmes/finder/title-page'
 import type { ReactNode } from 'react'
 import {
-  FilmCollections,
   FilmLinks,
   FilmPrizes,
   FilmSynopsis,
@@ -16,6 +15,7 @@ import { WhyLines } from './film-reasons'
 import { fichaOf, hasWhy } from './film-sections'
 import { FilmReleases } from './film-releases'
 import { FilmOtherTitles } from './film-other-titles'
+import { FilmSagas } from './film-sagas'
 import { FilmVideos } from './film-videos'
 import { FilmSocial, FriendsWatched } from './film-social'
 import { OutsideReviews } from './outside-reviews'
@@ -66,7 +66,7 @@ export function FilmAboutTab({
         />
       )}
       {view?.news && <TitleNews key={`news-${view.id}`} id={view.id} />}
-      <FilmCollections page={page} related={view?.about.related} />
+      <FilmSagas key={`sagas-${page.id}`} sagas={view?.about.sagas} />
       {view?.social && <FilmSocial social={view.social} kind={page.kind} />}
     </>
   )

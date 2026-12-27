@@ -121,6 +121,7 @@
     "./full-crew": "./full-crew.ts",
     "./preview-words": "./preview-words.ts",
     "./release-dates": "./release-dates.ts",
+    "./sagas": "./sagas.ts",
     "./release-list": "./release-list.ts",
     "./other-titles": "./other-titles.ts",
     "./other-videos": "./other-videos.ts",
