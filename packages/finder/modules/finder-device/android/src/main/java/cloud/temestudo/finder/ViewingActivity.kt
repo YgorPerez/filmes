@@ -412,7 +412,10 @@ open class ViewingActivity : Activity() {
     /** The online title while it is on screen, whole. */
     private fun marked() = controls.prepared?.takeIf { controls.player != null && !replacing && !floating }
 
-    private fun markers() = EpisodeMarkers.of(prepared?.data?.optJSONObject("markers")?.takeIf { marked() != null })
+    private fun markers(): EpisodeMarkers? {
+        val playing = marked() ?: return null
+        return EpisodeMarkers.of(prepared?.data?.optJSONObject("markers"), playing.duration.toLong())
+    }
 
     /** The skip on offer where the online title is, and the next episode's countdown once its credits start. */
     private fun followMarkers() {
@@ -3729,6 +3732,9 @@ open class ViewingActivity : Activity() {
             } else opening?.let { VideoCache.opened(this, opened.getString("url"), link, it) }
             if (device != null && language.isNotBlank()) {
                 val found = lookUpSubtitles(device, asking, opened.getString("url"), language, video)
+                if (asking.has("episode")) found.chapters?.let {
+                    opened.put("markers", (opened.optJSONObject("markers") ?: JSONObject()).put("chapter", it))
+                }
                 if (asking.optBoolean("autosync", true))
                     opened.put("speechQuery", JSONObject(asking.toString()).put("language", language))
                 opened.put("subtitles", JSONArray(found.subtitles.map { it.json() }))

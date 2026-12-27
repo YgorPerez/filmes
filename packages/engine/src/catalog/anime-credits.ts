@@ -12,7 +12,7 @@ import {
 } from '../sources/Source.ts'
 import { Tmdb } from '../sources/Tmdb.ts'
 import { Sqlite } from '../sqlite/Sqlite.ts'
-import { malIdsOf } from './anime-entries.ts'
+import { animeIdsOf } from './anime-entries.ts'
 import { tmdbMatches, tmdbLink } from './tmdb-credits.ts'
 
 const value = (row: unknown, key: string) => jsonText(field(row, key)).trim()
@@ -29,7 +29,7 @@ const annict = Effect.fnUntraced(function* (title: string, name: string) {
   const key = sourceKeys.FILMES_ANNICT_CHAVE
   const run = yield* Run
   if (!key || (yield* run.isSourceDisabled('annict'))) return []
-  const ids = yield* malIdsOf(title)
+  const ids = yield* animeIdsOf(title, 'mal')
   if (!ids.length) return []
   // A title only finds candidates. The id map decides which casts belong.
   const query = `query($titles:[String!]!){

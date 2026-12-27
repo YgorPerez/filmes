@@ -3,6 +3,7 @@ import type { TitleKindName } from '@filmes/engine/title-word'
 import { EXPLORE_WORDS } from './explore-words.ts'
 import { SORT_LABELS } from './filter-options.ts'
 import { anyKind } from './kind-choices.ts'
+import type { ShowState } from './show-state.ts'
 import type { ToWatchCard, ToWatchFields } from './to-watch.ts'
 import { plural } from './words.ts'
 
@@ -37,6 +38,9 @@ export const TO_WATCH = {
     body: 'O que você põe em Minha lista e o que começa a ver aparecem aqui.',
     explore: 'Ir para Explorar',
   },
+  /** Nothing but the séries she put aside, each under its own filter. */
+  onlyAside:
+    'As séries que você pausou ou largou estão em Pausadas e em Larguei.',
   /** The filters leave nothing. */
   filtered: {
     title: EXPLORE_WORDS.none,
@@ -118,16 +122,20 @@ export type ToWatchSaid = {
   readonly watchlist?: string | null
   /** She takes it out of Continuar assistindo. */
   readonly removed: boolean
+  /** Pausado, Larguei or neither, as it is now; absent, as the card has it. */
+  readonly state?: ShowState | null
 }
 
 /** What becomes of a card once its sheet closes: it `leaves`, it `stays`, or
  * the page is read again (`read`), as it stays and is no longer a started one. */
 export function afterSheet(
   card: Pick<ToWatchCard, 'started' | 'watchlist' | 'state'>,
-  { seen, watchlist, removed }: ToWatchSaid,
+  { seen, watchlist, removed, state }: ToWatchSaid,
   { situacao }: ToWatchFields = {},
 ): 'leaves' | 'stays' | 'read' {
-  // What she says of the title takes no Pausado nor Larguei off.
+  // Each of the two has a filter of its own, and is out of every other.
+  if (state !== undefined && state !== (card.state ?? null)) return 'leaves'
+  // What else she says of the title takes no Pausado nor Larguei off.
   if (card.state) return 'stays'
   if (seen) return 'leaves'
   const listed = watchlist != null

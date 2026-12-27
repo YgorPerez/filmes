@@ -102,6 +102,17 @@ function find(segment: Uint8Array, id: number) {
   return undefined
 }
 
+/** The same bounded Matroska index used by attachments and cues. */
+export async function readChapters(file: FileEnds) {
+  const segment = child(file.head, 0x18538067)
+  if (!segment) return
+  const id = 0x1043a770
+  const relative = find(segment, id)
+  if (relative === undefined) return
+  const offset = segment.byteOffset - file.head.byteOffset + relative
+  return part(file, offset, id, AbortSignal.timeout(2000))
+}
+
 function attached(data: Uint8Array) {
   const fonts: Uint8Array[] = []
   for (const file of elements(data)) {

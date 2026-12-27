@@ -110,6 +110,18 @@ function merged(kept: Uint32Array | undefined, points: Uint32Array) {
   return out
 }
 
+function fingerprintMarkers(markers: EpisodeMarkers | undefined) {
+  return (
+    markers &&
+    Object.fromEntries(
+      Object.entries(markers).map(([kind, part]) => [
+        kind,
+        { ...part, source: 'fingerprint' as const },
+      ]),
+    )
+  )
+}
+
 /** The markers found for this file, or none. */
 export function audioMarkers(file: unknown): EpisodeMarkers | undefined {
   if (!validKey(file)) return
@@ -119,7 +131,9 @@ export function audioMarkers(file: unknown): EpisodeMarkers | undefined {
     const row = database()
       .prepare('SELECT markers FROM audio_markers WHERE file = ?')
       .get(file) as { markers: string } | undefined
-    return row ? (JSON.parse(row.markers) as EpisodeMarkers) : undefined
+    return row
+      ? fingerprintMarkers(JSON.parse(row.markers) as EpisodeMarkers)
+      : undefined
   } catch {
     return undefined
   }
@@ -174,7 +188,7 @@ export function recordFingerprint(
       else drop.run(f)
     }
     db.exec('COMMIT')
-    return { markers: found.get(file) }
+    return { markers: fingerprintMarkers(found.get(file)) }
   } catch (error) {
     db.exec('ROLLBACK')
     throw error

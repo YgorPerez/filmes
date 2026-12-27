@@ -307,12 +307,8 @@ export async function fileHash(
   // readers do.
   const chunk = Math.min(CHUNK, size)
   const tail = await range(url, size - chunk, size - 1, fetcher)
-  // Only an ASS track brings in the Matroska reader and libass (#4204).
-  if (
-    inspect &&
-    head.bytes[0] === 0x1a &&
-    new TextDecoder('latin1').decode(head.bytes).includes('S_TEXT/ASS')
-  )
+  // Inspect Matroska chapters and ASS locally, never send file bytes.
+  if (inspect && head.bytes[0] === 0x1a)
     inspect({ url, head: head.bytes, tail: tail.bytes, size, fetcher })
   const total =
     BigInt(size) + sum(head.bytes.subarray(0, chunk)) + sum(tail.bytes)

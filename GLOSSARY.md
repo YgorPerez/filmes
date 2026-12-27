@@ -396,7 +396,7 @@ Um arquivo que toca sozinho no site, no idioma pedido, sem o Conversor, o Motor 
 O servidor abre arquivos de Faixas ainda desconhecidas, na ordem das fontes, até achar um Arquivo autossuficiente, com no máximo 5 arquivos e 20 segundos. Usa todas as Chaves da Casa, ou a Chave do Finder quando é ela que atende a Casa; pelo TorBox, só arquivos em cache (#3456), NZBs também (#3604). Depois remove de cada conta só o que ela mesma acrescentou (#3316). O site a pede com a página do título aberta e, durante um episódio, para o próximo (#3318).
 
 **Marcadores do episódio** [episode markers, `EpisodeMarkers`]:
-Os trechos de um episódio que o player oferece pular, em segundos desde o começo: o resumo [`recap`] e a abertura [`intro`], com "Pular resumo" e "Pular abertura" enquanto passam, e os créditos [`credits`], cujo começo abre a contagem do próximo episódio. Vêm do IntroDB, por episódio; quando ele não tem nenhum, vêm da Impressão do áudio, por arquivo. Um episódio sem marcador não mostra botão nenhum (mapa #1932, #1946, #1947).
+Os trechos de um episódio que o player oferece pular, em segundos desde o começo: o resumo [`recap`] e a abertura [`intro`], com "Pular resumo" e "Pular abertura" enquanto passam, e os créditos [`credits`], cujo começo abre a contagem do próximo episódio. Um encerramento [ending, `ending`] antes de outra cena oferece "Pular encerramento" até o fim do trecho. Valem por trecho, nesta ordem: Capítulo do arquivo [chapter, `chapter`], AniSkip [`aniskip`], IntroDB [`introdb`] e Impressão do áudio [`fingerprint`]. Um episódio sem marcador não mostra botão nenhum (mapa #1932, #1946, #1947).
 
 **Impressão do áudio** [audio fingerprint, `Fingerprint`]:
 O áudio de um arquivo de episódio reduzido a um número de 32 bits a cada oitavo de segundo, mais ou menos (uns 80 KB em 45 minutos). Quem lê é o aparelho que toca: o Motor do filmes no PC, pelo ffmpeg, e o app Android, do som que sai. Só a impressão vai ao servidor, que compara as da temporada: o trecho repetido no começo de dois episódios é a abertura, o repetido no fim são os créditos, e o começo que cita o meio de um episódio anterior é o resumo. Valem por arquivo, para todas as Casas, e outra versão do mesmo episódio recebe os marcadores alinhando as duas impressões. Nada vai ao IntroDB (#1947).
@@ -647,7 +647,17 @@ Até 100 Episódios seguidos de uma Temporada com mais de 100, contados pelo nú
 _Evitar_: página, bloco; Faixa sozinha (é a do arquivo de vídeo)
 
 **Episódio visto** [watched episode, `WatchedEpisode`; tabela `episodios_vistos`]:
-Um Episódio que uma Pessoa viu, com a data (ou sem data), a Fonte e, se ela deu, a nota do episódio, de 1 a 10. Fica no arquivo `episodes/<slug>.md` do repo de dados, pelo DataStore. Um episódio é um Fato só, por mais vezes que seja marcado. A nota do episódio não é Nota: sem Nota da própria Série de TV, 3 ou mais episódios com nota dão à série uma Nota derivada, a mediana delas (#513).
+Um Episódio que uma Pessoa viu, com a data (ou sem data), a Fonte e, se ela deu, a nota do episódio, de 1 a 10. Fica no arquivo `episodes/<slug>.md` do repo de dados, pelo DataStore. Um episódio é um Fato só, por mais vezes que seja marcado. A nota do episódio não é Nota: sem Nota da própria Série de TV nem Nota da parte, 3 ou mais episódios com nota dão à série uma Nota derivada, a mediana delas (#513).
+
+**Parte** [show part, `ShowPart`, `showParts`]:
+Um trecho de uma Série de TV que os sites de anime (AniList, MyAnimeList…) contam como uma obra só, como a segunda metade de uma Temporada: um nome sobre os Episódios que ela já tem, que não muda o que está guardado. Só existe quando o mapa de IDs a liga com certeza aos Episódios e a série tem duas ou mais. O nome vem da temporada do TMDB; sem ele, a parte se chama pelo lugar dela ("Temporada 3, parte 2") (#4189).
+_Evitar_: cour, arco, temporada (é a do IMDb)
+
+**Nota da parte** [part rating, `PartRating`, `ratePart`]:
+O que uma Pessoa achou de uma Parte, de 1 a 10. Guarda os Episódios que a Parte tinha, e por isso sobrevive a uma mudança do mapa. Não é a Nota da Série de TV, que continua a que ela deu; sem essa, a média das Notas das partes, com o peso dos Episódios de cada uma, é a Nota derivada da série, antes da mediana dos Episódios (#4189).
+
+**Número absoluto** [absolute number, `absolute`]:
+O lugar de um Episódio na série inteira, contado do primeiro, sem os especiais: o primeiro da segunda Temporada de uma série com 25 na primeira é o 26. Só um Anime o diz, e a tela só o mostra numa série de mais de uma Temporada (#4189).
 
 **Pausado** [paused, `paused`] e **Larguei** [left, `left`; os dois são o estado da série [show state, `ShowState`]; desde quando, a marca dele [`ShowStateMark`]]:
 O que uma Pessoa diz de uma Série de TV que parou de ver: Pausado, para voltar um dia, ou Larguei, porque não quer mais. Uma série tem um só. Os dois a tiram de Continuar assistindo, sem apagar onde ela parou nem os Episódios vistos. A que ela largou também não lhe é recomendada, nem num grupo com ela; a pausada pode ser. Ver outro Episódio depois disso acaba com qualquer um deles. Para ver e o Perfil listam as duas (#4190).
@@ -723,6 +733,9 @@ _Evitar_: duplicata, cópia
 **Entrada de fora** [outside entry, `OutsideEntry`]:
 Um anime como o AniList, o MyAnimeList, o AniDB, o Kitsu ou o Simkl o divide: uma temporada, meia temporada, um filme ou um OVA, com os números de episódio de lá. O mapa de anime [anime map, `AnimeMapStore`] diz de qual Título ela é e qual Episódio é cada número. Ele junta todo dia o AniBridge e o Fribb, e `config/anime_ids.toml` vale mais que os dois. O que não é certo não resolve, e a resposta diz por quê (#4184).
 _Evitar_: entrada (sozinha; há a Entrada mostrada e a Entrada pessoal)
+
+**Tag do AniList** [AniList tag, `AniListTag`]:
+Uma tag de uma Entrada de fora do AniList [`AniListMedia`], com a porcentagem de relevância [`rank`] e o aviso de spoiler [`spoiler`]. Só aparece com rótulo brasileiro. A nota do AniList [`score`], de 0 a 100, é da mesma entrada (#4215).
 
 **Título brasileiro** [Brazilian title, `brTitle`, `titulo_br`]:
 O título com que o filme saiu no Brasil, escolhido entre os títulos que as Fontes dão pela ordem de `BR_TITLE_SOURCES` (TMDB pt-BR, IMDb BR, rótulo `pt-br` do Wikidata, rótulo `pt`). Pode faltar. Cada título conhecido do filme fica em `titulos`, com a Fonte e a chave da busca (#466).

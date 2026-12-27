@@ -128,6 +128,7 @@ import { InlineIcon, InlineIcon as Icon } from './ds/icons'
 import { Notice } from './ds/notice'
 import { SETTINGS_BACK, YOU_BACK, shortDate, weekdayDate } from './dates'
 import { TAB_LANDINGS } from './tab-landings'
+import { DERIVED_RATING } from '@filmes/finder/show-parts'
 import { StarScale } from './ds/star-scale'
 import { ClaimLinkRow } from './login'
 import { MyDataDownload, DeleteAccountLink, PushSettings } from './my-data'
@@ -1713,7 +1714,7 @@ function NoteRow({
               <Rated key="nota" rating={r.rating} />,
               shortDate(r.date),
               (item?.derived ?? r.factId.startsWith('notas_de_episodios:'))
-                ? 'Nota calculada pelos episódios'
+                ? DERIVED_RATING
                 : PERSON.ratingSource(r.source, name),
             ]}
           />
