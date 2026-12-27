@@ -3,6 +3,8 @@ import { Button } from './ds/button'
 import { buttonClass } from './ds/button-class'
 import { Notice } from './ds/notice'
 import { CardPage } from './card-page'
+import { googleLoginPath } from '#/content/paths'
+import { HouseholdStep, type SignInHouseholds } from './app-sign-in'
 import { Icon } from './ds/icons'
 import { Input } from './shadcn/input'
 import { Label } from './shadcn/label'
@@ -83,7 +85,7 @@ export function DeviceLogin({
       <p className="text-pretty break-words">
         <strong>{device.client}</strong>{' '}
         {device.personal
-          ? 'quer entrar com a sua Conta, como no site: ver o seu Perfil, o seu Diário, as suas Listas, Amigos (o Feed e as Resenhas) e as suas Estatísticas.'
+          ? 'quer entrar com a sua Conta, como no site: ver e mudar o seu Perfil, o seu Diário, as suas Listas e as suas Notas, agir por você em Amigos e nas Sessões, e abrir o site já com a sua Conta.'
           : 'quer usar o Finder em seu nome: ver e gravar Sessões e o gosto das Pessoas.'}
       </p>
       <p className="text-pretty">
@@ -95,6 +97,56 @@ export function DeviceLogin({
         <Button type="submit" size="lg">
           Entrar com o Google e conectar
         </Button>
+      </form>
+      <p className="text-body-m text-pretty text-fg-2">
+        Se você não pediu isso, feche esta página.
+      </p>
+    </Card>
+  )
+}
+
+/** The code of a phone in no Casa (#3985): who she is on the site, and the one confirmation of her Conta and her Casa.
+ * `address` is this very page, where another Google account comes back to. */
+export function DeviceSignIn({
+  name,
+  person,
+  shown,
+  address,
+  households,
+}: {
+  name: string
+  person: string
+  shown: string
+  address: string
+  households: SignInHouseholds
+}) {
+  return (
+    <Card title="Entrar no app do Finder?">
+      <p className="text-pretty break-words">
+        O aplicativo de um celular quer entrar como <strong>{name}</strong> (@
+        {person}), com tudo o que a sua Conta abre no site.
+      </p>
+      <p className="text-pretty">
+        Confira se o código é o mesmo que o aplicativo mostra:
+      </p>
+      <Code>{shown}</Code>
+      <form
+        method="post"
+        action="/oauth/device"
+        className="flex flex-col gap-4"
+      >
+        <input type="hidden" name="user_code" value={shown} />
+        <input type="hidden" name="pessoa" value={person} />
+        <HouseholdStep households={households} />
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit">Continuar</Button>
+          <a
+            href={googleLoginPath(address)}
+            className={buttonClass({ variant: 'secondary' })}
+          >
+            Usar outra Conta
+          </a>
+        </div>
       </form>
       <p className="text-body-m text-pretty text-fg-2">
         Se você não pediu isso, feche esta página.

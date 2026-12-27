@@ -3,6 +3,7 @@ package cloud.temestudo.finder
 import cloud.temestudo.finder.device.R
 
 import android.app.Activity
+import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.Network
 import android.content.Intent
@@ -83,6 +84,13 @@ open class ViewingActivity : Activity() {
             val audio = JSONArray(detail?.audio.orEmpty())
             data.optJSONArray("audio")?.let { tags -> for (i in 0 until tags.length()) audio.put(tags.get(i)) }
             return audio
+        }
+        /** The same file read directly, when it comes by the engine's relay. */
+        fun plain(): Source? = direct?.let { link ->
+            val data = JSONObject(data.toString()).put("url", link)
+            data.remove("direct")
+            data.remove("relay")
+            copy(data = data, url = link)
         }
         fun speaks(code: String) = speaksLanguage(saidAudio, code)
         /** The server's guess for a release that names no language: English alone, marked ambiguous. */
@@ -269,6 +277,8 @@ open class ViewingActivity : Activity() {
 
     private fun refreshControls() {
         if (!::overlay.isInitialized) return
+        // For the moment the picture takes to change, the controls stay as they were.
+        if (picking?.taking == true && controls.prepared == null && !loading.isShown) return
         val online = controls.prepared
         val local = titleView?.player?.takeIf { download != null }
         when {
@@ -314,12 +324,16 @@ open class ViewingActivity : Activity() {
         if (source.subtitleNeeds.isEmpty()) return
         // The play this reading belongs to: another may be on when it fails.
         val trace = trace
-        val read = FileReading(file, source.url, source.subtitleNeeds, torrentWorker, WifiCheck(this)::now,
+        val wifi = WifiCheck(this)
+        val read = FileReading(file, source.url, source.subtitleNeeds, torrentWorker, { mayRead(wifi) },
             send = { requests.subtitles(device, it) },
             failed = { trace.note("embedded_text", it.kind(), "status" to it.status()) })
         reading = source to read
         read.start(playback)
     }
+
+    /** A file she picked gets ready beside the film, and goes before the text of the one in play (#3915). */
+    internal open fun mayRead(wifi: WifiCheck) = picking == null && wifi.now()
 
     private fun stopReading() {
         val (_, read) = reading ?: return
@@ -725,6 +739,7 @@ open class ViewingActivity : Activity() {
         }
         layout.addView(overlay, FrameLayout.LayoutParams(-1, -1))
         loading.onHidden = { if (overlay.shown) overlay.settleFocus() }
+        loading.onStopped = { main.post(::report) }
         skip = SkipButton(this, television) { target -> seekTo(target.toInt()) }
         skip.attach(layout)
         languageOffer = LanguageOffer(this, television, ::acceptLanguage, ::declineLanguage)
@@ -795,6 +810,8 @@ open class ViewingActivity : Activity() {
         main.post(object : Runnable {
             override fun run() {
                 report()
+                // Her own remote also gives the sound back.
+                if (isTelevision()) showVolume()
                 main.postDelayed(this, 2500)
             }
         })
@@ -908,6 +925,12 @@ open class ViewingActivity : Activity() {
         }
         titleView?.player?.playWhenReady = false
         nextEpisode.clear()
+        // A file on its way would save the place again once it took over.
+        if (picking != null) {
+            ++resolution
+            cancelOpening()
+            dropPick()
+        }
         if (checkpoint == null || controls.player == null || offline) leave()
         else checkpointPosition(false) { leave() }
     }
@@ -943,6 +966,10 @@ open class ViewingActivity : Activity() {
                 reason?.let { trace.note("to_tv", it) }
                 if (playing) titleView?.player?.playWhenReady = true
                 refreshControls()
+                picking?.held?.let { take ->
+                    picking?.held = null
+                    take()
+                }
             }
 
             override fun accepted() {
@@ -974,8 +1001,11 @@ open class ViewingActivity : Activity() {
         rerouted = { refreshPanels() }
     }
 
-    private fun showVolume() {
-        volumeButton?.volumeIcon(media?.volume?.silent == true)
+    /** The TV's own sound out counts as well: a phone's remote takes that one (#3769). */
+    internal fun showVolume() {
+        if (!::overlay.isInitialized) return
+        val tv = getSystemService(AudioManager::class.java)?.isStreamMute(AudioManager.STREAM_MUSIC) == true
+        volumeButton?.volumeIcon(tv || media?.volume?.silent == true)
         overlay.showVolume()
     }
 
@@ -1108,9 +1138,10 @@ open class ViewingActivity : Activity() {
         val shown = shownMedia
         val source = prepared
         sections += trackSections(shown, playback, ::tell, { tracks, file ->
-            if (offline || (source == null && download != null)) file
-            else sourceAudioSection(source?.data ?: JSONObject(), choices, active, tracks, file, blockedFiles,
-                if (download == null) ::pickAudio else null, ::switchSource)
+            val voices = if (offline || (source == null && download != null)) file
+                else sourceAudioSection(source?.data ?: JSONObject(), choices, active, tracks, file, blockedFiles,
+                    if (download == null) ::pickAudio else null, ::switchSource)
+            if (picking?.pick?.kind != PickKind.VOICE) voices else keepingVoice(voices, file)
         }, ::appearanceMenu) {
             view?.let { playback?.style(it) }
             report()
@@ -1126,6 +1157,21 @@ open class ViewingActivity : Activity() {
         return sections
     }
 
+    /** [voices] while another one is on its way: a tap on the one that plays cancels it, and one of the [file]'s own replaces it. */
+    private fun keepingVoice(voices: PanelSection, file: PanelSection) = PanelSection(voices.key, voices.title, note = voices.note, choices = voices.choices.map { row ->
+        if (!row.selected && row !in file.choices) row
+        else PanelChoice(row.label, row.selected, row.note, row.section, row.enabled, row.page, row.unsure, row.card, row.language, row.checks) {
+            if (row.selected) {
+                closePanels()
+                cancelPick()
+            } else {
+                undoVoice()
+                dropVoice()
+                row.pick()
+            }
+        }
+    })
+
     /**
      * She picked an audio language (#2636): the file's track in it, when it has one; else the
      * resolver is asked for a source in it, from where the play is, as Qualidade asks again.
@@ -1133,6 +1179,9 @@ open class ViewingActivity : Activity() {
     private fun pickAudio(code: String) {
         if (ended || replacing || offline) return
         closePanels()
+        val under = picking
+        if (under?.pick?.kind == PickKind.VOICE && under.pick.asked.language == code) return
+        undoVoice()
         beforePick = BeforePick(pickedAudio, language, exact)
         pickedAudio = code
         language = playLanguage()
@@ -1144,6 +1193,8 @@ open class ViewingActivity : Activity() {
         val track = shown?.currentTracks?.available(C.TRACK_TYPE_AUDIO)?.firstOrNull { language(it.language) == language(code) }
         if (shown != null && playback != null && track != null) {
             playback.selectTracks(shown, shown.currentTracks, prepared?.audioHint)
+            // Her own file has it: a file on its way for another voice is not wanted. It is no word on a quality.
+            if (under?.pick?.kind == PickKind.VOICE) dropVoice()
             tell(switchNotice(Switch.Audio(languageName(code))))
             return
         }
@@ -1151,8 +1202,16 @@ open class ViewingActivity : Activity() {
         operation = "language"
         resetAttempts()
         if (controls.prepared != null) chose()
+        startPick(PickKind.VOICE, PickedFile(language = code))
         outcomes.search()
         resolve(titleId, 0)
+    }
+
+    /** She turned to a voice of the film in play: the file on its way for another is not waited for. */
+    private fun dropVoice() {
+        ++resolution
+        cancelOpening()
+        picking?.let { keepFilm(it, null) }
     }
 
     /** She chose the subtitle before the first frame (#3466): nothing restarts, and the title begins with it. */
@@ -1250,6 +1309,12 @@ open class ViewingActivity : Activity() {
     /** The language the next automatic request is limited to: none while a quality she picked goes before it. */
     private val requestedAudio get() = language.requested.takeUnless { exact?.anyAudio == true }
 
+    /**
+     * The language a file that names none is read for before it plays (#3778): none once any language plays, or when
+     * she picked a quality she knew to be in another.
+     */
+    private val readFor get() = language.requested.takeUnless { exact?.foreign == true }
+
     private fun recallQuality(title: String) {
         exact = store.qualities.of(session.getString("household"), chooser, title)?.takeIf { it <= ceiling }?.let { ExactQuality(it) }
         toldQuality = null
@@ -1259,11 +1324,20 @@ open class ViewingActivity : Activity() {
     private fun askedQuality(quality: ExactQuality) = AskedQuality(quality.height,
         listOfNotNull(language.preferred.takeIf { language.avoided == null && !quality.foreign }), anyAudio = quality.anyAudio)
 
+    /** The files of [data] still to be tried, those left to the server ([beforeUnread]) too, but the ones it gave their turn. */
+    private fun raceable(data: JSONObject, failed: Int?, first: String? = null) =
+        raceCandidates(data, failed, failedFiles + blockedFiles + preparingFiles, ceiling, requestedAudio, first, unread = readFor != null)
+            .filterNot { file -> readFor != null && isUnread(file) && passedAbove?.let { file.optInt("resolution") > it } == true }
+
+    /** The height above which the server gave its turn to every file that names no language ([readAbove]). */
+    private var passedAbove: Int? = null
+
     /** Those of [files] that are tried now: with a quality picked, its files, then each tier only once the one before it failed. */
     private fun firstTier(files: List<JSONObject>): List<JSONObject> {
-        val asked = askedQuality(exact ?: return files)
-        val tier = fallbackTiers(SourceDetail.list(JSONArray(files)), asked).firstOrNull().orEmpty().map { it.next }.toSet()
-        return files.filter { it.optInt("next") in tier }
+        val tier = exact?.let { fallbackTiers(SourceDetail.list(JSONArray(files)), askedQuality(it)) }
+            ?.firstOrNull().orEmpty().map { it.next }.toSet()
+        val now = if (exact == null) files else files.filter { it.optInt("next") in tier }
+        return readFor?.let { beforeUnread(now, it) } ?: now
     }
 
     /** The quality of the Download in play, offline or in place of a source. */
@@ -1271,10 +1345,247 @@ open class ViewingActivity : Activity() {
         store.libraryIfUnlocked(chooser)?.firstOrNull { it.id == playedTitle(titleId) }
     })?.quality?.takeIf { it > 0 }
 
-    /** What the button says: the quality playing now or, before there is one, what she asked for. */
+    /** What the button says: the quality playing now or, before there is one or while it changes (#3915), what she asked for. */
     private fun showQuality() {
-        val height = keptQuality() ?: playingHeight() ?: exact?.height
-        overlay.showQuality(height?.let(::resolutionLabel) ?: "Auto")
+        val told = picking?.takeIf { shownMedia != null || it.taking }?.let { pickTold(it.pick, PickStage.ASKED) to it.pick.kind }
+        val voice = told?.takeIf { it.second == PickKind.VOICE }?.first
+        val quality = told?.takeIf { it.second != PickKind.VOICE }?.first
+        overlay.showQuality(quality?.button ?: qualityButton(keptQuality() ?: playingHeight() ?: exact?.height), quality != null)
+        overlay.showVoice(voice?.button)
+    }
+
+    /**
+     * Her pick in Qualidade, Voz or Fonte that needs another file (#3915): the film goes on until that one is ready. A
+     * tap on what plays, another pick, or its end takes it away.
+     */
+    private class Picking(
+        val pick: PlayerPick,
+        /** The quality she had picked before the first of the picks under way. */
+        val before: Int?,
+        /** The file the title goes back to in its next play, while the film in play stays. */
+        val last: FinderStore.LastFile?,
+        /** Asked for in a phone's remote, which says it: the TV says nothing over the film. */
+        val onPhone: Boolean,
+    ) {
+        /** The file got ready beside the film. */
+        var trial: FileTrial? = null
+        /** What the engine holds for it. */
+        var torrent: String? = null
+        /** That file is taking the place of the film: until its picture, the film may come back. */
+        var taking = false
+        /** Its file got ready while a TV decides whether it takes the film (#3768): it waits for the answer. */
+        var held: (() -> Unit)? = null
+        /** What goes on once the film is back in its place, when the file ready beside it did not play there. */
+        var back: (() -> Unit)? = null
+    }
+    @Volatile private var picking: Picking? = null
+
+    /** What the phones' remotes say of a pick, for as long as the notice over the film would stay. */
+    private var pickSaid: String? = null
+    private val pickOld = Runnable {
+        pickSaid = null
+        report()
+    }
+
+    /** Says [notice] of the pick [now], over the film and in the phones' remotes. */
+    private fun tellPick(now: Picking, notice: String?, stays: Boolean = false) {
+        overlay.tellPick(notice.takeUnless { now.onPhone }, stays)
+        main.removeCallbacks(pickOld)
+        pickSaid = notice
+        if (notice != null && !stays) main.postDelayed(pickOld, PickNotice.SAID_MS)
+    }
+
+    /** [asked] is on its way, and takes the place of any other pick, with what that one goes back to. [before] is the
+     * quality she had picked until now. With no film in play the loading screen says it. */
+    private fun startPick(kind: PickKind, asked: PickedFile, before: Int? = exact?.height) {
+        val film = prepared?.takeIf { controls.prepared != null } ?: return dropPick()
+        val under = picking
+        under?.let {
+            // The answer to the pick before this one would hold the next request.
+            ++resolution
+            cancelOpening()
+            endTrial(it)
+        }
+        // It is her choice now, and no longer on trial (#3251).
+        moved = null
+        val playing = PickedFile(keptQuality() ?: playingHeight(), heard(film), active.takeIf { it > 0 && !film.local })
+        val now = Picking(PlayerPick(kind, asked, playing), if (under == null) before else under.before,
+            if (under == null) store.lastFile(chooser, playedTitle(titleId)) else under.last, onPhone = fromPhone)
+        picking = now
+        showQuality()
+        tellPick(now, pickTold(now.pick, PickStage.ASKED).notice, stays = true)
+        report()
+    }
+
+    /** A pick of a voice under way leaves the language as it was before it. */
+    private fun undoVoice() {
+        val before = beforePick?.takeIf { picking?.pick?.kind == PickKind.VOICE } ?: return
+        pickedAudio = before.audio
+        language = before.language
+        exact = before.exact
+        media?.speak(before.audio)
+    }
+
+    /** She keeps what plays: the file on its way changes nothing. */
+    private fun cancelPick() {
+        val now = picking ?: return
+        undoVoice()
+        ++resolution
+        cancelOpening()
+        keepFilm(now, pickTold(now.pick, PickStage.CANCELLED).notice)
+    }
+
+    /**
+     * Nothing she asked for opened, for the server's [error] or its files' own. The film goes on, and a reason the
+     * button does not say comes after the notice; with no film left, the player goes on to the title's other files.
+     */
+    private fun failPick(error: String? = null, status: Int? = null) {
+        val now = picking ?: return
+        val kind = PlaybackRecovery.kind(error)
+        // Refused on purpose, nothing broke.
+        if (error != "forbidden" && status !in ENDED_LOGIN && kind !in REFUSALS)
+            tellFailure(if (error == null) lastMedia.first else error, lastFailed.takeIf { error == null || error == "no_source" }, status)
+        shownFailure = null
+        undoVoice()
+        val notice = pickTold(now.pick, PickStage.FAILED).notice
+        val reason = error?.takeIf { it != "no_source" }?.let { PlaybackRecovery.resolver(it, episode = episode != null).message }
+        if (controls.prepared == null) {
+            dropPick()
+            operation = "replacement"
+            return resolve(titleId, 0)
+        }
+        keepFilm(now, when {
+            kind in REFUSALS -> requireNotNull(reason)
+            reason == null || now.pick.kind == PickKind.QUALITY -> notice
+            else -> "$notice $reason"
+        })
+    }
+
+    /** The pick ended with the film as it was. */
+    private fun keepFilm(now: Picking, notice: String?) {
+        dropPick(notice)
+        chosenSource = false
+        fellBack = false
+        changed(PlaybackRecovery.SourceChange())
+        now.last?.let { store.saveLastFile(chooser, playedTitle(titleId), it.file, it.picked) }
+        sourceAction(failed = false)
+        report()
+    }
+
+    /** The pick is over, or its film is: the button says what plays, and [notice] is the last word on it. */
+    private fun dropPick(notice: String? = null) {
+        val now = picking ?: return
+        picking = null
+        endTrial(now)
+        showQuality()
+        tellPick(now, notice)
+    }
+
+    /** Nothing waits for the file getting ready beside the film any more. */
+    private fun endTrial(now: Picking) {
+        now.trial?.cancel()
+        now.trial = null
+        now.held = null
+        val torrent = now.torrent ?: return
+        now.torrent = null
+        if (loadingTorrent == torrent) loadingTorrent = null
+        closeTorrent(torrent)
+    }
+
+    /** [source], the resolver's answer to her pick, gets ready beside the film, and takes its place once it may. */
+    private fun tryBeside(id: String, source: Source) {
+        val now = picking ?: return
+        val film = prepared ?: return
+        val quality = now.pick.kind == PickKind.QUALITY
+        val asked = now.pick.asked.quality
+        now.torrent = source.torrent
+        loadingTorrent = source.torrent
+        val file = source.data.optString("fileId")
+        val same = if (file.isBlank()) source.url == film.url && source.next == film.next else file == film.data.optString("fileId")
+        // Automática may find the very file in play.
+        if (same && quality && asked == null) {
+            keepFilm(now, pickTold(now.pick, PickStage.CANCELLED).notice)
+            return keepPlaying(film)
+        }
+        if (same || quality && !takesOver(asked, playingResolution(source.data, source.next), now.pick.playing.quality))
+            return failPick("no_source")
+        val at = controls.prepared?.currentPosition?.toLong() ?: 0
+        now.trial = FileTrial(this, source.url, source.video, at,
+            uncached = { trace.note("read_ahead", it.kind(), "status" to it.status()) }) { opened ->
+            if (ended || replacing || picking !== now) return@FileTrial
+            now.trial = null
+            val voice = now.pick.asked.language.takeIf { now.pick.kind == PickKind.VOICE }
+            val missing = voice != null && opened.getOrNull()?.lackAudio(voice) == true
+            if (opened.isSuccess && !missing) {
+                // The place she sent is the last this player saves, unless the film stays.
+                if (toTv?.going == true) now.held = { take(id, source, now) } else take(id, source, now)
+                return@FileTrial
+            }
+            // The engine could not relay the link: it is read directly.
+            if (!missing) source.plain()?.let { return@FileTrial tryBeside(id, it) }
+            val error = opened.exceptionOrNull()
+            lastMedia = when {
+                missing -> "media_wrong_language" to null
+                error is PlaybackException -> mediaCode(error) to mediaStatus(error)
+                else -> "media_stalled" to null
+            }
+            trace.media(stalled = error is FileTrial.Stuck, cause = lastMedia.first)
+            testLink(source)
+            endTrial(now)
+            nextForPick(id, source)
+        }
+    }
+
+    /** [source] did not play: the pick goes on to the next file it may have, or fails. */
+    private fun nextForPick(id: String, source: Source) {
+        rememberFailure(source.data)
+        gaveUp(played = false)
+        fellBack = true
+        if (source.manual || remaining <= 0 && requestedAudio == null) return failPick()
+        operation = "replacement"
+        resolve(id, source.next)
+    }
+
+    /** [source] is ready: it goes on from where the film is, playing or paused as it is. */
+    private fun take(id: String, source: Source, now: Picking) {
+        stalls = 0
+        recovering = false
+        // The engine keeps it for the player now.
+        now.torrent = null
+        if (controls.prepared == null) return load(id, source, null)
+        savePosition()
+        remember()
+        now.taking = true
+        load(id, source, prepared)
+    }
+
+    /** The film in play broke with a pick under way: what she asked for still may open, and is waited for. When it was
+     * coming back from a file that did not play, nothing is on its way yet: the search goes on now. */
+    private fun loseFilm(source: Source) {
+        if (source.direct == null) rememberFailure(source.data)
+        leftByItself(played = true)
+        fellBack = true
+        stopSource()
+        source.torrent?.let(::closeTorrent)
+        showTransport()
+        showQuality()
+        picking?.let { tellPick(it, null) }
+        loading.search(change.note)
+        cancelAction()
+        val back = picking?.back ?: return
+        picking?.back = null
+        back()
+    }
+
+    /** The picture of her pick is on the screen: what the notice says of it. */
+    private fun pickOpened(now: Picking, source: Source, missed: String?): String {
+        val details = SourceDetail.list(source.data.optJSONArray("sourceDetails"))
+        val height = playingResolution(source.data, source.next)
+        val other = if (now.pick.kind == PickKind.QUALITY) qualityTold(source) else null
+        val has = exact?.let { qualityHas(details, askedQuality(it)) } ?: HasQuality.HERS
+        return listOfNotNull(other, missed).joinToString(" ").ifEmpty {
+            pickTold(now.pick, PickStage.CHANGED, OpenedPick(height, has)).notice
+        }
     }
 
     /** Qualidade (#3653): before the title has a list, what she can ask for. */
@@ -1300,9 +1611,21 @@ open class ViewingActivity : Activity() {
     private fun pickQuality(height: Int?, foreign: Boolean) {
         if (ended || replacing || offline) return
         closePanels()
-        val source = prepared?.takeIf { controls.prepared != null && !it.manual && height != null && playingHeight() == height }
-        // The one already marked, in play.
-        if (height == exact?.height && (height == null || source != null)) return
+        val before = exact?.height
+        val film = prepared?.takeIf { controls.prepared != null }
+        val source = film?.takeIf { !it.manual && height != null && playingHeight() == height }
+        val under = picking
+        // A tap on what plays, while another file is on its way.
+        val stays = under != null && film != null &&
+            if (height == null) under.before == null && !film.manual else (keptQuality() ?: playingHeight()) == height
+        if (!stays) {
+            if (under?.pick?.kind == PickKind.QUALITY && under.pick.asked.quality == height) return
+            // The one already marked, in play or, if Automática, being looked for. After a source of her own, or with
+            // nothing on its way, Automática chooses again.
+            val here = if (height != null) source != null else if (film != null) !film.manual else loading.isShown
+            if (under == null && height == exact?.height && here) return
+        }
+        undoVoice()
         store.qualities.keep(session.getString("household"), chooser, titleId, height)
         exact = height?.let { ExactQuality(it, anyAudio = true, foreign) }
         // A language undone after this leaves it as she picked it.
@@ -1311,9 +1634,14 @@ open class ViewingActivity : Activity() {
         toldLanguage = null
         // It is her choice now, and no longer on trial (#3251).
         moved = null
+        if (stays) {
+            cancelPick()
+            return keepPlaying(requireNotNull(film))
+        }
         showQuality()
         val wanted = language.preferred.takeUnless { foreign }
         if (source != null && (wanted == null || !source.lacks(wanted))) return keepPlaying(source)
+        startPick(PickKind.QUALITY, PickedFile(height), before)
         store.forgetLastFile(chooser, playedTitle(titleId))
         if (controls.prepared == null) recovering = false
         resetAttempts()
@@ -1340,13 +1668,7 @@ open class ViewingActivity : Activity() {
         val height = (details.find { it.next == source.next } ?: return null).resolution
         if (toldQuality == (height ?: 0)) return null
         toldQuality = height ?: 0
-        val files = details.filter { it.resolution == wanted.height }
-        val has = when {
-            files.isEmpty() -> HasQuality.NONE
-            wanted.anyAudio || files.any(askedQuality(wanted)::speaks) -> HasQuality.HERS
-            else -> HasQuality.OTHER
-        }
-        return qualityNotice(wanted.height, height, has)
+        return qualityNotice(wanted.height, height, qualityHas(details, askedQuality(wanted)))
     }
 
     /** She chose this very file, now or in another play. */
@@ -1359,9 +1681,20 @@ open class ViewingActivity : Activity() {
     } }
 
     private fun switchSource(number: Int) {
-        if (ended || replacing || number == active || number !in choices) return
+        if (ended || replacing || number == active && picking == null) return
         closePanels()
+        pickSource(number)
+    }
+
+    /** Her tap on a source, here or on her phone. */
+    private fun pickSource(number: Int) {
+        if (number == active && controls.prepared != null) return cancelPick()
+        undoVoice()
         chose()
+        val detail = SourceDetail.list(prepared?.data?.optJSONArray("sourceDetails")).find { it.next == number }
+        startPick(PickKind.SOURCE, PickedFile(detail?.resolution, source = number, label = detail?.let(::sourceLabel)))
+        // The list changed under the panel.
+        if (number !in choices && picking != null) return failPick("no_source")
         resolve(titleId, number - 1, manual = true)
     }
 
@@ -1585,8 +1918,8 @@ open class ViewingActivity : Activity() {
 
     internal fun state(): JSONObject =
         when {
-            acceptsStart -> ready.state(generation)
-            replacing -> JSONObject().put("type", "idle")
+            acceptsStart -> ready.state(generation).loadingTitle()
+            replacing -> JSONObject().put("type", "idle").loadingTitle()
             nextEpisode.offered && controls.prepared != null ->
                 requireNotNull(controls.prepared).state().put("playing", false).put("countdown", nextEpisode.counting)
                     .also { episode?.report(it) }
@@ -1600,17 +1933,30 @@ open class ViewingActivity : Activity() {
                         }))
                     }
                     episode?.report(it)
-                    titleView?.player?.let { media -> it.put("playing", media.isPlaying) }
+                    titleView?.player?.let { media ->
+                        // It waits for its file, and goes on by itself: the phones offer to pause it (#3769).
+                        val buffering = media.playWhenReady && media.playbackState == Player.STATE_BUFFERING
+                        it.put("playing", media.isPlaying || buffering)
+                        if (buffering) it.put("buffering", true)
+                    }
                     if (successor != null) it.put("hasNext", true)
+                    it.put("pick", pickSaid)
                     markers()?.skipAt(it.getLong("position"))?.let { skip ->
                         it.put("skip", JSONObject().put("label", skip.label).put("to", minOf(skip.toMs, it.getLong("duration"))))
                     }
-                }
+                } else it.loadingTitle()
             }
         }
 
+    /** The title on its way, for the phones' remotes to stay on it (#3769); a failure or a choice has none. */
+    private fun JSONObject.loadingTitle() = apply {
+        if (arriving || replacing) put("loading", JSONObject().put("film", titleId).also { episode?.report(it) })
+    }
+
     internal open fun report() {
         val tv = host?.takeIf { it.open && !ended } ?: return
+        // For the moment the picture takes to change, the remotes stay as they were, as the controls do.
+        if (picking?.taking == true && controls.prepared == null && !loading.isShown) return
         tv.report(controlled, state())
         remotePanels.follow()
     }
@@ -1720,10 +2066,7 @@ open class ViewingActivity : Activity() {
                 val player = controls.player ?: return
                 val choice = frame.optInt("value")
                 if (!replacing && choice in choices && player.consume(frame)) {
-                    if (choice != active) {
-                        chose()
-                        resolve(titleId, choice - 1, manual = true)
-                    } else report()
+                    if (choice != active || picking != null) pickSource(choice) else report()
                 }
             }
             "next", "cancel", "replace" -> {
@@ -1982,6 +2325,9 @@ open class ViewingActivity : Activity() {
             cancelOpening()
             stages.left()
             recovering = false
+            // Nothing looks for the file she picked any more: she may ask for the same again.
+            undoVoice()
+            dropPick()
             stopSource()
             loading.done()
             chooseSource()
@@ -2042,6 +2388,10 @@ open class ViewingActivity : Activity() {
         }
         val at = player.currentPosition
         val hadPicture = controls.prepared != null
+        if (picking?.taking == true) {
+            lastMedia = "media_stalled" to null
+            return openingFailed()
+        }
         recovering = true
         active = source.next
         trace.media(stalled = true, cause = if (stallWatch.afterJump) "after_jump" else "no_jump")
@@ -2050,6 +2400,11 @@ open class ViewingActivity : Activity() {
         tellFailure("media_stalled")
         if (replay != null) return leaveReplay(titleId, dead = true)
         if (goOnWithOthers(source, hadPicture)) return
+        if (picking != null && stalls > 0) {
+            outcomes.failed(lastMedia)
+            recovering = false
+            return loseFilm(source)
+        }
         // One she chose gives way as well, to any other file of the list (#3607).
         val last = if (source.manual) othersThan(source, null).isEmpty()
             else remaining <= 0 && deviceTried > 0 && requestedAudio == null
@@ -2260,6 +2615,8 @@ open class ViewingActivity : Activity() {
             else {
                 if (offer != null) incoming = null
                 if (resume) current.start()
+                // What it waited for ended with the request above.
+                cancelPick()
                 report()
                 kept()
             }
@@ -2307,6 +2664,7 @@ open class ViewingActivity : Activity() {
 
     private fun beginTitle(id: String, item: JSONObject?, place: Int? = null) {
         replacing = false
+        dropPick()
         sentPlace = place
         uploadHeard()
         stopReading()
@@ -2384,6 +2742,7 @@ open class ViewingActivity : Activity() {
             resolve(id, 0, wanted.takeIf { it > 0 })
         // The bytes it kept are the video ahead: they do not say that the network carries a heavier file.
         } else pictureStays = true
+        report()
         if (phone != null) playerDownload = downloads?.let { queue ->
             PlayerDownload(overlay, queue, worker, requireNotNull(token), session, id, item)
         }
@@ -2751,6 +3110,7 @@ open class ViewingActivity : Activity() {
             else SourceDetail.list(prepared?.data?.optJSONArray("sourceDetails")).find { it.next == from + 1 }?.fileId
         endReplay()
         race?.cancel()
+        picking?.let(::endTrial)
         stopLanguageSearch()
         stopImproving()
         cameFrom = null
@@ -2792,9 +3152,13 @@ open class ViewingActivity : Activity() {
                     for (i in 0 until files.length()) failedFiles.add(files.getString(i))
                 }
                 deviceTried += response.optInt("skipped")
-                load(id, source, if (controls.prepared != null) prepared else null)
+                if (picking != null && controls.prepared != null) tryBeside(id, source)
+                else load(id, source, if (controls.prepared != null) prepared else null)
             } else {
-                if (controls.prepared == null) {
+                // Another file than the one asked for is none.
+                if (picking != null) failPick(if (response == null) "app_error" else response.optString("error").ifEmpty { "no_source" },
+                    response?.optInt("status")?.takeIf { it > 0 })
+                else if (controls.prepared == null) {
                     if (choice != null && response?.optString("error") == "no_source") {
                         remaining = Int.MAX_VALUE
                         return resolve(id, 0)
@@ -2994,17 +3358,10 @@ open class ViewingActivity : Activity() {
     private fun otherLanguage(id: String, from: Int, choice: Int?) {
         remaining = Int.MAX_VALUE
         val code = language.picked.orEmpty()
-        val picked = language.picked?.let(::languageName)
-        if (picked != null && controls.prepared != null) {
-            beforePick?.let { before ->
-                pickedAudio = before.audio
-                language = before.language
-                exact = before.exact
-                media?.speak(before.audio)
-            }
-            if (!quietChoice) tell("Nenhuma fonte com áudio em $picked.")
-            sourceAction(failed = false)
-            prepared?.let { seekLanguage(it, code) }
+        if (language.picked != null && controls.prepared != null) {
+            val voice = picking?.pick?.kind == PickKind.VOICE
+            failPick("no_source")
+            if (voice) prepared?.let { seekLanguage(it, code) }
             return
         }
         missedLanguage = language.preferred
@@ -3238,13 +3595,15 @@ open class ViewingActivity : Activity() {
      * ([lateFiles]). The best ready one plays. With none that
      * opened, or a failure of the provider as a whole, the resolver's own [step] goes on, and says
      * what it says; with one file and no more to come, or none, [alone] does. With a quality picked, the whole of it
-     * fails before the next one down gets ready ([firstTier], #3653).
+     * fails before the next one down gets ready ([firstTier], #3653). A file that names no language is left to
+     * [step], which has the server read it before it plays (#3778).
      */
     private fun raceFiles(
         id: String, data: JSONObject, failed: Int?, step: () -> Unit, alone: () -> Unit = step, first: String? = null,
     ) {
+        passedAbove = readFor?.let { readAbove(data, it) }
         fun left(): List<JSONObject> {
-            val early = raceCandidates(data, failed, failedFiles + blockedFiles + preparingFiles, ceiling, requestedAudio, first)
+            val early = raceable(data, failed, first)
             return early + lateFiles.beyond { file -> early.any { it.getString("fileId") == file } }
         }
         val every = left()
@@ -3409,6 +3768,7 @@ open class ViewingActivity : Activity() {
         val playing = prepared
         val (opened, video) = search.take() ?: return search.ask()
         languageSearch = null
+        dropPick()
         // Its files are of the language she leaves.
         race?.cancel()
         race = null
@@ -3542,6 +3902,7 @@ open class ViewingActivity : Activity() {
         completedFilm = episode == null && titleId == session.optString("film")
         // A pending source choice belongs to this run, not to a later replay.
         ++resolution
+        dropPick()
         media?.restore(0, true)
         // The offer reports the same episode immediately. An interim idle would dismiss the sender confirmation.
         showTransport()
@@ -3560,10 +3921,16 @@ open class ViewingActivity : Activity() {
         controls.prepared = null
         prepared = null
         releaseTitle()
-        report()
+        // Who stopped it says next whether another one loads: the phones hear both as one.
+        main.post(::report)
     }
 
+    /** What the source on its way does when it does not open, for a wait nothing else ends. */
+    private var openingFailed: () -> Unit = {}
+
     private fun load(id: String, source: Source, previous: Source?) {
+        val changing = picking?.takeIf { it.taking || it.back != null }
+        if (changing == null) dropPick()
         if (controls.prepared != null) stopSource()
         // A first frame from the device says nothing of the source.
         if (replay == null) outcomes.begin(source.data)
@@ -3573,9 +3940,15 @@ open class ViewingActivity : Activity() {
         }
         loadingTorrent = source.torrent
         loading.sourceType = if (source.torrent != null) "torrent" else "direct"
-        loading.connect(sourceNote)
-        if (recovering) recoveryActions() else cancelAction()
         val version = generation
+        fun wait() {
+            loading.connect(sourceNote)
+            if (recovering) recoveryActions() else cancelAction()
+            if (changing != null) report()
+        }
+        // The file is ready, and the picture comes in a moment: no loading screen flashes over it.
+        if (changing == null) wait()
+        else main.postDelayed({ if (!ended && version == generation && controls.prepared == null) wait() }, SWAP_MS)
         val next = source.next
         choices = source.choices
         external = source.url.toHttpUrlOrNull()?.takeIf {
@@ -3587,13 +3960,20 @@ open class ViewingActivity : Activity() {
         // Prepared media can still fail before rendering a single frame.
         var rollback = previous
         // A quality she picked goes on through its files, and the ones after them: the source before it is one of these.
-        fun goesOn() = exact?.anyAudio == true && !source.manual && !source.local && cameFrom == null && remaining > 0
+        fun goesOn() = picking == null && exact?.anyAudio == true && !source.manual && !source.local && cameFrom == null && remaining > 0
         fun failed() {
             if (ended || version != generation || replacing) return
-            ++resolution
+            // The film broke, and not the file on its way to its place: that one is still waited for.
+            val lost = picking?.taking == false && picking?.back == null && controls.prepared != null
+            if (!lost) ++resolution
             broke?.let { lastMedia = mediaCode(it) to mediaStatus(it) }
             trace.media(cause = broke?.let(::mediaCode))
             testLink(source)
+            if (lost) {
+                outcomes.failed(lastMedia)
+                main.post { if (version == generation && !ended) loseFilm(source) }
+                return
+            }
             loadingTorrent = null
             val restore = rollback.takeUnless { goesOn() }
             val hadPicture = controls.prepared != null
@@ -3616,16 +3996,14 @@ open class ViewingActivity : Activity() {
                 val direct = source.direct
                 if (direct == null && restore == null && goOnWithOthers(source, hadPicture)) return@post
                 if (direct == null) {
+                    if (restore == null) dropPick()
                     rememberFailure(source.data)
                     if (restore == null) gaveUp(hadPicture) else deviceTried++
                 }
                 if (direct != null) {
                     // The engine could not relay the link: the player reads it directly.
-                    val plain = JSONObject(source.data.toString()).put("url", direct)
-                    plain.remove("direct")
-                    plain.remove("relay")
                     stopSource()
-                    load(id, source.copy(data = plain, url = direct), restore)
+                    load(id, requireNotNull(source.plain()), restore)
                 } else if (restore == null &&
                     ((remaining <= 0 && requestedAudio == null) || source.manual)
                 ) {
@@ -3643,7 +4021,12 @@ open class ViewingActivity : Activity() {
                     raceFiles(id, source.data, next, { resolve(id, next) })
                 } else if (cameFrom != null) giveBack(source, restore)
                 else {
-                    unavailable()
+                    val now = picking
+                    if (now == null) unavailable()
+                    else {
+                        now.taking = false
+                        now.back = { nextForPick(id, source) }
+                    }
                     stopSource()
                     load(id, restore, null)
                 }
@@ -3652,7 +4035,10 @@ open class ViewingActivity : Activity() {
         fun ready(current: LivePlayer) {
             // The server may have answered since a play from the device began.
             val shown = playingSource ?: source
-            tellSource(shown)
+            val back = picking?.back
+            // Over the film the controls stay as she left them, hidden or not, with the focus where it was.
+            val overTheFilm = !loading.isShown && (back != null || picking?.taking == true)
+            if (back == null) tellSource(shown)
             val hers = isPicked(shown)
             prepared = shown
             if (shown.manual || hers) pictureStays = true
@@ -3676,7 +4062,12 @@ open class ViewingActivity : Activity() {
             refreshPanels()
             loading.done()
             if (!shown.manual && !hers && exact?.anyAudio != true) language.preferred?.let { seekLanguage(shown, it) }
-            showTransport()
+            if (overTheFilm) refreshControls() else showTransport()
+            if (back != null) main.post {
+                val now = picking?.takeIf { it.back === back && !ended } ?: return@post
+                now.back = null
+                back()
+            }
             lookForTvs()
             // A relayed Real-Debrid link is read through the engine, but named by the link (#1942).
             val identity = shown.direct?.let { thumbnailIdentity(null, it) } ?: thumbnailIdentity(shown.torrent, shown.url)
@@ -3717,6 +4108,7 @@ open class ViewingActivity : Activity() {
                 }
             }, 1000)
         }
+        openingFailed = ::failed
         playTitle(requireNotNull(media), id, version, source, ::ready, ::failed, first = previous == null) {
             rollback = null
             improved(source)
@@ -3787,7 +4179,7 @@ open class ViewingActivity : Activity() {
 
         /** Those that may still be tried, best first, but the ones already [known]. */
         fun beyond(known: (String) -> Boolean) = list(titleId)?.let {
-            raceCandidates(it, null, failedFiles + blockedFiles + preparingFiles, ceiling, requestedAudio)
+            raceable(it, null)
         }.orEmpty().filterNot { known(it.getString("fileId")) }
     }
 
@@ -3806,11 +4198,19 @@ open class ViewingActivity : Activity() {
         missedLanguage = null
         // Once for a pick: each file after it is told as any other.
         if (missed != null) toldLanguage = missed
+        val without = missed?.let { PlaybackRecovery.missedNote(it, source.audioTag) }
+        picking?.let { now ->
+            val notice = pickOpened(now, source, without)
+            dropPick(notice)
+            chosenSource = false
+            fellBack = false
+            return
+        }
         if (quietChoice && !fellBack) {
             chosenSource = false
             return
         }
-        val notices = listOfNotNull(missed?.let { PlaybackRecovery.missedNote(it, source.audioTag) }, qualityTold(source))
+        val notices = listOfNotNull(without, qualityTold(source))
         if (notices.isNotEmpty()) {
             chosenSource = false
             fellBack = false
@@ -3896,7 +4296,8 @@ open class ViewingActivity : Activity() {
             main.post {
                 if (ended || request != resolution) return@post
                 val position = saved?.getOrNull()
-                if (saved != null && position == null && replaying == null) return@post askPosition(body, source, done)
+                // A film in play knows where it is.
+                if (saved != null && position == null && replaying == null && picking == null) return@post askPosition(body, source, done)
                 position?.let {
                     if (replaying == null) media?.restore(it.getInt("position")) else followPosition(replaying, it.getInt("position"))
                     checkpoint = PlaybackCheckpoint(it, retries)
@@ -3971,6 +4372,8 @@ open class ViewingActivity : Activity() {
         // The Casa ended the session: she did not leave.
         if (revoked) stages.drop() else stages.left()
         race?.cancel()
+        picking?.trial?.cancel()
+        picking = null
         stopLanguageSearch()
         stopImproving()
         if (::loading.isInitialized) {
@@ -3995,7 +4398,10 @@ open class ViewingActivity : Activity() {
             monitoring?.close()
             monitoring = null
             ++resolution
-            if (::stage.isInitialized && !holdFrame()) stopSource()
+            if (::stage.isInitialized && !holdFrame()) {
+                stopSource()
+                report()
+            }
         }
         super.finish()
         if (isTelevision()) cutToPage()
@@ -4224,6 +4630,8 @@ open class ViewingActivity : Activity() {
         problem?.dismiss()
         incoming?.cancel()
         playerDownload?.close()
+        picking?.trial?.cancel()
+        picking = null
         flushAppearance()
         nextEpisode.clear()
         monitoring?.close()
@@ -4243,6 +4651,8 @@ open class ViewingActivity : Activity() {
 
 /** What a source has for the subtitle language of one viewing: the title's next play starts without it. */
 private val ASKED_KEYS = listOf("askedIn", "askedSubtitles")
+/** The file ready beside the film has this long to show its picture before the loading screen comes. */
+private const val SWAP_MS = 1_000L
 /** Film held ahead for the seek-bar thumbnails to use the network. */
 private const val THUMBNAILS_AHEAD_MS = 20_000L
 /** Files passed over for their language before one plays as it is. */

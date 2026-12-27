@@ -1,9 +1,11 @@
 // The bar of what the TV plays, on its remote (#3764): the drag of the
 // player's bar (`seek-drag.ts`), and one seek, when she lets go.
 import { useRef, useState } from 'react'
-import { Vibration, View, type GestureResponderEvent } from 'react-native'
+import { View, type GestureResponderEvent } from 'react-native'
+import { FinderDevice } from './device'
 import { barClock, seekDrag, seekText, type SeekDrag } from './seek-drag'
 import { Text } from './ui/text'
+import { useAskedPlace } from './use-asked-place'
 
 const STEP_MS = 10_000
 
@@ -44,7 +46,7 @@ function useBarDrag({ position, duration, seek }: Bar) {
       Math.hypot(pageX - now.pageX, pageY - now.pageY),
       now.rule,
     )
-    if (now.rule.back) Vibration.vibrate(12)
+    if (now.rule.back) FinderDevice.tick()
     const { dragging, near } = now.rule
     const held = dragging && near
     const to = held ? now.from : Math.round((x / width.current) * duration)
@@ -89,8 +91,9 @@ const percent = (part: number, whole: number) =>
 /** Where the title is, and the times under it. The screen reader moves it 10
  * seconds at a time. */
 export function RemoteBar(film: Bar) {
-  const { position, duration, seek } = film
-  const { drag, bar } = useBarDrag(film)
+  const { duration } = film
+  const { position, seek } = useAskedPlace(film)
+  const { drag, bar } = useBarDrag({ position, duration, seek })
   const at = percent(drag?.to ?? position, duration)
   const step = (by: number) =>
     seek(Math.min(duration, Math.max(0, position + by)))

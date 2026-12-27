@@ -121,7 +121,7 @@ function Listed({ page, opening, room, paged }: ListProps) {
   }
   return (
     <div className="flex w-full min-w-0 flex-col gap-group">
-      <Filters page={page} room={room} {...view} />
+      <Filters page={page} room={room} paged={paged} {...view} />
       {filtersOn(filters) > 0 ? (
         <Narrowed {...view} />
       ) : (
@@ -167,10 +167,11 @@ function Narrowed(view: ViewProps) {
 function Filters({
   page,
   room,
+  paged,
   gallery,
   filters,
   onFilters,
-}: Pick<ListProps, 'page' | 'room'> &
+}: Pick<ListProps, 'page' | 'room' | 'paged'> &
   Pick<ViewProps, 'gallery' | 'filters' | 'onFilters'>) {
   const within: OfTitle = { kind: 'similar', id: page.id }
   const hrefOf = (next: GallerySearch) =>
@@ -187,6 +188,7 @@ function Filters({
         within={within}
         opener={(open, band) => (
           <FilterRows
+            inSheet={!paged}
             search={
               <FiltersButton on={filtersOn(filters)} onOpen={() => open()} />
             }

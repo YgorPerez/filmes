@@ -64,12 +64,18 @@ function Departments({ sections }: { sections: readonly CrewSection[] }) {
   )
 }
 
+/** The height a row counts for until it is drawn once. */
+const FAR = { containIntrinsicHeight: 'auto 4.5rem' } as const
+
 /** A row, not drawn while it is far from the screen: a big film has
  * hundreds. */
 function Person({ person }: { person: CrewPerson }) {
   const { id, name, photo, jobs, jobParts } = person
   return (
-    <li className="flex items-center gap-4 border-b border-line py-2 [contain-intrinsic-height:auto_4.5rem] [content-visibility:auto]">
+    <li
+      className="flex items-center gap-4 border-b border-line py-2 [content-visibility:auto]"
+      style={FAR}
+    >
       <Face member={{ name, photo: photo ?? null }} />
       <span className="flex min-w-0 flex-col">
         {id ? (

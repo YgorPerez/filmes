@@ -80,12 +80,15 @@ class PlayerEvents {
         lateinit var listener: Player.Listener
         /** What the player says it holds, in place of what the simulated source gave it. */
         var held: Held? = null
+        /** Where it says the film is, in place of the simulated sound's clock, which may run a playing film to its end. */
+        var at: Long? = null
     }
     class Held(val aheadMs: Long, val loading: Boolean = true, val state: Int = Player.STATE_READY)
     @RealObject lateinit var real: ExoPlayer
     @Implementation fun addListener(value: Player.Listener) { listener = value }
     @Implementation fun getTotalBufferedDuration(): Long = held?.aheadMs ?: itself("getTotalBufferedDuration")
     @Implementation fun isLoading(): Boolean = held?.loading ?: itself("isLoading")
+    @Implementation fun getCurrentPosition(): Long = at ?: itself("getCurrentPosition")
     @Implementation fun getPlaybackState(): Int = held?.state ?: itself("getPlaybackState")
     private fun <T> itself(method: String): T =
         org.robolectric.shadow.api.Shadow.directlyOn(real, "androidx.media3.exoplayer.ExoPlayerImpl", method)

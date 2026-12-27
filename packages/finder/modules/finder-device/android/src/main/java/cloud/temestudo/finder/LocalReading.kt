@@ -16,8 +16,9 @@ internal class FileReading(
     private val url: String,
     private val needs: List<String>,
     private val worker: Executor,
-    /** Asked many times a second, from the reading's thread. */
-    private val onWifi: () -> Boolean,
+    /** Whether it may use the network: on Wi-Fi or a cable, with no other file on its way. Asked many times a second,
+     * from the reading's thread. */
+    private val free: () -> Boolean,
     private val send: (JSONObject) -> Unit,
     /** Told why the embedded text could not be read, from the reading's thread. */
     private val failed: (Throwable) -> Unit,
@@ -33,7 +34,7 @@ internal class FileReading(
         if ("speech" in needs) playback.speech = HeardSpeech(file.query)
         if ("embedded" !in needs) return
         worker.execute {
-            val embedded = runCatching { read(url, { stopped }, { playback.wantsMore || !onWifi() }) }
+            val embedded = runCatching { read(url, { stopped }, { playback.wantsMore || !free() }) }
                 .onFailure(failed).getOrNull() ?: return@execute
             if (stopped) return@execute
             val track = embedded.track?.let { JSONObject().put("language", it.language).put("vtt", it.vtt) }
