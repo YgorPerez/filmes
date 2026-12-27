@@ -44,6 +44,7 @@ export function watchPage(router: AnyRouter) {
           {
             ...waitingOf(...said, VERSION, page()),
             raw: rawOf((said[0] as PageFailure).error),
+            leaving,
           },
         ])
       if (leaving) return keep()
