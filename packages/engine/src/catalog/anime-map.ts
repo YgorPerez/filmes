@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { Context, Effect, Layer } from 'effect'
+import { Context, Effect, Layer, Schema } from 'effect'
 import {
   engineError,
   Environment,
@@ -9,7 +9,11 @@ import {
 } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
 import { field, jsonText, list } from '../sources/json.ts'
-import { failureKind, getJsonFile, Transport } from '../sources/Source.ts'
+import {
+  mapDownloadFailure,
+  getJsonFile,
+  Transport,
+} from '../sources/Source.ts'
 import { SqliteError } from '../sqlite/Sqlite.ts'
 
 // The anime id map (#4184): which entry of AniList, MyAnimeList, AniDB, Kitsu and Simkl is which Título, and which of
@@ -97,8 +101,13 @@ export const boundsOf = (range: string) => {
   const match = RANGE.exec(range)
   if (match === null) return undefined
   const first = Number(match[1])
+  if (!Number.isSafeInteger(first)) return undefined
   if (match[2] === undefined) return [first, first] as const
-  return [first, match[3] === undefined ? null : Number(match[3])] as const
+  if (match[3] === undefined) return [first, null] as const
+  const last = Number(match[3])
+  return Number.isSafeInteger(last) && last >= first
+    ? ([first, last] as const)
+    : undefined
 }
 
 const KEPT_TARGETS = new Set([
@@ -116,38 +125,74 @@ const isRangedSite = (site: string): site is RangedSite =>
 
 /** A descriptor of AniBridge: `tmdb_show:1429:s3`, `anidb:9541:R`. AniDB's specials and credits are left out. */
 const targetOf = (descriptor: string) => {
-  const [provider = '', id = '', scope] = descriptor.split(':')
-  if (!KEPT_TARGETS.has(provider) || (provider === 'anidb' && scope !== 'R'))
+  const [provider = '', id = '', scope, extra] = descriptor.split(':')
+  if (!KEPT_TARGETS.has(provider) || extra !== undefined) return undefined
+  if (
+    provider.startsWith('imdb_')
+      ? !/^tt\d+$/.test(id)
+      : !/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(Number(id))
+  )
     return undefined
-  const season = scope !== undefined && /^s\d+$/.test(scope)
-  return { provider, id, season: season ? Number(scope.slice(1)) : null }
+  if (provider.endsWith('_show')) {
+    if (!scope || !/^s\d+$/.test(scope)) return undefined
+    const season = Number(scope.slice(1))
+    return Number.isSafeInteger(season) ? { provider, id, season } : undefined
+  }
+  if (scope !== (provider === 'anidb' ? 'R' : undefined)) return undefined
+  return { provider, id, season: null }
 }
 
-const rangesOf = (targets: unknown) =>
-  Object.entries((targets ?? {}) as Record<string, unknown>).flatMap(
-    ([descriptor, spans]) => {
-      const target = targetOf(descriptor)
-      if (target === undefined) return []
-      return Object.entries((spans ?? {}) as Record<string, unknown>).flatMap(
-        ([from, to]): AnimeRange[] => {
-          const bounds = boundsOf(from)
-          return bounds === undefined || typeof to !== 'string'
-            ? []
-            : [{ ...target, first: bounds[0], last: bounds[1], to }]
-        },
-      )
-    },
+const isObject = Schema.is(Schema.Record(Schema.String, Schema.Unknown))
+const isSpans = Schema.is(Schema.Record(Schema.String, Schema.String))
+
+const isDestination = (to: string) => {
+  const [segments = '', ratio, extra] = to.split('|')
+  return (
+    extra === undefined &&
+    (ratio === undefined ||
+      (/^-?[1-9]\d*$/.test(ratio) && Number.isSafeInteger(Number(ratio)))) &&
+    segments.split(',').every((part) => boundsOf(part) !== undefined)
   )
+}
+
+const rangesOf = (targets: unknown) => {
+  if (!isObject(targets)) return []
+  return Object.entries(targets).flatMap(([descriptor, spans]) => {
+    const target = targetOf(descriptor)
+    if (target === undefined || !isSpans(spans)) return []
+    return Object.entries(spans).flatMap(([from, to]): AnimeRange[] => {
+      const bounds = boundsOf(from)
+      return bounds === undefined || !isDestination(to)
+        ? []
+        : [{ ...target, first: bounds[0], last: bounds[1], to }]
+    })
+  })
+}
+
+const isV3 = Schema.is(
+  Schema.Struct({
+    $meta: Schema.Struct({
+      schema_version: Schema.String.check(
+        Schema.isPattern(/^3\.\d+(?:\.\d+)?$/),
+      ),
+    }),
+  }),
+)
 
 /** What AniBridge says of each entry of the three sites, by `site:id`. */
 const readMappings = (mappings: unknown) => {
+  if (!isV3(mappings)) return undefined
   const ranges = new Map<string, ReadonlyArray<AnimeRange>>()
-  for (const [descriptor, targets] of Object.entries(mappings as object)) {
+  for (const [descriptor, targets] of Object.entries(mappings)) {
     const source = targetOf(descriptor)
-    if (source !== undefined && isRangedSite(source.provider))
-      ranges.set(`${source.provider}:${source.id}`, rangesOf(targets))
+    if (source === undefined || !isRangedSite(source.provider)) continue
+    const spans = rangesOf(targets)
+    if (spans.length > 0) ranges.set(`${source.provider}:${source.id}`, spans)
   }
-  return ranges
+  // A file with only links between anime sites provides no title or season.
+  for (const spans of ranges.values())
+    if (spans.some(({ provider }) => !isRangedSite(provider))) return ranges
+  return undefined
 }
 
 interface Draft {
@@ -175,16 +220,13 @@ export const isRegular = ({
 export const isFilm = ({ format }: Pick<Kept, 'format'>) =>
   format === FORMAT.film
 
-const idOf = (value: unknown) =>
-  typeof value === 'number' && Number.isSafeInteger(value) && value > 0
-    ? value
-    : undefined
+const isId = Schema.is(Schema.Int.check(Schema.isGreaterThan(0)))
 
 const draftOf = (row: unknown): Draft => {
   const ids: Draft['ids'] = {}
   for (const site of ANIME_SITES) {
-    const id = idOf(field(row, `${site}_id`))
-    if (id !== undefined) ids[site] = id
+    const id = field(row, `${site}_id`)
+    if (isId(id)) ids[site] = id
   }
   return {
     format: jsonText(field(row, 'type')) || null,
@@ -195,7 +237,27 @@ const draftOf = (row: unknown): Draft => {
   }
 }
 
-type Ranges = ReturnType<typeof readMappings>
+type Ranges = NonNullable<ReturnType<typeof readMappings>>
+
+const isList = Schema.is(
+  Schema.NonEmptyArray(Schema.Record(Schema.String, Schema.Unknown)),
+)
+
+const readList = (body: unknown, ranges: Ranges) => {
+  if (!isList(body)) return undefined
+  const drafts = body
+    .map(draftOf)
+    .filter(({ ids }) => Object.keys(ids).length > 0)
+  // Fribb can supply just the ids when AniBridge already maps that entry.
+  return drafts.some(
+    ({ ids, titles }) =>
+      titles.length > 0 ||
+      (Object.keys(ids).length > 1 &&
+        RANGED_SITES.some((site) => ranges.has(`${site}:${ids[site]}`))),
+  )
+    ? drafts
+    : undefined
+}
 
 /** The entries of `site` AniBridge says are the one of `key`. */
 const linked = (ranges: Ranges, key: string, site: RangedSite) => [
@@ -208,7 +270,7 @@ const linked = (ranges: Ranges, key: string, site: RangedSite) => [
 
 /** Fribb's entries, without a MAL id that AniBridge gives to another AniList entry, then the ones only AniBridge has,
  * each joined to the entry of the other sites it is linked to when that one lacks its site. */
-const joinIds = (rows: ReadonlyArray<unknown>, ranges: Ranges) => {
+const joinIds = (rows: ReadonlyArray<Draft>, ranges: Ranges) => {
   const byId = new Map<string, Draft>()
   const drafts: Draft[] = []
   const add = (draft: Draft) => {
@@ -217,8 +279,7 @@ const joinIds = (rows: ReadonlyArray<unknown>, ranges: Ranges) => {
       if (draft.ids[site] !== undefined)
         byId.set(`${site}:${draft.ids[site]}`, draft)
   }
-  for (const row of rows) {
-    const draft = draftOf(row)
+  for (const draft of rows) {
     const { anilist, mal } = draft.ids
     const known =
       anilist === undefined ? [] : linked(ranges, `anilist:${anilist}`, 'mal')
@@ -319,11 +380,7 @@ const knownSeasons = (entries: ReadonlyArray<Kept>) => {
   return seasons
 }
 
-const joinMap = (
-  mappings: unknown,
-  rows: ReadonlyArray<unknown>,
-): JoinedMap => {
-  const known = readMappings(mappings)
+const joinMap = (known: Ranges, rows: ReadonlyArray<Draft>): JoinedMap => {
   const entries = joinIds(rows, known).map((draft): Kept => {
     const ranges: Partial<Record<RangedSite, ReadonlyArray<AnimeRange>>> = {}
     for (const site of RANGED_SITES) {
@@ -571,10 +628,9 @@ const missing = (file: string, why: string) =>
     ),
   )
 
-/** The file's JSON, or why there is none, when `whole` takes it. */
 const download = <A>(
   file: keyof typeof FILES,
-  whole: (body: unknown) => body is A,
+  read: (body: unknown) => A | undefined,
 ) =>
   Effect.gen(function* () {
     const transport = yield* Transport
@@ -583,21 +639,14 @@ const download = <A>(
       file,
       getJsonFile(FILES[file]),
     )
-    if (whole(body)) return body
+    const parsed = read(body)
+    if (parsed !== undefined) return parsed
     return yield* missing(file, body === null ? 'HTTP 404' : 'outro formato')
   }).pipe(
     Effect.catchTag('SourceFailure', (failure) =>
-      missing(file, failureKind(failure)),
+      missing(file, mapDownloadFailure(failure)),
     ),
   )
-
-/** The third version of AniBridge's format; another may mean something else. */
-const isMappings = (body: unknown): body is object =>
-  jsonText(field(field(body, '$meta'), 'schema_version')).startsWith('3.') &&
-  Object.keys(body as object).length > 1
-
-const isAnimeList = (body: unknown): body is ReadonlyArray<unknown> =>
-  Array.isArray(body) && body.length > 0
 
 /** Makes the map of the day from the two files, unless it is already there. When one of them fails, the map stays as it
  * was and the error says which and why. */
@@ -611,8 +660,10 @@ export const updateAnimeMap: Effect.Effect<
   const kept = yield* store.state
   if (kept?.current === true && kept.fetchedOn === today)
     return { fetchedOn: today, entries: kept.entries, updated: false }
-  const mappings = yield* download('mappings', isMappings)
-  const rows = yield* download('anime-lists', isAnimeList)
+  const mappings = yield* download('mappings', readMappings)
+  const rows = yield* download('anime-lists', (body) =>
+    readList(body, mappings),
+  )
   // Each step holds the process for a moment: the requests go in between.
   yield* Effect.yieldNow
   const map = joinMap(mappings, rows)

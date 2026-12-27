@@ -335,6 +335,19 @@ export const failureKind = ({ reason }: SourceFailure) =>
     reason,
   )?.[0] ?? 'failed'
 
+// The daily anime map needs no service-specific suffix after an HTTP
+// status. Only known connection codes may come from a longer message.
+export const mapDownloadFailure = (failure: SourceFailure) => {
+  const status = /^HTTP [1-5]\d{2}\b/.exec(failure.reason)
+  if (status) return status[0]
+  const kind = failureKind(failure)
+  return connectionCodes.has(kind) ||
+    kind === 'timed out' ||
+    kind === 'resposta não é JSON'
+    ? kind
+    : 'failed'
+}
+
 /** Logs why a request to a connected service failed: which one, at what, and
  * the kind of the failure, never a title nor a token. */
 export const logServiceFailure = (

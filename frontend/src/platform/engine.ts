@@ -272,11 +272,12 @@ async function updateSkipsWeekly() {
 async function updateAnimeDaily(log: (line: string) => void) {
   const outcome = await appEngine().run(updateAnimeMap)
   const failed = outcome.exitCode !== 0
-  if (failed)
-    log(
-      `engine: anime map: ${outcome.output.error.code}: ${outcome.output.error.message}`,
-    )
-  else if (outcome.output.updated)
+  if (failed) {
+    const { code, message } = outcome.output.error
+    // Only the map download formats its own message from safe categories.
+    const detail = code === 'source_unavailable' ? `: ${message}` : ''
+    log(`engine: anime map: ${code}${detail}`)
+  } else if (outcome.output.updated)
     log(`engine: anime map: ${outcome.output.entries} entries`)
   await warmStep(
     () => appEngine().run(updateAnimeFacts),

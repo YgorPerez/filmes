@@ -282,6 +282,79 @@ test('a failed download keeps the last map and says why', async () => {
   })
 })
 
+test.each([
+  ['HTTP 502 private', 'HTTP 502'],
+  ['download failed with EXPOSED_SECRET', 'failed'],
+  ['connect ECONNRESET private', 'ECONNRESET'],
+])(
+  'the scheduled failure message reports only %s as %s',
+  async (motivo, kind) => {
+    const { recordings, update } = useAnime()
+    recordFailure(recordings, 'anime', 'mappings', { motivo })
+    expect(await update()).toMatchObject({
+      exitCode: 1,
+      output: {
+        error: {
+          code: 'source_unavailable',
+          message: `mapa de anime: mappings não veio (${kind})`,
+        },
+      },
+    })
+  },
+)
+
+const meta = { $meta: { schema_version: '3.0.3' } }
+
+test.each([
+  ['anime-lists', [{}]],
+  ['anime-lists', [null]],
+  ['anime-lists', [{ mal_id: 199 }]],
+  ['mappings', { ...meta, 'mal:199': {} }],
+  ['mappings', { ...meta, 'mal:199': { 'anilist:199': { 1: '1' } } }],
+  [
+    'mappings',
+    { ...meta, 'mal:199': { 'imdb_movie:tt0245429': { '2-1': '1' } } },
+  ],
+  ['anime-lists', [{ mal_id: -1, imdb_id: ['tt0245429'] }]],
+  ['anime-lists', [{ kitsu_id: 176, imdb_id: ['private'] }]],
+  ['mappings', { ...meta, unknown: 'private' }],
+  [
+    'mappings',
+    { ...meta, 'mal:199': { 'imdb_movie:tt0245429': { 1: 'private' } } },
+  ],
+  ['mappings', { ...meta, 'mal:bad': { 'anilist:199': { 1: '1' } } }],
+] as const)(
+  'unusable %s case %# keeps the previous map and allows a retry',
+  async (file, body) => {
+    const { add, update, resolve, recordings } = useAnime()
+    add(TITAN, TITAN_SEASONS)
+    await update()
+    const tomorrow = { FILMES_HOJE: '2026-11-21' }
+    const path = join(recordings, `anime/${file}.json`)
+    const whole = readFileSync(path)
+    writeFileSync(path, JSON.stringify(body))
+    expect(await update(tomorrow)).toMatchObject({
+      exitCode: 1,
+      output: {
+        error: {
+          code: 'source_unavailable',
+          message: `mapa de anime: ${file} não veio (outro formato)`,
+        },
+      },
+    })
+    expect(await update()).toMatchObject({
+      output: { fetchedOn: '2026-11-20', updated: false },
+    })
+    expect(await resolve({ site: 'mal', id: 48583, episode: 12 })).toEqual(
+      at(TITAN, 4, 28),
+    )
+    writeFileSync(path, whole)
+    expect(await update(tomorrow)).toMatchObject({
+      output: { updated: true, fetchedOn: '2026-11-21' },
+    })
+  },
+)
+
 test('the credits name both sources and their licences', () => {
   const notice = (source: string) =>
     CREDITS.find((credit) => credit.source === source)?.notice
