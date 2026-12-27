@@ -1035,3 +1035,55 @@ test('the Finder title offers external music only for songs with a service link'
   })
   expect(page.about.animeThemes?.[1]?.song).toBeNull()
 })
+
+test('the app keeps anime credits and hides a tag marked as a spoiler in any part', async () => {
+  const { engine } = await pairedDevice(useFixture())
+  const page = await engine.run(filmPage({ id: 'tt9271301' }))
+  if (page.exitCode !== 0) throw new Error('no page')
+  const credit = {
+    id: 'Q701',
+    name: 'Yuki Mar',
+    source: 'Wikidata',
+    date: '2026-11-20',
+    factId: 'voice',
+  }
+  const tag = { tag: 'shapeshifting', label: 'metamorfose', rank: 78 }
+  const { about } = await titlePageOf(
+    engine,
+    {
+      ...page.output,
+      animeFacts: {
+        sourceWorks: [
+          {
+            ...credit,
+            id: 'Q204',
+            name: 'Luz',
+            kind: 'manga',
+            authors: ['Aya Mori'],
+          },
+        ],
+        studios: [{ ...credit, id: 'Q99', name: 'Lantern' }],
+        demographics: [{ ...credit, id: 'seinen', name: 'Seinen' }],
+        voices: [{ ...credit, characters: ['Ki', 'Lua'], credits: [] }],
+      },
+      aniList: [true, false].map((spoiler, id) => ({
+        id,
+        fetchedOn: '2026-11-20',
+        score: 86,
+        tags: [{ ...tag, spoiler }],
+      })),
+    },
+    { friends: false, log: () => {} },
+  )
+  expect(about.sourceWorks).toEqual(['Do mangá Luz, de Aya Mori'])
+  expect(about.ficha).toContainEqual(
+    expect.objectContaining({ value: 'Lantern' }),
+  )
+  expect(about.ficha?.at(-1)).toEqual({ label: 'Público', value: 'Seinen' })
+  expect(about.voices).toEqual([
+    { id: 'Q701', name: 'Yuki Mar', character: 'Ki, Lua' },
+  ])
+  expect(about.animeTags).toEqual([
+    { tag: 'shapeshifting', label: 'metamorfose', spoiler: true },
+  ])
+})

@@ -22,6 +22,7 @@ import type { CardMarks } from './card-marks'
 import { cn } from './cn'
 import { Linking, ScrollView, Text, View } from 'react-native'
 import { listRead } from './app-openings'
+import type { Filters } from './discovery'
 import type { Facet } from './facet-page.ts'
 import { FichaNames } from './ficha-names'
 import { PartNotOpened } from './not-opened'
@@ -57,6 +58,7 @@ import type { TitleRow } from './title-rows'
 import {
   TITLE_PAGE,
   themeLinks,
+  themeFilters,
   type AnimeTheme,
   titleTabs,
   firstNames,
@@ -161,8 +163,8 @@ export function TitleSections({
   askSimilar: () => void
   /** Opens a page of the site the app has none for: a person's. */
   openWeb: (path: string) => void
-  /** Opens Explorar with the tag of a theme of its Parecidos (#3842). */
-  explore: (tags: readonly string[]) => void
+  /** Opens a voice actor’s titles, an anime tag or a theme of Parecidos. */
+  explore: (filters: Filters, actor?: string) => void
   /** Its Parecidos past the first ones (#3841). */
   similarList: SimilarList
 }) {
@@ -294,6 +296,7 @@ export function TitleSections({
             television={television}
             open={open}
             openFacet={openFacet}
+            explore={explore}
             unfolded={unfolded}
             openWeb={openWeb}
             reads={{ client, person, film }}
@@ -311,7 +314,7 @@ export function TitleSections({
             kind={page?.anime ? 'anime' : show ? 'show' : 'film'}
             television={television}
             ask={askSimilar}
-            explore={explore}
+            explore={(tags) => explore(themeFilters(tags))}
             open={open}
           />
         )
@@ -387,6 +390,7 @@ function AboutPart({
   television,
   open,
   openFacet,
+  explore,
   unfolded,
   openWeb,
   reads,
@@ -397,6 +401,7 @@ function AboutPart({
   open: (card: TitleCard) => void
   openFacet?: (facet: Facet, name: string) => void
   unfolded: Unfolded
+  explore: (filters: Filters, actor?: string) => void
   openWeb: (path: string) => void
   /** What reads the closed lists: the crew, the dates and the names in other
    * countries, and the videos. */
@@ -456,6 +461,7 @@ function AboutPart({
             television={television}
             unfolded={unfolded}
             open={openFacet}
+            explore={explore}
           >
             {!television && page.about.fullCrew && (
               <FullCrew {...reads} openWeb={openWeb} />
@@ -852,19 +858,35 @@ function Ficha({
   television,
   unfolded,
   open,
+  explore,
   children,
 }: SectionProps & {
   unfolded: Unfolded
   open?: (facet: Facet, name: string) => void
+  explore?: (filters: Filters, actor?: string) => void
   /** Under its rows: the way to the whole crew. */
   children?: ReactNode
 }) {
-  const rows = page.about.ficha
-  if (!rows) return null
+  const { ficha: rows, sourceWorks, voices, animeTags } = page.about
+  if (!rows && !sourceWorks && !voices && !animeTags) return null
+  const spoilers = unfolded.has('animeTags')
+  const tags = (spoiler: boolean) =>
+    animeTags
+      ?.filter((t) => t.spoiler === spoiler)
+      .map(({ tag, label }) => (
+        <Choice key={tag} quiet onPress={() => explore?.({ 'tag-anime': tag })}>
+          <Text className={link}>{label}</Text>
+        </Choice>
+      ))
   return (
     <Section title={TITLE_PAGE.ficha}>
+      {sourceWorks?.map((work) => (
+        <ReadingRow key={work} television={television}>
+          <Text className={text}>{work}</Text>
+        </ReadingRow>
+      ))}
       <View>
-        {rows.map((row) => (
+        {rows?.map((row) => (
           <FichaLine
             key={row.label}
             row={row}
@@ -875,7 +897,48 @@ function Ficha({
           />
         ))}
       </View>
+      {voices && explore && (
+        <View className="flex-row gap-4 border-b border-line">
+          <Text className="w-28 pt-3.5 text-caption text-fg-2">Vozes</Text>
+          <View className="min-w-0 flex-1 items-start">
+            {voices.map(({ id, name, character }) => {
+              const suffix = character ? ' · ' + character : ''
+              return (
+                <Choice
+                  key={id}
+                  quiet
+                  accessibilityLabel={name + suffix}
+                  onPress={() => explore({ com: id, ordem: 'ano' }, name)}
+                >
+                  <Text className={link}>
+                    {name}
+                    <Text className={quiet}>{suffix}</Text>
+                  </Text>
+                </Choice>
+              )
+            })}
+          </View>
+        </View>
+      )}
       {children}
+      {animeTags && explore && (
+        <View className="items-start pt-3">
+          <Text className={small}>Tags do AniList</Text>
+          <View className="flex-row flex-wrap gap-x-3">{tags(false)}</View>
+          {animeTags.some((tag) => tag.spoiler) && (
+            <Choice
+              quiet
+              expanded={spoilers}
+              onPress={() => unfolded.turn('animeTags')}
+            >
+              <Text className={link}>Tags com spoilers</Text>
+            </Choice>
+          )}
+          {spoilers && (
+            <View className="flex-row flex-wrap gap-x-3">{tags(true)}</View>
+          )}
+        </View>
+      )}
     </Section>
   )
 }

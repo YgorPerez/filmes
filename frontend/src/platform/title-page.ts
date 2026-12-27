@@ -34,6 +34,7 @@ import { brazilLine } from '@filmes/finder/release-dates'
 import { titlesElsewhere } from './other-titles'
 import { ownSourceText } from '#/ui/account-labels'
 import {
+  animeFicha,
   CREW_ROLES,
   FILM_DETAILS,
   foreignRating,
@@ -306,11 +307,26 @@ async function relatedOf(
 }
 
 /** The Catálogo's part of the page, the same for anyone who looks. */
-export function catalogDetails(details: FilmDetails) {
+export function catalogDetails(
+  details: FilmDetails,
+  anime?: Pick<FilmPage, 'animeFacts' | 'aniList'>,
+) {
+  const { studios, sourceWorks, animeTags } = animeFicha(details, anime)
+  const facts = anime?.animeFacts
   return present({
     ageRating: ageRatingOf(details),
     backdrop: details.backdrop,
-    ficha: fichaOf(details),
+    sourceWorks,
+    animeTags,
+    voices: facts?.voices.map(({ id, name, characters }) => ({
+      id,
+      name,
+      character: characters.join(', '),
+    })),
+    ficha: [
+      ...fichaOf({ ...details, studios }),
+      ...row(['Público', 'Público'], facts?.demographics ?? []),
+    ],
     cast: details.cast.map((member) =>
       present({
         id: member.id,
@@ -384,7 +400,7 @@ async function aboutOf(
   return {
     imdbUrl: page.imdbUrl,
     ...present({
-      ...catalogDetails(details),
+      ...catalogDetails(details, page),
       originalLanguages: details.originalLanguages,
       votes: page.votes > 0 ? FILM_PAGE.votes(page.votesText) : null,
       trailer: page.trailer,
