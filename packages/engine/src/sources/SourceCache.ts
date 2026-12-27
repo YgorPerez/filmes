@@ -234,7 +234,9 @@ const readManyFrom =
 type Indexer<A> = (entries: Iterable<readonly [string, unknown]>) => A
 function* freshEntries(db: DatabaseSync, source: string, today: string) {
   const query = db.prepare(
-    'SELECT chave, corpo FROM respostas WHERE fonte = ? AND expira_em > ?',
+    // The last archive to report a moved broadcast wins, including same-day writes.
+    'SELECT chave, corpo FROM respostas WHERE fonte = ? AND expira_em > ?' +
+      (source === 'simkl-calendar' ? ' ORDER BY obtido_em, rowid' : ''),
   )
   for (const row of query.iterate(source, today)) {
     yield [
@@ -247,6 +249,8 @@ function* freshEntries(db: DatabaseSync, source: string, today: string) {
 export class SourceCache extends Context.Service<
   SourceCache,
   {
+    /** Successful schedule writes in this engine, for cached completion reads. */
+    readonly airingRevision: () => number
     /** Compact catalogue indexes, invalidated when the source changes. */
     readonly index: <A>(
       source: string,
@@ -332,7 +336,9 @@ export class SourceCache extends Context.Service<
           { day: string; build: Indexer<unknown>; index: unknown }
         >()
         let cleaned: string | undefined
+        let revision = 0
         return SourceCache.of({
+          airingRevision: () => revision,
           index: <A>(source: string, today: string, build: Indexer<A>) =>
             Effect.flatMap(openExisting, (opened) =>
               Effect.try({
@@ -371,6 +377,11 @@ export class SourceCache extends Context.Service<
                     { source, key, body, today },
                     validityDays,
                   )
+                  if (
+                    source === 'simkl-calendar' ||
+                    (source === 'tmdb' && key.startsWith('temporadas-tv-'))
+                  )
+                    revision++
                   memory.set(source, key, entry)
                   return { body: entry.body, fetchedOn: entry.fetchedOn }
                 },

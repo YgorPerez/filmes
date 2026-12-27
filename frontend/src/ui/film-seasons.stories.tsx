@@ -358,3 +358,26 @@ export const WithoutParts: Story = {
     await expect(canvas.queryByRole('button', PARTS)).toBeNull()
   },
 }
+
+export const CaughtUp: Story = {
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText('Você está em dia até T2E3.')).toBeVisible()
+    await expect(canvas.queryByText(/Você terminou a série/)).toBeNull()
+  },
+  args: {
+    page: {
+      ...SHOW_PAGE,
+      viewer: {
+        ...SHOW_PAGE.viewer!,
+        progress: {
+          watched: SHOW_PAGE.seasons.flatMap((s) =>
+            s.episodes.map((e) => e.episode),
+          ),
+          last: 'T2E3',
+          next: null,
+          caughtUp: true,
+        },
+      },
+    },
+  },
+}

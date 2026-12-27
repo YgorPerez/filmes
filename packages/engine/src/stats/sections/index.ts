@@ -1,3 +1,4 @@
+import { stillAiring } from '../../catalog/episode-calendar.ts'
 import { Effect } from 'effect'
 import type { Connection, SqliteError, Row } from '../../sqlite/Sqlite.ts'
 import { num, numOrNull, text, textOrNull } from '../../sqlite/row.ts'
@@ -1133,7 +1134,7 @@ export const finishedOn = (
   shows: ReadonlyArray<string>,
   mine: ReadonlyArray<Episode>,
 ) =>
-  Effect.map(
+  Effect.flatMap(
     Effect.forEach(shows, (show) =>
       Effect.map(orderedEpisodes(db, show), (episodes) => {
         const last = episodes.at(-1)
@@ -1143,7 +1144,13 @@ export const finishedOn = (
         return seen === undefined ? [] : [{ show, seen }]
       }),
     ),
-    (found) => found.flat(),
+    (found) => {
+      const candidates = found.flat()
+      return Effect.map(
+        stillAiring(candidates.map(({ show }) => show)),
+        (active) => candidates.filter(({ show }) => !active.has(show)),
+      )
+    },
   )
 
 /** Her episodes and shows of the period, kept to the set's Lista. */
@@ -1225,11 +1232,7 @@ export const noShows = (set: FilmSet): StatsShows => ({
   genres: { mostWatched: [], highestRated: [] },
 })
 
-export const shows = (
-  db: Connection,
-  set: FilmSet,
-  tuning: RankingTuning,
-): Effect.Effect<StatsShows, SqliteError> =>
+export const shows = (db: Connection, set: FilmSet, tuning: RankingTuning) =>
   Effect.gen(function* () {
     const { all, episodes, ids } = yield* herShows(db, set)
     const showSet = { ...set, films: ids.toSorted(), repeats: [] }

@@ -1,4 +1,5 @@
 import { Effect } from 'effect'
+import { SourceCache } from '../sources/SourceCache.ts'
 import { Run } from '../runtime/Run.ts'
 import { numOrNull, text } from '../sqlite/row.ts'
 import { Sqlite, type Connection } from '../sqlite/Sqlite.ts'
@@ -123,6 +124,19 @@ const readSeason = Effect.fnUntraced(function* (
   // The kind alone.
   if (failure) yield* Effect.logWarning(`season details: ${failure}`)
   else {
+    // Keep the whole aligned season, independent of the page the reader opens.
+    const dates = episodes.flatMap(({ episode, number }) => {
+      const date = details?.get(number)?.airDate
+      return date ? [{ show, season, episode, number, date }] : []
+    })
+    if (details?.size)
+      yield* (yield* SourceCache).write(
+        'episode-dates',
+        show + ':' + season,
+        dates,
+        (yield* Run).today,
+        3650,
+      )
     const kept = new Map(episodes.map((e) => [e.episode, e.name]))
     const changed = names.filter(([id, name]) => kept.get(id) !== name)
     if (changed.length > 0) yield* store(changed)

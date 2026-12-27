@@ -32,6 +32,7 @@ describe('server', () => {
           'search_catalog',
           'content_notes',
           'releases',
+          'episode_calendar',
           'shelves',
           'tip',
           'film_details',

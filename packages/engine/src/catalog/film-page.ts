@@ -1,3 +1,4 @@
+import { cachedWithAiring, stillAiring } from './episode-calendar.ts'
 import { animeScoresOf, type AnimeScore } from './anime-scores.ts'
 import { watchOrderOf, type WatchStep } from './watch-order.ts'
 import type { SourceCache } from '../sources/SourceCache.ts'
@@ -478,6 +479,7 @@ export interface ShowSeason {
 
 /** The viewer's place in a show. */
 export interface ShowPageProgress {
+  readonly caughtUp?: boolean
   /** The episodes she watched, in watching order. */
   readonly skipFiller?: boolean
   readonly watched: ReadonlyArray<string>
@@ -542,14 +544,17 @@ const showPageProgress = (db: Connection, person: string, id: string) =>
           id,
         )
       : undefined
+    const next =
+      episodes.find((e, i) => followsEpisode(e, i, at, skipFiller)) ?? null
+    const caughtUp = at >= 0 && !next && (yield* stillAiring([id])).has(id)
     return {
+      ...(caughtUp && { caughtUp }),
       watched: episodes
         .filter((e) => seen.has(e.episode))
         .map((e) => e.episode),
       last: episodes[at]?.code ?? null,
       ...(skipFiller !== undefined && { skipFiller }),
-      next:
-        episodes.find((e, i) => followsEpisode(e, i, at, skipFiller)) ?? null,
+      next,
     }
   })
 
@@ -1377,7 +1382,7 @@ const catalogPage = (
  * change (#890). Fails as `computeFilmPage`; a page that warned (no TMDB
  * key, a source down) is never kept. */
 export const filmPage = (request: FilmPageRequest): PageEffect<FilmPage> =>
-  cachedRead(
+  cachedWithAiring(
     'filmPage',
     request,
     {
