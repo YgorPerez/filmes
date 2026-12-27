@@ -6,26 +6,10 @@
 // overwrites what was saved. The Android player follows the same table, held
 // equal by playback-recovery-golden.json (PlaybackRecoveryTest.kt).
 
-import { languageBase, languageName } from './subtitles.ts'
+import { languageName } from './subtitles.ts'
 
 /** Start preparing one alternative alongside a silent conversion (#3242, #4487). */
 export const CONVERSION_MS = 2000
-
-export const speaks = (audio: readonly string[] | undefined, wanted: string) =>
-  Boolean(audio?.some((tag) => languageBase(tag) === languageBase(wanted)))
-
-/** Whether `file` may play in place of `first` without passing in front of the
- * language order: hers when `first` has it, else hers or `first`'s own. */
-export function keepsLanguage(
-  file: readonly string[] | undefined,
-  first: readonly string[] | undefined,
-  wanted: string | undefined,
-) {
-  if (wanted && speaks(file, wanted)) return true
-  if (wanted && speaks(first, wanted)) return false
-  if (!first?.length) return !file?.length
-  return first.some((tag) => speaks(file, tag))
-}
 
 const origin =
   /^(add|info|select|link)\/(rejected|malformed|timeout|transport|local)$/

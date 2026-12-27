@@ -4,7 +4,7 @@ import { castTv, type CastReceiver } from './cast'
 import { followKeys } from './keys'
 import { liveLink } from './live-link'
 import { pairing } from './pairing'
-import { VideoPlayer } from './player'
+import { videoPlayer } from './player'
 import { dressLine, screens, type Screens } from './screens'
 import { type Casa, tvSite } from './site'
 import { Stage } from './stage'
@@ -19,15 +19,12 @@ const site = tvSite()
 
 /** The picture and the subtitles, behind everything the page writes. */
 function picture() {
-  const video = document.createElement('video')
-  video.preload = 'auto'
-  const line = document.createElement('span')
+  const media = videoPlayer()
   const cues = document.createElement('div')
   cues.className = 'cues'
-  cues.append(line)
-  document.body.insertBefore(cues, document.body.firstChild)
-  document.body.insertBefore(video, cues)
-  return { video, line, player: new VideoPlayer(video, line) }
+  cues.append(media.line)
+  document.body.prepend(media.video, cues)
+  return media
 }
 
 /** The site's word on the Casa, however long the connection takes. */

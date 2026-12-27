@@ -57,11 +57,8 @@ const IDLE_MS = 5 * 60_000
 /** A place that does not get through does not hold the next title longer. */
 const LAST_PLACE_MS = 5000
 
-const WORDS = {
-  unauthorized:
-    'A transmissão terminou. No Finder, transmita o título de novo.',
-  unknown: 'A transmissão terminou. No Finder, transmita o título de novo.',
-}
+const ENDED = 'A transmissão terminou. No Finder, transmita o título de novo.'
+const WORDS = { unauthorized: ENDED, unknown: ENDED }
 
 type Sent = TvTitle & { code?: string; named?: Named }
 type Show = {
