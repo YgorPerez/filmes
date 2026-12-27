@@ -152,9 +152,9 @@ function CardBadge({
       <Badge
         // Amber is what the app thinks (The Two Lights Rule).
         variant={badge.kind === 'group' ? 'mark' : 'secondary'}
-        className="self-start rounded-xs px-1.5"
+        className="max-w-full self-start rounded-xs px-1.5"
       >
-        <Text maxFontSizeMultiplier={1.2} numberOfLines={1}>
+        <Text maxFontSizeMultiplier={1.2} numberOfLines={2}>
           {badge.text}
         </Text>
       </Badge>

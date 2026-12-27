@@ -383,9 +383,14 @@ const badged = (
     if (seals.length !== 1) throw new Error(seals.length + ' badges')
     if (seals[0]!.textContent !== badge.text)
       throw new Error('The badge says ' + seals[0]!.textContent)
-    const seal = seals[0]!.getBoundingClientRect()
+    const seal = seals[0]!.firstElementChild!.getBoundingClientRect()
     if (seal.top < picture.top || seal.right > picture.right)
       throw new Error('The badge leaves the card')
+    if (!film.backdrop && 'backdrop' in film) {
+      const poster = card.querySelector('[data-testid="wide-picture"]')!
+      if (seal.right > poster.getBoundingClientRect().left)
+        throw new Error('The badge is over the poster')
+    }
     for (const text of card.querySelectorAll('[role="presentation"]'))
       if (text.getBoundingClientRect().top < seal.bottom)
         throw new Error('The badge is over the title')
