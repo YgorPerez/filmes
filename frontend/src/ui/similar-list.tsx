@@ -24,6 +24,7 @@ import { titlePath } from '#/content/paths'
 import type { GalleryView } from '#/platform/people'
 import { Button } from './ds/button'
 import { EmptyState } from './ds/notice'
+import { useInSight } from './ds/near-end'
 import { LoadMore } from './ds/virtual-grid'
 import { FilterRows, FiltersButton } from './explore-header'
 import type { MorePages } from './feed'
@@ -301,16 +302,6 @@ function Foot({
 
 /** Reads on when it nears the screen: another one after each page, which may
  * leave it in sight. */
-function End({ reach }: { reach: () => void }) {
-  const end = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!end.current) return
-    const near = new IntersectionObserver(
-      ([entry]) => entry?.isIntersecting && reach(),
-      { rootMargin: `0px 0px ${AHEAD}` },
-    )
-    near.observe(end.current)
-    return () => near.disconnect()
-  }, [reach])
-  return <div ref={end} />
-}
+const End = ({ reach }: { reach: () => void }) => (
+  <div ref={useInSight(reach, AHEAD)} />
+)
