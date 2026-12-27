@@ -1,14 +1,9 @@
-import {
-  useLoaderData,
-  useNavigate,
-  useRouteContext,
-} from '@tanstack/react-router'
+import { useLoaderData, useNavigate } from '@tanstack/react-router'
 import {
   keepRate,
   releasesOf,
   type ReleasesHighlight,
 } from '#/content/explore-search'
-import { cardSends } from './gallery-query'
 import { useState, type ComponentProps, lazy } from 'react'
 import { TextField } from './ds/field'
 import { FilmIdentity, Shelf, type Film } from '@filmes/finder/screens'
@@ -953,16 +948,21 @@ export function ProfileShelf({
 }
 
 /** The Lançamentos under Explorar's header (#2715). */
-export function ReleasesRoute({ search }: { search: ReleasesHighlight }) {
+export function ReleasesRoute({
+  search,
+  sends,
+}: {
+  search: ReleasesHighlight
+  sends?: CardSends
+}) {
   const { releases, arrivals } = useLoaderData({ from: '/explorar' })
-  const person = useRouteContext({ from: '/explorar' }).owner?.person
   const navigate = useNavigate({ from: '/explorar' })
   // A title is there once, as a premiere or as a season.
   const itemOf = (id: string) =>
     releases?.items.find((item) => item.filmId === id)
   return (
     <FilmSheetHost
-      sends={person ? cardSends(person) : undefined}
+      sends={sends}
       kind={(id) => releaseTitleKind(itemOf(id)?.kind ?? 'film')}
       season={(id) => itemOf(id)?.season}
     >

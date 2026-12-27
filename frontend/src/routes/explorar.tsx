@@ -291,7 +291,10 @@ function ExploreRoute() {
           {'destaque' in search ? (
             <Suspense fallback={<PageSkeleton shape="grid" />}>
               {search.destaque === 'lancamentos' ? (
-                <ReleasesRoute search={search} />
+                <ReleasesRoute
+                  search={search}
+                  sends={owner ? cardSends(owner.person) : undefined}
+                />
               ) : (
                 <ArrivalsRoute />
               )}
@@ -388,8 +391,48 @@ function CatalogRoute({ search: address }: { search: RatingModeSearch }) {
     select: ({ resolvedLocation }) => resolvedLocation?.state.searchFilm,
   })
   const { arrivals } = Route.useLoaderData()
-  const navigate = useNavigate({ from: Route.fullPath })
   const person = owner?.person
+  const { handleSearch, handleOpenFilm } = useCatalogNavigation(
+    address,
+    search,
+    person,
+  )
+  const sessions =
+    useQuery({ ...nominationSessionsQuery(), enabled: !visitor }).data ?? []
+  const { list, failed } = useKeptListPages(galleryQuery(search, person))
+  if (list === null)
+    return failed ? <LoadFailed /> : <PageSkeleton shape="grid" />
+  return (
+    <GalleryScreen
+      sheet={
+        search.q
+          ? {
+              film,
+              onOpen: handleOpenFilm,
+              onClose: () => router.history.back(),
+            }
+          : undefined
+      }
+      gallery={galleryViewOf(list.pages)}
+      more={list}
+      pending={list.pending}
+      search={search}
+      onSearch={handleSearch}
+      arrivals={arrivals}
+      sessions={sessions}
+      sendNominate={postNominate}
+      sends={owner ? cardSends(owner.person) : undefined}
+    />
+  )
+}
+
+/** Restore the saved filters on entry and keep them when opening a title. */
+function useCatalogNavigation(
+  address: RatingModeSearch,
+  search: GallerySearch,
+  person: string | undefined,
+) {
+  const navigate = useNavigate({ from: Route.fullPath })
   const edited = useLocation({
     select: (location) => location.state.catalogEdited,
   })
@@ -426,31 +469,5 @@ function CatalogRoute({ search: address }: { search: RatingModeSearch }) {
       resetScroll: false,
     })
   }
-  const sessions =
-    useQuery({ ...nominationSessionsQuery(), enabled: !visitor }).data ?? []
-  const { list, failed } = useKeptListPages(galleryQuery(search, person))
-  if (list === null)
-    return failed ? <LoadFailed /> : <PageSkeleton shape="grid" />
-  return (
-    <GalleryScreen
-      sheet={
-        search.q
-          ? {
-              film,
-              onOpen: handleOpenFilm,
-              onClose: () => router.history.back(),
-            }
-          : undefined
-      }
-      gallery={galleryViewOf(list.pages)}
-      more={list}
-      pending={list.pending}
-      search={search}
-      onSearch={handleSearch}
-      arrivals={arrivals}
-      sessions={sessions}
-      sendNominate={postNominate}
-      sends={owner ? cardSends(owner.person) : undefined}
-    />
-  )
+  return { handleSearch, handleOpenFilm }
 }

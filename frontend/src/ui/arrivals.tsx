@@ -1,7 +1,6 @@
 import { useNavigate, useRouteContext } from '@tanstack/react-router'
 import { keepRate } from '#/content/explore-search'
-import { useListPages } from './cursor-list'
-import { arrivalsQuery } from './social-queries'
+import { useArrivalsPages } from './social-queries'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { AppLink } from './ds/button'
@@ -323,7 +322,7 @@ function Row({ item, newDay, named }: RowProps) {
 
 /** Chegou under Explorar's header (#2715): what arrived on the Serviços
  * of her Casas, a page at a time (#895). */
-export function Arrivals({
+function Arrivals({
   list,
   person,
   onSearch,
@@ -364,7 +363,7 @@ export function ArrivalsRoute() {
   const navigate = useNavigate({ from: '/explorar' })
   return (
     <Arrivals
-      list={useListPages(arrivalsQuery())}
+      list={useArrivalsPages()}
       person={useRouteContext({ from: '/explorar' }).owner?.person}
       onSearch={(next) => void navigate({ search: keepRate(next) })}
     />
