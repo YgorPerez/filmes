@@ -2574,6 +2574,14 @@ open class ViewingActivity : Activity() {
             player.playbackState == Player.STATE_BUFFERING && player.totalBufferedDuration >= PictureWatch.AHEAD_MS)
     }
 
+    /** The frames [player] put on the screen, while it plays a film that should have more than a few a second. */
+    private fun drawnBy(player: androidx.media3.exoplayer.ExoPlayer): Int? {
+        if (ended || replacing || paused || titleView?.player !== player || !player.isPlaying) return null
+        val own = player.videoFormat?.frameRate ?: return null
+        if (own > 0 && own < PictureWatch.FEWEST_A_SECOND * 2) return null
+        return player.videoDecoderCounters?.apply { ensureUpdated() }?.renderedOutputBufferCount
+    }
+
     private fun checkStall() {
         val source = playingSource ?: return
         val player = titleView?.player ?: return
@@ -4543,7 +4551,9 @@ open class ViewingActivity : Activity() {
             val found = local || source.has("url") || source.has("torrent")
             // Where she stopped is read apart from the source (#2092): a failed read is not a failed source.
             val replaying = replay
-            val saved = if ((!found && replaying == null) || !restore) null else runCatching {
+            // With its first file refused, one of the others it names plays with no other answer from here (#4109).
+            val plays = found || source.has("advance")
+            val saved = if ((!plays && replaying == null) || !restore) null else runCatching {
                 retryPositions()
                 check(!revoked)
                 requests.position(requireNotNull(token), progress)
@@ -4557,7 +4567,7 @@ open class ViewingActivity : Activity() {
                     if (replaying == null) media?.restore(it.getInt("position")) else followPosition(replaying, it.getInt("position"))
                     checkpoint = PlaybackCheckpoint(it, retries)
                 }
-                if (found) handOver()
+                if (plays) handOver()
                 done(source)
             }
         }
@@ -4781,7 +4791,7 @@ open class ViewingActivity : Activity() {
         }
         val picture = PictureWatch()
         val promised = (playingResolution(source.data, source.next) ?: 0) > 0
-        lookForPicture = { now -> if (!dark) missingPicture(picture, media, promised, now)?.let(::leaveDark) }
+        lookForPicture = { now -> if (!dark) (missingPicture(picture, media, promised, now) ?: picture.crawling(now, drawnBy(media)))?.let(::leaveDark) }
         media.addListener(object : Player.Listener {
             override fun onRenderedFirstFrame() {
                 if (ended || titleView !== view) return

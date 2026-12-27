@@ -65,4 +65,34 @@ class PictureCheckTest {
         assertNull(PictureWatch().after(60_000))
         assertNull(PictureWatch().apply { shown = true }.after(60_000, playing = true))
     }
+
+    /** What [frames] drawn in each half second come to, over [seconds]. */
+    private fun PictureWatch.draws(seconds: Int, from: Long = 0, frames: (Int) -> Int?): Any? {
+        var drawn = 0
+        return (1..seconds * 2).firstNotNullOfOrNull { look -> crawling(from + look * 500L, frames(look)?.let { drawn += it; drawn }) }
+    }
+
+    @Test fun aPictureThatDoesNotFollowTheSoundIsLeft() {
+        fun watch() = PictureWatch().apply { shown = true }
+        assertNull(watch().draws(9) { it % 2 })
+        assertNotNull(watch().draws(12) { it % 2 })
+        assertNull("a film", watch().draws(60) { 12 })
+        assertNull("one that drops half its frames", watch().draws(60) { 6 })
+        assertNull("a moment of trouble", watch().draws(60) { if (it in 20..28) 0 else 12 })
+        assertNull("paused or out of sight", watch().draws(60) { null })
+        assertNull("paused now and then", watch().draws(60) { if (it % 10 == 0) null else 0 })
+    }
+
+    @Test fun aDeviceStartsWithWhatItsHardwareReads() {
+        val hevc = MimeTypes.VIDEO_H265 to CodecProfileLevel.HEVCProfileMain10
+        val avc = MimeTypes.VIDEO_H264 to CodecProfileLevel.AVCProfileHigh
+        decoders.have(true, 1920, 1088, hevc, avc)
+        assertEquals(1080, startingResolution())
+        decoders.have(true, 1920, 1088, avc)
+        assertEquals(1080, startingResolution())
+        decoders.have(true, 3840, 2160, hevc, avc)
+        assertEquals(2160, startingResolution())
+        decoders.only(hevc, avc)
+        assertEquals("nothing in hardware", 2160, startingResolution())
+    }
 }

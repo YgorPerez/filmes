@@ -54,8 +54,9 @@ export function sameSize(a: Size | null, b: Size) {
 }
 
 /** The TV's menu, closed: a page of her shell stands beside it, and it opens
- * over the page (#3552). Início with titles runs under it. */
-export const RAIL_WIDTH = 68
+ * over the page (#3552). Início with titles runs under it. Its pieces start 48 in,
+ * where no TV cuts the picture (#4147). */
+export const RAIL_WIDTH = 95
 
 /** The room of a whole TV page, 960 wide, with the closed menu beside it. */
 const TV_WIDE = 960 - RAIL_WIDTH

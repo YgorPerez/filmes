@@ -31,7 +31,7 @@ import {
 import type { FocusGuide, ScrollNode, ViewNode } from './native-refs'
 import { focusOn as remoteOn } from './question'
 import { useInsets, useViewport } from './viewport-root'
-import { openCard, shelfCardWidth } from './viewport'
+import { openCard, RAIL_WIDTH, shelfCardWidth } from './viewport'
 import { cardsKept, cardsNear, shelfNear } from './shelf-window'
 import { Separator } from './ui/separator'
 import { PosterArt, CinemaRow } from './posters'
@@ -106,7 +106,7 @@ function MenuLogo({ open }: { open: boolean }) {
   const colors = useColors()
   return (
     <View
-      className="absolute top-5 left-[11px] h-[52px] overflow-hidden"
+      className="absolute top-5 left-[50px] h-[52px] overflow-hidden"
       style={{ width: open ? 149 : 37 }}
     >
       <Image
@@ -327,10 +327,12 @@ export function Navigation({
         // Over the page and what covers it, which stay where they are as it
         // opens (#3552).
         className={
-          // Between the logo and the safe area's foot: seven items fit.
-          'absolute inset-y-0 left-0 z-20 justify-center pt-[72px] pb-[27px] ' +
-          (named ? 'w-60 bg-canvas' : 'w-[68px]')
+          // Between the logo and the safe area's foot: seven items fit. Her
+          // face, the widest in the column, starts 48 in (#4147).
+          'absolute inset-y-0 left-0 z-20 justify-center pt-[72px] pb-[27px] pl-[39px] ' +
+          (named ? 'w-[279px] bg-canvas' : '')
         }
+        style={named ? undefined : { width: RAIL_WIDTH }}
       >
         <MenuLogo open={named} />
         {bar}
@@ -1311,7 +1313,7 @@ export function Catalog({
         // Início starts at the safe area.
         tv && 'pt-[27px] pr-7',
         // Clear of the closed menu, which with no titles is beside the page.
-        tv && (rows.length ? 'pl-[78px]' : 'pl-3.5'),
+        tv && (rows.length ? 'pl-[105px]' : 'pl-3.5'),
       )}
     >
       {notice && <View className={edge + ' items-start gap-2'}>{notice}</View>}
