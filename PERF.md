@@ -40,6 +40,8 @@ Each attempt, kept or not, with the numbers that decided it.
 | 2026-12-27 | #4316, TV Início, use key state across the first 500 ms repeat delay                                                                                                                                            | Node mock clock, four holds of 20 focus steps each, later repeats 50 ms apart, 800 ms between holds. Open cards observed at focus or release went from 12 to 8                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Kept               | Each hold opens only on the first step and release. Fire Stick frame time still unmeasured for this change                                                                                                                                                                                                                                                                                                                         |
 | 2026-12-27 | #4316, TV Início, skip card checks between the first repeat and release                                                                                                                                         | Same replay with 100 card listeners. Calls went from 8400 to 1200, still 8 opens                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | Kept               | The row still receives every step. During repeats the cards stay closed                                                                                                                                                                                                                                                                                                                                                            |
 | 2026-12-27 | #4350, TV Início, keep the poster mounted and hidden behind the wide card                                                                                                                                       | Fire Stick at 59.94 Hz, 48 taps (8 right and 8 left three times), matching start and end screenshots. SurfaceFlinger app layer, within each tap only. Baseline de7b4cfc4 vs experiment: mean 49.1 → 45.5 FPS, 1% low (1000 / mean slowest 1% of intervals in ms, count rounded up) 8.2 → 4.5 FPS across 1023 → 989 intervals                                                                                                                                                                                                                                                                                                          | Not kept           | Median second interval unchanged at 83.4 ms, with worse stalls despite all 71 TV stories passing                                                                                                                                                                                                                                                                                                                                   |
+| 2026-12-27 | #4350, TV Início, remove the previous picture during horizontal steps                                                                                                                                           | AFTSS, control → no previous picture. Median second interval after release, taps 2–16, 100.1 → 83.4 ms. Release to third presentation 140.5 → 124.7 ms. Traced UI + RenderThread CPU per frame 14.89 → 14.59 ms.                                                                                                                                                                                                                                                                                                                                                                                                                      | Not kept           | Drops the requested transition. One cycle on a single launch falls within the range seen on the unchanged APK. The first tap had different press lengths.                                                                                                                                                                                                                                                                          |
+| 2026-12-27 | #4350, TV Início, cache the incoming picture as a hardware texture for the crossfade                                                                                                                            | Same trial, control → texture. Median second interval 100.1 → 100.1 ms. Release to third presentation 140.5 → 144.3 ms. Traced UI + RenderThread CPU per frame 14.89 → 14.55 ms.                                                                                                                                                                                                                                                                                                                                                                                                                                                      | Not kept           | No improvement in the median gap. See the measurement below.                                                                                                                                                                                                                                                                                                                                                                       |
 
 How the first row was measured: medians (lowest–highest) of 3 cold runs of each
 build on the owner's TV (Smart TV Pro, Android 14), a release build of the
@@ -159,3 +161,58 @@ Nginx does. The app's times in #3477's and #3478's rows: on #3472's emulator, me
 cold runs of a build before and after both, in turns: what the JS thread worked from the
 press until 3 to 6 s after. Only the differences count.
 The scripts are in the branches `measure/3469` and `measure/3469-site`.
+
+### Fire Stick CPU measurement (#4350)
+
+The AFTSS ran the release build under the test package name at 59.94 Hz.
+On the second shelf, send four Right taps and four Left taps per pair of
+traces. Record key releases with `getevent -t`, frames with
+`dumpsys gfxinfo <package> framestats`, and scheduling with
+`atrace` (`sched`, `gfx`, and `view` for the DrawFrame thread ID).
+Use traces with no reported overwrites and at least 500 ms of
+main-thread coverage after release. Exclude presses over 150 ms and taps
+with fewer than four valid frames. In each 550 ms window after release,
+take frames with zero flags and HandleInputStart inside the window.
+
+For each frame, intersect scheduled CPU slices (`sched_switch`) with
+HandleInputStart to SyncQueued on the UI thread and SyncStart to
+FrameCompleted on RenderThread. Sum the two costs. This measures CPU
+work in those windows. It excludes waiting, GPU completion and JS work
+outside those threads. Other threads run concurrently, so it cannot
+predict throughput or input latency. Count JS separately on the app's
+mqt_v_js threads during the first 500 ms after release.
+
+On the installed build (same JS bundle as the control built from 7ea52cbb3), 41 usable taps
+gave 731 frames. UI averaged 2.77 ms and RenderThread 11.55 ms. Together
+they averaged 14.32 ms and the eight most expensive frames averaged
+52.06 ms. The budgets are 6.06 and 16.67 ms respectively. JS averaged
+78.84 ms per tap, including 43.36 ms in the first 100 ms.
+
+For a separate check without tracing, send eight Right and eight Left taps
+and collect the app layer's presentation times from SurfaceFlinger within
+900 ms of release. The second interval runs from the second to the third
+presentation after release. A frame already in flight can appear after
+release. The timestamps alone cannot identify when the focus ring moved.
+
+The three comparison APKs differed only in the JS bundle and the Expo
+manifest. Install each over the test app, restart, choose the same profile,
+and navigate to the same shelf. Run the presentation check first and the
+CPU traces second. Compare the first tap separately because doing work
+after launch can delay it. Each variant had one launch. These short
+samples can rule out an obvious fix, but cannot rank small differences
+or estimate a stable worst 1% for each variant.
+
+The order was no previous picture, temporary texture, control. Traces
+yielded 100, 133 and 132 frames respectively. The first untraced press
+lasted 66, 63 and 252 ms respectively, so the first taps are not comparable.
+For taps 2–16 the median press lasted 43, 42 and 42 ms. The third
+presentation is a timing reference only. Actual key-to-visible-focus
+latency and GPU execution time remain unmeasured.
+
+After restoring the original APK and checking its SHA-256, four pairs of
+Right and Left holds (839–879 ms) yielded 245 frames between key down and
+release. The same CPU calculation gave 3.91 ms UI and 11.79 ms RenderThread,
+15.70 ms together and 54.63 ms for the three most expensive frames. An
+earlier pair recorded only four and zero frames during the respective
+holds. Including those four frames raises the average to 15.89 ms.
+These frame costs cannot capture a period with no frames.
