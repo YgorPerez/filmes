@@ -12,7 +12,12 @@ export type SeasonSelection = {
 export const readSeason = createServerFn({ method: 'GET' })
   .middleware([profileMiddleware])
   .validator(
-    (input: { show: string; season: number; household?: SeasonSelection }) => {
+    (input: {
+      show: string
+      season: number
+      reveal?: string
+      household?: SeasonSelection
+    }) => {
       if (
         typeof input?.show !== 'string' ||
         !/^tt[0-9]+$/u.test(input.show) ||
@@ -20,7 +25,8 @@ export const readSeason = createServerFn({ method: 'GET' })
       )
         throw new Error('Invalid season')
       const { show, season, household } = input
-      if (!household) return { show, season }
+      const reveal = typeof input.reveal === 'string' ? input.reveal : undefined
+      if (!household) return { show, season, reveal }
       if (
         typeof household.person !== 'string' ||
         typeof household.session !== 'string'
@@ -33,6 +39,7 @@ export const readSeason = createServerFn({ method: 'GET' })
       return {
         show,
         season,
+        reveal,
         household: {
           person: household.person,
           session: household.session,
