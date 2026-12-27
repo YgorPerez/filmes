@@ -33,6 +33,8 @@ const WAYS = {
     // Outside apps: codes, connections, Trakt (its three addresses), a device.
     'GET /oauth/authorize',
     'POST /oauth/authorize',
+    'GET /oauth/device',
+    'POST /oauth/device',
     'readConnections',
     'disconnectMutation',
     'readTraktPage',
@@ -356,8 +358,6 @@ const WAYS = {
     'POST /oauth/token',
     'POST /oauth/revoke',
     'POST /oauth/device_authorization',
-    'GET /oauth/device',
-    'POST /oauth/device',
     'GET SIGN_IN_RETURN',
     'GET RETURN_PAGE',
     '/mcp',
