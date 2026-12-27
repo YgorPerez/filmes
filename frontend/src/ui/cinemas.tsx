@@ -4,14 +4,9 @@ import { BACK_TO_EXPLORE } from './dates'
 import { AppLink, Button } from './ds/button'
 import { buttonClass } from './ds/button-class'
 import { TextField } from './ds/field'
-import { filterShowtimes } from './cinema-features'
-import {
-  Exclusions,
-  dateLabel,
-  ticketPrice,
-  useShowtimeFilters,
-  ShowtimeFilters,
-} from './showtime-filters'
+import { filterShowtimes, dateLabel, ticketPrice } from './cinema-features'
+import { useShowtimeFilters } from './use-showtime-filters'
+import { Exclusions, ShowtimeFilters } from './showtime-filters'
 import { Screen } from './ds/page-head'
 
 const fold = (text: string) =>
@@ -209,36 +204,13 @@ export function Cinemas({
       back={BACK_TO_EXPLORE}
       lead="Escolha um horário para abrir a venda oficial."
     >
-      <div className="flex flex-col gap-3">
-        <TextField
-          label="Buscar filme"
-          type="search"
-          icon="search"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-        />
-        <div className="flex flex-wrap gap-2">
-          {modes.map(({ value, label }) => (
-            <Button
-              key={label}
-              size="seat"
-              selected={mode === value}
-              aria-pressed={mode === value}
-              onClick={() => setMode(value)}
-            >
-              {label}
-            </Button>
-          ))}
-        </div>
-        {mode !== null &&
-          schedules.some((schedule) =>
-            schedule.showtimes.some((item) => item.preSale === null),
-          ) && (
-            <p className="text-caption text-fg-2">
-              Os horários sem informação de pré-venda aparecem só em Todos.
-            </p>
-          )}
-      </div>
+      <CinemaSearch
+        search={search}
+        setSearch={setSearch}
+        mode={mode}
+        setMode={setMode}
+        schedules={schedules}
+      />
       <ShowtimeFilters schedules={schedules} filters={filters} />
       <Coverage schedules={schedules} />
       <Exclusions excluded={excluded} />
@@ -295,5 +267,52 @@ function FilmResults({
         ))}
       </div>
     </section>
+  )
+}
+
+function CinemaSearch({
+  search,
+  setSearch,
+  mode,
+  setMode,
+  schedules,
+}: {
+  search: string
+  setSearch: (value: string) => void
+  mode: boolean | null
+  setMode: (mode: boolean | null) => void
+  schedules: CinemaSchedule[]
+}) {
+  return (
+    <div className="flex flex-col gap-3">
+      <TextField
+        label="Buscar filme"
+        type="search"
+        icon="search"
+        value={search}
+        onChange={(event) => setSearch(event.target.value)}
+      />
+      <div className="flex flex-wrap gap-2">
+        {modes.map(({ value, label }) => (
+          <Button
+            key={label}
+            size="seat"
+            selected={mode === value}
+            aria-pressed={mode === value}
+            onClick={() => setMode(value)}
+          >
+            {label}
+          </Button>
+        ))}
+      </div>
+      {mode !== null &&
+        schedules.some((schedule) =>
+          schedule.showtimes.some((item) => item.preSale === null),
+        ) && (
+          <p className="text-caption text-fg-2">
+            Os horários sem informação de pré-venda aparecem só em Todos.
+          </p>
+        )}
+    </div>
   )
 }
