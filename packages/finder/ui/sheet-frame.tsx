@@ -5,7 +5,8 @@
 // `onRequestClose`. `side` puts the panel at the bottom (the phone's sheet)
 // or in the middle (the TV and a dialog).
 import type { ReactNode } from 'react'
-import { KeyboardAvoidingView, Modal, View } from 'react-native'
+import { KeyboardAvoidingView, View } from 'react-native'
+import { Modal } from '../page-modal'
 import { useInsets } from '../viewport-root'
 
 export type Side = 'center' | 'bottom'

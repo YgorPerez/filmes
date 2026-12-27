@@ -191,12 +191,17 @@ export const TVPages = {
     const look = () => {
       const menus = all('menu').length
       if (menus !== 1) wrong.push(menus + ' menus')
-      const you = canvasElement.textContent?.includes('Meu gosto')
+      // The page dissolving over hers is a picture (#3958).
+      const hers = canvasElement.cloneNode(true) as HTMLElement
+      hers.querySelector('[data-testid="leaving"]')?.remove()
+      const has = (test: string) =>
+        !!hers.querySelector(`[data-testid="${test}"]`)
+      const you = hers.textContent?.includes('Meu gosto')
       const pages = [
-        all('on-its-way').length && 'opening',
+        has('on-its-way') && 'opening',
         // What is on its way covers the page she left.
-        !all('on-its-way').length && all('hero').length && 'home',
-        !all('on-its-way').length && you && 'you',
+        !has('on-its-way') && has('hero') && 'home',
+        !has('on-its-way') && you && 'you',
       ].filter(Boolean)
       if (pages.length !== 1) wrong.push('pages: ' + pages.join(', '))
       seen.add(String(pages[0]))
@@ -216,6 +221,7 @@ export const TVPages = {
     watcher.disconnect()
     if (wrong.length) throw new Error(wrong.join('; '))
     if (seen.size !== 3) throw new Error('Saw only ' + [...seen].join(', '))
+    await until('end of the dissolve', () => !all('leaving').length)
   },
 }
 

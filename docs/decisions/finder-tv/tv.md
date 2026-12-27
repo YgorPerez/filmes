@@ -81,3 +81,9 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
   - O pôster da TV passou de 120 para 160 de largura, numa tela de 960.
   - A altura das palavras é a mesma em toda fileira, aberta ou não, para nada mudar de lugar. Com a letra grande, os fatos ocupam até duas linhas.
   - O Início da TV não toca trailer até o #3956, que o traz para dentro do cartão.
+- **Uma página da TV se dissolve na outra.** A página que ela deixou some por cima da nova, primeiro as palavras e depois a imagem, sem tela preta entre as duas. O foco e o OK são da página nova desde o primeiro quadro, e a que ela deixou não volta a aparecer. Com as animações do sistema desligadas, a troca é de uma vez. Abrir e fechar o player não espera por nada. Decisão do Dono de 2026-12-26 (#3958, spec #3954); muda a troca seca do #3327. O celular e o site não mudam. Do agente:
+  - A dissolução leva 250 ms, e uma imagem que não estava na memória aparece em 400 ms. Uma imagem que já estava na memória vem com as palavras.
+  - Uma seta apertada durante a dissolução a termina na hora. O player por cima do app também: sem isso, a página de antes apareceria ao sair dele.
+  - O esqueleto de uma página a caminho só começa a aparecer depois de 150 ms. Até lá fica a página em que ela está, e uma que chega antes disso vem sem esqueleto.
+  - Ao trocar de perfil nada se dissolve na saída: a página de quem estava some na hora, como no #3671.
+  - Uma folha aberta sobre a página que ela deixou fecha na hora.
