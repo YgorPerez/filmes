@@ -14,14 +14,17 @@ import { MARK_MIDDLE, MARK_SHADE, MARK_STEM, MARK_TOP } from './ds/logo'
 
 export const SEEN_KEY = 'finder-intro'
 
-/** Runs once, synchronously, before the overlay is in the document. */
-const SCRIPT = `(function(){var d=document.documentElement;try{if(sessionStorage.getItem('${SEEN_KEY}')||matchMedia('(prefers-reduced-motion: reduce)').matches)return;sessionStorage.setItem('${SEEN_KEY}','1')}catch(e){return}d.setAttribute('data-intro','');function end(e){if(e.type==='animationend'&&e.target.id!=='intro')return;d.removeAttribute('data-intro');['pointerdown','keydown','animationend'].forEach(function(t){removeEventListener(t,end,true)})}['pointerdown','keydown','animationend'].forEach(function(t){addEventListener(t,end,true)})})()`
+/** Runs once, synchronously, before the overlay is in the document. Only the
+ * server writes it (`early-press-script.ts`). */
+const SCRIPT = import.meta.env.SSR
+  ? `(function(){var d=document.documentElement;try{if(sessionStorage.getItem('${SEEN_KEY}')||matchMedia('(prefers-reduced-motion: reduce)').matches)return;sessionStorage.setItem('${SEEN_KEY}','1')}catch(e){return}d.setAttribute('data-intro','');function end(e){if(e.type==='animationend'&&e.target.id!=='intro')return;d.removeAttribute('data-intro');['pointerdown','keydown','animationend'].forEach(function(t){removeEventListener(t,end,true)})}['pointerdown','keydown','animationend'].forEach(function(t){addEventListener(t,end,true)})})()`
+  : ''
 
 /** The overlay and the script that decides whether it plays. */
 export function Intro() {
   return (
     <>
-      <script>{SCRIPT}</script>
+      <script suppressHydrationWarning>{SCRIPT}</script>
       <div id="intro" className="intro" aria-hidden="true">
         <svg viewBox="0 0 16 16" className="intro-mark">
           <path className="intro-stem" d={MARK_STEM} />

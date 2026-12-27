@@ -18,12 +18,29 @@ import { WatcherFaces } from './watcher-face'
 // Bottom tabs on a phone, the same links in the wide header.
 export type { Tab }
 
-/** The bar alone says which tab is current. A tab inside a layout the
+/** The tab with the focus in a bar that is leaving, for the one that takes
+ * its place in the same commit. */
+let focused: Tab | undefined
+
+/** What the bar does to a tab's link beyond what React draws.
+ *
+ * The bar alone says which tab is current. A tab inside a layout the
  * navigation leaves (Hoje's, on the way to an open page, #2061) keeps the
  * router's old address until the new page arrives, and the router marks
- * its link current against it; this takes that mark off. */
-const notCurrent = (link: HTMLAnchorElement | null) => {
-  link?.removeAttribute('aria-current')
+ * its link current against it; this takes that mark off. The one that is
+ * current needs the mark of its press no more (`early-press-script.ts`).
+ *
+ * A page brings its own bar or a new link for its tab, and the keyboard stays
+ * on the tab it was at (#4431): the focus would go to the page's start. */
+const tabRef = (id: Tab, here: boolean) => (link: HTMLAnchorElement | null) => {
+  if (!link) return
+  link.removeAttribute(here ? 'data-going' : 'aria-current')
+  if (focused === id) link.focus({ preventScroll: true })
+  return () => {
+    if (document.activeElement !== link) return
+    focused = id
+    queueMicrotask(() => (focused = undefined))
+  }
 }
 
 type TabBarProps = {
@@ -106,12 +123,12 @@ function TabLink({
       data-reload={shared || undefined}
       data-tab={tab.id}
       aria-current={here ? 'page' : undefined}
-      ref={here ? undefined : notCurrent}
+      ref={tabRef(tab.id, here)}
       className={cx(
         'relative flex min-h-14 flex-col items-center justify-center gap-0.5 text-tab-label no-underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink',
         'min-[900px]:min-h-11 min-[900px]:flex-row min-[900px]:gap-2 min-[900px]:rounded-sm min-[900px]:px-3 min-[900px]:text-control-m',
-        // `data-going` is the tab pressed before the page hydrated
-        // (`tab-press-script.ts`): it takes the look of the current one,
+        // `data-going` is the tab she pressed, until its page comes
+        // (`early-press-script.ts`): it takes the look of the current one,
         // which gives it up.
         here
           ? 'text-brand-ink group-has-data-going/tabs:text-fg-2 min-[900px]:bg-brand-tint min-[900px]:group-has-data-going/tabs:bg-transparent'

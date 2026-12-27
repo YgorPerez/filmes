@@ -78,7 +78,7 @@ Um exemplo, no celular, abertura fria: pintura em 892 ms, pronta em 2.257 ms. Pr
 
 ## A causa e o conserto
 
-Antes da hidratação, um link funciona pelo navegador: ele carrega a página inteira, e a barra antiga ficava igual até ela chegar. Um script de cerca de 500 bytes no documento marca a aba no clique (`frontend/src/ui/tab-press-script.ts`). Na volta, o React já ouve os cliques sem ter hidratado a aba, e os interrompe. O script ouve antes dele e só marca o que o router não assumiu.
+Antes da hidratação, um link funciona pelo navegador: ele carrega a página inteira, e a barra antiga ficava igual até ela chegar. Um script de cerca de 500 bytes no documento marca a aba no clique (`frontend/src/ui/early-press-script.ts`). Na volta, o React já ouve os cliques sem ter hidratado a aba, e os interrompe. O script ouve antes dele e só marca o que o router não assumiu.
 
 O [Angular grava os eventos antes da hidratação e os repete depois](https://angular.dev/api/platform-browser/withEventReplay). Para os links não é preciso, pois o navegador já os segue. Para os menus, repetir abriria o menu segundos depois do toque, sem cumprir a meta. O guia do [INP](https://web.dev/articles/optimize-inp) divide a resposta em espera, processamento e apresentação, e é a divisão usada abaixo.
 
