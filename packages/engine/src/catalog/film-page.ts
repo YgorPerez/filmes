@@ -1,3 +1,5 @@
+import type { SourceCache } from '../sources/SourceCache.ts'
+import { voiceIndex, animeFacts, type AnimeFacts } from './anime-facts.ts'
 import { stateOf, type StatedShow } from '../episodes/show-state-actions.ts'
 import { readShowStates } from '../episodes/show-states.ts'
 import {
@@ -767,6 +769,7 @@ export interface OtherReleaseLink extends RelatedFilm {
 
 /** A film or a Série de TV (#529): the page serves both. */
 export interface FilmPage extends TitleKindMark {
+  readonly animeFacts?: AnimeFacts
   /** Per outside entry. A season's score is never the show's. */
   readonly aniList?: ReadonlyArray<AniListMedia>
   readonly id: string
@@ -1310,9 +1313,15 @@ export const filmPage = (request: FilmPageRequest): PageEffect<FilmPage> =>
     Effect.filterOrElse(
       (page) => !page.anime,
       (page) =>
-        Effect.map(aniListOf(page.id), (aniList) =>
-          aniList.length ? { ...page, aniList } : page,
-        ),
+        Effect.gen(function* () {
+          const facts = yield* animeFacts(page.id)
+          const aniList = yield* aniListOf(page.id)
+          return {
+            ...page,
+            ...(facts && { animeFacts: facts }),
+            ...(aniList.length && { aniList }),
+          }
+        }),
     ),
   )
 
@@ -1682,7 +1691,7 @@ const nameOnTmdb = (id: string, tmdbId: number, credited: string | undefined) =>
 
 /** Whom `id` stands for, and TMDB's entry of her, null when TMDB does not
  * know her or is out. Fails `unknown_target` on an id neither has. */
-const nameOf = (id: string) =>
+const nameOf = (id: string, voice?: string) =>
   Effect.gen(function* () {
     const sqlite = yield* Sqlite
     const tmdb = yield* Tmdb
@@ -1706,19 +1715,28 @@ const nameOf = (id: string) =>
       const { id: wikidata, imdb } = known
       return { known, entry: yield* tmdb.person({ imdb, wikidata }) }
     }
+    if (tmdbId === undefined && voice)
+      return {
+        known: { id, name: voice, imdb: null, tmdbIds: [], withPeople: false },
+        entry: null,
+      }
     if (tmdbId === undefined) return yield* outOfCatalog(id)
-    return yield* nameOnTmdb(id, tmdbId, credited)
+    return yield* nameOnTmdb(id, tmdbId, credited ?? voice)
   })
 
 /** `nameOf` with what her titles are read by: TMDB's numbers of her and the
  * films its entry lists. */
 const nameAndFilms = (asked: string) =>
   Effect.gen(function* () {
-    const { known, entry } = yield* nameOf(asked)
+    const actor = (yield* voiceIndex).get(asked)
+    const { known, entry } = yield* nameOf(asked, actor?.name)
     return {
       known,
       entry,
-      listed: yield* creditedFilms(entry),
+      listed: [
+        ...(yield* creditedFilms(entry)),
+        ...(actor?.titles ?? []).map((film) => ['cast', film] as const),
+      ],
       tmdbIds: [...known.tmdbIds, ...(entry ? [entry.tmdbId] : [])],
     }
   })
@@ -1744,7 +1762,7 @@ export const nameBiography = ({
 }: Pick<NamePageRequest, 'id'>): Effect.Effect<
   NameBiography | null,
   EngineError | SqliteError,
-  Sqlite | Environment | DataStore | Tmdb | Run
+  Sqlite | Environment | DataStore | Tmdb | Run | SourceCache
 > =>
   Effect.gen(function* () {
     const found = yield* nameAndFilms(id)
@@ -1795,7 +1813,7 @@ const computeNamePage = ({
 }: NamePageRequest): Effect.Effect<
   NamePage,
   EngineError | SqliteError,
-  Sqlite | Environment | DataStore | Tmdb | Run
+  Sqlite | Environment | DataStore | Tmdb | Run | SourceCache
 > =>
   Effect.gen(function* () {
     const factors =

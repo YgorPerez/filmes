@@ -25,7 +25,10 @@ export interface AnimeFact {
 }
 
 export interface AnimeFacts {
-  readonly sourceWorks: readonly (AnimeFact & { readonly kind?: string })[]
+  readonly sourceWorks: readonly (AnimeFact & {
+    readonly kind?: string
+    readonly authors?: readonly string[]
+  })[]
   readonly studios: readonly AnimeFact[]
   readonly demographics: readonly AnimeFact[]
   readonly voices: readonly (AnimeFact & {
@@ -101,6 +104,37 @@ export const animeFacts = Effect.fnUntraced(function* (title: string) {
   return (yield* readFacts([title])).get(title) ?? null
 })
 
+// Keep only searchable values, never the detailed credits of every title.
+const searchable = (entries: Iterable<readonly [string, unknown]>) => {
+  const actors = new Map<string, { name: string; titles: string[] }>()
+  const titles = new Map<
+    string,
+    { sources: string[]; demographics: { id: string; name: string }[] }
+  >()
+  for (const [title, body] of entries) {
+    const facts = body as AnimeFacts
+    titles.set(title, {
+      sources: facts.sourceWorks.flatMap(({ kind }) => (kind ? [kind] : [])),
+      demographics: facts.demographics.map(({ id, name }) => ({ id, name })),
+    })
+    for (const { id, name } of facts.voices) {
+      const actor = actors.get(id) ?? { name, titles: [] }
+      actor.titles.push(title)
+      actors.set(id, actor)
+    }
+  }
+  return { actors, titles }
+}
+
+export const cachedAnimeFacts = Effect.gen(function* () {
+  return yield* (yield* SourceCache).index(
+    yield* store,
+    (yield* Run).today,
+    searchable,
+  )
+})
+export const voiceIndex = Effect.map(cachedAnimeFacts, ({ actors }) => actors)
+
 export const animeFactIndex = Effect.gen(function* () {
   return yield* readFacts((yield* catalog()).map((row) => text(row, 'id')))
 })
@@ -112,11 +146,12 @@ PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 PREFIX p: <http://www.wikidata.org/prop/>
 PREFIX ps: <http://www.wikidata.org/prop/statement/>
 PREFIX pq: <http://www.wikidata.org/prop/qualifier/>
-SELECT DISTINCT ?title ?role ?item ?name ?kind ?original ?ja ?number ?character WHERE {
+SELECT DISTINCT ?title ?role ?item ?name ?kind ?author ?original ?ja ?number ?character WHERE {
  VALUES ?title { ${titles.map((id) => JSON.stringify(id)).join(' ')} }
  ?film wdt:P345 ?title .
  {
    ?film wdt:P144 ?item . BIND("work" AS ?role)
+   OPTIONAL { ?item wdt:P50/rdfs:label ?author . FILTER(LANG(?author)="en") }
    OPTIONAL { ?item wdt:P31/rdfs:label ?kind . FILTER(LANG(?kind)="en") }
  } UNION {
    ?film wdt:P144?/(wdt:P136|wdt:P2360|wdt:P31) ?item . BIND("audience" AS ?role)
@@ -192,7 +227,9 @@ const supplement = (
   rows: readonly unknown[],
   day: string,
 ): AnimeFacts => {
-  const works = new Map(local.sourceWorks.map((work) => [work.id, work]))
+  const works = new Map<string, AnimeFacts['sourceWorks'][number]>(
+    local.sourceWorks.map((work) => [work.id, work]),
+  )
   const studios = new Map(local.studios.map((studio) => [studio.id, studio]))
   const demographics = new Map<string, AnimeFact>()
   for (const row of rows) {
@@ -204,10 +241,14 @@ const supplement = (
       const kind = binding(row, 'kind')
       const work =
         works.get(id) ?? fromSource(title, role, id, name, 'Wikidata', day)
-      works.set(
-        id,
-        visible(kind) ? { ...work, kind: kind.replace(/ series$/u, '') } : work,
-      )
+      const author = binding(row, 'author')
+      works.set(id, {
+        ...work,
+        ...(visible(kind) && { kind: kind.replace(/ series$/u, '') }),
+        ...(visible(author) && {
+          authors: [...new Set([...(work.authors ?? []), author])],
+        }),
+      })
     } else if (role === 'studio' && !studios.has(id)) {
       studios.set(id, fromSource(title, role, id, name, 'Wikidata', day))
     } else if (role === 'audience') {
