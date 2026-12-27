@@ -7,9 +7,6 @@ import { StarRow } from './ds/star-row'
 // up to four lines, who wrote it and the day. All of it is one button, which opens the whole text in a sheet. The text
 // of a spoiler is not in the card (`review-card.ts`).
 
-/** Four lines under the stars and over the author, in the frame's rail. */
-export const REVIEW_CARD = { width: 'w-72', height: 'h-56' }
-
 export function ReviewCard({
   review: { author, rating, day, text, language, dir, notice },
   face,

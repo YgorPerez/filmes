@@ -18,12 +18,10 @@ import { readTitleWriteups } from '#/content/title-writeups'
 import { watchPagePath } from '#/content/person-action'
 import { Avatar } from './ds/avatar'
 import { AppLink } from './ds/button'
-import { Sheet } from './ds/sheet'
 import { StarRow } from './ds/star-row'
 import { Answers, LoadMoreFoot, type OnHeart } from './feed'
 import { SECTION_IDS } from './film-sections'
-import { PreviewCard, PreviewSection } from './preview-section'
-import { REVIEW_CARD, ReviewCard } from './review-card'
+import { ReviewSection } from './review-section'
 import { FEED } from './social-labels'
 
 // Resenhas do Finder (#3832, spec #3810), on the page of a film and of a series, for whoever opens it: what was written
@@ -83,54 +81,50 @@ export function TitleWriteups({
   const [hearts, setHearts] = useState<Hearts>({})
   const onHeart: OnHeart = (target, hearted) =>
     setHearts((now) => ({ ...now, [target]: hearted }))
-  const { items } = writeups
-  // The one of the sheet stays while the sheet closes.
-  const [target, choose] = useState<string>()
-  const [open, setOpen] = useState(false)
-  const chosen = items.find((item) => item.target === target)
+  const { items, total } = writeups
+  const hers = { hearts, onHeart }
   return (
-    <PreviewSection
+    <ReviewSection
       id={SECTION_IDS.writeups}
       words={WORDS}
       query={{ queryKey: ['resenhas', id], initialData: items }}
-      card={REVIEW_CARD}
+      // The page is read again after a heart.
+      items={items}
       sheet={
-        writeups.total > items.length
-          ? () => <AllWriteups read={read} hearts={hearts} onHeart={onHeart} />
+        total > items.length
+          ? () => <AllWriteups read={read} {...hers} />
           : undefined
       }
-      below={() =>
-        chosen && (
-          <Sheet
-            open={open}
-            onClose={() => setOpen(false)}
-            title={WORDS.by(chosen.person.name)}
-            size="tall"
-          >
-            <div className="pb-6">
-              <Writeup item={chosen} hearts={hearts} onHeart={onHeart} />
-            </div>
-          </Sheet>
-        )
-      }
+      view={(item) => ({
+        id: item.target,
+        review: writeupCard(item),
+        face: <Face person={item.person} />,
+      })}
     >
-      {/* Of the page as it is now, which is read again after a heart. */}
-      {() =>
-        items.map((item) => (
-          <PreviewCard key={item.target}>
-            <ReviewCard
-              review={writeupCard(item)}
-              face={<Face person={item.person} />}
-              onOpen={() => {
-                choose(item.target)
-                setOpen(true)
-              }}
-            />
-          </PreviewCard>
-        ))
-      }
-    </PreviewSection>
+      {(item) => (
+        <div className="pb-6">
+          <Writeup item={item} {...hers} />
+        </div>
+      )}
+    </ReviewSection>
   )
+}
+
+/** The way to focus the first Resenha that a press brings, once it is there:
+ * the button leaves with the last page. */
+function useBroughtFocus(items: readonly TitleWriteupView[]) {
+  const list = useRef<HTMLUListElement>(null)
+  const [focusOn, setFocusOn] = useState<number>()
+  const focused = useRef<number>(undefined)
+  useEffect(() => {
+    if (focusOn === undefined || focused.current === focusOn) return
+    if (!items[focusOn]) return
+    focused.current = focusOn
+    list.current?.children[focusOn]
+      ?.querySelector<HTMLElement>('a[href]')
+      ?.focus()
+  }, [items, focusOn])
+  return { list, focusNext: () => setFocusOn(items.length) }
 }
 
 /** All of them, in the sheet of "Ver tudo", which asks for the ones the page
@@ -148,19 +142,7 @@ function AllWriteups({
     if (!opened && status !== 'loading') void more()
   })
   useEffect(() => start(), [])
-  // The button leaves with the last page: the focus goes on to the first
-  // Resenha it brought.
-  const list = useRef<HTMLUListElement>(null)
-  const [focusOn, setFocusOn] = useState<number>()
-  const focused = useRef<number>(undefined)
-  useEffect(() => {
-    if (focusOn === undefined || focused.current === focusOn) return
-    if (!items[focusOn]) return
-    focused.current = focusOn
-    list.current?.children[focusOn]
-      ?.querySelector<HTMLElement>('a[href]')
-      ?.focus()
-  }, [items, focusOn])
+  const { list, focusNext } = useBroughtFocus(items)
   return (
     <div className="flex flex-col gap-3 pb-6">
       <ul ref={list} className="flex flex-col">
@@ -191,7 +173,7 @@ function AllWriteups({
             failed: WORDS.failed,
           }}
           onMore={() => {
-            setFocusOn(items.length)
+            focusNext()
             void more()
           }}
         />
@@ -210,6 +192,27 @@ const Face = ({ person }: { person: TitleWriteupView['person'] }) => (
       ...(person.avatar && { id: person.avatar }),
     }}
   />
+)
+
+/** Who wrote it, the way to her Perfil, and the day. */
+const Author = ({
+  person,
+  day,
+}: Pick<TitleWriteupView, 'person'> & { day: string }) => (
+  <div className="flex items-center gap-2.5">
+    <span aria-hidden="true" className="flex shrink-0">
+      <Face person={person} />
+    </span>
+    <p className="min-w-0 text-caption text-fg-2">
+      <AppLink
+        href={`/u/${encodeURIComponent(person.handle)}`}
+        className={`${LINK} min-w-11 text-control-m`}
+      >
+        {person.name}
+      </AppLink>{' '}
+      <span className="tabular-nums">{day}</span>
+    </p>
+  </div>
 )
 
 /** A whole one, in a sheet. */
@@ -237,20 +240,7 @@ function Writeup({
   return (
     <article className="flex flex-col gap-2">
       {notice && <p className="text-caption text-fg-2">{notice}</p>}
-      <div className="flex items-center gap-2.5">
-        <span aria-hidden="true" className="flex shrink-0">
-          <Face person={person} />
-        </span>
-        <p className="min-w-0 text-caption text-fg-2">
-          <AppLink
-            href={`/u/${encodeURIComponent(person.handle)}`}
-            className={`${LINK} min-w-11 text-control-m`}
-          >
-            {person.name}
-          </AppLink>{' '}
-          <span className="tabular-nums">{day}</span>
-        </p>
-      </div>
+      <Author person={person} day={day} />
       {rating !== null && <StarRow rating={rating} />}
       {covered && !uncovered ? (
         <button

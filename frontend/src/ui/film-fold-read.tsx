@@ -1,7 +1,8 @@
 import { PREVIEW } from '@filmes/finder/preview-words'
 import type { UseQueryResult } from '@tanstack/react-query'
-import { type ReactNode, useLayoutEffect, useRef, useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { Button, PendingLine } from './ds/button'
+import { useTakeFocus } from './take-focus'
 
 /** What was read, or that it is on its way, or that it failed and she can ask
  * again. Asked again, the button stays while it reads, and what comes takes
@@ -18,7 +19,7 @@ export function ReadBody<T>({
   waiting?: ReactNode
   read: Pick<UseQueryResult<T>, 'data' | 'isError' | 'refetch'>
   /** She asked again: for who puts what comes elsewhere, and the focus with
-   * it (`takeFocus`). */
+   * it (`useTakeFocus`). */
   onAgain?: () => void
   children: (data: T) => ReactNode
 }) {
@@ -53,19 +54,10 @@ export function ReadBody<T>({
   )
 }
 
-/** Focuses `place` when what had the focus is gone, and nothing else took
- * it. */
-export function takeFocus(place: HTMLElement | null) {
-  const { activeElement, body } = document
-  if (activeElement === null || activeElement === body)
-    place?.focus({ preventScroll: true })
-}
-
 /** What came after "Tentar de novo". The button that had the focus is gone:
  * the focus comes here, unless she has taken it elsewhere. */
 function Came({ children }: { children: ReactNode }) {
-  const place = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => takeFocus(place.current), [])
+  const place = useTakeFocus()
   return (
     <div ref={place} tabIndex={-1} className="outline-none">
       {children}

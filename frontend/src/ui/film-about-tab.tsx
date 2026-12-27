@@ -42,35 +42,54 @@ const namesOf = ({ title, originalTitle, directors, cast }: FilmPage) => [
   ...[...directors, ...cast].map(({ name }) => name),
 ]
 
-export function FilmAboutTab({
-  page,
-  view,
-  people,
-}: {
-  page: FilmPage
-  view: TitlePage | null
-  people?: ReactNode
-}) {
-  const why = hasWhy(page.viewer)
-  const others = (
+type Views = { page: FilmPage; view: TitlePage | null }
+
+/** What others say of it, and what it goes with. */
+const Others = ({ page, view }: Views) =>
+  view && (
     <>
-      {view?.friends && <FriendsWatched friends={view.friends} />}
-      {view?.writeups && (
+      {view.friends && <FriendsWatched friends={view.friends} />}
+      {view.writeups && (
         <TitleWriteups key={view.id} id={view.id} writeups={view.writeups} />
       )}
-      {view?.outside && (
+      {view.outside && (
         <OutsideReviews
           key={`fora-${view.id}`}
           id={view.id}
           names={namesOf(page)}
         />
       )}
-      {view?.news && <TitleNews key={`news-${view.id}`} id={view.id} />}
-      <FilmSagas key={`sagas-${page.id}`} sagas={view?.about.sagas} />
-      {view?.social && <FilmSocial social={view.social} kind={page.kind} />}
+      {view.news && <TitleNews key={`news-${view.id}`} id={view.id} />}
+      <FilmSagas
+        key={`sagas-${page.id}`}
+        film={page.id}
+        sagas={view.about.sagas}
+      />
+      {view.social && <FilmSocial social={view.social} kind={page.kind} />}
     </>
   )
+
+/** The Ficha, and the title in other countries and elsewhere. */
+const Facts = ({ page, view }: Views) => (
+  <>
+    <FilmViewDetails details={fichaOf(page)}>
+      {hasCrew(page.details) && <FullCrew film={page.id} />}
+    </FilmViewDetails>
+    {view?.about.foreignReleases && <FilmReleases film={page.id} />}
+    {view?.about.otherTitles && <FilmOtherTitles film={page.id} />}
+    <FilmLinks film={page.id} kind={page.kind} />
+    <OtherRelease page={page} />
+  </>
+)
+
+export function FilmAboutTab({
+  page,
+  view,
+  people,
+}: Views & { people?: ReactNode }) {
+  const why = hasWhy(page.viewer)
   const full = why || !!people
+  const others = <Others page={page} view={view} />
   return (
     <div className="@container">
       <div className={COLUMNS}>
@@ -89,13 +108,7 @@ export function FilmAboutTab({
         </div>
         <div className={COLUMN}>
           {full && others}
-          <FilmViewDetails details={fichaOf(page)}>
-            {hasCrew(page.details) && <FullCrew film={page.id} />}
-          </FilmViewDetails>
-          {view?.about.foreignReleases && <FilmReleases film={page.id} />}
-          {view?.about.otherTitles && <FilmOtherTitles film={page.id} />}
-          <FilmLinks film={page.id} kind={page.kind} />
-          <OtherRelease page={page} />
+          <Facts page={page} view={view} />
         </div>
       </div>
     </div>

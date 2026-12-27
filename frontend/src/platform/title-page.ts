@@ -154,9 +154,9 @@ async function watchOf(
 }
 
 /** When film `id` opens in every country (#3812), for the section that asks
- * when it opens; `unknown` out of the Catálogo, null when the engine failed
+ * when it comes near; `unknown` out of the Catálogo, null when the engine failed
  * (logged). */
-export async function foreignReleases(engine: Engine, id: string, log: Log) {
+export async function releasesEverywhere(engine: Engine, id: string, log: Log) {
   const outcome = await engine.run(filmReleases({ film: id }))
   if (outcome.exitCode === 0) return outcome.output.releases
   if (outcome.output.error.code === 'unknown_target') return 'unknown'
@@ -387,6 +387,20 @@ function present<T extends object>(fields: T) {
   ) as { [K in keyof T]?: NonNullable<T[K]> }
 }
 
+/** Its series and its TMDB collection, with the heading of each. */
+const sagaGroups = (page: FilmPage) => [
+  ...page.series.map((s) => ({ ...s, heading: FILM_PAGE.series(s.name) })),
+  ...(page.tmdbCollection
+    ? [
+        {
+          ...page.tmdbCollection,
+          id: 'tmdb',
+          heading: FILM_PAGE.tmdbCollection(page.tmdbCollection.name),
+        },
+      ]
+    : []),
+]
+
 /** The films of its series and of its TMDB collection, as cards: the sagas
  * of the page (#4535), and the rows of an app from before them. */
 async function relatedOf(
@@ -395,21 +409,7 @@ async function relatedOf(
   person: string | null,
   allowed: Allowed | undefined,
 ) {
-  const groups = [
-    ...page.series.map((s) => ({
-      ...s,
-      heading: FILM_PAGE.series(s.name),
-    })),
-    ...(page.tmdbCollection
-      ? [
-          {
-            ...page.tmdbCollection,
-            id: 'tmdb',
-            heading: FILM_PAGE.tmdbCollection(page.tmdbCollection.name),
-          },
-        ]
-      : []),
-  ]
+  const groups = sagaGroups(page)
   const ids = [...new Set(groups.flatMap((g) => g.films.map(({ id }) => id)))]
   if (ids.length === 0) return {}
   const kept = new Set(allowed ? await allowed(ids) : ids)
