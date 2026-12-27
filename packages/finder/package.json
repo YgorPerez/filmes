@@ -113,6 +113,7 @@
     "./session-list": "./session-list.ts",
     "./tell": "./tell.ts",
     "./title-page": "./title-page.ts",
+    "./reason-images": "./reason-images.ts",
     "./title-reasons": "./title-reasons.ts",
     "./full-crew": "./full-crew.ts",
     "./preview-words": "./preview-words.ts",

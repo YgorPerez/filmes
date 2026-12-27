@@ -17,7 +17,9 @@ export type AppIcon =
   | 'film'
   | 'heart'
   | 'more'
+  | 'people'
   | 'undo'
+  | 'you'
 
 /** One of them, 24px unless `className` says; the words or the button around
  * it name it. */
