@@ -92,5 +92,5 @@ Uma decisão que é do usuário (qual ticket, qual opção, se segue em frente) 
 - `docs/agents/engine.md`: rodar um script de operação ou uma fonte sob demanda, e mudar o schema.
 - `docs/agents/operations.md`: mexer na VPS, no `db:pull`, no `users.sqlite` ou no backup da noite.
 - `docs/agents/failure-routine.md`: ligar, pausar ou ler a rotina das Falhas, e antes de todo lançamento de APK, que toma a trava dela.
-- `docs/agents/finder-login.md`: antes de entrar no Finder para um teste, no site, no app ou no MCP. **Todo login é por código:** mande ao Dono o link com o código e espere ele autorizar; nunca peça que ele entre numa página. Encerre o acesso no fim.
+- `docs/agents/finder-login.md`: antes de entrar no Finder para um teste, no site, no app ou no MCP. **Todo login é por código, nunca por QR:** mande ao Dono o link com o código e espere ele autorizar; nunca peça que ele entre numa página. Encerre o acesso no fim.
 - `docs/agents/mcp-login.md`: o servidor MCP `filmes` não conecta, ou a máquina é nova.

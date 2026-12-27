@@ -170,6 +170,8 @@ export type WaitingFailure = {
   /** The error (`rawOf`) of a page that could not load what tells it, until
    * the next page takes its facts. */
   raw?: unknown
+  /** That page was on its way out. */
+  leaving?: boolean
 }
 
 /** An error as JSON keeps it, with what caused it. Of what it says, only the
