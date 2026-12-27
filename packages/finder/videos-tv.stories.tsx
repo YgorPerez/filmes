@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { View } from 'react-native'
 import { receiveFailures } from './failure-report'
 import { OTHER_VIDEOS } from './other-videos'
+import { PreviewReads } from './preview-section'
 import { find, settles, type Play } from './story-press'
 import { MANY_VIDEOS } from './story-other-videos'
 import { hardwareBack } from './story-react-native'
@@ -26,20 +27,23 @@ type Load = () => Promise<typeof MANY_VIDEOS>
 
 function Videos({ load = async () => MANY_VIDEOS }: { load?: Load }) {
   const [client] = useState(() => ({ otherVideos: load }))
+  const [reads] = useState(() => new Map())
   return (
-    <View style={{ padding: 48 }}>
-      <TitleVideos
-        client={client}
-        person="ana"
-        film="tt9000101"
-        title={TITLE}
-        about={{
-          trailer: 'https://www.youtube.com/watch?v=storyTrailer',
-          otherVideos: true,
-        }}
-        television
-      />
-    </View>
+    <PreviewReads value={reads}>
+      <View style={{ padding: 48 }}>
+        <TitleVideos
+          client={client}
+          person="ana"
+          film="tt9000101"
+          title={TITLE}
+          about={{
+            trailer: 'https://www.youtube.com/watch?v=storyTrailer',
+            otherVideos: true,
+          }}
+          television
+        />
+      </View>
+    </PreviewReads>
   )
 }
 

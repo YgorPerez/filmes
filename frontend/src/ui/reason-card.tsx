@@ -83,7 +83,7 @@ function Picture({ face, titles, icon, image }: Working) {
       image={image}
       // The first, the one that counts most, is on top.
       style={{ zIndex: titles.length - place }}
-      className={`absolute h-[66px] w-11 rounded-sm border border-raised bg-sunken object-cover ${places[place]}`}
+      className={`absolute h-16.5 w-11 rounded-sm border border-raised bg-sunken object-cover ${places[place]}`}
     />
   ))
 }

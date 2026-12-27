@@ -21,7 +21,7 @@ import { PreviewCard, PreviewSection } from './preview-section'
 /** A shelf's poster (`ShelfItem`), and its two lines under it. */
 const CARD = {
   width: 'w-[7.25rem] min-[600px]:w-36',
-  height: 'h-[13.875rem] min-[600px]:h-[16.5rem]',
+  height: 'h-55.5 min-[600px]:h-66',
 }
 const SIZES = '(min-width: 600px) 144px, 116px'
 

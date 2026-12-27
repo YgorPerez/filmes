@@ -174,6 +174,7 @@ const loads = {
 /** What comes after it stays where it is as the list comes. */
 const holds = async (play: Play) => {
   await play.canvas.findByLabelText('Lugares, ' + PREVIEW.loading)
+  await settles(() => check(asked === 1, 'Nothing was asked for'))
   const before = after(play)
   answer(PLACES)
   await play.canvas.findByLabelText('Lugar 1')
