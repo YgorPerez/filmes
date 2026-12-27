@@ -2378,7 +2378,9 @@ const bufferingClass =
 
 /** The spinner over a picture that stands. */
 function Buffering({ drawing }: { drawing?: Drawing }) {
-  const spinner = <SpinnerIcon className="size-12 animate-spin text-brand" />
+  const spinner = (
+    <SpinnerIcon className="size-12 motion-safe:animate-spin text-brand" />
+  )
   // The element has the sound, and does not know the film stands.
   if (drawing?.state === 'waiting')
     return <div className={bufferingClass + ' grid'}>{spinner}</div>

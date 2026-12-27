@@ -8,6 +8,7 @@ import {
   GearIcon,
   SpeechIcon,
   SpeedIcon,
+  SpinnerIcon,
 } from '@videojs/react/icons'
 import type { usePlayer } from '@filmes/finder/web-player'
 import { LANGUAGES } from '@filmes/finder/settings'
@@ -48,13 +49,10 @@ const ICONS: Record<Exclude<PanelKind, 'quality'>, ReactNode> = {
   speed: <SpeedIcon />,
 }
 
-/** The small mark on a button whose pick is still opening (#3914). */
+/** The small mark on a button whose pick is still opening (#3914). The icon
+ * moves by itself, and stands still for who asked for less motion. */
 const ChangingMark = () => (
-  <span
-    aria-hidden="true"
-    data-changing
-    className="absolute top-0.5 right-0 size-3 animate-spin rounded-full motion-reduce:animate-none border-2 border-fg/30 border-t-fg"
-  />
+  <SpinnerIcon data-changing className="absolute top-0 right-0 size-3" />
 )
 
 /** Qualidade says in the bar which one plays now, in its icon's place, or the

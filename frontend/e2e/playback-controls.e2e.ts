@@ -245,8 +245,8 @@ test('a quality answers at once, and the film goes on until its file is ready (#
   const turning = () =>
     changing
       .locator('[data-changing]')
-      .evaluate((mark) => mark.getAnimations().length)
-  expect(await turning()).toBe(1)
+      .evaluate((mark) => mark.getAnimations({ subtree: true }).length)
+  expect(await turning()).toBeGreaterThan(0)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   expect(await turning()).toBe(0)
   await page.emulateMedia({ reducedMotion: null })
