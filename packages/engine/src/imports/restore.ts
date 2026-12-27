@@ -410,6 +410,8 @@ const ignoredOf = (pack: Package) => {
 
 interface Merge {
   person: Person
+  /** The names of a title she reads (#4187) came with the package. */
+  tookNames?: boolean
   readonly added: Record<keyof RestoreCounts, number>
   readonly kept: Record<keyof RestoreCounts, number>
   /** Import files to write, at her paths. */
@@ -597,11 +599,12 @@ const mergePreferences = Effect.fnUntraced(function* (
   const watchlist = from.watchlist
     .filter((e) => tally(merge, 'watchlist', !films.has(e.film)))
     .map((e) => ({ ...e, addedBy: hers.slug }))
+  merge.tookNames =
+    hers.titleNames === undefined && from.titleNames !== undefined
   merge.person = {
     ...rest,
     ...(!isEmpty(settings) && { settings }),
-    ...(hers.titleNames === undefined &&
-      from.titleNames && { titleNames: from.titleNames }),
+    ...(merge.tookNames && { titleNames: from.titleNames }),
     vetoes: [...hers.vetoes, ...vetoes],
     adjustments: [],
     watchlist: [...hers.watchlist, ...watchlist],
@@ -689,7 +692,7 @@ export const restoreMyData = (input: RestoreInput) =>
         Effect.gen(function* () {
           const { merge, programs, favorites, episodes, states } =
             yield* merged(pack, slug, releasesIn(db))
-          if (!someAdded(merge.added)) return merge
+          if (!someAdded(merge.added) && !merge.tookNames) return merge
           for (const { path, content } of merge.files)
             yield* store.write(path, content)
           if (programs?.file) yield* store.write(programs.path, programs.file)

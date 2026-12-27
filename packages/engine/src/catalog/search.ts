@@ -366,7 +366,6 @@ const filmRef = (row: Row): FilmRef => ({
   id: text(row, 'id'),
   title: text(row, 'titulo'),
   ...secondOf(row),
-  ...secondOf(row),
   year: numOrNull(row, 'ano'),
 })
 
