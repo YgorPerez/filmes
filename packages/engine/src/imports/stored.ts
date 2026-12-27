@@ -450,8 +450,8 @@ export const resolveFilmIds = (
     if (wikidata)
       for (const row of yield* db.all(
         `SELECT f.id FROM metadados_wikidata t
-         JOIN metadados_wikidata i ON i.item = t.item AND i.propriedade = 'P345'
-         JOIN filmes f ON f.id = i.valor
+         CROSS JOIN metadados_wikidata i ON i.item = t.item AND i.propriedade = 'P345'
+         CROSS JOIN filmes f ON f.id = i.valor
          WHERE t.propriedade = 'P4947' AND t.valor = ?
          ORDER BY f.id`,
         film.tmdb,

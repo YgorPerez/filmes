@@ -307,12 +307,13 @@ export function appearanceOf(profile: KeptAppearance): SubtitleAppearance {
     subtitleScale: OLD_SCALES[profile.subtitleSize ?? ''],
     subtitleColor: OLD_COLOURS[profile.subtitleStyle ?? ''],
   }
-  return Object.fromEntries(
-    APPEARANCE_FIELDS.map((field) => [
-      field,
-      profile[field] ?? old[field] ?? PADRAO[field],
-    ]),
-  ) as SubtitleAppearance
+  // No `Object.fromEntries`: a TV's Chromium 68 reads this too.
+  return Object.assign(
+    { ...PADRAO },
+    ...APPEARANCE_FIELDS.map((field) => ({
+      [field]: profile[field] ?? old[field] ?? PADRAO[field],
+    })),
+  )
 }
 
 /** The preset that looks like this; none for a Personalizada one. */

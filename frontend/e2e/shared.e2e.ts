@@ -433,6 +433,8 @@ async function enterByLink(guest: Page, info: TestInfo, url: string) {
   expect(new URL(guest.url()).hash).toBe('')
   await snap(guest, info, 'household-link-opened')
   await guest.getByRole('button', { name: 'Entrar na Casa' }).click()
+  // The guide of the TV is offered first (#4027).
+  await guest.getByRole('button', { name: 'Agora não' }).click()
   await expect(
     guest.getByRole('link', { name: 'Iara', exact: true }),
   ).toBeVisible()

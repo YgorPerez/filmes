@@ -1,13 +1,13 @@
 // The device-flow client of Claude Code's `headersHelper` against the app's
 // own login and connector: the OAuth server of `owners.ts` with a stand-in
 // Google, and `/mcp` on the real engine over a copy of the fixture. The
-// poll's wait and the clock are the test's, so nothing sleeps.
+// clock and the wait between requests are the test's, so nothing sleeps.
 
 import { statSync, utimesSync, writeFileSync } from 'node:fs'
 import { describe, expect, it, onTestFinished } from 'vite-plus/test'
 import { useFixture } from '../../packages/engine/test/fixture.ts'
 import { App, ORIGIN } from '../test/mcp-app'
-import { headers, main } from './mcp-token.ts'
+import { headers, login, main } from './mcp-token.ts'
 
 describe('login', () => {
   it('signs in through the device flow and keeps the tokens outside the repository', async () => {
@@ -23,16 +23,61 @@ describe('login', () => {
       expires_at: app.clock + 3600_000,
     })
     expect(statSync(app.file).mode & 0o777).toBe(0o600)
-    expect(app.grants).toEqual([
-      'urn:ietf:params:oauth:grant-type:device_code',
-      'urn:ietf:params:oauth:grant-type:device_code',
-    ])
+    // One request, open until the Dono confirmed.
+    expect(app.grants).toEqual(['urn:ietf:params:oauth:grant-type:device_code'])
   })
 
-  it('stops when the Google account is not a Dono', async () => {
+  it('polls a site that does not hold the request, and goes on when it is away for a moment', async () => {
     const app = new App(useFixture())
-    app.donos.clear()
-    await expect(app.login()).rejects.toThrow(/access_denied/)
+    const io = app.io()
+    let asked = 0
+    const answers = [
+      () => Promise.reject(new TypeError('fetch failed')),
+      () => Promise.resolve(pending()),
+      () => app.confirm(/http\S+/.exec(app.out.join('\n'))![0]).then(pending),
+    ]
+    const pending = () =>
+      Response.json({ error: 'authorization_pending' }, { status: 400 })
+    const start = app.clock
+    await login({
+      ...io,
+      fetch: ((url: string, init?: RequestInit) =>
+        url.endsWith('/oauth/token') && asked < answers.length
+          ? answers[asked++]!()
+          : io.fetch(url, init)) as typeof fetch,
+    })
+    expect(app.stored().access_token).toBeTruthy()
+    // It kept the interval between requests that came back at once.
+    expect(app.clock - start).toBe(15_000)
+  })
+
+  it('stops when nobody confirms in time', async () => {
+    const app = new App(useFixture())
+    const io = app.io()
+    await expect(
+      login({
+        ...io,
+        fetch: ((url: string, init?: RequestInit) =>
+          url.endsWith('/oauth/token')
+            ? Promise.reject(new TypeError('fetch failed'))
+            : io.fetch(url, init)) as typeof fetch,
+      }),
+    ).rejects.toThrow(/expired_token/)
+  })
+
+  it('stops when the account that confirmed is gone', async () => {
+    const app = new App(useFixture())
+    const io = app.io()
+    const goneOnceConfirmed = async (url: string, init?: RequestInit) => {
+      if (url.endsWith('/oauth/token')) {
+        await app.confirm(/http\S+/.exec(app.out.join('\n'))![0])
+        app.donos.clear()
+      }
+      return io.fetch(url, init)
+    }
+    await expect(
+      login({ ...io, fetch: goneOnceConfirmed as typeof fetch }),
+    ).rejects.toThrow(/access_denied/)
   })
 })
 

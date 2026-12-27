@@ -427,3 +427,13 @@ export async function barPointer(page: Page, video: Locator, finger: boolean) {
     cancel: () => send('touchCancel'),
   }
 }
+
+/** What the browser heard of the TVs is in: the row is there, or never will be. */
+export async function openOptions(page: Page) {
+  const heard = page
+    .waitForEvent('websocket')
+    .then((socket) => socket.waitForEvent('framereceived'))
+  await openPlayerPanel(page, 'Opções')
+  await heard
+  return page.getByRole('dialog', { name: 'Opções' })
+}

@@ -35,7 +35,7 @@ function Code({ children }: { children: string }) {
 }
 
 /** The code the app shows, typed on another device. `refused`: the one she came with is not one that waits. */
-function TypeCode({ refused }: { refused: boolean }) {
+export function TypeCode({ refused }: { refused: boolean }) {
   return (
     <Card title="Conectar um aplicativo ao Finder">
       {refused && (
@@ -71,71 +71,40 @@ type Device = {
   shown: string
 }
 
-/** The code to type, or, once known, what asks for the connection and the button that logs in to allow it. */
-export function DeviceLogin({
+/** The one confirmation of a code (#4069): what asks for it, who she is on the site and, for a phone in no Casa, her
+ * Casa (#3985). `address` is this very page, where another Google account comes back to. */
+export function DeviceSignIn({
   device,
-  refused,
+  name,
+  person,
+  address,
+  households,
 }: {
-  device: Device | null
-  refused: boolean
+  device: Device
+  name: string
+  person: string
+  address: string
+  households: SignInHouseholds
 }) {
-  if (!device) return <TypeCode refused={refused} />
   return (
     <Card title="Conectar um aplicativo ao Finder">
       <p className="text-pretty break-words">
-        <strong>{device.client}</strong>{' '}
+        <strong>{device.client}</strong> quer entrar como{' '}
+        <strong>{name}</strong> (@{person}){' '}
         {device.personal
-          ? 'quer entrar com a sua Conta, como no site: ver e mudar o seu Perfil, o seu Diário, as suas Listas e as suas Notas, agir por você em Amigos e nas Sessões, e abrir o site já com a sua Conta.'
-          : 'quer usar o Finder em seu nome: ver e gravar Sessões e o gosto das Pessoas.'}
+          ? 'e fazer tudo o que a sua Conta faz no site: ver e mudar o seu Perfil, o seu Diário, as suas Listas e as suas Notas, agir por você em Amigos e nas Sessões, e abrir o site já com a sua Conta.'
+          : 'e usar o Finder em seu nome: ver e gravar Sessões e o gosto das Pessoas.'}
       </p>
       <p className="text-pretty">
         Confira se o código é o mesmo que o aplicativo mostra:
       </p>
       <Code>{device.shown}</Code>
-      <form method="post" action="/oauth/device">
-        <input type="hidden" name="user_code" value={device.shown} />
-        <Button type="submit" size="lg">
-          Entrar com o Google e conectar
-        </Button>
-      </form>
-      <p className="text-body-m text-pretty text-fg-2">
-        Se você não pediu isso, feche esta página.
-      </p>
-    </Card>
-  )
-}
-
-/** The code of a phone in no Casa (#3985): who she is on the site, and the one confirmation of her Conta and her Casa.
- * `address` is this very page, where another Google account comes back to. */
-export function DeviceSignIn({
-  name,
-  person,
-  shown,
-  address,
-  households,
-}: {
-  name: string
-  person: string
-  shown: string
-  address: string
-  households: SignInHouseholds
-}) {
-  return (
-    <Card title="Entrar no app do Finder?">
-      <p className="text-pretty break-words">
-        O aplicativo de um celular quer entrar como <strong>{name}</strong> (@
-        {person}), com tudo o que a sua Conta abre no site.
-      </p>
-      <p className="text-pretty">
-        Confira se o código é o mesmo que o aplicativo mostra:
-      </p>
-      <Code>{shown}</Code>
       <form
         method="post"
         action="/oauth/device"
         className="flex flex-col gap-4"
       >
-        <input type="hidden" name="user_code" value={shown} />
+        <input type="hidden" name="user_code" value={device.shown} />
         <input type="hidden" name="pessoa" value={person} />
         <HouseholdStep households={households} />
         <div className="flex flex-wrap gap-2">
@@ -159,21 +128,13 @@ export function DeviceSignIn({
 export function DeviceAnswer({
   title,
   words,
-  next,
 }: {
   title: string
   words: string
-  /** Where the step still missing is. */
-  next?: { href: string; label: string }
 }) {
   return (
     <Card title={title}>
       <p className="text-pretty break-words">{words}</p>
-      {next && (
-        <a href={next.href} className={buttonClass({ size: 'lg' })}>
-          {next.label}
-        </a>
-      )}
     </Card>
   )
 }
@@ -212,8 +173,9 @@ export function ConnectPhone({ code }: { code: string | null }) {
         </summary>
         <div className="flex flex-col gap-2 border-t border-line p-3.5">
           <p className="text-body-m text-pretty">
-            Entre no site, abra a página da Casa e, em Ajustes técnicos ›
-            Aparelhos, escolha Controlar TV. Digite este código:
+            Entre no site e abra a página da Casa. Escolha Controlar TV, que com
+            a sua conta fica em Ajustes técnicos › Aparelhos. Digite este
+            código:
           </p>
           <Code>{code}</Code>
         </div>

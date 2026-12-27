@@ -24,9 +24,17 @@ function pages() {
   link.receive({ type: 'tvs', tvs: [sala] })
   link.pause()
   let remote = 0
+  let guides = 0
+  const opened: string[] = []
+  let chrome = true
   const player = playerToTv(link, play, {
     tell: (frame) => void heard.push(frame),
     accepted: () => void remote++,
+    guide: () => void guides++,
+    chrome(path) {
+      opened.push(path)
+      return Promise.resolve(chrome)
+    },
     hidden: () => true,
   })
   wire.splice(0)
@@ -36,6 +44,9 @@ function pages() {
     wire: () => wire.splice(0),
     heard: () => heard.splice(0),
     remote: () => remote,
+    guides: () => guides,
+    opened,
+    without: () => void (chrome = false),
   }
 }
 
@@ -43,12 +54,35 @@ void test('a player hears of the TVs open now, not of the ones from before it', 
   const { link, player, wire, heard } = pages()
   player.receive({ do: 'look' })
   assert.deepEqual(wire(), ['open'])
-  assert.deepEqual(heard(), [{ step: 'tvs', open: false }])
+  assert.deepEqual(heard(), [
+    { step: 'tvs', open: false, none: false, cast: false },
+  ])
   link.receive({ type: 'tvs', tvs: [sala] })
   link.receive({ type: 'tvs', tvs: [sala] })
-  assert.deepEqual(heard(), [{ step: 'tvs', open: true }])
+  assert.deepEqual(heard(), [
+    { step: 'tvs', open: true, none: false, cast: false },
+  ])
   link.receive({ type: 'closed' })
-  assert.deepEqual(heard(), [{ step: 'tvs', open: false }])
+  assert.deepEqual(heard(), [
+    { step: 'tvs', open: false, none: false, cast: false },
+  ])
+})
+
+void test('no TV open is told only once the site said so, and leads to the guide (#4027)', () => {
+  const { link, player, heard, guides } = pages()
+  player.receive({ do: 'look' })
+  heard()
+  link.receive({ type: 'tvs', tvs: [] })
+  assert.deepEqual(heard(), [
+    { step: 'tvs', open: false, none: true, cast: false },
+  ])
+  assert.equal(guides(), 0)
+  player.receive({ do: 'guide' })
+  assert.equal(guides(), 1)
+  link.receive({ type: 'tvs', tvs: [sala] })
+  assert.deepEqual(heard(), [
+    { step: 'tvs', open: true, none: false, cast: false },
+  ])
 })
 
 void test('the remote opens when the TV accepted, and stays connected', () => {
@@ -104,4 +138,51 @@ void test('the TV hears of the picture here, and the player that it let go', () 
   // The phone still controls the TV.
   assert.equal(link.state().tv?.id, sala.id)
   wire()
+})
+
+void test('Transmitir is offered beside the TVs, only by a site with a receiver (#4030)', () => {
+  const { link, player, heard } = pages()
+  player.receive({ do: 'look' })
+  heard()
+  link.receive({ type: 'tvs', tvs: [], cast: true })
+  assert.deepEqual(heard(), [
+    { step: 'tvs', open: false, none: true, cast: true },
+  ])
+  link.receive({ type: 'tvs', tvs: [sala], cast: true })
+  assert.deepEqual(heard(), [
+    { step: 'tvs', open: true, none: false, cast: true },
+  ])
+  link.receive({ type: 'closed' })
+  assert.deepEqual(heard(), [
+    { step: 'tvs', open: false, none: false, cast: false },
+  ])
+})
+
+void test('Transmitir opens Chrome at the title, and the player closes once it is there', async () => {
+  const { player, heard, opened, remote } = pages()
+  player.receive({ do: 'look' })
+  heard()
+  const title = { film: 'tt9000101', position: 50_000 }
+  player.receive({ do: 'cast', title })
+  await Promise.resolve()
+  assert.deepEqual(opened, ['/transmitir?titulo=tt9000101&ponto=50'])
+  assert.deepEqual(heard(), [{ step: 'accepted' }])
+  // The remote is the page's, in Chrome.
+  assert.equal(remote(), 0)
+})
+
+void test('without Chrome the film stays here, and the words say so', async () => {
+  const { player, heard, without } = pages()
+  without()
+  player.receive({ do: 'look' })
+  heard()
+  player.receive({ do: 'cast', title: { film: 'tt9000101', position: 0 } })
+  await Promise.resolve()
+  assert.deepEqual(heard(), [
+    {
+      step: 'refused',
+      words: 'Para transmitir, instale ou ative o Chrome neste celular.',
+      reason: 'no_chrome',
+    },
+  ])
 })

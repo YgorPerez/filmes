@@ -1,3 +1,4 @@
+import type { TestedTvKind } from '@filmes/engine/tv-kinds'
 import { searchYear } from './stats-search'
 import { createServerFn } from '@tanstack/react-start'
 import {
@@ -6,7 +7,11 @@ import {
   pathSlug,
   requireOwner,
 } from './owner'
-import { setResponseHeaders } from '@tanstack/react-start/server'
+import {
+  getRequest,
+  setResponseHeader,
+  setResponseHeaders,
+} from '@tanstack/react-start/server'
 import { claimSearch, isClaimKey, sessionLinkHeaders } from './paths'
 import { reactionTarget } from './person-action'
 
@@ -130,6 +135,24 @@ export const readHouseholdsList = createServerFn({ method: 'GET' })
     return appHouseholdsList(context.owner)
   })
 
+/** The Casas `/tv` puts a TV in (`appTvHouseholds`), for whoever is in one. */
+export const readTvHouseholds = createServerFn({ method: 'GET' }).handler(
+  async () => {
+    setResponseHeader('Cache-Control', 'private, no-store')
+    const { appTvHouseholds } = await import('#/platform/households')
+    return appTvHouseholds(getRequest())
+  },
+)
+
+/** The Casas she may ask the Chave do Finder for (`keyRequestPlaces`). */
+export const readKeyRequestPlaces = createServerFn({ method: 'GET' })
+  .middleware([profileMiddleware])
+  .handler(async ({ context }) => {
+    requireOwner(context.owner)
+    const { appKeyRequestPlaces } = await import('#/platform/households')
+    return appKeyRequestPlaces(context.owner)
+  })
+
 /** `/casas/nova`: the Pessoas she can put in it (`newHouseholdPage`). By her
  * own sign-in: a Casa outlasts a profile someone else opened. */
 export const readNewHousehold = createServerFn({ method: 'GET' })
@@ -177,4 +200,17 @@ export const readReactions = createServerFn({ method: 'GET' })
     if (data.target === null) return null
     const { appReactions } = await import('#/platform/lists')
     return appReactions(data.target, context.owner?.person ?? null)
+  })
+
+const readTvKinds = createServerFn({ method: 'GET' }).handler(async () => {
+  const { appProvenTvKinds } = await import('#/platform/households')
+  return appProvenTvKinds()
+})
+
+/** The kinds of TV a title was watched whole on (#4028). With no answer it is
+ * none: the guide opens all the same, with "em teste" on each. */
+export const readProvenTvKinds = (): Promise<TestedTvKind[]> =>
+  readTvKinds().catch((error: unknown) => {
+    console.warn('proven TV kinds: not read', (error as Error).name)
+    return []
   })
