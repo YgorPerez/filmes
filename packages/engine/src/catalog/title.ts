@@ -308,7 +308,8 @@ export const inReaderNames = <T extends WrittenTitle>(
     Effect.catchIf(
       (error) =>
         error._tag === 'EngineError' && error.code === 'missing_database',
-      () => Effect.succeed(items),
+      () =>
+        Effect.as(Effect.logWarning('Reader names', 'missing_database'), items),
     ),
   )
 
