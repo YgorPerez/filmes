@@ -1354,15 +1354,11 @@ const showBackdropsIn = (
   })
 
 export interface EpisodeDetails {
+  readonly airDate?: string
+  readonly year?: number
   readonly title?: string
   readonly synopsis?: string
   readonly still?: string
-}
-
-/** An episode in TMDB's list of a season. */
-export interface ListedEpisode extends EpisodeDetails {
-  /** The year it aired. */
-  readonly year?: number
 }
 
 /** How many episodes each regular season has, in order. */
@@ -1401,6 +1397,11 @@ const positive = (value: unknown): value is number =>
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 
+const exactDay = (date: string) =>
+  DAY.test(date) &&
+  Number.isFinite(Date.parse(date)) &&
+  addDays(date, 0) === date
+
 /** The numbered episodes of a season in TMDB's answer, each place once. */
 const seasonEpisodes = (body: unknown, season: number): TmdbEpisode[] => {
   const byNumber = new Map<number, TmdbEpisode>()
@@ -1416,7 +1417,7 @@ const seasonEpisodes = (body: unknown, season: number): TmdbEpisode[] => {
       season,
       number,
       title: jsonText(field(row, 'name')).trim(),
-      date: DAY.test(date) ? date : null,
+      date: exactDay(date) ? date : null,
       runtime: positive(runtime) ? runtime : null,
     })
   }
@@ -1424,7 +1425,7 @@ const seasonEpisodes = (body: unknown, season: number): TmdbEpisode[] => {
 }
 
 function listedEpisodes(body: unknown, season: number) {
-  const details = new Map<number, ListedEpisode>()
+  const details = new Map<number, EpisodeDetails>()
   for (const row of list(field(body, 'episodes'))) {
     const number = field(row, 'episode_number')
     if (field(row, 'season_number') !== season || typeof number !== 'number')
@@ -1432,8 +1433,10 @@ function listedEpisodes(body: unknown, season: number) {
     const title = jsonText(field(row, 'name')).trim()
     const synopsis = jsonText(field(row, 'overview')).trim()
     const still = jsonText(field(row, 'still_path'))
-    const year = Number(jsonText(field(row, 'air_date')).slice(0, 4))
+    const date = jsonText(field(row, 'air_date'))
+    const year = Number(date.slice(0, 4))
     details.set(number, {
+      ...(exactDay(date) && { airDate: date }),
       ...(title && { title }),
       ...(synopsis && { synopsis }),
       ...(still.startsWith('/') && {
@@ -1446,6 +1449,12 @@ function listedEpisodes(body: unknown, season: number) {
   return details
 }
 
+// The daily job waits for the new calendar. A page with a cached one never does.
+export const RefreshSeasons = Context.Reference<boolean>(
+  '@filmes/engine/sources/RefreshSeasons',
+  { defaultValue: () => false },
+)
+
 export class Tmdb extends Context.Service<
   Tmdb,
   {
@@ -1453,7 +1462,8 @@ export class Tmdb extends Context.Service<
       show: string,
       season: number,
       language?: 'pt-BR' | 'en-US',
-    ) => Effect.Effect<ReadonlyMap<number, ListedEpisode>, SourceError, Run>
+      expected?: number,
+    ) => Effect.Effect<ReadonlyMap<number, EpisodeDetails>, SourceError, Run>
     /** How TMDB splits a Série de TV; `undefined` with no answer. The
      * answer is the one the extras come from. */
     readonly seasonSizes: (
@@ -1787,6 +1797,10 @@ export class Tmdb extends Context.Service<
         })
 
       const ask = askWith(obtain)
+      const readingSeasons = new Map<
+        string,
+        Fiber.Fiber<CachedAnswer | undefined, SourceError>
+      >()
       const search = searchWith(ask)
       const find = (tconst: string) =>
         TCONST.test(tconst)
@@ -2203,19 +2217,59 @@ export class Tmdb extends Context.Service<
         titles: (tconst) => Effect.map(find(tconst), titlesOf),
         videos,
         trailer: (tconst) => Effect.map(videos(tconst), (v) => v.trailer),
-        season: (show, season, language = 'pt-BR') =>
+        season: (show, season, language = 'pt-BR', expected = 1) =>
           Effect.gen(function* () {
             const found = foundOf(yield* find(show))
             const id = idOf(found)
             if (found?.path !== '/tv' || id === undefined)
-              return new Map<number, ListedEpisode>()
-            const answer = yield* ask(
-              POSTERS,
-              `temporada-${id}-${season}-${language}`,
-              `/tv/${id}/season/${season}`,
-              { language },
-            )
-            return listedEpisodes(answer?.body, season)
+              return new Map<number, EpisodeDetails>()
+            const key = `temporada-${id}-${season}-${language}`
+            const run = yield* Run
+            const { today } = run
+            // Even an expired answer can stand in while TMDB is down.
+            const kept = yield* cache.peek(POSTERS.folder, key, '0001-01-01')
+            const rows = listedEpisodes(kept?.body, season)
+            if (kept) {
+              if (kept.fetchedOn === today) return rows
+              const settled =
+                rows.size >= expected &&
+                [...rows.values()].every(
+                  (e) => e.airDate && e.airDate < kept.fetchedOn,
+                )
+              if (
+                settled &&
+                addDays(kept.fetchedOn, POSTERS.validityDays) > today
+              )
+                return rows
+            }
+            let reading = readingSeasons.get(key)
+            if (!reading) {
+              const refresh = ask(
+                POSTERS,
+                key,
+                `/tv/${id}/season/${season}`,
+                { language },
+                1,
+                (cached) => cached.fetchedOn === today,
+              ).pipe(
+                Effect.tap(() =>
+                  Effect.flatMap(run.failure, (failure) =>
+                    failure
+                      ? Effect.logWarning(`season refresh: ${failure}`)
+                      : Effect.void,
+                  ),
+                ),
+                Effect.tapError((error) =>
+                  Effect.logWarning(`season refresh: ${error._tag}`),
+                ),
+              )
+              reading = yield* Effect.forkIn(refresh, scope)
+              readingSeasons.set(key, reading)
+              reading.addObserver(() => readingSeasons.delete(key))
+            }
+            if (kept && !(yield* RefreshSeasons)) return rows
+            const answer = yield* Fiber.join(reading)
+            return answer ? listedEpisodes(answer.body, season) : rows
           }),
         seasonSizes: (show) =>
           Effect.gen(function* () {

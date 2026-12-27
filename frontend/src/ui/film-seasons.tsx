@@ -30,9 +30,6 @@ type MarkedEpisodes = Extract<ShowDone, { kind: 'marked' }>
 
 const SHOW_SEASONS = {
   title: 'Temporadas',
-  /** "2015 · 29min": what the IMDb gives of an episode. */
-  meta: (year: number | null, runtime: string | number | null) =>
-    [year === null ? null : String(year), runtime].filter(Boolean).join(' · '),
   /** Where she is: the next episode, or the first before she starts. */
   next: (code: string | null, title: string) =>
     `A seguir: ${[code ?? 'próximo episódio', title].filter(Boolean).join(' · ')}`,
@@ -226,10 +223,7 @@ function standing(page: FilmPage, episode: PageEpisode, next: boolean) {
     page.viewer?.episodePlayback?.interrupted === episode.episode
   return {
     status: interrupted ? 'Continuar' : next ? 'A seguir' : null,
-    facts: SHOW_SEASONS.meta(
-      episode.year,
-      episode.runtime && runtimeText(episode.runtime),
-    ),
+    facts: episode.runtime ? runtimeText(episode.runtime) : undefined,
     fraction: interrupted ? page.viewer?.playbackFraction : undefined,
   }
 }

@@ -2,8 +2,10 @@ import { Effect } from 'effect'
 import { Run } from '../runtime/Run.ts'
 import { numOrNull, text } from '../sqlite/row.ts'
 import { Sqlite, type Connection } from '../sqlite/Sqlite.ts'
-import type { EpisodeDetails } from '../sources/Tmdb.ts'
-import { nameOf } from '../episodes/added.ts'
+import { RefreshSeasons, type EpisodeDetails } from '../sources/Tmdb.ts'
+import { SourceCache } from '../sources/SourceCache.ts'
+import { DataStore } from '../data/DataStore.ts'
+import { episodeId, nameOf } from '../episodes/added.ts'
 import { originalOf, seasonDetails } from './same-work.ts'
 
 // The name every screen says of an episode (#3790): TMDB's in Portuguese, else its English one, else none, and the
@@ -80,6 +82,30 @@ const store = (names: ReadonlyArray<readonly [string, string]>) =>
     ),
   )
 
+// Store dates only after the catalog has matched TMDB's numbering. Visitors
+// and the first render can then use them without asking any source.
+const calendarKey = (show: string, season: number) =>
+  `calendar-${show}-${season}`
+
+export const episodeDates = Effect.fnUntraced(function* (
+  show: string,
+  seasons: readonly number[],
+) {
+  const { today } = yield* Run
+  const dates = new Map<string, string>()
+  for (const e of yield* (yield* DataStore).addedEpisodes(show))
+    if (e.date && !e.gone) dates.set(episodeId(e), e.date)
+  const calendars = yield* (yield* SourceCache).readMany(
+    'tmdb',
+    seasons.map((n) => calendarKey(show, n)),
+    today,
+  )
+  for (const { body } of calendars.values())
+    for (const [id, date] of Object.entries(body as Record<string, string>))
+      dates.set(id, date)
+  return dates
+})
+
 /** Reads the names of a season from TMDB and keeps them; answers with the rest TMDB says of its episodes, by number,
  * and with what failed, if anything did: then nothing is kept, and another read tries again. */
 const readSeason = Effect.fnUntraced(function* (
@@ -126,6 +152,18 @@ const readSeason = Effect.fnUntraced(function* (
     const kept = new Map(episodes.map((e) => [e.episode, e.name]))
     const changed = names.filter(([id, name]) => kept.get(id) !== name)
     if (changed.length > 0) yield* store(changed)
+    const dates = Object.fromEntries(
+      episodes.flatMap(({ episode, number }) => {
+        const date = details?.get(number)?.airDate
+        return date ? [[episode, date]] : []
+      }),
+    )
+    const { today } = yield* Run
+    const cache = yield* SourceCache
+    const key = calendarKey(show, season)
+    const held = yield* cache.peek('tmdb', key, today)
+    if (details?.size && JSON.stringify(held?.body) !== JSON.stringify(dates))
+      yield* cache.write('tmdb', key, dates, today, 182)
   }
   return { details, failure }
 })
@@ -142,16 +180,16 @@ export const seasonWithNames = Effect.fnUntraced(function* (
   )
 })
 
-/** Keeps the names of the seasons of `show` that TMDB was not read for, `first` before the others; `again` also reads
- * the ones it had no name for. */
+/** Keeps the names of the seasons of `show` that TMDB was not read for, `first` before the others; `again` also checks
+ * previously named seasons for pending air dates. */
 export const nameEpisodes = Effect.fnUntraced(function* (
   show: string,
   { first, again = false }: { first?: number; again?: boolean } = {},
 ) {
   const all = yield* (yield* Sqlite).read((db) => episodesOf(db, show))
   const seasons = [...Map.groupBy(all, (e) => e.season)]
-    .filter(([, episodes]) =>
-      episodes.some(({ name }) => name === null || (again && name === '')),
+    .filter(
+      ([, episodes]) => again || episodes.some(({ name }) => name === null),
     )
     .toSorted(([a], [b]) => Number(b === first) - Number(a === first))
   for (const [season, episodes] of seasons) {
@@ -175,6 +213,7 @@ export const nameWatchedShows = Effect.gen(function* () {
     (show) =>
       nameEpisodes(show, { again: true }).pipe(
         // A run of its own: a source that fails is off until its end.
+        Effect.provideService(RefreshSeasons, true),
         Effect.provide(Run.layer),
         Effect.catchCause((cause) =>
           Effect.logWarning('episode names: a show was not read', cause),
