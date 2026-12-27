@@ -1,7 +1,7 @@
 import { childRating } from './child-profile'
 import { redoBillboard } from './billboard-redo'
 import { episodeReceipt, validRequestId } from './episode-marks'
-import { runFilmAction, type PersonFilmAction } from './film-action'
+import { noticeOf, runFilmAction } from './film-action'
 import { playbackFractions } from './playback-fractions'
 import { titlePageOf } from './title-page'
 import {
@@ -95,7 +95,7 @@ import {
   type ShowFormWhere,
   type ShowDone,
 } from '#/content/person-action'
-import { type FilmNotice, type FilmRefusal } from '#/content/film-search'
+import { type FilmRefusal } from '#/content/film-search'
 import type { SeasonSelection } from '#/content/season-previews'
 import type { Owner } from './owners'
 import { makeUnseenSends, type UnseenSends } from './unsee'
@@ -193,16 +193,6 @@ export const appContentNotes = (
 // run through `People` as the logged-in Dono on herself, who signs the commit; then back to `/filme/<id>`, which
 // reads the change. Server only.
 
-const NOTICES: Record<PersonFilmAction['kind'], FilmNotice> = {
-  rate: 'nota',
-  veto: 'vetado',
-  unveto: 'veto-removido',
-  state: 'declarado',
-  want: 'na-lista',
-  unwant: 'fora-da-lista',
-  watch: 'vez',
-}
-
 function refusalOf(outcome: { output: ErrorOutput }): FilmRefusal {
   const { code } = outcome.output.error
   if (code === 'invalid_usage') return 'pedido'
@@ -270,7 +260,7 @@ export async function applyFilmAction(
     return back(await unseeAction(action, unseen, poster, film))
   const outcome = await runFilmAction(people, poster, action, film)
   if (outcome.exitCode !== 0) return back(`erro=${refusalOf(outcome)}`)
-  const notice = outcome.output === 'igual' ? 'igual' : NOTICES[action.kind]
+  const notice = outcome.output === 'igual' ? 'igual' : noticeOf(action)
   return back(`feito=${notice}`)
 }
 

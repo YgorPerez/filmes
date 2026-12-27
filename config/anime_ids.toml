@@ -1,0 +1,12 @@
+# As nossas correções do mapa de anime (#4184), que valem mais que o AniBridge e o Fribb. Valem para o anime inteiro:
+# uma entrada pelo ID do MyAnimeList corrige também o AniList, o AniDB, o Kitsu e o Simkl dela.
+#
+# `site` é anilist, mal, anidb, kitsu ou simkl, e `id`, o número de lá. `title` é o tconst no IMDb; sem ele, a entrada
+# não é de título nenhum. `ranges` diz qual Episódio é cada um: do `first` ao `last` de lá, a partir do `episode` da
+# `season` do IMDb. Sem `ranges`, um filme é o episódio 1, e uma série se alinha como as outras.
+#
+# [[entries]]
+# site = "mal"
+# id = 38524
+# title = "tt2560140"
+# ranges = [{ first = 1, last = 10, season = 3, episode = 13 }]

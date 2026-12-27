@@ -13,6 +13,7 @@ import {
   warmTastes,
   type AdminJobs,
   type Engine,
+  updateAnimeMap,
   type Outcome,
   type Vars,
   normalizeEmail,
@@ -248,11 +249,31 @@ async function nameEpisodesDaily(log: (line: string) => void) {
   setTimeout(() => void nameEpisodesDaily(log), DAY_MS).unref()
 }
 
+const HOUR_MS = 3_600_000
+
+/** The anime id map (#4184), now and each day; sooner after a day whose
+ * files did not come, which leaves the last map and the reason in the log. */
+async function updateAnimeDaily(log: (line: string) => void) {
+  const outcome = await appEngine().run(updateAnimeMap)
+  const failed = outcome.exitCode !== 0
+  if (failed)
+    log(
+      `engine: anime map: ${outcome.output.error.code}: ${outcome.output.error.message}`,
+    )
+  else if (outcome.output.updated)
+    log(`engine: anime map: ${outcome.output.entries} entries`)
+  setTimeout(
+    () => void updateAnimeDaily(log),
+    failed ? HOUR_MS : DAY_MS,
+  ).unref()
+}
+
 /** What is made ahead while the app already serves: the homes left (#3168),
  * then each day's, before anyone is up. It never ends. */
 async function warmWhileServing(log: (line: string) => void) {
   // Beside the homes: it waits for TMDB, not for the processor.
   void nameEpisodesDaily(log)
+  void updateAnimeDaily(log)
   await warmStep(
     () => appEngine().run(warmOtherHomes),
     (homes) => `${homes} other homes`,

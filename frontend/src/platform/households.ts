@@ -363,6 +363,10 @@ import { peopleFromEngine, type Acting } from './people'
 import { parseFilmAction } from '#/content/person-action'
 import { runFilmAction } from './film-action'
 import {
+  isShowStateAction,
+  SHOW_STATE_ACTIONS,
+} from '@filmes/finder/show-state'
+import {
   appForeignReleases,
   appOtherTitles,
   appOtherVideos,
@@ -6402,6 +6406,10 @@ async function householdTitleAction(
     if (current.exitCode !== 0) return null
     return { ...rating, replaces: current.output.viewer?.rating?.id }
   }
+  if (isShowStateAction(action))
+    return page.you.showState === undefined
+      ? null
+      : { kind: 'showState' as const, state: SHOW_STATE_ACTIONS[action] }
   return selectedTitleAction(page.you.actions, action)
 }
 

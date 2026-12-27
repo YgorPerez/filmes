@@ -1,3 +1,8 @@
+import type { ShowState } from '@filmes/engine'
+import {
+  isShowStateAction,
+  SHOW_STATE_ACTIONS,
+} from '@filmes/finder/show-state'
 import { within, oneOf, dayOf } from './form-fields'
 import { historyWatchPath } from './history-paths'
 import { isCommentId, type ReactionAnswer } from './reaction-search'
@@ -22,6 +27,9 @@ const FILM_ACTIONS = [
   'vez',
   'nao-vi',
   'desfazer-nao-vi',
+  'pausar',
+  'largar',
+  'retomar',
 ] as const
 
 /** A Nota, a Veto on the film or one taken out, a Declarado about the film, or the film put on her Lista do Finder or taken
@@ -44,6 +52,8 @@ export type FilmAction =
   // Não vi (#2029): her app Já visto, Nota and logged watch of the film deleted; and "Desfazer", which brings them back.
   | { kind: 'unsee' }
   | { kind: 'restore' }
+  // Pausado or Larguei of a série (#4190), or neither.
+  | { kind: 'showState'; state: ShowState | null }
 
 /** What she says of the watch of her Nota (#1742): the day (`today`, a date, or null for "não lembro"), "já tinha visto", "o
  * que achou" with its spoiler, and "só eu". */
@@ -134,6 +144,15 @@ const FILM_ACTION_READERS: Record<
   registrar: readWatch,
   'nao-vi': () => ({ kind: 'unsee' }),
   'desfazer-nao-vi': () => ({ kind: 'restore' }),
+  pausar: readShowState,
+  largar: readShowState,
+  retomar: readShowState,
+}
+
+function readShowState({ action }: FilmActionInput): FilmAction | null {
+  const key = action?.trim()
+  if (!key || !isShowStateAction(key)) return null
+  return { kind: 'showState', state: SHOW_STATE_ACTIONS[key] }
 }
 
 function readWatch(form: FilmActionInput): FilmAction | null {
