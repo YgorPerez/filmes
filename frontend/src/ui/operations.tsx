@@ -112,14 +112,8 @@ const percent = (value: number | null) =>
 /** What each weight of the grid is called on the page, by its section and
  * key in `config/weights.toml`. */
 const WEIGHT_NAMES: Readonly<Record<string, string>> = {
-  'path.weight.director': 'diretor',
-  'path.weight.writer': 'roteiro',
   'path.weight.series': 'série',
   'path.weight.cast': 'elenco',
-  'path.weight.genre': 'gênero',
-  'path.weight.cinematography': 'fotografia',
-  'path.weight.producer': 'produtor',
-  'path.weight.creator': 'criação',
   'strength.multiplier.strong': 'Força forte',
   'strength.multiplier.moderate': 'Força moderada',
   'strength.multiplier.weak': 'Força fraca',

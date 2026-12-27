@@ -37,19 +37,11 @@ floor = 0.25
 [path.weight]
 # Peso de cada tipo de aresta de conteúdo no caminho de gosto. Um predicado fora
 # daqui não entra no caminho; o texto de cada um fica em
-# packages/engine/src/recommendation/signals/content.ts.
-# Gênero só dá metadado, no máximo fraco (régua). Fotografia e produtor entraram
-# no #284, no máximo fracos (decisão do Dono no #283); música, estúdio e país
-# ficaram fora, porque o `evaluate` não mostrou ganho.
-director = 1.0
-writer = 0.8
+# packages/engine/src/recommendation/signals/index.ts.
+# Diretor, roteiro, gênero, fotografia, produtor e criador saíram no #3823, e
+# música, estúdio e país nunca entraram (#283): o `evaluate` não mostrou ganho.
 series = 1.0
 cast = 0.5
-genre = 0.3
-cinematography = 0.5
-producer = 0.5
-# Criador de uma Série de TV (P170, #509): como o diretor, até forte.
-creator = 1.0
 
 [utility]
 # Utilidade individual de 0 a 1: u = 1 / (1 + exp(-k * soma das contribuições)).
@@ -257,12 +249,6 @@ min_users = 10
 
 # Bônus por filme com pelo menos um prêmio ou indicação de config/awards.toml.
 [awards]
-weight = 0.1
-
-# Bônus por filme em pelo menos uma lista de config/curated_lists.toml (a
-# Criterion Collection, a competição de Cannes, Berlim ou Veneza), à parte do
-# de [awards]. 0,1 de partida, como o dos prêmios, até o `evaluate` (#411).
-[curated_lists]
 weight = 0.1
 
 # Bônus da nota da crítica (Rotten Tomatoes e Metacritic, da resposta do OMDb),

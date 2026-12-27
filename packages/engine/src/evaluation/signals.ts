@@ -75,14 +75,8 @@ export type SignalResult =
  * measure it. What a Pessoa says herself and what a request asks for is
  * never measured, whatever the sample (spec #3809). */
 const REPORTED: Readonly<Record<string, NotMeasured | null>> = {
-  director: null,
-  writer: null,
   series: null,
   cast: null,
-  genre: null,
-  cinematography: null,
-  producer: null,
-  creator: null,
   neighbors: null,
   taste_neighbors: null,
   tmdb_collection: null,
@@ -91,7 +85,6 @@ const REPORTED: Readonly<Record<string, NotMeasured | null>> = {
   group_pick: null,
   imdb_rating: null,
   awards: null,
-  curated_lists: null,
   critics: 'on_demand',
   popularity: 'request',
   era: null,
@@ -204,7 +197,11 @@ const emptyDifferences = () =>
     number[]
   >
 
+/** Signals taken out together, a set by row of the report. */
+export type SignalSets = ReadonlyArray<ReadonlyArray<string>>
+
 interface SignalTally {
+  readonly signals: ReadonlySet<string>
   people: number
   readonly differences: Record<SignalMeasure, number[]>
 }
@@ -236,14 +233,25 @@ const resultOf = (signal: string, tally?: SignalTally): SignalResult => {
   }
 }
 
-/** Adds up the Pessoas of one sample; `result` gives every signal. */
-export const signalTally = (strengthInFavour: StrengthInFavour) => {
-  const tallies = new Map(
-    TAKEN_OUT.map((signal): [string, SignalTally] => [
-      signal,
-      { people: 0, differences: emptyDifferences() },
+/** An empty tally for each set, by its row's name. */
+const emptyTallies = (sets: SignalSets) =>
+  new Map(
+    sets.map((signals) => [
+      signals.join(' + '),
+      {
+        signals: new Set(signals),
+        people: 0,
+        differences: emptyDifferences(),
+      } satisfies SignalTally as SignalTally,
     ]),
   )
+
+/** Adds up the Pessoas of one sample; `result` gives every signal, or each of `sets`, whose signals leave together. */
+export const signalTally = (
+  strengthInFavour: StrengthInFavour,
+  sets?: SignalSets,
+) => {
+  const tallies = emptyTallies(sets ?? TAKEN_OUT.map((signal) => [signal]))
   const whole = { retrieved: 0, filmsTop5: 0, withEvidence: 0 }
 
   const add = <E, R>(
@@ -263,20 +271,23 @@ export const signalTally = (strengthInFavour: StrengthInFavour) => {
       whole.retrieved += full.counts.retrieved
       whole.filmsTop5 += full.counts.filmsTop5
       whole.withEvidence += full.counts.withEvidence
-      for (const [signal, tally] of tallies) {
-        const spoken = orders.spokenOf.get(signal)
+      for (const tally of tallies.values()) {
+        const spoken = [...tally.signals].flatMap(
+          (signal) => orders.spokenOf.get(signal) ?? [],
+        )
         if (
-          spoken !== undefined &&
-          [...person.heldOutRatings.keys()].some((film) => spoken.has(film))
+          [...person.heldOutRatings.keys()].some((film) =>
+            spoken.some((films) => films.has(film)),
+          )
         )
           tally.people += 1
-        // Without a word of the signal the order is the same: no change.
+        // Without a word of the signals the order is the same: no change.
         const { measures } =
-          spoken === undefined
+          spoken.length === 0
             ? full
             : yield* measuresOf(
                 person,
-                orders.without(signal),
+                orders.without(tally.signals),
                 strengthInFavour,
                 similarity,
               )
@@ -291,7 +302,9 @@ export const signalTally = (strengthInFavour: StrengthInFavour) => {
     add,
     result: () => ({
       whole,
-      signals: Object.keys(REPORTED).map((s) => resultOf(s, tallies.get(s))),
+      signals: (sets ? [...tallies.keys()] : Object.keys(REPORTED)).map((s) =>
+        resultOf(s, tallies.get(s)),
+      ),
     }),
   }
 }

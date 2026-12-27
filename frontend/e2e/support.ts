@@ -15,6 +15,7 @@ import {
   makeEngine,
   personCreate,
   personSeen,
+  personState,
   setProfilePin,
   signIn,
   type Engine,
@@ -98,6 +99,20 @@ export async function engineRun<A>(
     await engine.dispose()
   }
 }
+
+/** What Bruno says of a director is the Evidência his pages show of a seen film (#3823). */
+export const brunoLovesHelena = () =>
+  engineRun((engine) =>
+    engine.run(
+      personState({
+        person: 'bruno',
+        text: 'adoro Helena Prado',
+        target: 'Q9000001',
+        reaction: 'love',
+      }),
+      { owner: 'bruno' },
+    ),
+  )
 
 /** A watch of hers with the film page's Nota (#1742), once: a retry finds
  * her Diário already holding the film and writes nothing. */

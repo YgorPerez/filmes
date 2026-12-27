@@ -2,6 +2,7 @@ import { appendFileSync, cpSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect } from 'vite-plus/test'
 import {
+  personState,
   rebuild,
   recommend,
   type Recommendation,
@@ -10,6 +11,42 @@ import {
   type Vars,
 } from '../../src/index.ts'
 import { ROOT, type Fixture } from '../fixture.ts'
+import { titledCatalog } from '../titled-catalog.ts'
+
+/** The Pessoa says she loves Helena Prado, so her films lead the list: the director alone gives no Evidence (#3823). */
+export const loveHelena = (fixture: Fixture, person = 'bruno') =>
+  fixture.ok(
+    personState({
+      person,
+      text: 'adoro Helena Prado',
+      target: 'Q9000001',
+      reaction: 'love',
+    }),
+  )
+
+/** Rebuilds the fixture with these films linked to one entity by `predicate`, as the catalog files write it. */
+export const linkedFilms = (
+  fixture: Fixture,
+  predicate: 'elenco' | 'serie',
+  [entity, label]: readonly [string, string],
+  films: ReadonlyArray<string>,
+) => {
+  const read = (name: string) =>
+    readFileSync(join(ROOT, 'tests/fixture/catalogo', name), 'utf8')
+  const edges = films.map(
+    (id) => `${id},${predicate},${entity},Wikidata,2026-11-20\n`,
+  )
+  return titledCatalog(fixture, {
+    files: {
+      'arestas.csv': read('arestas.csv') + edges.join(''),
+      'entidades.csv': `${read('entidades.csv')}${entity},${label}\n`,
+      // A series edge counts only for an entity Wikidata calls a film series.
+      ...(predicate === 'serie' && {
+        'series_de_filmes.csv': `${read('series_de_filmes.csv')}${entity},Q24856,Q24856\n`,
+      }),
+    },
+  })
+}
 
 /** The engine's recommendation, as JSON (what an edge prints). */
 export const engineRecommendation = async (

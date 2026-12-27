@@ -31,6 +31,7 @@ import {
   tvOrigin,
 } from '../../test/finder'
 import { makeAnime } from '../../../packages/engine/test/make-anime.ts'
+import { loveHelena } from '../../../packages/engine/test/recommendation/support.ts'
 import { RECORDINGS } from '../../../packages/engine/test/sources/support.ts'
 import { tempFolder } from '../../../packages/engine/test/temp-folder.ts'
 
@@ -137,7 +138,10 @@ test('the Casa tells how a Sessão went for everyone, only with every PIN open (
 })
 
 test('Finder TV: lists its Casa’s open Sessões and reads one as the Casa, with no Evidence', async () => {
-  const { call, read } = await casaSessions(useFixture())
+  const fixture = useFixture()
+  await loveHelena(fixture)
+  await loveHelena(fixture, 'iara')
+  const { call, read } = await casaSessions(fixture)
   const opened = await call('sessao', { attendees: ['bruno', 'iara'] })
   const { session } = (await opened.json()) as { session: string }
   const [listed] = (

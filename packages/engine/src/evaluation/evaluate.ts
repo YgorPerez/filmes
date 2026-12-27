@@ -51,7 +51,7 @@ import { join } from 'node:path'
 import { sessionOrder } from '../sessions/directory.ts'
 import { dataVersions, writeReport, type ReportValue } from './report.ts'
 import { satisfaction, type Satisfaction } from '../sessions/shortfall.ts'
-import { type SignalResult, signalTally } from './signals.ts'
+import { type SignalResult, type SignalSets, signalTally } from './signals.ts'
 
 // The grid of path weights and Força multipliers (`avaliacao/grade.py`).
 //
@@ -60,8 +60,8 @@ import { type SignalResult, signalTally } from './signals.ts'
 // diminishing return of the Evidence (`[utility] decay`, #997) varies on its own, with the rest as the config has
 // it (#57), and so does the half-life of the Decaimento (`[rating_decay] half_life_years`, #173).
 //
-// The order of the combinations follows Python's, which walks the path weights by their Portuguese names (`diretor,
-// elenco, genero, roteiro, serie`): the best three are sorted stably, so the order breaks ties.
+// The order of the combinations follows Python's, which walks the path weights by their Portuguese names (`elenco,
+// serie`): the best three are sorted stably, so the order breaks ties.
 
 /** The decays of the diminishing return tried (#997). */
 const DECAY = [0.5, 0.7, 0.8, 0.9] as const
@@ -842,11 +842,15 @@ const measureSignals = <R>(
   options: {
     readonly advance: Effect.Effect<void, never, R>
     readonly similarity: ListSimilarity
+    readonly asked: true | SignalSets
   },
 ) => {
   const over = (people: ReadonlyArray<MeasuredPerson>) =>
     Effect.gen(function* () {
-      const tally = signalTally(strengthInFavour(weights))
+      const tally = signalTally(
+        strengthInFavour(weights),
+        options.asked === true ? undefined : options.asked,
+      )
       for (const person of people) {
         const orders = yield* onTheCut(person, weights, (attendees) =>
           signalOrders(db, { attendees, count: 50, selection }),
@@ -922,8 +926,8 @@ export interface EvaluationProgress {
 export interface EvaluateRequest {
   /** Also tries the weight grid (`--grade`). */
   readonly grid?: boolean
-  /** Also takes each signal out alone and says what it adds (#3822). */
-  readonly signals?: boolean
+  /** Also takes each signal out alone and says what it adds (#3822), or the signals of each set together (#3823). */
+  readonly signals?: boolean | SignalSets
   /** Draws other MovieLens users, to check a signal close to its margin
    * (#3822): a positive integer, `SEED` when left out. */
   readonly seed?: number
@@ -1129,7 +1133,7 @@ const measureAll = (
   weights: Weights,
   people: ReadonlyArray<MeasuredPerson>,
   sample: ReadonlyArray<MeasuredPerson>,
-  tries: { readonly grid: boolean; readonly signals: boolean },
+  tries: Required<Pick<EvaluateRequest, 'grid' | 'signals'>>,
   progress: Progress,
 ): Effect.Effect<
   {
@@ -1149,7 +1153,7 @@ const measureAll = (
     const total =
       count *
       (1 +
-        Number(tries.signals) +
+        Number(tries.signals !== false) +
         configs.filter((c) => !sameWeights(c, weights)).length)
     const ticker = yield* makeTicker(total, progress)
     const advance = ticker.advance
@@ -1175,6 +1179,7 @@ const measureAll = (
       ? yield* measureSignals(db, weights, { people, sample }, selection, {
           advance,
           similarity,
+          asked: tries.signals,
         }).pipe(Effect.provideService(Environment, env))
       : null
     if (space === null) return { current, grid: null, signals }
@@ -1205,7 +1210,7 @@ const measureInRead = (
     readonly movielensFolder: string
     readonly manifest: string
     readonly grid: boolean
-    readonly signals: boolean
+    readonly signals: boolean | SignalSets
     readonly seed: number
     readonly progress: Progress
   },

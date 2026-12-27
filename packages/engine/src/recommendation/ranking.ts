@@ -1681,12 +1681,14 @@ export interface MeasuredFilm {
   readonly lines: ReadonlyArray<Evidence>
 }
 
-/** One Pessoa's order of every Candidate, and the same without a signal. */
+/** One Pessoa's order of every Candidate, and the same without some signals. */
 export interface SignalOrders {
   readonly whole: ReadonlyArray<MeasuredFilm>
   /** The films each signal says something of. */
   readonly spokenOf: ReadonlyMap<string, ReadonlySet<string>>
-  readonly without: (signal: string) => ReadonlyArray<MeasuredFilm>
+  readonly without: (
+    signals: ReadonlySet<string>,
+  ) => ReadonlyArray<MeasuredFilm>
 }
 
 type LinesByFilm = Effect.Success<ReturnType<typeof linesBySignal>>
@@ -1694,8 +1696,8 @@ type LinesByFilm = Effect.Success<ReturnType<typeof linesBySignal>>
 /** One film's place from its signals' lines, all of them or all but one's. */
 const filmMeasurer =
   (r: Ranking, parts: LinesByFilm, moods: MoodSupport | null) =>
-  (id: string, without?: string): MeasuredFilm => {
-    const left = (parts.get(id) ?? []).filter((p) => p.signal !== without)
+  (id: string, without?: ReadonlySet<string>): MeasuredFilm => {
+    const left = (parts.get(id) ?? []).filter((p) => !without?.has(p.signal))
     const seeds = left.flatMap((p) => p.seeds)
     const evidence = [
       // In the order `rank` has them: the content path runs first.
@@ -1766,12 +1768,14 @@ export const signalOrders = (
       return {
         whole,
         spokenOf,
-        without: (signal: string) => {
-          const spoken = spokenOf.get(signal)
-          if (spoken === undefined) return whole
+        without: (signals: ReadonlySet<string>) => {
+          const spoken = new Set(
+            [...signals].flatMap((signal) => [...(spokenOf.get(signal) ?? [])]),
+          )
+          if (spoken.size === 0) return whole
           return merged(
             whole.filter((film) => !spoken.has(film.id)),
-            [...spoken].map((id) => measured(id, signal)).sort(byKey),
+            [...spoken].map((id) => measured(id, signals)).sort(byKey),
           )
         },
       }

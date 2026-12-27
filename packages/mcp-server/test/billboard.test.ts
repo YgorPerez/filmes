@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'vite-plus/test'
 import { useFixture } from '../../engine/test/fixture.ts'
+import { loveHelena } from '../../engine/test/recommendation/support.ts'
 import { connect } from './connect.ts'
 import { RECORDINGS } from '../../engine/test/sources/support.ts'
 import { childBirthYearSet } from '@filmes/engine'
@@ -84,7 +85,9 @@ describe('billboard', () => {
 
   describe('verify_answer', () => {
     test('gives the lines the Session does not hold', async () => {
-      const { ok } = await connect(useFixture())
+      const fixture = useFixture()
+      await loveHelena(fixture)
+      const { ok } = await connect(fixture)
       const { session } = await ok('recommend', {
         attendees: ['dono', 'teo'],
         by: 'dono',
@@ -132,7 +135,9 @@ describe('watch providers', () => {
 
   describe('where to watch', () => {
     test('each film of the Recomendação carries them too, and no film TMDB does not know', async () => {
-      const { ok } = await connect(useFixture(), null, TMDB)
+      const fixture = useFixture()
+      await loveHelena(fixture)
+      const { ok } = await connect(fixture, null, TMDB)
 
       const recommendation = await ok('recommend', { attendees: ['dono'] })
 

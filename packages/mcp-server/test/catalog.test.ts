@@ -2,6 +2,7 @@ import { DatabaseSync } from 'node:sqlite'
 import assert from 'node:assert/strict'
 import { describe, test } from 'vite-plus/test'
 import { useFixture, ROOT } from '../../engine/test/fixture.ts'
+import { loveHelena } from '../../engine/test/recommendation/support.ts'
 import { ORIGINAL, RELEASE, addReleases } from '../../engine/test/releases.ts'
 import { connect } from './connect.ts'
 import { RECORDINGS, RECORDED } from '../../engine/test/sources/support.ts'
@@ -279,7 +280,9 @@ describe('film details', () => {
       Object.fromEntries(films.map((f) => [f.id, f]))
 
     test('carry each film ClassInd and the first names of its cast', async () => {
-      const c = await connect(useFixture(), 'bruno')
+      const fixture = useFixture()
+      await loveHelena(fixture)
+      const c = await connect(fixture, 'bruno')
 
       const output = await c.ok('recommend', { attendees: ['dono'], count: 15 })
       const { billboard } = await c.ok('billboard', {
