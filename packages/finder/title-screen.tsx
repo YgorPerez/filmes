@@ -14,6 +14,7 @@ import {
   openWeb,
 } from './app-device'
 import { playOnTv, useTvOpen } from './app-remote'
+import { FACET_PARAM } from './facet-page'
 import { facetScreen, type ShelfScreen } from './app-screens'
 import { sessionAccess } from './app-shelves'
 import { PLAYBACK_OFF, removeContinue, shelfPlay } from './app-viewing'
@@ -236,17 +237,22 @@ function Title({
         synopsis={film.synopsis}
         room={pageRoom(width, device.television, 'film')}
         // Back from it brings her here again.
-        open={(card) =>
+        initialCredit={screen.film?.credit}
+        open={(card, credit) =>
           setScreen({
             ...screen,
             film: card,
-            from: screen,
+            from:
+              credit || screen.film?.credit
+                ? { ...screen, film: { ...film, credit } }
+                : screen,
             fromSession: undefined,
           })
         }
         openFacet={
           device.television
-            ? undefined
+            ? (facet) =>
+                exploreFrom(screen, { [FACET_PARAM[facet.kind]]: facet.id })
             : (facet, name) => setScreen(facetScreen(screen, facet, { name }))
         }
         askSimilar={() => askSimilar(screen, film)}

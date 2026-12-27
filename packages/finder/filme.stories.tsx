@@ -1,3 +1,6 @@
+import { useState } from 'react'
+import type { CreditVisit } from './title-page'
+import type { Film } from './screens'
 import { AccessibilityInfo, Linking, Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { DownloadAction } from './downloads'
@@ -100,6 +103,8 @@ function Filme({
   film = FILM,
   reads = client,
   openWeb = press,
+  initialCredit,
+  open = press,
   similar: similarOf = {},
   reader = writtenReader(television ? undefined : press),
 }: {
@@ -108,6 +113,8 @@ function Filme({
   film?: typeof FILM
   reads?: typeof client
   openWeb?: (path: string) => void
+  initialCredit?: CreditVisit
+  open?: (card: Film, visit?: CreditVisit) => void
   similar?: { filters?: Filters; failed?: boolean }
   reader?: WriteupsReader
 }) {
@@ -140,7 +147,8 @@ function Filme({
         film={FILM.id}
         client={reads}
         television={television}
-        open={press}
+        open={open}
+        initialCredit={initialCredit}
         askSimilar={press}
         similarList={similarList}
         openWeb={openWeb}
@@ -995,6 +1003,89 @@ export const TVElenco = {
     await play.canvas.findByText('Marina Duarte')
     if (document.activeElement !== tab) throw new Error('The focus left Elenco')
   },
+}
+
+function FilmographyTrip({ television }: { television: boolean }) {
+  const [place, setPlace] = useState<{ credit?: CreditVisit; card?: Film }>({})
+  if (place.card)
+    return (
+      <Choice onPress={() => setPlace({ credit: place.credit })}>
+        <Text>Voltar de {place.card.title}</Text>
+      </Choice>
+    )
+  return (
+    <Filme
+      television={television}
+      open={(card, credit) => setPlace({ card, credit })}
+      initialCredit={place.credit}
+    />
+  )
+}
+
+async function openFilmography(play: Play, remote: boolean) {
+  await sections(play)
+  const director = await play.canvas.findByLabelText('Direção: Helena Prates')
+  await play.userEvent.click(director)
+  await until(
+    'the director',
+    () =>
+      !!document
+        .querySelector('[role="dialog"]')
+        ?.textContent.includes('Helena Prates'),
+  )
+  const back = Array.from(
+    document.querySelectorAll<HTMLElement>('[role="dialog"] [role="button"]'),
+  ).find((el) => el.textContent === 'Voltar')!
+  await play.userEvent.click(back)
+  await until(
+    'the title again',
+    () => !document.querySelector('[role="dialog"]'),
+  )
+  await play.userEvent.click(play.canvas.getByRole('tab', { name: 'Elenco' }))
+  const face = await play.canvas.findByLabelText('Marina Duarte, Lia')
+  if (remote) {
+    face.focus()
+    await play.userEvent.keyboard('{Enter}')
+  } else await play.userEvent.click(face)
+  const panel = () => document.querySelector('[role="dialog"]')
+  await until(
+    'the selected actor and her films',
+    () =>
+      !!panel()?.textContent.includes('Atriz de cinema e televisão.') &&
+      !!panel()?.textContent.includes('A Volta do Mar'),
+  )
+  const card = button('A Volta do Mar, 2011')
+  if (remote) {
+    card.focus()
+    await play.userEvent.keyboard('{Enter}')
+  } else await play.userEvent.click(card)
+  await play.userEvent.click(
+    await play.canvas.findByText('Voltar de A Volta do Mar'),
+  )
+  await until(
+    'the same filmography',
+    () => !!panel()?.textContent.includes('A Volta do Mar'),
+  )
+  const close = Array.from(
+    panel()!.querySelectorAll<HTMLElement>('[role="button"]'),
+  ).find((el) => el.textContent === 'Voltar')
+  if (!close) throw new Error('No way back to the cast')
+  await play.userEvent.click(close)
+  await until(
+    'back on the cast',
+    () => !panel() && !!play.canvas.queryByText('Marina Duarte'),
+  )
+}
+
+export const TVFilmografia = {
+  ...tv,
+  render: () => <FilmographyTrip television />,
+  play: (play: Play) => openFilmography(play, true),
+}
+export const PhoneFilmografia = {
+  ...phone,
+  render: () => <FilmographyTrip television={false} />,
+  play: (play: Play) => openFilmography(play, false),
 }
 
 /** The remote opens Parecidos. */
