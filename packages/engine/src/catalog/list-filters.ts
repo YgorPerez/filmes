@@ -1375,7 +1375,7 @@ interface ClauseOptions {
   /** The titles TMDB lists now for each studio only it has (#3820). */
   readonly studioTitles?: ReadonlyMap<string, ReadonlyArray<string>>
   /** A studio of the Catálogo also has the titles TMDB credits it on, as on
-   * its page (#4128). Explorar's; a Sessão reads `arestas` (ADR 0022). */
+   * its page (#4128, #4149); with false, `arestas` alone. */
   readonly studioCredits?: boolean
 }
 
@@ -1565,7 +1565,7 @@ export const listFilterClauses = (
     awardStatus = 'won',
     kind = 'film',
     studioTitles = new Map(),
-    studioCredits = false,
+    studioCredits = true,
   }: ClauseOptions = {},
 ): Effect.Effect<
   {
