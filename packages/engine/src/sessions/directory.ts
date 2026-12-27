@@ -65,7 +65,6 @@ import type {
 } from '../recommendation/constraints.ts'
 import {
   askedConstraintLabel,
-  storedConstraints,
   IN_COLLECTION,
 } from '../recommendation/constraints/index.ts'
 import type { TitleKind } from '../recommendation/candidates.ts'
@@ -258,18 +257,20 @@ export const toYaml = (value: unknown): YamlValue => {
 export const sessionContext = (
   request: string | null,
   moods: ReadonlyArray<string>,
-  constraints: ReadonlyArray<Constraint>,
+  asked: ReadonlyArray<Constraint>,
+  /** `asked` as the Session keeps them, once the list was made. */
+  constraints: ReadonlyArray<StoredConstraint>,
   kind: TitleKind = 'film',
   panel?: Panel,
   settings?: UsedSettings,
 ): YamlValue => {
-  const duration = constraints.find((c) => c.name === 'duration')
+  const duration = asked.find((c) => c.name === 'duration')
   const maxDuration = duration?.toJson()['maxMinutes'] ?? null
   return toYaml({
     request,
     max_duration: maxDuration,
     moods,
-    constraints: storedConstraints(constraints),
+    constraints,
     ...(kind === 'show' && { kind }),
     // Only the steps off the default (#481), and nothing when all are.
     panel:

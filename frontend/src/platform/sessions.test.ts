@@ -1108,6 +1108,30 @@ describe('sessions', () => {
     }, 60_000) // a real git commit: slow on a loaded machine
   })
 
+  describe('sessionsFromEngine, a preparation (#4544)', () => {
+    it('sends no Convite, and the open that takes its list sends one', async () => {
+      const engine = makeEngine(useFixture().vars)
+      onTestFinished(() => engine.dispose())
+      const invite = vi.fn<Invite>()
+      const sessions = sessionsFromEngine(engine, 'bruno', invite)
+      const parsed = parseSessionRequest(
+        form([
+          ['presentes', 'bruno'],
+          ['presentes', 'iara'],
+        ]),
+      )
+      if (!('ok' in parsed)) throw new Error(parsed.refused)
+      const page = new AbortController().signal
+
+      const prepared = await sessions.prepare!(parsed.ok, 'bruno', page)
+
+      expect(prepared.exitCode).toBe(0)
+      expect(invite).not.toHaveBeenCalled()
+      await sessions.open(parsed.ok, 'bruno')
+      expect(invite.mock.calls).toEqual([['2026-11-20-iara', 'bruno']])
+    })
+  })
+
   describe('sessionsFromEngine, today’s open Session (#548)', () => {
     it('offers the open Session of today the Dono is in', async () => {
       const fixture = useFixture()

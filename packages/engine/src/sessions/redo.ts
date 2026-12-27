@@ -52,6 +52,7 @@ import {
   readConstraints,
   replacingList,
   requestIds,
+  storedConstraints,
   swappedNow,
 } from '../recommendation/constraints/index.ts'
 import { type RuleName, resolveMoods } from '../recommendation/preferences.ts'
@@ -997,7 +998,13 @@ const rankingOf = (
         reused = found
       }),
     )
-    return { ranked, reused: reused as ReusedSession | undefined }
+    return {
+      ranked,
+      reused: reused as ReusedSession | undefined,
+      // With the names they learnt from the list: a request that takes this
+      // one, prepared, never evaluates its own (#4544).
+      constraints: storedConstraints(asked),
+    }
   })
 
 /** The Recomendação of `given` before anything is written: the request as
@@ -1043,7 +1050,7 @@ const rankInSession = (
         rankingOf(ask, household?.slug, count, session, retry),
       ),
     )
-    const { ranked, reused } = yield* rankOnce(
+    const { ranked, reused, constraints } = yield* rankOnce(
       session,
       request,
       dry ? inPreparingPlace(ranking) : ranking,
@@ -1057,6 +1064,7 @@ const rankInSession = (
       count,
       ranked,
       reused,
+      constraints,
     }
   })
 
@@ -1153,6 +1161,7 @@ const recommendInSession = (
       count,
       ranked: rankedWithRelaxed,
       reused,
+      constraints,
     } = yield* rankInSession(given, expectedVersion, false)
     const { relaxed, votingDeck, ...ranked } = rankedWithRelaxed
     yield* refuseNomination(request.nominate, ranked)
@@ -1166,6 +1175,7 @@ const recommendInSession = (
       asking.request || null,
       recommendation.moods,
       asked,
+      constraints,
       asking.kind,
       recommendation.panel,
       recommendation.settings,

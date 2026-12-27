@@ -155,7 +155,7 @@ export default defineConfig({
           'frontend/scripts/app-update.ts',
           'frontend/scripts/catalog-store.ts',
           'frontend/scripts/db-publish.ts',
-          'frontend/scripts/opening-times.ts',
+          'frontend/scripts/opening-data.ts',
           'frontend/scripts/ssh-key.ts',
           'frontend/scripts/vps.ts',
           'packages/engine/src/catalog/update.ts',
