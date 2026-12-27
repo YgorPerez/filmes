@@ -11,7 +11,7 @@ import {
 } from './playback-support'
 import { GOOGLE_PORT } from './servers'
 import type { Locator, Page, TestInfo } from '@playwright/test'
-import { personView } from '@filmes/engine'
+import { personState, personView } from '@filmes/engine'
 import {
   engineRun,
   expect,
@@ -505,7 +505,7 @@ async function pauseScreen(
   ).toBeVisible()
   // Her strongest Evidência, in the ficha's words (#2052).
   await expect(
-    watching.getByText(/^dirigido por Helena Prado, como \d+ filmes/),
+    watching.getByText(/^disse .adoro Helena Prado.; dirigido por/),
   ).toBeVisible()
   await expect(watching.getByRole('img', { name: /livre/i })).toBeVisible()
   const cover = (await watching.boundingBox())!
@@ -710,6 +710,18 @@ test('the player says the real step while loading, fades its controls after 5 s 
   page,
 }, info) => {
   await page.clock.install()
+  // What he said is the Evidência the pause screen shows.
+  await engineRun((engine) =>
+    engine.run(
+      personState({
+        person: 'bruno',
+        text: 'adoro Helena Prado',
+        target: 'Q9000001',
+        reaction: 'love',
+      }),
+      { owner: 'bruno' },
+    ),
+  )
   await loginAsBruno(page)
   await page.goto('/filme/tt9000101')
   const start = page.getByRole('button', {

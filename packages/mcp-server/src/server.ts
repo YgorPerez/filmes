@@ -136,7 +136,7 @@ Ao terminar, diga o que entrou e quais alvos ficaram sem identificação.
 
 ### Peso de um elo
 
-"Pro Lopo ator não importa", "a Duda vê tudo do diretor que ela gosta": é o peso do elo em Como o app escolhe da Pessoa. Leia com \`action: "settings"\`, mude só o elo em \`settings.links\` (\`director\`, \`writer\`, \`cast\`, \`cinematography\`, \`producer\`, \`series\`, \`creator\`, \`genre\`) e grave tudo de volta com \`action: "set_settings"\`. "Não importa" é 0 (Não conta: tira as Evidências do elo); "importa pouco" é metade do padrão (Menos); "importa muito" é 1,5 vez o padrão (Mais); 2 vezes é Bem mais; tirar o elo de \`links\` volta ao padrão. O peso só muda quanto a Evidência conta, nunca a Força, e numa Sessão em grupo vale só para as Evidências dela. O Declarado sobre um ator ou diretor nomeado continua valendo. Confirme o elo e o passo com o Dono antes de gravar.
+"Pro Lopo ator não importa", "a Duda vê tudo da série que ela gosta": é o peso do elo em Como o app escolhe da Pessoa. Leia com \`action: "settings"\`, mude só o elo em \`settings.links\` (\`cast\`, \`series\`) e grave tudo de volta com \`action: "set_settings"\`. "Não importa" é 0 (Não conta: tira as Evidências do elo); "importa pouco" é metade do padrão (Menos); "importa muito" é 1,5 vez o padrão (Mais); 2 vezes é Bem mais; tirar o elo de \`links\` volta ao padrão. O peso só muda quanto a Evidência conta, nunca a Força, e numa Sessão em grupo vale só para as Evidências dela. Diretor, roteiro, gênero, fotografia, produção e criação não têm peso: para eles, grave um Declarado sobre o nome. O Declarado sobre um ator ou diretor nomeado continua valendo. Confirme o elo e o passo com o Dono antes de gravar.
 
 ### Já visto
 

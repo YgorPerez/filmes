@@ -18,7 +18,7 @@ export const KINDS = [
 ] as const
 export type Kind = (typeof KINDS)[number]
 
-/** The content links of the taste path, by their `[path.weight]` keys. */
+/** What links two titles in the Catálogo. The taste path reads only the ones of `[path.weight]` (`ContentLink`). */
 export type Link =
   | 'director'
   | 'writer'
@@ -259,21 +259,14 @@ export const castStrength = (
   principal: boolean | null,
 ): Strength => (principal === false ? 'weak' : strength)
 
+/** The links the taste path reads; the others left with no measured gain (#3823). */
+export type ContentLink = Extract<Link, 'series' | 'cast'>
+
 /** The strongest each content link can be (the Dono's decision of
- * 2026-11-22): the same director or series says more than the same actor.
- * The cinematographer and the producer are weak at most (the Dono's
- * decision of 2026-11-27, #283): above weak, `evaluate` found their hits
- * below the base rate. A Série de TV's creator is strong at most, like the
- * director (#509). */
+ * 2026-11-22): the same series says more than the same actor. */
 export const LINK_CEILING: Readonly<Record<string, Strength>> = {
-  director: 'strong',
   series: 'strong',
-  writer: 'moderate',
   cast: 'moderate',
-  genre: 'weak',
-  cinematography: 'weak',
-  producer: 'weak',
-  creator: 'strong',
 }
 
 /** The weaker of the given strength (the seed's or the node's) and the
@@ -283,13 +276,7 @@ export const linkStrength = (strength: Strength, predicate: string): Strength =>
 
 /** The content links whose Evidence needs an IMDb genre in common
  * between the seed and the Candidate (#535). */
-const GENRE_CAPPED_LINKS: ReadonlySet<string> = new Set([
-  'director',
-  'writer',
-  'cast',
-  'cinematography',
-  'producer',
-])
+const GENRE_CAPPED_LINKS: ReadonlySet<string> = new Set(['cast'])
 
 const DOCUMENTARY = 'Documentary'
 
@@ -305,7 +292,7 @@ export const sharesGenre = (
   return a.some((genre) => b.includes(genre))
 }
 
-/** On a person link (director, writer, cast, cinematography, producer), a
+/** On the cast, a
  * Candidate with no IMDb genre in common with the seeds gives weak at most
  * (the Dono's decision of 2026-12-06, #535): Scorsese's music documentaries
  * said nothing to a light romance. `shares` is whether any seed shares one. */

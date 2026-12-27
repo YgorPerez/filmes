@@ -302,8 +302,7 @@ const Weights = Schema.Struct({
     floor: Weight,
   }),
   path: Schema.Struct({
-    /** By content predicate (`director`, `writer`, `series`, `cast`,
-     * `genre`, `cinematography`, `producer`, `creator`), in file order. A predicate outside it is not a path. */
+    /** By content predicate (`series`, `cast`), in file order. A predicate outside it is not a path (#3823). */
     weight: Schema.Record(Schema.String, Weight),
   }),
   /** The cut points of the Nota ruler (#172): a Nota at or above a cut's
@@ -436,9 +435,6 @@ const Weights = Schema.Struct({
   }),
   imdb_rating: Schema.Struct({ weight: Weight }),
   awards: Schema.Struct({
-    weight: Weight.check(Schema.isGreaterThanOrEqualTo(0)),
-  }),
-  curated_lists: Schema.Struct({
     weight: Weight.check(Schema.isGreaterThanOrEqualTo(0)),
   }),
   critics: Schema.Struct({

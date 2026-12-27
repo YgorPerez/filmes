@@ -1184,7 +1184,7 @@ describe('taste', () => {
   })
 
   describe('the old Ajuste (#1300)', () => {
-    test('reads as her elo weight and is folded into settings on the next save', async () => {
+    test('reads as her elo weight and is folded into settings on the next save, without an elo that left (#3823)', async () => {
       const fixture = useFixture()
       fixture.docs.write(
         file('bruno'),
@@ -1196,7 +1196,7 @@ describe('taste', () => {
 
       expect(
         (await fixture.ok(choiceSettings({ person: 'bruno' }))).settings,
-      ).toEqual({ links: { writer: 0.4, cast: 0 } })
+      ).toEqual({ links: { cast: 0 } })
 
       await fixture.ok(
         personVeto({ person: 'bruno', text: 'nada', target: FAROL }),
@@ -1204,7 +1204,7 @@ describe('taste', () => {
 
       expect(frontmatter(fixture, 'bruno')).not.toHaveProperty('adjustments')
       expect(plain(frontmatter(fixture, 'bruno').settings)).toEqual({
-        links: { writer: 0.4, cast: 0.0 },
+        links: { cast: 0.0 },
       })
     })
   })

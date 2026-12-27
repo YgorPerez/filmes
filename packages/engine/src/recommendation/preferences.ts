@@ -55,8 +55,8 @@ import { integerText, tmdbKeywordText } from '../evidence/wording.ts'
 import { cachedRead } from '../runtime/Run.ts'
 
 // Aclamado ↔ Tanto faz (#1007, map #985): how much the film's acclaim weighs. The step's number multiplies the
-// film's own bonuses for acclaim, the film lines of the signals marked `acclaim` (IMDb rating, awards, curated
-// lists) and the critics' score: ×2 at the Aclamado end, ×1 at the default, ×0 at Tanto faz. It only reorders: the
+// film's own bonuses for acclaim, the film lines of the signals marked `acclaim` (IMDb rating,
+// awards) and the critics' score: ×2 at the Aclamado end, ×1 at the default, ×0 at Tanto faz. It only reorders: the
 // minimum IMDb rating and votes still remove films, and the utility does not change.
 
 const acclaim: Slider<'acclaim'> = { name: 'acclaim' }
@@ -1061,8 +1061,8 @@ const popularity: Slider<'popularity'> = {
 // Pedido ↔ Gosto (#490): how much what the night asks for weighs against what each Presente likes. The step's
 // number multiplies every request bonus, the film lines of the signals marked `requested` (the Climas and the tags
 // asked, and the other sliders' lines): ×2 at the Pedido end, ×0.25 at the Gosto end, ×1 at the default. The film's
-// own bonuses (IMDb rating, awards, curated lists, critics, group or alone), the utility, the Vetos and the
-// Restrições do not change.
+// own bonuses (IMDb rating, awards, critics, group or alone), the utility, the Vetos and the Restrições do not
+// change.
 
 const requestWeight: Slider<'request'> = { name: 'request' }
 

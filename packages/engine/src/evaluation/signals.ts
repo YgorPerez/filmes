@@ -75,14 +75,8 @@ export type SignalResult =
  * measure it. What a Pessoa says herself and what a request asks for is
  * never measured, whatever the sample (spec #3809). */
 const REPORTED: Readonly<Record<string, NotMeasured | null>> = {
-  director: null,
-  writer: null,
   series: null,
   cast: null,
-  genre: null,
-  cinematography: null,
-  producer: null,
-  creator: null,
   neighbors: null,
   taste_neighbors: null,
   tmdb_collection: null,
@@ -91,7 +85,6 @@ const REPORTED: Readonly<Record<string, NotMeasured | null>> = {
   group_pick: null,
   imdb_rating: null,
   awards: null,
-  curated_lists: null,
   critics: 'on_demand',
   popularity: 'request',
   era: null,

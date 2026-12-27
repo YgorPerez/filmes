@@ -132,7 +132,10 @@ import {
   guestJoinInput,
   joinCodeInput,
 } from '#/content/session-link'
-import { tasteWeights } from '../../../packages/engine/test/recommendation/support'
+import {
+  loveHelena,
+  tasteWeights,
+} from '../../../packages/engine/test/recommendation/support'
 import {
   pairwiseWaiting,
   filmSheets,
@@ -2041,6 +2044,7 @@ describe('session-link', () => {
 
   test('Hoje é este on the link says where to watch it, as its card does (#482)', async () => {
     const fixture = SessionLinkuseFixture()
+    await loveHelena(fixture)
     const engine = makeEngine({
       ...fixture.vars,
       FILMES_TMDB_CHAVE: 'x',

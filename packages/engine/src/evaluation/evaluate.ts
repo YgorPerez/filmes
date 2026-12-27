@@ -60,8 +60,8 @@ import { type SignalResult, type SignalSets, signalTally } from './signals.ts'
 // diminishing return of the Evidence (`[utility] decay`, #997) varies on its own, with the rest as the config has
 // it (#57), and so does the half-life of the Decaimento (`[rating_decay] half_life_years`, #173).
 //
-// The order of the combinations follows Python's, which walks the path weights by their Portuguese names (`diretor,
-// elenco, genero, roteiro, serie`): the best three are sorted stably, so the order breaks ties.
+// The order of the combinations follows Python's, which walks the path weights by their Portuguese names (`elenco,
+// serie`): the best three are sorted stably, so the order breaks ties.
 
 /** The decays of the diminishing return tried (#997). */
 const DECAY = [0.5, 0.7, 0.8, 0.9] as const

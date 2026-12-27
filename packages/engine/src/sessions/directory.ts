@@ -80,7 +80,6 @@ import { CRITICS_TABLE } from '../recommendation/attributions.ts'
 import { NOMINATION_SOURCE } from '../recommendation/kept.ts'
 import {
   AWARDS_TABLE,
-  CURATED_LISTS_TABLE,
   HOUSEHOLD_LIST_TABLE,
 } from '../recommendation/signals/index.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
@@ -305,9 +304,6 @@ function storedFilmLines(
   const awards = f.filmLines
     .filter((line) => line.factId?.startsWith(`${AWARDS_TABLE}:`))
     .map((line) => line.text)
-  const curatedLists = f.filmLines
-    .filter((line) => line.factId?.startsWith(`${CURATED_LISTS_TABLE}:`))
-    .map((line) => line.text)
   const critics = f.filmLines
     .filter((line) => line.factId?.startsWith(`${CRITICS_TABLE}:`))
     .map((line) => line.text)
@@ -325,7 +321,6 @@ function storedFilmLines(
   )
   return {
     ...(awards.length > 0 && { awards }),
-    ...(curatedLists.length > 0 && { curated_lists: curatedLists }),
     ...(critics.length > 0 && { critics }),
     ...(nomination !== undefined && { nomination }),
     ...(householdList !== undefined && {
