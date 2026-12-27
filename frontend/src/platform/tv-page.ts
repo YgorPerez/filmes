@@ -1,0 +1,93 @@
+// The page a TV's own browser opens at `/tv` (#4024): it shows the code that puts the TV in a Casa, and then waits for
+// a title. It is a document of its own, off the router: TVs from 2020 have Chromium 68, which neither the site's
+// JavaScript nor its CSS runs on. Its one script and its CSS are `ui/tv-page/`, built apart (`vite.tv.config.ts`).
+// Server only.
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { signInPath } from '#/content/paths'
+import { MARK_MIDDLE, MARK_STEM, MARK_TOP } from '#/ui/ds/logo'
+import { authFromEnvironment } from './owners'
+import { serverEnv } from './server-env'
+
+type Files = { script: string; style: string }
+let built: Files | undefined
+const serverFolder = () => dirname(process.argv[1]!)
+
+/** The build's file names, beside the server's entry. In development, Vite serves the sources. */
+function files(): Files & { module?: boolean } {
+  if (!import.meta.env.PROD)
+    return {
+      script: '/src/ui/tv-page/main.ts',
+      style: '/src/ui/tv-page/tv-page.css',
+      module: true,
+    }
+  return (built ??= JSON.parse(
+    readFileSync(join(serverFolder(), 'tv-page.json'), 'utf8'),
+  ) as Files)
+}
+
+/** One of the page's two files. Nginx answers them in production; Nitro has only the ones there when it built its list,
+ * before these. */
+function fileOf(pathname: string) {
+  const { script, style } = files()
+  if (pathname !== script && pathname !== style) return null
+  return new Response(
+    readFileSync(join(serverFolder(), '../public', pathname)),
+    {
+      headers: {
+        'cache-control': 'public, max-age=31536000, immutable',
+        'content-type':
+          pathname === script
+            ? 'text/javascript; charset=utf-8'
+            : 'text/css; charset=utf-8',
+      },
+    },
+  )
+}
+
+/** What makes `/tv` the page where a phone confirms a TV: the QR's address, and the ways back to it. */
+const APPROVAL = ['codigo', 'celular', 'erro']
+
+/** The TV's page and its files, or null for the app: `/tv` of someone signed in, or with a code, is the approval page. It does not
+ * look at the User-Agent. */
+export function tvPage(request: Request): Response | null {
+  const { pathname, searchParams, origin } = new URL(request.url)
+  if (request.method !== 'GET') return null
+  if (pathname.startsWith('/assets/tv-page-')) return fileOf(pathname)
+  if (pathname !== '/tv') return null
+  if (APPROVAL.some((name) => searchParams.has(name))) return null
+  if (authFromEnvironment().verifiedSession(request)) return null
+  return page(serverEnv().APP_ORIGIN ?? origin)
+}
+
+function page(origin: string) {
+  const { script, style, module } = files()
+  return new Response(
+    `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8">` +
+      `<meta name="viewport" content="width=device-width, initial-scale=1">` +
+      `<meta name="robots" content="noindex">` +
+      `<title>Finder na TV</title>` +
+      `<link rel="stylesheet" href="/fonts/fonts.css">` +
+      `<link rel="stylesheet" href="${style}">` +
+      `<script ${module ? 'type="module"' : 'defer'} src="${script}"></script>` +
+      `</head><body><header><svg class="logo" viewBox="0 0 16 16" aria-hidden="true">` +
+      `<path class="front" d="${MARK_STEM}"/><path class="fold" d="${MARK_TOP + MARK_MIDDLE}"/></svg>Finder</header>` +
+      `<main id="tv" data-site="${new URL(origin).host}"><h1>Abrindo o Finder…</h1>` +
+      `<p>Se esta tela não mudar, o navegador desta TV é antigo demais para o Finder.</p></main>` +
+      `<footer>Está no celular ou no computador? <a href="${signInPath('/tv')}">Entre para conectar uma TV</a></footer>` +
+      `</body></html>`,
+    {
+      headers: {
+        'cache-control': 'no-store',
+        'content-type': 'text/html; charset=utf-8',
+        // An older Chromium does not take a `wss:` address as `'self'`.
+        'content-security-policy':
+          `default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; ` +
+          `connect-src 'self' ${origin.replace(/^http/, 'ws')}; form-action 'none'; base-uri 'none'; frame-ancestors 'none'`,
+        'x-frame-options': 'DENY',
+        'x-content-type-options': 'nosniff',
+        'referrer-policy': 'same-origin',
+      },
+    },
+  )
+}

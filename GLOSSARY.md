@@ -241,6 +241,10 @@ _Evitar_: grupo, turma, família
 **Pareamento da TV** [TV pairing, `tvPairing`]:
 Um Dono membro confirma em `/tv` o código que a TV mostra e escolhe a Casa. O QR abre a página com o código preenchido (#1810).
 
+**Página da TV** [TV page, `tvPage`, `web-tv`]:
+A página que o navegador da própria TV abre em `/tv` quando ninguém entrou nele e o endereço não traz um código. Mostra o QR do Pareamento da TV e, depois de conectada, espera um título. A TV conta como receptor e aparece em Aparelhos como "Navegador da TV <marca>" (#4024).
+_Evitar_: app da TV, site da TV
+
 **Controle remoto** [controller, `Controller`]:
 Um celular ou navegador que comanda a TV de uma Casa enquanto o Finder está aberto nela. Os dois conectam por Conectar celular e agem como o controle da própria TV: o PIN de um perfil continua a ser pedido nela (#3035, #3040). O que toca na TV para os Presentes é a exibição [viewing, `viewing`], e ela acaba quando o player fecha ou um deles sai da Casa. A TV que recebe os comandos é o receptor [target, `target`].
 

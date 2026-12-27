@@ -28,7 +28,7 @@ All replies are JSON and private, with caching disabled. A missing or revoked be
 
 ## Consequences
 
-The current single server keeps up to 512 pending exchanges in memory for ten minutes, at most ten per client IP. Approval reserves the code before the Casa write. A restart during pairing or loss of the one successful poll response requires a new code. An approved but uncollected device can be removed on the Casa page. Multiple replicas would need one shared, atomic exchange store. Issued tokens survive restarts and work until revoked. They belong in the TV's secure storage and never in URLs or logs.
+The current single server keeps up to 512 pending exchanges in memory for ten minutes, at most ten per client IP. Approval reserves the code before the Casa write. A restart during pairing or loss of the one successful poll response requires a new code. An approved but uncollected device can be removed on the Casa page. Multiple replicas would need one shared, atomic exchange store. Issued tokens survive restarts and work until revoked. They belong in the TV's secure storage and never in URLs or logs. A TV's browser has no such storage: its token is in an HttpOnly cookie, under the rules of "The page of a TV's browser" below (#4024).
 
 The engine writes the group's Assistidas with the day the TV sends, or Hoje without one. The TV queues reports made offline and retries them, so it sends the day of the viewing: a retry after midnight still lands on that day. The seven-day limit applies to legacy `assistida` reports. Downloaded playback uses the event protocol below. A repeated report for the same member, film and day keeps one Finder TV entry. A later Nota updates it and a retry with no Nota preserves the previous one.
 
@@ -99,6 +99,21 @@ An app can send keys only to its own windows, so outside Finder the phone speaks
 - **Permission.** With target SDK 36 the local network needs only `INTERNET`. Android 17 requires `ACCESS_LOCAL_NETWORK` from apps that target 37, and an app that targets less must not ask. A test in `app-config.test.ts` fails when the target gets there: ask then, on the tap that starts the setup.
 
 Apps from before #3035 keep the older frames: the TV opens a viewing with `host`, each sender asks with `request`, someone approves on the TV, and the approval ends with the viewing, the connection or 30 idle minutes. `host` still requires `target`. A TV on `open` never shows in their `list`, and a browser can no longer ask: the site controls only TVs on `open`. Keep the resolver deployment gate above in place.
+
+## The page of a TV's browser (#4024, spec #4020, Owner decision of 2026-12-26)
+
+A TV that cannot install the app opens `/tv` in its own browser. Signed out and with no `codigo`, `celular` or `erro` in the address, `/tv` is that page; for everyone else it stays the approval page. The User-Agent does not decide it. The page is a document of its own (`platform/tv-page.ts`), off the router, because TVs from 2020 run Chromium 68: one script and one CSS file built apart (`vite.tv.config.ts`), its own content security policy, no service worker.
+
+It pairs by the same `codigo` and `token`, saying `X-Finder-Device: web-tv`, which makes it a `target`. The differences from the app:
+
+- **The token never reaches the script.** `token` answers the page with the device's `id` alone and sets the token in a cookie: HttpOnly, Secure, SameSite=Strict, `__Host-`, 400 days, renewed each time the page opens. A code asked by the page gives its grant only to a marked request; any other gets 403 and does not spend it.
+- **The cookie is never read implicitly.** A computer that once opened `/tv` sends it on every request to the site. One function reads it (`serveWebTv`, `platform/web-tv.ts`), and only on a request with the mark, a POST, and an `Origin` equal to the site's. SameSite alone is not enough: every other site under `temestudo.cloud` is same-site. The step turns the cookie into the bearer and the rest of the API is unchanged. A marked request never uses the login of who is signed in, and one with no mark never uses this cookie.
+- **It opens a short list of operations** (`WITH_COOKIE`), not all a device token opens. A ticket that needs another one adds it there.
+- **On the live socket** a page can set no header, so only its `open` frame counts as the mark. The socket hands the cookie and the handshake's `Origin` to the same step, for that frame and the checks of that TV. Every other first frame, the site's remote included, goes on by the login as before.
+- **The browser that approves becomes a remembered remote** at once, since a second scan would add nothing: it is signed in and its Dono just let the TV in. This holds for the page only. Other phones read the connect QR, which the page always shows while it waits.
+- **Two tabs share one grant.** The older one is closed with 4002 and waits for OK; as revoked, each would come back over the other.
+
+The name in Aparelhos comes from a fixed list by the User-Agent, "Navegador da TV LG" or "Navegador de TV", never from its text.
 
 ## Shared web access (#1845)
 

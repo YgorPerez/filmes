@@ -80,3 +80,10 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
   - Se a TV já passou para outro título quando a imagem aparece aqui, ela continua nele.
   - No site, o player abre na página do título, no episódio certo.
 - **O controle remoto oferece o que a tela de carregamento da TV oferece.** Enquanto a TV procura uma fonte, o controle, no app e no site, mostra os mesmos botões dela, com as mesmas palavras ("Assistir em outro idioma", "Cancelar"), e tocar neles faz o que o OK faz na TV. Eles somem quando o filme começa ou a TV os tira. Uma TV com o app de antes mostra só "Carregando". Do agente, de 2026-12-26 (#3999).
+- **O navegador da TV também entra na Casa, em `/tv`.** De 2026-12-26 (#4024, spec #4020).
+  - Sem login e sem código no endereço, `/tv` mostra o QR e o código. Com login ou com código, continua a ser a página em que se confirma a TV.
+  - A TV fica conectada até alguém a desconectar em Aparelhos, onde o nome diz que é o navegador de uma TV e a marca, quando se sabe.
+  - O navegador que confirma já vira um Controle lembrado dessa TV. Os outros celulares leem o QR de Conectar celular, que fica na tela enquanto ela espera.
+  - No mesmo computador, o site não muda em nada por a página ter sido aberta ali.
+  - Aberta em duas abas, só a mais nova recebe os títulos; a outra diz isso e oferece "Usar aqui".
+  - Enquanto a página não tem player (#4025), ela recusa o título que um celular manda.

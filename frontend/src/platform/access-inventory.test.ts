@@ -314,6 +314,7 @@ const WAYS = {
     'readVisitorHome',
     // Routes of their own
     '/controle',
+    'GET /tv',
     '/saude',
     '/.well-known/assetlinks.json',
     '/app/atualizacao',
@@ -545,6 +546,8 @@ const OWN_ROUTES = {
   ],
   // Only sends a page to `/aceite`, whoever's it is.
   consentGate: () => [],
+  // The page of a TV's browser, for who is signed out (#4024).
+  tvPage: () => ['GET /tv'],
   handleFailureReports: () => ['/api/falhas'],
   handlePageSpeed: () => ['/api/velocidade'],
 }
@@ -607,10 +610,12 @@ test('one place reads what the session keeps of the profile', () => {
     'platform/profile-session.ts',
   ])
   expect(source(OWNERS).match(/\bkeptProfile\(/g)).toHaveLength(1)
-  // The login alone says nothing of the profile: only what names its hash.
+  // The login alone says nothing of the profile: only what names its hash, and
+  // the TV's page, which asks if there is one.
   expect(having(/\.verifiedSession\(/).toSorted()).toEqual([
     'platform/imports.ts',
     OWNERS,
+    'platform/tv-page.ts',
   ])
 })
 

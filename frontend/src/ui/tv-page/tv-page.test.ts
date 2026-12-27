@@ -1,0 +1,206 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { parse } from 'acorn'
+import { build } from 'vite-plus'
+import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
+import { LIVE_CLOSE } from '@filmes/finder/live'
+import { receiver } from '@filmes/finder/receiver'
+import { tempFolder } from '../../../../packages/engine/test/temp-folder.ts'
+import { liveLink } from './live-link'
+import { pairing } from './pairing'
+import type { Code } from './site'
+
+beforeEach(() => {
+  vi.useFakeTimers()
+})
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+/** The sockets the page opened, each as the server sees it. */
+function server() {
+  const sockets: {
+    said: { type: string }[]
+    hears: (frame: object) => void
+    falls: (code: number) => void
+    closed: boolean
+  }[] = []
+  const connect = () => {
+    const socket: Partial<WebSocket> = {
+      send: (data) =>
+        void entry.said.push(JSON.parse(String(data)) as { type: string }),
+      close: () => void (entry.closed = true),
+    }
+    const entry = {
+      said: [] as { type: string }[],
+      closed: false,
+      hears: (frame: object) =>
+        socket.onmessage?.call(
+          socket as WebSocket,
+          new MessageEvent('message', { data: JSON.stringify(frame) }),
+        ),
+      falls: (code: number) =>
+        socket.onclose?.call(
+          socket as WebSocket,
+          { code } as unknown as CloseEvent,
+        ),
+    }
+    sockets.push(entry)
+    queueMicrotask(() =>
+      socket.onopen?.call(socket as WebSocket, new Event('open')),
+    )
+    return socket as WebSocket
+  }
+  return { sockets, connect }
+}
+function followed(stillIn = async () => true) {
+  const { sockets, connect } = server()
+  const changed = vi.fn<() => void>()
+  const tv = receiver('casa-do-bruno')
+  let end: string | undefined
+  void liveLink({ connect, receiver: tv, stillIn, changed }).then(
+    (why) => (end = why),
+  )
+  const open = async () => {
+    await vi.advanceTimersByTimeAsync(0)
+    sockets.at(-1)!.hears({ type: 'opened', id: 'aa', remotes: [] })
+  }
+  return { sockets, open, ended: () => end, tv }
+}
+const types = (said: readonly { type: string }[]) => said.map((f) => f.type)
+
+test('the connection says what the receiver says, and stays warm', async () => {
+  const { sockets, open } = followed()
+  await open()
+  const [socket] = sockets
+  expect(types(socket!.said)).toEqual(['open', 'screen', 'invite'])
+  socket!.hears({ type: 'invite', code: 'ABCDEFGH', url: '', expiresIn: 300 })
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(types(socket!.said).slice(3)).toEqual(['screen', 'screen'])
+})
+
+test('a drop is followed by another try, later each time, and soon again once it opened', async () => {
+  const { sockets, open, ended } = followed()
+  await open()
+  for (const wait of [3000, 6000, 12_000]) {
+    const tries = sockets.length
+    sockets.at(-1)!.falls(1006)
+    await vi.advanceTimersByTimeAsync(wait - 1)
+    expect(sockets).toHaveLength(tries)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(sockets).toHaveLength(tries + 1)
+  }
+  await open()
+  sockets.at(-1)!.falls(LIVE_CLOSE.again)
+  await vi.advanceTimersByTimeAsync(3000)
+  expect(sockets).toHaveLength(5)
+  expect(ended()).toBeUndefined()
+})
+
+test('a revoked connection ends only when the site says the TV is out', async () => {
+  let member = true
+  const { sockets, open, ended } = followed(async () => member)
+  await open()
+  sockets[0]!.falls(LIVE_CLOSE.revoked)
+  await vi.advanceTimersByTimeAsync(3000)
+  expect(sockets).toHaveLength(2)
+  await open()
+  member = false
+  sockets[1]!.falls(LIVE_CLOSE.revoked)
+  await vi.advanceTimersByTimeAsync(120_000)
+  expect(ended()).toBe('out')
+  expect(sockets).toHaveLength(2)
+})
+
+test('a TV open in another tab does not take itself back', async () => {
+  const { sockets, open, ended } = followed()
+  await open()
+  sockets[0]!.falls(LIVE_CLOSE.taken)
+  await vi.advanceTimersByTimeAsync(120_000)
+  expect(ended()).toBe('taken')
+  expect(sockets).toHaveLength(1)
+})
+
+test('a connection that went quiet is left for another, and its end is not heard', async () => {
+  const { sockets, open, tv } = followed()
+  await open()
+  // The code it asked for never comes.
+  await vi.advanceTimersByTimeAsync(25_000)
+  expect(sockets[0]!.closed).toBe(true)
+  await vi.advanceTimersByTimeAsync(3000)
+  await open()
+  sockets[0]!.falls(LIVE_CLOSE.revoked)
+  expect(tv.state().open).toBe(true)
+  await vi.advanceTimersByTimeAsync(3000)
+  expect(sockets).toHaveLength(2)
+})
+
+const code: Code = {
+  code: 'ABCDEFGH',
+  pollToken: 'poll',
+  qrSvg: '<svg/>',
+  expiresIn: 600,
+  interval: 5,
+}
+/** One pairing against these answers, with what it showed and waited. */
+async function paired(
+  codes: (Code | 'busy' | 'offline')[],
+  answers: ('waiting' | 'confirmed' | 'expired')[],
+) {
+  const log: unknown[] = []
+  const end = await pairing(
+    {
+      code: async () => codes.shift()!,
+      confirmed: async () => answers.shift()!,
+    },
+    {
+      code: ({ code: shown }) => void log.push(shown),
+      trouble: (why) => void log.push(why),
+    },
+    async (ms) => void log.push(ms),
+  )
+  return { end, log }
+}
+
+test('a code is shown until it is confirmed, or runs out', async () => {
+  expect(await paired([code], ['waiting', 'confirmed'])).toEqual({
+    end: 'confirmed',
+    log: ['ABCDEFGH', 5000, 5000],
+  })
+  expect((await paired([code], ['expired'])).end).toBe('expired')
+})
+
+test('with no code to show it says why, and asks again', async () => {
+  const { log } = await paired(['offline', 'busy', code], ['confirmed'])
+  expect(log).toEqual(['offline', 5000, 'busy', 60_000, 'ABCDEFGH', 5000])
+})
+
+test('the build is one script Chromium 68 reads, and one plain CSS file', async () => {
+  vi.useRealTimers()
+  const folder = tempFolder('tv-page-')
+  await build({
+    configFile: join(import.meta.dirname, '../../../vite.tv.config.ts'),
+    root: join(import.meta.dirname, '../../..'),
+    logLevel: 'silent',
+    build: { outDir: join(folder, 'public') },
+  })
+  const assets = join(folder, 'public/assets')
+  const [style, script, ...others] = readdirSync(assets).toSorted((a, b) =>
+    a.split('.').at(-1)!.localeCompare(b.split('.').at(-1)!),
+  )
+  expect(others).toEqual([])
+  expect(
+    JSON.parse(readFileSync(join(folder, 'server/tv-page.json'), 'utf8')),
+  ).toEqual({ script: '/assets/' + script, style: '/assets/' + style })
+  // ES2019 is all of Chromium 68's syntax: `?.` and `??` came with 80.
+  const read = () =>
+    parse(readFileSync(join(assets, script!), 'utf8'), {
+      ecmaVersion: 2019,
+      sourceType: 'script',
+    })
+  expect(read).not.toThrow()
+  // It drops a whole rule, or a whole block, for one of these.
+  expect(readFileSync(join(assets, style!), 'utf8')).not.toMatch(
+    /@layer|@property|@container|:has\(|:is\(|:where\(|:focus-visible|color-mix|oklch|\binset:|[^-]gap:|\d[ds]vh/,
+  )
+})
