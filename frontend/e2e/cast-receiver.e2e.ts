@@ -332,15 +332,17 @@ test('the title the app opens in Chrome signs in, casts with one tap and stays a
         },
       })
       const file = (await response.json()) as { url: string }
-      // Cast checks the decoded height against the selected quality.
-      const clip = from === 0 ? 'fixture-96.webm' : 'fixture.webm'
       await route.fulfill({
         json: {
           ...file,
           audio: [from === 1 ? 'de' : 'en'],
           selfSufficient: false,
           fileId: String(from + 1).repeat(64),
-          url: new URL(clip, file.url).href + '#source-' + (from + 1),
+          url:
+            new URL(from === 0 ? '/fixture-96.webm' : '/fixture.webm', file.url)
+              .href +
+            '#source-' +
+            (from + 1),
           next: from + 1,
           sources: [1, 2, 3, 4, 5],
           sourceDetails: [96, 48, 48, 48, 48].map((resolution, index) => ({
@@ -355,8 +357,7 @@ test('the title the app opens in Chrome signs in, casts with one tap and stays a
       })
     })
     await expect(page).toHaveURL(address)
-    // On first sign-in googleLogin records playback consent after the
-    // redirect. Load the same title with that consent even when run alone.
+    // On first login googleLogin records playback consent after the redirect.
     await page.reload()
 
     const cast = page.getByRole('button', { name: 'Transmitir' })
