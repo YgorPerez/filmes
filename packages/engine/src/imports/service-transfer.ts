@@ -123,24 +123,23 @@ const local = Effect.fnUntraced(function* (
     if (kind) add({ id, kind, field: 'state', value: 'planned', at: line.date })
   }
   for (const line of yield* readHistory(person.slug)) {
-    if (
-      ownOnly &&
-      Object.values(SERVICE_NAMES).some((name) =>
-        line.source.startsWith(name + ' de '),
-      )
+    const remoteWatch = Object.values(SERVICE_NAMES).some((name) =>
+      line.source.startsWith(name + ' de '),
     )
-      continue
     const id = shownEpisode(line.episode)
     const at = line.undated ? null : line.date
-    if (!line.ratingOnly)
+    if (!line.ratingOnly && (!ownOnly || !remoteWatch))
       add({ id, kind: 'episode', field: 'watched', value: 'watched', at })
-    if (line.rating !== null)
+    if (
+      line.rating !== null &&
+      (!ownOnly || !line.ratingService || line.ratingService === 'finder')
+    )
       add({
         id,
         kind: 'episode',
         field: 'rated',
         value: Math.round(line.rating),
-        at: ratedAt(line.source, line.episode, at),
+        at: ratedAt(line.source, line.episode, remoteWatch ? null : at),
       })
   }
   for (const mark of yield* readShowStates(person.slug))
@@ -398,14 +397,19 @@ const applyLocal = Effect.fnUntraced(function* (
   const next = history.flatMap((line) => {
     const id = shownEpisode(line.episode)
     const watch = ledger.get('watched ' + id)
-    const rated = ledger.get('rated ' + id)?.value
+    const score = ledger.get('rated ' + id)
+    const rated = score?.value
     const rating =
       typeof rated === 'number' || rated === null ? rated : line.rating
+    const ratingService =
+      rating === line.rating ? line.ratingService : score?.origin
     // A watch and a rating share a history line, but are removed independently.
     if (watch?.value === null || (line.ratingOnly && watch === undefined)) {
       if (rating === null) return []
       if (!line.ratingOnly)
-        return [{ ...line, rating, undated: true, ratingOnly: true }]
+        return [
+          { ...line, rating, ratingService, undated: true, ratingOnly: true },
+        ]
     }
     // The rating may belong to the Finder even when the restored watch came from elsewhere.
     if (
@@ -418,12 +422,15 @@ const applyLocal = Effect.fnUntraced(function* (
         {
           ...line,
           rating,
+          ratingService,
           date: dayOf(watch.at) ?? line.date,
           undated: watch.at === null,
           ratingOnly: false,
         },
       ]
-    return line.rating === rating ? [line] : [{ ...line, rating }]
+    return line.rating === rating
+      ? [line]
+      : [{ ...line, rating, ratingService }]
   })
   if (
     next.length !== history.length ||

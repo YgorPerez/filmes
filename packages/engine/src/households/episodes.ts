@@ -286,7 +286,12 @@ const markMember = (
     )
     const kept = history.map((line) => {
       const watch = newlyWatched.get(line.episode)
-      if (line.ratingOnly && watch) return { ...watch, rating: line.rating }
+      if (line.ratingOnly && watch)
+        return {
+          ...watch,
+          rating: line.rating,
+          ratingService: line.ratingService,
+        }
       return alsoFrom(line, marked.get(line.episode) ?? line.source)
     })
     if (added.length === 0 && kept.every((line, i) => line === history[i]))

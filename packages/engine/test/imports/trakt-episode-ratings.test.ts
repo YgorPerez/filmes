@@ -40,13 +40,31 @@ const useTrakt = (...others: FakeService[]) => {
     new FakeService({ id: 'trakt', sinceCursor: false }).connect(person),
     { episodeIds: true as const },
   )
-  const engine = makeEngine(useFixture().vars, { services: [trakt, ...others] })
+  const fixture = useFixture()
+  const engine = makeEngine(fixture.vars, { services: [trakt, ...others] })
   const sync = () => ok(engine.run(syncServices({ person, asked: true })))
   const history = async () =>
     (await ok(engine.run(episodeHistory(person)))).flatMap((series) =>
       series.seasons.flatMap((season) => season.episodes),
     )
-  return { engine, trakt, sync, history }
+  return { engine, trakt, sync, history, fixture }
+}
+
+const useEpisodeReads = (mode: string) => {
+  const setup = useTrakt()
+  const { engine, sync, history } = setup
+  const read =
+    mode === 'all'
+      ? sync
+      : () =>
+          ok(engine.run(syncService({ person, service: 'trakt', asked: true })))
+  const current = async () => {
+    await read()
+    await ok(engine.run(reloadData))
+    await read()
+    return (await history()).find((row) => row.episode === episode)
+  }
+  return { ...setup, current }
 }
 
 test('a Finder episode rating sent to Trakt survives repeated full reads without another write', async ({
@@ -418,7 +436,7 @@ test('a receipt from before a Trakt removal cannot undo the next watch', async (
 test('a session starts at the rated but unwatched episode and a correction keeps the rating', async ({
   onTestFinished,
 }) => {
-  const { engine, trakt, sync, history } = useTrakt()
+  const { engine, trakt, sync, history, current } = useEpisodeReads('one')
   onTestFinished(() => engine.dispose())
   trakt.does(person, { change: 'rated', title, rating: 7, at })
   await sync()
@@ -448,12 +466,14 @@ test('a session starts at the rated but unwatched episode and a correction keeps
   expect(await history()).toContainEqual(
     expect.objectContaining({ episode, rating: 7, date: null }),
   )
+  trakt.does(person, { change: 'rated', title, at, rating: 9 })
+  expect(await current()).toMatchObject({ rating: 9, date: null })
 })
 
 test('a replacement session rating still undoes to the independent rating', async ({
   onTestFinished,
 }) => {
-  const { engine, trakt, sync, history } = useTrakt()
+  const { engine, trakt, sync, history, current } = useEpisodeReads('one')
   onTestFinished(() => engine.dispose())
   trakt.does(person, { change: 'rated', title, rating: 7, at })
   await sync()
@@ -491,6 +511,8 @@ test('a replacement session rating still undoes to the independent rating', asyn
   expect(await history()).toContainEqual(
     expect.objectContaining({ episode, rating: 7, date: null }),
   )
+  trakt.does(person, { change: 'rated', title, at, rating: 9 })
+  expect(await current()).toMatchObject({ rating: 9, date: null })
 })
 
 test('a standalone episode rating leaves a planned show on the Trakt watchlist', async ({
@@ -601,3 +623,209 @@ test('individual reads update a watched rating and preserve a later Finder edit'
     expect.objectContaining({ episode, rating: 5, date: '2026-11-01' }),
   )
 })
+
+test.each(['one', 'all'])(
+  'removing both Trakt facts leaves nothing to send back (%s)',
+  async (mode) => {
+    const { engine, trakt, sync, current } = useEpisodeReads(mode)
+    try {
+      trakt.does(
+        person,
+        { change: 'watched', title, at },
+        { change: 'rated', title, at, rating: 7 },
+      )
+      expect(await current()).toMatchObject({ rating: 7, date: '2026-11-01' })
+      trakt.does(
+        person,
+        { change: 'unwatched', title },
+        { change: 'unrated', title },
+      )
+      expect(await current()).toBeUndefined()
+      await sync()
+      expect(trakt.written).toEqual([])
+    } finally {
+      await engine.dispose()
+    }
+  },
+)
+
+test.each(['one', 'all'])(
+  'a Trakt rating follows edits independently of a Finder watch (%s)',
+  async (mode) => {
+    const { engine, trakt, current } = useEpisodeReads(mode)
+    try {
+      await ok(
+        engine.run(
+          markEpisodes({
+            person,
+            show,
+            episodes: [episode],
+            date: '2026-10-01',
+          }),
+        ),
+      )
+      for (const rating of [7, 9]) {
+        trakt.does(person, { change: 'rated', title, at, rating })
+        expect(await current()).toMatchObject({ rating, date: '2026-10-01' })
+      }
+      trakt.does(person, { change: 'unrated', title })
+      expect(await current()).toMatchObject({
+        rating: null,
+        date: '2026-10-01',
+      })
+      expect(
+        trakt.written
+          .flatMap((batch) => batch.changes)
+          .filter((change) => change.change !== 'watched'),
+      ).toEqual([])
+    } finally {
+      await engine.dispose()
+    }
+  },
+)
+
+test.each(['one', 'all'])(
+  'a local rating stays independent when its Trakt watch and rating disappear (%s)',
+  async (mode) => {
+    const { engine, trakt, current } = useEpisodeReads(mode)
+    try {
+      trakt.does(
+        person,
+        { change: 'watched', title, at },
+        { change: 'rated', title, at, rating: 7 },
+      )
+      await current()
+      await ok(
+        engine.run(
+          markEpisodes({ person, show, episodes: [episode], rating: 5 }),
+        ),
+      )
+      trakt.does(
+        person,
+        { change: 'unwatched', title },
+        { change: 'unrated', title },
+      )
+      expect(await current()).toMatchObject({ rating: 5, date: null })
+      expect(
+        trakt.written
+          .flatMap((batch) => batch.changes)
+          .every((change) => change.change === 'rated' && change.rating === 5),
+      ).toBe(true)
+    } finally {
+      await engine.dispose()
+    }
+  },
+)
+
+test('a local rating identical to the incoming rating remains local after a single-service read', async ({
+  onTestFinished,
+}) => {
+  const { engine, trakt, current } = useEpisodeReads('one')
+  onTestFinished(() => engine.dispose())
+  await ok(
+    engine.run(markEpisodes({ person, show, episodes: [episode], rating: 7 })),
+  )
+  trakt.does(person, { change: 'rated', title, at, rating: 7 })
+  await current()
+  trakt.does(person, { change: 'unrated', title })
+  expect(await current()).toMatchObject({ rating: 7, date: null })
+})
+
+test('undo of a personal override restores Trakt ownership for subsequent reads', async ({
+  onTestFinished,
+}) => {
+  const { engine, trakt, current } = useEpisodeReads('one')
+  onTestFinished(() => engine.dispose())
+  trakt.does(person, { change: 'rated', title, at, rating: 7 })
+  await current()
+  await ok(
+    engine.run(markEpisodes({ person, show, episodes: [episode], rating: 5 })),
+  )
+  await ok(engine.run(unmarkEpisodes({ person, episodes: [episode] })))
+  trakt.does(person, { change: 'rated', title, at, rating: 9 })
+  expect(await current()).toMatchObject({ rating: 9, date: null })
+  trakt.does(person, { change: 'unrated', title })
+  expect(await current()).toBeUndefined()
+})
+
+test('an untagged Trakt rating still follows removal when it matches the last service list', async ({
+  onTestFinished,
+}) => {
+  const { engine, trakt, current, fixture } = useEpisodeReads('one')
+  onTestFinished(() => engine.dispose())
+  trakt.does(
+    person,
+    { change: 'watched', title, at },
+    { change: 'rated', title, rating: 7, at },
+  )
+  await current()
+  const path = 'episodes/teo.md'
+  fixture.docs.write(
+    path,
+    fixture.docs.read(path).replace(' · nota de trakt', ''),
+  )
+  await ok(engine.run(reloadData))
+  trakt.does(
+    person,
+    { change: 'unrated', title },
+    { change: 'unwatched', title },
+  )
+  expect(await current()).toBeUndefined()
+})
+
+test.each([true, false])(
+  'a local edit stays local when Trakt reports the same number (previous rating: %s)',
+  async (previous) => {
+    const { engine, trakt, current } = useEpisodeReads('one')
+    try {
+      trakt.does(person, { change: 'watched', title, at })
+      if (previous)
+        trakt.does(person, { change: 'rated', title, rating: 7, at })
+      await current()
+      await ok(
+        engine.run(
+          markEpisodes({ person, show, episodes: [episode], rating: 5 }),
+        ),
+      )
+      trakt.does(person, { change: 'rated', title, at, rating: 5 })
+      await current()
+      trakt.does(person, { change: 'unrated', title })
+      expect(await current()).toMatchObject({ rating: 5, date: '2026-11-01' })
+    } finally {
+      await engine.dispose()
+    }
+  },
+)
+
+test.each(['one', 'all'])(
+  'a remote watch restored over a local rating follows subsequent removals (%s)',
+  async (mode) => {
+    const { engine, trakt, current } = useEpisodeReads(mode)
+    try {
+      trakt.does(
+        person,
+        { change: 'watched', title, at },
+        { change: 'rated', title, at, rating: 7 },
+      )
+      await current()
+      await ok(
+        engine.run(
+          markEpisodes({ person, show, episodes: [episode], rating: 5 }),
+        ),
+      )
+      trakt.does(person, { change: 'unwatched', title })
+      expect(await current()).toMatchObject({ rating: 5, date: null })
+      trakt.does(person, { change: 'watched', title, at })
+      expect(await current()).toMatchObject({ rating: 5, date: '2026-11-01' })
+      trakt.does(person, { change: 'unwatched', title })
+      expect(await current()).toMatchObject({ rating: 5, date: null })
+      expect(
+        trakt.written
+          .flatMap((batch) => batch.changes)
+          .every((change) => change.change === 'rated' && change.rating === 5),
+      ).toBe(true)
+    } finally {
+      await engine.dispose()
+    }
+  },
+)

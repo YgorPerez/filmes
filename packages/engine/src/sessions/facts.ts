@@ -53,6 +53,7 @@ import {
   readHistory,
   saveHistory,
   undoWatch,
+  ratingOnMark,
   type WatchedEpisode,
 } from '../episodes/facts.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
@@ -817,6 +818,7 @@ const lineOf = (
   e: EpisodeJson,
   date: string,
   source: string,
+  prior: WatchedEpisode | undefined,
   rating: number | null,
 ): WatchedEpisode => ({
   date,
@@ -826,7 +828,7 @@ const lineOf = (
   showLabel: night.show.title,
   episode: e.episode,
   episodeLabel: labelOfEpisode(e),
-  rating,
+  ...ratingOnMark(prior, rating),
 })
 
 /** Rewrites the Sessão's episodes: out of the histories of `people` (the
@@ -892,10 +894,7 @@ export const writeNightEpisodes = (
           if (prior && !prior.ratingOnly) continue
           const rating =
             e === marked.at(-1) ? (night.ratings.get(person) ?? null) : null
-          const line = {
-            ...lineOf(night, e, date, source, rating ?? prior?.rating ?? null),
-            ...(rating !== null && { beforeWatch: prior?.rating ?? null }),
-          }
+          const line = lineOf(night, e, date, source, prior, rating)
           if (prior) lines[index] = line
           else lines.push(line)
           added.push(line)

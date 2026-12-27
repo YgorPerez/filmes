@@ -300,6 +300,7 @@ const episodesOf = (entries: Iterable<PlacedEntry>) =>
 const labelled = Effect.fnUntraced(function* (
   db: Connection,
   watches: ReadonlyMap<string, ListedWatch>,
+  service: ServiceId,
   today: string,
 ) {
   const rows = yield* db.all(
@@ -326,41 +327,104 @@ const labelled = Effect.fnUntraced(function* (
       date: dayOf(at) ?? today,
       undated: at === null,
       rating: rating ?? null,
+      ...(rating !== undefined && { ratingService: service }),
       ...(ratingOnly && { ratingOnly }),
       ...(at !== null && at.length > 10 && { at: Date.parse(at) }),
     }
   })
 })
 
-/** Takes out of her history the Episódios that came only from the service. One that another list has becomes that one's, and
- * one with her Nota is hers. */
-const takeEpisodes = Effect.fnUntraced(function* (
+// Correct the two fields independently: a service rating on a Finder watch
+// still belongs to the service, and a later Finder rating survives its removal.
+const reconcileEpisodes = Effect.fnUntraced(function* (
   db: Connection,
   person: Person,
   service: ServiceId,
-  gone: ReadonlyMap<string, ListedWatch>,
+  had: ReadonlyMap<string, ListedWatch>,
+  has: ReadonlyMap<string, ListedWatch>,
+  today: string,
 ) {
-  if (gone.size === 0) return
+  const changed = new Map(
+    [...had].filter(([id, previous]) => {
+      const watch = has.get(id)
+      return (
+        !watch ||
+        watch.at !== previous.at ||
+        watch.rating !== previous.rating ||
+        watch.ratingOnly !== previous.ratingOnly
+      )
+    }),
+  )
+  if (!changed.size) return
   const others = new Map<string, ServiceId>()
-  for (const id of SERVICE_IDS)
-    for (const episode of episodesOf(
+  for (const id of SERVICE_IDS) {
+    if (id === service) continue
+    for (const [episode, watch] of episodesOf(
       yield* readServiceList(person.slug, id),
-    ).keys())
-      if (id === service || !others.has(episode)) others.set(episode, id)
+    ))
+      if (!watch.ratingOnly && !others.has(episode)) others.set(episode, id)
+  }
   const history = yield* readHistory(person.slug)
   const from = `${SERVICE_NAMES[service]} de `
   const lines = history.flatMap((line): readonly WatchedEpisode[] => {
-    const previous = gone.get(line.episode)
-    if (!previous || !line.source.startsWith(from)) return [line]
-    const other = others.get(line.episode)
-    if (other !== undefined)
-      return other === service
-        ? [line]
-        : [{ ...line, source: `${SERVICE_NAMES[other]} de ${person.name}` }]
-    // A rating alone never supplied a watch to keep after its removal.
-    if (previous.ratingOnly && line.undated && line.rating === previous.rating)
+    const id = db.releases().shownEpisode(line.episode)
+    const key = changed.has(line.episode) ? line.episode : id
+    const previous = changed.get(key)
+    if (!previous) return [line]
+    const watch = has.get(key)
+    // Older files kept only the watch source. Infer ownership only when
+    // the source and the last imported value still agree.
+    const ownsRating =
+      line.ratingService === service ||
+      (line.ratingService === undefined &&
+        line.source.startsWith(from) &&
+        line.rating === previous.rating)
+    const updateRating =
+      ownsRating || (line.rating === null && watch?.rating !== undefined)
+    const rating = updateRating ? (watch?.rating ?? null) : line.rating
+    const updated =
+      rating === line.rating
+        ? line
+        : {
+            ...line,
+            rating,
+            ratingService: rating === null ? undefined : service,
+          }
+    if (line.ratingOnly && rating === null && (!watch || watch.ratingOnly))
       return []
-    return line.rating === null ? [] : [{ ...line, source: finderSource }]
+    const restored =
+      line.ratingOnly && previous.ratingOnly && watch && !watch.ratingOnly
+    if (!restored && !line.source.startsWith(from)) return [updated]
+    const other = others.get(key)
+    if (!watch || watch.ratingOnly) {
+      if (other)
+        return [
+          { ...updated, source: `${SERVICE_NAMES[other]} de ${person.name}` },
+        ]
+      if (rating === null) return []
+      return [
+        {
+          ...updated,
+          source: updateRating ? line.source : finderSource,
+          undated: true,
+          ratingOnly: true,
+        },
+      ]
+    }
+    if (
+      other ||
+      (previous.at === watch.at && previous.ratingOnly === watch.ratingOnly)
+    )
+      return [updated]
+    return [
+      {
+        ...updated,
+        source: from + person.name,
+        date: dayOf(watch.at) ?? today,
+        undated: watch.at === null,
+        ratingOnly: false,
+      },
+    ]
   })
   if (
     lines.some((line, i) => line !== history[i]) ||
@@ -504,61 +568,14 @@ export const bringEntries = Effect.fnUntraced(function* (
 
   const had = episodesOf(before)
   const has = episodesOf(list)
-  yield* takeEpisodes(
-    db,
-    person,
-    service,
-    new Map([...had].filter(([id]) => !has.has(id))),
-  )
-  // A correction belongs only to a watch still owned by this service.
-  const changed = new Map(
-    [...has].filter(
-      ([id, watch]) =>
-        had.has(id) &&
-        (had.get(id)?.at !== watch.at ||
-          had.get(id)?.rating !== watch.rating ||
-          had.get(id)?.ratingOnly !== watch.ratingOnly),
-    ),
-  )
-  if (changed.size) {
-    for (const entry of list)
-      if (entry.via !== via)
-        for (const id of episodesOf([entry]).keys()) changed.delete(id)
-    for (const other of SERVICE_IDS)
-      if (other !== service)
-        for (const id of episodesOf(yield* readServiceList(slug, other)).keys())
-          changed.delete(id)
-    const history = yield* readHistory(slug)
-    const corrected = history.map((line) => {
-      const watch = changed.get(line.episode)
-      if (!watch || !line.source.startsWith(`${SERVICE_NAMES[service]} de `))
-        return line
-      // A local edit since the last read belongs to the person, not the service.
-      const previous = had.get(line.episode)!
-      const rating =
-        line.rating === (previous.rating ?? null)
-          ? (watch.rating ?? null)
-          : line.rating
-      if (previous.at === watch.at && previous.ratingOnly === watch.ratingOnly)
-        return rating === line.rating ? line : { ...line, rating }
-      return {
-        ...line,
-        rating,
-        date: dayOf(watch.at) ?? today,
-        undated: watch.at === null,
-        ratingOnly: !!watch.ratingOnly,
-      }
-    })
-    if (corrected.some((line, i) => line !== history[i]))
-      yield* saveHistory(db, slug, corrected)
-  }
+  yield* reconcileEpisodes(db, person, service, had, has, today)
   // Only what is new: one she took out of the Finder stays out.
   const fresh = new Map([...has].filter(([id]) => !had.has(id)))
   const merged = yield* mergeImportedEpisodes(
     db,
     slug,
     `${SERVICE_NAMES[service]} de ${person.name}`,
-    yield* labelled(db, fresh, today),
+    yield* labelled(db, fresh, service, today),
   )
   yield* applyStates(db, slug, service, before, list)
   return {

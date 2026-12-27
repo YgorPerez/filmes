@@ -3,6 +3,7 @@ import { targetLabel } from '../people/facts.ts'
 import { stillAiring } from '../catalog/episode-calendar.ts'
 import type { DataStore } from '../data/DataStore.ts'
 import { Effect } from 'effect'
+import { SERVICE_NAMES } from '../sources/service-ids.ts'
 import type { Transport } from '../sources/Source.ts'
 import {
   alsoFrom,
@@ -10,6 +11,7 @@ import {
   episodeLines,
   readHistory,
   undoWatch,
+  ratingOnMark,
   receiptsFor,
   saveHistory,
 } from './facts.ts'
@@ -603,10 +605,7 @@ function addMarks(
     if (at === undefined || lines[at]!.ratingOnly) {
       line = {
         ...entry,
-        rating: rating ?? (at === undefined ? null : lines[at]!.rating),
-        ...(rating !== null && {
-          beforeWatch: at === undefined ? null : lines[at]!.rating,
-        }),
+        ...ratingOnMark(at === undefined ? undefined : lines[at], rating),
         episode: e.episode,
         episodeLabel: labelOfEpisode(e),
       }
@@ -619,7 +618,15 @@ function addMarks(
       const before = alsoFrom(lines[at]!, entry.source)
       lines[at] = before
       if (!changesRating(before, rating)) continue
-      line = { ...before, rating }
+      line = {
+        ...before,
+        rating,
+        ratingService:
+          before.ratingService ||
+          before.source.startsWith(SERVICE_NAMES.trakt + ' de ')
+            ? 'finder'
+            : undefined,
+      }
       lines[at] = line
     }
     if (rating !== null) ratings.push(line)

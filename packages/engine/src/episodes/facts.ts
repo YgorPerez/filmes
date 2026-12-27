@@ -4,7 +4,11 @@ import { DataStore } from '../data/DataStore.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { Sqlite, type Connection } from '../sqlite/Sqlite.ts'
 import type { OtherReleases } from '../catalog/shown-entry.ts'
-import { SERVICE_NAMES } from '../sources/service-ids.ts'
+import {
+  isServiceId,
+  SERVICE_NAMES,
+  type ServiceId,
+} from '../sources/service-ids.ts'
 import {
   meanPartRating,
   partRatingSlugs,
@@ -36,8 +40,11 @@ export interface WatchedEpisode {
   readonly undated: boolean
   /** A Nota without a watch, distinct from a real watch with an unknown date. */
   readonly ratingOnly?: boolean
+  /** A connected service may supply the rating independently of the watch. */
+  readonly ratingService?: ServiceId | 'finder' | undefined
   /** If this mark assigned a rating, the value to put back on undo. */
   readonly beforeWatch?: number | null
+  readonly beforeRatingService?: ServiceId | 'finder' | undefined
   readonly source: string
   /** The Série de TV (tt...). */
   readonly show: string
@@ -53,7 +60,8 @@ const LINE = new RegExp(
   '^- (?<date>[0-9]{4}-[0-9]{2}-[0-9]{2}) · (?<source>.+?) · (?<showLabel>.+?) \\((?<show>tt[0-9]+)\\)' +
     ' · (?<episodeLabel>.+?) \\((?<episode>tt[0-9]+)\\)' +
     '(?<undated> · sem data)?(?<ratingOnly> · só nota)?(?: · nota (?<rating>[0-9]+(?:,[0-9]+)?))?' +
-    '(?: · antes (?<beforeWatch>sem nota|[0-9]+(?:,[0-9]+)?))?$',
+    '(?: · antes (?<beforeWatch>sem nota|[0-9]+(?:,[0-9]+)?)(?: de (?<beforeRatingService>[a-z]+))?)?' +
+    '(?: · nota de (?<ratingService>[a-z]+))?$',
   'u',
 )
 
@@ -76,8 +84,11 @@ const episodeLine = (e: WatchedEpisode): string => {
       'antes ' +
         (e.beforeWatch === null
           ? 'sem nota'
-          : String(e.beforeWatch).replace('.', ',')),
+          : String(e.beforeWatch).replace('.', ',') +
+            (e.beforeRatingService ? ' de ' + e.beforeRatingService : '')),
     )
+  if (e.rating !== null && e.ratingService)
+    fields.push('nota de ' + e.ratingService)
   return `- ${fields.join(' · ')}`
 }
 
@@ -98,12 +109,21 @@ const parseLine = (
     date: g.date!,
     undated: g.undated !== undefined || g.ratingOnly !== undefined,
     ...(g.ratingOnly !== undefined && { ratingOnly: true }),
+    ...(g.beforeRatingService &&
+      (g.beforeRatingService === 'finder' ||
+        isServiceId(g.beforeRatingService)) && {
+        beforeRatingService: g.beforeRatingService,
+      }),
     ...(g.beforeWatch !== undefined && {
       beforeWatch:
         g.beforeWatch === 'sem nota'
           ? null
           : Number(g.beforeWatch.replace(',', '.')),
     }),
+    ...(g.ratingService &&
+      (g.ratingService === 'finder' || isServiceId(g.ratingService)) && {
+        ratingService: g.ratingService,
+      }),
     source: g.source!,
     show: g.show!,
     showLabel: g.showLabel!,
@@ -113,13 +133,38 @@ const parseLine = (
   })
 }
 
+export const ratingOnMark = (
+  previous: WatchedEpisode | undefined,
+  rating: number | null,
+) =>
+  rating === null
+    ? {
+        rating: previous?.rating ?? null,
+        ratingService: previous?.ratingService,
+      }
+    : {
+        rating,
+        beforeWatch: previous?.rating ?? null,
+        beforeRatingService: previous?.ratingService,
+      }
+
 /** Undo the watch and only the rating assigned by that same action. */
 export const undoWatch = (line: WatchedEpisode): WatchedEpisode[] => {
   if (line.ratingOnly) return [line]
-  const { beforeWatch = line.rating, ...rest } = line
+  const { beforeWatch = line.rating, beforeRatingService, ...rest } = line
+  const ratingService =
+    line.beforeWatch === undefined ? line.ratingService : beforeRatingService
   return beforeWatch === null
     ? []
-    : [{ ...rest, rating: beforeWatch, undated: true, ratingOnly: true }]
+    : [
+        {
+          ...rest,
+          rating: beforeWatch,
+          ratingService,
+          undated: true,
+          ratingOnly: true,
+        },
+      ]
 }
 
 /** Her watched episodes, in the file's order; none without a file. */
@@ -374,7 +419,7 @@ export const saveHistory = Effect.fnUntraced(function* (
       line.rating === before.rating
     )
       return line
-    const { beforeWatch: _prior, ...edited } = line
+    const { beforeWatch: _prior, beforeRatingService: _owner, ...edited } = line
     return edited
   })
   // Every removal retires the original receipt, including one synced from a service.
@@ -478,7 +523,14 @@ export const mergeImportedEpisodes = Effect.fnUntraced(function* (
         previous.source === source
           ? (e.rating ?? previous.rating)
           : (previous.rating ?? e.rating)
-      lines[i] = { ...e, source, undated: e.undated ?? false, rating }
+      lines[i] = {
+        ...e,
+        source,
+        undated: e.undated ?? false,
+        rating,
+        ratingService:
+          rating === previous.rating ? previous.ratingService : e.ratingService,
+      }
       imported.set(e.episode, at)
       added += 1
       if (rating !== previous.rating) rated += 1
@@ -489,9 +541,13 @@ export const mergeImportedEpisodes = Effect.fnUntraced(function* (
       lines[i] = line
       shared += 1
     }
-    const mayRate = line.rating === null || line.source === source
+    const mayRate =
+      line.rating === null ||
+      (e.ratingService
+        ? line.ratingService === e.ratingService
+        : line.source === source)
     if (e.rating === null || line.rating === e.rating || !mayRate) continue
-    lines[i] = { ...line, rating: e.rating }
+    lines[i] = { ...line, rating: e.rating, ratingService: e.ratingService }
     rated += 1
   }
   if (added + rated + shared > 0)
