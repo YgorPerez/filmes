@@ -1,4 +1,4 @@
-import { Context, Effect, Layer, Ref, Deferred, Exit } from 'effect'
+import { Context, Deferred, Effect, Exit, Layer, Ref, Semaphore } from 'effect'
 import {
   type Connection,
   type SqliteError,
@@ -248,6 +248,11 @@ export class ResultCache extends Context.Service<
     ) => void
     /** The computations of `sharedRead` still running, by key. */
     readonly running: Map<string, Deferred.Deferred<unknown, 'failed'>>
+    /** The place of the Recomendação computed ahead of its open (#4542),
+     * which only a preparation takes. There is one: every request shares a
+     * single thread, so two would end no sooner and take more of it from an
+     * open. */
+    readonly preparing: Semaphore.Semaphore
   }
 >()('@filmes/engine/runtime/ResultCache') {
   static readonly layer: Layer.Layer<ResultCache, never, Environment> =
@@ -267,6 +272,7 @@ export class ResultCache extends Context.Service<
         }
         return ResultCache.of({
           running: new Map(),
+          preparing: Semaphore.makeUnsafe(1),
           get: (key, options) => {
             const entry = entries.get(key)
             if (entry === undefined) return undefined
@@ -384,26 +390,42 @@ export const sharedRead = <A, E, R>(
     const run = yield* Run
     const clone = options.clone ?? true
     const key = yield* sharedKey(name, input, options)
-    const running = cache.running.get(key)
-    if (running !== undefined) {
-      const joined = yield* Effect.exit(Deferred.await(running))
-      if (Exit.isSuccess(joined))
-        return (clone ? structuredClone(joined.value) : joined.value) as A
-    }
-    const kept = cache.get(key, { clone })
-    if (kept !== undefined) return kept.value as A
-    const deferred = Deferred.makeUnsafe<unknown, 'failed'>()
-    cache.running.set(key, deferred)
     const before = yield* run.missedByFailure
-    return yield* effect.pipe(
-      Effect.tap((value) =>
-        Effect.gen(function* () {
-          if ((yield* run.missedByFailure) === before)
-            cache.set(key, value, { clone })
-        }),
-      ),
-      Effect.onExit((exit) => settle(cache, key, deferred, exit, clone)),
+    // Looks and takes the computation in one step, or two would start it,
+    // and no interruption (a page that went away) leaves its askers waiting.
+    const turn = Effect.uninterruptibleMask(
+      (restore): Effect.Effect<{ readonly value: A } | undefined, E, R> => {
+        const running = cache.running.get(key)
+        if (running !== undefined)
+          return restore(Deferred.await(running)).pipe(
+            Effect.match({
+              onSuccess: (value) => ({
+                value: (clone ? structuredClone(value) : value) as A,
+              }),
+              onFailure: () => undefined,
+            }),
+          )
+        const kept = cache.get(key, { clone })
+        if (kept !== undefined)
+          return Effect.succeed({ value: kept.value as A })
+        const deferred = Deferred.makeUnsafe<unknown, 'failed'>()
+        cache.running.set(key, deferred)
+        return restore(effect).pipe(
+          Effect.tap((value) =>
+            Effect.map(run.missedByFailure, (missed) => {
+              if (missed === before) cache.set(key, value, { clone })
+            }),
+          ),
+          Effect.onExit((exit) => settle(cache, key, deferred, exit, clone)),
+          Effect.map((value) => ({ value })),
+        )
+      },
     )
+    // The one it waited for ended with nothing: the next to look computes.
+    for (;;) {
+      const taken = yield* turn
+      if (taken !== undefined) return taken.value
+    }
   })
 
 /** The key of `sharedRead`: the operation, its input, the database's

@@ -557,16 +557,61 @@ describe('sessions', () => {
       await act(post(fields), sessions)
 
       expect(response.status).toBe(204)
-      expect(prepare).toHaveBeenCalledWith(...open.mock.calls[0]!)
+      expect(prepare).toHaveBeenCalledWith(
+        ...open.mock.calls[0]!,
+        expect.any(AbortSignal),
+      )
     })
 
-    it('prepares nothing for a form the open would refuse', async () => {
-      const { sessions, prepare } = fake()
+    /** What the log says of the preparation of `request` that ends in `outcome`. */
+    const logged = async (
+      outcome: Outcome<never> | undefined,
+      request = post(BASIC),
+    ) => {
+      const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+      try {
+        const { sessions, prepare } = fake()
+        if (outcome) prepare.mockResolvedValue(outcome)
+        const response = await prepareAs(request, sessions)
+        expect(response).toEqual({ status: 204 })
+        return { said: log.mock.calls, prepare }
+      } finally {
+        log.mockRestore()
+      }
+    }
 
-      const response = await prepareAs(post([]), sessions)
+    it('prepares nothing for a form the open would refuse, and logs which', async () => {
+      const { said, prepare } = await logged(undefined, post([]))
 
-      expect(response.status).toBe(204)
+      expect(said).toEqual([['engine: preparation: presentes']])
       expect(prepare).not.toHaveBeenCalled()
+    })
+
+    it('answers the same when it fails or is one too many, and logs only the kind (#4542)', async () => {
+      const failed = failure('unknown_person', 'não há “Iara”')
+
+      expect((await logged(failed)).said).toEqual([
+        ['engine: preparation: unknown_person'],
+      ])
+      expect((await logged(failure('rate_limited'))).said).toEqual([
+        ['engine: preparation: rate_limited'],
+      ])
+      expect((await logged(undefined)).said).toEqual([])
+    })
+
+    it('stops with the page that gave up, which is no failure', async () => {
+      const page = new AbortController()
+      const request = post(BASIC)
+      const http = new Request(request.http, { signal: page.signal })
+      page.abort()
+
+      const { said, prepare } = await logged(failure('internal'), {
+        ...request,
+        http,
+      })
+
+      expect(prepare.mock.calls[0]?.[2].aborted).toBe(true)
+      expect(said).toEqual([])
     })
 
     it('refuses a form from another site', async () => {
