@@ -9,7 +9,7 @@ const person = (id: string | undefined, name: string, photo?: string) => ({
   ...(photo && { photo }),
 })
 
-test('a person of two roles is one portrait, with both', () => {
+void test('a person of two roles is one portrait, with both', () => {
   const { few, more } = fichaPeople([
     { label: 'Direção', people: [person('Q1', 'Helena Prates', '/h.jpg')] },
     {
@@ -32,7 +32,7 @@ test('a person of two roles is one portrait, with both', () => {
   assert.deepEqual(more, [])
 })
 
-test('two people of one name with no page are two', () => {
+void test('two people of one name with no page are two', () => {
   const { few } = fichaPeople([
     { label: 'Direção', people: [person(undefined, 'Ana Luz')] },
     { label: 'Música', people: [person(undefined, 'Ana Luz')] },
@@ -42,7 +42,7 @@ test('two people of one name with no page are two', () => {
   assert.notEqual(few[0]!.key, few[1]!.key)
 })
 
-test('each role shows three, and the rest waits', () => {
+void test('each role shows three, and the rest waits', () => {
   const many = (from: number, count: number) =>
     Array.from({ length: count }, (_, n) =>
       person(`Q${from + n}`, `P${from + n}`),
@@ -64,7 +64,7 @@ test('each role shows three, and the rest waits', () => {
   )
 })
 
-test('the pictures of the Ficha leave its list, and a server from before them keeps it whole', () => {
+void test('the pictures of the Ficha leave its list, and a server from before them keeps it whole', () => {
   const runtime: FichaRow = { label: 'Duração', value: '1h44' }
   const director: FichaRow = {
     label: 'Direção',
