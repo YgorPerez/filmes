@@ -621,7 +621,7 @@ test(
     else await page.mouse.click(x + 40, y + 60)
     await expect(title).toHaveAttribute('aria-expanded', 'true')
     await expect(
-      film.getByRole('list', { name: 'Por que cada um vai gostar' }),
+      film.getByRole('region', { name: 'Por que cada um vai gostar' }),
     ).toBeVisible()
     await snap(page, info, 'cartaz-linha-aberta')
 
