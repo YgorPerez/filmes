@@ -13,7 +13,8 @@
 //
 // At the fake Google's port: `/casos` lists the titles and the login, `/casos/cair` drops
 // every connection to a clip and refuses new ones, `/casos/voltar` ends that,
-// and `/casos/preparado` ends the preparing.
+// `/casos/preparado` ends the preparing, and `/casos/devagar` makes every
+// title take its time to open, until `/casos/depressa`.
 import { createHash, randomInt, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
@@ -27,7 +28,7 @@ const HOUSEHOLD = 'casa-do-bruno'
 const SLOW_MS = 10_000
 
 type File = {
-  height: 1080 | 720
+  height: 1080 | 720 | 480
   /** How TorBox answers when its link is asked for. */
   link?: 'slow' | 'restricted' | 'missing'
   /** TorBox says that it has it, and then takes its time to bring it. One it
@@ -57,11 +58,21 @@ const CASES: Record<string, Case> = {
   },
   tt9000104: {
     title: 'As Horas Lentas',
-    says: '1080p plays; of the two 720p one is refused (451) and one is gone (404)',
+    says: '1080p plays; of the two 720p one is refused (451) and one is gone (404), and only the 1080p is left',
     files: [
       { height: 1080 },
       { height: 720, link: 'restricted' },
       { height: 720, link: 'missing' },
+    ],
+  },
+  tt9000106: {
+    title: 'Curta da Madrugada',
+    says: '1080p plays; both 720p fail as above, and 480p plays: a 720p goes down to it',
+    files: [
+      { height: 1080 },
+      { height: 720, link: 'restricted' },
+      { height: 720, link: 'missing' },
+      { height: 480 },
     ],
   },
   tt9000105: {
@@ -71,23 +82,40 @@ const CASES: Record<string, Case> = {
   },
 }
 
-/** The addresses `direct-link.ts` takes of a fixture's file, with the picture
- * each has here: the tall ones only, as no address has the 1080p. */
+/** The addresses `direct-link.ts` takes of a fixture's file. It takes four, and
+ * none is named after a 1080p or a 480p: only the 720p has its own name. */
 const CLIPS = {
   1080: '/fixture-96.webm',
   720: '/fixture-wide-720.webm',
+  480: '/fixture-wide-2160.webm',
   paced: '/fixture.webm',
 }
-const TALL = readFileSync(new URL('./fixture-wide-1080.webm', import.meta.url))
 /** What of the paced clip comes at once, some 20 s, and then in each second:
  * a little more than it plays. */
 const [PACED_AT_ONCE, PACED_BYTES] = [7000, 500]
 
-/** The clip at each address: what it is listed as, and its picture. */
-const PICTURES: Record<string, { quality: string; picture: string }> = {
-  [CLIPS[1080]]: { quality: '1080p', picture: '1920x800' },
-  [CLIPS.paced]: { quality: '1080p', picture: '1920x800' },
-  [CLIPS[720]]: { quality: '720p', picture: '1280x534' },
+const fileOf = (name: string) =>
+  readFileSync(new URL(`./fixture-${name}.webm`, import.meta.url))
+const tall = { quality: '1080p', picture: '1920x800' }
+/** The clip at each address: what it is listed as, its picture and its file. The
+ * voices are two quiet tones, Portuguese at 220 Hz and English at 440 Hz. The
+ * paced one has none: its bytes are counted out for the picture alone. */
+const SERVED: Record<
+  string,
+  { quality: string; picture: string; bytes: Buffer }
+> = {
+  [CLIPS[1080]]: { ...tall, bytes: fileOf('voices-1080') },
+  [CLIPS.paced]: { ...tall, bytes: fileOf('wide-1080') },
+  [CLIPS[720]]: {
+    quality: '720p',
+    picture: '1280x534',
+    bytes: fileOf('voices-720'),
+  },
+  [CLIPS[480]]: {
+    quality: '480p',
+    picture: '854x356',
+    bytes: fileOf('voices-480'),
+  },
 }
 /** The title each address was last given for: several have the same clip, so
  * it is the one that asks only while one device plays one title. */
@@ -100,10 +128,12 @@ const requests: object[] = []
 /** Keeps what was asked, and nothing else of the request. */
 function record(pathname: string, range = '') {
   const [bytes = 'whole'] = /^bytes=\d*-\d*$/.exec(range) ?? []
+  const { quality, picture } = SERVED[pathname]!
   const one = {
     time: new Date().toISOString(),
     title: givenFor.get(pathname) ?? 'none yet',
-    ...PICTURES[pathname],
+    quality,
+    picture,
     bytes: bytes.replace('bytes=', ''),
     answer: offline ? 'refused' : 'sent',
   }
@@ -114,6 +144,9 @@ function record(pathname: string, range = '') {
 
 let prepared = false
 let offline = false
+/** Every link takes as long as a slow one: there is time to pick a quality while
+ * a title opens. */
+let slowly = false
 const indexer = 'https://indexer.test/'
 const hashOf = (link: string) => createHash('md5').update(link).digest('hex')
 /** Every file asked for so far, by the hash TorBox knows it by; its place is
@@ -159,7 +192,7 @@ async function linkOf(id: string | null, signal?: AbortSignal | null) {
   const { height, link = 'given', paced } = file
   console.log(`fixture: ${film} ${height}p, link ${link}`)
   if (link === 'restricted' || link === 'missing') return REFUSALS[link]()
-  if (link === 'slow')
+  if (link === 'slow' || slowly)
     await sleep(SLOW_MS, undefined, { signal: signal ?? undefined })
   const clip = CLIPS[paced ? 'paced' : height]
   givenFor.set(clip, titleOf(film))
@@ -275,16 +308,16 @@ async function prepareCasa() {
 
 const playing = new Set<ServerResponse>()
 
-/** The first and last byte `range` asks for, of the 1080p clip. */
-function asked(range = '') {
+/** The first and last byte `range` asks for, of `length`. */
+function asked(length: number, range = '') {
   const [, from = '0', to] = /^bytes=(\d+)-(\d*)/.exec(range) ?? []
-  const last = TALL.length - 1
+  const last = length - 1
   return { start: Number(from), end: Math.min(Number(to || last), last) }
 }
 
 /** What the answer says of the part from `start` to `end`. */
-const partOf = (start: number, end: number) => ({
-  'content-range': `bytes ${start}-${end}/${TALL.length}`,
+const partOf = (start: number, end: number, length: number) => ({
+  'content-range': `bytes ${start}-${end}/${length}`,
   'access-control-expose-headers': 'content-range',
 })
 
@@ -302,23 +335,24 @@ async function pace(response: ServerResponse, bytes: Buffer, atOnce: number) {
   response.end()
 }
 
-/** The 1080p clip, all at once or `paced`. */
-function sendTall(
-  { headers: { range } }: IncomingMessage,
+/** The part of `clip` that `range` asks for, all at once or `paced`. */
+function sendPart(
+  clip: Buffer,
+  range: string | undefined,
   response: ServerResponse,
   paced: boolean,
 ) {
-  const { start, end } = asked(range)
+  const { start, end } = asked(clip.length, range)
   response.writeHead(range ? 206 : 200, {
     'content-type': 'video/webm',
     'accept-ranges': 'bytes',
     'content-length': end + 1 - start,
     'access-control-allow-origin': '*',
-    ...(range && partOf(start, end)),
+    ...(range && partOf(start, end, clip.length)),
   })
-  const bytes = TALL.subarray(start, end + 1)
+  const bytes = clip.subarray(start, end + 1)
   // What is read of its end is not the film.
-  if (!paced || start >= TALL.length - PACED_AT_ONCE) response.end(bytes)
+  if (!paced || start >= clip.length - PACED_AT_ONCE) response.end(bytes)
   else void pace(response, bytes, Math.max(PACED_AT_ONCE - start, 0))
 }
 
@@ -333,6 +367,12 @@ const ACTIONS: Record<string, () => void> = {
   },
   '/casos/preparado': () => {
     prepared = true
+  },
+  '/casos/devagar': () => {
+    slowly = true
+  },
+  '/casos/depressa': () => {
+    slowly = false
   },
 }
 
@@ -349,22 +389,36 @@ function told(act: () => void, response: ServerResponse) {
     title,
     says,
   }))
-  tell(response, { offline, prepared, login: LOGIN, cases })
+  tell(response, { offline, prepared, slowly, login: LOGIN, cases })
 }
 
-/** A clip, which `cair` may cut. `others` has the 720p one. */
+/** A clip, which `cair` may cut. */
 function sendClip(
   pathname: string,
-  request: IncomingMessage,
+  { headers: { range } }: IncomingMessage,
   response: ServerResponse,
-  others: () => void,
 ) {
-  record(pathname, request.headers.range)
+  record(pathname, range)
   if (offline) return response.destroy()
   playing.add(response)
   response.once('close', () => playing.delete(response))
-  if (pathname === CLIPS[720]) others()
-  else sendTall(request, response, pathname === CLIPS.paced)
+  const { bytes } = SERVED[pathname]!
+  sendPart(bytes, range, response, pathname === CLIPS.paced)
+}
+
+/** Which clip each address has, without its bytes. */
+const pictures = () =>
+  Object.fromEntries(
+    Object.entries(SERVED).map(([path, { quality, picture }]) => [
+      path,
+      { quality, picture },
+    ]),
+  )
+
+/** The subtitle that the fake Google has for one title is this one's too. */
+function askSubtitle(request: IncomingMessage) {
+  if (request.url!.startsWith('/opensubtitles-v3/'))
+    request.url = request.url!.replace('tt9000106', 'tt9000105')
 }
 
 function serve(
@@ -376,10 +430,12 @@ function serve(
   const act = ACTIONS[pathname]
   if (act) told(act, response)
   else if (pathname === '/casos/pedidos')
-    tell(response, { clips: PICTURES, requests })
-  else if (pathname.endsWith('.webm'))
-    sendClip(pathname, request, response, others)
-  else others()
+    tell(response, { clips: pictures(), requests })
+  else if (SERVED[pathname]) sendClip(pathname, request, response)
+  else {
+    askSubtitle(request)
+    others()
+  }
 }
 
 if (isMainThread) {

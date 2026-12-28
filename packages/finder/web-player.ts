@@ -4995,8 +4995,12 @@ type Advance = {
   next: number
   remaining: number
   reason: string
+  /** The server was only slow with it, and did not refuse it. */
+  slow?: true
   links?: string[]
 }
+const advanceReason = ({ reason, slow }: Advance) =>
+  slow ? 'file_stalled' : reason
 class AdvanceSource extends Error {
   constructor(readonly step: Advance) {
     super(step.reason)
@@ -5392,7 +5396,7 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
         recovery.failedFiles.push(step.fileId)
         if (step.links)
           recovery.links.splice(0, recovery.links.length, ...step.links)
-        recovery.exclude(step.fileId, step.reason)
+        recovery.exclude(step.fileId, advanceReason(step))
         if (step.reason === 'preparing' || reason === 'no_source')
           reason = step.reason
         recovery.skipped()
@@ -5733,7 +5737,7 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
         )
           throw error
         recovery.failedFiles.push(step.fileId)
-        recovery.exclude(step.fileId, step.reason)
+        recovery.exclude(step.fileId, advanceReason(step))
       }
     }
   }

@@ -1,0 +1,16 @@
+{
+  "advance": {
+    "fileId": "46d8627ed056b228b63e161881e578a96765486e395376c7034a3e16c0ba0101",
+    "next": 2,
+    "reason": "no_source",
+    "slow": true,
+    "links": [
+      "bc4e80f0c42d5609f157b917d52c6b8cb2e227d4cff136c2c80f442d0b557a47",
+      "4f5f987c4882b7bbe9d51dd9bfa1204729f2eab2b821d519b8c5282f4b88d904"
+    ],
+    "remaining": 1
+  },
+  "failures": {
+    "88d349f82ef3998de3886ec944737402695f8bf89127ee3ab2070bc87f4852c3": "file_stalled"
+  }
+}

@@ -1112,6 +1112,8 @@ test('with "Só estes" it asks after a last file that was only slow, and request
   })
   await vi.advanceTimersByTimeAsync(60_000)
   expect(declined.of('resolver')).toHaveLength(1)
+  // It never gets the answer in steps, whose `advance` names a slow file.
+  expect(declined.of('resolver')[0]).not.toHaveProperty('step')
   declined.on.key('back')
   await declined.settle()
   expect(declined.of('resolver')).toHaveLength(1)

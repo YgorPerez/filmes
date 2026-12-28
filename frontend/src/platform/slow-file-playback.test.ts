@@ -27,7 +27,7 @@ import {
   rejected,
   type Listed,
 } from '../../test/real-debrid'
-import { SLOW_LAST_FILE } from '../../test/slow-last-file'
+import { SLOW_LAST_FILE, SLOW_STEP } from '../../test/slow-last-file'
 import { fakeTorBox, refusedBy, type TorBoxFile } from '../../test/torbox'
 import { tvPairing, tvRequest } from './households'
 
@@ -212,7 +212,12 @@ async function casa(
     sourceDetails?: { fileId?: string }[]
     failures?: Record<string, string>
     asks?: { languages: { label: string }[] }
-    advance?: { fileId: string; reason: string; remaining: number }
+    advance?: {
+      fileId: string
+      reason: string
+      slow?: true
+      remaining: number
+    }
   }
   const read = async (answer: Response) => ({
     status: answer.status,
@@ -558,6 +563,74 @@ test.each(['silent', 'refused'] as const)(
     })
   },
 )
+
+/** Nothing of the first file, and then nothing in time of the one that the first
+ * key refuses: the time ends with another file never asked for. */
+const leftOver = async (fixture: Fixture, files: Record<string, File>) => {
+  const made = await silentAndRefused(fixture, files, { first: 'refused' })
+  made.silent.add('info d')
+  return made
+}
+
+test.each([
+  ['at first', stepped],
+  ['after another file failed', recovering],
+])(
+  'when the time ends on a slow file, %s, a stepped play goes on to the file never asked for',
+  async (_, body) => {
+    const files = { d: held, a: bothKeys, c: lower }
+    const { rd, silent, device } = await leftOver(useFixture(), files)
+    const { asked, ...answer } = await device(body)
+    expect(answer).toEqual({ status: 202, ms: ALL, ...SLOW_STEP })
+    expect(asked).not.toContain('link c')
+    silent.clear()
+    rd.hooks.clear()
+    const next = { step: true, failedFiles: [idOf('d'), idOf('a')] }
+    expect(await device(next)).toMatchObject({ ms: 0, url: urlOf('c') })
+  },
+)
+
+// As it did when the refusal was all that it was told of (451, after 22.5 s).
+test.each([
+  ['an older client', {}],
+  ['the page of a TV and Cast', { browser: true }],
+  ['them after another file', { browser: true, failedFiles: ['f'.repeat(64)] }],
+])(
+  'when the time ends on a slow file %s, with no steps, hears that none opened',
+  async (_, body) => {
+    const files = { d: held, a: bothKeys, c: lower }
+    const { device } = await leftOver(useFixture(), files)
+    expect(await device(body)).toMatchObject({
+      status: 404,
+      ms: ALL,
+      error: 'no_source',
+      failures: { [idOf('d')]: 'file_stalled', [idOf('a')]: 'file_stalled' },
+    })
+  },
+)
+
+test('when the time ends on a slow file after another one failed, a file to download is still left', async () => {
+  const files = { a: bothKeys, b: { quality: '720p' } }
+  const { box, device } = await silentAndRefused(useFixture(), files, {
+    first: 'silent',
+  })
+  expect(await device(recovering)).toMatchObject({
+    status: 202,
+    ms: ALL,
+    advance: { fileId: idOf('a'), slow: true, remaining: 1 },
+  })
+  expect(box.fetched).toEqual([])
+  for (const body of [stepped, {}]) {
+    made++
+    const fresh = await silentAndRefused(useFixture(), files, {
+      first: 'silent',
+    })
+    expect(await fresh.device(body)).toMatchObject({
+      ms: HALF,
+      url: urlOf('b'),
+    })
+  }
+})
 
 test('neither key is blamed for a file that one is slow with and the other refused', async () => {
   const files = { a: bothKeys, b: bothKeys, c: held }

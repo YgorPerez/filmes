@@ -6,6 +6,7 @@ import { siteFailures } from '@filmes/finder/web-failure-report'
 import { usePlayer, type FilmPlayerProps } from '@filmes/finder/web-player'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
+import { SLOW_FILE, SLOW_FIRST, SLOW_STEP } from '../../test/slow-last-file'
 import { film } from './film-props.fixture'
 import { qualityGroup } from './player-choices'
 
@@ -43,6 +44,8 @@ let preparing: string | undefined
  * page that asks for the steps. */
 let tells: boolean
 let restricted: string | undefined
+/** What the server answers in place of a file, in turn. */
+let steps: object[]
 /** What the resolver waits for. */
 let held: Promise<void> | undefined
 /** The Relatórios de falha that left. */
@@ -131,6 +134,7 @@ beforeEach(() => {
   restricted = undefined
   preparing = undefined
   tells = false
+  steps = []
   asked = []
   held = undefined
   reported = []
@@ -148,7 +152,10 @@ beforeEach(() => {
     if (!url.endsWith('resolver'))
       return Response.json({ position: 0, revisions: [1] })
     const body = JSON.parse(init!.body as string) as Body
-    return resolveFile(body)
+    const step = body.list ? undefined : steps.shift()
+    if (!step) return resolveFile(body)
+    asked.push(body)
+    return Response.json(step, { status: 202 })
   })
 })
 afterEach(() => {
@@ -386,6 +393,30 @@ it('a voice whose file was only slow leaves the film as it is', async () => {
   expect(player().failure?.message).toMatch(/^Alemão não abriu./)
   expect(asked.every((body) => body.requestedAudio === 'de')).toBe(true)
   expect(rows()).toEqual(UNTRIED)
+})
+
+it('the time of a request ends on a slow file: the next one opens the file left, and its quality stays', async () => {
+  files = [
+    { ...file(1, 'x', 2160), fileId: SLOW_FIRST },
+    { ...file(2, 'x', 1080), fileId: SLOW_FILE },
+    file(3, 'c', 720),
+  ]
+  slow = new Set([SLOW_FIRST, SLOW_FILE])
+  steps = [SLOW_STEP]
+  const { result } = renderHook(() => usePlayer(props, () => {}))
+  await act(() => result.current.play(0))
+  expect(asked).toHaveLength(2)
+  expect(asked[0]).toMatchObject({ step: true, failedFiles: [] })
+  expect(new Set(asked[1].failedFiles)).toEqual(
+    new Set([SLOW_FIRST, SLOW_FILE]),
+  )
+  expect(result.current.source).toMatchObject({ fileId: id('c') })
+  expect(result.current.copies.spent).toEqual([])
+  expect(
+    qualityGroup(result.current, result.current.source, () => {}).choices.map(
+      ({ label }) => label,
+    ),
+  ).toEqual(['Automática', '4K', '1080p', '720p'])
 })
 
 /** An element that failed as the browser says: 2 is the network. */
