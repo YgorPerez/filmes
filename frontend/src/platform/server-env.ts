@@ -248,6 +248,11 @@ export const serverEnv = (env: NodeJS.ProcessEnv = process.env) => ({
    * offered. */
   FILMES_ANILIST_CLIENT_ID: optional(env.FILMES_ANILIST_CLIENT_ID),
   FILMES_ANILIST_CLIENT_SECRET: optional(env.FILMES_ANILIST_CLIENT_SECRET),
+  /** The Finder's app at MyAnimeList (#4199). Its keys alone turn nothing on:
+   * it is offered only with `FILMES_MAL_ON=on` too. */
+  FILMES_MAL_CLIENT_ID: optional(env.FILMES_MAL_CLIENT_ID),
+  FILMES_MAL_CLIENT_SECRET: optional(env.FILMES_MAL_CLIENT_SECRET),
+  FILMES_MAL_ON: optional(env.FILMES_MAL_ON),
   /** The connected services the Dono turned off (#4193), by name: `simkl,kitsu`. */
   FILMES_CONNECTIONS_OFF: optional(env.FILMES_CONNECTIONS_OFF),
   /** A base64-encoded 32-byte AES key, kept in the VPS app environment. It

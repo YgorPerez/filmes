@@ -83,7 +83,7 @@ test('a paired profile previews only counts for a Kitsu list, then confirms', as
     person: 'bruno',
     original: 'kitsu-private-anime.xml',
     content: Buffer.from(
-      '<myanimelist><myinfo><user_export_type>2</user_export_type></myinfo><manga><manga_title>private</manga_title></manga></myanimelist>',
+      '<myanimelist><myinfo><user_export_type>1</user_export_type></myinfo><anime><series_animedb_id>7654321</series_animedb_id><my_status>Dropped</my_status></anime><manga><manga_title>private</manga_title></manga></myanimelist>',
     ).toString('base64'),
   }
   for (const action of ['preview', 'apply']) {
@@ -95,7 +95,7 @@ test('a paired profile previews only counts for a Kitsu list, then confirms', as
       matched: 0,
       manga: 1,
       adult: 0,
-      outside: 0,
+      outside: 1,
     })
     expect(JSON.stringify(result)).not.toContain('private')
   }
@@ -106,6 +106,15 @@ test('a paired profile previews only counts for a Kitsu list, then confirms', as
   })
   expect(broken.status).toBe(400)
   expect(await broken.json()).toEqual({ error: 'anime_xml' })
+  // Her manga list says nothing of her anime: there is nothing to confirm.
+  const mangas = await api('importar', partial, {
+    ...item,
+    action: 'preview',
+    content: Buffer.from('<myanimelist><manga/></myanimelist>').toString(
+      'base64',
+    ),
+  })
+  expect(await mangas.json()).toEqual({ error: 'anime_manga' })
 })
 
 test('the app gets a scale question for AniList and only counts after answering', async () => {

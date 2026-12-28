@@ -94,6 +94,7 @@ const ERROR_REASONS = [
   'anime_large',
   'anime_entities',
   'anime_empty',
+  'anime_manga',
   'profile_locked',
   // It takes her own sign-in, and someone else opened her profile (#3676,
   // `invalid_usage`).

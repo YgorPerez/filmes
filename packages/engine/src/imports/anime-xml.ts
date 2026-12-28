@@ -16,6 +16,7 @@ export class Refused extends Error {
     | 'anime_large'
     | 'anime_entities'
     | 'anime_empty'
+    | 'anime_manga'
   constructor(message: string, reason: Refused['reason']) {
     super(message)
     this.reason = reason
@@ -27,6 +28,15 @@ export const refuse = (
 ): never => {
   throw new Refused(message, reason)
 }
+
+/** A list with nothing of hers of anime: it says nothing of what she has. */
+export const refuseNoAnime = (manga: number) =>
+  manga
+    ? refuse(
+        'Este arquivo é a lista de mangás. Exporte a lista de anime e envie esse arquivo.',
+        'anime_manga',
+      )
+    : refuse('A lista está vazia.', 'anime_empty')
 
 const states = new Map<string, NonNullable<ServiceEntry['state']>>([
   ['1', 'watching'],
@@ -148,7 +158,7 @@ export function readAnimeXml(xml: string) {
     depth--
   })
   parser.write(xml).close()
-  if (!entries.size && !manga) refuse('A lista está vazia.', 'anime_empty')
+  if (!entries.size) refuseNoAnime(manga)
   return {
     service: kitsu ? ('kitsu' as const) : ('myanimelist' as const),
     entries: [...entries.values()],

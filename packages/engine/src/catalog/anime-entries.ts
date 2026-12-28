@@ -841,6 +841,20 @@ export const outsideEntriesOf = Effect.fnUntraced(function* (tconst: string) {
   })
 })
 
+/** Which of the Títulos have an entry on an anime site, without finding where
+ * its episodes are. */
+export const haveOutsideEntries = Effect.fnUntraced(function* (
+  tconsts: ReadonlyArray<string>,
+) {
+  const overrides = yield* readOverrides
+  const store = yield* AnimeMapStore
+  return (
+    (yield* store.read((map) =>
+      tconsts.filter((id) => entriesOf(map, overrides, id).length > 0),
+    )) ?? []
+  )
+})
+
 /** The outside entries of a film, or of one Episódio of a show, with the number each site gives it: `ranges` has only
  * that one, or the few that are parts of it. Empty when none is certain. */
 export const outsideOfEpisode = Effect.fnUntraced(function* (

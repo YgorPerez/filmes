@@ -8,6 +8,7 @@ import {
   KitsuSite,
   LOGIN,
 } from '../../packages/engine/test/sources/kitsu-site.ts'
+import { MalSite } from '../../packages/engine/test/sources/mal-site.ts'
 import { SimklSite } from '../../packages/engine/test/sources/simkl-site.ts'
 import { TraktSite } from '../../packages/engine/test/sources/trakt-site.ts'
 import { Auth } from '#/platform/owners'
@@ -83,6 +84,12 @@ export async function appOver(
     answer: null as object | null,
   })
   const kitsu = new KitsuSite()
+  // MyAnimeList: `answers` are what its token address says next, before the
+  // usual tokens.
+  const mal = Object.assign(new MalSite(), {
+    asks: [] as Record<string, string>[],
+    answers: [] as (Response | 'lost')[],
+  })
   const posts: { url: string; body: Record<string, string> }[] = []
   /** What Simkl says of a code before she says yes, one a question. */
   const codeAnswers: (string | Error)[] = []
@@ -105,6 +112,23 @@ export async function appOver(
     if (url.startsWith('https://graphql.anilist.co'))
       return aniList.fetch(url, init)
     if (url.startsWith('https://kitsu.app/')) return kitsu.fetch(url, init)
+    if (url === 'https://myanimelist.net/v1/oauth2/token') {
+      mal.asks.push(
+        Object.fromEntries(new URLSearchParams(init?.body as string)),
+      )
+      const n = mal.asks.length
+      const answer = mal.answers.shift()
+      if (answer instanceof Response) return answer
+      mal.tokens = new Set([`fake-mal-access-${n}`])
+      if (answer === 'lost') throw new TypeError('fetch failed')
+      return Response.json({
+        access_token: `fake-mal-access-${n}`,
+        refresh_token: `fake-mal-refresh-${n}`,
+        token_type: 'Bearer',
+        expires_in: 2_415_600,
+      })
+    }
+    if (url.includes('myanimelist.net')) return mal.answer(url, init)
     if (!url.startsWith('https://api.simkl.com/oauth2/'))
       return site.fetch(url, init)
     posts.push({
@@ -191,6 +215,18 @@ export async function appOver(
         state: consent.searchParams.get('state')!,
       })
       const back = `/anilist/retorno?${query}`
+      return { consent, back, landed: await send(back) }
+    },
+    mal,
+    connectMal: async () => {
+      const consent = new URL(
+        String(await post('/myanimelist/conectar', { consentir: 'sim' })),
+      )
+      const query = new URLSearchParams({
+        code: 'fake-mal-code',
+        state: consent.searchParams.get('state')!,
+      })
+      const back = `/myanimelist/retorno?${query}`
       return { consent, back, landed: await send(back) }
     },
     duringRevoke: (run: () => Promise<void>) => {
