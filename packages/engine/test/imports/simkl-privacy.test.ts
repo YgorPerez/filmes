@@ -531,7 +531,7 @@ const simklOf = async (f: Fixture) => {
     f.docs.write(profile, f.docs.read(profile).replaceAll(old, sha))
     return path
   }
-  return { online, upload, remove, kept, listed, keepVerbatim }
+  return { person, online, upload, remove, kept, listed, keepVerbatim }
 }
 
 const series = (ids: object, extra: object = {}) => ({
@@ -647,6 +647,107 @@ test('an empty number does not make two series one', async () => {
     { movies: [], shows: [series({ ...ADULT_IDS, tvdb: '', tmdb: 0 })] },
     online,
   )
+  expect(kept()).toContain('tt9050701')
+  expect(kept()).not.toMatch(/888|tt9999901/)
+})
+
+test.each(['import', 'removal'])(
+  'three copies made equal by the %s keep the watchlist days',
+  async (action) => {
+    const { upload, online, remove, kept, listed } = await simklOf(useFixture())
+    const wanted = (...ids: string[]) =>
+      ids.map((imdb) => ({ movie: { ids: { imdb } }, status: 'plantowatch' }))
+    const both = wanted('tt9000202', 'tt9000201')
+    const copy = (day: string, mal: number) =>
+      upload(
+        { movies: both, shows: [series({ ...ADULT_IDS, mal })] },
+        { FILMES_HOJE: day },
+      )
+    await copy('2026-10-01', 1)
+    await upload({ movies: wanted('tt9000202') }, { FILMES_HOJE: '2026-10-10' })
+    await copy('2026-10-20', 2)
+    await copy('2026-11-01', 3)
+    const days = [
+      { filme_id: 'tt9000201', data: '2026-10-20' },
+      { filme_id: 'tt9000202', data: '2026-10-01' },
+    ]
+    expect(listed()).toEqual(days)
+    if (action === 'import')
+      await upload({ movies: both, shows: [series(ADULT_IDS)] }, online)
+    else {
+      const other = await upload({ movies: both, shows: [] })
+      await remove(other.file, online)
+    }
+    expect(kept()).not.toMatch(/Hidden|888|tt9999901/)
+    expect(listed()).toEqual(days)
+  },
+)
+
+test.each([false, true])(
+  'a new backup equal to an old one without its adult series is still the latest (old one had it: %s)',
+  async (had) => {
+    const f = useFixture()
+    const { person, upload, online, kept, listed } = await simklOf(f)
+    const films = (rating: number, ...wanted: string[]) => [
+      {
+        movie: { ids: { imdb: 'tt9001801' } },
+        status: 'completed',
+        user_rating: rating,
+      },
+      ...wanted.map((imdb) => ({
+        movie: { ids: { imdb } },
+        status: 'plantowatch',
+      })),
+    ]
+    const all = films(8, 'tt9000201', 'tt9000202')
+    await upload(
+      { movies: all, shows: had ? [series(ADULT_IDS)] : [], anime: [] },
+      { FILMES_HOJE: '2026-10-01' },
+    )
+    await upload(
+      { movies: films(5, 'tt9000202'), shows: [], anime: [] },
+      { FILMES_HOJE: '2026-10-10' },
+    )
+    const newest = {
+      movies: all,
+      shows: [series(ADULT_IDS, { status: 'completed' })],
+    }
+    expect(await upload(newest, online)).toMatchObject({ newFile: true })
+    const check = async () => {
+      expect(listed()).toEqual([
+        { filme_id: 'tt9000201', data: '2026-11-20' },
+        { filme_id: 'tt9000202', data: '2026-10-01' },
+      ])
+      expect(
+        await f.ok(personRatingsOf({ person, films: ['tt9001801'] })),
+      ).toEqual({ tt9001801: 8 })
+    }
+    await check()
+    expect(await upload(newest)).toMatchObject({ newFile: false })
+    await f.ok(reloadData)
+    await check()
+    expect(kept()).not.toMatch(/Hidden|888|tt9999901/)
+  },
+)
+
+test('removing the only copy that shows a series to be adult hides it in the others', async () => {
+  const { upload, online, kept, remove } = await simklOf(useFixture())
+  const known = await upload({ movies: [], shows: [series(ADULT_IDS)] })
+  await upload({ movies: [], shows: [series({ simkl: 888 })] })
+  await remove(known.file, online)
+  expect(kept()).not.toMatch(/Hidden|888|tt9999901/)
+})
+
+test('a shared TheTVDB number does not hide a show with another IMDb number', async () => {
+  const { upload, online, kept } = await simklOf(useFixture())
+  await upload({
+    movies: [],
+    shows: [
+      series({ simkl: 501, imdb: 'tt9050701', tvdb: 5551 }),
+      series({ simkl: 888, tvdb: 5551 }),
+    ],
+  })
+  await upload({ movies: [], shows: [series(ADULT_IDS)] }, online)
   expect(kept()).toContain('tt9050701')
   expect(kept()).not.toMatch(/888|tt9999901/)
 })

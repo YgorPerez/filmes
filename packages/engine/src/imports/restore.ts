@@ -250,7 +250,11 @@ export const removeImport = (
     }
     const remaining =
       record.get('kind') === 'simkl'
-        ? yield* remainingSimklSeries(person, input.author)
+        ? yield* remainingSimklSeries(
+            person,
+            { ...person, imports: [record] },
+            input.author,
+          )
         : { series: [], sanitize: Effect.succeed(person) }
     const writer = yield* DataStore
     return yield* writer.transaction(

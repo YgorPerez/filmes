@@ -100,6 +100,9 @@ const uploads = (record: YamlMapping) => {
   return isSequence(hashes) ? hashes : []
 }
 
+const importedOn = (record: YamlMapping) =>
+  pyStrValue(record.get('date') ?? null)
+
 /** The days of the copies that became this one. */
 const mergedDays = (record: YamlMapping) => {
   const days = record.get('merged_dates')
@@ -111,16 +114,36 @@ const mergedDays = (record: YamlMapping) => {
 export const copiesOf = (
   records: readonly YamlMapping[],
 ): { index: number; day: string }[] => {
-  const dayOf = (record: YamlMapping) => pyStrValue(record.get('date') ?? null)
-  const copies = records.map((record, index) => ({ index, day: dayOf(record) }))
+  const copies = records.map((record, index) => ({
+    index,
+    day: importedOn(record),
+    merged: false,
+  }))
   for (const [index, record] of records.entries())
     for (const day of mergedDays(record)) {
       const at = copies.findIndex(
-        (copy) => copy.day > day || copy.index === index,
+        (copy) => copy.day > day || (copy.index === index && !copy.merged),
       )
-      copies.splice(at, 0, { index, day })
+      copies.splice(at, 0, { index, day, merged: true })
     }
   return copies
+}
+
+// Once equal, two copies are one. It keeps the place and the day of the
+// later, whose values win over those of the copies between them.
+const mergedInto = (later: YamlMapping, earlier: YamlMapping): YamlMapping => {
+  const record = new Map([...earlier, ...later])
+  const days = new Set([
+    ...mergedDays(earlier),
+    ...mergedDays(later),
+    importedOn(earlier),
+  ])
+  days.delete(importedOn(later))
+  if (days.size) record.set('merged_dates', [...days].sort())
+  const [before, now] = [earlier.get('tmdb'), later.get('tmdb')]
+  if (isMapping(before) && isMapping(now))
+    record.set('tmdb', new Map([...before, ...now]))
+  return record
 }
 
 // Rewrite a stored copy in its original position. Preserve all upload
@@ -138,15 +161,14 @@ export const replaceStoredImport = Effect.fnUntraced(function* (
   const sha = createHash('sha256').update(content).digest('hex')
   const same = records.find((record) => record.get('sha256') === sha)
   if (same === legacy) return { person, file: path, new: false }
-  // Once equal, two copies are one. It keeps the place and the day of the
-  // later, whose values win over those of the copies between them.
   const target =
     same && records.indexOf(same) > records.indexOf(legacy) ? same : legacy
   const other = target === same ? legacy : same
   const file = same
     ? pyStrValue(same.get('file') ?? null)
     : `imports/${person.slug}/${kind}-${sha}.${extension}`
-  const clean = new Map([...(other ?? []), ...target]).set('upload_sha256', [
+  const clean = new Map(other ? mergedInto(target, other) : target)
+  clean.set('upload_sha256', [
     ...new Set([
       ...uploads(same ?? legacy),
       ...uploads(legacy),
@@ -154,16 +176,6 @@ export const replaceStoredImport = Effect.fnUntraced(function* (
     ]),
   ])
   clean.set('file', file).set('sha256', sha)
-  if (other) {
-    const day = pyStrValue(target.get('date') ?? null)
-    const days = new Set([
-      ...mergedDays(other),
-      ...mergedDays(target),
-      pyStrValue(other.get('date') ?? null),
-    ])
-    days.delete(day)
-    if (days.size) clean.set('merged_dates', [...days].sort())
-  }
   const imports = person.imports
     .filter((record) => record !== other)
     .map((record) => (record === target ? clean : record))
@@ -261,9 +273,9 @@ export const storeImport = (
           extension,
         )
     }
-    if (same !== undefined) {
-      const stored = pyStrValue(same.get('file') ?? null)
-      if (raw === sha) return { person, file: stored, new: false }
+    if (same !== undefined && raw === sha)
+      return { person, file: pyStrValue(same.get('file') ?? null), new: false }
+    if (same !== undefined && same === records.at(-1)) {
       // A ZIP and JSON upload may produce the same filtered copy.
       const alias = new Map(same).set('upload_sha256', [...uploads(same), raw])
       const imports = person.imports.map((record) =>
@@ -271,22 +283,33 @@ export const storeImport = (
       )
       const updated = { ...person, imports }
       yield* savePerson(updated)
+      const stored = pyStrValue(same.get('file') ?? null)
       return { person: updated, file: stored, new: false }
     }
     const { today } = yield* Run
     if (kind !== TRAKT_API_KIND) yield* checkImportsQuota(today, TRAKT_API_KIND)
-    yield* (yield* DataStore).write(file, content)
+    // Another upload may be left with an older filtered copy. It is still
+    // the latest, and says what she has now.
+    const stored = same && pyStrValue(same.get('file') ?? null)
+    if (!stored) yield* (yield* DataStore).write(file, content)
     const record = new Map<string, YamlValue>([
       ['kind', kind],
-      ['file', file],
+      ['file', stored ?? file],
       ['date', today],
       ['original', original],
       ['sha256', sha],
     ])
-    if (raw !== sha) record.set('upload_sha256', [raw])
-    const updated: Person = { ...person, imports: [...person.imports, record] }
+    if (raw !== sha)
+      record.set('upload_sha256', [...(same ? uploads(same) : []), raw])
+    const updated: Person = {
+      ...person,
+      imports: [
+        ...person.imports.filter((one) => one !== same),
+        same ? mergedInto(record, same) : record,
+      ],
+    }
     yield* savePerson(updated)
-    return { person: updated, file, new: true }
+    return { person: updated, file: stored ?? file, new: true }
   })
 
 // Python's `json.loads(bytes)` for the Trakt export, keeping the Python types the reader looks at: an int is a

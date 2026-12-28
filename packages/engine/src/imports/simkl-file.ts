@@ -152,17 +152,24 @@ function sameSeriesAs(
   known: readonly ServiceEntry[],
 ) {
   const numbers = new Set(adults.flatMap(ownNumbers))
+  // A wrong number shared by two shows does not make them one when their
+  // IMDb numbers differ.
+  const another = ({ ids, anime }: ServiceEntry) =>
+    !anime &&
+    ids['imdb'] !== undefined &&
+    !numbers.has('imdb:' + ids['imdb']) &&
+    !numbers.has('simkl:' + ids['simkl']) &&
+    [...numbers].some((number) => number.startsWith('imdb:'))
+  const same = (entry: ServiceEntry) =>
+    ownNumbers(entry).some((number) => numbers.has(number)) && !another(entry)
   let before = -1
   while (numbers.size > before) {
     before = numbers.size
-    for (const entry of known) {
-      const own = ownNumbers(entry)
-      if (own.some((number) => numbers.has(number)))
-        for (const number of own) numbers.add(number)
-    }
+    for (const entry of known)
+      if (same(entry))
+        for (const number of ownNumbers(entry)) numbers.add(number)
   }
-  return (entry: ServiceEntry) =>
-    ownNumbers(entry).some((number) => numbers.has(number))
+  return same
 }
 
 const hideAdults = (
@@ -180,9 +187,11 @@ function remember<A>(latest: Map<string, A>, key: string, value: A) {
   latest.set(key, value)
 }
 
-/** Removing one backup leaves the last other copy of each show. */
+/** Removing one backup leaves the last other copy of each show. The one
+ * that goes may be the only one to know that a series is adult. */
 export const remainingSimklSeries = Effect.fnUntraced(function* (
   person: Person,
+  removed: Person,
   author: Author,
 ) {
   const { today } = yield* Run
@@ -205,7 +214,18 @@ export const remainingSimklSeries = Effect.fnUntraced(function* (
     backups.flatMap((b) => b.series.entries),
     author,
   )
+  // She may remove a copy that no longer reads. It has nothing to tell.
+  const going = yield* storedImports(removed, 'simkl', (path, content) =>
+    attempt(() => seriesOf(readSimklBackup(path, content).json, today)),
+  ).pipe(Effect.orElseSucceed(() => []))
   const adults = [
+    ...going.flatMap((one) => one.adults),
+    ...adultsOf(
+      yield* placeSeries(
+        going.flatMap((one) => one.entries),
+        author,
+      ),
+    ),
     ...backups.flatMap((b) => b.series.adults),
     ...adultsOf(matched),
   ]
@@ -213,7 +233,10 @@ export const remainingSimklSeries = Effect.fnUntraced(function* (
     matched,
     sameSeriesAs(
       adults,
-      backups.flatMap((b) => [...b.series.entries, ...b.series.bare]),
+      [...going, ...backups.map((b) => b.series)].flatMap((one) => [
+        ...one.entries,
+        ...one.bare,
+      ]),
     ),
   )
   const latest = new Map<string, Placing>()
