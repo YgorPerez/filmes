@@ -12,7 +12,6 @@ import {
   vi,
 } from 'vite-plus/test'
 import { fakeCast, fakeReceiver } from '../../../test/fake-cast'
-import type { SourceDetail } from '@filmes/finder/source-details'
 import { castLink } from '../cast-link'
 import { SLOW_LAST_FILE } from '../../../test/slow-last-file'
 import { readMessages } from './words'
@@ -859,8 +858,12 @@ async function castFrom(
   /** After how long each one fails; without it, at the end of its time. */
   const dead = new Map<string, { after?: number; why: string }>()
   let person = 'bruno'
-  const listing: (Omit<Row, 'audio'> & SourceDetail & { audio: string[] })[] =
-    []
+  const listing: {
+    next: number
+    fileId: string
+    resolution: number
+    audio: string[]
+  }[] = []
   /** Files that the addons list from now on. */
   const lists = (...more: Row[]) => {
     for (const { audio = 'en', ...row } of more)
@@ -1898,6 +1901,21 @@ test('a list that changed since the search ended by time keeps what had its turn
   ])
 })
 
+const unavailable = () =>
+  Response.json({ error: 'provider_unavailable' }, { status: 503 })
+
+test('a quality she picks on Cast after another one ended by time has all of its files', async () => {
+  const low = ['v', 'w', 'x'].map((fileId) => ({ fileId, resolution: 480 }))
+  const cast = await castFrom([FULL, B!, ...low])
+  for (const each of 'bvwx') cast.dead.set(each, IN_TIME)
+  const { files } = openings(cast)
+  await cast.says('quality', 720)
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(files).toEqual(['b', 'v', 'w', 'a'])
+  await cast.says('quality', 480)
+  expect(files.at(-1)).toBe('v')
+})
+
 /** A film in 1080p whose copies of 720p hang: the time of a pick ends with E
  * never tried. Then she does `next`, and what a new pick of 720p opens. */
 async function picksAgain(
@@ -1929,8 +1947,20 @@ async function picksAgain(
 
 test.each<[string, Parameters<typeof picksAgain>[0]]>([
   ['another quality', (cast) => cast.says('quality', 480)],
-  ['another voice', (cast) => cast.picksVoice('Francês')],
-  ['another source', (cast) => cast.says('source', 7)],
+  [
+    'another voice, though the service failed',
+    (cast) => {
+      cast.replies.push(unavailable())
+      return cast.picksVoice('Francês')
+    },
+  ],
+  [
+    'another source, though the service failed',
+    (cast) => {
+      cast.replies.push(unavailable())
+      return cast.says('source', 7)
+    },
+  ],
   [
     'a quality that opened',
     async (cast) => {
