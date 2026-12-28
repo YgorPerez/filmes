@@ -9,7 +9,7 @@ import {
   writeFileSync,
   mkdirSync,
 } from 'node:fs'
-import { basename, join } from 'node:path'
+import { basename, join, sep } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { Effect } from 'effect'
 import { describe, expect, test } from 'vite-plus/test'
@@ -28,6 +28,7 @@ import {
   validateMigrations,
   recommend,
   searchTitles,
+  seasonPreviews,
   update,
   filmPage,
   filmDetails,
@@ -279,8 +280,10 @@ describe('rebuild', () => {
         await fixture.run(rebuild, { FILMES_CATALOGO: missing }),
       )
       expect(error.code).toBe('invalid_versions')
-      expect(error.message).toMatch(
-        new RegExp(`: dump fixado ausente: ${missing}/[0-9a-f]{64}/`),
+      const prefix = `: dump fixado ausente: ${missing}${sep}`
+      expect(error.message).toContain(prefix)
+      expect(error.message.split(prefix)[1]?.split(sep)[0]).toMatch(
+        /^[0-9a-f]{64}$/u,
       )
     })
   })
@@ -750,8 +753,13 @@ describe('catalog dumps', () => {
       appended(
         'title.basics.tsv.gz',
         'tt9408201\ttvSeries\tHarbour Lights\tHarbour Lights\t0\t2026\t\\N\t47\tDrama\n' +
-          'tt9408211\ttvEpisode\tLow Tide\tLow Tide\t0\t2026\t\\N\t47\tDrama',
-      )(appended('title.episode.tsv.gz', 'tt9408211\ttt9408201\t1\t1')(dumps)),
+          'tt9408211\ttvEpisode\tLow Tide\tMarée basse\t0\t2026\t\\N\t47\tDrama',
+      )(
+        appended(
+          'title.episode.tsv.gz',
+          'tt9408211\ttt9408201\t1\t1',
+        )(appended('title.ratings.tsv.gz', 'tt9408211\t8.2\t37')(dumps)),
+      ),
     )
     await pinned.fixture.ok(
       Effect.flatMap(DataStore, (store) =>
@@ -787,6 +795,13 @@ describe('catalog dumps', () => {
         "SELECT id, temporada, numero, titulo FROM episodios WHERE serie_id = 'tt9408201'",
       ),
     ).toEqual([['tt9408211', 1, 1, 'Low Tide']])
+    const season = await pinned.fixture.ok(
+      seasonPreviews('tt9408201', 1),
+      pinned.vars,
+    )
+    expect(season.episodes).toMatchObject([
+      { title: 'Marée basse', imdbRating: 8.2, runtime: 47 },
+    ])
   })
 
   test('takes a manifest without the IMDb episodes (#507)', async () => {

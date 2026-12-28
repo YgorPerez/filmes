@@ -100,6 +100,18 @@ FROM dias;`,
     titulo      TEXT NOT NULL
 ) WITHOUT ROWID;`,
   },
+  {
+    // Empty on purpose: no table here holds an episode's rating or original
+    // title. The weekly rebuild (#4075) fills it from the IMDb's dumps, and
+    // until then a card leaves both out (#4413).
+    from: 69262597,
+    to: 153115146,
+    sql: `CREATE TABLE episodios_imdb (
+    episodio_id TEXT PRIMARY KEY REFERENCES episodios(id) ON DELETE CASCADE,
+    titulo_original TEXT,
+    nota_imdb REAL
+) WITHOUT ROWID;`,
+  },
 ]
 
 export interface DatabaseSchemaStatus {

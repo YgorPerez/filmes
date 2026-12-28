@@ -236,7 +236,8 @@ class SourceTest {
                 posts.add(action to body)
                 if (action == "resolver" && intent.hasExtra("timeout")) throw java.net.SocketTimeoutException()
                 if (body.optBoolean("completed")) throw java.io.IOException()
-                val output = if (action == "resolver")
+                val output = if (body.optBoolean("navigationOnly") && intent.hasExtra("navigation")) intent.getStringExtra("navigation")!!
+                else if (action == "resolver")
                     intent.getStringExtra("source") ?: """{"url":"https://fixture.test/1","next":1,"nextEpisode":{"episode":"tt9050714","season":2,"number":2,"title":"O Farol","code":"T2E2"}}"""
                 else """{"position":$savedPosition,"revisions":[2,5]}"""
                 val status = if (action == "resolver") intent.getIntExtra("status", 200) else 200
@@ -1542,6 +1543,24 @@ class SourceTest {
     }
 
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun theCountStopsWhenTheNextEpisodeIsStillToAir() = countWithDay("tt9050714", advances = false)
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun theCountGoesOnWhenNobodyKnowsTheNextEpisodesDay() = countWithDay(null, advances = true)
+
+    /** The day was not known as the episode opened; at its end the site says that [stillToAir] waits. */
+    private fun countWithDay(stillToAir: String?, advances: Boolean) {
+        intent.putExtra("navigation", JSONObject().putOpt("stillToAir", stillToAir).toString())
+        finishEpisode()
+        phone.worker.runAll()
+        val main = shadowOf(Looper.getMainLooper())
+        main.idleFor(java.time.Duration.ofSeconds(11))
+        assertEquals(if (advances) 2 else 1, phone.resolutions)
+        if (!advances) assertTrue(phone.findViewById<ViewGroup>(android.R.id.content).allViews.filterIsInstance<Button>()
+            .any { it.isShown && it.text == "Reproduzir agora T2E2" })
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun gapRequiresExplicitSkipEvenAfterTheTimerAndMediaNext() {
         openEpisode()
         val next = JSONObject("""{"episode":"tt9050716","season":2,"number":4,"title":"Fim","code":"T2E4","missing":{"episode":"tt9050714","season":2,"number":2,"code":"T2E2","title":"O Farol"}}""")
@@ -1661,7 +1680,7 @@ class SourceTest {
         PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_READY)
         PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_ENDED)
         drain()
-        assertTrue(phone.posts.last().second.getBoolean("completed"))
+        assertTrue(phone.posts.last { it.first != "resolver" }.second.getBoolean("completed"))
         assertTrue(phone.state().getBoolean("countdown"))
         main.idleFor(java.time.Duration.ofSeconds(10))
         drain()

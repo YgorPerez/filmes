@@ -92,6 +92,13 @@ function controlledVideo(
   return { video, frame }
 }
 
+function copyHeight(alternative: string, next: number) {
+  if (alternative === 'limited') return 720
+  if (alternative === 'limited-over' && next === 1) return 720
+  if (alternative === 'lower' && next === 2) return 720
+  return 1080
+}
+
 function listedCopies(alternative: string) {
   const audio = (next: number) =>
     alternative === 'direct'
@@ -103,7 +110,7 @@ function listedCopies(alternative: string) {
       : [1, 2]
   ).map((next) => ({
     next,
-    resolution: next === 2 && alternative === 'lower' ? 720 : 1080,
+    resolution: copyHeight(alternative, next),
     ambiguousAudio: (next === 2 && alternative === 'ambiguous') || undefined,
     fileId: alternative === 'same-file' ? 'a'.repeat(64) : undefined,
     codec: 'H.264',
@@ -113,7 +120,7 @@ function listedCopies(alternative: string) {
   }))
 }
 
-function grant() {
+function grant(alternative: string) {
   return Response.json({
     household: 'home',
     playback: true,
@@ -123,7 +130,7 @@ function grant() {
         playbackProfile: {
           preferredAudioLanguage: 'original',
           fallbackAudioLanguage: 'en',
-          maxResolution: 1080,
+          maxResolution: alternative.startsWith('limited') ? 720 : 1080,
           subtitleLanguage: 'pt-BR',
           subtitleFallbacks: [],
         },
@@ -195,7 +202,7 @@ function receiverRequests(
         return outcome(options.body, troubles)
       case '/api/tv/perfis':
       case '/api/tv/receber':
-        return grant()
+        return grant(alternative)
       case '/api/tv/posicao':
         return position(options.body)
       case '/api/tv/legendas':
@@ -458,7 +465,17 @@ test('a rejected voice leaves the next direct copy a turn before conversion time
   })
 })
 
-test.each(['foreign', 'ambiguous', 'lower', 'same-file'])(
+test.each(['limited', 'lower'])(
+  'an automatic 720p copy can take over within the profile limit (%s)',
+  async (mode) => {
+    const { probes, link } = await baseline(true, mode)
+    await advance(3000)
+    expect(probes).toHaveLength(1)
+    expect(link.state().frame).toMatchObject({ source: 2, position: 60_000 })
+  },
+)
+
+test.each(['foreign', 'ambiguous', 'limited-over', 'same-file', 'camera'])(
   'a %s copy cannot displace a slow conversion',
   async (mode) => {
     const { probes, timing } = await baseline(true, mode)

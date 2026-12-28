@@ -297,8 +297,8 @@ const showIsDue = ({ episodes, tmdbId }: KeptAddition, today: string) =>
   episodes.length === 0 ||
   isItsDay(tmdbId, today) ||
   episodes.some(
-    ({ date }) =>
-      date !== null && Math.abs(daysSince(date, today)) <= NEAR_DAYS,
+    ({ date, gone }) =>
+      !gone && (date === null || daysSince(date, today) <= NEAR_DAYS),
   )
 
 const idIsDue = (e: AddedEpisode, today: string) => {

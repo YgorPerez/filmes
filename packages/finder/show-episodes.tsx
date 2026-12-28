@@ -48,6 +48,7 @@ export function ShowEpisodes({
   lookupCode,
   chooser,
   show,
+  title,
   seriesImage,
   resume,
   download,
@@ -77,6 +78,7 @@ export function ShowEpisodes({
   /** Opens Episódios. */
   open: () => void
   show: string
+  title: string
   seriesImage?: string | null
   resume?: CardProgress & { episode?: Episode; position: number }
   /** Beside the season's button. */
@@ -175,7 +177,7 @@ export function ShowEpisodes({
     interrupted,
     viewer,
   })
-  const kept = useKeptSeason(selectedSeason, places, { lookupCode })
+  const kept = useKeptSeason(selectedSeason, places, { lookupCode, title })
   const [details, setDetails] = useState<ReadonlyMap<string, Episode>>()
   useEffect(() => {
     if (seasonNumber === undefined) return

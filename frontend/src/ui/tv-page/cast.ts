@@ -230,7 +230,8 @@ export function castTv({
   }
 
   function replay() {
-    say(screen ? [screen, frame] : [frame])
+    if (screen) say([screen])
+    if (!on?.stage.report()) say([frame])
   }
   function heard(data: unknown) {
     const message = data as { type: string }

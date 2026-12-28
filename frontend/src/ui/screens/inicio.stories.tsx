@@ -270,6 +270,7 @@ export const Tonight: Story = {
   },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
+    await page.findByRole('heading', { name: 'Sessão de hoje' })
     await page.findByRole('heading', { name: 'Última Sessão' })
     await expect(velvets(canvasElement)).toEqual(['Voltar para a Sessão'])
     await expect(blocks(canvasElement)[0]).toBe('Sessão de hoje')
