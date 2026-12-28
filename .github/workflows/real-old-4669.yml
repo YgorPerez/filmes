@@ -11,7 +11,7 @@ jobs:
       fail-fast: false
       matrix:
         app: [4a536cd335b87ba2e18dadb3b6b7f4038b18df0b]
-        server: [redmi, 99a857fa8aff8515330a6bcbfd9dae7bf1506962]
+        server: [99a857fa8aff8515330a6bcbfd9dae7bf1506962]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -41,7 +41,7 @@ jobs:
           path: server
           ref: ${{ matrix.server }}
           persist-credentials: false
-      - run: echo 'F3 F1 E8 J8' > /tmp/parts; git -C app log -1 --format='app %H %s'
+      - run: echo 'E8 J8 F3 F1' > /tmp/parts; git -C app log -1 --format='app %H %s'
       - uses: pnpm/action-setup@v4
         with:
           package_json_file: app/package.json

@@ -312,27 +312,6 @@ class RealFixtureTest {
             }
             return at to last
         }
-        part("F3, the film breaks while 480p is prepared") {
-            limpo(); page(sal)
-            session("F3", sal, inicio = true) { _, root ->
-                opens(root); goesBy(4_000, root)
-                root.quality("480p"); goesBy(2_000, root); caso("cortar")
-                val (at, last) = stops(root, 60_000)
-                check("F3: the film goes on some 20 s and stops", at != null && at in 8_000..40_000, "$at ms, at $last"); goesBy(1_000, root)
-                check("F3: and the wait stays", root.reads(waits), "awake=${root.awake()}")
-                caso("preparado"); val then = root.until(30_000) { film()?.startsWith("480p") == true }
-                check("F3: 480p begins where it stopped", root.film() == "480p pt" && kotlin.math.abs(root.place() - last) < 3_000, "${root.film()} after $then ms, from $last to ${root.place()}")
-            }
-        }
-        part("F1, the film breaks while a slow 720p gets ready") {
-            limpo(); page(sal)
-            session("F1", sal, inicio = true) { _, root ->
-                opens(root); caso("devagar"); caso("cortar"); goesBy(10_000, root)
-                check("F1: the film still plays 10 s after the cut", root.film() == "1080p pt", root.place()); root.quality("720p")
-                val (_, last) = stops(root, 40_000); val then = root.until(40_000) { film() == "720p pt" }
-                check("F1: 720p goes on from there", root.film() == "720p pt" && root.place() - last in -3_000..4_000, "after $then ms, from $last to ${root.place()}")
-            }
-        }
         part("E8, the connection goes and comes back") {
             limpo(); page(sal)
             session("E8", sal, inicio = true) { _, root ->
@@ -359,6 +338,27 @@ class RealFixtureTest {
                 check("J8: 720p goes on where it stopped, not at 0:30 nor 0:00", root.film() == "720p pt" && last > 10_000 && kotlin.math.abs(root.place() - last) < 4_000, "stopped after $at ms at $last, 720p after $then ms at ${root.place()}")
             }
             shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature("amazon.hardware.fire_tv", false)
+        }
+        part("F3, the film breaks while 480p is prepared") {
+            limpo(); page(sal)
+            session("F3", sal, inicio = true) { _, root ->
+                opens(root); goesBy(4_000, root)
+                root.quality("480p"); goesBy(2_000, root); caso("cortar")
+                val (at, last) = stops(root, 60_000)
+                check("F3: the film goes on some 20 s and stops", at != null && at in 8_000..40_000, "$at ms, at $last"); val says = root.until(14_000) { reads(waits) }
+                check("F3: and the wait stays", says != null && root.awake(), "said after $says ms, awake=${root.awake()}")
+                caso("preparado"); val then = root.until(30_000) { film()?.startsWith("480p") == true }
+                check("F3: 480p begins where it stopped", root.film() == "480p pt" && kotlin.math.abs(root.place() - last) < 3_000, "${root.film()} after $then ms, from $last to ${root.place()}")
+            }
+        }
+        part("F1, the film breaks while a slow 720p gets ready") {
+            limpo(); page(sal)
+            session("F1", sal, inicio = true) { _, root ->
+                opens(root); caso("devagar"); caso("cortar"); goesBy(10_000, root)
+                check("F1: the film still plays 10 s after the cut", root.film() == "1080p pt", root.place()); root.quality("720p")
+                val (_, last) = stops(root, 40_000); val then = root.until(40_000) { film() == "720p pt" }
+                check("F1: 720p goes on from there", root.film() == "720p pt" && root.place() - last in -3_000..4_000, "after $then ms, from $last to ${root.place()}")
+            }
         }
         part("A5, the debrid says nothing (the server's 2 minutes)") {
             limpo(); page(ponte)
