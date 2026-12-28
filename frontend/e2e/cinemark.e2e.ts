@@ -162,6 +162,7 @@ test('match Mooca programming again on purchase and retain the original seller l
   page,
 }, info) => {
   await loginAsBruno(page)
+  await page.clock.install()
   await page.goto('/cinemas')
   await reactHydrated(page.getByRole('main'))
   await page.getByRole('searchbox').fill('órbita')
@@ -186,6 +187,37 @@ test('match Mooca programming again on purchase and retain the original seller l
     'href',
     'https://checkout.ingresso.com/?sessionId=101&partnership=home',
   )
+  const row = page.getByLabel('Fileira mínima')
+  await row.fill('1')
+  await row.fill('2')
+  await page.clock.fastForward(23_000)
+  const release = Promise.withResolvers<void>()
+  await page.route(
+    '**/_serverFn/**',
+    async (route) => {
+      await release.promise
+      await route.continue()
+    },
+    { times: 1 },
+  )
+  const buying = page.getByRole('button', {
+    name: /Verificando assentos.*13:10/,
+  })
+  await page.getByRole('button', { name: /Comprar.*13:10/ }).click()
+  await expect(buying).toBeVisible()
+  try {
+    await page.clock.fastForward(8_000)
+    await row.fill('1')
+    await row.fill('2')
+    await expect(page.getByText(/G1, G2/)).toHaveCount(0)
+    await expect(buying).toBeVisible()
+  } finally {
+    release.resolve()
+  }
+  await expect(page.getByText(/G1, G2/)).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: /Comprar.*13:10/ }),
+  ).toBeEnabled()
 })
 
 for (const [title, id] of [

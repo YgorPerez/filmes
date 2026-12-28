@@ -1,4 +1,8 @@
-import { seatCheckKey, seatBatchSize } from '#/content/seat-checks'
+import {
+  seatCheckKey,
+  seatBatchSize,
+  type SeatRequest,
+} from '#/content/seat-checks'
 import { reportFailure } from '@filmes/finder/failure-report'
 import {
   type CinemaSchedule,
@@ -11,14 +15,11 @@ import { Button } from './ds/button'
 
 type Check = { map: SeatMap | null; expires: number; retry: boolean }
 type CheckedMap = (SeatMap | { temporary: true }) & { remainingMs: number }
-export type Refresh = (
-  ids: string[],
-  purchase: boolean,
-) => Promise<(CheckedMap | null)[]>
+export type Refresh = (request: SeatRequest) => Promise<(CheckedMap | null)[]>
 
-async function readMaps(refresh: Refresh, ids: string[], purchase: boolean) {
+async function readMaps(refresh: Refresh, request: SeatRequest) {
   try {
-    return await refresh(ids, purchase)
+    return await refresh(request)
   } catch (error) {
     reportFailure({
       operation: 'action',
@@ -33,11 +34,12 @@ async function readMaps(refresh: Refresh, ids: string[], purchase: boolean) {
 
 function useChecks(refresh: Refresh) {
   const [checks, setChecks] = useState(() => new Map<string, Check>())
-  const [pending, setPending] = useState<boolean | string>(false)
+  const [pending, setPending] = useState<SeatRequest | null>(null)
+  const buying = pending?.purchase ? pending.ids[0] : undefined
   // Don't remove the original suggestion while Comprar is comparing it
   // with a fresh map. Expiry never triggers a provider request.
   useEffect(() => {
-    const expiring = [...checks].filter(([id]) => id !== pending)
+    const expiring = [...checks].filter(([id]) => id !== buying)
     if (!expiring.length) return
     const next = Math.min(...expiring.map(([, check]) => check.expires))
     const timer = setTimeout(
@@ -47,7 +49,7 @@ function useChecks(refresh: Refresh) {
           (current) =>
             new Map(
               [...current].filter(
-                ([id, check]) => id === pending || check.expires > now,
+                ([id, check]) => id === buying || check.expires > now,
               ),
             ),
         )
@@ -55,13 +57,14 @@ function useChecks(refresh: Refresh) {
       Math.max(0, next - Date.now()),
     )
     return () => clearTimeout(timer)
-  }, [checks, pending])
+  }, [checks, buying])
 
-  async function read(ids: string[], purchase = false) {
+  async function read(request: SeatRequest) {
+    const { ids } = request
     const start = Date.now()
-    setPending(purchase ? ids[0]! : true)
-    const maps = await readMaps(refresh, ids, purchase)
-    setPending(false)
+    setPending(request)
+    const maps = await readMaps(refresh, request)
+    setPending(null)
     const now = Date.now()
     setChecks((current) => {
       const next = new Map(current)
@@ -76,7 +79,7 @@ function useChecks(refresh: Refresh) {
       return next
     })
   }
-  return { checks, read, pending: Boolean(pending) }
+  return { checks, read, pending }
 }
 
 export function useInventory(
@@ -87,7 +90,7 @@ export function useInventory(
   const { checks, read, pending } = useChecks(refresh)
   const inventory = {
     pending,
-    check: (id: string, purchase = false) => read([id], purchase),
+    check: read,
     criteria: JSON.stringify([
       filters.choices,
       filters.seats.partySize,
@@ -126,7 +129,10 @@ export function SeatComparison({
   const batch = candidates.slice(0, seatBatchSize)
   return (
     <div className="flex flex-col items-start gap-2">
-      <Button disabled={pending || !batch.length} onClick={() => read(batch)}>
+      <Button
+        disabled={pending || !batch.length}
+        onClick={() => read({ ids: batch, purchase: false })}
+      >
         {pending ? 'Verificando horários' : 'Comparar assentos'}
         {batch.length > 0 && ' · ' + batch.length}
       </Button>
@@ -145,4 +151,4 @@ export function SeatComparison({
     </div>
   )
 }
-type RefreshChecks = (ids: string[]) => Promise<void>
+type RefreshChecks = (request: SeatRequest) => Promise<void>

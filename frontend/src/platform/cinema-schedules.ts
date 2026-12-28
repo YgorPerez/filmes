@@ -1,5 +1,9 @@
 import { observe, remaining, type Observation } from './seat-cache'
-import { listingKey, seatCheckKey } from '../content/seat-checks'
+import {
+  listingKey,
+  seatCheckKey,
+  type SeatRequest,
+} from '../content/seat-checks'
 import { compareSeatMaps, type Deadline } from './seat-comparison'
 import { showtimeKey } from '@filmes/finder/cinema-schedules'
 import { requestToday } from '@filmes/engine'
@@ -33,9 +37,10 @@ function report(error: unknown) {
     'Cinema schedule unavailable',
     error instanceof ListingFailure
       ? error.message
-      : error instanceof Error
-        ? error.name
-        : 'unknown',
+      : error instanceof SyntaxError
+        ? 'SyntaxError'
+        : (temporaryFailure(error) ??
+          (error instanceof TypeError ? 'TypeError' : 'unknown')),
   )
 }
 
@@ -469,7 +474,7 @@ async function freshSeatMap(
   }
 }
 
-export async function freshSeatMaps(ids: string[], purchase = false) {
+export async function freshSeatMaps({ ids, purchase }: SeatRequest) {
   const replay = offline && process.env.E2E_CINEMA_REFRESH
   if (replay) {
     const maps = recordedMaps(replay)

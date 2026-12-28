@@ -494,7 +494,7 @@ export const CompareShowtimes: Story = {
         ),
       },
     ],
-    refresh: async (ids) =>
+    refresh: async ({ ids }) =>
       ids.map((key) => {
         const id = listingKey(key)
         if (id === 'mooca:1' || id === 'mooca:3')

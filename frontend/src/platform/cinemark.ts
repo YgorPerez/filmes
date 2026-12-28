@@ -4,14 +4,16 @@ import type { ExpectedShowtime } from '../../server/cinemark-map'
 class ReaderUnavailable extends Error {}
 
 export function temporaryFailure(error: unknown) {
-  if (!(error instanceof Error)) return false
-  return (
-    error instanceof ReaderUnavailable ||
-    error.name === 'TimeoutError' ||
-    error.name === 'AbortError' ||
-    ('code' in error &&
-      ['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT'].includes(String(error.code)))
-  )
+  if (!(error instanceof Error)) return null
+  if (error instanceof ReaderUnavailable) return 'reader unavailable'
+  if (error.name === 'TimeoutError' || error.name === 'AbortError')
+    return error.name
+  const code = 'code' in error ? error.code : undefined
+  return code === 'ECONNREFUSED' ||
+    code === 'ECONNRESET' ||
+    code === 'ETIMEDOUT'
+    ? code
+    : null
 }
 
 type Reader = (
@@ -25,9 +27,8 @@ const offline = process.env.FILMES_GRAVACOES
 
 // Only the internal socket shared with the isolated reader. No app headers,
 // cookies, account or search parameters accompany a public showtime.
-function ask(expected: ExpectedShowtime, deadline: AbortSignal) {
+function ask(expected: ExpectedShowtime, signal: AbortSignal) {
   return new Promise<unknown>((resolve, reject) => {
-    const signal = AbortSignal.any([deadline, AbortSignal.timeout(16_000)])
     const req = request(
       { socketPath: '/run/cinemark/reader.sock', method: 'POST', signal },
       (res) => {
