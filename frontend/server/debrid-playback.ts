@@ -38,6 +38,7 @@ import {
   type DebridFailureKind,
   type ReadyFile,
 } from './debrid-client'
+import { ofCheck } from './check-entries'
 import { clientsOf, type DebridAccesses } from './debrid-clients'
 import {
   addAndOpen,
@@ -117,6 +118,10 @@ export type SourceOptions = Omit<Ranking, 'debrid' | 'cached' | 'keys'> & {
    * the debrid has it ready (#3245): it opens at once or not at all, and
    * nothing the debrid would have to fetch stays in the account. */
   readyDebrid?: boolean
+  /** Nobody asked for the play yet (#4334): it opens only what the account
+   * has, and changes nothing there. Where it would, it gives up, and the play
+   * itself does it. */
+  ahead?: { giveUp: () => void }
 }
 
 /** Whether the file may have the language she picked in the player: its listing
@@ -439,6 +444,9 @@ function besidePlay(
   )
   const { player, title } = playing
   searchesFor(player, { play: search.play, title, side: beside })
+  // The play reads its only file itself: to look first would add it twice.
+  const [only, another] = compatible
+  if (only && !another && !beside.knows(playbackFile(only))) return undefined
   const all = new Map(compatible.map((file) => [playbackFile(file), file]))
   beside.attend(
     [...all.keys()],
@@ -573,8 +581,17 @@ async function openFile(
   { client, id, patient, fetches }: Way,
   signal: AbortSignal,
   attempted: Set<string>,
-  readyOnly?: true,
+  {
+    ahead,
+    readyOnly,
+  }: { ahead?: SourceOptions['ahead']; readyOnly?: true } = {},
 ) {
+  const givesUp = () => {
+    ahead?.giveUp()
+    return fail('preparing')
+  }
+  // A play that uses what a check added keeps it in the account.
+  if (ahead && id !== undefined && ofCheck(client.account, id)) givesUp()
   const held = await inspectHeld(client, selected, id, signal)
     .then((ready) => heldForPlay(ready, id))
     .catch((error: unknown) => {
@@ -587,6 +604,7 @@ async function openFile(
     } catch (error) {
       if (reason(error) !== 'no_source' || refusedFile(error)) throw error
     }
+  if (ahead) givesUp()
   return addAndOpen(client, selected, signal, attempted, {
     patient,
     fetches,
@@ -887,7 +905,7 @@ async function firstOpening(
     const ways = waysOf(selected)
     try {
       const opened = await openThrough(selected, ways, opening, (way, until) =>
-        openFile(selected, way, until, attempted),
+        openFile(selected, way, until, attempted, { ahead: options.ahead }),
       )
       return { ...opened, skipped, rejected }
     } catch (error) {
@@ -917,7 +935,10 @@ async function rankedCandidates(
   from: readonly Addon[],
   whole = false,
   deadline = AbortSignal.timeout(SEARCH_MS),
-  search = unstatedSearch(options),
+  // What a search ahead spends is not taken from the play's own.
+  search = unstatedSearch(
+    options.ahead ? { ...options, play: undefined } : options,
+  ),
 ) {
   const signal = options.signal
     ? AbortSignal.any([deadline, options.signal])
@@ -1315,7 +1336,8 @@ function openBeside(opening: Opening, selected: Candidate) {
       selected,
       waysOf(selected),
       opening,
-      (way, until) => openFile(selected, way, until, attempted, true),
+      (way, until) =>
+        openFile(selected, way, until, attempted, { readyOnly: true }),
     )
     return { ...opened, skipped: 0, rejected }
   })

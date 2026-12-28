@@ -363,7 +363,7 @@ describe('the finder.temestudo.cloud vhost, its speed (#892)', () => {
       ])
       expect(
         named(location?.children, 'add_header').map((d) => d.args),
-      ).toContainEqual(['Cache-Control', 'no-store'])
+      ).toContainEqual(['Cache-Control', 'no-cache'])
     }
   })
 

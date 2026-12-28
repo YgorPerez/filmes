@@ -4,6 +4,7 @@ import {
   sharedVoting,
   type SharedStage,
 } from '@filmes/finder/session-view'
+import { draftKey, voteDrafts, type Draft } from '@filmes/finder/vote-draft'
 import { PARTICIPATION } from './billboard-lines'
 import {
   useEffect,
@@ -540,7 +541,7 @@ export type LinkVote =
 export const linkYes = (vote: LinkVote | undefined) =>
   vote === 'yes' || vote === 'again'
 
-const VALID_VOTES: ReadonlySet<string> = new Set([
+const VALID_VOTES: ReadonlySet<LinkVote> = new Set<LinkVote>([
   'yes',
   'ratedLike',
   'ratedDislike',
@@ -553,122 +554,19 @@ const VALID_VOTES: ReadonlySet<string> = new Set([
   'never',
 ])
 
-/** The key of one Presente's draft on one Session. */
-export const draftKey = (session: string, person: string, revote: boolean) =>
-  `filmes-votos:${session}:${person}${revote ? ':mudar' : ''}`
+export { draftKey }
 
-/** What a draft gives back: the deck's films, the answered ones first; the
- * Votos, each on the film at its place; and the films she said she would
- * rewatch (#401). */
-type Draft = {
-  films: readonly string[]
-  votes: LinkVote[]
-  rewatch: string[]
-}
-
-/** One film's entry: the LinkVote alone, or `{ vote, rewatch: true }` when she
- * marked the reveria (the vote may be missing: marked on the card she is
- * on, before she answers it). */
-function entryOf(kept: unknown): { vote?: LinkVote; rewatch: boolean } {
-  const isVote = (v: unknown): v is LinkVote =>
-    typeof v === 'string' && VALID_VOTES.has(v)
-  if (isVote(kept)) return { vote: kept, rewatch: false }
-  if (typeof kept !== 'object' || kept === null) return { rewatch: false }
-  const { vote, rewatch } = kept as Record<string, unknown>
-  return { vote: isVote(vote) ? vote : undefined, rewatch: rewatch === true }
-}
-
-/** The entries kept under `key`, by film, in the order she answered. */
-function keptUnder(key: string): Record<string, unknown> {
-  const kept: unknown = JSON.parse(openStorage()?.getItem(key) ?? '{}')
-  return typeof kept === 'object' && kept !== null
-    ? (kept as Record<string, unknown>)
-    : {}
-}
-
-/** The draft kept under `key`, for a deck of `films`: every Voto on a film
- * of the deck, wherever the film is in it, and the reveria on any of them.
- * A film that left the deck gives nothing. */
-export function readDraft(key: string, films: readonly string[]): Draft {
-  try {
-    const kept = keptUnder(key)
-    const dealt = new Set(films)
-    const answered: string[] = []
-    const votes: LinkVote[] = []
-    for (const [film, entry] of Object.entries(kept)) {
-      const { vote } = entryOf(entry)
-      if (!vote || !dealt.has(film)) continue
-      answered.push(film)
-      votes.push(vote)
-    }
-    const done = new Set(answered)
-    return {
-      films: [...answered, ...films.filter((film) => !done.has(film))],
-      votes,
-      rewatch: films.filter((film) => entryOf(kept[film]).rewatch),
-    }
-  } catch {
-    // Blocked or unreadable: the draft is only a convenience.
-    return { films, votes: [], rewatch: [] }
-  }
-}
-
-/** The Votos kept under `key` on films the deck does not have now, which
- * writing the deck's own must not erase (#4995). Not a não: the server has
- * it, and it is why the film left. */
-function keptElsewhere(key: string, films: readonly string[]) {
-  const dealt = new Set(films)
-  try {
-    return Object.entries(keptUnder(key)).filter(([film, entry]) => {
-      const { vote } = entryOf(entry)
-      return vote !== undefined && vote !== 'no' && !dealt.has(film)
-    })
-  } catch {
-    // Unreadable: there is nothing to keep, and the write replaces it.
-    return []
-  }
-}
-
-/** Takes the whole draft under `key` away: sent, or started over. */
-export function clearDraft(key: string): void {
-  try {
-    openStorage()?.removeItem(key)
-  } catch {
-    // Blocked: nothing was kept either.
-  }
-}
-
-/** Keeps `votes` on `films`, and the reveria on `rewatch`, under `key`,
- * next to the Votos on films this deck lacks; with nothing to keep, the
- * draft goes. */
-export function writeDraft(
-  key: string,
-  films: readonly string[],
-  votes: readonly LinkVote[],
-  rewatch: ReadonlySet<string> = new Set(),
-): void {
-  try {
-    const store = openStorage()
-    const marked = films.filter((film) => rewatch.has(film))
-    const elsewhere = keptElsewhere(key, films)
-    if (votes.length + marked.length + elsewhere.length === 0) {
-      store?.removeItem(key)
-      return
-    }
-    const byFilm: Record<string, unknown> = Object.fromEntries([
-      ...elsewhere,
-      ...votes.map((vote, i) => [films[i], vote]),
-    ])
-    for (const film of marked) {
-      const vote = byFilm[film]
-      byFilm[film] =
-        vote === undefined ? { rewatch: true } : { vote, rewatch: true }
-    }
-    store?.setItem(key, JSON.stringify(byFilm))
-  } catch {
-    // Full or blocked: the draft is only a convenience.
-  }
-}
+/** Her draft in this browser, by the rules the app's invite has too. Her não
+ * goes to the server as she taps it (#1586). */
+export const {
+  read: readDraft,
+  write: writeDraft,
+  clear: clearDraft,
+} = voteDrafts<LinkVote>({
+  open: openStorage,
+  answers: VALID_VOTES,
+  savedAtOnce: 'no',
+})
 
 /** The draft's place in the deck: once the page hydrates, the Votos kept
  * come back (`restore`, during that render, as React derives state), and
@@ -682,7 +580,7 @@ export function useDraft(
   rewatch: ReadonlySet<string>,
   /** Sets the deck's films' order, Votos and reveria: the state setters of
    * the component that calls this hook. */
-  restore: (draft: Draft) => void,
+  restore: (draft: Draft<LinkVote>) => void,
 ) {
   const hydrated = useHydrated()
   const ids = films.join(',')

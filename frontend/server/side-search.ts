@@ -319,6 +319,11 @@ export class SideSearch {
     )
   }
 
+  /** Whether it looked at the file, or does. */
+  knows(id: string) {
+    return this.covers(id) || this.#outcomes.has(id)
+  }
+
   outcomeOf(id: string) {
     return this.#outcomes.get(id)
   }
