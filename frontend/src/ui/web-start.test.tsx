@@ -387,6 +387,18 @@ it('counts the load of the page that her tap opened', async () => {
   expect(starts()[0]!.stages.player).toBeGreaterThanOrEqual(2000)
 })
 
+it('asks for no frame of a film that is not playing, which would open it otherwise', async () => {
+  const { play, player, video, run } = open()
+  const frames = vi.spyOn(video, 'requestVideoFrameCallback')
+  await play()
+  await act(async () => void player().attach(video))
+  await run(1000)
+  expect(frames).not.toHaveBeenCalled()
+  await act(() => video.play())
+  await run(100)
+  expect(frames).toHaveBeenCalled()
+})
+
 it('does not guess when she asked for a film that opens by its address', async () => {
   open({ ...film, resumeNow: true })
   await pass(2000)

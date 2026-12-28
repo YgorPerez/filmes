@@ -124,7 +124,14 @@ export function watchFilm(
     tell({ type: 'picture', moving: true, at: now })
     listen(now, true)
   }
+  /** Only of a film that plays: asked of a paused one, Chromium opens and seeks
+   * it in another order, and the player follows those events. */
+  function asksFrame() {
+    if (byFrame && !over && !video.paused && callback === undefined)
+      callback = video.requestVideoFrameCallback(onFrame)
+  }
   function onFrame(_: number, { mediaTime }: { mediaTime: number }) {
+    callback = undefined
     if (over) return
     picture.any = true
     if (!runs()) picture.last = undefined
@@ -133,7 +140,7 @@ export function watchFilm(
         moves(startClock())
       picture.last = mediaTime
     }
-    callback = video.requestVideoFrameCallback(onFrame)
+    asksFrame()
   }
   /** Where the browser tells of no frame, how many it counts. */
   function countFrames(now: number, on: boolean) {
@@ -172,6 +179,7 @@ export function watchFilm(
   }
   const events: Record<string, () => void> = {
     playing() {
+      asksFrame()
       const now = startClock()
       // The pause before it was no stop.
       for (const each of [picture, sound, clock]) if (each.at) each.at = now
@@ -199,7 +207,7 @@ export function watchFilm(
   for (const name of Object.keys(events))
     video.addEventListener(name, events[name]!)
   document.addEventListener('visibilitychange', hides)
-  if (byFrame) callback = video.requestVideoFrameCallback(onFrame)
+  asksFrame()
 
   return {
     look() {
