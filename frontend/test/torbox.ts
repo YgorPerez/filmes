@@ -47,8 +47,8 @@ const STATES = {
   cancelled: 'paused',
 }
 /** Its progress goes from 0 to 1, and its speed is in bytes a second. */
-const progressOf = (step: Preparation) => ({
-  progress: typeof step === 'number' ? step / 100 : step === 'ready' ? 1 : 0,
+const progressOf = (step: Preparation, at = 0) => ({
+  progress: typeof step === 'number' ? step / 100 : step === 'ready' ? 1 : at,
   download_speed: typeof step === 'number' ? 5_000_000 : 0,
 })
 
@@ -61,6 +61,8 @@ export function fakeTorBox(listed: [string, TorBoxFile][]) {
   /** And of each NZB: TorBox numbers them apart. */
   const nzbs = new Map<number, string>()
   const steps = new Map<string, Preparation>()
+  /** The last progress of each. */
+  const reached = new Map<string, number>()
   const box = {
     torrents,
     nzbs,
@@ -87,6 +89,7 @@ export function fakeTorBox(listed: [string, TorBoxFile][]) {
     /** Moves the download of a file on. */
     prepares(letter: string, step: Preparation) {
       files[letter]!.cached = step === 'ready'
+      if (typeof step === 'number') reached.set(letter, step / 100)
       if (step !== 'cancelled') return void steps.set(letter, step)
       steps.delete(letter)
       for (const kept of [torrents, nzbs])
@@ -135,7 +138,7 @@ export function fakeTorBox(listed: [string, TorBoxFile][]) {
         : step === undefined
           ? box.going
           : STATES[typeof step === 'number' ? 'going' : step],
-      ...(step !== undefined && progressOf(step)),
+      ...(step !== undefined && progressOf(step, reached.get(letter))),
       download_present: ready,
       download_finished: ready,
       files: ready

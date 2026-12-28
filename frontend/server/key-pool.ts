@@ -71,11 +71,22 @@ export type Ways = {
   later: () => Promise<readonly Way[]>
   /** A key left out of them refused the file lately. */
   refused?: boolean
+  /** The one whose account downloads the file already, which goes first: no other
+   * one is made to download it too. */
+  going?: () => Promise<Way | undefined>
 }
 
-async function* each({ now, later }: Ways) {
-  yield* now
-  const tried = new Set(now.map(({ client }) => client))
+async function* each({ now, later, going }: Ways) {
+  const first = await going?.()
+  if (first) yield first
+  const tried = new Set(first && [first.client])
+  // Besides that one, only a key that has the file: any other would download it.
+  const others = first ? now.filter(({ id }) => id !== undefined) : now
+  for (const way of others)
+    if (!tried.has(way.client)) {
+      tried.add(way.client)
+      yield way
+    }
   for (const way of await later()) if (!tried.has(way.client)) yield way
 }
 

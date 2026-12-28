@@ -42,7 +42,12 @@ vi.mock('node:dns/promises', async (original) => ({
 // the test's: it only goes on while a request that gets no answer waits.
 
 const film = { household: tvCasa, film: 'tt9000102', attendees: ['bruno'] }
-const stepped = { step: true, failedFiles: [] as string[] }
+const stepped = {
+  pressed: true,
+  waits: true,
+  step: true,
+  failedFiles: [] as string[],
+}
 /** What a player asks after another file failed. */
 const recovering = { step: true, failedFiles: ['gone'] }
 const idOf = (letter: string) =>
@@ -95,7 +100,7 @@ function requestOf(url: URL, init: RequestInit) {
   const torbox = url.host === 'api.torbox.app'
   const path = url.pathname.replace(torbox ? '/v1/api/' : '/rest/1.0/', '')
   if (torbox) return 'torbox ' + path.replace('torrents/', '')
-  if (path === 'torrents' || path === 'user') return path
+  if (['torrents', 'downloads', 'user'].includes(path)) return path
   const body = new URLSearchParams(init.body as string)
   const letter =
     body.get('link')?.split('/').at(-1)?.[0] ??

@@ -21,7 +21,12 @@ import { nzbHashOf, refusedBy } from '../../test/torbox'
 // both hold, and each file through a key that has it.
 
 /** What the players send: one file at a time. */
-const stepped = { step: true, failedFiles: [] as string[] }
+const stepped = {
+  pressed: true,
+  waits: true,
+  step: true,
+  failedFiles: [] as string[],
+}
 const idOf = (letter: string) =>
   playbackFile({ hash: hashOf(letter), index: 0 })
 const nzb = (letter: string) =>
@@ -80,7 +85,7 @@ test('a file both hold opens through the first in the order; one nobody holds is
     ['a', { held: true, cached: true }],
     ['b', { name: 'Filme Dublado 720p' }],
   ])
-  const nobodyHolds = { step: true, failedFiles: [idOf('a')] }
+  const nobodyHolds = { ...stepped, failedFiles: [idOf('a')] }
   const added = () => rd.log.filter((path) => path === 'torrents/addMagnet')
   expect(await device()).toMatchObject({ url: viaRealDebrid('a') })
   expect(await device(nobodyHolds)).toMatchObject({ url: viaRealDebrid('b') })
@@ -102,7 +107,7 @@ test('TorBox, first in the order, fetches what nobody holds, and only once nothi
   // A worse file that Real-Debrid holds plays now.
   expect(await device()).toMatchObject({ url: viaRealDebrid('b') })
   expect(box.fetched).toEqual([])
-  expect(await device({ step: true, failedFiles: [idOf('b')] })).toMatchObject({
+  expect(await device({ ...stepped, failedFiles: [idOf('b')] })).toMatchObject({
     status: 202,
     advance: { fileId: idOf('a'), reason: 'preparing', remaining: 0 },
   })
@@ -130,11 +135,11 @@ test('after a failure, a file TorBox would have to fetch is still fetched once t
     }),
   )
   const failed = [idOf('c')]
-  const next = await device({ step: true, failedFiles: failed })
+  const next = await device({ ...stepped, failedFiles: failed })
   expect(next).toMatchObject({ advance: { fileId: idOf('b') } })
   expect(box.fetched).toEqual([])
   failed.push(idOf('b'))
-  expect(await device({ step: true, failedFiles: failed })).toMatchObject({
+  expect(await device({ ...stepped, failedFiles: failed })).toMatchObject({
     advance: { fileId: idOf('a'), reason: 'preparing' },
   })
   expect(box.fetched).toEqual(['a'])
@@ -201,7 +206,7 @@ test('a file the first key refuses opens through the other that holds it, and is
   expect(asked()).toBe(1)
   // Only that file: the key opens the others.
   rd.hooks.clear()
-  expect(await device({ step: true, failedFiles: [idOf('a')] })).toMatchObject({
+  expect(await device({ ...stepped, failedFiles: [idOf('a')] })).toMatchObject({
     url: viaRealDebrid('b'),
   })
   later(1)
@@ -224,7 +229,7 @@ test.each([
     )
     box.hooks.set('torrents/createtorrent', refusedBy(status, code))
     // One at a time, after a failure, and in one request.
-    for (const body of [stepped, { step: true, failedFiles: [idOf('b')] }, {}])
+    for (const body of [stepped, { ...stepped, failedFiles: [idOf('b')] }, {}])
       expect(await device(body)).toMatchObject({ url: viaRealDebrid('a') })
   },
 )
@@ -242,7 +247,7 @@ test('a file every key that holds it refuses gives way to the next', async () =>
       advance: { fileId: idOf('a'), reason: 'file_restricted' },
     })
   box.hooks.clear()
-  expect(await device({ step: true, failedFiles: [idOf('a')] })).toMatchObject({
+  expect(await device({ ...stepped, failedFiles: [idOf('a')] })).toMatchObject({
     url: viaTorBox('b'),
   })
 })
@@ -340,7 +345,7 @@ test('a key slow to say what it holds does not hold back a file the other has', 
   })
   expect(graces).toBe(1)
   // One that has nothing to open waits for it.
-  const waiting = device({ step: true, failedFiles: [idOf('a')] })
+  const waiting = device({ ...stepped, failedFiles: [idOf('a')] })
   release()
   expect(await waiting).toMatchObject({ url: viaRealDebrid('b') })
 })
@@ -445,7 +450,7 @@ test('on the website, a file both hold opens through the one whose link the page
       url: media.modelUrl,
     })
   // TorBox opens what the browser plays by itself, and converts nothing.
-  const other = await site({ step: true, failedFiles: [idOf('a')], ...page })
+  const other = await site({ ...stepped, failedFiles: [idOf('a')], ...page })
   expect(other).toMatchObject({ url: viaTorBox('b') })
   expect(other.debridRef).not.toBe(debridRef)
   expect(await converts(other.debridRef)).toMatchObject({ status: 404 })
@@ -1045,7 +1050,7 @@ test('a failed first file leaves no automatic request for a file with no playabl
       ],
     ],
   )
-  const failed = { step: true, failedFiles: [idOf('a')] }
+  const failed = { ...stepped, failedFiles: [idOf('a')] }
   const limited = {
     ...failed,
     capabilities: { video: ['H.264'], audio: [], skipUnplayable: true },

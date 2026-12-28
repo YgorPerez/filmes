@@ -29,9 +29,10 @@ import {
 } from './debrid-client'
 import { clientsOf, type DebridAccesses } from './debrid-clients'
 import {
-  addToCheck,
+  addProven,
   inspectHeld,
   removeAdded,
+  turnToCheck,
   unlessRefused,
 } from './debrid-files'
 import { playCandidates, type SourceOptions } from './debrid-playback'
@@ -224,6 +225,8 @@ class KeyCheck {
   readonly #left = new AbortController()
   readonly #signal: AbortSignal
   readonly #entries: Entry[] = []
+  /** What ends the turn at each torrent, once the account is as it was. */
+  readonly #turns: (() => void)[] = []
   #before: AccountContents | undefined
   #looked = false
 
@@ -244,6 +247,7 @@ class KeyCheck {
     }
     await Promise.all(Array.from({ length: AT_ONCE }, () => this.#look()))
     await this.#cleanUp(this.#entries)
+    for (const end of this.#turns) end()
   }
 
   /** Whether files may be added: what an earlier check left is gone, and what
@@ -318,7 +322,7 @@ class KeyCheck {
     const had = before.entries.get(source.hash.toLowerCase())
     const file = had
       ? await inspectHeld(this.client, source, had, this.#signal)
-      : await this.#added(source, before)
+      : await this.#added(source)
     if (!file) return undefined
     await this.#turn()
     this.#signal.throwIfAborted()
@@ -333,14 +337,15 @@ class KeyCheck {
   }
 
   /** The file in an entry added for this. */
-  async #added(
-    source: Stream,
-    before: AccountContents,
-  ): Promise<ReadyFile | undefined> {
-    const sent = moment()
-    const { id, existed } = await addToCheck(this.client, source, this.#signal)
-    const entry: Entry = { kind: 'torrents', id }
-    if (existed || !this.#record(entry, before, sent)) return undefined
+  async #added(source: Stream): Promise<ReadyFile | undefined> {
+    const end = await turnToCheck(this.client, source, this.#signal)
+    if (!end) return undefined
+    this.#turns.push(end)
+    const added = await addProven(this.client, source, this.#signal)
+    if (!added?.ours) return undefined
+    const { entry } = added
+    const { id } = entry
+    this.#entries.push(entry)
     // One that is not new was there, whatever the list said. What a service
     // has cached is ready as soon as it is added, and tells nothing: that one
     // says when the account had it (`existed`).

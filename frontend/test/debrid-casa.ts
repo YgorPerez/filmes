@@ -16,7 +16,12 @@ import { fakeTorBox, type TorBoxFile } from './torbox'
 
 const film = { household: tvCasa, film: 'tt9000102', attendees: ['bruno'] }
 /** What the players send: one file at a time. */
-const stepped = { step: true, failedFiles: [] as string[] }
+const stepped = {
+  pressed: true,
+  waits: true,
+  step: true,
+  failedFiles: [] as string[],
+}
 
 export type Answer = {
   status: number
@@ -26,7 +31,17 @@ export type Answer = {
   torrent?: { infoHash: string }
   debridRef?: string
   download?: string
-  advance?: { fileId: string; reason: string; remaining?: number }
+  advance?: {
+    fileId: string
+    reason: string
+    remaining?: number
+    next?: number
+    slow?: true
+    unknown?: true
+  }
+  /** Nobody can tell how the download goes. */
+  unknown?: true
+  failures?: Record<string, string>
   sourceDetails?: { fileId: string; toFetch?: true }[]
 }
 
@@ -115,13 +130,18 @@ export async function debridCasa(
     device: async (body: object = stepped) =>
       read(await api('resolver', deviceToken, { ...film, ...body })),
     /** Bruno's browser. */
-    site: async (body: object = stepped, action = 'resolver') =>
+    site: async (
+      body: object = stepped,
+      action = 'resolver',
+      signal?: AbortSignal,
+    ) =>
       read(
         await tvRequest(
           new Request(`${tvOrigin}/api/tv/${action}`, {
             method: 'POST',
             headers: { origin: tvOrigin },
             body: JSON.stringify({ ...film, browser: true, ...body }),
+            signal,
           }),
           action,
           engine,

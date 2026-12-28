@@ -56,7 +56,7 @@ test('what TorBox has cached goes as what a Real-Debrid account holds, ahead of 
   // Held at 1080p, it leads a better picture nobody holds (#3240).
   expect(await device()).toMatchObject({ fileId: idOf('c') })
   // One that is not cached takes no turn from one that is.
-  expect(await device({ step: true, failedFiles: [idOf('c')] })).toMatchObject({
+  expect(await device({ ...stepped, failedFiles: [idOf('c')] })).toMatchObject({
     fileId: idOf('b'),
   })
   expect([...box.torrents.values()]).toEqual(['c', 'b'])
@@ -511,7 +511,7 @@ test('a file TorBox gave up on, or that is too large for the plan, gives way to 
   box.going = 'failed (Aborted)'
   expect(await device()).toMatchObject(next)
   box.going = 'stalled (no seeds)'
-  expect(await device({ step: true, failedFiles: [idOf('a')] })).toMatchObject(
+  expect(await device({ ...stepped, failedFiles: [idOf('a')] })).toMatchObject(
     preparing('b'),
   )
 })
@@ -565,7 +565,7 @@ test('through the Chave do Finder nothing is fetched: the next cached file plays
     true,
   )
   expect(await device()).toMatchObject({ status: 200, fileId: idOf('b') })
-  const without = { step: true, failedFiles: [idOf('b')] }
+  const without = { ...stepped, failedFiles: [idOf('b')] }
   expect(await device(without)).toMatchObject({
     advance: { fileId: idOf('a'), reason: 'no_source' },
   })
