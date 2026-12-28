@@ -230,6 +230,9 @@ const count = (n: number) => n.toLocaleString('pt-BR')
 export const SERVICES_WORDS = {
   title: 'Serviços conectados',
   lead: 'O que você marca no Finder e nos outros serviços fica igual dos dois lados.',
+  /** With only services the Finder does not read. */
+  leadWrite:
+    'O que você marca no Finder vai para os serviços que você conectar.',
   login: 'Entre com a sua conta Google para conectar os seus serviços.',
   google: 'Entrar com Google',
   child:
@@ -250,7 +253,7 @@ export const SERVICES_WORDS = {
   after: (name: string) =>
     `O ${name} pede que você entre e aprove. Depois você volta para esta página, e a sincronização começa.`,
   afterWrite: (name: string) =>
-    `O ${name} pede que você entre e aprove. Depois você volta para esta página, e o envio começa.`,
+    `O ${name} pede que você entre e aprove. Depois você volta para esta página. O envio começa com o arquivo da sua lista.`,
   syncing: {
     both: 'Lendo a sua lista e enviando o que falta lá. A primeira vez pode levar alguns minutos; você pode sair desta página.',
     write:

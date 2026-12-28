@@ -138,6 +138,14 @@ test('before MyAnimeList, she reads that nothing is read there, and says yes to 
   expect(text()).not.toContain('Autorizo a leitura')
 })
 
+test('the screen says both sides stay the same only of a service that is read', async () => {
+  await show([MAL])
+  expect(text()).not.toContain('fica igual dos dois lados')
+  cleanup()
+  await show([VIEW, MAL])
+  expect(text()).toContain('fica igual dos dois lados')
+})
+
 test('without her file, MyAnimeList asks for it and has nothing to send', async () => {
   await show([{ ...MAL, syncedAt: null, sends: { ...SENDS, needsFile: true } }])
   expect(text()).toContain('Para começar, importe o arquivo')

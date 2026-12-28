@@ -38,7 +38,7 @@ export default defineConfig({
       // Nor does a login of a connected service leave for the real one: a
       // redirect skips `page.route` (#4196).
       args: [
-        '--host-resolver-rules=MAP www.youtube-nocookie.com ~NOTFOUND, MAP *.trakt.tv ~NOTFOUND, MAP trakt.tv ~NOTFOUND, MAP *.simkl.com ~NOTFOUND, MAP simkl.com ~NOTFOUND',
+        '--host-resolver-rules=MAP www.youtube-nocookie.com ~NOTFOUND, MAP *.trakt.tv ~NOTFOUND, MAP trakt.tv ~NOTFOUND, MAP *.simkl.com ~NOTFOUND, MAP simkl.com ~NOTFOUND, MAP *.myanimelist.net ~NOTFOUND, MAP myanimelist.net ~NOTFOUND',
       ],
     },
   },
