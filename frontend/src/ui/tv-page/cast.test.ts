@@ -386,7 +386,7 @@ async function proving(status: (fileId: string) => number | undefined) {
           ...listed(body),
           fileId,
           sourceDetails: rows,
-          ...(body.episodeId === 'tt9000601' && {
+          ...(body.episode === 1 && {
             nextEpisode: { episode: 'tt9000602', season: 1, number: 2 },
           }),
         }

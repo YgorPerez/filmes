@@ -1742,6 +1742,13 @@ open class ViewingActivity : Activity() {
         }
     }
 
+    /** By link, the quality of each picture this title showed since the player opened it (#4672). */
+    private val shownQualities = mutableMapOf<String, Int>()
+
+    private fun showedQuality(source: Source) {
+        (pictureHeight ?: playingResolution(source.data, source.next))?.let { shownQualities[source.url] = it }
+    }
+
     private fun linkPlayed(source: Source) {
         val file = source.data.optString("fileId")
         val link = playedLinks.remove(file) ?: return
@@ -1852,10 +1859,12 @@ open class ViewingActivity : Activity() {
     private fun qualities(sources: PanelSection?): PanelSection {
         val data = prepared?.data.takeUnless { arriving }
         val details = SourceDetail.list(data?.optJSONArray("sourceDetails"))
-        val failed = failedFiles + blockedFiles + preparingFiles
-        val lines = if (details.isEmpty()) openingQualities(ceiling) else qualityLines(details, active,
-            details.filter { it.fileId in failed || it.next !in choices }.map { it.next }.toSet(), ceiling,
-            AskedQuality(exact?.height, listOfNotNull(language.picked ?: language.profile), listener().original))
+        // One being prepared was left aside, not refused (#4672).
+        val waits = details.filter { it.fileId in preparingFiles && it.fileId !in failedFiles + blockedFiles }.map { it.next }.toSet()
+        val gone = details.filter { it.fileId in failedFiles + blockedFiles || it.next !in choices }.map { it.next }.toSet() - waits
+        val lines = if (details.isEmpty()) openingQualities(ceiling) else qualityLines(details, active, gone, ceiling,
+            AskedQuality(exact?.height, listOfNotNull(language.picked ?: language.profile), listener().original),
+            waits, shownQualities.values.toSet())
         return qualitySection(lines, exact?.height, sources) { line ->
             // The one note of a quality is the language it has instead of hers.
             pickQuality(line.quality, foreign = line.quality != null && line.note != null)
@@ -3132,6 +3141,7 @@ open class ViewingActivity : Activity() {
         playedShare = null
         failedFiles.clear()
         blockedFiles.clear()
+        shownQualities.clear()
         attemptedLinks = JSONArray()
         observations.clear()
         external = null
@@ -4526,6 +4536,7 @@ open class ViewingActivity : Activity() {
             active = shown.next
             sourceAction(failed = false)
             controls.prepared = current
+            showedQuality(shown)
             changingPicture = false
             // A panel she opened while it loaded stays, now about what plays (#3466).
             refreshPanels()
@@ -5024,6 +5035,7 @@ open class ViewingActivity : Activity() {
                 if (ended || titleView !== view || videoSize.height <= 0) return
                 pictureHeight = pictureQuality(videoSize.width, videoSize.height)
                 showQuality()
+                if (controls.prepared != null) showedQuality(playingSource ?: source)
             }
 
             override fun onRenderedFirstFrame() {

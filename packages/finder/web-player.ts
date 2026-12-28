@@ -113,6 +113,7 @@ import {
   qualityHas,
   qualityNotice,
 } from './quality-list'
+import { NO_COPIES, TriedCopies } from './quality-proof'
 import {
   PICK_FILE_LIMIT_MS,
   PICK_LIMIT_MS,
@@ -988,9 +989,6 @@ export type Source = {
   otherQuality?: string
   /** What the player says once the file she picked took over (#3914). */
   told?: string
-  /** The files of the list that did not play, or do not yet, when it was
-   * shown: no quality is offered for them. */
-  failed?: string[]
   /** She switched to it (a source or a quality) from one that played: the
    * player tells it in a notice (#2097). */
   chosen?: boolean
@@ -2276,6 +2274,21 @@ function useSource(
   }
   /** Sources of this play that did not open in the browser (#2092). */
   const failedFiles = useRef(new Set<string>())
+  /** What this play learned of its files, for Qualidade (#4672): the panel
+   * hears of it as a file starts being prepared, and once a pick is over. */
+  const learned = useRef(new TriedCopies())
+  const [copies, setCopies] = useState(NO_COPIES)
+  const tellCopies = () => setCopies(learned.current.known())
+  function failFile(fileId: string) {
+    failedFiles.current.add(fileId)
+    learned.current.failed({ fileId })
+  }
+  /** The debrid prepares it: the search leaves it for later. */
+  function awaitCopy(fileId: string) {
+    preparing.current.add(fileId)
+    learned.current.failed({ fileId }, 'preparing')
+    tellCopies()
+  }
   /** In an automatic play (#2578): files in the profile's language that
    * opened and did not play in this browser (the app may play them), and
    * whether the list was refreshed once for that language. */
@@ -2469,6 +2482,7 @@ function useSource(
   /** The pick ended with the film as it was. */
   function keepsFilm(stage: 'failed' | 'cancelled') {
     setPicked((now) => now && { ...now, told: pickTold(now.pick, stage) })
+    tellCopies()
     film.keep()
   }
   /** The player leaves the page, whatever it was doing. */
@@ -2479,6 +2493,8 @@ function useSource(
     setLooking(undefined)
     setSelectedSource(undefined)
     failedFiles.current.clear()
+    learned.current.clear()
+    tellCopies()
     links.current = []
     blocked.current.clear()
     preparing.current.clear()
@@ -2529,13 +2545,13 @@ function useSource(
       : switchedNote(change.current)
     const refused = restrictions(chosen)
     setAudioResults((results) => ({ ...results, ...refused }))
+    tellCopies()
     setSource({
       ...chosen,
       sources: chosen.sources.filter((n) => !refused[n]),
       previous: leftSource(change.current),
       note,
       otherQuality: qualityTold(chosen),
-      failed: [...failedFiles.current, ...preparing.current],
     })
   }
   /** Whether the title has the quality she picked. */
@@ -2689,7 +2705,9 @@ function useSource(
     skipped: () => undefined,
     listed: () => undefined,
     exclude(id, reason) {
-      if (reason === 'file_restricted') blocked.current.add(id)
+      if (reason !== 'file_restricted') return
+      blocked.current.add(id)
+      learned.current.failed({ fileId: id }, reason)
     },
     trace: trace.begin('replacement'),
   })
@@ -2742,7 +2760,7 @@ function useSource(
       },
       fatal: notOfAFile,
       failed: (d) => {
-        if (!engine.peerless(d.fileId!)) failedFiles.current.add(d.fileId!)
+        if (!engine.peerless(d.fileId!)) failFile(d.fileId!)
       },
     }).catch(() => undefined)
     signal.throwIfAborted()
@@ -2908,8 +2926,8 @@ function useSource(
         if (result === 'incompatible') unplayableHere.current.add(id)
         if (result === 'unconfirmed') passedOver.current.add(id)
         else if (error instanceof PlaybackProblem && error.code === 'preparing')
-          preparing.current.add(id)
-        else failedFiles.current.add(id)
+          awaitCopy(id)
+        else failFile(id)
         return true
       },
       idle: () => {
@@ -3209,7 +3227,7 @@ function useSource(
   ) {
     if (shown.manual || shown.supplied) return false
     if (shown.fileId) {
-      failedFiles.current.add(shown.fileId)
+      failFile(shown.fileId)
       unconverted.current.add(shown.fileId)
     }
     if (shown.linkId && !links.current.includes(shown.linkId))
@@ -3448,7 +3466,7 @@ function useSource(
     if (attempt.current && attempt.current.fileId === source?.fileId)
       report(false)
     if (source?.fileId) {
-      failedFiles.current.add(source.fileId)
+      failFile(source.fileId)
       unplayableHere.current.add(source.fileId)
     }
     const wanted = automaticLanguage(props, listed.current)
@@ -3619,8 +3637,8 @@ function useSource(
       progress: () => showStep(lookingNote),
       exclude: (id: string, reason: string) => {
         gone.add(id)
-        if (reason === 'preparing') preparing.current.add(id)
-        else failedFiles.current.add(id)
+        if (reason === 'preparing') awaitCopy(id)
+        else failFile(id)
         if (reason === 'file_restricted') blocked.current.add(id)
       },
       skipped: () => {
@@ -4200,6 +4218,12 @@ function useSource(
           const detail = details.find((d) => d.next === number) ?? {
             next: number,
           }
+          // One without her voice still opens.
+          learned.current.failed(
+            detail,
+            result === 'unconfirmed' ? 'voice_unavailable' : reason,
+          )
+          if (reason === 'preparing') tellCopies()
           if (retry && !retry.refused(detail, reason)) throw error
           if (!requestedAudio && !(retry && reason === 'preparing')) throw error
           exhausted = error
@@ -4320,6 +4344,7 @@ function useSource(
     } catch (error) {
       window.clearTimeout(limit)
       if (version !== revision.current) return
+      tellCopies()
       setRecovering('')
       if (
         (mediaFailed || failure?.mediaFailed) &&
@@ -4411,7 +4436,7 @@ function useSource(
     if (version !== revision.current) return
     stalled.current = 0
     setLooking(undefined)
-    for (const file of chosen.rejectedFiles ?? []) failedFiles.current.add(file)
+    for (const file of chosen.rejectedFiles ?? []) failFile(file)
     if (filmInPlay) {
       // Another file would take the question to the TV away with the player.
       const letGo = () => setReplacement(undefined)
@@ -4570,6 +4595,20 @@ function useSource(
       return source || pending ? [described('reported'), watchers()] : undefined
     }),
   )
+  /** The picture of the source on the screen came: of the quality of its
+   * label, unless the element says another. */
+  function showsQuality() {
+    if (!source) return
+    const label = heightOf(source)
+    const video = live()
+    learned.current.shown(
+      source,
+      video?.videoWidth
+        ? pictureHeight(video.videoWidth, video.videoHeight, label)
+        : label,
+    )
+    tellCopies()
+  }
   /** The file prepared beside would play another language than hers. */
   function refuseBeside(file?: string) {
     const loading = beside.current?.loading
@@ -4634,6 +4673,8 @@ function useSource(
     /** The quality she picked, and the most Ajustes lets her pick. */
     pickedQuality,
     ceiling: capOf(maxResolution),
+    /** What this play knows of its files (#4672). */
+    copies,
     stalledVideo,
     receiving: async () => (source ? engine.receiving(source) : 0),
     /** Whether the page waits for the server's converter to give the film of
@@ -4672,7 +4713,7 @@ function useSource(
         checkpoint.stay()
         trace.note({ step: 'from_tv', reason: 'no_picture' })
         if (source?.fileId) {
-          failedFiles.current.add(source.fileId)
+          failFile(source.fileId)
           unplayableHere.current.add(source.fileId)
         }
         fail({
@@ -4684,6 +4725,7 @@ function useSource(
         return false
       }
       pictured.current = source?.url ?? ''
+      showsQuality()
       replaying.current = false
       asksAnew.current = false
       if (recoveringFrom.current)

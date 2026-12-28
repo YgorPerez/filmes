@@ -573,6 +573,7 @@ export class Viewing {
       if (signal.aborted) return
       if (reason) {
         this._files!.trouble('source', { reason })
+        this._tried.failed(file.detail)
         return
       }
       prepared = true

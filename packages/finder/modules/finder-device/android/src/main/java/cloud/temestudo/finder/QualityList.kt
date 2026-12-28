@@ -6,6 +6,10 @@ import org.json.JSONArray
 // The lines of Qualidade (#3653, spec #3644): Automática, then each quality the title has here. The port of
 // packages/finder/quality-list.ts and kept-quality.ts; QualityListTest reads the web's examples, quality-list-golden.json.
 
+/** What this play knows of a quality (#4672): its picture came, the debrid still prepares every copy of it that is left,
+ * or only its sources say that they have it. The port of packages/finder/quality-proof.ts. */
+internal enum class QualityProof(val words: String) { PLAYED("já tocou"), PREPARING("preparando"), ANNOUNCED("a confirmar") }
+
 internal data class QualityLine(
     /** The height it asks for; none is Automática. */
     val quality: Int? = null,
@@ -14,8 +18,13 @@ internal data class QualityLine(
     /** Of the source it would open. */
     val size: String? = null,
     /** `só em inglês`, or what Automática plays now. */
-    val note: String? = null
-)
+    val note: String? = null,
+    /** None of Automática, nor while the title opens. */
+    val proof: QualityProof? = null
+) {
+    /** What its row says under the name, besides the [size]. */
+    fun said(): String? = listOfNotNull(note, proof?.words).joinToString(" · ").ifEmpty { null }
+}
 
 /**
  * What a play asks for: the quality [picked] for the title, none being Automática, and the audio [languages], where
@@ -41,14 +50,19 @@ internal fun openingQualities(ceiling: Int): List<QualityLine> = listOf(QualityL
     listOf(2160, 1080, 720).filter { it <= ceiling }.map { QualityLine(it, resolutionLabel(it)) }
 
 /** The qualities of [details] that play here, up to the [ceiling] of Ajustes. [playing] is the source on screen, by its
- * number, and [blocked] are those that do not play. */
+ * number, [blocked] are those that do not play and [preparing] those the debrid still prepares. [shown] are the heights
+ * whose picture this play showed. */
 internal fun qualityLines(
-    details: List<SourceDetail>, playing: Int?, blocked: Set<Int>, ceiling: Int, asked: AskedQuality
+    details: List<SourceDetail>, playing: Int?, blocked: Set<Int>, ceiling: Int, asked: AskedQuality,
+    preparing: Set<Int> = emptySet(), shown: Set<Int> = emptySet()
 ): List<QualityLine> {
     val opens = mutableMapOf<Int, SourceDetail>()
+    // One that may open now keeps its quality from being only prepared.
+    val ready = mutableSetOf<Int>()
     for (detail in details.sortedBy { it.next }) {
         val height = detail.resolution ?: continue
         if (height > ceiling || ((detail.unplayable || detail.next in blocked) && detail.next != playing)) continue
+        if (detail.next !in preparing) ready += height
         val best = opens[height]
         if (best == null || asked.distance(detail) < asked.distance(best)) opens[height] = detail
     }
@@ -58,7 +72,12 @@ internal fun qualityLines(
     return listOf(automatic) + opens.entries.sortedByDescending { it.key }.map { (height, detail) ->
         val other = detail.audio.firstOrNull(::namesLanguage)
         QualityLine(height, resolutionLabel(height), detail.size?.let(::sizeLabel),
-            other?.takeIf { asked.distance(detail) == 2 }?.let { "só em " + languageInWords(it) })
+            other?.takeIf { asked.distance(detail) == 2 }?.let { "só em " + languageInWords(it) },
+            when (height) {
+                in shown -> QualityProof.PLAYED
+                in ready -> QualityProof.ANNOUNCED
+                else -> QualityProof.PREPARING
+            })
     }
 }
 
