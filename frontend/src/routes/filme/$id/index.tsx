@@ -91,23 +91,33 @@ function FilmNotFound() {
 
 const FilmCinema = lazy(() => import('#/ui/film-cinema'))
 
+function useFilmListings(film: string | undefined) {
+  const listings = useQuery({
+    queryKey: ['film-cinema-matches'],
+    queryFn: () => readFilmCinemaMatches().catch(readFailed),
+    enabled: film !== undefined,
+    staleTime: 60_000,
+    retry: false,
+  })
+  return {
+    listed: film !== undefined && listings.isEnabled && !!listings.data?.[film],
+    loading: listings.isEnabled && listings.isPending,
+  }
+}
+
 function FilmRoute() {
   const { page, view, alert, origin } = Route.useLoaderData()
   const { feito, erro, ate } = Route.useSearch()
   const { owner, path, signIn } = useFrame()
-  const listings = useQuery({
-    queryKey: ['film-cinema-matches'],
-    queryFn: () => readFilmCinemaMatches().catch(readFailed),
-    enabled: !owner?.borrowed && page?.kind === 'film',
-    staleTime: 60_000,
-    retry: false,
-  })
+  const listings = useFilmListings(
+    !owner?.borrowed && page?.kind === 'film' ? page.id : undefined,
+  )
   return (
     <OpenShell owner={owner} path={path} alert={alert} signIn={signIn}>
       <FilmScreen
         page={page}
         cinema={
-          page && listings.isEnabled && listings.data?.[page.id] ? (
+          page && listings.listed ? (
             owner ? (
               <Suspense fallback={<p role="status">Carregando horários…</p>}>
                 <FilmCinema owner={owner.person} film={page.id} />
@@ -117,7 +127,7 @@ function FilmRoute() {
             )
           ) : undefined
         }
-        loadingShowtimes={listings.isEnabled && listings.isPending}
+        loadingShowtimes={listings.loading}
         view={view}
         notice={feito}
         refusal={erro}

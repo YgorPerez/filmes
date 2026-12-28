@@ -519,6 +519,10 @@ type GalleryPageOptions = {
   app?: boolean
 }
 
+function galleryWarnings(warnings: readonly string[] = [], programme?: string) {
+  return programme ? [...warnings, programme] : warnings
+}
+
 async function readGalleryPage(
   engine: Engine,
   person: string | null,
@@ -545,10 +549,7 @@ async function readGalleryPage(
   const options = galleryValueOf(await engine.run(browseOptions, owner))
   const page = await (reading ?? (options && read(knownMoods(search, options))))
   if (options === null || page === null) return null
-  const warnings = [
-    ...(page.warnings ?? []),
-    ...(programme?.warning ? [programme.warning] : []),
-  ]
+  const warnings = galleryWarnings(page.warnings, programme?.warning)
   return { page, options, warnings }
 }
 

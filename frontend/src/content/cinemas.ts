@@ -19,7 +19,7 @@ export const readCinemaSchedules = createServerFn({ method: 'GET' })
     return { schedules, titles: Object.fromEntries(groups) }
   })
 
-export const refreshSeats = createServerFn({ method: 'POST' })
+const refreshSeats = createServerFn({ method: 'POST' })
   .middleware([ownerMiddleware])
   .validator((request: SeatRequest): SeatRequest => {
     const { ids, purchase } = request ?? {}
