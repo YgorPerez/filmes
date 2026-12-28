@@ -86,7 +86,7 @@ export const NewList: Story = {
     await userEvent.click(
       dialog.getByRole('button', { name: 'Pôr numa nova Lista' }),
     )
-    const title = dialog.getByRole('textbox', { name: 'Título' })
+    const title = await dialog.findByRole('textbox', { name: 'Título' })
     await expect(title).toHaveFocus()
     await userEvent.type(title, 'Portos{Enter}')
     await expect(
