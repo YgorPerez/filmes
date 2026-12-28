@@ -894,12 +894,13 @@ export const IMPORT_SOURCES = [
 
 export type ImportSource = (typeof IMPORT_SOURCES)[number]
 
-/** A row to open that the Guia does not offer: the lists of the anime sites
- * (#4196). */
-export type OpenedSource = ImportSource | 'anime'
+/** What the Guia does not offer: the row of the anime sites (#4196), and the
+ * page that waits for MyAnimeList's file (#5146). */
+const ANIME_SOURCES = ['anime', 'myanimelist'] as const
+export type OpenedSource = ImportSource | (typeof ANIME_SOURCES)[number]
 
 const isOpenedSource = (value: unknown): value is OpenedSource =>
-  value === 'anime' || (IMPORT_SOURCES as readonly unknown[]).includes(value)
+  [...ANIME_SOURCES, ...IMPORT_SOURCES].some((source) => source === value)
 
 /** The import page of `path` with the row of `source` open. */
 export const sourcePath = (path: string, source: OpenedSource) =>

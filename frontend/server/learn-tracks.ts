@@ -4,7 +4,7 @@
 import { knownTracks, recordTracks, type FileTracks } from './file-tracks'
 import { matroskaTracks } from './matroska-tracks'
 import { AnswerError, outsideFailed } from './outside-failure'
-import { HEADER_REQUEST, headerBytes } from './public-fetch'
+import { fetchPublic, HEADER_REQUEST, headerBytes } from './public-fetch'
 import { clientOf, type DebridAccess } from './debrid-clients'
 
 /** For each of the two readings. */
@@ -14,10 +14,12 @@ async function headerTracks(
   url: string,
   signal: AbortSignal,
 ): Promise<FileTracks | undefined> {
-  const reply = await fetch(url, {
+  // A debrid link sometimes leads to another host (#5044).
+  const { reply } = await fetchPublic(url, {
+    method: 'GET',
     signal,
-    redirect: 'error',
     headers: HEADER_REQUEST,
+    ours: true,
   })
   const start = await headerBytes(reply)
   if (!start) throw new AnswerError(reply.status)

@@ -38,7 +38,8 @@ import {
 // - The save date of an entry moves with anything in it. It dates a state and a score, and is no proof that they changed.
 // - It says which titles are adult. Those stop here: nobody after this file hears of them.
 
-const API = 'https://kitsu.app/api/edge'
+// Not `kitsu.app`, which challenges the writes of a server (#5145).
+const API = 'https://kitsu.io/api/edge'
 const JSON_API = 'application/vnd.api+json'
 
 const KITSU_NUMBERS = [
