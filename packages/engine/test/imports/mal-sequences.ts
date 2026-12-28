@@ -4,6 +4,9 @@
 import { onTestFinished, vi } from 'vite-plus/test'
 import {
   forgetService,
+  importAnimeFile,
+  personEdit,
+  personRatingOf,
   syncServices,
   type ServiceChange,
 } from '../../src/index.ts'
@@ -60,7 +63,15 @@ export async function played(anime: ReturnType<typeof useAnime>, seed: number) {
   const rated = new Set<number>()
   /** The ones she added there with no file since: nothing may touch them. */
   const unknown = new Set<number>()
-  let fileAt = 0
+  /** The ones she said are not there. */
+  const said = new Set<number>()
+  /** Her last export. */
+  let last = new Map<number, MalThere>()
+  /** What the Finder wrote and an older file takes back: it may be hers from
+   * there on, and an undo may leave it. */
+  const either = new Map<number, Partial<MalThere>>()
+  const isHers = (id: number, field: keyof MalThere, is: MalThere) =>
+    is[field] === hers.get(id)?.[field] || is[field] === either.get(id)?.[field]
   const done: string[] = []
   const fail = (...what: unknown[]) => {
     throw new Error(JSON.stringify([seed, done, what]))
@@ -70,12 +81,46 @@ export async function played(anime: ReturnType<typeof useAnime>, seed: number) {
     const { undo, sends } = await s.summary()
     return { undo, sends: sends! }
   }
-  const check = (when: string) => {
+  /** Pausado or Larguei, as the Finder shows it. */
+  const halted = () => {
+    const path = `show-states/${person}.json`
+    const { docs } = s.fixture
+    if (!docs.list('show-states').includes(path)) return null
+    const marks = JSON.parse(docs.read(path)) as {
+      show: string
+      state: 'paused' | 'left'
+    }[]
+    const mark = marks.find(({ show }) => show === NARUTO)
+    return mark
+      ? ({ paused: 'on_hold', left: 'dropped' } as const)[mark.state]
+      : null
+  }
+  /** Of what went since the last time. An undo has its own rule. */
+  const checkSent = async (when: string) => {
+    for (const id of site.created.splice(0))
+      if (!said.delete(id)) fail(when, id, 'created without her word')
+    const state = halted()
+    for (const one of s.sent()) {
+      const id = Number(one.split(' ')[0])
+      const form = new URLSearchParams(one.split(' ')[1])
+      const film = id === FILM ? SPIRITED : id === SHOW ? NARUTO : null
+      if (form.get('score') === '0' && film) {
+        const shown = await s.run(personRatingOf({ person, film }))
+        if (shown) fail(when, id, 'took out a Nota the Finder shows', shown)
+      }
+      const status = form.get('status')
+      if (id === SHOW && state && status && status !== state)
+        if (status !== hers.get(id)?.status)
+          fail(when, id, 'a state of nobody', status, state)
+    }
+  }
+  const check = async (when: string) => {
+    await checkSent(when)
     for (const [id, own] of hers) {
       const is = site.list.get(id)
       if (!is) return fail(when, id, 'gone', own)
       if (is.progress < own.progress) fail(when, id, 'lower', is, own)
-      if (!rated.has(id) && is.score !== own.score)
+      if (!rated.has(id) && !isHers(id, 'score', is))
         fail(when, id, 'score', is, own)
       if (unknown.has(id) && JSON.stringify(is) !== JSON.stringify(own))
         fail(when, id, 'was not known', is, own)
@@ -84,23 +129,24 @@ export async function played(anime: ReturnType<typeof useAnime>, seed: number) {
   /** Syncs until nothing more goes. */
   const settle = async () => {
     for (let i = 0; i < 2; i++) await s.sync()
-    check('settled')
-    s.sent()
+    await check('settled')
     await s.sync()
     if (site.sent.length > 0) fail('back and forth', s.sent())
   }
+  const bring = () =>
+    s.file(
+      row(1772, 'plan_to_watch'),
+      ...[...last].map(([id, { status, progress, score }]) =>
+        row(id, status, progress, score),
+      ),
+    )
   /** She does something there and brings the file of it. */
   const inFile = async (change: () => void) => {
     await settle()
     change()
     unknown.clear()
-    fileAt = Date.now()
-    await s.file(
-      row(1772, 'plan_to_watch'),
-      ...[...site.list].map(([id, { status, progress, score }]) =>
-        row(id, status, progress, score),
-      ),
-    )
+    last = new Map(site.list)
+    await bring()
   }
   const onMal = (id: number, change: Partial<MalThere>) => {
     const is = site.list.get(id)
@@ -117,13 +163,17 @@ export async function played(anime: ReturnType<typeof useAnime>, seed: number) {
     )
       return
     site.list.set(id, next)
-    if (change.score !== undefined) rated.delete(id)
+    const maybe = either.get(id)
+    for (const field of FIELDS)
+      if (next[field] !== is?.[field]) delete maybe?.[field]
+    const scored = change.score !== undefined && next.score !== is?.score
+    if (scored) rated.delete(id)
     // What the Finder created and she then changed is hers, all of it.
     if (!own) hers.set(id, { ...next })
     else {
       const moved = next.progress !== is?.progress
       hers.set(id, {
-        score: change.score ?? own.score,
+        score: scored ? next.score : own.score,
         progress: moved ? next.progress : own.progress,
         status: moved || next.status !== is?.status ? next.status : own.status,
       })
@@ -153,6 +203,17 @@ export async function played(anime: ReturnType<typeof useAnime>, seed: number) {
     'rates the show': () => {
       rated.add(SHOW)
       return s.rate(NARUTO, one([3, 5, 7, 8]))
+    },
+    'removes a Nota': async () => {
+      const [id, film] = one([
+        [FILM, SPIRITED],
+        [SHOW, NARUTO],
+      ] as const)
+      const { exitCode } = await s.engine.run(
+        personEdit({ person, kind: 'seen', id: film, rating: null }),
+      )
+      // With none of her own, there is nothing to take out.
+      if (exitCode === 0) rated.add(id)
     },
     'pauses the show': () => s.state(NARUTO, one(['paused', 'left'])),
     'goes on with the show': () => s.state(NARUTO, null),
@@ -189,6 +250,41 @@ export async function played(anime: ReturnType<typeof useAnime>, seed: number) {
           status: 'watching',
         })
       }),
+    'file: went back': () =>
+      inFile(() => {
+        const { there } = one(PARTS)
+        const at = site.list.get(there)?.progress ?? 0
+        if (at > 1) onMal(there, { progress: at - one([1, at - 1]) })
+      }),
+    'file: an older one': async () => {
+      await settle()
+      // One with what the Finder wrote and changed since, or took out, says it
+      // was she: nobody can tell.
+      for (const [id, was] of last) {
+        const [is, own] = [site.list.get(id), hers.get(id)]
+        for (const field of FIELDS)
+          if (was[field] !== is?.[field] && was[field] !== own?.[field]) return
+      }
+      for (const id of last.keys()) either.set(id, { ...site.list.get(id) })
+      await bring()
+      // One the Finder created and the file does not have may be hers.
+      for (const [id, is] of site.list)
+        if (!last.has(id) && !hers.has(id)) {
+          hers.set(id, { ...is })
+          unknown.add(id)
+        }
+    },
+    'file: manga': async () => {
+      const before = s.record()
+      const load = importAnimeFile({
+        person,
+        content: Buffer.from('<myanimelist><manga/></myanimelist>'),
+      })
+      const { exitCode } = await s.engine.run(load)
+      if (exitCode === 0) fail('took a manga list')
+      if (JSON.stringify(before) !== JSON.stringify(s.record()))
+        fail('a manga list changed the record')
+    },
     'file: scored': () =>
       inFile(() =>
         onMal(one([SHOW, THIRD[1], FILM]), { score: one([2, 6, 10]) }),
@@ -204,23 +300,22 @@ export async function played(anime: ReturnType<typeof useAnime>, seed: number) {
         const id = one([SHOW, THIRD[1], FILM])
         site.list.delete(id)
         hers.delete(id)
+        said.delete(id)
         rated.add(id)
       }),
     'there: adds one': () => {
       const id = one([SHOW, THIRD[1], FILM])
-      if (site.list.has(id) || Date.now() - fileAt < 25 * HOUR) return
+      if (site.list.has(id) || said.has(id)) return
       onMal(id, { progress: 1, score: 7, status: 'on_hold' })
       unknown.add(id)
     },
     answers: async () => {
       const { asks } = (await summary()).sends
       // She answers of what she knows not to be there.
-      const free = asks.filter(({ id }) => !site.list.has(id))
-      if (free.length > 0)
-        await s.answer(
-          one([true, true, false]),
-          free.map(({ id }) => id),
-        )
+      const free = asks.map(({ id }) => id).filter((id) => !site.list.has(id))
+      const create = one([true, true, true, false])
+      if (free.length > 0) await s.answer(create, free)
+      if (create) for (const id of free) said.add(id)
     },
     undoes: async () => {
       await settle()
@@ -231,14 +326,15 @@ export async function played(anime: ReturnType<typeof useAnime>, seed: number) {
       site.troubles.length = 0
       await s.sync()
       if ((await summary()).undo?.running) fail('undo does not end')
-      const left = Object.fromEntries(site.list)
-      const own = Object.fromEntries(hers)
-      for (const id of new Set([...hers.keys(), ...site.list.keys()]))
-        if (
-          JSON.stringify(sorted(left[id])) !== JSON.stringify(sorted(own[id]))
-        )
-          fail('undo', id, left[id], own[id])
+      for (const id of new Set([...hers.keys(), ...site.list.keys()])) {
+        const [is, own] = [site.list.get(id), hers.get(id)]
+        if (!is || !own || !FIELDS.every((field) => isHers(id, field, is)))
+          fail('undo', id, is, own)
+        hers.set(id, { ...is! })
+      }
+      either.clear()
       rated.clear()
+      said.clear()
       s.sent()
       await s.sync()
       if (site.sent.length > 0) fail('sent after an undo', s.sent())
@@ -254,12 +350,15 @@ export async function played(anime: ReturnType<typeof useAnime>, seed: number) {
     await steps[name]!()
     vi.setSystemTime(Date.now() + one([2, 2, 5, 30]) * HOUR)
     if (random() < 0.5) continue
-    const how = one(['', '', 'lost', 'offline', 'down', 'twice'])
+    const how = one(['', '', 'lost', 'offline', 'down', 'twice', 'refused'])
     done.push(`sync ${how}`)
     if (how === 'lost') site.troubles.push('lost', 'offline', 'offline')
     if (how === 'offline') site.troubles.push('offline')
     if (how === 'down')
       site.troubles.push(new Response('', { status: one([429, 500, 403]) }))
+    // It takes no entry of any of them for a while.
+    if (how === 'refused')
+      for (const id of [SHOW, THIRD[1], FILM]) site.unknown.add(id)
     if (how === 'twice')
       await Promise.all([
         s.run(syncServices({ person, asked: true })),
@@ -267,7 +366,8 @@ export async function played(anime: ReturnType<typeof useAnime>, seed: number) {
       ])
     else await s.sync()
     site.troubles.length = 0
-    check('sync')
+    site.unknown.clear()
+    await check('sync')
     vi.setSystemTime(Date.now() + 2 * HOUR)
   }
   await settle()
@@ -277,5 +377,6 @@ export async function played(anime: ReturnType<typeof useAnime>, seed: number) {
   return done
 }
 
+const FIELDS = ['status', 'progress', 'score'] as const
 const sorted = (of: MalThere | undefined) =>
   of && [of.status, of.progress, of.score]

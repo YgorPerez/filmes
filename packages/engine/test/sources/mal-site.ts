@@ -27,6 +27,8 @@ export class MalSite {
   readonly list = new Map<number, MalThere>()
   /** Each write that got there, in order. */
   readonly sent: string[] = []
+  /** The entries a write created. */
+  readonly created: number[] = []
   /** Any other request. */
   readonly forbidden: string[] = []
   readonly troubles: Trouble[] = []
@@ -88,6 +90,7 @@ export class MalSite {
       score: score === null ? (is?.score ?? 0) : Number(score),
       progress: progress === null ? (is?.progress ?? 0) : Number(progress),
     }
+    if (!is) this.created.push(id)
     this.list.set(id, next)
     if (trouble === 'lost') throw cut()
     return this.entry(JSON.stringify({ ...next, comments: 'hers' }))
