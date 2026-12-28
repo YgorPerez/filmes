@@ -15,6 +15,9 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.exoplayer.source.LoadEventInfo
+import androidx.media3.exoplayer.source.MediaLoadData
 import androidx.media3.ui.PlayerView
 import java.io.File
 import java.time.Duration
@@ -67,10 +70,21 @@ class SecondPictureTest {
     private val late = java.util.concurrent.ConcurrentHashMap<String, CountDownLatch>()
     /** The paths of the files that are not the usual one. */
     private val others = java.util.concurrent.ConcurrentHashMap<String, ByteArray>()
+    /** Each request the host got: its path, and the bytes it asked for. */
+    private val seen = java.util.concurrent.ConcurrentLinkedQueue<Pair<String?, String?>>()
+    /** Those of the player: the thumbnails of the title in play read their own blocks. */
+    private fun requests(path: String) = seen.filter { it.first == path }.map { it.second } - "bytes=0-131071"
+    /** How many times [player] began to read its file, from the host or from what the device keeps of it. */
+    private fun readings(player: Player) = intArrayOf(0).also {
+        (player as ExoPlayer).addAnalyticsListener(object : AnalyticsListener {
+            override fun onLoadStarted(time: AnalyticsListener.EventTime, load: LoadEventInfo, media: MediaLoadData) { it[0]++ }
+        })
+    }
     /** The files' host, on this machine: it gives the film from the byte it is asked for. */
     private val host = MockWebServer().apply {
         dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
+                seen += request.path to request.getHeader("Range")
                 if (request.path in silent) return MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE)
                 late[request.path]?.await()
                 val file = others[request.path] ?: file
@@ -95,8 +109,8 @@ class SecondPictureTest {
     private fun ViewingActivity.quality() =
         screen().allViews.filterIsInstance<Button>().first { it.contentDescription?.startsWith("Qualidade: ") == true }
 
-    /** Until [what], giving each player a surface as a screen would. */
-    private fun ViewingActivity.until(step: String, what: () -> Boolean) {
+    /** Until [what], in steps of [ms] of the test's clock, giving each player a surface as a screen would. */
+    private fun ViewingActivity.until(step: String, ms: Long = 10, what: () -> Boolean) {
         val given = mutableSetOf<Player>()
         val end = System.currentTimeMillis() + 10_000
         while (!what()) {
@@ -104,7 +118,7 @@ class SecondPictureTest {
             pictures().mapNotNull { it.player }.filter(given::add).forEach {
                 it.setVideoSurface(Surface(SurfaceTexture(0)).also(surfaces::add))
             }
-            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10))
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
             Thread.sleep(5)
         }
     }
@@ -391,6 +405,123 @@ class SecondPictureTest {
 
     @Test fun onTheTvAFilmThatBreaksGoesOnFromItsPlaceInTheFileBeside() = goesOnFromWhereTheFilmBroke(tv = true)
     @Test fun onThePhoneAFilmThatBreaksGoesOnFromItsPlaceInTheFileBeside() = goesOnFromWhereTheFilmBroke(tv = false)
+
+    /** The decoder of [player] breaks, and [then] once it did. */
+    private fun ViewingActivity.breaks(player: Player, then: () -> Unit = {}) {
+        var broke = false
+        player.addListener(object : Player.Listener {
+            override fun onPlayerError(error: PlaybackException) {
+                broke = true
+                then()
+            }
+        })
+        (player as ExoPlayer).createMessage { _, _ ->
+            throw ExoPlaybackException.createForUnexpected(RuntimeException("The decoder broke"), PlaybackException.ERROR_CODE_DECODING_FAILED)
+        }.send()
+        until("the decoder broke", ms = 1) { broke }
+    }
+
+    /** She picked 480p as the film goes on, and that file shows its picture beside it, ahead of the film. */
+    private fun waitsAhead(tv: Boolean): Triple<PickOverTheFilmTest.Searching, PlayerView, PlayerView> {
+        val viewing = watching(tv)
+        val film = viewing.pictures().single()
+        film.player!!.playWhenReady = true
+        viewing.picks("480p")
+        viewing.answer(source(2))
+        idle()
+        val next = viewing.pictures().single { it !== film }
+        var pictured = false
+        next.player!!.addListener(object : Player.Listener { override fun onRenderedFirstFrame() { pictured = true } })
+        // The file is read by the real clock, and the film goes on by the test's.
+        viewing.until("the picture beside the film", ms = 1) { pictured && next.player!!.playbackState == Player.STATE_READY }
+        assertTrue("${next.player!!.currentPosition}", next.player!!.currentPosition > film.player!!.currentPosition + 200)
+        return Triple(viewing, film, next)
+    }
+
+    private fun ViewingActivity.noRoom() = trace.steps().let { steps -> List(steps.length(), steps::getJSONObject) }
+        .filter { it.getString("step") == "pick" && it.getString("reason") == "no_room" }.map { it.optString("origin") }
+
+    /** #4967: the film goes on, and the change ends with one decoder from what the file already held (#5004). */
+    private fun endsWithOneDecoder(tv: Boolean) {
+        val (viewing, film, next) = waitsAhead(tv)
+        val asked = requests("/2.mkv")
+        val again = readings(next.player!!)
+        viewing.breaks(next.player!!) { assertNotNull("The film goes on", film.player) }
+        var before = 0L
+        viewing.until("the file takes over") {
+            film.player?.let { before = it.currentPosition }
+            next.layoutParams.width == ViewGroup.LayoutParams.MATCH_PARENT && next.player?.playbackState == Player.STATE_READY
+        }
+        assertEquals("From the film's place", before.toDouble(), next.player!!.currentPosition.toDouble(), 400.0)
+        assertEquals("It is not read again", asked, requests("/2.mkv"))
+        assertEquals("Nor from the device", 0, again[0])
+        viewing.until("the film's view goes") { viewing.pictures() == listOf(next) }
+        assertEquals(listOf("media_decoding_failed"), viewing.noRoom())
+        assertEquals("Nothing is blamed", emptyList<JSONObject>(), viewing.sent)
+        surfaces.forEach(Surface::release)
+    }
+
+    @Test fun onTheTvAChangeWhoseSecondDecoderBreaksEndsWithOne() = endsWithOneDecoder(tv = true)
+    @Test fun onThePhoneAChangeWhoseSecondDecoderBreaksEndsWithOne() = endsWithOneDecoder(tv = false)
+
+    /** The film's decoder breaks as the file waits ahead of it: that one goes back to the film's place, in what it holds. */
+    @Test fun aFilmWhoseDecoderBreaksGoesOnInTheFileBesideWithNothingReadAgain() {
+        val (viewing, film, next) = waitsAhead(tv = true)
+        val asked = requests("/2.mkv")
+        val again = readings(next.player!!)
+        val player = film.player!!
+        viewing.breaks(player)
+        viewing.until("the film is gone") { film.player == null }
+        val place = player.currentPosition
+        viewing.until("the file takes over") {
+            next.layoutParams.width == ViewGroup.LayoutParams.MATCH_PARENT && next.player?.playbackState == Player.STATE_READY
+        }
+        assertEquals(place.toDouble(), next.player!!.currentPosition.toDouble(), 400.0)
+        assertEquals("It is not read again", asked, requests("/2.mkv"))
+        assertEquals("Nor from the device", 0, again[0])
+        assertEquals(listOf("media_decoding_failed"), viewing.noRoom())
+        // The film's file did nothing wrong: she may go back to it by the link it has.
+        val before = viewing.asked.size
+        viewing.until("it is said") { "mudando" !in viewing.quality().contentDescription }
+        viewing.picks("1080p")
+        viewing.until("the film's file is back") { viewing.pictures().singleOrNull()?.player?.reads == host.url("/1.mkv").toString() }
+        assertEquals("The server is not asked for another", before, viewing.asked.size)
+        surfaces.forEach(Surface::release)
+    }
+
+    /** Both decoders break, one after the other: what the file holds is still there for the film's last point. */
+    @Test fun withBothDecodersBrokenTheFileGoesOnFromTheFilmsLastPoint() {
+        val (viewing, film, next) = waitsAhead(tv = true)
+        val asked = requests("/2.mkv")
+        val again = readings(next.player!!)
+        val player = film.player!!
+        // The film's right after it: nothing took over yet.
+        viewing.breaks(next.player!!) { viewing.breaks(player) }
+        viewing.until("the film is gone") { film.player == null }
+        val place = player.currentPosition
+        viewing.until("the file takes over") {
+            next.layoutParams.width == ViewGroup.LayoutParams.MATCH_PARENT && next.player?.playbackState == Player.STATE_READY
+        }
+        assertEquals(place.toDouble(), next.player!!.currentPosition.toDouble(), 400.0)
+        assertEquals("It is not read again", asked, requests("/2.mkv"))
+        assertEquals("Nor from the device", 0, again[0])
+        surfaces.forEach(Surface::release)
+    }
+
+    @Test fun anotherPickAfterTheSecondDecoderBrokeLetsTheFileGo() {
+        val (viewing, film, next) = waitsAhead(tv = true)
+        val held = next.player as ExoPlayer
+        viewing.breaks(held) {
+            // Beside a film that stands still, the file waits a moment before it takes over.
+            film.player!!.playWhenReady = false
+            viewing.picks("1080p")
+        }
+        viewing.until("its view goes") { viewing.pictures() == listOf(film) }
+        viewing.until("its player goes") { !held.playbackLooper.thread.isAlive }
+        assertNotNull(film.player)
+        assertEquals(host.url("/1.mkv").toString(), film.player!!.reads)
+        surfaces.forEach(Surface::release)
+    }
 
     @Test fun theTvTurnsToThePictureThatIsReady() = changes(tv = true)
     @Test fun thePhoneTurnsToThePictureThatIsReady() = changes(tv = false)

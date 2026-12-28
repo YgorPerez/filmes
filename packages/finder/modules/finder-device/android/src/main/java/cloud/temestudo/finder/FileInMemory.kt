@@ -40,6 +40,9 @@ import java.util.concurrent.atomic.AtomicInteger
  *
  * It is opened once. What it holds begins at a whole picture, and the player may take it at any place from there on: a
  * little past that picture, it decodes up to its place first, which the TV does many times faster than the film plays.
+ *
+ * One [kept] from a [FileBeside] whose decoder failed is not opened again (#5004): it waits in that player, which goes on
+ * with it once the film's decoder is gone, or takes over at the film's last point when it is the film that is gone.
  */
 internal class FileInMemory(
     private val playback: TitlePlayback, private val view: PlayerView, private val player: ExoPlayer, private val url: String,
@@ -50,6 +53,7 @@ internal class FileInMemory(
     limitMs: Long,
     /** The film's file is slow: this one takes over only if it keeps up (#4999). */
     private val slow: SlowTrial? = null,
+    val kept: FileBeside.Kept? = null,
     private val done: (Result<FileTrial.Ready>) -> Unit,
 ) : Trial {
     /** What is held, for the main thread to look at. */
@@ -58,15 +62,16 @@ internal class FileInMemory(
     private val main = Handler(Looper.getMainLooper())
     /** The film's playback thread: the file's reading is only touched there. */
     private val loader = Handler(player.playbackLooper)
-    private val file = checkNotNull(playback.file)
+    private val file = checkNotNull(if (kept != null) kept.backstage.file else playback.file)
     /** The two files stay within half of the app's memory. */
     private val most = maxOf(LEAST_BYTES, memoryAhead(view.context) / 2)
     private val share = Share(file.control.allocator)
+    private val bytes get() = if (kept != null) file.control.allocator.totalBytesAllocated else share.bytes
     @Volatile private var taken = false
-    private val ahead = (video ?: runCatching { VideoCache.factory(view.context, url) }.onFailure { playback.unread(it) }.getOrNull())
+    private val ahead = if (kept != null) null else (video ?: runCatching { VideoCache.factory(view.context, url) }.onFailure { playback.unread(it) }.getOrNull())
         ?.let { filmAhead(it, url, playback) }
     private val sources = titleSources(view.context, ahead).setLoadErrorHandlingPolicy(OnceIfRefused { !taken })
-    private val source = KeptSource(sources.createMediaSource(playback.itemOf(url, subtitles))) { loader.post(::given) }
+    private val source = kept?.source ?: KeptSource(sources.createMediaSource(playback.itemOf(url, subtitles)))
     private val meter = playback.arrivals.over(DefaultBandwidthMeter.getSingletonInstance(view.context)) { taken }
     private val capabilities = Array<RendererCapabilities>(player.rendererCount) { player.getRenderer(it).capabilities }
 
@@ -92,7 +97,7 @@ internal class FileInMemory(
 
     // On the main thread.
     @Volatile private var held: Held? = null
-    private var tracks = Tracks.EMPTY
+    private var tracks = kept?.tracks ?: Tracks.EMPTY
     private var over = false
     /** It held enough at least once: the file opens, wherever the film is. */
     private var ready = false
@@ -100,7 +105,7 @@ internal class FileInMemory(
     private var stillSince = 0L
     private val late: Runnable = object : Runnable {
         override fun run() {
-            val place = film()
+            val place = place()
             val begins = held?.from ?: -1
             // It is ready, and the film is on its way there.
             val left = if (ready && place?.moving == true) begins / 1000 - place.at else 0
@@ -111,29 +116,46 @@ internal class FileInMemory(
     private val look = object : Runnable {
         override fun run() {
             if (over) return
-            val place = film() ?: return lost()
+            val place = place() ?: return lost()
             held?.let { if (it.to - it.from >= READY_US) ready = true }
-            if (slow != null && !timed(slow)) return fail(SlowTrial.TooSlow())
+            if (slow != null && !timed(slow) && film() != null) return fail(SlowTrial.TooSlow())
             val now = SystemClock.elapsedRealtime()
             if (place.moving || place.at != still) {
                 still = if (place.moving) -1 else place.at
                 stillSince = now
             }
             // A film that only stops for a moment goes on to where this one waits.
-            val stands = !place.moving && now - stillSince >= STILL_MS
+            val stands = !place.moving && (now - stillSince >= STILL_MS || film() == null)
             if (place.moving || stands) loader.post { follow(place) }
             main.postDelayed(this, LOOK_MS)
         }
     }
 
     init {
-        file.control.beside = { share.bytes }
+        if (kept == null) file.control.beside = { share.bytes }
         loader.post {
             sentAt = SystemClock.elapsedRealtime()
-            source.prepareSource(caller, meter.transferListener, PlayerId.UNSET)
+            source.given = { loader.post(::given) }
+            if (kept == null) source.prepareSource(caller, meter.transferListener, PlayerId.UNSET) else goOn()
         }
         main.postDelayed(late, limitMs)
         main.post(look)
+    }
+
+    /** Where the film is, or where it broke, for a file that is not in its player. */
+    private fun place() = film() ?: kept?.let { FilmPlace(playback.positionMs, moving = false) }
+
+    /** What the player with the failed decoder held is there, and more is read after it. */
+    private fun goOn() {
+        val left = source.kept ?: return
+        period = left
+        left.more = { loader.post { if (!gone) read() } }
+        from = left.from
+        began = left.end()
+        // What came before says nothing of how long a file takes.
+        measured = true
+        if (left.cut) send(from)
+        read()
     }
 
     private fun timed(slow: SlowTrial): Boolean {
@@ -144,8 +166,9 @@ internal class FileInMemory(
     private fun opened() {
         if (gone || period != null || timeline.isEmpty) return
         val id = MediaSource.MediaPeriodId(timeline.getUidOfPeriod(0))
-        period = KeptPeriod(source.open(id, share)) { loader.post { if (!gone) read() } }.also {
-            source.keep(it)
+        period = KeptPeriod(source.open(id, share)).also {
+            it.more = { loader.post { if (!gone) read() } }
+            source.kept = it
             it.open(::prepared)
         }
     }
@@ -237,7 +260,7 @@ internal class FileInMemory(
     private fun send(to: Long) {
         val period = checkNotNull(period)
         // What it holds of another place may already have it.
-        val here = to > from && to < period.end()
+        val here = to > from && to < period.end() && !period.cut
         from = to
         slow?.sent()
         if (!here) {
@@ -253,7 +276,7 @@ internal class FileInMemory(
 
     private fun KeptPeriod.end() = bufferedPositionUs.let { if (it == C.TIME_END_OF_SOURCE) Long.MAX_VALUE else it }
 
-    private val full get() = share.bytes >= most
+    private val full get() = bytes >= most
 
     private fun read() {
         val period = period ?: return
@@ -326,20 +349,23 @@ internal class FileInMemory(
     private fun join() {
         if (over) return
         val held = held ?: return
-        val place = film() ?: return lost()
+        val place = place() ?: return lost()
         val at = place.at * 1000
         if (at < held.from || !enough(held.to - at + LOOK_MS * 2000, place.speed, held.full)) return
-        if (slow == null || slow.keeps == true) finish(this)
+        if (keepsUp) finish(this)
     }
+
+    /** With no film left, any that opens will do. */
+    private val keepsUp get() = slow == null || slow.keeps == true || film() == null
 
     /** [memory] goes on in the film's player, or with none the file opens again where the film is. */
     private fun finish(memory: FileInMemory?) {
         if (over) return
-        if (slow != null && slow.keeps != true) return fail(SlowTrial.TooSlow())
+        if (!keepsUp) return fail(SlowTrial.TooSlow())
         over = true
         stop()
         if (memory == null) release()
-        done(Result.success(FileTrial.Ready(tracks, null, memory?.let { FileBeside.Shown(view, player, memory = it) })))
+        done(Result.success(FileTrial.Ready(tracks, null, memory?.let { FileBeside.Shown(view, player, kept?.backstage, it) })))
     }
 
     private fun fail(error: Throwable) {
@@ -351,7 +377,9 @@ internal class FileInMemory(
     }
 
     /** The film's player goes, and what is held with it: the file gets ready in one of its own. */
-    fun lost() = fail(FileBeside.NoRoom())
+    fun lost() {
+        if (kept == null) fail(FileBeside.NoRoom())
+    }
 
     private fun stop() {
         main.removeCallbacks(late)
@@ -359,20 +387,23 @@ internal class FileInMemory(
     }
 
     private fun release() {
-        file.control.beside = null
+        if (kept == null) file.control.beside = null
         loader.post {
             if (gone) return@post
             gone = true
-            source.drop()
-            source.releaseSource(caller)
-            selector?.release()
+            if (kept == null) {
+                source.drop()
+                source.releaseSource(caller)
+                selector?.release()
+            }
         }
+        kept?.close()
     }
 
     override fun hurry(): Boolean {
         if (over) return false
         val held = held
-        val at = (film() ?: return false).at * 1000
+        val at = (place() ?: return false).at * 1000
         val here = held != null && at >= held.from && enough(held.to - at, 1f, held.full)
         if (!ready && !here) return false
         finish(this.takeIf { here })
@@ -391,13 +422,15 @@ internal class FileInMemory(
         release()
     }
 
-    /** The film's player goes on with this file, from where the title is. On the main thread. */
+    /** The player goes on with this file, from where the title is. On the main thread. */
     fun take() {
         taken = true
-        view.setKeepContentOnPlayerReset(true)
-        playback.turnTo(player, playback.choiceBeside(player, tracks, audioHint))
-        file.turnTo(sources, ahead)
-        playback.ahead = ahead
+        if (kept == null) {
+            view.setKeepContentOnPlayerReset(true)
+            playback.turnTo(player, playback.choiceBeside(player, tracks, audioHint))
+            file.turnTo(sources, ahead)
+            playback.ahead = ahead
+        }
         player.setMediaSource(source, playback.positionMs)
         player.playWhenReady = playback.playWhenReady
         if (player.playbackState == Player.STATE_IDLE) player.prepare()
@@ -407,7 +440,7 @@ internal class FileInMemory(
     private fun given() {
         if (gone) return
         gone = true
-        source.releaseSource(caller)
+        if (kept != null) source.leave() else source.releaseSource(caller)
         selector?.release()
     }
 
@@ -464,25 +497,56 @@ private class Share(private val all: Allocator) : Allocator by all {
     }
 }
 
-/** Gives the player that prepares it the period that was opened before. */
-private class KeptSource(source: MediaSource, private val given: () -> Unit) : WrappingMediaSource(source) {
-    private var kept: KeptPeriod? = null
+/**
+ * Gives the player that prepares it the period that was opened before. With a [backstage], the player opens it, and until
+ * that is live what it holds outlives the player's use of it (#5004). On the playback thread.
+ */
+internal class KeptSource(source: MediaSource, private val backstage: Backstage? = null) : WrappingMediaSource(source) {
+    var kept: KeptPeriod? = null
+    private var stays = false
+    private val caller = MediaSource.MediaSourceCaller { _, _ -> }
+    @Volatile private var opened: KeptPeriod? = null
+
+    /** How much of what is held, up to [end], comes before [at], both in ms. */
+    fun share(at: Long, end: Long): Double {
+        val from = (opened?.from ?: return .0) / 1000
+        return if (from < 0 || end <= from) .0 else ((at - from).toDouble() / (end - from)).coerceIn(.0, 1.0)
+    }
+    /** A player took it. */
+    var given: () -> Unit = {}
 
     fun open(id: MediaSource.MediaPeriodId, allocator: Allocator): MediaPeriod = super.createPeriod(id, allocator, 0)
 
-    fun keep(period: KeptPeriod) { kept = period }
+    /** It stays open without a player, until it is to [leave]. */
+    fun stay() {
+        stays = true
+        prepareSource(caller, null, PlayerId.UNSET)
+    }
+
+    fun leave() {
+        if (!stays) return
+        stays = false
+        drop()
+        releaseSource(caller)
+    }
+
+    /** No player has it, and there is something to go on from. */
+    val holds get() = kept != null
 
     override fun createPeriod(id: MediaSource.MediaPeriodId, allocator: Allocator, startPositionUs: Long): MediaPeriod =
         kept?.also {
             kept = null
             given()
-        } ?: super.createPeriod(id, allocator, startPositionUs)
+        } ?: super.createPeriod(id, allocator, startPositionUs).let { if (backstage == null) it else KeptPeriod(it, backstage).also { period -> opened = period } }
 
-    override fun releasePeriod(mediaPeriod: MediaPeriod) = super.releasePeriod((mediaPeriod as? KeptPeriod)?.real ?: mediaPeriod)
+    override fun releasePeriod(mediaPeriod: MediaPeriod) {
+        if (stays && mediaPeriod is KeptPeriod && mediaPeriod.isLeft()) kept = mediaPeriod
+        else super.releasePeriod((mediaPeriod as? KeptPeriod)?.real ?: mediaPeriod)
+    }
 
     /** Nobody took it. */
     fun drop() {
-        kept?.let(::releasePeriod)
+        kept?.let { super.releasePeriod(it.real) }
         kept = null
     }
 
@@ -492,28 +556,59 @@ private class KeptSource(source: MediaSource, private val given: () -> Unit) : W
     }
 }
 
-/** A file's period open before there is a player for it, which then takes what it holds. */
-private class KeptPeriod(val real: MediaPeriod, private val more: () -> Unit) : MediaPeriod by real {
+/**
+ * A file's period that holds what was read of it while no player has it: open before there is one, or left by a player
+ * whose decoder failed as it waited in the [backstage]. The next player takes what it holds.
+ */
+internal class KeptPeriod(val real: MediaPeriod, private val backstage: Backstage? = null) : MediaPeriod by real {
     private var player: MediaPeriod.Callback? = null
+    private var opened: () -> Unit = {}
+    /** More of it can be read, and no player is there to say so to. */
+    var more: () -> Unit = {}
     private var selections: Array<ExoTrackSelection?>? = null
     private var streams = emptyArray<SampleStream?>()
-    private var from = 0L
+    /** Where what is held begins, a whole picture's place, or -1 before its tracks were chosen. */
+    @Volatile var from = -1L
+        private set
+    /** What comes right after [from] is gone. */
+    var cut = false
+        private set
     private var prepared = false
+    /** No player has it. */
+    private var waits = false
+    /** A decoder took some of what is held. */
+    private var taken = false
+    private val behind get() = backstage?.live == false
 
-    fun open(opened: () -> Unit) = real.prepare(object : MediaPeriod.Callback {
+    private fun begin(at: Long) = real.prepare(object : MediaPeriod.Callback {
         override fun onPrepared(period: MediaPeriod) {
             prepared = true
-            opened()
+            player?.onPrepared(this@KeptPeriod) ?: opened()
         }
         override fun onContinueLoadingRequested(period: MediaPeriod) = player?.onContinueLoadingRequested(this@KeptPeriod) ?: more()
-    }, 0)
+    }, at)
+
+    fun open(opened: () -> Unit) {
+        this.opened = opened
+        begin(0)
+    }
 
     /** Holds the tracks of [chosen] from [at] on. */
     fun hold(chosen: Array<ExoTrackSelection?>, at: Long) {
+        waits = true
         streams = arrayOfNulls(chosen.size)
         selections = chosen
         from = at
         real.selectTracks(chosen, BooleanArray(chosen.size), streams, BooleanArray(chosen.size), at)
+    }
+
+    /** Its player lets go of it. Gives whether there is something to go on from. */
+    fun isLeft(): Boolean {
+        if (!behind || selections == null) return false
+        player = null
+        waits = true
+        taken = true
+        return true
     }
 
     fun maybeThrow() {
@@ -521,28 +616,65 @@ private class KeptPeriod(val real: MediaPeriod, private val more: () -> Unit) : 
         streams.forEach { it?.maybeThrowError() }
     }
 
+    /** Whether it may begin before [at]: a file with no index begins where it does. */
+    private fun jumps(at: Long) = real.getAdjustedSeekPositionUs(at, SeekParameters.EXACT) == at
+
+    private fun whole(at: Long) = real.getAdjustedSeekPositionUs(at, SeekParameters.PREVIOUS_SYNC).coerceAtMost(at)
+
     override fun seekToUs(positionUs: Long): Long {
-        from = positionUs
-        return real.seekToUs(positionUs)
+        if (!waits && (!behind || !jumps(positionUs))) return real.seekToUs(positionUs)
+        val start = if (waits) positionUs else whole(positionUs)
+        taken = false
+        // Inside what is held, no sound is there right at its beginning.
+        if (start == from && !cut && !waits) real.seekToUs(positionUs)
+        else {
+            from = start
+            cut = false
+            real.seekToUs(start)
+        }
+        return positionUs
+    }
+
+    override fun discardBuffer(positionUs: Long, toKeyframe: Boolean) {
+        if (waits || !behind || from < 0) return real.discardBuffer(positionUs, toKeyframe)
+        // The next decoder has to begin at that whole picture again.
+        if (backstage!!.keeps) return real.discardBuffer(from, true)
+        cut = true
+        real.discardBuffer(positionUs, toKeyframe)
     }
 
     override fun prepare(callback: MediaPeriod.Callback, positionUs: Long) {
         player = callback
-        callback.onPrepared(this)
+        if (prepared) callback.onPrepared(this) else begin(positionUs)
+    }
+
+    override fun selectTracks(selections: Array<ExoTrackSelection?>, mayRetainStreamFlags: BooleanArray, streams: Array<SampleStream?>,
+                              streamResetFlags: BooleanArray, positionUs: Long): Long = when {
+        waits -> takeOver(selections, streams, streamResetFlags, positionUs)
+        behind && jumps(positionUs) -> {
+            // What comes before its place is only decoded, and the sound there is held as well as the picture.
+            if (from < 0 || whole(positionUs) != from) from = whole(positionUs)
+            real.selectTracks(selections, mayRetainStreamFlags, streams, streamResetFlags, from)
+            this.selections = selections.copyOf()
+            this.streams = streams.copyOf()
+            positionUs
+        }
+        else -> real.selectTracks(selections, mayRetainStreamFlags, streams, streamResetFlags, positionUs)
     }
 
     /** The player's first choice takes the tracks already held, and any it changed meanwhile from what was read with them. */
-    override fun selectTracks(selections: Array<ExoTrackSelection?>, mayRetainStreamFlags: BooleanArray, streams: Array<SampleStream?>,
-                              streamResetFlags: BooleanArray, positionUs: Long): Long {
-        val held = this.selections ?: return real.selectTracks(selections, mayRetainStreamFlags, streams, streamResetFlags, positionUs)
+    private fun takeOver(selections: Array<ExoTrackSelection?>, streams: Array<SampleStream?>, streamResetFlags: BooleanArray, positionUs: Long): Long {
+        val held = checkNotNull(this.selections)
+        waits = false
         this.selections = null
         this.streams.copyInto(streams)
         real.selectTracks(selections, BooleanArray(streams.size) { same(selections[it], held[it]) }, streams, streamResetFlags, from)
         streams.indices.forEach { if (streams[it] != null) streamResetFlags[it] = true }
         this.streams = emptyArray()
         // From the last whole picture before its place, when that is not the one it begins from. Else what is read before
-        // its place is only decoded: a jump inside what is held would miss it, for the sound begins a little later.
-        if (real.getAdjustedSeekPositionUs(positionUs, SeekParameters.PREVIOUS_SYNC) > from) real.seekToUs(positionUs)
+        // its place is only decoded: a jump inside what is held would miss it, for the sound begins a little later. One that
+        // a decoder took some of has to jump all the same.
+        if (taken || real.getAdjustedSeekPositionUs(positionUs, SeekParameters.PREVIOUS_SYNC) > from) real.seekToUs(positionUs)
         return positionUs
     }
 
