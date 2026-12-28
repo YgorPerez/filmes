@@ -14,7 +14,7 @@ const SILENT_MS = 60_000
  * accounts that said nothing to the requests of the play before it, and until when. */
 export function listTime(silent = new Map<string, number>()) {
   const left = new Map<string, number>()
-  const ends = new Map<string, Set<() => void>>()
+  const reading = new Map<string, number>()
   return {
     /** What `work` reads, or undefined once the time is over. Its signal is aborted
      * then, and what it answers later is not heard. */
@@ -33,8 +33,9 @@ export function listTime(silent = new Map<string, number>()) {
         stop.abort()
         over.resolve(undefined)
       }
-      const reading = ends.get(account) ?? new Set()
-      ends.set(account, reading.add(end))
+      const count = (more: number) =>
+        reading.set(account, (reading.get(account) ?? 0) + more)
+      count(1)
       const began = Date.now()
       const timer = setTimeout(end, ms)
       try {
@@ -44,17 +45,13 @@ export function listTime(silent = new Map<string, number>()) {
         ])
       } finally {
         clearTimeout(timer)
-        reading.delete(end)
+        count(-1)
         const rest = ms - (Date.now() - began)
         left.set(account, Math.min(left.get(account) ?? LIST_MS, rest))
       }
     },
-    /** Ends the reading under way, whose file took its time. Whether there was one. */
-    cut(account: string) {
-      const reading = [...(ends.get(account) ?? [])]
-      for (const end of reading) end()
-      return reading.length > 0
-    },
+    /** Whether the list of the account is being read: it has its own time. */
+    reading: (account: string) => (reading.get(account) ?? 0) > 0,
   }
 }
 export type ListTime = ReturnType<typeof listTime>

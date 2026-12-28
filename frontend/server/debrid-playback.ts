@@ -525,35 +525,46 @@ const throughShares = <A>(
     answered = true
     return error
   }
-  return throughWays(ways, work, (one) => {
-    const { client, fetches } = one
-    tried.add(client)
-    // One that said what it holds only after the play began counts too.
-    const otherKey = () =>
-      opening
-        .waysOf(selected)
-        .now.some((way) => !way.fetches && !tried.has(way.client))
-    return opening.turn
-      .through(client.account, () =>
-        unlessStalled(
-          work,
-          {
-            ends: opening.ends,
-            client,
-            file: playbackFile(selected),
-            // What the service began to fetch is the one file it fetches (#3454). One
-            // whose account is still being listed ends as that, and not as slow.
-            givesWay: () =>
-              !opening.lists.cut(client.account) &&
-              !fetches &&
-              (otherKey() || givesWay(selected, rest(), opening, answered)),
-          },
-          (signal) => unlessRefused(client, selected, () => open(one, signal)),
-        ),
-      )
-      .catch((error: unknown) => {
-        throw afterLook(why(error, client), client, selected, opening)
-      })
+  const through = (some: Ways) =>
+    throughWays(some, work, (one) => {
+      const { client, fetches } = one
+      tried.add(client)
+      // One that said what it holds only after the play began counts too.
+      const otherKey = () =>
+        opening
+          .waysOf(selected)
+          .now.some((way) => !way.fetches && !tried.has(way.client))
+      return opening.turn
+        .through(client.account, () =>
+          unlessStalled(
+            work,
+            {
+              ends: opening.ends,
+              client,
+              file: playbackFile(selected),
+              // What the service began to fetch is the one file it fetches (#3454). The
+              // list of its account has its own time, however long the file took.
+              givesWay: () =>
+                !opening.lists.reading(client.account) &&
+                !fetches &&
+                (otherKey() || givesWay(selected, rest(), opening, answered)),
+            },
+            (signal) =>
+              unlessRefused(client, selected, () => open(one, signal)),
+          ),
+        )
+        .catch((error: unknown) => {
+          throw afterLook(why(error, client), client, selected, opening)
+        })
+    })
+  return through(ways).catch(async (error: unknown) => {
+    const others = isUnlisted(error) ? await ways.instead?.() : undefined
+    const now = others?.filter(({ client }) => !tried.has(client)) ?? []
+    if (!now.length) throw error
+    return through({ now, later: async () => [] }).catch((other: unknown) => {
+      // The file is passed over for the play once none of them brings it.
+      throw other instanceof KeyFailed || isPreparing(other) ? other : error
+    })
   })
 }
 type Rest = () => readonly Candidate[]
@@ -1320,8 +1331,8 @@ async function rankedCandidates(
     const compatible = allowed.filter((s) =>
       compatibleTorrent(s, media, options),
     )
-    const known = (file: Candidate) =>
-      debridWays(file, ranking, keys).map(({ client, held }) => ({
+    const known = (file: Candidate, some = keys) =>
+      debridWays(file, ranking, some).map(({ client, held }) => ({
         client,
         id: held?.get(file.hash),
         patient: clients.length === 1,
@@ -1357,6 +1368,10 @@ async function rankedCandidates(
         await others()
         // Only one that holds it: none is made to fetch what another refused.
         return known(file).filter(({ id }) => id !== undefined)
+      },
+      instead: async () => {
+        await others()
+        return keys.flatMap((key) => known(file, [key]))
       },
     })
     const playsNow = (file: Candidate) =>

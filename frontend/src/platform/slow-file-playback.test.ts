@@ -1834,6 +1834,119 @@ test.each(HOW)(
   },
 )
 
+const UNHEARD: [string, number, () => Response | undefined][] = [
+  ['says nothing', LIST, () => undefined],
+  ['fails', 0, () => rejected(503, 25)],
+  ['is no list', 0, () => Response.json({ odd: true })],
+]
+test.each(
+  UNHEARD.flatMap(([how, ms, answer]) =>
+    (
+      [
+        ['real-debrid', 'torbox'],
+        ['torbox', 'real-debrid'],
+      ] as DebridService[][]
+    ).flatMap((services) =>
+      HOW.map(([steps, body]) => ({ how, ms, answer, services, steps, body })),
+    ),
+  ),
+)(
+  'a list that $how passes over its key, and one with room downloads her file: $services, $steps',
+  async ({ services, ms, answer, body }) => {
+    const files = { a: { neverReady: true }, b: english }
+    const { box, rd, silent, left, device } = await unlisted(
+      useFixture(),
+      files,
+      () => {
+        if (ms) silent.add('torrents')
+        else rd.hooks.set('torrents', () => answer())
+      },
+      services,
+    )
+    box.hooks.clear()
+    const waited = services[0] === 'real-debrid' ? ms : 0
+    const play = { ...byItself, ...body }
+    for (const wait of [waited, 0, 0]) {
+      const look = await device(play)
+      expect(look).toMatchObject({ ms: wait })
+      expect(look.advance?.reason ?? look.error).toBe('preparing')
+      expect(look.advance?.fileId ?? look.fileId).toBe(idOf('a'))
+    }
+    expect(box.fetched).toEqual(['a'])
+    expect(left()).toEqual([])
+    box.prepares('a', 'ready')
+    expect(await device(play)).toMatchObject({ url: viaTorBox('a') })
+  },
+)
+
+test('once no key is left that can bring it, the file is passed over for the play', async () => {
+  const files = { a: { neverReady: true }, b: english }
+  const { box, device } = await unlisted(useFixture(), files, silently, [
+    'real-debrid',
+    'torbox',
+  ])
+  box.hooks.set('torrents/createtorrent', refusedBy(400, 'DOWNLOAD_TOO_LARGE'))
+  expect(await device(byItself)).toMatchObject({ ms: LIST, url: urlOf('b') })
+  box.hooks.clear()
+  expect(await device(byItself)).toMatchObject({ ms: 0, url: urlOf('b') })
+  expect(box.fetched).toEqual([])
+})
+
+test('the list has its 7.5 s after a file that took 3 s', async () => {
+  const files = { d: held, a: { quality: '720p' }, b: english }
+  const { rd, slow, left, device } = await unlisted(
+    useFixture(),
+    files,
+    silently,
+  )
+  slow.set('link d', 3000)
+  rd.hooks.set('unrestrict/link', () => {
+    rd.hooks.delete('unrestrict/link')
+    return rejected(451, 35)
+  })
+  expect(await device(byItself)).toMatchObject({
+    ms: 3000 + LIST,
+    url: urlOf('b'),
+  })
+  expect(left()).toEqual([])
+})
+
+test.each([
+  // What is left of the request is more than that, and then less.
+  { spent: 3000, ms: 3000 + LIST },
+  { spent: 9000, ms: ALL },
+])(
+  'the list has its 7.5 s, or what is left of the request after $spent ms',
+  async ({ spent, ms }) => {
+    for (const [, body] of HOW) {
+      made++
+      const { slow, left, device } = await unlisted(
+        useFixture(),
+        { a: {}, b: english },
+        (at) => {
+          at.slow.clear()
+          silently(at)
+        },
+      )
+      slow.set('torrents', spent)
+      const play = { ...byItself, ...body }
+      const first = await device(play)
+      expect(first.ms).toBe(ms)
+      expect(
+        first.failures ?? { [first.advance!.fileId]: 'file_stalled' },
+      ).toEqual({
+        [idOf('a')]: 'file_stalled',
+      })
+      // In steps the next request has it when the time of this one is over.
+      const last = first.url
+        ? first
+        : await device({ ...play, failedFiles: [idOf('a')] })
+      expect(last).toMatchObject({ url: urlOf('b') })
+      expect(left()).toEqual([])
+    }
+  },
+)
+
 test.each([
   ['English ready', english],
   ['another of hers ready', lower],

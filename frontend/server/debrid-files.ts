@@ -256,8 +256,8 @@ async function addBeside(
   const before = await lists.read(client.account, signal, (until) =>
     listToAdd(client, until),
   )
-  signal.throwIfAborted()
   if (!before) throw unlisted()
+  signal.throwIfAborted()
   const id = await addOnce(client, source, signal, fetches)
   return { id, ours: !before.ids.has(id) }
 }
