@@ -16,6 +16,9 @@ import {
   type Service,
 } from '../../test/debrid-casa'
 import type { Preparation } from '../../test/preparation'
+import { fileSources } from '../ui/tv-page/sources'
+import type { Preparing } from '@filmes/finder/preparation-words'
+import type { SourceDetail } from '@filmes/finder/source-details'
 import { hashOf, rejected } from '../../test/real-debrid'
 import { refusedBy } from '../../test/torbox'
 
@@ -349,7 +352,7 @@ test.each(SERVICES)(
     hooks.set(looks, down)
     for (const body of [PLAIN, STEPPED]) {
       const asked = await waitsFor(device, body)
-      expect(asked).toMatchObject({ ms: LIMITS.unknownMs, unknown: true })
+      expect(asked).toMatchObject({ ms: LIMITS.withoutNewsMs, unknown: true })
       expect(asked.fileId ?? asked.advance?.fileId).toBe(idOf('b'))
     }
     hooks.clear()
@@ -398,6 +401,68 @@ test.each(
       vi.setSystemTime(Date.now() + APART_MS)
       expect(await spaced(device, play)).toEqual({ ...ASKED, ms: APART_MS })
       hooks.clear()
+    }
+  },
+)
+
+/** What a TV's page and Cast send, by their own code, to this server: the looks at
+ * the next file of the list, or at the one that she picked. */
+function tvFiles(device: Device, play: string) {
+  const ask = async (_: string, body: object) => {
+    // As JSON takes it over: a field that is undefined is not there.
+    const sent = (await Response.json(body).json()) as object
+    const { status, ...said } = await device(sent)
+    return { status, body: said }
+  }
+  const files = fileSources(ask, { audio: 'pt-BR', pressed: true, play })
+  const said = (look: Preparing | undefined) =>
+    look && (look.unknown ? 'asked' : look.unsure ? 'unsure' : 'waits')
+  const picks = { next: 2, fileId: idOf('b') } as SourceDetail
+  return {
+    list: {
+      async look() {
+        const next = await files.next()
+        return said('error' in next ? next.preparing : undefined)
+      },
+      again: () => files.again!(),
+    },
+    // Each press is a pick of its own.
+    pick: (() => {
+      let press = new AbortController()
+      return {
+        async look() {
+          await files.pick(picks, undefined, press, true)
+          return said(files.look!())
+        },
+        again: () => void (press = new AbortController()),
+      }
+    })(),
+  }
+}
+test.each(
+  SERVICES.flatMap((service) =>
+    (['list', 'pick'] as const).map((what) => ({ service, what })),
+  ),
+)(
+  '$service, $what: "Tentar novamente" on a TV has all of the time again, once for each press',
+  async ({ service, what }) => {
+    const { device, prepares } = await downloads(useFixture(), service)
+    const tv = tvFiles(device, `tv-${what}-${service}`)[what]
+    const untilAsked = async () => {
+      for (let looks = 1; looks < 100; looks++) {
+        if ((await tv.look()) === 'asked') return looks
+        vi.setSystemTime(Date.now() + APART_MS)
+      }
+      return 'never'
+    }
+    await tv.look()
+    prepares(10)
+    expect(await tv.look()).toBe('waits')
+    prepares('queued')
+    expect(await untilAsked()).toBe(3)
+    for (let press = 0; press < 2; press++) {
+      tv.again()
+      expect(await untilAsked()).toBe(3)
     }
   },
 )

@@ -37,16 +37,58 @@ const going = (progress?: number, speed?: number): Reading => ({
   progress,
   speed,
 })
+/** After what moved: the next look is the first that does not. */
+const STOPS_MS = LOOK_MS + LIMITS.stoppedMs
 const stopped = (after: number) => ({ verdict: 'stopped', after })
 
 test('a download that moves is waited for however long it takes', () => {
   expect(watch((n) => going(n / 2000, 0), 5 * HOUR)).toBe('waiting')
-  // Its steps are long, and bytes come in.
-  expect(watch(() => going(0.4, 1_000_000), 5 * HOUR)).toBe('waiting')
+  // Its steps are long, each just before the limit, and bytes come in.
+  const steps = LIMITS.stageMs / LOOK_MS - 1
+  const slow = (n: number) => going(Math.floor(n / steps) / 100, 1_000_000)
+  expect(watch(slow, 5 * HOUR)).toBe('waiting')
 })
 
-test('one that goes back, as when it is checked again, still moves', () => {
-  expect(watch((n) => going(n % 12 ? 0.5 : 0.4, 0))).toBe('waiting')
+test('bytes that come in and bring no new percentage are no stop, and have an end: she is asked', () => {
+  const end = { verdict: 'unknown', after: LIMITS.stageMs }
+  expect(watch(() => going(0.4, 1_000_000))).toEqual(end)
+  expect(watch(() => going(undefined, 1_000_000))).toEqual(end)
+  expect(watch((n) => going(n % 2 ? 0.39 : 0.4, 1_000_000))).toEqual(end)
+})
+
+test('one that goes back and comes again to where it was has not moved, and past it it has', () => {
+  expect(watch((n) => going(n % 12 ? 0.5 : 0.4, 0))).toEqual(
+    stopped(10_000 + STOPS_MS),
+  )
+  const back = (n: number) => going(n % 2 ? 0.39 : 0.4, 0)
+  expect(watch(back)).toEqual(stopped(LIMITS.stoppedMs))
+  // 41 % just before the end.
+  expect(watch((n) => (n < 17 ? back(n) : going(0.41, 0)))).toEqual(
+    stopped(170_000 + STOPS_MS),
+  )
+})
+
+test('one that begins again from nothing has its times again, once', () => {
+  expect(
+    watch((n) => (n < 17 ? going(0.6, 0) : going((n - 17) / 2000, 0))),
+  ).toBe('waiting')
+  // There and back is no second one.
+  expect(watch((n) => going(n % 12 < 6 ? 0.6 : 0, 0))).toEqual(
+    stopped(2 * 60_000 + STOPS_MS),
+  )
+})
+
+test('her press begins from where the download is now, also below where it was', () => {
+  const look = (progress: number, again = false) => {
+    vi.setSystemTime(Date.now() + LOOK_MS)
+    const waiter = { play: 'hers', asks: true, again }
+    return follow(account('one'), 'ab', going(progress, 0), waiter)
+  }
+  look(0.6)
+  look(0.2, true)
+  for (let n = 1; n < 40; n++) expect(look(0.2 + n / 100)).toBe('waiting')
+  // Another torrent has nothing of this one.
+  expect(follow(account('one'), 'cd', going(0.1, 0))).toBe('waiting')
 })
 
 test('the same progress with nothing coming in is a stop, also at 0 % and at 100 % with no file', () => {
@@ -84,7 +126,7 @@ test.each([
 ])('%s is no stop: after a while she is asked', (_, reading) => {
   expect(watch(() => reading)).toEqual({
     verdict: 'unknown',
-    after: LIMITS.unknownMs,
+    after: LIMITS.withoutNewsMs,
   })
   // She asks for it again.
   expect(follow(account('one'), 'ab', reading)).toBe('unsure')
@@ -236,6 +278,20 @@ test('one play tells nothing of the times of another, also on the same download'
   // What moves does so for both, whoever looks first.
   expect(look('his', going(0.5))).toBe('waiting')
   expect(look('hers', going(0.5))).toBe('waiting')
+})
+
+test('what another play saw first still moved for the one whose look told nothing', () => {
+  const look = (play: string, reading: Reading | undefined) =>
+    follow(account('one'), 'ab', reading, { play, asks: true })
+  look('hers', going(0, 0))
+  for (let n = 1; n < 200; n++) {
+    vi.setSystemTime(Date.now() + 10_000)
+    const now = going(Math.floor(n / 6) / 100, 0)
+    // Once a minute it comes on, as his look says and hers does not.
+    const steps = n % 6 === 0
+    if (steps) look('his', now)
+    expect(look('hers', steps ? undefined : now)).not.toBe('stopped')
+  }
 })
 
 test('only the last plays to look at a download are remembered', () => {
