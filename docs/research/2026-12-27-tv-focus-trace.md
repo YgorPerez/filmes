@@ -4,6 +4,41 @@
 
 A hipótese testada foi a compilação JIT do ART, que disputa a CPU com cada passo no estado em que o app sai da loja (`speed-profile`). Compilar o mesmo APK inteiro antes (`speed`) tirou o JIT do caminho e baixou a mediana das setas simples de 271 ms para 218 ms, e o p95 de 1.136 ms para 846 ms. O custo de quadro (proxy) caiu de 7,4 ms para 5,9 ms na média, abaixo do orçamento de 6,06 ms. A cauda continua em 60 ms, longe dos 16,67 ms. Nenhuma seta chegou a 100 ms nos dois casos.
 
+**Compare com os números sem espelho da seção abaixo, não com os absolutos de 27/12.** A coleta original provavelmente teve um espelho de tela ligado, e o controle foi repetido sem ele no [#4823](https://github.com/YgorPerez/filmes/issues/4823).
+
+## Repetição do controle sem o espelho ([#4823](https://github.com/YgorPerez/filmes/issues/4823))
+
+Um espelho de tela (`scrcpy`) ficou ligado no Stick das 12h25 de 27/12 até perto das 2h de 28/12, e esta coleta não conferiu se ele rodava. O controle foi repetido em 28/12/2026, das 4h57 às 5h27: três traces e seis aberturas com vídeo, sem nenhum `scrcpy.Server` antes nem depois de cada um. App: versionCode 1144, SHA-256 `ae2e54132aad602642fb938559a7cac7bec7d2324ec9b8f575e1d195838be066`, em `speed-profile`, instalado de novo antes de cada trace. O `speed` não foi repetido: o trabalho de compilação está no [#4703](https://github.com/YgorPerez/filmes/issues/4703).
+
+Etapas do controle, em ms depois da tecla. Cada célula traz a mediana de 27/12 (um trace, 8 setas por ritmo) → a nova (três traces, 24 setas por ritmo).
+
+| Setas                              |  Anel nativo |    Foco ao JS |      Montagem | Quadro da montagem |     Desenhado |   JS na CPU | JS esperando CPU | JS bloqueado |         JIT |     Maior vão |
+| ---------------------------------- | -----------: | ------------: | ------------: | -----------------: | ------------: | ----------: | ---------------: | -----------: | ----------: | ------------: |
+| Lentas (1.500 ms)                  |   8,1 → 11,0 |    7,5 → 10,0 | 103,7 → 113,2 |        64,7 → 61,2 | 173,2 → 186,6 | 72,6 → 88,3 |       15,4 → 9,5 |    9,2 → 4,9 | 52,4 → 64,4 | 117,2 → 121,3 |
+| Rápidas (300 ms)                   |  11,0 → 12,9 |    23,7 → 8,9 |   98,5 → 90,8 |        45,8 → 39,9 | 175,8 → 156,2 | 69,3 → 66,5 |       15,4 → 5,4 |    4,2 → 4,4 | 43,7 → 34,9 |  96,2 → 100,3 |
+| Rajada (150 ms)                    |   13,0 → 9,8 |    15,3 → 9,5 |   96,4 → 86,4 |        43,5 → 35,7 |  97,3 → 141,2 | 66,4 → 68,2 |        8,6 → 4,7 |    5,3 → 0,9 | 27,2 → 25,4 |   33,9 → 85,2 |
+| Primeira da abertura (1 e 3 setas) | 106,3 → 12,2 | 556,8 → 206,2 | 570,9 → 426,2 |      106,8 → 134,0 | 793,9 → 660,6 |    — → 77,3 |         — → 30,9 | 14,1 → 109,7 | 24,2 → 11,7 | 440,2 → 229,6 |
+
+Custo de quadro (proxy), com o orçamento de 6,06 ms na média e 16,67 ms no 1% mais lento:
+
+| Controle       | Quadros | Média | Média dos 1% mais lentos |
+| -------------- | ------: | ----: | -----------------------: |
+| 27/12          |   1.291 |   7,4 |        84,1 (13 quadros) |
+| Sem espelho, 1 |   1.426 |   5,9 |        71,6 (15 quadros) |
+| Sem espelho, 2 |   1.411 |   6,1 |        76,4 (15 quadros) |
+| Sem espelho, 3 |   1.402 |   6,1 |        75,5 (15 quadros) |
+
+- **A conclusão principal continua de pé.** O anel nativo se move em cerca de 10 ms, e o que demora é o JavaScript e a montagem: a montagem chega entre 86 e 113 ms, e o desenho entre 141 e 187 ms.
+- **O JS espera menos por CPU** (5 a 10 ms, contra 9 a 15), mas isso não encurtou a seta lenta no trace, que foi de 173 para 187 ms.
+- **A seta lenta e a rápida já não são iguais.** A lenta gasta uns 22 ms a mais de JS e 30 ms a mais de JIT. O motivo não foi investigado.
+- **A média do custo de quadro ficou em cima do orçamento**, um trace abaixo e dois acima. O 1% mais lento continua mais de quatro vezes acima.
+
+Na tela, o controle sem espelho deu 194,6 ms de mediana e 491,9 ms de p95 nas setas simples, contra 271 e 1.136 abaixo. A tabela inteira está no [#4407](2026-12-27-tv-keydown-baseline.md).
+
+**Como usar os números do `speed`.** Eles são todos de 27/12. Servem só contra o controle da mesma noite, e só pela direção: se o espelho rodou o tempo todo, os dois lados o tiveram. Não compare o `speed` de 27/12 com o controle novo. O #4703 precisa de um controle próprio, sem espelho. As duas coletas também diferem na versão do app (1143 e 1144), na hora e nos títulos, então a diferença entre elas não é só do espelho.
+
+As seções abaixo descrevem a coleta de 27/12.
+
 ## Como reproduzir
 
 Aparelho: Fire Stick AFTSS (Fire OS 7.7.1.8, Android 9), 1920 × 1080 a 59,94 Hz, protetor de tela desligado durante a coleta. App: `cloud.temestudo.finder.debug` versionCode 1143 (`1.2.0-beta.63`), SHA-256 `3a7730d363ceec5c99e246de2336341f242bcb705a9a5ea75abd7fc75962c35c`, gerado do `spec/4418-finder-responsiveness` com `-PfinderNoEngine` (esta máquina não tem Go) e `FINDER_UPDATES_URL` apontando para um endereço morto, para nenhuma atualização trocar o JS no meio. O versionCode subiu para 1143 só para instalar por cima do 1142 que estava no aparelho; o bundle de JS é o mesmo, byte a byte, do 1140. Perfil Ygor, com a Casa real. Coleta em 27/12/2026, das 23h10 às 23h58.

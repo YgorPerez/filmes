@@ -99,6 +99,16 @@ const titleOpen = (kind: string): Step[] => [
   { kind: 'back', key: 'back', ...page },
 ]
 
+const toggle = { response: 'toggle', ready: 'toggle' }
+// Paused, nothing but the controls moves, so the whole screen can be judged:
+// it settles when the preview over the bar goes and the new picture is there.
+const seek = { response: 'elapsed', window: 2500 }
+
+/** Routes that start inside the player, with the film playing and the
+ * controls away. The film is opened by hand, one she has not started
+ * (#4444), so no key here can land on a card of hers. */
+export const PLAYER_ROUTES = ['player-controls', 'player-seek']
+
 export const ROUTES: Record<string, Step[]> = {
   launch: [...launchCycle, ...launchCycle],
   menu: [
@@ -119,6 +129,19 @@ export const ROUTES: Record<string, Step[]> = {
     { setup: ['up'], pause: 1200 },
     { kind: 'redirect', keys: ['select', 'left', 'down', 'select'], ...page },
     { kind: 'back', key: 'back', ...page },
+  ],
+  // Changes her mind while a page opens: Explorar, then Para ver. Back returns
+  // to Explorar. Never from Início: when its page is late, the last OK lands
+  // on Continuar assistindo and plays it.
+  'menu-redirect': [
+    ...toHome,
+    ...Array.from({ length: 3 }, (): Step[] => [
+      { setup: ['left', 'down'], pause: 1500 },
+      { kind: 'redirect', keys: ['select', 'left', 'down', 'select'], ...page },
+      { kind: 'back', key: 'back', ...page },
+      { setup: ['left', 'up'], pause: 1500 },
+      { setup: ['select'], pause: 5000 },
+    ]).flat(),
   ],
   'search-empty': [
     ...toPage(4),
@@ -168,6 +191,27 @@ export const ROUTES: Record<string, Step[]> = {
       window: 5000,
     })),
   ],
+  // A A A A, Apagar four times, Limpar, then three visits to a result.
+  'search-results': [
+    ...toPage(4),
+    { setup: ['select', 'select', 'select', 'select'], pause: 900 },
+    { setup: ['down', 'down', 'down', 'down', 'down', 'down', 'right'] },
+    ...Array.from({ length: 4 }, () => ({ ...type, kind: 'erase' })),
+    { setup: ['select', 'left', 'up', 'select'], pause: 1500 },
+    { setup: ['down', 'right', 'right'] },
+    { ...type, kind: 'clear' },
+    ...Array.from({ length: 3 }, (): Step[] => [
+      {
+        kind: 'to-results',
+        key: 'right',
+        response: 'results',
+        ready: 'results',
+      },
+      { kind: 'open-title', key: 'select', ...page },
+      { kind: 'back', key: 'back', ...page },
+      { setup: ['left'] },
+    ]).flat(),
+  ],
   // OK over the stars would change a rating: each route goes past them to the
   // open section, whose right arrow comes back to the tabs, before any OK.
   'title-film': [
@@ -180,10 +224,28 @@ export const ROUTES: Record<string, Step[]> = {
     ...taps('button-move', 'down', 3),
     { kind: 'button-move', key: 'right' },
     ...['right', 'right', 'left', 'left'].flatMap((key): Step[] => [
-      { kind: 'tab-focus', key: key as KeyName, window: 2500 },
-      { kind: 'tab-open', key: 'select', window: 3500 },
+      {
+        kind: 'tab-focus',
+        key: key as KeyName,
+        window: 2500,
+        response: 'tabs',
+        ready: 'tabs',
+      },
+      {
+        kind: 'tab-open',
+        key: 'select',
+        window: 3500,
+        response: 'tabs',
+        ready: 'section',
+      },
     ]),
-    { kind: 'tab-reversal', keys: ['right', 'right', 'left'], window: 2500 },
+    {
+      kind: 'tab-reversal',
+      keys: ['right', 'right', 'left'],
+      window: 2500,
+      response: 'tabs',
+      ready: 'tabs',
+    },
     { kind: 'back', key: 'back', ...page },
   ],
   'title-series': [
@@ -200,11 +262,11 @@ export const ROUTES: Record<string, Step[]> = {
   lists: [
     ...toPage(1),
     { shell: MEMORY, pause: 500 },
+    ...taps('grid-move', 'right', 3),
+    ...taps('grid-move', 'left', 3),
     // Five rows, the fifth arrow on Mais resultados, and back to the first.
     ...taps('scroll-down', 'down', 5),
     ...taps('scroll-up', 'up', 5),
-    ...taps('grid-move', 'right', 3),
-    ...taps('grid-move', 'left', 3),
     { kind: 'rapid', keys: ['down', 'down', 'down'], window: 2500 },
     { kind: 'open-title', key: 'select', ...page },
     { kind: 'return', key: 'back', ...page },
@@ -275,5 +337,32 @@ export const ROUTES: Record<string, Step[]> = {
       { kind: 'open-session', key: 'select', ...page },
       { kind: 'back', key: 'back', ...page },
     ]).flat(),
+  ],
+  // The controls hide by themselves after
+  // 5 s, and Back on a paused film leaves the player: tv-routes.test.ts
+  // walks both routes against those rules.
+  'player-controls': Array.from({ length: 5 }, (): Step[] => [
+    { kind: 'show', key: 'select', ...toggle },
+    // The button can change over a second after the key.
+    { kind: 'pause', key: 'select', ...toggle, window: 2500 },
+    { kind: 'resume', key: 'select', ...toggle, window: 2500 },
+    { kind: 'hide', key: 'back', response: '!toggle', ready: 'toggle' },
+  ]).flat(),
+  'player-seek': [
+    { setup: ['select', 'select'], pause: 1500 },
+    // Paused, the controls go away; the first arrow brings the bar.
+    { shell: 'true', pause: 6000 },
+    ...taps('seek', 'right', 5, seek),
+    ...taps('seek', 'left', 5, seek),
+    { kind: 'seek-rapid', keys: ['right', 'right', 'right'], ...seek },
+    { kind: 'seek-rapid', keys: ['left', 'left', 'left'], ...seek },
+    { kind: 'seek-rapid', keys: ['right', 'right', 'left'], ...seek },
+    { kind: 'seek-hold', hold: 'right', ms: 1500, ...seek },
+    { kind: 'seek-hold', hold: 'left', ms: 1500, ...seek },
+    // Let the controls go, then show them and play. They hide by themselves:
+    // a Back here would leave the player if one key came late.
+    { shell: 'true', pause: 6000 },
+    { setup: ['select', 'select'], pause: 1500 },
+    { shell: 'true', pause: 5000 },
   ],
 }

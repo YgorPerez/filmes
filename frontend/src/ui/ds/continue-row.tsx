@@ -120,7 +120,7 @@ function ContinueCard({
       <AppLink
         href={play}
         aria-label={cardLabel(card) + ', continuar assistindo'}
-        className="block rounded-md no-underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-ink"
+        className="group block rounded-md no-underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-ink"
       >
         <FinderCard menu film={card} priority={priority} />
       </AppLink>

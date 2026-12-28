@@ -25,6 +25,8 @@ interface Command {
   readonly gap: number
   /** How long the tab of the Parecidos took, on a title just opened. */
   readonly similar?: number | false | null
+  /** When the card she pressed showed it. */
+  readonly held?: number | null
   readonly answered?: number | null
   readonly ready?: number | null
   readonly art?: number | null
@@ -92,6 +94,8 @@ table(
     'ready p95',
     'pictures p50',
     'pictures p95',
+    'card pressed p50',
+    'card pressed p95',
     'agree',
     'taken back',
     'stale',
@@ -104,6 +108,7 @@ table(
   (group) => {
     const ready = commandTimes(group.map(({ ready }) => ready ?? null))
     const art = commandTimes(group.map(({ art }) => art ?? null))
+    const held = commandTimes(group.flatMap(({ held }) => (held ? [held] : [])))
     const similar = commandTimes(
       group.flatMap(({ similar }) => (similar ? [similar] : [])),
     )
@@ -114,6 +119,8 @@ table(
       ms(ready.p95),
       ms(art.p50),
       ms(art.p95),
+      ms(held.p50),
+      ms(held.p95),
       `${count(({ agree }) => agree)}/${group.length}`,
       count(({ strayed }) => strayed),
       count(({ stale }) => stale),

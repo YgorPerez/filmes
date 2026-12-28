@@ -1,5 +1,7 @@
 import { titleWord } from '@filmes/engine/title-word'
-import { type FilmViewProps, FilmViewSkeleton, FilmView } from './film-view'
+import type { FilmViewProps } from './film-view'
+import { FilmViewSkeleton } from './film-view-skeleton'
+import { onDemand } from './ds/on-demand'
 import { type FilmViewData, answerOf, filmViewQuery } from './my-taste-queries'
 import { useRouter } from '@tanstack/react-router'
 import {
@@ -7,6 +9,7 @@ import {
   useEffect,
   type MouseEvent as PageClick,
   useContext,
+  useDeferredValue,
   useState,
 } from 'react'
 import { Sheet } from './ds/sheet'
@@ -19,7 +22,11 @@ import { keepOnOpen, nameClicks } from './keep-sheet'
 import type { KeptSheet } from './kept-sheet'
 import { useVisitorSignIn } from './visitor-sign-in'
 import { EmptyState } from './ds/notice'
-import { QueryClientContext, useQuery } from '@tanstack/react-query'
+import {
+  type QueryClient,
+  QueryClientContext,
+  useQuery,
+} from '@tanstack/react-query'
 import { stampPoster } from './gallery-stamp'
 import { PostAnswers } from './post-form'
 
@@ -32,10 +39,38 @@ import { PostAnswers } from './post-form'
 // name in it leads to `/nome/<QID>`, and Back opens the sheet again on the same film (#1534, `film-sheet-back.ts`).
 // Until the page hydrates, a tap on the poster follows its link to the page.
 
+/** What the sheet holds, with the player: it says the title's name without
+ * waiting for this. */
+export const titleView = onDemand<FilmViewProps>(
+  async () => (await import('./film-view')).FilmView,
+)
+
+/** Whether the title page's files are in (`title-ahead.ts`); what kept them
+ * out is the screen's to say. */
+function useTitleView() {
+  const [here, setHere] = useState(titleView.isLoaded)
+  useEffect(() => {
+    if (here) return
+    titleView.preload().then(
+      () => setHere(true),
+      (error: unknown) =>
+        setHere(() => {
+          throw error
+        }),
+    )
+  }, [here])
+  return here
+}
+
+/** Ahead of the tap that opens the sheet (`title-ahead.ts`): the title page's
+ * files, and the title. */
+export const readTitle = (client: QueryClient | undefined, id: string) =>
+  Promise.all([titleView.preload(), client?.prefetchQuery(filmViewQuery(id))])
+
 export type After = Pick<FilmViewProps, 'notice' | 'refusal' | 'done'>
 
 type FilmSheetState =
-  | { status: 'loading' }
+  | { status: 'loading'; name?: string }
   | { status: 'failed' }
   | { status: 'ready'; data: FilmViewData }
 
@@ -199,19 +234,21 @@ function SheetContent({
 }) {
   // Over an open page a visitor reads (#2061): Entrar where her part would be.
   const visitor = useVisitorSignIn() !== null
-  if (state.status === 'loading') return <FilmViewSkeleton />
+  if (state.status === 'loading') return <FilmViewSkeleton name={state.name} />
   const page = state.status === 'ready' ? state.data.page : null
   if (page === null || page === 'unknown' || state.status !== 'ready')
     return <NoFilm unknown={page === 'unknown'} />
-  return (
-    <FilmView
-      page={page}
-      view={state.data.view}
-      heading="h2"
-      visitor={visitor}
-      season={season}
-      {...after}
-    />
+  return titleView.draw(
+    true,
+    {
+      page,
+      view: state.data.view,
+      heading: 'h2',
+      visitor,
+      season,
+      ...after,
+    },
+    null,
   )
 }
 
@@ -261,11 +298,14 @@ export function useFilmAnswer(id: string) {
 /** The sheet of film `id`, read by its query; an action's answer that comes back to the film stays here. */
 export function GalleryFilmSheet({
   id,
+  name,
   kind,
   season,
   onClose,
 }: {
   id: string
+  /** The title's, as its card says it, while the sheet reads. */
+  name?: string
   kind?: 'film' | 'show'
   /** The season a show opens at (#4085); none, hers. */
   season?: number
@@ -273,11 +313,17 @@ export function GalleryFilmSheet({
 }) {
   const query = useQuery(filmViewQuery(id))
   const { after, onAnswer } = useFilmAnswer(id)
-  const state: FilmSheetState = query.isPending
-    ? { status: 'loading' }
-    : query.isError
-      ? { status: 'failed' }
-      : { status: 'ready', data: query.data }
+  const here = useTitleView()
+  const waits = query.isPending || (query.data !== undefined && !here)
+  // The page often comes while the sheet slides in: deferred, React draws it in
+  // slices between the frames.
+  const waited = useDeferredValue(waits)
+  const state: FilmSheetState =
+    waits || waited
+      ? { status: 'loading', name }
+      : query.isError
+        ? { status: 'failed' }
+        : { status: 'ready', data: query.data }
   return (
     <PostAnswers onAnswer={onAnswer}>
       <FilmViewSheet

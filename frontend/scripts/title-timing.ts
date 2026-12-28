@@ -18,6 +18,8 @@ export interface Sample {
   /** How far the card she opened is from the top of the window; null when it
    * is not in it. */
   readonly card: number | null
+  /** That card is drawn as pressed. */
+  readonly held: boolean
   /** The pictures in sight that did not come yet, or are another title's. */
   readonly blank: number
   readonly wrong: number

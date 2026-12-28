@@ -2,13 +2,16 @@ import { TITLE_TABS, type TitleTab } from '@filmes/finder/title-page'
 import {
   useEffect,
   useRef,
+  useState,
   type CSSProperties,
   type KeyboardEvent,
+  type PointerEvent,
   type ReactNode,
 } from 'react'
 import { cx } from './ds/cx'
 import { FILM_PAGE } from './film-declared'
 import { TAB_IDS } from './film-sections'
+import { plainClick } from './plain-click'
 import type { useTitleTabs } from './title-tabs'
 
 // The tabs of a title's page (#2975, map #2937 D25), over the part she reads: Episódios, Sobre, Elenco, Parecidos. They stay at the
@@ -30,6 +33,37 @@ const step = (key: string, at: number, count: number) => {
   return key === 'End' ? count - 1 : null
 }
 
+/** The tab she presses has the mark before she lets go (#4754), as those of
+ * the bar at the top do (`early-press-script.ts`). Let go elsewhere, or
+ * turned into a scroll, it gives the mark back. */
+function usePressed() {
+  const [pressed, setPressed] = useState<TitleTab | null>(null)
+  useEffect(() => {
+    if (!pressed) return
+    const press = new AbortController()
+    const { signal } = press
+    const forget = () => setPressed(null)
+    let late: number | undefined
+    addEventListener('pointercancel', forget, { signal })
+    addEventListener(
+      'pointerup',
+      ({ clientX, clientY }) => {
+        const under = document.elementFromPoint(clientX, clientY)
+        // The click comes next, and opens the part. A long touch has none.
+        if (under?.closest('[role=tab]')?.id === tabId(pressed))
+          late = window.setTimeout(forget, 500)
+        else forget()
+      },
+      { signal },
+    )
+    return () => {
+      press.abort()
+      clearTimeout(late)
+    }
+  }, [pressed])
+  return [pressed, setPressed] as const
+}
+
 const tabId = (tab: TitleTab) => `${TAB_IDS[tab]}-aba`
 
 /** The row of tabs, as wide as the page around it; `column` holds them.
@@ -43,6 +77,7 @@ export function FilmTabs({
   column,
   linked,
 }: Tabs & { column?: string; linked: boolean }) {
+  const [pressed, setPressed] = usePressed()
   if (tabs.length < 2) return null
   const move = (event: KeyboardEvent<HTMLElement>) => {
     const next = step(event.key, tabs.indexOf(tab), tabs.length)
@@ -75,8 +110,13 @@ export function FilmTabs({
             key={name}
             name={name}
             open={name === tab}
+            marked={name === (pressed ?? tab)}
             linked={linked}
-            choose={choose}
+            press={setPressed}
+            choose={(next) => {
+              setPressed(null)
+              choose(next)
+            }}
           />
         ))}
       </div>
@@ -87,12 +127,17 @@ export function FilmTabs({
 function Tab({
   name,
   open,
+  marked,
   linked,
+  press,
   choose,
 }: {
   name: TitleTab
   open: boolean
+  /** It has the look of the open one. */
+  marked: boolean
   linked: boolean
+  press: (tab: TitleTab) => void
   choose: (tab: TitleTab) => void
 }) {
   const props = {
@@ -101,17 +146,20 @@ function Tab({
     'aria-selected': open,
     'aria-controls': TAB_IDS[name],
     tabIndex: open ? 0 : -1,
+    onPointerDown: (event: PointerEvent) => {
+      if (event.isPrimary && plainClick(event.nativeEvent)) press(name)
+    },
     className: cx(
       // Room for the focus ring around the word; the line under it is as
       // wide as the word alone.
       '-mx-2 -mb-px inline-flex cursor-pointer rounded-sm px-2 text-control-m no-underline transition-colors duration-(--duration-state) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink',
-      open ? 'font-bold text-fg' : 'text-fg-2 hover:text-fg',
+      marked ? 'font-bold text-fg' : 'text-fg-2 hover:text-fg',
     ),
     children: (
       <span
         className={cx(
           'inline-flex min-h-12 items-center border-b-2',
-          open ? 'border-brand' : 'border-transparent',
+          marked ? 'border-brand' : 'border-transparent',
         )}
       >
         {TITLE_TABS[name]}
