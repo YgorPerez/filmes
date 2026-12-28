@@ -20,6 +20,7 @@ import {
   serviceErrorOf,
   SERVICES_WORDS as COPY,
   shownServices,
+  takesFile,
   waitingWords,
   type AppServiceError,
   type AppServices,
@@ -313,7 +314,7 @@ function Panel({
           <Text>{way === 'write' ? COPY.eraseWrite : COPY.erase(name)}</Text>
         </Choice>
       )}
-      {(way === 'file' || (way === 'write' && connected)) && !child && (
+      {takesFile(view) && !child && (
         <FileWay view={view} open={links.importList} />
       )}
       {waiting.length > 0 && (

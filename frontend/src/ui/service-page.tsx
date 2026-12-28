@@ -5,6 +5,7 @@ import {
   isConnectable,
   MAL_EXPORT,
   SERVICES_WORDS as COPY,
+  takesFile,
   waitingWords,
   type AskedView,
   type ConnectableService,
@@ -177,6 +178,12 @@ function ServicePanel({
 }) {
   const { service, way, connected, remains, waiting, undo } = view
   const name = SERVICE_NAMES[service]
+  const offer = !connected &&
+    !child &&
+    isConnectable(service) &&
+    way !== 'file' && (
+      <Offer service={service} way={way} open={open} wrong={wrong} />
+    )
   return (
     <Panel id={service} title={name} aside={standing(view)}>
       <div className="flex flex-col items-start gap-3 text-body-m">
@@ -185,24 +192,14 @@ function ServicePanel({
         {connected && !child && way !== 'file' && (
           <Connected view={view} way={way} wrong={wrong} />
         )}
-        {remains && (
-          <PlainNotice>
-            {way === 'write' ? COPY.remainsWrite(name) : COPY.remains(name)}
-          </PlainNotice>
+        {remains ? (
+          <Remains service={service} way={way}>
+            {offer}
+          </Remains>
+        ) : (
+          offer
         )}
-        {!connected && !child && isConnectable(service) && way !== 'file' && (
-          <Offer service={service} way={way} open={open} wrong={wrong} />
-        )}
-        {/* After the way to connect again (#5146). */}
-        {remains && (
-          <Post
-            action={disconnectPath(service)}
-            label={way === 'write' ? COPY.eraseWrite : COPY.erase(name)}
-          />
-        )}
-        {(way === 'file' || (way === 'write' && connected)) && !child && (
-          <FileWay view={view} />
-        )}
+        {takesFile(view) && !child && <FileWay view={view} />}
         {waiting.length > 0 && <Waiting view={view} open={dismissing} />}
         {connected && isConnectable(service) && (
           <Leaving service={service} undo={undo} child={child} />
@@ -235,6 +232,28 @@ function Offer({
         wrong={wrong}
         // Its file waits for the connection, so this is the first button.
         lead={way === 'write'}
+      />
+    </>
+  )
+}
+
+/** What is left here of a service she disconnected, and the way to erase it,
+ * after the one to connect again (#5146). */
+function Remains({
+  service,
+  way,
+  children,
+}: Pick<ServiceView, 'service' | 'way'> & { children: ReactNode }) {
+  const name = SERVICE_NAMES[service]
+  return (
+    <>
+      <PlainNotice>
+        {way === 'write' ? COPY.remainsWrite(name) : COPY.remains(name)}
+      </PlainNotice>
+      {children}
+      <Post
+        action={disconnectPath(service)}
+        label={way === 'write' ? COPY.eraseWrite : COPY.erase(name)}
       />
     </>
   )

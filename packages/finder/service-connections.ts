@@ -491,6 +491,11 @@ export const isConnectable = (
   service: ServiceId,
 ): service is ConnectableService => service in CONSENTS
 
+/** Whether its panel asks for the file: with a connection to be had, that
+ * comes first (#5146). */
+export const takesFile = ({ way, connected }: ServiceView) =>
+  way === 'file' || (way === 'write' && connected)
+
 /** Whether she connects it with her password there. */
 export const asksPassword = (service: ConnectableService) =>
   'password' in CONSENTS[service]
