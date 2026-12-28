@@ -5581,13 +5581,14 @@ open class ViewingActivity : Activity() {
         stutterWatch = StutterWatch { code -> holdFailure(code, source).let { tell -> { said -> tell("stutter", said) } } }
         // Its sound alone would play, over a black screen.
         var dark = false
+        val picture = PictureWatch()
         val from = playback.positionMs
         fun broken(error: PlaybackException) {
             broke = error
             whole.failed()
             remember()
-            // The next file goes on from where this one opened: nothing of it was seen.
-            if (dark && media.currentPosition - from in 0..UNSEEN_MS) playback.restore(from.toInt())
+            // The next file goes on from where this one opened if nothing of it was seen, and else from the same place (#4094).
+            if (dark && !picture.shown && media.currentPosition - from in 0..UNSEEN_MS) playback.restore(from.toInt())
             savePosition()
             fallback()
         }
@@ -5602,7 +5603,6 @@ open class ViewingActivity : Activity() {
                 broken(noSound())
             }
         }
-        val picture = PictureWatch()
         val promised = (playingResolution(source.data, source.next) ?: 0) > 0
         lookForPicture = { now -> if (!dark) (missingPicture(picture, media, promised, now) ?: picture.crawling(now, drawnBy(media)))?.let(::leaveDark) }
         val listener = object : Player.Listener {
