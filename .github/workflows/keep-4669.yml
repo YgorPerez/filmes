@@ -1,4 +1,4 @@
-name: The isolated third fixture server
+name: The isolated fourth fixture server, INTERIM
 'on':
   push:
     branches: [captures/4669-keep]
@@ -28,6 +28,12 @@ jobs:
           name: candidate-88f991959-fixture-server-windows-x64
           run-id: 52368852049
           github-token: ${{ github.token }}
+          path: got/third
+      - uses: actions/download-artifact@v4
+        with:
+          name: interim-4a536cd33-fixture-server-windows-x64
+          run-id: 52380603643
+          github-token: ${{ github.token }}
           path: got/new
       - uses: actions/download-artifact@v4
         with:
@@ -41,12 +47,12 @@ jobs:
           SHELL_NAME: ${{ matrix.shell }}
           PYTHONUTF8: '1'
         run: |
-          echo "c12dae0a3698fea8f74ea550fd2285ec412737ac3c16c6f8206fd6e90923d182  got/new/finder-fixture-server-windows-x64.zip" | sha256sum -c
-          for n in old new other; do 7z x -bso0 -y "got/$n/finder-fixture-server-windows-x64.zip" "-oC:\\Finder $n"; done
+          echo "5f9d29b5a64fcc4c8324355b9067f513b164f12e839374d1d5d55079c4058c02  got/new/finder-fixture-server-windows-x64.zip" | sha256sum -c
+          for n in old new other third; do 7z x -bso0 -y "got/$n/finder-fixture-server-windows-x64.zip" "-oC:\\Finder $n"; done
           python - <<'PY'
           import re
-          b = re.findall(r'```powershell\n(.*?)```', open('third/text.md', encoding='utf8').read(), re.S)
-          assert len(b) == 8, len(b)
+          b = re.findall(r'```powershell\n(.*?)```', open('interim/text.md', encoding='utf8').read(), re.S)
+          assert len(b) == 7, len(b); b = [b[2], b[3], b[0], b[1], b[4], b[6]]
           b[0], n = re.subn(r"\$novo = '.*?'", r"$novo = 'C:\\Finder new'", b[0]); assert n == 1
           node = '& "C:\\Finder other\\node\\node.exe" third/client.mjs '
           ask = lambda phase, ports, name, pid='': f'{node}{phase} {ports} {name} {pid}'
@@ -54,41 +60,41 @@ jobs:
           wait = lambda port: f'foreach ($i in 1..120) {{ if ((curl.exe -s http://127.0.0.1:{port}/saude) -eq "ok") {{ break }}; Start-Sleep 1 }}'
           ports = lambda p: f"$env:FINDER_FIXTURE_PORT = '{p}2'; $env:FINDER_FIXTURE_GOOGLE_PORT = '{p}1'"
           clear = 'Remove-Item env:FINDER_FIXTURE_PORT, env:FINDER_FIXTURE_GOOGLE_PORT'
-          first, second, third = '5182 5181', '15182 15181', '25182 25181'
-          both = [ask('same', first, 'first', '$a.Id'), ask('same', second, 'second', '$b.Id')]
+          first, second, before, third = '5182 5181', '15182 15181', '25182 25181', '35182 35181'
+          both = [ask('same', first, 'first', '$a.Id'), ask('same', second, 'second', '$b.Id'), ask('same', before, 'before', '$d.Id')]
           is_ = lambda what, test: f'if ({test}) {{ "OK   {what}" }} else {{ "BAD  {what}" }}'
           open('all.ps1', 'w', encoding='utf-8-sig').write('\n'.join([
             '[Console]::OutputEncoding = [Text.Encoding]::UTF8; "PowerShell $($PSVersionTable.PSVersion)"',
-            '$a = ' + start('old'), wait(5182), ports('1518'), '$b = ' + start('other'), wait(15182), clear,
-            '"##### the two older ones, each with a device and a place"',
-            ask('signin', first, 'first'), ask('signin', second, 'second'),
-            ask('keep', first, 'first', '$a.Id'), ask('keep', second, 'second', '$b.Id'),
-            '"##### 1, the third one starts"', b[0], b[1], *both,
+            '$a = ' + start('old'), wait(5182), ports('1518'), '$b = ' + start('other'), wait(15182), clear, ports('2518'), '$d = ' + start('third'), wait(25182), clear,
+            '"##### the three older ones, each with a device and a place"',
+            ask('signin', first, 'first'), ask('signin', second, 'second'), ask('signin', before, 'before'),
+            ask('keep', first, 'first', '$a.Id'), ask('keep', second, 'second', '$b.Id'), ask('keep', before, 'before', '$d.Id'),
+            '"##### 1, the new one starts"', b[0], b[1], *both,
             is_('the TEMP of this window is back', '$env:TEMP -ne "$novo\\dados" -and $env:TMP -ne "$novo\\dados"'),
             is_('its data is in its own folder', '@(Get-ChildItem "$novo\\dados" -Directory -Filter "e2e-run-$($servidor.Id)-*").Count -eq 1'),
             '"##### 2"', ask('stranger', third, 'first'), ask('signin', third, 'redmi'),
             '"##### 3"', 'limpo', ask('a4', third, 'redmi'),
-            '"##### 4"', b[4], ask('again', third, 'redmi'), b[5], ask('ready', third, 'redmi'), *both,
-            '"##### 6, the third one stops"', b[7], *both,
+            '"##### 4"', "caso anda; caso baixar", ask('again', third, 'redmi'), b[3], ask('ready', third, 'redmi'), *both,
+            '"##### 6, the new one stops"', b[5], *both,
             is_('its data is gone', '-not (Test-Path "$novo\\dados")'),
             '"##### the sweep at a start, with every folder in one TEMP"',
             '$dead = Start-Process cmd.exe -ArgumentList "/c","exit" -WindowStyle Hidden -PassThru; $dead.WaitForExit(); $deadId = $dead.Id; $dead.Dispose(); [GC]::Collect(); Start-Sleep 2',
             'New-Item -ItemType Directory "$env:TEMP\\e2e-run-$deadId-gone\\live", "$env:TEMP\\e2e-run-$PID-reused\\live" | Out-Null',
-            ports('2518'), '$c = ' + start('new', 'sweep'), wait(25182), clear,
+            ports('3518'), '$c = ' + start('new', 'sweep'), wait(35182), clear,
             is_('the folder of a dead process is gone', '-not (Test-Path "$env:TEMP\\e2e-run-$deadId-gone")'),
             is_('a folder whose number another program has now stays', 'Test-Path "$env:TEMP\\e2e-run-$PID-reused"'),
             *both,
             'Stop-Process -Id $c.Id; Wait-Process -Id $c.Id -ErrorAction SilentlyContinue', *both,
-            '"##### end"', '$a.Id, $b.Id | ForEach-Object { Stop-Process -Id $_ -ErrorAction SilentlyContinue }',
+            '"##### end"', '$a.Id, $b.Id, $d.Id | ForEach-Object { Stop-Process -Id $_ -ErrorAction SilentlyContinue }',
           ]))
           PY
           "$SHELL_NAME" -NoProfile -ExecutionPolicy Bypass -File all.ps1 2>&1 | tee out.txt
           echo '##### judged'
           if grep -aE '^BAD|PARE|FullyQualifiedErrorId|Exception|responde: False' out.txt; then exit 1; fi
           grep -aq '##### end' out.txt
-          echo "$(grep -ac '^OK' out.txt) checks"; test "$(grep -ac '^OK' out.txt)" = 47
+          echo "$(grep -ac '^OK' out.txt) checks"; test "$(grep -ac '^OK' out.txt)" = 64
           grep -aq 'play asked: tt9000201, remembered height 480, device phone' out.txt
-          for f in 'C:/Finder old/fixture.log' 'C:/Finder other/fixture.log' 'C:/Finder new/fixture.log' 'C:/Finder new/sweep.log'; do
+          for f in 'C:/Finder old/fixture.log' 'C:/Finder other/fixture.log' 'C:/Finder third/fixture.log' 'C:/Finder new/fixture.log' 'C:/Finder new/sweep.log'; do
             P=$(sed -n 's/.*enter the app as .*password //p' "$f" | tr -d '\r '); test -n "$P"
             if grep -aqF -- "$P" out.txt; then echo 'a password was printed'; exit 1; fi
           done
