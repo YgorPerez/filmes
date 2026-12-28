@@ -56,8 +56,14 @@ export function OutsideReviews({
         face: <StrangerFace name={one.author} />,
       })}
     >
-      {(review) => (
-        <Review review={review} names={names} translator={translator} />
+      {(review, open) => (
+        <Review
+          // Closing the sheet gives up what is still being translated.
+          key={String(open)}
+          review={review}
+          names={names}
+          translator={translator}
+        />
       )}
     </ReviewSection>
   )
