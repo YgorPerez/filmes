@@ -345,6 +345,16 @@ function matchingFilms(
   )
 }
 
+function showResults(
+  schedules: CinemaSchedule[],
+  filters: ReturnType<typeof useShowtimeFilters>,
+  matches: ReturnType<typeof matchingFilms>,
+) {
+  if (filters.invalid || filters.seats.invalid) return false
+  if (schedules.every((schedule) => schedule.unavailable)) return false
+  return matches.results.length > 0 || !matches.excluded.length
+}
+
 function matches(title: string | null, query: string) {
   return title !== null && fold(title).includes(query)
 }
@@ -359,6 +369,28 @@ type CinemasProps = {
   location?: LocationProvider
   owner: string
   schedules: CinemaSchedule[]
+}
+
+function filmSelection(
+  schedules: CinemaSchedule[],
+  search: string,
+  filmTitles?: string[],
+  initialTitle?: string,
+  initialTitles?: string[],
+) {
+  if (!filmTitles) {
+    const exact =
+      search === initialTitle ? new Set(initialTitles ?? [search]) : undefined
+    return { exact, days: undefined }
+  }
+  const titles = new Set(filmTitles)
+  const days = new Set<string>()
+  for (const { showtimes } of schedules) {
+    for (const { title, day } of showtimes) {
+      if (titles.has(title)) days.add(day)
+    }
+  }
+  return { exact: titles, days: [...days].sort() }
 }
 
 export function Cinemas({
@@ -377,31 +409,26 @@ export function Cinemas({
   const [mode, setMode] = useState<boolean | null>(
     initialTitle && !allShowtimes ? false : null,
   )
-  const days =
-    filmTitles &&
-    [
-      ...new Set(
-        schedules.flatMap((schedule) =>
-          schedule.showtimes
-            .filter((item) => filmTitles.includes(item.title))
-            .map((item) => item.day),
-        ),
-      ),
-    ].sort()
+  const { exact, days } = filmSelection(
+    schedules,
+    search,
+    filmTitles,
+    initialTitle,
+    initialTitles,
+  )
   const filters = useShowtimeFilters(owner, days)
+  const selectedDays = days && filters.days
   const { inventory, updated } = useInventory(schedules, filters, refresh)
-  const exact =
-    filmTitles ??
-    (search === initialTitle ? (initialTitles ?? [search]) : undefined)
-  const { results, missing, excluded, blocks } = matchingFilms(
+  const selection = matchingFilms(
     updated,
     search,
     mode,
     filters,
     radius,
-    exact && new Set(exact),
-    days && filters.days,
+    exact,
+    selectedDays,
   )
+  const { results, missing, excluded, blocks } = selection
   const distance = (
     <CinemaRadius
       location={location}
@@ -409,9 +436,7 @@ export function Cinemas({
       cinemas={schedules.map((schedule) => schedule.cinema)}
     />
   )
-  const coverage = (
-    <Coverage schedules={schedules} days={days && filters.days} />
-  )
+  const coverage = <Coverage schedules={schedules} days={selectedDays} />
   const comparison = <SeatComparison items={results} inventory={inventory} />
   const exclusions = <Exclusions excluded={excluded} compact={!!days} />
   const programme = (
@@ -434,19 +459,16 @@ export function Cinemas({
           {exclusions}
         </>
       )}
-      {!filters.invalid &&
-        !filters.seats.invalid &&
-        !schedules.every((schedule) => schedule.unavailable) &&
-        (results.length > 0 || !excluded.length) && (
-          <FilmResults
-            compact={!!days}
-            inventory={inventory}
-            blocks={blocks}
-            items={results}
-            radius={radius}
-            missing={missing}
-          />
-        )}
+      {showResults(schedules, filters, selection) && (
+        <FilmResults
+          compact={!!days}
+          inventory={inventory}
+          blocks={blocks}
+          items={results}
+          radius={radius}
+          missing={missing}
+        />
+      )}
       {days && (
         <>
           {comparison}

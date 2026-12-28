@@ -21,8 +21,14 @@ function dayName(day: string, today?: string) {
   return weekday.format(Date.parse(day)).replace('.', '')
 }
 
+function intervalSummary({ invalid, from, until }: Filters) {
+  if (invalid) return 'Revise o intervalo'
+  if (!from && !until) return ''
+  return (from || '00:00') + '–' + (until || '23:59')
+}
+
 function summary(filters: Filters, radius: Radius) {
-  const { from, until, seats, choices } = filters
+  const { seats, choices } = filters
   const preferences = features.filter(
     (feature) => choices[feature] && choices[feature] !== 'indifferent',
   )
@@ -30,9 +36,7 @@ function summary(filters: Filters, radius: Radius) {
     seats.invalid
       ? 'Revise o grupo e a fileira'
       : 'Da ' + seats.row + 'ª fileira em diante',
-    filters.invalid
-      ? 'Revise o intervalo'
-      : (from || until) && (from || '00:00') + '–' + (until || '23:59'),
+    intervalSummary(filters),
     radius.origin && !radius.invalid && 'Até ' + radius.km + ' km',
     radius.favorites.size > 0 &&
       (radius.favorites.size === 1
