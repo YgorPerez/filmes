@@ -212,3 +212,9 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
   - Se o link não abre mais, o app pergunta ao servidor como antes, e o arquivo não conta como falha.
   - Quando o servidor não abre o primeiro arquivo da qualidade, o app apronta os dois seguintes juntos, pelo identificador, e fica com o primeiro que abrir na ordem do servidor. Se o de trás abre antes, espera até 5 segundos pelo da frente. Muda o #2499, que liberava um link por vez. Só vale para o que vem de um servidor: um torrent disputaria a rede com o filme.
   - Enquanto o arquivo novo se apronta, o filme guarda 20 segundos à frente em vez de 2 minutos (#3722), para deixar a rede para ele. Depois volta aos 2 minutos.
+- **A classificação no começo do filme, na TV.** Quando os primeiros controles somem, o selo da classificação brasileira fica alguns segundos num canto. Decisão do Dono de 2026-12-26 (#3974, spec #3954); o resto é do agente:
+  - Fica 5 segundos no canto de cima, à esquerda, uma vez por título em cada abertura do player. Os controles, uma pausa, uma pergunta ou outra fonte o tiram, e ele não volta. Se nada abrir espaço no primeiro minuto, não aparece.
+  - Só vale a classificação da ClassInd, do Wikidata ou do TMDB. A convertida de outro país continua na tela de pausa e em Detalhes, e não aparece aqui.
+  - Com a legenda na metade de cima da imagem, ele fica no canto de baixo. Uma frase que o arquivo põe no lugar dele o tira.
+  - Vem sem os motivos: o TMDB tem um campo para eles (`descriptors`), mas ele está vazio para o Brasil em todos os exemplos vistos.
+  - Um episódio não mostra, porque o servidor não manda os detalhes da série com a fonte. O celular e o site ficam no #3979.
