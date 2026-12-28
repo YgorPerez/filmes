@@ -11,7 +11,8 @@
 // They live in `filmes-lanes/`, beside the main checkout. How many is up to
 // what the machine has free: a lane goes to a new branch only with memory and
 // CPU to spare, and a new lane needs disk too (#4667). `git config filmes.lanes
-// <n>`, in the clone, caps them; 0 closes the machine.
+// <n>`, in the clone, caps them; 0 closes the machine. `git config filmes.cpu
+// 90` lets the machine be that busy, in percent; 80 without it (#4679).
 //
 // A lane is free when it is on no branch, with no changed file and no commit
 // that is on no remote. Only `release` frees one, and it refuses one with work
@@ -43,8 +44,8 @@ const LOCK_PORT = 47_673
 /** What an agent and its tests take, in GB, and what a lane's files do. */
 const MEMORY = 4
 const DISK = 15
-/** The share of the cores that may be at work already. */
-const CPU = 0.8
+/** How much of the CPU may be at work already, in percent. */
+const CPU = 80
 
 export type Machine = { memory: number; disk: number; cpu: number }
 
@@ -58,16 +59,19 @@ const readMachine = (folder: string): Machine => {
 }
 
 /** Each reading that leaves no room for one more agent. */
-export const roomProblems = ({ memory, disk, cpu }: Machine): string[] => [
+export const roomProblems = (
+  { memory, disk, cpu }: Machine,
+  busiest = CPU,
+): string[] => [
   ...(memory < MEMORY
     ? [`${memory.toFixed(1)} GB of memory free, and it takes ${MEMORY}`]
     : []),
   ...(disk < DISK
     ? [`${disk.toFixed(1)} GB of disk free, and it takes ${DISK}`]
     : []),
-  ...(cpu > CPU
+  ...(cpu * 100 > busiest
     ? [
-        `${Math.round(cpu * 100)}% of the CPU busy, and the limit is ${CPU * 100}%`,
+        `${Math.round(cpu * 100)}% of the CPU busy, and the limit is ${busiest}%`,
       ]
     : []),
 ]
@@ -109,10 +113,19 @@ export function lanes(
     git(folder, 'rev-parse', '--path-format=absolute', '--git-common-dir'),
   )
   const root = join(dirname(main), 'filmes-lanes')
-  const said = run(main, ['config', '--get', 'filmes.lanes']).stdout.trim()
-  const cap = said === '' ? Infinity : Number(said)
-  if (cap !== Infinity && (!Number.isInteger(cap) || cap < 0))
-    throw new Error(`filmes.lanes is "${said}", and it has to be a number.`)
+  /** What the clone's config says of this machine. */
+  const setting = (name: string, without: number, least: number) => {
+    const said = run(main, ['config', '--get', name]).stdout.trim()
+    if (said === '') return without
+    const value = Number(said)
+    if (!Number.isInteger(value) || value < least)
+      throw new Error(
+        `${name} is "${said}", and it has to be a whole number from ${least} up.`,
+      )
+    return value
+  }
+  const cap = setting('filmes.lanes', Infinity, 0)
+  const busiest = setting('filmes.cpu', CPU, 1)
 
   const workIn = (path: string) => {
     const changed = git(path, 'status', '--porcelain')
@@ -166,7 +179,10 @@ export function lanes(
     mkdirSync(root, { recursive: true })
     const read = machine(root)
     // A free lane has its files on the disk already.
-    const problems = roomProblems(free ? { ...read, disk: Infinity } : read)
+    const problems = roomProblems(
+      free ? { ...read, disk: Infinity } : read,
+      busiest,
+    )
     if (problems.length > 0)
       throw new NoCapacity(
         `no room for one more: ${problems.join('; ')}. Wait, or use another machine.`,

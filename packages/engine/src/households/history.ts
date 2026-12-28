@@ -278,19 +278,25 @@ export const householdTvs = Effect.fnUntraced(function* (household: string) {
   return pairedDevices(h, yield* requestToday)
 })
 
+/** What a phone says it is, or `kept`: the SHA-256 in hex of that, from a
+ * server that holds it only that way while a code waits (#4633). */
+export type PhoneInstallation = string | { readonly kept: string }
+
 /** The hash kept of what a phone says it is: a SHA-256 in hex, never kept as
  * it came. */
-const installationHash = (value: string) =>
-  /^[a-f0-9]{64}$/.test(value)
-    ? Effect.succeed(digest(value))
+const installationHash = (value: PhoneInstallation) => {
+  const hashed = typeof value === 'string' ? value : value.kept
+  return /^[a-f0-9]{64}$/.test(hashed)
+    ? Effect.succeed(typeof value === 'string' ? digest(value) : value.kept)
     : engineError('invalid_usage', 'Confira o aparelho.')
+}
 
 type Entering = {
   readonly target: boolean
   /** `isWebTv`. */
   readonly web?: boolean
   readonly shared: boolean
-  readonly installation?: string
+  readonly installation?: PhoneInstallation
 }
 
 /** How many devices may be in a Casa by its password or its link, as many as
@@ -349,7 +355,7 @@ const issueDevice = Effect.fnUntraced(function* (
 export const pairTv = Effect.fnUntraced(function* (
   household: string,
   target = false,
-  installation?: string,
+  installation?: PhoneInstallation,
   web = false,
 ) {
   yield* ownSignIn
@@ -441,6 +447,22 @@ export const signOutDevice = Effect.fnUntraced(function* (token: string) {
       const { h, id } = yield* paired(token)
       yield* removeGrant(h, id)
       return { signedOut: true }
+    }),
+  )
+})
+
+/** Takes out a device whose grant nobody collected (#4636). The server asks,
+ * with no Dono: whoever confirmed it may have left the Casa since. One already
+ * gone, or a Casa that is, is done. */
+export const removeUncollectedDevice = Effect.fnUntraced(function* (
+  household: string,
+  id: string,
+) {
+  yield* (yield* DataStore).transactionFiles(
+    { author: ENGINE_AUTHOR, message: 'remove uncollected Casa device' },
+    Effect.fnUntraced(function* () {
+      const h = yield* readHouseholdFile(household)
+      if (h && tvGrants(h).has(id)) yield* removeGrant(h, id)
     }),
   )
 })
@@ -717,7 +739,7 @@ export const sharedHousehold = Effect.fnUntraced(function* (
 export const pairSignedIn = Effect.fnUntraced(function* (
   access: HouseholdAccess,
   target = false,
-  installation?: string,
+  installation?: PhoneInstallation,
   link?: string,
   web = false,
 ) {

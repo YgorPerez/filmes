@@ -6,6 +6,7 @@ import {
   finderClient,
   chooseViewer,
   type Profile,
+  type Home,
   downloadPlace,
   phoneAction,
   afterViewing,
@@ -198,6 +199,7 @@ await test('the pairing moves on alone once approved, asking one question at a t
       return approved ? home : current
     },
     (next) => moves.push(next),
+    () => undefined,
   )
   await watch.check()
   assert.deepEqual(moves, [])
@@ -220,16 +222,57 @@ await test('a stopped or offline pairing watch moves nowhere', async () => {
     pair,
     () => Promise.reject(new Error('offline')),
     (next) => moves.push(next),
+    () => undefined,
   )
   await offline.check()
   const stopped = pairingWatch(
     pair,
     async () => ({ kind: 'login' }),
     (next) => moves.push(next),
+    () => undefined,
   )
   stopped.stop()
   await stopped.check()
   assert.deepEqual(moves, [])
+})
+
+await test('the pairing screen keeps the screen awake until it changes', async () => {
+  const pair = {
+    kind: 'pair' as const,
+    code: 'ABCDEFGH',
+    url: 'https://finder.example/tv?codigo=ABCDEFGH',
+  }
+  const fresh = { ...pair, code: 'JKLMNPQR' }
+  const home = {
+    kind: 'profiles' as const,
+    household: 'casa-do-bruno',
+    profiles: [],
+  }
+  const watchUntil = (next: Home | null) => {
+    const screen: boolean[] = []
+    const watch = pairingWatch(
+      pair,
+      async (current) => next ?? current,
+      () => undefined,
+      (on) => screen.push(on),
+    )
+    return { watch, screen }
+  }
+  const pending = watchUntil(null)
+  await pending.watch.check()
+  assert.deepEqual(pending.screen, [true])
+  const signedIn = watchUntil(home)
+  await signedIn.watch.check()
+  signedIn.watch.stop()
+  assert.deepEqual(signedIn.screen, [true, false])
+  const newCode = watchUntil(fresh)
+  await newCode.watch.check()
+  assert.deepEqual(newCode.screen, [true, false])
+  const back = watchUntil(null)
+  back.watch.stop()
+  back.watch.stop()
+  await back.watch.check()
+  assert.deepEqual(back.screen, [true, false])
 })
 
 await test('the connected phone goes back to the Finder app from the browser', () => {

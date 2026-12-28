@@ -114,7 +114,10 @@ function SagaCard({ film }: { film: SagaFilm }) {
     <div aria-hidden="true" className="relative">
       <FinderCard film={film} sizes={SIZES} />
       {film.current && (
-        <span className="absolute inset-x-0 top-0 aspect-[2/3] rounded-md border-4 border-fg" />
+        <span
+          className="absolute inset-x-0 top-0 aspect-[2/3] rounded-md border-fg"
+          style={{ borderWidth: 4 }}
+        />
       )}
       <span className="absolute top-1.5 left-1.5 rounded-xs bg-canvas px-1.5 py-0.5 text-title-s text-fg tabular-nums">
         {sagaPlace(film)}
