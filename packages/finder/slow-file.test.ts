@@ -1,0 +1,197 @@
+import { strict as assert } from 'node:assert'
+import { readFileSync } from 'node:fs'
+import { test } from 'node:test'
+import type { SourceDetail } from './source-details.ts'
+import {
+  CandidatePace,
+  CHANGES,
+  ENOUGH_MS,
+  FILES,
+  FILM_LITTLE_MS,
+  FilmFirst,
+  FIRST_SHARE,
+  FIRST_WINDOW_MS,
+  LIMIT_MS,
+  nextDown,
+  ofQuality,
+  READY_MS,
+  SlowFileWatch,
+  WINDOW_MS,
+} from './slow-file.ts'
+
+// The cases the Android player reads too (SlowFileTest.kt): one rule for when a
+// file is left for being slower than the film (#4998).
+type Step = {
+  forMs: number
+  rate: number
+  paused?: boolean
+  spared?: boolean
+  reads?: boolean
+  waits?: boolean
+  full?: boolean
+}
+type Timeline = {
+  name: string
+  heldMs?: number
+  leftMs?: number
+  speed?: number
+  steps: Step[]
+}
+const golden = JSON.parse(
+  readFileSync(new URL('./slow-file-golden.json', import.meta.url), 'utf8'),
+) as {
+  windowMs: number
+  readyMs: number
+  enoughMs: number
+  changes: number
+  files: number
+  limitMs: number
+  first: { littleMs: number; windowMs: number; share: number }
+  slow: (Timeline & { slowAtMs: number | null })[]
+  candidates: (Timeline & { verdict: string | null; atMs?: number })[]
+  filmFirst: (Timeline & {
+    before: number
+    waitsFromMs: number | null
+    goesOnFromMs?: number
+  })[]
+  places: {
+    name: string
+    playing: number | null
+    voice: string | null
+    files: SourceDetail[]
+    same: number[]
+    down: number | null
+    lower: number[]
+  }[]
+}
+
+const LOOK_MS = 500
+
+/** The film of a case by its clock: `look` hears each look at it. */
+function film(
+  { heldMs = 0, leftMs, speed = 1, steps }: Timeline,
+  plays: (step: Step) => boolean,
+  look: (
+    now: { ms: number; at: number; held: number; left?: number; speed: number },
+    step: Step,
+  ) => void,
+  first = true,
+) {
+  let ms = 0
+  let at = 0
+  let held = heldMs
+  const seen = () => ({
+    ms,
+    at,
+    held,
+    left: leftMs === undefined ? undefined : leftMs - at,
+    speed,
+  })
+  if (first) look(seen(), steps[0]!)
+  for (const step of steps)
+    for (let passed = 0; passed < step.forMs; passed += LOOK_MS) {
+      ms += LOOK_MS
+      const came = step.rate * LOOK_MS
+      const moved = plays(step) ? Math.min(LOOK_MS * speed, held + came) : 0
+      at += moved
+      held += came - moved
+      look(seen(), step)
+    }
+}
+
+void test('a file slower than the film is found before it runs dry', () => {
+  assert.ok(golden.slow.length)
+  for (const each of golden.slow) {
+    const watch = new SlowFileWatch()
+    let slowAt: number | null = null
+    film(
+      each,
+      (step) => !step.paused,
+      ({ ms, ...now }, step) => {
+        const counts = !step.paused && !step.spared && step.reads !== false
+        if (watch.slow(ms, now, counts)) slowAt ??= ms
+      },
+    )
+    assert.equal(slowAt, each.slowAtMs, each.name)
+  }
+})
+
+void test('the other file takes over only if it keeps up', () => {
+  assert.ok(golden.candidates.length)
+  for (const each of golden.candidates) {
+    const pace = new CandidatePace()
+    let said: [string, number] | null = null
+    film(
+      each,
+      () => false,
+      ({ ms, held, speed }, { waits = false, full = false }) => {
+        pace.look(ms, held, { speed, waits, full })
+        if (pace.keeps !== undefined)
+          said ??= [pace.keeps ? 'keeps' : 'slow', ms]
+      },
+      false,
+    )
+    assert.deepEqual(said, each.verdict && [each.verdict, each.atMs], each.name)
+  }
+})
+
+void test('what a file held where it was sent is not what arrives', () => {
+  const pace = new CandidatePace()
+  const how = { speed: 1, waits: false, full: false }
+  pace.look(0, 0, how)
+  pace.sent()
+  pace.look(500, 9000, how)
+  assert.equal(pace.keeps, undefined)
+})
+
+void test('the film’s own reading comes first when little is held', () => {
+  assert.ok(golden.filmFirst.length)
+  for (const each of golden.filmFirst) {
+    const first = new FilmFirst(each.before)
+    let from: number | null = null
+    let on: number | undefined
+    film(
+      each,
+      () => true,
+      ({ ms, at, held }) => {
+        first.look(ms, at, held, held === 0)
+        if (first.waits) from ??= ms
+        else if (from !== null) on ??= ms
+      },
+    )
+    assert.equal(from, each.waitsFromMs, each.name)
+    assert.equal(on, each.goesOnFromMs, each.name)
+  }
+})
+
+void test('another file is of the same quality or the next one down, in her language', () => {
+  assert.ok(golden.places.length)
+  for (const { name, files, ...each } of golden.places) {
+    const playing = each.playing ?? undefined
+    const voice = each.voice ?? undefined
+    const down = nextDown(files, playing, voice)
+    const numbers = (height?: number) =>
+      ofQuality(files, height, voice).map(({ next }) => next)
+    assert.deepEqual(numbers(playing), each.same, name)
+    assert.equal(down ?? null, each.down, name)
+    assert.deepEqual(numbers(down), each.lower, name)
+  }
+})
+
+void test('the numbers are the app’s', () => {
+  assert.deepEqual(
+    [WINDOW_MS, READY_MS, ENOUGH_MS, CHANGES, FILES, LIMIT_MS],
+    [
+      golden.windowMs,
+      golden.readyMs,
+      golden.enoughMs,
+      golden.changes,
+      golden.files,
+      golden.limitMs,
+    ],
+  )
+  assert.deepEqual(
+    { littleMs: FILM_LITTLE_MS, windowMs: FIRST_WINDOW_MS, share: FIRST_SHARE },
+    golden.first,
+  )
+})

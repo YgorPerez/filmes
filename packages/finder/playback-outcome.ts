@@ -47,8 +47,8 @@ export const PLAY_ENDS = {
   left: 'left',
 } as const
 export type PlayEnd = keyof typeof PLAY_ENDS
-/** What the app tells of a film that had started (#3245), each in a report of
- * its own. `stalled`: how long it stood still in all, once she leaves it.
+/** What is told of a film that had started (#3245), each in a report of its
+ * own: the first two by the app alone. `stalled`: how long it stood still in all, once she leaves it.
  * `switched`: how long after it began it went on from another source by
  * itself. `slow`: the same, when it left a source for arriving slower than it
  * played (#4999), by the route of the source it left. */

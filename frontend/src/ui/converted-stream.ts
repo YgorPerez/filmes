@@ -471,6 +471,7 @@ class Pieces {
           await this.append(fragment, first ? at : undefined, signal)
           first = false
         }
+        await this.ahead.turn(signal)
         heard(this.reached(at) > this.from ? SILENCE_MS : deadline - Date.now())
       }
     } catch (error) {
