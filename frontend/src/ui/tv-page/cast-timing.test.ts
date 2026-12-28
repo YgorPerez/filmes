@@ -120,8 +120,9 @@ function listedCopies(alternative: string) {
   }))
 }
 
-function grant(alternative: string) {
+function grant(alternative: string, place?: object) {
   return Response.json({
+    place,
     household: 'home',
     playback: true,
     profiles: [
@@ -202,8 +203,16 @@ function receiverRequests(
         return outcome(options.body, troubles)
       case '/api/tv/perfis':
       case '/api/tv/receber':
+        if (alternative === 'delayed') {
+          await wait(300)
+          return grant(alternative, {
+            status: 200,
+            body: { position: 60_000, revisions: [7] },
+          })
+        }
         return grant(alternative)
       case '/api/tv/posicao':
+        if (alternative === 'delayed') await wait(300)
         return position(options.body)
       case '/api/tv/legendas':
         return subtitles(alternative)
@@ -363,6 +372,20 @@ async function baseline(silent = false, alternative = 'direct') {
     cast,
   }
 }
+
+test('a film resumes with the grant without a second round trip for its place', async () => {
+  const { timing, video, on, writes } = await baseline(false, 'delayed')
+  await advance(900)
+  expect(video.currentTime).toBe(60)
+  expect(timing.copies[0]?.open).toBe(500)
+  expect(timing.requests).toEqual([
+    { stage: 'receber', at: 0, ms: 300 },
+    { stage: 'resolver', at: 300, ms: 200 },
+  ])
+  on.event('shutdown')
+  await advance(300)
+  expect(writes).toEqual([expect.stringContaining('"revisions":[7]')])
+})
 
 test('direct resume separates the existing canplay report from motion and sound', async () => {
   const { connectionMs, timing, video, frame, link } = await baseline()
