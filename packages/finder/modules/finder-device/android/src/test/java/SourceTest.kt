@@ -558,6 +558,46 @@ class SourceTest {
         assertEquals("tt9050714", phone.request.getString("episodeId"))
     }
 
+    private fun startAfterNoSource(viewing: String, command: JSONObject) {
+        television()
+        intent.putExtra("viewing", viewing)
+        phone.answer(null)
+        phone.intent.putExtra("post", true)
+        phone.savedPosition = 42000
+        phone.receive(phone.state().put("type", "start").apply {
+            command.keys().forEach { put(it, command.get(it)) }
+        })
+        phone.worker.runAll()
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun anotherFilmKeepsItsOwnStartingPlaceAfterNoSource() {
+        startAfterNoSource("""{"film":"tt9000101","household":"home","attendees":["bruno"],
+            "resume":{"position":31000,"paused":true}}""", JSONObject().put("film", "tt9000102"))
+        assertEquals(42000L, player.currentPosition)
+        assertTrue(openedPlayback!!.playWhenReady)
+        phone.finish()
+    }
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun retryingTheSameFilmKeepsItsStartingPlaceAfterNoSource() {
+        startAfterNoSource("""{"film":"tt9000101","household":"home","attendees":["bruno"],
+            "resume":{"position":0}}""", JSONObject().put("film", "tt9000101"))
+        assertEquals(0L, player.currentPosition)
+        phone.finish()
+    }
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun anotherEpisodeOfTheSameShowKeepsItsOwnStartingPlaceAfterNoSource() {
+        startAfterNoSource("""{"film":"tt9050701","household":"home","attendees":["bruno"],
+            "episode":{"episode":"tt9050713","season":2,"number":1,"title":"Inverno","code":"T2E1"},
+            "resume":{"position":0}}""", JSONObject().put("film", "tt9050701")
+            .put("episodeId", "tt9050714").put("season", 2).put("episode", 2))
+        assertEquals(42000L, player.currentPosition)
+        phone.finish()
+    }
+
     @Config(shadows = [PausedTitle::class, PlayerEvents::class])
     @Test fun continuarNoAppRestoresTheBrowsersPlacePauseAudioAndSubtitlesOff() {
         intent.putExtra("post", true)
