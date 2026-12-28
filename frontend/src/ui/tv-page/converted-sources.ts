@@ -121,6 +121,11 @@ function converter(
       const failures = attempt(debridRef)
       if (!download || !failures.mayAsk(download)) return
       remember(file.detail.fileId, failures, download)
+      // The server knows by it, for every Casa, whether the converter works.
+      failures.heard(
+        download,
+        (gave) => void ask('conversao', { ...body, download, debridRef, gave }),
+      )
       asked += 1
       const answer = await ask(
         'conversao',
@@ -192,7 +197,10 @@ export function titleSources(
   function verdict(file: Found, language?: string) {
     // Only the converted version lets this page choose what is heard.
     if (file.unsure) return 'convert'
-    const said = judge(file, file.detail)
+    const judged = judge(file, file.detail)
+    // It may open as it is, and the converter is down (#4917): it comes
+    // first, and the converted version stays for when it does not open.
+    const said = judged === 'ask' && file.converts.down ? 'plays' : judged
     // Browsers play the first track on a direct link. Try the converter
     // first if a manual pick asks for a different one.
     if (said === 'plays' && language && !speaks([file.audio ?? ''], language))

@@ -74,6 +74,9 @@ export type ConvertedFile = {
   }[]
 }
 
+/** Whether a service's converter gives film, when a check could tell. */
+export type ConverterVerdict = 'up' | 'down' | 'unknown'
+
 /** One account of a service. What a service may lack is optional here: a
  * client declares that it can by having it, and ranking and the website ask
  * for that, never for the service's name. */
@@ -131,6 +134,9 @@ export interface DebridClient {
     download: string,
     signal: AbortSignal,
   ): Promise<ConvertedFile | undefined>
+  /** Whether the converter gives film now, by files of the account (#4917).
+   * It never throws: what kept it from telling is in the log. */
+  checkConverter?(): Promise<ConverterVerdict>
   /** The Faixas do arquivo as the service lists them. */
   tracks?(
     download: string,

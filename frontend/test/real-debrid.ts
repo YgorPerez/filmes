@@ -117,6 +117,14 @@ export function realDebrid(listed: [string, Listed][]) {
     hooks,
     /** What every request with a key gets instead. */
     byKey: new Map<string, () => Response>(),
+    /** Older downloads of the account, films by their names, newest first. */
+    films: [] as string[],
+    /** What the converter answers for a download; film without it. */
+    converter: undefined as
+      | ((download: string) => Promise<Response> | Response)
+      | undefined,
+    /** The downloads the converter was asked for a piece of. */
+    pieces: [] as string[],
     /** The waits after each request too many. */
     waits: [] as number[],
     /** Adding a torrent it has answers the entry it has. */
@@ -172,8 +180,16 @@ export function realDebrid(listed: [string, Listed][]) {
         [...torrents].map(([id, { hash, status }]) => ({ id, hash, status })),
       ),
     downloads: () =>
-      downloads.size
-        ? Response.json([...downloads].map((id) => ({ id })))
+      downloads.size || rd.films.length
+        ? Response.json([
+            ...[...downloads].map((id) => ({ id })),
+            ...rd.films.map((filename, at) => ({
+              id: `OLDFILM${at}`,
+              filename,
+              mimeType: 'video/x-matroska',
+              download: `https://cdn.example/${filename}`,
+            })),
+          ])
         : new Response(null, { status: 204 }),
   }
   type Action = (id: string, body: URLSearchParams) => Response
@@ -184,6 +200,18 @@ export function realDebrid(listed: [string, Listed][]) {
     'unrestrict/link': (_, body) => unrestrict(body.get('link')!),
     'torrents/delete': (id) => remove(torrents, id),
     'downloads/delete': (id) => remove(downloads, id),
+    'streaming/mediaInfos': (id) => {
+      // It lists no tracks of the files a play opens.
+      if (!id.startsWith('OLDFILM')) throw new TypeError('fetch failed')
+      return Response.json({
+        modelUrl: `https://1.stream.real-debrid.com/t/${id}/{audio}/{subtitles}/{audioCodec}/{quality}.{format}`,
+        duration: 60,
+        details: {
+          video: { und1: { codec: 'h264' } },
+          audio: { ger1: { lang_iso: 'ger', codec: 'aac', channels: 2 } },
+        },
+      })
+    },
   }
   const answer = (path: string, body: URLSearchParams) => {
     const [kind, action, id = ''] = path.split('/')
@@ -228,6 +256,12 @@ export function realDebrid(listed: [string, Listed][]) {
     const url = new URL(input)
     if (url.host === 'torrentio.test') return listing()
     if (url.host === 'cdn.example') return cdn(url.pathname[1]!)
+    if (url.host === '1.stream.real-debrid.com') {
+      const download = url.pathname.split('/')[2]!
+      rd.pieces.push(download)
+      changed()
+      return rd.converter?.(download) ?? new Response('....ftyp....moof....')
+    }
     if (url.host !== 'api.real-debrid.com')
       return new Response(null, { status: 503 })
     const path = url.pathname.replace('/rest/1.0/', '')

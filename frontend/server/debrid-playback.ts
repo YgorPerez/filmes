@@ -69,6 +69,7 @@ import {
 import { heardFirst } from './self-sufficient'
 import { sourceNumbers } from './source-numbers'
 import { keyWorks } from './key-rests'
+import { converterKnownDown } from './converter-state'
 // Older clients cannot consume a continuation and expect a bounded batch.
 const LEGACY_BATCH = 2
 /** The same through a Chave do Finder: a file it does not have ready is no
@@ -1070,6 +1071,13 @@ function playedFile(
     download,
     /** A page reads only the links of a debrid that converts. */
     converts: client.converted ? undefined : (false as const),
+    /** The browser opens it, and the converter is known to be down: the page
+     * does not wait for it (#4917). */
+    converterDown:
+      (client.converted !== undefined &&
+        converterKnownDown() &&
+        !selected.needsConverter) ||
+      undefined,
     fileId: failedFiles && playbackFile(selected),
     next: selected.next,
     /** Sources before it that did not open (#2092). */
