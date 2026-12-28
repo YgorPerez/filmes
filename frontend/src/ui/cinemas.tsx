@@ -600,10 +600,13 @@ function useResultSlot() {
   useLayoutEffect(() => {
     const node = slot.current
     if (!node) return
-    const observer = new ResizeObserver(() => {
-      if (node.isConnected) node.style.minHeight = node.offsetHeight + 'px'
+    // Preserve fractional pixels. Rounding offsetHeight up resizes the very
+    // box being observed and triggers a second notification in the same frame.
+    const observer = new ResizeObserver(([entry]) => {
+      const height = entry?.borderBoxSize[0]?.blockSize
+      if (node.isConnected && height) node.style.minHeight = height + 'px'
     })
-    observer.observe(node)
+    observer.observe(node, { box: 'border-box' })
     return () => observer.disconnect()
   }, [])
   return slot
