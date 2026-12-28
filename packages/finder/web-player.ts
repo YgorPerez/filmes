@@ -2738,6 +2738,7 @@ function useSource(
         speaks(d.audio, wanted) &&
         (d.resolution ?? 0) <= cap &&
         !blocked.current.has(id) &&
+        !setAside.current.has(id) &&
         (!failedFiles.current.has(id) || engine.peerless(id))
       )
     })
@@ -2768,7 +2769,6 @@ function useSource(
     if (!won) return undefined
     relist(shown, shown.sourceDetails ?? [], fresh, shown.fileId)
     failedFiles.current.delete(won.candidate.fileId!)
-    setAside.current.delete(won.candidate.fileId!)
     return won.candidate.fileId
   }
   /** "Trocar para alemão", or "Tentar em alemão". */

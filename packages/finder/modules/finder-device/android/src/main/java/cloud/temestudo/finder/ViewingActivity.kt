@@ -4341,7 +4341,7 @@ open class ViewingActivity : Activity() {
         for (field in listOf("preferredFile", "pickedFile", "avoidAudio")) body.remove(field)
         requestAlternative(body) { response ->
             if (!current()) return@requestAlternative done(null)
-            val excluded = failedFiles - laterFiles + blockedFiles + source.data.optString("fileId")
+            val excluded = failedFiles - laterFiles + setAside + blockedFiles + source.data.optString("fileId")
             raceBeside(id, raceCandidates(response, null, excluded, ceiling, wanted), cancel, done = done)
         }
     }

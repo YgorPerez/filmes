@@ -963,7 +963,7 @@ it('tries every file in the original language before another plays, and says so 
 })
 
 /** An English file plays for want of a German one, and the list then has one. */
-async function fellBack(connection?: string) {
+async function fellBack(connection?: string, slow = false) {
   const connected = Object.assign(new EventTarget(), { type: connection })
   vi.stubGlobal(
     'navigator',
@@ -996,6 +996,8 @@ async function fellBack(connection?: string) {
       sources: [1],
       sourceDetails: body.expectedFile ? listed : [files[0]],
       originalAudio: ['de'],
+      // The server was slow to open it, and gave the English one.
+      ...(slow && { failures: { [ids[1]!]: 'file_stalled' } }),
     })
   })
   const hook = renderHook(() =>
@@ -1094,6 +1096,15 @@ it('looks for her language once when she asks, and switches only when she accept
   )
   expect(player().source?.fileId).toBe(ids[1])
   expect(player().languageOffer).toBeUndefined()
+})
+
+it('does not ask again for a file it set aside while it looks for her language', async () => {
+  const { asked, player } = await fellBack(undefined, true)
+  await act(async () => player().languageOffer?.accept())
+  expect(asked.slice(1)).toMatchObject([
+    { refresh: true, requestedAudio: 'de' },
+  ])
+  expect(player().languageOffer?.status).not.toBe('ready')
 })
 
 it('looks for her language by itself on Wi-Fi, until she says no (#2704)', async () => {
