@@ -47,6 +47,7 @@ export const storyPlayer = {
   ceiling: 2160,
   failure: undefined,
   play: () => Promise.resolve(),
+  restart: () => Promise.resolve(),
   chooseSource: () => Promise.resolve(),
   chooseQuality: () => Promise.resolve(),
   settle: () => Promise.resolve(),

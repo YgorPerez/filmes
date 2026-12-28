@@ -13,7 +13,7 @@ import type { EpisodeExtras } from './episode-menu'
 import { savedOn, pageKey } from './page-cache'
 import { personalClient } from './personal'
 import { SeasonSelector } from './phone-episodes'
-import { PlayLabel, TvPlay } from './play-action'
+import { PhonePlay, TvPlay } from './play-action'
 import { ask } from './question'
 import {
   firstCard,
@@ -372,13 +372,12 @@ export function ShowEpisodes({
         {primary && getReady(primary.item, attendees)}
         <View className="flex-row flex-wrap items-center gap-2">
           {primary && (
-            <Choice
-              primary
+            <PhonePlay
+              action={primary}
               preferred={focus.play}
-              onPress={() => play(primary.item, attendees)}
-            >
-              <PlayLabel>{primary.label}</PlayLabel>
-            </Choice>
+              play={() => play(primary.item, attendees)}
+              restart={() => play(primary.item, attendees, true)}
+            />
           )}
           {primary && onTv?.(primary.item)}
           {caughtUp && <Text className={label}>{caughtUpLabel}</Text>}

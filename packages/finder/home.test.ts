@@ -269,7 +269,7 @@ void test('a title she removed leaves Continuar assistindo and starts over', () 
     ['b'],
   )
   assert.equal(
-    phoneAction(undefined, 'ana', 'a', unfinished),
+    phoneAction(undefined, 'ana', 'a', unfinished).label,
     'Assistir neste celular',
   )
 })

@@ -24,6 +24,7 @@ import {
   TV_SECTIONS,
   type TitleYou,
   type TvSection,
+  startOverLabel,
 } from './title-page'
 import { TRAILER_PLAY, TRAILER_SOUND } from './trailer'
 import type { TrailerControls } from './tv-title-header'
@@ -138,7 +139,6 @@ function RatingLine({
 
 /** The words of the list no other client has. */
 const TV_LIST = {
-  startOver: 'Começar do início',
   listed: 'Na lista',
   unlisted: 'Fora da lista',
   seen: 'Visto',
@@ -273,7 +273,7 @@ function Marks({
 
 /** Right under Continuar (#3965), for what she stopped in the middle. */
 export const StartOver = ({ press }: { press: () => void }) => (
-  <Line press={press}>{TV_LIST.startOver}</Line>
+  <Line press={press}>{startOverLabel}</Line>
 )
 
 const stay = () => undefined

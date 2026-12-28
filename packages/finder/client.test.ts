@@ -491,27 +491,33 @@ await test('the film offers the last native position and quality only to its vie
     position: 72000,
     resolution: 480,
   }
+  assert.equal(phoneAction(state, 'bruno', state.film).stopped, true)
+  assert.equal(phoneAction(state, 'bruno', state.film, []).stopped, false)
+  assert.equal(phoneAction(state, 'lara', state.film).stopped, false)
   assert.equal(
-    phoneAction(state, 'bruno', state.film),
+    phoneAction(state, 'bruno', state.film).label,
     'Continuar de 1:12 · 480p',
   )
   assert.equal(
     phoneAction(state, 'bruno', state.film, [
       { id: state.film, title: 'Sal e Ferrugem', position: 12000 },
-    ]),
+    ]).label,
     'Continuar de 0:12 · 480p',
   )
   assert.equal(
-    phoneAction(state, 'bruno', state.film, []),
-    'Assistir neste celular',
-  )
-  assert.equal(phoneAction(state, 'lara', state.film), 'Assistir neste celular')
-  assert.equal(
-    phoneAction(state, 'bruno', 'tt9000103'),
+    phoneAction(state, 'bruno', state.film, []).label,
     'Assistir neste celular',
   )
   assert.equal(
-    phoneAction({ ...state, position: 0 }, 'bruno', state.film),
+    phoneAction(state, 'lara', state.film).label,
+    'Assistir neste celular',
+  )
+  assert.equal(
+    phoneAction(state, 'bruno', 'tt9000103').label,
+    'Assistir neste celular',
+  )
+  assert.equal(
+    phoneAction({ ...state, position: 0 }, 'bruno', state.film).label,
     'Assistir neste celular',
   )
 })

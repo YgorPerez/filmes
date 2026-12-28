@@ -1,6 +1,7 @@
 import { Text, View } from 'react-native'
 import { CHOICE_LABEL } from './choice-look'
-import { Choice } from './access'
+import { Choice, label } from './access'
+import { startOverLabel } from './title-page'
 import { useColors } from './palette'
 
 // The play action's face on the phone and the TV (#2719, spec #2709 D10): a
@@ -56,6 +57,32 @@ export function PlayLabel({
       <Text className={CHOICE_LABEL[outlined ? 'secondary' : 'primary']}>
         {children}
       </Text>
+    </View>
+  )
+}
+
+/** The same two choices on a film and on the interrupted episode. */
+export function PhonePlay({
+  action,
+  preferred,
+  play,
+  restart,
+}: {
+  action: { label: string; stopped: boolean }
+  preferred?: boolean
+  play: () => void
+  restart: () => void
+}) {
+  return (
+    <View className="gap-2">
+      <Choice primary preferred={preferred} onPress={play}>
+        <PlayLabel>{action.label}</PlayLabel>
+      </Choice>
+      {action.stopped && (
+        <Choice onPress={restart}>
+          <Text className={label}>{startOverLabel}</Text>
+        </Choice>
+      )}
     </View>
   )
 }

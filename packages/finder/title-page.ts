@@ -764,6 +764,7 @@ export type ShowProgressView = Pick<
   readonly interrupted?: string
 }
 
+export const startOverLabel = 'Começar do início'
 export const chooseEpisode = 'Escolher episódio'
 export const caughtUpLabel = 'Você está em dia'
 

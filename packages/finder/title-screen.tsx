@@ -24,7 +24,7 @@ import { cardInfo, withProgress } from './home'
 import { Brand } from './cinema'
 import { clockText } from './live'
 import { BackLink } from './page-parts'
-import { PlayLabel, TvPlay } from './play-action'
+import { PhonePlay, TvPlay } from './play-action'
 import { PlayRow } from './play-row'
 import { type Film } from './screens'
 import { phoneDestination } from './send-to-phone'
@@ -441,20 +441,19 @@ function Title({
                       <PlayRow
                         tv={onTv?.()}
                         play={
-                          <Choice
-                            primary
+                          <PhonePlay
                             preferred
-                            onPress={() => view(film.id)}
-                          >
-                            <PlayLabel>
-                              {phoneAction(
-                                playback,
-                                chooser.person,
-                                film.id,
-                                shelf.unfinished,
-                              )}
-                            </PlayLabel>
-                          </Choice>
+                            action={phoneAction(
+                              playback,
+                              chooser.person,
+                              film.id,
+                              shelf.unfinished,
+                            )}
+                            play={() => view(film.id)}
+                            restart={() =>
+                              view(film.id, undefined, attendees, film, true)
+                            }
+                          />
                         }
                       />
                     )),

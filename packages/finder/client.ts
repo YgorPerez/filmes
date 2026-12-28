@@ -1624,9 +1624,12 @@ export function phoneAction(
   const position = unfinished
     ? unfinished.find((item) => item.id === film)?.position
     : local?.position
-  if (!position) return 'Assistir neste celular'
+  if (!position) return { label: 'Assistir neste celular', stopped: false }
   const quality = local?.resolution ? ' · ' + local.resolution + 'p' : ''
-  return 'Continuar de ' + clockText(position) + quality
+  return {
+    label: 'Continuar de ' + clockText(position) + quality,
+    stopped: true,
+  }
 }
 
 /** Where a download goes on from, in ms, 0 from the start: what this device
