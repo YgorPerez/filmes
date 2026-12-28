@@ -9,6 +9,7 @@ import {
   type SeasonRead,
 } from '../sources/tmdb-season.ts'
 import { SourceCache } from '../sources/SourceCache.ts'
+import { Tmdb } from '../sources/Tmdb.ts'
 import { DataStore } from '../data/DataStore.ts'
 import { episodeId, nameOf } from '../episodes/added.ts'
 import { KeptAnswersOnly } from '../sources/Source.ts'
@@ -331,10 +332,14 @@ export const nameEpisodes = Effect.fnUntraced(function* (
         episodes.some(({ name }) => name === null),
     )
     .toSorted(([a], [b]) => Number(b === first) - Number(a === first))
+  let unlisted = false
   for (const [season, episodes] of seasons) {
-    const { failure } = yield* readSeason(show, season, episodes)
+    const { details, failure } = yield* readSeason(show, season, episodes)
     if (failure && failure !== EMPTIED) return
+    unlisted ||= !details?.size
   }
+  // Whether TMDB has the season now (`unlistedSeasons`): once a day at most.
+  if (unlisted) yield* (yield* Tmdb).refreshAirings(show)
 })
 
 /** Reads ahead the names of the shows someone watches, so Continuar assistindo and the player have them after a

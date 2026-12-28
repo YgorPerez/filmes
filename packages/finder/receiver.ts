@@ -1,14 +1,15 @@
-import type {
-  Playback,
-  RememberedRemote,
-  RemoteKey,
-  TitleAnswer,
-  TvAccepts,
-  TvCommand,
-  TvFrame,
-  TvReply,
-  TvScreen,
-  TvTitle,
+import {
+  CANCEL,
+  type Playback,
+  type RememberedRemote,
+  type RemoteKey,
+  type TitleAnswer,
+  type TvAccepts,
+  type TvCommand,
+  type TvFrame,
+  type TvReply,
+  type TvScreen,
+  type TvTitle,
 } from './live.ts'
 
 // The TV's side of the live connection for a page (#4024, #4025): what it
@@ -22,8 +23,6 @@ const ACCEPTS: TvAccepts[] = ['place', 'replace', 'lists']
 const ANSWER_MS = 20_000
 /** The server drops a report older than this, and so does the TV. */
 const FRESH_MS = 10_000
-/** The one button of the loading screen, which the remote shows too. */
-export const CANCEL = 'Cancelar'
 
 export type Invite = { code: string; qrSvg?: string }
 /** The PIN of `name`, asked before a title plays as them. Whether to replace
@@ -69,7 +68,7 @@ export type Step = { say: TvFrame[]; act?: Action }
 export type PlayerReport =
   | 'loading'
   /** It waits for her to choose, by the words of each (#3940). */
-  | { choices: string[] }
+  | { choices: string[]; pick?: string }
   | {
       playing: boolean
       position: number
@@ -405,9 +404,11 @@ export function receiver(
       const { position: _, ...title } = playing.title
       if (player === 'loading' || 'choices' in player) {
         reports.clear()
-        if (player !== 'loading') choices = player.choices
+        const asks = player === 'loading' ? undefined : player
+        if (asks) choices = asks.choices
         choices = choices.concat(CANCEL)
-        return [{ type: 'idle', loading: { ...title, choices } }]
+        const pick = asks?.pick && { pick: asks.pick }
+        return [{ type: 'idle', loading: { ...title, choices, ...pick } }]
       }
       const at = now()
       for (const [old, said] of reports)

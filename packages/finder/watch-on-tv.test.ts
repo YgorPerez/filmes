@@ -186,6 +186,24 @@ void test('an older TV replaces what it plays by then, whatever that is', () => 
   assert.deepEqual(sent(), [{ type: 'replace', ...film, nonce: 'b' }])
 })
 
+void test('an older TV that asks something else as it opens is left by Voltar, and no other button is pressed', () => {
+  const { link, play, sent, asked, connected } = phone(sala)
+  const choices = ['Assistir em inglês', 'Ajustes de reprodução']
+  connected()
+  link.receive({ type: 'screen', at: 'player' })
+  link.receive({ type: 'idle', loading: { ...loading, choices } })
+  sent()
+  play(film, 'Maré Baixa')
+  asked[0]!.answers[0]!.onPress()
+  assert.deepEqual(sent(), [
+    { type: 'key', key: 'back', action: 'down' },
+    { type: 'key', key: 'back', action: 'up' },
+  ])
+  link.receive({ type: 'idle' })
+  link.receive({ type: 'screen', at: 'app' })
+  assert.deepEqual(sent(), [{ type: 'title', ...film }])
+})
+
 void test('an older TV that is opening a title is told to leave it, and then gets this one', () => {
   const { link, play, sent, asked, connected } = phone(sala)
   const choices = ['Jogar', 'Cancelar']

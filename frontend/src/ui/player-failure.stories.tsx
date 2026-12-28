@@ -159,6 +159,34 @@ export const AppFirst: Story = {
   },
 }
 
+/** The Episódio has not aired (#4920): the last one that did, first. */
+export const NotAired: Story = {
+  args: {
+    advance: fn(),
+    failure: {
+      mediaFailed: false,
+      actions: ['retry'],
+      message: 'Este episódio ainda não estreou · Estreia em 27 nov',
+      last: {
+        episode: 'tt9050711',
+        season: 1,
+        number: 1,
+        code: 'T1E1',
+        title: 'Chegada',
+        label: 'Assistir ao último que estreou · T1E1',
+      },
+    },
+  },
+  play: async (context) => {
+    const last = 'Assistir ao último que estreou · T1E1'
+    await offers(last, 'Tentar novamente')!(context)
+    await userEvent.click(
+      within(context.canvasElement).getByRole('button', { name: last }),
+    )
+    await expect(context.args.advance).toHaveBeenCalledWith('tt9050711')
+  },
+}
+
 export const Settings: Story = {
   args: {
     failure: {

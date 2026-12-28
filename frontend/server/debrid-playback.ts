@@ -1047,7 +1047,7 @@ const playedAudio = (selected: Candidate, definite: boolean) =>
  * through. */
 function playedFile(
   { selected, url, linkId, download, skipped, client, ...opened }: Opened,
-  { step, failedFiles, capabilities }: SourceOptions,
+  { step, failedFiles, capabilities, manual, converterFailed }: SourceOptions,
 ) {
   keyWorks(client)
   const tracksId = definiteFile(selected, opened)
@@ -1071,11 +1071,12 @@ function playedFile(
     download,
     /** A page reads only the links of a debrid that converts. */
     converts: client.converted ? undefined : (false as const),
-    /** The browser opens it, and the converter is known to be down: the page
-     * does not wait for it (#4917). */
+    /** The browser opens it, and the converter is known to be down (#4917) or
+     * failed this file (#4918): the page does not wait for it. A file she
+     * picked is still asked for. */
     converterDown:
       (client.converted !== undefined &&
-        converterKnownDown() &&
+        (converterKnownDown() || (!manual && converterFailed?.(selected))) &&
         !selected.needsConverter) ||
       undefined,
     fileId: failedFiles && playbackFile(selected),

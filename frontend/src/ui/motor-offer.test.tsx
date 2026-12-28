@@ -229,3 +229,35 @@ it('is not offered on a phone', async () => {
   expect(within(picture()).getByRole('link').textContent).toBe('Abrir no app')
   expect(offer()).toBeNull()
 })
+
+it('is not offered for an Episódio that has not aired, whose way on is the last one that did (#4920)', async () => {
+  const last = 'Assistir ao último que estreou · T1E1'
+  answer = () =>
+    Response.json(
+      {
+        error: 'no_source',
+        notAired: {
+          message: 'Este episódio ainda não estreou · Estreia em 27 nov',
+          last: {
+            episode: 'tt9050711',
+            season: 1,
+            number: 1,
+            code: 'T1E1',
+            title: 'Chegada',
+            label: last,
+          },
+        },
+      },
+      { status: 404 },
+    )
+  const advance = vi.fn<(id: string) => void>()
+  render(<FilmPlayer {...film} advance={advance} />)
+  await click(screen.getByRole('button', { name: 'Assistir filme' }))
+  expect(picture().textContent).toContain('Este episódio ainda não estreou')
+  expect(offer()).toBeNull()
+  expect(screen.queryByRole('link', { name: /Motor/u })).toBeNull()
+  const [first] = within(picture())
+    .getAllByRole('button')
+    .filter(({ textContent }) => textContent)
+  expect(first!.textContent).toBe(last)
+})

@@ -53,8 +53,14 @@ type Loading = { loading?: LoadingTitle; failed?: FailedTitle }
 /** The title that did not open there, and why, in the TV's words: Finder's
  * receiver on a Chromecast says it (#4174). */
 export type FailedTitle = TvTitle & { why: string }
-/** `choices`: the buttons of its loading screen, in its words (#3999). */
-export type LoadingTitle = TvTitle & { choices?: readonly string[] }
+/** The button of the loading screen that leaves the title, on every TV. */
+export const CANCEL = 'Cancelar'
+/** `choices`: the buttons of its loading screen, in its words (#3999), and
+ * `pick`, what it asks with them (#4920). */
+export type LoadingTitle = TvTitle & {
+  choices?: readonly string[]
+  pick?: string
+}
 // The frames of the remote for all of Finder (#3034), on the same socket
 // `/api/tv/ao-vivo` as the ones above, which stay as they are.
 

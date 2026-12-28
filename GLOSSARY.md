@@ -388,7 +388,7 @@ O caminho do próprio Finder por onde a página lê um arquivo que o servidor de
 _Evitar_: remux (é do Motor), conversor (é do Real-Debrid)
 
 **Conversor** [converter, `converted`; estado [`converterIsDown`, `ConverterVerdict`]]:
-O serviço do Real-Debrid que entrega um arquivo em H.264 e AAC, na faixa de áudio pedida, para quem não consegue abrir ou ler o arquivo: o site sem o Motor nem a Extensão, a página da TV e o Chromecast (#2879, #4026). O servidor sabe se ele funciona agora, para todas as Casas, e põe as fontes em ordem por isso (#4917).
+O serviço do Real-Debrid que entrega um arquivo em H.264 e AAC, na faixa de áudio pedida, para quem não consegue abrir ou ler o arquivo: o site sem o Motor nem a Extensão, a página da TV e o Chromecast (#2879, #4026). O servidor sabe se ele funciona agora, para todas as Casas, e põe as fontes em ordem por isso (#4917). Um arquivo que ele falhou, conferido pelo servidor, vai para o fim por 1 hora [`converterFailedFile`] (#4918).
 _Evitar_: transcodificador, remux (é do Motor)
 
 **Qualidade escolhida** [picked quality, `exactQuality`]:
@@ -675,6 +675,9 @@ _Evitar_: premiere (no código), que é a Estreia de série
 **Episódio retido** [withheld, `stillToAir`]:
 O próximo Episódio que ficou fora da reprodução automática porque ainda ia estrear quando o atual abriu. No fim do atual, o player pergunta de novo se o dia chegou (#4691).
 _Evitar_: indisponível, que é o Episódio sem arquivo
+
+**Último que estreou** [last aired, `LastAired`]:
+O Episódio mais recente da Série de TV que já estreou, oferecido no lugar de um que não tem fonte porque ainda não estreou (`notAired`, #4920).
 
 **Calendário da Temporada** [season calendar, `EpisodeCalendar`]:
 O dia de estreia de cada Episódio de uma Temporada, lido do TMDB em português do Brasil e guardado. Uma Temporada pode não ter sido lida: só depois da leitura a falta de um dia quer dizer “Data a confirmar” (#4413).

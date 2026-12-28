@@ -1,6 +1,7 @@
 import type { Profile, ShelfData } from './client.ts'
 import { playbackDetails, viewingSelection } from './handoff.ts'
 import {
+  CANCEL,
   liveController,
   type RemoteFrame,
   type SentTitle,
@@ -164,8 +165,8 @@ export function watchOnTv(
   }
 
   /** A TV from before #4921 only replaces what plays. One that opens a title
-   * is told to leave it, by the last button of its loading screen, and gets
-   * this one then; one that shows no button gets it once the first plays. */
+   * is told to leave it, by Cancelar or, on a question without it, by Voltar,
+   * and gets this one then; one that shows no button gets it once the first plays. */
   function replaceOlder(next: NonNullable<typeof after>) {
     if (now() > next.until) after = undefined
     else if (playback.cast(fitting(next.title))) after = undefined
@@ -173,10 +174,13 @@ export function watchOnTv(
       after = undefined
       link.send({ type: 'title', ...fitting(next.title) })
     } else if (frame && 'loading' in frame && !next.left) {
-      const leaves = frame.loading?.choices?.at(-1)
-      if (leaves === undefined) return
+      const choices = frame.loading?.choices
+      if (!choices?.length) return
       next.left = true
-      link.send({ type: 'choose', value: leaves })
+      if (choices.includes(CANCEL))
+        return link.send({ type: 'choose', value: CANCEL })
+      for (const action of ['down', 'up'] as const)
+        link.send({ type: 'key', key: 'back', action })
     }
   }
 

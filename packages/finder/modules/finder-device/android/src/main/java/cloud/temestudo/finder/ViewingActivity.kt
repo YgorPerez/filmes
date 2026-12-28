@@ -2345,6 +2345,7 @@ open class ViewingActivity : Activity() {
         val coming = JSONObject().put("film", titleId).also { episode?.report(it) }
         toldOffers = offersNow()
         if (toldOffers.isNotEmpty()) coming.put("choices", JSONArray(toldOffers))
+        coming.put("pick", loading.asked)
         put("loading", coming)
     }
 
@@ -3405,14 +3406,16 @@ open class ViewingActivity : Activity() {
         )
         val broken = lastFailed.takeIf { error == "no_source" }
         val asks = response?.optJSONObject("asks")
+        val notAired = response?.optJSONObject("notAired")?.takeIf { asks == null && deviceTried == 0 && choices.isEmpty() }
         if (broken != null) tellFailure(lastMedia.first, broken, lastMedia.second)
         // Refused on purpose, or a question: nothing broke.
-        else if (asks == null && error != "forbidden" && status !in ENDED_LOGIN && PlaybackRecovery.kind(error) !in REFUSALS)
+        else if (asks == null && notAired == null && error != "forbidden" && status !in ENDED_LOGIN && PlaybackRecovery.kind(error) !in REFUSALS)
             tellFailure(error ?: "app_error", null, status.takeIf { it > 0 })
         else stages.drop()
         stages.failed()
         slowStart.failed()
         if (asks != null && askLanguage(asks)) return
+        if (notAired != null) return offerLastAired(notAired) { retrySource(from, choice) }
         if (error == "no_source" && choices.isNotEmpty()) return fileActions(recovery.message)
         loading.message(when (error) {
             // The torrent engine is this app's: the web has its own torrent hand-off.
@@ -3439,6 +3442,24 @@ open class ViewingActivity : Activity() {
         loadingChoice = Pair(leave, ::retrySource)
         loading.offer(PlaybackRecovery.LABELS.getValue(step), PlaybackRecovery.LABELS.getValue("retry"))
         focusAction()
+    }
+
+    /** The Episódio has not aired (#4920): the server says so, and names the last one that did. */
+    private fun offerLastAired(notAired: JSONObject, retry: () -> Unit) {
+        val message = notAired.getString("message")
+        val again = PlaybackRecovery.LABELS.getValue("retry")
+        val last = notAired.optJSONObject("last")
+        if (last == null) {
+            loading.message(message)
+            sourceAction(failed = true)
+            loading.action.text = again
+            loadingChoice = Pair(retry, null)
+            return
+        }
+        loadingChoice = Pair({}, retry)
+        loading.ask(message, listOf(last.getString("label") to { play(titleId, last) }), again)
+        focusAction()
+        report()
     }
 
     /** A next step the app carries out: the profile's playback settings, the Casa, the login or the Termos de
@@ -5040,7 +5061,7 @@ open class ViewingActivity : Activity() {
             else -> "app_error"
         })
         if (failure is PlaybackFailure) answer.put("tried", failure.tried).put("status", failure.status)
-            .put("failures", failure.failures).put("asks", failure.asks)
+            .put("failures", failure.failures).put("asks", failure.asks).put("notAired", failure.notAired)
         return answer
     }
 
