@@ -248,24 +248,25 @@ class FileInMemoryTest {
         assertEquals(5_000L, player.currentPosition)
     }
 
-    /** It arrives a little slower than the film plays: it has to begin far enough ahead to hold enough as the film gets there. */
+    /** It arrives slower than the film plays, and has whole pictures close together, as a 4K one: it has to begin far enough ahead to hold enough as the film gets there. */
     @Test fun aFileSlowerThanTheFilmBeginsFarEnoughAhead() {
         goesOnFrom(400)
         open(from = {
-            val film = subtitleInTheIndex()
+            val film = checkNotNull(javaClass.classLoader!!.getResource("close-keyframes.mkv")).readBytes()
             val real = ByteArrayDataSource(film)
             object : DataSource by real {
                 private var began = 0L
                 private var given = 0
-                override fun open(spec: DataSpec) = real.open(spec).also { began = SystemClock.elapsedRealtime(); given = 0 }
+                override fun open(spec: DataSpec) = real.open(spec).also { began = SystemClock.elapsedRealtime(); given = if (spec.position == 0L) -1_500 else 0 }
                 override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
-                    while (given >= 1_500 + (SystemClock.elapsedRealtime() - began) * film.size * 8 / 10 / 30_000) Thread.sleep(2)
+                    while (given >= 100 + (SystemClock.elapsedRealtime() - began) * film.size * 6 / 10 / 30_000) Thread.sleep(2)
                     return real.read(buffer, offset, minOf(length, 100)).also { given += it }
                 }
             }
         })
         pass(20_000)
         val place = plays()!!.at
+        assertTrue("$place: the end of the file is no proof", place < 20_000)
         answer().goesOn(place)
         assertEquals("https://fixture.test/next.mkv", player.reads)
     }
