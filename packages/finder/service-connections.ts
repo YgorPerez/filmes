@@ -195,6 +195,7 @@ export const CONSENTS = {
         items: [
           'a sua lista de lá não é lida pela conexão. O que você mudar no MyAnimeList só chega ao Finder com um arquivo novo',
           'um episódio já visto no Finder continua visto. Se você baixar o progresso lá e importar o arquivo, o próximo envio o sobe de novo',
+          'uma nota que você deu no Finder também continua. Se você a tirar lá e importar o arquivo, o próximo envio a manda de novo',
           'nada é enviado antes do primeiro arquivo: é ele que diz o que já está na sua lista',
         ],
       },
@@ -210,7 +211,9 @@ export const CONSENTS = {
         items: [
           'até que episódio você viu, a nota e o estado dos animes do arquivo, como aparecem no Finder, inclusive o que chegou aqui por outro serviço ou por outro arquivo',
           'um anime que o arquivo não tem só é criado lá depois que você confirmar, um por um ou todos de uma vez',
-          'se você tirar a sua nota aqui, vai a que o Finder passar a mostrar. A nota de lá só é apagada quando não sobra nenhuma',
+          'a nota de uma série que o Finder calcula pelas notas dos episódios ou das partes não é enviada: só vai a que você ou outro serviço deu',
+          'se você tirar a sua nota aqui, vai a que sobrar de outro serviço ou arquivo. Sem nenhuma, a nota de lá é apagada',
+          'se você apagar do Finder o arquivo de outro serviço, o que só ele tinha e o Finder enviou sai de lá também. Se você desconectar o serviço, o que foi enviado fica lá',
           'uma série que lá são várias entradas recebe em cada uma os episódios dela. A nota e o estado da série inteira ficam só no Finder',
           'se você mudou um anime lá depois do último arquivo, o próximo envio desse anime pode passar por cima. Importe um arquivo novo antes',
           'nada de título adulto',
@@ -326,7 +329,7 @@ export const SERVICES_WORDS = {
     title: (n: number) =>
       `${plural(n, 'anime espera', 'animes esperam')} a sua resposta`,
     lead: (name: string) =>
-      `O seu último arquivo do ${name} não tem o que está nesta lista, e o Finder não vê se você pôs lá depois de exportar. Criar um anime que já está lá troca o progresso, a nota e o estado dele pelos do Finder, e desfazer o envio o apaga de lá. Na dúvida, exporte a lista de novo e importe esse arquivo.`,
+      `O seu último arquivo do ${name} não tem o que está nesta lista, e o Finder não vê se você pôs lá depois de exportar. Criar um anime que já está lá troca o progresso, a nota e o estado dele pelos do Finder. Depois, desfazer o envio ou desmarcar aqui tudo o que você tem dele apaga o anime de lá. Na dúvida, exporte a lista de novo e importe esse arquivo.`,
     list: 'Ver a lista e responder um por um',
     /** `id`: the parts of a show have the same name. */
     line: ({ id, name, year }: AskedView) =>
@@ -355,11 +358,12 @@ export const SERVICES_WORDS = {
     ask: {
       title: (name: string) => `Desfazer o envio ao ${name}?`,
       text: (name: string) =>
-        `O seu ${name} volta ao que era antes nesses títulos. O que você já tinha lá fica, e o seu histórico no Finder não muda.`,
-      checked: 'O que você mudou lá depois também fica como está.',
+        `O seu ${name} volta ao que era antes nesses títulos, e o seu histórico no Finder não muda.`,
+      checked:
+        'O que você já tinha lá fica, e o que você mudou lá depois também fica como está.',
       /** Where the Finder cannot see her later changes. */
       unchecked: (name: string) =>
-        `O Finder não lê o ${name}: ele não tem como ver o que você mudou lá depois do envio, e essas mudanças podem se perder.`,
+        `O que o seu arquivo tinha volta a ser como ele dizia. O que o Finder criou com a sua confirmação é apagado de lá, mesmo que você já tivesse. O Finder não lê o ${name}: ele não tem como ver o que você mudou lá depois do envio, e essas mudanças podem se perder.`,
       yes: 'Desfazer',
       no: 'Cancelar',
     },
@@ -404,7 +408,7 @@ export const SERVICES_WORDS = {
     apagar: (name: string) =>
       `A conexão acabou, mas o que veio do ${name} ainda não foi apagado. Tente de novo daqui a pouco.`,
     mudou: () =>
-      'O que sumiu de lá mudou enquanto você respondia. Veja de novo e responda.',
+      'A pergunta mudou enquanto você respondia, e a sua resposta não valeu para tudo. Veja como ficou e, se ela continuar aqui, responda de novo.',
     falha: () => 'Não deu para fazer isso agora. Tente de novo daqui a pouco.',
   } satisfies Record<ServiceError, (name: string) => string>,
 } as const

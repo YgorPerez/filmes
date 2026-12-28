@@ -4075,7 +4075,8 @@ function AnimeList({ slug }: { slug: string }) {
         O Kitsu só exporta títulos com código do MyAnimeList. Suas Notas do
         Finder ficam como estão. Um episódio já visto no Finder continua visto,
         mesmo que o arquivo novo tenha menos; se você conectou o MyAnimeList, o
-        próximo envio sobe o progresso de lá de novo.
+        próximo envio sobe o progresso de lá de novo e manda de novo a nota que
+        você deu aqui.
       </p>
       <fieldset className="min-w-0" disabled={busy}>
         <FilePicker

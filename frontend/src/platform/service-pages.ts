@@ -297,16 +297,16 @@ async function answerCreate(
     !/^\d{1,10}(,\d{1,10})*$/.test(ids)
   )
     return servicePath(service, { erro: 'falha' })
+  const asked = [...new Set(ids.split(',').map(Number))]
   const outcome = await appEngine().run(
-    answerSends({
-      person,
-      create: answer === 'criar',
-      ids: ids.split(',').map(Number),
-    }),
+    answerSends({ person, create: answer === 'criar', ids: asked }),
   )
   if (outcome.exitCode === 0) {
     if (answer === 'criar') await withPatience(syncAsked(person))
-    return servicePath(service, { feito: 'respondido' })
+    // Another tab, or a new file, settled some of them first.
+    return outcome.output.answered < asked.length
+      ? servicePath(service, { erro: 'mudou' })
+      : servicePath(service, { feito: 'respondido' })
   }
   logEngineError(outcome)
   return servicePath(service, { erro: 'falha' })

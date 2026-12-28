@@ -257,6 +257,10 @@ test.each([
     fireEvent.click(screen.getByRole('button', { name: 'Desfazer o envio' }))
     const dialog = await screen.findByRole('dialog')
     expect(dialog.textContent).toContain(said)
+    // Where it cannot see, one she already had may go too.
+    expect(dialog.textContent!.includes('O que você já tinha lá fica')).toBe(
+      checks,
+    )
     expect(formTo('/servicos/desfazer')).toEqual([{ servico: 'simkl' }])
   },
 )

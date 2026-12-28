@@ -286,6 +286,10 @@ test('she says which titles to create, and deleting the Conta leaves nothing', a
   expect(await create({ resposta: 'criar', titulos: String(FILM) })).toBe(
     `${HERE}&feito=respondido`,
   )
+  // The other tab still shows the question.
+  expect(await create({ resposta: 'deixar', titulos: String(FILM) })).toBe(
+    `${HERE}&erro=mudou`,
+  )
   expect(mal.sent).toEqual([`${FILM} status=completed&num_watched_episodes=1`])
 
   await app.deleteAccount()
