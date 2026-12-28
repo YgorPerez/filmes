@@ -1111,13 +1111,16 @@ export class Viewing {
     this._opening = undefined
     this._useFile(file, turn)
     this._pictured()
-    this._pick = !next
-      ? failed
-      : quality
-        ? (qualityNotice(quality, file.detail.resolution, 'hers') ??
-          'Tocando em ' + resolutionLabel(quality) + '.')
-        : 'Tocando na Fonte ' + file.detail.next + '.'
+    this._pick = next ? this._switched(file, quality) : failed
     this._show({ at: 'playing', camera: file.detail.camera })
+  }
+
+  private _switched({ detail }: Found, quality?: number) {
+    if (!quality) return 'Tocando na Fonte ' + detail.next + '.'
+    return (
+      qualityNotice(quality, detail.resolution, 'hers') ??
+      'Tocando em ' + resolutionLabel(quality) + '.'
+    )
   }
 
   /** The film did not come back after the pick failed: from its place, what is

@@ -908,27 +908,20 @@ async function castFrom(
     },
     /** What the last requests of the resolver ask for. */
     asks: () =>
-      of('resolver').map(
-        ({
-          exactQuality,
-          anyAudio,
-          requestedAudio,
-          manual,
-          from,
-          expectedFile,
-          failedFiles,
-        }) =>
-          JSON.parse(
-            JSON.stringify({
-              exactQuality,
-              anyAudio,
-              requestedAudio,
-              manual,
-              from,
-              expectedFile,
-              failedFiles,
-            }),
-          ) as object,
+      of('resolver').map((body) =>
+        Object.fromEntries(
+          [
+            'exactQuality',
+            'anyAudio',
+            'requestedAudio',
+            'manual',
+            'from',
+            'expectedFile',
+            'failedFiles',
+          ]
+            .filter((name) => body[name] !== undefined)
+            .map((name) => [name, body[name]]),
+        ),
       ),
     /** What the sender was told of the pick, each once. */
     notices: () => [
