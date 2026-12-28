@@ -2240,3 +2240,73 @@ test('a stalled debrid header uses the same deadline and yields to a known held 
   expect(opensOf(rd!)).toBe(2)
   expect(logged).toContain('Finder resolver debrid tracks timeout')
 })
+
+test('a direct MP4 wins before opening an equal conversion and leaves it for recovery', async () => {
+  const {
+    site,
+    device: native,
+    rd,
+  } = await casa(
+    useFixture(),
+    [link('film.mp4', { title: 'Filme Dublado x264 AAC' })],
+    {
+      key: 'fake-ready-direct',
+      held: [
+        ['a', { name: 'Filme Dublado x265', videoCodec: 'V_MPEGH/ISO/HEVC' }],
+      ],
+    },
+  )
+  holds(rd!, 'a')
+  const capabilities = {
+    video: ['H.264'],
+    audio: [],
+    nativeContainers: ['mp4'],
+    skipUnplayable: true,
+    convertLinks: true,
+  }
+  for (const device of ['phone', 'desktop', 'tv']) {
+    const request = { capabilities, context: { device, network: 'unknown' } }
+    const before = opensOf(rd!)
+    const first = await site(request)
+    expect(first.url).toBe(at('film.mp4'))
+    expect(opensOf(rd!)).toBe(before)
+    expect(
+      await site({ ...request, failedFiles: [first.fileId] }),
+    ).toMatchObject({
+      url: cdn('a'),
+      download: expect.any(String),
+    })
+  }
+  // Android TV and Fire TV share the TV device class and report their decoders.
+  for (const device of ['phone', 'tv']) {
+    const context = { device, network: 'wifi' }
+    const appCapabilities = {
+      linkHeaders: true,
+      skipUnplayable: true,
+      audio: [],
+    }
+    const play = (video: string[]) =>
+      native({ context, capabilities: { ...appCapabilities, video } })
+    expect((await play(['H.264'])).url).toBe(at('film.mp4'))
+    expect((await play(['H.264', 'HEVC'])).url).toBe(cdn('a'))
+  }
+})
+
+test('a browser prefers the direct link over an equal link needing local conversion', async () => {
+  const { site, asked } = await casa(useFixture(), [
+    link('packed.mkv', { title: 'Filme Dublado x264' }),
+    link('plain.mp4', { title: 'Filme Dublado x264' }),
+  ])
+  const capabilities = {
+    ...reader,
+    nativeContainers: ['mp4'],
+    proxy: true,
+    skipUnplayable: true,
+  }
+  const first = await site({ capabilities })
+  expect(first.url).toBe(at('plain.mp4'))
+  expect(asked.map((one) => one.url)).not.toContain(at('packed.mkv'))
+  expect(
+    await site({ capabilities, failedFiles: [first.fileId] }),
+  ).toMatchObject({ url: at('packed.mkv') })
+})

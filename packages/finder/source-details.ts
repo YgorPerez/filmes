@@ -144,3 +144,30 @@ export { languageBase, namesLanguage }
 export const spokenLabel = (audio: readonly string[] = []) =>
   and().format([...new Set(audio.map(languageBase))].map(languageName)) ||
   undefined
+
+export const CAST_HEIGHT = 1080
+
+/** Ten bits a colour, and more frames than level 4.1 has at 1080p. */
+const PICTURE =
+  /\b(?:10[ .-]?bits?|hi10p?)\b|\b(?:4[89]|50|59|60|120)[ .]?fps\b/i
+const SOUND =
+  /\b(?:e-?ac-?3|ac-?3|ddp?a?(?=\d|\b)|dd\+|dolby|atmos|true-?hd|dts|flac|opus|mp3|l?pcm)/i
+
+/** `convert`: it is outside of that. `ask`: its name does not say enough, and
+ * the converted version is safer, where there is one. */
+export function castDelivery(
+  packed: boolean,
+  { resolution, codec, hdr, channels, release = '' }: Partial<SourceDetail>,
+): 'plays' | 'ask' | 'convert' {
+  const outside =
+    packed ||
+    (resolution || 0) > CAST_HEIGHT ||
+    (codec ?? 'H.264') !== 'H.264' ||
+    Boolean(hdr?.length) ||
+    (channels ?? '2.0') !== '2.0' ||
+    PICTURE.test(release) ||
+    SOUND.test(release)
+  if (outside) return 'convert'
+  const says = codec && resolution && /\baac/i.test(release)
+  return says ? 'plays' : 'ask'
+}
