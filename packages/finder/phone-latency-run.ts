@@ -225,7 +225,8 @@ function buildPresser() {
   }
 }
 
-/** The battery, the temperature and the Wi-Fi's signal, never its name. */
+/** The battery, the temperature, the Wi-Fi's signal, never its name, and
+ * whether a VPN such as Tailscale carries the app's requests. */
 function condition() {
   const shell = (command: string) => adb('shell', command).trim()
   return {
@@ -233,6 +234,12 @@ function condition() {
       'dumpsys battery | grep -E "^ *(AC powered|USB powered|level|temperature):"',
     ).replace(/\s+/g, ' '),
     thermal: shell('dumpsys thermalservice | grep -m1 "Thermal Status"'),
+    vpn:
+      shell(
+        'dumpsys connectivity | grep -E "NetworkAgentInfo.*VPN" | grep -c CONNECTED; true',
+      ) === '0'
+        ? 'off'
+        : 'on',
     wifi: shell(
       'dumpsys wifi | grep -m1 -oE "RSSI: -?[0-9]+, Link speed: [0-9]+Mbps"',
     ),
