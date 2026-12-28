@@ -85,12 +85,12 @@ function open(props: FilmPlayerProps = film, says?: Says) {
     ...screen,
     player: () => result.current,
     /** She taps Play, and the film's file arrives. */
-    async play() {
+    play: async () => {
       await act(async () => void result.current.play(0))
       await pass(resolverMs)
     },
     /** The page shows the file, and it plays. */
-    async show() {
+    show: async () => {
       await act(async () => {
         detach?.()
         detach = result.current.attach(screen.video) as () => void
@@ -99,7 +99,7 @@ function open(props: FilmPlayerProps = film, says?: Says) {
       })
     },
     run: (ms: number) => act(() => screen.run(ms)),
-    async leave() {
+    leave: async () => {
       await act(async () => {
         detach?.()
         unmount()
