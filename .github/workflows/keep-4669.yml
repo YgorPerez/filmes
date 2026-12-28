@@ -1,0 +1,59 @@
+name: Keep the data of a fixture server
+'on':
+  push:
+    branches: [captures/4669-keep]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidate-2811faad1-fixture-server-windows-x64
+          run-id: 52342432260
+          github-token: ${{ github.token }}
+          path: got/old
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidate-5aedc991f-fixture-server-windows-x64
+          run-id: 52350459037
+          github-token: ${{ github.token }}
+          path: got/new
+      - run: |
+          $ErrorActionPreference = 'Stop'
+          Expand-Archive got/old/finder-fixture-server-windows-x64.zip 'C:\Finder antigo'
+          Expand-Archive got/new/finder-fixture-server-windows-x64.zip 'C:\Finder novo'
+          $repo = $PWD
+          $env:FINDER_FIXTURE_PORT = '15182'; $env:FINDER_FIXTURE_GOOGLE_PORT = '15181'
+          function Ready { foreach ($i in 1..180) { try { if ((Invoke-WebRequest 'http://127.0.0.1:15182/saude' -TimeoutSec 5).StatusCode -eq 200) { return } } catch {}; Start-Sleep 1 }; Get-Content fixture.log, fixture-errors.log; throw 'not ready' }
+
+          Set-Location 'C:\Finder antigo'
+          $server = Start-Process -FilePath "$PWD\node\node.exe" -WorkingDirectory "$PWD\frontend" -ArgumentList '--import','./e2e/device-cases.ts','.output/server/index.mjs' -WindowStyle Hidden -PassThru -RedirectStandardOutput "$PWD\fixture.log" -RedirectStandardError "$PWD\fixture-errors.log"
+          $server.Id | Set-Content fixture.pid
+          Ready
+          .\node\node.exe "$repo\keep\client.mjs" old
+
+          '== the steps of the guide'
+          $velho = Get-Content fixture.pid
+          Stop-Process -Id $velho; Wait-Process -Id $velho -ErrorAction SilentlyContinue
+          Copy-Item (Get-ChildItem $env:TEMP -Directory -Filter "e2e-run-$velho-*").FullName 'C:\finder-dados' -Recurse
+          Get-ChildItem C:\finder-dados | Select-Object Name
+
+          Set-Location 'C:\Finder novo'
+          Copy-Item "$repo\keep\keep-data.mjs" .\frontend\
+          $env:KEEP_DATA = 'C:\finder-dados\live'
+          $server = Start-Process -FilePath "$PWD\node\node.exe" -WorkingDirectory "$PWD\frontend" -ArgumentList '--import','./keep-data.mjs','.output/server/index.mjs' -WindowStyle Hidden -PassThru -RedirectStandardOutput "$PWD\fixture.log" -RedirectStandardError "$PWD\fixture-errors.log"
+          $server.Id | Set-Content fixture.pid
+          Ready
+          .\node\node.exe "$repo\keep\client.mjs" new
+          Select-String 'goes on with' fixture.log | ForEach-Object Line
+          Stop-Process -Id $server.Id
