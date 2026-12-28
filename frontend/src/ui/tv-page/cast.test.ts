@@ -6,6 +6,7 @@ import { playbackLists, remoteNow } from '@filmes/finder/remote-control'
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
 import { fakeCast, fakeReceiver } from '../../../test/fake-cast'
 import { castLink } from '../cast-link'
+import { SLOW_LAST_FILE } from '../../../test/slow-last-file'
 import { readMessages } from './words'
 import { castTv } from './cast'
 import { type Player, VideoPlayer } from './player'
@@ -667,6 +668,117 @@ test('a file the debrid was slow to open keeps its quality, and is not asked for
   on.hears({ ...state(), type: 'quality', value: 1080 })
   await settle()
   expect(state()).toMatchObject({ source: 1, quality: 1080 })
+})
+
+/** Only Portuguese starts by itself, and its one file was slow with one key and
+ * refused by the other: the sender hears the question. */
+async function askedOnCast() {
+  vi.stubGlobal('fetch', async () => Response.json({ code: 'one-time' }))
+  const receiver = chromecast({
+    receber: () => ({
+      household: 'casa-do-bruno',
+      name: 'Casa do Bruno',
+      playback: true,
+      profiles: [
+        {
+          person: 'bruno',
+          name: 'Bruno',
+          playbackProfile: {
+            ...tastes,
+            preferredAudioLanguage: 'pt-BR',
+            onlyAudioLanguages: true,
+            audioLanguages: ['pt-BR'],
+          },
+        },
+      ],
+    }),
+    resolver: (body) =>
+      (body.acceptedAudio as string[]).includes('en')
+        ? { ...listed({ from: 1 }), fileId: 'b', audio: ['en'] }
+        : Response.json(SLOW_LAST_FILE, { status: 404 }),
+  })
+  const { connection, connect } = castLink(
+    { household: 'casa-do-bruno', person: 'bruno' },
+    receiver.cast.context,
+    () => title.named,
+  )
+  const { link } = connection
+  link.follow(connection.viewer)
+  await connect()
+  link.control(link.state().tvs![0]!.id)
+  link.send({ type: 'title', film: title.film, position: title.position })
+  await settle()
+  const now = () => remoteNow(link.state().screen, link.state().frame)
+  expect(receiver.shows.at(-1)).toMatchObject({
+    view: { at: 'ask', asks: SLOW_LAST_FILE.asks },
+  })
+  expect(now().loading?.choices).toEqual(['Inglês', 'Cancelar'])
+  expect(receiver.of('resolver')).toHaveLength(1)
+  expect(receiver.video.url).toBe('')
+  const choose = async (value: string) => {
+    link.send({ type: 'choose', value })
+    await settle()
+  }
+  return { ...receiver, now, choose }
+}
+
+test('after a last file that was only slow the sender takes another language, and Cast plays it', async () => {
+  const { of, video, choose, now } = await askedOnCast()
+  await choose('Inglês')
+  expect(of('resolver')).toHaveLength(2)
+  expect(of('resolver')[1]).toMatchObject({ acceptedAudio: ['en', 'pt-BR'] })
+  expect(video).toMatchObject({
+    url: 'https://private.example/1',
+    playing: true,
+  })
+  expect(now().loading).toBeUndefined()
+})
+
+test('after a last file that was only slow the sender declines, and Cast requests nothing', async () => {
+  const { of, video, choose, now } = await askedOnCast()
+  await choose('Cancelar')
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(of('resolver')).toHaveLength(1)
+  expect(video.url).toBe('')
+  expect(now().loading).toBeUndefined()
+})
+
+test('a file she picked is not replaced on Cast when it was only slow', async () => {
+  const { says, of, last, video } = await proving(() =>
+    Response.json(
+      { error: 'no_source', failures: { d: 'file_stalled' } },
+      { status: 404 },
+    ),
+  )
+  await says('source', 4)
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(of('resolver').map((body) => body.from)).toEqual([0, 3])
+  expect(video.url).toBe('https://private.example/0')
+  expect(last('state')).toMatchObject({
+    source: 1,
+    pick: 'Esta fonte não está disponível. Escolha outra.',
+  })
+})
+
+test('where another language may play, Cast goes on by itself after a file that was only slow', async () => {
+  const { on, of, last, video, shows } = chromecast({
+    resolver: () => ({
+      ...listed({ from: 1 }),
+      fileId: 'b',
+      audio: ['en'],
+      failures: SLOW_LAST_FILE.failures,
+    }),
+  })
+  on.hears(title)
+  await settle()
+  expect(of('resolver')).toHaveLength(1)
+  expect(video).toMatchObject({
+    url: 'https://private.example/1',
+    playing: true,
+  })
+  expect(JSON.stringify(shows)).not.toContain('"at":"ask"')
+  // The quality of the slow file is still offered.
+  expect(last('state')).toMatchObject({ source: 2, qualities: [1080, 720] })
 })
 
 test('a file that stops on pause gives way paused, and the picture of the next one counts', async () => {

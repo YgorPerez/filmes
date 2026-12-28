@@ -22,6 +22,7 @@ import {
 } from 'vite-plus/test'
 import { fakeCast } from '../../test/fake-cast'
 import { showScreen } from '../../test/show-screen'
+import { SLOW_LAST_FILE } from '../../test/slow-last-file'
 import { FILM_PAGE, playable, SHOW_PAGE } from './screens/title-samples.fixture'
 
 vi.mock('#/content/season-previews', async (original) => ({
@@ -156,6 +157,41 @@ it('keeps transport controls without Legenda for older receivers and empty lists
     screen.queryByRole('button', { name: 'Aumentar a legenda' }),
   ).toBeNull()
 })
+
+it.each(['Inglês', 'Cancelar'])(
+  'draws the question of the receiver after a last file that was only slow, and sends "%s"',
+  async (answer) => {
+    await opened()
+    await press()
+    await accepts()
+    // As the receiver reports it (`tv-page/cast.test.ts`).
+    const choices = [
+      ...SLOW_LAST_FILE.asks.languages.map(({ label }) => label),
+      'Cancelar',
+    ]
+    await act(async () =>
+      cast.says({ type: 'idle', loading: { ...FILM, choices } }),
+    )
+    for (const name of choices) await screen.findByRole('button', { name })
+    expect(cast.last('choose')).toBeUndefined()
+    await act(async () =>
+      fireEvent.click(screen.getByRole('button', { name: answer })),
+    )
+    expect(cast.last('choose')).toMatchObject({ value: answer })
+    const state = { ...FILM, type: 'state', playing: true, duration: 900_000 }
+    await act(async () =>
+      cast.says(
+        answer === 'Cancelar'
+          ? { type: 'idle' }
+          : { ...state, generation: 1, sample: 1 },
+      ),
+    )
+    if (answer !== 'Cancelar')
+      await screen.findByRole('button', { name: 'Pausar' })
+    for (const name of choices)
+      expect(screen.queryByRole('button', { name })).toBeNull()
+  },
+)
 
 it('an episode goes with its series and its code', async () => {
   const page = playable(SHOW_PAGE)

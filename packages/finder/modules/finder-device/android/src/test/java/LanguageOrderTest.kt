@@ -284,6 +284,18 @@ class LanguageOrderTest {
         assertEquals("https://fixture.test/2", viewing.player().url)
     }
 
+    @Test fun afterALastFileThatWasOnlySlowSheMayLeaveAndNothingIsRequested() {
+        val viewing = openOnly("de")
+        viewing.reply(nothing.slow())
+        viewing.reply(question.slow())
+        assertNotNull(viewing.button("Inglês"))
+        val before = viewing.asked.size
+        viewing.screen().allViews.filterIsInstance<Button>().first { "Voltar" in listOf(it.text.toString(), it.contentDescription?.toString()) }.performClick()
+        idle()
+        assertTrue(viewing.isFinishing)
+        assertEquals(before, viewing.asked.size)
+    }
+
     @Test fun afterALastFileThatWasOnlySlowAnotherLanguagePlaysWhereItMay() {
         val viewing = open()
         viewing.reply(nothing.slow())
