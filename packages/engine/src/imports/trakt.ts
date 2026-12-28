@@ -418,23 +418,33 @@ const snapshotLists = (
   return snapshot as Record<string, unknown>
 }
 
+const SNAPSHOT_FILMS: ReadonlyArray<readonly [string, DateField]> = [
+  ['history', 'watched_at'],
+  ['ratings', 'rated_at'],
+  ['watchlist', 'listed_at'],
+]
+
 /** The rows of a kept snapshot of a Trakt profile read by the API (#269):
  * one JSON object with `user` (`me` or the public username) and the lists
  * `history`, `ratings` and `watchlist`, read as the export's files. */
-const readTraktSnapshot = (name: string, content: Uint8Array): TraktRow[] => {
-  const lists = snapshotLists(name, content)
-  const read = (key: string, field: DateField) =>
-    rowsOf(
-      Buffer.from(JSON.stringify(lists[key] ?? [])),
-      `${name}: ${key}`,
-      field,
-    )
-  return [
-    ...read('history', 'watched_at'),
-    ...read('ratings', 'rated_at'),
-    ...read('watchlist', 'listed_at'),
-  ]
-}
+const readTraktSnapshot = Effect.fnUntraced(function* (
+  name: string,
+  lists: Record<string, unknown>,
+) {
+  const read = yield* Effect.forEach(SNAPSHOT_FILMS, ([key, field]) =>
+    Effect.tap(
+      attempt(() =>
+        rowsOf(
+          Buffer.from(JSON.stringify(lists[key] ?? [])),
+          `${name}: ${key}`,
+          field,
+        ),
+      ),
+      Effect.yieldNow,
+    ),
+  )
+  return read.flat()
+})
 
 /** The snapshot's lists of the Séries de TV (#515), each as the export file
  * of the same items. */
@@ -445,26 +455,40 @@ const SNAPSHOT_TV: ReadonlyArray<readonly [string, DateField]> = [
   ['showWatchlist', 'listed_at'],
 ]
 
+/** How many items of a kept list are read before the event loop gets a turn:
+ * a whole account has tens of thousands of them (#4779). */
+const ITEMS_PER_TURN = 500
+
+/** The shows and episodes of one list of a kept snapshot. */
+const keptTv = Effect.fnUntraced(function* (kept: unknown, field: DateField) {
+  const items = list(kept)
+  const shows: TraktRow[] = []
+  const episodes: TraktEpisodeRow[] = []
+  for (let at = 0; at < items.length; at += ITEMS_PER_TURN) {
+    const part = items.slice(at, at + ITEMS_PER_TURN)
+    const read = tvOf(Buffer.from(JSON.stringify(part)), field)
+    shows.push(...read.shows)
+    episodes.push(...read.episodes)
+    yield* Effect.yieldNow
+  }
+  return { shows, episodes } satisfies TraktTv
+})
+
 /** The shows and episodes of a kept snapshot, read as `readTraktTv` reads
  * an export's (#515), and whether it has the show watchlist: a snapshot
  * read before #515, or whose watchlist did not answer, has none. */
-const readTraktSnapshotTv = (
-  name: string,
-  content: Uint8Array,
-): TraktTv & { readonly hasWatchlist: boolean } => {
-  const lists = snapshotLists(name, content)
-  const read = SNAPSHOT_TV.map(([key, field]) => {
-    const items = lists[key]
-    return Array.isArray(items)
-      ? tvOf(Buffer.from(JSON.stringify(items)), field)
-      : { shows: [], episodes: [] }
-  })
+const readTraktSnapshotTv = Effect.fnUntraced(function* (
+  lists: Record<string, unknown>,
+) {
+  const read = yield* Effect.forEach(SNAPSHOT_TV, ([key, field]) =>
+    keptTv(lists[key], field),
+  )
   return {
     shows: read.flatMap((r) => r.shows),
     episodes: read.flatMap((r) => r.episodes),
     hasWatchlist: Array.isArray(lists['showWatchlist']),
   }
-}
+})
 
 // The episodes of a Trakt export in the Catálogo (#514): by the episode's IMDb id, else by the show's IMDb id with
 // the season and the number in `episodios`. One row per episode: the date of the first time she watched (or rated)
@@ -544,9 +568,10 @@ const placeKey = (row: TraktEpisodeRow) =>
     row.episode.imdb,
   ])
 
-/** The episode ratings Trakt gave before a read, and the day of the last one. */
+/** The episode ratings Trakt gave before a read, by `placeKey`, and the day of
+ * the last one. */
 interface EarlierRatings {
-  readonly rows: readonly TraktEpisodeRow[]
+  readonly at: ReadonlyMap<string, readonly TraktEpisodeRow[]>
   readonly day: string
 }
 
@@ -554,9 +579,9 @@ interface EarlierRatings {
  * came from Trakt too, or `row` is newer than the last read. Any other is what
  * she gave here, and an old rating of Trakt does not undo it (#4779). */
 const replacing =
-  (row: TraktEpisodeRow, { rows, day }: EarlierRatings) =>
+  (row: TraktEpisodeRow, { at, day }: EarlierRatings) =>
   (had: number) => {
-    const before = rows.filter((r) => placeKey(r) === placeKey(row))
+    const before = at.get(placeKey(row)) ?? []
     return (
       before.some(({ rating }) => rating === had) ||
       (row.instant.slice(0, 10) >= day &&
@@ -669,6 +694,9 @@ const readExport = (
 interface PersonTraktRows {
   readonly films: readonly TraktRow[]
   readonly shows: readonly TraktRow[]
+  /** Of her latest API snapshot only: a ZIP's went into her history when it
+   * was imported. */
+  readonly episodes: readonly TraktEpisodeRow[]
 }
 
 /** The rows of every export the Pessoa has stored, in record order, then
@@ -686,11 +714,16 @@ const personTraktRows = (
       person,
       TRAKT_API_KIND,
       (path, content) =>
-        attempt(() => ({
-          rows: readTraktSnapshot(basename(path), content),
-          hasWatchlist: true,
-          tv: readTraktSnapshotTv(basename(path), content),
-        })),
+        Effect.gen(function* () {
+          const name = basename(path)
+          const lists = yield* attempt(() => snapshotLists(name, content))
+          yield* Effect.yieldNow
+          return {
+            rows: yield* readTraktSnapshot(name, lists),
+            hasWatchlist: true,
+            tv: yield* readTraktSnapshotTv(lists),
+          }
+        }),
     )
     const latest = snapshots.at(-1)
     const isWatchlist = (row: TraktRow) => row.watchlist
@@ -712,6 +745,7 @@ const personTraktRows = (
             ],
         isWatchlist,
       ),
+      episodes: latest?.tv.episodes ?? [],
     }
   })
 
@@ -1334,16 +1368,13 @@ type TraktRead = {
 }
 
 /** The titles of her profile that join the Catálogo with it. */
-const joiningSnapshot = (content: Uint8Array) =>
-  Effect.flatMap(
-    attempt(() =>
-      imdbIdsOf(
-        readTraktSnapshot('trakt.json', content),
-        readTraktSnapshotTv('trakt.json', content).shows,
-      ),
-    ),
-    (tconsts) => titlesToJoin(tconsts),
-  )
+const joiningSnapshot = Effect.fnUntraced(function* (content: Uint8Array) {
+  const lists = yield* attempt(() => snapshotLists('trakt.json', content))
+  const films = yield* readTraktSnapshot('trakt.json', lists)
+  const { shows } = yield* readTraktSnapshotTv(lists)
+  return yield* titlesToJoin(imdbIdsOf(films, shows))
+})
+
 type SyncError = EngineError | SqliteError | GitError
 
 /** Reads her Trakt by `user`, or with `token`, or by the username she was
@@ -1355,9 +1386,11 @@ const readTrakt = (
 ) =>
   Effect.gen(function* () {
     const { user, lists } = yield* fetchTraktLists(connection, person, input)
+    yield* Effect.yieldNow
     // What she would have, as of now: the limit and the Catálogo look at it.
     const now = yield* resolvePerson(person.slug)
     const content = snapshotOf(user, lists, yield* latestSnapshot(now))
+    yield* Effect.yieldNow
     if (user === 'me') yield* guardSnapshot(now, content, input.author)
     const joining = input.join ? yield* joiningSnapshot(content) : []
     const writer = yield* DataStore
@@ -1447,14 +1480,15 @@ const snapshotOf = (
   )
 }
 
-/** The episode ratings her ZIPs and her last read gave. */
-const earlierRatings = Effect.fnUntraced(function* (person: Person) {
+/** The episode ratings her ZIPs and her last read, `snapshot`, gave. */
+const earlierRatings = Effect.fnUntraced(function* (
+  person: Person,
+  snapshot: Record<string, unknown>,
+) {
   const zips = yield* storedImports(person, TRAKT_KIND, (_path, content) =>
     attempt(() => readTraktTv(content).episodes),
   )
-  const read = yield* storedImports(person, TRAKT_API_KIND, (path, content) =>
-    attempt(() => readTraktSnapshotTv(path, content).episodes),
-  )
+  const read = yield* keptTv(snapshot['episodeRatings'], 'rated_at')
   const days = person.imports
     .filter(isMapping)
     .filter((record) =>
@@ -1464,7 +1498,12 @@ const earlierRatings = Effect.fnUntraced(function* (person: Person) {
     )
     .map((record) => pyStrValue(record.get('date') ?? null))
   return {
-    rows: [...zips, ...read].flat().filter(({ rating }) => rating !== null),
+    at: Map.groupBy(
+      [...zips.flat(), ...read.episodes].filter(
+        ({ rating }) => rating !== null,
+      ),
+      placeKey,
+    ),
     day: days.sort().at(-1) ?? '',
   } satisfies EarlierRatings
 })
@@ -1476,8 +1515,11 @@ const loadTraktLists = Effect.fnUntraced(function* (
   user: string,
   lists: TraktLists,
 ) {
-  const content = snapshotOf(user, lists, yield* latestSnapshot(person))
-  const earlier = yield* earlierRatings(person)
+  const snapshot = yield* latestSnapshot(person)
+  yield* Effect.yieldNow
+  const content = snapshotOf(user, lists, snapshot)
+  yield* Effect.yieldNow
+  const earlier = yield* earlierRatings(person, snapshot)
   const kept = yield* storeImport(
     person,
     TRAKT_API_KIND,
@@ -1488,15 +1530,12 @@ const loadTraktLists = Effect.fnUntraced(function* (
   // The same lists again are no write: the prepared Sessão stays good.
   if (user === 'me' && kept.new) yield* noteSnapshot(person.slug)
   const current = yield* dropOlderSnapshots(kept.person, kept.file)
-  const report = yield* loadPersonTrakt(
-    db,
-    current,
-    yield* personTraktRows(current),
-  )
+  const rows = yield* personTraktRows(current)
+  const report = yield* loadPersonTrakt(db, current, rows)
   const episodes = yield* mergeTraktEpisodes(
     db,
     current,
-    yield* attempt(() => readTraktSnapshotTv(kept.file, content).episodes),
+    rows.episodes,
     earlier,
   )
   return { ...report, file: kept.file, newFile: kept.new, episodes }

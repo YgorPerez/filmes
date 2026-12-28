@@ -581,13 +581,14 @@ export const mergeImportedEpisodes = Effect.fnUntraced(function* (
       lines[i] = line
       shared += 1
     }
+    if (e.rating === null || line.rating === e.rating) continue
     const mayRate =
       line.rating === null ||
       ((e.ratingService
         ? line.ratingService === e.ratingService
         : line.source === source) &&
         (e.replaces?.(line.rating) ?? true))
-    if (e.rating === null || line.rating === e.rating || !mayRate) continue
+    if (!mayRate) continue
     lines[i] = { ...line, rating: e.rating, ratingService: e.ratingService }
     rated += 1
   }

@@ -1,6 +1,7 @@
 // What a long read of her Trakt, and a send to it, may do to what she has here and there (#4779).
+import { DatabaseSync } from 'node:sqlite'
 import { expect, test } from 'vite-plus/test'
-import { Effect } from 'effect'
+import { Effect, Logger } from 'effect'
 import {
   markEpisodes,
   personVeto,
@@ -8,6 +9,7 @@ import {
   TraktWait,
 } from '../../src/index.ts'
 import { sendTraktDue } from '../../src/episodes/trakt-due.ts'
+import { TraktAccess } from '../../src/sources/Source.ts'
 import { FILM, film, numbered, play, plays, useTrakt } from './trakt-support.ts'
 
 const AUTHOR = { name: 'filmes', email: '' }
@@ -102,6 +104,27 @@ test('a read longer than the wait goes on after the Session opens, once', async 
   expect(asked.filter((page) => page === 'history/movies 1')).toHaveLength(1)
 })
 
+test('a bug in the read for a Session leaves its kind in the log', async () => {
+  const { run } = useTrakt({ 'history/movies': plays(1) })
+  const log: string[] = []
+  const keep = Logger.make(({ message }) => void log.push(String(message)))
+  const broken = {
+    accessToken: async () => 'token',
+    get clientId(): string {
+      throw new TypeError('something of hers')
+    },
+  }
+  const { output } = await run(
+    syncAttendeesTrakt(['teo'], AUTHOR).pipe(
+      Effect.provideService(TraktAccess, broken),
+      Effect.provide(Logger.layer([keep])),
+    ),
+  )
+  expect(output).toEqual([expect.stringContaining('Não deu para atualizar')])
+  expect(log.join('\n')).toContain('TypeError')
+  expect(log.join('\n')).not.toContain('something of hers')
+})
+
 test('the watchlist of another account does not come back when hers is refused', async () => {
   const { read, lists, site } = useTrakt({
     'history/movies': plays(1),
@@ -161,6 +184,50 @@ test('an owed episode mark that may have arrived is not sent later by itself', a
     history: [],
     ratings: [EPISODE],
   })
+})
+
+test('of two requests of owed marks, only what the refused one had is still owed', async () => {
+  const { run, site, sent, fixture } = useTrakt({})
+  const episodes = Array.from({ length: 130 }, (_, n) => `tt${7_000_000 + n}`)
+  {
+    using db = new DatabaseSync(fixture.database)
+    const add = db.prepare(
+      'INSERT INTO episodios (id, serie_id, temporada, numero, titulo) VALUES (?, ?, 9, ?, ?)',
+    )
+    for (const [n, id] of episodes.entries()) add.run(id, VILA, n, `Parte ${n}`)
+  }
+  await run(markEpisodes({ person: 'teo', show: VILA, episodes }))
+  sent.length = 0
+  const due = 'trakt-due/teo.json'
+  fixture.docs.write(due, JSON.stringify({ history: episodes, ratings: [] }))
+  site.posts = () =>
+    history(sent).length === 2 ? new Response(null, { status: 403 }) : undefined
+  await run(sendTraktDue)
+  expect(JSON.parse(fixture.docs.read(due))).toEqual({
+    history: episodes.slice(100),
+    ratings: [],
+  })
+})
+
+test('an owed episode mark Trakt took is settled, whatever becomes of its rating', async () => {
+  const { run, site, sent, fixture } = useTrakt({})
+  await run(
+    markEpisodes({ person: 'teo', show: VILA, episodes: [EPISODE], rating: 9 }),
+  )
+  sent.length = 0
+  const due = 'trakt-due/teo.json'
+  fixture.docs.write(due, '{"history":["tt9050711"],"ratings":["tt9050711"]}\n')
+  site.posts = (path) =>
+    path === '/sync/ratings' ? new Response(null, { status: 403 }) : undefined
+  await run(sendTraktDue)
+  expect(JSON.parse(fixture.docs.read(due))).toEqual({
+    history: [],
+    ratings: [EPISODE],
+  })
+  site.posts = () => undefined
+  await run(sendTraktDue)
+  expect(history(sent)).toHaveLength(1)
+  expect(fixture.docs.exists(due)).toBe(false)
 })
 
 test('a play Trakt refused did not arrive, and is no doubt', async () => {
