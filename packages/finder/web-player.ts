@@ -4097,7 +4097,7 @@ function useSource(
         if (prepared) return prepared
       }
       const skip = requestedAudio && selected && !eligible(selected)
-      let next = skip ? alternatives()[0]?.next : from + 1
+      let next: number | undefined = skip ? alternatives()[0]?.next : from + 1
       let lastAttempt = from + 1
       let exhausted: unknown = new NoSource()
       /** A file in her language failed: the next ones prepare side by side. */
