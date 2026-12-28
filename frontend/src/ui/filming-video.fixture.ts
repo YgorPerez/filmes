@@ -99,7 +99,7 @@ export function filmingVideo({
     video,
     film,
     /** Lets `ms` pass, with the film as `film` says. */
-    async run(ms: number) {
+    run: async (ms: number) => {
       for (let passed = 0; passed < ms; passed += STEP_MS) {
         if (!film.paused) {
           if (film.goes) time += STEP_MS / 1000

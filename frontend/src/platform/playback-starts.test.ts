@@ -5,6 +5,7 @@ import {
   useFixture,
   type Fixture,
 } from '../../../packages/engine/test/fixture.ts'
+import native from '../../../packages/finder/playback-start-native.json'
 import { closeStarts, QUIET_MS } from '../../server/playback-starts'
 import { casaBrowser, pairedDevice, personalPlayback } from '../../test/finder'
 
@@ -84,6 +85,21 @@ test('a start told as it goes is one row, with nothing of who, what or when', as
   // And told once more after it was closed.
   expect(await it.tell(start(PASSED))).toBe(204)
   expect(await it.rows()).toHaveLength(1)
+})
+
+// StartOutboxTest.kt holds the app to the same file.
+test('what the Android player writes is taken whole', async () => {
+  const it = telling(useFixture())
+  expect(await it.tell(native)).toBe(204)
+  expect(await it.rows()).toMatchObject([
+    {
+      mode: 'fire-tv',
+      sample: 'real',
+      verdict: 'passed',
+      startMs: 2100,
+      retries: 1,
+    },
+  ])
 })
 
 test('a start nobody finished is inconclusive, and one already late is a miss', async () => {

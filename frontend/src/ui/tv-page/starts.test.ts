@@ -93,7 +93,7 @@ function tv(resolver?: (body: Body) => Answer, measured = true) {
     on,
     player,
     told,
-    async send(more: object = {}) {
+    send: async (more: object = {}) => {
       const remotes = [{ id: 'bb', name: 'Celular', connected: true }]
       await hears({ type: 'opened', id: 'tv', remotes })
       await hears({
