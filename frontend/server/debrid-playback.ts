@@ -46,6 +46,8 @@ import {
   inspectHeld,
   openReady,
   unlessRefused,
+  openToLook,
+  type LookedAt,
 } from './debrid-files'
 import { asRanked, heldByKeys, type PlayKey } from './held-files'
 import {
@@ -75,7 +77,6 @@ import {
   withTrackCodecs,
 } from './self-sufficient'
 import type { FileTracks } from './file-tracks'
-import { openToLook, type LookedAt } from './debrid-look'
 import { learnTracks } from './learn-tracks'
 import {
   CannotLook,

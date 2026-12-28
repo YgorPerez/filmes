@@ -6,7 +6,7 @@
 // takes it or needs it no more. With "Só estes" one play asks for each of her
 // languages in turn, so what is kept of a file is what was read of it, and each
 // request says what that means for the language it asks for (#5009).
-import type { LookedAt, Read } from './debrid-look'
+import type { LookedAt, Read } from './debrid-files'
 import { playMemory } from './play-counter'
 
 /** Files looked at side by side, over all the keys of the Casa. Decision of the

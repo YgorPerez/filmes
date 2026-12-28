@@ -6,7 +6,7 @@
 // language plays all the same, and one that names none (#3778) waits behind the
 // files that may have hers.
 import type { DebridClient } from './debrid-client'
-import type { Read } from './debrid-look'
+import type { Read } from './debrid-files'
 import { isDirect, type DirectHttp } from './direct-http'
 import {
   askedLanguages,
