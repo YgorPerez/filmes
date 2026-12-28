@@ -47,6 +47,7 @@ import {
   torrentSources,
 } from '../../server/debrid-playback'
 import { learnBeside } from '../../server/learn-tracks'
+import { stopSearches } from '../../server/side-search'
 import { directLink } from '../../server/direct-link'
 import { isDirect } from '../../server/direct-http'
 import { linkAudio } from '../../server/direct-tracks'
@@ -2930,7 +2931,11 @@ async function addonPlayback(
   const resolved = await resolveAddon(
     request,
     clients,
-    { ...sourceOptions(body), ...recovery },
+    {
+      ...sourceOptions(body),
+      ...recovery,
+      playing: { player: recovery.from.player, title: playedTitle(body) },
+    },
     check,
   )
   if (resolved instanceof Response) return resolved
@@ -2989,7 +2994,7 @@ async function addonPlayback(
     await countOpen(engine, request.household, playedTitle(body))
   playStarts(playId(recovery.from, body), client, recovery.from.network)
   // Any client's play teaches the next one, on every device (#5010).
-  learnBeside(resolved, url, client)
+  learnBeside(resolved, url, client, resolved.learned)
   return response({
     url,
     remaining: resolved.remaining,
@@ -5148,8 +5153,11 @@ function positionAnswer(
   from: PlayedFrom,
 ) {
   // Asking for the place alone plays nothing.
-  if (saved.exitCode === 0 && body.position !== undefined)
+  if (saved.exitCode === 0 && body.position !== undefined) {
     playGoesOn(playId(from, body), from.network)
+    // It has a picture, or she left: nothing is to be searched for (#5012).
+    stopSearches(from.player)
+  }
   return leftHousehold(saved) ? response({ error: 'left' }, 401) : result(saved)
 }
 

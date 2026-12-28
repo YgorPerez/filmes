@@ -1,0 +1,437 @@
+import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
+import {
+  useFixture,
+  type Fixture,
+} from '../../../packages/engine/test/fixture.ts'
+import { closeCheckEntries } from '../../server/check-entries'
+import { closeFileTracks } from '../../server/file-tracks'
+import { forgetKeyFailures } from '../../server/key-rests'
+import { playbackFile } from '../../server/playback-file'
+import { pairedDevice, saveDebrid, tvCasa } from '../../test/finder'
+import {
+  hashOf,
+  realDebrid,
+  rejected,
+  type Listed,
+} from '../../test/real-debrid'
+import { fakeTorBox, type TorBoxFile } from '../../test/torbox'
+
+// The search among the files that name no language, while a play tries the ones
+// that say they have hers (#5012). Time only passes here when all wait for it.
+
+type Service = 'real-debrid' | 'torbox'
+/** `held`: Real-Debrid has it; `adds`: how long the answer to its add takes. */
+type File = Listed & TorBoxFile & { held?: boolean; adds?: number }
+type Answer = {
+  status: number
+  url?: string
+  audio?: string[]
+  fileId?: string
+  advance?: { fileId: string; reason: string }
+  failures?: Record<string, string>
+}
+
+const idOf = (letter: string) =>
+  playbackFile({ hash: hashOf(letter), index: 0 })
+const linkOf = (letter: string) => `https://cdn.example/${letter}1.mkv`
+const film = { household: tvCasa, film: 'tt9000102', attendees: ['bruno'] }
+const labelled = (more: File = {}): File => ({
+  name: 'Filme Dublado 1080p',
+  ...more,
+})
+/** It names no language, on a film made in Portuguese. */
+const unstated = (language?: string, more: File = {}): File => ({
+  name: 'Filme 1080p',
+  language,
+  ...more,
+})
+
+let made = 0
+let logged: string[]
+beforeEach(() => {
+  made++
+  taking = 0
+  logged = []
+  forgetKeyFailures()
+  vi.useFakeTimers({
+    toFake: ['Date', 'setTimeout', 'clearTimeout'],
+    now: Date.UTC(2026, 10, 20, 12),
+  })
+  vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+    const end = new AbortController()
+    if (Number.isFinite(ms))
+      setTimeout(() => end.abort(new DOMException('', 'TimeoutError')), ms + 1)
+    return end.signal
+  })
+  for (const level of ['log', 'info', 'warn', 'error'] as const)
+    vi.spyOn(console, level).mockImplementation((...line: unknown[]) => {
+      logged.push(line.map(String).join(' '))
+    })
+  onTestFinished(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+    closeCheckEntries()
+    closeFileTracks()
+    if (logged.some((line) => /fake-|Filme|cdn\.example|bruno/.test(line)))
+      throw new Error('a key, a title, a link or a name in the log')
+  })
+})
+
+/** Lets all that needs no time go on. */
+async function settled() {
+  for (let i = 0; i < 12; i++) await new Promise((go) => setImmediate(go))
+}
+async function pass(ms: number) {
+  for (let left = ms; left > 0; left -= 50) {
+    await settled()
+    await vi.advanceTimersByTimeAsync(Math.min(50, left))
+  }
+  await settled()
+}
+/** Adds and readings that take time now. */
+let taking = 0
+async function takes(ms: number) {
+  taking++
+  await new Promise((go) => setTimeout(go, ms))
+  taking--
+}
+/** What `work` answers, and how long it took. While nothing here takes time, it
+ * waits for the disk of this machine, which is not to count. */
+async function timed<A>(work: Promise<A>) {
+  const began = Date.now()
+  let done = false
+  const end = work.finally(() => (done = true))
+  await settled()
+  while (!done) await pass(taking ? 50 : 1)
+  return { answer: await end, took: Date.now() - began }
+}
+
+async function casa(
+  fixture: Fixture,
+  files: [string, File][],
+  services: Service[] = ['real-debrid'],
+) {
+  const { api, engine, deviceToken } = await pairedDevice(fixture)
+  for (const service of services)
+    await saveDebrid(engine, service, `fake-${service}-beside-${made}`)
+  const box = fakeTorBox(files)
+  const toTorBox = fetch
+  const rd = realDebrid(files)
+  const toRealDebrid = fetch
+  const about = Object.fromEntries(files)
+  const adding = { now: 0, most: 0, letters: [] as string[] }
+  vi.stubGlobal('fetch', async (input: string, init: RequestInit = {}) => {
+    const { host, pathname } = new URL(input)
+    if (host !== 'api.real-debrid.com' && host !== 'cdn.example')
+      return toTorBox(input, init)
+    if (!pathname.endsWith('addMagnet')) return toRealDebrid(input, init)
+    const letter = String(new URLSearchParams(init.body as string)).at(-1)!
+    adding.letters.push(letter)
+    adding.most = Math.max(adding.most, ++adding.now)
+    if (about[letter]?.adds) await takes(about[letter].adds)
+    adding.now--
+    return toRealDebrid(input, init)
+  })
+  for (const [letter, { held }] of files)
+    if (held)
+      rd.torrents.set(`KEPT${letter}`, {
+        hash: hashOf(letter),
+        status: 'downloaded',
+        selected: [1],
+      })
+  const play = `play-beside-${made}`
+  let asked = 0
+  const ask = async (body: object): Promise<Answer> => {
+    asked++
+    const reply = await api('resolver', deviceToken, {
+      ...film,
+      play,
+      step: true,
+      requestedAudio: 'pt-BR',
+      ...body,
+    })
+    return { status: reply.status, ...((await reply.json()) as object) }
+  }
+  /** Goes on from each file that does not open, as the app does, and from each
+   * that opens without her language, `reading` later. */
+  async function watch(lacking = '', reading = 4700) {
+    const failedFiles: string[] = []
+    for (;;) {
+      const answer = await ask({ failedFiles })
+      failedFiles.push(...Object.keys(answer.failures ?? {}))
+      if (answer.advance) failedFiles.push(answer.advance.fileId)
+      else if ([...lacking].some((letter) => answer.url === linkOf(letter))) {
+        await takes(reading)
+        failedFiles.push(answer.fileId!)
+      } else return answer
+    }
+  }
+  return {
+    rd,
+    box,
+    adding,
+    /** How many requests the play made. */
+    asked: () => asked,
+    ask,
+    watch,
+    async report() {
+      const saved = await api('posicao', deviceToken, {
+        film: film.film,
+        attendees: film.attendees,
+        position: 500,
+        revisions: [0],
+      })
+      expect(await saved.json()).toMatchObject({ position: 500 })
+    },
+    /** The letters of the torrents the account has. */
+    has: () => [...rd.torrents.values()].map(({ hash }) => hash[0]).sort(),
+  }
+}
+
+test('the search goes on while the labelled files are refused, over the requests of the play, and only the file that plays stays in the account', async () => {
+  const it = await casa(useFixture(), [
+    ['a', labelled({ refused: true, adds: 3900 })],
+    ['b', labelled({ refused: true, adds: 3900 })],
+    ['1', unstated('eng', { adds: 1500 })],
+    ['2', unstated('por', { adds: 6000 })],
+    ['3', unstated('eng', { adds: 1500 })],
+  ])
+  const { answer, took } = await timed(it.watch())
+  expect(answer).toMatchObject({ url: linkOf('2'), audio: ['pt'] })
+  // One after the other: 3.9 + 3.9 + 1.5 + 6.
+  expect(took).toBeGreaterThan(6000)
+  expect(took).toBeLessThan(8800)
+  await pass(1000)
+  expect(it.has()).toEqual(['2'])
+  expect(it.rd.downloads.size).toBe(1)
+})
+
+test('a file proved to have the language plays before one that only says so, once the first is found to lack it', async () => {
+  const it = await casa(useFixture(), [
+    ['a', labelled({ held: true, language: 'eng' })],
+    ['b', labelled({ held: true, language: 'eng' })],
+    ['1', unstated('por', { adds: 3000 })],
+  ])
+  const { answer, took } = await timed(it.watch('ab'))
+  expect(answer).toMatchObject({ url: linkOf('1'), audio: ['pt'] })
+  // The time the app takes to read the first file, and no more.
+  expect(took).toBeLessThan(5500)
+  expect(it.rd.reads).toEqual(['a', '1'])
+})
+
+test.each([
+  ['more than the search may try', '12345678'],
+  ['fewer', '123'],
+])(
+  'after three labelled files fail, an answer passes over all the unstated files found refused meanwhile, %s, and the next language plays',
+  async (_, letters) => {
+    const it = await casa(useFixture(), [
+      ['a', labelled({ refused: true, adds: 3900 })],
+      ['b', labelled({ held: true, language: 'eng' })],
+      ['c', labelled({ held: true, language: 'eng' })],
+      ...Array.from(letters, (letter): [string, File] => [
+        letter,
+        unstated(undefined, { refused: true, adds: 800 }),
+      ]),
+      ['f', { name: 'Film English 1080p', held: true, language: 'eng' }],
+    ])
+    const { answer } = await timed(it.watch('bc'))
+    expect(answer).toMatchObject({ status: 404, error: 'no_source' })
+    // One for each labelled file, and one for all the others.
+    expect(it.asked()).toBe(4)
+    expect(it.adding.letters).toHaveLength(1 + Math.min(letters.length, 6))
+    const failedFiles = [...'abc'].map(idOf)
+    expect(
+      await it.ask({ failedFiles, requestedAudio: undefined }),
+    ).toMatchObject({ url: linkOf('f') })
+  },
+)
+
+test('a labelled file that opens at once and has the language costs no request for the others', async () => {
+  const it = await casa(useFixture(), [
+    ['a', labelled({ held: true, language: 'por' })],
+    ['1', unstated('por')],
+    ['2', unstated('por', { held: true })],
+  ])
+  const { answer } = await timed(it.ask({ failedFiles: [] }))
+  expect(answer).toMatchObject({ url: linkOf('a') })
+  await pass(12_000)
+  expect(it.rd.log).toEqual([
+    'torrents',
+    'torrents/info/KEPTa',
+    'unrestrict/link',
+  ])
+  expect(it.rd.reads).toEqual(['a'])
+})
+
+test('a slow labelled file that has the language ends the search it began, and nothing of it stays', async () => {
+  const it = await casa(useFixture(), [
+    ['a', labelled({ adds: 2500, language: 'por' })],
+    ['1', unstated('por', { adds: 5000 })],
+    ['2', unstated('por', { adds: 7000 })],
+  ])
+  const { answer } = await timed(it.ask({ failedFiles: [] }))
+  expect(answer).toMatchObject({ url: linkOf('a') })
+  await pass(12_000)
+  expect(it.has()).toEqual(['a'])
+  expect(it.rd.reads).toEqual(['a'])
+})
+
+test('a play looks at four files side by side and six in all, far from the 250 requests a minute', async () => {
+  const letters = [...'12345678']
+  const it = await casa(useFixture(), [
+    ['a', labelled({ refused: true, adds: 1500 })],
+    ['b', labelled({ refused: true, adds: 1500 })],
+    ...letters.map((letter): [string, File] => [
+      letter,
+      unstated('eng', { adds: 700 }),
+    ]),
+  ])
+  const { answer } = await timed(it.watch())
+  expect(answer).toMatchObject({ status: 404, error: 'no_source' })
+  await pass(12_000)
+  // One of them is the labelled file.
+  expect(it.adding.most).toBe(5)
+  expect(it.adding.letters.filter((one) => one > '9')).toEqual(['a', 'b'])
+  expect(it.adding.letters.filter((one) => one <= '9').sort()).toEqual([
+    ...'123456',
+  ])
+  expect(it.has()).toEqual([])
+  expect(it.rd.downloads.size).toBe(0)
+  // For each of the six: add, three looks, the choice, the link, two removals.
+  // Then the lists of the account, and the add of each labelled file.
+  expect(it.rd.log.length).toBeLessThanOrEqual(6 * 8 + 3 + 2)
+})
+
+test('with a second key, a file goes through the one that has it, and the six are for both', async () => {
+  const it = await casa(
+    useFixture(),
+    [
+      ['a', labelled({ refused: true, adds: 1500 })],
+      ...[...'1234'].map((letter): [string, File] => [
+        letter,
+        unstated('eng', { cached: true }),
+      ]),
+      ...[...'5678'].map((letter): [string, File] => [
+        letter,
+        unstated('eng', { held: true }),
+      ]),
+    ],
+    ['torbox', 'real-debrid'],
+  )
+  await timed(it.watch())
+  await pass(12_000)
+  expect(it.has()).toEqual([...'5678'])
+  // Its own play had TorBox fetch the first, as before.
+  expect([...it.box.torrents.values()]).toEqual(['a'])
+  expect(it.rd.log.length + it.box.log.length).toBeLessThanOrEqual(6 * 8 + 10)
+})
+
+test('of two files proved, the better one plays, and one the service has to fetch is only heard of once nothing else is left', async () => {
+  const it = await casa(useFixture(), [
+    ['a', labelled({ refused: true, adds: 1500 })],
+    ['1', unstated('por', { adds: 1500 })],
+    ['2', unstated('por', { adds: 1100 })],
+  ])
+  const { answer } = await timed(it.watch())
+  expect(answer).toMatchObject({ url: linkOf('1') })
+  await pass(2000)
+  expect(it.has()).toEqual(['1'])
+  made++
+  const unready = await casa(useFixture(), [
+    ['c', labelled({ refused: true, adds: 3000 })],
+    ['5', unstated('por', { neverReady: true })],
+  ])
+  await timed(unready.ask({ failedFiles: [] }))
+  expect(unready.has()).toEqual([])
+  const { answer: left } = await timed(
+    unready.ask({ failedFiles: [idOf('c')] }),
+  )
+  expect(left.advance).toEqual(
+    expect.objectContaining({ fileId: idOf('5'), reason: 'preparing' }),
+  )
+})
+
+test('the nine seconds are those of the play, and an add that comes later is removed', async () => {
+  const it = await casa(useFixture(), [
+    ['a', labelled({ refused: true, adds: 3000 })],
+    ['1', unstated('por', { adds: 11_000 })],
+    ['2', unstated('por', { adds: 11_000 })],
+  ])
+  const { answer, took } = await timed(it.watch())
+  expect(answer).toMatchObject({ status: 404 })
+  expect(took).toBeGreaterThan(9000)
+  expect(took).toBeLessThan(11_000)
+  await pass(4000)
+  expect(it.adding.letters).toHaveLength(3)
+  expect(it.has()).toEqual([])
+})
+
+test('an entry or a download that the account had is never removed', async () => {
+  const it = await casa(useFixture(), [
+    ['a', labelled({ refused: true, adds: 1500 })],
+    ['1', unstated('eng', { held: true })],
+    ['2', unstated('eng')],
+    ['3', unstated('eng')],
+  ])
+  it.rd.reuses = true
+  it.rd.repeats = true
+  it.rd.downloads.add('DOWNLOAD11')
+  const hers = { hash: hashOf('2'), status: 'waiting_files_selection' }
+  it.rd.torrents.set('HERS', { ...hers, selected: [] })
+  await timed(it.watch())
+  await pass(12_000)
+  expect([...it.rd.torrents.keys()].sort()).toEqual(['HERS', 'KEPT1'])
+  expect(it.rd.torrents.get('HERS')).toEqual({ ...hers, selected: [] })
+  expect([...it.rd.downloads]).toEqual(['DOWNLOAD11'])
+})
+
+test('nothing is added when nobody can tell what the account had', async () => {
+  const it = await casa(useFixture(), [
+    ['a', labelled({ refused: true, adds: 1500 })],
+    ['1', unstated('por')],
+  ])
+  it.rd.hooks.set('downloads', () => rejected(503, 25))
+  await timed(it.ask({ failedFiles: [] }))
+  await pass(3000)
+  expect(it.adding.letters).toEqual(['a'])
+})
+
+test('a key asked for fewer requests is asked for no more by the search', async () => {
+  const it = await casa(useFixture(), [
+    ['a', labelled({ refused: true, adds: 1500 })],
+    ...[...'123456'].map((letter): [string, File] => [letter, unstated('por')]),
+  ])
+  it.rd.hooks.set('downloads', () => rejected(429, 34))
+  await timed(it.ask({ failedFiles: [] }))
+  const asked = it.rd.log.length
+  await pass(12_000)
+  expect(it.rd.log.length).toBe(asked)
+  expect(it.rd.waits).toEqual([])
+  expect(it.adding.letters).toEqual(['a'])
+})
+
+type Casa = Awaited<ReturnType<typeof casa>>
+test.each<[string, (it: Casa) => Promise<unknown>, string]>([
+  ['has a picture', (it) => it.report(), ''],
+  [
+    // Which has a search of its own.
+    'goes on to another play',
+    (it) => timed(it.ask({ play: `play-other-${made}`, failedFiles: [] })),
+    '123456',
+  ],
+])('the search ends when the player %s', async (_, ends, more) => {
+  const it = await casa(useFixture(), [
+    ['a', labelled({ refused: true, adds: 1500 })],
+    ...[...'123456'].map((letter): [string, File] => [
+      letter,
+      unstated('eng', { adds: 8000 }),
+    ]),
+  ])
+  await timed(it.ask({ failedFiles: [] }))
+  expect(it.adding.letters).toEqual(['a', '1', '2', '3', '4'])
+  await ends(it)
+  await pass(20_000)
+  expect(it.adding.letters.slice(5).join('')).toBe(more)
+  expect(it.has()).toEqual([])
+})
