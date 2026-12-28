@@ -1,4 +1,5 @@
 import type {
+  NumberBase,
   ServiceChange,
   ServiceRead,
   ServiceTitle,
@@ -57,6 +58,8 @@ export interface Entry {
   /** The account has a watch of it with no place in the agreement, or may
    * have. */
   readonly more: boolean
+  /** It has one for sure. */
+  readonly sure: boolean
   /** The same of a Nota. */
   readonly noted: boolean
   /** It is in her list there. */
@@ -98,12 +101,13 @@ const isAway = (state: unknown) =>
 /** What goes to `service` of one title, and nothing wider than what is due. */
 export function fitted(
   service: ServiceId,
-  { due, rows, more, noted, listed, unstated }: Entry,
+  { due, rows, more, sure, noted, listed, unstated }: Entry,
 ): readonly Going[] {
   const film = rows.some(({ row }) => row.kind === 'film')
-  const watched =
-    more ||
+  const known =
+    sure ||
     rows.some(({ row }) => row.field === 'watched' && row.value === 'watched')
+  const watched = more || known
   const rated =
     noted ||
     rows.some(
@@ -156,7 +160,8 @@ export function fitted(
     }
     if (value === 'paused' || value === 'left') return [asIs(one)]
     if (value === 'watching') return has === 'completed' ? [] : [asIs(one)]
-    if (watched) return isAway(has) ? [instead(one, 'watching')] : []
+    // What may have no watch at all is not moved to where it would have one.
+    if (watched) return known && isAway(has) ? [instead(one, 'watching')] : []
     if (value === 'planned') return [asIs(one)]
     return value === null && !rated ? [asIs(one)] : []
   })
@@ -193,12 +198,15 @@ const seasonOf = ({ season, number }: ServiceTitle) =>
 const kindOf = ({ kind, number }: ServiceTitle) =>
   number === undefined ? kind : 'episode'
 
-/** Whether both are the same film, show or episode. */
-export const isSame = (a: ServiceTitle, b: ServiceTitle) =>
+/** The same film, show or episode of the title that holds it. */
+const samePlace = (a: ServiceTitle, b: ServiceTitle) =>
   kindOf(a) === kindOf(b) &&
   a.number === b.number &&
-  seasonOf(a) === seasonOf(b) &&
-  shares(a, b)
+  seasonOf(a) === seasonOf(b)
+
+/** Whether both are the same film, show or episode. */
+export const isSame = (a: ServiceTitle, b: ServiceTitle) =>
+  samePlace(a, b) && shares(a, b)
 
 /** Whether the read says all there is of the title, or that it is not there. */
 export const toldAll = (read: ServiceRead, title: ServiceTitle) =>
@@ -231,16 +239,28 @@ export interface Taken {
   readonly title: ServiceTitle
 }
 
+/** What the service may call one title of the Finder: as it goes there, and as
+ * each entry of her list there that was placed on it. */
+export type Names = readonly ServiceTitle[]
+
+const isOne = (title: ServiceTitle, names: Names) =>
+  names.some((name) => shares(title, name))
+
 /** What stays of a title on the service once `taken` leaves, as it told all of
  * the title in this run; null when it did not, or does not have it. */
 export function leftThere(
   read: ServiceRead | null,
-  title: ServiceTitle,
+  names: Names,
   taken: readonly Taken[],
 ) {
-  if (read === null || !toldAll(read, title)) return null
-  const has = read.changes.filter((change) => shares(change.title, title))
+  if (read === null || !names.every((name) => toldAll(read, name))) return null
+  const has = read.changes.filter((change) => isOne(change.title, names))
   if (has.length === 0) return null
+  // By another number it is the same title, but an entry of an anime site
+  // counts its episodes in its own way.
+  const same = (one: ServiceTitle, there: ServiceTitle) =>
+    isSame(one, there) ||
+    (one.anime === there.anime && isOne(one, names) && samePlace(one, there))
   const left = new Set(
     has
       .filter(
@@ -249,7 +269,7 @@ export function leftThere(
           !taken.some(
             (one) =>
               one.field === FIELD[change.change] &&
-              isSame(one.title, change.title),
+              same(one.title, change.title),
           ),
       )
       .map(({ change }) => FIELD[change]),
@@ -259,4 +279,28 @@ export function leftThere(
     rated: left.has('rated'),
     state: left.has('state'),
   }
+}
+
+export type Left = NonNullable<ReturnType<typeof leftThere>>
+
+/** The change under the number of the one entry that the service told of, so
+ * that it takes what was looked at. With several, it goes as it is. */
+export function onlyThat(
+  change: ServiceChange,
+  read: ServiceRead,
+  names: Names,
+  base: NumberBase,
+): ServiceChange {
+  const ids = new Set(
+    read.changes.flatMap(({ title }) =>
+      isOne(title, names) ? [title.ids[base]] : [],
+    ),
+  )
+  const [id] = ids
+  return ids.size !== 1 || id === undefined
+    ? change
+    : {
+        ...change,
+        title: { ...change.title, ids: { ...change.title.ids, [base]: id } },
+      }
 }

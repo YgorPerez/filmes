@@ -656,10 +656,12 @@ export const readAndBring = Effect.fnUntraced(function* (
 ) {
   const { id, connection } = service
   const { slug } = person
-  const kept = yield* readLimits(slug, id)
   // Of a new connection, whether it is the account of the one before. An
   // expired grant ends a connection, and not what the Finder wrote there.
   const fresh = previous.syncedAt === null
+  const saved = yield* readLimits(slug, id)
+  // What was held back from the last one says nothing of this one.
+  const kept = saved && fresh ? without(saved, 'withheld') : saved
   const read = yield* service.read(slug, previous.cursor, lease)
   if (read === null || read === ACCESS_REVOKED) return read
   const who = fresh ? yield* accountOf(service, slug, lease) : null
@@ -766,7 +768,7 @@ export const readAndBring = Effect.fnUntraced(function* (
   const record = { cursor: read.cursor, syncedAt, failure: null, triedAt }
   const changed = placing.length > 0 || gone.size > 0 || givenBack.length > 0
   const apply =
-    changed || JSON.stringify(kept) !== JSON.stringify(limits)
+    changed || JSON.stringify(saved) !== JSON.stringify(limits)
       ? store.transaction({ author, message: `sync ${id} ${slug}` }, (db) =>
           Effect.gen(function* () {
             yield* writeLimits(slug, id, limits)

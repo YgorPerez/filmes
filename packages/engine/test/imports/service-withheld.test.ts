@@ -1,0 +1,413 @@
+// A removal that Simkl cannot be proven to have nothing else of stays here (#4232), and its whole list is not read again for
+// it on every sync (#4743). Over `SimklSite`, whose requests are counted.
+import { Effect } from 'effect'
+import { afterEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
+import {
+  forgetService,
+  makeEngine,
+  personRatingsOf,
+  setShowState,
+  simklService,
+  syncServices,
+  undoServiceSends,
+  unmarkEpisodes,
+  watchlistAdd,
+  watchlistRemove,
+  type LiveService,
+} from '../../src/index.ts'
+import { episodeId, NARUTO, useAnime } from '../anime-shows.ts'
+import { useFixture, type Fixture } from '../fixture.ts'
+import { FakeService } from '../sources/fake-service.ts'
+import {
+  SimklLogins,
+  SimklSite,
+  type SimklItem,
+} from '../sources/simkl-site.ts'
+import { mappedScene } from './anime-scene.ts'
+import { FILMS, liveOf, ok, person } from './two-services.ts'
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+})
+
+const HARBOR = 'tt9050701'
+const film = FILMS[0]!
+const title = { kind: 'film', ids: { imdb: film } } as const
+const at = '2026-10-02T21:00:00Z'
+const seenFilm: SimklItem = {
+  kind: 'movies',
+  simkl: 77,
+  ids: { imdb: film },
+  title: 'Seen',
+  status: 'completed',
+  watchedAt: at,
+}
+const simklScene = (
+  {
+    copy = useFixture,
+    vars = {},
+    over = (live) => live,
+  }: {
+    copy?: () => Fixture
+    vars?: Record<string, string>
+    over?: (live: LiveService) => LiveService
+  } = {},
+  ...others: LiveService[]
+) => {
+  const fixture = copy()
+  const site = new SimklSite().install()
+  site.applies = true
+  const logins = new SimklLogins(site, person)
+  const { connection } = logins
+  const engine = makeEngine(
+    { ...fixture.vars, ...vars },
+    {
+      services: [
+        over(
+          simklService(
+            { ...connection, writeToken: connection.accessToken },
+            0,
+          ),
+        ),
+        ...others,
+      ],
+    },
+  )
+  onTestFinished(() => engine.dispose())
+  const run = <A, E>(effect: Parameters<typeof engine.run<A, E>>[0]) =>
+    ok(engine.run(effect))
+  const sync = async (times = 1) => {
+    for (let i = 0; i < times; i++)
+      await run(syncServices({ person, asked: true }))
+  }
+  return {
+    fixture,
+    site,
+    logins,
+    run,
+    sync,
+    there: (imdb = film) => site.find({ imdb }),
+    /** The requests of the next sync. */
+    asks: async () => {
+      site.asked.length = 0
+      await sync()
+      return site.asked.map((path) => path.replace(/date_from=[^&]*/, 'since'))
+    },
+  }
+}
+
+const kitsuScene = (over?: (live: LiveService) => LiveService) => {
+  const kitsu = new FakeService({ id: 'kitsu', sinceCursor: false }).connect(
+    person,
+  )
+  return { kitsu, ...simklScene(over && { over }, liveOf(kitsu)) }
+}
+
+const SETTLED = ['/sync/activities']
+const EPISODES: [number, number, string][] = [
+  [1, 1, at],
+  [1, 2, at],
+]
+const listing = { person, film: HARBOR }
+
+// The four that asked for her whole list again each time
+
+test('a film Simkl has by its TMDB number alone goes, by its own number there', async () => {
+  const { kitsu, site, sync, asks } = kitsuScene()
+  site.put({ ...seenFilm, ids: { tmdb: '9001' } })
+  await sync(2)
+  kitsu.does(person, { change: 'unwatched', title })
+  await sync(3)
+  expect(site.find({ simkl: 77 })).toBeUndefined()
+  expect(await asks()).toEqual(SETTLED)
+})
+
+const rangedAnime = async (mapped: ReturnType<typeof useAnime>) => {
+  const { scene, simkl } = await mappedScene(mapped, true)
+  const all = simklScene({ copy: () => scene.fixture, vars: scene.vars })
+  all.site.put({
+    kind: 'anime',
+    simkl,
+    ids: { mal: '20' },
+    title: 'Naruto',
+    status: 'watching',
+    watchedAt: at,
+    episodes: EPISODES,
+  })
+  const pause = (state: 'paused' | null) =>
+    all.run(setShowState({ person, show: NARUTO, state }))
+  return { ...all, pause, anime: () => all.site.find({ simkl }) }
+}
+
+test('an anime whose episodes cannot be taken out there keeps them after a pause', async () => {
+  const { sync, run, asks, pause, anime } = await rangedAnime(useAnime())
+  await sync(2)
+  const episodes = [1, 2, 3, 4].map((n) => episodeId(NARUTO, 1, n))
+  await run(unmarkEpisodes({ person, episodes }))
+  await sync()
+  await pause('paused')
+  await sync()
+  expect(anime()?.status).toBe('hold')
+  await pause(null)
+  await sync(3)
+  expect(anime()).toMatchObject({ status: 'watching', episodes: EPISODES })
+  expect(await asks()).toEqual(SETTLED)
+})
+
+/** A film with a Nota on both, unwatched on the other one and listed here. */
+const listedWithNota = async (undone: boolean) => {
+  const all = kitsuScene()
+  const { kitsu, site, sync, run } = all
+  site.put({ ...seenFilm, rating: 8, ratedAt: at })
+  await sync(2)
+  if (undone) {
+    kitsu.does(person, { change: 'unrated', title })
+    await sync()
+    await run(undoServiceSends({ person, service: 'simkl' }))
+  }
+  kitsu.does(person, { change: 'unwatched', title })
+  await sync()
+  await run(watchlistAdd({ person, film }))
+  await sync(3)
+  return all
+}
+
+test.each([false, true])(
+  'a film listed here keeps the Nota it has there (after an undone removal: %s)',
+  async (undone) => {
+    const { asks, there } = await listedWithNota(undone)
+    expect(there()).toMatchObject({ status: 'completed', rating: 8 })
+    expect(await asks()).toEqual(SETTLED)
+  },
+)
+
+// What was kept back still goes
+
+test('what Simkl kept goes once she takes out there what was in the way', async () => {
+  const { site, asks, there } = await listedWithNota(true)
+  expect(await asks()).toEqual(SETTLED)
+  site.rate(77, null)
+  await asks()
+  expect(there()).toMatchObject({ status: 'plantowatch' })
+  await asks()
+  expect(await asks()).toEqual(SETTLED)
+})
+
+test('and once it is taken out here, though nothing moved there', async () => {
+  const { kitsu, asks, there } = await listedWithNota(false)
+  expect(await asks()).toEqual(SETTLED)
+  kitsu.does(person, { change: 'unrated', title })
+  await asks()
+  expect(there()).toMatchObject({ status: 'plantowatch' })
+  expect(there()?.rating ?? null).toBeNull()
+  await asks()
+  expect(await asks()).toEqual(SETTLED)
+})
+
+test('a list that did not come is asked again, though nothing moved', async () => {
+  const { site, sync, run, asks, there } = simklScene()
+  await run(watchlistAdd(listing))
+  await sync(2)
+  await run(watchlistRemove(listing))
+  site.silent = true
+  await sync()
+  expect(there(HARBOR)).toBeDefined()
+  site.silent = false
+  await sync(2)
+  expect(there(HARBOR)).toBeUndefined()
+  expect(await asks()).toEqual(SETTLED)
+})
+
+const LIMITS = `connected-services/${person}/simkl-limits.json`
+
+test('what is remembered lets nothing go, whatever it says', async () => {
+  const { fixture, sync, there } = await listedWithNota(false)
+  const kept = fixture.docs.read(LIMITS)
+  const none = kept.replace('"rated":true', '"rated":false')
+  expect(none).not.toBe(kept)
+  fixture.docs.write(LIMITS, none)
+  await sync(2)
+  expect(there()).toMatchObject({ status: 'completed', rating: 8 })
+})
+
+test('it goes with the removal, with the connection and with the account', async () => {
+  const { fixture, kitsu, site, logins, sync, run, there } =
+    await listedWithNota(false)
+  const kept = () => fixture.docs.exists(LIMITS) && fixture.docs.read(LIMITS)
+  expect(kept()).toContain('withheld')
+  await run(watchlistRemove({ person, film }))
+  kitsu.does(person, { change: 'watched', title, at })
+  await sync(2)
+  expect(kept()).not.toContain('withheld')
+
+  kitsu.does(person, { change: 'unwatched', title })
+  await sync()
+  await run(watchlistAdd({ person, film }))
+  await sync(3)
+  expect(kept()).toContain('withheld')
+  // Another account, which has the same film and lost nothing.
+  logins.records.clear()
+  site.switchTo(1).put({ ...seenFilm, rating: 8, ratedAt: at })
+  await sync()
+  expect(there()).toMatchObject({ status: 'completed', rating: 8 })
+  await run(forgetService({ person, service: 'simkl' }))
+  expect(kept()).toBe(false)
+})
+
+// What she does there while the Finder decides
+
+/** A show listed here and on Simkl, unlisted here with a change there since. */
+const unlistedShow = async (during: { does: () => void }) => {
+  const kitsu = liveOf(
+    new FakeService({ id: 'kitsu', sinceCursor: false }).connect(person),
+  )
+  const all = simklScene(
+    {},
+    {
+      ...kitsu,
+      // It is read after Simkl, and before anything is sent.
+      read: (...args) => {
+        during.does()
+        return kitsu.read!(...args)
+      },
+    },
+  )
+  const { run, sync, site, there } = all
+  await run(watchlistAdd(listing))
+  await sync(2)
+  await run(watchlistRemove(listing))
+  const item = there(HARBOR)!
+  site.put({ ...item, title: 'Changed there' })
+  return { ...all, item }
+}
+
+test('episodes she adds on Simkl between the read and the removal stay', async () => {
+  const during = { does: () => {} }
+  const { site, sync, there, item } = await unlistedShow(during)
+  during.does = () => {
+    during.does = () => {}
+    site.put({ ...item, status: 'watching', episodes: EPISODES })
+  }
+  await sync(3)
+  expect(there(HARBOR)).toMatchObject({
+    status: 'watching',
+    episodes: EPISODES,
+  })
+})
+
+test('a removal costs one question more, and a list only if something moved', async () => {
+  const during = { does: () => {} }
+  const { site, there, asks } = await unlistedShow(during)
+  during.does = () => {
+    during.does = () => {}
+    site.put({ ...seenFilm, simkl: 78, ids: { imdb: FILMS[1]! } })
+  }
+  expect(await asks()).toEqual([
+    '/sync/activities',
+    expect.stringMatching('^/sync/all-items/shows'),
+    '/sync/activities',
+    '/sync/activities',
+    ...['shows', 'movies', 'anime'].map((kind) =>
+      expect.stringMatching(`^/sync/all-items/${kind}`),
+    ),
+    '/sync/activities',
+  ])
+  expect(there(HARBOR)).toBeUndefined()
+})
+
+test('while Simkl keeps moving, nothing goes', async () => {
+  const during = { does: () => {} }
+  const { site, sync, there } = await unlistedShow(during)
+  let activities = 0
+  const said = vi.spyOn(site, 'activities')
+  const real = () => SimklSite.prototype.activities.call(site)
+  said.mockImplementation(() => {
+    if (++activities > 1)
+      site.put({ ...seenFilm, simkl: 78, ids: { imdb: FILMS[1]! } })
+    return real()
+  })
+  await sync()
+  expect(there(HARBOR)).toBeDefined()
+  said.mockImplementation(() => real())
+  await sync(2)
+  expect(there(HARBOR)).toBeUndefined()
+})
+
+test('nor when Simkl does not say whether it moved', async () => {
+  const { site, sync, there } = await unlistedShow({ does: () => {} })
+  const real = () => SimklSite.prototype.activities.call(site)
+  let asked = 0
+  // One with no stamps is no answer, whatever its status.
+  const said = vi
+    .spyOn(site, 'activities')
+    .mockImplementation(() => (++asked > 1 ? ({} as never) : real()))
+  await sync()
+  expect([asked, there(HARBOR)?.status]).toEqual([2, 'plantowatch'])
+  said.mockImplementation(() => real())
+  await sync()
+  expect(there(HARBOR)).toBeUndefined()
+})
+
+test('an undo keeps what she adds on Simkl right after its read', async () => {
+  const during = { does: () => {} }
+  const { site, sync, run, there } = simklScene({
+    over: (live) => ({
+      ...live,
+      read: (...args) =>
+        Effect.tap(live.read!(...args), () => Effect.sync(() => during.does())),
+    }),
+  })
+  await sync()
+  await run(watchlistAdd(listing))
+  await sync()
+  const item = there(HARBOR)!
+  during.does = () => {
+    during.does = () => {}
+    site.put({ ...item, status: 'watching', episodes: EPISODES })
+  }
+  await run(undoServiceSends({ person, service: 'simkl' }))
+  await sync(2)
+  expect(there(HARBOR)?.episodes).toEqual(EPISODES)
+})
+
+// Smaller
+
+test.each(['planned', 'paused'] as const)(
+  'a show unlisted elsewhere is not marked as being watched on a Simkl whose list came in part (%s)',
+  async (state) => {
+    const { kitsu, site, sync, there, asks } = kitsuScene()
+    for (const list of ['shows', 'plantowatch', 'hold']) site.tooLong.add(list)
+    const status = state === 'planned' ? 'plantowatch' : 'hold'
+    site.put({
+      kind: 'shows',
+      simkl: 501,
+      ids: { imdb: HARBOR },
+      title: 'Quiet Harbor',
+      status,
+      episodes: [],
+    })
+    await sync(2)
+    const show = { kind: 'show', ids: { imdb: HARBOR } } as const
+    kitsu.does(person, { change: 'unlisted', title: show })
+    await sync(3)
+    expect(there(HARBOR)?.status).toBe(status)
+    expect(await asks()).toEqual(SETTLED)
+  },
+)
+
+test('a Nota that comes from Simkl after a removal, with an older date, loses to it', async () => {
+  const { kitsu, site, sync, run, there, asks } = kitsuScene()
+  site.put({ ...seenFilm, rating: 8, ratedAt: at })
+  await sync(2)
+  kitsu.does(person, { change: 'unrated', title })
+  await sync(2)
+  expect(there()?.rating).toBeNull()
+  // Rated on a phone that was offline since before she took it out.
+  site.put({ ...there()!, rating: 6, ratedAt: '2026-10-03T21:00:00Z' })
+  await sync(3)
+  expect(there()?.rating).toBeNull()
+  expect(await run(personRatingsOf({ person, films: [film] }))).toEqual({})
+  expect(kitsu.all(person).map(({ change }) => change)).not.toContain('rated')
+  expect(await asks()).toEqual(SETTLED)
+})

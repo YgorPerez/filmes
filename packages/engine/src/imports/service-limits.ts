@@ -53,6 +53,26 @@ const Limits = Schema.Struct({
   /** She disconnected, and what had come stays hers: the next account may be
    * another one, and has lost nothing. */
   left: Schema.optionalKey(Schema.Literal(true)),
+  /** The removals kept back from a `oneEntry` service, and what it had of each
+   * title besides. It holds while nothing moves there, and only saves asking
+   * for her whole list again: nothing goes by it. */
+  withheld: Schema.optionalKey(
+    Schema.Struct({
+      /** Digest of the cursor of the read it goes by. */
+      at: Schema.String,
+      /** By the digest of the removal; null when the service did not say. */
+      left: Schema.Record(
+        Schema.String,
+        Schema.NullOr(
+          Schema.Struct({
+            watched: Schema.Boolean,
+            rated: Schema.Boolean,
+            state: Schema.Boolean,
+          }),
+        ),
+      ),
+    }),
+  ),
   /** Her whole list there came once: what it had not is not there. */
   whole: Schema.optionalKey(Schema.Literal(true)),
   /** The titles of it that came in part. */
@@ -78,6 +98,12 @@ const Limits = Schema.Struct({
   lacking: Schema.optionalKey(Facts),
 })
 export type Limits = typeof Limits.Type
+
+export type Withheld = NonNullable<Limits['withheld']>
+
+/** What tells one thing from another without keeping what it says. */
+export const digest = (text: string) =>
+  createHash('sha256').update(text).digest('hex').slice(0, 16)
 
 const pathOf = (slug: string, service: ServiceId) =>
   `connected-services/${slug}/${service}-limits.json`
@@ -120,6 +146,18 @@ export const writeLimits = Effect.fnUntraced(function* (
 
 export const dropLimits = (slug: string, service: ServiceId) =>
   Effect.flatMap(DataStore, (store) => store.remove(pathOf(slug, service)))
+
+/** Keeps the removals that this run held back, and forgets the others. */
+export const keepWithheld = Effect.fnUntraced(function* (
+  slug: string,
+  service: ServiceId,
+  withheld: Withheld | null,
+) {
+  const kept = yield* readLimits(slug, service)
+  if (!kept) return
+  const { withheld: _before, ...rest } = kept
+  yield* writeLimits(slug, service, { ...rest, ...(withheld && { withheld }) })
+})
 
 /** The limits of this connection. A record with no sync yet is of a new one:
  * its 30 days start now, but a question of hers stays open. */
@@ -270,10 +308,7 @@ export const weigh = Effect.fnUntraced(function* (
   if (tooMany(news.size, there.size)) {
     // With what an earlier answer was about: this one is for all of it.
     const facts = [...losses.values()].flat().toSorted()
-    const id = createHash('sha256')
-      .update(facts.join('\n'))
-      .digest('hex')
-      .slice(0, 16)
+    const id = digest(facts.join('\n'))
     const at = stop?.id === id ? stop.at : yield* Clock.currentTimeMillis
     return {
       stop: {
