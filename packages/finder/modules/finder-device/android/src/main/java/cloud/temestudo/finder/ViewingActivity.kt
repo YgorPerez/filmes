@@ -620,7 +620,7 @@ open class ViewingActivity : Activity() {
     private var played: Int? = null
     private var titleId = ""
     private var filmTitle: String? = null
-    /** The film as the server tells it for the chooser (#2057): the pause screen's and Detalhes'. */
+    /** [titleId] as the server tells it for the chooser (#2057): the pause screen's, Detalhes' and the rating's. */
     private var filmDetails: JSONObject? = null
     private val plan get() = session.optJSONObject("playbackProfile")?.let { FinderPlaybackPlan.of(it) }
 
@@ -2205,8 +2205,7 @@ open class ViewingActivity : Activity() {
         val title = local?.title?.let { if (at > 0) it.substring(0, at) else it } ?: filmTitle ?: card?.optString("title")?.takeIf { it.isNotBlank() }
             ?: (if (original) session.optString("title") else "").ifBlank { episode?.title ?: "" }
         val subtitle = if (code != null) { if (at > 0) local.title.substring(at + 3) else code } else episode?.title?.takeUnless { it == title }
-        val details = filmDetails?.takeIf { titleId == session.optString("film") && episode == null }
-        return FilmFacts.of(title, details, card) to subtitle
+        return FilmFacts.of(title, filmDetails.takeIf { episode == null }, card) to subtitle
     }
 
     /** The title on screen, as the list of the group knows it. */
@@ -3456,6 +3455,7 @@ open class ViewingActivity : Activity() {
         trace = PlaybackTrace()
         operation = "start"
         titleId = id
+        filmDetails = null
         playerDownload?.close()
         localFailed = false
         overlay.reset()
