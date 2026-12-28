@@ -82,6 +82,8 @@ internal class FileInMemory(
     private var measured = false
     /** Where the reading under way began. */
     private var began = 0L
+    /** When its first bytes came, or 0. */
+    private var flowsAt = 0L
     private var large = false
     private val caller = MediaSource.MediaSourceCaller { _, now ->
         timeline = now
@@ -192,11 +194,22 @@ internal class FileInMemory(
 
     /** How long it should take to hold enough: by what came so far, or as the last file of its size. */
     private fun needs(): Long {
-        val came = (checkNotNull(period).end() - began).coerceAtMost(MOST_US)
-        val took = (SystemClock.elapsedRealtime() - sentAt) * 1000
         val usual = (if (large) usualLargeMs else usualMs) * 1000
         // The film was faster than what came: a little more this time.
-        return if (aims > 0 && came > 0) maxOf(usual, took * READY_US / came) * 5 / 4 else usual
+        return if (aims > 0 && came() > 0) maxOf(usual, took() * READY_US / came()) * 5 / 4 else usual
+    }
+
+    /** What the reading under way brought, and how long it took. */
+    private fun came() = (checkNotNull(period).end() - began).coerceAtMost(MOST_US)
+    private fun took() = (SystemClock.elapsedRealtime() - sentAt) * 1000
+
+    /** Whether to begin further ahead holds enough sooner than to go on beside the film, of which [held] is left. */
+    private fun gainsLittle(held: Long, speed: Float): Boolean {
+        // The wait for its first bytes is no pace.
+        val flowed = (SystemClock.elapsedRealtime() - flowsAt) * 1000
+        if (flowsAt == 0L || flowed < PACE_US) return false
+        val gain = came().toDouble() / flowed - speed
+        return gain * took() * READY_US / came() < READY_US * speed - held
     }
 
     private fun whole(at: Long, by: SeekParameters) = checkNotNull(period).getAdjustedSeekPositionUs(at, by)
@@ -210,12 +223,12 @@ internal class FileInMemory(
         val before = whole(at, SeekParameters.PREVIOUS_SYNC).coerceAtMost(at)
         if (!place.moving) return before
         // A large one takes as long to read as to wait for, and does not fit from far behind.
-        val lead = if (large || aims > 0) (needs() * place.speed).toLong().coerceAtMost(FAR_US - READY_US) else 0
+        val lead = if (large || aims > 0) (needs() * place.speed).toLong().coerceAtMost(FAR_US) else 0
         val next = whole(at + lead, SeekParameters.NEXT_SYNC)
         val quick = (QUICK_US * place.speed).toLong()
         return when {
             // After the last one, the index gives the very place it was asked for.
-            whole(next, SeekParameters.PREVIOUS_SYNC) != next || next - at > FAR_US -> before
+            whole(next, SeekParameters.PREVIOUS_SYNC) != next || next - at - lead > FAR_US -> before
             !large && next - at > quick && at - before + quick <= mostBefore -> before
             else -> next
         }
@@ -230,6 +243,7 @@ internal class FileInMemory(
         if (!here) {
             sentAt = SystemClock.elapsedRealtime()
             began = to
+            flowsAt = 0
             measured = false
         }
         period.seekToUs(to)
@@ -267,6 +281,7 @@ internal class FileInMemory(
         read()
         val end = period.end()
         held = Held(from, end, full)
+        if (flowsAt == 0L && end > began) flowsAt = SystemClock.elapsedRealtime()
         if (!measured && end - began >= READY_US) {
             measured = true
             val took = SystemClock.elapsedRealtime() - sentAt
@@ -280,6 +295,7 @@ internal class FileInMemory(
         when {
             enough && (!place.moving || !waits(last, place)) -> main.post(::join)
             enough -> Unit
+            !full && gainsLittle(end - at, place.speed) -> again(place)
             last > from && last < end -> send(last)
             // It holds all it may, or the film is too far past the picture it begins from and what it reads does not get there.
             full || at - from > mostBefore && end - at < (if (large) READY_US / 2 else 0L) -> again(place)
@@ -413,6 +429,8 @@ internal class FileInMemory(
         const val LARGE_BEFORE_US = 2_500_000L
         /** Less than this before its place costs next to nothing. For more, a whole picture this near is waited for. */
         const val SHORT_US = 1_000_000L
+        /** Read for less than this, its pace says nothing yet. */
+        const val PACE_US = 2_000_000L
         const val NEAR_US = 2_000_000L
         const val LOOK_MS = 50L
         const val STILL_MS = 400L
