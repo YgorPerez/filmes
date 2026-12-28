@@ -35,10 +35,11 @@ class RememberedLanguageTest {
     private val english = "a".repeat(64)
 
     /** A play of its own activity and store, as after Finder closes. */
-    private fun play(film: String = "tt9000101", audio: String = "de", tv: Boolean = false, more: String = ""): LanguageOrderTest.Viewing {
+    private fun play(film: String = "tt9000101", audio: String = "de", tv: Boolean = false, more: String = "",
+                     profile: String = ""): LanguageOrderTest.Viewing {
         shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature("amazon.hardware.fire_tv", tv)
         return screens.open(LanguageOrderTest.Viewing::class.java, Intent().putExtra("viewing", """{"film":"$film",
-            "household":"home","attendees":["bruno"],$more"playbackProfile":{"preferredAudioLanguage":"$audio",
+            "household":"home","attendees":["bruno"],$more"playbackProfile":{$profile"preferredAudioLanguage":"$audio",
             "fallbackAudioLanguage":"en","subtitleLanguage":"pt","subtitlesOnlyWhenAudioDiffers":true}}""")).get()
     }
 
@@ -229,6 +230,75 @@ class RememberedLanguageTest {
         again.reply(nothing)
         again.reply(source(1, mislabeled, "de"))
         assertEquals(emptyList<String>(), again.excluded())
+    }
+
+    /** A play that asks for the original, in a title whose original nobody knows: "Só estes", when [only], leaves German and English. */
+    private fun ofHers(film: String = "tt9000101", only: Boolean = true) = play(film, audio = "original", profile =
+        """"audioLanguages":["original","de","en"],"onlyAudioLanguages":$only,""")
+
+    /** None of the languages of the file that opened is hers. */
+    private fun LanguageOrderTest.Viewing.refusesIt() {
+        reply(source(1, mislabeled, "de"))
+        assertEquals("https://fixture.test/1", url())
+        tracks("fr")
+        assertNull(url())
+    }
+
+    /** The server has no other file, however often it is asked: what the screen says then. */
+    private fun LanguageOrderTest.Viewing.ends(): List<String> {
+        var before = 0
+        while (asked.size > before) {
+            assertTrue("It asks for ever", asked.size < 12)
+            before = asked.size
+            reply(nothing)
+        }
+        return screen().allViews.filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }.toList()
+    }
+
+    @Test fun oneWithNoneOfHersIsLeftForLastWhenNobodyKnowsTheOriginal() {
+        ofHers().run { refusesIt(); screens.close(this) }
+        val again = ofHers()
+        assertFalse(again.asked.last().has("requestedAudio"))
+        assertEquals(listOf(mislabeled), again.excluded())
+        again.reply(source(2, german, "de"))
+        tracks("de")
+        ready()
+        assertEquals("https://fixture.test/2", again.url())
+    }
+
+    @Test fun oneWithNoneOfHersComesBackOnceAndThePlayEndsAsBefore() {
+        val first = ofHers()
+        first.refusesIt()
+        val end = first.ends()
+        assertTrue(end.isNotEmpty())
+        screens.close(first)
+        val again = ofHers()
+        assertEquals(listOf(mislabeled), again.excluded())
+        again.reply(nothing)
+        assertEquals(emptyList<String>(), again.excluded())
+        again.refusesIt()
+        assertEquals(listOf(mislabeled), again.excluded())
+        assertEquals(end, again.ends())
+    }
+
+    @Test fun oneThatLacksOnlySomeOfHersIsNotLeftForLast() {
+        gaveUp()
+        assertEquals(emptyList<String>(), ofHers().excluded())
+    }
+
+    @Test fun withoutOnlyHersAnUnknownOriginalLeavesNoneForLast() {
+        ofHers().run { refusesIt(); screens.close(this) }
+        assertEquals(emptyList<String>(), ofHers(only = false).excluded())
+    }
+
+    /** Her last file has none of hers either; one she picked by hand opens. */
+    @Test fun onlyAPickedFileWithNoneOfHersOpensFirst() {
+        ofHers().run { refusesIt(); screens.close(this) }
+        val store = FinderStore(RuntimeEnvironment.getApplication()) { LanguageOrderTest.Viewing.key }
+        store.saveLastFile("bruno", "tt9000101", mislabeled, picked = false)
+        ofHers().run { assertEquals(listOf(mislabeled), excluded()); screens.close(this) }
+        store.saveLastFile("bruno", "tt9000101", mislabeled, picked = true)
+        assertEquals(emptyList<String>(), ofHers().excluded())
     }
 
     /** What the next play of the title leaves out, after one in which [happens] with the file open. */

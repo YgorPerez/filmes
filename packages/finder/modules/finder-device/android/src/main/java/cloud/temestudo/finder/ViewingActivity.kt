@@ -2503,18 +2503,20 @@ open class ViewingActivity : Activity() {
     private var unsaved = false
     /** Sources of this play that did not open on the device (#2092). */
     private val failedFiles = mutableSetOf<String>()
-    /** The language whose [setAside] files this play took back, with no other left. */
-    private var takenBack: String? = null
+    /** The languages whose [setAside] files this play took back, with no other left. */
+    private var takenBack: List<String>? = null
     /**
-     * The files known since an earlier play to lack the language this one looks for (#4865). The one that played last is
-     * no worse than the others once the language ran out, and one she picked is hers.
+     * The files known since an earlier play to lack the languages this one needs (#4865). The one that played last is
+     * no worse than the others once the language ran out, but it is with "Só estes" and no language to look for (#4864).
+     * One she picked is hers.
      */
     private val setAside: Set<String> get() {
-        val wanted = language.preferred?.takeIf { it != takenBack && language.avoided == null } ?: return emptySet()
+        val needed = language.needed
+        if (needed == takenBack || language.avoided != null) return emptySet()
         if (exact?.anyAudio == true || exact?.foreign == true) return emptySet()
-        val files = store.setAside.of(playedTitle(titleId), wanted).ifEmpty { return emptySet() }
+        val files = store.setAside.ofAll(playedTitle(titleId), needed).ifEmpty { return emptySet() }
         val last = store.lastFile(chooser, playedTitle(titleId))
-            ?.takeIf { language.picked == null && (it.picked || language.requested == null) }
+            ?.takeIf { language.picked == null && (it.picked || language.preferred != null && language.requested == null) }
         return files - setOfNotNull(last?.file)
     }
 
@@ -2522,12 +2524,12 @@ open class ViewingActivity : Activity() {
     private val untried get() = setAside - failedFiles - preparingFiles
 
     /**
-     * No other file is left: those [setAside] have their turn, once for each language, and the title is asked again from
+     * No other file is left: those [setAside] have their turn, once for the same languages, and the title is asked again from
      * its first file. False when there is none, and the play ends.
      */
     private fun takeBack(): Boolean {
         if (untried.isEmpty()) return false
-        takenBack = language.preferred
+        takenBack = language.needed
         remaining = Int.MAX_VALUE
         return true
     }

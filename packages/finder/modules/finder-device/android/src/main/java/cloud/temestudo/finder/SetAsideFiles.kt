@@ -26,6 +26,10 @@ internal class SetAsideFiles(context: Context) {
         entries().filter { it.endsWith(ending) }.map { it.removeSuffix(ending) }.filter { it in files }.toSet()
     }
 
+    /** Those of [title] that lack every one of [tags]. */
+    fun ofAll(title: String, tags: List<String>): Set<String> =
+        tags.map { of(title, it) }.reduceOrNull { files, others -> files intersect others }.orEmpty()
+
     /** The resolver's [answer] says which files [title] has. */
     fun listed(title: String, answer: JSONObject) = synchronized(titles) {
         val details = answer.optJSONArray("sourceDetails")
