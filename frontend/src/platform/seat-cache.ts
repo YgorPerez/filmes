@@ -61,6 +61,6 @@ export function remaining(result: Observation | null, start: number) {
     return { temporary: true as const, remainingMs: result.expires - start }
   return {
     ...result.map,
-    remainingMs: Math.min(30_000, result.expires - start),
+    remainingMs: result.expires - start,
   }
 }

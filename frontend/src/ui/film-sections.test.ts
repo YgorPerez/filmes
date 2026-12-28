@@ -13,3 +13,6 @@ test.each([
 
 test('an address no section has opens no tab', () =>
   expect(tabOfAnchor('nada')).toBeNull())
+
+test('a direct link to showtimes opens No cinema', () =>
+  expect(tabOfAnchor('no-cinema')).toBe('cinema'))

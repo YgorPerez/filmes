@@ -221,6 +221,8 @@ export type GallerySearch = ListFields &
     readonly maior_nota?: 'sim'
     /** Every title but those (#3173). */
     readonly 'sem-maior_nota'?: 'sim'
+    /** Public cinema listings on the web, including pre-sales. */
+    readonly cinema?: 'sim'
     readonly ordem?: GallerySort
   }
 
@@ -291,6 +293,7 @@ const KEYS = [
   'sem-lista',
   'maior_nota',
   'sem-maior_nota',
+  'cinema',
   'ordem',
 ] as const satisfies ReadonlyArray<keyof GallerySearch>
 
@@ -391,6 +394,7 @@ export function gallerySearch(search: Record<string, unknown>): GallerySearch {
       yes(search.maior_nota),
       yes(search['sem-maior_nota']),
     ),
+    cinema: yes(search.cinema),
     ordem: sort(search.ordem),
   }
   return Object.fromEntries(
@@ -426,10 +430,10 @@ export function galleryHref(search: GallerySearch): string {
   return text === '' ? GALLERY_PATH : `${GALLERY_PATH}?${text}`
 }
 
-/** Shared discovery never opens a personal list by id. Group results use
+/** Shared discovery has neither private lists by id nor the site's Cinemas. Group results use
  * Session filters, even if the request still carries individual fields. */
 export function discoverySearch(filters: Record<string, unknown>) {
-  const { lista_id: _, ...shared } = filters
+  const { lista_id: _, cinema: _cinema, ...shared } = filters
   if (!shared.grupo) return gallerySearch(shared)
   for (const field of INDIVIDUAL_FILTERS) delete shared[field]
   delete shared.visto
@@ -456,6 +460,7 @@ export const OTHER_FILTERS = [
   'sem-lista',
   'maior_nota',
   'sem-maior_nota',
+  'cinema',
 ] as const satisfies ReadonlyArray<keyof GallerySearch>
 export type OtherFilter = (typeof OTHER_FILTERS)[number]
 

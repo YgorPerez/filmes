@@ -1,7 +1,7 @@
 import { readFailed } from '@filmes/finder/failure-report'
 import { useQuery } from '@tanstack/react-query'
 import { readFilmCinemaMatches } from '#/content/cinema-matches'
-import { CinemaMatches } from '#/ui/cinema-matches'
+import { lazy, Suspense } from 'react'
 import { openPageHeaders } from '#/content/open-page'
 import { createFileRoute, notFound, redirect } from '@tanstack/react-router'
 import { filmSearch } from '#/content/film-search'
@@ -10,7 +10,9 @@ import {
   readTitleFrame,
   TITLE_HEADERS,
 } from '#/content/film-page'
-import { signInPath, titlePath } from '#/content/paths'
+import { useTitleHash } from '#/ui/title-tabs'
+import { Button } from '#/ui/ds/button'
+import { CINEMA_ANCHOR, signInPath, titlePath } from '#/content/paths'
 import { FilmScreen, FilmScreenSkeleton, UnknownFilm } from '#/ui/film-screen'
 import { OpenShell } from '#/ui/shell'
 import { linkPreview } from '#/ui/link-preview'
@@ -89,31 +91,72 @@ function FilmNotFound() {
   )
 }
 
+const FilmCinema = lazy(() => import('#/ui/film-cinema'))
+
+function useFilmListings(film: string | undefined) {
+  const direct = useTitleHash() === CINEMA_ANCHOR
+  const listings = useQuery({
+    queryKey: ['film-cinema-matches'],
+    queryFn: () => readFilmCinemaMatches().catch(readFailed),
+    enabled: film !== undefined,
+    staleTime: 60_000,
+    retry: false,
+  })
+  const listed = film !== undefined && !!listings.data?.[film]
+  const loading = listings.isEnabled && listings.isFetching
+  const pending = direct && listings.isEnabled && !listed
+  return {
+    listed,
+    loading,
+    fallback: pending ? (
+      <div role="status" className="grid justify-items-start gap-3">
+        {loading ? (
+          'Consultando horários…'
+        ) : (
+          <>
+            <p>Não foi possível confirmar sessões para este filme.</p>
+            <Button variant="secondary" onClick={() => void listings.refetch()}>
+              Consultar novamente
+            </Button>
+          </>
+        )}
+      </div>
+    ) : undefined,
+  }
+}
+
 function FilmRoute() {
   const { page, view, alert, origin } = Route.useLoaderData()
   const { feito, erro, ate } = Route.useSearch()
   const { owner, path, signIn } = useFrame()
-  const listings = useQuery({
-    queryKey: ['film-cinema-matches'],
-    queryFn: () => readFilmCinemaMatches().catch(readFailed),
-    enabled: !owner?.borrowed && page?.kind === 'film',
-    staleTime: 60_000,
-    retry: false,
-  })
+  const listings = useFilmListings(
+    !owner?.borrowed && page?.kind === 'film' ? page.id : undefined,
+  )
   return (
     <OpenShell owner={owner} path={path} alert={alert} signIn={signIn}>
-      <CinemaMatches value={listings.isEnabled ? (listings.data ?? {}) : {}}>
-        <FilmScreen
-          page={page}
-          loadingShowtimes={listings.isEnabled && listings.isPending}
-          view={view}
-          notice={feito}
-          refusal={erro}
-          undoUntil={ate}
-          address={`${origin}${path}`}
-          visitor={!owner}
-        />
-      </CinemaMatches>
+      <FilmScreen
+        page={page}
+        cinema={
+          page && listings.listed ? (
+            owner ? (
+              <Suspense fallback={<p role="status">Carregando horários…</p>}>
+                <FilmCinema owner={owner.person} film={page.id} />
+              </Suspense>
+            ) : (
+              'sign-in'
+            )
+          ) : (
+            listings.fallback
+          )
+        }
+        loadingShowtimes={listings.loading}
+        view={view}
+        notice={feito}
+        refusal={erro}
+        undoUntil={ate}
+        address={`${origin}${path}`}
+        visitor={!owner}
+      />
     </OpenShell>
   )
 }

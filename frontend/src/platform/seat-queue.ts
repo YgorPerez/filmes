@@ -90,9 +90,10 @@ export function enqueue(
     console.warn('Cinema reader capacity exceeded')
     return null
   }
+  // Allow two seconds for the isolated reader to close after its 35 s budget.
   const job: Job = {
     id,
-    run: () => read(AbortSignal.timeout(16_000), () => latest.get(id) === job),
+    run: () => read(AbortSignal.timeout(37_000), () => latest.get(id) === job),
     waiters: new Map(),
   }
   latest.set(id, job)

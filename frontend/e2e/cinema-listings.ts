@@ -9,7 +9,34 @@ if (process.env.E2E_FILM_CINEMAS === '1')
     },
   })
 
-const film = (title: string, id: string | number, day = '2026-11-20') => ({
+const times = ['14:10', '15:10', '16:10', '17:10', '18:10']
+if (process.env.E2E_COMPARE) {
+  const row = Array.from({ length: 7 }, (_, i) => ({
+    label: 'C' + (i + 1),
+    status: 'available',
+    dBox: false,
+  }))
+  process.env.E2E_CINEMA_REFRESH = JSON.stringify(
+    Object.fromEntries(
+      times.map((_, i) => [
+        'mooca:' + (120 + i),
+        {
+          screenWidth: 9,
+          screenCenter: i === 1 ? 3 : 4,
+          checkedAt: '20/11/2026 às 11:35',
+          rows: [[], [], row],
+        },
+      ]),
+    ),
+  )
+}
+
+const film = (
+  title: string,
+  id: string | number,
+  day = '2026-11-20',
+  time = '13:10',
+) => ({
   titulo: title,
   emPreVenda: day === '2026-12-01',
   salas: [
@@ -32,7 +59,7 @@ const film = (title: string, id: string | number, day = '2026-11-20') => ({
             { nome: 'Normal', apelido: '2D' },
             { nome: 'D-Box', apelido: 'D-BOX' },
           ],
-          horario: { dataHora: day + 'T13:10:00-03:00' },
+          horario: { dataHora: day + 'T' + time + ':00-03:00' },
           urlCompra:
             'https://checkout.ingresso.com/?sessionId=' +
             id +
@@ -42,6 +69,13 @@ const film = (title: string, id: string | number, day = '2026-11-20') => ({
     },
   ],
 })
+
+function comparisonTimes() {
+  if (!process.env.E2E_COMPARE) return []
+  return times.map((time, i) =>
+    film('As Horas Lentas', String(120 + i), '2026-11-23', time),
+  )
+}
 
 function moocaListing(catalog: boolean) {
   return Response.json({
@@ -82,6 +116,7 @@ function moocaListing(catalog: boolean) {
         filmes: [
           film('Navegantes', '106', '2026-11-23'),
           film('As Horas Lentas', '108', '2026-11-23'),
+          ...comparisonTimes(),
           film('Reprise', '109', '2026-11-23'),
         ],
       },
@@ -108,6 +143,8 @@ async function offlineCinemaListing(input: string) {
   if (process.env.E2E_FILM_CINEMAS === 'offline')
     return new Response(null, { status: 503 })
   const catalog = process.env.E2E_FILM_CINEMAS === '1'
+  if (catalog)
+    appendFileSync(process.env.FILMES_DATABASE + '.listing-reads', 'read\n')
   if (url.hostname === 'moocaplaza.com.br') return moocaListing(catalog)
   if (
     url.hostname === 'www.internacionalshopping.com' &&
