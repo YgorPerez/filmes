@@ -2418,3 +2418,67 @@ test.each([
     expect(asked.filter((name) => name.endsWith(' b'))).toEqual([])
   },
 )
+
+// What the debrid downloads (#5084) beside a slow file.
+const COMING = {
+  status: 'downloading',
+  selected: [1],
+  progress: 40,
+  speed: 9e6,
+}
+test('one in another language that the debrid still downloads is not what she waits for', async () => {
+  const { rd, silent, device } = await casa(useFixture(), {
+    a: held,
+    b: english,
+  })
+  rd.torrents.set('KEPTb', { hash: hashOf('b'), ...COMING })
+  silent.add('link a')
+  for (const body of [stepped, { browser: true, waits: true, pressed: true }]) {
+    const answer = await device({ ...body, ...PT, play: `coming-${made}` })
+    expect(answer).toMatchObject({
+      status: 502,
+      ms: ALL,
+      error: 'provider_unavailable',
+    })
+    expect(JSON.stringify(answer)).not.toContain(idOf('b'))
+  }
+})
+
+test('one in another language that the debrid still downloads is waited for once hers was refused', async () => {
+  const { rd, slow, device } = await casa(useFixture(), { a: held, b: english })
+  rd.torrents.set('KEPTb', { hash: hashOf('b'), ...COMING })
+  slow.set('link a', 9000)
+  rd.hooks.set('unrestrict/link', () => rejected(451, 35))
+  const body = { browser: true, waits: true, pressed: true, ...PT }
+  expect(await device(body)).toMatchObject({
+    status: 409,
+    ms: 9000,
+    error: 'preparing',
+    fileId: idOf('b'),
+  })
+})
+
+test.each([
+  ['its state', 'info a', { status: 409, error: 'preparing' }],
+  // It is there, and slow to open: the answer says why, as ever.
+  ['its link', 'link a', { status: 502, error: 'provider_unavailable' }],
+])(
+  'a file of hers that she waits for is waited for still when %s has no answer, and none in another language plays',
+  async (_, hangs, answer) => {
+    const { rd, silent, device } = await casa(useFixture(), {
+      a: held,
+      b: english,
+    })
+    const play = { browser: true, waits: true, ...PT, play: `waits-${made}` }
+    rd.torrents.set('KEPTa', { hash: hashOf('a'), ...COMING })
+    const waits = { status: 409, error: 'preparing', fileId: idOf('a') }
+    expect(await device({ ...play, pressed: true })).toMatchObject(waits)
+    rd.torrents.set('KEPTa', {
+      hash: hashOf('a'),
+      status: 'downloaded',
+      selected: [1],
+    })
+    silent.add(hangs)
+    expect(await device({ ...play, waiting: true })).toMatchObject(answer)
+  },
+)

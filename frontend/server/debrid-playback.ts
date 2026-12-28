@@ -631,6 +631,13 @@ const lookFailed = (error: unknown) =>
 const isPreparing = (error: unknown) =>
   notReady(error) && reason(error) === 'preparing'
 
+/** Whether somebody waits for what the key downloads. */
+const waitedThrough = (
+  client: DebridClient,
+  { hash }: Candidate,
+  { waiter }: SourceOptions,
+) => isFollowed(client, hash) || waitsFor(client, hash, waiter)
+
 /** Whether `error` says something of a download that somebody waits for: that it is
  * under way, or nothing at all of one that was. */
 const isOfDownload = (
@@ -640,9 +647,7 @@ const isOfDownload = (
   options: SourceOptions,
 ) =>
   (isPreparing(error) ||
-    (lookFailed(error) &&
-      (isFollowed(client, file.hash) ||
-        waitsFor(client, file.hash, options.waiter)))) &&
+    (lookFailed(error) && waitedThrough(client, file, options))) &&
   !options.signal?.aborted &&
   !forPeers(error, file, options)
 
@@ -652,8 +657,10 @@ function afterLook(
   error: unknown,
   client: DebridClient,
   file: Candidate,
-  { options }: Pick<Opening, 'options'>,
+  { options, spare }: Pick<Opening, 'options' | 'spare'>,
 ) {
+  // Nobody waits for the one that is held back.
+  if (spare?.file === file) return error
   if (!isOfDownload(error, client, file, options)) return error
   const waits = isPreparing(error)
   const reading = waits ? (error as DebridFailure).reading : undefined
@@ -700,11 +707,14 @@ async function untilOver<A>(signal: AbortSignal, work: Promise<A>) {
 /** Opens the first file that is ready in another language, once the one in hers took
  * its share and no other of hers may play: it is not begun when the time is over, and
  * plays only then (#4669). Never one that the account does not have, in the place of
- * what she picked, or before anybody asked. */
+ * what she picked or waited for, or before anybody asked. */
 function holdBack(slow: Candidate, opening: Opening) {
   const { options, waysOf } = opening
   const picks = options.manual || options.pickedFile || picksQuality(options)
-  if (opening.spare || picks || options.ahead) return
+  const waited = waysOf(slow).now.some(({ client }) =>
+    waitedThrough(client, slow, options),
+  )
+  if (opening.spare || picks || waited || options.ahead) return
   const file = opening.compatible
     .slice(opening.compatible.indexOf(slow) + 1)
     .find((other) => viaDebrid(other) && waysOf(other).now[0]?.id !== undefined)
@@ -761,7 +771,14 @@ async function openThrough(
   const { signal, languages, spare } = opening
   const before = languages.opened(selected)
   if (before) return before
-  if (spare?.file === selected) return spare.opens
+  if (spare?.file === selected)
+    try {
+      return await spare.opens
+    } catch (error) {
+      if (!isPreparing(error)) throw error
+      // Its turn came, and the debrid downloads it: now it is waited for.
+      opening.spare = undefined
+    }
   const passed = languages.passes(selected)
   if (passed) throw languages.leave(selected, passed)
   const limit = languages.limitOf(selected)
