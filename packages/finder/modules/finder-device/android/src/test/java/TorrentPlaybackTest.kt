@@ -571,6 +571,44 @@ class TorrentPlaybackTest {
         startsAtOnce()
     }
 
+    /** An episode of an anime (#4203): with subtitles its voice is the original, and films stay in Spanish. */
+    private fun anime(mode: String, number: Int = 1) {
+        hashes = false
+        intent = Intent().putExtra("viewing", """{"film":"tt9050703","household":"home","attendees":["bruno"],
+            "details":{"title":"Anime","anime":true},
+            "episode":{"episode":"tt905073$number","season":1,"number":$number,"code":"T1E$number","title":"Dia $number"},
+            "playbackProfile":{"preferredAudioLanguage":"es","fallbackAudioLanguage":"en","subtitleLanguage":"pt-BR",
+            "animeAudio":"$mode","subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium","subtitleStyle":"white"}}""")
+    }
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun anAnimeWithSubtitlesWhoseLastPlayWasADubAsksForTheOriginalFirst() {
+        anime("subtitled")
+        playedLinkTo(17_000, debrid().among(listed(2, "b", "ja").put("toFetch", true)).put("originalAudio", JSONArray(listOf("ja"))))
+        asksFirst()
+    }
+
+    private fun ownLink(mode: String, asks: String, mine: String) {
+        anime(mode)
+        playedLinkTo(17_000, debrid().among(listed(2, "b", "es"), audio = listOf(mine)).put("originalAudio", JSONArray(listOf("ja"))))
+        anime(mode, number = 2)
+        again { phone, player ->
+            assertNull("the link is of the other episode", player())
+            val asked = phone.asked.single()
+            assertEquals("tt9050732", asked.getString("episodeId"))
+            assertEquals(asks, asked.getString("audio"))
+            assertFalse(asked.has("preferredFile"))
+        }
+        anime(mode)
+        startsAtOnce()
+    }
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun anEpisodeWithTheOriginalVoiceStartsFromItsOwnLinkAndTheNextOneAsks() = ownLink("subtitled", "original", "ja")
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun aDubbedEpisodeStartsFromItsOwnLinkAndTheNextOneAsks() = ownLink("dubbed", "pt-BR", "pt-BR")
+
     /** #2846: what was kept says that nobody has hers. */
     @Config(shadows = [PausedTitle::class, PlayerEvents::class])
     @Test fun oneOfATitleWithNoneInHersStartsAtOnce() {
