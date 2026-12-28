@@ -616,8 +616,6 @@ async function recoveryOpening(
     if (others) return openFiles(media, opening, others, held.left(all))
   }
   const { failures, attempted } = held
-  // Each took its time, and no other file is left.
-  if (!failures.size) throw new DebridFailure('file_stalled')
   const remaining = filesLeft(all, opening)
   return advanceRecovery(candidates, selected, failures, attempted, remaining)
 }
@@ -638,6 +636,8 @@ function advanceRecovery(
   attempted: Set<string>,
   remaining: number,
 ) {
+  // Each took its time, and no other file is left.
+  if (!failures.size) throw new DebridFailure('file_stalled')
   // Hosts take their terminal diagnosis from advance. Keep the reason
   // attached to the file that received it, regardless of response order.
   const primary =
@@ -706,6 +706,20 @@ function keepStalled(
   return true
 }
 
+/** Leaves a slow file for the first of `rest`, which opens in what is left of
+ * the time of this request. Not for any other failure; with nothing left, the
+ * slow file is why nothing plays. */
+function passOver(
+  error: unknown,
+  selected: Candidate,
+  rest: readonly Candidate[],
+  opening: Opening,
+) {
+  if (!keepStalled(error, selected, opening)) return false
+  if (!rest.length) throw error
+  return true
+}
+
 /** How many files are left besides the one answered: not the ones that took
  * their time. */
 const filesLeft = (all: Candidate[], { stalled }: Opening) =>
@@ -752,11 +766,7 @@ async function firstOpening(
       return { ...opened, skipped, rejected }
     } catch (error) {
       leftForLanguage(error, candidates.slice(0, skipped), rejected)
-      if (keepStalled(error, selected, opening)) {
-        // The next one opens in what is left of the time of this request.
-        if (rest.length) continue
-        throw error
-      }
+      if (passOver(error, selected, rest, opening)) continue
       failure = candidateFailure(error, selected, rejected, failure)
       const fetching = isFetching(error, ways)
       const answer = afterFailure(error, failure, selected, options, {

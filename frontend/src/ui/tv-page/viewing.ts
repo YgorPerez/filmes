@@ -889,12 +889,15 @@ export class Viewing {
       if (!detail || !current()) return result
       result = await pick(detail)
       if (!current() || typeof result === 'object') return result
-      // With no word of the server, the player may have one.
-      if (result || !lostMedia(this._failure))
-        this._tried.failed(detail, result)
+      this._failedPick(detail, result)
       if (!retry.refused(detail, result)) return result
       if (result === 'file_restricted') this._invalidateChoices()
     }
+  }
+
+  /** With no word of the server, the player may have one. */
+  private _failedPick(detail: SourceDetail, said?: string) {
+    if (said || !lostMedia(this._failure)) this._tried.failed(detail, said)
   }
 
   /** A voice or quality pick must confirm the language before replacing the
