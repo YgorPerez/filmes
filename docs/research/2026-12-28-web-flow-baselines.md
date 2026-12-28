@@ -242,6 +242,14 @@ A segunda rodada do computador teve a CPU cheia na mediana, e os números dela f
 - **Toque na imagem:** mostrar ou esconder os controles leva cerca de 250 ms no celular, contra 184 a 218 de um toque em pausar ou continuar.
 - **Barra no celular:** nos ensaios, tocar na barra fez os controles sumirem e voltarem com o filme à espera. Não foi medido. O `tapped` de `frontend/src/ui/player-fade.ts` só reconhece como controle o botão, o `[role=slider]`, o `[data-volume-slider]` e o `dialog`.
 
+### Abertura e barra de avan?o (#4827, 28/12)
+
+A [revela??o em etapas do React](https://react.dev/reference/react/Suspense#revealing-nested-content-as-it-loads) deixa uma segunda espera dentro da primeira. Aqui o ret?ngulo vazio podia ficar at? o player chegar, mesmo com a tela de procura pronta. Repeti no Chrome headless com React de produ??o e m?dulos entregues em 55 e 135 ms. Em dez pares alternados, a primeira troca do ret?ngulo passou de 314 para 82 ms na mediana. Antes, nas dez vezes, j? entrou o player. Depois, nas dez entrou primeiro a procura. ? o momento em que o React muda a p?gina, n?o o primeiro quadro do v?deo.
+
+A abertura usa a mesma espera das folhas do site, com o espa?o reservado fora do Suspense. Os dois m?dulos continuam sob demanda. Passar o mouse, mudar o foco ou cancelar o toque n?o baixa o player. O custo de manuten??o ? manter o espa?o reservado e propagar a falha da importa??o ? p?gina. O jogo e o painel ficam no mesmo dono durante a troca.
+
+Na imagem, o pr?prio pointerup alterna os controles, sem prazo para um segundo toque. A medi??o inclui os 50 ms com o dedo na tela e o come?o da transi??o de 300 ms at? cruzar o limiar de opacidade. Na barra, tocar na trilha fora do controle deslizante tamb?m disparava essa troca. A trilha inteira agora conta como controle. Pausa, continua??o e saltos pelos bot?es continuam esperando o clique para permitir cancelar. A espera pela rede, os quadros caros da transi??o e o custo de atualizar os controles n?o foram alvo da troca da tela inicial.
+
 ## Perfil e Conta ([#4449](https://github.com/YgorPerez/filmes/issues/4449))
 
 **No computador, escolher um perfil responde dentro da meta, e nenhum quadro mostrou o nome de um perfil com a página de outro. O menu é o que demora: 244 ms com o mouse para abrir na primeira vez e 229 para fechar.** O que falta está em [#4841](https://github.com/YgorPerez/filmes/issues/4841).
