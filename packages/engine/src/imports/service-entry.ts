@@ -6,6 +6,7 @@ import type {
 } from '../sources/connected-service.ts'
 import type { ServiceId } from '../sources/service-ids.ts'
 import {
+  isNumbered,
   redated,
   type Agreement,
   type Observation,
@@ -185,12 +186,12 @@ export const FIELD = {
 } as const
 
 export const shares = (
-  a: Pick<ServiceTitle, 'ids'>,
-  b: Pick<ServiceTitle, 'ids'>,
+  a: Pick<ServiceTitle, 'kind' | 'ids'>,
+  b: Pick<ServiceTitle, 'kind' | 'ids'>,
 ) => {
   const bases = Object.keys(a.ids) as (keyof ServiceTitle['ids'])[]
   const shared = bases.find((base) => b.ids[base] !== undefined)
-  return shared !== undefined && a.ids[shared] === b.ids[shared]
+  return shared !== undefined && isNumbered(shared, a, b)
 }
 
 /** The season of an Episódio: an entry of an anime site may leave out its
@@ -301,9 +302,35 @@ const isOf = (one: Taken, { change, title }: ServiceChange, names: Names) =>
       isOne(one.title, names) &&
       samePlace(one.title, title)))
 
+/** Whether both are of one entry there: no number they both have differs. */
+const ofOneEntry = (a: ServiceTitle, b: ServiceTitle) => {
+  const both = (Object.keys(a.ids) as NumberBase[]).filter(
+    (base) => b.ids[base] !== undefined,
+  )
+  return both.length > 0 && both.every((base) => a.ids[base] === b.ids[base])
+}
+
+/** What a read leaves of the title, its changes taken in order. One that says
+ * that something left takes only that thing of that entry. */
+const standing = ({ changes }: ServiceRead, names: Names) => {
+  let left: ServiceChange[] = []
+  for (const change of changes) {
+    if (!isOne(change.title, names)) continue
+    if (toldBy(change).value !== null) left.push(change)
+    else
+      left = left.filter(
+        (one) =>
+          FIELD[one.change] !== FIELD[change.change] ||
+          !samePlace(one.title, change.title) ||
+          !ofOneEntry(one.title, change.title),
+      )
+  }
+  return left
+}
+
 /** Whether she has put something else there since the agreement saw it. */
 export const isNew = (one: Taken, read: ServiceRead, names: Names) =>
-  read.changes.some(
+  standing(read, names).some(
     (change) => isOf(one, change, names) && !isStill(one, change),
   )
 
@@ -315,7 +342,7 @@ export function leftThere(
   taken: readonly Taken[],
 ) {
   if (read === null || !names.every((name) => toldAll(read, name))) return null
-  const has = read.changes.filter((change) => isOne(change.title, names))
+  const has = standing(read, names)
   if (has.length === 0) return null
   const left = new Set(
     has

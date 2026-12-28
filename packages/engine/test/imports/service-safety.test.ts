@@ -315,7 +315,7 @@ const stepsOf = (
     },
     'Simkl: lists the film': () => {
       if (!site.find({ imdb: film }))
-        site.put({ ...movieThere(), status: 'plantowatch' })
+        site.put({ ...movieThere(), status: 'plantowatch', addedAt: now() })
     },
     'Simkl: takes the film out': () => {
       const item = site.find({ imdb: film })
@@ -522,13 +522,21 @@ test.each(Array.from({ length: 21 }, (_, seed) => seed))(
           const had = there()
           // By its date alone it can be told from what the Finder sends.
           later(0.1)
+          // Simkl's clock goes a minute on with each of her changes.
+          site.runUntil(Date.now() - 60_000)
           void steps[during]!()
           for (const fact of there()) {
-            if (had.has(fact)) continue
+            // Watched or rated again, it is as new as one that was not there.
+            const again =
+              (during === 'Simkl: sees the film' && fact === 'film') ||
+              (during === 'Simkl: rates the film' && fact === `nota ${film}`)
+            if (had.has(fact) && !(again && !undoes)) continue
             hers.add(fact)
             after[1].add(fact)
-            // At once with its removal, either may win.
-            if (justOut.has(fact)) continue
+            // A whole film stays when she watches it again at once with its
+            // removal. A Nota or an episode goes alone, with no question
+            // before it, and either may win.
+            if (justOut.has(fact) && (undoes || fact !== 'film')) continue
             out.delete(fact)
             for (const one of heldBy(fact, ranged)) out.delete(one)
             out.delete(entryOf(fact))
@@ -542,6 +550,14 @@ test.each(Array.from({ length: 21 }, (_, seed) => seed))(
       later(10)
       await sync(3)
       const [finder, simkl] = [await here(), there()]
+      // One the Finder sent while she gave hers took its place there, and is
+      // its own to undo. She gives these two, and the Finder never does.
+      for (const [id, nota] of [
+        [film, 9],
+        [HARBOR, 7],
+      ] as const)
+        if (!undoes && site.find({ imdb: id })?.rating !== nota)
+          hers.delete(`nota ${id}`)
       const said = `${log.join(' > ')}: ${JSON.stringify(answer)}`
       const lost = (had: ReadonlySet<string>, has: ReadonlySet<string>) =>
         [...had].filter((fact) => !has.has(fact) && !out.has(fact))

@@ -3,6 +3,7 @@ import { DataStore } from '../data/DataStore.ts'
 import { engineError } from '../runtime/EngineError.ts'
 import type {
   LiveService,
+  NumberBase,
   ServiceRead,
   ServiceTitle,
 } from '../sources/connected-service.ts'
@@ -265,6 +266,20 @@ export function awaitingRead(
   }
 }
 
+/** What these sites number apart: the same number is one film and one show. */
+const APART: ReadonlySet<NumberBase> = new Set<NumberBase>(['tmdb', 'tvdb'])
+
+/** Whether a number is of the same title in both. By the other ones it is,
+ * even an anime film that a service files as a show. */
+export const isNumbered = (
+  base: NumberBase,
+  a: Pick<ServiceTitle, 'kind' | 'ids'>,
+  b: Pick<ServiceTitle, 'kind' | 'ids'>,
+) =>
+  a.ids[base] !== undefined &&
+  a.ids[base] === b.ids[base] &&
+  (!APART.has(base) || (a.kind === 'film') === (b.kind === 'film'))
+
 const removal = { rated: 'unrated', state: 'unlisted', watched: 'unwatched' }
 
 /** Whether the read has what went out by the numbers it went with: the last it
@@ -279,9 +294,8 @@ export function stillThere({ id, numbers }: LiveService, read: ServiceRead) {
         (change === row.field || change === removal[row.field]) &&
         title.number === pending.number &&
         (title.season ?? 1) === (pending.season ?? 1) &&
-        numbers.some(
-          (n) =>
-            pending.ids[n] !== undefined && pending.ids[n] === title.ids[n],
+        numbers.some((n) =>
+          isNumbered(n, { kind: row.kind, ids: pending.ids }, title),
         ),
     )
     return last?.change === row.field
@@ -300,7 +314,10 @@ export function coverage({ id, numbers }: LiveService, read: ServiceRead) {
       const shared = numbers.find(
         (n) => pending.ids[n] !== undefined && title.ids[n] !== undefined,
       )
-      return shared !== undefined && title.ids[shared] === pending.ids[shared]
+      return (
+        shared !== undefined &&
+        isNumbered(shared, { kind: row.kind, ids: pending.ids }, title)
+      )
     }
     if (read.complete?.some(matches)) return true
     const changes = read.changes.filter((change) => matches(change.title))
@@ -321,6 +338,22 @@ export function coverage({ id, numbers }: LiveService, read: ServiceRead) {
     )
   }
 }
+
+/** Whether she gave a value again on an account that is to lose it, which only
+ * its date tells. One that had none may have got it from the service. */
+const givenAgain = (
+  row: Agreement,
+  service: ServiceId,
+  { field, value, at }: Observation,
+) =>
+  row.value === null &&
+  value !== null &&
+  field !== 'state' &&
+  at !== null &&
+  row.observed[service] === value &&
+  redated(row.dates?.[service], at) &&
+  !isOurs(row, service, { value, at }) &&
+  (row.dates?.[service] != null || Date.parse(at) > row.instant)
 
 export function compare(
   ledger: Ledger,
@@ -392,20 +425,25 @@ export function compare(
       old.observed[origin] === change.value &&
       old.dates?.[origin] != null &&
       redated(old.dates[origin], change.at)
-    let again = anew
+    const given =
+      origin !== 'finder' &&
+      saved !== undefined &&
+      givenAgain(saved, origin, change)
+    let again = anew || given
     if (saved && old && attempt) {
       const last = Math.max(...attempt.tries.map(({ time }) => time))
       const same = change.value === (old.observed[origin] ?? null)
       // She may rate or watch it again as it was before the write. The
       // date we sent with that value ourselves may be later than now.
       again =
-        same &&
-        change.field !== 'state' &&
-        change.at !== null &&
-        redated(old.dates?.[origin], change.at) &&
-        !(origin !== 'finder' && isOurs(saved, origin, change)) &&
-        change.at.length > 10 &&
-        Date.parse(change.at) > Math.max(last, old.instant)
+        given ||
+        (same &&
+          change.field !== 'state' &&
+          change.at !== null &&
+          redated(old.dates?.[origin], change.at) &&
+          !(origin !== 'finder' && isOurs(saved, origin, change)) &&
+          change.at.length > 10 &&
+          Date.parse(change.at) > Math.max(last, old.instant))
       if (same && !again) {
         // Without news of the title the attempt stays, and is sent again. A
         // read after its last chance to land would have told of it.
@@ -450,6 +488,7 @@ export function compare(
       change.field === 'watched' &&
       change.value === 'watched' &&
       (anew ||
+        given ||
         old?.observed[origin] === null ||
         (attempt !== undefined && old?.observed[origin] === undefined)) &&
       pending === undefined
