@@ -12,10 +12,12 @@ import android.widget.FrameLayout
 import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.datasource.ByteArrayDataSource
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.FileDataSource
+import androidx.media3.datasource.TransferListener
 import androidx.media3.exoplayer.ExoPlayer
 import java.time.Duration
 import java.util.concurrent.atomic.AtomicInteger
@@ -83,9 +85,9 @@ class FileInMemoryTest {
         plays = { FilmPlace(at + SystemClock.elapsedRealtime() - began, moving = true) }
     }
 
-    private fun open(url: String = "https://fixture.test/next.mkv", subtitles: List<ExternalSubtitle> = emptyList(), limitMs: Long = 60_000,
+    private fun open(url: String = "https://fixture.test/next.mkv", subtitles: List<ExternalSubtitle> = emptyList(), limitMs: Long = 60_000, slow: SlowTrial? = null,
                      from: DataSource.Factory = DataSource.Factory { ByteArrayDataSource(subtitleInTheIndex()) }) =
-        FileInMemory(playback, view, player, url, from, subtitles, null, { plays() }, limitMs) { said = it }.also { waiting = it }
+        FileInMemory(playback, view, player, url, from, subtitles, null, { plays() }, limitMs, slow) { said = it }.also { waiting = it }
 
     private fun answer(): FileTrial.Ready {
         pass(8_000)
@@ -128,7 +130,7 @@ class FileInMemoryTest {
     }
 
     @Test fun aFilmThatPlaysIsNotMadeToWaitForAWholePictureFarAhead() {
-        goesOnFrom(1_000)
+        goesOnFrom(400)
         val began = SystemClock.elapsedRealtime()
         open()
         answer()
@@ -196,24 +198,102 @@ class FileInMemoryTest {
         assertEquals(file("keyframes.mkv"), player.reads)
     }
 
+    private fun words(id: String, language: String): ExternalSubtitle {
+        val text = java.io.File.createTempFile("text", ".vtt").apply { writeText("WEBVTT\n\n00:04.000 --> 00:09.000\nOi\n") }
+        return ExternalSubtitle(id, text.toURI().toString(), language, SubtitleOrigin.HASH)
+    }
+
+    /** The next file, and the subtitles beside it from this machine. */
+    private val withWords = DataSource.Factory {
+        object : DataSource {
+            private var real: DataSource = ByteArrayDataSource(subtitleInTheIndex())
+            override fun addTransferListener(listener: TransferListener) = Unit
+            override fun open(spec: DataSpec): Long {
+                real = if (spec.uri.scheme == "file") FileDataSource() else ByteArrayDataSource(subtitleInTheIndex())
+                return real.open(spec)
+            }
+            override fun read(buffer: ByteArray, offset: Int, length: Int) = real.read(buffer, offset, length)
+            override fun getUri() = real.uri
+            override fun close() = real.close()
+        }
+    }
+
     @Test fun theSubtitleSheChoseIsStillOn() {
         playback.askCaptions("pt")
-        val text = java.io.File.createTempFile("text", ".vtt").apply { writeText("WEBVTT\n\n00:04.000 --> 00:09.000\nOi\n") }
-        open(subtitles = listOf(ExternalSubtitle("hers", text.toURI().toString(), "pt", SubtitleOrigin.HASH)),
-            from = { object : DataSource {
-                private var real: DataSource = ByteArrayDataSource(subtitleInTheIndex())
-                override fun addTransferListener(listener: androidx.media3.datasource.TransferListener) = Unit
-                override fun open(spec: DataSpec): Long {
-                    real = if (spec.uri.scheme == "file") FileDataSource() else ByteArrayDataSource(subtitleInTheIndex())
-                    return real.open(spec)
-                }
-                override fun read(buffer: ByteArray, offset: Int, length: Int) = real.read(buffer, offset, length)
-                override fun getUri() = real.uri
-                override fun close() = real.close()
-            } })
+        open(subtitles = listOf(words("hers", "pt")), from = withWords)
         answer().goesOn(5_000)
         val on = player.currentTracks.groups.single { it.type == C.TRACK_TYPE_TEXT && it.isSelected }
         assertEquals("pt", on.getTrackFormat(0).language)
         assertTrue("${on.getTrackFormat(0).id}", on.getTrackFormat(0).id!!.endsWith("hers"))
+    }
+
+    /** What she turns to while the file waits is what goes on with it. */
+    @Test fun theSubtitleSheTurnedToMeanwhileIsTheOneThatGoesOn() {
+        val both = listOf("pt", "en").map { words(it, it) }
+        fun on() = player.currentTracks.groups.singleOrNull { it.type == C.TRACK_TYPE_TEXT && it.isSelected }?.getTrackFormat(0)
+        playback.askCaptions("pt")
+        playback.open(player, file("keyframes.mkv"), both)
+        until("the film's subtitles") { player.currentTracks.groups.count { it.type == C.TRACK_TYPE_TEXT } == 2 }
+        playback.selectTracks(player, player.currentTracks)
+        until("the film shows hers") { on()?.language == "pt" }
+        open(subtitles = both, from = withWords)
+        val ready = answer()
+        val english = player.currentTracks.groups.single { it.type == C.TRACK_TYPE_TEXT && it.getTrackFormat(0).language == "en" }
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .setOverrideForType(TrackSelectionOverride(english.mediaTrackGroup, 0)).build()
+        until("the film shows the other") { on()?.language == "en" }
+        ready.goesOn(5_000)
+        assertEquals("https://fixture.test/next.mkv", player.reads)
+        assertEquals("en", on()?.language)
+        assertEquals(5_000L, player.currentPosition)
+    }
+
+    /** It arrives a little slower than the film plays: it has to begin far enough ahead to hold enough as the film gets there. */
+    @Test fun aFileSlowerThanTheFilmBeginsFarEnoughAhead() {
+        goesOnFrom(400)
+        open(from = {
+            val film = subtitleInTheIndex()
+            val real = ByteArrayDataSource(film)
+            object : DataSource by real {
+                private var began = 0L
+                private var given = 0
+                override fun open(spec: DataSpec) = real.open(spec).also { began = SystemClock.elapsedRealtime(); given = 0 }
+                override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+                    while (given >= 1_500 + (SystemClock.elapsedRealtime() - began) * film.size * 8 / 10 / 30_000) Thread.sleep(2)
+                    return real.read(buffer, offset, minOf(length, 100)).also { given += it }
+                }
+            }
+        })
+        pass(20_000)
+        val place = plays()!!.at
+        answer().goesOn(place)
+        assertEquals("https://fixture.test/next.mkv", player.reads)
+    }
+
+    /** In the place of a slow file (#4999), it goes on once it proved that it keeps up. */
+    @Test fun aFileThatKeepsUpTakesTheSlowOnesPlace() {
+        val slow = SlowTrial(FilmFirst(.5)) { 1f }
+        open(slow = slow)
+        answer().goesOn(5_000)
+        assertEquals(true, slow.keeps)
+        assertEquals("https://fixture.test/next.mkv", player.reads)
+    }
+
+    /** What opens the file comes at once, and the rest far slower than it plays. */
+    @Test fun aFileThatDoesNotKeepUpLeavesTheSlowOneInPlay() {
+        val began = SystemClock.elapsedRealtime()
+        val given = AtomicInteger()
+        open(slow = SlowTrial(FilmFirst(.5)) { 1f }, from = {
+            val real = ByteArrayDataSource(subtitleInTheIndex())
+            object : DataSource by real {
+                override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+                    while (given.get() >= 1_500 + (SystemClock.elapsedRealtime() - began) / 10) Thread.sleep(2)
+                    return real.read(buffer, offset, minOf(length, 100)).also { given.addAndGet(it) }
+                }
+            }
+        })
+        pass(25_000)
+        assertTrue("$said", said?.exceptionOrNull() is SlowTrial.TooSlow)
+        assertEquals(file("keyframes.mkv"), player.reads)
     }
 }

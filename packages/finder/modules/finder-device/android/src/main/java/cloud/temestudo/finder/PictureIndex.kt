@@ -95,7 +95,7 @@ private class PictureIndex(subtitles: SubtitleParser.Factory, flags: Int) : Matr
     /** An index with no picture in it, as one that comes before the tracks are known, stays as Media3 reads it. */
     private fun give() {
         val kept = entries.filter { it.track in pictures }.ifEmpty { entries }.distinctBy { it.time }
-        Log.i("FinderIndex", "${kept.size} places to begin, ${entries.size - kept.size} left out")
+        if (kept.size < entries.size) Log.i("FinderIndex", "${kept.size} places to begin, ${entries.size - kept.size} left out")
         for (entry in kept) {
             super.startMasterElement(CUE_POINT, 0, 0)
             super.integerElement(CUE_TIME, entry.time)

@@ -80,6 +80,8 @@ internal class FileInMemory(
     private var sentAt = 0L
     private var aims = 0
     private var measured = false
+    /** Where the reading under way began. */
+    private var began = 0L
     private var large = false
     private val caller = MediaSource.MediaSourceCaller { _, now ->
         timeline = now
@@ -179,13 +181,22 @@ internal class FileInMemory(
         try {
             val chosen = chooser.selectTracks(capabilities, period.trackGroups, MediaSource.MediaPeriodId(timeline.getUidOfPeriod(0)), timeline)
             from = begins(place)
+            began = from
             sentAt = SystemClock.elapsedRealtime()
-            slow?.sent()
             period.hold(chosen.selections, from)
         } catch (error: ExoPlaybackException) {
             main.post { fail(error) }
         }
         read()
+    }
+
+    /** How long it should take to hold enough: by what came so far, or as the last file of its size. */
+    private fun needs(): Long {
+        val came = (checkNotNull(period).end() - began).coerceAtMost(MOST_US)
+        val took = (SystemClock.elapsedRealtime() - sentAt) * 1000
+        val usual = (if (large) usualLargeMs else usualMs) * 1000
+        // The film was faster than what came: a little more this time.
+        return if (aims > 0 && came > 0) maxOf(usual, took * READY_US / came) * 5 / 4 else usual
     }
 
     private fun whole(at: Long, by: SeekParameters) = checkNotNull(period).getAdjustedSeekPositionUs(at, by)
@@ -199,13 +210,13 @@ internal class FileInMemory(
         val before = whole(at, SeekParameters.PREVIOUS_SYNC).coerceAtMost(at)
         if (!place.moving) return before
         // A large one takes as long to read as to wait for, and does not fit from far behind.
-        val lead = if (large || aims > 0) (usualMs * 1000 * place.speed).toLong() else 0
+        val lead = if (large || aims > 0) (needs() * place.speed).toLong().coerceAtMost(FAR_US - READY_US) else 0
         val next = whole(at + lead, SeekParameters.NEXT_SYNC)
-        val reads = (QUICK_US * place.speed).toLong()
+        val quick = (QUICK_US * place.speed).toLong()
         return when {
             // After the last one, the index gives the very place it was asked for.
             whole(next, SeekParameters.PREVIOUS_SYNC) != next || next - at > FAR_US -> before
-            !large && next - at > reads && at - before + reads <= mostBefore -> before
+            !large && next - at > quick && at - before + quick <= mostBefore -> before
             else -> next
         }
     }
@@ -218,6 +229,7 @@ internal class FileInMemory(
         slow?.sent()
         if (!here) {
             sentAt = SystemClock.elapsedRealtime()
+            began = to
             measured = false
         }
         period.seekToUs(to)
@@ -255,10 +267,11 @@ internal class FileInMemory(
         read()
         val end = period.end()
         held = Held(from, end, full)
-        if (!measured && end - from >= READY_US) {
+        if (!measured && end - began >= READY_US) {
             measured = true
-            usualMs = SystemClock.elapsedRealtime() - sentAt
-            Log.i(TAG, "4 s held in $usualMs ms, ${share.bytes shr 20} MB")
+            val took = SystemClock.elapsedRealtime() - sentAt
+            if (large) usualLargeMs = took else usualMs = took
+            Log.i(TAG, "4 s held in $took ms, ${share.bytes shr 20} MB")
         }
         // The film jumped back, or stays before this place.
         if (at < from) return if (!place.moving || from - at > 2 * FAR_US) again(place) else Unit
@@ -277,7 +290,7 @@ internal class FileInMemory(
     private fun waits(last: Long, place: FilmPlace): Boolean {
         val before = at - last
         val next = whole(at, SeekParameters.NEXT_SYNC) - at
-        return before > SHORT_US && next > 0 && (if (before > mostBefore) FAR_US else SHORT_US) * place.speed > next
+        return before > SHORT_US && next > 0 && (if (before > mostBefore) FAR_US else NEAR_US) * place.speed > next
     }
 
     private fun enough(held: Long, speed: Float, full: Boolean) = held >= READY_US * speed || full && held >= LEAST_US
@@ -396,15 +409,17 @@ internal class FileInMemory(
         /** The film goes on this long for a whole picture. */
         const val FAR_US = 12_000_000L
         /** Decoded before its place at most, up to 1080p and above it. */
-        const val BEFORE_US = 6_000_000L
+        const val BEFORE_US = 3_000_000L
         const val LARGE_BEFORE_US = 2_500_000L
-        /** Less than this before its place costs nothing one sees, and is not worth waiting less than this to avoid. */
+        /** Less than this before its place costs next to nothing. For more, a whole picture this near is waited for. */
         const val SHORT_US = 1_000_000L
+        const val NEAR_US = 2_000_000L
         const val LOOK_MS = 50L
         const val STILL_MS = 400L
         const val AIMS = 4
-        /** What the last file took to hold enough, on this device and connection. */
-        @Volatile var usualMs = 4_000L
+        /** What the last file took to hold enough, on this device and connection, up to 1080p and above it. */
+        @Volatile var usualMs = 2_500L
+        @Volatile var usualLargeMs = 4_000L
     }
 }
 

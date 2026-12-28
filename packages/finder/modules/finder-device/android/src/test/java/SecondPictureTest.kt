@@ -448,6 +448,21 @@ class SecondPictureTest {
         assertEquals(1, viewing.pictures().size)
     }
 
+    @Test fun anotherPickMeanwhileIsTheOneThatPlays() {
+        val heights = listOf(1080, 480, 360)
+        val viewing = watching(tv = true, heights, twoPictures = false)
+        val player = viewing.pictures().single().player!!
+        silent += "/2.mkv"
+        viewing.picks("480p")
+        viewing.answer(source(2, heights))
+        idle(200)
+        viewing.picks("360p")
+        viewing.answer(source(3, heights))
+        viewing.until("the player turns to it") { player.reads == host.url("/3.mkv").toString() && player.playbackState == Player.STATE_READY }
+        assertEquals(5_000L, player.currentPosition)
+        assertEquals(1, viewing.pictures().size)
+    }
+
     @Test fun closingWhileAFileWaitsInMemoryLetsItGo() {
         val viewing = watching(tv = true, twoPictures = false)
         val player = viewing.pictures().single().player!!
