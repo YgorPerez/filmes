@@ -261,19 +261,14 @@ export function realDebrid(listed: [string, Listed][]) {
     if (limited) rd.waits.push(ms)
     return wait(then, limited || ms === 500 ? 0 : ms)
   })
-  vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
-    const url = new URL(input)
-    if (url.host === 'torrentio.test') return listing()
-    if (url.host === 'cdn.example') return cdn(url.pathname[1]!)
-    if (url.host === '1.stream.real-debrid.com') {
-      const download = url.pathname.split('/')[2]!
-      rd.pieces.push(download)
-      changed()
-      return rd.converter?.(download) ?? new Response('....ftyp....moof....')
-    }
-    if (url.host !== 'api.real-debrid.com')
-      return new Response(null, { status: 503 })
-    const path = url.pathname.replace('/rest/1.0/', '')
+  /** The converter's answer for a piece of the film. */
+  const piece = (download: string) => {
+    rd.pieces.push(download)
+    changed()
+    return rd.converter?.(download) ?? new Response('....ftyp....moof....')
+  }
+  /** The API's answer, or what the test has in its place. */
+  const api = async (path: string, init: RequestInit) => {
     if (path !== 'user') log.push(path)
     const bearer = new Headers(init.headers).get('authorization')
     const key = String(bearer).replace('Bearer ', '')
@@ -285,6 +280,16 @@ export function realDebrid(listed: [string, Listed][]) {
       instead ?? answer(path, new URLSearchParams(init.body as string))
     changed()
     return reply
+  }
+  vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+    const url = new URL(input)
+    if (url.host === 'torrentio.test') return listing()
+    if (url.host === 'cdn.example') return cdn(url.pathname[1]!)
+    if (url.host === '1.stream.real-debrid.com')
+      return piece(url.pathname.split('/')[2]!)
+    if (url.host !== 'api.real-debrid.com')
+      return new Response(null, { status: 503 })
+    return api(url.pathname.replace('/rest/1.0/', ''), init)
   })
   onTestFinished(() => {
     vi.unstubAllGlobals()

@@ -143,16 +143,14 @@ export function preferLastFile<
       .some((l) =>
         audioOf(file).some((tag) => languageBase(tag) === languageBase(l)),
       )
+  const wanted = requestedAudio ?? language
   preferFile(files, preferredFile, playbackFile, (item, last) => {
     if (avoidAudio) return speaks(last, avoidAudio)
     if (pickedFile || last.selfSufficient) return false
     if (item.selfSufficient) return true
-    const wanted = requestedAudio ?? language
-    if (last.needsConverter && !item.needsConverter && speaks(item, wanted))
-      return true
-    return (
-      audioOf(last).length > 0 && !speaks(last, wanted) && speaks(item, wanted)
-    )
+    if (!speaks(item, wanted)) return false
+    if (last.needsConverter && !item.needsConverter) return true
+    return audioOf(last).length > 0 && !speaks(last, wanted)
   })
 }
 

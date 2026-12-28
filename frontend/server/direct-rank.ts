@@ -27,6 +27,13 @@ export type Place = {
 const isDoubted = (file: Place, link: Place) =>
   file.unstated && !link.unstated && file.picture <= link.picture
 
+/** Whether the file has to be converted for the picture the link has as it
+ * is. */
+const isConvertedFor = (file: Place, link: Place) =>
+  file.picture === link.picture &&
+  file.delivery === 'converted' &&
+  link.delivery === 'direct'
+
 /** Whether `file` goes after a link at `link`: never one that is ready and all
  * that was asked for. */
 const isBehind = (file: Place, link: Place) =>
@@ -37,9 +44,7 @@ const isBehind = (file: Place, link: Place) =>
       file.needsConverter === true ||
       file.height < link.height ||
       isDoubted(file, link) ||
-      (file.picture === link.picture &&
-        file.delivery === 'converted' &&
-        link.delivery === 'direct')))
+      isConvertedFor(file, link)))
 
 /** `files`, best first, with `links`, best first too, each ahead of the first
  * file that goes after it. A browser may have a lower quality the debrid holds

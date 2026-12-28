@@ -1,8 +1,6 @@
 import { Effect } from 'effect'
 import type { DataStore } from '../data/DataStore.ts'
-import type { Run } from '../runtime/Run.ts'
 import type { SourceCache } from '../sources/SourceCache.ts'
-import type { Tmdb } from '../sources/Tmdb.ts'
 import { text } from '../sqlite/row.ts'
 import type { Connection } from '../sqlite/Sqlite.ts'
 import { episodeCalendar } from './episode-names.ts'
@@ -34,7 +32,10 @@ export const seasonsIn = (
   }))
 
 /** What the rule reads: only what is kept here, never TMDB itself. */
-export type PlaceholderServices = DataStore | Run | SourceCache | Tmdb
+export type PlaceholderServices =
+  | DataStore
+  | SourceCache
+  | Effect.Services<ReturnType<typeof unlistedIn>>
 
 /** The Episódios alone in their season, from the last season back to the
  * first one that has more. The first season of a show is never one. */

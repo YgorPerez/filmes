@@ -4,8 +4,11 @@
 // checks again.
 //
 // What one file did is in `converter-files.ts` (#4918).
-import type { ConverterVerdict, DebridClient } from './debrid-client'
-import { restOf } from './key-rests'
+import type { ConverterChecks, ConverterVerdict } from './converter-verdict'
+import { restOf, type Key } from './key-rests'
+
+/** A key, with what its client may check of the converter. */
+export type ConverterKey = Key & ConverterChecks
 
 const SECOND = 1000
 /** How long each answer is worth. One that could not tell keeps the usual
@@ -27,10 +30,10 @@ let lastBegan = -Infinity
 const known = () => (kept && kept.until > Date.now() ? kept.verdict : undefined)
 
 /** The client whose converter to ask: one whose key works. */
-const checker = (clients: readonly DebridClient[]) =>
+const checker = (clients: readonly ConverterKey[]) =>
   clients.find((client) => client.checkConverter && !restOf(client))
 
-function begin(client: DebridClient) {
+function begin(client: ConverterKey) {
   if (checking) return checking
   const began = Date.now()
   lastBegan = began
@@ -54,7 +57,7 @@ export const converterKnownDown = () => known() === 'down'
 /** Whether a play goes by a converter that is down. With nothing known it
  * waits for the one check there is, 2 s at most: with no answer by then it is
  * down for this play alone, and the check goes on for the next. */
-export async function converterIsDown(clients: readonly DebridClient[]) {
+export async function converterIsDown(clients: readonly ConverterKey[]) {
   const verdict = known()
   if (verdict) return verdict === 'down'
   const client = checker(clients)
@@ -74,7 +77,7 @@ export async function converterIsDown(clients: readonly DebridClient[]) {
 /** A page says how a real conversion ended: `gave` film, or the service gave
  * none. Its word only takes away what it contradicts, and the server checks
  * by itself: nobody sets the state for the others. */
-export function converterEnded(client: DebridClient, gave: boolean) {
+export function converterEnded(client: ConverterKey, gave: boolean) {
   if (known() !== (gave ? 'down' : 'up')) return
   kept = undefined
   if (untilNext() > 0) return
@@ -86,7 +89,7 @@ export function converterEnded(client: DebridClient, gave: boolean) {
  * is, or a new one, once there may be one. An "up" from before says nothing:
  * the outage may have just begun. */
 export async function converterVerdict(
-  client: DebridClient,
+  client: ConverterKey,
 ): Promise<ConverterVerdict> {
   if (checking) return checking.verdict
   const verdict = known()

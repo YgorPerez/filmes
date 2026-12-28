@@ -374,6 +374,30 @@ class Pieces {
     return piece
   }
 
+  /** The converter gave film: the first of it says that it works. */
+  private gave() {
+    if (!this.works) {
+      converterWorked()
+      this.failures.gave(this.file)
+    }
+    this.works = true
+  }
+
+  /** The converter gave no film in all its tries: what the read ends with. */
+  private gaveNone() {
+    this.failures.gaveNone(this.file, this.answer)
+    if (
+      !this.works &&
+      this.answer.answer === 'refused' &&
+      this.answer.status !== 451
+    )
+      converterFailed(this.file)
+    return new EmbeddedSwitchError(
+      this.works || !navigator.onLine ? 'connection' : 'converter',
+      this.answer,
+    )
+  }
+
   /** One piece after the other, from `time` to the end of the film. */
   private async follow(time: number, signal: AbortSignal) {
     let at = Math.floor(time)
@@ -397,11 +421,7 @@ class Pieces {
       const ended = Math.max(at, reached) >= this.file.duration - ENDING
       if (Math.floor(reached) > at) {
         if (this.answer.answer !== 'empty') this.trouble?.('cut', this.answer)
-        if (!this.works) {
-          converterWorked()
-          this.failures.gave(this.file)
-        }
-        this.works = true
+        this.gave()
         at = Math.floor(reached)
         empty = 0
         if (reached < this.file.duration - 1) continue
@@ -422,17 +442,7 @@ class Pieces {
         })
       ) {
         piece.fail(this.answer, reached)
-        this.failures.gaveNone(this.file, this.answer)
-        if (
-          !this.works &&
-          this.answer.answer === 'refused' &&
-          this.answer.status !== 451
-        )
-          converterFailed(this.file)
-        throw new EmbeddedSwitchError(
-          this.works || !navigator.onLine ? 'connection' : 'converter',
-          this.answer,
-        )
+        throw this.gaveNone()
       }
       this.trouble?.('retry', this.answer)
       await new Promise((resolve) => window.setTimeout(resolve, RETRY_MS))

@@ -1473,7 +1473,7 @@ const seasonSizesOf = (
 }
 
 /** What TMDB last said of a show, as kept here. */
-export interface KeptShow {
+interface KeptShow {
   readonly sizes: SeasonSizes
   readonly ended: boolean
   /** The day of the answer. */

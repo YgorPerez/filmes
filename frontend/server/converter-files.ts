@@ -5,8 +5,8 @@
 // that file itself, so nobody marks a file for the others. In memory, with
 // nothing of who asked: a file and its result.
 import type { Stream } from './addons/stremio'
-import { converterVerdict } from './converter-state'
-import type { ConverterVerdict, DebridClient } from './debrid-client'
+import { converterVerdict, type ConverterKey } from './converter-state'
+import type { ConverterVerdict } from './converter-verdict'
 import { mayBeDefinite, playbackFile } from './playback-file'
 
 const MINUTE = 60_000
@@ -60,7 +60,7 @@ export function failedDownload(download: string) {
 
 /** A page says that the converter gave none of `download`. With the service
  * up, the server asks for the file through the same account. */
-export async function checkFailedFile(client: DebridClient, download: string) {
+export async function checkFailedFile(client: ConverterKey, download: string) {
   const file = files.get(download)
   if (!file || !client.checkConverted || resultOf(file)) return
   // Whoever says it again meanwhile asks for nothing.

@@ -49,17 +49,10 @@ import { PlaybackTerms } from './playback-terms'
 import { type MediaLook, SuppliedMedia } from './supplied-media'
 import { FailureOptions } from './failure-options'
 import { endingFailure, refusedSwitch, type Failure } from './failure-ways'
-import {
-  FailedPlayer,
-  focusPlayer,
-  PlayingFailure,
-  RefusedOverFilm,
-} from './player-failure'
-import {
-  FirstMotorOffer,
-  useMotorInstall,
-  type MotorInstall,
-} from './motor-offer'
+import { FailedPlayer, PlayingFailure, RefusedOverFilm } from './player-failure'
+import { focusPlayer } from './player-frame'
+import { useMotorInstall, type MotorInstall } from './motor-install'
+import { FirstMotorOffer } from './motor-offer'
 import { PlayIcon } from './ds/icons'
 import { NextEpisodeCard } from './next-episode-card'
 import { StarScale } from './ds/star-scale'
@@ -615,6 +608,42 @@ const FilmToTv = ({
 }: FilmPlayerProps & { accepted: (connection: BrowserLink) => void }) =>
   !title.episode && <SendToTv title={title} accepted={accepted} />
 
+/** The install of the Motor from this player (#4919), which starts nothing here
+ * while a TV has the title. */
+function useInstall(
+  player: ReturnType<typeof usePlayer>,
+  ended: Failure | undefined,
+  onTv: BrowserLink | undefined,
+) {
+  // An episode's is the page's (`show-on-tv.tsx`).
+  const sentOn = use(TvSends)?.remote
+  return useMotorInstall(player, ended, Boolean(onTv ?? sentOn))
+}
+
+/** The Motor's offer while a film is in the player, but for her own file, which
+ * needs none (#4919). */
+function MotorUnderPlayer({
+  opened,
+  source,
+  install,
+  root,
+}: {
+  opened: boolean
+  source?: Source
+  install: MotorInstall
+  root: RefObject<HTMLDivElement | null>
+}) {
+  if (!opened || source?.supplied) return null
+  return (
+    <FirstMotorOffer
+      install={install}
+      declined={() =>
+        focusPlayer(root.current?.querySelector<HTMLElement>('[data-whole]'))
+      }
+    />
+  )
+}
+
 export function FilmPlayer({
   fullWidth,
   extras,
@@ -639,9 +668,7 @@ export function FilmPlayer({
   const { save: saveAppearance, notice } = useAppearanceSave(props)
   const { profile } = player.viewing
   const { opened, ended, root, close } = usePlace(player)
-  // An episode's is the page's (`show-on-tv.tsx`).
-  const sentOn = use(TvSends)?.remote
-  const install = useMotorInstall(player, ended, Boolean(onTv[0] ?? sentOn))
+  const install = useInstall(player, ended, onTv[0])
   const episode = props.episode?.code
   const refused = useRefused(player, opened, props)
   const { handed, remote } = useOnTv(
@@ -694,16 +721,12 @@ export function FilmPlayer({
       {remote}
       {!opened && !ended && still?.(() => void player.play(0))}
       {notice}
-      {opened && !source?.supplied && (
-        <FirstMotorOffer
-          install={install}
-          declined={() =>
-            focusPlayer(
-              root.current?.querySelector<HTMLElement>('[data-whole]'),
-            )
-          }
-        />
-      )}
+      <MotorUnderPlayer
+        opened={opened}
+        source={source}
+        install={install}
+        root={root}
+      />
       {(opened || ended || !still) && (
         <UnderPlayer
           install={install}
