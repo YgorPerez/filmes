@@ -24,6 +24,7 @@ type Body = {
   anyAudio?: boolean
   marksAudio?: boolean
   audio?: string
+  language?: string
   expectedFile?: string
   maxResolution?: number
   acceptedAudio?: string[]
@@ -1001,6 +1002,49 @@ it.each([undefined, 'de'])(
     }
   },
 )
+
+it('in an anime the row marked "só em inglês" keeps no voice for the show, and one she picks is kept once', async () => {
+  files = inEach(['pt-BR', 'en', 'de'], ['pt-BR-720', 'de-720'])
+  const voices: unknown[] = []
+  const send = fetch
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (url.endsWith('audio-anime'))
+      voices.push((JSON.parse(init!.body as string) as Body).language)
+    return send(url, init)
+  })
+  // The page keeps its profile from one episode to the next. Films stay in Spanish.
+  const profile = {
+    ...props.profile,
+    preferredAudioLanguage: 'es',
+    animeAudio: 'dubbed',
+  }
+  const episode = (number: number) =>
+    watch(profile, {
+      film: 'tt9000781',
+      details: { anime: true, title: 'Anime' },
+      episode: {
+        episodeId: `tt900078${number}`,
+        season: 1,
+        episode: number,
+        code: `T1E${number}`,
+      },
+    })
+  const first = episode(2)
+  await first.open()
+  expect(first.plays()).toBe('pt-BR-1080')
+  expect(await first.row(720)).toBe('só em inglês · a confirmar')
+  expect(first.plays()).toBe('en-720')
+  expect(voices).toEqual([])
+  cleanup()
+  asked = []
+  const next = episode(3)
+  await next.open()
+  expect(next.plays()).toMatch(/^pt-BR/)
+  expect(asked[0]!.audio).toBe('pt-BR')
+  await next.voice('de')
+  expect(next.plays()).toMatch(/^de/)
+  expect(voices).toEqual(['de'])
+})
 
 it.each([false, true])(
   'the next play after a row marked "só em inglês" says nothing of its file as hers, and one she picked by hand comes back: %s',
