@@ -2,8 +2,8 @@
 // tabs, and the part one of them opens, all of them rows of data
 // (`title-rows.ts`, #3471). A list draws the rows near what she sees, on the
 // phone (#3472) and the TV (#3473). On the phone the tabs stay at the top. The
-// TV has none (#3964): its page is a list. Episódios opens in the list's place,
-// and the other parts over the page, in two columns (`tv-columns.tsx`).
+// TV has none (#3964): its page is a list, and the parts open over it, in two
+// columns (`tv-columns.tsx`).
 import { use, type ComponentType, type ReactNode } from 'react'
 import { View, type ViewStyle } from 'react-native'
 import type { EpisodesPart } from './season-part'
@@ -18,9 +18,9 @@ import { titleList } from './use-title-list'
 import { useViewport } from './viewport-root'
 
 /** The room over a row, which it carries itself: a list puts none between
- * its rows. The first of a tab stands clear of the tabs. */
-function roomOver(row: TitleRow, first: boolean) {
-  if (first) return 'pt-4'
+ * its rows. The first of a tab stands clear of the tabs, when it has them. */
+function roomOver(row: TitleRow, first: boolean, tabs: boolean) {
+  if (first) return tabs ? 'pt-4' : undefined
   switch (row.kind) {
     case 'earlier':
       return 'pt-group'
@@ -49,7 +49,7 @@ type PageProps = {
   head: ReactNode
   /** The parts the title has; one alone needs no tab. */
   tabs: readonly TvSection[]
-  /** The open one; none while the TV is at its list. */
+  /** The open one; none on the TV's page. */
   tab: TvSection | undefined
   choose: (tab: TitleTab) => void
   /** The rows of Episódios. */
@@ -69,6 +69,32 @@ type PageProps = {
 
 export function TitleScroll(props: PageProps) {
   return <ListPage {...props} List={titleList(props.television)} />
+}
+
+const EPISODES = ['episodes'] as const
+const stay = () => undefined
+
+/** The rows of the TV's open Temporada, on a scroll of their own: the right
+ * one of its two columns (#3967). */
+export function SeasonList({
+  episodes: { rows, going, long, landing },
+  ...page
+}: Pick<PageProps, 'room' | 'draw'> & { episodes: EpisodesPart }) {
+  return (
+    <ListPage
+      {...page}
+      List={titleList(true)}
+      television
+      head={null}
+      tabs={EPISODES}
+      tab="episodes"
+      choose={stay}
+      episodes={rows}
+      going={going}
+      long={long}
+      landing={landing}
+    />
+  )
 }
 
 function TabsRow({
@@ -142,7 +168,7 @@ function ListPage({
           ref={list}
           header={
             <>
-              <View className="gap-4 pb-4">{head}</View>
+              {head && <View className="gap-4 pb-4">{head}</View>}
               {many && (
                 <View
                   // The bar over the page says them then.
@@ -177,7 +203,7 @@ function ListPage({
                     tabOf(row) !== tab
                       ? 'hidden'
                       : spaced
-                        ? roomOver(row, index === 0)
+                        ? roomOver(row, index === 0, many)
                         : undefined
                   }
                 >
@@ -194,6 +220,7 @@ function ListPage({
                   ? roomOver(
                       row,
                       row === listed[0] && !held.some((h) => tabOf(h) === tab),
+                      many,
                     )
                   : undefined
               }

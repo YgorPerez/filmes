@@ -170,13 +170,10 @@ export function useListPlace({
   }, [width])
 
   // Escolher episódio and a code she looked for: its row may not be drawn.
-  const gone = useRef(0)
-  const opened = useRef(tab)
+  // The TV's Episódios opens with its list (#3967), which has no height yet: the
+  // card brings it as the remote lands.
+  const gone = useRef(television ? (going?.turn ?? 0) : 0)
   useLayoutEffect(() => {
-    // The TV opens Episódios from its list (#3964), whose height is still the
-    // header's here: the card brings the page with it as the remote lands.
-    if (television && opened.current !== tab) gone.current = going?.turn ?? 0
-    opened.current = tab
     // Clear of the tabs, once they say how tall they are.
     if (!going || gone.current === going.turn || (many && !laidOut)) return
     if (going.row === undefined) {
