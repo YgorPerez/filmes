@@ -418,6 +418,29 @@ function lookThrough(
   }
 }
 
+/** The files that the search beside the play may look at, by their id. */
+const filesToSearch = (
+  { languages, waysOf }: Opening,
+  compatible: Candidate[],
+  playsNow: (file: Candidate) => boolean,
+) =>
+  new Map(
+    languages
+      .searchable(compatible)
+      .filter(
+        (file) =>
+          viaDebrid(file) &&
+          playsNow(file) &&
+          waysOf(file).now.some(({ fetches }) => !fetches),
+      )
+      .map((file) => [playbackFile(file), file]),
+  )
+
+/** Whether the play reads its only file itself: to look first would add it
+ * twice. */
+const readsAlone = (beside: SideSearch, [only, another]: Candidate[]) =>
+  only !== undefined && !another && !beside.knows(playbackFile(only))
+
 /** The search beside this play, told of the files as the request has them; none
  * when the play looks for no language, or takes a file she picked. */
 function besidePlay(
@@ -431,22 +454,10 @@ function besidePlay(
   const beside = search.beside()
   const { playing } = options
   if (!beside || !search.play || !playing) return undefined
-  const files = new Map(
-    languages
-      .searchable(compatible)
-      .filter(
-        (file) =>
-          viaDebrid(file) &&
-          playsNow(file) &&
-          waysOf(file).now.some(({ fetches }) => !fetches),
-      )
-      .map((file) => [playbackFile(file), file]),
-  )
+  const files = filesToSearch(opening, compatible, playsNow)
   const { player, title } = playing
   searchesFor(player, { play: search.play, title, side: beside })
-  // The play reads its only file itself: to look first would add it twice.
-  const [only, another] = compatible
-  if (only && !another && !beside.knows(playbackFile(only))) return undefined
+  if (readsAlone(beside, compatible)) return undefined
   const all = new Map(compatible.map((file) => [playbackFile(file), file]))
   beside.attend(
     [...all.keys()],
