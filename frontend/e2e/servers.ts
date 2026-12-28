@@ -184,6 +184,16 @@ const OPERATIONS_ADDONS = JSON.stringify(
   })),
 )
 
+function cinemaReplay(file: string): Record<string, string> {
+  if (file === 'film-comparison.e2e.ts')
+    return { E2E_FILM_CINEMAS: '1', E2E_COMPARE: '1' }
+  if (file === 'film-cinemas-unavailable.e2e.ts')
+    return { E2E_FILM_CINEMAS: 'offline' }
+  if (file === 'film-cinemas.e2e.ts' || file === 'explore-cinema.e2e.ts')
+    return { E2E_FILM_CINEMAS: '1' }
+  return {}
+}
+
 /** The variables of a file's server. */
 export function appEnv(file: string): Record<string, string> {
   const { port, origin, engine, authDatabase } = serverOf(file)
@@ -192,6 +202,7 @@ export function appEnv(file: string): Record<string, string> {
       FILMES_DATA_STORE: 'sqlite',
       FILMES_USERS_DB: `${engine}/users.sqlite`,
     }),
+    ...cinemaReplay(file),
     APP_ORIGIN: origin,
     GOOGLE_CLIENT_ID: 'e2e',
     GOOGLE_CLIENT_SECRET: 'e2e',
@@ -252,6 +263,9 @@ export function preload(file: string): string[] {
 }
 
 function additionalSources(file: string) {
+  if (file === 'cinemark.e2e.ts') return ['--import', './e2e/cinemark.ts']
+  if (file === 'cinema-stalled.e2e.ts')
+    return ['--import', './e2e/cinema-stalled.ts']
   if (file === 'cinema-seats.e2e.ts')
     return ['--import', './e2e/cinema-seats.ts']
   if (file === 'webrtc-signaling.e2e.ts')
@@ -274,6 +288,7 @@ function additionalSources(file: string) {
     'subtitle-sync.e2e.ts',
     'subtitle-appearance.e2e.ts',
     'embedded-audio.e2e.ts',
+    'original-video.e2e.ts',
     'drawn-picture.e2e.ts',
     'extension.e2e.ts',
     'sustained-playback.e2e.ts',

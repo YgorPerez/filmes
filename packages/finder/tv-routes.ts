@@ -110,6 +110,24 @@ const seek = { response: 'elapsed', window: 2500 }
 export const PLAYER_ROUTES = ['player-controls', 'player-seek']
 
 export const ROUTES: Record<string, Step[]> = {
+  // The longest shelf of Início, six down (#4408): held to its end and back,
+  // turned around on the way, then the menu, a page and back.
+  'shelf-edges': [
+    ...toHome,
+    { setup: Array<KeyName>(6).fill('down'), pause: 2500 },
+    { kind: 'hold-right', hold: 'right', ms: 3500, ...page },
+    { kind: 'at-end', key: 'right', ...page },
+    ...taps('from-end', 'left', 2, page),
+    { kind: 'hold-left', hold: 'left', ms: 1200, ...page },
+    { kind: 'reversal', keys: ['right', 'right', 'left'], ...page },
+    { kind: 'reversal', keys: ['left', 'left', 'right'], ...page },
+    { kind: 'hold-right', hold: 'right', ms: 1000, ...page },
+    { kind: 'hold-to-start', hold: 'left', ms: 4000, ...page },
+    { kind: 'menu', key: 'left', ...page },
+    { kind: 'from-menu', key: 'right', ...page },
+    { kind: 'ok', key: 'select', ...page },
+    { kind: 'back', key: 'back', ...page },
+  ],
   launch: [...launchCycle, ...launchCycle],
   menu: [
     ...toHome,

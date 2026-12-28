@@ -14,7 +14,7 @@ import {
   SkipTarget,
   VisitorNotFound,
 } from './outside-shell'
-import { InShell, waitingShell } from './page-skeleton'
+import { InShell, waitingShell } from './waiting-shell'
 import { ReportProblem } from './report-button'
 import { TAB_HREFS, tabOf } from './came-from'
 import { useCameFrom } from './came-from'

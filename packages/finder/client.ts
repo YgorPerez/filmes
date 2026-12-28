@@ -1,3 +1,5 @@
+import type { EpisodeDetails } from './episode-marks.ts'
+import type { EpisodeCalendar } from './play-labels.ts'
 import type { KindFields } from './kind-choices.ts'
 import type { HouseholdHome } from './household-page.ts'
 import { shownSessions } from './home-sessions.ts'
@@ -11,15 +13,15 @@ import {
 import { statsReads } from './stats-reads.ts'
 import type { RequestGuide } from './request-guide'
 import type { SeedTiles } from './seed-tiles'
+import { nameBody, type NameAnswer, type NameAsked } from './name-page.ts'
 import type { OutsideReviewView } from './outside-reviews.ts'
 import type { OtherVideo } from './other-videos.ts'
-import type { ForeignRelease } from './release-dates.ts'
+import type { FilmRelease } from './release-dates.ts'
 import type { OtherTitle } from './other-titles.ts'
 import type { TitleCard } from './title-card.ts'
 import type { NewsHeadline } from './news-headlines.ts'
 import type { CrewSection } from './full-crew.ts'
 import type {
-  Filmography,
   SimilarThemeRow,
   TitleAction,
   TitleActionDone,
@@ -248,19 +250,19 @@ export function downloading(
     : next
 }
 
-export type Episode = {
-  successorCode?: string
-  playable?: boolean
-  still?: string
-  synopsis?: string
-  /** In minutes; a page kept from before it came has none. */
-  runtime?: number | null
-  episode: string
-  season: number
-  number: number
-  code: string
-  title: string
-}
+export type Episode = EpisodeCalendar &
+  EpisodeDetails & {
+    successorCode?: string
+    playable?: boolean
+    still?: string
+    /** In minutes; a page kept from before it came has none. */
+    runtime?: number | null
+    episode: string
+    season: number
+    number: number
+    code: string
+    title: string
+  }
 export type Season = { number: number; episodes: readonly Episode[] }
 export type ShelfData = {
   /** The home's rows as the server ordered them, with their slugs, and in
@@ -497,14 +499,23 @@ function readPlaybackTerms(value: unknown): PlaybackTerms | undefined {
  * the TV and the phone move on alone once the Dono confirms in the browser.
  * Two questions at once could spend the grant on one and lose it on the
  * other, so a check while one is out is dropped. `moved` gets the Casa, or a
- * fresh challenge when the code expired. */
+ * fresh challenge when the code expired. `awake` keeps the screen on while
+ * the code shows (#4635): a screensaver pauses the app, and a paused app
+ * never collects the grant. It turns off once, when the screen changes. */
 export function pairingWatch(
   pair: Pairing,
   resume: (pair: Pairing) => Promise<Home>,
   moved: (next: Home) => void,
+  awake: (on: boolean) => void,
 ) {
   let asking = false
   let stopped = false
+  awake(true)
+  const stop = () => {
+    if (stopped) return
+    stopped = true
+    awake(false)
+  }
   return {
     async check() {
       if (asking || stopped) return
@@ -512,7 +523,7 @@ export function pairingWatch(
       try {
         const next = await resume(pair)
         if (!stopped && next !== pair) {
-          stopped = true
+          stop()
           moved(next)
         }
       } catch {
@@ -521,9 +532,7 @@ export function pairingWatch(
         asking = false
       }
     },
-    stop() {
-      stopped = true
-    },
+    stop,
   }
 }
 
@@ -924,7 +933,16 @@ export function finderClient(request: Request) {
         quality,
         cellular,
         episodes: episodes.map(
-          ({ episode, season, number, code, title, successorCode }) => ({
+          ({
+            episode,
+            season,
+            number,
+            code,
+            title,
+            successorCode,
+            airDate,
+          }) => ({
+            ...(airDate && { airDate }),
             ...(successorCode && { successorCode }),
             id: episode,
             season,
@@ -1369,7 +1387,7 @@ export function finderClient(request: Request) {
       trailers.set(key, asked)
       return asked
     },
-    /** The reviews from Trakt (#3833), read when she opens the section. */
+    /** The reviews from Trakt (#3833), read when their rail is near the screen. */
     async outsideReviews(person: string, film: string) {
       const body = { person, film, part: 'outside' }
       const { reviews } = (await request('titulo', body)) as {
@@ -1378,7 +1396,7 @@ export function finderClient(request: Request) {
       if (!reviews) throw new Error('Invalid reviews response')
       return reviews
     },
-    /** A film's Notícias (#3850), once she opens them. A server from before
+    /** A film's Notícias (#3850), as she comes near them. A server from before
      * them answers with the page, which has none. */
     async titleNews(person: string, film: string) {
       const body = { person, film, part: 'news' }
@@ -1387,25 +1405,24 @@ export function finderClient(request: Request) {
       }
       return news
     },
-    async filmography(
-      person: string,
-      film: string,
-      credit: string,
-      offset: number,
-      attendees?: readonly string[],
-      roleFilter?: string,
-    ) {
-      const { filmography } = (await request('titulo', {
-        person,
-        film,
-        part: 'filmography',
-        ...(roleFilter && { roleFilter }),
-        credit,
-        offset,
-        ...(attendees && attendees.length > 1 && { attendees }),
-      })) as { filmography?: Filmography }
-      if (!filmography) throw new Error('Invalid filmography response')
-      return filmography
+    /** The page of a person (#4518), and what follows its `cursor`. Under
+     * `titulo`, an action every APK out there may send. */
+    async namePage({ cursor, ...asked }: NameAsked & { cursor?: string }) {
+      const body = nameBody(asked)
+      return (await request('titulo', {
+        ...body,
+        ...(cursor && { cursor }),
+      })) as NameAnswer
+    },
+    /** The whole biography, once she asks for it. */
+    async nameBiography({ person, name, attendees }: NameAsked) {
+      const whose = nameBody({ person, name, attendees })
+      const body = { ...whose, part: 'biography' }
+      const { biography } = (await request('titulo', body)) as {
+        biography?: { paragraphs: readonly string[] } | null
+      }
+      if (!biography) throw new Error('No biography')
+      return biography.paragraphs
     },
     /** Everyone who worked on it (#3814), read once she opens the list:
      * under `titulo`, as the Parecidos. */
@@ -1435,12 +1452,12 @@ export function finderClient(request: Request) {
       if (!videos) throw new Error('Invalid videos response')
       return videos
     },
-    /** When it opens out of Brazil (#3812), read once she opens the
-     * section: under `titulo`, as the Parecidos. */
-    async foreignReleases(person: string, film: string) {
-      const body = { person, film, part: 'releases' }
+    /** When it opens in every country (#3812), Brazil too (#4516), read once
+     * its section comes near: under `titulo`, as the Parecidos. */
+    async filmReleases(person: string, film: string) {
+      const body = { person, film, part: 'dates' }
       const { releases } = (await request('titulo', body)) as {
-        releases?: ForeignRelease[]
+        releases?: FilmRelease[]
       }
       if (!releases) throw new Error('Invalid releases response')
       return releases

@@ -8,7 +8,11 @@ import { STATS_KIND_PARAM, type StatsKind } from '@filmes/finder/stats-kind'
 import { within } from './form-fields'
 import { IMPORT_REFUSALS, type ImportRefusal } from './gallery-search'
 import type { ReleasesRequest } from '@filmes/engine'
-import { redirect } from '@tanstack/react-router'
+import {
+  defaultParseSearch,
+  defaultStringifySearch,
+  redirect,
+} from '@tanstack/react-router'
 
 // "Tenho um código" on `/participar` (#646): the Session's six characters, typed on a TV browser or a borrowed phone
 // instead of the long link, post to `/participar/codigo`, which sends her to the link. Shared by the page and the
@@ -341,6 +345,8 @@ const NOT_ON_LINK = [
   // Importar e exportar only (#1301): the link neither sends nor exports.
   'trakt-recusou',
   'trakt-envio',
+  'trakt-incompleto',
+  'trakt-duvida',
   'exportar',
 ] as const
 
@@ -667,9 +673,45 @@ export const isClaimKey = (value: unknown): value is string =>
 const LOGIN_DESTINATION =
   /^\/(?:(?:(?:filme|serie)\/tt|nome\/(?:Q|tmdb-person-))\d{1,12}|u\/[a-z0-9-]{1,64}|casas\/[a-z0-9-]+(?:#membros|\?aparelho=[\w%&=-]+#tvs)|tv(?:\?codigo=[A-HJ-NP-Z]{8}(?:&celular=sim)?)?|meu-gosto(?:\/(?:conta|audio#pin|importar|dados)|\?reivindicada=1)|casas|cinemas|transmitir\?titulo=tt\d{7,10}(?:&episodio=tt\d{7,10}&temporada=\d{1,5}&numero=\d{1,5})?(?:&ponto=\d{1,5})?|(?:explorar|lancamentos|para-ver|oauth\/(?:authorize|device)|(?:estudio|pais|idioma)\/(?:Q|tmdb-company-)\d{1,12})(?:\?[\w.~%+=&,*-]{1,1500})?)$|^\/$/
 
+export const CINEMA_ANCHOR = 'no-cinema'
+
 /** Only a recognized local destination may survive login. */
-export const loginBack = (value: unknown): string | undefined =>
-  typeof value === 'string' && LOGIN_DESTINATION.test(value) ? value : undefined
+export function loginBack(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined
+  if (
+    LOGIN_DESTINATION.test(value) ||
+    (value.endsWith('#' + CINEMA_ANCHOR) &&
+      /^\/filme\/tt\d{1,12}$/.test(value.slice(0, -CINEMA_ANCHOR.length - 1)))
+  )
+    return value
+  // Only the film shortcut, never extra parameters or a general Cinemas search.
+  if (
+    value.length > 1500 ||
+    !/^\/cinemas\?filme=(?:[\w.!~*'()+-]|%[\da-fA-F]{2})+&programacao=toda$/.test(
+      value,
+    )
+  )
+    return undefined
+  const search = defaultParseSearch(value.slice('/cinemas'.length))
+  const title = 'filme' in search ? search.filme : undefined
+  if (
+    typeof title !== 'string' ||
+    !title.trim() ||
+    /[\p{Cc}\uFFFD]/u.test(title)
+  )
+    return undefined
+  return filmCinemaPath(title)
+}
+
+export const cinemaTabPath = (id: string) =>
+  titlePath(id, 'film') + '#' + CINEMA_ANCHOR
+
+export const filmCinemaPath = (title: string) =>
+  '/cinemas' +
+  defaultStringifySearch({ filme: title, programacao: 'toda' }).replaceAll(
+    '+',
+    '%20',
+  )
 
 /** The sign-up step (#2534), coming back to `back` after it; `recusa`:
  * a box was left out. */

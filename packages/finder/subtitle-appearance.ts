@@ -86,21 +86,23 @@ type Listed = {
 }
 export type LookControl = Range | Listed
 
-const SIZE: Range = {
-  kind: 'range',
-  field: 'subtitleScale',
-  label: 'Tamanho',
-  min: 50,
-  max: 200,
-  step: 2.5,
-}
+const MIN_SCALE = 50
+const MAX_SCALE = 200
+const SCALE_STEP = 2.5
 
 export const steppedScale = (scale: number, by: -1 | 1) =>
-  Math.max(SIZE.min, Math.min(SIZE.max, scale + by * SIZE.step))
+  Math.max(MIN_SCALE, Math.min(MAX_SCALE, scale + by * SCALE_STEP))
 
 /** What Personalizar changes, in order. */
 export const LOOK_CONTROLS: readonly LookControl[] = [
-  SIZE,
+  {
+    kind: 'range',
+    field: 'subtitleScale',
+    label: 'Tamanho',
+    min: MIN_SCALE,
+    max: MAX_SCALE,
+    step: SCALE_STEP,
+  },
   {
     kind: 'range',
     field: 'subtitlePosition',

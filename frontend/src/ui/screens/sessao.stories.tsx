@@ -47,10 +47,7 @@ export const InCinemas: StoryObj<typeof SessionScreen> = {
     const link = found.getByRole('link', {
       name: 'Horários de As Horas Lentas nos cinemas (nova aba)',
     })
-    await expect(link).toHaveAttribute(
-      'href',
-      '/cinemas?filme=As%20Horas%20Lentas',
-    )
+    await expect(link).toHaveAttribute('href', '/filme/tt9000104#no-cinema')
     await expect(link).toHaveAttribute('target', '_blank')
     const absent = await opened(story, 1)
     await expect(absent.queryByRole('link', { name: /Horários de/ })).toBeNull()

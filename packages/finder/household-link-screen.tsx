@@ -9,7 +9,7 @@ import {
   linkFocus,
   type LinkStep,
 } from './household-link-flow'
-import { INVITE_WORDS as WORDS } from './household-page'
+import { APP_INVITE_WORDS, INVITE_WORDS as WORDS } from './household-page'
 import { listenHouseholdLinks } from './incoming-link'
 import { PageTitle } from './page-parts'
 import { Failed } from './social-parts'
@@ -148,7 +148,9 @@ function Step({
       <PageTitle>{WORDS.title(name)}</PageTitle>
       <Text className="text-body-l text-fg-2">{WORDS.lead}</Text>
       {leaves && (
-        <Text className="text-body-l">{WORDS.leavesDevice(television)}</Text>
+        <Text className="text-body-l">
+          {APP_INVITE_WORDS.leavesDevice(television)}
+        </Text>
       )}
       <Choice
         primary

@@ -8,7 +8,6 @@ import type { HomeFilm } from './finder-home'
 import { Icon } from './icons'
 import { Poster } from './poster'
 import { cx } from './cx'
-import { Skeleton, SkeletonText } from './skeleton'
 import { Stars } from './stars'
 
 /** The link around a card: the whole card opens the title. */
@@ -68,8 +67,8 @@ export function FinderCard({
           priority={priority}
           fraction={percent > 0 ? percent / 100 : undefined}
           className={cx(
-            // Until its page comes (`early-press-script.ts`).
-            'transition-[scale,opacity] duration-(--duration-state) ease-(--ease-house) group-data-going:opacity-60 motion-safe:group-active:scale-[0.98] motion-safe:group-data-going:scale-[0.98] motion-safe:group-data-pressed:scale-[0.98]',
+            // Until its page comes (`early-press-script.ts`). Not `:active`, which a drag leaves on the link.
+            'transition-[scale,opacity] duration-(--duration-state) ease-(--ease-house) group-data-going:opacity-60 motion-safe:group-data-going:scale-[0.98] motion-safe:group-data-pressed:scale-[0.98]',
             open && 'outline-2 outline-offset-2 outline-brand-ink',
           )}
         />
@@ -78,10 +77,10 @@ export function FinderCard({
             {seal}
           </span>
         )}
-        <span className="absolute bottom-1.5 left-1.5 flex flex-col items-start gap-1">
+        <span className="absolute right-1.5 bottom-1.5 left-1.5 flex flex-col items-start gap-1">
           {film.episode && (
             <span className="rounded-xs bg-canvas px-1.5 text-caption text-fg tabular-nums">
-              {film.episode.code}
+              {facts.episodeLabel}
             </span>
           )}
           {film.seen != null && <SeenSeal mark={film.seen} />}
@@ -194,43 +193,4 @@ function ReleaseLines({ place, originalTitle }: ReleaseCaption) {
       {line}
     </span>
   ))
-}
-
-/** The card while it loads: the same box, so the grid does not move. */
-export function FinderCardSkeleton({
-  className,
-  caption = true,
-}: {
-  className?: string
-  /** As the card's. */
-  caption?: boolean
-}) {
-  return (
-    <div aria-hidden="true" className={cx('flex flex-col gap-1.5', className)}>
-      <Skeleton shape="md" className="aspect-[2/3]" />
-      {caption && (
-        <div className="flex flex-col gap-0.5">
-          <SkeletonText width="85%" className="text-title-s" />
-          <SkeletonText width="55%" className="text-caption" />
-        </div>
-      )}
-    </div>
-  )
-}
-
-/** A shelf while it loads: its title's bar and a row of card skeletons. */
-export function ShelfRowSkeleton() {
-  return (
-    <div aria-hidden="true" className="flex flex-col gap-group">
-      <Skeleton className="h-6 w-2/5" />
-      <div className="-mx-gutter flex gap-group overflow-hidden px-gutter">
-        {[0, 1, 2, 3].map((n) => (
-          <FinderCardSkeleton
-            key={n}
-            className="w-[7.25rem] shrink-0 min-[600px]:w-36"
-          />
-        ))}
-      </div>
-    </div>
-  )
 }

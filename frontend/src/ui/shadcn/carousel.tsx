@@ -46,11 +46,12 @@ function useEngine(wanted: boolean, giveUp: (dragless: boolean) => void) {
   const [loaded, setLoaded] = useState(() => engine)
   useEffect(() => {
     if (wanted && !loaded)
-      loadEngine().then(
-        setLoaded,
+      loadEngine()
+        .then(setLoaded)
         // The browser already told why in its console.
-        () => giveUp(true),
-      )
+        .catch(() => {
+          giveUp(true)
+        })
   }, [wanted, loaded, giveUp])
   return wanted && loaded
 }
@@ -80,6 +81,8 @@ const NO_ENDS: Ends = { canPrev: false, canNext: false }
 type CarouselState = {
   viewport: (node: HTMLElement | null) => void
   on: boolean
+  api: Api | undefined
+  showCard: typeof showCard
   /** Null until the row is measured. */
   ends: Ends | null
   prev: () => void
@@ -88,7 +91,7 @@ type CarouselState = {
 
 const CarouselContext = createContext<CarouselState | null>(null)
 
-function useCarousel(): CarouselState {
+export function useCarousel(): CarouselState {
   const state = useContext(CarouselContext)
   if (!state) throw new Error('a carousel piece outside a Carousel')
   return state
@@ -155,6 +158,12 @@ function showFocused(api: Api, on: boolean, target: Element) {
   engine?.showSlot(api, slot)
 }
 
+/** Embla's row at the page that has the card. A stable function: a row's
+ * opening card depends on it. */
+function showCard(api: NonNullable<Api>, index: number) {
+  engine?.showCard(api, index)
+}
+
 type CarouselProps = {
   /** The row's name on its page: Back finds it where she left it. */
   name?: string
@@ -202,11 +211,10 @@ export function Carousel({
   useEffect(() => {
     if (!viewport || !place || drags === null || (on && !api)) return
     const gone = new AbortController()
-    loadPlace().then(
-      ({ followRow }) => followRow(viewport, api, place, gone.signal),
+    loadPlace()
+      .then(({ followRow }) => followRow(viewport, api, place, gone.signal))
       // Offline: the row moves, and Back starts it over.
-      () => {},
-    )
+      .catch(() => {})
     return () => gone.abort()
   }, [viewport, api, place, drags, on])
   const queueNext = usePendingScroll(api, on)
@@ -233,7 +241,7 @@ export function Carousel({
   }
   return (
     <CarouselContext.Provider
-      value={{ viewport: setViewport, on, ends, prev, next }}
+      value={{ viewport: setViewport, on, api, showCard, ends, prev, next }}
     >
       {drag &&
         createElement(drag.default, {

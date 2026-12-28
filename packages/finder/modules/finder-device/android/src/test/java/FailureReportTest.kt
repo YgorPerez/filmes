@@ -132,11 +132,11 @@ class FailureReportTest {
         if (state == Player.STATE_READY) Played.listener.onRenderedFirstFrame()
     }
 
-    private fun turnTo(audio: String, text: String? = null) {
+    private fun turnTo(audio: String, text: String? = null, on: Boolean = true) {
         fun group(mime: String, language: String, selected: Boolean) = Tracks.Group(
             TrackGroup(Format.Builder().setId(language).setSampleMimeType(mime).setLanguage(language).build()), false,
             intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(selected))
-        Played.tracks = Tracks(listOf(group("audio/mp4a-latm", audio, true)) +
+        Played.tracks = Tracks(listOf(group("audio/mp4a-latm", audio, on)) +
             listOfNotNull(text?.let { group("text/vtt", it, false) }))
         Played.listener.onTracksChanged(Played.tracks)
     }
@@ -210,6 +210,20 @@ class FailureReportTest {
         findNothing()
         assertEquals("no_source", codes().single())
         assertEquals(404, reports().single().getInt("status"))
+    }
+
+    @Test fun theDayOfAWithheldEpisodeThatNobodyAnswersIsReported() {
+        viewing = JSONObject(viewing).put("episode",
+            JSONObject("""{"episode":"tt9050713","season":2,"number":1,"title":"Inverno","code":"T2E1"}""")).toString()
+        screen.answer(JSONObject("""{"url":"https://fixture.test/1","next":1,"sources":[1],"stillToAir":"tt9050714"}"""))
+        become(Player.STATE_READY)
+        become(Player.STATE_ENDED)
+        screen.worker.runAll()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(6))
+        val report = reports().single()
+        assertEquals(503, report.getInt("status"))
+        val steps = report.getJSONArray("steps")
+        assertTrue((0 until steps.length()).any { steps.getJSONObject(it).getString("step") == "next_day" })
     }
 
     @Test fun aDownloadThatDoesNotPlayIsReported() {
@@ -369,6 +383,52 @@ class FailureReportTest {
     @Test fun aTitleWithNoSoundIsReported() {
         play()
         goOn(4)
+        assertEquals("media_silent", codes().single())
+    }
+
+    /** As on the site, which leaves a file with no sound for the next one (`web-player.ts`). */
+    private fun aSilentFileGivesWay() {
+        twoSources()
+        turnTo("pt")
+        become(Player.STATE_READY)
+        goOn(4)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("""["$file"]""", screen.bodies.last().getJSONArray("failedFiles").toString())
+        assertEquals("media_silent", codes().single())
+    }
+
+    @Test fun aFileWithNoSoundGivesWayOnThePhone() = aSilentFileGivesWay()
+
+    @Test fun aFileWithNoSoundGivesWayOnTheTv() {
+        television()
+        aSilentFileGivesWay()
+    }
+
+    /** The tracks a report of silence names, in order. */
+    private fun silentTracks() = reports().single().getJSONArray("steps").let { steps -> List(steps.length()) { steps.getJSONObject(it) } }
+        .filter { it.getString("step") == "track" && it.getString("reason") != "subtitle" }
+        .map { it.getString("reason") to it.getString("language") }
+
+    @Test fun aReportOfSilenceSaysWhatTheFileHas() {
+        play()
+        turnTo("pt")
+        goOn(4)
+        assertEquals("media_silent", codes().single())
+        assertEquals(listOf("audio" to "pt", "in_file" to "pt"), silentTracks())
+    }
+
+    @Test fun aReportOfSilenceSaysOnceThatNoAudioIsOn() {
+        play()
+        repeat(2) { turnTo("pt", on = false) }
+        goOn(4)
+        assertEquals(listOf("audio" to "off", "in_file" to "pt"), silentTracks())
+    }
+
+    @Test fun theOnlyFilePlaysOnWithNoSound() {
+        play()
+        val asked = screen.bodies.size
+        goOn(4)
+        assertEquals(asked, screen.bodies.size)
         assertEquals("media_silent", codes().single())
     }
 

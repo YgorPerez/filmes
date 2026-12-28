@@ -1,5 +1,9 @@
-import { errorFacts, isCancelled } from './error-facts.ts'
-import { reportFailure, type PageFailure } from './failure-report.ts'
+import { errorFacts } from './error-facts.ts'
+import {
+  isCancelled,
+  reportFailure,
+  type PageFailure,
+} from './failure-report.ts'
 
 // The errors no code of the app's screens caught (#2935), the site's page-failures.ts. One that React Native closes the
 // app for is written by the native side before it does (`crashed`, AppCrashes.kt) and leaves on the next opening.

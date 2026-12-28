@@ -10,6 +10,7 @@ import {
 } from 'react'
 import { useWindowDimensions } from 'react-native'
 import { pageFrame, showFrame, type PageFrame } from './page-frame'
+import { PageSeen } from './page-seen'
 import { inShellPath } from './routes'
 import { sameView } from './tab-pages'
 
@@ -80,7 +81,9 @@ export function PhonePage({ path }: { path: string }) {
   if (!shown) return null
   return (
     <Fragment key={inShell ? `${fontScale} ${kept.owner}` : fontScale}>
-      <Held held={here ? !drawn : !left}>{routes?.framed(shown, frame)}</Held>
+      <PageSeen value={here}>
+        <Held held={here ? !drawn : !left}>{routes?.framed(shown, frame)}</Held>
+      </PageSeen>
     </Fragment>
   )
 }

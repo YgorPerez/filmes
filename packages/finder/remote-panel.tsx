@@ -22,7 +22,7 @@ import {
   type PanelStepper,
 } from './remote-panels'
 import { Slider } from './slider'
-import { TITLE_PAGE } from './title-page'
+import { APP_TITLE_PAGE } from './title-page'
 import { Button } from './ui/button'
 import { Dialog, DialogContent } from './ui/dialog'
 import { Skeleton } from './ui/skeleton'
@@ -250,7 +250,7 @@ function Fact({ fact }: { fact: PanelFact }) {
         )}
         {seal && (
           <Text
-            accessibilityLabel={TITLE_PAGE.rating(seal)}
+            accessibilityLabel={APP_TITLE_PAGE.rating(seal)}
             className="rounded-xs border border-line px-1.5"
           >
             {seal}

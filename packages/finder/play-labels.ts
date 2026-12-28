@@ -2,6 +2,7 @@
 // map #2090): one wording for the web player and the Android one, whose port
 // is PlayLabels.kt. play-labels-golden.json holds the examples both read.
 
+import { type AirDate, futureAirDate, shortDate } from './dates.ts'
 import { clockText } from './clock.ts'
 import type { LeftSource } from './playback-recovery.ts'
 import { languageName } from './subtitles.ts'
@@ -110,6 +111,39 @@ export function switchNotice(change: Switch) {
   }
 }
 
+/** What a card says of when its Episódio airs. */
+export type EpisodeCalendar = AirDate & { year?: number | null }
+
+export const UPCOMING_HEADING = 'Ainda não estrearam'
+export const UPCOMING_WARNING = 'Pode ainda não estar disponível'
+
+/** Find the boundary before a range or a virtual list hides any cards. */
+export function upcomingStart(
+  episodes: readonly (EpisodeCalendar & { episode: string })[],
+  details?: ReadonlyMap<string, EpisodeCalendar>,
+) {
+  let start = episodes.length
+  while (start > 0) {
+    const item = episodes[start - 1]!
+    if (!futureAirDate(details?.get(item.episode) ?? item)) break
+    start--
+  }
+  return episodes[start]?.episode
+}
+
+/** Both ISO days come from the engine, independent of the device's zone. With
+ * no calendar read there is only the year to say. */
+export function episodeAirDate({ airDate, today, year }: EpisodeCalendar) {
+  if (!today) return year ? String(year) : undefined
+  if (!airDate) return year ? `Data a confirmar · ${year}` : 'Data a confirmar'
+  const date = shortDate(airDate, Number(today.slice(0, 4)))
+  if (airDate === today) return `Estreia hoje · ${date}`
+  if (airDate < today) return `Estreou em ${date}`
+  if (Date.parse(airDate) - Date.parse(today) === 86_400_000)
+    return `Estreia amanhã · ${date}`
+  return `Estreia em ${date}`
+}
+
 export const watchedLabel = 'Já visto'
 export function episodeStatus(position?: number, next = false) {
   return position
@@ -122,7 +156,7 @@ export function episodeStatus(position?: number, next = false) {
 /** An episode's play button (#2103): one press plays it, on the web, the phone
  * and the TV, and each says it the same way. */
 export function episodePlayLabel(
-  episode: { code: string; title?: string },
+  episode: EpisodeCalendar & { code: string; title?: string },
   {
     watched,
     position,
@@ -135,6 +169,7 @@ export function episodePlayLabel(
     position && clockText(position),
     !position && next && episodeStatus(undefined, true),
     watched && watchedLabel,
+    futureAirDate(episode) && UPCOMING_WARNING,
   ]
     .filter(Boolean)
     .join(' · ')

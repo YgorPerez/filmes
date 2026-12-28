@@ -8,6 +8,9 @@
 
 import { languageName } from './subtitles.ts'
 
+/** Start preparing one alternative alongside a silent conversion (#3242, #4487). */
+export const CONVERSION_MS = 2000
+
 const origin =
   /^(add|info|select|link)\/(rejected|malformed|timeout|transport|local)$/
 
@@ -182,41 +185,43 @@ export const RECOVERY_LABELS: Record<RecoveryAction, string> = {
   terms: 'Ver os termos',
 }
 
-/** A map: the page of a TV runs before `Object.hasOwn` (#4020). */
-const KINDS = new Map<string | undefined, RecoveryKind>(
-  Object.entries({
-    no_source: 'none',
-    preparing: 'preparing',
-    provider_unavailable: 'provider',
-    addon_unavailable: 'provider',
-    addon_throttled: 'provider',
-    provider_denied: 'account',
-    invalid_key: 'account',
-    file_restricted: 'rules',
-    age_rating: 'rules',
-    unauthorized: 'session',
-    locked: 'profile',
-    playback_off: 'playback',
-    playback_terms: 'playback',
-    busy: 'server',
-    unavailable: 'server',
-    gateway_error: 'server',
-    network_timeout: 'network',
-    network_offline: 'network',
-    network_error: 'network',
-    invalid_request: 'request',
-    forbidden: 'request',
-    not_found: 'request',
-    http_error: 'request',
-    app_error: 'app',
-  } satisfies Record<string, RecoveryKind>),
-)
+/** The TV only needs recoveryFallback. Keep the lookup table out of its
+ * bundle when it never asks for a kind. */
+const KINDS: Partial<Record<string, RecoveryKind>> = {
+  no_source: 'none',
+  preparing: 'preparing',
+  provider_unavailable: 'provider',
+  addon_unavailable: 'provider',
+  addon_throttled: 'provider',
+  provider_denied: 'account',
+  invalid_key: 'account',
+  file_restricted: 'rules',
+  age_rating: 'rules',
+  unauthorized: 'session',
+  locked: 'profile',
+  playback_off: 'playback',
+  playback_terms: 'playback',
+  busy: 'server',
+  unavailable: 'server',
+  gateway_error: 'server',
+  network_timeout: 'network',
+  network_offline: 'network',
+  network_error: 'network',
+  invalid_request: 'request',
+  forbidden: 'request',
+  not_found: 'request',
+  http_error: 'request',
+  app_error: 'app',
+}
 
 /** The kind of a resolver error code, as the server answers it, or of a
  * transport failure the host named (`network_*`, `gateway_error`,
  * `http_error`). */
 export const recoveryKind = (error: string | undefined): RecoveryKind =>
-  KINDS.get(error) ?? 'unknown'
+  (error &&
+    Object.prototype.hasOwnProperty.call(KINDS, error) &&
+    KINDS[error]) ||
+  'unknown'
 
 const STATUS_CODES: Record<number, string> = {
   401: 'unauthorized',
@@ -232,7 +237,7 @@ export const httpFailure = (status: number) =>
   STATUS_CODES[status] ?? (status >= 500 ? 'gateway_error' : 'http_error')
 
 /** One cause, one sentence (#2147). */
-const MESSAGES: Partial<Record<string, string>> = {
+export const RECOVERY_MESSAGES: Partial<Record<string, string>> = {
   provider_unavailable:
     'O serviço de debrid não respondeu. Não tentamos de novo sozinhos: tente daqui a alguns minutos.',
   addon_unavailable:
@@ -305,10 +310,17 @@ export const sources = (n: number) => (n === 1 ? '1 fonte' : `${n} fontes`)
  * knows of no other source nor of "Só estes". */
 export function recoveryMessage(
   error: string | undefined,
+  context: Pick<Context, 'episode' | 'tried'> = {},
+): string {
+  const fixed = error === undefined ? undefined : RECOVERY_MESSAGES[error]
+  return fixed || recoveryFallback(error, context)
+}
+
+/** The TV supplies fixed messages in the document and shares the dynamic ones. */
+export function recoveryFallback(
+  error: string | undefined,
   { episode, tried = 0 }: Pick<Context, 'episode' | 'tried'> = {},
 ): string {
-  const fixed = error === undefined ? undefined : MESSAGES[error]
-  if (fixed) return fixed
   if (error === 'preparing')
     return 'O serviço de debrid está preparando o arquivo. Tente novamente em instantes.'
   const what = noun(episode)
@@ -335,7 +347,8 @@ function recoveryActions(
   error: string | undefined,
   { tried = 0, others = false, onlyHers }: Context,
 ): RecoveryAction[] {
-  if (error !== undefined && MESSAGES[error]) return STEPS[error] ?? ['retry']
+  if (error !== undefined && RECOVERY_MESSAGES[error])
+    return STEPS[error] ?? ['retry']
   if (error === 'preparing' || (error === 'no_source' && tried > 0))
     return others ? ['sources', 'retry'] : ['retry']
   if (error !== 'no_source') return ['retry']

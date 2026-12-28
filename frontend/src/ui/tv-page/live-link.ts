@@ -22,12 +22,20 @@ type Link = {
   stillIn: () => Promise<boolean>
   /** The receiver's state may be another. */
   changed: () => void
+  reconnected?: () => void
   /** What the receiver heard is to be done. */
   act: (action: Action) => void
 }
 
 /** Follows the connection for as long as there is one to follow. */
-export function liveLink({ connect, receiver, stillIn, changed, act }: Link) {
+export function liveLink({
+  connect,
+  receiver,
+  stillIn,
+  changed,
+  act,
+  reconnected,
+}: Link) {
   let socket: WebSocket | undefined
   /** With nobody to hear it, it is not said: the next connection starts from
    * what is so then. */
@@ -54,6 +62,7 @@ export function liveLink({ connect, receiver, stillIn, changed, act }: Link) {
         say(step.say)
         changed()
         if (step.act) act(step.act)
+        if (frame.type === 'opened') reconnected?.()
       }
       next.onclose = ({ code }) => {
         if (socket === next) void closed(code)

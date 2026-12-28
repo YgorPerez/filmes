@@ -52,7 +52,7 @@ export function EpisodeSheet({
   children,
 }: {
   name: string
-  synopsis?: string
+  synopsis?: ReactNode
   open: boolean
   close: () => void
   children: ReactNode

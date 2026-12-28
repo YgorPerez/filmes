@@ -9,6 +9,7 @@ import android.os.Handler
 import android.os.Looper
 import android.widget.TextView
 import androidx.core.view.allViews
+import androidx.media3.common.C
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import java.time.Duration
@@ -127,6 +128,11 @@ class HandToTvTest {
     private fun playing(session: String = MOVIE): Viewing {
         viewing = screens.open(Viewing::class.java, Intent().putExtra("viewing", session)).get()
         idle()
+        // Without its audio the film plays by the test's clock, and not by the simulated sound's, which runs to the end in
+        // a thread of its own and saves the start of the film as her place (#4474).
+        viewing.player().run {
+            trackSelectionParameters = trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true).build()
+        }
         prepared()
         viewing.player().seekTo(42_000)
         prepared()
@@ -248,7 +254,6 @@ class HandToTvTest {
         window.decorView.allViews.first { it.tag == "menu:Ver na TV" }.performClick()
         idle()
         assertEquals("Chromecast pelo Chrome", question().listView.adapter.getItem(0))
-        // Start just before the tap: simulated sound can reach the end in one idle().
         player().playWhenReady = true
         shadowOf(question()).clickOnItem(0)
         assertFalse(player().playWhenReady)

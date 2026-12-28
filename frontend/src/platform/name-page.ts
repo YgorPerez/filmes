@@ -39,7 +39,7 @@ function rolesOf(page: NamePage, ids: ReadonlySet<string>) {
   }))
 }
 
-async function permitted(
+export async function permitted(
   page: NamePage,
   allowed: Allowed,
 ): Promise<NamePage | 'unknown'> {
@@ -99,7 +99,27 @@ export async function nameReadFor(
   }
 }
 
-/** The chooser's cards and legacy aliases accompany the common read. */
+/** The titles of a name as the cards of `person`. */
+export const nameCards = (
+  engine: Engine,
+  person: string,
+  titles: ReturnType<typeof nameTitles>,
+  log: Log,
+) =>
+  titles.length
+    ? titleCards(
+        engine,
+        person,
+        titles.map((known) => ({
+          id: known.id,
+          originalTitle: known.originalTitle,
+          known,
+        })),
+        log,
+      )
+    : []
+
+/** For an app from before her page (#4518), which shows a sheet. The chooser's cards and legacy aliases accompany the common read. */
 export async function filmographyFor(
   engine: Engine,
   credit: string,
@@ -116,19 +136,7 @@ export async function filmographyFor(
   })
   if (!read || read === 'unknown') return read
   const { name, person: info } = read.page
-  const batch = nameTitles(read.page)
-  const titles = batch.length
-    ? await titleCards(
-        engine,
-        person,
-        batch.map((known) => ({
-          id: known.id,
-          originalTitle: known.originalTitle,
-          known,
-        })),
-        log,
-      )
-    : []
+  const titles = await nameCards(engine, person, nameTitles(read.page), log)
   return {
     ...read,
     name,

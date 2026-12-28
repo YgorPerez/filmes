@@ -24,7 +24,7 @@ import {
   type Failure,
   type Player,
 } from './failure-ways'
-import { frameClass, tap } from './player-frame'
+import { frameClass, revealFailure, tap } from './player-frame'
 import { useWholePlayer } from './player-panel-shape'
 import { leaveWhole } from './player-whole'
 
@@ -309,6 +309,7 @@ export function FailedPlayer(props: FailedProps) {
   useEffect(() => {
     // It was on a button that left with the loading screen or the film.
     if (document.activeElement === document.body) holdFocus(frame.current!)
+    revealFailure(frame.current!)
   }, [])
   return (
     <div ref={frame} data-player data-theme="dark" className={frameClass}>

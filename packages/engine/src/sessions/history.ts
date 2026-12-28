@@ -15,6 +15,7 @@ import {
   TRAKT_REVOKED,
   TraktAccess,
   traktRevokedWarning,
+  TRAKT_UNSURE,
   traktTimestamp as timestamp,
   writeTrakt,
 } from '../sources/Source.ts'
@@ -110,6 +111,7 @@ export const waitingList = <T extends object>(
 }
 
 const FAILED = 'O Feedback foi salvo. O envio ao Trakt falhou.'
+const UNSURE = `O Feedback foi salvo. ${TRAKT_UNSURE}`
 
 /** The warning for a title Trakt does not know. */
 export const unknownToTrakt = (title: string) =>
@@ -212,59 +214,62 @@ export const syncTraktFeedback = (session: string, sent: Sent | null = null) =>
     const connection = yield* TraktAccess
     if (!connection) return [] as ReadonlyArray<string>
     const missing = new Set<string>()
-    return yield* guardTraktSend(FAILED, (warnings) =>
-      Effect.gen(function* () {
-        for (const [person, seen] of yield* seenForTrakt(session)) {
-          const due =
-            sent === null
-              ? { history: [...seen.values()], ratings: [...seen.values()] }
-              : unsent(seen, sent.get(person))
-          if (due.history.length === 0 && due.ratings.length === 0) continue
-          const history = due.history.map(({ film, date }) => ({
-            ids: { imdb: film },
-            watched_at: timestamp(date),
-          }))
-          if (history.length > 0) {
-            const out = yield* writeTrakt(
-              'history',
-              { movies: history },
+    return yield* guardTraktSend(
+      FAILED,
+      (warnings) =>
+        Effect.gen(function* () {
+          for (const [person, seen] of yield* seenForTrakt(session)) {
+            const due =
+              sent === null
+                ? { history: [...seen.values()], ratings: [...seen.values()] }
+                : unsent(seen, sent.get(person))
+            if (due.history.length === 0 && due.ratings.length === 0) continue
+            const history = due.history.map(({ film, date }) => ({
+              ids: { imdb: film },
+              watched_at: timestamp(date),
+            }))
+            if (history.length > 0) {
+              const out = yield* writeTrakt(
+                'history',
+                { movies: history },
+                connection,
+                person,
+              )
+              if (out === null) continue
+              if (out === TRAKT_REVOKED) {
+                warnings.push(traktRevokedWarning(yield* personName(person)))
+                continue
+              }
+              for (const film of out) missing.add(film)
+            }
+            const ratings = due.ratings.flatMap(({ film, date, rating }) =>
+              rating === null || missing.has(film)
+                ? []
+                : [
+                    {
+                      ids: { imdb: film },
+                      rating: Math.round(rating * 2),
+                      rated_at: timestamp(date),
+                    },
+                  ],
+            )
+            if (ratings.length === 0) continue
+            const rated = yield* writeTrakt(
+              'ratings',
+              { movies: ratings },
               connection,
               person,
             )
-            if (out === null) continue
-            if (out === TRAKT_REVOKED) {
+            if (rated === TRAKT_REVOKED && history.length === 0)
               warnings.push(traktRevokedWarning(yield* personName(person)))
-              continue
-            }
-            for (const film of out) missing.add(film)
+            else if (rated !== null && rated !== TRAKT_REVOKED)
+              for (const film of rated) missing.add(film)
           }
-          const ratings = due.ratings.flatMap(({ film, date, rating }) =>
-            rating === null || missing.has(film)
-              ? []
-              : [
-                  {
-                    ids: { imdb: film },
-                    rating: Math.round(rating * 2),
-                    rated_at: timestamp(date),
-                  },
-                ],
-          )
-          if (ratings.length === 0) continue
-          const rated = yield* writeTrakt(
-            'ratings',
-            { movies: ratings },
-            connection,
-            person,
-          )
-          if (rated === TRAKT_REVOKED && history.length === 0)
-            warnings.push(traktRevokedWarning(yield* personName(person)))
-          else if (rated !== null && rated !== TRAKT_REVOKED)
-            for (const film of rated) missing.add(film)
-        }
-        for (const film of missing)
-          warnings.push(unknownToTrakt(yield* filmName(film)))
-        return warnings
-      }),
+          for (const film of missing)
+            warnings.push(unknownToTrakt(yield* filmName(film)))
+          return warnings
+        }),
+      UNSURE,
     )
   })
 

@@ -197,10 +197,6 @@ void test('a link to a site page, from the site or as finder://, opens that page
     id: 'tt9000301',
     show: true,
   })
-  assert.deepEqual(linkPlace('https://finder.temestudo.cloud/nome/Q42'), {
-    page: 'site',
-    path: '/nome/Q42',
-  })
   assert.deepEqual(linkPlace('finder://sessoes/abc-1'), {
     page: 'session',
     id: 'abc-1',
@@ -295,6 +291,26 @@ void test('a link to one of the three pages opens it, with its filters and its o
   })
   for (const link of ['/pais/Brasil', '/pais/Q17/listas', '/estudio/toString'])
     assert.equal(linkPlace(link), null, link)
+})
+
+void test('the page of a person has the path of the site, and its links open it with their filters (#4518)', () => {
+  assert.equal(screenPath({ kind: 'name', id: 'Q42' }, true), '/nome/Q42')
+  assert.deepEqual(routePlace('/nome/Q42').route, '/nome/$id')
+  const opened = routeMove(['/', '/filme/tt9000102'], '/nome/Q42')
+  assert.equal(routeMove(opened.stack, '/filme/tt9000102').move, 'pop')
+  assert.deepEqual(linkPlace(site + '/nome/Q42'), { page: 'name', id: 'Q42' })
+  assert.deepEqual(linkPlace('finder://nome/tmdb-person-7'), {
+    page: 'name',
+    id: 'tmdb-person-7',
+  })
+  const filtered = site + '/nome/Q42?papel=direcao%2Celenco&ordem=votos&x=1'
+  assert.deepEqual(linkPlace(filtered), {
+    page: 'name',
+    id: 'Q42',
+    filters: { papel: 'direcao,elenco', ordem: 'votos' },
+  })
+  assert.equal(linkRoute(filtered), '/nome/Q42')
+  assert.equal(linkPlace('/nome/helena'), null)
 })
 
 void test('a link the app does not know, or another site, opens nothing', () => {

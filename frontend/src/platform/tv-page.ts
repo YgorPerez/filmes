@@ -4,9 +4,11 @@
 // Server only.
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { MKV_PROBE } from '@filmes/finder/native-containers'
 import { CAST_PATH } from '#/content/cast'
 import { signInPath } from '#/content/paths'
 import { MARK_MIDDLE, MARK_STEM, MARK_TOP } from '#/ui/ds/logo'
+import { readMessages } from '#/ui/tv-page/words'
 import { authFromEnvironment } from './owners'
 import { serverEnv } from './server-env'
 import { openHousehold } from './shared-browsers'
@@ -74,6 +76,12 @@ export function tvPage(request: Request): Response | null {
 /** Where the converted version of a file comes from (#4026), in pieces the page itself asks for. */
 const CONVERTER = 'https://*.real-debrid.com'
 
+// Keep the copy available even when the network has just failed. Escape
+// markup and character references so textContent returns the original JSON.
+const failureText = JSON.stringify(readMessages()).replace(/[<&]/g, (char) =>
+  char === '<' ? '\\u003c' : '\\u0026',
+)
+
 /** `before`: what comes ahead of the page's own script. `main`: more of its
  * element. */
 function documentOf(
@@ -94,6 +102,7 @@ function documentOf(
       `<path class="front" d="${MARK_STEM}"/><path class="fold" d="${MARK_TOP + MARK_MIDDLE}"/></svg>Finder</header>` +
       `<main id="tv" ${main}><h1>Abrindo o Finder…</h1>` +
       `<p>Se esta tela não mudar, o navegador desta TV é antigo demais para o Finder.</p></main>` +
+      `<div hidden id="messages">${failureText}</div>` +
       after +
       `</body></html>`,
     {
@@ -117,12 +126,27 @@ const policy = (
   `media-src 'self' blob: ${origin.startsWith('https://') ? 'https:' : 'http: https:'}; ` +
   `connect-src 'self' ${connects} ${CONVERTER}${origin.startsWith('https://') ? '' : ' http:'}; form-action 'none'; base-uri 'none'`
 
+// Static panels belong to one receiver only. Only the site address varies.
+const browserPanels = (origin: string) =>
+  `<template id="pairing"><p>Aponte a câmera do celular para o QR e escolha a Casa.</p><p>Sem câmera? No celular, entre no Finder em ${new URL(origin).host}/tv e digite:</p></template>` +
+  `<template id="invite"><h2>Conectar celular</h2><p>Leia o QR com um celular da Casa, ou digite o código em Controlar TV, na página da Casa.</p></template>` +
+  `<template id="busy"><h1>Muitos códigos pedidos</h1><p>Esta rede pediu muitos códigos. Um novo aparece aqui em alguns minutos.</p></template>` +
+  `<template id="offline"><h1>Sem conexão com o Finder</h1><p>Confira a internet da TV. A tela volta sozinha.</p></template>` +
+  `<template id="forgetful"><h1>Este navegador não guarda a conexão</h1><p>Permita cookies nas configurações do navegador da TV, saia da navegação privada e abra esta página de novo.</p></template>` +
+  `<template id="taken"><h1>O Finder está aberto em outra aba</h1><p>Só uma delas recebe os títulos desta TV.</p></template>`
+const castPanels =
+  `<template id="opening"><h1>Abrindo o título…</h1><p>Ele começa de onde você parou.</p></template>` +
+  `<template id="casting"><h1>Pronto para transmitir</h1><p>No Chrome, abra um título no Finder e escolha Transmitir em Opções.</p></template>`
+
 const page = (origin: string) =>
   documentOf(
     {
       title: 'Finder na TV',
-      main: `data-site="${new URL(origin).host}"`,
-      after: `<footer>Está no celular ou no computador? <a href="${signInPath('/tv')}">Entre para conectar uma TV</a></footer>`,
+      // Only paired browsers probe MKV. Keep the clip off the Chromecast.
+      main: `data-mkv="${MKV_PROBE}"`,
+      after:
+        browserPanels(origin) +
+        `<footer>Está no celular ou no computador? <a href="${signInPath('/tv')}">Entre para conectar uma TV</a></footer>`,
     },
     {
       // An older Chromium does not take a `wss:` address as `'self'`.
@@ -144,6 +168,7 @@ const castPage = (origin: string) =>
       title: 'Finder no Chromecast',
       before: `<script src="${CAST_SDK}/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>`,
       main: 'data-cast',
+      after: castPanels,
     },
     {
       'content-security-policy': policy(origin, {
