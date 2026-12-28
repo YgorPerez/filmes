@@ -109,7 +109,8 @@ internal object Measure {
                 val rate = rate(this) ?: return Unit.also { synchronized(this) { due = 0 } }
                 val now = SystemClock.elapsedRealtimeNanos()
                 val until = synchronized(this) {
-                    due = maxOf(due, now) + (count * 1_000_000_000.0 / rate).toLong()
+                    // A sleep that ran long is made up for, up to this much.
+                    due = maxOf(due, now - 250_000_000) + (count * 1_000_000_000.0 / rate).toLong()
                     due
                 }
                 var left = until - now
@@ -166,7 +167,7 @@ internal object Measure {
         for (link in listOf("url", "direct")) data.optString(link).takeIf { it.isNotBlank() }?.let { byLink[it] = known }
     }
 
-    fun named(id: String?) = files[id]?.name
+    fun named(id: String?) = id?.let { files[it]?.name }
 
     /** What comes from the net through [source] for the file behind [link], at the pace it was given. */
     fun net(source: DataSource.Factory, link: () -> String): DataSource.Factory {
@@ -256,7 +257,7 @@ internal object Measure {
         private var size = ""
         @Volatile private var jumped = false
         init {
-            say("$name player created ${memory()}")
+            say("player created ${memory()}")
             player.addAnalyticsListener(this)
             // On the playback thread, as each picture is let go to the screen.
             player.setVideoFrameMetadataListener { pts, releaseNs, format, _ ->
@@ -264,7 +265,7 @@ internal object Measure {
                 val here = "${format.width}x${format.height}"
                 frames++
                 if (last == 0L || now - last > GAP_MS || here != size || jumped)
-                    say("$name frame at=$now $here gap=${if (last == 0L) -1 else now - last} lastold=$last pts=${pts / 1000} before=${lastPts / 1000}")
+                    say("frame at=$now $here gap=${if (last == 0L) -1 else now - last} lastold=$last pts=${pts / 1000} before=${lastPts / 1000}")
                 jumped = false
                 size = here
                 last = now
