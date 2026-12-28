@@ -1,14 +1,13 @@
 import { excerpt } from './excerpt.ts'
 import {
   reading,
-  textInSight,
   type OutsideReviewView,
   type ReviewRunView,
 } from './outside-reviews.ts'
 
 // A review from outside in Portuguese (#3847), made on her device by what she already has there: the browser's own
-// translator on the site. It knows plain text alone, so what the review marks is put back here. A spoiler goes to it
-// apart from the text around it, and comes back under the same lock. The phone hands the text to Google Tradutor
+// translator on the site or Android's system provider in the app. It knows plain text alone, so what the review marks is put back here. A spoiler goes to it
+// apart from the text around it, and comes back under the same lock. As a fallback the phone can open Google Tradutor
 // instead (`textToSend`), which shows the translation itself.
 
 /** A text of the review in Portuguese; rejects when there is none. */
@@ -153,8 +152,8 @@ export async function translatedReview(
     ...review,
     language: TRANSLATED,
     blocks,
-    // The presses are the original's: no start where it has one would skip a step.
-    start: review.start === null ? null : excerpt(textInSight(blocks)),
+    // Its card keeps the original's: a translation is asked for in the sheet.
+    start: null,
   }
 }
 
@@ -163,17 +162,12 @@ export async function translatedReview(
 const LONGEST = 5000
 const CUT = '\n\n[…]'
 
-/** What another app gets of `review` after `taken` presses: its text, all of
- * it but the spoilers still closed. A longer one ends at a paragraph, with
- * "[…]". */
-export function textToSend(review: OutsideReviewView, taken: number): string {
-  const { next } = reading(review, taken)
-  if (next === 'spoiler') return ''
-  const text = next
-    ? textInSight(review.blocks)
-    : review.blocks
-        .map(({ runs }) => runs.map((run) => run.text).join(''))
-        .join('\n\n')
+/** What another app gets of `review`: its text, all of it but the spoilers in
+ * it until she `opened` them. A longer one ends at a paragraph, with "[…]". */
+export function textToSend(review: OutsideReviewView, opened: boolean): string {
+  const text = reading(review, opened)
+    .blocks.map(({ runs }) => runs.map((run) => run.text).join(''))
+    .join('\n\n')
   if (text.length <= LONGEST) return text
   const end = text.lastIndexOf('\n\n', LONGEST - CUT.length)
   return end > 0 ? text.slice(0, end) + CUT : excerpt(text, LONGEST - 1)

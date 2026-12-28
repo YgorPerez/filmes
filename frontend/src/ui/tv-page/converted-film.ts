@@ -2,11 +2,10 @@ import {
   convertedQuality,
   type ConvertedFile,
 } from '@filmes/finder/converted-file'
-import { LANGUAGES } from '@filmes/finder/settings'
-import { languageBase, languageName } from '@filmes/finder/subtitles'
+import { languageBase } from '@filmes/finder/subtitles'
 import { CONVERTED_TYPE } from '../mp4-fragments'
 import { JoinedFilm } from './joined-film'
-import type { Found } from './sources'
+import { type Found, voiceName } from './sources'
 import type { Troubles } from './trouble'
 
 // A converted file as the page of a TV plays it (#4026), with its languages.
@@ -27,15 +26,6 @@ const OLD: Record<string, string> = {
 }
 const baseOf = (code: string) =>
   languageBase(OLD[code.trim().toLowerCase()] ?? code)
-
-const NAMES = new Map(
-  LANGUAGES.map(([code, name]) => [
-    languageBase(code),
-    name.replace(/ \(.*/, ''),
-  ]),
-)
-const nameOf = (code: string) =>
-  NAMES.get(code) ?? (code ? languageName(code) : 'Idioma não informado')
 
 const plays = () =>
   typeof MediaSource !== 'undefined' &&
@@ -70,6 +60,14 @@ export function convertedFilm(
   let at = wanted ?? 0
   /** The language it was heard in, until the other one gives film. */
   let before: number | undefined
+  let reply: ((ok: boolean) => void) | undefined
+  const selected = () => (reply ? (before ?? at) : at)
+  function confirm(ok: boolean) {
+    const applied = reply
+    reply = undefined
+    before = undefined
+    applied?.(ok)
+  }
   let joined: JoinedFilm | undefined
   const track = (index: number) => file.audio[index]!.track
   function turn(to: number) {
@@ -84,14 +82,14 @@ export function convertedFilm(
         { track: track(at), at: from / 1000 },
         {
           works: () => {
-            before = undefined
+            confirm(true)
             works?.()
           },
           lost: () => {
             if (before === undefined) return lost()
             const back = before
-            before = undefined
             turn(back)
+            confirm(false)
           },
           trouble,
           patience,
@@ -100,11 +98,13 @@ export function convertedFilm(
     },
     stop: () => joined?.stop(),
     voices: {
-      names: spoken.map(nameOf),
-      on: () => at,
-      language: () => spoken[at]!,
-      hear(to) {
+      names: spoken.map(voiceName),
+      languages: spoken,
+      on: selected,
+      language: () => spoken[selected()]!,
+      hear(to, applied) {
         if (to === at || !file.audio[to]) return
+        reply = applied
         before ??= at
         turn(to)
       },

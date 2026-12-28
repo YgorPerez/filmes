@@ -17,6 +17,7 @@ import type { Filters } from './discovery'
 import { FEED_ITEM } from './feed-words'
 import { NotOpened } from './not-opened'
 import { useColors } from './palette'
+import { Skeleton } from './ui/skeleton'
 import { appendPage, countsText, type PersonalClient } from './personal'
 import {
   FLAG_REASON_LABELS,
@@ -207,9 +208,15 @@ export const titled = (film: {
 /** A block the size of a card while a read goes. */
 export const Busy = () => (
   <View
+    accessible
+    accessibilityLabel="Carregando"
     accessibilityState={{ busy: true }}
-    className="h-24 rounded-sm bg-sunken"
-  />
+    className="h-24 gap-2"
+  >
+    <Skeleton className="h-5 w-1/3" />
+    <Skeleton className="h-4 w-full" />
+    <Skeleton className="h-4 w-4/5" />
+  </View>
 )
 
 export const Failed = ({ children }: { children: ReactNode }) => (
@@ -412,24 +419,26 @@ const HEART = { uri: 'asset:/heart.png' }
 const HEART_FULL = { uri: 'asset:/heart-full.png' }
 const COMMENT = { uri: 'asset:/comment.png' }
 
-/** The heart, given here, and the balloon, which opens the comments (#2960), each with its count. A paired TV reads
- * the counts: only her own Conta hearts and comments. */
+/** The heart, given here, and the balloon, which opens the comments (#2960), each with its count. A profile without a Conta reads the counts. */
 export function HeartLine({
   nav,
   target,
   title,
   counts,
+  given: tell,
 }: {
-  nav: Pick<SocialNav, 'paired' | 'go'> & { account: ActAccount }
+  nav: Pick<SocialNav, 'go'> & { account: ActAccount; readOnly?: boolean }
   target: string
   title: string
   counts: SocialCounts | undefined
+  /** Her heart went through: for a piece that leaves the page with it. */
+  given?: (hearted: boolean) => void
 }) {
   const colors = useColors()
   const act = useAct(nav.account)
   const [given, setGiven] = useState<boolean | null>(null)
   if (!counts) return null
-  if (nav.paired) {
+  if (nav.readOnly) {
     const said = countsText(counts)
     return said ? <Text className={body}>{said}</Text> : null
   }
@@ -439,7 +448,8 @@ export function HeartLine({
   const open = () => nav.go({ kind: 'reactions', target, title })
   const heart = async () => {
     setGiven(!hearted)
-    if (!(await act.run('curtir', { target, on: !hearted }))) setGiven(hearted)
+    if (await act.run('curtir', { target, on: !hearted })) tell?.(!hearted)
+    else setGiven(hearted)
   }
   return (
     <>
@@ -502,7 +512,6 @@ export function ReactLine({
   /** What is hers takes no heart of hers: there she reads the others'. */
   own?: boolean
 }) {
-  if (nav.paired) return null
   return (
     <View className="flex-row flex-wrap gap-2">
       <Choice

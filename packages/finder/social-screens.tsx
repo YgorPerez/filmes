@@ -423,6 +423,7 @@ export function ReactionsScreen({
     <>
       <BackLink label={from} onPress={back} />
       <PageTitle>{title}</PageTitle>
+      {nav.paired && <Text className={body}>Agindo como {nav.actor}</Text>}
       <Text className={body}>
         {value.hearts === 1 ? '1 Curtida' : `${value.hearts} Curtidas`}
       </Text>

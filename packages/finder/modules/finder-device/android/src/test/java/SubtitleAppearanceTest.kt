@@ -259,13 +259,27 @@ class SubtitleAppearanceTest {
         return IntArray(600 * 600).also { bitmap.getPixels(it, 0, 600, 0, 0, 600, 600) }
     }
 
+    @Test fun fourRowsMoveDownOnlyAsFarAsNeededWithoutShrinking() {
+        val look = SubtitleAppearance(scale = 200f, position = "80%")
+        val cue = Cue.Builder().setText("Primeira\nSegunda\nTerceira\nQuarta").build()
+        fun ink(position: String) = rendered(look.copy(position = position), cue)
+            .let { pixels -> pixels.indices.filter { pixels[it] != 0 }.map { it / 600 } }
+        val high = ink("80%")
+        val low = ink("6%")
+        assertTrue(low.isNotEmpty())
+        assertEquals(low.size, high.size)
+        assertTrue(high.first() < low.first())
+        assertTrue(high.first() in 1..40)
+    }
+
     @Test fun bottomDialogueUsesTheSelectedHeightEvenWithExplicitFileStyling() {
         val text = android.text.SpannableString("Inverno")
         text.setSpan(android.text.style.ForegroundColorSpan(android.graphics.Color.RED), 0, 7, 33)
         val original = Cue.Builder().setText(text).setPosition(.5f).setLine(.98f, Cue.LINE_TYPE_FRACTION).build()
         val look = SubtitleAppearance(position = "23%", color = "#4DD0E1")
         val moved = look.placement().place(listOf(original)).single()
-        assertEquals(Cue.DIMEN_UNSET, moved.line)
+        assertEquals(.77f, moved.line)
+        assertEquals(Cue.ANCHOR_TYPE_END, moved.lineAnchor)
         assertTrue(moved.text !is android.text.Spanned)
         val sign = original.buildUpon().setPosition(.15f).build()
         assertEquals(sign, look.placement().place(listOf(sign)).single())

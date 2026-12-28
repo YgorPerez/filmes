@@ -27,11 +27,12 @@ const STUDIO = 'Q9055807'
 const CRITERION = 'Q1204187'
 const CANNES = 'Q42369'
 const PALME = 'Q179808'
+const OSCAR = 'Q102427'
 const HOURS = 'tt9000104'
 
 /** The fixture with a film of a director she rated high that won the Palma de Ouro and is on the Criterion Collection,
- * and Pequenos Milagres made by a studio. */
-const withFacts = async (fixture: Fixture): Promise<Fixture> => {
+ * and Pequenos Milagres made by a studio; `more` are other edges. */
+const withFacts = async (fixture: Fixture, more = ''): Promise<Fixture> => {
   const catalog = join(fixture.root, 'catalog')
   cpSync(join(ROOT, 'tests/fixture/catalogo'), catalog, { recursive: true })
   appendFileSync(
@@ -40,13 +41,14 @@ const withFacts = async (fixture: Fixture): Promise<Fixture> => {
 ${HOURS},competicao,${CANNES},Wikipedia,2026-11-20
 ${HOURS},premio,${PALME},Wikidata,2026-11-20
 tt9000601,estudio,${STUDIO},Wikidata,2026-11-20
-`,
+${more}`,
   )
   appendFileSync(
     join(catalog, 'entidades.csv'),
     `${CRITERION},Criterion Collection
 ${CANNES},Festival de Cannes
 ${PALME},Palma de Ouro
+${OSCAR},Oscar de melhor filme
 `,
   )
   await fixture.ok(rebuild, { FILMES_CATALOGO: catalog })
@@ -118,9 +120,38 @@ describe('the signals with no measured gain', () => {
     ).ok(filmPage({ id: HOURS }))
 
     expect(page.directors.map((d) => d.name)).toEqual(['Helena Prado'])
-    expect(page.awards).toEqual(['Palma de Ouro'])
+    expect(page.awards).toEqual([
+      { id: PALME, name: 'Palma de Ouro', won: true, text: 'Palma de Ouro' },
+    ])
     // The Palma already says it competed in Cannes.
-    expect(page.curatedLists).toEqual(['na Criterion Collection'])
+    expect(page.curatedLists).toEqual([
+      {
+        id: CRITERION,
+        name: 'Criterion Collection',
+        text: 'na Criterion Collection',
+      },
+    ])
+  })
+
+  test('the page tells a nomination from a win, and a prize it won and was nominated for is a win', async () => {
+    const page = await (
+      await withFacts(
+        useFixture(),
+        `${HOURS},indicacao,${PALME},Wikidata,2026-11-20
+${HOURS},indicacao,${OSCAR},Wikidata,2026-11-20
+`,
+      )
+    ).ok(filmPage({ id: HOURS }))
+
+    expect(page.awards).toEqual([
+      { id: PALME, name: 'Palma de Ouro', won: true, text: 'Palma de Ouro' },
+      {
+        id: OSCAR,
+        name: 'Oscar de melhor filme',
+        won: false,
+        text: 'indicado ao Oscar de melhor filme',
+      },
+    ])
   })
 
   // Teo has no Nota and Iara two, both only linked by a director; the Escala of either is the population's.

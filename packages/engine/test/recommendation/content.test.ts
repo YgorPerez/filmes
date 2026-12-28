@@ -15,6 +15,7 @@ import {
   CREDITS,
   firstSentence,
   billboardModel,
+  filmPage,
   rebuild,
   recommendSession,
   panelSliders,
@@ -417,6 +418,16 @@ describe('critics', () => {
         'nota 81 no Metacritic',
       ])
       expect(cardOf(film(out, 'Meia-Luz').id)?.critics).toBeUndefined()
+
+      const page = await fixture.ok(filmPage({ id: scored.id }), RECORDED)
+      expect(page.critics).toEqual([
+        {
+          source: 'Rotten Tomatoes',
+          score: 93,
+          text: '93% no Rotten Tomatoes',
+        },
+        { source: 'Metacritic', score: 81, text: 'nota 81 no Metacritic' },
+      ])
     })
   })
 

@@ -121,21 +121,26 @@ type Paths = ReadonlyArray<readonly [VetoPath, ReadonlySet<string>]>
  * `test` keeps SQLite on the query's own index (tag, entity) and checks the
  * list per row: the unary `+` stops it from walking the list instead, which
  * on `genoma` is 7× slower. `walk` lets it walk the list, for `generos_imdb`,
- * which has no index on the genre. */
+ * which has no index on the genre. With a `few` films (#3963) every query
+ * walks the list, and `by`, before the tag or the entity, is the `+` that
+ * keeps SQLite off their index. */
 interface Scope {
+  readonly by: '' | '+'
   readonly test: string
   readonly walk: string
   readonly params: ReadonlyArray<string>
 }
 
-const scopeOf = (within: string | undefined): Scope =>
-  within === undefined
-    ? { test: '', walk: '', params: [] }
-    : {
-        test: ' AND +filme_id IN (SELECT value FROM json_each(?))',
-        walk: ' AND filme_id IN (SELECT value FROM json_each(?))',
-        params: [within],
-      }
+const scopeOf = (within: string | undefined, few = false): Scope => {
+  if (within === undefined) return { by: '', test: '', walk: '', params: [] }
+  const walk = ' AND filme_id IN (SELECT value FROM json_each(?))'
+  return {
+    by: few ? '+' : '',
+    test: few ? walk : ' AND +filme_id IN (SELECT value FROM json_each(?))',
+    walk,
+    params: [within],
+  }
+}
 
 /** The films of a Veto to a film or an entity, by path, among `scope`. */
 const entityPaths = (
@@ -147,14 +152,14 @@ const entityPaths = (
     const direct = yield* column(
       db,
       'filme_id',
-      `SELECT filme_id FROM arestas WHERE entidade_id = ?${scope.test}`,
+      `SELECT filme_id FROM arestas WHERE ${scope.by}entidade_id = ?${scope.test}`,
       [target, ...scope.params],
     )
     const subgenres = yield* column(db, 'item', BELOW, [target])
     const ofSubgenres = yield* column(
       db,
       'filme_id',
-      `SELECT filme_id FROM arestas WHERE predicado = 'genero' AND entidade_id IN (${marks([...subgenres])})${scope.test}`,
+      `SELECT filme_id FROM arestas WHERE predicado = 'genero' AND ${scope.by}entidade_id IN (${marks([...subgenres])})${scope.test}`,
       [...subgenres, ...scope.params],
     )
     const imdb = [...WIKIDATA_GENRE]
@@ -191,12 +196,13 @@ export type TagMinimums = Pick<Weights, 'tag_vetoes' | 'model_tags'>
 /** The films a tag group takes: an IMDb genre of the group and a tag at
  * the minimums, each with the first tag found (#537). `key` is the group's
  * English key. `within`, a JSON list of film ids, limits the answer to
- * those films. */
+ * those films, a `few` or most of the Catálogo. */
 export const taggedByGroup = (
   db: Connection,
   key: string,
   minimums: TagMinimums,
   within?: string,
+  few = false,
 ): Effect.Effect<Map<string, string>, EngineError | SqliteError, Environment> =>
   Effect.gen(function* () {
     const group = (yield* readTagGroups).get(key)
@@ -207,7 +213,7 @@ export const taggedByGroup = (
       )
     }
     const tags = group.tags.map((tag) => tag.toLowerCase())
-    const scope = scopeOf(within)
+    const scope = scopeOf(within, few)
     const marked = new Map<string, string>()
     for (const [table, measure, minimum] of [
       ['genoma', 'relevancia', minimums.tag_vetoes.min_relevance],
@@ -215,7 +221,7 @@ export const taggedByGroup = (
       ['tags_do_modelo', 'confianca', minimums.model_tags.min_removal],
     ] as const)
       for (const row of yield* db.all(
-        `SELECT filme_id, tag FROM ${table} WHERE ${measure} >= ? AND tag IN (${marks(tags)})${scope.test} ORDER BY filme_id, ${measure} DESC, tag`,
+        `SELECT filme_id, tag FROM ${table} WHERE ${measure} >= ? AND ${scope.by}tag IN (${marks(tags)})${scope.test} ORDER BY filme_id, ${measure} DESC, tag`,
         minimum,
         ...tags,
         ...scope.params,
@@ -330,13 +336,14 @@ const leftShows = Effect.fnUntraced(function* (
 
 /** The Candidates left after the Presentes' Vetos, the Vetos that removed
  * something, and the ones `lifted` (the genres of the Climas asked for)
- * kept from acting. */
+ * kept from acting. `few` says the Candidates are the titles of a screen. */
 export const applyVetoes = <A>(
   db: Connection,
   attendees: ReadonlyArray<string>,
   candidates: ReadonlyMap<string, A>,
   minimums: TagMinimums,
   lifted: ReadonlySet<string> = new Set(),
+  few = false,
 ): Effect.Effect<
   {
     readonly remaining: ReadonlyMap<string, A>
@@ -377,11 +384,11 @@ export const applyVetoes = <A>(
     for (const veto of sorted.acting) {
       const { target } = veto
       const tagged = isTagGroup(target)
-        ? yield* taggedByGroup(db, target, minimums, within)
+        ? yield* taggedByGroup(db, target, minimums, within, few)
         : new Map<string, string>()
       const paths: Paths = isTagGroup(target)
         ? [['tags', new Set(tagged.keys())]]
-        : yield* targetPaths(db, target, entries, scopeOf(within))
+        : yield* targetPaths(db, target, entries, scopeOf(within, few))
       const { byPath, removed } = removedBy(paths, candidates)
       for (const film of removed) {
         remaining.delete(film)

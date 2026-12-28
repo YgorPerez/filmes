@@ -655,7 +655,7 @@ const SOURCE_URL = 'https://github.com/YgorPerez/filmes'
 /** What Finder takes from each source of the engine's `CREDITS`. */
 const CREDIT_USES: Readonly<Record<CreditSource, string>> = {
   IMDb: 'Os filmes, o elenco, a nota e os votos, e as notas que cada Pessoa importa.',
-  TMDB: 'As capas, os títulos em português e as sinopses.',
+  TMDB: 'As capas, os logos dos filmes, os títulos em português e as sinopses.',
   JustWatch:
     'Onde cada filme está no Brasil (assinatura, grátis, aluguel e compra), pelo TMDB.',
   Wikidata:
@@ -695,7 +695,7 @@ const CREDIT_USES: Readonly<Record<CreditSource, string>> = {
   'Fribb/anime-lists':
     'Qual título do Finder é cada anime no Kitsu e no Simkl, e nos outros sites quando o AniBridge não diz.',
   'The Guardian':
-    'As manchetes sobre um filme, em Notícias, na página dele. Ficam em inglês, como vieram.',
+    'As manchetes sobre um filme e a foto de cada matéria, em Notícias, na página dele. Ficam em inglês, como vieram.',
 }
 
 // `/creditos` (#292): every source Finder reads, linked, with what it gives (`CREDIT_USES`) and the notice its terms

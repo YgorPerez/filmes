@@ -43,6 +43,7 @@ export {
   toOthers,
   type Reason,
   type ReasonDetail,
+  type ReasonPicture,
 } from './evidence/reasons.ts'
 export {
   ratingText,
@@ -160,6 +161,7 @@ export {
 export * from './catalog/list-filter-fields.ts'
 export * from './catalog/facet-page.ts'
 export * from './catalog/film-page.ts'
+export { reasonImage, type ReasonImageRequest } from './catalog/reason-image.ts'
 export { RELEASES_AFTER, RELEASES_BEFORE } from './catalog/release-window.ts'
 export {
   episodeCalendar,
@@ -189,6 +191,7 @@ export {
   contentNotes,
   type WatchProvidersRequest,
   type FilmWatchProviders,
+  filmTrailer,
   watchProviders,
   withWatchProviders,
   formatModelTags,
@@ -225,9 +228,9 @@ export {
 } from './catalog/full-crew.ts'
 export {
   filmReleases,
+  type FilmRelease,
   type FilmReleases,
   type FilmReleasesRequest,
-  type ForeignRelease,
   type ReleaseType,
 } from './catalog/film-releases.ts'
 export {
@@ -248,7 +251,9 @@ export {
   type CastMember,
   type DetailEntity,
   type FilmCrew,
+  type FilmCountry,
   type FilmDetails,
+  type FilmPictures,
   type FilmDetailsRequest,
   type FilmTag,
 } from './catalog/film-details.ts'
@@ -804,6 +809,7 @@ export {
   type SpeedTimes,
 } from './speed/speed.ts'
 export * from './households/history.ts'
+export { refreshFollowedShows } from './households/new-episodes.ts'
 export * from './households/to-watch.ts'
 export {
   openableInCasa,
@@ -924,6 +930,7 @@ export {
   type Engine,
   makeEngine,
 } from './runtime/Engine.ts'
+export type { OpeningTimes } from './runtime/OpeningClock.ts'
 export {
   ACCESS_REVOKED,
   LiveServices,
@@ -1487,7 +1494,10 @@ export {
 export * from './billboard/reply.ts'
 export * from './billboard/model.ts'
 export * from './billboard/billboard.ts'
-export { type ChildRating } from './recommendation/constraints/filters.ts'
+export {
+  type ChildRating,
+  PERSON_ROLES,
+} from './recommendation/constraints/filters.ts'
 export {
   type BillboardRemoved,
   type BillboardRemovedFilm,

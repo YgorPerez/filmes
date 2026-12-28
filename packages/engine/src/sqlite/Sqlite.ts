@@ -369,6 +369,16 @@ export interface ReadOptions {
   readonly temporary?: boolean
 }
 
+export interface WriteScopedOptions {
+  /** The use may leave every row as it was, as one that deletes a Pessoa's
+   * rows and puts the same ones back (#4543): SQLite then compares what it
+   * wrote, and a write with no path that changed nothing invalidates nothing.
+   * Only for a use that runs no DDL and writes only tables with a primary key,
+   * the ones SQLite compares: `unchanged-writes.test.ts` checks that those of
+   * the Fatos have one. */
+  readonly mayChangeNothing?: boolean
+}
+
 /** How long a connection waits for another writer's lock, as Python's
  * `sqlite3.connect` default. */
 const BUSY_TIMEOUT_MS = 5000
@@ -963,10 +973,12 @@ export class Sqlite extends Context.Service<
       use: (connection: Connection) => Effect.Effect<A, E, R>,
     ) => Effect.Effect<A, E | EngineError | SqliteError, R>
     /** Like `write`, but invalidates only the cache scopes touched by
-     * `paths()` instead of flushing every user's `ResultCache` entries. */
+     * `paths()` instead of flushing every user's `ResultCache` entries. No
+     * path says nothing of what it wrote, so it invalidates them all. */
     readonly writeScoped: <A, E, R>(
       paths: () => Iterable<string>,
       use: (connection: Connection) => Effect.Effect<A, E, R>,
+      options?: WriteScopedOptions,
     ) => Effect.Effect<A, E | EngineError | SqliteError, R>
     /** Runs `effect` holding the write lock, with no connection: a write
      * to filmes-dados when there is no database file to sync. */
@@ -1104,6 +1116,23 @@ export class Sqlite extends Context.Service<
         }
       }
 
+      /** `use`, and whether it left every row of the database as it was. */
+      const compared = <A, E, R>(
+        { db, connection }: Pooled,
+        use: (connection: Connection) => Effect.Effect<A, E, R>,
+        same: () => void,
+      ) =>
+        Effect.acquireUseRelease(
+          attempt(() => db.createSession()),
+          (session) =>
+            Effect.tap(use(connection), () =>
+              attempt(() => {
+                if (session.changeset().length === 0) same()
+              }),
+            ),
+          (session) => Effect.sync(() => session.close()),
+        )
+
       const recordOwnStamp = (path: string) => {
         const identity = identityOf(path)
         const stamp = changeStampOf(path)
@@ -1118,8 +1147,12 @@ export class Sqlite extends Context.Service<
         if (lastIdentity !== undefined && identity !== lastIdentity) {
           catalogVersion += 1
           globalVersion += 1
+          forgetChoices()
         } else if (lastOwnStamp !== undefined && stamp !== lastOwnStamp) {
           globalVersion += 1
+          // A write syncs before it stamps the file as its own: the choices
+          // of the other process would wait behind that stamp.
+          forgetChoices()
         }
         lastIdentity = identity
         lastOwnStamp = stamp
@@ -1276,7 +1309,7 @@ export class Sqlite extends Context.Service<
       })
 
       const runWrite = <A, E, R>(
-        use: (connection: Connection) => Effect.Effect<A, E, R>,
+        use: (lent: Pooled) => Effect.Effect<A, E, R>,
         onDone?: (path: string) => void,
       ) =>
         Effect.flatMap(environment.path('database'), (path) =>
@@ -1286,10 +1319,13 @@ export class Sqlite extends Context.Service<
                 writing = lent
               }),
             ),
-            ({ connection }) =>
-              beginWrite(connection).pipe(
-                Effect.andThen(() => use(connection)),
-                Effect.tap(() => connection.exec('COMMIT')),
+            (lent) =>
+              beginWrite(lent.connection).pipe(
+                // Another process's write not seen yet: this one's stamp
+                // would hide it.
+                Effect.andThen(Effect.sync(() => void syncExternalStamp(path))),
+                Effect.andThen(() => use(lent)),
+                Effect.tap(() => lent.connection.exec('COMMIT')),
               ),
             // A failed or interrupted use leaves the transaction open.
             (lent) =>
@@ -1369,11 +1405,24 @@ export class Sqlite extends Context.Service<
           yield* beginWrite(connection)
           return connection
         }),
-        write: (use) => writeLock.withPermits(1)(bumpingGlobal(runWrite(use))),
-        writeScoped: (paths, use) =>
+        write: (use) =>
           writeLock.withPermits(1)(
-            runWrite(use, () => {
-              bumpForPaths(paths())
+            bumpingGlobal(runWrite(({ connection }) => use(connection))),
+          ),
+        writeScoped: (paths, use, options) =>
+          writeLock.withPermits(1)(
+            Effect.suspend(() => {
+              let same = false
+              return runWrite(
+                (lent) =>
+                  options?.mayChangeNothing === true
+                    ? compared(lent, use, () => (same = true))
+                    : use(lent.connection),
+                () => {
+                  const touched = [...paths()]
+                  if (touched.length > 0 || !same) bumpForPaths(touched)
+                },
+              )
             }),
           ),
         exclusive: (effect) => writeLock.withPermits(1)(bumpingGlobal(effect)),

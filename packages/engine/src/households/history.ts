@@ -2,8 +2,12 @@ import { NameReader } from '../catalog/title-names.ts'
 import { animeOf, animeSql } from '../catalog/title-kind.ts'
 import { timedPart } from '../runtime/Engine.ts'
 import { storedExtras } from '../catalog/film-details.ts'
-import { cachedBackdrops } from '../catalog/same-work.ts'
-import { labelOfEpisode, seasonWithNames } from '../catalog/episode-names.ts'
+import { cachedArt } from '../catalog/same-work.ts'
+import {
+  keptStill,
+  labelOfEpisode,
+  seasonWithNames,
+} from '../catalog/episode-names.ts'
 import { filmTileMeta } from '../catalog/film-page.ts'
 import { numOrNull, text } from '../sqlite/row.ts'
 import {
@@ -89,6 +93,8 @@ import {
   type ToldReaction,
 } from '../sessions/participation.ts'
 import { recommendSession } from '../sessions/redo.ts'
+import { cardBadges } from './card-badges.ts'
+import { newEpisodes } from './new-episodes.ts'
 import { delayToHour, sleepWithoutHolding } from '../data/transfer.ts'
 import {
   derive,
@@ -870,14 +876,18 @@ const homeOpenings = (person: string) =>
     Effect.catchTag('EngineError', noRow('estreias')),
   )
 
-/** Each card with the TMDB still the Catálogo keeps, or the one a series'
- * page brought (#3178), for the hero and the Continuar assistindo row. */
-const backdrops = Effect.fnUntraced(function* (ids: readonly string[]) {
+/** Each card with the TMDB still and the logo (#3959) the Catálogo keeps, or
+ * the ones a series' page brought (#3178). */
+const artwork = Effect.fnUntraced(function* (ids: readonly string[]) {
   const images = yield* (yield* Sqlite).read((db) => storedExtras(db, ids))
-  const shows = yield* cachedBackdrops(ids.filter((id) => !images.has(id)))
+  const shows = yield* cachedArt(ids.filter((id) => !images.has(id)))
   return <T extends { id: string }>(item: T) => {
-    const backdrop = images.get(item.id)?.backdrop ?? shows.get(item.id)
-    return backdrop ? { ...item, backdrop } : item
+    const { backdrop, logo } = images.get(item.id) ?? shows.get(item.id) ?? {}
+    return {
+      ...item,
+      ...(backdrop && { backdrop }),
+      ...(logo && { logo }),
+    }
   }
 })
 
@@ -1141,6 +1151,7 @@ const unfinished = Effect.fnUntraced(function* (
   households: ReadonlySet<string>,
   available?: Availability,
   finderHousehold?: string,
+  attendees: readonly string[] = [person.slug],
 ) {
   const { shown, same } = yield* otherReleases
   // A show she paused or left keeps its place, and is not one to continue (#4190).
@@ -1171,9 +1182,7 @@ const unfinished = Effect.fnUntraced(function* (
       const byId = yield* yearAndRuntime(db, ids)
       const shows = positions.filter((p) => p.episode).map((p) => p.film)
       const read = yield* episodeCatalog(db, shows)
-      const visible = yield* episodeVisibility(db, shows, {
-        person: person.slug,
-      })
+      const visible = yield* episodeVisibility(db, shows, { attendees })
       return positions.flatMap<Unfinished>((p) => {
         const { film: id, household, position } = p
         const named = titles.get(id)
@@ -1224,7 +1233,13 @@ const startedIn = Effect.fnUntraced(function* (
 ) {
   return yield* forChildren(
     attendees,
-    yield* unfinished(viewer, new Set([household]), available, household),
+    yield* unfinished(
+      viewer,
+      new Set([household]),
+      available,
+      household,
+      attendees,
+    ),
   )
 })
 
@@ -1359,8 +1374,80 @@ export const tvShelves = Effect.fnUntraced(function* (
   attendees?: ReadonlyArray<string>,
 ) {
   const { h, members } = yield* paired(token)
-  return yield* memberShelves(h, members, person, available, attendees)
+  const home = yield* memberShelves(h, members, person, available, attendees)
+  const watching = members.filter((m) =>
+    (attendees ?? [person]).includes(m.slug),
+  )
+  const badged = yield* timedPart('finderBadges', withBadges(home, watching))
+  return { ...badged, unfinished: yield* withScenes(badged.unfinished) }
 })
+
+/** Gives each of the titles `ids` its card's badge (#3960), for the TV alone.
+ * Kept, as the rows are, while the titles, the taste of who watches and the
+ * new Episódios are the same: these are read each time, as they end with the
+ * day and with what she sees (#3961). */
+const badgesOf = Effect.fnUntraced(function* (
+  ids: readonly string[],
+  watching: readonly Person[],
+) {
+  const sessions = new Set<string>()
+  for (const { slug } of watching)
+    for (const id of yield* attendedSessions(slug)) sessions.add(id)
+  const news = yield* newEpisodes(ids, watching)
+  const badges = yield* sharedRead(
+    'cardBadges',
+    [ids, watching.map((m) => [m.slug, digestWithoutPlayback(m)]), [...news]],
+    cardBadges(ids, watching, news),
+    {
+      scope: {
+        catalog: true,
+        sessions: [...sessions],
+        outsideDocument: watching.map((m) => m.slug),
+        households: false,
+      },
+      perViewer: false,
+      clone: false,
+    },
+  )
+  return <T extends { id: string }>(film: T) => {
+    const badge = badges.get(film.id)
+    return badge ? { ...film, badge } : film
+  }
+})
+
+/** The home with the badge of each card. */
+const withBadges = Effect.fnUntraced(function* (
+  home: Effect.Success<ReturnType<typeof memberShelves>>,
+  watching: readonly Person[],
+) {
+  const { unfinished, shelves } = home
+  const badged = yield* badgesOf(
+    [...unfinished, ...shelves.flatMap((row) => row.films)].map(({ id }) => id),
+    watching,
+  )
+  return {
+    ...home,
+    unfinished: unfinished.map(badged),
+    shelves: shelves.map((row) => ({ ...row, films: row.films.map(badged) })),
+  }
+})
+
+/** Each series with the picture of the episode its card names (#3962), the
+ * one OK plays, when a page or the player had its season read. One hidden
+ * for spoilers keeps the title's picture (#4224). */
+const withScenes = <
+  T extends { id: string; dismissed?: boolean; episode?: EpisodeJson },
+>(
+  titles: readonly T[],
+) =>
+  Effect.forEach(titles, (title) => {
+    const { season, number, hidden } = title.episode ?? {}
+    if (title.dismissed || hidden || season == null || number == null)
+      return Effect.succeed(title)
+    return Effect.map(keptStill(title.id, { season, number }), (scene) =>
+      scene === null ? title : { ...title, scene },
+    )
+  })
 
 export const sharedShelves = Effect.fnUntraced(function* (
   access: HouseholdAccess,
@@ -1539,7 +1626,7 @@ export const accountShelves = Effect.fnUntraced(function* (person: string) {
   const viewer = yield* resolvePerson(person)
   const { sections, pages } = yield* viewerSections(viewer, [viewer.slug])
   // A home opens on the first film of a row, drawn large (#2830).
-  const illustrated = yield* backdrops(
+  const illustrated = yield* artwork(
     sections.flatMap((row) => row.films.slice(0, 1)).map((film) => film.id),
   )
   return sections.map((row) => {
@@ -1661,7 +1748,7 @@ const memberShelves = Effect.fnUntraced(function* (
   const ids = [...progress, ...sections.flatMap((row) => row.films)].map(
     (item) => item.id,
   )
-  const illustrated = yield* timedPart('finderArtwork', backdrops(ids))
+  const illustrated = yield* timedPart('finderArtwork', artwork(ids))
   return {
     person,
     unfinished: progress.map(illustrated),
@@ -1736,11 +1823,23 @@ export const tvSession = Effect.fnUntraced(function* (
     Effect.provideService(Owner, dono.slug),
     Effect.provideService(OpeningTv, id),
   )
+  const ids = result.films.map((film) => film.id)
+  const films = (yield* withTrailer(result.films.map(card))).map(
+    yield* artwork(ids),
+  )
+  // The site's cards have none.
+  const badged =
+    typeof token === 'string' &&
+    (yield* timedPart(
+      'finderBadges',
+      badgesOf(
+        ids,
+        members.filter((m) => attendees.includes(m.slug)),
+      ),
+    ))
   return {
     session: result.session.id,
-    films: (yield* withTrailer(result.films.map(card))).map(
-      yield* backdrops(result.films.map((film) => film.id)),
-    ),
+    films: badged ? films.map(badged) : films,
     warnings: result.warnings,
   }
 })
@@ -2246,16 +2345,17 @@ export const seasonPreviews = Effect.fnUntraced(function* (
 })
 
 /** Of the titles `ids`, the ones the TV may show `person` (#2153): she is
- * a member of its Casa, unlocked, and a child sees only what her age's
- * Classificação allows. Fails for anyone else. */
+ * a member of its Casa, unlocked, and the youngest viewer sets the
+ * Classificação limit. Fails for anyone outside the unlocked group. */
 export const tvTitles = Effect.fnUntraced(function* (
   token: string,
-  viewer: string | readonly string[],
+  person: string,
   ids: readonly string[],
+  attendees: readonly string[] = [person],
 ) {
   const { members } = yield* paired(token)
-  const attendees = typeof viewer === 'string' ? [viewer] : viewer
-  if (!includesAll(members, attendees)) return yield* invalid()
+  if (!attendees.includes(person) || !includesAll(members, attendees))
+    return yield* invalid()
   const kept = yield* forChildren(
     attendees,
     ids.map((id) => ({ id })),

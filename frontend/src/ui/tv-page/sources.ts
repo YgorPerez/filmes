@@ -1,6 +1,9 @@
+import { LANGUAGES } from '@filmes/finder/settings'
+import { languageBase, languageName } from '@filmes/finder/subtitles'
 import { httpFailure } from '@filmes/finder/playback-recovery'
 import type { AskedLanguage } from '@filmes/finder/ask-language'
 import type { SourceDetail } from '@filmes/finder/source-details'
+import { requestFailure, type Troubles, troubles } from './trouble'
 import type { Film } from './player'
 import type { Answer, Asking } from './site'
 
@@ -18,13 +21,20 @@ export type Episode = {
   /** One between the two has no file. */
   missing?: object
 }
+export const voiceName = (code: string) => {
+  const known = LANGUAGES.find(([tag]) => languageBase(tag) === code)
+  if (known) return known[1].replace(/ \(.*/, '')
+  return /^[a-z]{2,3}$/.test(code) ? languageName(code) : 'Idioma não informado'
+}
+
 /** The languages a film has, for whoever wants another one. */
 export type Voices = {
   names: string[]
+  languages?: string[]
   /** The one on now, from 0; `hear` changes it. */
   on: () => number
   language: () => string
-  hear: (at: number) => void
+  hear: (at: number, applied?: (ok: boolean) => void) => void
 }
 /** What the debrid's converter goes by (#4026). */
 export type Convertible = {
@@ -40,6 +50,7 @@ export type Convertible = {
   original: string[]
 }
 export type Found = {
+  listed?: SourceDetail[]
   url: string
   /** Played in place of `url`. */
   film?: Film & { voices: Voices }
@@ -64,7 +75,17 @@ export type NoSource = {
   /** With "Só estes": whether another language may play (#3940). */
   asks?: AskedLanguage
 }
-export type Sources = { next: () => Promise<Found | NoSource> }
+export type PickResult = Found | NoSource['error'] | undefined
+export type Sources = {
+  trouble: Troubles
+  beside?: (first: Found, cancel: AbortController) => Promise<Found | undefined>
+  next: (cancel?: AbortController) => Promise<Found | NoSource>
+  pick: (
+    detail: SourceDetail,
+    language: string | undefined,
+    cancel: AbortController,
+  ) => Promise<PickResult>
+}
 /** `end`: no other of them is wanted, and why there is none. */
 export type Files = Sources & { end: () => Promise<NoSource> }
 
@@ -119,7 +140,8 @@ function fileOf(said: Resolved, wanted: string, only: boolean): Found {
       resolution: detail.resolution,
       original: said.originalAudio ?? [],
     },
-    detail,
+    detail: { ...detail, next },
+    listed: sourceDetails,
     ...heard(said, detail, wanted, only),
     release: detail.release,
     provider: detail.addons?.[0] ?? 'unknown',
@@ -133,24 +155,56 @@ function refusalOf(answer: Answer): Omit<NoSource, 'tried'> {
   return { error: debrid ?? error ?? httpFailure(answer.status), asks }
 }
 
+function picked(
+  trouble: Troubles,
+  answer: Answer,
+  next: number,
+  fileId?: string,
+) {
+  if (!answer || answer.status !== 200) {
+    trouble('source', requestFailure(answer))
+    return refusalOf(answer).error
+  }
+  const said = answer.body as Resolved
+  if (
+    !said ||
+    !said.url ||
+    said.next !== next ||
+    (fileId && said.fileId !== fileId)
+  ) {
+    trouble('source', { reason: 'source_changed' })
+    return
+  }
+  return said
+}
+
+function manualPick(next: number, expectedFile?: string) {
+  return { manual: true, from: next - 1, expectedFile, failedFiles: [] }
+}
+
 /** `body`: the title, who watches and what this TV plays. */
 export function fileSources(
   ask: Asking,
   { audio, ...body }: { audio: string } & Record<string, unknown>,
 ): Files {
+  const trouble = troubles(ask)
   const only = Boolean(body.acceptedAudio)
   let opened: string[] = []
   let from = 0
   let tried = 0
-  const resolve = (more?: object) =>
-    ask('resolver', {
-      ...body,
-      audio,
-      from,
-      // Each of her languages starts from the first file, less these.
-      failedFiles: only ? opened : undefined,
-      ...more,
-    })
+  const resolve = (more?: object, cancel?: AbortController) =>
+    ask(
+      'resolver',
+      {
+        ...body,
+        audio,
+        from,
+        // Each of her languages starts from the first file, less these.
+        failedFiles: only ? opened : undefined,
+        ...more,
+      },
+      cancel,
+    )
   /** Her languages may have more files, and the others still have a turn if
    * she says so (#3940). */
   async function end(): Promise<NoSource> {
@@ -159,10 +213,24 @@ export function fileSources(
   }
   return {
     end,
-    async next() {
+    trouble,
+    async pick({ next, fileId }, _, cancel) {
+      // A manual choice may go back to a file we opened. An empty list
+      // asks the resolver for the file ID without excluding earlier picks.
+      const answer = await resolve(manualPick(next, fileId), cancel)
+      if (cancel.signal.aborted) return
+      const said = picked(trouble, answer, next, fileId)
+      if (typeof said !== 'object') return said
+      return fileOf(said, audio, only)
+    },
+    async next(cancel) {
       if (tried >= MOST) return end()
-      const answer = await resolve()
-      if (answer?.status !== 200) return { ...refusalOf(answer), tried }
+      const answer = await resolve(undefined, cancel)
+      if (cancel?.signal.aborted) return { error: 'cancelled', tried }
+      if (answer?.status !== 200) {
+        if (cancel) trouble('source', requestFailure(answer))
+        return { ...refusalOf(answer), tried }
+      }
       const said = answer.body as Resolved
       opened = opened.concat(said.fileId || [])
       from = said.next

@@ -1,7 +1,6 @@
 // The way of one Falha through the routine (#2933), a phase at a time, from the report to "corrigida". The agent has
 // a part in one of them; the others are this script's, and each looks at the facts again before it acts.
 
-import { join } from 'node:path'
 import type { FailureLack, FailureReport } from '@filmes/engine'
 import { publicSummary } from '../failure-case.ts'
 import type { AgentRun, Outcome } from './agent.ts'
@@ -588,7 +587,7 @@ export const newJob = (
   client,
   vouched,
   phase: 'investigating',
-  branch: join('routine', `failure-${failure}-${now.toString(36)}`),
+  branch: `routine/failure-${failure}-${now.toString(36)}`,
   tries: 0,
   returns: 0,
   feedback: null,

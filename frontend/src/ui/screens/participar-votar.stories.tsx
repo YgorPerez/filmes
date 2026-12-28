@@ -28,6 +28,7 @@ const REASONED = LINK.films.map((film) => ({
             weight: 0.5,
             source: 'Wikidata',
             details: [],
+            picture: null,
           },
         ],
       },

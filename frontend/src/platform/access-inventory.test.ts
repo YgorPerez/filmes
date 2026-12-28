@@ -6,7 +6,7 @@
 // in: a server function by `profileMiddleware`, a form by `actingIdentity`, a raw route by `currentActor`.
 
 import { readdirSync, readFileSync } from 'node:fs'
-import { join, posix, sep } from 'node:path'
+import { posix, join } from 'node:path'
 import { expect, test } from 'vite-plus/test'
 
 const WAYS = {
@@ -35,6 +35,10 @@ const WAYS = {
     'POST /oauth/authorize',
     'GET /oauth/device',
     'POST /oauth/device',
+    // Public film listings do not carry a borrowed child's age limit.
+    'readCinemaSchedules',
+    'readCinemaMatches',
+    'refreshSeats',
     'readConnections',
     'disconnectMutation',
     'readTraktPage',
@@ -100,7 +104,7 @@ const WAYS = {
     // content/full-crew.ts
     'readFullCrew',
     // content/film-releases.ts
-    'readForeignReleases',
+    'readFilmReleases',
     // content/other-titles.ts
     'readOtherTitles',
     // content/other-videos.ts
@@ -314,6 +318,8 @@ const WAYS = {
   /** Asks no login of the browser: a visitor's page, a link with its own key,
    * a shared browser's cookie, a token, or the login itself. */
   public: [
+    // The image of a reason's card: only ids the Catálogo has (#4527).
+    '/imagem/$id',
     'readExplorePreview',
     'readCredits',
     'readTvKinds',
@@ -415,7 +421,7 @@ const without = (text: string) =>
   text.replaceAll(/\/\*[\s\S]*?\*\//g, '').replaceAll(/^\s*\/\/.*$/gm, '')
 const sources = new Map(
   readdirSync(SOURCE, { recursive: true, encoding: 'utf8' })
-    .map((file) => file.replaceAll(sep, '/'))
+    .map((file) => file.replaceAll('\\', '/'))
     .filter(
       (file) => /\.tsx?$/.test(file) && !/\.test\.|storybook\//.test(file),
     )

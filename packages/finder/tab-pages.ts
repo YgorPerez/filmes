@@ -3,7 +3,9 @@
 // that her next tap on it shows the page at once and reads it again behind.
 
 import type { AccountPage } from './administration'
-import type { ProfilesHome } from './app-screens.ts'
+import type { Menu, ProfilesHome } from './app-screens.ts'
+import type { ProfileSection } from './profile-sections'
+import { inSettings } from './you-words.ts'
 
 type Page = {
   kind: string
@@ -151,4 +153,16 @@ export function sameView(before: object, after: object) {
   return [...new Set([...Object.keys(a), ...Object.keys(b)])].every(
     (key) => key === 'back' || key === 'visit' || Object.is(a[key], b[key]),
   )
+}
+
+/** Conta and Editar perfil open the same editor on TV. Both the immediate
+ * return and a fresh read of the profiles must restore the original row. */
+export function profileReturn(
+  menu: Menu | undefined,
+  section: ProfileSection = 'profile',
+  visit?: ProfileVisit,
+) {
+  const focus = menu?.focus ?? section
+  const label = inSettings(focus) ? 'Ajustes' : 'Você'
+  return { focus, label, kept: menu && visit?.home(menu.home) }
 }

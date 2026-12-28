@@ -482,7 +482,7 @@ export function Serie({
     <ScreenFrame television={television} tab="today" scrolls={false}>
       <TitleSections
         title={show.title}
-        group={false}
+        attendees={[ANA.person]}
         rare={() => []}
         marks={marks}
         account={account}
@@ -493,9 +493,9 @@ export function Serie({
         client={reads}
         television={television}
         open={press}
+        openName={press}
         askSimilar={press}
         similarList={similarList}
-        openWeb={press}
         explore={press}
         reader={writtenReader(television ? undefined : press)}
         show

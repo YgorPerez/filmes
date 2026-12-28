@@ -42,7 +42,7 @@ import {
 } from '../../src/index.ts'
 import { ROOT, useFixture, FIXTURE_TODAY } from '../fixture.ts'
 import { loveHelena } from '../recommendation/support.ts'
-import { RECORDINGS } from '../sources/support.ts'
+import { cacheRows, RECORDINGS } from '../sources/support.ts'
 import { DatabaseSync } from 'node:sqlite'
 import {
   AS_BRUNO,
@@ -393,7 +393,7 @@ test('Continuar assistindo keeps the length she played, Remover hides a title un
   expect((await unfinished()).find((t) => t.id === VILA)).toBeUndefined()
 })
 
-test('Finder TV: a series in Continuar has the wide image its page brought (#3178)', async () => {
+test('Finder TV: a series in Continuar has the pictures its page brought (#3178, #3959)', async () => {
   const { f, token } = await viewingFixture(useFixture())
   const tmdb = { FILMES_TMDB_CHAVE: 'x', FILMES_GRAVACOES: RECORDINGS }
   await f.ok(
@@ -408,6 +408,107 @@ test('Finder TV: a series in Continuar has the wide image its page brought (#317
   await f.ok(filmPage({ id: VILA }), tmdb)
   expect(await resumed()).toMatchObject({
     backdrop: 'https://image.tmdb.org/t/p/w1280/vIlAfUnDo.jpg',
+    logo: 'https://image.tmdb.org/t/p/w500/vIlAlOgO.png',
+  })
+})
+
+test('Finder TV: a series in Continuar has the picture of her Episódio once its season was read, and never of another one (#3962)', async () => {
+  const { f, token, film } = await viewingFixture(useFixture())
+  const tmdb = { FILMES_TMDB_CHAVE: 'x', FILMES_GRAVACOES: RECORDINGS }
+  const stopAt = (episode: string, number: number, revision: number) =>
+    f.ok(
+      tvPosition(token, ['iara'], VILA, 600_000, [revision], {
+        episode,
+        season: 2,
+        number,
+      }),
+    )
+  const home = () => f.ok(tvShelves(token, 'iara'), tmdb)
+  const resumed = async (id = VILA) =>
+    (await home()).unfinished.find((title) => title.id === id)
+  const asked = () =>
+    cacheRows(join(f.root, 'filmes-cache.sqlite')).map((row) => row['chave'])
+  await stopAt('tt9050713', 1, 0)
+  await home()
+  const before = asked()
+  expect(await resumed()).not.toHaveProperty('scene')
+  // The home asks for no picture: it has the ones another page brought.
+  expect(
+    before.filter((key) => /^(extras-tv|temporada)-9501\b/.test(String(key))),
+  ).toEqual([])
+  expect(asked()).toEqual(before)
+  await f.ok(filmPage({ id: VILA }), tmdb)
+  await f.ok(seasonPreviews(VILA, 2), tmdb)
+  const kept = asked()
+  expect(await resumed()).toMatchObject({
+    scene: 'https://image.tmdb.org/t/p/w780/winter.jpg',
+    episode: { code: 'T2E1' },
+  })
+  // Nobody sees an episode's picture or name while one of them hides
+  // spoilers and has not seen it (#4224).
+  const hide = (person: string, hideSpoilers: boolean) =>
+    f.ok(
+      audioProfileSet({
+        person,
+        profile: { ...DEFAULT_AUDIO_PROFILE, hideSpoilers },
+      }),
+    )
+  const together = async () =>
+    (
+      await f.ok(tvShelves(token, 'iara', undefined, ['iara', 'bruno']), tmdb)
+    ).unfinished.find((title) => title.id === VILA)
+  for (const [person, card] of [
+    ['iara', resumed],
+    ['bruno', together],
+  ] as const) {
+    await hide(person, true)
+    expect(await card()).toMatchObject({
+      backdrop: 'https://image.tmdb.org/t/p/w1280/vIlAfUnDo.jpg',
+      episode: { code: 'T2E1', title: '', hidden: true },
+    })
+    expect(await card()).not.toHaveProperty('scene')
+    await hide(person, false)
+    expect(await card()).toHaveProperty('scene')
+  }
+  // The second has no picture: the title's stays, not the first one's.
+  await stopAt('tt9050714', 2, 1)
+  const second = await resumed()
+  expect(second).toMatchObject({
+    backdrop: 'https://image.tmdb.org/t/p/w1280/vIlAfUnDo.jpg',
+    episode: { code: 'T2E2' },
+  })
+  expect(second).not.toHaveProperty('scene')
+  await f.ok(tvPosition(token, ['iara'], film, 1000, [0]))
+  expect(await resumed(film)).not.toHaveProperty('scene')
+  expect(asked()).toEqual(kept)
+})
+
+test("Finder TV: a film's logo comes with its wide image, and a database from before it has the image alone (#3959)", async () => {
+  const { f, token, film } = await viewingFixture(useFixture())
+  await f.ok(tvPosition(token, ['iara'], film, 1000, [0], '', 'iara'))
+  const kept = {
+    cast: [],
+    certificationBr: null,
+    backdrop: 'https://image.test/wide.jpg',
+    alternativeTitlesBr: [],
+  }
+  const resumed = async (extras: object) => {
+    {
+      using db = new DatabaseSync(f.database)
+      db.prepare(
+        'INSERT OR REPLACE INTO tmdb_extras (filme_id, json) VALUES (?, ?)',
+      ).run(film, JSON.stringify(extras))
+    }
+    const { unfinished } = await f.ok(tvShelves(token, 'iara'))
+    return unfinished.find((title) => title.id === film)
+  }
+  const old = await resumed(kept)
+  expect(old).toMatchObject({ backdrop: kept.backdrop })
+  expect(old).not.toHaveProperty('logo')
+  const logo = 'https://image.test/logo.png'
+  expect(await resumed({ ...kept, logo })).toMatchObject({
+    backdrop: kept.backdrop,
+    logo,
   })
 })
 

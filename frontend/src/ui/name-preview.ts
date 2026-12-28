@@ -1,5 +1,6 @@
 import type { NameFilm, NamePage, NameRole } from '@filmes/engine'
-import { linkPreview, type CardImage } from './link-preview'
+import type { NamePreview } from '@filmes/finder/title-page'
+import { linkPreview } from './link-preview'
 import { listed } from './dates'
 import { NAME_PAGE } from './name-words'
 
@@ -47,29 +48,6 @@ const filmsText = (count: number) =>
 const cardPhoto = (photo: string) => photo.replace('/w185/', '/h632/')
 const cardPoster = (poster: string | null | undefined) =>
   poster ? poster.replace('/w185/', '/w342/') : null
-
-/** What the name's card draws. */
-export interface NameCardShows {
-  readonly revision: 1
-  readonly name: string
-  /** The TMDB photo, or null for the initials. */
-  readonly photo: string | null
-  /** "Direção · 12 filmes"; null when the name has no film. */
-  readonly role: string | null
-  readonly films: ReadonlyArray<{
-    readonly id: string
-    readonly title: string
-    readonly poster: string | null
-  }>
-}
-
-/** The name page's preview: what `linkPreview` takes. */
-export interface NamePreview {
-  readonly path: string
-  readonly title: string
-  readonly description: string
-  readonly card: CardImage & { readonly shows: NameCardShows }
-}
 
 /** The name's card, its title and its description, from what the page
  * read and the posters of its films (by id; a missing one is the spine). */

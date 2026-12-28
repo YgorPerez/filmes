@@ -17,8 +17,6 @@ import type { Film } from './screens'
 export type Search = {
   calendar?: CalendarSearch
   broadcast?: string
-  /** The name on the voice actor’s page while it lists that person’s titles. */
-  actor?: string
   rating?: { person: string; film?: Film }
   memory?: CatalogMemory
   live?: ReturnType<typeof tvTitleSearch>
@@ -238,9 +236,6 @@ export function galleryVisit(
           }
         : search?.back
   return {
-    ...(origin?.actor &&
-      filters.com &&
-      filters.com === previous?.com && { actor: origin.actor }),
     ...(origin?.rating && { rating: { person: origin.rating.person } }),
     query: text ?? filters.q ?? '',
     filters,

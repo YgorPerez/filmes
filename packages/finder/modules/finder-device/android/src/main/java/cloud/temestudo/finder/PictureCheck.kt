@@ -54,6 +54,10 @@ internal fun noPicture(tracks: Tracks): PlaybackException? {
     else PlaybackException("No decoder for the picture", null, PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED)
 }
 
+/** Why a file that plays in silence is left: read in another way, it would be as silent. */
+internal fun noSound() =
+    PlaybackException("No sound", null, PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED)
+
 /** [error] is of what the file holds: read in another way, it holds the same. */
 internal fun isOfThePicture(error: PlaybackException) = error.errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED ||
     error.errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES

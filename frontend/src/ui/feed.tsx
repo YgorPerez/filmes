@@ -691,7 +691,7 @@ const headline = (item: FeedCard) => {
 }
 
 /** Her Nota and what she wrote, the Spoiler folded. */
-export function Said({
+function Said({
   rating,
   text,
   spoiler,

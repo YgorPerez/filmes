@@ -287,6 +287,10 @@ export interface Round {
   readonly today: string
   /** Left after the Vetos and the Restrições, in id order. */
   readonly candidates: ReadonlyMap<string, Candidate>
+  /** The Candidates are the few titles of a screen (#3963): a signal starts
+   * from their rows instead of walking what the entities have in the whole
+   * Catálogo, for the same Evidence. */
+  readonly few?: boolean
   readonly attendees: ReadonlyArray<string>
   /** The Climas asked for, in the order asked. */
   readonly moods: ReadonlyArray<Mood>
@@ -995,7 +999,25 @@ export const tag: Signal = {
 // the Clima signal (`mood.ts`) and the Painel's sliders that pull a Clima (`panel/`).
 
 /** The Clima's lines, each with the `[mood]` (or `[popularity]`) bonus. */
-export const moodLines = (round: Round, m: Mood) => {
+export const moodLines = (
+  round: Round,
+  m: Mood,
+): Effect.Effect<ReadonlyArray<Evidence>, SqliteError> =>
+  Effect.suspend(() => {
+    const ofRound = moodsRead.get(round) ?? new Map()
+    moodsRead.set(round, ofRound)
+    const read = ofRound.get(m)
+    if (read !== undefined) return Effect.succeed(read)
+    return Effect.tap(readMoodLines(round, m), (lines) =>
+      Effect.sync(() => ofRound.set(m, lines)),
+    )
+  })
+
+/** The lines of each Clima already read in a round: the signal and
+ * `moodSupport` ask for the same ones (#4543). */
+const moodsRead = new WeakMap<Round, Map<Mood, ReadonlyArray<Evidence>>>()
+
+const readMoodLines = (round: Round, m: Mood) => {
   const { popularity } = m
   return popularity === null
     ? strongest(

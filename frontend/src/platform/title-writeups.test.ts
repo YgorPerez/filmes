@@ -4,6 +4,7 @@
 
 import { randomBytes } from 'node:crypto'
 import {
+  avatarSet,
   block,
   childBirthYearSet,
   personSeen,
@@ -159,6 +160,23 @@ test('who is blocked reads none of the other’s, on the page nor on demand', as
       person.name !== 'Alda',
       person.name,
     ])
+})
+
+test('her Avatar comes on her own Resenha, to her alone', async () => {
+  const { engine, people } = await written(useFixture())
+  const [alda, caio] = people
+  const set = await engine.run(
+    avatarSet({ person: alda!.owner, avatar: 'fox' }),
+    alda!,
+  )
+  expect(set.exitCode).toBe(0)
+  const avatars = async (viewer: string | null) =>
+    (await appTitleWriteups(FREE, viewer))!.items.flatMap(({ person }) =>
+      person.avatar ? [[person.name, person.avatar]] : [],
+    )
+  expect(await avatars(alda!.owner)).toEqual([['Alda', 'fox']])
+  expect(await avatars(caio!.owner)).toEqual([])
+  expect(await avatars(null)).toEqual([])
 })
 
 test("a child's profile reads those of what her age allows, on the phone and the TV, and no other", async () => {

@@ -1,4 +1,5 @@
 import type {
+  Playback,
   RememberedRemote,
   RemoteKey,
   TitleAnswer,
@@ -51,8 +52,13 @@ export type Action =
   | { do: 'start'; title: TvTitle; person: string }
   | { do: 'play' | 'pause' | 'next' | 'cancel' | 'close' | 'submit' }
   | { do: 'seek'; position: number }
-  /** Another of the `audio` the player reports. */
+  /** One of the choices the player reports. */
+  | { do: 'quality'; value: number }
+  | { do: 'source'; value: number }
   | { do: 'audio'; value: number }
+  | { do: 'subtitleScale' | 'subtitleDelay'; value: number }
+  | { do: 'subtitleReset' }
+  | { do: 'subtitles'; value: number }
   /** One of the `choices` it reports. */
   | { do: 'choose'; value: string }
   | { do: 'key'; key: RemoteKey }
@@ -76,6 +82,17 @@ export type PlayerReport =
       audio?: number[]
       audioNames?: string[]
       selectedAudio?: number
+      qualities?: number[]
+      quality?: number
+      sources?: number[]
+      sourceNames?: string[]
+      source?: number
+      subtitles?: number[]
+      subtitleNames?: string[]
+      selectedSubtitles?: number
+      subtitleSettings?: Playback['subtitleSettings']
+      pick?: string
+      waiting?: boolean
     }
 
 type Sent = {
@@ -103,7 +120,11 @@ const titleOf = ({ film, position, ...m }: TvTitle): TvTitle => {
 const nothing: Step = { say: [] }
 const act = (action: Action): Step => ({ say: [], act: action })
 
-export function receiver(household: string, now: () => number = Date.now) {
+export function receiver(
+  household: string,
+  now: () => number = Date.now,
+  previousGeneration = 0,
+) {
   let state: ReceiverState = { open: false, remotes: [] }
   /** When the code on the screen stops working. */
   let until = 0
@@ -113,8 +134,9 @@ export function receiver(household: string, now: () => number = Date.now) {
   let offer: Offer | undefined
   /** The buttons it shows with no picture; none once it plays. */
   let choices: string[] = []
-  let generation = 0
+  let generation = previousGeneration
   let sample = 0
+  let lastObsolete = 0
   /** When it said each report that a command may still answer. The first one
    * spends them all. A report that crosses a command leaves it good (#4138). */
   const reports = new Map<number, number>()
@@ -164,7 +186,13 @@ export function receiver(household: string, now: () => number = Date.now) {
       ? act({ do: 'leave' })
       : act({ do: 'look', person: sent.person })
   }
-  function spend({ generation: of, sample: seen }: TvCommand) {
+  function spend(frame: TvCommand) {
+    const { generation: of, sample: seen } = frame
+    if (
+      seen <= lastObsolete &&
+      ('value' in frame || frame.type === 'subtitleReset')
+    )
+      return false
     const at = reports.get(seen)
     const fresh = at !== undefined && of === generation && now() - at < FRESH_MS
     if (fresh) reports.clear()
@@ -176,12 +204,18 @@ export function receiver(household: string, now: () => number = Date.now) {
       case 'play':
       case 'pause':
       case 'next':
+      case 'subtitleReset':
       case 'cancel':
         return act({ do: frame.type })
       case 'seek':
         return act({ do: 'seek', position: frame.position })
+      case 'quality':
+      case 'source':
       case 'audio':
-        return act({ do: 'audio', value: frame.value })
+      case 'subtitleScale':
+      case 'subtitleDelay':
+      case 'subtitles':
+        return act({ do: frame.type, value: frame.value })
       case 'replace':
         return take({
           title: titleOf(frame),
@@ -322,6 +356,10 @@ export function receiver(household: string, now: () => number = Date.now) {
       choices = []
       reports.clear()
       return { say: [viewing(), here()] }
+    },
+    /** A number from the previous file may mean a different track now. */
+    invalidateChoices(this: void) {
+      lastObsolete = sample
     },
     report(player: PlayerReport): TvFrame[] {
       if (!playing) return []

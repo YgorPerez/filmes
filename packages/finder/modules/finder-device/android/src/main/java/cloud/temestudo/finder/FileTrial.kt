@@ -50,7 +50,7 @@ internal class FileTrial(
     private val player: ExoPlayer = ExoPlayer.Builder(context) { _, _, _, _, _ ->
         arrayOf<Renderer>(Waiting(C.TRACK_TYPE_VIDEO, pictures(context)), Waiting(C.TRACK_TYPE_AUDIO))
     }.setLoadControl(DefaultLoadControl.Builder()
-        .setBufferDurationsMs(HELD_MS, HELD_MS, READY_MS, READY_MS)
+        .setBufferDurationsMs(HELD_MS, HELD_MS, SWITCH_BUFFER_MS, SWITCH_BUFFER_MS)
         // The film in play holds most of the memory.
         .setTargetBufferBytes(HELD_BYTES).setPrioritizeTimeOverSizeThresholds(false).build())
         .setMediaSourceFactory((if (file != null) DefaultMediaSourceFactory(file) else DefaultMediaSourceFactory(context))
@@ -62,10 +62,13 @@ internal class FileTrial(
     /** It opened no further in its time. */
     class Stuck : Exception()
 
+    /** The file opens, but cannot take over at the current position. */
+    class CannotResume : Exception()
+
     /** The file is ready, for a player that starts at [at], or with none where the film was last. */
     class Ready(val tracks: Tracks, val at: Long?)
 
-    private var sentAt = SystemClock.elapsedRealtime()
+    private var sentAt = 0L
     /** What the last read took. */
     private var tookMs = 0L
     /** Where the player waits, once it was sent: exactly there, or with [toWhole] at the first whole picture after it. */
@@ -80,18 +83,20 @@ internal class FileTrial(
         player.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
                 if (state != Player.STATE_READY || over) return
+                // READY can mean the start of an unindexed stream. Even hurry() must not
+                // hand that file to the player and replace the saved position with zero.
+                if (!player.isCurrentMediaItemSeekable || player.duration <= 0)
+                    return end(Result.failure(CannotResume()))
                 val first = !waiting
                 opened = true
-                if (first) tookMs = SystemClock.elapsedRealtime() - sentAt
+                if (first && toWhole) tookMs = SystemClock.elapsedRealtime() - sentAt
                 waiting = true
                 join(first)
             }
             override fun onTracksChanged(tracks: Tracks) {
                 noPicture(tracks)?.let { return end(Result.failure(it)) }
-                // What was read to know the tracks says how long the next read takes.
                 val place = film()
                 if (tracks.groups.isNotEmpty() && aims == 0 && place?.moving == true && player.isCurrentMediaItemSeekable) {
-                    tookMs = SystemClock.elapsedRealtime() - sentAt
                     ahead(place)
                 }
             }
@@ -112,8 +117,9 @@ internal class FileTrial(
 
     /** Waits at the first whole picture the film gets to once the file has read it. */
     private fun ahead(place: FilmPlace) {
-        // The first read said nothing of how long the hold takes.
-        val lead = (tookMs + LEAD_MS * (aims + 1).coerceAtLeast(2)).coerceAtMost(MOST_LEAD_MS)
+        // The film already advanced while the tracks opened. Adding that time again can skip a
+        // whole keyframe interval. Only lead by a measured seek after the film outruns it (#4549).
+        val lead = if (aims == 0) 0L else (tookMs + NEAR_MS).coerceAtMost(MOST_LEAD_MS)
         aims++
         send(place.at + (lead * place.speed).toLong(), whole = true)
     }
@@ -132,7 +138,6 @@ internal class FileTrial(
     private fun join(first: Boolean = false) {
         if (over || !waiting) return
         val place = film() ?: return finish(null)
-        if (!player.isCurrentMediaItemSeekable) return finish(null)
         if (!place.moving) return if (!toWhole && aim == place.at) finish(aim) else send(place.at, whole = false)
         // No whole picture is near: it was sent to where the film is, and goes from there.
         if (!toWhole) return finish(null)
@@ -192,14 +197,7 @@ internal class FileTrial(
 
     private companion object {
         const val HELD_MS = 8_000
-        /**
-         * What it holds before it is ready. The player that takes over opens the host again, and plays this meanwhile: with
-         * a second alone its first picture stood still until the host answered (#3916).
-         */
-        const val READY_MS = 4_000
         const val HELD_BYTES = 16 * 1024 * 1024
-        /** What a read may take beyond the first, before the film gets to where it goes. */
-        const val LEAD_MS = 1_000L
         const val MOST_LEAD_MS = 8_000L
         const val AIMS = 3
         /** The film goes on this long for a whole picture; a file with one further away is decoded up to its place. */

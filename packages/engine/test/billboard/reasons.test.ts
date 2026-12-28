@@ -17,8 +17,11 @@ const NINA = ['Q9382501', 'Nina Sol'] as const
 const NINAS = 'tt9000104'
 const RATED = ['tt9000101', 'tt9000102', 'tt9000103']
 
-const night = async (fixture: Fixture) => {
-  const vars = await linkedFilms(fixture, 'elenco', NINA, [NINAS, ...RATED])
+const night = async (
+  fixture: Fixture,
+  predicate: 'elenco' | 'serie' = 'elenco',
+) => {
+  const vars = await linkedFilms(fixture, predicate, NINA, [NINAS, ...RATED])
   const { session } = await fixture.ok(
     recommendSession({ attendees: ['bruno', 'iara'], count: 30 }),
     vars,
@@ -74,6 +77,60 @@ test('for one Presente alone, nothing in the films comes from another’s Notas'
     expect(film.lines.flatMap((line) => line.people)).not.toContain('bruno')
   }
   expect(JSON.stringify(model.films)).not.toMatch(/média 9,0|[Dd]eu 10 /u)
+})
+
+const picturesOf = (model: Billboard) =>
+  filmOf(model).reasons?.map(({ person, reasons }) => [
+    person,
+    reasons.map(({ picture }) => {
+      if (picture === null || picture.kind === 'people') return picture
+      const titles = picture.titles.map(({ id }) => id)
+      return picture.kind === 'person' ? [picture.person, ...titles] : titles
+    }),
+  ])
+
+test('a reason through a person has her, and what each Presente rated her in (#4527)', async () => {
+  const { seenBy } = await night(useFixture(), 'elenco')
+
+  expect(picturesOf(await seenBy('bruno'))).toEqual([
+    ['bruno', [[NINA[0], ...RATED]]],
+    ['iara', [[NINA[0], 'tt9000101']]],
+  ])
+})
+
+test('the titles of a Presente are the ones she rated, and nobody else’s go to one alone (#4527)', async () => {
+  const { seenBy } = await night(useFixture(), 'serie')
+
+  expect(picturesOf(await seenBy('bruno'))).toEqual([
+    ['bruno', [RATED]],
+    ['iara', [['tt9000101']]],
+  ])
+
+  const alone = await seenBy('iara', ['iara'])
+  expect(picturesOf(alone)).toEqual([['iara', [['tt9000101']]]])
+  expect(JSON.stringify(alone.films)).not.toMatch(/tt9000102|tt9000103/u)
+})
+
+test('a Session from before the pictures opens with the same reasons (#4527)', async () => {
+  const fixture = useFixture()
+  const { id, seenBy } = await night(fixture, 'serie')
+  const now = await seenBy('bruno')
+  await fixture.ok(
+    Effect.gen(function* () {
+      const { frontmatter, body } = yield* readSession(id)
+      const before = body.replace(/ · (?:Retrato|Pôsteres): .*$/gmu, '')
+      expect(before).not.toBe(body)
+      yield* writeSession(id, frontmatter, before)
+    }),
+  )
+
+  const model = await seenBy('bruno')
+
+  expect(textsOf(model)).toEqual(textsOf(now))
+  expect(picturesOf(model)).toEqual([
+    ['bruno', [null]],
+    ['iara', [null]],
+  ])
 })
 
 test('the section’s title says the reason under it', async () => {

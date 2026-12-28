@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Modal, ScrollView, Text, View } from 'react-native'
+import { ScrollView, Text, View } from 'react-native'
+import { Modal } from './page-modal'
 import { Choice, label } from './access'
 import { announce, announceTrouble } from './announce'
 import type { CardMarks } from './card-marks'

@@ -24,6 +24,7 @@
 // `node --test`) and `kotlin` (Gradle). It imports only Node's own modules,
 // so the nightly can take it from `master` into an older branch.
 import { spawn, spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import {
   appendFileSync,
   existsSync,
@@ -192,12 +193,38 @@ export function junitCases(xml: string) {
     return {
       name: attribute('name'),
       classname: attribute('classname'),
+      seconds: attribute('time') ? Number(attribute('time')) : null,
       file: attribute('file'),
       failed: /<(?:failure|error)\b/.test(body),
       skipped: /<skipped\b/.test(body),
       error: unescapeXml(failure.exec(body)?.[1] ?? ''),
     }
   })
+}
+
+/** Fork completion order and timings vary. Keep duplicate cases in both comparisons. */
+export function kotlinReport(cases: ReturnType<typeof junitCases>) {
+  const tests = cases
+    .map(({ classname, name, failed, skipped, seconds }) => ({
+      classname,
+      name,
+      result: failed ? 'failed' : skipped ? 'skipped' : 'passed',
+      seconds,
+    }))
+    .sort((a, b) => {
+      for (const key of ['classname', 'name', 'result'] as const) {
+        if (a[key] < b[key]) return -1
+        if (a[key] > b[key]) return 1
+      }
+      return 0
+    })
+  const hash = (rows: string[][]) =>
+    createHash('sha256').update(JSON.stringify(rows)).digest('hex')
+  return {
+    identitiesHash: hash(tests.map((t) => [t.classname, t.name])),
+    resultsHash: hash(tests.map((t) => [t.classname, t.name, t.result])),
+    tests,
+  }
 }
 
 /** What to do about each failure, from how it ran alone and on the base. */
@@ -539,6 +566,8 @@ function kotlin({ root }: Options): Suite {
   return {
     async first() {
       clean(root)
+      const timing = process.env.KOTLIN_TIMING_FILE
+      const start = performance.now()
       const prebuilt = await run(
         'pnpm',
         ['run', 'prebuild'],
@@ -546,13 +575,36 @@ function kotlin({ root }: Options): Suite {
       )
       if (prebuilt.code !== 0)
         return { code: prebuilt.code, failures: [], broken: true }
+      const gradleStart = performance.now()
       const { code } = await gradle(
         root,
+        ...(timing ? ['--profile'] : []),
         '--init-script',
         join(root, FINDER, 'kotlin-forks.gradle'),
         ...KOTLIN_TESTS,
       )
+      const end = performance.now()
       const ran = cases(root)
+      // A retry deletes the XML and runs only the failed case.
+      if (timing) {
+        const report = kotlinReport(ran)
+        writeFileSync(
+          timing,
+          JSON.stringify(
+            {
+              prebuildMs: Math.round(gradleStart - start),
+              gradleMs: Math.round(end - gradleStart),
+              exitCode: code,
+              ...report,
+            },
+            null,
+            2,
+          ),
+        )
+        console.log(
+          `Kotlin identities: ${report.identitiesHash}, results: ${report.resultsHash}`,
+        )
+      }
       console.log(`${ran.length} Kotlin tests ran.`)
       return {
         code,

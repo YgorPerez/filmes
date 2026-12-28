@@ -692,6 +692,7 @@ export function Results({ gallery, search, go, more, page }: ResultsProps) {
 }
 
 type CatalogFiltersProps = {
+  cinemas?: boolean
   children?: ReactNode
   rating?: {
     person: string
@@ -719,6 +720,7 @@ export function CatalogFilters({
   onSearch,
   arrivals,
   children,
+  cinemas = false,
 }: CatalogFiltersProps) {
   const apply = onSearch ?? (() => undefined)
   const field = useTitleSearch(search, (next) => apply(next, true))
@@ -748,6 +750,11 @@ export function CatalogFilters({
               rating ? <RateLink href={rating.explore} on /> : <GridRateLink />
             }
             row={catalogRow({
+              cinemaLink: cinemas && (
+                <ChipLink href="/cinemas" on={false}>
+                  Cinemas
+                </ChipLink>
+              ),
               search,
               onSearch,
               rating,
@@ -768,6 +775,7 @@ export function CatalogFilters({
 /** The chip row's parts (`EXPLORE_ROW`): with the Sagas shelf open, no
  * filter, and each kind leads back to the grid. */
 function catalogRow({
+  cinemaLink,
   search,
   onSearch,
   rating,
@@ -777,6 +785,7 @@ function catalogRow({
   band,
   openFacet,
 }: Pick<CatalogFiltersProps, 'search' | 'onSearch' | 'rating' | 'arrivals'> & {
+  cinemaLink: ReactNode
   options: GalleryView['options']
   marks: boolean
   band: ReactNode
@@ -792,6 +801,7 @@ function catalogRow({
     // A title search has no Destaques on the web, as before.
     highlights: !search.q && (
       <HighlightChips lists={!rating} arrivals={arrivals}>
+        {cinemaLink}
         {lead && (
           <ChipLink href={lead.href} on={lead.current} go={lead.go}>
             {lead.label}
@@ -823,6 +833,7 @@ function catalogRow({
 }
 
 type GalleryScreenProps = {
+  cinemas?: boolean
   sheet?: { film?: string; onOpen: (id: string) => void; onClose: () => void }
   /** Null when the engine cannot run here. */
   gallery: GalleryView | null
@@ -854,6 +865,7 @@ export function GalleryScreen({
   sessions,
   sendNominate,
   arrivals = false,
+  cinemas = false,
 }: GalleryScreenProps) {
   if (gallery === null) return <Unavailable />
   // The sheet's kind is the title's own: a page may hold both (#2713).
@@ -869,6 +881,7 @@ export function GalleryScreen({
       kind={kindOf}
     >
       <CatalogFilters
+        cinemas={cinemas}
         gallery={gallery}
         search={search}
         onSearch={onSearch}

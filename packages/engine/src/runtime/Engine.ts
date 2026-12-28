@@ -45,6 +45,7 @@ import { Tmdb } from '../sources/Tmdb.ts'
 import { Sqlite } from '../sqlite/Sqlite.ts'
 import { accessFor } from '../people/people.ts'
 import { BackgroundReads } from './BackgroundReads.ts'
+import { OpeningReport, type OpeningTimes } from './OpeningClock.ts'
 import { AccountAccess, Owner, ResultCache, Run } from './Run.ts'
 import {
   EngineError,
@@ -271,9 +272,15 @@ export interface RunOptions {
   /** Hears how long each named part of the call took (`timedPart`, #1085),
    * for the app's `Server-Timing`. */
   readonly onTiming?: (name: string, ms: number) => void
+  /** Hears how long each stage of opening a new Session took, or of preparing
+   * its Recomendação (#4541), however it ended, and never whose it was. */
+  readonly onOpening?: (times: OpeningTimes) => void
   /** Hears the error itself of a run that ends as `internal` (#2929), for
    * the app's Relatório de falha: the outcome has only its message. */
   readonly onInternal?: (error: unknown) => void
+  /** Whoever asked went away: the run stops where it is, and ends as
+   * `internal` that `onInternal` does not hear (#4542). */
+  readonly signal?: AbortSignal
 }
 
 export interface Engine {
@@ -330,6 +337,7 @@ export const makeEngine = (
             ),
             Effect.provideService(NameReader, runOptions.reader ?? null),
             Effect.provideService(Timing, runOptions.onTiming ?? null),
+            Effect.provideService(OpeningReport, runOptions.onOpening ?? null),
             Effect.provideService(AccountAccess, access),
             Effect.provideService(TraktAccess, options.trakt ?? null),
             Effect.provideService(LiveServices, services),
@@ -337,6 +345,7 @@ export const makeEngine = (
             Effect.provideService(HomeJobs, options.home ?? null),
           ),
         ),
+        { signal: runOptions.signal },
       )
       if (Exit.isSuccess(exit)) return { exitCode: 0, output: exit.value }
       const outcome = errorOutcome(exit.cause)

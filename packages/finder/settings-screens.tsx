@@ -43,8 +43,7 @@ const hint = 'text-body-m text-fg-2'
 export type MenuRow = YouRow | SettingsRow | 'remote' | 'connect'
 
 type MenuRows = {
-  /** What each row opens. A row with nothing to open is not drawn: Conta on
-   * a TV (#2102), Importar histórico on a phone. */
+  /** What each row opens. A row with nothing to open is not drawn: for example, Importar histórico on a phone. */
   rows: Partial<Record<MenuRow, () => void>>
   /** The row she came back from. */
   focus?: MenuRow

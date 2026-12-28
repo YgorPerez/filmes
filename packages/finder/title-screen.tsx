@@ -11,10 +11,10 @@ import {
   client,
   account,
   accountOf,
-  openWeb,
 } from './app-device'
 import { playOnTv, useTvOpen } from './app-remote'
-import { facetScreen, type ShelfScreen } from './app-screens'
+import { dismissCredit } from './back'
+import { facetScreen, nameScreen, type ShelfScreen } from './app-screens'
 import { sessionAccess } from './app-shelves'
 import { PLAYBACK_OFF, removeContinue, shelfPlay } from './app-viewing'
 import { phoneAction, type Episode, type Profile } from './client'
@@ -39,7 +39,7 @@ import type { TellForm } from './tell'
 import { TellButton, TellScreen } from './tell-session'
 import type { RareActions } from './title-actions'
 import { TitleHeader } from './title-header'
-import { filledFilm } from './title-page'
+import { filledFilm, type CreditVisit } from './title-page'
 import { TitleSections } from './title-sections'
 import { TvAction } from './tv-action'
 import { type Pages } from './use-app'
@@ -178,6 +178,12 @@ function Title({
       </Choice>
     ),
   ]
+  /** The title under the page of `credit`: the phone keeps it as she left it;
+   * the TV mounts it again. */
+  const leftBy = (credit: CreditVisit) =>
+    device.television ? { ...screen, film: { ...film, credit } } : screen
+  const openName = (credit: CreditVisit) =>
+    setScreen(nameScreen(leftBy(credit), credit))
   const wayBack = (
     <BackLink
       label={
@@ -196,7 +202,7 @@ function Title({
     <>
       <TitleSections
         title={film.title}
-        group={viewers.length > 1}
+        attendees={attendees}
         rare={rare}
         marks={app.marks}
         watched={film.kind === 'show' ? undefined : () => watched({})}
@@ -219,17 +225,14 @@ function Title({
             ? account
             : accountOf(chooser.person, app.verifiedPerson)
         }
-        reader={
-          device.television
-            ? { account: client.friends(chooser.person) }
-            : {
-                account: accountOf(chooser.person, app.verifiedPerson),
-                go: (route) =>
-                  setScreen({ kind: 'friends', back: screen, route }),
-              }
-        }
+        reader={{
+          account: device.television
+            ? client.friends(chooser.person)
+            : accountOf(chooser.person, app.verifiedPerson),
+          origin: device.origin,
+          go: (route) => setScreen({ kind: 'friends', back: screen, route }),
+        }}
         key={JSON.stringify([chooser.person, film.id, ...attendees])}
-        attendees={attendees}
         revision={viewingRevision}
         name={chooser.name}
         listen={pages.listen}
@@ -249,15 +252,17 @@ function Title({
             fromSession: undefined,
           })
         }
-        openFacet={
-          device.television
-            ? undefined
-            : (facet, name) => setScreen(facetScreen(screen, facet, { name }))
+        openName={openName}
+        returned={screen.film?.credit}
+        arrived={() => setScreen(dismissCredit(screen))}
+        openFacet={(facet, name, role) =>
+          setScreen(
+            facetScreen(leftBy({ id: facet.id, name, role }), facet, { name }),
+          )
         }
         askSimilar={() => askSimilar(screen, film)}
-        openWeb={openWeb}
         similarList={similarList}
-        explore={(filters, actor) => exploreFrom(screen, filters, actor)}
+        explore={(filters) => exploreFrom(screen, filters)}
       >
         {({
           page,
@@ -273,6 +278,7 @@ function Title({
           const wide = {
             ...filledFilm(film, page),
             backdrop: film.backdrop ?? page?.about.backdrop,
+            logo: film.logo ?? page?.about.logo,
           }
           const header = (play?: ReactNode) => (
             <>

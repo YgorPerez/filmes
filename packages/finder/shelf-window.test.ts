@@ -1,6 +1,12 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
-import { cardsKept, cardsNear, shelfNear } from './shelf-window.ts'
+import {
+  cardsKept,
+  cardsNear,
+  oneTowards,
+  SEEN,
+  shelfNear,
+} from './shelf-window.ts'
 
 // The TV's: 7 cards of 138 across.
 const tv = { view: 960, step: 138, count: 40 }
@@ -54,6 +60,40 @@ void test('the card the focus lands on is there, out of sight too', () => {
   const { from, to } = cardsNear({ ...tv, offset: 0, held: 25 })
   assert.ok(from === 0 && to > 25)
   assert.ok(cardsNear({ ...tv, offset: 138 * 20, held: 3 }).from <= 3)
+})
+
+void test('a shelf gets its cards one by one, and loses them so (#4277)', () => {
+  const steps = (was: { from: number; to: number }, goal: typeof was) => {
+    const seen = []
+    for (let next = oneTowards(was, goal); next !== was;) {
+      seen.push(next.from + '-' + next.to)
+      was = next
+      next = oneTowards(was, goal)
+    }
+    return seen
+  }
+  assert.deepEqual(steps({ from: 2, to: 4 }, { from: 0, to: 6 }), [
+    '2-5',
+    '2-6',
+    '1-6',
+    '0-6',
+  ])
+  assert.deepEqual(steps({ from: 0, to: 6 }, { from: 2, to: 4 }), [
+    '0-5',
+    '0-4',
+    '1-4',
+    '2-4',
+  ])
+  assert.deepEqual(steps({ from: 0, to: 6 }, { from: 0, to: 6 }), [])
+})
+
+void test('a shelf she is not on has only the cards she sees (#4277)', () => {
+  assert.deepEqual(cardsNear({ ...tv, offset: 0 }, undefined, SEEN), {
+    from: 0,
+    to: 7,
+  })
+  const whole = { from: 0, to: 20 }
+  assert.equal(cardsKept(whole, tv, SEEN), whole)
 })
 
 void test('a shelf has its cards from one screen away until two', () => {

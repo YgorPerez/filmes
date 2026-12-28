@@ -8,6 +8,7 @@ import {
   warmGallery,
   warmHomes,
   nameWatchedShows,
+  refreshFollowedShows,
   warmHomesDaily,
   warmOtherHomes,
   warmSeedGrids,
@@ -249,15 +250,21 @@ export async function warmOnStart(
 
 const DAY_MS = 86_400_000
 
-/** The names of the episodes of the shows someone watches (#3790), now and
- * each day: a rebuild leaves them out, and TMDB gives new ones. */
-async function nameEpisodesDaily(log: (line: string) => void) {
+/** The dates of the shows someone follows (#3961), then the names of the
+ * episodes of the ones she watches (#3790), now and each day: a rebuild
+ * leaves the names out, and TMDB gives new ones. */
+async function readShowsDaily(log: (line: string) => void) {
+  await warmStep(
+    () => appEngine().run(refreshFollowedShows),
+    (shows) => `the dates of ${shows} shows`,
+    log,
+  )
   await warmStep(
     () => appEngine().run(nameWatchedShows),
     (shows) => `the episode names of ${shows} shows`,
     log,
   )
-  setTimeout(() => void nameEpisodesDaily(log), DAY_MS).unref()
+  setTimeout(() => void readShowsDaily(log), DAY_MS).unref()
 }
 
 const HOUR_MS = 3_600_000
@@ -307,7 +314,7 @@ async function joinImportedDaily(log: (line: string) => void) {
  * then each day's, before anyone is up. It never ends. */
 async function warmWhileServing(log: (line: string) => void) {
   // Beside the homes: it waits for TMDB, not for the processor.
-  void nameEpisodesDaily(log)
+  void readShowsDaily(log)
   void updateSkipsWeekly()
   void updateAnimeDaily(log)
   void joinImportedDaily(log)

@@ -22,6 +22,8 @@ import kotlin.concurrent.withLock
 
 /** The film held ahead of her on Wi-Fi or a cable, in memory and on the disk together (#3722). */
 private const val AHEAD_US = 120_000_000L
+/** What is enough while another file gets ready beside it (#4616): it had to share the network with the two minutes. */
+private const val YIELDING_US = 20_000_000L
 /** What is held on mobile data: Media3's own. */
 private const val MOBILE_US = DefaultLoadControl.DEFAULT_MAX_BUFFER_MS * 1000L
 
@@ -35,27 +37,44 @@ private fun memoryAhead(context: Context): Int {
     return minOf(third, DefaultLoadControl.DEFAULT_MUXED_BUFFER_SIZE)
 }
 
+/** Both the trial and its replacement need a lead. The latter may open another connection (#4549). */
+internal const val SWITCH_BUFFER_MS = 4_000
+
 /** On Wi-Fi two minutes, within [memoryAhead]; what does not fit there, [disk] holds. The connection may change
  * while the film plays, and the amount goes with it. */
 internal class VideoAhead(context: Context, private val disk: FilmAhead? = null,
-                          private val memory: Int = memoryAhead(context)) : DefaultLoadControl(
+                          private val memory: Int = memoryAhead(context),
+                          private var switching: Boolean = false,
+                          private val yields: () -> Boolean = { false }) : DefaultLoadControl(
     DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE), (AHEAD_US / 1000).toInt(), (AHEAD_US / 1000).toInt(),
     DEFAULT_BUFFER_FOR_PLAYBACK_MS, DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS, memory,
     DEFAULT_PRIORITIZE_TIME_OVER_SIZE_THRESHOLDS, DEFAULT_BACK_BUFFER_DURATION_MS, DEFAULT_RETAIN_BACK_BUFFER_FROM_KEYFRAME) {
     private val period = Timeline.Period()
     private val connection = WifiCheck(context)
 
+    private fun room(wifi: Boolean) = memory - (if (wifi && disk != null) FilmAhead.MEMORY else 0)
+
+    override fun shouldStartPlayback(parameters: LoadControl.Parameters): Boolean {
+        if (!super.shouldStartPlayback(parameters)) return false
+        if (!switching) return true
+        // Never wait for more than shouldContinueLoading can hold. Later seeks use Media3's usual lead.
+        if (parameters.bufferedDurationUs < SWITCH_BUFFER_MS * 1000L * parameters.playbackSpeed &&
+            allocator.totalBytesAllocated < room(connection.now())) return false
+        switching = false
+        return true
+    }
+
     override fun shouldContinueLoading(parameters: LoadControl.Parameters): Boolean {
         val wifi = connection.now()
         val held = parameters.bufferedDurationUs
+        val ahead = if (yields()) YIELDING_US else AHEAD_US
         // What the disk's reader keeps in memory counts too.
-        val room = memory - (if (wifi && disk != null) FilmAhead.MEMORY else 0)
-        val more = super.shouldContinueLoading(parameters) && held < (if (wifi) AHEAD_US else MOBILE_US) &&
-            allocator.totalBytesAllocated < room
+        val more = super.shouldContinueLoading(parameters) && held < (if (wifi) ahead else minOf(ahead, MOBILE_US)) &&
+            allocator.totalBytesAllocated < room(wifi)
         if (disk != null) {
             val index = parameters.timeline.getIndexOfPeriod(parameters.mediaPeriodId.periodUid)
             val film = if (index < 0) 0 else parameters.timeline.getPeriod(index, period).durationUs
-            disk.hold(!more, if (wifi && film > 0) (AHEAD_US - held).coerceAtLeast(0).toDouble() / film else 0.0)
+            disk.hold(!more, if (wifi && film > 0) (ahead - held).coerceAtLeast(0).toDouble() / film else 0.0)
         }
         return more
     }

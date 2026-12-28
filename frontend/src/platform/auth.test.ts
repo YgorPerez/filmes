@@ -35,7 +35,9 @@ import {
   type ClaimByLink,
   type Engine,
   personStats,
+  prepareSession,
   readPeople,
+  recommendSession,
   TERMS,
 } from '@filmes/engine'
 import {
@@ -2082,6 +2084,28 @@ describe('attempt-limit', () => {
       } finally {
         await base.dispose()
       }
+    })
+
+    it('logs the stages of a new Session and of its preparation, without whose it is', async () => {
+      const fixture = useFixture()
+      const base = makeEngine(fixture.vars)
+      const lines: string[] = []
+      const engine = timedEngine(base, {
+        now: () => 0,
+        write: (line) => lines.push(line),
+      })
+      const request = { attendees: ['bruno', 'iara'], request: 'algo leve' }
+      try {
+        await engine.run(prepareSession(request), { owner: 'bruno' })
+        await engine.run(recommendSession(request), { owner: 'bruno' })
+        await engine.run(readPeople)
+      } finally {
+        await base.dispose()
+      }
+      expect(lines.map((line) => line.replace(/\d+ms/g, 'Nms'))).toEqual([
+        'engine: prepare computed ok Nms: request Nms, sharing Nms, candidates Nms, signals Nms, order Nms, wording Nms, rest Nms; 0 source asks',
+        'engine: open reused ok Nms: request Nms, trakt Nms, sharing Nms, writing Nms, rest Nms; 0 source asks',
+      ])
     })
   })
 

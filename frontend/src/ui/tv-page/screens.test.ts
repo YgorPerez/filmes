@@ -170,7 +170,18 @@ class FakeVideo extends EventTarget {
   paused = true
   error = null
   videoWidth = 1920
+  webkitAudioDecodedByteCount: number | undefined = undefined
+  /** What was played: a jump starts another range. */
+  ranges: [number, number][] = []
+  get played() {
+    return {
+      length: this.ranges.length,
+      start: (at: number) => this.ranges[at]![0],
+      end: (at: number) => this.ranges[at]![1],
+    }
+  }
   load = () => undefined
+  pause = () => void (this.paused = true)
   play = vi.fn<() => Promise<void>>()
   getAttribute = () => this.src
   removeAttribute = () => void (this.src = '')
@@ -238,6 +249,36 @@ test('a file that never opens, or stops loading, is given up', async () => {
   expect(heard).toContainEqual({ failed: 'media_stalled' })
 })
 
+test('a file with no sound says so once, in a browser that counts it', async () => {
+  const { video, player, heard, says } = browserPlayer()
+  const plays = async (bytes: number | undefined, seconds: number) => {
+    video.ranges = []
+    const opened = player.open('https://files.example/a.mkv', 0)
+    says('canplay')
+    await opened
+    video.paused = false
+    video.webkitAudioDecodedByteCount = bytes
+    for (let at = 0; at <= seconds; at += 0.5) {
+      video.ranges = [[0, at]]
+      says('timeupdate')
+    }
+  }
+  // It may say zero of every file: nothing is known of it yet.
+  await plays(0, 5)
+  await plays(undefined, 5)
+  expect(heard).toEqual([])
+  await plays(4096, 5)
+  await plays(0, 2)
+  expect(heard).toEqual([])
+  await plays(0, 5)
+  expect(heard).toEqual([{ failed: 'media_silent' }])
+  // A jump is not time played.
+  await plays(0, 0.5)
+  video.ranges.push([600, 600])
+  says('timeupdate')
+  expect(heard).toEqual([{ failed: 'media_silent' }])
+})
+
 test('only a refusal to start with sound asks for a key', async () => {
   vi.spyOn(console, 'warn').mockReturnValue(undefined)
   const { video, player } = browserPlayer()
@@ -246,7 +287,10 @@ test('only a refusal to start with sound asks for a key', async () => {
   start.mockRejectedValue(new DOMException('', 'NotAllowedError'))
   expect(await player.play()).toBe(false)
   start.mockRejectedValue(new DOMException('', 'AbortError'))
-  expect(await player.play()).toBe(true)
+  expect(await player.play()).toBe('media_error')
+  const paused = player.play()
+  player.pause()
+  expect(await paused).toBe(true)
 })
 
 test('what the site says of a PIN, and of no connection', async () => {
@@ -288,7 +332,7 @@ const tastes = {
 }
 /** What the line of a subtitle takes from a profile. */
 function dressed(more: Partial<Parameters<typeof dressLine>[1]>) {
-  document.body.innerHTML = '<div><span></span></div>'
+  document.body.innerHTML = '<div class="cues"><div><span></span></div></div>'
   const line = document.querySelector('span')!
   dressLine(line, { ...tastes, ...more })
   const read = (name: string) => line.style.getPropertyValue(name)
@@ -298,7 +342,7 @@ function dressed(more: Partial<Parameters<typeof dressLine>[1]>) {
     line: read('--cue-line'),
     back: read('--cue-back'),
     size: line.style.fontSize,
-    bottom: line.parentElement!.style.bottom,
+    bottom: line.closest<HTMLElement>('.cues')!.style.bottom,
   }
 }
 

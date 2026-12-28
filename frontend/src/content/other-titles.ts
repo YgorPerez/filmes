@@ -1,8 +1,8 @@
 import { createServerFn } from '@tanstack/react-start'
 import { pathSlug, profileMiddleware } from './owner'
 
-/** The names a title has in other countries (#3815), read when the section
- * opens: for whoever may open its page, logged in or not. A read that failed
+/** The names a title has in other countries (#3815), read when its section
+ * comes near the screen: for whoever may open its page, logged in or not. A read that failed
  * throws, so the section says so and asks again. */
 export const readOtherTitles = createServerFn({ method: 'GET' })
   .middleware([profileMiddleware])

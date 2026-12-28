@@ -7,6 +7,7 @@ import {
   homeMemory,
   pageOwner,
   profileVisit,
+  profileReturn,
   sameView,
   withProfile,
 } from './tab-pages.ts'
@@ -214,4 +215,34 @@ void test('Explorar is dropped on another profile, Casa or Conta (#3416)', () =>
     memory.see(other, { kind: 'friends' })
     assert.equal(memory.last(ana, left), undefined)
   }
+})
+
+void test('Conta keeps focus on cancel and save, even when the profiles need another read (#4313)', () => {
+  for (const pin of [true, false]) {
+    const { home, page, visit } = editing({ pin, teo: false })
+    const menu = {
+      kind: 'menu',
+      settings: true,
+      focus: 'account',
+      home,
+    } as const
+    const canceled = profileReturn(menu, 'profile', visit)
+    assert.equal(canceled.focus, 'account')
+    assert.deepEqual(canceled.kept, pin ? home : undefined)
+    visit.answered({ ...page, name: 'Bia' })
+    const saved = profileReturn(menu, 'profile', visit)
+    assert.equal(saved.focus, 'account')
+    assert.equal(saved.kept?.profiles[0]?.name, pin ? 'Bia' : undefined)
+  }
+})
+
+void test('the profile back link names the page that opened the editor (#3992)', () => {
+  const { home } = editing({ pin: false, teo: false })
+  const menu = { kind: 'menu', home } as const
+  const account = { ...menu, settings: true, focus: 'account' } as const
+  assert.equal(profileReturn(account, 'profile').label, 'Ajustes')
+  const direct = { ...menu, focus: 'profile' } as const
+  assert.equal(profileReturn(direct, 'profile').label, 'Você')
+  assert.equal(profileReturn(menu, 'playback').label, 'Ajustes')
+  assert.equal(profileReturn(undefined, 'profile').label, 'Você')
 })

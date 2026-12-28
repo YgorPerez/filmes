@@ -6,12 +6,19 @@ import { MANY_VIDEOS } from '../../../../packages/finder/story-other-videos'
 import { partsOver } from '../../../../packages/finder/story-parts'
 import { MANY_RELEASES } from '../../../../packages/finder/story-releases'
 import { releasesQuery } from '../film-releases-query'
+import { OUTSIDE } from '../outside-reviews.fixture'
+import { outsideReviewsQuery } from '../outside-reviews-query'
 import { otherTitlesQuery } from '../other-titles-query'
 import { otherVideosQuery } from '../other-videos-query'
 import { galleryQuery } from '../gallery-pages'
 import type { GallerySearch } from '#/content/gallery-search'
 import { showPartsQuery } from '../show-parts-query'
+import { NEWS } from '../title-news.fixture'
+import { newsQuery } from '../title-news-query'
 import { similarQuery, similarThemesQuery } from '../similar-titles'
+// The tab loads its list when it opens. Here it comes with the story, whose
+// waits are for the screen and not for the server that sends the file.
+import '../similar-list'
 import type { TitleCard } from '@filmes/finder/title-card'
 import { SAMPLE_CARDS } from './title-samples.fixture'
 
@@ -143,6 +150,16 @@ export const withReleases = (film: string) =>
     return <Story />
   }
 
+/** A decorator: the reviews of `film` from Trakt are read already (#3833). */
+export const withOutsideReviews = (film: string) =>
+  function OutsideReviews(Story: () => ReactNode) {
+    const client = useQueryClient()
+    useState(() =>
+      client.setQueryData(outsideReviewsQuery(film).queryKey, OUTSIDE),
+    )
+    return <Story />
+  }
+
 /** A decorator: the names of `film` in other countries are read already
  * (#3815). */
 export const withOtherTitles = (film: string) =>
@@ -151,5 +168,13 @@ export const withOtherTitles = (film: string) =>
     useState(() =>
       client.setQueryData(otherTitlesQuery(film).queryKey, [...MANY_TITLES]),
     )
+    return <Story />
+  }
+
+/** A decorator: the Notícias of `film` are read already (#4537). */
+export const withNews = (film: string) =>
+  function News(Story: () => ReactNode) {
+    const client = useQueryClient()
+    useState(() => client.setQueryData(newsQuery(film).queryKey, NEWS))
     return <Story />
   }

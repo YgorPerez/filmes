@@ -9,7 +9,7 @@
 // - builds `virtual:third-party-notices`, the data of `/creditos/bibliotecas`,
 //   from `ON_DEMAND` and the license files the installed packages ship
 //   (and the source maps of prebuilt bundles, for what they bundle), with what
-//   was ported from a project that is no package here (`PORTED`);
+//   was copied or ported from a project that is no package here (`COPIED`);
 // - checks the client chunks after the build: every third-party package a
 //   chunk loads on demand has an entry here, and the optional media stay out
 //   of the entry, the route chunks and every chunk those import;
@@ -249,8 +249,8 @@ export const XML_READER = {
 
 const ON_DEMAND = { ...OPTIONAL_MEDIA, ...XML_READER }
 
-/** Code of others in the player's own files, not from a package. */
-const PORTED: readonly Notice[] = [
+/** Work of others in our own files, not from a package. */
+const COPIED: readonly Notice[] = [
   {
     name: 'dovi_tool',
     license: 'MIT',
@@ -261,6 +261,21 @@ const PORTED: readonly Notice[] = [
       {
         title: 'LICENSE',
         text: read(join(VENDORED, 'dovi_tool-LICENSE.txt')),
+      },
+    ],
+    includes: [],
+  },
+  {
+    name: 'country-flag-icons',
+    // The version `public/flags/` was copied from.
+    version: '1.6.20',
+    license: 'MIT',
+    source: 'https://gitlab.com/catamphetamine/country-flag-icons',
+    use: 'As bandeiras dos países, no site e no app. Os desenhos vêm dela, sem mudança.',
+    texts: [
+      {
+        title: 'LICENSE',
+        text: read(join(VENDORED, 'country-flag-icons-LICENSE.txt')),
       },
     ],
     includes: [],
@@ -592,7 +607,7 @@ export function thirdPartyNotices(): Plugin {
     resolveId: (id) => (id === MODULE ? `\0${MODULE}` : undefined),
     load(id) {
       if (id !== `\0${MODULE}`) return undefined
-      return `export const NOTICES = ${JSON.stringify([...readNotices(), ...PORTED])}`
+      return `export const NOTICES = ${JSON.stringify([...readNotices(), ...COPIED])}`
     },
     generateBundle(_, bundle) {
       const chunks = Object.values(bundle).filter(

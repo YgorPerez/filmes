@@ -49,6 +49,16 @@ class FocusOutlineTest {
         }
     }
 
+    /** A video over the whole TV hears OK, and there is nothing else to press (#4521). */
+    @Test fun whatFillsTheWholeWindowHasNoRing() {
+        val whole = Button(activity).apply { isFocusableInTouchMode = true }
+        page.addView(whole, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT))
+        FocusOutline(activity).follow(page)
+        assertTrue(whole.requestFocus())
+        page.frame()
+        assertFalse(whole.ringed)
+    }
+
     @Test fun aSheetInItsOwnWindowTakesTheRing() {
         val card = item(page)
         FocusOutline(activity).follow(page)

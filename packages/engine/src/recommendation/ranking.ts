@@ -30,6 +30,7 @@ import {
   type EngineError,
   type Weights,
 } from '../runtime/EngineError.ts'
+import { nextOpeningStage } from '../runtime/OpeningClock.ts'
 import { Run } from '../runtime/Run.ts'
 import { readBetRecord } from '../sessions/votes.ts'
 import { ON_DEMAND_CONCURRENCY } from '../sources/concurrency.ts'
@@ -1841,7 +1842,9 @@ const rankWith = (
     const warningsBefore = (yield* run.warnings).length
     const r = yield* prepare(db, options)
     const removed = yield* keptRemovals(r)
+    yield* nextOpeningStage('signals')
     const signals = yield* signalEvidence(r.round)
+    yield* nextOpeningStage('order')
     return yield* finishRanking(r, signals, removed, warningsBefore)
   })
 
@@ -1850,6 +1853,7 @@ const placedFilms = Effect.fnUntraced(function* (
   finish: Finish,
   placement: Placement,
 ) {
+  yield* nextOpeningStage('wording')
   const films: RecommendedFilm[] = []
   const genres = r.shelf?.genres
   if (genres) {
@@ -1915,6 +1919,7 @@ const votingDeckOf = Effect.fnUntraced(function* (
   ordered: readonly Ordered[],
   placement: Placement,
 ) {
+  yield* nextOpeningStage('order')
   const size = Math.min(20, 8 + 3 * (r.options.attendees.length - 2))
   const screen = placement.placed.map(([, item]) => item)
   const retry = r.options.forVoting

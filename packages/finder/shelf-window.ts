@@ -11,6 +11,15 @@ export type Cards = { from: number; to: number }
 const SPARE = 5
 const LEFT = 2
 
+/** What a shelf has past each end. */
+type Room = { spare: number; left: number }
+const ROOM: Room = { spare: SPARE, left: LEFT }
+
+/** A TV's shelf she is not on has only the cards she sees (#4277): ten of them
+ * took the Fire Stick half a second, and a held arrow goes through one shelf
+ * after another. */
+export const SEEN: Room = { spare: 0, left: 0 }
+
 type Shelf = {
   view: number
   /** A card and the gap after it. */
@@ -30,6 +39,7 @@ export function cardsNear(
     held = -1,
   }: Shelf & { offset: number; held?: number },
   was?: Cards,
+  room = ROOM,
 ): Cards {
   // A shelf that has fewer cards than before stops at its last ones.
   const at = Math.max(0, Math.min(offset, count * step - view))
@@ -40,17 +50,34 @@ export function cardsNear(
     const from = Math.min(first, held < 0 ? first : held) - spare
     return { from: Math.max(0, Math.min(from, to)), to }
   }
-  const needed = within(LEFT)
+  const needed = within(room.left)
   if (was && was.from <= needed.from && was.to >= needed.to && was.to <= count)
     return was
-  return within(SPARE)
+  return within(room.spare)
+}
+
+/** A row this long is drawn whole while the TV's remote rests on it: an arrow
+ * held along it makes no card (#4277). A longer one keeps to those near. */
+export const WHOLE = 24
+
+/** One card nearer to `goal`, which holds part of `was`: what is missing first,
+ * at the end and then at the start, and then what is too much. The same once it
+ * is there. */
+export function oneTowards(was: Cards, goal: Cards): Cards {
+  const { from, to } = was
+  if (to < goal.to) return { from, to: to + 1 }
+  if (from > goal.from) return { from: from - 1, to }
+  if (to > goal.to) return { from, to: to - 1 }
+  if (from < goal.from) return { from: from + 1, to }
+  return was
 }
 
 /** The same cards in a shelf that may have other titles now, more or fewer. */
-export const cardsKept = (was: Cards, shelf: Shelf) =>
+export const cardsKept = (was: Cards, shelf: Shelf, room = ROOM) =>
   cardsNear(
-    { ...shelf, offset: was.from && (was.from + SPARE) * shelf.step },
+    { ...shelf, offset: was.from && (was.from + room.spare) * shelf.step },
     was,
+    room,
   )
 
 /** Whether a shelf `y` down the page has its cards, with the page at `offset`:
