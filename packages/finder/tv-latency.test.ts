@@ -11,6 +11,7 @@ import {
   matchPresents,
   readOverlay,
   readRun,
+  pickerStrips,
   posterBeside,
   regionDistances,
   ringedInSpot,
@@ -362,9 +363,9 @@ void test('a plan looks at the picker before its first key, and at the open prof
   const rest = ['up 23', 'wait 900', 'mark trial 1 first right p2', 'down 22']
   assert.deepEqual(
     guardedPlan([...plan, ...rest].join('\n'), {
-      ring: 'cc',
-      picker: 'aa',
-      profile: 'bb',
+      ring: { from: 0, bytes: 24, sum: 'cc' },
+      picker: { from: 48, bytes: 832, sum: 'aa' },
+      profile: { from: 0, bytes: 256, sum: 'bb' },
     })
       .split('\n')
       .map((line) => line.split(' ').slice(0, 3).join(' ')),
@@ -382,6 +383,24 @@ void test('a plan looks at the picker before its first key, and at the open prof
       'down 22',
     ],
   )
+})
+
+void test('the picker is told by the ring on the good screenshot, wherever it is', () => {
+  const pixels = new Uint8Array(1920 * 1080 * 4)
+  const row = 282 * 1920
+  const paint = (x: number, wide: number) => {
+    for (let at = x; at < x + wide; at++)
+      pixels.set([246, 239, 242, 255], (row + at) * 4)
+  }
+  assert.throws(() => pickerStrips(pixels), /no ring/)
+  // Part of a picture, as wide as no ring.
+  paint(50, 20)
+  paint(352, 6)
+  paint(578, 6)
+  assert.deepEqual(pickerStrips(pixels), {
+    ring: { from: (row + 352) * 4, bytes: 24 },
+    picker: { from: (row + 364) * 4, bytes: 832 },
+  })
 })
 
 void test('a run that stopped at the wrong screen says which', () => {

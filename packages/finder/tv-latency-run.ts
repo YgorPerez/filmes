@@ -52,7 +52,8 @@ import {
   launchPlan,
   matchPresents,
   OVERLAY,
-  LOOKS,
+  pickerStrips,
+  PROFILE_STRIP,
   posterBeside,
   readOverlay,
   readRun,
@@ -279,15 +280,18 @@ function guarded(plan: string) {
       { windowsHide: true, maxBuffer: 16 << 20 },
     )
   }
-  const sum = (all: Buffer, { from, bytes }: { from: number; bytes: number }) =>
-    createHash('md5')
-      .update(all.subarray(from, from + bytes))
-      .digest('hex')
-  const picker = pixels('--picker')
+  const look = (all: Buffer, strip: typeof PROFILE_STRIP) => ({
+    ...strip,
+    sum: createHash('md5')
+      .update(all.subarray(strip.from, strip.from + strip.bytes))
+      .digest('hex'),
+  })
+  const good = pixels('--picker')
+  const { ring, picker } = pickerStrips(good)
   return guardedPlan(plan, {
-    ring: sum(picker, LOOKS.ring),
-    picker: sum(picker, LOOKS.picker),
-    profile: sum(pixels('--profile'), LOOKS.profile),
+    ring: look(good, ring),
+    picker: look(good, picker),
+    profile: look(pixels('--profile'), PROFILE_STRIP),
   })
 }
 
