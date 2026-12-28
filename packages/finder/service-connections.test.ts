@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
+  asksPassword,
   CONSENTS,
   isBusy,
   SERVICES_WORDS,
@@ -41,6 +42,25 @@ void test('before Trakt, she reads that a show hidden there may come as Larguei'
     CONSENTS.trakt.does[0].items.join('\n'),
     /escondeu do progresso no Trakt pode entrar aqui como Larguei/,
   )
+})
+
+void test('only Kitsu takes a password here, and says where it goes and what stays there (#4200)', () => {
+  assert.deepEqual(
+    [asksPassword('kitsu'), asksPassword('trakt'), asksPassword('simkl')],
+    [true, false, false],
+  )
+  const { warning } = SERVICES_WORDS.password
+  assert.match(warning('Kitsu'), /passa uma vez pelo servidor do Finder/)
+  const all = CONSENTS.kitsu.does.flatMap(({ items }) => items).join('\n')
+  assert.doesNotMatch(all, /nunca passa/)
+  assert.match(all, /nunca diminui lá/)
+  // What the other two say stays true.
+  for (const service of ['trakt', 'simkl'] as const)
+    assert.match(JSON.stringify(CONSENTS[service]), /senha nunca passa/)
+  // Three failures, each with its own words.
+  const { senha, tentativas, indisponivel } = SERVICES_WORDS.errors
+  const said = [senha, tentativas, indisponivel].map((of) => of('Kitsu'))
+  assert.equal(new Set(said).size, 3)
 })
 
 void test('the screen looks again while a sync or an undo goes on', () => {

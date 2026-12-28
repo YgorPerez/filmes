@@ -45,7 +45,7 @@ const formTo = (action: string) =>
     .filter((form) => form.getAttribute('action') === action)
     .map((form) => Object.fromEntries(new FormData(form)))
 
-test.each(['trakt', 'simkl'] as const)(
+test.each(['trakt', 'simkl', 'kitsu'] as const)(
   'before she connects %s, she reads what is read, kept and sent, and says yes',
   async (service) => {
     expect(isConnectable(service)).toBe(true)
@@ -77,6 +77,75 @@ test('a form with no yes says so by the box, with the focus there', async () => 
   expect(form.contains(said)).toBe(true)
   const by = document.getElementById(box.getAttribute('aria-describedby')!)
   expect(by?.contains(said)).toBe(true)
+})
+
+const KITSU: ServiceView = { ...VIEW, service: 'kitsu', connected: false }
+
+test('Kitsu asks for the password there, and says first where it goes', async () => {
+  await show([KITSU, { ...VIEW, service: 'trakt', connected: false }])
+  const secret = screen.getByLabelText<HTMLInputElement>('Senha do Kitsu')
+  const name = screen.getByLabelText<HTMLInputElement>(
+    'E-mail ou nome de usuário do Kitsu',
+  )
+  // Trakt asks for none.
+  expect(document.querySelectorAll('[type="password"]')).toHaveLength(1)
+  expect([secret.type, secret.name, name.name]).toEqual([
+    'password',
+    'senha',
+    'usuario',
+  ])
+  for (const field of [name, secret]) {
+    expect(field.required).toBe(true)
+    expect(field.autocomplete).toBe('off')
+    const said = document.getElementById(
+      field.getAttribute('aria-describedby')!,
+    )!
+    expect(said.textContent).toContain('passa uma vez pelo servidor do Finder')
+    expect(
+      said.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+  }
+  const form = secret.form!
+  expect([form.getAttribute('action'), form.method]).toEqual([
+    '/kitsu/conectar',
+    'post',
+  ])
+  expect(form.textContent).not.toContain('Depois você volta')
+})
+
+test.each([
+  ['senha', /não aceitou esse usuário/, true],
+  ['dados', /Escreva o seu usuário/, true],
+  ['tentativas', /Espere 15 minutos/, false],
+  ['indisponivel', /não quer dizer que a sua senha está errada/, false],
+] as const)(
+  'a login that failed by %s says so, with the form open and empty',
+  async (error, words, byField) => {
+    await show([KITSU], { service: 'kitsu', error })
+    const said = screen.getByRole('alert')
+    expect(said.textContent).toMatch(words)
+    const secret = screen.getByLabelText<HTMLInputElement>('Senha do Kitsu')
+    expect(secret.value).toBe('')
+    expect(secret.form!.contains(said)).toBe(byField)
+    expect(secret.getAttribute('aria-invalid')).toBe(byField ? 'true' : null)
+    expect(document.activeElement?.getAttribute('name') === 'usuario').toBe(
+      byField,
+    )
+  },
+)
+
+test('before she undoes on Kitsu, she reads that the count of episodes stays', async () => {
+  const undo = { until: 1, changes: 3, checks: true, running: false }
+  for (const [service, says] of [
+    ['kitsu', true],
+    ['simkl', false],
+  ] as const) {
+    await show([{ ...VIEW, service, undo }])
+    fireEvent.click(screen.getByRole('button', { name: 'Desfazer o envio' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog.textContent.includes('não diminui')).toBe(says)
+    cleanup()
+  }
 })
 
 test('before she disconnects, she reads that the undo ends then', async () => {

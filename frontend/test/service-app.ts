@@ -3,6 +3,10 @@ import { onTestFinished, vi } from 'vite-plus/test'
 import { makeEngine } from '@filmes/engine'
 import type { ServiceId } from '@filmes/engine/service-ids'
 import type { Fixture } from '../../packages/engine/test/fixture.ts'
+import {
+  KitsuSite,
+  LOGIN,
+} from '../../packages/engine/test/sources/kitsu-site.ts'
 import { SimklSite } from '../../packages/engine/test/sources/simkl-site.ts'
 import { TraktSite } from '../../packages/engine/test/sources/trakt-site.ts'
 import { Auth } from '#/platform/owners'
@@ -69,6 +73,7 @@ export async function appOver(
   const site = new SimklSite()
   let revoking: (() => Promise<void>) | undefined
   const trakt = new TraktSite()
+  const kitsu = new KitsuSite()
   const posts: { url: string; body: Record<string, string> }[] = []
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     if (url.startsWith('https://auth.trakt.tv/oauth/token'))
@@ -79,6 +84,7 @@ export async function appOver(
       })
     if (url === 'https://api.trakt.tv/oauth/revoke') return Response.json({})
     if (url.startsWith('https://api.trakt.tv/')) return trakt.fetch(url, init)
+    if (url.startsWith('https://kitsu.app/')) return kitsu.fetch(url, init)
     if (!url.startsWith('https://api.simkl.com/oauth2/'))
       return site.fetch(url, init)
     posts.push({
@@ -97,6 +103,8 @@ export async function appOver(
 
   const scoped = <A>(run: (request: Request) => Promise<A>, request: Request) =>
     withRequestScope(() => run(request))
+  /** All the browser gets of each answer: the status, the headers and the body. */
+  const answers: string[] = []
   const send = async (
     path: string,
     { origin = ORIGIN, ...init }: RequestInit & { origin?: string } = {},
@@ -108,6 +116,14 @@ export async function appOver(
         headers: { Cookie: cookie, Origin: origin },
       }),
     )
+    if (answer)
+      answers.push(
+        JSON.stringify([
+          answer.status,
+          [...answer.headers],
+          await answer.clone().text(),
+        ]),
+      )
     return answer?.headers.get('Location') ?? answer?.status ?? null
   }
   const post = (path: string, body: Record<string, string> = {}) =>
@@ -120,6 +136,10 @@ export async function appOver(
   return {
     site,
     trakt,
+    kitsu,
+    answers,
+    connectKitsu: (senha: string, usuario = LOGIN) =>
+      post('/kitsu/conectar', { consentir: 'sim', usuario, senha }),
     connectTrakt: async () => {
       const consent = await post('/trakt/conectar', { consentir: 'sim' })
       const { searchParams } = new URL(String(consent))

@@ -80,6 +80,12 @@ export const isServiceNotice = (value: unknown): value is ServiceNotice =>
 export const SERVICE_ERRORS = [
   'servico',
   'consentimento',
+  // Of a login with a password: none came, the service did not take it, too
+  // many tries, or no answer.
+  'dados',
+  'senha',
+  'tentativas',
+  'indisponivel',
   'apagar',
   'mudou',
   'falha',
@@ -98,6 +104,10 @@ const GRANT = (name: string) =>
   `a autorização que o ${name} dá, cifrada. A sua senha nunca passa por aqui`
 
 interface Consent {
+  /** She types her password of the service here: it has no page to ask her. */
+  readonly password?: true
+  /** What an undo does not take back there, before she asks for it. */
+  readonly undoKeeps?: string
   /** What is read, kept on the server and sent, before she says yes. */
   readonly does: readonly {
     readonly title: string
@@ -167,12 +177,56 @@ export const CONSENTS = {
     leaving:
       'Ao desconectar, o Finder apaga a autorização e o que veio só do Simkl. O que você marcou aqui ou trouxe de outro lugar fica, e a sua lista no Simkl continua como está, com o que o Finder enviou.',
   },
+  kitsu: {
+    password: true,
+    undoKeeps:
+      'O número de episódios vistos não diminui: o que o Finder somou a um anime que você já tinha no Kitsu continua contado lá.',
+    does: [
+      {
+        title: 'O Finder lê do seu Kitsu',
+        items: [
+          'os animes da sua lista, com os episódios vistos, a nota, o estado e as datas',
+          'das suas anotações, só se existem, para não apagar um anime que tem uma. Os mangás e os títulos adultos ficam de fora',
+          WHEN,
+        ],
+      },
+      {
+        title: 'O Finder guarda no servidor dele',
+        items: [
+          'essa lista, com o nome, os números e as datas de cada anime, enquanto você estiver conectado',
+          'a autorização que o Kitsu dá em troca da sua senha, cifrada. A senha não é guardada',
+        ],
+      },
+      {
+        title: 'O Finder envia ao seu Kitsu',
+        items: [
+          'ao conectar, os animes que já estão aqui, inclusive o que veio de outros serviços. Uma lista grande vai aos poucos, em mais de uma sincronização',
+          'depois, o que mudar nos episódios vistos, nas notas e nos estados. Um anime que você tirar daqui só sai de lá se não tiver anotações nem reprises',
+          'o número de episódios vistos nunca diminui lá: o que você desmarcar aqui continua contado no Kitsu',
+        ],
+      },
+    ],
+    leaving:
+      'Ao desconectar, o Finder apaga a autorização e o que veio só do Kitsu. O que você marcou aqui ou trouxe de outro lugar fica, e a sua lista no Kitsu continua como está, com o que o Finder enviou.',
+  },
 } as const satisfies Partial<Record<ServiceId, Consent>>
 
 export type ConnectableService = keyof typeof CONSENTS
 export const isConnectable = (
   service: ServiceId,
 ): service is ConnectableService => service in CONSENTS
+
+/** Whether she connects it with her password there. */
+export const asksPassword = (service: ConnectableService) =>
+  'password' in CONSENTS[service]
+
+/** What she reads besides, before she undoes. */
+export const undoKeeps = (service: ServiceId): string | undefined => {
+  const consent: Consent | undefined = isConnectable(service)
+    ? CONSENTS[service]
+    : undefined
+  return consent?.undoKeeps
+}
 
 const count = (n: number) => n.toLocaleString('pt-BR')
 
@@ -187,7 +241,9 @@ export const SERVICES_WORDS = {
   offer: (service: ServiceId) =>
     service === 'trakt'
       ? 'Filmes e séries: histórico, notas, lista para ver e séries largadas.'
-      : 'Filmes, séries e animes: histórico, notas, estados e lista para ver.',
+      : service === 'kitsu'
+        ? 'Só animes: episódios vistos, notas, estados e lista para ver.'
+        : 'Filmes, séries e animes: histórico, notas, estados e lista para ver.',
   connected: 'Conectado',
   onlyFile: 'Só por arquivo',
   before: 'O que é lido, guardado e enviado',
@@ -195,6 +251,14 @@ export const SERVICES_WORDS = {
   connect: (name: string) => `Conectar o ${name}`,
   after: (name: string) =>
     `O ${name} pede que você entre e aprove. Depois você volta para esta página, e a sincronização começa.`,
+  /** The login with her password there, before she types it. */
+  password: {
+    warning: (name: string) =>
+      `O ${name} não tem uma página de autorização: só dá para conectar com a sua senha de lá. Ela passa uma vez pelo servidor do Finder, que a troca por uma autorização no ${name} e a descarta. A senha não fica guardada nem aparece em registro nenhum.`,
+    username: (name: string) => `E-mail ou nome de usuário do ${name}`,
+    secret: (name: string) => `Senha do ${name}`,
+    after: 'A sincronização começa assim que você conectar.',
+  },
   syncing: {
     both: 'Lendo a sua lista e enviando o que falta lá. A primeira vez pode levar alguns minutos; você pode sair desta página.',
     write:
@@ -309,6 +373,13 @@ export const SERVICES_WORDS = {
     servico: (name: string) =>
       `O ${name} não concluiu a conexão. Tente de novo.`,
     consentimento: (name: string) => `Marque a caixa para conectar o ${name}.`,
+    dados: (name: string) => `Escreva o seu usuário e a sua senha do ${name}.`,
+    senha: (name: string) =>
+      `O ${name} não aceitou esse usuário com essa senha. Confira os dois e tente de novo.`,
+    tentativas: (name: string) =>
+      `Foram tentativas demais de entrar no ${name}. Espere 15 minutos e tente de novo.`,
+    indisponivel: (name: string) =>
+      `O ${name} não respondeu como devia, e a conexão não foi feita. Isso não quer dizer que a sua senha está errada. Tente de novo mais tarde.`,
     apagar: (name: string) =>
       `A conexão acabou, mas o que veio do ${name} ainda não foi apagado. Tente de novo daqui a pouco.`,
     mudou: () =>

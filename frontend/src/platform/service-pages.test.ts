@@ -99,7 +99,12 @@ test('she connects Simkl, her list comes in, and disconnecting takes it out', as
   const owner = (await withRequestScope(signed))!
   expect(
     await withRequestScope(() => appImportsPage('vera', owner)),
-  ).toMatchObject({ services: [{ service: 'simkl', connected: true }] })
+  ).toMatchObject({
+    services: [
+      { service: 'simkl', connected: true },
+      { service: 'kitsu', connected: false },
+    ],
+  })
 
   // A reading that never ends in time is not a limit of the service.
   for (const [failure, slow] of [

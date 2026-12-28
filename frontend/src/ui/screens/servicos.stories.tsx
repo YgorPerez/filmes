@@ -80,6 +80,7 @@ const SIMKL: ServiceView = {
   waiting: WAITING,
   undo: UNDO,
 }
+const KITSU: ServiceView = { ...NONE, service: 'kitsu' }
 const FILE: ServiceView = { ...NONE, service: 'myanimelist', way: 'file' }
 
 const open = (services: readonly ServiceView[], child = false) => ({
@@ -125,6 +126,22 @@ export const ConsentSimkl: Story = {
     page: open([{ ...NONE, service: 'simkl' }]),
     service: 'simkl',
   },
+}
+
+/** Kitsu, which has no page to ask her: where her password goes, before she
+ * types it. */
+export const ConsentKitsu: Story = {
+  args: { page: open([KITSU]), service: 'kitsu' },
+}
+
+/** Kitsu did not take what she typed, and the fields come back empty. */
+export const WrongPassword: Story = {
+  args: { page: open([KITSU]), service: 'kitsu', error: 'senha' },
+}
+
+/** Kitsu is down, which says nothing of her password. */
+export const LoginDown: Story = {
+  args: { page: open([KITSU]), service: 'kitsu', error: 'indisponivel' },
 }
 
 /** The first sync, which may take minutes. */
