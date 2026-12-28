@@ -52,7 +52,7 @@ const ticketOf = (key: string, download: string, torrent: string) => {
 
 const noList = () => new Failure('provider_unavailable')
 
-/** The open links that use each torrent added for one, by its id. After a restart only
+/** The open links that use each torrent added for one, by its account and id. After a restart only
  * the ones opened since: closing the last of them removes it. */
 const using = new Map<string, Set<string>>()
 
@@ -176,14 +176,15 @@ export function failureLinks(engine: Engine, as: As): FailureLinks {
     open: (file, sealingKey) =>
       withKey(async (key) => {
         const signal = AbortSignal.timeout(30_000)
+        const client = realDebrid(key)
         const { url, download, torrent } = await openedFile(
-          realDebrid(key),
+          client,
           file,
           signal,
         )
         const ticket = ticketOf(key, download, torrent)
-        if (torrent)
-          using.set(torrent, (using.get(torrent) ?? new Set()).add(ticket))
+        const name = `${client.account}:${torrent}`
+        if (torrent) using.set(name, (using.get(name) ?? new Set()).add(ticket))
         return { link: sealed(url, sealingKey), ticket }
       }),
     close: (ticket) =>
@@ -199,10 +200,11 @@ export function failureLinks(engine: Engine, as: As): FailureLinks {
           return { error: 'invalid_ticket' }
         const client = realDebrid(key)
         const link = download && (await remove(client, 'downloads', download))
-        const others = using.get(torrent)
+        const name = `${client.account}:${torrent}`
+        const others = using.get(name)
         others?.delete(ticket)
         if (!torrent || others?.size) return { deleted: Boolean(link) }
-        using.delete(torrent)
+        using.delete(name)
         const entry = await remove(client, 'torrents', torrent)
         return { deleted: entry || Boolean(link) }
       }),
