@@ -193,10 +193,9 @@ test.each<[string, Pages, number]>([
   ],
   ['repeats a page', () => fullPage('A'), 2],
   [
-    'changes from one reading to the next',
-    (page) =>
-      page % 2 ? fullPage('A') : Response.json([row(page === 2 ? 'B' : 'C')]),
-    4,
+    'changes from each reading to the next',
+    (page) => (page % 2 ? fullPage('A') : Response.json([row(`B${page}`)])),
+    6,
   ],
 ])(
   'the check is skipped when the list %s: nothing is added, chosen or removed',
@@ -439,6 +438,46 @@ test.each(WAYS)(
     expect(reads()).toBe(4)
     expect(rd.log.lastIndexOf(LIST)).toBeLessThan(rd.log.indexOf(ADD))
     expect(hers()).toMatchObject([['T1', { selected: [1] }]])
+  },
+)
+
+/** A long account whose second page is another one `times` readings long. */
+function changes(
+  rd: Pick<Awaited<ReturnType<typeof byItself>>, 'rd'>['rd'],
+  times: number,
+) {
+  let asked = 0
+  // The first one only orders the files, and shows none of these.
+  rd.hooks.set(LIST, () => {
+    const at = asked++
+    const last = Response.json([row(`B${Math.min(at, times * 2 + 2)}`)])
+    return at && at % 2 === 0 ? last : fullPage('A')
+  })
+}
+
+test.each(WAYS)(
+  'a long account that changed as it was read is read once more, and her file is added: $how, $services',
+  async (way) => {
+    const { rd, play, hers } = await byItself(useFixture(), way)
+    changes(rd, 1)
+    expect(await play()).toEqual(PREPARING)
+    expect(rd.log.filter((path) => path === LIST)).toHaveLength(1 + 6)
+    expect(hers()).toMatchObject([['T1', { selected: [1] }]])
+  },
+)
+
+test.each(WAYS)(
+  'while a long account goes on changing nothing is added, and the play goes on to the next file: $how, $services',
+  async (way) => {
+    const { rd, play, hers } = await byItself(useFixture(), way)
+    changes(rd, 100)
+    const { advance, error } = await play()
+    // English is not in what was read, and would have to be added too.
+    expect(advance ? { failed: advance.fileId } : { error }).toEqual(
+      way.body.step ? { failed: idOf('a') } : { error: 'no_source' },
+    )
+    expect(rd.log).not.toContain(ADD)
+    expect(hers()).toEqual([])
   },
 )
 

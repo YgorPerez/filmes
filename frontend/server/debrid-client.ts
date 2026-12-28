@@ -108,8 +108,6 @@ export interface DebridClient {
    * say that the account had it already (#4669). Undefined when it cannot be told
    * in full. */
   torrents?(signal: AbortSignal): Promise<AccountContents | undefined>
-  /** The entry the account has for the hash, ready or not. */
-  find(hash: string, signal: AbortSignal): Promise<string | undefined>
   /** The entry in which the service is downloading the file of `source` now, if
    * the account has one. */
   going?(source: DebridSource, signal: AbortSignal): Promise<string | undefined>

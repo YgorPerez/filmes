@@ -819,7 +819,6 @@ test('recursive all-addon discovery reuses the parent deadline instead of doubli
       return cached ? new Map([[cached.hash, 'entry-b']]) : new Map()
     },
     contents: async () => undefined,
-    find: async () => undefined,
     add: async () => ({ id: 'entry-b' }),
     fetch: async () => 'entry-b',
     state: async () => ({
@@ -874,7 +873,6 @@ function key(account: string, ...letters: string[]): DebridClient {
     checksCache: true,
     held: async () => new Map(letters.map((l) => [l.repeat(40), l])),
     contents: async () => undefined,
-    find: async () => undefined,
     add: async () => ({ id: 'added' }),
     fetch: async () => 'added',
     state: async () => ({ isNew: false, file: () => file }),

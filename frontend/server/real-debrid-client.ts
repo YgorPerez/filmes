@@ -564,14 +564,19 @@ async function wholeList(
   kind: Entry['kind'],
   signal: AbortSignal,
 ) {
-  const first = await everyPage(key, kind, signal)
-  if (!first || first.pages === 1) return first?.rows
-  const again = await everyPage(key, kind, signal)
-  const same =
-    again?.rows.length === first.rows.length &&
-    again.rows.every(({ id }, at) => id === first.rows[at]!.id)
-  return same ? first.rows : undefined
+  let last = await everyPage(key, kind, signal)
+  if (!last || last.pages === 1) return last?.rows
+  // One change in the middle is read over once more.
+  for (let again = 0; again < 2; again++) {
+    const next = await everyPage(key, kind, signal)
+    if (!next || sameRows(last.rows, next.rows)) return next?.rows
+    last = next
+  }
+  return undefined
 }
+const sameRows = (before: Rows, after: Rows) =>
+  before.length === after.length &&
+  before.every(({ id }, at) => id === after[at]!.id)
 
 /** The entry of each torrent of the account, ready or not, by hash. */
 async function everyTorrent(key: string, signal: AbortSignal) {
@@ -605,12 +610,6 @@ async function accountContents(
     ids: new Set([...torrents, ...downloads].map(({ id }) => id)),
     entries: byHash,
   }
-}
-
-async function torrentOf(key: string, hash: string, signal: AbortSignal) {
-  const rows = (await listed(key, 'torrents', signal)) ?? []
-  const id = rows.find((row) => String(row.hash).toLowerCase() === hash)?.id
-  return typeof id === 'string' ? id : undefined
 }
 
 async function remove(
@@ -656,7 +655,6 @@ export const realDebrid = (key: string): DebridClient => ({
   held: (signal, _, alone) => heldTorrents(key, signal, alone),
   contents: (signal) => accountContents(key, signal),
   torrents: (signal) => everyTorrent(key, signal),
-  find: (hash, signal) => torrentOf(key, hash, signal),
   going: (source, signal) => goingEntry(key, source, signal),
   add: (source, signal) => addMagnet(key, source, signal),
   state: (id, signal) => torrentState(key, id, signal),
