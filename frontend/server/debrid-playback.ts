@@ -348,7 +348,7 @@ type Opening = {
   /** Those of them that still open, beside the next one. */
   late: LateFiles<Candidate, OpenedThrough>
   /** One in another language, held back until those in hers had all their time. */
-  spare?: { file: Candidate; opens: Promise<OpenedThrough> }
+  spare?: { file: Candidate; hers: Candidate; opens: Promise<OpenedThrough> }
   /** Whether it is the file she pressed Play on. */
   covers: (file: Candidate) => boolean
   lists: ListTime
@@ -719,7 +719,7 @@ function holdBack(slow: Candidate, opening: Opening) {
   opens.catch((error: unknown) =>
     console.warn('Finder resolver held back', whyUnopened(error)),
   )
-  opening.spare = { file, opens }
+  opening.spare = { file, hers: slow, opens }
 }
 
 /** What was opened of the file, once its tracks are what the play may have. */
@@ -2164,7 +2164,8 @@ async function inPlace(
   // The debrid downloads hers: it is waited for.
   const waits = reason(error) === 'preparing'
   const opened = waits ? undefined : await spare?.opens.catch(() => undefined)
-  if (!opened) throw error
+  if (!spare || !opened) throw error
+  stalled.add(spare.hers)
   return playedNow(opened, stalled)
 }
 

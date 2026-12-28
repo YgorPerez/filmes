@@ -514,11 +514,11 @@ async function silentAndRefused(
 }
 /** Each order of the two, how long the refusal takes, and then the answer. */
 const ORDERS = [
-  ['the silent key first', { first: 'silent' }, HALF],
+  ['the silent key first', { first: 'silent' }, ALL],
   [
     'the silent key first, a late refusal',
     { first: 'silent', after: 3000 },
-    HALF + 3000,
+    ALL,
   ],
   ['the refusing key first', { first: 'refused' }, ALL],
   [
@@ -645,12 +645,8 @@ const HELD_720 = { ...TV, exactQuality: 720, anyAudio: true, failedFiles: [] }
 
 test.each<[string, object, number]>([
   ['the page of a TV and Cast', TV, ALL],
-  ['Cast after a quality she picked', HELD_720, HALF + 5000],
-  [
-    'Cast with "Só estes"',
-    { ...HELD_720, acceptedAudio: ['pt-BR'] },
-    HALF + 5000,
-  ],
+  ['Cast after a quality she picked', HELD_720, ALL],
+  ['Cast with "Só estes"', { ...HELD_720, acceptedAudio: ['pt-BR'] }, ALL],
   ['an older client', {}, ALL],
 ])(
   'when the time ends on a slow file %s, with no steps, waits for the one to download',
@@ -665,7 +661,7 @@ test.each<[string, object, number]>([
     expect(first.box.fetched).toEqual(['b'])
     made++
     const mirrored = await toDownload(useFixture(), ['real-debrid', 'torbox'])
-    expect(await mirrored.device(body)).toMatchObject({ ...waits, ms: HALF })
+    expect(await mirrored.device(body)).toMatchObject({ ...waits, ms: ALL })
     expect(mirrored.asked).toContain('add b')
     // Also after another slow one, which left it out of the first files tried.
     made++
@@ -707,7 +703,10 @@ test.each([
 const picks720 = { ...stepped, exactQuality: 720, anyAudio: true }
 const sd = { held: true, quality: '480p' }
 
-test.each(ORDERS)(
+/** A stepped play has another file of hers to ask for, and goes on to it as the share
+ * of the slow one is over. */
+const STEPS = [HALF, HALF + 3000, ALL, ALL]
+test.each(ORDERS.map(([name, order], at) => [name, order, STEPS[at]] as const))(
   'the last copy of a picked quality slow with one key and refused by the other, %s: the play goes on to the one below',
   async (_, order, ms) => {
     const files = { a: { ...bothKeys, quality: '720p' }, b: held, c: sd }
@@ -1020,19 +1019,7 @@ test('neither key is blamed for a file that one is slow with and the other refus
   expect(said('account_down')).toEqual([])
 })
 
-/** The same orders when another file may take the place of hers. */
-const REPLACED = ORDERS.map(
-  ([name, order]) =>
-    [
-      name,
-      order,
-      // The last key has half of what the first one left.
-      { silent: HALF + 3000, refused: 9000 }[order.first] *
-        Number('after' in order) || HALF,
-    ] as const,
-)
-
-test.each(REPLACED)(
+test.each(ORDERS)(
   'her settings allow another language, %s: it plays by itself',
   async (_, order, ms) => {
     const { device } = await silentAndRefused(
@@ -1507,7 +1494,7 @@ test('a header moves the file to the key that plays it, which may be slow with i
   })
 })
 test.each([
-  ['the silent key first', 'silent', HALF],
+  ['the silent key first', 'silent', ALL],
   ['the refusing key first', 'refused', ALL],
 ] as const)(
   'with "Só estes" the slow copy of a picked quality has its time once, however many languages and heights are looked in, %s',
@@ -2234,5 +2221,198 @@ test.each(HOW)(
     expect(spent).toBe(LIST)
     expect(lists()).toBe(1)
     expect(left()).toEqual([])
+  },
+)
+
+// Every file takes longer than half of the time, as with a slow connection to the
+// debrid (#4669): the first one is not let go of when the next one begins, and the
+// first that opens plays.
+const ASKS: [string, object][] = [
+  ['the app', stepped],
+  ['the site', { ...stepped, browser: true }],
+  ['the page of a TV and Cast', { browser: true, pressed: true, waits: true }],
+  ['an older client', {}],
+  ['a player after another file failed', recovering],
+]
+const linksOf = (asked: readonly string[]) =>
+  asked.filter((name) => name.startsWith('link'))
+
+test.each(
+  ASKS.flatMap(([who, body]) =>
+    [8000, 10_000, 14_000].map((ms) => ({ who, body, ms })),
+  ),
+)(
+  'every link takes $ms ms: $who plays the best file as soon as it opens',
+  async ({ body, ms }) => {
+    for (const files of [{ a: held, b: lower }, abc]) {
+      made++
+      const { slow, device } = await casa(useFixture(), files)
+      for (const letter of 'abc') slow.set(`link ${letter}`, ms)
+      const answer = await device(body)
+      expect(answer).toMatchObject({ status: 200, ms, url: urlOf('a') })
+      expect(answer.failures).toBeUndefined()
+      // The third has no turn: the second takes all that is left.
+      expect(linksOf(answer.asked)).toEqual(['link a', 'link b'])
+    }
+  },
+)
+
+test('one file that two keys are slow with plays through the first that opens it', async () => {
+  const { slow, device } = await casa(
+    useFixture(),
+    { a: bothKeys },
+    { services: ['real-debrid', 'torbox'] },
+  )
+  slow.set('link a', 10_000)
+  slow.set('torbox requestdl', 10_000)
+  expect(await device()).toMatchObject({ ms: 10_000, url: urlOf('a') })
+})
+
+test('the second of two slow files plays when it opens first, and each is asked for once', async () => {
+  const { rd, slow, device } = await casa(useFixture(), abc)
+  slow.set('link a', 12_000)
+  slow.set('link b', 3000)
+  const played = await device()
+  expect(played).toMatchObject({
+    ms: HALF + 3000,
+    url: urlOf('b'),
+    failures: { [idOf('a')]: 'file_stalled' },
+  })
+  const each = ['torrents', 'info a', 'link a', 'info b', 'link b']
+  expect(played.asked).toEqual(each)
+  expect([...rd.torrents.keys()]).toEqual(['KEPTa', 'KEPTb', 'KEPTc'])
+})
+
+test('the file that loses changes nothing in the account, and is neither refused nor held against its key', async () => {
+  const { rd, slow, deaf, asked, answerLate, device } = await casa(
+    useFixture(),
+    { a: {}, b: { quality: '720p' } },
+  )
+  for (const letter of 'ab') slow.set(`link ${letter}`, 10_000)
+  // It does not hear that nobody waits, and answers then.
+  deaf.add('link b')
+  expect(await device()).toMatchObject({ ms: 10_000, url: urlOf('a') })
+  const account = () =>
+    [...rd.torrents].map(([id, { hash, selected }]) => [id, hash, selected])
+  // The second was added as its turn came, as ever, and stays.
+  const before = account()
+  expect(before.map(([, hash]) => hash)).toEqual([hashOf('a'), hashOf('b')])
+  answerLate('link b')
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(account()).toEqual(before)
+  const adds = asked.filter((name) => name.startsWith('add'))
+  expect(adds).toEqual(['add a', 'add b'])
+  expect(asked.some((name) => name.startsWith('delete'))).toBe(false)
+  expect(said('account_down')).toEqual([])
+  slow.clear()
+  expect(await device(byHand('b'))).toMatchObject({ ms: 0, url: urlOf('b') })
+})
+
+const PT = { audio: 'pt-BR' }
+test.each([
+  ['after the error', lower, undefined],
+  ['after she leaves', lower, 9000],
+  ['after she leaves, one of them held back', english, 9000],
+] as const)('files that open %s change nothing', async (_, other, leaves) => {
+  const { rd, silent, deaf, asked, answerLate, stuck, site } = await casa(
+    useFixture(),
+    { a: held, b: other },
+  )
+  for (const letter of 'ab') {
+    silent.add(`link ${letter}`)
+    deaf.add(`link ${letter}`)
+  }
+  const tab = new AbortController()
+  const asking = site({ ...stepped, ...PT }, tab.signal).catch(() => 'left')
+  await stuck()
+  await vi.advanceTimersByTimeAsync(HALF)
+  while (!asked.includes('link b')) await new Promise(setImmediate)
+  await vi.advanceTimersByTimeAsync((leaves ?? ALL) - HALF)
+  if (leaves) tab.abort()
+  for (let turns = 0; turns < 40; turns++) await new Promise(setImmediate)
+  for (const letter of 'ab') answerLate(`link ${letter}`)
+  expect(await asking).not.toMatchObject({ status: 200 })
+  const [entries, times] = [[...rd.torrents.keys()], asked.length]
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(asked).toHaveLength(times)
+  expect([...rd.torrents.keys()]).toEqual(entries)
+})
+
+test.each(ASKS.slice(0, 4))(
+  'hers never opens and one in another language is ready: %s has that one as the time ends, and not before',
+  async (_, body) => {
+    const { silent, slow, asked, answerLate, device } = await casa(
+      useFixture(),
+      { a: held, b: english },
+    )
+    silent.add('link a')
+    slow.set('link b', 3000)
+    const answer = await device({ ...body, ...PT })
+    expect(answer).toMatchObject({
+      status: 200,
+      ms: ALL,
+      url: urlOf('b'),
+      failures: { [idOf('a')]: 'file_stalled' },
+    })
+    expect(linksOf(answer.asked)).toEqual(['link a', 'link b'])
+    // Hers comes when the other one plays.
+    answerLate('link a')
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(asked).toEqual(answer.asked)
+  },
+)
+
+test('hers wins over one in another language that opened before it, until the last moment', async () => {
+  const next = { held: true, refused: true, quality: '720p' }
+  const each: Record<string, File>[] = [
+    { a: held, b: english },
+    // The next of hers fails at once, and English has its turn.
+    { a: held, c: next, b: english },
+  ]
+  for (const files of each) {
+    made++
+    const { rd, slow, asked, device } = await casa(useFixture(), files)
+    rd.hooks.set('unrestrict/link', () =>
+      asked.at(-1) === 'link c' ? rejected(451, 35) : undefined,
+    )
+    slow.set('link a', 14_900)
+    const body = { browser: true, ...PT }
+    expect(await device(body)).toMatchObject({ ms: 14_900, url: urlOf('a') })
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(asked.some((name) => name.startsWith('delete'))).toBe(false)
+  }
+})
+
+test('one in another language that is not ready as the time ends has no more', async () => {
+  const { silent, slow, device } = await casa(useFixture(), {
+    a: held,
+    b: english,
+  })
+  silent.add('link a')
+  slow.set('link b', 9000)
+  expect(await device({ ...stepped, ...PT })).toMatchObject({
+    status: 502,
+    ms: ALL,
+    error: 'provider_unavailable',
+  })
+})
+
+test.each([
+  ['she picked a voice', { ...stepped, requestedAudio: 'pt-BR' }, english],
+  ['she picked the file', byHand('a'), english],
+  [
+    'she picked the file last time',
+    { ...stepped, preferredFile: idOf('a'), pickedFile: true },
+    english,
+  ],
+  ['the account lacks it', stepped, { name: 'Film English 1080p' }],
+])(
+  'no other language is opened beside hers when %s',
+  async (_, body, other) => {
+    const { silent, device } = await casa(useFixture(), { a: held, b: other })
+    silent.add('link a')
+    const { asked, ms } = await device({ ...PT, ...body })
+    expect(ms).toBe(ALL)
+    expect(asked.filter((name) => name.endsWith(' b'))).toEqual([])
   },
 )
