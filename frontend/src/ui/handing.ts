@@ -107,7 +107,9 @@ type Around = {
  * `connect` runs from the tap, before the film stops. */
 export type Through = {
   connection: BrowserLink
-  connect: () => Promise<Connected>
+  connect: (title: () => TvTitle) => Promise<Connected>
+  /** Nothing goes there after all: what `connect` asked for ahead ends. */
+  gaveUp: () => void
 }
 
 const listsHere = (): Lists =>
@@ -179,7 +181,10 @@ export function handing(
     if (state.is !== 'looking') return
     state.is = 'going'
     tvs.shut(picked.service !== undefined)
-    const there = await through?.connect()
+    // The film goes on here while the receiver starts.
+    const there = await through?.connect(
+      () => titleOf(now(), now().player.toTv.at())[0],
+    )
     if (!going()) return
     if (there && there.is !== 'connected') {
       end()

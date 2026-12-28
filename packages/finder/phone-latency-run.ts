@@ -37,6 +37,9 @@ import {
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import {
+  frontGuard,
+  playGuard,
+  profileGuard,
   frameTargets,
   judgeTap,
   launchSettled,
@@ -90,6 +93,9 @@ function serial() {
   return named
 }
 
+/** Whose profile the phone has to have open. It is not written down. */
+const profile = () => option('--profile')
+
 function option(name: string) {
   const at = process.argv.indexOf(name)
   return at > 0 ? process.argv[at + 1] : undefined
@@ -123,6 +129,29 @@ public class PhoneTouch {
   static Object manager;
   static Method inject;
   static long downAt;
+  /** The app every input is for, once a "front" line names it. */
+  static String front;
+  static Object tasks;
+  static Method focused;
+  static long slowest;
+
+  /** Asks Android which app is in front, in this process: under a
+   * millisecond, so it runs right before each input without delaying it. */
+  static boolean elsewhere() throws Exception {
+    if (front == null) return false;
+    long from = System.nanoTime();
+    if (tasks == null) tasks = Class.forName("android.app.ActivityTaskManager").getMethod("getService").invoke(null);
+    if (focused == null) {
+      focused = tasks.getClass().getMethod("getFocusedRootTaskInfo");
+      focused.setAccessible(true);
+    }
+    Object task = focused.invoke(tasks);
+    Object top = task == null ? null : task.getClass().getField("topActivity").get(task);
+    slowest = Math.max(slowest, System.nanoTime() - from);
+    if (top != null && front.equals(((android.content.ComponentName) top).getPackageName())) return false;
+    System.out.println("guard 4 " + System.nanoTime());
+    return true;
+  }
 
   static void motion(int action, float x, float y, String name) throws Exception {
     long now = SystemClock.uptimeMillis();
@@ -167,6 +196,8 @@ public class PhoneTouch {
       if (p[0].isEmpty()) continue;
       String rest = p.length > 1 ? p[1] : "";
       String[] q = rest.split(" ");
+      // The phone is shared: no input goes to an app that came to the front.
+      if ((p[0].equals("down") || p[0].equals("key") || p[0].equals("exec")) && elsewhere()) return;
       if (p[0].equals("wait")) {
         due += Long.parseLong(rest) * 1000000L;
         until(due);
@@ -177,6 +208,18 @@ public class PhoneTouch {
       else if (p[0].equals("clock")) {
         long wall = System.currentTimeMillis();
         System.out.println("clock " + wall + " " + System.nanoTime() + " " + TimeZone.getDefault().getOffset(wall));
+      } else if (p[0].equals("guard")) {
+        int seen = new ProcessBuilder("sh", "-c", rest).redirectErrorStream(true).start().waitFor();
+        due = System.nanoTime();
+        System.out.println("guard " + seen + " " + due);
+        // Not the screen the script is for: it touches nothing more.
+        if (seen != 0) return;
+      } else if (p[0].equals("front")) {
+        front = rest;
+        // The first answer takes longer; the inputs do not pay for it.
+        if (elsewhere()) return;
+        slowest = 0;
+        due = System.nanoTime();
       } else if (p[0].equals("mark")) System.out.println("mark " + rest + " " + System.nanoTime());
       else if (p[0].equals("exec")) {
         System.out.println("exec-begin " + System.nanoTime());
@@ -191,6 +234,7 @@ public class PhoneTouch {
       } else throw new IllegalArgumentException(line);
       System.out.flush();
     }
+    if (front != null) System.out.println("front-slowest-us " + slowest / 1000);
   }
 }
 `
@@ -324,6 +368,13 @@ async function record(
     adb('pull', VIDEO, join(folder, 'screen.mp4'))
     adb('shell', `rm -f ${VIDEO}`)
   }
+  const guards = [...log.matchAll(/^guard (\d+)/gm)].map((each) => each[1])
+  if (guards.some((code) => code !== '0'))
+    throw new Error(
+      guards.length === 1
+        ? 'the named profile is not the one open: stopped before any touch'
+        : `guard ${guards.length} found another app or page in front: nothing touched after it`,
+    )
 }
 
 const recordLaunch = (
@@ -331,7 +382,11 @@ const recordLaunch = (
   launch: 'cold' | 'warm',
   video: boolean,
   profile: Profile,
-) => record(folder, phonePlan(app, launch, profile), video, { launch, profile })
+) =>
+  record(folder, phonePlan(app, launch, profile, option('--profile')), video, {
+    launch,
+    profile,
+  })
 
 function routeOf(flow: string) {
   const route = PHONE_ROUTES[flow]
@@ -377,7 +432,13 @@ async function rehearse(flow: string, folder: string) {
     }
   }
   for (const step of routeOf(flow).steps(app)) {
-    if ('shell' in step) adb('shell', step.shell)
+    if ('guard' in step) {
+      const { guard } = step
+      if (guard === 'profile')
+        adb('shell', profileGuard(app, profile()).command)
+      else if ('play' in guard) adb('shell', playGuard(app, guard.play).command)
+      else await place(guard)
+    } else if ('shell' in step) adb('shell', step.shell)
     else {
       // Found before the first is touched: a burst's targets share a screen.
       const burst = 'kind' in step && step.do.length > 1
@@ -394,7 +455,9 @@ async function rehearse(flow: string, folder: string) {
           // At rest the toucher holds the finger; a slow swipe ends alike.
           input = `swipe ${x} ${y} ${x + dx} ${y + dy} ${act.rest ? 1500 : act.ms}`
         }
-        const run = () => void adb('shell', `input ${input}`)
+        // Fails, and ends the rehearsal, when another app is in front.
+        const inFront = frontGuard(app).slice('guard '.length)
+        const run = () => void adb('shell', `${inFront} && input ${input}`)
         if (burst) acts.push(run)
         else run()
       }
@@ -420,7 +483,7 @@ async function recordScreen(
   const points = JSON.parse(
     readFileSync(join(rehearsal, 'points.json'), 'utf8'),
   ) as Point[]
-  const script = phoneScreenPlan(steps(app), points, app, activity)
+  const script = phoneScreenPlan(steps(app), points, app, activity, profile())
   const before = adb('shell', `settings get global ${MOTION}`).trim()
   if (reducedMotion) adb('shell', `settings put global ${MOTION} 0`)
   try {
@@ -1134,7 +1197,7 @@ const [command, ...rest] = process.argv.slice(2)
 const args = rest.filter(
   (arg, at) =>
     !arg.startsWith('--') &&
-    !['--serial', '--package'].includes(rest[at - 1] ?? ''),
+    !['--serial', '--package', '--profile'].includes(rest[at - 1] ?? ''),
 )
 if (command === 'record')
   await recordLaunch(

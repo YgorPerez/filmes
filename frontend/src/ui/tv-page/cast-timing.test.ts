@@ -16,6 +16,7 @@ import { readMessages } from './words'
 import { castTv } from './cast'
 
 beforeEach(() => {
+  conversions = []
   vi.useFakeTimers()
 })
 afterEach(() => {
@@ -167,11 +168,20 @@ function copyResolver(
   }
 }
 
+/** What the receiver counts of its conversions (#4758), in the last test. */
+let conversions: object[] = []
+
 function outcome(body: RequestInit['body'], troubles: unknown[]) {
   const report = JSON.parse(body as string) as {
     trouble?: string
+    conversion?: object
   }
   if (report.trouble) troubles.push(report)
+  // A count that fails must change nothing.
+  if (report.conversion) {
+    conversions.push(report.conversion)
+    throw new TypeError()
+  }
   return Response.json({})
 }
 
@@ -375,6 +385,81 @@ async function baseline(silent = false, alternative = 'direct') {
   }
 }
 
+/** From the choice of a device to the picture: the receiver takes `boot` ms to
+ * start, and the server `takes` to find the file. `tells`: Chrome says that a
+ * device was chosen. */
+async function coldStart(boot: number, takes: number, tells: boolean) {
+  const cast = fakeCast()
+  cast.device.tells = tells
+  cast.device.boots = wait(boot)
+  const { context } = fakeReceiver(cast)
+  const { video } = controlledVideo()
+  const searches: number[] = []
+  /** The server's side of it (`platform/cast-early.ts`). */
+  const early = new Map<string, Promise<void>>()
+  const search = () => {
+    searches.push(performance.now() - chosen)
+    return wait(takes)
+  }
+  vi.stubGlobal('fetch', async (_: string, { body }: { body: string }) => {
+    const code = `code-${early.size}`
+    if (body.includes('"early"')) early.set(code, search())
+    return Response.json({ code })
+  })
+  const site = receiverRequests(false, 'direct', [], [], [])
+  const timing = receiverTiming(
+    video,
+    document.createElement('span'),
+    async (url, options) => {
+      if (url !== '/api/tv/resolver') return site(url, options)
+      await (early.get('code-0') ?? search())
+      return Response.json({
+        url: 'https://private.example/direct.mp4',
+        next: 1,
+        sourceDetails: listedCopies('direct'),
+      })
+    },
+  )
+  castTv({
+    readMessages,
+    context,
+    player: timing.player,
+    request: timing.request,
+    show: { casting: () => undefined, stage: () => undefined },
+    dress: () => undefined,
+  })
+  const { connection, connect } = castLink(
+    { household: 'home', person: 'bruno' },
+    cast.context,
+    () => ({ title: 'Private' }),
+  )
+  const { link } = connection
+  link.follow(connection.viewer)
+  const title = { film: 'tt9000101', position: 60_000 }
+  const chosen = performance.now()
+  let playing: number | undefined
+  video.addEventListener('playing', () => {
+    playing ??= performance.now() - chosen
+  })
+  void connect(() => title).then(() => {
+    link.control(link.state().tvs![0]!.id)
+    link.send({ type: 'title', ...title })
+  })
+  await advance(boot + takes + 1000)
+  return { searches, playing }
+}
+
+test('the search runs while the receiver starts, and once', async () => {
+  // As it was, and as it still is when Chrome does not tell of the device.
+  const before = await coldStart(2000, 1100, false)
+  expect(before).toEqual({ searches: [2000], playing: 3170 })
+  const now = await coldStart(2000, 1100, true)
+  expect(now).toEqual({ searches: [0], playing: 2070 })
+  // A search longer than the start is waited for from where it is.
+  const slow = await coldStart(2000, 2900, true)
+  expect(slow).toEqual({ searches: [0], playing: 2970 })
+})
+
 test('a film resumes with the grant without a second round trip for its place', async () => {
   const { timing, video, on, writes } = await baseline(false, 'delayed')
   await advance(900)
@@ -540,6 +625,27 @@ test('shutdown before the first file arrives cancels startup without opening vid
   await advance(300)
   expect(resolving[0]?.aborted).toBe(true)
   expect(timing.copies).toEqual([])
+})
+
+test('a silent conversion is counted once, and the next file plays all the same (#4758)', async () => {
+  const { link } = await baseline(true, 'stalled')
+  await advance(27_000)
+  expect(conversions).toEqual([
+    { mode: 'cast', ended: 'silent', ms: 20_000, wait: 20, waiting: false },
+  ])
+  expect(link.state().frame).toMatchObject({ playing: true })
+})
+
+test('a conversion that a direct copy beat, or that she closed, is no failure (#4758)', async () => {
+  await baseline(true)
+  await advance(3000)
+  expect(conversions).toMatchObject([{ ended: 'replaced' }])
+  conversions = []
+  const { on } = await baseline(true, 'closing')
+  await advance(1000)
+  on.event('shutdown')
+  await advance(100)
+  expect(conversions).toMatchObject([{ ended: 'left' }])
 })
 
 test('shutdown aborts both requests and ignores a late resolution', async () => {
