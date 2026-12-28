@@ -3552,6 +3552,12 @@ open class ViewingActivity : Activity() {
             attemptedLinks.put(link)
     }
 
+    /** The server did not open [file], for [reason]: one it still prepares is only left for later, as on the web. */
+    private fun learnFile(file: String, reason: String) {
+        if (reason == "preparing") preparingFiles.add(file) else failedFiles.add(file)
+        if (reason == "file_restricted") blockedFiles.add(file)
+    }
+
     private fun resolve(id: String, from: Int, choice: Int? = null, manual: Boolean = false) {
         // The one she tapped, by its id: her quality and language number the files, and they may have changed since the
         // list on screen (#3653).
@@ -3650,30 +3656,20 @@ open class ViewingActivity : Activity() {
                 language.offered(body.has("requestedAudio"), response.optJSONArray("audio"))
             response?.optJSONObject("failures")?.let { failures ->
                 for (file in failures.keys()) {
-                    failedFiles.add(file)
-                    if (failures.optString(file) == "file_restricted") blockedFiles.add(file)
+                    learnFile(file, failures.optString(file))
                 }
                 if (response.has("advance")) deviceTried += failures.length()
             }
             val advance = response?.optJSONObject("advance")
             if (advance != null) {
                 val file = advance.optString("fileId")
+                val reason = advance.optString("reason")
+                if (file.isNotBlank()) learnFile(file, reason)
                 if (manual || file.isBlank() || file in excluded) return@requestSource accept(JSONObject().put("error", "no_source"))
                 countCandidate(advance)
                 deviceTried++
                 attemptedLinks = advance.optJSONArray("links") ?: attemptedLinks
-                when (advance.optString("reason")) {
-                    "preparing" -> {
-                        preparingFiles.add(file)
-                        terminalReason = "preparing"
-                    }
-                    "file_restricted" -> {
-                        blockedFiles.add(file)
-                        failedFiles.add(file)
-                        if (terminalReason != "preparing") terminalReason = "file_restricted"
-                    }
-                    else -> failedFiles.add(file)
-                }
+                if (reason == "preparing" || reason == "file_restricted" && terminalReason != "preparing") terminalReason = reason
                 if (remaining <= 0) {
                     if (!ranOut() && (manual || !asksServer(id))) accept(JSONObject().put("error", terminalReason))
                     return@requestSource
@@ -4101,8 +4097,7 @@ open class ViewingActivity : Activity() {
             fatal = { it !is TorrentUnavailable && it !is NobodyAnswered && (it as? AlternativeFailure)?.code !in FILE_FAILURES },
             failed = { d, error ->
                 val file = d.getString("fileId")
-                failedFiles.add(file)
-                if ((error as? AlternativeFailure)?.code == "file_restricted") blockedFiles.add(file)
+                learnFile(file, (error as? AlternativeFailure)?.code.orEmpty())
                 if (error is NobodyAnswered) observations.record(file, TorrentObservation.NO_PEERS)
                 if (mayOpenLater(error)) laterFiles.add(file)
                 failures++
@@ -4208,8 +4203,7 @@ open class ViewingActivity : Activity() {
             fatal = { !mayOpenLater(it) && (it as? AlternativeFailure)?.code !in FILE_FAILURES },
             failed = { d, error ->
                 val file = d.getString("fileId")
-                failedFiles.add(file)
-                if ((error as? AlternativeFailure)?.code == "file_restricted") blockedFiles.add(file)
+                learnFile(file, (error as? AlternativeFailure)?.code.orEmpty())
                 if (mayOpenLater(error)) laterFiles.add(file) else laterFiles.remove(file)
             },
             finished = { result -> done(result.getOrNull()?.second) },

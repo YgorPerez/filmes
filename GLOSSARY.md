@@ -391,6 +391,10 @@ _Evitar_: remux (é do Motor), conversor (é do Real-Debrid)
 A Qualidade exata que a Pessoa escolheu no player para um título: as fontes dela vêm primeiro, depois a qualidade de baixo. Fica guardada no aparelho, por perfil e título, até ela voltar para Automática. A Qualidade do perfil é só um limite e não conta como escolhida (#3240, #3652). Quando ela a escolheu nesta mesma reprodução, vale em qualquer idioma [`anyAudio`]. Um app antigo manda só `pickedQuality`: a maior até o limite vem primeiro.
 _Evitar_: qualidade preferida
 
+**Prova da qualidade** [quality proof, `QualityProof`; cópia esgotada [`spent`]]:
+O que esta reprodução sabe de cada qualidade da lista de Qualidade: "já tocou" [`played`], quando a imagem dela apareceu; "preparando" [`preparing`], quando o Serviço de debrid ainda prepara todas as cópias que sobram; e "a confirmar" [`announced`], quando só o anúncio das fontes diz que ela existe. Uma cópia recusada ou que não abriu está esgotada, e a qualidade sai da lista com a última cópia dela. Vale para um título ou Episódio e nada é procurado para saber (#4672).
+_Evitar_: qualidade verificada
+
 **Escolha no player** [player pick, `PlayerPick`]:
 O que a Pessoa pede em Qualidade, Voz ou Fonte com um filme tocando, quando está em outro arquivo. Começa no toque e acaba quando o arquivo novo toca, quando nada abre ou quando ela toca no que já toca; até lá o filme de antes continua. Uma voz do próprio arquivo muda na hora e não é uma (#3914).
 _Evitar_: troca pendente

@@ -234,7 +234,7 @@ test('a quality answers at once, and the film goes on until its file is ready (#
   const pick = async (now: string, quality: string) => {
     await frame.hover()
     const list = await openQualities(page, now)
-    await list.getByRole('radio', { name: quality, exact: true }).click()
+    await list.getByRole('radio', { name: quality }).click()
     await page.keyboard.press('Escape')
   }
   await pick('4K', '720p')

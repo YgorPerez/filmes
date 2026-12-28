@@ -212,3 +212,10 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
   - Se o link não abre mais, o app pergunta ao servidor como antes, e o arquivo não conta como falha.
   - Quando o servidor não abre o primeiro arquivo da qualidade, o app apronta os dois seguintes juntos, pelo identificador, e fica com o primeiro que abrir na ordem do servidor. Se o de trás abre antes, espera até 5 segundos pelo da frente. Muda o #2499, que liberava um link por vez. Só vale para o que vem de um servidor: um torrent disputaria a rede com o filme.
   - Enquanto o arquivo novo se apronta, o filme guarda 20 segundos à frente em vez de 2 minutos (#3722), para deixar a rede para ele. Depois volta aos 2 minutos.
+- **A lista de Qualidade diz o que já tocou, no site, no app e no controle do Chromecast.** Cada qualidade traz uma de três palavras: "já tocou", "preparando" ou "a confirmar", depois do "só em inglês" quando há os dois. "A confirmar" é a que só o anúncio das fontes promete. A qualidade sai da lista quando a última cópia dela foi recusada ou não abriu nesta reprodução, e fica enquanto uma ainda pode abrir. Do agente, 2026-12-27 (#4672, spec #4669, histórias 5 a 8 aprovadas pelo Dono). Muda o #3652 no que o debrid ainda prepara: antes essa qualidade sumia da lista.
+  - Só conta o que a reprodução já tentou. Nenhum arquivo é pedido para preencher a lista.
+  - Uma queda da conexão, um prazo do servidor ou um erro do provedor não esgota cópia nenhuma. Uma cópia sem a voz atual também continua: ela toca com outra voz.
+  - No Chromecast, a cópia que não abriu sai de Qualidade e continua em Fonte, onde a Pessoa pode pedi-la de novo. Escolher a qualidade não a tenta outra vez.
+  - "Já tocou" vale para a qualidade da imagem, e não a do anúncio, quando o aparelho a mede. Outro título ou episódio começa sem saber nada.
+  - O navegador da TV não tem lista de Qualidade e não muda. Um receptor de antes não manda as palavras, e o controle mostra só os nomes.
+  - No site, se a linha que sai tinha o foco, ele vai para a escolha em uso.
