@@ -1,0 +1,182 @@
+# Finder na web · Abas, páginas e menus ([#4431](https://github.com/YgorPerez/filmes/issues/4431))
+
+**Uma aba agora é marcada quando ela a aperta.** No celular emulado, a marca de uma página já vista caiu de 159 para 40 ms (mediana), e as 64 medições ficaram abaixo de 100 ms, contra nenhuma antes. No computador, com o mouse, caiu de 82 para 31 ms. As páginas chegam no mesmo tempo de antes. A barra de abas também deixou de sumir enquanto o código de uma página carrega: no celular emulado, de Explorar para Sessões, ela ficava cerca de 3 segundos fora da tela. Continuam abertos o menu de um cartão e o Voltar no celular, e o menu do perfil no computador.
+
+## O que foi medido
+
+A mesma máquina, a mesma Conta e os mesmos perfis do [#4426](2026-12-27-web-first-command.md): Ryzen 7 250, Chrome 159.0.8154.112 headless, computador de 1280 × 720 e Pixel 7 **emulado**. O build de produção de `06bc02901` (base) contra o mesmo com a mudança. Contexto novo do Chrome a cada abertura, sem cache e sem service worker.
+
+O celular emulado compara versões. Não prova o que um aparelho físico faz. O teclado não se aplica a ele, e o toque não se aplica ao computador.
+
+Cada abertura visita as cinco abas pela primeira vez e depois de novo, desce 600 px em Explorar e no Início, sai e volta, abre e fecha três vezes o menu de um cartão e, no computador, o do perfil. Depois recomeça e muda de ideia oito vezes: aperta uma aba e outra 10 a 160 ms depois de soltar a primeira.
+
+- **Início do tempo:** o evento `pointerdown` ou `keydown` do último comando. O mouse e o toque ficam 50 ms abaixados, e esses 50 ms estão nos números. O Voltar é uma chamada ao histórico, porque o Chrome headless não tem o botão: conta da chamada, não de uma entrada.
+- **Resposta:** a aba pedida tem a aparência da atual e as outras não, ou o menu aparece, ou começa a sair. Um comando que termina errado conta como falha.
+- **No lugar:** a marca, o `aria-current`, o título da página e o que um toque no meio da tela alcança são todos da aba pedida, sem esqueleto, na altura em que ela a deixou. Um menu tem as opções e parou de se mover.
+
+As versões se alternaram em ABBA por 8 rodadas de uma abertura por entrada. Cada rodada esperou a CPU abaixo de 25% de uso. Outras sessões rodaram testes durante algumas (carga de 3 a 19), e nenhuma amostra saiu da conta.
+
+## Resposta ao comando
+
+Tempos em ms. Os 1.584 comandos, 792 por versão, tiveram resposta e terminaram certos.
+
+| Perfil e entrada    | Comando                  | Base: até 100 / p50 / p95 / pior | Nova: até 100 / p50 / p95 / pior | Meta        |
+| ------------------- | ------------------------ | -------------------------------- | -------------------------------- | ----------- |
+| Celular, toque      | primeira aba da abertura | 0 de 8 / 159 / 257 / 257         | **8 de 8 / 57 / 97 / 97**        | cumprida \* |
+| Celular, toque      | página nova              | 0 de 32 / 146 / 232 / 287        | **32 de 32 / 41 / 80 / 84**      | cumprida \* |
+| Celular, toque      | página já vista          | 0 de 64 / 159 / 243 / 352        | **64 de 64 / 40 / 50 / 66**      | cumprida \* |
+| Celular, toque      | mudar de ideia           | 0 de 64 / 151 / 255 / 361        | **63 de 64 / 42 / 53 / 179**     | cumprida \* |
+| Celular, toque      | voltar                   | 6 de 16 / 123 / 305 / 305        | 6 de 16 / 129 / 262 / 262        | aberta      |
+| Celular, toque      | menu do cartão, primeira | 0 de 8 / 457 / 589 / 589         | 0 de 8 / 448 / 544 / 544         | aberta      |
+| Celular, toque      | menu do cartão, depois   | 0 de 16 / 156 / 213 / 213        | 0 de 16 / 136 / 188 / 188        | aberta      |
+| Celular, toque      | fechar o menu do cartão  | 22 de 24 / 9 / 218 / 233         | 24 de 24 / 7 / 13 / 14           | cumprida \* |
+| Computador, mouse   | primeira aba da abertura | 8 de 8 / 80 / 81 / 81            | 8 de 8 / 30 / 31 / 31            | cumprida    |
+| Computador, mouse   | página nova              | 30 de 32 / 82 / 103 / 117        | **32 de 32 / 31 / 32 / 32**      | cumprida    |
+| Computador, mouse   | página já vista          | 58 de 64 / 82 / 129 / 159        | **64 de 64 / 31 / 32 / 34**      | cumprida    |
+| Computador, mouse   | mudar de ideia           | 57 de 64 / 82 / 119 / 137        | **64 de 64 / 31 / 34 / 34**      | cumprida    |
+| Computador, mouse   | voltar                   | 16 de 16 / 34 / 90 / 90          | 16 de 16 / 34 / 77 / 77          | cumprida    |
+| Computador, mouse   | menu do cartão, primeira | 5 de 8 / 95 / 121 / 121          | 6 de 8 / 81 / 116 / 116          | aberta      |
+| Computador, mouse   | menu do cartão, depois   | 15 de 16 / 82 / 109 / 109        | 16 de 16 / 82 / 96 / 96          | cumprida    |
+| Computador, mouse   | fechar o menu do cartão  | 20 de 24 / 99 / 120 / 128        | 20 de 24 / 99 / 114 / 115        | aberta      |
+| Computador, mouse   | menu do perfil, primeira | 0 de 8 / 149 / 214 / 214         | 0 de 8 / 149 / 178 / 178         | aberta      |
+| Computador, mouse   | menu do perfil, depois   | 0 de 16 / 115 / 132 / 132        | 0 de 16 / 115 / 131 / 131        | aberta      |
+| Computador, mouse   | fechar o menu do perfil  | 24 de 24 / 49 / 50 / 50          | 24 de 24 / 49 / 49 / 50          | cumprida    |
+| Computador, teclado | todas as abas            | 167 de 168 / — / — / 123         | 168 de 168 / — / — / 96          | cumprida    |
+| Computador, teclado | voltar                   | 15 de 16 / 33 / 110 / 110        | 16 de 16 / 34 / 98 / 98          | cumprida    |
+| Computador, teclado | menu do cartão, primeira | 8 de 8 / 73 / 88 / 88            | 7 de 8 / 72 / 142 / 142          | aberta      |
+| Computador, teclado | menu do cartão, depois   | 16 de 16 / 25 / 39 / 39          | 16 de 16 / 25 / 32 / 32          | cumprida    |
+| Computador, teclado | menu do perfil, primeira | 0 de 8 / 108 / 129 / 129         | 0 de 8 / 107 / 127 / 127         | aberta      |
+| Computador, teclado | menu do perfil, depois   | 16 de 16 / 58 / 73 / 73          | 16 de 16 / 57 / 67 / 67          | cumprida    |
+| Computador, teclado | fechar um menu           | 48 de 48 / — / — / 65            | 48 de 48 / — / — / 62            | cumprida    |
+
+\* Só no celular emulado. Num aparelho físico, continua aberta.
+
+O maior tempo sem um quadro novo, em qualquer comando, foi de 506 ms na base e 435 na nova no celular, e de 142 ms nas duas no computador. É a troca da página, depois da marca.
+
+## A página no lugar
+
+Medianas em ms (p95 entre parênteses). A altura voltou certa em 48 de 48 vezes nas duas versões.
+
+| Perfil e entrada  | Comando         | Base        | Nova        |
+| ----------------- | --------------- | ----------- | ----------- |
+| Celular, toque    | página nova     | 495 (3.625) | 491 (3.619) |
+| Celular, toque    | página já vista | 159 (243)   | 161 (312)   |
+| Celular, toque    | mudar de ideia  | 164 (554)   | 181 (547)   |
+| Celular, toque    | voltar          | 123 (305)   | 129 (262)   |
+| Computador, mouse | página nova     | 117 (682)   | 151 (682)   |
+| Computador, mouse | página já vista | 82 (129)    | 82 (110)    |
+| Computador, mouse | mudar de ideia  | 82 (165)    | 82 (170)    |
+
+As medianas misturam passos de tempos bem diferentes. Comparado passo a passo, com as aberturas embaralhadas entre as versões, nenhum grupo difere (diferença média de −9 a +27 ms, p de 0,20 a 1,00). O maior, a página nova no celular, vem da primeira aba da abertura. Somada a outra série, em 36 aberturas, a diferença dela é de 9 ms (p de 0,60).
+
+**A barra sumia.** Na base, ela desapareceu em 40 das 120 primeiras visitas a uma aba: de Explorar para Sessões nos dois perfis, e de Início para Explorar e de Amigos para Você no celular. Na nova, em nenhuma.
+
+## Antes da hidratação
+
+Seis aberturas frias por linha, com o comando dado logo depois da primeira pintura. O menu apertado se perdia em 6 de 6 vezes no toque e em 3 de 6 no teclado. Agora ele espera, esmaecido (`aria-busy`), e abre em 1.605 ms no celular e em 389 ms no teclado (medianas). **Nenhum menu se perde, e a meta de 100 ms continua aberta.** Com o mouse, nenhum se perdeu nas duas, mas a mediana foi de 158 para 336 ms com p95 igual (403 e 409): a amostra é pequena e depende de quanto faltava para hidratar.
+
+## Movimento reduzido
+
+Três aberturas por entrada e versão com `prefers-reduced-motion`. Tudo terminou certo, os menus abrem e fecham sem deslizar, e as marcas ficaram abaixo de 100 ms em todas as abas da versão nova.
+
+## Trabalho dos quadros
+
+O tempo da linha principal em cada quadro, tirado do trace de aberturas à parte: duas por entrada e versão no computador e dez no celular. Não inclui a GPU nem diz quando a tela mudou. As metas são uma média de até 6,1 ms (1000/165) e, no 1% mais lento, de até 16,7 ms (1000/60). O 1% é arredondado para cima.
+
+| Perfil e entrada    | Movimento        | Base: quadros / média / 1% pior | Nova: quadros / média / 1% pior | Média (nova) | 1% pior |
+| ------------------- | ---------------- | ------------------------------- | ------------------------------- | ------------ | ------- |
+| Celular, toque      | um menu se move  | 1.307 / 9,2 / 120               | 1.314 / 11,0 / 194              | aberta       | aberta  |
+| Celular, toque      | uma página troca | 3.600 / 13,0 / 250              | 3.498 / 15,4 / 304              | aberta       | aberta  |
+| Computador, mouse   | um menu se move  | 322 / 4,7 / 53                  | 317 / 4,7 / 45                  | parcial      | aberta  |
+| Computador, mouse   | uma página troca | 259 / 8,4 / 94                  | 240 / 8,5 / 87                  | aberta       | aberta  |
+| Computador, teclado | um menu se move  | 276 / 5,3 / 52                  | 272 / 5,7 / 60                  | parcial      | aberta  |
+| Computador, teclado | uma página troca | 185 / 13,7 / 172                | 175 / 12,3 / 89                 | aberta       | aberta  |
+
+"Parcial" é a média que cabe no trabalho da linha principal, sem prova de que a tela mostrou 165 quadros por segundo.
+
+**A mudança não provou ganho nem perda aqui.** No celular, a média de uma abertura inteira foi de 6,8 a 17,0 ms na base e de 7,0 a 22,7 na nova. As médias das dez são 9,7 e 11,1 (p de 0,46). Uma série anterior, com três aberturas de cada, tinha dado o contrário, com a nova à frente. A carga da máquina pesa mais que a diferença entre as versões, então uma perda pequena no celular não está descartada.
+
+## Relógio e incerteza
+
+A página é lida logo depois de cada quadro, e a leitura recebe a hora em que o quadro seguinte começou. O número pode exagerar a demora em até um quadro (17 ms), e não diz quando a tela física mudaria. O medidor custou perto de 0,3 ms por quadro no computador e 1 ms no celular, igual nas duas versões.
+
+As linhas de "Antes da hidratação" e "Movimento reduzido" são de um build anterior da mudança, que só difere por devolver o foco também depois de um toque.
+
+## As causas e o conserto
+
+- **A marca tardia.** Ela só vinha quando o router desenhava a página. Agora o script do documento (`frontend/src/ui/early-press-script.ts`) marca a aba no `pointerdown`, e os 50 ms do dedo na tela pagam o desenho. Soltar fora devolve a marca.
+- **A barra que sumia.** O esqueleto de cada página vem no mesmo arquivo dela. Enquanto o arquivo não chega, o router mostra o esqueleto padrão, que não tinha a barra. `WaitingPage` (`frontend/src/ui/page-skeleton.tsx`) o desenha na barra que já está carregada.
+- **O comando perdido.** Início, Explorar e as páginas com login têm cada um a sua barra, e o link da aba atual é outro elemento. Quando a página troca com o botão do mouse abaixado, o link some e o navegador não dá o clique. O script o entrega à mesma aba da barra nova. É a causa dos "comandos seguintes perdidos" do #4426.
+- **O foco perdido.** Pela mesma troca, o teclado voltava ao começo da página depois de cada aba. Agora fica nela.
+- **O menu perdido.** O script guarda o último menu apertado antes da hidratação e o abre quando o React chega. Qualquer outro comando toma o lugar dele.
+
+O custo de manter é esse script, um contexto do React e a troca de foco em `tab-bar.tsx`. O orçamento de JavaScript do Início não mudou: o script e o da introdução deixaram de ir também no JavaScript da página, onde não serviam.
+
+## O que já se recomenda
+
+- O modelo [RAIL](https://web.dev/articles/rail) pede resposta em menos de 100 ms e, para o que passa de 50 ms, um sinal enquanto o trabalho corre. A marca no `pointerdown` é esse sinal: não depende da página.
+- O guia do [INP](https://web.dev/articles/optimize-inp) separa a espera da entrada, o trabalho dos eventos e a demora do quadro seguinte. Aqui a página inteira era desenhada antes do quadro que mostrava a marca.
+- O navegador só dá o clique ao elemento em que o botão [desce e sobe](https://developer.mozilla.org/en-US/docs/Web/API/Element/click_event). Por isso o link trocado no meio o perdia.
+- O router desenha o [`pendingComponent`](https://tanstack.com/router/latest/docs/framework/react/guide/data-loading) da rota depois de um prazo. Com ele dentro do arquivo da rota, só o padrão existe antes de o arquivo chegar, e foi nele que a barra entrou.
+
+## O que foi testado e ficou de fora
+
+- **Devolver o foco também depois de um toque.** Punha as páginas do celular no lugar cerca de 20 ms mais tarde, mesmo com a máquina parada. O `focus()` obriga o navegador a refazer o layout.
+- **`@starting-style` no menu do perfil.** Mostrava o menu 33 ms antes na segunda abertura, mas sem a transição dela.
+
+## O que falta
+
+O ticket [#4693](https://github.com/YgorPerez/filmes/issues/4693) acompanha os menus, o Voltar e os quadros.
+
+- **Menu do cartão no celular:** 448 ms na primeira abertura e 136 nas outras.
+- **Menu do perfil no computador:** o Base UI gasta dois quadros até ele começar a aparecer. Com os 50 ms do botão, não cabe em 100.
+- **Voltar no celular:** é o tempo de redesenhar a página.
+- **Página nova no celular:** a primeira de Sessões leva 3,6 s, quase tudo rede.
+- **Menu antes da hidratação,** pela seção acima.
+- **Aparelho físico, GPU e cadência exibida.** Nada aqui os mede.
+
+## #4693: os menus sem as outras telas
+
+Medido em 2026-12-28 num PC mais lento que o das tabelas acima: compare as versões entre si, não com elas. São dez aberturas por linha (as linhas "de novo" têm vinte), alternadas entre a base e a nova. O tempo é a mediana do toque até o menu começar a aparecer.
+
+| Comando                                   | Celular        | Computador, mouse | Computador, teclado | Estado                   |
+| ----------------------------------------- | -------------- | ----------------- | ------------------- | ------------------------ |
+| Menu do cartão, num Início novo           | 2.044 → 851 ms | 469 → 207         | 401 → 166           | parcial                  |
+| Menu do cartão, primeira, depois das abas | 753 → 642      | 153 → 177         | 132 → 154           | aberto                   |
+| Menu do cartão, de novo                   | 316 → 328      | 113 → 113         | 39 → 42             | aberto; teclado atingido |
+| Fechar o menu do cartão                   | 366 → 367      | 131 → 131         | 67 → 69             | aberto; teclado atingido |
+| Menu do perfil, num Início novo           | não há         | 420 → 291         | 417 → 280           | parcial                  |
+| Menu do perfil, primeira, depois das abas | não há         | 237 → 165         | 175 → 153           | parcial                  |
+| Menu do perfil, de novo                   | não há         | 146 → 146         | 78 → 79             | aberto; teclado atingido |
+| Voltar                                    | 383 → 354      | 114 → 109         | 111 → 111           | aberto (#4930)           |
+
+O primeiro menu do cartão depois das abas piorou 22 ms no computador. Na base, a página de Sessões trazia por acaso o arquivo do menu. Depois dessa medição, o ⋯ passou a carregá-lo quando o ponteiro ou o foco chega nele. O medidor aperta no mesmo instante em que chega, então não mostraria esse ganho, e a linha não foi medida de novo.
+
+O pior 1% dos quadros de um menu foi de 338 para 322 ms no celular, de 74 para 76 com o mouse e de 65 para 78 com o teclado, com duas aberturas de cada. É pouco para provar ganho ou perda, e segue longe de 1000/60 ms.
+
+### As causas
+
+- **O menu do cartão trazia telas inteiras.** As peças dele estavam nos mesmos arquivos que as outras telas usam. Agora são arquivos próprios, perto de 34 kB, e o formulário de Nova lista vem depois que o menu abre.
+- **O relatório de quadros lentos trazia 240 kB.** Quem envia um Relatório de falha dividia o arquivo com "Relatar problema". Um celular lento baixava e compilava essas telas, perto de 700 ms da linha principal, enquanto a Pessoa o usava.
+- **O primeiro `toLocaleString` custava 170 ms.** Era a leitura dos números de pt-BR, para escrever as estrelas. Agora a vírgula é posta à mão, com o mesmo texto.
+- **A espera do React.** Ele segura por até 300 ms o que toma o lugar de um `fallback`. Uma folha apertada antes de o arquivo chegar agora espera fora do `Suspense`.
+- **O convite do app impedia o Chrome de guardar o Início.** A consulta do APK respondia `no-store`. Num Chrome com o convite sem resposta, o Voltar não restaurava a página, e com `no-cache` restaura.
+
+### O que falta
+
+O [#4986](https://github.com/YgorPerez/filmes/issues/4986) acompanha as linhas abertas e o menu antes da hidratação, em que o #4693 não mexeu. A cada abertura, o `showModal()` faz o navegador recalcular o estilo da página inteira (932 elementos, 107 ms num trace do celular).
+
+## Como repetir
+
+Em `frontend/`, com a máquina sem outro trabalho pesado:
+
+```sh
+export E2E_SPECS=page-transitions.e2e.ts E2E_TRANSITION_OUT=/tmp/page-transitions.jsonl
+E2E_TRANSITION_LAUNCHES=1 E2E_TRANSITION_BUILD=nova pnpm exec playwright test --workers=1 -g "the time of"
+node scripts/transition-report.ts /tmp/page-transitions.jsonl
+```
+
+- `E2E_TRANSITION_TRACE=1` grava o trace, para o trabalho dos quadros. Os tempos vêm só das aberturas sem ele.
+- `E2E_TRANSITION_MOTION=reduce` pede menos movimento.
+- Para comparar versões, guarde o `.output` de cada uma, troque a pasta entre as rodadas em ABBA e use `E2E_BUILT=1` com o nome dela em `E2E_TRANSITION_BUILD`.
+- O arquivo só tem dados da fixture. Não o commite.

@@ -1,5 +1,6 @@
 // A series' episodes on its page.
 import { type ReactNode, useEffect, useState } from 'react'
+import { type EpisodesLine, StartOver } from './tv-title-list'
 import { Text, View } from 'react-native'
 import { PartNotOpened } from './not-opened'
 import { toast } from './toast'
@@ -18,7 +19,7 @@ import { PartSelector } from './part-selector'
 import type { Part } from './show-parts'
 import { actionFailed } from './app-failure-report'
 import { isOnline } from './connection'
-import { PlayLabel } from './play-action'
+import { PhonePlay, TvPlay } from './play-action'
 import { ask } from './question'
 import {
   firstCard,
@@ -38,7 +39,12 @@ import {
   withSeason,
   type ShowProgressView,
 } from './title-page'
-import { seasonPlace, seasonRows, type EpisodeRow } from './title-rows'
+import {
+  seasonLines,
+  seasonPlace,
+  seasonRows,
+  type EpisodeRow,
+} from './title-rows'
 import { episodesFocus, type EpisodesStep } from './tv-focus'
 import { Skeleton } from './ui/skeleton'
 
@@ -82,11 +88,14 @@ type ShowProps = {
   layout: (parts: {
     play?: ReactNode
     under?: ReactNode
+    /** The TV's line that opens Episódios, at hers (#3964). */
+    line?: EpisodesLine
     episodes: EpisodesPart
   }) => ReactNode
   /** Opens Episódios. */
   open: () => void
   show: string
+  title: string
   seriesImage?: string | null
   resume?: CardProgress & { episode?: Episode; position: number }
   /** Beside the season's button. */
@@ -100,7 +109,7 @@ type ShowProps = {
   attendees: string[]
   setAttendees: (people: string[]) => void
   profiles: Profile[]
-  play: (episode: Episode, attendees: string[]) => void
+  play: (episode: Episode, attendees: string[], startOver?: boolean) => void
   /** Assistir na TV (#3037), on the phone. */
   onTv?: (episode: Episode) => ReactNode
   getReady: (episode: Episode, attendees: string[]) => ReactNode
@@ -118,6 +127,7 @@ function GroupEpisodes({
   newSeason,
   chooser,
   show,
+  title,
   seriesImage,
   resume,
   download,
@@ -261,7 +271,7 @@ function GroupEpisodes({
     interrupted,
     viewer,
   })
-  const kept = useKeptSeason(selectedSeason, places, { lookupCode })
+  const kept = useKeptSeason(selectedSeason, places, { lookupCode, title })
   const [details, setDetails] = useState<ReadonlyMap<string, Episode>>()
   useEffect(() => {
     if (seasonNumber === undefined) return
@@ -289,24 +299,49 @@ function GroupEpisodes({
       setRevealed((before) => new Map(before).set(item.episode, opened))
     else toast('Não foi possível mostrar os detalhes. Tente novamente.')
   }
+  const choose = () => {
+    open()
+    // It may be in another range than the one open.
+    kept.reach(target?.episode)
+    setStep('episode')
+  }
+  const select = (number: number) => {
+    setStep('season')
+    setCurrent(number)
+    kept.choseSeason()
+  }
+  const column = {
+    lines: seasonLines(seasons),
+    open: selectedSeason?.number ?? 0,
+    choose: select,
+  }
   if (seasons === undefined)
     return layout({
       play: <Skeleton className="h-11 min-w-48" />,
-      episodes: NO_ROWS,
+      line: { press: choose },
+      episodes: { ...NO_ROWS, seasons: column },
     })
   if (seasons === null)
     return layout({
-      episodes: noticeRow(
-        <PartNotOpened again={() => setSeasons(undefined)}>
-          Os episódios não abriram.
-        </PartNotOpened>,
-      ),
+      line: { press: choose, preferred: true },
+      episodes: {
+        ...noticeRow(
+          <PartNotOpened again={() => setSeasons(undefined)}>
+            Os episódios não abriram.
+          </PartNotOpened>,
+        ),
+        seasons: column,
+      },
     })
   if (!selectedSeason)
     return layout({
-      episodes: noticeRow(
-        <Text className={label}>Sem episódios numerados no Catálogo.</Text>,
-      ),
+      line: { press: choose, preferred: true },
+      episodes: {
+        ...noticeRow(
+          <Text className={label}>Sem episódios numerados no Catálogo.</Text>,
+        ),
+        seasons: column,
+      },
     })
   if (locked)
     return layout({
@@ -416,11 +451,7 @@ function GroupEpisodes({
     ),
     seasons,
     chosen,
-    select: (number: number) => {
-      setStep('season')
-      setCurrent(number)
-      kept.choseSeason()
-    },
+    select,
     ranges: kept.whole.ranges,
     first: kept.window.first,
     selectRange: (range: EpisodeRange) => {
@@ -430,31 +461,41 @@ function GroupEpisodes({
     reading: kept.reading,
   }
   return layout({
-    play: (
+    line: {
+      press: choose,
+      preferred: focus.choose,
+      detail: caughtUp ? caughtUpLabel : undefined,
+    },
+    play: device.television ? (
+      primary && (
+        <>
+          {getReady(primary.item, attendees)}
+          <TvPlay
+            preferred={focus.play}
+            press={() => play(primary.item, attendees)}
+          >
+            {primary.label}
+          </TvPlay>
+          {primary.stopped && (
+            <StartOver press={() => play(primary.item, attendees, true)} />
+          )}
+        </>
+      )
+    ) : (
       <>
         {primary && getReady(primary.item, attendees)}
         <View className="flex-row flex-wrap items-center gap-2">
           {primary && (
-            <Choice
-              primary
+            <PhonePlay
+              action={primary}
               preferred={focus.play}
-              onPress={() => play(primary.item, attendees)}
-            >
-              <PlayLabel>{primary.label}</PlayLabel>
-            </Choice>
+              play={() => play(primary.item, attendees)}
+              restart={() => play(primary.item, attendees, true)}
+            />
           )}
           {primary && onTv?.(primary.item)}
           {caughtUp && <Text className={label}>{caughtUpLabel}</Text>}
-          <Choice
-            primary={!primary}
-            preferred={focus.choose}
-            onPress={() => {
-              open()
-              // It may be in another range than the one open.
-              kept.reach(target?.episode)
-              setStep('episode')
-            }}
-          >
+          <Choice primary={!primary} preferred={focus.choose} onPress={choose}>
             <Text className={primary ? label : primaryLabel}>
               {chooseEpisode}
             </Text>
@@ -513,6 +554,7 @@ function GroupEpisodes({
     ),
     episodes: {
       rows,
+      seasons: column,
       going: kept.going(rows, target),
       landing,
       long: kept.whole.ranges.length

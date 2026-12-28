@@ -74,6 +74,7 @@ import {
   callerOf,
   serverTimingHeader,
   timedEngine,
+  withServerMs,
   withServerTiming,
 } from './server-env'
 import { claimKeeperActionInput } from '#/content/people-mutations'
@@ -2201,6 +2202,29 @@ describe('attempt-limit', () => {
       ).toBe(
         'engine;desc="1 engine calls";dur=400, e1;desc="statsPage.crew";dur=300, e2;desc="statsPage";dur=400',
       )
+    })
+
+    it('says the whole request’s time, with or without an engine call', () => {
+      expect(serverTimingHeader([], 80.04)).toBe('server;dur=80')
+      expect(serverTimingHeader([{ name: 'options', ms: 12 }], 80)).toBe(
+        'server;dur=80, engine;desc="1 engine calls";dur=12, e1;desc="options";dur=12',
+      )
+    })
+
+    it('puts the time in the JSON of an app that asked, and in nothing else', async () => {
+      const timed = (response: Response) =>
+        withRequestScope(() => withServerMs(response))
+      const answer = await timed(Response.json({ rows: [1] }))
+      expect(await answer.json()).toEqual({
+        rows: [1],
+        serverMs: expect.any(Number),
+      })
+      expect(await (await timed(Response.json({}))).json()).toEqual({
+        serverMs: expect.any(Number),
+      })
+      expect(await (await timed(Response.json([1]))).json()).toEqual([1])
+      const refused = Response.json({ error: 'no' }, { status: 400 })
+      expect(await timed(refused)).toBe(refused)
     })
 
     it('goes on a response whose headers are fixed, and not on one with no call', async () => {

@@ -131,6 +131,15 @@ describe('catalog browse', () => {
   }
 
   describe('each filter alone', () => {
+    test('the page and count intersect the programme with other filters, even when empty', async () => {
+      const fixture = useFixture()
+      const showing = { minRating: 7, filmIds: ['tt9000101', 'tt9000104'] }
+      expect(await ids(fixture, showing)).toEqual(['tt9000104'])
+      expect((await fixture.ok(browseCount(showing))).total).toBe(1)
+      expect(await ids(fixture, { filmIds: [] })).toEqual([])
+      expect((await fixture.ok(browseCount({ filmIds: [] }))).total).toBe(0)
+    })
+
     test('a minimum IMDb rating leaves out the films without one', async () => {
       const fixture = useFixture()
 

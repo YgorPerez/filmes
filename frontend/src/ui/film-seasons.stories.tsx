@@ -32,6 +32,30 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
+function calendarPage(all: boolean): FilmPage {
+  const page = playable(SHOW_PAGE)
+  return {
+    ...page,
+    viewer: { ...page.viewer!, progress: null },
+    seasons: [
+      {
+        number: 1,
+        episodes: page.seasons[0]!.episodes.map((item) => ({
+          ...item,
+          directors: ['Ana'],
+          imdbRating: 8.2,
+          synopsis: 'Um encontro na vila muda os planos da família.',
+          today: '2026-11-20',
+          airDate: !all && item.number === 2 ? '2026-11-20' : '2026-11-21',
+        })),
+      },
+    ],
+  }
+}
+
+export const MixedCalendar: Story = { args: { page: calendarPage(false) } }
+export const Upcoming: Story = { args: { page: calendarPage(true) } }
+
 export const HalfWay: Story = {}
 
 /** Her Casa plays every episode. */

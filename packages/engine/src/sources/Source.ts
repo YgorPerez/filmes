@@ -394,13 +394,15 @@ export const logServiceFailure = (
 /** Asks a source for `key`: the cache, then (with the key, unless the
  * source is off in this request) the transport. `live` gets the API key.
  * A cached answer `current` rejects is asked for again, and serves when the
- * source gives no new one. `undefined` when there is no answer: no key, or
+ * source gives no new one. An answer `accepts` refuses is not kept, and what
+ * was cached serves instead. `undefined` when there is no answer: no key, or
  * the source failed. */
 export type Obtain = (
   profile: SourceProfile,
   key: string,
   live: (apiKey: string) => Effect.Effect<unknown, SourceFailure>,
   current?: (cached: CachedAnswer) => boolean,
+  accepts?: (body: unknown) => boolean,
 ) => Effect.Effect<CachedAnswer | undefined, EngineError | SqliteError, Run>
 
 const validityDays = (profile: SourceProfile, answer: unknown) =>
@@ -417,7 +419,7 @@ export const makeObtain: Effect.Effect<
   const cache = yield* SourceCache
   const transport = yield* Transport
 
-  return (profile, key, live, current = () => true) =>
+  return (profile, key, live, current = () => true, accepts = () => true) =>
     Effect.gen(function* () {
       const run = yield* Run
       const keptOnly = yield* KeptAnswersOnly
@@ -455,6 +457,7 @@ export const makeObtain: Effect.Effect<
         )
         return read
       }
+      if (!accepts(answer.success)) return read
       return yield* cache.write(
         profile.folder,
         key,

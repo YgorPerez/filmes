@@ -13,10 +13,30 @@ export type ReleaseNote = {
 /** The newest first. */
 export const RELEASE_NOTES: readonly [ReleaseNote, ...ReleaseNote[]] = [
   {
+    date: '2026-12-28',
+    title: 'Trocar de qualidade sem parar o filme',
+    notes: [
+      'No aplicativo, em até 1080p, a qualidade nova se prepara enquanto o filme toca e entra quando está pronta.',
+      'No aplicativo, voltar a uma qualidade que já tocou neste filme não procura a fonte de novo.',
+      'Ao trocar de qualidade, o Finder tenta primeiro o arquivo que o Real-Debrid já tem pronto e, no aplicativo, larga mais cedo o que não mostra imagem.',
+      'Na TV e no celular, o player responde mais rápido aos botões em filmes com muitas fontes.',
+      'Nas séries, cada episódio mostra a data de estreia e os detalhes, e o próximo é oferecido se a estreia chegar enquanto você assiste.',
+    ],
+  },
+  {
     date: '2026-12-27',
     title: 'Menos espera na tela',
     notes: [
+      'Na página de um título, a aba Sobre mostra as seções em fileiras de cartões, e “Ver tudo” abre a lista inteira.',
+      'Os vídeos de um título ficam na página dele e tocam ali mesmo.',
+      'Prêmios e listas aparecem como selos, ao lado das notas da crítica.',
+      'Os motivos para ver ou não um título vêm em cartões, com rostos e pôsteres.',
+      'Os filmes de uma saga ficam em ordem e numerados, e a fileira abre no que você está vendo.',
+      'As estreias em outros países e os outros títulos vêm com a bandeira de cada país.',
+      'A Ficha técnica e a lista da equipe mostram a foto de cada pessoa que tem uma.',
+      'No aplicativo, no celular e na TV, o nome de uma pessoa abre a página dela, com foto, biografia e títulos.',
       'Na TV e no celular, um arquivo que abre sem som dá lugar ao próximo, no mesmo ponto do filme.',
+      'Na TV e no celular, se uma fonte tem outra qualidade que a anunciada, o Finder diz isso em vez de dizer que ela não abriu.',
       'Na TV e no celular, o Finder aproveita a próxima imagem disponível para trocar de qualidade e mostra no botão a resolução do vídeo que abriu.',
       'Na TV, o cartão em foco fica no mesmo lugar enquanto você percorre as fileiras do Início.',
       'Na TV e no celular, veja os filmes de quem participou de um título e volte ao ponto em que estava.',

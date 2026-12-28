@@ -47,7 +47,48 @@ const SCHEMA = `
     step INTEGER NOT NULL,
     count INTEGER NOT NULL,
     PRIMARY KEY (day, client, device, route, stage, ended, step)
+  ) STRICT, WITHOUT ROWID;
+  CREATE TABLE IF NOT EXISTS resume_counts (
+    day TEXT NOT NULL,
+    mode TEXT NOT NULL,
+    first TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    opened TEXT NOT NULL,
+    count INTEGER NOT NULL,
+    PRIMARY KEY (day, mode, first, reason, opened)
+  ) STRICT, WITHOUT ROWID;
+  CREATE TABLE IF NOT EXISTS copy_counts (
+    day TEXT NOT NULL,
+    mode TEXT NOT NULL,
+    status TEXT NOT NULL,
+    count INTEGER NOT NULL,
+    PRIMARY KEY (day, mode, status)
+  ) STRICT, WITHOUT ROWID;
+  CREATE TABLE IF NOT EXISTS conversion_counts (
+    day TEXT NOT NULL,
+    mode TEXT NOT NULL,
+    copy TEXT NOT NULL,
+    wait INTEGER NOT NULL,
+    ended TEXT NOT NULL,
+    up_to INTEGER NOT NULL,
+    count INTEGER NOT NULL,
+    PRIMARY KEY (day, mode, copy, wait, ended, up_to)
   ) STRICT, WITHOUT ROWID`
+
+/** One automatic resume on a TV, in the words of `resume-counts.ts`: how the
+ * file the list puts first had opened there, why it stayed or not, and how the
+ * one that opened had. */
+type Resume = { mode: string; first: string; reason: string; opened: string }
+type Copies = { mode: string; status: string }
+/** One conversion on a TV, in the words of `conversion-counts.ts`: `wait`, the
+ * seconds it was given, and its time as a band, `upTo` so many. */
+type Conversion = {
+  mode: string
+  copy: string
+  wait: number
+  ended: string
+  upTo: number
+}
 
 type Counted = Labels & {
   stage: string
@@ -124,20 +165,63 @@ export function playbackStages(
      ON CONFLICT DO UPDATE SET count = count + 1`,
   )
   const expire = db.prepare('DELETE FROM stage_counts WHERE day <= ?')
-  function record({ client, device, route }: Labels, stages: Stage[]) {
-    const day = dayOf(now())
+  const addResume = db.prepare(
+    `INSERT INTO resume_counts VALUES (?, ?, ?, ?, ?, 1)
+     ON CONFLICT DO UPDATE SET count = count + 1`,
+  )
+  const addCopy = db.prepare(
+    `INSERT INTO copy_counts VALUES (?, ?, ?, 1)
+     ON CONFLICT DO UPDATE SET count = count + 1`,
+  )
+  const expireResumes = db.prepare('DELETE FROM resume_counts WHERE day <= ?')
+  const expireCopies = db.prepare('DELETE FROM copy_counts WHERE day <= ?')
+  /** All of `run`, or nothing. */
+  function together(run: () => void) {
     db.exec('BEGIN IMMEDIATE')
     try {
-      expire.run(dayOf(now() - KEPT_DAYS * DAY))
-      for (const { stage, ms, ended } of stages) {
-        const step = Math.round(Math.min(ms, LONGEST) / STEP)
-        add.run(day, client, device, route, stage, ended, step)
-      }
+      run()
       db.exec('COMMIT')
     } catch (error) {
       if (db.isTransaction) db.exec('ROLLBACK')
       throw error
     }
+  }
+  function record({ client, device, route }: Labels, stages: Stage[]) {
+    const day = dayOf(now())
+    together(() => {
+      expire.run(dayOf(now() - KEPT_DAYS * DAY))
+      for (const { stage, ms, ended } of stages) {
+        const step = Math.round(Math.min(ms, LONGEST) / STEP)
+        add.run(day, client, device, route, stage, ended, step)
+      }
+    })
+  }
+  /** `statuses`: how the other files stood beside the first, each one once,
+   * however many files had it. */
+  function recordResume(
+    { mode, first, reason, opened }: Resume,
+    statuses: readonly string[],
+  ) {
+    const day = dayOf(now())
+    const old = dayOf(now() - KEPT_DAYS * DAY)
+    together(() => {
+      expireResumes.run(old)
+      expireCopies.run(old)
+      addResume.run(day, mode, first, reason, opened)
+      for (const status of statuses) addCopy.run(day, mode, status)
+    })
+  }
+  function recordConversion(said: Conversion) {
+    const { mode, copy, wait, ended, upTo } = said
+    together(() => {
+      db.prepare('DELETE FROM conversion_counts WHERE day <= ?').run(
+        dayOf(now() - KEPT_DAYS * DAY),
+      )
+      db.prepare(
+        `INSERT INTO conversion_counts VALUES (?, ?, ?, ?, ?, ?, 1)
+         ON CONFLICT DO UPDATE SET count = count + 1`,
+      ).run(dayOf(now()), mode, copy, wait, ended, upTo)
+    })
   }
   /** The plays and each stage's median between two UTC days, both included. */
   function report(from = '0000-00-00', to = '9999-99-99') {
@@ -150,9 +234,35 @@ export function playbackStages(
       )
       .all(from, to) as Counted[]
     const stages = measured(rows)
-    return { plays: playsOf(stages), stages }
+    const resumes = db
+      .prepare(
+        `SELECT mode, first, reason, opened, SUM(count) AS count
+         FROM resume_counts WHERE day BETWEEN ? AND ?
+         GROUP BY mode, first, reason, opened`,
+      )
+      .all(from, to) as (Resume & { count: number })[]
+    const copies = db
+      .prepare(
+        `SELECT mode, status, SUM(count) AS count
+         FROM copy_counts WHERE day BETWEEN ? AND ? GROUP BY mode, status`,
+      )
+      .all(from, to) as (Copies & { count: number })[]
+    const conversions = db
+      .prepare(
+        `SELECT mode, copy, wait, ended, up_to AS upTo, SUM(count) AS count
+         FROM conversion_counts WHERE day BETWEEN ? AND ?
+         GROUP BY mode, copy, wait, ended, up_to`,
+      )
+      .all(from, to) as (Conversion & { count: number })[]
+    return { plays: playsOf(stages), stages, resumes, copies, conversions }
   }
-  return { record, report, close: () => db.close() }
+  return {
+    record,
+    recordResume,
+    recordConversion,
+    report,
+    close: () => db.close(),
+  }
 }
 
 type Stages = ReturnType<typeof playbackStages>
@@ -170,13 +280,29 @@ export function closeServerStages() {
 }
 
 /** Counts, or says why not: measuring never fails a play. */
-function keep(labels: Labels, stages: Stage[]) {
+function counting(run: (stages: Stages) => void) {
   try {
-    serverStages().record(labels, stages)
+    run(serverStages())
   } catch (error) {
     console.warn('playback stages: not counted:', (error as Error).message)
   }
 }
+const keep = (labels: Labels, stages: Stage[]) =>
+  counting((kept) => kept.record(labels, stages))
+
+/** Counts one automatic resume on a TV, with a line in the log (#4962). */
+export function keepResume(resume: Resume, statuses: readonly string[]) {
+  counting((kept) => kept.recordResume(resume, statuses))
+  const { mode, first, reason, opened } = resume
+  console.log(
+    `resume: ${mode} first=${first} reason=${reason} opened=${opened}` +
+      ` copies=${statuses.join(',') || 'none'}`,
+  )
+}
+
+/** Counts one conversion on a TV (#4758). */
+export const keepConversion = (conversion: Conversion) =>
+  counting((kept) => kept.recordConversion(conversion))
 
 const record = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null

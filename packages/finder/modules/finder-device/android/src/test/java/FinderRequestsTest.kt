@@ -1604,7 +1604,9 @@ class FinderRequestsTest {
         drain()
     }
 
+    /** The sources asked for. The question about the next one's day, at the count, asks for none. */
     private fun QueuedPlayer.resolutions() = paths.zip(bodies).filter { it.first.endsWith("resolver") }.map { it.second }
+        .filterNot { it.optBoolean("navigationOnly") }
 
     @Config(shadows = [SilentTitle::class])
     @Test fun localNextBeatsExpiryAndTheSendersNextOnce() = episodeTv(true) {

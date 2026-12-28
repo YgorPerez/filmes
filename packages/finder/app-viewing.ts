@@ -11,7 +11,12 @@ import {
 } from './app-screens'
 import { lastShelves, newerHome } from './app-shelves'
 import type { StatedShelves } from './card-marks'
-import { discoveryViewers, type Episode, type ShelfData } from './client'
+import {
+  discoveryViewers,
+  type Episode,
+  type PhonePlayback,
+  type ShelfData,
+} from './client'
 import { NOT_HERE } from './from-tv'
 import {
   playbackChooser,
@@ -23,7 +28,7 @@ import {
 import { isOnline } from './connection'
 import { returnToShelf, withoutContinue, withShowState } from './home'
 import type { TvTitle } from './live'
-import { withContinuing } from './newer-shelves'
+import { withContinuing, withStop } from './newer-shelves'
 import { throughShelves } from './through-shelves'
 import { REMOVE_CONTINUE } from './remove-continue'
 import { toast } from './toast'
@@ -58,6 +63,18 @@ export function withShelf<S extends ToWatchScreen | Menu>(
     back: back && { ...back, shelf },
     ...(menu && { menu: withShelf(menu, shelf) }),
   }
+}
+
+/** The screen once the player says where the title stopped: Continuar says it
+ * at once, before the server does. */
+export function stoppedOn(current: Screen, play: PhonePlayback): Screen {
+  if (current.kind === 'toWatch' || current.kind === 'menu')
+    return current.back?.chooser.person === play.person
+      ? withShelf(current, withStop(current.back.shelf, play))
+      : current
+  if (current.kind !== 'shelf' || current.chooser.person !== play.person)
+    return current
+  return { ...current, shelf: withStop(current.shelf, play, current.film) }
 }
 
 /** The screen once `film` is out of the Continuar assistindo of `person`. */
@@ -234,6 +251,7 @@ export function shelfPlay(
     episode?: Episode,
     participants = attendees,
     viewing = film,
+    startOver = false,
   ) => {
     const selection = viewingSelection(
       viewers,
@@ -241,6 +259,7 @@ export function shelfPlay(
       episode,
       device.television ? participants : undefined,
       profiles,
+      startOver,
     )
     return JSON.stringify({
       household,

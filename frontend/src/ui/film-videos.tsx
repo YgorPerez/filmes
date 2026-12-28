@@ -157,11 +157,11 @@ function VideoCard({
       type="button"
       ref={ref}
       onClick={play}
-      className="group/video flex size-full cursor-pointer flex-col rounded-md text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink"
+      className="group flex size-full cursor-pointer flex-col rounded-md text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink"
     >
-      <span className="relative flex aspect-video w-full shrink-0 items-center justify-center overflow-hidden rounded-md border border-line bg-sunken group-hover/video:border-line-strong">
+      <span className="relative flex aspect-video w-full shrink-0 items-center justify-center overflow-hidden rounded-md border border-line bg-sunken group-hover:border-line-strong">
         {near && <Still link={video.link} />}
-        <span className="relative flex size-14 items-center justify-center rounded-full bg-canvas text-fg transition-colors duration-(--duration-state) group-hover/video:bg-raised">
+        <span className="relative flex size-14 items-center justify-center rounded-full bg-canvas text-fg transition-colors duration-(--duration-state) group-hover:bg-raised">
           <PlayIcon />
         </span>
       </span>

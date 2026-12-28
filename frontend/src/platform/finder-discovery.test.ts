@@ -34,7 +34,7 @@ import {
   playback,
 } from '../../test/finder'
 import { finderClient } from '@filmes/finder/client'
-import { tvTitleSearch } from '@filmes/finder/tv-title-search'
+import { tvTitleSearch, tvSuggestions } from '@filmes/finder/tv-title-search'
 import type { TitleCard } from '@filmes/finder/title-card'
 import { kindSides } from '@filmes/finder/kind-choices'
 import {
@@ -791,8 +791,7 @@ test('Finder and web agree after adding a second award and removing it again', a
   await compare(String(again.premio), single)
 })
 
-test('TV search starts afresh with the paired child’s permitted catalog', async () => {
-  const f = useFixture()
+async function pairedChildSearch(f: ReturnType<typeof useFixture>) {
   const films = readFileSync(
     join(ROOT, 'tests/fixture/catalogo/filmes.csv'),
     'utf8',
@@ -815,7 +814,32 @@ test('TV search starts afresh with the paired child’s permitted catalog', asyn
   const client = finderClient(async (action, body) =>
     (await api(action, deviceToken, body)).json(),
   )
+  return { api, deviceToken, client }
+}
+
+test('TV search starts afresh with the paired child’s permitted catalog', async () => {
+  const { api, deviceToken, client } = await pairedChildSearch(useFixture())
+  const names = (...people: string[]) =>
+    tvSuggestions(
+      client,
+      people.map((person) => ({ person })),
+      'lia moura',
+    )
+  expect(await names('bruno')).toContainEqual({
+    label: 'Lia Moura (Pequenos Milagres)',
+    filters: { com: 'Q9000006' },
+  })
+  expect(await names('teo')).toEqual([])
+  expect(await names('bruno', 'teo')).toEqual([])
+  const themes = await tvSuggestions(client, [{ person: 'bruno' }], '')
+  expect(themes.length).toBeGreaterThan(0)
   const adult = tvTitleSearch('bruno', client)
+  expect(
+    (await adult(themes[0]!.label, themes[0]!.filters)).length,
+  ).toBeGreaterThan(0)
+  expect(await adult('Lia Moura', { com: 'Q9000006' })).toContainEqual(
+    expect.objectContaining({ id: 'tt9000601' }),
+  )
   const child = tvTitleSearch('teo', client)
   const restricted = expect.objectContaining({ id: 'tt9000401' })
   expect(await adult('fr')).toContainEqual(restricted)
@@ -834,6 +858,15 @@ test('TV search starts afresh with the paired child’s permitted catalog', asyn
     ).ok,
   ).toBe(false)
   expect(await group('fr')).not.toContainEqual(restricted)
+  expect(await group('Rui Tavares', { com: 'Q9000004' })).not.toContainEqual(
+    restricted,
+  )
+  const childThemes = await tvSuggestions(client, [{ person: 'teo' }], '')
+  for (const theme of childThemes) {
+    const matches = await child(theme.label, theme.filters)
+    expect(matches.length).toBeGreaterThan(0)
+    expect(matches).not.toContainEqual(restricted)
+  }
   expect(await group('')).not.toContainEqual(restricted)
   const initial = await child('')
   expect(initial.length).toBeGreaterThan(0)

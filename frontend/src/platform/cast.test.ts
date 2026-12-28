@@ -1,6 +1,6 @@
 // The code and the grant of a Chromecast (#4029, ADR 0014), through the app: its environment, its engine and its real
 // login. What is proved here is mostly what the grant does not do.
-import { expect, test, vi } from 'vite-plus/test'
+import { expect, onTestFinished, test, vi } from 'vite-plus/test'
 
 // The sqlite store: the git store refuses to delete a Conta (research #590).
 vi.hoisted(() => {
@@ -8,7 +8,9 @@ vi.hoisted(() => {
 })
 
 import {
+  acceptPlaybackTerms,
   householdTvs,
+  PLAYBACK_TERMS,
   provenTvKinds,
   setHouseholdPlayback,
 } from '@filmes/engine'
@@ -122,6 +124,49 @@ test('a code becomes, once, a grant in a cookie that no script sees', async () =
   const other = browser()
   expect((await receives(other, 'receber', { code: given })).status).toBe(401)
   expect(other.jar.size).toBe(0)
+})
+
+test('a film grant can include the same read-only place as the receiver', async () => {
+  const it = await casting(useFixture())
+  const { browser, code, receives, place } = it
+  const tv = browser()
+  const pending = await receives(tv, 'receber', {
+    code: await code(),
+    film: FILM,
+  })
+  expect(await pending.json()).not.toHaveProperty('place')
+  await it.fixture.ok(
+    acceptPlaybackTerms({
+      household: CASA,
+      person: 'vera',
+      version: PLAYBACK_TERMS.version,
+      token: null,
+    }),
+    {},
+    { owner: 'vera', account: it.accounts['vera']! },
+  )
+  const traded = await receives(tv, 'receber', {
+    code: await code(),
+    film: FILM,
+    position: 120_000,
+    revisions: [0],
+    person: 'bruno',
+  })
+  const read: unknown = await (
+    await receives(tv, 'posicao', place('vera'))
+  ).json()
+  expect(read).toMatchObject({
+    position: 0,
+    revisions: [0],
+  })
+  expect(await traded.json()).toMatchObject({
+    place: { status: 200, body: read },
+  })
+  const wrong = await receives(browser(), 'receber', {
+    code: await code(),
+    film: 'tt9000101',
+  })
+  expect(await wrong.json()).not.toHaveProperty('place')
 })
 
 test('it keeps the place of whoever sent it', async () => {
@@ -324,6 +369,40 @@ test('a title watched whole proves the Chromecast, and no other kind of TV', asy
     finished: 'chromecast',
   })
   expect(none.status).toBe(401)
+})
+
+test('a Chromecast has its conversions counted, and only by the fixed words (#4758)', async () => {
+  const it = await casting(useFixture())
+  // The same counts the route has just loaded.
+  const { closeServerStages, serverStages } =
+    await import('../../server/playback-stages')
+  onTestFinished(closeServerStages)
+  const { tv } = await it.connected()
+  const conversion = {
+    mode: 'cast',
+    ended: 'answered',
+    ms: 9000,
+    wait: 20,
+    waiting: true,
+  }
+  const says = async (more: object) =>
+    (
+      await it.receives(tv, 'desfecho', {
+        conversion: { ...conversion, ...more },
+      })
+    ).status
+  expect(await says({})).toBe(204)
+  expect(await says({ ended: 'Film.mkv' })).toBe(400)
+  expect(serverStages().report().conversions).toEqual([
+    {
+      mode: 'cast',
+      copy: 'waiting',
+      wait: 20,
+      ended: 'answered',
+      upTo: 12,
+      count: 1,
+    },
+  ])
 })
 
 test('the terms and the switch of the Casa count as on the site', async () => {

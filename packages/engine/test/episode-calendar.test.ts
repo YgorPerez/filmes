@@ -23,6 +23,7 @@ import {
   markEpisodes,
   makeEngine,
   episodeCalendar,
+  nameWatchedShows,
   dueNotifications,
   sendDueNotifications,
   subscribePush,
@@ -205,7 +206,12 @@ test('the aligned season supplies all its dates without a second request', async
       })),
     }),
   )
-  await fixture.ok(seasonPreviews('tt9050701', 1), {
+  await fixture.ok(
+    markEpisodes({ person: 'iara', show: 'tt9050701', upTo: 'tt9050711' }),
+  )
+  // A page does not wait for a season it already has. The daily job reads it again, and one that all aired only when
+  // its answer expires.
+  await fixture.ok(nameWatchedShows, {
     ...RECORDED,
     FILMES_GRAVACOES: dir,
     FILMES_HOJE: '2027-11-20',

@@ -6,6 +6,7 @@ import {
   finderClient,
   chooseViewer,
   type Profile,
+  type Home,
   downloadPlace,
   phoneAction,
   afterViewing,
@@ -95,6 +96,19 @@ await test('a new viewer gets the setup invitation alongside titles, including a
     assert.deepEqual(shelf?.home, { invite: true, shelves })
     assert.deepEqual(shelf?.films, films)
   }
+})
+
+await test('the title behind a face is its name and picture, or nothing (#3971)', async () => {
+  const answers: Record<string, unknown> = {
+    iara: { title: 'Maré Baixa', backdrop: 'https://image.tmdb.org/a.jpg' },
+    bruno: {},
+  }
+  const { titleBehind } = finderClient(async (action, body) => {
+    assert.equal(action, 'perfil-fundo')
+    return answers[String(body?.person)]
+  })
+  assert.deepEqual(await titleBehind('iara'), answers.iara)
+  assert.equal(await titleBehind('bruno'), null)
 })
 
 await test('a controller waits for the player, never retries and forgets stale state', async () => {
@@ -198,6 +212,7 @@ await test('the pairing moves on alone once approved, asking one question at a t
       return approved ? home : current
     },
     (next) => moves.push(next),
+    () => undefined,
   )
   await watch.check()
   assert.deepEqual(moves, [])
@@ -220,16 +235,57 @@ await test('a stopped or offline pairing watch moves nowhere', async () => {
     pair,
     () => Promise.reject(new Error('offline')),
     (next) => moves.push(next),
+    () => undefined,
   )
   await offline.check()
   const stopped = pairingWatch(
     pair,
     async () => ({ kind: 'login' }),
     (next) => moves.push(next),
+    () => undefined,
   )
   stopped.stop()
   await stopped.check()
   assert.deepEqual(moves, [])
+})
+
+await test('the pairing screen keeps the screen awake until it changes', async () => {
+  const pair = {
+    kind: 'pair' as const,
+    code: 'ABCDEFGH',
+    url: 'https://finder.example/tv?codigo=ABCDEFGH',
+  }
+  const fresh = { ...pair, code: 'JKLMNPQR' }
+  const home = {
+    kind: 'profiles' as const,
+    household: 'casa-do-bruno',
+    profiles: [],
+  }
+  const watchUntil = (next: Home | null) => {
+    const screen: boolean[] = []
+    const watch = pairingWatch(
+      pair,
+      async (current) => next ?? current,
+      () => undefined,
+      (on) => screen.push(on),
+    )
+    return { watch, screen }
+  }
+  const pending = watchUntil(null)
+  await pending.watch.check()
+  assert.deepEqual(pending.screen, [true])
+  const signedIn = watchUntil(home)
+  await signedIn.watch.check()
+  signedIn.watch.stop()
+  assert.deepEqual(signedIn.screen, [true, false])
+  const newCode = watchUntil(fresh)
+  await newCode.watch.check()
+  assert.deepEqual(newCode.screen, [true, false])
+  const back = watchUntil(null)
+  back.watch.stop()
+  back.watch.stop()
+  await back.watch.check()
+  assert.deepEqual(back.screen, [true, false])
 })
 
 await test('the connected phone goes back to the Finder app from the browser', () => {
@@ -435,27 +491,33 @@ await test('the film offers the last native position and quality only to its vie
     position: 72000,
     resolution: 480,
   }
+  assert.equal(phoneAction(state, 'bruno', state.film).stopped, true)
+  assert.equal(phoneAction(state, 'bruno', state.film, []).stopped, false)
+  assert.equal(phoneAction(state, 'lara', state.film).stopped, false)
   assert.equal(
-    phoneAction(state, 'bruno', state.film),
+    phoneAction(state, 'bruno', state.film).label,
     'Continuar de 1:12 · 480p',
   )
   assert.equal(
     phoneAction(state, 'bruno', state.film, [
       { id: state.film, title: 'Sal e Ferrugem', position: 12000 },
-    ]),
+    ]).label,
     'Continuar de 0:12 · 480p',
   )
   assert.equal(
-    phoneAction(state, 'bruno', state.film, []),
-    'Assistir neste celular',
-  )
-  assert.equal(phoneAction(state, 'lara', state.film), 'Assistir neste celular')
-  assert.equal(
-    phoneAction(state, 'bruno', 'tt9000103'),
+    phoneAction(state, 'bruno', state.film, []).label,
     'Assistir neste celular',
   )
   assert.equal(
-    phoneAction({ ...state, position: 0 }, 'bruno', state.film),
+    phoneAction(state, 'lara', state.film).label,
+    'Assistir neste celular',
+  )
+  assert.equal(
+    phoneAction(state, 'bruno', 'tt9000103').label,
+    'Assistir neste celular',
+  )
+  assert.equal(
+    phoneAction({ ...state, position: 0 }, 'bruno', state.film).label,
     'Assistir neste celular',
   )
 })
@@ -1409,6 +1471,26 @@ await test('a locked viewer submits the PIN only to unlock, never in group reque
   ])
 })
 
+await test('Início of a group is asked ahead only once two are in it, and never past a PIN', async () => {
+  const calls: unknown[] = []
+  const client = finderClient(async (action, body) => {
+    calls.push([action, body])
+    return {}
+  })
+  const [bruno, iara] = [
+    { person: 'bruno', name: 'Bruno' },
+    { person: 'iara', name: 'Iara' },
+  ]
+  await client.prepareGroup([bruno])
+  await client.prepareGroup([bruno, { ...iara, locked: true }])
+  assert.deepEqual(calls, [])
+  await client.prepareGroup([iara, bruno])
+  // Inside `prepare`, a server from before it refuses it and opens no Sessão.
+  assert.deepEqual(calls, [
+    ['sessao', { prepare: { attendees: ['iara', 'bruno'], chooser: 'iara' } }],
+  ])
+})
+
 await test('shared discovery excludes private lists and keeps individual filters out of group requests', async () => {
   const { discoverySearch } = await import('./filter-query.ts')
   const filters = {
@@ -1452,6 +1534,7 @@ await test('the picker queues an episode or its season for the first group viewe
       number: 2,
       code: 'T2E2',
       title: 'O Farol',
+      airDate: '2026-11-21',
     },
   ]
   const client = finderClient(async (action, body) => {
@@ -1468,6 +1551,7 @@ await test('the picker queues an episode or its season for the first group viewe
     successorCode: 'T2E2',
   }
   const second = {
+    airDate: '2026-11-21',
     id: 'tt9050714',
     season: 2,
     number: 2,
@@ -2034,6 +2118,8 @@ await test('phone requests details for the selected season in one call', async (
     season: 2,
     number: 1,
     title: 'Inverno',
+    airDate: '2026-11-21',
+    today: '2026-11-20',
     synopsis: 'A vila enfrenta uma tempestade.',
   }
   const client = finderClient(async (action, body) => {
@@ -2112,6 +2198,15 @@ await test('phone play, continue and an episode use the current group and her se
     assert.equal(viewing.playbackProfile.maxResolution, 720)
     assert.deepEqual(viewing.episode, item)
   }
+  // Começar do início (#3965): the same play, for the same people, at 0.
+  assert.deepEqual(
+    viewingSelection(group, iara, episode, undefined, undefined, true),
+    {
+      ...viewingSelection(group, iara, episode),
+      resume: { position: 0, paused: false },
+    },
+  )
+  assert.equal('resume' in viewingSelection(group, iara, episode), false)
   assert.deepEqual(viewingSelection([iara], bruno).attendees, ['iara'])
   assert.equal(viewingSelection([iara], bruno).chooser, 'iara')
 })

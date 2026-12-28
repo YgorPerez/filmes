@@ -185,7 +185,7 @@ export const RECOVERY_LABELS: Record<RecoveryAction, string> = {
   terms: 'Ver os termos',
 }
 
-/** The TV only needs recoveryMessage. Keep the lookup table out of its
+/** The TV only needs recoveryFallback. Keep the lookup table out of its
  * bundle when it never asks for a kind. */
 const KINDS: Partial<Record<string, RecoveryKind>> = {
   no_source: 'none',
@@ -237,7 +237,7 @@ export const httpFailure = (status: number) =>
   STATUS_CODES[status] ?? (status >= 500 ? 'gateway_error' : 'http_error')
 
 /** One cause, one sentence (#2147). */
-const MESSAGES: Partial<Record<string, string>> = {
+export const RECOVERY_MESSAGES: Partial<Record<string, string>> = {
   provider_unavailable:
     'O serviço de debrid não respondeu. Não tentamos de novo sozinhos: tente daqui a alguns minutos.',
   addon_unavailable:
@@ -310,10 +310,17 @@ export const sources = (n: number) => (n === 1 ? '1 fonte' : `${n} fontes`)
  * knows of no other source nor of "Só estes". */
 export function recoveryMessage(
   error: string | undefined,
+  context: Pick<Context, 'episode' | 'tried'> = {},
+): string {
+  const fixed = error === undefined ? undefined : RECOVERY_MESSAGES[error]
+  return fixed || recoveryFallback(error, context)
+}
+
+/** The TV supplies fixed messages in the document and shares the dynamic ones. */
+export function recoveryFallback(
+  error: string | undefined,
   { episode, tried = 0 }: Pick<Context, 'episode' | 'tried'> = {},
 ): string {
-  const fixed = error === undefined ? undefined : MESSAGES[error]
-  if (fixed) return fixed
   if (error === 'preparing')
     return 'O serviço de debrid está preparando o arquivo. Tente novamente em instantes.'
   const what = noun(episode)
@@ -340,7 +347,8 @@ function recoveryActions(
   error: string | undefined,
   { tried = 0, others = false, onlyHers }: Context,
 ): RecoveryAction[] {
-  if (error !== undefined && MESSAGES[error]) return STEPS[error] ?? ['retry']
+  if (error !== undefined && RECOVERY_MESSAGES[error])
+    return STEPS[error] ?? ['retry']
   if (error === 'preparing' || (error === 'no_source' && tried > 0))
     return others ? ['sources', 'retry'] : ['retry']
   if (error !== 'no_source') return ['retry']

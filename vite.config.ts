@@ -162,6 +162,8 @@ export default defineConfig({
           'packages/engine/src/rebuild/migrations.ts',
           'packages/engine/test/global-setup.ts',
           'packages/finder/app-config.test.ts',
+          'packages/finder/tv-latency-run.ts',
+          'packages/finder/phone-latency-run.ts',
           'packages/engine/test/temp-folder.ts',
           'scripts/check-code-health.ts',
           'scripts/verify-migrations.ts',

@@ -137,6 +137,11 @@ CREATE TABLE episodios (
     ano         INTEGER,
     duracao_min INTEGER
 );
+CREATE TABLE episodios_imdb (
+    episodio_id TEXT PRIMARY KEY REFERENCES episodios(id) ON DELETE CASCADE,
+    titulo_original TEXT,
+    nota_imdb REAL
+) WITHOUT ROWID;
 CREATE INDEX episodios_por_serie ON episodios(serie_id, temporada, numero);
 
 -- O nome de cada episódio lido do TMDB (#3790): em português, senão em inglês;

@@ -1,3 +1,6 @@
+import type { EpisodeDetails } from '@filmes/finder/episode-marks'
+import type { EpisodeCalendar } from '@filmes/finder/dates'
+import { upcomingStart } from '@filmes/finder/play-labels'
 import {
   queryOptions,
   useQueries,
@@ -21,18 +24,19 @@ import { type Jump, SeasonList } from './season-list'
 import { createReading } from './season-reading'
 import { SeasonSelectors } from './season-selectors'
 
-export type Preview = {
-  episodeKind?: 'canon' | 'mixed' | 'filler'
-  skipFiller?: boolean
-  hidden?: boolean
-  reveal?: () => Promise<Preview | undefined>
-  episode: string
-  title: string
-  code: string | null
-  still?: string
-  synopsis?: string
-  runtime?: number | null
-}
+export type Preview = EpisodeCalendar &
+  EpisodeDetails & {
+    upcomingHeading?: boolean
+    episodeKind?: 'canon' | 'mixed' | 'filler'
+    skipFiller?: boolean
+    hidden?: boolean
+    reveal?: () => Promise<Preview | undefined>
+    episode: string
+    title: string
+    code: string | null
+    still?: string
+    runtime?: number | null
+  }
 
 const HOUR_MS = 3_600_000
 
@@ -217,6 +221,7 @@ export function useSeason<E extends Listed>({
     next,
   })
   const details = useSeasonDetails(show, seasons, open, access)
+  const heading = upcomingStart(open?.episodes ?? [], details.rows)
   const ranges = open ? episodeRanges(open.episodes) : []
   const startOf = ({ episodes }: Season<E>) =>
     seasonStart(episodes, { interrupted, next })
@@ -314,7 +319,9 @@ export function useSeason<E extends Listed>({
     preview: (episode: Preview) => {
       const read = details.rows.get(episode.episode)
       // A previous read may predate a mark or a change of profile.
-      const item = read && !!episode.hidden === !!read.hidden ? read : episode
+      const known = read && !!episode.hidden === !!read.hidden ? read : episode
+      const item =
+        heading === known.episode ? { ...known, upcomingHeading: true } : known
       if (!item.hidden || !access || !open) return item
       const household = access === true ? undefined : access
       return {

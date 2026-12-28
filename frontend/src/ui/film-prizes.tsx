@@ -26,7 +26,10 @@ const Tile = ({
   small: string
   name: string
 }) => (
-  <li className="flex w-26 flex-col items-center gap-1 text-center">
+  <li
+    className="flex flex-col items-center gap-1 text-center"
+    style={{ width: '6.5rem' }}
+  >
     <div className="flex h-16 w-full flex-col items-center justify-center gap-1">
       {number && <span className="text-title-l tabular-nums">{number}</span>}
       <div aria-hidden className="w-full px-2">
@@ -37,6 +40,11 @@ const Tile = ({
     <span className="text-control-s text-balance">{name}</span>
   </li>
 )
+
+// Styles, since no other screen has these sizes.
+const MEDAL = { width: '3.25rem', height: '3.25rem' }
+const TAIL = { width: '0.75rem', rotate: '16deg' }
+const OTHER_TAIL = { width: '0.75rem', rotate: '-16deg' }
 
 /** A win is a full medal with its ribbon, a nomination a ring, a list a
  * square. */
@@ -49,13 +57,14 @@ const FRAMES: Readonly<Record<SealView['kind'], string>> = {
 const Seal = ({ kind, seal }: Pick<SealView, 'kind' | 'seal'>) => (
   <div data-kind={kind} className="relative flex justify-center">
     {kind === 'win' && (
-      <div className="absolute top-9 flex gap-1">
-        <span className="h-6 w-3 rotate-16 bg-line-strong" />
-        <span className="h-6 w-3 -rotate-16 bg-line-strong" />
+      <div className="absolute flex gap-1" style={{ top: '2.25rem' }}>
+        <span className="h-6 bg-line-strong" style={TAIL} />
+        <span className="h-6 bg-line-strong" style={OTHER_TAIL} />
       </div>
     )}
     <div
-      className={`relative flex size-13 items-center justify-center ${FRAMES[kind]}`}
+      className={`relative flex items-center justify-center ${FRAMES[kind]}`}
+      style={MEDAL}
     >
       <svg
         data-seal={seal}

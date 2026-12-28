@@ -4,7 +4,6 @@ import {
   expect,
   loginAsBruno,
   openFilmRow,
-  reactHydrated,
   snap,
   test,
 } from './support'
@@ -42,16 +41,18 @@ test(
     await shortcut.click()
     const cinemas = await popup
     await expect(
-      cinemas.getByRole('heading', { name: 'As Horas Lentas', exact: true }),
+      cinemas.getByRole('heading', { name: 'As Horas Lentas', level: 1 }),
     ).toBeVisible()
-    await expect(cinemas.getByRole('article')).toHaveCount(1)
+    await expect(cinemas).toHaveURL(/tt9000104#no-cinema$/)
+    const panel = cinemas.getByRole('tabpanel', { name: 'No cinema' })
+    await expect(panel.getByRole('article')).toHaveCount(1)
     await expect(cinemas.getByRole('link', { name: /13:10/ })).toHaveAttribute(
       'href',
       'https://checkout.ingresso.com/?sessionId=108&partnership=home',
     )
-    const now = cinemas.getByRole('button', { name: 'Em cartaz' })
-    await reactHydrated(now)
-    await expect(now).toHaveAttribute('aria-pressed', 'true')
+    await expect(panel.getByRole('button', { name: 'Em cartaz' })).toHaveCount(
+      0,
+    )
     await expect(cinemas.locator('#intro')).toBeHidden()
     await snap(cinemas, info, 'horarios')
     await cinemas.close()

@@ -24,12 +24,19 @@ import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.exoplayer.video.VideoRendererEventListener
 
+/** A file getting ready beside the film in play. */
+internal interface Trial {
+    /** Nothing more is waited for: a file that got ready is given as it is. Gives whether one was. */
+    fun hurry(): Boolean
+    fun cancel()
+}
+
 /** Where the film in play is, and whether it goes on from there now, at which [speed]. */
 internal data class FilmPlace(val at: Long, val moving: Boolean, val speed: Float = 1f)
 
 /**
  * A file got ready beside the film in play (#3915): it opens where [film] is and holds the next seconds, and [done] gets
- * its tracks, or what stopped it. It shows and decodes nothing, for a TV may have one decoder and the film has it; what it
+ * its tracks, or what stopped it. It shows and decodes nothing, for a device with no room for a [FileBeside]; what it
  * reads through [video] the disk keeps, and the player that takes over begins from there.
  *
  * That player has to decode from the last whole picture before its place, which may be seconds back (#3916). So while the
@@ -44,7 +51,7 @@ internal class FileTrial(
     /** How long it has to open. */
     limitMs: Long = PICK_FILE_LIMIT_MS,
     private val done: (Result<Ready>) -> Unit
-) {
+) : Trial {
     private val main = Handler(Looper.getMainLooper())
     private val file = video ?: runCatching { VideoCache.factory(context, url) }.onFailure(uncached).getOrNull()
     private val player: ExoPlayer = ExoPlayer.Builder(context) { _, _, _, _, _ ->
@@ -60,13 +67,13 @@ internal class FileTrial(
     private val late = Runnable { if (opened) finish(null) else end(Result.failure(Stuck())) }
 
     /** It opened no further in its time. */
-    class Stuck : Exception()
+    open class Stuck : Exception()
 
     /** The file opens, but cannot take over at the current position. */
     class CannotResume : Exception()
 
-    /** The file is ready, for a player that starts at [at], or with none where the film was last. */
-    class Ready(val tracks: Tracks, val at: Long?)
+    /** The file is ready, for a player that starts at [at], or with none where the film was last. [player] already shows it. */
+    class Ready(val tracks: Tracks, val at: Long?, val player: FileBeside.Shown? = null)
 
     private var sentAt = 0L
     /** What the last read took. */
@@ -107,8 +114,7 @@ internal class FileTrial(
         main.postDelayed(late, limitMs)
     }
 
-    /** Nothing more is waited for: a file that got ready is given as it is. Gives whether one was. */
-    fun hurry(): Boolean {
+    override fun hurry(): Boolean {
         if (opened) finish(null)
         return opened
     }
@@ -169,7 +175,7 @@ internal class FileTrial(
 
     private var cancelled = false
 
-    fun cancel() {
+    override fun cancel() {
         if (cancelled) return
         cancelled = true
         main.removeCallbacks(late)

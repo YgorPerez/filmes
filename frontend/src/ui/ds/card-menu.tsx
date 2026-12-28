@@ -6,6 +6,7 @@ import type { HomeFilm } from './finder-home'
 import { Icon } from './icons'
 import { HOLDABLE, useLongPress } from './long-press'
 import { onDemand } from './on-demand'
+import { onReach } from './popover-shared'
 import { preloadSheet, Sheet } from './sheet'
 
 // A card and its menu (#2940, #2968; DESIGN.md, Card do Finder e menu de opções): the ⋯ beside the title and a finger
@@ -59,6 +60,11 @@ export type CardOptionsProps = Omit<
 const options = onDemand<CardOptionsProps>(
   async () => (await import('./card-options')).CardOptions,
 )
+
+/** The sheet and what it holds, as she reaches the ⋯ (#4693). */
+const preload = async () => {
+  await Promise.all([preloadSheet(), options.preload()])
+}
 
 function Options(props: CardOptionsProps) {
   const [now] = useState(options.isLoaded)
@@ -123,10 +129,7 @@ export function CardMenu({
           aria-label={label ?? CARD_MENU.options(film.title)}
           aria-haspopup="dialog"
           aria-expanded={open}
-          onPointerDown={() => {
-            void preloadSheet()
-            void options.preload()
-          }}
+          {...onReach(preload)}
           onClick={show}
           className="group pointer-events-auto -mr-3 flex min-h-11 w-11 flex-1 cursor-pointer justify-center rounded-sm pt-1.5 pl-1.5 text-fg-2 hover:text-fg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink"
         >

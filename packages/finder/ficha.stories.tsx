@@ -1,3 +1,4 @@
+import { line, noPlayback } from './story-title-list'
 import { useState } from 'react'
 import face from '../../frontend/src/ui/fixture-posters/tt9000101.svg?url'
 import { Text } from 'react-native'
@@ -170,7 +171,7 @@ function Ficha({
         reader={writtenReader(television ? undefined : press)}
         room={pageRoom(pageWidth(width, television), television, 'film')}
       >
-        {({ draw }) => draw(null)}
+        {({ draw, list }) => draw(television && list(noPlayback))}
       </TitleSections>
     </ScreenFrame>
   )
@@ -265,6 +266,8 @@ export const TV = {
   render: () => <FacetTrip />,
   play: ({ canvas, userEvent }: Play) =>
     onTv(async () => {
+      await settles(() => void line('Sobre'))
+      await userEvent.click(line('Sobre'))
       const lands = (words: string) =>
         settles(() => {
           const at = document.activeElement?.getAttribute('aria-label')
@@ -297,6 +300,10 @@ async function animeDiscovery(
   { canvas, userEvent }: Play,
   television: boolean,
 ) {
+  if (television) {
+    await settles(() => void line('Sobre'))
+    await userEvent.click(line('Sobre'))
+  }
   await canvas.findByText('Do mangá Luz, de Aya Mori')
   await canvas.findByText('Seinen')
   const voice = await canvas.findByLabelText('Yuki Mar · Ki, Lua')

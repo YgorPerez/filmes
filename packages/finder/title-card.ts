@@ -3,10 +3,10 @@
 // (frontend/src/platform/title-cards.ts) and every host reads the same
 // fields, so a field added here reaches the three together.
 
-import { dayAndMonth } from './dates.ts'
-import type { ShowState } from './show-state.ts'
 import { continues } from '@filmes/engine/continuing'
 import { titleWord } from '@filmes/engine/title-word'
+import { type AirDate, dayAndMonth, futureAirDate, shortDate } from './dates.ts'
+import type { ShowState } from './show-state.ts'
 import { predictedLabel, starsLabel } from './stars.ts'
 
 /** Her Já vi on a title: her Nota, 1 to 10, or `seen` for a Já visto
@@ -106,7 +106,9 @@ export type CardProgress = {
   position?: number
   lengthMs?: number
   dismissed?: boolean
-  episode?: { code: string; episode?: string; title?: string } | null
+  episode?:
+    | (AirDate & { code: string; episode?: string; title?: string })
+    | null
   seasonCount?: number | null
   /** The season its card stands for (`TitleCard`, #4087). */
   newSeason?: number
@@ -136,6 +138,14 @@ export function runtimeText(minutes: number) {
   return hours + 'h' + (rest ? String(rest).padStart(2, '0') : '')
 }
 
+/** The same calendar line on the poster and the personal and household marking lists. */
+export function nextAirDate(episode?: AirDate | null) {
+  if (!futureAirDate(episode)) return
+  const { airDate, today } = episode
+  const date = shortDate(airDate, Number(today.slice(0, 4)))
+  return 'Em dia · Próximo em ' + date.replace(' ', '\u00a0')
+}
+
 /** What a title card says: the Nota prevista, 1 to 10 for `Stars` to draw
  * (#2964), and the IMDb rating (#2170), of which a poster's caption shows
  * the first there is (#2940), how much of it she saw (0 to 100) and whether it belongs in Continuar assistindo, between 3% and
@@ -155,8 +165,12 @@ export function cardInfo(film: CardProgress) {
   const prediction = film.predicted?.value
   const imdb = film.imdbRating != null && imdbText(film.imdbRating)
   const continuing = !film.airing && !film.state && continues(film, percent)
+  const episodeLabel =
+    (film.airing && airingText(film.airing).code) ??
+    ((!film.position && nextAirDate(film.episode)) || film.episode?.code)
   return {
     percent,
+    episodeLabel,
     continuing,
     length,
     prediction,
@@ -175,7 +189,7 @@ export const newSeasonText = (film: Pick<CardProgress, 'newSeason'>) =>
  * of the app names a film, Anime for one (#3188), then her Já vi, the episode to watch and how
  * much of it she saw. */
 export function cardLabel(film: CardProgress & { title: string }) {
-  const { percent, length, imdb } = cardInfo(film)
+  const { percent, length, imdb, episodeLabel } = cardInfo(film)
   const airing = film.airing && airingText(film.airing)
   return [
     film.year ? `${film.title} (${film.year})` : film.title,
@@ -186,7 +200,7 @@ export function cardLabel(film: CardProgress & { title: string }) {
     film.predicted && predictedLabel(film.predicted),
     imdb,
     film.seen != null && seenStamp(film.seen),
-    airing?.code ?? film.episode?.code,
+    episodeLabel?.replace('\u00a0', ' '),
     airing?.when,
     airing?.source,
     percent > 0 && 'visto ' + Math.round(percent) + '%',

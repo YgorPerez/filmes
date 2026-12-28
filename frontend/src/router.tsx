@@ -8,7 +8,7 @@ import { LoadFailed } from './ui/lost-page'
 import { refusedStays } from './ui/refused-stays'
 import { pageFailed, watchPage } from './ui/page-failures'
 import { watchOpeningsOf } from './ui/page-openings'
-import { PageSkeleton } from './ui/page-skeleton'
+import { WaitingPage } from './ui/page-skeleton'
 import { routeTree } from './routeTree.gen'
 
 // The server creates one router per request. An address that leads nowhere
@@ -46,7 +46,7 @@ export function getRouter() {
     // not flash; a page that has none shows the plain one.
     defaultPendingMs: 150,
     defaultPendingMinMs: 200,
-    defaultPendingComponent: PageSkeleton,
+    defaultPendingComponent: WaitingPage,
     // A page seen before opens at once with what it showed, and reads it
     // again behind it (the router's default). Back goes to where it was;
     // another film's page is a new page, not the last one's state.

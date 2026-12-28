@@ -4,4 +4,4 @@
 // `schemaHash()`, put the number it gives here. The database on the VPS
 // needs a migration in migrations.ts or `pnpm db:publish --build`.
 
-export const SCHEMA_VERSION = 224498604
+export const SCHEMA_VERSION = 232850209

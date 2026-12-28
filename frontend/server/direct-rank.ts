@@ -11,6 +11,7 @@ export type Place = {
   height: number
   /** The picture's own height. */
   picture: number
+  delivery?: 'direct' | 'converted'
   /** Its listing names no language, and it is read before it plays (#3778). */
   unstated: boolean
   /** How a file arrives: from a debrid that may have it ready, from one that
@@ -31,7 +32,10 @@ const isBehind = (file: Place, link: Place) =>
   (file.misses === link.misses &&
     (file.arrives === 'later' ||
       file.height < link.height ||
-      isDoubted(file, link)))
+      isDoubted(file, link) ||
+      (file.picture === link.picture &&
+        file.delivery === 'converted' &&
+        link.delivery === 'direct')))
 
 /** `files`, best first, with `links`, best first too, each ahead of the first
  * file that goes after it. A browser may have a lower quality the debrid holds

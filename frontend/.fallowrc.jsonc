@@ -38,6 +38,15 @@
     // does.
     "src/platform/storybook/start-stand-in.ts",
     "src/platform/storybook/start-server-stand-in.ts",
+    // The tables of the web's timings (#4418): `node scripts/<name>.ts <file>`,
+    // by hand, on the JSON lines that the opt-in timings in `e2e/` write.
+    "scripts/command-report.ts",
+    "scripts/flow-report.ts",
+    "scripts/list-report.ts",
+    "scripts/search-report.ts",
+    "scripts/shelf-report.ts",
+    "scripts/title-report.ts",
+    "scripts/transition-report.ts",
   ],
   "ignoreDependencies": [
     // `reactCompilerPreset()` in `vite.config.ts` names the Babel plugin by

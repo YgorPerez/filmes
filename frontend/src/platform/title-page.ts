@@ -522,6 +522,7 @@ export function catalogDetails(
   const facts = anime?.animeFacts
   return present({
     ageRating: ageRatingOf(details),
+    brazilianRating: details.ageRating,
     backdrop: details.backdrop,
     logo: details.logo,
     sourceWorks,

@@ -248,13 +248,15 @@ function openIn(canvas: HTMLElement) {
   if (open.length !== 1) throw new Error(open.length + ' cards are open')
   return {
     card: open[0]!.closest<HTMLElement>('[data-testid^="poster/"]')!,
+    /** What shows in it: its poster and caption stay under it, unseen. */
+    shows: open[0]!,
     picture: open[0]!.getBoundingClientRect(),
     words: canvas.querySelector<HTMLElement>('[data-testid="wide-words"]')!,
   }
 }
 
 function opened(canvas: HTMLElement, title: string) {
-  const says = openIn(canvas).card.textContent ?? ''
+  const says = openIn(canvas).shows.textContent ?? ''
   if (!says.includes(title)) throw new Error('The open card is ' + says)
 }
 
@@ -316,7 +318,8 @@ function wholeCard({ canvasElement }: Room) {
     ),
   ].find((other) => other !== card)
   if (beside) {
-    const poster = beside.firstElementChild!.firstElementChild!
+    const poster =
+      beside.firstElementChild!.firstElementChild!.firstElementChild!
     const { top, height } = poster.getBoundingClientRect()
     if (
       Math.abs(top - picture.top) > 1 ||
@@ -350,7 +353,8 @@ export const TVOpenCard = {
     wholeCard(room)
     opened(room.canvasElement, FILM.title)
     const { picture, words } = openIn(room.canvasElement)
-    if (!words.textContent!.startsWith('2012 · 1h44 · IMDb 7,6'))
+    const facts = FILM.secondTitle + '2012 · 1h44 · IMDb 7,6'
+    if (!words.textContent!.startsWith(facts))
       throw new Error('The words are ' + words.textContent)
     if (!words.textContent!.includes(FILM.synopsis!))
       throw new Error('No synopsis')
@@ -1773,6 +1777,102 @@ export const TVMany = {
   play: onlyCardsNear,
 }
 
+/** The longest shelf Início draws whole at rest (#4277), over a short one. */
+const LONGEST: ShelfData = {
+  ...MANY,
+  home: {
+    shelves: MANY.home!.shelves.slice(0, 2).map((shelf, row) => ({
+      ...shelf,
+      films: Array.from({ length: row ? 12 : 24 }, (_, index) => ({
+        ...FULL_SHELF[index % FULL_SHELF.length]!,
+        title: `Filme ${index + 1}`,
+        id: `tt${row}-${index}`,
+      })),
+    })),
+  },
+}
+
+/** Says which title a press opened. */
+function LongShelf() {
+  const [did, say] = useState('')
+  return (
+    <>
+      <Inicio
+        television
+        shelf={LONGEST}
+        select={({ title }) => say('Abre ' + title)}
+      />
+      <Text testID="did" className="absolute opacity-0">
+        {did}
+      </Text>
+    </>
+  )
+}
+
+/** Along a long shelf the card an arrow goes to is always there (#4408): one
+ * by one to both ends, turning around on the way, in a run with a stop, back
+ * from the menu and under OK. */
+export const TVLongShelf = {
+  ...tv,
+  render: () => <LongShelf />,
+  play: async ({ canvasElement }: Room) => {
+    await comes('No open card', () =>
+      canvasElement.querySelector('[data-testid="wide-card"]'),
+    )
+    const last = LONGEST.home!.shelves[0]!.films.length - 1
+    const spot = Math.round(openIn(canvasElement).picture.left)
+    /** One arrow: the card has to be there already, as Android looks for it
+     * the moment she presses. */
+    const step = (index: number) => {
+      const card = cardAt(canvasElement, 0, index)
+      if (!card) throw new Error(`Card ${index} is not there for the arrow`)
+      card.focus({ preventScroll: true })
+    }
+    const stops = (index: number) =>
+      comes(
+        `Card ${index} is not open in the spot`,
+        () =>
+          canvasElement.querySelector('[data-testid="wide-card"]') &&
+          openIn(canvasElement).card === cardAt(canvasElement, 0, index) &&
+          Math.round(openIn(canvasElement).picture.left) === spot,
+      )
+    let at = 0
+    const walk = async (to: number, each: boolean) => {
+      while (at !== to) {
+        at += Math.sign(to - at)
+        step(at)
+        if (each) await stops(at)
+        else await new Promise(requestAnimationFrame)
+      }
+      await stops(at)
+    }
+    // Every place a window of cards may end at, both ways.
+    await walk(last, true)
+    await walk(0, true)
+    // Turning around on the way, and a run that ends on a stop.
+    for (const to of [9, 6, 14, 11, last, last - 6, last]) await walk(to, false)
+    await walk(12, false)
+    const guide = cardAt(canvasElement, 0, at)!.closest<HTMLElement>(
+      '[data-goes-to]',
+    )
+    canvasElement
+      .querySelector<HTMLElement>('[data-testid="menu/you"]')!
+      .focus()
+    if (guide?.dataset.goesTo !== `poster/0/tt0-${at}`)
+      throw new Error('The menu goes back to ' + guide?.dataset.goesTo)
+    step(at)
+    await stops(at)
+    cardAt(canvasElement, 0, at)!.click()
+    await comes(
+      'OK did not open the title',
+      () =>
+        canvasElement.querySelector('[data-testid="did"]')?.textContent ===
+        `Abre Filme ${at + 1}`,
+    )
+    await walk(0, false)
+  },
+}
+
 const pictureAt = (index: number) => `${white}#${index}`
 
 /** The pictures of the titles beside the open card are on their way before she
@@ -1889,7 +1989,7 @@ const showsLogo = async (room: Room) => {
   const logo = () =>
     room.canvasElement.querySelector('[data-testid="film-logo"]')
   await until('logo', () => !!logo())
-  const { card, picture } = openIn(room.canvasElement)
+  const { card, shows, picture } = openIn(room.canvasElement)
   const { top, bottom, left, right } = logo()!.getBoundingClientRect()
   if (top < picture.top || bottom > picture.bottom || right > picture.right)
     throw new Error('The logo is cut')
@@ -1899,7 +1999,7 @@ const showsLogo = async (room: Room) => {
   const alone = poster!.getBoundingClientRect()
   if (alone.left > left && right > alone.left)
     throw new Error('The logo runs over the poster')
-  if (card.textContent?.includes(FILM.title))
+  if (shows.textContent?.includes(FILM.title))
     throw new Error('The typed title is still there')
   if (!card.getAttribute('aria-label')?.startsWith(FILM.title))
     throw new Error('The card has no name')
@@ -2073,6 +2173,55 @@ export const TVSettles = {
   },
 }
 
+/** A card that opens and closes keeps its poster and its caption: to draw them
+ * again slowed each arrow on the Fire TV (#4410). Open, they do not show. */
+export const TVKeepsPosters = {
+  ...tv,
+  render: () => <Inicio television shelf={WIDE} />,
+  play: async ({ canvasElement }: Room) => {
+    await comes('No open card', () =>
+      canvasElement.querySelector('[data-testid="wide-card"]'),
+    )
+    const { films } = WIDE.home!.shelves[0]!
+    const [first, second] = films.map(({ id }) =>
+      canvasElement.querySelector<HTMLElement>(
+        `[data-testid="poster/0/${id}"]`,
+      ),
+    )
+    const { title } = films[1]!
+    const caption = () =>
+      [...second!.querySelectorAll('*')].find(
+        (piece) =>
+          !piece.closest('[data-testid="wide-card"]') &&
+          !piece.children.length &&
+          piece.textContent === title,
+      )
+    const drawn = caption()
+    if (!drawn?.checkVisibility({ opacityProperty: true }))
+      throw new Error('The closed card has no caption')
+    second!.focus({ preventScroll: true })
+    await comes(
+      'The second card is not open',
+      () =>
+        canvasElement.querySelector('[data-testid="wide-card"]') &&
+        openIn(canvasElement).card === second,
+    )
+    if (caption() !== drawn) throw new Error('It opened without its poster')
+    if (drawn.checkVisibility({ opacityProperty: true }))
+      throw new Error('The caption shows in the open card')
+    first!.focus({ preventScroll: true })
+    await comes(
+      'The first card is not open',
+      () =>
+        canvasElement.querySelector('[data-testid="wide-card"]') &&
+        openIn(canvasElement).card === first,
+    )
+    if (caption() !== drawn) throw new Error('It drew its poster again')
+    if (!drawn.checkVisibility({ opacityProperty: true }))
+      throw new Error('The closed card does not show')
+  },
+}
+
 const trailerIn = (canvas: HTMLElement) =>
   canvas.querySelector<HTMLElement>('[data-testid="trailer"]')
 
@@ -2094,13 +2243,13 @@ export const TVTrailer = {
     if (document.activeElement !== card) throw new Error('The focus moved')
     if (trailer()!.ariaLabel !== 'sem som')
       throw new Error('The trailer is not muted')
-    const { picture, card: open } = openIn(canvasElement)
+    const { picture, shows } = openIn(canvasElement)
     const box = trailer()!.getBoundingClientRect()
     for (const side of ['top', 'left', 'width', 'height'] as const)
       if (Math.abs(box[side] - picture[side]) > 1)
         throw new Error(`The ${side} of the trailer is ${box[side]}`)
     const { title } = TRAILED.home!.shelves[0]!.films[0]!
-    const words = [...open.querySelectorAll('*')].find(
+    const words = [...shows.querySelectorAll('*')].find(
       (piece) => !piece.childElementCount && piece.textContent === title,
     )!
     if (

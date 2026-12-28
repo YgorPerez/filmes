@@ -1,3 +1,4 @@
+import { cinemaTabPath } from '#/content/paths'
 import { CinemaMatches } from './cinema-matches'
 import { Textarea } from './shadcn/textarea'
 import { Modal } from './ds/modal'
@@ -1571,7 +1572,7 @@ function OpenRow({ film, people, level = 2, marks, onChange }: FilmRowProps) {
         {people.length > 1 && <GroupExplanation film={film} />}
         {listing && (
           <AppLink
-            href={`/cinemas?filme=${encodeURIComponent(listing)}`}
+            href={cinemaTabPath(film.id)}
             target="_blank"
             rel="noreferrer"
             className={buttonVariants({ variant: 'link' })}

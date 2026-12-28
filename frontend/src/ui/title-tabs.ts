@@ -1,5 +1,4 @@
 import type { FilmPage } from '@filmes/engine'
-import type { TitleTab } from '@filmes/finder/title-page'
 import {
   useEffect,
   useLayoutEffect,
@@ -9,7 +8,7 @@ import {
   type RefObject,
 } from 'react'
 import { flushSync } from 'react-dom'
-import { TAB_IDS, tabOfAnchor, tabsOf } from './film-sections'
+import { TAB_IDS, tabOfAnchor, tabsOf, type TitleTab } from './film-sections'
 import { restoredTab, restorePlace } from './kept-sheet'
 
 // Which part of a title's page is open (#2975, map #2937 D25). On the page the address says it (`#elenco`): a link to a
@@ -21,10 +20,16 @@ const noHash = () => ''
 
 const nothing = () => () => undefined
 
+// replaceState does not fire hashchange. Notify just the title subscribers,
+// including the film route that owns the temporary cinema panel.
+const tabChanges = new EventTarget()
+
 function subscribeHash(change: () => void) {
+  tabChanges.addEventListener('change', change)
   window.addEventListener('hashchange', change)
   window.addEventListener('popstate', change)
   return () => {
+    tabChanges.removeEventListener('change', change)
     window.removeEventListener('hashchange', change)
     window.removeEventListener('popstate', change)
   }
@@ -40,6 +45,7 @@ function writeHash(hash: string) {
     '',
     pathname + search + (hash && `#${hash}`),
   )
+  tabChanges.dispatchEvent(new Event('change'))
 }
 
 const sheetOf = (bar: Element) => bar.closest('[data-sheet-body]')
@@ -82,6 +88,9 @@ function useLanding(hash: string, tabs: readonly TitleTab[], away: boolean) {
     if (landed.current) return
     // The page is still as the server sent it, which knows no section.
     if (!hash) {
+      // The link named none, and a tab she opens later is no landing: the
+      // page would move under her second press (#4754).
+      if (!readHash()) landed.current = true
       served.current = document.getElementById(readHash()) !== null
       return
     }
@@ -118,22 +127,28 @@ function useKeptPlace(
   }, [bar, sheet, film])
 }
 
+export function useTitleHash() {
+  return useSyncExternalStore(subscribeHash, readHash, noHash)
+}
+
 export function useTitleTabs(
   page: FilmPage,
   {
     paged,
     first,
     similar,
+    cinema,
   }: {
+    cinema: boolean
     paged: boolean
     first?: TitleTab
     /** How many Parecidos it has; they come after the page. */
     similar: number
   },
 ) {
-  const tabs = tabsOf(page, similar)
+  const tabs = tabsOf(page, similar, cinema)
   const bar = useRef<HTMLDivElement>(null)
-  const address = useSyncExternalStore(subscribeHash, readHash, noHash)
+  const address = useTitleHash()
   const hash = paged ? address : ''
   const [open, setOpen] = useState<{
     film: string
@@ -166,7 +181,8 @@ export function useTitleTabs(
       setOpen({ film: page.id, hash: paged ? to : '', tab: next }),
     )
     // The part she opens starts right under the tabs.
-    if (stuck) panelOf(bar.current!, next)?.scrollIntoView()
+    if (bar.current && (stuck || next === 'cinema'))
+      panelOf(bar.current, next)?.scrollIntoView()
   }
   return { tabs, tab, choose, bar }
 }
