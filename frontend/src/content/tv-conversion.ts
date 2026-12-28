@@ -1,5 +1,7 @@
 /** How the wait for the first film of a converted file ended, on the page of a
- * TV or on a Chromecast (#4758). `replaced`: another file played before it. */
+ * TV or on a Chromecast (#4758). `silent`: nothing usable came within the wait,
+ * which includes a refusal that would have come later. `replaced`: another file
+ * played before it. */
 export const CONVERSION_ENDS = [
   'answered',
   'silent',

@@ -17,11 +17,11 @@ export function conversionCount(say: (ended: Ended, ms: number) => void) {
     began = undefined
     if (ended) say(ended, ms)
   }
-  const trouble: Troubles = (kind, { status, reason } = {}) => {
+  const trouble: Troubles = (kind, cause) => {
     // It only repeats that the film is lost.
     if (kind === 'converted_film') return
-    if (status) why = 'refused'
-    else why = reason === 'no_answer' ? 'silent' : 'failed'
+    if (cause?.status) why = 'refused'
+    else why = cause?.reason === 'no_answer' ? 'silent' : 'failed'
   }
   return {
     trouble,
