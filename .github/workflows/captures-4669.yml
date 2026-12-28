@@ -18,6 +18,10 @@ jobs:
             before: 546c17a3330d5652a4a104a51dd1d1fdbacfca62
             after: 7635135d82de85e45d104407de01e4d6d4c85a1c
             pictures: 7
+          - ticket: 4672
+            before: 7635135d82de85e45d104407de01e4d6d4c85a1c
+            after: 18230ef1f6f6ab1b6fe4405216a3b3c08da85ba9
+            pictures: 7
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
@@ -90,7 +94,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ticket: [4671]
+        ticket: [4671, 4672]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
