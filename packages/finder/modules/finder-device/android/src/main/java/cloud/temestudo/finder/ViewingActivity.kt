@@ -2358,10 +2358,7 @@ open class ViewingActivity : Activity() {
                 if (controls.player != null) {
                     it.put("sources", org.json.JSONArray(choices))
                     prepared?.data?.optJSONArray("sourceDetails")?.let { details ->
-                        // Without the number, which the remote says itself.
-                        it.put("sourceNames", org.json.JSONArray(choices.map { next ->
-                            sourceSummary(details, next).orEmpty().removePrefix(sourceNumber(next)).removePrefix(" · ")
-                        }))
+                        it.put("sourceNames", org.json.JSONArray(sourceNames(details, choices)))
                     }
                     episode?.report(it)
                     titleView?.player?.let { media ->
