@@ -144,8 +144,8 @@ CREATE TABLE episodios_imdb (
 ) WITHOUT ROWID;
 CREATE INDEX episodios_por_serie ON episodios(serie_id, temporada, numero);
 
--- O nome de cada episódio lido do TMDB (#3790): em português, senão o original
--- do IMDb, senão em inglês; '' quando ele não tem nenhum. Sem linha, a temporada ainda não foi lida. O
+-- O nome de cada episódio lido do TMDB (#3790): em português, senão em inglês;
+-- '' quando ele não tem nenhum. Sem linha, a temporada ainda não foi lida. O
 -- `rebuild` a deixa vazia, e o app a preenche do cache das fontes.
 CREATE TABLE nomes_de_episodios (
     episodio_id TEXT PRIMARY KEY REFERENCES episodios(id),

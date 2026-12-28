@@ -105,7 +105,7 @@ FROM dias;`,
     // title. The weekly rebuild (#4075) fills it from the IMDb's dumps, and
     // until then a card leaves both out (#4413).
     from: 69262597,
-    to: 201192050,
+    to: 153115146,
     sql: `CREATE TABLE episodios_imdb (
     episodio_id TEXT PRIMARY KEY REFERENCES episodios(id) ON DELETE CASCADE,
     titulo_original TEXT,
