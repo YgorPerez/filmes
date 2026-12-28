@@ -2411,12 +2411,7 @@ function TimedOffers({
   )
 }
 
-function PlaybackControls({
-  frame,
-  opening,
-  wait,
-  ...props
-}: Props &
+type PlaybackControlsProps = Props &
   Pick<
     PanelProps,
     | 'picture'
@@ -2433,15 +2428,21 @@ function PlaybackControls({
     frame: HTMLElement | null
     /** The loading screen is over the picture, with the panel it opened. */
     opening: boolean
-  }) {
-  const { source, video, details, episode, overlay, advance } = props
-  const { gapRequest, requestNext } = useEpisodeActions(source, advance)
-  const { panel, open, close, back } = useFilmPanel(wait, opening)
-  const [report, setReport] = useState<ReactNode>()
-  const keyList = useKeyList(video)
-  const sheet = useSmallPlayer()
-  const held = Boolean(wait.panel ?? keyList)
-  const idle = useFade(frame, held)
+  }
+
+function FilmOpeningRating({
+  details,
+  episode,
+  ratingStart,
+  look,
+  opening,
+  clear,
+}: Pick<
+  PlaybackControlsProps,
+  'details' | 'episode' | 'ratingStart' | 'look' | 'opening'
+> & {
+  clear: boolean
+}) {
   const playing = useMediaStore(
     (s) =>
       s.started &&
@@ -2452,17 +2453,38 @@ function PlaybackControls({
       !s.isPictureInPicture &&
       s.remotePlaybackState !== 'connected',
   )
+  if (episode || !details?.brazilianRating) return null
+  return (
+    <OpeningRating
+      start={ratingStart}
+      rating={details.brazilianRating}
+      playing={playing && !opening}
+      clear={clear}
+      high={subtitleHeight(look.appearance.subtitlePosition) > 50}
+    />
+  )
+}
+
+function PlaybackControls(input: PlaybackControlsProps) {
+  const { frame, opening, wait, ...props } = input
+  const { source, video, details, episode, overlay, advance } = props
+  const { gapRequest, requestNext } = useEpisodeActions(source, advance)
+  const { panel, open, close, back } = useFilmPanel(wait, opening)
+  const [report, setReport] = useState<ReactNode>()
+  const keyList = useKeyList(video)
+  const sheet = useSmallPlayer()
+  const held = Boolean(wait.panel ?? keyList)
+  const idle = useFade(frame, held)
   return (
     <>
-      {!episode && details?.brazilianRating && (
-        <OpeningRating
-          start={props.ratingStart}
-          rating={details.brazilianRating}
-          playing={playing && !opening}
-          clear={idle && !report}
-          high={subtitleHeight(props.look.appearance.subtitlePosition) > 50}
-        />
-      )}
+      <FilmOpeningRating
+        details={details}
+        episode={episode}
+        ratingStart={props.ratingStart}
+        look={props.look}
+        opening={opening}
+        clear={idle && !report}
+      />
       <Chrome
         idle={idle}
         panel={held}

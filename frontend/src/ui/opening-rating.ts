@@ -13,13 +13,13 @@ export function ratingAtStart() {
   return (playing: boolean, clear: boolean) => {
     if (over) return false
     const now = performance.now()
-    if (playing) since ??= now
     if (shown !== undefined) {
-      if (!playing || !clear || now - shown >= RATING_MS) over = true
+      over = !playing || !clear || now - shown >= RATING_MS
       return !over
     }
-    if (!playing || !clear || since === undefined || now - since >= 60_000)
-      return false
+    if (!playing) return false
+    since ??= now
+    if (!clear || now - since >= 60_000) return false
     shown = now
     return true
   }
