@@ -1,5 +1,9 @@
 import { sameFile } from './cast-files'
-import { languageBase } from '@filmes/finder/language-lists'
+import {
+  eligibleChallenger,
+  keepsLanguage,
+  speaks,
+} from '@filmes/finder/playback-lifecycle'
 import type { SourceDetail } from '@filmes/finder/source-details'
 import type { ConvertedFile } from '@filmes/finder/converted-file'
 import { errorCode } from '@filmes/finder/failure-report'
@@ -17,6 +21,8 @@ type Body = {
   fallback: string
   /** Her languages, when no other may play. */
   acceptedAudio?: readonly string[]
+  maxResolution?: number
+  restricted?: ReadonlySet<string>
   capabilities: { nativeContainers?: string[] }
 } & Record<string, unknown>
 export type Listing = (ask: Asking, body: Body) => Sources
@@ -108,11 +114,14 @@ export function titleSources(
     (await import('./converted-film')).convertedFilm,
   judge: Judge = () => 'plays',
 ): Sources {
-  const { fallback: _, ...body } = asked
-  const files = fileSources(ask, body)
+  const { restricted, ...request } = asked
+  const { fallback: _, ...body } = request
+  const files = fileSources(ask, body, restricted)
+  const refused = (file: Found) =>
+    file.detail.fileId && restricted?.has(file.detail.fileId)
   const { trouble } = files
   const opensMkv = body.capabilities.nativeContainers?.includes('mkv')
-  const conversions = converter(ask, asked, film, trouble)
+  const conversions = converter(ask, request, film, trouble)
   /** The best first, as they came. */
   const kept: Found[] = []
   /** Those that `ask`, none of them opened as it is. */
@@ -128,11 +137,7 @@ export function titleSources(
     const said = judge(file, file.detail)
     // Browsers play the first track on a direct link. Try the converter
     // first if a manual pick asks for a different one.
-    if (
-      said === 'plays' &&
-      language &&
-      languageBase(file.audio ?? '') !== languageBase(language)
-    )
+    if (said === 'plays' && language && !speaks([file.audio ?? ''], language))
       return 'ask'
     return said
   }
@@ -179,10 +184,8 @@ export function titleSources(
     const detail = file.detail
     if (
       sameFile(first, detail) ||
-      detail.camera ||
-      detail.unplayable ||
+      !eligibleChallenger(detail, body.maxResolution) ||
       detail.assumedAudio ||
-      detail.resolution !== 1080 ||
       file.converts.packed ||
       verdict(file) !== 'plays'
     )
@@ -195,7 +198,7 @@ export function titleSources(
     // Cast opens the first direct track. Match the selected conversion track,
     // or keep automatic order when neither release names any language.
     return file.audio
-      ? languageBase(file.audio) === first.film!.voices.language()
+      ? keepsLanguage([file.audio], [first.film!.voices.language() ?? ''])
       : !(
           detail.ambiguousAudio ||
           detail.audio?.length ||
@@ -215,13 +218,18 @@ export function titleSources(
 
   async function fallback(cancel?: AbortController) {
     if (conversions.isOut()) end ??= await files.end(cancel)
-    else if (kept.length)
-      return conversions.of(kept.shift()!, undefined, cancel)
+    else if (kept.length) {
+      const file = kept.shift()!
+      if (!refused(file)) return conversions.of(file, undefined, cancel)
+      return
+    }
     return end ? last(end) : listed(cancel)
   }
 
   function last(why: NoSource) {
-    return unsaid.shift() ?? whyNone(why, conversions.asked(), never)
+    const file = unsaid.shift()
+    if (file && refused(file)) return
+    return file ?? whyNone(why, conversions.asked(), never)
   }
 
   function restart() {
@@ -239,7 +247,7 @@ export function titleSources(
       converting = true
       return undefined
     }
-    if (file.detail.camera) return
+    if (file.detail.camera || refused(file)) return
     never ||= file.converts.never
     const said = verdict(file)
     if (said === 'plays') return asItIs(file)
@@ -266,5 +274,5 @@ export function titleSources(
     converting ||= isOut
     return isOut ? undefined : file
   }
-  return { trouble, next, pick, beside, take }
+  return { trouble, waits: files.waits, next, pick, beside, take }
 }

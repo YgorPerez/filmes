@@ -6,6 +6,7 @@ import { titleWord } from '@filmes/engine/title-word'
 import { clockText } from './clock.ts'
 import {
   cardInfo,
+  nextAirDate,
   runtimeText,
   imdbText,
   type CardProgress,
@@ -48,6 +49,8 @@ export function timeLeft({ position, lengthMs }: CardProgress) {
  * time left, in place of a series' facts and before a film's. */
 export function resumeFacts(film: TitleFacts & CardProgress) {
   const { episode } = film
+  const awaited = !film.position && nextAirDate(episode)
+  if (awaited) return awaited
   return (
     episode
       ? [

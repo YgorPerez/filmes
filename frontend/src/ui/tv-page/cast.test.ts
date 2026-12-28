@@ -512,6 +512,22 @@ test('a quality that played leaves with the file of it that stopped, when it was
   ])
 })
 
+test('a file that stops on pause gives way paused, and the picture of the next one counts', async () => {
+  const { last, proofs, says, player, video } = await proving(() => undefined)
+  await says('pause')
+  player.heard({ failed: 'media_error' })
+  await settle()
+  expect(video).toMatchObject({
+    url: 'https://private.example/1',
+    playing: false,
+  })
+  expect(last('state')).toMatchObject({ playing: false })
+  expect(proofs()).toEqual([
+    [720, 'played'],
+    [480, 'announced'],
+  ])
+})
+
 test.each(['another title', 'the next episode'])(
   'what a play learned of its qualities does not reach %s',
   async (next) => {
@@ -1542,13 +1558,18 @@ test('the sender turns captions off and restores them while paused, even after r
   options()![0]!.run()
   expect(video).toMatchObject({ subtitles: '', playing: true })
   video.playing = false
+  video.position = 135_000
   on.event('senderconnected')
+  expect(link.state().frame).toMatchObject({
+    position: 135_000,
+    playing: false,
+  })
   expect(options()![0]!.selected).toBe(true)
   options()![1]!.run()
   expect(video).toMatchObject({
     subtitles: '/api/legendas/a.vtt',
     playing: false,
-    position: 60_000,
+    position: 135_000,
   })
   expect(options()![1]!.selected).toBe(true)
   expect(of('resolver')).toHaveLength(1)
@@ -2030,6 +2051,71 @@ test('a restriction follows only that file across lists within the current grant
   expect(last('state')).toMatchObject({ source: 1, sources: [1, 2, 3] })
 })
 
+test('automatic recovery skips the file refused during a manual pick', async () => {
+  const ids = ['a', 'b', 'c']
+  const { on, last, of, player, video } = chromecast({
+    resolver: (body) => {
+      if (body.manual) return 451
+      const from =
+        Array.isArray(body.blocked) && body.blocked.includes('b')
+          ? 2
+          : Number(body.from)
+      return {
+        ...listed({ from }),
+        fileId: ids[from],
+        sourceDetails: ids.map((fileId, i) => ({
+          ...files[1],
+          fileId,
+          next: i + 1,
+        })),
+      }
+    },
+  })
+  on.hears(title)
+  await settle()
+  on.hears({ ...last('state'), type: 'source', value: 2 })
+  await settle()
+  player.heard({ failed: 'media_error' })
+  await settle()
+  expect(of('resolver').at(-1)).toMatchObject({ blocked: ['b'] })
+  expect(video.url).toBe('https://private.example/2')
+})
+
+test.each(['ready', 'cancel', 'timeout'])(
+  'a preparing copy survives a decoder failure: %s',
+  async (mode) => {
+    let checks = 0
+    const { on, last, player, video } = chromecast({
+      resolver: (body) => {
+        if (body.from === 1 && (++checks === 1 || mode === 'timeout'))
+          return 409
+        return {
+          ...listed(body),
+          sourceDetails: [files[0], files[1], { ...files[1], next: 3 }],
+        }
+      },
+    })
+    on.hears(title)
+    await settle()
+    vi.spyOn(player, 'open').mockImplementationOnce(async () => {
+      player.close()
+      return 'media_decoder'
+    })
+    on.hears({ ...last('state'), type: 'quality', value: 720 })
+    await settle()
+    expect(last('state')).toMatchObject({ waiting: true })
+    if (mode === 'cancel') on.hears({ ...last('state'), type: 'cancel' })
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(checks).toBe(mode === 'ready' ? 2 : mode === 'cancel' ? 1 : 6)
+    expect(video).toMatchObject({
+      url: 'https://private.example/' + (mode === 'ready' ? '1' : '0'),
+      playing: true,
+      position: title.position,
+    })
+    expect(last('state')).not.toHaveProperty('waiting')
+  },
+)
+
 test('a missing file keeps the picture without waiting or excluding a later pick', async () => {
   const { on, last, of } = chromecast({
     resolver: (body) => (body.manual ? 404 : listed(body)),
@@ -2113,9 +2199,64 @@ test('seeking during replacement play keeps the last requested position', async 
   }
   on.hears({ ...last('state'), type: 'source', value: 2 })
   await settle()
+  on.hears({ ...last('state'), type: 'seek', position: 125_000 })
   on.hears({ ...last('state'), type: 'seek', position: 135_000 })
+  on.hears({ ...last('state'), type: 'pause' })
   playing.resolve()
   await settle()
+  expect(video.playing).toBe(false)
+  video.position = 125_000
+  player.heard('seeked')
   expect(video.position).toBe(135_000)
   expect(last('state')).toMatchObject({ source: 2, position: 135_000 })
+})
+
+test('a subtitle choice survives regional tags on a replacement and reconnect', async () => {
+  let copy = 0
+  const { on, last, video } = chromecast({
+    resolver: listed,
+    legendas: () => ({
+      subtitles: [
+        { id: 'a', language: 'pt-BR', match: 'hash', url: '/pt.vtt' },
+        {
+          id: 'b',
+          language: copy++ ? 'en-US' : 'en',
+          match: 'hash',
+          url: '/en.vtt',
+        },
+      ],
+    }),
+  })
+  on.hears(title)
+  await settle()
+  on.hears({ ...last('state'), type: 'subtitles', value: 2 })
+  expect(video.subtitles).toBe('/en.vtt')
+  on.hears({ ...last('state'), type: 'source', value: 2 })
+  await settle()
+  on.hears({ type: 'hello' })
+  expect(last('state')).toMatchObject({ source: 2, selectedSubtitles: 2 })
+  expect(video.subtitles).toBe('/en.vtt')
+})
+
+test('finishing after a reconnect saves once and starts the next title unpaused', async () => {
+  const { on, video, player, last, of } = chromecast()
+  on.hears(title)
+  await settle()
+  video.position = 850_000
+  on.hears({ ...last('state'), type: 'pause' })
+  await settle()
+  on.event('senderconnected')
+  video.position = 900_000
+  player.heard('ended')
+  await settle()
+  on.hears({ ...title, film: 'tt9000102', code: 'next', position: 135_000 })
+  await settle()
+  expect(of('posicao').filter((body) => 'position' in body)).toMatchObject([
+    { film: title.film, position: 0 },
+  ])
+  expect(last('state')).toMatchObject({
+    film: 'tt9000102',
+    position: 135_000,
+    playing: true,
+  })
 })

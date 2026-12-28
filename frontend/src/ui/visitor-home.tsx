@@ -5,7 +5,8 @@ import { buttonClass, HERO_FOCUS, PAGE_ACTION } from './ds/button-class'
 import { cx } from './ds/cx'
 import { HeroArt, HeroFade } from './ds/finder-hero'
 import { Stars } from './ds/stars'
-import { LinePoster, Shelves } from './home'
+import { Shelves } from './home'
+import { LinePoster } from './tonight-session'
 import { useVisitorSignIn } from './visitor-sign-in'
 
 // Hoje for a visitor (#2063, #2989, map #2937, D36): a title's art with what the Finder does and Entrar over it, which

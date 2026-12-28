@@ -29,7 +29,12 @@ import {
   type Row,
   type SqliteError,
 } from '../sqlite/Sqlite.ts'
-import { episodeNameSql, labelOfEpisode } from '../catalog/episode-names.ts'
+import {
+  type EpisodeAirDate,
+  episodeCalendar,
+  episodeNameSql,
+  labelOfEpisode,
+} from '../catalog/episode-names.ts'
 import { currentEpisodes } from './move.ts'
 import { sendEpisodesToTrakt } from './trakt.ts'
 import { displayTitleSql, displayTitlesOf } from '../catalog/title.ts'
@@ -38,7 +43,7 @@ import type { OtherReleases } from '../catalog/shown-entry.ts'
 // Progress follows the furthest numbered episode, excluding specials and unaired pilots.
 
 /** An Episódio of the Catalog. */
-export interface EpisodeJson {
+export interface EpisodeJson extends EpisodeAirDate {
   readonly episode: string
   readonly season: number | null
   readonly number: number | null
@@ -258,18 +263,24 @@ export interface ShowEpisodesResult {
 
 /** The episodes of a Série de TV, the ones a Pessoa marks one after the
  * other. */
-export const showEpisodes = (input: {
+export const showEpisodes = Effect.fnUntraced(function* (input: {
   readonly show: string
-}): Effect.Effect<ShowEpisodesResult, EngineError | SqliteError, Sqlite> =>
-  Effect.flatMap(Sqlite, (sqlite) =>
-    sqlite.read((db) =>
-      Effect.gen(function* () {
-        const title = yield* showTitle(db, input.show)
-        const episodes = yield* orderedEpisodes(db, input.show)
-        return { show: input.show, title, episodes }
-      }),
-    ),
+  /** With the air date of each. */
+  readonly airDates?: boolean
+}) {
+  const { show } = input
+  const catalog = yield* (yield* Sqlite).read((db) =>
+    Effect.gen(function* () {
+      const title = yield* showTitle(db, show)
+      const episodes = yield* orderedEpisodes(db, show)
+      return { show, title, episodes }
+    }),
   )
+  if (!input.airDates) return catalog
+  const seasons = new Set(catalog.episodes.flatMap((e) => e.season ?? []))
+  const dated = yield* episodeCalendar(show, [...seasons])
+  return { ...catalog, episodes: catalog.episodes.map(dated) }
+})
 
 export interface MarkEpisodesInput extends WrittenBy {
   /** Opaque digest of the authorized actor, target and client operation. */

@@ -326,6 +326,7 @@ function Title({
                 (screen.film?.lookupCode ?? screen.film?.newSeason ?? '')
               }
               show={film.id}
+              title={film.title}
               seriesImage={wide.backdrop || wide.poster}
               resume={resume}
               // A Casa that does not play (#2610) offers no

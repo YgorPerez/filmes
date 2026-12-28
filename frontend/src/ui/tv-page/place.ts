@@ -1,3 +1,4 @@
+import { ProgressOwner } from '@filmes/finder/playback-lifecycle'
 import { type Asking, isRead } from './site'
 
 // Where the person is in the title (ADR 0014, "Film playback position"): read
@@ -21,8 +22,6 @@ type Refusal = { status: number; error?: string }
  * nothing in it to read. */
 export const passing = (status = 0) =>
   status === 0 || status === 200 || status === 429 || status >= 500
-const same = (a: Sample, b?: Sample) =>
-  b && a.position === b.position && a.completed === b.completed
 
 function retryable(action: string, status?: number) {
   console.warn('TV page: ' + action, status || 'no answer')
@@ -34,10 +33,9 @@ export class Place {
   private readonly _who: Who
   private readonly _title: Title
   private _saved: Saved | undefined
-  private _last: Sample | undefined
-  private _waiting: Sample | undefined
-  private _writing: Promise<void> | undefined
-  private _given = false
+  private readonly _owner = new ProgressOwner<Sample>((sample) =>
+    this._write(sample),
+  )
   private _recording: Promise<boolean> | undefined
 
   constructor(ask: Asking, who: Who, title: Title) {
@@ -73,37 +71,11 @@ export class Place {
     })
     if (isRead(answer)) {
       this._saved = answer.body as Saved
-      return true
+      return 'saved' as const
     }
-    this._given = !retryable('place not saved', answer?.status)
-    return false
-  }
-  private async _drain() {
-    while (this._waiting && !this._given) {
-      const sample = this._waiting
-      this._waiting = undefined
-      if (await this._write(sample)) this._last = sample
-      // One that came meanwhile is tried now, and this goes with the next.
-      else if (!this._waiting) {
-        this._waiting = sample
-        return
-      }
-    }
-  }
-  /** What waits is older than this one. */
-  private _take(sample: Sample) {
-    if (this._writing || this._waiting || !same(sample, this._last))
-      this._waiting = sample
-  }
-  private async _kept() {
-    if (!this._saved || this._given) return true
-    if (this._waiting || this._writing) {
-      this._writing ??= this._drain().finally(() => {
-        this._writing = undefined
-      })
-      await this._writing
-    }
-    return this._given || !this._waiting
+    return retryable('place not saved', answer?.status)
+      ? ('retry' as const)
+      : ('released' as const)
   }
 
   /** Whether nothing is left to say of a film that ended. */
@@ -126,10 +98,9 @@ export class Place {
   /** Whether nothing of this viewing is left to save. With no `sample`, only
    * what waits. */
   async save(sample?: Sample): Promise<boolean> {
-    if (sample && this._saved) this._take(sample)
     const ends = sample?.completed && this._title.episodeId === undefined
     const [kept, recorded] = await Promise.all([
-      this._kept(),
+      this._saved ? this._owner.save(sample) : true,
       ends ? this._recorded() : true,
     ])
     return kept && recorded

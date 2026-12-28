@@ -18,7 +18,6 @@ import {
 } from '@filmes/finder/episode-marks'
 import { MarkAction, type MarkPlace } from './episode-menu'
 import { type Preview, useSeason } from './season-previews'
-import { runtimeText } from '@filmes/finder/title-card'
 import { emptySeason, withSeason } from '@filmes/finder/title-page'
 import { EpisodeCard } from './episode-card'
 import { playerOf } from './episode-player'
@@ -30,9 +29,6 @@ type MarkedEpisodes = Extract<ShowDone, { kind: 'marked' }>
 
 const SHOW_SEASONS = {
   title: 'Temporadas',
-  /** "2015 · 29min": what the IMDb gives of an episode. */
-  meta: (year: number | null, runtime: string | number | null) =>
-    [year === null ? null : String(year), runtime].filter(Boolean).join(' · '),
   /** Where she is: the next episode, or the first before she starts. */
   next: (code: string | null, title: string) =>
     `A seguir: ${[code ?? 'próximo episódio', title].filter(Boolean).join(' · ')}`,
@@ -220,16 +216,12 @@ function UnmarkUpTo({
   )
 }
 
-/** Where she stands in an episode, and its facts. */
+/** Where she stands in an episode. */
 function standing(page: FilmPage, episode: PageEpisode, next: boolean) {
   const interrupted =
     page.viewer?.episodePlayback?.interrupted === episode.episode
   return {
     status: interrupted ? 'Continuar' : next ? 'A seguir' : null,
-    facts: SHOW_SEASONS.meta(
-      episode.year,
-      episode.runtime && runtimeText(episode.runtime),
-    ),
     fraction: interrupted ? page.viewer?.playbackFraction : undefined,
   }
 }

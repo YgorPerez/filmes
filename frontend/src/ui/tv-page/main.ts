@@ -65,6 +65,7 @@ async function live(casa: Casa, { show, keys, line, player }: Page) {
     receiver: tv,
     stillIn: async () => (await site.casa()) !== 'out',
     changed: draw,
+    reconnected: () => on.report(),
     act: (action) => on.act(action),
   })
   const on = new Stage({

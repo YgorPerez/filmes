@@ -69,6 +69,7 @@ export function playbackAttempt<C, T, F>(adapter: Attempt<C, T, F>) {
       try {
         value = await adapter.prepare(file, signal)
       } catch (error) {
+        // Cancelling a superseded probe can reject its pending media read.
         if (signal.aborted) return
         if (!adapter.rejected(file, error)) return exhausted()
         continue

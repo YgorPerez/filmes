@@ -21,6 +21,7 @@ import {
   progress,
   rebuild,
   refreshAddedEpisodes,
+  seasonPreviews,
   showEpisodes,
   tvPosition,
   pairTv,
@@ -95,6 +96,11 @@ describe('an added show has the Episódios of TMDB', () => {
     const fixture = useFixture()
     await fixture.ok(releasesOfTheDay({}), RECORDED)
 
+    const calendar = await fixture.ok(seasonPreviews(LUZES, 1), OFFLINE)
+    expect(calendar.episodes).toMatchObject([
+      { episode: FIRST, airDate: '2026-11-15', today: '2026-11-20' },
+      { episode: SECOND, airDate: '2026-11-19' },
+    ])
     const listed = await fixture.ok(showEpisodes({ show: LUZES }), OFFLINE)
     expect(listed.episodes).toEqual([
       {
@@ -160,6 +166,70 @@ const dumpsWith = (
   )
   return { ...OFFLINE, FILMES_CATALOGO: catalog }
 }
+
+test('Continuar assistindo follows early marks, resumes and finishes the season', async () => {
+  const fixture = useFixture()
+  await fixture.ok(releasesOfTheDay({}), RECORDED)
+  const early = { ...OFFLINE, FILMES_HOJE: '2026-11-14' }
+  const card = async (vars: Vars = early) =>
+    (await fixture.ok(unfinishedFilms(), vars, AS_BRUNO)).find(
+      (f) => f.id === LUZES,
+    )
+  await fixture.ok(
+    markEpisodes({ person: 'bruno', show: LUZES, upTo: FIRST }),
+    early,
+  )
+  const navigation = await fixture.ok(
+    showEpisodes({ show: LUZES, airDates: true }),
+    early,
+  )
+  expect(navigation.episodes).toMatchObject([
+    { episode: FIRST, airDate: '2026-11-15', today: '2026-11-14' },
+    { episode: SECOND, airDate: '2026-11-19', today: '2026-11-14' },
+  ])
+  expect(await card()).toMatchObject({
+    position: 0,
+    episode: { episode: SECOND, airDate: '2026-11-19', today: '2026-11-14' },
+  })
+  expect((await card(OFFLINE))?.episode).not.toHaveProperty('airDate')
+  const { deviceToken: tv } = await asBruno(fixture, pairTv(CASA))
+  await fixture.ok(
+    tvPosition(tv, ['bruno'], LUZES, 30_000, [0], SECOND_TARGET),
+    early,
+  )
+  expect(await card()).toMatchObject({
+    position: 30_000,
+    episode: SECOND_TARGET,
+  })
+  expect((await card())?.episode).not.toHaveProperty('airDate')
+  await fixture.ok(
+    tvPosition(tv, ['bruno'], LUZES, 0, [1], {
+      ...FIRST_TARGET,
+      completed: true,
+    }),
+    early,
+  )
+  expect(await card()).toMatchObject({
+    position: 30_000,
+    episode: SECOND_TARGET,
+  })
+  await fixture.ok(
+    tvPosition(tv, ['bruno'], LUZES, 0, [2], {
+      ...SECOND_TARGET,
+      completed: true,
+    }),
+    early,
+  )
+  expect(await card()).toBeUndefined()
+  await fixture.ok(
+    tvPosition(tv, ['bruno'], LUZES, 0, [3], {
+      ...FIRST_TARGET,
+      completed: true,
+    }),
+    early,
+  )
+  expect(await card()).toBeUndefined()
+})
 
 const IMDB_IDS = { 6500101: FIRST_IMDB, 6500102: SECOND_IMDB }
 
@@ -241,6 +311,12 @@ describe('when the IMDb id arrives, everything under the provisional one moves',
     expect(await fixture.ok(refreshAddedEpisodes(), known)).toBe(true)
 
     await expectMoved(fixture)
+    expect(
+      (await fixture.ok(seasonPreviews(LUZES, 1), OFFLINE)).episodes,
+    ).toMatchObject([
+      { episode: FIRST_IMDB, airDate: '2026-11-15' },
+      { episode: SECOND_IMDB, airDate: '2026-11-19' },
+    ])
     expect(fixture.docs.read('sessions/2026-11-19-luzes.md')).toContain(
       `up_to: ${FIRST_IMDB}`,
     )
@@ -575,6 +651,16 @@ test('its new season is a Lançamento, and opens with the Episódios of TMDB (#4
       ),
     )
   }
+  const whole = await fixture.ok(
+    markEpisodes({ person: 'bruno', show: LUZES, episodes: [FIRST, SECOND] }),
+    { ...OFFLINE, FILMES_HOJE: '2026-11-14' },
+  )
+  expect(whole.progress).toBeNull()
+  const pending = async (vars: Vars) =>
+    (await fixture.ok(unfinishedFilms(), vars, AS_BRUNO)).find(
+      (film) => film.id === LUZES,
+    )
+  expect(await pending(OFFLINE)).toBeUndefined()
   const opens = '2027-06-10'
   const show = {
     id: 65001,
@@ -636,6 +722,9 @@ test('its new season is a Lançamento, and opens with the Episódios of TMDB (#4
     },
   }))
   await fixture.ok(refreshAddedEpisodes(), later)
+  expect(await pending(later)).toMatchObject({
+    episode: { code: 'T2E1', airDate: opens, today: '2027-06-02' },
+  })
 
   expect(await seasonListed()).toMatchObject({ kind: 'season', season: 2 })
   expect(await seasonsOf()).toEqual([
