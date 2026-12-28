@@ -1,4 +1,4 @@
-# Throwaway (#4925): what a real Cast receiver plays from the LAN, with no account. TV=<ip> python tv.py <http://LAN:port/secret> [status|finder|formats|third|measure|stop]; measure takes the file's own URL
+# Throwaway (#4925): what a real Cast receiver plays from the LAN, with no account. TV=<ip> python tv.py <http://LAN:port/secret> [status|finder|formats|frame|third <file>|measure|stop]; measure takes the file's own URL
 # Muted clips only. Leaves the TV by STOP, and only takes it when nothing is cast.
 import json, os, socket, ssl, struct, sys, time
 from pychromecast.generated import cast_channel_pb2 as pb
@@ -101,12 +101,23 @@ def main():
         if what == 'finder':
             a = c.launch('1757CE0E'); log('Finder up', [n['name'] for n in a['namespaces']])
             time.sleep(3); load(c, a, base + '/clip.mp4', 'video/mp4', 12)
+        if what == 'frame':
+            from urllib.parse import quote
+            page = '''<body style="background:#fff;font:28px sans-serif"><video id=v muted autoplay width=600></video><video id=w muted autoplay width=600 crossorigin></video><pre id=o></pre><script>
+var b="%s",o=document.getElementById("o");function say(t){o.textContent+=t+"\\n"}
+say(navigator.userAgent.slice(-70));say("top is https: "+document.referrer);
+[["v","/clip.mp4"],["w","/cors/clip.mp4"]].forEach(function(p){var e=document.getElementById(p[0]);e.onplaying=function(){say(p[1]+" PLAYS")};e.onerror=function(){say(p[1]+" ERROR "+e.error.code+" "+e.error.message)};e.src=b+p[1]});
+fetch(b+"/cors/clip.mp4",{headers:{range:"bytes=0-99"}}).then(function(r){say("fetch "+r.status)},function(e){say("fetch "+e)});
+</script>''' % base
+            a = c.launch('84912283'); log('DashCast up', a.get('namespaces')); [0 for _ in c.frames(5)]
+            c.send(a['transportId'], 'urn:x-cast:com.madmod.dashcast', {'url': 'data:text/html,' + quote(page), 'force': False, 'reload': False, 'reload_time': 0}); log('sent')
+            for ns, d in c.frames(25): pass
         if what == 'third':
-            a = c.launch('84912283'); log('DashCast up'); time.sleep(2)
-            for f in ('cors/clip.mp4', 'cors/hls.m3u8'):
-                c.send(a['transportId'], 'urn:x-cast:es.offd.dashcast', {'url': f'https://shaka-project.github.io/shaka-player-release/demo/#asset={base}/{f};play', 'force': False})
+            a = c.launch('84912283'); log('DashCast up'); [0 for _ in c.frames(5)]
+            for f in (sys.argv[3],):
+                c.send(a['transportId'], 'urn:x-cast:com.madmod.dashcast', {'url': f'https://shaka-project.github.io/shaka-player-release/demo/#build=compiled;asset={base}/{f};play', 'force': True, 'reload': False, 'reload_time': 0})
                 log('asked for', f)
-                for ns, d in c.frames(22): log(ns.split('.')[-1], json.dumps(d)[:160])
+                for ns, d in c.frames(48): log(ns.split('.')[-1], json.dumps(d)[:160])
     finally:
         c.stop(); log('left; on the TV:', [x['appId'] for x in c.apps()])
 main()
