@@ -104,10 +104,12 @@ function useColumns(columns: GridColumns) {
 
 /** Where the list starts on the page and the gap between its rows,
  * measured again whenever the page's size or the list's changes: what is
- * above it may have grown. */
+ * above it may have grown. First before the list is on the screen (#4914):
+ * without the gaps, a list she comes back to is shorter for a frame, and the
+ * page moves under her. */
 function useListPlace(list: RefObject<HTMLElement | null>) {
   const [place, setPlace] = useState({ top: 0, gap: 0 })
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = list.current
     if (!element) return
     const measure = () => {
@@ -117,8 +119,9 @@ function useListPlace(list: RefObject<HTMLElement | null>) {
         was.top === top && was.gap === gap ? was : { top, gap },
       )
     }
+    measure()
     // A browser without the observer (a test's DOM) measures once.
-    if (typeof ResizeObserver === 'undefined') return measure()
+    if (typeof ResizeObserver === 'undefined') return
     // Measured in the next frame, not in the observer's callback: a new
     // place resizes the list, and resizing inside the callback is the
     // browser's "ResizeObserver loop" error.

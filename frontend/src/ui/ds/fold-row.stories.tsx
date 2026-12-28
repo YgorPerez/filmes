@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, within, fn, waitFor } from 'storybook/test'
+import { useState } from 'react'
 import { FoldRow } from './fold-row'
 import { RowMenu } from './row-menu'
 import { LinkList } from './link-list'
@@ -408,6 +409,51 @@ export const VirtualGridFocusFarAway: VirtualGridStory = {
     }
     await userEvent.tab()
     await expect(film(n + 1)).toHaveFocus()
+    window.scrollTo(0, 0)
+  },
+}
+
+/** Back to a page scrolled far down it (#4914): the rows stand where they will
+ * stay from the first frame, the grid's gaps counted. */
+export const VirtualGridComesBackFarDown: VirtualGridStory = {
+  render: function ComesBack(args) {
+    const [open, setOpen] = useState(false)
+    return (
+      <div className="min-h-[12000px]">
+        <button type="button" onClick={() => setOpen(true)}>
+          Voltar
+        </button>
+        {open && <virtualGridMeta.component {...args} />}
+      </div>
+    )
+  },
+  decorators: virtualGridMeta.decorators,
+  args: {
+    ...virtualGridMeta.args,
+    className: 'grid grid-cols-1 gap-y-5',
+    columns: [{ from: 0, count: 1 }],
+    renderItem: (item: string) => <div className="h-50">{item}</div>,
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    window.scrollTo(0, 5000)
+    // Rows of 200 px, 20 apart.
+    const row = Math.floor(5000 / 220)
+    /** Where the row is as the list comes, before a frame is drawn. */
+    const first = new Promise<number>((done) => {
+      const watch = new MutationObserver(() => {
+        const list = page.queryByRole('list', { name: 'Filmes' })
+        const film = list && within(list).queryByText(`Filme ${row + 1}`)
+        if (!film) return
+        watch.disconnect()
+        done(
+          film.getBoundingClientRect().top - list.getBoundingClientRect().top,
+        )
+      })
+      watch.observe(canvasElement, { childList: true, subtree: true })
+    })
+    page.getByRole('button', { name: 'Voltar' }).click()
+    await expect(await first).toBe(row * 220)
     window.scrollTo(0, 0)
   },
 }

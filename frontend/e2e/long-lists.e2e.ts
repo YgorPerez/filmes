@@ -489,6 +489,9 @@ async function openTitle(list: List) {
   const [index, id] = await inSight(page)
   const { name } = titles[index]!
   const link = cardOf(page, id)
+  // The focus scrolls a title half in sight, a frame later: the place is the
+  // one after it.
+  await forget(page)
   if (by === 'keyboard') await link.focus()
   await rest(page)
   const place = { y: (await latest(page)).y, card: id }
