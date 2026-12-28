@@ -46,6 +46,7 @@ internal class PanelChoice(
     val versions: PanelPage? = null,
     /** What the row is known by in its list, for one that a pick may move; its place there otherwise. */
     val key: String? = null,
+    val line: LanguageLine? = null,
     val pick: () -> Unit
 )
 

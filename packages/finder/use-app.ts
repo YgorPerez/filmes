@@ -980,8 +980,8 @@ export function useApp() {
       return void left.then(() =>
         openHousehold(household.from.menu, household.from),
       )
-    const back = menu?.back
-    const { focus, kept } = profileReturn(menu, section, visit)
+    const { focus, kept, back } = profileReturn(menu, section, visit)
+    if (back && back !== menu?.back) lastShelf.keep(back)
     if (!personal || !back || !kept)
       return settings(back, personal ? focus : 'household')
     interrupt()

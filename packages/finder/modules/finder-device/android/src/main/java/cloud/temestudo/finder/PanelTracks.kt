@@ -82,9 +82,9 @@ internal fun delayLabel(ms: Long): String {
 internal fun lineChoices(read: () -> Pair<List<LanguageLine>, String?>, unsure: Boolean = false, credit: (List<String>) -> PanelLink? = { null },
                          pick: (LanguageVersion) -> Unit): List<PanelChoice> {
     val (lines, on) = read()
-    fun row(it: LanguageVersion, on: String?, versions: PanelPage? = null, key: String? = null) =
+    fun row(it: LanguageVersion, on: String?, versions: PanelPage? = null, line: LanguageLine? = null) =
         PanelChoice(it.label, it.value == on, it.note, unsure = unsure,
-            language = it.mark?.let { mark -> SpokenLanguage(mark, it.spoken) }, versions = versions, key = key) { pick(it) }
+            language = it.mark?.let { mark -> SpokenLanguage(mark, it.spoken) }, versions = versions, key = line?.label, line = line) { pick(it) }
     return lines.map { line ->
         val page = PanelPage(line.label, "Versões: ${line.label}") {
             val (now, playing) = read()
@@ -92,8 +92,52 @@ internal fun lineChoices(read: () -> Pair<List<LanguageLine>, String?>, unsure: 
             if (versions.isEmpty()) emptyList()
             else listOf(PanelSection("versions", line.label, versions.map { row(it, playing) }, credit = credit(versions.map { it.value })))
         }
-        row(LanguageVersion(line.value, line.label, line.note, line.spoken, line.mark), on, page.takeIf { line.versions.isNotEmpty() }, line.label)
+        row(LanguageVersion(line.value, line.label, line.note, line.spoken, line.mark), on, page.takeIf { line.versions.isNotEmpty() }, line)
     }
+}
+
+/** Offer one combination per preferred voice first, then its alternative with subtitles on or off.
+ * Keep the current combination among the three even after a change from a remote or the full panel. */
+internal fun languagePresets(
+    sections: List<PanelSection>, plan: FinderPlaybackPlan, original: List<String>,
+    afterSwitch: (String) -> Unit = {}
+): List<PanelChoice> {
+    fun choices(key: String) = sections.firstOrNull { it.key == key }?.choices.orEmpty()
+    val voices = choices("audio").filterNot { it.unsure }
+    val ordered = plan.lists.audioOrder(original).mapNotNull { code ->
+        voices.firstOrNull { it.line?.language == languageBase(code) }
+    }
+    val subtitles = choices("subtitles")
+    val off = subtitles.firstOrNull()
+    val captions = plan.lists.subtitles.mapNotNull { code ->
+        subtitles.firstOrNull { it.line?.language == languageBase(code) }
+    }
+    val caption = captions.firstOrNull()
+    val activeCaption = captions.firstOrNull { it.selected }
+    fun combination(voice: PanelChoice, withCaption: Boolean): PanelChoice {
+        val line = requireNotNull(voice.line)
+        // One "com legenda" per voice. Keep her pick on the playing voice only.
+        val subtitle = when {
+            !withCaption -> off
+            voice.selected -> activeCaption ?: caption
+            else -> caption
+        }
+        val name = spokenName(line.language)
+        val label = if (withCaption) "$name com legenda" else name
+        return PanelChoice(label, voice.selected && subtitle?.selected != false) {
+            voice.pick()
+            if (line.search != null) afterSwitch(subtitle?.line?.language ?: NO_CAPTIONS)
+            else subtitle?.pick?.invoke()
+        }
+    }
+    fun prefersCaption(voice: PanelChoice) = caption != null &&
+        (!plan.subtitlesOnlyWhenAudioDiffers || voice.line?.language != caption.line?.language)
+    val first = ordered.map { combination(it, prefersCaption(it)) }
+    val rest = if (caption == null) emptyList() else ordered.map { combination(it, !prefersCaption(it)) }
+    val all = first + rest
+    if (all.size < 2) return emptyList()
+    val active = all.drop(3).firstOrNull { it.selected }
+    return if (active == null) all.take(3) else all.take(2) + active
 }
 
 /** The [audio] tracks as Voz takes them. */

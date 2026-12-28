@@ -239,6 +239,7 @@ import {
   revokeTv,
   nameDevice,
   tvProfiles,
+  tvProfileTitle,
   tvPosition,
   dismissPlayback,
   subtitleAppearanceSet,
@@ -266,6 +267,7 @@ import {
   recommend,
   searchFilterItems,
   searchCatalog,
+  titlesOverLimit,
   searchKey,
   tvSearch,
   tvEpisodes,
@@ -4914,6 +4916,12 @@ const PLAY: Readonly<Record<string, Play>> = {
       )
     },
   ),
+  // The title behind a face of "Quem vai assistir?" (#3971): the only answer
+  // about a profile whose PIN is due, so it goes out as the engine gives it.
+  'perfil-fundo': async (engine, token, { person }) =>
+    typeof person === 'string'
+      ? result(await engine.run(tvProfileTitle(token, person)))
+      : invalid(),
   // In a group's home, `attendees` narrows the chooser's rows to the
   // youngest child among them (#1957).
   prateleiras: async (engine, token, { person, attendees }) =>
@@ -7867,6 +7875,38 @@ type OptionsAsked = {
   watching?: Watching
 }
 
+async function suggestedNames(
+  engine: Engine,
+  watching: Watching,
+  query: string,
+) {
+  const found = valueOrCode(
+    'TV names',
+    await engine.run(searchCatalog({ query, kinds: ['person'] })),
+  )
+  if (!found) return []
+  // A name needs a visible credit. Disambiguate names only after removing
+  // titles the youngest viewer cannot see.
+  const people = found.people
+  const hidden = valueOrCode(
+    'TV credits',
+    await engine.run(
+      titlesOverLimit(
+        watching,
+        people.flatMap(({ knownFor }) => knownFor.map(({ id }) => id)),
+      ),
+    ),
+  )
+  if (!hidden) return []
+  const hiddenIds = new Set(hidden)
+  return namedOptions(
+    people.flatMap(({ id, label, knownFor }) => {
+      const visible = knownFor.filter((film) => !hiddenIds.has(film.id))
+      return visible.length ? [{ id, label, knownFor: visible }] : []
+    }),
+  )
+}
+
 async function discoveryOptions(
   engine: Engine,
   { person, field, query, filters, within, watching }: OptionsAsked,
@@ -7887,6 +7927,8 @@ async function discoveryOptions(
   // A label may say a title: none over a child's limit.
   const inLimit = <A>(read: () => Promise<A>) =>
     withinChild(engine, { person, borrowed: true }, null, read)
+  if (field === 'sugestoes')
+    return suggestedNames(engine, watching ?? [person], query)
   if (field === 'com') {
     const names = await inLimit(() =>
       engine.run(searchCatalog({ query, kinds: ['person'] })),
