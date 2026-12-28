@@ -12,6 +12,7 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -21,6 +22,9 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class, shadows = [EpisodeDownloadTest.AtomicRename::class])
 class EpisodeDownloadTest {
+    /** A player a test leaves open posts to the main thread of the next one, whose shadow of it is another class (#4351). */
+    @get:Rule val screens = Screens()
+
     // Android rename replaces the old queue atomically. File.renameTo on Windows
     // otherwise leaves the previous job queued forever under Robolectric.
     @org.robolectric.annotation.Implements(android.util.AtomicFile::class)
@@ -498,9 +502,8 @@ class EpisodeDownloadTest {
         device.revoke(token)
         val intent = android.content.Intent(app, ViewingActivity::class.java)
             .putExtra("viewing", """{"offline":true,"person":"bruno","film":"tt9050714"}""")
-        val controller = org.robolectric.Robolectric.buildActivity(FinderRequestsTest.QueuedPlayer::class.java, intent)
-        controller.get().store = FinderStore(app)
-        val content = controller.setup().get().findViewById<android.view.ViewGroup>(android.R.id.content)
+        val controller = screens.open(FinderRequestsTest.QueuedPlayer::class.java, intent) { it.store = FinderStore(app) }
+        val content = controller.get().findViewById<android.view.ViewGroup>(android.R.id.content)
         val player = content.allViews.filterIsInstance<PhoneVideo>().single().view!!.player!!
         player.seekTo(13_000)
         player.playWhenReady = true
@@ -521,9 +524,8 @@ class EpisodeDownloadTest {
         while (tasks.isNotEmpty()) tasks.removeFirst().run()
         val intent = android.content.Intent(app, ViewingActivity::class.java)
             .putExtra("viewing", """{"offline":true,"person":"bruno","film":"tt9050714"}""")
-        val controller = org.robolectric.Robolectric.buildActivity(FinderRequestsTest.QueuedPlayer::class.java, intent)
-        controller.get().store = FinderStore(app)
-        val content = controller.setup().get().findViewById<android.view.ViewGroup>(android.R.id.content)
+        val controller = screens.open(FinderRequestsTest.QueuedPlayer::class.java, intent) { it.store = FinderStore(app) }
+        val content = controller.get().findViewById<android.view.ViewGroup>(android.R.id.content)
         PlayerEvents.listener.onPlaybackStateChanged(androidx.media3.common.Player.STATE_READY)
         fun button(label: String) = content.allViews.filterIsInstance<Button>().single { it.contentDescription == label }
         fun details(): List<String> {
@@ -559,9 +561,8 @@ class EpisodeDownloadTest {
         device.revoke(token)
         val intent = android.content.Intent(app, ViewingActivity::class.java)
             .putExtra("viewing", """{"offline":true,"person":"bruno","film":"tt9050714"}""")
-        val controller = org.robolectric.Robolectric.buildActivity(FinderRequestsTest.QueuedPlayer::class.java, intent)
-        controller.get().store = FinderStore(app)
-        val activity = controller.setup().get()
+        val controller = screens.open(FinderRequestsTest.QueuedPlayer::class.java, intent) { it.store = FinderStore(app) }
+        val activity = controller.get()
         val content = activity.findViewById<android.view.ViewGroup>(android.R.id.content)
         val buttons = content.allViews.filterIsInstance<Button>()
         PlayerEvents.listener.onPlaybackStateChanged(androidx.media3.common.Player.STATE_READY)
@@ -651,9 +652,8 @@ class EpisodeDownloadTest {
             assertTrue(org.robolectric.Robolectric.buildActivity(ViewingActivity::class.java, intent).setup().get().isFinishing)
             assertTrue(restarted.unlockLocal("bruno", "0802"))
         }
-        val controller = org.robolectric.Robolectric.buildActivity(FinderRequestsTest.QueuedPlayer::class.java, intent)
-        controller.get().store = FinderStore(app)
-        val activity = controller.setup().get()
+        val controller = screens.open(FinderRequestsTest.QueuedPlayer::class.java, intent) { it.store = FinderStore(app) }
+        val activity = controller.get()
         val content = activity.findViewById<android.view.ViewGroup>(android.R.id.content)
         val video = content.allViews.filterIsInstance<PhoneVideo>().single()
         fun player() = video.view!!.player!!
