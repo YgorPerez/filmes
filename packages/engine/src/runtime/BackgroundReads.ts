@@ -150,25 +150,37 @@ export class BackgroundReads extends Context.Service<
       key: string,
       read: Effect.Effect<BackgroundRead<A>, never, R>,
     ) => Effect.Effect<void, never, R>
+    /** As `start`, but not behind the reads of the sources: for work that
+     * takes turns of its own. */
+    readonly startAside: <A, R>(
+      key: string,
+      read: Effect.Effect<BackgroundRead<A>, never, R>,
+    ) => Effect.Effect<void, never, R>
   }
 >()('@filmes/engine/runtime/BackgroundReads') {
   static readonly layer: Layer.Layer<BackgroundReads> = Layer.effect(
     BackgroundReads,
-    Effect.map(sharedReads, ({ share, failedLately }) => ({
-      wait: <A, R>(
-        key: string,
-        read: Effect.Effect<BackgroundRead<A>, never, R>,
-      ) =>
-        Effect.flatMap(
-          share(key, read, false),
-          Deferred.await,
-        ) as Effect.Effect<BackgroundRead<A> | undefined, never, R>,
-      waitUpTo: limitedWait(share),
-      start: (key, read) =>
-        Effect.flatMap(failedLately(key), (lately) =>
-          lately ? Effect.void : Effect.asVoid(share(key, read, true)),
-        ),
-    })),
+    Effect.map(sharedReads, ({ share, failedLately }) => {
+      const starting =
+        (inTurn: boolean) =>
+        <A, R>(key: string, read: Effect.Effect<BackgroundRead<A>, never, R>) =>
+          Effect.flatMap(failedLately(key), (lately) =>
+            lately ? Effect.void : Effect.asVoid(share(key, read, inTurn)),
+          )
+      return {
+        wait: <A, R>(
+          key: string,
+          read: Effect.Effect<BackgroundRead<A>, never, R>,
+        ) =>
+          Effect.flatMap(
+            share(key, read, false),
+            Deferred.await,
+          ) as Effect.Effect<BackgroundRead<A> | undefined, never, R>,
+        waitUpTo: limitedWait(share),
+        start: starting(true),
+        startAside: starting(false),
+      }
+    }),
   )
 }
 
