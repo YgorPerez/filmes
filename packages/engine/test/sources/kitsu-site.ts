@@ -1,10 +1,3 @@
-import { vi } from 'vite-plus/test'
-import {
-  ACCESS_REVOKED,
-  type ServiceConnection,
-  type SyncRecord,
-} from '../../src/index.ts'
-
 // Kitsu's API in memory (#4200), by its server's source as it was on 2026-12-28 (hummingbird-me/kitsu-server:
 // `library_entry.rb`, `library_entry_resource.rb`, `media_resource.rb`): what each list and filter answers, one entry for each
 // anime, what a save changes by itself, and that a deletion is told nowhere. The titles are made up. `site.fetch` stands in
@@ -89,11 +82,10 @@ const only = (query: URLSearchParams | undefined, row: Row): Row => {
   }
 }
 
-const JSON_API = 'application/vnd.api+json'
+/** Her name there, as she logs in. */
+export const LOGIN = 'vera@kitsu.test'
 
-/** The engine keeps the first `fetch` it finds, so it is one for the file. */
-let installed: typeof fetch | undefined
-const network: typeof fetch = (address, init) => installed!(address, init)
+const JSON_API = 'application/vnd.api+json'
 
 export class KitsuSite {
   /** Each question, by its path and query. */
@@ -105,6 +97,14 @@ export class KitsuSite {
   readonly before: Array<(asked: string) => void> = []
   token = 'kitsu_at_1'
   account = 4200
+  /** Her password there; her name is `LOGIN`. */
+  password = 'right'
+  refresh = 'kitsu_rt_1'
+  /** Each login, renewal and revocation, by what was in it. */
+  readonly logins: Array<{ path: string; body: Record<string, string> }> = []
+  /** What the login answers instead, in order. */
+  readonly loginAnswers: Array<Response | Error> = []
+  private serial = 1
   /** Her setting there: adult titles do not come at all. */
   hidesAdult = false
   /** Another writer's answer to the next write. */
@@ -376,6 +376,48 @@ export class KitsuSite {
       : refusal(422, 'cannot exceed length of media')
   }
 
+  /** Its OAuth: no client, the password or a refresh token that serves once,
+   * and a second login gets the token of the first, still good. */
+  private login(url: URL, init?: RequestInit): Response {
+    const path = url.pathname.slice('/api/oauth/'.length)
+    const body = Object.fromEntries(new URLSearchParams(init?.body as string))
+    this.logins.push({ path, body })
+    if (init?.method !== 'POST' || init.redirect !== 'error' || url.search)
+      return refusal(400, 'Not a form')
+    const next = this.loginAnswers.shift()
+    if (next instanceof Error) throw next
+    if (next) return next
+    if (path === 'revoke') {
+      if (body.token === this.token) this.renew()
+      return Response.json({})
+    }
+    if (
+      body.grant_type === 'refresh_token' &&
+      body.refresh_token === this.refresh
+    )
+      this.renew()
+    else if (
+      body.grant_type !== 'password' ||
+      body.username !== LOGIN ||
+      body.password !== this.password
+    )
+      return Response.json({ error: 'invalid_grant' }, { status: 400 })
+    return Response.json({
+      access_token: this.token,
+      token_type: 'Bearer',
+      expires_in: 2_592_000,
+      refresh_token: this.refresh,
+      scope: 'public',
+      created_at: 1_772_000_000,
+    })
+  }
+
+  private renew() {
+    this.serial += 1
+    this.token = `kitsu_at_${this.serial}`
+    this.refresh = `kitsu_rt_${this.serial}`
+  }
+
   readonly fetch = async (
     address: string | URL | Request,
     init?: RequestInit,
@@ -383,6 +425,7 @@ export class KitsuSite {
     const url = new URL(address instanceof Request ? address.url : address)
     if (url.origin !== 'https://kitsu.app')
       throw new Error(`no network in a test: ${url.origin}`)
+    if (url.pathname.startsWith('/api/oauth/')) return this.login(url, init)
     const headers = new Headers(init?.headers)
     if (headers.get('accept') !== JSON_API || !headers.get('user-agent'))
       return refusal(406, 'Not acceptable')
@@ -420,70 +463,5 @@ export class KitsuSite {
       })
     }
     return refusal(404, 'Not found')
-  }
-
-  /** Nothing in the test reaches another address. */
-  install() {
-    installed = this.fetch
-    vi.stubGlobal('fetch', network)
-    return this
-  }
-}
-
-/** The app's side of a connection: a login of each, whose renewal rotates. */
-export class KitsuLogins {
-  readonly records = new Map<string, SyncRecord>()
-  readonly people: Set<string>
-  revoked = false
-  renewals = 0
-  private running: string | null = null
-  private serial = 0
-  private token: string
-
-  constructor(
-    private readonly site: KitsuSite,
-    ...people: string[]
-  ) {
-    this.people = new Set(people)
-    this.token = site.token
-  }
-
-  readonly connection: ServiceConnection = {
-    clientId: '',
-    signed: (account) => `signed ${Number(account) * 7}`,
-    accessToken: async (person, _signal, refused) => {
-      if (this.revoked) {
-        this.people.delete(person)
-        return ACCESS_REVOKED
-      }
-      if (!this.people.has(person)) return null
-      if (refused === undefined) return this.token
-      this.renewals += 1
-      this.token = this.site.token
-      return this.token
-    },
-    connected: async (person) => this.people.has(person),
-    lastSync: async (person, lease) =>
-      lease && lease !== this.running
-        ? null
-        : (this.records.get(person) ??
-          (lease ? { cursor: null, syncedAt: null, failure: null } : null)),
-    keepSync: async (person, record) => {
-      if (this.people.has(person)) this.records.set(person, record)
-    },
-    startSync: async () => {
-      if (this.running) return null
-      this.running = String(++this.serial)
-      return this.running
-    },
-    stageSync: async (person, lease, record) => {
-      if (this.running !== lease || !this.people.has(person)) return null
-      return (commit) => {
-        if (commit) this.records.set(person, record)
-      }
-    },
-    endSync: async (_person, lease) => {
-      if (this.running === lease) this.running = null
-    },
   }
 }

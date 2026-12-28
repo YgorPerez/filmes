@@ -11,7 +11,8 @@ import {
   syncServices,
 } from '../../src/index.ts'
 import { useAnime } from '../anime-shows.ts'
-import { KitsuLogins, KitsuSite } from '../sources/kitsu-site.ts'
+import { KitsuLogins, onNetwork } from '../sources/kitsu-logins.ts'
+import { KitsuSite } from '../sources/kitsu-site.ts'
 import { ok, person } from './two-services.ts'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -41,7 +42,7 @@ test('an account of 1200 films comes whole in seven pages, and a new one alone i
   }))
   writeFileSync(lists, JSON.stringify([...known, ...films]))
   await update()
-  const site = new KitsuSite().install()
+  const site = onNetwork(new KitsuSite())
   const add = (n: number) =>
     site
       .knows({

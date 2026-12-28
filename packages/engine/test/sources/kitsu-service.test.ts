@@ -10,12 +10,8 @@ import {
   type ServiceRead,
 } from '../../src/index.ts'
 import { useFixture } from '../fixture.ts'
-import {
-  KitsuLogins,
-  KitsuSite,
-  refusal,
-  type KitsuEntry,
-} from './kitsu-site.ts'
+import { KitsuSite, refusal, type KitsuEntry } from './kitsu-site.ts'
+import { KitsuLogins, onNetwork } from './kitsu-logins.ts'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -45,7 +41,7 @@ const ADULT = {
 } as const
 
 const useKitsu = () => {
-  const site = new KitsuSite().knows(NARUTO, TITAN, MOVIE, ADULT).install()
+  const site = onNetwork(new KitsuSite().knows(NARUTO, TITAN, MOVIE, ADULT))
   const logins = new KitsuLogins(site, person)
   const engine = makeEngine(useFixture().vars)
   const service = kitsuService(logins.connection, 0)

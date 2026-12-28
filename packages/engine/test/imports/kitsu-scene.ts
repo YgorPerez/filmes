@@ -13,7 +13,8 @@ import {
 } from '../../src/index.ts'
 import { episodeId, NARUTO, useAnime } from '../anime-shows.ts'
 import { FakeService } from '../sources/fake-service.ts'
-import { KitsuLogins, KitsuSite } from '../sources/kitsu-site.ts'
+import { KitsuLogins, onNetwork } from '../sources/kitsu-logins.ts'
+import { KitsuSite } from '../sources/kitsu-site.ts'
 import { mappedScene } from './anime-scene.ts'
 import { liveOf, ok, person } from './two-services.ts'
 
@@ -26,9 +27,14 @@ export const useSync = (second = false) => sceneOf(useAnime(), second)
 
 const sceneOf = async (anime: ReturnType<typeof useAnime>, second: boolean) => {
   const { scene } = await mappedScene(anime, false)
-  const site = new KitsuSite()
-    .knows({ id: KITSU_NARUTO, title: 'Naruto', episodes: 4, ageRating: 'PG' })
-    .install()
+  const site = onNetwork(
+    new KitsuSite().knows({
+      id: KITSU_NARUTO,
+      title: 'Naruto',
+      episodes: 4,
+      ageRating: 'PG',
+    }),
+  )
   const logins = new KitsuLogins(site, person)
   const simkl = new FakeService({ id: 'simkl' }).connect(person)
   const engine = makeEngine(

@@ -17,7 +17,8 @@ import {
   TITAN_SEASONS,
   useAnime,
 } from '../anime-shows.ts'
-import { KitsuLogins, KitsuSite, refusal } from '../sources/kitsu-site.ts'
+import { KitsuLogins, onNetwork } from '../sources/kitsu-logins.ts'
+import { KitsuSite, refusal } from '../sources/kitsu-site.ts'
 import { KITSU_NARUTO, useSync } from './kitsu-scene.ts'
 import { ok, person } from './two-services.ts'
 
@@ -169,11 +170,11 @@ test('each part of a show has its own entry, progress and Nota', async () => {
     ),
   )
   expect(parts.length).toBeGreaterThan(1)
-  const site = new KitsuSite()
-    .knows(
+  const site = onNetwork(
+    new KitsuSite().knows(
       ...parts.map(({ id }) => ({ id, title: `Part ${id}`, episodes: 25 })),
-    )
-    .install()
+    ),
+  )
   const engine = makeEngine(
     { ...scene.fixture.vars, ...scene.vars },
     { services: [kitsuService(new KitsuLogins(site, person).connection, 0)] },
