@@ -271,6 +271,34 @@ function Connected({
   )
 }
 
+/** Her word on one of those titles, or on all. */
+function Answer({
+  service,
+  answer,
+  label,
+  one,
+}: {
+  service: ServiceId
+  answer: 'criar' | 'deixar'
+  label: string
+  one?: AskedView
+}) {
+  return (
+    <form action={SERVICES_CREATE} method="post">
+      <input type="hidden" name="servico" value={service} />
+      <input type="hidden" name="resposta" value={answer} />
+      {one && <input type="hidden" name="titulo" value={one.id} />}
+      <FormButton
+        type="submit"
+        variant={one ? 'link' : 'option'}
+        aria-label={one && COPY.sends.label(label, COPY.sends.line(one))}
+      >
+        {label}
+      </FormButton>
+    </form>
+  )
+}
+
 /** The titles that may already be on her list there: she says which ones to
  * create. A list may be long: it is folded. */
 function Asks({
@@ -282,20 +310,6 @@ function Asks({
 }) {
   const words = COPY.sends
   const name = SERVICE_NAMES[service]
-  const form = (answer: 'criar' | 'deixar', label: string, one?: AskedView) => (
-    <form action={SERVICES_CREATE} method="post">
-      <input type="hidden" name="servico" value={service} />
-      <input type="hidden" name="resposta" value={answer} />
-      {one && <input type="hidden" name="titulo" value={one.id} />}
-      <FormButton
-        type="submit"
-        variant={one ? 'link' : 'option'}
-        aria-label={one && words.label(label, words.line(one))}
-      >
-        {label}
-      </FormButton>
-    </form>
-  )
   return (
     <FoldRow summary={words.title(asks.length)} className="w-full">
       <p>{words.lead(name)}</p>
@@ -322,16 +336,26 @@ function Asks({
               >
                 {COPY.waiting.there(name)}
               </a>
-              {form('criar', words.create(name), one)}
-              {form('deixar', words.leave, one)}
+              <Answer
+                service={service}
+                answer="criar"
+                label={words.create(name)}
+                one={one}
+              />
+              <Answer
+                service={service}
+                answer="deixar"
+                label={words.leave}
+                one={one}
+              />
             </div>
           </li>
         ))}
       </ul>
       {asks.length > 1 && (
         <div className="flex flex-wrap gap-2">
-          {form('criar', words.createAll)}
-          {form('deixar', words.leaveAll)}
+          <Answer service={service} answer="criar" label={words.createAll} />
+          <Answer service={service} answer="deixar" label={words.leaveAll} />
         </div>
       )}
     </FoldRow>
