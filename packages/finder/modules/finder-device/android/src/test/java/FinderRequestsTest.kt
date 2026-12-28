@@ -1641,6 +1641,90 @@ class FinderRequestsTest {
         assertEquals("tt9000102", state().getString("film"))
     }
 
+    // Throwaway: the review of #5147.
+    private val b = "b".repeat(64)
+    private val listing = """{"fileId":"${"a".repeat(64)}","audio":["pt"],"sources":[1,2],"sourceDetails":[
+        {"next":1,"fileId":"${"a".repeat(64)}","resolution":720,"audio":["pt"]},
+        {"next":2,"fileId":"$b","resolution":1080,"audio":["pt"],"toFetch":true}]}"""
+    private fun waiting(more: String = "") = JSONObject("""{"fileId":"$b","next":2,"reason":"preparing","remaining":0$more}""")
+    private fun QueuedPlayer.views() = window.decorView.allViews
+    private fun QueuedPlayer.lit() = views().any { it.keepScreenOn && it.isShown }
+    private fun QueuedPlayer.notice() = views().filterIsInstance<PickNotice>().single().text.toString()
+    private fun QueuedPlayer.words() = views().filterIsInstance<android.widget.TextView>().filter { it.isShown }.map { "${it.text}" }
+        .filter { "arquivo" in it || "Tentar" in it || "fonte" in it.lowercase() || "Continua" in it }.toList()
+    private fun main(ms: Long = 0) = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(ms))
+    private fun QueuedPlayer.passes(seconds: Int) = repeat(seconds) { main(1_000); drain() }
+    private fun QueuedPlayer.waitsOverTheFilm() {
+        repeat(3) { drain() }
+        settledMedia()
+        views().filterIsInstance<PlayerControls>().single().show()
+        fun tap(what: (android.view.View) -> Boolean) { views().first { it.isShown && what(it) }.performClick(); main() }
+        tap { it.contentDescription?.startsWith("Qualidade: ") == true }
+        more.put("advance", waiting())
+        tap { it is android.widget.Button && (it.tag as? String)?.startsWith("quality:") == true && it.text.lines().first().removePrefix("✓  ") == "1080p" }
+        drain()
+        passes(25)
+    }
+
+    @Config(shadows = [PausedTitle::class])
+    @Test fun reviewASwapCalledOffAndAPinRefused() = sentTitle("iara", more = listing) {
+        waitsOverTheFilm()
+        println("ROW|swap| before: notice [${notice()}] lit ${lit()} asked ${resolutions().size}")
+        // Bruno's phone puts a title of Teo's in its place: accepted, and the place of the film is being saved.
+        pinRequired = false
+        receive(confirmed("tt9000102", "teo"))
+        repeat(3) { main() }
+        // Before that is done, the other phone's title takes its turn, and its PIN is refused.
+        pinRequired = true
+        receive(confirmed("tt9000102", "teo", from = "phone"))
+        repeat(3) { main() }
+        asked().getButton(-2).performClick()
+        main()
+        repeat(3) { drain() }
+        val then = resolutions().size
+        passes(20 * 60)
+        println("ROW|swap| 20 min after: film ${state().optString("film")} notice [${notice()}] lit ${lit()} looks ${resolutions().size - then} pick told [${state().optString("pick")}] replaced ${replaced()} answers ${answers()}")
+    }
+
+    @Config(shadows = [PausedTitle::class])
+    @Test fun reviewASavedPlaceThatFailsEndsThePick() = sentTitle("iara", more = listing) {
+        waitsOverTheFilm()
+        placesFail = true
+        receive(state().apply { remove("position") }.put("type", "replace").put("film", "tt9000102").put("chooser", "iara").put("controller", "phone"))
+        repeat(4) { drain() }
+        passes(60)
+        println("ROW|fails| film ${state().optString("film")} notice [${notice()}] lit ${lit()}")
+    }
+
+    @Config(shadows = [PausedTitle::class])
+    @Test fun reviewATitleInThePlaceOfAWait() {
+        for ((name, said) in listOf("preparing" to "", "asked" to ""","unknown":true""")) sentTitle("iara", more = """{"advance":${waiting()}}""") {
+            if (said.isNotEmpty()) { more.put("advance", waiting(said)); passes(12) } else passes(12)
+            println("ROW|place $name| before: lit ${lit()} words ${words()}")
+            more = JSONObject()
+            receive(confirmed("tt9000102"))
+            repeat(4) { drain() }
+            settledMedia()
+            val then = resolutions().size
+            passes(180)
+            println("ROW|place $name| after: film ${state().optString("film")} lit ${lit()} held ${views().count { it.keepScreenOn }} words ${words()} asked ${resolutions().size - then} replaced ${replaced()}")
+            said.length
+            this@FinderRequestsTest.said.clear()
+        }
+    }
+
+    @Config(shadows = [PausedTitle::class])
+    @Test fun reviewATitleInThePlaceOfAWaitOverAFilm() = sentTitle("iara", more = listing) {
+        waitsOverTheFilm()
+        more = JSONObject()
+        receive(confirmed("tt9000102"))
+        repeat(4) { drain() }
+        settledMedia()
+        val then = resolutions().size
+        passes(120)
+        println("ROW|over| after: film ${state().optString("film")} notice [${notice()}] lit ${lit()} asked ${resolutions().size - then} replaced ${replaced()}")
+    }
+
     @Config(shadows = [PausedTitle::class])
     @Test fun aQuestionOnTheTvGivesItsPlaceToo() = sentTitle("teo") {
         val question = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
