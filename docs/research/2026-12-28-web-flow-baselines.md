@@ -495,3 +495,31 @@ node scripts/flow-report.ts /tmp/settings.jsonl
 ```
 
 Repita com `--project mobile`, alternando os perfis a cada rodada. A primeira linha de medida faz o build; com `E2E_BUILT=1`, as outras usam o que já existe.
+
+## Retomada de #4814 e #4841 em 28/12
+
+### Reprodu??o
+
+A grava??o continua em s?rie e a confirma??o depende da resposta positiva do servidor. A releitura da p?gina agora corre em paralelo com a confirma??o, como recomenda o [guia do INP para trabalho que pode esperar](https://web.dev/articles/optimize-inp). Se a Pessoa saiu nesse intervalo, o roteador descarta a c?pia da p?gina de origem que ficou no cache. O teste segura as leituras, exige a confirma??o e confere a caixa depois de sair e voltar.
+
+Primeira compara??o explorat?ria no mesmo PC, com uma rodada da base e duas da candidata no computador. S?o quatro mudan?as isoladas por entrada na base e oito na candidata. Medianas em ms, arredondadas para o inteiro mais pr?ximo. A m?quina estava mais r?pida que na medi??o de abertura deste arquivo.
+
+| Comando                       | Mouse     | Teclado   | O que falta                                                                                                                                                     |
+| ----------------------------- | --------- | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Caixa mudou                   | 81 ? 83   | 78 ? 71   | A a??o continua na soltura. Os 50 ms segurando preservam o [cancelamento pelo ponteiro](https://www.w3.org/WAI/WCAG22/Understanding/pointer-cancellation.html). |
+| Confirma??o depois de apertar | 272 ? 154 | 262 ? 146 | Ainda depende do envio e da resposta.                                                                                                                           |
+| Duas mudan?as, cada caixa     | 83 ? 76   | 76 ? 73   | Os envios continuam em s?rie. N?o h? ganho demonstrado na caixa.                                                                                                |
+| Sair para Ajustes             | 149 ? 152 | 106 ? 110 | A navega??o do roteador e a leitura do contexto ap?s invalidar continuam no caminho.                                                                            |
+| Reabrir Reprodu??o            | 69 ? 77   | 11 ? 12   | O carregador consulta o perfil de reprodu??o. Amostra pequena demais para declarar 95%.                                                                         |
+
+No celular simulado, duas aberturas da base deram 103 ms para uma caixa, 101 ms para cada uma em sequ?ncia, 272 ms para sair e 134 ms para reabrir. A confirma??o demorou 666 ms. A press?o ocupa 50 ms antes do clique e a releitura de Reprodu??o inclui a chamada ao servidor. Faltou uma compara??o v?lida com a candidata. Duas rodadas dela n?o produziram amostras e a repeti??o encontrou a base no diret?rio de build. Descartamos tamb?m a ?ltima rodada de computador com identifica??o incerta. A confirma??o com a leitura parada ficou provada no e2e de computador.
+
+### Perfil e Conta
+
+As linhas de #4841 continuam abertas. A mudan?a das prateleiras s? alcan?a o In?cio. As medidas a seguir separam o que foi observado do que ainda precisa de outra experi?ncia.
+
+- **Ajustes e volta.** No trace de Voc? para Ajustes n?o houve pedido de rede. Entre apertar e o clique passaram 64?68 ms com mouse e 81?110 ms com toque simulado. O clique ocupou mais 8?15 e 52?56 ms, respectivamente. Na volta para Voc? houve de um a tr?s pedidos. Antecipar arquivos de Ajustes n?o resolveria o primeiro trecho.
+- **Conta, escolher perfil e abrir Voc? no celular simulado.** Em tr?s aberturas da base, as medianas foram 161, 109 e 105 ms. Conta ainda carrega a p?gina, a troca de perfil abre outro documento e a aba precisa aparecer marcada. N?o foi isolado o custo de cada quadro. Nenhum desses caminhos foi alterado.
+- **Menu do rosto no computador.** A primeira abertura carrega o painel e os rostos. A seguinte ainda posiciona o painel. O fechamento aqui exige que o painel suma. S? a opacidade dura 120 ms, acima da meta de 100 ms mesmo pelo teclado. Com o mouse h? ainda 50 ms de press?o. Manter a dura??o atual at? o Dono decidir se quer um fechamento mais curto. A medi??o do in?cio do movimento n?o substitui esta.
+
+A amostra n?o d? um novo veredito para o pior 1% dos quadros nem para o custo m?dio das anima??es.
