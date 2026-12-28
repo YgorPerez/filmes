@@ -150,6 +150,7 @@
     "./playback-lifecycle": "./playback-lifecycle.ts",
     "./playback-attempt": "./playback-attempt.ts",
     "./playback-recovery": "./playback-recovery.ts",
+    "./playback-start": "./playback-start.ts",
     "./play-labels": "./play-labels.ts",
     "./play-watch": "./play-watch.ts",
     "./voice-labels": "./voice-labels.ts",
