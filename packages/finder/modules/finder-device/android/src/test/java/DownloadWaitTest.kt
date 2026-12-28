@@ -2,6 +2,7 @@ package cloud.temestudo.finder
 
 import android.app.Application
 import android.content.Intent
+import android.os.Handler
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
@@ -24,6 +25,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSystemClock
 
 /** A file in her language that the debrid has to download is waited for, and no other language starts by itself (#4669). */
 @RunWith(RobolectricTestRunner::class)
@@ -239,6 +241,21 @@ class DownloadWaitTest {
         val asked = viewing.asked.size
         idle(60_000)
         assertEquals(asked, viewing.asked.size)
+    }
+
+    /** The device slept past the minute, and a look is read before what was due. */
+    @Test fun aPickWhoseMinuteWentByAsleepStillEnds() {
+        var ended = 0
+        val clock = PickClock(Handler(Looper.getMainLooper()), PICK_LIMIT_MS) { ended++ }
+        ShadowSystemClock.advanceBy(Duration.ofHours(3))
+        clock.hold()
+        clock.go()
+        idle()
+        assertEquals(1, ended)
+        clock.hold()
+        clock.go()
+        idle(PICK_LIMIT_MS)
+        assertEquals("once", 1, ended)
     }
 
     @Test fun whenNobodyCanTellThePickEndsAndTheFilmStays() {

@@ -83,9 +83,10 @@ internal class Looks {
 internal class PickClock(private val main: Handler, private var left: Long, private val over: () -> Unit) {
     private var began = SystemClock.elapsedRealtime()
     private var going = true
+    private var ended = false
     private val end = Runnable {
         going = false
-        left = 0
+        ended = true
         over()
     }
 
@@ -101,9 +102,10 @@ internal class PickClock(private val main: Handler, private var left: Long, priv
     }
 
     fun go() {
-        if (going || left <= 0) return
+        if (going || ended) return
         began = SystemClock.elapsedRealtime()
         going = true
-        main.postDelayed(end, left)
+        // The time may be over already: a device that slept runs what was due in any order.
+        main.postDelayed(end, left.coerceAtLeast(0))
     }
 }
