@@ -115,15 +115,22 @@ const rowOf = (hash: string) => ({
   hash,
 })
 
+/** How TorBox answers for a file whose link it does not give. */
+const REFUSALS = {
+  restricted: () => refusal(451, 'ITEM_NOT_ALLOWED'),
+  missing: () => refusal(404, 'LINK_OFFLINE'),
+}
+
 async function linkOf(id: string | null, signal?: AbortSignal | null) {
   const { film, file } = numbered(id)![1]
-  console.log(`fixture: ${film} ${file.height}p, link ${file.link ?? 'given'}`)
-  if (file.link === 'restricted') return refusal(451, 'ITEM_NOT_ALLOWED')
-  if (file.link === 'missing') return refusal(404, 'LINK_OFFLINE')
-  if (file.link === 'slow')
+  const { height, link = 'given', paced } = file
+  console.log(`fixture: ${film} ${height}p, link ${link}`)
+  if (link === 'restricted' || link === 'missing') return REFUSALS[link]()
+  if (link === 'slow')
     await sleep(SLOW_MS, undefined, { signal: signal ?? undefined })
-  const clip = CLIPS[file.paced ? 'paced' : file.height]
-  return answer(process.env.GOOGLE_STUB_ORIGIN + clip)
+  return answer(
+    process.env.GOOGLE_STUB_ORIGIN + CLIPS[paced ? 'paced' : height],
+  )
 }
 
 function itemOf(id: string | null) {
@@ -138,42 +145,50 @@ function itemOf(id: string | null) {
   })
 }
 
-/** TorBox, with the files of every title asked for in its account. */
-async function torbox(url: URL, init?: RequestInit) {
-  const asked = url.searchParams
-  switch (url.pathname.replace('/v1/api/', '')) {
-    case 'usenet/checkcached': {
-      const hashes = asked.get('hash')!.split(',')
-      return answer(
-        hashes.filter((hash) => known.has(hash)).map((hash) => ({ hash })),
-      )
-    }
-    case 'usenet/createusenetdownload': {
-      const form = init!.body as FormData
-      const { id } = rowOf(hashOf(form.get('link') as string))
-      return answer({ usenetdownload_id: id })
-    }
-    case 'usenet/mylist':
-      return answer([])
-    case 'usenet/myitem':
-      return itemOf(asked.get('id'))
-    case 'usenet/requestdl':
-      return linkOf(asked.get('usenet_id'), init?.signal)
-    default:
-      // No torrent, and nothing to remove.
-      return answer([])
-  }
+/** TorBox, by the path of each call, with the files of every title asked for in
+ * its account. */
+const TORBOX: Record<
+  string,
+  (asked: URLSearchParams, init?: RequestInit) => Response | Promise<Response>
+> = {
+  'usenet/checkcached': (asked) => {
+    const hashes = asked.get('hash')!.split(',')
+    return answer(
+      hashes.filter((hash) => known.has(hash)).map((hash) => ({ hash })),
+    )
+  },
+  'usenet/createusenetdownload': (_, init) => {
+    const form = init!.body as FormData
+    const { id } = rowOf(hashOf(form.get('link') as string))
+    return answer({ usenetdownload_id: id })
+  },
+  'usenet/myitem': (asked) => itemOf(asked.get('id')),
+  'usenet/requestdl': (asked, init) =>
+    linkOf(asked.get('usenet_id'), init?.signal),
 }
+/** It has no torrent, lists no entry, and has nothing to remove. */
+const nothing = () => answer([])
+
+/** Who answers in the place of each outside address. */
+const HOSTS: Record<
+  string,
+  (url: URL, init?: RequestInit) => Response | Promise<Response>
+> = {
+  'addon.test': ({ pathname }) => {
+    const [film = ''] = /tt\d+/.exec(pathname) ?? []
+    return Response.json({ streams: streams(film) })
+  },
+  'api.torbox.app': ({ pathname, searchParams }, init) =>
+    (TORBOX[pathname.replace('/v1/api/', '')] ?? nothing)(searchParams, init),
+}
+const nobody = () => new Response(null, { status: 503 })
 
 const real = globalThis.fetch
 globalThis.fetch = async (input, init) => {
   const url = new URL(input instanceof Request ? input.url : String(input))
-  if (url.hostname === 'localhost') return real(input, init)
-  const film = /\/stream\/\w+\/(tt\d+)/.exec(url.pathname)?.[1]
-  if (url.hostname === 'addon.test' && film)
-    return Response.json({ streams: streams(film) })
-  if (url.hostname === 'api.torbox.app') return torbox(url, init)
-  return new Response(null, { status: 503 })
+  return url.hostname === 'localhost'
+    ? real(input, init)
+    : (HOSTS[url.hostname] ?? nobody)(url, init)
 }
 
 // Its fixed sources would leave the resolver out.
@@ -228,33 +243,51 @@ async function prepareCasa() {
 let offline = false
 const playing = new Set<ServerResponse>()
 
+/** The first and last byte `range` asks for, of the 1080p clip. */
+function asked(range = '') {
+  const [, from = '0', to] = /^bytes=(\d+)-(\d*)/.exec(range) ?? []
+  const last = TALL.length - 1
+  return { start: Number(from), end: Math.min(Number(to || last), last) }
+}
+
+/** What the answer says of the part from `start` to `end`. */
+const partOf = (start: number, end: number) => ({
+  'content-range': `bytes ${start}-${end}/${TALL.length}`,
+  'access-control-expose-headers': 'content-range',
+})
+
+/** Writes `bytes`, the first `atOnce` of them and then some each second. */
+async function pace(response: ServerResponse, bytes: Buffer, atOnce: number) {
+  response.write(bytes.subarray(0, atOnce))
+  for (
+    let at = atOnce;
+    at < bytes.length && !response.destroyed;
+    at += PACED_BYTES
+  ) {
+    await sleep(1000)
+    response.write(bytes.subarray(at, at + PACED_BYTES))
+  }
+  response.end()
+}
+
 /** The 1080p clip, all at once or `paced`. */
-async function sendTall(
-  { headers }: IncomingMessage,
+function sendTall(
+  { headers: { range } }: IncomingMessage,
   response: ServerResponse,
   paced: boolean,
 ) {
-  const [, from, to] = /^bytes=(\d+)-(\d*)/.exec(headers.range ?? '') ?? []
-  const start = Number(from ?? 0)
-  const end = Math.min(to ? Number(to) : TALL.length - 1, TALL.length - 1)
-  response.writeHead(from ? 206 : 200, {
+  const { start, end } = asked(range)
+  response.writeHead(range ? 206 : 200, {
     'content-type': 'video/webm',
     'accept-ranges': 'bytes',
     'content-length': end + 1 - start,
     'access-control-allow-origin': '*',
-    'access-control-expose-headers': 'content-range',
-    ...(from && { 'content-range': `bytes ${start}-${end}/${TALL.length}` }),
+    ...(range && partOf(start, end)),
   })
   const bytes = TALL.subarray(start, end + 1)
   // What is read of its end is not the film.
-  if (!paced || start >= TALL.length - PACED_AT_ONCE) return response.end(bytes)
-  const first = Math.max(PACED_AT_ONCE - start, 0)
-  response.write(bytes.subarray(0, first))
-  for (let at = first; at < bytes.length && !response.destroyed;) {
-    await sleep(1000)
-    response.write(bytes.subarray(at, (at += PACED_BYTES)))
-  }
-  response.end()
+  if (!paced || start >= TALL.length - PACED_AT_ONCE) response.end(bytes)
+  else void pace(response, bytes, Math.max(PACED_AT_ONCE - start, 0))
 }
 
 const ACTIONS: Record<string, () => void> = {
@@ -271,31 +304,44 @@ const ACTIONS: Record<string, () => void> = {
   },
 }
 
+/** Does what the address says, and tells how things are. */
+function told(act: () => void, response: ServerResponse) {
+  act()
+  response.setHeader('content-type', 'application/json; charset=utf-8')
+  const cases = Object.entries(CASES).map(([film, { title, says }]) => ({
+    film,
+    title,
+    says,
+  }))
+  const state = { offline, prepared, login: LOGIN, cases }
+  response.end(JSON.stringify(state, null, 2))
+}
+
+/** A clip, which `cair` may cut. `others` has the 720p one. */
+function sendClip(
+  pathname: string,
+  request: IncomingMessage,
+  response: ServerResponse,
+  others: () => void,
+) {
+  if (offline) return response.destroy()
+  playing.add(response)
+  response.once('close', () => playing.delete(response))
+  if (pathname === CLIPS[720]) others()
+  else sendTall(request, response, pathname === CLIPS.paced)
+}
+
 function serve(
   request: IncomingMessage,
   response: ServerResponse,
   others: () => void,
 ) {
-  const { pathname } = new URL(request.url ?? '/', 'http://localhost')
+  const { pathname } = new URL(request.url!, 'http://localhost')
   const act = ACTIONS[pathname]
-  if (act) {
-    act()
-    response.setHeader('content-type', 'application/json; charset=utf-8')
-    const cases = Object.entries(CASES).map(([film, { title, says }]) => ({
-      film,
-      title,
-      says,
-    }))
-    return response.end(
-      JSON.stringify({ offline, prepared, login: LOGIN, cases }, null, 2),
-    )
-  }
-  if (!pathname.endsWith('.webm')) return others()
-  if (offline) return response.destroy()
-  playing.add(response)
-  response.once('close', () => playing.delete(response))
-  if (pathname === CLIPS[720]) return others()
-  void sendTall(request, response, pathname === CLIPS.paced)
+  if (act) told(act, response)
+  else if (pathname.endsWith('.webm'))
+    sendClip(pathname, request, response, others)
+  else others()
 }
 
 if (isMainThread) {
