@@ -16,8 +16,9 @@ export const LIMITS = {
   /** At a stage that the service names and gives no numbers of, as when it unpacks
    * an NZB. That is no stop either: then she is asked. */
   stageMs: 10 * 60_000,
-  /** Without a look for this long nobody was waiting, and the times start
-   * again: two looks far apart say nothing of what went on between them. */
+  /** Two looks further apart say nothing of what went on between them: that counts
+   * as time in which nobody could tell. A play with no name was not waiting then,
+   * and its times start again. */
   gapMs: 60_000,
 }
 
@@ -40,22 +41,50 @@ export const measured = (value: unknown, most = Infinity) =>
  * tell, for long enough that she is asked. */
 export type Verdict = 'waiting' | 'unsure' | 'stopped' | 'unknown'
 
+/** The account that downloads. */
+type Client = { readonly account: string }
+
+/** Who looks. */
+export type Waiter = {
+  /** The play, by the name that its client gives it. Without one nobody can tell a
+   * play that lost its network from another that begins. */
+  play?: string
+  /** She pressed Play, or "Tentar novamente": the times start again. */
+  again?: boolean
+  /** Its client asks her what to do, and says `again` when she answers. */
+  asks?: boolean
+}
+
+/** What is confirmed of a download at which nothing comes in. */
+type Quiet = 'queued' | 'stage' | 'still'
+type Meaning = 'moves' | Quiet | 'unclear'
+
+/** What one play knows of the download, since something last came in. */
+type Wait = {
+  looked: number
+  progress?: number
+  /** The last look that said something, and what. */
+  told: number
+  said?: Quiet
+  /** How long it has been so without a break, and in all. A silence is in neither. */
+  run: number
+  spent: Record<Quiet, number>
+  /** How long nobody could tell, in stretches longer than `LIMITS.gapMs`. */
+  silent: number
+}
+
 type Followed = {
   looked: number
   progress?: number
-  /** Since when each has been so, without a break. */
-  queued?: number
-  stage?: number
-  still?: number
-  unclear?: number
+  /** It holds for every play, until something comes in. */
   stopped?: true
+  /** By the play, the last one to look at the end. */
+  waits: Map<string, Wait>
 }
 
 const downloads = new Map<string, Followed>()
 const MOST = 1024
-
-/** The account that downloads. */
-type Client = { readonly account: string }
+const MOST_WAITS = 32
 
 const nameOf = ({ account }: Client, hash: string) =>
   `${account}:${hash.toLowerCase()}`
@@ -69,29 +98,40 @@ export function isFollowed(client: Client, hash: string) {
   return known !== undefined && Date.now() - known.looked <= LIMITS.gapMs
 }
 
+/** Whether this play waits for the file, however long ago it looked. */
+export const waitsFor = (client: Client, hash: string, { play }: Waiter = {}) =>
+  play !== undefined &&
+  downloads.get(nameOf(client, hash))?.waits.has(play) === true
+
 /** The file is there: nothing is waited for. */
 export const unfollow = (client: Client, hash: string) =>
   void downloads.delete(nameOf(client, hash))
 
-type Meaning = 'moves' | 'still' | 'queued' | 'stage' | 'unclear'
+/** Keeps `value` as the latest of `map`, and no more than `most`. */
+function keep<A>(map: Map<string, A>, name: string, value: A, most: number) {
+  map.delete(name)
+  map.set(name, value)
+  const oldest = map.keys().next().value
+  if (map.size > most && oldest !== undefined) map.delete(oldest)
+}
 
 /** Whether something came in since the look before. */
-function moves(
-  { progress: before }: Followed,
-  { progress, speed = 0 }: Reading,
-) {
+function moves(before: number | undefined, { progress, speed = 0 }: Reading) {
   const known = progress !== undefined && before !== undefined
   return speed > 0 || (known && progress !== before)
 }
 
 /** What a state says by itself, once nothing came in. */
-const SAID: Partial<Record<Reading['state'], Meaning>> = {
+const SAID: Partial<Record<Reading['state'], Quiet>> = {
   working: 'stage',
   stalled: 'still',
 }
 
 /** What the look says of the download. */
-function meaning(before: Followed, reading: Reading | undefined): Meaning {
+function meaning(
+  before: number | undefined,
+  reading: Reading | undefined,
+): Meaning {
   if (!reading) return 'unclear'
   const { state, progress, speed } = reading
   if (state === 'queued') return 'queued'
@@ -103,59 +143,98 @@ function meaning(before: Followed, reading: Reading | undefined): Meaning {
   return progress !== undefined && speed === 0 ? 'still' : 'unclear'
 }
 
-/** Since when it is `is`: from now, if it was not before. */
-const since = (is: boolean, before: number | undefined) =>
-  is ? (before ?? Date.now()) : undefined
+const begins = (now: number, progress?: number): Wait => ({
+  looked: now,
+  progress,
+  told: now,
+  run: 0,
+  spent: { queued: 0, stage: 0, still: 0 },
+  silent: 0,
+})
 
-/** What is known after a look that means `what`. */
-function after(
-  known: Followed,
-  what: Meaning,
-  reading: Reading | undefined,
-): Followed {
-  const now = Date.now()
-  const watched = now - known.looked <= LIMITS.gapMs
-  const { queued, stage, still, unclear }: Partial<Followed> = watched
-    ? known
-    : {}
-  // A look that says nothing neither starts nor ends the time of a stop.
-  const says = what !== 'unclear'
-  return {
-    looked: now,
-    progress: reading?.progress ?? known.progress,
-    queued: since(what === 'queued', queued),
-    stage: since(what === 'stage', stage),
-    still: says ? since(what === 'still', still) : still,
-    unclear: since(!says, unclear),
-    stopped: what === 'still' || !says ? known.stopped : undefined,
+/** Counts the time since the last look that said something, now that this one says
+ * `what`. */
+function tell(wait: Wait, what: Quiet, now: number) {
+  const ms = now - wait.told
+  const heard = ms <= LIMITS.gapMs
+  if (!heard) wait.silent += ms
+  else if (wait.said) {
+    wait.spent[wait.said] += ms
+    wait.run += ms
   }
+  if (wait.said !== what) wait.run = 0
+  wait.said = what
+  wait.told = now
 }
 
-const past = (began: number | undefined, limit: number) =>
-  began !== undefined && Date.now() - began >= limit
+/** The limit of each, and what comes of it once it was so without a break. */
+const ENDS: Record<Quiet, { ms: number; verdict: Verdict }> = {
+  still: { ms: LIMITS.stoppedMs, verdict: 'stopped' },
+  queued: { ms: LIMITS.queuedMs, verdict: 'stopped' },
+  stage: { ms: LIMITS.stageMs, verdict: 'unknown' },
+}
+
+/** What a look that says `what` comes to, when nothing came in. A service that goes
+ * from one state to another and back proves nothing of a stop: she is asked. */
+function verdictOf(wait: Wait, what: Quiet | 'unclear', now: number): Verdict {
+  if (what !== 'unclear') {
+    const { ms, verdict } = ENDS[what]
+    if (wait.run >= ms) return verdict
+    if (wait.spent[what] >= ms) return 'unknown'
+  }
+  const unheard = what === 'unclear' ? now - wait.told : 0
+  if (wait.silent + unheard >= LIMITS.unknownMs) return 'unknown'
+  return what === 'unclear' ? 'unsure' : 'waiting'
+}
+
+/** Whether the download is known not to move: what says nothing of it changes that
+ * as little as the same again. */
+function stops({ stopped }: Followed, what: Meaning, verdict: Verdict) {
+  if (what === 'still') return stopped || verdict === 'stopped' || undefined
+  return what === 'unclear' ? stopped : undefined
+}
+
+/** The wait that goes on with this look, or a new one. */
+function waitOf(
+  { waits, progress }: Followed,
+  { play = '', again }: Waiter,
+  now: number,
+) {
+  const known = waits.get(play)
+  // Without a name, nobody was waiting for so long.
+  const over = !play && known && now - known.looked > LIMITS.gapMs
+  return known && !again && !over ? known : begins(now, progress)
+}
 
 /** Takes one more look at the download, and says what comes of the wait. */
 export function follow(
   client: Client,
   hash: string,
   reading: Reading | undefined,
+  waiter: Waiter = {},
 ): Verdict {
+  const now = Date.now()
   const name = nameOf(client, hash)
-  const before = downloads.get(name) ?? { looked: Date.now() }
-  const what = meaning(before, reading)
-  const known = after(before, what, reading)
-  if (what === 'still' && past(known.still, LIMITS.stoppedMs))
-    known.stopped = true
-  if (downloads.size >= MOST && !downloads.has(name))
-    downloads.delete(downloads.keys().next().value!)
-  downloads.set(name, known)
-  if (known.stopped || past(known.queued, LIMITS.queuedMs)) return 'stopped'
-  if (
-    !past(known.unclear, LIMITS.unknownMs) &&
-    !past(known.stage, LIMITS.stageMs)
-  )
-    return what === 'unclear' ? 'unsure' : 'waiting'
-  // Asked for again, it has all of the time again.
-  downloads.set(name, { looked: known.looked, progress: known.progress })
-  return 'unknown'
+  const known: Followed = downloads.get(name) ?? {
+    looked: now,
+    waits: new Map(),
+  }
+  let wait = waitOf(known, waiter, now)
+  const what = meaning(wait.progress, reading)
+  known.progress = reading?.progress ?? known.progress
+  let verdict: Verdict = 'waiting'
+  if (what === 'moves') wait = begins(now, known.progress)
+  else {
+    if (what !== 'unclear') tell(wait, what, now)
+    verdict = verdictOf(wait, what, now)
+  }
+  known.stopped = stops(known, what, verdict)
+  // Without a name or an answer of hers, what comes next is asked for again.
+  if (verdict === 'unknown' && !(waiter.play && waiter.asks))
+    wait = begins(now, known.progress)
+  known.looked = wait.looked = now
+  wait.progress = known.progress
+  keep(known.waits, waiter.play ?? '', wait, MOST_WAITS)
+  keep(downloads, name, known, MOST)
+  return known.stopped ? 'stopped' : verdict
 }

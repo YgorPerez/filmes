@@ -358,6 +358,64 @@ test.each(SERVICES)(
   },
 )
 
+const APART_MS = 70_000
+/** Looks further apart than a minute, as with a network that comes and goes. */
+async function spaced(device: Device, body: object) {
+  for (let ms = 0; ms <= 60 * 60_000; ms += APART_MS) {
+    const answer = await device(body)
+    const unknown = answer.unknown ?? answer.advance?.unknown
+    const said = answer.error ?? answer.advance?.reason
+    if (said !== 'preparing' || unknown) return { ms, said, unknown }
+    vi.setSystemTime(Date.now() + APART_MS)
+  }
+  throw new Error('it never ends')
+}
+const ASKED = { ms: 2 * APART_MS, said: 'preparing', unknown: true }
+test.each(
+  SERVICES.flatMap((service) =>
+    (['queued', 'stopped', 'down'] as const).map((how) => ({ service, how })),
+  ),
+)(
+  '$service, $how: with looks over a minute apart she is asked, and has the same time again once she says so',
+  async ({ service, how }) => {
+    const { device, prepares, hooks, looks } = await downloads(
+      useFixture(),
+      service,
+    )
+    for (const [name, body] of Object.entries({ PLAIN, STEPPED })) {
+      const play = { ...body, play: `${name}-${service}` }
+      await device({ ...play, pressed: true })
+      prepares(10)
+      expect(await device(play)).toMatchObject(
+        name === 'PLAIN' ? PREPARING : preparing('b'),
+      )
+      if (how === 'down') hooks.set(looks, () => rejected(503, 25))
+      else prepares(how)
+      expect(await spaced(device, play)).toEqual(ASKED)
+      // The answer may be lost: only she starts the times again.
+      expect(await spaced(device, play)).toEqual({ ...ASKED, ms: 0 })
+      await device({ ...play, pressed: true })
+      vi.setSystemTime(Date.now() + APART_MS)
+      expect(await spaced(device, play)).toEqual({ ...ASKED, ms: APART_MS })
+      hooks.clear()
+    }
+  },
+)
+
+test.each(SERVICES)(
+  '%s: the same looks go on for as long as the file comes in',
+  async (service) => {
+    const { device, prepares } = await downloads(useFixture(), service)
+    const play = { ...STEPPED, play: `moves-${service}` }
+    await device({ ...play, pressed: true })
+    for (let percent = 1; percent < 60; percent++) {
+      prepares(percent)
+      expect(await device(play)).toMatchObject(preparing('b'))
+      vi.setSystemTime(Date.now() + APART_MS)
+    }
+  },
+)
+
 test.each(SERVICES)(
   '%s: a file given up on, or taken out of the account, ends the wait or is asked for once more',
   async (service) => {

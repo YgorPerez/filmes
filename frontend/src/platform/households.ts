@@ -70,6 +70,7 @@ import {
 import { AnswerError, outsideFailed } from '../../server/outside-failure'
 import { failedLately, keyOrder, throughKeys } from '../../server/key-rests'
 import { asPlay } from '../../server/play-first'
+import type { Waiter } from '../../server/preparation'
 import { checkLimits, checkTracks } from '../../server/track-check'
 import type { Stream } from '../../server/addons/stremio'
 import { isUsenet } from '../../server/source-kind'
@@ -2900,6 +2901,7 @@ type PlaybackRecovery = {
   failures: Map<string, string>
   /** The file the play waits for, while the debrid downloads it. */
   preparation: Preparation
+  waiter: Waiter
   signal: AbortSignal | undefined
   from: PlayedFrom
   resume?: ResumeCount
@@ -3254,6 +3256,14 @@ function playedTitle({ play, ...body }: Record<string, unknown>) {
   const { film, season, episode, household, attendees } = body
   return JSON.stringify([play, film, season, episode, household, attendees])
 }
+
+/** Who waits for a file that the debrid downloads, over all the requests of a play
+ * (`preparation.ts`). */
+const waiterOf = (body: Record<string, unknown>): Waiter => ({
+  play: playedTitle(body),
+  again: body.pressed === true,
+  asks: body.waits === true,
+})
 
 /** Whether she picked the quality in the player, as the client says. An older
  * one on a phone asks the same at a start and after "Até 4K" (#3359): above
@@ -3845,6 +3855,7 @@ async function resolvePlayback(
     {
       failures,
       preparation: {},
+      waiter: waiterOf(body),
       resume,
       ...listsOf(playedTitle(body), body),
       signal: asking.signal,
