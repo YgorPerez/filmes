@@ -369,7 +369,8 @@ class SeekThumbnailsTest {
         }
         val download = File(folder.root, "50% #1.mkv").apply { writeBytes(film) }
         MockWebServer().use { server ->
-            for (source in listOf(download.path, serve(server, film))) {
+            // Android local paths start with '/' and keep literal '%' and '#' even on a Windows test host.
+            for (source in listOf(download.toURI().path, serve(server, film))) {
                 readers.open(source, RaceCancel()).use { assertEquals(320, it.frame(0, 320)!!.width) }
             }
         }
@@ -402,7 +403,7 @@ class SeekThumbnailsTest {
             if (size.first > 1920) null else Bitmap.createBitmap(width, 180, Bitmap.Config.ARGB_8888)
         }
         val film = File(folder.root, "4k.mp4").apply { writeBytes(longFilm(3840, 1608)) }
-        readers.open(film.path, RaceCancel()).use { reader ->
+        readers.open(film.toURI().path, RaceCancel()).use { reader ->
             assertNotNull(reader.frame(0, 320))
             // The next one does not ask for what was refused.
             assertNotNull(reader.frame(10_000, 320))
