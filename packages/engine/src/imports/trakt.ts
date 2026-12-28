@@ -1,3 +1,4 @@
+import { layServiceFacts } from './service-list.ts'
 import { joinTitles, titlesToJoin } from '../catalog/additions.ts'
 import type { Tmdb } from '../sources/Tmdb.ts'
 import { pyIsoInstantUtc, factId, pyFloat } from '../compat/text.ts'
@@ -863,7 +864,7 @@ const loadPersonTrakt = (
   person: Person,
   rows: PersonTraktRows,
   reportFile?: TraktExportRows,
-): Effect.Effect<TraktReport, SqliteError> =>
+): Effect.Effect<TraktReport, EngineError | SqliteError, DataStore> =>
   Effect.gen(function* () {
     for (const table of FACT_TABLES)
       yield* db.run(
@@ -879,6 +880,8 @@ const loadPersonTrakt = (
     for (const [row, [id]] of shows.found)
       yield* insertFact(db, person.slug, source, id, row)
     yield* applyTraktEdits(db, person.slug, source, person.traktEdits ?? [])
+    // Every file reload clears the account rows too, including on rename.
+    yield* layServiceFacts(db, person, 'trakt')
     const reported = reportFile
       ? yield* resolveTraktRows(db, reportFile.rows)
       : films
@@ -904,6 +907,7 @@ export const loadTrakt = (
       const rows = yield* personTraktRows(person)
       if (rows.films.length + rows.shows.length > 0)
         yield* loadPersonTrakt(db, person, rows)
+      else yield* layServiceFacts(db, person, 'trakt')
     }
   })
 

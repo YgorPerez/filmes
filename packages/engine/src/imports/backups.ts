@@ -1159,6 +1159,7 @@ const loadPerson = (
   person: Person,
   backups: PersonBackups,
   reportRows?: readonly SimklRow[],
+  scope: 'all' | 'simkl' = 'all',
 ): Effect.Effect<SimklReport, EngineError | SqliteError, DataStore> =>
   Effect.gen(function* () {
     for (const table of FACT_TABLES)
@@ -1174,8 +1175,9 @@ const loadPerson = (
     // What her connected Simkl says now (#4197).
     yield* layServiceFacts(db, person, SIMKL_KIND)
     // This loader also runs on rebuild, rename and when a Finder rating changes.
-    for (const service of ANIME_LISTS)
-      yield* reloadListFacts(db, person, service)
+    if (scope === 'all')
+      for (const service of ANIME_LISTS)
+        yield* reloadListFacts(db, person, service)
     const reported = reportRows
       ? yield* resolveSimklRows(db, {
           rows: reportRows,
@@ -1225,9 +1227,10 @@ export const reloadSimkl: Effect.Effect<
 export const reloadPersonSimkl = (
   db: Connection,
   person: Person,
+  scope: 'all' | 'simkl' = 'all',
 ): Effect.Effect<void, EngineError | SqliteError, Environment | DataStore> =>
   Effect.flatMap(personSimklBackups(person), (backups) =>
-    Effect.asVoid(loadPerson(db, person, backups)),
+    Effect.asVoid(loadPerson(db, person, backups, undefined, scope)),
   )
 
 export type SimklFactCounts = Readonly<

@@ -17,6 +17,7 @@ import {
   showStates,
   simklService,
   syncService,
+  syncServices,
   updateAnimeMap,
   type Engine,
   type Outcome,
@@ -857,4 +858,22 @@ test('the older name of the dropped list still triggers a movie delta', async ()
     '/sync/activities',
     `/sync/all-items/movies${EVERY}&date_from=2026-11-01T10:01:00Z`,
   ])
+})
+
+test('a generic Simkl 429 with Retry-After stops retries and the next explicit sync', async () => {
+  const { site, run, ok, logins } = useSimkl()
+  const start = Date.now()
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(start)
+  const sync = () => ok(run(syncServices({ person: 'teo', asked: true })))
+  site.answers.push(refusal(429, 'rate_limit', { 'Retry-After': '60' }))
+  await sync()
+  expect(site.asked).toHaveLength(1)
+  expect(logins.records.get('teo')?.waitUntil).toBe(start + 60_000)
+  clock.mockReturnValue(start + 59_999)
+  await sync()
+  expect(site.asked).toHaveLength(1)
+  clock.mockReturnValue(start + 60_000)
+  await sync()
+  expect(site.asked.length).toBeGreaterThan(1)
+  expect(logins.records.get('teo')?.failure).toBeNull()
 })

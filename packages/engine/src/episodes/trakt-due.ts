@@ -59,7 +59,7 @@ const sendOwed = (path: string, nameOf: ReadonlyMap<string, string>) =>
     const { warnings, taken } = yield* sendEpisodes(
       { slug, name: nameOf.get(slug) ?? slug },
       {
-        history: linesOf(due.history),
+        history: linesOf(due.history).filter((line) => !line.ratingOnly),
         ratings: linesOf(due.ratings).filter(({ rating }) => rating !== null),
       },
     )

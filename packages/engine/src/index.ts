@@ -938,6 +938,7 @@ export {
   type ServiceWritten,
   type SyncRecord,
 } from './sources/connected-service.ts'
+export { syncServices } from './imports/service-transfer.ts'
 export { simklService } from './sources/simkl-service.ts'
 export {
   forgetService,

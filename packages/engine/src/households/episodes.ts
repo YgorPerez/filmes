@@ -268,19 +268,39 @@ const markMember = (
   Effect.gen(function* () {
     const history = [...(yield* readHistory(member))]
     const { episodeIds } = db.releases()
-    const had = new Set(history.flatMap((h) => episodeIds(h.episode)))
+    const had = new Set(
+      history
+        .filter((h) => !h.ratingOnly)
+        .flatMap((h) => episodeIds(h.episode)),
+    )
     const added = range.filter((e) => !had.has(e.episode)).map(lines)
     const marked = new Map(
       range.flatMap((e) =>
         episodeIds(e.episode).map((id) => [id, lines(e).source]),
       ),
     )
-    const kept = history.map((line) =>
-      alsoFrom(line, marked.get(line.episode) ?? line.source),
+    const newlyWatched = new Map(
+      added.flatMap((line) =>
+        episodeIds(line.episode).map((id) => [id, line] as const),
+      ),
     )
+    const kept = history.map((line) => {
+      const watch = newlyWatched.get(line.episode)
+      if (line.ratingOnly && watch)
+        return {
+          ...watch,
+          rating: line.rating,
+          ratingService: line.ratingService,
+        }
+      return alsoFrom(line, marked.get(line.episode) ?? line.source)
+    })
     if (added.length === 0 && kept.every((line, i) => line === history[i]))
       return added
-    yield* saveHistory(db, member, [...kept, ...added])
+    const held = new Set(history.flatMap((line) => episodeIds(line.episode)))
+    yield* saveHistory(db, member, [
+      ...kept,
+      ...added.filter((line) => !held.has(line.episode)),
+    ])
     return added
   })
 
@@ -422,10 +442,22 @@ export const unmarkHouseholdEpisodes = (
           const gone = new Set(input.episodes.map(current).flatMap(episodeIds))
           for (const member of h.members) {
             const history = yield* readHistory(member)
-            const left = history.filter(
-              (l) => !(l.source === source && gone.has(l.episode)),
+            const left = history.flatMap((line): WatchedEpisode[] => {
+              if (
+                line.source !== source ||
+                !gone.has(line.episode) ||
+                line.ratingOnly
+              )
+                return [line]
+              return line.rating === null
+                ? []
+                : [{ ...line, undated: true, ratingOnly: true }]
+            })
+            if (
+              left.length === history.length &&
+              left.every((line, i) => line === history[i])
             )
-            if (left.length === history.length) continue
+              continue
             yield* saveHistory(db, member, left)
           }
           const unmarked: Household = {

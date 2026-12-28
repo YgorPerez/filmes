@@ -106,11 +106,26 @@ export class FakeService implements LiveService {
     this.read = options.writeOnly
       ? null
       : (person, cursor) => this.changes(person, cursor)
+    const running = new Map<string, string>()
+    let nextLease = 0
     this.connection = {
+      startSync: async (person) => {
+        if (running.has(person) || !this.accounts.has(person)) return null
+        const token = String(++nextLease)
+        running.set(person, token)
+        return token
+      },
+      endSync: async (person, lease) => {
+        if (running.get(person) === lease) running.delete(person)
+      },
       clientId: 'fake',
       accessToken: async (person) => this.access(person),
       connected: async (person) => this.accounts.has(person),
-      lastSync: async (person) => this.syncs.get(person) ?? null,
+      lastSync: async (person, lease) =>
+        lease && (!this.accounts.has(person) || running.get(person) !== lease)
+          ? null
+          : (this.syncs.get(person) ??
+            (lease ? { cursor: null, syncedAt: null, failure: null } : null)),
       keepSync: async (person, record) => {
         if (this.accounts.has(person)) this.syncs.set(person, record)
       },

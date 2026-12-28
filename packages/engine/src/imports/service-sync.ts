@@ -46,6 +46,14 @@ import {
 import type { Tmdb } from '../sources/Tmdb.ts'
 import { numOrNull, text } from '../sqlite/row.ts'
 import { type Connection, Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
+import {
+  agreements,
+  forgetAgreement,
+  isOurs,
+  keep,
+  LEASE_MS,
+  watchedAgain,
+} from './service-agreement.ts'
 import { reloadPersonSimkl } from './backups.ts'
 import {
   byTitle,
@@ -65,7 +73,7 @@ import {
   type Via,
 } from './service-list.ts'
 import { matchEntries, type Match } from './service-match.ts'
-import { requireImportTables } from './trakt.ts'
+import { reloadPersonTrakt, requireImportTables } from './trakt.ts'
 
 // Bringing what a Pessoa has on a connected service [service sync] (#4197, spec #4191), and taking it out when she disconnects.
 // It only reads: nothing here goes to the service (#4194).
@@ -80,9 +88,7 @@ import { requireImportTables } from './trakt.ts'
 // It runs when she connects, opens the Finder or a Sessão, or asks; never by a timer, which Simkl's rules forbid.
 
 /** Not sooner than this after the last one, unless she asks. */
-const SYNC_EVERY_MS = 15 * 60_000
-/** How long one may take before another may start. */
-const LEASE_MS = 6 * 60_000
+export const SYNC_EVERY_MS = 15 * 60_000
 
 // From changes to titles
 
@@ -99,34 +105,82 @@ const keyOf = (service: Pick<LiveService, 'numbers'>, title: ServiceTitle) => {
   return base === undefined ? null : `${base}:${title.ids[base]}`
 }
 
+/** When she last watched it, as far as the service told. */
+export const lastWatched = ({ at, last }: ListedWatch) => last ?? at
+
+const timeOf = (at: string | null) => (at === null ? 0 : Date.parse(at))
+
+// A list of every viewing may have the newest one first.
+const watchedAfter = (
+  previous: ListedWatch,
+  watch: ListedWatch,
+): ListedWatch => {
+  const last = lastWatched(previous)
+  return {
+    ...without(previous, 'ratingOnly', 'last'),
+    ...watch,
+    ...(last !== null && timeOf(last) > timeOf(watch.at) && { last }),
+  }
+}
+
 const sameWatch = (a: ListedWatch, b: ListedWatch) =>
   a.season === b.season && a.number === b.number
+
+// Trakt returns history and ratings in separate lists. Keep their dates
+// independent, whichever one we encounter first.
+const episodeAfter = (
+  previous: ListedWatch | undefined,
+  watch: ListedWatch,
+  change: ServiceChange,
+): ListedWatch | undefined => {
+  switch (change.change) {
+    case 'state':
+    case 'unlisted':
+      return previous
+    case 'watched':
+      return previous ? watchedAfter(previous, watch) : watch
+    case 'unwatched':
+      return previous?.rating === undefined
+        ? undefined
+        : { ...without(previous, 'last'), at: null, ratingOnly: true }
+    case 'rated':
+      return {
+        ...(previous
+          ? without(previous, 'ratedAt')
+          : { ...watch, at: null, ratingOnly: true as const }),
+        rating: change.rating,
+        ...(change.at !== null && { ratedAt: change.at }),
+      }
+    case 'unrated':
+      return previous && !previous.ratingOnly
+        ? without(previous, 'rating', 'ratedAt')
+        : undefined
+  }
+}
 
 /** The entry after a change. An Episódio has one watch. */
 const after = (entry: ServiceEntry, change: ServiceChange): ServiceEntry => {
   const { title } = change
-  const watch: ListedWatch = {
-    season: title.season ?? (title.anime ? 1 : null),
-    number: title.number ?? null,
-    at: 'at' in change ? change.at : null,
+  if (
+    change.change === 'watched' ||
+    change.change === 'unwatched' ||
+    (title.kind === 'episode' &&
+      (change.change === 'rated' || change.change === 'unrated'))
+  ) {
+    if (change.change === 'unwatched' && title.number === undefined)
+      return { ...entry, watched: [] }
+    const watch: ListedWatch = {
+      season: title.season ?? (title.anime ? 1 : null),
+      number: title.number ?? null,
+      at: 'at' in change ? change.at : null,
+    }
+    const previous = entry.watched.find((one) => sameWatch(one, watch))
+    const watched = entry.watched.filter((one) => !sameWatch(one, watch))
+    const next = episodeAfter(previous, watch, change)
+    if (next) watched.push(next)
+    return { ...entry, watched }
   }
   switch (change.change) {
-    case 'watched':
-      return {
-        ...entry,
-        watched: [
-          ...entry.watched.filter((one) => !sameWatch(one, watch)),
-          watch,
-        ],
-      }
-    case 'unwatched':
-      return {
-        ...entry,
-        watched:
-          title.number === undefined
-            ? []
-            : entry.watched.filter((one) => !sameWatch(one, watch)),
-      }
     case 'rated':
       return {
         ...without(entry, 'ratedAt'),
@@ -156,11 +210,7 @@ export const whole = (
   return {
     ...entry,
     watched: [
-      ...entry.watched.map(({ season, number, at }) => ({
-        season,
-        number,
-        at,
-      })),
+      ...entry.watched.map((watch) => without(watch, 'episodes')),
       ...(left?.entry.watched ?? []),
     ],
   }
@@ -207,7 +257,7 @@ const titlesOf = (
   const gone = new Set(
     [...had.keys()].filter(
       (key) =>
-        (read.whole && !entries.has(key)) ||
+        ((read.whole || complete.has(key)) && !entries.has(key)) ||
         (there !== null && !there.has(key) && !entries.has(key)),
     ),
   )
@@ -218,6 +268,45 @@ const titlesOf = (
     }
   return { entries: [...entries.values()], gone }
 }
+
+// Trakt names an episode by its own IMDb number. Resolve it in the
+// catalog before grouping its watches and ratings by show.
+const numbered = Effect.fnUntraced(function* (read: ServiceRead) {
+  const own = read.changes.flatMap(({ title }) =>
+    title.kind === 'episode' && title.number === undefined && title.ids.imdb
+      ? [title.ids.imdb]
+      : [],
+  )
+  const rows = yield* (yield* Sqlite).read((db) =>
+    db.all(
+      'SELECT id,serie_id,temporada,numero FROM episodios WHERE id IN (SELECT value FROM json_each(?))',
+      JSON.stringify(own),
+    ),
+  )
+  const positions = new Map(rows.map((row) => [text(row, 'id'), row]))
+  const changes = read.changes.flatMap((change): ServiceChange[] => {
+    const { title } = change
+    if (title.kind !== 'episode') return [change]
+    if (title.number !== undefined) return [change]
+    const row = positions.get(title.ids.imdb ?? '')
+    if (!row) return [change]
+    const season = numOrNull(row, 'temporada')
+    const number = numOrNull(row, 'numero')
+    if (season === null || number === null) return [change]
+    return [
+      {
+        ...change,
+        title: {
+          kind: 'episode',
+          ids: { imdb: text(row, 'serie_id') },
+          season,
+          number,
+        },
+      },
+    ]
+  })
+  return { ...read, changes }
+})
 
 // Into her data
 
@@ -234,6 +323,7 @@ const episodesOf = (entries: Iterable<PlacedEntry>) =>
 const labelled = Effect.fnUntraced(function* (
   db: Connection,
   watches: ReadonlyMap<string, ListedWatch>,
+  service: ServiceId,
   today: string,
 ) {
   const rows = yield* db.all(
@@ -245,7 +335,7 @@ const labelled = Effect.fnUntraced(function* (
   )
   return rows.map((row): ImportedEpisode => {
     const id = text(row, 'id')
-    const at = watches.get(id)?.at ?? null
+    const { at, rating, ratingOnly } = watches.get(id)!
     const season = numOrNull(row, 'temporada')
     const number = numOrNull(row, 'numero')
     const title = text(row, 'titulo')
@@ -259,38 +349,189 @@ const labelled = Effect.fnUntraced(function* (
           : `T${season}E${number} ${title}`,
       date: dayOf(at) ?? today,
       undated: at === null,
-      rating: null,
+      rating: rating ?? null,
+      ...(rating !== undefined && { ratingService: service }),
+      ...(ratingOnly && { ratingOnly }),
       ...(at !== null && at.length > 10 && { at: Date.parse(at) }),
     }
   })
 })
 
-/** Takes out of her history the Episódios that came only from the service. One that another list has becomes that one's, and
- * one with her Nota is hers. */
-const takeEpisodes = Effect.fnUntraced(function* (
+const scoreOf = (watch: ListedWatch | undefined) => ({
+  value: watch?.rating ?? null,
+  at: watch?.ratedAt ?? null,
+})
+
+// Correct the two fields independently: a service rating on a Finder watch
+// still belongs to the service, and a later Finder rating survives its removal.
+const reconcileEpisodes = Effect.fnUntraced(function* (
   db: Connection,
   person: Person,
   service: ServiceId,
-  gone: ReadonlySet<string>,
+  had: ReadonlyMap<string, ListedWatch>,
+  has: ReadonlyMap<string, ListedWatch>,
+  today: string,
+  via: Via,
 ) {
-  if (gone.size === 0) return
+  const changed = new Map(
+    [...had].filter(([id, previous]) => {
+      const watch = has.get(id)
+      return (
+        !watch ||
+        watch.at !== previous.at ||
+        watch.rating !== previous.rating ||
+        watch.ratedAt !== previous.ratedAt ||
+        watch.ratingOnly !== previous.ratingOnly
+      )
+    }),
+  )
+  const added = new Set<string>()
+  for (const [id, watch] of has)
+    if (!had.has(id) && watch.rating !== undefined) added.add(id)
+  if (!changed.size && !added.size) return
   const others = new Map<string, ServiceId>()
-  for (const id of SERVICE_IDS)
-    for (const episode of episodesOf(
+  for (const id of SERVICE_IDS) {
+    if (id === service) continue
+    for (const [episode, watch] of episodesOf(
       yield* readServiceList(person.slug, id),
-    ).keys())
-      if (id === service || !others.has(episode)) others.set(episode, id)
+    ))
+      if (!watch.ratingOnly && !others.has(episode)) others.set(episode, id)
+  }
   const history = yield* readHistory(person.slug)
+  const ledger = yield* agreements(person.slug)
   const from = `${SERVICE_NAMES[service]} de `
+  const unsent = new Set<string>()
   const lines = history.flatMap((line): readonly WatchedEpisode[] => {
-    if (!gone.has(line.episode) || !line.source.startsWith(from)) return [line]
-    const other = others.get(line.episode)
-    if (other !== undefined)
-      return other === service
-        ? [line]
-        : [{ ...line, source: `${SERVICE_NAMES[other]} de ${person.name}` }]
-    return line.rating === null ? [] : [{ ...line, source: finderSource }]
+    const id = db.releases().shownEpisode(line.episode)
+    const key =
+      changed.has(line.episode) || added.has(line.episode) ? line.episode : id
+    const previous = changed.get(key)
+    const watch = has.get(key)
+    if (!previous && !added.has(key)) return [line]
+    // A read confirming our own write is not a new score underneath
+    // the temporary mark. Only independent edits change what undo restores.
+    const score = ledger.get('rated ' + id)
+    const echo =
+      (score?.awaiting?.[service] !== undefined &&
+        score.observed[service] === (watch?.rating ?? null)) ||
+      isOurs(score, service, scoreOf(watch))
+    let saved = line
+    if (!echo) {
+      // The last account observation, not the undo record, tells us
+      // which score was removed. A Finder-origin score has no replaced
+      // rating, and a failed send already recorded the new Finder value.
+      if (
+        previous?.rating !== undefined &&
+        watch?.rating === undefined &&
+        score?.observed[service] === previous.rating &&
+        line.rating !== null &&
+        line.rating !== previous.rating &&
+        (!line.ratingService || line.ratingService === 'finder') &&
+        (score.observed.finder !== line.rating ||
+          (score.origin === 'finder' && score.value === line.rating))
+      )
+        unsent.add(key)
+      // Once changed or removed, a score can never be the observation
+      // replaced by the mark again, even if the same number returns.
+      if (
+        line.replacedRating?.service === service &&
+        (previous?.rating !== watch?.rating ||
+          previous?.ratedAt !== watch?.ratedAt)
+      )
+        saved = without(saved, 'replacedRating')
+      if (
+        line.beforeRatingService === service &&
+        previous?.rating !== watch?.rating
+      )
+        saved = { ...saved, beforeWatch: watch?.rating ?? null }
+    }
+    if (!previous) return [saved]
+    // Older files kept only the watch source. Infer ownership only when
+    // the source and the last imported value still agree.
+    const ownsRating =
+      line.ratingService === service ||
+      (line.ratingService === undefined &&
+        line.source.startsWith(from) &&
+        line.rating === previous.rating)
+    const updateRating =
+      ownsRating || (line.rating === null && watch?.rating !== undefined)
+    const rating = updateRating ? (watch?.rating ?? null) : line.rating
+    const updated =
+      rating === line.rating
+        ? saved
+        : {
+            ...saved,
+            rating,
+            ratingService: rating === null ? undefined : service,
+          }
+    if (line.ratingOnly && rating === null && (!watch || watch.ratingOnly))
+      return []
+    const restored =
+      line.ratingOnly && previous.ratingOnly && watch && !watch.ratingOnly
+    if (!restored && !line.source.startsWith(from)) return [updated]
+    const other = others.get(key)
+    if (!watch || watch.ratingOnly) {
+      if (other)
+        return [
+          { ...updated, source: `${SERVICE_NAMES[other]} de ${person.name}` },
+        ]
+      if (rating === null) return []
+      return [
+        {
+          ...updated,
+          source: updateRating ? line.source : finderSource,
+          undated: true,
+          ratingOnly: true,
+        },
+      ]
+    }
+    if (
+      other ||
+      (previous.at === watch.at && previous.ratingOnly === watch.ratingOnly)
+    )
+      return [updated]
+    return [
+      {
+        ...updated,
+        source: from + person.name,
+        date: dayOf(watch.at) ?? today,
+        undated: watch.at === null,
+        ratingOnly: false,
+      },
+    ]
   })
+  // Individual reads can see an edit and its reversal between two
+  // combined runs. Reconsider a returning score even if its value is
+  // identical to the last agreement. A predicted write is just an echo.
+  if (via === 'account' && ledger.size) {
+    let dirty = false
+    for (const key of [...changed.keys(), ...added]) {
+      const previous = changed.get(key)
+      const watch = has.get(key)
+      if (
+        previous?.rating === watch?.rating &&
+        previous?.ratedAt === watch?.ratedAt
+      )
+        continue
+      const place = 'rated ' + db.releases().shownEpisode(key)
+      const row = ledger.get(place)
+      // The next combined run settles a write whose answer was lost.
+      if (!row || isOurs(row, service, scoreOf(watch))) continue
+      const awaiting = { ...row.awaiting }
+      const observed = { ...row.observed }
+      if (awaiting[service] !== undefined) delete awaiting[service]
+      else if (unsent.has(key)) observed[service] = null
+      else if (
+        watch?.rating !== undefined &&
+        observed[service] === watch.rating
+      )
+        delete observed[service]
+      else continue
+      ledger.set(place, { ...row, observed, awaiting })
+      dirty = true
+    }
+    if (dirty) yield* keep(person.slug, ledger)
+  }
   if (
     lines.some((line, i) => line !== history[i]) ||
     lines.length < history.length
@@ -350,10 +591,15 @@ const applyStates = Effect.fnUntraced(function* (
 })
 
 /** The Fatos of the service, from its files and its list. */
-const reloadFacts = (db: Connection, person: Person, service: ServiceId) =>
-  service === 'simkl'
-    ? reloadPersonSimkl(db, person)
-    : reloadListFacts(db, person, service)
+export const reloadFacts = Effect.fnUntraced(function* (
+  db: Connection,
+  person: Person,
+  service: ServiceId,
+) {
+  if (service === 'simkl') return yield* reloadPersonSimkl(db, person, 'simkl')
+  if (service === 'trakt') return yield* reloadPersonTrakt(db, person)
+  return yield* reloadListFacts(db, person, service)
+})
 
 interface Placing {
   readonly entry: ServiceEntry
@@ -428,50 +674,33 @@ export const bringEntries = Effect.fnUntraced(function* (
 
   const had = episodesOf(before)
   const has = episodesOf(list)
-  yield* takeEpisodes(
-    db,
-    person,
-    service,
-    new Set([...had.keys()].filter((id) => !has.has(id))),
+  yield* reconcileEpisodes(db, person, service, had, has, today, via)
+  // Only what is new: one she took out of the Finder stays out, until she
+  // watches it again there.
+  const ledger = yield* agreements(slug)
+  const { shownEpisode } = db.releases()
+  // A file of the same service may have another date for the episode.
+  const ofAccount = (entries: readonly PlacedEntry[]) =>
+    episodesOf(entries.filter((entry) => entry.via === 'account'))
+  const [then, now] = [ofAccount(before), ofAccount(list)]
+  const fresh = new Map(
+    [...has].flatMap(([id, any]) => {
+      if (!had.has(id)) return [[id, any] as const]
+      const [previous, watch] = [then.get(id), now.get(id)]
+      if (!previous || !watch) return []
+      const at = lastWatched(watch)
+      const row = ledger.get('watched ' + shownEpisode(id))
+      return via === 'account' &&
+        watchedAgain(row, service, lastWatched(previous), at)
+        ? [[id, { ...watch, at }] as const]
+        : []
+    }),
   )
-  // A correction belongs only to a watch still owned by this service.
-  const changed = new Map(
-    [...has].filter(
-      ([id, watch]) => had.has(id) && had.get(id)?.at !== watch.at,
-    ),
-  )
-  if (changed.size) {
-    for (const entry of list)
-      if (entry.via !== via)
-        for (const id of episodesOf([entry]).keys()) changed.delete(id)
-    for (const other of SERVICE_IDS)
-      if (other !== service)
-        for (const id of episodesOf(yield* readServiceList(slug, other)).keys())
-          changed.delete(id)
-    const history = yield* readHistory(slug)
-    const corrected = history.map((line) => {
-      const watch = changed.get(line.episode)
-      if (
-        !watch ||
-        line.source !== `${SERVICE_NAMES[service]} de ${person.name}`
-      )
-        return line
-      return {
-        ...line,
-        date: dayOf(watch.at) ?? today,
-        undated: watch.at === null,
-      }
-    })
-    if (corrected.some((line, i) => line !== history[i]))
-      yield* saveHistory(db, slug, corrected)
-  }
-  // Only what is new: one she took out of the Finder stays out.
-  const fresh = new Map([...has].filter(([id]) => !had.has(id)))
   const merged = yield* mergeImportedEpisodes(
     db,
     slug,
     `${SERVICE_NAMES[service]} de ${person.name}`,
-    yield* labelled(db, fresh, today),
+    yield* labelled(db, fresh, service, today),
   )
   yield* applyStates(db, slug, service, before, list)
   return {
@@ -523,7 +752,17 @@ export type ServiceSync =
   /** The service takes no more requests of hers until then. */
   | { readonly status: 'waiting'; readonly until: number }
 
-const promised = <A>(ask: (() => Promise<A>) | undefined, without: A) =>
+// Check again under the lease: another run may have finished or hit
+// a rate limit since the preliminary check.
+export function syncDelay(record: SyncRecord, now: number, asked: boolean) {
+  if (record.waitUntil && record.waitUntil > now)
+    return { status: 'waiting', until: record.waitUntil } as const
+  if (!asked && now - (record.triedAt ?? 0) < SYNC_EVERY_MS)
+    return { status: 'recent' } as const
+  return null
+}
+
+export const promised = <A>(ask: (() => Promise<A>) | undefined, without: A) =>
   ask === undefined
     ? Effect.succeed(without)
     : Effect.tryPromise({
@@ -535,9 +774,13 @@ const promised = <A>(ask: (() => Promise<A>) | undefined, without: A) =>
           }),
       })
 
-const NOTHING: SyncRecord = { cursor: null, syncedAt: null, failure: null }
+export const NOTHING: SyncRecord = {
+  cursor: null,
+  syncedAt: null,
+  failure: null,
+}
 
-const readAndBring = Effect.fnUntraced(function* (
+export const readAndBring = Effect.fnUntraced(function* (
   service: LiveService & { readonly read: NonNullable<LiveService['read']> },
   person: Person,
   cursor: string | null,
@@ -569,13 +812,39 @@ const readAndBring = Effect.fnUntraced(function* (
       whole(placed.get(key), left.get(key))!,
     ]),
   )
-  const { entries, gone } = titlesOf(service, read, had, today)
+  const { entries, gone } = titlesOf(
+    service,
+    service.episodeIds ? yield* numbered(read) : read,
+    had,
+    today,
+  )
   const came = new Set(entries.map(({ key }) => key))
   const again = [...left.keys()]
     .filter((key) => !came.has(key) && !gone.has(key))
     .map((key) => had.get(key)!)
   const asked = [...entries, ...again]
   const matches = yield* matchEntries(asked, author)
+  // Losing a mapping is not losing a watch. Keep the previous good list
+  // until the catalog can place it again, without advancing its cursor.
+  if (
+    asked.some(({ key }, i) => {
+      const previous = placed.get(key)
+      const match = matches[i]!
+      return (
+        previous &&
+        match.kind === 'kept' &&
+        (match.placed === null ||
+          match.placed.title !== previous.title ||
+          match.left?.watched.some((watch) =>
+            previous.watched.some((old) => sameWatch(old, watch)),
+          ))
+      )
+    })
+  )
+    return yield* new SourceFailure({
+      reason: 'mapping changed',
+      transient: false,
+    })
   const placing = asked.flatMap((entry, i): Placing[] => {
     const match = matches[i]!
     // Still with no place, and nothing new of it.
@@ -603,18 +872,19 @@ const readAndBring = Effect.fnUntraced(function* (
           unmatched: waiting.length,
         })
   if (lease && connection.stageSync) {
-    return yield* Effect.acquireUseRelease(
+    const brought = yield* Effect.acquireUseRelease(
       promised(() => connection.stageSync!(person.slug, lease, record), null),
       (finish) => (finish ? apply : Effect.succeed(null)),
       (finish, exit) => Effect.sync(() => finish?.(Exit.isSuccess(exit))),
     )
+    return brought && { brought, placed }
   }
   const brought = yield* apply
   yield* promised(
     connection.keepSync && (() => connection.keepSync!(person.slug, record)),
     undefined,
   )
-  return brought
+  return { brought, placed }
 })
 
 const childNow = (person: Person) =>
@@ -655,16 +925,18 @@ export const syncService = Effect.fnUntraced(function* (
       )
     const initial = (yield* previous()) ?? NOTHING
     const now = yield* Clock.currentTimeMillis
-    if (initial.waitUntil && initial.waitUntil > now)
-      return { status: 'waiting', until: initial.waitUntil }
-    if (
-      (input.incrementalOnly && !initial.cursor) ||
-      (!input.asked && now - (initial.triedAt ?? 0) < SYNC_EVERY_MS)
-    )
-      return { status: 'recent' }
+    const delay = syncDelay(initial, now, input.asked ?? false)
+    if (delay) return delay
+    if (input.incrementalOnly && !initial.cursor) return { status: 'recent' }
     return yield* Effect.acquireUseRelease(
       promised(
-        connection.startSync && (() => connection.startSync!(slug, LEASE_MS)),
+        connection.startSync &&
+          (() =>
+            connection.startSync!(
+              slug,
+              LEASE_MS,
+              input.asked ? undefined : now - SYNC_EVERY_MS,
+            )),
         undefined,
       ),
       (lease) =>
@@ -677,6 +949,8 @@ export const syncService = Effect.fnUntraced(function* (
           // The account may have changed since the preliminary rate check.
           const before = lease ? yield* previous(lease) : initial
           if (!before) return { status: 'not_connected' }
+          const refreshed = syncDelay(before, now, input.asked ?? false)
+          if (refreshed) return refreshed
           if (input.incrementalOnly && !before.cursor)
             return { status: 'recent' }
           const failed = (failure: string, waitUntil: number | null = null) => {
@@ -736,7 +1010,7 @@ export const syncService = Effect.fnUntraced(function* (
           )
           if (done === null) return { status: 'not_connected' }
           if (done === ACCESS_REVOKED) return { status: 'revoked' }
-          return { status: 'synced', ...done }
+          return { status: 'synced', ...done.brought }
         }),
       (lease) =>
         lease && connection.endSync
@@ -908,6 +1182,7 @@ export const forgetService = Effect.fnUntraced(function* (input: {
             .filter(mine)
             .map(({ key }) => key),
         )
+        yield* forgetAgreement(person.slug, service)
         if (gone.size > 0)
           yield* bringEntries(db, person, service, 'account', [], gone)
         return { titles: gone.size }

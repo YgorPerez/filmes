@@ -50,6 +50,8 @@ export interface ServiceConnection {
     refused?: string,
     lease?: string,
   ) => Promise<ServiceAccess>
+  /** Only a grant whose token explicitly includes the required write scope. */
+  readonly writeToken?: ServiceConnection['accessToken']
   /** Whether she has her own account connected, without asking the service
    * (#1741: her Trakt watches are hers to edit). Absent: never. */
   readonly connected?: (person: string) => Promise<boolean>
@@ -60,8 +62,14 @@ export interface ServiceConnection {
   ) => Promise<SyncRecord | null>
   /** Keeps `record`, while she is still connected. */
   readonly keepSync?: (person: string, record: SyncRecord) => Promise<void>
-  /** Unique to this grant and reader. Null while another reader owns it. */
-  readonly startSync?: (person: string, forMs: number) => Promise<string | null>
+  /** If acquisition stamps triedAt, check the previous attempt against
+   * triedThrough atomically and omit the lease's own stamp from lastSync.
+   * Null when busy or a newer attempt won the race. */
+  readonly startSync?: (
+    person: string,
+    forMs: number,
+    triedThrough?: number,
+  ) => Promise<string | null>
   /** Hold the grant through the data commit. Null if the lease is gone. */
   readonly stageSync?: (
     person: string,
@@ -180,6 +188,8 @@ export interface LiveService {
    * detail in `rating`, so its own score comes back changed. */
   readonly scale: { readonly max: number; readonly step: number }
   readonly connection: ServiceConnection
+  /** Accepts each episode by its own IMDb number. */
+  readonly episodeIds?: boolean
   /** The title's page there, for whoever shows what came from it. */
   readonly page?: (title: ServiceTitle) => string | null
   /** Her changes since `cursor`; null for her whole list. No `read` on a
@@ -197,6 +207,7 @@ export interface LiveService {
   readonly write: (
     person: string,
     changes: readonly ServiceChange[],
+    lease?: string,
   ) => OnHerAccount<ServiceWritten>
 }
 

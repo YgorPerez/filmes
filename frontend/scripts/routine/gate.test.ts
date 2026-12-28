@@ -112,6 +112,7 @@ test('what holds or guards a secret, and what the routine itself relies on, is t
     'frontend/src/platform/access-inventory.test.ts',
     'packages/engine/src/export/csv.ts',
     'packages/engine/src/imports/restore.ts',
+    'packages/engine/src/imports/service-transfer.ts',
     'frontend/src/platform/platform-keys.ts',
     'frontend/src/platform/addon-status.ts',
     'frontend/src/platform/mcp-endpoint.ts',
