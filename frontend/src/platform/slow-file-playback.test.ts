@@ -141,6 +141,8 @@ async function casa(
       })
   /** The requests that get no answer until released, and how to. */
   const silent = new Set<string>()
+  /** The ones that the debrid refuses, for good. */
+  const refuses = new Set<string>()
   /** The ones that take this long. */
   const slow = new Map<string, number>()
   const waiting = new Map<string, () => void>()
@@ -197,8 +199,9 @@ async function casa(
   type Fetch = (input: string, init: RequestInit) => Promise<Response>
   const hosts: Record<string, Fetch> = {
     'api.real-debrid.com': async (input, init) => {
-      await debridWait(requestOf(new URL(input), init), init.signal)
-      return toRealDebrid(input, init)
+      const name = requestOf(new URL(input), init)
+      await debridWait(name, init.signal)
+      return refuses.has(name) ? rejected(451, 35) : toRealDebrid(input, init)
     },
     'api.torbox.app': async (input, init) => {
       await debridWait(requestOf(new URL(input), init), init.signal)
@@ -261,6 +264,7 @@ async function casa(
     box,
     asked,
     silent,
+    refuses,
     slow,
     deaf,
     stuck,
@@ -2313,6 +2317,7 @@ test('the file that loses changes nothing in the account, and is neither refused
 const PT = { audio: 'pt-BR' }
 test.each([
   ['after the error', lower, undefined],
+  ['after the error, one of them held back', english, undefined],
   ['after she leaves', lower, 9000],
   ['after she leaves, one of them held back', english, 9000],
 ] as const)('files that open %s change nothing', async (_, other, leaves) => {
@@ -2373,10 +2378,8 @@ test('hers wins over one in another language that opened before it, until the la
   ]
   for (const files of each) {
     made++
-    const { rd, slow, asked, device } = await casa(useFixture(), files)
-    rd.hooks.set('unrestrict/link', () =>
-      asked.at(-1) === 'link c' ? rejected(451, 35) : undefined,
-    )
+    const { refuses, slow, asked, device } = await casa(useFixture(), files)
+    refuses.add('link c')
     slow.set('link a', 14_900)
     const body = { browser: true, ...PT }
     expect(await device(body)).toMatchObject({ ms: 14_900, url: urlOf('a') })
@@ -2482,3 +2485,138 @@ test.each([
     expect(await device({ ...play, waiting: true })).toMatchObject(answer)
   },
 )
+
+const STEPLESS = { browser: true, pressed: true, waits: true }
+test.each([
+  ['hang', undefined],
+  ['take 16 s', 16_000],
+] as const)(
+  'two of hers that %s: the one in another language that is ready plays as the time ends',
+  async (_, ms) => {
+    for (const [, body] of ASKS.slice(0, 4)) {
+      made++
+      const { silent, slow, device } = await casa(useFixture(), {
+        a: held,
+        b: lower,
+        c: english,
+      })
+      for (const letter of 'ab')
+        if (ms) slow.set(`link ${letter}`, ms)
+        else silent.add(`link ${letter}`)
+      const answer = await device({ ...body, ...PT })
+      expect(answer).toMatchObject({ status: 200, ms: ALL, url: urlOf('c') })
+      expect(answer.failures).toMatchObject({ [idOf('a')]: 'file_stalled' })
+      expect(linksOf(answer.asked).toSorted()).toEqual([
+        'link a',
+        'link b',
+        'link c',
+      ])
+    }
+  },
+)
+
+test('three of hers that hang: the one in another language that is ready plays', async () => {
+  const files = { a: held, b: lower, c: lower, d: english }
+  const { silent, device } = await casa(useFixture(), files)
+  for (const letter of 'abc') silent.add(`link ${letter}`)
+  // The third has no turn: the time of the request is over.
+  for (const body of [stepped, STEPLESS])
+    expect(await device({ ...body, ...PT })).toMatchObject({
+      status: 200,
+      ms: ALL,
+      url: urlOf('d'),
+    })
+})
+
+test('one of the two of hers is refused early, and the other hangs: the one in another language plays as the time ends', async () => {
+  for (const letter of ['a', 'b']) {
+    made++
+    const { refuses, silent, device } = await casa(useFixture(), {
+      a: held,
+      b: lower,
+      c: english,
+    })
+    refuses.add(`link ${letter}`)
+    silent.add(letter === 'a' ? 'link b' : 'link a')
+    const answer = await device({ ...STEPLESS, ...PT })
+    expect(answer).toMatchObject({ status: 200, ms: ALL, url: urlOf('c') })
+  }
+})
+
+test('the second of hers that opens before the time ends wins over one held back', async () => {
+  const { silent, slow, device } = await casa(useFixture(), {
+    a: held,
+    b: lower,
+    c: english,
+  })
+  silent.add('link a')
+  slow.set('link b', 7000)
+  for (const body of [stepped, STEPLESS])
+    expect(await device({ ...body, ...PT })).toMatchObject({
+      ms: HALF + 7000,
+      url: urlOf('b'),
+    })
+})
+
+test('the next one that is ready is held back when the first was refused', async () => {
+  const { refuses, silent, device } = await casa(useFixture(), {
+    a: held,
+    b: english,
+    c: { ...english, quality: '720p' },
+  })
+  silent.add('link a')
+  refuses.add('link b')
+  const answer = await device({ ...stepped, ...PT })
+  expect(answer).toMatchObject({ status: 200, ms: ALL, url: urlOf('c') })
+  expect(linksOf(answer.asked)).toEqual(['link a', 'link b', 'link c'])
+})
+
+test('one of hers that is refused after its share of the time was refused, and not slow', async () => {
+  const { refuses, slow, device } = await casa(useFixture(), {
+    a: held,
+    b: english,
+  })
+  slow.set('link a', 9000)
+  refuses.add('link a')
+  const answer = await device({ ...STEPLESS, ...PT })
+  expect(answer).toMatchObject({
+    status: 200,
+    ms: 9000,
+    url: urlOf('b'),
+    rejectedFiles: [idOf('a')],
+  })
+  expect(answer.failures).toBeUndefined()
+})
+
+test('a quality kept from an earlier play gives way to another language as the time ends', async () => {
+  const { silent, device } = await casa(useFixture(), { a: held, b: english })
+  silent.add('link a')
+  const kept = { ...stepped, ...PT, exactQuality: 1080 }
+  expect(await device(kept)).toMatchObject({ ms: ALL, url: urlOf('b') })
+  const picked = { ...kept, anyAudio: true }
+  expect(await device(picked)).not.toMatchObject({ status: 200 })
+})
+
+test("the device's own peers bring hers before another language plays, which comes at once when they do not", async () => {
+  const { silent, slow, device } = await casa(useFixture(), {
+    a: held,
+    b: english,
+  })
+  silent.add('link a')
+  slow.set('link b', 3000)
+  const app = { ...stepped, ...PT, torrents: true }
+  const first = await device(app)
+  expect(first).toMatchObject({
+    status: 200,
+    ms: ALL,
+    torrent: { infoHash: hashOf('a') },
+  })
+  expect(first.asked).not.toContain('link b')
+  // They did not.
+  const next = await device({
+    ...app,
+    pressed: undefined,
+    failedFiles: [idOf('a')],
+  })
+  expect(next).toMatchObject({ status: 200, ms: 3000, url: urlOf('b') })
+})
