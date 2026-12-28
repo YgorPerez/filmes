@@ -249,14 +249,18 @@ export const isOurs = (
   row: Agreement | undefined,
   service: ServiceId,
   told: Told,
+  entryDates?: boolean,
 ) =>
-  row !== undefined && wrote(row.sent?.[service]?.tries ?? [], row.field, told)
+  row !== undefined &&
+  wrote(row.sent?.[service]?.tries ?? [], row.field, told, entryDates)
 
 /** Whether one of the `tries` is what the account says. */
 export const wrote = (
   tries: readonly Try[],
   field: Observation['field'],
   { value, at }: Told,
+  /** Whether the service dates a Nota as its entry (`LiveService`). */
+  entryDates = false,
 ) =>
   tries.some((one) => {
     if (one.value !== value) return false
@@ -264,7 +268,10 @@ export const wrote = (
     if (one.at !== null && second(one.at) === second(at)) return true
     if (one.at !== null && field === 'watched') return false
     // Some services date what arrives without a date, or a state, themselves.
-    const late = one.at === null || field === 'state' ? LEASE_MS : 0
+    const late =
+      one.at === null || field === 'state' || (field === 'rated' && entryDates)
+        ? LEASE_MS
+        : 0
     return Date.parse(at) <= one.time + late
   })
 
@@ -426,6 +433,7 @@ export function compare(
     duringRead,
     staleMs,
     places,
+    entryDates,
   }: {
     covered?: ((row: Agreement) => boolean) | undefined
     still?: ((row: Agreement) => boolean) | undefined
@@ -433,6 +441,7 @@ export function compare(
     staleMs?: number | undefined
     /** The states the service has a place for; absent, all of them. */
     places?: LiveService['states'] | undefined
+    entryDates?: LiveService['entryDates'] | undefined
   } = {},
 ) {
   for (const [place, row] of ledger)
@@ -492,11 +501,14 @@ export function compare(
       )
     )
       continue
+    // The date of a Nota there may be of anything else in its entry.
+    const dates = change.field !== 'rated' || !entryDates
     const awaiting = { ...old?.awaiting }
     delete awaiting[origin]
     // The Finder took it out, she put it back there, and has now watched or
     // rated it again: the date says so.
     const anew =
+      dates &&
       origin !== 'finder' &&
       old?.held !== undefined &&
       origin in old.held &&
@@ -505,6 +517,7 @@ export function compare(
       old.dates?.[origin] != null &&
       redated(old.dates[origin], change.at)
     const given =
+      dates &&
       origin !== 'finder' &&
       saved !== undefined &&
       datedAfter(saved, origin, change)
@@ -517,6 +530,7 @@ export function compare(
       again =
         given ||
         (same &&
+          dates &&
           change.field !== 'state' &&
           change.at !== null &&
           redated(old.dates?.[origin], change.at) &&
@@ -538,7 +552,11 @@ export function compare(
       }
       // Our own write, whose answer was lost. It is no edit of hers, so the
       // Finder's newer value stays and goes out again.
-      if (!same && origin !== 'finder' && isOurs(saved, origin, change)) {
+      if (
+        !same &&
+        origin !== 'finder' &&
+        isOurs(saved, origin, change, entryDates)
+      ) {
         ledger.set(place, {
           ...old,
           awaiting,

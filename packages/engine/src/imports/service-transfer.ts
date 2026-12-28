@@ -1029,6 +1029,7 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
           covered: read && coverage(service, read),
           staleMs: service.staleMs,
           places: service.states,
+          entryDates: service.entryDates,
           // Trakt takes a title off the watchlist as its watch gets there. One
           // she keeps here with both did not leave by her hand.
           still: (row) =>

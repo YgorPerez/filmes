@@ -309,7 +309,11 @@ function verdictOf(
   one: Sent,
   read: ServiceRead | null,
   now: number,
-  { plays, staleMs = 0 }: Pick<LiveService, 'plays' | 'staleMs'>,
+  {
+    plays,
+    staleMs = 0,
+    entryDates,
+  }: Pick<LiveService, 'plays' | 'staleMs' | 'entryDates'>,
   /** The titles whose play went there and may not be in this read yet. */
   lately: ReadonlySet<string>,
 ) {
@@ -338,7 +342,8 @@ function verdictOf(
     return 'wait'
   if (plays && field === 'watched' && there.length > 0)
     return ownPlay(one, read) ? 'revert' : 'leave'
-  return !one.unknown && has.every((value) => wrote(tries, field, value))
+  return !one.unknown &&
+    has.every((value) => wrote(tries, field, value, entryDates))
     ? 'revert'
     : 'leave'
 }

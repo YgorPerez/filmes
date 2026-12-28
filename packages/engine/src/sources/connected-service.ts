@@ -228,6 +228,10 @@ export interface LiveService {
    * and go together, and some writes move the state by themselves. What a write
    * may be for it is in `imports/service-entry.ts`. */
   readonly oneEntry?: true
+  /** It dates a Nota with the last change of its entry, whatever that was: the
+   * same Nota with a new date is no edit of hers, and one the Finder sent has
+   * the time it got there. */
+  readonly entryDates?: true
   /** It counts every viewing: a watch sent twice is there twice, and only an
    * `unwatched` with its `plays` spares the others. What goes there is in
    * `imports/service-plays.ts`. */
