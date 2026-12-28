@@ -33,7 +33,12 @@ import {
   withSeason,
   type ShowProgressView,
 } from './title-page'
-import { seasonPlace, seasonRows, type EpisodeRow } from './title-rows'
+import {
+  seasonLines,
+  seasonPlace,
+  seasonRows,
+  type EpisodeRow,
+} from './title-rows'
 import { episodesFocus, type EpisodesStep } from './tv-focus'
 import { Skeleton } from './ui/skeleton'
 
@@ -201,27 +206,49 @@ export function ShowEpisodes({
       controller.abort()
     }
   }, [person, show, seasonNumber])
+  const choose = () => {
+    open()
+    // It may be in another range than the one open.
+    kept.reach(target?.episode)
+    setStep('episode')
+  }
+  const select = (number: number) => {
+    setStep('season')
+    setCurrent(number)
+    kept.choseSeason()
+  }
+  const column = {
+    lines: seasonLines(seasons),
+    open: selectedSeason?.number ?? 0,
+    choose: select,
+  }
   if (seasons === undefined)
     return layout({
       play: <Skeleton className="h-11 min-w-48" />,
-      line: { press: open },
-      episodes: NO_ROWS,
+      line: { press: choose },
+      episodes: { ...NO_ROWS, seasons: column },
     })
   if (seasons === null)
     return layout({
-      line: { press: open, preferred: true },
-      episodes: noticeRow(
-        <PartNotOpened again={() => setSeasons(undefined)}>
-          Os episódios não abriram.
-        </PartNotOpened>,
-      ),
+      line: { press: choose, preferred: true },
+      episodes: {
+        ...noticeRow(
+          <PartNotOpened again={() => setSeasons(undefined)}>
+            Os episódios não abriram.
+          </PartNotOpened>,
+        ),
+        seasons: column,
+      },
     })
   if (!selectedSeason)
     return layout({
-      line: { press: open, preferred: true },
-      episodes: noticeRow(
-        <Text className={label}>Sem episódios numerados no Catálogo.</Text>,
-      ),
+      line: { press: choose, preferred: true },
+      episodes: {
+        ...noticeRow(
+          <Text className={label}>Sem episódios numerados no Catálogo.</Text>,
+        ),
+        seasons: column,
+      },
     })
   if (locked)
     return layout({
@@ -310,11 +337,7 @@ export function ShowEpisodes({
   const selector = {
     seasons,
     chosen,
-    select: (number: number) => {
-      setStep('season')
-      setCurrent(number)
-      kept.choseSeason()
-    },
+    select,
     ranges: kept.whole.ranges,
     first: kept.window.first,
     selectRange: (range: EpisodeRange) => {
@@ -322,12 +345,6 @@ export function ShowEpisodes({
       kept.chooseRange(range)
     },
     reading: kept.reading,
-  }
-  const choose = () => {
-    open()
-    // It may be in another range than the one open.
-    kept.reach(target?.episode)
-    setStep('episode')
   }
   return layout({
     line: {
@@ -424,6 +441,7 @@ export function ShowEpisodes({
     ),
     episodes: {
       rows,
+      seasons: column,
       going: kept.going(rows, target),
       landing,
       long: kept.whole.ranges.length

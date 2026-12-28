@@ -223,7 +223,7 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
 - **"Começar do início" fica logo abaixo do Continuar, na TV.** A linha só aparece no filme ou no Episódio que ela parou no meio, e o foco continua começando no Continuar. O ponto antigo fica guardado até o filme tocar de novo, e continua lá se ele não abrir. Num grupo, recomeça para quem está assistindo. As fontes, a qualidade e o idioma são os mesmos do Continuar. Decisão do Dono de 2026-12-26 (#3965, spec #3954). O celular e o site ficam para o #3978.
 - **A página de um título na TV é uma imagem e uma lista vertical.** Sobre a imagem ficam o logo, os fatos, a nota do IMDb, a prevista e até três linhas da sinopse, sem pôster nem abas. Embaixo vem uma lista só, nesta ordem: Continuar ou Assistir, Episódios, Minha lista, Já vi, Sua nota, Por que, Sobre, Elenco, Parecidos e as ações mais raras. O foco começa no Continuar ou Assistir, e Para cima e Para baixo chegam a tudo. "Sua nota" vira cinco estrelas na própria linha: Esquerda e Direita andam de meia em meia, OK salva e Voltar cancela. A primeira tela tem as palavras e o começo da lista com a fonte em 100%; com a fonte maior, a página rola. Decisão do Dono de 2026-12-26 (#3964, spec #3954). Substitui a primeira tela do #3553. O celular e o site não mudam. Do agente:
   - Por que, que estava dentro de Sobre, tem a linha dela. Uma linha sem nada dentro não aparece.
-  - Uma linha abre a parte no lugar da lista, e Voltar devolve o foco à linha de onde ela saiu: Por que, Sobre, Elenco e Parecidos em duas colunas (#3966, abaixo), e Episódios, até o #3967, com o nome no alto, no Episódio dela.
+  - Uma linha abre a parte no lugar da lista, e Voltar devolve o foco à linha de onde ela saiu: Por que, Sobre, Elenco e Parecidos em duas colunas (#3966, abaixo), e Episódios também, pelas Temporadas (#3967, abaixo).
   - Minha lista e Já vi dizem na linha como estão ("Na lista", "Fora da lista", "Visto", "Não visto") e mudam na hora, também Minha lista, que esperava a resposta. O que não foi salvo volta ao que era, e o aviso com "Tentar novamente" aparece logo embaixo da linha apertada.
   - As ações do ⋯ (Baixar, Remover de Continuar assistindo, Nunca mais) e as do trailer são linhas no fim da lista: não há mais ⋯ na página do título da TV.
   - Sem imagem larga, o pôster fica inteiro à direita das palavras.
@@ -245,3 +245,10 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
   - O app pede o título depois de 200 ms de foco no rosto, e a imagem de um perfil nunca fica atrás do rosto de outro. Num botão ou na lista de baixo, fica a do último rosto.
   - Num grupo que voltou da última vez, é o de quem escolhe. A página do PIN tem o fundo liso.
   - Nada disso é guardado no aparelho.
+
+- **As Temporadas na TV ficam à esquerda e os Episódios à direita.** Cada linha da esquerda diz a Temporada e quantos Episódios ela tem; à direita ficam os Episódios da Temporada em que o foco parou, sem OK. Episódios abre na Temporada dela, com o foco no Episódio dela. Quem passa por várias Temporadas só carrega aquela em que para. Uma Temporada de mais de 100 Episódios continua com as faixas. Decisão do Dono de 2026-12-26 (#3967, spec #3954). Substitui o botão que abria a escolha da Temporada na TV. O celular e o site não mudam. Do agente:
+  - Voltar sai do Episódio para a linha da Temporada, e outro Voltar volta à linha Episódios da lista.
+  - Direita entra pelo Episódio dela, ou pelo primeiro que a Temporada mostra. Depois disso, pelo cartão em que ela estava.
+  - "Ir para a Temporada 2", no fim de uma Temporada, muda a linha da esquerda e leva o foco ao primeiro Episódio dela.
+  - Até a lista de Temporadas chegar, ou se ela não abrir, a esquerda tem uma linha só, "Episódios", e a direita mostra o esqueleto ou o aviso com a nova tentativa.
+  - De uma Temporada longa, a primeira pintura desenha só o que cabe na tela; os cartões em volta vêm logo depois.

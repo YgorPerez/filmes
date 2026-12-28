@@ -129,15 +129,20 @@ function useTextLayout(
   return hears ? { ref: node } : {}
 }
 
+/** Where a focus guide sends the remote, and the piece that had it last. */
+type Guide = HTMLElement & { tvEntry?: HTMLElement; tvLast?: HTMLElement }
+
 /** The TV's focus guide: on the web, focus moves by itself. It takes no
- * `className` on a device, so none here either (#2918). Where Up stops is in
- * the page, for a story to read (#3421), and so is a guide that takes the
- * remote for what is in it: with nothing there it would keep it (#4521). */
+ * `className` on a device, so none here either (#2918). Where Up and Right stop
+ * is in the page, for a story to read (#3421, #3966), and one with `autoFocus`
+ * gives the focus asked of it to its destination, the piece that had it last or
+ * its first one, as Android does. */
 export function TVFocusGuideView({
   autoFocus,
   trapFocusUp,
   trapFocusLeft: _left,
   trapFocusRight,
+  onFocus,
   ...props
 }: ComponentProps<typeof View> & {
   autoFocus?: boolean
@@ -152,7 +157,18 @@ export function TVFocusGuideView({
       guides: autoFocus,
     },
   }
-  return <View {...props} {...says} className={undefined} />
+  return (
+    <View
+      {...props}
+      {...says}
+      onFocus={(event) => {
+        const guide = event.currentTarget as unknown as Guide
+        guide.tvLast = event.target as unknown as HTMLElement
+        onFocus?.(event)
+      }}
+      className={undefined}
+    />
+  )
 }
 
 /** Whether Android brings what takes the focus into view, for a story to read:
@@ -200,17 +216,21 @@ function takeFocus(piece: HTMLElement) {
 
 /** What react-native-tvos gives every View to take the remote's focus. */
 Object.assign(HTMLElement.prototype, {
-  requestTVFocus(this: HTMLElement) {
-    const target =
+  requestTVFocus(this: Guide) {
+    const first =
       this.dataset.guides === 'true'
-        ? this.querySelector<HTMLElement>('[tabindex="0"]')
+        ? (this.tvEntry ??
+          (this.tvLast?.isConnected ? this.tvLast : undefined) ??
+          this.querySelector<HTMLElement>('[tabindex="0"]'))
         : this
-    if (target) takeFocus(target)
+    if (first) takeFocus(first)
   },
   /** Where the remote goes as it comes into a focus guide, for a story to
    * read (#3955). */
-  setDestinations(this: HTMLElement, [first]: HTMLElement[]) {
-    this.dataset.goesTo = first?.dataset.testid
+  setDestinations(this: Guide, [first]: HTMLElement[]) {
+    this.tvEntry = first
+    if (first?.dataset.testid) this.dataset.goesTo = first.dataset.testid
+    else delete this.dataset.goesTo
   },
 })
 

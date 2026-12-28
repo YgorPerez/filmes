@@ -65,6 +65,15 @@ export function goIn() {
   guide.requestTVFocus()
 }
 
+/** Right comes in by the piece with that name; with none, by the one she was
+ * on. */
+export const comesInTo = (name: string | undefined) =>
+  settles(() => {
+    const { tvEntry } = content() as HTMLElement & { tvEntry?: HTMLElement }
+    const to = tvEntry && nameOf(tvEntry)
+    if (to !== name) throw new Error(`Right goes to ${to}, not to ${name}`)
+  })
+
 export const remoteInside = () =>
   settles(() => {
     if (!pieces('content').some((piece) => piece === document.activeElement))

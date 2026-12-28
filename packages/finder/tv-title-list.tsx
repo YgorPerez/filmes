@@ -8,7 +8,6 @@ import { LineChoices } from './access'
 import { TRY_AGAIN } from './announce'
 import { CARD_MENU } from './card-menu-words'
 import { Chevron, MarkGlyph, type MarkIcon } from './mark-glyph'
-import { ReadingRow, SectionTitle } from './page-parts'
 import { Stars, StarScale } from './star-scale'
 import { starsLabel } from './stars'
 import {
@@ -389,31 +388,5 @@ export function TvTitleList({
         )
       })}
     </View>
-  )
-}
-
-/** The top of a section she opened, until the sections have two columns
- * (#3966). The remote starts on it, unless one of its Episódios takes it. */
-export function TvSectionHead({
-  title,
-  section,
-  lands,
-}: {
-  title: string
-  section: TvSection
-  lands: boolean
-}) {
-  // An Episódio that had the remote does not send it here.
-  const [preferred] = useState(lands)
-  return (
-    <ReadingRow
-      television
-      preferred={preferred}
-      accessibilityLabel={`${TV_SECTIONS[section]}, ${title}`}
-      className="mx-[-8px] self-start px-[5px]"
-    >
-      <Text className={quiet}>{title}</Text>
-      <SectionTitle>{TV_SECTIONS[section]}</SectionTitle>
-    </ReadingRow>
   )
 }
