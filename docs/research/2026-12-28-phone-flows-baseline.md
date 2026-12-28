@@ -213,3 +213,31 @@ CPU do JS por ação, p50: Abrir a lista de Sessões 288 ms, Abrir uma Sessão 1
 - **A lista chega antes da aba acesa.** Da segunda abertura em diante, a lista aparece um ou dois quadros antes de a aba acender. A resposta conta a aba, por isso às vezes vem depois da página pronta.
 - **A primeira abertura espera os dados.** Ela mostra o esqueleto da página, e a lista fica pronta entre 853 e 1277 ms. As outras 12 ficam prontas em até 266 ms.
 - **O que faltou:** votar, avançar para o próximo título e receber o voto de outra pessoa. As Sessões da Conta são de verdade, então isso precisa de uma Sessão de teste.
+
+## Perfil e Conta (#4448)
+
+**Nenhuma página abre em até 100 ms: Você leva 219 ms, Ajustes, 211 ms, Conta, 355 ms, e voltar, 162 ms (medianas).** As 75 ações abriram a página certa, sempre no perfil indicado.
+
+| Ação                            | Amostras | p50 | p95 | Pior | Até 100 ms | Falhas | Página pronta, p50 / p95 | Maior parada, p50 / pior |
+| ------------------------------- | -------: | --: | --: | ---: | ---------: | -----: | -----------------------: | -----------------------: |
+| Primeiro comando de cada rodada |        3 | 313 | 316 |  316 |       0,0% |      0 |                        — |                        — |
+| Abrir Você                      |       15 | 219 | 316 |  316 |       0,0% |      0 |                210 / 421 |                150 / 258 |
+| Abrir Ajustes                   |       15 | 211 | 242 |  242 |       0,0% |      0 |                211 / 242 |                150 / 183 |
+| Abrir Conta                     |       15 | 355 | 607 |  607 |       0,0% |      0 |                355 / 607 |                167 / 383 |
+| Voltar                          |       30 | 162 | 239 |  256 |       0,0% |      0 |                162 / 247 |                162 / 256 |
+
+| Quadros (aproximação) | Quadros | Média | Média do 1% mais lento | Meta de 6,06 ms | Meta de 16,67 ms |
+| --------------------- | ------: | ----: | ---------------------: | --------------- | ---------------- |
+| Abrir Você            |     731 |  11,6 |                  100,0 | fora            | fora             |
+| Abrir Ajustes         |     700 |   8,6 |                   58,2 | fora            | fora             |
+| Abrir Conta           |     744 |  10,7 |                   91,4 | fora            | fora             |
+| Voltar                |    1359 |   9,7 |                   77,7 | fora            | fora             |
+| Todas                 |    3534 |  10,1 |                   86,0 | fora            | fora             |
+
+Do toque ao primeiro quadro que o app apresenta: 66 ms (p50) e 230 ms (p95) gravando, 56 e 218 ms sem gravar.
+CPU do JS por ação, p50: Abrir Você 215 ms, Abrir Ajustes 146 ms, Abrir Conta 200 ms, Voltar 83 ms.
+
+- **O toque aparece logo em Ajustes e Conta.** A linha tocada muda em 66 ms e 52 ms (p50), sempre em até 77 ms. O resto do tempo é a página nova.
+- **A primeira abertura de Conta é a mais lenta.** Leva entre 576 e 607 ms. As outras 12 ficam entre 316 e 443 ms.
+- **A primeira abertura de Você também.** Responde entre 277 e 316 ms e fica pronta entre 386 e 421 ms.
+- **O que faltou:** trocar de perfil e conferir se o conteúdo acompanha. Os perfis desta Conta são de Pessoas de verdade, então isso precisa de perfis de teste.
