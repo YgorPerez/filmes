@@ -128,15 +128,16 @@ internal fun qualityNotice(picked: Int?, playing: Int?, has: HasQuality): String
  * below (#4669). What she picked is still what the next play asks for. */
 internal fun qualityShown(picked: Int?, playing: Int?) = if (picked != null && playing != null && playing > picked) playing else picked
 
-/** Where [detail] is in the order of a play with a quality picked, part by part: her language, the height from the picked
- * one down, then up. All the same in Automática. */
+/** Where [detail] is in the order of a play with a quality picked, part by part: her language, whether it is ready, the
+ * height from the picked one down, then up. All the same in Automática. */
 private fun AskedQuality.place(detail: SourceDetail): List<Int> {
     if (picked == null) return listOf(0)
     if (detail.unplayable) return listOf(Int.MAX_VALUE)
     val height = detail.resolution ?: 0
     val away = distance(detail)
     val above = height > picked
-    return listOf(away / 2, if (above) Int.MAX_VALUE else picked - height, if (anyAudio && above) height else 0, away)
+    // What the debrid has to download comes after what is ready in its language, and before any other language (#4669).
+    return listOf(away / 2, if (detail.toFetch) 1 else 0, if (above) Int.MAX_VALUE else picked - height, if (anyAudio && above) height else 0, away)
 }
 
 private val inTurn = Comparator<List<Int>> { a, b ->
@@ -151,10 +152,12 @@ internal enum class OverFilm { TAKES, HIGHER, STAYS }
 internal fun overFilm(asked: AskedQuality, opened: SourceDetail, playing: SourceDetail): OverFilm {
     val picked = asked.picked ?: return OverFilm.TAKES
     val order = asked.copy(anyAudio = false)
-    val turn = inTurn.compare(order.place(opened), order.place(playing))
+    // The film is there, however it came to be, and the quality she picked herself is waited for over it.
+    val waited = opened.resolution == picked
+    val turn = inTurn.compare(order.place(if (waited) opened.copy(toFetch = false) else opened), order.place(playing.copy(toFetch = false)))
     return when {
         turn > 0 -> OverFilm.STAYS
-        opened.resolution == picked -> OverFilm.TAKES
+        waited -> OverFilm.TAKES
         turn == 0 -> OverFilm.STAYS
         (opened.resolution ?: 0) > picked -> OverFilm.HIGHER
         else -> OverFilm.TAKES

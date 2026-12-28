@@ -29,6 +29,9 @@ internal data class SourceDetail(
     val selfSufficient: Boolean = false,
     /** Nothing of the Casa or the device plays it here: no quality is offered for its sake, and it is tried last. */
     val unplayable: Boolean = false,
+    /** The debrid has to download it before it plays (#4669): the server asks for that, for one file at a time, and
+     * nothing here prepares it beside others. */
+    val toFetch: Boolean = false,
     val fileId: String? = null
 ) {
     companion object {
@@ -57,6 +60,7 @@ internal data class SourceDetail(
                 assumedAudio = item.optBoolean("assumedAudio"),
                 selfSufficient = item.optBoolean("selfSufficient"),
                 unplayable = item.optBoolean("unplayable"),
+                toFetch = item.optBoolean("toFetch"),
                 channels = text("channels"),
                 addons = texts("addons"),
                 fileId = text("fileId")

@@ -22,6 +22,9 @@ internal class NextEpisode(private val activity: Activity, private val main: Han
     /** The offer is on screen and has the remote's keys: Cancelar on a missing episode's hides it and keeps it. */
     val shown get() = panel?.visibility == View.VISIBLE
     val counting get() = tick != null
+    /** The countdown is what started the last one, and not a press of hers. */
+    var counted = false
+        private set
 
     private var gap = false
     val gapVisible get() = gap && shown
@@ -99,7 +102,7 @@ internal class NextEpisode(private val activity: Activity, private val main: Han
         tick = object : Runnable {
             override fun run() {
                 if (tick !== this) return
-                if (seconds == 0) return start()
+                if (seconds == 0) return start(byItself = true)
                 title.text = "Próximo episódio em ${seconds--} s · $code"
                 main.postAtTime(this, deadline - seconds * 1000L)
             }
@@ -114,7 +117,8 @@ internal class NextEpisode(private val activity: Activity, private val main: Han
         report()
     }
 
-    fun start(confirmed: Boolean = false) {
+    fun start(confirmed: Boolean = false, byItself: Boolean = false) {
+        counted = byItself
         if (gap && !confirmed) {
             panel?.visibility = View.VISIBLE
             return
