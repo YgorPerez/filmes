@@ -862,6 +862,13 @@ export interface PushSubscription {
   readonly device: string
   /** The Aviso kinds it takes; null, every kind. */
   readonly kinds: ReadonlyArray<string> | null
+  /** What a newer version wrote and this one does not know, kept for it
+   * (#5081): the other fields, and the kinds it offered and she takes. */
+  readonly unknown?: {
+    readonly fields: Readonly<Record<string, unknown>>
+    readonly kinds: ReadonlyArray<string>
+    readonly offered: ReadonlyArray<string>
+  }
 }
 
 /** Who signs a write: the Pessoa's slug, else the logged-in one. */
@@ -903,6 +910,36 @@ const withLater = (kinds: ReadonlyArray<string>, offered: unknown) => {
   return [...kinds, ...later]
 }
 
+const ENTRY_FIELDS: ReadonlySet<string> = new Set([
+  'endpoint',
+  'keys',
+  'created_on',
+  'device',
+  'kinds',
+  'offered',
+])
+
+const isKnownKind = (kind: string) =>
+  NOTIFICATION_KINDS.some(({ name }) => name === kind)
+
+const unknownOf = (
+  entry: Readonly<Record<string, unknown>>,
+  kinds: ReadonlyArray<string>,
+): Pick<PushSubscription, 'unknown'> => {
+  const offered: ReadonlyArray<unknown> = Array.isArray(entry['offered'])
+    ? entry['offered']
+    : []
+  const fields = Object.entries(entry).filter(([key]) => !ENTRY_FIELDS.has(key))
+  const unknown = {
+    fields: Object.fromEntries(fields),
+    kinds: kinds.filter((kind) => !isKnownKind(kind)),
+    offered: offered.filter(isText).filter((kind) => !isKnownKind(kind)),
+  }
+  return fields.length + unknown.kinds.length + unknown.offered.length === 0
+    ? {}
+    : { unknown }
+}
+
 const decodeEntry = (entry: unknown): PushSubscription | null => {
   if (typeof entry !== 'object' || entry === null) return null
   const e = entry as Record<string, unknown>
@@ -922,7 +959,8 @@ const decodeEntry = (entry: unknown): PushSubscription | null => {
     keys: { p256dh: keys['p256dh'], auth: keys['auth'] },
     created_on: e['created_on'],
     device: e['device'],
-    kinds: kinds && withLater(kinds, e['offered']),
+    kinds: kinds && withLater(kinds.filter(isKnownKind), e['offered']),
+    ...unknownOf(e, kinds ?? []),
   }
 }
 
@@ -953,12 +991,16 @@ const encodeEntry = (s: PushSubscription) => ({
   keys: { p256dh: s.keys.p256dh, auth: s.keys.auth },
   created_on: s.created_on,
   device: s.device,
+  ...s.unknown?.fields,
   // Read back, `kinds` has every later one already.
   ...(s.kinds === null
     ? {}
     : {
-        kinds: s.kinds,
-        offered: NOTIFICATION_KINDS.map(({ name }) => name),
+        kinds: [...s.kinds, ...(s.unknown?.kinds ?? [])],
+        offered: [
+          ...NOTIFICATION_KINDS.map(({ name }) => name),
+          ...(s.unknown?.offered ?? []),
+        ],
       }),
 })
 
@@ -1034,6 +1076,7 @@ const subscribed = (
   created_on: before?.created_on ?? today,
   device: next.device,
   kinds: next.kinds !== undefined ? next.kinds : (before?.kinds ?? null),
+  ...(before?.unknown && { unknown: before.unknown }),
 })
 
 /** Subscribes a browser for the Pessoa: the same endpoint replaces hers,

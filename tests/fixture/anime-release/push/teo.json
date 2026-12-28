@@ -1,0 +1,31 @@
+[
+  {
+    "endpoint": "https://push.example/teo",
+    "keys": {
+      "p256dh": "key",
+      "auth": "auth"
+    },
+    "created_on": "2026-11-20",
+    "device": "Chrome no Android",
+    "timeZone": "America/Manaus",
+    "kinds": [
+      "reminder",
+      "invite",
+      "arrival",
+      "newcomer",
+      "release",
+      "failure",
+      "keyRequest"
+    ],
+    "offered": [
+      "reminder",
+      "invite",
+      "arrival",
+      "newcomer",
+      "release",
+      "episode",
+      "failure",
+      "keyRequest"
+    ]
+  }
+]
