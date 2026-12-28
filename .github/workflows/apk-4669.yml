@@ -289,7 +289,8 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $node = "$PWD\node\node.exe"
-          # No Node of the runner answers for the one in the bundle.
+          # The log of a throw shows only its line.
+          function Fail($why) { Write-Host "::error::$why"; throw $why }
           function StartServer {
             $server = Start-Process -FilePath "$PWD\node\node.exe" -WorkingDirectory "$PWD\frontend" -ArgumentList '--import','./e2e/device-cases.ts','.output/server/index.mjs' -WindowStyle Hidden -PassThru -RedirectStandardOutput "$PWD\fixture.log" -RedirectStandardError "$PWD\fixture-errors.log"
             $server.Id | Set-Content fixture.pid
@@ -298,25 +299,25 @@ jobs:
           function WaitReady($server, $port) {
             $began = Get-Date
             foreach ($i in 1..180) {
-              if ($server.HasExited) { Get-Content fixture.log, fixture-errors.log; throw 'the server ended' }
+              if ($server.HasExited) { Get-Content fixture.log, fixture-errors.log; Fail 'the server ended' }
               try { if ((Invoke-WebRequest "http://127.0.0.1:$port/saude" -TimeoutSec 5).StatusCode -eq 200) { "ready in $([int]((Get-Date) - $began).TotalSeconds) s"; return } } catch {}
               Start-Sleep 1
             }
-            Get-Content fixture.log, fixture-errors.log; throw 'the server did not answer'
+            Get-Content fixture.log, fixture-errors.log; Fail 'the server did not answer'
           }
           function StopServer($server, $ports) {
             Stop-Process -Id (Get-Content fixture.pid)
             $server.WaitForExit(10000) | Out-Null
-            if (-not $server.HasExited) { throw 'the server goes on' }
-            if (Get-NetTCPConnection -State Listen -LocalPort $ports -ErrorAction SilentlyContinue) { throw 'a port is still taken' }
-            if (Get-CimInstance Win32_Process -Filter "ParentProcessId = $($server.Id)") { throw 'a child process is left' }
+            if (-not $server.HasExited) { Fail 'the server goes on' }
+            if (Get-NetTCPConnection -State Listen -LocalPort $ports -ErrorAction SilentlyContinue) { Fail 'a port is still taken' }
+            if (Get-CimInstance Win32_Process -Filter "ParentProcessId = $($server.Id)") { Fail 'a child process is left' }
             'stopped, and nothing of it is left'
           }
           function OnlyLoopback($server) {
             $on = Get-NetTCPConnection -State Listen -OwningProcess $server.Id
             $on | Format-Table LocalAddress, LocalPort | Out-String
             netstat -ano -p TCP | Select-String "\s$($server.Id)$" | Select-String LISTENING
-            if ($on | Where-Object LocalAddress -ne '127.0.0.1') { throw 'it listens on more than 127.0.0.1' }
+            if ($on | Where-Object LocalAddress -ne '127.0.0.1') { Fail 'it listens on more than 127.0.0.1' }
           }
 
           '== 5181 and 5182 belong to somebody else'
@@ -329,9 +330,9 @@ jobs:
 
           '== the default ports: it says which is taken, and ends'
           $server = StartServer
-          if (-not $server.WaitForExit(60000)) { throw 'it did not end' }
+          if (-not $server.WaitForExit(60000)) { Fail 'it did not end' }
           Get-Content fixture-errors.log
-          if (-not (Select-String 'the port 5182 is taken' fixture-errors.log)) { throw 'the message does not name the port' }
+          if (-not (Select-String 'the port 5182 is taken' fixture-errors.log)) { Fail 'the message does not name the port' }
 
           '== the other ports, and adb reverse played by a forwarder on 127.0.0.2'
           $env:FINDER_FIXTURE_PORT = '15182'; $env:FINDER_FIXTURE_GOOGLE_PORT = '15181'
@@ -343,17 +344,17 @@ jobs:
           & $node check\as-device.mjs 127.0.0.2 15182 15181
           $asked = $LASTEXITCODE
           '-- its log'; Get-Content fixture.log, fixture-errors.log
-          if ($asked -ne 0) { throw 'a check of the device failed' }
+          if ($asked -ne 0) { Fail 'a check of the device failed' }
           '-- a browser of this PC signs in at the port of the PC'
           $page = curl.exe -s -o NUL -w '%{http_code} %{redirect_url}' http://localhost:15182/auth/google
           $page
-          if ($page -notmatch '^30\d http://localhost:15181/authorize\?.*localhost%3A15182') { throw 'the sign-in leaves for the ports of the device' }
+          if ($page -notmatch '^30\d http://localhost:15181/authorize\?.*localhost%3A15182') { Fail 'the sign-in leaves for the ports of the device' }
           StopServer $server 15182, 15181
           Stop-Process -Id $forward.Id
           foreach ($port in 5181, 5182) {
-            if ((Invoke-WebRequest "http://127.0.0.1:$port/").Content -ne 'somebody else') { throw "who had $port is gone" }
+            if ((Invoke-WebRequest "http://127.0.0.1:$port/").Content -ne 'somebody else') { Fail "who had $port is gone" }
           }
-          if ($others.HasExited) { throw 'the other process was stopped' }
+          if ($others.HasExited) { Fail 'the other process was stopped' }
           'the other process still has 5181 and 5182'
           Stop-Process -Id $others.Id; $others.WaitForExit()
 
@@ -363,7 +364,7 @@ jobs:
           WaitReady $server 5182
           OnlyLoopback $server
           & $node check\as-device.mjs 127.0.0.1 5182 5181 | Select-Object -Last 3
-          if ($LASTEXITCODE -ne 0) { throw 'a check of the device failed' }
+          if ($LASTEXITCODE -ne 0) { Fail 'a check of the device failed' }
           StopServer $server 5182, 5181
 
   # The two apps and the server only prove something of the same commit.
