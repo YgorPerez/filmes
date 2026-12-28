@@ -15,6 +15,8 @@ import {
   syncEpisodes,
   readHistory,
   writeHistory,
+  ratingOnMark,
+  withoutWatch,
   type WatchedEpisode,
 } from '../episodes/facts.ts'
 import {
@@ -241,10 +243,23 @@ const markMember = (
   Effect.gen(function* () {
     const history = [...(yield* readHistory(member))]
     const { episodeIds } = db.releases()
-    const had = new Set(history.flatMap((h) => episodeIds(h.episode)))
+    const had = new Set(
+      history
+        .filter((h) => !h.ratingOnly)
+        .flatMap((h) => episodeIds(h.episode)),
+    )
     const added = range.filter((e) => !had.has(e.episode)).map(lines)
     if (added.length === 0) return added
-    yield* writeHistory(member, [...history, ...added])
+    // An episode she only rated is watched now, and keeps its rating.
+    const rest = [...added]
+    const kept = history.map((line) => {
+      const at = line.ratingOnly
+        ? rest.findIndex((e) => episodeIds(e.episode).includes(line.episode))
+        : -1
+      const [watch] = at === -1 ? [] : rest.splice(at, 1)
+      return watch ? { ...watch, ...ratingOnMark(line, null) } : line
+    })
+    yield* writeHistory(member, [...kept, ...rest])
     yield* syncEpisodes(db, member)
     return added
   })
@@ -370,6 +385,28 @@ export interface UnmarkHouseholdEpisodesInput {
   readonly episodes: readonly string[]
 }
 
+/** Takes the lines `source` wrote of the episodes in `gone` out of a
+ * member's history. */
+const unmarkMember = (
+  db: Connection,
+  member: string,
+  source: string,
+  gone: ReadonlySet<string>,
+) =>
+  Effect.gen(function* () {
+    const history = yield* readHistory(member)
+    const left = history.flatMap((l) =>
+      l.source === source && gone.has(l.episode) ? withoutWatch(l) : [l],
+    )
+    if (
+      left.length === history.length &&
+      left.every((line, i) => line === history[i])
+    )
+      return
+    yield* writeHistory(member, left)
+    yield* syncEpisodes(db, member)
+  })
+
 /** Takes a marking "pela Casa" back: its entry out of the Casa, and the
  * lines it wrote out of each member's history. A line from anywhere else
  * stays. */
@@ -402,15 +439,8 @@ export const unmarkHouseholdEpisodes = (
           const { episodeIds, same } = db.releases()
           const current = yield* currentEpisodes(db, input.episodes)
           const gone = new Set(input.episodes.map(current).flatMap(episodeIds))
-          for (const member of h.members) {
-            const history = yield* readHistory(member)
-            const left = history.filter(
-              (l) => !(l.source === source && gone.has(l.episode)),
-            )
-            if (left.length === history.length) continue
-            yield* writeHistory(member, left)
-            yield* syncEpisodes(db, member)
-          }
+          for (const member of h.members)
+            yield* unmarkMember(db, member, source, gone)
           const unmarked: Household = {
             ...h,
             episodes: h.episodes.filter(

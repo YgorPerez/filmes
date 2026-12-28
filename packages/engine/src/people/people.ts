@@ -644,14 +644,66 @@ const yamlNumber = (value: number) =>
 const encodeAudioProfile = (
   front: Map<string, YamlValue>,
   profile = DEFAULT_AUDIO_PROFILE,
+  unknown?: YamlMapping,
 ) => {
-  const values = new Map<string, YamlValue>()
+  const values = new Map<string, YamlValue>(unknown)
   for (const [key, field] of profileOverrides(profile)) {
     const value = profile[field]
     if (value === undefined) continue
     values.set(key, typeof value === 'number' ? yamlNumber(value) : value)
   }
   if (values.size) front.set('audio_profile', values)
+}
+
+/** Every key `decodeParts` reads. A new one goes here too: without it, the
+ * file would keep the old value after she takes the choice back. */
+const PERSON_KEYS: ReadonlySet<string> = new Set([
+  'name',
+  'aliases',
+  'owner',
+  'email',
+  'admin',
+  'vetoes',
+  'adjustments',
+  'open_questions',
+  'imports',
+  'skipped_setup',
+  'watchlist',
+  'profile',
+  'settings',
+  'audio_profile',
+  'playback_ratings',
+  'playback_events',
+  'playback_positions',
+  'birth_year',
+  'swipe_tutorial_version',
+  'swipe_tutorial',
+  'avatar',
+  'trakt_edits',
+  'hidden_sessions',
+])
+
+const AUDIO_KEYS: ReadonlySet<string> = new Set([
+  ...AUDIO_PROFILE_KEYS.map(([key]) => key),
+  // Of before #3944, read as the scale and the look.
+  'subtitle_size',
+  'subtitle_style',
+])
+
+const without = (map: YamlMapping, known: ReadonlySet<string>): YamlMapping =>
+  new Map([...map].filter(([key]) => !known.has(key)))
+
+/** What her file says that this version does not know; nothing when it knows
+ * it all. */
+const decodeUnknown = (frontmatter: YamlMapping): Pick<Person, 'unknown'> => {
+  const profile = frontmatter.get('audio_profile')
+  const unknown = {
+    front: without(frontmatter, PERSON_KEYS),
+    audioProfile: isMapping(profile)
+      ? without(profile, AUDIO_KEYS)
+      : new Map<string, YamlValue>(),
+  }
+  return unknown.front.size + unknown.audioProfile.size === 0 ? {} : { unknown }
 }
 
 /** Her `birth_year:` (#1116): a whole year; nothing when absent. */
@@ -762,6 +814,7 @@ const decodeParts = (
       ...(yield* decodeAvatar(file, frontmatter.get('avatar'))),
       ...(yield* decodeTraktEditsOf(file, list('trakt_edits'))),
       ...decodePlayback(frontmatter),
+      ...decodeUnknown(frontmatter),
       hiddenSessions: list('hidden_sessions').map(pyStrValue),
       body,
     }
@@ -965,7 +1018,7 @@ export const encodePerson = (person: Person): YamlMapping => {
   if (profile.size > 0) front.set('profile', profile)
   if (person.settings !== undefined && !isEmpty(person.settings))
     front.set('settings', encodeSettings(person.settings))
-  encodeAudioProfile(front, person.audioProfile)
+  encodeAudioProfile(front, person.audioProfile, person.unknown?.audioProfile)
   encodePlayback(front, person)
   if (person.birthYear !== undefined)
     front.set('birth_year', pyInt(person.birthYear))
@@ -978,6 +1031,7 @@ export const encodePerson = (person: Person): YamlMapping => {
     front.set('trakt_edits', encodeTraktEdits(person.traktEdits))
   if (person.hiddenSessions !== undefined && person.hiddenSessions.length > 0)
     front.set('hidden_sessions', [...person.hiddenSessions])
+  for (const [key, value] of person.unknown?.front ?? []) front.set(key, value)
   return front
 }
 

@@ -1,0 +1,5 @@
+[
+{"key":"imdb:tt9050701","via":"account","kind":"show","ids":{"imdb":"tt9050701"},"watched":[{"season":1,"number":1,"at":null,"ratingOnly":true,"rating":7,"ratedAt":"2026-01-02T12:00:00.000Z","episodes":["tt9050711"]},{"season":1,"number":2,"at":null,"ratingOnly":true,"rating":6,"ratedAt":"2026-01-02T12:00:00.000Z","episodes":["tt9050712"]},{"season":2,"number":1,"at":null,"ratingOnly":true,"rating":5,"ratedAt":"2026-01-02T12:00:00.000Z","episodes":["tt9050713"]},{"season":2,"number":2,"at":null,"ratingOnly":true,"rating":9,"ratedAt":"2026-01-02T12:00:00.000Z","episodes":["tt9050714"]}],"since":"2026-11-20","title":"tt9050701","as":"show"},
+{"key":"imdb:tt9050702","via":"account","kind":"show","ids":{"imdb":"tt9050702"},"watched":[],"since":"2026-11-20","state":"planned","stateAt":"2026-11-20T12:05:00.000Z","title":"tt9050702","as":"show"},
+{"key":"imdb:tt9050703","via":"account","kind":"show","ids":{"imdb":"tt9050703"},"watched":[],"since":"2026-11-20","state":"left","stateAt":"2026-11-10T21:00:00Z","title":"tt9050703","as":"show"}
+]

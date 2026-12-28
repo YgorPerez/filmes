@@ -62,6 +62,8 @@ const ID = /^(\d{4}-\d{2}-\d{2})-(\d+)$/
 
 /** Comentário público [PublicComment]. */
 export interface PublicComment {
+  /** Marked on an episode's comment by the anime release (#4182): kept for it (#5081). */
+  readonly spoiler?: boolean
   readonly id: string
   /** What it is about, `<kind>:<id>`. */
   readonly target: string
@@ -131,7 +133,15 @@ const readComment = ({
         'invalid_data',
         `${yield* (yield* DataStore).locate(path)}: Comentário público inválido`,
       )
-    return { id, target, author, text: body.trimEnd(), written, edited }
+    return {
+      id,
+      target,
+      author,
+      text: body.trimEnd(),
+      written,
+      edited,
+      ...(fields.get('spoiler') === true && { spoiler: true }),
+    }
   })
 
 /** Every comment, oldest first. */
@@ -175,6 +185,7 @@ const writePublicComment = (
           ...(said.edited === null
             ? []
             : [['edited', pyDate(said.edited)] as const]),
+          ...(said.spoiler ? [['spoiler', true] as const] : []),
         ]),
         `${said.text}\n`,
       ),
