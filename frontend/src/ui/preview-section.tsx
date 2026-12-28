@@ -13,6 +13,7 @@ import {
   useId,
   useState,
 } from 'react'
+import { OpensAt } from './carousel-start'
 import { Button } from './ds/button'
 import { cx } from './ds/cx'
 import { NEAR_SECTION, useInSight } from './ds/near-end'
@@ -167,7 +168,7 @@ function Shelf<T extends readonly unknown[]>({
   near: boolean
 }) {
   return (
-    <Carousel deferDrag start={start}>
+    <Carousel deferDrag={!start}>
       <div className="flex flex-col gap-group">
         <Heading
           id={heading}
@@ -183,7 +184,7 @@ function Shelf<T extends readonly unknown[]>({
               key={rail}
               heading={heading}
               failed={words.failed}
-              {...{ read, first, near }}
+              {...{ read, first, near, start }}
             >
               {children}
             </Rail>
@@ -241,6 +242,7 @@ function Rail<T>({
   read,
   first,
   near,
+  start,
   children,
 }: {
   heading: string
@@ -248,14 +250,18 @@ function Rail<T>({
   read: Pick<UseQueryResult<T>, 'data' | 'isError' | 'refetch'>
   first: T | undefined
   near: boolean
+  start: number | undefined
   children: (list: T) => ReactNode
 }) {
-  const cards = (list: T, rest?: ReactNode) => (
-    <CarouselContent variant="shelf" aria-labelledby={heading}>
-      {children(list)}
-      {rest}
-    </CarouselContent>
-  )
+  const cards = (list: T, rest?: ReactNode) => {
+    const row = (
+      <CarouselContent variant="shelf" aria-labelledby={heading}>
+        {children(list)}
+        {rest}
+      </CarouselContent>
+    )
+    return start ? <OpensAt start={start}>{row}</OpensAt> : row
+  }
   const { data } = read
   if (!first)
     return (

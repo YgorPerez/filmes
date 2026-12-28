@@ -2,10 +2,12 @@ import { expect, test } from 'vite-plus/test'
 import {
   addHouseholdMember,
   forgetRemote,
+  householdTvs,
   nameDevice,
   pairTv,
   rememberRemote,
   removeHouseholdMember,
+  removeUncollectedDevice,
   revokeTv,
   setHouseholdLogin,
   signInDevice,
@@ -105,6 +107,17 @@ test('a phone that signs out, or loses its access to the Casa, is forgotten', as
   expect(await list()).toHaveLength(1)
   await asBruno(f, setHouseholdLogin(CASA, ...credentials))
   expect(await list()).toEqual([])
+})
+
+test('the server takes out a device nobody collected, that one alone', async () => {
+  const f = useFixture()
+  const { tv, phone, list } = await rememberedPhone(f)
+  await f.ok(removeUncollectedDevice('casa-que-saiu', phone.id))
+  await f.ok(removeUncollectedDevice(CASA, phone.id))
+  await f.ok(removeUncollectedDevice(CASA, phone.id))
+  expect(await list()).toEqual([])
+  const left = await asBruno(f, householdTvs(CASA))
+  expect(left.map(({ id }) => id)).toEqual([tv.id])
 })
 
 test('a TV signed in with the Casa password remembers phones until it is disconnected', async () => {

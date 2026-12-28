@@ -10,6 +10,7 @@ import {
   vi,
 } from 'vite-plus/test'
 import { followKeys } from './keys'
+import { pairing, screenAwake } from './pairing'
 import { VideoPlayer } from './player'
 import { dressLine, screens } from './screens'
 import { tvSite } from './site'
@@ -48,6 +49,57 @@ test('a static panel can be shown again after the screen changes', () => {
   show.trouble('offline')
   expect(root.querySelector('h1')?.textContent).toBe('Offline')
   expect(root.querySelector('p')?.textContent).toBe('Retry')
+})
+
+test('the screen dims while the site gives no code, and stays on through its failures once one shows', async () => {
+  document.body.insertAdjacentHTML(
+    'beforeend',
+    '<template id="service"><h1>Service</h1></template><template id="pairing"></template>',
+  )
+  let locks = 0
+  const lock = {
+    release: async () => void (locks -= 1),
+  } as WakeLockSentinel
+  vi.stubGlobal('navigator', {
+    wakeLock: {
+      request: async () => {
+        locks += 1
+        return lock
+      },
+    },
+  })
+  onTestFinished(() => void vi.unstubAllGlobals())
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const gateway = () => new Response('<h1>Bad gateway</h1>', { status: 502 })
+  const code = {
+    code: 'ABCDEFGH',
+    pollToken: 'poll',
+    qrSvg: '<svg/>',
+    expiresIn: 600,
+    interval: 5,
+  }
+  const replies = [
+    gateway,
+    () => Response.json(code),
+    gateway,
+    () => Response.json({ error: 'unavailable' }, { status: 503 }),
+    () => Promise.reject(new TypeError('no connection')),
+    () => Response.json({ error: 'expired' }, { status: 410 }),
+  ]
+  const show = screens(document.getElementById('tv')!)
+  const waits: [string, number][] = []
+  const end = await pairing(
+    tvSite(async () => replies.shift()!()),
+    { code: show.pairing, trouble: show.trouble, awake: screenAwake() },
+    async () => {
+      await Promise.resolve()
+      waits.push([document.querySelector('#tv h1')!.textContent, locks])
+    },
+  )
+  const shown = ['Conecte esta TV à sua Casa', 1]
+  expect(waits).toEqual([['Service', 0], shown, shown, shown, shown])
+  expect(end).toBe('expired')
+  await vi.waitFor(() => expect(locks).toBe(0))
 })
 
 test('each view says what is going on', () => {

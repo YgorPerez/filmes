@@ -1633,7 +1633,8 @@ test('a guest opens a name from the film sheet and Back lands on the same card',
     }).toPass()
 
     const person = sheet.locator('a[href^="/nome/"]').first()
-    const name = (await person.textContent())?.trim() ?? ''
+    // As a reader hears it: the portrait's initials are hidden from her.
+    const name = /^- link "(.+)"/u.exec(await person.ariaSnapshot())?.[1] ?? ''
     await person.click()
     await expect(participant).toHaveURL(/\/nome\/Q\d+$/u)
     // Never indexed, and no login asked: the page itself, not /entrar.

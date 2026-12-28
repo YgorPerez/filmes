@@ -27,6 +27,7 @@ class FinderDeviceModule : Module() {
         Function("crashed") { failure: String -> bridge.crashed(failure) }
         Function("online") { bridge.online() }
         Function("tick") { bridge.tick() }
+        Function("keepAwake") { on: Boolean -> bridge.keepAwake(on) }
         AsyncFunction("clearImport") { bridge.clearImport() }
         AsyncFunction("pickImport") { promise: ExpoPromise -> bridge.pickImport(promise.react()) }
         AsyncFunction("playSupplied") { link: String?, promise: ExpoPromise -> bridge.playSupplied(link, promise.react()) }
