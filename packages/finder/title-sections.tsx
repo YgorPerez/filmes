@@ -9,12 +9,14 @@
 // returns to that line.
 
 import { Image } from './image'
+import { InPieces } from './in-pieces'
 import { WATCH, offerGroups } from './watch-offers'
 import type { PersonalClient } from './personal'
 import type { CardMarks } from './card-marks'
 import { FEED_ITEM } from './feed-words.ts'
 import {
   type ComponentProps,
+  Fragment,
   type ReactNode,
   use,
   useMemo,
@@ -393,6 +395,7 @@ export function TitleSections({
       case 'about':
         return (
           <AboutPart
+            whole={television && !!place}
             synopsis={
               !television || cut
                 ? (synopsis ?? page?.header?.synopsis)
@@ -586,10 +589,14 @@ export function TitleSections({
 const seenOf = ({ rating, watched }: TitleYou) =>
   rating ?? (watched ? 'seen' : null)
 
+/** The parts of Sobre that come with it: they fill a phone's screen. */
+const ABOUT_FIRST = 5
+
 /** Sobre, in the web's order (#4515): the synopsis, Por que, Onde assistir,
  * the videos, the prizes, the friends, the Resenhas, the Notícias, what it goes
  * with, the Ficha, its dates and names in other countries, and it elsewhere. */
 function AboutPart({
+  whole,
   title,
   synopsis,
   page,
@@ -604,6 +611,8 @@ function AboutPart({
   outside,
   news,
 }: {
+  /** The remote is back on a name in it: all of it comes at once. */
+  whole: boolean
   title: string
   synopsis?: string | null
   page?: TitlePage
@@ -630,98 +639,116 @@ function AboutPart({
   /** The Guardian's headlines, when offered for this profile. */
   news: ReactNode
 }) {
+  const pieces = [
+    synopsis && (
+      <ReadingRow
+        key="synopsis"
+        television={television}
+        className={cn('mx-[-3px]', READING)}
+      >
+        <Text
+          // The remote has no tap for the rest.
+          numberOfLines={unfolded.has('synopsis') || television ? undefined : 6}
+          onPress={television ? undefined : () => unfolded.open('synopsis')}
+          className="text-body-l text-fg"
+        >
+          {synopsis}
+        </Text>
+      </ReadingRow>
+    ),
+    page?.about.animeScores && (
+      <PublicScores key="scores" scores={page.about.animeScores} />
+    ),
+    page?.you && !television && (
+      <Why
+        key="why"
+        you={page.you}
+        television={television}
+        unfolded={unfolded}
+      />
+    ),
+    page &&
+      (page.watch ? (
+        <Watch key="watch" page={page} television={television} />
+      ) : (
+        <Section key="watch" title={WATCH.title}>
+          <Text className={quiet}>{WATCH.unavailable}</Text>
+        </Section>
+      )),
+    (page?.about.trailer || page?.about.otherVideos) && (
+      <TitleVideos
+        key="videos"
+        {...reads}
+        title={title}
+        about={page.about}
+        television={television}
+      />
+    ),
+    page && (
+      <TitlePrizes
+        key="prizes"
+        prizes={page.about.prizes}
+        scores={page.about.scores}
+        television={television}
+      />
+    ),
+    !!page?.friends?.friends.length && (
+      <Friends key="friends" page={page} television={television} />
+    ),
+    writeups && <Fragment key="writeups">{writeups}</Fragment>,
+    outside && <Fragment key="outside">{outside}</Fragment>,
+    news && <Fragment key="news">{news}</Fragment>,
+    page && (
+      <WatchOrder key="order" order={page.about.watchOrder} open={open} />
+    ),
+    page && (
+      <TitleSagas
+        key="sagas"
+        sagas={page.about.sagas}
+        mark={page.you && seenOf(page.you)}
+        television={television}
+        open={open}
+      />
+    ),
+    page && <Social key="social" page={page} />,
+    page && (
+      <Ficha
+        key="ficha"
+        page={page}
+        television={television}
+        unfolded={unfolded}
+        open={openFacet}
+        explore={explore}
+      >
+        {page.about.fullCrew && (
+          <FullCrew {...reads} {...crew} television={television} />
+        )}
+      </Ficha>
+    ),
+    page?.about.foreignReleases && (
+      <FilmReleases key="releases" {...reads} television={television} />
+    ),
+    page?.about.otherTitles && (
+      <OtherTitles key="names" {...reads} television={television} />
+    ),
+    page?.about.animeThemes && (
+      <AnimeThemes
+        key="themes"
+        themes={page.about.animeThemes}
+        television={television}
+      />
+    ),
+    page && !television && <OutsideLinks key="links" page={page} />,
+    page && <OtherRelease key="other" about={page.about} open={open} />,
+  ].filter((piece) => !!piece)
   return (
     <View className="gap-section">
-      {synopsis && (
-        <ReadingRow
-          television={television}
-          className={cn('mx-[-3px]', READING)}
-        >
-          <Text
-            // The remote has no tap for the rest.
-            numberOfLines={
-              unfolded.has('synopsis') || television ? undefined : 6
-            }
-            onPress={television ? undefined : () => unfolded.open('synopsis')}
-            className="text-body-l text-fg"
-          >
-            {synopsis}
-          </Text>
-        </ReadingRow>
-      )}
-      {page?.about.animeScores && (
-        <PublicScores scores={page.about.animeScores} />
-      )}
-      {page?.you && !television && (
-        <Why you={page.you} television={television} unfolded={unfolded} />
-      )}
-      {page &&
-        (page.watch ? (
-          <Watch page={page} television={television} />
-        ) : (
-          <Section title={WATCH.title}>
-            <Text className={quiet}>{WATCH.unavailable}</Text>
-          </Section>
-        ))}
-      {(page?.about.trailer || page?.about.otherVideos) && (
-        <TitleVideos
-          {...reads}
-          title={title}
-          about={page.about}
-          television={television}
-        />
-      )}
-      {page && (
-        <TitlePrizes
-          prizes={page.about.prizes}
-          scores={page.about.scores}
-          television={television}
-        />
-      )}
-      {!!page?.friends?.friends.length && (
-        <Friends page={page} television={television} />
-      )}
-      {writeups}
-      {outside}
-      {news}
-      {page && (
-        <>
-          <WatchOrder order={page.about.watchOrder} open={open} />
-          <TitleSagas
-            sagas={page.about.sagas}
-            mark={page.you && seenOf(page.you)}
-            television={television}
-            open={open}
-          />
-
-          <Social page={page} />
-          <Ficha
-            page={page}
-            television={television}
-            unfolded={unfolded}
-            open={openFacet}
-            explore={explore}
-          >
-            {page.about.fullCrew && (
-              <FullCrew {...reads} {...crew} television={television} />
-            )}
-          </Ficha>
-          {page.about.foreignReleases && (
-            <FilmReleases {...reads} television={television} />
-          )}
-          {page.about.otherTitles && (
-            <OtherTitles {...reads} television={television} />
-          )}
-          {page.about.animeThemes && (
-            <AnimeThemes
-              themes={page.about.animeThemes}
-              television={television}
-            />
-          )}
-          {!television && <OutsideLinks page={page} />}
-          <OtherRelease about={page.about} open={open} />
-        </>
-      )}
+      <InPieces
+        pieces={pieces}
+        first={whole ? Infinity : ABOUT_FIRST}
+        step={2}
+        waits={!page}
+      />
     </View>
   )
 }

@@ -2,7 +2,7 @@
 // site's (`frontend/src/ui/facet-screen.tsx`): the name, how many titles it has and how much of them she has seen, which
 // are of the whole page whatever is filtered; Compartilhar, on the phone, and the way to Explorar with this filter on;
 // then Explorar's own filters over the grid, which narrow only these titles.
-import type { ReactNode } from 'react'
+import type { ReactElement, ReactNode } from 'react'
 import { Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { body } from './cinema'
@@ -54,7 +54,7 @@ export type FacetViewProps = {
   /** The title the TV is back from. */
   opened?: string
   /** `lands`: the TV's focus goes to it. */
-  card: (film: Film, lands: boolean) => ReactNode
+  card: (film: Film, lands: boolean) => ReactElement
   back: () => void
   share: () => void
   explore: () => void
@@ -238,7 +238,8 @@ function Grid({
       )}
       <TitlesGrid
         films={films}
-        columns={posters.columns}
+        posters={posters}
+        landing={landing}
         card={(film) => card(film, lands && film.id === landing)}
         read={read}
       />

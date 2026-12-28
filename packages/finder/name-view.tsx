@@ -1,7 +1,7 @@
 // The page of a person on the phone and the TV (#4518), `/nome/<id>`, as the site's (`frontend/src/ui/name-screen.tsx`):
 // her photo, her roles and how much of her work she has seen; the birth and the biography; O que assistir? with her; what
 // the profile said of her; then her titles, each once, with the kinds, the roles and the order over them.
-import { useState, type ReactNode } from 'react'
+import { useState, type ReactElement } from 'react'
 import { Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { body, muted } from './cinema'
@@ -56,7 +56,7 @@ export type NameViewProps = {
   posters: { columns: number; cardWidth: number }
   /** The title the TV is back from. */
   picked?: string
-  card: (film: Film, lands: boolean) => ReactNode
+  card: (film: Film, lands: boolean) => ReactElement
   back: () => void
   /** O que assistir? with her. */
   ask: (id: string, name: string) => void
@@ -355,7 +355,8 @@ function Titles({
       )}
       <TitlesGrid
         films={films}
-        columns={posters.columns}
+        posters={posters}
+        landing={picked}
         read={read}
         card={(film, index) =>
           card(

@@ -30,7 +30,7 @@ import { restoreCard, cardLabel, withProgress } from './home'
 import { NotOpened } from './not-opened'
 import { savedOn, pageKey } from './page-cache'
 import { ResultsSkeleton } from './page-skeleton'
-import { Shelf, type Film } from './screens'
+import type { Film } from './screens'
 import { SearchField } from './search-field'
 import {
   canExpand,
@@ -44,6 +44,7 @@ import {
   TitleSearch,
   type Search,
 } from './title-search'
+import { PosterGrid } from './titles-grid'
 import { TvSearch } from './tv-search'
 import { searchScope } from './tv-title-search'
 import { type Pages } from './use-app'
@@ -343,6 +344,15 @@ function Explore({
   const sections = films.length
     ? sectionsOf(films, search.results?.sections)
     : []
+  const more = search.results?.next && (
+    <Choice
+      onPress={() =>
+        explore({ ...search.filters, cursor: search.results?.next ?? '' })
+      }
+    >
+      <Text className={label}>Mais resultados</Text>
+    </Choice>
+  )
   // Explorar's two rows (#2716, spec #2709 D5): the search with Filtros
   // and Ordenar (#2942), then the chip row, which Dar notas opens (#2970).
   // No Voltar (Back and the tabs leave), no big heading and no count line
@@ -518,35 +528,23 @@ function Explore({
         />
       )}
       {messages}
-      <HeldGrid
-        columns={posters.columns}
-        count={
-          sections.length
-            ? linesOf(sections, posters.columns) * posters.columns
-            : films.length
-        }
-      >
-        {sections.length ? (
-          <ReleaseSections sections={sections} card={resultCard} />
-        ) : (
-          <Shelf
-            films={films}
-            grid={(items, render) => items.map(render)}
-            card={resultCard}
-          />
-        )}
-      </HeldGrid>
-      {search?.results?.next && (
-        <Choice
-          onPress={() =>
-            explore({
-              ...search.filters,
-              cursor: search.results?.next ?? '',
-            })
-          }
-        >
-          <Text className={label}>Mais resultados</Text>
-        </Choice>
+      {sections.length ? (
+        <>
+          <HeldGrid
+            columns={posters.columns}
+            count={linesOf(sections, posters.columns) * posters.columns}
+          >
+            <ReleaseSections sections={sections} card={resultCard} />
+          </HeldGrid>
+          {more}
+        </>
+      ) : (
+        <PosterGrid
+          cards={films.map(resultCard)}
+          posters={posters}
+          landing={films.findIndex(({ id }) => id === first?.id)}
+          after={more}
+        />
       )}
     </>
   )

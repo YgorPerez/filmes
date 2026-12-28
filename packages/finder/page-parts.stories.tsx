@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { Profiler, useState } from 'react'
 import { Text, View } from 'react-native'
 import { Choice, label, primaryLabel } from './access'
+import { PosterGrid } from './titles-grid'
 import {
   BackLink,
   ListRow,
@@ -75,5 +76,51 @@ export const TVReading = {
       .closest<HTMLElement>('[tabindex="0"]')
     if (!row) throw new Error('The words are no stop of the remote')
     row.focus()
+  },
+}
+
+const drawings: string[] = []
+
+/** The lines under the fold come right after the page, in order, and what
+ * stands under the last line comes with it (#4875). */
+export const GridInPieces = {
+  ...phone,
+  render: () => {
+    drawings.length = 0
+    return (
+      <ScreenFrame television={false} tab="explore">
+        <Profiler
+          id="grid"
+          onRender={() => {
+            drawings.push(document.querySelector('#grid')?.textContent ?? '')
+          }}
+        >
+          <View id="grid">
+            <PosterGrid
+              posters={{ columns: 3, cardWidth: 110 }}
+              cards={Array.from({ length: 60 }, (_, at) => (
+                <Text key={at} className={label} style={{ height: 165 }}>
+                  {`${at};`}
+                </Text>
+              ))}
+              after={<Text className={label}>fim</Text>}
+            />
+          </View>
+        </Profiler>
+      </ScreenFrame>
+    )
+  },
+  play: async () => {
+    const all = Array.from({ length: 60 }, (_, at) => `${at};`).join('')
+    const shown = () => document.querySelector('#grid')?.textContent
+    const late = Date.now() + 5000
+    while (shown() !== all + 'fim') {
+      if (Date.now() > late) throw new Error(`Not all came: ${shown()}`)
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    }
+    const first = drawings.find(Boolean) ?? ''
+    if (!first.startsWith('0;1;2;') || first.length >= all.length)
+      throw new Error(`Not in pieces: ${first}`)
+    if (first.includes('fim')) throw new Error('The end came before the lines')
   },
 }
