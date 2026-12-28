@@ -1111,7 +1111,7 @@ A leitura de todos os Serviços conectados de uma Pessoa e o envio, a cada um, d
 Quantos títulos podem sumir de uma vez da lista de um Serviço conectado. Acima dele a sincronização daquele serviço fica **parada** [`stopped`]: nada é apagado em lugar nenhum e nada vai para lá até a Pessoa responder [`answerServiceStop`] se apaga também [`confirm`] ou se o serviço recebe de volta [`keep`].
 
 **Vez vista** [play, `playsOf`; o que está a caminho, `connected-services/<slug>/<serviço>-plays.json`]:
-Um registro de que a Pessoa viu um título, com número próprio, num Serviço conectado que guarda cada vez à parte, como o Trakt. Cada envio soma uma, então o Finder só envia quando sabe que lá não há nenhuma, e só tira a que conhece pelo número.
+Um registro de que a Pessoa viu um título, com número próprio, num Serviço conectado que guarda cada vez à parte, como o Trakt. Cada envio soma uma, então o Finder só envia quando sabe que lá não há nenhuma, e só tira a que conhece pelo número. Por uma hora depois do envio, a mesma não vai de novo: a leitura pode ainda não mostrá-la.
 _Evitar_: reprise (é ver de novo), play
 
 **Desfazer o envio** [undo of the sends, `undoServiceSends`; o registro, `connected-services/<slug>/<serviço>-undo.json`]:
@@ -1122,7 +1122,7 @@ Os títulos que um Serviço conectado, ou um arquivo dele, trouxe de uma Pessoa 
 _Evitar_: Lista sozinha (é a que ela monta), espelho
 
 **Sem lugar** [unmatched, `Unmatched`; o arquivo, `unmatched/<slug>.json`]:
-Um título de um serviço, ou alguns episódios dele, que o Finder não achou com certeza no Catálogo. Fica guardado com o motivo, aparece para ela e passa por outra tentativa a cada leitura. Um título adulto não fica aí, nem o nome; um que ninguém sabe dizer se é fica só com o número de lá.
+Um título de um serviço, ou alguns episódios dele, que o Finder não achou com certeza no Catálogo. Fica guardado com o motivo, aparece para ela e passa por outra tentativa a cada leitura. Ela pode dispensar um [`dismissed`]: ele some da tela enquanto o motivo for o mesmo. Um título adulto não fica aí, nem o nome; um que ninguém sabe dizer se é fica só com o número de lá.
 _Evitar_: Fila de resolução (é dos filmes de um Import e espera o Dono), pendência
 
 **Conexão com o Trakt** [Trakt connection, `TraktConnection`; o registro, `trakt_grants`, e o dos outros Serviços conectados, `service_grants`]:
