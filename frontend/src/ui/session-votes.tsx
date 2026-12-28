@@ -63,7 +63,7 @@ import {
   SIDE,
   refillDeck,
   draftKey,
-  writeDraft,
+  clearDraft,
   useDraft,
   type LiveVotes,
   useLiveVotes,
@@ -275,6 +275,7 @@ type Film = VoteDeck['films'][number]
  * last, the recap's title, and the live region says the count. */
 function useVotes(
   films: readonly Film[],
+  setFilms: (films: readonly Film[]) => void,
   kept: readonly LinkVote[],
   draft: string | null,
   rewatch: ReturnType<typeof useRewatch>,
@@ -286,7 +287,11 @@ function useVotes(
     votes,
     rewatch.films,
     (kept) => {
-      if (kept.votes.length > 0) setVotes(kept.votes)
+      if (kept.votes.length > 0) {
+        const byId = new Map(films.map((film) => [film.id, film]))
+        setFilms(kept.films.flatMap((id) => byId.get(id) ?? []))
+        setVotes(kept.votes)
+      }
       rewatch.restore(kept.rewatch)
     },
   )
@@ -318,6 +323,7 @@ function useVotes(
     moved.current = true
     const first = films[0]
     if (first) setSaid(VOTES.now(1, films.length, first.title))
+    if (draft) clearDraft(draft)
     setVotes([])
   }
   return {
@@ -1140,7 +1146,7 @@ function useDeck(deck: VoteDeck, revote: boolean, draft: string | null) {
   // The cards follow the screen (#1511): `setFilms`.
   const [films, setFilms] = useState<readonly Film[]>(parts.films)
   const rewatch = useRewatch()
-  const voting = useVotes(films, parts.kept, draft, rewatch)
+  const voting = useVotes(films, setFilms, parts.kept, draft, rewatch)
   const step: Step = voting.film ? 'cards' : 'recap'
   return { films, setFilms, voting, step, rewatch }
 }
@@ -1186,7 +1192,7 @@ function VoteCards(props: VoteCardsProps) {
         action={action}
         onSubmit={(event) => {
           // Sent: the swipe is no longer in progress.
-          if (draft) writeDraft(draft, [], [])
+          if (draft) clearDraft(draft)
           onSubmit(event)
         }}
         aria-busy={sending}
