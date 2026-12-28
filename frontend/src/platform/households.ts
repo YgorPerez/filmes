@@ -3280,8 +3280,10 @@ function playedTitle({ play, ...body }: Record<string, unknown>) {
  * (`preparation.ts`). */
 const waiterOf = (body: Record<string, unknown>): Waiter => ({
   play: playedTitle(body),
-  // A pick on a TV's page says that she pressed at every look.
-  again: body.pressed === true && body.waiting !== true,
+  // A pick on a TV's page says that she pressed at every look, and `waiting` from
+  // the second one on. Elsewhere that is said once, also after a wait.
+  again:
+    body.pressed === true && !(body.manual === true && body.waiting === true),
   asks: body.waits === true,
 })
 
