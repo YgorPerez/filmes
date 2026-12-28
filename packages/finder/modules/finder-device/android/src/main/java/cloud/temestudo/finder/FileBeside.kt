@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.util.Log
 import android.view.ViewGroup
 import androidx.media3.common.C
 import androidx.media3.common.Format
@@ -14,9 +15,12 @@ import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import androidx.media3.datasource.DataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.ForwardingAudioSink
 import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
+import androidx.media3.exoplayer.source.LoadEventInfo
+import androidx.media3.exoplayer.source.MediaLoadData
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
@@ -116,6 +120,8 @@ internal class FileBeside(
 
     private val main = Handler(Looper.getMainLooper())
     private val backstage = Backstage()
+    private val began = SystemClock.elapsedRealtime()
+    private val number = ++count
     private val player = view.createTitlePlayer(playback, url, video, switching = false, backstage = backstage)
     private var over = false
     private var cancelled = false
@@ -130,7 +136,52 @@ internal class FileBeside(
     /** It got ready at least once: the file opens, wherever the film is. */
     private var opened = false
     private val follow = Runnable { join() }
-    private val silent = Runnable { if (!opened && !pictured) end(Result.failure(Silent())) }
+    // It is only told here, and goes on to its limit.
+    private val silent = Runnable { if (!opened && !pictured) say("silent limit reached, goes on: ${now()}") }
+    private val second = object : Runnable {
+        override fun run() {
+            if (over || opened) return
+            say(now())
+            main.postDelayed(this, 1_000)
+        }
+    }
+
+    private fun say(what: String) { Log.i("FinderBeside", "#$number +${SystemClock.elapsedRealtime() - began} ms $what") }
+
+    private fun now(): String {
+        val video = player.videoDecoderCounters?.apply { ensureUpdated() }
+        return "state=${state(player.playbackState)} loading=${player.isLoading} position-aim=${player.currentPosition - aim} " +
+            "buffered-aim=${player.bufferedPosition - aim} bufferedFor=${player.totalBufferedDuration} " +
+            if (video == null) "decoder=none" else "decoders=${video.decoderInitCount} in=${video.queuedInputBufferCount} " +
+                "rendered=${video.renderedOutputBufferCount} dropped=${video.droppedBufferCount} skipped=${video.skippedOutputBufferCount}"
+    }
+
+    /** DIAGNOSTIC (#4809), never to be merged. The bytes are known only as each load ends. */
+    private val watch = object : AnalyticsListener {
+        private fun load(what: String, info: LoadEventInfo, data: MediaLoadData) {
+            if (!over && data.dataType == C.DATA_TYPE_MEDIA) say("load $what at byte ${info.dataSpec.position}: ${info.bytesLoaded} bytes in ${info.loadDurationMs} ms")
+        }
+        override fun onLoadCompleted(time: AnalyticsListener.EventTime, info: LoadEventInfo, data: MediaLoadData) = load("completed", info, data)
+        override fun onLoadCanceled(time: AnalyticsListener.EventTime, info: LoadEventInfo, data: MediaLoadData) = load("canceled", info, data)
+        override fun onLoadError(time: AnalyticsListener.EventTime, info: LoadEventInfo, data: MediaLoadData, error: java.io.IOException, canceled: Boolean) =
+            load("failed ${error.kind()} ${error.status() ?: ""}", info, data)
+        override fun onVideoDecoderInitialized(time: AnalyticsListener.EventTime, name: String, at: Long, took: Long) {
+            if (!over) say("video decoder open: $name in $took ms")
+        }
+    }
+
+    private fun state(state: Int) = when (state) {
+        Player.STATE_IDLE -> "IDLE"
+        Player.STATE_BUFFERING -> "BUFFERING"
+        Player.STATE_READY -> "READY"
+        else -> "ENDED"
+    }
+
+    private fun tell(tracks: Tracks) = tracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }.forEach { group ->
+        for (i in 0 until group.length) group.getTrackFormat(i).let {
+            say("video track ${it.sampleMimeType} ${it.codecs} ${it.width}x${it.height} fps=${it.frameRate} bitrate=${it.bitrate} selected=${group.isTrackSelected(i)}")
+        }
+    }
     private val late = Runnable { if (opened) finish() else end(Result.failure(FileTrial.Stuck())) }
 
     init {
@@ -141,18 +192,24 @@ internal class FileBeside(
         }
         // Any other shape would round one side of so small a view to nothing.
         view.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FILL
+        player.addAnalyticsListener(watch)
         player.addListener(object : Player.Listener {
             override fun onTracksChanged(tracks: Tracks) {
                 if (over || tracks.groups.isEmpty()) return
+                tell(tracks)
                 // Whether the file has a picture this device shows at all is the other trial's to say.
                 if (SecondPicture.tooLarge(tracks) || noPicture(tracks) != null) return end(Result.failure(NoRoom()))
                 playback.selectBeside(player, tracks, audioHint)
             }
             override fun onRenderedFirstFrame() {
                 pictured = true
+                if (!over) say("first frame rendered: ${now()}")
                 look()
             }
-            override fun onPlaybackStateChanged(state: Int) = look()
+            override fun onPlaybackStateChanged(state: Int) {
+                if (!over) say("state ${state(state)}: ${now()}")
+                look()
+            }
             override fun onPlayerError(error: PlaybackException) {
                 if (error.errorCode == PlaybackException.ERROR_CODE_DECODER_INIT_FAILED ||
                     error.errorCode == PlaybackException.ERROR_CODE_DECODING_RESOURCES_RECLAIMED) SecondPicture.refuse()
@@ -165,6 +222,8 @@ internal class FileBeside(
         playback.openBeside(player, url, subtitles, aim)
         player.setPlaybackSpeed(playback.speed)
         player.prepare()
+        say("begins, film moving=${place?.moving} lead=${aim - (place?.at ?: 0)} limit=$limitMs silent=$silentMs")
+        main.postDelayed(second, 1_000)
         if (silentMs < limitMs) main.postDelayed(silent, silentMs)
         main.postDelayed(late, limitMs)
     }
@@ -182,6 +241,7 @@ internal class FileBeside(
         if (player.currentPosition < aim - NEAR_MS) return end(Result.failure(NoRoom()))
         tookMs = SystemClock.elapsedRealtime() - sentAt
         if (aims == 1) usualMs = tookMs
+        say("READY with its picture, $tookMs ms since sent: ${now()}")
         opened = true
         waiting = true
         join()
@@ -193,6 +253,7 @@ internal class FileBeside(
         pictured = false
         aims++
         sentAt = SystemClock.elapsedRealtime()
+        say("send $aims, ${place - aim} from the last aim, film-aim=${film()?.let { it.at - place }}")
         aim = place
         player.seekTo(place)
     }
@@ -226,6 +287,9 @@ internal class FileBeside(
     private fun end(result: Result<FileTrial.Ready>) {
         if (over) return
         over = true
+        player.removeAnalyticsListener(watch)
+        say("ends ${result.fold({ "ready, shown=${it.player != null}" }, { ended(it) })}: ${now()}")
+        main.removeCallbacks(second)
         main.removeCallbacks(silent)
         main.removeCallbacks(late)
         main.removeCallbacks(follow)
@@ -237,6 +301,10 @@ internal class FileBeside(
         }
     }
 
+    /** The kind and Media3's code alone: a message may carry an address. */
+    private fun ended(error: Throwable) = error.kind() +
+        ((error as? PlaybackException ?: error.cause as? PlaybackException)?.let { " ${it.errorCodeName}" } ?: "")
+
     private fun release() {
         view.player = null
         player.release()
@@ -246,8 +314,10 @@ internal class FileBeside(
     /** Once [done] was told, the player is not this one's any more. */
     override fun cancel() {
         if (cancelled) return
+        if (!over) say("cancelled: ${now()}")
         cancelled = true
         over = true
+        main.removeCallbacks(second)
         main.removeCallbacks(silent)
         main.removeCallbacks(late)
         main.removeCallbacks(follow)
@@ -257,6 +327,7 @@ internal class FileBeside(
     companion object {
         /** The sides of its view in the player: some decoders give nothing with no surface. */
         const val SIDE = 2
+        private var count = 0
         /** What the last file took to show its picture, on this device and connection. */
         private var usualMs = 3_000L
         private const val SPARE_MS = 300L
