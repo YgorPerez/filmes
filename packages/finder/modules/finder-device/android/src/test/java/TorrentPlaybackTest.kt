@@ -27,6 +27,8 @@ class TorrentPlaybackTest {
     companion object {
         val fake = FakeEngine()
         private val key = javax.crypto.KeyGenerator.getInstance("AES").generateKey()
+        /** Whether the links and the engine have bytes for the subtitles' hash. */
+        private var hashes = true
     }
 
     class TorrentPhone : ViewingActivity() {
@@ -58,6 +60,7 @@ class TorrentPlaybackTest {
         }
         /** Reads the start of the file, as the subtitles' hash and the player do. */
         override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?): FoundSubtitles {
+            if (!hashes) return FoundSubtitles(emptyList())
             val source = video!!.createDataSource()
             source.open(androidx.media3.datasource.DataSpec(android.net.Uri.parse(url), 0, 5))
             assertEquals("abcde", String(androidx.media3.datasource.DataSourceUtil.readToEnd(source)))
@@ -89,6 +92,7 @@ class TorrentPlaybackTest {
     private val video by lazy { screen.getChildAt(0) as PhoneVideo }
 
     @After fun reset() {
+        hashes = true
         PlayerEvents.held = null
         PlayerEvents.at = null
         fake.create = 200
@@ -403,6 +407,7 @@ class TorrentPlaybackTest {
 
     /** What plays by itself in Portuguese, or in the original. */
     private fun profile(preferred: String) {
+        hashes = false
         intent = Intent().putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno"],
             "playbackProfile":{"preferredAudioLanguage":"$preferred","fallbackAudioLanguage":"en","subtitleLanguage":"pt",
             "subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium","subtitleStyle":"white"}}""")
