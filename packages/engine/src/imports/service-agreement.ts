@@ -181,6 +181,14 @@ export const isUnproven = (row: Agreement, service: ServiceId) => {
   return waits !== undefined && isUntold(waits) && prior(waits) === null
 }
 
+/** The service still reports the exact value from before our write. */
+const stillBefore = (
+  waits: typeof Pending.Type,
+  value: Observation['value'],
+  at: Observation['at'],
+) =>
+  isUntold(waits) && prior(waits) === value && !redated(dateBefore(waits), at)
+
 /** The row once a read has what the service had before the write of ours that
  * it took: it did not keep it, and she took nothing out (#5177). The same value
  * does not go there again. Null when that is not so. */
@@ -196,9 +204,7 @@ function notKept(
     wrote == null ||
     wrote === value ||
     row.byItself ||
-    !isUntold(waits) ||
-    prior(waits) !== value ||
-    redated(dateBefore(waits), at)
+    !stillBefore(waits, value, at)
   )
     return null
   const { [service]: _waits, ...awaiting } = row.awaiting ?? {}
