@@ -170,6 +170,11 @@ export const choiceAfter = <T>(
 export const PICK_LIMIT_MS = 60_000
 /** How long one file of them has, when others may come after it. */
 export const PICK_FILE_LIMIT_MS = 20_000
+/** How long one that gets ready beside the film with a decoder of its own may
+ * show no picture, when another is left to try (#4808): the app's alone. Here
+ * the time includes a converter's or a torrent's start, and a file that ran out
+ * of it is not tried again. */
+export const PICK_SILENT_LIMIT_MS = 10_000
 
 // A rank can change on refresh. Without an ID only this listing's row
 // is known to have been refused.

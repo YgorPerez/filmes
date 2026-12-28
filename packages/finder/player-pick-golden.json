@@ -1,6 +1,7 @@
 {
   "limitMs": 60000,
   "fileLimitMs": 20000,
+  "silentLimitMs": 10000,
   "told": [
     {
       "name": "a quality asked for",
