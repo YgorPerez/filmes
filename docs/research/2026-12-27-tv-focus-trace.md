@@ -114,7 +114,7 @@ Este ticket não mudou nenhum fluxo do Finder: a matriz de paridade não se apli
 ## O que fica
 
 - O JS (~70 ms de CPU por seta) é a maior etapa, e o trace não o divide. Medir o `onFocus`, o `openings` e o render com o profiler do Hermes é o próximo passo.
-- O perfil de base da TV, com a jornada do Início, deve trazer de graça a maior parte do ganho do `speed`.
+- O perfil de base da TV, com a jornada do Início, deve trazer a maior parte do ganho do `speed` sem os 8 min ([#4703](https://github.com/YgorPerez/filmes/issues/4703)).
 
 ## Ressalvas
 
