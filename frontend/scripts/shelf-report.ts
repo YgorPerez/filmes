@@ -11,14 +11,8 @@
 
 import { readFileSync } from 'node:fs'
 import { commandTimes, frameWork } from './command-timing.ts'
-import { ms, table } from './timing-table.ts'
+import { ms, table, type Launch } from './timing-table.ts'
 
-interface Launch {
-  readonly project: string
-  readonly build: string
-  readonly traced: boolean
-  readonly by: string
-}
 interface Command extends Launch {
   readonly name: string
   readonly first: boolean

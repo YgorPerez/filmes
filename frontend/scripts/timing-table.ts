@@ -1,11 +1,11 @@
-// The tables the reports of a command's timings print (`shelf-report.ts`,
+// The tables of the timings on the web (`shelf-report.ts`, `search-report.ts`,
 // `transition-report.ts`, `title-report.ts`).
 
-/** What each line of the timings says of its launch. */
-interface Launch {
+export interface Launch {
   readonly project: string
-  readonly by: string
   readonly build: string
+  readonly traced: boolean
+  readonly by: string
 }
 
 export const ms = (value: number | null) =>
@@ -13,7 +13,7 @@ export const ms = (value: number | null) =>
     ? '—'
     : value.toFixed(value < 20 ? 2 : 0)
 
-/** `of` by profile, input, `name` and build, one table row each. */
+/** `of` by project, input, `name` and build, one table row each. */
 export function table<L extends Launch>(
   title: string,
   head: readonly string[],
