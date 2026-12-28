@@ -134,14 +134,9 @@ describe('readDiff', () => {
     expect([...read.configuration.keys()]).toEqual(['frontend/.fallowrc.jsonc'])
   })
 
-  it('flags ceiling increases in bundle-budget.json and network-budget.json', () => {
+  it('flags ceiling increases in network-budget.json', () => {
     const read = readDiff(
       [
-        diff(
-          '.github/bundle-budget.json',
-          '-    "totalJsRaw": 500000,',
-          '+    "totalJsRaw": 520000,',
-        ),
         diff(
           '.github/network-budget.json',
           '-      "requests": 12,',
@@ -149,13 +144,11 @@ describe('readDiff', () => {
         ),
       ].join('\n'),
     )
-    expect([...read.configuration.keys()]).toEqual([
-      '.github/bundle-budget.json',
-      '.github/network-budget.json',
-    ])
-    expect(read.configuration.get('.github/bundle-budget.json')).toEqual([
-      '-    "totalJsRaw": 500000,',
-      '+    "totalJsRaw": 520000,',
+    expect([...read.configuration]).toEqual([
+      [
+        '.github/network-budget.json',
+        ['-      "requests": 12,', '+      "requests": 14,'],
+      ],
     ])
   })
 
@@ -163,9 +156,9 @@ describe('readDiff', () => {
     const read = readDiff(
       [
         diff(
-          '.github/bundle-budget.json',
-          '-    "totalJsRaw": 500000,',
-          '+    "totalJsRaw": 450000,',
+          '.github/network-budget.json',
+          '-      "requests": 14,',
+          '+      "requests": 12,',
         ),
         [
           'diff --git a/.github/network-budget.json b/.github/network-budget.json',
@@ -181,21 +174,23 @@ describe('readDiff', () => {
     expect([...read.configuration.keys()]).toEqual([])
   })
 
-  it('flags deleting a budget file or removing a ceiling entry', () => {
-    const read = readDiff(
+  it.each([
+    [
+      'deleting a budget file',
       [
-        [
-          'diff --git a/.github/bundle-budget.json b/.github/bundle-budget.json',
-          '--- a/.github/bundle-budget.json',
-          '+++ /dev/null',
-          '@@ -1,1 +0,0 @@',
-          '-{ "totalJsRaw": 500000 }',
-        ].join('\n'),
-        diff('.github/network-budget.json', '-      "jsBytes": 100000,'),
+        'diff --git a/.github/network-budget.json b/.github/network-budget.json',
+        '--- a/.github/network-budget.json',
+        '+++ /dev/null',
+        '@@ -1,1 +0,0 @@',
+        '-{ "requests": 12 }',
       ].join('\n'),
-    )
-    expect([...read.configuration.keys()]).toEqual([
-      '.github/bundle-budget.json',
+    ],
+    [
+      'removing a ceiling entry',
+      diff('.github/network-budget.json', '-      "jsBytes": 100000,'),
+    ],
+  ])('flags %s', (_, text) => {
+    expect([...readDiff(text).configuration.keys()]).toEqual([
       '.github/network-budget.json',
     ])
   })
