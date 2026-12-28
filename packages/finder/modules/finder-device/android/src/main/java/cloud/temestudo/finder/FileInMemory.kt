@@ -197,6 +197,7 @@ internal class FileInMemory(
     }
 
     private fun choose(choice: DefaultTrackSelector.Parameters, place: FilmPlace) {
+        Measure.say("memory opened film=${place.at} large=$large")
         val period = checkNotNull(period)
         val chooser = DefaultTrackSelector(view.context).also {
             it.init(object : TrackSelector.InvalidationListener { override fun onTrackSelectionsInvalidated() = Unit }, meter)
@@ -261,6 +262,7 @@ internal class FileInMemory(
         val period = checkNotNull(period)
         // What it holds of another place may already have it.
         val here = to > from && to < period.end() && !period.cut
+        Measure.say("memory sent to=${to / 1000} here=$here aims=$aims film=${at / 1000}")
         from = to
         slow?.sent()
         if (!here) {
@@ -307,6 +309,7 @@ internal class FileInMemory(
         if (flowsAt == 0L && end > began) flowsAt = SystemClock.elapsedRealtime()
         if (!measured && end - began >= READY_US) {
             measured = true
+            Measure.say("memory holds=${(end - from) / 1000} in=${SystemClock.elapsedRealtime() - sentAt} from=${from / 1000} bytes=${bytes shr 20} pool=${file.control.allocator.totalBytesAllocated shr 20} ${Measure.memory()}")
             val took = SystemClock.elapsedRealtime() - sentAt
             if (large) usualLargeMs = took else usualMs = took
             Log.i(TAG, "4 s held in $took ms, ${share.bytes shr 20} MB")
@@ -370,6 +373,7 @@ internal class FileInMemory(
 
     private fun fail(error: Throwable) {
         if (over) return
+        Measure.say("memory FAILED ${error.javaClass.simpleName}")
         over = true
         stop()
         release()
@@ -425,6 +429,7 @@ internal class FileInMemory(
     /** The player goes on with this file, from where the title is. On the main thread. */
     fun take() {
         taken = true
+        Measure.say("memory swap at=${playback.positionMs} begins=${(held?.from ?: 0) / 1000} holds=${(held?.to ?: 0) / 1000 - playback.positionMs} kept=${kept != null} bytes=${bytes shr 20} pool=${file.control.allocator.totalBytesAllocated shr 20} ${Measure.memory()}")
         if (kept == null) {
             view.setKeepContentOnPlayerReset(true)
             playback.turnTo(player, playback.choiceBeside(player, tracks, audioHint))

@@ -454,6 +454,7 @@ internal class PlacedCues(private val output: TextOutput, private val live: () -
         val current = playback()
         val cues = last.cues.ifEmpty { if (current?.sample == true) listOf(SAMPLE) else emptyList() }
         placed = current?.dress(cues) ?: cues
+        if (live() && last.cues.isNotEmpty()) Measure.say("cue at=${last.presentationTimeUs / 1000} n=${last.cues.size}")
         if (live()) current?.captioned?.invoke(placed)
         output.onCues(CueGroup(placed, last.presentationTimeUs))
     }
@@ -542,6 +543,7 @@ internal fun PlayerView.createTitlePlayer(playback: TitlePlayback?, url: String,
         }) }
         .setAudioAttributes(AudioAttributes.DEFAULT, true)
         .build()
+    Measure.probe(media)
     this.player = media
     backstage.told {
         playback?.volume?.attach(media)
