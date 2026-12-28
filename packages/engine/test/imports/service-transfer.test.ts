@@ -7,6 +7,7 @@ import { recordingsCopy } from '../sources/support.ts'
 import { afterEach, expect, test, vi } from 'vite-plus/test'
 import {
   SourceFailure,
+  episodeHistory,
   forgetService,
   history,
   personSeen,
@@ -1141,7 +1142,7 @@ test.each([
       write: (...args) => {
         const lands = lost.shift()
         if (lands === undefined) return trakt.write(...args)
-        return (lands ? trakt.write(...args) : Effect.void).pipe(
+        return (lands ? Effect.asVoid(trakt.write(...args)) : Effect.void).pipe(
           Effect.andThen(
             Effect.fail(
               new SourceFailure({ reason: 'timeout', transient: true }),
@@ -1204,5 +1205,95 @@ test.each([
     expect(
       trakt.list(person).filter((item) => item.change === 'watched'),
     ).toContainEqual(expect.objectContaining({ title: episode(1).title }))
+  },
+)
+
+const LATER = '2027-01-02T21:00:00Z'
+
+test.each(
+  [false, true].flatMap((sinceCursor) =>
+    [false, true].flatMap((synced) =>
+      (['watched', 'watched long ago', 'rated', 'rated back'] as const).map(
+        (edit) => ({
+          sinceCursor,
+          synced,
+          edit,
+        }),
+      ),
+    ),
+  ),
+)(
+  'a refused send never hides a later $edit on the service (cursor $sinceCursor, second edit sent $synced)',
+  async ({ sinceCursor, synced, edit }) => {
+    const watching = edit.startsWith('watched')
+    const rated = (rating: number, when: string): ServiceChange => ({
+      change: 'rated',
+      title,
+      rating,
+      at: when,
+    })
+    const fake = new FakeService({ id: 'simkl', sinceCursor }).connect(
+      person,
+      watching ? [] : [rated(8, at)],
+    )
+    let refusing = false
+    const { vars } = useFixture()
+    const engine = makeEngine(vars, {
+      services: [
+        {
+          ...asLiveService(fake),
+          write: (...args) =>
+            refusing
+              ? Effect.fail(
+                  new SourceFailure({ reason: 'HTTP 503', transient: false }),
+                )
+              : fake.write(...args),
+        },
+      ],
+    })
+    // Two Notas of the same day in her diary have no order.
+    const nextDay = makeEngine({ ...vars, FILMES_HOJE: '2026-11-21' })
+    engines.push(engine, nextDay)
+    const sync = async () =>
+      expect(
+        (await engine.run(syncServices({ person, asked: true }))).exitCode,
+      ).toBe(0)
+    const rate = (on: Engine, rating: number) =>
+      on.run(personRate({ person, ratings: [{ film: 'tt9050701', rating }] }))
+    const episodes = ['tt9050711']
+    await sync()
+    await sync()
+    refusing = true
+    await (watching
+      ? engine.run(
+          markEpisodes({
+            person,
+            show: 'tt9050701',
+            episodes,
+            date: '2026-11-19',
+          }),
+        )
+      : rate(engine, 9))
+    await sync()
+    await (watching
+      ? engine.run(unmarkEpisodes({ person, episodes }))
+      : rate(nextDay, 6))
+    // A viewing day alone cannot order it against a removal of the same run.
+    if (synced || edit === 'watched long ago') await sync()
+    refusing = false
+    const hers = watching
+      ? { ...episode(1), at: edit === 'watched' ? LATER : at }
+      : rated(edit === 'rated' ? 9 : 8, LATER)
+    fake.does(person, hers)
+    for (let run = 0; run < 3; run++) await sync()
+    expect(
+      fake.list(person).filter(({ change }) => change === hers.change),
+    ).toEqual([hers])
+    const episodesSeen = (await engine.run(episodeHistory(person))).output
+    expect(JSON.stringify(episodesSeen).includes('tt9050711')).toBe(watching)
+    expect(
+      (await engine.run(personRatingsOf({ person, films: ['tt9050701'] })))
+        .output,
+    ).toEqual(watching ? {} : { tt9050701: edit === 'rated' ? 9 : 8 })
   },
 )

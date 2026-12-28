@@ -7,6 +7,10 @@ import type {
   ServiceTitle,
 } from '../sources/connected-service.ts'
 import { SERVICE_IDS, type ServiceId } from '../sources/service-ids.ts'
+import { traktTimestamp } from '../sources/Source.ts'
+
+/** How long a sync may take before another may start. */
+export const LEASE_MS = 6 * 60_000
 
 // The Finder and each account have their own observation. A successful write
 // predicts the next observation, so an echo with a different date is harmless.
@@ -53,11 +57,23 @@ const Row = Schema.Struct({
   /** The last read before a send. A delta can leave that stale image in place. */
   awaiting: Schema.optionalKey(Schema.Record(Schema.String, Pending)),
   /** Kept before each send, until the service answers or a read settles it.
-   * A write may land, even late, when nobody answered. A retry adds to it. */
+   * A write may land, even late, when nobody answered or part of it was
+   * refused. A retry adds to it. */
   sent: Schema.optionalKey(
     Schema.Record(
       Schema.String,
-      Schema.Struct({ values: Schema.Array(Value), ...Place }),
+      Schema.Struct({
+        tries: Schema.Array(
+          Schema.Struct({
+            value: Value,
+            /** The date that went with it. */
+            at: Schema.NullOr(Schema.String),
+            /** When it went out. */
+            time: Schema.Finite,
+          }),
+        ),
+        ...Place,
+      }),
     ),
   ),
   observed: Schema.Record(Schema.String, Value),
@@ -103,7 +119,8 @@ const placeOf = (title: ServiceTitle, ids: ServiceTitle['ids']) => ({
 export const sending = (
   row: Agreement,
   service: ServiceId,
-  value: Agreement['value'],
+  { value, at }: Pick<Observation, 'value' | 'at'>,
+  time: number,
   title: ServiceTitle,
   ids: ServiceTitle['ids'],
 ): Agreement => ({
@@ -111,11 +128,37 @@ export const sending = (
   sent: {
     ...row.sent,
     [service]: {
-      values: [...new Set([...(row.sent?.[service]?.values ?? []), value])],
+      tries: [
+        ...(row.sent?.[service]?.tries ?? []).filter(
+          (one) => one.value !== value || one.at !== at,
+        ),
+        { value, at, time },
+      ],
       ...placeOf(title, ids),
     },
   },
 })
+
+const second = (at: string) =>
+  Math.floor(Date.parse(at.includes('T') ? at : traktTimestamp(at)) / 1000)
+
+/** Whether what the service says now is a write of ours that nobody
+ * answered. Her own edit there may have the same value, and its date tells:
+ * a watch has the day of the viewing, a Nota the moment she gave it. */
+export const isOurs = (
+  row: Agreement | undefined,
+  service: ServiceId,
+  { value, at }: Pick<Observation, 'value' | 'at'>,
+) =>
+  row?.sent?.[service]?.tries.some((one) => {
+    if (one.value !== value) return false
+    if (value === null || at === null) return true
+    if (one.at !== null && second(one.at) === second(at)) return true
+    if (one.at !== null && row.field === 'watched') return false
+    // Some services date what arrives without a date, or a state, themselves.
+    const late = one.at === null || row.field === 'state' ? LEASE_MS : 0
+    return Date.parse(at) <= one.time + late
+  }) ?? false
 
 export function settled(row: Agreement, service: ServiceId): Agreement {
   if (!row.sent?.[service]) return row
@@ -204,7 +247,7 @@ export function compare(
       })
   for (const [place, change] of snapshot) {
     const saved = ledger.get(place)
-    const attempt = saved?.sent?.[origin]
+    const attempt = origin === 'finder' ? undefined : saved?.sent?.[origin]
     // Whatever a read says of the title settles the attempt.
     const old = saved && origin !== 'finder' ? settled(saved, origin) : saved
     const pending = old?.awaiting?.[origin]
@@ -218,16 +261,31 @@ export function compare(
       continue
     const awaiting = { ...old?.awaiting }
     delete awaiting[origin]
+    let again = false
     if (saved && old && attempt) {
+      const last = Math.max(...attempt.tries.map(({ time }) => time))
       const same = change.value === (old.observed[origin] ?? null)
-      if (same) {
-        // Without news of the title the attempt stays, and is sent again.
-        ledger.set(place, { ...(covered?.(saved) ? old : saved), awaiting })
+      // She may rate it again as it was before a write that did land.
+      again =
+        same &&
+        change.field === 'rated' &&
+        change.at !== null &&
+        change.at.length > 10 &&
+        Date.parse(change.at) > Math.max(last, old.instant)
+      if (same && !again) {
+        // Without news of the title the attempt stays, and is sent again. A
+        // read after its last chance to land would have told of it.
+        const over = covered?.(saved) || now >= last + LEASE_MS
+        const observed = { ...old.observed, [origin]: change.value }
+        ledger.set(
+          place,
+          over ? { ...old, awaiting, observed } : { ...saved, awaiting },
+        )
         continue
       }
       // Our own write, whose answer was lost. It is no edit of hers, so the
       // Finder's newer value stays and goes out again.
-      if (attempt.values.includes(change.value)) {
+      if (!same && origin !== 'finder' && isOurs(saved, origin, change)) {
         ledger.set(place, {
           ...old,
           awaiting,
@@ -236,7 +294,7 @@ export function compare(
         continue
       }
     }
-    if (old?.observed[origin] === change.value) {
+    if (old?.observed[origin] === change.value && !again) {
       if (pending !== undefined) ledger.set(place, { ...old, awaiting })
       continue
     }
@@ -246,18 +304,20 @@ export function compare(
       origin === 'simkl' &&
       change.field === 'state' &&
       old?.observed[origin] != null
-    // An account that confirmed the removal and now reports a watch
+    // An account that had no watch, or confirmed the removal, and now reports one
     // recorded a new edit, even when the viewing itself was years ago.
     const restored =
       change.field === 'watched' &&
       change.value === 'watched' &&
-      old?.observed[origin] === null &&
+      (old?.observed[origin] === null ||
+        (attempt !== undefined && old?.observed[origin] === undefined)) &&
       pending === undefined
     // A viewing day doesn't date the edit. A day-only rating is at least
     // as new as the agreement it changed. For edits seen under the write
     // lock we also know they happened during this read.
     let instant = Number.isFinite(recorded) ? recorded : 0
-    if (change.value === null || changedList || restored) instant = now
+    if (restored) instant = Math.max(instant, now)
+    else if (change.value === null || changedList) instant = now
     else if (origin === 'finder' && (old || duringRead)) {
       if (!Number.isFinite(recorded) || change.field === 'watched')
         instant = now

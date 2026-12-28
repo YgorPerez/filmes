@@ -46,7 +46,13 @@ import {
 import type { Tmdb } from '../sources/Tmdb.ts'
 import { numOrNull, text } from '../sqlite/row.ts'
 import { type Connection, Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
-import { agreements, forgetAgreement, keep } from './service-agreement.ts'
+import {
+  agreements,
+  forgetAgreement,
+  isOurs,
+  keep,
+  LEASE_MS,
+} from './service-agreement.ts'
 import { reloadPersonSimkl } from './backups.ts'
 import {
   byTitle,
@@ -82,8 +88,6 @@ import { reloadPersonTrakt, requireImportTables } from './trakt.ts'
 
 /** Not sooner than this after the last one, unless she asks. */
 export const SYNC_EVERY_MS = 15 * 60_000
-/** How long one may take before another may start. */
-export const LEASE_MS = 6 * 60_000
 
 // From changes to titles
 
@@ -334,6 +338,11 @@ const labelled = Effect.fnUntraced(function* (
   })
 })
 
+const scoreOf = (watch: ListedWatch | undefined) => ({
+  value: watch?.rating ?? null,
+  at: watch?.ratedAt ?? null,
+})
+
 // Correct the two fields independently: a service rating on a Finder watch
 // still belongs to the service, and a later Finder rating survives its removal.
 const reconcileEpisodes = Effect.fnUntraced(function* (
@@ -386,7 +395,7 @@ const reconcileEpisodes = Effect.fnUntraced(function* (
     const echo =
       (score?.awaiting?.[service] !== undefined &&
         score.observed[service] === (watch?.rating ?? null)) ||
-      score?.sent?.[service]?.values.includes(watch?.rating ?? null)
+      isOurs(score, service, scoreOf(watch))
     let saved = line
     if (!echo) {
       // The last account observation, not the undo record, tells us
@@ -488,8 +497,7 @@ const reconcileEpisodes = Effect.fnUntraced(function* (
       const place = 'rated ' + db.releases().shownEpisode(key)
       const row = ledger.get(place)
       // The next combined run settles a write whose answer was lost.
-      if (!row || row.sent?.[service]?.values.includes(watch?.rating ?? null))
-        continue
+      if (!row || isOurs(row, service, scoreOf(watch))) continue
       const awaiting = { ...row.awaiting }
       const observed = { ...row.observed }
       if (awaiting[service] !== undefined) delete awaiting[service]

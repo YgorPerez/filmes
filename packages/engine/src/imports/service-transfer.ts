@@ -40,6 +40,7 @@ import {
   compare,
   keep,
   key,
+  LEASE_MS,
   sending,
   settled,
   type Ledger,
@@ -61,7 +62,6 @@ import {
   type SourceFailure,
 } from '../sources/Source.ts'
 import {
-  LEASE_MS,
   SYNC_EVERY_MS,
   syncDelay,
   promised,
@@ -881,6 +881,7 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
     // The answer can be lost after the service took the write. Keep what goes
     // out first, or a later read would take our own change for hers.
     if (changes.size) {
+      const time = yield* Clock.currentTimeMillis
       const held = yield* saveResult(
         slug,
         account,
@@ -897,7 +898,8 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
                   sending(
                     current,
                     id,
-                    row.value,
+                    row,
+                    time,
                     change.title,
                     idsOf(change.title),
                   ),
