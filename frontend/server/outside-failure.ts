@@ -2,6 +2,7 @@
 // service, what was asked of it and how it failed, and nothing else. An
 // error's own text may carry a key, a link or a name, so it is never read.
 import { DebridFailure, debridKind } from './debrid-client'
+import { LinkFailure } from './public-fetch'
 
 /** A service answered with a status that is not a success, with a body
  * nothing can be read from, with nothing of what was asked, or refusing the
@@ -22,6 +23,7 @@ const status = (code: number) => `status ${code}`
 
 function kindOf(error: unknown) {
   if (error instanceof DebridFailure) return debridKind(error)
+  if (error instanceof LinkFailure) return error.kind
   if (error instanceof AnswerError)
     return typeof error.said === 'number' ? status(error.said) : error.said
   if (error instanceof SyntaxError) return 'malformed'
