@@ -989,6 +989,10 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
                     promise.resolve(householdLinkScreen(result, reactApplicationContext).toString())
                     return@execute
                 }
+                if (action == "administrar" && JSONObject(requireNotNull(body)).optString("action") == "servico-codigo") {
+                    promise.resolve(serviceCode(result, reactApplicationContext).toString())
+                    return@execute
+                }
                 if (action == "administrar" && result.optBoolean("signedOut")) forgetCasa()
                 when (action) {
                     "sessao-ler" -> {

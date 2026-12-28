@@ -31,7 +31,8 @@ import { Text } from './ui/text'
 const WORDS = APP.tv
 
 /** The code with its QR, which the native side draws. */
-type DrawnCode = TvServiceCode & { qr: string }
+/** `qr`: none when the device draws none for that address. */
+type DrawnCode = TvServiceCode & { qr?: string }
 
 /** What the TV asks of the server, all but the first by her approval. */
 export type TvSteps = {
@@ -442,13 +443,15 @@ function Code({
   }, [code])
   return (
     <View className="flex-row items-center gap-8">
-      <Image
-        source={{ uri: code.qr }}
-        accessible={false}
-        importantForAccessibility="yes"
-        accessibilityLabel={WORDS.codeQr(name)}
-        style={{ width: 240, height: 240 }}
-      />
+      {code.qr && (
+        <Image
+          source={{ uri: code.qr }}
+          accessible={false}
+          importantForAccessibility="yes"
+          accessibilityLabel={WORDS.codeQr(name)}
+          style={{ width: 240, height: 240 }}
+        />
+      )}
       <View className="flex-1 gap-4">
         <Text className="text-body-l text-fg-2">
           {WORDS.code(name, code.page.replace('https://', ''))}
