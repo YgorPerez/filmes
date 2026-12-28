@@ -811,7 +811,8 @@ function FileWay({ view: { service, way, sends } }: { view: ServiceView }) {
           onClick={() => router.history.push(step)}
         >
           {COPY.file.link}
-          <RowArrow />
+          {/* Its grey is lost on the velvet. */}
+          {!sends?.needsFile && <RowArrow />}
         </a>
         <AppLink href={step} className={buttonClass({ variant: 'quiet' })}>
           {COPY.file.have}
