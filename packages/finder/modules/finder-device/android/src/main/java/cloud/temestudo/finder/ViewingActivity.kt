@@ -306,6 +306,8 @@ open class ViewingActivity : Activity() {
         private set
     internal fun diagnostics() = trace.read()
     private var operation = "start"
+    /** The next request to the resolver is sent once: one that nobody answers is asked again by the wait it is part of. */
+    private var once = false
     @Volatile private var resolution = 0
     private var generation = 0
     private val ready = ReadyPlayer()
@@ -4127,7 +4129,11 @@ open class ViewingActivity : Activity() {
             pressed = null
             return prepare(it, body, ::current, ::accept)
         }
-        ask = { requestSource(body.apply { put("pressed", pressed) }) { response ->
+        ask = { requestSource(body.apply {
+            put("pressed", pressed)
+            looks.asks()
+            once = looks.waiting
+        }) { response ->
             if (!current()) return@requestSource
             if (response?.opt("local") === localSource) {
                 val file = availableCopy(body)
@@ -5274,6 +5280,8 @@ open class ViewingActivity : Activity() {
         val journey = trace
         val initial = operation
         operation = "selection"
+        val single = once
+        once = false
         val restore = checkpoint == null && !unsaved && coming == null
         val progress = if (handoff == null) body else JSONObject(body.toString())
             .put("attendees", session.getJSONArray("attendees"))
@@ -5312,7 +5320,7 @@ open class ViewingActivity : Activity() {
                 }
                 data
             }
-            val source = if (!revoked && !ended && request == resolution &&
+            val source = if (!single && !revoked && !ended && request == resolution &&
                 !body.optBoolean("manual") && first.optString("error") in setOf("network_error", "network_timeout", "gateway_error")) attempt("retry") else first
             if (ended || request != resolution) return@execute
             val found = local || source.has("url") || source.has("torrent")

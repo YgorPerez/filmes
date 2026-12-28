@@ -5978,6 +5978,7 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
     while (true) {
       recovery.signal.throwIfAborted()
       if (!looks.waiting()) recovery.progress()
+      looks.asks()
       try {
         const source = await candidate(from, quality, recovery)
         press.covers = undefined
@@ -7197,6 +7198,13 @@ export function usePlayer(
           !video?.ended &&
           checkpoint.keeps()
         )
+      },
+      /** About where the film is, in ms, with nothing stopped or saved. */
+      at: () => {
+        const video = current.current
+        return isOpen(video) && video
+          ? Math.round(video.currentTime * 1000)
+          : undefined
       },
       hold: async () => {
         const video = current.current

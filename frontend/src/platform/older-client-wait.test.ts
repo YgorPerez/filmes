@@ -250,7 +250,7 @@ test.each(CLIENTS)(
 test.each(CLIENTS.slice(0, 2))(
   '%s waits for an hour that moves',
   async (_, play) => {
-    const steps = Array.from({ length: 360 }, (_, i) => (i % 100) + 0.5)
+    const steps = Array.from({ length: 360 }, (_, i) => i / 4 + 0.5)
     const { send, ms } = await casa(useFixture(), [...steps, 'ready'])
     expect(await play(send)).toMatchObject({ url: PT })
     expect(ms()).toBeGreaterThan(59 * 60_000)
@@ -287,7 +287,7 @@ test.each(CLIENTS)(
       looks++ ? refusedBy(503, 'DATABASE_ERROR')() : undefined,
     )
     expect(await play(send)).toMatchObject({ error: 'preparing' })
-    expect(ms()).toBeLessThanOrEqual(LIMITS.unknownMs + 30_000)
+    expect(ms()).toBeLessThanOrEqual(LIMITS.withoutNewsMs + 30_000)
     // "Tentar novamente" asks again, for the same download.
     box.hooks.clear()
     steps.push('ready')
