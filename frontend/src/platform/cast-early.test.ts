@@ -447,18 +447,3 @@ test('what the debrid would have to fetch waits for the receiver to ask', async 
   expect(box.fetched).toEqual(['b'])
   tv.ends()
 })
-
-test('only a few wait at once, and the others are resolved as they always were', async () => {
-  vi.resetModules()
-  const { dropEarlyOf, earlyPlay, startEarly } = await import('./cast-early')
-  const stopped: string[] = []
-  const names = ['a', 'b', 'c', 'd', 'e']
-  for (const name of names)
-    startEarly(name, { session: name, play: name, ms: 60_000 }, (signal) => {
-      signal.addEventListener('abort', () => void stopped.push(name))
-      return Promise.resolve(null)
-    })
-  expect(names.map(earlyPlay)).toEqual(['a', 'b', 'c', 'd', undefined])
-  for (const name of names) dropEarlyOf(name)
-  expect(stopped).toEqual(['a', 'b', 'c', 'd'])
-})

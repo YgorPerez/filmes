@@ -408,7 +408,7 @@ const held = (token: string) =>
 type Site = {
   casas: CastCasas
   /** Answers what a signed-in browser asks to play, as `owner`. */
-  play: (body: Body, owner: Owner) => Promise<Response>
+  play: (body: Body, owner: Owner, signal?: AbortSignal) => Promise<Response>
 }
 
 /** What the player asks with a grant that stands. */
@@ -430,8 +430,8 @@ async function played(
       : refused('forbidden')
   if (!covers(grant, asked)) return refused('forbidden')
   if (action === 'resolver')
-    return (
-      (await takeEarly(grant.code, asked, asking)) ?? (await play(asked, owner))
+    return takeEarly(grant.code, asked, asking, (signal) =>
+      play(asked, owner, signal),
     )
   if (action !== 'posicao') return play(asked, owner)
   // A signed-in browser says `person` alone.

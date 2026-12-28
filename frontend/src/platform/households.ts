@@ -5805,14 +5805,15 @@ const castCasas: CastCasas = async (household, person) => {
 
 const castPlay =
   (request: Request, action: string) =>
-  (body: Record<string, unknown>, owner: Owner) =>
+  (body: Record<string, unknown>, owner: Owner, signal = request.signal) =>
     personalPlayback(
       appEngine(),
       action,
       body,
       owner,
       pairing.handoffs,
-      request,
+      // Its body was read, which a copy of the request itself would not allow.
+      new Request(request.url, { headers: request.headers, signal }),
     )
 
 /** Whether a page of this site posted it, and no device. */
