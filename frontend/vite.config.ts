@@ -100,8 +100,8 @@ export const startInstance = { getOptions: () => ({ serverFns: { fetch: readFetc
     ],
   }),
   viteReact(),
-  // The statistics charts, lists and year review render a snapshot, and the pages of
-  // text (the legal ones, in a file every page loads, the libraries' notices
+  // Statistics, year reviews and taste sections mostly show snapshots.
+  // The text pages (the legal ones, in a file every page loads, the libraries' notices
   // and the guide of the TVs) never draw again. Their generated memo caches
   // cost more client code than the few interactive controls warrant.
   // Title reasons are a static list too. The browser opens the native details.
@@ -110,7 +110,7 @@ export const startInstance = { getOptions: () => ({ serverFns: { fetch: readFetc
     presets: [reactCompilerPreset()],
     exclude: [
       /[/\\]node_modules[/\\]/,
-      /[/\\]ui[/\\](?:stats(?:-(?:compare|group|years|rows|opening|parts|lists|review))?|legal-page|privacy-policy|terms|third-party-notices|tv-guide-page|title-reasons|year-in-review-card|stale-sessions|operations(?:-(?:playback|speed))?|failure-report-screen|report-facts)\.tsx$/,
+      /[/\\]ui[/\\](?:stats(?:-(?:compare|group|years|rows|parts|review))?|taste-sections|legal-page|privacy-policy|terms|third-party-notices|tv-guide-page|title-reasons|year-in-review-card|stale-sessions|operations(?:-(?:playback|speed))?|failure-report-screen|report-facts)\.tsx$/,
     ],
   }),
 ]
