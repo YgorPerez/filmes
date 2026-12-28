@@ -19,6 +19,7 @@ import {
 import {
   conversionAttempt,
   converterWorked,
+  converterRests,
   type Conversion,
 } from '@filmes/finder/converted-file'
 import type { EmbeddedFile, Lost } from './embedded-file'
@@ -308,12 +309,13 @@ const relay = motor + 'proxy/stream?d=' + encodeURIComponent(LINK)
 function localReader(
   read: (init?: RequestInit) => Response | Promise<Response> = originalClip(),
   ready = true,
+  original: (init?: RequestInit) => Response | Promise<Response> = cors,
 ) {
   localStorage.setItem('finder-motor', '1')
   onTestFinished(() => localStorage.removeItem('finder-motor'))
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     asked.push(url)
-    if (url === LINK) return cors()
+    if (url === LINK) return original(init)
     if (url === motor + 'filmes')
       return Response.json({ service: 'filmes-motor', ready })
     if (url === relay) return read(init)
@@ -544,7 +546,7 @@ test('a converter that gives no film leaves the same track to the Finder, and sh
   expect(moved).toHaveBeenCalledExactlyOnceWith({
     reader: 'converter',
     reason: 'converter',
-    said: { answer: 'refused', status: 503, stage: 'first_byte' },
+    said: { answer: 'unreachable', status: 503, stage: 'first_byte' },
   })
   expect(file!.tracks.map(({ id, language }) => [id, language])).toEqual([
     [1, 'eng'],
@@ -564,7 +566,7 @@ test('with the Finder refusing too, the failure is the converter’s', async () 
   await startsGerman(file!, lost)
   await soon(() => expect(lost).toHaveBeenCalled())
   expect(lost).toHaveBeenCalledExactlyOnceWith('converter', {
-    answer: 'refused',
+    answer: 'unreachable',
     stage: 'first_byte',
     status: 503,
   })
@@ -747,7 +749,7 @@ test('the steps of a play say that the converter failed and the Finder read the 
       step: 'conversion',
       reason: 'failed/first_byte',
       format: 'server',
-      origin: 'converter/refused',
+      origin: 'converter/unreachable',
       status: 503,
     },
     { step: 'link', reason: 'read', format: 'proxy' },
@@ -1069,4 +1071,209 @@ test('an earlier piece with only a header keeps the original deadline and a stop
     expect(lost).toHaveBeenCalledTimes(cancel ? 0 : 1)
     file.dispose()
   }
+})
+
+test('a timed out original closes before conversion and leaves the authorized Motor available', async () => {
+  mediaSource()
+  const deadline = new AbortController()
+  vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(deadline.signal)
+  const reading = Promise.withResolvers<AbortSignal>()
+  localReader(originalClip(), true, (init) => {
+    const signal = init!.signal!
+    reading.resolve(signal)
+    return new Promise<Response>((_, reject) => {
+      signal.addEventListener('abort', () => {
+        asked.push('closed')
+        reject(new DOMException('Aborted', 'AbortError'))
+      })
+    })
+  })
+  const file = (await listTracks(LINK, {
+    converted: converter(),
+    proxy: PROXY,
+  }))!
+  const playing = startsGerman(file)
+  const range = await reading.promise
+  deadline.abort()
+  const playback = await playing
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(range.aborted).toBe(true)
+  expect(file.reader).toBe('motor')
+  expect(asked.indexOf('closed')).toBeLessThan(
+    asked.findIndex((url) => url.includes('ger1')),
+  )
+  expect(asked.indexOf(relay)).toBeGreaterThan(
+    asked.findIndex((url) => url.includes('ger1')),
+  )
+  expect(asked).not.toContain(own)
+  playback.stop()
+  file.dispose()
+})
+
+test('two unavailable downloads leave other files and a fresh attempt eligible', async () => {
+  mediaSource()
+  linkHosts()
+  const first = converter()
+  for (const converted of [first, converter()]) {
+    const file = (await openTracks(LINK, { converted }))!
+    const lost = vi.fn<Lost>()
+    await startsGerman(file, lost)
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(lost).toHaveBeenCalledOnce()
+    file.dispose()
+  }
+  expect(converterRests('healthy')).toBe(false)
+  expect(converterRests(first.download)).toBe(false)
+})
+
+test('a 451 during language recovery stops polling and forbids another track or second', async () => {
+  mediaSource()
+  const source = converter()
+  const about = (await source.ask())!
+  about.audio[0].codec = 'aac'
+  const failures = conversionAttempt()()
+  const converted = { ...source, failures, ask: async () => about }
+  const steps: object[] = []
+  let probes = 0
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (url === LINK) return cors()
+    return new Response(null, { status: ++probes === 1 ? 503 : 451 })
+  })
+  const video = document.createElement('video')
+  Object.defineProperty(video, 'readyState', {
+    value: HTMLMediaElement.HAVE_NOTHING,
+  })
+  vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
+  startFile(
+    video,
+    LINK,
+    () => ({
+      time: 0,
+      languages: ['de'],
+      another: async () => 'another',
+      note: (step) => void steps.push(step),
+    }),
+    { converted },
+  )
+  await soon(() => expect(video.getAttribute('src')).toBe(LINK))
+  await vi.advanceTimersByTimeAsync(100_000)
+  expect(probes).toBe(2)
+  expect(
+    steps.filter((step) => 'status' in step && step.status === 451),
+  ).toEqual([
+    {
+      step: 'conversion',
+      reason: 'probe/first_byte',
+      format: 'server',
+      origin: 'converter/refused',
+      status: 451,
+    },
+  ])
+  await expect(openTracks(LINK, { converted })).rejects.toMatchObject({
+    converter: { status: 451 },
+  })
+})
+
+test('a network cut followed by film leaves one sanitized step', async () => {
+  mediaSource()
+  let asks = 0
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (url === LINK) return cors()
+    if (++asks === 1) throw new TypeError('private link')
+    return new Response(
+      new Uint8Array([...mp4Box('moov'), ...mp4Box('moof'), ...mp4Box('mdat')]),
+    )
+  })
+  const source = converter()
+  const about = (await source.ask())!
+  const steps: object[] = []
+  startFile(
+    document.createElement('video'),
+    LINK,
+    () => ({
+      time: 0,
+      languages: ['de'],
+      note: (step) => void steps.push(step),
+    }),
+    { converted: { ...source, ask: async () => ({ ...about, duration: 20 }) } },
+  )
+  await soon(() => expect(asks).toBe(2))
+  expect(
+    steps.filter(
+      (step) => 'origin' in step && String(step.origin).startsWith('converter'),
+    ),
+  ).toEqual([
+    {
+      step: 'conversion',
+      reason: 'retry/first_byte',
+      format: 'server',
+      origin: 'converter/unreachable',
+    },
+  ])
+})
+
+test.each([
+  ['network', 'unreachable', 'first_byte'],
+  ['timeout', 'silent', 'first_byte'],
+  ['malformed', 'decode', 'fragment'],
+  ['oversized', 'decode', 'fragment'],
+  ['cancel', undefined, undefined],
+] as const)(
+  'recovery probe (%s) reports only the failure category and stage',
+  async (kind, answer, stage) => {
+    mediaSource()
+    const deadline = new AbortController()
+    vi.spyOn(AbortSignal, 'timeout').mockReturnValue(deadline.signal)
+    const trouble = vi.fn<NonNullable<Conversion['trouble']>>()
+    const file = (await openTracks(LINK, {
+      converted: { ...converter(), trouble },
+    }))!
+    hangingFetch()
+    if (kind === 'network')
+      vi.stubGlobal('fetch', async () => {
+        throw new TypeError('private link')
+      })
+    if (kind === 'malformed')
+      vi.stubGlobal('fetch', async () => new Response(new Uint8Array(8)))
+    if (kind === 'oversized') {
+      const moof = mp4Box('moof', 8)
+      new DataView(moof.buffer).setUint32(8, 100)
+      vi.stubGlobal(
+        'fetch',
+        async () =>
+          new Response(
+            new Uint8Array([...mp4Box('moov'), ...moof, ...mp4Box('mdat')]),
+          ),
+      )
+    }
+    const probe = file.gives!(2, 0)
+    if (kind === 'timeout') deadline.abort()
+    if (kind === 'cancel') file.dispose()
+    expect(await probe).toBe(false)
+    expect(trouble.mock.calls).toEqual(
+      kind === 'cancel' ? [] : [['probe', { answer, stage }]],
+    )
+    file.dispose()
+  },
+)
+
+test('subtitle sync does not reopen a download denied by a converter probe', async () => {
+  mediaSource()
+  const { readSpeech } = await import('./speech-reading')
+  const converted = { ...converter(), failures: conversionAttempt()() }
+  vi.stubGlobal('fetch', async () => new Response(null, { status: 451 }))
+  const file = (await openTracks(LINK, { converted }))!
+  expect(await file.gives!(2, 0)).toBe('refused')
+  expect(
+    await readSpeech({
+      url: LINK,
+      converted,
+      audio: { id: 1 },
+      from: 10,
+      seconds: 20,
+      signal: new AbortController().signal,
+    }),
+  ).toEqual({ unreadable: true })
+  expect(asked).toEqual(['converter'])
+  file.dispose()
 })

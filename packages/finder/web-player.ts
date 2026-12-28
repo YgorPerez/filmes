@@ -90,6 +90,7 @@ import {
 } from './playback-recovery'
 import {
   conversionAttempt,
+  type ConversionProbe,
   type ConversionFailures,
   convertedQuality,
   converterRests,
@@ -2287,7 +2288,7 @@ function useSource(
    * unreadable after a converter failure (#4050). */
   const proxyUnread = useRef(new Set<string>())
   /** Asks the converter again for the last film it did not give (#3391). */
-  const givesAgain = useRef<() => Promise<boolean>>(undefined)
+  const givesAgain = useRef<ConversionProbe>(undefined)
   /** She chose the file that plays, not only its language. */
   const onlyThis = useRef(false)
   /** What was prepared beside the source on the screen and would not play in
@@ -4605,7 +4606,7 @@ function useSource(
     askedFirst: asking.asked,
     another,
     /** How to ask the converter again for what it did not give (#3391). */
-    converterFailed: (gives: () => Promise<boolean>) => {
+    converterFailed: (gives: ConversionProbe) => {
       givesAgain.current = gives
     },
     /** Records that the server video proxy refused or could not read `file` (#4050). */
@@ -5137,6 +5138,16 @@ function conversion(
   return {
     download,
     failures,
+    trouble: (reason, { answer, stage, status }) => {
+      if (!signal.aborted)
+        note({
+          step: 'conversion',
+          format: 'server',
+          reason: reason + '/' + stage,
+          origin: 'converter/' + answer,
+          status,
+        })
+    },
     oneLanguage: audio?.length === 1,
     about,
     ask: async () => {
@@ -6320,7 +6331,7 @@ export function usePlayer(
         },
         besideOver: () => waits.current.besideOver(file),
         another: (own?: string) => waits.current.another(file, own, languages),
-        unconverted: (gives: () => Promise<boolean>) =>
+        unconverted: (gives: ConversionProbe) =>
           waits.current.converterFailed(gives),
         note: (step: Omit<FailureStep, 'ago'>) => {
           if (
