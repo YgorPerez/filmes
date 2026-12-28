@@ -174,6 +174,15 @@ it('after 2 s with no answer, the next source is prepared beside the first, whic
   expect(files()).toEqual([A, B])
 })
 
+it('skips a camera recording before resolving a challenger for a silent conversion', async () => {
+  Object.assign(files[1]!, { camera: true })
+  const { files: shown, waits } = await open()
+  await waits()
+  await pass(2000)
+  expect(resolved.map((r) => r.expectedFile)).toEqual([undefined, C])
+  expect(shown()).toEqual([A, C])
+})
+
 it('a profile with no quality limit prepares one too', async () => {
   const profile = { ...film.profile, maxResolution: 0 as const }
   const { files, waits } = await open({ ...film, profile })
@@ -303,6 +312,21 @@ it('a late file takes its turn after the ones already being prepared, none of th
   await pass()
   expect(shown()).toEqual([A, C])
   expect(resolved.map((r) => r.expectedFile)).toEqual([undefined, B, C])
+})
+
+it('a late self-sufficient copy joins behind the files already queued', async () => {
+  const { promise, resolve } = Promise.withResolvers<void>()
+  const alone = { ...file(4, 'd'), selfSufficient: true }
+  late = { file: alone, arrives: promise }
+  const { files: shown, waits, besideFails } = await open()
+  await waits()
+  await pass(2000)
+  files.push(late.file)
+  resolve()
+  await pass()
+  await besideFails()
+  await pass()
+  expect(shown()).toEqual([A, C])
 })
 
 it('the one beside is asked for with the quality she picked, as the list was (#3359)', async () => {

@@ -79,8 +79,15 @@ export type NoSource = {
 export type PickResult = Found | NoSource['error'] | undefined
 export type Sources = {
   trouble: Troubles
-  beside?: (first: Found, cancel: AbortController) => Promise<Found | undefined>
-  next: (cancel?: AbortController) => Promise<Found | NoSource>
+  beside?: (
+    first: Found,
+    cancel: AbortController,
+  ) => Promise<Found | null | undefined>
+  take?: (file: Found) => void
+  next: (
+    cancel?: AbortController,
+    speculative?: boolean,
+  ) => Promise<Found | NoSource>
   pick: (
     detail: SourceDetail,
     language: string | undefined,
@@ -88,7 +95,9 @@ export type Sources = {
   ) => Promise<PickResult>
 }
 /** `end`: no other of them is wanted, and why there is none. */
-export type Files = Sources & { end: () => Promise<NoSource> }
+export type Files = Sources & {
+  end: (cancel?: AbortController) => Promise<NoSource>
+}
 
 /** So that a TV that opens nothing says so, and spends no more of the
  * debrid's account. */
@@ -208,8 +217,10 @@ export function fileSources(
     )
   /** Her languages may have more files, and the others still have a turn if
    * she says so (#3940). */
-  async function end(): Promise<NoSource> {
-    const { asks } = only ? refusalOf(await resolve({ askOnly: true })) : {}
+  async function end(cancel?: AbortController): Promise<NoSource> {
+    const { asks } = only
+      ? refusalOf(await resolve({ askOnly: true }, cancel))
+      : {}
     return { error: 'no_source', tried, asks }
   }
   return {
@@ -224,12 +235,12 @@ export function fileSources(
       if (typeof said !== 'object') return said
       return fileOf(said, audio, only)
     },
-    async next(cancel) {
-      if (tried >= MOST) return end()
+    async next(cancel, speculative) {
+      if (tried >= MOST) return end(cancel)
       const answer = await resolve(undefined, cancel)
       if (cancel?.signal.aborted) return { error: 'cancelled', tried }
       if (answer?.status !== 200) {
-        if (cancel) trouble('source', requestFailure(answer))
+        if (speculative) trouble('source', requestFailure(answer))
         return { ...refusalOf(answer), tried }
       }
       const said = answer.body as Resolved
