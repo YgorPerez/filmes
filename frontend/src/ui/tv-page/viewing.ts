@@ -165,6 +165,10 @@ export class Viewing {
   private _accepted: OfferedLanguage | undefined
   private _found: Found | undefined
   private readonly _blocked = new RestrictedFiles()
+  /** The file she picked by hand. */
+  private _chosen: Found | undefined
+  /** The file that takes over from a silent one, already asked for. */
+  private _spare: Found | undefined
   // A cancelled pick must not complete over a new one on the same file.
   private _pending?: AbortController & { waiting?: boolean }
   private _pick: string | undefined
@@ -562,15 +566,22 @@ export class Viewing {
     this._accepted = view.asks.languages.find((each) => each.label === label)
     void this._open()
   }
+  private async _nextFile() {
+    const stop = new AbortController()
+    const cancel = () => stop.abort()
+    this._cancelOpening = cancel
+    const next = await this._files!.next(stop)
+    if (this._cancelOpening === cancel) this._cancelOpening = undefined
+    if (!stop.signal.aborted) return next
+  }
+
   /** The next file, waited for while the debrid prepares it; none when
    * something else is on by then. */
   private async _ready(tried: number, mine: number) {
     for (let asked = 0; ; asked++) {
-      const stop = new AbortController()
-      this._cancelOpening = () => stop.abort()
-      const next = await this._files!.next(stop)
-      this._cancelOpening = undefined
-      if (mine !== this._turn) return undefined
+      const next = this._spare ?? (await this._nextFile())
+      if (!next || mine !== this._turn) return
+      this._spare = undefined
       const waits = 'error' in next && next.error === 'preparing'
       if (!waits || asked >= PREPARING_TIMES) return next
       this._show({ at: 'loading', tried, preparing: true })
@@ -599,12 +610,29 @@ export class Viewing {
       // The other language may not have come, and the one before is back.
       if (this._spoken !== this._language()) this._subtitle()
       this._changed()
-    } else if (event !== 'ended') this._stopped(event.failed)
+    } else if (event !== 'ended') void this._stopped(event.failed)
     else if (this._view.at !== 'next') this._finish()
   }
   /** It played, and then the file failed: the next one goes on from there. */
   private _stopped(reason: string) {
     this._files!.trouble('file_stopped', { reason })
+    if (reason === 'media_silent') {
+      // Keep a manual choice or the last available picture (#4599).
+      if (this._chosen === this._found || this._pending || this._cancelOpening)
+        return
+      return this._replaceSilent(this._turn)
+    }
+    this._cancelOpening?.()
+    this._recover()
+  }
+  private async _replaceSilent(mine: number) {
+    const next = await this._nextFile()
+    if (!next || 'error' in next || mine !== this._turn) return
+    if (this._pending || this._view.at !== 'playing') return
+    this._spare = next
+    this._recover()
+  }
+  private _recover() {
     const { position } = this.now()
     this._proof.spoil()
     void this.save()
@@ -639,6 +667,8 @@ export class Viewing {
   }
   private async _goOn({ episode, season, number, code }: Episode) {
     this._stopCount()
+    this._cancelOpening?.()
+    this._spare = this._chosen = undefined
     const mine = ++this._turn
     this._player.pause()
     const saved = this.save()
@@ -760,7 +790,8 @@ export class Viewing {
       this._opening = { ...this.now() }
       this._turn++
     }
-    if (await this._replace(file, this._turn, quality)) return file
+    if (await this._replace(file, this._turn, quality))
+      return (this._chosen = file)
   }
 
   private async _resolvePick(
@@ -795,6 +826,7 @@ export class Viewing {
   ) {
     const first = choices[0]
     if (!first || this._pending || this._view.at !== 'playing') return
+    this._cancelOpening?.()
     const attempt = new AbortController()
     this._pending = attempt
     const failed = this._announceSwitch(first, quality, voice)
@@ -1031,6 +1063,7 @@ export class Viewing {
   }
   /** Pauses and says whether the place is kept. */
   leave() {
+    this._cancelOpening?.()
     this._stopCount()
     this._player.pause()
     return this.save()

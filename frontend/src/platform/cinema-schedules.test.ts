@@ -1,5 +1,5 @@
 import { seatCheckKey } from '../content/seat-checks'
-import { expect, test, vi } from 'vite-plus/test'
+import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import { site } from '../../test/profile-site'
 
@@ -7,7 +7,16 @@ vi.hoisted(() => {
   process.env['FILMES_ENGINE_TEST_STORE'] = 'sqlite'
 })
 
-function mockListings() {
+beforeEach(async () => {
+  const { scope } = await site(useFixture())
+  // Each isolated site reloads server-env and registers a new pool.
+  onTestFinished(() => {
+    process.off('exit', scope.closeAuthDatabases)
+    scope.closeAuthDatabases()
+  })
+})
+
+function mockListings(count = 1) {
   const showtime = {
     sessaoAtiva: true,
     id: '12',
@@ -41,13 +50,16 @@ function mockListings() {
         : 'https://example.org/'
     return new Response(`<div id="info-1"><img alt="Luna">
       <div id="horarios-1"><b>Sala 2</b> - LEG -
-        <a class='link-ingresso' href='${checkout}'>17:20</a>
+        ${Array.from(
+          { length: count },
+          (_, index) =>
+            `<a class='link-ingresso' href='${checkout.replace(/102$/, String(102 + index))}'>17:20</a>`,
+        ).join('')}
       </div></div>`)
   })
 }
 
 test('keeps complete days and never offers an unrelated checkout', async () => {
-  await site(useFixture())
   const { cinemaSchedules } = await import('./cinema-schedules')
   mockListings()
   const [mooca, guarulhos] = await cinemaSchedules()
@@ -68,7 +80,6 @@ test('keeps complete days and never offers an unrelated checkout', async () => {
 })
 
 test('keeps the showtime without a suggestion when the chart is incomplete', async () => {
-  await site(useFixture())
   mockListings()
   vi.stubGlobal('offlineCinemaListing', fetch)
   vi.stubEnv('FILMES_GRAVACOES', '../tests/fixture/gravacoes')
@@ -94,7 +105,6 @@ test('keeps the showtime without a suggestion when the chart is incomplete', asy
 })
 
 test('replay flags cannot supply seats for a public listing with the same id', async () => {
-  await site(useFixture())
   mockListings()
   const charts = JSON.stringify({
     'mooca:12': {
@@ -112,62 +122,337 @@ test('replay flags cannot supply seats for a public listing with the same id', a
       await import('./cinema-schedules')
     const [mooca] = await cinemaSchedules()
     expect.soft(mooca.showtimes[0].seatMap).toBeUndefined()
-    expect(await freshSeatMaps(['mooca:12'])).toEqual([null])
+    expect(await freshSeatMaps({ ids: ['mooca:12'], purchase: false })).toEqual(
+      [null],
+    )
   } finally {
     vi.unstubAllGlobals()
     vi.unstubAllEnvs()
   }
 })
 
-test('comparison and checkout reject a reused id after the listing changes', async () => {
-  await site(useFixture())
-  mockListings()
+const chart = {
+  checkedAt: '11:30',
+  screenWidth: 10,
+  screenCenter: 4,
+  rows: [[{ label: 'A1', status: 'available', dBox: false }]],
+}
+
+async function setupReader(count = 1) {
+  mockListings(count)
   vi.stubGlobal('offlineCinemaListing', fetch)
   vi.stubEnv('FILMES_GRAVACOES', '../tests/fixture/gravacoes')
-  const map = {
-    checkedAt: '11:30',
-    screenWidth: 10,
-    screenCenter: 4,
-    rows: [[{ label: 'A1', status: 'available', dBox: false }]],
-  }
-  const reader = vi.fn<() => Promise<typeof map>>(async () => map)
+  const reader = vi.fn<
+    (item: { id?: string }, signal: AbortSignal) => Promise<typeof chart>
+  >(async () => chart)
   vi.stubGlobal('offlineCinemark', reader)
-  try {
-    vi.resetModules()
-    const { cinemaSchedules, freshSeatMaps } =
-      await import('./cinema-schedules')
-    const [, schedule] = await cinemaSchedules()
-    const current = schedule.showtimes[0]
-    const stale = [
-      { title: 'Outro' },
-      { day: '2026-12-30' },
-      { time: '18:20' },
-      { room: 'Sala 3' },
-      { features: ['Dublado'] },
-    ].map((change) => seatCheckKey({ ...current, ...change }))
-    expect(
-      await freshSeatMaps([
-        stale[0],
-        seatCheckKey(current),
-        stale[1],
-        stale[2],
-      ]),
-    ).toEqual([null, map, null, null])
-    for (const key of stale) expect(await freshSeatMaps([key])).toEqual([null])
-    expect(reader).toHaveBeenCalledTimes(1)
+  vi.useFakeTimers({ toFake: ['Date'] })
+  const { cinemaSchedules, freshSeatMaps } = await import('./cinema-schedules')
+  const [, schedule] = await cinemaSchedules()
+  const ids = schedule.showtimes.map(seatCheckKey)
+  return {
+    maps: (keys: string[]) => freshSeatMaps({ ids: keys, purchase: false }),
+    buy: (key: string) => freshSeatMaps({ ids: [key], purchase: true }),
+    current: schedule.showtimes[0],
+    id: ids[0],
+    reader,
+    ids,
+    cinemaSchedules,
+  }
+}
 
-    for (const malformed of [
-      { incomplete: 'false' },
-      { unreadableNumbers: 1 },
-      { dBoxCheck: 'unknown' },
-      { rows: [] },
-    ]) {
-      reader.mockResolvedValueOnce({ ...map, ...malformed })
-      expect(await freshSeatMaps([seatCheckKey(current)])).toEqual([null])
+test('comparison and checkout reject a reused id after the listing changes', async () => {
+  const { maps, buy, id, reader, current } = await setupReader()
+  const stale = [
+    { title: 'Outro' },
+    { day: '2026-12-30' },
+    { time: '18:20' },
+    { room: 'Sala 3' },
+    { features: ['Dublado'] },
+  ].map((change) => seatCheckKey({ ...current, ...change }))
+  expect(await maps([stale[0], id, stale[1], stale[2]])).toMatchObject([
+    null,
+    chart,
+    null,
+    null,
+  ])
+  for (const key of stale) {
+    expect(await maps([key])).toEqual([null])
+    expect(await buy(key)).toEqual([null])
+  }
+  expect(reader).toHaveBeenCalledTimes(1)
+
+  for (const malformed of [
+    { incomplete: 'false' },
+    { unreadableNumbers: 1 },
+    { dBoxCheck: 'unknown' },
+    { rows: [] },
+  ]) {
+    reader.mockResolvedValueOnce({ ...chart, ...malformed })
+    expect(await buy(id)).toEqual([null])
+  }
+})
+
+test('comparisons share a verified map without extending its lifetime', async () => {
+  const { maps, id, reader, ids, cinemaSchedules } = await setupReader(2)
+  const together = await Promise.all([maps([ids[1]]), maps([ids[1]])])
+  expect(together).toMatchObject([[chart], [chart]])
+  expect(reader).toHaveBeenCalledTimes(1)
+  await maps([id])
+  vi.advanceTimersByTime(12_000)
+  expect(await maps([id])).toMatchObject([
+    { checkedAt: '11:30', remainingMs: 18_000 },
+  ])
+  expect(reader).toHaveBeenCalledTimes(2)
+  vi.advanceTimersByTime(18_000)
+  await maps([id])
+  expect(reader).toHaveBeenCalledTimes(3)
+  expect((await cinemaSchedules())[1].showtimes[0].seatMap).toBeUndefined()
+})
+
+test('the third comparison shortens reuse from the original read, including shared calls', async () => {
+  const { maps, id, reader } = await setupReader()
+  await Promise.all([maps([id]), maps([id])])
+  vi.advanceTimersByTime(9_000)
+  expect(await maps([id])).toMatchObject([
+    { checkedAt: '11:30', remainingMs: 1000 },
+  ])
+  expect(reader).toHaveBeenCalledTimes(1)
+  vi.advanceTimersByTime(1000)
+  expect(await maps([id])).toMatchObject([{ remainingMs: 10_000 }])
+  expect(reader).toHaveBeenCalledTimes(2)
+  vi.advanceTimersByTime(29_000)
+  expect(await maps([id])).toMatchObject([{ remainingMs: 30_000 }])
+})
+
+test('only temporary errors delay retries and a purchase always bypasses them', async () => {
+  const { maps, buy, id, reader } = await setupReader()
+  reader.mockResolvedValueOnce({ ...chart, rows: [] })
+  expect(await maps([id])).toEqual([null])
+  const timeout = new DOMException('timeout', 'TimeoutError')
+  reader.mockRejectedValueOnce(timeout)
+  expect(await maps([id])).toEqual([{ temporary: true, remainingMs: 5000 }])
+  vi.advanceTimersByTime(4999)
+  expect(await maps([id])).toEqual([{ temporary: true, remainingMs: 1 }])
+  expect(reader).toHaveBeenCalledTimes(2)
+  vi.advanceTimersByTime(1)
+  expect(await maps([id])).toMatchObject([chart])
+  reader.mockRejectedValueOnce(timeout)
+  expect(await buy(id)).toEqual([{ temporary: true, remainingMs: 5000 }])
+  expect(await maps([id])).toEqual([{ temporary: true, remainingMs: 5000 }])
+  expect(await buy(id)).toMatchObject([chart])
+  expect(await maps([id])).toMatchObject([chart])
+  expect(reader).toHaveBeenCalledTimes(5)
+})
+
+test('a slow purchase stays fresh from verification even under high demand', async () => {
+  const { maps, buy, id, reader } = await setupReader()
+  await maps([id])
+  await maps([id])
+  const purchase = { ...chart, checkedAt: '11:31' }
+  reader.mockImplementationOnce(async () => {
+    vi.advanceTimersByTime(12_000)
+    return purchase
+  })
+  expect(await buy(id)).toMatchObject([purchase])
+  vi.advanceTimersByTime(9000)
+  expect(await maps([id])).toMatchObject([{ ...purchase, remainingMs: 1000 }])
+  vi.advanceTimersByTime(1000)
+  expect(await maps([id])).toMatchObject([chart])
+  expect(reader).toHaveBeenCalledTimes(3)
+})
+
+test('purchase supersedes a running comparison even when the old read finishes last', async () => {
+  const { maps, buy, id, reader } = await setupReader()
+  const started = Promise.withResolvers<void>()
+  const slow = Promise.withResolvers<typeof chart>()
+  reader.mockImplementationOnce(() => {
+    started.resolve()
+    return slow.promise
+  })
+  const old = maps([id])
+  await started.promise
+  const latest = { ...chart, checkedAt: '11:31' }
+  reader.mockResolvedValueOnce(latest)
+  const checkout = await buy(id)
+  slow.resolve(chart)
+  expect(checkout).toMatchObject([latest])
+  expect(await old).toEqual([null])
+  expect(await maps([id])).toMatchObject([latest])
+  expect(reader).toHaveBeenCalledTimes(2)
+  expect(await buy(id)).toMatchObject([chart])
+  expect(reader).toHaveBeenCalledTimes(3)
+})
+
+test('a full cache retires the least recently compared showtime', async () => {
+  const { maps, id: first, reader, ids } = await setupReader(65)
+  for (const id of ids.slice(0, 64)) await maps([id])
+  await maps([first])
+  await maps([ids[64]])
+  await maps([first])
+  expect(reader).toHaveBeenCalledTimes(65)
+  await maps([ids[1]])
+  expect(reader).toHaveBeenCalledTimes(66)
+})
+
+test('a busy reader serves checkout before waiting comparisons after a failure', async () => {
+  const { maps, buy, ids, reader } = await setupReader(4)
+  const first = Promise.withResolvers<typeof chart>()
+  const second = Promise.withResolvers<typeof chart>()
+  reader.mockImplementationOnce(() => first.promise)
+  reader.mockImplementationOnce(() => second.promise)
+  const batch = maps(ids.slice(0, 2))
+  await vi.advanceTimersByTimeAsync(0)
+  const waiting = maps([ids[2]])
+  await vi.advanceTimersByTimeAsync(0)
+  const purchase = buy(ids[3])
+  await vi.advanceTimersByTimeAsync(0)
+  expect(reader).toHaveBeenCalledTimes(2)
+  first.reject(new Error())
+  expect(await purchase).toMatchObject([chart])
+  expect(await waiting).toMatchObject([chart])
+  expect(reader.mock.calls.map(([item]) => item.id?.slice(-3))).toEqual([
+    '102',
+    '103',
+    '105',
+    '104',
+  ])
+  second.resolve(chart)
+  expect(await batch).toMatchObject([null, chart])
+})
+
+test('a later comparison can finish a shared read past the first deadline', async () => {
+  const { maps, ids, reader } = await setupReader(3)
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+  const shared = Promise.withResolvers<typeof chart>()
+  const abandoned = Promise.withResolvers<typeof chart>()
+  reader.mockImplementationOnce(() => shared.promise)
+  reader.mockImplementationOnce(() => abandoned.promise)
+  const first = maps(ids.slice(0, 2))
+  await vi.advanceTimersByTimeAsync(5000)
+  const next = maps([ids[0]])
+  await vi.advanceTimersByTimeAsync(13000)
+  expect(await first).toEqual([null, null])
+  expect(reader.mock.calls[1][1].aborted).toBe(false)
+  expect(reader.mock.calls[0][1].aborted).toBe(false)
+  shared.resolve(chart)
+  abandoned.resolve(chart)
+  expect(await next).toMatchObject([chart])
+  expect(reader).toHaveBeenCalledTimes(2)
+})
+
+test('the deadline keeps partial maps and retires unstarted comparisons', async () => {
+  const { maps, ids, reader } = await setupReader(5)
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+  const slow = Promise.withResolvers<typeof chart>()
+  reader.mockResolvedValueOnce(chart).mockImplementation(() => slow.promise)
+  const batch = maps(ids.slice(0, 3))
+  await vi.advanceTimersByTimeAsync(0)
+  const expired = maps([ids[3]])
+  await vi.advanceTimersByTimeAsync(5000)
+  const waiting = maps([ids[4]])
+  await vi.advanceTimersByTimeAsync(13000)
+  expect(await batch).toMatchObject([chart, null, null])
+  expect(await expired).toEqual([null])
+  slow.resolve(chart)
+  expect(await waiting).toMatchObject([chart])
+  expect(reader.mock.calls.map(([item]) => item.id?.slice(-3))).toEqual([
+    '102',
+    '103',
+    '104',
+    '106',
+  ])
+})
+
+test('a comparison backlog stays bounded and leaves room for checkout', async () => {
+  const { maps, buy, ids, reader } = await setupReader(65)
+  const slow = Promise.withResolvers<typeof chart>()
+  reader.mockImplementation(() => slow.promise)
+  const batches = Array.from({ length: 32 }, (_, index) =>
+    maps(ids.slice(2 * index, 2 * index + 2)),
+  )
+  await vi.advanceTimersByTimeAsync(0)
+  const checkout = buy(ids[64])
+  await vi.advanceTimersByTimeAsync(0)
+  slow.resolve(chart)
+  expect(await checkout).toMatchObject([chart])
+  expect((await Promise.all(batches)).flat().filter(Boolean)).toHaveLength(63)
+  expect(reader).toHaveBeenCalledTimes(64)
+})
+
+test('checkout waits for the isolated browser even when the last caller has left', async () => {
+  const { maps, buy, ids, reader } = await setupReader(5)
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+  const initial = Promise.withResolvers<typeof chart>()
+  const browsers = Promise.withResolvers<typeof chart>()
+  let busy = 0
+  reader
+    .mockImplementationOnce(() => initial.promise)
+    .mockImplementationOnce(() => initial.promise)
+    .mockImplementation(async (_, signal) => {
+      if (busy >= 2) throw new Error('429')
+      if (signal.aborted) return chart
+      busy++
+      // Losing the socket never stops the isolated browser.
+      const socket = Promise.withResolvers<typeof chart>()
+      signal.addEventListener('abort', () => socket.reject(signal.reason))
+      void browsers.promise.then(() => {
+        busy--
+        socket.resolve(chart)
+      })
+      return socket.promise
+    })
+  const first = maps(ids.slice(0, 4))
+  await vi.advanceTimersByTimeAsync(9000)
+  initial.resolve(chart)
+  await vi.advanceTimersByTimeAsync(5000)
+  const checkout = buy(ids[4])
+  await vi.advanceTimersByTimeAsync(4000)
+  expect(await first).toMatchObject([chart, chart, null, null])
+  const retry = maps([ids[2]])
+  await vi.advanceTimersByTimeAsync(0)
+  browsers.resolve(chart)
+  expect(await checkout).toMatchObject([chart])
+  expect(await retry).toMatchObject([chart])
+  expect(reader).toHaveBeenCalledTimes(6)
+})
+
+test('shared comparisons across jobs leave the last of 64 callers for checkout', async () => {
+  const { maps, buy, ids, reader } = await setupReader(4)
+  const slow = Promise.withResolvers<typeof chart>()
+  reader.mockImplementation(() => slow.promise)
+  const comparisons = Array.from({ length: 32 }, () => maps(ids.slice(0, 2)))
+  await vi.advanceTimersByTimeAsync(0)
+  const checkout = buy(ids[2])
+  await vi.advanceTimersByTimeAsync(0)
+  const overflow = buy(ids[3])
+  await vi.advanceTimersByTimeAsync(0)
+  slow.resolve(chart)
+  expect((await Promise.all(comparisons)).flat().filter(Boolean)).toHaveLength(
+    63,
+  )
+  expect(await checkout).toMatchObject([chart])
+  expect(await overflow).toEqual([null])
+  expect(await maps([ids[3]])).toMatchObject([chart])
+})
+
+test('temporary socket failures log the known code without private details', async () => {
+  const { buy, id, reader } = await setupReader()
+  const log = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  try {
+    for (const code of ['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT']) {
+      reader.mockRejectedValueOnce(
+        Object.assign(new Error('private'), { code }),
+      )
+      await buy(id)
+      expect(log).toHaveBeenLastCalledWith('Cinema schedule unavailable', code)
     }
+    reader.mockRejectedValueOnce(
+      Object.assign(new Error('private'), { code: 'private', name: 'private' }),
+    )
+    expect(await buy(id)).toEqual([null])
+    expect(JSON.stringify(log.mock.calls)).not.toContain('private')
   } finally {
-    vi.unstubAllGlobals()
-    vi.unstubAllEnvs()
-    vi.resetModules()
+    log.mockRestore()
   }
 })

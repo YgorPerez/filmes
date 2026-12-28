@@ -31,6 +31,7 @@ import { Icon, InlineIcon, type IconName } from '../../frontend/src/ui/ds/icons'
 import { Logo } from '../../frontend/src/ui/ds/logo'
 import { flagNames, flagSvg } from './language-flags'
 import { drawableSvg, REMOTE_ICONS } from './player-drawable'
+import { sealNames, sealSvg } from './prizes'
 import { theme } from './theme'
 
 export * from 'react-native'
@@ -130,18 +131,21 @@ function useTextLayout(
 
 /** The TV's focus guide: on the web, focus moves by itself. It takes no
  * `className` on a device, so none here either (#2918). Where Up stops is in
- * the page, for a story to read (#3421). */
+ * the page, for a story to read (#3421), and so is a guide that takes the
+ * remote for what is in it: with nothing there it would keep it (#4521). */
 export function TVFocusGuideView({
+  autoFocus,
   trapFocusUp,
   trapFocusLeft: _left,
   trapFocusRight: _right,
   ...props
 }: ComponentProps<typeof View> & {
+  autoFocus?: boolean
   trapFocusUp?: boolean
   trapFocusLeft?: boolean
   trapFocusRight?: boolean
 }) {
-  const says = { dataSet: { trapUp: trapFocusUp } }
+  const says = { dataSet: { trapUp: trapFocusUp, guides: autoFocus } }
   return <View {...props} {...says} className={undefined} />
 }
 
@@ -340,6 +344,7 @@ const DRAWN: Record<string, string> = {
   'asset:/comment.png': drawn('comment'),
   // The vote's (#3313).
   'asset:/eyeCheck.png': picture(<InlineIcon name="eyeCheck" />),
+  'asset:/people.png': picture(<InlineIcon name="people" />),
   ...Object.fromEntries(
     (['back', 'check', 'close', 'more', 'undo'] as const).map((name) => [
       `asset:/${name}.png`,
@@ -355,6 +360,13 @@ const DRAWN: Record<string, string> = {
       'data:image/svg+xml,' + encodeURIComponent(flagSvg(flag)),
     ]),
   ),
+  // The prizes' seals (#4526).
+  ...Object.fromEntries(
+    sealNames.map((seal) => [
+      `asset:/seal-${seal}.png`,
+      'data:image/svg+xml,' + encodeURIComponent(sealSvg(seal)),
+    ]),
+  ),
   // The TV menu's (#3263).
   'asset:/finder.png': WORDMARK,
   ...Object.fromEntries(
@@ -363,6 +375,12 @@ const DRAWN: Record<string, string> = {
     ).map((name) => [`asset:/${name}.png`, drawn(name)]),
   ),
 }
+
+/** A country's flag (#4516) is the site's file, which finder-assets.ts draws. */
+const packagedPicture = (uri: string) =>
+  uri.startsWith('asset:/country-')
+    ? uri.replace('asset:/country-', '/flags/').replace(/png$/, 'svg')
+    : (DRAWN[uri] ?? NOTHING)
 
 export function Image(props: ComponentProps<typeof WebImage>) {
   const { source } = props
@@ -379,7 +397,7 @@ export function Image(props: ComponentProps<typeof WebImage>) {
       {...props}
       style={style}
       tintColor={props.tintColor ?? tintColor}
-      source={packaged ? { uri: DRAWN[source.uri!] ?? NOTHING } : source}
+      source={packaged ? { uri: packagedPicture(source.uri!) } : source}
     />
   )
 }

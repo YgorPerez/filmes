@@ -18,7 +18,7 @@ import {
 } from './real-debrid'
 import { forgetNumbers } from './source-numbers'
 import { forgetKeptLists } from './kept-list'
-import { forgetAddonAnswers } from './sources'
+import { forgetAddonAnswers, PATIENCE_MS } from './sources'
 import { checkTracks } from './track-check'
 
 const film = { film: 'tt0063350', from: 0 }
@@ -166,6 +166,66 @@ test.each<[string, Partial<Stream>, SourceOptions]>([
     expect(await found).not.toHaveProperty('more', true)
   },
 )
+
+/** Runs the addons' time (#4616): what waits for it goes on. */
+function patience() {
+  const real = setTimeout
+  const waiting: (() => void)[] = []
+  vi.stubGlobal('setTimeout', (then: () => void, ms?: number) => {
+    if (ms !== PATIENCE_MS) return real(then, ms)
+    waiting.push(then)
+    return undefined
+  })
+  return () => {
+    for (const then of waiting.splice(0)) then()
+  }
+}
+
+const exact = { ...pt, exactQuality: 720, anyAudio: true }
+test.each<[string, Partial<Stream>, SourceOptions, boolean]>([
+  ['720p in her language', { resolution: 720 }, pt, true],
+  ['480p in her language', { resolution: 480 }, pt, false],
+  ['another language', { audio: ['en'] }, pt, false],
+  [
+    'the quality she picked, in another language',
+    { resolution: 720, audio: ['en'] },
+    exact,
+    true,
+  ],
+  ['not the quality she picked', { resolution: 1080 }, exact, false],
+  [
+    'less than the limit she picked',
+    {},
+    { ...pt, cap: 2160, pickedQuality: true },
+    false,
+  ],
+  ['not her last file', {}, { ...pt, preferredFile: fileOf('b') }, false],
+])(
+  'once the addons had their time, %s: enough or not',
+  async (_, about, options, enough) => {
+    const over = patience()
+    const [quick, slow] = [held('quick'), held('slow')]
+    quick.answer(stream('a', about))
+    const found = play([quick.addon, slow.addon], options)
+    expect(await waits(found)).toBe(true)
+    over()
+    expect(await waits(found)).toBe(!enough)
+    slow.answer(stream('b', { resolution: 720 }))
+    expect((await found).more).toBe(enough || undefined)
+  },
+)
+
+test('what comes after the time of the addons is looked at the same way', async () => {
+  const over = patience()
+  const [first, second, slow] = [held('first'), held('second'), held('slow')]
+  first.answer(stream('a', { audio: ['en'] }))
+  const found = play([first.addon, second.addon, slow.addon])
+  await waits(found)
+  over()
+  expect(await waits(found)).toBe(true)
+  second.answer(stream('b', { resolution: 720 }))
+  expect(await found).toMatchObject({ more: true, resolution: 720 })
+})
 
 test('an addon that fails is the end of the wait, not of the play', async () => {
   const [quick, slow] = [held('quick'), held('slow')]

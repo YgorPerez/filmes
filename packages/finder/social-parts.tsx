@@ -416,11 +416,14 @@ export function HeartLine({
   target,
   title,
   counts,
+  given: tell,
 }: {
   nav: Pick<SocialNav, 'go'> & { account: ActAccount; readOnly?: boolean }
   target: string
   title: string
   counts: SocialCounts | undefined
+  /** Her heart went through: for a piece that leaves the page with it. */
+  given?: (hearted: boolean) => void
 }) {
   const colors = useColors()
   const act = useAct(nav.account)
@@ -436,7 +439,8 @@ export function HeartLine({
   const open = () => nav.go({ kind: 'reactions', target, title })
   const heart = async () => {
     setGiven(!hearted)
-    if (!(await act.run('curtir', { target, on: !hearted }))) setGiven(hearted)
+    if (await act.run('curtir', { target, on: !hearted })) tell?.(!hearted)
+    else setGiven(hearted)
   }
   return (
     <>

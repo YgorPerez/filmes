@@ -48,6 +48,8 @@ colors:
   classind-18: '#1d1815'
   on-classind: '#ffffff'
   on-classind-light: '#1a1216'
+  logo-plate: '#ddd7da'
+  logo-edge: '#130c10'
   dark-canvas: '#130c10'
   dark-raised: '#1d151a'
   dark-sunken: '#2a1f25'
@@ -603,7 +605,37 @@ Uma peça só (`ui/film-view.tsx`) para `/filme/<id>`, `/serie/<id>` e a folha c
 
 As abas (#2975, #2978) são Episódios, Sobre, Elenco e Parecidos, palavras em `control-m` sobre um fio, a atual em negrito com 2px de veludo embaixo. A aba já diz Episódios: a parte não repete um título, e o botão da temporada divide a linha com onde ela parou. Ficam presas no topo enquanto ela rola: sob a barra do site no desktop (`--page-top`), no topo da tela no celular e sob o cabeçalho da folha. O fundo é o da superfície onde estão (`canvas` na página, `raised` na folha). Uma parte nova entra em `TITLE_TABS` e `titleTabs` (`packages/finder/title-page.ts`) e em `TAB_IDS` (`film-sections.ts`), e um título com uma parte só não mostra abas. A parte fechada fica montada e escondida. O que rola até um ponto dela para abaixo das abas.
 
-No desktop, Sobre tem duas colunas, 3 para 2: a sinopse e o "Por que" à esquerda, o resto à direita. Sem "Por que", só a Ficha fica à direita. O episódio põe as palavras ao lado da imagem, para caber mais de um na tela, e o Elenco é uma grade. A Ficha mostra três nomes por função e "mais N" abre os outros.
+No desktop, Sobre tem duas colunas, 3 para 2: à esquerda, da sinopse aos prêmios e à crítica; à direita, de quem viu até o fim. Sem "Por que", a esquerda vai até as coleções e a direita começa na Ficha. O episódio põe as palavras ao lado da imagem, para caber mais de um na tela, e o Elenco é uma grade. A Ficha mostra três nomes por função e "mais N" abre os outros.
+
+### Seção de prévia: `preview-section.tsx`
+
+A moldura das seções longas da página do título (#4517), no site (`frontend/src/ui/`) e no app (`packages/finder/`): o título em `title-m`, "Ver tudo" na mesma linha e uma fileira de cartões, todos da altura que a seção dá em `card`. A seção pede a lista em `query` (site) ou `read` (app), desenha a fileira com um `PreviewCard` por item e, em `sheet`, a lista inteira. A moldura cuida do resto: pedir uma vez, perto da tela, os esqueletos na altura final, a falha com "Tentar de novo" e a lista vazia, que tira a seção.
+
+- `above` e `below` ficam em volta da fileira e recebem a lista ou, antes dela, nada: os chips, um aviso, o que um cartão abre no lugar. O que ocupa altura ali guarda o próprio lugar.
+- `start` abre a fileira num cartão que não é o primeiro, e `rail` diz qual fileira é, para outra abrir no cartão dela.
+- Sem `failed` nas palavras, a seção que falhou some da página. A causa vai para o relatório do mesmo jeito.
+- A seção ocupa a largura que recebe e não sabe o que há ao lado dela.
+- Na TV, a fileira segura a direita no último cartão, subir leva a "Ver tudo" e descer sai para a próxima seção.
+
+### Retrato: `person-portrait.tsx`
+
+O rosto grande de uma pessoa (#4525), no site (`frontend/src/ui/ds/`) e no app (`packages/finder/`): a foto em 4:5, com o canto `md`, sobre o nome e as funções. Quem tem página é um link só, foto e nome. A foto que falha dá lugar às iniciais, na mesma caixa. Quem não tem foto não leva retrato numa lista longa: vai para a lista compacta depois dele, só com o nome e as funções (`PersonWords` no site, `PersonName` no app). O retrato ocupa a largura do lugar que recebe; `packages/finder/portrait.ts` guarda a proporção e escolhe o tamanho da foto.
+
+### Logo de estúdio: `studio-logo.tsx`
+
+Um estúdio é o logo dele (#4524), no site (`frontend/src/ui/ds/`) e no app (`packages/finder/`), ou o nome, em sunken, quando não há logo ou ele não carrega. O logo do TMDB pode ser preto, branco ou de qualquer cor. Por isso ele fica numa placa clara (`logo-plate`), igual nos dois temas, com um fio de `logo-edge` em volta do desenho, que segura os logos claros. O leitor de tela ouve sempre o nome.
+
+### Linha do tempo das estreias: `film-releases.tsx`, `title-releases.tsx` (app)
+
+Uma seção de prévia com um cartão por data (#4522). Em cima do cartão vão o ano, só onde ele começa, e um traço em line-strong com um ponto. A data do Brasil troca o ponto pela palavra "Brasil", em canvas sobre fg: é um fato, então não leva veludo nem a luz do corredor. Um ano ou mais até a data seguinte é um traço pontilhado, com "18 anos depois" ao lado do ano, e nunca um espaço vazio. A data aberta tem a cara do escolhido, e os países dela ficam embaixo da fileira, em sunken.
+
+### Título sobre a bandeira: `film-other-titles.tsx`, `title-other-titles.tsx` (app)
+
+Uma seção de prévia com um cartão por título (#4523), na proporção da bandeira, 3 por 2. A bandeira (`cover`) enche o cartão e as palavras ficam no pé, sobre uma chapa em raised a 85%: título e país em fg leem a 4,5:1 ou mais sobre o branco e sobre o preto, nos dois temas. O título vai em `title-l`, `title-m` ou `title-s`, conforme o comprimento, para caber inteiro. Um título de vários países mostra a primeira bandeira e "Alemanha +2". Sem bandeira, o código do país fica no canto de cima, e "?" quando o IMDb não diz o país.
+
+### Grade de países: `country-grid.tsx`
+
+O "Ver tudo" por país (#4522), no site (`frontend/src/ui/`) e no app (`packages/finder/`): a busca em cima e uma grade de cartões com a bandeira `tile`, o nome e um detalhe de até três linhas. Um país abre embaixo da fileira dele, um por vez, com a cara do escolhido. Quem a usa dá a lista na ordem que quer e desenha o que um país abre. A busca ignora acentos e maiúsculas, e diz quando nenhum país serve (`packages/finder/country-search.ts`).
 
 ### Esqueletos: `skeleton.tsx`
 
@@ -629,9 +661,25 @@ A Nova Sessão, o Cartaz, o Link da Sessão e o swipe, Contar como foi e Como fo
 
 Desenhados à mão no mesmo traço (1,75px, pontas redondas), 24px por padrão; a aba atual preenche o ícone. Nenhum pacote de ícones.
 
-### Bandeiras: `language-flag.tsx`
+### Bandeiras dos idiomas: `language-flag.tsx`
 
 O idioma de um áudio ou de uma legenda é uma bandeira pequena com o código ao lado (PT, PT-PT, EN, ES, LAT); sem bandeira própria, só o código. As bandeiras são desenhos nossos, em `packages/finder/language-flags.json`, nunca emoji, que o Windows mostra como duas letras. As cores são as da bandeira e não contam na regra das duas luzes. Um idioma que é só palpite fica apagado, com "?" (#3645).
+
+### Bandeiras dos países: `country-flag.tsx`
+
+Um país é a bandeira dele, 3 por 2, num canto de `xs` com um fio de `line`, que segura as bandeiras brancas no tema claro. São outro conjunto, o `country-flag-icons` (MIT), copiado sem mudança em `frontend/public/flags/`. As cinco desenhadas por nós continuam só para os idiomas, e uma tela não troca uma pela outra: o idioma sempre leva o código ao lado, e o país, o nome.
+
+- A bandeira é enfeite, e o leitor de tela a pula. Quem a mostra escreve o nome do país ao lado ou embaixo.
+- Um país que acabou, uma área como "Mundial" e uma bandeira que não carregou mostram o código no mesmo quadro, em fg-2 sobre sunken.
+- Três tamanhos: `row` (30 por 20) numa linha de texto, `tile` (60 por 40) numa grade e `cover`, o fundo de um cartão que escreve sobre a parte de baixo dela: sem fio nem canto, que são os do cartão, e com o código no canto de cima.
+
+### Prêmios e crítica: `film-prizes.tsx` e, no app, `title-prizes.tsx`
+
+Uma faixa de peças de 104px que quebra na largura que recebe (#4526): três por linha num celular de 360px. Cada peça tem o desenho em 64px de altura, uma palavra em caption e o nome em `control-s`, tudo centrado.
+
+- **Selo.** Um traço nosso de `packages/finder/seals.json`, na grade dos ícones, dentro de uma moldura de 52px que diz o que ele é: medalha cheia em fg, com fita, para o prêmio ganho; aro em `line-strong` para a indicação; quadrado sunken para a lista. A palavra em cima do nome diz o mesmo. Nunca a marca, a estatueta ou o troféu de alguém; um prêmio sem desenho usa a estrela.
+- **Medidor.** O número em `title-l`, uma barra em fg sobre sunken com fio `line-strong` e a escala embaixo. Verde, vermelho e âmbar não entram: a crítica não é escolha dela nem palpite do app.
+- O desenho é enfeite para o leitor de tela. No app, a peça é uma parada só do controle e diz tudo ("Indicação: Urso de Ouro").
 
 ## Browser surfaces
 

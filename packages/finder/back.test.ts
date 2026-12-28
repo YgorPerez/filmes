@@ -391,21 +391,15 @@ void test('a device the Casa took out leaves its pages, but not the way in nor i
     assert.equal(leavesWithCasa(kind), false)
 })
 
-void test('closing a restored credit keeps it closed through a facet on phone and TV', () => {
-  const film = { id: 'tt1', title: 'Origem' }
-  const credit = { id: 'Q1', name: 'Direção', offset: 12, picked: 'tt2' }
-  const title = { ...home, film: { ...film, credit }, from: home }
-  const nested = { ...home, film: { id: 'tt2' }, from: title }
-  assert.deepEqual(backStep(nested, true), { step: 'show', to: title })
-  const closed = dismissCredit(title)
-  for (const route of [
-    { kind: 'facet', back: closed },
-    { ...home, search: { query: '' }, exploredFrom: closed },
-  ]) {
-    assert.deepEqual(backStep(route, true), {
-      step: 'show',
-      to: { ...home, film: { ...film, credit: undefined }, from: home },
-    })
-  }
-  assert.deepEqual(backStep(closed, true), { step: 'show', to: home })
+void test('the page of a person goes back to the title that opened it, and a title of hers to it (#4518)', () => {
+  const credit = { id: 'Q1', name: 'Helena' }
+  const title = { ...home, film: { id: 'tt1', credit }, from: home }
+  const person = { kind: 'name', id: 'Q1', back: title }
+  assert.deepEqual(backStep(person, true), { step: 'show', to: title })
+  const opened = { ...home, film: { id: 'tt2' }, from: person }
+  assert.deepEqual(backStep(opened, true), { step: 'show', to: person })
+  // The place among her names is only for that return.
+  const back = dismissCredit(title)
+  assert.equal(back.film.credit, undefined)
+  assert.equal(dismissCredit(back), back)
 })

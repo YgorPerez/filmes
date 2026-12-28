@@ -39,6 +39,7 @@ import {
 import { filmHeader } from '../recommendation/header.ts'
 import { sessionDuration } from '../sessions/file.ts'
 import { imdbRatingLabel, votesText } from '../billboard/billboard.ts'
+import { withPictures } from './reason-pictures.ts'
 import { cardsWithPosters, titleCard } from './same-work.ts'
 import { titleSpan, type TitleSpan } from './search.ts'
 import {
@@ -81,17 +82,26 @@ import {
 import type { StatementReaction } from '../people/Person.ts'
 import { resolvePanel } from '../recommendation/programs.ts'
 import {
-  awards,
   curatedLists,
+  filmAwards,
   SIGNALS,
+  type PageAward,
+  type PageList,
 } from '../recommendation/signals/index.ts'
 import type { Round } from '../recommendation/preferences.ts'
 import { predictRatings } from '../recommendation/similarity.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
-import { criticsLines } from '../recommendation/attributions.ts'
+import {
+  criticsScores,
+  type CriticsScore,
+} from '../recommendation/attributions.ts'
 import { listText } from '../evidence/wording.ts'
 import { groupByLink, type LinkDetail } from '../evidence/link-group.ts'
-import { reasonsOf, type Reason } from '../evidence/reasons.ts'
+import {
+  reasonsOf,
+  type PicturedReason,
+  type Reason,
+} from '../evidence/reasons.ts'
 import { DataStore } from '../data/DataStore.ts'
 import {
   catalogTitles,
@@ -572,7 +582,7 @@ export interface RelatedFilm {
   readonly year: number | null
 }
 
-/** A film of a film series, in release order. */
+/** A film of a film series or of a TMDB collection, in release order. */
 export interface SeriesFilm extends RelatedFilm {
   /** The page's own film. */
   readonly current: boolean
@@ -588,7 +598,7 @@ export interface FilmSeries {
 
 interface FilmTmdbCollection {
   readonly name: string
-  readonly films: ReadonlyArray<RelatedFilm>
+  readonly films: ReadonlyArray<SeriesFilm>
 }
 
 /** A Fato of the viewer's on the film: when and from where. */
@@ -796,10 +806,9 @@ export interface FilmPage extends TitleKindMark {
   /** The same work under its other IMDb id (#3377): the other release on the page of the entry shown, and the entry
    * shown on the page of the other release. Null for a work the IMDb lists once. */
   readonly otherRelease: OtherReleaseLink | null
-  /** "venceu o Oscar de Melhor Filme". */
-  readonly awards: ReadonlyArray<string>
-  /** "na Criterion Collection". */
-  readonly curatedLists: ReadonlyArray<string>
+  /** Won before nominated, each prize once. */
+  readonly awards: ReadonlyArray<PageAward>
+  readonly curatedLists: ReadonlyArray<PageList>
   /** The TMDB poster at w500, or null. */
   readonly poster: string | null
   /** TMDB's synopsis, whole, in Portuguese, else in English. */
@@ -811,9 +820,8 @@ export interface FilmPage extends TitleKindMark {
   readonly otherVideos?: true
   /** The Ficha técnica, with the backdrop (#570). */
   readonly details: FilmDetails
-  /** The critics' score from OMDb: "93% no Rotten Tomatoes", "nota 81 no
-   * Metacritic"; empty without one or without the key. */
-  readonly critics: ReadonlyArray<string>
+  /** The critics' scores from OMDb; empty without one or without the key. */
+  readonly critics: ReadonlyArray<CriticsScore>
   /** TMDB's notice, when anything came from it. */
   readonly attributions: ReadonlyArray<typeof TMDB_ATTRIBUTION>
   readonly viewer: FilmPageViewer | null
@@ -876,15 +884,19 @@ const tmdbCollectionOf = Effect.fnUntraced(function* (
        JOIN colecoes_tmdb b ON b.colecao_id = a.colecao_id
        JOIN filmes f ON f.id = b.filme_id
       WHERE a.filme_id = ? AND ${isShownSql('f.id')}
-        AND f.id <> shown_title(a.filme_id)
       ORDER BY coalesce((SELECT min(r.data) FROM estreias r WHERE r.filme_id = f.id), CAST(f.ano AS TEXT)) NULLS LAST,
                f.id`,
     id,
   )
-  const [first] = rows
-  return first === undefined
-    ? null
-    : { name: text(first, 'nome'), films: rows.map(relatedFilm) }
+  const own = db.releases().shown(id)
+  const films = rows.map((row): SeriesFilm => {
+    const film = relatedFilm(row)
+    return { ...film, current: film.id === own }
+  })
+  // Alone in it, the film goes with nothing.
+  return films.some(({ current }) => !current)
+    ? { name: text(rows[0]!, 'nome'), films }
+    : null
 })
 
 /** The film series of the film, each with its films by release date. A
@@ -992,13 +1004,19 @@ const latest = (
       : { date: text(row, 'data'), source: text(row, 'fonte') },
   )
 
+/** Her part of the page before the titles in the pictures of its reasons have
+ * their names. */
+type ReadViewer = Omit<FilmPageViewer, 'reasons'> & {
+  readonly reasons: ReadonlyArray<PicturedReason>
+}
+
 /** What `person` said and did about the film of `round`, with her place in the episodes of `page`. */
 const viewerOf = (
   db: Connection,
   round: Round,
   person: string,
   page: string,
-): PageEffect<FilmPageViewer> =>
+): PageEffect<ReadViewer> =>
   Effect.gen(function* () {
     const [film] = round.candidates.keys()
     const id = film!
@@ -1182,14 +1200,17 @@ const computeFilmPage = (request: FilmPageRequest): PageEffect<FilmPage> =>
     const page = yield* catalogPage(request)
     const [entry] = yield* detailsAndTmdbSheets({ films: [page.id] })
     const { details, sheet: movie } = entry!
-    const { weights } = yield* Environment
-    const critics = yield* criticsLines(page.id, weights.critics.weight)
+    const { viewer } = page
     return {
       ...page,
+      viewer: viewer && {
+        ...viewer,
+        reasons: yield* withPictures(viewer.reasons),
+      },
       details,
       ...(movie ? pageFromSheet(page, movie) : {}),
       duration: details.runtime,
-      critics: critics.map((line) => line.text),
+      critics: yield* criticsScores(page.id),
       attributions:
         page.attributions.length > 0 ? page.attributions : details.attributions,
     }
@@ -1207,13 +1228,6 @@ const numbersOf = (film: Candidate) => ({
   votesText: votesText(film.votes),
 })
 
-/** The lines a film signal (the awards, the curated lists) gives the
- * film, each once. */
-const linesOf = (signal: typeof awards, round: Round) =>
-  Effect.map(signal.forFilm!(round), (lines) => [
-    ...new Set(lines.map((e) => e.text)),
-  ])
-
 /** The trailer, and whether TMDB has other videos (#3838). */
 const videosPart = (film: string) =>
   Effect.gen(function* () {
@@ -1226,7 +1240,11 @@ const videosPart = (film: string) =>
 
 const catalogPage = (
   request: FilmPageRequest,
-): PageEffect<Omit<FilmPage, 'details' | 'critics'>> =>
+): PageEffect<
+  Omit<FilmPage, 'details' | 'critics' | 'viewer'> & {
+    readonly viewer: ReadViewer | null
+  }
+> =>
   Effect.gen(function* () {
     const sqlite = yield* Sqlite
     const tmdb = yield* Tmdb
@@ -1271,8 +1289,8 @@ const catalogPage = (
           series: yield* series(db, film.id),
           tmdbCollection,
           otherRelease: yield* otherReleaseOf(db, film.id),
-          awards: yield* linesOf(awards, round),
-          curatedLists: yield* linesOf(curatedLists, round),
+          awards: (yield* filmAwards(round)).map(({ award }) => award),
+          curatedLists: yield* curatedLists(db, shown.id),
           poster: header.poster?.replace('/w185/', '/w500/') ?? null,
           synopsis: synopsis?.text ?? null,
           synopsisLanguage: synopsis?.language ?? null,

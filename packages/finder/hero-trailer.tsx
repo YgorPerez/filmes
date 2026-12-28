@@ -22,6 +22,24 @@ import { useTrailer, type Wait } from './use-trailer'
 /** Android's `isLowRamDevice`. */
 const { lowMemory } = FinderDevice as { lowMemory?: boolean }
 
+/** How many screens with a player of their own stand over the page. */
+const over = { screens: 0 }
+const cover = listeners()
+const covered = () => over.screens > 0
+
+/** Stops the page's trailer while this is on the screen: a video of the title
+ * (#4521). */
+export function useTrailerCover() {
+  useEffect(() => {
+    over.screens += 1
+    cover.tell()
+    return () => {
+      over.screens -= 1
+      cover.tell()
+    }
+  }, [])
+}
+
 /** The trailer of a title on the TV, and its sound. */
 export function useHeroTrailer(film: Film, tv: boolean) {
   const affords = { lowMemory, reducedMotion: useStill() }
@@ -39,7 +57,8 @@ export function useHeroTrailer(film: Film, tv: boolean) {
   const plays = tv && trailerStart(film.trailer, affords) === 'itself'
   const played = plays && state.film === film.id
   const stopped = played && state.stopped
-  const showing = plays && stage.front && !stage.left && !stopped
+  const under = useSyncExternalStore(cover.listen, covered)
+  const showing = plays && stage.front && !stage.left && !stopped && !under
   return {
     /** The film to play now. */
     film: showing ? film : undefined,

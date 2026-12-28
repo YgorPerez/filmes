@@ -226,6 +226,17 @@ export const creditedName = (db: Connection, kind: TmdbKind, tmdbId: number) =>
     (row) => (row === undefined ? undefined : text(row, 'nome')),
   )
 
+/** The face of someone only TMDB has, whom a stored title credits. */
+export const creditedFace = (tmdbId: number) =>
+  Effect.gen(function* () {
+    const name = yield* (yield* Sqlite).read((db) =>
+      creditedName(db, 'person', tmdbId),
+    )
+    if (name === undefined) return null
+    const entry = yield* (yield* Tmdb).person({ tmdbId, credited: true })
+    return entry === null || entry.adult ? null : entry.person.photo
+  })
+
 /** The titles of a studio only TMDB has: those its stored credits have and
  * those TMDB lists now. Its name is undefined when neither knows it. */
 export const companyTitles = (tmdbId: number) =>

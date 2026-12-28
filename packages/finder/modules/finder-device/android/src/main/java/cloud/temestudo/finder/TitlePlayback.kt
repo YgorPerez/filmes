@@ -50,6 +50,8 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     internal val arrivals = Arrivals()
     /** What the disk holds of the film in play beyond the player's memory (#3722). */
     @Volatile internal var ahead: FilmAhead? = null
+    /** Another file gets ready beside the film, and needs the network more than what is far ahead (#4616). */
+    @Volatile internal var yields: () -> Boolean = { false }
     /** Told why the film could not be read ahead. */
     @Volatile internal var unread: (Throwable) -> Unit = {}
 
@@ -416,7 +418,7 @@ fun PlayerView.createTitlePlayer(playback: TitlePlayback? = null, url: String = 
         film = { read -> read.toString() == url }, failed = { error -> playback?.unread?.invoke(error) }) }
     playback?.ahead = ahead
     val media = ExoPlayer.Builder(context, TitleRenderers(context, playback))
-        .setLoadControl(VideoAhead(context, ahead, switching = switching))
+        .setLoadControl(VideoAhead(context, ahead, switching = switching, yields = { playback?.yields?.invoke() == true }))
         .apply { if (ahead != null) setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(ahead)) }
         .apply { if (playback != null) setBandwidthMeter(playback.arrivals.over(DefaultBandwidthMeter.getSingletonInstance(context))) }
         .setAudioAttributes(AudioAttributes.DEFAULT, true)

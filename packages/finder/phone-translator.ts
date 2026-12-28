@@ -1,6 +1,6 @@
 import type { BrowserTranslator } from './use-translation'
 import { FinderDevice } from './device'
-import { TITLE_PAGE } from './title-page'
+import { APP_TITLE_PAGE } from './title-page'
 import { toast } from './toast'
 import { goesOut } from './update-restart'
 
@@ -35,7 +35,7 @@ export const phoneTranslator: PhoneTranslator = {
     open: (film, show) => {
       goesOut()
       void call('resenhasChrome', JSON.stringify({ film, show })).catch(() =>
-        toast(TITLE_PAGE.outside.translation.noChrome),
+        toast(APP_TITLE_PAGE.notOpened.chrome),
       )
     },
   },
@@ -70,7 +70,7 @@ export const phoneTranslator: PhoneTranslator = {
   open: (text) => {
     goesOut()
     call('tradutor', JSON.stringify({ text })).catch(() =>
-      toast(TITLE_PAGE.outside.translation.notOpened),
+      toast(APP_TITLE_PAGE.notOpened.translator),
     )
   },
 }

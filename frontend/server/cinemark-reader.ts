@@ -71,8 +71,10 @@ export function createReader(
           .writeHead(200, { 'Content-Type': 'application/json' })
           .end(JSON.stringify(result))
       } catch (error) {
-        console.warn('Cinema read failed', failureReason(error))
-        res.writeHead(502).end()
+        const reason = failureReason(error)
+        console.warn('Cinema read failed', reason)
+        const temporary = ['timeout', 'aborted', 'socket'].includes(reason)
+        res.writeHead(temporary ? 503 : 502).end()
       } finally {
         active--
       }

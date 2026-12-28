@@ -13,6 +13,10 @@ import { type Filters } from './discovery'
 import { type opening, type Opening, type Tab } from './loading'
 import { type AskDraft } from './request-guide'
 import { type Facet } from './facet-page'
+import { type FacetTitles, type PageTitles } from './facet-titles'
+import { type NameAnswer } from './name-page'
+import { type NameSearch } from './name-search'
+import { type CreditVisit } from './title-page'
 import { similarOn } from './similar-list'
 import { type Film } from './screens'
 import { type SessionAccess } from './session-access'
@@ -116,6 +120,8 @@ export type Screen =
       list?: SessionsScreen
       /** What it asks from the start (#2978). */
       start?: AskDraft
+      /** The person's page that asks for her (#4518). */
+      from?: NameScreen
     }
   /** A Sessão (#2156), back to the list it opened from, or the home. */
   | {
@@ -199,7 +205,7 @@ export type Screen =
       shelf: ShelfData
       film?: Film & {
         lookupCode?: string
-        credit?: import('./title-page').CreditVisit
+        credit?: CreditVisit
       }
       fromSession?: Extract<Screen, { kind: 'session' }>
       /** What opened this title: the Histórico with it in a row (#2885), or
@@ -214,6 +220,7 @@ export type Screen =
             | 'social'
             | 'shelf'
             | 'facet'
+            | 'name'
             | 'toWatch'
             | 'menu'
             | 'remote'
@@ -236,12 +243,13 @@ export type Screen =
       pending?: ScreenLoader
     }
   | FacetScreen
+  | NameScreen
 
 /** The filters over the Parecidos of the title `film` (#3841). */
 export type SimilarSearch = Search & { film: string; filters: Filters }
 
-/** The page of a studio, a country or a language on the phone (#3818), over the
- * title or the shelves that opened it. */
+/** The page of a studio, a country or a language (#3818, #4519), over the title
+ * or the shelves that opened it. */
 export type FacetScreen = {
   kind: 'facet'
   facet: Facet
@@ -249,6 +257,10 @@ export type FacetScreen = {
   name?: string
   back: ShelfScreen
   search: Search & { filters: Filters }
+  /** On the TV, which mounts the page again: the title she opened from it, and
+   * the ones that were there. */
+  picked?: string
+  held?: FacetTitles
 }
 
 /** The page as it opens, the newest first unless `filters` says so. */
@@ -266,6 +278,28 @@ export const facetScreen = (
   back,
   search: { query: '', filters },
 })
+
+/** The page of a person (#4518), over the title or the shelves that opened
+ * it. */
+export type NameScreen = {
+  kind: 'name'
+  id: string
+  /** Hers, when what opened it says them: the header waits for nothing. */
+  name?: string
+  photo?: string
+  back: ShelfScreen
+  filters: NameSearch
+  /** On the TV, which mounts the page again: the title she opened from it, and
+   * the ones that were there. */
+  picked?: string
+  held?: PageTitles<NameAnswer>
+}
+
+export const nameScreen = (
+  back: ShelfScreen,
+  { id, name, photo }: Pick<CreditVisit, 'id' | 'photo'> & { name?: string },
+  filters: NameSearch = {},
+): NameScreen => ({ kind: 'name', id, name, photo, back, filters })
 
 export type ScreenLoader = (isCurrent: () => boolean) => Promise<Screen>
 
@@ -287,7 +321,7 @@ export function pageOf(screen: Screen) {
  * for. */
 export function layoutOf(screen: Screen) {
   // Explorar's grid.
-  if (screen.kind === 'facet') return 'search'
+  if (screen.kind === 'facet' || screen.kind === 'name') return 'search'
   if (screen.kind !== 'start') return pageOf(screen)
   if (screen.shape === 'film') return 'film'
   return screen.shape === 'home' || screen.shape === 'grid' ? 'search' : 'start'

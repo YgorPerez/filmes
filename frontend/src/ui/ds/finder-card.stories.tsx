@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
-import { CARD_LINK, FinderCard, FinderCardSkeleton } from './finder-card'
+import { CARD_LINK, FinderCard } from './finder-card'
+import { FinderCardSkeleton } from './finder-card-skeleton'
 import { dark, SAMPLE_FILMS } from './theme-decorators'
 
 export default {

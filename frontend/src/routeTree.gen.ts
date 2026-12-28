@@ -65,6 +65,7 @@ import { Route as FeedbackIndexRouteImport } from './routes/feedback/index'
 import { Route as FilaIndexRouteImport } from './routes/fila/index'
 import { Route as GaleriaIndexRouteImport } from './routes/galeria/index'
 import { Route as IdiomaIdRouteImport } from './routes/idioma/$id'
+import { Route as ImagemIdRouteImport } from './routes/imagem/$id'
 import { Route as ImportarIndexRouteImport } from './routes/importar/index'
 import { Route as NomeIdRouteImport } from './routes/nome/$id'
 import { Route as NotasIndexRouteImport } from './routes/notas/index'
@@ -429,6 +430,11 @@ const GaleriaIndexRoute = GaleriaIndexRouteImport.update({
 const IdiomaIdRoute = IdiomaIdRouteImport.update({
   id: '/idioma/$id',
   path: '/idioma/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ImagemIdRoute = ImagemIdRouteImport.update({
+  id: '/imagem/$id',
+  path: '/imagem/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ImportarIndexRoute = ImportarIndexRouteImport.update({
@@ -917,6 +923,7 @@ export interface FileRoutesByFullPath {
   '/exportar/letterboxd-watchlist.csv': typeof ExportarLetterboxdWatchlistDotcsvRoute
   '/exportar/letterboxd.csv': typeof ExportarLetterboxdDotcsvRoute
   '/idioma/$id': typeof IdiomaIdRoute
+  '/imagem/$id': typeof ImagemIdRoute
   '/nome/$id': typeof NomeIdRoute
   '/operacoes/relatorio.md': typeof OperacoesRelatorioDotmdRoute
   '/pais/$id': typeof PaisIdRoute
@@ -1055,6 +1062,7 @@ export interface FileRoutesByTo {
   '/exportar/letterboxd-watchlist.csv': typeof ExportarLetterboxdWatchlistDotcsvRoute
   '/exportar/letterboxd.csv': typeof ExportarLetterboxdDotcsvRoute
   '/idioma/$id': typeof IdiomaIdRoute
+  '/imagem/$id': typeof ImagemIdRoute
   '/nome/$id': typeof NomeIdRoute
   '/operacoes/relatorio.md': typeof OperacoesRelatorioDotmdRoute
   '/pais/$id': typeof PaisIdRoute
@@ -1196,6 +1204,7 @@ export interface FileRoutesById {
   '/exportar/letterboxd-watchlist.csv': typeof ExportarLetterboxdWatchlistDotcsvRoute
   '/exportar/letterboxd.csv': typeof ExportarLetterboxdDotcsvRoute
   '/idioma/$id': typeof IdiomaIdRoute
+  '/imagem/$id': typeof ImagemIdRoute
   '/nome/$id': typeof NomeIdRoute
   '/operacoes/relatorio.md': typeof OperacoesRelatorioDotmdRoute
   '/pais/$id': typeof PaisIdRoute
@@ -1337,6 +1346,7 @@ export interface FileRouteTypes {
     | '/exportar/letterboxd-watchlist.csv'
     | '/exportar/letterboxd.csv'
     | '/idioma/$id'
+    | '/imagem/$id'
     | '/nome/$id'
     | '/operacoes/relatorio.md'
     | '/pais/$id'
@@ -1475,6 +1485,7 @@ export interface FileRouteTypes {
     | '/exportar/letterboxd-watchlist.csv'
     | '/exportar/letterboxd.csv'
     | '/idioma/$id'
+    | '/imagem/$id'
     | '/nome/$id'
     | '/operacoes/relatorio.md'
     | '/pais/$id'
@@ -1615,6 +1626,7 @@ export interface FileRouteTypes {
     | '/exportar/letterboxd-watchlist.csv'
     | '/exportar/letterboxd.csv'
     | '/idioma/$id'
+    | '/imagem/$id'
     | '/nome/$id'
     | '/operacoes/relatorio.md'
     | '/pais/$id'
@@ -1746,6 +1758,7 @@ export interface RootRouteChildren {
   ExportarLetterboxdWatchlistDotcsvRoute: typeof ExportarLetterboxdWatchlistDotcsvRoute
   ExportarLetterboxdDotcsvRoute: typeof ExportarLetterboxdDotcsvRoute
   IdiomaIdRoute: typeof IdiomaIdRoute
+  ImagemIdRoute: typeof ImagemIdRoute
   NomeIdRoute: typeof NomeIdRoute
   OperacoesRelatorioDotmdRoute: typeof OperacoesRelatorioDotmdRoute
   PaisIdRoute: typeof PaisIdRoute
@@ -2178,6 +2191,13 @@ declare module '@tanstack/react-router' {
       path: '/idioma/$id'
       fullPath: '/idioma/$id'
       preLoaderRoute: typeof IdiomaIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/imagem/$id': {
+      id: '/imagem/$id'
+      path: '/imagem/$id'
+      fullPath: '/imagem/$id'
+      preLoaderRoute: typeof ImagemIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/importar/': {
@@ -2948,6 +2968,7 @@ const rootRouteChildren: RootRouteChildren = {
     ExportarLetterboxdWatchlistDotcsvRoute,
   ExportarLetterboxdDotcsvRoute: ExportarLetterboxdDotcsvRoute,
   IdiomaIdRoute: IdiomaIdRoute,
+  ImagemIdRoute: ImagemIdRoute,
   NomeIdRoute: NomeIdRoute,
   OperacoesRelatorioDotmdRoute: OperacoesRelatorioDotmdRoute,
   PaisIdRoute: PaisIdRoute,

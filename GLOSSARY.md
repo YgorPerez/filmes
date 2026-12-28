@@ -150,7 +150,7 @@ _Evitar_: histórico, atividade
 No lado público, o filme de uma Sessão de que a Pessoa foi Presente (o Filme escolhido, ou o Hoje é este confirmado), no dia da Sessão: só ela e o filme, nunca os outros Presentes (#1677).
 
 **Notícias** [film news, `filmNews`]:
-As manchetes do The Guardian sobre um filme, na página dele no site e no celular (#3850). Não são Evidência nem Fato: a Recomendação não as lê.
+As manchetes do The Guardian sobre um filme, cada uma com a foto da matéria, na página dele no site, no celular e na TV (#3850, #4537). Não são Evidência nem Fato: a Recomendação não as lê.
 
 **Resenhas** [public writeups, `publicWriteups`]:
 A aba de Amigos com as vezes públicas que têm Resenha, de qualquer Perfil público, não só de quem a Pessoa segue: primeiro as Populares da semana, pelas Curtidas e Comentários públicos dos últimos 7 dias, depois as mais novas. A resenha importada do Letterboxd não entra. A página de um título mostra as dele (`titleWriteups`), também para quem não tem Conta.
@@ -532,7 +532,7 @@ A Restrição, ligada por padrão, que tira a continuação de uma série de fil
 _Evitar_: sequência, franquia, saga (a Saga conta a franquia também)
 
 **Saga** [saga, `saga`, `Saga`]:
-Uma série de filmes ou uma franquia do Wikidata (`series_de_filmes`, qualquer raiz) com 2 filmes ou mais no Catálogo, oferecida inteira para a Pessoa dizer de uma vez o que viu dela ("vi todos do Harry Potter", "os da Marvel"). A lista vem pelos votos do IMDb somados dos filmes, os filmes de uma pela estreia, e o que ela marca vira Já visto com a Fonte "saga <nome>" (#1489). O nome é o do Brasil (`config/saga_labels.toml`, senão o rótulo pt do Wikidata), e a parte de outra Saga ("Fase Três" do Universo Cinematográfico Marvel) não é oferecida à parte (#1559). Não mexe na Recomendação: a Série na ordem continua só com a série de filmes.
+Uma série de filmes ou uma franquia do Wikidata (`series_de_filmes`, qualquer raiz) com 2 filmes ou mais no Catálogo, oferecida inteira para a Pessoa dizer de uma vez o que viu dela ("vi todos do Harry Potter", "os da Marvel"). A lista vem pelos votos do IMDb somados dos filmes, os filmes de uma pela estreia, e o que ela marca vira Já visto com a Fonte "saga <nome>" (#1489). O nome é o do Brasil (`config/saga_labels.toml`, senão o rótulo pt do Wikidata), e a parte de outra Saga ("Fase Três" do Universo Cinematográfico Marvel) não é oferecida à parte (#1559). Não mexe na Recomendação: a Série na ordem continua só com a série de filmes. Na página do título, a seção Sagas e coleções (`TitleSaga`, `about.sagas`) conta também a Coleção do TMDB (#4535).
 _Evitar_: coleção, franquia (no código)
 
 **Coleção do TMDB** [TMDB collection, `TmdbCollection`, `tmdbCollection`, `colecoes_tmdb`; elo `colecao_tmdb`]:
@@ -686,13 +686,13 @@ Onde uma Pessoa está numa Série de TV: o Episódio visto mais adiante por temp
 Um filme com estreia no Brasil de 30 dias antes de Hoje a 90 depois, das listas do TMDB de agora nos cinemas e de próximas estreias, ou uma Estreia de série (#4084) ou uma Temporada nova (#4085) da mesma janela. Diz o tipo (`kind`, `film`, `show` ou `season`; `anime: true` no Anime), a temporada (`season`, só na Temporada nova) e onde estreia (`where`): o cinema ou, na série, o serviço que a tem no Brasil, quando o TMDB diz. O que tem ID do IMDb no TMDB está sempre no Catálogo: o que faltava entra como Título acrescentado quando a lista é lida (#2459). Só o que o TMDB não liga ao IMDb fica fora, e aí vem só com o título, o cartaz, os gêneros e a data do TMDB. No do Catálogo, quem olha vê a Nota prevista dela; não é Evidência nem Fato.
 
 **Estreias** [film releases, `FilmReleases`, `filmReleases`]:
-Os dias em que um filme estreia: no Brasil, nos cinemas e em digital, e em cada outro país, por tipo (pré-estreia, limitada, cinema, digital, física, TV), com a classificação daquele país. As datas são do TMDB, e a do Brasil nos cinemas é a mesma do Lançamento. Uma Série de TV não tem (#3812).
+Os dias em que um filme estreia: no Brasil, nos cinemas e em digital, e em cada país, o Brasil também, por tipo (pré-estreia, limitada, cinema, digital, física, TV), com o código e a classificação daquele país. As datas são do TMDB, e a do Brasil nos cinemas é a mesma do Lançamento. Uma Série de TV não tem (#3812).
 
 **Outros títulos** [other titles, `OtherTitle`, `otherTitles`]:
-Os títulos de um filme ou de uma Série de TV nos outros países, do `title.akas` do IMDb, cada um com os países que o usam. O Título brasileiro e o original não entram (#3815).
+Os títulos de um filme ou de uma Série de TV nos outros países, do `title.akas` do IMDb, cada um com os países que o usam, por nome e por código. O Título brasileiro e o original não entram (#3815).
 
 **Vídeos** [other videos, `OtherVideos`, `otherVideos`]:
-Os vídeos oficiais de um filme ou de uma Série de TV no TMDB, além do trailer da página: outros trailers, teasers, cenas, bastidores. Cada um tem o nome, o tipo e o idioma, português ou inglês (#3838).
+Os vídeos oficiais de um filme ou de uma Série de TV no TMDB, além do trailer da página: outros trailers, teasers, cenas, bastidores. Cada um tem o nome, o tipo e o idioma, português ou inglês (#3838). A seção "Vídeos" da página os mostra depois do trailer [title videos, `PageVideo`, `titleVideos`] (#4520).
 
 **Título acrescentado** [catalog addition, `CatalogAddition`, `catalogAdditions`]:
 Um Lançamento ou uma Estreia de série com ID do IMDb que entrou no Catálogo quando a lista foi lida, abaixo do mínimo de votos dos dumps, com o título, o título original e o ano que o TMDB deu e sem votos. Diz se é filme ou Série de TV (`kind`); uma entrada antiga, sem o tipo, é um filme. Fica para sempre na lista dos Títulos acrescentados, no users.sqlite pelo `DataStore` (ADR 0018), e é um título como outro qualquer: Já vi, Watchlist, Nota, Galeria, busca. Só vira Candidato quando um `rebuild` lhe dá os votos e a nota de `[catalog]`. Antes se chamava Filme acrescentado.
@@ -1090,11 +1090,17 @@ _Evitar_: etiqueta, destaque
 Uma distinção do Wikidata da lista de `config/awards.toml`. Cada distinção aparece na página do título e filtra a Galeria e o pedido. Não dá bônus nem Motivo (#4017) e não conta como Fato; só o Cartaz de uma Sessão gravada antes tem a linha dela.
 
 **Lista curada** [curated list, `curated_lists`]:
-Uma lista de filmes escolhidos por alguém de fora, da lista de `config/curated_lists.toml`: a Criterion Collection (do Wikidata, aresta `colecao`) e a competição principal de Cannes, Berlim e Veneza (das páginas de cada edição na Wikipedia em inglês, aresta `competicao`). Cada lista aparece na página do título ("na Criterion Collection") e filtra a Galeria. Não dá bônus nem Motivo (#3823) e não conta como Fato; só o Cartaz de uma Sessão gravada antes tem a linha dela.
+Uma lista de filmes escolhidos por alguém de fora, da lista de `config/curated_lists.toml`: a Criterion Collection (do Wikidata, aresta `colecao`) e a competição principal de Cannes, Berlim e Veneza (das páginas de cada edição na Wikipedia em inglês, aresta `competicao`). Cada lista aparece na página do título e filtra a Galeria. Não dá bônus nem Motivo (#3823) e não conta como Fato; só o Cartaz de uma Sessão gravada antes tem a linha dela.
 _Evitar_: seleção, coleção (para o conjunto das listas)
 
+**Selo de prêmio** [seal, `SealView`]:
+O desenho nosso de um Prêmio ou indicação ou de uma Lista curada na página do título, com a palavra ("Venceu", "Indicação", "Lista") e o nome embaixo. Quem não tem desenho próprio usa a estrela, e nenhum copia a marca de um prêmio (#4526). Não é o Selo do cartão.
+
+**Medidor da crítica** [critics' meter, `MeterView`]:
+Uma Nota da crítica desenhada na página do título: o número, uma barra e a escala, "de 0 a 100%" no Rotten Tomatoes e "de 0 a 100" no Metacritic (#4526).
+
 **Nota da crítica** [critics' score, `critics`]:
-O Tomatometer do Rotten Tomatoes e o Metascore do Metacritic, lidos da resposta do OMDb só para os filmes que chegam às primeiras posições. Aparece como linha do filme no Cartaz ("93% no Rotten Tomatoes"), soma um bônus que só reordena essas posições e não conta como Fato.
+O Tomatometer do Rotten Tomatoes e o Metascore do Metacritic, lidos da resposta do OMDb só para os filmes que chegam às primeiras posições. Aparece como Medidor na página do título e como linha do filme no Cartaz ("93% no Rotten Tomatoes"), soma um bônus que só reordena essas posições e não conta como Fato.
 
 **Nota de conteúdo** [content note, `ContentNote`; o conjunto de um filme, `contentNotes`]:
 O que o Does the Dog Die diz de um filme num dos temas de `config/content_notes.toml` ("um cachorro morre", "abuso sexual", "sustos"): sim, não ou incerto, com os votos, pela mesma regra do Gatilho. O nome do tema vem citado como o site escreve. Só informa: não é Fato, não vira Evidência e não mexe na ordem; quem tira filme por um tema é o Gatilho, Restrição da Sessão (#638).
