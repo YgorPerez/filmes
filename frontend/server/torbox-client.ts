@@ -558,7 +558,6 @@ export const torBox = (key: string): DebridClient => ({
   checksCache: true,
   held: async (signal, files) => cachedHashes(key, signal, await files()),
   contents: (signal, kinds) => accountContents(key, signal, kinds),
-  find: (hash, signal) => entryOf(key, hash, signal),
   going: (source, signal) =>
     entryOf(key, source.hash, signal, endpointsOf(source)),
   add: (source, signal) => addCached(key, source, signal),

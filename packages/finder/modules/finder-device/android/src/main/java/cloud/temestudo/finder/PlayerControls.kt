@@ -65,8 +65,8 @@ internal class PlayerControls(context: Context, private val television: Boolean)
             field = value
             bands()
         }
-    /** The frame at a point of the title (#1948), shown over the bar while scrubbing; none shows only the time. */
-    var thumbnail: (Long) -> Bitmap? = { null }
+    /** Saved frames around a point of the title. The phone requests only the centre. */
+    var thumbnails: (Long, Int) -> List<Bitmap?> = { _, _ -> emptyList() }
     /** The frame and its time come and go over the bar, where the subtitle is. */
     var onPreview: (Boolean) -> Unit = {}
 
@@ -141,24 +141,40 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     }
     /** The bar's first line: the seek bar between its times. */
     private val seekRow = LinearLayout(context)
-    private val previewFrame = ImageView(context).apply {
-        tag = "seek-thumbnail"
-        scaleType = ImageView.ScaleType.CENTER_CROP
-        setBackgroundColor(token(R.color.finder_canvas))
-        outlineProvider = object : ViewOutlineProvider() {
-            override fun getOutline(view: View, outline: Outline) =
-                outline.setRoundRect(0, 0, view.width, view.height, dp(6).toFloat())
+    private val radius = if (television) 2 else 0
+    private val previewFrames = (-radius..radius).map { offset ->
+        ImageView(context).apply {
+            if (offset == 0) tag = "seek-thumbnail"
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            setBackgroundColor(token(R.color.finder_canvas))
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) =
+                    outline.setRoundRect(0, 0, view.width, view.height, dp(6).toFloat())
+            }
+            clipToOutline = true
+            visibility = INVISIBLE
         }
-        clipToOutline = true
-        visibility = GONE
+    }
+    private val strip = LinearLayout(context).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        previewFrames.forEachIndexed { index, image ->
+            val width = when {
+                !television -> 160
+                index == radius -> 224
+                else -> 128
+            }
+            addView(image, LinearLayout.LayoutParams(dp(width), dp(width * 9 / 16)).apply {
+                if (index > 0) leftMargin = dp(6)
+            })
+        }
     }
     private val previewTime = clockText()
-    /** Over the bar while scrubbing: the frame there, when the local server made it, over its time. */
+    /** Empty slots keep the landing frame over its time, even at either end of the title. */
     private val preview = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
         visibility = GONE
-        addView(previewFrame, LinearLayout.LayoutParams(dp(if (television) 224 else 160), dp(if (television) 126 else 90)))
+        addView(strip, LinearLayout.LayoutParams(-2, -2))
         addView(previewTime, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(4) })
     }
     /** The phone's volume in percent, from each change of it until a second later (#3943). [level] says it to TalkBack. */
@@ -187,6 +203,29 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     private val mute = Button(context)
     private var quality: Button? = null
     private var voice: Button? = null
+    private val presets = Row(context).apply { visibility = GONE }
+
+    fun showPresets(choices: List<PanelChoice>, others: () -> Unit) {
+        val buttons = if (choices.isEmpty()) emptyList() else choices + PanelChoice("Outros", choices.none { it.selected }, pick = others)
+        if (presets.hasFocus() && buttons.isEmpty()) focusToggle()
+        while (presets.childCount > buttons.size) presets.removeViewAt(presets.childCount - 1)
+        buttons.forEachIndexed { i, choice ->
+            val button = presets.getChildAt(i) as? Button ?: Button(context).also { presets.addView(it) }
+            button.apply {
+                cinemaStyle()
+                setSingleLine(false)
+                maxLines = 2
+                textToken(R.dimen.finder_text_control_s)
+                layoutParams = LinearLayout.LayoutParams(0, dp(48), if (i == buttons.lastIndex) .6f else 1f).apply { marginStart = dp(6) }
+                text = if (choice.selected) "✓  ${choice.label}" else choice.label
+                isSelected = choice.selected
+                contentDescription = choice.label
+                setOnClickListener { if (prepared) choice.pick() }
+            }
+        }
+        presets.visibility = if (prepared && buttons.isNotEmpty()) VISIBLE else GONE
+    }
+
     private val level = LevelBar(context, { to -> volume()?.move(to); show() }, ::explainVolume)
     /** Why they do nothing while the sound goes undecoded, over the seek bar until the controls hide. */
     private val volumeNote = text(R.dimen.finder_text_body_m, R.color.finder_fg, "archivo-regular").apply {
@@ -367,6 +406,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
             addView(bar, LinearLayout.LayoutParams(0, dp(40), 1f))
             addView(remaining)
         })
+        if (television) bottom.addView(presets, LinearLayout.LayoutParams(-1, -2))
         actions.addView(heading, LinearLayout.LayoutParams(0, -2, 1f))
         bottom.addView(actions, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
         chrome.addView(bottom, LayoutParams(-1, -2, Gravity.BOTTOM))
@@ -525,6 +565,8 @@ internal class PlayerControls(context: Context, private val television: Boolean)
 
     /** What the player says of a pick over the film (#3915), null when there is nothing more to say. */
     fun tellPick(notice: String?, stays: Boolean = false) = pickNotice.say(notice, stays)
+    /** A pick has its words over the film. */
+    val telling get() = pickNotice.text.isNotEmpty()
 
     /** What is on: the bar's title, and the pause screen as the web's `PauseScreen`. */
     fun describe(film: FilmFacts, episode: String?) {
@@ -756,6 +798,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         val usable = if (prepared || opening) VISIBLE else INVISIBLE
         transport.visibility = ready
         seekRow.visibility = ready
+        presets.visibility = if (prepared && presets.childCount > 0) VISIBLE else GONE
         // The loading screen says the title.
         heading.visibility = ready
         moves.forEach { it.visibility = ready }
@@ -865,9 +908,13 @@ internal class PlayerControls(context: Context, private val television: Boolean)
      */
     private fun preview(at: Int, from: Int? = null) {
         bar.mark = from
-        val frame = thumbnail(at.toLong())
-        previewFrame.setImageBitmap(frame)
-        previewFrame.visibility = if (frame != null) VISIBLE else GONE
+        val frames = thumbnails(at.toLong(), radius)
+        previewFrames.forEachIndexed { index, image ->
+            val frame = frames.getOrNull(index)
+            image.setImageBitmap(frame)
+            image.visibility = if (frame != null) VISIBLE else INVISIBLE
+        }
+        strip.visibility = if (frames.any { it != null }) VISIBLE else GONE
         previewTime.text = barClock(at)
         preview.visibility = VISIBLE
         transport.alpha = 0f

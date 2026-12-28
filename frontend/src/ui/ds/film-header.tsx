@@ -32,6 +32,7 @@ type FilmHeaderFilm = {
   posterUrl?: string | null
   /** A wide still from the film, behind the head. */
   backdropUrl?: string | null
+  logo?: string | null
   imdb?: number | null
   /** "2,9 mi votos" */
   imdbVotes?: string | null

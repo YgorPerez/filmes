@@ -716,6 +716,11 @@ class RecoveredFiles {
     this.attempted = new Set(opening.options.links)
   }
 
+  /** None failed or was passed by: each took its time. */
+  get tookTheTime() {
+    return !this.failures.size && !this.passed
+  }
+
   /** What is left of `files` and may follow the slow ones. */
   left(files: Candidate[], next = false) {
     const { opening } = this
@@ -825,15 +830,20 @@ class RecoveredFiles {
       return read
     } catch (error) {
       if (!isStalled(error)) work.throwIfAborted()
-      languages.unopened(file)
-      if (limit?.aborted && !isStalled(error)) {
-        console.info('Finder resolver debrid tracks', whyUnopened(error))
-        this.passed = true
-      } else this.fail(error, file)
+      this.#unopened(error, file, limit)
       return null
     } finally {
       if (limit) search.ended()
     }
+  }
+
+  /** The file did not open: for itself, or since the search in the ones that
+   * name no language ended, at `limit`. */
+  #unopened(error: unknown, file: Candidate, limit?: AbortSignal) {
+    this.opening.languages.unopened(file)
+    if (!limit?.aborted || isStalled(error)) return this.fail(error, file)
+    console.info('Finder resolver debrid tracks', whyUnopened(error))
+    this.passed = true
   }
 
   async open(file: Candidate, read: Inspected) {
@@ -878,8 +888,7 @@ async function recoveryOpening(
   const others = afterHeld(held, { candidates, files, all }, opening)
   if (others) return openFiles(media, opening, others, held.left(all))
   const { failures, attempted } = held
-  // Each took its time.
-  if (!failures.size && !held.passed)
+  if (held.tookTheTime)
     return timeOver(opening, held.left(all, true), { selected, attempted, all })
   const remaining = filesLeft(all, opening)
   return advanceRecovery(candidates, selected, failures, attempted, remaining)
