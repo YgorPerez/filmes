@@ -162,26 +162,40 @@ async function start(
     if (takes !== HUNG) setTimeout(resolve, takes)
     await promise
   }
+  const none = () => Response.json({ streams: [] })
+  const { addon } = about
+  const addons: Record<
+    string,
+    (signal?: AbortSignal | null) => Promise<Response>
+  > = {
+    'brazuca.test': async (signal) => {
+      if (addon === undefined) return none()
+      await after(addon, signal)
+      return listing('b', '1080p')
+    },
+  }
+  if (addon !== undefined)
+    addons['torrentio.test'] = async () =>
+      about.lower ? listing('a', '720p') : none()
+  /** How long the debrid takes for this one, which counts. */
+  const turnOf = (what: 'link' | 'add') => {
+    const turn = sent[what]++
+    const takes = about.onlyEarly && !early ? undefined : about[what]
+    return takes?.[Math.min(turn, takes.length - 1)]
+  }
+  const slow: Record<string, 'link' | 'add'> = {
+    '/rest/1.0/unrestrict/link': 'link',
+    '/rest/1.0/torrents/addMagnet': 'add',
+  }
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     const { host, pathname } = new URL(url)
-    if (host === 'brazuca.test') {
-      if (about.addon === undefined) return Response.json({ streams: [] })
-      await after(about.addon, init.signal)
-      return listing('b', '1080p')
-    }
-    if (host === 'torrentio.test' && about.addon !== undefined)
-      return about.lower ? listing('a', '720p') : Response.json({ streams: [] })
-    const what = pathname.endsWith('/unrestrict/link')
-      ? 'link'
-      : pathname.endsWith('/addMagnet')
-        ? 'add'
-        : undefined
-    const turn = what && sent[what]++
-    const takes = what && about[what]
-    if (!takes || (about.onlyEarly && !early)) return answers(url, init)
-    const now = takes[Math.min(turn!, takes.length - 1)]!
-    if (about.lost && now === HUNG) await answers(url, init)
-    await after(now, init.signal)
+    const lists = addons[host]
+    if (lists) return lists(init.signal)
+    const what = slow[pathname]
+    const takes = what && turnOf(what)
+    if (takes === undefined) return answers(url, init)
+    if (about.lost && takes === HUNG) await answers(url, init)
+    await after(takes, init.signal)
     return answers(url, init)
   })
   const code = await inTime(it.chooses(early ? PLACE : undefined))
