@@ -1,5 +1,5 @@
 import { sameFile } from './cast-files'
-import { languageBase } from '@filmes/finder/language-lists'
+import { keepsLanguage, speaks } from '@filmes/finder/playback-lifecycle'
 import type { SourceDetail } from '@filmes/finder/source-details'
 import type { ConvertedFile } from '@filmes/finder/converted-file'
 import { errorCode } from '@filmes/finder/failure-report'
@@ -128,11 +128,7 @@ export function titleSources(
     const said = judge(file, file.detail)
     // Browsers play the first track on a direct link. Try the converter
     // first if a manual pick asks for a different one.
-    if (
-      said === 'plays' &&
-      language &&
-      languageBase(file.audio ?? '') !== languageBase(language)
-    )
+    if (said === 'plays' && language && !speaks([file.audio ?? ''], language))
       return 'ask'
     return said
   }
@@ -195,7 +191,7 @@ export function titleSources(
     // Cast opens the first direct track. Match the selected conversion track,
     // or keep automatic order when neither release names any language.
     return file.audio
-      ? languageBase(file.audio) === first.film!.voices.language()
+      ? keepsLanguage([file.audio], [first.film!.voices.language() ?? ''])
       : !(
           detail.ambiguousAudio ||
           detail.audio?.length ||

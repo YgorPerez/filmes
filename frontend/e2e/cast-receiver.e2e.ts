@@ -406,14 +406,14 @@ test('the title the app opens in Chrome signs in, casts with one tap and stays a
     await snapSizes(page, info, 'cast-sources')
     const restricted = page.getByRole('button', { name: 'Fonte 4 · 48p' })
     await restricted.press('Enter')
-    for (const screen of [page, tv])
+    for (const screen of [page, tv.locator('#tv')])
       await expect(screen.getByText(/bloqueou o arquivo/)).toBeVisible()
     await snap(page, info, 'cast-blocked')
     await snap(tv, info, 'cast-receiver-blocked')
     await source.press('Enter')
     await expect(restricted).toHaveCount(0)
     await page.getByRole('button', { name: 'Fonte 5 · 48p' }).press('Enter')
-    for (const screen of [page, tv])
+    for (const screen of [page, tv.locator('#tv')])
       await expect(
         screen.getByText(/Esta fonte não está disponível/),
       ).toBeVisible()

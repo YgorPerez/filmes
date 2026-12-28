@@ -1716,3 +1716,12 @@ it('goes back without playing when she declines the Termos de reprodução', asy
   expect(screen.getByRole('button', { name: 'Assistir filme' })).toBeTruthy()
   expect(posted.map((p) => p.url)).toEqual(['/api/tv/resolver'])
 })
+
+it('a revision refusal ends progress ownership even when the browser reconnects', async () => {
+  const refuse = vi.fn<() => Response>(() => Response.json({}, { status: 400 }))
+  const { result, detach } = await savesWith(refuse, false)
+  await act(async () => window.dispatchEvent(new Event('online')))
+  expect(result.current.toTv.ready()).toBe(false)
+  await act(async () => detach?.())
+  expect(refuse).toHaveBeenCalledOnce()
+})

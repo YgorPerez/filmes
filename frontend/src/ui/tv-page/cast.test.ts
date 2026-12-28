@@ -1371,13 +1371,18 @@ test('the sender turns captions off and restores them while paused, even after r
   options()![0]!.run()
   expect(video).toMatchObject({ subtitles: '', playing: true })
   video.playing = false
+  video.position = 135_000
   on.event('senderconnected')
+  expect(link.state().frame).toMatchObject({
+    position: 135_000,
+    playing: false,
+  })
   expect(options()![0]!.selected).toBe(true)
   options()![1]!.run()
   expect(video).toMatchObject({
     subtitles: '/api/legendas/a.vtt',
     playing: false,
-    position: 60_000,
+    position: 135_000,
   })
   expect(options()![1]!.selected).toBe(true)
   expect(of('resolver')).toHaveLength(1)
@@ -1758,9 +1763,64 @@ test('seeking during replacement play keeps the last requested position', async 
   }
   on.hears({ ...last('state'), type: 'source', value: 2 })
   await settle()
+  on.hears({ ...last('state'), type: 'seek', position: 125_000 })
   on.hears({ ...last('state'), type: 'seek', position: 135_000 })
+  on.hears({ ...last('state'), type: 'pause' })
   playing.resolve()
   await settle()
+  expect(video.playing).toBe(false)
+  video.position = 125_000
+  player.heard('seeked')
   expect(video.position).toBe(135_000)
   expect(last('state')).toMatchObject({ source: 2, position: 135_000 })
+})
+
+test('a subtitle choice survives regional tags on a replacement and reconnect', async () => {
+  let copy = 0
+  const { on, last, video } = chromecast({
+    resolver: listed,
+    legendas: () => ({
+      subtitles: [
+        { id: 'a', language: 'pt-BR', match: 'hash', url: '/pt.vtt' },
+        {
+          id: 'b',
+          language: copy++ ? 'en-US' : 'en',
+          match: 'hash',
+          url: '/en.vtt',
+        },
+      ],
+    }),
+  })
+  on.hears(title)
+  await settle()
+  on.hears({ ...last('state'), type: 'subtitles', value: 2 })
+  expect(video.subtitles).toBe('/en.vtt')
+  on.hears({ ...last('state'), type: 'source', value: 2 })
+  await settle()
+  on.hears({ type: 'hello' })
+  expect(last('state')).toMatchObject({ source: 2, selectedSubtitles: 2 })
+  expect(video.subtitles).toBe('/en.vtt')
+})
+
+test('finishing after a reconnect saves once and starts the next title unpaused', async () => {
+  const { on, video, player, last, of } = chromecast()
+  on.hears(title)
+  await settle()
+  video.position = 850_000
+  on.hears({ ...last('state'), type: 'pause' })
+  await settle()
+  on.event('senderconnected')
+  video.position = 900_000
+  player.heard('ended')
+  await settle()
+  on.hears({ ...title, film: 'tt9000102', code: 'next', position: 135_000 })
+  await settle()
+  expect(of('posicao').filter((body) => 'position' in body)).toMatchObject([
+    { film: title.film, position: 0 },
+  ])
+  expect(last('state')).toMatchObject({
+    film: 'tt9000102',
+    position: 135_000,
+    playing: true,
+  })
 })

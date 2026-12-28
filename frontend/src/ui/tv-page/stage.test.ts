@@ -422,7 +422,7 @@ test('a film past 90% is recorded once, and starts over the next time', async ()
   player.heard('ended')
   await settle()
   expect(of('assistida')).toHaveLength(1)
-  expect(saves().at(-1)).toMatchObject({ position: 0 })
+  expect(saves().map((sample) => sample.position)).toEqual([0])
   expect(last('viewing')?.attendees).toEqual([])
   expect(on.shown().view).toBeUndefined()
 })
@@ -1073,4 +1073,43 @@ test('the TV skips a cinema recording and resumes on the next automatic file', a
     position: 120_000,
   })
   expect(of('desfecho')).toHaveLength(1)
+})
+
+test('a late play cannot undo a pause and the last seek wins across reconnect', async () => {
+  const { on, video, player, opened, saves, settle, last } = await playing()
+  on.key('pause')
+  const late = Promise.withResolvers<void>()
+  const play = player.play
+  player.play = async () => {
+    await late.promise
+    return play()
+  }
+  on.key('play')
+  on.act({ do: 'seek', position: 125_000 })
+  on.act({ do: 'seek', position: 135_000 })
+  on.key('pause')
+  late.resolve()
+  await settle()
+  expect(video.playing).toBe(false)
+  player.heard('seeked')
+  video.position = 125_000
+  player.heard('seeked')
+  await opened()
+  on.report()
+  expect(video.position).toBe(135_000)
+  expect(last('state')).toMatchObject({ position: 135_000, playing: false })
+  expect(saves().map((body) => body.position)).toEqual([120_000, 135_000])
+})
+
+test('an overdue play cannot dismiss the next episode countdown', async () => {
+  const { on, player, settle, saves } = await playing({ site: series }, episode)
+  on.key('pause')
+  const late = Promise.withResolvers<boolean>()
+  player.play = () => late.promise
+  on.key('play')
+  player.heard('ended')
+  late.resolve(true)
+  await settle()
+  expect(on.shown().view).toMatchObject({ at: 'next', seconds: 10 })
+  expect(saves().filter((sample) => sample.completed)).toHaveLength(1)
 })

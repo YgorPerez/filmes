@@ -12,7 +12,7 @@ export type Playing = {
   duration: number
   buffering: boolean
 }
-export type PlayerEvent = 'changed' | 'ended' | { failed: string }
+export type PlayerEvent = 'seeked' | 'changed' | 'ended' | { failed: string }
 /** A film that the page itself feeds to the `<video>` (#4026). */
 export type Film = {
   /** From `at`, in ms. `lost`: it gives nothing more. */
@@ -92,7 +92,10 @@ export class VideoPlayer implements Player {
       }
     }
     on(['timeupdate', 'playing', 'pause'], () => this._moves())
-    on(['playing', 'pause', 'seeked', 'waiting'], () => this._changed())
+    on(['playing', 'pause', 'waiting'], () => this._changed())
+    on(['seeked'], () => {
+      if (!this._opening && !video.seeking) this.heard('seeked')
+    })
     on(['timeupdate'], () => this._listens())
     on(['waiting'], () => this._waits())
     on(['canplay'], () => this._ready())
