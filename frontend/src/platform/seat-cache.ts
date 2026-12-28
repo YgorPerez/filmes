@@ -1,3 +1,5 @@
+import type { Deadline } from './seat-comparison'
+import { enqueue } from './seat-queue'
 import type { SeatMap } from '@filmes/finder/cinema-schedules'
 
 const capacity = 64
@@ -8,7 +10,6 @@ export type Observation = {
   expires: number
 }
 const observations = new Map<string, Observation>()
-const active = new Map<string, Promise<Observation>>()
 
 const demand = new Map<string, number[]>()
 
@@ -22,12 +23,11 @@ function lifetime(id: string) {
   return demand.get(id)?.length === 3 ? 10_000 : 30_000
 }
 
-let inFlight = 0
-
-export async function observe(
+export function observe(
   id: string,
   purchase: boolean,
-  read: () => Promise<SeatMap | null>,
+  deadline: Deadline,
+  read: (signal: AbortSignal) => Promise<SeatMap | null>,
 ) {
   const now = Date.now()
   const recent = (demand.get(id) ?? []).filter((time) => time > now - 30_000)
@@ -41,31 +41,15 @@ export async function observe(
       observations.set(id, kept)
       return kept
     }
-    const running = active.get(id)
-    if (running) return running
   }
-  if (inFlight >= capacity) {
-    active.delete(id)
-    console.warn('Cinema reader capacity exceeded')
-    return null
-  }
-  const next = read().then((map) => {
+  return enqueue(id, purchase, deadline, async (readerSignal, isLatest) => {
+    const map = await read(readerSignal)
     const observed = Date.now()
     const expires = observed + (map ? lifetime(id) : 5000)
-    return { id, map, observed, expires }
-  })
-  inFlight++
-  active.set(id, next)
-  try {
-    const result = await next
-    if (active.get(id) === next) {
-      remember(observations, id, result)
-    }
+    const result = { id, map, observed, expires }
+    if (isLatest()) remember(observations, id, result)
     return result
-  } finally {
-    inFlight--
-    if (active.get(id) === next) active.delete(id)
-  }
+  })
 }
 
 // A checkout can supersede an earlier read even while the rest of its batch finishes.

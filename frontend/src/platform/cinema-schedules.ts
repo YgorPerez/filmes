@@ -1,6 +1,6 @@
 import { observe, remaining, type Observation } from './seat-cache'
 import { listingKey, seatCheckKey } from '../content/seat-checks'
-import { compareSeatMaps } from './seat-comparison'
+import { compareSeatMaps, type Deadline } from './seat-comparison'
 import { showtimeKey } from '@filmes/finder/cinema-schedules'
 import { requestToday } from '@filmes/engine'
 import type {
@@ -429,18 +429,18 @@ const unavailable = Symbol('temporary failure')
 async function freshSeatMap(
   id: string,
   source: () => ReturnType<typeof listings>,
-  signal: AbortSignal,
+  deadline: Deadline,
   purchase: boolean,
 ): Promise<Observation | null> {
   if (!cinemark || !/^(guarulhos|mooca):/.test(id) || id.length > 4096)
     return null
   try {
     const { schedules, today } = await source()
-    signal.throwIfAborted()
+    if (deadline.expired()) return null
     const item = confirmedShowtime(schedules, id)
     const { title, day, time, room, features } = item
     const reader = cinemark
-    return await observe(id, purchase, async () => {
+    return await observe(id, purchase, deadline, async (readerSignal) => {
       const map = await reader(
         {
           cinema: item.cinema.id,
@@ -452,13 +452,13 @@ async function freshSeatMap(
           features,
           today,
         },
-        signal,
+        readerSignal,
       ).catch((error: unknown) => {
         if (!temporaryFailure(error)) throw error
         report(error)
         return unavailable
       })
-      signal.throwIfAborted()
+      readerSignal.throwIfAborted()
       if (map === unavailable) return null
       if (!validSeatMap(map)) throw new ListingFailure('unverified map')
       return map
@@ -481,8 +481,8 @@ export async function freshSeatMaps(ids: string[], purchase = false) {
   let source: ReturnType<typeof listings> | undefined
   const resolveListings = () => (source ??= listings())
   const start = Date.now()
-  const results = await compareSeatMaps(ids, (id, signal) =>
-    freshSeatMap(id, resolveListings, signal, purchase),
+  const results = await compareSeatMaps(ids, (id, deadline) =>
+    freshSeatMap(id, resolveListings, deadline, purchase),
   )
   return results.map((result) => remaining(result, start))
 }
