@@ -719,7 +719,11 @@ export const undoSends = Effect.fnUntraced(function* (
       Effect.as(logServiceFailure(ID, 'send', failure), null),
     ),
   )
-  if (held === null || held === 'busy') return { status: 'running' as const }
+  if (held === null || held === 'busy') {
+    // The run that has it may be past the point where it would see this.
+    if (held === 'busy') (yield* ServiceWake)?.([slug], 'session')
+    return { status: 'running' as const }
+  }
   const { left: more } = yield* sendEntries(slug, held, ANSWER_MS)
   if (more) (yield* ServiceWake)?.([slug], 'session')
   const after = yield* undoOfSends(slug)

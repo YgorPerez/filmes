@@ -123,3 +123,16 @@ test('without her file nothing goes, and the undo is still there', async () => {
   expect(await s.undo()).toMatchObject({ status: 'undone', undone: 2 })
   expect(s.there(SHOW)).toBe('plan_to_watch 5 7')
 })
+
+test('an undo asked for as a send ends does not wait for her next visit', async () => {
+  const s = await sentScene(useAnime())
+  const { startSync, endSync } = s.login.connection
+  const lease = (await startSync!(person, 60_000))!
+  s.woken.length = 0
+  expect(await s.undo()).toEqual({ status: 'running' })
+  expect(s.woken).toEqual([`session ${person}`])
+  await endSync!(person, lease)
+  await s.sync()
+  expect(s.there(SHOW)).toBe('plan_to_watch 5 7')
+  expect(s.there(FILM)).toBeUndefined()
+})
