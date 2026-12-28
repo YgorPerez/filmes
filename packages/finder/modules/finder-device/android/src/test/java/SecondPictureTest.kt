@@ -1,5 +1,6 @@
 package cloud.temestudo.finder
 
+import android.app.ActivityManager
 import android.app.Application
 import android.content.Intent
 import android.graphics.SurfaceTexture
@@ -58,11 +59,14 @@ class SecondPictureTest {
     private val file = File(checkNotNull(javaClass.classLoader!!.getResource("keyframes.mkv")).toURI()).readBytes()
     /** The paths the host takes a request for and never answers. */
     private val silent = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    /** The paths of the files that are not the usual one. */
+    private val others = java.util.concurrent.ConcurrentHashMap<String, ByteArray>()
     /** The files' host, on this machine: it gives the film from the byte it is asked for. */
     private val host = MockWebServer().apply {
         dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 if (request.path in silent) return MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE)
+                val file = others[request.path] ?: file
                 val from = request.getHeader("Range")?.removePrefix("bytes=")?.substringBefore('-')?.toIntOrNull() ?: 0
                 return MockResponse().setResponseCode(206).setHeader("Accept-Ranges", "bytes")
                     .setHeader("Content-Range", "bytes $from-${file.size - 1}/${file.size}")
@@ -222,6 +226,25 @@ class SecondPictureTest {
         val heights = listOf(1080, 480, 480)
         val relayed = source(2, heights).put("relay", "d".repeat(40)).put("direct", host.url("/22.mkv").toString())
         return watching(tv = true, heights).also { assertEquals(10_000L, it.leavesAfter(relayed)) }
+    }
+
+    /** More of the same bytes by its other link would end the same way. */
+    @Test fun aFileWhoseFirstPictureIsTooFarGivesWayAndItsOtherLinkIsNotRead() {
+        shadowOf(RuntimeEnvironment.getApplication().getSystemService(ActivityManager::class.java)).setMemoryClass(192)
+        val heights = listOf(1080, 480, 480)
+        val viewing = watching(tv = true, heights)
+        val film = viewing.pictures().single()
+        others["/2.mkv"] = farPicture(megabytes = 40)
+        viewing.picks("480p")
+        val asked = viewing.asked.size
+        val far = source(2, heights).put("relay", "d".repeat(40)).put("direct", host.url("/22.mkv").toString())
+        // The last that may take over, so it is not left for being silent.
+        far.getJSONArray("sourceDetails").getJSONObject(2).put("unplayable", true)
+        viewing.answer(far)
+        viewing.until("the file is left") { viewing.asked.size > asked }
+        assertEquals("The film stays", listOf(film), viewing.pictures())
+        val said = ShadowLog.getLogsForTag("FinderOpening").map { it.msg }.filter { it.startsWith("pick left") }
+        assertTrue("$said", said.single().contains("media_too_far"))
     }
 
     @Test fun theLinkOfASilentRelayIsReadDirectlyOnceNothingElseIsLeft() {

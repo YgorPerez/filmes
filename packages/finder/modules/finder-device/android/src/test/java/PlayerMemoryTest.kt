@@ -2,6 +2,7 @@ package cloud.temestudo.finder
 
 import android.app.ActivityManager
 import android.app.Application
+import android.media.MediaCodecInfo.CodecProfileLevel
 import android.net.Uri
 import androidx.media3.common.C
 import androidx.media3.common.Format
@@ -10,6 +11,7 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.Timeline
 import androidx.media3.datasource.BaseDataSource
 import androidx.media3.datasource.DataSpec
+import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.LoadControl
 import androidx.media3.exoplayer.analytics.PlayerId
 import androidx.media3.exoplayer.source.MediaSource.MediaPeriodId
@@ -33,15 +35,17 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 private const val MB = 1024 * 1024
+/** What a TV of the Casa gives each app, in MB. */
+private const val HEAP = 192
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class PlayerMemoryTest {
     // Media3 keeps the decoders it found, so another class in this JVM may have found none (#4259).
     @get:Rule val decoders = Decoders()
+    private val app = RuntimeEnvironment.getApplication()
 
     @Test fun thePlayerTakingOverWaitsForFourSecondsOnlyOnItsFirstStart() {
-        val app = RuntimeEnvironment.getApplication()
         val player = PlayerId("replacement")
         val ahead = VideoAhead(app, switching = true)
         ahead.onPrepared(player)
@@ -58,14 +62,12 @@ class PlayerMemoryTest {
         small.allocator.release(segment)
     }
 
-    /** Failure 474: the video ahead of her filled the TV's heap, and the next small text had no room. */
-    @Test fun aHeavyFilmLeavesTheAppMostOfItsMemory() {
-        val app = RuntimeEnvironment.getApplication()
-        val heap = 192
+    /** How many MB of a heavy film a player made by [make] holds, on a device that gives each app [heap] MB. */
+    private fun held(heap: Int, make: PlayerView.() -> ExoPlayer): Long {
         shadowOf(app.getSystemService(ActivityManager::class.java)).setMemoryClass(heap)
         val film = HeavyFilm()
         val view = PlayerView(app)
-        val media = view.createTitlePlayer()
+        val media = view.make()
         try {
             media.setMediaSource(ProgressiveMediaSource.Factory({ Endless() }, ExtractorsFactory { arrayOf(film) })
                 .createMediaSource(MediaItem.fromUri(Uri.EMPTY)))
@@ -74,12 +76,33 @@ class PlayerMemoryTest {
             do media.settle() while ((film.read.get() == 0L || media.isLoading) && System.nanoTime() < deadline)
             assertNull(media.playerError)
             assertFalse("still reading after ${film.read.get() / MB} MB", media.isLoading)
-            val held = film.read.get() / MB
-            assertTrue("$held MB of $heap", held in 20..heap / 2)
+            return film.read.get() / MB
         } finally {
             view.player = null
             media.release()
         }
+    }
+
+    private fun besideTheFilm(heap: Int, ready: Boolean) = held(heap) {
+        createTitlePlayer(TitlePlayback(null), "https://fixture.test/film.mkv", { Endless() }, switching = false,
+            backstage = Backstage(app).also { it.ready = ready })
+    }
+
+    /** Failure 474: the video ahead of her filled the TV's heap, and the next small text had no room. */
+    @Test fun aHeavyFilmLeavesTheAppMostOfItsMemory() {
+        val held = held(HEAP) { createTitlePlayer() }
+        assertTrue("$held MB of $HEAP", held in 20..HEAP / 2)
+    }
+
+    /** What the file beside the film reads before its picture may be of no use to it, and Media3 keeps it (#4808). */
+    @Test fun aFileBesideTheFilmReadsFurtherUntilItsPictureAndTheTwoLeaveHalfOfTheMemory() {
+        decoders.have(true, 1920, 1080, "video/avc" to CodecProfileLevel.AVCProfileHigh)
+        val film = held(HEAP) { createTitlePlayer() }
+        val file = besideTheFilm(HEAP, ready = false)
+        assertTrue("$file MB", file in 30..34)
+        assertTrue("$film and $file MB of $HEAP", film + file <= HEAP / 2 + 2)
+        val ready = besideTheFilm(HEAP, ready = true)
+        assertTrue("$ready MB", ready in 15..18)
     }
 }
 

@@ -1,6 +1,7 @@
 package cloud.temestudo.finder
 
 import android.app.Activity
+import android.app.ActivityManager
 import android.app.Application
 import android.graphics.SurfaceTexture
 import android.media.MediaCodecInfo.CodecProfileLevel
@@ -10,6 +11,7 @@ import android.widget.FrameLayout
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.Player
+import androidx.media3.datasource.ByteArrayDataSource
 import androidx.media3.datasource.FileDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
@@ -136,6 +138,31 @@ class FileBesideTest {
         pass(8_000)
         assertTrue("$said", said?.exceptionOrNull() is FileBeside.NoRoom)
         assertNull("Its view is gone", view.parent)
+    }
+
+    /** As on a TV with 192 MB for each app, where the film holds 64 MB at most. */
+    private fun openFar(megabytes: Int) {
+        shadowOf(activity.getSystemService(ActivityManager::class.java)).setMemoryClass(192)
+        film = FilmPlace(5_000, moving = false)
+        val view = titleView(activity, playback)
+        stage.addView(view, 0, FrameLayout.LayoutParams(FileBeside.SIDE, FileBeside.SIDE))
+        val far = farPicture(megabytes)
+        beside = FileBeside(playback, view, "https://fixture.test/far.mkv", { ByteArrayDataSource(far) }, emptyList(), null, { film }, 60_000) { said = it }
+        view.player?.setVideoSurface(surface)
+    }
+
+    /** What came before the first picture it could begin from filled what it may hold, and it read no further. */
+    @Test fun aFileReadsOnUntilThePictureItCanBeginFrom() {
+        openFar(megabytes = 20)
+        val ready = answer()
+        assertEquals(5_000L, ready.at)
+        assertEquals(Player.STATE_READY, ready.player?.player?.playbackState)
+    }
+
+    @Test fun aFileWhoseFirstPictureIsTooFarEndsAtOnceAndSaysSo() {
+        openFar(megabytes = 40)
+        pass(8_000)
+        assertTrue("$said", said?.exceptionOrNull() is FileBeside.TooFar)
     }
 
     @Test fun aLinkThatDoesNotOpenIsTheFilesFault() {

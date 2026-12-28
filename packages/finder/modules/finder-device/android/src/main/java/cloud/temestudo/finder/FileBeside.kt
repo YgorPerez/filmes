@@ -28,7 +28,26 @@ import java.nio.ByteBuffer
 import kotlin.math.abs
 
 /** What a player that gets ready beside the film would tell the title's [TitlePlayback], which is the film's until this is [live]. */
-internal class Backstage {
+internal class Backstage(context: Context) {
+    /** Until its picture: half of what the film may hold, so the two stay within half of the app's memory. */
+    private val most = maxOf(HELD_BYTES, memoryAhead(context) / 2)
+    /**
+     * Its picture came. Until then it may have to read far: what comes before the first whole picture is of no use, but
+     * Media3 keeps those bytes until a picture it can use (#4808). Stopping at [HELD_BYTES] would be for good.
+     */
+    @Volatile var ready = false
+    /** It holds all it may, and its picture did not come: it reads no more until the decoder takes some. */
+    val full get() = stopped && !ready
+    @Volatile private var stopped = false
+    val room get() = if (ready) HELD_BYTES else most
+
+    /** Whether it reads on, with [heldUs] ahead of its place and [bytes] in memory. */
+    fun reads(heldUs: Long, bytes: Int): Boolean {
+        val fits = bytes < room
+        stopped = !fits && heldUs < HELD_US
+        return fits && heldUs < HELD_US
+    }
+
     @Volatile var live = false
         private set
     private val waiting = mutableListOf<() -> Unit>()
@@ -50,8 +69,8 @@ internal class Backstage {
 
     companion object {
         /** Held of the file meanwhile: the film in play holds most of the memory. */
-        const val HELD_US = 8_000_000L
-        const val HELD_BYTES = 16 * 1024 * 1024
+        private const val HELD_US = 8_000_000L
+        private const val HELD_BYTES = 16 * 1024 * 1024
     }
 }
 
@@ -115,13 +134,16 @@ internal class FileBeside(
     /** It showed no picture in the time it had for one, and another file is left to try. */
     class Silent : FileTrial.Stuck()
 
+    /** All it may hold came before the first picture it can begin from: more time would not help. */
+    class TooFar : Exception()
+
     /** The title is this [player]'s once its [backstage] is live. */
     class Shown(val view: PlayerView, val player: ExoPlayer, val backstage: Backstage)
 
     private val main = Handler(Looper.getMainLooper())
-    private val backstage = Backstage()
     private val began = SystemClock.elapsedRealtime()
     private val number = ++count
+    private val backstage = Backstage(view.context)
     private val player = view.createTitlePlayer(playback, url, video, switching = false, backstage = backstage)
     private var over = false
     private var cancelled = false
@@ -182,6 +204,18 @@ internal class FileBeside(
             say("video track ${it.sampleMimeType} ${it.codecs} ${it.width}x${it.height} fps=${it.frameRate} bitrate=${it.bitrate} selected=${group.isTrackSelected(i)}")
         }
     }
+    /** What the decoder had taken when it was last found with no room to read on, or -1. */
+    private var taken = -1
+    private val room = object : Runnable {
+        override fun run() {
+            val video = player.videoDecoderCounters?.apply { ensureUpdated() }
+            // With a decoder still to open, what is held may yet be taken.
+            val now = if (backstage.full && video != null && video.decoderInitCount > 0) video.queuedInputBufferCount else -1
+            if (now >= 0 && now == taken) return if (opened) finish() else end(Result.failure(TooFar()))
+            taken = now
+            main.postDelayed(this, FULL_MS)
+        }
+    }
     private val late = Runnable { if (opened) finish() else end(Result.failure(FileTrial.Stuck())) }
 
     init {
@@ -226,6 +260,7 @@ internal class FileBeside(
         main.postDelayed(second, 1_000)
         if (silentMs < limitMs) main.postDelayed(silent, silentMs)
         main.postDelayed(late, limitMs)
+        main.postDelayed(room, FULL_MS)
     }
 
     /** Where [place] is once a picture had the time to come, by what the last one took. */
@@ -244,6 +279,7 @@ internal class FileBeside(
         say("READY with its picture, $tookMs ms since sent: ${now()}")
         opened = true
         waiting = true
+        backstage.ready = true
         join()
     }
 
@@ -251,6 +287,7 @@ internal class FileBeside(
         main.removeCallbacks(follow)
         waiting = false
         pictured = false
+        backstage.ready = false
         aims++
         sentAt = SystemClock.elapsedRealtime()
         say("send $aims, ${place - aim} from the last aim, film-aim=${film()?.let { it.at - place }}")
@@ -292,6 +329,7 @@ internal class FileBeside(
         main.removeCallbacks(second)
         main.removeCallbacks(silent)
         main.removeCallbacks(late)
+        main.removeCallbacks(room)
         main.removeCallbacks(follow)
         // Not from inside its own callback.
         main.post {
@@ -320,6 +358,7 @@ internal class FileBeside(
         main.removeCallbacks(second)
         main.removeCallbacks(silent)
         main.removeCallbacks(late)
+        main.removeCallbacks(room)
         main.removeCallbacks(follow)
         release()
     }
@@ -341,6 +380,8 @@ internal class FileBeside(
         /** A paused film is where it is, but for the rounding. */
         private const val STILL_MS = 50L
         private const val LOOK_MS = 50L
+        /** With no room, a decoder that takes nothing for this long has nothing to take. */
+        private const val FULL_MS = 1_000L
         /** Media3's codes of a decoder and of a sound that did not open, and not of the file's reading. */
         private val OF_THE_DEVICE = 4000..5999
     }

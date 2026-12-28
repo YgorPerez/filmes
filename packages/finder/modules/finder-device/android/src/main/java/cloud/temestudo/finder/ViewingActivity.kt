@@ -1811,10 +1811,12 @@ open class ViewingActivity : Activity() {
             val error = opened.exceptionOrNull()
             // The engine could not relay the link: it is read directly, after the other files if this one had its time.
             if (error is FileBeside.Silent) now.silent = now.silent ?: source.plain()
-            else if (!missing && readsDirectly(error)) source.plain()?.let { return tryBeside(id, it) }
+            // By any link its first picture is as far.
+            else if (!missing && error !is FileBeside.TooFar && readsDirectly(error)) source.plain()?.let { return tryBeside(id, it) }
             lastMedia = when {
                 missing -> "media_wrong_language" to null
                 error is FileTrial.CannotResume -> "media_cannot_resume" to null
+                error is FileBeside.TooFar -> "media_too_far" to null
                 error is PlaybackException -> mediaCode(error) to mediaStatus(error)
                 else -> "media_stalled" to null
             }
