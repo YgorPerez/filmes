@@ -157,6 +157,20 @@ function byPosition(file: EmbeddedFile): EmbeddedFile {
 /** Gives the file another way; undefined when it does not. */
 type NextReader = () => Promise<EmbeddedFile | undefined>
 
+function matchesTrack(
+  current: EmbeddedFile,
+  original: EmbeddedFile,
+  track: number,
+) {
+  const wanted = current.tracks.find((item) => item.id === track)
+  const actual = original.tracks.find((item) => item.id === track)
+  if (!wanted || !actual || actual.role !== wanted.role) return false
+  return (
+    !wanted.language ||
+    languageBase(wanted.language) === languageBase(actual.language ?? '')
+  )
+}
+
 /** A Real-Debrid link, which the next reader gives once one of them fails, by
  * the same track and at the same place. */
 class LinkFile implements EmbeddedFile {
@@ -246,17 +260,11 @@ class LinkFile implements EmbeddedFile {
       throw error
     })
     if (!file) return
-    const wanted = this.tracks.find((item) => item.id === track)
-    const actual = file.tracks.find((item) => item.id === track)
     this.wrongColours ||= file.wrongColours
     if (
       signal.aborted ||
       file.pictureConverts ||
-      !actual ||
-      !wanted ||
-      actual.role !== wanted.role ||
-      (wanted.language &&
-        languageBase(wanted.language) !== languageBase(actual.language ?? ''))
+      !matchesTrack(this.file, file, track)
     ) {
       file.dispose()
       return
