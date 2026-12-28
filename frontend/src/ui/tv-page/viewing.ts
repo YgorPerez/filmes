@@ -1,9 +1,8 @@
+import { errorCode } from '@filmes/finder/failure-report'
+import { playbackAttempt } from '@filmes/finder/playback-attempt'
 import { requestFailure } from './trouble'
 import { PICK_LIMIT_MS, PICK_FILE_LIMIT_MS } from '@filmes/finder/player-pick'
-import {
-  CONVERSION_MS,
-  recoveryMessage,
-} from '@filmes/finder/playback-recovery'
+import { recoveryMessage } from '@filmes/finder/playback-recovery'
 import { appearanceOf, steppedScale } from '@filmes/finder/subtitle-appearance'
 import { steppedDelay } from '@filmes/finder/subtitle-delay'
 import type { TestedTvKind } from '@filmes/engine/tv-kinds'
@@ -474,11 +473,10 @@ export class Viewing {
       const next = await this._ready(tried, mine)
       if (!next || mine !== this._turn) return
       if ('error' in next) return this._offer(next, position)
-      if (this._casting && next.detail.camera) continue
-      const opened = await this._startFile(next, position, mine, tried)
+      const opened = await this._startFile(next, position, mine)
       if (mine !== this._turn) return
       if (opened) {
-        this._useFile(next, mine)
+        this._useFile(opened, mine)
         return this._begin()
       }
     }
@@ -490,55 +488,62 @@ export class Viewing {
     this._title = { ...this._title, position }
     return this._show({ at: 'ask', asks })
   }
-  private async _startFile(
-    file: Found,
-    position: number,
-    mine: number,
-    tried: number,
-  ) {
-    const { camera } = file.detail
-    if (camera) this._show({ at: 'loading', tried, camera })
+  private _cancelOpening?: () => void
+
+  private async _startFile(first: Found, position: number, mine: number) {
+    const files = this._files!
     const asked = Date.now()
-    const opening = openAt(this._player, file, position)
-    const result =
-      this._casting && !tried && file.film
-        ? await this._race(opening, file, position)
-        : await opening
-    if (mine !== this._turn || typeof result === 'object') return
-    this._tell(file, asked, result)
-    return !result
+    const winner = await new Promise<Found | undefined>((resolve) => {
+      const attempt = playbackAttempt<Found, Found, string>({
+        next: async (stop) => {
+          const file = await files.beside?.(first, stop)
+          return file ? [file] : file
+        },
+        key: (file) => file.detail.fileId ?? file.detail.next!,
+        prepare: (file, signal) => this._probe(file, position, signal),
+        rejected: (_, error) => {
+          files.trouble('source', { reason: errorCode((error as Error).name) })
+          return true
+        },
+        won: resolve,
+        playing: () => resolve(first),
+      })
+      this._cancelOpening = () => {
+        attempt.cancel()
+        resolve(undefined)
+      }
+      attempt.converting(Boolean(first.film))
+      void openAt(this._player, first, position).then((reason) => {
+        if (mine !== this._turn || !this._cancelOpening) return
+        this._tell(first, asked, reason)
+        if (reason) void attempt.failed(reason, () => resolve(undefined))
+        else attempt.ready()
+      })
+    })
+    if (mine !== this._turn) return
+    this._cancelOpening = undefined
+    if (!winner || winner === first) return winner
+    files.take?.(winner)
+    const began = Date.now()
+    const reason = await openAt(this._player, winner, position)
+    if (mine !== this._turn) return
+    this._tell(winner, began, reason)
+    return reason ? undefined : winner
   }
 
-  /** Only the foreground element ever plays or saves progress. A paused
-   * probe must decode at the resume point before we leave the conversion. */
-  private async _race(
-    opening: Promise<string | undefined>,
-    first: Found,
-    position: number,
-  ) {
-    const stop = new AbortController()
-    const { signal } = stop
-    const files = this._files!
-    let probe: Player | undefined
-    const ready = async () => {
-      await wait(CONVERSION_MS)
-      if (signal.aborted) return opening
-      const file = await files.beside?.(first, stop)
-      if (!file || signal.aborted) return opening
-      probe = videoPlayer().player
-      // Leave the original deadline intact if the alternative also stalls.
+  private async _probe(file: Found, position: number, signal: AbortSignal) {
+    const probe = videoPlayer().player
+    const close = () => probe.close()
+    signal.addEventListener('abort', close)
+    try {
       const reason = await openAt(probe, file, position, 5000)
-      if (signal.aborted) return opening
+      if (signal.aborted) return
       if (!reason) return file
-      probe.close()
-      probe = undefined
-      files.trouble('source', { reason })
-      return opening
+      this._files!.trouble('source', { reason })
+    } finally {
+      signal.removeEventListener('abort', close)
+      close()
     }
-    const result = await Promise.race([opening, ready()])
-    stop.abort()
-    probe?.close()
-    return result
   }
 
   /** Her answer, by the words of the button. */
@@ -552,7 +557,10 @@ export class Viewing {
    * something else is on by then. */
   private async _ready(tried: number, mine: number) {
     for (let asked = 0; ; asked++) {
-      const next = await this._files!.next()
+      const stop = new AbortController()
+      this._cancelOpening = () => stop.abort()
+      const next = await this._files!.next(stop)
+      this._cancelOpening = undefined
       if (mine !== this._turn) return undefined
       const waits = 'error' in next && next.error === 'preparing'
       if (!waits || asked >= PREPARING_TIMES) return next
@@ -1052,6 +1060,8 @@ export class Viewing {
   }
   /** Ends it, and resolves once nothing of it is left to say. */
   async close() {
+    this._cancelOpening?.()
+    this._cancelOpening = undefined
     this._turn += 1
     this._abortPick()
     this._stopCount()
