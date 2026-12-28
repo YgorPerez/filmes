@@ -43,6 +43,8 @@ function listOf(
   {
     files = [...german, 'en-1'],
     packed = [],
+    unsure = [],
+    direct = [],
     refused = [],
     converts = () => 200,
     held = true,
@@ -51,6 +53,10 @@ function listOf(
   }: {
     files?: string[]
     packed?: string[]
+    /** Their names do not say what they are, and the converter has them. */
+    unsure?: string[]
+    /** They open as they are, and the converter has them too. */
+    direct?: string[]
     refused?: string[]
     converts?: () => number
     held?: boolean
@@ -69,7 +75,9 @@ function listOf(
     fileId,
     resolution: 720,
     codec: packed.includes(fileId) ? 'HEVC' : 'H.264',
-    release: 'Film.720p.x264.AAC2.0',
+    release: unsure.includes(fileId)
+      ? 'Film.720p.x264'
+      : 'Film.720p.x264.AAC2.0',
     channels: '2.0',
   })) satisfies SourceDetail[]
   function opens(body: object) {
@@ -103,7 +111,9 @@ function listOf(
         url: fileId,
         fileId,
         next,
-        download: packed.includes(fileId) ? fileId : undefined,
+        download: [...packed, ...unsure, ...direct].includes(fileId)
+          ? fileId
+          : undefined,
         sourceDetails: details,
       },
     }
@@ -137,7 +147,7 @@ function listOf(
       for (;;) {
         const file = await sources.next()
         if ('error' in file) return { opened, error: file.error }
-        opened.push(file.url)
+        opened.push((file.film ? 'converted ' : '') + file.url)
       }
     },
   }
@@ -178,6 +188,41 @@ test.each([
     expect(list.converted).toEqual(packed)
     list.search.again()
     expect(list.search.back()).toEqual(back)
+  },
+)
+
+// Every way to play a file in her language comes before another one (#4669).
+test('a file that may play here is tried as it is once its conversion fails, before the next one, in a quality she picked', async () => {
+  const unsure = ['de-1', 'de-2', 'de-3', 'de-4']
+  const files = [...unsure, 'en-1']
+  const failing = { files, unsure, converts: () => 503 }
+  expect((await listOf(CAST, failing).all()).opened).toEqual(files)
+  // As it was in the automatic list (#4783).
+  const automatic = listOf(CAST, { ...failing, held: false })
+  expect((await automatic.all()).opened).toEqual(['en-1', ...unsure])
+  // Also once what the converter gave did not play.
+  const given = listOf(CAST, { files, unsure: ['de-1'] })
+  expect((await given.all()).opened).toEqual(['converted de-1', ...files])
+  const refused = listOf(CAST, { ...failing, converts: () => 451 })
+  expect((await refused.all()).opened).toEqual(['en-1'])
+})
+
+test.each(DEVICES)(
+  'a file that opened as it is and broke has its conversion before the next one, however many, in a quality she picked on %s',
+  async (_, device) => {
+    const direct = german.slice(0, 5)
+    const files = [...direct, 'en-1']
+    const list = listOf(device, { files, direct })
+    expect((await list.all()).opened).toEqual([
+      ...direct.flatMap((file) => [file, 'converted ' + file]),
+      'en-1',
+    ])
+    // The automatic list converts them last, and three at most (#4783).
+    const automatic = listOf(device, { files, direct, held: false })
+    expect((await automatic.all()).opened).toEqual([
+      ...files,
+      ...direct.slice(0, 3).map((file) => 'converted ' + file),
+    ])
   },
 )
 

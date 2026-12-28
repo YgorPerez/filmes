@@ -238,30 +238,35 @@ function before(a: readonly number[], b: readonly number[]) {
   return a[at]! < b[at]! ? -1 : 1
 }
 
-/** What a file that opened is to the film in play, once she picked a quality
- * over it: it `takes` its place; it is only `higher` than what she picked, which
- * no pick over a film goes up to, and the next ones have their turn; or the film
- * comes first and `stays` (#4669). */
-export function overFilm(
-  asked: Asked,
+/** Whether a file that opened takes the place of the film in play, once she picked
+ * a quality over it: when it goes before the film in the order. One above her pick
+ * does only over a film in another language; in the film's own, it stays (#4669). */
+export function replacesFilm(
+  { picked, languages, original }: Asked,
   opened: PlacedFile,
   playing: PlacedFile,
-): 'takes' | 'higher' | 'stays' {
-  const { picked, languages } = asked
-  if (picked === undefined) return 'takes'
-  const placeOf = placeIn({ picked, languages, original: asked.original })
+) {
+  if (picked === undefined) return true
+  const placeOf = placeIn({ picked, languages, original })
   // The film is there, however it came to be, and the quality she picked herself is
   // waited for over it.
   const waited = opened.resolution === picked
-  const turn = before(
-    placeOf(waited ? { ...opened, toFetch: undefined } : opened),
-    placeOf({ ...playing, toFetch: undefined }),
-  )
-  if (turn > 0) return 'stays'
-  if (waited) return 'takes'
-  if (turn === 0) return 'stays'
-  return (opened.resolution ?? 0) > picked ? 'higher' : 'takes'
+  const place = placeOf(waited ? { ...opened, toFetch: undefined } : opened)
+  const film = placeOf({ ...playing, toFetch: undefined })
+  const turn = before(place, film)
+  if (turn > 0) return false
+  if (waited) return true
+  const above = (opened.resolution ?? 0) > picked
+  return turn < 0 && !(above && place[0] === film[0])
 }
+
+/** Whether the list says enough of a file to leave it out unseen: its height, and
+ * a language that is no guess. */
+export const wellKnown = (file: SourceDetail) =>
+  file.resolution !== undefined &&
+  !file.ambiguousAudio &&
+  !file.assumedAudio &&
+  !namesNone(file)
 
 /** The files of a play in the order they are tried, each tier whole before
  * the next one. In Automática there is one: by number, but what is known to

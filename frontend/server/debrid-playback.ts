@@ -476,6 +476,11 @@ function givesWay(
 const outOfTime = ({ signal, options }: Opening) =>
   signal.aborted && !options.signal?.aborted
 
+/** She picked the quality for this very play, and did not keep it from another
+ * (`exactQuality` alone). */
+const picksQuality = ({ anyAudio, exactQuality }: SourceOptions) =>
+  anyAudio === true && exactQuality !== undefined
+
 /** Whether another height or language has its turn after the picked one, of
  * which `selected` is the last: then its key is not said to be down. */
 const goesDown = (
@@ -483,8 +488,7 @@ const goesDown = (
   rest: readonly Candidate[],
   opening: Opening,
 ) =>
-  opening.options.anyAudio === true &&
-  opening.options.exactQuality !== undefined &&
+  picksQuality(opening.options) &&
   (opening.options.othersLeft === true ||
     rest.some(
       (file) => file !== selected && mayFollow(selected, opening, true)(file),
@@ -988,10 +992,67 @@ function timeOver(
   return advanceFile(selected, 'no_source', attempted, remaining, true)
 }
 
+/** What ends after so long, or with the request. */
+const untilAfter = ({ options }: Opening, ms: number) => {
+  const limit = AbortSignal.timeout(ms)
+  return options.signal ? AbortSignal.any([limit, options.signal]) : limit
+}
+
+/** Opens `file` in a time of its own; undefined when it does not open. */
+async function openAlone(
+  opening: Opening,
+  file: Candidate,
+  attempted: Set<string>,
+) {
+  const { waysOf, options, stalled } = opening
+  const signal = untilAfter(opening, SILENCE_MS)
+  try {
+    return await openThrough(
+      file,
+      { ways: waysOf(file), rest: () => [] },
+      { ...opening, signal, ends: Date.now() + SILENCE_MS },
+      (way, end) =>
+        openFile(file, way, end, attempted, {
+          pressed: opening.covers(file),
+        }),
+    )
+  } catch (error) {
+    if (notReady(error)) throw error
+    // It said nothing in its time: the client hears of it as of the others.
+    if (signal.aborted && !options.signal?.aborted) stalled.add(file)
+    console.warn('Finder resolver last turn', whyUnopened(error))
+  }
+}
+
+/** The first of `files` that opens while the time lasts, or whether it ended
+ * with some `left`. */
+async function firstReady(
+  opening: Opening,
+  files: readonly Candidate[],
+  attempted: Set<string>,
+) {
+  const all = untilAfter(opening, SEARCH_MS)
+  for (const file of files) {
+    if (all.aborted) return { left: true }
+    const opened = await openAlone(opening, file, attempted)
+    if (opened) return { opened }
+  }
+  return {}
+}
+
+/** What a file that opened is in the answer, after the `slow` ones. */
+const playedNow = <A extends object>(
+  opened: A,
+  slow: ReadonlySet<Candidate>,
+) => ({
+  ...opened,
+  skipped: slow.size,
+  rejected: new Set<string>(),
+})
+
 /** The one turn more of a client that has no steps, once slow files took the
- * time: the first of `files` that is ready plays, each with a time of its own, or
- * the service fetches the first that it has to, unless it is on one already.
- * Else, `failure`. */
+ * time: each of `files` in its turn, with a time of its own, and the first that the
+ * service has to fetch ends it, unless it is on one already. Else, `failure`. */
 async function lastTurn(
   opening: Opening,
   files: readonly Candidate[],
@@ -999,38 +1060,27 @@ async function lastTurn(
   failure = 'no_source',
 ): Promise<OpenedRanked> {
   const { waysOf, options, stalled } = opening
-  const until = (ms: number) => {
-    const limit = AbortSignal.timeout(ms)
-    return options.signal ? AbortSignal.any([limit, options.signal]) : limit
-  }
-  const open = async (file: Candidate) => {
-    const signal = until(SILENCE_MS)
-    try {
-      return await openThrough(
-        file,
-        { ways: waysOf(file), rest: () => [] },
-        { ...opening, signal, ends: Date.now() + SILENCE_MS },
-        (way, end) =>
-          openFile(file, way, end, attempted, {
-            pressed: opening.covers(file),
-          }),
-      )
-    } catch (error) {
-      if (notReady(error)) throw error
-      // It said nothing in its time: the client hears of it as of the others.
-      if (signal.aborted && !options.signal?.aborted) stalled.add(file)
-      console.warn('Finder resolver last turn', whyUnopened(error))
-    }
-  }
   const debrid = files.filter(viaDebrid)
-  const all = until(SEARCH_MS)
-  for (const file of debrid) {
-    // One is on its way already.
-    if (failure === 'preparing' && mustFetch(waysOf(file))) continue
-    if (all.aborted) return noneOpened(failure, stalled.size, true)
-    const opened = await open(file)
-    if (opened) return { ...opened, skipped: stalled.size, rejected: new Set() }
+  const fetches = (file: Candidate) => mustFetch(waysOf(file))
+  // One is on its way already.
+  const at = failure === 'preparing' ? -1 : debrid.findIndex(fetches)
+  const fetched = debrid[at]
+  /** What is ready of `some`, one after another. */
+  const turn = async (some: Candidate[]) => {
+    const ready = some.filter((file) => !fetches(file))
+    const { opened, left } = await firstReady(opening, ready, attempted)
+    // In a quality she picked those have their turn first, in the next request.
+    if (left && picksQuality(options))
+      return noneOpened(failure, stalled.size, true)
+    return opened && playedNow(opened, stalled)
   }
+  const first = await turn(fetched ? debrid.slice(0, at) : debrid)
+  if (first) return first
+  // Nothing in another language plays while the service fetches it (#4669).
+  const there = fetched && (await openAlone(opening, fetched, attempted))
+  if (there) return playedNow(there, stalled)
+  const other = fetched && (await turn(debrid.slice(at + 1)))
+  if (other) return other
   return noneOpened(failure, stalled.size)
 }
 
@@ -1121,7 +1171,8 @@ async function firstOpening(
         stopped: isStopped(error) || undefined,
       })
       if (answer) return answer
-      if (fetching) break
+      // The service is on it: nothing after it has its turn meanwhile (#4669).
+      if (fetching) return noneOpened(failure, skipped + 1)
     }
   }
   return afterBatch(failure, candidates, opening, { attempted, all })

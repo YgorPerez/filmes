@@ -131,7 +131,8 @@ import { keepQuality, keptQuality } from './kept-quality'
 import {
   fallbackTiers,
   namesNone,
-  overFilm,
+  replacesFilm,
+  wellKnown,
   qualityHas,
   qualityNotice,
   qualityShown,
@@ -3867,6 +3868,7 @@ function useSource(
         preparing.current.size > 0,
       blocked: blocked.current,
       manual: manual || undefined,
+      pickedOver: pick !== undefined,
       remaining: mediaFailed ? source?.remaining : undefined,
       signal: work.signal,
       links: manual ? [] : links.current,
@@ -4507,14 +4509,14 @@ function useSource(
     async function findBeside(playing: Source) {
       const asked = exact.current?.height
       const hers = press.covers !== undefined
-      const over = (file: Omit<SourceDetail, 'next'>) =>
-        overFilm(qualityAsked(preferredLanguage()), file, {
+      const takes = (file: Omit<SourceDetail, 'next'>) =>
+        replacesFilm(qualityAsked(preferredLanguage()), file, {
           audio: playing.audio,
           ...detailOf(playing),
         })
       // What comes after the film is not worth a download (#4669).
       for (const file of playing.sourceDetails ?? [])
-        if (file.toFetch && file.fileId && over(file) === 'stays')
+        if (file.toFetch && file.fileId && wellKnown(file) && !takes(file))
           recovery.failedFiles.push(file.fileId)
       while (true) {
         let found: Source
@@ -4551,21 +4553,16 @@ function useSource(
           if (asked) setSource((now) => now && { ...now, manual: undefined })
           return undefined
         }
-        const turn = same
-          ? 'stays'
-          : over({
-              ...(detailOf(found) ?? { audio: found.audio }),
-              // It is there by now.
-              toFetch: undefined,
-            })
-        if (turn !== 'takes') {
+        const opened = detailOf(found) ?? { audio: found.audio }
+        // It is there by now.
+        if (same || !takes({ ...opened, toFetch: undefined })) {
           drop()
           // The film is none of the files her press may lead to.
           if (same && hers) press.covers = true
           const listed = found.sourceDetails ?? []
           // Every one like it at once: none may ever take the film's place.
           const passed = listed.filter(
-            (d) => d.fileId !== playing.fileId && over(d) === turn,
+            (d) => d.fileId !== playing.fileId && wellKnown(d) && !takes(d),
           )
           for (const { fileId } of [found, ...passed])
             if (fileId && !recovery.failedFiles.includes(fileId))
@@ -4579,7 +4576,7 @@ function useSource(
               !recovery.failedFiles.includes(d.fileId) &&
               !blocked.current.has(d.fileId) &&
               accepts(d) &&
-              over(d) === 'takes',
+              takes(d),
           )
           if (!left || !found.fileId) throw new NoSource()
           continue
@@ -5330,6 +5327,9 @@ type RecoveryOptions = {
   skipped: () => void
   failedFiles: string[]
   manual?: boolean
+  /** She picked it over the film: a converter that only went silent is asked
+   * again. */
+  pickedOver?: boolean
   expectedFile?: string
   requestedAudio?: string
   avoidAudio?: string
@@ -5837,6 +5837,9 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
           cap,
           recovery,
         )
+      const { download, debridRef } = chosen
+      if (recovery.pickedOver && download)
+        conversions.current(debridRef).again(download)
       const source = linked(chosen)
       return source.selfSufficient ? source : remuxed(source, recovery.signal)
     } catch (error) {

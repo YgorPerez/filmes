@@ -400,6 +400,8 @@ const WAYS = {
     '/api/tv/convite',
     // By a Chromecast's grant, which takes no login (#4029)
     '/api/tv/desfecho',
+    // The Cast receiver exchanges a one-time code for that grant without a browser login.
+    '/api/tv/receber',
   ],
 }
 

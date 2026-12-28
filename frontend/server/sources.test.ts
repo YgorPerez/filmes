@@ -2428,3 +2428,87 @@ test('An alternative named by its file opens after the ranking moved it (#2696)'
     ),
   ).toMatchObject({ error: 'no_source' })
 })
+
+// A true tie is of one language and one height (#4929, #4669).
+test('a slow open moves a file of a picked quality behind its twin alone, never behind another language or height', async () => {
+  const names = ['1080.German', '1080.English', '720.German', '720.English']
+  const streams = names.flatMap((name, at) => {
+    const [height, language] = name.split('.')
+    return ['1', '2'].map((copy) => ({
+      name: `Torrentio ${height}p`,
+      title: `Film.2021.${height}p.H264.AAC.${language}.mp4`,
+      infoHash: (at * 2 + Number(copy)).toString(16).repeat(40),
+      fileIdx: 1,
+      behaviorHints: {
+        filename: `Film.2021.${height}p.H264.AAC.${language}.mp4`,
+      },
+      id: `${name}.${copy}`,
+    }))
+  })
+  const idOf = new Map(streams.map(({ infoHash, id }) => [infoHash, id]))
+  const files = new Map(
+    streams.map(({ infoHash, id }) => [
+      id,
+      playbackFile({ hash: infoHash, index: 1 }),
+    ]),
+  )
+  async function listed(slow?: string, gone: string[] = []) {
+    stub(
+      { torrentio: () => Response.json({ streams }) },
+      streams.map(({ infoHash }) => infoHash),
+    )
+    const resolved = await resolveAddon(
+      film,
+      'fake-key',
+      {
+        language: 'de',
+        browser: true,
+        device: 'tv',
+        capabilities: {
+          video: ['H.264'],
+          audio: [],
+          nativeContainers: ['mp4'],
+          cast: true,
+        },
+        exactQuality: 1080,
+        anyAudio: true,
+        marksAudio: true,
+        failedFiles: new Set(gone.map((id) => files.get(id)!)),
+        observed: slow
+          ? new Map([[files.get(slow)!, { slowDirect: true as const }]])
+          : undefined,
+      },
+      allow,
+      [stremioAddon('torrentio', 'https://torrentio.test/')],
+    )
+    if (resolved instanceof Response || !('url' in resolved))
+      throw new Error(JSON.stringify(resolved))
+    return {
+      order: resolved.choices!.map(({ hash }) => idOf.get(hash)!),
+      opens: [...files].find(([, id]) => id === resolved.fileId)?.[0],
+    }
+  }
+  const { order: usual } = await listed()
+  expect(usual.map((id) => id.slice(0, -2))).toEqual([
+    '1080.German',
+    '1080.German',
+    '720.German',
+    '720.German',
+    '1080.English',
+    '1080.English',
+    '720.English',
+    '720.English',
+  ])
+  for (const [at, slow] of usual.entries()) {
+    const { order } = await listed(slow)
+    const swapped = [...usual]
+    // The second of two is before another quality or language, and stays.
+    if (at % 2 === 0) [swapped[at], swapped[at + 1]] = [usual[at + 1]!, slow]
+    expect(order).toEqual(swapped)
+  }
+  // Nor does the twin have another turn for it.
+  const [first, twin] = usual as [string, string]
+  expect((await listed(first)).opens).toBe(twin)
+  expect((await listed(first, [twin])).opens).toBe(first)
+  expect((await listed(first, [first, twin])).opens).toBe(usual[2])
+})

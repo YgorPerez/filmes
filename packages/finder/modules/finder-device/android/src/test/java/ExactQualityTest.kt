@@ -422,20 +422,34 @@ class ExactQualityTest {
         assertEquals("720p não abriu. Continua em 1080p.", viewing.told())
     }
 
-    @Test fun overAnEnglishFilmAHigherGermanFileIsPassedByForThePickedQualityInEnglish() {
+    /** The whole of her language comes before any other: over a film in English it goes up too, the nearest first. */
+    @Test fun overAnEnglishFilmAHigherGermanFileComesBeforeThePickedQualityInEnglish() = listOf(false, true).forEach { tv ->
         val listed = listOf(File(1, 1080, "en"), File(2, 720), File(3, 2160), File(4, 1440), File(5, 720, "en"))
+        val viewing = open(tv)
+        viewing.plays(listed[0], listed)
+        viewing.pick("720p")
+        viewing.answer(source(listed[1], listed))
+        idle()
+        fails()
+        viewing.plays(listed[3], listed)
+        assertEquals(listed[3].url, viewing.player().url)
+        assertEquals("Nenhuma fonte em 720p abriu. Tocando em 1440p.", viewing.told())
+        // As for any pick over a film, the one that opened is stored (#3916).
+        assertEquals(1440, kept)
+        screens.close(viewing)
+        KeptQualities(RuntimeEnvironment.getApplication()).keep("home", "bruno", "tt9050701", null)
+    }
+
+    @Test fun overAnEnglishFilmWithNoHigherGermanFileThePickedQualityInEnglishPlays() {
+        val listed = listOf(File(1, 1080, "en"), File(2, 720), File(3, 720, "en"))
         val viewing = open()
         viewing.plays(listed[0], listed)
         viewing.pick("720p")
         viewing.answer(source(listed[1], listed))
         idle()
         fails()
-        viewing.answer(source(listed[3], listed))
-        idle()
-        // Neither of the two above is asked for again.
-        assertEquals(listed.subList(1, 4).map { it.id }.toSet(), viewing.asked.last().getJSONArray("failedFiles").strings().toSet())
-        viewing.plays(listed[4], listed)
-        assertEquals(listed[4].url, viewing.player().url)
+        viewing.plays(listed[2], listed)
+        assertEquals(listed[2].url, viewing.player().url)
     }
 
     private fun spokenIn(language: String) = Tracks(listOf(Tracks.Group(
