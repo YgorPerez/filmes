@@ -19,6 +19,7 @@ import { basename, join } from 'node:path'
 import { FIXTURE_TODAY } from '../../packages/engine/test/paths.ts'
 import { addReleases } from '../../packages/engine/test/releases.ts'
 import { recordPosters } from './shelf-posters.ts'
+import { fillTitles } from './title-fixture.ts'
 
 /** The e2e files this run serves, in a stable order: each one's place gives
  * its port. `E2E_SPECS` (space-separated names, as the PR's CI passes the
@@ -100,6 +101,11 @@ const PREPARE = new Map<string, (copy: Copy) => void>([
     'shelf-navigation',
     ({ database, config }) =>
       recordPosters(database, join(config, '../recordings')),
+  ],
+  [
+    'title-pages',
+    ({ database, config }) =>
+      fillTitles(database, join(config, '../recordings')),
   ],
 ])
 interface Copy {
@@ -192,7 +198,7 @@ export function appEnv(file: string): Record<string, string> {
     // recordings too (the Imports' queue), and OMDb and Does the Dog Die (the
     // child and trigger Restrições of a new Session).
     FILMES_GRAVACOES:
-      file === 'shelf-navigation.e2e.ts'
+      file === 'shelf-navigation.e2e.ts' || file === 'title-pages.e2e.ts'
         ? `${engine}/recordings`
         : '../tests/fixture/gravacoes',
     FILMES_TMDB_CHAVE: 'e2e',
