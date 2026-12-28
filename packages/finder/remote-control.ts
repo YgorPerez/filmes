@@ -1,3 +1,4 @@
+import { PROOF_WORDS } from './quality-proof.ts'
 import { resolutionLabel } from './source-details.ts'
 import type {
   liveController,
@@ -71,6 +72,7 @@ export function playbackLists(state: Playback, remote: Remote) {
     values: readonly number[] = [],
     names: readonly string[] = [],
     selected?: number,
+    notes: readonly string[] = [],
   ) => ({
     icon,
     label,
@@ -79,6 +81,7 @@ export function playbackLists(state: Playback, remote: Remote) {
         value === 0
           ? 'Desligada'
           : choiceName(label, value, names[index], names),
+      note: notes[index],
       selected: value === selected,
       run: () => remote.command(state, type, value),
     })),
@@ -108,6 +111,7 @@ export function playbackLists(state: Playback, remote: Remote) {
       state.qualities,
       state.qualities?.map(resolutionLabel),
       state.quality,
+      state.qualityProofs?.map((proof) => PROOF_WORDS[proof]),
     ),
     list(
       'source',

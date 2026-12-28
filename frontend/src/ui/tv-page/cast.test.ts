@@ -287,10 +287,10 @@ test('Cast offers each playable quality once and confirms the decoded picture', 
     ({ icon }) => icon === 'quality',
   )
   expect(
-    panel?.options.map(({ label, selected }) => [label, selected]),
+    panel?.options.map(({ label, selected, note }) => [label, selected, note]),
   ).toEqual([
-    ['1080p', true],
-    ['720p', false],
+    ['1080p', true, 'já tocou'],
+    ['720p', false, 'a confirmar'],
   ])
   panel!.options[1]!.run()
   await settle()
@@ -367,6 +367,166 @@ test('a quality pick rejects a replacement above the device limit', async () => 
   expect(video.url).toBe('https://private.example/0')
   expect(last('state')).toMatchObject({ quality: 1080 })
 })
+
+/** A film in 1080p with two copies of 720p and one of 480p. The server
+ * answers `status` for a file picked by hand, or opens it. */
+async function proving(status: (fileId: string) => number | undefined) {
+  const rows = [1080, 720, 720, 480].map((resolution, index) => ({
+    ...files[0],
+    resolution,
+    next: index + 1,
+    fileId: 'abcd'[index]!,
+    audio: ['en'],
+  }))
+  const { on, last, ...receiver } = chromecast({
+    resolver: (body) => {
+      const { fileId } = rows[Number(body.from)]!
+      return (
+        (body.manual && status(fileId)) || {
+          ...listed(body),
+          fileId,
+          sourceDetails: rows,
+          ...(body.episodeId === 'tt9000601' && {
+            nextEpisode: { episode: 'tt9000602', season: 1, number: 2 },
+          }),
+        }
+      )
+    },
+  })
+  /** Each quality of the last report, with what the play knows of it. */
+  const proofs = () => {
+    const { qualities, qualityProofs } = last('state') as {
+      qualities: number[]
+      qualityProofs?: string[]
+    }
+    return qualities.map((height, index) => [height, qualityProofs?.[index]])
+  }
+  const says = async (type: string, value?: number) => {
+    // The report after the last command.
+    await vi.advanceTimersByTimeAsync(2500)
+    on.hears({ ...last('state'), type, value })
+    await settle()
+  }
+  on.hears(title)
+  await settle()
+  return { on, last, proofs, says, ...receiver }
+}
+const UNTRIED = [
+  [1080, 'played'],
+  [720, 'announced'],
+  [480, 'announced'],
+]
+
+test.each([404, 451])(
+  'a quality leaves Qualidade once its last copy answered %i, and the film stays as it was',
+  async (status) => {
+    const { last, proofs, says, video, of } = await proving((fileId) =>
+      'bc'.includes(fileId) ? status : undefined,
+    )
+    expect(proofs()).toEqual(UNTRIED)
+    // Nothing was asked to find that out.
+    expect(of('resolver')).toHaveLength(1)
+    await says('subtitles', 0)
+    await says('pause')
+    video.position = 147_000
+    await says('source', 2)
+    // The other copy may still open.
+    expect(proofs()).toEqual(UNTRIED)
+    await says('quality', 720)
+    // The copy that failed is not asked for again.
+    expect(of('resolver').map((body) => body.from)).toEqual([0, 1, 2])
+    expect(proofs()).toEqual([
+      [1080, 'played'],
+      [480, 'announced'],
+    ])
+    expect(last('state')).toMatchObject({
+      source: 1,
+      selectedAudio: 1,
+      selectedSubtitles: 0,
+    })
+    expect(video).toMatchObject({
+      url: 'https://private.example/0',
+      playing: false,
+      position: 147_000,
+      subtitles: '',
+    })
+  },
+)
+
+test('a provider that does not answer takes no quality away', async () => {
+  const { proofs, says, of } = await proving(() => 503)
+  await says('quality', 720)
+  expect(of('resolver')).toHaveLength(2)
+  expect(proofs()).toEqual(UNTRIED)
+})
+
+test('a quality is prepared, then plays, and is known to have played after she leaves it', async () => {
+  let ready = false
+  const { proofs, says, video, last } = await proving((fileId) =>
+    fileId === 'd' && !ready ? 409 : undefined,
+  )
+  await says('quality', 480)
+  expect(last('state')).toMatchObject({ waiting: true, quality: 1080 })
+  expect(proofs()).toEqual([
+    [1080, 'played'],
+    [720, 'announced'],
+    [480, 'preparing'],
+  ])
+  await says('cancel')
+  expect(last('state')).toMatchObject({ pick: 'Troca cancelada.' })
+  // It was not refused: it can still be picked.
+  expect(proofs().at(-1)).toEqual([480, 'preparing'])
+  ready = true
+  await says('quality', 480)
+  expect(video.url).toBe('https://private.example/3')
+  await says('quality', 1080)
+  expect(video.url).toBe('https://private.example/0')
+  expect(proofs()).toEqual([
+    [1080, 'played'],
+    [720, 'announced'],
+    [480, 'played'],
+  ])
+})
+
+test('a quality that played leaves with the file of it that stopped, when it was the only one', async () => {
+  const { proofs, says, player, video } = await proving(() => undefined)
+  await says('quality', 480)
+  expect(proofs().at(-1)).toEqual([480, 'played'])
+  player.heard({ failed: 'media_error' })
+  await settle()
+  expect(video.url).toBe('https://private.example/1')
+  expect(proofs()).toEqual([
+    [1080, 'played'],
+    [720, 'played'],
+  ])
+})
+
+test.each(['another title', 'the next episode'])(
+  'what a play learned of its qualities does not reach %s',
+  async (next) => {
+    const { on, proofs, says } = await proving((fileId) =>
+      fileId === 'd' ? 404 : undefined,
+    )
+    on.hears({
+      ...title,
+      code: 'episode',
+      episodeId: 'tt9000601',
+      season: 1,
+      episode: 1,
+    })
+    await settle()
+    await says('quality', 720)
+    await says('quality', 480)
+    expect(proofs()).toEqual([
+      [1080, 'played'],
+      [720, 'played'],
+    ])
+    if (next === 'the next episode') await says('next')
+    else on.hears({ ...title, code: 'another' })
+    await settle()
+    expect(proofs()).toEqual(UNTRIED)
+  },
+)
 
 test('a single quality is current and neither it nor a height beyond the limit reopens the film', async () => {
   const { on, last, of } = chromecast()

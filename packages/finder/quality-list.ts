@@ -4,6 +4,11 @@
 
 import { languageInWords } from './language-flags.ts'
 import {
+  PROOF_WORDS,
+  qualityProof,
+  type QualityProof,
+} from './quality-proof.ts'
+import {
   resolutionLabel,
   sizeLabel,
   type SourceDetail,
@@ -19,7 +24,14 @@ export type QualityLine = {
   size?: string
   /** `só em inglês`, or what Automática plays now. */
   note?: string
+  /** What this play knows of it (#4672); none of Automática, nor while the
+   * title opens. */
+  proof?: QualityProof
 }
+
+/** What its row says under the name. */
+export const lineNote = ({ note, proof }: QualityLine) =>
+  [note, proof && PROOF_WORDS[proof]].filter(Boolean).join(' · ') || undefined
 
 /** What a play asks for. */
 export type Asked = {
@@ -39,6 +51,10 @@ export type Qualities = Omit<Asked, 'anyAudio'> & {
   playing?: number
   /** The sources that do not play here, by number. */
   blocked?: readonly number[]
+  /** The ones the debrid still prepares, by number. */
+  preparing?: readonly number[]
+  /** The heights whose picture this play showed. */
+  shown?: readonly number[]
   /** The most Ajustes lets a play ask for. */
   ceiling: number
 }
@@ -82,18 +98,23 @@ export function qualityLines({
   playing,
   picked,
   blocked = [],
+  preparing = [],
+  shown = [],
   ceiling,
   ...asked
 }: Qualities): QualityLine[] {
   const distanceOf = distance({ picked, ...asked })
-  const groups = new Map<number, SourceDetail>()
+  const groups = new Map<number, { opens: SourceDetail; copies: number[] }>()
   for (const detail of [...details].sort((a, b) => a.next - b.next)) {
     const { next, resolution, unplayable } = detail
     if (resolution === undefined || resolution > ceiling) continue
     if ((unplayable || blocked.includes(next)) && next !== playing) continue
-    const opens = groups.get(resolution)
-    if (!opens || distanceOf(detail) < distanceOf(opens))
-      groups.set(resolution, detail)
+    const group = groups.get(resolution)
+    if (!group) groups.set(resolution, { opens: detail, copies: [next] })
+    else {
+      group.copies.push(next)
+      if (distanceOf(detail) < distanceOf(group.opens)) group.opens = detail
+    }
   }
   const now = details.find((d) => d.next === playing)?.resolution
   return [
@@ -106,7 +127,7 @@ export function qualityLines({
     },
     ...[...groups]
       .sort(([a], [b]) => b - a)
-      .map(([quality, opens]) => {
+      .map(([quality, { opens, copies }]) => {
         const other = opens.audio?.find(namesLanguage)
         return {
           quality,
@@ -116,6 +137,9 @@ export function qualityLines({
             other && distanceOf(opens) === 2
               ? 'só em ' + languageInWords(other)
               : undefined,
+          proof: qualityProof(shown.includes(quality), copies, (next) =>
+            preparing.includes(next),
+          ),
         }
       }),
   ]
