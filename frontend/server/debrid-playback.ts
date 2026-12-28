@@ -64,6 +64,7 @@ import {
   playsAsItIs,
   playsHere,
   rank,
+  refusedNow,
   type Ranking,
 } from './sources'
 import { heardFirst } from './self-sufficient'
@@ -688,8 +689,8 @@ async function rankedCandidates(
     })
     const playsNow = (file: Candidate) =>
       isDirect(file) ||
-      !mustFetch(waysOf(file)) ||
-      options.independent?.(file) === true
+      (!refusedNow(file, ranking) &&
+        (!mustFetch(waysOf(file)) || options.independent?.(file) === true))
     if (mayLead(options.preferredFile, compatible, playsNow))
       preferLastFile(compatible, options)
     const { waiting } = list
@@ -704,6 +705,12 @@ async function rankedCandidates(
       waysOf,
       playsNow,
       waiting,
+      /** A refused file goes to the end of the play's next list (#5011), and
+       * the files keep the numbers they were sent with. */
+      keepNumbers: () => {
+        if (files.some((file) => refusedNow(file, ranking)))
+          list.keep(files, true)
+      },
     }
   }
   const holdings = await timed('debrid-list', () =>
@@ -1223,8 +1230,9 @@ async function resolveThrough(
   authorize: Authorize,
   from: readonly Addon[],
 ) {
+  const candidates = await rankedCandidates(media, clients, options, from)
   const { ranking, allowed, compatible, signal, search, waysOf, waiting } =
-    await rankedCandidates(media, clients, options, from)
+    candidates
   const [first] = compatible
   // Only a file the debrid opens is asked of it beside the device's peers.
   if (!first || (options.readyDebrid && isDirect(first)))
@@ -1249,9 +1257,11 @@ async function resolveThrough(
     turn,
     languages,
   }
-  const opened = options.readyDebrid
-    ? await openBeside(opening, first)
-    : await openInLanguage(media, opening, compatible)
+  const opened = await (
+    options.readyDebrid
+      ? openBeside(opening, first)
+      : openInLanguage(media, opening, compatible)
+  ).finally(candidates.keepNumbers)
   if ('advance' in opened)
     return { advance: advancing(opened.advance, waiting), choices: allowed }
   const left = whatIsLeft(
