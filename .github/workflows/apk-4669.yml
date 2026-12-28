@@ -1,7 +1,7 @@
 # The debug APKs for the device tests of spec #4669, from one exact commit.
 # A throwaway branch that is never merged: no release, no channel, no secret,
 # no release key. The files in apk-4669/ say what is built (gate.sh).
-name: APKs for the device tests of 4669
+name: Candidate APKs for the device tests of 4669
 'on':
   push:
     branches: [captures/4669-apk]

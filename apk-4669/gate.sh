@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # What this push builds, as a matrix for the APK jobs and one for the bundle's.
-# COMMIT is the final build. DRY_RUN_APK and DRY_RUN_BUNDLE only try the
+# COMMIT is a candidate for the final build: it is final only once its checks are
+# green and #4669 says so, and these same files are kept. DRY_RUN_APK and DRY_RUN_BUNDLE only try the
 # steps. Each holds a full SHA or `none`.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -12,7 +13,7 @@ read_sha() {
 }
 one() { # sha final|dry
   if [[ $2 == final ]]; then
-    echo "{\"sha\":\"$1\",\"prefix\":\"\",\"days\":14,\"note\":\"The build for the device tests of #4669.\"}"
+    echo "{\"sha\":\"$1\",\"prefix\":\"candidate-${1:0:9}-\",\"days\":14,\"note\":\"CANDIDATE: only for the device tests once a comment on #4669 names these digests as final.\"}"
   else
     echo "{\"sha\":\"$1\",\"prefix\":\"dry-run-${1:0:9}-\",\"days\":3,\"note\":\"DRY RUN: not for device tests.\"}"
   fi
