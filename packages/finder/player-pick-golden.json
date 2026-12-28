@@ -292,15 +292,24 @@
       "takes": true
     },
     {
-      "name": "higher in her language, before a film in another: the next ones have their turn",
+      "name": "higher in her language, before a film in another",
       "asked": 720,
       "opened": 1080,
       "playing": 1080,
       "languages": ["de"],
       "openedAudio": ["de"],
       "playingAudio": ["en"],
-      "takes": false,
-      "higher": true
+      "takes": true
+    },
+    {
+      "name": "nearer than a higher film, both above the pick in one language",
+      "asked": 720,
+      "opened": 1080,
+      "playing": 2160,
+      "languages": ["de"],
+      "openedAudio": ["de"],
+      "playingAudio": ["de"],
+      "takes": false
     },
     {
       "name": "lower in her language, before a higher film in it",

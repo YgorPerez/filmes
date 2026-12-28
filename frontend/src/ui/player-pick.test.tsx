@@ -97,7 +97,7 @@ function ranked(body: Body) {
     .toSorted((a, b) => away(a) - away(b) || place(a) - place(b))
 }
 function wanted(body: Body) {
-  if (body.manual) return files[body.from]
+  if (body.manual) return files.find((f) => f.next === body.from + 1)
   if (first) return files.find(({ fileId }) => fileId === id(first!))
   if (stubborn) return ranked(body)[0]
   return ranked(body).find(
@@ -130,22 +130,12 @@ function refusedFile({ manual }: Body, file?: string) {
     )
 }
 
-async function resolveFile(body: Body) {
-  if (!body.list) asked.push(body)
-  await held
-  if (holdsAfter !== undefined && !body.list && asked.length > holdsAfter)
-    await new Promise(() => {})
-  const found = wanted(body)
-  const refusal = refusedFile(body, found?.fileId)
-  if (refusal) return refusal
-  if (found && found.fileId === preparing)
-    return Response.json(
-      { error: 'preparing', ...passed(body) },
-      { status: 409 },
-    )
-  if (!found || refused.has(found.fileId))
-    return Response.json({ error: 'no_source' }, { status: 404 })
-  return Response.json({
+const saysNo = (error: string, status: number, more = {}) =>
+  Response.json({ error, ...more }, { status })
+
+/** The file opens for `body`. */
+const opened = (body: Body, found: File) =>
+  Response.json({
     ...found,
     ...(stubborn === 'no name' && { fileId: undefined }),
     ...passed(body),
@@ -153,6 +143,24 @@ async function resolveFile(body: Body) {
     sources: files.map((f) => f.next),
     sourceDetails: files,
   })
+
+/** No answer, once it gave as many as it does. */
+const goesSilent = async () => {
+  if (asked.length > (holdsAfter ?? Infinity)) await new Promise(() => {})
+}
+
+async function resolveFile(body: Body) {
+  if (!body.list) {
+    asked.push(body)
+    await goesSilent()
+  }
+  await held
+  const found = wanted(body)
+  const refusal = refusedFile(body, found?.fileId)
+  if (refusal) return refusal
+  if (!found || refused.has(found.fileId)) return saysNo('no_source', 404)
+  if (found.fileId === preparing) return saysNo('preparing', 409, passed(body))
+  return opened(body, found)
 }
 
 beforeEach(() => {
@@ -1076,30 +1084,105 @@ it.each([
   },
 )
 
-// Down to the film's own place in the order, and never above her pick (#4669).
+// Down to the film's own place in the order: one above her pick only over a film
+// in another language, before any other in it (#4669).
 it.each([
-  { film: 'pt-BR-1080', without: ['pt-BR-480', 'en-480'], stays: true },
-  { film: 'en-1080', without: ['pt-BR-480', 'en-480'], stays: false },
+  { film: 'pt-BR-1080', plays: undefined },
+  { film: 'en-1080', plays: 'pt-BR-1440' },
+  { film: 'en-1080', without: true, plays: 'en-720' },
 ])(
-  'over a film in $film, with 720p in hers refused, a higher one in hers and 720p in English: the film stays $stays',
-  async ({ film, without, stays }) => {
-    const mine = film.startsWith('pt')
-    files = inEach(mine ? ['pt-BR', 'en'] : ['en', 'pt-BR'], without)
-    refused = new Set(
-      files
-        .filter((f) => nameOf(f.fileId) === 'pt-BR-720')
-        .map((f) => f.fileId),
-    )
+  'over a film in $film, with 720p in hers refused and 720p in English ready, $plays takes over (no higher one in hers: $without)',
+  async ({ film, without, plays: takes }) => {
+    const names = [film, 'pt-BR-720', 'pt-BR-2160', 'pt-BR-1440', 'en-720']
+    files = names
+      .filter((name) => !without || !/BR-(2160|1440)/.test(name))
+      .map((name, at) => {
+        const [, audio, height] = /^(.*)-(\d+)$/.exec(name)!
+        return file(at + 1, 'abcde'[at]!, Number(height), [audio!])
+      })
+    refused = new Set([id('b')])
     const { open, plays, row, player } = watch()
     await open()
     expect(plays()).toBe(film)
     await row(720)
-    expect(plays()).toBe(stays ? film : 'en-720')
+    expect(plays()).toBe(takes ?? film)
+    const height = Number(takes?.split('-').at(-1))
     expect(player().pick?.told.notice).toBe(
-      stays ? '720p não abriu. Continua em 1080p.' : undefined,
+      takes ? undefined : '720p não abriu. Continua em 1080p.',
     )
+    expect(player().source?.told).toBe(
+      takes &&
+        (height === 720
+          ? 'Tocando em 720p.'
+          : 'Nenhuma fonte em 720p abriu. Tocando em 1440p.'),
+    )
+    // As for any pick over a film, the one that opened is stored (#3916).
+    expect(kept()).toBe(takes ? height : undefined)
   },
 )
+
+/** A pick of 1080p over a film in 720p that ended: 480p came first, and the 1080p
+ * did not open. */
+async function afterThePick() {
+  const film = await worseFirst(false)
+  await film.pick()
+  await film.breaks()
+  film.ends(4)
+  asked = []
+  lists = false
+  return film
+}
+
+it.each([480, 2160, undefined])(
+  'what a pick left out has its turn in the next one: %s',
+  async (height) => {
+    files.push(file(4, 'd', 2160))
+    const { quality, player } = await afterThePick()
+    files.push(file(4, 'd', 2160))
+    await quality(height)
+    expect(asked[0]!.exactQuality).toBe(height)
+    // Only the one that did not play in this browser is still out.
+    expect(asked[0]!.failedFiles).toEqual([id('c')])
+    expect(player().failure).toBeUndefined()
+  },
+)
+
+it('what a pick left out has its turn when the film itself breaks later', async () => {
+  const { player, file: plays } = await afterThePick()
+  await act(async () => void player().play(1, true))
+  expect(plays()).toBe('b')
+})
+
+it('a file whose height or language nobody is sure of is not left out unseen, and a new one is judged by itself', async () => {
+  const unsure = [
+    { ...file(3, 'c', 720), audio: [] },
+    { ...file(4, 'd', 720, ['en']), ambiguousAudio: true },
+    { ...file(5, 'e', 720, ['en']), assumedAudio: true },
+    { ...file(6, 'f', 720, ['en']), resolution: undefined },
+  ]
+  files = [
+    file(1, 'a', 1080),
+    file(2, 'b', 720, ['en']),
+    file(7, 'g', 720, ['en', 'fr']),
+    ...unsure,
+    file(8, 'h', 480),
+  ] as File[]
+  const { open, row } = watch()
+  await open()
+  files.push(files.shift()!)
+  lists = true
+  asked = []
+  const late = { ...file(9, 'i', 720), audio: ['en'] }
+  const answers = asked.push.bind(asked)
+  asked.push = (body) => {
+    // The list of the second answer has a new one.
+    if (asked.length === 1) files.unshift(late)
+    return answers(body)
+  }
+  await row(720)
+  // Both languages of G are known, and none is hers.
+  expect(leftOutOf().slice(0, 3)).toEqual(['', 'bg', 'bgi'])
+})
 
 it('a lower quality that took over from her pick goes up to the nearest once it breaks, and stays the stored one', async () => {
   files = [

@@ -143,23 +143,22 @@ private val inTurn = Comparator<List<Int>> { a, b ->
     a.zip(b).firstOrNull { (one, other) -> one != other }?.let { (one, other) -> one.compareTo(other) } ?: 0
 }
 
-/** What a file that opened is to the film in play, once she picked a quality over it: it takes its place; it is only
- * higher than what she picked, which no pick over a film goes up to, and the next ones have their turn; or the film comes
- * first and stays (#4669). */
-internal enum class OverFilm { TAKES, HIGHER, STAYS }
-
-internal fun overFilm(asked: AskedQuality, opened: SourceDetail, playing: SourceDetail): OverFilm {
-    val picked = asked.picked ?: return OverFilm.TAKES
+/** Whether a file that opened takes the place of the film in play, once she picked a quality over it: when it goes before
+ * the film in the order. One above her pick does only over a film in another language; in the film's own, it stays
+ * (#4669). */
+internal fun replacesFilm(asked: AskedQuality, opened: SourceDetail, playing: SourceDetail): Boolean {
+    val picked = asked.picked ?: return true
     val order = asked.copy(anyAudio = false)
-    val turn = inTurn.compare(order.place(opened), order.place(playing))
-    return when {
-        turn > 0 -> OverFilm.STAYS
-        opened.resolution == picked -> OverFilm.TAKES
-        turn == 0 -> OverFilm.STAYS
-        (opened.resolution ?: 0) > picked -> OverFilm.HIGHER
-        else -> OverFilm.TAKES
-    }
+    val place = order.place(opened)
+    val film = order.place(playing)
+    val turn = inTurn.compare(place, film)
+    val above = (opened.resolution ?: 0) > picked
+    return turn <= 0 && (opened.resolution == picked || turn < 0 && !(above && place.first() == film.first()))
 }
+
+/** Whether the list says enough of a file to leave it out unseen: its height, and a language that is no guess. */
+internal val SourceDetail.wellKnown get() =
+    resolution != null && !ambiguousAudio && !assumedAudio && audio.any(::namesLanguage)
 
 /**
  * The files of a play in the order they are tried, each tier whole before the next one. In Automática there is one.

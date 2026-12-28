@@ -254,6 +254,21 @@ export function titleSources(
     return unsupported()
   }
 
+  /** The way that `file` did not come in, once it did not open in this one:
+   * converted, or as it is (#4669). */
+  async function besidesThis(
+    { film, ...file }: Found,
+    language: string | undefined,
+    cancel: AbortController,
+  ) {
+    if (refused(file)) return 'file_restricted'
+    if (film) return verdict(file, language) === 'ask' ? file : undefined
+    if (file.converts.never) return
+    conversions.again(file)
+    const converted = await conversions.of(file, language, cancel)
+    return converted ?? (refused(file) ? 'file_restricted' : undefined)
+  }
+
   function unsupported() {
     trouble('source', { reason: 'source_unsupported' })
     return undefined
@@ -407,5 +422,13 @@ export function titleSources(
     converting ||= isOut
     return isOut ? undefined : file
   }
-  return { trouble, atTheEnd: files.atTheEnd, next, pick, beside, take }
+  return {
+    trouble,
+    atTheEnd: files.atTheEnd,
+    next,
+    pick,
+    besidesThis,
+    beside,
+    take,
+  }
 }

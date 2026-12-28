@@ -131,7 +131,8 @@ import { keepQuality, keptQuality } from './kept-quality'
 import {
   fallbackTiers,
   namesNone,
-  overFilm,
+  replacesFilm,
+  wellKnown,
   qualityHas,
   qualityNotice,
   qualityShown,
@@ -4419,20 +4420,17 @@ function useSource(
           if (asked) setSource((now) => now && { ...now, manual: undefined })
           return undefined
         }
-        const over = (file: Omit<SourceDetail, 'next'>) =>
-          overFilm(qualityAsked(preferredLanguage()), file, {
+        const takes = (file: Omit<SourceDetail, 'next'>) =>
+          replacesFilm(qualityAsked(preferredLanguage()), file, {
             audio: playing.audio,
             ...detailOf(playing),
           })
-        const turn = same
-          ? 'stays'
-          : over(detailOf(found) ?? { audio: found.audio })
-        if (turn !== 'takes') {
+        if (same || !takes(detailOf(found) ?? { audio: found.audio })) {
           drop()
           const listed = found.sourceDetails ?? []
           // Every one like it at once: none may ever take the film's place.
           const passed = listed.filter(
-            (d) => d.fileId !== playing.fileId && over(d) === turn,
+            (d) => d.fileId !== playing.fileId && wellKnown(d) && !takes(d),
           )
           for (const { fileId } of [found, ...passed])
             if (fileId && !recovery.failedFiles.includes(fileId))
@@ -4446,7 +4444,7 @@ function useSource(
               !recovery.failedFiles.includes(d.fileId) &&
               !blocked.current.has(d.fileId) &&
               accepts(d) &&
-              over(d) === 'takes',
+              takes(d),
           )
           if (!left || !found.fileId) throw new NoSource()
           continue

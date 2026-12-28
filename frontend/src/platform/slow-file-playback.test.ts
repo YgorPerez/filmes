@@ -840,6 +840,13 @@ test.each(
   },
 )
 
+test('the files a client leaves out are left out of that request alone', async () => {
+  const { device } = await casa(useFixture(), abc)
+  const without = { ...stepped, failedFiles: [idOf('a'), idOf('b')] }
+  expect(await device(without)).toMatchObject({ url: urlOf('c') })
+  expect(await device(stepped)).toMatchObject({ url: urlOf('a') })
+})
+
 test('a client with no steps hears of every slow file, those of its last turn too', async () => {
   const other = { ...english, quality: '720p' }
   const files = { a: { ...lower }, c: sd, d: held, b: other }

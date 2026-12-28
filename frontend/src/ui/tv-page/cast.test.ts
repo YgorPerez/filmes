@@ -890,6 +890,7 @@ type Row = {
   resolution: number
   audio?: string
   codec?: string
+  release?: string
 }
 /** The film at 147 s in the first of `rows`, on a receiver that plays none of
  * the files in `dead`. The server opens none in `refused`, and ranks the rest as
@@ -1584,10 +1585,12 @@ test('sent again after its only file stopped, a title plays it on Cast at the fi
   expect(cast.asks().at(-1)).toEqual({ from: 0, failedFiles: [] })
 })
 
-// Down to the film's own place in the order, and never above her pick (#4669).
+// Down to the film's own place in the order: one above her pick only over a film
+// in another language, before any other in it (#4669).
 test.each([
   { film: 'de-1080', left: ['de-720', 'en-720'], plays: 'de-1080' },
-  { film: 'en-1080', left: ['de-720', 'de-900', 'en-720'], plays: 'en-720' },
+  { film: 'en-1080', left: ['de-720', 'de-900', 'en-720'], plays: 'de-900' },
+  { film: 'en-1080', left: ['de-720', 'en-720'], plays: 'en-720' },
   { film: 'de-1080', left: ['de-720', 'de-480', 'en-720'], plays: 'de-480' },
 ])(
   'over a film in $film, with $left and the German 720p refused, $plays plays on Cast',
@@ -1597,6 +1600,81 @@ test.each([
     refused.add('de-720')
     await says('quality', 720)
     expect(video.url.split('/').at(-1)).toBe(plays)
+  },
+)
+
+/** In German alone, as the file is said to be. */
+const oneVoice = async () => () => ({
+  start: () => undefined,
+  stop: () => undefined,
+  voices: {
+    names: ['Alemão'],
+    languages: ['de'],
+    language: () => 'de',
+    on: () => 0,
+    hear: () => undefined,
+  },
+})
+const AS_IT_IS = 'de-900'
+const BY_CONVERTER = 'de-900 converted'
+
+// A file above her pick, over a film in another language, has its turn whole:
+// both ways it may play, and only then a file in English (#4669).
+test.each([
+  { kind: 'plays', dead: [], opens: [AS_IT_IS] },
+  { kind: 'plays', dead: [AS_IT_IS], opens: [AS_IT_IS, BY_CONVERTER] },
+  {
+    kind: 'plays',
+    dead: [AS_IT_IS, BY_CONVERTER],
+    opens: [AS_IT_IS, BY_CONVERTER, 'en-720'],
+  },
+  { kind: 'plays', dead: [AS_IT_IS], says: 503, opens: [AS_IT_IS, 'en-720'] },
+  { kind: 'plays', dead: [AS_IT_IS], says: 451, opens: [AS_IT_IS, 'en-720'] },
+  { kind: 'may play', dead: [], opens: [BY_CONVERTER] },
+  { kind: 'may play', dead: [], says: 503, opens: [AS_IT_IS] },
+  { kind: 'may play', dead: [BY_CONVERTER], opens: [BY_CONVERTER, AS_IT_IS] },
+  {
+    kind: 'may play',
+    dead: [AS_IT_IS, BY_CONVERTER],
+    opens: [BY_CONVERTER, AS_IT_IS, 'en-720'],
+  },
+])(
+  'a higher file in hers that $kind as it is, with $dead dead and the converter saying $says, opens $opens on Cast over a film in another language',
+  async ({ kind, dead, says = 200, opens }) => {
+    const [film, picked, above, english] = inLanguage(
+      'en-1080',
+      'de-720',
+      'de-900',
+      'en-720',
+    )
+    const cast = await castFrom(
+      [
+        film!,
+        picked!,
+        {
+          ...above!,
+          release: kind === 'plays' ? 'Film.x264.AAC2.0' : 'Film.x264',
+        },
+        english!,
+      ],
+      oneVoice,
+      german1st,
+      (download) => (download === 'de-900' && says !== 200 ? says : {}),
+    )
+    cast.refused.add('de-720')
+    const { open } = cast.player
+    const opened: string[] = []
+    cast.player.open = async (...asked) => {
+      const way = asked[0].split('/').at(-1)! + (asked[2] ? ' converted' : '')
+      opened.push(way)
+      return (dead as string[]).includes(way)
+        ? 'media_decoding'
+        : open(...asked)
+    }
+    await cast.says('quality', 720)
+    expect(opened).toEqual(opens)
+    expect(fileIn(cast)).toBe(opens.at(-1)!.split(' ')[0])
+    expect(cast.of('conversao').length).toBeLessThanOrEqual(1)
   },
 )
 
