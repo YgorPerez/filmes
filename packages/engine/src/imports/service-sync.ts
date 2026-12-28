@@ -1036,6 +1036,10 @@ export interface WaitingTitle {
   /** Its page there. */
   readonly page: string | null
   readonly reason: string
+  /** The Título, when that much is known: only its Episódios have no place. */
+  readonly title: string | null
+  /** Whether the connection brought it, or a file of the site. */
+  readonly via: Via
   /** How many Episódios of it wait; 0 when it is the whole title. */
   readonly episodes: number
 }
@@ -1043,6 +1047,9 @@ export interface WaitingTitle {
 export interface ServiceSummary {
   /** Whether a child's profile, which connects nothing. */
   readonly child: boolean
+  /** Whether the Finder reads it, or only sends to it: the screen says so.
+   * False too for one with no connection here, only its file. */
+  readonly reads: boolean
   /** Titles of the connection in her data. */
   readonly titles: number
   /** Notas of the service that did not come in, for hers in the Finder. */
@@ -1085,6 +1092,7 @@ export const serviceSummary = Effect.fnUntraced(function* (input: {
       : null,
     undo: yield* undoOf(person.slug, input.service),
     child: yield* childNow(person),
+    reads: service !== undefined && service.read !== null,
     titles: list.filter(({ via }) => via === 'account').length,
     own:
       list.length === 0
@@ -1102,7 +1110,7 @@ export const serviceSummary = Effect.fnUntraced(function* (input: {
           ),
     waiting: (yield* readUnmatched(person.slug))
       .filter((one) => one.service === input.service)
-      .map(({ entry, reason }): WaitingTitle => {
+      .map(({ entry, reason, title }): WaitingTitle => {
         const { key, kind, ids, via, name, year, slug, anime } = entry
         return {
           key,
@@ -1118,6 +1126,8 @@ export const serviceSummary = Effect.fnUntraced(function* (input: {
               ...(slug !== undefined && { slug }),
             }) ?? null,
           reason,
+          title,
+          via,
           episodes: placed.has(`${via} ${key}`) ? entry.watched.length : 0,
         }
       }),

@@ -1,10 +1,5 @@
 import { simklService, type LiveService } from '@filmes/engine'
 import {
-  SIMKL_CALLBACK,
-  SIMKL_DISCONNECT,
-  SIMKL_PATH,
-} from '#/content/connected-services'
-import {
   ConnectedService,
   engineConnection,
   serviceOptions,
@@ -37,9 +32,6 @@ const SIMKL: ServiceProvider = {
     clientId === undefined || clientSecret === undefined
       ? null
       : { clientId, clientSecret },
-  page: SIMKL_PATH,
-  callback: SIMKL_CALLBACK,
-  disconnect: SIMKL_DISCONNECT,
   authorize: {
     url: 'https://simkl.com/oauth2/authorize',
     // Without it, or with a word it does not know, she would give reading only.

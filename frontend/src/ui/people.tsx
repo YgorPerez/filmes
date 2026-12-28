@@ -38,14 +38,14 @@ import {
   type PeopleRefusal,
   rateFromHref,
   ratingModeFor,
-  TRAKT_PATH,
   refusedForm,
   type ChangedRating,
   type ImportForm as FormName,
   type ImportNotice,
   type ImportRefusal,
-  type ImportSource,
+  type OpenedSource,
 } from '#/content/gallery-search'
+import { servicePath } from '#/content/connected-services'
 import { scoreScales } from '@filmes/finder/transfer'
 import {
   animeNumbers,
@@ -117,7 +117,8 @@ import type {
   SourceFilms,
 } from '@filmes/engine'
 import { FoldRow } from './ds/fold-row'
-import { SimklEntry } from './service-page'
+import { SERVICE_NAMES, type ServiceId } from '@filmes/engine/service-ids'
+import { ServiceEntry } from './service-page'
 import { LinkList, LinkRow } from './ds/link-list'
 import {
   Rated,
@@ -2935,7 +2936,7 @@ export type PersonImportsView = PersonImports & {
   own: boolean
   traktLink?: Omit<TraktLinkView, 'user'>
   /** Her Simkl (#4197), when she may connect it. */
-  simklLink?: { connected: boolean }
+  services?: readonly { service: ServiceId; connected: boolean }[]
   /** Her Listas, on her own page: each one's Letterboxd CSV, on Levar
    * daqui (#1301, #1421). */
   lists?: readonly ExportList[]
@@ -3000,7 +3001,7 @@ export function PersonImportsScreen({
   refusal?: ImportRefusal
   refusedIn?: FormName
   /** The source row a card of the Guia de início opens (#1512). */
-  opened?: ImportSource
+  opened?: OpenedSource
   /** "Outro CSV"'s preview (#645); without it, the page has no mapper. */
   previewCsv?: CsvPreviewer
   sagas?: ReactNode
@@ -3051,7 +3052,7 @@ type ImportsPageProps = {
   done?: ImportDoneView
   refusal?: ImportRefusal
   refusedIn?: FormName
-  opened?: ImportSource
+  opened?: OpenedSource
   feedback: Ref<HTMLDivElement>
   previewCsv?: CsvPreviewer
   sagas?: ReactNode
@@ -3169,7 +3170,7 @@ const SOURCE_OF: Readonly<Record<FormName, Row>> = {
 
 /** Which source row a card of the Guia de início opens (#1512), and the
  * site whose "Como baixar" opens in it. */
-const ROW_OF: Readonly<Record<ImportSource, { row: Row; service?: string }>> = {
+const ROW_OF: Readonly<Record<OpenedSource, { row: Row; service?: string }>> = {
   letterboxd: { row: 'letterboxd' },
   trakt: { row: 'trakt' },
   imdb: { row: 'outro', service: 'IMDb' },
@@ -3177,13 +3178,14 @@ const ROW_OF: Readonly<Record<ImportSource, { row: Row; service?: string }>> = {
   tvtime: { row: 'outro', service: 'TV Time' },
   simkl: { row: 'outro', service: 'Simkl' },
   csv: { row: 'outro' },
+  anime: { row: 'outro' },
 }
 
 type SourcesProps = {
   slug: string
   page: PersonImportsView
   refusedOf: Refused
-  opened?: ImportSource
+  opened?: OpenedSource
   feedback?: Ref<HTMLDivElement>
   previewCsv?: CsvPreviewer
 }
@@ -3242,11 +3244,11 @@ function Sources({
             inFold
           />
         </FoldRow>
-        {page.simklLink && (
-          <FoldRow name="fonte" summary={sources.simkl}>
-            <SimklEntry connected={page.simklLink.connected} />
+        {page.services?.map(({ service, connected }) => (
+          <FoldRow key={service} name="fonte" summary={SERVICE_NAMES[service]}>
+            <ServiceEntry service={service} connected={connected} />
           </FoldRow>
-        )}
+        ))}
         <FoldRow name="fonte" summary={sources.other} open={open === 'outro'}>
           <OtherSites
             slug={slug}
@@ -3603,7 +3605,7 @@ function TraktOff() {
     <div className="flex flex-wrap items-center justify-between gap-2">
       <Meta parts={[results.traktOff]} />
       <AppLink
-        href={TRAKT_PATH}
+        href={servicePath('trakt')}
         className={buttonClass({
           variant: 'secondary',
           className: 'self-start',
@@ -3700,7 +3702,11 @@ function Results({ slug, page }: { slug: string; page: PersonImportsView }) {
       {traktApi && !page.traktLink?.off && (
         <SyncStatus
           who={traktApi.original}
-          how={results.sync.trakt}
+          how={
+            page.traktLink?.connected
+              ? results.sync.traktAccount
+              : results.sync.trakt
+          }
           date={traktApi.date}
         >
           {page.traktLink?.available && (
@@ -4059,7 +4065,7 @@ function AnimeList({ slug }: { slug: string }) {
     }
   }
   return (
-    <div className="flex flex-col gap-3.5">
+    <div id="anime" className="flex scroll-mt-4 flex-col gap-3.5">
       <h3 className="text-title-s">MyAnimeList, Kitsu e AniList</h3>
       <p>
         Escolha o JSON do AniList ou o XML ou XML.gz do MyAnimeList ou do Kitsu.

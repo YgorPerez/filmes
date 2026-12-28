@@ -264,5 +264,6 @@ export const guardSnapshot = Effect.fnUntraced(function* (
     return yield* engineError(
       'source_unavailable',
       `muitos títulos sumiram do Trakt de ${person.name} de uma vez; nada foi apagado aqui`,
+      'trakt_stopped',
     )
 })

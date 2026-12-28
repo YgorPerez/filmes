@@ -11,6 +11,11 @@ import {
   type SyncRecord,
 } from '@filmes/engine'
 import { serviceNames, type ServiceId } from '@filmes/engine/service-ids'
+import {
+  callbackPath,
+  disconnectPath,
+  servicePath,
+} from '#/content/connected-services'
 import type { PeopleDirectory } from './people-directory'
 import {
   LOGIN_ENDS,
@@ -44,11 +49,6 @@ export interface ServiceProvider {
   readonly name: string
   /** Its app here, from the environment; null without one. */
   readonly app: (env: Env) => ServiceApp | null
-  /** Its addresses on this site: the page and the three it posts or comes
-   * back to. A failure is `?erro=<service>` on the page. */
-  readonly page: string
-  readonly callback: string
-  readonly disconnect: string
   readonly authorize: {
     readonly url: string
     readonly params?: Readonly<Record<string, string>>
@@ -62,9 +62,6 @@ export interface ServiceProvider {
   /** Whether it gives a refresh token. Without one, the end of the token is
    * the end of the connection. */
   readonly refreshes: boolean
-  /** False where her consent is not to send all she has in the Finder: the
-   * sync of the services only reads it (#4232). */
-  readonly sendsAll?: false
   /** The request that trades `grant` for tokens. */
   readonly token: (
     grant: OAuthGrant,
@@ -593,13 +590,9 @@ export class ConnectedService {
       options.databasePath,
       options.tokenKey,
     )
-    this.redirectUri = `${options.origin}${provider.callback}`
+    this.redirectUri = `${options.origin}${callbackPath(provider.service)}`
     this.fetch = options.fetch ?? fetch
     this.now = options.now ?? Date.now
-  }
-
-  get sendsAll() {
-    return this.provider.sendsAll ?? true
   }
 
   /** An account's number there, under the key of the tokens. */
@@ -689,22 +682,25 @@ export class ConnectedService {
     visitor: ServiceVisitor | null,
     forget?: () => Promise<boolean>,
   ) {
-    const { page, callback, disconnect, name } = this.provider
+    const { service, name } = this.provider
+    const page = servicePath(service)
     const url = new URL(request.url)
     if (!visitor) return seeOther(page)
     try {
-      if (url.pathname === callback && request.method === 'GET')
+      if (url.pathname === callbackPath(service) && request.method === 'GET')
         return await this.complete(url, visitor)
       if (request.method !== 'POST') return new Response(null, { status: 405 })
       if (request.headers.get('origin') !== this.options.origin)
         return new Response('Origem recusada', { status: 403 })
-      if (url.pathname === disconnect) {
+      if (url.pathname === disconnectPath(service)) {
         const forgotten = await this.disconnect(visitor, forget)
-        return seeOther(forgotten ? page : `${page}?erro=apagar`)
+        return seeOther(
+          forgotten ? page : servicePath(service, { erro: 'apagar' }),
+        )
       }
       const form = await request.formData()
       if (form.get('consentir') !== 'sim')
-        return seeOther(`${page}?erro=consentimento`)
+        return seeOther(servicePath(service, { erro: 'consentimento' }))
       return seeOther(this.begin(visitor))
     } catch (error) {
       console.warn(`${name} connection failed: ${failureOf(error)}`)
@@ -713,7 +709,7 @@ export class ConnectedService {
   }
 
   private failed() {
-    return seeOther(`${this.provider.page}?erro=${this.provider.service}`)
+    return seeOther(servicePath(this.provider.service, { erro: 'servico' }))
   }
 
   /** Starts an attempt: the service's address that asks for her yes. */
@@ -758,7 +754,7 @@ export class ConnectedService {
         }),
       })
       if (this.store.finish(attempt, tokens, this.now()))
-        return seeOther(this.provider.page)
+        return seeOther(servicePath(this.provider.service))
       console.warn(
         `${this.provider.name} connection not kept: the login or attempt changed`,
       )
@@ -896,7 +892,8 @@ export function engineConnection(
   }
   return {
     clientId,
-    sendsAll: service.sendsAll,
+    // Her yes is to all of it, on every service (#4196).
+    sendsAll: true,
     writeToken: (slug, signal, refused, lease) =>
       of<ServiceAccess>(slug, null, (identity) =>
         service.accessToken(identity, signal, refused, lease, true),

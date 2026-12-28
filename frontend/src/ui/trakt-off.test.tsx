@@ -15,7 +15,9 @@ const OFF = { available: false, connected: false, off: true } as const
 /** What would go to Trakt: the way to its page, and each form named after it
  * but the one of its ZIP. */
 const offers = () =>
-  [...document.querySelectorAll('a[href="/trakt"], form')].filter(
+  [
+    ...document.querySelectorAll('a[href="/servicos?servico=trakt"], form'),
+  ].filter(
     (it) =>
       it.tagName === 'A' ||
       /^(?!.*ZIP).*Trakt/.test(it.getAttribute('aria-label') ?? ''),

@@ -1,4 +1,5 @@
-// `/simkl` on the server (#4197): the login of Simkl's OAuth V2, the first read as she comes back, "Ler agora", the disconnect and
+// The connected services on the server (#4196, #4197): the login of Simkl's OAuth V2, the first read as she comes back,
+// "Sincronizar agora", her answer to a stopped deletion, the undo, the disconnect and
 // who is refused, over the app's own engine and an API in memory (`simkl-site.ts`). No request reaches the network.
 import { afterEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import { DatabaseSync } from 'node:sqlite'
@@ -14,12 +15,7 @@ import { appEngine, syncServicesOf } from './engine'
 import { appImportsPage } from './imports'
 import { runAccountDeletion } from './push'
 import { withRequestScope } from './server-env'
-import {
-  handleSimklRequest,
-  readServicesSoon,
-  simklLink,
-  simklPage,
-} from './service-pages'
+import { readServicesSoon, serviceLinks } from './service-pages'
 
 afterEach(() => {
   vi.unstubAllEnvs()
@@ -37,9 +33,10 @@ test('she connects Simkl, her list comes in, and disconnecting takes it out', as
     post,
     connect,
     page,
+    view,
     signed,
     cookie,
-  } = await appOver(fixture)
+  } = await appOver(fixture, { FILMES_TRAKT_CLIENT_ID: 'public' })
   site.put({
     kind: 'movies',
     simkl: 601,
@@ -49,16 +46,24 @@ test('she connects Simkl, her list comes in, and disconnecting takes it out', as
     rating: 9,
     watchedAt: '2026-09-01T21:30:00Z',
   })
-  expect(await page()).toMatchObject({ status: 'disconnected', titles: 0 })
-  expect(await post('/simkl/conectar')).toBe('/simkl?erro=consentimento')
+  expect(await view('simkl')).toMatchObject({
+    connected: false,
+    remains: false,
+    titles: 0,
+  })
+  expect(await post('/simkl/conectar')).toBe(
+    '/servicos?servico=simkl&erro=consentimento',
+  )
 
   // Another service's answer is not taken for Simkl's.
   vi.spyOn(console, 'warn').mockImplementation(() => {})
-  expect((await connect('https://other.test')).landed).toBe('/simkl?erro=simkl')
+  expect((await connect('https://other.test')).landed).toBe(
+    '/servicos?servico=simkl&erro=servico',
+  )
   expect(posts).toEqual([])
 
   const { consent, landed } = await connect()
-  expect(landed).toBe('/simkl')
+  expect(landed).toBe('/servicos?servico=simkl')
   expect(consent.origin + consent.pathname).toBe(
     'https://simkl.com/oauth2/authorize',
   )
@@ -83,18 +88,18 @@ test('she connects Simkl, her list comes in, and disconnecting takes it out', as
       },
     },
   ])
-  expect(await page()).toMatchObject({
-    status: 'connected',
+  expect(await view('simkl')).toMatchObject({
+    connected: true,
     titles: 1,
-    reading: false,
-    readAt: expect.any(Number),
+    syncing: false,
+    syncedAt: expect.any(Number),
     failed: false,
     waitUntil: null,
   })
   const owner = (await withRequestScope(signed))!
   expect(
     await withRequestScope(() => appImportsPage('vera', owner)),
-  ).toMatchObject({ simklLink: { connected: true } })
+  ).toMatchObject({ services: [{ service: 'simkl', connected: true }] })
 
   // She opens the Finder a while later, twice, and then asks.
   site.asked.length = 0
@@ -105,22 +110,24 @@ test('she connects Simkl, her list comes in, and disconnecting takes it out', as
   readServicesSoon('vera')
   readServicesSoon('vera')
   await vi.waitFor(async () =>
-    expect(await page()).toMatchObject({ reading: false }),
+    expect(await view('simkl')).toMatchObject({ syncing: false }),
   )
   await vi.waitFor(() => expect(site.asked).toEqual(['/sync/activities']))
   site.asked.length = 0
-  expect(await post('/simkl/ler')).toBe('/simkl')
+  expect(await post('/servicos/sincronizar', { servico: 'simkl' })).toBe(
+    '/servicos?servico=simkl',
+  )
   expect(site.asked).toEqual(['/sync/activities'])
   // Nobody else's page asks for her.
   expect(
-    await send('/simkl/ler', {
+    await send('/servicos/sincronizar', {
       method: 'POST',
       origin: 'https://evil.test',
     }),
   ).toBe(403)
-  expect(await send('/simkl/ler')).toBe(405)
+  expect(await send('/servicos/sincronizar')).toBe(405)
 
-  expect(await post('/simkl/desconectar')).toBe('/simkl')
+  expect(await post('/simkl/desconectar')).toBe('/servicos?servico=simkl')
   expect(posts.at(-1)).toEqual({
     url: '/oauth2/revoke',
     body: {
@@ -129,7 +136,11 @@ test('she connects Simkl, her list comes in, and disconnecting takes it out', as
       client_secret: 'app-secret',
     },
   })
-  expect(await page()).toMatchObject({ status: 'disconnected', titles: 0 })
+  expect(await view('simkl')).toMatchObject({
+    connected: false,
+    remains: false,
+    titles: 0,
+  })
   // Of her own in the Finder, what the services had agreed on.
   expect(fixture.docs.list('connected-services/vera')).toEqual([
     'connected-services/vera/agreement.json',
@@ -156,20 +167,20 @@ test('she connects Simkl, her list comes in, and disconnecting takes it out', as
       title: 'The Last Tram',
       status: 'completed',
     })
-    expect((await connect()).landed).toBe('/simkl')
-    expect(await page()).toMatchObject({
-      status: 'connected',
+    expect((await connect()).landed).toBe('/servicos?servico=simkl')
+    expect(await view('simkl')).toMatchObject({
+      connected: true,
       titles: 1,
-      reading: false,
+      syncing: false,
     })
   } finally {
     resume.resolve()
     await leaving
   }
-  expect(await page()).toMatchObject({
-    status: 'connected',
+  expect(await view('simkl')).toMatchObject({
+    connected: true,
     titles: 1,
-    readAt: expect.any(Number),
+    syncedAt: expect.any(Number),
   })
 
   // A child connects nothing, whatever page she posts from.
@@ -177,14 +188,48 @@ test('she connects Simkl, her list comes in, and disconnecting takes it out', as
   const file = 'people/vera.md'
   const adult = fixture.docs.read(file)
   fixture.docs.write(file, adult.replace('---\n', '---\nbirth_year: 2016\n'))
-  expect(await page()).toEqual({ status: 'child' })
-  expect(await withRequestScope(() => simklLink('vera'))).toBeUndefined()
+  // Only what she had before is there, to take out.
+  expect(await page()).toMatchObject({
+    child: true,
+    services: [{ service: 'simkl', connected: true }],
+  })
+  expect(await withRequestScope(() => serviceLinks('vera'))).toEqual([])
   site.asked.length = 0
   posts.length = 0
-  expect(await post('/simkl/conectar', { consentir: 'sim' })).toBe('/simkl')
-  expect(await post('/simkl/ler')).toBe('/simkl')
+  expect(await post('/simkl/conectar', { consentir: 'sim' })).toBe(
+    '/servicos?servico=simkl',
+  )
+  expect(await post('/trakt/conectar', { consentir: 'sim' })).toBe(
+    '/servicos?servico=trakt',
+  )
+  for (const form of ['sincronizar', 'responder', 'desfazer'])
+    expect(await post(`/servicos/${form}`, { servico: 'simkl' })).toBe(
+      '/servicos',
+    )
   expect([site.asked, posts]).toEqual([[], []])
   fixture.docs.write(file, adult)
+
+  // Off, or without a key of its own, it is not on the page and has no
+  // address. MyAnimeList's file is all there is.
+  for (const [name, value] of [
+    ['FILMES_CONNECTIONS_OFF', 'simkl, trakt'],
+    ['FILMES_SIMKL_CLIENT_ID', ''],
+    ['FILMES_SIMKL_CLIENT_SECRET', ''],
+  ] as const) {
+    const before = process.env[name]
+    vi.stubEnv(name, value)
+    expect(await view('simkl')).toBeUndefined()
+    expect(await view('myanimelist')).toMatchObject({
+      way: 'file',
+      connected: false,
+    })
+    for (const path of ['conectar', 'retorno', 'desconectar'])
+      expect(await post(`/simkl/${path}`)).toBeNull()
+    expect(await post('/servicos/sincronizar', { servico: 'simkl' })).toBe(
+      '/servicos',
+    )
+    vi.stubEnv(name, before)
+  }
 
   // Deleting the Conta revokes it too, and leaves nothing, not even a sync of
   // somebody who is gone.
@@ -214,30 +259,4 @@ test('she connects Simkl, her list comes in, and disconnecting takes it out', as
   await syncServicesOf({ person: 'vera', changed: true })
   expect(log.mock.calls).toEqual([['engine: services sync: invalid_data']])
   await appEngine().dispose()
-})
-
-test.each([
-  ['turned off', { FILMES_CONNECTIONS_OFF: 'simkl' }],
-  ['without its id', { FILMES_SIMKL_CLIENT_ID: '' }],
-  ['without its secret', { FILMES_SIMKL_CLIENT_SECRET: '' }],
-])('%s, Simkl has no page and no address', async (_, env) => {
-  const on = {
-    APP_ORIGIN: ORIGIN,
-    GOOGLE_CLIENT_ID: 'google',
-    GOOGLE_CLIENT_SECRET: 'google-secret',
-    FILMES_TRAKT_TOKEN_KEY: Buffer.alloc(32, 42).toString('base64'),
-    FILMES_SIMKL_CLIENT_ID: 'app',
-    FILMES_SIMKL_CLIENT_SECRET: 'app-secret',
-  }
-  for (const [name, value] of Object.entries({ ...on, ...env }))
-    vi.stubEnv(name, value)
-  expect(await simklPage(new Request(`${ORIGIN}/simkl`))).toEqual({
-    status: 'off',
-  })
-  for (const path of ['conectar', 'retorno', 'desconectar', 'ler'])
-    expect(
-      await handleSimklRequest(
-        new Request(`${ORIGIN}/simkl/${path}`, { method: 'POST' }),
-      ),
-    ).toBeNull()
 })

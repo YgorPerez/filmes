@@ -41,15 +41,13 @@ const WAYS = {
     'refreshSeats',
     'readConnections',
     'disconnectMutation',
-    'readTraktPage',
-    'CONNECT',
-    'CALLBACK',
-    'DISCONNECT',
-    'readSimklPage',
-    'SIMKL_CONNECT',
-    'SIMKL_CALLBACK',
-    'SIMKL_DISCONNECT',
-    'SIMKL_READ',
+    'readServicesPage',
+    'connectPath',
+    'callbackPath',
+    'disconnectPath',
+    'SERVICES_SYNC',
+    'SERVICES_ANSWER',
+    'SERVICES_UNDO',
     'tvMutation',
     '/api/tv/aprovar',
     // Handing a Pessoa over by a link.
@@ -519,8 +517,7 @@ const STRICT = [
   `${OWNERS}#currentOwner`,
   `${OWNERS}#currentRightsHolder`,
   `${OWNERS}#currentConsent`,
-  'platform/imports.ts#browserTrakt',
-  'platform/service-pages.ts#browserSimkl',
+  'platform/service-pages.ts#visitorOf',
 ]
 const OPENED = [
   'content/owner.ts#profileMiddleware',
@@ -584,12 +581,13 @@ const actions = () => {
 const OWN_ROUTES = {
   handleAuthRequest: () =>
     every(source(OWNERS), /^ +'(\w+ \/auth\/[^']+)': /gm),
-  handleTraktRequest: () => ['CONNECT', 'CALLBACK', 'DISCONNECT'],
-  handleSimklRequest: () => [
-    'SIMKL_CONNECT',
-    'SIMKL_CALLBACK',
-    'SIMKL_DISCONNECT',
-    'SIMKL_READ',
+  handleServiceRequest: () => [
+    'connectPath',
+    'callbackPath',
+    'disconnectPath',
+    'SERVICES_SYNC',
+    'SERVICES_ANSWER',
+    'SERVICES_UNDO',
   ],
   handleMcpRequest: () => [
     '/mcp',
@@ -617,18 +615,14 @@ test('every way in is listed once, as acting, signed, login or public', () => {
   expect(
     every(bodyOf('server.ts', 'ownRoute'), /=>\s+(\w+)\(r|^ {4}(\w+),$/gm),
   ).toEqual(Object.keys(OWN_ROUTES))
-  expect(
-    every(
-      bodyOf('platform/imports.ts', 'handleTraktRequest'),
-      /pathname !== (\w+)/g,
+  const services = source('platform/service-pages.ts')
+  expect([
+    ...every(
+      bodyOf('platform/service-pages.ts', 'handleServiceRequest'),
+      /[[ ](\w+Path)\(id\)/g,
     ),
-  ).toEqual(OWN_ROUTES.handleTraktRequest())
-  expect(
-    every(
-      bodyOf('platform/service-pages.ts', 'handleSimklRequest'),
-      /pathname !== (\w+)/g,
-    ),
-  ).toEqual(OWN_ROUTES.handleSimklRequest())
+    ...every(every(services, /^const FORMS = \[([^\]]+)\]/gm)[0]!, /(\w+)/g),
+  ]).toEqual(OWN_ROUTES.handleServiceRequest())
 
   const there = new Set([
     ...[...found.keys()].filter((name) => !families.has(name)),
@@ -679,7 +673,6 @@ test('one place reads what the session keeps of the profile', () => {
   // The login alone says nothing of the profile: only what names its hash, and
   // the TV's page, which asks if there is one.
   expect(having(/\.verifiedSession\(/).toSorted()).toEqual([
-    'platform/imports.ts',
     OWNERS,
     'platform/service-pages.ts',
     'platform/tv-page.ts',

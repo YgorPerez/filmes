@@ -125,10 +125,13 @@ const ERROR_REASONS = [
   // Reading a Pessoa's Trakt (#269): no Trakt user by that name
   // (`invalid_usage`), a profile Trakt keeps private (`source_unavailable`),
   // a Pessoa with neither a connection nor a username (`invalid_usage`), a
-  // server with no Trakt client id (`source_unavailable`).
+  // server with no Trakt client id (`source_unavailable`), an account that
+  // lost too much of her list at once, which waits for her answer
+  // (`trakt_stopped`, #4232, `source_unavailable`).
   'trakt_user_missing',
   'trakt_private',
   'trakt_not_linked',
+  'trakt_stopped',
   // Não vi (#2029, `invalid_usage`): a Já visto of the film came from an
   // import or a Sessão, not hers to delete from the film page.
   'seen_elsewhere',

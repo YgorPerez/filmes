@@ -1,5 +1,4 @@
 import type { TraktConnection } from '@filmes/engine'
-import { TRAKT_DISCONNECT, TRAKT_PATH } from '#/content/gallery-search'
 import {
   ConnectedService,
   engineConnection,
@@ -10,8 +9,6 @@ import {
 } from './connected-service'
 import type { PeopleDirectory } from './people-directory'
 import { serverEnv } from './server-env'
-
-export const CALLBACK = '/trakt/retorno'
 
 const post = (body: Record<string, string>): RequestInit => ({
   method: 'POST',
@@ -27,18 +24,12 @@ const TRAKT: ServiceProvider = {
   name: 'Trakt',
   app: ({ FILMES_TRAKT_CLIENT_ID: clientId }) =>
     clientId === undefined ? null : { clientId },
-  page: TRAKT_PATH,
-  callback: CALLBACK,
-  disconnect: TRAKT_DISCONNECT,
   authorize: {
     url: 'https://auth.trakt.tv/oauth/authorize',
     params: { prompt: 'login' },
     pkce: 'S256',
   },
   refreshes: true,
-  // She said yes to the films of a Sessão and what she says in the Finder,
-  // which go on their own (`TRAKT_SCREEN`), not to her whole history.
-  sendsAll: false,
   token: (grant, { clientId, redirectUri }) => [
     'https://auth.trakt.tv/oauth/token',
     post({ ...grant, client_id: clientId, redirect_uri: redirectUri }),

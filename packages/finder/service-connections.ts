@@ -1,0 +1,327 @@
+import { SERVICE_NAMES, type ServiceId } from '@filmes/engine/service-ids'
+import { plural } from './words.ts'
+
+// The connected services of a Pessoa (#4196), as the site shows them and as the app and the TV will (#4231): what is true of each
+// one, and the words for it. A service of its own only adds an entry to `CONSENTS`; what it lists, sends and may undo comes
+// from the server.
+
+/** How a service and the Finder keep each other up to date: `both` reads and
+ * sends, `write` only sends, and `file` has no connection, only the file she
+ * brings. */
+export type ServiceWay = 'both' | 'write' | 'file'
+
+/** A title, or some of its Episódios, with no place in the Finder. */
+export interface WaitingView {
+  readonly key: string
+  readonly kind: 'film' | 'show'
+  /** Null when it may be adult: its name is not kept. */
+  readonly name: string | null
+  readonly year: number | null
+  readonly number: string
+  /** Its page on the service. */
+  readonly page: string | null
+  readonly reason: string
+  /** The Título, when that much is known: only its Episódios wait. */
+  readonly title: string | null
+  readonly episodes: number
+}
+
+export interface ServiceView {
+  readonly service: ServiceId
+  readonly way: ServiceWay
+  readonly connected: boolean
+  /** She disconnected, or the service ended it, and what came stays here. */
+  readonly remains: boolean
+  /** Titles of the connection in her data. */
+  readonly titles: number
+  /** Notas of the service that gave way to hers in the Finder. */
+  readonly own: number
+  readonly waiting: readonly WaitingView[]
+  readonly syncing: boolean
+  /** The last whole sync, in milliseconds; null before the first one. */
+  readonly syncedAt: number | null
+  readonly failed: boolean
+  /** The service takes no more of her requests until then. */
+  readonly waitUntil: number | null
+  /** When she has to connect again, where the access cannot be renewed. */
+  readonly endsAt: number | null
+  /** Too much of her list there is gone at once: it waits for her. */
+  readonly stopped: {
+    readonly id: string
+    readonly titles: number
+    readonly of: number
+  } | null
+  /** What the Finder sent there and she may still take back. */
+  readonly undo: {
+    readonly until: number
+    readonly changes: number
+    /** Whether it sees what she changed there since. */
+    readonly checks: boolean
+    readonly running: boolean
+  } | null
+}
+
+/** What a form of the screen did, as it says when she comes back. */
+export const SERVICE_NOTICES = ['confirmada', 'mantida', 'desfeito'] as const
+export type ServiceNotice = (typeof SERVICE_NOTICES)[number]
+export const isServiceNotice = (value: unknown): value is ServiceNotice =>
+  (SERVICE_NOTICES as readonly unknown[]).includes(value)
+
+/** Why a form of the screen did nothing. `servico`: the service did not end
+ * the connection; `apagar`: she disconnected, and what came is still here;
+ * `mudou`: the question she answered is another by now. */
+export const SERVICE_ERRORS = [
+  'servico',
+  'consentimento',
+  'apagar',
+  'mudou',
+  'falha',
+] as const
+export type ServiceError = (typeof SERVICE_ERRORS)[number]
+export const isServiceError = (value: unknown): value is ServiceError =>
+  (SERVICE_ERRORS as readonly unknown[]).includes(value)
+
+/** Whether something of it goes on now, and the screen looks again. */
+export const isBusy = ({ connected, syncing, undo }: ServiceView) =>
+  connected && (syncing || undo?.running === true)
+
+const WHEN =
+  'ao conectar, quando você abre o Finder ou uma Sessão (no máximo a cada 15 minutos), quando algo seu muda no Finder e quando você pedir aqui'
+const GRANT = (name: string) =>
+  `a autorização que o ${name} dá, cifrada. A sua senha nunca passa por aqui`
+
+interface Consent {
+  /** What is read, kept on the server and sent, before she says yes. */
+  readonly does: readonly {
+    readonly title: string
+    readonly items: readonly string[]
+  }[]
+  /** What disconnecting takes and leaves. */
+  readonly leaving: string
+}
+
+/** The services she can connect, each with what her yes is to. */
+export const CONSENTS = {
+  trakt: {
+    does: [
+      {
+        title: 'O Finder lê do seu Trakt',
+        items: [
+          'o histórico, as notas e a watchlist, de filmes e séries',
+          WHEN,
+        ],
+      },
+      {
+        title: 'O Finder guarda no servidor dele',
+        items: [
+          'essa lista, com o nome, os números e as datas de cada título. Ela continua no seu gosto depois de desconectar, até você tirar em Importar',
+          GRANT('Trakt'),
+        ],
+      },
+      {
+        title: 'O Finder envia ao seu Trakt',
+        items: [
+          'ao conectar, o histórico, as notas e a lista para ver que já estão aqui, inclusive o que veio de outros serviços',
+          'depois, o que mudar nos filmes e episódios vistos, nas notas e na lista para ver, inclusive o que você tirar',
+          'o que o Trakt já tem não vai de novo. Um título que você viu mais de uma vez lá, o Finder não tira de lá',
+        ],
+      },
+    ],
+    leaving:
+      'Ao desconectar, o Finder para de ler e de enviar e apaga a autorização. O que já entrou no seu gosto fica, e o seu histórico no Trakt continua como está, com o que o Finder enviou.',
+  },
+  simkl: {
+    does: [
+      {
+        title: 'O Finder lê do seu Simkl',
+        items: [
+          'o que você viu, as notas, os estados e a lista para ver, de filmes, séries e animes',
+          WHEN,
+        ],
+      },
+      {
+        title: 'O Finder guarda no servidor dele',
+        items: [
+          'essa lista, com o nome, os números e as datas de cada título, enquanto você estiver conectado',
+          GRANT('Simkl'),
+          'nada de título adulto, nem o nome',
+        ],
+      },
+      {
+        title: 'O Finder envia ao seu Simkl',
+        items: [
+          'ao conectar, o histórico que já está aqui, inclusive o que veio de outros serviços',
+          'depois, o que mudar nos filmes e episódios vistos, nas notas, nos estados e na lista para ver, inclusive o que você tirar',
+        ],
+      },
+    ],
+    leaving:
+      'Ao desconectar, o Finder apaga a autorização e o que veio só do Simkl. O que você marcou aqui ou trouxe de outro lugar fica, e a sua lista no Simkl continua como está, com o que o Finder enviou.',
+  },
+} as const satisfies Partial<Record<ServiceId, Consent>>
+
+export type ConnectableService = keyof typeof CONSENTS
+export const isConnectable = (
+  service: ServiceId,
+): service is ConnectableService => service in CONSENTS
+
+const count = (n: number) => n.toLocaleString('pt-BR')
+
+export const SERVICES_WORDS = {
+  title: 'Serviços conectados',
+  lead: 'O que você marca no Finder e nos outros serviços fica igual dos dois lados.',
+  login: 'Entre com a sua conta Google para conectar os seus serviços.',
+  google: 'Entrar com Google',
+  child:
+    'O perfil de uma criança não conecta contas de fora. A lista dela não sai do Finder.',
+  /** The one line of a service that is not connected. */
+  offer: (service: ServiceId) =>
+    service === 'trakt'
+      ? 'Filmes e séries: histórico, notas e lista para ver.'
+      : 'Filmes, séries e animes: histórico, notas, estados e lista para ver.',
+  connected: 'Conectado',
+  onlyFile: 'Só por arquivo',
+  before: 'O que é lido, guardado e enviado',
+  consent: 'Autorizo a leitura, a guarda e o envio descritos acima',
+  connect: (name: string) => `Conectar o ${name}`,
+  after: (name: string) =>
+    `O ${name} pede que você entre e aprove. Depois você volta para esta página, e a sincronização começa.`,
+  syncing: {
+    both: 'Lendo a sua lista e enviando o que falta lá. A primeira vez pode levar alguns minutos; você pode sair desta página.',
+    write:
+      'Enviando o que falta lá. A primeira vez pode levar alguns minutos; você pode sair desta página.',
+  },
+  never: {
+    both: 'A sua lista ainda não foi lida.',
+    write: 'Nada foi enviado ainda.',
+  },
+  last: {
+    both: (at: string) => `Última sincronização: ${at}`,
+    write: (at: string) => `Último envio: ${at}`,
+  },
+  /** A service the Finder does not read. */
+  oneWay: (name: string) =>
+    `O Finder só envia ao ${name}. O que você mudar lá só entra aqui com um arquivo novo.`,
+  brought: (n: number, name: string) =>
+    `${plural(n, 'título', 'títulos')} do ${name} no Finder`,
+  own: (n: number) =>
+    `${plural(n, 'título já tinha', 'títulos já tinham')} uma nota sua no Finder: vale a que você deu aqui.`,
+  now: { both: 'Sincronizar agora', write: 'Enviar agora' },
+  failed: (name: string) =>
+    `A última sincronização com o ${name} não deu certo. O que já entrou continua, e o Finder tenta de novo na sua próxima visita.`,
+  wait: (name: string, at: string) =>
+    `O seu ${name} chegou ao limite de pedidos. O Finder volta a sincronizar depois de ${at}.`,
+  endsAt: (name: string, at: string) =>
+    `O ${name} pede uma nova autorização em ${at}. Até lá, nada muda.`,
+  disconnect: (name: string) => `Desconectar o ${name}`,
+  remains: (name: string) =>
+    `A conexão com o ${name} acabou, e o que veio dele continua aqui. Conecte de novo para atualizar, ou apague.`,
+  erase: (name: string) => `Apagar o que veio do ${name}`,
+  notEndorsed: (names: string) =>
+    `O Finder usa os serviços ${names} e não é endossado nem certificado por eles.`,
+  /** The stop of a mass deletion, and her two answers. */
+  stop: {
+    title: 'A sincronização parou',
+    text: (name: string, titles: number, of: number) =>
+      `${count(titles)} dos ${plural(of, 'título', 'títulos')} que você tinha no ${name} sumiram de lá de uma vez. O Finder não apagou nada aqui e parou de ler e de enviar até você responder. Se eles voltarem à lista de lá, ele continua sozinho.`,
+    keep: (name: string) => `Não apaguei: devolver ao ${name}`,
+    confirm: 'Fui eu: tirar do Finder',
+    ask: {
+      title: (titles: number) =>
+        `Tirar ${plural(titles, 'título', 'títulos')} do Finder?`,
+      text: (name: string) =>
+        `O Finder tira daqui e dos outros serviços conectados o que sumiu do ${name}. O que você marcou de novo depois fica. O app não desfaz essa retirada.`,
+      yes: 'Tirar do Finder',
+      no: 'Cancelar',
+    },
+  },
+  /** The undo of what the Finder sent, for 30 days. */
+  undo: {
+    title: 'O que o Finder enviou',
+    text: (changes: number, name: string, until: string) =>
+      `${plural(changes, 'mudança feita', 'mudanças feitas')} pelo Finder no seu ${name} ainda ${changes === 1 ? 'pode ser desfeita' : 'podem ser desfeitas'}, até ${until}.`,
+    running: (name: string) =>
+      `Desfazendo o que o Finder enviou ao ${name}. Pode levar alguns minutos; você pode sair desta página.`,
+    button: 'Desfazer o envio',
+    ask: {
+      title: (name: string) => `Desfazer o envio ao ${name}?`,
+      text: (name: string) =>
+        `O seu ${name} volta ao que era antes nesses títulos. O que você já tinha lá fica, e o seu histórico no Finder não muda.`,
+      checked: 'O que você mudou lá depois também fica como está.',
+      /** Where the Finder cannot see her later changes. */
+      unchecked: (name: string) =>
+        `O Finder não lê o ${name}: ele não tem como ver o que você mudou lá depois do envio, e essas mudanças podem se perder.`,
+      yes: 'Desfazer',
+      no: 'Cancelar',
+    },
+  },
+  waiting: {
+    title: (n: number) =>
+      `${plural(n, 'título', 'títulos')} sem lugar no Finder`,
+    lead: 'O Finder não achou com certeza o que são estes títulos, e não adivinha. Ele tenta de novo a cada sincronização. Se você souber qual é, abra no Finder e marque por aqui.',
+    leadFile:
+      'O Finder não achou com certeza o que são estes títulos, e não adivinha. Ele tenta de novo a cada arquivo que você envia. Se você souber qual é, abra no Finder e marque por aqui.',
+    unnamed: (kind: 'film' | 'show', number: string, name: string) =>
+      `${kind === 'film' ? 'Filme' : 'Série'} ${number} do ${name}`,
+    hidden:
+      'Não deu para saber se é um título adulto, então o nome não foi guardado.',
+    there: (name: string) => `Ver no ${name}`,
+    thereLabel: (title: string, name: string) => `Ver ${title} no ${name}`,
+    open: 'Abrir no Finder',
+    openLabel: (title: string) => `Abrir ${title} no Finder`,
+    find: 'Buscar no Finder',
+    findLabel: (title: string) => `Buscar ${title} no Finder`,
+    episodes: (n: number) => plural(n, 'episódio', 'episódios'),
+  },
+  file: {
+    text: (name: string) =>
+      `A sua lista do ${name} entra pelo arquivo que o site exporta. O que você mudar lá depois só entra aqui com um arquivo novo.`,
+    link: 'Importar o arquivo',
+    linkLabel: (name: string) => `Importar o arquivo do ${name}`,
+  },
+  notices: {
+    confirmada: 'Certo. O Finder tira daqui o que sumiu de lá.',
+    mantida: 'Certo. Nada sai do Finder, e ele devolve ao serviço o que sumiu.',
+    desfeito: 'O Finder desfez o que tinha enviado.',
+  } satisfies Record<ServiceNotice, string>,
+  errors: {
+    servico: (name: string) =>
+      `O ${name} não concluiu a conexão. Tente de novo.`,
+    consentimento: () => 'Marque a caixa para autorizar o que está acima.',
+    apagar: (name: string) =>
+      `A conexão acabou, mas o que veio do ${name} ainda não foi apagado. Tente de novo daqui a pouco.`,
+    mudou: () =>
+      'O que sumiu de lá mudou enquanto você respondia. Veja de novo e responda.',
+    falha: () => 'Não deu para fazer isso agora. Tente de novo daqui a pouco.',
+  } satisfies Record<ServiceError, (name: string) => string>,
+} as const
+
+/** Why a title waits, by the engine's reason. */
+const REASONS: Readonly<Record<string, string>> = {
+  not_in_catalog: 'O Catálogo não tem este título.',
+  special: 'É um especial, que o Catálogo não lista como episódio.',
+  no_episode: 'O Catálogo não tem um episódio com esse número.',
+  not_aligned: 'As temporadas de lá e as daqui não batem com certeza.',
+  several_titles: 'Pode ser mais de um título daqui.',
+  source_unavailable: 'Faltou a resposta de uma fonte.',
+}
+
+/** What the screen says of a title that waits. */
+export function waitingWords(
+  service: ServiceId,
+  { kind, name, year, number, reason, episodes }: WaitingView,
+) {
+  const { waiting } = SERVICES_WORDS
+  const shown = name ?? waiting.unnamed(kind, number, SERVICE_NAMES[service])
+  return {
+    name: shown,
+    line: [
+      year === null ? shown : `${shown} (${year})`,
+      ...(episodes > 0 ? [waiting.episodes(episodes)] : []),
+    ].join(' · '),
+    why: [
+      REASONS[reason] ?? 'Nenhuma fonte diz qual título daqui é este.',
+      ...(name === null ? [waiting.hidden] : []),
+    ].join(' '),
+  }
+}

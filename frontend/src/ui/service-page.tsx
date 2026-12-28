@@ -1,150 +1,109 @@
-import type { WaitingTitle } from '@filmes/engine'
+import { SERVICE_NAMES, type ServiceId } from '@filmes/engine/service-ids'
 import {
-  SIMKL_CONNECT,
-  SIMKL_DISCONNECT,
-  SIMKL_PATH,
-  SIMKL_READ,
-  type SimklError,
+  CONSENTS,
+  isConnectable,
+  SERVICES_WORDS as COPY,
+  waitingWords,
+  type ConnectableService,
+  type ServiceError,
+  type ServiceNotice,
+  type ServiceView,
+  type WaitingView,
+} from '@filmes/finder/service-connections'
+import { listed } from '@filmes/finder/words'
+import { useId, useState, type ReactNode } from 'react'
+import {
+  connectPath,
+  disconnectPath,
+  servicePath,
+  SERVICES_ANSWER,
+  SERVICES_SYNC,
+  SERVICES_UNDO,
 } from '#/content/connected-services'
-import { MY_TASTE } from '#/content/paths'
-import type { SimklPageView } from '#/platform/service-pages'
+import { sourcePath } from '#/content/gallery-search'
+import { MY_TASTE, titlePath } from '#/content/paths'
+import type { ServicesPageView } from '#/platform/service-pages'
 import { dateTime } from './dates'
 import { AppLink, FormButton } from './ds/button'
 import { buttonClass } from './ds/button-class'
-import { Alert, PlainNotice } from './ds/notice'
+import { FoldRow } from './ds/fold-row'
+import { Modal } from './ds/modal'
+import { Alert, Notice, PlainNotice } from './ds/notice'
 import { PageHeader } from './ds/page-header'
 import { Panel } from './ds/panel'
 import { RowArrow } from './ds/row-arrow'
 import { ReportProblem } from './report-button'
 import { Checkbox } from './shadcn/checkbox'
 
-// `/simkl` (#4197): a Pessoa reads what her Simkl gives and gets, connects it, sees when it was last read and what found no
-// place in the Catálogo, and disconnects it. Simkl's rules ask its name and a link to each title's page there wherever its data
-// shows.
+// `/servicos` (#4196): every connected service in one place. A panel each: what it gives and gets and the yes to it, the last
+// sync, a deletion that stopped and waits for her, what the Finder sent and may undo, what found no place, and the way out. The
+// words and what is true of each are `@filmes/finder/service-connections`, which the app will share (#4231).
 
-const plural = (n: number, one: string, many: string) =>
-  `${n.toLocaleString('pt-BR')} ${n === 1 ? one : many}`
+const at = (ms: number) => dateTime(new Date(ms).toISOString())
 
-const COPY = {
-  heading: 'Simkl',
-  back: 'Importar e exportar',
-  title: 'Filmes, séries e animes',
-  login: 'Entre com a sua conta Google para conectar sua conta do Simkl.',
-  google: 'Entrar com Google',
-  child:
-    'O perfil de uma criança não conecta contas de fora. A lista dela não sai do Finder.',
-  connect: 'Conectar o Simkl',
-  does: [
-    {
-      title: 'O Finder lê do seu Simkl',
-      items: [
-        'o que você viu, as notas, os estados e a lista para ver, de filmes, séries e animes',
-        'ao conectar, quando você abre o Finder ou uma Sessão (no máximo a cada 15 minutos), quando algo seu muda no Finder e quando você pedir aqui',
-      ],
-    },
-    {
-      title: 'O Finder guarda no servidor dele',
-      items: [
-        'essa lista, com o nome, os números e as datas de cada título, enquanto você estiver conectado',
-        'a autorização que o Simkl dá, cifrada. A sua senha nunca passa por aqui',
-        'nada de título adulto, nem o nome',
-      ],
-    },
-    {
-      title: 'O Finder envia ao seu Simkl',
-      items: [
-        'ao conectar, o histórico que já está aqui, inclusive o que veio de outros serviços',
-        'depois, o que mudar nos filmes e episódios vistos, nas notas, nos estados e na lista para ver, inclusive o que você tirar',
-      ],
-    },
-  ],
-  consent: 'Autorizo a leitura, a guarda e o envio descritos acima',
-  after:
-    'O Simkl pede que você entre e aprove. Depois você volta para esta página, e a lista começa a entrar.',
-  connected: 'Sua conta está conectada.',
-  reading:
-    'Lendo a sua lista e enviando o que falta lá. A primeira vez pode levar alguns minutos; você pode sair desta página.',
-  never: 'A sua lista ainda não foi lida.',
-  readAt: (at: string) => `Última leitura: ${at}`,
-  brought: (n: number) =>
-    `${plural(n, 'título', 'títulos')} do Simkl no Finder`,
-  own: (n: number) =>
-    `${plural(n, 'título já tinha', 'títulos já tinham')} uma nota sua no Finder: vale a que você deu aqui.`,
-  readNow: 'Ler agora',
-  failed:
-    'A última atualização com o Simkl não deu certo. O que já entrou continua, e o Finder tenta de novo na sua próxima visita.',
-  wait: (at: string) =>
-    `O seu Simkl chegou ao limite de pedidos do dia. O Finder volta a ler depois de ${at}.`,
-  stopped: (titles: number, of: number) =>
-    `Sumiram ${titles.toLocaleString('pt-BR')} dos ${plural(of, 'título', 'títulos')} da sua lista no Simkl de uma vez. O Finder não apagou nada e parou de ler e de enviar. Se eles voltarem à lista de lá, ele continua sozinho.`,
-  disconnect: 'Desconectar o Simkl',
-  leaving:
-    'Ao desconectar, o Finder apaga a autorização e o que veio só do Simkl. O que você marcou aqui ou trouxe de outro lugar fica, e a sua lista no Simkl continua como está, com o que o Finder enviou.',
-  remains:
-    'A conexão com o Simkl acabou, e o que veio dele continua aqui. Conecte de novo para atualizar, ou apague.',
-  erase: 'Apagar o que veio do Simkl',
-  waiting: {
-    title: 'Sem lugar no Finder',
-    lead: 'O Finder não achou com certeza o que são estes títulos, e não adivinha. Ele tenta de novo a cada leitura.',
-    unnamed: (kind: 'film' | 'show', number: string) =>
-      `${kind === 'film' ? 'Filme' : 'Série'} ${number} do Simkl`,
-    hidden:
-      'Não deu para saber se é um título adulto, então o nome não foi guardado.',
-    there: (name: string) => `Ver ${name} no Simkl`,
-    link: 'Ver no Simkl',
-    episodes: (n: number) => plural(n, 'episódio', 'episódios'),
-  },
-  source: 'Dados do Simkl',
-  notEndorsed:
-    'O Finder usa o Simkl e não é endossado nem certificado por ele.',
-  errors: {
-    simkl: 'O Simkl não concluiu a conexão. Tente de novo.',
-    consentimento: 'Marque a caixa para autorizar o que está acima.',
-    apagar:
-      'A conexão acabou, mas o que veio do Simkl ainda não foi apagado. Tente de novo daqui a pouco.',
-  } satisfies Record<SimklError, string>,
-} as const
-
-/** Why a title waits, by the engine's reason. */
-const REASONS: Readonly<Record<string, string>> = {
-  not_in_catalog: 'O Catálogo não tem este título.',
-  special: 'É um especial, que o Catálogo não lista como episódio.',
-  no_episode: 'O Catálogo não tem um episódio com esse número.',
-  not_aligned: 'As temporadas de lá e as daqui não batem com certeza.',
-  several_titles: 'Pode ser mais de um título daqui.',
-  source_unavailable: 'Faltou a resposta de uma fonte.',
-}
-const NO_MATCH = 'Nenhuma fonte diz qual título daqui é este.'
-
-export function SimklScreen({
+export function ServicesScreen({
   page,
+  service,
+  notice,
   error,
   inApp = false,
 }: {
-  page: SimklPageView
-  error?: SimklError
-  /** A Dono is logged in: the page sits in the app shell. */
+  page: ServicesPageView
+  /** The one she came for: its form is open, and what happened is said there. */
+  service?: ServiceId | undefined
+  notice?: ServiceNotice | undefined
+  error?: ServiceError | undefined
+  /** She is in the app shell, with the way back. */
   inApp?: boolean
 }) {
-  const waiting = 'waiting' in page ? page.waiting : []
+  const services = page.status === 'open' ? page.services : []
+  const used = services.filter(({ way }) => way !== 'file')
   const body = (
     <main
       className={`mx-auto flex w-full max-w-page flex-col gap-6 px-gutter min-[900px]:pt-6 ${inApp ? 'pt-2' : 'pt-6'}`}
     >
       <PageHeader
-        title={COPY.heading}
+        title={COPY.title}
         back={
-          inApp ? { href: `${MY_TASTE}/importar`, label: COPY.back } : undefined
+          inApp
+            ? { href: `${MY_TASTE}/importar`, label: 'Importar e exportar' }
+            : undefined
         }
       />
-      {error && <Alert>{COPY.errors[error]}</Alert>}
-      <Panel id="simkl-list" title={COPY.title}>
+      {page.status === 'login' ? (
         <div className="flex flex-col items-start gap-3 text-body-m">
-          <Body page={page} />
+          <p>{COPY.login}</p>
+          <a href="/auth/google" className={buttonClass()}>
+            {COPY.google}
+          </a>
         </div>
-      </Panel>
-      {waiting.length > 0 && <Waiting titles={waiting} />}
-      <p className="text-caption text-fg-2">{COPY.notEndorsed}</p>
+      ) : (
+        <p className="text-body-m text-fg-2">
+          {page.child ? COPY.child : COPY.lead}
+        </p>
+      )}
+      {services.map((view) => (
+        <ServicePanel
+          key={view.service}
+          view={view}
+          child={page.status === 'open' && page.child}
+          open={view.service === service}
+        >
+          {view.service === service && error && (
+            <Alert>{COPY.errors[error](SERVICE_NAMES[service])}</Alert>
+          )}
+          {view.service === service && !error && notice && (
+            <Notice tone="ok">{COPY.notices[notice]}</Notice>
+          )}
+        </ServicePanel>
+      ))}
+      {used.length > 0 && (
+        <p className="text-caption text-fg-2">
+          {COPY.notEndorsed(
+            listed(used.map(({ service }) => SERVICE_NAMES[service])),
+          )}
+        </p>
+      )}
     </main>
   )
   if (inApp) return body
@@ -156,40 +115,77 @@ export function SimklScreen({
   )
 }
 
-function Body({ page }: { page: SimklPageView }) {
-  switch (page.status) {
-    case 'login':
-      return (
-        <>
-          <p>{COPY.login}</p>
-          <a href="/auth/google" className={buttonClass()}>
-            {COPY.google}
-          </a>
-        </>
-      )
-    case 'child':
-      return <p>{COPY.child}</p>
-    case 'connected':
-      return <Connected page={page} />
-    case 'disconnected':
-      return (
-        <>
-          <p className="font-semibold">{page.name}</p>
-          {page.titles + page.waiting.length > 0 && (
-            <>
-              <PlainNotice>{COPY.remains}</PlainNotice>
-              <PostButton action={SIMKL_DISCONNECT} label={COPY.erase} />
-            </>
-          )}
-          <Consent />
-        </>
-      )
-  }
+function ServicePanel({
+  view,
+  child,
+  open,
+  children,
+}: {
+  view: ServiceView
+  child: boolean
+  open: boolean
+  /** What her last form about it did. */
+  children: ReactNode
+}) {
+  const { service, way, connected, remains, waiting } = view
+  const name = SERVICE_NAMES[service]
+  return (
+    <Panel
+      id={service}
+      title={name}
+      aside={
+        connected ? COPY.connected : way === 'file' ? COPY.onlyFile : undefined
+      }
+    >
+      <div className="flex flex-col items-start gap-3 text-body-m">
+        {children}
+        {/* A child's syncs nothing: only the way out is left. */}
+        {connected && !child && way !== 'file' && (
+          <Connected view={view} way={way} />
+        )}
+        {remains && (
+          <>
+            <PlainNotice>{COPY.remains(name)}</PlainNotice>
+            <Post action={disconnectPath(service)} label={COPY.erase(name)} />
+          </>
+        )}
+        {!connected && !child && isConnectable(service) && way !== 'file' && (
+          <>
+            <p>{COPY.offer(service)}</p>
+            <Consent service={service} open={open} />
+          </>
+        )}
+        {way !== 'both' && !child && <FileWay view={view} />}
+        {waiting.length > 0 && <Waiting view={view} />}
+        {connected && isConnectable(service) && (
+          <div className="flex flex-col items-start gap-2">
+            <Post
+              action={disconnectPath(service)}
+              label={COPY.disconnect(name)}
+            />
+            <p className="text-caption text-fg-2">
+              {CONSENTS[service].leaving}
+            </p>
+          </div>
+        )}
+      </div>
+    </Panel>
+  )
 }
 
-function PostButton({ action, label }: { action: string; label: string }) {
+/** A form of one button; `service` names it on the screen's own addresses. */
+function Post({
+  action,
+  label,
+  service,
+}: {
+  action: string
+  label: string
+  service?: ServiceId
+}) {
   return (
     <form action={action} method="post">
+      {service && <input type="hidden" name="servico" value={service} />}
       <FormButton type="submit" variant="option">
         {label}
       </FormButton>
@@ -198,144 +194,338 @@ function PostButton({ action, label }: { action: string; label: string }) {
 }
 
 function Connected({
-  page,
+  view,
+  way,
 }: {
-  page: Extract<SimklPageView, { status: 'connected' }>
+  view: ServiceView
+  way: 'both' | 'write'
 }) {
-  const { reading, readAt, failed, waitUntil, titles, own, stopped } = page
-  const at = (ms: number) => dateTime(new Date(ms).toISOString())
+  const { service, titles, own, syncing, syncedAt, failed, waitUntil } = view
+  const { endsAt, stopped, undo } = view
+  const name = SERVICE_NAMES[service]
+  // While it waits for her or undoes, there is nothing to sync.
+  const still = stopped !== null || undo?.running === true
   return (
     <>
-      <p className="font-semibold">{page.name}</p>
-      <p>{COPY.connected}</p>
       <div role="status" className="flex flex-col gap-1">
-        {reading ? (
-          <p>{COPY.reading}</p>
+        {syncing && !still ? (
+          <p>{COPY.syncing[way]}</p>
         ) : (
-          <p>{readAt === null ? COPY.never : COPY.readAt(at(readAt))}</p>
+          <p>
+            {syncedAt === null ? COPY.never[way] : COPY.last[way](at(syncedAt))}
+          </p>
         )}
-        {titles > 0 && <p>{COPY.brought(titles)}</p>}
+        {titles > 0 && <p>{COPY.brought(titles, name)}</p>}
         {own > 0 && <p className="text-fg-2">{COPY.own(own)}</p>}
       </div>
-      {stopped && <Alert>{COPY.stopped(stopped.titles, stopped.of)}</Alert>}
-      {waitUntil !== null ? (
-        <PlainNotice>{COPY.wait(at(waitUntil))}</PlainNotice>
-      ) : (
-        <>
-          {failed && !reading && <Alert>{COPY.failed}</Alert>}
-          {!reading && <PostButton action={SIMKL_READ} label={COPY.readNow} />}
-        </>
+      {stopped && <Stopped service={service} stopped={stopped} />}
+      {endsAt !== null && (
+        <p className="text-fg-2">{COPY.endsAt(name, at(endsAt))}</p>
       )}
-      <PostButton action={SIMKL_DISCONNECT} label={COPY.disconnect} />
-      <p className="text-caption text-fg-2">{COPY.leaving}</p>
+      {waitUntil !== null && (
+        <PlainNotice>{COPY.wait(name, at(waitUntil))}</PlainNotice>
+      )}
+      {failed && waitUntil === null && !syncing && !still && (
+        <Alert>{COPY.failed(name)}</Alert>
+      )}
+      {waitUntil === null && !syncing && !still && (
+        <Post action={SERVICES_SYNC} label={COPY.now[way]} service={service} />
+      )}
+      {undo && <Undo service={service} undo={undo} />}
     </>
   )
 }
 
-/** What is read, kept and sent, and the yes to all of it. */
-function Consent() {
+/** The deletion that stopped, with her two answers. The one that keeps goes
+ * at once; the other asks first. */
+function Stopped({
+  service,
+  stopped: { id, titles, of },
+}: {
+  service: ServiceId
+  stopped: NonNullable<ServiceView['stopped']>
+}) {
+  const { stop } = COPY
+  const name = SERVICE_NAMES[service]
+  const answer = (answer: 'tirar' | 'devolver') => (
+    <>
+      <input type="hidden" name="servico" value={service} />
+      <input type="hidden" name="parada" value={id} />
+      <input type="hidden" name="resposta" value={answer} />
+    </>
+  )
   return (
-    <form
-      action={SIMKL_CONNECT}
-      method="post"
-      className="flex w-full flex-col items-start gap-3"
-    >
-      {COPY.does.map(({ title, items }) => (
-        <div key={title} className="flex flex-col gap-1">
-          <p className="font-semibold">{title}</p>
-          <ul className="flex list-disc flex-col gap-1 pl-4">
-            {items.map((item) => (
-              <li key={item}>{item}</li>
-            ))}
-          </ul>
-        </div>
-      ))}
-      <label className="flex min-h-control w-full cursor-pointer items-center gap-2.5 rounded-md bg-sunken px-3 py-2">
-        <Checkbox name="consentir" value="sim" required />
-        <span>{COPY.consent}</span>
-      </label>
-      <FormButton type="submit">{COPY.connect}</FormButton>
-      <p className="text-caption text-fg-2">{COPY.after}</p>
-    </form>
+    <div className="flex w-full flex-col gap-3">
+      <Notice tone="alert" as="div">
+        <p className="font-semibold">{stop.title}</p>
+        <p>{stop.text(name, titles, of)}</p>
+      </Notice>
+      <div className="flex flex-wrap gap-2">
+        <form action={SERVICES_ANSWER} method="post">
+          {answer('devolver')}
+          <FormButton type="submit">{stop.keep(name)}</FormButton>
+        </form>
+        <Asked
+          button={stop.confirm}
+          action={SERVICES_ANSWER}
+          title={stop.ask.title(titles)}
+          yes={stop.ask.yes}
+          no={stop.ask.no}
+          fields={answer('tirar')}
+        >
+          {stop.ask.text(name)}
+        </Asked>
+      </div>
+    </div>
   )
 }
 
-/** The titles with no place, each with its page on Simkl. */
-function Waiting({ titles }: { titles: readonly WaitingTitle[] }) {
-  const { waiting } = COPY
+/** What the Finder sent there, which she may take back for 30 days. */
+function Undo({
+  service,
+  undo: { until, changes, checks, running },
+}: {
+  service: ServiceId
+  undo: NonNullable<ServiceView['undo']>
+}) {
+  const { undo } = COPY
+  const name = SERVICE_NAMES[service]
+  if (running) return <PlainNotice>{undo.running(name)}</PlainNotice>
+  if (changes === 0) return null
   return (
-    <Panel id="simkl-waiting" title={waiting.title}>
-      <div className="flex flex-col gap-3 text-body-m">
-        <p className="text-fg-2">{waiting.lead}</p>
-        <ul className="flex flex-col divide-y divide-line">
-          {titles.map(
-            ({ key, kind, name, year, number, page, reason, episodes }) => {
-              const shown = name ?? waiting.unnamed(kind, number)
-              return (
-                <li
-                  key={key}
-                  className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2"
-                >
-                  <div className="flex min-w-0 flex-col">
-                    <p className="font-semibold break-words">
-                      {shown}
-                      {year !== null && ` (${year})`}
-                      {episodes > 0 && ` · ${waiting.episodes(episodes)}`}
-                    </p>
-                    <p className="text-caption text-fg-2">
-                      {REASONS[reason] ?? NO_MATCH}
-                      {name === null && ` ${waiting.hidden}`}
-                    </p>
-                  </div>
-                  {page !== null && (
-                    <a
-                      href={page}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      aria-label={waiting.there(shown)}
-                      className={buttonClass({
-                        variant: 'quiet',
-                        className: '-mx-2',
-                      })}
-                    >
-                      {waiting.link}
-                    </a>
-                  )}
-                </li>
-              )
-            },
-          )}
-        </ul>
-        <p className="text-caption text-fg-2">{COPY.source}</p>
+    <div className="flex flex-col items-start gap-2">
+      <h3 className="text-title-s">{undo.title}</h3>
+      <p>{undo.text(changes, name, at(until))}</p>
+      <Asked
+        button={undo.button}
+        action={SERVICES_UNDO}
+        title={undo.ask.title(name)}
+        yes={undo.ask.yes}
+        no={undo.ask.no}
+        fields={<input type="hidden" name="servico" value={service} />}
+      >
+        {undo.ask.text(name)}{' '}
+        {checks ? undo.ask.checked : undo.ask.unchecked(name)}
+      </Asked>
+    </div>
+  )
+}
+
+/** A form that asks before it goes. */
+function Asked({
+  button,
+  action,
+  title,
+  yes,
+  no,
+  fields,
+  children,
+}: {
+  button: string
+  action: string
+  title: string
+  yes: string
+  no: string
+  fields: ReactNode
+  children: ReactNode
+}) {
+  const [open, setOpen] = useState(false)
+  const heading = useId()
+  const text = useId()
+  return (
+    <>
+      <FormButton type="button" variant="option" onClick={() => setOpen(true)}>
+        {button}
+      </FormButton>
+      <Modal
+        open={open}
+        onClose={() => setOpen(false)}
+        look="confirm"
+        labelledBy={heading}
+        describedBy={text}
+      >
+        <form action={action} method="post" className="flex flex-col gap-3">
+          {fields}
+          <h2 id={heading} className="text-title-m">
+            {title}
+          </h2>
+          <p id={text} className="text-fg-2">
+            {children}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <FormButton type="submit">{yes}</FormButton>
+            <FormButton
+              type="button"
+              variant="option"
+              onClick={() => setOpen(false)}
+            >
+              {no}
+            </FormButton>
+          </div>
+        </form>
+      </Modal>
+    </>
+  )
+}
+
+/** What is read, kept and sent, and the yes to all of it, before the way to
+ * the service. */
+function Consent({
+  service,
+  open,
+}: {
+  service: ConnectableService
+  open: boolean
+}) {
+  const name = SERVICE_NAMES[service]
+  return (
+    <FoldRow summary={COPY.connect(name)} open={open} className="w-full">
+      <form
+        action={connectPath(service)}
+        method="post"
+        aria-label={COPY.connect(name)}
+        className="flex w-full flex-col items-start gap-3"
+      >
+        {CONSENTS[service].does.map(({ title, items }) => (
+          <div key={title} className="flex flex-col gap-1">
+            <p className="font-semibold">{title}</p>
+            <ul className="flex list-disc flex-col gap-1 pl-4">
+              {items.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+          </div>
+        ))}
+        <label className="flex min-h-control w-full cursor-pointer items-center gap-2.5 rounded-md bg-sunken px-3 py-2">
+          <Checkbox name="consentir" value="sim" required />
+          <span>{COPY.consent}</span>
+        </label>
+        <FormButton type="submit">{COPY.connect(name)}</FormButton>
+        <p className="text-caption text-fg-2">{COPY.after(name)}</p>
+      </form>
+    </FoldRow>
+  )
+}
+
+/** The file of her list there: the only way in from a service the Finder does
+ * not read. */
+function FileWay({ view: { service, way } }: { view: ServiceView }) {
+  const name = SERVICE_NAMES[service]
+  return (
+    <>
+      <p>{way === 'write' ? COPY.oneWay(name) : COPY.file.text(name)}</p>
+      <AppLink
+        href={`${sourcePath(`${MY_TASTE}/importar`, 'anime')}#anime`}
+        aria-label={COPY.file.linkLabel(name)}
+        className={buttonClass({ variant: 'secondary' })}
+      >
+        {COPY.file.link}
+        <RowArrow />
+      </AppLink>
+    </>
+  )
+}
+
+/** What found no place, folded: a list may be long. */
+function Waiting({ view: { service, way, waiting } }: { view: ServiceView }) {
+  const words = COPY.waiting
+  return (
+    <FoldRow summary={words.title(waiting.length)} className="w-full">
+      <p className="text-fg-2">
+        {way === 'both' ? words.lead : words.leadFile}
+      </p>
+      <ul className="flex flex-col divide-y divide-line">
+        {waiting.map((title) => (
+          <WaitingRow key={title.key} service={service} waiting={title} />
+        ))}
+      </ul>
+    </FoldRow>
+  )
+}
+
+function WaitingRow({
+  service,
+  waiting,
+}: {
+  service: ServiceId
+  waiting: WaitingView
+}) {
+  const words = COPY.waiting
+  const { name, line, why } = waitingWords(service, waiting)
+  const link = buttonClass({ variant: 'quiet', className: '-mx-2' })
+  const site = SERVICE_NAMES[service]
+  const { title, page, reason, kind } = waiting
+  // A title the Catálogo lacks has no page here.
+  const known = title !== null && reason !== 'not_in_catalog'
+  return (
+    <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2">
+      <div className="flex min-w-0 flex-col">
+        <p className="font-semibold break-words">{line}</p>
+        <p className="text-caption text-fg-2">{why}</p>
       </div>
-    </Panel>
+      <div className="flex flex-wrap gap-x-4">
+        {known ? (
+          <AppLink
+            href={titlePath(title, kind)}
+            aria-label={words.openLabel(name)}
+            className={link}
+          >
+            {words.open}
+          </AppLink>
+        ) : (
+          waiting.name !== null && (
+            <AppLink
+              href={`/explorar?${new URLSearchParams({ q: waiting.name })}`}
+              aria-label={words.findLabel(name)}
+              className={link}
+            >
+              {words.find}
+            </AppLink>
+          )
+        )}
+        {page !== null && (
+          <a
+            href={page}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={words.thereLabel(name, site)}
+            className={link}
+          >
+            {words.there(site)}
+          </a>
+        )}
+      </div>
+    </li>
   )
 }
 
 const ENTRY = {
-  connect:
-    'Conecte a sua conta para trazer o que você viu, as notas e a lista para ver, de filmes, séries e animes.',
   connected:
-    'Sua conta está conectada. Veja a última leitura e o que ficou sem lugar.',
-  open: 'Conectar o Simkl',
+    'Sua conta está conectada. Veja a última sincronização e o que ficou sem lugar.',
   manage: 'Ver a conexão',
 }
 
-/** Her Simkl on the page of Importar. */
-export function SimklEntry({ connected }: { connected: boolean }) {
+/** One service on the page of Importar. */
+export function ServiceEntry({
+  service,
+  connected,
+}: {
+  service: ServiceId
+  connected: boolean
+}) {
   return (
     <div className="flex flex-col gap-2.5">
       <p className="text-body-m text-fg-2">
-        {connected ? ENTRY.connected : ENTRY.connect}
+        {connected ? ENTRY.connected : COPY.offer(service)}
       </p>
       <AppLink
-        href={SIMKL_PATH}
+        href={servicePath(service)}
         className={buttonClass({
           variant: 'secondary',
           className: 'self-start',
         })}
       >
-        {connected ? ENTRY.manage : ENTRY.open}
+        {connected ? ENTRY.manage : COPY.connect(SERVICE_NAMES[service])}
         <RowArrow />
       </AppLink>
     </div>

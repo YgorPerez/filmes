@@ -1,14 +1,40 @@
-// The addresses of the connected services after Trakt (#4193): the page of each, and where it posts and comes back to.
-// Client-safe.
+import { isServiceId, type ServiceId } from '@filmes/engine/service-ids'
+import {
+  isServiceError,
+  isServiceNotice,
+  type ServiceError,
+  type ServiceNotice,
+} from '@filmes/finder/service-connections'
 
-export const SIMKL_PATH = '/simkl'
-export const SIMKL_CONNECT = '/simkl/conectar'
-export const SIMKL_CALLBACK = '/simkl/retorno'
-export const SIMKL_DISCONNECT = '/simkl/desconectar'
-export const SIMKL_READ = '/simkl/ler'
+// The addresses of the connected services (#4193, #4196): their one screen, where its forms post, and where each service's login
+// goes and comes back to. Client-safe.
 
-const ERRORS = ['simkl', 'consentimento', 'apagar'] as const
-/** `apagar`: she disconnected, and what came from there is still here. */
-export type SimklError = (typeof ERRORS)[number]
-export const isSimklError = (value: unknown): value is SimklError =>
-  (ERRORS as readonly unknown[]).includes(value)
+export const SERVICES_PATH = '/servicos'
+export const SERVICES_SYNC = '/servicos/sincronizar'
+export const SERVICES_ANSWER = '/servicos/responder'
+export const SERVICES_UNDO = '/servicos/desfazer'
+
+export const connectPath = (service: ServiceId) => `/${service}/conectar`
+export const callbackPath = (service: ServiceId) => `/${service}/retorno`
+export const disconnectPath = (service: ServiceId) => `/${service}/desconectar`
+
+/** The screen at one service, open, with what its form did or why not. */
+export const servicePath = (
+  service: ServiceId,
+  { feito, erro }: { feito?: ServiceNotice; erro?: ServiceError } = {},
+) => {
+  const query = new URLSearchParams({ servico: service })
+  if (feito) query.set('feito', feito)
+  if (erro) query.set('erro', erro)
+  return `${SERVICES_PATH}?${query}`
+}
+
+/** The screen's query. */
+export const servicesSearch = (search: Record<string, unknown>) => ({
+  servico:
+    typeof search.servico === 'string' && isServiceId(search.servico)
+      ? search.servico
+      : undefined,
+  feito: isServiceNotice(search.feito) ? search.feito : undefined,
+  erro: isServiceError(search.erro) ? search.erro : undefined,
+})

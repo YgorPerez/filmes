@@ -301,6 +301,8 @@ export const PERSON_IMPORTS = {
     'trakt-off':
       'Este site ainda não lê o Trakt. Use o ZIP do Trakt, em De outro site.',
     'trakt-fonte': 'O Trakt não respondeu agora. Tente de novo daqui a pouco.',
+    'trakt-parado':
+      'Muitos títulos sumiram do seu Trakt de uma vez. O Finder não apagou nada aqui e parou até você responder, em Gerenciar a conexão.',
     'trakt-recusou':
       'O Trakt recusou a conexão. Conecte o Trakt de novo para enviar.',
     'trakt-envio':
@@ -374,6 +376,8 @@ export const PERSON_IMPORTS = {
      * profile row reads it again with the same verb, "Ler agora". */
     sync: {
       trakt: 'lido a cada Sessão nova',
+      /** Her own account (#4232), and not a public profile. */
+      traktAccount: 'lido quando você abre o Finder ou uma Sessão',
       rss: 'lido quando você pede',
       last: (date: string) => `última leitura em ${shortDate(date)}`,
       now: 'Ler agora',

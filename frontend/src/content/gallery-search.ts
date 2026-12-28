@@ -392,6 +392,8 @@ const IMPORT_REFUSALS = [
   'trakt-sem',
   'trakt-off',
   'trakt-fonte',
+  // Too much of her list there is gone at once (#4232): it waits for her.
+  'trakt-parado',
   // Enviar tudo ao Trakt (#1301): Trakt refused her connection, or the
   // send failed half way.
   'trakt-recusou',
@@ -519,15 +521,6 @@ const changesOf = (value: unknown): ChangedRating[] =>
       })
 
 export { IMPORT_REFUSALS }
-
-export const TRAKT_PATH = '/trakt'
-export const TRAKT_CONNECT = '/trakt/conectar'
-export const TRAKT_DISCONNECT = '/trakt/desconectar'
-
-const ERRORS = ['login', 'trakt', 'consentimento'] as const
-export type TraktError = (typeof ERRORS)[number]
-export const isTraktError = (value: unknown): value is TraktError =>
-  (ERRORS as readonly unknown[]).includes(value)
 
 const SORT_OF: Readonly<Record<GallerySort, BrowseSort>> = {
   votos: 'votes',
@@ -898,11 +891,15 @@ export const IMPORT_SOURCES = [
 
 export type ImportSource = (typeof IMPORT_SOURCES)[number]
 
-const isImportSource = (value: unknown): value is ImportSource =>
-  (IMPORT_SOURCES as readonly unknown[]).includes(value)
+/** A row to open that the Guia does not offer: the lists of the anime sites
+ * (#4196). */
+export type OpenedSource = ImportSource | 'anime'
+
+const isOpenedSource = (value: unknown): value is OpenedSource =>
+  value === 'anime' || (IMPORT_SOURCES as readonly unknown[]).includes(value)
 
 /** The import page of `path` with the row of `source` open. */
-export const sourcePath = (path: string, source: ImportSource) =>
+export const sourcePath = (path: string, source: OpenedSource) =>
   `${path}?fonte=${source}`
 
 /** The import page's query, as its routes keep it: what the last form
@@ -912,7 +909,7 @@ export const sourcePath = (path: string, source: ImportSource) =>
  * episodes left out)) or why not (`erro`, with the form it came from in
  * `de`), and the source row to open (`fonte`, #1512). */
 export const importsSearch = (search: Record<string, unknown>) => ({
-  fonte: isImportSource(search.fonte) ? search.fonte : undefined,
+  fonte: isOpenedSource(search.fonte) ? search.fonte : undefined,
   feito: isImportNotice(search.feito) ? search.feito : undefined,
   erro: isImportRefusal(search.erro) ? search.erro : undefined,
   de: isImportForm(search.de) ? search.de : undefined,

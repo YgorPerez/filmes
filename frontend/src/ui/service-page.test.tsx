@@ -1,0 +1,166 @@
+// @vitest-environment happy-dom
+// The screen of the connected services (#4196): what each one offers, by what is true of it.
+import { cleanup, fireEvent, screen, within } from '@testing-library/react'
+import {
+  isConnectable,
+  type ServiceView,
+} from '@filmes/finder/service-connections'
+import { afterEach, expect, test } from 'vite-plus/test'
+import { showScreen } from '../../test/show-screen'
+import { ServicesScreen } from './service-page'
+
+afterEach(cleanup)
+
+const VIEW: ServiceView = {
+  service: 'simkl',
+  way: 'both',
+  connected: true,
+  remains: false,
+  titles: 10,
+  own: 0,
+  waiting: [],
+  syncing: false,
+  syncedAt: Date.UTC(2026, 10, 20, 15),
+  failed: false,
+  waitUntil: null,
+  endsAt: null,
+  stopped: null,
+  undo: null,
+}
+
+const show = (services: ServiceView[], more: object = {}) =>
+  showScreen(
+    '/servicos',
+    <ServicesScreen
+      page={{ status: 'open', name: 'Vera', child: false, services }}
+      inApp
+      {...more}
+    />,
+  )
+const text = () => document.body.textContent
+/** The form that posts there, with what it sends. */
+const formTo = (action: string) =>
+  [...document.querySelectorAll('form')]
+    .filter((form) => form.getAttribute('action') === action)
+    .map((form) => Object.fromEntries(new FormData(form)))
+
+test.each(['trakt', 'simkl'] as const)(
+  'before she connects %s, she reads what is read, kept and sent, and says yes',
+  async (service) => {
+    expect(isConnectable(service)).toBe(true)
+    await show([{ ...VIEW, service, connected: false, syncedAt: null }])
+    for (const does of ['O Finder lê', 'servidor dele', 'O Finder envia'])
+      expect(text()).toContain(does)
+    const yes = document.querySelector<HTMLInputElement>(
+      'input[name="consentir"]',
+    )!
+    expect(yes.form?.getAttribute('action')).toBe(`/${service}/conectar`)
+    expect(yes.required).toBe(true)
+  },
+)
+
+test('a service only written to says its last send, and how its changes come in', async () => {
+  await show([{ ...VIEW, service: 'myanimelist', way: 'write' }])
+  expect(text()).toContain('Último envio')
+  expect(text()).not.toContain('Última sincronização')
+  expect(text()).toContain('só entra aqui com um arquivo novo')
+  expect(
+    screen
+      .getByRole('link', { name: 'Importar o arquivo do MyAnimeList' })
+      .getAttribute('href'),
+  ).toBe('/meu-gosto/importar?fonte=anime#anime')
+})
+
+test('MyAnimeList with no connection offers only its file', async () => {
+  await show([
+    { ...VIEW, service: 'myanimelist', way: 'file', connected: false },
+  ])
+  expect(document.querySelectorAll('form')).toHaveLength(0)
+  expect(
+    screen.getByRole('link', { name: 'Importar o arquivo do MyAnimeList' }),
+  ).toBeTruthy()
+})
+
+test('a stopped deletion keeps at once, and takes out only after she confirms', async () => {
+  await show([{ ...VIEW, stopped: { id: 'one', titles: 6, of: 10 } }])
+  expect(text()).toContain('6 dos 10 títulos')
+  const asked = { servico: 'simkl', parada: 'one' }
+  expect(formTo('/servicos/responder')).toEqual([
+    { ...asked, resposta: 'devolver' },
+  ])
+  // Nothing to sync while it waits.
+  expect(formTo('/servicos/sincronizar')).toEqual([])
+  fireEvent.click(screen.getByRole('button', { name: /tirar do Finder/ }))
+  const dialog = await screen.findByRole('dialog', {
+    name: 'Tirar 6 títulos do Finder?',
+  })
+  expect(within(dialog).getByText(/não desfaz/)).toBeTruthy()
+  expect(formTo('/servicos/responder')).toContainEqual({
+    ...asked,
+    resposta: 'tirar',
+  })
+})
+
+test.each([
+  [true, 'também fica como está'],
+  [false, 'não tem como ver'],
+])(
+  'the undo asks first, and says whether it sees her later changes (%s)',
+  async (checks, said) => {
+    const undo = { until: Date.UTC(2026, 11, 20), changes: 3, checks }
+    await show([{ ...VIEW, undo: { ...undo, running: false } }])
+    expect(formTo('/servicos/desfazer')).toEqual([])
+    fireEvent.click(screen.getByRole('button', { name: 'Desfazer o envio' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog.textContent).toContain(said)
+    expect(formTo('/servicos/desfazer')).toEqual([{ servico: 'simkl' }])
+  },
+)
+
+test('a title with no place has a way to it in the Finder and there', async () => {
+  const waiting = {
+    key: 'simkl:1',
+    kind: 'show',
+    name: 'Vila Serena',
+    year: 2019,
+    number: '1',
+    page: 'https://simkl.com/tv/1',
+    reason: 'no_episode',
+    title: 'tt9050701',
+    episodes: 2,
+  } as const
+  await show([
+    {
+      ...VIEW,
+      waiting: [
+        waiting,
+        { ...waiting, key: 'simkl:2', name: 'Outra', title: null },
+      ],
+    },
+  ])
+  const links = [...document.querySelectorAll('li a')].map((link) =>
+    link.getAttribute('href'),
+  )
+  expect(links).toEqual([
+    '/serie/tt9050701',
+    'https://simkl.com/tv/1',
+    '/explorar?q=Outra',
+    'https://simkl.com/tv/1',
+  ])
+})
+
+test('a child’s profile connects nothing and only takes out what it had', async () => {
+  const page = {
+    status: 'open',
+    name: 'Vera',
+    child: true,
+    services: [VIEW, { ...VIEW, service: 'trakt', connected: false }],
+  }
+  await show([], { page })
+  expect(text()).toContain('não conecta contas de fora')
+  expect(
+    [...document.querySelectorAll('form')].map((form) =>
+      form.getAttribute('action'),
+    ),
+  ).toEqual(['/simkl/desconectar'])
+})
