@@ -28,7 +28,14 @@ type Parts = typeof import('./overlay-parts')
 let parts: Parts | undefined
 let loading: Promise<Parts> | undefined
 const load = () =>
-  (loading ??= import('./overlay-parts').then((module) => (parts = module)))
+  (loading ??= import('./overlay-parts').then(
+    (module) => (parts = module),
+    (error: unknown) => {
+      // The next reach or press asks again: kept, one failure would leave every popover closed until the page reloads.
+      loading = undefined
+      throw error
+    },
+  ))
 
 function LazyPopover(props: PopoverProps) {
   const [loaded, setLoaded] = useState<Parts | undefined>(parts)
@@ -45,7 +52,14 @@ function LazyPopover(props: PopoverProps) {
     ])
     return module
   }
-  const open = useEffectEvent(() => void loadAll().then(setLoaded))
+  const open = useEffectEvent(
+    () =>
+      void loadAll().then(setLoaded, (error: unknown) => {
+        // Closed again, for the next press to open it. The failure goes on to the Relatório de falha.
+        setStartOpen(false)
+        throw error
+      }),
+  )
   useEffect(() => {
     if (startOpen && !loaded) open()
   }, [startOpen, loaded])

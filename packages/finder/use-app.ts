@@ -1271,6 +1271,8 @@ export function useApp() {
    * side: her pages close at once, and the film with them (`monitor` in
    * FinderStore.kt). A guest's Sessão is no page of the Casa. */
   const leftCasa = useEffectEvent(() => {
+    // Whoever has this device next finds no one's answers, whatever is open now.
+    drafts.forget()
     if (invitation.start !== null || !leavesWithCasa(screen.kind)) return
     householdLink.close()
     playbackTerms.decline()
