@@ -146,6 +146,26 @@ it('keeps a test run out of the real ones', async () => {
   expect(starts()).toMatchObject([{ sample: 'controlled' }])
 })
 
+const LG =
+  'Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/108.0.0.0 Safari/537.36'
+it.each([
+  ['phone', 'a phone', true, 390, 844, undefined],
+  ['phone', 'a tablet', true, 820, 1180, undefined],
+  ['computer', 'a computer', false, 1920, 1080, undefined],
+  ['tv-browser', 'the browser of a TV', false, 1920, 1080, LG],
+])('counts as %s on %s', async (mode, _, touch, width, height, agent) => {
+  vi.stubGlobal('matchMedia', () => ({
+    matches: touch,
+    addEventListener() {},
+    removeEventListener() {},
+  }))
+  vi.stubGlobal('screen', { width, height })
+  if (agent) vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(agent)
+  const { play } = open()
+  await play()
+  expect(starts()).toMatchObject([{ mode }])
+})
+
 it('is no start while the browser only says that it can play', async () => {
   const { play, show, film: shown, video, run } = open()
   await play()
