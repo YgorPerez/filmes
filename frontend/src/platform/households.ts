@@ -7703,9 +7703,10 @@ async function suggestedNames(
     ),
   )
   if (!hidden) return []
+  const hiddenIds = new Set(hidden)
   return namedOptions(
     people.flatMap(({ id, label, knownFor }) => {
-      const visible = knownFor.filter((film) => !hidden.includes(film.id))
+      const visible = knownFor.filter((film) => !hiddenIds.has(film.id))
       return visible.length ? [{ id, label, knownFor: visible }] : []
     }),
   )
