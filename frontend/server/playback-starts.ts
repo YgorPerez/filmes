@@ -1,0 +1,234 @@
+// The playback starts as the players tell them (#4329, spec #4323): what a
+// report may say, and what is kept of one once nobody tells more of it. The
+// rules of a start are the contract's (`packages/finder/playback-start.ts`)
+// and the rows are the engine's (`speed/starts.ts`; ADR 0010).
+//
+// A start is told several times, each report with all of it so far, so any of
+// them may be lost, repeated or late. After `QUIET_MS` with no news it is
+// closed: a half of a Cast that did not come by then is missing, and what a
+// killed app never told is `lost`. What is open is in the database, not here,
+// so a restart or the other container of a deploy goes on from it.
+import {
+  closePlaybackStarts,
+  keepPlaybackStart,
+  type ClosedStart,
+  type Engine,
+  type ErrorOutput,
+  type ToldStart,
+} from '@filmes/engine'
+import {
+  castStartOutcome,
+  PLAYBACK_MODES,
+  START_FAILURES,
+  START_SAMPLES,
+  START_STAGES,
+  START_TRIGGERS,
+  startOutcome,
+  type CastHalf,
+  type CastStart,
+  type CastStartOutcome,
+  type StartEvent,
+  type StartReport,
+} from '@filmes/finder/playback-start'
+import { MOST_TOLD } from '@filmes/finder/playback-start-report'
+
+/** Longer than a TV takes to open its player, and than a debrid takes to
+ * prepare a file. */
+export const QUIET_MS = 5 * 60_000
+const SWEEP_MS = 60_000
+
+/** The latest moment a clock may say: past any date in milliseconds. */
+const FURTHEST = 1e15
+/** Times are kept in steps, rounded up so that 8,001 is not 8,000. */
+const STEP = 100
+/** Anything longer counts as this long. */
+const LONGEST = 3_600_000
+
+type Fields = Record<string, unknown>
+type Check = (value: unknown) => boolean
+
+const isFields = (value: unknown): value is Fields =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+const isTime: Check = (value) =>
+  typeof value === 'number' && Math.abs(value) <= FURTHEST
+const isFlag: Check = (value) => typeof value === 'boolean'
+const oneOf =
+  (list: readonly string[]): Check =>
+  (value) =>
+    typeof value === 'string' && list.includes(value)
+
+/** Whether `value` has all of `checks`, maybe some of `optional`, and nothing
+ * else. */
+const has = (
+  value: unknown,
+  checks: Readonly<Record<string, Check>>,
+  optional: Readonly<Record<string, Check>> = {},
+): value is Fields =>
+  isFields(value) &&
+  Object.entries(checks).every(([name, check]) => check(value[name])) &&
+  Object.entries(value).every(([name, said]) =>
+    Object.hasOwn(checks, name)
+      ? true
+      : Object.hasOwn(optional, name) && optional[name]!(said),
+  )
+
+const listOf =
+  (check: Check): Check =>
+  (value) =>
+    Array.isArray(value) && value.length <= MOST_TOLD && value.every(check)
+
+/** What each event says besides its type and when. */
+const EVENTS: Readonly<
+  Record<StartEvent['type'], Readonly<Record<string, Check>>>
+> = {
+  started: { trigger: oneOf(START_TRIGGERS) },
+  stage: { stage: oneOf(START_STAGES), from: isTime },
+  retry: {},
+  picture: { moving: isFlag },
+  sound: { state: oneOf(['playing', 'stopped', 'none', 'unknown']) },
+  pause: {},
+  seek: {},
+  change: {},
+  left: {},
+  ended: {},
+  failed: { why: oneOf(START_FAILURES) },
+  lost: {},
+  seen: {},
+}
+const isType = oneOf(Object.keys(EVENTS))
+const isEvent: Check = (value) =>
+  isFields(value) &&
+  isType(value.type) &&
+  has(value, {
+    type: isType,
+    at: isTime,
+    ...EVENTS[value.type as StartEvent['type']],
+  })
+
+const events = listOf(isEvent)
+const got = listOf((value) => has(value, { sent: isTime, received: isTime }))
+const doubtMs: Check = (value) =>
+  value === null || (isTime(value) && (value as number) >= 0)
+const HALVES: Readonly<Record<keyof CastStart, Check>> = {
+  sender: (value) => has(value, { events }, { got, doubtMs }),
+  receiver: (value) => has(value, { events }, { got }),
+}
+
+const HEAD = {
+  id: (value: unknown) =>
+    typeof value === 'string' && /^[\w-]{16,64}$/.test(value),
+  sample: oneOf(START_SAMPLES),
+}
+const isSide = oneOf(Object.keys(HALVES))
+const isWhole: Check = (value) =>
+  has(value, {
+    ...HEAD,
+    mode: (mode) => mode !== 'cast' && oneOf(PLAYBACK_MODES)(mode),
+    events,
+  })
+const isHalf: Check = (value) =>
+  isFields(value) &&
+  isSide(value.from) &&
+  has(value, {
+    ...HEAD,
+    mode: (mode) => mode === 'cast',
+    from: isSide,
+    half: HALVES[value.from as keyof CastStart],
+  })
+/** A report with every field it should have and no other: none could say who,
+ * what or where. */
+const isReport = (value: unknown): value is StartReport =>
+  isWhole(value) || isHalf(value)
+
+const lastOf = ({ events, got = [] }: CastHalf) =>
+  [...events.map(({ at }) => at), ...got.map((m) => m.received)].reduce(
+    (last, at) => Math.max(last, at),
+    -FURTHEST,
+  )
+
+const toldBy = (report: StartReport): CastHalf =>
+  report.mode === 'cast' ? report.half : report
+
+function toldOf(report: StartReport): ToldStart {
+  const told = toldBy(report)
+  return {
+    id: report.id,
+    part: report.mode === 'cast' ? report.from : 'whole',
+    events: told.events.length + (told.got?.length ?? 0),
+    last: lastOf(told),
+    report: JSON.stringify(report),
+  }
+}
+
+/** With the word that nobody will tell the rest, at the last moment known. */
+const closed = <Half extends CastHalf>(half: Half): Half => ({
+  ...half,
+  events: [...half.events, { type: 'lost', at: lastOf(half) }],
+})
+
+function outcomeOf(reports: readonly StartReport[]): CastStartOutcome {
+  const sides: { sender?: CastStart['sender']; receiver?: CastHalf } = {}
+  for (const report of reports) {
+    if (report.mode !== 'cast') return startOutcome(closed(report).events)
+    sides[report.from] = closed(report.half)
+  }
+  const { sender, receiver } = sides
+  // Only the sender knows when she chose the TV.
+  return sender
+    ? castStartOutcome({ sender, ...(receiver && { receiver }) })
+    : startOutcome([])
+}
+
+const stepped = (ms: number) =>
+  Math.ceil(Math.min(Math.max(ms, 0), LONGEST) / STEP) * STEP
+const steppedOrNone = (ms: number | undefined) =>
+  ms === undefined ? null : stepped(ms)
+
+/** The row of a start, from the last report of each device that told it. A
+ * test run on one of them is one on both. */
+function rowOf(told: readonly string[]): ClosedStart {
+  const reports = told.map((report) => JSON.parse(report) as StartReport)
+  const samples = reports.map(({ sample }) => sample)
+  const { verdict, reason, startMs, startByMs, cancelled, retries, stages } =
+    outcomeOf(reports)
+  return {
+    mode: reports[0]!.mode,
+    sample:
+      (['controlled', 'own-copy'] as const).find((s) => samples.includes(s)) ??
+      'real',
+    verdict,
+    reason: reason ?? null,
+    startMs: steppedOrNone(startMs),
+    startByMs: steppedOrNone(startByMs),
+    cancelled,
+    retries,
+    stages: Object.fromEntries(
+      Object.entries(stages).map(([stage, ms]) => [stage, stepped(ms)]),
+    ),
+  }
+}
+
+/** Keeps a player's report of a start; none when `body` is not one, whole and
+ * alone. */
+export function keepStart(engine: Engine, body: unknown, now = Date.now()) {
+  if (!has(body, { start: isReport })) return undefined
+  const told = toldOf(body.start as StartReport)
+  return engine.run(keepPlaybackStart(told, now + QUIET_MS))
+}
+
+/** Closes the starts nobody told more of. */
+export const closeStarts = (engine: Engine, now = Date.now()) =>
+  engine.run(closePlaybackStarts(rowOf, now))
+
+/** Closes them from now on, those a stopped process left open among them. */
+export function startClosingStarts(
+  engine: () => Engine,
+  failed: (outcome: { output: ErrorOutput }) => void,
+) {
+  const sweep = async () => {
+    const outcome = await closeStarts(engine())
+    if (outcome.exitCode !== 0) failed(outcome)
+  }
+  void sweep()
+  setInterval(() => void sweep(), SWEEP_MS).unref()
+}
