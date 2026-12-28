@@ -589,10 +589,6 @@ void test('TV narrows popular titles and releases locally, then searches and res
   })
   assert.deepEqual(await live(''), [popular, recent])
   const initialReads = reads.length
-  assert.deepEqual(live.local(' b!'), [recent])
-  assert.deepEqual(live.local('z'), [])
-  assert.equal(live.local('bo'), undefined)
-  assert.deepEqual(live.local(''), [popular, recent])
   assert.deepEqual(await live(' b!'), [recent])
   assert.deepEqual(await live('k'), [recent])
   assert.deepEqual(await live('𐐀!'), [])
@@ -651,15 +647,19 @@ for (const outcome of ['success', 'failure']) {
       (films) => ({ query: 'bo', films }),
       () => ({ query: 'bo', status: 'failed' }),
     )
-    const deleted = {
-      ...request.pending,
-      search: { query: 'b', live, films: live.local('b') },
-    }
+    const deletion = searchRequest(request.pending, { query: 'b', live })
+    const deleted = deletion.finish(deletion.pending, {
+      query: 'b',
+      live,
+      films: await live('b'),
+    })
     assert.deepEqual(deleted.search.films, [first])
-    const cleared = {
-      ...deleted,
-      search: { query: '', live, films: live.local('') },
-    }
+    const clear = searchRequest(deleted, { query: '', live })
+    const cleared = clear.finish(clear.pending, {
+      query: '',
+      live,
+      films: await live(''),
+    })
     deliver()
     const result = await answer
     assert.equal(result.status === 'failed', outcome === 'failure')

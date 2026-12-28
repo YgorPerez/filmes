@@ -82,12 +82,6 @@ export function exploreSearch({
         ? { ...screen.search, back: undefined }
         : screen.search?.back,
     }
-    const local = suggestion ? undefined : live.local(query)
-    if (local) {
-      setSnapshot(undefined)
-      setScreen({ ...screen, search: { ...input, films: local } })
-      return
-    }
     const finish = beginSearch(screen, input)
     finish(live(query, suggestion).then((films) => ({ ...input, films })))
   }
