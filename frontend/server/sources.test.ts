@@ -2109,23 +2109,25 @@ test('At the exact quality she picked, a held "Dual" that names her language lea
   ])
 })
 
-test('In English, a held file that names no language does not gain the lead of the exact quality (#4807)', async () => {
-  const files = atHeight(720).map((file) => ({
-    ...file,
-    title: file.title.replace('🇩🇪', '🇬🇧'),
-  }))
-  const picked = {
-    ...torrentsPlayBetter(),
-    requestedAudio: 'en',
-    exactQuality: 720,
-  }
-  expect((await ranking(files, picked, [hashOf(1)]))[0]).toBe('held.mkv')
-  forgetAddonAnswers()
-  const unnamed = { ...files[1]!, title: 'Film 👤 1' }
-  expect((await ranking([files[0]!, unnamed], picked, [hashOf(1)]))[0]).toBe(
-    'shared.mkv',
-  )
-})
+test.each([
+  ['en', '🇬🇧', ['held.mkv', 'shared.mkv']],
+  ['pt-BR', '🇧🇷', ['shared.mkv', 'held.mkv']],
+])(
+  'At the exact quality she picked, with %s asked for, a held file that names no language passes only for English (#4807)',
+  async (requestedAudio, flag, order) => {
+    const [shared, held] = atHeight(720)
+    const files = [
+      { ...shared!, title: `Film ${flag} 👤 900` },
+      { ...held!, title: 'Film 👤 1' },
+    ]
+    const picked = {
+      ...torrentsPlayBetter(),
+      requestedAudio,
+      exactQuality: 720,
+    }
+    expect(await ranking(files, picked, [hashOf(1)])).toEqual(order)
+  },
+)
 
 test('Without an exact quality, a held file leads no more than it did (#4807)', async () => {
   const automatic = torrentsPlayBetter()

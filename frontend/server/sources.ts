@@ -14,7 +14,7 @@ import {
   linkTracks,
   speaksAny,
 } from './direct-tracks'
-import { audioOf, isUnstated, withHeardAudio } from './heard-audio'
+import { isUnstated, withHeardAudio } from './heard-audio'
 import { withPublicTrackers } from './live-seeds'
 import { asSearch } from './play-first'
 import { readsLinks } from './self-sufficient'
@@ -824,13 +824,11 @@ const heldInFullHd = (s: Stream, route: PlaybackRoute, ranking: Ranking) =>
   held(s, ranking)
 
 /** The files of the exact height she picked (#4807): one the debrid holds, in
- * the wanted language, leads the rest at any height. One that names no language
- * does not, not even where it passes for English. */
+ * the wanted language, leads the rest at any height. */
 const heldAtExact = (s: Stream, route: PlaybackRoute, ranking: Ranking) =>
   route === 'debrid' &&
   held(s, ranking) &&
-  wanted(s, ranking.requestedAudio ?? ranking.language, ranking) &&
-  audioOf(s).length > 0
+  wanted(s, ranking.requestedAudio ?? ranking.language, ranking)
 
 /** Known to play by itself, it goes ahead of better pictures (#3315), unless
  * she picked a quality it does not have (#3240). */
