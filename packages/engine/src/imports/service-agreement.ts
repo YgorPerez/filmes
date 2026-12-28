@@ -494,6 +494,7 @@ export function compare(
     places,
     entryDates,
     known,
+    listed,
   }: {
     covered?: ((row: Agreement) => boolean) | undefined
     still?: ((row: Agreement) => boolean) | undefined
@@ -504,6 +505,8 @@ export function compare(
     entryDates?: LiveService['entryDates'] | undefined
     /** Whether the watch it has is only the one that she took out here. */
     known?: ((row: Agreement) => boolean) | undefined
+    /** Whether the title was in her list there by the read before. */
+    listed?: ((row: Agreement) => boolean) | undefined
   } = {},
 ) {
   for (const [place, row] of ledger)
@@ -737,9 +740,20 @@ export function compare(
       old.value !== null &&
       old.kind !== 'episode' &&
       places?.[old.kind].some((one) => one === old.value) === false
+    // Such a date says nothing of when she gave the Nota. On an account that
+    // had none agreed, as one that has just been connected, hers here stays.
+    const undated =
+      !dates &&
+      old != null &&
+      old.value !== null &&
+      change.value !== null &&
+      old.observed[origin] === undefined &&
+      // With none there until now, she has just given it.
+      !listed?.(old)
     const wins =
       !old ||
       (!elsewhere &&
+        !undated &&
         (instant > old.instant ||
           (instant === old.instant &&
             (origin === 'finder' || old.origin === origin))))

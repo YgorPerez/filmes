@@ -59,12 +59,14 @@ const useKitsu = () => {
     service,
     engine,
     /** What the read brought; its failure as the text of it. */
-    read: async (cursor: string | null = null) => {
+    read: async (cursor: string | null = null, known: string[] = []) => {
       const { output } = await ran(
-        Effect.catch(service.read!(person, cursor) as never, (failure) =>
-          Effect.succeed({
-            failed: (failure as { reason: string }).reason,
-          }),
+        Effect.catch(
+          service.read!(person, cursor, undefined, known) as never,
+          (failure) =>
+            Effect.succeed({
+              failed: (failure as { reason: string }).reason,
+            }),
         ),
       )
       return output as ServiceRead & { failed?: string }
@@ -166,6 +168,18 @@ test('an entry is its episodes in order, its Nota and its state, by the numbers 
   expect(site.asked.join(' ')).not.toContain('notes')
   expect(JSON.stringify(list)).not.toContain('só minha')
 })
+
+test('a whole read says which of the missing titles Kitsu does not show as hers to take out', async () => {
+  const { site, read } = useKitsu()
+  site.put(11, { progress: 1 })
+  // 7442 is there and she took it out; 66 is adult; Kitsu has no 9999 to show.
+  const list = await read(null, ['11', '7442', '66', '9999'])
+  expect(list.withheld).toEqual(['kitsu:66', 'kitsu:9999'])
+  site.refusesAnime = true
+  expect(await read(null, ['7442'])).toMatchObject({ failed: 'HTTP 503' })
+  // With none missing, nothing is asked.
+  expect(await read(null, ['11'])).toMatchObject({ whole: true })
+}, 30_000)
 
 test('an adult title stops at the boundary, whichever of the two fields says so', async () => {
   const { site, read, write } = useKitsu()

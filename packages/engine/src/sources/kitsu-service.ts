@@ -425,10 +425,25 @@ const changesOf = (
   return { changes, sure }
 }
 
+const chunks = <A>(all: readonly A[], size: number) =>
+  Array.from({ length: Math.ceil(all.length / size) }, (_, i) =>
+    all.slice(i * size, (i + 1) * size),
+  )
+
+/** What each of the titles is, at most `ANIME_PAGE` of them. */
+const animeBy = (ask: Ask, ids: readonly string[]) =>
+  ask('GET', '/anime', {
+    'filter[id]': ids.join(','),
+    'fields[anime]': 'episodeCount,ageRating,nsfw',
+    'page[limit]': String(ANIME_PAGE),
+  })
+
 // Her list
 
 interface Page {
   readonly ids: readonly string[]
+  /** The numbers of their titles. */
+  readonly numbers: readonly string[]
   readonly changes: readonly ServiceChange[]
   readonly complete: readonly ServiceTitle[]
   /** The numbers of the adult ones and of the ones that cannot be read. */
@@ -464,6 +479,7 @@ const pageOf = (
   if (count === null) return null
   const included = includedIn(body)
   const ids: string[] = []
+  const numbers: string[] = []
   const changes: ServiceChange[] = []
   const complete: ServiceTitle[] = []
   const withheld: string[] = []
@@ -481,6 +497,7 @@ const pageOf = (
     const own = included.get(`anime ${number}`)
     const anime = animeOf(own)
     ids.push(id)
+    numbers.push(number)
     if (id === last) continue
     newest = later(newest, savedAt)
     if (since !== null && Date.parse(createdAt) > Date.parse(since))
@@ -499,6 +516,7 @@ const pageOf = (
   }
   return {
     ids,
+    numbers,
     changes,
     complete,
     withheld,
@@ -632,14 +650,40 @@ const logUnread = (pages: readonly Page[]) =>
     { discard: true },
   )
 
-const readWhole = (ask: Ask, user: string) =>
+/** Which of the titles Kitsu may be hiding from her: it gives no row of an
+ * adult one, in her list or by its number. Only one that it shows, and that is
+ * not adult, did she really take out. */
+const hiddenOf = (ask: Ask, numbers: readonly string[]) =>
+  Effect.gen(function* () {
+    const shown = new Set<string>()
+    for (const ids of chunks(numbers, ANIME_PAGE)) {
+      const answered = yield* animeBy(ask, ids)
+      for (const row of yield* rowsOf(answered)) {
+        const id = idOf(row)
+        const anime = animeOf(row)
+        if (id !== null && anime && !anime.adult) shown.add(id)
+      }
+    }
+    return numbers.filter((id) => !shown.has(id))
+  })
+
+const readWhole = (ask: Ask, user: string, known: readonly string[]) =>
   Effect.gen(function* () {
     for (let tries = 1; ; tries++) {
       const pages = yield* pagesOf(ask, user, null)
       if (pages) {
         yield* logUnread(pages)
+        const has = new Set(pages.flatMap(({ numbers }) => numbers))
+        // When this fails so does the read, and nothing is gone.
+        const hidden = yield* hiddenOf(
+          ask,
+          known.filter((number) => !has.has(number)),
+        )
+        const { withheld = [], ...rest } = told(pages)
+        const all = [...withheld, ...hidden.map((number) => `kitsu:${number}`)]
         return {
-          ...told(pages),
+          ...rest,
+          ...(all.length > 0 && { withheld: all }),
           cursor: cursorOf({
             user,
             count: pages[0]!.count,
@@ -656,10 +700,10 @@ const readWhole = (ask: Ask, user: string) =>
     }
   })
 
-const readList = (ask: Ask, before: string | null) =>
+const readList = (ask: Ask, before: string | null, known: readonly string[]) =>
   Effect.gen(function* () {
     const saved = savedOf(before)
-    if (!saved) return yield* readWhole(ask, yield* userOf(ask))
+    if (!saved) return yield* readWhole(ask, yield* userOf(ask), known)
     const { user } = saved
     const now = yield* standing(ask, user)
     if (cursorOf(now) === cursorOf(saved))
@@ -670,10 +714,11 @@ const readList = (ask: Ask, before: string | null) =>
       } satisfies ServiceRead
     const pages =
       saved.newest === null ? null : yield* pagesOf(ask, user, saved.newest)
-    if (!pages) return yield* readWhole(ask, user)
+    if (!pages) return yield* readWhole(ask, user, known)
     const created = pages.reduce((sum, page) => sum + page.created, 0)
     // As many as there were, with the new ones: none left.
-    if (now.count !== saved.count + created) return yield* readWhole(ask, user)
+    if (now.count !== saved.count + created)
+      return yield* readWhole(ask, user, known)
     yield* logUnread(pages)
     return {
       ...told(pages),
@@ -684,11 +729,6 @@ const readList = (ask: Ask, before: string | null) =>
   })
 
 // Writing
-
-const chunks = <A>(all: readonly A[], size: number) =>
-  Array.from({ length: Math.ceil(all.length / size) }, (_, i) =>
-    all.slice(i * size, (i + 1) * size),
-  )
 
 interface Holding {
   readonly entry: KitsuEntry | null
@@ -738,11 +778,7 @@ const holdingsOf = (
       !found.has(id) && changes.some(adds) ? [id] : [],
     )
     for (const ids of chunks(lacks, ANIME_PAGE)) {
-      const answered = yield* ask('GET', '/anime', {
-        'filter[id]': ids.join(','),
-        'fields[anime]': 'episodeCount,ageRating,nsfw',
-        'page[limit]': String(ANIME_PAGE),
-      })
+      const answered = yield* animeBy(ask, ids)
       for (const row of yield* rowsOf(answered)) {
         const id = idOf(row)
         if (id !== null && ids.includes(id))
@@ -841,8 +877,11 @@ const writeList = (ask: Ask, changes: readonly ServiceChange[]) =>
       const plan: KitsuPlan = unread
         ? { leftOut: own }
         : planOf(own, entry, about)
+      if (entry && about && !about.adult && own.some(isUntold))
+        untold.add(anime)
       return { own, entry, plan }
     }
+    const untold = new Set<string>()
     /** What is there right now of some of them. */
     const lookAgain = (ids: readonly string[], together?: number) =>
       holdingsOf(
@@ -891,8 +930,11 @@ const writeList = (ask: Ask, changes: readonly ServiceChange[]) =>
         !plan.save || (yield* put(ask, user, anime, entry, plan.save))
       leftOut.push(...(saved && !plan.remove ? plan.leftOut : own))
     }
-    return { leftOut }
+    return { leftOut, ...(untold.size > 0 && { untold: true as const }) }
   })
+
+/** The Finder knew of no entry of hers. */
+const isUntold = ({ agreed }: ServiceChange) => agreed === null
 
 /** Kitsu, over the connection the app keeps. `windowMs` is for a test, whose
  * Kitsu has no limit. */
@@ -943,6 +985,7 @@ export const kitsuService = (
     connection,
     oneEntry: true,
     counts: true,
+    hides: true,
     entryDates: true,
     account: (person, lease) =>
       asking(person, lease, (ask) => Effect.map(userOf(ask), (id) => ({ id }))),
@@ -950,8 +993,8 @@ export const kitsuService = (
       slug === undefined
         ? null
         : `https://kitsu.app/anime/${encodeURIComponent(slug)}`,
-    read: (person, cursor, lease) =>
-      asking(person, lease, (ask) => readList(ask, cursor)).pipe(
+    read: (person, cursor, lease, known = []) =>
+      asking(person, lease, (ask) => readList(ask, cursor, known)).pipe(
         Effect.timeoutOrElse({
           duration: Duration.millis(KITSU_READ_MS),
           orElse: () =>

@@ -1,7 +1,7 @@
 // What is hers on Kitsu while the Finder reads and writes there (#4200): a title that Kitsu keeps back, what she moves in the
 // middle of a send, and the dates of an entry.
 import { DatabaseSync } from 'node:sqlite'
-import { afterEach, expect, test, vi } from 'vite-plus/test'
+import { afterEach, describe, expect, test, vi } from 'vite-plus/test'
 import { setShowState, showStates } from '../../src/index.ts'
 import { NARUTO } from '../anime-shows.ts'
 import { KITSU_NARUTO, useSync as sceneOf } from './kitsu-scene.ts'
@@ -27,8 +27,9 @@ const title = { kind: 'show', ids: { imdb: NARUTO } } as const
 
 /** Her Naruto on both, and another entry whose loss makes Kitsu's whole list
  * be read. */
-const bothScene = async () => {
+const bothScene = async (hidesAdult = false) => {
   const scene = await syncScene(true)
+  scene.site.hidesAdult = hidesAdult
   const { site, simkl, sync, mark, rate } = scene
   site.knows({ id: OTHER, title: 'Other', episodes: 9 })
   site.put(OTHER, { progress: 1 })
@@ -57,70 +58,115 @@ const bothScene = async () => {
   }
 }
 
-test('a title that turns adult there leaves neither the Finder nor Simkl', async () => {
-  const { site, reclassify, readAll, here, rating, onSimkl, summary } =
-    await bothScene()
-  const before = { ...site.of(KITSU_NARUTO)! }
-  const simkl = onSimkl()
-  expect(simkl).toEqual(expect.arrayContaining([1, 2, 3, 'rated']))
-  reclassify()
-  await readAll()
+describe.each([
+  ['tells', false],
+  ['hides', true],
+])('on an account that %s adult titles', (_, hides) => {
+  test('a title that turns adult there leaves neither the Finder nor Simkl', async () => {
+    const { site, reclassify, readAll, here, rating, onSimkl, summary } =
+      await bothScene(hides)
+    const before = { ...site.of(KITSU_NARUTO)! }
+    const simkl = onSimkl()
+    expect(simkl).toEqual(expect.arrayContaining([1, 2, 3, 'rated']))
+    reclassify()
+    await readAll()
+    expect(await here()).toEqual([1, 2, 3])
+    expect(await rating()).toEqual([9])
+    expect(onSimkl()).toEqual(simkl)
+    expect(site.of(KITSU_NARUTO)).toEqual(before)
+    expect(await summary()).toMatchObject({ stopped: null, titles: 1 })
+  })
+
+  test('nothing goes to it there, and what she does here still reaches Simkl', async () => {
+    const { site, reclassify, readAll, sync, mark, unmark, onSimkl } =
+      await bothScene(hides)
+    reclassify()
+    await readAll()
+    site.written.length = 0
+    await mark([4])
+    await sync(2)
+    await unmark([3, 4])
+    await sync(2)
+    expect(site.written).toEqual([])
+    expect(site.of(KITSU_NARUTO)!.progress).toBe(3)
+    expect(onSimkl()).toEqual(expect.arrayContaining([1, 2]))
+    expect(onSimkl()).not.toContain(3)
+  })
+
+  test('one sent just before it turned adult is not taken for a removal', async () => {
+    const { site, reclassify, sync, mark, here, onSimkl } =
+      await bothScene(hides)
+    await mark([4])
+    await sync()
+    expect(site.of(KITSU_NARUTO)!.progress).toBe(4)
+    reclassify()
+    site.runUntil(Date.now() + 1000)
+    site.remove(OTHER)
+    await sync(2)
+    expect(await here()).toEqual([1, 2, 3, 4])
+    expect(onSimkl()).toContain(4)
+  })
+
+  test('an undo says that it stayed', async () => {
+    const { site, reclassify, readAll, undo } = await bothScene(hides)
+    reclassify()
+    await readAll()
+    const before = { ...site.of(KITSU_NARUTO)! }
+    const answer = await undo()
+    expect(answer).toMatchObject({ status: 'undone', undone: 0 })
+    expect((answer as { left: number }).left).toBeGreaterThan(0)
+    expect(site.of(KITSU_NARUTO)).toEqual(before)
+  })
+
+  test('and it is read again once it is not adult', async () => {
+    const { site, reclassify, readAll, sync, here } = await bothScene(hides)
+    reclassify()
+    await readAll()
+    site.anime.get(KITSU_NARUTO)!.ageRating = 'PG'
+    site.runUntil(Date.now() + 1000)
+    site.put(KITSU_NARUTO, { progress: 4 })
+    await sync(2)
+    expect(await here()).toEqual([1, 2, 3, 4])
+  })
+
+  test('and the score she has there is still hers once it is back', async () => {
+    const { site, reclassify, readAll, sync, rating } = await bothScene(hides)
+    site.runUntil(Date.now() + 1000)
+    site.put(KITSU_NARUTO, { ratingTwenty: 15 })
+    await sync(2)
+    reclassify()
+    await readAll()
+    expect(await rating()).toEqual([8])
+    site.anime.get(KITSU_NARUTO)!.ageRating = 'PG'
+    await sync(3)
+    expect(site.of(KITSU_NARUTO)).toMatchObject({
+      progress: 3,
+      ratingTwenty: 15,
+    })
+    expect(await rating()).toEqual([8])
+  })
+})
+
+test('one she takes out leaves, on an account that hides the adult ones', async () => {
+  const { site, sync, here, onSimkl } = await bothScene(true)
+  site.runUntil(Date.now() + 1000)
+  site.remove(KITSU_NARUTO)
+  await sync(3)
+  expect(await here()).toEqual([])
+  expect(onSimkl().filter((one) => typeof one === 'number')).toEqual([])
+})
+
+test('nothing leaves while Kitsu does not say which titles it hides', async () => {
+  const { site, sync, here, summary } = await bothScene(true)
+  site.runUntil(Date.now() + 1000)
+  site.remove(KITSU_NARUTO)
+  site.refusesAnime = true
+  await sync(2)
   expect(await here()).toEqual([1, 2, 3])
-  expect(await rating()).toEqual([9])
-  expect(onSimkl()).toEqual(simkl)
-  expect(site.of(KITSU_NARUTO)).toEqual(before)
-  expect(await summary()).toMatchObject({ stopped: null, titles: 1 })
-})
-
-test('nothing goes to it there, and what she does here still reaches Simkl', async () => {
-  const { site, reclassify, readAll, sync, mark, unmark, onSimkl } =
-    await bothScene()
-  reclassify()
-  await readAll()
-  site.written.length = 0
-  await mark([4])
+  expect(await summary()).toMatchObject({ stopped: null })
+  site.refusesAnime = false
   await sync(2)
-  await unmark([3, 4])
-  await sync(2)
-  expect(site.written).toEqual([])
-  expect(site.of(KITSU_NARUTO)!.progress).toBe(3)
-  expect(onSimkl()).toEqual(expect.arrayContaining([1, 2]))
-  expect(onSimkl()).not.toContain(3)
-})
-
-test('one sent just before it turned adult is not taken for a removal', async () => {
-  const { site, reclassify, sync, mark, here, onSimkl } = await bothScene()
-  await mark([4])
-  await sync()
-  expect(site.of(KITSU_NARUTO)!.progress).toBe(4)
-  reclassify()
-  site.runUntil(Date.now() + 1000)
-  site.remove(OTHER)
-  await sync(2)
-  expect(await here()).toEqual([1, 2, 3, 4])
-  expect(onSimkl()).toContain(4)
-})
-
-test('an undo says that it stayed', async () => {
-  const { site, reclassify, readAll, undo } = await bothScene()
-  reclassify()
-  await readAll()
-  const before = { ...site.of(KITSU_NARUTO)! }
-  const answer = await undo()
-  expect(answer).toMatchObject({ status: 'undone', undone: 0 })
-  expect((answer as { left: number }).left).toBeGreaterThan(0)
-  expect(site.of(KITSU_NARUTO)).toEqual(before)
-})
-
-test('and it is read again once it is not adult', async () => {
-  const { site, reclassify, readAll, sync, here } = await bothScene()
-  reclassify()
-  await readAll()
-  site.anime.get(KITSU_NARUTO)!.ageRating = 'PG'
-  site.runUntil(Date.now() + 1000)
-  site.put(KITSU_NARUTO, { progress: 4 })
-  await sync(2)
-  expect(await here()).toEqual([1, 2, 3, 4])
+  expect(await here()).toEqual([])
 })
 
 test('one that IMDb lists as adult by now stays too, whichever service tells it', async () => {
@@ -323,6 +369,22 @@ test('undo takes out the last one of an entry that was paused after it', async (
   })
 })
 
+test('and of one she had dropped, which the Finder finished and then paused', async () => {
+  const { site, sync, mark, undo, run } = await syncScene()
+  const hers = { progress: 3, status: 'dropped' } as const
+  site.put(KITSU_NARUTO, hers)
+  await sync(2)
+  await run(setShowState({ person, show: NARUTO, state: null }))
+  await mark([4])
+  await sync(2)
+  expect(site.of(KITSU_NARUTO)!.status).toBe('completed')
+  await run(setShowState({ person, show: NARUTO, state: 'paused' }))
+  await sync(2)
+  expect(site.of(KITSU_NARUTO)!.status).toBe('on_hold')
+  expect(await undo()).toMatchObject({ status: 'undone', left: 0 })
+  expect(site.of(KITSU_NARUTO)).toMatchObject(hers)
+})
+
 test('undo gives an episode back to one she dropped, and it stays so', async () => {
   const { site, sync, unmark, undo } = await syncScene()
   site.put(KITSU_NARUTO, { progress: 2, status: 'dropped' })
@@ -458,4 +520,80 @@ test('one that waits to go is not told as one that stays there', async () => {
   await unmark([1])
   await sync(2)
   expect((await summary()).counted).toBe(1)
+})
+
+test('the Nota she gave here stays as she connects, and hers there comes back', async () => {
+  const { site, sync, rate, rating, undo } = await syncScene()
+  await rate(9)
+  // Kitsu dates it by the last save, which was only of an episode.
+  site.runUntil(Date.now() + 60_000)
+  site.put(KITSU_NARUTO, { progress: 1, ratingTwenty: 7 })
+  await sync(3)
+  expect(await rating()).toEqual([9])
+  expect(site.of(KITSU_NARUTO)!.ratingTwenty).toBe(18)
+  expect(await undo()).toMatchObject({ status: 'undone', left: 0 })
+  expect(site.of(KITSU_NARUTO)!.ratingTwenty).toBe(7)
+  expect(await rating()).toEqual([9])
+})
+
+test('from then on another score there is an edit of hers, and another episode is none', async () => {
+  const { site, sync, rate, rating } = await syncScene()
+  await rate(9)
+  site.put(KITSU_NARUTO, { progress: 1, ratingTwenty: 7 })
+  await sync(3)
+  site.runUntil(Date.now() + 60_000)
+  site.put(KITSU_NARUTO, { progress: 2 })
+  await sync(2)
+  expect(await rating()).toEqual([9])
+  site.put(KITSU_NARUTO, { ratingTwenty: 6 })
+  await sync(2)
+  expect(await rating()).toEqual([3])
+})
+
+test('and so is the first score of one that she had there with none', async () => {
+  const { site, simkl, sync, rating } = await syncScene(true)
+  site.put(KITSU_NARUTO, { progress: 1 })
+  await sync(2)
+  const at = new Date(Date.now() - 1000).toISOString()
+  simkl.does(person, { change: 'rated', title, rating: 9, at })
+  site.runUntil(Date.now() + 1000)
+  site.put(KITSU_NARUTO, { ratingTwenty: 14 })
+  await sync(2)
+  expect(await rating()).toEqual([7])
+  expect(site.of(KITSU_NARUTO)!.ratingTwenty).toBe(14)
+})
+
+test('one that was adult as she connected gets what she does here once it is not', async () => {
+  const { site, sync, mark, here } = await syncScene()
+  site.anime.get(KITSU_NARUTO)!.ageRating = 'R18'
+  site.put(KITSU_NARUTO, { progress: 1 })
+  await mark([1, 2])
+  await sync(3)
+  expect(site.of(KITSU_NARUTO)!.progress).toBe(1)
+  // Her entry is as it was, and no list of changes has it.
+  site.anime.get(KITSU_NARUTO)!.ageRating = 'PG'
+  await sync(4)
+  expect(site.of(KITSU_NARUTO)!.progress).toBe(2)
+  expect(await here()).toEqual([1, 2])
+})
+
+test('what she took out here before IMDb had it as adult still leaves the service', async () => {
+  const { scene, simkl, sync, unmark, onSimkl } = await bothScene()
+  await unmark([3])
+  {
+    using db = new DatabaseSync(scene.fixture.database)
+    db.prepare(
+      "INSERT INTO adultos VALUES ('adulto:1', ?, 'IMDb', '2026-11-01')",
+    ).run(NARUTO)
+  }
+  simkl.does(person, {
+    change: 'state',
+    title,
+    state: 'watching',
+    at: new Date(Date.now() + 1000).toISOString(),
+  })
+  // At once: Trakt tells its whole list each time, and would hold it for ever.
+  await sync()
+  expect(onSimkl()).not.toContain(3)
+  expect(onSimkl()).toEqual(expect.arrayContaining([1, 2]))
 })

@@ -7,34 +7,40 @@ import { afterEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
   kitsuService,
   makeEngine,
+  personRate,
   serviceSummary,
   syncServices,
+  undoServiceSends,
 } from '../../src/index.ts'
-import { useAnime } from '../anime-shows.ts'
+import { useAnime as animeScene } from '../anime-shows.ts'
 import { KitsuLogins, onNetwork } from '../sources/kitsu-logins.ts'
-import { KitsuSite } from '../sources/kitsu-site.ts'
+import { KitsuSite, refusal } from '../sources/kitsu-site.ts'
 import { ok, person } from './two-services.ts'
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+})
 
 const SIZE = 1200
 const FIRST = 500_000
 const imdb = (n: number) => `tt8${String(n).padStart(6, '0')}`
 
-test('an account of 1200 films comes whole in seven pages, and a new one alone in two questions', async () => {
-  const { fixture, vars, recordings, update } = useAnime()
+/** Films that Kitsu and the Finder know, one more than `size`. */
+const useFilms = async (size: number) => {
+  const { fixture, vars, recordings, update } = animeScene()
   {
     using db = new DatabaseSync(fixture.database)
     const insert = db.prepare(
       "INSERT INTO filmes (id, titulo, ano, votos, kind) VALUES (?, 'Um', 2001, 900, 'film')",
     )
     db.exec('BEGIN')
-    for (let n = 0; n <= SIZE; n++) insert.run(imdb(n))
+    for (let n = 0; n <= size; n++) insert.run(imdb(n))
     db.exec('COMMIT')
   }
   const lists = join(recordings, 'anime', 'anime-lists.json')
   const known = JSON.parse(readFileSync(lists, 'utf8')) as unknown[]
-  const films = Array.from({ length: SIZE + 1 }, (_, n) => ({
+  const films = Array.from({ length: size + 1 }, (_, n) => ({
     type: 'MOVIE',
     anidb_id: FIRST + n,
     imdb_id: [imdb(n)],
@@ -52,13 +58,18 @@ test('an account of 1200 films comes whole in seven pages, and a new one alone i
         subtype: 'movie',
       })
       .put(FIRST + n, { status: 'completed', progress: 1, ratingTwenty: 15 })
-  for (let n = 0; n < SIZE; n++) add(n)
   const engine = makeEngine(
     { ...fixture.vars, ...vars },
     { services: [kitsuService(new KitsuLogins(site, person).connection, 0)] },
   )
   onTestFinished(() => engine.dispose())
   const sync = () => ok(engine.run(syncServices({ person, asked: true })))
+  return { site, engine, add, sync }
+}
+
+test('an account of 1200 films comes whole in seven pages, and a new one alone in two questions', async () => {
+  const { site, engine, add, sync } = await useFilms(SIZE)
+  for (let n = 0; n < SIZE; n++) add(n)
   const delay = monitorEventLoopDelay({ resolution: 10 })
   delay.enable()
   await sync()
@@ -74,4 +85,60 @@ test('an account of 1200 films comes whole in seven pages, and a new one alone i
   await sync()
   expect(site.asked).toHaveLength(2)
   expect(site.written).toEqual([])
+}, 60_000)
+
+test('a large undo goes on at each sync while it gets anywhere, and waits when it does not', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  const films = 100
+  const { site, engine, add, sync } = await useFilms(films)
+  for (let n = 0; n < films; n++) add(n)
+  await sync()
+  const rated = await ok(
+    engine.run(
+      personRate({
+        person,
+        ratings: Array.from({ length: films }, (_, n) => ({
+          film: imdb(n),
+          rating: 3,
+        })),
+      }),
+    ),
+  )
+  expect(rated).toBeTruthy()
+  await sync()
+  const back = () =>
+    site.entries.filter(({ ratingTwenty }) => ratingTwenty === 15).length
+  expect(back()).toBe(0)
+  // Each run is cut after some saves, as when its time is over.
+  let saves = 0
+  let most = 15
+  site.onRequest = (method) => {
+    if (method !== 'GET' && ++saves > most)
+      site.refusesWrites.push(refusal(503, 'down'))
+  }
+  const next = async () => {
+    vi.setSystemTime(Date.now() + 16 * 60_000)
+    saves = 0
+    await sync()
+    site.refusesWrites.length = 0
+    return back()
+  }
+  await ok(engine.run(undoServiceSends({ person, service: 'kitsu' })))
+  site.refusesWrites.length = 0
+  let before = back()
+  expect(before).toBe(15)
+  for (let run = 0; run < 4; run++) {
+    const now = await next()
+    expect(now).toBe(before + 15)
+    before = now
+  }
+  // Now it gets nowhere: after three tries like that, it waits.
+  most = 0
+  for (let run = 0; run < 3; run++) expect(await next()).toBe(before)
+  site.asked.length = 0
+  most = 1000
+  await next()
+  expect(back()).toBe(before)
+  vi.setSystemTime(Date.now() + 6 * 60 * 60_000)
+  expect(await next()).toBe(films)
 }, 60_000)

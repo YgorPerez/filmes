@@ -91,7 +91,13 @@ import {
 import { matchEntries, type Match } from './service-match.ts'
 import { mappedOf } from './service-snapshot.ts'
 import { keyOf, lastWatched, numbered, sameWatch } from './service-titles.ts'
-import { dropUndo, readUndo, undoIsDue, undoOf } from './service-undo.ts'
+import {
+  dropUndo,
+  knownThere,
+  readUndo,
+  undoIsDue,
+  undoOf,
+} from './service-undo.ts'
 import { reloadPersonTrakt, requireImportTables } from './trakt.ts'
 
 // Bringing what a Pessoa has on a connected service [service sync] (#4197, spec #4191), and taking it out when she disconnects.
@@ -742,7 +748,12 @@ export const readAndBring = Effect.fnUntraced(function* (
   const saved = yield* readLimits(slug, id)
   // What was held back from the last one says nothing of this one.
   const kept = saved && fresh ? without(saved, 'withheld') : saved
-  const read = yield* service.read(slug, previous.cursor, lease)
+  const read = yield* service.read(
+    slug,
+    previous.cursor,
+    lease,
+    yield* knownThere(slug, service),
+  )
   if (read === null || read === ACCESS_REVOKED) return read
   const who = fresh ? yield* accountOf(service, slug, lease) : null
   if (who === ACCESS_REVOKED) return who

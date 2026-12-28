@@ -61,7 +61,12 @@ import {
   writeTo,
   type Watched,
 } from './service-plays.ts'
-import { Dates, without } from './service-list.ts'
+import {
+  Dates,
+  readServiceList,
+  readUnmatched,
+  without,
+} from './service-list.ts'
 import { limitsOf, readLimits, weigh, writeLimits } from './service-limits.ts'
 import { changeOf, numbered } from './service-titles.ts'
 
@@ -78,6 +83,9 @@ const DAY_MS = 86_400_000
 export const UNDO_MS = 30 * DAY_MS
 /** Changes in one write of an undo: what an interruption repeats. */
 const AT_ONCE = 200
+/** The same where it counts, and each entry takes a few slow requests: a write
+ * that runs out of time says nothing of what it did. */
+const COUNTS_AT_ONCE = 12
 /** After this many tries that did not end it, the next ones wait: until then
  * nothing else is read or sent there. */
 const TRIES = 3
@@ -128,9 +136,15 @@ const UndoFile = Schema.Struct({
   running: Schema.optionalKey(Schema.Literal(true)),
   /** The agreement already holds back what she undid. */
   holding: Schema.optionalKey(Schema.Literal(true)),
-  /** The tries since she asked, and when the last one started. */
+  /** The tries since the last one that made any progress, and when it
+   * started. */
   tried: Schema.optionalKey(
-    Schema.Struct({ times: Schema.Int, at: Schema.Finite }),
+    Schema.Struct({
+      times: Schema.Int,
+      at: Schema.Finite,
+      /** How many changes there were still to make. */
+      rest: Schema.optionalKey(Schema.Int),
+    }),
   ),
   /** How many sends the last undo left there. It stays once that one is over,
    * for her to read: most end after the page has answered. */
@@ -187,6 +201,39 @@ const write = Effect.fnUntraced(function* (
 export const dropUndo = (slug: string, service: ServiceId) =>
   Effect.flatMap(DataStore, (store) => store.remove(pathOf(slug, service)))
 
+/** The numbers of all that the Finder knows of hers on the service, for its
+ * whole read to say which it hides; none where it `hides` nothing. */
+export const knownThere = Effect.fnUntraced(function* (
+  slug: string,
+  { id, numbers, hides }: LiveService,
+) {
+  if (!hides) return []
+  const base = numbers[0]!
+  const listed = [
+    ...(yield* readServiceList(slug, id)),
+    ...(yield* readUnmatched(slug))
+      .filter((one) => one.service === id)
+      .map(({ entry }) => entry),
+  ].filter(({ via }) => via === 'account')
+  const sent = (yield* readUndo(slug, id))?.sent ?? []
+  const onTheWay = [...(yield* agreements(slug)).values()].flatMap((row) => {
+    const waits = row.awaiting?.[id]
+    return [
+      row.sent?.[id]?.ids,
+      typeof waits === 'object' ? waits?.ids : undefined,
+    ]
+  })
+  return [
+    ...new Set(
+      [
+        ...listed.map(({ ids }) => ids),
+        ...sent.map(({ title }) => title.ids),
+        ...onTheWay,
+      ].flatMap((ids) => ids?.[base] ?? []),
+    ),
+  ]
+})
+
 /** What the title is held by there: an Episódio's show or entry. */
 const holderOf = ({ ids }: Pick<ServiceTitle, 'ids'>) =>
   // A later send may know more of its numbers, but never another one of these.
@@ -225,6 +272,15 @@ export const noteSends = Effect.fnUntraced(function* (
   const created = new Set(
     record.sent.flatMap((one) => (one.created ? [holderOf(one.title)] : [])),
   )
+  /** Whether an episode of the Finder's is in it: with the last one, what she
+   * watches is finished there, and that is no change of hers. */
+  const gaveEpisode = (holder: string) =>
+    record.sent.some(
+      (one) =>
+        one.field === 'watched' &&
+        one.tries.at(-1)?.value === 'watched' &&
+        holderOf(one.title) === holder,
+    )
   for (const sending of sends) {
     const { place, field, told, title, ids, before, released, ...is } = sending
     // The undo is under way: what she changes from then on stays there.
@@ -241,7 +297,12 @@ export const noteSends = Effect.fnUntraced(function* (
         (known.before.value === before.value &&
           known.before.exact === before.exact) ||
         (before.exact === undefined &&
-          known.tries.some((one) => one.value === before.value)))
+          known.tries.some((one) => one.value === before.value)) ||
+        (service.counts === true &&
+          field === 'state' &&
+          before.value === 'completed' &&
+          known.tries.at(-1)?.value === 'watching' &&
+          gaveEpisode(holderOf(known.title))))
     const { kind, season, number, anime } = title
     const named = {
       kind,
@@ -793,11 +854,11 @@ function stepOf(
   }
 }
 
-const stepsOf = (all: readonly Step[]) => {
+const stepsOf = (all: readonly Step[], atOnce: number) => {
   const steps: Step[] = []
   for (const step of all) {
     const last = steps.at(-1)
-    if (last && last.changes.size + step.changes.size <= AT_ONCE)
+    if (last && last.changes.size + step.changes.size <= atOnce)
       steps[steps.length - 1] = {
         sent: [...last.sent, ...step.sent],
         changes: new Map([...last.changes, ...step.changes]),
@@ -857,7 +918,11 @@ export const continueUndo = Effect.fnUntraced(function* (
           ...record,
           running: true,
           holding: true,
-          tried: { times: (record.tried?.times ?? 0) + 1, at: now },
+          tried: {
+            ...record.tried,
+            times: (record.tried?.times ?? 0) + 1,
+            at: now,
+          },
         })
       }),
     ),
@@ -868,7 +933,7 @@ export const continueUndo = Effect.fnUntraced(function* (
    * known. */
   const look = Effect.fnUntraced(function* () {
     const there = read
-      ? yield* read(slug, null, lease).pipe(
+      ? yield* read(slug, null, lease, yield* knownThere(slug, service)).pipe(
           Effect.catchTag('SourceFailure', (failure) =>
             failed(slug, account, 'read', failure),
           ),
@@ -887,7 +952,10 @@ export const continueUndo = Effect.fnUntraced(function* (
     ].map((sent) => stepOf(service, sent, there ?? null, now, lately))
     return {
       cursor: there?.cursor,
-      steps: stepsOf(titles.map(({ step }) => step)),
+      steps: stepsOf(
+        titles.map(({ step }) => step),
+        service.counts ? COUNTS_AT_ONCE : AT_ONCE,
+      ),
       waits: titles.some(({ waits }) => waits),
     }
   })
@@ -929,6 +997,27 @@ export const continueUndo = Effect.fnUntraced(function* (
       : current.cursor === cursor
   })
   let seen = yield* look()
+  // A large one takes many tries. While each leaves less to do than the one
+  // before, the next goes at the next sync. Even one that was cut short did
+  // some of it, which this read tells.
+  const rest = seen?.steps.reduce((sum, { changes }) => sum + changes.size, 0)
+  if (rest !== undefined)
+    yield* saveResult(
+      slug,
+      account,
+      previous,
+      oneWrite(commit, () =>
+        Effect.gen(function* () {
+          const now = yield* readUndo(slug, id)
+          if (!now?.tried) return
+          const { times, at, rest: before = Infinity } = now.tried
+          yield* write(slug, id, {
+            ...now,
+            tried: { times: rest < before ? 1 : times, at, rest },
+          })
+        }),
+      ),
+    )
   let lookedAgain = false
   while (seen?.steps.length) {
     const { sent, changes } = seen.steps[0]!

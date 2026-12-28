@@ -130,6 +130,7 @@ import {
   closeSends,
   continueUndo,
   dropUndo,
+  knownThere,
   notePlays,
   noteSends,
   playsThere,
@@ -560,7 +561,12 @@ const entriesGoing = Effect.fnUntraced(function* (
   let again = new Map<string, Again>()
   const askAll = Effect.fnUntraced(function* () {
     asked = true
-    const whole = yield* service.read!(slug, null, lease).pipe(
+    const whole = yield* service.read!(
+      slug,
+      null,
+      lease,
+      yield* knownThere(slug, service),
+    ).pipe(
       Effect.catch((failure) =>
         Effect.as(logServiceFailure(id, 'read', failure), null),
       ),
@@ -785,7 +791,8 @@ const entriesGoing = Effect.fnUntraced(function* (
         (one) =>
           !stays.has(one.change) &&
           (still || !whole.has(one)) &&
-          !(now && isWithheld(now, one.title)),
+          // What the first read withheld is not due.
+          !(now && now !== read && isWithheld(now, one.title)),
       )
       .map(based),
     withheld:
@@ -892,6 +899,9 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
   const ready: Account[] = []
   /** What each service told in this run. */
   const told = new Map<ServiceId, ServiceRead>()
+  /** Of the withheld, the ones the service told and the Finder does not show:
+   * what she had taken out here still goes. */
+  const hiddenHere = new Map<ServiceId, Pick<ServiceRead, 'withheld'>>()
   const started = new Map<ServiceId, string | null>()
   for (const account of accounts) {
     const { service, lease, previous } = account
@@ -929,11 +939,13 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
     // other one, and nothing goes there.
     if (done === null || done === ACCESS_REVOKED || 'stopped' in done) continue
     const said = told.get(service.id)
-    if (said && done.withheld.length > 0)
+    if (said && done.withheld.length > 0) {
       told.set(service.id, {
         ...said,
         withheld: [...(said.withheld ?? []), ...done.withheld],
       })
+      hiddenHere.set(service.id, { withheld: done.withheld })
+    }
     const { lastSync } = service.connection
     const record = yield* promised(
       lastSync && (() => lastSync(slug, lease)),
@@ -1102,6 +1114,9 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
         if (!entries) continue
         yield* Effect.yieldNow
         const there = read && stillThere(service, read)
+        const listedBefore = new Set(
+          prior.flatMap(([of, { title }]) => (of === id ? [title] : [])),
+        )
         const own = histories.get(id)
         const plays =
           own &&
@@ -1128,6 +1143,7 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
           staleMs: service.staleMs,
           places: service.states,
           entryDates: service.entryDates,
+          listed: (row) => listedBefore.has(row.id),
           known: (row) =>
             plays !== undefined &&
             isKnown(row, id, plays.of(key(row), goneAt.get(row.id))),
@@ -1226,7 +1242,10 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
         continue
       const title = yield* target(service, row, places, mapped, anime)
       const read = told.get(id)
-      if (title && !(read && isWithheld(read, title)))
+      const leaves =
+        row.value === null &&
+        isWithheld(hiddenHere.get(id) ?? {}, title ?? { ids: {} })
+      if (title && (leaves || !(read && isWithheld(read, title))))
         due.push({ place, row, title })
     }
     let going: readonly Going[] = due.map(asIs)
@@ -1406,7 +1425,13 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
     yield* saveResult(
       slug,
       account,
-      { ...previous, syncedAt: now, triedAt: now, failure: null },
+      {
+        ...previous,
+        ...(done.untold && { cursor: null }),
+        syncedAt: now,
+        triedAt: now,
+        failure: null,
+      },
       oneWrite(commit, () =>
         Effect.gen(function* () {
           const saved = yield* agreements(slug)

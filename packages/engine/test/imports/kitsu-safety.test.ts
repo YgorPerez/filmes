@@ -20,7 +20,8 @@ const randomOf = (seed: number) => () => {
   return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296
 }
 
-/** Each opening four times: twice with an entry there already. */
+/** Each opening four times: with an entry there already or none, and on an
+ * account that hides the adult titles or only marks them. */
 const SEEDS = 52
 const OTHER = 99
 /** What only she may move, once she did it in the middle of a sync. */
@@ -144,6 +145,7 @@ test.each(Array.from({ length: SEEDS }, (_, seed) => seed))(
     let herEnd: string | null = null
     let undone = false
     const about = site.anime.get(KITSU_NARUTO)!
+    site.hidesAdult = seed % SEEDS >= SEEDS / 2
     const isAdult = () => about.ageRating === 'R18'
     let others = 0
     /** One more entry than the new ones, and her whole list there is read. */

@@ -109,6 +109,8 @@ export class KitsuSite {
   private serial = 1
   /** Her setting there: adult titles do not come at all. */
   hidesAdult = false
+  /** It says nothing of any title by its number. */
+  refusesAnime = false
   /** Another writer's answer to the next write. */
   readonly refusesWrites: Response[] = []
   readonly anime = new Map<number, KitsuAnime>()
@@ -453,6 +455,7 @@ export class KitsuSite {
       })
     if (path === '/library-entries') return this.list(url.searchParams)
     if (path === '/anime') {
+      if (this.refusesAnime) return refusal(503, 'down')
       const ids = url.searchParams.get('filter[id]')!.split(',').map(Number)
       if (ids.length > 20) return refusal(400, 'Page size too large')
       return Response.json({

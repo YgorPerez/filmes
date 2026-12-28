@@ -248,6 +248,9 @@ export interface ServiceRead {
  * place for the change. The rest was written. */
 export interface ServiceWritten {
   readonly leftOut: readonly ServiceChange[]
+  /** She has one of them there that no read told of, as one that was adult by
+   * then: the next read has to be of her whole list. */
+  readonly untold?: true
 }
 
 /** `null` without her consent, `ACCESS_REVOKED` when the service refused it. */
@@ -295,6 +298,9 @@ export interface LiveService {
   /** It keeps how many episodes of an entry she has seen, and not which: only
    * the last ones can be taken out. */
   readonly counts?: true
+  /** By a setting of hers, a title that turns adult leaves her list there as
+   * if she had taken it out. */
+  readonly hides?: true
   /** It counts every viewing: a watch sent twice is there twice, and only an
    * `unwatched` with its `plays` spares the others. What goes there is in
    * `imports/service-plays.ts`. */
@@ -321,6 +327,10 @@ export interface LiveService {
         person: string,
         cursor: string | null,
         lease?: string,
+        /** Where the service `hides`: the numbers of what the Finder knows
+         * there. One that a whole read finds missing is in `withheld`, unless
+         * the service shows its title and she just does not have it. */
+        known?: readonly string[],
       ) => OnHerAccount<ServiceRead>)
     | null
   /** The cursor a read would leave now, by the cheapest question there is: the
