@@ -1072,7 +1072,7 @@ Uma coisa que mudou na lista de uma Pessoa, de um Serviço conectado para o Find
 O que a última sincronização de um Serviço conectado deixou de cada Pessoa: de onde a próxima leitura começa, quando deu certo e o código da falha desde então. Acaba com a conexão.
 
 **Acordo da sincronização** [agreement, `Agreement`, `syncServices`; o arquivo, `connected-services/<slug>/agreement.json`]:
-Para cada Nota, estado e Já visto da Pessoa, o que ficou no Finder, de onde veio, quando mudou e o que cada Serviço conectado confirmou. Um valor que volta igual ao confirmado é um eco. Do MyAnimeList só se sabe o que foi enviado ou veio no arquivo.
+Para cada Nota, estado e Já visto da Pessoa, o que ficou no Finder, de onde veio, quando mudou e o que cada Serviço conectado confirmou, ou recebeu sem responder. Um valor que volta igual a um desses é um eco. Do MyAnimeList só se sabe o que foi enviado ou veio no arquivo.
 
 **Leitura de um Serviço conectado** [service sync, `syncService`]:
 O que o Finder traz da conta de uma Pessoa num Serviço conectado além do Trakt: o que ela viu, as notas, os estados e a lista para ver, só o que mudou desde a última vez. Roda quando ela conecta, abre o Finder ou uma Sessão (no máximo a cada 15 minutos) e no "Ler agora". Uma Nota que ela deu no Finder não muda por uma leitura.

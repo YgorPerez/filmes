@@ -384,8 +384,9 @@ const reconcileEpisodes = Effect.fnUntraced(function* (
     // the temporary mark. Only independent edits change what undo restores.
     const score = ledger.get('rated ' + id)
     const echo =
-      score?.awaiting?.[service] !== undefined &&
-      score.observed[service] === (watch?.rating ?? null)
+      (score?.awaiting?.[service] !== undefined &&
+        score.observed[service] === (watch?.rating ?? null)) ||
+      score?.sent?.[service]?.values.includes(watch?.rating ?? null)
     let saved = line
     if (!echo) {
       // The last account observation, not the undo record, tells us
@@ -486,7 +487,9 @@ const reconcileEpisodes = Effect.fnUntraced(function* (
         continue
       const place = 'rated ' + db.releases().shownEpisode(key)
       const row = ledger.get(place)
-      if (!row) continue
+      // The next combined run settles a write whose answer was lost.
+      if (!row || row.sent?.[service]?.values.includes(watch?.rating ?? null))
+        continue
       const awaiting = { ...row.awaiting }
       const observed = { ...row.observed }
       if (awaiting[service] !== undefined) delete awaiting[service]

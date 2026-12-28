@@ -40,6 +40,8 @@ import {
   compare,
   keep,
   key,
+  sending,
+  settled,
   type Ledger,
   type Observation,
   type Snapshot,
@@ -613,11 +615,12 @@ const saveResult = Effect.fnUntraced(function* (
   if (lease && stageSync)
     return yield* Effect.acquireUseRelease(
       promised(() => stageSync(slug, lease, record), null),
-      (finish) => (finish ? apply : Effect.void),
+      (finish) => (finish ? Effect.as(apply, true) : Effect.succeed(false)),
       (finish, exit) => Effect.sync(() => finish?.(Exit.isSuccess(exit))),
     )
   yield* apply
   yield* promised(keepSync && (() => keepSync(slug, record)), undefined)
+  return true
 })
 
 const failed = Effect.fnUntraced(function* (
@@ -863,11 +866,49 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
     const changes = new Map<ServiceChange, string>()
     for (const [place, row] of ledger) {
       if (!service.read && (first || !row.pending)) continue
-      if ((row.observed[id] ?? null) === row.value) continue
+      // An unsettled attempt may have replaced the last value read.
+      if (!row.sent?.[id] && (row.observed[id] ?? null) === row.value) continue
       const title = yield* target(service, row, places, mapped, anime)
       if (title) changes.set(changeOf(row, title), place)
     }
     if (!(yield* stillHeld())) return
+    const known = new Map(
+      (service.read && changes.size ? yield* readServiceList(slug, id) : [])
+        .filter((entry) => entry.via === 'account' && !entry.anime)
+        .map((entry) => [entry.title, entry.ids]),
+    )
+    const idsOf = (title: ServiceTitle) => known.get(title.ids.imdb ?? '') ?? {}
+    // The answer can be lost after the service took the write. Keep what goes
+    // out first, or a later read would take our own change for hers.
+    if (changes.size) {
+      const held = yield* saveResult(
+        slug,
+        account,
+        previous,
+        store.transaction(commit, () =>
+          Effect.gen(function* () {
+            const saved = yield* agreements(slug)
+            for (const [change, place] of changes) {
+              const current = saved.get(place)
+              const row = ledger.get(place)
+              if (current && row)
+                saved.set(
+                  place,
+                  sending(
+                    current,
+                    id,
+                    row.value,
+                    change.title,
+                    idsOf(change.title),
+                  ),
+                )
+            }
+            yield* keep(slug, saved)
+          }),
+        ),
+      )
+      if (!held) return
+    }
     const done = changes.size
       ? yield* service
           .write(slug, [...changes.keys()], lease)
@@ -879,14 +920,11 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
       : { leftOut: [] }
     if (done === null || done === ACCESS_REVOKED) continue
     const skipped = new Set<ServiceChange>(done.leftOut)
-    const known = new Map(
-      (service.read && changes.size ? yield* readServiceList(slug, id) : [])
-        .filter((entry) => entry.via === 'account' && !entry.anime)
-        .map((entry) => [entry.title, entry.ids]),
-    )
     const confirmed = new Map<string, ServiceTitle>()
+    const refused = new Set<string>()
     for (const [change, place] of changes)
-      if (!skipped.has(change)) confirmed.set(place, change.title)
+      if (skipped.has(change)) refused.add(place)
+      else confirmed.set(place, change.title)
     yield* saveResult(
       slug,
       account,
@@ -895,33 +933,33 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
         Effect.gen(function* () {
           const saved = yield* agreements(slug)
           for (const [place, row] of ledger) {
-            const current = saved.get(place)
-            if (
-              current?.instant !== row.instant ||
-              current.origin !== row.origin ||
-              current.value !== row.value
-            )
-              continue
-            // Another run can hold a different account's lease. Only merge
-            // this account's confirmation into the latest agreement.
+            const found = saved.get(place)
+            if (!found) continue
             const title = confirmed.get(place)
+            const current =
+              title || refused.has(place) ? settled(found, id) : found
+            const unchanged =
+              current.instant === row.instant &&
+              current.origin === row.origin &&
+              current.value === row.value
+            // Another run can hold a different account's lease. Only merge
+            // this account's confirmation into the latest agreement. It says
+            // what this account took, even when a newer value won meanwhile.
             if (!title) {
-              if (first) saved.set(place, { ...current, pending: false })
+              saved.set(
+                place,
+                first && unchanged ? { ...current, pending: false } : current,
+              )
               continue
             }
             saved.set(place, {
               ...current,
               ...(service.read
                 ? {
-                    awaiting: awaitingRead(
-                      current,
-                      id,
-                      title,
-                      known.get(title.ids.imdb ?? '') ?? {},
-                    ),
+                    awaiting: awaitingRead(current, id, title, idsOf(title)),
                   }
-                : { pending: false }),
-              observed: { ...current.observed, [id]: current.value },
+                : unchanged && { pending: false }),
+              observed: { ...current.observed, [id]: row.value },
             })
           }
           yield* keep(slug, saved)

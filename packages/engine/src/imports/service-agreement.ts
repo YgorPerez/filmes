@@ -33,14 +33,14 @@ const Field = Schema.Struct({
 const Origin = Schema.Literals(['finder', ...SERVICE_IDS])
 // Previously only the stale value was kept. A pending write needs the
 // service's own numbers too, so a partial read can identify what it covers.
+const Place = {
+  ids: Schema.Record(Schema.String, Schema.String),
+  season: Schema.optionalKey(Schema.Int),
+  number: Schema.optionalKey(Schema.Int),
+}
 const Pending = Schema.Union([
   Value,
-  Schema.Struct({
-    before: Value,
-    ids: Schema.Record(Schema.String, Schema.String),
-    season: Schema.optionalKey(Schema.Int),
-    number: Schema.optionalKey(Schema.Int),
-  }),
+  Schema.Struct({ before: Value, ...Place }),
 ])
 const Row = Schema.Struct({
   /** The diary viewing whose score was cleared by a service. */
@@ -52,6 +52,14 @@ const Row = Schema.Struct({
   instant: Schema.Finite,
   /** The last read before a send. A delta can leave that stale image in place. */
   awaiting: Schema.optionalKey(Schema.Record(Schema.String, Pending)),
+  /** Kept before each send, until the service answers or a read settles it.
+   * A write may land, even late, when nobody answered. A retry adds to it. */
+  sent: Schema.optionalKey(
+    Schema.Record(
+      Schema.String,
+      Schema.Struct({ values: Schema.Array(Value), ...Place }),
+    ),
+  ),
   observed: Schema.Record(Schema.String, Value),
 })
 export type Observation = typeof Field.Type
@@ -86,6 +94,35 @@ export const keep = Effect.fnUntraced(function* (slug: string, ledger: Ledger) {
 const prior = (pending: typeof Pending.Type) =>
   pending !== null && typeof pending === 'object' ? pending.before : pending
 
+const placeOf = (title: ServiceTitle, ids: ServiceTitle['ids']) => ({
+  ids: { ...ids, ...title.ids },
+  ...(title.season !== undefined && { season: title.season }),
+  ...(title.number !== undefined && { number: title.number }),
+})
+
+export const sending = (
+  row: Agreement,
+  service: ServiceId,
+  value: Agreement['value'],
+  title: ServiceTitle,
+  ids: ServiceTitle['ids'],
+): Agreement => ({
+  ...row,
+  sent: {
+    ...row.sent,
+    [service]: {
+      values: [...new Set([...(row.sent?.[service]?.values ?? []), value])],
+      ...placeOf(title, ids),
+    },
+  },
+})
+
+export function settled(row: Agreement, service: ServiceId): Agreement {
+  if (!row.sent?.[service]) return row
+  const { [service]: _done, ...sent } = row.sent
+  return { ...row, sent }
+}
+
 export function awaitingRead(
   row: Agreement,
   service: ServiceId,
@@ -97,12 +134,7 @@ export function awaitingRead(
     previous === undefined ? (row.observed[service] ?? null) : prior(previous)
   return {
     ...row.awaiting,
-    [service]: {
-      before,
-      ids: { ...ids, ...title.ids },
-      ...(title.season !== undefined && { season: title.season }),
-      ...(title.number !== undefined && { number: title.number }),
-    },
+    [service]: { before, ...placeOf(title, ids) },
   }
 }
 
@@ -114,7 +146,7 @@ export function coverage({ id, numbers }: LiveService, read: ServiceRead) {
   const listed = read.listed && new Set(read.listed)
   const base = numbers[0]
   return (row: Agreement) => {
-    const pending = row.awaiting?.[id]
+    const pending = row.awaiting?.[id] ?? row.sent?.[id]
     if (!pending || typeof pending !== 'object') return read.whole
     const matches = (title: ServiceTitle) => {
       const shared = numbers.find(
@@ -157,7 +189,9 @@ export function compare(
 ) {
   for (const [place, row] of ledger)
     if (
-      (row.observed[origin] != null || row.awaiting?.[origin] !== undefined) &&
+      (row.observed[origin] != null ||
+        row.awaiting?.[origin] !== undefined ||
+        row.sent?.[origin] !== undefined) &&
       !snapshot.has(place)
     )
       snapshot.set(place, {
@@ -169,18 +203,39 @@ export function compare(
         at: null,
       })
   for (const [place, change] of snapshot) {
-    const old = ledger.get(place)
+    const saved = ledger.get(place)
+    const attempt = saved?.sent?.[origin]
+    // Whatever a read says of the title settles the attempt.
+    const old = saved && origin !== 'finder' ? settled(saved, origin) : saved
     const pending = old?.awaiting?.[origin]
     if (
       old &&
       pending !== undefined &&
       prior(pending) === change.value &&
       old.observed[origin] !== change.value &&
-      !covered?.(old)
+      !covered?.(saved ?? old)
     )
       continue
     const awaiting = { ...old?.awaiting }
     delete awaiting[origin]
+    if (saved && old && attempt) {
+      const same = change.value === (old.observed[origin] ?? null)
+      if (same) {
+        // Without news of the title the attempt stays, and is sent again.
+        ledger.set(place, { ...(covered?.(saved) ? old : saved), awaiting })
+        continue
+      }
+      // Our own write, whose answer was lost. It is no edit of hers, so the
+      // Finder's newer value stays and goes out again.
+      if (attempt.values.includes(change.value)) {
+        ledger.set(place, {
+          ...old,
+          awaiting,
+          observed: { ...old.observed, [origin]: change.value },
+        })
+        continue
+      }
+    }
     if (old?.observed[origin] === change.value) {
       if (pending !== undefined) ledger.set(place, { ...old, awaiting })
       continue
@@ -232,6 +287,7 @@ export function compare(
             instant,
             observed,
             awaiting,
+            ...(old?.sent && { sent: old.sent }),
             pending: old?.value !== change.value || !!old?.pending,
           }
         : { ...old, observed, awaiting },
@@ -252,6 +308,7 @@ export const forgetAgreement = Effect.fnUntraced(function* (
     const { [id]: _gone, ...observed } = row.observed
     const awaiting = { ...row.awaiting }
     delete awaiting[id]
+    const { sent } = settled(row, id)
     const origin =
       row.origin === id
         ? SERVICE_IDS.find(
@@ -264,6 +321,7 @@ export const forgetAgreement = Effect.fnUntraced(function* (
         ...row,
         origin,
         awaiting,
+        ...(sent && { sent }),
         observed,
         ...(id === 'myanimelist' && { pending: false }),
       })

@@ -1016,3 +1016,193 @@ test.each(['trakt', 'simkl'])(
     for (const { fake } of accounts) expect(fake.list(person)).toEqual([])
   },
 )
+
+test.each([
+  ['unrated', true],
+  ['unwatched', true],
+  ['watched', true],
+  ['unrated', false],
+  ['unwatched', false],
+  ['watched', false],
+] as const)(
+  'a delayed %s write never undoes the newer Finder edit another account reconciled (answered %s)',
+  async (sent, answered) => {
+    const { vars } = useFixture()
+    const film = 'tt9001801'
+    const movie = { kind: 'film', ids: { imdb: film } } as const
+    const rated: ServiceChange = {
+      change: 'rated',
+      title: movie,
+      rating: 8,
+      at,
+    }
+    const existing =
+      sent === 'unrated' ? [rated] : sent === 'unwatched' ? [episode(1)] : []
+    const trakt = new FakeService({ id: 'trakt', sinceCursor: false }).connect(
+      person,
+      existing,
+    )
+    const simkl = new FakeService({ id: 'simkl' }).connect(person, existing)
+    const writing = Promise.withResolvers<void>()
+    const finish = Promise.withResolvers<void>()
+    let gated = false
+    const slow: LiveService = {
+      ...asLiveService(trakt),
+      write: (...args) => {
+        if (!gated) return trakt.write(...args)
+        gated = false
+        return Effect.promise(() => {
+          writing.resolve()
+          return finish.promise
+        }).pipe(
+          Effect.andThen(() => trakt.write(...args)),
+          Effect.flatMap((done) =>
+            answered
+              ? Effect.succeed(done)
+              : Effect.fail(
+                  new SourceFailure({ reason: 'timeout', transient: true }),
+                ),
+          ),
+        )
+      },
+    }
+    const make = (...services: LiveService[]) => {
+      const engine = makeEngine(vars, { services })
+      engines.push(engine)
+      return engine
+    }
+    const [a, b, both] = [make(slow), make(simkl), make(slow, simkl)]
+    const ok = async (done: Promise<{ readonly exitCode: number }>) =>
+      expect((await done).exitCode).toBe(0)
+    const sync = (engine: Engine) =>
+      ok(engine.run(syncServices({ person, asked: true })))
+    const mark = () =>
+      ok(
+        b.run(
+          markEpisodes({ person, show: 'tt9050701', episodes: ['tt9050711'] }),
+        ),
+      )
+    const unmark = () =>
+      ok(b.run(unmarkEpisodes({ person, episodes: ['tt9050711'] })))
+    await sync(both)
+    await sync(both)
+    if (sent === 'unrated') {
+      simkl.does(person, { change: 'unrated', title: movie })
+      await sync(b)
+    } else await (sent === 'unwatched' ? unmark() : mark())
+    gated = true
+    const delayed = sync(a)
+    await writing.promise
+    if (sent === 'unrated')
+      await ok(b.run(personRate({ person, ratings: [{ film, rating: 9 }] })))
+    else await (sent === 'unwatched' ? mark() : unmark())
+    await sync(b)
+    finish.resolve()
+    await delayed
+    await sync(both)
+    await sync(both)
+    for (const service of [trakt, simkl])
+      expect(
+        service
+          .list(person)
+          .map((item) => (item.change === 'rated' ? item.rating : item.change)),
+      ).toEqual(
+        sent === 'unrated'
+          ? // A Nota given in the Finder also makes the film seen.
+            [9, 'watched']
+          : sent === 'unwatched'
+            ? ['watched']
+            : [],
+      )
+    expect(
+      (await b.run(personRatingsOf({ person, films: [film] }))).output,
+    ).toEqual(sent === 'unrated' ? { [film]: 9 } : {})
+    const count = trakt.written.length + simkl.written.length
+    await sync(both)
+    expect(trakt.written.length + simkl.written.length).toBe(count)
+  },
+)
+
+test.each([
+  ['each landed', [true, true]],
+  ['only the first landed', [true, false]],
+  ['only the last landed', [false, true]],
+  ['none landed', [false, false]],
+] as const)(
+  'two sends without an answer (%s) leave the Finder edit alone, and a later edit on the service still wins',
+  async (_name, landed) => {
+    const trakt = new FakeService({ id: 'trakt', sinceCursor: false }).connect(
+      person,
+      [episode(1), { change: 'rated', title, rating: 8, at }],
+    )
+    const lost = [...landed]
+    const service: LiveService = {
+      ...asLiveService(trakt),
+      write: (...args) => {
+        const lands = lost.shift()
+        if (lands === undefined) return trakt.write(...args)
+        return (lands ? trakt.write(...args) : Effect.void).pipe(
+          Effect.andThen(
+            Effect.fail(
+              new SourceFailure({ reason: 'timeout', transient: true }),
+            ),
+          ),
+        )
+      },
+    }
+    lost.length = 0
+    const engine = makeEngine(useFixture().vars, { services: [service] })
+    engines.push(engine)
+    const sync = async () =>
+      expect(
+        (await engine.run(syncServices({ person, asked: true }))).exitCode,
+      ).toBe(0)
+    const ratings = () =>
+      trakt
+        .list(person)
+        .flatMap((item) => (item.change === 'rated' ? [item.rating] : []))
+    const rate = (rating: number) =>
+      engine.run(
+        personRate({ person, ratings: [{ film: title.ids.imdb!, rating }] }),
+      )
+    await sync()
+    await sync()
+    lost.push(...landed)
+    for (const rating of [9, 7]) {
+      await rate(rating)
+      await sync()
+    }
+    expect(lost).toEqual([])
+    await rate(6)
+    await sync()
+    await sync()
+    expect(ratings()).toEqual([6])
+    expect(
+      (await engine.run(personRatingsOf({ person, films: [title.ids.imdb!] })))
+        .output,
+    ).toEqual({ [title.ids.imdb!]: 6 })
+    // The attempts are settled: a value one of them sent is hers again.
+    trakt.does(person, {
+      change: 'rated',
+      title,
+      rating: 9,
+      at: '2027-01-02T21:00:00Z',
+    })
+    await sync()
+    expect(ratings()).toEqual([9])
+    expect(
+      (await engine.run(personRatingsOf({ person, films: [title.ids.imdb!] })))
+        .output,
+    ).toEqual({ [title.ids.imdb!]: 9 })
+    trakt.does(person, { change: 'unwatched', title: episode(1).title })
+    await sync()
+    await engine.run(
+      markEpisodes({ person, show: 'tt9050701', episodes: ['tt9050711'] }),
+    )
+    await sync()
+    await sync()
+    expect(
+      trakt.list(person).filter((item) => item.change === 'watched'),
+    ).toContainEqual(expect.objectContaining({ title: episode(1).title }))
+  },
+)
