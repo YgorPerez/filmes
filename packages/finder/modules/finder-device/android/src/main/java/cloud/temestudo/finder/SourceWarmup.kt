@@ -102,7 +102,7 @@ internal class SourceWarmup(
             ?: episode?.takeUnless { exact }?.let { fileOfShow(list, store.showTorrent(chooser, title)) }
         // The play leaves these for last too (#4865), but for one she picked, or that played last when no other has her language.
         store.setAside.listed(episode ?: title, list)
-        val setAside = language.preferred?.let { store.setAside.of(episode ?: title, it) }.orEmpty()
+        val setAside = store.setAside.ofAll(episode ?: title, language.needed)
         val picked = store.lastFile(chooser, episode ?: title)?.takeIf { it.picked }?.file
         fun candidates(wanted: String?, left: Set<String>) =
             raceCandidates(list, null, left, store.quality().maxResolution, wanted, first, unread = true)

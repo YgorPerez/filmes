@@ -58,6 +58,17 @@ export function setAsideFor(
   )
 }
 
+/** The files known to lack every one of `languages`. */
+export function setAsideForAll(
+  storage: BrowserStorage | undefined,
+  languages: readonly string[],
+): ReadonlySet<string> {
+  const [first, ...others] = languages.map((code) => setAsideFor(storage, code))
+  return new Set(
+    [...(first ?? [])].filter((file) => others.every((lack) => lack.has(file))),
+  )
+}
+
 /** Whether every track says its language, and none is `code`. */
 export const lacksAudio = (
   tracks: FileTracks['tracks'],

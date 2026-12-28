@@ -15,6 +15,7 @@ type Body = Record<string, unknown> & {
   requestedAudio?: string
   expectedFile?: string
 }
+type Profile = FilmPlayerProps['profile']
 type File = { id: string; audio: string[]; resolution?: number }
 
 const MISLABELED = 'b'.repeat(64)
@@ -31,6 +32,21 @@ const german = (more: Partial<FilmPlayerProps> = {}, audio = 'de') => ({
   ...more,
   profile: { ...film.profile, preferredAudioLanguage: audio },
 })
+
+/** A play that asks for the original, in a title whose original nobody knows:
+ * "Só estes" leaves German and English. */
+const ofHers = (film: string, profile: Partial<Profile> = {}) => {
+  const props = german({ film }, 'original')
+  return {
+    ...props,
+    profile: {
+      ...props.profile,
+      audioLanguages: ['original', 'de', 'en'],
+      onlyAudioLanguages: true,
+      ...profile,
+    },
+  }
+}
 
 const says = (file: File, wanted: unknown) =>
   file.audio.includes(wanted as string)
@@ -314,6 +330,66 @@ it('starts at once from its kept link when no other can have the language', asyn
   const again = await open(german({ film: 'tt9000780' }))
   expect(again.file()).toBe(MISLABELED)
   expect(asked.every((body) => !body.requestedAudio)).toBe(true)
+})
+
+it('leaves one with none of her languages for last when nobody knows the original', async () => {
+  const props = ofHers('tt9000783')
+  await found(['fr'], props)
+  const again = await open(props)
+  expect(again.file()).toBe(GERMAN)
+  expect(asked[0]!.failedFiles).toEqual([MISLABELED])
+  expect(asked[0]!.requestedAudio).toBeUndefined()
+})
+
+it('brings one with none of her languages back once, with the end of today', async () => {
+  files = files.slice(0, 2)
+  const props = ofHers('tt9000784')
+  await found(['fr'], props)
+  const again = await open(props)
+  expect(again.file()).toBe(GERMAN)
+  await act(() => again.player().play(2, true))
+  expect(again.file()).toBe(MISLABELED)
+  expect(again.player().failure).toBeUndefined()
+  await act(() => again.player().play(1, true))
+  const end = again.player().failure
+  expect(end).toBeDefined()
+  await again.leave()
+  // The same two files break in a browser that remembers nothing.
+  localStorage.clear()
+  const today = await open(props)
+  expect(today.file()).toBe(MISLABELED)
+  await act(() => today.player().play(1, true))
+  expect(today.file()).toBe(GERMAN)
+  await act(() => today.player().play(2, true))
+  const { message, links } = today.player().failure!
+  expect(message).toBe(end!.message)
+  // VLC opens the last file, which is the other one.
+  expect(links?.map(({ label }) => label)).toEqual(
+    end!.links?.map(({ label }) => label),
+  )
+})
+
+it('starts at once from its kept link when no other has any of her languages', async () => {
+  files = [files[0]!, { id: ENGLISH, audio: ['fr'] }]
+  const props = ofHers('tt9000785')
+  await found(['fr'], props)
+  const again = await open(props)
+  expect(again.file()).toBe(MISLABELED)
+  expect(again.player().failure).toBeUndefined()
+  expect(asked.every((body) => !body.failedFiles?.length)).toBe(true)
+})
+
+it.each([
+  { what: 'lacks only some of her languages', tracks: ['en'], profile: {} },
+  {
+    what: 'has none of hers, without "Só estes"',
+    tracks: ['fr'],
+    profile: { onlyAudioLanguages: false },
+  },
+])('opens one that $what', async ({ tracks, profile }) => {
+  await found(tracks, ofHers('tt9000786'))
+  const again = await open(ofHers('tt9000786', profile))
+  expect(again.file()).toBe(MISLABELED)
 })
 
 it('leaves it for last when she asks for the language in Voz', async () => {

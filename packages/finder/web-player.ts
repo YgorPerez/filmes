@@ -133,6 +133,7 @@ import {
   setAside,
   filesOf,
   setAsideFor,
+  setAsideForAll,
   lacksAudio,
   listFiles,
   otherLength,
@@ -2004,6 +2005,15 @@ function automaticLanguage(
     ) ?? originalAudio[0]
   )
 }
+/** The languages an automatic play cannot do without: a file with none of them
+ * is left for last. The one it looks for or, when nobody knows the original it
+ * asks for, all of hers with "Só estes" on (#4864). */
+function neededLanguages(props: FilmPlayerProps, listing: Listing) {
+  const wanted = automaticLanguage(props, listing)
+  return wanted
+    ? [wanted]
+    : audioOrder(onlyAudio(props.profile) ?? [], listing.originalAudio)
+}
 /** Whether `file` may start by itself (#3937). */
 const mayStart = (
   { profile }: FilmPlayerProps,
@@ -2318,15 +2328,14 @@ function useSource(
   /** This play took back the files left out for lacking her language, with no
    * other left. */
   const takenBack = useRef(false)
-  /** The files of the title known since an earlier play to lack the language
-   * this one looks for (#4891). One she picked is hers, and so is what plays
+  /** The files of the title known since an earlier play to lack the languages
+   * this one needs (#4891). One she picked is hers, and so is what plays
    * once she asked for any language. */
   function asideFiles(): string[] {
     const { foreign, anyAudio } = exact.current ?? {}
     if (takenBack.current || avoided.current || foreign || anyAudio) return []
-    const wanted = automaticLanguage(props, listed.current)
-    if (!wanted) return []
-    const aside = setAsideFor(browserStorage(), wanted)
+    const needed = neededLanguages(props, listed.current)
+    const aside = setAsideForAll(browserStorage(), needed)
     return filesOf(titleOf(props)).flatMap(({ fileId }) =>
       aside.has(fileId) &&
       !failedFiles.current.has(fileId) &&
@@ -2339,9 +2348,9 @@ function useSource(
   /** Whether a play that looks for her language leaves the kept link's file for
    * another that may have it: any, while nobody listed the title's files. */
   function leavesKept(kept: KeptSource) {
-    const wanted = automaticLanguage(props, kept)
-    if (!wanted || takenBack.current || isPicked(kept.fileId)) return false
-    const aside = setAsideFor(browserStorage(), wanted)
+    if (takenBack.current || isPicked(kept.fileId)) return false
+    const needed = neededLanguages(props, kept)
+    const aside = setAsideForAll(browserStorage(), needed)
     if (!aside.has(kept.fileId!)) return false
     const files = filesOf(titleOf(props))
     const cap = capOf(maxResolution)
@@ -2351,7 +2360,7 @@ function useSource(
         (file) =>
           !aside.has(file.fileId) &&
           eligibleChallenger(file, cap) &&
-          (speaks(file.audio, wanted) || namesNone(file)),
+          (needed.some((code) => speaks(file.audio, code)) || namesNone(file)),
       )
     )
       return false
@@ -2359,21 +2368,25 @@ function useSource(
     return true
   }
   /** The languages of `asked` that `shown` was to have, and that its tracks
-   * lack, are kept for the next plays. A video of another length says nothing
-   * of the film's. */
+   * lack, are kept for the next plays, and all of `hers` when it has none of
+   * them, as in the app (#4864). A video of another length says nothing of the
+   * film's. */
   function keepAside(
     { fileId, audio, supplied }: Source,
     { tracks, duration }: FileTracks,
-    asked: readonly (string | undefined)[],
+    asked: string | undefined,
+    hers: readonly string[],
   ) {
     if (!fileId || supplied) return
     if (!props.episode && otherLength(props.details?.duration, duration)) return
-    const lacked = asked.filter(
+    const lacks = (code: string) => lacksAudio(tracks, code)
+    const lacked = [asked, ...hers].filter(
       (code): code is string =>
         code !== undefined &&
         (speaks(audio, code) || namesNone({ audio })) &&
-        lacksAudio(tracks, code),
+        lacks(code),
     )
+    if (lacked.length && hers.every(lacks)) lacked.push(...hers)
     setAside(browserStorage(), fileId, lacked)
   }
   /** Somebody read the tracks of `file`, on the screen or prepared beside it. */
@@ -2382,11 +2395,12 @@ function useSource(
       (each) => each && each.fileId === file,
     )
     if (!shown) return
-    const hers = onlyAudio(props.profile) ?? []
-    keepAside(shown, read, [
+    keepAside(
+      shown,
+      read,
       selectedLanguage ?? automaticLanguage(props, listed.current),
-      ...audioOrder(hers, listed.current.originalAudio),
-    ])
+      audioOrder(onlyAudio(props.profile) ?? [], listed.current.originalAudio),
+    )
   }
   /** Looks for the wanted language while another plays (#2704). */
   const seeking = useRef<LanguageSearch<string>>(undefined)
@@ -3900,7 +3914,7 @@ function useSource(
               if (candidate.fileId)
                 mismatches.current.add(requestedAudio + ':' + candidate.fileId)
               const tracks = nativeTracks(video, candidate)
-              if (tracks) keepAside(candidate, tracks, [requestedAudio])
+              if (tracks) keepAside(candidate, tracks, requestedAudio, [])
             },
             pick?.kind === 'quality' ? heightOf(candidate) : undefined,
           )

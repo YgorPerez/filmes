@@ -76,6 +76,19 @@ class SourceWarmupTest {
         assertEquals(listOf('c', 'b'), created())
     }
 
+    /** #4864: with "Só estes" and an original nobody knows, only one that lacks every one of hers. */
+    @Test fun aFileKnownToHaveNoneOfHersDoesNotWait() {
+        SetAsideFiles(RuntimeEnvironment.getApplication()).run {
+            add("fileb", listOf("de", "en"))
+            add("filec", listOf("en"))
+        }
+        list = answer(file('b', 1, "de"), file('c', 2, "de"))
+        warmup.prepare(viewing().put("playbackProfile", JSONObject("""{"preferredAudioLanguage":"original",
+            "audioLanguages":["original","de","en"],"onlyAudioLanguages":true}""")))
+        run()
+        assertEquals(listOf('c'), created())
+    }
+
     /** #3653: the play asks for the quality she keeps, so what waits is of that one. */
     @Test fun theQualitySheKeepsIsLookedForHereToo() {
         KeptQualities(RuntimeEnvironment.getApplication()).keep("home", "bruno", "tt9000102", 720)
