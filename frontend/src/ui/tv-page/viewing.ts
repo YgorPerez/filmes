@@ -1,5 +1,7 @@
 import { AIRED_WAIT_MS, airedByNow } from '@filmes/finder/dates'
 import type { LastAired } from '@filmes/finder/not-aired'
+import type { PlaybackStarts } from '@filmes/finder/playback-start-gather'
+import type { StartTrigger } from '@filmes/finder/playback-start'
 import { errorCode } from '@filmes/finder/failure-report'
 import {
   PlaybackLifecycle,
@@ -60,6 +62,7 @@ import {
   type PickResult,
   type Sources,
 } from './sources'
+import { whyFailed } from './starts'
 import { wait } from './wait'
 
 // One title sent to the page of a TV (#4025), from its place to its end: it
@@ -104,6 +107,9 @@ type Given = {
   /** The id of its first play, by which the server knows what it already
    * looks for (#4334). */
   play?: string
+  starts?: PlaybackStarts
+  /** When she asked for it, by `startClock`. */
+  asked?: number
   /** The view or the player is another. */
   changed: () => void
   /** The next episode took the place of this one. */
@@ -209,6 +215,7 @@ export class Viewing {
   private readonly _player: Player
   private readonly _tastes: Profile['playbackProfile']
   private readonly _invalidateChoices: Given['invalidateChoices']
+  private readonly _starts: Given['starts']
 
   constructor(given: Given) {
     this._changed = given.changed
@@ -216,6 +223,7 @@ export class Viewing {
     this._tastes = given.profile.playbackProfile
     this._invalidateChoices = given.invalidateChoices
     this._given = given
+    this._starts = given.starts
     this._casting = given.kind === 'chromecast'
     this._title = given.title
     this._called = given.named
@@ -228,6 +236,13 @@ export class Viewing {
   /** Whoever has it hears of it from here on. */
   start() {
     this._player.heard = (event) => this._heard(event)
+    const { asked, starts } = this._given
+    if (starts) {
+      this._player.watched = starts.watch
+      const trigger = this._title.position ? 'resume' : 'play'
+      starts.begin({ trigger, at: asked })
+      starts.stage('player', asked)()
+    }
     this._clock = setInterval(() => this._tick(), 5000)
     void this._open()
   }
@@ -441,18 +456,25 @@ export class Viewing {
       ...(episodeId !== undefined && { episodeId }),
     })
     this._place = place
+    const progress = this._starts?.stage('progress')
     const [read, opens] = await Promise.all([
-      this._read(place, mine),
+      this._read(place, mine).then((read) => (progress?.(), read)),
       capabilities(),
     ])
     if (mine !== this._turn) return
-    if (typeof read === 'string')
-      return this._given.over({ error: read, tried: 0 })
+    if (typeof read === 'string') return this._fails({ error: read, tried: 0 })
     this._files = sources(ask, this._request(opens))
     // Where the sender stopped is newer than what was saved.
     const begins = position ?? read
     this._proof.begins(begins)
     return this._play(begins)
+  }
+  /** Nothing of it plays. */
+  private _fails(why: NoSource) {
+    // Not aired yet: nothing broke, and there was nothing to start.
+    if (why.notAired) this._starts?.asks()
+    else this._starts?.fails(whyFailed(why))
+    this._given.over(why)
   }
   /** Where it was, asked again when no answer came; or why it did not say. */
   private async _read(place: Place, mine: number): Promise<number | string> {
@@ -499,26 +521,32 @@ export class Viewing {
     this._pick = undefined
     for (let tried = 0; ; tried++) {
       this._show({ at: 'loading', tried })
+      if (tried) this._starts?.retry()
       const next = await this._ready(tried, mine)
       if (!next || mine !== this._turn) return
       if ('error' in next) return this._offer(next, position)
+      const buffered = this._starts?.stage('buffering')
       const opened = await this._startFile(next, position, mine)
       if (mine !== this._turn) return
       if (opened) {
         this._useFile(opened, mine)
-        return this._begin()
+        await this._begin()
+        return buffered?.()
       }
     }
   }
   private _offer(next: NoSource, position: number) {
     const { asks, notAired: { message = '', last } = {} } = next
-    if (!asks && last)
+    if (!asks && last) {
+      this._starts?.asks()
       return this._show({
         at: 'ask',
         asks: { message, languages: [last] },
         last,
       })
-    if (!asks) return this._given.over(next)
+    }
+    if (!asks) return this._fails(next)
+    this._starts?.asks()
     // The language she takes goes on from here.
     this._title = { ...this._title, position }
     return this._show({ at: 'ask', asks })
@@ -547,6 +575,7 @@ export class Viewing {
         won: ({ file, probe, began }) => {
           this._cancelOpening = undefined
           files.take?.(file)
+          this._starts?.retry()
           this._player.promote!(probe)
           this._tell(file, began)
           resolve(file)
@@ -559,7 +588,9 @@ export class Viewing {
       }
       attempt.converting(Boolean(first.film && this._player.promote))
       const began = performance.now()
+      const converted = first.film && this._starts?.stage('conversion')
       void openAt(this._player, first, position).then((reason) => {
+        if (converted) converted()
         if (mine !== this._turn || !this._cancelOpening) return
         this._remember(first, reason ? 'failed' : performance.now() - began)
         this._tell(first, asked, reason)
@@ -603,7 +634,8 @@ export class Viewing {
   choose = (label: string) => {
     const view = this._view
     if (view.at !== 'ask') return
-    if (view.last) return void this._goOn(view.last)
+    if (view.last) return void this._goOn(view.last, 'play')
+    this._starts?.begin({ trigger: 'play' })
     this._accepted = view.asks.languages.find((each) => each.label === label)
     void this._open()
   }
@@ -620,13 +652,21 @@ export class Viewing {
    * something else is on by then. */
   private async _ready(tried: number, mine: number) {
     for (let asked = 0; ; asked++) {
+      // The first answer has the list and its file: nothing says how long each
+      // took.
+      const answered = this._starts?.stage(
+        tried || asked ? 'preparation' : 'list',
+      )
       const next = this._spare ?? (await this._nextFile())
+      answered?.()
       if (!next || mine !== this._turn) return
       this._spare = undefined
       const waits = 'error' in next && next.error === 'preparing'
       if (!waits || asked >= PREPARING_TIMES) return next
       this._show({ at: 'loading', tried, preparing: true })
+      const prepared = this._starts?.stage('preparation')
       await wait(PREPARING_MS)
+      prepared?.()
       if (mine !== this._turn) return undefined
     }
   }
@@ -697,6 +737,7 @@ export class Viewing {
     this._proof.spoil()
     void this.save()
     this._opening = undefined
+    this._starts?.retry()
     void this._play(position)
   }
   private _next() {
@@ -746,13 +787,17 @@ export class Viewing {
     if (view.at !== 'next' || view.seconds === undefined) this._stopCount()
     else if (view.seconds > 1)
       this._show({ ...view, seconds: view.seconds - 1 })
-    else this.next()
+    else this._advance('countdown-ended')
   }
   private _stopCount() {
     clearInterval(this._countdown)
     this._countdown = undefined
   }
-  private async _goOn({ episode, season, number, code }: Episode) {
+  private async _goOn(
+    { episode, season, number, code }: Episode,
+    trigger: StartTrigger,
+  ) {
+    this._starts?.begin({ trigger })
     this._stopCount()
     this._cancelOpening?.()
     this._spare = this._chosen = undefined
@@ -800,9 +845,14 @@ export class Viewing {
     this._player.pause()
     void this.save()
   }
-  next = () => {
+  private _advance(trigger: StartTrigger) {
     const episode = this._next()
-    if (episode) void this._goOn(episode)
+    if (episode) void this._goOn(episode, trigger)
+  }
+  next = () => {
+    const view = this._view
+    const counts = view.at === 'next' && view.seconds !== undefined
+    this._advance(counts ? 'wait-skipped' : 'play')
   }
   private _abortPick() {
     this._pending?.abort()
@@ -925,6 +975,7 @@ export class Viewing {
   ) {
     const first = choices[0]
     if (!first || this._pending || this._view.at !== 'playing') return
+    this._starts?.change()
     this._cancelOpening?.()
     const attempt = new AbortController()
     this._pending = attempt
@@ -1081,6 +1132,7 @@ export class Viewing {
   hear(value: number) {
     if (this._view.at !== 'playing') return
     if (!this._casting) {
+      this._starts?.change()
       this._found!.film?.voices.hear(value - 1)
       return this._heard('changed')
     }
@@ -1101,6 +1153,7 @@ export class Viewing {
     if (!tracks.length || !voices) return other()
     const mine = this._turn
     this._pending = new AbortController()
+    this._starts?.change()
     this._pick = `Mudando para ${name}…`
     this._changed()
     const applied = (ok: boolean) => {
@@ -1165,6 +1218,7 @@ export class Viewing {
   }
   /** Pauses and says whether the place is kept. */
   leave() {
+    this._starts?.left()
     this._life.intend(false)
     this._cancelOpening?.()
     this._stopCount()
@@ -1173,6 +1227,7 @@ export class Viewing {
   }
   /** Ends it, and resolves once nothing of it is left to say. */
   async close() {
+    this._starts?.left()
     this._life.replace()
     this._cancelOpening?.()
     this._cancelOpening = undefined
@@ -1182,6 +1237,7 @@ export class Viewing {
     clearInterval(this._clock)
     const player = this._player
     player.heard = () => undefined
+    player.watched = undefined
     player.pause()
     // Read before the file is taken out.
     const last = { ...this.now(), completed: this._completed() }

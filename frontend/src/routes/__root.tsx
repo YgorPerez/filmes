@@ -22,6 +22,7 @@ import {
   viewerTheme,
 } from '@filmes/finder/viewer-theme'
 import { ownerQuery } from '#/content/owner'
+import { followPlayTaps } from '#/ui/play-now'
 import { ProfileRefusals } from '#/ui/profile-refusals'
 import NavigationRecovery from '#/ui/navigation-recovery'
 import { Intro } from '#/ui/intro'
@@ -178,6 +179,7 @@ function Root() {
   useTrackCameFrom()
   useEffect(sendWaitingFailures, [])
   useEffect(pageReady, [])
+  useEffect(followPlayTaps, [])
   return (
     // The Casa's page names whom it shows, which may not be who was open.
     <Document owner={pathname === '/perfis' ? null : owner}>
