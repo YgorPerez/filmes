@@ -207,6 +207,9 @@ export function titleSources(
   const ahead: (Found | NoSource)[] = []
   let never = false
   let end: NoSource | undefined
+  /** The other way to play the last file of a quality she picked: it comes
+   * before the next file (#4669). */
+  let otherWay: typeof listed | undefined
 
   function verdict(file: Found, language?: string) {
     // Only the converted version lets this page choose what is heard.
@@ -334,7 +337,10 @@ export function titleSources(
     }
   }
   /** The next file of the list, when it is one to open now. */
-  async function listed(cancel?: AbortController) {
+  async function listed(cancel?: AbortController): Promise<Found | undefined> {
+    const way = otherWay
+    otherWay = undefined
+    if (way) return way(cancel)
     const file = ahead.shift() ?? (await files.next(cancel))
     if ('error' in file) {
       end = file
@@ -345,6 +351,7 @@ export function titleSources(
       return
     never ||= file.converts.never
     const said = verdict(file)
+    if (held) return inTurn(file, said, held, cancel)
     if (said === 'plays') return asItIs(file)
     return convert(file, said, cancel)
   }
@@ -356,12 +363,31 @@ export function titleSources(
   ) {
     if (!file.converts.download) return said === 'ask' ? file : undefined
     if (said === 'ask') unsaid.push(file)
-    // Each file of a quality she picked has its turn, one after another (#4669).
-    if (held) return convertHeld(file, held, cancel)
     return conversions.isOut()
       ? undefined
       : conversions.of(file, undefined, cancel)
   }
+  /** A file of a quality she picked, with each way it may play: as it is, and
+   * converted. */
+  function inTurn(
+    file: Found,
+    said: ReturnType<Judge>,
+    quality: HeldQuality,
+    cancel?: AbortController,
+  ) {
+    const { download, packed } = file.converts
+    const opens = said === 'plays' && (opensMkv || !packed)
+    if (!download) return opens || said === 'ask' ? file : undefined
+    if (opens) {
+      otherWay = async (stop) =>
+        refused(file) ? undefined : convertHeld(file, quality, stop)
+      return file
+    }
+    if (said === 'ask')
+      otherWay = async () => (refused(file) ? undefined : file)
+    return convertHeld(file, quality, cancel)
+  }
+
   async function convertHeld(
     file: Found,
     { search }: HeldQuality,

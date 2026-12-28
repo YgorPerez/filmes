@@ -3769,6 +3769,7 @@ function useSource(
         preparing.current.size > 0,
       blocked: blocked.current,
       manual: manual || undefined,
+      pickedOver: pick !== undefined,
       remaining: mediaFailed ? source?.remaining : undefined,
       signal: work.signal,
       links: manual ? [] : links.current,
@@ -5168,6 +5169,9 @@ type RecoveryOptions = {
   skipped: () => void
   failedFiles: string[]
   manual?: boolean
+  /** She picked it over the film: a converter that only went silent is asked
+   * again. */
+  pickedOver?: boolean
   expectedFile?: string
   requestedAudio?: string
   avoidAudio?: string
@@ -5649,6 +5653,9 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
           cap,
           recovery,
         )
+      const { download, debridRef } = chosen
+      if (recovery.pickedOver && download)
+        conversions.current(debridRef).again(download)
       const source = linked(chosen)
       return source.selfSufficient ? source : remuxed(source, recovery.signal)
     } catch (error) {
