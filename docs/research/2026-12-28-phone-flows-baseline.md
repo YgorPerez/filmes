@@ -113,3 +113,57 @@ CPU do JS por ação, p50: Tocar o campo, até o teclado aberto — ms, Digitar 
 - **Cada sequência rápida tem só três amostras,** uma por rodada. Nelas, o p95 é o pior caso.
 
 Foram três rodadas com vídeo e uma sem.
+
+## Fileiras do Início (#4427), rascunho
+
+Medido em três rodadas com vídeo e uma sem. Falta conferir as imagens da segunda e da terceira rodadas antes de publicar.
+
+| Ação                            | Amostras | p50 | p95 | Pior | Até 100 ms | Falhas | Página pronta, p50 / p95 | Maior parada, p50 / pior |
+| ------------------------------- | -------: | --: | --: | ---: | ---------: | -----: | -----------------------: | -----------------------: |
+| Primeiro comando de cada rodada |        3 |  45 |  45 |   45 |     100,0% |      0 |                        — |                        — |
+| Arrastar uma fileira            |       30 |  60 |  72 |   72 |     100,0% |      0 |                304 / 560 |                  60 / 72 |
+| Abrir um título                 |       15 | 246 | 316 |  316 |       0,0% |      0 |               420 / 1120 |                200 / 267 |
+| Voltar ao Início                |       15 | 169 | 306 |  306 |       0,0% |      0 |                169 / 306 |                169 / 306 |
+| Lançar a página                 |       18 |  59 |  72 |   72 |     100,0% |      0 |              1477 / 1512 |                  59 / 72 |
+| Lançar a página de volta        |        6 |  55 |  71 |   71 |     100,0% |      0 |              1477 / 1484 |                  55 / 71 |
+| Lançar uma fileira              |       12 |  62 |  69 |   69 |     100,0% |      0 |                515 / 519 |                  62 / 69 |
+
+| Quadros (aproximação)    | Quadros | Média | Média do 1% mais lento | Meta de 6,06 ms | Meta de 16,67 ms |
+| ------------------------ | ------: | ----: | ---------------------: | --------------- | ---------------- |
+| Arrastar uma fileira     |    1259 |  16,2 |                   39,4 | fora            | fora             |
+| Abrir um título          |     731 |  19,6 |                  143,7 | fora            | fora             |
+| Voltar ao Início         |     635 |  19,1 |                  148,2 | fora            | fora             |
+| Lançar a página          |    4096 |  11,6 |                   51,9 | fora            | fora             |
+| Lançar a página de volta |    1386 |  11,1 |                   25,6 | fora            | fora             |
+| Lançar uma fileira       |     854 |  13,6 |                   40,8 | fora            | fora             |
+| Todas                    |    8961 |  13,6 |                   88,1 | fora            | fora             |
+
+Do toque ao primeiro quadro que o app apresenta: 61 ms (p50) e 193 ms (p95) gravando, 61 e 220 ms sem gravar.
+CPU do JS por ação, p50: Arrastar uma fileira 86 ms, Abrir um título 282 ms, Voltar ao Início 130 ms, Lançar a página 273 ms, Lançar a página de volta 204 ms, Lançar uma fileira 70 ms.
+
+## Listas (#4439), rascunho
+
+Medido em três rodadas com vídeo e uma sem. Falta conferir as imagens de todas as rodadas e resumir a memória lida em cada uma.
+
+| Ação                            | Amostras | p50 | p95 | Pior | Até 100 ms | Falhas | Página pronta, p50 / p95 | Maior parada, p50 / pior |
+| ------------------------------- | -------: | --: | --: | ---: | ---------: | -----: | -----------------------: | -----------------------: |
+| Primeiro comando de cada rodada |        3 |  58 |  64 |   64 |     100,0% |      0 |                        — |                        — |
+| Arrastar a lista                |       30 |  57 |  76 |   77 |     100,0% |      0 |                 1077 / — |                  57 / 77 |
+| Abrir um título                 |       12 | 236 | 377 |  377 |       0,0% |      0 |                526 / 761 |                192 / 325 |
+| Voltar à lista                  |       12 | 238 | 346 |  346 |       0,0% |      0 |                238 / 346 |                238 / 346 |
+| Lançar para baixo               |       33 |  66 |  72 |   75 |     100,0% |      0 |                    — / — |                  66 / 75 |
+| Lançar de volta                 |        9 |  58 |  63 |   63 |     100,0% |      0 |                905 / 917 |                  58 / 63 |
+| Lançar para cima                |       24 |  64 |  82 |   83 |     100,0% |      0 |                    — / — |                  64 / 83 |
+
+| Quadros (aproximação) | Quadros | Média | Média do 1% mais lento | Meta de 6,06 ms | Meta de 16,67 ms |
+| --------------------- | ------: | ----: | ---------------------: | --------------- | ---------------- |
+| Arrastar a lista      |    4603 |  11,1 |                   44,2 | fora            | fora             |
+| Abrir um título       |     978 |  15,7 |                  166,9 | fora            | fora             |
+| Voltar à lista        |     534 |  15,6 |                  112,8 | fora            | fora             |
+| Lançar para baixo     |    3937 |  11,7 |                   46,4 | fora            | fora             |
+| Lançar de volta       |    1409 |  11,3 |                   33,7 | fora            | fora             |
+| Lançar para cima      |    2712 |  13,2 |                   53,8 | fora            | fora             |
+| Todas                 |   14173 |  12,2 |                   66,9 | fora            | fora             |
+
+Do toque ao primeiro quadro que o app apresenta: 65 ms (p50) e 238 ms (p95) gravando, 63 e 279 ms sem gravar.
+CPU do JS por ação, p50: Arrastar a lista 58 ms, Abrir um título 350 ms, Voltar à lista 148 ms, Lançar para baixo 6 ms, Lançar de volta 127 ms, Lançar para cima 40 ms.
