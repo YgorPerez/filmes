@@ -1,0 +1,137 @@
+# A throwaway branch that is never merged: the whole Kotlin suite of the head of
+# ticket/4669-preparing, by test name, and pictures of the native player before
+# and after it. It publishes nothing and reads no secret.
+name: Preparing 4669
+'on':
+  push:
+    branches: [captures/4669-preparing]
+permissions:
+  contents: read
+concurrency:
+  group: preparing-4669
+  cancel-in-progress: true
+jobs:
+  kotlin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+      - run: pnpm run prebuild
+        working-directory: packages/finder
+      - working-directory: packages/finder/android
+        env:
+          GRADLE_OPTS: >-
+            -Dorg.gradle.caching=true
+            -Dorg.gradle.internal.repository.max.retries=5
+            -Dorg.gradle.internal.repository.initial.backoff=2000
+        run: ./gradlew -PfinderNoEngine :finder-device:testDebugUnitTest --rerun --continue --init-script ../kotlin-forks.gradle
+      - name: Results by name
+        if: ${{ !cancelled() }}
+        run: |
+          python3 - <<'P'
+          import glob, xml.etree.ElementTree as E
+          ran = bad = skipped = 0
+          for f in sorted(glob.glob('packages/finder/modules/finder-device/android/build/test-results/testDebugUnitTest/TEST-*.xml')):
+              suite = E.parse(f).getroot()
+              name = suite.get('name').split('.')[-1]
+              cases = suite.findall('testcase')
+              fails = [c for c in cases if c.find('failure') is not None or c.find('error') is not None]
+              skips = [c for c in cases if c.find('skipped') is not None]
+              ran += len(cases); bad += len(fails); skipped += len(skips)
+              print('SUITE', name, 'ran', len(cases), 'failed', len(fails), 'skipped', len(skips), suite.get('time'))
+              if name in ('DownloadWaitTest', 'PreparationWordsTest', 'PlayerPickTest', 'SourceTest', 'PickOverTheFilmTest'):
+                  for c in cases:
+                      print('CASE', name, c.get('name'), c.get('time'), 'FAILED' if c in fails else 'passed')
+              for c in fails:
+                  e = c.find('failure') if c.find('failure') is not None else c.find('error')
+                  lines = [l for l in (e.text or '').split('\n') if 'temestudo' in l or not l.startswith('\tat')][:14]
+                  print('RED', name, c.get('name')); print('\n'.join('  ' + l[:400] for l in lines))
+          print('TOTAL ran', ran, 'failed', bad, 'skipped', skipped)
+          P
+  captures:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      BEFORE: 9ddf6217b90e22dc984977e1e59113a98b1f41f5
+      GRADLE_OPTS: -Dorg.gradle.caching=true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: after
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 9ddf6217b90e22dc984977e1e59113a98b1f41f5
+          path: before
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: after/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+      - name: Script
+        run: |
+          cat > capture.sh <<'E'
+          set -eu
+          side=$1
+          export CAPTURES="$PWD/out/$side"
+          mkdir -p "$CAPTURES"
+          cp after/captures/WaitCaptures.kt "$side/packages/finder/modules/finder-device/android/src/test/java/"
+          cd "$side"
+          pnpm install --frozen-lockfile
+          cd packages/finder
+          pnpm run prebuild
+          cd android
+          ./gradlew --no-daemon --init-script ../kotlin-forks.gradle -PfinderNoEngine \
+            :finder-device:testDebugUnitTest --rerun --tests cloud.temestudo.finder.WaitCaptures
+          E
+      - run: bash capture.sh after
+      - if: ${{ !cancelled() }}
+        run: bash capture.sh before
+      - name: What the tests said
+        if: ${{ !cancelled() }}
+        run: |
+          for side in after before; do
+            echo "== $side"
+            cut -c1-400 "$side"/packages/finder/modules/finder-device/android/build/test-results/testDebugUnitTest/*WaitCaptures.xml | grep -vE '^\s+at (org.junit|org.gradle|java|jdk|org.robolectric)' | head -120 || true
+          done
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: captures-4669-preparing-native
+          path: out
+          retention-days: 90
+      - name: Print each picture
+        if: ${{ !cancelled() }}
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq imagemagick
+          cd out
+          for picture in before/*.png after/*.png; do
+            [ -f "$picture" ] || continue
+            convert "$picture" -resize '960x960>' -quality 80 /tmp/small.jpg
+            echo "=====BEGIN $picture"
+            base64 -w 4000 /tmp/small.jpg
+            echo "=====END $picture"
+          done
