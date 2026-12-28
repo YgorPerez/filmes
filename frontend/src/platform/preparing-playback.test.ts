@@ -16,6 +16,9 @@ import {
   type Service,
 } from '../../test/debrid-casa'
 import type { Preparation } from '../../test/preparation'
+import { fileSources } from '../ui/tv-page/sources'
+import type { Preparing } from '@filmes/finder/preparation-words'
+import type { SourceDetail } from '@filmes/finder/source-details'
 import { hashOf, rejected } from '../../test/real-debrid'
 import { refusedBy } from '../../test/torbox'
 
@@ -349,12 +352,247 @@ test.each(SERVICES)(
     hooks.set(looks, down)
     for (const body of [PLAIN, STEPPED]) {
       const asked = await waitsFor(device, body)
-      expect(asked).toMatchObject({ ms: LIMITS.unknownMs, unknown: true })
+      expect(asked).toMatchObject({ ms: LIMITS.withoutNewsMs, unknown: true })
       expect(asked.fileId ?? asked.advance?.fileId).toBe(idOf('b'))
     }
     hooks.clear()
     // "Próxima fonte": she asks for what comes after it, in any language.
     expect(await device(without('b'))).toMatchObject({ url: urls('a') })
+  },
+)
+
+const APART_MS = 70_000
+/** Looks further apart than a minute, as with a network that comes and goes. */
+async function spaced(device: Device, body: object) {
+  for (let ms = 0; ms <= 60 * 60_000; ms += APART_MS) {
+    const answer = await device(body)
+    const unknown = answer.unknown ?? answer.advance?.unknown
+    const said = answer.error ?? answer.advance?.reason
+    if (said !== 'preparing' || unknown) return { ms, said, unknown }
+    vi.setSystemTime(Date.now() + APART_MS)
+  }
+  throw new Error('it never ends')
+}
+const ASKED = { ms: 2 * APART_MS, said: 'preparing', unknown: true }
+test.each(
+  SERVICES.flatMap((service) =>
+    (['queued', 'stopped', 'down'] as const).map((how) => ({ service, how })),
+  ),
+)(
+  '$service, $how: with looks over a minute apart she is asked, and has the same time again once she says so',
+  async ({ service, how }) => {
+    const { device, prepares, hooks, looks } = await downloads(
+      useFixture(),
+      service,
+    )
+    for (const [name, body] of Object.entries({ PLAIN, STEPPED })) {
+      const play = { ...body, play: `${name}-${service}` }
+      await device({ ...play, pressed: true })
+      prepares(10)
+      expect(await device(play)).toMatchObject(
+        name === 'PLAIN' ? PREPARING : preparing('b'),
+      )
+      if (how === 'down') hooks.set(looks, () => rejected(503, 25))
+      else prepares(how)
+      expect(await spaced(device, play)).toEqual(ASKED)
+      // The answer may be lost: only she starts the times again.
+      expect(await spaced(device, play)).toEqual({ ...ASKED, ms: 0 })
+      await device({ ...play, pressed: true })
+      vi.setSystemTime(Date.now() + APART_MS)
+      expect(await spaced(device, play)).toEqual({ ...ASKED, ms: APART_MS })
+      hooks.clear()
+    }
+  },
+)
+
+/** What a TV's page and Cast send, by their own code, to this server: the looks at
+ * the next file of the list, or at the one that she picked. */
+function tvFiles(device: Device, play: string) {
+  /** Whether the next one never gets here, or its answer never gets back. */
+  let loses: 'the look' | 'its answer' | undefined
+  const ask = async (_: string, body: object) => {
+    // As JSON takes it over: a field that is undefined is not there.
+    const sent = (await Response.json(body).json()) as object
+    const lost = loses
+    loses = undefined
+    if (lost === 'the look') return null
+    const { status, ...said } = await device(sent)
+    return lost ? null : { status, body: said }
+  }
+  const files = fileSources(ask, { audio: 'pt-BR', pressed: true, play })
+  const said = (look: Preparing | undefined) =>
+    look && (look.unknown ? 'asked' : look.unsure ? 'unsure' : 'waits')
+  const picks = { next: 2, fileId: idOf('b') } as SourceDetail
+  return {
+    lose: (what: NonNullable<typeof loses>) => void (loses = what),
+    list: {
+      async look() {
+        const next = await files.next()
+        return said('error' in next ? next.preparing : undefined)
+      },
+      again: () => files.again!(),
+    },
+    // Each press is a pick of its own.
+    pick: (() => {
+      let press = new AbortController()
+      return {
+        async look() {
+          await files.pick(picks, undefined, press, true)
+          return said(files.look!())
+        },
+        again: () => void (press = new AbortController()),
+      }
+    })(),
+  }
+}
+test.each(
+  SERVICES.flatMap((service) =>
+    (['list', 'pick'] as const).map((what) => ({ service, what })),
+  ),
+)(
+  '$service, $what: "Tentar novamente" on a TV has all of the time again, once for each press',
+  async ({ service, what }) => {
+    const { device, prepares } = await downloads(useFixture(), service)
+    const tv = tvFiles(device, `tv-${what}-${service}`)[what]
+    const untilAsked = async () => {
+      for (let looks = 1; looks < 100; looks++) {
+        if ((await tv.look()) === 'asked') return looks
+        vi.setSystemTime(Date.now() + APART_MS)
+      }
+      return 'never'
+    }
+    await tv.look()
+    prepares(10)
+    expect(await tv.look()).toBe('waits')
+    prepares('queued')
+    expect(await untilAsked()).toBe(3)
+    for (let press = 0; press < 2; press++) {
+      tv.again()
+      expect(await untilAsked()).toBe(3)
+    }
+  },
+)
+
+test.each(
+  (['list', 'pick'] as const).flatMap((what) =>
+    (['the look', 'its answer'] as const).map((lost) => ({ what, lost })),
+  ),
+)(
+  '$what: her press on a TV counts also when $lost is lost',
+  async ({ what, lost }) => {
+    const { device, prepares } = await downloads(useFixture(), 'torbox')
+    const { lose, ...tv } = tvFiles(device, `lost-${what}-${lost.length}`)
+    const looks: (string | undefined)[] = []
+    const look = async (after: number) => {
+      looks.push(await tv[what].look())
+      vi.setSystemTime(Date.now() + after)
+    }
+    await look(LOOK_MS)
+    prepares(10)
+    await look(LOOK_MS)
+    prepares('queued')
+    while (looks.at(-1) !== 'asked') await look(APART_MS)
+    looks.length = 0
+    tv[what].again()
+    lose(lost)
+    await look(LOOK_MS)
+    // From the first that is answered, all of the time.
+    for (let at = 0; at < 3; at++) await look(APART_MS)
+    expect(looks).toEqual([undefined, 'waits', 'waits', 'asked'])
+  },
+)
+
+/** The looks of each player at a download at which bytes come in and the percentage
+ * stays where it is, until she is asked; `pressed` as each says it. */
+const PLAYERS = {
+  'the app and the site': (device: Device, play: string) => {
+    let pressed: true | string = true
+    return {
+      again: () => void (pressed = true),
+      async look() {
+        const { advance } = await device({ ...STEPPED, play, pressed })
+        pressed = advance!.fileId
+        return advance!.unknown ? 'asked' : advance!.reason
+      },
+    }
+  },
+  "a TV's page and Cast": (device: Device, play: string) => {
+    const { list } = tvFiles(device, play)
+    return {
+      again: list.again,
+      async look() {
+        const said = await list.look()
+        return said === 'waits' ? 'preparing' : said
+      },
+    }
+  },
+}
+test.each(
+  SERVICES.flatMap((service) =>
+    (Object.keys(PLAYERS) as (keyof typeof PLAYERS)[]).map((player) => ({
+      service,
+      player,
+    })),
+  ),
+)(
+  '$service, $player: bytes that bring no new percentage have her asked after 10 minutes, after each press, and nothing in English starts',
+  async ({ service, player }) => {
+    const { device, prepares } = await downloads(useFixture(), service)
+    const tv = PLAYERS[player](device, `bytes-${player.length}-${service}`)
+    await tv.look()
+    prepares(10)
+    /** How long the player looked before she was asked. */
+    const waits = async () => {
+      const began = Date.now()
+      for (;;) {
+        const said = await tv.look()
+        if (said !== 'preparing') return [said, Date.now() - began]
+        vi.setSystemTime(Date.now() + LOOK_MS)
+      }
+    }
+    expect(await waits()).toEqual(['asked', LIMITS.stageMs])
+    for (let press = 0; press < 2; press++) {
+      tv.again()
+      expect(await waits()).toEqual(['asked', LIMITS.stageMs])
+    }
+    // It goes on by itself once the percentage does.
+    tv.again()
+    for (let percent = 11; percent < 90; percent++) {
+      prepares(percent)
+      expect(await tv.look()).toBe('preparing')
+      vi.setSystemTime(Date.now() + 9 * 60_000)
+      // Looks close enough together, as a player has them.
+      for (let at = 0; at < 9; at++) await tv.look()
+    }
+  },
+)
+
+test.each(SERVICES)(
+  '%s: a TV that says at every look that she picked the file has the same times',
+  async (service) => {
+    const { device, prepares } = await downloads(useFixture(), service)
+    const pick = { ...PLAIN, manual: true, from: 1, pressed: true }
+    const body = { ...pick, expectedFile: idOf('b'), play: `picks-${service}` }
+    expect(await device(body)).toMatchObject(PREPARING)
+    prepares(10)
+    const looks = { ...body, waiting: true }
+    await device(looks)
+    prepares('stopped')
+    expect((await waitsFor(device, looks)).ms).toBe(LIMITS.stoppedMs)
+  },
+)
+
+test.each(SERVICES)(
+  '%s: the same looks go on for as long as the file comes in',
+  async (service) => {
+    const { device, prepares } = await downloads(useFixture(), service)
+    const play = { ...STEPPED, play: `moves-${service}` }
+    await device({ ...play, pressed: true })
+    for (let percent = 1; percent < 60; percent++) {
+      prepares(percent)
+      expect(await device(play)).toMatchObject(preparing('b'))
+      vi.setSystemTime(Date.now() + APART_MS)
+    }
   },
 )
 

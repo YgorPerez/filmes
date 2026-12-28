@@ -4931,6 +4931,18 @@ test.each([true, false])(
   },
 )
 
+test('only the first look at a picked file begins its wait, and each pick has one', async () => {
+  const { last, looks, asks, pick } = await looksAtSecond(() => downloads())
+  const flags = () => asks().map(({ waiting }) => waiting)
+  await vi.advanceTimersByTimeAsync(20_000)
+  expect(looks()).toBe(3)
+  expect(flags()).toEqual([undefined, true, true])
+  pick()
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(last('state')).toMatchObject({ source: 1, waiting: true })
+  expect(flags().slice(3)).toEqual([undefined, true])
+})
+
 test('when nobody can tell how the picked file goes, the film stays and she picks again', async () => {
   const { on, last, video, of } = chromecast({
     resolver: (body) =>
@@ -4972,15 +4984,17 @@ const NO_ANSWER: [string, () => Response][] = [
 /** A pick of Fonte 2 over the film, and what each look at it gets. */
 async function looksAtSecond(answers: (at: number) => Response | undefined) {
   let looks = 0
-  const { on, last, video } = chromecast({
+  const { on, last, video, of } = chromecast({
     resolver: (body) =>
       (body.manual ? answers(looks++) : undefined) ?? listed(body),
   })
   on.hears(title)
   await settle()
-  on.hears({ ...last('state'), type: 'source', value: 2 })
+  const pick = () => on.hears({ ...last('state'), type: 'source', value: 2 })
+  pick()
   await settle()
-  return { last, video, looks: () => looks }
+  const asks = () => of('resolver').filter(({ manual }) => manual)
+  return { last, video, looks: () => looks, asks, pick }
 }
 const downloads = () =>
   Response.json({ error: 'preparing', fileId: 'b' }, { status: 409 })
