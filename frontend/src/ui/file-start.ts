@@ -26,6 +26,13 @@ import {
   type OtherReaders,
 } from './open-file'
 
+function failureDetails(failure?: SwitchFailure, said?: ConverterAnswer) {
+  return {
+    ...(failure && { origin: said ? `${failure}/${said.answer}` : failure }),
+    ...(said?.status && { status: said.status }),
+  }
+}
+
 /** Where a play starts, the languages she wants to hear, and what hears that
  * the file has hers and only another plays here (#2904), then again with its
  * track once the converter plays it (#2936). */
@@ -300,8 +307,7 @@ class Start {
       step: 'conversion',
       reason: said ? reason + '/' + said.stage : reason,
       ...(format && { format }),
-      ...(failure && { origin: said ? `${failure}/${said.answer}` : failure }),
-      ...(said?.status && { status: said.status }),
+      ...failureDetails(failure, said),
     })
   }
 
