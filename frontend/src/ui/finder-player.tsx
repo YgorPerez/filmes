@@ -2521,7 +2521,12 @@ function Skin(
     ...props,
     tell: notice.tell,
   })
-  const embedded = useEmbeddedAudio(preview ? null : video, source, notice.tell)
+  const embedded = useEmbeddedAudio(
+    preview ? null : video,
+    source,
+    notice.tell,
+    player.tracksRead,
+  )
   const way = useLanguageWay(player, embedded)
   const line = useLanguageLine(frame, {
     way,
