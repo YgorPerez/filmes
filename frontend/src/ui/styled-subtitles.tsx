@@ -5,10 +5,7 @@ import {
   plainAlternative,
   type StyledSubtitle,
 } from '@filmes/finder/web-player'
-import {
-  presetOf,
-  type SubtitleAppearance,
-} from '@filmes/finder/subtitle-appearance'
+import type { SubtitleAppearance } from '@filmes/finder/subtitle-appearance'
 import { CueArea, CueLine, SubtitleCues, type CueRoom } from './subtitle-cue'
 import { followDrawn } from './drawn-picture/drawn-cues'
 
@@ -27,10 +24,10 @@ function seconds(time: string) {
 
 type Line = { start: number; end: number; text: string; dialogue: boolean }
 
-/** Keep the original ASS of signs, songs, drawings and typeset lines.
- * A custom appearance replaces only ordinary speech with the same cues
- * as a plain subtitle. The text also serves when libass is unavailable. */
-function split(script: string, custom: boolean) {
+/** Keep the original ASS of signs, songs, drawings and typeset lines. Ordinary
+ * speech leaves it for the same cues as a plain subtitle, in her look, Padrão
+ * too (#3944). The text also serves when libass is unavailable. */
+function split(script: string) {
   const lines: Line[] = []
   const styled = script
     .split(/\r?\n/)
@@ -45,10 +42,13 @@ function split(script: string, custom: boolean) {
         /^(?:default|main|dialog(?:ue)?|normal|fala)(?:$|[\s_-])/i.test(
           style!,
         ) && !/\\(?:pos|move|org|[Kk]|an|p\d|t\(|clip|fad|[1-4]?c&)/.test(body!)
-      const text = body!.replace(/\{[^}]*\}/g, '').replace(/\\[Nnh]/g, ' ')
+      const text = body!
+        .replace(/\{[^}]*\}/g, '')
+        .replace(/\\[Nn]/g, '\n')
+        .replaceAll('\\h', ' ')
       if (text && !/\\p[1-9]/.test(body!))
         lines.push({ start: seconds(from!), end: seconds(to!), text, dialogue })
-      return !custom || !dialogue
+      return !dialogue
     })
     .join('\n')
   return { lines, styled }
@@ -203,13 +203,9 @@ export default function StyledSubtitles({
     placeholderData: keepPreviousData,
     structuralSharing: false,
   })
-  // Lift only dialogue while the controls would cover it. The canvas
-  // stays anchored to the picture even with a panel beside it.
-  const custom = room.bottom > 0 || presetOf(appearance)?.id !== 'padrao'
-  const { lines, styled } = useMemo(
-    () => split(data?.script ?? '', custom),
-    [data, custom],
-  )
+  // The controls lift only the dialogue. The canvas stays anchored to the
+  // picture even with a panel beside it.
+  const { lines, styled } = useMemo(() => split(data?.script ?? ''), [data])
   const [broken, setBroken] = useState<string>()
   const readFailure =
     error &&
@@ -263,10 +259,7 @@ export default function StyledSubtitles({
       />
     )
   const plain = lines.filter(
-    (line) =>
-      (fault || (custom && line.dialogue)) &&
-      line.start <= now &&
-      now < line.end,
+    (line) => (fault || line.dialogue) && line.start <= now && now < line.end,
   )
   return (
     <>

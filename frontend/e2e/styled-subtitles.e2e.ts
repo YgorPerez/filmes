@@ -1,5 +1,6 @@
 import { expectColor, playFile, serveEpisodes } from './embedded-audio-support'
 import { browseSeason, openPlayerPanel } from './playback-support'
+import { pickVersion } from './playback-steps'
 import { expect, loginAsBruno, reactHydrated, snap, test } from './support'
 
 // styled.mkv is 12 seconds of black and silence, an OP chapter and an ASS
@@ -48,7 +49,7 @@ test('the sign keeps its font, colours and position across seeks and full screen
     speech.evaluate((element) => parseFloat(getComputedStyle(element).fontSize))
   const before = await size()
   await page.getByText('Personalizar', { exact: true }).click()
-  await page.getByRole('radio', { name: 'Muito grande' }).click()
+  await page.getByRole('slider', { name: 'Tamanho' }).fill('150')
   await expect.poll(size).toBeCloseTo(before * 1.5, 0)
   await page.keyboard.press('Escape')
   await page.keyboard.press('Escape')
@@ -186,7 +187,7 @@ test('an unreadable ASS script leaves a matching plain track visible', async ({
     track.addCue(new VTTCue(0, 60, 'Plain alternative'))
   })
   await openPlayerPanel(page, 'Legenda')
-  await page.getByRole('radio', { name: /Portugu.*com estilo/ }).click()
+  await pickVersion(page, 'Português', /com estilo/)
   await page.keyboard.press('Escape')
   await expect(
     page.getByText('Plain alternative', { exact: true }),
