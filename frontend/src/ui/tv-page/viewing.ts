@@ -235,7 +235,8 @@ export class Viewing {
   /** The file that takes over from a silent one, already asked for. */
   private _spare: Found | undefined
   // A cancelled pick must not complete over a new one on the same file.
-  private _pending?: AbortController & { waiting?: boolean }
+  /** `picks`: a pick under way, which she may still cancel, or change. */
+  private _pending?: AbortController & { waiting?: boolean; picks?: true }
   private _pick: string | undefined
   private _opening?: Playing
   private _failure?: string
@@ -994,7 +995,7 @@ export class Viewing {
   }
   /** Stops the count; the episode is still offered. */
   cancel = () => {
-    if (this._pending?.waiting && this._view.at === 'playing') {
+    if (this._pending?.picks && this._view.at === 'playing') {
       this._abortPick()
       this._search = undefined
       return void this._finishSwitch(undefined, 'Troca cancelada.')
@@ -1073,11 +1074,22 @@ export class Viewing {
   select(kind: 'quality' | 'source', value: number) {
     if (!this._casting || !this._found) return
     const options = this._options()
-    if (options.report[kind] === value || !value) return
+    if (options.report[kind] === value) return this._keepFilm()
+    if (!value) return
     if (kind === 'source')
       return this._switchFile([
         options.choices.filter((detail) => detail.next === value),
       ])
+    return this._selectQuality(value, options)
+  }
+  /** What plays already ends the pick of another. */
+  private _keepFilm() {
+    if (this._pending?.picks) this.cancel()
+  }
+  private _selectQuality(
+    value: number,
+    options: ReturnType<Viewing['_options']>,
+  ) {
     const left = options.choices.filter(
       (detail) => !sameFile(this._found!, detail) && !this._tried.spent(detail),
     )
@@ -1140,7 +1152,7 @@ export class Viewing {
   }
 
   /** `file` as it came. One of a quality she picked has its other way too, in
-   * the same turn and time, before the next file (#4669). */
+   * the same turn, before the next file. Each has its whole time (#4669). */
   private async _openWays(
     file: Found,
     current: () => boolean,
@@ -1150,25 +1162,17 @@ export class Viewing {
       quality,
     }: { language?: string; wanted?: string; quality?: number },
   ) {
-    const ends = Date.now() + PICK_FILE_LIMIT_MS
-    const open = (way: Found) =>
-      this._openChoice(way, ends - Date.now(), wanted, quality)
+    const open = (way: Found) => this._openChoice(way, wanted, quality)
     const opened = await open(file)
-    const over = () => !current() || Date.now() >= ends
-    if (opened || !quality || this._failure === 'source_changed' || over())
+    if (opened || !quality || this._failure === 'source_changed' || !current())
       return opened
     const { besidesThis } = this._files!
     const other = await besidesThis?.(file, language, this._pending!)
     if (typeof other !== 'object') return other
-    return over() ? undefined : open(other)
+    return current() ? open(other) : undefined
   }
 
-  private async _openChoice(
-    file: Found,
-    limit: number,
-    wanted?: string,
-    quality?: number,
-  ) {
+  private async _openChoice(file: Found, wanted?: string, quality?: number) {
     const reason = this._mismatch(file, wanted, quality)
     if (reason) {
       this._files!.trouble('source', { reason })
@@ -1184,7 +1188,7 @@ export class Viewing {
     // Until it opens: the time of the pick may end with this one.
     const id = file.detail.fileId ?? ''
     this._broken.add(id)
-    if (!(await this._replace(file, this._turn, limit, quality))) return
+    if (!(await this._replace(file, this._turn, quality))) return
     this._broken.delete(id)
     return (this._chosen = file)
   }
@@ -1245,6 +1249,17 @@ export class Viewing {
   }
 
   /** `tiers`: the files that may take over, each whole before the next. */
+  /** Another pick takes the place of the one under way: a file of that one
+   * that opens late takes no place. */
+  private _mayPick() {
+    if (this._view.at !== 'playing') return false
+    if (!this._pending) return true
+    if (!this._pending.picks) return false
+    this._abortPick()
+    if (this._opening) this._turn++
+    return true
+  }
+
   private async _switchFile(
     tiers: SourceDetail[][],
     {
@@ -1259,9 +1274,11 @@ export class Viewing {
     } = {},
   ) {
     const first = tiers[0]?.[0]
-    if (!first || this._pending || this._view.at !== 'playing') return
+    if (!first || !this._mayPick()) return
     this._cancelOpening?.()
-    const attempt = new AbortController()
+    const attempt = Object.assign(new AbortController(), {
+      picks: true as const,
+    })
     this._pending = attempt
     const failed = this._announceSwitch(first, picked?.quality, voice)
     const current = () =>
@@ -1426,19 +1443,19 @@ export class Viewing {
     void this._subtitles(file, turn)
   }
 
-  private async _replace(
-    file: Found,
-    turn: number,
-    limit?: number,
-    quality?: number,
-  ) {
+  private async _replace(file: Found, turn: number, quality?: number) {
     this._life.replace()
     const player = this._player
     const opening = this._opening!
     const { position } = opening
     const asked = Date.now()
     this._failure = undefined
-    const failure = await player.open(file.url, position, file.film, limit)
+    const failure = await player.open(
+      file.url,
+      position,
+      file.film,
+      file === this._found ? undefined : PICK_FILE_LIMIT_MS,
+    )
     if (turn !== this._turn) return false
     this._failure ||= failure
     if (
@@ -1560,7 +1577,7 @@ export class Viewing {
       ...this._choices(),
       ...(this._pick && { pick: this._pick }),
       ...this._subtitleOptions(),
-      ...(this._pending?.waiting && { waiting: true }),
+      ...(this._pending?.picks && { waiting: true }),
       ...(view.at === 'next' && { countdown: view.seconds !== undefined }),
     }
   }

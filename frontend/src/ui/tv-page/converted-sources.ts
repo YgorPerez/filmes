@@ -135,6 +135,8 @@ function converter(
       file: Found,
       language?: string,
       cancel?: AbortController,
+      /** Over a film, where each way has the same time (#4669). */
+      inFull = false,
     ): Promise<Found | undefined> {
       const { download, debridRef, resolution, original } = file.converts
       const failures = attempt(debridRef)
@@ -148,7 +150,7 @@ function converter(
       )
       if (cancel?.signal.aborted) return
       if (!available(answer, failures, download, trouble)) return
-      const patience = doubted ? DOUBTED_MS : undefined
+      const patience = doubted && !inFull ? DOUBTED_MS : undefined
       doubted = true
       try {
         const play = (await film())(
@@ -245,7 +247,7 @@ export function titleSources(
     if (said === 'plays') return file
     if (file.converts.download && !file.converts.never) {
       conversions.again(file)
-      const converted = await conversions.of(file, language, cancel)
+      const converted = await conversions.of(file, language, cancel, true)
       if (cancel.signal.aborted) return
       if (converted) return converted
     }
@@ -265,7 +267,7 @@ export function titleSources(
     if (film) return verdict(file, language) === 'ask' ? file : undefined
     if (file.converts.never) return
     conversions.again(file)
-    const converted = await conversions.of(file, language, cancel)
+    const converted = await conversions.of(file, language, cancel, true)
     return converted ?? (refused(file) ? 'file_restricted' : undefined)
   }
 

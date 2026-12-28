@@ -107,6 +107,8 @@ test('a code becomes, once, a grant in a cookie that no script sees', async () =
   const said = await traded.text()
   const casa = JSON.parse(said) as { profiles: object[] }
   expect(said).not.toContain(tv.jar.get(COOKIE)!)
+  // A receiver of before asks with no film, and reads the place by itself.
+  expect(casa).not.toHaveProperty('place')
   expect(casa).toMatchObject({
     household: CASA,
     name: 'Casa do Bruno',
