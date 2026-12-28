@@ -460,6 +460,7 @@ export class Viewing {
           : undefined,
       avoidAudio: any ? first : undefined,
       maxResolution: tastes.maxResolution,
+      restricted: this._blocked,
       pickedQuality: false,
       play: playId(),
       context: CONTEXT,
@@ -623,6 +624,10 @@ export class Viewing {
       return
     }
     if (!this._found || this._view.at === 'loading') return
+    this._playingEvent(event)
+  }
+
+  private _playingEvent(event: PlayerEvent) {
     if (event === 'seeked') {
       if (this._life.settle(this.now().position, (at) => this._player.seek(at)))
         this._changed()
@@ -755,7 +760,7 @@ export class Viewing {
   cancel = () => {
     if (this._pending?.waiting && this._view.at === 'playing') {
       this._abortPick()
-      return this._notify('Troca cancelada.')
+      return void this._finishSwitch(undefined, 'Troca cancelada.')
     }
     this._stopCount()
     if (this._view.at === 'next')
@@ -836,7 +841,6 @@ export class Viewing {
     const retry = new PickRecovery(this._pending!.signal, this._blocked)
     let result: PickResult = 'voice_unavailable'
     const recheck = () =>
-      !this._opening &&
       retry.recheck((file) => {
         this._pending!.waiting = true
         this._notify('Preparando a Fonte ' + file.next + '…')

@@ -202,6 +202,7 @@ function manualPick(next: number, expectedFile?: string) {
 export function fileSources(
   ask: Asking,
   { audio, ...body }: { audio: string } & Record<string, unknown>,
+  restricted?: ReadonlySet<string>,
 ): Files {
   const trouble = troubles(ask)
   const only = Boolean(body.acceptedAudio)
@@ -217,6 +218,7 @@ export function fileSources(
         from,
         // Each of her languages starts from the first file, less these.
         failedFiles: only ? opened : undefined,
+        blocked: restricted?.size ? [...restricted] : undefined,
         ...more,
       },
       cancel,
