@@ -12,6 +12,7 @@ import { withLiveSeeds } from './live-seeds'
 import { playTurn, type PlayTurn } from './play-first'
 import { timed } from './playback-stages'
 import { follow, isFollowed, unfollow } from './preparation'
+import { atLastHeight } from './last-height'
 import { rankedRecovery } from './ranked-recovery'
 import {
   definiteFile,
@@ -116,6 +117,8 @@ export type SourceOptions = Omit<Ranking, 'debrid' | 'cached' | 'keys'> & {
   pickedFile?: boolean
   failedFiles?: ReadonlySet<string>
   resolution?: unknown
+  /** The height that played last, which nobody picked (`atLastHeight`). */
+  lastHeight?: number
   /** Another of her languages has its turn after this one (`accepted-audio.ts`). */
   othersLeft?: boolean
   /** The time of this request for the lists of its accounts. */
@@ -211,7 +214,9 @@ async function numberedList(
 ) {
   const numbers = sourceNumbers(options.play, !whole && begins(media, options))
   const { blocked, preferredFile, expectedFile, manual } = options
-  const limit = Number(options.resolution ?? media.quality ?? Infinity)
+  // A play that comes back looks for the last height until every addon answered.
+  const resolution = options.resolution ?? options.lastHeight
+  const limit = Number(resolution ?? media.quality ?? Infinity)
   function enough(streams: Stream[], late: boolean) {
     const good = late ? goodEnoughLate : goodEnough
     const files = numbers
@@ -226,7 +231,7 @@ async function numberedList(
       return false
     return files.some(
       (c) =>
-        compatibleTorrent(c, media, options) &&
+        compatibleTorrent(c, media, { ...options, resolution }) &&
         (expectedFile !== undefined ||
           (manual ? numbers.sent(c.hash) : good(c, options, limit))),
     )
@@ -1413,8 +1418,9 @@ async function rankedCandidates(
     const ranking = { ...options, debrid, keys }
     const files = list.choices(rank(streams, ranking))
     const allowed = files.filter((c) => !options.blocked?.has(playbackFile(c)))
-    const compatible = allowed.filter((s) =>
-      compatibleTorrent(s, media, options),
+    const compatible = atLastHeight(
+      allowed.filter((s) => compatibleTorrent(s, media, options)),
+      options,
     )
     const known = (file: Candidate, some = keys) =>
       debridWays(file, ranking, some).map(({ client, held }) => ({
