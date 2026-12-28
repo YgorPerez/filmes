@@ -322,7 +322,7 @@ jobs:
           '== 5181 and 5182 belong to somebody else'
           @'
           import { createServer } from 'node:http'
-          for (const port of [5181, 5182]) createServer((_, reply) => reply.end('somebody else')).listen(port, '127.0.0.1')
+          for (const port of [5181, 5182]) createServer((_, reply) => reply.setHeader('content-type', 'text/plain').end('somebody else')).listen(port, '127.0.0.1')
           '@ | Set-Content "$env:RUNNER_TEMP\others.mjs"
           $others = Start-Process $node -ArgumentList "`"$env:RUNNER_TEMP\others.mjs`"" -WindowStyle Hidden -PassThru
           Start-Sleep 2

@@ -51,13 +51,19 @@ adb -s <serial> reverse --remove tcp:5181
 
 ## Sign in
 
-In the app, "Entrar com senha": `casa-fixture`, password `fixture-4669`, then the profile Bruno. Each start makes new data, so sign in again after a restart.
+In the app, "Entrar com senha": `casa-fixture`, then the password, then the profile Bruno. Each start makes up a password of six digits and new data, so sign in again after a restart. It is in `fixture.log`:
+
+```powershell
+Select-String 'enter the app as' fixture.log
+```
+
+`$env:FINDER_FIXTURE_PASSWORD`, set before the start, chooses it instead.
 
 A browser of this PC works too, at `http://localhost:<site port>` (not 127.0.0.1): "Entrar com Google", `bruno@example.org`. To approve a code of the app, open `http://localhost:<site port>/tv?codigo=<code>`; the link the device shows has the port 5182, which is only right on the device. The browser is for signing in and approving: with other ports it plays no film.
 
 ## Cases
 
-`http://127.0.0.1:<Google port>/casos` lists the titles. `/casos/cair` drops the connection of every clip and refuses new ones, `/casos/voltar` ends that, `/casos/preparado` makes the files being prepared ready. `fixture.log` says which file each play opened.
+`http://127.0.0.1:<Google port>/casos` lists the titles and the login. `/casos/cair` drops the connection of every clip and refuses new ones, `/casos/voltar` ends that, `/casos/preparado` makes the files being prepared ready. `fixture.log` says which file each play opened.
 
 | Title            | Files                                                                          |
 | ---------------- | ------------------------------------------------------------------------------ |
@@ -80,7 +86,7 @@ Only that process is stopped. It writes its data to `%TEMP%\e2e-run-<pid>-*` (th
 
 ## Limits
 
-- The server asks nothing of the internet. The app itself may: it asks the real site for JavaScript updates, which it takes only for the very same native code.
+- The server asks nothing of the internet, and the apps built for it take no JavaScript from it (their updates are off).
 - The clips are 60 s of one color in VP8, with no sound, and their link names say nothing of their height. They prove no decoding of a real film, nor the times of a real provider.
 - The slowness, the refusals and the lost connection are of this server, not of a network.
 - No torrent, no poster, no real title.

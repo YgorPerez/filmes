@@ -155,7 +155,7 @@ const p101 = await through('tt9000101')
 check('a play opens the 1080p', heightOf(p101, p101.fileId) === 1080)
 check('the clip streams by range', (await clip(p101.url)).ok, p101.url)
 console.log('case 1: an exact quality whose only copy is slow')
-const slow = await through('tt9000101', { exactQuality: 720 })
+const slow = await through('tt9000101', { exactQuality: 720, anyAudio: true })
 check(
   'it is waited for',
   heightOf(slow, slow.fileId) === 720 && slow.ms >= 9500 && slow.ms < 15000,
@@ -178,25 +178,27 @@ console.log(
   other.sourceDetails?.map((d) => d.resolution),
 )
 console.log('case 3: a file being prepared')
-const prep = await through('tt9000103', { exactQuality: 720 })
+const prep = await through('tt9000103', { exactQuality: 720, anyAudio: true })
 check(
   'it says preparing',
   prep.status === 202 && prep.advance.reason === 'preparing',
 )
 const legacy = await through('tt9000103', {
   exactQuality: 720,
+  anyAudio: true,
   step: undefined,
   quality: 720,
 })
 check('without steps it is a 409', legacy.status === 409)
 await ask('http://localhost:5181/casos/preparado')
-const done = await through('tt9000103', { exactQuality: 720 })
+const done = await through('tt9000103', { exactQuality: 720, anyAudio: true })
 check('once prepared it plays', heightOf(done, done.fileId) === 720)
 console.log('case 4: refused copies')
-const one = await through('tt9000104', { exactQuality: 720 })
+const one = await through('tt9000104', { exactQuality: 720, anyAudio: true })
 check('the refusal is said', one.advance?.reason === 'file_restricted')
 const two = await through('tt9000104', {
   exactQuality: 720,
+  anyAudio: true,
   failedFiles: [one.advance.fileId],
   from: one.advance.next,
 })
@@ -228,7 +230,7 @@ await ask('http://localhost:5181/casos/voltar')
 check('and the clip is back', (await clip(lost.url)).ok)
 console.log('case 6: another quality at once, for the second player')
 const second = await through('tt9000201')
-const next = await through('tt9000201', { exactQuality: 720 })
+const next = await through('tt9000201', { exactQuality: 720, anyAudio: true })
 check(
   '1080p, then 720p with no wait',
   heightOf(second, second.fileId) === 1080 &&
