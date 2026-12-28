@@ -279,11 +279,11 @@ async function record(
  * scheduler, the frames, the input and the app's own sections, into
  * `trace.txt`. The trace's clock is the boot one; the presser's `clock` lines
  * give it next to the monotonic one. */
-function trace(folder: string) {
+function trace(folder: string, options: { shelf?: number }) {
   mkdirSync(folder, { recursive: true })
   buildPresser()
   const plan = join(folder, 'plan.txt')
-  writeFileSync(plan, tracePlan())
+  writeFileSync(plan, tracePlan(options))
   adb('push', plan, `${DEVICE}/tvplan.txt`)
   writeFileSync(
     join(folder, 'setup.json'),
@@ -1148,8 +1148,20 @@ const folders = rest.filter(
     !rest[at - 1]?.startsWith('--s') &&
     !rest[at - 1]?.startsWith('--p'),
 )
+/** Which shelf the arrows go to, and how far: `--shelf=6 --far=10`, after the
+ * folder (#4408). */
+const walk = Object.fromEntries(
+  rest.flatMap((arg) => {
+    const [, name, value] = /^--(shelf|far)=(\d+)$/.exec(arg) ?? []
+    return name ? [[name, Number(value)]] : []
+  }),
+)
 if (command === 'record')
-  await record(resolve(folders[0] ?? ''), !rest.includes('--no-video'))
+  await record(
+    resolve(folders[0] ?? ''),
+    !rest.includes('--no-video'),
+    launchPlan(LAYER, walk),
+  )
 else if (command === 'screen-record') {
   const route = ROUTES[folders[0] ?? '']
   if (!route)
@@ -1175,7 +1187,7 @@ else if (command === 'screen-record') {
   )
 else if (command === 'screen-report')
   console.log(screenReport(folders.map((folder) => resolve(folder))))
-else if (command === 'trace') trace(resolve(folders[0] ?? ''))
+else if (command === 'trace') trace(resolve(folders[0] ?? ''), walk)
 else if (command === 'trace-report')
   console.log(traceReport(folders.map((folder) => resolve(folder))))
 else if (command === 'analyze')
