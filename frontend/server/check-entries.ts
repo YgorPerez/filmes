@@ -164,6 +164,22 @@ export function recordEntry(account: string, entry: Entry, sent: number) {
   return true
 }
 
+/** Whether an entry of the account is still on the record as added by this server, and
+ * used by no play: it goes on as that, also after a restart. */
+export function stillOurs(entry: Entry) {
+  const name = nameOf(entry)
+  if (taken.has(name) || deleted.has(name)) return false
+  let kept = false
+  quietly((db) => {
+    kept =
+      db
+        .prepare('SELECT 1 FROM check_entries WHERE kind = ? AND id = ?')
+        .get(entry.kind, entry.id) !== undefined
+  })
+  if (kept) live.add(name)
+  return kept
+}
+
 /** Whether the entry is still a running check's own. */
 export const isCheckEntry = (entry: Entry) => live.has(nameOf(entry))
 
@@ -207,13 +223,14 @@ export function leftEntries(account: string) {
   return left
 }
 
-/** Deletes the entry with `work`, unless it is the Casa's. One that `work` could
- * not delete stays in the store, for the next check, and a play may use it. */
+/** Deletes the entry with `work`, unless it is the Casa's, and says whether it did.
+ * One that `work` could not delete stays in the store, for the next check, and a play
+ * may use it. */
 export async function deleteEntry(entry: Entry, work: () => Promise<void>) {
   const name = nameOf(entry)
-  if (taken.has(name)) return
+  if (taken.has(name)) return false
   const account = claim(entry)
-  if (account === undefined) return
+  if (account === undefined) return false
   // Before anything is asked: a play may look at any moment.
   const deletion = work()
   const mine: Deletion = { settled: deletion.catch(() => {}) }
@@ -222,6 +239,7 @@ export async function deleteEntry(entry: Entry, work: () => Promise<void>) {
   try {
     await deletion
     mine.over = moment()
+    return true
   } catch (error) {
     deleted.delete(name)
     // For the account's next check, unless a play came to use it meanwhile.
