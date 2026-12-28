@@ -1018,7 +1018,7 @@ O Fato de que uma Pessoa já assistiu a um filme. Pesa contra o filme e aparece 
 _Evitar_: assistido, histórico
 
 **Não vi** [unsee, `unseeFilm`, `restoreUnseen`, `sendDueUnseen`]:
-O toque no Vi de um filme que a Pessoa já viu, na página do filme: apaga numa gravação os Já vistos dela no próprio arquivo (o Já vi, a Nota dada no app, a vez registrada, a antiga entrada do Diário) e guarda o que saiu até uma hora em que vence. Antes dela, "Desfazer" os traz de volta com os mesmos `fato_id`, datas e Fonte; depois, a retirada vai ao Trakt dela, se ela o conectou e consentiu. O Já visto de um import ou de uma Sessão não sai por ali: a página diz de onde ele veio (#2029).
+O toque no Vi de um filme que a Pessoa já viu, na página do filme: apaga numa gravação os Já vistos dela no próprio arquivo (o Já vi, a Nota dada no app, a vez registrada, a antiga entrada do Diário) e guarda o que saiu até uma hora em que vence. Antes dela, "Desfazer" os traz de volta com os mesmos `fato_id`, datas e Fonte; depois, a retirada vai aos Serviços conectados dela pela Sincronização dos serviços. O Já visto de um import ou de uma Sessão não sai por ali: a página diz de onde ele veio (#2029).
 _Evitar_: desmarcar, desver
 
 **Favorito** [favorite, `favoritesSet`]:
@@ -1105,10 +1105,14 @@ Para cada Nota, estado e Já visto da Pessoa, o que ficou no Finder, de onde vei
 O que o Finder traz da conta de uma Pessoa num Serviço conectado: o que ela viu, as notas, os estados e a lista para ver, só o que mudou desde a última vez. Uma Nota que ela deu no Finder não muda por uma leitura.
 
 **Sincronização dos serviços** [`syncServices`]:
-A leitura de todos os Serviços conectados de uma Pessoa e o envio, a cada um, do que o acordo diz que falta lá. Roda quando ela conecta, abre o Finder ou uma Sessão (no máximo a cada 15 minutos), pede em "Ler agora" ou muda algo no Finder [`ServiceWake`], sem que nenhuma página espere.
+A leitura de todos os Serviços conectados de uma Pessoa e o envio, a cada um, do que o acordo diz que falta lá. Roda quando ela conecta, abre o Finder ou uma Sessão (no máximo a cada 15 minutos), pede em "Sincronizar agora" ou muda algo no Finder [`ServiceWake`], sem que nenhuma página espere.
 
 **Limite da sincronização** [service limits, `Limits`; o arquivo, `connected-services/<slug>/<serviço>-limits.json`]:
 Quantos títulos podem sumir de uma vez da lista de um Serviço conectado. Acima dele a sincronização daquele serviço fica **parada** [`stopped`]: nada é apagado em lugar nenhum e nada vai para lá até a Pessoa responder [`answerServiceStop`] se apaga também [`confirm`] ou se o serviço recebe de volta [`keep`].
+
+**Vez vista** [play, `playsOf`; o que está a caminho, `connected-services/<slug>/<serviço>-plays.json`]:
+Um registro de que a Pessoa viu um título, com número próprio, num Serviço conectado que guarda cada vez à parte, como o Trakt. Cada envio soma uma, então o Finder só envia quando sabe que lá não há nenhuma, e só tira a que conhece pelo número.
+_Evitar_: reprise (é ver de novo), play
 
 **Desfazer o envio** [undo of the sends, `undoServiceSends`; o registro, `connected-services/<slug>/<serviço>-undo.json`]:
 Pôr de volta, por 30 dias depois de conectar, o que o Finder criou ou mudou num Serviço conectado, sem tocar no que a Pessoa mudou lá desde então. O valor desfeito fica **retido** [`held`] no acordo: não vai de novo àquele serviço enquanto ela não o mudar. Num serviço em que um título é uma entrada só [`oneEntry`], o que não pode sair sem levar algo dela fica.
@@ -1122,7 +1126,7 @@ Um título de um serviço, ou alguns episódios dele, que o Finder não achou co
 _Evitar_: Fila de resolução (é dos filmes de um Import e espera o Dono), pendência
 
 **Conexão com o Trakt** [Trakt connection, `TraktConnection`; o registro, `trakt_grants`, e o dos outros Serviços conectados, `service_grants`]:
-A autorização que uma Pessoa dá ao Finder para ler e gravar na conta dela do Trakt: ela entra em `/trakt` com o e-mail do arquivo dela, marca o consentimento e conecta pelo Trakt. O registro só existe com o consentimento e fica no banco de login da VPS (`auth.sqlite`), com os tokens cifrados, fora do repo de dados. Desconectar apaga o registro e revoga o token no Trakt; um token que o Trakt recusa também apaga o registro, e ela precisa conectar de novo. O motor recebe do app só o acesso de cada Pessoa [Trakt access, `TraktAccess`]: o token, nada sem conexão, ou "recusado" [`TRAKT_REVOKED`].
+A autorização que uma Pessoa dá ao Finder para ler e gravar na conta dela do Trakt: ela entra em `/servicos` com o e-mail do arquivo dela, marca o consentimento, que é de ler e de enviar tudo, e conecta pelo Trakt. O registro só existe com o consentimento e fica no banco de login da VPS (`auth.sqlite`), com os tokens cifrados, fora do repo de dados. Desconectar apaga o registro e revoga o token no Trakt; um token que o Trakt recusa também apaga o registro, e ela precisa conectar de novo. O motor recebe do app só o acesso de cada Pessoa [Trakt access, `TraktAccess`]: o token, nada sem conexão, ou "recusado" [`TRAKT_REVOKED`].
 _Evitar_: login do Trakt, integração
 
 **Leitura do Trakt** [Trakt sync, `syncTrakt`]:
