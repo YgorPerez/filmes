@@ -284,7 +284,7 @@ Em todo quadro, o nome à vista foi comparado com o perfil do documento. Nenhum 
 
 O primeiro comando de cada abertura é abrir Ajustes.
 
-**O fluxo foi medido duas vezes, e só a segunda conta.** Escolher um perfil carrega outro documento, e na primeira vez o medidor perdia os últimos quadros da página que saía. Escolher com o mouse parecia levar 500 ms na mediana, com 19 de 20 amostras ambíguas. Agora cada leitura sai da página na hora. Nos outros comandos do computador, as medianas das duas vezes ficaram a até 7 ms uma da outra.
+**O fluxo foi medido duas vezes, e só a segunda conta.** Escolher um perfil carrega outro documento, e na primeira vez o medidor perdia os últimos quadros da página que saía. Escolher com o mouse parecia levar 500 ms na mediana, com 19 de 20 amostras ambíguas. Agora cada leitura sai da página na hora. Nos outros comandos do computador, as medianas das duas vezes ficaram a até 8 ms uma da outra.
 
 ### Até a página inteira
 
@@ -349,4 +349,4 @@ O medidor custou no máximo 0,43 ms por quadro no computador e 1,92 no celular.
 
 - **Fechar o menu** leva 229 ms com o mouse e 163 pelo teclado em toda rodada. Um número tão firme parece a duração de uma transição.
 - **Primeira abertura do menu:** 244 ms com o mouse, contra 130 nas seguintes.
-- **Escolher um perfil** carrega um documento inteiro. Até ele aparecer, houve até 215 ms sem quadro no computador e 502 no celular, e até 2,0 s nas primeiras trocas da rodada.
+- **Escolher um perfil** carrega um documento inteiro. Até ele aparecer, houve até 215 ms sem quadro no computador e 515 no celular, e até 2,0 s nas primeiras trocas da rodada.
