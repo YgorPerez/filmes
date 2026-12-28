@@ -19,6 +19,8 @@ import {
 
 /** Read once: `finder-fixture.ts` gives `PORT` to the app after this one. */
 const PORT = Number(process.env.PORT ?? 4513)
+/** Where it listens, when its links name another port (`fixture-ports.ts`). */
+const LISTENS_ON = Number(process.env.E2E_GOOGLE_LISTENS_ON ?? PORT)
 
 type Grant = { email: string; challenge: string }
 
@@ -510,4 +512,4 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
 
 export const google = createServer(
   (request, response) => void handle(request, response),
-).listen(PORT, 'localhost')
+).listen(LISTENS_ON, 'localhost')
