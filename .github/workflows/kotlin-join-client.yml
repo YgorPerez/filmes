@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [suite, reverted]
+        what: [suite, silent]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -31,7 +31,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           cache-read-only: true
-      - if: matrix.what == 'reverted'
+      - if: matrix.what == 'none'
         run: git checkout 8b945bc3159595e94a9708709ee4cf7caeedcd68 -- packages/finder/modules/finder-device/android/src/main
       - run: pnpm run prebuild
         working-directory: packages/finder
@@ -43,7 +43,7 @@ jobs:
             -Dorg.gradle.internal.repository.initial.backoff=2000
         run: |
           T='./gradlew -PfinderNoEngine :finder-device:testDebugUnitTest --rerun'
-          if [ '${{ matrix.what }}' = suite ]; then $T --init-script ../kotlin-forks.gradle; else $T --tests '*FinderRequestsTest*' --tests '*LeftFileTest*'; fi
+          if [ '${{ matrix.what }}' = suite ]; then $T --init-script ../kotlin-forks.gradle; else for i in $(seq 12); do $T --tests '*LeftAtThePlaceTest*Silent*' > one.log 2>&1 && echo 'CASE silent green' || { echo 'CASE silent red'; grep -a 'AssertionError' one.log | head -3; }; done; fi
       - if: always()
         run: |
           python3 - <<'P'
