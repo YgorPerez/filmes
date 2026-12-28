@@ -32,6 +32,34 @@ const VIDEO: Record<string, string> = {
   vp9: 'VP9',
   vp8: 'VP8',
 }
+/** Only replace release hints with codecs the resolver recognises. Different
+ * audio tracks can require different decoders, so no one of them rules out
+ * the whole file. */
+export function withTrackCodecs<S extends StatedRelease>(
+  stream: S,
+  tracks?: Pick<FileTracks, 'video' | 'audio'>,
+): S {
+  if (!tracks) return stream
+  const codec = VIDEO[tracks.video?.codec ?? '']
+  const first = tracks.audio[0]?.codec
+  const audio =
+    first && tracks.audio.every((track) => track.codec === first)
+      ? AUDIO[first]
+      : undefined
+  return {
+    ...stream,
+    ...((codec === 'HEVC' || codec === 'H.264' || codec === 'AV1') && {
+      codec,
+    }),
+    ...((audio === 'TrueHD' ||
+      audio === 'DTS' ||
+      audio === 'E-AC-3' ||
+      audio === 'AC-3' ||
+      audio === 'Opus' ||
+      audio === 'AAC') && { audioCodec: audio }),
+  }
+}
+
 /** Every browser that opens a container by itself decodes these. */
 const PLAIN_AUDIO = ['AAC', 'Opus']
 

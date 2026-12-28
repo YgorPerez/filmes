@@ -7,6 +7,7 @@ import { isDirect, type DirectHttp } from './direct-http'
 import { heardIn, linkAudio, speaksAny, type AskedAudio } from './direct-tracks'
 import { knownTracks, type FileTracks } from './file-tracks'
 import { mayBeDefinite, playbackFile } from './playback-file'
+import { withTrackCodecs, type StatedRelease } from './self-sufficient'
 import type { SourceKind } from './source-kind'
 
 type Listed = {
@@ -34,9 +35,7 @@ function heardOf({ audio = [], assumedAudio }: Listed, tracks?: FileTracks) {
 
 /** What the tracks of each of `files` say it has; the others are absent. A
  * link keeps its own (`linkAudio`). */
-export function knownAudio<F extends Listed>(
-  files: readonly F[],
-): ReadonlyMap<F, string[]> {
+function tracksByFile<F extends Listed>(files: readonly F[]) {
   const definite = files
     .filter(mayBeDefinite)
     .map((file) => ({ file, id: playbackFile(file) }))
@@ -45,13 +44,23 @@ export function knownAudio<F extends Listed>(
     : new Map<string, FileTracks>()
   return new Map(
     definite.flatMap(({ file, id }) => {
-      const heard = heardOf(file, tracks.get(id))
-      return heard ? [[file, heard] as const] : []
+      const found = tracks.get(id)
+      return found ? [[file, found] as const] : []
     }),
   )
 }
 
+export function knownAudio<F extends Listed>(files: readonly F[]) {
+  const known = new Map<F, string[]>()
+  for (const [file, tracks] of tracksByFile(files)) {
+    const heard = heardOf(file, tracks)
+    if (heard) known.set(file, heard)
+  }
+  return known
+}
+
 type Asked = AskedAudio & {
+  capabilities?: { skipUnplayable?: true }
   /** The title's original languages, when they are known. */
   original?: readonly string[]
   /** "Só estes": no guess is enough to start a file (#3937). */
@@ -86,15 +95,19 @@ type Told = {
 
 /** `streams` with what is known of the audio of each. `reads`: whether the
  * server reads the file before it plays. */
-export function withHeardAudio<S extends Listed & Told>(
+export function withHeardAudio<S extends Listed & Told & StatedRelease>(
   streams: readonly S[],
   asked: Asked,
   reads: (stream: S) => boolean,
 ): S[] {
-  const known = knownAudio(streams)
+  const known = tracksByFile(streams)
   const silent = namesNothing(asked)
-  return streams.map((stream) => {
-    const heard = known.get(stream)
+  return streams.map((listing) => {
+    const tracks = known.get(listing)
+    const stream = asked.capabilities?.skipUnplayable
+      ? withTrackCodecs(listing, tracks)
+      : listing
+    const heard = heardOf(stream, tracks)
     const unstated = silent && !stream.audio.length
     if (!heard && !unstated) return stream
     // Once she stopped waiting for a language, any other will do.
@@ -145,3 +158,19 @@ export const yieldsUnread = (
   file: File,
   { preferredFile }: { preferredFile?: string },
 ) => isUnstated(file) && playbackFile(file) !== preferredFile
+
+/** A missing codec is no refusal. Keep the open file for fallback while
+ * another ready copy at the same quality can satisfy the same request. */
+export function knownAlternative(
+  file: StatedRelease,
+  next: (File & StatedRelease & { camera?: true }) | undefined,
+  languages?: readonly string[],
+) {
+  return (
+    !file.codec &&
+    next?.codec &&
+    !next.camera &&
+    next.resolution === file.resolution &&
+    (!languages || mayHaveOneOf(next, languages))
+  )
+}
