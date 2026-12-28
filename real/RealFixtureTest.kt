@@ -237,7 +237,9 @@ class RealFixtureTest {
     private fun check(what: String, right: Boolean, more: Any? = "") = say("CHECK ${if (right) "OK " else "NO "} $what | $more")
     private fun signal(name: String) { ProcessBuilder("kill", "-$name", java.io.File("/tmp/server.pid").readText().trim()).start().waitFor(); say("SERVER $name") }
     private fun limpo() = listOf("voltar", "depressa", "anda", "baixar").forEach(::caso)
+    private val parts = runCatching { java.io.File("/tmp/parts").readText().trim() }.getOrDefault("")
     private fun part(name: String, does: () -> Unit) {
+        if (parts.isNotEmpty() && name.substringBefore(' ').trimEnd(',') !in parts.split(' ')) return
         say("PART $name")
         runCatching(does).onFailure { say("CHECK NO  $name broke | ${it.javaClass.simpleName} ${it.message?.take(200)} ${it.stackTrace.firstOrNull { at -> "RealFixture" in at.className }}") }
     }
@@ -293,17 +295,70 @@ class RealFixtureTest {
                 goesBy(12_000, root); check("B2: it stays", root.film() == "1080p pt", "${root.film()} at ${root.place()}")
             }
         }
-        part("F3, the place when the film breaks in a wait") {
-            limpo(); page("tt9000105")
-            session("F3", "tt9000105", inicio = true) { _, root ->
-                root.until(10_000) { film() != null }; goesBy(4_000, root)
-                root.quality("480p"); goesBy(2_000, root); caso("cortar"); var last = 0L
-                val at = root.until(50_000) { film()?.let { last = place() }; film() == null }
-                check("F3: the film stops and the wait stays", root.reads(waits), "stopped after $at ms at $last, awake=${root.awake()}")
-                goesBy(3_000, root); caso("preparado")
-                root.until(20_000) { film()?.startsWith("480p") == true }
-                check("F3: 480p begins where it stopped", root.film()?.startsWith("480p") == true && kotlin.math.abs(root.place() - last) < 2_500, "${root.film()} from $last to ${root.place()}")
+        val sal = "tt9000105"
+        /** The film in 1080p that comes little by little, open and playing. */
+        fun opens(root: ViewGroup): Boolean {
+            val at = root.until(40_000) { film() != null }
+            check("it opens in a few seconds, in 1080p", at != null && at < 6_000 && root.film() == "1080p pt", "${root.film()} after $at ms")
+            return root.film() == "1080p pt"
+        }
+        /** Until the film stands still: where it stopped. */
+        fun stops(root: ViewGroup, most: Long): Pair<Long?, Long> {
+            var last = root.place(); var since = System.currentTimeMillis()
+            val at = root.until(most) {
+                val now = if (film()?.startsWith("1080p") == true) place() else last
+                if (now > last) { last = now; since = System.currentTimeMillis() }
+                film()?.startsWith("1080p") != true || System.currentTimeMillis() - since > 1_500
             }
+            return at to last
+        }
+        part("F3, the film breaks while 480p is prepared") {
+            limpo(); page(sal)
+            session("F3", sal, inicio = true) { _, root ->
+                opens(root); goesBy(4_000, root)
+                root.quality("480p"); goesBy(2_000, root); caso("cortar")
+                val (at, last) = stops(root, 60_000)
+                check("F3: the film goes on some 20 s and stops", at != null && at in 8_000..40_000, "$at ms, at $last"); goesBy(1_000, root)
+                check("F3: and the wait stays", root.reads(waits), "awake=${root.awake()}")
+                caso("preparado"); val then = root.until(30_000) { film()?.startsWith("480p") == true }
+                check("F3: 480p begins where it stopped", root.film() == "480p pt" && kotlin.math.abs(root.place() - last) < 3_000, "${root.film()} after $then ms, from $last to ${root.place()}")
+            }
+        }
+        part("F1, the film breaks while a slow 720p gets ready") {
+            limpo(); page(sal)
+            session("F1", sal, inicio = true) { _, root ->
+                opens(root); caso("devagar"); caso("cortar"); goesBy(10_000, root)
+                check("F1: the film still plays 10 s after the cut", root.film() == "1080p pt", root.place()); root.quality("720p")
+                val (_, last) = stops(root, 40_000); val then = root.until(40_000) { film() == "720p pt" }
+                check("F1: 720p goes on from there", root.film() == "720p pt" && root.place() - last in -3_000..4_000, "after $then ms, from $last to ${root.place()}")
+            }
+        }
+        part("E8, the connection goes and comes back") {
+            limpo(); page(sal)
+            session("E8", sal, inicio = true) { _, root ->
+                opens(root); goesBy(5_000, root); caso("cair")
+                val (at, last) = stops(root, 60_000)
+                check("E8: it goes on some 20 s and stops", at != null && at in 8_000..40_000, "$at ms, at $last")
+                val told = root.until(60_000) { allViews.filterIsInstance<android.widget.Button>().any { it.isShown && it.text.contains("Tentar") } }
+                check("E8: the app says that it could not go on", told != null, "after $told ms"); caso("voltar")
+                root.tap("Tentar") { it.text.contains("Tentar") }
+                val then = root.until(40_000) { film() != null }
+                check("E8: then it goes on from there", root.film() != null && kotlin.math.abs(root.place() - last) < 4_000, "${root.film()} after $then ms, from $last to ${root.place()}")
+            }
+        }
+        part("J8, on a TV, with 0:30 saved") {
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+            shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature("amazon.hardware.fire_tv", true)
+            limpo(); page(sal)
+            val who = JSONObject().put("household", "casa-do-bruno").put("person", "bruno").put("film", sal)
+            val read = JSONObject(post("posicao", who, token))
+            post("posicao", JSONObject(who.toString()).put("position", 30_000).put("duration", 60_000).put("revisions", read.getJSONArray("revisions")), token)
+            session("J8", sal, inicio = true) { _, root ->
+                opens(root); check("J8: it begins at 0:00", root.place() < 6_000, root.place()); goesBy(5_000, root); caso("cortar")
+                val (at, last) = stops(root, 60_000); val then = root.until(40_000) { film() == "720p pt" }
+                check("J8: 720p goes on where it stopped, not at 0:30 nor 0:00", root.film() == "720p pt" && last > 10_000 && kotlin.math.abs(root.place() - last) < 4_000, "stopped after $at ms at $last, 720p after $then ms at ${root.place()}")
+            }
+            shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature("amazon.hardware.fire_tv", false)
         }
         part("A5, the debrid says nothing (the server's 2 minutes)") {
             limpo(); page(ponte)

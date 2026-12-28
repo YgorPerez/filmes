@@ -10,7 +10,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [27eebf891d93f558743cfda9cd11afa901e4fd59]
+        app: [4a536cd335b87ba2e18dadb3b6b7f4038b18df0b]
+        server: [redmi, 99a857fa8aff8515330a6bcbfd9dae7bf1506962]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -30,9 +31,17 @@ jobs:
           github-token: ${{ github.token }}
           path: got
       # The very files that run on the test PC; only Node is the one of Linux.
-      - run: |
+      - if: matrix.server == 'redmi'
+        run: |
           echo "c12dae0a3698fea8f74ea550fd2285ec412737ac3c16c6f8206fd6e90923d182  got/finder-fixture-server-windows-x64.zip" | sha256sum -c
-          mkdir server; unzip -q got/finder-fixture-server-windows-x64.zip -d server; echo "server $(cat server/COMMIT)"; git -C app log -1 --format='app %H %s'
+          mkdir server; unzip -q got/finder-fixture-server-windows-x64.zip -d server; echo "server $(cat server/COMMIT)"
+      - if: matrix.server != 'redmi'
+        uses: actions/checkout@v4
+        with:
+          path: server
+          ref: ${{ matrix.server }}
+          persist-credentials: false
+      - run: echo 'F3 F1 E8 J8' > /tmp/parts; git -C app log -1 --format='app %H %s'
       - uses: pnpm/action-setup@v4
         with:
           package_json_file: app/package.json
@@ -41,6 +50,9 @@ jobs:
           node-version: 24
       - run: pnpm install --frozen-lockfile
         working-directory: app
+      - if: matrix.server != 'redmi'
+        run: pnpm install --frozen-lockfile && cd frontend && node ./e2e/build-app.ts < <(sleep 1500)
+        working-directory: server
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
