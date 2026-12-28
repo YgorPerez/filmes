@@ -100,8 +100,15 @@ internal class SourceWarmup(
         // The server put the quality she keeps first: only a file she chose goes before it.
         val first = store.lastFile(chooser, episode ?: title)?.takeIf { !exact || it.picked }?.file
             ?: episode?.takeUnless { exact }?.let { fileOfShow(list, store.showTorrent(chooser, title)) }
-        fun candidates(wanted: String?) = raceCandidates(list, null, emptySet(), store.quality().maxResolution, wanted, first, unread = true)
-        val ranked = candidates(language.requested).ifEmpty { language.nextOf(candidates(null)) }.filter(language::accepts)
+        // The play leaves these for last too (#4865), but for one she picked, or that played last when no other has her language.
+        store.lacking.listed(episode ?: title, list)
+        val lacking = language.preferred?.let { store.lacking.of(episode ?: title, it) }.orEmpty()
+        val picked = store.lastFile(chooser, episode ?: title)?.takeIf { it.picked }?.file
+        fun candidates(wanted: String?, left: Set<String>) =
+            raceCandidates(list, null, left, store.quality().maxResolution, wanted, first, unread = true)
+        val ranked = candidates(language.requested, lacking - setOfNotNull(picked))
+            .ifEmpty { language.nextOf(candidates(null, lacking - setOfNotNull(first))) }
+            .ifEmpty { language.nextOf(candidates(null, emptySet())) }.filter(language::accepts)
         return ranked.takeWhile { it.has("torrent") }.map { it.getJSONObject("torrent") }
             .distinctBy { it.getString("infoHash").lowercase() }.take(CONNECTED)
     }

@@ -63,6 +63,19 @@ class SourceWarmupTest {
         assertTrue(removed().isEmpty())
     }
 
+    /** #4865: an earlier play read their tracks, and the next one leaves them for last too. */
+    @Test fun aFileKnownToLackTheLanguageDoesNotWait() {
+        LackingFiles(RuntimeEnvironment.getApplication()).add("fileb", listOf("de"))
+        list = answer(file('b', 1, "de"), file('c', 2, "de"))
+        warmup.prepare(viewing())
+        run()
+        assertEquals(listOf('c'), created())
+        list = answer(file('b', 1, "de"))
+        warmup.prepare(viewing("tt9000200"))
+        run()
+        assertEquals(listOf('c', 'b'), created())
+    }
+
     /** #3653: the play asks for the quality she keeps, so what waits is of that one. */
     @Test fun theQualitySheKeepsIsLookedForHereToo() {
         KeptQualities(RuntimeEnvironment.getApplication()).keep("home", "bruno", "tt9000102", 720)
