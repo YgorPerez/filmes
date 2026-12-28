@@ -10,7 +10,7 @@ node scripts/lane.ts release <número>                 # libera; o ramo continua
 
 - `take` devolve a lane que já está no ramo, ou uma livre, ou abre outra. O `pnpm install` só roda quando o `pnpm-lock.yaml` mudou desde o último na lane.
 - Ela só está livre sem ramo, sem arquivo mudado e sem commit fora do `origin`. O `release` recusa a que tem trabalho sem envio: faça commit e push antes.
-- **Quem limita é a CPU e a memória, não um número de lanes.** Um ramo novo só recebe uma lane, livre ou nova, com 4 GB de memória livre e até 80% da CPU ocupada; a nova pede também 15 GB de disco. A lane que já está no ramo é devolvida sempre. A recusa diz qual leitura faltou: espere, ou use outra máquina. Decisão do Dono de 2026-12-27 (#4667), no lugar do limite por máquina do #3866.
+- **Quem limita é a CPU e a memória, não um número de lanes.** Um ramo novo só recebe uma lane, livre ou nova, com 4 GB de memória livre e a CPU ocupada até o limite da máquina; a nova pede também 15 GB de disco. A lane que já está no ramo é devolvida sempre. A recusa diz qual leitura faltou: espere, ou use outra máquina. Decisão do Dono de 2026-12-27 (#4667), no lugar do limite por máquina do #3866.
 - O limite da CPU é da máquina: `git config filmes.cpu <por cento>` no clone, 80 sem ele. São 90 na `IT-LT-87` e 80 na `WIN-6M5JNNS9AOU`. Decisão do Dono de 2026-12-27 (#4679).
 - `git config filmes.lanes <n>` no clone é um teto opcional; `0` fecha a máquina.
 - **Libere a lane assim que o trabalho estiver no `origin` e só faltar o CI ou uma revisão.** Se o CI falhar, `take` com o mesmo ramo devolve uma. Decisão do Dono de 2026-12-27 (#4667).
@@ -18,9 +18,9 @@ node scripts/lane.ts release <número>                 # libera; o ramo continua
 
 ## Escolher a máquina
 
-**Todo trabalho novo começa pela escolha do PC.** Antes de pedir uma lane, abrir uma thread ou chamar um delegado para um ticket, leia a carga de cada máquina: `t3_environment_links` diz quais respondem, e `t3_environment_read` traz em `machine` a CPU usada, a memória e o disco livres. Decisão do Dono de 2026-12-27 (#4679).
+**Todo trabalho novo começa pela escolha do PC.** Antes de pedir uma lane, abrir uma thread ou chamar um delegado para um ticket, leia a carga de cada máquina: `t3_environment_links` diz quais das outras respondem, e `t3_environment_read` traz em `machine` a CPU usada, a memória e o disco livres (sem `environmentId`, os da sua). Decisão do Dono de 2026-12-27 (#4679).
 
-- Serve a que tem 4 GB de memória livre e a CPU abaixo do limite dela. Entre as que servem, vai a que tem mais núcleos livres (`cpuCount` × a parte sem uso); no empate, a com mais memória livre.
+- Serve a que tem 4 GB de memória livre e a CPU ocupada até o limite dela. Entre as que servem, vai a que tem mais núcleos livres (`cpuCount` × a parte sem uso); no empate, a com mais memória livre.
 - Leia de novo a cada trabalho: a carga muda em minutos. Ao mandar vários de uma vez, conte os que você acabou de mandar.
 - Continua onde está o trabalho que já tem uma lane, e o que depende da máquina: o lançamento do APK e a rotina das Falhas são da `IT-LT-87`, e um teste num aparelho vai para onde ele está ligado.
 - O `ygor-note` fica de fora enquanto o Dono não disser que a ventoinha foi trocada.

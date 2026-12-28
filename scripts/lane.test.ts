@@ -102,7 +102,9 @@ it('a machine may say how busy its CPU can be', async () => {
   machine.cpu = 0.91
   await expect(open.take('ticket/2-b')).rejects.toThrow('the limit is 90%')
   git(main, 'config', 'filmes.cpu', 'much')
-  expect(() => lanes(main, { install: () => {} })).toThrow('filmes.cpu is "much"')
+  expect(() => lanes(main, { install: () => {} })).toThrow(
+    'filmes.cpu is "much"',
+  )
 })
 
 it('a new lane needs room, and the refusal says what is short', async () => {
@@ -144,8 +146,10 @@ it('keeps lane access when the local journal is unavailable and reports only the
     },
   })
   expect(basename(await take('ticket/12-private'))).toBe('lane-1')
-  expect(messages).toEqual([
-    'Work event storage failed (14)',
-    'Work event storage failed (14)',
-  ])
+  // SQLITE_CANTOPEN, or its extended code for a directory: it depends on the
+  // SQLite and the system.
+  const failure = expect.stringMatching(
+    /^Work event storage failed \((14|526)\)$/,
+  )
+  expect(messages).toEqual([failure, failure])
 })
