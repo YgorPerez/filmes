@@ -254,6 +254,8 @@ it('a play with no source says why, with the status and no file', async () => {
     report: { code: 'no_source', status: 404 },
   })
   expect(posted[0]!.report).not.toHaveProperty('file')
+  // It was no pick.
+  expect(posted[0]!.report).not.toHaveProperty('ending')
 })
 
 /** The service worker, which says `said` of the file it was given. */
@@ -311,6 +313,30 @@ it('the case of #2919: the report names the link the page may not read and the c
     readable: false,
     cache: 'answered',
   })
+})
+
+it('a link that answers a web page is no file the player may read', async () => {
+  using _ = reporting()
+  link = async () =>
+    new Response('<html>', {
+      headers: { 'content-type': 'text/html; charset=utf-8' },
+    })
+  await brokenPlay()
+  await expect.poll(() => posted.length).toBe(1)
+  const { report } = posted[0] as Sent
+  expect(report.file.link).toEqual({
+    readable: false,
+    status: 200,
+    type: 'text/html',
+    ranges: false,
+  })
+  expect(report.steps).toContainEqual(
+    expect.objectContaining({
+      step: 'link_test',
+      reason: 'unreadable',
+      format: 'text/html',
+    }),
+  )
 })
 
 it('no link is read while no report may leave: nobody to send it, off, refused to say, or a file of her own', async () => {
