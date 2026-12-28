@@ -78,6 +78,7 @@ export function FilmScreen({
         ) : (
           <FilmView
             page={page}
+            loadingShowtimes={loadingShowtimes}
             cinema={
               cinema === 'sign-in' ? (
                 <AppLink

@@ -117,6 +117,10 @@ function useKeptPlace(
   }, [bar, sheet, film])
 }
 
+export function useTitleHash() {
+  return useSyncExternalStore(subscribeHash, readHash, noHash)
+}
+
 export function useTitleTabs(
   page: FilmPage,
   {
@@ -134,7 +138,7 @@ export function useTitleTabs(
 ) {
   const tabs = tabsOf(page, similar, cinema)
   const bar = useRef<HTMLDivElement>(null)
-  const address = useSyncExternalStore(subscribeHash, readHash, noHash)
+  const address = useTitleHash()
   const hash = paged ? address : ''
   const [open, setOpen] = useState<{
     film: string
