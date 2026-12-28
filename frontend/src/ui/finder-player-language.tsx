@@ -77,7 +77,7 @@ function inThisFile(
     ...languageBackLabels(language),
     press: () => {
       changes()
-      void embedded.choose(track, audioChosen)
+       embedded.choose(track, audioChosen)
     },
   }
 }
