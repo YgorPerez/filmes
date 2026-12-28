@@ -4,7 +4,7 @@ import { CAST_CHANNEL, CAST_RECEIVER } from '#/content/cast'
 import { CAST_CAPABILITIES, CAST_HEIGHT, castPlays } from './cast-files'
 import { titleSources } from './converted-sources'
 import type { Player } from './player'
-import { asker, askingBy, type Casa } from './site'
+import { asker, askingBy, type Answer, type Casa } from './site'
 import { Stage } from './stage'
 import type { Named } from './viewing'
 import type { Messages } from './words'
@@ -191,20 +191,26 @@ export function castTv({
     show.casting(true)
     rest(true)
     await leave()
-    const answer = await grant('receber', { body: { code } })
+    const answer = await grant('receber', {
+      body: {
+        code,
+        film: title.episodeId === undefined ? title.film : undefined,
+      },
+    })
     if (!answer || answer.status !== 200) {
       console.warn('Cast: code', answer ? answer.status : 'no answer')
       return refuse()
     }
-    const casa = forDevice(answer.body as Casa)
+    const granted = answer.body as Casa & { place?: Answer }
+    const casa = forDevice(granted)
     const tv = receiver(casa.household, Date.now, generation)
-    on = { stage: staged(casa, tv, named), tv }
+    on = { stage: staged(casa, tv, named, granted.place), tv }
     const remotes = [{ id: SENDER, name: '', connected: true }]
     hear({ type: 'opened', id: CAST_RECEIVER, remotes })
     const [{ person }] = casa.profiles as [Casa['profiles'][number]]
     hear({ ...title, type: 'title', chooser: person, controller: SENDER })
   }
-  function staged(casa: Casa, tv: Receiver, named?: Named) {
+  function staged(casa: Casa, tv: Receiver, named?: Named, place?: Answer) {
     return new Stage({
       receiver: tv,
       say,
@@ -215,8 +221,16 @@ export function castTv({
         lock: noAnswer,
         // A late result from the previous title must never make a follow-up
         // request with the new grant's cookie.
-        asking: (action, body, cancel) =>
-          on?.tv === tv ? ask(action, body, cancel) : noAnswer(),
+        asking: (action, body, cancel) => {
+          if (on?.tv !== tv) return noAnswer()
+          // Only the first read. Writes and retries always go to the site.
+          if (place && action === 'posicao' && !('position' in body)) {
+            const first = place
+            place = undefined
+            return Promise.resolve(first)
+          }
+          return ask(action, body, cancel)
+        },
       },
       player,
       capabilities: () => Promise.resolve(CAST_CAPABILITIES),

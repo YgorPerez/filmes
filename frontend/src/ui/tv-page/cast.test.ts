@@ -1328,7 +1328,7 @@ test('a code plays the title from the place sent, with its subtitle, as whoever 
   const { on, video, of, last, shows } = chromecast()
   on.hears(title)
   await settle()
-  expect(of('receber')).toEqual([{ code: 'one-time' }])
+  expect(of('receber')).toEqual([{ code: 'one-time', film: title.film }])
   expect(of('resolver')[0]).toMatchObject({
     household: 'casa-do-bruno',
     attendees: ['bruno'],
@@ -1509,6 +1509,32 @@ test('a code that is worth nothing leaves it waiting, and the site is told', asy
   await settle()
   expect(last('title')).toMatchObject({ answer: 'declined' })
   expect(shows.at(-1)).toBe('waiting')
+  expect(video.url).toBe('')
+})
+
+test('an episode reads its own place after the grant', async () => {
+  const { on, of } = chromecast()
+  const episode = { episodeId: 'tt9000102', season: 1, episode: 2 }
+  on.hears({ ...title, ...episode })
+  await settle()
+  expect(of('receber')).toEqual([{ code: 'one-time' }])
+  expect(of('posicao')).toMatchObject([{ film: title.film, ...episode }])
+})
+
+test('a place refusal in the grant stops even a title with a sender position', async () => {
+  const { on, of, video, shows } = chromecast({
+    receber: () => ({
+      household: 'casa-do-bruno',
+      playback: true,
+      profiles: [{ person: 'bruno', playbackProfile: tastes }],
+      place: { status: 401, body: { error: 'unauthorized' } },
+    }),
+  })
+  on.hears(title)
+  await settle()
+  expect(shows.at(-1)).toHaveProperty('failure')
+  expect(of('posicao')).toEqual([])
+  expect(of('resolver')).toEqual([])
   expect(video.url).toBe('')
 })
 
