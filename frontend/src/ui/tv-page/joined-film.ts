@@ -209,12 +209,7 @@ export class JoinedFilm {
       const reached = await this._piece(piece.start, run, late)
       at = Math.max(at, Math.floor(reached))
       empty = at > this._asked ? 0 : empty + 1
-      if (
-        run.over ||
-        (run.answer.answer !== 'refused' &&
-          this._isWhole(at, from, reached, empty))
-      )
-        break
+      if (run.over || this._isWhole(at, from, reached, empty, run.answer)) break
       if (!empty) {
         late = Infinity
         continue
@@ -236,8 +231,14 @@ export class JoinedFilm {
   }
 
   /** Whether the film got to its end, or as near as the converter takes it. */
-  private _isWhole(at: number, from: number, reached: number, empty: number) {
-    if (at <= from) return false
+  private _isWhole(
+    at: number,
+    from: number,
+    reached: number,
+    empty: number,
+    failure: ConversionFailure,
+  ) {
+    if (failure.answer === 'refused' || at <= from) return false
     const { duration } = this._file
     return (
       reached >= duration - 1 ||

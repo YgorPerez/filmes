@@ -168,10 +168,21 @@ async function probe(
   } finally {
     over.abort()
   }
+  return failedProbe(left, answer, piece, trouble)
+}
+
+/** Only a refusal rules out another probe. Leaving the page is not a failure. */
+function failedProbe(
+  left: AbortSignal,
+  answer: ConverterAnswer,
+  piece: ReturnType<ConversionFailures['piece']>,
+  trouble: Conversion['trouble'],
+): false | 'refused' {
   if (left.aborted) return false
-  if (answer.answer === 'refused') piece.fail(answer)
+  const refused = answer.answer === 'refused'
+  if (refused) piece.fail(answer)
   trouble?.('probe', answer)
-  return answer.answer === 'refused' ? 'refused' : false
+  return refused ? 'refused' : false
 }
 
 /** The whole boxes of the piece that starts at the second `at`, as they come:
