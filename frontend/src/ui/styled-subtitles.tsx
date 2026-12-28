@@ -244,7 +244,7 @@ function useFaults(
   const told = useRef<{ drawing?: boolean; fonts?: string }>({})
   const say = (reason: string) => latest.current(reason, subtitle.language)
   return {
-    async read(at: number, signal: AbortSignal) {
+    read: async (at: number, signal: AbortSignal) => {
       let script: Script
       try {
         script = await load(subtitle, at, signal)
@@ -259,7 +259,7 @@ function useFaults(
       told.current.fonts = fonts
       return script
     },
-    drawingFailed(reason: string) {
+    drawingFailed: (reason: string) => {
       told.current.drawing = true
       setBroken(reason)
       say(reason)
