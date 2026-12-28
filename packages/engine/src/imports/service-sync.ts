@@ -95,7 +95,7 @@ import { keyOf, lastWatched, numbered, sameWatch } from './service-titles.ts'
 import {
   dropUndo,
   knownThere,
-  readUndo,
+  readRecord,
   settleStep,
   undoIsDue,
   undoOf,
@@ -1006,10 +1006,11 @@ export const syncService = Effect.fnUntraced(function* (
           if (input.incrementalOnly && !before.cursor)
             return { status: 'recent' }
           // Its own removals there are no edits of hers (`service-undo.ts`).
-          const undo = yield* readUndo(slug, service.id)
+          const undo = yield* readRecord(slug, service.id)
+          const isOver = undo !== null && now >= undo.until
           if (
             before.syncedAt !== null &&
-            (undoIsDue(undo, now) || undo?.step !== undefined)
+            ((!isOver && undoIsDue(undo, now)) || undo?.step !== undefined)
           )
             return { status: 'undoing' }
           const failed = (failure: string, waitUntil: number | null = null) => {

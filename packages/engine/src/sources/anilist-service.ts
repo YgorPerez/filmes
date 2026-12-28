@@ -9,9 +9,9 @@ import {
 } from './anilist-api.ts'
 import {
   readBefore,
+  tookBackOf,
   writeBefore,
   type Before,
-  type Taken,
 } from './anilist-before.ts'
 import { aniListGate, type AniListGate } from './anilist-gate.ts'
 import {
@@ -731,14 +731,9 @@ export const aniListService = (
         const book = yield* readBefore(person)
         const did = new Map<string, TookBack>()
         const open: string[] = []
-        const says = ({ left, stayed, nota }: Taken, days = 0): TookBack => ({
-          left,
-          stayed: stayed + days,
-          ...(nota !== undefined && { nota }),
-        })
         for (const id of numbers) {
           const taken = book.get(id)?.taken
-          if (taken?.landed) did.set(id, says(taken))
+          if (taken?.landed) did.set(id, tookBackOf(taken))
           else if (taken) open.push(id)
         }
         // Nobody answered these: the entry tells.
@@ -753,7 +748,10 @@ export const aniListService = (
             if (hasLanded(taken, entry, Viewer.mediaListOptions.scoreFormat))
               did.set(
                 String(id),
-                says(taken, taken.days.filter((day) => entry?.[day]).length),
+                tookBackOf(
+                  taken,
+                  taken.days.filter((day) => entry?.[day]).length,
+                ),
               )
           }
         }

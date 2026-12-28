@@ -13,11 +13,15 @@ import {
   type ServiceRead,
   type ServiceTitle,
   type SyncRecord,
+  type TookBack,
 } from '../sources/connected-service.ts'
 import {
   beforeIsOver,
   beforePath,
+  keepUnanswered,
+  readBefore,
   settleTaken,
+  tookBackOf,
 } from '../sources/anilist-before.ts'
 import { type ServiceId, SERVICE_IDS } from '../sources/service-ids.ts'
 import {
@@ -197,12 +201,17 @@ const readAt = Effect.fnUntraced(function* (path: string) {
   )
 })
 
+/** The record as it is, for what an undo did there: the agreement takes that
+ * also after the 30 days. */
+export const readRecord = (slug: string, service: ServiceId) =>
+  readAt(pathOf(slug, service))
+
 /** The record of her sends, while its 30 days last. */
 export const readUndo = Effect.fnUntraced(function* (
   slug: string,
   service: ServiceId,
 ) {
-  const record = yield* readAt(pathOf(slug, service))
+  const record = yield* readRecord(slug, service)
   return record && (yield* Clock.currentTimeMillis) < record.until
     ? record
     : null
@@ -987,9 +996,79 @@ const ownNumber = (
   { ids }: Pick<ServiceTitle, 'ids'>,
 ) => ids[numbers[0]!] ?? ''
 
+type Base = Pick<LiveService, 'id' | 'numbers' | 'read'>
+
+/** Puts in the agreement what each send of an undo left there, inside a write of
+ * the store. Those that were `refused` left nothing. */
+const tellUndone = Effect.fnUntraced(function* (
+  slug: string,
+  service: Base,
+  sent: Step['sent'],
+  refused: ReadonlySet<string>,
+  notas: ReadonlyMap<string, number | null> | undefined,
+  time: number,
+) {
+  const { id } = service
+  const ledger = yield* agreements(slug)
+  for (const { one, undone, back } of sent) {
+    /** The Nota the title has there now, when the undo wrote one. */
+    const nota =
+      one.field === 'rated'
+        ? notas?.get(ownNumber(service, one.title))
+        : undefined
+    const row = ledger.get(one.place)
+    const isUndone = undone && !refused.has(one.place)
+    if (!row || (nota === undefined && !isUndone)) continue
+    ledger.set(one.place, {
+      ...settledRow(row, id),
+      ...(service.read && {
+        awaiting: awaitingRead(row, id, one.title, {}, time),
+      }),
+      ...observing(
+        row,
+        id,
+        nota === undefined ? back : { ...back, value: nota },
+      ),
+    })
+  }
+  yield* keep(slug, ledger)
+})
+
+/** What the step under way did, by what the service says of each title. */
+const doneOf = (
+  service: Base,
+  { sent, step }: UndoRecord,
+  did: ReadonlyMap<string, TookBack>,
+) => {
+  const byTitle = Map.groupBy(step?.changes ?? [], ({ of }) => of)
+  const refused = new Set<string>()
+  const notas = new Map<string, number | null>()
+  let also = 0
+  for (const [of, { left, stayed, nota }] of did) {
+    for (const at of left)
+      for (const place of byTitle.get(of)?.[at]?.places ?? [])
+        refused.add(place)
+    if (nota !== undefined) notas.set(of, nota)
+    also += stayed
+  }
+  const sends = new Map(sent.map((one) => [one.place, one]))
+  return {
+    sent: (step?.sent ?? []).flatMap(({ place, undone, back }) => {
+      const one = sends.get(place)
+      return one && did.has(ownNumber(service, one.title))
+        ? [{ one, undone, back }]
+        : []
+    }),
+    refused,
+    notas,
+    also,
+  }
+}
+
 /** Ends a step of an undo in the agreement: what each send left there, but for
  * the places it was `refused`. The service's own record of it goes in the same
- * write, and never before. */
+ * write, and never before. `settled`: of a step that was cut short, the titles
+ * it did. */
 const endStep = Effect.fnUntraced(function* (
   slug: string,
   account: Account,
@@ -999,7 +1078,7 @@ const endStep = Effect.fnUntraced(function* (
   notas: ReadonlyMap<string, number | null> | undefined,
   also: number,
   time: number,
-  settled: ReadonlySet<string> = new Set(),
+  settled?: ReadonlySet<string>,
 ) {
   const { service } = account
   const { id } = service
@@ -1014,30 +1093,13 @@ const endStep = Effect.fnUntraced(function* (
     previous,
     oneWrite({ author: ENGINE_AUTHOR, message: `undo ${id} ${slug}` }, () =>
       Effect.gen(function* () {
-        const ledger = yield* agreements(slug)
-        for (const step of sent) {
-          const { one } = step
-          /** The Nota the title has there now, when the undo wrote one. */
-          const nota =
-            one.field === 'rated'
-              ? notas?.get(ownNumber(service, one.title))
-              : undefined
-          const row = ledger.get(one.place)
-          if (!row || (nota === undefined && !undone.includes(step))) continue
-          const back =
-            nota === undefined ? step.back : { ...step.back, value: nota }
-          ledger.set(one.place, {
-            ...settledRow(row, id),
-            ...(service.read && {
-              awaiting: awaitingRead(row, id, one.title, {}, time),
-            }),
-            ...observing(row, id, back),
-          })
-        }
-        yield* keep(slug, ledger)
-        if (id === 'anilist') yield* settleTaken(slug, settled)
-        const now = yield* readUndo(slug, id)
+        yield* tellUndone(slug, service, sent, refused, notas, time)
+        if (id === 'anilist') yield* settleTaken(slug, settled ?? new Set())
+        const now = yield* readRecord(slug, id)
         if (!now) return
+        // It was only waiting to be told: there is no more undoing.
+        if (settled && (yield* Clock.currentTimeMillis) >= now.until)
+          return yield* dropUndo(slug, id)
         const { step: _step, ...rest } = now
         yield* write(slug, id, {
           ...rest,
@@ -1059,33 +1121,17 @@ export const settleStep = Effect.fnUntraced(function* (
   account: Account,
 ) {
   const { service, lease, previous } = account
-  const record = yield* readUndo(slug, service.id)
+  const record = yield* readRecord(slug, service.id)
   if (!record?.step || !service.tookBack) return { undone: 0, left: 0 }
-  const { step } = record
-  const byTitle = Map.groupBy(step.changes, ({ of }) => of)
-  const did = yield* service.tookBack(slug, [...byTitle.keys()], lease)
+  const titles = new Set(record.step.changes.map(({ of }) => of))
+  const did = yield* service.tookBack(slug, [...titles], lease)
   if (did === null || did === ACCESS_REVOKED) return null
-  const refused = new Set<string>()
-  const notas = new Map<string, number | null>()
-  let also = 0
-  for (const [of, { left, stayed, nota }] of did) {
-    for (const at of left)
-      for (const place of byTitle.get(of)?.[at]?.places ?? [])
-        refused.add(place)
-    if (nota !== undefined) notas.set(of, nota)
-    also += stayed
-  }
-  const sends = new Map(record.sent.map((one) => [one.place, one]))
+  const { sent, refused, notas, also } = doneOf(service, record, did)
   return yield* endStep(
     slug,
     account,
     previous,
-    step.sent.flatMap(({ place, undone, back }) => {
-      const one = sends.get(place)
-      return one && did.has(ownNumber(service, one.title))
-        ? [{ one, undone, back }]
-        : []
-    }),
+    sent,
     refused,
     notas,
     also,
@@ -1309,7 +1355,7 @@ export const continueUndo = Effect.fnUntraced(function* (
               )
             }
             yield* keep(slug, ledger)
-            const record = service.tookBack && (yield* readUndo(slug, id))
+            const record = service.tookBack && (yield* readRecord(slug, id))
             if (record)
               yield* write(slug, id, {
                 ...record,
@@ -1478,29 +1524,98 @@ export const undoOf = Effect.fnUntraced(function* (
 // The 30 days
 
 const UNDO_FILE = new RegExp(
-  `^connected-services/[^/]+/(?:${SERVICE_IDS.join('|')})${SUFFIX.replace('.', '\\.')}$`,
+  `^connected-services/([^/]+)/(${SERVICE_IDS.join('|')})${SUFFIX.replace('.', '\\.')}$`,
 )
 
-/** Deletes every record whose 30 days are over. */
+/** What keeps `anilist-before.json`: the only record that is told later. */
+const TOLD: Base = {
+  id: 'anilist',
+  numbers: ['anilist'],
+  read: () => Effect.succeed(null),
+}
+
+/** Ends a record whose 30 days are over, inside a write of the store. What a cut
+ * undo is known to have done goes to the agreement first, with no request. Of
+ * what nobody answered stays the least that tells it at her next read
+ * (`settleStep`). */
+const expireRecord = Effect.fnUntraced(function* (
+  slug: string,
+  service: ServiceId,
+  now: number,
+) {
+  const record = yield* readRecord(slug, service)
+  if (!record || now < record.until) return false
+  if (service === TOLD.id && record.step) {
+    const book = yield* readBefore(slug)
+    const titles = new Set(record.step.changes.map(({ of }) => of))
+    const did = new Map<string, TookBack>()
+    const open = new Set<string>()
+    for (const of of titles) {
+      const taken = book.get(of)?.taken
+      if (taken?.landed) did.set(of, tookBackOf(taken))
+      else if (taken) open.add(of)
+    }
+    const { sent, refused, notas } = doneOf(TOLD, record, did)
+    if (sent.length > 0)
+      yield* tellUndone(slug, TOLD, sent, refused, notas, now)
+    if (open.size > 0) {
+      const waiting = record.sent.filter(({ title }) =>
+        open.has(ownNumber(TOLD, title)),
+      )
+      const places = new Set(waiting.map(({ place }) => place))
+      yield* (yield* DataStore).write(
+        pathOf(slug, service),
+        JSON.stringify({
+          until: record.until,
+          sent: waiting.map(({ place, field, title }) => ({
+            place,
+            field,
+            title,
+            before: { value: null, at: null },
+            tries: [],
+          })),
+          step: {
+            sent: record.step.sent.filter(({ place }) => places.has(place)),
+            changes: record.step.changes.filter(({ of }) => open.has(of)),
+          },
+        } satisfies UndoRecord) + '\n',
+      )
+      yield* keepUnanswered(slug)
+      return false
+    }
+  }
+  yield* dropUndo(slug, service)
+  return true
+})
+
+/** Ends every record whose 30 days are over. */
 export const expireUndos = Effect.gen(function* () {
   const store = yield* DataStore
   const now = yield* Clock.currentTimeMillis
   const over: string[] = []
+  const ending: [slug: string, service: ServiceId][] = []
   for (const path of yield* store.list('connected-services')) {
     if (path.endsWith('/anilist-before.json')) {
       if (yield* beforeIsOver(path, now)) over.push(path)
       continue
     }
-    if (!UNDO_FILE.test(path)) continue
+    const [, slug, service] = UNDO_FILE.exec(path) ?? []
+    if (!slug) continue
     const record = yield* readAt(path)
-    if (record && now >= record.until) over.push(path)
+    if (record && now >= record.until) ending.push([slug, service as ServiceId])
   }
-  if (over.length > 0)
-    yield* store.transactionFiles(
-      { author: ENGINE_AUTHOR, message: 'expire undo of services' },
-      () => Effect.forEach(over, (path) => store.remove(path)),
-    )
-  return { deleted: over.length }
+  if (over.length + ending.length === 0) return { deleted: 0 }
+  return yield* store.transactionFiles(
+    { author: ENGINE_AUTHOR, message: 'expire undo of services' },
+    () =>
+      Effect.gen(function* () {
+        let deleted = over.length
+        for (const path of over) yield* store.remove(path)
+        for (const [slug, service] of ending)
+          if (yield* expireRecord(slug, service, now)) deleted += 1
+        return { deleted }
+      }),
+  )
 })
 
 /** The first one waits for the start of the process to be over. */

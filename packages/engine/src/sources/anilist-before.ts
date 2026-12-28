@@ -1,6 +1,7 @@
 import { Clock, Effect, Schema } from 'effect'
 import { DataStore, ENGINE_AUTHOR } from '../data/DataStore.ts'
 import { engineError } from '../runtime/EngineError.ts'
+import type { TookBack } from './connected-service.ts'
 
 // What an entry of her AniList had before the Finder wrote there, and what the Finder put in its place (#4198): the agreement
 // cannot say the exact score, nor how far she was. The undo puts it back only while the entry has just that
@@ -92,7 +93,10 @@ const Taken = Schema.Struct({
   /** What else stays, and the days it empties, which may stay too. */
   stayed: Schema.Int,
   days: Schema.Array(Schema.Literals(['started', 'finished'])),
-  /** What there is still to know of the entry after it. */
+  /** What there is still to know of the entry after it, as before there was a
+   * `taken`. No test needs it: a title is undone in one step, and the file goes
+   * with the last one. It is for an entry that two titles of the Finder share,
+   * whose second step would else go by what the first has already put back. */
   rest: Schema.NullOr(Schema.Struct(known)),
   /** AniList has answered that it is done. */
   landed: Schema.optionalKey(Schema.Literal(true)),
@@ -122,12 +126,25 @@ const readFile = Effect.fnUntraced(function* (path: string) {
   )
 })
 
+/** What an undo did to an entry, with how many of the `days` it was to empty
+ * are still there. */
+export const tookBackOf = (
+  { left, stayed, nota }: Taken,
+  days = 0,
+): TookBack => ({
+  left,
+  stayed: stayed + days,
+  ...(nota !== undefined && { nota }),
+})
+
+/** Without the ones whose 30 days are over, but for what an undo did and the
+ * agreement does not have yet. */
 export const readBefore = Effect.fnUntraced(function* (slug: string) {
   const file = yield* readFile(beforePath(slug))
   const now = yield* Clock.currentTimeMillis
   return new Map(
     Object.entries(file?.entries ?? {}).filter(
-      ([, { time }]) => now < time + KEPT_MS,
+      ([, { time, taken }]) => taken !== undefined || now < time + KEPT_MS,
     ),
   )
 })
@@ -180,11 +197,29 @@ export const settleTaken = Effect.fnUntraced(function* (
   if (isNew) yield* put(slug, book)
 })
 
-/** Whether nothing of the file at `path` counts any more. */
+/** The 30 days are over: of the entries stay only the ones an undo asked for and
+ * nobody answered, and of those only what tells whether it got there. Inside
+ * the write that ends the rest. */
+export const keepUnanswered = Effect.fnUntraced(function* (slug: string) {
+  const book = yield* readBefore(slug)
+  const open = [...book].flatMap(([media, { time, taken }]) =>
+    taken && !taken.landed
+      ? [[media, { time, taken: { ...taken, rest: null } }] as const]
+      : [],
+  )
+  yield* put(slug, new Map(open))
+})
+
+/** Whether nothing of the file at `path` counts any more. What an undo did ends
+ * with the undo's own record (`expireUndos`). */
 export const beforeIsOver = Effect.fnUntraced(function* (
   path: string,
   now: number,
 ) {
   const file = yield* readFile(path)
-  return file !== null && now >= file.until
+  return (
+    file !== null &&
+    now >= file.until &&
+    !Object.values(file.entries).some(({ taken }) => taken)
+  )
 })
