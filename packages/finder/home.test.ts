@@ -624,6 +624,52 @@ void test('TV suggests themes before typing, then a title and a matching name', 
   assert.deepEqual(suggestedSearches('Luan', [], [name]), [name])
 })
 
+for (const outcome of ['success', 'failure']) {
+  void test(`TV keeps the local selection after clearing a late search (${outcome})`, async () => {
+    const first = { id: '1', title: 'Body' }
+    const second = { id: '2', title: 'Lua' }
+    const person = 'teo'
+    let deliver!: () => void
+    const live = tvTitleSearch(person, {
+      async explore() {
+        return { films: [first, second] }
+      },
+      search(viewer, query) {
+        assert.equal(viewer, person)
+        assert.equal(query, 'bo')
+        return new Promise((resolve, reject) => {
+          deliver = () =>
+            outcome === 'success'
+              ? resolve([{ id: '3', title: 'Bola' }])
+              : reject(new Error('offline'))
+        })
+      },
+    })
+    const selection = await live('')
+    const request = searchRequest({ person }, { query: 'bo', live })
+    const answer = live('bo').then<Search, Search>(
+      (films) => ({ query: 'bo', films }),
+      () => ({ query: 'bo', status: 'failed' }),
+    )
+    const deleted = {
+      ...request.pending,
+      search: { query: 'b', live, films: live.local('b') },
+    }
+    assert.deepEqual(deleted.search.films, [first])
+    const cleared = {
+      ...deleted,
+      search: { query: '', live, films: live.local('') },
+    }
+    deliver()
+    const result = await answer
+    assert.equal(result.status === 'failed', outcome === 'failure')
+    const current = request.finish(cleared, result)
+    assert.equal(current, cleared)
+    assert.equal(current.person, person)
+    assert.equal(current.search.films, selection)
+  })
+}
+
 void test('TV ignores late results after edits, deletion and switching profiles', () => {
   const old = searchRequest({ person: 'bruno' }, { query: 'bo' })
   const edit = searchRequest({ person: 'bruno' }, { query: 'bod' })
