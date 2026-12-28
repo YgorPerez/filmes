@@ -589,6 +589,38 @@ it.each([
   expect(again.player().source?.url).toBe('https://link.example/first')
 })
 
+const foundHers = () => ({
+  ...played([hers]),
+  url: 'https://link.example/hers',
+  fileId: HERS,
+  next: 2,
+  audio: ['pt-BR'],
+})
+
+it.each([
+  { what: 'this page listed no file of the title', others: [hers] },
+  {
+    what: 'an addon has still to answer',
+    others: [{ fileId: HERS, audio: ['es'] }],
+    more: true,
+  },
+])(
+  'the link alone does not say that no other file has hers: $what',
+  async ({ others, more }) => {
+    const props = asking('pt-BR', another())
+    resolver = () => Response.json({ ...played(others), more })
+    await watchedUntil(40, props)
+    // As in a page that was loaded again: it remembers some titles only.
+    for (let i = 0; i < (more ? 0 : 9); i++)
+      await watchedUntil(1, asking('pt-BR', another()))
+    resolver = () => Response.json(foundHers())
+    const again = open(props)
+    await again.play()
+    expect(again.player().source?.fileId).toBe(HERS)
+    expect(asked[0]).toMatchObject({ preferredFile: FILE })
+  },
+)
+
 it('plays the one in another language when nobody answers', async () => {
   const props = asking('pt-BR', another())
   resolver = () => Response.json(played([hers]))
