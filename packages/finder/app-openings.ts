@@ -61,9 +61,9 @@ export function screenOpening(path?: string) {
               step: 'open_page',
               ago: 0,
               reason: isOnline()
-                ? typeof code === 'string'
+                ? code === 'timeout' || code === 'offline' || code === 'refused'
                   ? code
-                  : undefined
+                  : 'unknown'
                 : 'no_connection',
             },
           ],
