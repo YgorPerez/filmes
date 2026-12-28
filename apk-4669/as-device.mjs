@@ -237,6 +237,63 @@ check(
     heightOf(next, next.fileId) === 720 &&
     next.ms < 3000,
 )
+console.log('the record of the clips')
+const record = async () =>
+  (await ask('http://localhost:5181/casos/pedidos')).json()
+const before = (await record()).requests.length
+const playing = await through('tt9000101')
+await clip(playing.url, 'bytes=0-')
+const picked = await through('tt9000101', { exactQuality: 720, anyAudio: true })
+await clip(picked.url, 'bytes=0-')
+const { requests, clips } = await record()
+const told = requests.slice(before)
+console.log(told.map((one) => '  ' + Object.values(one).join(' ')).join('\n'))
+check(
+  'it has the title, the quality, the picture and the bytes of both',
+  told.length === 2 &&
+    told.every(
+      (one) =>
+        one.title === 'O Farol de Areia' &&
+        one.bytes === '0-' &&
+        !Number.isNaN(Date.parse(one.time)),
+    ) &&
+    told[0].quality === '1080p' &&
+    told[0].picture === '1920x800',
+)
+check(
+  'after the pick, the other quality',
+  told[1]?.quality === '720p' && told[1]?.picture === '1280x534',
+)
+const all = JSON.stringify(requests)
+check(
+  'it has no address, token, password or header',
+  ![
+    token,
+    login.password,
+    login.identifier,
+    'http',
+    'localhost',
+    '.webm',
+    'earer',
+    'origin',
+  ].some((one) => all.includes(one)),
+)
+/** The size a WebM says of its picture: PixelWidth and PixelHeight. */
+const sizeOf = (bytes) => {
+  const number = (id) => {
+    const at = bytes.indexOf(Buffer.from([id, 0x82]))
+    return at < 0 ? 0 : bytes.readUInt16BE(at + 2)
+  }
+  return `${number(0xb0)}x${number(0xba)}`
+}
+for (const [path, { picture }] of Object.entries(clips)) {
+  const { bytes } = await ask('http://localhost:5181' + path)
+  check(
+    `${path} has the picture it says`,
+    sizeOf(bytes) === picture,
+    `${sizeOf(bytes)}`,
+  )
+}
 check(
   'no address given to the device has a port of the host',
   !seen.length,

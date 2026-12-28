@@ -74,6 +74,10 @@ A browser of this PC works too, at `http://localhost:<site port>` (not 127.0.0.1
 | Sal e Ferrugem   | 1080p comes little by little, for a connection lost while it plays; 720p plays |
 | any other        | 1080p and 720p that play                                                       |
 
+## Which clip plays
+
+720p and 1080p look the same, and `/fixture-96.webm` and `/fixture.webm` carry the 1080p picture here. `http://127.0.0.1:<Google port>/casos/pedidos` has each request of a clip: the time in UTC, the title, the quality, the size of the picture, the bytes asked for, and whether it was sent. `Select-String '^fixture: clip' fixture.log` has the same. The title is the last one that the address was given for, so it is right while one device plays one title. The quality and the size are always right.
+
 `node\node.exe check\as-device.mjs 127.0.0.1 5182 5181` asks for all of them as the app does, when the ports are the default ones.
 
 ## Stop

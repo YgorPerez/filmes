@@ -345,6 +345,9 @@ jobs:
           $asked = $LASTEXITCODE
           '-- its log'; Get-Content fixture.log, fixture-errors.log
           if ($asked -ne 0) { Fail 'a check of the device failed' }
+          $clips = @(Select-String '^fixture: clip' fixture.log)
+          "$($clips.Count) requests of a clip in the console"
+          if (-not $clips.Count -or ($clips | Where-Object Line -match 'http|localhost|\.webm|bearer|casa-fixture')) { Fail 'the record in the console is missing, or says too much' }
           '-- a browser of this PC signs in at the port of the PC'
           $page = curl.exe -s -o NUL -w '%{http_code} %{redirect_url}' http://localhost:15182/auth/google
           $page
