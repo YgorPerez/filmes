@@ -53,9 +53,12 @@ import { CATALOG_FOLDER } from '../data/catalog-additions.ts'
 // #890), a write does not drop it. Only a value that reads nothing but the Catálogo and the config goes here; the
 // config does not change while the process runs.
 //
-// The one write to the Catálogo's tables in a file's life is a Título acrescentado (#2459, ADR 0018): a transaction
-// whose paths include the list's (`catalog/...`) starts a new generation of the memo, and a value computed in an
-// older one is never read again. Only the app's engine adds one.
+// The one write to the Catálogo's tables in a file's life is a Título acrescentado (#2459, ADR 0018), and almost no
+// value reads what it writes: it joins with no votes, so under every floor, and with no Aresta, IMDb genre, tag or
+// MovieLens rating. Dropping them all made the app remake each one on its thread, and the site stopped for minutes
+// (#5179). So a value outlives an addition, unless it is kept `untilJoin`: a value that reads `episodios`, the titles'
+// names, the TMDB credits, the age ratings or the titles under the floor must be. A third title of a name ends a pair of
+// `other_releases`, which every list reads: then nothing outlives it.
 //
 // One memo per `Sqlite` service, so per engine. It keeps at most `MEMO_ENTRIES` values, the least recently used
 // leaving first. A connection opened for one use (an authorizer, TEMP tables, a rebuild's own file) keeps nothing.
@@ -63,17 +66,19 @@ import { CATALOG_FOLDER } from '../data/catalog-additions.ts'
 /** How many values the memo keeps. */
 const MEMO_ENTRIES = 256
 
-/** Keeps `compute`'s value under `name` for the file the connection reads. */
+/** Keeps `compute`'s value under `name` for the file the connection reads;
+ * with `untilJoin`, only until a title joins the Catálogo. */
 type Memo = <A, E, R>(
   name: string,
   compute: Effect.Effect<A, E, R>,
+  until?: 'untilJoin',
 ) => Effect.Effect<A, E, R>
 
-/** A memo shared by the pooled connections of one `Sqlite`; `memoFor(file)`
- * is the memo of a connection to the file of that identity, and `forget`
- * starts a new generation. */
+/** A memo shared by the pooled connections of one `Sqlite`; `memoFor(file, releases)`
+ * is the memo of a connection to the file of that identity, which reads its
+ * pairs with `releases`, and `forget` starts a new generation. */
 function catalogMemo(): {
-  readonly memoFor: (file: string) => Memo
+  readonly memoFor: (file: string, releases: () => OtherReleases) => Memo
   readonly forget: () => void
   readonly generation: () => number
 } {
@@ -87,14 +92,28 @@ function catalogMemo(): {
       kept.delete(old)
     }
   }
+  let lastPairs: { of: OtherReleases; key: string } | undefined
+  const pairsKey = (of: OtherReleases) => {
+    if (lastPairs?.of !== of)
+      lastPairs = {
+        of,
+        key: of.hidden.map((id) => `${id}>${of.shown(id)}`).join(),
+      }
+    return lastPairs.key
+  }
   const memoFor =
-    (file: string): Memo =>
-    <A, E, R>(name: string, compute: Effect.Effect<A, E, R>) =>
+    (file: string, releases: () => OtherReleases): Memo =>
+    <A, E, R>(
+      name: string,
+      compute: Effect.Effect<A, E, R>,
+      until?: 'untilJoin',
+    ) =>
       Effect.suspend(() => {
-        // The generation when the computation starts: one that a Filme
-        // acrescentado overtakes meanwhile keeps its value where no read
+        // The pairs and the generation when the computation starts: a value
+        // that a Título acrescentado overtakes meanwhile stays where no read
         // looks.
-        const key = `${file}\0${generation}\0${name}`
+        const age = until === undefined ? '' : generation
+        const key = `${file}\0${pairsKey(releases())}\0${age}\0${name}`
         if (kept.has(key)) {
           const value = kept.get(key) as A
           keep(key, value)
@@ -322,7 +341,7 @@ export interface Connection {
     sql: string,
   ) => Effect.Effect<TypedStatement | undefined, SqliteError>
   /** A value computed from the Catálogo alone, kept for as long as the
-   * database file is the same (`catalog-memo.ts`, #888). */
+   * database file is the same (#888), or until a title joins it (#5179). */
   readonly memo: Memo
   /** Classifications by show and absolute episode, empty when disabled. */
   readonly filler: Readonly<Record<string, string>>
@@ -1265,7 +1284,7 @@ export class Sqlite extends Context.Service<
           releases,
           reader,
           choicesOf,
-          memoFor(at),
+          memoFor(at, () => releases(db)),
           filler,
         ),
         file: at,
