@@ -193,3 +193,18 @@ test('after a converted file that gave nothing the next one has less time, until
   await sources.next()
   expect(waits()).toBeUndefined()
 })
+
+test('automatic recovery skips a new link to the same failed conversion and an incompatible file', async () => {
+  const first = { ...plain, fileId: 'a', codec: 'HEVC', download: 'first' }
+  expect(
+    await opens([
+      first,
+      { ...plain, fileId: 'a', download: 'alias' },
+      { ...plain, fileId: 'b', unplayable: true },
+      { ...plain, fileId: 'c' },
+    ]),
+  ).toMatchObject({
+    played: ['converted file-1', 'file-4'],
+    asked: ['first'],
+  })
+})
