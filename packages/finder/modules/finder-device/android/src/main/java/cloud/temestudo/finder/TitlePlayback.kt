@@ -387,6 +387,20 @@ internal class TitleRenderers(context: Context, private val playback: TitlePlayb
             ?.let { sink -> SoundedSink(sink) { playback?.sounded = true } }
             ?.let { sink -> if (backstage == null) sink else HeldSink(sink, backstage) }
 
+    /** PROTOTYPE (#5002): the next file never gets the decoder of the one before: reused, the TCL's skipped to the next whole picture. */
+    override fun buildVideoRenderers(context: Context, extensionRendererMode: Int, selector: MediaCodecSelector, enableDecoderFallback: Boolean,
+                                     handler: android.os.Handler, listener: androidx.media3.exoplayer.video.VideoRendererEventListener,
+                                     allowedJoiningTimeMs: Long, out: ArrayList<Renderer>) {
+        out += object : androidx.media3.exoplayer.video.MediaCodecVideoRenderer(Builder(context).setCodecAdapterFactory(codecAdapterFactory)
+            .setMediaCodecSelector(selector).setAllowedJoiningTimeMs(allowedJoiningTimeMs).setEnableDecoderFallback(enableDecoderFallback)
+            .setEventHandler(handler).setEventListener(listener).setMaxDroppedFramesToNotify(MAX_DROPPED_VIDEO_FRAME_COUNT_TO_NOTIFY)) {
+            override fun canReuseCodec(info: androidx.media3.exoplayer.mediacodec.MediaCodecInfo, old: Format, new: Format) =
+                androidx.media3.exoplayer.DecoderReuseEvaluation(info.name, old, new,
+                    androidx.media3.exoplayer.DecoderReuseEvaluation.REUSE_RESULT_NO,
+                    androidx.media3.exoplayer.DecoderReuseEvaluation.DISCARD_REASON_APP_OVERRIDE)
+        }
+    }
+
     override fun buildTextRenderers(context: Context, output: TextOutput, outputLooper: android.os.Looper,
                                     extensionRendererMode: Int, out: ArrayList<Renderer>) {
         val built = ArrayList<Renderer>()
