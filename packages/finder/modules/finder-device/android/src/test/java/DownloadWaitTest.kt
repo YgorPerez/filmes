@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
@@ -346,5 +347,75 @@ class DownloadWaitTest {
         assertEquals(preparingNote(WaitsOver.PAUSED), viewing.notice())
         // Of the pick, only the download that comes after the film.
         assertEquals(listOf(emptyList<String>()) + List(4) { listOf(other.id) }, viewing.asked.map { it.failed() })
+    }
+
+    /** A shortcut of the TV, on its row over the film (#3954). */
+    private fun LanguageOrderTest.Viewing.preset(name: String): Button {
+        screen().allViews.filterIsInstance<PlayerControls>().single().show()
+        val button = screen().allViews.filterIsInstance<Button>().single { it.isShown && it.contentDescription?.toString() == name }
+        assertTrue(button.requestFocus())
+        for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) button.dispatchKeyEvent(KeyEvent(action, KeyEvent.KEYCODE_DPAD_CENTER))
+        idle()
+        return button
+    }
+
+    @Test fun aVoiceOfTheShortcutsIsWaitedForAndIsTheOnlyOneFromThen() {
+        val viewing = watching(tv = true, start = english, film = "tt9050705")
+        val shortcut = viewing.preset("Alemão")
+        assertTrue("the focus stays on it", shortcut.isFocused)
+        viewing.looks(12) { preparing(download) }
+        assertEquals(preparingNote(WaitsOver.PAUSED), viewing.notice())
+        assertEquals(english.url, viewing.player().url)
+        viewing.answers(source(download))
+        ready()
+        ready()
+        assertEquals(download.url, viewing.player().url)
+        // As one picked in Voz: no quality brings another language.
+        val before = viewing.asked.size
+        viewing.quality("720p")
+        while (viewing.notice() == "Mudando para 720p…" && viewing.asked.size < before + 9) viewing.answers(nothing)
+        assertEquals("720p não abriu. Continua em 1080p.", viewing.notice())
+        assertEquals(setOf("de"), viewing.asked.drop(before).map { it.optString("requestedAudio") }.toSet())
+    }
+
+    @Test fun overAFilmThatPlaysTheShortcutOfItsVoiceEndsTheWaitAndBackDoesNot() {
+        val viewing = watching(tv = true, start = english, plays = true, film = "tt9050706")
+        viewing.preset("Alemão")
+        viewing.looks(2) { preparing(download) }
+        viewing.answers(preparing(download))
+        val controls = viewing.back()
+        assertFalse(controls.shown)
+        assertFalse(viewing.isFinishing)
+        assertEquals(preparingNote(WaitsOver.PLAYING), viewing.notice())
+        assertTrue(viewing.preset("Inglês").isFocused)
+        assertEquals("Continua em inglês.", viewing.notice())
+        val asked = viewing.asked.size
+        idle(60_000)
+        assertEquals(asked, viewing.asked.count { !it.optBoolean("list") })
+        assertEquals(english.url, viewing.player().url)
+    }
+
+    /** The same with the film paused, whose controls Back does not take away: it leaves the player, and the wait ends. */
+    @Test fun backOverAPausedFilmLeavesThePlayerAndEndsTheWait() {
+        val viewing = watching(tv = true, start = english, film = "tt9050707")
+        viewing.preset("Alemão")
+        viewing.looks(2) { preparing(download) }
+        viewing.answers(preparing(download))
+        assertEquals(preparingNote(WaitsOver.PAUSED), viewing.notice())
+        val asked = viewing.asked.size
+        viewing.back()
+        assertTrue(viewing.isFinishing)
+        screens.close(viewing)
+        idle(60_000)
+        assertEquals(asked, viewing.asked.size)
+    }
+
+    /** Back, with the controls up. */
+    private fun LanguageOrderTest.Viewing.back(): PlayerControls {
+        val controls = screen().allViews.filterIsInstance<PlayerControls>().single()
+        controls.show()
+        for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) dispatchKeyEvent(KeyEvent(action, KeyEvent.KEYCODE_BACK))
+        idle()
+        return controls
     }
 }

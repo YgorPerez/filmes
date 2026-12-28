@@ -128,6 +128,37 @@ class AgeRatingCardTest {
         assertNull(viewing.rating)
     }
 
+    /** Her pick is said over the film for as long as it is looked for (#4669). */
+    @Test fun itWaitsForWhatIsSaidOfAPickToGo() {
+        val viewing = open()
+        val heights = JSONArray(listOf(1080, 480).mapIndexed { i, height ->
+            JSONObject().put("next", i + 1).put("fileId", "${i + 1}".repeat(64)).put("resolution", height).put("audio", JSONArray("[\"en\"]"))
+        })
+        viewing.answer(source(1, RATED).put("sourceDetails", heights))
+        later(0)
+        PlayerEvents.held = PlayerEvents.Held(60_000)
+        PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_READY)
+        later(0)
+        fun tap(what: (Button) -> Boolean) {
+            viewing.root.allViews.filterIsInstance<Button>().first { it.isShown && what(it) }.performClick()
+            later(0)
+        }
+        tap { it.contentDescription?.startsWith("Qualidade: ") == true }
+        tap { (it.tag as? String)?.startsWith("quality:") == true && it.text.contains("480p") }
+        val notice = viewing.root.allViews.filterIsInstance<PickNotice>().single()
+        later(10)
+        assertFalse("DIAG panel=${viewing.controls.panel.isOpen} notice=${notice.text} asked=${viewing.asked.size} playing=${viewing.player.isPlaying} words=${viewing.root.allViews.filterIsInstance<android.widget.TextView>().filter { it.isShown }.map { "${it.text}" }.toList()}", viewing.controls.shown)
+        assertEquals("Mudando para 480p…", notice.text.toString())
+        assertNull(viewing.rating)
+        viewing.answer(JSONObject().put("error", "no_source"))
+        later(1)
+        assertEquals("480p não abriu. Continua em 1080p.", notice.text.toString())
+        assertNull(viewing.rating)
+        later(5)
+        assertEquals("", notice.text.toString())
+        assertEquals(SAID, viewing.rating)
+    }
+
     @Test fun aRatingFromAbroadOrNoneShowsNothing() {
         for (details in listOf("""{"title":"Fronteira","ageRating":"14","brazilianRating":null}""", """{"title":"Fronteira"}""")) {
             val viewing = open()
