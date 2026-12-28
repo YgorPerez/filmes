@@ -3,6 +3,7 @@ import {
   useFixture,
   type Fixture,
 } from '../../../packages/engine/test/fixture.ts'
+import { closeCheckEntries } from '../../server/check-entries'
 import { stremioAddon } from '../../server/addons/stremio'
 import { forgetDirectLinks } from '../../server/direct-probe'
 import { closeFileTracks } from '../../server/file-tracks'
@@ -94,6 +95,8 @@ beforeEach(() => {
   logged = []
   names.clear()
   forgetDirectLinks()
+  // Each simulated account numbers its entries from 1.
+  closeCheckEntries()
   closeFileTracks()
   forgetAddonAnswers()
   forgetKeyFailures()
@@ -1982,7 +1985,10 @@ test('the six unstated files are those of the whole play, however many requests 
     }
   }
   expect(await untilOneOpens()).toMatchObject({ url: cdn('9') })
-  expect(failedFiles).toHaveLength(6)
+  // They were looked at side by side, and the player hears of one (#5012).
+  expect(failedFiles).toHaveLength(1)
+  // With the one that plays.
+  expect(adds({ rd })).toBe(7)
   // It failed in the browser: the ones left are tried all the same.
   failedFiles.push((await site(play)).fileId)
   expect(await untilOneOpens()).toMatchObject({ status: 404 })
@@ -2000,7 +2006,7 @@ const refusing = (letters: string): [string, Listed][] => [
   ['f', { name: 'Film English', quality: '1080p' }],
 ]
 type Casa = Awaited<ReturnType<typeof casa>>
-const adds = ({ rd }: Casa) =>
+const adds = ({ rd }: Pick<Casa, 'rd'>) =>
   rd!.log.filter((path) => path === 'torrents/addMagnet').length
 
 /** Goes on from each file that did not open, as every player does. */
@@ -2150,9 +2156,7 @@ test('the entries of an account that cannot be read count too, after a failure (
     await untilAnswered(watched.device, { ...play, requestedAudio: 'pt-BR' }),
   ).toMatchObject({ status: 404 })
   const looked = watched.rd!.log.filter((path) => path.startsWith('torrents/i'))
-  // Two are looked at side by side.
-  expect(new Set(looked).size).toBeGreaterThanOrEqual(6)
-  expect(new Set(looked).size).toBeLessThanOrEqual(7)
+  expect(new Set(looked).size).toBe(6)
   expect(await watched.device(play)).toMatchObject({ url: cdn('f') })
 })
 
@@ -2167,7 +2171,7 @@ test('the 9 seconds for unstated files are those of the whole play (#4864)', asy
   const play = { play: 'bound-time', failedFiles: [] }
   expect(
     await untilAnswered(watched.device, { ...play, requestedAudio: 'pt-BR' }),
-  ).toMatchObject({ status: 404, error: 'no_source', asked: 2 })
+  ).toMatchObject({ status: 404, error: 'no_source' })
   expect(adds(watched)).toBe(2)
   expect(await untilAnswered(watched.device, play)).toMatchObject({
     url: cdn('f'),
@@ -2176,15 +2180,11 @@ test('the 9 seconds for unstated files are those of the whole play (#4864)', asy
 })
 
 test.each([
-  ['an add', 'torrents/addMagnet', { status: 404, error: 'no_source' }],
-  [
-    'an entry it has',
-    'torrents/info/H1',
-    { status: 202, advance: { remaining: 0 } },
-  ],
+  ['an add', 'torrents/addMagnet'],
+  ['an entry it has', 'torrents/info/H1'],
 ])(
   'an answer does not wait past the 9 seconds for a debrid that says nothing on %s (#4864)',
-  async (name, path, ends) => {
+  async (name, path) => {
     const watched = await casa(useFixture(), [], {
       key: 'fake-key-bound-silent ' + name,
       held: [['1', unstated('por')], ...refusing('')],
@@ -2204,7 +2204,7 @@ test.each([
       torrents: undefined,
     })
     silent.release()
-    expect(answer).toMatchObject(ends)
+    expect(answer).toMatchObject({ status: 404, error: 'no_source' })
     expect(logged).toContain('Finder resolver debrid tracks time over')
   },
 )

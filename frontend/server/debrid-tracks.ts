@@ -25,6 +25,7 @@ import {
 import { learnTracks } from './learn-tracks'
 import { definiteFile, mayBeDefinite, playbackFile } from './playback-file'
 import { withTrackCodecs, type StatedRelease } from './self-sufficient'
+import type { Verdict } from './side-search'
 import type { SourceKind } from './source-kind'
 import type { UnstatedSearch } from './unstated-search'
 
@@ -261,6 +262,8 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
    * search is over, so are the unstated files it did not come to: they go after
    * all the others, and are none of that language. */
   arrange(listed: readonly F[]) {
+    this.#files = listed
+    this.#recallSearch()
     const files = listed.filter((file) => !this.#unsupported.has(file))
     for (const [file, { next }] of this.#deferred) {
       const at = files.indexOf(file)
@@ -283,8 +286,93 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
     )
     const end = sunk.findLastIndex((file) => this.#unread.has(file)) + 1
     const ordered = sink(sunk, end, lacks)
-    this.#files = sink(ordered, ordered.length, (file) => this.missed(file))
+    this.#files = this.#foundFirst(
+      sink(ordered, ordered.length, (file) => this.missed(file)),
+    )
     return [...this.#files]
+  }
+
+  /** The file that the search beside the play found, before the first one that
+   * is not known to have her language (#5012): not before her last file. */
+  #foundFirst(files: readonly F[]) {
+    const id = this.search.beside()?.found
+    const found = files.find((file) => playbackFile(file) === id)
+    if (!found) return files
+    const rest = files.filter((file) => file !== found)
+    const at = rest.findIndex((file) => !this.#leads(file))
+    return at < 0
+      ? [...rest, found]
+      : [...rest.slice(0, at), found, ...rest.slice(at)]
+  }
+
+  /** Whether no file that the search finds goes before this one. */
+  #leads(file: F) {
+    return (
+      this.#proven.has(file) ||
+      speaksAny(linkAudio(file) ?? [], this.#languages ?? []) ||
+      playbackFile(file) === this.asked.preferredFile
+    )
+  }
+
+  /** What the search beside the play learned of the files. */
+  #recallSearch() {
+    const beside = this.search.beside()
+    if (!beside || !this.#languages) return
+    for (const file of this.#files) {
+      const kind = beside.outcomeOf(playbackFile(file))?.kind
+      if (kind === 'unsupported') this.#unsupported.add(file)
+      else if (kind === 'lacks' && !this.#behind.has(file))
+        this.#behind.set(file, undefined)
+      else if (kind === 'unread' && !this.#unread.has(file))
+        this.#unread.set(file, undefined)
+    }
+    const { found } = beside
+    for (const file of this.#files)
+      if (playbackFile(file) === found) this.#proven.add(file)
+  }
+
+  /** Whether the file is known to have her language. */
+  serves(file: F) {
+    return this.#proven.has(file)
+  }
+
+  /** The unstated files that the search beside the play may look at. */
+  searchable(files: readonly F[]) {
+    return files.filter((file) => this.#toRead(file) && !isDirect(file))
+  }
+
+  /** What `tracks` say of the file for this play, through `client`. */
+  verdict(
+    file: F,
+    tracks: FileTracks | undefined,
+    client: DebridClient,
+  ): Verdict {
+    if (tracks && this.video) {
+      const read = withTrackCodecs(file, tracks)
+      if (!this.video.plays(read)) return 'unsupported'
+      // Another key may still open it, when its turn comes.
+      if (
+        !this.video
+          .routes(read)
+          .some(({ account }) => account === client.account)
+      )
+        return 'unread'
+    }
+    if (lacksAudio(tracks, this.#languages)) return 'lacks'
+    return this.#proves(tracks) ? 'proven' : 'unread'
+  }
+
+  /** Whether the search found a file that goes before this one, which opened
+   * and nobody read: not one of a lower picture. */
+  gives(file: F) {
+    const id = this.search.beside()?.found
+    const found = this.#files.find((one) => playbackFile(one) === id)
+    return (
+      found !== undefined &&
+      found !== file &&
+      !this.#leads(file) &&
+      (found.resolution ?? 0) >= (file.resolution ?? 0)
+    )
   }
 
   /** What opened of a file that was then left behind. */

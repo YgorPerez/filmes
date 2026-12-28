@@ -26,7 +26,8 @@ async function headerTracks(
   return tracks && { source: 'header', ...tracks }
 }
 
-/** Learns the tracks of the file a play opened, beside its answer. */
+/** Learns the tracks of the file a play opened, beside its answer,
+ * and tells `learned` of them. */
 export function learnBeside(
   {
     tracksId,
@@ -35,9 +36,12 @@ export function learnBeside(
   }: { tracksId?: string; download?: string; checkedTracks?: boolean },
   url: string,
   access: DebridAccess,
+  learned?: (tracks: FileTracks) => void,
 ) {
   if (tracksId && !checkedTracks)
-    void learnTracks({ fileId: tracksId, url, download }, access)
+    void learnTracks({ fileId: tracksId, url, download }, access).then(
+      (tracks) => tracks && learned?.(tracks),
+    )
 }
 
 /** Learns and keeps the tracks of a file the debrid opened: from its start,
