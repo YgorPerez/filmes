@@ -145,6 +145,15 @@ const readAccount = (connection: TraktConnection, token: string) =>
       (films) => typeof films !== 'string',
       () => engineError('source_unavailable', 'o Trakt não deu o histórico'),
     ),
+    // What did not come would go again, as a second play there.
+    Effect.filterOrFail(
+      ({ whole }) => whole,
+      () =>
+        engineError(
+          'source_unavailable',
+          'o Trakt não deu o histórico inteiro; nada foi enviado',
+        ),
+    ),
   )
 
 type Sent = {
