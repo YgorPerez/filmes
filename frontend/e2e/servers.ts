@@ -18,12 +18,12 @@ import { createServer } from 'node:net'
 import { basename, join } from 'node:path'
 import { FIXTURE_TODAY } from '../../packages/engine/test/paths.ts'
 import {
-  addMalFilms,
   addThemes,
   addWatchOrder,
 } from '../../packages/engine/test/make-anime.ts'
 import { addReleases } from '../../packages/engine/test/releases.ts'
 import { lengthenCatalog } from './long-catalog.ts'
+import { addMalFilms } from './mal-films.ts'
 import { recordPosters } from './shelf-posters.ts'
 import { fillTitles } from './title-fixture.ts'
 
@@ -248,6 +248,8 @@ export function appEnv(file: string): Record<string, string> {
       FILMES_SIMKL_CLIENT_ID: 'e2e',
       TZ: 'UTC',
     }),
+    // Without it the site has no anime calendar (#4207).
+    ...(file === 'releases.e2e.ts' && { FILMES_SIMKL_CLIENT_ID: 'e2e' }),
     FILMES_TMDB_CHAVE: 'e2e',
     FILMES_OMDB_CHAVE: 'e2e',
     FILMES_DDD_CHAVE: 'e2e',

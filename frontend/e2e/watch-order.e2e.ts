@@ -6,7 +6,7 @@ test('Sobre keeps the Saga and opens the next anime', async ({
   await loginAsBruno(page)
   await page.goto('/filme/tt9016502')
   await expect(
-    page.getByRole('heading', { name: 'Série: Trilogia do Cais' }),
+    page.getByRole('heading', { name: 'Trilogia do Cais' }),
   ).toBeVisible()
   await snap(page, info, 'after')
   const order = page.getByRole('region', { name: 'Ordem para assistir' })
