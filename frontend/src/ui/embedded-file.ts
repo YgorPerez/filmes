@@ -6,6 +6,7 @@
 import type { ConversionFailure } from '@filmes/finder/converted-file'
 import type { EmbeddedTrack } from '@filmes/finder/embedded-audio'
 import { STREAM_CHANGES } from '@filmes/finder/play-watch'
+import { movesByItself } from '@filmes/finder/playback-start-watch'
 
 /** How long a switch may take to show its first frame. */
 const SWITCH_MS = 15_000
@@ -169,8 +170,10 @@ export function playable(
     const check = (event?: Event) => {
       // A fresh element starts at 0; the stream starts at `time`, unless she
       // went elsewhere while it opened (#3223).
-      if (event?.type === 'loadedmetadata' && !element.currentTime)
+      if (event?.type === 'loadedmetadata' && !element.currentTime) {
+        movesByItself(element)
         element.currentTime = time
+      }
       if (element.error) done(new EmbeddedSwitchError('format'))
       else if (
         element.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA &&

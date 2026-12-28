@@ -8,6 +8,7 @@ import { videoPlayer } from './player'
 import { dressLine, screens, type Screens } from './screens'
 import { type Casa, tvSite } from './site'
 import { Stage } from './stage'
+import { tvStarts } from './starts'
 import { tvKind } from './tv-kind'
 import { pageMessages } from './words'
 import { wait } from './wait'
@@ -17,6 +18,7 @@ import { wait } from './wait'
 // to get in one.
 
 const site = tvSite()
+const starts = tvStarts(site.asking)
 
 /** The picture and the subtitles, behind everything the page writes. */
 function picture() {
@@ -76,6 +78,7 @@ async function live(casa: Casa, { show, keys, line, player }: Page) {
     player,
     capabilities: () => capabilities(root.dataset['mkv']!),
     kind: tvKind(navigator.userAgent),
+    starts,
     changed: draw,
   })
   keys.to(on)
@@ -110,6 +113,7 @@ async function casts(
 
 /** The page of a TV's browser, in a Casa or on its way to one. */
 async function browses(page: Page) {
+  window.addEventListener('pagehide', starts.left)
   const { show } = page
   let confirmed = false
   for (;;) {
