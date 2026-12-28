@@ -1195,12 +1195,14 @@ export function finderClient(request: Request) {
       field: string,
       query: string,
       filters?: Filters,
+      attendees?: string[],
     ) {
       const { options } = (await request('explorar', {
         person,
         field,
         query,
         ...(filters && { filters }),
+        ...(attendees && { attendees }),
       })) as { options: Option[] }
       return options
     },

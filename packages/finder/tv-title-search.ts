@@ -1,7 +1,51 @@
-import { childRating, type Profile } from './client.ts'
+import { childRating, type finderClient, type Profile } from './client.ts'
 import type { Discovery, Filters } from './discovery'
+import { viewerFilters } from './filter-fields.ts'
 import type { Film } from './screens'
 import { type Search, searchable, searchesCatalog } from './title-search.ts'
+
+export type TvSuggestion = { label: string; filters: Filters }
+
+export function suggestedSearches(
+  query: string,
+  films: readonly Film[],
+  options: readonly TvSuggestion[],
+): { label: string; filters?: Filters }[] {
+  if (!searchable(query).length) return options.slice(0, 2)
+  const titles = [...new Set(films.map((film) => film.title))]
+    .filter((title) => title.length <= 120 && title !== query.trim())
+    .map((label) => ({ label }))
+  return [...titles.slice(0, 1), ...options, ...titles.slice(1)].slice(0, 2)
+}
+
+export async function tvSuggestions(
+  client: Pick<ReturnType<typeof finderClient>, 'options' | 'tags'>,
+  viewers: readonly Pick<Profile, 'person'>[],
+  query: string,
+): Promise<TvSuggestion[]> {
+  const [first, ...others] = viewers
+  const chars = searchable(query)
+  if (!chars.length) {
+    const { top } = await client.tags(first.person, viewerFilters(viewers), {
+      limit: 2,
+    })
+    return top
+      .slice(0, 2)
+      .map(({ label, value }) => ({ label, filters: { tag: value } }))
+  }
+  if (!searchesCatalog(chars)) return []
+  const attendees = others.map(({ person }) => person)
+  const names = await client.options(
+    first.person,
+    'sugestoes',
+    query,
+    undefined,
+    attendees,
+  )
+  return names
+    .slice(0, 2)
+    .map(({ label, value }) => ({ label, filters: { com: value } }))
+}
 
 export function tvTitleSearch(
   person: string,
@@ -46,7 +90,14 @@ export function tvTitleSearch(
       }
     return [...unique.values()]
   }
-  return async (query: string) => {
+  return async (query: string, suggestion?: Filters) => {
+    if (suggestion) {
+      const filters = {
+        ...suggestion,
+        ...viewerFilters([{ person }, ...others]),
+      }
+      return (await client.explore(person, filters)).films
+    }
     const chars = searchable(query)
     if (searchesCatalog(chars)) {
       return client.search(person, query.trim(), attendees)
