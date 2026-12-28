@@ -424,7 +424,7 @@ internal const val READY_WAIT = "Uma fonte já está pronta. Esperando alguns se
 internal class AlternativeFailure(val code: String) : Exception(code)
 
 /** Failures of one file: the race moves on. Any other stops it, and the resolver's own step goes on. */
-internal val FILE_FAILURES = setOf("no_source", "preparing", "file_restricted", "file_stalled")
+internal val FILE_FAILURES = setOf("no_source", "preparing", "file_restricted")
 
 /**
  * The files a play gets ready side by side (#2588), from the resolver's answer [data]: each file of

@@ -4439,9 +4439,7 @@ open class ViewingActivity : Activity() {
         requestAlternative(body) { response ->
             if (!wanted()) return@requestAlternative
             val found = response.has("url") || !debrid && response.has("torrent")
-            // Slow with this very file: more than that none opened.
-            val error = response.optJSONObject("failures")?.optString(file)?.takeIf { it == "file_stalled" && !found }
-                ?: response.optString("error").takeIf { it.isNotEmpty() }
+            val error = response.optString("error").takeIf { it.isNotEmpty() }
                 ?: response.optJSONObject("advance")?.optString("reason")?.ifEmpty { null }
                 ?: "no_source".takeIf { !found || response.optString("fileId") != file }
             if (error != null) return@requestAlternative done(Result.failure(AlternativeFailure(error)))

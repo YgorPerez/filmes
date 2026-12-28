@@ -1105,6 +1105,15 @@ class PickOverTheFilmTest {
         assertFalse(viewing.asked.last().has("exactQuality"))
     }
 
+    @Test fun temporaryAFilmThatNeverMovesIsLeftBeforeThePickEnds() {
+        val viewing = watching()
+        viewing.player().playWhenReady = true
+        viewing.quality("4K")
+        arriving(30)
+        starved { repeat(31) { idle(1_000) } }
+        assertEquals("Qualidade: Auto", viewing.says("Qualidade"))
+    }
+
     @Test fun aPickEndsWhileItsFilmIsTriedAgain() {
         val viewing = watching()
         viewing.player().playWhenReady = true
