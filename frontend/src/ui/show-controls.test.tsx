@@ -84,6 +84,33 @@ const first = (name: string) =>
 
 const HERS = 'Temporada 1, episódios 101 a 200'
 
+test('restart chooses only the interrupted episode, while Continue keeps its place', async () => {
+  function Controls() {
+    const show = useShowControls(
+      [
+        { episode: 'first', code: 'T1E1' },
+        { episode: 'second', code: 'T1E2' },
+      ],
+      () => undefined,
+      { next: 'T1E2', interrupted: 'first', watched: [] },
+    )
+    const selected = show.selection[0]
+    return (
+      <>
+        {show.controls}
+        <output>
+          {selected?.id} {selected?.restart ? 'restart' : 'resume'}
+        </output>
+      </>
+    )
+  }
+  render(<Controls />)
+  await press('Começar do início')
+  expect(screen.getByRole('status').textContent).toBe('first restart')
+  await press('Continuar T1E1')
+  expect(screen.getByRole('status').textContent).toBe('first resume')
+})
+
 test('from another range or Temporada, it opens hers at her next Episódio', async () => {
   render(drawn(LONG_SHOW))
   await press(/^Escolher faixa/)
@@ -102,6 +129,7 @@ test('from another range or Temporada, it opens hers at her next Episódio', asy
 
 test('the main button brings back the one playing, wherever she went since', async () => {
   render(drawn(LONG_SHOW, 'T1E150'))
+  expect(screen.queryByText('Começar do início')).toBeNull()
   const play = 'Assistir T1E150'
   await press(play)
   const card = document.getElementById('tt9100150')!

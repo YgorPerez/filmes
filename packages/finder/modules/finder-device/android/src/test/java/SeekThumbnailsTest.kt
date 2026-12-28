@@ -107,6 +107,18 @@ class SeekThumbnailsTest {
         assertEquals(85.0, second(94_000).toDouble(), 3.0)
     }
 
+    @Test fun stripKeepsTheLandingFrameInTheMiddleEvenAtEitherEnd() {
+        val frames = FakeFrames()
+        val thumbs = thumbnails(frames)
+        thumbs.read("film", "film", 60_000)
+        val reads = frames.times.toList()
+        fun strip(at: Long) = thumbs.stripAt(at).map { it?.let { frame -> (Color.red(frame.getPixel(8, 8)) / 10) } }
+        assertEquals(listOf(null, null, 0, 1, 2), strip(0))
+        assertEquals(listOf(1, 2, 3, 4, 5), strip(39_999))
+        assertEquals(listOf(3, 4, 5, null, null), strip(60_000))
+        assertEquals(reads, frames.times)
+    }
+
     @Test fun theSameFileIsReadOnceAndKeptForTheNextViewing() {
         val first = FakeFrames()
         thumbnails(first).read("torrent:aaaa/2", "http://127.0.0.1:4000/aaaa/2", 60_000)
@@ -130,6 +142,8 @@ class SeekThumbnailsTest {
         thumbs.pace(false, 1_500)
         assertEquals(2, frames.times.size)
         assertNotNull(thumbs.frameAt(0))
+        assertEquals(listOf(null, null, thumbs.frameAt(0), thumbs.frameAt(80_000), null), thumbs.stripAt(39_999))
+        assertEquals(listOf(5_000L, 85_000L), frames.times)
         thumbs.pace(true, 2_000)
         assertEquals(listOf(5_000L, 85_000L, 45_000L, 125_000L), frames.times.take(4))
         assertEquals(16, frames.times.size)
@@ -355,7 +369,8 @@ class SeekThumbnailsTest {
         }
         val download = File(folder.root, "50% #1.mkv").apply { writeBytes(film) }
         MockWebServer().use { server ->
-            for (source in listOf(download.path, serve(server, film))) {
+            // Android local paths start with '/' and keep literal '%' and '#' even on a Windows test host.
+            for (source in listOf(download.toURI().path, serve(server, film))) {
                 readers.open(source, RaceCancel()).use { assertEquals(320, it.frame(0, 320)!!.width) }
             }
         }
@@ -388,7 +403,7 @@ class SeekThumbnailsTest {
             if (size.first > 1920) null else Bitmap.createBitmap(width, 180, Bitmap.Config.ARGB_8888)
         }
         val film = File(folder.root, "4k.mp4").apply { writeBytes(longFilm(3840, 1608)) }
-        readers.open(film.path, RaceCancel()).use { reader ->
+        readers.open(film.toURI().path, RaceCancel()).use { reader ->
             assertNotNull(reader.frame(0, 320))
             // The next one does not ask for what was refused.
             assertNotNull(reader.frame(10_000, 320))

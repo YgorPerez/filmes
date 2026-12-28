@@ -37,8 +37,9 @@ Each attempt, kept or not, with the numbers that decided it.
 | 2026-12-25 | #3485, site: TanStack Redact 0.5.0 in React's place in the browser only (a trial branch; the server, the app and the Storybooks keep React)                                                                     | The file with React (`react`): 219,082 → 59,234 bytes raw, 67,519 → 22,406 gzip. All JavaScript: 2,869,842 → 2,826,452 gzip. In a simulated page (happy-dom), longest block as the page starts, medians of 10: Início 41 → 160 ms, Explorar 62 → 209, a film 125 → 198, a Série de TV 124 → 214. In slow Chrome, JavaScript over the wire: Início 227 → 183 kB, Explorar 296 → 252, a film 351 → 316. Longest task: Início 138 (130–145) → 256 (241–317) ms, Explorar 135 (130–142) → 377 (356–406), a film 135 (132–136) → 121 (116–128). First paint: the same. First answer on a film: 5865 (5850–5908) → 5579 (5558–5605) ms      | Not live           | The ticket asks for the whole e2e with no test changed, and 86 of its 90 files wait for, or sign in by a helper that waits for, a private key React DOM leaves on the page (`__reactProps$`); Redact leaves none. Nor does it split its work: the simulated page starts in one longer block. To wait for: TanStack/redact#156 (one long task), #119 (events through portals) and SVG names it leaves in camelCase (`vectorEffect`) |
 | 2026-12-25 | #3469, site: Início's rows listen to the query cache themselves (`useShelfRow`), not through `useInfiniteQuery`; the title search and the Cartaz's marks leave the file every page loads                        | JavaScript of Início, by adding its files' sizes, over master of the day: +21,720 → -207 bytes raw. In the e2e the request budget had stopped it: 723,232 on the desktop, where 702,524 is the most. Times: Not measured                                                                                                                                                                                                                                                                                                                                                                                                              | Kept               | The hook and what it reads are 9 kB for a list read only as she scrolls. The rest was in the file for one line each                                                                                                                                                                                                                                                                                                                |
 | 2026-12-26 | #3958, TV: a page dissolves into the next in 250 ms, the one she left drawn over it as one texture (not a performance change, measured for regressions)                                                         | On the emulator, four times OK on a card and Back: longest frame 169 (118–239) → 128 (114–219) ms; janky frames 68 (48–93) of 192 → 80 (52–99) of 226                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Kept               | No clear difference: medians (lowest–highest) of 3 runs of each build, alternating, from `dumpsys gfxinfo` (`agent-device perf frames`), debug builds with the JavaScript bundled, on a computer busy with other builds, and the fixture has no pictures. A held arrow and the real TV were not measured                                                                                                                           |
-| 2026-12-27 | #4316, TV Início, use key state across the first 500 ms repeat delay                                                                                                                                            | Node mock clock, four holds of 20 focus steps each, later repeats 50 ms apart, 800 ms between holds. Open cards observed at focus or release went from 12 to 8                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Kept               | Each hold opens only on the first step and release. Fire Stick frame time still unmeasured for this change                                                                                                                                                                                                                                                                                                                         |
+| 2026-12-27 | #4316, TV Início, use key state across the first 500 ms repeat delay                                                                                                                                            | Node mock clock, four holds of 20 focus steps each, later repeats 50 ms apart, 800 ms between holds. Open cards observed at focus or release went from 12 to 8                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Kept               | Each hold opens only on the first step and release. See the Fire Stick A/B below                                                                                                                                                                                                                                                                                                                                                   |
 | 2026-12-27 | #4316, TV Início, skip card checks between the first repeat and release                                                                                                                                         | Same replay with 100 card listeners. Calls went from 8400 to 1200, still 8 opens                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | Kept               | The row still receives every step. During repeats the cards stay closed                                                                                                                                                                                                                                                                                                                                                            |
+| 2026-12-27 | #4316, TV Início, Fire Stick A/B (#4319), fc4bbee8a → de7b4cfc4                                                                                                                                                 | Median of five cold launches per build, order AABBABBAAB. Separate gfxinfo resets for eight taps and four 1.5 s holds per launch. Frame p95 for holds fell from 57 to 42 ms. For taps it rose from 61 to 77 ms (ranges 53–69 → 65–150 ms).                                                                                                                                                                                                                                                                                                                                                                                            | Kept               | Holds improved in every run. Taps regressed with more variation, cause unknown. This measures rendering. #4244 separately compared release 1138 → 3253201a3 over three alternating rounds (median frame p95 for holds 25 → 57 ms, taps 150 → 77 ms). Neither comparison measures the full change from 1138 to 1140.                                                                                                                |
 | 2026-12-27 | #4350, TV Início, keep the poster mounted and hidden behind the wide card                                                                                                                                       | Fire Stick at 59.94 Hz, 48 taps (8 right and 8 left three times), matching start and end screenshots. SurfaceFlinger app layer, within each tap only. Baseline de7b4cfc4 vs experiment: mean 49.1 → 45.5 FPS, 1% low (1000 / mean slowest 1% of intervals in ms, count rounded up) 8.2 → 4.5 FPS across 1023 → 989 intervals                                                                                                                                                                                                                                                                                                          | Not kept           | Median second interval unchanged at 83.4 ms, with worse stalls despite all 71 TV stories passing                                                                                                                                                                                                                                                                                                                                   |
 | 2026-12-27 | #4350, TV Início, remove the previous picture during horizontal steps                                                                                                                                           | AFTSS, control → no previous picture. Median second interval after release, taps 2–16, 100.1 → 83.4 ms. Release to third presentation 140.5 → 124.7 ms. Traced UI + RenderThread CPU per frame 14.89 → 14.59 ms.                                                                                                                                                                                                                                                                                                                                                                                                                      | Not kept           | Drops the requested transition. One cycle on a single launch falls within the range seen on the unchanged APK. The first tap had different press lengths.                                                                                                                                                                                                                                                                          |
 | 2026-12-27 | #4350, TV Início, cache the incoming picture as a hardware texture for the crossfade                                                                                                                            | Same trial, control → texture. Median second interval 100.1 → 100.1 ms. Release to third presentation 140.5 → 144.3 ms. Traced UI + RenderThread CPU per frame 14.89 → 14.55 ms.                                                                                                                                                                                                                                                                                                                                                                                                                                                      | Not kept           | No improvement in the median gap. See the measurement below.                                                                                                                                                                                                                                                                                                                                                                       |
@@ -216,3 +217,122 @@ release. The same CPU calculation gave 3.91 ms UI and 11.79 ms RenderThread,
 earlier pair recorded only four and zero frames during the respective
 holds. Including those four frames raises the average to 15.89 ms.
 These frame costs cannot capture a period with no frames.
+
+### Physical TCL navigation (#3968, 2026-12-28)
+
+The TCL Smart TV Pro ran Android 14 at 1920 × 1080 with its animator scale
+left at 0.5×. The control used Finder sources from
+`ce0e64bfac0c8acc682ca7b65ec19dbf999f9ee2`, immediately before #3964.
+The integrated spec used `822cf66bf6f3516090883e6ba04fcdbecdd75fff`.
+Both used the same generated Android project (1143), release mode, debug
+signature, ARMv7, `finderFixture` and `finderNoEngine`. The local fixture
+had no artwork. These builds predate the second decoder in #4616.
+
+| Navigation                | Control, longest UI / janky         | Integrated, longest UI / janky      |
+| ------------------------- | ----------------------------------- | ----------------------------------- |
+| Eight steps               | 46.6 ms, 16/130 · 29.7 ms, 9/135    | 32.0 ms, 14/131 · 26.5 ms, 9/135    |
+| Four long presses         | 36.4 ms, 11/109 · 34.7 ms, 12/121   | 45.3 ms, 15/108 · 33.7 ms, 10/134   |
+| Open title and Back twice | 120.8 ms, 36/170 · 130.5 ms, 34/162 | 145.4 ms, 39/149 · 137.5 ms, 36/158 |
+
+Each cell gives two runs in order. We ran the integrated build first,
+then the control. On each build, open the first film in Para você once
+and return. From that card, send four Right taps then four Left taps
+(0.5 s sleep per tap), two Right then two Left ADB `--longpress` events
+(0.7 s sleep per press), then two OK and Back pairs (1.6 s per key).
+Repeat the sequence. A long press supplies a single repeat. Sustained
+physical remote input remains unmeasured.
+
+Reset and collect the fixture package's `dumpsys gfxinfo framestats`
+separately for each direction and each OK and Back pair to stay within
+the frame history. Sum Android's janky and rendered counts across both
+halves. Take the longest zero-flag UI interval from HandleInputStart to
+SyncQueued, in elapsed time. This excludes rendering after handoff and
+does not measure key-to-display latency.
+
+Opening and returning had more jank on the integrated build (75/307 vs
+70/332), with longer UI intervals in both runs. The two runs per build
+and fixed order limit comparisons. These results cannot establish how
+cold artwork, trailers or continuous key repeats affect motion. Back
+from a two-column section left the drawer covering the selected action
+on the integrated build (#4767). The timed pairs only opened the title
+and returned to Home.
+
+### TCL section focus retest (#3968, #4767)
+
+This separate session repeated the protocol above without screen mirroring.
+In run order, the release APKs used the fixed Finder sources
+(`c08a057f3496c33cfe8b38651c38ea7cd57a0bfd`), the previous integration
+(`822cf66bf6f3516090883e6ba04fcdbecdd75fff`) and the control
+(`ce0e64bfac0c8acc682ca7b65ec19dbf999f9ee2`). All three used the same
+local fixture with a saved movie and episode, no artwork and no torrent
+engine. Each cell shows the longest UI interval and janky/rendered frames
+for each of two runs. Each ADB long press generated one repeat.
+
+| Navigation                | Control                             | Before fix                          | Fixed                               |
+| ------------------------- | ----------------------------------- | ----------------------------------- | ----------------------------------- |
+| Eight steps               | 30.0 ms, 12/136 · 31.9 ms, 10/135   | 27.0 ms, 9/136 · 21.7 ms, 9/137     | 34.2 ms, 15/135 · 44.8 ms, 11/137   |
+| Four long presses         | 27.0 ms, 9/123 · 22.2 ms, 8/87      | 53.0 ms, 8/97 · 43.1 ms, 9/110      | 44.0 ms, 11/125 · 46.0 ms, 9/101    |
+| Open title and Back twice | 121.9 ms, 31/163 · 116.4 ms, 29/168 | 147.8 ms, 32/143 · 141.8 ms, 31/147 | 146.4 ms, 32/150 · 124.2 ms, 33/149 |
+
+Home to title and back had 65/299 janky frames on the fixed build,
+63/290 before the fix and 60/331 on the control. Both newer builds
+were near 22% versus 18% on the control. The timed path never entered
+a section. These short runs cannot isolate the drawer's cost or predict
+how a sustained physical key press behaves.
+
+In a separate check, Back from Por que left the drawer over the movie
+on the previous integration. On the fixed release, two exits each from
+Por que, Sobre and Episódios returned to the selected action with the
+drawer closed. The next Back restored the same Home or search card in
+all six cases. Left from the first Home card still opened the drawer
+and Right closed it.
+
+The same six exits and manual menu checks passed on an isolated debug
+build of the fixed sources. Separately, after a cold launch, choosing
+the profile and pressing Down two seconds later left the focused card
+partly off screen below Continue Watching in both debug builds (two of
+two attempts each, before and after the fix). Up then Down restored the
+alignment on the fixed debug build. Both release builds aligned the card
+in both attempts. This behavior predates the fix in debug.
+
+### TCL return to Início (#3963, #4828, 2026-12-28)
+
+On the physical TCL Smart TV Pro, both release fixtures used the same
+ARMv7 shell (1144), synthetic shelves, no remote artwork and no mirroring.
+Each batch started with a warm-up round trip. Baseline A and candidate B
+ran ABBA for 40 titles and BAAB for 24. We repeated one baseline OK and
+Back with Left pair after a missed step put focus on the wrong card.
+
+Back shows both runs’ longest zero-flag UI intervals (HandleInputStart
+to SyncQueued) and pooled janky/rendered frames. OK and repeated Right
+show the maximum and totals across both sizes. Right after rest used
+eight synthetic repeats. A sustained physical remote press and time
+from key to display remain unmeasured.
+
+| Navigation               | Baseline (e476f032)      | Candidate (d1d04e66)     |
+| ------------------------ | ------------------------ | ------------------------ |
+| Back to card 1 of 40     | 116.9 · 119.5 ms, 27/94  | 99.7 · 127.7 ms, 28/93   |
+| Back to card 8 of 40     | 174.6 · 144.3 ms, 22/94  | 96.5 · 103.0 ms, 22/101  |
+| Back to card 1 of 24     | 113.4 · 105.5 ms, 50/113 | 87.2 · 100.2 ms, 52/121  |
+| Back to card 8 of 24     | 157.0 · 172.9 ms, 31/105 | 119.7 · 131.9 ms, 31/119 |
+| OK across both sizes     | 38.3 ms, 21/557          | 38.5 ms, 22/558          |
+| Right with eight repeats | 41.7 ms, 13/177          | 39.7 ms, 14/179          |
+
+In separate returns to card 8, arrows dispatched 283–289 ms after Back
+moved one card on 1/4 → 4/4 attempts to the right and 3/4 → 4/4 to the
+left. Peaks fell on card 8, with no consistent overall jank improvement
+in this small sample. From 400 ms after Back to card 8, summed UI time
+rose from 398/407 to 431/445 ms on 24 titles and fell from 298/337 to
+291/306 ms on 40. This window can include transition work and miss late
+refills.
+
+An untimed debug probe still mounted 11 cards on cold entry. On return,
+the window shrank from 11 to 8 cards at the first title and from 16 to
+10 at the eighth. At rest the shorter shelf filled all 24 slots. The
+longer one still had 10 mounted at the last observation.
+
+In a separate untimed check with numbered local artwork (#4830), both
+candidate shelves showed matching images on Home and in details. Back
+from the drawer restored 01 and Back from details restored 08. Right
+and Left reached 09 and 07 on separate returns. Nine more Rights reached
+16 with 17 and 18 visible. No gaps appeared in the sampled frames.

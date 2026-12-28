@@ -4,6 +4,21 @@
 // TV, whose remote needs a place to start from, takes them; on the phone the
 // focus is the finger's or the keyboard's.
 
+/** The menu names the item that holds the remote. */
+export function menuFocus(tv: boolean, show: (item: string) => void) {
+  return {
+    moved: (key: string) => show(key.startsWith('menu/') ? key.slice(5) : ''),
+    item: (key: string) => ({
+      // Android TV reports the destination through FinderFocus, even when
+      // removing a section briefly sends focus through the menu. React can
+      // deliver that item's onFocus after the title has focus again (#4767).
+      // Its blur would also close the menu between two items.
+      onFocus: tv ? undefined : () => show(key),
+      onBlur: tv ? undefined : () => show(''),
+    }),
+  }
+}
+
 /** Whether a piece asks for the focus as it opens: `undefined`, not false,
  * where nothing is asked, so the native view is never told. */
 export function startsFocus(tv: boolean, preferred?: boolean | null) {
@@ -25,8 +40,7 @@ export type EpisodesStep = 'opened' | 'episode' | 'landed' | 'season' | 'range'
 
 /** The one piece that asks for the focus at that step: after a range, its
  * first card (#3475). After a season it is
- * none of these: the season's button takes it back by itself, and the page
- * stays where it was. Nor once the card had it: a list draws the card anew when
+ * none of these: the remote stays on the season's line (#3967). Nor once the card had it: a list draws the card anew when
  * she comes back near it, and it would take the remote from where she is
  * (#3473). */
 export function episodesFocus(step: EpisodesStep, play: boolean) {

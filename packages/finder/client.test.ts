@@ -98,6 +98,19 @@ await test('a new viewer gets the setup invitation alongside titles, including a
   }
 })
 
+await test('the title behind a face is its name and picture, or nothing (#3971)', async () => {
+  const answers: Record<string, unknown> = {
+    iara: { title: 'Maré Baixa', backdrop: 'https://image.tmdb.org/a.jpg' },
+    bruno: {},
+  }
+  const { titleBehind } = finderClient(async (action, body) => {
+    assert.equal(action, 'perfil-fundo')
+    return answers[String(body?.person)]
+  })
+  assert.deepEqual(await titleBehind('iara'), answers.iara)
+  assert.equal(await titleBehind('bruno'), null)
+})
+
 await test('a controller waits for the player, never retries and forgets stale state', async () => {
   const { liveController } = await import('./live.ts')
   let now = 0
@@ -478,27 +491,33 @@ await test('the film offers the last native position and quality only to its vie
     position: 72000,
     resolution: 480,
   }
+  assert.equal(phoneAction(state, 'bruno', state.film).stopped, true)
+  assert.equal(phoneAction(state, 'bruno', state.film, []).stopped, false)
+  assert.equal(phoneAction(state, 'lara', state.film).stopped, false)
   assert.equal(
-    phoneAction(state, 'bruno', state.film),
+    phoneAction(state, 'bruno', state.film).label,
     'Continuar de 1:12 · 480p',
   )
   assert.equal(
     phoneAction(state, 'bruno', state.film, [
       { id: state.film, title: 'Sal e Ferrugem', position: 12000 },
-    ]),
+    ]).label,
     'Continuar de 0:12 · 480p',
   )
   assert.equal(
-    phoneAction(state, 'bruno', state.film, []),
-    'Assistir neste celular',
-  )
-  assert.equal(phoneAction(state, 'lara', state.film), 'Assistir neste celular')
-  assert.equal(
-    phoneAction(state, 'bruno', 'tt9000103'),
+    phoneAction(state, 'bruno', state.film, []).label,
     'Assistir neste celular',
   )
   assert.equal(
-    phoneAction({ ...state, position: 0 }, 'bruno', state.film),
+    phoneAction(state, 'lara', state.film).label,
+    'Assistir neste celular',
+  )
+  assert.equal(
+    phoneAction(state, 'bruno', 'tt9000103').label,
+    'Assistir neste celular',
+  )
+  assert.equal(
+    phoneAction({ ...state, position: 0 }, 'bruno', state.film).label,
     'Assistir neste celular',
   )
 })
@@ -2123,6 +2142,12 @@ await test('phone play, continue and an episode use the current group and her se
     assert.equal(viewing.playbackProfile.maxResolution, 720)
     assert.deepEqual(viewing.episode, item)
   }
+  // Começar do início (#3965): the same play, for the same people, at 0.
+  assert.deepEqual(viewingSelection(group, iara, episode, undefined, true), {
+    ...viewingSelection(group, iara, episode),
+    resume: { position: 0, paused: false },
+  })
+  assert.equal('resume' in viewingSelection(group, iara, episode), false)
   assert.deepEqual(viewingSelection([iara], bruno).attendees, ['iara'])
   assert.equal(viewingSelection([iara], bruno).chooser, 'iara')
 })
