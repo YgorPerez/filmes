@@ -1,4 +1,5 @@
-import type { HomeCard } from './home-place.ts'
+import { withStop } from './newer-shelves.ts'
+import { homePlace, type HomeCard } from './home-place.ts'
 import { youtubeId } from './youtube.ts'
 import { catalogPage, highlightVisit } from './catalog-memory.ts'
 import { estimateProgress } from './page-shape.ts'
@@ -47,6 +48,8 @@ import {
   listOf,
   SEE_ALL,
   homeRows,
+  homeLanding,
+  shelfRows,
   trailerStart,
   withoutContinue,
 } from './home.ts'
@@ -978,6 +981,70 @@ await test('Início opens on the title she left, in its shelf (#3327)', () => {
   assert.equal(on({ id: 'd', row: 'gone', number: 0, index: 7 }), 'continuar/a')
   assert.equal(on({ id: 'x', row: 'gone', number: 9, index: 7 }), 'leve/d')
   assert.equal(openingTitle([]), undefined)
+})
+
+await test('finishing Continue keeps the replacement in sight until the remote lands (#5022)', () => {
+  for (const session of [false, true]) {
+    const place = homePlace()
+    const shelf = {
+      title: 'Para você',
+      films: [{ id: 'b', title: 'B' }],
+      unfinished: [{ id: 'a', title: 'A', position: 900, lengthMs: 9000 }],
+      rows: [{ slug: 'leve', title: 'Leve', films: [{ id: 'c', title: 'C' }] }],
+    }
+    const before = shelfRows(shelf, 'Ana')
+    const at = { id: 'a', row: 'continuar', number: 0, index: 0 }
+    const entry = homeLanding(before, place, undefined, true, session)
+    assert.equal(entry.focusOn?.film.id, session ? undefined : 'a')
+    place.onCard(at)
+    const top = session ? 160 : 0
+    place.scrolledDown(top)
+    const after = shelfRows(
+      withStop(shelf, {
+        person: 'ana',
+        film: 'a',
+        completed: true,
+        position: 0,
+      }),
+      'Ana',
+    )
+    const landing = homeLanding(
+      after,
+      place,
+      at,
+      cardMoved(before, after, at),
+      session,
+    )
+    assert.ok(landing.focusOn)
+    assert.equal(landing.focusOn.film.id, 'b')
+    // Android can still see Para você one shelf below its new place.
+    assert.equal(landing.scrollsChildToFocus(), false)
+    place.onCard({ ...at, row: 'para-voce', id: 'b' })
+    assert.equal(place.down(), top)
+    assert.equal(landing.scrollsChildToFocus(), true)
+    assert.equal(
+      cardActions(landing.focusOn.film, landing.focusOn.row).primary,
+      'details',
+    )
+  }
+})
+
+await test('Continue keeps its column and leaves an open menu alone (#5022)', () => {
+  const place = homePlace()
+  const at = { row: 'continuar', id: 'b', number: 0, index: 1 }
+  place.onCard(at)
+  const rows = [
+    { key: 'continuar', title: '', films: [{ id: 'a' }, { id: 'c' }] },
+  ]
+  const landing = homeLanding(rows, place, at, true, true)
+  assert.equal(landing.focusOn?.film.id, 'c')
+  assert.equal(landing.scrollsChildToFocus(), false)
+  place.onCard({ ...at, id: 'c' })
+  assert.equal(landing.scrollsChildToFocus(), true)
+  place.toMenu(true)
+  const menu = homeLanding(rows, place, at, !place.inMenu(), true)
+  assert.equal(menu.focusOn, undefined)
+  assert.equal(menu.scrollsChildToFocus(), true)
 })
 
 await test('the focus follows its card only when the new rows moved it (#3422)', () => {
