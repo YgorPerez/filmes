@@ -165,10 +165,12 @@ it('says the title, the last file, the version and the steps once the play ends,
   expect(ordered(report.steps).map((s) => s.step)).toEqual([
     'start',
     'source',
+    'left_file',
     'media',
     'recovery',
     'replacement',
     'source',
+    'left_file',
     'media',
   ])
   expect(JSON.stringify(posted)).not.toContain('T0K3N')
@@ -812,6 +814,7 @@ it('the last steps tell the source, the link, the tracks, the seeks and each rec
     ['track', 'subtitle'],
     ['track', 'audio'],
     ['seek', 'landed'],
+    ['left_file', 'unknown'],
     ['media', 'error'],
     ['recovery', 'next_file'],
     ['replacement', 'success'],
@@ -920,6 +923,47 @@ it('emits playback/slow_start once when first frame takes over 8 s, with took, f
   expect((posted[0] as Sent).report.steps.length).toBeGreaterThan(0)
 })
 
+it.each([
+  [undefined, 'unknown', undefined],
+  [2, 'data_stopped', 'media_error_2'],
+  [3, 'unplayable', 'media_error_3'],
+  // The browser says the same of a refused link and of an unknown format.
+  [4, 'unknown', 'media_error_4'],
+])(
+  'a file that breaks before its picture leaves a reason and how long it had (%s, #5013)',
+  async (error, reason, origin) => {
+    using _ = reporting()
+    const video = document.createElement('video')
+    Object.defineProperty(video, 'error', {
+      get: () => error && { code: error },
+    })
+    let now = 1000
+    vi.spyOn(performance, 'now').mockImplementation(() => now)
+    const { player, breaks } = open()
+    await act(() => player().play(0))
+    await act(async () => void player().attach(video))
+    now += 6_200
+    await breaks()
+    now += 3_000
+    await act(async () => player().recovered())
+    await breaks()
+    await settled()
+    const { steps } = (posted[0] as Sent).report
+    // The second one had its picture before it broke.
+    const left = steps.filter((s) => s.step === 'left_file')
+    expect(left).toEqual([
+      {
+        step: 'left_file',
+        reason,
+        ...(origin && { origin }),
+        duration: 6200,
+        route: 'debrid',
+        ago: expect.any(Number),
+      },
+    ])
+  },
+)
+
 it('emits playback/slow_start when she leaves after waiting over 8 s without a first frame', async () => {
   using _ = reporting()
   let now = 1000
@@ -935,6 +979,11 @@ it('emits playback/slow_start when she leaves after waiting over 8 s without a f
     code: 'slow_start',
     took: 11_200,
     file: { id: 'a'.repeat(64) },
+  })
+  expect((posted[0] as Sent).report.steps.at(-1)).toMatchObject({
+    step: 'left_file',
+    reason: 'closed',
+    duration: 11_200,
   })
 })
 

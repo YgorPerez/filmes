@@ -1171,7 +1171,8 @@ function stubRealDebrid(
     calls.push(url.pathname)
     expect(url.href).not.toContain(key)
     if (url.host !== 'api.real-debrid.com') {
-      addonHeaders ??= init.headers
+      // The server reads the file that opened too (#5010).
+      if (url.host !== 'cdn.example') addonHeaders ??= init.headers
       return addonReply(url, filename, extra)
     }
     expect(new Headers(init.headers).get('authorization')).toBe('Bearer ' + key)
@@ -2156,7 +2157,7 @@ test('neither a failed read nor a broken store changes a play (#3314)', async ()
 })
 
 test.each([
-  ['the app', { fileIdx: 1 }, {}],
+  ['a play of the app without the place', { filename: 'film.mp4' }, {}],
   [
     'a listing without the place of the file',
     { filename: 'film.mp4' },

@@ -129,9 +129,12 @@ async function start(
   const { forgetAddonAnswers } = await import('../../server/sources')
   const { forgetKeyFailures } = await import('../../server/key-rests')
   const { closeFileTracks } = await import('../../server/file-tracks')
+  const { closeCheckEntries } = await import('../../server/check-entries')
   forgetKeyFailures()
   // Nobody read the files before.
   closeFileTracks()
+  // Each start has an account of its own, whose entries have the same ids.
+  closeCheckEntries()
   const name = about.unstated ? UNSTATED : NAME
   const rd = realDebrid([
     ['a', { name, ...(about.foreign && { language: 'eng' }) }],
@@ -158,6 +161,7 @@ async function start(
     return late.signal
   })
   const sent = { link: 0, add: 0 }
+  let added = 0
   const answers = fetch
   const listing = (letter: string, quality: string) =>
     Response.json({
@@ -196,7 +200,10 @@ async function start(
     addons['torrentio.test'] = async () =>
       about.lower ? listing('a', '720p') : none()
   /** How long the debrid takes for this one, which counts. */
-  const turnOf = (what: 'link' | 'add') => {
+  const turnOf = (what: 'link' | 'add', asked: URLSearchParams) => {
+    // Only the held file is slow: others are opened beside it (#5012).
+    if (about.held === 'first' && !asked.get('link')?.endsWith('/a1'))
+      return undefined
     const turn = sent[what]++
     const takes = about.onlyEarly && !early ? undefined : about[what]
     return takes?.[Math.min(turn, takes.length - 1)]
@@ -217,7 +224,8 @@ async function start(
     if (lists) return lists(init.signal)
     if (isOut()) return new Response(null, { status: 503 })
     const what = slow[pathname]
-    const takes = what && turnOf(what)
+    if (what === 'add') added++
+    const takes = what && turnOf(what, init.body as URLSearchParams)
     if (takes === undefined) return answers(url, init)
     if (about.lost && takes === HUNG) await answers(url, init)
     await after(takes, init.signal)
@@ -234,16 +242,16 @@ async function start(
   const answer = await inTime(it.send(tv, 'resolver', { ...body, play }, MARK))
   const ms = Date.now() - asked
   const { url } = (await answer.json()) as { url?: string }
-  return { status: answer.status, ms, adds: sent.add, url }
+  return { status: answer.status, ms, adds: added, url }
 }
 
 type Start = Awaited<ReturnType<typeof start>>
-/** Later by more than a second, an error in place of a film or of another error, another film file, or more adds for the same
+/** Later by more than a second, an error in place of a film or of another error, another film file unless it is the `best`, or more adds for the same
  * end. */
-const isWorse = (now: Start, today: Start) =>
+const isWorse = (now: Start, today: Start, best?: string) =>
   now.ms > today.ms + 1000 ||
   (now.status !== 200 && now.status !== today.status) ||
-  (today.status === 200 && now.url !== today.url) ||
+  (today.status === 200 && now.url !== today.url && now.url !== best) ||
   (now.status === today.status && now.adds > today.adds)
 
 test.each([1500, 2000, 12_000])(
@@ -257,7 +265,12 @@ test.each([1500, 2000, 12_000])(
     for (const [what, about] of Object.entries(CASES)) {
       const today = await start(it, body, about, boot, false)
       const now = await start(it, body, about, boot, true)
-      if (isWorse(now, today)) worse.push({ what, today, now })
+      // The early search may have waited out the links that hang of the first.
+      const best =
+        about.held === 'first' ? 'https://cdn.example/a1.mkv' : undefined
+      // An error on both sides would hide a simulation that breaks by itself.
+      const broken = best !== undefined && today.status !== 200
+      if (broken || isWorse(now, today, best)) worse.push({ what, today, now })
     }
     expect(worse).toEqual([])
   },

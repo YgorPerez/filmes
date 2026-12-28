@@ -38,7 +38,7 @@ internal fun betterSources(
         .filter {
             val res = it.optInt("resolution")
             val allowed = !it.has("torrent") || (torrents && ceiling >= 2160 && res >= 2160)
-            allowed && res > height && (decoded == null || it.optString("codec").let { c -> c.isEmpty() || c in decoded })
+            allowed && !isUnshown(it) && res > height && (decoded == null || it.optString("codec").let { c -> c.isEmpty() || c in decoded })
         }
         .sortedByDescending { it.optInt("resolution") }
 }

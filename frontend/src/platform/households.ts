@@ -48,6 +48,7 @@ import {
   torrentSources,
 } from '../../server/debrid-playback'
 import { learnBeside } from '../../server/learn-tracks'
+import { keptPlace } from '../../server/side-search'
 import { directLink } from '../../server/direct-link'
 import { isDirect } from '../../server/direct-http'
 import { linkAudio } from '../../server/direct-tracks'
@@ -2960,7 +2961,11 @@ async function addonPlayback(
   const resolved = await resolveAddon(
     request,
     clients,
-    { ...sourceOptions(body), ...recovery },
+    {
+      ...sourceOptions(body),
+      ...recovery,
+      playing: { player: recovery.from.player, title: titleOf(body) },
+    },
     check,
   )
   if (resolved instanceof Response) return resolved
@@ -3019,11 +3024,10 @@ async function addonPlayback(
     if (client.cachedOnly && !recovery.signal?.aborted)
       await countOpen(engine, request.household, playedTitle(body))
     playStarts(playId(from, body), client, from.network)
-    // The page cannot read the link and hears its first audio track (#3110).
-    if (body.browser === true) {
-      learnBeside(resolved, url, client)
-      if (client.converted) openedForPage(resolved.download, resolved.tracksId)
-    }
+    // Any client's play teaches the next one, on every device (#5010).
+    learnBeside(resolved, url, client, resolved.learned)
+    if (body.browser === true && client.converted)
+      openedForPage(resolved.download, resolved.tracksId)
   }
   if (recovery.ahead) recovery.ahead.plays = plays
   else await plays(recovery.from)
@@ -3626,11 +3630,12 @@ const playedFrom = (player: string, asking: Request): PlayedFrom => ({
   network: clientNetworkHash(asking),
 })
 
+const titleOf = ({ film, season, episode }: Record<string, unknown>) =>
+  JSON.stringify([film, season, episode])
+
 /** What the player plays, by which a place it saves is of the same play. */
-const playId = (
-  { player }: PlayedFrom,
-  { film, season, episode }: Record<string, unknown>,
-) => JSON.stringify([player, film, season, episode])
+const playId = ({ player }: PlayedFrom, body: Record<string, unknown>) =>
+  JSON.stringify([player, titleOf(body)])
 
 /** A device's name here, whatever profiles its token opens. */
 const devicePlayer = (token: string) =>
@@ -4104,10 +4109,12 @@ async function authorizedPlay(
 }
 
 /** A Conferência do arquivo (#3316): the website asks which file plays by
- * itself in the wanted language, and files nobody knows yet are looked at. */
+ * itself in the wanted language, and files nobody knows yet are looked at. A
+ * device asks which one its next play may begin with (#5015), and closes the
+ * request when the page is left. */
 async function checkPlayback(
   engine: Engine,
-  token: BrowserAccess | null,
+  token: string | BrowserAccess | null,
   asked: Record<string, unknown>,
   owner: Owner | undefined,
   { signal }: Request,
@@ -4136,6 +4143,7 @@ async function checkPlayback(
         converterDown,
         signal,
         limits,
+        lookAhead: typeof token === 'string',
         looks: counter.looks,
       },
       addonAuthorization(authorizePlayback, keys),
@@ -4636,6 +4644,7 @@ const sourceDetail = (
     addons: stream.addons,
     selfSufficient: stream.selfSufficient,
     unplayable: stream.unplayable,
+    unshown: stream.unshown,
     converts: stream.converts,
     camera: stream.camera,
   }) satisfies SourceDetail
@@ -5036,6 +5045,7 @@ async function deviceReports(
 const PLAY: Readonly<Record<string, Play>> = {
   ...TV_SOCIAL,
   resolver: resolvePlayback,
+  conferir: checkPlayback,
   'termos-reproducao': acceptTerms,
   relatorios: deviceReports,
   legendas: (engine, token, body) => subtitlesPlayback(engine, token, body),
@@ -5385,8 +5395,11 @@ function positionAnswer(
   from: PlayedFrom,
 ) {
   // Asking for the place alone plays nothing.
-  if (saved.exitCode === 0 && body.position !== undefined)
+  if (saved.exitCode === 0 && body.position !== undefined) {
     playGoesOn(playId(from, body), from.network)
+    // It has a picture, or she left: nothing more of it is searched for (#5012).
+    keptPlace(from.player, titleOf(body))
+  }
   return leftHousehold(saved) ? response({ error: 'left' }, 401) : result(saved)
 }
 
