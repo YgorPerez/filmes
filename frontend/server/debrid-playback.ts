@@ -1421,6 +1421,7 @@ async function rankedCandidates(
     const compatible = atLastHeight(
       allowed.filter((s) => compatibleTorrent(s, media, options)),
       options,
+      ({ hash }) => keys.some(({ held }) => held?.has(hash)),
     )
     const known = (file: Candidate, some = keys) =>
       debridWays(file, ranking, some).map(({ client, held }) => ({
