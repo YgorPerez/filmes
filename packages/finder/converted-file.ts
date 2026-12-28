@@ -133,6 +133,33 @@ export class ConversionFailures {
     return answer
   }
 
+  /** Spend the last empty retry of a resume on a short lead-in (#4785).
+   * Stay inside both players' back buffers and seek tolerance. Only the
+   * request moves. The player clock keeps its fractional position. */
+  request(
+    file: ConvertedFile,
+    track: string,
+    at: number,
+    target: number,
+    last: boolean,
+    answer: ConversionFailure,
+  ) {
+    const piece = this.piece(file, track, at)
+    const resume =
+      last && at === Math.floor(target) && answer.answer === 'empty'
+    const start = resume ? Math.max(0, at - 3) : at
+    const earlier = start < at ? this.piece(file, track, start) : undefined
+    if (earlier?.previous && !piece.previous) piece.fail(answer)
+    return {
+      start,
+      previous: piece.previous ?? (earlier?.previous && answer),
+      fail: (why: ConversionFailure, reached: number) => {
+        piece.fail(why)
+        if (reached <= start) earlier?.fail(why)
+      },
+    }
+  }
+
   piece(
     { download, quality = 'full' }: ConvertedFile,
     track: string,

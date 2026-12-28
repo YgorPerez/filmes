@@ -60,6 +60,16 @@ type Heard = {
   patience?: () => number | undefined
 }
 
+function pieceTimeout(abort: () => void) {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  /** For `ms` more; while the buffer is full it waits for the film, not the
+   * converter, and with none it is for good. */
+  return (ms?: number) => {
+    clearTimeout(timer)
+    if (ms !== undefined) timer = setTimeout(abort, ms)
+  }
+}
+
 export class JoinedFilm {
   private readonly _video: HTMLVideoElement
   private readonly _file: ConvertedFile
@@ -172,6 +182,20 @@ export class JoinedFilm {
     return !run.over
   }
 
+  private _request(at: number, from: number, empty: number, run: Run) {
+    const piece = this._heard.failures.request(
+      this._file,
+      this._track,
+      at,
+      from,
+      empty === EMPTY - 1,
+      run.answer,
+    )
+    if (piece.previous) throw new Error('Exhausted conversion')
+    run.answer = { stage: 'first_byte', answer: 'empty' }
+    return piece
+  }
+
   private async _follow(from: number, run: Run) {
     await this._forget(Infinity, run)
     let late = Date.now() + (this._heard.patience?.() ?? FIRST_MS)
@@ -179,23 +203,34 @@ export class JoinedFilm {
     let empty = 0
     while (!run.over) {
       this._asked = at
-      const piece = this._heard.failures.piece(this._file, this._track, at)
-      if (piece.previous) throw new Error('Exhausted conversion')
-      run.answer = { stage: 'first_byte', answer: 'empty' }
-      const reached = await this._piece(at, run, late)
-      at = Math.floor(reached)
+      const piece = this._request(at, from, empty, run)
+      const reached = await this._piece(piece.start, run, late)
+      at = Math.max(at, Math.floor(reached))
       empty = at > this._asked ? 0 : empty + 1
-      if (run.over || this._isWhole(reached, empty)) break
+      if (run.over || this._isWhole(at, from, reached, empty)) break
       if (!empty) late = Infinity
-      else if (empty >= EMPTY || Date.now() >= late) {
-        piece.fail(run.answer)
+      else if (this._exhausted(run.answer, empty, late)) {
+        piece.fail(run.answer, reached)
         throw new Error('The converter gave no film')
       } else await wait(RETRY_MS * empty)
     }
     await this._end(run)
   }
+  private _exhausted(
+    { answer }: ConversionFailure,
+    empty: number,
+    late: number,
+  ) {
+    return (
+      answer === 'refused' ||
+      empty >= EMPTY ||
+      Date.now() + RETRY_MS * empty >= late
+    )
+  }
+
   /** Whether the film got to its end, or as near as the converter takes it. */
-  private _isWhole(reached: number, empty: number) {
+  private _isWhole(at: number, from: number, reached: number, empty: number) {
+    if (at <= from) return false
     const { duration } = this._file
     return (
       reached >= duration - 1 ||
@@ -203,71 +238,92 @@ export class JoinedFilm {
     )
   }
 
+  private _reportCut(
+    error: unknown,
+    signal: AbortSignal,
+    at: number,
+    run: Run,
+  ) {
+    if (run.over) return
+    if (!isCut(error, signal)) {
+      run.answer.answer = 'decode'
+      this._heard.failures.piece(this._file, this._track, at).fail(run.answer)
+      this._heard.trouble(run.answer.stage, { reason: 'media_error' })
+      throw error
+    }
+    if (Math.floor(this._reached(at)) <= at) {
+      run.answer.answer = signal.aborted ? 'silent' : 'unreachable'
+      this._heard.trouble(run.answer.stage, {
+        reason: emptyOf(error, signal),
+      })
+    }
+  }
+
+  private _reader({ ok, status, body }: Response, run: Run) {
+    if (run.over) return
+    if (!ok) {
+      run.answer = { stage: 'first_byte', answer: 'refused', status }
+      this._heard.trouble('first_byte', { status })
+      return
+    }
+    if (!body) {
+      this._heard.trouble('first_byte', { reason: 'empty' })
+      return
+    }
+    return body.getReader()
+  }
+
+  private _silence(at: number, late: number) {
+    return this._reached(at) > this._from || late === Infinity
+      ? SILENCE_MS
+      : Math.min(SILENCE_MS, late - Date.now())
+  }
+
   /** Buffers the piece from the second `at` on, and gives how far the film now
    * goes. An answer cut short is how a piece ends. */
   private async _piece(at: number, run: Run, late: number) {
     const request = new AbortController()
     run.leave = () => request.abort()
-    let timer: ReturnType<typeof setTimeout> | undefined
-    /** For `ms` more; while the buffer is full it waits for the film, not the
-     * converter, and with none it is for good. */
-    const patience = (ms?: number) => {
-      clearTimeout(timer)
-      if (ms !== undefined) timer = setTimeout(run.leave, ms)
-    }
-    let brought = false
-    const reportCut = (error: unknown) => {
-      if (run.over) return
-      if (!isCut(error, request.signal)) {
-        run.answer.answer = 'decode'
-        this._heard.failures.piece(this._file, this._track, at).fail(run.answer)
-        this._heard.trouble(run.answer.stage, { reason: 'media_error' })
-        throw error
-      }
-      if (Math.floor(this._reached(at)) <= at) {
-        run.answer.answer = request.signal.aborted ? 'silent' : 'unreachable'
-        this._heard.trouble(run.answer.stage, {
-          reason: emptyOf(error, request.signal),
-        })
-      }
-    }
+    const patience = pieceTimeout(run.leave)
     try {
       patience(late === Infinity ? SILENCE_MS : late - Date.now())
-      const { ok, status, body } = await fetch(
-        pieceAddress(this._file, this._track, at),
-        { signal: request.signal, referrerPolicy: 'no-referrer' },
-      )
-      if (run.over) return at
-      if (!ok) {
-        run.answer = { stage: 'first_byte', answer: 'refused', status }
-        this._heard.trouble('first_byte', { status })
-        return at
-      }
-      if (!body) {
-        this._heard.trouble('first_byte', { reason: 'empty' })
-        return at
-      }
-      const reader = body.getReader()
-      const fragments = new Fragments()
-      for (;;) {
-        const { done, value } = await reader.read()
-        if (done || run.over) break
-        if (value.length) run.answer.stage = 'fragment'
-        patience()
-        for (const bytes of fragments.add(value)) {
-          await this._append(bytes, at, !brought, run)
-          brought = true
-        }
-        patience(SILENCE_MS)
-      }
+      const response = await fetch(pieceAddress(this._file, this._track, at), {
+        signal: request.signal,
+        referrerPolicy: 'no-referrer',
+      })
+      const reader = this._reader(response, run)
+      if (!reader) return at
+      await this._read(reader, run, at, late, patience)
       if (!run.over && Math.floor(this._reached(at)) <= at)
         this._heard.trouble(run.answer.stage, { reason: 'empty' })
     } catch (error) {
-      reportCut(error)
+      this._reportCut(error, request.signal, at, run)
     } finally {
       patience()
     }
     return this._reached(at)
+  }
+
+  private async _read(
+    reader: ReadableStreamDefaultReader<Uint8Array>,
+    run: Run,
+    at: number,
+    late: number,
+    patience: (ms?: number) => void,
+  ) {
+    let brought = false
+    const fragments = new Fragments()
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done || run.over) break
+      if (value.length) run.answer.stage = 'fragment'
+      patience()
+      for (const bytes of fragments.add(value)) {
+        await this._append(bytes, at, !brought, run)
+        brought = true
+      }
+      patience(this._silence(at, late))
+    }
   }
 
   /** `first` is the piece's header: its own clock starts at 0. */
@@ -293,8 +349,12 @@ export class JoinedFilm {
       }
     }
     const stands = await this._idle(run)
-    this._held.push({ until: this._reached(at), bytes: bytes.length })
-    if (!first && stands) this._heard.works()
+    this._hold(at, bytes.length, !first && stands)
+  }
+  private _hold(at: number, bytes: number, playable: boolean) {
+    const until = this._reached(at)
+    this._held.push({ until, bytes })
+    if (playable && until > this._from) this._heard.works()
   }
   private _bytes = () => this._held.reduce((sum, { bytes }) => sum + bytes, 0)
   private _ahead() {

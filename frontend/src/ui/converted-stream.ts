@@ -127,32 +127,39 @@ export function convertedFile(
       stream.seek(time)
       return stream
     },
-    gives: async (id, time) => {
-      const audio = file.audio[id - 1]
-      if (!audio) return false
-      const over = new AbortController()
-      const signal = AbortSignal.any([
-        over.signal,
-        AbortSignal.timeout(FIRST_SILENCE_MS),
-      ])
-      try {
-        let boxes = 0
-        for await (const _ of filmFrom(file, audio.track, time, signal)) {
-          // The header alone is not film yet.
-          if (++boxes < 2) continue
-          failures.piece(file, audio.track, time).recovered()
-          converterWorked()
-          return true
-        }
-      } catch {
-        // Down, or silent for too long.
-      } finally {
-        over.abort()
-      }
-      return false
-    },
+    gives: (id, time) => probe(file, failures, id, time),
     dispose: () => undefined,
   }
+}
+
+async function probe(
+  file: ConvertedFile,
+  failures: ConversionFailures,
+  id: number,
+  time: number,
+) {
+  const audio = file.audio[id - 1]
+  if (!audio) return false
+  const over = new AbortController()
+  const signal = AbortSignal.any([
+    over.signal,
+    AbortSignal.timeout(FIRST_SILENCE_MS),
+  ])
+  try {
+    let boxes = 0
+    for await (const _ of filmFrom(file, audio.track, time, signal)) {
+      // The header alone is not film yet.
+      if (++boxes < 2) continue
+      failures.piece(file, audio.track, time).recovered()
+      converterWorked()
+      return true
+    }
+  } catch {
+    // Down, or silent for too long.
+  } finally {
+    over.abort()
+  }
+  return false
 }
 
 /** The whole boxes of the piece that starts at the second `at`, as they come:
@@ -302,6 +309,27 @@ class Pieces {
     else this.failed?.(failure)
   }
 
+  private request(at: number, time: number, empty: number) {
+    const piece = this.failures.request(
+      this.file,
+      this.audio,
+      at,
+      time,
+      empty === EMPTY_PIECES - 1,
+      this.answer,
+    )
+    if (piece.previous) {
+      const reason =
+        piece.previous.answer === 'decode'
+          ? 'format'
+          : this.works
+            ? 'connection'
+            : 'converter'
+      throw new EmbeddedSwitchError(reason, piece.previous)
+    }
+    return piece
+  }
+
   /** One piece after the other, from `time` to the end of the film. */
   private async follow(time: number, signal: AbortSignal) {
     let at = Math.floor(time)
@@ -315,18 +343,9 @@ class Pieces {
       this.asked = at
       await this.ahead.room(at, signal)
       if (signal.aborted) return
-      const piece = this.failures.piece(this.file, this.audio, at)
-      if (piece.previous) {
-        const reason =
-          piece.previous.answer === 'decode'
-            ? 'format'
-            : this.works
-              ? 'connection'
-              : 'converter'
-        throw new EmbeddedSwitchError(reason, piece.previous)
-      }
+      const piece = this.request(at, time, empty)
       const reached = await this.piece(
-        at,
+        piece.start,
         this.works ? SILENCE_MS : until - Date.now(),
         signal,
       )
@@ -339,14 +358,19 @@ class Pieces {
         empty = 0
         if (reached < this.file.duration - 1) continue
       }
-      if (ended && (empty > 0 || reached >= this.file.duration - 1))
+      if (
+        at > time &&
+        ended &&
+        (empty > 0 || reached >= this.file.duration - 1)
+      )
         return this.end(signal)
       empty++
       if (
+        this.answer.answer === 'refused' ||
         empty >= EMPTY_PIECES ||
         (!this.works && Date.now() + RETRY_MS >= until)
       ) {
-        piece.fail(this.answer)
+        piece.fail(this.answer, reached)
         if (!this.works && this.answer.answer === 'refused')
           converterFailed(this.file)
         throw new EmbeddedSwitchError(
@@ -365,7 +389,8 @@ class Pieces {
     const fragments = new Fragments()
     const silence = new AbortController()
     let timer = 0
-    const heard = (wait = this.works ? SILENCE_MS : FIRST_SILENCE_MS) => {
+    const deadline = Date.now() + patience
+    const heard = (wait: number) => {
       window.clearTimeout(timer)
       timer = window.setTimeout(() => silence.abort(), wait)
     }
@@ -394,7 +419,7 @@ class Pieces {
           await this.append(fragment, first ? at : undefined, signal)
           first = false
         }
-        heard()
+        heard(this.reached(at) > this.from ? SILENCE_MS : deadline - Date.now())
       }
     } catch (error) {
       // The network's failures are TypeErrors; the buffer's are not.

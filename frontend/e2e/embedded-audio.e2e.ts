@@ -709,7 +709,7 @@ test('while the converter is out, the link plays as the browser plays it once sh
     asks: true,
   })
   await expect(video).toHaveAttribute('src', /audio-tracks\.mkv$/)
-  expect(asked).toHaveLength(3)
+  expect(asked).toHaveLength(1)
   // The file did not fail: no other is searched for (#2904).
   expect(searches).toBe(1)
   await expect(page.getByText(/alemão/i).first()).toBeVisible()
@@ -887,3 +887,41 @@ for (const converted of [undefined, ['en', 'de']])
     expect(time).toBeGreaterThanOrEqual(10)
     expect(time).toBeLessThan(25)
   })
+
+test('an empty resume piece recovers German from before the requested point without playing early (#4785)', async ({
+  page,
+}) => {
+  const asked = piecesAsked(page)
+  await loginAsBruno(page)
+  await page.addInitScript(() => {
+    document.addEventListener(
+      'playing',
+      ({ target }) => {
+        if (target instanceof HTMLVideoElement)
+          target.dataset.firstPlay ??= String(target.currentTime)
+      },
+      true,
+    )
+  })
+  await page.route(/\/converted\/.*\?t=5$/, (route) =>
+    route.fulfill({
+      headers: { 'access-control-allow-origin': '*' },
+      contentType: 'video/mp4',
+      body: '',
+    }),
+  )
+  const video = await playFile(page, 'no-cors/audio-tracks.mkv', {
+    language: 'de',
+    position: 5750,
+    remux: true,
+    converted: ['en', 'de'],
+  })
+  expect(asked.slice(0, 3)).toEqual(['ger1 5', 'ger1 5', 'ger1 2'])
+  await expect(video).toHaveAttribute('data-first-play', /./)
+  const first = Number(await video.getAttribute('data-first-play'))
+  expect(first).toBeGreaterThanOrEqual(5.75)
+  expect(first).toBeLessThan(6)
+  await listen(video)
+  await expectTone(page, GERMAN)
+  await expectMoving(video)
+})
