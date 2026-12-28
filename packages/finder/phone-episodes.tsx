@@ -21,7 +21,13 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react'
-import { Platform, ScrollView, Text, View } from 'react-native'
+import {
+  Platform,
+  ScrollView,
+  Text,
+  TVFocusGuideView,
+  View,
+} from 'react-native'
 import type { ViewNode, ScrollNode } from './native-refs'
 import { Choice, label, link } from './access'
 import {
@@ -51,7 +57,7 @@ import { cutShort, SYNOPSIS_LINES, type KeptCards } from './kept-cards'
 import type { SeasonReading } from './season-reading'
 import type { EpisodeRow } from './title-rows'
 import { Dialog, DialogContent } from './ui/dialog'
-import { PageFrameContext } from './use-landing'
+import { PageFrameContext, useBroughtIn } from './use-landing'
 import { ProgressBar } from './cinema'
 import { useColors } from './palette'
 import { PlayGlyph } from './play-action'
@@ -432,6 +438,7 @@ export function PhoneEpisode({
   const offer = episodeOffer({ more, mark: !!history, cut })
   const credits = episodeCredits(item)
   const expanded = !!kept.expanded
+  const { ref: details, onLayout: laidOut, ask } = useOpenedDetails()
   const preview = synopsis && (
     <Synopsis
       text={synopsis}
@@ -520,7 +527,10 @@ export function PhoneEpisode({
         buttons={detailsButtons(item.code, {
           more: cut || credits.length > 0,
           expanded,
-          turn: () => cards.keep(key, { expanded: !expanded }),
+          turn: () => {
+            ask(!expanded)
+            cards.keep(key, { expanded: !expanded })
+          },
           action: said.action,
           elsewhere:
             said.stuck && item.synopsis && translation.elsewhere
@@ -532,15 +542,39 @@ export function PhoneEpisode({
         })}
         notice={expanded && said.notice}
       />
-      {(!beside || expanded) && preview}
-      {expanded &&
-        credits.map((line) => (
-          <Text key={line} className="text-body-m text-fg-2">
-            {line}
-          </Text>
-        ))}
+      {expanded ? (
+        <View ref={details} onLayout={laidOut} className="gap-1">
+          {preview}
+          {credits.map((line) => (
+            <Text key={line} className="text-body-m text-fg-2">
+              {line}
+            </Text>
+          ))}
+        </View>
+      ) : (
+        !beside && preview
+      )}
     </View>
   )
+}
+
+/** What Detalhes opens comes into view, since nothing in it takes the remote
+ * (#4778). Only after her press: a list draws an open card again as she comes
+ * back near it, and that must not move the page. */
+function useOpenedDetails() {
+  const { ref, onLayout: bring } = useBroughtIn()
+  const asked = useRef(false)
+  return {
+    ref,
+    ask: (open: boolean) => {
+      asked.current = open
+    },
+    onLayout: () => {
+      if (!asked.current) return
+      asked.current = false
+      bring()
+    },
+  }
 }
 
 /** Under the card, what `detailsButtons` offers, and how a translation goes. */
@@ -554,20 +588,24 @@ function DetailsRow({
   if (!buttons.length) return null
   return (
     <>
-      <View className="flex-row flex-wrap items-start gap-x-3">
-        {buttons.map(({ id, words, label: said, expanded, busy, press }) => (
-          <Choice
-            key={id}
-            quiet
-            expanded={expanded}
-            busy={busy}
-            accessibilityLabel={said}
-            onPress={press}
-          >
-            <Text className={link}>{words}</Text>
-          </Choice>
-        ))}
-      </View>
+      {/* As wide as the card: Android passes over a narrow button at its side
+          for the next card (#4778). */}
+      <TVFocusGuideView autoFocus>
+        <View className="flex-row flex-wrap items-start gap-x-3">
+          {buttons.map(({ id, words, label: said, expanded, busy, press }) => (
+            <Choice
+              key={id}
+              quiet
+              expanded={expanded}
+              busy={busy}
+              accessibilityLabel={said}
+              onPress={press}
+            >
+              <Text className={link}>{words}</Text>
+            </Choice>
+          ))}
+        </View>
+      </TVFocusGuideView>
       {!!notice && (
         <Text
           accessibilityLiveRegion="polite"

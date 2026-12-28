@@ -34,6 +34,10 @@ await test('a focused piece out of sight comes to the middle of the page', () =>
   assert.equal(bringOffset(900, view, { y: -100, height: 60 }), 530)
 })
 
+await test('a piece taller than the page is shown from its start (#4778)', () => {
+  assert.equal(bringOffset(250, view, { y: 300, height: 500 }), 450)
+})
+
 await test('a page never scrolls above its top', () => {
   assert.equal(bringOffset(40, view, { y: 80, height: 60 }), 0)
 })
