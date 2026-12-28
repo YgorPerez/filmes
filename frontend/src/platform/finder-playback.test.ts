@@ -1554,6 +1554,7 @@ test('The Android player learns the film it plays, for the pause screen and Deta
       duration: '1h38',
       genres: ['Drama', 'Romance'],
       ageRating: 'L',
+      brazilianRating: null,
       directors: [{ name: 'Helena Prado' }],
       cast: [],
       score: null,
@@ -1571,6 +1572,17 @@ test('The Android player learns the film it plays, for the pause screen and Deta
       score: { predicted: false, text: '9' },
       evidence: expect.stringContaining('dirigido por Helena Prado'),
     },
+  })
+  // The rating shown as the film starts is Brazil's own, never one converted from abroad (#3974).
+  const rated = 'tt9000104'
+  sources({ ...direct, film: rated })
+  const brazilian = await api('resolver', deviceToken, {
+    ...request,
+    film: rated,
+    details: true,
+  })
+  expect(await brazilian.json()).toMatchObject({
+    details: { ageRating: '12', brazilianRating: '12' },
   })
   // Only the player that asks gets it.
   const plain = await api('resolver', deviceToken, request)

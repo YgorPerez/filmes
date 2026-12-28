@@ -413,7 +413,7 @@ class PlayerControlsTest {
         controls.update(20_000, 600_000, playing = true, active = true)
         val frame = Bitmap.createBitmap(32, 18, Bitmap.Config.ARGB_8888)
         val asked = mutableListOf<Long>()
-        controls.thumbnail = { at -> asked += at; frame }
+        controls.thumbnails = { at, _ -> asked += at; listOf(null, null, frame, null, null) }
         controls.scrub(KeyEvent.KEYCODE_DPAD_RIGHT)
         assertEquals(listOf(30_000L), asked)
         assertTrue(controls.frame().isShown)
@@ -423,6 +423,25 @@ class PlayerControlsTest {
         assertFalse(controls.frame().isShown)
         // Only the bar's own time is left.
         assertEquals(1, controls.texts().count { it == "0:30" })
+    }
+
+    @Test fun tvKeepsTheLandingFrameCentredWhenOnlyOneNeighbourIsReady() {
+        val controls = controls(true)
+        controls.camera(0)
+        controls.update(10_000, 600_000, playing = true, active = true)
+        val first = Bitmap.createBitmap(32, 18, Bitmap.Config.ARGB_8888)
+        val next = Bitmap.createBitmap(32, 18, Bitmap.Config.ARGB_8888)
+        controls.thumbnails = { _, _ -> listOf(null, null, first, next, null) }
+        controls.scrub(KeyEvent.KEYCODE_DPAD_LEFT)
+        controls.camera(0)
+        val images = controls.allViews.filterIsInstance<ImageView>().filter { it.isShown && it.drawable is android.graphics.drawable.BitmapDrawable }
+            .filter { (it.drawable as android.graphics.drawable.BitmapDrawable).bitmap in listOf(first, next) }.toList()
+        assertEquals(2, images.size)
+        val centre = controls.frame()
+        assertSame(first, (centre.drawable as android.graphics.drawable.BitmapDrawable).bitmap)
+        assertEquals((centre.parent as View).width / 2, (centre.left + centre.right) / 2)
+        assertTrue(images.last().left > centre.right)
+        assertTrue(images.last().width < centre.width)
     }
 
     @Test fun withoutAFrameScrubbingShowsOnlyTheTime() {
