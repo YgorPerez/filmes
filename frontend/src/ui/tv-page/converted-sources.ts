@@ -262,5 +262,5 @@ export function titleSources(
     converting ||= isOut
     return isOut ? undefined : file
   }
-  return { trouble, next, pick, beside, take }
+  return { trouble, waits: files.waits, next, pick, beside, take }
 }

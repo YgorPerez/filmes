@@ -107,7 +107,7 @@ test('with another split and the same total, an episode has what TMDB says of th
   expect(await shown(fixture, vars, 3)).toEqual(both('despedida'))
   const { episodes } = await fixture.ok(seasonPreviews(ORIGINAL, 3), vars)
   expect(episodes[0]).toMatchObject({ code: 'T3E1', title: 'Farewell' })
-  expect(episodes[0]).not.toHaveProperty('year')
+  expect(episodes[0]).toMatchObject({ year: 2022, airDate: '2022-05-01' })
 })
 
 test('a season asks only for the TMDB seasons its episodes are in', async () => {

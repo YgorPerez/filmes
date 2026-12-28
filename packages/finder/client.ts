@@ -1,3 +1,5 @@
+import type { EpisodeDetails } from './episode-marks.ts'
+import type { EpisodeCalendar } from './play-labels.ts'
 import type { KindFields } from './kind-choices.ts'
 import type { HouseholdHome } from './household-page.ts'
 import { shownSessions } from './home-sessions.ts'
@@ -248,19 +250,19 @@ export function downloading(
     : next
 }
 
-export type Episode = {
-  successorCode?: string
-  playable?: boolean
-  still?: string
-  synopsis?: string
-  /** In minutes; a page kept from before it came has none. */
-  runtime?: number | null
-  episode: string
-  season: number
-  number: number
-  code: string
-  title: string
-}
+export type Episode = EpisodeCalendar &
+  EpisodeDetails & {
+    successorCode?: string
+    playable?: boolean
+    still?: string
+    /** In minutes; a page kept from before it came has none. */
+    runtime?: number | null
+    episode: string
+    season: number
+    number: number
+    code: string
+    title: string
+  }
 export type Season = { number: number; episodes: readonly Episode[] }
 export type ShelfData = {
   /** The home's rows as the server ordered them, with their slugs, and in
@@ -931,7 +933,16 @@ export function finderClient(request: Request) {
         quality,
         cellular,
         episodes: episodes.map(
-          ({ episode, season, number, code, title, successorCode }) => ({
+          ({
+            episode,
+            season,
+            number,
+            code,
+            title,
+            successorCode,
+            airDate,
+          }) => ({
+            ...(airDate && { airDate }),
             ...(successorCode && { successorCode }),
             id: episode,
             season,
