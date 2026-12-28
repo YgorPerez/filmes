@@ -45,6 +45,10 @@ test(
     await expect.poll(() => calls).toBe(10)
     await expect(button(/Cancelar busca/)).toBeFocused()
     await expect(button(/Comprar/).first()).toContainText('15:10')
+    const maps = panel.getByRole('img', {
+      name: /7 assentos juntos na 3ª fileira/,
+    })
+    await expect(maps.first()).toBeInViewport({ ratio: 1 })
     await page.clock.fastForward(31_000)
     await expect(panel.getByText(/Consulta expirada/)).toHaveCount(3)
     lastPair.resolve()
@@ -65,7 +69,13 @@ test(
     await expect(failed).toBeFocused()
     const chosen = button(/18:10.*Verificar assentos/)
     await chosen.click()
-    await expect(button(/Comprar.*18:10/).last()).toBeInViewport()
+    const selected = panel.getByRole('article')
+    await expect(
+      selected.getByRole('img', { name: /7 assentos juntos/ }),
+    ).toBeInViewport({ ratio: 1 })
+    await expect(
+      selected.getByRole('button', { name: /Comprar.*18:10/ }),
+    ).toBeInViewport()
     await expect(chosen).toBeFocused()
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
     const y = await page.evaluate(() => scrollY)

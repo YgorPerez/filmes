@@ -11,7 +11,6 @@ import {
   Suspense,
   useState,
   type ReactNode,
-  type MouseEvent,
   useLayoutEffect,
   useRef,
 } from 'react'
@@ -39,11 +38,6 @@ const CinemaCheckout = lazy(() => import('./cinema-checkout'))
 const fold = (text: string) =>
   text.trim().normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 
-function revealTime(target: HTMLButtonElement) {
-  if (target.getBoundingClientRect().bottom > window.innerHeight - 340)
-    target.scrollIntoView({ block: 'center' })
-}
-
 function CheckSeats({
   item,
   inventory,
@@ -58,10 +52,20 @@ function CheckSeats({
   inventory: Inventory
 }) {
   const [pending, setPending] = useState(false)
-  async function check(event: MouseEvent<HTMLButtonElement>) {
+  const time = useRef<HTMLButtonElement>(null)
+  // Make room on tap after reserving the result slot, never on a slow response.
+  useLayoutEffect(() => {
+    const target = time.current
+    if (
+      selected &&
+      pending &&
+      target &&
+      target.getBoundingClientRect().bottom > window.innerHeight * 0.42
+    )
+      target.scrollIntoView({ block: 'start' })
+  }, [selected, pending])
+  async function check() {
     if (inventory.pending) return
-    // Make room for the result on the tap itself, never when a slow read returns.
-    if (compact) revealTime(event.currentTarget)
     select?.()
     setPending(true)
     await inventory
@@ -85,6 +89,8 @@ function CheckSeats({
                 ].join(' · ')
               : undefined
           }
+          ref={time}
+          className="scroll-mt-[20svh]"
           onClick={check}
           disabled={!compact && !!inventory.pending}
           aria-disabled={!!inventory.pending}
@@ -296,7 +302,7 @@ function TimeChoices({
           />
         ))}
       </div>
-      {chosen && inventory.detail?.(chosen)}
+      {chosen && <div className="min-h-80">{inventory.detail?.(chosen)}</div>}
     </>
   )
 }
@@ -613,7 +619,7 @@ function SeatResult({
     <div
       ref={slot}
       tabIndex={-1}
-      className="flex flex-col gap-2 rounded-md bg-sunken p-3"
+      className="flex shrink-0 flex-col gap-2 rounded-md bg-sunken p-3"
     >
       <p className="text-body-m font-bold">
         {item.time} · {dateLabel(item.day).slice(0, 5)} · {item.cinema.name} ·{' '}
@@ -694,7 +700,14 @@ function FilmChecks({
   function individual(item: Showtime) {
     const id = seatCheckKey(item)
     const result = checked.find((candidate) => seatCheckKey(candidate) === id)
-    if (!result) return <p role="status">Verificando assentos · {item.time}</p>
+    if (
+      !result ||
+      (pending &&
+        !pending.purchase &&
+        pending.ids.length === 1 &&
+        pending.ids[0] === id)
+    )
+      return <p role="status">Verificando assentos · {item.time}</p>
     return detail(result)
   }
   const comparing =
