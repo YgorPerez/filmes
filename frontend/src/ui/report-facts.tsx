@@ -1,4 +1,9 @@
 import type { FailureReport } from '@filmes/engine'
+import {
+  LEFT_FILE,
+  LEFT_FILE_LABEL,
+  leftFileWords,
+} from '@filmes/engine/failure-words'
 import { clock, joined, type Fact } from './report-values'
 
 // What a Relatório de falha says, as names and values: an admin reads it in Operações (`failure-report-screen.tsx`),
@@ -92,10 +97,14 @@ export function Steps({
             })}{' '}
             s antes
           </span>
-          <span className="font-semibold">{step.step}</span>
+          <span className="font-semibold">
+            {step.step === LEFT_FILE ? LEFT_FILE_LABEL : step.step}
+          </span>
           <span>
             {[
-              step.reason,
+              step.step === LEFT_FILE
+                ? leftFileWords(step.reason)
+                : step.reason,
               step.status ? `HTTP ${step.status}` : undefined,
               step.duration ? `${step.duration} ms` : undefined,
               step.format === 'none' ? undefined : step.format,
