@@ -438,44 +438,6 @@ class PickOverTheFilmTest {
         assertEquals(1080, kept())
     }
 
-    /** Temporary: where the film is, step by step, while the copies fail. */
-    @Test fun traceOfTheFilmWhileTheCopiesFail() {
-        val log = mutableListOf<String>()
-        for (how in listOf("paused", "playing", "playing, no audio")) {
-            val viewing = watching(false, start = source(better))
-            val film = viewing.player()
-            fun says(step: String) {
-                log += "[$how] $step: at ${film.currentPosition} of ${film.duration}, state ${film.playbackState}, " +
-                    "playWhenReady ${film.playWhenReady}, isPlaying ${film.isPlaying}, clock ${android.os.SystemClock.elapsedRealtime()}"
-            }
-            film.addListener(object : Player.Listener {
-                override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
-                    log += "[$how]   discontinuity ${old.positionMs} -> ${new.positionMs}, reason $reason (1 is a seek)"
-                }
-                override fun onPlaybackStateChanged(state: Int) { log += "[$how]   state $state (4 is the end)" }
-            })
-            says("begins")
-            if (how.endsWith("no audio")) film.trackSelectionParameters = film.trackSelectionParameters.buildUpon()
-                .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_AUDIO, true).build()
-            film.playWhenReady = how != "paused"
-            says("intent set")
-            idle()
-            says("one turn of the looper")
-            viewing.quality("720p")
-            says("picked")
-            for (copy in listOf(playing, english)) {
-                viewing.finds(copy)
-                says("copy ${copy.n} found")
-                PlayerEvents.listener.breaks()
-                says("copy ${copy.n} broke")
-            }
-            idle(3_000)
-            says("3 s later")
-            screens.close(viewing)
-        }
-        fail(log.joinToString("\n"))
-    }
-
     @Test fun onThePhoneALowerQualityTakesOverOnceEveryCopyOfThePickedOneFailed() = goesDown(false)
 
     @Test fun onTheTvALowerQualityTakesOverOnceEveryCopyOfThePickedOneFailed() = goesDown(true)
