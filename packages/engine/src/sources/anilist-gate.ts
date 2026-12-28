@@ -13,8 +13,11 @@ const LONGEST_WAIT_MS = 90_000
 export class AniListGate {
   private next = 0
   private closed = { until: 0, reason: '' }
+  private readonly gapMs: number
 
-  constructor(private readonly gapMs = GAP_MS) {}
+  constructor(gapMs = GAP_MS) {
+    this.gapMs = gapMs
+  }
 
   /** Nobody asks for these seconds. */
   close(now: number, seconds: number, reason: string) {
