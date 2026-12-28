@@ -1,0 +1,310 @@
+import { join } from 'node:path'
+import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
+import {
+  useFixture,
+  type Fixture,
+} from '../../../packages/engine/test/fixture.ts'
+import { tempFolder } from '../../../packages/engine/test/temp-folder.ts'
+import { closeCheckEntries, takeTurn } from '../../server/check-entries'
+import { clientOf } from '../../server/debrid-clients'
+import { closeFileTracks } from '../../server/file-tracks'
+import { forgetKeptLists } from '../../server/kept-list'
+import { forgetKeyFailures } from '../../server/key-rests'
+import { forgetOutsideFailures } from '../../server/outside-failure'
+import { playbackFile } from '../../server/playback-file'
+import { debridCasa } from '../../test/debrid-casa'
+import { hashOf, rejected } from '../../test/real-debrid'
+
+// What a check may touch in a debrid account (#4669). Decision of the Owner,
+// 2026-12-28: "Comparar a lista completa antes de adicionar. Há risco de alterar
+// ou apagar uma entrada se alguém adicionar o mesmo arquivo nesse intervalo. Sem
+// lista completa, pular a verificação."
+
+const idOf = (letter: string) =>
+  playbackFile({ hash: hashOf(letter), index: 0 })
+const stepped = {
+  audio: 'pt-BR',
+  waits: true,
+  step: true,
+  failedFiles: [] as string[],
+}
+/** The phone has the file by its own peers, and asks the Casa's debrid too. */
+const beside = {
+  ...stepped,
+  torrents: true,
+  readyDebrid: true,
+  manual: true,
+  from: 0,
+  expectedFile: idOf('a'),
+}
+/** A page that looks for a file which plays by itself. */
+const PAGE = {
+  audio: 'pt-BR',
+  capabilities: {
+    nativeContainers: ['mkv', 'mp4', 'webm'],
+    extension: false,
+    video: ['H.264'],
+    audio: [],
+  },
+}
+const FULL = 5000
+
+let made = 0
+let logged: string[]
+beforeEach(() => {
+  made++
+  logged = []
+  forgetKeptLists()
+  forgetKeyFailures()
+  forgetOutsideFailures()
+  vi.stubEnv(
+    'FILMES_CHECK_ENTRIES',
+    join(tempFolder('ownership-'), 'check-entries.sqlite'),
+  )
+  for (const level of ['log', 'info', 'warn', 'error'] as const)
+    vi.spyOn(console, level).mockImplementation((...line: unknown[]) => {
+      logged.push(line.map(String).join(' '))
+    })
+  onTestFinished(() => {
+    vi.restoreAllMocks()
+    closeCheckEntries()
+    closeFileTracks()
+    vi.unstubAllEnvs()
+    if (logged.some((line) => /fake-|SECRET|Film/.test(line)))
+      throw new Error('a key, a title or a message in the log')
+  })
+})
+
+/** Who looks: the Casa's own key, or the Chave do Finder. */
+const KEYS = ['own', 'lent'] as const
+type Key = (typeof KEYS)[number]
+
+async function casa(fixture: Fixture, key: Key = 'own', neverReady = true) {
+  const { rd, device, site, lend } = await debridCasa(
+    fixture,
+    key === 'own' ? ['real-debrid'] : [],
+    [['a', { neverReady }]],
+    `ownership-${made}-${key}`,
+  )
+  if (key === 'lent') await lend()
+  rd.reuses = true
+  const at = { from: 0 }
+  return {
+    rd,
+    device,
+    site,
+    /** Asks whether the file is ready, and waits for the cleanup. */
+    look: async () => {
+      at.from = rd.log.length
+      const answer = await device(key === 'own' ? beside : stepped)
+      // The answer does not wait for it.
+      for (let i = 0; i < 20; i++) await new Promise(setImmediate)
+      return answer
+    },
+    /** What was asked since, without the first list, which orders the files. */
+    asked: () => rd.log.slice(at.from).slice(1),
+    hers: (status: string) => {
+      const torrent = { hash: hashOf('a'), status, selected: [] }
+      rd.torrents.set('HERS', torrent)
+      return { ...torrent }
+    },
+  }
+}
+const LIST = 'torrents'
+const ADD = 'torrents/addMagnet'
+const LOOKED = [
+  LIST,
+  ADD,
+  'torrents/info/T1',
+  'torrents/info/T1',
+  'torrents/selectFiles/T1',
+  'torrents/info/T1',
+]
+
+test.each(KEYS)(
+  'what the check added is looked at and removed, once: %s key',
+  async (key) => {
+    const { rd, look, asked } = await casa(useFixture(), key)
+    expect(await look()).toMatchObject(
+      key === 'own' ? { status: 404 } : { advance: { reason: 'no_source' } },
+    )
+    expect(asked()).toEqual([...LOOKED, 'torrents/delete/T1'])
+    expect(rd.torrents.size).toBe(0)
+  },
+)
+
+test('one that is ready plays, and stays in the account', async () => {
+  const { rd, look, asked } = await casa(useFixture(), 'own', false)
+  expect(await look()).toMatchObject({ status: 200 })
+  expect(asked()).toEqual([...LOOKED, 'unrestrict/link'])
+  expect([...rd.torrents.keys()]).toEqual(['T1'])
+})
+
+test.each(
+  KEYS.flatMap((key) =>
+    [
+      'waiting_files_selection',
+      'magnet_conversion',
+      'magnet_error',
+      'queued',
+      'downloading',
+    ].map((status) => [status, key] as const),
+  ),
+)('a torrent that was there, %s, is only read: %s key', async (status, key) => {
+  const { rd, look, asked, hers } = await casa(useFixture(), key)
+  const before = hers(status)
+  await look()
+  expect(asked()).toEqual([LIST, 'torrents/info/HERS'])
+  expect([...rd.torrents]).toEqual([['HERS', before]])
+})
+
+test('one that the list names by its id alone is not touched either', async () => {
+  const { rd, look, asked, hers } = await casa(useFixture())
+  const before = hers('waiting_files_selection')
+  // Its hash is told only once the magnet was read.
+  let lists = 0
+  rd.hooks.set(LIST, () =>
+    lists++
+      ? Response.json([{ id: 'HERS', hash: '', status: before.status }])
+      : undefined,
+  )
+  await look()
+  expect(asked()).toEqual([LIST, ADD, 'torrents/info/HERS'])
+  expect([...rd.torrents]).toEqual([['HERS', before]])
+})
+
+/** How each page after the first list is answered; no answer is the account's. */
+type Pages = (page: number) => Response | undefined
+const row = (id: string) => ({ id, hash: hashOf('9'), status: 'downloaded' })
+const fullPage = (name: string) =>
+  Response.json(Array.from({ length: FULL }, (_, i) => row(`${name}${i}`)))
+test.each<[string, Pages, number]>([
+  ['fails', () => rejected(503, 25), 1],
+  ['is refused for too many requests', () => rejected(429, 34), 1],
+  ['is no list', () => Response.json({ odd: true }), 1],
+  ['names an entry with no id', () => Response.json([{ hash: 'x' }]), 1],
+  [
+    'fails in the middle',
+    (page) => (page === 1 ? fullPage('A') : rejected(503, 25)),
+    2,
+  ],
+  ['repeats a page', () => fullPage('A'), 2],
+  [
+    'changes from one reading to the next',
+    (page) =>
+      page % 2 ? fullPage('A') : Response.json([row(page === 2 ? 'B' : 'C')]),
+    4,
+  ],
+])(
+  'the check is skipped when the list %s: nothing is added, chosen or removed',
+  async (_, answer, requests) => {
+    const { rd, look, asked, hers } = await casa(useFixture())
+    const before = hers('waiting_files_selection')
+    let lists = 0
+    rd.hooks.set(LIST, () => (lists++ ? answer(lists - 1) : undefined))
+    // An account that says it is down, or asks for a pause, is told as that.
+    expect([404, 502]).toContain((await look()).status)
+    expect(asked()).toEqual(Array.from({ length: requests }, () => LIST))
+    expect([...rd.torrents]).toEqual([['HERS', before]])
+    expect(logged.join('\n')).toMatch(/debrid check: (no list|list not whole)/)
+  },
+)
+
+test.each([
+  ['one page', 0, 1],
+  // A second page, empty, tells that it was all.
+  ['one that is exactly full', FULL - 1, 4],
+  ['many pages', 2 * FULL, 6],
+])(
+  'the torrent that was there is found on the last page: %s',
+  async (_, others, lists) => {
+    const { rd, look, asked, hers } = await casa(useFixture())
+    const before = hers('waiting_files_selection')
+    rd.others = others
+    await look()
+    expect(asked()).toEqual([
+      ...Array.from({ length: lists }, () => LIST),
+      'torrents/info/HERS',
+    ])
+    expect(rd.torrents.get('HERS')).toEqual(before)
+  },
+)
+
+test('two checks of one torrent on one key take turns, and only the first adds', async () => {
+  const { rd, device } = await casa(useFixture(), 'own', false)
+  await Promise.all([device(beside), device(beside)])
+  const calls = rd.log.filter((path) => path !== LIST)
+  expect(calls.filter((path) => path === ADD)).toHaveLength(1)
+  // The second one read the list once the first was over.
+  expect(rd.log.lastIndexOf(LIST)).toBeGreaterThan(
+    rd.log.indexOf('unrestrict/link'),
+  )
+  expect([...rd.torrents.keys()]).toEqual(['T1'])
+})
+
+test('while another process looks at the torrent, the check is skipped', async () => {
+  const { look, asked } = await casa(useFixture())
+  const { account } = clientOf(`fake-rd-ownership-${made}-own`)
+  const end = takeTurn(`${account}:${hashOf('a')}`)
+  expect(end).toBeDefined()
+  expect(await look()).toMatchObject({ status: 404 })
+  expect(asked()).toEqual([])
+  end!()
+  await look()
+  expect(asked()).toContain(ADD)
+})
+
+test('a play that comes during the check keeps the torrent', async () => {
+  const { rd, device, asked, look } = await casa(useFixture())
+  let play: Promise<unknown> | undefined
+  // The check has added it, and has not chosen the file yet.
+  rd.hooks.set('torrents/selectFiles/T1', async () => {
+    if (play) return
+    play = device({ ...stepped, pressed: true })
+    await play
+  })
+  await look()
+  expect(play).toBeDefined()
+  expect(asked().filter((path) => path.startsWith('torrents/delete'))).toEqual(
+    [],
+  )
+  expect([...rd.torrents.keys()]).toEqual(['T1'])
+})
+
+test('a removal that fails is left to the next check of the account, which leaves what a play took', async () => {
+  for (const taken of [false, true]) {
+    made++
+    const { rd, device, site, look } = await casa(useFixture())
+    rd.hooks.set('torrents/delete/T1', () => rejected(503, 25))
+    await look()
+    expect([...rd.torrents.keys()]).toEqual(['T1'])
+    // The server restarts.
+    closeCheckEntries()
+    rd.hooks.clear()
+    if (taken) await device({ ...stepped, pressed: true })
+    // The page looks for a file that plays by itself.
+    await site(PAGE, 'conferir')
+    for (let i = 0; i < 20; i++) await new Promise(setImmediate)
+    expect([...rd.torrents.keys()].includes('T1')).toBe(taken)
+  }
+})
+
+test('a check whose client left removes what it added', async () => {
+  const { rd, site } = await casa(useFixture(), 'lent')
+  const tab = new AbortController()
+  rd.hooks.set('torrents/selectFiles/T1', () => tab.abort())
+  await site(stepped, 'resolver', tab.signal)
+  for (let i = 0; i < 20; i++) await new Promise(setImmediate)
+  expect(rd.torrents.size).toBe(0)
+  expect(rd.log.filter((path) => path === 'torrents/delete/T1')).toHaveLength(1)
+})
+
+test('ACCEPTED RISK: somebody adds the same torrent between the list and the add, and the check takes it for its own', async () => {
+  const { rd, look, asked, hers } = await casa(useFixture())
+  rd.hooks.set(ADD, () => void hers('waiting_files_selection'))
+  await look()
+  // The Owner accepted this; it is what happens, and not what is right.
+  expect(asked()).toContain('torrents/selectFiles/HERS')
+  expect(asked()).toContain('torrents/delete/HERS')
+  expect(rd.torrents.size).toBe(0)
+})

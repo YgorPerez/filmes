@@ -15,6 +15,11 @@
 // every connection to a clip and refuses new ones, `/casos/voltar` ends that,
 // `/casos/preparado` ends the preparing, and `/casos/devagar` makes every
 // title take its time to open, until `/casos/depressa`.
+//
+// A copy that has to be downloaded moves 1% a second and stops at 99% until
+// `/casos/preparado`; `/casos/baixar` begins every download anew. Meanwhile
+// `/casos/parado` holds them where they are, `/casos/mudo` has TorBox say nothing
+// of them, and `/casos/anda` ends both.
 import { createHash, randomInt, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
@@ -37,6 +42,8 @@ type File = {
   /** TorBox says that it has it, and then takes its time to bring it. One it
    * says it lacks would come after every other, and never be tried. */
   preparing?: true
+  /** TorBox says that it lacks it, and downloads it once it is asked to. */
+  download?: true
 }
 type Case = {
   title: string
@@ -88,6 +95,23 @@ const CASES: Record<string, Case> = {
     files: [
       { height: 1080, voice: 'pt' },
       { height: 720, voice: 'pt', link: 'restricted' },
+      { height: 480, voice: 'en' },
+    ],
+  },
+  tt9000201: {
+    title: 'Ponte Aérea',
+    says: '1080p in Portuguese has to be downloaded, and 480p in English is ready: the first is waited for, and plays',
+    files: [
+      { height: 1080, voice: 'pt', download: true },
+      { height: 480, voice: 'en' },
+    ],
+  },
+  tt9000202: {
+    title: 'O Último Bonde',
+    says: '720p plays in Portuguese; its 1080p has to be downloaded, for a quality picked over the film',
+    files: [
+      { height: 1080, voice: 'pt', download: true },
+      { height: 720, voice: 'pt' },
       { height: 480, voice: 'en' },
     ],
   },
@@ -212,7 +236,21 @@ const answer = (data: unknown) =>
 const refusal = (status: number, error: string) =>
   Response.json({ success: false, error, data: null }, { status })
 
-const isReady = ({ preparing }: File) => !preparing || prepared
+const isReady = ({ preparing, download }: File) =>
+  !(preparing || download) || prepared
+/** When each download was asked for, by its hash, and how the ones under way
+ * go. */
+const downloads = new Map<string, number>()
+let going: 'moves' | 'stands' | 'silent' = 'moves'
+/** Where a download stood when it was held. */
+let stoodAt = 0
+
+/** How far it is, from 0 to 0.99: only `/casos/preparado` ends it. */
+function progressOf(hash: string) {
+  const until = going === 'stands' ? stoodAt : Date.now()
+  const seconds = (until - (downloads.get(hash) ?? until)) / 1000
+  return Math.max(0, Math.min(99, Math.floor(seconds))) / 100
+}
 const numbered = (id: string | null) => [...known][Number(id)]
 const rowOf = (hash: string) => ({
   id: [...known.keys()].indexOf(hash),
@@ -240,9 +278,15 @@ async function linkOf(id: string | null, signal?: AbortSignal | null) {
 function itemOf(id: string | null) {
   const [hash, { film, file }] = numbered(id)!
   const ready = isReady(file)
+  if (!ready && going === 'silent') return refusal(503, 'DATABASE_ERROR')
   return answer({
     ...rowOf(hash),
     download_state: ready ? 'cached' : 'downloading',
+    ...(file.download &&
+      !ready && {
+        progress: progressOf(hash),
+        download_speed: going === 'stands' ? 0 : 2_000_000,
+      }),
     download_present: ready,
     download_finished: ready,
     files: ready ? [{ id: 0, name: `${film}.${file.height}p.webm` }] : null,
@@ -257,20 +301,29 @@ const TORBOX: Record<
 > = {
   'usenet/checkcached': (asked) => {
     const hashes = asked.get('hash')!.split(',')
-    return answer(
-      hashes.filter((hash) => known.has(hash)).map((hash) => ({ hash })),
-    )
+    const has = (hash: string) => {
+      const file = known.get(hash)?.file
+      return file && (!file.download || isReady(file))
+    }
+    return answer(hashes.filter(has).map((hash) => ({ hash })))
   },
   'usenet/createusenetdownload': (_, init) => {
     const form = init!.body as FormData
-    const { id } = rowOf(hashOf(form.get('link') as string))
-    return answer({ usenetdownload_id: id })
+    const hash = hashOf(form.get('link') as string)
+    const { film, file } = known.get(hash)!
+    if (file.download && !downloads.has(hash)) {
+      downloads.set(hash, Date.now())
+      console.log(`fixture: ${film} ${file.height}p, download started`)
+    }
+    return answer({ usenetdownload_id: rowOf(hash).id })
   },
+  // Only what it was asked to download is in the account.
+  'usenet/mylist': () => answer([...downloads.keys()].map(rowOf)),
   'usenet/myitem': (asked) => itemOf(asked.get('id')),
   'usenet/requestdl': (asked, init) =>
     linkOf(asked.get('usenet_id'), init?.signal),
 }
-/** It has no torrent, lists no entry, and has nothing to remove. */
+/** It has no torrent, and has nothing to remove. */
 const nothing = () => answer([])
 
 /** Who answers in the place of each outside address. */
@@ -406,6 +459,21 @@ const ACTIONS: Record<string, () => void> = {
   '/casos/preparado': () => {
     prepared = true
   },
+  '/casos/baixar': () => {
+    prepared = false
+    downloads.clear()
+    going = 'moves'
+  },
+  '/casos/parado': () => {
+    going = 'stands'
+    stoodAt = Date.now()
+  },
+  '/casos/mudo': () => {
+    going = 'silent'
+  },
+  '/casos/anda': () => {
+    going = 'moves'
+  },
   '/casos/devagar': () => {
     slowly = true
   },
@@ -427,7 +495,7 @@ function told(act: () => void, response: ServerResponse) {
     title,
     says,
   }))
-  tell(response, { offline, prepared, slowly, login: LOGIN, cases })
+  tell(response, { offline, prepared, slowly, going, login: LOGIN, cases })
 }
 
 /** A clip, which `cair` may cut. */

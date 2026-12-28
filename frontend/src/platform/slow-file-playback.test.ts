@@ -42,7 +42,12 @@ vi.mock('node:dns/promises', async (original) => ({
 // the test's: it only goes on while a request that gets no answer waits.
 
 const film = { household: tvCasa, film: 'tt9000102', attendees: ['bruno'] }
-const stepped = { step: true, failedFiles: [] as string[] }
+const stepped = {
+  pressed: true,
+  waits: true,
+  step: true,
+  failedFiles: [] as string[],
+}
 /** What a player asks after another file failed. */
 const recovering = { step: true, failedFiles: ['gone'] }
 const idOf = (letter: string) =>
@@ -95,7 +100,7 @@ function requestOf(url: URL, init: RequestInit) {
   const torbox = url.host === 'api.torbox.app'
   const path = url.pathname.replace(torbox ? '/v1/api/' : '/rest/1.0/', '')
   if (torbox) return 'torbox ' + path.replace('torrents/', '')
-  if (path === 'torrents' || path === 'user') return path
+  if (['torrents', 'downloads', 'user'].includes(path)) return path
   const body = new URLSearchParams(init.body as string)
   const letter =
     body.get('link')?.split('/').at(-1)?.[0] ??
@@ -609,6 +614,7 @@ async function toDownload(
   fixture: Fixture,
   services: readonly DebridService[],
   before: Record<string, File> = {},
+  after: Record<string, File> = {},
 ) {
   const quality = '720p'
   const made = await casa(
@@ -617,6 +623,7 @@ async function toDownload(
       ...before,
       a: { ...bothKeys, quality },
       b: { quality, neverReady: true },
+      ...after,
     },
     { services: [...services] },
   )
@@ -668,6 +675,28 @@ test.each<[string, object, number]>([
       ms: withAnother,
     })
     expect(later.box.fetched).toEqual(['b'])
+  },
+)
+
+test.each([
+  ['the page of a TV and Cast', TV],
+  ['an older client', {}],
+])(
+  'when the time ends on a slow file %s, with no steps, waits for the one of hers to download with one of another language ready',
+  async (_, body) => {
+    const { asked, box, device } = await toDownload(
+      useFixture(),
+      ['torbox', 'real-debrid'],
+      {},
+      { e: { ...english, held: true, quality: '720p' } },
+    )
+    const hers = { ...body, marksAudio: true, audio: 'pt-BR' }
+    expect(await device(hers)).toMatchObject({
+      status: 409,
+      error: 'preparing',
+    })
+    expect(box.fetched).toEqual(['b'])
+    expect(asked.filter((request) => request.endsWith(' e'))).toEqual([])
   },
 )
 
@@ -868,7 +897,7 @@ test.each([
 ])(
   'a picked quality whose time ends with files of hers never tried has no other language, %s: the next request goes on with them',
   async (_, acceptedAudio) => {
-    const hers = [...'1234acdef']
+    const hers = ['1', '2', '3', '4', 'a', 'c', 'd', 'e', 'f']
     const { silent, device } = await casa(useFixture(), {
       ...Object.fromEntries(hers.map((letter) => [letter, hd])),
       b: { ...english, quality: '720p' },
@@ -888,6 +917,61 @@ test.each([
     )
   },
 )
+
+test.each(
+  [['torbox'], ['torbox', 'real-debrid']].flatMap((services) =>
+    ['pt-BR', 'en'].map((language) => ({ services, language })),
+  ) as { services: DebridService[]; language: string }[],
+)(
+  'a picked quality whose time ends with ready files never tried starts no download of one in $language ($services)',
+  async ({ services, language }) => {
+    const hers = ['1', '2', '3', '4', 'a', 'c', 'd', 'e', 'f']
+    const other = language === 'en' ? { name: english.name } : {}
+    const { box, asked, silent, device } = await casa(
+      useFixture(),
+      {
+        ...Object.fromEntries(hers.map((letter) => [letter, hd])),
+        b: { ...other, quality: '720p', neverReady: true },
+      },
+      { services },
+    )
+    silent.add('torbox requestdl').add('info')
+    const answer = await device({
+      ...HELD_720,
+      marksAudio: true,
+      audio: 'pt-BR',
+    })
+    expect(answer).toMatchObject({
+      status: 404,
+      error: 'no_source',
+      left: true,
+    })
+    expect(box.fetched).toEqual([])
+    expect(asked.filter((name) => name.startsWith('add'))).toEqual([])
+  },
+)
+
+// Only a quality she picked for this very play is searched to the end.
+test('a quality kept from another play goes on to her other language when the time ends, for a client with no steps', async () => {
+  const hers = ['1', '2', '3', '4', 'a', 'c', 'd', 'e', 'f']
+  const { rd, asked, silent, device } = await casa(
+    useFixture(),
+    {
+      ...Object.fromEntries(hers.map((letter) => [letter, hd])),
+      b: { ...english, quality: '720p' },
+    },
+    { services: ['real-debrid', 'torbox'] },
+  )
+  rd.hooks.set('unrestrict/link', () =>
+    asked.at(-1) === 'link b' ? undefined : rejected(451, 35),
+  )
+  silent.add('torbox requestdl')
+  const { anyAudio: _, ...kept } = HELD_720
+  const body = { ...kept, marksAudio: true, audio: 'pt-BR' }
+  const answer = await device({ ...body, acceptedAudio: ['pt-BR', 'en'] })
+  expect(answer).toMatchObject({ status: 200, url: urlOf('b') })
+  expect(await device(body)).not.toHaveProperty('left')
+})
 
 test('when the time ends on a slow file after another one failed, a file to download is still left', async () => {
   const files = { a: bothKeys, b: { quality: '720p' } }

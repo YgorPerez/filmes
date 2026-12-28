@@ -1,0 +1,536 @@
+import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
+import {
+  useFixture,
+  type Fixture,
+} from '../../../packages/engine/test/fixture.ts'
+import { closeCheckEntries } from '../../server/check-entries'
+import { closeFileTracks } from '../../server/file-tracks'
+import { forgetKeyFailures } from '../../server/key-rests'
+import { forgetOutsideFailures } from '../../server/outside-failure'
+import { playbackFile } from '../../server/playback-file'
+import { forgetPreparations, LIMITS } from '../../server/preparation'
+import {
+  debridCasa,
+  type Answer,
+  type File,
+  type Service,
+} from '../../test/debrid-casa'
+import type { Preparation } from '../../test/preparation'
+import { hashOf, rejected } from '../../test/real-debrid'
+import { refusedBy } from '../../test/torbox'
+
+// A file that the debrid has to download, in the language she asks for (#4669):
+// it comes after what is ready in that language, and before any other one.
+
+const idOf = (letter: string) =>
+  playbackFile({ hash: hashOf(letter), index: 0 })
+const urlOf = (letter: string) => `https://cdn.example/${letter}/film/0`
+/** What the app and the page of a computer ask, and what a TV's page and Cast
+ * do, which have no steps. */
+const NEW = { audio: 'pt-BR', waits: true }
+const STEPPED = { ...NEW, step: true, failedFiles: [] as string[] }
+const PLAIN = { ...NEW, failedFiles: [] as string[] }
+const without = (...letters: string[]) => ({
+  ...STEPPED,
+  failedFiles: letters.map(idOf),
+})
+const preparing = (letter: string) => ({
+  status: 202,
+  advance: { fileId: idOf(letter), reason: 'preparing', remaining: 0 },
+})
+const PREPARING = { status: 409, error: 'preparing' }
+const plays = (letter: string) => ({ status: 200, url: urlOf(letter) })
+
+const file =
+  (words: string) =>
+  (height: number, more: File = {}): File => ({
+    name: `${words} ${height}p`,
+    filename: `${height}p.mkv`,
+    ...more,
+  })
+const pt = file('Filme Dublado')
+const en = file('Film English')
+const ready = { cached: true }
+
+let made = 0
+beforeEach(() => {
+  made++
+  const logged: string[] = []
+  forgetKeyFailures()
+  forgetOutsideFailures()
+  forgetPreparations()
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2026, 10, 20, 12) })
+  for (const level of ['log', 'info', 'warn', 'error'] as const)
+    vi.spyOn(console, level).mockImplementation((...line: unknown[]) => {
+      logged.push(line.map(String).join(' '))
+    })
+  onTestFinished(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+    closeCheckEntries()
+    closeFileTracks()
+    if (logged.some((line) => /fake-|SECRET|Film/.test(line)))
+      throw new Error('a key, a title or a message in the log')
+  })
+})
+const casa = (
+  fixture: Fixture,
+  files: Record<string, File>,
+  services: Service[] = ['torbox'],
+) => debridCasa(fixture, services, Object.entries(files), `preparing-${made}`)
+
+test.each([
+  ['the only key', ['torbox']],
+  ['the first of two', ['torbox', 'real-debrid']],
+] as [string, Service[]][])(
+  'the file in her language is waited for while English is ready, and plays once it is there: TorBox is %s',
+  async (_, services) => {
+    const { box, device } = await casa(
+      useFixture(),
+      { a: en(1080, ready), b: pt(1080) },
+      services,
+    )
+    expect(await device(STEPPED)).toMatchObject(preparing('b'))
+    for (const step of ['queued', 10, 60] as const) {
+      box.prepares('b', step)
+      expect(await device(STEPPED)).toMatchObject(preparing('b'))
+      expect(await device(PLAIN)).toMatchObject(PREPARING)
+    }
+    box.prepares('b', 'ready')
+    expect(await device(STEPPED)).toMatchObject(plays('b'))
+    expect(await device(PLAIN)).toMatchObject(plays('b'))
+    expect(box.fetched).toEqual(['b'])
+  },
+)
+
+test('what is ready in her language, though smaller, plays before anything is downloaded', async () => {
+  const { box, device } = await casa(useFixture(), {
+    a: en(1080, ready),
+    b: pt(2160),
+    c: pt(480, ready),
+  })
+  expect(await device(STEPPED)).toMatchObject(plays('c'))
+  expect(await device(PLAIN)).toMatchObject(plays('c'))
+  expect(box.fetched).toEqual([])
+  // It broke in the player.
+  expect(await device(without('c'))).toMatchObject(preparing('b'))
+  expect(box.fetched).toEqual(['b'])
+})
+
+const EVERY = {
+  a: en(2160),
+  b: en(720, ready),
+  c: pt(2160),
+  d: pt(720),
+  e: pt(480, ready),
+  f: en(1080, ready),
+  1: pt(1080),
+  2: pt(480),
+}
+test.each([
+  ['Automática', {}, 'ec1d2fba'],
+  [
+    '720p picked now',
+    { exactQuality: 720, anyAudio: true, marksAudio: true },
+    'ed21cbfa',
+  ],
+  // The heights above one kept from another play go down from the highest.
+  ['720p kept from another play', { exactQuality: 720 }, 'ed2c1bfa'],
+])(
+  'with %s, each language has what is ready and then what has to be downloaded',
+  async (_, asked, order) => {
+    const { device } = await casa(useFixture(), EVERY)
+    const { sourceDetails = [] } = await device({
+      ...STEPPED,
+      ...asked,
+      sources: true,
+      check: true,
+    })
+    expect(sourceDetails.map(({ fileId }) => fileId)).toEqual(
+      order.split('').map(idOf),
+    )
+    // The players leave these out of what they prepare side by side.
+    expect(
+      sourceDetails.filter((one) => one.toFetch).map(({ fileId }) => fileId),
+    ).toEqual(
+      order
+        .split('')
+        .filter((one) => 'acd12'.includes(one))
+        .map(idOf),
+    )
+  },
+)
+
+test.each([
+  ['refuses to add it', 'DOWNLOAD_TOO_LARGE'],
+  ['gives it up', undefined],
+])(
+  'when TorBox %s, the next in her language has its turn, and then English',
+  async (_, code) => {
+    const { box, device } = await casa(useFixture(), {
+      a: en(1080, ready),
+      b: pt(1080),
+      c: pt(720),
+    })
+    if (code) box.hooks.set('torrents/createtorrent', refusedBy(400, code))
+    else for (const one of ['b', 'c']) box.prepares(one, 'refused')
+    const refused = (letter: string) => ({
+      advance: { fileId: idOf(letter), reason: 'no_source' },
+    })
+    expect(await device(STEPPED)).toMatchObject(refused('b'))
+    expect(await device(without('b'))).toMatchObject(refused('c'))
+    box.hooks.clear()
+    expect(await device(without('b', 'c'))).toMatchObject(plays('a'))
+  },
+)
+
+test('who has no steps gets past two refused downloads in one request', async () => {
+  const { box, device } = await casa(useFixture(), {
+    a: en(1080, ready),
+    b: pt(1080),
+    c: pt(720),
+  })
+  for (const one of ['b', 'c']) box.prepares(one, 'refused')
+  expect(await device(PLAIN)).toMatchObject(plays('a'))
+})
+
+test('with "Só estes", her first language is waited for though the second is ready', async () => {
+  const { box, device } = await casa(useFixture(), {
+    a: en(1080, ready),
+    b: pt(1080),
+  })
+  const acceptedAudio = ['pt-BR', 'en']
+  expect(await device({ ...STEPPED, acceptedAudio })).toMatchObject(
+    preparing('b'),
+  )
+  expect(await device({ ...PLAIN, acceptedAudio })).toMatchObject(PREPARING)
+  expect(box.fetched).toEqual(['b'])
+  box.prepares('b', 'refused')
+  expect(await device({ ...PLAIN, acceptedAudio })).toMatchObject(plays('a'))
+})
+
+test('the ceiling holds, and the language she asks for now is the one that counts', async () => {
+  const { box, device } = await casa(useFixture(), {
+    a: en(1080, ready),
+    b: pt(2160),
+  })
+  for (const asked of [
+    { maxResolution: 1080 },
+    { requestedAudio: 'en' },
+    // "Assistir em outro idioma" ends the wait.
+    { avoidAudio: 'pt-BR' },
+    // The row "só em inglês" of the quality list.
+    { audio: 'en', exactQuality: 1080, anyAudio: true, marksAudio: true },
+  ])
+    expect(await device({ ...STEPPED, ...asked })).toMatchObject(plays('a'))
+  expect(box.fetched).toEqual([])
+})
+
+test('a voice she picked has no other language after it', async () => {
+  const { box, device } = await casa(useFixture(), {
+    a: en(1080, ready),
+    b: pt(1080),
+  })
+  box.prepares('b', 'refused')
+  const voice = { ...PLAIN, requestedAudio: 'pt-BR' }
+  expect(await device(voice)).toMatchObject({ status: 404 })
+})
+
+test('the last file she saw, in English, does not end the wait unless she picked it', async () => {
+  const { device } = await casa(useFixture(), {
+    a: en(1080, ready),
+    b: pt(1080),
+  })
+  const last = { ...STEPPED, preferredFile: idOf('a') }
+  expect(await device(last)).toMatchObject(preparing('b'))
+  expect(await device({ ...last, pickedFile: true })).toMatchObject(plays('a'))
+})
+
+test('a Download, which says no language, takes what is ready as before', async () => {
+  const { box, device } = await casa(useFixture(), {
+    a: en(1080, ready),
+    b: pt(1080),
+  })
+  expect(await device({})).toMatchObject(plays('a'))
+  expect(box.fetched).toEqual([])
+})
+
+const LOOK_MS = 10_000
+type Device = (body: object) => Promise<Answer>
+/** Looks every 10 s, as a player that waits, until the answer is another one. */
+async function waitsFor(device: Device, body: object, most = 400) {
+  for (let look = 0; look < most; look++) {
+    const answer = await device(body)
+    const waits =
+      answer.error === 'preparing' || answer.advance?.reason === 'preparing'
+    const unknown = answer.unknown ?? answer.advance?.unknown
+    if (!waits || unknown) return { ms: look * LOOK_MS, unknown, ...answer }
+    vi.setSystemTime(Date.now() + LOOK_MS)
+  }
+  throw new Error('it never ends')
+}
+
+/** Portuguese to download and English ready, through each service. */
+const downloads = async (fixture: Fixture, service: Service) => {
+  const { box, rd, device } = await casa(
+    fixture,
+    {
+      a: en(1080, { ...ready, held: true }),
+      b: pt(1080, { neverReady: true }),
+    },
+    [service],
+  )
+  const debrid = service === 'torbox' ? box : rd
+  return {
+    device: device as Device,
+    prepares: (step: Preparation) => debrid.prepares('b', step),
+    hooks: debrid.hooks,
+    looks: service === 'torbox' ? 'torrents/myitem' : 'torrents/info/T1',
+    urls: (letter: string) =>
+      service === 'torbox'
+        ? urlOf(letter)
+        : `https://cdn.example/${letter}1.mkv`,
+  }
+}
+const SERVICES: Service[] = ['torbox', 'real-debrid']
+
+test.each(SERVICES)(
+  '%s: one that does not move for 3 minutes gives its turn to the next, and one that moves is waited for',
+  async (service) => {
+    const { device, prepares, urls } = await downloads(useFixture(), service)
+    await device(STEPPED)
+    for (let percent = 1; percent < 60; percent++) {
+      prepares(percent)
+      expect(await device(STEPPED)).toMatchObject(preparing('b'))
+      // Each step just before the limit: two hours and a half in all.
+      for (let at = 0; at < LIMITS.stoppedMs - LOOK_MS; at += 5 * LOOK_MS) {
+        vi.setSystemTime(Date.now() + 5 * LOOK_MS)
+        await device(STEPPED)
+      }
+    }
+    prepares('stopped')
+    const { ms, advance } = await waitsFor(device, STEPPED)
+    expect(ms).toBe(LIMITS.stoppedMs)
+    expect(advance).toMatchObject({ fileId: idOf('b'), slow: true })
+    // The same for who has no steps, with English in the same answer.
+    expect(await device(PLAIN)).toMatchObject({
+      url: urls('a'),
+      failures: { [idOf('b')]: 'file_stalled' },
+    })
+  },
+)
+
+test.each(SERVICES)('%s: the queue has 10 minutes', async (service) => {
+  const { device, prepares, urls } = await downloads(useFixture(), service)
+  await device(PLAIN)
+  prepares('queued')
+  expect(await waitsFor(device, PLAIN)).toMatchObject({
+    ms: LIMITS.queuedMs,
+    url: urls('a'),
+  })
+})
+
+test.each(SERVICES)(
+  '%s: looks that fail are no stop, and when nobody can tell she is asked, never given English',
+  async (service) => {
+    const { device, prepares, hooks, looks, urls } = await downloads(
+      useFixture(),
+      service,
+    )
+    await device(PLAIN)
+    prepares(10)
+    // One look between two good ones.
+    const down = () => rejected(503, 25)
+    hooks.set(looks, down)
+    expect(await device(PLAIN)).toMatchObject(PREPARING)
+    hooks.clear()
+    prepares(20)
+    expect(await device(PLAIN)).toMatchObject(PREPARING)
+    hooks.set(looks, down)
+    for (const body of [PLAIN, STEPPED]) {
+      const asked = await waitsFor(device, body)
+      expect(asked).toMatchObject({ ms: LIMITS.unknownMs, unknown: true })
+      expect(asked.fileId ?? asked.advance?.fileId).toBe(idOf('b'))
+    }
+    hooks.clear()
+    // "Próxima fonte": she asks for what comes after it, in any language.
+    expect(await device(without('b'))).toMatchObject({ url: urls('a') })
+  },
+)
+
+test.each(SERVICES)(
+  '%s: a file given up on, or taken out of the account, ends the wait or is asked for once more',
+  async (service) => {
+    const { device, prepares, urls } = await downloads(useFixture(), service)
+    await device(PLAIN)
+    prepares('cancelled')
+    expect(await device(PLAIN)).toMatchObject(PREPARING)
+    prepares('refused')
+    expect(await device(PLAIN)).toMatchObject({ url: urls('a') })
+  },
+)
+
+test('a download goes on with the key that has it, whatever becomes of the other or of their order', async () => {
+  const { box, rd, device, reorder } = await casa(
+    useFixture(),
+    { b: pt(1080, { neverReady: true }) },
+    ['torbox', 'real-debrid'],
+  )
+  // TorBox has no room, and Real-Debrid downloads it.
+  box.hooks.set('torrents/createtorrent', refusedBy(403, 'ACTIVE_LIMIT'))
+  expect(await device(STEPPED)).toMatchObject(preparing('b'))
+  box.hooks.clear()
+  const added = () => rd.log.filter((path) => path === 'torrents/addMagnet')
+  for (const order of [['torbox'], ['real-debrid', 'torbox']] as Service[][]) {
+    if (order.length > 1) await reorder(...order)
+    expect(await device(STEPPED)).toMatchObject(preparing('b'))
+  }
+  // Nobody asked for a while, which the server forgets.
+  forgetPreparations()
+  expect(await device(STEPPED)).toMatchObject(preparing('b'))
+  expect(added()).toHaveLength(1)
+  expect(box.fetched).toEqual([])
+})
+
+test('two devices, a retry and an hour of waiting ask for one download', async () => {
+  for (const service of SERVICES) {
+    made++
+    const { box, rd, device, site } = await casa(
+      useFixture(),
+      { b: pt(1080, { neverReady: true }) },
+      [service],
+    )
+    await Promise.all([device(STEPPED), device(PLAIN), site(STEPPED)])
+    for (let hour = 0; hour < 3; hour++) {
+      vi.setSystemTime(Date.now() + 40 * 60_000)
+      await device(STEPPED)
+    }
+    const added = rd.log.filter((path) => path === 'torrents/addMagnet')
+    expect(added.length + box.fetched.length).toBe(1)
+  }
+})
+
+test('when Real-Debrid has to download the first, one of the next in her language that is ready plays', async () => {
+  const { rd, device } = await casa(
+    useFixture(),
+    {
+      a: en(2160, { held: true }),
+      b: pt(1080, { neverReady: true }),
+      c: pt(720, { neverReady: true }),
+      d: pt(480),
+    },
+    ['real-debrid'],
+  )
+  expect(await device(STEPPED)).toMatchObject({
+    url: 'https://cdn.example/d1.mkv',
+  })
+  // What was only asked about is out of the account.
+  await vi.waitFor(() =>
+    expect([...rd.torrents.values()].map(({ hash }) => hash[0])).toEqual([
+      'a',
+      'b',
+      'd',
+    ]),
+  )
+})
+
+test('with none ready the first is waited for, and no other is asked about again', async () => {
+  const files = ['b', 'c', 'd', 'e', '1', '2', '3']
+  const { rd, device } = await casa(
+    useFixture(),
+    {
+      a: en(1080, { held: true }),
+      ...Object.fromEntries(
+        files.map((one, i) => [one, pt(2160 - i, { neverReady: true })]),
+      ),
+    },
+    ['real-debrid'],
+  )
+  const added = () =>
+    rd.log.filter((path) => path === 'torrents/addMagnet').length
+  expect(await device(STEPPED)).toMatchObject(preparing('b'))
+  // Five in all.
+  expect(added()).toBe(5)
+  for (let look = 0; look < 3; look++)
+    expect(await device(STEPPED)).toMatchObject(preparing('b'))
+  expect(added()).toBe(5)
+})
+
+/** An entry that somebody made by hand, with no file chosen in it. */
+const byHand = (rd: { torrents: Map<string, object>; reuses: boolean }) => {
+  rd.reuses = true
+  rd.torrents.set('HERS', {
+    hash: hashOf('b'),
+    status: 'waiting_files_selection',
+    selected: [],
+  })
+}
+const touched = ({ log }: { log: string[] }) =>
+  log.filter((path) => /^torrents\/(selectFiles|delete)/.test(path))
+
+test('Play chooses the one file in an entry that was there with none, and never removes it', async () => {
+  for (const neverReady of [false, true]) {
+    made++
+    const { rd, device } = await casa(
+      useFixture(),
+      { b: pt(1080, { neverReady }) },
+      ['real-debrid'],
+    )
+    byHand(rd)
+    const answer = await device({ ...STEPPED, pressed: true })
+    expect(answer).toMatchObject(
+      neverReady ? preparing('b') : { status: 200, fileId: idOf('b') },
+    )
+    expect(touched(rd)).toEqual(['torrents/selectFiles/HERS'])
+    if (neverReady) rd.prepares('b', 'refused')
+    await device({ ...STEPPED, pressed: idOf('b') })
+    expect(touched(rd)).toEqual(['torrents/selectFiles/HERS'])
+    expect(rd.torrents.has('HERS')).toBe(true)
+  }
+})
+
+test.each([
+  ['a play that starts by itself, or of an older client', {}],
+  ['a press that led to another file', { pressed: idOf('c') }],
+])('%s leaves that entry as it was', async (_, asked) => {
+  const { rd, device } = await casa(useFixture(), { b: pt(1080) }, [
+    'real-debrid',
+  ])
+  byHand(rd)
+  expect(await device({ ...STEPPED, ...asked })).toMatchObject({
+    advance: { fileId: idOf('b'), reason: 'no_source' },
+  })
+  expect(await device({ ...PLAIN, ...asked })).toMatchObject({ status: 404 })
+  expect(touched(rd)).toEqual([])
+})
+
+test('a press covers the first file, and not the one that the play goes on to', async () => {
+  const { rd, device } = await casa(
+    useFixture(),
+    { a: pt(2160), b: pt(1080) },
+    ['real-debrid'],
+  )
+  byHand(rd)
+  rd.hooks.set('torrents/selectFiles/T1', () => rejected(451, 35))
+  // In one request, for who has no steps.
+  expect(await device({ ...PLAIN, pressed: true })).toMatchObject({
+    status: 451,
+  })
+  expect(touched(rd)).toEqual(['torrents/selectFiles/T1'])
+  // And in the next one, for who has.
+  await device({ ...without('a'), pressed: idOf('a') })
+  expect(touched(rd)).toEqual(['torrents/selectFiles/T1'])
+})
+
+test('an NZB that TorBox unpacks is waited for, and then she is asked: no other file starts by itself', async () => {
+  const { box, device } = await casa(useFixture(), {
+    a: en(1080, ready),
+    b: pt(1080, { usenet: true }),
+  })
+  box.going = 'extracting'
+  await device(PLAIN)
+  expect(await waitsFor(device, PLAIN)).toMatchObject({
+    ms: LIMITS.stageMs,
+    unknown: true,
+  })
+})

@@ -862,3 +862,160 @@ test('recursive all-addon discovery reuses the parent deadline instead of doubli
   slow2.answer(stream('b'))
   await aborted.catch(() => undefined)
 })
+
+/** A debrid that tells its cache, fetches the rest and holds the torrents of
+ * `letters`: it opens each at an address that names the key. */
+function key(account: string, ...letters: string[]): DebridClient {
+  const file = { position: 0, link: `https://cdn.example/${account}.mp4` }
+  return {
+    service: 'torbox',
+    account,
+    kinds: ['torrent'],
+    checksCache: true,
+    held: async () => new Map(letters.map((l) => [l.repeat(40), l])),
+    contents: async () => undefined,
+    find: async () => undefined,
+    add: async () => ({ id: 'added' }),
+    fetch: async () => 'added',
+    state: async () => ({ isNew: false, file: () => file }),
+    ready: async () => file,
+    open: async () => ({ url: file.link, position: 0 }),
+    remove: async () => {},
+  }
+}
+
+test('at the exact quality she picked, a file any key of the Casa holds opens through it, ahead of a link and a torrent with more seeds (#4807)', async () => {
+  const { addon, answer } = held('only')
+  const at720 = { resolution: 720 }
+  const direct = {
+    url: 'https://links.example/c.mp4',
+    showsAddon: () => false,
+  }
+  answer(
+    stream('a', { ...at720, seeds: 900 }),
+    stream('c', { ...at720, direct }),
+    stream('b', { ...at720, seeds: 1 }),
+  )
+  const found = await resolveAddon(
+    film,
+    [key('first'), key('second', 'b')],
+    {
+      ...exact,
+      independent: () => true,
+      // Torrents played better on such devices.
+      history: (route) => () => (route === 'torrent' ? [-1, 0] : [0, 0]),
+    },
+    allow,
+    [addon],
+  )
+  if (found instanceof Response) throw new Error('refused')
+  expect(found).toMatchObject({ url: 'https://cdn.example/second.mp4' })
+  expect(numbers(found)).toEqual({ b: 1, c: 2, a: 3 })
+})
+
+test('at the exact quality she picked, a held file whose read tracks lack her language does not lead (#4807)', async () => {
+  onTestFinished(closeFileTracks)
+  const at720 = { resolution: 720, index: 0 }
+  const dual = stream('b', { ...at720, seeds: 1, ambiguousAudio: true })
+  const { addon, answer } = held('only')
+  answer(stream('a', { ...at720, seeds: 900 }), dual)
+  downloaded = ['b']
+  const options: SourceOptions = {
+    ...exact,
+    independent: () => true,
+    // Torrents played better on such devices.
+    history: (route) => () => (route === 'torrent' ? [-1, 0] : [0, 0]),
+  }
+  const order = async (id: string) => {
+    const { choices } = await play([addon], { ...options, play: id })
+    return choices?.map(({ hash }) => hash[0])
+  }
+  expect(await order('unread')).toEqual(['b', 'a'])
+  recordTracks(playbackFile(dual), {
+    source: 'header',
+    video: { codec: 'h264', width: 1280, height: 536 },
+    audio: [
+      {
+        language: 'en',
+        codec: 'aac',
+        channels: 2,
+        role: 'main',
+        default: null,
+      },
+    ],
+  })
+  expect(await order('read')).toEqual(['a', 'b'])
+})
+
+/** What a play of 720p that asks for `more` gets, by letter: a is in her
+ * language and nobody holds it, b, c and d are held in it at 720p, 480p and
+ * 1080p, and e is held in English at 720p. */
+async function askedAt720(more: Partial<SourceOptions>) {
+  const { addon, answer } = held('only')
+  const at720 = { resolution: 720 }
+  answer(
+    stream('a', { ...at720, seeds: 900 }),
+    stream('e', { ...at720, seeds: 800, audio: ['en'] }),
+    stream('d', { resolution: 1080 }),
+    stream('c', { resolution: 480 }),
+    stream('b', { ...at720, seeds: 1 }),
+  )
+  const keys = [key('first'), key('second', 'b', 'c', 'd', 'e')]
+  const options = { ...pt, exactQuality: 720, marksAudio: true, ...more }
+  const found = await resolveAddon(film, keys, options, allow, [addon])
+  if (found instanceof Response) throw new Error('refused')
+  const byNumber = Object.entries(numbers(found)).sort(([, a], [, b]) => a - b)
+  return {
+    found,
+    order: byNumber.map(([letter]) => letter).join(''),
+    toFetch: found.choices
+      ?.filter((file) => file.toFetch)
+      .map(({ hash }) => hash[0]),
+  }
+}
+const torrents: Partial<SourceOptions> = {
+  independent: () => true,
+  // Torrents played better on such devices.
+  history: (route: string) => () => (route === 'torrent' ? [-1, 0] : [0, 0]),
+}
+
+const bothPicks = [
+  { how: 'picked for this play', anyAudio: true as const },
+  { how: 'kept from another', anyAudio: undefined },
+]
+
+// "Sempre priorize o áudio" (#4669): what is held leads its own height and
+// language, and no more (#4807).
+test.each(
+  bothPicks.flatMap(({ how, anyAudio }) => [
+    { how, asked: { ...torrents, anyAudio }, order: 'bacde', toFetch: [] },
+    // Where nothing plays by peers, what has to be downloaded comes after all
+    // that is ready in her language, and before another one.
+    { how, asked: { anyAudio }, order: 'bcdae', toFetch: ['a'] },
+  ]),
+)(
+  '720p $how: the held file of it leads, then every height in her language, and English last ($order)',
+  async ({ asked, order, toFetch }) => {
+    const answer = await askedAt720(asked)
+    expect(answer).toMatchObject({ order, toFetch })
+    expect(answer.found).toMatchObject({ resolution: 720, audio: ['pt-BR'] })
+  },
+)
+
+test.each(
+  bothPicks.flatMap(({ how, anyAudio }) => [
+    { how, asked: { ...torrents, anyAudio } },
+    { how, asked: { anyAudio } },
+  ]),
+)(
+  'with English picked by hand, 720p $how opens in it, and no held file in another language ever does ($asked)',
+  async ({ asked }) => {
+    const english = { ...asked, requestedAudio: 'en' }
+    const { order, found } = await askedAt720(english)
+    expect(order[0]).toBe('e')
+    expect(found).toMatchObject({ audio: ['en'] })
+    const failedFiles = new Set([fileOf('e')])
+    const next = await askedAt720({ ...english, failedFiles })
+    expect(next.found).toHaveProperty('error', 'no_source')
+  },
+)

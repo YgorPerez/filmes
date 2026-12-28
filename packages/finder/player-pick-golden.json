@@ -1,6 +1,7 @@
 {
   "limitMs": 60000,
   "fileLimitMs": 20000,
+  "silentLimitMs": 10000,
   "told": [
     {
       "name": "a quality asked for",
@@ -350,6 +351,39 @@
       "openedAudio": ["en"],
       "playingAudio": ["de"],
       "takes": true
+    },
+    {
+      "name": "the quality she picked, which the debrid downloads, over a film that is ready",
+      "asked": 720,
+      "opened": 720,
+      "playing": 1080,
+      "languages": ["de"],
+      "openedAudio": ["de"],
+      "playingAudio": ["de"],
+      "openedToFetch": true,
+      "takes": true
+    },
+    {
+      "name": "a lower one that the debrid would download, after a film that is ready",
+      "asked": 720,
+      "opened": 480,
+      "playing": 1080,
+      "languages": ["de"],
+      "openedAudio": ["de"],
+      "playingAudio": ["de"],
+      "openedToFetch": true,
+      "takes": false
+    },
+    {
+      "name": "a lower one, after a film that the debrid downloaded for her",
+      "asked": 1080,
+      "opened": 480,
+      "playing": 720,
+      "languages": ["de"],
+      "openedAudio": ["de"],
+      "playingAudio": ["de"],
+      "playingToFetch": true,
+      "takes": false
     }
   ],
   "choice": [

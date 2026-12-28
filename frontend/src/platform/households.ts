@@ -48,6 +48,7 @@ import {
   refreshAddon,
   resolveAddon,
   torrentSources,
+  type Preparation,
 } from '../../server/debrid-playback'
 import { learnBeside } from '../../server/learn-tracks'
 import { directLink } from '../../server/direct-link'
@@ -2803,8 +2804,78 @@ const stalledIn = (failures: ReadonlyMap<string, string>) =>
 
 type PlaybackRecovery = {
   failures: Map<string, string>
+  /** The file the play waits for, while the debrid downloads it. */
+  preparation: Preparation
   signal: AbortSignal | undefined
   from: PlayedFrom
+}
+
+/** What a client from before the wait has of the file it waits for (#4669). It
+ * plays no file that it was once told is being prepared, and asks for the next at
+ * once: so it is told of none by its name, and of no list, and each answer takes
+ * about as long as a client that waits lets pass between two. */
+const STAND_IN = 'preparing-'
+const isStandIn = (id: string) => id.startsWith(STAND_IN)
+const OLDER_WAIT_MS = 10_000
+/** It counts down from the first answer, and stops at none. */
+const NO_END = 1_000_000
+
+/** Whether `ms` passed before the client left. */
+function pause(ms: number, signal: AbortSignal | undefined) {
+  const { promise, resolve } = Promise.withResolvers<boolean>()
+  const timer = setTimeout(() => resolve(true), ms)
+  const leave = () => resolve(false)
+  if (signal?.aborted) leave()
+  signal?.addEventListener('abort', leave, { once: true })
+  return promise.finally(() => {
+    clearTimeout(timer)
+    signal?.removeEventListener('abort', leave)
+  })
+}
+
+/** The answer while the debrid downloads the file: a client that knows of the wait
+ * (`waits`) is told which one, and when nobody can tell how it goes. One from
+ * before that ends with "está preparando" then, and has "Tentar novamente"; one
+ * without steps, a TV's page or Cast, asks again by itself, for 2 minutes. */
+async function waitAnswer(
+  { from }: PlaybackRequest,
+  body: Record<string, unknown>,
+  {
+    advance,
+    error,
+  }: { advance?: { reason: string; remaining: number }; error?: string },
+  { preparation, signal }: PlaybackRecovery,
+) {
+  const stepped = advance?.reason === 'preparing' && advance.remaining === 0
+  if (!stepped && error !== 'preparing') return undefined
+  if (body.waits === true)
+    return stepped
+      ? undefined
+      : response({ error: 'preparing', ...preparation }, 409)
+  if (!stepped || preparation.unknown)
+    return response({ error: 'preparing' }, 409)
+  await pause(OLDER_WAIT_MS, signal)
+  return standInAnswer(from, body)
+}
+
+/** The file that is waited for, under a name that the client never had. */
+function standInAnswer(next: number, body: Record<string, unknown>) {
+  const [failed, links] = [body.failedFiles, body.links].map((list) =>
+    strings(list) ? list : [],
+  )
+  const before = failed!.filter(isStandIn).length
+  return response(
+    {
+      advance: {
+        fileId: STAND_IN + String(before + 1),
+        next,
+        reason: 'preparing',
+        links,
+        remaining: NO_END,
+      },
+    },
+    202,
+  )
 }
 
 async function addonPlayback(
@@ -2842,10 +2913,16 @@ async function addonPlayback(
     check,
   )
   if (resolved instanceof Response) return resolved
+  const waits = await waitAnswer(request, body, resolved, recovery)
+  if (waits) return waits
   if (resolved.advance)
     return response(
       {
-        advance: resolved.advance,
+        advance: {
+          ...resolved.advance,
+          unsure: recovery.preparation.unsure,
+          unknown: recovery.preparation.unknown,
+        },
         readyDebrid,
         // A device that checks files side by side goes on by itself (#2699).
         ...(body.check === true &&
@@ -3107,6 +3184,18 @@ const asksReadyDebrid = (body: Record<string, unknown>) =>
   body.manual === true &&
   typeof body.expectedFile === 'string'
 
+/** Whether she pressed Play for this request, or the file that press led to
+ * (`SourceOptions.pressed`). A client from before the field says nothing, and a
+ * play that starts by itself looks the same: then nobody pressed. */
+function pressedOf({
+  pressed,
+}: Record<string, unknown>): true | string | undefined {
+  if (pressed === true) return true
+  return typeof pressed === 'string' && /^[a-f0-9]{64}$/.test(pressed)
+    ? pressed
+    : undefined
+}
+
 function sourceOptions(body: Record<string, unknown>) {
   const { audio, maxResolution, exactQuality } = body
   return {
@@ -3134,8 +3223,13 @@ function sourceOptions(body: Record<string, unknown>) {
     blocked: strings(body.blocked) ? new Set(body.blocked) : undefined,
     manual: body.manual === true,
     othersLeft: body.othersLeft === true,
+    onlyReady: body.onlyReady === true,
+    pressed: pressedOf(body),
+    anyReadyFirst: ![audio, body.requestedAudio].some(
+      (said) => typeof said === 'string',
+    ),
     failedFiles: strings(body.failedFiles)
-      ? new Set(body.failedFiles)
+      ? new Set(body.failedFiles.filter((id) => !isStandIn(id)))
       : undefined,
     resolution: body.resolution,
     passed: strings(body.passed) ? new Set(body.passed) : undefined,
@@ -3652,6 +3746,7 @@ async function resolvePlayback(
     body,
     {
       failures,
+      preparation: {},
       signal: asking.signal,
       from: playedFrom(playerOf(token, owner), asking),
     },
@@ -4269,6 +4364,7 @@ type Choice = {
   resolution?: unknown
   route?: 'torrent'
   selfSufficient?: true
+  toFetch?: true
 } & Partial<Omit<Stream, 'resolution'>>
 
 /** A listing names audio it advertises; only the device confirms a track, or
@@ -4314,6 +4410,7 @@ const sourceDetail = (
     addons: stream.addons,
     selfSufficient: stream.selfSufficient,
     unplayable: stream.unplayable,
+    toFetch: stream.toFetch,
     converts: stream.converts,
     camera: stream.camera,
   }) satisfies SourceDetail
@@ -5716,7 +5813,7 @@ export async function serveTv(request: Request, action: string) {
       play:
         action === 'desfecho'
           ? (body) => outcomeOrProof(appEngine(), body)
-          : castPlay(request, action),
+          : castPlay(request, action === 'receber' ? 'posicao' : action),
     })
   if (action === 'transmissao') return serveCastSender(request, castCasas)
   if (action === 'administrar')

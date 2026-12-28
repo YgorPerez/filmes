@@ -1,6 +1,7 @@
 import { onTestFinished, vi } from 'vite-plus/test'
 import { forgetKeptLists } from '../server/kept-list'
 import { forgetAddonAnswers } from '../server/sources'
+import type { Preparation } from './preparation'
 import { audioTrack, matroska, videoTrack } from './matroska'
 
 type Torrent = {
@@ -8,6 +9,10 @@ type Torrent = {
   status: string
   /** The ids of the files selected in it. */
   selected: number[]
+  /** From 0 to 100, while it downloads. */
+  progress?: number
+  /** Bytes a second, while it downloads. */
+  speed?: number
 }
 export type Listed = {
   /** The first track's language; none stated without it. */
@@ -52,6 +57,19 @@ function header({ language, second, videoCodec }: Listed, over: () => void) {
 
 export const rejected = (status: number, error_code: number) =>
   Response.json({ error_code }, { status })
+
+/** What Real-Debrid calls each step of a download. */
+function stateOf(step: Exclude<Preparation, 'cancelled'>) {
+  if (typeof step === 'number')
+    return { status: 'downloading', progress: step, speed: 5_000_000 }
+  if (step === 'ready') return { status: 'downloaded', progress: 100 }
+  if (step === 'queued')
+    return { status: 'queued', progress: 0, speed: undefined }
+  // One that stopped still says that it is downloading.
+  return step === 'stopped'
+    ? { status: 'downloading', speed: 0 }
+    : { status: 'dead', speed: undefined }
+}
 
 /** Real-Debrid, which keeps the account's state, with the files `listed` by the letter of their hash, best first. */
 export function realDebrid(listed: [string, Listed][]) {
@@ -121,8 +139,19 @@ export function realDebrid(listed: [string, Listed][]) {
     waits: [] as number[],
     /** Adding a torrent it has answers the entry it has. */
     reuses: false,
+    /** How many other torrents the account has, listed after the known ones. */
+    others: 0,
     /** A torrent or a link has the same id each time, deleted or not. */
     repeats: false,
+    /** Moves the download of a torrent on, wherever the account has it. */
+    prepares(letter: string, step: Preparation) {
+      files[letter]!.neverReady = step !== 'ready'
+      for (const [id, torrent] of torrents) {
+        if (letterOf(torrent.hash) !== letter) continue
+        if (step === 'cancelled') torrents.delete(id)
+        else Object.assign(torrent, stateOf(step))
+      }
+    },
   }
   const letterOf = (hash: string) => hash[0]!
   const add = (hash: string) => {
@@ -136,10 +165,12 @@ export function realDebrid(listed: [string, Listed][]) {
   const info = (id: string) => {
     const torrent = torrents.get(id)
     if (!torrent) return rejected(404, 7)
-    const { hash, status, selected } = torrent
+    const { hash, status, selected, progress, speed } = torrent
     return Response.json({
       hash,
       status,
+      progress,
+      speed,
       files: [1, 2].map((file) => ({
         id: file,
         path: `/${letterOf(hash)}${file}.mkv`,
@@ -165,12 +196,23 @@ export function realDebrid(listed: [string, Listed][]) {
   }
   const remove = (from: { delete: (id: string) => boolean }, id: string) =>
     from.delete(id) ? new Response(null, { status: 204 }) : rejected(404, 7)
-  const lists: Record<string, () => Response> = {
+  const lists: Record<string, (asked: URLSearchParams) => Response> = {
     user: () => Response.json({ type: 'premium' }),
-    torrents: () =>
-      Response.json(
-        [...torrents].map(([id, { hash, status }]) => ({ id, hash, status })),
-      ),
+    torrents: (asked) => {
+      const known = [...torrents].map(([id, { hash, status }]) => ({
+        id,
+        hash,
+        status,
+      }))
+      const others = Array.from({ length: rd.others }, (_, i) => ({
+        id: `OTHER${i}`,
+        hash: i.toString(16).padStart(40, '0'),
+        status: 'downloaded',
+      }))
+      const limit = Number(asked.get('limit') ?? 100)
+      const from = (Number(asked.get('page') ?? 1) - 1) * limit
+      return Response.json([...others, ...known].slice(from, from + limit))
+    },
     downloads: () =>
       downloads.size
         ? Response.json([...downloads].map((id) => ({ id })))
@@ -185,9 +227,13 @@ export function realDebrid(listed: [string, Listed][]) {
     'torrents/delete': (id) => remove(torrents, id),
     'downloads/delete': (id) => remove(downloads, id),
   }
-  const answer = (path: string, body: URLSearchParams) => {
+  const answer = (
+    path: string,
+    body: URLSearchParams,
+    asked: URLSearchParams,
+  ) => {
     const [kind, action, id = ''] = path.split('/')
-    return lists[path]?.() ?? actions[`${kind}/${action}`]!(id, body)
+    return lists[path]?.(asked) ?? actions[`${kind}/${action}`]!(id, body)
   }
   const cdn = async (letter: string) => {
     reads.push(letter)
@@ -239,7 +285,8 @@ export function realDebrid(listed: [string, Listed][]) {
     const instead = (await hooks.get(path)?.()) ?? rd.byKey.get(key)?.()
     init.signal?.throwIfAborted()
     const reply =
-      instead ?? answer(path, new URLSearchParams(init.body as string))
+      instead ??
+      answer(path, new URLSearchParams(init.body as string), url.searchParams)
     changed()
     return reply
   })

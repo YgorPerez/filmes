@@ -1,0 +1,49 @@
+{
+  "notes": [
+    {
+      "over": "starts",
+      "episode": false,
+      "note": "O serviço de debrid está preparando o arquivo. O filme começa sozinho quando ele estiver pronto."
+    },
+    {
+      "over": "opens",
+      "episode": false,
+      "note": "O serviço de debrid está preparando o arquivo. O filme abre aqui quando ele estiver pronto."
+    },
+    {
+      "over": "playing",
+      "episode": false,
+      "note": "O serviço de debrid está preparando o arquivo. O filme continua, e a troca acontece quando ele estiver pronto."
+    },
+    {
+      "over": "paused",
+      "episode": false,
+      "note": "O serviço de debrid está preparando o arquivo. O filme fica em pausa, e a troca acontece quando ele estiver pronto."
+    },
+    {
+      "over": "starts",
+      "episode": true,
+      "note": "O serviço de debrid está preparando o arquivo. O episódio começa sozinho quando ele estiver pronto."
+    },
+    {
+      "over": "opens",
+      "episode": true,
+      "note": "O serviço de debrid está preparando o arquivo. O episódio abre aqui quando ele estiver pronto."
+    },
+    {
+      "over": "playing",
+      "episode": true,
+      "note": "O serviço de debrid está preparando o arquivo. O episódio continua, e a troca acontece quando ele estiver pronto."
+    },
+    {
+      "over": "paused",
+      "episode": true,
+      "note": "O serviço de debrid está preparando o arquivo. O episódio fica em pausa, e a troca acontece quando ele estiver pronto."
+    }
+  ],
+  "unknown": "O serviço de debrid não diz como está o arquivo.",
+  "again": "Tentar novamente",
+  "next": "Próxima fonte",
+  "lookMs": 10000,
+  "lostLooks": 12
+}

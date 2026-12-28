@@ -7,6 +7,7 @@ import type { DebridService } from '@filmes/finder/administration'
 import { AddonFailure, type Stream } from './addons/stremio'
 import type { Entry } from './check-entries'
 import type { FileTracks } from './file-tracks'
+import type { Reading } from './preparation'
 import type { SourceKind } from './source-kind'
 
 /** A file to open, as the addons list it. */
@@ -103,8 +104,15 @@ export interface DebridClient {
     signal: AbortSignal,
     kinds: ReadonlySet<SourceKind>,
   ): Promise<AccountContents | undefined>
+  /** Every torrent of the account, ready or not, for a service whose add does not
+   * say that the account had it already (#4669). Undefined when it cannot be told
+   * in full. */
+  torrents?(signal: AbortSignal): Promise<AccountContents | undefined>
   /** The entry the account has for the hash, ready or not. */
   find(hash: string, signal: AbortSignal): Promise<string | undefined>
+  /** The entry in which the service is downloading the file of `source` now, if
+   * the account has one. */
+  going?(source: DebridSource, signal: AbortSignal): Promise<string | undefined>
   /** Adds a source and answers its entry. A client that has `fetch` adds only
    * what the service has cached. */
   add(source: DebridSource, signal: AbortSignal): Promise<AddedEntry>
@@ -120,7 +128,10 @@ export interface DebridClient {
     id: string,
     source: DebridSource,
     signal: AbortSignal,
-    options?: { mayPrepare?: () => boolean; atOnce?: boolean },
+    options?: {
+      mayPrepare?: () => boolean | Promise<boolean>
+      atOnce?: boolean
+    },
   ): Promise<ReadyFile>
   open(file: ReadyFile, signal: AbortSignal): Promise<OpenedFile>
   /** Removes an entry; one that is gone already is no error. */
@@ -159,6 +170,8 @@ const REASONS = {
   file_not_ready: 'preparing',
   // It took its share of the play's time (`stalled-file.ts`).
   file_stalled: 'no_source',
+  // Its download does not move (`preparation.ts`).
+  file_stopped: 'no_source',
   account_refused: 'invalid_key',
   account_no_premium: 'provider_denied',
   account_limited: 'provider_unavailable',
@@ -183,6 +196,9 @@ export class DebridFailure extends Failure {
   readonly retryAfterMs?: number
   /** It ends the play and says nothing sure of the account (#3451). */
   readonly inconclusive?: boolean
+  /** What the service said of a file it has not ready; none when it said
+   * nothing that can be told. */
+  readonly reading?: Reading
 
   constructor(
     readonly kind: DebridFailureKind,
@@ -193,6 +209,7 @@ export class DebridFailure extends Failure {
       upstreamCode,
       retryAfterMs,
       inconclusive,
+      reading,
     }: {
       reason?: string
       diagnostic?: string
@@ -200,6 +217,7 @@ export class DebridFailure extends Failure {
       upstreamCode?: number
       retryAfterMs?: number
       inconclusive?: boolean
+      reading?: Reading
     } = {},
   ) {
     super(reason)
@@ -208,6 +226,7 @@ export class DebridFailure extends Failure {
     this.upstreamCode = upstreamCode
     this.retryAfterMs = retryAfterMs
     this.inconclusive = inconclusive
+    this.reading = reading
   }
 }
 

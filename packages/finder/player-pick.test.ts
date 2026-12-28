@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import {
   PICK_FILE_LIMIT_MS,
   PICK_LIMIT_MS,
+  PICK_SILENT_LIMIT_MS,
   choiceAfter,
   pickTold,
   type OpenedPick,
@@ -18,6 +19,7 @@ const golden = JSON.parse(
 ) as {
   limitMs: number
   fileLimitMs: number
+  silentLimitMs: number
   told: {
     name: string
     pick: PlayerPick
@@ -35,6 +37,8 @@ const golden = JSON.parse(
     languages?: string[]
     openedAudio?: string[]
     playingAudio?: string[]
+    openedToFetch?: true
+    playingToFetch?: true
     takes: boolean
   }[]
   choice: {
@@ -56,11 +60,20 @@ for (const { name, pick, stage, opened, ...told } of golden.told)
 for (const { name, asked, opened, playing, ...more } of golden.takesOver)
   void test('takes the place of what plays: ' + name, () => {
     const { languages = [], openedAudio, playingAudio, takes } = more
+    const { openedToFetch, playingToFetch } = more
     assert.equal(
       replacesFilm(
         { picked: asked ?? undefined, languages },
-        { resolution: opened ?? undefined, audio: openedAudio },
-        { resolution: playing ?? undefined, audio: playingAudio },
+        {
+          resolution: opened ?? undefined,
+          audio: openedAudio,
+          toFetch: openedToFetch,
+        },
+        {
+          resolution: playing ?? undefined,
+          audio: playingAudio,
+          toFetch: playingToFetch,
+        },
       ),
       takes,
     )
@@ -74,4 +87,5 @@ for (const { name, stage, asked, before, opened, choice } of golden.choice)
 void test('a pick has as long on the site as in the app', () => {
   assert.equal(PICK_LIMIT_MS, golden.limitMs)
   assert.equal(PICK_FILE_LIMIT_MS, golden.fileLimitMs)
+  assert.equal(PICK_SILENT_LIMIT_MS, golden.silentLimitMs)
 })

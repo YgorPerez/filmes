@@ -33,7 +33,12 @@ const idOf = (letter: string) =>
 const urlOf = (letter: string, file = 1) =>
   `https://cdn.example/${letter}${file}.mkv`
 const film = { household: tvCasa, film: 'tt9000102', attendees: ['bruno'] }
-const stepped = { step: true, failedFiles: [] as string[] }
+const stepped = {
+  pressed: true,
+  waits: true,
+  step: true,
+  failedFiles: [] as string[],
+}
 
 let made = 0
 beforeEach(() => {

@@ -722,6 +722,7 @@ class PickOverTheFilmTest {
         how()
         goesOnAsItWas(before, plays, sought)
         assertEquals("1080p não abriu. Continua em 720p.", notice())
+        // To the last request of the pick, answered already or not.
         late(source(better))
         goesBy(PICK_LIMIT_MS, plays)
         assertEquals(requests, asked.size)
@@ -1561,7 +1562,7 @@ class PickOverTheFilmTest {
     }
 
     /** A torrent engine that is still looking for who shares a file while [searching], and the reports sent. */
-    class Searching : LanguageOrderTest.Viewing() {
+    open class Searching : LanguageOrderTest.Viewing() {
         var searching = false
         val waiting = mutableListOf<Runnable>()
         val sent = mutableListOf<JSONObject>()
@@ -1613,6 +1614,32 @@ class PickOverTheFilmTest {
         assertEquals("network_timeout", viewing.sent.single().getString("code"))
     }
 
+    @Test fun aTorrentLeftForItsTimeIsInTheReport() {
+        val viewing = watching(tv = true, player = Searching::class.java) as Searching
+        viewing.quality("4K")
+        viewing.searching = true
+        viewing.answers(torrent(best))
+        idle(PICK_FILE_LIMIT_MS + 1_000)
+        viewing.tells()
+        viewing.answers(nothing)
+        val steps = viewing.sent.single().getJSONArray("steps")
+        assertEquals(listOf("late"), List(steps.length(), steps::getJSONObject)
+            .filter { it.getString("step") == "torrent" }.map { it.getString("reason") })
+    }
+
+    @Test fun aTorrentWithNoOtherFileToTakeOverIsWaitedForLonger() {
+        val viewing = watching(tv = true, player = Searching::class.java) as Searching
+        viewing.quality("4K")
+        viewing.searching = true
+        val asked = viewing.asked.size
+        // The only other one better than the film does not play here.
+        viewing.answers(torrent(best).apply { getJSONArray("sourceDetails").getJSONObject(1).put("unplayable", true) })
+        idle(19_000)
+        assertEquals(asked, viewing.asked.size)
+        idle(2_000)
+        assertEquals(asked + 1, viewing.asked.size)
+    }
+
     /** Reported failure 631: one torrent nobody sends does not keep the minute from the files after it. */
     @Test fun aTorrentThatDoesNotOpenInItsTimeGivesWayToTheNextFile() {
         val viewing = watching(tv = true, player = Searching::class.java) as Searching
@@ -1620,13 +1647,15 @@ class PickOverTheFilmTest {
         viewing.searching = true
         val asked = viewing.asked.size
         viewing.answers(torrent(best))
-        idle(PICK_FILE_LIMIT_MS - 1_000)
+        idle(9_000)
         assertEquals(asked, viewing.asked.size)
         idle(2_000)
         assertEquals(asked + 1, viewing.asked.size)
         assertEquals("""["${best.id}"]""", viewing.asked.last().getJSONArray("failedFiles").toString())
         assertEquals("Mudando para 4K…", viewing.notice())
         assertEquals(playing.url, viewing.player().url)
+        assertEquals(listOf("pick left torrent, nobody_answered, in 10000 ms"), org.robolectric.shadows.ShadowLog
+            .getLogsForTag("FinderOpening").map { it.msg }.filter { it.startsWith("pick left") })
         // The engine's late answer changes nothing.
         viewing.waiting.toList().forEach(Runnable::run)
         idle()
@@ -1636,38 +1665,4 @@ class PickOverTheFilmTest {
         ready()
         assertEquals(better.url, viewing.player().url)
     }
-
-    /** Throwaway: one thing at a time after the end of the pick. */
-    private fun proof(name: String, plays: Boolean, late: Boolean, ms: Long, moves: Long = 0, state: Int = Player.STATE_READY, shown: Boolean = false) = listOf(false, true).forEach { tv ->
-        println("PROOF == $name tv=$tv plays=$plays late=$late ms=$ms moves=$moves state=$state shown=$shown")
-        runCatching { worseFirst(tv, plays, shown) { viewing, before, sought ->
-            val answer = viewing.answer
-            viewing.finds(better)
-            PlayerEvents.listener.breaks()
-            val last = viewing.answer
-            viewing.answers(nothing)
-            assertEquals("1080p não abriu. Continua em 720p.", viewing.notice())
-            val requests = viewing.asked.size
-            if (plays) PlayerEvents.held = PlayerEvents.Held(8_000, state = state)
-            println("PROOF   start state=${before.playbackState} isPlaying=${before.isPlaying} at=${before.currentPosition}")
-            Proof.on = true
-            if (late) { answer(source(better)); last(source(better)); println("PROOF   late answers given") }
-            var changed: Long? = null
-            repeat((ms / 1_000).toInt()) {
-                PlayerEvents.at = PlayerEvents.at!! + moves
-                idle(1_000)
-                if (changed == null && runCatching { viewing.player() }.getOrNull() !== before) {
-                    changed = (it + 1) * 1_000L
-                    println("PROOF   the player changed at $changed ms: ${runCatching { viewing.player().url }}")
-                }
-            }
-            Proof.on = false
-            println("PROOF   RESULT $name tv=$tv same=${changed == null} requests+${viewing.asked.size - requests} notice='${viewing.notice()}' told=$told sought=${sought()} asked=${viewing.asked.drop(requests)}")
-        } }.onFailure { println("PROOF   threw $it") }
-        Proof.on = false
-    }
-    @Test fun proofE() = proof("e: as the first run", true, late = true, ms = 60_000)
-    @Test fun proofG() = proof("g: e, its picture shown once before the pick", true, late = true, ms = 60_000, shown = true)
-    @Test fun proofH() = proof("h: g with the place moving", true, late = true, ms = 60_000, moves = 1_000, shown = true)
-    @Test fun proofI() = proof("i: really waiting, picture shown", true, late = false, ms = 90_000, state = Player.STATE_BUFFERING, shown = true)
 }

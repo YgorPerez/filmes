@@ -478,6 +478,14 @@ O tempo em que o servidor deixa por último uma chave de Serviço de debrid que 
 Um arquivo que o Serviço de debrid não abriu na metade do tempo que restava da reprodução, quando outro arquivo ou outra chave podia tocar no lugar dele. O próximo entra, a busca automática não volta a ele, e a qualidade dele continua na lista: ninguém o recusou. Sozinho, ele nunca descansa a chave (#4673).
 _Evitar_: arquivo recusado, arquivo parado
 
+**Arquivo a baixar** [`toFetch`]:
+Um arquivo que o Serviço de debrid não tem pronto e baixaria para esta reprodução. Vem depois do que está pronto no mesmo idioma e antes de qualquer outro idioma (#4669).
+_Evitar_: arquivo sem cache
+
+**Preparação do arquivo** [`preparing`, `Preparation`]:
+O tempo em que o Serviço de debrid baixa o arquivo que a reprodução espera. Vale enquanto o serviço a confirma. `unsure` é uma consulta que não disse nada, e `unknown`, o ponto em que ninguém sabe e ela escolhe (#4669).
+_Evitar_: arquivo lento, carregando
+
 **Referência da chave** [debrid reference, `debridRef`; no motor, `reference`]:
 O que a resposta de uma reprodução diz da chave que abriu o arquivo: um código que não mostra a chave nem de quem ela é. A página o devolve quando pede a versão convertida do arquivo, e o servidor o recusa se a Casa não pode mais usar aquela chave (#3450).
 

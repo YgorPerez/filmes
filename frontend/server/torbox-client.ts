@@ -22,6 +22,7 @@ import {
 import type { Entry } from './check-entries'
 import { directLink } from './direct-link'
 import { keyAnswered, leavesOut, planLeavesOut } from './key-rests'
+import { measured, type Reading } from './preparation'
 import { isUsenet, type SourceKind } from './source-kind'
 import { outsideFailed } from './outside-failure'
 
@@ -359,7 +360,7 @@ async function fetchSource(
   const id = added === undefined ? await inAccount() : addedId(added, endpoints)
   if (id !== undefined) return id
   if (added === undefined || (record(added) && idOf(added.queued_id)))
-    throw new DebridFailure('file_not_ready')
+    throw new DebridFailure('file_not_ready', { reading: { state: 'queued' } })
   throw malformed('add')
 }
 
@@ -441,11 +442,27 @@ function placed(files: unknown[]) {
  * the address the link is asked at. */
 const REF = /^https:\/\/torbox\.app\/((?:usenet-)?\d+)\/(\d+)$/
 
+/** What TorBox says of a download it has not finished: `progress` goes from 0 to
+ * 1, and `download_speed` is in bytes a second. */
+function readingOf(said: string, data: Body): Reading {
+  if (/^queued/i.test(said)) return { state: 'queued' }
+  const state = /^(?:stalled|paused)/i.test(said)
+    ? 'stalled'
+    : /^(?:extracting|verifying|repairing|processing)/i.test(said)
+      ? 'working'
+      : 'going'
+  return {
+    state,
+    progress: measured(data.progress, 1),
+    speed: measured(data.download_speed),
+  }
+}
+
 async function entryState(
   key: string,
   id: string,
   signal: AbortSignal,
-): Promise<EntryState & { going: boolean }> {
+): Promise<EntryState & { reading?: Reading }> {
   const { endpoints, number } = placeOf(id)
   const data = await call(key, signal, 'info', endpoints.calls.item, {
     query: { id: number, bypass_cache: 'true' },
@@ -461,7 +478,8 @@ async function entryState(
   if (!ready && endpoints.givenUp.test(said)) throw noSource()
   return {
     isNew: !ready,
-    going: !ready && endpoints.going.test(said),
+    reading:
+      !ready && endpoints.going.test(said) ? readingOf(said, data) : undefined,
     file(source) {
       if (!ready) return undefined
       const rows = placed(files)
@@ -484,14 +502,16 @@ async function whenReady(
   signal: AbortSignal,
   { atOnce = false }: Parameters<DebridClient['ready']>[3] = {},
 ) {
+  let reading: Reading | undefined
   for (let step = 0; step < 5; step++) {
     if (step > 0) await new Promise((resolve) => setTimeout(resolve, 500))
     const state = await entryState(key, id, signal)
     const file = state.file(source)
     if (file) return file
-    if (atOnce && state.going) break
+    reading = state.reading
+    if (atOnce && reading) break
   }
-  throw new DebridFailure('file_not_ready')
+  throw new DebridFailure('file_not_ready', { reading })
 }
 
 /** The link to the bytes. TorBox takes the key in the address it is asked at,
@@ -539,6 +559,8 @@ export const torBox = (key: string): DebridClient => ({
   held: async (signal, files) => cachedHashes(key, signal, await files()),
   contents: (signal, kinds) => accountContents(key, signal, kinds),
   find: (hash, signal) => entryOf(key, hash, signal),
+  going: (source, signal) =>
+    entryOf(key, source.hash, signal, endpointsOf(source)),
   add: (source, signal) => addCached(key, source, signal),
   fetch: (source, signal) => fetchSource(key, source, signal),
   state: (id, signal) => entryState(key, id, signal),

@@ -163,6 +163,13 @@ test('a film that stutters, and one that is not as she asked, keep what they say
   }
 })
 
+test('a file left because its first picture was too far says so', async () => {
+  const f = useFixture()
+  const admin = await asAdmin(f)
+  const { failure: id } = await keep(f, { code: 'media_too_far' })
+  expect((await f.ok(failure(id), {}, admin))!.code).toBe('media_too_far')
+})
+
 test('a failure says whether the server or a Conta ever reported it, or only someone nameless', async () => {
   const f = useFixture()
   const admin = await asAdmin(f)
