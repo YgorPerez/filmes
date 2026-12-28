@@ -116,7 +116,11 @@ type KeptSearch = {
   conversions: ReturnType<typeof conversionMemory>
 }
 
+// One observation per receiver page. Never write viewing history to disk.
+export type SlowOpen = { last?: { scope: string; file: string; at: number } }
+
 type Given = {
+  slow: SlowOpen
   readMessages: Messages
   ask: Asking
   household: string
@@ -201,6 +205,9 @@ export class Viewing {
   private _title: TvTitle
   private _called: Named | undefined
   private _view: View = { at: 'loading', tried: 0 }
+  private _resumeAt = 0
+  /** What this play knows of an earlier one, and says in each of its lists. */
+  private _slowOpen: ReturnType<Viewing['_observed']>
   private _place: Place | undefined
   private _files: Sources | undefined
   /** What she took in this title when it had none of her languages. */
@@ -437,9 +444,47 @@ export class Viewing {
       }),
     }
   }
+  private _scope() {
+    const { film, episodeId } = this._title
+    return JSON.stringify([
+      this._who.household,
+      this._given.profile.person,
+      film,
+      episodeId,
+    ])
+  }
+  private _observed() {
+    const last = this._given.slow.last
+    if (
+      !last ||
+      this._resumeAt <= 0 ||
+      this._accepted ||
+      last.scope !== this._scope()
+    )
+      return
+    const age = Date.now() - last.at
+    if (age >= 0 && age < 15 * 60_000)
+      return { [last.file]: { slowDirect: true } }
+  }
+  private _remember({ film, detail }: Found, after: number) {
+    const file = detail.fileId
+    if (film || !file || !/^[a-f0-9]{64}$/.test(file)) return
+    const { slow } = this._given
+    if (after >= 8000)
+      slow.last = { scope: this._scope(), file, at: Date.now() }
+    else if (slow.last?.file === file && slow.last.scope === this._scope())
+      delete slow.last
+  }
   /** How the file opened, for the server's anonymous counts. */
-  private _tell({ provider }: Found, asked: number, reason?: string) {
+  private _tell(
+    file: Found,
+    asked: number,
+    reason?: string,
+    automatic = false,
+  ) {
+    const { provider } = file
     const after = Date.now() - asked
+    if (automatic && reason === undefined) this._remember(file, after)
     void this._given.ask('desfecho', {
       provider,
       route: 'debrid',
@@ -473,6 +518,7 @@ export class Viewing {
     if (typeof read === 'string')
       return this._given.over({ error: read, tried: 0 })
     this._opens = opens
+    this._slowOpen = this._observed()
     this._files = this._listing()
     // Where the sender stopped is newer than what was saved.
     const begins = position ?? read
@@ -486,7 +532,10 @@ export class Viewing {
       if (again) await wait(again)
       if (mine !== this._turn) break
       const read = await place.read()
-      if (typeof read === 'number') return read
+      if (typeof read === 'number') {
+        this._resumeAt = this._title.position ?? read
+        return read
+      }
       why = placeRefusal(read.status, read.error)
       if (!passing(read.status)) break
     }
@@ -548,6 +597,7 @@ export class Viewing {
       maxResolution: tastes.maxResolution,
       restricted: this._blocked,
       memory: this._conversions,
+      observed: this._slowOpen,
       pickedQuality: false,
       play: playId(),
       context: CONTEXT,
@@ -603,7 +653,7 @@ export class Viewing {
     const { unfinished } = this._given
     if (!unfinished || !this._held || !this._search?.unfinished) return
     unfinished.search = {
-      of: this._nameOf(),
+      of: this._scope(),
       held: this._held,
       voice: this._voice,
       accepted: this._accepted,
@@ -614,17 +664,12 @@ export class Viewing {
       conversions: this._conversions,
     }
   }
-  private _nameOf() {
-    const { household, profile } = this._given
-    const { film, episodeId } = this._title
-    return JSON.stringify([household, profile.person, film, episodeId])
-  }
   /** Whatever title comes next, the search is no longer kept. */
   private _takeSearch() {
     const { unfinished } = this._given
     const kept = unfinished?.search
     if (unfinished) unfinished.search = undefined
-    if (kept?.of !== this._nameOf()) return
+    if (kept?.of !== this._scope()) return
     this._held = kept.held
     this._voice = kept.voice
     this._accepted = kept.accepted
@@ -684,7 +729,7 @@ export class Viewing {
       attempt.converting(Boolean(first.film && this._player.promote))
       void openAt(this._player, first, position).then((reason) => {
         if (mine !== this._turn || !this._cancelOpening) return
-        this._tell(first, asked, reason)
+        this._tell(first, asked, reason, true)
         why = reason
         if (reason) void attempt.failed(reason, () => resolve(undefined))
         else attempt.ready()
