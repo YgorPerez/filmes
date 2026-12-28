@@ -683,11 +683,19 @@ export const readAndBring = Effect.fnUntraced(function* (
   const other =
     who !== null && kept?.account !== undefined && kept.account !== who
   const stayed = kept?.left || other
+  // Her whole account is tens of thousands of things: between the steps the
+  // rest of the server gets its turn.
+  yield* Effect.yieldNow
   const { placed, waiting, left, had } = yield* hadOn(person, id, stayed)
+  yield* Effect.yieldNow
+  const placedRead = service.episodeIds ? yield* numbered(read) : read
+  yield* Effect.yieldNow
+  const sent = stayed ? undefined : yield* sentThere(person, service, read, had)
+  yield* Effect.yieldNow
   const weighed = yield* weigh(
     service,
     person,
-    service.episodeIds ? yield* numbered(read) : read,
+    placedRead,
     had,
     {
       ...limitsOf(
@@ -697,8 +705,9 @@ export const readAndBring = Effect.fnUntraced(function* (
       ),
       ...(who !== null && { account: who }),
     },
-    stayed ? undefined : yield* sentThere(person, service, read, had),
+    sent,
   )
+  yield* Effect.yieldNow
   const store = yield* DataStore
   /** With the record of the sync, or not at all: she may have disconnected. */
   const withRecord = Effect.fnUntraced(function* <A, E, R>(

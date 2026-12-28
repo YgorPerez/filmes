@@ -53,6 +53,7 @@ import {
 } from './service-agreement.ts'
 import {
   type PlacedEntry,
+  type ServiceEntry,
   dayOf,
   readServiceList,
   readUnmatched,
@@ -96,9 +97,9 @@ import {
   asIs,
   fitted,
   givenAgain,
+  has,
   tells,
   isNew,
-  isOne,
   isWide,
   leftThere,
   moved,
@@ -540,14 +541,16 @@ const entriesGoing = Effect.fnUntraced(function* (
     )
     now = whole === ACCESS_REVOKED ? null : whole
   })
+  let had: readonly ServiceEntry[] | undefined
   const noteAgain = Effect.fnUntraced(function* (
     own: readonly Due[],
     names: Names,
   ) {
     // With nothing moved there, a difference is only of how it is told.
     if (!now || !read || now === read || now.cursor === read.cursor) return
+    if (own.every(({ row }) => row.value !== null)) return
     // What nobody could place was there too.
-    const had = [
+    had ??= [
       ...(yield* readServiceList(slug, id)),
       ...(yield* readUnmatched(slug))
         .filter((one) => one.service === id)
@@ -640,7 +643,7 @@ const entriesGoing = Effect.fnUntraced(function* (
       const there =
         listed ||
         all.some((one) => one.row.observed[id] ?? one.row.sent?.[id]) ||
-        now?.changes.some((change) => isOne(change.title, names))
+        (now && has(now, names))
       const wide = ({ change }: Going) =>
         isWide(change) && (there || change.change !== 'state')
       const goes = plan()
@@ -952,6 +955,7 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
           continue
         }
         const list = yield* readServiceList(slug, id)
+        yield* Effect.yieldNow
         snapshots.set(
           id,
           snapshot(
@@ -1019,6 +1023,7 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
         const entries = snapshots.get(id)
         const read = told.get(id)
         if (!entries) continue
+        yield* Effect.yieldNow
         const there = read && stillThere(service, read)
         compare(ledger, id, entries, now, {
           covered: read && coverage(service, read),
@@ -1050,6 +1055,7 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
               })
           }
       }
+      yield* Effect.yieldNow
       const updated = yield* applyLocal(db, current, ledger, removed)
       yield* applyStates(slug, ledger)
       const after = yield* local(db, updated)
@@ -1065,14 +1071,17 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
       for (const { service } of ready)
         if (service.read) yield* reloadFacts(db, updated, service.id)
       const known = new Map<ServiceId, Known>()
-      for (const { service } of ready)
+      for (const { service } of ready) {
+        yield* Effect.yieldNow
         known.set(
           service.id,
           yield* knownOf(db, slug, service, limits.get(service.id)!, mapped),
         )
+      }
       const plays = new Map<ServiceId, Plays>()
       for (const { service } of ready) {
         const own = histories.get(service.id)
+        yield* Effect.yieldNow
         if (own)
           plays.set(
             service.id,

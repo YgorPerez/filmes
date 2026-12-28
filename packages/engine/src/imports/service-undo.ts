@@ -43,6 +43,7 @@ import {
   toldBy,
 } from './service-entry.ts'
 import { hadOn, sentThere } from './service-had.ts'
+import { changesNear } from './service-near.ts'
 import { playedLately, playsOnTheWay, writeTo } from './service-plays.ts'
 import { without } from './service-list.ts'
 import { limitsOf, readLimits, weigh, writeLimits } from './service-limits.ts'
@@ -282,7 +283,7 @@ export const notePlays = Effect.fnUntraced(function* (
 // Undoing
 
 const playsThere = ({ title }: Pick<Sent, 'title'>, read: ServiceRead) =>
-  read.changes.flatMap((one) =>
+  changesNear(read, title).flatMap((one) =>
     one.change === 'watched' && isSame(one.title, title) ? [one] : [],
   )
 
@@ -314,7 +315,7 @@ function verdictOf(
 ) {
   if (read === null) return 'revert'
   const { title, before, tries, field } = one
-  const there = read.changes.filter(
+  const there = changesNear(read, title).filter(
     (change) => FIELD[change.change] === field && isSame(change.title, title),
   )
   // A write nobody answered may still land.
@@ -361,7 +362,8 @@ interface Step {
 
 /** What the account has of the title besides what the Finder sent. */
 const othersOf = (sent: readonly Sent[], read: ServiceRead | null) =>
-  read?.changes.filter(
+  read &&
+  changesNear(read, sent[0]!.title).filter(
     ({ change, title }) =>
       shares(title, sent[0]!.title) &&
       !sent.some(
@@ -386,7 +388,7 @@ const backOf = ({ before, field, title }: Sent) =>
 const listedBack = (one: Sent, read: ServiceRead | null) => {
   const back = backOf(one)
   if (one.field !== 'state') return back
-  const there = read?.changes.find(
+  const there = (read ? changesNear(read, one.title) : []).find(
     (change) => change.change === 'state' && isSame(change.title, one.title),
   )
   if (there?.change !== 'state')
@@ -436,11 +438,7 @@ function pieces(
   ) {
     const others = othersOf(sent, read)
     const listed = sent.some(({ field }) => field === 'state')
-    if (
-      others === undefined
-        ? !listed
-        : others.length > 0 && others.every(byItself)
-    )
+    if (others === null ? !listed : others.length > 0 && others.every(byItself))
       changes.set(takenOut(first.title), [])
   }
   return changes

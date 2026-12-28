@@ -273,11 +273,14 @@ export const weigh = Effect.fnUntraced(function* (
     }),
   )
   const { today } = yield* Run
+  yield* Effect.yieldNow
   const { entries, gone } = titlesOf(service, read, there, today)
+  yield* Effect.yieldNow
   const { answer, stop, left: _left, lacking: _before, ...rest } = kept
   const answered = new Set(answer?.facts)
   const keeps = answer?.answer === 'keep'
   const losses = lossesOf(there, entries, gone)
+  yield* Effect.yieldNow
   const news = new Set<string>()
   for (const [key, left] of losses) {
     if (left.some((fact) => !answered.has(fact))) news.add(key)

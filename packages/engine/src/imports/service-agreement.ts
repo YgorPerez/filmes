@@ -9,6 +9,7 @@ import type {
 } from '../sources/connected-service.ts'
 import { SERVICE_IDS, type ServiceId } from '../sources/service-ids.ts'
 import { traktTimestamp } from '../sources/Source.ts'
+import { changesNear, completeNear } from './service-near.ts'
 
 /** How long a sync may take before another may start. */
 export const LEASE_MS = 6 * 60_000
@@ -104,23 +105,31 @@ export type Snapshot = Map<string, Observation>
 export const key = (item: Observation) =>
   item.field + ' ' + item.id + (item.part ? ' ' + item.part : '')
 const path = (slug: string) => 'connected-services/' + slug + '/agreement.json'
-const decode = Schema.decodeUnknownEffect(
-  Schema.fromJsonString(Schema.Array(Row)),
+const parse = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(Schema.Array(Schema.Unknown)),
 )
+const decode = Schema.decodeUnknownEffect(Schema.Array(Row))
+/** How many rows are read before the rest of the server gets its turn: a large
+ * account has over 20,000 (#4196). */
+export const ROWS_PER_TURN = 2000
 export const agreements = Effect.fnUntraced(function* (slug: string) {
   const body = yield* (yield* DataStore).read(path(slug))
-  const rows =
-    body === null
-      ? []
-      : yield* decode(body).pipe(
-          Effect.mapError(() =>
-            engineError('invalid_data', 'registro de sincronização inválido'),
-          ),
-        )
-  return new Map(rows.map((row) => [key(row), row]))
+  const ledger: Ledger = new Map()
+  if (body === null) return ledger
+  const invalid = () =>
+    engineError('invalid_data', 'registro de sincronização inválido')
+  const rows = yield* Effect.mapError(parse(body), invalid)
+  for (let at = 0; at < rows.length; at += ROWS_PER_TURN) {
+    yield* Effect.yieldNow
+    const part = rows.slice(at, at + ROWS_PER_TURN)
+    for (const row of yield* Effect.mapError(decode(part), invalid))
+      ledger.set(key(row), row)
+  }
+  return ledger
 })
 export const keep = Effect.fnUntraced(function* (slug: string, ledger: Ledger) {
   const store = yield* DataStore
+  yield* Effect.yieldNow
   if (ledger.size)
     yield* store.write(path(slug), JSON.stringify([...ledger.values()]) + '\n')
   else yield* store.remove(path(slug))
@@ -311,7 +320,7 @@ export function stillThere({ id, numbers }: LiveService, read: ServiceRead) {
   return (row: Agreement) => {
     const pending = row.awaiting?.[id] ?? row.sent?.[id]
     if (!pending || typeof pending !== 'object') return false
-    const last = read.changes.findLast(
+    const last = changesNear(read, pending).findLast(
       ({ change, title }) =>
         (change === row.field || change === removal[row.field]) &&
         title.number === pending.number &&
@@ -341,8 +350,10 @@ export function coverage({ id, numbers }: LiveService, read: ServiceRead) {
         isNumbered(shared, { kind: row.kind, ids: pending.ids }, title)
       )
     }
-    if (read.complete?.some(matches)) return true
-    const changes = read.changes.filter((change) => matches(change.title))
+    if (completeNear(read, pending).some(matches)) return true
+    const changes = changesNear(read, pending).filter((change) =>
+      matches(change.title),
+    )
     if (!changes.length) {
       const native = base && pending.ids[base]
       return (
