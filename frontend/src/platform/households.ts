@@ -3069,6 +3069,7 @@ function playOf(body: Record<string, unknown>) {
     Boolean(pickedQuality),
     exactQuality,
     Boolean(body.anyAudio),
+    body.marksAudio === true && body.audio,
   ])
 }
 
@@ -3132,11 +3133,11 @@ function sourceOptions(body: Record<string, unknown>) {
       : undefined,
     blocked: strings(body.blocked) ? new Set(body.blocked) : undefined,
     manual: body.manual === true,
+    othersLeft: body.othersLeft === true,
     failedFiles: strings(body.failedFiles)
       ? new Set(body.failedFiles)
       : undefined,
     resolution: body.resolution,
-    upTo: validResolution(body.upTo) ? body.upTo : undefined,
     passed: strings(body.passed) ? new Set(body.passed) : undefined,
     play: playOf(body),
     readyDebrid: asksReadyDebrid(body),
@@ -3150,6 +3151,7 @@ function sourceOptions(body: Record<string, unknown>) {
     pickedQuality: qualityPicked(body),
     exactQuality: validResolution(exactQuality) ? exactQuality : undefined,
     anyAudio: body.anyAudio === true,
+    marksAudio: body.marksAudio === true,
     browser: body.browser === true,
     remux: body.remux === true,
     motor: body.motor === true,

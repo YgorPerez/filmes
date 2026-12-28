@@ -445,10 +445,17 @@ test('another file of the quality she picked takes the place of a silent one', a
     fileId: idOf('b'),
     failures: { [idOf('a')]: 'file_stalled' },
   })
-  // After it, what is left is only lower: the last one keeps its time.
+  // After it, what is left is only lower: the last one keeps its time, and the
+  // next request goes down.
   silent.add('info b')
   const left = { ...picks4K, failedFiles: [idOf('a')] }
-  expect(await device(left)).toMatchObject({ status: 502, ms: ALL })
+  expect(await device(left)).toMatchObject({
+    status: 202,
+    ms: ALL,
+    advance: { fileId: idOf('b'), slow: true, remaining: 1 },
+  })
+  const both = { ...picks4K, failedFiles: [idOf('a'), idOf('b')] }
+  expect(await device(both)).toMatchObject({ ms: 0, url: urlOf('c') })
 })
 
 test('a slow file stays in the list, with its own reason', async () => {
@@ -651,11 +658,9 @@ test.each([
       d: held,
     })
     later.silent.add('info d')
-    expect(await later.device(body)).toMatchObject({
-      status: 409,
-      error: 'preparing',
-      ms: ALL,
-    })
+    const { ms, ...answer } = await later.device(body)
+    expect(answer).toMatchObject({ status: 409, error: 'preparing' })
+    expect(ms).toBeLessThanOrEqual(ALL)
     expect(later.box.fetched).toEqual(['b'])
   },
 )
@@ -685,22 +690,147 @@ test.each(ORDERS)(
   },
 )
 
-// As it did when the refusal was all that it was told of (451, after 22.5 s).
 test.each([
   ['an older client', {}],
-  ['the page of a TV and Cast', { browser: true }],
-  ['them after another file', { browser: true, failedFiles: ['f'.repeat(64)] }],
+  ['the page of a TV and Cast', TV],
+  ['them after another file', { ...TV, failedFiles: ['f'.repeat(64)] }],
 ])(
-  'when the time ends on a slow file %s, with no steps, hears that none opened',
+  'when the time ends on a slow file %s, with no steps, gets the one that is ready',
   async (_, body) => {
     const files = { d: held, a: bothKeys, c: lower }
     const { device } = await leftOver(useFixture(), files)
     expect(await device(body)).toMatchObject({
-      status: 404,
       ms: ALL,
-      error: 'no_source',
+      url: urlOf('c'),
       failures: { [idOf('d')]: 'file_stalled', [idOf('a')]: 'file_stalled' },
     })
+  },
+)
+
+type Copy = (typeof LAST_COPY)[number]
+/** What a client that picked 720p does with each answer, until a file or the
+ * end. `a` is its first copy, which is slow, as the ones `slow` names are. */
+async function playsPicked(
+  fixture: Fixture,
+  copy: Copy,
+  body: object,
+  left: Record<string, File>,
+  slow: readonly string[] = [],
+) {
+  made++
+  const files = { a: hd, ...left }
+  const { silent, device } =
+    copy === 'single'
+      ? await casa(fixture, files)
+      : await silentAndRefused(fixture, files, { first: copy })
+  silent.add(copy === 'refused' ? 'torbox requestdl' : 'info a')
+  for (const letter of slow) silent.add('info ' + letter)
+  let ask = { failedFiles: [] as string[], ...body }
+  let answer = await device(ask)
+  while (answer.status === 202) {
+    const { advance, failures = {} } = answer
+    const gone = [advance!.fileId, ...Object.keys(failures)]
+    ask = { ...ask, failedFiles: [...ask.failedFiles, ...gone] }
+    answer = await device(ask)
+  }
+  return answer.url ?? answer.status
+}
+
+const PICKS: [string, object][] = [
+  ['the web', { ...picks720, browser: true }],
+  ['the app', picks720],
+  ['Cast', HELD_720],
+  ['Cast in a voice she picked', { ...HELD_720, requestedAudio: 'pt' }],
+]
+/** The last copy of 720p is slow with the only key, or with one of two of which
+ * the other refuses it. */
+const LAST_COPY = ['single', 'silent', 'refused'] as const
+const hd = { ...bothKeys, quality: '720p' }
+
+test.each(
+  PICKS.flatMap(([who, body]) =>
+    [
+      { who, body, only: false },
+      {
+        who,
+        body: { ...body, audio: 'pt-BR', acceptedAudio: ['pt-BR'] },
+        only: true,
+      },
+    ].flatMap((asks) => LAST_COPY.map((copy) => ({ ...asks, copy }))),
+  ),
+)(
+  'a picked quality whose last copy is slow ($copy): $who goes down, and up only then, up to Ajustes; "Só estes" $only',
+  async ({ body, copy }) => {
+    const plays = (
+      fixture: Fixture,
+      left: Record<string, File>,
+      more: object = {},
+    ) => playsPicked(fixture, copy, { ...body, ...more }, left)
+    const slow = { ...lower, neverReady: true, held: false }
+    expect(await plays(useFixture(), { b: held, c: sd })).toBe(urlOf('c'))
+    const other = { failedFiles: [idOf('f')] }
+    expect(await plays(useFixture(), { b: held, c: sd }, other)).toBe(
+      urlOf('c'),
+    )
+    // One that is ready goes before one to download.
+    expect(await plays(useFixture(), { b: slow, c: sd })).toBe(urlOf('c'))
+    expect(await plays(useFixture(), { c: held })).toBe(urlOf('c'))
+    expect([404, 502]).toContain(
+      await plays(useFixture(), { c: held }, { maxResolution: 720 }),
+    )
+  },
+)
+
+// "Sempre priorize o áudio" (#4669): hers down and up, and then the other
+// language, though each of hers is slow and the list is longer.
+test.each(
+  PICKS.flatMap(([who, body]) =>
+    LAST_COPY.flatMap((copy) =>
+      [undefined, ['pt-BR', 'en']].map((acceptedAudio) => ({
+        who,
+        copy,
+        body: { ...body, audio: 'pt-BR', marksAudio: true, acceptedAudio },
+        only: Boolean(acceptedAudio),
+        voice: 'requestedAudio' in body,
+      })),
+    ),
+  ),
+)(
+  'a picked quality whose last copy in her language is slow ($copy): $who has another language only once hers is spent; "Só estes" $only',
+  async ({ body, copy, voice }) => {
+    const other = { ...english, held: true }
+    const en720 = { ...other, quality: '720p' }
+    const en480 = { ...other, quality: '480p' }
+    const plays = (
+      fixture: Fixture,
+      left: Record<string, File>,
+      slow?: string[],
+      more: object = {},
+    ) => playsPicked(fixture, copy, { ...body, ...more }, left, slow)
+    // With a voice she picked, nothing is left.
+    const spent = (letter: string) => (voice ? [404, 502] : [urlOf(letter)])
+    expect(await plays(useFixture(), { b: en720, c: sd })).toBe(urlOf('c'))
+    expect(await plays(useFixture(), { b: en720, c: en480, d: held })).toBe(
+      urlOf('d'),
+    )
+    expect(spent('b')).toContain(
+      await plays(useFixture(), { b: en720, d: held }, [], {
+        maxResolution: 720,
+      }),
+    )
+    expect(spent('c')).toContain(
+      await plays(useFixture(), { c: en480, d: other }),
+    )
+    // With two keys the slow one would rest after three silent files, and the
+    // other has none of these.
+    const single = copy === 'single'
+    expect(single ? spent('b') : [urlOf('c')]).toContain(
+      await plays(
+        useFixture(),
+        { b: en720, c: sd, d: held },
+        single ? ['c', 'd'] : [],
+      ),
+    )
   },
 )
 

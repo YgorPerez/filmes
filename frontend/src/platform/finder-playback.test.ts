@@ -2433,19 +2433,20 @@ test('with "Só estes" only a file in one of her languages starts, in their orde
   const last = { preferredFile: next.fileId, pickedFile: true }
   expect(await ask(['it', 'en'], last)).toMatchObject({ hash: 'e' })
   expect(await ask(['it'], last)).toMatchObject({ hash: 'c' })
-  // A quality she picked goes before the order of her languages (#3652).
+  // The order of her languages goes before a quality she picked (#4669).
   const quality = { exactQuality: 1080, anyAudio: true }
-  expect(await ask(['it', 'en'], quality)).toMatchObject({ hash: 'e' })
+  expect(await ask(['it', 'en'], quality)).toMatchObject({ hash: 'c' })
   // Her own pick of a source or of a language is not limited.
-  expect(await ask(['ko'], { requestedAudio: 'ru' })).toMatchObject({
-    hash: 'a',
-  })
+  for (const more of [{}, { ...quality, marksAudio: true }])
+    expect(await ask(['ko'], { requestedAudio: 'ru', ...more })).toMatchObject({
+      hash: 'a',
+    })
   expect(await ask(['ko'], { avoidAudio: 'ko' })).toMatchObject({
     status: 200,
   })
 })
 
-test('with "Só estes" a quality above her pick waits for the lower ones in every language she accepts (#4669)', async () => {
+test('with "Só estes" a quality she picked is looked for in all of her first language before the next one (#4669)', async () => {
   const { post } = personalPlayback(useFixture())
   const file = (hash: string, says: string, height: string) => ({
     name: 'Torrentio ' + height,
@@ -2481,14 +2482,15 @@ test('with "Só estes" a quality above her pick waits for the lower ones in ever
     if (said.fileId && more === pick) failedFiles.push(said.fileId)
     return said.torrent?.infoHash[0] ?? answer.status
   }
-  // One kept from another play goes through her first language.
+  // So does one kept from another play.
   expect(await ask({ exactQuality: 720, maxResolution: 1080 })).toBe('a')
-  expect(await ask()).toBe('b')
   expect(await ask()).toBe('a')
-  // The 1080p in her other language, before the 4K in her first.
-  expect(await ask()).toBe('c')
-  expect(await ask({ ...pick, maxResolution: 1080 })).toBe(404)
+  // The 4K may be above Ajustes, and English may be left out.
+  expect(await ask({ ...pick, maxResolution: 1080 })).toBe('b')
   expect(await ask()).toBe('d')
+  expect(await ask({ ...pick, acceptedAudio: ['it'] })).toBe(404)
+  expect(await ask()).toBe('b')
+  expect(await ask()).toBe('c')
   expect(await ask()).toBe(404)
 })
 
