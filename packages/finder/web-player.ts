@@ -3725,11 +3725,11 @@ function useSource(
       if (files.length < least || !source || source.local || source.supplied)
         return
       const wanted = requestedAudio ?? props.profile.preferredAudioLanguage
-      const speaks = (d: SourceDetail) => speaks(d.audio, wanted)
       try {
         const { value } = await raceSources({
           candidates: files,
-          sameLanguage: (a, b) => speaks(a) === speaks(b),
+          sameLanguage: (a, b) =>
+            speaks(a.audio, wanted) === speaks(b.audio, wanted),
           signal: work.signal,
           waiting: () => setRecovering(READY_WAIT),
           prepare: async (d, signal) => {
@@ -6074,10 +6074,14 @@ export function usePlayer(
   const silenced = useRef<Source>(undefined)
   const jumped = useRef(0)
   function track(video: HTMLVideoElement) {
-    if (!isOpen(video) || video.seeking) return
-    rememberPosition(video)
-    if (watched(video)) save(video)
-    if (!props.episode) progress(video)
+    if (current.current !== video || video.seeking) return
+    // The active element can report track problems before its resume
+    // position is confirmed. Only confirmed playback counts as progress.
+    if (isOpen(video)) {
+      rememberPosition(video)
+      if (watched(video)) save(video)
+      if (!props.episode) progress(video)
+    }
     const playing = controls.source
     if (!playing) return
     if (
