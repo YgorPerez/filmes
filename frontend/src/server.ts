@@ -21,6 +21,7 @@ import {
 } from '#/platform/operations'
 import { appUnseenSends } from '#/platform/film-page'
 import {
+  requestMs,
   requestTimings,
   withProfileRefusal,
   withRequestScope,
@@ -158,7 +159,11 @@ export default createServerEntry({
       return withRequestScope(
         async () =>
           withProfileRefusal(
-            withServerTiming(await answer(request, ...rest), requestTimings()),
+            withServerTiming(
+              await answer(request, ...rest),
+              requestTimings(),
+              requestMs(),
+            ),
           ),
         `${request.method} ${loggedPath(request.url)}`,
         request.signal,

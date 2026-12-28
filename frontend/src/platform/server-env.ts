@@ -86,6 +86,8 @@ type Scope = {
   /** Why the profile in use did not let the request through. */
   refused?: string
   readonly timings: EngineTiming[]
+  /** When the request came, by `performance.now`. */
+  readonly since: number
   /** `GET /sessoes/nova`: the method and the path, never the query. */
   readonly label: string
   /** What `requestMemo` worked out, by key. */
@@ -104,7 +106,16 @@ export const withRequestScope = <A>(
 ): A =>
   withFailureScope(
     () =>
-      scope.run({ account: null, timings: [], label, memo: new Map() }, run),
+      scope.run(
+        {
+          account: null,
+          timings: [],
+          since: performance.now(),
+          label,
+          memo: new Map(),
+        },
+        run,
+      ),
     { signal, reports: label.endsWith(' /api/falhas') },
   )
 
@@ -180,6 +191,13 @@ function recordEngineTiming(timing: EngineTiming): void {
 /** The engine calls of the request so far, in the order they ended. */
 export const requestTimings = (): readonly EngineTiming[] =>
   scope.getStore()?.timings ?? []
+
+/** How long the server has had the request, in milliseconds; undefined outside
+ * one. The clients tell it from the network's time (#4867). */
+export const requestMs = (): number | undefined => {
+  const since = scope.getStore()?.since
+  return since === undefined ? undefined : performance.now() - since
+}
 
 /** The request's label (`GET /sessoes/nova`), empty outside a scope. */
 const requestLabel = (): string => scope.getStore()?.label ?? ''
@@ -367,21 +385,25 @@ export function timedEngine(
 /** `Server-Timing` for the request's engine calls: one entry per call and
  * per part a call named, in the order they ended
  * (`e1;desc="options";dur=12.3`), and the calls' sum as `engine`, without
- * the parts, which are inside their calls. Undefined when the request ran
- * none. */
+ * the parts, which are inside their calls. `ms`, the whole request's time on
+ * the server, is `server`. Undefined with none of them. */
 export function serverTimingHeader(
   timings: readonly EngineTiming[],
+  ms?: number,
 ): string | undefined {
   // A failed request says its number (#2929): the page reads it there
   // (`useFailedRequests`), whatever the answer says.
   const failure = failedRequestId()
-  const failed = failure ? [`failure;desc="${failure}"`] : []
-  if (timings.length === 0) return failed[0]
   const dur = (ms: number) => Math.round(ms * 10) / 10
+  const whole = [
+    ...(failure ? [`failure;desc="${failure}"`] : []),
+    ...(ms === undefined ? [] : [`server;dur=${dur(ms)}`]),
+  ]
+  if (timings.length === 0) return whole.join(', ') || undefined
   const calls = timings.filter((t) => t.part !== true)
   const total = calls.reduce((sum, t) => sum + t.ms, 0)
   return [
-    ...failed,
+    ...whole,
     `engine;desc="${calls.length} engine calls";dur=${dur(total)}`,
     ...timings
       .slice(0, MAX_ENTRIES)
@@ -394,8 +416,23 @@ export function serverTimingHeader(
 export function withServerTiming(
   response: Response,
   timings: readonly EngineTiming[],
+  ms?: number,
 ): Response {
-  return withHeader(response, 'Server-Timing', serverTimingHeader(timings))
+  return withHeader(response, 'Server-Timing', serverTimingHeader(timings, ms))
+}
+
+/** The JSON object of `response` with the time the server took, for an app
+ * that asked for it; any other answer goes as it is. */
+export async function withServerMs(response: Response): Promise<Response> {
+  const ms = requestMs()
+  if (ms === undefined || !response.ok || response.status === 204)
+    return response
+  const text = await response.text()
+  const rest = /^\{(?!\})/.test(text) ? `,${text.slice(1)}` : text.slice(1)
+  return new Response(
+    text.startsWith('{') ? `{"serverMs":${Math.round(ms)}${rest}` : text,
+    response,
+  )
 }
 
 /** `response`, saying what the profile in use refused (`noteRefusal`). That is
