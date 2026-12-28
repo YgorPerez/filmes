@@ -25,6 +25,38 @@ async function keyframe(file: string, at: number) {
   }
 }
 
+function observeEncoding(packet: number[]) {
+  AudioEncoder.prototype.encode = new Proxy(
+    Reflect.get(AudioEncoder.prototype, 'encode'),
+    {
+      apply(target, receiver, args) {
+        document.documentElement.dataset.encodedAudio = 'yes'
+        return Reflect.apply(target, receiver, args)
+      },
+    },
+  )
+  SourceBuffer.prototype.appendBuffer = new Proxy(
+    Reflect.get(SourceBuffer.prototype, 'appendBuffer'),
+    {
+      apply(target, receiver, args: Parameters<SourceBuffer['appendBuffer']>) {
+        const [data] = args
+        const bytes = ArrayBuffer.isView(data)
+          ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
+          : new Uint8Array(data)
+        if (
+          bytes.some(
+            (byte, offset) =>
+              byte === packet[0] &&
+              packet.every((value, i) => value === bytes[offset + i]),
+          )
+        )
+          document.documentElement.dataset.originalFrame = 'yes'
+        return Reflect.apply(target, receiver, args)
+      },
+    },
+  )
+}
+
 for (const file of ['audio-tracks.mkv', 'dolby-tracks.mkv'])
   test(`a readable ${file} keeps the picture and plays German through a seek before any converted piece`, async ({
     page,
@@ -34,44 +66,7 @@ for (const file of ['audio-tracks.mkv', 'dolby-tracks.mkv'])
     page.on('request', (request) => {
       if (/\/converted\/|\/api\/video\//.test(request.url())) pieces++
     })
-    await page.addInitScript(
-      (packet) => {
-        AudioEncoder.prototype.encode = new Proxy(
-          Reflect.get(AudioEncoder.prototype, 'encode'),
-          {
-            apply(target, receiver, args) {
-              document.documentElement.dataset.encodedAudio = 'yes'
-              return Reflect.apply(target, receiver, args)
-            },
-          },
-        )
-        SourceBuffer.prototype.appendBuffer = new Proxy(
-          Reflect.get(SourceBuffer.prototype, 'appendBuffer'),
-          {
-            apply(
-              target,
-              receiver,
-              args: Parameters<SourceBuffer['appendBuffer']>,
-            ) {
-              const [data] = args
-              const bytes = ArrayBuffer.isView(data)
-                ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
-                : new Uint8Array(data)
-              if (
-                bytes.some(
-                  (byte, offset) =>
-                    byte === packet[0] &&
-                    packet.every((value, i) => value === bytes[offset + i]),
-                )
-              )
-                document.documentElement.dataset.originalFrame = 'yes'
-              return Reflect.apply(target, receiver, args)
-            },
-          },
-        )
-      },
-      await keyframe(file, 12),
-    )
+    await page.addInitScript(observeEncoding, await keyframe(file, 12))
     const video = await playFile(page, file, {
       language: 'de',
       position: 12_000,

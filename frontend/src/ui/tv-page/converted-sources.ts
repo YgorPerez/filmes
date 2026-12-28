@@ -73,6 +73,27 @@ function available(
   return false
 }
 
+// A piece can be refused after metadata succeeds. Consult the original
+// reader even if another link for this file has no download of its own.
+function fileRestrictions(attempt: ReturnType<typeof conversionAttempt>) {
+  const readers = new Map<string, () => boolean>()
+  const denied = (fileId?: string) => !!fileId && !!readers.get(fileId)?.()
+  return {
+    remember: (
+      fileId: string | undefined,
+      failures: ConversionFailures,
+      download: string,
+    ) => {
+      if (fileId)
+        readers.set(fileId, () => Boolean(failures.restricted(download)))
+    },
+    denied,
+    restricted: ({ detail, converts: { download, debridRef } }: Found) =>
+      denied(detail.fileId) ||
+      Boolean(download && attempt(debridRef).restricted(download)),
+  }
+}
+
 /** Asks for the converted version of a file, `MOST` times at most. */
 function converter(
   ask: Asking,
@@ -81,19 +102,14 @@ function converter(
   trouble: Troubles,
 ) {
   const attempt = conversionAttempt()
-  // A piece can be refused after metadata succeeds. Consult the original
-  // reader even if another link for this file has no download of its own.
-  const readers = new Map<string, () => boolean>()
-  const denied = (fileId?: string) => !!fileId && !!readers.get(fileId)?.()
+  const { remember, denied, restricted } = fileRestrictions(attempt)
   let asked = 0
   /** Whether it was given a file and brought no film of it. */
   let doubted = false
   const wanted = acceptedAudio ?? [body.audio, fallback]
   return {
     denied,
-    restricted: ({ detail, converts: { download, debridRef } }: Found) =>
-      denied(detail.fileId) ||
-      Boolean(download && attempt(debridRef).restricted(download)),
+    restricted,
     asked: () => asked,
     isOut: () => asked >= MOST,
     async of(
@@ -104,10 +120,7 @@ function converter(
       const { download, debridRef, resolution, original } = file.converts
       const failures = attempt(debridRef)
       if (!download || !failures.mayAsk(download)) return
-      if (file.detail.fileId)
-        readers.set(file.detail.fileId, () =>
-          Boolean(failures.restricted(download)),
-        )
+      remember(file.detail.fileId, failures, download)
       asked += 1
       const answer = await ask(
         'conversao',
