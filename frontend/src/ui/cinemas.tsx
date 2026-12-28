@@ -317,6 +317,16 @@ function TimeChoices({
   )
 }
 
+function StillLoading({ schedules }: { schedules: CinemaSchedule[] }) {
+  return schedules
+    .filter((schedule) => schedule.loading)
+    .map(({ cinema }) => (
+      <p key={cinema.id} role="status">
+        {cinema.name} · Carregando horários…
+      </p>
+    ))
+}
+
 function Coverage({
   schedules,
   days,
@@ -343,14 +353,7 @@ function Coverage({
             : 'Programação parcial'}
         </p>
       )}
-      {schedules.map(
-        ({ cinema, loading }) =>
-          loading && (
-            <p key={cinema.id} role="status">
-              {cinema.name} · Carregando horários…
-            </p>
-          ),
-      )}
+      <StillLoading schedules={schedules} />
       {missing.map(({ cinema, failedDays, unavailable }) => (
         <p key={cinema.id}>
           {cinema.name} ·{' '}
