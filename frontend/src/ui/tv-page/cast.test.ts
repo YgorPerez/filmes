@@ -405,11 +405,12 @@ async function proving(status: (fileId: string) => number | undefined) {
   })
   /** Each quality of the last report, with what the play knows of it. */
   const proofs = () => {
-    const { qualities, qualityProofs } = last('state') as {
-      qualities: number[]
-      qualityProofs?: string[]
-    }
-    return qualities.map((height, index) => [height, qualityProofs?.[index]])
+    const { qualities, qualityProofs } = last('state')!
+    const known = qualityProofs as string[] | undefined
+    return (qualities as number[]).map((height, index) => [
+      height,
+      known?.[index],
+    ])
   }
   const says = async (type: string, value?: number) => {
     // The report after the last command.

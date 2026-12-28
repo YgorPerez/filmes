@@ -25,7 +25,7 @@ export function qualityProof<T>(
   return copies.length > 0 && copies.every(prepares) ? 'preparing' : 'announced'
 }
 
-type Copy = Pick<Partial<SourceDetail>, 'fileId'>
+type Copy = Pick<Partial<SourceDetail>, 'fileId' | 'next'>
 
 /** What ends a file for this play. A provider or a connection that failed says
  * nothing of the file, and one without her voice still opens. */
