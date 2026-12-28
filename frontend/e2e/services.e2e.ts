@@ -70,10 +70,12 @@ test('she connects Trakt, answers a deletion that stopped, and undoes what went'
   const trakt = page.getByRole('region', { name: 'Trakt' })
   await expect(trakt.getByText('O Finder envia ao seu Trakt')).toBeVisible()
   await expect(trakt.getByText('O Finder guarda no servidor')).toBeVisible()
-  // Without Simkl's keys only MyAnimeList's file is beside it.
+  // Without Simkl's keys, MyAnimeList's file and Kitsu, which has none, are
+  // beside it.
   await expect(page.getByRole('heading', { level: 2 })).toHaveText([
     'Trakt',
     'MyAnimeList',
+    'Kitsu',
   ])
   await reactHydrated(trakt.getByRole('checkbox'))
   await snap(page, info, 'servicos-antes')
