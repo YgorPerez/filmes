@@ -378,7 +378,8 @@ class PickOverTheFilmTest {
             PlaybackException.ERROR_CODE_DECODING_FAILED to false,
             null to true,
         )) {
-            val viewing = watching()
+            val viewing = watching(tv = code == null)
+            val before = viewing.player()
             viewing.quality("4K")
             starved {
                 viewing.finds(best)
@@ -391,6 +392,10 @@ class PickOverTheFilmTest {
             // It does not go back to it by itself.
             assertTrue("$code", best.id in viewing.leftOut)
             viewing.finds(playing)
+            assertSame("$code: the film goes on", before, viewing.player())
+            // In the 30 seconds the controls had hidden.
+            if (code == null) viewing.press(android.view.KeyEvent.KEYCODE_DPAD_UP)
+            assertTrue("$code: the controls", viewing.buttons().any { it.isShown && it.contentDescription?.startsWith("Qualidade: ") == true })
             assertEquals("$code", stays, "4K" in viewing.known())
             screens.close(viewing)
         }
