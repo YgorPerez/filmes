@@ -444,6 +444,35 @@ test('an episode that ends is completed and the next one comes, counted down', a
   expect(last('state')).toMatchObject({ episodeId: 'tt22', episode: 2 })
 })
 
+test('the count stops when the site by then says that the next episode is still to air', async () => {
+  const waiting = (stillToAir?: string) =>
+    playing(
+      {
+        site: {
+          resolver: (body) =>
+            body.navigationOnly ? ok({ stillToAir }) : series.resolver(body),
+        },
+      },
+      episode,
+    )
+  const held = await waiting(second.episode)
+  held.player.heard('ended')
+  await vi.advanceTimersByTimeAsync(20_000)
+  expect(held.on.shown().view).toEqual(
+    expect.objectContaining({ at: 'next', episode: second }),
+  )
+  expect(held.on.shown().view).not.toHaveProperty('seconds')
+  expect(held.video.url).toBe('episode-1')
+  held.on.key('ok')
+  await held.settle()
+  expect(held.video.url).toBe('episode-2')
+
+  const unknown = await waiting()
+  unknown.player.heard('ended')
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(unknown.video.url).toBe('episode-2')
+})
+
 test('the count is stopped from the phone, and a profile without it waits for OK', async () => {
   const counted = await playing({ site: series }, episode)
   counted.player.heard('ended')

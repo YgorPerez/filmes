@@ -1,13 +1,9 @@
+import type { EpisodeDetails } from '../sources/tmdb-season.ts'
 import { Effect } from 'effect'
 import type { EngineError } from '../runtime/EngineError.ts'
 import type { Run } from '../runtime/Run.ts'
 import { ON_DEMAND_CONCURRENCY } from '../sources/concurrency.ts'
-import {
-  type EpisodeDetails,
-  type ListedEpisode,
-  type SeasonSizes,
-  Tmdb,
-} from '../sources/Tmdb.ts'
+import { type SeasonSizes, Tmdb } from '../sources/Tmdb.ts'
 import { num, numOrNull, text } from '../sqlite/row.ts'
 import { Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
 import { searchKey } from './search-key.ts'
@@ -29,11 +25,11 @@ interface Episode {
 }
 
 interface Candidate {
-  readonly pt: ListedEpisode | undefined
-  readonly en: ListedEpisode | undefined
+  readonly pt: EpisodeDetails | undefined
+  readonly en: EpisodeDetails | undefined
 }
 
-type Listed = ReadonlyMap<number, ListedEpisode>
+type Listed = ReadonlyMap<number, EpisodeDetails>
 
 type Language = 'pt-BR' | 'en-US'
 
@@ -87,23 +83,13 @@ const placeIn = (sizes: SeasonSizes, place: number) => {
   return undefined
 }
 
-const details = ({
-  title,
-  synopsis,
-  still,
-}: ListedEpisode): EpisodeDetails => ({
-  ...(title && { title }),
-  ...(synopsis && { synopsis }),
-  ...(still && { still }),
-})
-
 const sameName = ({ name }: Episode, { pt, en }: Candidate) =>
   name !== '' &&
   [pt, en].some(
     (listed) => listed?.title !== undefined && searchKey(listed.title) === name,
   )
 
-const sameYear = ({ year }: Episode, listed: ListedEpisode) =>
+const sameYear = ({ year }: Episode, listed: EpisodeDetails) =>
   year === null || listed.year === undefined || year === listed.year
 
 /** Whether TMDB's season of this number may be the same one: as many episodes, each of the same year. */
@@ -202,7 +188,11 @@ const speakForIt = (
 }
 
 /** The seasons of TMDB, in both languages: the Catálogo's names are the IMDb's, most of them English. */
-const listSeasons = (show: string, seasons: ReadonlyArray<number>) =>
+const listSeasons = (
+  show: string,
+  seasons: ReadonlyArray<number>,
+  sizes: SeasonSizes,
+) =>
   Effect.gen(function* () {
     const tmdb = yield* Tmdb
     const lists = yield* Effect.forEach(
@@ -210,7 +200,8 @@ const listSeasons = (show: string, seasons: ReadonlyArray<number>) =>
         { season, language: 'pt-BR' as const },
         { season, language: 'en-US' as const },
       ]),
-      ({ season, language }) => tmdb.season(show, season, language),
+      ({ season, language }) =>
+        tmdb.season(show, season, language, sizes.get(season)),
       { concurrency: ON_DEMAND_CONCURRENCY },
     )
     return new Map(
@@ -240,7 +231,7 @@ const placed = (
     const wanted = episodes.flatMap(({ number }, n) =>
       numbers.has(number) ? [places[n]!.season] : [],
     )
-    const lists = yield* listSeasons(show, [...new Set(wanted)])
+    const lists = yield* listSeasons(show, [...new Set(wanted)], sizes)
     const candidates = episodes.map(({ number }, n): Candidate => {
       const { season: listed, index } = places[n]!
       const list = lists.get(listed)
@@ -303,7 +294,7 @@ export const seasonByPlace = (
     const tmdb = yield* Tmdb
     const run = yield* wholeRun(show)
     const own = sizesOf(run)
-    const asIs = tmdb.season(show, season, language)
+    const asIs = tmdb.season(show, season, language, own.get(season))
     const cached = yield* tmdb.cachedSeasonSizes(show)
     if (cached === undefined) {
       const list = yield* asIs
@@ -313,9 +304,4 @@ export const seasonByPlace = (
     return sizes !== undefined && sameSplit(own, sizes)
       ? yield* asIs
       : yield* placed(show, run, sizes ?? new Map(), season, numbers, language)
-  }).pipe(
-    Effect.map(
-      (list) =>
-        new Map([...list].map(([number, listed]) => [number, details(listed)])),
-    ),
-  )
+  })
