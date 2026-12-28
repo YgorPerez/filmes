@@ -22,7 +22,8 @@
 // of them, and `/casos/anda` ends both.
 //
 // `/casos/calar` has every 720p answer and send no byte of its film, for a file
-// with no picture (#4808), until `/casos/voltar`.
+// with no picture (#4808), until `/casos/voltar`. `/casos/cortar` drops the 1080p
+// alone: a film that loses its link while another quality gets ready beside it.
 import { createHash, randomInt, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
@@ -130,8 +131,8 @@ const CASES: Record<string, Case> = {
   },
   tt9000105: {
     title: 'Sal e Ferrugem',
-    says: '1080p comes little by little, for a connection lost while it plays',
-    files: good,
+    says: '1080p comes little by little, for a connection lost while it plays; 720p plays, and 480p has to be downloaded',
+    files: [...good, { height: 480, download: true }],
     paced: true,
   },
 }
@@ -194,7 +195,7 @@ const MOST_KEPT = 200
 const requests: object[] = []
 
 function answerOf(pathname: string) {
-  if (offline) return 'refused'
+  if (offline || (cut && pathname === CLIPS[1080])) return 'refused'
   return silent && pathname === CLIPS[720] ? 'silent' : 'sent'
 }
 
@@ -218,6 +219,8 @@ function record(pathname: string, answer: string, range = '') {
 
 let prepared = false
 let offline = false
+/** Only the 1080p is. */
+let cut = false
 /** The 720p sends nothing of its film. */
 let silent = false
 /** Every link takes as long as a slow one: there is time to pick a quality while
@@ -417,7 +420,7 @@ async function prepareCasa() {
   }
 }
 
-const playing = new Set<ServerResponse>()
+const playing = new Map<ServerResponse, string>()
 
 /** The first and last byte `range` asks for, of `length`. */
 function asked(length: number, range = '') {
@@ -482,13 +485,19 @@ const ACTIONS: Record<string, () => void> = {
   '/casos': () => {},
   '/casos/cair': () => {
     offline = true
-    for (const response of playing) response.destroy()
+    for (const response of playing.keys()) response.destroy()
+  },
+  '/casos/cortar': () => {
+    cut = true
+    for (const [response, pathname] of playing)
+      if (pathname === CLIPS[1080]) response.destroy()
   },
   '/casos/calar': () => {
     silent = true
   },
   '/casos/voltar': () => {
     offline = false
+    cut = false
     silent = false
   },
   '/casos/preparado': () => {
@@ -532,6 +541,7 @@ function told(act: () => void, response: ServerResponse) {
   }))
   tell(response, {
     offline,
+    cut,
     silent,
     prepared,
     slowly,
@@ -550,7 +560,7 @@ function sendClip(
   const answer = answerOf(pathname)
   record(pathname, answer, range)
   if (answer === 'refused') return response.destroy()
-  playing.add(response)
+  playing.set(response, pathname)
   response.once('close', () => playing.delete(response))
   const { bytes } = SERVED[pathname]!
   if (answer === 'silent') {
