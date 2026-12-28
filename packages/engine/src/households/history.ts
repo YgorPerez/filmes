@@ -153,10 +153,11 @@ import {
   requirePlayback,
 } from './playback-gate.ts'
 import {
-  namesOf,
-  shownNames,
-  secondOf,
+  misnamedByLogo,
   type Named,
+  namesOf,
+  secondOf,
+  shownNames,
   titlesSql,
 } from '../catalog/title.ts'
 import type { ClassIndRating } from '../catalog/credits.ts'
@@ -905,14 +906,16 @@ const homeOpenings = (person: string) =>
 /** Each card with the TMDB still and the logo (#3959) the Catálogo keeps, or
  * the ones a series' page brought (#3178). */
 const artwork = Effect.fnUntraced(function* (ids: readonly string[]) {
-  const images = yield* (yield* Sqlite).read((db) => storedExtras(db, ids))
+  const [images, misnamed] = yield* (yield* Sqlite).read((db) =>
+    Effect.all([storedExtras(db, ids), misnamedByLogo(db, ids)]),
+  )
   const shows = yield* cachedArt(ids.filter((id) => !images.has(id)))
   return <T extends { id: string }>(item: T) => {
     const { backdrop, logo } = images.get(item.id) ?? shows.get(item.id) ?? {}
     return {
       ...item,
       ...(backdrop && { backdrop }),
-      ...(logo && { logo }),
+      ...(logo && !misnamed.has(item.id) && { logo }),
     }
   }
 })

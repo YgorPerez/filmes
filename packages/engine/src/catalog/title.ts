@@ -9,10 +9,12 @@ import {
 import { searchKey } from './search-key.ts'
 import { isAnimeSql } from './title-kind.ts'
 import {
+  DEFAULT_TITLE_NAMES,
   type KnownNames,
   mainNameSql,
   originalBeside,
   pairOf,
+  readsBrazilian,
   secondBeside,
   secondNameSql,
   type TitleNames,
@@ -249,6 +251,29 @@ export const namesOf = (
             ]),
           ),
       )
+
+/** Of `ids`, the titles whose logo would say another name than the main one the
+ * reader chose: TMDB's logos are in Portuguese, or in English without one
+ * (#3959), and the typed title says her name (#4183). */
+export const misnamedByLogo = (
+  db: Connection,
+  ids: readonly string[],
+): Effect.Effect<ReadonlySet<string>, SqliteError> =>
+  Effect.gen(function* () {
+    const names = yield* db.titleNames
+    if (names.main === DEFAULT_TITLE_NAMES.main || ids.length === 0)
+      return new Set()
+    const rows = yield* db.all(
+      `SELECT f.id, ${titleColumnsSql('f')} FROM filmes f
+        WHERE f.id IN (SELECT value FROM json_each(?))`,
+      JSON.stringify(ids),
+    )
+    return new Set(
+      rows.flatMap((row) =>
+        readsBrazilian(namesOfRow(row), names) ? [] : [text(row, 'id')],
+      ),
+    )
+  })
 
 /** An answer's film with a title someone wrote down before: in a Sessão's file,
  * in an import. */

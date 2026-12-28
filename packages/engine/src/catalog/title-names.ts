@@ -158,6 +158,10 @@ const nameOf = (
   return own ?? known.originalTitle
 }
 
+/** Whether the main name is the Brazilian one, which the title's logo says. */
+export const readsBrazilian = (known: KnownNames, names: TitleNames): boolean =>
+  known.brTitle !== null && same(nameOf(known, names.main, null), known.brTitle)
+
 /** The main and the second name of a title for who chose `names`; the second
  * may be the main one, or null when she wants none. */
 export const pairOf = (
