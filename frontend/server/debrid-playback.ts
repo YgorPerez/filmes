@@ -42,6 +42,7 @@ import {
 } from './debrid-client'
 import { clientsOf, type DebridAccesses } from './debrid-clients'
 import {
+  isUnlisted,
   addAndOpen,
   heldForPlay,
   inspectHeld,
@@ -72,7 +73,7 @@ import {
 import { heardFirst } from './self-sufficient'
 import { sourceNumbers } from './source-numbers'
 import { keyWorks } from './key-rests'
-import { isUnlisted, listTime, type ListTime } from './list-time'
+import { listTime, type ListTime } from './list-time'
 import { isStalled, stalledWith, unlessStalled } from './stalled-file'
 // Older clients cannot consume a continuation and expect a bounded batch.
 const LEGACY_BATCH = 2

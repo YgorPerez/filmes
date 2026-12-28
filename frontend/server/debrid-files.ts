@@ -1,7 +1,7 @@
 // How a play and a Conferência do arquivo use a debrid account, whatever the
 // service: what is asked once, what is remembered, and which entries of a
 // check a play takes for the Casa (#3316).
-import { isUnlisted, listTime, unlisted, type ListTime } from './list-time'
+import { listTime, type ListTime } from './list-time'
 import {
   deleteEntry,
   isCheckEntry,
@@ -261,6 +261,14 @@ async function addBeside(
   const id = await addOnce(client, source, signal, fetches)
   return { id, ours: !before.ids.has(id) }
 }
+
+const UNLISTED = 'torrents/not whole'
+/** The file was not added for want of the list: nothing refused it, and it has no
+ * other turn in this play. */
+const unlisted = () =>
+  new DebridFailure('file_stalled', { diagnostic: UNLISTED })
+export const isUnlisted = (error: unknown) =>
+  error instanceof DebridFailure && error.diagnostic === UNLISTED
 
 /** The list before an add. One that fails is as one that says nothing, and what is
  * asked next tells an outage; but a key that the service refuses opens no other file

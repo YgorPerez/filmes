@@ -1834,6 +1834,113 @@ test.each(HOW)(
   },
 )
 
+test.each([
+  ['English ready', english],
+  ['another of hers ready', lower],
+])(
+  'a list that comes whole just as the time ends has one outcome alone: %s',
+  async (_, b) => {
+    for (const [pages, page] of [
+      [1, LIST],
+      [4, LIST / 4],
+    ] as const) {
+      made++
+      const files = { a: {}, b }
+      const { added, left, device } = await unlisted(
+        useFixture(),
+        files,
+        ({ rd, slow }) => {
+          if (pages > 1) rd.hooks.set('torrents', () => void (rd.others = 5000))
+          slow.set('torrents', page)
+        },
+      )
+      const answer = await device(byItself)
+      expect(answer).toMatchObject({ ms: LIST, status: 200 })
+      const plays = answer.url === urlOf('a')
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(added()).toEqual(plays ? ['add a'] : [])
+      expect(left()).toHaveLength(plays ? 1 : 0)
+    }
+  },
+)
+
+test('an add that began in time is a slow file as any other, and nothing is added after it', async () => {
+  for (const [b, answer] of [
+    // It does not take the place of a slow file of hers (#4673).
+    [english, { status: 502, ms: ALL }],
+    [lower, { status: 200, ms: LIST, url: urlOf('b') }],
+  ] as const) {
+    made++
+    const files = { a: {}, b }
+    const { added, left, device } = await unlisted(
+      useFixture(),
+      files,
+      ({ slow, silent }) => {
+        slow.set('torrents', 7000)
+        silent.add('add a')
+      },
+    )
+    expect(await device(byItself)).toMatchObject(answer)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(added()).toEqual(['add a'])
+    expect(left()).toEqual([])
+  }
+})
+
+test.each(HOW)(
+  'one play waits 7.5 s in all for an account that says nothing, however many files and heights need its list: %s',
+  async (_, body) => {
+    const quality = '720p'
+    const files = {
+      a: { quality },
+      c: { quality },
+      d: { quality: '480p' },
+      e: { quality: '360p' },
+      b: { ...english, quality },
+    }
+    const { left, lists, device } = await unlisted(
+      useFixture(),
+      files,
+      silently,
+    )
+    const picked = {
+      ...byItself,
+      ...body,
+      ...HELD_720,
+      browser: undefined,
+      step: 'step' in body || undefined,
+      marksAudio: true,
+    }
+    let failedFiles: string[] = []
+    let waited = 0
+    let url: string | undefined
+    for (let n = 0; n < 8 && !url; n++) {
+      const answer = await device({ ...picked, failedFiles })
+      waited += answer.ms
+      url = answer.url
+      failedFiles = leavesOut(failedFiles, answer)
+    }
+    expect({ waited, url }).toEqual({ waited: LIST, url: urlOf('b') })
+    expect(lists()).toBe(1)
+    expect(left()).toEqual([])
+  },
+)
+
+test('what one play passed over is not left out of another one: another person, another title or no name', async () => {
+  const files = { a: {}, b: english }
+  const { silent, device } = await unlisted(useFixture(), files, silently)
+  expect(await device(byItself)).toMatchObject({ url: urlOf('b') })
+  silent.clear()
+  expect(await device(byItself)).toMatchObject({ url: urlOf('b') })
+  const { play: _, ...unnamed } = byItself
+  for (const other of [
+    { ...byItself, attendees: ['iara'] },
+    { ...byItself, film: 'tt9000101' },
+    unnamed,
+  ])
+    expect(await device(other)).toMatchObject({ ms: 0, url: urlOf('a') })
+})
+
 type Lists = () => Response | Promise<Response>
 const FAILED: [string, Lists][] = [
   ['fails', () => rejected(503, 25)],

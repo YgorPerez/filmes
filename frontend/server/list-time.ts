@@ -1,5 +1,3 @@
-import { DebridFailure } from './debrid-client'
-
 // The time that a play nobody pressed has for the whole list of an account, before it
 // adds a file (#4669). Decision of the Owner, 2026-12-28: "Após 7,5 segundos, pular o
 // arquivo só nessa reprodução e tentar outros no idioma preferido antes de outro
@@ -8,8 +6,13 @@ import { DebridFailure } from './debrid-client'
 /** For every page and every reading of it, and for all the files of one request. */
 const LIST_MS = 7500
 
-/** What is left of it for each account, by what one request read so far. */
-export function listTime() {
+/** How long an account that said nothing in all that time is not waited for again by
+ * the same play: a search in steps takes one request for each file or height. */
+const SILENT_MS = 60_000
+
+/** What is left of it for each account, by what one request read so far. `silent`: the
+ * accounts that said nothing to the requests of the play before it, and until when. */
+export function listTime(silent = new Map<string, number>()) {
   const left = new Map<string, number>()
   const ends = new Map<string, Set<() => void>>()
   return {
@@ -21,11 +24,12 @@ export function listTime() {
       work: (until: AbortSignal) => Promise<A>,
     ) {
       const ms = left.get(account) ?? LIST_MS
-      if (ms <= 0) return undefined
+      if (ms <= 0 || (silent.get(account) ?? 0) > Date.now()) return undefined
       const stop = new AbortController()
       const over = Promise.withResolvers<undefined>()
       const end = () => {
         left.set(account, 0)
+        silent.set(account, Date.now() + SILENT_MS)
         stop.abort()
         over.resolve(undefined)
       }
@@ -55,27 +59,34 @@ export function listTime() {
 }
 export type ListTime = ReturnType<typeof listTime>
 
-const UNLISTED = 'torrents/not whole'
-/** The file was not added for want of the list: nothing refused it, and it has no
- * other turn in this play. */
-export const unlisted = () =>
-  new DebridFailure('file_stalled', { diagnostic: UNLISTED })
-export const isUnlisted = (error: unknown) =>
-  error instanceof DebridFailure && error.diagnostic === UNLISTED
-
 const MOST_PLAYS = 500
-/** The files that each play passed over that way, by the name its player gave it; the
- * last play to do so at the end. A player from before this one may not say which they
- * were. */
-const passed = new Map<string, Set<string>>()
+/** What each play knows of that, by the name its player gave it; the last one to ask at
+ * the end. A player from before this may not say which files were passed over. */
+const plays = new Map<string, Passed>()
+type Passed = { files: Set<string>; silent: Map<string, number> }
 
-export const passedOver = (play: string) => [...(passed.get(play) ?? [])]
-export function passOverFor(play: string, file: string) {
-  const files = passed.get(play) ?? new Set()
-  passed.delete(play)
-  passed.set(play, files.add(file))
-  const oldest = passed.keys().next().value
-  if (passed.size > MOST_PLAYS && oldest !== undefined) passed.delete(oldest)
+function passedBy(play: string) {
+  const known = plays.get(play) ?? { files: new Set(), silent: new Map() }
+  plays.delete(play)
+  plays.set(play, known)
+  const oldest = plays.keys().next().value
+  if (plays.size > MOST_PLAYS && oldest !== undefined) plays.delete(oldest)
+  return known
 }
-/** She pressed Play again: each has a turn. */
-export const forgetPassed = (play: string) => passed.delete(play)
+export const passedOver = (play: string) => [...(plays.get(play)?.files ?? [])]
+
+/** What one request of `play`, when its client names it, has for the lists. A file
+ * that she picks by hand is passed over for no other request, and one that she presses
+ * Play for gives each file its turn again. */
+export function listsOf(
+  play: string | undefined,
+  { manual, pressed }: { manual?: unknown; pressed?: unknown },
+) {
+  if (play === undefined || manual === true) return { lists: listTime() }
+  if (pressed === true) plays.delete(play)
+  const { files, silent } = passedBy(play)
+  return {
+    lists: listTime(silent),
+    passesOver: (file: string) => void files.add(file),
+  }
+}

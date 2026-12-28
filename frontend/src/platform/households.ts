@@ -56,13 +56,7 @@ import { isDirect } from '../../server/direct-http'
 import { linkAudio } from '../../server/direct-tracks'
 import { audioOf, knownAudio } from '../../server/heard-audio'
 import { acceptedAudio, throughAccepted } from '../../server/accepted-audio'
-import {
-  forgetPassed,
-  listTime,
-  passedOver,
-  passOverFor,
-  type ListTime,
-} from '../../server/list-time'
+import { listsOf, passedOver, type ListTime } from '../../server/list-time'
 import {
   householdViewer,
   issueVideo,
@@ -3752,8 +3746,6 @@ async function resolvePlayback(
 ) {
   const failures = new Map<string, string>()
   const resume = resumeCount(body)
-  const play = playedTitle(body)
-  if (play !== undefined && body.pressed === true) forgetPassed(play)
   let answer = await sourceAnswer(
     engine,
     token,
@@ -3762,11 +3754,7 @@ async function resolvePlayback(
       failures,
       preparation: {},
       resume,
-      lists: listTime(),
-      passesOver:
-        play === undefined || body.manual === true
-          ? undefined
-          : (file) => passOverFor(play, file),
+      ...listsOf(playedTitle(body), body),
       signal: asking.signal,
       from: playedFrom(playerOf(token, owner), asking),
     },
