@@ -549,6 +549,29 @@ test.each([
   },
 )
 
+test.each([
+  ['media_error_2', true],
+  ['media_stalled', true],
+  ['media_error', false],
+])(
+  'a pick that takes the film down with it for %s: the quality of the film stays, %s',
+  async (reason, stays) => {
+    const { proofs, says, player, video } = await proving(() => undefined)
+    const open = player.open.bind(player)
+    // The picked file does not open, and neither does the film once more.
+    const failing = new Set(['/3', '/0'])
+    player.open = async (url, ...rest) =>
+      [...failing].some((end) => url.endsWith(end))
+        ? reason
+        : open(url, ...rest)
+    await says('quality', 480)
+    expect(video.url).toBe('https://private.example/1')
+    expect(proofs().map(([height]) => height)).toEqual(
+      stays ? [1080, 720, 480] : [720],
+    )
+  },
+)
+
 test('the first file lost as it opened gives way, and its quality stays', async () => {
   const { on, last, video, player, proofs } = await proving(() => undefined)
   const open = player.open.bind(player)
@@ -880,7 +903,7 @@ test('a silent conversion gives way to a resumable copy and its late failure is 
   }
   video.play = async () => undefined
   const stop = vi.fn<() => void>()
-  let lost: (() => void) | undefined
+  let lost: ((reason: string) => void) | undefined
   const { on, last, of } = chromecast(
     {
       resolver: (body) => ({
@@ -916,7 +939,7 @@ test('a silent conversion gives way to a resumable copy and its late failure is 
   on.hears({ ...last('state'), type: 'quality', value: 720 })
   await vi.advanceTimersByTimeAsync(20_000)
   expect(stop).toHaveBeenCalledOnce()
-  lost!()
+  lost!('media_error')
   await settle()
   expect(last('state')).toMatchObject({
     source: 3,

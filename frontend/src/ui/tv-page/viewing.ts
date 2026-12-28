@@ -650,7 +650,7 @@ export class Viewing {
     else if (this._view.at !== 'next') this._finish()
   }
   /** It played, and then the file failed: the next one goes on from there. */
-  private _stopped(reason: string) {
+  private _stopped(reason = 'media_error') {
     this._files!.trouble('file_stopped', { reason })
     if (reason === 'media_silent') {
       // Keep a manual choice or the last available picture (#4599).
@@ -1005,7 +1005,7 @@ export class Viewing {
     const restored = next || (await this._replace(file, turn))
     if (turn !== this._turn) return
     this._pending = undefined
-    if (!restored) return this._stopped('media_error')
+    if (!restored) return this._stopped(this._failure)
     this._opening = undefined
     this._useFile(file, turn)
     this._pictured()
