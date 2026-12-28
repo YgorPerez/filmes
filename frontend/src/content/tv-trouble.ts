@@ -22,6 +22,8 @@ export const TV_TROUBLES = [
   'first_byte',
   'fragment',
   'playback',
+  /** The count of a conversion broke; the film went on (#4758). */
+  'conversion_count',
 ] as const
 export const TV_REASONS = [
   'no_answer',

@@ -10,7 +10,10 @@ import {
   type ConversionFailures,
   type ConvertedFile,
 } from '@filmes/finder/converted-file'
+import type { TvConversion } from '#/content/tv-conversion'
 import { errorCode } from '@filmes/finder/failure-report'
+import { conversionCount } from './conversion-count'
+import { FIRST_MS } from './player'
 import { type Answer, type Asking, isRead } from './site'
 import {
   fileSources,
@@ -40,6 +43,7 @@ type Body = {
     nativeContainers?: string[]
     skipUnplayable?: boolean
     convertLinks?: boolean
+    cast?: boolean
   }
 } & Record<string, unknown>
 export type Listing = (ask: Asking, body: Body) => Sources
@@ -117,13 +121,26 @@ function converter(
   film: () => Promise<ToFilm>,
   trouble: Troubles,
   memory: ReturnType<typeof conversionMemory>,
+  /** Whether another copy could already be converted in place of this one. */
+  waits: (first: Found) => boolean,
 ) {
   const { attempt, remember, denied, restricted } = memory
   let asked = 0
   /** Whether it was given a file and brought no film of it. */
   let doubted = false
   const wanted = acceptedAudio ?? [body.audio, fallback]
+  let count: ReturnType<typeof conversionCount> | undefined
+  /** For the server's anonymous counts. Async, so that nothing it throws
+   * reaches the film that is being counted. */
+  async function say(said: Omit<TvConversion, 'mode' | 'waiting'>, of: Found) {
+    const mode = body.capabilities.cast ? 'cast' : 'browser'
+    const conversion: TvConversion = { mode, ...said, waiting: waits(of) }
+    await ask('desfecho', { conversion })
+  }
+  const broke = (error: Error) =>
+    trouble('conversion_count', { reason: errorCode(error.name) })
   return {
+    replaced: () => count?.replaced(),
     denied,
     restricted,
     /** For a pick by hand. */
@@ -151,23 +168,38 @@ function converter(
       )
       if (cancel?.signal.aborted) return
       if (!available(answer, failures, download, trouble)) return
-      const patience = doubted && !inFull ? DOUBTED_MS : undefined
+      const given = doubted && !inFull ? DOUBTED_MS : undefined
+      const patience = () => (doubted ? given : undefined)
       doubted = true
       try {
+        const counting = conversionCount(
+          () => patience() ?? FIRST_MS,
+          (said) =>
+            void say(said, opens)
+              .catch(broke)
+              // The report broke too: nobody is left to tell.
+              .catch(() => {}),
+        )
         const play = (await film())(
           { ...(answer.body as ConvertedFile), download },
           {
             failures,
             languages: languages(wanted, original, language),
             resolution,
-            trouble,
-            patience: () => (doubted ? patience : undefined),
+            trouble: (kind, why) => {
+              counting.trouble(kind, why)
+              trouble(kind, why)
+            },
+            patience,
             works: () => {
               doubted = false
+              counting.works()
             },
           },
         )
-        return play && { ...file, film: play }
+        count = counting
+        const opens: Found = { ...file, film: play && counting.of(play) }
+        return play && opens
       } catch (error) {
         // The part did not load: the file does not open, as any other.
         trouble('converted_part', { reason: errorCode((error as Error).name) })
@@ -201,7 +233,7 @@ export function titleSources(
     (file.detail.fileId && restricted?.has(file.detail.fileId))
   const { trouble } = files
   const opensMkv = body.capabilities.nativeContainers?.includes('mkv')
-  const conversions = converter(ask, request, film, trouble, memory)
+  const conversions = converter(ask, request, film, trouble, memory, waits)
   /** The best first, as they came. */
   const kept: Found[] = []
   /** Those that `ask`, none of them opened as it is. */
@@ -291,22 +323,49 @@ export function titleSources(
   }
 
   function take(file: Found) {
+    conversions.replaced()
     const index = ahead.indexOf(file)
     if (index >= 0) ahead.splice(index, 1)
   }
 
   function direct(file: Found, first: Found) {
-    const detail = file.detail
-    if (
-      refused(file) ||
-      sameFile(first, detail) ||
-      !eligibleChallenger(detail, body.maxResolution) ||
-      detail.assumedAudio ||
-      file.converts.packed ||
-      verdict(file) !== 'plays'
+    return (
+      !file.converts.packed &&
+      verdict(file) === 'plays' &&
+      mayReplace(file, first) &&
+      sameVoice(file, first)
     )
-      return false
-    return sameVoice(file, first)
+  }
+
+  /** For the count alone: whether a file already known would go to the
+   * converter. One of `kept` does, since it did not open as it is. */
+  function waits(first: Found) {
+    if (conversions.isOut()) return false
+    const next = ahead.filter(
+      (file): file is Found =>
+        !('error' in file) &&
+        (file.converts.packed || verdict(file) !== 'plays'),
+    )
+    return [...next, ...kept].some((file) => converts(file, first))
+  }
+  /** The converter gives any voice that the file lists. */
+  function converts(file: Found, first: Found) {
+    const { download, never } = file.converts
+    return (
+      Boolean(download && !never && download !== first.converts.download) &&
+      mayReplace(file, first) &&
+      speaks(file.detail.audio, first.film!.voices.language())
+    )
+  }
+
+  function mayReplace(file: Found, first: Found) {
+    const detail = file.detail
+    return (
+      !refused(file) &&
+      !sameFile(first, detail) &&
+      eligibleChallenger(detail, body.maxResolution) &&
+      !detail.assumedAudio
+    )
   }
 
   function sameVoice(file: Found, first: Found) {

@@ -155,8 +155,8 @@ export function asker(device: string, request: Request = pageFetch) {
         headers,
         body: JSON.stringify(body),
         signal: stop.signal,
-        // The last place is said as the TV goes off.
-        keepalive: action === 'posicao',
+        // The last place is said as the TV goes off, and how the play went.
+        keepalive: action === 'posicao' || action === 'desfecho',
       })
       const said = await answer.text().catch((error: unknown) => {
         if (answer.ok || cancel?.signal.aborted) throw error
