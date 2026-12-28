@@ -142,7 +142,7 @@ type FilmHeaderProps = {
 /** The poster and the words; what follows runs under both on a phone, and
  * beside the poster on a wide page. */
 const GRID =
-  'grid grid-cols-[7.5rem_minmax(0,1fr)] content-start items-start gap-4 @min-[35rem]/head:grid-cols-[11.25rem_minmax(0,1fr)] @min-[58rem]/head:grid-cols-[14rem_minmax(0,1fr)] @min-[58rem]/head:gap-x-8 @min-[58rem]/head:*:max-w-136 @min-[75rem]/head:not-has-[[data-playing]]:grid-cols-[14rem_minmax(0,1fr)_22rem]'
+  'grid grid-cols-[7.5rem_minmax(0,1fr)] content-start items-start gap-4 @min-[35rem]/head:grid-cols-[11.25rem_minmax(0,1fr)] @min-[58rem]/head:grid-cols-[14rem_minmax(0,1fr)] @min-[58rem]/head:gap-x-8 @min-[58rem]/head:*:max-w-136 @min-[75rem]/head:not-has-[[data-playing],[data-whole]]:grid-cols-[14rem_minmax(0,1fr)_22rem]'
 
 /** Under a phone's art; on a wide page, over it. */
 const UNDER_ART =
@@ -152,9 +152,10 @@ const UNDER_ART =
 const NO_ART = 'pt-3 @min-[58rem]/head:pt-10'
 
 /** Beside the poster; once a player opens in it, a row of its own, from
- * margin to margin. */
+ * margin to margin. The frame stays there on failure even after playback
+ * stops, so the message stays where the player scrolled into view. */
 const REST =
-  'col-span-2 flex min-w-0 flex-col gap-group @min-[58rem]/head:col-span-1 @min-[58rem]/head:col-start-2 @min-[75rem]/head:not-has-[[data-playing]]:col-start-3 @min-[58rem]/head:has-[[data-playing]]:col-span-2 @min-[58rem]/head:has-[[data-playing]]:col-start-1 @min-[58rem]/head:has-[[data-playing]]:row-start-3 @min-[58rem]/head:has-[[data-playing]]:max-w-none'
+  'col-span-2 flex min-w-0 flex-col gap-group @min-[58rem]/head:col-span-1 @min-[58rem]/head:col-start-2 @min-[75rem]/head:not-has-[[data-playing],[data-whole]]:col-start-3 @min-[58rem]/head:has-[[data-playing],[data-whole]]:col-span-2 @min-[58rem]/head:has-[[data-playing],[data-whole]]:col-start-1 @min-[58rem]/head:has-[[data-playing],[data-whole]]:row-start-3 @min-[58rem]/head:has-[[data-playing],[data-whole]]:max-w-none'
 
 export function FilmHeader({
   film,
