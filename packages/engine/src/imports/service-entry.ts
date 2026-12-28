@@ -11,8 +11,8 @@ import {
   type Agreement,
   type Observation,
 } from './service-agreement.ts'
-import { without } from './service-list.ts'
-import { changeOf } from './service-titles.ts'
+import { without, type PlacedEntry } from './service-list.ts'
+import { changeOf, lastWatched } from './service-titles.ts'
 
 // What may be written to a service where a title is one entry (`oneEntry`, #4232). By Simkl's documentation of 2026-12-27:
 //
@@ -333,6 +333,55 @@ export const isNew = (one: Taken, read: ServiceRead, names: Names) =>
   standing(read, names).some(
     (change) => isOf(one, change, names) && !isStill(one, change),
   )
+
+/** Whether a later read of the same run has something that the entries of the
+ * first one (`had`) did not: nothing of ours went there between the two, so she
+ * put it there. Each entry is compared with itself. */
+const isHers = (
+  change: ServiceChange,
+  had: readonly PlacedEntry[],
+  base: NumberBase,
+  since: number,
+) => {
+  const { title } = change
+  const { value, at } = toldBy(change)
+  const entry = had.find(({ ids }) => ids[base] === title.ids[base])
+  if (!entry) return true
+  if (change.change === 'rated')
+    return entry.rating !== value || redated(entry.ratedAt ?? null, at)
+  const watch =
+    title.number === undefined
+      ? entry.watched[0]
+      : entry.watched.find(
+          (one) =>
+            one.number === title.number &&
+            (one.season ?? 1) === (title.season ?? 1),
+        )
+  if (!watch) return true
+  const known = lastWatched(watch)
+  // Episodes marked in one go get their dates as soon as another one has its own.
+  return title.number !== undefined && known === null
+    ? at !== null && Date.parse(at) > since
+    : redated(known, at)
+}
+
+/** What she put there again, between two reads of one run, of a thing that is
+ * meant to leave. */
+export const givenAgain = (
+  { field, title }: Pick<Taken, 'field' | 'title'>,
+  read: ServiceRead,
+  names: Names,
+  had: readonly PlacedEntry[],
+  base: NumberBase,
+  since: number,
+) =>
+  field === 'state'
+    ? undefined
+    : standing(read, names).findLast(
+        (change) =>
+          isOf({ field, title }, change, names) &&
+          isHers(change, had, base, since),
+      )
 
 /** What stays of a title on the service once `taken` leaves, as it told all of
  * the title in this run; null when it did not, or does not have it. */

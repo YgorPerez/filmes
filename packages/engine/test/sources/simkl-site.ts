@@ -39,6 +39,7 @@ interface Sent {
   }[]
   watched_at?: string
   rating?: number
+  rated_at?: string
   to?: Status
 }
 
@@ -103,6 +104,8 @@ export class SimklSite {
   /** By IMDb number: a film that is not out, and a show of one episode. */
   readonly unreleased = new Set<string>()
   readonly oneEpisode = new Set<string>()
+  /** It dates a watch that is sent with no day. */
+  datesUndated = false
   private clock = Date.parse('2026-11-01T10:00:00Z')
 
   /** What it dates from here on is no older than this. */
@@ -180,7 +183,10 @@ export class SimklSite {
       episodes.map((one): [number, number, string] => [
         number,
         one.number,
-        one.watched_at ?? '2026-11-20T12:00:00Z',
+        one.watched_at ??
+          (this.datesUndated
+            ? new Date().toISOString()
+            : '2026-11-20T12:00:00Z'),
       ]),
     )
     const others = (base.episodes ?? []).filter(
@@ -198,7 +204,10 @@ export class SimklSite {
         this.put({
           ...base,
           status: film ? 'completed' : 'watching',
-          watchedAt: sent.watched_at ?? watched.at(-1)?.[2] ?? null,
+          watchedAt:
+            sent.watched_at ??
+            watched.at(-1)?.[2] ??
+            (this.datesUndated ? new Date().toISOString() : null),
           episodes: [...others, ...watched],
         })
         return
@@ -219,6 +228,10 @@ export class SimklSite {
           this.put({ ...base, status })
         }
         this.rate(base.simkl, sent.rating!)
+        if (sent.rated_at)
+          this.items.get(base.simkl)!.ratedAt = new Date(
+            sent.rated_at,
+          ).toISOString()
         return
       case '/sync/ratings/remove':
         if (found) this.rate(found.simkl, null)

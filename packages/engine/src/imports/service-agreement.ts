@@ -339,21 +339,48 @@ export function coverage({ id, numbers }: LiveService, read: ServiceRead) {
   }
 }
 
-/** Whether she gave a value again on an account that is to lose it, which only
- * its date tells. One that had none may have got it from the service. */
-const givenAgain = (
+/** Whether an account that is to lose a value has it from after its removal.
+ * Any other new date says nothing: she may have deleted a later play or put a
+ * day right, and a service dates by itself what had no date or what we wrote. */
+const datedAfter = (
   row: Agreement,
   service: ServiceId,
-  { field, value, at }: Observation,
+  { kind, field, value, at }: Observation,
 ) =>
   row.value === null &&
   value !== null &&
   field !== 'state' &&
   at !== null &&
+  at.length > 10 &&
+  Date.parse(at) > row.instant &&
   row.observed[service] === value &&
+  // Episodes marked in one go get theirs once another one is watched.
+  (kind === 'film' || row.dates?.[service] != null) &&
+  row.awaiting?.[service] === undefined &&
   redated(row.dates?.[service], at) &&
-  !isOurs(row, service, { value, at }) &&
-  (row.dates?.[service] != null || Date.parse(at) > row.instant)
+  !isOurs(row, service, { value, at })
+
+/** The row once she put a value on an account while its removal was on the way
+ * there, at `now`. */
+export function putAgain(
+  row: Agreement,
+  service: ServiceId,
+  { value, at }: Told,
+  now: number,
+): Agreement {
+  const { byItself: _byItself, held: _held, ...rest } = row
+  const { [service]: _read, ...awaiting } = row.awaiting ?? {}
+  return {
+    ...rest,
+    value,
+    at,
+    origin: service,
+    instant: now,
+    ...observing(row, service, { value, at }),
+    awaiting,
+    pending: true,
+  }
+}
 
 export function compare(
   ledger: Ledger,
@@ -428,7 +455,7 @@ export function compare(
     const given =
       origin !== 'finder' &&
       saved !== undefined &&
-      givenAgain(saved, origin, change)
+      datedAfter(saved, origin, change)
     let again = anew || given
     if (saved && old && attempt) {
       const last = Math.max(...attempt.tries.map(({ time }) => time))
