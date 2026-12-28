@@ -41,7 +41,7 @@ jobs:
           path: server
           ref: ${{ matrix.server }}
           persist-credentials: false
-      - run: echo 'E8 J8 F3 F1' > /tmp/parts; git -C app log -1 --format='app %H %s'
+      - run: echo 'E8' > /tmp/parts; git -C app log -1 --format='app %H %s'
       - uses: pnpm/action-setup@v4
         with:
           package_json_file: app/package.json

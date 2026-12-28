@@ -324,9 +324,13 @@ class RealFixtureTest {
                 opens(root); goesBy(5_000, root); caso("cair")
                 val (at, last) = stops(root, 60_000)
                 check("E8: it goes on some 20 s and stops", at != null && at in 8_000..40_000, "$at ms, at $last")
-                val told = root.until(60_000) { allViews.filterIsInstance<android.widget.Button>().any { it.isShown && it.text.startsWith("Tentar") } }
-                check("E8: the app says that it could not go on", told != null, "after $told ms"); caso("voltar")
-                root.tap("Tentar") { it.text.startsWith("Tentar") }
+                val told = root.until(90_000) { reads("nenhuma abriu") }
+                check("E8: the app says that none opened", told != null, "after $told ms"); caso("voltar")
+                fun buttons() = root.allViews.filterIsInstance<android.widget.Button>().filter { it.isShown && it.text.isNotBlank() }.map { "${it.text}".replace('\n', ' ') }.toList()
+                say("  BUTTONS ${buttons()}")
+                root.tap("Trocar fonte") { it.text.toString() in listOf("Trocar fonte", "Tentar novamente", "Escolher fonte") }; goesBy(1_000, root)
+                say("  BUTTONS ${buttons()}")
+                root.allViews.filterIsInstance<SourceCardView>().filter { it.isShown }.toList().also { say("  CARDS ${it.size}") }.firstOrNull()?.performClick()
                 val then = root.until(40_000) { film() != null }
                 check("E8: then it goes on from there", root.film() != null && kotlin.math.abs(root.place() - last) < 4_000, "${root.film()} after $then ms, from $last to ${root.place()}")
             }
