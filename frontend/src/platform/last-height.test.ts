@@ -80,6 +80,15 @@ async function casa(
     box,
     /** What the account of Real-Debrid has. */
     held: () => [...rd.torrents.values()].map(({ hash }) => hash),
+    /** The entry of the torrent has another episode, as Real-Debrid keeps only
+     * the files chosen in it. */
+    hasAnother: (letter: string) => {
+      rd.torrents.get(`KEPT${letter}`)!.selected = [2]
+    },
+    /** What Real-Debrid was asked. */
+    log: rd.log,
+    hooks: rd.hooks,
+    gate: rd.gate,
     /** A new play each time, as the app names each one. */
     asks: (body: object = {}) =>
       device({ ...RETURNS, play: `play-${made}-${++play}`, ...body }),
@@ -186,6 +195,116 @@ test.each([
     ['real-debrid'],
   )
   expect(await asks(afterEnglish)).toMatchObject(plays('c'))
+})
+
+const EPISODE = {
+  film: 'tt9050703',
+  season: 1,
+  episode: 1,
+  episodeId: 'tt9050731',
+}
+const seasons = { a: en(480, inAccount), b: pt(1080, inAccount) }
+
+test('a season whose entry has another episode does not hold hers: the last height adds nothing while the account has it at another', async () => {
+  const { held, hasAnother, asks } = await casa(
+    useFixture(),
+    { ...seasons, c: pt(480, inAccount) },
+    ['real-debrid'],
+  )
+  hasAnother('c')
+  const before = held()
+  expect(await asks({ ...EPISODE, ...afterEnglish })).toMatchObject(plays('b'))
+  expect(held()).toEqual(before)
+})
+
+test('a season whose entry has another episode is no reason to leave the last height', async () => {
+  const { hasAnother, asks } = await casa(
+    useFixture(),
+    { ...seasons, c: pt(480, ready) },
+    ['real-debrid'],
+  )
+  hasAnother('b')
+  expect(await asks({ ...EPISODE, ...afterEnglish })).toMatchObject(plays('c'))
+})
+
+test('a season whose entry has hers holds it at the last height, among others that do not', async () => {
+  const { hasAnother, asks } = await casa(
+    useFixture(),
+    { ...seasons, c: pt(480, inAccount), d: pt(480, inAccount) },
+    ['real-debrid'],
+  )
+  hasAnother('c')
+  const answer = await asks({ ...EPISODE, ...afterEnglish })
+  expect(answer).toMatchObject({ status: 200 })
+  expect([idOf('c'), idOf('d')]).toContain(answer.fileId)
+})
+
+test('no entry is read when it cannot change the choice, and three at most when it can', async () => {
+  const reads = (log: string[]) =>
+    log.filter((path) => path.startsWith('torrents/info/KEPT')).length
+  const one = await casa(useFixture(), seasons, ['real-debrid'])
+  expect(await one.asks({ ...EPISODE, ...afterEnglish })).toMatchObject(
+    plays('b'),
+  )
+  // The one that opens it.
+  expect(reads(one.log)).toBe(1)
+  const others = Object.fromEntries(
+    ['c', 'd', 'e', 'f'].map((letter) => [letter, pt(480, inAccount)]),
+  )
+  const many = await casa(useFixture(), { ...seasons, ...others }, [
+    'real-debrid',
+  ])
+  for (const letter of ['b', ...Object.keys(others)]) many.hasAnother(letter)
+  await many.asks({ ...EPISODE, ...afterEnglish })
+  // Three for the choice, and the one it opens.
+  expect(reads(many.log)).toBeLessThanOrEqual(4)
+})
+
+test('hers held at both heights: only the entry of the last one is read', async () => {
+  const { log, asks } = await casa(
+    useFixture(),
+    { ...seasons, c: pt(480, inAccount) },
+    ['real-debrid'],
+  )
+  expect(await asks({ ...EPISODE, ...afterEnglish })).toMatchObject(plays('c'))
+  expect(log).toContain('torrents/info/KEPTc')
+  expect(log).not.toContain('torrents/info/KEPTb')
+})
+
+test('three entries with another episode at the last height: hers plays from the one that has it, and nothing is added', async () => {
+  const { held, hasAnother, asks } = await casa(
+    useFixture(),
+    {
+      ...seasons,
+      c: pt(480, inAccount),
+      d: pt(480, inAccount),
+      e: pt(480, inAccount),
+    },
+    ['real-debrid'],
+  )
+  for (const letter of ['c', 'd', 'e']) hasAnother(letter)
+  const before = held()
+  expect(await asks({ ...EPISODE, ...afterEnglish })).toMatchObject(plays('b'))
+  expect(held()).toEqual(before)
+})
+
+test('an entry that nobody tells of in time is taken for what the list says, and the play goes on', async () => {
+  const { hooks, gate, asks } = await casa(
+    useFixture(),
+    { ...seasons, c: pt(480, inAccount) },
+    ['real-debrid'],
+  )
+  const { promise } = gate()
+  // Only the look before the choice hangs.
+  const hung = new Set<string>()
+  for (const entry of ['b', 'c'])
+    hooks.set(`torrents/info/KEPT${entry}`, () => {
+      if (hung.has(entry)) return
+      hung.add(entry)
+      return promise.then(() => {})
+    })
+  expect(await asks({ ...EPISODE, ...afterEnglish })).toMatchObject(plays('c'))
+  expect(hung.has('c')).toBe(true)
 })
 
 /** From before the app said that nobody picked the quality: the height may be
