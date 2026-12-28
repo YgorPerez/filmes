@@ -498,7 +498,8 @@ export const audioProfileSet = (
     const checked = checkPlaybackProfile(input.profile, before)
     if (typeof checked === 'string')
       return yield* engineError('invalid_usage', checked)
-    const changed = Object.keys(checked).some(
+    // A switch that is off may be in one of them only.
+    const changed = Object.keys({ ...before, ...checked }).some(
       (field) =>
         !sameValue(
           checked[field as keyof PlaybackProfile],
