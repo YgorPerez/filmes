@@ -110,8 +110,13 @@ export function remoteLink(
   const listeners = new Set<() => void>()
 
   function send(message: object) {
-    if ('type' in message && TITLES.includes(message.type)) {
-      mine = message as TvTitle
+    if (
+      'type' in message &&
+      TITLES.includes(message.type) &&
+      'film' in message &&
+      typeof message.film === 'string'
+    ) {
+      mine = { ...message, film: message.film }
       if (state.notice !== undefined) set({ ...state, notice: undefined })
     }
     wire.send(message)
