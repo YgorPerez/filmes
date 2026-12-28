@@ -35,9 +35,18 @@ origins=$(for dex in "$out"/classes*.dex; do
     own && /name +: .ORIGIN./ { name = 1 } own && name && /value +:/ { sub(/.*value +: /, ""); gsub(/"/, ""); print; name = 0 }'
 done | sort -u)
 expect 'the origin it talks to' "$origins" "$origin"
-echo 'the address of its JavaScript updates (only for the same runtime version):'
-"${tools}aapt2" dump xmltree "$apk" --file AndroidManifest.xml | grep -A3 'EXPO_UPDATE_URL' | grep -oE 'https?://[^"]+' | sort -u || echo '  none'
-echo "runtime version: $(cat "$out/assets/fingerprint" 2> /dev/null || echo unknown)"
+echo 'expo-updates, as the manifest in the APK has it:'
+updates=$("${tools}aapt2" dump xmltree "$apk" --file AndroidManifest.xml | awk '
+  /:name\(/ { name = ""; if (match($0, /="expo\.modules\.updates\.[A-Z_]+"/)) name = substr($0, RSTART + 2, RLENGTH - 3) }
+  /:value\(/ && name { value = $0; sub(/.*:value\([^)]*\)=/, "", value); sub(/ \(Raw:.*/, "", value); print name "=" substr(value, 1, 90); name = "" }')
+sed 's/^/  /' <<< "$updates"
+echo "  the runtime version in its assets: $(cat "$out/assets/fingerprint" 2> /dev/null || echo none)"
+# Off, it runs the JavaScript it carries and asks for no other.
+grep -qx 'expo.modules.updates.ENABLED=false' <<< "$updates" || wrong 'its JavaScript updates are not off'
+[[ -s $out/assets/index.android.bundle ]] || wrong 'it carries no JavaScript'
+js=$(sha256sum < "$out/assets/index.android.bundle" | cut -d' ' -f1)
+echo "SHA-256 of the JavaScript it carries: $js"
+echo "$js" > "$apk.js"
 
 echo 'signature:'
 certs=$("${tools}apksigner" verify --print-certs "$apk")
@@ -57,7 +66,7 @@ echo "$print" > "$apk.cert"
 echo 'files, by folder:'
 (cd "$out" && find . -type f | sed -E 's|^\./||; s|^([^/]+/[^/]+)/.*|\1/|' | sort | uniq -c | sort -rn | head -60)
 echo 'files at the top and in assets:'
-(cd "$out" && find . -maxdepth 1 -type f -printf '%s %P\n'; find assets -type f -printf '%s %p\n' | head -80)
+(cd "$out" && find . -maxdepth 1 -type f -printf '%s %P\n'; find assets -type f ! -name 'country-*.png' -printf '%s %p\n' | head -80; echo "$(find assets -name 'country-*.png' | wc -l) flags")
 names=$(cd "$out" && find . -type f | grep -iE '(^|/)\.env|\.(jks|keystore|p12|pfx|key|sqlite3?|db|toml)$|users\.sqlite|google-services|credentials' || true)
 [[ -z $names ]] || wrong "files with a private kind of name: $names"
 find "$out" -type f \( -name '*.pem' -o -name '*.crt' \) -printf 'certificate: %P\n'
@@ -75,13 +84,14 @@ scan 'token in a web address' 'https?://[A-Za-z0-9._-]+:[A-Za-z0-9._-]{6,}@[a-z]
 scan 'release signing variable with a value' 'FINDER_RELEASE_(STORE|KEY)_PASSWORD=.'
 scan 'name of a private store' '(users\.sqlite|filmes-dados|local\.toml)'
 
-echo 'e-mail addresses, the name cut to its first letter:'
-(cd "$out" && LC_ALL=C grep -rohaE '\b[A-Za-z][A-Za-z0-9._+-]{2,40}@[A-Za-z0-9-]{2,}(\.[A-Za-z0-9-]+)*\.(com|org|net|br|io|dev|me|edu|cloud|de|fr|cz|cn|uk|ru|jp|info|eu)\b' . || true) \
-  | sort | uniq -c | sort -rn | sed -E 's/([A-Za-z])[A-Za-z0-9._+-]+@/\1***@/' | head -80
-echo 'home folders named in it:'
-homes=$( (cd "$out" && LC_ALL=C grep -rohaE '(/home/|/Users/|[A-Za-z]:\\+Users\\+)[A-Za-z0-9._-]{2,}' . || true) | sort | uniq -c)
-grep -E '/home/runner$' <<< "$homes" || true
-others=$(grep -vE '/home/runner$|^$' <<< "$homes" || true)
-[[ -z $others ]] || echo "$others" | sed -E 's|(/home/.\|/Users/.\|Users\\+.)[A-Za-z0-9._-]+|\1***|'
+echo 'e-mail addresses, the name cut to its first letter, by file:'
+(cd "$out" && LC_ALL=C grep -raoE '\b[A-Za-z][A-Za-z0-9._+-]{2,40}@[A-Za-z0-9-]{2,}(\.[A-Za-z0-9-]+)*\.(com|org|net|br|io|dev|me|edu|cloud|de|fr|cz|cn|uk|ru|jp|info|eu)\b' . || true) \
+  | sort | uniq -c | sort -rn | sed -E 's/:([A-Za-z])[A-Za-z0-9._+-]+@/: \1***@/' | head -80
+echo 'home folders named in it, and how many files of each kind have them:'
+# runner is this job; expo is where Expo builds the libraries it publishes.
+homes() { (cd "$out" && LC_ALL=C grep -raoE '(/home/|/Users/|[A-Za-z]:\\+Users\\+)[A-Za-z0-9._-]{2,}' . || true); }
+homes | grep -E ':/home/(runner|expo)$' | sort -u | sed -E 's|^\./||; s|^lib/[^/]+/|lib/*/|' | sort -u | head -40 || true
+others=$(homes | grep -vE ':/home/(runner|expo)$|^$' | sed -E 's|(/home/.\|/Users/.\|Users\\+.)[A-Za-z0-9._-]+$|\1***|' | sort | uniq -c || true)
+[[ -z $others ]] || { echo '::warning::other home folders'; echo "$others" | head -40; }
 rm -rf "$out"
 exit "$bad"

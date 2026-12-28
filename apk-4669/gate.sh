@@ -21,6 +21,8 @@ list() { local IFS=,; echo "[$*]"; }
 final=$(read_sha COMMIT)
 for part in APK BUNDLE; do
   dry=$(read_sha "DRY_RUN_$part")
+  # The final build is alone in its run, all of it of one commit.
+  [[ $final == none || $dry == none ]] || { echo '::error::COMMIT and a dry run at once' >&2; exit 1; }
   builds=()
   [[ $final == none ]] || builds+=("$(one "$final" final)")
   [[ $dry == none ]] || builds+=("$(one "$dry" dry)")

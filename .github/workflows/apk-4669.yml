@@ -96,6 +96,12 @@ jobs:
         run: |
           pnpm run prebuild
           cd android
+          # Only here, not in the product: both run the JavaScript they carry,
+          # whatever the site publishes for the same native code.
+          manifest=app/src/main/AndroidManifest.xml
+          grep 'expo.modules.updates' "$manifest" | cut -c1-160
+          sed -i -E '/expo\.modules\.updates\.ENABLED"/s/android:value="true"/android:value="false"/' "$manifest"
+          grep -E 'expo\.modules\.updates\.ENABLED" +android:value="false"' "$manifest"
           # Gradle takes this machine's debug key when there is one, and a new
           # one would be another key at each run: the generated project's is used.
           ls -l ~/.android/debug.keystore 2> /dev/null && { echo '::error::the runner has a debug key of its own'; exit 1; } || echo 'no debug key on the runner'
@@ -125,6 +131,7 @@ jobs:
           cd "$RUNNER_TEMP/apks"
           tail -n +1 ./*.cert
           cmp finder-debug.apk.cert finder-fixture.apk.cert && echo 'both have the same certificate' || bad=1
+          cmp finder-debug.apk.js finder-fixture.apk.js && echo 'both carry the same JavaScript' || bad=1
           exit "$bad"
       - name: The artifacts
         run: |
@@ -142,8 +149,10 @@ jobs:
                 || echo 'Package: cloud.temestudo.finder.fixture. It talks to http://localhost:5182, the fixture server over adb reverse.'
               echo 'ABIs: arm64-v8a and armeabi-v7a. Signed with the public debug key; it is no release.'
               echo "Signing certificate SHA-256: $(cat "$RUNNER_TEMP/apks/$name.apk.cert")"
+              echo "JavaScript updates are off, unlike in the shipped app. SHA-256 of the JavaScript it carries: $(cat "$RUNNER_TEMP/apks/$name.apk.js")"
             } > "out/$name/README.txt"
-            (cd "out/$name" && sha256sum "$name.apk" README.txt | tee SHA256SUMS)
+            echo "$COMMIT" > "out/$name/COMMIT"
+            (cd "out/$name" && sha256sum "$name.apk" README.txt COMMIT | tee SHA256SUMS)
           done
       - uses: actions/upload-artifact@v4
         with:
@@ -232,11 +241,12 @@ jobs:
           curl -fsS --retry 5 -o "$out/node/LICENSE" "https://raw.githubusercontent.com/nodejs/node/$version/LICENSE"
           cp gate/apk-4669/as-device.mjs gate/apk-4669/forward.mjs "$out/check/"
           sed -e "s/@COMMIT@/$COMMIT/; s/@NODE@/$version/; s/@NOTE@/$NOTE/" gate/apk-4669/README-fixture.md > "$out/README.md"
+          echo "$COMMIT" > "$out/COMMIT"
           gate/apk-4669/check-bundle.sh "$out"
           mkdir -p out
           (cd "$out" && 7z a -tzip -bso0 "$GITHUB_WORKSPACE/out/finder-fixture-server-windows-x64.zip" .)
-          cp "$out/README.md" out/
-          (cd out && sha256sum --text finder-fixture-server-windows-x64.zip README.md | tr -d '\r' | tee SHA256SUMS)
+          cp "$out/README.md" "$out/COMMIT" out/
+          (cd out && sha256sum --text finder-fixture-server-windows-x64.zip README.md COMMIT | tr -d '\r' | tee SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.build.prefix }}fixture-server-windows-x64
@@ -355,3 +365,29 @@ jobs:
           & $node check\as-device.mjs 127.0.0.1 5182 5181 | Select-Object -Last 3
           if ($LASTEXITCODE -ne 0) { throw 'a check of the device failed' }
           StopServer $server 5182, 5181
+
+  # The two apps and the server only prove something of the same commit.
+  same-commit:
+    needs: [gate, apks-downloaded, bundle-alone]
+    if: needs.gate.outputs.apk == needs.gate.outputs.bundle
+    strategy:
+      fail-fast: false
+      matrix:
+        build: ${{ fromJSON(needs.gate.outputs.apk) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      COMMIT: ${{ matrix.build.sha }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ${{ matrix.build.prefix }}f*
+          path: got
+      - run: |
+          cd got
+          tail -n +1 ./*/COMMIT
+          [ "$(cat ./*/COMMIT | wc -l)" = 3 ]
+          [ "$(cat ./*/COMMIT | sort -u)" = "$COMMIT" ]
+          unzip -p ./*/finder-fixture-server-windows-x64.zip COMMIT | cmp - <(echo "$COMMIT")
+          sha256sum ./*/*.apk ./*/*.zip
+          echo "all three are of $COMMIT"
