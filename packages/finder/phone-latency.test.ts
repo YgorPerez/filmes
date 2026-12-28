@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import {
+  profileGuard,
   regionDistance,
   SCREEN,
   frameTargets,
@@ -258,8 +259,8 @@ void test('a small change in a region counts, however large the region', () => {
 })
 
 void test('a cold launch stops the app first and a warm one leaves it for the home screen', () => {
-  const cold = phonePlan('app.id', 'cold').split('\n')
-  const warm = phonePlan('app.id', 'warm').split('\n')
+  const cold = phonePlan('app.id', 'cold', 'signed-in', 'Ana').split('\n')
+  const warm = phonePlan('app.id', 'warm', 'signed-in', 'Ana').split('\n')
   const launch = (lines: string[]) => lines.indexOf('mark trial 0 launch tabs')
   assert.ok(cold.indexOf('exec am force-stop app.id') < launch(cold))
   // Both launch from the home screen, whatever app was in front before.
@@ -275,7 +276,7 @@ void test('a cold launch stops the app first and a warm one leaves it for the ho
 })
 
 void test('the first command is a tap on Explorar, then the tabs in turn', () => {
-  const lines = phonePlan('app.id', 'cold').split('\n')
+  const lines = phonePlan('app.id', 'cold', 'signed-in', 'Ana').split('\n')
   const trials = lines.filter((line) => line.startsWith('mark trial'))
   assert.deepEqual(trials.slice(0, 4), [
     'mark trial 0 launch tabs',
@@ -332,4 +333,41 @@ void test('the longest stall is the widest gap between presentations from the in
   // Before the first presentation counts too: nothing came for 300 ms.
   assert.equal(longestGap([1300, 1310], 1000, 1310), 300)
   assert.equal(longestGap([], 1000, 1400), 400)
+})
+
+const bar = (face: string, app = 'app.id', place = '[939,2190][1005,2256]') =>
+  `<node text="" resource-id="menu/today" package="${app}" content-desc="Início" bounds="[0,2178][216,2321]" />` +
+  `<node text="" resource-id="menu/you" class="android.view.View" package="${app}" content-desc="Você" bounds="[864,2178][1080,2321]" >` +
+  `<node text="" resource-id="face" package="${app}" content-desc="" bounds="[939,2190][1005,2256]" />` +
+  `<node text="" resource-id="" class="android.widget.ImageView" package="${app}" content-desc="${face}" bounds="${place}" /></node>`
+
+void test('only the tab bar with the named profile lets a script go on', () => {
+  const passes = (dump: string) => {
+    const { pattern } = profileGuard('app.id', 'Ana')
+    return new RegExp(pattern).test(dump)
+  }
+  assert.ok(passes(bar('Ana')))
+  // Another profile is open, and hers is a face on the page.
+  assert.ok(!passes(bar('Bia')))
+  assert.ok(
+    !passes(
+      '<node resource-id="" package="app.id" content-desc="Ana" bounds="[44,300][250,500]" />' +
+        bar('Bia'),
+    ),
+  )
+  assert.ok(!passes(bar('Bia') + bar('Ana', 'app.id', '[44,300][250,500]')))
+  assert.ok(!passes(bar('Ana Bia')))
+  // Another app's, an error page's and the picker's screens have no bar.
+  assert.ok(!passes(bar('Ana', 'other.id')))
+  assert.ok(!passes('<node text="Tentar de novo" package="app.id" />'))
+  assert.throws(() => profileGuard('app.id', undefined))
+  assert.throws(() => profileGuard('app.id', '.*'))
+})
+
+void test('a signed-in launch reads the screen before its first touch', () => {
+  const lines = phonePlan('app.id', 'cold', 'signed-in', 'Ana').split('\n')
+  const guard = lines.findIndex((line) => line.startsWith('guard '))
+  assert.ok(guard > lines.findIndex((line) => line.includes('am start')))
+  assert.ok(guard < lines.findIndex((line) => line.startsWith('down ')))
+  assert.throws(() => phonePlan('app.id', 'cold', 'signed-in'))
 })

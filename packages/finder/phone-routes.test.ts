@@ -11,7 +11,7 @@ const routes = Object.entries(PHONE_ROUTES)
 void test('each route fits in one recording, with room for a slow start', () => {
   for (const [name, { steps, activity }] of routes) {
     const seconds = planSeconds(
-      phoneScreenPlan(steps(APP), everywhere, APP, activity),
+      phoneScreenPlan(steps(APP), everywhere, APP, activity, 'Ana'),
     )
     assert.ok(seconds < 165, `${name} takes ${seconds} s`)
   }
@@ -104,4 +104,22 @@ void test('the player route opens a film from its start, never where someone sto
   const route = JSON.stringify(PHONE_ROUTES.player!.steps(APP))
   assert.ok(route.includes('"words":"Assistir neste celular"'))
   assert.ok(!route.includes('Continuar'))
+})
+
+void test('no route touches the phone before it reads whose profile is open', () => {
+  for (const [name, { steps }] of routes) {
+    const all = steps(APP)
+    const guard = all.findIndex((step) => 'guard' in step)
+    const touch = all.findIndex((step) => 'do' in step)
+    assert.ok(guard >= 0 && guard < touch, name)
+    // The app does not start again after it.
+    assert.ok(
+      !all
+        .slice(guard)
+        .some(
+          (step) => 'shell' in step && /am start|force-stop/.test(step.shell),
+        ),
+      name,
+    )
+  }
 })

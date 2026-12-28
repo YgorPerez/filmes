@@ -37,6 +37,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import {
+  profileGuard,
   frameTargets,
   judgeTap,
   launchSettled,
@@ -89,6 +90,9 @@ function serial() {
   if (!named) throw new Error('Say which device: --serial <serial>')
   return named
 }
+
+/** Whose profile the phone has to have open. It is not written down. */
+const profile = () => option('--profile')
 
 function option(name: string) {
   const at = process.argv.indexOf(name)
@@ -177,6 +181,12 @@ public class PhoneTouch {
       else if (p[0].equals("clock")) {
         long wall = System.currentTimeMillis();
         System.out.println("clock " + wall + " " + System.nanoTime() + " " + TimeZone.getDefault().getOffset(wall));
+      } else if (p[0].equals("guard")) {
+        int seen = new ProcessBuilder("sh", "-c", rest).redirectErrorStream(true).start().waitFor();
+        due = System.nanoTime();
+        System.out.println("guard " + seen + " " + due);
+        // Not the screen the script is for: it touches nothing more.
+        if (seen != 0) return;
       } else if (p[0].equals("mark")) System.out.println("mark " + rest + " " + System.nanoTime());
       else if (p[0].equals("exec")) {
         System.out.println("exec-begin " + System.nanoTime());
@@ -324,6 +334,10 @@ async function record(
     adb('pull', VIDEO, join(folder, 'screen.mp4'))
     adb('shell', `rm -f ${VIDEO}`)
   }
+  if (/^guard [1-9]/m.test(log))
+    throw new Error(
+      'the named profile is not the one open: stopped before any touch',
+    )
 }
 
 const recordLaunch = (
@@ -331,7 +345,11 @@ const recordLaunch = (
   launch: 'cold' | 'warm',
   video: boolean,
   profile: Profile,
-) => record(folder, phonePlan(app, launch, profile), video, { launch, profile })
+) =>
+  record(folder, phonePlan(app, launch, profile, option('--profile')), video, {
+    launch,
+    profile,
+  })
 
 function routeOf(flow: string) {
   const route = PHONE_ROUTES[flow]
@@ -377,7 +395,8 @@ async function rehearse(flow: string, folder: string) {
     }
   }
   for (const step of routeOf(flow).steps(app)) {
-    if ('shell' in step) adb('shell', step.shell)
+    if ('guard' in step) adb('shell', profileGuard(app, profile()).command)
+    else if ('shell' in step) adb('shell', step.shell)
     else {
       // Found before the first is touched: a burst's targets share a screen.
       const burst = 'kind' in step && step.do.length > 1
@@ -420,7 +439,7 @@ async function recordScreen(
   const points = JSON.parse(
     readFileSync(join(rehearsal, 'points.json'), 'utf8'),
   ) as Point[]
-  const script = phoneScreenPlan(steps(app), points, app, activity)
+  const script = phoneScreenPlan(steps(app), points, app, activity, profile())
   const before = adb('shell', `settings get global ${MOTION}`).trim()
   if (reducedMotion) adb('shell', `settings put global ${MOTION} 0`)
   try {
@@ -1134,7 +1153,7 @@ const [command, ...rest] = process.argv.slice(2)
 const args = rest.filter(
   (arg, at) =>
     !arg.startsWith('--') &&
-    !['--serial', '--package'].includes(rest[at - 1] ?? ''),
+    !['--serial', '--package', '--profile'].includes(rest[at - 1] ?? ''),
 )
 if (command === 'record')
   await recordLaunch(

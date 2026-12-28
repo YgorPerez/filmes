@@ -337,6 +337,24 @@ export function readings(app: string, activity = 'MainActivity') {
   }
 }
 
+/** What has to be on the phone's screen before a script touches it: the tab
+ * bar of `app`, with the face of the profile `name` in Você. A picker, an error
+ * page, another app or another person's profile has none. `pattern` reads a
+ * `uiautomator` dump; `command` is what the device runs, and fails otherwise. */
+export function profileGuard(app: string, name: string | undefined) {
+  if (!name || !/^[\p{L}\d ]+$/u.test(name))
+    throw new Error('Say whose profile the phone has open: --profile <name>')
+  const inApp = `package="${app.replaceAll('.', '[.]')}"`
+  const pattern =
+    `resource-id="menu/you"[^>]*${inApp}.*` +
+    `${inApp}[^>]*content-desc="${name}"[^>]*bounds="\\[939,2190\\]\\[1005,2256\\]"`
+  const seen = '/data/local/tmp/phoneguard.xml'
+  const command =
+    `for i in 1 2 3; do rm -f ${seen}; uiautomator dump ${seen} >/dev/null 2>&1; ` +
+    `if grep -qE '${pattern}' ${seen}; then rm -f ${seen}; exit 0; fi; sleep 1; done; exit 3`
+  return { pattern, command }
+}
+
 /** The toucher's script for one launch of the app, cold or warm: what each
  * trial does, marked with its kind and what it aims at. Signed in, from
  * Início: the tabs in turn, then flings. Signed out, from Entrar: Sobre o
@@ -345,6 +363,7 @@ export function phonePlan(
   app: string,
   launch: 'cold' | 'warm',
   profile: Profile = 'signed-in',
+  name?: string,
 ) {
   const { reads, threads } = readings(app)
   const lines = ['clock']
@@ -396,6 +415,7 @@ export function phonePlan(
     }
     return lines.join('\n') + '\n'
   }
+  lines.push(`guard ${profileGuard(app, name).command}`, 'wait 1000')
   tap('first', 'explore')
   for (let round = 0; round < 3; round++)
     for (const tab of [

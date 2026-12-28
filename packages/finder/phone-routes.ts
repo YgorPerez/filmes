@@ -24,6 +24,7 @@ const times = <T>(count: number, make: (at: number) => T[]) =>
 const toHome = (app: string): PhoneStep[] => [
   { shell: `am force-stop ${app}; input keyevent HOME`, pause: 1500 },
   { shell: `am start -n ${app}/${MAIN}`, pause: 7000 },
+  { guard: 'profile', pause: 1000 },
 ]
 /** A tab starts over when it is tapped while lit (#3686). */
 const toTab = (name: string): PhoneStep => ({ do: [words(name)], pause: 3500 })
