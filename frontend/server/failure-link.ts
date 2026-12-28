@@ -12,10 +12,17 @@ import {
   type Engine,
 } from '@filmes/engine'
 import type { FailureLinks } from '@filmes/mcp-server'
-import { downloadId, reason, type DebridClient } from './debrid-client'
-import { add, openEntry } from './debrid-files'
+import { downloadId, Failure, reason, type DebridClient } from './debrid-client'
+import { addedEntry, removeAdded, turnToCheck } from './debrid-files'
 import { realDebrid } from './real-debrid-client'
-import { takeEntry, type Entry } from './check-entries'
+import {
+  deleteEntry,
+  isCheckEntry,
+  moment,
+  recordEntry,
+  takeEntry,
+  type Entry,
+} from './check-entries'
 import { valueOrCode } from '#/platform/engine-log'
 
 // A temporary Real-Debrid link to the file of a Relatório de falha (#2932), for an admin to repeat the failure on her
@@ -32,8 +39,8 @@ function sealed(text: string, key: string) {
   return Buffer.concat([nonce, cipher.getAuthTag(), body]).toString('base64url')
 }
 
-/** What was opened: the download and, when it was added for this, the
- * torrent. Signed with the account's own key: it deletes nothing else of the
+/** What was added for this: the download and the torrent, each only when the account
+ * did not have it. Signed with the account's own key: it deletes nothing else of the
  * Casa's, and still works after a deploy. */
 const ticketOf = (key: string, download: string, torrent: string) => {
   const mac = createHmac('sha256', key)
@@ -42,8 +49,12 @@ const ticketOf = (key: string, download: string, torrent: string) => {
   return `${download}.${torrent}.${mac}`
 }
 
-/** The file's link, and the torrent only when this added it: what the Casa
- * already had stays. */
+const noList = () => new Failure('provider_unavailable')
+
+/** The file's link, and what this added for it: what the Casa already had stays.
+ * Decision of the Owner (#5008): the whole account is read before the add, an entry
+ * that was there is only read, and without the list nothing is asked for. Opening a
+ * report is no Play. */
 async function openedFile(
   client: DebridClient,
   file: File,
@@ -51,28 +62,48 @@ async function openedFile(
 ) {
   const hash = file.infoHash.toLowerCase()
   const source = { hash, filename: file.name, index: file.fileIndex }
-  const id = await client.find(hash, signal)
-  if (id !== undefined && (await takeEntry({ kind: 'torrents', id })))
-    try {
-      return {
-        ...(await openEntry(client, id, source, signal)),
-        torrent: '',
-      }
-    } catch (error) {
-      // Hers may leave this file out.
-      if (reason(error) !== 'no_source') throw error
-    }
-  const torrent = await add(client, source, signal)
+  const before = await client.contents(signal, new Set(['torrent'] as const))
+  if (!before) throw noList()
+  // A check may be looking at the torrent.
+  const end = await turnToCheck(client, source, signal)
+  if (!end) throw noList()
+  const mine: Entry[] = []
   try {
-    return { ...(await openEntry(client, torrent, source, signal)), torrent }
+    const { entry, ours } = await addedEntry(client, source, signal, noList)
+    if (ours) mine.push(entry)
+    // Off the record that a check deletes from.
+    else if (!(await takeEntry(entry))) throw new Failure('no_source')
+    const ready = await client.ready(entry.id, source, signal, {
+      mayPrepare: () => ours && isCheckEntry(entry),
+      atOnce: !ours,
+    })
+    if (ready.link === undefined) throw new Failure('no_source')
+    // Not cancelled once sent: nobody else would know of the download.
+    const sent = moment()
+    const { url, download } = await client.open(
+      ready,
+      AbortSignal.timeout(10_000),
+    )
+    const link: Entry = { kind: 'downloads', id: download ?? '' }
+    if (!before.ids.has(link.id) && recordEntry(client.account, link, sent))
+      mine.push(link)
+    if (!url || !download) throw new Failure('provider_unavailable')
+    return { url, mine }
   } catch (error) {
-    await remove(client, 'torrents', torrent)
+    const time = AbortSignal.timeout(10_000)
+    for (const entry of mine)
+      await removeAdded(client, entry, time, 'failure link')
     throw error
+  } finally {
+    end()
   }
 }
 
+/** Deletes what this added, unless a play came to use it. */
 const remove = (client: DebridClient, kind: Entry['kind'], id: string) =>
-  client.remove({ kind, id }, AbortSignal.timeout(10_000))
+  deleteEntry({ kind, id }, () =>
+    client.remove({ kind, id }, AbortSignal.timeout(10_000)),
+  )
 
 type Key = { key: string } | { error: string }
 type As = { owner: string; account: string }
@@ -132,15 +163,12 @@ export function failureLinks(engine: Engine, as: As): FailureLinks {
     open: (file, sealingKey) =>
       withKey(async (key) => {
         const signal = AbortSignal.timeout(30_000)
-        const { url, download, torrent } = await openedFile(
-          realDebrid(key),
-          file,
-          signal,
-        )
-        if (!url || !download) return { error: 'provider_unavailable' }
+        const { url, mine } = await openedFile(realDebrid(key), file, signal)
+        const idOf = (kind: Entry['kind']) =>
+          mine.find((entry) => entry.kind === kind)?.id ?? ''
         return {
           link: sealed(url, sealingKey),
-          ticket: ticketOf(key, download, torrent),
+          ticket: ticketOf(key, idOf('downloads'), idOf('torrents')),
         }
       }),
     close: (ticket) =>
@@ -149,13 +177,13 @@ export function failureLinks(engine: Engine, as: As): FailureLinks {
         const expected = Buffer.from(ticketOf(key, download, torrent))
         const given = Buffer.from(ticket)
         if (
-          !downloadId(download) ||
+          (download && !downloadId(download)) ||
           given.length !== expected.length ||
           !timingSafeEqual(given, expected)
         )
           return { error: 'invalid_ticket' }
         const client = realDebrid(key)
-        await remove(client, 'downloads', download)
+        if (download) await remove(client, 'downloads', download)
         if (torrent) await remove(client, 'torrents', torrent)
         return { deleted: true }
       }),

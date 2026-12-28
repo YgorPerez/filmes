@@ -145,13 +145,6 @@ const addOnce = (
     (id) => id,
   )
 
-/** Adds a source for a play. */
-export const add = (
-  client: DebridClient,
-  source: DebridSource,
-  signal: AbortSignal,
-) => patiently(signal, () => addOnce(client, source, signal))
-
 /** Adds a source only to look at a file of it (#3316). Once sent, the request
  * is not cancelled: the service could add an entry nobody has the id of. */
 async function addToCheck(
@@ -304,7 +297,7 @@ export async function openReady(
 }
 
 /** Opens a file of an entry the account has, by the entry's id. */
-export async function openEntry(
+async function openEntry(
   client: DebridClient,
   id: string,
   source: DebridSource,
@@ -399,15 +392,16 @@ export async function addProven(
   return { entry, ours: recordEntry(client.account, entry, sent) }
 }
 
-/** The entry of a source added to see whether the service has it ready, and
- * whether this made it. */
-async function addedEntry(
+/** The entry of a source added to look at a file of it, and whether this made it.
+ * `noList` when nobody can tell what the account has: then nothing was added. */
+export async function addedEntry(
   client: DebridClient,
   source: DebridSource,
   signal: AbortSignal,
+  noList: () => Error = notCached,
 ) {
   const added = await addProven(client, source, signal)
-  if (!added) throw notCached()
+  if (!added) throw noList()
   const { entry, ours } = added
   if (!ours) return added
   try {
