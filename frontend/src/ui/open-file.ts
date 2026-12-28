@@ -97,9 +97,11 @@ export async function openTracks(
   }
   const file = await convert()
   if (!file) return withoutConverter(direct, byFinder, others)
+  // Prefer only an eligible reader. A converter-only link must not get a
+  // speculative range request while another source prepares.
   const preferred =
     !extension && others.preferOriginal && !file.pictureConverts
-      ? direct
+      ? byFinder[0]
       : undefined
   return new LinkFile(file, byFinder, moved, preferred)
 }
