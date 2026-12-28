@@ -354,7 +354,7 @@ test('Cast opens the later copy where the film stopped, and its numbers hold thr
         url.replace('/api/tv/', ''),
         said,
       )
-      return new Response(told && JSON.stringify(told), { status })
+      return new Response(told ? JSON.stringify(told) : null, { status })
     }) as typeof fetch,
   })
   const { connection, connect } = castLink(
