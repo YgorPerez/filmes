@@ -395,18 +395,29 @@ test('the next file has all the time that is left', async () => {
 const picks4K = { ...stepped, exactQuality: 2160, anyAudio: true }
 const uhd = { held: true, quality: '2160p' }
 
+test('no lower quality takes the place of a slow file of the quality she picked', async () => {
+  const { slow, device } = await casa(useFixture(), { a: uhd, b: held })
+  slow.set('info a', 9000)
+  expect(await device(picks4K)).toMatchObject({
+    ms: 9000,
+    url: urlOf('a'),
+    asked: ['torrents', 'info a', 'link a'],
+  })
+})
+
 test.each([
-  ['whatever its language', picks4K],
-  ['in her language', { ...stepped, exactQuality: 2160 }],
+  ['a film', {}],
+  ['the next episode', { film: 'tt9050703', season: 2, episode: 1 }],
 ])(
-  'no lower quality takes the place of a slow file of the quality she picked, %s',
-  async (_, pick) => {
-    const { slow, device } = await casa(useFixture(), { a: uhd, b: held })
-    slow.set('info a', 9000)
-    expect(await device(pick)).toMatchObject({
-      ms: 9000,
-      url: urlOf('a'),
-      asked: ['torrents', 'info a', 'link a'],
+  'a quality kept from an earlier play gives way in %s, as Automática does',
+  async (_, title) => {
+    const { silent, device } = await casa(useFixture(), { a: uhd, b: held })
+    silent.add('info a')
+    const kept = { ...stepped, ...title, exactQuality: 2160 }
+    expect(await device(kept)).toMatchObject({
+      ms: HALF,
+      url: urlOf('b'),
+      failures: { [idOf('a')]: 'file_stalled' },
     })
   },
 )

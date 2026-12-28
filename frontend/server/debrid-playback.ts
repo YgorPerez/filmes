@@ -385,8 +385,9 @@ function orLeftUnread(
 
 /** Whether another file may play in the place of one that is slow: not of one
  * she picked, in this play or the last, nor when it is further from her
- * language, of another height than the quality she picked, or the service would
- * first have to download it. */
+ * language, of another height than the quality she picked for this very play, or
+ * the service would first have to download it. A quality kept from an earlier
+ * play (`exactQuality` alone) gives way to a lower one, as when none opens. */
 function givesWay(
   selected: Candidate,
   rest: readonly Candidate[],
@@ -401,7 +402,8 @@ function givesWay(
     rest.some(
       (other) =>
         opening.languages.mayReplace(selected, other) &&
-        (options.exactQuality === undefined ||
+        (!options.anyAudio ||
+          options.exactQuality === undefined ||
           other.resolution === selected.resolution) &&
         !(viaDebrid(other) && mustFetch(waysOf(other))),
     )
