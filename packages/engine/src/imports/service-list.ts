@@ -31,6 +31,8 @@ const Watch = Schema.Struct({
   number: Schema.NullOr(Schema.Int),
   /** The instant or the day; null when nobody knows. */
   at: Schema.NullOr(Schema.String),
+  /** The latest time, when the service told of others after that one. */
+  last: Schema.optionalKey(Schema.String),
   /** The Episódios (tt...) it is, once placed; on a film, none. */
   episodes: Schema.optionalKey(Schema.Array(Schema.String)),
   /** An episode can have a rating without a history entry on Trakt. */

@@ -52,6 +52,7 @@ import {
   isOurs,
   keep,
   LEASE_MS,
+  watchedAgain,
 } from './service-agreement.ts'
 import { reloadPersonSimkl } from './backups.ts'
 import {
@@ -104,6 +105,24 @@ const keyOf = (service: Pick<LiveService, 'numbers'>, title: ServiceTitle) => {
   return base === undefined ? null : `${base}:${title.ids[base]}`
 }
 
+/** When she last watched it, as far as the service told. */
+export const lastWatched = ({ at, last }: ListedWatch) => last ?? at
+
+const timeOf = (at: string | null) => (at === null ? 0 : Date.parse(at))
+
+// A list of every viewing may have the newest one first.
+const watchedAfter = (
+  previous: ListedWatch,
+  watch: ListedWatch,
+): ListedWatch => {
+  const last = lastWatched(previous)
+  return {
+    ...without(previous, 'ratingOnly', 'last'),
+    ...watch,
+    ...(last !== null && timeOf(last) > timeOf(watch.at) && { last }),
+  }
+}
+
 const sameWatch = (a: ListedWatch, b: ListedWatch) =>
   a.season === b.season && a.number === b.number
 
@@ -119,11 +138,11 @@ const episodeAfter = (
     case 'unlisted':
       return previous
     case 'watched':
-      return previous ? { ...without(previous, 'ratingOnly'), ...watch } : watch
+      return previous ? watchedAfter(previous, watch) : watch
     case 'unwatched':
       return previous?.rating === undefined
         ? undefined
-        : { ...previous, at: null, ratingOnly: true }
+        : { ...without(previous, 'last'), at: null, ratingOnly: true }
     case 'rated':
       return {
         ...(previous
@@ -656,8 +675,22 @@ export const bringEntries = Effect.fnUntraced(function* (
   const had = episodesOf(before)
   const has = episodesOf(list)
   yield* reconcileEpisodes(db, person, service, had, has, today, via)
-  // Only what is new: one she took out of the Finder stays out.
-  const fresh = new Map([...has].filter(([id]) => !had.has(id)))
+  // Only what is new: one she took out of the Finder stays out, until she
+  // watches it again there.
+  const ledger = yield* agreements(slug)
+  const { shownEpisode } = db.releases()
+  const fresh = new Map(
+    [...has].flatMap(([id, watch]) => {
+      const previous = had.get(id)
+      if (!previous) return [[id, watch] as const]
+      const at = lastWatched(watch)
+      const row = ledger.get('watched ' + shownEpisode(id))
+      return via === 'account' &&
+        watchedAgain(row, service, lastWatched(previous), at)
+        ? [[id, { ...watch, at }] as const]
+        : []
+    }),
+  )
   const merged = yield* mergeImportedEpisodes(
     db,
     slug,

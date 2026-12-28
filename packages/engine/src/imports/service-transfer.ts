@@ -41,6 +41,7 @@ import {
   keep,
   key,
   LEASE_MS,
+  observing,
   sending,
   settled,
   type Ledger,
@@ -63,6 +64,7 @@ import {
 } from '../sources/Source.ts'
 import {
   SYNC_EVERY_MS,
+  lastWatched,
   syncDelay,
   promised,
   NOTHING,
@@ -200,7 +202,8 @@ function episodeFacts(
   shownEpisode: (episode: string) => string,
   add: (item: Observation) => void,
 ) {
-  for (const { episodes, at, rating, ratedAt, ratingOnly } of entry.watched) {
+  for (const watch of entry.watched) {
+    const { episodes, rating, ratedAt, ratingOnly } = watch
     for (const episode of episodes ?? []) {
       if (rating !== undefined)
         add({
@@ -216,7 +219,7 @@ function episodeFacts(
         kind: 'episode',
         field: 'watched',
         value: 'watched',
-        at,
+        at: lastWatched(watch),
       })
     }
   }
@@ -308,8 +311,14 @@ const snapshot = Effect.fnUntraced(function* (
           at: entry.stateAt ?? null,
         })
       if (kind === 'film')
-        for (const { at } of entry.watched)
-          add({ id, kind, field: 'watched', value: 'watched', at })
+        for (const watch of entry.watched)
+          add({
+            id,
+            kind,
+            field: 'watched',
+            value: 'watched',
+            at: lastWatched(watch),
+          })
       episodeFacts(entry, shownEpisode, add)
     }
   }
@@ -961,7 +970,7 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
                     awaiting: awaitingRead(current, id, title, idsOf(title)),
                   }
                 : unchanged && { pending: false }),
-              observed: { ...current.observed, [id]: row.value },
+              ...observing(current, id, row),
             })
           }
           yield* keep(slug, saved)

@@ -3,13 +3,16 @@ import { Effect } from 'effect'
 import { createHash } from 'node:crypto'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { recordingsCopy } from '../sources/support.ts'
 import { afterEach, expect, test, vi } from 'vite-plus/test'
 import {
+  ACCESS_REVOKED,
   SourceFailure,
   episodeHistory,
   forgetService,
   history,
+  personEdit,
   personSeen,
   syncService,
   markEpisodes,
@@ -1206,6 +1209,11 @@ test.each([
 )
 
 const LATER = '2027-01-02T21:00:00Z'
+const again = {
+  change: 'watched',
+  title: { ...title, kind: 'episode', season: 1, number: 1 },
+  at: LATER,
+} satisfies ServiceChange
 
 test.each(
   [false, true].flatMap((sinceCursor) =>
@@ -1294,3 +1302,179 @@ test.each(
     ).toEqual(watching ? {} : { tt9050701: edit === 'rated' ? 9 : 8 })
   },
 )
+
+const useDated = (
+  { vars }: ReturnType<typeof useFixture>,
+  id: 'trakt' | 'simkl',
+  sinceCursor: boolean,
+) => {
+  const fake = new FakeService({ id, sinceCursor })
+  const sending = { mode: 'taken' as 'taken' | 'refused' | 'lost' }
+  const service: LiveService = {
+    ...asLiveService(fake),
+    // Trakt lists every viewing, the newest first.
+    read: (...args) =>
+      fake.read!(...args).pipe(
+        Effect.map((read) =>
+          read && read !== ACCESS_REVOKED && read.whole
+            ? { ...read, changes: read.changes.toReversed() }
+            : read,
+        ),
+      ),
+    write: (slug, changes, ...rest) => {
+      const { mode } = sending
+      // A day goes to Trakt as its noon in UTC.
+      const args = [
+        slug,
+        changes.map((change) =>
+          'at' in change && change.at?.length === 10
+            ? { ...change, at: change.at + 'T12:00:00Z' }
+            : change,
+        ),
+        ...rest,
+      ] as const
+      return mode === 'taken'
+        ? fake.write(...args)
+        : (mode === 'lost'
+            ? Effect.asVoid(fake.write(...args))
+            : Effect.void
+          ).pipe(
+            Effect.andThen(
+              Effect.fail(
+                new SourceFailure({ reason: 'HTTP 503', transient: true }),
+              ),
+            ),
+          )
+    },
+  }
+  const engine = makeEngine(vars, { services: [service] })
+  engines.push(engine)
+  const ok = async (done: Promise<{ readonly exitCode: number }>) =>
+    expect((await done).exitCode).toBe(0)
+  const sync = () => ok(engine.run(syncServices({ person, asked: true })))
+  const mark = () =>
+    ok(
+      engine.run(
+        markEpisodes({ person, show: 'tt9050701', episodes: ['tt9050711'] }),
+      ),
+    )
+  const unmark = () =>
+    ok(engine.run(unmarkEpisodes({ person, episodes: ['tt9050711'] })))
+  const seen = async () =>
+    JSON.stringify((await engine.run(episodeHistory(person))).output).includes(
+      'tt9050711',
+    )
+  const watches = () =>
+    fake.list(person).filter(({ change }) => change === 'watched')
+  return { fake, engine, sending, ok, sync, mark, unmark, seen, watches }
+}
+
+test.each(
+  [false, true].flatMap((sinceCursor) =>
+    ['2026-11-20T06:00:00Z', '2026-11-20T15:00:00Z'].map((now) => ({
+      sinceCursor,
+      now,
+    })),
+  ),
+)(
+  'the date the Finder sent is no new Nota when the next send is refused at $now (cursor $sinceCursor)',
+  async ({ sinceCursor, now }) => {
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse(now))
+    const fixture = useFixture()
+    const { fake, engine, sending, sync } = useDated(
+      fixture,
+      'trakt',
+      sinceCursor,
+    )
+    fake.connect(person)
+    const film = 'tt9001801'
+    await sync()
+    const { ok } = fixture
+    const day = '2026-11-20'
+    await ok(personRate({ person, ratings: [{ film, rating: 8 }] }))
+    using db = new DatabaseSync(fixture.database, { readOnly: true })
+    const id = String(
+      db
+        .prepare('SELECT fato_id FROM notas WHERE pessoa = ? AND filme_id = ?')
+        .get(person, film)?.['fato_id'],
+    )
+    await sync()
+    sending.mode = 'refused'
+    await ok(
+      personEdit({
+        person,
+        kind: 'seen',
+        id,
+        watched: day,
+        rating: '9/10',
+      }),
+    )
+    await sync()
+    sending.mode = 'taken'
+    await sync()
+    expect(
+      (await engine.run(personRatingsOf({ person, films: [film] }))).output,
+    ).toEqual({ [film]: 9 })
+  },
+)
+
+test.each(
+  [false, true].flatMap((sinceCursor) =>
+    (['refused', 'lost', 'taken', 'taken and read'] as const).map((answer) => ({
+      sinceCursor,
+      answer,
+    })),
+  ),
+)(
+  'an episode watched again after its removal was $answer stays in both places (cursor $sinceCursor)',
+  async ({ sinceCursor, answer }) => {
+    const { fake, sending, sync, unmark, seen, watches } = useDated(
+      useFixture(),
+      'trakt',
+      sinceCursor,
+    )
+    fake.connect(person, [episode(1)])
+    await sync()
+    await sync()
+    expect(await seen()).toBe(true)
+    await unmark()
+    sending.mode = answer === 'taken and read' ? 'taken' : answer
+    await sync()
+    sending.mode = 'taken'
+    if (answer === 'taken and read') await sync()
+    fake.does(person, again)
+    for (let run = 0; run < 3; run++) await sync()
+    expect(watches()).toContainEqual(again)
+    expect(await seen()).toBe(true)
+    const { length } = fake.written
+    await sync()
+    expect(fake.written).toHaveLength(length)
+  },
+)
+
+test('a Nota put back on the service wins even when a single read saw it first', async () => {
+  const { fake, engine, ok, sync } = useDated(useFixture(), 'simkl', true)
+  const rated = (rating: number, when: string): ServiceChange => ({
+    change: 'rated',
+    title,
+    rating,
+    at: when,
+  })
+  fake.connect(person, [rated(8, at)])
+  await sync()
+  await ok(
+    engine.run(
+      personRate({ person, ratings: [{ film: 'tt9050701', rating: 9 }] }),
+    ),
+  )
+  await sync()
+  fake.does(person, rated(8, LATER))
+  await ok(engine.run(syncService({ person, service: 'simkl', asked: true })))
+  await sync()
+  await sync()
+  expect(fake.list(person)).toEqual([rated(8, LATER)])
+  expect(
+    (await engine.run(personRatingsOf({ person, films: ['tt9050701'] })))
+      .output,
+  ).toEqual({ tt9050701: 8 })
+})

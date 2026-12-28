@@ -44,7 +44,12 @@ const Place = {
 }
 const Pending = Schema.Union([
   Value,
-  Schema.Struct({ before: Value, ...Place }),
+  Schema.Struct({
+    before: Value,
+    /** The date of that value. */
+    at: Schema.optionalKey(Schema.NullOr(Schema.String)),
+    ...Place,
+  }),
 ])
 const Row = Schema.Struct({
   /** The diary viewing whose score was cleared by a service. */
@@ -77,6 +82,11 @@ const Row = Schema.Struct({
     ),
   ),
   observed: Schema.Record(Schema.String, Value),
+  /** The date of what each account has, as it was read or sent. The same
+   * value with a later one is a new edit there. */
+  dates: Schema.optionalKey(
+    Schema.Record(Schema.String, Schema.NullOr(Schema.String)),
+  ),
 })
 export type Observation = typeof Field.Type
 export type Agreement = typeof Row.Type
@@ -110,6 +120,9 @@ export const keep = Effect.fnUntraced(function* (slug: string, ledger: Ledger) {
 const prior = (pending: typeof Pending.Type) =>
   pending !== null && typeof pending === 'object' ? pending.before : pending
 
+const dateBefore = (pending: typeof Pending.Type) =>
+  pending !== null && typeof pending === 'object' ? pending.at : undefined
+
 const placeOf = (title: ServiceTitle, ids: ServiceTitle['ids']) => ({
   ids: { ...ids, ...title.ids },
   ...(title.season !== undefined && { season: title.season }),
@@ -141,6 +154,35 @@ export const sending = (
 
 const second = (at: string) =>
   Math.floor(Date.parse(at.includes('T') ? at : traktTimestamp(at)) / 1000)
+
+/** Whether an account dates a value otherwise than it did. */
+const redated = (known: string | null | undefined, at: string | null) =>
+  known !== undefined &&
+  at !== null &&
+  (known === null || second(known) !== second(at))
+
+/** What an account has now, by a read or by a send it took. */
+export const observing = (
+  { observed, dates }: Pick<Agreement, 'observed' | 'dates'>,
+  service: ServiceId,
+  { value, at }: Pick<Observation, 'value' | 'at'>,
+) => ({
+  observed: { ...observed, [service]: value },
+  dates: { ...dates, [service]: at },
+})
+
+/** Whether she watched again, on the account, an episode that the Finder
+ * no longer has: its list there may still show the watch that went out. */
+export const watchedAgain = (
+  row: Agreement | undefined,
+  service: ServiceId,
+  before: string | null,
+  at: string | null,
+) =>
+  row?.value === null &&
+  at !== null &&
+  redated(before, at) &&
+  (row.observed[service] === null || Date.parse(at) > row.instant)
 
 /** Whether what the service says now is a write of ours that nobody
  * answered. Her own edit there may have the same value, and its date tells:
@@ -175,9 +217,15 @@ export function awaitingRead(
   const previous = row.awaiting?.[service]
   const before =
     previous === undefined ? (row.observed[service] ?? null) : prior(previous)
+  const at =
+    previous === undefined ? row.dates?.[service] : dateBefore(previous)
   return {
     ...row.awaiting,
-    [service]: { before, ...placeOf(title, ids) },
+    [service]: {
+      before,
+      ...(at !== undefined && { at }),
+      ...placeOf(title, ids),
+    },
   }
 }
 
@@ -250,7 +298,14 @@ export function compare(
     const attempt = origin === 'finder' ? undefined : saved?.sent?.[origin]
     // Whatever a read says of the title settles the attempt.
     const old = saved && origin !== 'finder' ? settled(saved, origin) : saved
-    const pending = old?.awaiting?.[origin]
+    const waits = old?.awaiting?.[origin]
+    // With another date it is no stale image of what we replaced.
+    const pending =
+      waits !== undefined &&
+      prior(waits) === change.value &&
+      redated(dateBefore(waits), change.at)
+        ? undefined
+        : waits
     if (
       old &&
       pending !== undefined &&
@@ -265,11 +320,13 @@ export function compare(
     if (saved && old && attempt) {
       const last = Math.max(...attempt.tries.map(({ time }) => time))
       const same = change.value === (old.observed[origin] ?? null)
-      // She may rate it again as it was before a write that did land.
+      // She may rate or watch it again as it was before the write. The
+      // date we sent with that value ourselves may be later than now.
       again =
         same &&
-        change.field === 'rated' &&
+        change.field !== 'state' &&
         change.at !== null &&
+        redated(old.dates?.[origin], change.at) &&
         change.at.length > 10 &&
         Date.parse(change.at) > Math.max(last, old.instant)
       if (same && !again) {
@@ -289,16 +346,20 @@ export function compare(
         ledger.set(place, {
           ...old,
           awaiting,
-          observed: { ...old.observed, [origin]: change.value },
+          ...observing(old, origin, change),
         })
         continue
       }
     }
     if (old?.observed[origin] === change.value && !again) {
-      if (pending !== undefined) ledger.set(place, { ...old, awaiting })
+      if (waits !== undefined) ledger.set(place, { ...old, awaiting })
       continue
     }
-    const observed = { ...old?.observed, [origin]: change.value }
+    const had = { observed: old?.observed ?? {}, dates: old?.dates ?? {} }
+    const seen =
+      origin === 'finder'
+        ? { ...had, observed: { ...had.observed, finder: change.value } }
+        : observing(had, origin, change)
     const recorded = Date.parse(change.at ?? '')
     const changedList =
       origin === 'simkl' &&
@@ -345,12 +406,12 @@ export function compare(
               }),
             origin,
             instant,
-            observed,
+            ...seen,
             awaiting,
             ...(old?.sent && { sent: old.sent }),
             pending: old?.value !== change.value || !!old?.pending,
           }
-        : { ...old, observed, awaiting },
+        : { ...old, ...seen, awaiting },
     )
   }
 }
@@ -369,6 +430,7 @@ export const forgetAgreement = Effect.fnUntraced(function* (
     const awaiting = { ...row.awaiting }
     delete awaiting[id]
     const { sent } = settled(row, id)
+    const { [id]: _date, ...dates } = row.dates ?? {}
     const origin =
       row.origin === id
         ? SERVICE_IDS.find(
@@ -383,6 +445,7 @@ export const forgetAgreement = Effect.fnUntraced(function* (
         awaiting,
         ...(sent && { sent }),
         observed,
+        dates,
         ...(id === 'myanimelist' && { pending: false }),
       })
   }
