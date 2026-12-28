@@ -246,3 +246,49 @@ node scripts/search-report.ts /tmp/search-results.jsonl
 - `E2E_SEARCH_TRACE=1` grava o trace, para o trabalho dos quadros. Os tempos vêm só das aberturas sem ele.
 - Para comparar versões, guarde o `.output` de cada uma, troque a pasta entre as rodadas em ABBA e use `E2E_BUILT=1` com o nome dela em `E2E_SEARCH_BUILD`.
 - O arquivo só tem dados da fixture. Não o commite.
+
+## Investigação do [#4913](https://github.com/YgorPerez/filmes/issues/4913) · 28/12/2026
+
+**A página do título disputa a rede com os pôsteres.** A busca por “farol” encontra um título. Mesmo depois de limpar a caixa, os arquivos pedidos por esse resultado continuam vindo durante a busca por “casa”. Adiar o pedido ajudou os pôsteres, mas custou mais de um segundo na primeira ficha completa.
+
+Medi no build de produção de `fdc4cd036`, com o mesmo roteiro, rede e CPU acima, Chrome headless e só a fixture. Cada letra de uma sequência abaixo é uma abertura em contexto novo. Alternei a constante `FOUND_REST` do módulo servido, mantendo o resto do build, inclusive a compressão. A máquina estava compartilhada e mais lenta que no #4698. Não registrei a carga por rodada. Só comparo alternativas intercaladas aqui, sem atribuir a diferença para o #4698 a uma mudança no site.
+
+### Pôsteres depois do Enter · parcial
+
+A é a espera atual de 500 ms e B, 950 ms. Em ABBA ABBA, as medianas do Enter aos títulos foram 379 e 407 ms, e até os pôsteres, **950 e 858 ms**. Nenhuma troca de imagem entre títulos. A referência de 727 ms segue aberta.
+
+Antes do primeiro toque num cartão, consultei `performance.getEntriesByType('resource')` e comparei o intervalo de cada arquivo do título com o do primeiro pedido ao último pôster de “casa”. Em A, um dos arquivos da página ainda baixava em três das quatro aberturas. Os pôsteres levaram 573, 564 e 562 ms nessas três e 462 ms na outra. Em B, sem esse download simultâneo, levaram 467, 471, 468 e 456 ms.
+
+Repeti ABBA esperando o primeiro `dialog [data-sheet-body] article` antes de fechar. Um `MutationObserver` marcou quando o artigo entrou no DOM, a partir do toque no cartão. É uma aproximação da ficha completa, sem medir pintura. O teste habitual pode fechar a ficha assim que o nome aparece no esqueleto.
+
+| Espera | Pôsteres de “casa” desde Enter (ms) | Artigo desde o toque (ms) |
+| ------ | ----------------------------------- | ------------------------- |
+| 500 ms | 969 e 934                           | 1.133 e 1.245             |
+| 950 ms | 863 e 840                           | 2.233 e 2.391             |
+
+Testei ainda 250 ms em AEEA. Em E o arquivo começou 23 e 13 ms antes do fim do download de “farol”. Depois de Enter os pôsteres vieram em 4.479 e 1.578 ms, contra 992 e 956 ms em A. Só a espera pela resposta da busca em E levou 3.048 e 857 ms, contra 200 e 207 em A. A rodada não separa o efeito de antecipar o pedido da lentidão do servidor local. Não há ganho demonstrado para manter.
+
+### Comandos e quadros
+
+Em CDDC, C é o site atual e D acrescenta `contain: layout style` à grade e `touch-action: manipulation` ao formulário, aos links da grade e aos botões da ficha. A hipótese era reduzir o trabalho de layout ao mudar o foco e a espera do toque. Duas aberturas de cada por entrada, quatro fechamentos por versão. A amostra é exploratória. Nenhum dos cinco comandos ficou em 100 ms. A alternativa piorou o pior caso do × e o trabalho da busca, por isso saiu.
+
+| Toque no celular       | C p50 / máximo (ms) | D p50 / máximo (ms) | Estado no site                |
+| ---------------------- | ------------------- | ------------------- | ----------------------------- |
+| Foco na caixa          | 434 / 759           | 267 / 564           | Aberta                        |
+| Limpar                 | 137 / 367           | 123 / 548           | Parcial no #4698, aberta aqui |
+| Abrir a primeira ficha | 430 / 755           | 335 / 427           | Parcial desde o #4698         |
+| Abrir a segunda        | 269 / 369           | 254 / 268           | Parcial desde o #4698         |
+| Fechar                 | 311 / 1.067         | 210 / 361           | Aberta                        |
+
+Repeti CDDC com trace à parte. Média / pior 1% em ms, metas de 6,06 / 16,67 ms. Estado da média e do pior 1% em C, nessa amostra. Na animação, o pior 1% é um quadro por célula.
+
+| Entrada | Trecho   | C          | D            | Média / pior 1%   |
+| ------- | -------- | ---------- | ------------ | ----------------- |
+| Mouse   | Busca    | 2,55 / 26  | 2,68 / 30    | Cumprida / aberta |
+| Teclado | Busca    | 2,38 / 31  | 2,26 / 30    | Cumprida / aberta |
+| Toque   | Busca    | 21 / 479   | 40 / 562     | Aberta / aberta   |
+| Mouse   | Animação | 2,61 / 25  | 2,20 / 14,94 | Cumprida / aberta |
+| Teclado | Animação | 3,70 / 36  | 3,15 / 30    | Cumprida / aberta |
+| Toque   | Animação | 11,99 / 69 | 11,69 / 40   | Aberta / aberta   |
+
+**Aparelho físico continua aberto.** O perfil móvel do Chrome não mede teclado virtual, GPU ou cadência na tela do aparelho. Nenhuma execução usou Android ou dados reais.
