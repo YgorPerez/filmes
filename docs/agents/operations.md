@@ -121,6 +121,21 @@ Para saber quanto cada etapa demora até o primeiro quadro, rode na VPS, no cont
 
 A via `list` é um pedido só da lista. Nas etapas do servidor, `debrid` e `torrent` dizem se a Casa tem Real-Debrid; nas do player, por onde o arquivo chegou, `kept` é o que o aparelho guardou da última vez, e `none`, quando nada foi achado. As contagens ficam 90 dias em `FILMES_PLAYBACK_STAGES` (na imagem, `/data/playback-stages.sqlite`), sem backup. Para comparar uma mudança, use o dia do deploy como corte. Cada pedido também sai no log do contêiner, numa linha `resolver:`.
 
+## Últimos 100 inícios por modo (#4329)
+
+A meta da spec #4323 é que 95 dos últimos 100 inícios conclusivos de cada modo comecem em até 8 s e toquem 10 s sem parar. Para ler onde cada um está, rode na VPS, no contêiner no ar, `node ops/data-store.mjs starts`. Fora da imagem, `pnpm data:starts` com `FILMES_SPEED_DB`. A saída é um JSON só com contagens e medianas:
+
+- `real`: um item por modo (`cast`, `fire-tv`, `android-tv`, `tv-browser`, `phone`, `computer`). Nunca some nem tire a média de dois modos.
+  - `conclusive`, `passed` e `missed` contam os últimos 100 conclusivos. `partial` verdadeiro quer dizer que os 30 dias guardados têm menos de 100: `goalMet` fica nulo e ninguém pode dizer que a meta foi cumprida.
+  - `cancelled` são as perdas em que a pessoa desistiu de esperar, antes (`before8s`) ou depois (`after8s`) dos 8 s. `otherMisses` são as demais, por motivo. As duas somam `missed`.
+  - `inconclusive` são os inícios do mesmo período que não provam nada, por motivo, fora dos 100. `unmeasured` alto quer dizer que o player não consegue medir ou que os relatórios não chegam.
+  - `start` é a mediana até o filme começar, só dos que começaram, com quantos foram; `neverStarted` diz quantos ficaram de fora dela. No Chromecast, esse é o tempo mínimo, e `startAtMost`, o máximo. Os tempos vão em passos de 100 ms, para cima.
+  - `stages` é a mediana de cada etapa, com quantos a tiveram. Elas se sobrepõem: não some.
+- `withoutStarts`: os modos sem nenhum início real em 30 dias. Não é um zero nem um acerto: nada se sabe deles. Um app antigo não manda nada e cai aqui.
+- `ownCopy` e `controlled`: Downloads e arquivos da própria pessoa, e os testes controlados. Ficam fora da meta.
+
+Um início entra na conta uns 5 minutos depois do último relatório dele. O som em sincronia não sai daqui: prova-se em testes controlados.
+
 ## Faixas do arquivo (#3314)
 
 O que o servidor aprendeu das faixas de áudio de cada arquivo fica em `FILMES_FILE_TRACKS` (na imagem, `/data/file-tracks.sqlite`), sem backup: apagar o arquivo com o contêiner parado só faz o servidor aprender de novo. Guarda até 50 mil arquivos, e os primeiros aprendidos saem primeiro.
