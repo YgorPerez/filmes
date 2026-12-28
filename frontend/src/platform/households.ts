@@ -2129,7 +2129,9 @@ export function tvPairing(
       engine: Engine,
     ) => confirm(exchange, { code, household }, by, engine),
     /** Lets go of the codes' store, as a server that stops does: for tests. */
-    close: exchange.codes.close,
+    close: () => {
+      exchange.codes.close()
+    },
   }
 }
 
