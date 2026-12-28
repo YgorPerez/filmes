@@ -862,7 +862,9 @@ for (const converted of [undefined, ['en', 'de']])
     page,
   }) => {
     await loginAsBruno(page)
-    const file = converted ? 'audio-tracks.mkv' : 'dolby-tracks.mkv'
+    const asked = piecesAsked(page)
+    // A readable original takes precedence and ends at 20 s, before this resume.
+    const file = converted ? 'no-cors/audio-tracks.mkv' : 'dolby-tracks.mkv'
     const video = await playFile(page, file, {
       language: 'de',
       position: 30_000,
@@ -872,6 +874,7 @@ for (const converted of [undefined, ['en', 'de']])
     await expect(video).toHaveAttribute('src', /^blob:/)
     await listen(video)
     await expectTone(page, GERMAN)
+    if (converted) expect(asked[0]).toBe('ger1 30')
     // As the new stream takes the element, before it has any of the film.
     await video.evaluate((v: HTMLVideoElement) => {
       new MutationObserver((_, observer) => {
@@ -886,6 +889,7 @@ for (const converted of [undefined, ['en', 'de']])
     const { time } = await position(video)
     expect(time).toBeGreaterThanOrEqual(10)
     expect(time).toBeLessThan(25)
+    if (converted) expect(asked).toContain('eng1 10')
   })
 
 test('an empty resume piece recovers German from before the requested point without playing early (#4785)', async ({
