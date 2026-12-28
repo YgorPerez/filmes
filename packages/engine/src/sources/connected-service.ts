@@ -229,6 +229,13 @@ export interface LiveService {
         lease?: string,
       ) => OnHerAccount<ServiceRead>)
     | null
+  /** The cursor a read would leave now, by the cheapest question there is: the
+   * same one as before says that nothing changed there since. Absent: only a
+   * read can tell. */
+  readonly cursor?: (
+    person: string,
+    lease?: string,
+  ) => OnHerAccount<{ readonly cursor: string }>
   /** Writes `changes`, in order of kind. Writing one twice changes nothing
    * more there, but for a watch where it counts `plays`. */
   readonly write: (

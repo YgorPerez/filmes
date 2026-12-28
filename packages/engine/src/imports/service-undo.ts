@@ -35,6 +35,7 @@ import {
   byItself,
   FIELD,
   isSame,
+  isWide,
   leftThere,
   shares,
   toldAll,
@@ -435,7 +436,7 @@ function entry(
   if (first === undefined || reverts.length === 0) return done
   const others = othersOf(sent, read) ?? []
   // A service that is never read has only her file to go by, and she is told so.
-  const left = leftThere(read, first.title, sent)
+  const left = leftThere(read, [first.title], sent)
   const clean =
     (read === null ||
       (left !== null && Object.values(left).every((is) => !is))) &&
@@ -594,20 +595,35 @@ export const continueUndo = Effect.fnUntraced(function* (
       }),
     ),
   )
-  const record = yield* readUndo(slug, id)
   if (!started) return ended(false)
-  if (record === null) return ended(true)
-  const there = read
-    ? yield* read(slug, null, lease).pipe(
-        Effect.catchTag('SourceFailure', (failure) =>
-          failed(slug, account, 'read', failure),
-        ),
-      )
-    : undefined
-  if (there === null || there === ACCESS_REVOKED) return ended(false)
-  // What did not come is not known to be gone.
-  if (there && service.plays && !there.whole) return ended(false)
-  if (there) {
+  if ((yield* readUndo(slug, id)) === null) return ended(true)
+  /** What is left to undo, by what the account has now; null when that is not
+   * known. */
+  const look = Effect.fnUntraced(function* () {
+    const there = read
+      ? yield* read(slug, null, lease).pipe(
+          Effect.catchTag('SourceFailure', (failure) =>
+            failed(slug, account, 'read', failure),
+          ),
+        )
+      : undefined
+    if (there === null || there === ACCESS_REVOKED) return null
+    // What did not come is not known to be gone.
+    if (there && service.plays && !there.whole) return null
+    if (there && (yield* stops(there))) return null
+    const record = yield* readUndo(slug, id)
+    const titles = [
+      ...Map.groupBy(record?.sent ?? [], ({ title }) =>
+        holderOf(title),
+      ).values(),
+    ].map((sent) => stepOf(service, sent, there ?? null, now))
+    return {
+      cursor: there?.cursor,
+      steps: stepsOf(titles.map(({ step }) => step)),
+      waits: titles.some(({ waits }) => waits),
+    }
+  })
+  const stops = Effect.fnUntraced(function* (there: ServiceRead) {
     // An accident there is no undoing of hers: with too much gone at once,
     // the record waits for her answer, as any read does.
     const { had } = yield* hadOn(person, id)
@@ -619,20 +635,48 @@ export const continueUndo = Effect.fnUntraced(function* (
       limitsOf(yield* readLimits(slug, id), previous, now),
       yield* sentThere(person, service, there, had),
     )
-    if (stop) {
+    if (stop)
       yield* saveResult(
         slug,
         account,
         previous,
         store.transaction(commit, () => writeLimits(slug, id, stop)),
       )
-      return ended(false)
+    return stop !== null
+  })
+  /** Whether nothing moved there since `cursor`; null when it does not say. */
+  const isStill = Effect.fnUntraced(function* (
+    cursor: string | null | undefined,
+  ) {
+    if (!service.cursor) return true
+    const current = yield* service
+      .cursor(slug, lease)
+      .pipe(
+        Effect.catchTag('SourceFailure', (failure) =>
+          failed(slug, account, 'read', failure),
+        ),
+      )
+    return current === null || current === ACCESS_REVOKED
+      ? null
+      : current.cursor === cursor
+  })
+  let seen = yield* look()
+  let lookedAgain = false
+  while (seen?.steps.length) {
+    const { sent, changes } = seen.steps[0]!
+    // A whole title goes only by what the account has now. The steps before
+    // this one moved it too.
+    if ([...changes.keys()].some(isWide)) {
+      const still = yield* isStill(seen.cursor)
+      if (still === null || (!still && lookedAgain)) return ended(false)
+      if (!still) {
+        lookedAgain = true
+        seen = yield* look()
+        continue
+      }
     }
-  }
-  const titles = [
-    ...Map.groupBy(record.sent, ({ title }) => holderOf(title)).values(),
-  ].map((sent) => stepOf(service, sent, there ?? null, now))
-  for (const { sent, changes } of stepsOf(titles.map(({ step }) => step))) {
+    lookedAgain = false
+    seen.steps.shift()
     const time = yield* Clock.currentTimeMillis
     const places = new Set([...changes.values()].flat())
     if (changes.size > 0) {
@@ -703,7 +747,8 @@ export const continueUndo = Effect.fnUntraced(function* (
     done += undone.length
     left += sent.length - undone.length
   }
-  const waits = titles.some(({ waits }) => waits)
+  if (seen === null) return ended(false)
+  const { waits } = seen
   // Waiting for an answer is no failed try, and is over in minutes.
   if (waits)
     yield* saveResult(

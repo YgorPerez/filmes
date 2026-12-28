@@ -146,7 +146,9 @@ export class SimklSite {
   }
 
   remove(simkl: number) {
-    this.tick(this.items.get(simkl)!.kind, 'removed_from_list')
+    const item = this.items.get(simkl)!
+    this.tick(item.kind, 'removed_from_list')
+    if (!this.known.has(simkl)) this.known.set(simkl, item)
     this.items.delete(simkl)
   }
 
