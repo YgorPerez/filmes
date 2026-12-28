@@ -102,6 +102,8 @@ const PLAY: Point = { x: 1200, y: 540 }
 const AHEAD: Point = { x: 1497, y: 540 }
 const BEHIND: Point = { x: 903, y: 540 }
 const PICTURE: Point = { x: 1200, y: 230 }
+/** The play button of the test film's page, upright. */
+const START: Point = { x: 540, y: 1606 }
 
 export const PHONE_ROUTES: Record<string, Route> = {
   shelves: {
@@ -381,10 +383,11 @@ export const PHONE_ROUTES: Record<string, Route> = {
       { do: letters('matrix'), pause: 3000 },
       { do: [ENTER], pause: 1500 },
       { do: [tap(CARD)], pause: 3500 },
-      // Only this film's page, and only while nobody has begun it.
+      // Only this film's page. Its button says Assistir the first time and
+      // Continuar de … after that, in the same place.
       { guard: { words: 'The Matrix' }, pause: 100 },
-      { guard: { words: 'Assistir neste celular' }, pause: 1000 },
-      { do: [words('Assistir neste celular')], pause: 25_000 },
+      { guard: { play: START }, pause: 1000 },
+      { do: [tap(START)], pause: 25_000 },
       {
         kind: 'show',
         do: [tap(PICTURE)],

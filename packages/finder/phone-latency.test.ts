@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import {
+  playGuard,
   profileGuard,
   regionDistance,
   SCREEN,
@@ -405,4 +406,18 @@ void test('a guard on words finds them in the app, by text or description', () =
   // The touch has to fall inside what it found.
   assert.match(command, /-le 928 .*-ge 928 .*-le 1790 .*-ge 1790 /)
   assert.throws(() => wordsGuard('app.id', "x' .*", { x: 1, y: 1 }))
+})
+
+void test('a film plays only from its start, or from where a run of the route left it', () => {
+  const { pattern } = playGuard('app.id', { x: 540, y: 1606 })
+  const plays = (label: string) =>
+    new RegExp(pattern).test(
+      `<node text="${label}" package="app.id" content-desc="" bounds="[44,1540][1036,1670]" />`,
+    )
+  assert.ok(plays('Assistir neste celular'))
+  assert.ok(plays('Continuar de 0:26'))
+  assert.ok(plays('Continuar de 4:59 · 1080p'))
+  assert.ok(!plays('Continuar de 5:00'))
+  assert.ok(!plays('Continuar de 14:02 · 1080p'))
+  assert.ok(!plays('Continuar de 1:02:03'))
 })

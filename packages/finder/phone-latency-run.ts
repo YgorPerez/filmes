@@ -38,6 +38,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import {
   frontGuard,
+  playGuard,
   profileGuard,
   frameTargets,
   judgeTap,
@@ -435,6 +436,7 @@ async function rehearse(flow: string, folder: string) {
       const { guard } = step
       if (guard === 'profile')
         adb('shell', profileGuard(app, profile()).command)
+      else if ('play' in guard) adb('shell', playGuard(app, guard.play).command)
       else await place(guard)
     } else if ('shell' in step) adb('shell', step.shell)
     else {

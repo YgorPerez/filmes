@@ -5,6 +5,7 @@
 
 import {
   frontGuard,
+  playGuard,
   profileGuard,
   readings,
   wordsGuard,
@@ -100,8 +101,9 @@ export type PhoneStep =
   | { do: Act[]; pause?: number }
   | { shell: string; pause?: number }
   /** Goes on only with the named profile's tab bar on the screen, or with
-   * these words where the rehearsal found them. */
-  | { guard: 'profile' | { words: string }; pause?: number }
+   * these words where the rehearsal found them, or with a play button there
+   * of a film nobody is in the middle of. */
+  | { guard: 'profile' | { words: string } | { play: Point }; pause?: number }
   | {
       kind: string
       do: Act[]
@@ -312,7 +314,9 @@ export function phoneScreenPlan(
         const { command } =
           guard === 'profile'
             ? profileGuard(app, profile)
-            : wordsGuard(app, guard.words, at(guard))
+            : 'play' in guard
+              ? playGuard(app, guard.play)
+              : wordsGuard(app, guard.words, at(guard))
         lines.push(`guard ${command}`)
         if (guard === 'profile') lines.push(`front ${app}`)
       }

@@ -374,6 +374,23 @@ export function wordsGuard(
 ) {
   if (!/^[\p{L}\d ]+$/u.test(words))
     throw new Error(`a guard cannot look for ${JSON.stringify(words)}`)
+  return nodeGuard(app, words, point)
+}
+
+/** The play button of a title nobody is in the middle of: not begun, or left
+ * within its first five minutes, as this route's own runs leave it. */
+export const playGuard = (app: string, point: { x: number; y: number }) =>
+  nodeGuard(
+    app,
+    '(Assistir neste celular|Continuar de [0-4]:[0-5][0-9]( [^"0-9]* [0-9]+p)?)',
+    point,
+  )
+
+function nodeGuard(
+  app: string,
+  words: string,
+  point: { x: number; y: number },
+) {
   const inApp = `package="${app.replaceAll('.', '[.]')}"`
   const pattern =
     `(text="${words}"[^>]*${inApp}|${inApp}[^>]*content-desc="${words}")` +

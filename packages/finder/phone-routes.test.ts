@@ -100,12 +100,6 @@ void test("the player's buttons are touched where the native view centres them, 
     assert.ok(window + 500 < timing.controlsIdleMs, kind)
 })
 
-void test('the player route opens a film from its start, never where someone stopped', () => {
-  const route = JSON.stringify(PHONE_ROUTES.player!.steps(APP))
-  assert.ok(route.includes('"words":"Assistir neste celular"'))
-  assert.ok(!route.includes('Continuar'))
-})
-
 void test('no route touches the phone before it reads whose profile is open', () => {
   for (const [name, { steps }] of routes) {
     const all = steps(APP)
@@ -134,11 +128,11 @@ void test('no switch is touched before the screen shows it, and nothing plays bu
   })
   const player = PHONE_ROUTES.player!.steps(APP)
   const plays = player.findIndex((step) =>
-    JSON.stringify(step).includes('"tap":{"words":"Assistir neste celular"'),
+    JSON.stringify(step).includes('"tap":{"x":540,"y":1606}'),
   )
   assert.deepEqual(
     player.slice(plays - 2, plays).map((step) => 'guard' in step && step.guard),
-    [{ words: 'The Matrix' }, { words: 'Assistir neste celular' }],
+    [{ words: 'The Matrix' }, { play: { x: 540, y: 1606 } }],
   )
 })
 
