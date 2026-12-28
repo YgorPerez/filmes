@@ -2154,7 +2154,14 @@ test('debrid reuses the language probe and cached video for each decoder before 
   holds(rd!, '12')
   rd!.hooks.set('read', () => new Response(hevc()))
   const limited = { capabilities: { video: ['H.264'], skipUnplayable: true } }
-  expect(await device(limited)).toMatchObject({ url: cdn('2') })
+  const played = await device(limited)
+  expect(played).toMatchObject({
+    url: cdn('2'),
+    sourceDetails: [{ unplayable: true }, { fileId: played.fileId }],
+  })
+  expect(
+    await device({ ...limited, failedFiles: [played.fileId] }),
+  ).toMatchObject({ error: 'no_source' })
   expect(opensOf(rd!)).toBe(2)
   expect(await device(limited)).toMatchObject({ url: cdn('2') })
   expect(opensOf(rd!)).toBe(3)
@@ -2310,3 +2317,86 @@ test('a browser prefers the direct link over an equal link needing local convers
     await site({ capabilities, failedFiles: [first.fileId] }),
   ).toMatchObject({ url: at('packed.mkv') })
 })
+
+test.each(['link', 'debrid'])(
+  'a known codec cannot displace declared German on an equal %s (#3778)',
+  async (kind) => {
+    const direct = kind === 'link'
+    const { device, rd, asked } = await casa(
+      useFixture(),
+      direct
+        ? [
+            link('named.mp4', { title: 'Film German' }),
+            link('other.mp4', { title: 'Film H.264' }),
+          ]
+        : [],
+      direct
+        ? {}
+        : {
+            held: [
+              ['1', { name: 'Film German 1080p' }],
+              ['2', { name: 'Film H.264 1080p' }],
+            ],
+          },
+    )
+    if (rd) {
+      holds(rd, '12')
+      rd.hooks.set('read', () => new Response('unreadable'))
+    }
+    const played = await device({
+      audio: 'de',
+      capabilities: { video: ['H.264'], skipUnplayable: true },
+    })
+    expect(played.url).toBe(direct ? at('named.mp4') : cdn('1'))
+    const opens = rd
+      ? opensOf(rd)
+      : asked.filter(({ method }) => method === 'HEAD').length
+    expect(opens).toBe(1)
+  },
+)
+
+test.each([
+  ['hvc1.1.6.L93.B0', 'hev1.1.6.L93.B0', 'other.mp4'],
+  ['hvc1.1.6.L93.B0', 'avc1.4d401f', 'list.m3u8'],
+  ['hvc1.1.6.L93.B0', '', 'list.m3u8'],
+  ['hvc1.1.6.L93.B0', 'unknown', 'list.m3u8'],
+])(
+  'an HLS master with %s and %s is checked once after intent without an audio request',
+  async (first, second, winner) => {
+    const variant = (codec: string) =>
+      '#EXT-X-STREAM-INF:BANDWIDTH=500000' +
+      (codec ? ',CODECS="' + codec + ',mp4a.40.2"' : '') +
+      '\nchild.m3u8'
+    const { device, asked } = await casa(
+      useFixture(),
+      [link('list.m3u8'), link('other.mp4', { name: '720p' })],
+      {
+        probe: playlists({
+          'list.m3u8': ['#EXTM3U', variant(first), variant(second)].join('\n'),
+        }),
+      },
+    )
+    const request = {
+      avoidAudio: 'en',
+      capabilities: {
+        linkHeaders: true,
+        video: ['H.264'],
+        skipUnplayable: true,
+      },
+    }
+    await device({ ...request, list: true })
+    expect(asked).toEqual([])
+    expect((await device(request)).url).toBe(at(winner))
+    expect(
+      (
+        await device({
+          ...request,
+          capabilities: { ...request.capabilities, video: ['HEVC'] },
+        })
+      ).url,
+    ).toBe(at('list.m3u8'))
+    expect(
+      asked.filter(({ method }) => method === 'GET').map(({ url }) => url),
+    ).toEqual([at('list.m3u8')])
+  },
+)

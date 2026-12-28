@@ -7,6 +7,7 @@ import { isDirect, isHls, type DirectHttp } from './direct-http'
 import {
   askedLanguages,
   forgetLinkTracks,
+  isPlaylist,
   lacksAudio,
   learnLinkTracks,
   linkAudio,
@@ -98,7 +99,7 @@ function deviceTakes(
 ) {
   const { browser, motor, capabilities } = device
   // The app knows a list of pieces by the end of its address.
-  if (/mpegurl/.test(type) || isHls(url))
+  if (isPlaylist({ url, type }))
     return capabilities?.linkHeaders === true && !browser && isHls(url)
   if (!browser && !motor) return true
   return filename !== undefined || browserTakesType(type, device)
@@ -137,8 +138,7 @@ function tracksForLink(
   signal: AbortSignal,
 ) {
   const codecs = checksCodecs(asked)
-  const video =
-    codecs && !file.codec && !isHls(found.url) && !/mpegurl/.test(found.type)
+  const video = codecs && !file.codec
   if (askedLanguages(asked) || video)
     return learnLinkTracks(file, found, signal)
   return codecs ? linkTracks(file.hash) : undefined

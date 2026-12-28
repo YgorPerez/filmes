@@ -172,6 +172,6 @@ export function knownAlternative(
     next?.codec &&
     !next.camera &&
     next.resolution === file.resolution &&
-    (!languages || mayHaveOneOf(next, languages))
+    (!languages || speaksAny(linkAudio(next) ?? audioOf(next), languages))
   )
 }
