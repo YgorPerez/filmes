@@ -259,20 +259,17 @@ function keepRecentDrops(
 ) {
   // Keep the confirmed state through an older read, so a disappearance
   // that lasts past the cache window still counts against the original list.
-  if (recentDrops.size) {
-    const positions = new Map(entries.map(({ key }, i) => [key, i]))
-    for (const key of recentDrops) {
-      const index = positions.get(key)
-      const entry = index === undefined ? undefined : entries[index]
-      if (entry?.state || (!entry && !gone.has(key))) continue
-      const before = there.get(key)
-      const drop =
-        before && pick(before, (fact) => fact === factOf(key, 'state'))
-      if (!drop) continue
-      if (index === undefined) entries.push(drop)
-      else entries[index] = joined(entry, drop)
-      gone.delete(key)
-    }
+  if (!recentDrops.size) return
+  const positions = new Map(entries.map(({ key }, i) => [key, i]))
+  for (const key of recentDrops) {
+    const index = positions.get(key)
+    if (index === undefined ? !gone.has(key) : entries[index]?.state) continue
+    const before = there.get(key)
+    const drop = before && pick(before, (fact) => fact === factOf(key, 'state'))
+    if (!drop) continue
+    if (index === undefined) entries.push(drop)
+    else entries[index] = joined(entries[index], drop)
+    gone.delete(key)
   }
 }
 
