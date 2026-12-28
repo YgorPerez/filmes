@@ -1,4 +1,4 @@
-// Seeds of `anilist-sequences.ts`: in three files, for the time each may take. Together they catch each rule of hers when it is
+// Seeds of `anilist-sequences.ts`: in five files, for the time each may take. Together they catch each rule of hers when it is
 // broken on purpose, so a change to the steps asks for new ones.
 import { expect, test } from 'vite-plus/test'
 import { useAnime } from '../anime-shows.ts'
