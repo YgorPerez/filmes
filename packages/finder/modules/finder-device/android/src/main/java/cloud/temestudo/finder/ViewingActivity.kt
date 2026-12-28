@@ -829,7 +829,7 @@ open class ViewingActivity : Activity() {
             if (broughtToEnd != null && nextEpisode.counting) nextEpisode.cancelCountdown()
             seekTo(value)
         }
-        overlay.thumbnail = { at -> thumbnails.frameAt(at) }
+        overlay.thumbnails = { at, radius -> thumbnails.stripAt(at, radius) }
         overlay.onBack = ::finish
         overlay.onDetails = ::openDetails
         overlay.onPanel = { open ->
