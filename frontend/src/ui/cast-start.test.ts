@@ -12,6 +12,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
 import { fakeCast } from '../../test/fake-cast'
 import type { BrowserLink } from './browser-link'
 import { casting, castLink } from './cast-link'
+import type { Shown } from './handing'
 import { storyPlayer } from './player.fixture'
 import { sending } from './sending'
 
@@ -23,7 +24,7 @@ const title = { film: 'tt9000101', details: undefined }
 const TV_AHEAD = 3_600_000
 let told: Told[]
 let bodies: string[]
-let codes: () => Response
+let codes: () => Response | Promise<Response>
 beforeEach(() => {
   told = []
   bodies = []
@@ -76,12 +77,9 @@ function page(cast = fakeCast(), finder: 'new' | 'old' | 'none' = 'new') {
       cast.says({ type: 'title', controller: 'site', answer: 'opening' })
     }
   const accepted: BrowserLink[] = []
+  const show = vi.fn<(shown?: Shown) => void>()
   const through = castLink(viewer, cast.context, () => undefined)
-  const hand = sending(
-    viewer,
-    { offer: () => undefined, show: () => undefined },
-    through,
-  )
+  const hand = sending(viewer, { offer: () => undefined, show }, through)
   const send = () => {
     void hand.send(title, (link) => void accepted.push(link), 60_000)
   }
@@ -97,7 +95,7 @@ function page(cast = fakeCast(), finder: 'new' | 'old' | 'none' = 'new') {
       got: [{ sent: told.at(-1)!.half.got ? sentAt(cast) : 0, received: at }],
     }
   }
-  return { cast, hand, send, accepted, films }
+  return { cast, hand, send, accepted, films, show }
 }
 const sentAt = (cast: ReturnType<typeof fakeCast>) =>
   (cast.last('title')!.start as { sent: number }).sent
@@ -118,6 +116,7 @@ it('a cold start counts from the TV that answered, in doubt since the window ope
       events: [{ type: 'started', trigger: 'tv-selected' }],
     },
   })
+  expect(cast.last('title')!.start).toMatchObject({ elapsed: 0 })
   // Within eight seconds even of the window.
   expect(outcome(films(5000))).toMatchObject({
     verdict: 'passed',
@@ -148,6 +147,19 @@ it('with a session there already the tap is exact', async () => {
     startMs: 8000,
     startByMs: 8000,
   })
+})
+
+it('sends the time already spent getting the title to an existing session', async () => {
+  const cast = fakeCast()
+  cast.resume()
+  const { send } = page(cast)
+  codes = async () => {
+    await after(7000)
+    return Response.json({ code: 'one-time' })
+  }
+  send()
+  await pass(7000)
+  expect(cast.last('title')!.start).toMatchObject({ elapsed: 7000 })
 })
 
 it('without the word that the session starts, the choice is before the session', async () => {
@@ -209,6 +221,24 @@ it('a TV that never answers is a miss once, and still one when the wait ends', a
     verdict: 'missed',
     reason: 'slow',
     cancelled: false,
+  })
+})
+
+it('explains the delayed connection once and still lets her cancel', async () => {
+  const { hand, send, show } = page(fakeCast(), 'none')
+  send()
+  await pass(8500)
+  expect(show).toHaveBeenLastCalledWith({
+    step: 'wait',
+    words: 'Ainda tentando conectar à TV…',
+  })
+  hand.cancel()
+  await settle()
+  expect(show).toHaveBeenLastCalledWith()
+  expect(outcome()).toMatchObject({
+    verdict: 'missed',
+    reason: 'slow',
+    cancelled: true,
   })
 })
 

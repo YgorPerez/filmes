@@ -1,3 +1,4 @@
+import { delayedStart } from '@filmes/finder/loading-screen'
 import { RATING_TITLE, ratingWords } from '../opening-rating'
 import type { ReceiverState } from '@filmes/finder/receiver'
 import { barClock } from '@filmes/finder/seek-drag'
@@ -127,7 +128,10 @@ function loadingWords({ tried, camera, preparing }: Loading) {
 }
 const loadingOf = (view: Loading) => [
   heading(view.name ?? 'Abrindo o título…'),
-  text('p', loadingWords(view)),
+  text(
+    'p',
+    view.delayed ? delayedStart(loadingWords(view)) : loadingWords(view),
+  ),
 ]
 const soundOf = () => [
   heading('Aperte OK para começar'),

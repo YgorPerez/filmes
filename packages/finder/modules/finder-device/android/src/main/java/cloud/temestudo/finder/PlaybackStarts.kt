@@ -213,6 +213,12 @@ internal class PlaybackStarts(
         watched = Watched(player, playback, current.eye)
     }
 
+    /** The loading line follows the original tap, even while a new file opens. */
+    val delayed get() = StartGuard.measure(::broke) {
+        val current = start ?: return@measure false
+        current.outcome.waiting && clock() - current.intent.at >= SlowStartWatch.SLOW_START_MS
+    } ?: false
+
     /** Twice a second. */
     fun look() = guarded {
         val current = start?.takeUnless { it.over } ?: return

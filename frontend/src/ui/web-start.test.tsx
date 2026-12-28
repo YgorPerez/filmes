@@ -181,6 +181,38 @@ it('is no start while the browser only says that it can play', async () => {
   ])
 })
 
+it('moving picture and sound exactly at eight seconds are on time', async () => {
+  const { play, show, player, run } = open()
+  await play()
+  await pass(6950)
+  await show()
+  await run(100)
+  expect(player().delayed).toBe(false)
+  await run(11_000)
+  expect(starts()).toMatchObject([{ verdict: 'passed', startMs: 8000 }])
+})
+
+it('keeps one deadline through a switch at seven seconds and clears the notice on recovery', async () => {
+  const { play, show, player, film: shown, run } = open()
+  await play()
+  shown.picture = shown.sound = shown.goes = false
+  await show()
+  await run(6000)
+  await act(async () => void player().play(1, true))
+  await pass(999)
+  expect(player().delayed).toBe(false)
+  await pass(1)
+  expect(player().delayed).toBe(true)
+  await run(500)
+  shown.picture = shown.sound = shown.goes = true
+  await show()
+  await run(1000)
+  expect(player().delayed).toBe(false)
+  expect(starts()).toMatchObject([
+    { verdict: 'missed', reason: 'slow', retries: 1 },
+  ])
+})
+
 it('counts the wait through a first copy that fails', async () => {
   const { play, show, player, film: shown, run } = open()
   await play()
@@ -327,9 +359,10 @@ it.each([
   ['provider_unavailable', 503, 'network'],
 ])('ends with %s as %s', async (error, status, reason) => {
   resolver = () => Response.json({ error }, { status })
-  const { play } = open()
+  const { play, player } = open()
   await play()
-  await pass(1000)
+  await pass(8500)
+  expect(player().delayed).toBe(false)
   expect(starts()).toMatchObject([{ verdict: 'missed', reason }])
 })
 

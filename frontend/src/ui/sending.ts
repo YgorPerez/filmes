@@ -78,6 +78,7 @@ export function sending(
   const connection = through?.connection ?? browserLink(viewer)
   const { link } = connection
   const over = overFilm(show)
+  through?.onDelay((words) => show({ step: 'wait', words }))
   let accepted: Accepted | undefined
   let closed = false
   let forgetApp = () => {}

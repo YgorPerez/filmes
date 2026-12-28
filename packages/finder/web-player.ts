@@ -2484,7 +2484,12 @@ function useSource(
   const [timer] = useState(playTimer)
   /** The same wait, for the goal of its mode (#4326): on to ten steady seconds
    * of film. */
-  const [starts] = useState(() => webStarts(Boolean(props.shared)))
+  const [delayed, setDelayed] = useState(false)
+  const [starts] = useState(() => {
+    const watch = webStarts(Boolean(props.shared))
+    watch.onDelay(setDelayed)
+    return watch
+  })
   const attached = useRef<HTMLVideoElement>(undefined)
   /** What the file on its way still has to go through. */
   const opens = useRef<{ player: () => void; buffering: () => void }>(undefined)
@@ -5218,6 +5223,7 @@ function useSource(
         : audioResults,
     replacement,
     source,
+    delayed,
     pending: pending || again,
     failure,
     torrents,

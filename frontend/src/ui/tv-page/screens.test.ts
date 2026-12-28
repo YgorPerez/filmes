@@ -57,6 +57,17 @@ test('each view says what is going on', () => {
   expect(
     drawn({ view: { at: 'loading', tried: 0, preparing: true, playing } })[1],
   ).toMatch(/está preparando o arquivo/)
+  expect(
+    drawn({
+      view: {
+        at: 'loading',
+        tried: 1,
+        preparing: true,
+        delayed: true,
+        playing,
+      },
+    })[1],
+  ).toMatch(/^Ainda tentando · O serviço de debrid está preparando o arquivo/)
   expect(drawn({ view: { at: 'sound', playing } })[0]).toBe(
     'Aperte OK para começar',
   )

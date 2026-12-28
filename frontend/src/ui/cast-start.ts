@@ -28,10 +28,11 @@ import { SLOW_START_MS } from '@filmes/finder/playback-outcome'
 import { startClock, tapTime } from '@filmes/finder/start-intent'
 
 /** What the title takes to the receiver, which answers with one of its own. */
-export type StartStamp = { id: string; sent: number }
+export type StartStamp = { id: string; sent: number; elapsed?: number }
 
 type Start = {
   id: string
+  at: number
   told: StartTeller
   /** Nothing was sent to the server yet: a question may still come before the
    * film, and then the start is her answer. */
@@ -52,6 +53,7 @@ type Start = {
 
 class CastStarts {
   readonly #send: SendStart
+  onDelay?: (words: string) => void
   /** When Chrome's window opened, while nobody knows what came of it. */
   #opened: number | undefined
   /** She left with that window open. */
@@ -68,6 +70,7 @@ class CastStarts {
     const half = { events: [], ...(doubtMs !== undefined && { doubtMs }) }
     const start: Start = {
       id,
+      at,
       told: tellStart(
         {
           id,
@@ -92,7 +95,7 @@ class CastStarts {
       since: at,
       late: setTimeout(
         measuring(() => this.#waits(start), this.breaks),
-        SLOW_START_MS + 1,
+        Math.max(0, at + SLOW_START_MS + 1 - startClock()),
       ),
     }
     this.#start = start
@@ -108,6 +111,12 @@ class CastStarts {
   /** Eight seconds, and no film for sure while the title did not leave. Once
    * it did, only the TV knows. */
   #waits(start: Start) {
+    if (!start.taken)
+      this.onDelay?.(
+        start.sent
+          ? 'Ainda tentando abrir o título na TV…'
+          : 'Ainda tentando conectar à TV…',
+      )
     if (!start.sent) start.told.tell({ type: 'seen', at: startClock() })
     this.#reveal(start)
   }
@@ -212,7 +221,8 @@ class CastStarts {
         start.sent = true
         this.#stage('preparation')
       }
-      return { id: start.id, sent: startClock() }
+      const sent = startClock()
+      return { id: start.id, sent, elapsed: sent - start.at }
     }
   }
   /** The TV got the title, and says so by its own clock. */
@@ -276,6 +286,9 @@ export function castStarts(send?: SendStart) {
   const safely = <Asked extends unknown[]>(what: (...asked: Asked) => void) =>
     measuring(what, starts.breaks)
   return {
+    onDelay(show: (words: string) => void) {
+      starts.onDelay = show
+    },
     tapped: safely((there: boolean) => starts.tapped(there)),
     chosen: safely(() => starts.chosen()),
     connected: safely(() => starts.connected()),

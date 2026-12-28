@@ -13,7 +13,7 @@ import { type SendStart, startId } from '@filmes/finder/playback-start-report'
 
 /** The title as it came: whose start it is, and when it left there and got
  * here. */
-export type Got = { id: string; message: StartMessage }
+export type Got = { id: string; message: StartMessage; noticeFrom: number }
 
 /** What measures the starts of one title, from when it opens to its end.
  * Without `got`, from a page of before, nobody knows when she asked for the
@@ -58,5 +58,6 @@ export function receiverStarts(got: Got | undefined, send: SendStart) {
       ])
       return !both.includes(false)
     },
+    got?.noticeFrom,
   )
 }

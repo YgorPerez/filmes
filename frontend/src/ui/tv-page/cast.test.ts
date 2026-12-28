@@ -2132,6 +2132,17 @@ test('a confirmed title takes the place of an Episódio that has not aired (#492
 
 const START = { id: 'c'.repeat(32), sent: 5000 }
 
+test('the receiver counts the sender wait without comparing clocks', async () => {
+  const { on, shows } = chromecast({ resolver: () => 409 })
+  on.hears({ ...title, start: { ...START, elapsed: 7000 } }, 'tab')
+  await vi.advanceTimersByTimeAsync(999)
+  expect(shows.at(-1)).not.toMatchObject({ view: { delayed: true } })
+  await vi.advanceTimersByTimeAsync(1)
+  expect(shows.at(-1)).toMatchObject({
+    view: { delayed: true, preparing: true },
+  })
+})
+
 test('a title that says when it left hears at once when it came, by the clock here (#4328)', async () => {
   const { on } = chromecast()
   await vi.advanceTimersByTimeAsync(700)

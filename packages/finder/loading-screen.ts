@@ -8,6 +8,14 @@ export const LOADING_LINES = {
   preparing: 'Preparando vídeo',
 } as const
 
+/** The current step stays visible. Once the first frame replaces the loader,
+ * the wait is for motion and sound together (#4333). */
+export function delayedStart(step?: string) {
+  return step
+    ? `Ainda tentando · ${step}`
+    : 'Ainda tentando iniciar o áudio e o vídeo…'
+}
+
 /** The status as the screen says it: the share of the first seconds that
  * arrived ("Carregando 42%") is the bar's to show. */
 export function loadingLine(status: string) {

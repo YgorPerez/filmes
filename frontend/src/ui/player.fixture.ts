@@ -23,6 +23,7 @@ export const profile: FilmPlayerProps['profile'] = {
 }
 
 export const storyPlayer = {
+  delayed: false,
   cacheScope: 'story',
   diagnostics: () => [],
   source: undefined,

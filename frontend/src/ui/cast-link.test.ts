@@ -296,6 +296,7 @@ it('goes on on the Chromecast from the same place, with a code and nothing else 
     start: {
       id: expect.stringMatching(/^[\da-f]{32}$/),
       sent: expect.any(Number),
+      elapsed: 0,
     },
   })
   expect(film.gone).toBe(false)

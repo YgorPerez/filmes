@@ -370,9 +370,22 @@ internal class PlayerLoading(context: Context, client: OkHttpClient, private val
         dropQuestion()
     }
 
+    private var delayed = false
+    private var currentStep = ""
+
+    /** Keep the game and the focused action in place, even across retries. */
+    fun delay(value: Boolean) {
+        if (delayed == value) return
+        delayed = value
+        if (loading) note(currentStep)
+    }
+
     /** Rewrites the line; the choices, and the remote's focus on them, stay. */
     fun note(text: String) {
-        if (loading && step.text.toString() != text) step.text = text
+        if (!loading) return
+        currentStep = text
+        val line = if (delayed) "Ainda tentando · $text" else text
+        if (step.text.toString() != line) step.text = line
     }
 
     /** Two choices, [first] on the main button. The game goes on with them (#3238): only [message], a failure, ends it. */
@@ -389,6 +402,7 @@ internal class PlayerLoading(context: Context, client: OkHttpClient, private val
     private fun say(text: String, detail: String?, asks: Boolean) {
         visibility = VISIBLE
         val was = loading
+        delayed = false
         game.end()
         chosen = null
         phase = -1
@@ -474,6 +488,7 @@ internal class PlayerLoading(context: Context, client: OkHttpClient, private val
 
     fun cancel() {
         val was = visibility == VISIBLE
+        delayed = false
         game.end()
         chosen = null
         phase = -1

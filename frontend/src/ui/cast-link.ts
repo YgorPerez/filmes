@@ -385,6 +385,7 @@ export function castLink(
   }
   return {
     connection,
+    onDelay: starts.onDelay,
     /** `title`: what goes there, as it is once she chose a device. */
     connect: async (title?: () => TvTitle) => {
       starts.tapped(context.getCurrentSession() !== null)
