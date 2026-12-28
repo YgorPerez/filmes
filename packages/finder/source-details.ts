@@ -40,8 +40,10 @@ export type SourceDetail = {
   /** Known to play by itself for whoever asks (#3315). */
   selfSufficient?: true
   /** Nothing of the Casa or the device plays it here (#3652): no quality is
-   * offered for its sake, and it is tried after every other. */
+   * offered for its sake, and automatic recovery skips it. */
   unplayable?: true
+  /** Whether this file's route offers link conversion, independent of the playing one. */
+  converts?: boolean
   /** Recorded in a cinema: CAM, telesync or telecine (#3598). */
   camera?: true
 }

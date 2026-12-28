@@ -2701,7 +2701,7 @@ function useSource(
       seen.add(id)
       return (
         speaks(d.audio, wanted) &&
-        (d.resolution ?? 0) <= cap &&
+        eligibleChallenger(d, cap) &&
         !blocked.current.has(id) &&
         (!failedFiles.current.has(id) || engine.peerless(id))
       )
@@ -4033,11 +4033,10 @@ function useSource(
       /** A file the automatic recovery may prepare: any language. */
       function automaticAlternative(d: SourceDetail) {
         return (
-          !d.camera &&
+          eligibleChallenger(d, cap) &&
           d.fileId !== undefined &&
           d.next !== listing?.next &&
           listing?.sources.includes(d.next) &&
-          (d.resolution ?? 0) <= cap &&
           !failedFiles.current.has(d.fileId) &&
           !blocked.current.has(d.fileId) &&
           d.fileId !== playing
@@ -5226,7 +5225,7 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
       'resolver',
       {
         ...data,
-        capabilities: { ...capabilities, ...ofLinks },
+        capabilities: { ...capabilities, ...ofLinks, skipUnplayable: true },
         expectedFile,
         requestedAudio,
         // "Só estes": the server starts no other language by itself (#3937).

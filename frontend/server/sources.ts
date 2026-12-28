@@ -411,6 +411,9 @@ function sustainable(stream: Stream, seen?: Observation) {
 /** What a browser or the Android app converts or decodes on the device, as
  * it probed it. */
 export type Capabilities = {
+  /** Automatic requests can skip files the device cannot play by any route.
+   * Older players still expect to try them last. */
+  skipUnplayable?: true
   /** Containers it repackages for its player (MKV through MSE, #2570). */
   repackage?: readonly string[]
   /** Audio codecs it converts to one it plays (AC-3 to AAC, #2572). */
@@ -471,6 +474,7 @@ export function capabilitiesOf(value: unknown): Capabilities | undefined {
     nativeContainers: nativeContainers as string[] | undefined,
     extension: typeof extension === 'boolean' ? extension : undefined,
     linkHeaders: value.linkHeaders === true || undefined,
+    skipUnplayable: value.skipUnplayable === true || undefined,
     proxy: value.proxy === true || undefined,
   }
 }
@@ -659,7 +663,7 @@ const linkDelivery = (
   debrid !== false &&
   debrid.converts &&
   capabilities.convertLinks &&
-  !showsWrong(stream, capabilities)
+  !(onlyDolbyVision(stream) && showsWrong(stream, capabilities))
     ? 'converted'
     : undefined
 
@@ -1164,24 +1168,32 @@ function rankFiles(
         ? { ...stream, unstatedAudio: undefined }
         : stream
       const route = routeOf(compared, ranking)
-      return { stream, route, key: key(stream, route, ranking) }
+      const converts = ranking.debrid && ranking.debrid.converts
+      return { stream, route, converts, key: key(stream, route, ranking) }
     })
   keyed.sort((a, b) => before(a.key, b.key))
-  return keyed.map(({ stream: { assumedEnglish, ...listed }, route }) => {
-    // Known only of a device that says what it plays.
-    const unplayable =
-      asked.capabilities !== undefined && arrivalOf(listed, asked) === 'never'
-    const stream = {
-      ...listed,
-      saysMulti: listed.ambiguousAudio,
-      ...(unplayable && { unplayable }),
-    }
-    const routed =
-      asked.debrid && route === 'torrent'
-        ? { ...stream, route: 'torrent' as const, unstatedAudio: undefined }
-        : stream
-    return heardAs(routed, assumedEnglish)
-  })
+  return keyed.map(
+    ({ stream: { assumedEnglish, ...listed }, route, converts }) => {
+      // Known only of a device that says what it plays.
+      const unplayable =
+        asked.capabilities !== undefined &&
+        !listed.selfSufficient &&
+        arrivalOf(listed, asked) === 'never'
+      const stream = {
+        ...listed,
+        saysMulti: listed.ambiguousAudio,
+        ...(unplayable && { unplayable }),
+        ...(asked.capabilities?.skipUnplayable && {
+          converts: route === 'debrid' && converts,
+        }),
+      }
+      const routed =
+        asked.debrid && route === 'torrent'
+          ? { ...stream, route: 'torrent' as const, unstatedAudio: undefined }
+          : stream
+      return heardAs(routed, assumedEnglish)
+    },
+  )
 }
 
 const withinCap = ({ resolution = 0 }: Stream, { cap }: Ranking) =>
@@ -1198,7 +1210,7 @@ function rankLinks(links: readonly Stream[], asked: Ranking): Ranked[] {
   return links
     .filter((s) => withinCap(s, asked) && takesLink(s, asked))
     .map((s) => ({
-      s,
+      s: asked.capabilities?.skipUnplayable ? { ...s, converts: false } : s,
       key: [placeOf(s).misses, qualityOrder(s), last(linkUnproven(s, asked))],
     }))
     .sort((a, b) => before(a.key, b.key))

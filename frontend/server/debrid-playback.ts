@@ -123,6 +123,7 @@ export function compatibleTorrent(
     resolution,
     failedFiles,
     manual,
+    capabilities,
     requestedAudio,
     expectedFile,
   }: SourceOptions,
@@ -136,6 +137,7 @@ export function compatibleTorrent(
       untried(source.next, media.from, failedFiles, playbackFile(source))
   return (
     chosen &&
+    (manual || !capabilities?.skipUnplayable || !source.unplayable) &&
     (!requestedAudio || mayHaveAudio(source, requestedAudio)) &&
     (!resolution || source.resolution === resolution) &&
     (!media.quality || media.quality === source.resolution)

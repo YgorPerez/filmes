@@ -1150,3 +1150,99 @@ test('a check of torrents and NZBs through a Chave do Finder of TorBox counts on
   expect(await nzbAlone.opens()).toEqual(today)
   await cleaned(nzbAlone)
 })
+
+test('a failed first file leaves no automatic request for a file with no playable route', async () => {
+  const { site, device, box } = await casa(
+    useFixture(),
+    ['torbox'],
+    [
+      ['a', { cached: true, filename: 'a.1080p.x264.mp4' }],
+      ['b', { cached: true, filename: 'b.1080p.x265.mkv' }],
+    ],
+  )
+  const failed = { step: true, failedFiles: [idOf('a')] }
+  const limited = {
+    ...failed,
+    capabilities: { video: ['H.264'], audio: [], skipUnplayable: true },
+  }
+  for (const play of [site, device]) {
+    expect(await play(limited)).toMatchObject({
+      status: 404,
+      error: 'no_source',
+    })
+  }
+  expect(box.log).not.toContain('torrents/requestdl')
+  expect(box.log).not.toContain('torrents/createtorrent')
+  const manual = { ...limited, manual: true, expectedFile: idOf('b') }
+  expect(await site(manual)).toMatchObject({ url: viaTorBox('b') })
+  expect(await device(failed)).toMatchObject({ url: viaTorBox('b') })
+  expect(
+    await device({
+      ...failed,
+      capabilities: { video: ['HEVC'], skipUnplayable: true },
+    }),
+  ).toMatchObject({ url: viaTorBox('b') })
+})
+
+test('a receiver that opens no MKV still gets its conversion, including older TV pages', async () => {
+  const { site } = await casa(
+    useFixture(),
+    ['real-debrid'],
+    [['a', { held: true, filename: 'a.1080p.x265.mkv' }]],
+  )
+  const capabilities = {
+    video: ['H.264'],
+    audio: [],
+    nativeContainers: ['mp4'],
+    extension: false,
+  }
+  const tv = {
+    ...stepped,
+    sources: true,
+    context: { device: 'tv', network: 'unknown' },
+  }
+  for (const client of [
+    capabilities,
+    { ...capabilities, convertLinks: true, skipUnplayable: true },
+  ]) {
+    const answer = await site({ ...tv, capabilities: client })
+    expect(answer).toMatchObject({
+      url: viaRealDebrid('a'),
+      sourceDetails: [{ next: 1 }],
+    })
+    expect(answer.download).toBeTruthy()
+  }
+})
+
+test('each TV choice reports its own conversion route even when the first key cannot convert', async () => {
+  const { site } = await casa(
+    useFixture(),
+    ['torbox', 'real-debrid'],
+    [
+      ['a', { cached: true, filename: 'a.1080p.x264.mp4' }],
+      ['b', { held: true, filename: 'b.720p.av1.mkv', name: '720p' }],
+    ],
+  )
+  const tv = {
+    ...stepped,
+    sources: true,
+    context: { device: 'tv', network: 'unknown' },
+    capabilities: {
+      video: ['H.264', 'HEVC'],
+      audio: [],
+      nativeContainers: ['mp4'],
+      convertLinks: true,
+      skipUnplayable: true,
+    },
+  }
+  expect(await site(tv)).toMatchObject({
+    url: viaTorBox('a'),
+    sourceDetails: [
+      { fileId: idOf('a'), converts: false },
+      { fileId: idOf('b'), converts: true },
+    ],
+  })
+  expect(await site({ ...tv, failedFiles: [idOf('a')] })).toMatchObject({
+    url: viaRealDebrid('b'),
+  })
+})
