@@ -125,7 +125,7 @@ import {
   qualityHas,
   qualityNotice,
 } from './quality-list'
-import { NO_COPIES, TriedCopies } from './quality-proof'
+import { lostMedia, NO_COPIES, TriedCopies } from './quality-proof'
 import {
   PICK_FILE_LIMIT_MS,
   PICK_LIMIT_MS,
@@ -1036,7 +1036,12 @@ type AudioResult =
   | 'missing'
 
 class PreviewFailure extends Error {
-  constructor(readonly result: 'incompatible' | 'unconfirmed') {
+  constructor(
+    readonly result: 'incompatible' | 'unconfirmed',
+    /** The connection dropped, or its time was over: it says nothing of the
+     * file. */
+    readonly lost = false,
+  ) {
     super(
       result === 'incompatible'
         ? 'Não foi possível abrir esta fonte.'
@@ -1254,20 +1259,25 @@ async function post(
 function previewCheck(
   candidate: Source,
   requestedAudio: string | undefined,
-  finish: (failure?: PreviewFailure['result']) => void,
+  finish: (failure?: PreviewFailure) => void,
   mismatch: () => void,
   quality?: number,
 ) {
   let stop: (() => void) | undefined
   let done = false
-  function complete(failure?: PreviewFailure['result']) {
+  function complete(failure?: PreviewFailure['result'], lost?: boolean) {
     done = true
     stop?.()
-    finish(failure)
+    finish(failure && new PreviewFailure(failure, lost))
   }
-  function check(video?: HTMLVideoElement) {
+  /** `late`: its time was over. */
+  function check(video?: HTMLVideoElement, late = false) {
     if (done) return
-    if (!video || video.error) return complete('incompatible')
+    if (!video || video.error)
+      return complete(
+        'incompatible',
+        late || lostMedia(`media_error_${video?.error?.code}`),
+      )
     if (stop) return
     if (
       quality &&
@@ -2250,6 +2260,19 @@ function useSource(
     failedFiles.current.add(fileId)
     learned.current.failed({ fileId })
   }
+  /** Files that may well open later: the debrid was slow with them, or the
+   * connection dropped. The search goes on without them, and her next play or
+   * pick may have them again. */
+  const setAside = useRef(new Set<string>())
+  /** Every file this play does not go back to by itself. */
+  const leftOut = () => [
+    ...failedFiles.current,
+    ...preparing.current,
+    ...setAside.current,
+  ]
+  /** Whether the file failed, or is set aside. */
+  const isOut = (fileId: string) =>
+    failedFiles.current.has(fileId) || setAside.current.has(fileId)
   /** The debrid prepares it: the search leaves it for later. */
   function awaitCopy(fileId: string) {
     preparing.current.add(fileId)
@@ -2334,7 +2357,7 @@ function useSource(
         capabilities: browserCapabilities(),
         browser: true,
         pickedQuality: false,
-        failedFiles: [...failedFiles.current, ...preparing.current],
+        failedFiles: leftOut(),
         blocked: [...blocked.current],
       })
     } catch (error) {
@@ -2465,6 +2488,7 @@ function useSource(
     links.current = []
     blocked.current.clear()
     preparing.current.clear()
+    setAside.current.clear()
     setFailure(undefined)
     setPicked(undefined)
     setSource(undefined)
@@ -2736,6 +2760,7 @@ function useSource(
     if (!won) return undefined
     relist(shown, shown.sourceDetails ?? [], fresh, shown.fileId)
     failedFiles.current.delete(won.candidate.fileId!)
+    setAside.current.delete(won.candidate.fileId!)
     return won.candidate.fileId
   }
   /** "Trocar para alemão", or "Tentar em alemão". */
@@ -2840,8 +2865,8 @@ function useSource(
         seen.add(d.fileId)
         return (
           first.sources.includes(d.next) &&
-          ![failedFiles, preparing, blocked, passedOver].some((files) =>
-            files.current.has(d.fileId!),
+          ![failedFiles, preparing, setAside, blocked, passedOver].some(
+            (files) => files.current.has(d.fileId!),
           ) &&
           keepsLanguage(d.audio, first.audio, wanted) &&
           accepts(d)
@@ -2903,6 +2928,8 @@ function useSource(
         if (result === 'unconfirmed') passedOver.current.add(id)
         else if (error instanceof PlaybackProblem && error.code === 'preparing')
           awaitCopy(id)
+        else if (error instanceof PreviewFailure && error.lost)
+          setAside.current.add(id)
         else failFile(id)
         return true
       },
@@ -2933,7 +2960,7 @@ function useSource(
     if (!failed && !signal.aborted) return found
     found.converted?.leave()
     signal.throwIfAborted()
-    throw new PreviewFailure(failed!)
+    throw failed!
   }
   /** Why the hidden player of `found` shows no picture, if it does not. */
   async function loadBeside(
@@ -2946,17 +2973,22 @@ function useSource(
     // Without its converted version the browser plays the first track, whose
     // language nobody knows.
     if (wanted && converted && !converted.oneLanguage && !selfSufficient) {
-      if (!(await converted.ask())) return 'unconfirmed'
+      if (!(await converted.ask())) return new PreviewFailure('unconfirmed')
       if (signal.aborted) return undefined
     }
-    return new Promise<PreviewFailure['result'] | undefined>((finish) => {
+    return new Promise<PreviewFailure | undefined>((finish) => {
       const check = previewCheck(found, undefined, finish, () => {})
       const over = AbortSignal.any([
         signal,
         AbortSignal.timeout(RESOLVER_TIMEOUT_MS),
       ])
-      over.addEventListener('abort', () => check(), { once: true })
-      mine.loading = { file: fileId!, refuse: () => finish('unconfirmed') }
+      over.addEventListener('abort', () => check(undefined, true), {
+        once: true,
+      })
+      mine.loading = {
+        file: fileId!,
+        refuse: () => finish(new PreviewFailure('unconfirmed')),
+      }
       setReplacement({ source: found, check })
     })
   }
@@ -3176,9 +3208,10 @@ function useSource(
   async function playAlone(signal: AbortSignal) {
     const check = checkOf(props, selectedLanguage, () => [
       ...failedFiles.current,
+      ...setAside.current,
     ])
     async function opens(id?: string) {
-      if (!id || signal.aborted || failedFiles.current.has(id)) return false
+      if (!id || signal.aborted || isOut(id)) return false
       const found = await engine
         .resolve(0, maxResolution, {
           ...besideRecovery(signal),
@@ -3215,7 +3248,7 @@ function useSource(
         ...besideRecovery(signal),
         manual: undefined,
         links: links.current,
-        failedFiles: [...failedFiles.current, ...preparing.current],
+        failedFiles: leftOut(),
         blocked: blocked.current,
         requestedAudio: selectedLanguage,
         remaining: shown.remaining,
@@ -3444,7 +3477,8 @@ function useSource(
     if (attempt.current && attempt.current.fileId === source?.fileId)
       report(false)
     if (source?.fileId) {
-      failFile(source.fileId)
+      if (lostMedia(lastMedia.current)) setAside.current.add(source.fileId)
+      else failFile(source.fileId)
       unplayableHere.current.add(source.fileId)
     }
     const wanted = automaticLanguage(props, listed.current)
@@ -3555,6 +3589,7 @@ function useSource(
       passedOver.current.clear()
       tested.current.clear()
       preparing.current.clear()
+      setAside.current.clear()
       stalled.current = 0
       setRecovering('')
       preferredUnplayable.current = 0
@@ -3579,7 +3614,7 @@ function useSource(
         testFile(previewing.file)
         work.abort(
           previewing.file
-            ? new PreviewFailure('incompatible')
+            ? new PreviewFailure('incompatible', true)
             : new PlaybackProblem('network_timeout'),
         )
       }, PICK_LIMIT_MS)
@@ -3606,6 +3641,7 @@ function useSource(
               gone,
               failedFiles.current,
               preparing.current,
+              setAside.current,
               blocked.current,
             ].some((files) => files.has(id)),
         )
@@ -3628,9 +3664,11 @@ function useSource(
           originalAudio: found.originalAudio ?? listed.current.originalAudio,
         }
       },
-      failedFiles: manual ? [] : [...failedFiles.current, ...preparing.current],
+      failedFiles: manual ? [] : leftOut(),
       preparingOnly: () =>
-        !failedFiles.current.size && preparing.current.size > 0,
+        !failedFiles.current.size &&
+        !setAside.current.size &&
+        preparing.current.size > 0,
       blocked: blocked.current,
       manual: manual || undefined,
       remaining: mediaFailed ? source?.remaining : undefined,
@@ -3640,6 +3678,8 @@ function useSource(
       exclude: (id: string, reason: string) => {
         gone.add(id)
         if (reason === 'preparing') awaitCopy(id)
+        else if (reason === 'file_stalled' || lostMedia(reason))
+          setAside.current.add(id)
         else failFile(id)
         if (reason === 'file_restricted') blocked.current.add(id)
       },
@@ -3713,58 +3753,56 @@ function useSource(
     }
     async function preview(candidate: Source) {
       previewing.file = candidate
-      const result = await new Promise<PreviewFailure['result'] | undefined>(
-        (finish) => {
-          // With no other to try, it has all that is left of the pick.
-          const timeout = window.setTimeout(
-            () => check(),
-            onlyThis.current ? PICK_LIMIT_MS : PICK_FILE_LIMIT_MS,
-          )
-          function cancel() {
-            setReplacement(undefined)
-            engine.activate(source?.url)
-            check()
-          }
-          const check = previewCheck(
-            candidate,
-            requestedAudio,
-            (result) => {
-              window.clearTimeout(timeout)
-              work.signal.removeEventListener('abort', cancel)
-              finish(result)
-            },
-            () => {
-              if (candidate.fileId)
-                mismatches.current.add(requestedAudio + ':' + candidate.fileId)
-            },
-            pick?.kind === 'quality' ? heightOf(candidate) : undefined,
-          )
-          // The preview mounts the same player that will announce the switch.
-          setReplacement({
-            source: { ...candidate, chosen: true },
-            check,
-            unconverted() {
-              // Another file may have the language she asks for, and the film
-              // in play stays for a quality.
-              const stays = manual && !requestedAudio
-              window.clearTimeout(timeout)
-              work.signal.removeEventListener('abort', cancel)
-              finish(stays ? undefined : 'unconfirmed')
-              return stays
-            },
-          })
-          work.signal.addEventListener('abort', cancel)
-        },
-      )
+      const failed = await new Promise<PreviewFailure | undefined>((finish) => {
+        // With no other to try, it has all that is left of the pick.
+        const timeout = window.setTimeout(
+          () => check(undefined, true),
+          onlyThis.current ? PICK_LIMIT_MS : PICK_FILE_LIMIT_MS,
+        )
+        function cancel() {
+          setReplacement(undefined)
+          engine.activate(source?.url)
+          check()
+        }
+        const check = previewCheck(
+          candidate,
+          requestedAudio,
+          (result) => {
+            window.clearTimeout(timeout)
+            work.signal.removeEventListener('abort', cancel)
+            finish(result)
+          },
+          () => {
+            if (candidate.fileId)
+              mismatches.current.add(requestedAudio + ':' + candidate.fileId)
+          },
+          pick?.kind === 'quality' ? heightOf(candidate) : undefined,
+        )
+        // The preview mounts the same player that will announce the switch.
+        setReplacement({
+          source: { ...candidate, chosen: true },
+          check,
+          unconverted() {
+            // Another file may have the language she asks for, and the film
+            // in play stays for a quality.
+            const stays = manual && !requestedAudio
+            window.clearTimeout(timeout)
+            work.signal.removeEventListener('abort', cancel)
+            finish(stays ? undefined : new PreviewFailure('unconfirmed'))
+            return stays
+          },
+        })
+        work.signal.addEventListener('abort', cancel)
+      })
       previewing.file = undefined
       work.signal.throwIfAborted()
-      if (result === 'incompatible') testFile(candidate)
-      if (result === 'incompatible' && candidate.fileId)
+      if (failed?.result === 'incompatible') testFile(candidate)
+      if (failed?.result === 'incompatible' && candidate.fileId)
         unplayableHere.current.add(candidate.fileId)
-      if (result) {
+      if (failed) {
         setReplacement(undefined)
         engine.activate(source?.url)
-        throw new PreviewFailure(result)
+        throw failed
       }
     }
     /** After a failed source, the next ones prepare side by side (#2575):
@@ -3842,10 +3880,7 @@ function useSource(
       const missed =
         preferredUnplayable.current > 0 ||
         found.sourceDetails?.some(
-          (d) =>
-            d.fileId &&
-            failedFiles.current.has(d.fileId) &&
-            speaks(d.audio, wanted),
+          (d) => d.fileId && isOut(d.fileId) && speaks(d.audio, wanted),
         )
       if (!missed) return found
       preferredRefreshed.current = true
@@ -3859,7 +3894,7 @@ function useSource(
         const unseen = fresh.sourceDetails?.some(
           (d) =>
             d.fileId &&
-            !failedFiles.current.has(d.fileId) &&
+            !isOut(d.fileId) &&
             !blocked.current.has(d.fileId) &&
             speaks(d.audio, wanted),
         )
@@ -3905,7 +3940,7 @@ function useSource(
           !fresh.sourceDetails?.some(
             (file) =>
               file.fileId &&
-              !failedFiles.current.has(file.fileId) &&
+              !isOut(file.fileId) &&
               !blocked.current.has(file.fileId),
           )
         )
@@ -3923,7 +3958,7 @@ function useSource(
           (d.resolution ?? 0) <= cap &&
           (!d.fileId ||
             ((external || !triedFiles.has(d.fileId)) &&
-              !failedFiles.current.has(d.fileId) &&
+              !isOut(d.fileId) &&
               !blocked.current.has(d.fileId) &&
               d.fileId !== playing)) &&
           d.audio?.some((tag) => language(tag) === requestedAudio)
@@ -4041,7 +4076,7 @@ function useSource(
           d.next !== listing?.next &&
           listing?.sources.includes(d.next) &&
           (d.resolution ?? 0) <= cap &&
-          !failedFiles.current.has(d.fileId) &&
+          !isOut(d.fileId) &&
           !blocked.current.has(d.fileId) &&
           d.fileId !== playing
         )
@@ -4211,8 +4246,9 @@ function useSource(
           const result = fileFailure(error)
           if (!manual || !source || !result) throw error
           if (id) gone.add(id)
+          const lost = error instanceof PreviewFailure && error.lost
           if (result === 'restricted') restrict(listing ?? source, number, id)
-          else if (requestedAudio)
+          else if (requestedAudio && !lost)
             setAudioResults((results) => ({ ...results, [number]: result }))
           const reason =
             error instanceof PlaybackProblem ? error.code : undefined
@@ -4220,10 +4256,11 @@ function useSource(
             next: number,
           }
           // One without her voice still opens.
-          learned.current.failed(
-            detail,
-            result === 'unconfirmed' ? 'voice_unavailable' : reason,
-          )
+          if (!lost)
+            learned.current.failed(
+              detail,
+              result === 'unconfirmed' ? 'voice_unavailable' : reason,
+            )
           if (reason === 'preparing') tellCopies()
           if (retry && !retry.refused(detail, reason)) throw error
           if (!requestedAudio && !(retry && reason === 'preparing')) throw error
@@ -4290,7 +4327,10 @@ function useSource(
           // An incompatible one was told by its link's test.
           if (error.result !== 'incompatible')
             tell('preview_' + error.result, {}, found.next)
-          recovery.exclude(found.fileId, error.result)
+          recovery.exclude(
+            found.fileId,
+            error.lost ? 'media_stalled' : error.result,
+          )
           recovery.failedFiles.push(found.fileId)
         }
       }

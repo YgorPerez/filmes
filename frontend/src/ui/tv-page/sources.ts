@@ -121,6 +121,9 @@ type Resolved = {
   nextEpisode?: Episode
   /** The Episódio that follows, when it has not aired yet. */
   stillToAir?: string
+  /** Files passed over on the way to this one, by why: the debrid was slow to
+   * open them. */
+  failures?: Record<string, string>
 }
 type Refused = { error?: unknown; debrid?: string; asks?: AskedLanguage }
 
@@ -214,7 +217,8 @@ export function fileSources(
         ...body,
         audio,
         from,
-        // Each of her languages starts from the first file, less these.
+        // Each of her languages starts from the first file, less these: the
+        // ones that opened, and the ones it was too slow for.
         failedFiles: only ? opened : undefined,
         blocked: restricted?.size ? [...restricted] : undefined,
         ...more,
@@ -255,7 +259,10 @@ export function fileSources(
         return { ...refusalOf(answer), tried }
       }
       const said = answer.body as Resolved
-      opened = opened.concat(said.fileId || [])
+      opened = opened.concat(
+        said.fileId || [],
+        Object.keys(said.failures ?? {}),
+      )
       from = said.next
       tried += 1
       return fileOf(said, audio, only)

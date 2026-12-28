@@ -6,7 +6,15 @@ const [first, second] = [{ fileId: 'a' }, { fileId: 'b' }]
 
 void test('only a failure of the file itself spends its copy', () => {
   const tried = new TriedCopies()
-  for (const reason of [undefined, 'no_source', 'file_restricted']) {
+  for (const reason of [
+    undefined,
+    'no_source',
+    'file_restricted',
+    'media_error',
+    'media_error_4',
+    'media_decoding',
+    'media_silent',
+  ]) {
     tried.failed(first, reason)
     assert.equal(tried.spent(first), true, reason)
     tried.clear()
@@ -16,6 +24,9 @@ void test('only a failure of the file itself spends its copy', () => {
     'voice_unavailable',
     'provider_unavailable',
     'network_error',
+    'file_stalled',
+    'media_stalled',
+    'media_error_2',
     'preparing',
   ]) {
     tried.failed(first, reason)

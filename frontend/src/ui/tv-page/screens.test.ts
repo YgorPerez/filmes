@@ -300,6 +300,24 @@ test('a file that fails says so as it opens, and later, but not once closed', as
   expect(heard).toHaveLength(1)
 })
 
+test.each([
+  [1, 'media_error'],
+  [2, 'media_error_2'],
+  [3, 'media_decoding'],
+  [4, 'media_error'],
+])('the browser says %i of a file that failed: %s', async (code, reason) => {
+  const { video, player, heard, says } = browserPlayer()
+  Object.assign(video, { error: { code } })
+  const failed = player.open('https://files.example/a.mkv', 0)
+  says('error')
+  expect(await failed).toBe(reason)
+  const opened = player.open('https://files.example/b.mkv', 0)
+  says('canplay')
+  await opened
+  says('error')
+  expect(heard).toEqual([{ failed: reason }])
+})
+
 test('a file that never opens, or stops loading, is given up', async () => {
   vi.useFakeTimers()
   const { video, player, heard, says } = browserPlayer()

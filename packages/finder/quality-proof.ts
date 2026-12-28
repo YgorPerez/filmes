@@ -27,13 +27,19 @@ export function qualityProof<T>(
 
 type Copy = Pick<Partial<SourceDetail>, 'fileId' | 'next'>
 
-/** What ends a file for this play. A provider or a connection that failed says
- * nothing of the file, and one without her voice still opens. */
-const ENDS: readonly (string | undefined)[] = [
-  undefined,
-  'no_source',
-  'file_restricted',
-]
+/** Why the player left a file that may well play later: the connection dropped,
+ * or a limit of this device was over. */
+export const lostMedia = (reason?: string) =>
+  reason === 'media_stalled' || reason === 'media_error_2'
+
+/** What ends a file for this play: it was refused, or the player could not play
+ * it. A provider or a connection that failed says nothing of the file, nor does
+ * one the debrid was slow to open, and one without her voice still opens. */
+const ends = (reason?: string) =>
+  !reason ||
+  reason === 'no_source' ||
+  reason === 'file_restricted' ||
+  (reason.startsWith('media_') && !lostMedia(reason))
 
 /** What a play learned of the copies of its title. It lasts as long as the
  * title does: another one starts with nothing. A file without an ID is only
@@ -50,7 +56,7 @@ export class TriedCopies {
   failed(file: Copy, reason?: string) {
     const key = file.fileId || file
     if (reason === 'preparing') this.states.set(key, 'preparing')
-    else if (ENDS.includes(reason)) this.states.set(key, 'spent')
+    else if (ends(reason)) this.states.set(key, 'spent')
   }
 
   /** The picture of `file` came, `height` tall. */

@@ -30,6 +30,8 @@ export const TV_REASONS = [
   'media_decoding',
   'media_decoder',
   'media_error',
+  /** The connection dropped. */
+  'media_error_2',
   'abort_error',
   'error',
   'invalid_state_error',
