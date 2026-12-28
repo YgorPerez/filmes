@@ -102,10 +102,7 @@ const CONFIGURATION: { file: RegExp; line?: RegExp }[] = [
 
 /** Ratchet-down budget files: only ceiling increases or removals are flagged
  * as auditor configuration changes; lowering a ceiling is normal progress. */
-const BUDGET_FILES = [
-  /^\.github\/bundle-budget\.json$/,
-  /^\.github\/network-budget\.json$/,
-]
+const BUDGET_FILES = [/^\.github\/network-budget\.json$/]
 
 const BUDGET_METRIC = /^\s*"([^"]+)":\s*(\d+(?:\.\d+)?)\b/
 

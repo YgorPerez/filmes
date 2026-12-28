@@ -8,9 +8,10 @@
 //   node scripts/lane.ts release <number|path>   frees it, node_modules and all
 //   node scripts/lane.ts list                    each lane and what it holds
 //
-// They live in `filmes-lanes/`, beside the main checkout. How many is the
-// machine's to say, in the clone's `.git/config`: `git config filmes.lanes 6`,
-// 2 without it. A new lane also needs memory, CPU and disk to spare.
+// They live in `filmes-lanes/`, beside the main checkout. How many is up to
+// what the machine has free: a lane goes to a new branch only with memory and
+// CPU to spare, and a new lane needs disk too (#4667). `git config filmes.lanes
+// <n>`, in the clone, caps them; 0 closes the machine.
 //
 // A lane is free when it is on no branch, with no changed file and no commit
 // that is on no remote. Only `release` frees one, and it refuses one with work
@@ -39,7 +40,6 @@ import { workEvents, workFailure } from './work-events.ts'
 class NoCapacity extends Error {}
 
 const LOCK_PORT = 47_673
-const DEFAULT_LANES = 2
 /** What an agent and its tests take, in GB, and what a lane's files do. */
 const MEMORY = 4
 const DISK = 15
@@ -57,7 +57,7 @@ const readMachine = (folder: string): Machine => {
   }
 }
 
-/** Each reading that leaves no room for one more lane. */
+/** Each reading that leaves no room for one more agent. */
 export const roomProblems = ({ memory, disk, cpu }: Machine): string[] => [
   ...(memory < MEMORY
     ? [`${memory.toFixed(1)} GB of memory free, and it takes ${MEMORY}`]
@@ -110,8 +110,8 @@ export function lanes(
   )
   const root = join(dirname(main), 'filmes-lanes')
   const said = run(main, ['config', '--get', 'filmes.lanes']).stdout.trim()
-  const limit = said === '' ? DEFAULT_LANES : Number(said)
-  if (!Number.isInteger(limit) || limit < 0)
+  const cap = said === '' ? Infinity : Number(said)
+  if (cap !== Infinity && (!Number.isInteger(cap) || cap < 0))
     throw new Error(`filmes.lanes is "${said}", and it has to be a number.`)
 
   const workIn = (path: string) => {
@@ -156,20 +156,22 @@ export function lanes(
     writeFileSync(stamp, now)
   }
 
-  /** The first free lane, or a new one when there is room. */
+  /** The first free lane, or a new one, when there is room. */
   const place = (all: Lane[]) => {
     const free = all.find(isFree)
-    if (free) return free.path
-    if (all.length >= limit)
+    if (all.filter((lane) => !isFree(lane)).length >= cap)
       throw new NoCapacity(
-        `all ${limit} lanes of this machine are taken. Release one whose work is merged, or use another machine:\n${describe(all)}`,
+        `filmes.lanes caps this machine at ${cap}. Release one whose work is pushed, or use another machine:\n${describe(all)}`,
       )
     mkdirSync(root, { recursive: true })
-    const problems = roomProblems(machine(root))
+    const read = machine(root)
+    // A free lane has its files on the disk already.
+    const problems = roomProblems(free ? { ...read, disk: Infinity } : read)
     if (problems.length > 0)
       throw new NoCapacity(
-        `no room for a new lane: ${problems.join('; ')}. Wait, or use another machine.`,
+        `no room for one more: ${problems.join('; ')}. Wait, or use another machine.`,
       )
+    if (free) return free.path
     const taken = new Set(all.map(({ number }) => number))
     let number = 1
     while (taken.has(number) || existsSync(join(root, `lane-${number}`)))
@@ -252,7 +254,7 @@ export function lanes(
     }
   }
 
-  return { take, release, list, limit }
+  return { take, release, list }
 }
 
 const describe = (all: readonly Lane[]) =>
@@ -286,9 +288,7 @@ if (import.meta.main) {
       const { number, branch } = await all.release(first)
       log(`Lane ${number} is free. ${branch ?? 'Its branch'} is still there.`)
     } else if (command === 'list')
-      console.log(
-        `${describe(all.list()) || 'No lane yet.'}\nThis machine takes ${all.limit}.`,
-      )
+      console.log(describe(all.list()) || 'No lane yet.')
     else {
       log(
         'usage: node scripts/lane.ts take <branch> [<base>] | release <number|path> | list',
