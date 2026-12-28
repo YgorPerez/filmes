@@ -45,8 +45,8 @@ class PlayerPickTest {
     @Test fun onlyABetterAnswerTakesThePlaceOfWhatPlays() {
         for (case in cases("takesOver"))
             assertEquals(case.getString("name"),
-                if (case.getBoolean("takes")) OverFilm.TAKES else if (case.optBoolean("higher")) OverFilm.HIGHER else OverFilm.STAYS,
-                overFilm(AskedQuality(case.number("asked"), case.optJSONArray("languages").strings()),
+                case.getBoolean("takes"),
+                replacesFilm(AskedQuality(case.number("asked"), case.optJSONArray("languages").strings()),
                     SourceDetail(1, resolution = case.number("opened"), audio = case.optJSONArray("openedAudio").strings()),
                     SourceDetail(2, resolution = case.number("playing"), audio = case.optJSONArray("playingAudio").strings())))
     }

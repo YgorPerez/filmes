@@ -1768,19 +1768,16 @@ open class ViewingActivity : Activity() {
             keepFilm(now, pickTold(now.pick, PickStage.CANCELLED).notice)
             return keepPlaying(film)
         }
-        val over = if (quality && !same) overTheFilm(source.data) else OverFilm.TAKES
-        if (same || over != OverFilm.TAKES) {
+        if (same || quality && !replacesFilm(source.data)) {
             if (!quality || same && asked == now.pick.playing.quality) return failPick("no_source")
             // One more is left out each time, or the pick ends: a file with no name, or that comes again, leaves out none.
             if (file.isBlank() || !now.skipped.add(file)) return failPick("no_source")
             // Every one like it at once: none may ever take the film's place.
-            val details = source.data.optJSONArray("sourceDetails") ?: JSONArray()
-            val turn = if (same) OverFilm.STAYS else over
-            now.skipped += List(details.length()) { details.getJSONObject(it) }
-                .filter { it.optString("fileId") !in setOf("", film.data.optString("fileId")) && overTheFilm(it) == turn }.map { it.optString("fileId") }
+            now.skipped += SourceDetail.list(source.data.optJSONArray("sourceDetails"))
+                .filter { it.wellKnown && it.fileId != film.data.optString("fileId") && !replacesFilm(it) }.mapNotNull { it.fileId }
             // What the server had ready may come before one that goes before the film. With none of those left, the pick
             // ends.
-            if (raceable(source.data, null).none { overTheFilm(it) == OverFilm.TAKES }) return failPick("no_source")
+            if (raceable(source.data, null).none { replacesFilm(it) }) return failPick("no_source")
             endTrial(now)
             now.file = null
             operation = "replacement"
@@ -1857,15 +1854,17 @@ open class ViewingActivity : Activity() {
         stage.removeView(view)
     }
 
-    /** What the file of [data], an answer of the server or one of its list, is to the film in play. */
-    private fun overTheFilm(data: JSONObject): OverFilm {
-        val asked = exact ?: return OverFilm.TAKES
-        fun detail(data: JSONObject, height: Int?) = SourceDetail(data.optInt("next"), resolution = height, audio = data.optJSONArray("audio").strings())
-        val film = prepared ?: return OverFilm.TAKES
-        val playing = SourceDetail.list(film.data.optJSONArray("sourceDetails")).find { it.next == film.next }
-        val height = data.optInt("resolution").takeIf { it > 0 } ?: playingResolution(data, data.optInt("next"))
-        return overFilm(askedQuality(asked), detail(data, height),
-            detail(film.data, picking?.pick?.playing?.quality).let { if (playing == null) it else it.copy(audio = playing.audio) })
+    /** Whether the file of [data], an answer of the server or one of its list, takes the place of the film in play. */
+    private fun replacesFilm(data: JSONObject) = replacesFilm(SourceDetail(data.optInt("next"),
+        resolution = data.optInt("resolution").takeIf { it > 0 } ?: playingResolution(data, data.optInt("next")),
+        audio = data.optJSONArray("audio").strings()))
+
+    private fun replacesFilm(file: SourceDetail): Boolean {
+        val asked = exact ?: return true
+        val film = prepared ?: return true
+        val listed = SourceDetail.list(film.data.optJSONArray("sourceDetails")).find { it.next == film.next }
+        return replacesFilm(askedQuality(asked), file, SourceDetail(film.next, resolution = picking?.pick?.playing?.quality,
+            audio = listed?.audio ?: film.data.optJSONArray("audio").strings()))
     }
 
     /** [source] did not play: the pick goes on to the next file it may have, or fails. */
@@ -1948,7 +1947,7 @@ open class ViewingActivity : Activity() {
         val now = picking?.takeIf { it.pick.kind == PickKind.QUALITY && !it.late } ?: return false
         val here = prepared?.data?.optString("fileId")
         val better = files.takeWhile { !it.has("torrent") }.filter {
-            it.optString("fileId") != here && overTheFilm(it) == OverFilm.TAKES
+            it.optString("fileId") != here && replacesFilm(it)
         }
         if (better.size < 2) return false
         val cancel = RaceCancel()

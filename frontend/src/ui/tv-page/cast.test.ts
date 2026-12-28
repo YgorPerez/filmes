@@ -1510,10 +1510,12 @@ test('sent again after its only file stopped, a title plays it on Cast at the fi
   expect(cast.asks().at(-1)).toEqual({ from: 0, failedFiles: [] })
 })
 
-// Down to the film's own place in the order, and never above her pick (#4669).
+// Down to the film's own place in the order: one above her pick only over a film
+// in another language, before any other in it (#4669).
 test.each([
   { film: 'de-1080', left: ['de-720', 'en-720'], plays: 'de-1080' },
-  { film: 'en-1080', left: ['de-720', 'de-900', 'en-720'], plays: 'en-720' },
+  { film: 'en-1080', left: ['de-720', 'de-900', 'en-720'], plays: 'de-900' },
+  { film: 'en-1080', left: ['de-720', 'en-720'], plays: 'en-720' },
   { film: 'de-1080', left: ['de-720', 'de-480', 'en-720'], plays: 'de-480' },
 ])(
   'over a film in $film, with $left and the German 720p refused, $plays plays on Cast',
