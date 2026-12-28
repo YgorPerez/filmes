@@ -78,3 +78,11 @@ export function weekdayDate(iso: string): string {
   const weekday = WEEKDAYS[new Date(Date.UTC(year, month - 1, day)).getUTCDay()]
   return `${weekday}, ${day} ${MONTHS[month - 1]}`
 }
+
+const two = (n: number) => String(n).padStart(2, '0')
+/** "28 dez 2026, 14:05", on this device's clock. */
+export function shortDateTime(ms: number) {
+  const when = new Date(ms)
+  const day = `${when.getFullYear()}-${two(when.getMonth() + 1)}-${two(when.getDate())}`
+  return `${shortDate(day)}, ${two(when.getHours())}:${two(when.getMinutes())}`
+}

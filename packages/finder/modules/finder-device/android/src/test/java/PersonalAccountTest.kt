@@ -795,6 +795,32 @@ class PersonalAccountTest {
         assertEquals("home", JSONObject(body).getString("casa"))
     }
 
+    @Test fun aServiceOpensOnTheSiteAsHerOnItsOwnPageOnly() {
+        val phone = SharedPhone()
+        phone.account.read("perfil")
+        val link = "$ORIGIN/auth/app?chave=one-use"
+        phone.site.routes["/api/pessoal/site"] = MutableList(9) { 200 to JSONObject().put("url", link).toString() }
+        assertEquals(link, phone.account.siteLink("/servicos?servico=trakt&app=1"))
+        assertEquals("/servicos?servico=trakt&app=1", JSONObject(phone.site.seen.last().third).getString("path"))
+        for (other in listOf("/servicos?servico=trakt&app=1&voltar=/conta", "/servicos?servico=Trakt", "/servicos/desfazer", "/servicos?servico=&app=1"))
+            assertThrows(IllegalArgumentException::class.java) { phone.account.siteLink(other) }
+    }
+
+    @Test fun herServicesAreActedOnWithHerContaAndNeverInAProfileTheCasaOpened() {
+        val phone = SharedPhone()
+        phone.account.read("perfil")
+        phone.site.routes["/api/pessoal/servicos"] = mutableListOf(200 to """{"services":[]}""")
+        phone.site.routes["/api/pessoal/servico"] = mutableListOf(200 to """{"notice":"lendo"}""")
+        assertEquals(200, phone.account.read("servicos").first)
+        assertEquals(200, phone.account.act("servico", """{"service":"simkl","action":"sincronizar"}""").first)
+        assertFalse(phone.site.seen.last().second!!.contains("casa"))
+        phone.choose("bruno", pin = true)
+        assertThrows(IllegalArgumentException::class.java) {
+            phone.requests.personal("bruno", "servico", emptyMap(), """{"service":"simkl","action":"sincronizar"}""")
+        }
+        assertEquals(1, phone.site.seen.count { it.first == "/api/pessoal/servico" })
+    }
+
     @Test fun aQrSheReadsOpensTheSiteAsHerOnlyFromHerOwnProfile() {
         val phone = SharedPhone()
         val account = phone.account

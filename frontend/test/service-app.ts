@@ -18,6 +18,9 @@ import { consentingAccounts } from './consent'
 
 export const ORIGIN = 'https://finder.example'
 
+/** What the server alone may know of a login by code. */
+export const DEVICE_CODE = 'device-code-of-simkl'
+
 /** Vera signed in, on an app with Simkl's keys. */
 export async function appOver(
   fixture: Fixture,
@@ -88,6 +91,8 @@ export async function appOver(
     answers: [] as (Response | 'lost')[],
   })
   const posts: { url: string; body: Record<string, string> }[] = []
+  /** What Simkl says of a code before she says yes, one a question. */
+  const codeAnswers: (string | Error)[] = []
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     if (url.startsWith('https://auth.trakt.tv/oauth/token'))
       return Response.json({
@@ -131,6 +136,18 @@ export async function appOver(
       body: Object.fromEntries(new URLSearchParams(init?.body as string)),
     })
     if (url.endsWith('/revoke')) await revoking?.()
+    if (url.endsWith('/device'))
+      return Response.json({
+        device_code: DEVICE_CODE,
+        user_code: 'BDWP-HQPK',
+        verification_uri: 'https://simkl.com/pin',
+        verification_uri_complete: 'https://simkl.com/pin?user_code=BDWP-HQPK',
+        expires_in: 900,
+        interval: 5,
+      })
+    const waits = posts.at(-1)?.body.device_code && codeAnswers.shift()
+    if (waits instanceof Error) throw waits
+    if (waits) return Response.json({ error: waits }, { status: 400 })
     return Response.json({
       access_token: site.token,
       token_type: 'Bearer',
@@ -216,6 +233,7 @@ export async function appOver(
       revoking = run
     },
     posts,
+    codeAnswers,
     send,
     post,
     cookie,

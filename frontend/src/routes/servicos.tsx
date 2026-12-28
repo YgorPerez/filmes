@@ -4,6 +4,7 @@ import { useEffect } from 'react'
 import { SERVICES_PATH, servicesSearch } from '#/content/connected-services'
 import { withOwnSignIn } from '#/content/own-sign-in'
 import { ServicesScreen } from '#/ui/service-page'
+import { useFromApp } from '#/ui/from-app'
 import { AppShell } from '#/ui/shell'
 
 // `/servicos` (#4196): any Pessoa with an email connects her services here. A Dono sees it in the app shell; anyone else, on its
@@ -26,7 +27,8 @@ const AGAIN_MS = 4000
 function ServicesRoute() {
   const { owner } = Route.useRouteContext()
   const page = Route.useLoaderData()
-  const { servico, feito, erro } = Route.useSearch()
+  const { servico, feito, erro, app } = Route.useSearch()
+  const fromApp = useFromApp(app === 1)
   const router = useRouter()
   const busy = page.status === 'open' && page.services.some(isBusy)
   useEffect(() => {
@@ -34,6 +36,11 @@ function ServicesRoute() {
     const timer = setInterval(() => void router.invalidate(), AGAIN_MS)
     return () => clearInterval(timer)
   }, [busy, router])
+  // The app asks for one service, which on a phone is far down the page.
+  const asked = app === 1 ? servico : undefined
+  useEffect(() => {
+    if (asked !== undefined) document.getElementById(asked)?.scrollIntoView()
+  }, [asked])
   const screen = (
     <ServicesScreen
       page={page}
@@ -41,6 +48,7 @@ function ServicesRoute() {
       notice={feito}
       error={erro}
       inApp={owner !== null}
+      fromApp={fromApp}
     />
   )
   if (!owner) return screen
