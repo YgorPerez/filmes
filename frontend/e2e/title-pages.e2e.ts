@@ -116,6 +116,20 @@ test(
   },
 )
 
+test('a link to a part the title does not have leaves the next tab where it is', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  // A show has no showtimes.
+  await page.goto(SHOW.path + '#no-cinema')
+  const cast = tabOf(page, 'elenco')
+  await reactHydrated(cast)
+  await expect(page.locator('#no-cinema-aba')).toHaveCount(0)
+  await cast.click()
+  await expect(page.locator('#elenco')).toBeVisible()
+  expect(await page.evaluate(() => scrollY)).toBe(0)
+})
+
 test(
   'a tab of a title is marked as she presses it, and gives it back when she lets go elsewhere',
   { tag: '@layout' },

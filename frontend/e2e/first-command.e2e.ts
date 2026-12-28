@@ -120,6 +120,62 @@ test.describe('before the scripts arrive', () => {
     { tag: '@layout' },
     pressEarly(true),
   )
+
+  test('a page she stops waiting for gives the mark back, and a second tab keeps its own', async ({
+    page,
+  }) => {
+    await loginAsBruno(page)
+    const release = Promise.withResolvers<void>()
+    await page.route(
+      /\/assets\/.*\.js|\/(?:explorar|sessoes)$/u,
+      async (route) => {
+        await release.promise
+        await route.continue().catch(() => undefined)
+      },
+    )
+    // The page says what it shows at each change: it answers no question while
+    // it waits for another one.
+    const marks: string[] = []
+    await page.exposeFunction('marks', (one: string) => void marks.push(one))
+    await page.addInitScript(() =>
+      new MutationObserver(() =>
+        (window as unknown as { marks: (one: string) => void }).marks(
+          [...document.querySelectorAll('[data-tab][data-going]')]
+            .map((one) => one.getAttribute('href'))
+            .join(),
+        ),
+      ).observe(document, { subtree: true, attributeFilter: ['data-going'] }),
+    )
+    const cdp = await page.context().newCDPSession(page)
+    try {
+      await page.goto('/', { waitUntil: 'commit' })
+      const middle = async (name: 'Explorar' | 'Sessões') => {
+        await expect(tab(page, name)).toBeVisible()
+        const { x, y, width, height } = await placeOf(tab(page, name))
+        return [x + width / 2, y + height / 2] as const
+      }
+      const [first, second] = [
+        await middle('Explorar'),
+        await middle('Sessões'),
+      ]
+      await page.mouse.click(...first)
+      await expect.poll(() => marks.at(-1)).toBe('/explorar')
+      await cdp.send('Page.stopLoading')
+      await expect.poll(() => marks.at(-1)).toBe('')
+
+      await page.mouse.click(...first)
+      await expect.poll(() => marks.at(-1)).toBe('/explorar')
+      marks.length = 0
+      const asked = page.waitForRequest(/\/sessoes$/u)
+      await page.mouse.click(...second)
+      await asked
+      await expect.poll(() => marks.at(-1)).toBe('/sessoes')
+      expect(marks).not.toContain('')
+    } finally {
+      release.resolve()
+    }
+    await expect(page).toHaveURL(/\/sessoes$/)
+  })
 })
 
 // The timings: E2E_COMMAND_SAMPLES launches of each kind, one JSON line per
