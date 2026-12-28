@@ -226,6 +226,89 @@ test('a file proved to have the language plays before one that only says so, onc
   expect(it.rd.reads).toEqual(['a', '1'])
 })
 
+test('the search passes over a file that the device cannot show, and takes the next one (#5014)', async () => {
+  const it = await casa(useFixture(), [
+    ['a', labelled({ refused: true, adds: 3900 })],
+    ['1', unstated('por', { bits: 10, adds: 500 })],
+    ['2', unstated('por', { bits: 8, adds: 1500 })],
+  ])
+  const capabilities = {
+    video: ['H.264', 'HEVC'],
+    tenBits: [],
+    skipUnplayable: true,
+  }
+  const first = await timed(it.ask({ failedFiles: [], capabilities }))
+  expect(first.answer).toMatchObject({ advance: { fileId: idOf('a') } })
+  const { answer } = await timed(
+    it.ask({ failedFiles: [idOf('a')], capabilities }),
+  )
+  expect(answer).toMatchObject({ url: linkOf('2') })
+  // It is the last one left, and is tried.
+  const last = await timed(
+    it.ask({ failedFiles: ['a', '2'].map(idOf), capabilities }),
+  )
+  expect(last.answer).toMatchObject({ url: linkOf('1') })
+})
+
+/** A device with an 8-bit decoder of each codec. */
+const eightBits = {
+  video: ['H.264', 'HEVC'],
+  tenBits: [] as string[],
+  skipUnplayable: true,
+}
+
+test('the file that the search found goes before one the device cannot show, though that one has the language too (#5014)', async () => {
+  const it = await casa(useFixture(), [
+    ['a', labelled({ refused: true, adds: 3900 })],
+    ['1', unstated('por', { bits: 10, adds: 500 })],
+    ['2', unstated('por', { bits: 8, adds: 1500 })],
+  ])
+  const capabilities = eightBits
+  await timed(it.ask({ failedFiles: [], capabilities }))
+  // It is known from here on, by its tracks, and is her last file.
+  const { answer } = await timed(
+    it.ask({
+      failedFiles: [idOf('a')],
+      preferredFile: idOf('1'),
+      capabilities,
+    }),
+  )
+  expect(answer).toMatchObject({ url: linkOf('2') })
+})
+
+test.each([
+  ['has her language', 'por'],
+  ['says nothing of its language', undefined],
+])(
+  'a file the device cannot show that %s is tried once the search ends with nothing else (#5014)',
+  async (_, language) => {
+    const it = await casa(useFixture(), [
+      ['a', labelled({ refused: true, adds: 1000 })],
+      ['1', unstated(language, { bits: 10, adds: 500 })],
+      ...Array.from('23456', (letter): [string, File] => [
+        letter,
+        unstated('eng', { adds: 900 }),
+      ]),
+    ])
+    const { answer } = await timed(
+      it.ask({ step: undefined, capabilities: eightBits }),
+    )
+    expect(answer).toMatchObject({ url: linkOf('1') })
+  },
+)
+
+test('a file the device cannot show and that lacks her language is not given for it (#5014)', async () => {
+  const it = await casa(useFixture(), [
+    ['a', labelled({ refused: true, adds: 1000 })],
+    ['1', unstated('eng', { bits: 10, adds: 500 })],
+    ['2', unstated('eng', { adds: 900 })],
+  ])
+  const { answer } = await timed(
+    it.ask({ step: undefined, capabilities: eightBits }),
+  )
+  expect(answer).toMatchObject({ status: 404, error: 'no_source' })
+})
+
 test.each([
   ['more than the search may try', '12345678'],
   ['fewer', '123'],

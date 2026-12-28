@@ -16,8 +16,9 @@ export type Place = {
   unstated: boolean
   /** How a file arrives: from a debrid that may have it ready, from one that
    * has to fetch it or from the device's peers, from one that refused it
-   * lately (#5011), or not at all. */
-  arrives: 'ready' | 'later' | 'refused' | 'never'
+   * lately (#5011), for a device with no decoder for it (#5014), or not at
+   * all. */
+  arrives: 'ready' | 'later' | 'refused' | 'unshown' | 'never'
 }
 
 /** Whether an unstated file is no better a picture than a link that names the
@@ -25,14 +26,17 @@ export type Place = {
 const isDoubted = (file: Place, link: Place) =>
   file.unstated && !link.unstated && file.picture <= link.picture
 
-/** Whether nothing brings the file now, or what does refused it. */
-const isOut = ({ arrives }: Place) =>
-  arrives === 'never' || arrives === 'refused'
+/** Whether nothing shows the file here. */
+const isDark = ({ arrives }: Place) =>
+  arrives === 'never' || arrives === 'unshown'
 
-/** Whether `file` goes after a link at `link`: never one that is ready and all
- * that was asked for. */
-const isBehind = (file: Place, link: Place) =>
-  isOut(file) ||
+/** Whether nothing brings the file now, what does refused it, or the device
+ * does not show it. */
+const isOut = (file: Place) => file.arrives === 'refused' || isDark(file)
+
+/** Whether `file`, which plays here, is further from what was asked than a link
+ * at `link`, or comes later. */
+const isWorse = (file: Place, link: Place) =>
   file.misses > link.misses ||
   (file.misses === link.misses &&
     (file.arrives === 'later' ||
@@ -41,6 +45,11 @@ const isBehind = (file: Place, link: Place) =>
       (file.picture === link.picture &&
         file.delivery === 'converted' &&
         link.delivery === 'direct')))
+
+/** Whether `file` goes after a link at `link`: never one that is ready and all
+ * that was asked for. */
+const isBehind = (file: Place, link: Place) =>
+  isDark(link) ? isDark(file) : isOut(file) || isWorse(file, link)
 
 /** `files`, best first, with `links`, best first too, each ahead of the first
  * file that goes after it. A browser may have a lower quality the debrid holds

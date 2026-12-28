@@ -42,6 +42,9 @@ export type SourceDetail = {
   /** Nothing of the Casa or the device plays it here (#3652): no quality is
    * offered for its sake, and automatic recovery skips it. */
   unplayable?: true
+  /** The device said that it has no decoder for the picture (#5014): it is tried
+   * after all the others. */
+  unshown?: true
   /** Whether this file's route offers link conversion, independent of the playing one. */
   converts?: boolean
   /** Recorded in a cinema: CAM, telesync or telecine (#3598). */

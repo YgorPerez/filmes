@@ -22,7 +22,7 @@ const GRACE_MS = 750
 const HOLD_MS = 60_000
 
 /** What the tracks of a file that opened say of it for this play. */
-export type Verdict = 'proven' | 'lacks' | 'unread' | 'unsupported'
+export type Verdict = 'proven' | 'lacks' | 'unread' | 'unshown' | 'unsupported'
 
 /** Looks that go on together, and when their time ends. */
 type Run = {

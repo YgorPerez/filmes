@@ -68,7 +68,12 @@ import {
   refusedNow,
   type Ranking,
 } from './sources'
-import { heardFirst, withTrackCodecs } from './self-sufficient'
+import {
+  heardFirst,
+  lacksDecoder,
+  mayLackDecoder,
+  withTrackCodecs,
+} from './self-sufficient'
 import type { FileTracks } from './file-tracks'
 import { openToLook, type LookedAt } from './debrid-look'
 import { learnTracks } from './learn-tracks'
@@ -243,7 +248,8 @@ export async function torrentSources(
     const list = await numberedList(media, ranking, from, signal, whole)
     const streams = await withLiveSeeds(list.streams)
     const choices = list.choices(rank(streams, ranking))
-    list.keep(choices, list.waiting > 0)
+    // What is read of a file may move it in the play's next list (#5014).
+    list.keep(choices, list.waiting > 0 || mayLackDecoder(options.capabilities))
     return {
       choices,
       more: list.waiting > 0 || undefined,
@@ -1003,9 +1009,10 @@ async function rankedCandidates(
       },
     })
     const playsNow = (file: Candidate) =>
-      isDirect(file) ||
-      (!refusedNow(file, ranking) &&
-        (!mustFetch(waysOf(file)) || options.independent?.(file) === true))
+      !file.unshown &&
+      (isDirect(file) ||
+        (!refusedNow(file, ranking) &&
+          (!mustFetch(waysOf(file)) || options.independent?.(file) === true)))
     if (mayLead(options.preferredFile, compatible, playsNow))
       preferLastFile(compatible, options)
     const { waiting } = list
@@ -1020,10 +1027,14 @@ async function rankedCandidates(
       waysOf,
       playsNow,
       waiting,
-      /** A refused file goes to the end of the play's next list (#5011), and
-       * the files keep the numbers they were sent with. */
+      /** A refused file goes to the end of the play's next list (#5011), and so
+       * does one whose tracks, read meanwhile, say that the device cannot show
+       * it (#5014): the files keep the numbers they were sent with. */
       keepNumbers: () => {
-        if (files.some((file) => refusedNow(file, ranking)))
+        if (
+          mayLackDecoder(options.capabilities) ||
+          files.some((file) => refusedNow(file, ranking))
+        )
           list.keep(files, true)
       },
     }
@@ -1584,6 +1595,7 @@ function videoChecks(
     return undefined
   return {
     plays: (file: Candidate) => playsHere(file, ranking),
+    shows: (file: Candidate) => !lacksDecoder(file, options.capabilities),
     routes: (file: Candidate) => waysOf(file).now.map(({ client }) => client),
     held: (file: Candidate) =>
       viaDebrid(file) && waysOf(file).now[0]?.id !== undefined,
@@ -1673,7 +1685,7 @@ async function resolveThrough(
 
 /** What the answer tells the search beside the play: it ends once the file that
  * plays is known to have her language, and begins once that one is found to lack
- * it. Answers what to do with the tracks that are read after the answer. */
+ * it, or to have a picture the device does not show. Answers what to do with the tracks that are read after the answer. */
 function goesOn(
   opened: OpenedRanked | Awaited<ReturnType<typeof openBeside>>,
   beside: SideSearch | undefined,
@@ -1691,7 +1703,8 @@ function goesOn(
   return (tracks: FileTracks) => {
     const verdict = languages.verdict(selected, { tracks, client })
     if (verdict === 'proven') beside.stop()
-    else if (verdict === 'lacks') beside.start()
+    // The player leaves the file for the same: no language, or no picture.
+    else if (verdict === 'lacks' || verdict === 'unshown') beside.start()
   }
 }
 function resolutionDiagnostic(error: unknown) {

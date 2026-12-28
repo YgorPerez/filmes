@@ -8,6 +8,11 @@ import type { playCandidates } from './debrid-playback'
 import { knownTracks } from './file-tracks'
 import { mayHaveOneOf } from './heard-audio'
 import { mayBeDefinite, playbackFile } from './playback-file'
+import {
+  lacksDecoder,
+  withTrackCodecs,
+  type StatedRelease,
+} from './self-sufficient'
 import { refusedNow } from './sources'
 
 /** The requests that the looks of one account may take in a minute, over every
@@ -84,11 +89,18 @@ export function keepOpened(client: Key, fileId: string) {
 }
 
 type Candidates = Awaited<ReturnType<typeof playCandidates>>
-type Asked = Parameters<typeof askedLanguages>[0]
+type Asked = Parameters<typeof askedLanguages>[0] &
+  Pick<Candidates['ranking'], 'capabilities'>
+type File = { source: StatedRelease; fileId: string }
 
-/** Whether the file is known to have her language and to open through one of
- * `clients`: a play that starts by it needs no other. */
-export function serves(fileId: string, clients: readonly Key[], asked: Asked) {
+/** Whether the file is known to have her language, not to be one the device
+ * cannot show, and to open through one of `clients`: a play that starts by it
+ * needs no other. */
+export function serves(
+  { source, fileId }: File,
+  clients: readonly Key[],
+  asked: Asked,
+) {
   const opens = clients.some((client) => {
     const at = opened.get(openedRef(client, fileId))
     return at !== undefined && Date.now() - at < OPENED_MS
@@ -96,6 +108,8 @@ export function serves(fileId: string, clients: readonly Key[], asked: Asked) {
   if (!opens) return false
   const languages = askedLanguages(asked)
   const tracks = knownTracks([fileId]).get(fileId)
+  if (lacksDecoder(withTrackCodecs(source, tracks), asked.capabilities))
+    return false
   return (
     !languages ||
     (tracks !== undefined && speaksAny(heardIn(tracks), languages))
@@ -105,7 +119,7 @@ export function serves(fileId: string, clients: readonly Key[], asked: Asked) {
 /** The files a look goes through, in the order of the play, up to the first
  * link or file of the device's own peers: a play does not need the debrid from
  * there on. Without the ones that nothing is left to learn of: refused lately,
- * read and without her language, or read and not saying which it is. */
+ * that the device cannot show, read and without her language, or read and not saying which it is. */
 export function filesAhead(
   { compatible, ranking }: Pick<Candidates, 'compatible' | 'ranking'>,
   asked: Asked & { pickedFile?: boolean; preferredFile?: string },
@@ -121,7 +135,7 @@ export function filesAhead(
   if (asked.pickedFile && files[0]?.fileId === asked.preferredFile) return []
   const known = knownTracks(files.map(({ fileId }) => fileId))
   return files.filter(({ source, fileId }) => {
-    if (refusedNow(source, ranking)) return false
+    if (refusedNow(source, ranking) || source.unshown) return false
     if (!languages) return true
     const tracks = known.get(fileId)
     return tracks

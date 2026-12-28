@@ -82,6 +82,18 @@ class SourceWarmupTest {
         assertEquals(listOf('c', 'b'), created())
     }
 
+    /** #5014: the server marks what this device has no decoder for. */
+    @Test fun aTorrentThisDeviceCannotShowDoesNotWaitWhileAnotherIsLeft() {
+        list = answer(file('b', 1, "de").put("unshown", true), file('c', 2, "de"))
+        warmup.prepare(viewing())
+        run()
+        assertEquals(listOf('c'), created())
+        list = answer(file('b', 1, "de").put("unshown", true))
+        warmup.prepare(viewing("tt9000200"))
+        run()
+        assertEquals("nothing else is left", listOf('c', 'b'), created())
+    }
+
     /** #4864: with "Só estes" and an original nobody knows, only one that lacks every one of hers. */
     @Test fun aFileKnownToHaveNoneOfHersDoesNotWait() {
         SetAsideFiles(RuntimeEnvironment.getApplication()).run {
