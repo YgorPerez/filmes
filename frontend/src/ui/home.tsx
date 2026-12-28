@@ -34,11 +34,8 @@ import {
   type CardMarks,
   type CardSends,
 } from './card-marks'
-import {
-  FinderCard,
-  FinderCardSkeleton,
-  ShelfRowSkeleton,
-} from './ds/finder-card'
+import { FinderCard } from './ds/finder-card'
+import { FinderCardSkeleton, ShelfRowSkeleton } from './ds/finder-card-skeleton'
 import { useShelfRow, type shelfRowQuery } from './shelf-row-query'
 import type { ShowDone } from '#/content/person-action'
 import type { ShowsView } from '#/platform/film-page'

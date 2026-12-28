@@ -118,6 +118,7 @@ const reason = (
   weight,
   source: 'Wikidata',
   details: [],
+  picture: null,
   ...rest,
 })
 

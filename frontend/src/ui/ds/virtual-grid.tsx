@@ -21,7 +21,7 @@ import {
 } from 'react'
 import { cx } from './cx'
 import { Button } from './button'
-import { FinderCardSkeleton } from './finder-card'
+import { FinderCardSkeleton } from './finder-card-skeleton'
 import { holdPlace, takePlace } from './grid-place'
 import { SkeletonText } from './skeleton'
 

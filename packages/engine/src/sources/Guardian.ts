@@ -21,6 +21,8 @@ import { failureKind, getJson, SourceFailure, Transport } from './Source.ts'
 // - 1 request a second and 500 a day. Every request, a retry included, takes its turn in the same file, so two
 //   processes on it (a deploy, the admin worker) share one count. The day is the last 24 hours.
 // - The headline, the byline and the link go out as they came, unedited and in English.
+// - Its pictures are licensed only as the thumbnails the API gives (#4537). Only the address of one goes out: whoever
+//   reads the page asks the Guardian for it, and none is ever on this server.
 
 export const GUARDIAN_NAME = 'The Guardian'
 
@@ -48,6 +50,8 @@ export interface GuardianArticle {
   /** `YYYY-MM-DD`. */
   readonly date: string
   readonly url: string
+  /** The address of its thumbnail, on the Guardian's own server. */
+  readonly photo: string | null
   readonly summary: string
   readonly text: string
   /** The films and other works it is filed under, by name. */
@@ -57,7 +61,7 @@ export interface GuardianArticle {
 /** What a page shows of an article. */
 export type GuardianHeadline = Pick<
   GuardianArticle,
-  'headline' | 'byline' | 'date' | 'url'
+  'headline' | 'byline' | 'date' | 'url' | 'photo'
 >
 
 interface GuardianSearch {
@@ -71,6 +75,11 @@ interface GuardianSearch {
 const plain = (html: unknown) =>
   decodeHTML(jsonText(html).replace(/<[^>]*>/g, '')).trim()
 
+/** `address` when it is the Guardian's image server: no page may be sent to
+ * another. */
+const photoAt = (address: string) =>
+  /^https:\/\/(?:[a-z0-9-]+\.)?guim\.co\.uk\//.test(address) ? address : null
+
 const articleOf = (result: unknown): GuardianArticle | undefined => {
   const fields = field(result, 'fields')
   const headline = plain(field(fields, 'headline'))
@@ -83,6 +92,7 @@ const articleOf = (result: unknown): GuardianArticle | undefined => {
     byline: plain(field(fields, 'byline')) || null,
     date,
     url,
+    photo: photoAt(jsonText(field(fields, 'thumbnail'))),
     summary: plain(field(fields, 'trailText')),
     text: jsonText(field(fields, 'bodyText')),
     works: list(field(result, 'tags'))
@@ -106,7 +116,7 @@ const addressOf = ({ titles, directors, from }: GuardianSearch) =>
     'from-date': from,
     'order-by': 'relevance',
     'page-size': '50',
-    'show-fields': 'headline,trailText,bodyText,byline',
+    'show-fields': 'headline,trailText,bodyText,byline,thumbnail',
     'show-tags': 'keyword',
   })}`
 

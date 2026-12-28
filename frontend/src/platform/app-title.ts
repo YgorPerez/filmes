@@ -27,7 +27,7 @@ import { outsideReviewViews } from './outside-reviews'
 import { similarCards, similarThemeCards } from './similar-titles'
 import { newsOf } from './title-news'
 import {
-  foreignReleases,
+  releasesEverywhere,
   personalShowProgress,
   titlePage,
   type Allowed,
@@ -83,7 +83,7 @@ export function askedOf(body: Record<string, unknown>): Asked | null {
 
 /** What `read` gives of the title through the TV's grant, or why the grant
  * failed. */
-async function granted<T>(
+export async function granted<T>(
   engine: Engine,
   token: string,
   person: string,
@@ -113,7 +113,7 @@ const pageFor = (
 
 /** What `granted` read as the app hears it; `refused` says why the grant
  * failed, as the other TV reads do. */
-function pageReply<T extends object>(
+export function pageReply<T extends object>(
   page: T | 'unknown' | null | Outcome<never>,
   refused: (outcome: Outcome<never>) => Response,
   done?: (page: T) => unknown,
@@ -161,7 +161,7 @@ async function appTrailer(
 }
 
 /** `titulo` with `part: 'outside'` (#3833): the reviews from Trakt, which
- * the app asks for when the section opens. */
+ * the app asks for when their section comes near. */
 async function appOutsideReviews(
   engine: Engine,
   token: string,
@@ -176,7 +176,7 @@ async function appOutsideReviews(
 }
 
 /** `titulo` with `part: 'news'` (#3850): the Notícias of a film, which the
- * phone asks for once the section opens. */
+ * app asks for as she comes near the section. */
 async function appNews(
   engine: Engine,
   token: string,
@@ -252,7 +252,7 @@ async function appSimilarThemes(
 }
 
 /** `titulo` with `part: 'videos'` (#3838): its videos besides the trailer,
- * which the app asks for when she opens the section. */
+ * which the app asks for when their section comes near. */
 async function appOtherVideos(
   engine: Engine,
   token: string,
@@ -268,25 +268,30 @@ async function appOtherVideos(
   return pageReply(found, refused, (videos) => ({ videos }))
 }
 
-/** `titulo` with `part: 'releases'` (#3812): when the film opens out of
- * Brazil, which the app asks for when she opens the section. */
-async function appForeignReleases(
+/** `titulo` with `part: 'dates'` (#4516): when the film opens in every
+ * country, which the app asks for when their section comes near. With `abroad`,
+ * `part: 'releases'` (#3812): an app from before then lists all it gets as
+ * other countries, so Brazil's stay out. */
+async function appReleases(
   engine: Engine,
   token: string,
   { person, film }: Asked,
   log: Log,
   refused: (outcome: Outcome<never>) => Response,
+  abroad = false,
 ) {
   const found = await granted(engine, token, person, async (allowed) =>
     (await allowed([film])).includes(film)
-      ? foreignReleases(engine, film, log)
+      ? releasesEverywhere(engine, film, log)
       : 'unknown',
   )
-  return pageReply(found, refused, (releases) => ({ releases }))
+  return pageReply(found, refused, (releases) => ({
+    releases: abroad ? releases.filter(({ code }) => code !== 'BR') : releases,
+  }))
 }
 
 /** `titulo` with `part: 'titles'` (#3815): its names in other countries,
- * which the app asks for when she opens the section. */
+ * which the app asks for when their section comes near. */
 async function appOtherTitles(
   engine: Engine,
   token: string,
@@ -326,8 +331,11 @@ export function titleRead(part: unknown) {
       return appFilmography
     case 'crew':
       return appTitleCrew
+    case 'dates':
+      return appReleases
     case 'releases':
-      return appForeignReleases
+      return (...asked: Parameters<typeof appSimilarTitles>) =>
+        appReleases(...asked, true)
     case 'titles':
       return appOtherTitles
     case 'videos':

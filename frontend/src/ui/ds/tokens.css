@@ -93,6 +93,10 @@
   --color-classind-18: #1d1815;
   --color-on-classind: #ffffff;
   --color-on-classind-light: #1a1216;
+  /* The plate under a studio's logo (`studio-logo.tsx`), the same in both
+   * themes: a dark logo reads on it by itself, a light one by its outline. */
+  --color-logo-plate: #ddd7da;
+  --color-logo-edge: #130c10;
 
   --font-*: initial;
   /* One family (Archivo, variable in weight and width): the width axis

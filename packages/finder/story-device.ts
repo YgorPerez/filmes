@@ -1,4 +1,10 @@
-import { createElement, useEffect, type ComponentProps } from 'react'
+import {
+  createElement,
+  useEffect,
+  useEffectEvent,
+  useImperativeHandle,
+  type ComponentProps,
+} from 'react'
 import { View, type NativeModules } from 'react-native'
 import type { TrailerView as Native } from './device'
 import { QR } from './story-qr'
@@ -27,17 +33,53 @@ export const FinderDevice: (typeof NativeModules)[string] = {
   },
 }
 
-/** The hero's trailer without YouTube: a flat picture that says at once
- * that it plays (#2971). */
+/** What YouTube says first of a story's video, by its id (#4521): the last
+ * of `story-other-videos.ts` never answers. */
+function firstWords(page: string) {
+  if (page.includes('storyVideo4')) return { event: 'onError', info: 150 }
+  if (page.includes('storyVideo5'))
+    return { event: 'onError', info: 'no_web_view' }
+  if (page.includes('storyVideo6')) return undefined
+  return {
+    event: 'infoDelivery',
+    info: { playerState: 1, currentTime: 0, duration: 95 },
+  }
+}
+
+/** What it says to an order, as `tv-video.ts` gives them. */
+function answer(order: string) {
+  const { func, args } = JSON.parse(order) as { func: string; args: unknown[] }
+  if (func === 'seekTo') return { currentTime: args[0] }
+  return { playerState: func === 'playVideo' ? 1 : 2 }
+}
+
+/** YouTube's player without YouTube: a flat picture that says at once that it
+ * plays (#2971), and does what a video on the TV is told (#4521). */
 export function TrailerView({
   style,
+  page,
   sound,
   onSaid,
+  ref,
 }: ComponentProps<typeof Native>) {
+  const say = useEffectEvent((message: object) =>
+    onSaid({ nativeEvent: { message: JSON.stringify(message) } }),
+  )
   useEffect(() => {
-    const message = '{"event":"infoDelivery","info":{"playerState":1}}'
-    onSaid({ nativeEvent: { message } })
-  }, [onSaid])
+    const first = firstWords(page)
+    if (first) say(first)
+  }, [page])
+  useImperativeHandle(ref, () => ({
+    tell: async (order) =>
+      onSaid({
+        nativeEvent: {
+          message: JSON.stringify({
+            event: 'infoDelivery',
+            info: answer(order),
+          }),
+        },
+      }),
+  }))
   return createElement(View, {
     testID: 'trailer',
     accessibilityLabel: sound ? 'com som' : 'sem som',

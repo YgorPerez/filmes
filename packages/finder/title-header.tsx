@@ -16,7 +16,7 @@ import { Stars } from './star-scale'
 import { predictedCaption } from './stars'
 import { decimalText } from './title-card'
 import { titleFacts } from './title-facts'
-import { TITLE_PAGE, type TitlePage, type TitleYou } from './title-page'
+import { APP_TITLE_PAGE, type TitlePage, type TitleYou } from './title-page'
 import { TRAILER_PLAY, TRAILER_SOUND } from './trailer'
 import { READING } from './page-parts'
 import { Button } from './ui/button'
@@ -244,7 +244,8 @@ export function TitleHeader({
             {[
               titleFacts({ ...film, imdbRating: null }),
               film.genres?.join(', '),
-              page?.about.ageRating && TITLE_PAGE.rating(page.about.ageRating),
+              page?.about.ageRating &&
+                APP_TITLE_PAGE.rating(page.about.ageRating),
             ]
               .filter(Boolean)
               .join(' · ')}
