@@ -8,6 +8,14 @@
 //   node packages/finder/tv-latency-run.ts analyze <folder>
 //   node packages/finder/tv-latency-run.ts report <folder>...
 //
+// Any other screen (#4418), with a route of tv-routes.ts and tv-screen.ts's
+// judge; the batch is in
+// docs/research/2026-12-28-tv-firestick-flows-baseline.md:
+//
+//   node packages/finder/tv-latency-run.ts screen-record <flow> <folder> [--no-video]
+//   node packages/finder/tv-latency-run.ts screen-analyze <folder>
+//   node packages/finder/tv-latency-run.ts screen-report <folder>...
+//
 // Before `record`, open the app on the profile picker with the profile
 // focused. The folder keeps the video, which shows private titles: keep it
 // on this machine, outside the repository.
@@ -22,6 +30,7 @@ import {
   readSync,
   rmSync,
   writeFileSync,
+  writeSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -43,6 +52,17 @@ import {
   type Moment,
   type Trial,
 } from './tv-latency.ts'
+import { ROUTES } from './tv-routes.ts'
+import {
+  FRAME,
+  frameBudget,
+  judgeScreen,
+  readFrameStats,
+  regionDistance,
+  screenPlan,
+  type ScreenLook,
+  type ScreenTrial,
+} from './tv-screen.ts'
 
 const serial = option('--serial') ?? '192.168.31.30:5555'
 const app = option('--package') ?? 'cloud.temestudo.finder.debug'
@@ -203,11 +223,15 @@ function setup() {
   }
 }
 
-async function record(folder: string, video: boolean) {
+async function record(
+  folder: string,
+  video: boolean,
+  script = launchPlan(LAYER),
+) {
   mkdirSync(folder, { recursive: true })
   buildPresser()
   const plan = join(folder, 'plan.txt')
-  writeFileSync(plan, launchPlan(LAYER))
+  writeFileSync(plan, script)
   adb('push', plan, `${DEVICE}/tvplan.txt`)
   writeFileSync(
     join(folder, 'setup.json'),
@@ -243,7 +267,12 @@ async function record(folder: string, video: boolean) {
 }
 
 /** The video's frames, each as raw gray bytes of one crop. */
-function crops(video: string, crop: string, out: string) {
+function crops(
+  video: string,
+  crop: string,
+  out: string,
+  filter = `crop=${crop}`,
+) {
   const file = openSync(out, 'w')
   try {
     const done = spawnSync(
@@ -260,7 +289,7 @@ function crops(video: string, crop: string, out: string) {
         '-enc_time_base',
         '1',
         '-vf',
-        `setpts=N/TB,crop=${crop},format=gray`,
+        `setpts=N/TB,${filter},format=gray`,
         '-f',
         'rawvideo',
         '-',
@@ -674,6 +703,317 @@ function report(folders: string[]) {
   return lines.join('\n')
 }
 
+type ScreenJudged = Omit<ScreenTrial, 'response'> & {
+  index: number
+  kind: string
+  key: string
+  response?: Moment | undefined
+  /** Key down (or the command's start), monotonic ms. */
+  down: number
+  /** For a burst, the first key's down. */
+  burstDown?: number | undefined
+  up?: number | undefined
+  lastRepeat?: number | undefined
+  firstPresent?: number | undefined
+  /** The longest the app layer went without a presentation from the key to
+   * the response, in ms: a stall with no frames. */
+  longestGap?: number | undefined
+  /** The trial's key came after the recording ended. */
+  unrecorded?: boolean
+}
+
+/** The frames of every trial of a `screen-record` run, judged by
+ * tv-screen.ts against the trial's settled frames before and after. */
+function screenAnalyze(folder: string) {
+  const text = readFileSync(join(folder, 'run.txt'), 'utf8')
+  const run = readRun(text)
+  const clock = run.clocks[0]
+  if (!clock) throw new Error('the run has no clock')
+  const marks = run.marks.map((mark, at) => {
+    const [, number, kind = '', key = '', boxes = '-'] = mark.name.split(' ')
+    const [response = 'screen', ready = 'screen'] = boxes.split('/')
+    return {
+      index: Number(number),
+      kind,
+      key,
+      response,
+      ready,
+      at: mark.at,
+      next: run.marks[at + 1]?.at ?? Infinity,
+    }
+  })
+  const measured = marks.filter((mark) => mark.kind !== 'setup')
+  // A burst: consecutive marks of one kind with no dump between them, less
+  // than a second apart. Only its last key is judged, from its first.
+  const trials = measured.flatMap((mark) => {
+    const keys = run.keys.filter(
+      (each) => each.at >= mark.at && each.at < mark.next,
+    )
+    const down =
+      mark.key === 'exec'
+        ? { at: mark.at, code: -1 }
+        : keys.find((each) => each.action === 'down' && each.repeat === 0)
+    if (!down) return []
+    const inBurst = mark.next - mark.at < 1000
+    if (inBurst) return []
+    let first = mark
+    for (let at = marks.indexOf(mark) - 1; at >= 0; at--) {
+      const before = marks[at]!
+      if (before.kind !== mark.kind || before.next - before.at >= 1000) break
+      first = before
+    }
+    const repeats = keys.filter((each) => each.repeat > 0)
+    return [
+      {
+        ...mark,
+        down: down.at,
+        burstDown: first === mark ? undefined : first.at,
+        up: keys.find((each) => each.action === 'up' && each.code === down.code)
+          ?.at,
+        lastRepeat: repeats.at(-1)?.at,
+        firstPresent: run.presents.find((present) => present > down.at),
+      },
+    ]
+  })
+  const video = join(folder, 'screen.mp4')
+  const pts = execFileSync(
+    'ffprobe',
+    [
+      '-v',
+      'error',
+      '-select_streams',
+      'v',
+      '-show_entries',
+      'frame=pts_time',
+      '-of',
+      'csv=p=0',
+      video,
+    ],
+    { encoding: 'utf8', windowsHide: true, maxBuffer: 64 << 20 },
+  )
+    .trim()
+    .split('\n')
+    .map(Number)
+  const overlayFile = join(folder, 'overlay.gray')
+  const frameFile = join(folder, 'frame.gray')
+  crops(video, `${OVERLAY.width}:${OVERLAY.height}:0:0`, overlayFile)
+  crops(video, '', frameFile, `scale=${FRAME.width}:${FRAME.height}:flags=area`)
+  const overlays = readFileSync(overlayFile)
+  const strip = OVERLAY.width * OVERLAY.height
+  const placed = frameTimes(
+    pts.map((each, at) => ({
+      pts: each,
+      overlay: readOverlay(overlays.subarray(at * strip, (at + 1) * strip)),
+    })),
+    clock,
+  )
+  if (!placed) throw new Error('no overlay could be read')
+  const times = placed.times
+  const presents = matchPresents(times, run.presents)
+  const size = FRAME.width * FRAME.height
+  const frames = openSync(frameFile, 'r')
+  const frame = (at: number) => {
+    const bytes = new Uint8Array(size)
+    readSync(frames, bytes, 0, size, at * size)
+    return bytes
+  }
+  const lastBefore = (time: number) => {
+    let found = -1
+    times.forEach((each, at) => {
+      if (each < time) found = at
+    })
+    return found
+  }
+  // For the eye: each trial before the key, at the response and at the end,
+  // two trials a row, in the order of the results. Private: never committed.
+  const stillsFile = join(folder, 'stills.gray')
+  const stills = openSync(stillsFile, 'w')
+  const judged: ScreenJudged[] = trials.map((trial) => {
+    const from = trial.burstDown ?? trial.down
+    const startFrame = lastBefore(from)
+    const endFrame = lastBefore(trial.next)
+    const {
+      next: _next,
+      at: _at,
+      response: responseBox,
+      ready,
+      ...rest
+    } = trial
+    if (startFrame < 0 || trial.down > (times.at(-1) ?? 0))
+      return { ...rest, verdict: 'missing', unrecorded: true }
+    const start = frame(startFrame)
+    const end = frame(endFrame)
+    const looks: ScreenLook[] = []
+    for (let at = startFrame; at <= endFrame; at++) {
+      const each = frame(at)
+      looks.push({
+        at: times[at] ?? 0,
+        present: presents[at],
+        start: regionDistance(each, start, ready),
+        end: regionDistance(each, end, ready),
+        response: regionDistance(each, end, responseBox),
+      })
+    }
+    const result = judgeScreen(from, looks, trial.down)
+    const answeredAt = looks.findIndex(
+      (each) => each.at === result.response?.composed,
+    )
+    for (const still of [
+      start,
+      answeredAt < 0 ? new Uint8Array(size) : frame(startFrame + answeredAt),
+      end,
+    ])
+      writeSync(stills, still)
+    const until = result.response?.presented ?? result.response?.composed
+    let longestGap: number | undefined
+    if (until !== undefined) {
+      const inside = run.presents.filter((each) => each > from && each <= until)
+      let previous = from
+      longestGap = 0
+      for (const each of [...inside, until]) {
+        longestGap = Math.max(longestGap, each - previous)
+        previous = each
+      }
+    }
+    return { ...rest, ...result, longestGap }
+  })
+  closeSync(frames)
+  closeSync(stills)
+  execFileSync(
+    'ffmpeg',
+    [
+      '-v',
+      'error',
+      '-y',
+      '-f',
+      'rawvideo',
+      '-pix_fmt',
+      'gray',
+      '-s',
+      `${FRAME.width}x${FRAME.height}`,
+      '-i',
+      stillsFile,
+      '-vf',
+      'scale=320:180,pad=324:184:2:2:white,tile=6x6',
+      join(folder, 'stills-%d.png'),
+    ],
+    { windowsHide: true },
+  )
+  rmSync(stillsFile)
+  rmSync(overlayFile)
+  rmSync(frameFile)
+  // Frame costs of the frames drawn while a measured trial was on.
+  const windows = trials.map((trial) => [
+    trial.burstDown ?? trial.down,
+    trial.next,
+  ])
+  const costs = readFrameStats(text)
+    .filter(({ vsync }) =>
+      windows.some(([from, to]) => vsync >= from! && vsync < to!),
+    )
+    .map(({ cost }) => cost)
+  const results = {
+    setup: JSON.parse(readFileSync(join(folder, 'setup.json'), 'utf8')),
+    clockSpread: placed.spread,
+    period: run.period,
+    costs,
+    trials: judged,
+  }
+  writeFileSync(join(folder, 'results.json'), JSON.stringify(results, null, 2))
+  return results
+}
+
+function screenReport(folders: string[]) {
+  const all = folders.map(
+    (folder) =>
+      JSON.parse(
+        readFileSync(join(folder, 'results.json'), 'utf8'),
+      ) as ReturnType<typeof screenAnalyze>,
+  )
+  const trials = all.flatMap((each) => each.trials.filter((t) => !t.unrecorded))
+  const fmt = (value: number | undefined) =>
+    value === undefined ? '—' : value.toFixed(1)
+  const row = (name: string, values: (number | undefined)[]) => {
+    const s = summarize(values)
+    return `| ${name} | ${s.samples} | ${s.failures} | ${fmt(s.p50)} | ${fmt(s.p95)} | ${fmt(s.max)} | ${(s.within100 * 100).toFixed(1)}% |`
+  }
+  const since = (moment: Moment | undefined, from: number) =>
+    moment === undefined
+      ? undefined
+      : (moment.presented ?? moment.composed) - from
+  const lines = [
+    '| Measure (ms) | Samples | Failures | p50 | p95 | Max | ≤ 100 ms |',
+    '| --- | ---: | ---: | ---: | ---: | ---: | ---: |',
+  ]
+  const firsts = all.map((each) =>
+    each.trials.find(
+      (t) => !t.unrecorded && t.kind !== 'cold' && t.kind !== 'warm',
+    ),
+  )
+  lines.push(
+    row(
+      'First measured command of each run, → response',
+      firsts.map((t) =>
+        t && t.verdict === 'answered' ? since(t.response, t.down) : undefined,
+      ),
+    ),
+  )
+  const kinds = [...new Set(trials.map((t) => t.kind))]
+  for (const kind of kinds) {
+    const of = trials.filter((t) => t.kind === kind)
+    const ok = (t: ScreenJudged) => t.verdict === 'answered'
+    const from = (t: ScreenJudged) => t.burstDown ?? t.down
+    lines.push(
+      row(
+        `${kind}, → first change`,
+        of.map((t) => (ok(t) ? since(t.firstChange, from(t)) : undefined)),
+      ),
+      row(
+        `${kind}, → response`,
+        of.map((t) => (ok(t) ? since(t.response, t.down) : undefined)),
+      ),
+      row(
+        `${kind}, → settled`,
+        of.map((t) => (ok(t) ? since(t.settled, t.down) : undefined)),
+      ),
+    )
+    if (of.some((t) => t.lastRepeat !== undefined))
+      lines.push(
+        row(
+          `${kind}, release → settled`,
+          of.map((t) =>
+            ok(t) && t.up !== undefined ? since(t.settled, t.up) : undefined,
+          ),
+        ),
+      )
+    lines.push(
+      row(
+        `${kind}, key → first app presentation`,
+        of.map((t) =>
+          t.firstPresent === undefined ? undefined : t.firstPresent - t.down,
+        ),
+      ),
+      row(
+        `${kind}, longest gap with no frame before the response`,
+        of.map((t) => (ok(t) ? t.longestGap : undefined)),
+      ),
+    )
+  }
+  const budget = frameBudget(all.flatMap((each) => each.costs))
+  lines.push(
+    '',
+    `Frame cost proxy (UI thread start → RenderThread done, gfxinfo): ${budget.frames} frames, mean ${fmt(budget.mean)} ms (budget 6.06), slowest ${budget.tail} mean ${fmt(budget.tailMean)} ms (budget 16.67).`,
+    `Failures: ${
+      trials
+        .filter((t) => t.verdict !== 'answered')
+        .map((t) => `${t.kind} ${t.key} #${t.index} (${t.verdict})`)
+        .join(', ') || 'none'
+    }.`,
+    `Largest overlay offset from the median, per run (ms): ${all.map((each) => fmt(each.clockSpread)).join(', ')}.`,
+  )
+  return lines.join('\n')
+}
+
 const [command, ...rest] = process.argv.slice(2)
 const folders = rest.filter(
   (arg, at) =>
@@ -683,6 +1023,31 @@ const folders = rest.filter(
 )
 if (command === 'record')
   await record(resolve(folders[0] ?? ''), !rest.includes('--no-video'))
+else if (command === 'screen-record') {
+  const route = ROUTES[folders[0] ?? '']
+  if (!route)
+    throw new Error(`no route ${folders[0]}: ${Object.keys(ROUTES).join(', ')}`)
+  await record(
+    resolve(folders[1] ?? ''),
+    !rest.includes('--no-video'),
+    screenPlan(LAYER, app, route),
+  )
+} else if (command === 'screen-analyze')
+  console.log(
+    JSON.stringify(
+      screenAnalyze(resolve(folders[0] ?? '')).trials.map((t) => [
+        t.index,
+        t.kind,
+        t.key,
+        t.verdict,
+        t.response === undefined
+          ? undefined
+          : ((t.response.presented ?? t.response.composed) - t.down).toFixed(0),
+      ]),
+    ),
+  )
+else if (command === 'screen-report')
+  console.log(screenReport(folders.map((folder) => resolve(folder))))
 else if (command === 'analyze')
   console.log(
     JSON.stringify(
