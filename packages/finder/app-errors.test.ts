@@ -133,7 +133,7 @@ const pagesOf = () =>
           .join('/'),
     }))
 
-test('the TV, whose router stays put, names a page by its path as the router would', () => {
+void test('the TV, whose router stays put, names a page by its path as the router would', () => {
   const pages = pagesOf()
   assert.ok(pages.length > 15)
   for (const { path, route } of pages) assert.equal(pathRoute(path), route)
