@@ -535,7 +535,7 @@ const entriesGoing = Effect.fnUntraced(function* (
   const askAll = Effect.fnUntraced(function* () {
     asked = true
     const whole = yield* service.read!(slug, null, lease).pipe(
-      Effect.catchTag('SourceFailure', (failure) =>
+      Effect.catch((failure) =>
         Effect.as(logServiceFailure(id, 'read', failure), null),
       ),
     )

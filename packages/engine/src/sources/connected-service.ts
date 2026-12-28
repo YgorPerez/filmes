@@ -200,7 +200,7 @@ type OnHerAccount<A> = Effect.Effect<
   Environment | Run | Transport
 >
 
-/** What a read or a write can meet besides: it keeps a record as it goes. */
+/** What a write can meet besides: it keeps a record as it goes. */
 type OnHerRecord<A> = Effect.Effect<
   A | null | typeof ACCESS_REVOKED,
   SourceFailure | EngineError | GitError | SqliteError,
@@ -257,7 +257,7 @@ export interface LiveService {
         person: string,
         cursor: string | null,
         lease?: string,
-      ) => OnHerRecord<ServiceRead>)
+      ) => OnHerAccount<ServiceRead>)
     | null
   /** The cursor a read would leave now, by the cheapest question there is: the
    * same one as before says that nothing changed there since. Absent: only a
