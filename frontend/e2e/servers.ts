@@ -19,6 +19,7 @@ import { basename, join } from 'node:path'
 import { FIXTURE_TODAY } from '../../packages/engine/test/paths.ts'
 import { addReleases } from '../../packages/engine/test/releases.ts'
 import { recordPosters } from './shelf-posters.ts'
+import { fillTitles } from './title-fixture.ts'
 
 /** The e2e files this run serves, in a stable order: each one's place gives
  * its port. `E2E_SPECS` (space-separated names, as the PR's CI passes the
@@ -97,6 +98,7 @@ const OWN_POSTERS = new Set([
   'flow-baselines',
   'shelf-navigation',
   'search-results',
+  'title-pages',
 ])
 
 /** What a file adds to its copy before its server starts: the server reads
@@ -111,6 +113,12 @@ const PREPARE = new Map<string, (copy: Copy) => void>([
           recordPosters(database, join(config, '../recordings')),
       ] as const,
   ),
+  // Its own preparation, which records the posters too.
+  [
+    'title-pages',
+    ({ database, config }) =>
+      fillTitles(database, join(config, '../recordings')),
+  ],
 ])
 interface Copy {
   readonly database: string
