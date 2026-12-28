@@ -85,6 +85,7 @@ export const VARIABLES = {
   FILMES_CHECK_ENTRIES: text,
   FILMES_FILE_TRACKS: text,
   FILMES_PLAYBACK_STAGES: text,
+  FILMES_TV_CODES: text,
 
   // The Relatórios de falha: on with `on`, off with anything else.
   FILMES_FAILURE_REPORTS: text,
