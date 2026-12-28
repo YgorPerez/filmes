@@ -3,7 +3,7 @@
 // addon sees the catalog id, and only an account's client (`DebridClient`)
 // sees its service.
 import { languageBase } from '@filmes/finder/source-details'
-import { FileLanguages, OtherLanguage } from './debrid-tracks'
+import { FileTrackChecks, ReconsiderFile } from './debrid-tracks'
 import { isDirect } from './direct-http'
 import { firstAnswering, type OpenLink } from './direct-probe'
 import { askedLanguages, heardIn, linkAudio, speaksAny } from './direct-tracks'
@@ -62,21 +62,21 @@ import {
   goodEnoughLate,
   opensLink,
   playsAsItIs,
+  playsHere,
   rank,
   type Ranking,
 } from './sources'
 import { heardFirst } from './self-sufficient'
 import { sourceNumbers } from './source-numbers'
 import { keyWorks } from './key-rests'
+import { unstatedSearch, type UnstatedSearch } from './unstated-search'
 // Older clients cannot consume a continuation and expect a bounded batch.
 const LEGACY_BATCH = 2
 /** The same through a Chave do Finder: a file it does not have ready is no
  * failure, and takes about a second. */
 const CACHED_BATCH = 5
-/** How long a play searches, and how much of that may go to files whose listing
- * names no language: the rest is for the ones that name hers (#3778). */
+/** How long a request searches. */
 const SEARCH_MS = 15_000
-const UNSTATED_MS = 9000
 
 export type SourceOptions = Omit<Ranking, 'debrid' | 'cached' | 'keys'> & {
   signal?: AbortSignal
@@ -123,6 +123,7 @@ export function compatibleTorrent(
     resolution,
     failedFiles,
     manual,
+    capabilities,
     requestedAudio,
     expectedFile,
   }: SourceOptions,
@@ -136,6 +137,7 @@ export function compatibleTorrent(
       untried(source.next, media.from, failedFiles, playbackFile(source))
   return (
     chosen &&
+    (manual || !capabilities?.skipUnplayable || !source.unplayable) &&
     (!requestedAudio || mayHaveAudio(source, requestedAudio)) &&
     (!resolution || source.resolution === resolution) &&
     (!media.quality || media.quality === source.resolution)
@@ -279,19 +281,20 @@ type Candidate = ReturnType<typeof rank>[number] & { next: number }
 type Opening = {
   waysOf: (file: Candidate) => Ways
   signal: AbortSignal
-  /** The time for files whose listing names no language is over. */
-  enough: AbortSignal
+  /** How far the play goes into files whose listing names no language. */
+  search: UnstatedSearch
   options: SourceOptions
   /** The keys open only what is cached: they are Chaves do Finder. */
   cachedOnly: boolean
   /** Which accounts a check leaves alone meanwhile. */
   turn: PlayTurn
-  /** Which files turn out to lack her language (#3660). */
-  languages: FileLanguages<Candidate, OpenedThrough>
+  /** What the tracks reveal about language and compatibility. */
+  languages: FileTrackChecks<Candidate, OpenedThrough>
 }
 
 /** A file that a debrid opened, and the key it opened through. */
 type OpenedThrough = Awaited<ReturnType<typeof openReady>> & {
+  checkedTracks?: boolean
   selected: Candidate
   client: DebridClient
 }
@@ -361,7 +364,7 @@ function orLeftUnread(
   opening: Opening,
   limit: AbortSignal | undefined,
 ) {
-  if (error instanceof OtherLanguage) return error
+  if (error instanceof ReconsiderFile) return error
   opening.languages.unopened(selected)
   if (limit?.aborted && !opening.signal.aborted)
     return opening.languages.leave(selected, whyUnopened(error))
@@ -369,8 +372,30 @@ function orLeftUnread(
   return (peers && opening.languages.leaveToPeers(selected)) || error
 }
 
+/** How long what heeds the end of its time has to say how it ended. */
+const HEEDS_MS = 100
+
+/** What `work` gives, or the end of `signal`. An add that was sent is never
+ * cancelled (`addToCheck`), and took up to 20 seconds more than the play had for
+ * the file (#4864): it ends, and cleans up, with nobody waiting for it. */
+async function untilOver<A>(signal: AbortSignal, work: Promise<A>) {
+  const { promise, reject } = Promise.withResolvers<never>()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const end = () => {
+    timer = setTimeout(() => reject(signal.reason), HEEDS_MS)
+  }
+  if (signal.aborted) end()
+  else signal.addEventListener('abort', end, { once: true })
+  try {
+    return await Promise.race([work, promise])
+  } finally {
+    clearTimeout(timer)
+    signal.removeEventListener('abort', end)
+  }
+}
+
 /** Opens the file through the first of `ways` that does. Throws
- * `OtherLanguage` when it turns out to lack her language, or to be unstated and
+ * `ReconsiderFile` when it turns out to lack her language, or to be unstated and
  * not read in time. */
 async function openThrough(
   selected: Candidate,
@@ -383,19 +408,24 @@ async function openThrough(
   if (before) return before
   const passed = languages.passes(selected)
   if (passed) throw languages.leave(selected, passed)
-  const limit = languages.hurries(selected) ? opening.enough : undefined
+  const limit = languages.limitOf(selected)
   const work = limit ? AbortSignal.any([signal, limit]) : signal
   try {
-    const { way, got } = await throughWays(ways, work, (one) =>
-      turn.through(one.client.account, () =>
+    const { way, got } = await throughWays(ways, work, (one) => {
+      const opened = turn.through(one.client.account, () =>
         unlessRefused(one.client, selected, () => open(one, work)),
-      ),
-    )
+      )
+      return limit ? untilOver(work, opened) : opened
+    })
     const opened = { ...got, selected, client: way.client }
     await languages.check(selected, opened, work)
+    if (opening.options.capabilities?.skipUnplayable)
+      selected.converts = way.client.converted !== undefined
     return opened
   } catch (error) {
     throw orLeftUnread(error, selected, opening, limit)
+  } finally {
+    if (limit) opening.search.ended()
   }
 }
 
@@ -424,12 +454,32 @@ async function openInspected(
  * its cache, and has it fetch the rest (#3454). */
 const mustFetch = ({ now }: Ways) => now[0]?.fetches === true
 
+/** What the account says of the file it holds, before `limit`. */
+async function inspectThrough(
+  source: Candidate,
+  { waysOf, turn, search }: Opening,
+  signal: AbortSignal,
+  limit?: AbortSignal,
+) {
+  const work = limit ? AbortSignal.any([signal, limit]) : signal
+  try {
+    return await throughWays(waysOf(source), work, ({ client, id }) => {
+      const held = turn.through(client.account, () =>
+        inspectHeld(client, source, id, work),
+      )
+      return limit ? untilOver(work, held) : held
+    })
+  } finally {
+    if (limit) search.ended()
+  }
+}
+
 async function recoveryOpening(
   candidates: Candidate[],
   opening: Opening,
   all: Candidate[],
 ) {
-  const { waysOf, signal, options, cachedOnly, turn } = opening
+  const { signal, options, cachedOnly } = opening
   const rejected = new Set<string>()
   const attempted = new Set(options.links)
   const failures = options.failures ?? new Map<string, string>()
@@ -437,14 +487,17 @@ async function recoveryOpening(
     candidates,
     signal,
     async (source, work) => {
+      if (opening.languages.passes(source)) return null
+      const limit = opening.languages.limitOf(source)
       try {
-        return await throughWays(waysOf(source), work, ({ client, id }) =>
-          turn.through(client.account, () =>
-            inspectHeld(client, source, id, work),
-          ),
-        )
+        return await inspectThrough(source, opening, work, limit)
       } catch (error) {
         work.throwIfAborted()
+        opening.languages.unopened(source)
+        if (limit?.aborted) {
+          console.info('Finder resolver debrid tracks', whyUnopened(error))
+          return null
+        }
         const reason = candidateFailure(error, source, rejected, 'no_source')
         failures.set(playbackFile(source), reason)
         rejected.add(playbackFile(source))
@@ -566,7 +619,7 @@ async function firstOpening(
       )
       return { ...opened, skipped, rejected }
     } catch (error) {
-      if (error instanceof OtherLanguage) {
+      if (error instanceof ReconsiderFile) {
         error.failed = candidates.slice(0, skipped)
         error.rejected = rejected
       }
@@ -592,7 +645,7 @@ async function rankedCandidates(
   from: readonly Addon[],
   whole = false,
   deadline = AbortSignal.timeout(SEARCH_MS),
-  enough = AbortSignal.timeout(UNSTATED_MS),
+  search = unstatedSearch(options),
 ) {
   const signal = options.signal
     ? AbortSignal.any([deadline, options.signal])
@@ -641,12 +694,13 @@ async function rankedCandidates(
       preferLastFile(compatible, options)
     const { waiting } = list
     return {
+      ranking,
       files,
       allowed,
       compatible,
       keys,
       signal,
-      enough,
+      search,
       waysOf,
       playsNow,
       waiting,
@@ -692,7 +746,7 @@ async function rankedCandidates(
       from,
       whole,
       deadline,
-      enough,
+      search,
     )
   list.keep(counted.files, list.waiting > 0)
   return counted
@@ -792,7 +846,10 @@ async function openInLanguage(
     const files = opening.languages.arrange(
       compatible.filter((c) => !failed.has(c)),
     )
-    if (!files.length) throw new Tried(compatible.length, false)
+    if (!files.length) {
+      const came = compatible.filter((c) => !opening.languages.missed(c))
+      throw new Tried(came.length, false)
+    }
     try {
       const opened = await openRanked(media, opening, files)
       if ('advance' in opened) return opened
@@ -802,8 +859,8 @@ async function openInLanguage(
         rejected: new Set([...rejected, ...opened.rejected]),
       }
     } catch (error) {
-      if (!(error instanceof OtherLanguage)) throw error
-      for (const file of (error as OtherLanguage<Candidate>).failed)
+      if (!(error instanceof ReconsiderFile)) throw error
+      for (const file of (error as ReconsiderFile<Candidate>).failed)
         failed.add(file)
       for (const id of error.rejected) rejected.add(id)
     }
@@ -867,7 +924,7 @@ async function openAfterLinks(
 ): Promise<OpenedRanked | Advanced> {
   const { file, link, failed, behind } = await firstAnswering(compatible, {
     ...opening.options,
-    enough: opening.enough,
+    enough: opening.search.enough,
   })
   if (!file) throw new Tried(failed.length, false)
   const rejected = new Set(failed.map(playbackFile))
@@ -1056,6 +1113,7 @@ function playedFile(
     file: { infoHash: selected.hash, fileIdx: selected.index ?? 0 },
     /** The id its Faixas do arquivo are kept by (#3314), when it has one. */
     tracksId,
+    checkedTracks: opened.checkedTracks,
     linkId: step ? linkId : undefined,
     /** The app reads both ends of the file at once with it (#3640). */
     size: opened.size,
@@ -1139,6 +1197,25 @@ function openedFile(
   return playedFile(opened, options)
 }
 
+function videoChecks(
+  options: SourceOptions,
+  ranking: Ranking,
+  waysOf: Opening['waysOf'],
+) {
+  if (
+    !options.capabilities?.skipUnplayable ||
+    options.manual ||
+    options.readyDebrid
+  )
+    return undefined
+  return {
+    plays: (file: Candidate) => playsHere(file, ranking),
+    routes: (file: Candidate) => waysOf(file).now.map(({ client }) => client),
+    held: (file: Candidate) =>
+      viaDebrid(file) && waysOf(file).now[0]?.id !== undefined,
+  }
+}
+
 async function resolveThrough(
   media: Media,
   clients: readonly DebridClient[],
@@ -1146,7 +1223,7 @@ async function resolveThrough(
   authorize: Authorize,
   from: readonly Addon[],
 ) {
-  const { allowed, compatible, signal, enough, waysOf, waiting } =
+  const { ranking, allowed, compatible, signal, search, waysOf, waiting } =
     await rankedCandidates(media, clients, options, from)
   const [first] = compatible
   // Only a file the debrid opens is asked of it beside the device's peers.
@@ -1155,16 +1232,18 @@ async function resolveThrough(
   const denied = await authorize()
   if (denied) return denied
   signal.throwIfAborted()
+  options.resume?.weigh(new Set(compatible.map(playbackFile)))
   const cachedOnly = clients.every((client) => client.cachedOnly)
-  const languages: Opening['languages'] = new FileLanguages(
+  const languages: Opening['languages'] = new FileTrackChecks(
     compatible,
     options,
-    enough,
+    search,
+    videoChecks(options, ranking, waysOf),
   )
   const opening = {
     waysOf,
     signal,
-    enough,
+    search,
     options,
     cachedOnly,
     turn,
@@ -1184,7 +1263,9 @@ async function resolveThrough(
   )
   /** Addons still answer: the list grows (#3239). */
   const about = { ...left, more: waiting > 0 || undefined }
-  return { ...openedFile(opened, options), ...about }
+  const file = openedFile(opened, options)
+  options.resume?.opened('fileId' in file ? file.fileId : undefined)
+  return { ...file, ...about }
 }
 function resolutionDiagnostic(error: unknown) {
   const failure = error instanceof DebridFailure ? error : undefined

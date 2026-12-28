@@ -462,6 +462,7 @@ const sameFilms = (some: Films, others: Films) =>
 export function catalogDetails(details: FilmDetails) {
   return present({
     ageRating: ageRatingOf(details),
+    brazilianRating: details.ageRating,
     backdrop: details.backdrop,
     logo: details.logo,
     ficha: fichaOf(details),

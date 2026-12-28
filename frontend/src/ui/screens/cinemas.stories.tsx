@@ -87,6 +87,23 @@ export const Web: Story = {
   },
 }
 
+/** One cinema shows at once while the other has not answered (#4791). */
+export const CinemaLoading: Story = {
+  args: {
+    schedules: [schedule, { ...other, days: [], showtimes: [], loading: true }],
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(await page.findByRole('link', { name: /13:10/ })).toBeVisible()
+    await expect(
+      page.getByText('Cinemark Internacional Shopping · Carregando horários…'),
+    ).toBeVisible()
+    await expect(page.queryByText('Programação parcial')).toBeNull()
+    await userEvent.type(page.getByRole('searchbox'), 'Contos')
+    await expect(page.queryByText(/Nenhum horário encontrado/)).toBeNull()
+  },
+}
+
 export const FeatureChoices: Story = {
   args: {
     owner: 'cinema-feature-story',
@@ -245,6 +262,59 @@ const normalSeat = (label: string) => ({
   status: 'available' as const,
   dBox: false,
 })
+const groupMap = {
+  checkedAt: '20/11/2026 às 11:35',
+  screenCenter: 8,
+  screenWidth: 13,
+  rows: Array.from('ABCDEFGH', (row) =>
+    Array.from({ length: 17 }, (_, column) => {
+      if (column === 3 || column === 13) return null
+      const seat = normalSeat(row + (column + 1))
+      return row === 'C' || column % 4
+        ? seat
+        : { ...seat, status: 'occupied' as const }
+    }),
+  ),
+}
+
+export const SevenTogether: Story = {
+  args: {
+    owner: 'cinema-group-story',
+    filmTitles: [film.title],
+    today,
+    schedules: [
+      { ...schedule, showtimes: [{ ...film, seatMap: groupMap, fee: 3.5 }] },
+    ],
+    refresh: async () => [{ ...groupMap, remainingMs: 30_000 }],
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await userEvent.click(await page.findByRole('button', { name: 'Filtros' }))
+    for (const [label, value] of [
+      ['Pessoas', '7'],
+      ['Fileira mínima', '3'],
+    ] as const) {
+      const field = page.getByLabelText(label)
+      await userEvent.clear(field)
+      await userEvent.type(field, value)
+    }
+    await userEvent.click(page.getByRole('button', { name: 'Ver horários' }))
+    await expect(
+      await page.findByText(/C6, C7, C8, C9, C10, C11, C12.*3ª fileira/),
+    ).toBeVisible()
+    await expect(
+      page.getByRole('img', {
+        name: /7 assentos juntos.*3ª fileira.*no centro/,
+      }),
+    ).toBeVisible()
+    await expect(page.getByText(/Estimativa.*R\$\s*303,80/)).toBeVisible()
+    await userEvent.click(page.getByRole('button', { name: /Comprar/ }))
+    await expect(
+      await page.findByRole('link', { name: /Abrir venda oficial/ }),
+    ).toHaveAttribute('href', 'https://example.org/1')
+  },
+}
+
 export const AdjacentSeats: Story = {
   args: {
     owner: 'cinema-adjacent-story',
@@ -254,6 +324,7 @@ export const AdjacentSeats: Story = {
         showtimes: [
           {
             ...film,
+            fee: 3.5,
             seatMap: {
               checkedAt: '20/11/2026 às 11:35',
               screenCenter: 2,
@@ -294,8 +365,10 @@ export const AdjacentSeats: Story = {
     await userEvent.click(page.getByText('Idioma, formato, sala e assento'))
     await userEvent.selectOptions(page.getByLabelText('D-BOX'), 'excluded')
     await expect(page.getByText(/K8, K6, K4.*sem D-BOX.*11:35/)).toBeVisible()
+    await expect(page.getByText(/Estimativa.*R\$\s*130,20/)).toBeVisible()
     await userEvent.selectOptions(page.getByLabelText('D-BOX'), 'required')
     await expect(page.getByText(/B2, B3, B4.*com D-BOX/)).toBeVisible()
+    await expect(page.queryByText(/Estimativa para/)).not.toBeInTheDocument()
   },
 }
 
@@ -355,6 +428,7 @@ export const ChangedSeats: Story = {
     const page = within(canvasElement)
     await userEvent.click(await page.findByRole('button', { name: /Comprar/ }))
     await expect(await page.findByText(/K6.*11:43/)).toBeVisible()
+    await expect(page.queryByText(/Estimativa para/)).not.toBeInTheDocument()
     await expect(
       page.queryByRole('link', { name: /Abrir venda oficial/ }),
     ).not.toBeInTheDocument()
@@ -528,5 +602,58 @@ export const CompareShowtimes: Story = {
     await expect(
       page.getByRole('button', { name: /Comparar assentos/ }),
     ).toBeDisabled()
+  },
+}
+
+export const Together: Story = {
+  args: {
+    owner: 'cinema-together',
+    filmTitles: [film.title],
+    today,
+    schedules: [
+      {
+        ...schedule,
+        showtimes: ['13:10', '14:10', '15:10', '16:10', '17:10', '18:10'].map(
+          (time, i) => ({
+            ...film,
+            id: String(i + 1),
+            time,
+            canCheckSeats: true,
+          }),
+        ),
+      },
+    ],
+    refresh: async ({ ids }) =>
+      ids.map((id) =>
+        listingKey(id) === 'mooca:1'
+          ? null
+          : {
+              ...exampleMap,
+              screenWidth: 9,
+              screenCenter: 4,
+              rows: [
+                [],
+                [],
+                Array.from({ length: 9 }, (_, i) => normalSeat('C' + (i + 1))),
+              ],
+            },
+      ),
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    const plus = await page.findByRole('button', { name: 'Adicionar pessoa' })
+    for (let i = 0; i < 6; i++) await userEvent.click(plus)
+    await userEvent.click(page.getByRole('button', { name: 'Filtros' }))
+    const row = page.getByLabelText('Fileira mínima')
+    await userEvent.clear(row)
+    await userEvent.type(row, '3')
+    await userEvent.click(page.getByRole('button', { name: 'Ver horários' }))
+    await userEvent.click(
+      page.getByRole('button', { name: 'Encontrar lugares juntos' }),
+    )
+    await expect(await page.findByText(/6 de 6 horários/)).toBeVisible()
+    await expect(
+      await page.findAllByText(/C2, C3, C4, C5, C6, C7, C8.*3ª fileira/),
+    ).toHaveLength(5)
   },
 }

@@ -1,13 +1,12 @@
 import { titleWord } from '@filmes/engine/title-word'
 import type { FilmPage, FilmPageViewer } from '@filmes/engine'
-import { CinemaMatches } from './cinema-matches'
-import { lazy, Suspense, useContext, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useState, type ReactNode } from 'react'
 import { FILM_PAGE } from './film-declared'
 import { FactsAgeRating } from './film-details'
 import { FilmHeader } from './ds/film-header'
 import { scoreOf, topLine } from '#/content/player-details'
 import { AppLink } from './ds/button'
-import { filmCinemaPath, signInPath, titlePath } from '#/content/paths'
+import { signInPath, titlePath } from '#/content/paths'
 import { buttonClass, HEAD_COLUMN } from './ds/button-class'
 import { FilmTrailer } from './film-trailer'
 import { FilmPlayer } from './film-watch'
@@ -98,6 +97,7 @@ const headerFilm = (page: FilmPage, brazil?: string) => ({
   posterUrl: page.poster,
   fraction: page.viewer?.playbackFraction,
   backdropUrl: page.details.backdrop,
+  logo: page.details.logo,
   imdb: page.imdbRating,
   imdbVotes: FILM_PAGE.votes(page.votesText),
   imdbHref: page.imdbUrl,
@@ -132,7 +132,6 @@ export function FilmHead({
   children?: ReactNode
 }) {
   const { poster, title } = page
-  const listing = useContext(CinemaMatches)[page.id]
   return (
     <FilmHeader
       as={heading}
@@ -150,16 +149,6 @@ export function FilmHead({
           : undefined
       }
       film={headerFilm(page, brazil)}
-      showtimes={
-        listing && (
-          <AppLink
-            href={filmCinemaPath(listing)}
-            className="inline-flex min-h-11 items-center rounded-sm text-control-s text-brand-ink underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"
-          >
-            Ver horários e poltronas
-          </AppLink>
-        )
-      }
       badge={<FactsAgeRating details={page.details} />}
     >
       {children}
@@ -181,6 +170,7 @@ function playerDetails(
     backdrop,
     originalLanguages,
     ageRating: ageRating ?? convertedRating?.rating,
+    brazilianRating: ageRating,
     score: scoreOf(viewer),
     evidence: topLine(viewer),
   }

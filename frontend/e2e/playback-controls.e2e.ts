@@ -940,22 +940,35 @@ test('play and the two jumps sit at the picture’s centre, upright, sideways an
   test.skip(!isMobile, 'Under a mouse they are in the bar')
   const { video, frame } = await playUpright(page)
   await video.evaluate((v: HTMLVideoElement) => v.pause())
-  const centre = async (part: Locator) => {
-    const box = (await part.boundingBox())!
-    return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
-  }
+  // All in one read: a turned phone's page scrolls the player back into view
+  // (`page-place.ts`), and between two reads that moves one box and not the
+  // other (#4512).
+  const measure = () =>
+    frame.evaluate((player) => {
+      const box = (selector: string) =>
+        player.querySelector(selector)!.getBoundingClientRect()
+      const centre = ({ x, y, width, height }: DOMRect) => ({
+        x: x + width / 2,
+        y: y + height / 2,
+      })
+      return {
+        picture: centre(player.getBoundingClientRect()),
+        play: centre(box('button[aria-label="Reproduzir"]')),
+        middle: box('[data-controls-middle]').bottom,
+        bar: box('[data-controls-bottom]').top,
+      }
+    })
   /** Play and the jumps cover none of the bar under them. */
   const expectClear = async (name: string) => {
-    const bar = (await frame.locator('[data-controls-bottom]').boundingBox())!
-    const middle = (await frame
-      .locator('[data-controls-middle]')
-      .boundingBox())!
-    expect(middle.y + middle.height, name).toBeLessThanOrEqual(bar.y)
+    const { middle, bar } = await measure()
+    expect(middle, name).toBeLessThanOrEqual(bar)
   }
   const expectCentred = async (name: string, lifted = 1) => {
     await snap(page, info, 'centre-' + name, frame)
-    const picture = await centre(frame)
-    const play = await centre(frame.getByRole('button', { name: 'Reproduzir' }))
+    await expect(
+      frame.getByRole('button', { name: 'Reproduzir' }),
+    ).toBeVisible()
+    const { picture, play } = await measure()
     expect(Math.abs(play.x - picture.x), name).toBeLessThanOrEqual(1)
     expect(Math.abs(play.y - picture.y), name).toBeLessThanOrEqual(lifted)
     await expectClear(name)

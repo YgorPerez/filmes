@@ -138,6 +138,15 @@ class SourceDetailsTest {
         assertEquals("Fonte 3", sourceSummary(details.single { it.next == 3 }))
     }
 
+    @Test fun theRemotesNameEachSourceFromOneReadingOfTheList() {
+        var read = 0
+        val listed = object : JSONArray("""[{"next":1,"resolution":1080,"codec":"H.264"},{"next":2,"resolution":2160},{"next":3}]""") {
+            override fun optJSONObject(index: Int): JSONObject? = super.optJSONObject(index).also { read++ }
+        }
+        assertEquals(listOf("4K", "1080p · H.264", "", ""), sourceNames(listed, listOf(2, 1, 3, 9)))
+        assertEquals(3, read)
+    }
+
     @Test fun withoutDetailsTheSourcesAreTheirNumbers() {
         assertEquals(listOf("Fonte 1", "Fonte 2"),
             sourceGroups(SourceDetail.of(null, listOf(1, 2)), 1, Listener(listOf("pt-BR"))).single().rows.map { it.card.quality })

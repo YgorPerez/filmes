@@ -110,3 +110,21 @@ void test('a shelf has its cards from one screen away until two', () => {
   assert.equal(at(1100, true), true)
   assert.equal(at(600, true), false)
 })
+
+void test('Back draws only the visible cards and the arrow buffer through layout (#4828)', () => {
+  const first = { ...tv, offset: 0, held: 0 }
+  const back = cardsNear({ ...first, restoring: true })
+  assert.deepEqual(back, { from: 0, to: 9 })
+  assert.equal(cardsNear(first, back), back)
+  assert.deepEqual(cardsNear(first), { from: 0, to: 12 })
+
+  const middle = { ...tv, offset: 138 * 20, held: 20 }
+  const cards = cardsNear({ ...middle, restoring: true })
+  assert.deepEqual(cards, { from: 18, to: 29 })
+  assert.equal(cardsKept(cards, tv, SEEN), cards)
+  assert.equal(cardsNear(middle, cards), cards)
+  for (const index of [19, 21]) {
+    const moved = cardsNear({ ...tv, offset: 138 * index }, cards)
+    assert.ok(moved.from <= index - 1 && moved.to > index + 1)
+  }
+})

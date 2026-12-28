@@ -122,8 +122,9 @@ function listedCopies(alternative: string) {
   }))
 }
 
-function grant(alternative: string) {
+function grant(alternative: string, place?: object) {
   return Response.json({
+    place,
     household: 'home',
     playback: true,
     profiles: [
@@ -189,6 +190,15 @@ function subtitles(alternative: string) {
   })
 }
 
+async function receiverGrant(alternative: string) {
+  if (alternative !== 'delayed') return grant(alternative)
+  await wait(300)
+  return grant(alternative, {
+    status: 200,
+    body: { position: 60_000, revisions: [7] },
+  })
+}
+
 function receiverRequests(
   silent: boolean,
   alternative: string,
@@ -197,7 +207,8 @@ function receiverRequests(
   troubles: unknown[],
 ): typeof fetch {
   const resolve = copyResolver(silent, alternative, resolving)
-  function position(body: RequestInit['body']) {
+  async function position(body: RequestInit['body']) {
+    if (alternative === 'delayed') await wait(300)
     if (typeof body !== 'string') throw new Error('Expected a JSON request')
     if (body.includes('"position"')) writes.push(body)
     return Response.json({ position: 60_000, revisions: [1] })
@@ -208,7 +219,7 @@ function receiverRequests(
         return outcome(options.body, troubles)
       case '/api/tv/perfis':
       case '/api/tv/receber':
-        return grant(alternative)
+        return receiverGrant(alternative)
       case '/api/tv/posicao':
         return position(options.body)
       case '/api/tv/legendas':
@@ -370,6 +381,20 @@ async function baseline(silent = false, alternative = 'direct') {
   }
 }
 
+test('a film resumes with the grant without a second round trip for its place', async () => {
+  const { timing, video, on, writes } = await baseline(false, 'delayed')
+  await advance(900)
+  expect(video.currentTime).toBe(60)
+  expect(timing.copies[0]?.open).toBe(500)
+  expect(timing.requests).toEqual([
+    { stage: 'receber', at: 0, ms: 300 },
+    { stage: 'resolver', at: 300, ms: 200 },
+  ])
+  on.event('shutdown')
+  await advance(300)
+  expect(writes).toEqual([expect.stringContaining('"revisions":[7]')])
+})
+
 test('direct resume separates the existing canplay report from motion and sound', async () => {
   const { connectionMs, timing, video, frame, link } = await baseline()
   expect(connectionMs).toBe(100)
@@ -408,7 +433,7 @@ test('direct resume separates the existing canplay report from motion and sound'
 })
 
 test('a silent conversion yields to a ready direct copy even across a sender reconnect', async () => {
-  const { timing, video, on, cast, link, frame, pieces, probes } =
+  const { timing, video, on, cast, link, frame, pieces, probes, troubles } =
     await baseline(true)
   await advance(2250)
   expect(timing.copies).toHaveLength(1)
@@ -417,6 +442,7 @@ test('a silent conversion yields to a ready direct copy even across a sender rec
   on.event('senderconnected')
   await advance(270)
   expect(pieces[0]?.aborted).toBe(true)
+  expect(troubles).toEqual([])
   expect(probes[0]?.currentTime).toBe(60)
   expect(video.currentTime).toBe(0)
   expect(link.state().frame).toMatchObject({ playing: true, position: 60_000 })
@@ -855,5 +881,15 @@ test('a promoted silent copy gives way once at its current position', async () =
     source: 3,
     playing: true,
     position: 65_000,
+  })
+})
+
+test('Cast reports the missing first byte after metadata and one silent request', async () => {
+  const { pieces, troubles } = await baseline(true, 'stalled')
+  await advance(21000)
+  expect(pieces).toHaveLength(1)
+  expect(troubles).toContainEqual({
+    trouble: 'first_byte',
+    reason: 'no_answer',
   })
 })

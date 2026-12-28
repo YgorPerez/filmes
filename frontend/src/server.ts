@@ -21,6 +21,7 @@ import {
 } from '#/platform/operations'
 import { appUnseenSends } from '#/platform/film-page'
 import {
+  requestMs,
   requestTimings,
   withProfileRefusal,
   withRequestScope,
@@ -56,6 +57,14 @@ startSignUpSweep()
 // The TVs a Dono confirmed that never came for their grant, out of the Casa
 // (#4636, `platform/households.ts`).
 void ready.then(() => startUncollectedSweep())
+
+// The malls' listings, read before anyone opens Cinemas (#4791). A replay
+// (`FILMES_GRAVACOES`) reads them only when a page asks.
+if (import.meta.env.PROD && !process.env.FILMES_GRAVACOES)
+  void ready.then(async () => {
+    const { startCinemaReads } = await import('#/platform/cinema-schedules')
+    startCinemaReads()
+  })
 
 // The Não vi holds whose Desfazer ran out while no process had their timer
 // (a restart, the other container), sent to Trakt now; the timer for the
@@ -150,7 +159,11 @@ export default createServerEntry({
       return withRequestScope(
         async () =>
           withProfileRefusal(
-            withServerTiming(await answer(request, ...rest), requestTimings()),
+            withServerTiming(
+              await answer(request, ...rest),
+              requestTimings(),
+              requestMs(),
+            ),
           ),
         `${request.method} ${loggedPath(request.url)}`,
         request.signal,

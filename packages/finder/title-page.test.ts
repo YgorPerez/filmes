@@ -6,6 +6,7 @@ import {
   actionKeys,
   creditTab,
   titleTabs,
+  tvSections,
   showAction,
   seasonFor,
   withSeason,
@@ -301,6 +302,19 @@ await test('a film opens on Sobre and a series on Episódios, and no tab is empt
   ])
 })
 
+await test("the TV's list says Por que on its own, before Sobre, and none of what is empty (#3964)", () => {
+  const all = { why: true, cast: 3, similar: 24 }
+  assert.deepEqual(tvSections({ kind: 'show', ...all }), [
+    'episodes',
+    'why',
+    'about',
+    'cast',
+    'similar',
+  ])
+  const none = { why: false, cast: 0, similar: 0 }
+  assert.deepEqual(tvSections({ kind: 'film', ...none }), ['about'])
+})
+
 await test('a row of the Ficha shows three names and says how many wait', () => {
   const names = ['Ana', 'Bia', 'Caio', 'Davi', 'Eva']
   assert.deepEqual(firstNames(names), { shown: names.slice(0, 3), more: 2 })
@@ -328,6 +342,12 @@ await test('show playback identifies the available episode without assuming comp
     showAction(both, { ...done, interrupted: 'a' }).play?.label,
     'Continuar T1E1',
   )
+  // Only one she stopped in the middle may start over (#3965).
+  assert.equal(
+    showAction(both, { ...done, interrupted: 'a' }).play?.stopped,
+    true,
+  )
+  assert.equal(showAction(both, following).play?.stopped, false)
   assert.equal(showAction(both, done).caughtUp, true)
   assert.equal(showAction([], done).caughtUp, false)
   assert.equal(showAction(both, undefined).caughtUp, false)

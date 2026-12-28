@@ -1,3 +1,4 @@
+import { ratingAtStart } from '../opening-rating'
 import type { TestedTvKind } from '@filmes/engine/tv-kinds'
 import type { TvFrame, TvTitle } from '@filmes/finder/live'
 import { pinRefusal } from '@filmes/finder/pin-wait'
@@ -7,6 +8,7 @@ import type { Player, Playing } from './player'
 import type { Casa, Profile, TvSite } from './site'
 import type { Listing } from './converted-sources'
 import type { NoSource } from './sources'
+import { Openings } from './openings'
 import { type Named, type View, Viewing } from './viewing'
 import { whyNot, type Messages, type Words } from './words'
 
@@ -16,6 +18,7 @@ import { whyNot, type Messages, type Words } from './words'
 
 export type Button = { label: string; press: () => void }
 export type Shown = {
+  rating?: Viewing['brazilianRating']
   /** Over what plays, when something does. */
   question?: Question & { typed: number; trouble?: string }
   view?: View & { playing: Playing }
@@ -31,6 +34,8 @@ export type Shown = {
 type Panel = { name: string; row: number; buttons: Button[] }
 
 type Given = {
+  /** Of whoever has a stage for each title; else they are of this one. */
+  openings?: Openings
   receiver: Receiver
   say: (frames: TvFrame[]) => void
   site: Pick<TvSite, 'casa' | 'unlock' | 'lock' | 'asking'>
@@ -78,7 +83,9 @@ const isArrow = (key: TvKey) => ['left', 'right', 'up', 'down'].includes(key)
 export class Stage implements Taker {
   private readonly _given: Given
   private _casa: Casa | undefined
+  private readonly _openings: Openings
   private _session: Viewing | undefined
+  private _rating = ratingAtStart()
   private _profile: Profile | undefined
   private _failure: string | undefined
   /** A PIN taken opened a profile, until the last viewing ends. */
@@ -95,6 +102,7 @@ export class Stage implements Taker {
 
   constructor(given: Given) {
     this._given = given
+    this._openings = given.openings ?? new Openings()
     this._pulse = setInterval(() => this.report(), REPORT_MS)
     this._clock = setInterval(() => {
       if (this._session) given.changed()
@@ -161,6 +169,7 @@ export class Stage implements Taker {
     const session: Viewing = new Viewing({
       ...given,
       ask: site.asking,
+      openings: this._openings,
       household: this._casa!.household,
       profile,
       title,
@@ -176,6 +185,7 @@ export class Stage implements Taker {
           void this._end(why && this._whyNot(why, episode))
       },
     })
+    this._rating = ratingAtStart()
     this._session = session
     this._profile = profile
     session.start()
@@ -356,7 +366,15 @@ export class Stage implements Taker {
   private _viewed(session: Viewing) {
     const view = { ...session.view(), playing: session.now() }
     const quiet = this._bar === undefined && view.playing.playing
-    return { view, bar: view.at === 'playing' && !quiet }
+    const playing =
+      view.at === 'playing' && view.playing.playing && !view.playing.buffering
+    const rating = session.brazilianRating
+    const clear = quiet && !view.pick && !this._question() && Boolean(rating)
+    return {
+      view,
+      bar: view.at === 'playing' && !quiet,
+      rating: this._rating(playing, clear) ? rating : undefined,
+    }
   }
   shown(): Shown {
     const question = this._question()

@@ -1,0 +1,120 @@
+// The files whose tracks, read in this browser, lack a language a play asked
+// for (#4891), as `SetAsideFiles.kt` keeps them in the app (#4865): the next
+// plays that ask for it leave them for last. The browser keeps only the file's
+// id and the language, and signing out deletes them.
+
+import { SET_ASIDE_KEY as KEY } from './forget-links.ts'
+import { languageBase, namesLanguage } from './language-lists.ts'
+import type { SourceDetail } from './source-details.ts'
+
+type BrowserStorage = Pick<Storage, 'getItem' | 'setItem'>
+
+const KEPT = 300
+const TITLES = 8
+
+/** What was read of a file: every audio track, and how long it is, in
+ * seconds. */
+export type FileTracks = {
+  tracks: readonly { language?: string }[]
+  duration?: number
+}
+
+function entries(storage: BrowserStorage | undefined) {
+  try {
+    return storage?.getItem(KEY)?.split('\n') ?? []
+  } catch {
+    // A browser that keeps nothing leaves no file out.
+    return []
+  }
+}
+
+export function setAside(
+  storage: BrowserStorage | undefined,
+  file: string,
+  languages: readonly string[],
+) {
+  if (!/^[a-f0-9]{64}$/.test(file) || !languages.length) return
+  const found = languages.map((code) => file + ' ' + languageBase(code))
+  const others = entries(storage).filter((entry) => !found.includes(entry))
+  try {
+    // The newest last: the oldest leave first.
+    const kept = [...others, ...new Set(found)].slice(-KEPT)
+    storage?.setItem(KEY, kept.join('\n'))
+  } catch {
+    /* The next play opens the file, as before. */
+  }
+}
+
+/** The files known to lack `language`. */
+export function setAsideFor(
+  storage: BrowserStorage | undefined,
+  language: string,
+): ReadonlySet<string> {
+  const ending = ' ' + languageBase(language)
+  return new Set(
+    entries(storage).flatMap((entry) =>
+      entry.endsWith(ending) ? [entry.slice(0, -ending.length)] : [],
+    ),
+  )
+}
+
+/** The files known to lack every one of `languages`. */
+export function setAsideForAll(
+  storage: BrowserStorage | undefined,
+  languages: readonly string[],
+): ReadonlySet<string> {
+  const [first, ...others] = languages.map((code) => setAsideFor(storage, code))
+  return new Set(
+    [...(first ?? [])].filter((file) => others.every((lack) => lack.has(file))),
+  )
+}
+
+/** Whether every track says its language, and none is `code`. */
+export const lacksAudio = (
+  tracks: FileTracks['tracks'],
+  code: string,
+): boolean =>
+  tracks.length > 0 &&
+  tracks.every(
+    ({ language = '' }) =>
+      namesLanguage(language) &&
+      languageBase(language) !== 'mis' &&
+      languageBase(language) !== languageBase(code),
+  )
+
+/** Whether a video of `seconds` is too short or too long to be the film of
+ * `label` ("1h46"), as the app says (#3607): its languages say nothing of the
+ * film's. */
+export function otherLength(label?: string | null, seconds = 0) {
+  const [, hours, more, alone] =
+    /^(\d+)h(\d{2})$|^(\d+)min$/.exec(label ?? '') ?? []
+  const film = 60 * (alone ? Number(alone) : 60 * Number(hours) + Number(more))
+  return film > 0 && seconds > 0 && (seconds < film * 0.6 || seconds > film * 2)
+}
+
+/** The files each title has, by what the server said since the page loaded. A
+ * play names only its own title's: with any other the server would take it for
+ * one that already failed. */
+const titles = new Map<string, Map<string, ListedFile>>()
+type ListedFile = Partial<SourceDetail> & { fileId: string }
+
+export function listFiles(
+  title: string,
+  files: readonly Partial<SourceDetail>[] = [],
+) {
+  const known = titles.get(title) ?? new Map<string, ListedFile>()
+  for (const file of files) {
+    const { fileId } = file
+    if (fileId) known.set(fileId, { ...known.get(fileId), ...file, fileId })
+  }
+  titles.delete(title)
+  titles.set(title, known)
+  for (const oldest of titles.keys()) {
+    if (titles.size <= TITLES) break
+    titles.delete(oldest)
+  }
+}
+
+export const filesOf = (title: string): readonly ListedFile[] => [
+  ...(titles.get(title)?.values() ?? []),
+]

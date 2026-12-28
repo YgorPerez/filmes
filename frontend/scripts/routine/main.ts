@@ -39,6 +39,7 @@ import {
   newJob,
   notRepeated,
   today,
+  UsageLimit,
   type World,
 } from './steps.ts'
 import { inTurn, run, Workspace } from './workspace.ts'
@@ -140,6 +141,8 @@ async function work(world: World): Promise<LastRun> {
     report.result = 'failed'
     report.problem = `see ${state.keepError(failure, error)}`
   }
+  /** The account is over its limit: the agent waits for the next run. */
+  let limited = false
   const go = async (failure: number, job: () => Promise<Job | string>) => {
     if (report.result !== 'failed') report.result = 'worked'
     try {
@@ -147,6 +150,7 @@ async function work(world: World): Promise<LastRun> {
       report.failures[failure] =
         typeof found === 'string' ? found : await advance(world, found)
     } catch (error) {
+      limited ||= error instanceof UsageLimit
       report.failures[failure] = 'failed'
       failed(failure, error)
     }
@@ -154,9 +158,12 @@ async function work(world: World): Promise<LastRun> {
   try {
     // What a run that died left, before anything new.
     await clean(world)
-    await inTurn(state.jobs(), (job) => go(job.failure, async () => job))
+    await inTurn(state.jobs(), async (job) => {
+      if (limited && job.phase === 'investigating') return
+      await go(job.failure, async () => job)
+    })
     for (;;) {
-      if (state.paused) break
+      if (state.paused || limited) break
       // What someone answers for goes first; the strangers' have a limit.
       const next = (await news(world))
         ?.filter(

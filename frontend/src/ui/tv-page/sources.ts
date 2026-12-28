@@ -5,7 +5,7 @@ import { httpFailure } from '@filmes/finder/playback-recovery'
 import type { AskedLanguage } from '@filmes/finder/ask-language'
 import type { SourceDetail } from '@filmes/finder/source-details'
 import { requestFailure, type Troubles, troubles } from './trouble'
-import type { AirDate } from '@filmes/finder/dates'
+import type { AirDate, AtTheEnd } from '@filmes/finder/dates'
 import type { Film } from './player'
 import type { Answer, Asking } from './site'
 
@@ -52,6 +52,7 @@ export type Convertible = {
   original: string[]
 }
 export type Found = {
+  brazilianRating?: import('@filmes/finder/details-panel').AgeRating
   listed?: SourceDetail[]
   url: string
   /** Played in place of `url`. */
@@ -72,6 +73,7 @@ export type Found = {
   /** Who lists it, for the anonymous counts. */
   provider: string
   nextEpisode?: Episode
+  stillToAir?: string
 }
 /** Why there is no other: the resolver's word, and how many were tried. */
 export type NoSource = {
@@ -83,9 +85,9 @@ export type NoSource = {
 export type PickResult = Found | NoSource['error'] | undefined
 export type Sources = {
   trouble: Troubles
-  /** The Episódio that follows, when the site by now knows that it has not
-   * aired yet. */
-  waits: () => Promise<string | undefined>
+  /** What the site knows by now of the Episódio that follows; none with no
+   * answer, or a later one than `limit`, in ms. */
+  atTheEnd: (limit?: number) => Promise<AtTheEnd<Episode> | undefined>
   beside?: (
     first: Found,
     cancel: AbortController,
@@ -111,6 +113,7 @@ export type Files = Sources & {
 const MOST = 8
 
 type Resolved = {
+  details?: { brazilianRating?: Found['brazilianRating'] | null }
   url: string
   fileId?: string
   next: number
@@ -146,11 +149,12 @@ function heard(
     : { audio: [...codes][0] }
 }
 function fileOf(said: Resolved, wanted: string, only: boolean): Found {
-  const { url, next, nextEpisode, sourceDetails = [] } = said
+  const { url, next, nextEpisode, stillToAir, sourceDetails = [] } = said
   const detail: Partial<SourceDetail> =
     sourceDetails.find((each) => each.next === next) ?? {}
   return {
     url,
+    brazilianRating: said.details?.brazilianRating ?? undefined,
     converts: {
       download: said.download,
       debridRef: said.debridRef,
@@ -159,12 +163,13 @@ function fileOf(said: Resolved, wanted: string, only: boolean): Found {
       resolution: detail.resolution,
       original: said.originalAudio ?? [],
     },
-    detail: { ...detail, next },
+    detail: { ...detail, next, fileId: said.fileId || detail.fileId },
     listed: sourceDetails,
     ...heard(said, detail, wanted, only),
     release: detail.release,
     provider: detail.addons?.[0] ?? 'unknown',
     nextEpisode,
+    stillToAir,
   }
 }
 function refusalOf(answer: Answer): Omit<NoSource, 'tried'> {
@@ -209,7 +214,7 @@ export function fileSources(
 ): Files {
   const trouble = troubles(ask)
   const only = Boolean(body.acceptedAudio)
-  let opened: string[] = []
+  const opened = new Set<string>()
   let from = 0
   let tried = 0
   const resolve = (more?: object, cancel?: AbortController) =>
@@ -219,8 +224,9 @@ export function fileSources(
         ...body,
         audio,
         from,
-        // Each of her languages starts from the first file, less these.
-        failedFiles: only ? opened : undefined,
+        // Ask for the stable file ID. Only a language search restarts
+        // from the first file, excluding those already opened.
+        failedFiles: only ? [...opened] : [],
         blocked: restricted?.size ? [...restricted] : undefined,
         ...more,
       },
@@ -237,9 +243,12 @@ export function fileSources(
   return {
     end,
     trouble,
-    async waits() {
-      const answer = await resolve({ navigationOnly: true })
-      if (answer?.status === 200) return (answer.body as Resolved).stillToAir
+    async atTheEnd(limit) {
+      const late = new AbortController()
+      const timer = limit && setTimeout(() => late.abort(), limit)
+      const answer = await resolve({ navigationOnly: true }, late)
+      clearTimeout(timer)
+      if (answer?.status === 200) return answer.body as AtTheEnd<Episode>
       trouble('source', requestFailure(answer))
     },
     async pick({ next, fileId }, _, cancel) {
@@ -252,18 +261,25 @@ export function fileSources(
       return fileOf(said, audio, only)
     },
     async next(cancel, speculative) {
-      if (tried >= MOST) return end(cancel)
-      const answer = await resolve(undefined, cancel)
-      if (cancel?.signal.aborted) return { error: 'cancelled', tried }
-      if (answer?.status !== 200) {
-        if (speculative) trouble('source', requestFailure(answer))
-        return { ...refusalOf(answer), tried }
+      // One row per file in the automatic queue. A row keeps its own
+      // direct and converted routes, including a borrowed probe's retry.
+      while (tried < MOST) {
+        const answer = await resolve(undefined, cancel)
+        if (cancel?.signal.aborted) return { error: 'cancelled', tried }
+        if (answer?.status !== 200) {
+          if (speculative) trouble('source', requestFailure(answer))
+          return { ...refusalOf(answer), tried }
+        }
+        const said = answer.body as Resolved
+        const file = fileOf(said, audio, only)
+        from = said.next
+        tried += 1
+        const { fileId } = file.detail
+        if (fileId && opened.has(fileId)) continue
+        if (fileId) opened.add(fileId)
+        return file
       }
-      const said = answer.body as Resolved
-      opened = opened.concat(said.fileId || [])
-      from = said.next
-      tried += 1
-      return fileOf(said, audio, only)
+      return end(cancel)
     },
   }
 }

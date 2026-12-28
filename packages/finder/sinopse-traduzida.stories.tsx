@@ -78,8 +78,9 @@ const on = (
     waiting = []
   },
   play: async (page: Play) => {
-    await find('[role=button]', 'Escolher episódio')
-    await pressing(page.userEvent)('Escolher episódio')
+    const episodes = television ? 'Episódios' : 'Escolher episódio'
+    await find('[role=button]', episodes)
+    await pressing(page.userEvent)(episodes)
     await play(page)
   },
 })

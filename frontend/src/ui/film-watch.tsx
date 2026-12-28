@@ -28,6 +28,7 @@ import type { FilmPageWatch } from '@filmes/engine'
 import { ViewerRating } from '@filmes/finder/screens'
 import { clockText, type TvTitle } from '@filmes/finder/live'
 import { titleWord } from '@filmes/engine/title-word'
+import { startOverLabel } from '@filmes/finder/title-page'
 import { episodePlayLabel } from '@filmes/finder/play-labels'
 import {
   acceptPlaybackTerms,
@@ -37,6 +38,7 @@ import {
   useCountdown,
   useEarlySources,
   useViewing,
+  useWithheld,
   type FilmPlayerProps,
   type Source,
   type SpeechReader,
@@ -240,7 +242,7 @@ function OpenedPlayer({
             </Suspense>
           }
         >
-          <FinderPlayer {...props} wait={wait} />
+          <FinderPlayer key={props.film} {...props} wait={wait} />
         </Suspense>
       )}
     </WholePlayer>
@@ -653,7 +655,7 @@ export function FilmPlayer({
           advance={props.advance}
           ended={player.ended}
           markers={markers}
-          overlay={nextOffer(source, profile.autoplay, props)}
+          overlay={nextOffer(player, profile.autoplay, props)}
           onRefused={refused.hear}
           refused={refused.over}
           failed={
@@ -819,7 +821,11 @@ function UnderPlayer({
   return (
     <>
       {!pending && (!source || torrents) && (
-        <PlayRow {...play} play={() => void player.play(0)} />
+        <PlayRow
+          {...play}
+          play={() => void player.play(0)}
+          restart={() => void player.restart()}
+        />
       )}
       {refused && (
         <PlayingFailure
@@ -855,11 +861,18 @@ function PlayRow({
   tv,
   onRemove,
   play,
-}: PlayRowProps & { play: () => void }) {
+  restart,
+}: PlayRowProps & { play: () => void; restart: () => void }) {
   const actions = useRef<HTMLDivElement>(null)
   return (
     <div ref={actions} className="flex w-full flex-wrap items-center gap-2">
-      <div className={fullWidth ? HEAD_COLUMN : 'contents'}>
+      <div
+        className={
+          fullWidth
+            ? HEAD_COLUMN + ' flex flex-col gap-2'
+            : 'flex flex-col gap-2'
+        }
+      >
         <Button
           size={fullWidth ? 'lg' : 'md'}
           className={fullWidth ? 'w-full' : undefined}
@@ -872,6 +885,11 @@ function PlayRow({
               ? episodePlayLabel({ code: episode })
               : `Assistir ${titleWord({ anime }).toLowerCase()}`}
         </Button>
+        {start > 0 && (
+          <Button variant="secondary" onClick={restart}>
+            {startOverLabel}
+          </Button>
+        )}
       </div>
       {tv}
       {onRemove && (
@@ -969,15 +987,41 @@ function EpisodeGap({
 }
 
 /** What comes after the episode, when there is one to go to. */
-const nextOffer = (
-  source: Source | undefined,
+function nextOffer(
+  { source, ended, aired }: ReturnType<typeof usePlayer>,
   autoplay: boolean,
   props: FilmPlayerProps,
-) =>
-  source?.nextEpisode &&
-  props.advance && (
-    <NextEpisode next={source.nextEpisode} autoplay={autoplay} player={props} />
+) {
+  if (!source || !props.advance) return null
+  const { nextEpisode, stillToAir } = source
+  if (nextEpisode)
+    return <NextEpisode next={nextEpisode} autoplay={autoplay} player={props} />
+  return (
+    stillToAir && (
+      <WithheldEpisode
+        key={stillToAir + (ended ? ' ended' : ' credits')}
+        episode={stillToAir}
+        aired={aired}
+        player={props}
+      />
+    )
   )
+}
+
+/** Shows nothing: once the day of `episode` arrives, `NextEpisode` takes its
+ * place (#4691). */
+function WithheldEpisode({
+  episode,
+  aired,
+  player,
+}: {
+  episode: string
+  aired: (next: Next) => void
+  player: FilmPlayerProps
+}) {
+  useWithheld(episode, player, aired)
+  return null
+}
 
 function NextEpisode({
   next,

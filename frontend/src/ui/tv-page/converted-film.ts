@@ -1,5 +1,6 @@
 import { eligibleChallenger, speaks } from '@filmes/finder/playback-lifecycle'
 import {
+  ConversionFailures,
   convertedQuality,
   type ConvertedFile,
 } from '@filmes/finder/converted-file'
@@ -37,12 +38,14 @@ const plays = () =>
 export function convertedFilm(
   about: ConvertedFile,
   {
+    failures = new ConversionFailures(),
     languages,
     resolution,
     trouble,
     patience,
     works,
   }: {
+    failures?: ConversionFailures
     languages: string[]
     resolution?: number
     trouble: Troubles
@@ -92,13 +95,14 @@ export function convertedFilm(
             turn(back)
             confirm(false)
           },
+          failures,
           trouble,
           patience,
         },
       )
     },
     standby(candidate, cap, ms) {
-      if (canConvert(candidate, cap, spoken[selected()]!)) joined?.standby?.(ms)
+      if (canConvert(candidate, cap, spoken[selected()]!)) joined?.standby(ms)
     },
     stop: () => joined?.stop(),
     voices: {

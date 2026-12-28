@@ -1,14 +1,18 @@
 import { useState, type ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { LONG, LONGER, LOOKED_FOR, Serie } from './serie.stories'
+import { LONG, LONGER, LONGEST, LOOKED_FOR, Serie } from './serie.stories'
 import { find, press as pressing, settles, type Play } from './story-press'
+import { columnLine, opensBeside, remoteOnLine } from './story-columns'
+import { onScreen } from './story-fit'
+import { goBack, line, remote, remoteOn } from './story-title-list'
 import { StoryFrame } from './story-frame'
 import { FontScale } from './story-react-native'
-import { phone, tv } from './story-rooms'
+import { phone } from './story-rooms'
 import { ANA, longSynopsis } from './story-titles'
 
 // The page of a Série de TV with one Temporada of 291 Episódios, on the phone's
-// list (#3472) and on the TV's (#3473). What the plays ask never names one. A
+// list (#3472) and on the TV's (#3473), which stands beside the Temporadas
+// (#3967). What the plays ask never names one. A
 // list draws few cards, may take the views of one for another and gives them in
 // any order, so a play looks at where a card stands.
 // She is on T1:E250.
@@ -52,13 +56,19 @@ const on = (
 ) => {
   const page = <Serie television={television} series={series} plays={plays} />
   return {
-    ...(television ? tv : phone),
+    ...(television ? remote : phone),
     render: () => (
       <FontScale value={fontScale}>
         {television ? <StoryFrame>{page}</StoryFrame> : <Phone>{page}</Phone>}
       </FontScale>
     ),
-    play,
+    play: television
+      ? async (page: Page) => {
+          await settles(() => void line('Parecidos'))
+          await page.userEvent.click(line('Episódios'))
+          await play(page)
+        }
+      : play,
   }
 }
 
@@ -71,6 +81,10 @@ type Page = Play & {
  * draws some more past both ends. */
 const FEW = 20
 
+/** The TV's page has no tabs (#3964). */
+const theList = () =>
+  document.querySelector<HTMLElement>('[data-testid="title-list"]')
+
 /** The tabs a screen reader finds: one row of them, wherever the page is. */
 function tabsRow() {
   const [row, ...more] = [
@@ -81,7 +95,25 @@ function tabsRow() {
   return row
 }
 
+const COLUMNS = '[data-testid="columns-lines"]'
+
 const tab = async (page: Page, name: string) => {
+  if (theList()) {
+    // From the content, the first Back comes to its line (#3966).
+    if (
+      document.querySelector(COLUMNS) &&
+      !document.activeElement?.closest(COLUMNS)
+    ) {
+      goBack()
+      await settles(() => {
+        if (!document.activeElement?.closest(COLUMNS))
+          throw new Error('The remote is not on a line')
+      })
+    }
+    goBack()
+    await settles(() => void line(name))
+    return page.userEvent.click(line(name))
+  }
   const found = [...tabsRow().querySelectorAll('[role=tab]')].find(
     (node) => node.textContent === name,
   )
@@ -89,8 +121,17 @@ const tab = async (page: Page, name: string) => {
   await page.userEvent.click(found)
 }
 
-/** What scrolls the page: the one around the header. */
+/** What scrolls the page: the one around the header, and on the TV the right
+ * column (#3967). */
 function scroller() {
+  if (theList()) {
+    const beside = document.querySelector('[data-testid="columns-content"]')
+    const scroll = [...(beside?.querySelectorAll<HTMLElement>('*') ?? [])].find(
+      (node) => /auto|scroll/.test(getComputedStyle(node).overflowY),
+    )
+    if (!scroll) throw new Error('No column scrolls')
+    return scroll
+  }
   let node = document.querySelector<HTMLElement>('[role=tablist]')
   while (node && !/auto|scroll/.test(getComputedStyle(node).overflowY))
     node = node.parentElement
@@ -113,15 +154,15 @@ const cards = () =>
 const BUTTON = '[role=button]:not([aria-hidden=true] *)'
 
 /** Where what covers the page's top ends: the tabs, and under them the buttons
- * of the ranges, with the room around them. On the TV both scroll with the
- * page. */
+ * of the ranges, with the room around them. On the TV the buttons scroll
+ * with the page. */
 function cover() {
   const range = document.querySelector(
     `${BUTTON}[aria-label^="Escolher faixa"]`,
   )
   return Math.max(
     scroller().getBoundingClientRect().top,
-    tabsRow().getBoundingClientRect().bottom,
+    theList() ? 0 : tabsRow().getBoundingClientRect().bottom,
     (range?.getBoundingClientRect().bottom ?? -Infinity) + 8,
   )
 }
@@ -150,6 +191,13 @@ const first = (number: number) =>
     few()
   })
 
+/** Whether `number` is there, and stays. */
+const rests = (number: number) =>
+  first(number).then(
+    () => true,
+    () => false,
+  )
+
 /** The tabs stand at the top of the page, and `number` whole under them. */
 const under = async (number: number) => {
   await first(number)
@@ -163,16 +211,20 @@ const under = async (number: number) => {
 }
 
 /** Scrolls as a finger does, some screens at a time, until `number` stands
- * under the tabs. */
+ * under the tabs, and rests there. In a browser, a list that measures a card
+ * goes back to the last scroll it heard of, and on a busy machine that undoes
+ * the one just made (#4811). A phone keeps it. So she scrolls again. */
 async function scrollTo(number: number) {
   let on = 0
+  let looks = 0
   for (let i = 0; i < 200; i++) {
     if (!inSight().length) await new Promise(requestAnimationFrame)
     const sight = inSight()
     const card = sight.find((item) => item.number === number)
     if (card) {
       scroller().scrollTop += card.box.top - cover() - 16
-      return first(number)
+      if (++looks > 3 || (await rests(number))) return first(number)
+      continue
     }
     // None: what is over the cards is all she sees.
     on = sight[0]?.number ?? on
@@ -483,7 +535,8 @@ async function ranges(page: Page) {
   await find(BUTTON, inRange(1, 100))
   await ends(291)
   await find(BUTTON, IN_HERS)
-  await pressing(page.userEvent)('Escolher episódio')
+  if (theList()) await tab(page, 'Episódios')
+  else await pressing(page.userEvent)('Escolher episódio')
   await settles(() => {
     if (!inSight().some(({ number }) => number === 250))
       throw new Error('T1:E250 is not in sight')
@@ -503,7 +556,11 @@ async function goesOn(page: Page) {
   await find(BUTTON, inRange(301, 350))
   await ends(350)
   await click('Ir para a Temporada 2')
-  await find(BUTTON, 'Escolher temporada. Temporada 2')
+  if (theList()) {
+    // The Temporadas are at the left, and the remote goes on in the next one.
+    await opensBeside('Temporada 2, 3 episódios', 'T2:E1')
+    await remoteOn('Reproduzir T2:E1')
+  } else await find(BUTTON, 'Escolher temporada. Temporada 2')
   await starts(1)
   await ends(3)
   if (document.querySelector('[aria-label^="Escolher faixa"]'))
@@ -542,7 +599,7 @@ export const LargeText = on(largeText, large)
 export const KeepsItsOwn = on(keepsItsOwn, noPlay)
 export const Synopsis = on(synopsis, noPlay)
 
-/** Escolher episódio, with its row far from what is drawn: it comes, whole. */
+/** The line Episódios, with its row far from what is drawn: it comes, whole. */
 async function tvChooses(page: Page) {
   await ready(page)
   const click = pressing(page.userEvent)
@@ -555,26 +612,34 @@ async function tvChooses(page: Page) {
       if (!card || card.box.top < top || card.box.bottom > bottom)
         throw new Error('T1:E250 is not in sight')
     })
-  await click('Escolher episódio')
+  await tab(page, 'Episódios')
   await comes()
-  scroller().scrollTop = 0
   await tab(page, 'Sobre')
-  await click('Escolher episódio')
+  await tab(page, 'Episódios')
   await comes()
 }
 
 /** The remote held Down and then Up, from card to card. A browser does not
  * choose the next one as Android does: the play takes the nearest one drawn,
- * so what it proves is that there is one, a frame after each step, and that
+ * so what it proves is that there is one, and that
  * the card with the focus is never taken from under it. */
 async function walks(page: Page) {
   await ready(page)
   await pressing(page.userEvent)(EARLIER)
-  await find('[role=button]', MORE)
   await settles(few)
+  // It opens on hers; the ones she opened are still over it.
+  await settles(() => {
+    scroller().scrollTop = 0
+    if (cards()[0]?.number !== 201) throw new Error('Not from the first')
+  })
   let on = 201
   const reach = async (number: number) => {
-    const card = cards().find((item) => item.number === number)
+    const drawn = () => cards().find((item) => item.number === number)
+    // react-native-web tells a scroll at most each 16 ms, and the last one once
+    // the page rests; Android tells each.
+    for (let i = 0; i < 60 && !drawn(); i++)
+      await new Promise(requestAnimationFrame)
+    const card = drawn()
     if (!card) throw new Error(`${number} is not there from ${on}`)
     card.play.focus()
     on = number
@@ -614,9 +679,11 @@ async function tvTabs(page: Page) {
   await tab(page, 'Sobre')
   await click('Roteiro: mais 2')
   await tab(page, 'Episódios')
+  await settles(few)
+  // It opens on hers; the ones she opened are still over it.
   await settles(() => {
+    scroller().scrollTop = 0
     if (cards()[0]?.number !== 201) throw new Error('Not from the first')
-    few()
   })
   await tab(page, 'Sobre')
   await page.canvas.findByText(
@@ -637,3 +704,22 @@ export const TvMarks = on(tvMarks, onTv)
 export const TvChangesTabs = on(tvTabs, onTv)
 export const TvKeepsItsOwn = on(keepsItsOwn, tvNoPlay)
 export const TvSynopsis = on(synopsis, tvNoPlay)
+
+/** A Temporada of 1,180 Episódios opens on hers, the 600th, as light as the
+ * others: a few cards, with its Faixas over them. */
+export const TvLongest = on(
+  async () => {
+    await remoteOn('Reproduzir T2:E600')
+    await settles(() => {
+      few()
+      onScreen([document.activeElement!])
+    })
+    await opensBeside('Temporada 2, 1.180 episódios', 'T2:E600')
+    await find(BUTTON, inRange(501, 600))
+    goBack()
+    await remoteOnLine('Temporada 2, 1.180 episódios')
+    columnLine('Temporada 1, 3 episódios').focus()
+    await opensBeside('Temporada 1, 3 episódios', 'T1:E1')
+  },
+  { series: LONGEST, ...onTv },
+)

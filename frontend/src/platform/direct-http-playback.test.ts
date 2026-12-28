@@ -77,6 +77,7 @@ type Answer = {
   torrent?: { infoHash: string }
   rejectedFiles?: string[]
   advance?: { fileId: string }
+  failures?: Record<string, string>
   sourceDetails: {
     fileId: string
     next: number
@@ -1969,6 +1970,224 @@ test('the six unstated files are those of the whole play, however many requests 
   )
 })
 
+/** Real-Debrid refuses each unstated file, and an English one is ready. */
+const refusing = (letters: string): [string, Listed][] => [
+  ...Array.from(letters, (letter): [string, Listed] => [
+    letter,
+    { ...unstated(), refused: true },
+  ]),
+  ['f', { name: 'Film English', quality: '1080p' }],
+]
+type Casa = Awaited<ReturnType<typeof casa>>
+const adds = ({ rd }: Casa) =>
+  rd!.log.filter((path) => path === 'torrents/addMagnet').length
+
+/** Goes on from each file that did not open, as every player does. */
+async function untilAnswered(
+  ask: Casa['device'],
+  body: { failedFiles: string[] } & Record<string, unknown>,
+) {
+  for (let asked = 1; ; asked++) {
+    const answer = await ask(body)
+    body.failedFiles.push(...Object.keys(answer.failures ?? {}))
+    if (!answer.advance) return { ...answer, asked }
+    body.failedFiles.push(answer.advance.fileId)
+  }
+}
+
+/** Time that only passes when told: the limits end with it. */
+function clock() {
+  const timeout = AbortSignal.timeout.bind(AbortSignal)
+  const limits: { until: number; end: AbortController }[] = []
+  vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+    if (ms > 9000 || ms === 2500) return timeout(ms)
+    const end = new AbortController()
+    limits.push({ until: Date.now() + ms, end })
+    return end.signal
+  })
+  return (ms: number) => {
+    later(ms)
+    for (const { until, end } of limits)
+      if (until <= Date.now()) end.abort(new DOMException('', 'TimeoutError'))
+  }
+}
+
+test.each([
+  ['no file set aside', false],
+  ['the only file said to have it set aside', true],
+])(
+  'the app stops looking for her language after six unstated files that Real-Debrid refuses, with %s, and the next language plays (#4864)',
+  async (_, remembers) => {
+    const letters = '0123456789ab'
+    const watched = await casa(useFixture(), [], {
+      key: 'fake-key-bound-' + String(remembers),
+      held: [
+        ...(remembers ? [['e', dubbed] as [string, Listed]] : []),
+        ...refusing(letters),
+      ],
+    })
+    holds(watched.rd!, 'ef')
+    const failedFiles: string[] = []
+    if (remembers) {
+      const { sourceDetails } = await watched.device({ list: true })
+      failedFiles.push(
+        sourceDetails.find(({ audio }) => audio.includes('pt-BR'))!.fileId,
+      )
+    }
+    const play = { play: 'bound-' + String(remembers), failedFiles }
+    const over = await untilAnswered(watched.device, {
+      ...play,
+      requestedAudio: 'pt-BR',
+    })
+    expect(over).toMatchObject({ status: 404, error: 'no_source' })
+    expect(adds(watched)).toBe(6)
+    // What the app asks once her language ran out.
+    const next = await untilAnswered(watched.device, play)
+    expect(next).toMatchObject({ url: cdn('f'), asked: 1 })
+    expect(adds(watched)).toBe(6)
+  },
+)
+
+test('the website stops at six unstated files too, with "Só estes" and without, and the next language plays (#4864)', async () => {
+  for (const [i, more] of [{}, { acceptedAudio: ['pt-BR', 'en'] }].entries()) {
+    const watched = await casa(useFixture(), [], {
+      key: 'fake-key-bound-site' + i,
+      held: refusing('0123456789ab'),
+    })
+    holds(watched.rd!, 'f')
+    const played = await untilAnswered(watched.site, {
+      play: 'bound-site-' + i,
+      capabilities: reader,
+      failedFiles: [],
+      ...more,
+    })
+    expect(played).toMatchObject({ url: cdn('f') })
+    expect(adds(watched)).toBe(6)
+  }
+})
+
+test('with nothing else in the title, the unstated files left are still tried once her language ran out (#4864)', async () => {
+  const watched = await casa(useFixture(), [], {
+    key: 'fake-key-bound-only',
+    held: [...refusing('0123456').slice(0, -1), ['8', unstated('por')]],
+  })
+  const play = { play: 'bound-only', failedFiles: [] }
+  expect(
+    await untilAnswered(watched.device, { ...play, requestedAudio: 'pt-BR' }),
+  ).toMatchObject({ status: 404 })
+  expect(await untilAnswered(watched.device, play)).toMatchObject({
+    url: cdn('8'),
+  })
+})
+
+test('an unstated file with her language still plays as the sixth, and one she picks by hand after the end (#4864)', async () => {
+  const watched = await casa(useFixture(), [], {
+    key: 'fake-key-bound-sixth',
+    held: [
+      ...refusing('01234').slice(0, -1),
+      ['5', unstated('por')],
+      ['6', unstated('por')],
+    ],
+  })
+  const play = {
+    play: 'bound-sixth',
+    requestedAudio: 'pt-BR',
+    failedFiles: [] as string[],
+  }
+  const sixth = await untilAnswered(watched.device, play)
+  expect(sixth).toMatchObject({ url: cdn('5'), audio: ['pt'] })
+  play.failedFiles.push(sixth.fileId)
+  const { fileId, next } = sixth.sourceDetails.find(
+    (file) => !play.failedFiles.includes(file.fileId),
+  )!
+  expect(await watched.device(play)).toMatchObject({ status: 404 })
+  expect(
+    await watched.device({
+      ...play,
+      manual: true,
+      from: next - 1,
+      expectedFile: fileId,
+      failedFiles: undefined,
+      requestedAudio: undefined,
+    }),
+  ).toMatchObject({ url: cdn('6') })
+})
+
+test('the entries of an account that cannot be read count too, after a failure (#4864)', async () => {
+  const letters = '0123456789'
+  const watched = await casa(useFixture(), [], {
+    key: 'fake-key-bound-held',
+    held: refusing(letters),
+  })
+  holds(watched.rd!, letters + 'f')
+  for (const letter of letters)
+    watched.rd!.hooks.set('torrents/info/H' + letter, () =>
+      Response.json({ status: 'dead' }),
+    )
+  const play = { play: 'bound-held', failedFiles: ['e'.repeat(64)] }
+  expect(
+    await untilAnswered(watched.device, { ...play, requestedAudio: 'pt-BR' }),
+  ).toMatchObject({ status: 404 })
+  const looked = watched.rd!.log.filter((path) => path.startsWith('torrents/i'))
+  // Two are looked at side by side.
+  expect(new Set(looked).size).toBeGreaterThanOrEqual(6)
+  expect(new Set(looked).size).toBeLessThanOrEqual(7)
+  expect(await watched.device(play)).toMatchObject({ url: cdn('f') })
+})
+
+test('the 9 seconds for unstated files are those of the whole play (#4864)', async () => {
+  const watched = await casa(useFixture(), [], {
+    key: 'fake-key-bound-time',
+    held: refusing('0123456789ab'),
+  })
+  holds(watched.rd!, 'f')
+  const pass = clock()
+  watched.rd!.hooks.set('torrents/addMagnet', () => pass(5000))
+  const play = { play: 'bound-time', failedFiles: [] }
+  expect(
+    await untilAnswered(watched.device, { ...play, requestedAudio: 'pt-BR' }),
+  ).toMatchObject({ status: 404, error: 'no_source', asked: 2 })
+  expect(adds(watched)).toBe(2)
+  expect(await untilAnswered(watched.device, play)).toMatchObject({
+    url: cdn('f'),
+  })
+  expect(adds(watched)).toBe(2)
+})
+
+test.each([
+  ['an add', 'torrents/addMagnet', { status: 404, error: 'no_source' }],
+  [
+    'an entry it has',
+    'torrents/info/H1',
+    { status: 202, advance: { remaining: 0 } },
+  ],
+])(
+  'an answer does not wait past the 9 seconds for a debrid that says nothing on %s (#4864)',
+  async (name, path, ends) => {
+    const watched = await casa(useFixture(), [], {
+      key: 'fake-key-bound-silent ' + name,
+      held: [['1', unstated('por')], ...refusing('')],
+    })
+    if (path.endsWith('H1')) holds(watched.rd!, '1')
+    const pass = clock()
+    const silent = watched.rd!.gate()
+    watched.rd!.hooks.set(path, () => {
+      setTimeout(() => pass(9000), 5)
+      return silent.promise
+    })
+    const answer = await watched.device({
+      play: 'bound-silent-' + path.length,
+      requestedAudio: 'pt-BR',
+      // After a failure, the entries it has are looked at first.
+      failedFiles: ['f'.repeat(64)],
+      torrents: undefined,
+    })
+    silent.release()
+    expect(answer).toMatchObject(ends)
+    expect(logged).toContain('Finder resolver debrid tracks time over')
+  },
+)
+
 test('an unstated file that TorBox still has to fetch waits behind a 720p in her language (#3778)', async () => {
   const { device } = await casa(useFixture(), [], {
     files: [
@@ -2095,3 +2314,308 @@ test('a browser that repackages MKV through the proxy plays a nameless Matroska 
     proxy: expect.stringMatching(/^\/api\/video\//),
   })
 })
+
+const hevc = () =>
+  matroska([
+    videoTrack('V_MPEGH/ISO/HEVC', 1920, 1080),
+    audioTrack({ codec: 'A_AAC', language: 'por' }),
+  ])
+
+test('a header overrides the listing for this decoder only, without a second read (#4774)', async () => {
+  const { device, asked } = await casa(
+    useFixture(),
+    [
+      link('first.mkv', { title: 'Filme Dublado H.264' }),
+      link('second.mp4', { name: '720p' }),
+    ],
+    { probe: mkvs({ 'first.mkv': hevc() }) },
+  )
+  const capabilities = { video: ['H.264'], skipUnplayable: true }
+  await device({ capabilities, list: true })
+  expect(asked).toEqual([])
+  expect(await device({ capabilities })).toMatchObject({
+    url: at('second.mp4'),
+  })
+  expect(
+    await device({ capabilities: { ...capabilities, video: ['HEVC'] } }),
+  ).toMatchObject({ url: at('first.mkv') })
+  expect(await device({ capabilities, manual: true })).toMatchObject({
+    url: at('first.mkv'),
+  })
+  expect(headersRead(asked)).toEqual([at('first.mkv')])
+})
+
+test('a browser can still convert the video discovered without a language request (#4774)', async () => {
+  const { site, asked } = await casa(useFixture(), [link('movie.mkv')], {
+    probe: mkvs({ 'movie.mkv': hevc() }),
+  })
+  const capabilities = {
+    video: ['H.264'],
+    nativeContainers: ['mkv'],
+    convertVideo: ['HEVC'],
+    repackage: ['mkv'],
+    proxy: true,
+    skipUnplayable: true,
+  }
+  const played = await site({ capabilities, avoidAudio: 'en' })
+  expect(played).toMatchObject({ url: at('movie.mkv'), remux: true })
+  expect(headersRead(asked)).toEqual([at('movie.mkv')])
+})
+
+test('debrid reuses the language probe and cached video for each decoder before opening again (#4774)', async () => {
+  const { device, rd } = await casa(useFixture(), [], {
+    key: 'fake-key-decoders',
+    held: [
+      ['1', unstated('por')],
+      ['2', { ...lower, name: 'Filme Dublado H.264' }],
+    ],
+  })
+  holds(rd!, '12')
+  rd!.hooks.set('read', () => new Response(hevc()))
+  const limited = { capabilities: { video: ['H.264'], skipUnplayable: true } }
+  const played = await device(limited)
+  expect(played).toMatchObject({
+    url: cdn('2'),
+    sourceDetails: [{ unplayable: true }, { fileId: played.fileId }],
+  })
+  expect(
+    await device({ ...limited, failedFiles: [played.fileId] }),
+  ).toMatchObject({ error: 'no_source' })
+  expect(opensOf(rd!)).toBe(2)
+  expect(await device(limited)).toMatchObject({ url: cdn('2') })
+  expect(opensOf(rd!)).toBe(3)
+  expect(
+    await device({ capabilities: { video: ['HEVC'], skipUnplayable: true } }),
+  ).toMatchObject({ url: cdn('1') })
+  expect(rd!.reads).toEqual(['1'])
+})
+
+test('an unreadable debrid header is tried just once before the web answer and leaves the file available (#4774)', async () => {
+  const { site, rd } = await casa(useFixture(), [], {
+    key: 'fake-key-inconclusive',
+    held: [
+      ['1', dubbed],
+      ['2', lower],
+    ],
+  })
+  holds(rd!, '12')
+  rd!.hooks.set('read', () => new Response('not Matroska'))
+  const played = await site({
+    capabilities: { ...reader, skipUnplayable: true },
+  })
+  expect(played).toMatchObject({ url: cdn('1') })
+  expect(played.rejectedFiles).toBeUndefined()
+  expect(opensOf(rd!)).toBe(1)
+  expect(rd!.reads).toEqual(['1'])
+  expect(logged.some((line) => line.includes('unreadable'))).toBe(true)
+})
+
+function nextHeaderDeadline() {
+  const timeout = AbortSignal.timeout.bind(AbortSignal)
+  const limit = new AbortController()
+  vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) =>
+    ms === 2500 && !limit.signal.aborted ? limit.signal : timeout(ms),
+  )
+  return limit
+}
+
+test('a metadata timeout yields to a ready link without resting or rejecting the slow one (#4774)', async () => {
+  const limit = nextHeaderDeadline()
+  const { device, asked } = await casa(
+    useFixture(),
+    [link('slow.mkv'), link('ready.mp4', { title: 'Filme Dublado H.264 AAC' })],
+    {
+      probe: ({ method }, signal) => {
+        if (method === 'HEAD') return video()
+        limit.abort()
+        signal.throwIfAborted()
+        return video()
+      },
+    },
+  )
+  const capabilities = { skipUnplayable: true, video: ['H.264'] }
+  const played = await device({ capabilities })
+  expect(played).toMatchObject({ url: at('ready.mp4') })
+  expect(played.rejectedFiles).toBeUndefined()
+  expect(headersRead(asked)).toEqual([at('slow.mkv')])
+  expect(
+    await device({ capabilities, failedFiles: [played.fileId] }),
+  ).toMatchObject({ url: at('slow.mkv') })
+})
+
+test('a stalled debrid header uses the same deadline and yields to a known held file (#4774)', async () => {
+  const { device, rd } = await casa(useFixture(), [], {
+    key: 'fake-key-stalled',
+    held: [
+      ['1', dubbed],
+      ['2', { name: 'Filme Dublado H.264 AAC' }],
+    ],
+  })
+  holds(rd!, '12')
+  const limit = nextHeaderDeadline()
+  rd!.hooks.set('read', () => {
+    limit.abort()
+    return Promise.reject(limit.signal.reason)
+  })
+  const played = await device({
+    capabilities: { video: ['H.264'], skipUnplayable: true },
+  })
+  expect(played).toMatchObject({ url: cdn('2') })
+  expect(played.rejectedFiles).toBeUndefined()
+  expect(rd!.reads).toEqual(['1'])
+  expect(opensOf(rd!)).toBe(2)
+  expect(logged).toContain('Finder resolver debrid tracks timeout')
+})
+
+test('a direct MP4 wins before opening an equal conversion and leaves it for recovery', async () => {
+  const {
+    site,
+    device: native,
+    rd,
+  } = await casa(
+    useFixture(),
+    [link('film.mp4', { title: 'Filme Dublado x264 AAC' })],
+    {
+      key: 'fake-ready-direct',
+      held: [
+        ['a', { name: 'Filme Dublado x265', videoCodec: 'V_MPEGH/ISO/HEVC' }],
+      ],
+    },
+  )
+  holds(rd!, 'a')
+  const capabilities = {
+    video: ['H.264'],
+    audio: [],
+    nativeContainers: ['mp4'],
+    skipUnplayable: true,
+    convertLinks: true,
+  }
+  for (const device of ['phone', 'desktop', 'tv']) {
+    const request = { capabilities, context: { device, network: 'unknown' } }
+    const before = opensOf(rd!)
+    const first = await site(request)
+    expect(first.url).toBe(at('film.mp4'))
+    expect(opensOf(rd!)).toBe(before)
+    expect(
+      await site({ ...request, failedFiles: [first.fileId] }),
+    ).toMatchObject({
+      url: cdn('a'),
+      download: expect.any(String),
+    })
+  }
+  // Android TV and Fire TV share the TV device class and report their decoders.
+  for (const device of ['phone', 'tv']) {
+    const context = { device, network: 'wifi' }
+    const appCapabilities = {
+      linkHeaders: true,
+      skipUnplayable: true,
+      audio: [],
+    }
+    const play = (video: string[]) =>
+      native({ context, capabilities: { ...appCapabilities, video } })
+    expect((await play(['H.264'])).url).toBe(at('film.mp4'))
+    expect((await play(['H.264', 'HEVC'])).url).toBe(cdn('a'))
+  }
+})
+
+test('a browser prefers the direct link over an equal link needing local conversion', async () => {
+  const { site, asked } = await casa(useFixture(), [
+    link('packed.mkv', { title: 'Filme Dublado x264' }),
+    link('plain.mp4', { title: 'Filme Dublado x264' }),
+  ])
+  const capabilities = {
+    ...reader,
+    nativeContainers: ['mp4'],
+    proxy: true,
+    skipUnplayable: true,
+  }
+  const first = await site({ capabilities })
+  expect(first.url).toBe(at('plain.mp4'))
+  expect(asked.map((one) => one.url)).not.toContain(at('packed.mkv'))
+  expect(
+    await site({ capabilities, failedFiles: [first.fileId] }),
+  ).toMatchObject({ url: at('packed.mkv') })
+})
+
+test.each(['link', 'debrid'])(
+  'a known codec cannot displace declared German on an equal %s (#3778)',
+  async (kind) => {
+    const direct = kind === 'link'
+    const { device, rd, asked } = await casa(
+      useFixture(),
+      direct
+        ? [
+            link('named.mp4', { title: 'Film German' }),
+            link('other.mp4', { title: 'Film H.264' }),
+          ]
+        : [],
+      direct
+        ? {}
+        : {
+            held: [
+              ['1', { name: 'Film German 1080p' }],
+              ['2', { name: 'Film H.264 1080p' }],
+            ],
+          },
+    )
+    if (rd) {
+      holds(rd, '12')
+      rd.hooks.set('read', () => new Response('unreadable'))
+    }
+    const played = await device({
+      audio: 'de',
+      capabilities: { video: ['H.264'], skipUnplayable: true },
+    })
+    expect(played.url).toBe(direct ? at('named.mp4') : cdn('1'))
+    const opens = rd
+      ? opensOf(rd)
+      : asked.filter(({ method }) => method === 'HEAD').length
+    expect(opens).toBe(1)
+  },
+)
+
+test.each([
+  ['hvc1.1.6.L93.B0', 'hev1.1.6.L93.B0', 'other.mp4'],
+  ['hvc1.1.6.L93.B0', 'avc1.4d401f', 'list.m3u8'],
+  ['hvc1.1.6.L93.B0', '', 'list.m3u8'],
+  ['hvc1.1.6.L93.B0', 'unknown', 'list.m3u8'],
+])(
+  'an HLS master with %s and %s is checked once after intent without an audio request',
+  async (first, second, winner) => {
+    const variant = (codec: string) =>
+      '#EXT-X-STREAM-INF:BANDWIDTH=500000' +
+      (codec ? ',CODECS="' + codec + ',mp4a.40.2"' : '') +
+      '\nchild.m3u8'
+    const { device, asked } = await casa(
+      useFixture(),
+      [link('list.m3u8'), link('other.mp4', { name: '720p' })],
+      {
+        probe: playlists({
+          'list.m3u8': ['#EXTM3U', variant(first), variant(second)].join('\n'),
+        }),
+      },
+    )
+    const request = {
+      avoidAudio: 'en',
+      capabilities: {
+        linkHeaders: true,
+        video: ['H.264'],
+        skipUnplayable: true,
+      },
+    }
+    await device({ ...request, list: true })
+    expect(asked).toEqual([])
+    expect((await device(request)).url).toBe(at(winner))
+    expect(
+      (
+        await device({
+          ...request,
+          capabilities: { ...request.capabilities, video: ['HEVC'] },
+        })
+      ).url,
+    ).toBe(at('list.m3u8'))
+    expect(
+      asked.filter(({ method }) => method === 'GET').map(({ url }) => url),
+    ).toEqual([at('list.m3u8')])
+  },
+)

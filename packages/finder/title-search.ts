@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 
-import type { tvTitleSearch } from './tv-title-search'
+import type { tvTitleSearch, TvSuggestion } from './tv-title-search'
 import type { Discovery, Filters, Option } from './discovery'
 import { type CatalogMemory, restoreCatalog } from './catalog-memory.ts'
 import {
@@ -17,6 +17,8 @@ export type Search = {
   rating?: { person: string; film?: Film }
   memory?: CatalogMemory
   live?: ReturnType<typeof tvTitleSearch>
+  suggestions?: Promise<readonly TvSuggestion[]>
+  suggestion?: Filters
   filters?: Filters
   otherFilters?: Filters
   back?: Search
@@ -245,7 +247,7 @@ export function galleryVisit(
 
 export function keyboardGallery(search: Search) {
   const origin = search.back
-  if (!origin?.filters || !search.films?.length) return
+  if (search.suggestion || !origin?.filters || !search.films?.length) return
   const current = galleryText(origin.filters, search.query)
   if (!current.q) return
   const other = otherKind(search.films, current)
