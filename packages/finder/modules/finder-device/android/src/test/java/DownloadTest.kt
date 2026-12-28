@@ -6,6 +6,7 @@ import android.net.NetworkCapabilities
 import androidx.core.view.allViews
 import java.net.SocketException
 import org.junit.Assert.*
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -17,6 +18,8 @@ import org.robolectric.shadows.ShadowNetworkCapabilities
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class DownloadTest {
+    @get:Rule val screens = Screens()
+
     private val app get() = RuntimeEnvironment.getApplication()
     private val film = Download("bruno", "Bruno", "tt9000102", "Sal e Ferrugem", 720)
 
@@ -184,7 +187,7 @@ class DownloadTest {
         TitleVolume(app, "bruno", "tt9050701").move(60)
         val intent = android.content.Intent(app, OfflinePhone::class.java)
             .putExtra("viewing", """{"offline":true,"person":"bruno","film":"tt9050713"}""")
-        val activity = org.robolectric.Robolectric.buildActivity(OfflinePhone::class.java, intent).setup().get()
+        val activity = screens.open(OfflinePhone::class.java, intent).get()
         assertFalse(activity.isFinishing)
         val content = activity.findViewById<android.view.ViewGroup>(android.R.id.content)
         val player = content.allViews.filterIsInstance<androidx.media3.ui.PlayerView>().single().player!!
@@ -200,7 +203,7 @@ class DownloadTest {
         org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofDays(365))
         val intent = android.content.Intent(app, OfflinePhone::class.java)
             .putExtra("viewing", """{"offline":true,"person":"bruno","film":"tt9000102"}""")
-        val activity = org.robolectric.Robolectric.buildActivity(OfflinePhone::class.java, intent).setup().get()
+        val activity = screens.open(OfflinePhone::class.java, intent).get()
         assertFalse(activity.isFinishing)
         val content = activity.findViewById<android.view.ViewGroup>(android.R.id.content)
         val video = content.allViews.filterIsInstance<PhoneVideo>().single()
@@ -228,7 +231,7 @@ class DownloadTest {
         DownloadStore(app).save(film, "clip".byteInputStream(), 4) {}
         val intent = android.content.Intent(app, OfflinePhone::class.java)
             .putExtra("viewing", """{"offline":true,"person":"bruno","film":"tt9000102"}""")
-        val activity = org.robolectric.Robolectric.buildActivity(OfflinePhone::class.java, intent).setup().get()
+        val activity = screens.open(OfflinePhone::class.java, intent).get()
         val theora = androidx.media3.common.Format.Builder().setId("0").setSampleMimeType("video/theora").build()
         PlayerEvents.listener.onTracksChanged(androidx.media3.common.Tracks(listOf(androidx.media3.common.Tracks.Group(
             androidx.media3.common.TrackGroup(theora), false,
