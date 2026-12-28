@@ -1,4 +1,8 @@
-import { seatBatchSize, type SeatRequest } from './seat-checks'
+import {
+  seatBatchSize,
+  seatRequestTimeout,
+  type SeatRequest,
+} from './seat-checks'
 import { createServerFn } from '@tanstack/react-start'
 import { ownerMiddleware, requireOwner } from './owner'
 
@@ -36,4 +40,4 @@ export const refreshSeats = createServerFn({ method: 'POST' })
   })
 
 export const requestCinemaSeats = (data: SeatRequest) =>
-  refreshSeats({ data, signal: AbortSignal.timeout(22_000) })
+  refreshSeats({ data, signal: AbortSignal.timeout(seatRequestTimeout) })
