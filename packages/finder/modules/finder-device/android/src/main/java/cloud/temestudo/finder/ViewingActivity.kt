@@ -1235,7 +1235,20 @@ open class ViewingActivity : Activity() {
         }
     }
 
+    private fun refreshPresets() {
+        if (!isTelevision()) return
+        val profile = media?.plan ?: plan
+        val choices = if (shownMedia == null || profile == null) emptyList()
+            else languagePresets(panelSections(forPresets = true), profile, originals()) { caption ->
+                picking?.presetCaption = caption
+            }
+        overlay.showPresets(choices) {
+            if (!ended && !replacing) overlay.openPanel("Voz e legenda", ::panelSections, "audio")
+        }
+    }
+
     private fun refreshPanels() {
+        refreshPresets()
         overlay.panel.refresh()
         remotePanels.follow()
     }
@@ -1254,7 +1267,9 @@ open class ViewingActivity : Activity() {
     /** What plays now: the online title's Media3, or the download's. */
     private val shownMedia get() = controls.prepared?.media3 ?: titleView?.player?.takeIf { download != null }
 
-    private fun panelSections(): List<PanelSection> {
+    private fun panelSections() = panelSections(forPresets = false)
+
+    private fun panelSections(forPresets: Boolean): List<PanelSection> {
         val sections = mutableListOf<PanelSection>()
         val playback = media
         val view = titleView
@@ -1262,7 +1277,7 @@ open class ViewingActivity : Activity() {
         val source = prepared
         sections += trackSections(shown, playback, ::tell, { tracks, take ->
             if (offline || (source == null && download != null)) audioSection(tracks, plan?.lists, originals(), take)
-            else voicesOf(source?.data ?: JSONObject(), tracks, take)
+            else voicesOf(source?.data ?: JSONObject(), tracks, take, forPresets)
         }, ::appearanceMenu) {
             view?.let { playback?.style(it) }
             report()
@@ -1282,7 +1297,7 @@ open class ViewingActivity : Activity() {
     private fun originals() = language.originals.ifEmpty { media?.originalAudio.orEmpty() }
 
     /** Voz of a source. While another voice is on its way, a tap on the one that plays cancels it, and one of the file's own replaces it. */
-    private fun voicesOf(data: JSONObject, tracks: () -> List<Track>, take: (Track, String) -> Unit): PanelSection {
+    private fun voicesOf(data: JSONObject, tracks: () -> List<Track>, take: (Track, String) -> Unit, forPresets: Boolean): PanelSection {
         val coming = picking?.pick?.takeIf { it.kind == PickKind.VOICE }
         val opened = beforePick?.takeIf { coming != null }?.language ?: language
         fun stay() {
@@ -1298,7 +1313,7 @@ open class ViewingActivity : Activity() {
                 dropVoice()
                 take(track, name)
             }
-        }, plan?.lists ?: NO_LISTS, originals(), opened.asked, coming?.asked?.language, blockedFiles,
+        }, plan?.lists ?: NO_LISTS, originals(), opened.asked, coming?.asked?.language.takeUnless { forPresets }, blockedFiles,
             ::stay, if (download == null) ::pickAudio else null, ::switchSource)
     }
 
@@ -1512,6 +1527,8 @@ open class ViewingActivity : Activity() {
         /** Asked for in a phone's remote, which says it: the TV says nothing over the film. */
         val onPhone: Boolean,
     ) {
+        /** Apply a shortcut's subtitle only once its file has a picture. Failure leaves the old film untouched. */
+        var presetCaption: String? = null
         /** The file got ready beside the film. */
         @Volatile var trial: FileTrial? = null
         /** The files that get ready by their ids, after one the server did not open. */
@@ -1591,6 +1608,7 @@ open class ViewingActivity : Activity() {
         val now = Picking(PlayerPick(kind, asked, playing), if (under == null) before else under.before,
             if (under == null) store.lastFile(chooser, playedTitle(titleId)) else under.last, onPhone = fromPhone)
         picking = now
+        if (kind == PickKind.VOICE || under?.pick?.kind == PickKind.VOICE) refreshPresets()
         main.postDelayed({ endPick(now) }, PICK_LIMIT_MS)
         showQuality()
         tellPick(now, pickTold(now.pick, PickStage.ASKED).notice, stays = true)
@@ -1675,6 +1693,7 @@ open class ViewingActivity : Activity() {
         val now = picking ?: return
         picking = null
         endTrial(now)
+        if (now.pick.kind == PickKind.VOICE && shownMedia != null) refreshPresets()
         showQuality()
         tellPick(now, notice)
     }
@@ -4548,6 +4567,7 @@ open class ViewingActivity : Activity() {
             val back = picking?.back
             // Over the film the controls stay as she left them, hidden or not, with the focus where it was.
             val overTheFilm = picking?.taking == true || back != null && !loading.isShown
+            val presetCaption = picking?.presetCaption.takeIf { back == null }
             if (back == null) tellSource(shown)
             val hers = isPicked(shown)
             prepared = shown
@@ -4570,6 +4590,7 @@ open class ViewingActivity : Activity() {
             sourceAction(failed = false)
             controls.prepared = current
             changingPicture = false
+            presetCaption?.let(::pickCaption)
             // A panel she opened while it loaded stays, now about what plays (#3466).
             refreshPanels()
             loading.done()
@@ -4657,6 +4678,7 @@ open class ViewingActivity : Activity() {
         choices = shown.choices
         if (playingSource === source) playingSource = shown
         show(id, shown)
+        refreshPresets()
     }
 
     /**
