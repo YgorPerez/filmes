@@ -443,6 +443,22 @@ export const signOutDevice = Effect.fnUntraced(function* (token: string) {
   )
 })
 
+/** Takes out a device whose grant nobody collected (#4636). The server asks,
+ * with no Dono: whoever confirmed it may have left the Casa since. One already
+ * gone, or a Casa that is, is done. */
+export const removeUncollectedDevice = Effect.fnUntraced(function* (
+  household: string,
+  id: string,
+) {
+  yield* (yield* DataStore).transactionFiles(
+    { author: ENGINE_AUTHOR, message: 'remove uncollected Casa device' },
+    Effect.fnUntraced(function* () {
+      const h = yield* readHouseholdFile(household)
+      if (h && tvGrants(h).has(id)) yield* removeGrant(h, id)
+    }),
+  )
+})
+
 /** The device opened the app (#3204): the day, once a day, and which phone it
  * is, for one connected before it said so. */
 export const openDevice = Effect.fnUntraced(function* (
