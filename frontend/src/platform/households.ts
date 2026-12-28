@@ -183,6 +183,7 @@ import {
   signInHousehold,
   pairSignedIn,
   signOutDevice,
+  removeUncollectedDevice,
   forgetRemote,
   isBrowserRemote,
   rememberRemote,
@@ -1924,7 +1925,13 @@ type Exchange = {
   readonly attempts: AttemptLimit
 }
 
-type CodeStep = 'issue' | 'confirm' | 'approve' | 'release' | 'collect'
+type CodeStep =
+  | 'issue'
+  | 'confirm'
+  | 'approve'
+  | 'release'
+  | 'collect'
+  | 'sweep'
 
 /** Why a code did not work, for the log: never the code, a token or a name. */
 function codeFailed(step: CodeStep, reason: string) {
@@ -2030,6 +2037,25 @@ async function afterPairing(
   return householdTechnicalPath(household) + '&feito=' + done
 }
 
+/** Leaves the grant for the TV to collect. A code that ended, or a store that
+ * failed, while the Casa was written takes the device out again: nobody could
+ * collect it. Gives the error the Dono is shown, or null once it is kept. */
+async function keepGrant(
+  codes: Exchange['codes'],
+  code: string,
+  household: string,
+  grant: { deviceToken: string; id: string },
+  engine: Engine,
+) {
+  const kept = withCodes('approve', () => codes.approve(code, household, grant))
+  if (kept === true) return null
+  if (kept === false) codeFailed('approve', 'expired')
+  const undone = await engine.run(signOutDevice(grant.deviceToken))
+  if (undone.exitCode !== 0)
+    codeFailed('approve', 'device stays: ' + undone.output.error.code)
+  return kept === 'unavailable' ? 'casa' : 'codigo'
+}
+
 async function confirm(
   exchange: Exchange,
   { code, household }: { code: string; household: string },
@@ -2057,18 +2083,32 @@ async function confirm(
         browser: by.browser,
         person: by.person,
       })
-    const kept = withCodes('approve', () => codes.approve(code, paired.output))
-    if (kept === 'unavailable') return destination('/tv?erro=casa')
-    approved = kept
-    if (!approved) {
-      codeFailed('approve', 'expired')
-      return destination('/tv?erro=codigo')
-    }
+    const refused = await keepGrant(
+      codes,
+      code,
+      household,
+      paired.output,
+      engine,
+    )
+    if (refused) return destination('/tv?erro=' + refused)
+    approved = true
     return destination(
       await afterPairing(household, by, engine, entry.phone ? 'celular' : 'tv'),
     )
   } finally {
     if (!approved) withCodes('release', () => codes.release(code))
+  }
+}
+
+/** Takes the TVs that never came for their grant out of their Casas (#4636).
+ * One that fails waits for the next sweep, of either server. */
+async function sweepUncollected({ codes }: Exchange, engine: Engine) {
+  const left = withCodes('sweep', codes.uncollected)
+  if (left === 'unavailable') return
+  for (const { household, id } of left) {
+    const done = await engine.run(removeUncollectedDevice(household, id))
+    if (done.exitCode === 0) withCodes('sweep', () => codes.removed(id))
+    else codeFailed('sweep', done.output.error.code)
   }
 }
 
@@ -2128,6 +2168,7 @@ export function tvPairing(
       by: Confirming,
       engine: Engine,
     ) => confirm(exchange, { code, household }, by, engine),
+    sweep: (engine: Engine) => sweepUncollected(exchange, engine),
     /** Lets go of the codes' store, as a server that stops does: for tests. */
     close: () => {
       exchange.codes.close()
@@ -2136,6 +2177,17 @@ export function tvPairing(
 }
 
 const pairing = tvPairing(Date.now, finderSigningKey)
+
+/** How often the server takes out the TVs that never came for their grant. */
+const UNCOLLECTED_SWEEP_MS = 10 * 60_000
+
+/** Sweeps them now and every `UNCOLLECTED_SWEEP_MS`, without holding the
+ * process. */
+export function startUncollectedSweep() {
+  const sweep = () => void pairing.sweep(appEngine())
+  sweep()
+  setInterval(sweep, UNCOLLECTED_SWEEP_MS).unref()
+}
 
 export const approveOwnProfile = pairing.admin.approveSelf
 
