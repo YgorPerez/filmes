@@ -170,6 +170,17 @@ class RememberedLanguageTest {
         assertEquals(emptyList<String>(), again.excluded())
     }
 
+    /** It had its turn in this very play: the end is said at once. */
+    @Test fun thePlayThatGaveItUpDoesNotAskForItAgain() {
+        val viewing = play("tt9000805")
+        viewing.reply(source(1, mislabeled, "de"))
+        tracks("en")
+        while (viewing.asked.last().has("requestedAudio")) viewing.reply(nothing)
+        val asked = viewing.asked.size
+        viewing.reply(nothing)
+        assertEquals(asked, viewing.asked.size)
+    }
+
     /** What the next play of the title leaves out, after one in which [happens] with the file open. */
     private fun afterwards(film: String, more: String = "", happens: () -> Unit): List<String> {
         val viewing = play(film, more = more)

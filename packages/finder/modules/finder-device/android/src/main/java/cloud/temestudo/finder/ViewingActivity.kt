@@ -3721,7 +3721,7 @@ open class ViewingActivity : Activity() {
             loading.search(attemptNote())
             cancelAction()
         }
-        val left = if (manual) emptySet() else lacking
+        val left = if (manual) emptySet() else lacking - failedFiles - preparingFiles
         val excluded = if (manual) emptySet() else failedFiles + preparingFiles + left
         val body = describing(resolverBody(id, from, choice, manual, excluded))
         if (tapped != null) body.put("expectedFile", tapped)
