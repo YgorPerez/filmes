@@ -199,7 +199,7 @@ const formed = (value: unknown, form: RegExp) =>
   typeof value === 'string' && form.test(value) ? value : undefined
 
 /** How the server asks itself what a receiver would. */
-export type Ahead = {
+type Ahead = {
   /** As `posicao` answers. */
   place: (body: Body, owner: Owner) => Promise<Response>
   resolve: (body: Body, owner: Owner, signal: AbortSignal) => Found['answer']

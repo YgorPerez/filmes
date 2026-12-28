@@ -2903,7 +2903,10 @@ type PlaybackRecovery = {
   resume?: ResumeCount
   /** For a receiver that still starts (#4334): what counts only once a player
    * has the answer. */
-  ahead?: Ahead & { counts: ((from: PlayedFrom) => unknown)[] }
+  ahead?: Ahead & {
+    plays?: (from: PlayedFrom) => Promise<void>
+    resumes?: () => void
+  }
 }
 
 async function addonPlayback(
@@ -2999,7 +3002,7 @@ async function addonPlayback(
     // The page cannot read the link and hears its first audio track (#3110).
     if (body.browser === true) learnBeside(resolved, url, client)
   }
-  if (recovery.ahead) recovery.ahead.counts.push(plays)
+  if (recovery.ahead) recovery.ahead.plays = plays
   else await plays(recovery.from)
   return response({
     url,
@@ -3769,7 +3772,7 @@ async function resolved(
   // 409: the debrid prepares the file, and the TV asks for it again and again.
   // The answer that ends the wait is the one that counts.
   const { status } = answer
-  if (by.ahead) by.ahead.counts.push(() => resume?.keep(true))
+  if (by.ahead) by.ahead.resumes = () => resume?.keep(true)
   else if (!by.signal?.aborted && status !== 409) resume?.keep(status === 200)
   // A concurrent read may have ruled out a file even when its peer
   // ends the request with a service error. Keep it out of explicit retries.
@@ -3797,9 +3800,7 @@ async function resolveAhead(
   const engine = appEngine()
   const stop = new AbortController()
   const signal = AbortSignal.any([over, stop.signal])
-  const counts: NonNullable<PlaybackRecovery['ahead']>['counts'] = []
-  const ahead = {
-    counts,
+  const ahead: NonNullable<PlaybackRecovery['ahead']> = {
     giveUp() {
       // It says nothing of its own once it was stopped.
       console.log('Cast ahead: left to the receiver, a file would be added')
@@ -3822,7 +3823,8 @@ async function resolveAhead(
         !isDeepStrictEqual(now.access.output, before.access.output)
       )
         return null
-      for (const count of counts) await count(playedFrom(player, asking))
+      await ahead.plays?.(playedFrom(player, asking))
+      ahead.resumes?.()
       return answer
     },
   }

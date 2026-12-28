@@ -234,7 +234,8 @@ test.each<[string, object, object]>([
     on.hears({ ...target, type: 'title', code: 'one-time' })
     await settle()
     const [first] = of('resolver')
-    expect(first).toEqual(
+    // Strictly, as the server compares them: an undefined field would differ.
+    expect(first).toStrictEqual(
       firstCastRequest({
         household: 'casa-do-bruno',
         person: 'bruno',

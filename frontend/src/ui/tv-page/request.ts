@@ -71,7 +71,7 @@ export function playRequest({
 }
 
 /** The first request of a receiver that has just started, as the server gets
- * it. */
+ * it: with no field that is undefined, which JSON leaves out. */
 export function firstCastRequest(
   asked: Omit<Asked, 'accepted' | 'capabilities'>,
 ): Record<string, unknown> {
@@ -83,5 +83,7 @@ export function firstCastRequest(
   // The page keeps it for the converter.
   const { fallback: _, ...body } = playRequest(request)
   const sent = { ...body, from: 0, failedFiles: [] }
-  return JSON.parse(JSON.stringify(sent)) as Record<string, unknown>
+  return Object.fromEntries(
+    Object.entries(sent).filter(([, value]) => value !== undefined),
+  )
 }
