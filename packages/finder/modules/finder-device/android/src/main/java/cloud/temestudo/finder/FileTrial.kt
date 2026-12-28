@@ -61,7 +61,7 @@ internal class FileTrial(
     private val player: ExoPlayer = ExoPlayer.Builder(context) { _, _, _, _, _ ->
         arrayOf<Renderer>(Waiting(C.TRACK_TYPE_VIDEO, pictures(context)), Waiting(C.TRACK_TYPE_AUDIO))
     }.setLoadControl(Held(slow))
-        .setMediaSourceFactory((if (file != null) DefaultMediaSourceFactory(file) else DefaultMediaSourceFactory(context))
+        .setMediaSourceFactory((if (file != null) DefaultMediaSourceFactory(file, PictureExtractors()) else DefaultMediaSourceFactory(context, PictureExtractors()))
             .setLoadErrorHandlingPolicy(OnceIfRefused()))
         .build()
     private var over = false

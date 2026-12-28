@@ -18,6 +18,7 @@ import androidx.media3.exoplayer.ForwardingRenderer
 import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.RendererConfiguration
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource.MediaPeriodId
 import androidx.media3.exoplayer.source.SampleStream
 import androidx.media3.exoplayer.audio.AudioSink
@@ -466,7 +467,7 @@ internal fun PlayerView.createTitlePlayer(playback: TitlePlayback?, url: String,
     val media = ExoPlayer.Builder(context, TitleRenderers(context, playback, backstage))
         .setLoadControl(VideoAhead(context, ahead, switching = switching, yields = { playback?.yields?.invoke() == true },
             backstage = backstage))
-        .apply { if (ahead != null) setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(ahead)) }
+        .setMediaSourceFactory(if (ahead != null) DefaultMediaSourceFactory(ahead, PictureExtractors()) else DefaultMediaSourceFactory(context, PictureExtractors()))
         .apply { if (playback != null) setBandwidthMeter(playback.arrivals.over(DefaultBandwidthMeter.getSingletonInstance(context)) {
             backstage?.live != false
         }) }
