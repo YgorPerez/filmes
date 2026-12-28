@@ -73,7 +73,6 @@ import {
   preloadTitleSheet,
   TitleSheetAhead,
   titleIntent,
-  useTitleSheetOnScroll,
 } from './title-ahead'
 import { usePosterGrid, usePosterImage } from './poster-grid'
 import type { MorePages } from './feed'
@@ -1021,7 +1020,6 @@ export function FilmSheetHost({
   season?: (id: string) => number | undefined
   children: ReactNode
 }) {
-  useTitleSheetOnScroll()
   const actions = usePosterActions(sends, sendNominate)
   const [local, setFilm] = useState<string | null>(null)
   const controlled = sheet !== undefined

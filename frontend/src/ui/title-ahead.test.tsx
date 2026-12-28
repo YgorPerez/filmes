@@ -11,11 +11,7 @@ import {
 } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, expect, it, vi } from 'vite-plus/test'
-import {
-  TitleSheetAhead,
-  titleIntent,
-  useTitleSheetOnScroll,
-} from './title-ahead'
+import { TitleSheetAhead, titleIntent } from './title-ahead'
 
 const read = vi.hoisted(() =>
   // The title never comes: the sheet stays as it opened.
@@ -38,30 +34,6 @@ const page = (children: ReactNode) => (
     {children}
   </QueryClientProvider>
 )
-
-const sheetCame = vi.hoisted(() => vi.fn<() => void>())
-vi.mock('./ds/sheet', async (original) => {
-  const sheet = await original<typeof import('./ds/sheet')>()
-  return {
-    ...sheet,
-    preloadSheet: () => {
-      sheetCame()
-      return sheet.preloadSheet()
-    },
-  }
-})
-
-it('asks for the sheet once, as she first scrolls a list of titles', () => {
-  function List() {
-    useTitleSheetOnScroll()
-    return null
-  }
-  render(<List />)
-  expect(sheetCame).not.toHaveBeenCalled()
-  fireEvent.scroll(window)
-  fireEvent.scroll(window)
-  expect(sheetCame).toHaveBeenCalledOnce()
-})
 
 it('says the name the card knows while the title is read', async () => {
   render(

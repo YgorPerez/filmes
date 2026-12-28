@@ -29,8 +29,9 @@ import { SkeletonText } from './skeleton'
 // between two paddings that stand for the others, so a Galeria of a thousand posters scrolls like one of twenty. The
 // list stays a `<ul>` of `<li>`, the CSS grid lays the row out, and `columns` tells the virtualizer how many fit a
 // row at each width (the same breakpoints as the classes). A list of one column is a plain list. When a row near the
-// end comes on screen, `onEnd` is called, where the infinite query fetches the next page; once she scrolls, when less
-// than a screen is left (#4914). A page she only opened asks for nothing more: it would load rows nobody sees (#931). Before the script is on, every item is on the
+// end comes on screen, `onEnd` is called, where the infinite query fetches the next page. On screen, not merely
+// drawn: the rows drawn past the screen asking for more would load a page whose rows nobody sees, and the undrawn
+// ones stood as a blank gap above the button that asks for more (#931). Before the script is on, every item is on the
 // page, as the server drew it.
 //
 // The virtualizer is TanStack Virtual's core, read through a store (`WindowRows`): its React hook hands out an
@@ -146,17 +147,9 @@ type Rows = {
   readonly total: number
   readonly top: number
   readonly seen: number
-  /** She has scrolled the page. */
-  readonly scrolled: boolean
 }
 
-const NO_ROWS: Rows = {
-  drawn: [],
-  total: 0,
-  top: -1,
-  seen: -1,
-  scrolled: false,
-}
+const NO_ROWS: Rows = { drawn: [], total: 0, top: -1, seen: -1 }
 
 type RowOptions = {
   readonly count: number
@@ -247,15 +240,13 @@ class WindowRows {
     const total = this.virtualizer.getTotalSize()
     const top = this.virtualizer.range?.startIndex ?? -1
     const seen = this.virtualizer.range?.endIndex ?? -1
-    const scrolled = (this.virtualizer.scrollOffset ?? 0) > 0
     if (
       drawn !== this.rows.drawn ||
       total !== this.rows.total ||
       top !== this.rows.top ||
-      seen !== this.rows.seen ||
-      scrolled !== this.rows.scrolled
+      seen !== this.rows.seen
     )
-      this.rows = { drawn, total, top, seen, scrolled }
+      this.rows = { drawn, total, top, seen }
     return this.rows
   }
 }
@@ -391,12 +382,10 @@ function useDrawnItems(
   })
   useHeldRow(list, count, startOf)
   const virtual = hydrated ? read : NO_ROWS
-  const { drawn, top, seen, scrolled } = virtual
-  // As many rows as the screen shows.
-  const ahead = scrolled ? Math.max(END_ROWS, seen - top + 2) : END_ROWS
+  const { drawn, seen } = virtual
   useEffect(() => {
-    if (rows > 0 && seen >= rows - ahead) onEnd?.()
-  }, [seen, rows, ahead, onEnd])
+    if (rows > 0 && seen >= rows - END_ROWS) onEnd?.()
+  }, [seen, rows, onEnd])
   const first = drawn[0]
   const last = drawn.at(-1)
   const runs =

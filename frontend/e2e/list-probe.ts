@@ -14,6 +14,10 @@ type Look = Omit<ListSample, 'at'> & { reading: boolean }
 
 /** Runs in the page: it sees only what is in it. */
 const listLook = () => {
+  const hasPicture = (link: Element) => {
+    const picture = link.querySelector('img')
+    return picture?.complete && picture.naturalWidth
+  }
   /** The titles in sight, from the rows with their boxes. */
   const titlesIn = (rows: { item: Element; box: DOMRect }[], first: number) => {
     const cards: [number, string, number][] = []
@@ -29,8 +33,7 @@ const listLook = () => {
       if (!link) continue
       const id = link.pathname.split('/').at(-1)!
       cards.push([i, id, Math.round(box.top * 10) / 10])
-      const picture = link.querySelector('img')
-      if (!picture?.complete || !picture.naturalWidth) blank.push(id)
+      if (!hasPicture(link)) blank.push(id)
       if (link.matches(':focus-visible')) focus = id
     }
     return { cards, blank, focus }

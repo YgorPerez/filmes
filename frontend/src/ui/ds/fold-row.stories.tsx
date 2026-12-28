@@ -458,35 +458,6 @@ export const VirtualGridComesBackFarDown: VirtualGridStory = {
   },
 }
 
-/** The next page is asked for with a screen of films still to see, and not
- * before she scrolls (#4914). */
-export const VirtualGridAsksAhead: VirtualGridStory = {
-  render: (args) => <virtualGridMeta.component {...args} />,
-  decorators: virtualGridMeta.decorators,
-  args: {
-    ...virtualGridMeta.args,
-    className: 'flex flex-col',
-    columns: [{ from: 0, count: 1 }],
-    // Rows as tall as a fifth of the screen: ten are two screens.
-    items: ITEMS.slice(0, 10),
-    renderItem: (item: string) => <div className="h-[20vh]">{item}</div>,
-    estimateRow: () => window.innerHeight / 5,
-    onEnd: fn(),
-  },
-  play: async ({ canvasElement, args }) => {
-    const list = within(canvasElement).getByRole('list', { name: 'Filmes' })
-    await waitFor(() =>
-      expect(list.getBoundingClientRect().height).toBeGreaterThan(
-        window.innerHeight * 1.9,
-      ),
-    )
-    await expect(args.onEnd).not.toHaveBeenCalled()
-    window.scrollTo(0, window.innerHeight * 0.3)
-    await waitFor(() => expect(args.onEnd).toHaveBeenCalled())
-    window.scrollTo(0, 0)
-  },
-}
-
 /** A short list: every item, and the end is already in sight. */
 export const VirtualGridShort: VirtualGridStory = {
   render: (args) => <virtualGridMeta.component {...args} />,

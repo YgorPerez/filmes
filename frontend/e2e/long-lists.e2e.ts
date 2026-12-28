@@ -391,6 +391,7 @@ async function endToEnd(list: List) {
 
 /** The middle of the list, all of it read. */
 async function toTheMiddle(page: Page) {
+  await forget(page)
   await page.evaluate(() =>
     scrollTo(0, document.documentElement.scrollHeight / 2),
   )

@@ -1,11 +1,11 @@
 import type { QueryClient } from '@tanstack/react-query'
-import { useEffect, useState, type ComponentProps } from 'react'
+import { useState, type ComponentProps } from 'react'
 import { onDemand } from './ds/on-demand'
 import { preloadSheet } from './ds/sheet'
 import type { GalleryFilmSheet } from './film-sheet'
 
 // A title's sheet, ahead of the tap that opens it (#4698): the sheet's own files come as she reaches for the
-// search box or first scrolls a list (#4914), and the title page's, far heavier, once what a search found has stood a moment, so neither the page's
+// search box, and the title page's, far heavier, once what a search found has stood a moment, so neither the page's
 // launch nor the search waits behind them. The title is read as she reaches for its card. The card does not
 // read the title's page ahead: the tap opens the sheet, whose "Abrir página" does.
 
@@ -24,20 +24,6 @@ const ahead = (come: Promise<unknown>) => void come.catch(() => undefined)
 /** The sheet alone: it opens with the title's name. */
 export const preloadTitleSheet = () =>
   ahead(Promise.all([titleSheet.preload(), preloadSheet()]))
-
-/** The sheet, as she first scrolls the list whose titles open in it: the
- * page's own launch does not wait behind it. */
-export function useTitleSheetOnScroll() {
-  useEffect(() => {
-    const scrolled = new AbortController()
-    window.addEventListener('scroll', preloadTitleSheet, {
-      once: true,
-      passive: true,
-      signal: scrolled.signal,
-    })
-    return () => scrolled.abort()
-  }, [])
-}
 
 /** The title's page that goes in it, the heavier part. */
 export const preloadTitlePage = () =>
