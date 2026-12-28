@@ -14,7 +14,7 @@ import {
   linkTracks,
   speaksAny,
 } from './direct-tracks'
-import { isUnstated, withHeardAudio } from './heard-audio'
+import { audioOf, isUnstated, withHeardAudio } from './heard-audio'
 import { withPublicTrackers } from './live-seeds'
 import { asSearch } from './play-first'
 import { readsLinks } from './self-sufficient'
@@ -823,20 +823,14 @@ const heldInFullHd = (s: Stream, route: PlaybackRoute, ranking: Ranking) =>
   (s.resolution ?? 0) >= 1080 &&
   held(s, ranking)
 
-/** Whether its listing leaves open whether it has the language asked for, and
- * nobody read it yet. */
-const languageOpen = (s: Stream, ranking: Ranking) =>
-  s.ambiguousAudio === true && !s.heard && askedLanguages(ranking) !== undefined
-
 /** The files of the exact height she picked (#4807): one the debrid holds, in
- * the wanted language, leads the rest at any height, unless its language is
- * unclear. */
+ * the wanted language, leads the rest at any height. One that names no language
+ * does not, not even where it passes for English. */
 const heldAtExact = (s: Stream, route: PlaybackRoute, ranking: Ranking) =>
   route === 'debrid' &&
   held(s, ranking) &&
   wanted(s, ranking.requestedAudio ?? ranking.language, ranking) &&
-  !isUnstated(s) &&
-  !languageOpen(s, ranking)
+  audioOf(s).length > 0
 
 /** Known to play by itself, it goes ahead of better pictures (#3315), unless
  * she picked a quality it does not have (#3240). */
@@ -902,7 +896,12 @@ export function goodEnough(s: Ranked, ranking: Ranking, limit = Infinity) {
     (exactQuality === undefined || s.resolution === exactQuality) &&
     (s.resolution ?? 0) >= Math.min(leastHeight(ranking), limit) &&
     wanted(s, requestedAudio ?? language, ranking) &&
-    (isDirect(s) || !languageOpen(s, ranking)) &&
+    !(
+      !isDirect(s) &&
+      s.ambiguousAudio === true &&
+      !s.heard &&
+      askedLanguages(ranking) !== undefined
+    ) &&
     playsWithout(s, ranking)
   )
 }

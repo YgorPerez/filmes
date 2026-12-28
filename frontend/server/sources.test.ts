@@ -2074,7 +2074,8 @@ test.each([360, 480, 576, 720, 1080, 2160])(
 
 test.each<[string, Partial<Listed>, object]>([
   ['in another language', { title: 'Film 🇬🇧 👤 1' }, {}],
-  ['whose language is unclear', { title: 'Film Multi 🇩🇪 👤 1' }, {}],
+  ['whose listing names no language', { title: 'Film 👤 1' }, {}],
+  ['that only says "Multi"', { title: 'Film Multi 👤 1' }, {}],
   ['of another quality', { name: '480p' }, {}],
   [
     'the device does not play',
@@ -2097,6 +2098,34 @@ test.each<[string, Partial<Listed>, object]>([
     expect(order).toEqual(['shared.mkv', 'held.mkv'])
   },
 )
+
+test('At the exact quality she picked, a held "Dual" that names her language leads too (#4807)', async () => {
+  const [shared, held] = atHeight(720)
+  const dual = { ...held!, title: 'Film Dual 🇩🇪 👤 1' }
+  const picked = { ...torrentsPlayBetter(), exactQuality: 720 }
+  expect(await ranking([shared!, dual], picked, [hashOf(1)])).toEqual([
+    'held.mkv',
+    'shared.mkv',
+  ])
+})
+
+test('In English, a held file that names no language does not gain the lead of the exact quality (#4807)', async () => {
+  const files = atHeight(720).map((file) => ({
+    ...file,
+    title: file.title.replace('🇩🇪', '🇬🇧'),
+  }))
+  const picked = {
+    ...torrentsPlayBetter(),
+    requestedAudio: 'en',
+    exactQuality: 720,
+  }
+  expect((await ranking(files, picked, [hashOf(1)]))[0]).toBe('held.mkv')
+  forgetAddonAnswers()
+  const unnamed = { ...files[1]!, title: 'Film 👤 1' }
+  expect((await ranking([files[0]!, unnamed], picked, [hashOf(1)]))[0]).toBe(
+    'shared.mkv',
+  )
+})
 
 test('Without an exact quality, a held file leads no more than it did (#4807)', async () => {
   const automatic = torrentsPlayBetter()
