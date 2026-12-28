@@ -120,9 +120,8 @@ export async function throughAccepted(
     const { answer, said } = found
     // In a quality she picked, no other language has its turn before all of
     // these did: the next request goes on with them.
-    const waits = body.exactQuality !== undefined && said.left === true
     if (
-      waits ||
+      said.left === true ||
       typeof said.error !== 'string' ||
       !NOTHING.includes(said.error)
     )

@@ -449,6 +449,11 @@ function givesWay(
 const outOfTime = ({ signal, options }: Opening) =>
   signal.aborted && !options.signal?.aborted
 
+/** She picked the quality for this very play, and did not keep it from another
+ * (`exactQuality` alone). */
+const picksQuality = ({ anyAudio, exactQuality }: SourceOptions) =>
+  anyAudio === true && exactQuality !== undefined
+
 /** Whether another height or language has its turn after the picked one, of
  * which `selected` is the last: then its key is not said to be down. */
 const goesDown = (
@@ -456,8 +461,7 @@ const goesDown = (
   rest: readonly Candidate[],
   opening: Opening,
 ) =>
-  opening.options.anyAudio === true &&
-  opening.options.exactQuality !== undefined &&
+  picksQuality(opening.options) &&
   (opening.options.othersLeft === true ||
     rest.some(
       (file) => file !== selected && mayFollow(selected, opening, true)(file),
@@ -886,7 +890,7 @@ async function lastTurn(
   }
   const debrid = files.filter(viaDebrid)
   const all = until(SEARCH_MS)
-  let left: true | undefined
+  let left = false
   for (const file of debrid) {
     if (mustFetch(waysOf(file))) continue
     if (all.aborted) {
@@ -896,9 +900,12 @@ async function lastTurn(
     const opened = await open(file)
     if (opened) return { ...opened, skipped: stalled.size, rejected: new Set() }
   }
+  // In a quality she picked those have their turn first, in the next request.
+  if (left && picksQuality(options))
+    return noneOpened(failure, stalled.size, true)
   const fetched = debrid.find((file) => mustFetch(waysOf(file)))
   if (failure === 'preparing' || !fetched)
-    return noneOpened(failure, stalled.size, left)
+    return noneOpened(failure, stalled.size)
   const opened = await open(fetched)
   // It was there already.
   if (opened) return { ...opened, skipped: stalled.size, rejected: new Set() }
