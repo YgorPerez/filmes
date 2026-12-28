@@ -58,6 +58,11 @@ internal class Looks(private val now: () -> Long = SystemClock::elapsedRealtime)
 
     val waiting get() = file != null
 
+    /** The wait keeps the screen on: from the first look that says that the file is being prepared, through those that
+     * tell nothing, until she is asked. */
+    var holds = false
+        private set
+
     /** The next look begins. */
     fun asks() {
         heard = heard ?: now()
@@ -73,6 +78,8 @@ internal class Looks(private val now: () -> Long = SystemClock::elapsedRealtime)
         }
         val at = now()
         if (look != null) {
+            // Of another file nothing is known yet.
+            holds = !look.unknown && (!look.unsure || holds && look.file == known?.file)
             file = look
             // Once she is asked, her answer starts it again.
             heard = at.takeUnless { look.unknown }
@@ -80,6 +87,7 @@ internal class Looks(private val now: () -> Long = SystemClock::elapsedRealtime)
         }
         val since = heard ?: at
         val unknown = at - since >= UNANSWERED_MS
+        holds = holds && !unknown
         heard = if (unknown) null else since
         return Preparing(known?.file, unsure = !unknown, unknown = unknown)
     }
@@ -87,6 +95,7 @@ internal class Looks(private val now: () -> Long = SystemClock::elapsedRealtime)
     fun end() {
         file = null
         heard = null
+        holds = false
     }
 }
 

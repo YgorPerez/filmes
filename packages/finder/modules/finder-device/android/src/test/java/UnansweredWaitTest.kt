@@ -145,6 +145,55 @@ class UnansweredWaitTest {
         assertEquals(look, viewing.untilAsked())
     }
 
+    private fun Asking.lit() = screen().allViews.any { it.keepScreenOn && it.isShown }
+
+    /** Time goes by until she is asked, on a screen that stays on; then it may turn off, and nothing holds it again. */
+    private fun Asking.staysOnUntilAsked() {
+        while (!says(UNKNOWN_PREPARATION)) {
+            assertTrue("held while she waits", lit())
+            second()
+        }
+        repeat(60) {
+            assertTrue(screen().allViews.none { it.keepScreenOn })
+            second()
+        }
+    }
+
+    @Test fun onThePhoneTheScreenStaysOnWhileNobodyAnswersAndGoesWithTheChoices() = goesWithTheChoices(false)
+    @Test fun onTheTvTheScreenStaysOnWhileNobodyAnswersAndGoesWithTheChoices() = goesWithTheChoices(true)
+
+    private fun goesWithTheChoices(tv: Boolean) {
+        val viewing = open(tv)
+        viewing.staysOnUntilAsked()
+        // Of the wait that she starts again nothing is confirmed yet.
+        viewing.press(PREPARATION_AGAIN)
+        while (!viewing.says(UNKNOWN_PREPARATION)) {
+            assertFalse(viewing.lit())
+            viewing.second()
+        }
+    }
+
+    @Test fun onThePhoneMixedSilenceEndsInTheChoicesAndTheScreenGoes() = mixedSilence(false)
+    @Test fun onTheTvMixedSilenceEndsInTheChoicesAndTheScreenGoes() = mixedSilence(true)
+
+    /** A look that nobody answers, and one whose answer says nothing: the server ends it, or the player once no more answers come. */
+    private fun mixedSilence(tv: Boolean) {
+        for (server in listOf(true, false)) {
+            val viewing = open(tv)
+            repeat(4) {
+                repeat(20) { second ->
+                    if (second == 10) viewing.answers += preparing(""","unsure":true""")
+                    assertTrue(viewing.lit())
+                    viewing.second()
+                }
+            }
+            assertTrue(viewing.says(preparingNote(WaitsOver.STARTS)))
+            if (server) viewing.answers += preparing(""","unknown":true""")
+            viewing.staysOnUntilAsked()
+            screens.close(viewing)
+        }
+    }
+
     @Test fun onThePhoneCancelarDuringALookStartsNothing() = cancels(false)
     @Test fun onTheTvCancelarDuringALookStartsNothing() = cancels(true)
 
