@@ -1765,7 +1765,8 @@ function failureOf(
 ): Failure {
   if (error instanceof TermsRequired) return { mediaFailed, terms: true }
   if (error instanceof TorrentOnly) {
-    const installers = motorInstallers()
+    // A film that goes on needs no install (#4919).
+    const installers = source && !mediaFailed ? [] : motorInstallers()
     // The outcome, never the way the file would travel (#2567); with the
     // language asked for, that this browser reaches none in it (#2638).
     const why = error.language
@@ -1776,13 +1777,17 @@ function failureOf(
     return {
       mediaFailed,
       code: 'torrent_only',
-      // The app reaches the peers; whether it hears the language, it checks
-      // there. The Motor is folded below, with what it does (#2880).
+      // The app and the Motor reach the peers; whether they hear the
+      // language, they check there.
       message:
         why +
         (error.language
-          ? '. O app alcança essas fontes.'
-          : '. No app ele toca.'),
+          ? installers.length > 0
+            ? '. Com o Motor do filmes neste computador, elas podem tocar aqui.'
+            : '. O app alcança essas fontes.'
+          : installers.length > 0
+            ? '. Com o Motor do filmes neste computador, ele toca aqui.'
+            : '. No app ele toca.'),
       links: [appLink(playbackTarget(props))],
       torrents: error.torrents,
       installers,
@@ -5007,8 +5012,8 @@ function browserCapabilities() {
     // From the file's host, or through the Finder's server (#3619).
     proxy: true,
     // Real-Debrid converts what it links to (#2879), and with the extension
-    // the page does it (#3116).
-    convertLinks: extensionVersion() !== undefined || !converterRests(),
+    // the page does it (#3116). The server knows when it is down (#4917).
+    convertLinks: true,
     // The picture too, where it has the threads for it (#2878).
     convertVideo: convertedPictures().filter(
       (codec) => !video.includes(codec) && !(blind && codec === 'DV'),
@@ -5118,7 +5123,13 @@ function conversion(
   { next, audio, sourceDetails, debridRef }: KeptSource,
   failures: ConversionFailures,
   note: Note,
+  down = false,
 ): Conversion {
+  failures.heard(download, (gave) => {
+    // Only a hint for the server, which checks by itself: without it, what it
+    // knows of the converter ends by its own time.
+    void post(props, 'conversao', { download, debridRef, gave }).catch(() => {})
+  })
   const resolution = sourceDetails?.find((s) => s.next === next)?.resolution
   let asked: ReturnType<Conversion['about']> | undefined
   const left = new AbortController()
@@ -5176,7 +5187,7 @@ function conversion(
     oneLanguage: audio?.length === 1,
     about,
     ask: async () => {
-      if (!converterRests(download)) return about()
+      if (!down && !converterRests(download)) return about()
       note({ step: 'conversion', reason: 'resting' })
       return undefined
     },
@@ -5378,10 +5389,13 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
   function linked({
     download,
     converts,
+    converterDown,
     ...link
   }: Source & {
     remux?: boolean
     download?: string
+    /** The browser opens the file, and the converter is known to be down. */
+    converterDown?: boolean
     /** False from a debrid that converts nothing, which no Extension reads. */
     converts?: false
   }): Source & {
@@ -5398,6 +5412,7 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
             link,
             conversions.current(link.debridRef),
             note,
+            converterDown,
           )
         : undefined,
       ...(link.selfSufficient && { file: link.url, container: 'direct' }),

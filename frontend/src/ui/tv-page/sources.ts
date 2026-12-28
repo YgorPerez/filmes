@@ -46,6 +46,8 @@ export type Convertible = {
   debridRef?: string
   /** It is from a debrid that converts nothing. */
   never: boolean
+  /** The server knows that the converter is down. */
+  down?: boolean
   /** The server knows that a browser does not open its container. */
   packed: boolean
   resolution?: number
@@ -120,6 +122,7 @@ type Resolved = {
   download?: string
   debridRef?: string
   converts?: false
+  converterDown?: boolean
   remux?: boolean
   originalAudio?: string[]
   sourceDetails?: SourceDetail[]
@@ -156,6 +159,7 @@ function fileOf(said: Resolved, wanted: string, only: boolean): Found {
       download: said.download,
       debridRef: said.debridRef,
       never: said.converts === false,
+      down: said.converterDown,
       packed: said.remux === true,
       resolution: detail.resolution,
       original: said.originalAudio ?? [],

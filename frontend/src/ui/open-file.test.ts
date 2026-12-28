@@ -1114,7 +1114,12 @@ test('two unavailable downloads leave other files and a fresh attempt eligible',
   mediaSource()
   linkHosts()
   const first = converter()
-  for (const converted of [first, converter()]) {
+  const told: [string, boolean][] = []
+  for (const source of [first, converter()]) {
+    const failures = conversionAttempt()()
+    const { download } = source
+    failures.heard(download, (gave) => told.push([download, gave]))
+    const converted = { ...source, failures }
     const file = (await openTracks(LINK, { converted }))!
     const lost = vi.fn<Lost>()
     await startsGerman(file, lost)
@@ -1122,6 +1127,8 @@ test('two unavailable downloads leave other files and a fresh attempt eligible',
     expect(lost).toHaveBeenCalledOnce()
     file.dispose()
   }
+  // Whether it is an outage, the server finds out for everyone (#4917).
+  expect(told.map(([, gave]) => gave)).toEqual([false, false])
   expect(converterRests('healthy')).toBe(false)
   expect(converterRests(first.download)).toBe(false)
 })
