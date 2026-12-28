@@ -47,10 +47,11 @@ export function judgeScreen(
   if (before && before.end <= SAME) return { verdict: 'unchanged' }
   const after = looks.filter((each) => each.at >= key)
   const rested = after.filter((each) => each.at >= last)
+  const away = rested.map((each) => each.response > SAME).lastIndexOf(true)
   const response =
     last === key
       ? rested.find((each) => each.response <= SAME)
-      : rested[rested.findLastIndex((each) => each.response > SAME) + 1]
+      : rested[away + 1]
   if (!response) return { verdict: 'missing' }
   const firstChange = after.find((each) => each.start > SAME)
   let settled: ScreenLook | undefined
