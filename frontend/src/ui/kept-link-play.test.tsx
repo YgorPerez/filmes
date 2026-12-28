@@ -509,3 +509,94 @@ it('asks the conversion with the reference the file came with, from the kept lin
   await again.play()
   await converts(again)
 })
+
+// "Se ele está em outro idioma, os arquivos no idioma pedido vêm antes" (#2705):
+// what played by itself in another language does not start before the server
+// was asked for hers.
+const HERS = 'b'.repeat(64)
+type Listed = { fileId: string; audio: string[]; toFetch?: true }
+const hers: Listed = { fileId: HERS, audio: ['pt-BR'] }
+/** The film played from `audio`, in a list with `others`. */
+const played = (others: Listed[], audio = ['en'], originalAudio = ['en']) => ({
+  ...answer('https://link.example/first'),
+  audio,
+  originalAudio,
+  sourceDetails: [{ fileId: FILE, audio }, ...others].map((file, at) => ({
+    ...file,
+    next: at + 1,
+  })),
+})
+const asking = (preferredAudioLanguage: string, title: string) => ({
+  ...film,
+  film: title,
+  profile: { ...film.profile, preferredAudioLanguage },
+})
+let titles = 0
+/** The page forgets what each title listed, as one opened later does. */
+const another = () => `tt97${String(++titles).padStart(5, '0')}`
+
+it.each([
+  { what: 'one in hers is ready', others: [hers] },
+  {
+    what: 'one in hers has to be downloaded',
+    others: [{ ...hers, toFetch: true as const }],
+  },
+  { what: 'one names no language', others: [{ fileId: HERS, audio: [] }] },
+  {
+    what: 'the original she asks for is another',
+    others: [hers],
+    wanted: 'original',
+    original: ['pt'],
+  },
+])(
+  'does not start by itself in another language while $what',
+  async ({ others, wanted = 'pt-BR', original }) => {
+    const props = asking(wanted, another())
+    resolver = () => Response.json(played(others, ['en'], original))
+    await watchedUntil(40, props)
+    resolver = () =>
+      Response.json({
+        ...played(others, ['en'], original),
+        url: 'https://link.example/hers',
+        fileId: HERS,
+        next: 2,
+        audio: ['pt-BR'],
+      })
+    const again = open(props)
+    await again.play()
+    expect(again.player().source?.fileId).toBe(HERS)
+    // The server looks for her language, and may still go back to that file.
+    expect(asked[0]).toMatchObject({ preferredFile: FILE })
+    expect(asked[0]!.pickedFile).toBeUndefined()
+  },
+)
+
+it.each([
+  { what: 'in her language too', audio: ['en', 'pt'], others: [hers] },
+  { what: 'that names no language', audio: [], others: [hers] },
+  {
+    what: 'of a title with none in hers',
+    audio: ['en'],
+    others: [{ fileId: HERS, audio: ['es'] }],
+  },
+])('starts at once from one $what', async ({ audio, others }) => {
+  const props = asking('pt-BR', another())
+  resolver = () => Response.json(played(others, audio))
+  await watchedUntil(40, props)
+  resolver = () => new Promise(() => {})
+  const again = open(props)
+  await again.play()
+  expect(again.player().source?.url).toBe('https://link.example/first')
+})
+
+it('plays the one in another language when nobody answers', async () => {
+  const props = asking('pt-BR', another())
+  resolver = () => Response.json(played([hers]))
+  await watchedUntil(40, props)
+  resolver = () => Promise.reject(new TypeError('off'))
+  const again = open(props)
+  await again.play()
+  expect(asked.length).toBeGreaterThan(0)
+  expect(again.player().source?.fileId).toBe(FILE)
+  expect(again.player().failure).toBeUndefined()
+})

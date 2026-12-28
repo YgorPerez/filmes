@@ -309,10 +309,12 @@ class TorrentPlaybackTest {
     }
 
     private fun film(next: Int = 1) = torrent('a', next).put("fileId", "a".repeat(64))
+    /** What [playedTo] answers in its place. */
+    private var kept: JSONObject? = null
 
     /** Plays the film to [at], with its bytes kept on the device as Media3 would, and leaves. */
     private fun playedTo(at: Long) {
-        phone.answer(film())
+        phone.answer(kept ?: film())
         playing('a')
         video.view!!.player!!.pause()
         video.view!!.player!!.seekTo(at)
@@ -397,6 +399,130 @@ class TorrentPlaybackTest {
             assertSame(first, player())
             assertEquals(1, phone.asked.size)
         }
+    }
+
+    /** What plays by itself in Portuguese, or in the original. */
+    private fun profile(preferred: String) {
+        intent = Intent().putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno"],
+            "playbackProfile":{"preferredAudioLanguage":"$preferred","fallbackAudioLanguage":"en","subtitleLanguage":"pt",
+            "subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium","subtitleStyle":"white"}}""")
+    }
+    private fun listed(next: Int, file: String, vararg audio: String) =
+        JSONObject().put("next", next).put("fileId", file.repeat(64)).put("resolution", 1080).put("audio", JSONArray(audio.toList()))
+    private val hers get() = listed(2, "b", "pt-BR")
+    /** The file that played, in English unless [audio] says another, in a list with [others]. */
+    private fun JSONObject.among(vararg others: JSONObject, audio: List<String> = listOf("en")) = put("audio", JSONArray(audio))
+        .put("originalAudio", JSONArray(listOf("en"))).put("sources", JSONArray(List(others.size + 1) { it + 1 }))
+        .put("sourceDetails", JSONArray(listOf(listed(1, "a", *audio.toTypedArray())) + others))
+
+    /** The server is asked, as for a last file that she did not pick, and what it says plays. */
+    private fun asksFirst() = again { phone, player ->
+        assertNull(player())
+        val asked = phone.asked.single()
+        assertEquals("a".repeat(64), asked.getString("preferredFile"))
+        assertFalse(asked.has("pickedFile"))
+        assertEquals("a press may have hers downloaded", true, asked.get("pressed"))
+        phone.answer(JSONObject().put("advance", JSONObject().put("fileId", "b".repeat(64)).put("next", 2)
+            .put("reason", "preparing").put("remaining", 0)))
+        idle()
+        assertNull("nor while hers is prepared", player())
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(LOOK_MS))
+        assertEquals(2, phone.asked.size)
+        phone.answer(debrid().put("url", "https://cdn.example/hers.mkv").put("fileId", "b".repeat(64)).put("next", 2)
+            .put("audio", JSONArray(listOf("pt-BR"))))
+        idle()
+        assertEquals("https://cdn.example/hers.mkv", player()!!.url)
+    }
+    private fun startsAtOnce() = again { _, player ->
+        assertEquals(link, player()!!.url)
+        assertEquals(17_000L, player()!!.currentPosition)
+    }
+
+    /** #2705: English played by itself once, and hers may be there by now, or may be prepared. */
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun aFileInAnotherLanguageStartsOnlyOnceTheServerWasAskedForHers() {
+        profile("pt-BR")
+        playedLinkTo(17_000, debrid().among(hers.put("toFetch", true)))
+        asksFirst()
+    }
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun norWhileAnotherFileNamesNoLanguage() {
+        profile("pt-BR")
+        playedLinkTo(17_000, debrid().among(listed(2, "b")))
+        asksFirst()
+    }
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun norWithNoListKept() {
+        profile("pt-BR")
+        playedLinkTo(17_000, debrid().put("audio", JSONArray(listOf("en"))))
+        asksFirst()
+    }
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun norWhenSheAsksForTheOriginalAndItIsInAnother() {
+        profile("original")
+        playedLinkTo(17_000, debrid().among(hers).put("originalAudio", JSONArray(listOf("pt"))))
+        asksFirst()
+    }
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun aTorrentInAnotherLanguageWaitsForTheServerTooAndPlaysWithoutAnAnswer() {
+        profile("pt-BR")
+        kept = film().among(hers)
+        playedTo(17_000)
+        again { phone, player ->
+            assertNull(player())
+            assertEquals("a".repeat(64), phone.asked.single().getString("preferredFile"))
+            phone.answer(JSONObject().put("error", "network_offline"))
+            idle()
+            assertEquals(onDevice, player()!!.url)
+            assertEquals(17_000L, player()!!.currentPosition)
+        }
+    }
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun withNoAnswerTheFileInAnotherLanguagePlaysWhereItStopped() {
+        profile("pt-BR")
+        playedLinkTo(17_000, debrid().among(hers))
+        again { phone, player ->
+            assertNull(player())
+            phone.answer(JSONObject().put("error", "network_timeout"))
+            idle()
+            assertEquals(link, player()!!.url)
+            assertEquals(17_000L, player()!!.currentPosition)
+        }
+    }
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun theOneShePickedStartsAtOnceInWhicheverLanguage() {
+        profile("pt-BR")
+        playedLinkTo(17_000, debrid().among(hers))
+        phone.store.saveLastFile("bruno", "tt9000101", "a".repeat(64), picked = true)
+        startsAtOnce()
+    }
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun oneInHerLanguageStartsAtOnce() {
+        profile("pt-BR")
+        playedLinkTo(17_000, debrid().among(hers, audio = listOf("en", "pt")))
+        startsAtOnce()
+    }
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun oneThatDoesNotSayItsLanguageStartsAtOnce() {
+        profile("pt-BR")
+        playedLinkTo(17_000, debrid().among(hers, audio = emptyList()))
+        startsAtOnce()
+    }
+
+    /** #2846: what was kept says that nobody has hers. */
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun oneOfATitleWithNoneInHersStartsAtOnce() {
+        profile("pt-BR")
+        playedLinkTo(17_000, debrid().among(listed(2, "b", "es")))
+        startsAtOnce()
     }
 
     /** #3653: what the device kept plays only when it is of the quality she picked for the title. */

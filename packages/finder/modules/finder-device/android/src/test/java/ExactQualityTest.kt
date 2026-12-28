@@ -47,13 +47,13 @@ class ExactQualityTest {
         .put("sourceDetails", JSONArray(listed.map { it.detail() }))
 
     private fun open(tv: Boolean = false, episode: Int = 0, cap: Int = 2160, only: Boolean = false,
-                     hers: List<String> = listOf("de")): LanguageOrderTest.Viewing {
+                     hers: List<String> = listOf("de"), more: String = ""): LanguageOrderTest.Viewing {
         shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature("amazon.hardware.fire_tv", tv)
         val item = if (episode == 0) "" else
             ""","episode":{"episode":"tt905071$episode","season":2,"number":$episode,"title":"Parte $episode","code":"T2E$episode"}"""
         return screens.open(LanguageOrderTest.Viewing::class.java, Intent().putExtra("viewing", """{"film":"tt9050701","household":"home",
             "attendees":["bruno"],"playbackProfile":{"preferredAudioLanguage":"de","fallbackAudioLanguage":"en","subtitleLanguage":"pt",
-            "audioLanguages":${JSONArray(hers)},"onlyAudioLanguages":$only,"maxResolution":$cap,"subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium","subtitleStyle":"white"}$item}""")).get()
+            "audioLanguages":${JSONArray(hers)},"onlyAudioLanguages":$only,"maxResolution":$cap,"subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium","subtitleStyle":"white"}$item$more}""")).get()
     }
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
@@ -585,6 +585,63 @@ class ExactQualityTest {
         assertEquals(1080, viewing.asked.last().getInt("exactQuality"))
         assertEquals("""["${listed[0].id}"]""", viewing.asked.last().getJSONArray("failedFiles").toString())
     }
+
+    /**
+     * The film plays in English for [how] it was asked for, and she leaves. How the title is opened again: by Continuar or
+     * from the start, with nothing playing before the server answers, or at once from what the device kept.
+     */
+    private fun leavesInEnglish(tv: Boolean, how: LanguageOrderTest.Viewing.(List<File>) -> Unit, next: (LanguageOrderTest.Viewing, String) -> Unit) {
+        val listed = listOf(File(1, 1080), File(2, 720, "en"), File(3, 480))
+        val viewing = open(tv)
+        viewing.plays(listed[0], listed)
+        viewing.how(listed)
+        assertEquals(listed[1].url, viewing.player().url)
+        PlayerEvents.listener.onRenderedFirstFrame()
+        viewing.player().seekTo(17_000)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(6))
+        screens.close(viewing)
+        for (more in listOf("", ""","resume":{"position":0,"paused":false}""")) open(tv, more = more).let {
+            next(it, more)
+            screens.close(it)
+        }
+    }
+    private fun LanguageOrderTest.Viewing.shown() = screen().allViews.filterIsInstance<PlayerView>().singleOrNull()?.player?.url
+
+    /** The row marked "só em inglês" is for one playback: the next one is in her language (#4669). */
+    private fun afterTheMarkedRow(tv: Boolean) = leavesInEnglish(tv, { listed ->
+        button().performClick()
+        idle()
+        tap { it is Button && it.text.lines().first() == "720p" && it.text.contains("só em inglês") }
+        plays(listed[1], listed)
+    }) { next, _ ->
+        assertNull(next.shown())
+        val asked = next.asked.single()
+        assertEquals("de", asked.getString("audio"))
+        assertFalse(asked.has("pickedFile"))
+        assertFalse(asked.has("marksAudio"))
+    }
+    @Test fun onThePhoneTheNextPlayAfterAMarkedRowIsInHerLanguage() = afterTheMarkedRow(false)
+    @Test fun onTheTvTheNextPlayAfterAMarkedRowIsInHerLanguage() = afterTheMarkedRow(true)
+
+    /** By Continuar it starts at once, as it did; from the start the server is asked for that file. */
+    private fun comesBack(next: LanguageOrderTest.Viewing, more: String) {
+        if (more.isEmpty()) assertEquals("https://fixture.test/2", next.shown())
+        val asked = next.asked.single()
+        assertTrue(asked.getBoolean("pickedFile"))
+        assertEquals("2".repeat(64), asked.getString("preferredFile"))
+    }
+    @Test fun aVoiceShePickedByHandComesBackInTheNextPlay() = leavesInEnglish(true, { listed ->
+        pickVoice("Inglês")
+        plays(listed[1], listed)
+    }, ::comesBack)
+    @Test fun aSourceShePickedByHandComesBackInTheNextPlay() = leavesInEnglish(true, { listed ->
+        button().performClick()
+        idle()
+        tap { it.contentDescription?.startsWith("Ver todas as fontes") == true }
+        screen().allViews.filterIsInstance<SourceCardView>().filter { it.isShown }.toList()[1].performClick()
+        idle()
+        plays(listed[1], listed)
+    }, ::comesBack)
 
     /** The last card of the list: the second 720p. */
     private fun LanguageOrderTest.Viewing.tapLastSource() {
