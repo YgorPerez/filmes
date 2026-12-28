@@ -10,7 +10,7 @@ import {
   type ReactNode,
 } from 'react'
 import { AppState, View } from 'react-native'
-import { Choice } from './access'
+import { Choice, PinPrompt } from './access'
 import { ApprovalQr, type Approval } from './approval-qr'
 import { Image } from './image'
 import { BackLink, PageTitle, ReadingRow, SectionTitle } from './page-parts'
@@ -46,9 +46,18 @@ export type TvSteps = {
   leave: () => void
 }
 
+/** Her PIN on this TV. Você reads the profiles again, which closes the ones
+ * that have one, and the site answers only with hers open. */
+export type TvPin = {
+  name: string
+  locked: () => boolean
+  unlock: (person: string, pin: string) => Promise<void>
+}
+
 type Asked = { code: string; approval?: Approval | undefined }
 type Stage =
   | { at: 'phone'; failed?: true }
+  | { at: 'pin'; said?: 'ended' }
   | { at: 'approve'; asked: Asked; said?: 'refused' | 'offline' | 'ended' }
   | {
       at: 'list'
@@ -66,6 +75,7 @@ export function ServicesTvScreen({
   person,
   qr,
   steps,
+  pin,
   back,
   first = { at: 'phone' },
 }: {
@@ -76,6 +86,7 @@ export function ServicesTvScreen({
   qr: () => Promise<SiteQr>
   /** None on a TV in no Casa. */
   steps: TvSteps | undefined
+  pin?: TvPin | undefined
   back: () => void
   /** Where a story opens. */
   first?: Stage
@@ -91,9 +102,9 @@ export function ServicesTvScreen({
       () => undefined,
     ),
   )
-  const approved = stage.at !== 'phone'
+  const inside = stage.at !== 'phone'
   const leave = useEffectEvent(() => {
-    if (approved) steps?.leave()
+    if (inside && stage.at !== 'pin') steps?.leave()
   })
   useEffect(() => {
     here.current = true
@@ -116,11 +127,11 @@ export function ServicesTvScreen({
       setStage({ at: 'list', page: stage.page })
     else if (stage.at === 'phone') back()
     else {
-      steps?.leave()
+      if (stage.at !== 'pin') steps?.leave()
       setStage({ at: 'phone' })
     }
   }
-  usePageBack(approved, up)
+  usePageBack(inside, up)
   useEffect(() => {
     // Another app over it: whoever takes the remote next is not her.
     const state = AppState.addEventListener('change', (now) => {
@@ -142,6 +153,8 @@ export function ServicesTvScreen({
       (): Stage => ({ at: 'phone', failed: true }),
     )
   }
+  const confirm = async (said?: 'ended'): Promise<Stage> =>
+    pin?.locked() ? { at: 'pin', ...(said && { said }) } : approve(said)
   const showCode = (service: ServiceId, page: TvServices) => {
     if (!steps) return
     const none = (what: 'noCode' | 'offline'): Stage => ({
@@ -154,7 +167,7 @@ export function ServicesTvScreen({
         ({ code }) =>
           code ? { at: 'code', service, page, code } : none('noCode'),
         (error: unknown) =>
-          isRefused(error) ? approve('ended') : none('offline'),
+          isRefused(error) ? confirm('ended') : none('offline'),
       ),
     )
   }
@@ -168,6 +181,16 @@ export function ServicesTvScreen({
     )
   }
 
+  if (stage.at === 'pin' && pin)
+    return (
+      <PinPrompt
+        television
+        profile={{ person, name: pin.name }}
+        unlock={pin.unlock}
+        cancel={up}
+        done={() => void step(approve(stage.said))}
+      />
+    )
   const title = 'service' in stage ? SERVICE_NAMES[stage.service] : COPY.title
   return (
     <>
@@ -200,7 +223,7 @@ export function ServicesTvScreen({
               <Choice
                 preferred
                 disabled={busy}
-                onPress={() => void step(approve())}
+                onPress={() => void step(confirm())}
               >
                 <Text>{WORDS.here}</Text>
               </Choice>
@@ -297,7 +320,7 @@ export function ServicesTvScreen({
                 page: over.page,
                 said: { service, what: 'connected' },
               })
-            else if (over.end === 'ended') void step(approve('ended'))
+            else if (over.end === 'ended') void step(confirm('ended'))
             else setStage({ at: over.end, service, page })
           }}
         />
@@ -314,7 +337,7 @@ export function ServicesTvScreen({
               stage.at === 'over'
                 ? showCode(stage.service, stage.page)
                 : list((refused) =>
-                    refused ? approve('ended') : { at: 'phone', failed: true },
+                    refused ? confirm('ended') : { at: 'phone', failed: true },
                   )
             }
           >

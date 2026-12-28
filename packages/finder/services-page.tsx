@@ -4,10 +4,12 @@ import { memo } from 'react'
 import {
   account,
   approvalQr,
+  client,
   device,
   home,
   network,
   openSource,
+  pages,
   siteQr,
 } from './app-device'
 import { type Menu, type Screen, type ShelfScreen } from './app-screens'
@@ -78,6 +80,12 @@ export const ServicesPage = memo(function ServicesPage({
         person={person}
         qr={() => siteQr(SERVICES_PATH)}
         steps={id === undefined ? undefined : onTv(id, person)}
+        pin={{
+          name:
+            menu.home.profiles.find((p) => p.person === person)?.name ?? person,
+          locked: () => pages.locked([person]),
+          unlock: client.unlock,
+        }}
         back={back}
       />
     )

@@ -1,4 +1,5 @@
 import type { ComponentProps } from 'react'
+import { PROFILE_MENU } from './profile-menu-words'
 import { secretShown } from './secret-on-screen'
 import { APP_SERVICES_WORDS, SERVICES_WORDS } from './service-connections'
 import type {
@@ -7,7 +8,11 @@ import type {
   TvServices,
 } from './service-connections'
 import { ServicesScreen } from './services-screen'
-import { ServicesTvScreen, type TvSteps } from './services-tv-screen'
+import {
+  ServicesTvScreen,
+  type TvPin,
+  type TvSteps,
+} from './services-tv-screen'
 import { QR } from './story-qr'
 import { framed, phone, tv } from './story-rooms'
 import { ScreenFrame } from './story-screen'
@@ -329,7 +334,11 @@ const STEPS: TvSteps = {
 }
 
 type Stage = NonNullable<ComponentProps<typeof ServicesTvScreen>['first']>
-const onTv = (first?: Stage, steps: Partial<TvSteps> | null = {}) => ({
+const onTv = (
+  first?: Stage,
+  steps: Partial<TvSteps> | null = {},
+  pin?: TvPin,
+) => ({
   ...tv,
   render: () => (
     <ScreenFrame television>
@@ -338,6 +347,7 @@ const onTv = (first?: Stage, steps: Partial<TvSteps> | null = {}) => ({
         person="ana"
         qr={async () => ({ url: `${ORIGIN}/servicos`, qr: QR })}
         steps={steps ? { ...STEPS, ...steps } : undefined}
+        pin={pin}
         back={press}
         first={first}
       />
@@ -355,6 +365,37 @@ export const TVApprove = {
   play: async ({ canvas, userEvent }: Play) => {
     await userEvent.click(await canvas.findByText(TV_WORDS.here))
     await canvas.findByText(TV_WORDS.approve('ana'))
+  },
+}
+/** Você closed her profile, which has a PIN: it opens again before anything is
+ * asked of the site. */
+const started: string[] = []
+export const TVPin = {
+  ...onTv(
+    undefined,
+    {
+      start: async () => {
+        started.push('start')
+        return STEPS.start()
+      },
+    },
+    {
+      name: 'Ana',
+      locked: () => true,
+      unlock: async (_, typed) => {
+        started.push(typed)
+      },
+    },
+  ),
+  play: async ({ canvas, userEvent }: Play) => {
+    started.length = 0
+    await userEvent.click(await canvas.findByText(TV_WORDS.here))
+    await canvas.findByText(PROFILE_MENU.pin('Ana'))
+    await userEvent.type(canvas.getByLabelText('PIN de 4 dígitos'), '0123')
+    await userEvent.click(canvas.getByText(PROFILE_MENU.open))
+    await canvas.findByText(TV_WORDS.approve('ana'))
+    if (started.join() !== '0123,start')
+      throw new Error('The site was asked before her PIN')
   },
 }
 /** Já autorizei before she did. */
