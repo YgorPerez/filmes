@@ -10,8 +10,8 @@ import android.widget.HorizontalScrollView
 
 /**
  * The cards beside the open one, on the TV's Início, come to their new places in one movement (#3957). React Native
- * puts them there at once, layout and scroll together: before that frame is drawn, they go back to where they were in
- * the last one, and slide from there. The open card stays in the spot, with the focus ring.
+ * is late with a step: the row brings the next card to the spot by itself, in the frame the ring gets to it, and the
+ * others slide to where they will be with that card open (#5023). React Native opens it there, and nothing moves.
  */
 internal class RowSlide(private val root: View) {
     private val slide = ValueAnimator.ofFloat(1f, 0f).apply {
@@ -31,10 +31,15 @@ internal class RowSlide(private val root: View) {
     /** She stepped to another card, whose opening is still to come. */
     private var stepped = false
 
-    /** With the arrow held the row goes along with the focus by itself (#3963): React Native, busy, moved it some
-     * steps late, and the ring ran ahead of the spot. Not on quick presses: each card opens there, and the closed one
-     * showed in the spot before it did (#4180). */
-    private var follows = false
+    /** The card she stepped to along the row is about to open, and the ones after it leave it the room. With the arrow
+     * held none opens (#3963). */
+    private var opening = false
+
+    /** She stepped to Ver todos, which has nothing to open: it stays beside the last title, open in the spot. */
+    private var beside = false
+
+    /** How wide the open card is. */
+    private var wide = 0
 
     init {
         root.viewTreeObserver.addOnPreDrawListener {
@@ -43,20 +48,22 @@ internal class RowSlide(private val root: View) {
         }
     }
 
-    /** The remote got to `piece`. `held`: on its way past it, so nothing slides. `repeats`: it is the key that
-     * repeats, and no card opens. */
+    /** The remote got to `piece`. `held`: so soon after the last step that nothing slides. `repeats`: it is the key
+     * that repeats, and no card opens. */
     fun stepTo(piece: View?, held: Boolean, repeats: Boolean) {
         val scroll = generateSequence(piece?.parent) { it.parent }.filterIsInstance<HorizontalScrollView>()
             .firstOrNull { it.tag == ROW }
         val next = scroll?.getChildAt(0) as? ViewGroup
         end()
-        if (next !== row) {
+        val along = next != null && next === row
+        if (!along) {
             row = next
             places = seen()
         }
         open = generateSequence(piece) { it.parent as? View }.firstOrNull { it.parent === next }
         stepped = next != null && !held
-        follows = repeats
+        opening = along && !repeats
+        beside = opening && (piece?.tag as? String)?.endsWith(SEE_ALL) == true
         keepInSpot()
     }
 
@@ -68,7 +75,7 @@ internal class RowSlide(private val root: View) {
         val scroll = row?.parent as? View ?: return
         val card = open?.takeIf { it.parent === row } ?: return
         val was = scroll.scrollX
-        if (!follows || was == card.left) return
+        if (beside || was == card.left) return
         scroll.scrollTo(card.left, 0)
         if (scroll.scrollX != was) scroll.invalidate()
     }
@@ -76,7 +83,9 @@ internal class RowSlide(private val root: View) {
     /** The cards are where they go, in this frame. */
     fun end() {
         stepped = false
+        opening = false
         slide.end()
+        place()
     }
 
     private fun cards() = row?.let { row -> List(row.childCount, row::getChildAt) }.orEmpty()
@@ -86,8 +95,21 @@ internal class RowSlide(private val root: View) {
         return cards().associateWith { Place(it.left - along, it.width) }
     }
 
+    /** How wide a closed card is. */
+    private fun closed() = cards().minOfOrNull { it.width } ?: 0
+
+    /** The room the ones after the card leave it to open in: none once it is open, or while the one that closes is
+     * still there, as wide. */
+    private fun room(): Int {
+        val open = open?.takeIf { opening } ?: return 0
+        val closed = closed()
+        if (cards().any { it.width > closed && it.left >= open.left }) return 0
+        return maxOf(wide - closed, 0)
+    }
+
     private fun look() {
         if (row == null) return
+        cards().maxOfOrNull { it.width }?.let { if (it > closed()) wide = it }
         keepInSpot()
         val now = seen()
         if (now == places) return
@@ -95,27 +117,39 @@ internal class RowSlide(private val root: View) {
         places = now
         // Android draws a new scroll one frame late, and the open card would show there out of its spot.
         (row?.parent as? View)?.invalidate()
-        if (!stepped || off()) return
+        if (stepped && !off()) begin(was, now)
+        place()
+    }
+
+    /** The slide, from where the cards were to where they are. */
+    private fun begin(was: Map<View, Place>, now: Map<View, Place>) {
         // A card that was closed and still is tells how far the row went.
-        val closed = cards().minOfOrNull { it.width } ?: return
+        val closed = closed()
         val (card, here) = now.entries.lastOrNull { (card, here) ->
             card !== open && here.width == closed && was[card]?.width == closed
         } ?: return
-        shift = was.getValue(card).x - here.x
+        val left = open?.left ?: return
+        shift = was.getValue(card).x - here.x - if (card.left > left) room() else 0
         if (shift == 0) return
         stepped = false
         slide.start()
-        place()
     }
 
     /** The system's animations are off, and one would still draw its first frame. */
     private fun off() = Build.VERSION.SDK_INT >= 26 && !ValueAnimator.areAnimatorsEnabled()
 
     private fun place() {
-        val at = shift * (slide.animatedValue as Float)
+        val along = if (slide.isRunning) shift * (slide.animatedValue as Float) else 0f
         val open = open ?: return
+        val room = room()
         for (card in cards()) {
-            if (card === open) continue
+            if (card === open) {
+                // It may have been on its way as one of the others.
+                card.translationX = 0f
+                card.clipBounds = null
+                continue
+            }
+            val at = along + if (card.left > open.left) room else 0
             card.translationX = at
             // It passes under the open card: React Native draws the cards in their order, whatever their elevation.
             val left = card.left + at.toInt()
@@ -131,6 +165,9 @@ internal class RowSlide(private val root: View) {
     companion object {
         /** `ShelfScroll` in cinema.tsx. */
         const val ROW = "shelf-row"
+
+        /** The tag of a row's Ver todos ends so (`SeeAllCard`). */
+        const val SEE_ALL = "/ver-todos"
         const val SLIDE_MS = 250L
     }
 }

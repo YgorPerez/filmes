@@ -11,7 +11,11 @@ import {
   matchPresents,
   readOverlay,
   readRun,
+  pickerStrips,
+  posterBeside,
   regionDistances,
+  ringedInSpot,
+  ROW,
   SAME,
   settledAt,
   stoppedAt,
@@ -359,13 +363,15 @@ void test('a plan looks at the picker before its first key, and at the open prof
   const rest = ['up 23', 'wait 900', 'mark trial 1 first right p2', 'down 22']
   assert.deepEqual(
     guardedPlan([...plan, ...rest].join('\n'), {
-      picker: 'aa',
-      profile: 'bb',
+      ring: { from: 0, bytes: 24, sum: 'cc' },
+      picker: { from: 48, bytes: 832, sum: 'aa' },
+      profile: { from: 0, bytes: 256, sum: 'bb' },
     })
       .split('\n')
       .map((line) => line.split(' ').slice(0, 3).join(' ')),
     [
       'wait 10',
+      'expect ring cc',
       'expect picker aa',
       'mark trial 0',
       'down 23',
@@ -379,7 +385,53 @@ void test('a plan looks at the picker before its first key, and at the open prof
   )
 })
 
+void test('the picker is told by the ring on the good screenshot, wherever it is', () => {
+  const pixels = new Uint8Array(1920 * 1080 * 4)
+  const row = 282 * 1920
+  const paint = (x: number, wide: number) => {
+    for (let at = x; at < x + wide; at++)
+      pixels.set([246, 239, 242, 255], (row + at) * 4)
+  }
+  assert.throws(() => pickerStrips(pixels), /no ring/)
+  // Part of a picture, as wide as no ring.
+  paint(50, 20)
+  paint(352, 6)
+  paint(578, 6)
+  assert.deepEqual(pickerStrips(pixels), {
+    ring: { from: (row + 352) * 4, bytes: 24 },
+    picker: { from: (row + 364) * 4, bytes: 832 },
+  })
+})
+
 void test('a run that stopped at the wrong screen says which', () => {
   assert.equal(stoppedAt('clock 1 2 3\nstopped picker\n'), 'picker')
   assert.equal(stoppedAt('key down 23 0 5\n'), undefined)
+})
+
+void test('the poster beside the open card counts in the spot only in the ring', () => {
+  const row = (paint: [x: number, w: number, gray: number][]) => {
+    const pixels = new Uint8Array(ROW.width * ROW.height)
+    for (const [x, w, gray] of paint)
+      for (let y = 0; y < ROW.height; y++)
+        pixels.fill(gray, y * ROW.width + x, y * ROW.width + x + w)
+    return pixels
+  }
+  const ring: [number, number, number][] = [
+    [5, 3, 240],
+    [174, 3, 240],
+  ]
+  // The open card in its ring, then the next poster, 160 wide, gray 90.
+  const poster = posterBeside(
+    row([
+      [11, 430, 40],
+      [456, 160, 90],
+    ]),
+  )
+  assert.equal(ringedInSpot(row([...ring, [11, 160, 90]]), poster), true)
+  assert.equal(ringedInSpot(row([[11, 160, 90]]), poster), false, 'no ring')
+  assert.equal(
+    ringedInSpot(row([...ring, [11, 160, 130]]), poster),
+    false,
+    'another title',
+  )
 })
