@@ -1767,18 +1767,20 @@ open class ViewingActivity : Activity() {
             keepFilm(now, pickTold(now.pick, PickStage.CANCELLED).notice)
             return keepPlaying(film)
         }
-        val over = if (quality) overTheFilm(source.data) else OverFilm.TAKES
-        if (over == OverFilm.HIGHER) {
-            // The next ones in the order may still take its place.
+        val over = if (quality && !same) overTheFilm(source.data) else OverFilm.TAKES
+        if (same || over != OverFilm.TAKES) {
+            if (!quality || same && asked == now.pick.playing.quality) return failPick("no_source")
             now.skipped += file
-            now.skipped += SourceDetail.list(source.data.optJSONArray("sourceDetails")).filter { (it.resolution ?: 0) > (asked ?: 0) }.mapNotNull { it.fileId }
+            if (over == OverFilm.HIGHER) now.skipped += SourceDetail.list(source.data.optJSONArray("sourceDetails"))
+                .filter { (it.resolution ?: 0) > (asked ?: 0) }.mapNotNull { it.fileId }
+            // What the server had ready may come before one that goes before the film. With none of those left, the pick
+            // ends.
+            if (raceable(source.data, null).none { overTheFilm(it) == OverFilm.TAKES }) return failPick("no_source")
             endTrial(now)
             now.file = null
-            if (remaining <= 0 && requestedAudio == null) return failPick("no_source")
             operation = "replacement"
             return resolve(id, source.next)
         }
-        if (same || over == OverFilm.STAYS) return failPick("no_source")
         val place = {
             controls.prepared?.media3?.let { FilmPlace(it.currentPosition.coerceAtLeast(0), it.isPlaying, it.playbackParameters.speed) }
         }

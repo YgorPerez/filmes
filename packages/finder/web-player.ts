@@ -4403,32 +4403,45 @@ function useSource(
           found.converted?.leave()
           engine.activate(playing.url)
         }
-        if ((found.fileId ?? found.url) === (playing.fileId ?? playing.url)) {
+        const same =
+          (found.fileId ?? found.url) === (playing.fileId ?? playing.url)
+        if (same && (!asked || asked === heightOf(playing))) {
           drop()
-          if (asked && asked !== heightOf(playing)) throw new NoSource()
           relist(playing, playing.sourceDetails ?? [], found, playing.fileId)
           // Now it plays for its quality: another copy takes over from it.
           if (asked) setSource((now) => now && { ...now, manual: undefined })
           return undefined
         }
-        const over = overFilm(
-          qualityAsked(preferredLanguage()),
-          detailOf(found) ?? { audio: found.audio },
-          { audio: playing.audio, ...detailOf(playing) },
-        )
-        if (over !== 'takes') drop()
-        if (over === 'higher' && found.fileId) {
-          // The next ones in the order may still take its place.
-          const above = (found.sourceDetails ?? []).filter(
-            (d) => (d.resolution ?? 0) > asked!,
+        const over = (file: Omit<SourceDetail, 'next'>) =>
+          overFilm(qualityAsked(preferredLanguage()), file, {
+            audio: playing.audio,
+            ...detailOf(playing),
+          })
+        const turn = same
+          ? 'stays'
+          : over(detailOf(found) ?? { audio: found.audio })
+        if (turn !== 'takes') {
+          drop()
+          const listed = found.sourceDetails ?? []
+          const passed = listed.filter(
+            (d) => turn === 'higher' && (d.resolution ?? 0) > asked!,
           )
-          recovery.failedFiles.push(
-            found.fileId,
-            ...above.flatMap(({ fileId = [] }) => fileId),
+          for (const { fileId } of [found, ...passed])
+            if (fileId) recovery.failedFiles.push(fileId)
+          // What the server had ready may come before one that goes before the
+          // film. With none of those left, the pick ends.
+          const left = listed.some(
+            (d) =>
+              d.fileId &&
+              !d.unplayable &&
+              !recovery.failedFiles.includes(d.fileId) &&
+              !blocked.current.has(d.fileId) &&
+              accepts(d) &&
+              over(d) === 'takes',
           )
+          if (!left || !found.fileId) throw new NoSource()
           continue
         }
-        if (over !== 'takes') throw new NoSource()
         try {
           await preview(found)
           return found
