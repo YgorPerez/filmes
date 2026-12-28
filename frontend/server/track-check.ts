@@ -3,7 +3,8 @@
 // on the website that asked (`self-sufficient.ts`). It uses all the keys of the
 // Casa, or the Chave do Finder (#3456). A debrid opens only what the account
 // has, so a file is added to be looked at, and what was added is deleted
-// afterwards. An entry the account had is only read.
+// afterwards. An entry the account had is only read. The app asks for one too, as
+// a title's page opens, and looks for something else (`look-ahead.ts`).
 import { addons as listed } from './addons/index'
 import {
   isCheckEntry,
@@ -15,6 +16,13 @@ import {
 } from './check-entries'
 import { resource, type Addon, type Media, type Stream } from './addons/stremio'
 import { knownTracks } from './file-tracks'
+import {
+  filesAhead,
+  keepOpened,
+  mayList,
+  mayTakeFile,
+  serves,
+} from './look-ahead'
 import { isUnstated } from './heard-audio'
 import { knownSufficient } from './known-sufficient'
 import { learnTracks } from './learn-tracks'
@@ -28,7 +36,12 @@ import {
   type ReadyFile,
 } from './debrid-client'
 import { clientsOf, type DebridAccesses } from './debrid-clients'
-import { addToCheck, inspectHeld, removeAdded } from './debrid-files'
+import {
+  addToCheck,
+  inspectHeld,
+  removeAdded,
+  unlessRefused,
+} from './debrid-files'
 import { playCandidates, type SourceOptions } from './debrid-playback'
 import { asRanked, type PlayKey } from './held-files'
 import { KeyFailed, throughPool } from './key-pool'
@@ -38,8 +51,8 @@ import { takes, type Ranking } from './sources'
 /** Files whose tracks are looked for, and the time for all of it. */
 const MAX_FILES = 5
 const CHECK_MS = 20_000
-/** Files each key looks at side by side. */
-const AT_ONCE = 2
+/** Files a check looks at side by side, over all its keys (#5015). */
+const AT_ONCE = 4
 const CLEANUP_MS = 30_000
 
 /** What one request may spend, over all the keys it goes through. */
@@ -53,6 +66,8 @@ export type CheckOptions = SourceOptions & {
   /** The keys the page needs a check for. */
   keys?: Ranking['keys']
   limits?: CheckLimits
+  /** The app asks, as a title's page opens (#5015). */
+  ahead?: boolean
   /** Told once when a check this request started looks at its first file
    * through `client`. */
   looks?: (client: DebridClient) => void
@@ -60,7 +75,28 @@ export type CheckOptions = SourceOptions & {
 
 type Judged = { source: Stream; fileId: string }
 /** A file in a check, and the keys that did not open it. */
-type Waiting = Judged & { missed: Set<DebridClient>; taken: boolean }
+type Waiting = Judged & {
+  missed: Set<DebridClient>
+  taken: boolean
+  /** It opened, and its tracks were read if they could be. */
+  opened: boolean
+  /** Tells the budget of a look that the service did not even add it. */
+  notAdded?: () => void
+}
+
+/** What a check looks for. */
+type Goal = {
+  /** The file that is known to be it before any is looked at. */
+  known: () => string | undefined
+  /** The files to look at, best first. */
+  toLook: () => readonly Judged[]
+  /** Whether the check may end, once a look at `file` did. */
+  ends: (file: Judged, files: Files) => boolean
+  /** The file to answer, with what is known by then. */
+  found: () => string | undefined
+  /** It comes before any tap, so it keeps to what the account may spend. */
+  ahead: boolean
+}
 
 /** The first of `files` known to play by itself for whoever asks. */
 function sufficientFile(files: readonly Judged[], options: SourceOptions) {
@@ -93,6 +129,8 @@ class Files {
   #busy: number
   /** The others, until something changes. */
   #waiting = 0
+  /** Files being looked at now. */
+  #looking = 0
   #changed = Promise.withResolvers<void>()
 
   constructor(
@@ -100,6 +138,7 @@ class Files {
     private readonly keys: readonly PlayKey[],
     clients: readonly DebridClient[],
     private readonly limits: CheckLimits,
+    private readonly ahead: boolean,
     /** Called once no key has anything left to look at. */
     private readonly done: () => void,
   ) {
@@ -107,6 +146,7 @@ class Files {
       ...file,
       missed: new Set(),
       taken: false,
+      opened: false,
     }))
     this.#working = new Set(clients)
     this.#busy = clients.length * AT_ONCE
@@ -151,10 +191,15 @@ class Files {
   }
 
   #take(client: DebridClient) {
-    if (this.limits.files <= 0) return undefined
+    if (this.limits.files <= 0 || this.#looking >= AT_ONCE) return undefined
     const file = this.#files.find((one) => this.#isFor(client, one))
     if (!file) return undefined
+    if (this.ahead) {
+      file.notAdded = mayTakeFile(client)
+      if (!file.notAdded) return undefined
+    }
     this.limits.files--
+    this.#looking++
     file.taken = true
     return file
   }
@@ -189,7 +234,24 @@ class Files {
     file.missed.add(client)
     file.taken = false
     this.limits.files++
+    this.#looking--
     this.#wake()
+  }
+
+  /** The file opened: another one may be looked at in its place. */
+  checked(file: Waiting) {
+    file.opened = true
+    this.#looking--
+    this.#wake()
+  }
+
+  /** Whether one that `serves` is there, and no better one is still being
+   * looked at: a play would begin with that one. */
+  leads(serves: (file: Judged) => boolean) {
+    const first = this.#files.find(
+      (file) => (file.taken && !file.opened) || serves(file),
+    )
+    return first !== undefined && serves(first)
   }
 
   /** The key takes part no more. */
@@ -208,8 +270,9 @@ class Files {
 type Shared = {
   files: Files
   options: CheckOptions
+  goal: Goal
   signal: AbortSignal
-  /** A file that plays by itself was found. */
+  /** What the check looks for was found. */
   found: () => void
   failed: (failure: KeyFailed) => void
 }
@@ -251,6 +314,7 @@ class KeyCheck {
     if (this.shared.files.empty) return true
     await this.#turn()
     if (this.#signal.aborted) return true
+    if (this.shared.goal.ahead && !mayList(client)) return false
     this.#before = await client.contents(this.#signal, this.shared.files.kinds)
     // A store that failed was logged by `leftEntries`.
     if (!this.#before)
@@ -275,24 +339,26 @@ class KeyCheck {
   }
 
   async #look() {
-    const { files, options, found } = this.shared
+    const { files, options, goal, found } = this.shared
     for (;;) {
       const file = await files.next(this.client, this.#signal)
       if (!file || !this.#before) break
       if (!this.#looked) options.looks?.(this.client)
       this.#looked = true
-      if (!(await this.#checked(file, this.#before)))
-        files.giveBack(this.client, file)
-      else if (sufficientFile([file], options)) found()
+      if (await this.#checked(file, this.#before)) files.checked(file)
+      else files.giveBack(this.client, file)
+      if (goal.ends(file, files)) found()
     }
     files.stopped()
   }
 
   /** Whether the file opened, and so counts as checked. One that is refused or
    * not ready does not; a failure of the account ends its part. */
-  async #checked(file: Judged, before: AccountContents) {
+  async #checked(file: Waiting, before: AccountContents) {
     try {
-      const opened = await this.#open(file.source, before)
+      const opened = await unlessRefused(this.client, file.source, () =>
+        this.#open(file, before),
+      )
       if (!opened?.url || !definiteFile(file.source, opened)) return false
       const { url, download } = opened
       await learnTracks(
@@ -300,6 +366,7 @@ class KeyCheck {
         this.client,
         this.#signal,
       )
+      keepOpened(this.client, file.fileId)
       return true
     } catch (error) {
       if (!['no_source', 'preparing'].includes(reason(error))) this.#fail(error)
@@ -307,18 +374,19 @@ class KeyCheck {
     }
   }
 
-  async #open(source: Stream, before: AccountContents) {
+  async #open(file: Waiting, before: AccountContents) {
+    const { source } = file
     const had = before.entries.get(source.hash.toLowerCase())
-    const file = had
+    const ready = had
       ? await inspectHeld(this.client, source, had, this.#signal)
-      : await this.#added(source, before)
-    if (!file) return undefined
+      : await this.#added(file, before)
+    if (!ready) return undefined
     await this.#turn()
     this.#signal.throwIfAborted()
     // Not cancelled once sent, as in `addToCheck`.
     const sending = AbortSignal.timeout(10_000)
     const sent = moment()
-    const opened = await this.client.open(file, sending)
+    const opened = await this.client.open(ready, sending)
     const { download } = opened
     if (download)
       this.#record({ kind: 'downloads', id: download }, before, sent)
@@ -327,11 +395,25 @@ class KeyCheck {
 
   /** The file in an entry added for this. */
   async #added(
-    source: Stream,
+    { source, notAdded }: Waiting,
     before: AccountContents,
   ): Promise<ReadyFile | undefined> {
+    // The list may be older than an entry of the Casa's for the same torrent,
+    // which the service could answer the add with. The others say so (`existed`).
+    if (
+      !this.client.checksCache &&
+      (await this.client.find(source.hash, this.#signal)) !== undefined
+    )
+      return undefined
     const sent = moment()
-    const { id, existed } = await addToCheck(this.client, source, this.#signal)
+    const { id, existed } = await addToCheck(
+      this.client,
+      source,
+      this.#signal,
+    ).catch((error: unknown) => {
+      notAdded?.()
+      throw error
+    })
     const entry: Entry = { kind: 'torrents', id }
     if (existed || !this.#record(entry, before, sent)) return undefined
     // One that is not new was there, whatever the list said. What a service
@@ -346,7 +428,8 @@ class KeyCheck {
     }
     return this.client.ready(id, source, this.#signal, {
       mayPrepare: () => isCheckEntry(entry),
-      atOnce: this.client.cachedOnly,
+      // What a play would wait for is no file to begin with.
+      atOnce: this.client.cachedOnly ?? this.shared.goal.ahead,
     })
   }
 
@@ -388,17 +471,18 @@ class Check {
 
   constructor(
     clients: readonly DebridClient[],
-    files: readonly Judged[],
     keys: readonly PlayKey[],
-    options: CheckOptions,
-    limits: CheckLimits,
+    options: CheckOptions & { limits: CheckLimits },
+    goal: Goal,
   ) {
+    const { limits } = options
     const stop = () => this.#stop.abort()
     this.#signal = AbortSignal.any([limits.time, this.#stop.signal])
     this.over = aborted(this.#signal)
     const shared: Shared = {
-      files: new Files(files, keys, clients, limits, stop),
+      files: new Files(goal.toLook(), keys, clients, limits, goal.ahead, stop),
       options,
+      goal,
       signal: this.#signal,
       found: stop,
       failed: (failure) => this.failed.push(failure),
@@ -456,6 +540,43 @@ function unknownFiles(files: Judged[], { capabilities = {} }: SourceOptions) {
   ]
 }
 
+type Candidates = Awaited<ReturnType<typeof playCandidates>>
+
+/** The website looks for a file that plays by itself in the browser. */
+function aloneGoal({ compatible }: Candidates, options: SourceOptions): Goal {
+  const files = compatible
+    .filter(mayBeDefinite)
+    .map((source) => ({ source, fileId: playbackFile(source) }))
+  const found = () => sufficientFile(files, options)
+  return {
+    known: found,
+    toLook: () => unknownFiles(files, options),
+    ends: (file) => sufficientFile([file], options) !== undefined,
+    found,
+    ahead: false,
+  }
+}
+
+/** The app, for one that the next play may begin with (#5015). */
+function aheadGoal(
+  candidates: Candidates,
+  options: SourceOptions,
+  clients: readonly DebridClient[],
+): Goal {
+  const files = filesAhead(candidates, options)
+  const good = ({ fileId }: Judged) => serves(fileId, clients, options)
+  return {
+    known: () => files.slice(0, 1).find(good)?.fileId,
+    toLook: () => {
+      const known = files.findIndex(good)
+      return known < 0 ? files : files.slice(0, known)
+    },
+    ends: (_, looked) => looked.leads(good),
+    found: () => files.find(good)?.fileId,
+    ahead: true,
+  }
+}
+
 /** Which keys failed in the check, as this request knows them: whoever joined
  * it has clients of its own. Each rests. Throws the last when none is left to
  * find a file. */
@@ -487,30 +608,25 @@ async function checkThrough(
   from: readonly Addon[],
   leave: (failure: KeyFailed) => void,
 ): Promise<Response | Found> {
-  const { signal, limits } = options
-  const { compatible, keys } = await playCandidates(
-    media,
-    usable,
-    options,
-    from,
-  )
-  const files = compatible
-    .filter(mayBeDefinite)
-    .map((source) => ({ source, fileId: playbackFile(source) }))
+  const { signal, ahead } = options
+  const candidates = await playCandidates(media, usable, options, from)
   const denied = await Promise.all(usable.map((client) => authorize(client)))
   const clients = usable.filter((_, i) => !denied[i])
   if (!clients.length) return denied[0]!
-  const known = sufficientFile(files, options)
+  const goal = ahead
+    ? aheadGoal(candidates, options, clients)
+    : aloneGoal(candidates, options)
+  const known = goal.known()
   if (known) return { fileId: known }
   const accounts = clients.map(({ service, account }) => service + account)
   const check = await currentCheck(
-    `${accounts.sort().join(' ')} ${resource(media)}`,
+    // The two look for different files: neither may end the other's.
+    `${accounts.sort().join(' ')} ${resource(media)}${ahead ? ' ahead' : ''}`,
     signal,
-    () =>
-      new Check(clients, unknownFiles(files, options), keys, options, limits),
+    () => new Check(clients, candidates.keys, options, goal),
   )
   await check?.join(signal)
-  const fileId = sufficientFile(files, options)
+  const fileId = goal.found()
   const refused = await authorize()
   if (refused) return refused
   if (check) withoutFailed(check, clients, leave, fileId !== undefined)
@@ -518,7 +634,8 @@ async function checkThrough(
 }
 
 /** The file of `media` that plays by itself on the website that asks, by its
- * playback file id, or none. When none is known, files are looked at first
+ * playback file id, or none; with `ahead`, the one the app's next play may begin
+ * with. When none is known, files are looked at first
  * through all of `accesses`, at most `MAX_FILES` and for `CHECK_MS`, and what
  * they show is kept for every Casa. A second request for the title waits for
  * the check already running, and gets its own answer from what that one
@@ -533,8 +650,10 @@ export async function checkTracks(
   Response | (Found & { error?: string; failure?: DebridFailureKind })
 > {
   // With the Extensão, only the keys whose links it does not read.
-  const clients = clientsOf(accesses).filter((client) =>
-    wantsSelfSufficient({ ...asked, keys: [asRanked(client)] }),
+  const clients = clientsOf(accesses).filter(
+    (client) =>
+      asked.ahead ||
+      wantsSelfSufficient({ ...asked, keys: [asRanked(client)] }),
   )
   if (!clients.length) return {}
   const options = { ...asked, keys: clients.map(asRanked) }
