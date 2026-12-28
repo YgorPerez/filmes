@@ -32,13 +32,17 @@ async function submitPreference(saves: Saves, fields: FormData) {
   return /[?&]feito=/u.test(result.to ?? '')
 }
 
-/** Reads the page again after a save, behind it. A page she left meanwhile
- * was put away with what it showed before: she would find that as she comes
- * back, so it goes. A failure of it is the page's: unhandled, it leaves its
- * Relatório de falha. */
+/** Leaving during the refresh can cache the old form. Evict just that
+ * page without cancelling preloads for the next one. */
 async function readAgain(router: ReturnType<typeof useRouter>) {
-  await router.invalidate({ sync: true })
-  router.clearCache()
+  const { pathname } = router.state.location
+  try {
+    await router.invalidate({ sync: true })
+  } catch (error) {
+    reportFailure({ operation: 'page', error })
+  } finally {
+    router.clearCache({ filter: (match) => match.pathname === pathname })
+  }
 }
 
 /** Saves `fields`; false when it was not saved. What the site shows of her is
