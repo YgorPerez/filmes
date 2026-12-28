@@ -43,12 +43,15 @@ if (phase === 'signin') {
   const kept = JSON.parse(readFileSync(state, 'utf8')), { t } = kept
   if (phase === 'stranger') ok('the sign-in of the old server is refused', (await call('perfis', t, undefined, 'GET')).s === 401)
   if (phase === 'a4') {
-    const first = await ask(t); ok('waits for the Portuguese one', first.s === 202, say(first))
+    // One play, as the app: the server counts the times of each play apart.
+    const play = crypto.randomUUID()
+    const first = await ask(t, { play }); ok('waits for the Portuguese one', first.s === 202, say(first))
     await caso('parado'); const began = Date.now(); let r
-    const look = { pressed: first.advance.fileId }
+    const look = { play, pressed: first.advance.fileId }
     do { await pause(10_000); r = await ask(t, look) } while (r.s === 202 && r.advance?.remaining === 0 && Date.now() - began < 280_000)
-    if (!r.url && r.advance?.fileId) r = await ask(t, { failedFiles: [r.advance.fileId], from: r.advance.next })
-    ok('English plays by itself', height(r) === 480, `${say(r)} after ${Math.round((Date.now() - began) / 1000)} s`)
+    if (!r.url && r.advance?.fileId) r = await ask(t, { play, failedFiles: [r.advance.fileId], from: r.advance.next })
+    const after = (Date.now() - began) / 1000
+    ok('English plays by itself, after some 3 minutes', height(r) === 480 && after > 170 && after < 230, `${say(r)} after ${Math.round((Date.now() - began) / 1000)} s`)
     const read = await call('posicao', t, { ...who, film })
     ok('leaves at 0:10', (await call('posicao', t, { ...who, film, position: 10_000, duration: 60_000, revisions: read.revisions, resolution: 480 })).s === 200)
     writeFileSync(state, JSON.stringify({ t, file: r.fileId }))

@@ -68,7 +68,7 @@ jobs:
             '$a = ' + start('old'), wait(5182), ports('1518'), '$b = ' + start('other'), wait(15182), clear, ports('2518'), '$d = ' + start('third'), wait(25182), clear,
             '"##### the three older ones, each with a device and a place"',
             ask('signin', first, 'first'), ask('signin', second, 'second'), ask('signin', before, 'before'),
-            ask('keep', first, 'first', '$a.Id'), ask('keep', second, 'second', '$b.Id'), ask('keep', before, 'before', '$d.Id'),
+            '# Each server reads the releases of the day once, 5 minutes after its start (daily-releases.ts).', 'while (((Get-Date) - $d.StartTime).TotalSeconds -lt 340) { Start-Sleep 5 }', ask('keep', first, 'first', '$a.Id'), ask('keep', second, 'second', '$b.Id'), ask('keep', before, 'before', '$d.Id'),
             '"##### 1, the new one starts"', b[0], b[1], *both,
             is_('the TEMP of this window is back', '$env:TEMP -ne "$novo\\dados" -and $env:TMP -ne "$novo\\dados"'),
             is_('its data is in its own folder', '@(Get-ChildItem "$novo\\dados" -Directory -Filter "e2e-run-$($servidor.Id)-*").Count -eq 1'),
