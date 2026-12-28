@@ -2599,6 +2599,8 @@ open class ViewingActivity : Activity() {
         replacing = false
         if (pausedToSwap) controls.player?.start()
         pausedToSwap = false
+        // What it waited for ended with the request above.
+        cancelPick()
     }
 
     /** Nothing plays yet: what is looked for or opened ends now, or the next title would wait for its answer. */

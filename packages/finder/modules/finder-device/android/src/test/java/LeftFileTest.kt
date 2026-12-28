@@ -50,6 +50,11 @@ class LeftFileTest {
         assertEquals(LeftFile.DATA_STOPPED, LeftFile.by(error, came = true))
     }
 
+    @Test fun aFileThatWasOnlySlowWasNotRefused() {
+        assertEquals(LeftFile.LATE, LeftFile.by(AlternativeFailure("file_stalled"), came = false))
+        assertEquals(LeftFile.REFUSED, LeftFile.by(AlternativeFailure("file_restricted"), came = false))
+    }
+
     @Test fun theSameFileReadAnotherWayKeepsItsTime() {
         start.begin("debrid", 0)
         now += 4_000
