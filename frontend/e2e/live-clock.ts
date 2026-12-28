@@ -6,7 +6,7 @@ Date.now = () =>
   now() +
   (existsSync(process.env.DATA_REPO_PATH + '/../advance-clock') ? 1800001 : 0)
 
-// Only fixture catalogue ids map to the same synthetic clip in two resolutions.
+// Only fixture catalogue ids map to synthetic clips, in two resolutions.
 process.env.FILMES_PLAYBACK_SOURCES = JSON.stringify(
   readFileSync('../tests/fixture/catalogo/filmes.csv', 'utf8')
     .match(/^tt\d+/gm)
@@ -23,19 +23,24 @@ process.env.FILMES_PLAYBACK_SOURCES = JSON.stringify(
     )
     .flatMap((target) =>
       // Keep one title with a single source for browser fallback to VLC.
-      (target.film === 'tt9000301' ? [48] : [48, 96]).map((resolution) => ({
-        // Advertise 4K and HD for the quality switch, using the same tiny clips.
-        resolution:
-          target.film === 'tt9000106'
-            ? resolution === 48
-              ? 2160
-              : 720
-            : resolution,
+      (target.film === 'tt9000301'
+        ? [[48, '/fixture.webm']]
+        : target.film === 'tt9000106'
+          ? // 4K and HD for the quality switch, in clips that decode to them: a
+            // pick only plays a file whose picture has its quality (#4631).
+            [
+              [2160, '/fixture-wide-2160.webm'],
+              [720, '/fixture-wide-720.webm'],
+            ]
+          : [
+              [48, '/fixture.webm'],
+              [96, '/fixture-96.webm'],
+            ]
+      ).map(([resolution, clip]) => ({
+        resolution,
         household: 'casa-do-bruno',
         ...target,
-        url:
-          process.env.GOOGLE_STUB_ORIGIN +
-          (resolution === 48 ? '/fixture.webm' : '/fixture-96.webm'),
+        url: process.env.GOOGLE_STUB_ORIGIN! + clip,
       })),
     ),
 )
