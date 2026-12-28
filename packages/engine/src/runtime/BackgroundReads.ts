@@ -185,9 +185,17 @@ export const oneAtOnce = <A, E, R>(
       : yield* read.value
   })
 
-/** `effect` as a read whose value is how it ended. */
+/** `effect` as a read whose value is how it ended. Who takes it may have
+ * nowhere to say it broke, so the log says so here, by its kind alone: the text
+ * may be of whose read it is. */
 export const withEnd = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-  Effect.map(Effect.exit(effect), (value) => ({
-    value,
-    complete: Exit.isSuccess(value),
-  }))
+  effect.pipe(
+    Effect.tapDefect((defect) =>
+      Effect.logError(
+        'Background read broke',
+        defect instanceof Error ? defect.name : typeof defect,
+      ),
+    ),
+    Effect.exit,
+    Effect.map((value) => ({ value, complete: Exit.isSuccess(value) })),
+  )
