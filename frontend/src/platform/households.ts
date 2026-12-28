@@ -4242,7 +4242,11 @@ async function sourceAnswer(
         recovery,
       )
     const accepted = acceptedAudio(body)
-    return accepted ? throughAccepted(body, accepted, play) : play(body)
+    if (!accepted) return play(body)
+    const debrids = openDebridsOf(access.output)
+    return throughAccepted(body, accepted, play, async () =>
+      debrids ? withoutConverter(body, debrids) : false,
+    )
   }
   const options = playbackSources(request, request.quality)
   if (!options) return response({ error: 'unavailable' }, 503)

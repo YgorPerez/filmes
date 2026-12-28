@@ -109,6 +109,7 @@ async function casa(fixture: Fixture) {
         download?: string
         debridRef?: string
         converterDown?: boolean
+        asks?: { message: string }
         sourceDetails?: { resolution: number; next: number; fileId: string }[]
       }),
     }
@@ -365,6 +366,22 @@ test.each([
 ])('%s does not put it last', async (_, answer) => {
   const { starts } = await failedFile(useFixture(), answer)
   expect(await starts()).toBe(UHD)
+})
+
+test('with "Só estes" the question about another language says that the converter is down (#5131)', async () => {
+  const { rd, play } = await casa(useFixture())
+  const korean = { acceptedAudio: ['ko'], askOnly: true }
+  const message = async (body: object) => (await play(body)).asks?.message
+  const stopped = { ...korean, failedFiles: ['x', 'y'] }
+  const outage = 'O conversor do Real-Debrid está fora do ar'
+  expect(await message(stopped)).toMatch(/^Tentamos 2 fontes/)
+  expect(await message(stopped)).not.toContain(outage)
+  rd.converter = down
+  later(6 * MINUTE)
+  expect(await message(stopped)).toContain(outage)
+  // With nothing tried, or beside the Motor, it is not what is missing.
+  expect(await message(korean)).not.toContain(outage)
+  expect(await message({ ...stopped, motor: true })).not.toContain(outage)
 })
 
 test('an outage marks no file, and the file is not even asked for', async () => {
