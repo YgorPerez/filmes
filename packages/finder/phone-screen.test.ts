@@ -20,7 +20,7 @@ const dump = (...nodes: string[]) =>
 
 void test('a target is found by its words, its id or its size, and aimed at its middle', () => {
   const screen = dump(
-    node('[0,2210][216,2360]', { said: 'Início' }),
+    node('[0,2178][216,2321]', { said: 'Início' }),
     node('[40,900][240,960]', {
       words: 'Elenco &amp; equipe',
       clickable: false,
@@ -31,7 +31,7 @@ void test('a target is found by its words, its id or its size, and aimed at its 
   )
   assert.deepEqual(findOnScreen(screen, { words: 'Início' }), {
     x: 108,
-    y: 2285,
+    y: 2250,
   })
   assert.deepEqual(findOnScreen(screen, { words: 'Elenco & equipe' }), {
     x: 140,
@@ -57,7 +57,7 @@ void test('a target cut by the tab bar or the edge is aimed at where it shows, a
   })
   assert.deepEqual(findOnScreen(screen, { id: 'poster/1' }), {
     x: 194,
-    y: 2155,
+    y: 2131,
   })
   assert.equal(findOnScreen(screen, { id: 'poster/2' }), undefined)
   assert.equal(findOnScreen(screen, { words: 'Sair' }), undefined)
@@ -250,7 +250,7 @@ void test('where the picture goes on moving, the first change after the input an
 void test('a region of the phone is found in the recorded square, upright or on its side', () => {
   // The square is 1200 of 2400: a quarter of the phone's pixels, with bands of
   // 165 at the sides of an upright phone and over and under one on its side.
-  assert.deepEqual(regionBoxes('tabs'), [{ x: 165, y: 553, w: 270, h: 37 }])
+  assert.deepEqual(regionBoxes('tabs'), [{ x: 165, y: 540, w: 270, h: 43 }])
   const [bar] = regionBoxes('player-bar')
   assert.ok(bar!.y >= 165 && bar!.y + bar!.h <= 435 && bar!.w > 435)
 })
@@ -259,7 +259,7 @@ void test('a tab lit in the bar changes the tabs and not the page', () => {
   const before = new Uint8Array(SQUARE * SQUARE)
   const after = new Uint8Array(before)
   // The 88 x 8 px line over the tab in use.
-  for (let y = 553; y < 555; y++)
+  for (let y = 541; y < 543; y++)
     after.fill(200, y * SQUARE + 235, y * SQUARE + 257)
   assert.ok(squareDistance(before, after, 'tabs') > 3)
   assert.equal(squareDistance(before, after, 'page'), 0)

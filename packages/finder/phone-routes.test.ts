@@ -55,3 +55,17 @@ void test('no route aims at what would vote, leave a profile or sign out', () =>
   ])
     assert.ok(!aims.some((each) => each.includes(`"words":"${words}`)), words)
 })
+
+void test('no tap on Início lands on Continuar assistindo, whose cards play at once', () => {
+  const taps = PHONE_ROUTES.shelves!.steps(APP).flatMap((step) =>
+    'do' in step
+      ? step.do.flatMap((act) => ('tap' in act ? [act.tap] : []))
+      : [],
+  )
+  assert.ok(taps.length > 0)
+  for (const target of taps)
+    assert.ok(
+      'id' in target && target.id === 'poster/1/',
+      JSON.stringify(target),
+    )
+})

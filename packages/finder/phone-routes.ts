@@ -107,16 +107,20 @@ export const PHONE_ROUTES: Record<string, Route> = {
       ...times(5, (): PhoneStep[] => [
         {
           kind: 'row-drag',
-          do: [{ drag: { id: 'poster/' }, by: [-400, 0], ms: 250, rest: true }],
+          do: [
+            { drag: { id: 'poster/1/' }, by: [-400, 0], ms: 250, rest: true },
+          ],
           ...motion,
         },
         {
           kind: 'row-drag',
-          do: [{ drag: { id: 'poster/' }, by: [400, 0], ms: 250, rest: true }],
+          do: [
+            { drag: { id: 'poster/1/' }, by: [400, 0], ms: 250, rest: true },
+          ],
           ...motion,
         },
       ]),
-      ...times(5, () => openCard('open-title', { id: 'poster/' })),
+      ...times(5, () => openCard('open-title', { id: 'poster/1/' })),
       ...times(4, (at) => [
         fling('page-fling', -900),
         fling(at % 2 ? 'page-fling' : 'page-reversal', 900),

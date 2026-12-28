@@ -292,11 +292,11 @@ export function regionDistance(a: Uint8Array, b: Uint8Array, region: Region) {
 
 /** The tabs' centres on the 1080 x 2400 screen, in the order of the bar. */
 const TABS = {
-  today: { x: 108, y: 2290 },
-  explore: { x: 324, y: 2290 },
-  sessions: { x: 540, y: 2290 },
-  friends: { x: 756, y: 2290 },
-  you: { x: 972, y: 2290 },
+  today: { x: 108, y: 2250 },
+  explore: { x: 324, y: 2250 },
+  sessions: { x: 540, y: 2250 },
+  friends: { x: 756, y: 2250 },
+  you: { x: 972, y: 2250 },
 } as const
 type Tab = keyof typeof TABS
 
@@ -432,7 +432,7 @@ export function phonePlan(
  * shows it was chosen, the heading of a page, and the whole app below the
  * status bar, whose clock changes on its own. */
 export const REGIONS = {
-  tabs: { x: 0, y: 1105, w: 540, h: 75 },
+  tabs: { x: 0, y: 1080, w: 540, h: 85 },
   /** Signed out: the page's heading, which names the page, above anything
    * that arrives later from the network (Sobre o Finder's update check). */
   header: { x: 0, y: 40, w: 540, h: 260 },

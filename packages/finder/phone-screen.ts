@@ -26,7 +26,7 @@ export type Find = { nth?: number; under?: number } & (
 
 /** The phone's 1080 x 2400, and where its tab bar starts. */
 const WIDTH = 1080
-const TABS_TOP = 2210
+export const TABS_TOP = 2161
 
 const plain = (text: string) =>
   text
@@ -112,9 +112,9 @@ const BAND = 165
 /** Each region, in the phone's pixels: upright, below the status bar, whose
  * clock changes on its own, or for the player on its side. */
 const REGIONS = {
-  app: { x: 0, y: 80, w: 1080, h: 2280 },
-  page: { x: 0, y: 80, w: 1080, h: 2130 },
-  tabs: { x: 0, y: 2212, w: 1080, h: 148 },
+  app: { x: 0, y: 80, w: 1080, h: 2250 },
+  page: { x: 0, y: 80, w: 1080, h: 2080 },
+  tabs: { x: 0, y: 2160, w: 1080, h: 170 },
   /** The top of a page: its way back, its name or its search field. */
   top: { x: 0, y: 80, w: 1080, h: 260 },
   /** What the keyboard leaves in sight under the search field. */

@@ -69,6 +69,7 @@ import {
   phoneScreenPlan,
   SQUARE,
   squareDistance,
+  TABS_TOP,
   type Act,
   type PhoneLook,
   type Point,
@@ -339,13 +340,22 @@ const pause = (ms: number) => new Promise((done) => setTimeout(done, ms))
 async function rehearse(flow: string, folder: string) {
   mkdirSync(folder, { recursive: true })
   const points: Point[] = []
+  const tabs = new Map<string, Point>()
   const place = async (target: Extract<Act, { tap: unknown }>['tap']) => {
     if (isPoint(target)) return target
+    // The tabs stay where they are.
+    const name = JSON.stringify(target)
+    const kept = tabs.get(name)
+    if (kept) {
+      points.push(kept)
+      return kept
+    }
     for (let attempt = 0; ; attempt++) {
       adb('shell', `uiautomator dump ${DEVICE}/phone.xml >/dev/null`)
       const dump = adb('exec-out', `cat ${DEVICE}/phone.xml`)
       const point = findOnScreen(dump, target)
       if (point) {
+        if ('words' in target && point.y > TABS_TOP) tabs.set(name, point)
         points.push(point)
         return point
       }
