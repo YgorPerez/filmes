@@ -761,7 +761,9 @@ test.describe('the time of a command', () => {
           () =>
             Object.entries(localStorage)
               .filter(([key]) => key.startsWith('filmes-votos:'))
-              .flatMap(([, votes]) => Object.values(JSON.parse(votes)))
+              .flatMap(([, votes]) =>
+                Object.values(JSON.parse(votes) as Record<string, unknown>),
+              )
               .filter((vote) => vote !== 'no').length,
         )
       const drafted = await kept()
