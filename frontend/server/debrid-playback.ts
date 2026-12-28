@@ -727,9 +727,10 @@ async function readied(
   selected: Candidate,
   client: DebridClient,
   got: Awaited<ReturnType<typeof openReady>>,
-  { languages, options }: Opening,
+  opening: Opening,
   work: AbortSignal,
 ): Promise<OpenedThrough> {
+  const { languages, options } = opening
   unfollow(client, selected.hash)
   const opened = { ...got, selected, client }
   await languages.check(selected, opened, work)
@@ -2185,7 +2186,8 @@ function goesBefore(
         : 'independent' in it
           ? it.independent
           : it.selected
-    return !languages.mayReplace(slow, file)
+    // Nobody knows that a file which names no language is in hers.
+    return !isUnstated(slow) && !languages.mayReplace(slow, file)
   }
   const { fileId, remaining } = it.advance
   const left = compatible.filter(
