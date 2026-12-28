@@ -343,6 +343,7 @@ test('a converter that gives no film leaves the same track to the Finder, and sh
   ])
   const first = (part: string) => asked.findIndex((url) => url.includes(part))
   expect(first('ger1')).toBeLessThan(first(own))
+  expect(asked.filter((url) => url.includes('ger1'))).toHaveLength(1)
   file!.dispose()
 })
 
@@ -623,7 +624,9 @@ test('a switch with partial bytes shares its expired request with startup but no
 
 test('fresh readers share only an exhausted conversion with the same route, file, quality and second', async () => {
   mediaSource()
-  const ask = vi.fn<() => Promise<Response>>(async () => new Response(null))
+  const ask = vi.fn<(url: string) => Promise<Response>>(
+    async () => new Response(null),
+  )
   vi.stubGlobal('fetch', ask)
   const attempt = conversionAttempt()
   const source = converter()
@@ -653,6 +656,11 @@ test('fresh readers share only an exhausted conversion with the same route, file
     return ask.mock.calls.length - before
   }
   expect(await requests('A', 'film', 'full', 10)).toBe(3)
+  expect(ask.mock.calls.map(([url]) => new URL(url).search)).toEqual([
+    '?t=10',
+    '?t=10',
+    '?t=7',
+  ])
   expect(await requests('A', 'film', 'full', 10.9)).toBe(0)
   expect(await requests('A', 'film', 'full', 11)).toBe(3)
   expect(await requests('A', 'film', '1080p_8mbps', 10)).toBe(3)
@@ -690,4 +698,35 @@ test('a deliberate recovery probe with a complete fragment reopens the failed pi
   expect(lost).toHaveBeenCalledOnce()
   playback.stop()
   file.dispose()
+})
+
+test('an earlier piece with only a header keeps the original deadline and a stop cancels it', async () => {
+  mediaSource()
+  const reads: AbortSignal[] = []
+  vi.stubGlobal('fetch', async (url: string, { signal }: RequestInit) => {
+    if (url.endsWith('?t=10')) return new Response(null)
+    reads.push(signal!)
+    return new Response(
+      new ReadableStream({
+        start(controller) {
+          controller.enqueue(mp4Box('ftyp'))
+          signal!.addEventListener('abort', () =>
+            controller.error(new TypeError('closed')),
+          )
+        },
+      }),
+    )
+  })
+  const lost = vi.fn<Lost>()
+  for (const cancel of [true, false]) {
+    const file = (await openTracks(LINK, { converted: converter() }))!
+    const play = await file.start(document.createElement('video'), 2, 10, lost)
+    await vi.advanceTimersByTimeAsync(2100)
+    expect(reads.at(-1)?.aborted).toBe(false)
+    if (cancel) play.stop()
+    await vi.advanceTimersByTimeAsync(12900)
+    expect(reads.at(-1)?.aborted).toBe(true)
+    expect(lost).toHaveBeenCalledTimes(cancel ? 0 : 1)
+    file.dispose()
+  }
 })

@@ -315,7 +315,14 @@ class Pieces {
       this.asked = at
       await this.ahead.room(at, signal)
       if (signal.aborted) return
-      const piece = this.failures.piece(this.file, this.audio, at)
+      const piece = this.failures.request(
+        this.file,
+        this.audio,
+        at,
+        time,
+        empty === EMPTY_PIECES - 1,
+        this.answer,
+      )
       if (piece.previous) {
         const reason =
           piece.previous.answer === 'decode'
@@ -326,7 +333,7 @@ class Pieces {
         throw new EmbeddedSwitchError(reason, piece.previous)
       }
       const reached = await this.piece(
-        at,
+        piece.start,
         this.works ? SILENCE_MS : until - Date.now(),
         signal,
       )
@@ -339,14 +346,19 @@ class Pieces {
         empty = 0
         if (reached < this.file.duration - 1) continue
       }
-      if (ended && (empty > 0 || reached >= this.file.duration - 1))
+      if (
+        at > time &&
+        ended &&
+        (empty > 0 || reached >= this.file.duration - 1)
+      )
         return this.end(signal)
       empty++
       if (
+        this.answer.answer === 'refused' ||
         empty >= EMPTY_PIECES ||
         (!this.works && Date.now() + RETRY_MS >= until)
       ) {
-        piece.fail(this.answer)
+        piece.fail(this.answer, reached)
         if (!this.works && this.answer.answer === 'refused')
           converterFailed(this.file)
         throw new EmbeddedSwitchError(
@@ -365,7 +377,8 @@ class Pieces {
     const fragments = new Fragments()
     const silence = new AbortController()
     let timer = 0
-    const heard = (wait = this.works ? SILENCE_MS : FIRST_SILENCE_MS) => {
+    const deadline = Date.now() + patience
+    const heard = (wait: number) => {
       window.clearTimeout(timer)
       timer = window.setTimeout(() => silence.abort(), wait)
     }
@@ -394,7 +407,7 @@ class Pieces {
           await this.append(fragment, first ? at : undefined, signal)
           first = false
         }
-        heard()
+        heard(this.reached(at) > this.from ? SILENCE_MS : deadline - Date.now())
       }
     } catch (error) {
       // The network's failures are TypeErrors; the buffer's are not.

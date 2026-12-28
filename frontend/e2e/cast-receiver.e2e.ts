@@ -4,6 +4,7 @@
 // take them; nothing reaches Google. What the grant must not open is in
 // `platform/cast.test.ts`.
 import type { Browser, Page } from '@playwright/test'
+import { GOOGLE_PORT } from './servers'
 import { filmPage, openOptions, startFilm } from './playback-steps'
 import { keepPositionsInPage } from './playback-support'
 import {
@@ -612,6 +613,71 @@ test('a quality pick on the Chromecast plays a widescreen file, and gives back t
         .getByRole('dialog', { name: 'Voz' })
         .getByRole('button', { name: 'Inglês' }),
     ).toHaveAttribute('aria-pressed', 'true')
+    expect(refused).toEqual([])
+  } finally {
+    await room.close()
+  }
+})
+
+test('a Chromecast resumes from an earlier converter piece at the point sent by its remote (#4785)', async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  await loginAsBruno(page)
+  const { room, tv, refused } = await besideChromecast(browser, page, baseURL!)
+  try {
+    await offerSubtitles(tv)
+    await tv.route('**/api/tv/resolver', async (route) => {
+      const { from } = route.request().postDataJSON() as { from: number }
+      if (from > 0)
+        return route.fulfill({ status: 404, json: { error: 'no_source' } })
+      const file = (await (await route.fetch()).json()) as object
+      return route.fulfill({
+        json: {
+          ...file,
+          download: 'E2EDOWNLOAD1',
+          remux: true,
+          originalAudio: ['en'],
+          audio: ['en'],
+          selfSufficient: false,
+          sourceDetails: undefined,
+        },
+      })
+    })
+    await tv.route('**/api/tv/conversao', (route) =>
+      route.fulfill({
+        json: {
+          url: `http://localhost:${GOOGLE_PORT}/converted/{audio}/{subtitles}/{audioCodec}/{quality}.{format}`,
+          duration: 40,
+          video: 'h264',
+          audio: [{ language: 'eng', track: 'eng1' }],
+        },
+      }),
+    )
+    const requested: string[] = []
+    await tv.route('**/converted/**', (route) => {
+      const { pathname, search } = new URL(route.request().url())
+      requested.push(pathname + search)
+      if (search !== '?t=20') return route.continue()
+      return route.fulfill({
+        body: '',
+        headers: { 'access-control-allow-origin': '*' },
+      })
+    })
+    await page.goto('/transmitir?titulo=tt9000101&ponto=20')
+    await page.getByRole('button', { name: 'Transmitir' }).click()
+    const video = tv.locator('video')
+    const now = () => video.evaluate((v: HTMLVideoElement) => v.currentTime)
+    await expect
+      .poll(() => requested.length, { timeout: 15_000 })
+      .toBeGreaterThan(3)
+    expect(requested[3]).toBe('/converted/eng1/none/aac/full.mp4?t=17')
+    await expect(video).toHaveAttribute('src', /^blob:/)
+    await expect.poll(now).toBeGreaterThan(20.5)
+    await expect(tv.locator('.cues span')).toHaveText('O farol apagou.')
+    await page.getByRole('button', { name: 'Pausar' }).click()
+    await expect(video).toHaveJSProperty('paused', true)
     expect(refused).toEqual([])
   } finally {
     await room.close()

@@ -179,16 +179,27 @@ export class JoinedFilm {
     let empty = 0
     while (!run.over) {
       this._asked = at
-      const piece = this._heard.failures.piece(this._file, this._track, at)
+      const piece = this._heard.failures.request(
+        this._file,
+        this._track,
+        at,
+        from,
+        empty === EMPTY - 1,
+        run.answer,
+      )
       if (piece.previous) throw new Error('Exhausted conversion')
       run.answer = { stage: 'first_byte', answer: 'empty' }
-      const reached = await this._piece(at, run, late)
-      at = Math.floor(reached)
+      const reached = await this._piece(piece.start, run, late)
+      at = Math.max(at, Math.floor(reached))
       empty = at > this._asked ? 0 : empty + 1
-      if (run.over || this._isWhole(reached, empty)) break
+      if (run.over || (at > from && this._isWhole(reached, empty))) break
       if (!empty) late = Infinity
-      else if (empty >= EMPTY || Date.now() >= late) {
-        piece.fail(run.answer)
+      else if (
+        run.answer.answer === 'refused' ||
+        empty >= EMPTY ||
+        Date.now() + RETRY_MS * empty >= late
+      ) {
+        piece.fail(run.answer, reached)
         throw new Error('The converter gave no film')
       } else await wait(RETRY_MS * empty)
     }
@@ -258,7 +269,11 @@ export class JoinedFilm {
           await this._append(bytes, at, !brought, run)
           brought = true
         }
-        patience(SILENCE_MS)
+        patience(
+          this._reached(at) > this._from || late === Infinity
+            ? SILENCE_MS
+            : Math.min(SILENCE_MS, late - Date.now()),
+        )
       }
       if (!run.over && Math.floor(this._reached(at)) <= at)
         this._heard.trouble(run.answer.stage, { reason: 'empty' })
@@ -293,8 +308,9 @@ export class JoinedFilm {
       }
     }
     const stands = await this._idle(run)
-    this._held.push({ until: this._reached(at), bytes: bytes.length })
-    if (!first && stands) this._heard.works()
+    const until = this._reached(at)
+    this._held.push({ until, bytes: bytes.length })
+    if (!first && stands && until > this._from) this._heard.works()
   }
   private _bytes = () => this._held.reduce((sum, { bytes }) => sum + bytes, 0)
   private _ahead() {

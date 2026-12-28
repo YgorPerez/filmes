@@ -246,7 +246,13 @@ test('a language that does not come gives the one before back', async () => {
 })
 
 test('a converter that gives nothing is over in 20 seconds, and one that fails once is asked again', async () => {
-  gives = () => pieces.length > 1
+  const send = fetch
+  let first = true
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (!first) return send(url)
+    first = false
+    return new Response(null)
+  })
   const { lost } = await started(['en'])
   await passes(5000)
   expect(until).toBeGreaterThan(0)
@@ -355,5 +361,76 @@ test('an invalid box reports only the fragment stage and cannot replay on the sa
   await passes(100)
   expect(invalid).toHaveBeenCalledOnce()
   expect(lost).toHaveBeenCalledTimes(2)
+  film.stop()
+})
+
+test('the last empty retry starts earlier, keeping the requested voice and fractional resume point', async () => {
+  const send = fetch
+  const requests: string[] = []
+  vi.stubGlobal('fetch', async (url: string) => {
+    const address = new URL(url)
+    requests.push(address.pathname + address.search)
+    return url.endsWith('?t=2') ? new Response(null) : send(url)
+  })
+  const { lost, film } = await started(['de'], 2.75)
+  await passes(6000)
+  expect(requests.slice(0, 4)).toEqual([
+    '/ger1/full.mp4?t=2',
+    '/ger1/full.mp4?t=2',
+    '/ger1/full.mp4?t=2',
+    '/ger1/full.mp4?t=0',
+  ])
+  expect(video.currentTime).toBe(2.75)
+  await plays(2)
+  expect(video.currentTime).toBe(4.75)
+  expect(lost).not.toHaveBeenCalled()
+  film.stop()
+})
+
+test('a refused resume does not retry at the same or an earlier point', async () => {
+  gives = () => false
+  const { lost } = await started(['de'], 60)
+  await passes(8000)
+  expect(pieces).toEqual(['ger1 60'])
+  expect(lost).toHaveBeenCalledOnce()
+  expect(trouble).toHaveBeenCalledWith('first_byte', { status: 503 })
+})
+
+test('the earlier fragment alone cannot confirm a voice or extend a shortened receiver deadline', async () => {
+  const works = vi.fn<() => void>()
+  const lost = vi.fn<() => void>()
+  const film = convertedFilm(about, {
+    languages: ['de'],
+    trouble,
+    works,
+    patience: () => 8000,
+  })!
+  vi.stubGlobal('fetch', async (url: string, { signal }: RequestInit) => {
+    if (url.endsWith('?t=10')) return new Response(null)
+    return new Response(
+      new ReadableStream({
+        start(controller) {
+          for (const bytes of [
+            box('moov'),
+            box('moof'),
+            box('mdat', weight - 8),
+            box('moof'),
+          ])
+            controller.enqueue(bytes)
+          signal!.addEventListener('abort', () =>
+            controller.error(new TypeError('closed')),
+          )
+        },
+      }),
+    )
+  })
+  film.start(video, 10_500, lost)
+  video.currentTime = 10.5
+  await passes(7000)
+  expect(from).toBe(7)
+  expect(works).not.toHaveBeenCalled()
+  expect(lost).not.toHaveBeenCalled()
+  await passes(1000)
+  expect(lost).toHaveBeenCalledOnce()
   film.stop()
 })
