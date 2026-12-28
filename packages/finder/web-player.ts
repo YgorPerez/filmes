@@ -1,3 +1,4 @@
+import { playbackAttempt } from './playback-attempt'
 import { siteFetch } from './web-profile'
 import {
   playbackTrace,
@@ -61,7 +62,6 @@ import {
   leaving,
   leftSource,
   NO_CHANGE,
-  CONVERSION_MS,
   switchedNote,
   type LeftSource,
   attemptNote,
@@ -1027,19 +1027,14 @@ export type TorrentChoice = {
 /** The next source, prepared while the server converts `first` (#3242). */
 type Beside = {
   first: Source
-  stop: AbortController
   began: number
   /** `first` stays: the other one is let go of, or none opened. Never told
    * when the other one plays. */
   stays: Promise<void>
   /** Tells `stays`. */
   settle: () => void
-  /** Prepares what of these it does not know after the others (#3359). */
-  join?: (files: SourceDetail[]) => void
   /** The file whose player loads, and how to give up on it. */
   loading?: { file: string; refuse: () => void }
-  /** `first` failed meanwhile, and how. */
-  failed?: MediaTrigger
 }
 type MediaTrigger = 'silent' | 'stalled' | 'error'
 type AudioResult =
@@ -2284,6 +2279,7 @@ function useSource(
   const revision = useRef(0)
   const controller = useRef<AbortController | null>(null)
   const beside = useRef<Beside>(undefined)
+  const startup = useRef<ReturnType<typeof startPlayback>>(undefined)
   const asking = useAskFirst()
   /** Files in her language that did not play by themselves in this play, nor
    * through the server's converter. */
@@ -2392,7 +2388,7 @@ function useSource(
       revision.current++
       controller.current?.abort()
       seeking.current?.stop()
-      beside.current?.stop.abort()
+      startup.current?.cancel()
     },
     [],
   )
@@ -2799,16 +2795,17 @@ function useSource(
   }
   /** The file whose film the server's converter has yet to give, and since
    * when. */
-  const [converting, setConverting] = useState<{ file: string; at: number }>()
+  const [converting, setConverting] = useState<string>()
   /** `first` stays on the screen, and what was prepared beside it goes. */
   function leaveBeside(left: Beside) {
     beside.current = undefined
-    left.stop.abort()
     setReplacement(undefined)
     engine.activate(left.first.url)
     left.settle()
   }
   function dropBeside() {
+    startup.current?.cancel()
+    startup.current = undefined
     if (beside.current) leaveBeside(beside.current)
   }
   /** Whether `file` may play here by itself: any may once she asked for
@@ -2828,7 +2825,7 @@ function useSource(
     const left = tiersOf(files ?? [], wanted)
       .flat()
       .filter((d) => {
-        if (!d.fileId || seen.has(d.fileId)) return false
+        if (d.camera || !d.fileId || seen.has(d.fileId)) return false
         seen.add(d.fileId)
         return (
           first.sources.includes(d.next) &&
@@ -2845,74 +2842,70 @@ function useSource(
     const hers = left.some((d) => wanted && speaks(d.audio, wanted))
     return hers ? left.filter((d) => !namesNone(d)) : left
   }
-  /** No answer from the converter yet: the next source in the same language
-   * is prepared beside this one, and the first with a picture plays. One she
-   * chose is hers, and stays. Asked again as late files join the list (#3359),
-   * which go after the ones already in it. */
-  function prepareBeside(began: number, files: Source['sourceDetails']) {
-    const last = previousPlay(props)
+  function nextBeside() {
     if (
       !source ||
       source.manual ||
       source.supplied ||
-      (last.picked && last.fileId === source.fileId) ||
       pending ||
       failure ||
       live()?.buffered.length
     )
       return
     const first = source
+    const last = previousPlay(props)
+    if (last.picked && last.fileId === first.fileId) return
     const wanted =
       avoided.current || exact.current?.foreign
         ? undefined
         : automaticLanguage(props, listed.current)
-    const candidates = besideFiles(first, files, wanted)
-    if (beside.current) return beside.current.join?.(candidates)
-    if (!candidates.length) return
-    const stop = new AbortController()
-    let settle = () => {}
-    const stays = new Promise<void>((resolve) => (settle = resolve))
-    const mine: Beside = { first, stop, began, stays, settle }
-    beside.current = mine
-    trace.note({ step: 'conversion', reason: 'slow' })
-    const known = new Set(candidates.map((d) => d.fileId))
-    raceSources({
-      candidates,
-      joinable: (join) => {
-        mine.join = (files) => {
-          const late = files.filter((d) => !known.has(d.fileId))
-          for (const { fileId } of late) known.add(fileId)
-          join(late)
+    return besideFiles(first, first.sourceDetails, wanted).map((detail) => ({
+      first,
+      detail,
+      wanted,
+    }))
+  }
+
+  function startPlayback(next: typeof nextBeside) {
+    return playbackAttempt<
+      NonNullable<ReturnType<typeof nextBeside>>[number],
+      Source,
+      MediaTrigger
+    >({
+      next,
+      key: ({ detail }) => detail.fileId!,
+      prepare: ({ first, detail, wanted }, signal) => {
+        if (!beside.current) {
+          let settle = () => {}
+          const stays = new Promise<void>((resolve) => (settle = resolve))
+          beside.current = { first, began: performance.now(), stays, settle }
+          trace.note({ step: 'conversion', reason: 'slow' })
         }
+        return openBeside(beside.current, detail, wanted, signal)
       },
-      atOnce: 1,
-      sameLanguage: () => true,
-      signal: stop.signal,
-      prepare: (d, signal) =>
-        openBeside(mine, d, wanted, AbortSignal.any([signal, stop.signal])),
-      fatal: notOfAFile,
-      failed: (d, error) => {
+      rejected: ({ detail, first }, error) => {
+        if (notOfAFile(error)) return false
         setReplacement(undefined)
         engine.activate(first.url)
+        const id = detail.fileId!
         const result = fileFailure(error)
-        // It plays, only not in her language now.
-        if (result === 'unconfirmed') return passedOver.current.add(d.fileId!)
-        if (result === 'incompatible') unplayableHere.current.add(d.fileId!)
-        const wait =
-          error instanceof PlaybackProblem && error.code === 'preparing'
-        ;(wait ? preparing : failedFiles).current.add(d.fileId!)
+        if (result === 'restricted') restrict(first, detail.next, id)
+        if (result === 'incompatible') unplayableHere.current.add(id)
+        if (result === 'unconfirmed') passedOver.current.add(id)
+        else if (error instanceof PlaybackProblem && error.code === 'preparing')
+          preparing.current.add(id)
+        else failedFiles.current.add(id)
+        return true
       },
-    }).then(
-      ({ value }) => {
-        if (beside.current === mine) return playBeside(mine, value)
-        value.converted?.leave()
+      idle: () => {
+        if (beside.current) leaveBeside(beside.current)
       },
-      () => {
-        if (beside.current !== mine) return
-        leaveBeside(mine)
-        if (mine.failed) void play(first.next, true, mine.failed)
+      discard: (found) => found.converted?.leave(),
+      won: (found, failed) => playBeside(beside.current!, found, failed),
+      playing: () => {
+        if (beside.current) leaveBeside(beside.current)
       },
-    )
+    })
   }
   /** The file, once its hidden player has a picture. */
   async function openBeside(
@@ -2960,7 +2953,11 @@ function useSource(
   }
   /** The source prepared beside `first` takes its place: `first` ends without
    * a word, unless it had failed by itself. */
-  function playBeside({ first, failed, began: since }: Beside, found: Source) {
+  function playBeside(
+    { first, began: since }: Beside,
+    found: Source,
+    failed?: MediaTrigger,
+  ) {
     beside.current = undefined
     if (failed) {
       mediaFailure(failed)
@@ -3446,17 +3443,8 @@ function useSource(
     if (source?.linkId && !links.current.includes(source.linkId))
       links.current.push(source.linkId)
   }
-  async function play(
-    from: number,
-    mediaFailed = false,
-    trigger: MediaTrigger = 'error',
-    manual = false,
-    requestedAudio?: string,
-    avoid?: string,
-    /** A quality she picked, and the title's before it: takes the place of
-     * the search under way. */
-    newQuality?: { before: QualityChoice },
-  ) {
+  async function play(...args: Parameters<typeof resolvePlay>) {
+    const [, mediaFailed, trigger = 'error', manual, , avoid, newQuality] = args
     if (mediaFailed && changing) {
       if (!stopped.current) mediaFailure(trigger)
       stopped.current = trigger
@@ -3471,13 +3459,23 @@ function useSource(
     )
       return
     asking.leave()
-    const other = beside.current
-    if (mediaFailed && other) {
-      // The next one is on its way already.
-      other.failed = trigger
-      setRecovering(attemptNote(tried.current + 2))
-      return
-    }
+    const resume = () => resolvePlay(...args)
+    if (!mediaFailed || !startup.current) return resume()
+    if (beside.current) setRecovering(attemptNote(tried.current + 2))
+    return startup.current.failed(trigger, resume)
+  }
+
+  async function resolvePlay(
+    from: number,
+    mediaFailed = false,
+    trigger: MediaTrigger = 'error',
+    manual = false,
+    requestedAudio?: string,
+    avoid?: string,
+    /** A quality she picked, and the title's before it: takes the place of
+     * the search under way. */
+    newQuality?: { before: QualityChoice },
+  ): Promise<void> {
     dropBeside()
     if (mediaFailed && replaying.current) return leaveReplay(source)
     replaying.current = false
@@ -4000,6 +3998,7 @@ function useSource(
       /** A file the automatic recovery may prepare: any language. */
       function automaticAlternative(d: SourceDetail) {
         return (
+          !d.camera &&
           d.fileId !== undefined &&
           d.next !== listing?.next &&
           listing?.sources.includes(d.next) &&
@@ -4413,23 +4412,27 @@ function useSource(
   useEffect(() => {
     if (!pending) goOn()
   }, [pending])
-  const slow = useEffectEvent(prepareBeside)
-  // A kept link plays before its list comes.
-  const waitingSince =
-    converting?.file === source?.fileId && (source?.sources.length ?? 0) > 1
-      ? converting?.at
-      : undefined
-  // Late files are a new list: one of them may be the next in line (#3359).
+  const candidate = useEffectEvent(nextBeside)
+  const opening = useEffectEvent(() => startPlayback(() => candidate()))
+  const currentUrl = source?.url
+  useEffect(() => {
+    if (!currentUrl) return
+    const attempt = opening()
+    startup.current = attempt
+    return () => {
+      attempt.cancel()
+      if (startup.current === attempt) startup.current = undefined
+    }
+  }, [currentUrl])
+  const waiting = converting !== undefined && converting === source?.fileId
+  useEffect(() => {
+    if (currentUrl) startup.current?.converting(waiting)
+  }, [currentUrl, waiting])
+  // A kept link can play before its listing arrives.
   const listedFiles = source?.sourceDetails
   useEffect(() => {
-    if (waitingSince === undefined) return
-    const left = waitingSince + CONVERSION_MS - performance.now()
-    const timer = window.setTimeout(
-      () => slow(performance.now(), listedFiles),
-      Math.max(0, left),
-    )
-    return () => window.clearTimeout(timer)
-  }, [waitingSince, listedFiles])
+    if (listedFiles?.length) void startup.current?.available()
+  }, [listedFiles])
   /** The server's subtitles for `shown`, while it is still the source. */
   function found(shown: Source, subtitles: FoundSubtitles) {
     setSource((now) => (now === shown ? { ...shown, ...subtitles } : now))
@@ -4581,13 +4584,9 @@ function useSource(
     /** Whether the page waits for the server's converter to give the film of
      * `file`. */
     converting: (file: string, on: boolean) =>
-      setConverting((now) => {
-        if (on)
-          return now?.file === file ? now : { file, at: performance.now() }
-        return now?.file === file ? undefined : now
-      }),
+      setConverting((now) => (on ? file : now === file ? undefined : now)),
     /** The source on the screen has a picture: nothing is prepared beside. */
-    pictured: dropBeside,
+    pictured: () => startup.current?.ready(),
     refuseBeside,
     /** Told once nothing in her language prepares beside `file`. */
     besideOver: (file?: string) => {

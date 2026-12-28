@@ -1008,16 +1008,21 @@ test('one never ready is given up on after two minutes, and Back stops the wait 
   expect(of('resolver')).toHaveLength(13)
 })
 
-test('a recording from a cinema says that it is one (#4173)', async () => {
-  const { on } = await playing({
+test('the TV skips a cinema recording and resumes on the next automatic file', async () => {
+  const { video, of } = await playing({
     site: {
-      resolver: () =>
+      resolver: ({ from }) =>
         ok({
-          url: 'file',
-          next: 1,
-          sourceDetails: [{ next: 1, camera: true }],
+          url: from ? 'direct' : 'cam',
+          next: from ? 2 : 1,
+          sourceDetails: [{ next: 1, camera: true }, { next: 2 }],
         }),
     },
   })
-  expect(on.shown().view).toMatchObject({ at: 'playing', camera: true })
+  expect(video).toMatchObject({
+    url: 'direct',
+    playing: true,
+    position: 120_000,
+  })
+  expect(of('desfecho')).toHaveLength(1)
 })

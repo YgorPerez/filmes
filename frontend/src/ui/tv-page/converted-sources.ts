@@ -118,7 +118,7 @@ export function titleSources(
   /** Those that `ask`, none of them opened as it is. */
   const unsaid: Found[] = []
   let converting = false
-  let ahead: Found | NoSource | undefined
+  const ahead: (Found | NoSource)[] = []
   let never = false
   let end: NoSource | undefined
 
@@ -159,14 +159,20 @@ export function titleSources(
     return undefined
   }
 
-  /** Borrow just the next automatic resolution. Anything that needs a
-   * converter or changes the voice keeps its ordinary place in the queue. */
+  /** Keep borrowed resolutions in order, even after a slow probe. Only
+   * the winner leaves this queue before a full foreground attempt. */
   async function beside(first: Found, cancel: AbortController) {
-    const file = await files.next(cancel)
+    if (end || ahead.some((file) => 'error' in file)) return
+    const file = await files.next(cancel, true)
     if (cancel.signal.aborted) return
-    // Even a failed probe keeps its full foreground attempt.
-    ahead = file
-    if (!('error' in file) && direct(file, first)) return file
+    ahead.push(file)
+    if ('error' in file) return
+    return direct(file, first) ? file : null
+  }
+
+  function take(file: Found) {
+    const index = ahead.indexOf(file)
+    if (index >= 0) ahead.splice(index, 1)
   }
 
   function direct(file: Found, first: Found) {
@@ -177,6 +183,7 @@ export function titleSources(
       detail.unplayable ||
       detail.assumedAudio ||
       detail.resolution !== 1080 ||
+      file.converts.packed ||
       verdict(file) !== 'plays'
     )
       return false
@@ -197,19 +204,20 @@ export function titleSources(
         )
   }
 
-  async function next() {
+  async function next(cancel?: AbortController) {
     restart()
     for (;;) {
+      if (cancel?.signal.aborted) return { error: 'cancelled', tried: 0 }
       if (converting) {
-        if (conversions.isOut()) end ??= await files.end()
+        if (conversions.isOut()) end ??= await files.end(cancel)
         else if (kept.length) {
-          const found = await conversions.of(kept.shift()!)
+          const found = await conversions.of(kept.shift()!, undefined, cancel)
           if (found) return found
           continue
         }
       }
       if (end) return last(end)
-      const opens = await listed()
+      const opens = await listed(cancel)
       if (opens) return opens
     }
   }
@@ -226,20 +234,22 @@ export function titleSources(
     }
   }
   /** The next file of the list, when it is one to open now. */
-  async function listed() {
-    const file = ahead ?? (await files.next())
-    ahead = undefined
+  async function listed(cancel?: AbortController) {
+    const file = ahead.shift() ?? (await files.next(cancel))
     if ('error' in file) {
       end = file
       converting = true
       return undefined
     }
+    if (file.detail.camera) return
     never ||= file.converts.never
     const said = verdict(file)
     if (said === 'plays') return asItIs(file)
     if (!file.converts.download) return said === 'ask' ? file : undefined
     if (said === 'ask') unsaid.push(file)
-    return conversions.isOut() ? undefined : conversions.of(file)
+    return conversions.isOut()
+      ? undefined
+      : conversions.of(file, undefined, cancel)
   }
   /** A file that plays as it is, unless this browser does not open its kind:
    * the server puts those after all the rest. */
@@ -250,5 +260,5 @@ export function titleSources(
     converting ||= isOut
     return isOut ? undefined : file
   }
-  return { trouble, next, pick, beside }
+  return { trouble, next, pick, beside, take }
 }
