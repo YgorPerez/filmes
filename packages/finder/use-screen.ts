@@ -106,10 +106,10 @@ export function useScreen(entrance?: (login: LoginPage) => Promise<Screen>) {
         if (!isCurrent()) return came()
         drawn.current = came
         setScreen(result)
-      } catch {
+      } catch (error) {
         const offline = !isOnline()
         if (isCurrent() && offline) connectionLost()
-        opened(undefined, false)
+        opened.failed(error, isCurrent())
         if (!isCurrent()) return
         over = true
         const kept = instead

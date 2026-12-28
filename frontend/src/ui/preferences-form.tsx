@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { useRouter } from '@tanstack/react-router'
+import { reportFailure } from '@filmes/finder/failure-report'
 import { ownerQuery } from '#/content/owner'
 import {
   audioProfileSubmit,
@@ -57,8 +58,9 @@ async function savePreference(
     void queryClient.invalidateQueries({ refetchType: 'none' })
     if (isLatest()) void readAgain(router)
     return true
-  } catch {
+  } catch (error) {
     // The form says that it was not saved, with a way to try again.
+    reportFailure({ operation: 'action', error })
     return false
   }
 }
