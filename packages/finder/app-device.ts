@@ -11,6 +11,7 @@ import { receiveConnection } from './connection'
 import { FinderDevice } from './device'
 import { reportFailure } from './failure-report'
 import { finderQrUrl } from './finder-qr'
+import { DRAFTS_KEY, inviteDrafts } from './invite-drafts'
 import { pendingLinks } from './handoff'
 import { keptSessions } from './kept-sessions'
 import { launchMemory } from './launch-shell'
@@ -132,7 +133,13 @@ const sessionsKept = keptSessions(
 export const pages = authorizedPages(network, sessionsKept.store)
 /** Whether this launch opens in her shell (`launch-shell.ts`). */
 export const lastLaunch = launchMemory(sessionsKept.store)
-export const request = limited(pages.request)
+/** The answers of an invite's voting she has not sent (#5006). */
+export const drafts = inviteDrafts({
+  read: () => network('catalogo-local', { key: DRAFTS_KEY }),
+  write: (memory) => network('catalogo-local', { key: DRAFTS_KEY, memory }),
+  failed: (error) => reportFailure({ operation: 'action', error }),
+})
+export const request = limited(drafts.leaving(pages.request))
 export const client = finderClient(request)
 
 export const receiver = downloadReceiver(network)

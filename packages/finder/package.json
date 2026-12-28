@@ -117,6 +117,7 @@
     "./to-watch-words": "./to-watch-words.ts",
     "./session-view": "./session-view.ts",
     "./session-list": "./session-list.ts",
+    "./vote-draft": "./vote-draft.ts",
     "./tell": "./tell.ts",
     "./title-page": "./title-page.ts",
     "./prizes": "./prizes.ts",

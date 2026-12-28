@@ -39,6 +39,10 @@ android {
     }
 }
 
+// What the TV runs from the launch to the arrows on Início, for ART to compile
+// ahead (#4703). `tv-latency-run.ts profile` writes it.
+android.sourceSets.main.baselineProfiles.srcDir('../../plugins/baseline-profile')
+
 // Finder-debug.apk and Finder-release.apk, as before.
 base.archivesName = 'Finder'
 

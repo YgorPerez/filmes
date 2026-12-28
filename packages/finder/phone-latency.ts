@@ -81,6 +81,8 @@ export function readFrameStats(log: string) {
       flaggedAt.add(start)
       continue
     }
+    // Read while still being drawn, it keeps the end of an older frame.
+    if (at('FrameCompleted') < at('SyncStart')) continue
     const ui = at('SyncQueued') - at('HandleInputStart')
     const render =
       at('FrameCompleted') -
@@ -337,6 +339,71 @@ export function readings(app: string, activity = 'MainActivity') {
   }
 }
 
+/** What has to be on the phone's screen before a script touches it: the tab
+ * bar of `app`, with the face of the profile `name` in Você. A picker, an error
+ * page, another app or another person's profile has none. `pattern` reads a
+ * `uiautomator` dump; `command` is what the device runs, and fails otherwise. */
+export function profileGuard(app: string, name: string | undefined) {
+  if (!name || !/^[\p{L}\d ]+$/u.test(name))
+    throw new Error('Say whose profile the phone has open: --profile <name>')
+  const inApp = `package="${app.replaceAll('.', '[.]')}"`
+  const pattern =
+    `resource-id="menu/you"[^>]*${inApp}.*` +
+    `${inApp}[^>]*content-desc="${name}"[^>]*bounds="\\[939,2190\\]\\[1005,2256\\]"`
+  return { pattern, command: untilSeen(`grep -qE '${pattern}' ${SEEN}`) }
+}
+
+/** Fails when another window is in front: another app, or the system's, like
+ * the notifications. It runs between two trials; the toucher itself asks for
+ * the app right before each input, after a `front` line. */
+export const frontGuard = (app: string) =>
+  `guard dumpsys window | grep -q 'mCurrentFocus=.* ${app.replaceAll('.', '[.]')}/'`
+
+const SEEN = '/data/local/tmp/phoneguard.xml'
+/** Reads the screen up to three times, until `test` passes on it. */
+const untilSeen = (test: string) =>
+  `for i in 1 2 3; do rm -f ${SEEN}; uiautomator dump ${SEEN} >/dev/null 2>&1; ` +
+  `if ${test}; then rm -f ${SEEN}; exit 0; fi; sleep 1; done; exit 3`
+
+/** What has to be on the screen before a script touches `point` for `words`:
+ * that text or description, in `app`, with the point inside it. A page that
+ * left by itself, or stopped somewhere else, has none there. `pattern` finds
+ * the node in a dump, up to its bounds. */
+export function wordsGuard(
+  app: string,
+  words: string,
+  point: { x: number; y: number },
+) {
+  if (!/^[\p{L}\d ]+$/u.test(words))
+    throw new Error(`a guard cannot look for ${JSON.stringify(words)}`)
+  return nodeGuard(app, words, point)
+}
+
+/** The play button of a title nobody is in the middle of: not begun, or left
+ * within its first five minutes, as this route's own runs leave it. */
+export const playGuard = (app: string, point: { x: number; y: number }) =>
+  nodeGuard(
+    app,
+    '(Assistir neste celular|Continuar de [0-4]:[0-5][0-9]( [^"0-9]* [0-9]+p)?)',
+    point,
+  )
+
+function nodeGuard(
+  app: string,
+  words: string,
+  point: { x: number; y: number },
+) {
+  const inApp = `package="${app.replaceAll('.', '[.]')}"`
+  const pattern =
+    `(text="${words}"[^>]*${inApp}|${inApp}[^>]*content-desc="${words}")` +
+    `[^>]*bounds="\\[[0-9]+,[0-9]+\\]\\[[0-9]+,[0-9]+\\]"`
+  const inside =
+    `grep -oE '${pattern}' ${SEEN} | sed 's/.*bounds="//' | tr -c '0-9\\n' ' ' | ` +
+    `( while read l t r b; do [ $l -le ${point.x} ] && [ $r -ge ${point.x} ] && ` +
+    `[ $t -le ${point.y} ] && [ $b -ge ${point.y} ] && exit 0; done; exit 1 )`
+  return { pattern, command: untilSeen(inside) }
+}
+
 /** The toucher's script for one launch of the app, cold or warm: what each
  * trial does, marked with its kind and what it aims at. Signed in, from
  * Início: the tabs in turn, then flings. Signed out, from Entrar: Sobre o
@@ -345,6 +412,7 @@ export function phonePlan(
   app: string,
   launch: 'cold' | 'warm',
   profile: Profile = 'signed-in',
+  name?: string,
 ) {
   const { reads, threads } = readings(app)
   const lines = ['clock']
@@ -358,7 +426,7 @@ export function phonePlan(
     lines.push(`down ${x} ${y}`, `wait ${PRESS_MS}`, `up ${x} ${y}`)
     lines.push(`wait ${TRIAL_MS - PRESS_MS}`)
     read()
-    lines.push('clock')
+    lines.push(frontGuard(app), 'clock')
   }
   if (launch === 'cold')
     lines.push('key 3', 'wait 1000', `exec am force-stop ${app}`, 'wait 1500')
@@ -375,6 +443,7 @@ export function phonePlan(
     read()
   }
   if (profile === 'signed-out') {
+    lines.push(`front ${app}`)
     const settle = () => {
       lines.push(`wait ${TRIAL_MS}`)
       read()
@@ -396,6 +465,11 @@ export function phonePlan(
     }
     return lines.join('\n') + '\n'
   }
+  lines.push(
+    `guard ${profileGuard(app, name).command}`,
+    `front ${app}`,
+    'wait 1000',
+  )
   tap('first', 'explore')
   for (let round = 0; round < 3; round++)
     for (const tab of [
@@ -423,7 +497,7 @@ export function phonePlan(
       )
     lines.push(`up 540 ${to}`, `wait ${TRIAL_MS}`)
     read()
-    lines.push('clock')
+    lines.push(frontGuard(app), 'clock')
   }
   return lines.join('\n') + '\n'
 }
