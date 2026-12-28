@@ -66,20 +66,27 @@ async function links(fixture: Fixture, neverReady = false) {
     { owner: tvOwner.person },
   )
   expect(accepted.exitCode).toBe(0)
-  const { open, close } = failureLinks(engine, {
-    owner: tvOwner.person,
-    account: tvOwner.email,
-  })
+  const as = { owner: tvOwner.person, account: tvOwner.email }
+  let server = failureLinks(engine, as)
   return {
     rd,
     device,
     open: async () => {
-      const opened = await open(FILE, randomBytes(32).toString('hex'))
+      const opened = await server.open(FILE, randomBytes(32).toString('hex'))
       return 'ticket' in opened
         ? { ticket: opened.ticket }
         : { error: opened.error }
     },
-    close,
+    close: (ticket: string) => server.close(ticket),
+    /** Another process: it knows only what the store has. */
+    restart: async () => {
+      closeCheckEntries()
+      vi.resetModules()
+      const next = await import('./failure-link')
+      const entries = await import('./check-entries')
+      onTestFinished(entries.closeCheckEntries)
+      server = next.failureLinks(engine, as)
+    },
     changes: () => rd.log.filter((path) => CHANGES.test(path)),
     /** An entry that somebody put there. */
     hers: (status: string, selected: number[] = []) => {
@@ -272,9 +279,9 @@ test.each([
 ])(
   'a report opened again %s has the same entry, which is removed once, with the last link',
   async (_, restarts) => {
-    const { rd, open, close, changes } = await links(useFixture())
+    const { rd, open, close, changes, restart } = await links(useFixture())
     const first = await open()
-    if (restarts) closeCheckEntries()
+    if (restarts) await restart()
     const second = await open()
     expect(second.ticket!.split('.')[1]).toBe('T1')
     expect(changes().filter((path) => path.includes('addMagnet'))).toHaveLength(
@@ -311,9 +318,9 @@ test('an answer with no download asks for the removal of none', async () => {
 })
 
 test('after a restart the link still removes its own entry', async () => {
-  const { rd, open, close } = await links(useFixture())
+  const { rd, open, close, restart } = await links(useFixture())
   const { ticket } = await open()
-  closeCheckEntries()
+  await restart()
   expect(await close(ticket!)).toEqual({ deleted: true })
   expect(rd.torrents.size + rd.downloads.size).toBe(0)
 })
