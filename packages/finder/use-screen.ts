@@ -69,9 +69,12 @@ export function useScreen(entrance?: (login: LoginPage) => Promise<Screen>) {
     [],
   )
   const [navigation] = useState(screenNavigation)
-  const reading = useRef<{ load: ScreenLoader; isCurrent: () => boolean }>(
-    undefined,
-  )
+  const reading = useRef<{
+    load: ScreenLoader
+    isCurrent: () => boolean
+    pending: boolean
+    fresh: boolean
+  }>(undefined)
   /** Says that the page it opened is drawn: the drawing is part of it
    * (#4867). */
   const drawn = useRef<() => void>(undefined)
@@ -79,6 +82,19 @@ export function useScreen(entrance?: (login: LoginPage) => Promise<Screen>) {
     drawn.current?.()
     drawn.current = undefined
   })
+  /** A kept page came newer (#2152): the page she is on reads it again,
+   * without the skeleton. */
+  const reread = useCallback(async () => {
+    const last = reading.current
+    if (!last?.isCurrent()) return
+    if (last.pending) {
+      last.fresh = true
+      return
+    }
+    const next = await last.load(last.isCurrent).catch(() => undefined)
+    if (next && last.isCurrent())
+      setScreen((current) => freshScreen(current, next))
+  }, [setScreen])
   const open = useCallback(
     async (load: ScreenLoader, options: OpenOptions = {}) => {
       const { shelves = false, instead } = options
@@ -86,7 +102,11 @@ export function useScreen(entrance?: (login: LoginPage) => Promise<Screen>) {
       // Nothing it still does after the limit reaches her.
       let over = false
       const isCurrent = () => !over && current()
-      reading.current = { load, isCurrent }
+      // Even without the shelves option, choosing viewers can return a
+      // saved shelf after sessions finish. Remember updates until we know
+      // the screen: replaying Ajustes would restart approval (#5057).
+      const page = { load, isCurrent, pending: true, fresh: false }
+      reading.current = page
       // The way in for a device without a Casa is part of the same page, and
       // of its limit.
       const answer = async () => {
@@ -100,12 +120,9 @@ export function useScreen(entrance?: (login: LoginPage) => Promise<Screen>) {
       }
       setScreen((current) => opening(current, options))
       const opened = screenOpening(openingPath(options))
+      let result: Screen
       try {
-        const result = await deadline(answer(), PAGE_LIMIT_MS)
-        const came = () => opened(screenPath(result, device.television))
-        if (!isCurrent()) return came()
-        drawn.current = came
-        setScreen(result)
+        result = await deadline(answer(), PAGE_LIMIT_MS)
       } catch (error) {
         const offline = !isOnline()
         if (isCurrent() && offline) connectionLost()
@@ -124,9 +141,20 @@ export function useScreen(entrance?: (login: LoginPage) => Promise<Screen>) {
               tab: screenTab(before),
             },
         )
+        return
       }
+      const came = () => opened(screenPath(result, device.television))
+      if (!isCurrent()) return came()
+      drawn.current = came
+      setScreen(result)
+      if (result.kind !== 'shelf' && result.kind !== 'profiles') {
+        reading.current = undefined
+        return
+      }
+      page.pending = false
+      if (page.fresh) void reread()
     },
-    [navigation, setScreen, entrance],
+    [navigation, setScreen, entrance, reread],
   )
   /** Leaves the page on its way for one she tapped in the shell; what she
    * sees now stays current until she goes elsewhere. */
@@ -134,15 +162,6 @@ export function useScreen(entrance?: (login: LoginPage) => Promise<Screen>) {
     leaveOpening()
     return navigation.begin()
   }, [navigation])
-  /** A kept page came newer (#2152): the page she is on reads it again,
-   * without the skeleton. */
-  const reread = useCallback(async () => {
-    const last = reading.current
-    if (!last?.isCurrent()) return
-    const next = await last.load(last.isCurrent).catch(() => undefined)
-    if (next && last.isCurrent())
-      setScreen((current) => freshScreen(current, next))
-  }, [setScreen])
   return {
     screen,
     /** She came back to it, and nothing has to open. */

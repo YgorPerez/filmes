@@ -307,8 +307,9 @@ const opened = (television: boolean) => ({
  * `offline`: nor can the page be read again. */
 const unanswered = (
   television: boolean,
-  { arrived = false, offline = false } = {},
+  { arrived = false, offline = false, queued = false } = {},
 ) => {
+  let release: () => void
   const reasons: unknown[] = []
   let left = 0
   const refused = (code: string) =>
@@ -316,10 +317,18 @@ const unanswered = (
   /** The Conta whose first change gets no answer, by either way in. */
   const losing = () => {
     const keep = account()
+    let first = queued
     let lost = false
     let read = !offline
     const send = async (command: Record<string, unknown>) => {
       if (command.action !== 'playback' || lost) return keep(command)
+      if (first) {
+        first = false
+        await new Promise<void>((done) => {
+          release = done
+        })
+        return keep(command)
+      }
       lost = true
       if (arrived) await keep(command)
       throw refused('refused')
@@ -389,6 +398,27 @@ const unanswered = (
       const press = () =>
         userEvent.click(canvasElement.querySelector(`[aria-label^="${name}"]`)!)
       const was = on()
+      if (queued) {
+        await userEvent.click(
+          canvasElement.querySelector('[aria-label^="Ocultar spoilers"]')!,
+        )
+        // The TV remote activates the row even while touch is blocked.
+        canvasElement
+          .querySelector<HTMLElement>(`[aria-label^="${name}"]`)!
+          .click()
+        await new Promise(requestAnimationFrame)
+        expect(
+          'the second choice on screen while the first waits',
+          on() !== was,
+        )
+        release()
+        await canvas.findByText('Não foi possível salvar. Tente de novo.')
+        expect(
+          'only the first change saved',
+          saves.length === 1 && saves[0]!.hideSpoilers === true && on() === was,
+        )
+        return
+      }
       await press()
       await settled(200)
       expect('the page to stay', left === 0)
@@ -416,6 +446,7 @@ const unanswered = (
 export const PhoneUnanswered = unanswered(false)
 export const PhoneAnswerLost = unanswered(false, { arrived: true })
 export const PhoneUnansweredOffline = unanswered(false, { offline: true })
+export const TVQueuedFailure = unanswered(true, { queued: true })
 export const TVUnanswered = unanswered(true)
 export const TVUnansweredOffline = unanswered(true, { offline: true })
 

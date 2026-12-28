@@ -1,3 +1,4 @@
+import { appFailures } from './app-failure-report.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
@@ -156,7 +157,7 @@ void test('a page that did not open leaves why, and nothing the error says (#497
       const { error: _, ...rest } = failure as { error?: unknown }
       return [rest, watchers]
     }),
-    ['timeout', 'offline', 'no_connection', undefined].map((reason) => [
+    ['timeout', 'offline', 'no_connection', 'unknown'].map((reason) => [
       {
         operation: 'page',
         route: '/perfis',
@@ -166,6 +167,29 @@ void test('a page that did not open leaves why, and nothing the error says (#497
       ['ana'],
     ]),
   )
+})
+
+void test('a page failure never sends an arbitrary error code (#4972)', (t) => {
+  app(t)
+  const sent: string[] = []
+  receiveFailures(
+    appFailures(
+      async (_, body) => {
+        sent.push(body)
+        return '{}'
+      },
+      () => false,
+    ),
+  )
+  const secret = 'private@example.test'
+  screenOpening('/perfis').failed(
+    Object.assign(new Error(secret), { code: secret }),
+  )
+  assert.equal(sent.length, 1)
+  assert.ok(!sent[0]!.includes(secret))
+  assert.deepEqual(JSON.parse(sent[0]!).report.steps, [
+    { step: 'open_page', ago: 0, reason: 'unknown' },
+  ])
 })
 
 void test('a page she left before it failed leaves nothing', (t) => {
