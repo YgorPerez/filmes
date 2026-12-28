@@ -651,31 +651,56 @@ function Asked({
   )
 }
 
-/** What is read, kept and sent, and the yes to all of it, before the way to
- * the service. */
-function Consent({
-  service,
-  way,
-  label,
-  open,
-  wrong,
-  lead = false,
-}: {
+type ConsentProps = {
   service: ConnectableService
   way: 'both' | 'write'
   label: string
-  open: boolean
   wrong: FormError | undefined
+}
+
+/** The way to connect, closed: a row, or the button of a service whose first
+ * step it is. */
+function Consent({
+  open,
+  lead = false,
+  ...form
+}: ConsentProps & {
+  open: boolean
   /** Closed, it is a button in place of a row (#5146). */
   lead?: boolean
 }) {
   const [pressed, press] = useState(false)
-  const place = useRef<HTMLFormElement>(null)
-  // The button she pressed gave its place to the form.
-  useEffect(() => {
-    if (pressed) place.current?.focus()
-  }, [pressed])
+  if (!lead)
+    return (
+      <FoldRow summary={form.label} open={open} className="w-full">
+        <ConsentForm {...form} />
+      </FoldRow>
+    )
+  if (open || pressed) return <ConsentForm {...form} focused={pressed} />
+  return (
+    <FormButton type="button" onClick={() => press(true)}>
+      {form.label}
+    </FormButton>
+  )
+}
+
+/** What is read, kept and sent, and the yes to all of it, before the way to
+ * the service. */
+function ConsentForm({
+  service,
+  way,
+  label,
+  wrong,
+  focused = false,
+}: ConsentProps & {
+  /** The button she pressed gave its place to this. */
+  focused?: boolean
+}) {
   const name = SERVICE_NAMES[service]
+  const place = useRef<HTMLFormElement>(null)
+  useEffect(() => {
+    if (focused) place.current?.focus()
+  }, [focused])
   const box = useRef<HTMLElement>(null)
   const missing = useId()
   const unticked = wrong === 'consentimento'
@@ -683,13 +708,7 @@ function Consent({
   useEffect(() => {
     if (unticked) box.current?.focus()
   }, [unticked])
-  if (lead && !open && !pressed)
-    return (
-      <FormButton type="button" onClick={() => press(true)}>
-        {label}
-      </FormButton>
-    )
-  const form = (
+  return (
     <form
       ref={place}
       tabIndex={-1}
@@ -732,12 +751,6 @@ function Consent({
           : (way === 'write' ? COPY.afterWrite : COPY.after)(name)}
       </p>
     </form>
-  )
-  if (lead) return form
-  return (
-    <FoldRow summary={label} open={open} className="w-full">
-      {form}
-    </FoldRow>
   )
 }
 

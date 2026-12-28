@@ -4124,6 +4124,33 @@ const ANIME_FILES = [
   'application/octet-stream',
 ].join()
 
+/** The preview of the file, then the yes to it. */
+function AnimeSend({
+  lead,
+  ready,
+  busy,
+  seen,
+  send,
+}: {
+  lead: boolean
+  ready: boolean
+  busy: boolean
+  /** She saw the preview. */
+  seen: boolean
+  send: () => void
+}) {
+  const label = seen ? 'Confirmar importação' : 'Ver prévia da lista'
+  return (
+    <Button
+      variant={lead ? 'primary' : 'secondary'}
+      disabled={!ready || busy}
+      onClick={send}
+    >
+      {busy ? 'Aguarde…' : label}
+    </Button>
+  )
+}
+
 /** An anime list, from the file to what came of it. */
 function AnimeFile({
   slug,
@@ -4220,17 +4247,13 @@ function AnimeFile({
       )}
       {done && after}
       {!done && !asking && (file || !lead) && (
-        <Button
-          variant={lead ? 'primary' : 'secondary'}
-          disabled={!file || busy}
-          onClick={() => void send()}
-        >
-          {busy
-            ? 'Aguarde…'
-            : preview
-              ? 'Confirmar importação'
-              : 'Ver prévia da lista'}
-        </Button>
+        <AnimeSend
+          lead={lead}
+          ready={file !== null}
+          busy={busy}
+          seen={preview !== null}
+          send={() => void send()}
+        />
       )}
     </>
   )
