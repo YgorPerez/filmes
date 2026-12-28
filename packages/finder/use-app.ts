@@ -62,7 +62,7 @@ import {
   lastShelfMemory,
   newerHome,
 } from './app-shelves'
-import { showFromTv, showViewing, withShelf } from './app-viewing'
+import { showFromTv, showViewing, stoppedOn, withShelf } from './app-viewing'
 import { backStep, leavesWithCasa } from './back'
 import { useCardMarks } from './card-marks'
 import {
@@ -522,12 +522,17 @@ export function useApp() {
       ),
     [knownTerms, setScreen, setHousehold, setSelected],
   )
+  const showStop = useEffectEvent((play: PhonePlayback) => {
+    setPlayback(play)
+    newerHome.stopped(play, screen.kind === 'shelf' ? screen : shelfShell)
+    setScreen((current) => stoppedOn(current, play))
+  })
   useEffect(() => {
     return visit.listen('FinderPlayback', (data: string) => {
       const result = JSON.parse(data) as
         | PhonePlayback
         | { findShow: string; person: string; title: string; code: string }
-      if (!('findShow' in result)) return setPlayback(result)
+      if (!('findShow' in result)) return showStop(result)
       void open(
         async () => {
           const fresh = await readHome()
@@ -555,7 +560,7 @@ export function useApp() {
         { shelves: true },
       )
     })
-  }, [open, openViewers, readHome, setPlayback])
+  }, [open, openViewers, readHome])
   /** The phone opens straight on her confirmed profile (#2246), her shell up
    * while her shelves come (#2170). */
   const launchPhone = useCallback(

@@ -2,6 +2,7 @@
 // The viewing knows only this interface, so that the Cast receiver can bring
 // its own (#4029).
 
+import { pictureHeight } from '@filmes/finder/player-pick'
 import { applyDelay } from '@filmes/finder/subtitle-delay'
 
 /** In ms. */
@@ -11,7 +12,7 @@ export type Playing = {
   duration: number
   buffering: boolean
 }
-export type PlayerEvent = 'changed' | 'ended' | { failed: string }
+export type PlayerEvent = 'seeked' | 'changed' | 'ended' | { failed: string }
 /** A film that the page itself feeds to the `<video>` (#4026). */
 export type Film = {
   /** From `at`, in ms. `lost`: it gives nothing more. */
@@ -27,6 +28,8 @@ export type Player = {
     film?: Film,
     limit?: number,
   ) => Promise<string | undefined>
+  /** Adopt a paused direct copy without loading its URL again. */
+  promote?: (prepared: VideoPlayer) => void
   /** False when the browser wants a key of the TV before any sound. */
   play: () => Promise<boolean | 'media_error'>
   pause: () => void
@@ -43,6 +46,8 @@ export type Player = {
   close: () => void
 }
 
+/** A paused direct copy shares the converter's first-picture deadline. */
+export const FIRST_MS = 20_000
 const OPENS_MS = 45_000
 const STALLS_MS = 30_000
 /** In seconds, as on the site. */
@@ -56,7 +61,7 @@ const wordsOf = (cues: TextTrackCueList | null) =>
     .join('\n')
 
 export class VideoPlayer implements Player {
-  private readonly _video: HTMLVideoElement
+  private _video: HTMLVideoElement
   /** Where the subtitles go, drawn by the page. */
   private readonly _line: HTMLElement
   private _opening: ((reason?: string) => void) | undefined
@@ -75,16 +80,49 @@ export class VideoPlayer implements Player {
   constructor(video: HTMLVideoElement, line: HTMLElement) {
     this._video = video
     this._line = line
+    this._listen(video)
+  }
+
+  private _unbind: (() => void)[] = []
+  private _listen(video: HTMLVideoElement) {
     const on = (events: string[], act: () => void) => {
-      for (const event of events) video.addEventListener(event, act)
+      for (const event of events) {
+        video.addEventListener(event, act)
+        this._unbind.push(() => video.removeEventListener(event, act))
+      }
     }
     on(['timeupdate', 'playing', 'pause'], () => this._moves())
-    on(['playing', 'pause', 'seeked', 'waiting'], () => this._changed())
+    on(['playing', 'pause', 'waiting'], () => this._changed())
+    on(['seeked'], () => {
+      if (!this._opening && !video.seeking) this.heard('seeked')
+    })
     on(['timeupdate'], () => this._listens())
     on(['waiting'], () => this._waits())
     on(['canplay'], () => this._ready())
     on(['ended'], () => this.heard('ended'))
     on(['error'], () => this._failed())
+  }
+
+  private _detach() {
+    for (const remove of this._unbind) remove()
+    this._unbind = []
+  }
+
+  promote(prepared: VideoPlayer) {
+    const old = this._video
+    const next = prepared._video
+    this._detach()
+    this.close()
+    prepared._detach()
+    // Counting is a browser capability. Silence belongs to one file.
+    this._counts ||= prepared._counts
+    this._silent = false
+    next.className = old.className
+    next.onclick = old.onclick
+    old.onclick = null
+    this._video = next
+    this._listen(next)
+    old.replaceWith(next)
   }
 
   private _quiet() {
@@ -197,12 +235,7 @@ export class VideoPlayer implements Player {
   }
   height(label = 0) {
     const { videoWidth, videoHeight } = this._video
-    // A release is named by the 16:9 frame around its picture, so a widescreen
-    // one has fewer lines than its name: 1920x800 is 1080p. The frame may be
-    // cropped, or narrow as a DVD's (704x304 in 480p), and the 2K of cinemas is
-    // 7% wider. The closest qualities, 480p and 576p, are 96 lines apart.
-    const lines = Math.max(videoHeight, Math.round(videoWidth * 0.5625))
-    return lines > label - 88 && lines < label * 1.07 ? label : lines
+    return pictureHeight(videoWidth, videoHeight, label)
   }
   now() {
     const { paused, ended, seeking, readyState } = this._video

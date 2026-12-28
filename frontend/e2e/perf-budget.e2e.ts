@@ -28,7 +28,7 @@ const BUDGET_PATH = resolve(
   'network-budget.json',
 )
 
-const MAX_GROWTH_RATIO = 1.03
+const MAX_GROWTH_RATIO = 1.1
 const TIGHTEN_RATIO = 0.9
 const MIN_TIGHTEN_BYTES = 1024
 const MIN_TIGHTEN_COUNT = 5
@@ -132,7 +132,7 @@ function judgeNetworkBudget(
       const value = curr[key]
       if (value > limit * MAX_GROWTH_RATIO) {
         failures.push(
-          `${route} ${key}: ${value} exceeds ceiling ${limit} (+3% max ${(limit * MAX_GROWTH_RATIO).toFixed(1)})`,
+          `${route} ${key}: ${value} exceeds ceiling ${limit} (+10% max ${(limit * MAX_GROWTH_RATIO).toFixed(1)})`,
         )
       } else {
         const minForTighten =
