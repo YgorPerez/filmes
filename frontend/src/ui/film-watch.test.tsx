@@ -9,12 +9,15 @@ import {
   screen,
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, expect, it, vi, type Mock } from 'vite-plus/test'
+import { afterEach, beforeAll, expect, it, vi, type Mock } from 'vite-plus/test'
 import { receiveFailures } from '@filmes/finder/failure-report'
 import { EpisodeMenu } from './finder-player-menu'
 import { playerEpisodes } from '@filmes/finder/player-options'
 import { FilmPlayer, AfterFilm } from './film-watch'
 import { PLAYBACK_TERMS } from '#/content/terms'
+
+// Load the lazy player before the first video query starts its timeout.
+beforeAll(() => import('./finder-player'))
 
 afterEach(() => {
   cleanup()
