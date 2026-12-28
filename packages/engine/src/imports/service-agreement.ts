@@ -488,6 +488,11 @@ export function putAgain(
   }
 }
 
+/** Whether the service that said it is gone, and only what she undid on another
+ * one still counts: the Finder has not been asked whether it has it too. */
+const isKeptHeld = ({ origin, observed, held }: Agreement) =>
+  origin === 'finder' && observed.finder === undefined && held !== undefined
+
 export function compare(
   ledger: Ledger,
   origin: ServiceId | 'finder',
@@ -522,6 +527,10 @@ export function compare(
     sent?: ((row: Agreement) => boolean) | undefined
   } = {},
 ) {
+  if (origin === 'finder')
+    for (const [place, row] of ledger)
+      if (isKeptHeld(row) && snapshot.get(place)?.value !== row.value)
+        ledger.delete(place)
   for (const [place, row] of ledger)
     if (
       (row.observed[origin] != null ||
@@ -855,7 +864,8 @@ export const dropHeld = Effect.fnUntraced(function* (
 
 // A disconnect is not a deletion to pass on. Only another account that
 // already has this value can own it now. A local line that remains will be
-// observed afresh on the next run.
+// observed afresh on the next run, but one that she undid on another account
+// is kept until then (`isKeptHeld`): it is not to go there again.
 export const forgetAgreement = Effect.fnUntraced(function* (
   slug: string,
   id: ServiceId,
@@ -878,14 +888,17 @@ export const forgetAgreement = Effect.fnUntraced(function* (
             (other) => other !== 'myanimelist' && observed[other] === row.value,
           )
         : row.origin
-    if (!origin) ledger.delete(place)
+    const isKept =
+      !origin && Object.values(held).some((value) => value === row.value)
+    const { finder: _finder, ...accounts } = observed
+    if (!origin && !isKept) ledger.delete(place)
     else
       ledger.set(place, {
         ...row,
-        origin,
+        origin: origin ?? 'finder',
         awaiting,
         ...(sent && { sent }),
-        observed,
+        observed: isKept ? accounts : observed,
         dates,
         ...(row.plays && { plays }),
         ...(row.others && { others }),

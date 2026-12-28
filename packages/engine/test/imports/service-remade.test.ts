@@ -264,7 +264,7 @@ test.each(CUT)(
       episodes: was.episodes?.map(([s, n]) => [s, n]) ?? [],
     })
     vi.useRealTimers()
-    for (const how of ['down', 'lost', 'dies'] as const) {
+    for (const how of ['down', 'lost', 'taken', 'dies'] as const) {
       let wasCut = true
       let at = 1
       for (; wasCut; at++) {
@@ -273,7 +273,7 @@ test.each(CUT)(
         const lives =
           how === 'dies'
             ? diesAt(logins, at)
-            : cutsAt(site, (one) => one.install(), at, how)
+            : cutsAt(site, (one) => one.install(), at, how, logins)
         await untilCut(undo(), how)
         wasCut = lives()
         if (how === 'dies') await restart()
@@ -313,7 +313,7 @@ test('what the Finder puts there again itself is not hers: the undo puts back al
 })
 
 test('one she made again stays hers while the undo of another is cut', async () => {
-  for (const how of ['down', 'lost', 'dies'] as const) {
+  for (const how of ['down', 'lost', 'taken', 'dies'] as const) {
     let wasCut = true
     let at = 1
     for (; wasCut; at++) {
@@ -328,7 +328,7 @@ test('one she made again stays hers while the undo of another is cut', async () 
       const lives =
         how === 'dies'
           ? diesAt(logins, at)
-          : cutsAt(site, (one) => one.install(), at, how)
+          : cutsAt(site, (one) => one.install(), at, how, logins)
       await untilCut(undo(), how)
       wasCut = lives()
       if (how === 'dies') await restart()
@@ -375,3 +375,36 @@ test('what she does here between two tries of an undo does not end it', async ()
   }
   expect(there()!.rating).toBe(8)
 })
+
+test.each([
+  ['rates it', { rating: 4 }],
+  ['goes on with it', { episodes: [...DAYS, [2, 1, OLD]] }],
+] as const)(
+  'she %s there before a cut undo gave it its list back: she is watching it',
+  async (_, edit) => {
+    const { site, sync, there, undo } = await outOfSimkl({
+      ...show,
+      status: 'hold',
+    })
+    site.refuses.add('/sync/add-to-list')
+    await undo()
+    expect(isOf(there())).toEqual(isOf(show))
+    later()
+    site.runUntil(Date.now())
+    const at = new Date().toISOString()
+    site.put({
+      ...there()!,
+      ...edit,
+      ratedAt: at,
+      watchedAt: at,
+    } as SimklItem)
+    const hers = isOf(there())
+    site.refuses.clear()
+    for (let i = 0; i < 3; i++) {
+      later(7 * 3_600_000)
+      site.runUntil(Date.now())
+      await sync()
+    }
+    expect(isOf(there())).toEqual(hers)
+  },
+)

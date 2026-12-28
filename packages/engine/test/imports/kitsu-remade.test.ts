@@ -191,14 +191,16 @@ test.each([
   { status: 'dropped', progress: 2, ratingTwenty: 15, startedAt },
   { status: 'completed', progress: 4, ratingTwenty: null, startedAt },
 ] as const)('an undo of %o ends the same wherever it is cut', async (was) => {
-  for (const how of ['down', 'lost', 'dies'] as const) {
+  for (const how of ['down', 'lost', 'taken', 'dies'] as const) {
     let wasCut = true
     let at = 1
     for (; wasCut; at++) {
       const scene = await outOfKitsu(was)
       const { site, sync, undo, restart, logins } = scene
       const lives =
-        how === 'dies' ? diesAt(logins, at) : cutsAt(site, onNetwork, at, how)
+        how === 'dies'
+          ? diesAt(logins, at)
+          : cutsAt(site, onNetwork, at, how, logins)
       await untilCut(undo(), how)
       wasCut = lives()
       if (how === 'dies') await restart()
@@ -214,4 +216,92 @@ test.each([
     // The last round had nothing left to cut.
     expect([how, at > 4]).toEqual([how, true])
   }
+})
+
+test.each(['another score', 'its first score'])(
+  'a planned one that an undo put back stays planned as she gives it %s there',
+  async (what) => {
+    const had = what === 'its first score' ? null : 15
+    const { site, sync, undo } = await outOfKitsu({
+      status: 'planned',
+      ratingTwenty: had,
+    })
+    await undo()
+    await sync(2)
+    expect(site.of(KITSU_NARUTO)).toMatchObject({
+      status: 'planned',
+      ratingTwenty: had,
+    })
+    vi.setSystemTime(Date.now() + 3_600_000)
+    site.runUntil(Date.now() - 1000)
+    site.put(KITSU_NARUTO, { ratingTwenty: 8 })
+    for (let i = 0; i < 4; i++) {
+      await sync()
+      expect(site.of(KITSU_NARUTO)).toMatchObject({
+        status: 'planned',
+        progress: 0,
+        ratingTwenty: 8,
+      })
+    }
+  },
+)
+
+test('a removal that never got there and that nobody answered is undone, and is not hers', async () => {
+  const { site, simkl, sync, undo } = await sceneOf(true)
+  site.runUntil(Date.now() - 30_000)
+  site.put(KITSU_NARUTO, { status: 'planned', ratingTwenty: 15 })
+  await sync(2)
+  const { fetch } = site
+  const put = (to: typeof fetch) => {
+    Object.assign(site, { fetch: to })
+    onNetwork(site)
+  }
+  let lost = 0
+  put(async (address, init) => {
+    const method = address instanceof Request ? address.method : init?.method
+    const body = typeof init?.body === 'string' ? init.body : ''
+    if (method !== 'DELETE' && !body.includes('delete'))
+      return await fetch(address, init)
+    lost++
+    throw new TypeError('it never got there')
+  })
+  await emptied(
+    simkl,
+    () => sync(),
+    async () => {
+      // So few go without a question.
+    },
+  )
+  expect(lost).toBeGreaterThan(0)
+  const has = site.of(KITSU_NARUTO)
+  expect(has).toMatchObject({ status: 'planned', ratingTwenty: 15 })
+  put(fetch)
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(Date.now() + 3_600_000)
+  expect(await undo()).toMatchObject({ status: 'undone', left: 0 })
+  expect(site.of(KITSU_NARUTO)).toEqual(has)
+})
+
+test('a planned one whose send to the other service she undid stays planned as she scores it', async () => {
+  const { site, simkl, run, sync } = await sceneOf(true)
+  site.runUntil(Date.now() - 30_000)
+  site.put(KITSU_NARUTO, { status: 'planned' })
+  await sync(2)
+  expect(simkl.list(person)).toHaveLength(1)
+  await run(undoServiceSends({ person, service: 'simkl' }))
+  await sync()
+  expect(simkl.list(person)).toEqual([])
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(Date.now() + 3_600_000)
+  site.runUntil(Date.now() - 1000)
+  site.put(KITSU_NARUTO, { ratingTwenty: 8 })
+  for (let i = 0; i < 4; i++) {
+    await sync()
+    expect(site.of(KITSU_NARUTO)).toMatchObject({
+      status: 'planned',
+      progress: 0,
+      ratingTwenty: 8,
+    })
+  }
+  expect(simkl.list(person).map(({ change }) => change)).toContain('rated')
 })

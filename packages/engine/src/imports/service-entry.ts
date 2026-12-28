@@ -7,6 +7,7 @@ import type {
 } from '../sources/connected-service.ts'
 import type { ServiceId } from '../sources/service-ids.ts'
 import {
+  isHeld,
   isNumbered,
   redated,
   type Agreement,
@@ -108,6 +109,15 @@ export interface Entry {
   readonly counts?: boolean | undefined
 }
 
+/** What the service has of the state of a title once `going` is there. */
+const givenBy = (
+  { row, change }: Going,
+  film: boolean,
+): Pick<Going, 'told' | 'change'> => ({
+  told: { value: film ? 'completed' : 'watching', at: row.at },
+  change,
+})
+
 /** The state a title gets with what puts it there. */
 const givenState = (
   { id, kind }: Pick<Agreement, 'id' | 'kind'>,
@@ -160,10 +170,22 @@ export function fitted(
   const state = rows.find(({ row }) => row.field === 'state')
   const has = state?.row.observed[service] ?? null
   const dueState = due.find(({ row }) => row.field === 'state')
-  const put = (going: Going, lists: boolean) =>
-    lists && unstated && !state
-      ? [going, givenState(unstated, service, going)]
-      : [going]
+  const put = (going: Going): readonly Going[] => {
+    if (!state)
+      return unstated ? [going, givenState(unstated, service, going)] : [going]
+    // Hers goes too.
+    if (dueState) return [going]
+    // The one it gets there by itself is no news of hers either: she has
+    // another, or none, as after an undo.
+    return [
+      going,
+      {
+        ...state,
+        ...givenBy(going, film),
+        row: { ...state.row, byItself: true },
+      },
+    ]
+  }
   return due.flatMap((one): readonly Going[] => {
     const { field, value, kind } = one.row
     if (field === 'rated') {
@@ -173,19 +195,20 @@ export function fitted(
       if (value === null || kind === 'episode' || listed) return [going]
       // A film comes with its watch, which she may have undone there.
       return watch && !due.includes(watch)
-        ? [asIs(watch), ...put(going, true)]
-        : put(going, true)
+        ? [asIs(watch), ...put(going)]
+        : put(going)
     }
     if (field === 'watched' && value === 'watched') {
       const going = asIs(one)
-      if (state === undefined) return put(going, true)
+      if (state === undefined) return put(going)
+      // There without the state she undid, it gets one by itself.
+      if (has === null && isHeld(state.row, service)) return put(going)
       if (!isAway(has) || (dueState && !film)) return [going]
       const { value: agreed } = state.row
       if (!film && (agreed === 'paused' || agreed === 'left'))
         return [going, instead(state, agreed)]
       // It moves by itself. Known here, it is no news of hers in a read.
-      const told = { value: film ? 'completed' : 'watching', at: one.row.at }
-      return [going, { ...state, told: told as Told, change: going.change }]
+      return [going, { ...state, ...givenBy(going, film) }]
     }
     if (field === 'watched') {
       if (kind === 'episode' || !rated) return [asIs(one)]
