@@ -104,8 +104,8 @@ const Row = Schema.Struct({
   dates: Schema.optionalKey(
     Schema.Record(Schema.String, Schema.NullOr(Schema.String)),
   ),
-  /** The date an account she left gave to a watch of hers here with no day: the
-   * same account has it again as she comes back. */
+  /** The number of the play that a watch with no day became as the Finder sent
+   * it: she may leave that account and come back. */
   given: Schema.optionalKey(Schema.String),
   /** The viewing each account has for this watch. */
   plays: Schema.optionalKey(Schema.Record(Schema.String, KnownPlay)),
@@ -449,6 +449,7 @@ export function compare(
     staleMs,
     places,
     known,
+    sent,
   }: {
     covered?: ((row: Agreement) => boolean) | undefined
     still?: ((row: Agreement) => boolean) | undefined
@@ -458,6 +459,8 @@ export function compare(
     places?: LiveService['states'] | undefined
     /** Whether the watch it has is only the one that she took out here. */
     known?: ((row: Agreement) => boolean) | undefined
+    /** Whether the watch it has is only the one the Finder sent. */
+    sent?: ((row: Agreement) => boolean) | undefined
   } = {},
 ) {
   for (const [place, row] of ledger)
@@ -675,16 +678,13 @@ export function compare(
       old.value !== null &&
       old.kind !== 'episode' &&
       places?.[old.kind].some((one) => one === old.value) === false
-    // A day alone is all of that day: the noon it went out with, or the hour
-    // she gave it there, is no later watch. Nor is the date a service gave it.
+    // The date the Finder's own play has there makes it no later watch.
     const sameWatch =
       old != null &&
       change.field === 'watched' &&
-      change.value === old.value &&
-      change.at !== null &&
-      (old.at === null
-        ? change.at === old.given
-        : old.at.length === 10 && change.at.startsWith(old.at))
+      change.value === 'watched' &&
+      old.value === 'watched' &&
+      sent?.(old) === true
     const wins =
       !old ||
       (!elsewhere &&
@@ -751,7 +751,7 @@ export const forgetAgreement = Effect.fnUntraced(function* (
     const awaiting = { ...row.awaiting }
     delete awaiting[id]
     const { sent } = settled(row, id)
-    const { [id]: date, ...dates } = row.dates ?? {}
+    const { [id]: _date, ...dates } = row.dates ?? {}
     const { [id]: _play, ...plays } = row.plays ?? {}
     const { [id]: _others, ...others } = row.others ?? {}
     const { [id]: _undone, ...held } = row.held ?? {}
@@ -761,15 +761,10 @@ export const forgetAgreement = Effect.fnUntraced(function* (
             (other) => other !== 'myanimelist' && observed[other] === row.value,
           )
         : row.origin
-    const given =
-      origin === 'finder' && row.value === 'watched' && row.at === null
-        ? date
-        : null
     if (!origin) ledger.delete(place)
     else
       ledger.set(place, {
         ...row,
-        ...(given && { given }),
         origin,
         awaiting,
         ...(sent && { sent }),

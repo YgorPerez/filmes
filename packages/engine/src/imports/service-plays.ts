@@ -10,7 +10,7 @@ import {
   type ServiceTitle,
 } from '../sources/connected-service.ts'
 import type { ServiceId } from '../sources/service-ids.ts'
-import { SourceFailure } from '../sources/Source.ts'
+import { SourceFailure, traktTimestamp } from '../sources/Source.ts'
 import type { Connection } from '../sqlite/Sqlite.ts'
 import {
   LEASE_MS,
@@ -20,7 +20,7 @@ import {
 } from './service-agreement.ts'
 import type { Going } from './service-entry.ts'
 import { promised } from './service-lease.ts'
-import { readLimits, unrecorded } from './service-limits.ts'
+import { readLimits } from './service-limits.ts'
 import type { PlacedEntry } from './service-list.ts'
 import { keyOf, sameWatch } from './service-titles.ts'
 
@@ -95,15 +95,34 @@ export const isKnown = (
   )
 }
 
+/** Whether what is there of a film is only the play the Finder sent for the
+ * watch she has here: by its number, which no other account has, or by the
+ * noon that a day alone goes out with. */
+export const isSent = (
+  { at, given }: Pick<Agreement, 'at' | 'given'>,
+  there: readonly Watched[],
+) => {
+  const [only, ...others] = there
+  if (!only || others.length > 0) return false
+  return at === null
+    ? given !== undefined && only.play === given
+    : at.length === 10 && isThat({ at: traktTimestamp(at) }, only)
+}
+
 /** The row with what a read of its title has `there`. */
 export function reading(
   row: Agreement,
   service: ServiceId,
   there: readonly Watched[],
 ): Agreement {
-  const next = knowing(row, service, learnt(row, service, there))
-  const known = next.plays?.[service]
+  const read = knowing(row, service, learnt(row, service, there))
+  const known = read.plays?.[service]
   const last = row.plays?.[service]
+  // It went out with no day, and here is the number it got.
+  const next =
+    last && 'released' in last && known && 'id' in known
+      ? { ...read, given: known.id }
+      : read
   const had = next.others?.[service] ?? []
   // A read had only one of hers, and what we sent may still get there.
   const ours =
@@ -182,6 +201,17 @@ export const playsOnTheWay = Effect.fnUntraced(function* (
     // Of the connection before this one, and which title is not known.
     (lastPlay !== undefined && now < lastPlay + PLAYS_MS)
   )
+})
+
+/** Whether the sync adds no play now: one may be on its way, or may have gone
+ * with no record of it. */
+export const holdsPlays = Effect.fnUntraced(function* (
+  slug: string,
+  service: ServiceId,
+) {
+  if (yield* playsOnTheWay(slug, service)) return true
+  const at = (yield* readLimits(slug, service))?.unrecordedAt
+  return at !== undefined && (yield* Clock.currentTimeMillis) < at + PLAYS_MS
 })
 
 /** The titles (IMDb) whose play went there within the hour. */
@@ -277,9 +307,7 @@ export const forgetPlays = Effect.fnUntraced(function* (
   const { open, sent } = yield* readPlays(slug, service)
   yield* (yield* DataStore).remove(pathOf(slug, service))
   // With none since, the one of an earlier connection still counts.
-  const kept = yield* readLimits(slug, service)
-  const now = yield* Clock.currentTimeMillis
-  const before = { ...kept, ...unrecorded(kept, now) }.lastPlay ?? 0
+  const before = (yield* readLimits(slug, service))?.lastPlay ?? 0
   const last = Math.max(before, open ?? 0, ...Object.values(sent))
   return last > 0 ? last : null
 })

@@ -1,7 +1,12 @@
 // Whose a play is (#4196): the paths on which the Finder took one of hers for its own, or sent one twice. What always holds
 // is at the top of `service-plays.ts`, and `trakt-safety.test.ts` looks for others.
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
-import { personRate, unmarkEpisodes } from '../../src/index.ts'
+import {
+  personRate,
+  recommendSession,
+  recordFeedback,
+  unmarkEpisodes,
+} from '../../src/index.ts'
 import { FILM, FIRST, NOON, OTHER, useTrakt } from './trakt-scene.ts'
 import { FILMS, person, watched } from './two-services.ts'
 
@@ -379,6 +384,48 @@ test.each(['by itself', 'after a snapshot', 'as she connects again'])(
   },
 )
 
+test.each(
+  (['a sync', 'a snapshot'] as const).flatMap((first) =>
+    [5, 59].flatMap((minutes) =>
+      [false, true].map((rewatch) => ({ first, minutes, rewatch })),
+    ),
+  ),
+)(
+  'a Sessão told $minutes min after $first first kept a record goes there once, seen before: $rewatch',
+  async ({ first, minutes, rewatch }) => {
+    const scene = useTrakt(null)
+    const { site, sync, sees, run, later } = scene
+    if (rewatch) site.watch('movies', FILM, EARLIER)
+    if (rewatch) await sees(FILM, '2019-03-01')
+    const before = site.of(FILM).length
+    const { session } = await run(
+      recommendSession({ attendees: [person, 'bruno'] }),
+    )
+    await (first === 'a sync' ? sync() : scene.snapshot())
+    // It answers as before the play for most of the hour after it.
+    site.caches()
+    later(minutes)
+    await run(
+      recordFeedback({
+        session: session.id,
+        film: FILM,
+        ratings: [`${person}=8/10`],
+      }),
+    )
+    expect(site.of(FILM)).toHaveLength(before + 1)
+    expect(site.ratings.get(FILM)).toBe(8)
+    later(50)
+    await sync()
+    site.clears()
+    for (let i = 0; i < 5; i++) {
+      later(i === 0 ? 11 : 61)
+      await sync()
+    }
+    expect(site.of(FILM)).toHaveLength(before + 1)
+    expect(site.ratings.get(FILM)).toBe(8)
+  },
+)
+
 test('what a connection with no record yet has not got goes after the hour', async () => {
   const { site, sync, sees, later } = useTrakt(null)
   await sees(FILM)
@@ -412,6 +459,54 @@ test.each(['2026-10-02', null])(
     expect(here()).not.toContain(FILM)
   },
 )
+
+test.each(['00:30:00', '12:00:01', '21:00:00', '23:59:00'])(
+  'a play of her own at %s of the day she marked here is hers as she connects again',
+  async (time) => {
+    const scene = useTrakt()
+    const { site, sync, sees, unsees, later } = scene
+    await sees(FILM)
+    await scene.disconnects()
+    const hers = site.watch('movies', FILM, `2026-10-02T${time}.000Z`)
+    scene.connects()
+    await sync()
+    later(61)
+    await sync()
+    await expect(unsees(FILM)).rejects.toThrow('seen_elsewhere')
+    await sync()
+    expect(site.of(FILM)).toEqual([hers])
+  },
+)
+
+test('a later hour that Simkl has of the day she marked here is of Simkl', async () => {
+  const { simkl, sync, sees, unsees, disconnects } = useTrakt()
+  await disconnects()
+  await sees(FILM)
+  simkl.connect(person)
+  simkl.does(person, watched(FILM, '2026-10-02T21:00:00.000Z'))
+  await sync()
+  await expect(unsees(FILM)).rejects.toThrow('seen_elsewhere')
+})
+
+test('the play of another account is not the one a watch with no day became', async () => {
+  const scene = useTrakt()
+  const { site, sync, sees, unsees, later } = scene
+  await sees(FILM, null)
+  await sync()
+  later(61)
+  await sync()
+  const [ours] = site.of(FILM)
+  await scene.disconnects()
+  site.plays = []
+  const hers = site.watch('movies', FILM, ours!.at)
+  scene.connects()
+  await sync()
+  later(61)
+  await sync()
+  await expect(unsees(FILM)).rejects.toThrow('seen_elsewhere')
+  await sync()
+  expect(site.of(FILM)).toEqual([hers])
+})
 
 test('a film an account brought stays without it, and taking out a later watch leaves it here', async () => {
   const scene = useTrakt()
