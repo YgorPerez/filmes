@@ -2718,12 +2718,12 @@ function providerLog(
 function addonFailure(
   error: string,
   tried?: number,
-  details: ProviderDiagnostic = {},
+  { left, ...details }: ProviderDiagnostic & { left?: true } = {},
 ) {
   const diagnostic = resolverOrigin(details.diagnostic)
-  if (error === 'file_restricted') return response({ error, tried }, 451)
+  if (error === 'file_restricted') return response({ error, tried, left }, 451)
   const status = error === 'no_source' ? 404 : error === 'preparing' ? 409 : 502
-  const answer = response({ error, tried }, status)
+  const answer = response({ error, tried, left }, status)
   if (status === 502) {
     const known = NAMED_FAILURES.includes(error)
     // Keep the legacy body and status. A gateway may replace a 502 body.

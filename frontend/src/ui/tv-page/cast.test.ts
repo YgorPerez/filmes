@@ -842,6 +842,7 @@ type Row = {
   resolution: number
   audio?: string
   codec?: string
+  toFetch?: true
 }
 /** The film at 147 s in the first of `rows`, on a receiver that plays none of
  * the files in `dead`. The server opens none in `refused`, and ranks the rest as
@@ -857,6 +858,8 @@ async function castFrom(
   converter: (download: unknown) => object | number = () => ({}),
 ) {
   const refused = new Set<string>()
+  /** What the next requests get instead of a file. */
+  const replies: (Response | Promise<Response>)[] = []
   /** After how long each one fails; without it, at the end of its time. */
   const dead = new Map<string, { after?: number; why: string }>()
   const listing = rows.map(({ audio = 'en', ...row }, index) => ({
@@ -906,6 +909,8 @@ async function castFrom(
         }),
       }),
       resolver: (body) => {
+        const reply = replies.shift()
+        if (reply) return reply
         const file = openedBy(body)
         if (!file || refused.has(file.fileId)) return 404
         return {
@@ -943,6 +948,7 @@ async function castFrom(
   return {
     ...receiver,
     refused,
+    replies,
     dead,
     says,
     picksVoice: (name: string) => {
@@ -1397,7 +1403,7 @@ const inFrench = inLanguage('fr-1080', 'fr-720', 'fr-480')
 /** What plays, and then what takes over each time it breaks, to the end. */
 async function untilNothing(cast: Awaited<ReturnType<typeof castFrom>>) {
   const played: string[] = []
-  while (cast.video.url && played.length < 12) {
+  while (cast.video.url && played.length < 40) {
     played.push(cast.video.url.split('/').at(-1)!)
     await cast.breaks()
   }
@@ -1468,6 +1474,34 @@ test.each([false, true])(
     expect(last('idle')).toMatchObject({
       failed: { why: expect.stringMatching(/não abriu nenhum/) as string },
     })
+  },
+)
+
+// Cast orders its own list, so a worse file never comes first (#4669).
+test.each(['playing', 'paused'])(
+  'over a film in 720p, %s, with a 480p in the list, only the 1080p is tried on Cast, and the film comes back',
+  async (how) => {
+    const rows = [B!, LOW, FULL].map(german)
+    const cast = await castFrom(rows, undefined, german1st)
+    const { says, dead, video, player, notices, asks } = cast
+    if (how === 'paused') await says('pause')
+    const opened = vi.spyOn(player, 'open')
+    const urls = () => opened.mock.calls.map(([url]) => url.at(-1))
+    const film = { position: 147_000, playing: how === 'playing' }
+    dead.set('a', AT_ONCE)
+    await says('quality', 1080)
+    expect(urls()).toEqual(['a', 'b'])
+    expect(video).toMatchObject({
+      ...film,
+      url: expect.stringMatching(/b$/) as string,
+    })
+    expect(notices()).toEqual([
+      'Mudando para a qualidade 1080p…',
+      'A qualidade 1080p não abriu. Continua na Fonte 1.',
+    ])
+    const requests = asks().length
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(asks()).toHaveLength(requests)
   },
 )
 
@@ -1571,27 +1605,294 @@ test.each([
   },
 )
 
-// A list opens eight files at most (#4783), and her language comes first (#4669).
-// What the server passes over does not count.
-test('a ready file in English still has its turn on Cast after two copies of each quality in hers break', async () => {
-  const names = ['de-720', 'de-480', 'de-900', 'de-1080']
-  const copies = names.flatMap((name) =>
-    inLanguage(name, name, name).map((row, copy) => ({
+/** `count` copies of each of `names`, one after another. */
+const copiesOf = (count: number, ...names: string[]) =>
+  names.flatMap((name) =>
+    inLanguage(...Array<string>(count).fill(name)).map((row, copy) => ({
       ...row,
       fileId: `${name}-${copy + 1}`,
     })),
   )
+const numbered = (name: string, from: number, to: number) =>
+  Array.from({ length: to - from + 1 }, (_, at) => `${name}-${from + at}`)
+const fileIn = ({ video }: { video: { url: string } }) =>
+  video.url.split('/').at(-1)!
+/** She picked 720p over a film in English, and asks for German. */
+async function manyInHers(
+  count: number,
+  ...more: Parameters<typeof castFrom> extends [Row[], ...infer Rest]
+    ? Rest
+    : never
+) {
+  const [film, profile = german1st, converter] = more
   const cast = await castFrom(
-    [...inLanguage('en-1080'), ...copies, ...inLanguage('en-720')],
+    [
+      ...inLanguage('en-1080'),
+      ...copiesOf(count, 'de-720'),
+      ...inLanguage('en-720'),
+    ],
+    film,
+    profile,
+    converter,
+  )
+  await cast.says('quality', 720)
+  return cast
+}
+/** What opens from now on, and how many were on their way at once. */
+function openings(cast: Awaited<ReturnType<typeof castFrom>>) {
+  const files: string[] = []
+  let now = 0
+  let most = 0
+  const { open } = cast.player
+  cast.player.open = async (...asked) => {
+    files.push(asked[0].split('/').at(-1)!)
+    most = Math.max(most, ++now)
+    return open(...asked).finally(() => (now -= 1))
+  }
+  return { files, most: () => most }
+}
+const timesUp = (...slow: string[]) =>
+  Response.json(
+    {
+      error: 'no_source',
+      left: true,
+      failures: Object.fromEntries(slow.map((id) => [id, 'file_stalled'])),
+    },
+    { status: 404 },
+  )
+const sendsAgain = async (
+  { on }: Awaited<ReturnType<typeof castFrom>>,
+  more: object = {},
+) => {
+  on.hears({ ...title, ...more, code: 'again' })
+  await settle()
+}
+
+// "Continua tentando o idioma que pediu até esgotar as opções" (#4669): the
+// eight of the automatic list (#4783) do not end a picked quality.
+test('the tenth copy in hers plays on Cast, and the one in English is never asked for', async () => {
+  const cast = await manyInHers(10)
+  const { files } = openings(cast)
+  for (const file of numbered('de-720', 1, 9)) {
+    expect(fileIn(cast)).toBe(file)
+    await cast.breaks()
+  }
+  expect(fileIn(cast)).toBe('de-720-10')
+  expect(files).toEqual(numbered('de-720', 2, 10))
+  expect(cast.of('resolver').at(-1)!.failedFiles).toEqual(
+    numbered('de-720', 1, 9),
+  )
+})
+
+test('another language plays on Cast only once every copy in hers failed, however many', async () => {
+  const cast = await manyInHers(20)
+  expect(await untilNothing(cast)).toEqual([
+    ...numbered('de-720', 1, 20),
+    'en-720',
+    'en-1080',
+  ])
+})
+
+test('over a film that does not come back, the copies fail one at a time on Cast, past eight, before the one in English', async () => {
+  const cast = await castFrom(
+    [
+      ...inLanguage('en-1080'),
+      ...copiesOf(12, 'de-720'),
+      ...inLanguage('en-720'),
+    ],
     undefined,
     german1st,
   )
-  for (const name of names) cast.refused.add(name + '-1')
+  const { files, most } = openings(cast)
+  const { open } = cast.player
+  cast.player.open = async (...asked) =>
+    (await open(...asked)) ??
+    (asked[0].endsWith('en-720') ? undefined : 'media_error')
+  await cast.says('quality', 720)
+  expect(files).toEqual([...numbered('de-720', 1, 12), 'en-720'])
+  expect(most()).toBe(1)
+})
+
+test('past eight copies in the voice she picked, no other language plays on Cast, and it says why', async () => {
+  const cast = await castFrom(
+    [
+      ...inLanguage('en-1080', 'fr-1080'),
+      ...copiesOf(10, 'fr-720'),
+      ...inLanguage('en-720', 'de-720'),
+    ],
+    undefined,
+    german1st,
+  )
+  await cast.picksVoice('Francês')
   await cast.says('quality', 720)
   expect(await untilNothing(cast)).toEqual([
-    ...names.flatMap((name) => [name + '-2', name + '-3']),
+    ...numbered('fr-720', 1, 10),
+    'fr-1080',
+  ])
+  expect(cast.last('idle')).toMatchObject({
+    failed: { why: expect.stringMatching(/não abriu nenhum/) as string },
+  })
+})
+
+test('what the server skips and what the converter refused cost no turn on Cast, and are not asked for again', async () => {
+  const bad = numbered('de-720', 2, 7)
+  const cast = await castFrom(
+    [
+      ...inLanguage('en-1080'),
+      ...copiesOf(18, 'de-720').map((row) =>
+        bad.includes(row.fileId) ? { ...row, codec: 'HEVC' } : row,
+      ),
+      ...inLanguage('en-720'),
+    ],
+    twoVoices(),
+    german1st,
+    (download) => (bad.includes(download as string) ? 451 : {}),
+  )
+  for (const file of numbered('de-720', 8, 9)) cast.refused.add(file)
+  await cast.says('quality', 720)
+  const played = await untilNothing(cast)
+  expect(played.slice(0, 11)).toEqual([
+    'de-720-1',
+    ...numbered('de-720', 10, 18),
     'en-720',
   ])
+  const converted = cast
+    .of('conversao')
+    .map(({ download }) => download as string)
+    .filter((download) => bad.includes(download))
+  expect(converted).toEqual(bad)
+})
+
+test.each(['Cancelar', 'another title'])(
+  '%s after eight copies ends the search on Cast, which says until then that it goes on',
+  async (how) => {
+    const cast = await manyInHers(12)
+    for (const _ of numbered('de-720', 1, 8)) await cast.breaks()
+    expect(fileIn(cast)).toBe('de-720-9')
+    let answers = () => {}
+    cast.replies.push(
+      new Promise((resolve) => {
+        answers = () => resolve(timesUp())
+      }),
+    )
+    await cast.breaks()
+    // The TV and the remote both say that it looks for another one.
+    expect(cast.shows.at(-1)).toMatchObject({ view: { at: 'loading' } })
+    expect(cast.last('idle')).toMatchObject({
+      loading: { film: title.film, choices: ['Cancelar'] },
+    })
+    const asked = cast.of('resolver').length
+    if (how === 'Cancelar') {
+      cast.on.hears({ type: 'choose', value: 'Cancelar' })
+      await settle()
+    } else await sendsAgain(cast, { film: 'tt9000102' })
+    answers()
+    await vi.advanceTimersByTimeAsync(60_000)
+    const after = cast.of('resolver').slice(asked)
+    expect(after.some(({ exactQuality }) => exactQuality)).toBe(false)
+    expect(after.every(({ film }) => film === 'tt9000102')).toBe(true)
+    // It was no end by time: the same title begins anew.
+    await sendsAgain(cast)
+    expect(cast.asks().at(-1)).toEqual({ from: 0, failedFiles: [] })
+  },
+)
+
+// A search can take minutes: 45 s at most for each file (#4669).
+test('the TV counts each copy that hangs, and the remote can end the search all along, past eight, on Cast', async () => {
+  const cast = await manyInHers(12)
+  const { files, most } = openings(cast)
+  const { open } = cast.player
+  cast.player.open = async (...asked) => {
+    const [url] = asked
+    await open(...asked)
+    await new Promise((resolve) => setTimeout(resolve, 45_000))
+    return url && 'media_stalled'
+  }
+  await cast.breaks()
+  for (const tried of Array.from({ length: 10 }, (_, at) => at)) {
+    expect(cast.shows.at(-1)).toMatchObject({ view: { at: 'loading', tried } })
+    expect(cast.last('idle')).toMatchObject({
+      loading: { film: title.film, choices: ['Cancelar'] },
+    })
+    await vi.advanceTimersByTimeAsync(45_000)
+  }
+  expect(files).toEqual(numbered('de-720', 2, 12))
+  expect(most()).toBe(1)
+  const asked = cast.of('resolver').length
+  cast.on.hears({ type: 'choose', value: 'Cancelar' })
+  await vi.advanceTimersByTimeAsync(120_000)
+  expect(cast.of('resolver')).toHaveLength(asked)
+  expect(cast.video.url).toBe('')
+})
+
+test('when the time ends with copies in hers left no other language plays on Cast, and the title sent again goes on with them', async () => {
+  const cast = await manyInHers(12)
+  cast.replies.push(timesUp('de-720-2', 'de-720-3'))
+  await cast.breaks()
+  expect(cast.video.url).toBe('')
+  expect(cast.last('idle')).toMatchObject({ failed: { film: title.film } })
+  await sendsAgain(cast)
+  expect(fileIn(cast)).toBe('de-720-4')
+  expect(cast.asks().at(-1)).toEqual({
+    exactQuality: 720,
+    anyAudio: true,
+    from: 0,
+    failedFiles: numbered('de-720', 1, 3),
+  })
+  // Hers to the end, then the others, and then once the ones that were slow.
+  expect(await untilNothing(cast)).toEqual([
+    ...numbered('de-720', 4, 12),
+    'en-720',
+    'en-1080',
+    ...numbered('de-720', 2, 3),
+  ])
+  // Nothing is left: the next one begins anew.
+  await sendsAgain(cast)
+  expect(cast.asks().at(-1)).toEqual({ from: 0, failedFiles: [] })
+})
+
+test.each([
+  ['another title', { film: 'tt9000102' }],
+  ['another episode', { episodeId: 'tt9000601', season: 1, episode: 1 }],
+])(
+  'a search that ended by time is forgotten on Cast with %s',
+  async (_, other) => {
+    const cast = await manyInHers(12)
+    cast.replies.push(timesUp())
+    await cast.breaks()
+    for (const sent of [other, {}]) {
+      await sendsAgain(cast, sent)
+      expect(cast.asks().at(-1)).toEqual({ from: 0, failedFiles: [] })
+    }
+  },
+)
+
+test('a pick over a film that ended by time goes on with the next copy on Cast', async () => {
+  const cast = await castFrom([
+    FULL,
+    B!,
+    C!,
+    D!,
+    { fileId: 'e', resolution: 720 },
+  ])
+  for (const each of 'bcde') cast.dead.set(each, IN_TIME)
+  const { files } = openings(cast)
+  await cast.says('quality', 720)
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(files).toEqual(['b', 'c', 'd', 'a'])
+  files.length = 0
+  await cast.says('quality', 720)
+  await vi.advanceTimersByTimeAsync(20_000)
+  // The one with no turn yet, and then the ones that may open by now.
+  expect(files).toEqual(['e', 'b'])
+  await vi.advanceTimersByTimeAsync(40_000)
+  expect(fileIn(cast)).toBe('a')
+})
+
+test('an automatic play still stops at eight files on Cast (#4783)', async () => {
+  const cast = await castFrom(copiesOf(12, 'de-720'), undefined, german1st)
+  expect(await untilNothing(cast)).toEqual(numbered('de-720', 1, 8))
+  expect(cast.of('resolver')).toHaveLength(8)
 })
 
 // The converter's refusal of a file holds for the title, also in the list that a
@@ -3386,6 +3687,33 @@ test('when nobody can tell how the picked file goes, the film stays and she pick
   })
   expect(video.url).toBe('https://private.example/0')
   expect(of('resolver').filter(({ manual }) => manual)).toHaveLength(1)
+})
+
+test('a quality picked again, after nobody could tell of the copy that downloads, waits for that copy again and not for one in English', async () => {
+  const { says, replies, asks, plays, state } = await castFrom(
+    [
+      { ...FULL, audio: 'de' },
+      { ...B!, audio: 'de', toFetch: true },
+      { ...C!, audio: 'en' },
+    ],
+    undefined,
+    german1st,
+  )
+  for (const each of [1, 2]) {
+    replies.push(
+      Response.json(
+        { error: 'preparing', fileId: 'b', unknown: true },
+        { status: 409 },
+      ),
+    )
+    await says('quality', 720)
+    const picks = asks().filter(({ manual }) => manual)
+    expect(picks.map(({ expectedFile }) => expectedFile)).toEqual(
+      Array.from({ length: each }, () => 'b'),
+    )
+    expect(plays()).toBe('a')
+    expect(state().pick).toMatch('não diz como está o arquivo')
+  }
 })
 
 test('a missing file keeps the picture without waiting or excluding a later pick', async () => {

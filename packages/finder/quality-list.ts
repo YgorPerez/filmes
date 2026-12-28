@@ -204,8 +204,8 @@ export const qualityShown = (picked?: number, playing = 0) =>
   picked !== undefined && playing > picked ? playing : picked
 
 /** Where a file is in the order of a play with a quality picked, part by part:
- * her language, whether it is ready, the height from the picked one down, then up. None in
- * Automática. */
+ * her language, whether it is ready, the height from the picked one down, then
+ * up. None in Automática. */
 function placeIn(asked: Asked) {
   const { picked, anyAudio } = asked
   const distanceOf = distance(asked)
@@ -250,9 +250,15 @@ export function overFilm(
   const { picked, languages } = asked
   if (picked === undefined) return 'takes'
   const placeOf = placeIn({ picked, languages, original: asked.original })
-  const turn = before(placeOf(opened), placeOf(playing))
+  // The film is there, however it came to be, and the quality she picked herself is
+  // waited for over it.
+  const waited = opened.resolution === picked
+  const turn = before(
+    placeOf(waited ? { ...opened, toFetch: undefined } : opened),
+    placeOf({ ...playing, toFetch: undefined }),
+  )
   if (turn > 0) return 'stays'
-  if (opened.resolution === picked) return 'takes'
+  if (waited) return 'takes'
   if (turn === 0) return 'stays'
   return (opened.resolution ?? 0) > picked ? 'higher' : 'takes'
 }

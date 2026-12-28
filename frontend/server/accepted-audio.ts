@@ -36,6 +36,8 @@ const MOST_UNPROVEN = 5
 
 type Answer = {
   error?: unknown
+  /** The time ended with files of this language still to try. */
+  left?: unknown
   audio?: unknown
   fileId?: unknown
   remaining?: unknown
@@ -119,7 +121,14 @@ export async function throughAccepted(
     const found = await inLanguage({ ...body, ...ask }, code, play, left > 0)
     if (!found) continue
     const { answer, said } = found
-    if (typeof said.error !== 'string' || !NOTHING.includes(said.error))
+    // In a quality she picked, no other language has its turn before all of
+    // these did: the next request goes on with them.
+    const waits = body.exactQuality !== undefined && said.left === true
+    if (
+      waits ||
+      typeof said.error !== 'string' ||
+      !NOTHING.includes(said.error)
+    )
       return goingOn(answer, said, left)
     // A file on its way, or a torrent for the app, says more than nothing.
     if (!first || first.status === 404) first = answer

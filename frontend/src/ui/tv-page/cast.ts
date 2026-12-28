@@ -6,7 +6,7 @@ import { titleSources } from './converted-sources'
 import type { Player } from './player'
 import { answered, asker, askingBy, type Casa, isRead } from './site'
 import { Stage } from './stage'
-import type { Named } from './viewing'
+import type { Named, Unfinished } from './viewing'
 import type { Messages } from './words'
 import { wait } from './wait'
 
@@ -109,6 +109,8 @@ export function castTv({
   // A new grant creates another receiver on the same channel.
   let generation = 0
   let screen: TvFrame | undefined
+  /** For as long as this page is open. */
+  const unfinished: Unfinished = {}
   /** One title at a time, each with its own grant. */
   let turn: Promise<void> = Promise.resolve()
   let idle: ReturnType<typeof setTimeout> | undefined
@@ -222,6 +224,7 @@ export function castTv({
       capabilities: () => Promise.resolve(CAST_CAPABILITIES),
       sources: (asking, body) => titleSources(asking, body, film, castPlays),
       kind: CAST_RECEIVER,
+      unfinished,
       readMessages,
       words: WORDS,
       named,

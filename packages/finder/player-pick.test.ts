@@ -35,6 +35,8 @@ const golden = JSON.parse(
     languages?: string[]
     openedAudio?: string[]
     playingAudio?: string[]
+    openedToFetch?: true
+    playingToFetch?: true
     takes: boolean
     /** It does not, but what comes after it may. */
     higher?: boolean
@@ -58,11 +60,20 @@ for (const { name, pick, stage, opened, ...told } of golden.told)
 for (const { name, asked, opened, playing, ...more } of golden.takesOver)
   void test('takes the place of what plays: ' + name, () => {
     const { languages = [], openedAudio, playingAudio, takes, higher } = more
+    const { openedToFetch, playingToFetch } = more
     assert.equal(
       overFilm(
         { picked: asked ?? undefined, languages },
-        { resolution: opened ?? undefined, audio: openedAudio },
-        { resolution: playing ?? undefined, audio: playingAudio },
+        {
+          resolution: opened ?? undefined,
+          audio: openedAudio,
+          toFetch: openedToFetch,
+        },
+        {
+          resolution: playing ?? undefined,
+          audio: playingAudio,
+          toFetch: playingToFetch,
+        },
       ),
       takes ? 'takes' : higher ? 'higher' : 'stays',
     )

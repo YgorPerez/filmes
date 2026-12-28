@@ -62,6 +62,7 @@ import {
   type Playing,
 } from './player'
 import { Proof } from './proof'
+import { passes, QualitySearch } from './quality-search'
 import { type Asking, isRead, type Profile } from './site'
 import {
   type Episode,
@@ -114,8 +115,24 @@ type Prepared = { file: Found; probe: VideoPlayer; began: number }
 type QualityPick = { quality: number; language?: string }
 
 type VoicePick = { name: string; language: string }
-const picksVoice = ({ language }: VoicePick) =>
-  namesLanguage(language) ? languageBase(language) : undefined
+const knownBase = (language?: string) =>
+  namesLanguage(language) ? languageBase(language!) : undefined
+const picksVoice = ({ language }: VoicePick) => knownBase(language)
+
+/** What a pick of quality leaves for the next try, once nothing plays. */
+export type Unfinished = { search?: KeptSearch }
+type KeptSearch = {
+  /** Whose title. */
+  of: string
+  held: QualityPick
+  voice?: string
+  accepted?: OfferedLanguage
+  search: QualitySearch
+  broken: Set<string>
+  tried: TriedCopies
+  blocked: RestrictedFiles
+  conversions: ReturnType<typeof conversionMemory>
+}
 
 type Given = {
   readMessages: Messages
@@ -129,6 +146,8 @@ type Given = {
   /** What it proves when watched whole (#4028). */
   kind?: TestedTvKind
   sources?: Listing
+  /** A search that ended by time, for the title sent again. */
+  unfinished?: Unfinished
   /** With none, the site is asked. */
   named?: Named
   /** The view or the player is another. */
@@ -201,10 +220,10 @@ export class Viewing {
   /** What she took in this title when it had none of her languages. */
   private _accepted: OfferedLanguage | undefined
   private _found: Found | undefined
-  private readonly _blocked = new RestrictedFiles()
+  private _blocked = new RestrictedFiles()
   private _conversions = conversionMemory()
   /** What this title learned of its files, for Qualidade (#4672). */
-  private readonly _tried = new TriedCopies()
+  private _tried = new TriedCopies()
   /** The file she picked by hand. */
   private _chosen: Found | undefined
   /** The quality she picked in this title. */
@@ -216,7 +235,9 @@ export class Viewing {
   /** The quality told of last, in its place. */
   private _told: number | undefined
   /** The files that broke, or that the player did not open. */
-  private readonly _broken = new Set<string>()
+  private _broken = new Set<string>()
+  /** What the pick of a quality went through so far. */
+  private _search: QualitySearch | undefined
   private _opens: object = {}
   /** The file that takes over from a silent one, already asked for. */
   private _spare: Found | undefined
@@ -264,6 +285,7 @@ export class Viewing {
     this._proof = new Proof(given.ask, given.kind)
     const { household, profile } = given
     this._who = { household, attendees: [profile.person] }
+    this._takeSearch()
   }
 
   /** Whoever has it hears of it from here on. */
@@ -490,22 +512,32 @@ export class Viewing {
   private _listing() {
     const { ask, sources = titleSources } = this._given
     const request = this._request(this._opens)
-    if (!this._held) return sources(ask, request)
-    const { quality, language } = this._held
+    return sources(
+      ask,
+      this._held ? this._heldRequest(this._held, request) : request,
+    )
+  }
+  /** The files of the quality she picked, without the ones it went through. */
+  private _heldRequest(
+    { quality, language }: QualityPick,
+    request: ReturnType<Viewing['_request']>,
+  ) {
+    const search = (this._search ??= new QualitySearch())
+    const { spent } = this._tried.known()
     const failed = [
-      ...new Set([...this._broken, ...this._tried.known().spent]),
+      ...new Set([...this._broken, ...spent, ...search.known()]),
     ].filter(Boolean)
     const voice = language ? undefined : this._voice
-    const held = { quality, voice, failed }
+    const held = { quality, voice, failed, search }
     const { acceptedAudio: hers, fallback } = request
-    return sources(ask, {
+    return {
       ...request,
       audio: language || voice || request.audio,
       fallback: voice || fallback,
       acceptedAudio:
         voice || !hers ? undefined : (language ? [language] : []).concat(hers),
       held,
-    })
+    }
   }
   private _request(capabilities: object) {
     const { person, playbackProfile: tastes } = this._given.profile
@@ -583,9 +615,50 @@ export class Viewing {
     if (other && height !== this._told) this._notify(other)
     this._told = height
   }
+  /** The title sent again goes on with a search that ended by time. */
+  private _keepSearch() {
+    const { unfinished } = this._given
+    if (!unfinished || !this._held || !this._search?.unfinished) return
+    unfinished.search = {
+      of: this._nameOf(),
+      held: this._held,
+      voice: this._voice,
+      accepted: this._accepted,
+      search: this._search,
+      broken: this._broken,
+      tried: this._tried,
+      blocked: this._blocked,
+      conversions: this._conversions,
+    }
+  }
+  private _nameOf() {
+    const { household, profile } = this._given
+    const { film, episodeId } = this._title
+    return JSON.stringify([household, profile.person, film, episodeId])
+  }
+  /** Whatever title comes next, the search is no longer kept. */
+  private _takeSearch() {
+    const { unfinished } = this._given
+    const kept = unfinished?.search
+    if (unfinished) unfinished.search = undefined
+    if (kept?.of !== this._nameOf()) return
+    this._held = kept.held
+    this._voice = kept.voice
+    this._accepted = kept.accepted
+    this._broken = kept.broken
+    this._tried = kept.tried
+    this._blocked = kept.blocked
+    this._conversions = kept.conversions
+    this._search = kept.search
+    this._search.again()
+  }
+
   private _offer(next: NoSource, position: number) {
     const { asks } = next
-    if (!asks) return this._given.over(next)
+    if (!asks) {
+      this._keepSearch()
+      return this._given.over(next)
+    }
     // The language she takes goes on from here.
     this._title = { ...this._title, position }
     return this._show({ at: 'ask', asks })
@@ -675,6 +748,7 @@ export class Viewing {
     if (this._answer) return this._answer(label)
     this._pressed = true
     this._accepted = view.asks.languages.find((each) => each.label === label)
+    this._search = undefined
     this._voice = this._accepted?.code
     void this._open()
   }
@@ -799,7 +873,9 @@ export class Viewing {
   }
   private _failedFile({ detail }: Found, reason?: string) {
     this._tried.failed(detail, reason)
-    if (detail.fileId) this._broken.add(detail.fileId)
+    if (!detail.fileId) return
+    this._broken.add(detail.fileId)
+    this._search?.had(detail.fileId, lostMedia(reason))
   }
   private _recover(reason: string) {
     this._failedFile(this._found!, reason)
@@ -872,7 +948,7 @@ export class Viewing {
     this._stopCount()
     this._cancelOpening?.()
     this._spare = this._chosen = undefined
-    this._held = this._told = this._voice = undefined
+    this._held = this._told = this._voice = this._search = undefined
     this._broken.clear()
     const mine = ++this._turn
     this._life.replace()
@@ -936,6 +1012,7 @@ export class Viewing {
   cancel = () => {
     if (this._pending?.waiting && this._view.at === 'playing') {
       this._abortPick()
+      this._search = undefined
       return void this._finishSwitch(undefined, 'Troca cancelada.')
     }
     this._stopCount()
@@ -1023,11 +1100,33 @@ export class Viewing {
     // The row alone asks for it, whatever voice she picked before.
     const picked = { quality: value, language: options.marks.get(value) }
     if (!left.some(({ resolution }) => resolution === value)) return
-    const { tiers, aimOf } = this._qualityTiers(picked, left)
+    const { tiers, aimOf } = this._searchTiers(picked, left)
     // Nothing keeps the voice: the film stays, and it is said.
     if (!tiers.length)
       return this._notify(this._refused('voice_unavailable', '', value))
     return this._switchFile(tiers, { picked, aimOf })
+  }
+
+  /** `_qualityTiers`, from where the last try of the same pick ended by time:
+   * the files that had no turn, and then the ones that may open by now. */
+  private _searchTiers(picked: QualityPick, left: SourceDetail[]) {
+    const of = JSON.stringify([picked.quality, picked.language, this._voice])
+    const last = this._search
+    if (last?.unfinished && last.of === of) {
+      last.again()
+      const had = new Set(last.known())
+      const back = new Set(last.back())
+      const among = (files: (id: string) => boolean) =>
+        this._qualityTiers(
+          picked,
+          left.filter(({ fileId = '' }) => files(fileId)),
+        )
+      const { tiers, aimOf } = among((id) => !had.has(id))
+      const all = tiers.concat(among((id) => back.has(id)).tiers)
+      if (all.length) return { tiers: all, aimOf }
+    }
+    this._search = new QualitySearch(of)
+    return this._qualityTiers(picked, left)
   }
 
   private _mismatch(file: Found, wanted?: string, quality?: number) {
@@ -1092,15 +1191,16 @@ export class Viewing {
     current: () => boolean,
     queues: SourceDetail[][],
     pick: (detail: SourceDetail) => Promise<PickResult>,
-  ): Promise<PickResult> {
+  ): Promise<{ result: PickResult; over?: boolean }> {
     let asked: PickResult
     for (const [at, queue] of queues.entries()) {
       const { result, over } = await this._resolveQueue(current, queue, pick)
       // Why none of what she asked for opened.
       if (at === 0) asked = result
-      if (over || typeof result === 'object' || !current()) return result
+      if (over || typeof result === 'object' || !current())
+        return { result, over }
     }
-    return asked
+    return { result: asked }
   }
   /** One of `queue`; `over` when no other file may be tried. */
   private async _resolveQueue(
@@ -1124,6 +1224,8 @@ export class Viewing {
     while (current()) {
       const detail = queue.shift() ?? (await recheck())
       if (!detail || !current()) return { result }
+      // The time of the pick may end with this one.
+      this._hadTurn(detail, true)
       result = await pick(detail)
       if (!current() || typeof result === 'object') return { result }
       this._failedPick(detail, result)
@@ -1143,7 +1245,17 @@ export class Viewing {
 
   /** With no word of the server, the player may have one. */
   private _failedPick(detail: SourceDetail, said?: string) {
-    if (said || !lostMedia(this._failure)) this._tried.failed(detail, said)
+    const lost = !said && lostMedia(this._failure)
+    if (!lost) this._tried.failed(detail, said)
+    // One that the debrid downloads is waited for, and has its turn after that.
+    if (said === 'preparing') this._search?.waits(detail.fileId)
+    else this._hadTurn(detail, said ? passes(said) : lost)
+  }
+  private _hadTurn({ fileId = '' }: SourceDetail, passing: boolean) {
+    this._search?.had(fileId, passing)
+  }
+  private _searchEnds(byTime: boolean) {
+    if (this._search) this._search.unfinished = byTime
   }
 
   /** `tiers`: the files that may take over, each whole before the next. */
@@ -1173,6 +1285,7 @@ export class Viewing {
     const clock = pickClock(PICK_LIMIT_MS, () => {
       if (!current()) return
       attempt.abort()
+      this._searchEnds(true)
       this._files!.trouble('source', { reason: 'no_answer' })
       void this._finishSwitch(
         this._pending?.waiting ? 'preparing' : undefined,
@@ -1181,23 +1294,19 @@ export class Viewing {
       )
     })
     this._pickClock = clock
-    const next = await this._resolvePick(
+    const { result: next, over = false } = await this._resolvePick(
       current,
       tiers.map((files) =>
         pickQueue(files, this._blocked, voice && picksVoice(voice)),
       ),
       (detail) => {
         const language = aimOf(detail)
-        // A voice or quality pick must confirm the language before it takes
-        // the place of the picture.
-        const confirmed =
-          (voice || picked) && namesLanguage(language)
-            ? languageBase(language!)
-            : undefined
         covered ??= detail
         return this._tryChoice(detail, current, {
           language,
-          wanted: confirmed,
+          // A voice or quality pick must confirm the language before it takes
+          // the place of the picture.
+          wanted: voice || picked ? knownBase(language) : undefined,
           quality: picked && detail.resolution,
           // The ones it goes on to by itself are none that she pressed for.
           pressed: covered === detail,
@@ -1206,6 +1315,7 @@ export class Viewing {
     )
     clock.end()
     if (!current()) return
+    this._searchEnds(over)
     if (typeof next === 'object') this._hold(next, voice, picked)
     return this._finishSwitch(next, failed, picked)
   }
@@ -1222,6 +1332,7 @@ export class Viewing {
       if (!voice) this._held = undefined
     }
     this._told = this._held?.quality
+    this._search = undefined
     this._relists = true
   }
 
@@ -1255,6 +1366,8 @@ export class Viewing {
     quality?: number,
     voice?: VoicePick,
   ) {
+    // A pick of another kind ends the search for a quality.
+    if (!quality) this._search = undefined
     const label = quality
       ? 'qualidade ' + resolutionLabel(quality)
       : 'Fonte ' + first.next

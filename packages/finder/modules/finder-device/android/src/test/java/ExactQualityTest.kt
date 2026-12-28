@@ -432,8 +432,8 @@ class ExactQualityTest {
         fails()
         viewing.answer(source(listed[3], listed))
         idle()
-        // Nothing above 720p is asked for again.
-        assertEquals(listed.take(4).map { it.id }.toSet(), viewing.asked.last().getJSONArray("failedFiles").strings().toSet())
+        // Neither of the two above is asked for again.
+        assertEquals(listed.subList(1, 4).map { it.id }.toSet(), viewing.asked.last().getJSONArray("failedFiles").strings().toSet())
         viewing.plays(listed[4], listed)
         assertEquals(listed[4].url, viewing.player().url)
     }
