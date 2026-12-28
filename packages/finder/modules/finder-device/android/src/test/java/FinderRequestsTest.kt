@@ -1641,6 +1641,119 @@ class FinderRequestsTest {
         assertEquals("tt9000102", state().getString("film"))
     }
 
+    // A title a phone sends while a file is prepared (#4669, #4921). Only a TV takes one: a phone has no connection of its own.
+    private val toFetch = "b".repeat(64)
+    private fun waiting(more: String = "") =
+        JSONObject("""{"fileId":"$toFetch","next":2,"reason":"preparing","remaining":0$more}""")
+    private fun QueuedPlayer.views() = window.decorView.allViews
+    private fun QueuedPlayer.held() = views().filter { it.keepScreenOn }.toList()
+    private fun QueuedPlayer.notice() = views().filterIsInstance<PickNotice>().single().text.toString()
+    private fun QueuedPlayer.says(text: String) =
+        views().filterIsInstance<android.widget.TextView>().any { it.isShown && it.text.toString() == text }
+    private fun QueuedPlayer.passes(seconds: Int) = repeat(seconds) { advanceClock(1_000) }
+    private fun answered() = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+
+    /** The first title is prepared before it opens, and the debrid says so. */
+    private fun preparing(check: QueuedPlayer.() -> Unit) = sentTitle("iara", more = """{"advance":${waiting()}}""") {
+        passes(12)
+        assertTrue(says(preparingNote(WaitsOver.STARTS)))
+        assertTrue("the screen stays on for it", held().single().isShown)
+        said.clear()
+        check()
+    }
+
+    /** The film plays in 720p, and the 1080p she picked on the TV is prepared. */
+    private fun preparingOverTheFilm(check: QueuedPlayer.() -> Unit) = sentTitle("iara", more = """{"fileId":"${"a".repeat(64)}",
+        "audio":["pt"],"sources":[1,2],"sourceDetails":[{"next":1,"fileId":"${"a".repeat(64)}","resolution":720,"audio":["pt"]},
+        {"next":2,"fileId":"$toFetch","resolution":1080,"audio":["pt"],"toFetch":true}]}""") {
+        repeat(3) { drain() }
+        settledMedia()
+        views().filterIsInstance<PlayerControls>().single().show()
+        more.put("advance", waiting())
+        views().first { it.isShown && it.contentDescription?.startsWith("Qualidade: ") == true }.performClick()
+        answered()
+        views().first { it.isShown && (it.tag as? String)?.startsWith("quality:") == true &&
+            (it as? android.widget.Button)?.text?.startsWith("1080p") == true }.performClick()
+        drain()
+        passes(12)
+        assertEquals(preparingNote(WaitsOver.PAUSED), notice())
+        assertTrue("the screen stays on for it", held().single().isShown)
+        said.clear()
+        check()
+    }
+
+    /** Nothing of the wait is left: no word of it, no look at it, and nothing that keeps the screen on. */
+    private fun QueuedPlayer.waitsNoMore(film: String) {
+        assertEquals(film, state().getString("film"))
+        val asked = resolutions().size
+        passes(180)
+        assertEquals("nothing looks for it", asked, resolutions().size)
+        assertEquals("", notice())
+        assertFalse(state().has("pick"))
+        assertEquals(emptyList<android.view.View>(), held())
+        for (said in listOf(preparingNote(WaitsOver.STARTS), UNKNOWN_PREPARATION, PREPARATION_AGAIN, PREPARATION_NEXT)) assertFalse(said, says(said))
+    }
+
+    private fun QueuedPlayer.takesThePlace() {
+        more = JSONObject()
+        receive(confirmed("tt9000102"))
+        repeat(4) { drain() }
+        settledMedia()
+        assertEquals(listOf("phone" to "tt9000101"), replaced())
+        waitsNoMore("tt9000102")
+    }
+
+    @Config(shadows = [PausedTitle::class])
+    @Test fun aTitleInThePlaceOfOneThatIsPreparedEndsItsWait() = preparing { takesThePlace() }
+
+    @Config(shadows = [PausedTitle::class])
+    @Test fun aTitleInThePlaceOfOneThatNobodyCanTellOfTakesItsQuestionAway() = preparing {
+        more.put("advance", waiting(""","unknown":true"""))
+        passes(12)
+        assertTrue(says(UNKNOWN_PREPARATION))
+        takesThePlace()
+    }
+
+    @Config(shadows = [PausedTitle::class])
+    @Test fun aTitleInThePlaceOfAFilmEndsTheWaitForItsQuality() = preparingOverTheFilm { takesThePlace() }
+
+    @Config(shadows = [PausedTitle::class])
+    @Test fun aFilmWhosePlaceIsNotSavedStaysWithoutTheWaitForItsQuality() = preparingOverTheFilm {
+        settledMedia().seekTo(13_000)
+        placesFail = true
+        // From a phone of before: nobody said yes to losing the place.
+        receive(state().apply { remove("position") }.put("type", "replace").put("film", "tt9000102").put("chooser", "iara")
+            .put("controller", "phone"))
+        drain()
+        assertTrue("It was tried", 13_000 in kept())
+        assertEquals("Continua em 720p.", notice())
+        waitsNoMore("tt9000101")
+    }
+
+    /** One title was let in and waited for the film's place to be saved; another took its turn, and its PIN was refused. */
+    @Config(shadows = [PausedTitle::class])
+    @Test fun aSwapThatIsCalledOffLeavesTheFilmWithoutTheWaitForItsQuality() = preparingOverTheFilm {
+        val film = settledMedia()
+        film.playWhenReady = true
+        answered()
+        pinRequired = false
+        receive(confirmed("tt9000102", "teo"))
+        repeat(3) { answered() }
+        assertFalse("paused to save its place", film.playWhenReady)
+        pinRequired = true
+        receive(confirmed("tt9000102", "teo", from = "phone"))
+        repeat(3) { answered() }
+        assertTrue("the film goes on", film.playWhenReady)
+        // The simulated sound would run to the end of it.
+        film.playWhenReady = false
+        asked().getButton(-2).performClick()
+        answered()
+        assertEquals("Continua em 720p.", notice())
+        drain()
+        assertSame(film, settledMedia())
+        waitsNoMore("tt9000101")
+    }
+
     @Config(shadows = [PausedTitle::class])
     @Test fun aQuestionOnTheTvGivesItsPlaceToo() = sentTitle("teo") {
         val question = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
