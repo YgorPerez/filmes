@@ -1,4 +1,4 @@
-# Throwaway (#4925): what a real Cast receiver plays from the LAN, with no account. TV=<ip> python tv.py <http://LAN:port/secret> [status|finder|formats|third|stop]
+# Throwaway (#4925): what a real Cast receiver plays from the LAN, with no account. TV=<ip> python tv.py <http://LAN:port/secret> [status|finder|formats|third|measure|stop]; measure takes the file's own URL
 # Muted clips only. Leaves the TV by STOP, and only takes it when nothing is cast.
 import json, os, socket, ssl, struct, sys, time
 from pychromecast.generated import cast_channel_pb2 as pb
@@ -58,6 +58,28 @@ def load(c, a, url, kind, seconds, hls=False):
                 last = (m.get('playerState'), round(m.get('currentTime', 0), 1), m.get('idleReason'), m.get('videoInfo'))
         if last == 'LOAD_FAILED': break
     log(url.rsplit('/', 1)[1], 'cors' if '/cors/' in url else 'no-cors', 'first PLAYING', first and round(first, 2), 'last', last)
+def measure(c, a, url, seconds):
+    """Loads paused, mutes the stream (never the TV), plays, and notes the start, every stop and where it got."""
+    to = a['transportId']; t = time.time(); session = None; began = playing = None; stops = []; state = None; at = 0; asked = 0; why = None
+    c.ask(to, R + 'media', {'type': 'LOAD', 'autoplay': False, 'media': {'contentId': url, 'contentType': 'video/mp4', 'streamType': 'BUFFERED'}})
+    while time.time() - (playing or t) < seconds and not why and (playing or time.time() - t < 90):
+        if time.time() - asked > 1: asked = time.time(); c.ask(to, R + 'media', {'type': 'GET_STATUS'})
+        for _, d in c.frames(.3):
+            if d.get('type') in ('LOAD_FAILED', 'LOAD_CANCELLED', 'ERROR'): why = json.dumps(d)[:300]
+            for m in d.get('status', []) if d.get('type') == 'MEDIA_STATUS' else []:
+                now = m.get('playerState'); at = m.get('currentTime', at)
+                if session is None and now == 'PAUSED':
+                    session = m['mediaSessionId']; log('loaded after', round(time.time() - t, 2))
+                    c.ask(to, R + 'media', {'type': 'SET_VOLUME', 'mediaSessionId': session, 'volume': {'muted': True}})
+                elif session and began is None and m.get('volume', {}).get('muted'):
+                    began = time.time(); c.ask(to, R + 'media', {'type': 'PLAY', 'mediaSessionId': session})
+                elif began and playing is None and now == 'PLAYING' and at > 0: playing = time.time(); log('playing', round(playing - began, 2), 'after PLAY')
+                elif playing and now != state:
+                    if now == 'BUFFERING': stops.append([round(at, 1), time.time()]); log('stopped at', round(at, 1))
+                    elif state == 'BUFFERING' and stops: stops[-1][1] = round(time.time() - stops[-1][1], 1); log('went on after', stops[-1][1])
+                    if now == 'IDLE': why = m.get('idleReason')
+                state = now
+    log('end:', why or 'time is up', 'film at', round(at, 1), 'wall', playing and round(time.time() - playing, 1), 'stops', stops)
 def main():
     base, what = sys.argv[1], sys.argv[2]
     c = Cast(os.environ['TV']); apps = c.apps()
@@ -74,6 +96,8 @@ def main():
             load(c, a, base + '/cors/hls.m3u8', 'application/x-mpegurl', 10)
             for f in ('clip', 'hevc10', 'h264_ac3', 'h264_eac3', 'h264_dca'): load(c, a, f'{base}/{f}.mkv', 'video/x-matroska', 8)
             load(c, a, base + '/hevc10.mp4', 'video/mp4', 8)
+        if what == 'measure':
+            a = c.launch('CC1AD845'); measure(c, a, base, 605)
         if what == 'finder':
             a = c.launch('1757CE0E'); log('Finder up', [n['name'] for n in a['namespaces']])
             time.sleep(3); load(c, a, base + '/clip.mp4', 'video/mp4', 12)
