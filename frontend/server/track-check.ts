@@ -14,7 +14,6 @@ import {
   type Entry,
 } from './check-entries'
 import { resource, type Addon, type Media, type Stream } from './addons/stremio'
-import { knownTracks } from './file-tracks'
 import {
   filesAhead,
   keepOpened,
@@ -22,11 +21,12 @@ import {
   mayTakeFile,
   serves,
 } from './look-ahead'
-import { isUnstated } from './heard-audio'
+import { isDirect } from './direct-http'
+import { isUnstated, tracksByFile } from './heard-audio'
 import { knownSufficient } from './known-sufficient'
 import { learnTracks } from './learn-tracks'
 import { afterPlays } from './play-first'
-import { definiteFile, mayBeDefinite, playbackFile } from './playback-file'
+import { definiteFile, playbackFile } from './playback-file'
 import {
   reason,
   type AccountContents,
@@ -39,6 +39,7 @@ import {
   addToCheck,
   inspectHeld,
   isNewEntry,
+  readyFile,
   removeAdded,
   unlessRefused,
 } from './debrid-files'
@@ -359,14 +360,13 @@ class KeyCheck {
       const opened = await unlessRefused(this.client, file.source, () =>
         this.#open(file, before),
       )
-      if (!opened?.url || !definiteFile(file.source, opened)) return false
+      if (!opened?.url) return false
+      const fileIds = definiteFile(file.source, opened)
+      // Nobody can tell which file of a pack it is, through any key.
+      if (!fileIds) return file.source.index === undefined
       const { url, download } = opened
-      await learnTracks(
-        { fileId: file.fileId, url, download },
-        this.client,
-        this.#signal,
-      )
-      keepOpened(this.client, file.fileId)
+      await learnTracks({ fileIds, url, download }, this.client, this.#signal)
+      keepOpened(this.client, file.source)
       return true
     } catch (error) {
       if (!['no_source', 'preparing'].includes(reason(error))) this.#fail(error)
@@ -424,7 +424,7 @@ class KeyCheck {
     if (!this.client.checksCache && !(await isNewEntry(this.client, entry)))
       return undefined
     this.#entries.push(entry)
-    return this.client.ready(id, source, this.#signal, {
+    return readyFile(this.client, id, source, this.#signal, {
       mayPrepare: () => isCheckEntry(entry),
       // What a play would wait for is no file to begin with.
       atOnce: this.client.cachedOnly ?? this.shared.goal.ahead,
@@ -519,13 +519,12 @@ async function currentCheck(
   return started
 }
 
-/** The files to look at: nobody knows their tracks, their id stands for one
- * file, and nothing in their name rules them out for this browser. */
+/** The files to look at: nobody knows their tracks, and nothing in their name
+ * rules them out for this browser. */
 function unknownFiles(files: Judged[], { capabilities = {} }: SourceOptions) {
-  const known = knownTracks(files.map(({ fileId }) => fileId))
+  const known = tracksByFile(files.map(({ source }) => source))
   const unknown = files.filter(
-    ({ source, fileId }) =>
-      !known.has(fileId) && maySuffice(source, capabilities),
+    ({ source }) => !known.has(source) && maySuffice(source, capabilities),
   )
   // Few are looked at: the ones that name a language are the likely ones.
   return [
@@ -545,7 +544,7 @@ function aloneGoal(
   options: SourceOptions,
 ): GoalOf {
   const files = compatible
-    .filter(mayBeDefinite)
+    .filter((source) => !isDirect(source))
     .map((source) => ({ source, fileId: playbackFile(source) }))
   const found = () => sufficientFile(files, options)
   return () => ({
@@ -564,7 +563,7 @@ function aheadGoal(
 ): GoalOf {
   const files = filesAhead(candidates, options)
   return (clients) => {
-    const good = (file: Judged) => serves(file, clients, options)
+    const good = ({ source }: Judged) => serves(source, clients, options)
     return {
       known: () => files.slice(0, 1).find(good)?.fileId,
       toLook: () => {

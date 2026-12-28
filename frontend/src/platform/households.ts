@@ -3032,7 +3032,7 @@ async function addonPlayback(
     // Any client's play teaches the next one, on every device (#5010).
     learnBeside(resolved, url, client, resolved.learned)
     if (body.browser === true && client.converted)
-      openedForPage(resolved.download, resolved.tracksId)
+      openedForPage(resolved.download, resolved.tracksIds?.[0])
   }
   if (recovery.ahead) recovery.ahead.plays = plays
   else await plays(recovery.from)

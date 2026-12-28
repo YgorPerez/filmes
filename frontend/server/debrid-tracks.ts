@@ -16,15 +16,16 @@ import {
   speaksAny,
   type AskedAudio,
 } from './direct-tracks'
-import { knownTracks, type FileTracks } from './file-tracks'
+import type { FileTracks } from './file-tracks'
 import {
   knownAlternative,
   isUnstated,
   mayHaveOneOf,
+  tracksByFile,
   yieldsUnread,
 } from './heard-audio'
 import { learnTracks } from './learn-tracks'
-import { definiteFile, mayBeDefinite, playbackFile } from './playback-file'
+import { definiteFile, playbackFile } from './playback-file'
 import { withTrackCodecs, type StatedRelease } from './self-sufficient'
 import type { Verdict } from './side-search'
 import type { SourceKind } from './source-kind'
@@ -43,6 +44,7 @@ type Listed = StatedRelease & {
   unplayable?: true
   unshown?: true
   index?: number
+  place?: number
   direct?: DirectHttp
   /** The languages its listing names. */
   audio: string[]
@@ -146,14 +148,8 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
 
   /** What the tracks that were read, by any play, say of the files. */
   #recallTracks() {
-    const unsure = this.#files.filter(
-      (f) => (this.#doubts(f) || this.#claims(f)) && mayBeDefinite(f),
-    )
-    if (!unsure.length) return
-    const known = knownTracks(unsure.map(playbackFile))
-    for (const file of unsure) {
-      const tracks = known.get(playbackFile(file))
-      if (!tracks) continue
+    const unsure = this.#files.filter((f) => this.#doubts(f) || this.#claims(f))
+    for (const [file, tracks] of tracksByFile(unsure)) {
       if (lacksAudio(tracks, this.#languages)) this.#behind.set(file, undefined)
       else if (this.#proves(tracks)) this.#proven.add(file)
       else if (yieldsUnread(file, this.asked)) this.#unread.set(file, undefined)
@@ -510,10 +506,10 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
     )
   }
 
-  #readingVideo(file: F, fileId: string | undefined) {
+  #readingVideo(file: F, definite: boolean) {
     return (
       this.video &&
-      fileId &&
+      definite &&
       !file.codec &&
       (this.#files.length > 1 || this.video.routes(file).length > 1) &&
       this.#reads < MOST_READ &&
@@ -552,14 +548,14 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
   }
 
   async #readTracks(
-    fileId: string | undefined,
+    fileIds: readonly string[] | undefined,
     url: string,
     { download, client }: O,
     signal: AbortSignal,
   ) {
     const limit = AbortSignal.timeout(WAIT_MS)
     const tracks = await learnTracks(
-      { fileId, url, download },
+      { fileIds, url, download },
       client,
       AbortSignal.any([limit, signal]),
     )
@@ -572,15 +568,15 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
   /** Use one bounded read for both language and delivery. A file alone on one key
    * keeps the existing asynchronous browser check. */
   async check(file: F, opened: O, signal: AbortSignal) {
-    const fileId = definiteFile(file, opened)
+    const fileIds = definiteFile(file, opened)
     const language = this.#reading(file)
-    const checkVideo = this.#readingVideo(file, fileId)
+    const checkVideo = this.#readingVideo(file, fileIds !== undefined)
     if (!opened.url || !(language || checkVideo)) return
     opened.checkedTracks = true
     this.#tried(file)
-    const tracks = await this.#readTracks(fileId, opened.url, opened, signal)
+    const tracks = await this.#readTracks(fileIds, opened.url, opened, signal)
     const shown = this.#learnPicture(file, tracks)
-    if (fileId) this.#checkCodecs(file, tracks, opened.client)
+    if (fileIds) this.#checkCodecs(file, tracks, opened.client)
     if (language) this.#checkLanguage(file, opened, tracks)
     if (!shown) this.#leaveDark(file, opened)
     if (!language) this.#deferForKnownVideo(file, opened)

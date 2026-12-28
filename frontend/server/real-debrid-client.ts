@@ -9,6 +9,7 @@ import {
   noSource,
   retryAfter,
   unanswered,
+  videosIn,
   type AccountContents,
   type ConvertedFile,
   type DebridClient,
@@ -306,6 +307,7 @@ function readyFile(
   const link = links[files.filter((f) => f.selected === 1).indexOf(file)]
   return {
     position: files.indexOf(file),
+    onlyVideo: videosIn(files).length === 1,
     link:
       typeof link === 'string' &&
       /^https:\/\/real-debrid\.com\/d\/[a-z0-9_-]+$/i.test(link)
@@ -318,7 +320,7 @@ function readyFile(
  * account's downloads. */
 async function unrestrict(
   key: string,
-  { link, position }: ReadyFile,
+  { link, position, onlyVideo }: ReadyFile,
   signal: AbortSignal,
 ) {
   if (link === undefined) throw noSource()
@@ -330,6 +332,7 @@ async function unrestrict(
   return {
     url: directLink(result.download, key),
     position,
+    onlyVideo,
     size:
       Number.isSafeInteger(filesize) && Number(filesize) > 0
         ? Number(filesize)

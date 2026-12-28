@@ -13,7 +13,7 @@ const link = 'https://cdn.example/d/SECRETLINK/Invented.Film.mkv'
 const moved = 'https://93.184.215.14/d/SECRETLINK/Invented.Film.mkv'
 const key = 'secret-key'
 const fileId = 'a'.repeat(64)
-const file = { fileId, url: link, download: 'ABCDEFGH12345' }
+const file = { fileIds: [fileId], url: link, download: 'ABCDEFGH12345' }
 
 const german = audioTrack({
   codec: 'A_EAC3',

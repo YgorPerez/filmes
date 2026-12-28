@@ -28,6 +28,10 @@ export type Stream = {
   /** The link of a Direct HTTP stream, and of no other. */
   direct?: DirectHttp
   index?: number
+  /** Its place, when an addon gave it only after the play had sent the file
+   * without one (`source-numbers.ts`). `index` is what its id goes by, and stays
+   * missing. */
+  place?: number
   resolution?: number
   filename?: string
   /** Seeders the addon reported, when it did. */
