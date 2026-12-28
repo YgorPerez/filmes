@@ -44,6 +44,7 @@ import {
   directOrPeerFile,
   refreshAddon,
   resolveAddon,
+  type SourceOptions,
   torrentSources,
 } from '../../server/debrid-playback'
 import { learnBeside } from '../../server/learn-tracks'
@@ -156,6 +157,7 @@ import {
   browseRequestOf,
 } from '#/content/gallery-search'
 import { createHash, randomBytes } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
 import { renderSVG } from 'uqr'
 import type {
   TvCommand,
@@ -2899,6 +2901,12 @@ type PlaybackRecovery = {
   signal: AbortSignal | undefined
   from: PlayedFrom
   resume?: ResumeCount
+  /** For a receiver that still starts (#4334): what counts only once a player
+   * has the answer. */
+  ahead?: NonNullable<SourceOptions['ahead']> & {
+    plays?: (from: PlayedFrom) => Promise<void>
+    resumes?: () => void
+  }
 }
 
 async function addonPlayback(
@@ -2986,12 +2994,16 @@ async function addonPlayback(
     check(client),
   ])
   if (denied) return denied
-  // A Chave do Finder opened it, for a player still there (#3452).
-  if (client.cachedOnly && !recovery.signal?.aborted)
-    await countOpen(engine, request.household, playedTitle(body))
-  playStarts(playId(recovery.from, body), client, recovery.from.network)
-  // The page cannot read the link and hears its first audio track (#3110).
-  if (body.browser === true) learnBeside(resolved, url, client)
+  const plays = async (from: PlayedFrom) => {
+    // A Chave do Finder opened it, for a player still there (#3452).
+    if (client.cachedOnly && !recovery.signal?.aborted)
+      await countOpen(engine, request.household, playedTitle(body))
+    playStarts(playId(from, body), client, from.network)
+    // The page cannot read the link and hears its first audio track (#3110).
+    if (body.browser === true) learnBeside(resolved, url, client)
+  }
+  if (recovery.ahead) recovery.ahead.plays = plays
+  else await plays(recovery.from)
   return response({
     url,
     remaining: resolved.remaining,
@@ -3735,24 +3747,33 @@ async function resolvePlayback(
   owner: Owner | undefined,
   asking: Request,
 ) {
+  return resolved(engine, token, body, owner, {
+    signal: asking.signal,
+    from: playedFrom(playerOf(token, owner), asking),
+  })
+}
+
+async function resolved(
+  engine: Engine,
+  token: string | BrowserAccess | null,
+  body: Record<string, unknown>,
+  owner: Owner | undefined,
+  by: Pick<PlaybackRecovery, 'signal' | 'from' | 'ahead'>,
+) {
   const failures = new Map<string, string>()
   const resume = resumeCount(body)
   let answer = await sourceAnswer(
     engine,
     token,
     body,
-    {
-      failures,
-      resume,
-      signal: asking.signal,
-      from: playedFrom(playerOf(token, owner), asking),
-    },
+    { ...by, failures, resume },
     owner,
   )
   // 409: the debrid prepares the file, and the TV asks for it again and again.
   // The answer that ends the wait is the one that counts.
-  if (!asking.signal.aborted && answer.status !== 409)
-    resume?.keep(answer.status === 200)
+  const { status } = answer
+  if (by.ahead) by.ahead.resumes = () => resume?.keep(true)
+  else if (!by.signal?.aborted && status !== 409) resume?.keep(status === 200)
   // A concurrent read may have ruled out a file even when its peer
   // ends the request with a service error. Keep it out of explicit retries.
   if (failures.size) {
@@ -3765,6 +3786,48 @@ async function resolvePlayback(
   return body.details === true && answer.status === 200
     ? withFilm(engine, body, answer, owner)
     : answer
+}
+
+/** Resolves for a Chromecast that still starts (#4334), as `resolvePlayback`
+ * will for the same request. Null when it found no file to play: the receiver's
+ * own request then says why. Whoever takes it is asked again whether she may
+ * play, through the same keys, and only then it counts as a play. */
+async function resolveAhead(
+  body: Record<string, unknown>,
+  owner: Owner,
+  over: AbortSignal,
+) {
+  const engine = appEngine()
+  const stop = new AbortController()
+  const signal = AbortSignal.any([over, stop.signal])
+  const ahead: NonNullable<PlaybackRecovery['ahead']> = {
+    giveUp() {
+      // It says nothing of its own once it was stopped.
+      console.log('Cast ahead: left to the receiver, the account would change')
+      stop.abort()
+    },
+  }
+  const may = () => authorizedPlay(engine, null, body, owner)
+  const player = playerOf(null, owner)
+  const before = await may()
+  if (before instanceof Response) return null
+  const from = { player, network: '' }
+  const by = { signal, from, ahead }
+  const answer = await resolved(engine, null, body, owner, by)
+  if (answer.status !== 200 || signal.aborted) return null
+  return {
+    async take(asking: Request) {
+      const now = await may()
+      if (
+        now instanceof Response ||
+        !isDeepStrictEqual(now.access.output, before.access.output)
+      )
+        return null
+      await ahead.plays?.(playedFrom(player, asking))
+      ahead.resumes?.()
+      return answer
+    },
+  }
 }
 
 /** The film beside the source, once the playback was allowed, for the
@@ -5755,14 +5818,15 @@ const castCasas: CastCasas = async (household, person) => {
 
 const castPlay =
   (request: Request, action: string) =>
-  (body: Record<string, unknown>, owner: Owner) =>
+  (body: Record<string, unknown>, owner: Owner, signal = request.signal) =>
     personalPlayback(
       appEngine(),
       action,
       body,
       owner,
       pairing.handoffs,
-      request,
+      // Its body was read, which a copy of the request itself would not allow.
+      new Request(request.url, { headers: request.headers, signal }),
     )
 
 /** Whether a page of this site posted it, and no device. */
@@ -5821,7 +5885,11 @@ export async function serveTv(request: Request, action: string) {
           ? (body) => outcomeOrProof(appEngine(), body)
           : castPlay(request, action === 'receber' ? 'posicao' : action),
     })
-  if (action === 'transmissao') return serveCastSender(request, castCasas)
+  if (action === 'transmissao')
+    return serveCastSender(request, {
+      casas: castCasas,
+      ahead: { place: castPlay(request, 'posicao'), resolve: resolveAhead },
+    })
   if (action === 'administrar')
     return tvRequest(request, action, appEngine(), pairing, undefined)
   if (action === 'controle') return browserControl(request)

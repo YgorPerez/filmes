@@ -70,6 +70,7 @@ export const storyPlayer = {
   comeAndPlay: idle,
   toTv: {
     ready: () => true,
+    at: () => 754_000,
     hold: () => Promise.resolve(754_000),
     goOn: idle,
     handOver: idle,

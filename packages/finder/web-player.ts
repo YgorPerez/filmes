@@ -6753,6 +6753,13 @@ export function usePlayer(
           checkpoint.keeps()
         )
       },
+      /** About where the film is, in ms, with nothing stopped or saved. */
+      at: () => {
+        const video = current.current
+        return isOpen(video) && video
+          ? Math.round(video.currentTime * 1000)
+          : undefined
+      },
       hold: async () => {
         const video = current.current
         if (!video) return
