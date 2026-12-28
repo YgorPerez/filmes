@@ -24,7 +24,7 @@ import {
 import { isUnstated, tracksByFile, withHeardAudio } from './heard-audio'
 import { withPublicTrackers } from './live-seeds'
 import { asSearch } from './play-first'
-import { readsLinks, withTrackCodecs } from './self-sufficient'
+import { lacksDecoder, readsLinks, withTrackCodecs } from './self-sufficient'
 import { timed } from './playback-stages'
 import { playbackFile, rememberListing } from './playback-file'
 import type {
@@ -467,6 +467,9 @@ export type Capabilities = {
   audio?: readonly string[]
   /** Video codecs it decodes, and `DV` for Dolby Vision; none said, any. */
   video?: readonly string[]
+  /** Those of `video`, and `DV`, that it decodes in more than 8 bits (#5014).
+   * An older app and the browsers say nothing, and no file goes behind for it. */
+  tenBits?: readonly string[]
   /** Containers it opens by itself from a link the page cannot read, by
    * extension (`mkv`, #3110). Only `self-sufficient.ts` reads this and the
    * next; an older page says neither. */
@@ -491,13 +494,14 @@ const words = (value: unknown): value is string[] =>
 export function capabilitiesOf(value: unknown): Capabilities | undefined {
   if (!object(value)) return undefined
   const { repackage, convertAudio, convertVideo, audio, video } = value
-  const { nativeContainers, extension } = value
+  const { nativeContainers, extension, tenBits } = value
   const lists = [
     repackage,
     convertAudio,
     convertVideo,
     audio,
     video,
+    tenBits,
     nativeContainers,
   ]
   if (!lists.every((list) => list === undefined || words(list)))
@@ -509,6 +513,7 @@ export function capabilitiesOf(value: unknown): Capabilities | undefined {
     convertLinks: value.convertLinks === true || undefined,
     audio: audio as string[] | undefined,
     video: video as string[] | undefined,
+    tenBits: tenBits as string[] | undefined,
     nativeContainers: nativeContainers as string[] | undefined,
     extension: typeof extension === 'boolean' ? extension : undefined,
     linkHeaders: value.linkHeaders === true || undefined,
@@ -1017,9 +1022,11 @@ const needOf = (s: Ranked, asked: Ranking) =>
 /** Whether it plays on the device with nothing from the addons still to
  * answer: a debrid may have ready what another one still lists. */
 const playsWithout = (s: Ranked, ranking: Ranking) =>
-  isDirect(s)
+  !lacksDecoder(s, ranking.capabilities) &&
+  (isDirect(s)
     ? !ranking.debrid
-    : s.selfSufficient === true || playsHere(s, ranking)
+    : !refusedByAll(s, ranking) &&
+      (s.selfSufficient === true || playsHere(s, ranking)))
 
 /** Whether the stream is enough once the addons had their time (`PATIENCE_MS`):
  * at the exact quality she picked for this play it may be in another language,
@@ -1066,6 +1073,19 @@ function refusedByAll(s: Ranked, { keys = [] }: Ranking) {
   return taking.length > 0 && taking.every((key) => key.refuses?.(s))
 }
 
+/** Whether the debrid is not expected to open the file now: a key refused it
+ * lately, and no other one says it holds it (#5011). It goes after all that may
+ * open, and is still tried when nothing else is left. */
+export function refusedNow(s: Ranked, { keys = [] }: Ranking) {
+  if (s.route === 'torrent' || isDirect(s)) return false
+  const taking = keys.filter((key) => takes(key, s))
+  const willing = taking.filter((key) => !key.refuses?.(s))
+  return (
+    willing.length < taking.length &&
+    !willing.some(({ cached }) => cached?.has(s.hash))
+  )
+}
+
 /** Whether the debrid tells its cache, and the file is not in it. */
 function fetchedFirst(s: Ranked, asked: Ranking) {
   const { debrid, cached } = throughKey(s, asked)
@@ -1086,9 +1106,15 @@ const neverPlays = (s: Ranked, asked: Ranking) =>
 /** How the best route of a file brings it. A debrid that does not tell its
  * cache may have any file ready, until it refuses it. */
 function arrivalOf(s: Ranked, asked: Ranking): Place['arrives'] {
-  if (isDirect(s)) return 'ready'
-  if (!playsHere(s, asked)) return 'never'
+  if (!isDirect(s) && !playsHere(s, asked)) return 'never'
+  if (lacksDecoder(s, asked.capabilities)) return 'unshown'
+  return isDirect(s) ? 'ready' : fileArrival(s, asked)
+}
+
+/** The same for a file that plays here. */
+function fileArrival(s: Ranked, asked: Ranking) {
   if (!asked.debrid || !debridPlays(s, asked)) return 'later'
+  if (refusedNow(s, asked)) return 'refused'
   return refusedByAll(s, asked) || fetchedFirst(s, asked) ? 'later' : 'ready'
 }
 
@@ -1136,12 +1162,17 @@ function heightInLanguage(streams: readonly Stream[], asked: Ranking) {
   const inLanguage = (s: Stream) =>
     isDirect(s)
       ? takesLink(s, asked) && linkWanted(s, asked) && !linkUnproven(s, asked)
-      : arrivalOf(s, asked) === 'ready' &&
-        wanted(s, asked.requestedAudio ?? asked.language, asked)
+      : wanted(s, asked.requestedAudio ?? asked.language, asked)
   return Math.max(
     0,
     ...streams
-      .filter((s) => !s.camera && withinCap(s, asked) && inLanguage(s))
+      .filter(
+        (s) =>
+          !s.camera &&
+          withinCap(s, asked) &&
+          arrivalOf(s, asked) === 'ready' &&
+          inLanguage(s),
+      )
       .map(({ resolution = 0 }) => resolution),
   )
 }
@@ -1164,7 +1195,9 @@ export const beatsPeers = (
   file: Stream,
   asked: Omit<Ranking, 'debrid'>,
 ) =>
-  (before(exactPlace(link, asked), exactPlace(file, asked)) ||
+  (last(lacksDecoder(link, asked.capabilities)) -
+    last(lacksDecoder(file, asked.capabilities)) ||
+    before(exactPlace(link, asked), exactPlace(file, asked)) ||
     missesOf(link, asked) - missesOf(file, asked)) <= 0
 
 /** A Cast receiver asks for conversion even when the browser would decode
@@ -1259,9 +1292,7 @@ const aboveSeeds = (key: readonly number[]) => key.slice(0, -2)
 /** Why the file could not play in place of another, whatever that one is. */
 function unfitOf({ stream, route }: FileRank, ranking: Ranking): Copy['unfit'] {
   const ready =
-    route === 'debrid' &&
-    held(stream, ranking) &&
-    !refusedByAll(stream, ranking)
+    route === 'debrid' && held(stream, ranking) && !refusedNow(stream, ranking)
   if (!ready) return 'not-ready'
   if (stream.camera) return 'camera'
   if (isUnstated(stream)) return 'unsettled'
@@ -1330,7 +1361,9 @@ function byOpening(ranked: FileRank[], asked: Ranking) {
   ).map(({ file }) => file)
 }
 
-/** The order source choice follows (#2575): plays on this device > not one a
+/** The order source choice follows (#2575): plays on this device > not one whose
+ * picture it is known to have no decoder for (`lacksDecoder`, #5014) > not one the
+ * debrid refused lately (`refusedNow`, #5011) > not one a
  * debrid that tells its cache would have to fetch first (#3454) > audio in
  * the requested language, else the profile's > no camera recording
  * (#3598) > with the converter down, what the page opens without it, below a
@@ -1366,6 +1399,7 @@ function rankFiles(
     route: PlaybackRoute,
     ranking: Ranking,
     compared = true,
+    refused = false,
   ) => {
     const alone = opensAlone(s, ranking, route)
     const way = alone ? 'direct' : delivery(s, ranking, route)
@@ -1378,6 +1412,8 @@ function rankFiles(
       (unstated && (s.resolution ?? 0) > inLanguage)
     return [
       last(way === undefined),
+      last(lacksDecoder(s, ranking.capabilities)),
+      last(refused),
       last(mustWait(s, ranking, route)),
       last(!wanted(s, language, ranking) && !unstated),
       last(s.camera === true),
@@ -1433,13 +1469,21 @@ function rankFiles(
         : stream
       const route = routeOf(compared, ranking)
       const converts = ranking.debrid && ranking.debrid.converts
+      // It has no say in the route: the device's peers get no refused file.
+      const refused = route === 'debrid' && refusedNow(stream, asked)
       return {
         stream,
         route,
         converts,
-        key: key(stream, route, ranking),
+        key: key(stream, route, ranking, true, refused),
         unproven: () =>
-          key({ ...stream, selfSufficient: undefined }, route, ranking),
+          key(
+            { ...stream, selfSufficient: undefined },
+            route,
+            ranking,
+            true,
+            refused,
+          ),
       }
     })
   keyed.sort((a, b) => before(a.key, b.key))
@@ -1448,9 +1492,9 @@ function rankFiles(
       const stream = {
         ...listed,
         saysMulti: listed.ambiguousAudio,
+        ...whyLast(listed, asked),
         ...(route === 'debrid' &&
           needOf(listed, asked) === 2 && { needsConverter: true as const }),
-        ...(neverPlays(listed, asked) && { unplayable: true as const }),
         ...(asked.capabilities?.skipUnplayable && {
           converts: route === 'debrid' && converts,
         }),
@@ -1462,6 +1506,18 @@ function rankFiles(
       return heardAs(routed, assumedEnglish)
     },
   )
+}
+
+/** Whether the file is last because the device cannot play it, or has no decoder
+ * for its picture: known only of one that says what it plays. */
+function whyLast(
+  s: Ranked,
+  asked: Ranking,
+): Pick<Stream, 'unplayable' | 'unshown'> {
+  return {
+    ...(neverPlays(s, asked) && { unplayable: true }),
+    ...(lacksDecoder(s, asked.capabilities) && { unshown: true }),
+  }
 }
 
 const withinCap = ({ resolution = 0 }: Stream, { cap }: Ranking) =>
@@ -1489,9 +1545,14 @@ function rankLinks(links: readonly Stream[], asked: Ranking): Ranked[] {
     })
     .map((s) => {
       const place = placeOf(s)
+      const unshown = place.arrives === 'unshown'
+      const link = unshown ? { ...s, unshown } : s
       return {
-        s: asked.capabilities?.skipUnplayable ? { ...s, converts: false } : s,
+        s: asked.capabilities?.skipUnplayable
+          ? { ...link, converts: false }
+          : link,
         key: [
+          last(unshown),
           place.misses,
           qualityOrder(s),
           last(linkUnproven(s, asked)),
@@ -1551,10 +1612,13 @@ function rankExact(streams: readonly Stream[], picked: Ranking): Ranked[] {
       ),
     )
   const late = (s: Ranked) => {
-    if (arrivalOf(s, asked) === 'never') return 2
+    const arrives = arrivalOf(s, asked)
+    if (arrives === 'never') return 4
+    if (arrives === 'unshown') return 3
+    if (arrives === 'refused') return 2
     return last(!isDirect(s) && mustWait(s, throughKey(s, asked), 'debrid'))
   }
-  return [0, 1, 2].flatMap((n) => ranked.filter((s) => late(s) === n))
+  return [0, 1, 2, 3, 4].flatMap((n) => ranked.filter((s) => late(s) === n))
 }
 
 export function rank(streams: readonly Stream[], asked: Ranking) {

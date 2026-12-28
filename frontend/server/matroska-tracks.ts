@@ -15,6 +15,7 @@ const TRACK_TYPE = 0x83
 const LANGUAGE = 0x22b59c
 const LANGUAGE_BCP47 = 0x22b59d
 const CODEC_ID = 0x86
+const CODEC_PRIVATE = 0x63a2
 const NAME = 0x536e
 const FLAG_DEFAULT = 0x88
 const FLAG_COMMENTARY = 0x55af
@@ -84,12 +85,41 @@ function audioTrack(entry: Uint8Array): FileTracks['audio'][number] {
   }
 }
 
+/** The H.264 profiles that not every decoder reads: High 10, 4:2:2 and 4:4:4. */
+const DEEP_H264 = [110, 122, 244]
+/** The HEVC profiles of 8 bits: Main and Main Still Picture. */
+const PLAIN_HEVC = [1, 3]
+
+/** Whether the picture needs more than a decoder of 8 bits, by the profile in
+ * the decoder's configuration that each format begins with (`avcC`, `hvcC`,
+ * `av1C`); undefined when it is not one, or is cut short. The app goes by the profile too
+ * (`PictureCheck.kt`). */
+const DEEP: Record<string, (setup: Uint8Array) => boolean | undefined> = {
+  h264: ([version, profile]) =>
+    version === 1 && profile !== undefined
+      ? DEEP_H264.includes(profile)
+      : undefined,
+  hevc: ([version, profile = 0]) =>
+    version === 1 && profile & 31
+      ? !PLAIN_HEVC.includes(profile & 31)
+      : undefined,
+  // The profile is in the first three bits, and `high_bitdepth` has its own.
+  av1: ([version, profile, depth]) =>
+    version === 0x81 && profile !== undefined && depth !== undefined
+      ? profile >> 5 !== 0 || (depth & 0x40) !== 0
+      : undefined,
+}
+
 function videoTrack(entry: Uint8Array): FileTracks['video'] {
   const picture = child(entry, VIDEO) ?? new Uint8Array()
+  const codec = codecOf(entry)
+  const setup = child(entry, CODEC_PRIVATE)
+  const deep = setup && DEEP[codec ?? '']?.(setup)
   return {
-    codec: codecOf(entry),
+    codec,
     width: uint(picture, PIXEL_WIDTH) ?? null,
     height: uint(picture, PIXEL_HEIGHT) ?? null,
+    ...(deep !== undefined && { deep }),
   }
 }
 

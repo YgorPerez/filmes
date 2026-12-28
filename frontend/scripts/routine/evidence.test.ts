@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { resolve } from 'node:path'
 import type { FailureReport } from '@filmes/engine'
 import { expect, test } from 'vite-plus/test'
+import { LEFT_FILE, LEFT_FILE_WORDS } from '@filmes/engine/failure-words'
 import { evidenceOf } from './evidence.ts'
 
 const REPO = resolve(import.meta.dirname, '..', '..', '..')
@@ -168,6 +169,17 @@ test('the steps that the players write are all known', async () => {
     'HEAD',
   )
   expect(report.steps!.map(({ step }) => step)).not.toContain('other')
+})
+
+test('why a file was left before its picture is known (#5013)', async () => {
+  const reasons = Object.keys(LEFT_FILE_WORDS)
+  const { report } = await evidenceOf(
+    { ...REAL, steps: reasons.map((reason) => ({ step: LEFT_FILE, reason })) },
+    git,
+    'HEAD',
+  )
+  expect(report.steps!.map(({ step }) => step)).not.toContain('other')
+  expect(report.steps!.map(({ reason }) => reason)).toEqual(reasons)
 })
 
 test('why a title did not go to the TV, or come from it, is known', async () => {

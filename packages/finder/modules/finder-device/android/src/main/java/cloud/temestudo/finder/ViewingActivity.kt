@@ -152,6 +152,8 @@ open class ViewingActivity : Activity() {
             }
         }
     }
+    /** Why a file the player began to open was left before its picture (#5013). */
+    private val fileStart = FileStart(SystemClock::elapsedRealtime) { trace }
     /** Relatórios de falha (#2930): what went wrong in this viewing. */
     private val failures by lazy { PlayFailures(this, torrentWorker) { requests.failures } }
     /** Media3's own code of the last failure of a file, for a play that ends without a film. */
@@ -1911,7 +1913,10 @@ open class ViewingActivity : Activity() {
             }
             trace.media(stalled = error is FileTrial.Stuck, cause = lastMedia.first)
             trace.note("pick", lastMedia.first, "route" to source.route)
-            LinkSource.left(source.route, lastMedia.first, SystemClock.elapsedRealtime() - began)
+            val had = SystemClock.elapsedRealtime() - began
+            LinkSource.left(source.route, lastMedia.first, had)
+            trace.left(if (missing || error == null) LeftFile.WRONG_FILE else LeftFile.by(error, came = false), source.route, had,
+                lastMedia.first, lastMedia.second)
             testLink(source)
             endTrial(now)
             nextForPick(id, source)
@@ -3078,6 +3083,7 @@ open class ViewingActivity : Activity() {
         loadingChoice = Pair({
             ++resolution
             cancelOpening()
+            fileStart.leave(LeftFile.CLOSED)
             stages.left()
             slowStart.left()
             recovering = false
@@ -3103,7 +3109,10 @@ open class ViewingActivity : Activity() {
         val waited = self.address?.waited ?: true
         if (waited || self.ticks > 4) self.open()
         if (!waited || controls.prepared != null) self.waits = 0
-        else if (++self.waits > if (self.address == null) LINK_WAITS else REPLAY_WAITS) leaveReplay(titleId, dead = false)
+        else if (++self.waits > if (self.address == null) LINK_WAITS else REPLAY_WAITS) {
+            fileStart.stalled()
+            leaveReplay(titleId, dead = false)
+        }
     }
 
     /** Looks whether the file in play shows a picture, and leaves it if it does not ([PictureWatch]). */
@@ -3133,7 +3142,10 @@ open class ViewingActivity : Activity() {
         val waiting = !replacing && (player.playWhenReady || controls.prepared == null) && player.playbackState == Player.STATE_BUFFERING
         if (waiting) seeArriving(source, now)
         val others = race?.ready == true || cameFrom != null
-        media?.arrivals?.look(now)
+        media?.arrivals?.let {
+            it.look(now)
+            fileStart.look(it.total)
+        }
         // With no other ready a link waits as before: only a torrent's engine buys it time.
         val arrived = if (others) maxOf(arrivedAt, media?.arrivals?.at ?: 0) else arrivedAt
         val stuck = stallWatch.stalled(now, player.currentPosition, player.bufferedPosition, waiting, others, arrived)
@@ -3163,6 +3175,7 @@ open class ViewingActivity : Activity() {
         }
         remember()
         cameFrom?.let { from ->
+            fileStart.stalled("media_stalled")
             outcomes.failed("media_stalled" to null)
             rememberFailure(source.data)
             return giveBack(source, from)
@@ -3194,6 +3207,7 @@ open class ViewingActivity : Activity() {
             player.prepare()
             return
         }
+        fileStart.stalled("media_stalled")
         stutterWatch?.stalled()
         testLink(source)
         tellFailure("media_stalled")
@@ -3277,7 +3291,7 @@ open class ViewingActivity : Activity() {
     private fun othersThan(source: Source, wanted: String?) = raceCandidates(source.data, null,
         failedFiles + blockedFiles + preparingFiles + source.data.optString("fileId") +
             wanted?.let { store.setAside.of(playedTitle(titleId), it) }.orEmpty(), ceiling, wanted)
-        .filter { !onlyHers || language.accepts(it) }
+        .filter { !isUnshown(it) && (!onlyHers || language.accepts(it)) }
 
     /**
      * [source] plays with no sound, and another file takes its place, as on the site. One she chose stays, and so does
@@ -3313,6 +3327,7 @@ open class ViewingActivity : Activity() {
         val reason = if (another) "wrong_length" else "wrong_language"
         lastMedia = "media_$reason" to null
         trace.note("recovery", reason)
+        fileStart.leave(LeftFile.WRONG_FILE, reason)
         titleView?.player?.playWhenReady = false
         val version = generation
         main.post {
@@ -4136,6 +4151,8 @@ open class ViewingActivity : Activity() {
                     // A dead torrent: the next source may have peers.
                     else -> {
                         if (over != null) LinkSource.left("torrent", (opened as Throwable).kind(), SystemClock.elapsedRealtime() - began)
+                        val error = opened as Throwable
+                        trace.left(LeftFile.by(error, came = false), "torrent", SystemClock.elapsedRealtime() - began, error.kind())
                         rememberFailure(response)
                         laterFiles.add(fileId)
                         deviceTried++
@@ -4589,6 +4606,12 @@ open class ViewingActivity : Activity() {
             openAtOnce = if (hasLittleMemory()) SourceRace.OPEN_AT_ONCE_SMALL else SourceRace.OPEN_AT_ONCE,
             spare = { it.optBoolean(READY_DEBRID) },
             served = { !it.has("torrent") },
+            left = { d, why, since ->
+                val origin = if (why is AnotherFileWon || why is RaceCancelled) null else (why as? AlternativeFailure)?.code ?: why.kind()
+                trace.left(LeftFile.by(why, came = false), if (d.has("torrent")) "torrent" else "debrid",
+                    SystemClock.elapsedRealtime() - since, origin, opened = false)
+            },
+            clock = SystemClock::elapsedRealtime,
         )
         race = self
         self.start()
@@ -4648,7 +4671,7 @@ open class ViewingActivity : Activity() {
             store.setAside.listed(playedTitle(id), response)
             val excluded = failedFiles - laterFiles + blockedFiles + source.data.optString("fileId") +
                 store.setAside.of(playedTitle(id), wanted)
-            raceBeside(id, raceCandidates(response, null, excluded, ceiling, wanted), cancel, done = done)
+            raceBeside(id, raceCandidates(response, null, excluded, ceiling, wanted).filterNot(::isUnshown), cancel, done = done)
         }
     }
 
@@ -4923,6 +4946,8 @@ open class ViewingActivity : Activity() {
             report()
             // A relay that failed is the same file again, read directly.
             val plain = source.plain()?.takeIf { readsDirectly(broke) }
+            if (plain != null) fileStart.readAgain()
+            else broke?.let(fileStart::failed) ?: fileStart.stalled(lastMedia.first)
             if (plain == null) outcomes.failed(lastMedia)
             main.post {
                 if (version != generation || ended) return@post
@@ -5334,6 +5359,7 @@ open class ViewingActivity : Activity() {
             stages.drop()
             slowStart.drop()
         } else {
+            fileStart.leave(LeftFile.CLOSED)
             stages.left()
             slowStart.left()
         }
@@ -5440,6 +5466,7 @@ open class ViewingActivity : Activity() {
         stutterWatch?.end()
         stutterWatch = null
         titleView = null
+        fileStart.released()
         offlineTracks = null
         if (besideReady != null) {
             leaving = view
@@ -5478,6 +5505,7 @@ open class ViewingActivity : Activity() {
         arrivedAt = 0
         playingSource = source
         broke = null
+        if (!source.local) fileStart.begin(source.route, playback.arrivals.total)
         trace.note("source", when {
             source.manual -> "manual"
             replay != null -> "kept"
@@ -5548,6 +5576,7 @@ open class ViewingActivity : Activity() {
             override fun onRenderedFirstFrame() {
                 if (ended || titleView !== view) return
                 picture.shown = true
+                fileStart.shown()
                 outcomes.rendered()
                 whole.shown(media.currentPosition)
                 stages.rendered()
@@ -5579,6 +5608,7 @@ open class ViewingActivity : Activity() {
                 }
                 if (tracks.groups.isNotEmpty()) {
                     stages.mark("firstBytes")
+                    fileStart.came()
                     if (first && passOver(source, tracks, media.duration)) return
                     playback.selectTracks(media, tracks, source.audioHint)
                 }

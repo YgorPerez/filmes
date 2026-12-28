@@ -126,16 +126,20 @@ export type LastFile = {
  * that language come first (#2705). So do the ones known to play by themselves
  * on the website, ahead of one she did not pick that is not known to (#3317),
  * and with the converter down the ones that open without it, in the wanted
- * language, ahead of one that needs it (#4917). */
+ * language, ahead of one that needs it (#4917). One the device has no decoder
+ * for stays after the ones it shows (#5014). */
 export function preferLastFile<
   T extends Pick<Stream, 'hash' | 'index' | 'audio' | 'heard'> & {
     selfSufficient?: true
     needsConverter?: true
+    unshown?: true
   },
 >(
   files: T[],
   { preferredFile, pickedFile, language, requestedAudio, avoidAudio }: LastFile,
 ) {
+  const lastFile = files.find((file) => playbackFile(file) === preferredFile)
+  if (lastFile?.unshown && files.some(({ unshown }) => !unshown)) return
   const audioOf = ({ audio, heard }: T) => heard ?? audio
   const speaks = (file: T, wanted: string | readonly string[]) =>
     [wanted]

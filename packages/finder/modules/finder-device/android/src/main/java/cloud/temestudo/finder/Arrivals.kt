@@ -13,6 +13,8 @@ internal const val ARRIVAL_EVERY_MS = 2_000L
 /** Whether bytes still come from the network, by what the player reads (#3720): a link has no engine to ask. */
 internal class Arrivals : TransferListener {
     private val bytes = AtomicLong()
+    /** All that came. */
+    val total get() = bytes.get()
     private var counted = 0L
     private var countedAt = 0L
     /** When they last came at [ARRIVING] or more. */

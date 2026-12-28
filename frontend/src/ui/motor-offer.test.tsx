@@ -40,12 +40,7 @@ function onLoopback(path: string) {
 
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
-  vi.stubGlobal(
-    'navigator',
-    Object.create(navigator, {
-      userAgent: { value: WINDOWS, configurable: true },
-    }),
-  )
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(WINDOWS)
   motor = undefined
   answer = torrentOnly
   asked = []
@@ -279,12 +274,7 @@ it('says what to check when it does not appear, and still finds it later', async
 })
 
 it('is not offered on a phone', async () => {
-  vi.stubGlobal(
-    'navigator',
-    Object.create(navigator, {
-      userAgent: { value: PHONE, configurable: true },
-    }),
-  )
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(PHONE)
   answer = byItself
   await play()
   expect(video()).toBeTruthy()

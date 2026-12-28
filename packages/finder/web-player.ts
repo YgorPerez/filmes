@@ -1166,6 +1166,15 @@ type Beside = {
   loading?: { file: string; refuse: () => void }
 }
 type MediaTrigger = 'silent' | 'stalled' | 'error'
+/** Why a file was left before its picture (#5013), of the words of
+ * `LEFT_FILE_WORDS` that a browser can tell. It hides a link's status, and
+ * whether bytes came. */
+type LeftFile = 'data_stopped' | 'unplayable' | 'late' | 'closed' | 'unknown'
+const LEFT_BY = { silent: 'unplayable', stalled: 'late' } as const
+/** By the number of a `MediaError`. A refused link and a format it does not
+ * know are both 4. */
+const leftByError = (error?: number): LeftFile =>
+  error === 2 ? 'data_stopped' : error === 3 ? 'unplayable' : 'unknown'
 type AudioResult =
   | 'pending'
   | 'playable'
@@ -2429,6 +2438,7 @@ function useSource(
    * (#3236). */
   const [timer] = useState(playTimer)
   function endPlay(stage: PlayEnd) {
+    if (stage === 'left') leftFile('closed')
     const play = timer.end(stage)
     if (!play) return
     const took = slowStartMs(stage, play.stages)
@@ -2482,6 +2492,9 @@ function useSource(
   /** What the play says of its switches, and the last file with a picture. */
   const change = useRef(NO_CHANGE)
   const pictured = useRef('')
+  /** The file on the screen since it began to open, until it is told why it
+   * was left before its picture (#5013). */
+  const begun = useRef<{ url: string; at: number }>(undefined)
   const revision = useRef(0)
   const controller = useRef<AbortController | null>(null)
   const beside = useRef<Beside>(undefined)
@@ -2791,6 +2804,8 @@ function useSource(
       const next = outcomeAttempt(chosen)
       attempt.current = next && { ...next, began: began.current }
     }
+    // The same file tried again goes on with its time.
+    if (begun.current?.url !== chosen.url) begun.current = beginning(chosen.url)
     engine.activate(chosen.url)
     // The play says what it switched on its own (#2052, #2092).
     const note = fromStart
@@ -3721,8 +3736,27 @@ function useSource(
     recoveringFrom.current = true
     trace.note({ step: 'recovery', reason: how })
   }
+  /** The file on the screen is left. One that showed its picture, or that was
+   * told already, says nothing. */
+  function leftFile(reason: LeftFile, origin?: string) {
+    const file = begun.current
+    if (!file || !source || source.supplied || file.url !== source.url) return
+    begun.current = undefined
+    if (pictured.current === source.url) return
+    trace.note({
+      step: 'left_file',
+      reason,
+      ...(origin && { origin }),
+      duration: Math.round(performance.now() - file.at),
+      route: source.linkId ? 'debrid' : source.local ? 'torrent' : 'link',
+    })
+  }
   function mediaFailure(trigger: MediaTrigger) {
     const error = mediaError()
+    leftFile(
+      trigger === 'error' ? leftByError(error) : LEFT_BY[trigger],
+      trigger === 'error' && error ? `media_error_${error}` : undefined,
+    )
     lastMedia.current =
       trigger === 'error' && error ? `media_error_${error}` : `media_${trigger}`
     if (!source?.supplied) trace.media(trigger)
@@ -5108,6 +5142,9 @@ function useSource(
     },
   }
 }
+
+/** A file that begins to open now. */
+const beginning = (url: string) => ({ url, at: performance.now() })
 
 /** The same attempt, its wait counted from here. */
 const fromNow = <T extends { began: number }>(attempt: T): T => ({
