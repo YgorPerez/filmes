@@ -70,6 +70,8 @@ open class ViewingActivity : Activity() {
         /** What the app's engine holds for this source: the torrent, or the link it relays. */
         val torrent: String? get() = data.optString("relay").takeIf { it.isNotBlank() }
             ?: data.optJSONObject("torrent")?.optString("infoHash")?.lowercase()
+        /** What a report says of where the bytes come from, and nothing of the file. */
+        val kind: String get() = if (data.has("torrent")) "peers" else if (data.has("linkId") || data.has("debridRef")) "debrid" else "link"
         /** The Real-Debrid link itself, when the engine relays it: what plays if the relay fails. */
         val direct: String? get() = data.optString("direct").takeIf { it.isNotBlank() }
         /** The one language the file says it has, as it names it. */
@@ -1784,8 +1786,8 @@ open class ViewingActivity : Activity() {
             }
             leave(shown)
             val error = opened.exceptionOrNull()
-            // The engine could not relay the link: it is read directly.
-            if (!missing && readsDirectly(error)) source.plain()?.let { return tryBeside(id, it) }
+            // The engine could not relay the link: it is read directly, unless the file already had its time.
+            if (!missing && error !is FileBeside.Silent && readsDirectly(error)) source.plain()?.let { return tryBeside(id, it) }
             lastMedia = when {
                 missing -> "media_wrong_language" to null
                 error is FileTrial.CannotResume -> "media_cannot_resume" to null
@@ -1793,11 +1795,26 @@ open class ViewingActivity : Activity() {
                 else -> "media_stalled" to null
             }
             trace.media(stalled = error is FileTrial.Stuck, cause = lastMedia.first)
+            trace.note("pick", lastMedia.first, "origin" to source.kind)
             testLink(source)
             endTrial(now)
             nextForPick(id, source)
         }
-        now.trial = beside(source, place, limit, ::opened) ?: trial(source, place, limit, ::opened)
+        val silent = if (anotherWaits(now, source)) PICK_SILENT_LIMIT_MS else limit
+        now.trial = beside(source, place, limit, silent, ::opened) ?: trial(source, place, limit, ::opened)
+    }
+
+    /** Whether a file that may take the place of the film is left to try after [source]. */
+    private fun anotherWaits(now: Picking, source: Source): Boolean {
+        if (now.late || source.manual) return false
+        // The server is asked again, and may give this very file by another link.
+        if (source.data.optBoolean(KEPT_LINK)) return true
+        // [remaining] counts too the ones no better than the film, which end the pick.
+        val here = prepared?.data?.optString("fileId")
+        return remaining > 0 && raceable(source.data, source.next).any {
+            it.optString("fileId") != here && !it.optBoolean("unplayable") && (now.pick.kind != PickKind.QUALITY ||
+                takesOver(now.pick.asked.quality, it.optInt("resolution").takeIf { height -> height > 0 }, now.pick.playing.quality))
+        }
     }
 
     private fun trial(source: Source, place: () -> FilmPlace?, limitMs: Long, done: (Result<FileTrial.Ready>) -> Unit) =
@@ -1805,14 +1822,15 @@ open class ViewingActivity : Activity() {
             uncached = { trace.note("read_ahead", it.kind(), "status" to it.status()) }, limitMs = limitMs, done = done)
 
     /** [source] shows its picture beside the film, on a device with room for both (#4616). */
-    private fun beside(source: Source, place: () -> FilmPlace?, limitMs: Long, done: (Result<FileTrial.Ready>) -> Unit): FileBeside? {
+    private fun beside(source: Source, place: () -> FilmPlace?, limitMs: Long, silentMs: Long,
+                       done: (Result<FileTrial.Ready>) -> Unit): FileBeside? {
         val playback = media ?: return null
         val film = titleView?.player?.currentTracks?.groups?.firstOrNull { it.type == C.TRACK_TYPE_VIDEO && it.isSelected }
         if (paused || toTv?.going == true || (playingResolution(source.data, source.next) ?: 0) > 1080 ||
             !SecondPicture.fits(this, film?.getTrackFormat(0))) return null
         val view = titleView(this, playback)
         stage.addView(view, 0, FrameLayout.LayoutParams(FileBeside.SIDE, FileBeside.SIDE))
-        return FileBeside(playback, view, source.url, source.video, source.subtitles, source.audioHint, place, limitMs, done)
+        return FileBeside(playback, view, source.url, source.video, source.subtitles, source.audioHint, place, limitMs, silentMs, done)
     }
 
     /** The picture of [player] is not shown any more. */
@@ -3970,6 +3988,7 @@ open class ViewingActivity : Activity() {
             if (stale()) return@Runnable
             over.set(true)
             opening?.cancel()
+            trace.note("torrent", "late")
             response.optString("fileId").takeIf { it.isNotBlank() }?.let { observations.record(it, TorrentObservation.NO_PEERS) }
             done(NobodyAnswered())
         }

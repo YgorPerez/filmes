@@ -1035,7 +1035,7 @@ class PickOverTheFilmTest {
     }
 
     /** A torrent engine that is still looking for who shares a file while [searching], and the reports sent. */
-    class Searching : LanguageOrderTest.Viewing() {
+    open class Searching : LanguageOrderTest.Viewing() {
         var searching = false
         val waiting = mutableListOf<Runnable>()
         val sent = mutableListOf<JSONObject>()
@@ -1085,6 +1085,19 @@ class PickOverTheFilmTest {
         viewing.source(2)
         idle(61_000)
         assertEquals("network_timeout", viewing.sent.single().getString("code"))
+    }
+
+    @Test fun aTorrentLeftForItsTimeIsInTheReport() {
+        val viewing = watching(tv = true, player = Searching::class.java) as Searching
+        viewing.quality("4K")
+        viewing.searching = true
+        viewing.answers(torrent(best))
+        idle(PICK_FILE_LIMIT_MS + 1_000)
+        viewing.tells()
+        viewing.answers(nothing)
+        val steps = viewing.sent.single().getJSONArray("steps")
+        assertEquals(listOf("late"), List(steps.length(), steps::getJSONObject)
+            .filter { it.getString("step") == "torrent" }.map { it.getString("reason") })
     }
 
     /** Reported failure 631: one torrent nobody sends does not keep the minute from the files after it. */
