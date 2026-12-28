@@ -1,5 +1,6 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { readCinemaSchedules, refreshSeats } from '#/content/cinemas'
+import { seatRequestTimeout } from '#/content/seat-checks'
 import { Cinemas } from '#/ui/cinemas'
 import { pendingShape } from '#/ui/page-pending'
 
@@ -30,7 +31,7 @@ function CinemaPage() {
       refresh={(data) =>
         refreshSeats({
           data,
-          signal: AbortSignal.timeout(22_000),
+          signal: AbortSignal.timeout(seatRequestTimeout),
         })
       }
       initialTitle={filme}
