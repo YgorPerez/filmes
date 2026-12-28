@@ -698,7 +698,7 @@ export const SERVICES_WORDS = {
     apagar: (name: string) =>
       `A conexão acabou, mas o que veio do ${name} ainda não foi apagado. Tente de novo daqui a pouco.`,
     mudou: () =>
-      'A pergunta mudou enquanto você respondia, e a sua resposta não valeu para tudo. Veja como ficou e, se ela continuar aqui, responda de novo.',
+      'A pergunta mudou enquanto você respondia, e a sua resposta não valeu para o que mudou. Veja como ficou e, se ainda houver uma pergunta, responda de novo.',
     falha: () => 'Não deu para fazer isso agora. Tente de novo daqui a pouco.',
   } satisfies Record<ServiceError, (name: string) => string>,
 } as const
@@ -771,6 +771,9 @@ export const APP_SERVICES_WORDS = {
       `O ${name} não deu um código agora. Tente de novo daqui a pouco, ou conecte pelo celular.`,
     connect: (name: string) => `Conectar o ${name} com um código`,
     onPhone: 'No celular',
+    /** One with only a file has nothing to connect. */
+    onPhoneFile: (name: string) =>
+      `A sua lista do ${name} entra por um arquivo, que você importa no site do Finder. Leia o QR com o celular para fazer isso por lá.`,
     onPhoneLead: (name: string) =>
       `O ${name} não dá um código para a TV. Leia o QR com o celular e conecte por lá.`,
     managed:
@@ -784,7 +787,7 @@ export const APP_SERVICES_WORDS = {
       `Esperando a sua aprovação no ${name}. Esta página muda sozinha.`,
     connected: (name: string) =>
       `${name} conectado. A sincronização já começou e continua se você sair daqui.`,
-    over: 'O código acabou antes da aprovação, ou outra conexão tomou o lugar dele. Peça outro.',
+    over: 'O código não vale mais: ele acabou antes da aprovação, ou a conexão mudou em outro lugar. Peça outro.',
     lost: 'O Finder parou de responder, e não deu para saber se você aprovou. Volte e veja se o serviço aparece como conectado.',
     again: 'Pedir outro código',
   },

@@ -581,6 +581,18 @@ test('she leaves after the yes, and a question sent before it is answered shares
   expect(await wait(proof)).toBe(403)
 })
 
+test('after a yes the TV lost, she disconnects on the site: the TV does not say it is connected', async () => {
+  const tv = await television(useFixture())
+  const { advance, confirmed, code, wait, leaveSimkl } = tv
+  const proof = await confirmed()
+  await code(proof)
+  advance(5000)
+  expect(await wait(proof)).toMatchObject({ state: 'connected' })
+  await leaveSimkl()
+  expect(await wait(proof)).toEqual({ state: 'over', every: 5000, proof })
+  expect(await wait(proof)).toBe(403)
+})
+
 test('a code that waits ends when the TV leaves the Casa', async () => {
   const tv = await television(useFixture())
   const { advance, confirmed, code, wait, revoke, posts } = tv

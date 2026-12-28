@@ -799,6 +799,16 @@ export const TVNoCode = {
 }
 /** One without a code: her phone. */
 export const TVOnPhone = onTv({ at: 'onPhone', service: 'kitsu', page: ON_TV })
+/** One with only a file: nothing to connect there either. */
+export const TVFile = {
+  ...onTv({ at: 'list', page: ON_TV }),
+  play: async ({ canvas, userEvent }: Play) => {
+    await userEvent.click(
+      canvas.getByLabelText(`MyAnimeList, ${TV_WORDS.onPhone}`),
+    )
+    await canvas.findByText(TV_WORDS.onPhoneFile('MyAnimeList'))
+  },
+}
 /** A child's own Conta. */
 export const TVChild = onTv({
   at: 'list',

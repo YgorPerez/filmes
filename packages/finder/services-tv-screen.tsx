@@ -324,7 +324,9 @@ export function ServicesTvScreen({
       {stage.at === 'onPhone' && (
         <OnPhone site={site}>
           <Text className="text-body-l text-fg-2">
-            {WORDS.onPhoneLead(SERVICE_NAMES[stage.service])}
+            {(isFile(stage) ? WORDS.onPhoneFile : WORDS.onPhoneLead)(
+              SERVICE_NAMES[stage.service],
+            )}
           </Text>
           <Text className="text-body-m text-fg-2">
             finder.temestudo.cloud/servicos
@@ -418,6 +420,9 @@ const choices = ({ child, services }: TvServices) =>
     : shownServices(services).shown.filter(
         ({ connected, endsAt }) => !connected || endsAt != null,
       )
+
+const isFile = ({ service, page }: { service: ServiceId; page: TvServices }) =>
+  page.services.some((view) => view.service === service && view.way === 'file')
 
 const stateOf = ({ connected, syncing, way }: TvServiceView) =>
   connected

@@ -6,7 +6,11 @@ import {
   tvServices,
   type TvCode,
 } from '#/platform/finder-services'
-import type { TvCodeState } from '@filmes/finder/service-connections'
+import type { ServiceId } from '@filmes/engine/service-ids'
+import type {
+  TvCodeState,
+  TvServices,
+} from '@filmes/finder/service-connections'
 import type { AppVisitor } from '#/platform/connected-service'
 
 // The connected services on the TV (#4231). A TV is nobody's (ADR 0021), so it does nothing here by the profile it has open:
@@ -86,13 +90,21 @@ async function codeStep(
   const live = wait?.live
   if (!wait || !live || !(await live())) return null
   const visitor = { person, email, live }
-  const state = await askOnce(wait, visitor, now())
-  const page = state === 'connected' && (await tvServices(visitor))
+  const said = await askOnce(wait, visitor, now())
+  const page = said === 'connected' && (await tvServices(visitor))
+  // She may have disconnected on the site since her yes.
+  const gone = page && !isConnected(page, wait.code.service)
+  const state = gone ? 'over' : said
   const holds = await live()
   if (state === 'over' && entry.serviceCode === wait)
     entry.serviceCode = undefined
-  return holds ? { state, every: wait.code.every, ...(page && { page }) } : null
+  return holds
+    ? { state, every: wait.code.every, ...(page && !gone && { page }) }
+    : null
 }
+
+const isConnected = ({ services }: TvServices, service: ServiceId) =>
+  services.some((view) => view.service === service && view.connected)
 
 /** The service says yes to a code only once. */
 async function askOnce(wait: CodeWait, visitor: AppVisitor, now: number) {
