@@ -8,7 +8,7 @@ import type { Casa, Profile, TvSite } from './site'
 import type { Listing } from './converted-sources'
 import type { NoSource } from './sources'
 import { type Named, type View, Viewing } from './viewing'
-import { whyNot, type Words } from './words'
+import { whyNot, type Messages, type Words } from './words'
 
 // What the page of a TV does with what the receiver heard and with the keys
 // (#4025): the question before a title, the title itself, and why one did not
@@ -40,6 +40,7 @@ type Given = {
    * say what it is. */
   kind?: TestedTvKind
   sources?: Listing
+  readMessages: Messages
   /** What it says otherwise of a title that does not play (#4029). */
   words?: Words
   /** The title's name, when whoever sent it said it. */
@@ -140,7 +141,7 @@ export class Stage implements Taker {
     )
   }
   private _whyNot = (why: NoSource, episode = false) =>
-    whyNot(why, { episode, words: this._given.words })
+    whyNot(why, this._given.readMessages, { episode, words: this._given.words })
   private _profileOf = (person: string) =>
     this._casa?.profiles.find((each) => each.person === person)
   private async _leave() {

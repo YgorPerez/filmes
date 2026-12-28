@@ -6,6 +6,7 @@ import type { TestedTvKind } from '@filmes/engine/tv-kinds'
 import { tvKey } from './keys'
 import type { Player } from './player'
 import type { Answer, Casa, Profile, Unlocked } from './site'
+import { readMessages } from './words'
 import { Stage } from './stage'
 
 beforeEach(() => {
@@ -130,6 +131,7 @@ function tv(
   const machine = receiver(casa.household)
   const lock = vi.fn<() => Promise<Answer>>(async () => ok({}))
   const on = new Stage({
+    readMessages,
     receiver: machine,
     say: (frames) => void said.push(...frames),
     site: {
@@ -532,6 +534,28 @@ test('an episode proves it too, after one that was resumed', async () => {
   expect(set.video.url).toBe('episode-2')
   await reaches(set, 950_000)
   expect(proofs(set)).toEqual([{ finished: 'samsung-lg' }])
+})
+
+test('a late replacement for a silent file cannot take over the next episode', async () => {
+  const pending = Promise.withResolvers<Answer>()
+  const { player, video, on, settle, of } = await playing(
+    {
+      site: {
+        resolver: (body) =>
+          body.from ? pending.promise : series.resolver(body),
+      },
+    },
+    episode,
+  )
+  player.heard({ failed: 'media_silent' })
+  await settle()
+  expect(of('resolver')).toHaveLength(2)
+  on.key('next')
+  await settle()
+  pending.resolve(ok({ url: 'stale', next: 2 }))
+  await settle()
+  expect(video).toMatchObject({ url: 'episode-2', playing: true })
+  expect(of('resolver')).toHaveLength(3)
 })
 
 test('a file with no sound gives way at its place, and the last one plays on', async () => {
@@ -1032,16 +1056,21 @@ test('one never ready is given up on after two minutes, and Back stops the wait 
   expect(of('resolver')).toHaveLength(13)
 })
 
-test('a recording from a cinema says that it is one (#4173)', async () => {
-  const { on } = await playing({
+test('the TV skips a cinema recording and resumes on the next automatic file', async () => {
+  const { video, of } = await playing({
     site: {
-      resolver: () =>
+      resolver: ({ from }) =>
         ok({
-          url: 'file',
-          next: 1,
-          sourceDetails: [{ next: 1, camera: true }],
+          url: from ? 'direct' : 'cam',
+          next: from ? 2 : 1,
+          sourceDetails: [{ next: 1, camera: true }, { next: 2 }],
         }),
     },
   })
-  expect(on.shown().view).toMatchObject({ at: 'playing', camera: true })
+  expect(video).toMatchObject({
+    url: 'direct',
+    playing: true,
+    position: 120_000,
+  })
+  expect(of('desfecho')).toHaveLength(1)
 })

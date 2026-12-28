@@ -6,6 +6,7 @@ import { playbackLists, remoteNow } from '@filmes/finder/remote-control'
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
 import { fakeCast, fakeReceiver } from '../../../test/fake-cast'
 import { castLink } from '../cast-link'
+import { readMessages } from './words'
 import { castTv } from './cast'
 import { type Player, VideoPlayer } from './player'
 import type { Shown } from './stage'
@@ -153,6 +154,7 @@ function chromecast(
   const shows: (Shown | 'waiting' | 'opening')[] = []
   const { context, on } = fakeReceiver(cast)
   castTv({
+    readMessages,
     context,
     film,
     player: media ?? player,
@@ -1611,6 +1613,28 @@ test('the site hears which title did not open, and why, and sends it again (#417
   expect(remoteNow(link.state().screen, link.state().frame).failed).toBe(
     undefined,
   )
+})
+
+test('a source cannot switch to another file under the same number', async () => {
+  const { on, last, of } = chromecast({
+    resolver: (body) => ({
+      ...listed(body),
+      fileId: body.manual ? 'b' : 'a',
+      sourceDetails: ['a', body.manual ? 'c' : 'b'].map((fileId, i) => ({
+        ...files[i],
+        fileId,
+      })),
+    }),
+  })
+  on.hears(title)
+  await settle()
+  on.hears({ ...last('state'), type: 'source', value: 2 })
+  await settle()
+  expect(last('state')).toMatchObject({ source: 1, position: title.position })
+  expect(of('desfecho')).toContainEqual({
+    trouble: 'source',
+    reason: 'source_changed',
+  })
 })
 
 test('a restriction follows only that file across lists within the current grant', async () => {

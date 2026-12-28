@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vite-plus/test'
-import { whyNot } from './words'
+import { whyNot, readMessages } from './words'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -45,7 +45,7 @@ test('every reason has its words on a browser from before `Object.hasOwn`', () =
   for (const error of CODES)
     for (const episode of [false, true])
       for (const tried of [0, 3]) {
-        const said = whyNot({ error, tried }, { episode })
+        const said = whyNot({ error, tried }, readMessages, { episode })
         expect(`${error}: ${said}`).toMatch(
           new RegExp(`^${error}: [A-ZÀ-Ú].{20,}\\.$`),
         )
@@ -53,7 +53,7 @@ test('every reason has its words on a browser from before `Object.hasOwn`', () =
 })
 
 test('with files tried, the place to go on is named', () => {
-  expect(whyNot({ error: 'no_source', tried: 3 }, { episode: false })).toMatch(
-    / nesta TV\. Tente no celular ou no computador\.$/,
-  )
+  expect(
+    whyNot({ error: 'no_source', tried: 3 }, readMessages, { episode: false }),
+  ).toMatch(/ nesta TV\. Tente no celular ou no computador\.$/)
 })
