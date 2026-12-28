@@ -166,6 +166,23 @@ class FilmAheadTest {
         media.until("two minutes") { kept() >= 105 }
     }
 
+    @Test fun whileAnotherFileGetsReadyOnlyTwentySecondsAreHeld() {
+        for (heap in listOf(24, 256)) {
+            connected(TRANSPORT_WIFI)
+            var trial = true
+            playback.yields = { trial }
+            val media = open(heap)
+            media.until("twenty seconds") { media.bufferedPosition >= 7_000 && !media.isLoading }
+            media.rest()
+            assertTrue("${kept()} s", kept() in 15..40)
+            trial = false
+            media.until("two minutes") { maxOf(kept(), media.bufferedPosition / 1000) >= 105 }
+            media.release()
+            player = null
+            VideoCache.clear(app)
+        }
+    }
+
     @Test fun mobileDataEndsWhatTheDiskHeldAhead() {
         connected(TRANSPORT_WIFI)
         film.slow = true
