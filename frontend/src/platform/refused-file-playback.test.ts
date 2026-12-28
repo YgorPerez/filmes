@@ -154,20 +154,24 @@ test.each([
       status: 202,
       advance: { fileId: idOf('a'), reason: 'file_restricted', remaining: 1 },
     }
-    // Two plays, each of which was told nothing by the other.
-    expect(await play()).toMatchObject(restricted)
+    const opensB = { status: 200, fileId: idOf('b'), url: urlOf('b') }
     expect(await play()).toMatchObject(restricted)
     expect(await play(byHand('a'))).toMatchObject({
       status: 451,
       error: 'file_restricted',
     })
     expect(asked).toEqual([name])
-    expect(await play({ step: true, failedFiles: [idOf('a')] })).toMatchObject({
-      status: 200,
-      fileId: idOf('b'),
-      url: urlOf('b'),
-    })
+    // Another play, which was told nothing by the first: the refused file goes to
+    // the end (#5009), and the next one, in the same language, opens.
+    expect(await play()).toMatchObject(opensB)
     expect(asked).toEqual(all)
+    expect(await play({ step: true, failedFiles: [idOf('a')] })).toMatchObject(
+      opensB,
+    )
+    // Its turn is still there, at the end, and it is not asked for again.
+    expect(await play({ ...stepped, failedFiles: [idOf('b')] })).toMatchObject({
+      advance: { fileId: idOf('a'), reason: 'file_restricted' },
+    })
     // An older client, which goes through the files in one request.
     expect(await play({})).toMatchObject({ url: urlOf('b') })
     expect(asked.filter((one) => one === name)).toHaveLength(1)
