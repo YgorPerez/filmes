@@ -13,6 +13,14 @@ export type ReleaseNote = {
 /** The newest first. */
 export const RELEASE_NOTES: readonly [ReleaseNote, ...ReleaseNote[]] = [
   {
+    date: '2026-12-28',
+    title: 'Trocar de qualidade sem parar o filme',
+    notes: [
+      'No aplicativo, em até 1080p, a qualidade nova se prepara enquanto o filme toca e entra quando está pronta.',
+      'No aplicativo, voltar a uma qualidade que já tocou neste filme não procura a fonte de novo.',
+    ],
+  },
+  {
     date: '2026-12-27',
     title: 'Menos espera na tela',
     notes: [
