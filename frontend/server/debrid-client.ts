@@ -6,6 +6,7 @@
 import type { DebridService } from '@filmes/finder/administration'
 import { AddonFailure, type Stream } from './addons/stremio'
 import type { Entry } from './check-entries'
+import type { ConverterChecks } from './converter-verdict'
 import type { FileTracks } from './file-tracks'
 import type { SourceKind } from './source-kind'
 
@@ -74,13 +75,10 @@ export type ConvertedFile = {
   }[]
 }
 
-/** Whether a service's converter gives film, when a check could tell. */
-export type ConverterVerdict = 'up' | 'down' | 'unknown'
-
 /** One account of a service. What a service may lack is optional here: a
  * client declares that it can by having it, and ranking and the website ask
  * for that, never for the service's name. */
-export interface DebridClient {
+export interface DebridClient extends ConverterChecks {
   readonly service: DebridService
   /** An opaque name for the account, which does not give its key away. */
   readonly account: string
@@ -134,12 +132,6 @@ export interface DebridClient {
     download: string,
     signal: AbortSignal,
   ): Promise<ConvertedFile | undefined>
-  /** Whether the converter gives film now, by files of the account (#4917).
-   * It never throws: what kept it from telling is in the log. */
-  checkConverter?(): Promise<ConverterVerdict>
-  /** Whether it gives film of this one download (#4918): `down` only when the
-   * service answered with none. It never throws either. */
-  checkConverted?(download: string): Promise<ConverterVerdict>
   /** The Faixas do arquivo as the service lists them. */
   tracks?(
     download: string,

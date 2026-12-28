@@ -15,7 +15,8 @@ import {
   type Failure,
   type Player,
 } from './failure-ways'
-import { MotorCard, onlyMotor, type MotorInstall } from './motor-offer'
+import { onlyMotor, type MotorInstall } from './motor-install'
+import { MotorCard } from './motor-offer'
 import { VlcGuidance } from './vlc-guidance'
 
 // What a play that failed offers besides its way on (player-failure.tsx), in the page under the picture (#3777): the
@@ -42,7 +43,6 @@ export function FailureOptions({
     />
   )
   const leads = onlyMotor(failure)
-  const files = torrents ? [] : filesOf(player)
   return (
     <div
       // Where VLC's link comes back to when it is not installed (handoff.ts).
@@ -65,21 +65,28 @@ export function FailureOptions({
         />
       )}
       {blocked && <p>{blockedLine(blocked)}</p>}
-      {files.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2">
-          {files.map((n) => (
-            <Button
-              key={n}
-              variant="secondary"
-              disabled={player.pending}
-              onClick={() => void player.chooseSource(n)}
-            >
-              Fonte {n}
-            </Button>
-          ))}
-        </div>
-      )}
+      {!torrents && <OtherFiles player={player} />}
       {!leads && motor}
+    </div>
+  )
+}
+
+/** The other files of the title, by their numbers. */
+function OtherFiles({ player }: { player: Player }) {
+  const files = filesOf(player)
+  if (!files.length) return null
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {files.map((n) => (
+        <Button
+          key={n}
+          variant="secondary"
+          disabled={player.pending}
+          onClick={() => void player.chooseSource(n)}
+        >
+          Fonte {n}
+        </Button>
+      ))}
     </div>
   )
 }

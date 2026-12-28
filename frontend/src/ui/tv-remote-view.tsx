@@ -502,6 +502,35 @@ function Failed({
   )
 }
 
+/** The title the TV is opening, with the choices it waits for. */
+function Opening({
+  tv,
+  title,
+  loading,
+  face,
+  choose,
+}: Pick<TvRemoteViewProps, 'title' | 'choose'> & {
+  tv: string
+  loading: NonNullable<Face['loading']>
+  face: Face['face']
+}) {
+  const offers = <LoadingChoices choices={loading.choices} choose={choose} />
+  return (
+    <Faces
+      face={face}
+      line={
+        <Line title={title} more={offers}>
+          {loading.pick ?? whereItPlays(tv, true)}
+        </Line>
+      }
+    >
+      <RemoteLoading tv={tv} playing={loading} title={title}>
+        {offers}
+      </RemoteLoading>
+    </Faces>
+  )
+}
+
 /** What the TV takes now besides the keys: its field, and what it plays. */
 function Now({
   tv,
@@ -515,7 +544,6 @@ function Now({
   tv: NonNullable<TvRemoteViewProps['tv']>
   now: Face
 }) {
-  const offers = <LoadingChoices choices={loading?.choices} choose={choose} />
   return (
     <div className="flex min-w-0 grow flex-col gap-3">
       {waiting && (
@@ -537,18 +565,13 @@ function Now({
         <Playing {...props} tv={tv.name} playing={playing} face={face} />
       )}
       {loading && (
-        <Faces
+        <Opening
+          tv={tv.name}
+          title={props.title}
+          loading={loading}
           face={face}
-          line={
-            <Line title={props.title} more={offers}>
-              {loading.pick ?? whereItPlays(tv.name, true)}
-            </Line>
-          }
-        >
-          <RemoteLoading tv={tv.name} playing={loading} title={props.title}>
-            {offers}
-          </RemoteLoading>
-        </Faces>
+          choose={choose}
+        />
       )}
       <Failed failed={failed} again={again} />
       {idle && (

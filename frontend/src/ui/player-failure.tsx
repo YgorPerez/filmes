@@ -24,8 +24,9 @@ import {
   type Failure,
   type Player,
 } from './failure-ways'
-import { MotorWay, onlyMotor, type MotorInstall } from './motor-offer'
-import { frameClass, revealFailure, tap } from './player-frame'
+import { onlyMotor, type MotorInstall } from './motor-install'
+import { MotorWay } from './motor-offer'
+import { focusPlayer, frameClass, revealFailure, tap } from './player-frame'
 import { useWholePlayer } from './player-panel-shape'
 import { leaveWhole } from './player-whole'
 
@@ -36,13 +37,6 @@ import { leaveWhole } from './player-whole'
 /** The focus stays in the player while what is drawn in it changes. */
 const holdFocus = (from: Element) =>
   focusPlayer(from.closest<HTMLElement>('[data-whole]'))
-
-export function focusPlayer(whole: HTMLElement | null | undefined) {
-  if (!whole) return
-  whole.tabIndex = -1
-  whole.style.outline = 'none'
-  whole.focus({ preventScroll: true })
-}
 
 type Pressed = MouseEvent<HTMLButtonElement>
 /** A press that starts the search again, in the same picture. */
@@ -153,15 +147,18 @@ function PositionWays({ settle }: Player) {
   )
 }
 
+/** Whether a second try would fail the same. */
+const wouldFailAgain = ({
+  languages,
+  terms,
+  discoverAgain,
+  actions,
+}: Failure) => languages || terms || (!discoverAgain && actions?.length === 0)
+
 /** Looks again, unless a second try would fail the same. */
 function Retry({ player, failure }: { player: Player; failure: Failure }) {
+  if (wouldFailAgain(failure)) return null
   const { discoverAgain, actions } = failure
-  if (
-    failure.languages ||
-    failure.terms ||
-    (!discoverAgain && actions?.length === 0)
-  )
-    return null
   const second = actions?.includes('settings') || appOf(failure) || failure.last
   return (
     <Button

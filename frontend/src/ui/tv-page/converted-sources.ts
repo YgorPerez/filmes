@@ -94,6 +94,18 @@ function fileRestrictions(attempt: ReturnType<typeof conversionAttempt>) {
   }
 }
 
+/** Tells the server how the conversion ends: it knows by it, for every Casa,
+ * whether the converter works. */
+const tellServer = (
+  ask: Asking,
+  failures: ConversionFailures,
+  file: { download: string } & Record<string, unknown>,
+) =>
+  failures.heard(
+    file.download,
+    (gave) => void ask('conversao', { ...file, gave }),
+  )
+
 /** Asks for the converted version of a file, `MOST` times at most. */
 function converter(
   ask: Asking,
@@ -121,11 +133,7 @@ function converter(
       const failures = attempt(debridRef)
       if (!download || !failures.mayAsk(download)) return
       remember(file.detail.fileId, failures, download)
-      // The server knows by it, for every Casa, whether the converter works.
-      failures.heard(
-        download,
-        (gave) => void ask('conversao', { ...body, download, debridRef, gave }),
-      )
+      tellServer(ask, failures, { ...body, download, debridRef })
       asked += 1
       const answer = await ask(
         'conversao',

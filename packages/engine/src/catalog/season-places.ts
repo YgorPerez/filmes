@@ -316,6 +316,11 @@ const RECENT_DAYS = 7
 export const unlistedSeasons = (show: string) =>
   Effect.flatMap(Sqlite, (sqlite) => sqlite.read((db) => unlistedIn(db, show)))
 
+/** Has TMDB asked again which seasons it has, once a day at most, for
+ * `unlistedSeasons` to read. */
+export const refreshListedSeasons = (show: string) =>
+  Effect.flatMap(Tmdb, (tmdb) => tmdb.refreshAirings(show))
+
 /** `unlistedSeasons` over a connection already open. */
 export const unlistedIn = Effect.fnUntraced(function* (
   db: Connection,

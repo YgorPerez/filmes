@@ -905,15 +905,15 @@ function tellClaimed(tv: LiveTv, code: string, remote: string) {
   const name = tv.app?.remotes.find((r) => r.id === remote)?.name
   if (hosts.has(tv.peer.id)) send(tv.peer, { type: 'claimed', code, name })
 }
+/** Whether the phone is one of those the TV remembers. */
+const remembers = ({ app }: LiveTv, { id }: LiveRemote) =>
+  app?.remotes.some((r) => r.id === id) === true
 async function control(remote: LiveRemote, id: unknown) {
   const tv = [...hosts.values()].find(
     (h) => h.app && h.id === id && h.household === remote.household,
   )
   if (tv && !(await active(tv))) reject(tv.peer)
-  else if (
-    tv?.app?.remotes.some((r) => r.id === remote.id) &&
-    canAttach(remote)
-  )
+  else if (tv && remembers(tv, remote) && canAttach(remote))
     return attach(remote, tv)
   // It closed, or forgot this phone: the list says which are left.
   return tellTvs(remote, true)
@@ -930,21 +930,23 @@ async function answerCall(tv: LiveTv, code: unknown) {
   const refuse = (reason: 'household' | 'forgotten') =>
     send(remote.peer, { type: 'uncalled', reason })
   if (remote.household !== tv.household) return refuse('household')
-  if (!tv.app?.remotes.some((r) => r.id === remote.id)) {
+  if (!remembers(tv, remote)) {
     if (call.tv === tv.id) return refuse('forgotten')
     const remember = { phone: remote.id, person: remote.person }
     if (!(await changeRemotes(tv, { remember }))) return reject(tv.peer)
   }
   // It gave up or left while the app answered.
-  if (!canAttach(remote) || !hosts.has(tv.peer.id)) return
+  if (!bothHere(remote, tv)) return
   send(remote.peer, { type: 'called', tv: tv.id, name: tv.app?.name })
   attach(remote, tv)
 }
 const canAttach = (remote: LiveRemote) =>
   liveRemotes.get(remote.peer.id) === remote
+const bothHere = (remote: LiveRemote, tv: LiveTv) =>
+  canAttach(remote) && hosts.has(tv.peer.id)
 function attach(remote: LiveRemote, tv: LiveTv) {
   const { peer, id, person } = remote
-  if (!canAttach(remote) || !hosts.has(tv.peer.id)) return
+  if (!bothHere(remote, tv)) return
   // The same phone again, over a connection that is dead or about to be, or
   // another tab of the same browser.
   for (const c of tv.controllers.values())

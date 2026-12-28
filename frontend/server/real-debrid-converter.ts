@@ -4,12 +4,8 @@
 // films of the account, and only two different ones that brought nothing make
 // an outage. Nothing of the files is kept or logged.
 import { pieceAddress } from '@filmes/finder/converted-file'
-import {
-  DebridFailure,
-  downloadId,
-  type ConvertedFile,
-  type ConverterVerdict,
-} from './debrid-client'
+import type { ConverterVerdict } from './converter-verdict'
+import { DebridFailure, downloadId, type ConvertedFile } from './debrid-client'
 import { directLink } from './direct-link'
 import { AnswerError, outsideFailed, successful } from './outside-failure'
 

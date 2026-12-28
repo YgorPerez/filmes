@@ -756,24 +756,35 @@ export const usesConverter = (
   capabilities.convertLinks === true &&
   !readsLinks(capabilities, { converts })
 
+/** Whether the asking device would play the file through a converter that is
+ * down, or that failed this one. */
+const converterFails = (
+  stream: Ranked,
+  ranking: Ranking,
+  route: PlaybackRoute,
+) =>
+  route === 'debrid' &&
+  ranking.debrid !== false &&
+  usesConverter(ranking, ranking.debrid) &&
+  (ranking.converterDown === true || ranking.converterFailed?.(stream) === true)
+
+/** How the device plays the file with no converter: `ask` when it may turn out
+ * not to. */
+function withoutConverter(stream: Stream, capabilities: Capabilities) {
+  if (capabilities.cast) return castDelivery(false, stream)
+  return ownDelivery(stream, capabilities) ? 'plays' : 'convert'
+}
+
 /** How much of the play is lost with the converter down, or with a file that
  * it failed: 0 when the device
  * opens the file by itself, 1 when it does and may be heard in another
  * language, or may turn out not to, and 2 when only the converter opens it. */
-export function converterNeed(
-  stream: Ranked,
-  ranking: Ranking,
-  route: PlaybackRoute,
-) {
-  const { debrid, capabilities = {} } = ranking
-  if (route !== 'debrid' || !debrid) return 0
-  if (!usesConverter(ranking, debrid)) return 0
-  if (!ranking.converterDown && !ranking.converterFailed?.(stream)) return 0
-  if (capabilities.cast) {
-    const cast = castDelivery(false, stream)
-    if (cast !== 'plays') return cast === 'ask' ? 1 : 2
-  } else if (stream.selfSufficient) return 0
-  else if (ownDelivery(stream, capabilities) === undefined) return 2
+function converterNeed(stream: Ranked, ranking: Ranking, route: PlaybackRoute) {
+  if (!converterFails(stream, ranking, route)) return 0
+  const { capabilities = {} } = ranking
+  if (!capabilities.cast && stream.selfSufficient) return 0
+  const alone = withoutConverter(stream, capabilities)
+  if (alone !== 'plays') return alone === 'ask' ? 1 : 2
   // The first track is heard, and only the converter plays another one.
   const languages = new Set((stream.heard ?? stream.audio).map(languageBase))
   return last(languages.size > 1 || stream.ambiguousAudio === true)
@@ -1064,6 +1075,13 @@ function fetchedFirst(s: Ranked, asked: Ranking) {
     cached?.has(s.hash) === false
   )
 }
+
+/** Whether the device never plays the file: known only of one that says what
+ * it plays. */
+const neverPlays = (s: Ranked, asked: Ranking) =>
+  asked.capabilities !== undefined &&
+  !s.selfSufficient &&
+  arrivalOf(s, asked) === 'never'
 
 /** How the best route of a file brings it. A debrid that does not tell its
  * cache may have any file ready, until it refuses it. */
@@ -1427,17 +1445,12 @@ function rankFiles(
   keyed.sort((a, b) => before(a.key, b.key))
   return byOpening(keyed, asked).map(
     ({ stream: { assumedEnglish, ...listed }, route, converts }) => {
-      // Known only of a device that says what it plays.
-      const unplayable =
-        asked.capabilities !== undefined &&
-        !listed.selfSufficient &&
-        arrivalOf(listed, asked) === 'never'
       const stream = {
         ...listed,
         saysMulti: listed.ambiguousAudio,
         ...(route === 'debrid' &&
           needOf(listed, asked) === 2 && { needsConverter: true as const }),
-        ...(unplayable && { unplayable }),
+        ...(neverPlays(listed, asked) && { unplayable: true as const }),
         ...(asked.capabilities?.skipUnplayable && {
           converts: route === 'debrid' && converts,
         }),

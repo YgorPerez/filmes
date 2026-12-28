@@ -3713,6 +3713,14 @@ const asksForAny = (body: Record<string, unknown>) =>
   !asksReadyDebrid(body) &&
   ![body.failedFiles, body.blocked].some((ids) => strings(ids) && ids.length)
 
+/** The seasons of `unlistedSeasons`; none when that read failed. */
+async function unlistedOf(engine: Engine, film: string) {
+  const unlisted = await engine.run(unlistedSeasons(film))
+  if (unlisted.exitCode === 0) return new Set(unlisted.output)
+  console.error(`engine: unlisted seasons: ${unlisted.output.error.code}`)
+  return new Set<number>()
+}
+
 /** What to say of an Episódio with no source that has not aired (#4920). */
 async function unairedEpisode(
   engine: Engine,
@@ -3731,10 +3739,7 @@ async function unairedEpisode(
   if (error !== 'no_source' || tried) return undefined
   const episodes = await datedEpisodes(engine, film, season, request.attendees)
   if (!episodes) return undefined
-  const unlisted = await engine.run(unlistedSeasons(film))
-  if (unlisted.exitCode !== 0)
-    console.error(`engine: unlisted seasons: ${unlisted.output.error.code}`)
-  const missing = new Set(unlisted.exitCode === 0 ? unlisted.output : [])
+  const missing = await unlistedOf(engine, film)
   const available = episodeAvailability()
   // This play was let search, by torrents too: any other may.
   const may = (s: number, n: number) =>
@@ -4245,6 +4250,24 @@ function keyOfFile({ own, fallback }: OpenDebrids, reference?: string) {
   return reference === fallback?.reference && failed ? fallback : undefined
 }
 
+/** The client of the key that opened a file, while the Casa may use it. */
+function clientOfFile(credential: PlaybackCredential, reference?: string) {
+  const openDebrids = openDebridsOf(credential)
+  return openDebrids && keyOfFile(openDebrids, reference)?.client
+}
+
+/** A page says how the conversion of `download` ended: `gave` film or none. */
+function conversionEnded(
+  client: DebridClient,
+  download: string,
+  gave: boolean,
+) {
+  // One it is known to fail says nothing of the service (#4918).
+  if (gave || !failedDownload(download)) converterEnded(client, gave)
+  // The page waits for none of it.
+  if (!gave) void checkFailedFile(client, download)
+}
+
 async function convertedAnswer(
   credential: PlaybackCredential,
   {
@@ -4253,16 +4276,12 @@ async function convertedAnswer(
     gave,
   }: NonNullable<ReturnType<typeof conversionAsked>>,
 ) {
-  const openDebrids = openDebridsOf(credential)
-  const client = openDebrids && keyOfFile(openDebrids, debridRef)?.client
+  const client = clientOfFile(credential, debridRef)
   // The Casa may not use that key, or no more.
   if (debridRef !== undefined && !client) return forbidden()
   if (!client?.converted) return response({ error: 'no_source' }, 404)
   if (gave !== undefined) {
-    // One it is known to fail says nothing of the service (#4918).
-    if (gave || !failedDownload(download)) converterEnded(client, gave)
-    // The page waits for none of it.
-    if (!gave) void checkFailedFile(client, download)
+    conversionEnded(client, download, gave)
     return response({})
   }
   try {

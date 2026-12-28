@@ -1,81 +1,20 @@
 import {
-  awaitMotor,
   declineMotor,
   motorInstallers,
   offersMotor,
-  rememberLocalService,
   type Installer,
 } from '@filmes/finder/local-service'
 import { browserStorage } from '@filmes/finder/settings'
-import {
-  useEffect,
-  useEffectEvent,
-  useId,
-  useState,
-  type MouseEvent,
-  type ReactNode,
-} from 'react'
+import { useId, useState, type MouseEvent, type ReactNode } from 'react'
 import { PRIVACY_PATH } from '#/content/terms'
 import { AppLink, Button } from './ds/button'
 import { buttonClass } from './ds/button-class'
 import { Panel } from './ds/panel'
-import type { Failure, Player } from './failure-ways'
+import type { Failure } from './failure-ways'
+import { onlyMotor, type MotorInstall, type Stage } from './motor-install'
 
 // The Motor do filmes on a computer without it (#4919): under the player of the first title, until she says no or it is
 // here, and in the open once a title only plays with it. The page then looks for the one she went to install.
-
-/** Only the Motor plays the title here: it leads, before the app. */
-export const onlyMotor = ({ code, installers = [] }: Failure) =>
-  code === 'torrent_only' && installers.length > 0
-
-/** `late` is still looking. */
-type Stage = 'idle' | 'waiting' | 'late' | 'here'
-
-export type MotorInstall = {
-  stage: Stage
-  begin: () => void
-  /** A TV has the title: the Motor starts nothing here. */
-  onTv?: boolean
-}
-
-/** Looks for the Motor from the download on. Once it answers, a title that
- * `ended` for want of it starts, from where it was, unless it is `onTv`. */
-export function useMotorInstall(
-  { play }: Pick<Player, 'play'>,
-  ended: Failure | undefined,
-  onTv = false,
-): MotorInstall {
-  const [stage, setStage] = useState<Stage>('idle')
-  const [downloads, setDownloads] = useState(0)
-  const waits = !onTv && ended?.installers?.length ? ended : undefined
-  // A file the browser did not open needs its ffmpeg, which an old one lacks.
-  const takes = useEffectEvent(
-    ({ remux }: { remux: boolean }) => remux || !waits || onlyMotor(waits),
-  )
-  const start = useEffectEvent(() => {
-    if (waits) void play(0)
-  })
-  useEffect(() => {
-    if (!downloads) return
-    return awaitMotor({
-      takes: (service) => takes(service),
-      arrived: (service) => {
-        rememberLocalService(browserStorage(), service)
-        setStage('here')
-        start()
-      },
-      late: () => setStage('late'),
-    })
-  }, [downloads])
-  return {
-    stage,
-    onTv,
-    begin: () => {
-      setStage('waiting')
-      setDownloads((n) => n + 1)
-    },
-  }
-}
 
 /** The Motor as the main way out, in the failure's picture. */
 export function MotorWay({
