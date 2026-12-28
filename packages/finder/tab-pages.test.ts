@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { AccountPage } from './administration'
+import { discoveryViewers } from './client.ts'
+import { viewingSelection } from './handoff.ts'
 import type { ProfilesHome } from './app-screens.ts'
 import {
   exploreMemory,
@@ -99,7 +101,11 @@ void test('the profiles are the newest the server gave, whatever asked for them 
 /** Ana's Você, with Teo behind a PIN or not, and her page of Editar perfil
  * as the server answers it. */
 function editing({ pin = false, teo = true } = {}) {
-  const PLAYS = {} as ProfilesHome['profiles'][number]['playbackProfile']
+  const PLAYS = {
+    audioLanguages: ['pt-BR', 'en'],
+    subtitleLanguage: 'pt-BR',
+    subtitleFallbacks: [],
+  } as ProfilesHome['profiles'][number]['playbackProfile']
   const home: ProfilesHome = {
     kind: 'profiles',
     household: 'casa',
@@ -236,4 +242,34 @@ void test('the profile back link names the page that opened the editor (#3992)',
   assert.equal(profileReturn(direct, 'profile').label, 'Você')
   assert.equal(profileReturn(menu, 'playback').label, 'Ajustes')
   assert.equal(profileReturn(undefined, 'profile').label, 'Você')
+})
+
+void test('a warm TV launch from Search uses the subtitle languages just saved in settings (#4859)', () => {
+  for (const pin of [false, true]) {
+    const { home, page, visit } = editing({ pin, teo: false })
+    const [ana, teo] = home.profiles
+    const back = {
+      kind: 'shelf' as const,
+      household: home.household,
+      profiles: home.profiles,
+      chooser: ana,
+      viewers: [ana, teo],
+      shelf: { title: 'Home', films: [] },
+    }
+    const playback = { ...page.playback, subtitleFallbacks: ['en'] }
+    visit.answered({ ...page, playback })
+    const menu = { kind: 'menu' as const, home, back }
+    const shelf = profileReturn(menu, 'playback', visit).back
+    assert.ok(shelf)
+    const viewers = discoveryViewers(shelf.viewers[0], shelf.profiles, {
+      grupo: 'ana,teo',
+    })
+    assert.deepEqual(
+      viewingSelection(viewers, shelf.chooser).playbackProfile,
+      playback,
+    )
+    assert.deepEqual(viewers[0].playbackProfile, playback)
+    assert.deepEqual(shelf.profiles[0].playbackProfile, playback)
+    assert.equal(viewers[1], teo)
+  }
 })
