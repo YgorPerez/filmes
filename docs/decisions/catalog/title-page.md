@@ -67,3 +67,4 @@ Parte de `docs/decisions/catalog.md`. Uma decisão nova deste tema entra no fim,
   - Os endereços ficam em `tmdb-extras.jsonl.gz` (`photos` e `logos`). Um filme de um dump de antes mostra as iniciais e os nomes até o próximo `pnpm catalog:update`.
   - O código de um país do Wikidata está em `packages/engine/src/catalog/country-items.ts`.
   - O logo fica numa placa clara, a mesma nos dois temas, com um fio escuro em volta do desenho, para o preto e o branco se lerem.
+- **Horários na página do filme.** No site, “Ver horários e poltronas” aparece perto das datas de estreia quando a Programação identifica o filme sem ambiguidade. O link abre Cinemas com o filme selecionado e os filtros da Pessoa. Inclui pré-vendas e horários sem informação de venda. O Cartaz continua só com Em cartaz. O mapa de assentos só se consulta a pedido. Decisão do Dono de 2026-12-27 (#4655, spec #4654).

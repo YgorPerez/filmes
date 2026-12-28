@@ -256,6 +256,7 @@ function matches(title: string | null, query: string) {
 type CinemasProps = {
   refresh?: Refresh
   initialTitle?: string
+  allShowtimes?: boolean
   location?: LocationProvider
   owner: string
   schedules: CinemaSchedule[]
@@ -264,13 +265,16 @@ type CinemasProps = {
 export function Cinemas({
   refresh,
   initialTitle,
+  allShowtimes = false,
   owner,
   schedules,
   location,
 }: CinemasProps) {
   const radius = useCinemaRadius(owner)
   const [search, setSearch] = useState(initialTitle ?? '')
-  const [mode, setMode] = useState<boolean | null>(initialTitle ? false : null)
+  const [mode, setMode] = useState<boolean | null>(
+    initialTitle && !allShowtimes ? false : null,
+  )
   const filters = useShowtimeFilters(owner)
   const { inventory, updated } = useInventory(schedules, filters, refresh)
   const { results, missing, excluded, blocks } = matchingFilms(
