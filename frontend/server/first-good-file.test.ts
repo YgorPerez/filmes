@@ -17,6 +17,7 @@ import {
   type SourceOptions,
 } from './real-debrid'
 import { forgetNumbers } from './source-numbers'
+import { forgetKeptLists } from './kept-list'
 import { forgetAddonAnswers } from './sources'
 import { checkTracks } from './track-check'
 
@@ -87,6 +88,7 @@ function realDebrid(...dead: string[]) {
 }
 
 beforeEach(() => {
+  forgetKeptLists()
   forgetAddonAnswers()
   forgetNumbers()
   downloaded = []
@@ -102,6 +104,8 @@ const play = async (
   options: SourceOptions = pt,
   media: Parameters<typeof resolveAddon>[0] = film,
 ) => {
+  // This Real-Debrid holds what `downloaded` says, whatever played before.
+  forgetKeptLists()
   const found = await resolveAddon(media, 'key', options, allow, from)
   if (found instanceof Response) throw new Error('refused')
   return found
@@ -224,6 +228,50 @@ test('a file sent opens while an addon still searches, by its id or its number',
   expect(found.remaining).toBeGreaterThan(1)
 })
 
+test('an addon that took long to fail is not waited for again while another answered (#4616)', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+  const later = (ms: number) => vi.setSystemTime(Date.now() + ms)
+  const quick = held('quick')
+  quick.answer(stream('a', { audio: ['en'] }))
+  let takes = 9000
+  const slow = vi.fn<Addon['streams']>(async () => {
+    await new Promise(setImmediate)
+    later(takes)
+    throw new AddonFailure('addon_unavailable')
+  })
+  const from = [quick.addon, { name: 'slow', streams: slow }]
+  await play(from)
+  await play(from)
+  expect(slow).toHaveBeenCalledTimes(1)
+  // A list asked again asks everyone.
+  await play(from, { ...pt, refresh: true })
+  expect(slow).toHaveBeenCalledTimes(2)
+  later(2 * 60_000)
+  takes = 100
+  await play(from)
+  // One that says so at once costs nothing to ask.
+  await play(from)
+  expect(slow).toHaveBeenCalledTimes(4)
+})
+
+test('with nothing from the others, the addon that failed is asked again', async () => {
+  const slow = vi.fn<Addon['streams']>(async () => {
+    vi.setSystemTime(Date.now() + 9000)
+    throw new AddonFailure('addon_unavailable')
+  })
+  vi.useFakeTimers({ toFake: ['Date'] })
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+  const from = [{ name: 'slow', streams: slow }]
+  await play(from)
+  await play(from)
+  expect(slow).toHaveBeenCalledTimes(2)
+})
+
 test('requests side by side give the late files the same numbers', async () => {
   const [quick, slow] = [held('quick'), held('slow')]
   const from = [quick.addon, slow.addon]
@@ -294,8 +342,10 @@ test('only the last 500 plays keep their numbers', async () => {
   quick.answer(stream('a'))
   for (let n = 0; n < 501; n++) await play(from, nth(n))
   slow.answer(stream('c', { resolution: 2160 }))
-  const listed = async (n: number) =>
-    numbers(await refreshAddon(film, 'key', nth(n), from))
+  const listed = async (n: number) => {
+    forgetKeptLists()
+    return numbers(await refreshAddon(film, 'key', nth(n), from))
+  }
   expect(await listed(0)).toEqual({ c: 1, a: 2 })
   expect(await listed(1)).toEqual({ a: 1, c: 2 })
 })

@@ -50,13 +50,21 @@ const answers = new Map<string, { expires: number; streams: Stream[] }>()
 type Search = { listing: Promise<Stream[]>; began: number }
 const pending = new Map<string, Search>()
 const resting = new Map<string, number>()
+/** How long a title goes on without an addon that took long to fail for it,
+ * while another one answered (#4616): asked again at once, it takes as long. */
+const FAILED_MS = 2 * 60_000
+const failedLate = new Map<string, { until: number; error: unknown }>()
 
 /** Forgets every cached answer and throttle: for tests. */
 export function forgetAddonAnswers() {
   answers.clear()
   pending.clear()
   resting.clear()
+  failedLate.clear()
 }
+
+const isKept = (addon: Addon, media: Media) =>
+  (answers.get(addon.name + ' ' + resource(media))?.expires ?? 0) > Date.now()
 
 /** Whether the addon asked for a pause. */
 const rests = ({ name }: Addon) => (resting.get(name) ?? 0) > Date.now()
@@ -77,6 +85,8 @@ async function ask(
   media: Media,
   signal: AbortSignal,
   refresh: boolean,
+  /** Another addon's answer is here. */
+  others: boolean,
 ) {
   const now = Date.now()
   if (rests(addon)) throw new AddonFailure('addon_throttled')
@@ -90,6 +100,9 @@ async function ask(
   const search = (until: AbortSignal) =>
     timed('addon-' + addon.name, () => listStreams(addon, media, until, ref))
   const running = pending.get(ref)
+  const failed = failedLate.get(ref)
+  if (!running && !refresh && others && failed && failed.until > now)
+    throw failed.error
   if (!running) return search(signal)
   const ahead = now - running.began
   return running.listing.catch((error: unknown) => {
@@ -122,13 +135,24 @@ async function listStreams(
   try {
     const streams = await listing
     keepAnswer(ref, streams, began + kept)
+    failedLate.delete(ref)
     return streams
   } catch (error) {
     restIfThrottled(addon, error, began)
+    if (error instanceof AddonFailure) keepFailure(ref, error, began)
     throw error
   } finally {
     if (pending.get(ref)?.listing === listing) pending.delete(ref)
   }
+}
+
+function keepFailure(ref: string, error: AddonFailure, began: number) {
+  const now = Date.now()
+  if (now - began < WORTH_ASKING_MS) return
+  for (const [one, { until }] of failedLate)
+    if (until <= now) failedLate.delete(one)
+  if (failedLate.size < 500)
+    failedLate.set(ref, { until: now + FAILED_MS, error })
 }
 
 function keepAnswer(ref: string, streams: Stream[], expires: number) {
@@ -229,9 +253,10 @@ export async function discoverUntil(
   const waiting = () => replies.filter((r) => r === undefined).length
   const early = Promise.withResolvers<{ streams: Stream[]; waiting: number }>()
   let over = false
+  const others = from.some((addon) => isKept(addon, media))
   const answered = Promise.all(
     from.map(async (addon, i) => {
-      const work = ask(addon, media, signal, refresh)
+      const work = ask(addon, media, signal, refresh, others)
       const [reply] = await Promise.allSettled([work])
       replies[i] = reply
       if (!enough || reply.status === 'rejected') return
