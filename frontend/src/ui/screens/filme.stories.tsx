@@ -140,6 +140,15 @@ export const Estreias: StoryObj<typeof FilmScreen> = {
   },
 }
 
+export const EstreiasVisitante: StoryObj<typeof FilmScreen> = {
+  ...Estreias,
+  args: {
+    ...Estreias.args,
+    page: { ...FILM_PAGE, viewer: null },
+    visitor: true,
+  },
+}
+
 /** Its names in other countries (#3815), as cards (#4523), and the countries
  * in the sheet. */
 export const OutrosTitulos: StoryObj<typeof FilmScreen> = {
@@ -254,7 +263,10 @@ export const OrdemVisitante: StoryObj<typeof FilmScreen> = {
     visitor: true,
   },
   decorators: everythingRead,
-  play: async ({ canvasElement }) => {
+  play: async ({ canvas, canvasElement }) => {
+    await expect(
+      canvas.queryByRole('link', { name: 'Ver horários e poltronas' }),
+    ).toBeNull()
     await inOrder(canvasElement, [
       'sinopse',
       'onde-assistir',

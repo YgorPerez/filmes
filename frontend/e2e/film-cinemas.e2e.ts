@@ -1,6 +1,68 @@
-import { expect, loginAsBruno, reactHydrated, snapSizes, test } from './support'
+import {
+  expect,
+  googleLogin,
+  loginAsBruno,
+  reactHydrated,
+  snapSizes,
+  test,
+} from './support'
 
 const shortcut = 'Ver horários e poltronas'
+
+test('a visitor signs in and lands on the same pre-sale', async ({
+  page,
+}, info) => {
+  await page.goto('/filme/tt9000106')
+  await reactHydrated(page.getByRole('main'))
+  const link = page.getByRole('link', { name: shortcut })
+  await expect(link).toBeVisible()
+  await link.click({ trial: true })
+  await snapSizes(page, info, 'visitor')
+  await link.click()
+  await googleLogin(page, 'bruno@example.org')
+  await expect(
+    page.getByRole('searchbox', { name: 'Buscar filme' }),
+  ).toHaveValue("Curta + 'da' & Madrugáda?#")
+  const article = page.getByRole('article')
+  await expect(article).toHaveCount(1)
+  await expect(article.getByRole('heading')).toHaveText(
+    "Curta + 'da' & Madrugáda?#",
+  )
+  await expect(article).toContainText('Pré-venda')
+})
+
+test('sign-in discards invalid cinema destinations', async ({ page }) => {
+  const google = page.getByRole('link', { name: 'Entrar com Google' })
+  for (const back of [
+    '//example.org/cinemas?filme=A&programacao=toda',
+    '/cinemas?filme=A&programacao=toda&voltar=//example.org',
+    '/cinemas?filme=A&filme=B&programacao=toda',
+    '/cinemas?filme=%0A&programacao=toda',
+    '/cinemas?filme=%ZZ&programacao=toda',
+    '/cinemas?filme=%20&programacao=toda',
+    '/cinemas?filme=A&programacao=toda#other',
+    '/cinemas?filme=A',
+  ]) {
+    await page.goto('/entrar?voltar=' + encodeURIComponent(back))
+    await expect(google).toHaveAttribute('href', '/auth/google')
+  }
+  await page.goto('/cinemas?filme=A&programacao=toda&extra=B')
+  await expect(google).toHaveAttribute('href', '/auth/google?voltar=%2Fcinemas')
+})
+
+test('a borrowed profile cannot open the listing', async ({ page }) => {
+  await loginAsBruno(page)
+  const response = await page.request.post('/auth/perfil', {
+    form: { pessoa: 'iara', casa: 'casa-do-bruno' },
+    headers: { Origin: new URL(page.url()).origin },
+  })
+  expect(response.ok()).toBe(true)
+  await page.goto('/filme/tt9000104')
+  await reactHydrated(page.getByRole('main'))
+  await expect(page.getByRole('link', { name: shortcut })).toHaveCount(0)
+  await page.goto('/cinemas?filme=As%20Horas%20Lentas&programacao=toda')
+  await expect(page).toHaveURL(/\/explorar$/)
+})
 
 test('open the listed film directly from its page', async ({ page }, info) => {
   await loginAsBruno(page)
