@@ -487,3 +487,37 @@ test('a film she finishes herself, after a send of it that never got there, stay
     notes: 'mine',
   })
 })
+
+test.each([
+  ['as it was sent', {}],
+  ['as she has it by then', { status: 'PAUSED' }],
+] as const)(
+  'one whose answer was lost and that a read finds, %s, is not the same she makes later',
+  async (_, edit) => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const { site, sync, run, rate, undo } = await aniListScene(useAnime())
+    site.scoreFormat = 'POINT_100'
+    await run(personSeen({ person, film: SPIRITED, watched: '2026-10-02' }))
+    site.failsWrite(aniError(400, 'no'), true)
+    await sync()
+    const { id, ...ofFinder } = site.of(SPIRITED_THERE)!
+    vi.setSystemTime(Date.now() + 3_600_000)
+    site.put(SPIRITED_THERE, edit)
+    await sync(2)
+    // She takes the Finder's out, and makes one of her own that is the same.
+    site.remove(SPIRITED_THERE)
+    site.put(SPIRITED_THERE, ofFinder)
+    expect(site.of(SPIRITED_THERE)!.id).not.toBe(id)
+    await sync(2)
+    await rate(SPIRITED, 5)
+    await sync(2)
+    expect(site.of(SPIRITED_THERE)).toMatchObject({ score: 50 })
+    vi.setSystemTime(Date.now() + 3_600_000)
+    await undo()
+    expect(site.of(SPIRITED_THERE)).toMatchObject({
+      status: ofFinder.status,
+      progress: ofFinder.progress,
+      score: 0,
+    })
+  },
+)

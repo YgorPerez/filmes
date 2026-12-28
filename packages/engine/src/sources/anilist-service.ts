@@ -21,6 +21,7 @@ import {
   isOut,
   mediaTakeBack,
   mediaWrite,
+  ofEntry,
   taking,
   undated,
   type Agreed,
@@ -701,11 +702,33 @@ export const aniListService = (
   ) {
     const book = yield* readBefore(person)
     let isNew = false
-    for (const { id, mediaId, score } of book.size > 0 ? entries : []) {
+    for (const entry of book.size > 0 ? entries : []) {
+      const { id, mediaId } = entry
       const media = String(mediaId)
       const known = book.get(media)
-      if (known?.id === undefined) continue
-      const raw = Math.round(score)
+      if (!known) continue
+      const raw = Math.round(entry.score)
+      // Nobody answered the Finder's write, and one is there: from now on
+      // another one is hers, even with just the same in it.
+      if (known.id === undefined) {
+        const there = {
+          id,
+          status: entry.status,
+          score: raw,
+          progress: entry.progress ?? 0,
+          started: dayOrPart(entry.startedAt),
+          finished: dayOrPart(entry.completedAt),
+        }
+        if (known.taken) continue
+        const is = ofEntry(known, there)
+          ? confirmed(known, id)
+          : // Of the Finder's that she has changed, or one of hers.
+            { id, unsure: true as const, time: known.time }
+        if (is) book.set(media, is)
+        else book.delete(media)
+        isNew = true
+        continue
+      }
       if (known.removed && known.id !== id) book.delete(media)
       else if (
         known.id === id &&

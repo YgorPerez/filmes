@@ -110,7 +110,12 @@ export const undated = (write: Write): Write => {
 const FIELDS = ['raw', 'progress', 'status', 'finished'] as const
 
 /** What the entry has of each thing the Finder may write. */
-const valuesOf = (entry: NonNullable<Current['entry']>) => ({
+const valuesOf = (
+  entry: Pick<
+    NonNullable<Current['entry']>,
+    'score' | 'progress' | 'status' | 'finished'
+  >,
+) => ({
   raw: entry.score,
   progress: entry.progress,
   status: entry.status,
@@ -219,7 +224,13 @@ const isOurs = ({ to, was }: Change<unknown>, value: unknown) =>
 /** What is known of this very entry. One the Finder tried to put there, with
  * no answer, is the one there only if it has just what was sent: otherwise she
  * made it. */
-const ofEntry = (known: Before | undefined, entry: Current['entry']) => {
+export const ofEntry = (
+  known: Before | undefined,
+  entry: Pick<
+    NonNullable<Current['entry']>,
+    'id' | 'score' | 'progress' | 'status' | 'started' | 'finished'
+  > | null,
+) => {
   if (!known || !entry) return undefined
   if (known.id !== undefined) return known.id === entry.id ? known : undefined
   const has = valuesOf(entry)

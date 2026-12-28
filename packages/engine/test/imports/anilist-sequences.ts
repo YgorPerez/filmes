@@ -505,7 +505,11 @@ export async function played(
     // Whether something of the Finder's stayed, and whether it may have.
     let stayed = false
     // A send that never got there may be of an entry that is all hers.
-    let may = isOut || [...there.keys()].some((id) => !written.has(id))
+    let may =
+      isOut ||
+      [...there.keys()].some(
+        (id) => !written.has(id) || (site.missed.has(id) && hers.has(id)),
+      )
     for (const [id, own] of written) {
       const was = there.get(id)
       const is = site.of(id)
