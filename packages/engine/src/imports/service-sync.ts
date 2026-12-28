@@ -66,6 +66,7 @@ import {
   giveBack,
   limitsOf,
   readLimits,
+  unrecorded,
   weigh,
   writeLimits,
 } from './service-limits.ts'
@@ -773,6 +774,10 @@ export const readAndBring = Effect.fnUntraced(function* (
       ...(who !== null && { account: who }),
       // She may come back to that one within its hour.
       ...(kept?.lastPlay !== undefined && { lastPlay: kept.lastPlay }),
+      ...(kept?.unrecordedAt !== undefined && {
+        unrecordedAt: kept.unrecordedAt,
+      }),
+      ...(service.plays && unrecorded(saved, triedAt)),
     },
     sent,
   )
@@ -1261,10 +1266,13 @@ export const forgetService = Effect.fnUntraced(function* (input: {
         if (service === 'trakt') {
           const since = yield* Clock.currentTimeMillis
           const lastPlay = yield* forgetPlays(person.slug, service)
+          const kept = yield* readLimits(person.slug, service)
+          const { unrecordedAt } = { ...kept, ...unrecorded(kept, since) }
           yield* writeLimits(person.slug, service, {
             since,
             left: true,
             ...(lastPlay !== null && { lastPlay }),
+            ...(unrecordedAt !== undefined && { unrecordedAt }),
           })
           return { titles: 0 }
         }

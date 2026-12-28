@@ -54,7 +54,6 @@ import {
   knowing,
   knownAs,
   playedLately,
-  playsOnTheWay,
   writeTo,
   type Watched,
 } from './service-plays.ts'
@@ -652,8 +651,6 @@ export const continueUndo = Effect.fnUntraced(function* (
   let done = 0
   let left = 0
   const ended = (over: boolean) => ({ over, undone: done, left })
-  // A viewing may still get there: it would be missed, or put back twice.
-  if (service.plays && (yield* playsOnTheWay(slug, id))) return ended(false)
   const started = yield* saveResult(
     slug,
     account,

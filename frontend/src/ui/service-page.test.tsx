@@ -101,6 +101,10 @@ test('an undo says what it left there, also once it ended by itself', async () =
   // What went since may be undone too.
   await show([{ ...VIEW, undo: { ...undo, changes: 2, stayed: 1 } }])
   expect(document.body.textContent).toContain('1 mudança continua no')
+  // Whose it is may not be known.
+  expect(document.body.textContent).toContain(
+    'ou não deu para saber se a mudança era do Finder',
+  )
   await show([{ ...VIEW, undo: { ...undo, running: true, stayed: 3 } }])
   expect(document.body.textContent).not.toContain('3 mudanças continuam no')
 })

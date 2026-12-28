@@ -104,6 +104,9 @@ const Row = Schema.Struct({
   dates: Schema.optionalKey(
     Schema.Record(Schema.String, Schema.NullOr(Schema.String)),
   ),
+  /** The number of the play that a watch with no day became as the Finder sent
+   * it: she may leave that account and come back. */
+  given: Schema.optionalKey(Schema.String),
   /** The viewing each account has for this watch. */
   plays: Schema.optionalKey(Schema.Record(Schema.String, KnownPlay)),
   /** The other plays each account had of it while the watch was here, or may
@@ -446,6 +449,7 @@ export function compare(
     staleMs,
     places,
     known,
+    sent,
   }: {
     covered?: ((row: Agreement) => boolean) | undefined
     still?: ((row: Agreement) => boolean) | undefined
@@ -455,6 +459,8 @@ export function compare(
     places?: LiveService['states'] | undefined
     /** Whether the watch it has is only the one that she took out here. */
     known?: ((row: Agreement) => boolean) | undefined
+    /** Whether the watch it has is only the one the Finder sent. */
+    sent?: ((row: Agreement) => boolean) | undefined
   } = {},
 ) {
   for (const [place, row] of ledger)
@@ -672,9 +678,17 @@ export function compare(
       old.value !== null &&
       old.kind !== 'episode' &&
       places?.[old.kind].some((one) => one === old.value) === false
+    // The date the Finder's own play has there makes it no later watch.
+    const sameWatch =
+      old != null &&
+      change.field === 'watched' &&
+      change.value === 'watched' &&
+      old.value === 'watched' &&
+      sent?.(old) === true
     const wins =
       !old ||
       (!elsewhere &&
+        !sameWatch &&
         (instant > old.instant ||
           (instant === old.instant &&
             (origin === 'finder' || old.origin === origin))))
