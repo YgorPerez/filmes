@@ -256,3 +256,41 @@ cold artwork, trailers or continuous key repeats affect motion. Back
 from a two-column section left the drawer covering the selected action
 on the integrated build (#4767). The timed pairs only opened the title
 and returned to Home.
+
+### TCL section focus retest (#3968, #4767)
+
+This separate session repeated the protocol above without screen mirroring.
+In run order, the release APKs used the fixed Finder sources
+(`c08a057f3496c33cfe8b38651c38ea7cd57a0bfd`), the previous integration
+(`822cf66bf6f3516090883e6ba04fcdbecdd75fff`) and the control
+(`ce0e64bfac0c8acc682ca7b65ec19dbf999f9ee2`). All three used the same
+local fixture with a saved movie and episode, no artwork and no torrent
+engine. Each cell shows the longest UI interval and janky/rendered frames
+for each of two runs. Each ADB long press generated one repeat.
+
+| Navigation                | Control                             | Before fix                          | Fixed                               |
+| ------------------------- | ----------------------------------- | ----------------------------------- | ----------------------------------- |
+| Eight steps               | 30.0 ms, 12/136 · 31.9 ms, 10/135   | 27.0 ms, 9/136 · 21.7 ms, 9/137     | 34.2 ms, 15/135 · 44.8 ms, 11/137   |
+| Four long presses         | 27.0 ms, 9/123 · 22.2 ms, 8/87      | 53.0 ms, 8/97 · 43.1 ms, 9/110      | 44.0 ms, 11/125 · 46.0 ms, 9/101    |
+| Open title and Back twice | 121.9 ms, 31/163 · 116.4 ms, 29/168 | 147.8 ms, 32/143 · 141.8 ms, 31/147 | 146.4 ms, 32/150 · 124.2 ms, 33/149 |
+
+Home to title and back had 65/299 janky frames on the fixed build,
+63/290 before the fix and 60/331 on the control. Both newer builds
+were near 22% versus 18% on the control. The timed path never entered
+a section. These short runs cannot isolate the drawer's cost or predict
+how a sustained physical key press behaves.
+
+In a separate check, Back from Por que left the drawer over the movie
+on the previous integration. On the fixed release, two exits each from
+Por que, Sobre and Episódios returned to the selected action with the
+drawer closed. The next Back restored the same Home or search card in
+all six cases. Left from the first Home card still opened the drawer
+and Right closed it.
+
+The same six exits and manual menu checks passed on an isolated debug
+build of the fixed sources. Separately, after a cold launch, choosing
+the profile and pressing Down two seconds later left the focused card
+partly off screen below Continue Watching in both debug builds (two of
+two attempts each, before and after the fix). Up then Down restored the
+alignment on the fixed debug build. Both release builds aligned the card
+in both attempts. This behavior predates the fix in debug.
