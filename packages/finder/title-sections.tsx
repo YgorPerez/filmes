@@ -349,7 +349,12 @@ export function TitleSections({
             }
             outside={
               page?.outside && (
-                <OutsideReviews read={outside} television={television} />
+                <OutsideReviews
+                  read={outside}
+                  television={television}
+                  names={reviewNames(page)}
+                  show={page.kind === 'show'}
+                />
               )
             }
             news={
@@ -1115,4 +1120,14 @@ export function GroupDetails({
       {!television && <Links page={page} />}
     </>
   )
+}
+
+function reviewNames(page: TitlePage) {
+  const direction = page.about.ficha?.find(({ label }) => label === 'Direção')
+  return [
+    page.title ?? '',
+    page.header?.originalTitle ?? '',
+    ...(direction?.names ?? direction?.value.split(', ') ?? []),
+    ...(page.about.cast ?? []).map(({ name }) => name),
+  ]
 }

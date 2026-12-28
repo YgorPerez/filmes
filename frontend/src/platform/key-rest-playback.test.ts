@@ -7,6 +7,7 @@ import {
   type Fixture,
 } from '../../../packages/engine/test/fixture.ts'
 import { asAdmin } from '../../../packages/engine/test/data/accounts.ts'
+import { forgetKeptLists } from '../../server/kept-list'
 import { closeCheckEntries } from '../../server/check-entries'
 import { forgetKeyFailures } from '../../server/key-rests'
 import { forgetOutsideFailures } from '../../server/outside-failure'
@@ -46,6 +47,7 @@ let logged: string[]
 /** Each test runs on a day of its own: the server remembers what it added. */
 let day = 0
 beforeEach(() => {
+  forgetKeptLists()
   logged = []
   forgetKeyFailures()
   forgetOutsideFailures()
@@ -407,6 +409,8 @@ test('a service that does not answer is down; one that had no time to, or a play
   const [entry] = rd.torrents.keys()
   for (const path of ['torrents', `torrents/info/${entry}`]) {
     let silent = true
+    // The list is asked for again.
+    forgetKeptLists()
     rd.hooks.set(path, async () => {
       if (!silent) return
       silent = false
@@ -474,6 +478,7 @@ test('the Conferência do arquivo goes on through the Chave do Finder', async ()
   expect(keys).toEqual([OWN, LENT])
   await rd.readsOver()
   await rd.when(() => rd.torrents.size === 0 && rd.downloads.size === 0)
+  forgetKeptLists()
   expect((await checks()).keys).toEqual([LENT])
 })
 

@@ -166,3 +166,89 @@ export const TVReads = {
       throw new Error('Not the address alone')
   },
 }
+
+const local: PhoneTranslator = {
+  ...translator,
+  inline: {
+    availability: async ({ sourceLanguage }) =>
+      sourceLanguage === 'en' ? 'available' : 'unavailable',
+    create: async () => ({
+      translate: async (text) => {
+        if (text.startsWith('The lighthouse'))
+          return 'Por dez minutos, só o farol aparece na tela, e basta. O último ato depende de um plano.'
+        if (text.startsWith('More on')) return 'Mais na página da ilha.'
+        if (text.startsWith('"Log')) return '“Anote e acenda.”'
+        if (text.includes('never there')) return 'O segredo.'
+        if (text === 'lighthouse') return 'farol'
+        return text === 'enough' ? 'basta' : 'página da ilha'
+      },
+      destroy: () => undefined,
+    }),
+  },
+}
+const inline = async (play: Play) => {
+  await open(play)
+  await press(play, 'Traduzir: Sample Long')
+  await find('[role="button"]', 'Mostrar original: Sample Long')
+  if (
+    !has('Por dez minutos') ||
+    !has('Tradução automática') ||
+    has('O segredo.')
+  )
+    throw new Error('Wrong translation or spoiler visible')
+  await press(play, 'Mostrar original: Sample Long')
+  if (!has('The lighthouse')) throw new Error('Missing original')
+  await press(play, 'Mostrar tradução: Sample Long')
+}
+export const PhoneInline = {
+  ...phone,
+  render: () => <Trakt translator={local} />,
+  play: inline,
+}
+export const TVInline = {
+  ...tv,
+  render: () => <Trakt television translator={local} />,
+  play: inline,
+}
+
+const visits: string[] = []
+const browser = {
+  available: async () => true,
+  open: (film: string) => void visits.push(film),
+}
+const chromeAction = 'Tentar traduzir no Chrome: Sample Long'
+export const PhoneBrowser = {
+  ...phone,
+  render: () => <Trakt translator={{ ...translator, browser }} />,
+  play: async (play: Play) => {
+    visits.length = 0
+    await open(play)
+    await press(play, chromeAction)
+    if (visits.join() !== 'tt9000101') throw new Error('Wrong title')
+    await find('[role="button"]', TRANSLATE + ': Sample Long')
+  },
+}
+export const PhoneFailure = {
+  ...phone,
+  render: () => (
+    <Trakt
+      translator={{
+        ...translator,
+        browser,
+        inline: {
+          availability: async () => 'available',
+          create: async () => {
+            throw new Error('Offline')
+          },
+        },
+      }}
+    />
+  ),
+  play: async (play: Play) => {
+    await open(play)
+    await press(play, 'Traduzir: Sample Long')
+    await find('[role="button"]', chromeAction)
+    if (!has('The lighthouse') || !has('A tradução não funcionou.'))
+      throw new Error('Lost the original')
+  },
+}

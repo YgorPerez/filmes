@@ -34,6 +34,7 @@ export function tabOfAnchor(id: string): TitleTab | null {
     (tab) => TAB_IDS[tab] === id,
   )
   if (own) return own
+  if (id === 'resenhas-trakt') return 'about'
   if (id === SEASONS_ANCHOR || /^tt\d+$/.test(id)) return 'episodes'
   return Object.values(SECTION_IDS).includes(id) || id === PEOPLE_SECTION_ID
     ? 'about'

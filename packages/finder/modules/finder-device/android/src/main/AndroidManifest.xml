@@ -15,6 +15,9 @@
         <package android:name="org.videolan.vlc" />
         <!-- A review from Trakt opens there to be translated (#3847). -->
         <package android:name="com.google.android.apps.translate" />
+        <intent>
+            <action android:name="android.support.customtabs.action.CustomTabsService" />
+        </intent>
     </queries>
     <application>
         <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.updates"
