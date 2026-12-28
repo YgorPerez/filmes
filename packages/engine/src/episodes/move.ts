@@ -108,7 +108,14 @@ const movedLines = (lines: ReadonlyArray<WatchedEpisode>, moves: Moves) => {
   const ids = (due: ReadonlyArray<WatchedEpisode>) => due.map((e) => e.episode)
   const arrived = out.filter((line) => reached.has(line.episode))
   const due: TraktDue = {
-    history: ids(arrived.filter((line) => !had.has(line.episode))),
+    // A rating alone was no mark: Trakt has not had the watch.
+    history: ids(
+      arrived.filter(
+        (line) =>
+          !line.ratingOnly &&
+          (!had.has(line.episode) || had.get(line.episode)?.ratingOnly),
+      ),
+    ),
     ratings: ids(
       arrived.filter(
         (line) =>

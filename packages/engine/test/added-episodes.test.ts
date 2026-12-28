@@ -596,6 +596,29 @@ describe('what a Trakt that is out did not take', () => {
       ratings: [FIRST_IMDB],
     })
   })
+
+  test('has the mark when the IMDb id had only a Nota, which stays its service’s (#5081)', async () => {
+    const fixture = useFixture()
+    await fixture.ok(releasesOfTheDay({}), RECORDED)
+    const line = (day: string, id: string, more = '') =>
+      `- ${day} · conversa com o Dono · Luzes do Porto (${LUZES}) · T1E1 O Primeiro Apagão (${id})${more}\n`
+    const rating = ' · nota 7 · nota de simkl'
+    fixture.docs.write(
+      'episodes/bruno.md',
+      `## Episódios vistos\n\n${line('2026-11-19', FIRST)}${line('2026-11-16', FIRST_IMDB, ` · só nota${rating}`)}`,
+    )
+    logged()
+
+    await dailyRead(fixture, withImdbIds(fixture, IMDB_IDS))
+
+    expect(fixture.docs.read('episodes/bruno.md')).toContain(
+      line('2026-11-19', FIRST_IMDB, rating),
+    )
+    expect(JSON.parse(fixture.docs.read(OWED))).toEqual({
+      history: [FIRST_IMDB],
+      ratings: [],
+    })
+  })
 })
 
 describe('TMDB out', () => {
