@@ -1,6 +1,7 @@
 import { onTestFinished, vi } from 'vite-plus/test'
 import { forgetKeptLists } from '../server/kept-list'
 import { forgetAddonAnswers } from '../server/sources'
+import type { Preparation } from './preparation'
 import { audioTrack, matroska, videoTrack } from './matroska'
 
 type Torrent = {
@@ -8,6 +9,8 @@ type Torrent = {
   status: string
   /** The ids of the files selected in it. */
   selected: number[]
+  /** From 0 to 100, while it downloads. */
+  progress?: number
 }
 export type Listed = {
   /** The first track's language; none stated without it. */
@@ -52,6 +55,15 @@ function header({ language, second, videoCodec }: Listed, over: () => void) {
 
 export const rejected = (status: number, error_code: number) =>
   Response.json({ error_code }, { status })
+
+/** What Real-Debrid calls each step of a download. */
+function stateOf(step: Exclude<Preparation, 'cancelled'>) {
+  if (typeof step === 'number') return { status: 'downloading', progress: step }
+  if (step === 'ready') return { status: 'downloaded', progress: 100 }
+  if (step === 'queued') return { status: 'queued', progress: 0 }
+  // One that stopped still says that it is downloading.
+  return step === 'stopped' ? { status: 'downloading' } : { status: 'dead' }
+}
 
 /** Real-Debrid, which keeps the account's state, with the files `listed` by the letter of their hash, best first. */
 export function realDebrid(listed: [string, Listed][]) {
@@ -123,6 +135,15 @@ export function realDebrid(listed: [string, Listed][]) {
     reuses: false,
     /** A torrent or a link has the same id each time, deleted or not. */
     repeats: false,
+    /** Moves the download of a torrent on, wherever the account has it. */
+    prepares(letter: string, step: Preparation) {
+      files[letter]!.neverReady = step !== 'ready'
+      for (const [id, torrent] of torrents) {
+        if (letterOf(torrent.hash) !== letter) continue
+        if (step === 'cancelled') torrents.delete(id)
+        else Object.assign(torrent, stateOf(step))
+      }
+    },
   }
   const letterOf = (hash: string) => hash[0]!
   const add = (hash: string) => {
@@ -136,10 +157,11 @@ export function realDebrid(listed: [string, Listed][]) {
   const info = (id: string) => {
     const torrent = torrents.get(id)
     if (!torrent) return rejected(404, 7)
-    const { hash, status, selected } = torrent
+    const { hash, status, selected, progress } = torrent
     return Response.json({
       hash,
       status,
+      progress,
       files: [1, 2].map((file) => ({
         id: file,
         path: `/${letterOf(hash)}${file}.mkv`,

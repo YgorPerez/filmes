@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { onTestFinished, vi } from 'vite-plus/test'
 import { forgetAddonAnswers } from '../server/sources'
+import type { Preparation } from './preparation'
 import { hashOf } from './real-debrid'
 
 export type TorBoxFile = {
@@ -36,6 +37,21 @@ export const refusedBy =
 const answered = (data: unknown) =>
   Response.json({ success: true, error: null, detail: 'SECRET', data })
 
+/** What TorBox calls each step of a download. */
+const STATES = {
+  queued: 'queued',
+  going: 'downloading',
+  ready: 'cached',
+  stopped: 'stalled (no seeds)',
+  refused: 'failed (Aborted)',
+  cancelled: 'paused',
+}
+/** Its progress goes from 0 to 1, and its speed is in bytes a second. */
+const progressOf = (step: Preparation) => ({
+  progress: typeof step === 'number' ? step / 100 : step === 'ready' ? 1 : 0,
+  download_speed: typeof step === 'number' ? 5_000_000 : 0,
+})
+
 /** TorBox, which keeps the account's torrents, with the files `listed` by the
  * letter of their hash, as an addon lists them. Any other service is down. */
 export function fakeTorBox(listed: [string, TorBoxFile][]) {
@@ -44,6 +60,7 @@ export function fakeTorBox(listed: [string, TorBoxFile][]) {
   const torrents = new Map<number, string>()
   /** And of each NZB: TorBox numbers them apart. */
   const nzbs = new Map<number, string>()
+  const steps = new Map<string, Preparation>()
   const box = {
     torrents,
     nzbs,
@@ -67,6 +84,14 @@ export function fakeTorBox(listed: [string, TorBoxFile][]) {
     /** The waits after each request too many. */
     waits: [] as number[],
     link: (letter: string) => `https://cdn.example/${letter}/film`,
+    /** Moves the download of a file on. */
+    prepares(letter: string, step: Preparation) {
+      files[letter]!.cached = step === 'ready'
+      if (step !== 'cancelled') return void steps.set(letter, step)
+      steps.delete(letter)
+      for (const kept of [torrents, nzbs])
+        for (const [id, one] of kept) if (one === letter) kept.delete(id)
+    },
   }
   /** TorBox never gives an id again. */
   let made = 0
@@ -102,9 +127,15 @@ export function fakeTorBox(listed: [string, TorBoxFile][]) {
     if (!letter) return refusedBy(404, 'ITEM_NOT_FOUND')()
     const cached = files[letter]?.cached === true
     const ready = cached && box.slow-- <= 0
+    const step = steps.get(letter)
     return answered({
       ...about,
-      download_state: cached ? 'cached' : box.going,
+      download_state: cached
+        ? 'cached'
+        : step === undefined
+          ? box.going
+          : STATES[typeof step === 'number' ? 'going' : step],
+      ...(step !== undefined && progressOf(step)),
       download_present: ready,
       download_finished: ready,
       files: ready

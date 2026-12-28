@@ -1,16 +1,10 @@
 import { join } from 'node:path'
 import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
-import {
-  orderHouseholdDebrid,
-  removeHouseholdDebrid,
-  setHouseholdPlatformKey,
-  setPlatformKey,
-} from '@filmes/engine'
+import { removeHouseholdDebrid } from '@filmes/engine'
 import {
   useFixture,
   type Fixture,
 } from '../../../packages/engine/test/fixture.ts'
-import { asAdmin } from '../../../packages/engine/test/data/accounts.ts'
 import { tempFolder } from '../../../packages/engine/test/temp-folder.ts'
 import { forgetKeptLists } from '../../server/kept-list'
 import { closeCheckEntries } from '../../server/check-entries'
@@ -18,32 +12,14 @@ import { closeFileTracks, knownTracks } from '../../server/file-tracks'
 import { forgetKeyFailures } from '../../server/key-rests'
 import { forgetOutsideFailures } from '../../server/outside-failure'
 import { playbackFile } from '../../server/playback-file'
-import {
-  pairedDevice,
-  saveDebrid,
-  tvCasa,
-  tvOrigin,
-  tvOwner,
-} from '../../test/finder'
-import {
-  hashOf,
-  realDebrid,
-  rejected,
-  type Listed,
-} from '../../test/real-debrid'
-import {
-  fakeTorBox,
-  nzbHashOf,
-  refusedBy,
-  type TorBoxFile,
-} from '../../test/torbox'
-import { tvPairing, tvRequest } from './households'
-import { playbackHouseholdsPage } from './operations'
+import { debridCasa, type File, type Service } from '../../test/debrid-casa'
+import { saveDebrid, tvCasa } from '../../test/finder'
+import { hashOf, rejected } from '../../test/real-debrid'
+import { nzbHashOf, refusedBy } from '../../test/torbox'
 
 // A Casa with Real-Debrid and TorBox (#3455, ADR 0020): one ranking over what
 // both hold, and each file through a key that has it.
 
-const film = { household: tvCasa, film: 'tt9000102', attendees: ['bruno'] }
 /** What the players send: one file at a time. */
 const stepped = { step: true, failedFiles: [] as string[] }
 const idOf = (letter: string) =>
@@ -53,17 +29,6 @@ const nzb = (letter: string) =>
 /** The link of the first file of each torrent, by who opened it. */
 const viaTorBox = (letter: string) => `https://cdn.example/${letter}/film/0`
 const viaRealDebrid = (letter: string) => `https://cdn.example/${letter}1.mkv`
-
-type Answer = {
-  status: number
-  url?: string
-  error?: string
-  fileId?: string
-  torrent?: { infoHash: string }
-  debridRef?: string
-  download?: string
-  advance?: { fileId: string; reason: string }
-}
 
 let logged: string[]
 /** Keys of their own for each test: the server remembers what it added. */
@@ -92,106 +57,10 @@ beforeEach(() => {
 const MINUTE = 60_000
 const later = (ms: number) => vi.setSystemTime(Date.now() + ms)
 
-type Service = 'real-debrid' | 'torbox'
-/** A file as the addon lists it, and which service has it. */
-type File = TorBoxFile & Listed & { held?: boolean }
-
 /** Bruno's Casa with a key of each service, in the order of `services`. */
-async function casa(
-  fixture: Fixture,
-  services: Service[],
-  files: [string, File][],
-) {
-  const { api, engine, deviceToken } = await pairedDevice(fixture)
-  const keys = {
-    'real-debrid': `fake-rd-${made}`,
-    torbox: `fake-tb-${made}`,
-  }
-  for (const service of services)
-    await saveDebrid(engine, service, keys[service])
-  const box = fakeTorBox(files)
-  const toTorBox = fetch
-  const rd = realDebrid(files)
-  const toRealDebrid = fetch
-  vi.stubGlobal('fetch', (input: string, init: RequestInit = {}) => {
-    const { host } = new URL(input)
-    const real = host === 'api.real-debrid.com' || host === 'cdn.example'
-    return (real ? toRealDebrid : toTorBox)(input, init)
-  })
-  for (const [letter, { held }] of files)
-    if (held)
-      rd.torrents.set(`KEPT${letter}`, {
-        hash: hashOf(letter),
-        status: 'downloaded',
-        selected: [1],
-      })
-  const read = async (answer: Response): Promise<Answer> => {
-    const body = await answer.text()
-    expect(body + JSON.stringify([...answer.headers])).not.toMatch(
-      /fake-|SECRET|requestdl|api\.torbox/,
-    )
-    return {
-      status: answer.status,
-      ...(body ? (JSON.parse(body) as object) : {}),
-    }
-  }
-  return {
-    box,
-    rd,
-    engine,
-    keys,
-    /** An admin lets the Casa use a Chave do Finder. */
-    lend: async (service: Service = 'real-debrid') => {
-      const as = await asAdmin(fixture)
-      const lent = `fake-lent-${made}`
-      const saved = await engine.run(setPlatformKey({ service, key: lent }), as)
-      const allowed = await engine.run(
-        setHouseholdPlatformKey({ household: tvCasa, enabled: true }),
-        as,
-      )
-      expect([saved.exitCode, allowed.exitCode]).toEqual([0, 0])
-      return lent
-    },
-    /** What Operações shows of the Chave do Finder of the Casa. */
-    opens: async () => {
-      const as = await asAdmin(fixture)
-      const households = await playbackHouseholdsPage({
-        run: (action) => engine.run(action, as),
-      })
-      return households!.find((c) => c.household === tvCasa)!.platformOpens
-    },
-    /** Which services were asked for anything by `play`. */
-    asking: async (play: () => Promise<Answer>) => {
-      rd.keys.clear()
-      box.keys.clear()
-      const answer = await play()
-      return { answer, keys: [...rd.keys, ...box.keys] }
-    },
-    reorder: (...order: Service[]) =>
-      engine.run(orderHouseholdDebrid({ household: tvCasa, services: order }), {
-        owner: 'bruno',
-      }),
-    /** The phone or the TV. */
-    device: async (body: object = stepped) =>
-      read(await api('resolver', deviceToken, { ...film, ...body })),
-    /** Bruno's browser. */
-    site: async (body: object = stepped, action = 'resolver') =>
-      read(
-        await tvRequest(
-          new Request(`${tvOrigin}/api/tv/${action}`, {
-            method: 'POST',
-            headers: { origin: tvOrigin },
-            body: JSON.stringify({ ...film, browser: true, ...body }),
-          }),
-          action,
-          engine,
-          tvPairing(),
-          tvOrigin,
-          tvOwner,
-        ),
-      ),
-  }
-}
+const casa = (fixture: Fixture, services: Service[], files: [string, File][]) =>
+  debridCasa(fixture, services, files, String(made))
+
 const BOTH: Service[] = ['real-debrid', 'torbox']
 
 test('a better file only the second key holds beats a worse one the first holds', async () => {
