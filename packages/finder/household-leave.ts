@@ -1,6 +1,6 @@
 import { leaveHousehold, type HouseholdEdits } from './edit-feedback'
 import type { Leaving } from './household-link-flow'
-import { INVITE_WORDS as WORDS } from './household-page'
+import { APP_INVITE_WORDS, INVITE_WORDS as WORDS } from './household-page'
 import { ask, type Question } from './question'
 
 // Before the link of another Casa takes this device out of its own (#3206).
@@ -10,8 +10,8 @@ export const leaveQuestion = (
   television: boolean,
   leave: () => void,
 ): Question => ({
-  title: WORDS.leavesAnyone.title,
-  text: WORDS.leavesAnyone.text(television),
+  title: APP_INVITE_WORDS.leavesAnyone.title,
+  text: APP_INVITE_WORDS.leavesAnyone.text(television),
   cancel: WORDS.notNow,
   answers: [{ text: WORDS.enter, danger: true, onPress: leave }],
 })

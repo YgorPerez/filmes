@@ -99,7 +99,7 @@ const WAYS = {
     // content/full-crew.ts
     'readFullCrew',
     // content/film-releases.ts
-    'readForeignReleases',
+    'readFilmReleases',
     // content/other-titles.ts
     'readOtherTitles',
     // content/other-videos.ts
@@ -307,6 +307,8 @@ const WAYS = {
   /** Asks no login of the browser: a visitor's page, a link with its own key,
    * a shared browser's cookie, a token, or the login itself. */
   public: [
+    // The image of a reason's card: only ids the Catálogo has (#4527).
+    '/imagem/$id',
     'readExplorePreview',
     'readCredits',
     'readTvKinds',

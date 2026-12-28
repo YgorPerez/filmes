@@ -50,7 +50,7 @@ const dated = (
   return { ...RECORDED, FILMES_GRAVACOES: dir }
 }
 
-test('Brazil says its cinema and digital dates, apart from the other countries', async () => {
+test('Brazil says its cinema and digital dates, and every country its releases', async () => {
   const fixture = useFixture()
   const vars = dated(fixture, 9055801, {
     US: [
@@ -72,24 +72,62 @@ test('Brazil says its cinema and digital dates, apart from the other countries',
   expect(out.brazil).toEqual({ cinema: '2019-08-01', digital: '2019-10-03' })
   // By type, then date, then the country's name; a date with no rating of
   // its own has its country's.
-  expect(out.elsewhere).toEqual([
+  expect(out.releases).toEqual([
     {
+      code: 'BR',
+      country: 'Brasil',
+      type: 'premiere',
+      date: '2019-07-20',
+      rating: '16',
+    },
+    {
+      code: 'DE',
       country: 'Alemanha',
       type: 'theatrical',
       date: '2019-06-01',
       rating: '12',
     },
     {
+      code: 'US',
       country: 'Estados Unidos',
       type: 'theatrical',
       date: '2019-06-01',
       rating: 'R',
     },
     {
+      code: 'BR',
+      country: 'Brasil',
+      type: 'theatrical',
+      date: '2019-08-01',
+      rating: '16',
+    },
+    {
+      code: 'US',
       country: 'Estados Unidos',
       type: 'digital',
       date: '2019-08-20',
       rating: 'R',
+    },
+    {
+      code: 'BR',
+      country: 'Brasil',
+      type: 'digital',
+      date: '2019-10-03',
+      rating: '16',
+    },
+    {
+      code: 'BR',
+      country: 'Brasil',
+      type: 'digital',
+      date: '2019-11-05',
+      rating: '16',
+    },
+    {
+      code: 'BR',
+      country: 'Brasil',
+      type: 'physical',
+      date: '2019-12-01',
+      rating: '16',
     },
   ])
   expect(out.attributions).toHaveLength(1)
@@ -107,7 +145,7 @@ test('a film with no Brazilian date says none, whatever the others have', async 
   const out = await fixture.ok(filmReleases({ film: FICHA_VAZIA }), vars)
 
   expect(out.brazil).toEqual({ cinema: null, digital: null })
-  expect(out.elsewhere.map(({ country }) => country)).toEqual([
+  expect(out.releases.map(({ country }) => country)).toEqual([
     'Portugal',
     'Portugal',
   ])
@@ -144,13 +182,38 @@ test('a date TMDB repeats for one country and type is one, with its rating', asy
 
   const out = await fixture.ok(filmReleases({ film: FICHA_COMPLETA }), vars)
 
-  expect(out.elsewhere).toEqual([
+  expect(out.releases).toEqual([
     {
+      code: 'US',
       country: 'Estados Unidos',
       type: 'premiere',
       date: '2019-05-20',
       rating: 'PG-13',
     },
+  ])
+})
+
+test("a country that is gone keeps its name of the time, whatever TMDB's code for it", async () => {
+  const fixture = useFixture()
+  const vars = dated(fixture, 9055801, {
+    SU: [[3, '1972-02-05']],
+    XC: [[3, '1972-03-01']],
+    XG: [[3, '1972-04-01']],
+    YU: [[3, '1972-05-01']],
+    HK: [[3, '1972-06-01']],
+    QQ: [[3, '1972-07-01']],
+  })
+
+  const out = await fixture.ok(filmReleases({ film: FICHA_COMPLETA }), vars)
+
+  expect(out.releases.map(({ code, country }) => [code, country])).toEqual([
+    ['SUHH', 'União Soviética'],
+    ['CSHH', 'Tchecoslováquia'],
+    ['DDDE', 'Alemanha Oriental'],
+    ['YUCS', 'Iugoslávia'],
+    ['HK', 'Hong Kong'],
+    // Nobody knows this one.
+    ['QQ', 'QQ'],
   ])
 })
 
@@ -162,7 +225,7 @@ test('a Série de TV has no dates, and an id out of the Catálogo is refused', a
   ).toEqual({
     film: VILA_SERENA,
     brazil: { cinema: null, digital: null },
-    elsewhere: [],
+    releases: [],
     attributions: [],
   })
   const outside = await fixture.run(filmReleases({ film: 'tt0000000' }))
@@ -220,8 +283,9 @@ test('one TMDB answer gives the Ficha its crew and studios, and the dates', asyn
     { id: 'tmdb-company-9055807', name: 'Estúdio Ficha' },
   ])
   expect(out.brazil).toEqual({ cinema: '2019-08-01', digital: null })
-  expect(out.elsewhere).toMatchObject([
-    { country: 'Estados Unidos', date: '2019-06-01', rating: 'R' },
+  expect(out.releases).toMatchObject([
+    { code: 'US', country: 'Estados Unidos', date: '2019-06-01', rating: 'R' },
+    { code: 'BR', country: 'Brasil', date: '2019-08-01' },
   ])
 })
 

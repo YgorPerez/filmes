@@ -17,7 +17,7 @@ import { EpisodeSheet, type EpisodeHistory } from './episode-menu'
 import { episodeSynopsis } from './episode-marks'
 import { keptCards } from './kept-cards'
 import type { ViewNode } from './native-refs'
-import { EarlierButton, PhoneEpisode, synopsisText } from './phone-episodes'
+import { EarlierButton, PhoneEpisode } from './phone-episodes'
 import { phoneTranslator, type PhoneTranslator } from './phone-translator'
 import {
   foldEarlier,
@@ -304,7 +304,7 @@ export function SeasonSheet({
       // What she began in one sheet is not in the next one's.
       key={row.key}
       item={row.item}
-      synopsis={synopsisText(episodeSynopsis(row.item, translation))}
+      synopsis={episodeSynopsis(row.item, translation).whole}
       open={!!sheet?.open}
       close={close}
       history={history(row)}

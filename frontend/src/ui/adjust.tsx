@@ -35,7 +35,7 @@ import { SessionCover } from './session-frame'
 import { InlineIcon as Icon, InlineIcon } from './ds/icons'
 import type { ChosenFilm } from './film-lookup'
 import { QuickMenu, type Choice } from './gallery-filters'
-import { FinderCardSkeleton } from './ds/finder-card'
+import { FinderCardSkeleton } from './ds/finder-card-skeleton'
 import { SearchingTags } from './ds/searching'
 import { Skeleton } from './ds/skeleton'
 import {

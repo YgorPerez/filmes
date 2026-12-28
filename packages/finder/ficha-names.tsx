@@ -5,38 +5,39 @@ import type { Facet } from './facet-page.ts'
 import type { CreditVisit, FichaRow } from './title-page.ts'
 import { Text } from './ui/text'
 
-type Props = { role: string } & (
+type Props = {
+  role: string
+  television: boolean
+  /** The name the TV is back from, which takes the focus. */
+  returned?: CreditVisit
+} & (
   | {
       links: NonNullable<FichaRow['links']>
-      open: (facet: Facet, name: string) => void
+      open: (facet: Facet, name: string, role: string) => void
     }
   | {
       credits: NonNullable<FichaRow['credits']>
-      nav: { choose: (visit: CreditVisit) => void; returned?: CreditVisit }
-      television: boolean
+      choose: (visit: CreditVisit) => void
     }
 )
 
 export function FichaNames(props: Props) {
-  const { role } = props
+  const { role, television, returned } = props
+  const landing = (id?: string) =>
+    television && returned?.role === role && returned.id === id
   const items =
     'links' in props
       ? props.links.map(({ name, facet }) => ({
           name,
           key: facet?.id ?? name,
-          preferred: false,
-          press: facet && (() => props.open(facet, name)),
+          preferred: !!facet && landing(facet.id),
+          press: facet && (() => props.open(facet, name, role)),
         }))
       : props.credits.map(({ id, name }) => ({
           name,
           key: id ?? name,
-          preferred:
-            props.television &&
-            props.nav.returned?.role === role &&
-            props.nav.returned.id === id,
-          press: id
-            ? () => props.nav.choose({ id, name, role, offset: 0 })
-            : undefined,
+          preferred: landing(id),
+          press: id ? () => props.choose({ id, name, role }) : undefined,
         }))
   return (
     <View

@@ -5,7 +5,7 @@
 
 import { continues } from '@filmes/engine/continuing'
 import { titleWord } from '@filmes/engine/title-word'
-import { futurePremiere, shortDate } from './dates.ts'
+import { type AirDate, futureAirDate, shortDate } from './dates.ts'
 import { predictedLabel, starsLabel } from './stars.ts'
 
 /** Her Já vi on a title: her Nota, 1 to 10, or `seen` for a Já visto
@@ -74,13 +74,9 @@ export type CardProgress = {
   position?: number
   lengthMs?: number
   dismissed?: boolean
-  episode?: {
-    code: string
-    episode?: string
-    title?: string
-    airDate?: string
-    today?: string
-  } | null
+  episode?:
+    | (AirDate & { code: string; episode?: string; title?: string })
+    | null
   seasonCount?: number | null
   /** The season its card stands for (`TitleCard`, #4087). */
   newSeason?: number
@@ -109,10 +105,8 @@ export function runtimeText(minutes: number) {
 }
 
 /** The same calendar line on the poster and the personal and household marking lists. */
-export function nextPremiere(
-  episode?: { airDate?: string; today?: string } | null,
-) {
-  if (!futurePremiere(episode)) return
+export function nextAirDate(episode?: AirDate | null) {
+  if (!futureAirDate(episode)) return
   const { airDate, today } = episode
   const date = shortDate(airDate, Number(today.slice(0, 4)))
   return 'Em dia · Próximo em ' + date.replace(' ', '\u00a0')
@@ -137,7 +131,7 @@ export function cardInfo(film: CardProgress) {
   const imdb = film.imdbRating != null && imdbText(film.imdbRating)
   const continuing = continues(film, percent)
   const episodeLabel =
-    (!film.position && nextPremiere(film.episode)) || film.episode?.code
+    (!film.position && nextAirDate(film.episode)) || film.episode?.code
   return {
     percent,
     episodeLabel,

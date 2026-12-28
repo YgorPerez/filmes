@@ -444,6 +444,35 @@ test('an episode that ends is completed and the next one comes, counted down', a
   expect(last('state')).toMatchObject({ episodeId: 'tt22', episode: 2 })
 })
 
+test('the count stops when the site by then says that the next episode is still to air', async () => {
+  const waiting = (stillToAir?: string) =>
+    playing(
+      {
+        site: {
+          resolver: (body) =>
+            body.navigationOnly ? ok({ stillToAir }) : series.resolver(body),
+        },
+      },
+      episode,
+    )
+  const held = await waiting(second.episode)
+  held.player.heard('ended')
+  await vi.advanceTimersByTimeAsync(20_000)
+  expect(held.on.shown().view).toEqual(
+    expect.objectContaining({ at: 'next', episode: second }),
+  )
+  expect(held.on.shown().view).not.toHaveProperty('seconds')
+  expect(held.video.url).toBe('episode-1')
+  held.on.key('ok')
+  await held.settle()
+  expect(held.video.url).toBe('episode-2')
+
+  const unknown = await waiting()
+  unknown.player.heard('ended')
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(unknown.video.url).toBe('episode-2')
+})
+
 test('the count is stopped from the phone, and a profile without it waits for OK', async () => {
   const counted = await playing({ site: series }, episode)
   counted.player.heard('ended')
@@ -532,6 +561,30 @@ test('an episode proves it too, after one that was resumed', async () => {
   expect(set.video.url).toBe('episode-2')
   await reaches(set, 950_000)
   expect(proofs(set)).toEqual([{ finished: 'samsung-lg' }])
+})
+
+test('a file with no sound gives way at its place, and the last one plays on', async () => {
+  const { player, video, of, settle, on } = await playing()
+  video.position = 300_000
+  player.heard({ failed: 'media_silent' })
+  await settle()
+  expect(video).toMatchObject({ url: 'file-2', position: 300_000 })
+  expect(of('desfecho')).toContainEqual({
+    trouble: 'file_stopped',
+    reason: 'media_silent',
+  })
+  player.heard({ failed: 'media_silent' })
+  await settle()
+  expect(video.url).toBe('file-3')
+  video.position = 400_000
+  player.heard({ failed: 'media_silent' })
+  await settle()
+  expect(video).toMatchObject({
+    url: 'file-3',
+    position: 400_000,
+    playing: true,
+  })
+  expect(on.shown().failure).toBeUndefined()
 })
 
 test('what was resumed, jumped over or broke on the way proves nothing', async () => {

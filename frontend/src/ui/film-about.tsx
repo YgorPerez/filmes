@@ -1,9 +1,9 @@
-import { type Kind, FILM_ACTIONS, FILM_PAGE } from './film-declared'
+import { type Kind, FILM_ACTIONS } from './film-declared'
 import { SECTION_IDS } from './film-sections'
 import { AppLink } from './ds/button'
 import { buttonClass } from './ds/button-class'
-import { FilmCover } from './ds/film-cover'
-import { TITLE_PAGE, type TitleAbout } from '@filmes/finder/title-page'
+import { titlePrizes, titleScores } from '@filmes/finder/prizes'
+import { TITLE_PAGE } from '@filmes/finder/title-page'
 import { type WatchOffers as WatchProviders } from '@filmes/finder/watch-offers'
 import { useId, useState } from 'react'
 import {
@@ -11,9 +11,10 @@ import {
   offerGroups,
   type OfferGroup,
 } from '@filmes/finder/watch-offers'
+import { TitlePrizes } from './film-prizes'
 import { WatchFoot } from './watch-foot'
 import { ServiceLogo } from './explore-tabs'
-import type { FilmPage, RelatedFilm } from '@filmes/engine'
+import type { FilmPage } from '@filmes/engine'
 import { titlePath } from '#/content/paths'
 
 /** The same work under its other IMDb id (#3377): the other release, or the original from its page. */
@@ -34,19 +35,16 @@ export function OtherRelease({
   )
 }
 
-/** The film elsewhere: its trailer, the IMDb and, for a film, Letterboxd. */
+/** The film elsewhere: the IMDb and, for a film, Letterboxd. */
 export function FilmLinks({
   film,
   kind = 'film',
-  trailer = null,
 }: {
   film: string
   kind?: Kind
-  trailer?: string | null
 }) {
   const id = encodeURIComponent(film)
   const links = [
-    ...(trailer ? [[FILM_ACTIONS.trailer, trailer] as const] : []),
     [FILM_ACTIONS.imdb, `https://www.imdb.com/title/${id}/`] as const,
     ...(kind === 'film'
       ? [
@@ -181,118 +179,7 @@ export function FilmSynopsis({ page }: { page: FilmPage }) {
   )
 }
 
-/** The prizes, the critics, and the films it goes with. */
-export function FilmCollectionsAndReviews({
-  page,
-  related = [],
-}: {
-  page: FilmPage
-  /** The same films as cards, which bring their posters. */
-  related?: TitleAbout['related']
-}) {
-  const posters = new Map(
-    related.flatMap(({ films }) => films.map((film) => [film.id, film.poster])),
-  ).set(page.id, page.poster ?? undefined)
-  return (
-    <>
-      <Lines
-        heading={FILM_PAGE.distinctions}
-        lines={[...page.awards, ...page.curatedLists]}
-      />
-      <Lines heading={FILM_PAGE.critics} lines={page.critics} />
-      {page.series.map((series) => (
-        <RelatedFilms
-          key={series.id}
-          heading={FILM_PAGE.series(series.name)}
-          films={series.films}
-          posters={posters}
-        />
-      ))}
-      {page.tmdbCollection && (
-        <RelatedFilms
-          heading={FILM_PAGE.tmdbCollection(page.tmdbCollection.name)}
-          films={page.tmdbCollection.films}
-          posters={posters}
-        />
-      )}
-    </>
-  )
-}
-
-/** The films of a series or a TMDB collection, in release order, each with
- * its poster. */
-function RelatedFilms({
-  heading,
-  films,
-  posters,
-}: {
-  heading: string
-  films: ReadonlyArray<RelatedFilm & { readonly current?: boolean }>
-  posters: ReadonlyMap<string, string | undefined>
-}) {
-  const id = useId()
-  return (
-    <section aria-labelledby={id} className="flex flex-col gap-2">
-      <h2 id={id} className="text-title-m">
-        {heading}
-      </h2>
-      <ol className="flex flex-col">
-        {films.map((film, n) => {
-          const label = `${film.title}${film.year ? ` (${film.year})` : ''}`
-          return (
-            <li
-              key={film.id}
-              className="flex items-center gap-3 border-b border-line py-2 last:border-b-0"
-            >
-              <span className="w-5 shrink-0 text-caption text-fg-2 tabular-nums">
-                {n + 1}
-              </span>
-              <FilmCover
-                poster={posters.get(film.id) ?? null}
-                title={film.title}
-                sizes="40px"
-                small
-              />
-              {film.current ? (
-                <span aria-current="page" className="text-control-m">
-                  {label}
-                </span>
-              ) : (
-                <AppLink
-                  href={titlePath(film.id, 'film')}
-                  className="flex min-h-11 flex-1 items-center text-body-m text-fg underline decoration-line-strong underline-offset-4 hover:decoration-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
-                >
-                  {label}
-                </AppLink>
-              )}
-            </li>
-          )
-        })}
-      </ol>
-    </section>
-  )
-}
-
-/** Awards and curated lists, or the critics' score; nothing when the film has none. */
-function Lines({
-  heading,
-  lines,
-}: {
-  heading: string
-  lines: readonly string[]
-}) {
-  const id = useId()
-  if (lines.length === 0) return null
-  return (
-    <section aria-labelledby={id} className="flex flex-col gap-2">
-      <h2 id={id} className="text-title-m">
-        {heading}
-      </h2>
-      <ul className="flex flex-col gap-1 text-body-m">
-        {lines.map((line) => (
-          <li key={line}>{line}</li>
-        ))}
-      </ul>
-    </section>
-  )
-}
+/** The prizes and the critics. */
+export const FilmPrizes = ({ page }: { page: FilmPage }) => (
+  <TitlePrizes prizes={titlePrizes(page)} scores={titleScores(page)} />
+)

@@ -2,7 +2,12 @@ import { Effect } from 'effect'
 import { Run } from '../runtime/Run.ts'
 import { numOrNull, text } from '../sqlite/row.ts'
 import { Sqlite, type Connection } from '../sqlite/Sqlite.ts'
-import { RefreshSeasons, type EpisodeDetails } from '../sources/tmdb-season.ts'
+import {
+  PageSeason,
+  RefreshSeasons,
+  type EpisodeDetails,
+  type SeasonRead,
+} from '../sources/tmdb-season.ts'
 import { SourceCache } from '../sources/SourceCache.ts'
 import { DataStore } from '../data/DataStore.ts'
 import { episodeId, nameOf } from '../episodes/added.ts'
@@ -87,19 +92,27 @@ const store = (names: ReadonlyArray<readonly [string, string]>) =>
     ),
   )
 
-// Store dates only after the catalog has matched TMDB's numbering. Visitors
-// and the first render can then use them without asking any source.
+/** The day an Episódio first aired and, where its season's calendar was
+ * read, Hoje, which a screen compares it with. */
+export interface EpisodeAirDate {
+  readonly airDate?: string
+  readonly today?: string
+}
+
 const calendarKey = (show: string, season: number) =>
   `calendar-${show}-${season}`
 
-export const episodeDates = Effect.fnUntraced(function* (
+/** What gives an Episódio of `seasons` its air date. `today` comes with it,
+ * and alone where the calendar was read and has no day for it: an Episódio
+ * with neither is of a season never read. */
+export const episodeCalendar = Effect.fnUntraced(function* (
   show: string,
   seasons: readonly number[],
 ) {
   const { today } = yield* Run
-  const dates = new Map<string, string>()
+  const dates = new Map<string, string | null>()
   for (const e of yield* (yield* DataStore).addedEpisodes(show))
-    if (e.date && !e.gone) dates.set(episodeId(e), e.date)
+    if (!e.gone) dates.set(episodeId(e), e.date)
   const calendars = yield* (yield* SourceCache).readMany(
     'tmdb',
     seasons.map((n) => calendarKey(show, n)),
@@ -108,7 +121,15 @@ export const episodeDates = Effect.fnUntraced(function* (
   for (const { body } of calendars.values())
     for (const [id, date] of Object.entries(body as Record<string, string>))
       dates.set(id, date)
-  return dates
+  return <E extends { episode: string; season: number | null }>(
+    e: E,
+  ): E & EpisodeAirDate => {
+    const airDate = dates.get(e.episode)
+    if (airDate) return { ...e, airDate, today }
+    const read =
+      airDate === null || calendars.has(calendarKey(show, e.season ?? 0))
+    return read ? { ...e, today } : e
+  }
 })
 
 /** A fallback may add text and credits, but cannot revise a Brazilian schedule. */
@@ -141,6 +162,8 @@ function needsFallback(
   })
 }
 
+// Store dates only after the catalog has matched TMDB's numbering. Visitors
+// and the first render can then use them without asking any source.
 const keepCalendar = Effect.fnUntraced(function* (
   show: string,
   season: number,
@@ -161,6 +184,68 @@ const keepCalendar = Effect.fnUntraced(function* (
     yield* cache.write('tmdb', key, dates, today, 182)
 })
 
+/** The kind of a season with names here that TMDB answers with nothing. */
+const EMPTIED = 'empty'
+
+/** The name of each Episódio by what was read. `otherRelease`: TMDB does not have this one, whose names are the
+ * IMDb's, in English. */
+const namesFrom = (
+  episodes: ReadonlyArray<CatalogEpisode>,
+  pt: ReadonlyMap<number, EpisodeDetails>,
+  en: ReadonlyMap<number, EpisodeDetails> | undefined,
+  otherRelease: boolean,
+) =>
+  episodes.map(
+    ({ episode, number, title, originalTitle }) =>
+      [
+        episode,
+        realName(pt.get(number)) ||
+          nameOf(originalTitle ?? undefined) ||
+          realName(en?.get(number)) ||
+          (otherRelease ? title : ''),
+      ] as const,
+  )
+
+/** What TMDB says of a season, in Portuguese and, where that lacks something, in English. */
+const readLanguages = Effect.fnUntraced(function* (
+  show: string,
+  season: number,
+  episodes: ReadonlyArray<CatalogEpisode>,
+  previews: boolean,
+) {
+  const pt = yield* seasonDetails(show, season, episodes, 'pt-BR')
+  if (yield* (yield* Run).failure)
+    return { details: localizedDetails(pt, undefined), names: [] }
+  // The season is still there: an answer without it is a failed read.
+  if (!pt.size && episodes.some((e) => e.name))
+    return { details: pt, names: [], broke: EMPTIED }
+  if (pt.size) yield* keepCalendar(show, season, episodes, pt)
+  const needsEnglish = needsFallback(episodes, pt, previews)
+  // The other release of a work (#3377) is not in TMDB.
+  const otherRelease = needsEnglish && (yield* originalOf(show)) !== undefined
+  const en =
+    needsEnglish && !otherRelease
+      ? yield* seasonDetails(show, season, episodes, 'en-US')
+      : undefined
+  return {
+    details: localizedDetails(pt, en),
+    names: namesFrom(episodes, pt, en, otherRelease),
+  }
+})
+
+/** Keeps the names that changed. A read that is not `whole` takes no name away. */
+const keepNames = Effect.fnUntraced(function* (
+  episodes: ReadonlyArray<CatalogEpisode>,
+  names: ReadonlyArray<readonly [string, string]>,
+  whole: boolean,
+) {
+  const kept = new Map(episodes.map((e) => [e.episode, e.name]))
+  const changed = names.filter(
+    ([id, name]) => (whole || !!name) && kept.get(id) !== name,
+  )
+  if (changed.length > 0) yield* store(changed)
+})
+
 /** Reads the names of a season from TMDB and keeps them; answers with the rest TMDB says of its episodes, by number,
  * and with what failed. A failed fallback never erases a name or hides the Portuguese answer. */
 const readSeason = Effect.fnUntraced(function* (
@@ -169,33 +254,17 @@ const readSeason = Effect.fnUntraced(function* (
   episodes: ReadonlyArray<CatalogEpisode>,
   previews = false,
 ) {
-  const read = (language: 'pt-BR' | 'en-US') =>
-    seasonDetails(show, season, episodes, language)
-  const { details, names, broke } = yield* Effect.gen(function* () {
-    const pt = yield* read('pt-BR')
-    const ptFailed = yield* (yield* Run).failure
-    const needsEnglish = !ptFailed && needsFallback(episodes, pt, previews)
-    // The other release of a work (#3377) is not in TMDB: its names are the IMDb's, in English.
-    const original = needsEnglish ? yield* originalOf(show) : undefined
-    const en =
-      needsEnglish && original === undefined ? yield* read('en-US') : undefined
-    return {
-      details: localizedDetails(pt, en),
-      names: ptFailed
-        ? []
-        : episodes.map(
-            ({ episode, number, title, originalTitle }) =>
-              [
-                episode,
-                realName(pt.get(number)) ||
-                  nameOf(originalTitle ?? undefined) ||
-                  realName(en?.get(number)) ||
-                  (original === undefined ? '' : title),
-              ] as const,
-          ),
-      broke: undefined,
-    }
-  }).pipe(
+  const page: SeasonRead | undefined = (yield* RefreshSeasons)
+    ? undefined
+    : { asked: new Set(), englishLater: false }
+  const { details, names, broke } = yield* readLanguages(
+    show,
+    season,
+    episodes,
+    previews,
+  ).pipe(
+    Effect.provideService(PageSeason, page),
+    Effect.map((read) => ({ broke: undefined, ...read })),
     Effect.catch((error) =>
       Effect.succeed({
         details: undefined,
@@ -208,15 +277,7 @@ const readSeason = Effect.fnUntraced(function* (
   const failure = (yield* (yield* Run).failure) ?? broke
   // The kind alone.
   if (failure) yield* Effect.logWarning(`season details: ${failure}`)
-  if (names.length) {
-    const kept = new Map(episodes.map((e) => [e.episode, e.name]))
-    const changed = names.filter(
-      ([id, name]) => (!failure || !!name) && kept.get(id) !== name,
-    )
-    if (changed.length > 0) yield* store(changed)
-  }
-  if (!failure && details?.size)
-    yield* keepCalendar(show, season, episodes, details)
+  yield* keepNames(episodes, names, !failure && !page?.englishLater)
   return { details, failure }
 })
 
@@ -248,21 +309,31 @@ export const keptStill = Effect.fnUntraced(function* (
   return details.get(number)?.still ?? null
 })
 
-/** Keeps the names of the seasons of `show` that TMDB was not read for, `first` before the others; `again` also checks
- * previously named seasons for pending air dates. */
+/** Keeps the names and the calendar of the seasons of `show` that TMDB was not read for, `first` before the others;
+ * `again` also checks the ones already read for pending air dates. */
 export const nameEpisodes = Effect.fnUntraced(function* (
   show: string,
   { first, again = false }: { first?: number; again?: boolean } = {},
 ) {
   const all = yield* (yield* Sqlite).read((db) => episodesOf(db, show))
-  const seasons = [...Map.groupBy(all, (e) => e.season)]
+  const bySeason = Map.groupBy(all, (e) => e.season)
+  const { today } = yield* Run
+  const calendars = yield* (yield* SourceCache).readMany(
+    'tmdb',
+    [...bySeason.keys()].map((n) => calendarKey(show, n)),
+    today,
+  )
+  const seasons = [...bySeason]
     .filter(
-      ([, episodes]) => again || episodes.some(({ name }) => name === null),
+      ([season, episodes]) =>
+        again ||
+        !calendars.has(calendarKey(show, season)) ||
+        episodes.some(({ name }) => name === null),
     )
     .toSorted(([a], [b]) => Number(b === first) - Number(a === first))
   for (const [season, episodes] of seasons) {
     const { failure } = yield* readSeason(show, season, episodes)
-    if (failure) return
+    if (failure && failure !== EMPTIED) return
   }
 })
 

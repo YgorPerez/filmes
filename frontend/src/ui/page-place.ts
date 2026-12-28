@@ -1,10 +1,7 @@
+import { scrollerOf } from './player-frame'
 import { inPage, watchShape, wholeNow } from './player-panel-shape'
 
 type Place = { top: number; seen: boolean }
-
-/** What scrolls around the player: a title's sheet, or the page. */
-const scrollerOf = (box: HTMLElement) =>
-  box.closest<HTMLElement>('[data-sheet-body]') ?? document.documentElement
 
 function placeOf(box: HTMLElement): Place {
   const { top, bottom } = box.getBoundingClientRect()

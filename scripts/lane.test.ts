@@ -19,7 +19,7 @@ const git = (cwd: string, ...args: string[]) => {
 }
 
 /** A clone of a bare `origin`, with a `master` of one commit. */
-function clone(limit = 2, machine = ROOMY) {
+function clone(machine = ROOMY, cap?: number) {
   const folder = tempFolder('lanes')
   const main = join(folder, 'filmes')
   mkdirSync(main)
@@ -30,7 +30,7 @@ function clone(limit = 2, machine = ROOMY) {
   git(main, 'commit', '-q', '-m', 'one')
   git(main, 'remote', 'add', 'origin', join(folder, 'origin.git'))
   git(main, 'push', '-q', '-u', 'origin', 'master')
-  git(main, 'config', 'filmes.lanes', String(limit))
+  if (cap !== undefined) git(main, 'config', 'filmes.lanes', String(cap))
   const installs: string[] = []
   const all = lanes(main, {
     machine: () => machine,
@@ -39,12 +39,12 @@ function clone(limit = 2, machine = ROOMY) {
   return { ...all, installs, main }
 }
 
-it('a released lane is taken again without another install, and the limit holds', async () => {
-  const { take, release, list, installs } = clone(1)
+it('a released lane is taken again without another install, and a cap holds', async () => {
+  const { take, release, list, installs } = clone(ROOMY, 1)
   const first = await take('ticket/1-a')
   expect(git(first, 'branch', '--show-current')).toBe('ticket/1-a')
   expect(await take('ticket/1-a')).toBe(first)
-  await expect(take('ticket/2-b')).rejects.toThrow(/all 1 lanes.*ticket\/1-a/s)
+  await expect(take('ticket/2-b')).rejects.toThrow(/at 1\..*ticket\/1-a/s)
   await release('1')
   expect(list()).toMatchObject([{ number: 1, branch: null, work: [] }])
   expect(await take('ticket/2-b')).toBe(first)
@@ -64,15 +64,36 @@ it('a lane with a changed file or an unpushed commit is not released', async () 
 })
 
 it('work left on no branch is nobody else’s to take', async () => {
-  const { take } = clone(2)
+  const { take } = clone()
   const lane = await take('ticket/1-a')
   git(lane, 'switch', '-q', '--detach')
   writeFileSync(join(lane, 'new.ts'), 'mine\n')
   expect(basename(await take('ticket/2-b'))).toBe('lane-2')
 })
 
+it('without a cap, only the room of the machine limits the lanes', async () => {
+  const { take, list } = clone()
+  for (const id of [1, 2, 3, 4]) await take(`ticket/${id}-a`)
+  expect(list()).toHaveLength(4)
+})
+
+it('a busy machine hands out no free lane, and gives back the one of the branch', async () => {
+  const machine = { ...ROOMY }
+  const { take, release } = clone(machine)
+  const mine = await take('ticket/1-a')
+  await take('ticket/2-b')
+  await release('2')
+  machine.cpu = 0.95
+  await expect(take('ticket/3-c')).rejects.toThrow('95% of the CPU')
+  expect(await take('ticket/1-a')).toBe(mine)
+  machine.cpu = 0.1
+  machine.disk = 1
+  expect(basename(await take('ticket/3-c'))).toBe('lane-2')
+  await expect(take('ticket/4-d')).rejects.toThrow('1.0 GB of disk free')
+})
+
 it('a new lane needs room, and the refusal says what is short', async () => {
-  const { take } = clone(2, { memory: 1.5, disk: 200, cpu: 0.95 })
+  const { take } = clone({ memory: 1.5, disk: 200, cpu: 0.95 })
   await expect(take('ticket/1-a')).rejects.toThrow(
     /1\.5 GB of memory free.*95% of the CPU/,
   )
@@ -80,9 +101,9 @@ it('a new lane needs room, and the refusal says what is short', async () => {
 })
 
 it('shares requests, capacity waits and acquisitions across lanes without branch details', async () => {
-  const { take, main } = clone(1)
+  const { take, main } = clone(ROOMY, 1)
   const lane = await take('ticket/12-private')
-  await expect(take('ticket/13-private')).rejects.toThrow(/all 1 lanes/)
+  await expect(take('ticket/13-private')).rejects.toThrow(/at 1\./)
   const history = workEvents(lane).export()
   expect(history).toEqual(workEvents(main).export())
   expect(history.events).toEqual([

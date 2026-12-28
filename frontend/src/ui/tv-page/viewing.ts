@@ -156,6 +156,10 @@ export class Viewing {
   /** What she took in this title when it had none of her languages. */
   private _accepted: OfferedLanguage | undefined
   private _found: Found | undefined
+  /** The file she picked by hand. */
+  private _chosen: Found | undefined
+  /** The file that takes over from a silent one, already asked for. */
+  private _spare: Found | undefined
   private readonly _blocked = new Set<string | SourceDetail>()
   // A cancelled pick must not complete over a new one on the same file.
   private _pending?: AbortController & { waiting?: boolean }
@@ -552,7 +556,8 @@ export class Viewing {
    * something else is on by then. */
   private async _ready(tried: number, mine: number) {
     for (let asked = 0; ; asked++) {
-      const next = await this._files!.next()
+      const next = this._spare || (await this._files!.next())
+      this._spare = undefined
       if (mine !== this._turn) return undefined
       const waits = 'error' in next && next.error === 'preparing'
       if (!waits || asked >= PREPARING_TIMES) return next
@@ -582,17 +587,28 @@ export class Viewing {
       // The other language may not have come, and the one before is back.
       if (this._spoken !== this._language()) this._subtitle()
       this._changed()
-    } else if (event !== 'ended') this._stopped(event.failed)
+    } else if (event !== 'ended') void this._stopped(event.failed)
     else if (this._view.at !== 'next') this._finish()
   }
   /** It played, and then the file failed: the next one goes on from there. */
-  private _stopped(reason: string) {
+  private async _stopped(reason: string) {
     this._files!.trouble('file_stopped', { reason })
+    if (reason === 'media_silent' && !(await this._replaces())) return
     const { position } = this.now()
     this._proof.spoil()
     void this.save()
     this._opening = undefined
     void this._play(position)
+  }
+  /** Another file takes over from one with no sound, unless she chose this one
+   * or no other is left (#4599). */
+  private async _replaces() {
+    const mine = this._turn
+    if (this._chosen === this._found || this._pending) return
+    const next = await this._files!.next()
+    const stays = mine !== this._turn || this._pending || 'error' in next
+    if (stays || this._view.at !== 'playing') return
+    return (this._spare = next)
   }
   private _next() {
     const episode = this._found?.nextEpisode
@@ -607,7 +623,15 @@ export class Viewing {
     const { autoplay } = this._tastes
     const counts = autoplay && !episode.missing
     this._show({ at: 'next', episode, ...(counts && { seconds: COUNTDOWN }) })
-    if (counts) this._countdown = setInterval(() => this._count(), 1000)
+    if (!counts) return
+    this._countdown = setInterval(() => this._count(), 1000)
+    if (episode.airDate) return
+    // Nobody knew its day as this one opened (#4413): the count stops when
+    // the site by now says that it is still to air.
+    const mine = this._turn
+    void this._files!.waits().then((waits) => {
+      if (waits === episode.episode && mine === this._turn) this.cancel()
+    })
   }
   private _count() {
     const view = this._view
@@ -765,7 +789,8 @@ export class Viewing {
       this._opening = { ...this.now() }
       this._turn++
     }
-    if (await this._replace(file, this._turn, quality)) return file
+    if (await this._replace(file, this._turn, quality))
+      return (this._chosen = file)
   }
 
   private async _resolvePick(

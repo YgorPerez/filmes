@@ -18,7 +18,6 @@ import {
 } from '@filmes/finder/episode-marks'
 import { MarkAction, type MarkPlace } from './episode-menu'
 import { type Preview, useSeason } from './season-previews'
-import { runtimeText } from '@filmes/finder/title-card'
 import { emptySeason, withSeason } from '@filmes/finder/title-page'
 import { EpisodeCard } from './episode-card'
 import { playerOf } from './episode-player'
@@ -217,13 +216,12 @@ function UnmarkUpTo({
   )
 }
 
-/** Where she stands in an episode, and its facts. */
+/** Where she stands in an episode. */
 function standing(page: FilmPage, episode: PageEpisode, next: boolean) {
   const interrupted =
     page.viewer?.episodePlayback?.interrupted === episode.episode
   return {
     status: interrupted ? 'Continuar' : next ? 'A seguir' : null,
-    facts: episode.runtime ? runtimeText(episode.runtime) : undefined,
     fraction: interrupted ? page.viewer?.playbackFraction : undefined,
   }
 }

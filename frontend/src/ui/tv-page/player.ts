@@ -45,6 +45,8 @@ export type Player = {
 
 const OPENS_MS = 45_000
 const STALLS_MS = 30_000
+/** In seconds, as on the site. */
+const SILENCE = 2
 
 const ms = (seconds: number) =>
   Number.isFinite(seconds) ? Math.round(seconds * 1000) : 0
@@ -63,6 +65,11 @@ export class VideoPlayer implements Player {
   private _pending: HTMLTrackElement | undefined
   private _paused = false
   private _film: Film | undefined
+  /** Some browser may count zero for every file, so a zero means silence only
+   * after this one has counted some sound. */
+  private _counts = false
+  /** The file was already found silent. */
+  private _silent = false
   heard: Player['heard'] = () => undefined
 
   constructor(video: HTMLVideoElement, line: HTMLElement) {
@@ -73,6 +80,7 @@ export class VideoPlayer implements Player {
     }
     on(['timeupdate', 'playing', 'pause'], () => this._moves())
     on(['playing', 'pause', 'seeked', 'waiting'], () => this._changed())
+    on(['timeupdate'], () => this._listens())
     on(['waiting'], () => this._waits())
     on(['canplay'], () => this._ready())
     on(['ended'], () => this.heard('ended'))
@@ -92,6 +100,16 @@ export class VideoPlayer implements Player {
   private _moves() {
     clearTimeout(this._stall)
     this._stall = undefined
+  }
+  private _listens() {
+    const { played, webkitAudioDecodedByteCount: bytes } =
+      this._video as HTMLVideoElement & { webkitAudioDecodedByteCount?: number }
+    if (bytes) this._counts = true
+    // A jump starts another range, so this is time played without one.
+    const last = played.length - 1
+    if (bytes !== 0 || !this._counts || this._silent || last < 0) return
+    this._silent = played.end(last) - played.start(last) > SILENCE
+    if (this._silent) this.heard({ failed: 'media_silent' })
   }
   private _waits() {
     if (this._opening || this._video.paused) return
@@ -136,6 +154,7 @@ export class VideoPlayer implements Player {
 
   open(url: string, at: number, film?: Film, limit = OPENS_MS) {
     this._reset()
+    this._silent = false
     const video = this._video
     return new Promise<string | undefined>((resolve) => {
       const place = () => {

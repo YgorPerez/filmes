@@ -23,8 +23,12 @@ void test('episode cards use the original day and the year relative to Hoje', ()
   assert.equal(label('2027-01-02'), 'Estreia em 2 jan 2027')
   assert.equal(label('2026-12-25'), 'Estreou em 25 dez')
   assert.equal(label('2025-12-25'), 'Estreou em 25 dez 2025')
-  assert.equal(episodeAirDate({ year: 2027 }), 'Data a confirmar · 2027')
-  assert.equal(episodeAirDate({}), 'Data a confirmar')
+  const today = '2026-12-31'
+  assert.equal(episodeAirDate({ year: 2027, today }), 'Data a confirmar · 2027')
+  assert.equal(episodeAirDate({ today }), 'Data a confirmar')
+  // Nobody read the season's calendar: nothing says that the day is open.
+  assert.equal(episodeAirDate({ year: 2008 }), '2008')
+  assert.equal(episodeAirDate({}), undefined)
 })
 
 void test('the play action warns until the original air day in São Paulo', () => {

@@ -30,16 +30,32 @@ const openerOf = (kind: string) =>
 export const shownOpener = (kind: string) =>
   openerOf(kind) ?? openerOf('choices') ?? openerOf('options')
 
-const revealed = new WeakSet<Element>()
+/** What scrolls around the player: a title's sheet, or the page. */
+export const scrollerOf = (box: HTMLElement) =>
+  box.closest<HTMLElement>('[data-sheet-body]') ?? document.documentElement
+
+/** Where the page was once each player came into view. */
+const revealed = new WeakMap<Element, number>()
 
 /** Brings the whole player into view as it starts (it may sit below the
  * ficha's header), and leaves it alone when it already is. Once: a source that
  * takes over never brings her back from what she reads (#3941). */
 export function reveal(frame: HTMLElement | null) {
-  const player = frame?.closest('[data-whole]')
+  const player = frame?.closest<HTMLElement>('[data-whole]')
   if (player && revealed.has(player)) return
-  if (player) revealed.add(player)
   // A statement: a browser's scrollIntoView may return a promise, which
   // React would take for a cleanup.
   frame?.scrollIntoView({ block: 'nearest' })
+  if (player) revealed.set(player, scrollerOf(player).scrollTop)
+}
+
+/** What failed takes the player's place, and may be shorter or higher in the
+ * page than the player was: it comes into view too, unless she scrolled down
+ * from the player to read. */
+export function revealFailure(frame: HTMLElement) {
+  const player = frame.closest<HTMLElement>('[data-whole]')
+  if (!player) return
+  const was = revealed.get(player)
+  if (was === undefined || scrollerOf(player).scrollTop > was) return
+  frame.scrollIntoView({ block: 'nearest' })
 }

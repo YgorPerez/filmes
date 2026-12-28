@@ -68,7 +68,8 @@ export function screenTab(screen: Screen): Tab | undefined {
     return screen.search ? 'explore' : 'today'
   }
   // Over the title that opened it (#3818).
-  if (screen.kind === 'facet') return screenTab(screen.back as Screen)
+  if (screen.kind === 'facet' || screen.kind === 'name')
+    return screenTab(screen.back as Screen)
   // A page of Você on the phone, and an item of the TV's menu (#3684).
   if (screen.kind === 'toWatch') return screen.menu ? 'you' : 'toWatch'
   // An error keeps the tab of the page that failed (#2170).

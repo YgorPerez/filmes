@@ -408,6 +408,7 @@ export function Serie({
         client={reads}
         television={television}
         open={press}
+        openName={press}
         askSimilar={press}
         similarList={similarList}
         explore={press}

@@ -1144,7 +1144,12 @@ describe('update', () => {
         ],
         crew: [
           { id: 9339, name: 'Zach Staenberg', job: 'Editor' },
-          { id: 9340, name: 'Mali Finn', job: 'Casting' },
+          {
+            id: 9340,
+            name: 'Mali Finn',
+            job: 'Casting',
+            profile_path: '/mali.jpg',
+          },
         ],
       },
       production_companies: [{ id: 79, name: 'Village Roadshow Pictures' }],
@@ -1310,6 +1315,10 @@ describe('update', () => {
     expect(details!.crew.casting).toEqual([
       { id: expect.stringMatching(/^tmdb-person-\d+$/), name: 'Mali Finn' },
     ])
+    // Her photo is in the dump too (#4524).
+    expect(details!.pictures!.people).toEqual({
+      'tmdb-person-9340': 'https://image.tmdb.org/t/p/w185/mali.jpg',
+    })
     expect(details!.backdrop).toBe('https://image.tmdb.org/t/p/w1280/fundo.jpg')
     expect(details!.logo).toBe('https://image.tmdb.org/t/p/w500/nome.png')
     expect(details!.ageRating).toBe('16')
@@ -1330,6 +1339,7 @@ describe('update', () => {
     const page = await run.fixture.ok(filmPage({ id: MATRIX }), run.vars)
     expect(page.tmdbCollection?.films.map((film) => film.id)).toEqual([
       MISS_JERRY,
+      MATRIX,
     ])
   })
 

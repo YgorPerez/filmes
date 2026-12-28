@@ -240,6 +240,8 @@ const CODES: Readonly<Record<string, readonly RegExp[]>> = {
     ERRORS,
     EDITS,
     /^(?:picture_prefetch|picture_display|motion_unavailable)$/,
+    // A video on the TV (#4521): YouTube's own number, or a cause of ours.
+    /^video_(?:refused_\d{1,3}|no_web_view|web_view_gone|no_answer|failed)$/,
     new RegExp(`^(?:${SLOW}|${LOW_FPS})$`),
   ],
   download: [PLAYBACK, DOWNLOAD],
