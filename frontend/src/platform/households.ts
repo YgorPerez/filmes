@@ -3873,6 +3873,19 @@ async function unlistedOf(engine: Engine, film: string) {
   return new Set<number>()
 }
 
+/** Whether a play that failed had any file of the title. One that was only slow, or
+ * passed over for want of a list, is one too (#4669). */
+async function foundAny(answer: Response) {
+  const { error, tried, failures } = (await answer.clone().json()) as {
+    error?: string
+    tried?: number
+    failures?: object
+  }
+  return (
+    error !== 'no_source' || !!tried || !!Object.keys(failures ?? {}).length
+  )
+}
+
 /** What to say of an Episódio with no source that has not aired (#4920). */
 async function unairedEpisode(
   engine: Engine,
@@ -3884,14 +3897,7 @@ async function unairedEpisode(
   const { film, household, season, episode } = request
   if (answer.status !== 404 || !asksForAny(body)) return undefined
   if (!positive(season) || !positive(episode)) return undefined
-  const { error, tried, failures } = (await answer.clone().json()) as {
-    error?: string
-    tried?: number
-    failures?: object
-  }
-  // One that was only slow, or passed over for want of a list, is a file of it.
-  const found = tried || Object.keys(failures ?? {}).length
-  if (error !== 'no_source' || found) return undefined
+  if (await foundAny(answer)) return undefined
   const episodes = await datedEpisodes(engine, film, season, request.attendees)
   if (!episodes) return undefined
   const missing = await unlistedOf(engine, film)
