@@ -1,476 +1,284 @@
-# Finder na TV · Nove fluxos no Fire Stick ([#4418](https://github.com/YgorPerez/filmes/issues/4418))
+# Finder na TV: oito fluxos no Fire Stick ([#4424](https://github.com/YgorPerez/filmes/issues/4424), [#4429](https://github.com/YgorPerez/filmes/issues/4429), [#4432](https://github.com/YgorPerez/filmes/issues/4432), [#4435](https://github.com/YgorPerez/filmes/issues/4435), [#4438](https://github.com/YgorPerez/filmes/issues/4438), [#4441](https://github.com/YgorPerez/filmes/issues/4441), [#4447](https://github.com/YgorPerez/filmes/issues/4447), [#4450](https://github.com/YgorPerez/filmes/issues/4450))
 
-> **Rascunho.** Faltam o player (#4444), a repetição da sessions-11, que ficou sem vídeo, e a análise. As tabelas ainda não têm texto e não devem ser citadas.
+Este documento só mede. Nada do Finder mudou. **Nenhum dos oito fluxos cumpre a meta inteira.** Mover o foco dentro de uma tela já pronta fica perto dos 100 ms ou dentro deles. Abrir uma tela, ou voltar dela, leva de 2 a 3 segundos em quase todo fluxo, com um trecho de 0,8 a 1,5 segundo sem nenhum quadro novo na mediana.
 
-Aparelho: AFTSS, Fire OS 7.7.1.8, 1920 × 1080 a 59,94 Hz. App: `cloud.temestudo.finder.debug`, versionCode 1144 (`1.2.0-beta.61`), SHA-256 `ae2e54132aad602642fb938559a7cac7bec7d2324ec9b8f575e1d195838be066`, compilação `speed-profile`. Coleta em 28/12/2026, das 02h03 às 03h28.
+O nono fluxo, o player ([#4444](https://github.com/YgorPerez/filmes/issues/4444)), ainda não foi medido.
 
-Todas as execuções abaixo foram gravadas sem espelho de tela. As anteriores, com o espelho ligado, saíram das tabelas e servem só de comparação. Os dois conjuntos foram gravados um depois do outro, não alternados. A parte da CPU que o espelho usava durante uma execução é desconhecida.
+## O que foi medido
 
-O custo de quadro é um proxy: vai do começo do quadro na thread de UI ao fim na RenderThread e inclui esperas.
+Aparelho: Fire Stick AFTSS, 922 MB de RAM, Fire OS 7.7.1.8 (Android 9), 1920 × 1080 a 59,94 Hz, na rede Wi-Fi da casa. App: `cloud.temestudo.finder.debug`, versionCode 1144 (`1.2.0-beta.61`), SHA-256 do APK `ae2e54132aad602642fb938559a7cac7bec7d2324ec9b8f575e1d195838be066`, gerado com `-PfinderNoEngine` e sem atualização pelo ar. A compilação é a da instalação (`speed-profile`). O app já estava logado, com o cache de uso normal e uma Casa real. Coleta em 28/12/2026, das 02h03 às 03h28.
 
-## #4424 · Abertura e primeiro comando
+**Amostras.** A abertura tem 10 repetições por entrada. Nos outros fluxos, cada execução parte do app fechado e repete os comandos de uma rota fixa, de 1 a 8 execuções. Alguns comandos ficaram com menos de 10 amostras, e a tabela diz quantas. Neles o p95 é o pior caso. Dentro das execuções usadas, nenhuma amostra saiu da conta.
 
-| Measure (ms)                                                | Samples | Failures |    p50 |    p95 |    Max | ≤ 100 ms |
-| ----------------------------------------------------------- | ------: | -------: | -----: | -----: | -----: | -------: |
-| First measured command of each run, → response              |       5 |        0 |  142.8 |  258.7 |  258.7 |     0.0% |
-| cold, → first change                                        |      10 |        0 |  326.6 |  884.5 |  884.5 |     0.0% |
-| cold, → response                                            |      10 |        0 | 5931.5 | 7284.6 | 7284.6 |     0.0% |
-| cold, → settled                                             |      10 |        0 | 5931.5 | 7284.6 | 7284.6 |     0.0% |
-| cold, key → first app presentation                          |      10 |        0 | 1635.7 | 2680.0 | 2680.0 |     0.0% |
-| cold, longest gap with no frame before the response         |      10 |        0 | 1635.7 | 2680.0 | 2680.0 |     0.0% |
-| first-picker, → first change                                |      10 |        0 |   99.4 |  208.6 |  208.6 |    50.0% |
-| first-picker, → response                                    |      10 |        0 |  132.8 |  258.7 |  258.7 |     0.0% |
-| first-picker, → settled                                     |      10 |        0 |  132.8 |  258.7 |  258.7 |     0.0% |
-| first-picker, key → first app presentation                  |      10 |        0 |   99.4 |  208.6 |  208.6 |    50.0% |
-| first-picker, longest gap with no frame before the response |      10 |        0 |   99.4 |  208.6 |  208.6 |    50.0% |
-| picker, → first change                                      |      10 |        0 |   47.0 |   74.7 |   74.7 |   100.0% |
-| picker, → response                                          |      10 |        0 |   47.0 |   74.7 |   74.7 |   100.0% |
-| picker, → settled                                           |      10 |        0 |   47.0 |   74.7 |   74.7 |   100.0% |
-| picker, key → first app presentation                        |      10 |        0 |   47.0 |   74.7 |   74.7 |   100.0% |
-| picker, longest gap with no frame before the response       |      10 |        0 |   47.0 |   74.7 |   74.7 |   100.0% |
-| profile, → first change                                     |      10 |        0 |  544.2 |  763.9 |  763.9 |     0.0% |
-| profile, → response                                         |      10 |        0 | 2893.2 | 3248.0 | 3248.0 |     0.0% |
-| profile, → settled                                          |      10 |        0 | 2893.2 | 3248.0 | 3248.0 |     0.0% |
-| profile, key → first app presentation                       |      10 |        0 |   71.3 |   89.8 |   89.8 |   100.0% |
-| profile, longest gap with no frame before the response      |      10 |        0 |  834.2 |  967.6 |  967.6 |     0.0% |
-| first-home, → first change                                  |      10 |        0 |  279.2 |  412.9 |  412.9 |     0.0% |
-| first-home, → response                                      |      10 |        0 |  609.9 |  813.3 |  813.3 |     0.0% |
-| first-home, → settled                                       |      10 |        0 |  609.9 |  813.3 |  813.3 |     0.0% |
-| first-home, key → first app presentation                    |      10 |        0 |   60.3 |  279.2 |  279.2 |    50.0% |
-| first-home, longest gap with no frame before the response   |      10 |        0 |  183.5 |  433.8 |  433.8 |    10.0% |
-| warm, → first change                                        |      10 |        0 | 1667.7 | 1855.8 | 1855.8 |     0.0% |
-| warm, → response                                            |      10 |        0 | 3616.0 | 7781.8 | 7781.8 |     0.0% |
-| warm, → settled                                             |      10 |        0 | 3616.0 | 7781.8 | 7781.8 |     0.0% |
-| warm, key → first app presentation                          |      10 |        0 | 2868.3 | 5446.1 | 5446.1 |     0.0% |
-| warm, longest gap with no frame before the response         |      10 |        0 | 2868.3 | 5446.1 | 5446.1 |     0.0% |
-| first-warm, → first change                                  |      10 |        0 |  518.1 | 1688.0 | 1688.0 |     0.0% |
-| first-warm, → response                                      |      10 |        0 | 1102.9 | 1912.4 | 1912.4 |     0.0% |
-| first-warm, → settled                                       |      10 |        0 | 1102.9 | 1912.4 | 1912.4 |     0.0% |
-| first-warm, key → first app presentation                    |      10 |        0 |  134.4 |  635.8 |  635.8 |    30.0% |
-| first-warm, longest gap with no frame before the response   |      10 |        0 |  432.6 | 1401.4 | 1401.4 |     0.0% |
+**Início do tempo:** a tecla descer. Ao abrir o app, é o `am start`. Numa rajada de setas, é a última tecla.
 
-Frame cost proxy (UI thread start → RenderThread done, gfxinfo): 1963 frames, mean 73.4 ms (budget 6.06), slowest 20 mean 1082.4 ms (budget 16.67).
-Failures: none.
-Largest overlay offset from the median, per run (ms): 0.5, 0.5, 0.6, 0.5, 0.6.
+**Resposta certa:** a região da tela que o comando muda já está como fica no fim, e a tela do fim é a pretendida. Numa página que abre, isso é a página pronta, e não o primeiro sinal dela. Por isso a tabela traz também a **primeira mudança**, que é qualquer mudança na região e serve de referência para o sinal de que a tecla chegou.
 
-## #4429 · Menu e páginas
+**Meta:** cumprida com 95% das respostas em até 100 ms, parcial com alguma dentro, aberta com nenhuma.
 
-| Measure (ms)                                             | Samples | Failures |    p50 |    p95 |    Max | ≤ 100 ms |
-| -------------------------------------------------------- | ------: | -------: | -----: | -----: | -----: | -------: |
-| First measured command of each run, → response           |       3 |        0 |  580.8 |  789.6 |  789.6 |     0.0% |
-| open-menu, → first change                                |      18 |        0 |   61.4 |  294.5 |  294.5 |    72.2% |
-| open-menu, → response                                    |      18 |        0 |  144.7 |  789.6 |  789.6 |     0.0% |
-| open-menu, → settled                                     |      18 |        0 |  144.7 |  789.6 |  789.6 |     0.0% |
-| open-menu, key → first app presentation                  |      18 |        0 |   61.3 |  294.5 |  294.5 |    77.8% |
-| open-menu, longest gap with no frame before the response |      18 |        0 |   66.7 |  483.8 |  483.8 |    72.2% |
-| menu-step, → first change                                |      45 |        0 |   57.4 |   93.5 |  283.8 |    95.6% |
-| menu-step, → response                                    |      45 |        0 |  106.5 |  144.9 |  433.9 |    20.0% |
-| menu-step, → settled                                     |      45 |        0 |  106.5 |  144.9 |  433.9 |    20.0% |
-| menu-step, key → first app presentation                  |      45 |        0 |   57.4 |   93.5 |  283.8 |    95.6% |
-| menu-step, longest gap with no frame before the response |      45 |        0 |   63.4 |   93.5 |  283.8 |    95.6% |
-| page, → first change                                     |      15 |        0 |  390.0 |  901.0 |  901.0 |     0.0% |
-| page, → response                                         |      15 |        0 | 2368.6 | 2619.4 | 2619.4 |     0.0% |
-| page, → settled                                          |      15 |        0 | 2368.6 | 2619.4 | 2619.4 |     0.0% |
-| page, key → first app presentation                       |      15 |        0 |  390.0 |  901.0 |  901.0 |     0.0% |
-| page, longest gap with no frame before the response      |      15 |        0 |  934.3 | 1334.7 | 1334.7 |     0.0% |
-| reversal, → first change                                 |       9 |        0 |   46.6 |   55.3 |   55.3 |   100.0% |
-| reversal, → response                                     |       9 |        0 |   72.3 |   80.5 |   80.5 |   100.0% |
-| reversal, → settled                                      |       9 |        0 |   72.3 |   80.5 |   80.5 |   100.0% |
-| reversal, key → first app presentation                   |       9 |        0 |   36.0 |   50.5 |   50.5 |   100.0% |
-| reversal, longest gap with no frame before the response  |       9 |        0 |  100.1 |  116.8 |  116.8 |    11.1% |
-| redirect, → first change                                 |       3 |        0 |  258.1 |  269.9 |  269.9 |     0.0% |
-| redirect, → response                                     |       3 |        0 | 1697.9 | 1774.9 | 1774.9 |     0.0% |
-| redirect, → settled                                      |       3 |        0 | 1697.9 | 1774.9 | 1774.9 |     0.0% |
-| redirect, key → first app presentation                   |       3 |        0 |    6.4 |    7.9 |    7.9 |   100.0% |
-| redirect, longest gap with no frame before the response  |       3 |        0 |  917.6 |  984.3 |  984.3 |     0.0% |
-| back, → first change                                     |       3 |        0 |  953.2 |  958.0 |  958.0 |     0.0% |
-| back, → response                                         |       3 |        0 | 2426.1 | 2454.7 | 2454.7 |     0.0% |
-| back, → settled                                          |       3 |        0 | 2426.1 | 2454.7 | 2454.7 |     0.0% |
-| back, key → first app presentation                       |       3 |        0 |  953.2 |  958.0 |  958.0 |     0.0% |
-| back, longest gap with no frame before the response      |       3 |        0 |  953.2 |  958.0 |  958.0 |     0.0% |
+**Ambíguas:** respostas até um quadro (17 ms) depois dos 100 ms. O gravador perde quadros, e a resposta pode ter saído no quadro anterior. Contam como atrasadas.
 
-Frame cost proxy (UI thread start → RenderThread done, gfxinfo): 1082 frames, mean 41.8 ms (budget 6.06), slowest 11 mean 488.3 ms (budget 16.67).
-Failures: none.
-Largest overlay offset from the median, per run (ms): 0.5, 0.5, 0.5.
+**Custo de quadro:** é um proxy. Vai do começo do quadro na thread de UI até o fim na RenderThread, pelo `gfxinfo framestats`, e inclui esperas. Não separa JavaScript, CPU e GPU. Ele não prova as metas de 165 FPS de média e 60 FPS no 1% mais lento, que ficam **sem verificação**. Nenhum fluxo chega ao orçamento do proxy.
 
-## #4429 · Mudar de destino no meio (a falha é um caso inválido: tela ainda preta)
+### Relógios e o custo de gravar
 
-| Measure (ms)                                            | Samples | Failures |    p50 |    p95 |    Max | ≤ 100 ms |
-| ------------------------------------------------------- | ------: | -------: | -----: | -----: | -----: | -------: |
-| First measured command of each run, → response          |       3 |        1 | 1477.6 |      — |      — |     0.0% |
-| redirect, → first change                                |       9 |        1 |  397.9 |      — |      — |     0.0% |
-| redirect, → response                                    |       9 |        1 | 1874.7 |      — |      — |     0.0% |
-| redirect, → settled                                     |       9 |        1 | 1874.7 |      — |      — |     0.0% |
-| redirect, key → first app presentation                  |       9 |        0 |   14.2 | 5567.1 | 5567.1 |    88.9% |
-| redirect, longest gap with no frame before the response |       9 |        1 |  867.6 |      — |      — |     0.0% |
-| back, → first change                                    |       9 |        0 |  940.1 | 1251.1 | 1251.1 |     0.0% |
-| back, → response                                        |       9 |        0 | 2441.3 | 2513.8 | 2513.8 |     0.0% |
-| back, → settled                                         |       9 |        0 | 2441.3 | 2513.8 | 2513.8 |     0.0% |
-| back, key → first app presentation                      |       9 |        0 |  936.0 | 1573.3 | 1573.3 |     0.0% |
-| back, longest gap with no frame before the response     |       9 |        0 |  962.2 | 1573.3 | 1573.3 |     0.0% |
+O método é o do [#4407](2026-12-27-tv-keydown-baseline.md): o apertador anota a hora de cada tecla, o overlay do `screenrecord --bugreport` dá a hora de cada quadro e o SurfaceFlinger dá a apresentação. Em nenhuma execução um overlay ficou a mais de 0,6 ms da mediana. O #4407 mediu que gravar atrasa a primeira apresentação em uns 16 ms e que 24% das apresentações não viram quadro gravado. Os números daqui herdam esse atraso. O rádio do controle e o painel ficam de fora.
 
-Frame cost proxy (UI thread start → RenderThread done, gfxinfo): 721 frames, mean 43.2 ms (budget 6.06), slowest 8 mean 461.1 ms (budget 16.67).
-Failures: redirect select #10 (unchanged).
-Largest overlay offset from the median, per run (ms): 0.5, 0.6, 0.6.
+O adb faz a coleta porque o `agent-device` não dá a hora de cada tecla nem repete a tecla segurada.
 
-## #4429 · Movimento reduzido, uma execução
+### O espelho de tela
 
-| Measure (ms)                                             | Samples | Failures |    p50 |    p95 |    Max | ≤ 100 ms |
-| -------------------------------------------------------- | ------: | -------: | -----: | -----: | -----: | -------: |
-| First measured command of each run, → response           |       1 |        0 |  219.2 |  219.2 |  219.2 |     0.0% |
-| open-menu, → first change                                |       6 |        0 |   65.8 |  152.5 |  152.5 |    83.3% |
-| open-menu, → response                                    |       6 |        0 |  132.5 |  219.2 |  219.2 |     0.0% |
-| open-menu, → settled                                     |       6 |        0 |  132.5 |  219.2 |  219.2 |     0.0% |
-| open-menu, key → first app presentation                  |       6 |        0 |   65.8 |  152.5 |  152.5 |    83.3% |
-| open-menu, longest gap with no frame before the response |       6 |        0 |   65.8 |  152.5 |  152.5 |    83.3% |
-| menu-step, → first change                                |      15 |        0 |   55.7 |   88.3 |   88.3 |   100.0% |
-| menu-step, → response                                    |      15 |        0 |  105.3 |  121.6 |  121.6 |    26.7% |
-| menu-step, → settled                                     |      15 |        0 |  105.3 |  121.6 |  121.6 |    26.7% |
-| menu-step, key → first app presentation                  |      15 |        0 |   55.7 |   88.3 |   88.3 |   100.0% |
-| menu-step, longest gap with no frame before the response |      15 |        0 |   57.8 |   88.3 |   88.3 |   100.0% |
-| page, → first change                                     |       5 |        0 |  397.7 |  557.2 |  557.2 |     0.0% |
-| page, → response                                         |       5 |        0 | 2123.7 | 2342.8 | 2342.8 |     0.0% |
-| page, → settled                                          |       5 |        0 | 2123.7 | 2342.8 | 2342.8 |     0.0% |
-| page, key → first app presentation                       |       5 |        0 |  397.7 |  557.2 |  557.2 |     0.0% |
-| page, longest gap with no frame before the response      |       5 |        0 | 1167.9 | 1401.5 | 1401.5 |     0.0% |
-| reversal, → first change                                 |       3 |        0 |   45.9 |   46.7 |   46.7 |   100.0% |
-| reversal, → response                                     |       3 |        0 |   71.7 |   79.7 |   79.7 |   100.0% |
-| reversal, → settled                                      |       3 |        0 |   71.7 |   79.7 |   79.7 |   100.0% |
-| reversal, key → first app presentation                   |       3 |        0 |   38.4 |   46.4 |   46.4 |   100.0% |
-| reversal, longest gap with no frame before the response  |       3 |        0 |  116.8 |  116.8 |  116.8 |     0.0% |
-| redirect, → first change                                 |       1 |        0 |  235.0 |  235.0 |  235.0 |     0.0% |
-| redirect, → response                                     |       1 |        0 | 1102.7 | 1102.7 | 1102.7 |     0.0% |
-| redirect, → settled                                      |       1 |        0 | 1102.7 | 1102.7 | 1102.7 |     0.0% |
-| redirect, key → first app presentation                   |       1 |        0 |  769.0 |  769.0 |  769.0 |     0.0% |
-| redirect, longest gap with no frame before the response  |       1 |        0 |  867.5 |  867.5 |  867.5 |     0.0% |
-| back, → first change                                     |       1 |        0 |  934.1 |  934.1 |  934.1 |     0.0% |
-| back, → response                                         |       1 |        0 | 2435.6 | 2435.6 | 2435.6 |     0.0% |
-| back, → settled                                          |       1 |        0 | 2435.6 | 2435.6 | 2435.6 |     0.0% |
-| back, key → first app presentation                       |       1 |        0 |  934.1 |  934.1 |  934.1 |     0.0% |
-| back, longest gap with no frame before the response      |       1 |        0 | 1217.9 | 1217.9 | 1217.9 |     0.0% |
+As primeiras execuções tinham um espelho de tela (`scrcpy`, 1280 px, 60 fps) ligado no Stick, aberto antes desta coleta. Ele deixou quase tudo mais lento, e **só as execuções sem ele entram nas tabelas dos fluxos**. Cada execução nova confere que não há espelho antes e depois.
 
-Frame cost proxy (UI thread start → RenderThread done, gfxinfo): 229 frames, mean 35.7 ms (budget 6.06), slowest 3 mean 471.5 ms (budget 16.67).
-Failures: none.
-Largest overlay offset from the median, per run (ms): 0.5.
+A resposta mediana nos dois casos, com o menor e o maior valor entre as medianas de cada execução, em ms:
 
-## #4432 · Busca
+| Fluxo    | Comando                                     | Com espelho                 | Sem espelho                 |
+| -------- | ------------------------------------------- | --------------------------- | --------------------------- |
+| Abertura | abrir o app fechado até o seletor de perfis | 7.256 (n=10; 6.243 a 7.663) | 5.931 (n=10; 5.605 a 6.277) |
+| Abertura | primeira seta no seletor                    | 172 (n=10; 142 a 183)       | 133 (n=10; 102 a 146)       |
+| Abertura | primeiro comando no Início (abrir o menu)   | 853 (n=10; 740 a 1.028)     | 610 (n=10; 510 a 746)       |
+| Abertura | voltar ao app até o Início                  | 7.088 (n=10; 2.608 a 9.072) | 3.616 (n=10; 3.140 a 3.778) |
+| Abertura | primeiro comando depois de voltar           | 1.679 (n=10; 1.114 a 2.085) | 1.103 (n=10; 780 a 1.333)   |
+| Menu     | abrir o menu                                | 149 (n=18; 134 a 174)       | 145 (n=18; 137 a 159)       |
+| Menu     | andar no menu                               | 130 (n=45; 122 a 140)       | 107 (n=45; 105 a 115)       |
+| Menu     | abrir uma página                            | 2.291 (n=15; 2.259 a 2.324) | 2.369 (n=15; 2.340 a 2.455) |
+| Busca    | andar no teclado                            | 106 (n=115; 103 a 108)      | 83 (n=115; 75 a 86)         |
+| Busca    | digitar uma letra                           | 385 (n=24; 293 a 456)       | 289 (n=24; 280 a 356)       |
+| Filme    | abrir um filme                              | 2.521 (n=12; 2.288 a 3.308) | 2.244 (n=12; 2.161 a 2.280) |
+| Filme    | ir a outra aba                              | 2.010 (n=16; 1.106 a 3.413) | 565 (n=16; 446 a 606)       |
+| Filme    | abrir a aba                                 | 3.599 (n=16; 1.870 a 3.599) | 1.275 (n=16; 1.157 a 1.449) |
+| Listas   | andar na fileira                            | 130 (n=18; 125 a 130)       | 111 (n=18; 109 a 111)       |
+| Listas   | descer uma fileira                          | 928 (n=15; 922 a 939)       | 889 (n=15; 889 a 892)       |
+| Ajustes  | andar nos ajustes                           | 65 (n=30; 60 a 72)          | 48 (n=30; 45 a 50)          |
+| Ajustes  | escolher a qualidade                        | 174 (n=24; 163 a 181)       | 142 (n=24; 137 a 146)       |
+| Sessões  | andar em Sessões                            | 82 (n=8; 82 a 82)           | 78 (n=24; 72 a 78)          |
+| Sessões  | abrir a lista das que faltam contar         | 298 (n=3; 298 a 298)        | 309 (n=9; 292 a 319)        |
+| Perfil   | andar no seletor                            | 72 (n=6; 72 a 72)           | 59 (n=18; 45 a 61)          |
+| Perfil   | abrir a troca de perfil                     | 1.808 (n=3; 1.808 a 1.808)  | 1.790 (n=9; 1.780 a 1.803)  |
 
-| Measure (ms)                                              | Samples | Failures |    p50 |    p95 |    Max | ≤ 100 ms |
-| --------------------------------------------------------- | ------: | -------: | -----: | -----: | -----: | -------: |
-| First measured command of each run, → response            |       5 |        0 |  102.3 |  169.7 |  169.7 |    40.0% |
-| key-move, → first change                                  |     115 |        0 |   54.9 |   71.8 |  174.9 |    98.3% |
-| key-move, → response                                      |     115 |        0 |   82.6 |  116.5 |  191.6 |    90.4% |
-| key-move, → settled                                       |     115 |        0 |   82.6 |  116.5 |  191.6 |    90.4% |
-| key-move, key → first app presentation                    |     115 |        0 |   54.6 |   71.8 |  174.9 |    98.3% |
-| key-move, longest gap with no frame before the response   |     115 |        0 |   54.9 |   71.8 |  174.9 |    98.3% |
-| type, → first change                                      |      24 |        0 |  289.3 |  412.6 |  426.9 |     0.0% |
-| type, → response                                          |      24 |        0 |  289.3 |  412.6 |  426.9 |     0.0% |
-| type, → settled                                           |      24 |        0 |  635.1 | 1297.1 | 1310.7 |     0.0% |
-| type, key → first app presentation                        |      24 |        0 |   84.3 |  101.3 |  102.9 |    87.5% |
-| type, longest gap with no frame before the response       |      24 |        0 |  216.8 |  333.6 |  350.4 |     0.0% |
-| erase, → first change                                     |       6 |        3 |  339.4 |      — |      — |     0.0% |
-| erase, → response                                         |       6 |        0 |  296.3 |  339.4 |  339.4 |     0.0% |
-| erase, → settled                                          |       6 |        0 |   96.2 |  339.4 |  339.4 |    50.0% |
-| erase, key → first app presentation                       |       6 |        0 |   80.7 |   96.2 |   96.2 |   100.0% |
-| erase, longest gap with no frame before the response      |       6 |        0 |  200.2 |  266.9 |  266.9 |     0.0% |
-| clear, → first change                                     |       5 |        0 |  889.2 |  917.2 |  917.2 |     0.0% |
-| clear, → response                                         |       5 |        0 |  889.2 |  917.2 |  917.2 |     0.0% |
-| clear, → settled                                          |       5 |        0 |  955.9 |  983.9 |  983.9 |     0.0% |
-| clear, key → first app presentation                       |       5 |        0 |   71.7 |   83.0 |   83.0 |   100.0% |
-| clear, longest gap with no frame before the response      |       5 |        0 |  817.5 |  834.2 |  834.2 |     0.0% |
-| to-results, → first change                                |       3 |        0 |   69.6 |   70.3 |   70.3 |   100.0% |
-| to-results, → response                                    |       3 |        0 |   69.6 |   70.3 |   70.3 |   100.0% |
-| to-results, → settled                                     |       3 |        0 |   69.6 |   70.3 |   70.3 |   100.0% |
-| to-results, key → first app presentation                  |       3 |        0 |   69.6 |   70.3 |   70.3 |   100.0% |
-| to-results, longest gap with no frame before the response |       3 |        0 |   69.6 |   70.3 |   70.3 |   100.0% |
-| open-title, → first change                                |       3 |        0 |   79.1 |   86.1 |   86.1 |   100.0% |
-| open-title, → response                                    |       3 |        0 | 2204.2 | 2216.7 | 2216.7 |     0.0% |
-| open-title, → settled                                     |       3 |        0 | 2204.2 | 2216.7 | 2216.7 |     0.0% |
-| open-title, key → first app presentation                  |       3 |        0 |   79.1 |   86.1 |   86.1 |   100.0% |
-| open-title, longest gap with no frame before the response |       3 |        0 |  600.6 |  684.0 |  684.0 |     0.0% |
-| back, → first change                                      |       3 |        0 | 1876.7 | 1989.4 | 1989.4 |     0.0% |
-| back, → response                                          |       3 |        0 | 3061.2 | 3090.5 | 3090.5 |     0.0% |
-| back, → settled                                           |       3 |        0 | 3061.2 | 3090.5 | 3090.5 |     0.0% |
-| back, key → first app presentation                        |       3 |        0 |    9.6 |   41.5 |   41.5 |   100.0% |
-| back, longest gap with no frame before the response       |       3 |        0 | 1301.4 | 1551.6 | 1551.6 |     0.0% |
+As duas séries foram gravadas uma depois da outra, não alternadas. Parte da diferença pode ser de outra coisa que mudou no meio. A parte da CPU que o espelho usava durante uma execução é desconhecida. Uma execução da busca pegou o fim do espelho no meio e ficou fora das duas séries. Uma de Sessões ficou sem vídeo e também saiu.
 
-Frame cost proxy (UI thread start → RenderThread done, gfxinfo): 691 frames, mean 36.5 ms (budget 6.06), slowest 7 mean 490.0 ms (budget 16.67).
-Failures: none.
-Largest overlay offset from the median, per run (ms): 0.5, 0.5, 0.6, 0.5, 0.5.
+O mesmo espelho provavelmente estava ligado nas medidas do #4407 e do #4409. O [#4823](https://github.com/YgorPerez/filmes/issues/4823) as repete.
 
-## #4432 · Digitação rápida
+## Como repetir
 
-| Measure (ms)                                              | Samples | Failures |   p50 |    p95 |    Max | ≤ 100 ms |
-| --------------------------------------------------------- | ------: | -------: | ----: | -----: | -----: | -------: |
-| First measured command of each run, → response            |       3 |        0 | 561.5 |  609.5 |  609.5 |     0.0% |
-| rapid-type, → first change                                |      12 |        0 | 296.6 |  723.0 |  723.0 |     0.0% |
-| rapid-type, → response                                    |      12 |        0 | 275.1 |  609.5 |  609.5 |     0.0% |
-| rapid-type, → settled                                     |      12 |        0 | 476.2 | 1076.6 | 1076.6 |     0.0% |
-| rapid-type, key → first app presentation                  |      12 |        0 |  75.9 |  125.7 |  125.7 |    66.7% |
-| rapid-type, longest gap with no frame before the response |      12 |        0 | 166.8 |  400.4 |  400.4 |     0.0% |
+1. Confira que não há espelho: `adb shell "ps -A -o ARGS | grep scrcpy.Server"` não pode achar nenhum além do próprio `grep`.
+2. `node packages/finder/tv-latency-run.ts screen-record <rota> <pasta>` grava uma execução. As rotas estão em `packages/finder/tv-routes.ts`.
+3. `screen-analyze <pasta>` julga cada comando e desenha as telas de antes, da resposta e do fim, para conferir a olho.
+4. `screen-report <pasta>...` junta as execuções numa tabela.
 
-Frame cost proxy (UI thread start → RenderThread done, gfxinfo): 132 frames, mean 29.9 ms (budget 6.06), slowest 2 mean 137.2 ms (budget 16.67).
-Failures: none.
-Largest overlay offset from the median, per run (ms): 0.5, 0.5, 0.5.
+As gravações mostram uma Casa real e ficam só neste PC, fora do repositório. As telas do fim foram conferidas: por comparação automática entre as execuções de cada rota, e a olho numa execução por rota e onde duas diferiam.
 
-## #4432 · Resultados
+## Abertura e primeiro comando ([#4424](https://github.com/YgorPerez/filmes/issues/4424))
 
-| Measure (ms)                                              | Samples | Failures |    p50 |    p95 |    Max | ≤ 100 ms |
-| --------------------------------------------------------- | ------: | -------: | -----: | -----: | -----: | -------: |
-| First measured command of each run, → response            |       3 |        0 |  367.9 |  401.9 |  401.9 |     0.0% |
-| erase, → first change                                     |      12 |        3 |  443.4 |      — |      — |     0.0% |
-| erase, → response                                         |      12 |        0 |  424.4 |  824.0 |  824.0 |     0.0% |
-| erase, → settled                                          |      12 |        0 |  384.8 |  890.8 |  890.8 |     8.3% |
-| erase, key → first app presentation                       |      12 |        0 |   86.3 |  109.8 |  109.8 |    66.7% |
-| erase, longest gap with no frame before the response      |      12 |        0 |  333.7 |  750.8 |  750.8 |     0.0% |
-| clear, → first change                                     |       3 |        0 |  804.5 |  818.1 |  818.1 |     0.0% |
-| clear, → response                                         |       3 |        0 |  804.5 |  818.1 |  818.1 |     0.0% |
-| clear, → settled                                          |       3 |        0 |  804.5 |  818.1 |  818.1 |     0.0% |
-| clear, key → first app presentation                       |       3 |        0 |   70.5 |   84.0 |   84.0 |   100.0% |
-| clear, longest gap with no frame before the response      |       3 |        0 |  734.0 |  734.1 |  734.1 |     0.0% |
-| to-results, → first change                                |       9 |        0 |   76.1 |   86.0 |   86.0 |   100.0% |
-| to-results, → response                                    |       9 |        0 |   76.1 |   86.0 |   86.0 |   100.0% |
-| to-results, → settled                                     |       9 |        0 |   76.1 |   86.0 |   86.0 |   100.0% |
-| to-results, key → first app presentation                  |       9 |        0 |   76.1 |   86.0 |   86.0 |   100.0% |
-| to-results, longest gap with no frame before the response |       9 |        0 |   76.1 |   86.0 |   86.0 |   100.0% |
-| open-title, → first change                                |       9 |        0 |  106.8 |  119.0 |  119.0 |    33.3% |
-| open-title, → response                                    |       9 |        0 | 2121.0 | 2831.1 | 2831.1 |     0.0% |
-| open-title, → settled                                     |       9 |        0 | 2121.0 | 2831.1 | 2831.1 |     0.0% |
-| open-title, key → first app presentation                  |       9 |        0 |  106.8 |  119.0 |  119.0 |    33.3% |
-| open-title, longest gap with no frame before the response |       9 |        0 |  800.8 |  901.0 |  901.0 |     0.0% |
-| back, → first change                                      |       9 |        0 | 1849.8 | 2172.1 | 2172.1 |     0.0% |
-| back, → response                                          |       9 |        0 | 3002.2 | 3216.5 | 3216.5 |     0.0% |
-| back, → settled                                           |       9 |        0 | 3002.2 | 3216.5 | 3216.5 |     0.0% |
-| back, key → first app presentation                        |       9 |        0 |   15.9 |   58.6 |   58.6 |   100.0% |
-| back, longest gap with no frame before the response       |       9 |        0 | 1384.7 | 1868.6 | 1868.6 |     0.0% |
+**O app leva 5,9 s para mostrar o seletor de perfis, e o primeiro comando no Início leva 610 ms.** A segunda seta no seletor já responde em 47 ms. O que falta está em [#4874](https://github.com/YgorPerez/filmes/issues/4874).
 
-Frame cost proxy (UI thread start → RenderThread done, gfxinfo): 895 frames, mean 43.4 ms (budget 6.06), slowest 9 mean 644.4 ms (budget 16.67).
-Failures: none.
-Largest overlay offset from the median, per run (ms): 0.6, 0.5, 0.6.
+Cada execução faz dois ciclos: abre o app fechado, anda no seletor, entra no perfil, abre o menu, sai para a tela do Fire TV, espera 8 s e volta.
 
-## #4435 · Páginas de título e abas
+| Comando                                     | Amostras | Falhas | Até 100 ms | Ambíguas | Primeira mudança, p50 / p95 | Resposta, p50 / p95 / pior | Maior tempo sem quadro, p50 / pior | Meta     |
+| ------------------------------------------- | -------: | -----: | ---------- | -------: | --------------------------- | -------------------------- | ---------------------------------- | -------- |
+| abrir o app fechado até o seletor de perfis |       10 |      0 | 0 (0%)     |        0 | 327 / 884                   | 5.931 / 7.285 / 7.285      | 1.636 / 2.680                      | aberta   |
+| primeira seta no seletor                    |       10 |      0 | 0 (0%)     |        2 | 99 / 209                    | 133 / 259 / 259            | 99 / 209                           | aberta   |
+| segunda seta no seletor                     |       10 |      0 | 10 (100%)  |        0 | 47 / 75                     | 47 / 75 / 75               | 47 / 75                            | cumprida |
+| OK no perfil até o Início                   |       10 |      0 | 0 (0%)     |        0 | 544 / 764                   | 2.893 / 3.248 / 3.248      | 834 / 968                          | aberta   |
+| primeiro comando no Início (abrir o menu)   |       10 |      0 | 0 (0%)     |        0 | 279 / 413                   | 610 / 813 / 813            | 184 / 434                          | aberta   |
+| voltar ao app até o Início                  |       10 |      0 | 0 (0%)     |        0 | 1.668 / 1.856               | 3.616 / 7.782 / 7.782      | 2.868 / 5.446                      | aberta   |
+| primeiro comando depois de voltar           |       10 |      0 | 0 (0%)     |        0 | 518 / 1.688                 | 1.103 / 1.912 / 1.912      | 433 / 1.401                        | aberta   |
 
-| Measure (ms)                                                | Samples | Failures |    p50 |    p95 |    Max | ≤ 100 ms |
-| ----------------------------------------------------------- | ------: | -------: | -----: | -----: | -----: | -------: |
-| First measured command of each run, → response              |       8 |        0 | 2202.2 | 2344.7 | 2344.7 |     0.0% |
-| open-film, → first change                                   |      12 |        0 |  325.2 |  464.2 |  464.2 |     0.0% |
-| open-film, → response                                       |      12 |        0 | 2244.4 | 3228.5 | 3228.5 |     0.0% |
-| open-film, → settled                                        |      12 |        0 | 2244.4 | 3228.5 | 3228.5 |     0.0% |
-| open-film, key → first app presentation                     |      12 |        0 |  325.2 |  464.2 |  464.2 |     0.0% |
-| open-film, longest gap with no frame before the response    |      12 |        0 |  767.5 | 1167.8 | 1167.8 |     0.0% |
-| back, → first change                                        |      24 |        0 |  954.9 | 2270.4 | 2479.1 |     0.0% |
-| back, → response                                            |      24 |        0 | 2502.7 | 3516.1 | 4647.0 |     0.0% |
-| back, → settled                                             |      24 |        0 | 2502.7 | 3516.1 | 4647.0 |     0.0% |
-| back, key → first app presentation                          |      24 |        0 |  351.8 | 1051.3 | 1109.2 |    33.3% |
-| back, longest gap with no frame before the response         |      24 |        0 |  954.9 | 1668.4 | 1768.4 |     0.0% |
-| button-move, → first change                                 |      32 |        0 |   96.9 | 1496.2 | 1709.6 |    53.1% |
-| button-move, → response                                     |      32 |        0 |  293.1 | 1763.2 | 2293.5 |    37.5% |
-| button-move, → settled                                      |      32 |        0 |  293.1 | 1763.2 | 2293.5 |    37.5% |
-| button-move, key → first app presentation                   |      32 |        0 |   62.9 |  135.8 |  298.6 |    87.5% |
-| button-move, longest gap with no frame before the response  |      32 |        0 |  116.8 |  967.6 | 1101.1 |    40.6% |
-| tab-focus, → first change                                   |      16 |        0 |  565.4 |  904.2 |  904.2 |     0.0% |
-| tab-focus, → response                                       |      16 |        0 |  565.4 |  904.2 |  904.2 |     0.0% |
-| tab-focus, → settled                                        |      16 |        0 |  565.4 |  904.2 |  904.2 |     0.0% |
-| tab-focus, key → first app presentation                     |      16 |        0 |   29.4 |  116.4 |  116.4 |    93.8% |
-| tab-focus, longest gap with no frame before the response    |      16 |        0 |  153.1 |  400.4 |  400.4 |    12.5% |
-| tab-open, → first change                                    |      16 |        0 |  482.1 | 1921.9 | 1921.9 |     0.0% |
-| tab-open, → response                                        |      16 |        0 | 1275.2 | 2079.3 | 2079.3 |     0.0% |
-| tab-open, → settled                                         |      16 |        0 | 1522.9 | 2856.2 | 2856.2 |     0.0% |
-| tab-open, key → first app presentation                      |      16 |        0 |   31.0 |  111.6 |  111.6 |    93.8% |
-| tab-open, longest gap with no frame before the response     |      16 |        0 |  283.6 |  634.0 |  634.0 |     0.0% |
-| tab-reversal, → first change                                |       4 |        0 |  317.1 |  413.0 |  413.0 |     0.0% |
-| tab-reversal, → response                                    |       4 |        0 |  295.4 |  505.9 |  505.9 |     0.0% |
-| tab-reversal, → settled                                     |       4 |        0 |  295.4 |  505.9 |  505.9 |     0.0% |
-| tab-reversal, key → first app presentation                  |       4 |        0 |   11.7 |   81.3 |   81.3 |   100.0% |
-| tab-reversal, longest gap with no frame before the response |       4 |        0 |   83.4 |  133.5 |  133.5 |    50.0% |
-| open-series, → first change                                 |      12 |        0 |  319.9 |  407.5 |  407.5 |     0.0% |
-| open-series, → response                                     |      12 |        0 | 2021.6 | 2251.0 | 2251.0 |     0.0% |
-| open-series, → settled                                      |      12 |        0 | 2021.6 | 2251.0 | 2251.0 |     0.0% |
-| open-series, key → first app presentation                   |      12 |        0 |  288.1 |  390.8 |  390.8 |     0.0% |
-| open-series, longest gap with no frame before the response  |      12 |        0 |  817.5 |  917.6 |  917.6 |     0.0% |
+Custo de quadro (proxy): 1.963 quadros, média de 73,4 ms contra 6,06; os 20 mais lentos, média de 1.082,4 ms contra 16,67.
 
-Frame cost proxy (UI thread start → RenderThread done, gfxinfo): 4737 frames, mean 83.1 ms (budget 6.06), slowest 48 mean 564.1 ms (budget 16.67).
-Failures: none.
-Largest overlay offset from the median, per run (ms): 0.6, 0.5, 0.5, 0.6, 0.5, 0.5, 0.6, 0.5.
+- **Voltar não é rápido.** São 3,6 s até o Início, com até 5,4 s sem um quadro, e o primeiro comando depois custa 1,1 s. O pior caso, 7,8 s, demorou mais que o pior caso da abertura.
+- **Comandos perdidos ou repetidos:** nenhum. Cada seta andou um item.
 
-## #4438 · Listas
+## Menu e páginas ([#4429](https://github.com/YgorPerez/filmes/issues/4429))
 
-| Measure (ms)                                               | Samples | Failures |     p50 |     p95 |     Max | ≤ 100 ms |
-| ---------------------------------------------------------- | ------: | -------: | ------: | ------: | ------: | -------: |
-| First measured command of each run, → response             |       3 |        0 |   110.6 |   128.9 |   128.9 |    33.3% |
-| grid-move, → first change                                  |      18 |        0 |    77.2 |    94.7 |    94.7 |   100.0% |
-| grid-move, → response                                      |      18 |        0 |   111.3 |   128.9 |   128.9 |    11.1% |
-| grid-move, → settled                                       |      18 |        0 |   111.3 |   128.9 |   128.9 |    11.1% |
-| grid-move, key → first app presentation                    |      18 |        0 |    77.2 |    94.7 |    94.7 |   100.0% |
-| grid-move, longest gap with no frame before the response   |      18 |        0 |    77.2 |    94.7 |    94.7 |   100.0% |
-| scroll-down, → first change                                |      15 |        0 |    57.9 |   112.5 |   112.5 |    86.7% |
-| scroll-down, → response                                    |      15 |        0 |   889.4 |   900.3 |   900.3 |     0.0% |
-| scroll-down, → settled                                     |      15 |        0 |   889.4 |   900.3 |   900.3 |     0.0% |
-| scroll-down, key → first app presentation                  |      15 |        0 |    57.9 |   112.5 |   112.5 |    86.7% |
-| scroll-down, longest gap with no frame before the response |      15 |        0 |   367.0 |   383.7 |   383.7 |     0.0% |
-| scroll-up, → first change                                  |      15 |        0 |    54.5 |    62.8 |    62.8 |   100.0% |
-| scroll-up, → response                                      |      15 |        0 |   885.2 |   956.0 |   956.0 |    20.0% |
-| scroll-up, → settled                                       |      15 |        0 |   885.2 |   956.0 |   956.0 |    20.0% |
-| scroll-up, key → first app presentation                    |      15 |        0 |    54.5 |    62.8 |    62.8 |   100.0% |
-| scroll-up, longest gap with no frame before the response   |      15 |        0 |   367.0 |   383.7 |   383.7 |    20.0% |
-| rapid, → first change                                      |       6 |        0 |    62.6 |   131.9 |   131.9 |    66.7% |
-| rapid, → response                                          |       6 |        0 |   630.3 |   655.0 |   655.0 |     0.0% |
-| rapid, → settled                                           |       6 |        0 |   630.3 |   655.0 |   655.0 |     0.0% |
-| rapid, key → first app presentation                        |       6 |        0 |    44.7 |    54.4 |    54.4 |   100.0% |
-| rapid, longest gap with no frame before the response       |       6 |        0 |   367.0 |   383.7 |   383.7 |     0.0% |
-| open-title, → first change                                 |       3 |        0 |   338.8 |   360.0 |   360.0 |     0.0% |
-| open-title, → response                                     |       3 |        0 |  2260.3 |  3095.0 |  3095.0 |     0.0% |
-| open-title, → settled                                      |       3 |        0 |  2260.3 |  3095.0 |  3095.0 |     0.0% |
-| open-title, key → first app presentation                   |       3 |        0 |   338.8 |   360.0 |   360.0 |     0.0% |
-| open-title, longest gap with no frame before the response  |       3 |        0 |   817.5 |   900.9 |   900.9 |     0.0% |
-| return, → first change                                     |       3 |        0 |  1811.7 |  2063.6 |  2063.6 |     0.0% |
-| return, → response                                         |       3 |        0 |  2479.1 |  2730.9 |  2730.9 |     0.0% |
-| return, → settled                                          |       3 |        0 |  2479.1 |  2730.9 |  2730.9 |     0.0% |
-| return, key → first app presentation                       |       3 |        0 |    78.2 |   186.4 |   186.4 |    66.7% |
-| return, longest gap with no frame before the response      |       3 |        0 |  1234.6 |  1451.5 |  1451.5 |     0.0% |
-| hold-down, → first change                                  |       6 |        0 |    71.6 |    88.2 |    88.2 |   100.0% |
-| hold-down, → response                                      |       6 |        0 |  1293.4 |  1437.0 |  1437.0 |     0.0% |
-| hold-down, → settled                                       |       6 |        0 |  1293.4 |  1437.0 |  1437.0 |     0.0% |
-| hold-down, release → settled                               |       6 |        0 | -1708.4 | -1565.3 | -1565.3 |   100.0% |
-| hold-down, key → first app presentation                    |       6 |        0 |    71.6 |    88.2 |    88.2 |   100.0% |
-| hold-down, longest gap with no frame before the response   |       6 |        0 |   350.4 |   367.1 |   367.1 |     0.0% |
-| more, → first change                                       |       3 |        0 |    88.0 |    89.0 |    89.0 |   100.0% |
-| more, → response                                           |       3 |        0 |  1531.8 |  1622.9 |  1622.9 |     0.0% |
-| more, → settled                                            |       3 |        0 |  1531.8 |  1622.9 |  1622.9 |     0.0% |
-| more, key → first app presentation                         |       3 |        0 |    88.0 |    89.0 |    89.0 |   100.0% |
-| more, longest gap with no frame before the response        |       3 |        0 |   967.7 |  1017.7 |  1017.7 |     0.0% |
-| hold-up, → first change                                    |       3 |        0 |    46.0 |    69.1 |    69.1 |   100.0% |
-| hold-up, → response                                        |       3 |        0 |  1430.8 |  1437.1 |  1437.1 |     0.0% |
-| hold-up, → settled                                         |       3 |        0 |  1430.8 |  1437.1 |  1437.1 |     0.0% |
-| hold-up, release → settled                                 |       3 |        0 | -1571.9 | -1563.7 | -1563.7 |   100.0% |
-| hold-up, key → first app presentation                      |       3 |        0 |    46.0 |    69.1 |    69.1 |   100.0% |
-| hold-up, longest gap with no frame before the response     |       3 |        0 |   450.5 |   467.2 |   467.2 |     0.0% |
+**Um passo no menu leva 107 ms na mediana, e só 20% ficam na meta. Abrir uma página leva 2,4 s.** Três setas rápidas com volta terminam sempre no item certo, em 72 ms. O que falta está em [#4875](https://github.com/YgorPerez/filmes/issues/4875).
 
-Frame cost proxy (UI thread start → RenderThread done, gfxinfo): 1785 frames, mean 34.2 ms (budget 6.06), slowest 18 mean 356.1 ms (budget 16.67).
-Failures: none.
-Largest overlay offset from the median, per run (ms): 0.6, 0.6, 0.6.
+| Comando                  | Amostras | Falhas | Até 100 ms | Ambíguas | Primeira mudança, p50 / p95 | Resposta, p50 / p95 / pior | Maior tempo sem quadro, p50 / pior | Meta     |
+| ------------------------ | -------: | -----: | ---------- | -------: | --------------------------- | -------------------------- | ---------------------------------- | -------- |
+| abrir o menu             |       18 |      0 | 0 (0%)     |        2 | 61 / 294                    | 145 / 790 / 790            | 67 / 484                           | aberta   |
+| andar no menu            |       45 |      0 | 9 (20%)    |       27 | 57 / 94                     | 107 / 145 / 434            | 63 / 284                           | parcial  |
+| abrir uma página         |       15 |      0 | 0 (0%)     |        0 | 390 / 901                   | 2.369 / 2.619 / 2.619      | 934 / 1.335                        | aberta   |
+| três setas, com volta    |        9 |      0 | 9 (100%)   |        0 | 47 / 55                     | 72 / 80 / 80               | 100 / 117                          | cumprida |
+| mudar de destino no meio |        3 |      0 | 0 (0%)     |        0 | 258 / 270                   | 1.698 / 1.775 / 1.775      | 918 / 984                          | aberta   |
+| voltar                   |        3 |      0 | 0 (0%)     |        0 | 953 / 958                   | 2.426 / 2.455 / 2.455      | 953 / 958                          | aberta   |
 
-## #4441 · Ajustes
+Custo de quadro (proxy): 1.082 quadros, média de 41,8 ms contra 6,06; os 11 mais lentos, média de 488,3 ms contra 16,67.
 
-| Measure (ms)                                                 | Samples | Failures |    p50 |    p95 |    Max | ≤ 100 ms |
-| ------------------------------------------------------------ | ------: | -------: | -----: | -----: | -----: | -------: |
-| First measured command of each run, → response               |       2 |        0 |   44.4 |   49.8 |   49.8 |   100.0% |
-| settings-move, → first change                                |      30 |        0 |   44.4 |   53.3 |   69.1 |   100.0% |
-| settings-move, → response                                    |      30 |        0 |   48.2 |  878.1 |  892.6 |    93.3% |
-| settings-move, → settled                                     |      30 |        0 |   48.2 |  878.1 |  892.6 |    93.3% |
-| settings-move, key → first app presentation                  |      30 |        0 |   44.4 |   53.3 |   69.1 |   100.0% |
-| settings-move, longest gap with no frame before the response |      30 |        0 |   44.8 |  367.0 |  367.0 |    93.3% |
-| open-setting, → first change                                 |       4 |        0 |   69.2 |   74.8 |   74.8 |   100.0% |
-| open-setting, → response                                     |       4 |        0 | 1967.5 | 1988.0 | 1988.0 |     0.0% |
-| open-setting, → settled                                      |       4 |        0 | 1967.5 | 1988.0 | 1988.0 |     0.0% |
-| open-setting, key → first app presentation                   |       4 |        0 |   69.2 |   74.8 |   74.8 |   100.0% |
-| open-setting, longest gap with no frame before the response  |       4 |        0 | 1318.0 | 1318.0 | 1318.0 |     0.0% |
-| choose, → first change                                       |      24 |        0 |   75.7 |   86.5 |   86.9 |   100.0% |
-| choose, → response                                           |      24 |        0 |  142.4 |  159.0 |  159.8 |     0.0% |
-| choose, → settled                                            |      24 |        0 |  142.4 |  159.0 |  159.8 |     0.0% |
-| choose, key → first app presentation                         |      24 |        0 |   75.7 |   86.5 |   86.9 |   100.0% |
-| choose, longest gap with no frame before the response        |      24 |        0 |   75.8 |   86.5 |   86.9 |   100.0% |
-| back, → first change                                         |       2 |        0 |  245.4 |  333.2 |  333.2 |     0.0% |
-| back, → response                                             |       2 |        0 | 1963.8 | 2034.9 | 2034.9 |     0.0% |
-| back, → settled                                              |       2 |        0 | 1963.8 | 2034.9 | 2034.9 |     0.0% |
-| back, key → first app presentation                           |       2 |        0 |  245.4 |  333.2 |  333.2 |     0.0% |
-| back, longest gap with no frame before the response          |       2 |        0 | 1318.0 | 1318.0 | 1318.0 |     0.0% |
+Mudar de destino enquanto a página abre, em execuções próprias:
 
-Frame cost proxy (UI thread start → RenderThread done, gfxinfo): 359 frames, mean 17.1 ms (budget 6.06), slowest 4 mean 99.0 ms (budget 16.67).
-Failures: none.
-Largest overlay offset from the median, per run (ms): 0.6, 0.5.
+| Comando                  | Amostras | Falhas | Até 100 ms | Ambíguas | Primeira mudança, p50 / p95 | Resposta, p50 / p95 / pior | Maior tempo sem quadro, p50 / pior | Meta   |
+| ------------------------ | -------: | -----: | ---------- | -------: | --------------------------- | -------------------------- | ---------------------------------- | ------ |
+| mudar de destino no meio |        9 |      1 | 0 (0%)     |        0 | 398 / —                     | 1.875 / — / —              | 868 / —                            | aberta |
+| voltar                   |        9 |      0 | 0 (0%)     |        0 | 940 / 1.251                 | 2.441 / 2.514 / 2.514      | 962 / 1.573                        | aberta |
 
-## #4447 · Perfil e conta
+Custo de quadro (proxy): 721 quadros, média de 43,2 ms contra 6,06; os 8 mais lentos, média de 461,1 ms contra 16,67.
 
-| Measure (ms)                                                 | Samples | Failures |    p50 |    p95 |    Max | ≤ 100 ms |
-| ------------------------------------------------------------ | ------: | -------: | -----: | -----: | -----: | -------: |
-| First measured command of each run, → response               |       3 |        0 |  273.5 |  275.7 |  275.7 |     0.0% |
-| picker-move, → first change                                  |      18 |        0 |   59.0 |  225.6 |  225.6 |    83.3% |
-| picker-move, → response                                      |      18 |        0 |   59.0 |  275.7 |  275.7 |    83.3% |
-| picker-move, → settled                                       |      18 |        0 |   59.0 |  275.7 |  275.7 |    83.3% |
-| picker-move, key → first app presentation                    |      18 |        0 |   59.0 |  225.6 |  225.6 |    83.3% |
-| picker-move, longest gap with no frame before the response   |      18 |        0 |   59.0 |  225.6 |  225.6 |    83.3% |
-| picker-rapid, → first change                                 |       3 |        0 |   57.9 |   65.6 |   65.6 |   100.0% |
-| picker-rapid, → response                                     |       3 |        0 |   41.8 |   66.0 |   66.0 |   100.0% |
-| picker-rapid, → settled                                      |       3 |        0 |   41.8 |   66.0 |   66.0 |   100.0% |
-| picker-rapid, key → first app presentation                   |       3 |        0 |   41.8 |   66.0 |   66.0 |   100.0% |
-| picker-rapid, longest gap with no frame before the response  |       3 |        0 |  150.1 |  150.2 |  150.2 |     0.0% |
-| enter-profile, → first change                                |       3 |        0 |  663.7 |  673.0 |  673.0 |     0.0% |
-| enter-profile, → response                                    |       3 |        0 | 3008.7 | 3016.1 | 3016.1 |     0.0% |
-| enter-profile, → settled                                     |       3 |        0 | 3008.7 | 3016.1 | 3016.1 |     0.0% |
-| enter-profile, key → first app presentation                  |       3 |        0 |   89.1 |   96.5 |   96.5 |   100.0% |
-| enter-profile, longest gap with no frame before the response |       3 |        0 |  834.1 | 1034.4 | 1034.4 |     0.0% |
-| open-menu, → first change                                    |       3 |        0 |  207.1 |  360.3 |  360.3 |     0.0% |
-| open-menu, → response                                        |       3 |        0 |  551.0 |  677.3 |  677.3 |     0.0% |
-| open-menu, → settled                                         |       3 |        0 |  551.0 |  677.3 |  677.3 |     0.0% |
-| open-menu, key → first app presentation                      |       3 |        0 |   93.4 |  200.6 |  200.6 |    66.7% |
-| open-menu, longest gap with no frame before the response     |       3 |        0 |  233.6 |  317.0 |  317.0 |     0.0% |
-| menu-step, → first change                                    |       3 |        0 |   76.0 |   79.4 |   79.4 |   100.0% |
-| menu-step, → response                                        |       3 |        0 |  123.6 |  126.1 |  126.1 |     0.0% |
-| menu-step, → settled                                         |       3 |        0 |  123.6 |  126.1 |  126.1 |     0.0% |
-| menu-step, key → first app presentation                      |       3 |        0 |   76.0 |   79.4 |   79.4 |   100.0% |
-| menu-step, longest gap with no frame before the response     |       3 |        0 |   76.0 |   79.4 |   79.4 |   100.0% |
-| switcher, → first change                                     |       9 |        0 |  385.1 |  753.1 |  753.1 |     0.0% |
-| switcher, → response                                         |       9 |        0 | 1790.5 | 1868.2 | 1868.2 |     0.0% |
-| switcher, → settled                                          |       9 |        0 | 1790.5 | 1868.2 | 1868.2 |     0.0% |
-| switcher, key → first app presentation                       |       9 |        0 |  312.6 |  629.4 |  629.4 |     0.0% |
-| switcher, longest gap with no frame before the response      |       9 |        0 | 1490.0 | 1490.4 | 1490.4 |     0.0% |
-| switcher-move, → first change                                |      36 |        0 |   38.4 |   50.2 |   52.8 |   100.0% |
-| switcher-move, → response                                    |      36 |        0 |   41.6 |   70.6 |   77.5 |   100.0% |
-| switcher-move, → settled                                     |      36 |        0 |   41.6 |   70.6 |   77.5 |   100.0% |
-| switcher-move, key → first app presentation                  |      36 |        0 | 4137.8 | 8030.9 | 8037.5 |     0.0% |
-| switcher-move, longest gap with no frame before the response |      36 |        0 |   41.6 |   70.6 |   77.5 |   100.0% |
-| keep-profile, → first change                                 |       9 |        0 |   83.3 |   91.0 |   91.0 |   100.0% |
-| keep-profile, → response                                     |       9 |        0 |  350.5 |  383.9 |  383.9 |     0.0% |
-| keep-profile, → settled                                      |       9 |        0 |  350.5 |  383.9 |  383.9 |     0.0% |
-| keep-profile, key → first app presentation                   |       9 |        0 |  195.3 |  245.8 |  245.8 |     0.0% |
-| keep-profile, longest gap with no frame before the response  |       9 |        0 |  195.3 |  245.8 |  245.8 |     0.0% |
-| open-you, → first change                                     |       3 |        0 |  315.4 |  330.4 |  330.4 |     0.0% |
-| open-you, → response                                         |       3 |        0 | 2484.2 | 2533.1 | 2533.1 |     0.0% |
-| open-you, → settled                                          |       3 |        0 | 2484.2 | 2533.1 | 2533.1 |     0.0% |
-| open-you, key → first app presentation                       |       3 |        0 |  315.4 |  330.4 |  330.4 |     0.0% |
-| open-you, longest gap with no frame before the response      |       3 |        0 | 1134.5 | 1184.5 | 1184.5 |     0.0% |
-| open-settings, → first change                                |       3 |        0 |  149.9 |  180.1 |  180.1 |     0.0% |
-| open-settings, → response                                    |       3 |        0 | 2127.8 | 2151.9 | 2151.9 |     0.0% |
-| open-settings, → settled                                     |       3 |        0 | 2127.8 | 2151.9 | 2151.9 |     0.0% |
-| open-settings, key → first app presentation                  |       3 |        0 |   25.7 |   33.2 |   33.2 |   100.0% |
-| open-settings, longest gap with no frame before the response |       3 |        0 | 1101.1 | 1101.1 | 1101.1 |     0.0% |
-| open-account, → first change                                 |       3 |        0 |   76.9 |   78.4 |   78.4 |   100.0% |
-| open-account, → response                                     |       3 |        0 | 2345.8 | 2363.1 | 2363.1 |     0.0% |
-| open-account, → settled                                      |       3 |        0 | 2345.8 | 2363.1 | 2363.1 |     0.0% |
-| open-account, key → first app presentation                   |       3 |        0 |   76.9 |   78.4 |   78.4 |   100.0% |
-| open-account, longest gap with no frame before the response  |       3 |        0 | 1017.7 | 1034.4 | 1034.4 |     0.0% |
-| back, → first change                                         |       3 |        0 |  349.9 |  367.4 |  367.4 |     0.0% |
-| back, → response                                             |       3 |        0 | 2286.0 | 2340.1 | 2340.1 |     0.0% |
-| back, → settled                                              |       3 |        0 | 2286.0 | 2340.1 | 2340.1 |     0.0% |
-| back, key → first app presentation                           |       3 |        0 |  349.9 |  367.4 |  367.4 |     0.0% |
-| back, longest gap with no frame before the response          |       3 |        0 | 1284.7 | 1301.4 | 1301.4 |     0.0% |
+Com as animações do sistema desligadas, uma execução:
 
-Frame cost proxy (UI thread start → RenderThread done, gfxinfo): 1027 frames, mean 46.9 ms (budget 6.06), slowest 11 mean 770.4 ms (budget 16.67).
-Failures: none.
-Largest overlay offset from the median, per run (ms): 0.5, 0.5, 0.6.
+| Comando                  | Amostras | Falhas | Até 100 ms | Ambíguas | Primeira mudança, p50 / p95 | Resposta, p50 / p95 / pior | Maior tempo sem quadro, p50 / pior | Meta     |
+| ------------------------ | -------: | -----: | ---------- | -------: | --------------------------- | -------------------------- | ---------------------------------- | -------- |
+| abrir o menu             |        6 |      0 | 0 (0%)     |        0 | 66 / 152                    | 133 / 219 / 219            | 66 / 152                           | aberta   |
+| andar no menu            |       15 |      0 | 4 (27%)    |        9 | 56 / 88                     | 105 / 122 / 122            | 58 / 88                            | parcial  |
+| abrir uma página         |        5 |      0 | 0 (0%)     |        0 | 398 / 557                   | 2.124 / 2.343 / 2.343      | 1.168 / 1.401                      | aberta   |
+| três setas, com volta    |        3 |      0 | 3 (100%)   |        0 | 46 / 47                     | 72 / 80 / 80               | 117 / 117                          | cumprida |
+| mudar de destino no meio |        1 |      0 | 0 (0%)     |        0 | 235 / 235                   | 1.103 / 1.103 / 1.103      | 867 / 867                          | aberta   |
+| voltar                   |        1 |      0 | 0 (0%)     |        0 | 934 / 934                   | 2.436 / 2.436 / 2.436      | 1.218 / 1.218                      | aberta   |
 
-## #4450 · Sessões
+Custo de quadro (proxy): 229 quadros, média de 35,7 ms contra 6,06; os 3 mais lentos, média de 471,5 ms contra 16,67.
 
-| Measure (ms)                                                | Samples | Failures |   p50 |   p95 |   Max | ≤ 100 ms |
-| ----------------------------------------------------------- | ------: | -------: | ----: | ----: | ----: | -------: |
-| First measured command of each run, → response              |       3 |        0 |  85.2 |  85.4 |  85.4 |   100.0% |
-| session-move, → first change                                |      24 |        0 |  73.9 |  85.6 |  87.1 |   100.0% |
-| session-move, → response                                    |      24 |        0 |  77.9 | 906.1 | 909.0 |    87.5% |
-| session-move, → settled                                     |      24 |        0 |  77.9 | 906.1 | 909.0 |    87.5% |
-| session-move, key → first app presentation                  |      24 |        0 |  73.9 |  85.6 |  87.1 |   100.0% |
-| session-move, longest gap with no frame before the response |      24 |        0 |  77.9 | 367.0 | 367.0 |    87.5% |
-| open-session, → first change                                |       9 |        0 | 102.4 | 118.3 | 118.3 |    44.4% |
-| open-session, → response                                    |       9 |        0 | 308.8 | 347.0 | 347.0 |     0.0% |
-| open-session, → settled                                     |       9 |        0 | 308.8 | 347.0 | 347.0 |     0.0% |
-| open-session, key → first app presentation                  |       9 |        0 | 102.4 | 118.3 | 118.3 |    44.4% |
-| open-session, longest gap with no frame before the response |       9 |        0 | 216.8 | 233.6 | 233.6 |     0.0% |
-| back, → first change                                        |       9 |        0 | 307.2 | 373.8 | 373.8 |     0.0% |
-| back, → response                                            |       9 |        0 | 307.2 | 373.8 | 373.8 |     0.0% |
-| back, → settled                                             |       9 |        0 | 307.2 | 373.8 | 373.8 |     0.0% |
-| back, key → first app presentation                          |       9 |        0 | 307.2 | 373.8 | 373.8 |     0.0% |
-| back, longest gap with no frame before the response         |       9 |        0 | 307.2 | 373.8 | 373.8 |     0.0% |
+- **Mudar de destino.** Explorar e logo Para ver: Para ver ganhou nas 12 tentativas válidas, e Voltar devolveu Explorar. A falha da tabela é um caso inválido, porque o app ainda estava com a tela preta quando as teclas chegaram.
+- **Defeito visto: o menu e a página discordam.** Numa ida e volta rápida entre Explorar e Início, Explorar ficou aceso no menu com o Início na tela, em dois casos, e o Voltar seguinte não fez nada. Num terceiro, o último OK caiu no primeiro cartão do Início e começou a tocar. Esses casos vêm de duas execuções com o espelho ligado, descartadas da medida.
+- **Movimento reduzido.** O passo no menu quase não muda: 105 ms contra 107.
 
-Frame cost proxy (UI thread start → RenderThread done, gfxinfo): 539 frames, mean 22.6 ms (budget 6.06), slowest 6 mean 131.2 ms (budget 16.67).
-Failures: none.
-Largest overlay offset from the median, per run (ms): 0.5, 0.6, 0.6.
+## Busca ([#4432](https://github.com/YgorPerez/filmes/issues/4432))
+
+**Uma letra digitada aparece em 289 ms, e os resultados dela assentam em 635 ms na mediana (1.297 no p95).** Andar no teclado fica perto da meta: 90% em até 100 ms. O que falta está em [#4876](https://github.com/YgorPerez/filmes/issues/4876).
+
+A rota digita, apaga e limpa uma busca, passa por uma busca sem resultado, abre um título e volta.
+
+| Comando           | Amostras | Falhas | Até 100 ms | Ambíguas | Primeira mudança, p50 / p95 | Resposta, p50 / p95 / pior | Maior tempo sem quadro, p50 / pior | Meta     |
+| ----------------- | -------: | -----: | ---------- | -------: | --------------------------- | -------------------------- | ---------------------------------- | -------- |
+| andar no teclado  |      115 |      0 | 104 (90%)  |        6 | 55 / 72                     | 83 / 117 / 192             | 55 / 175                           | parcial  |
+| digitar uma letra |       24 |      0 | 0 (0%)     |        0 | 289 / 413                   | 289 / 413 / 427            | 217 / 350                          | aberta   |
+| apagar            |       18 |      0 | 0 (0%)     |        0 | 443 / —                     | 385 / 824 / 824            | 300 / 751                          | aberta   |
+| limpar            |        8 |      0 | 0 (0%)     |        0 | 848 / 917                   | 848 / 917 / 917            | 801 / 834                          | aberta   |
+| ir aos resultados |       12 |      0 | 12 (100%)  |        0 | 70 / 86                     | 70 / 86 / 86               | 70 / 86                            | cumprida |
+| abrir um título   |       12 |      0 | 0 (0%)     |        0 | 99 / 119                    | 2.132 / 2.831 / 2.831      | 751 / 901                          | aberta   |
+| voltar            |       12 |      0 | 0 (0%)     |        0 | 1.850 / 2.172               | 3.002 / 3.217 / 3.217      | 1.301 / 1.869                      | aberta   |
+
+Custo de quadro (proxy): 1.586 quadros, média de 40,4 ms contra 6,06; os 16 mais lentos, média de 587,3 ms contra 16,67.
+
+Letras digitadas a cada 150 ms:
+
+| Comando                                | Amostras | Falhas | Até 100 ms | Ambíguas | Primeira mudança, p50 / p95 | Resposta, p50 / p95 / pior | Maior tempo sem quadro, p50 / pior | Meta   |
+| -------------------------------------- | -------: | -----: | ---------- | -------: | --------------------------- | -------------------------- | ---------------------------------- | ------ |
+| letras a cada 150 ms, depois da última |       12 |      0 | 0 (0%)     |        0 | 297 / 723                   | 275 / 609 / 609            | 167 / 400                          | aberta |
+
+Custo de quadro (proxy): 132 quadros, média de 29,9 ms contra 6,06; os 2 mais lentos, média de 137,2 ms contra 16,67.
+
+- **Resultado atrasado não ganha.** Depois de cada rajada, a lista final era a da busca inteira.
+- **O título aberto era o da linha em foco**, e Voltar devolveu o foco a ela.
+- **A espera de rede não foi separada.** A tela só mostra quando os resultados chegam.
+- Em 3 das vezes que ela apagou, a primeira mudança não foi achada, porque a tecla só mudou o campo e a lista já era a do fim.
+
+## Páginas de título e abas ([#4435](https://github.com/YgorPerez/filmes/issues/4435))
+
+**Ir de uma aba a outra leva 565 ms, e abrir a aba, 1,3 s (1.523 ms até a seção inteira ficar parada).** Abrir um filme leva 2,2 s, e voltar dele chega a 4,6 s. O que falta está em [#4877](https://github.com/YgorPerez/filmes/issues/4877).
+
+A rota abre dois filmes e uma série, anda pelos botões, passa por Sobre, Elenco e Parecidos e volta à lista.
+
+| Comando                        | Amostras | Falhas | Até 100 ms | Ambíguas | Primeira mudança, p50 / p95 | Resposta, p50 / p95 / pior | Maior tempo sem quadro, p50 / pior | Meta    |
+| ------------------------------ | -------: | -----: | ---------- | -------: | --------------------------- | -------------------------- | ---------------------------------- | ------- |
+| abrir um filme                 |       12 |      0 | 0 (0%)     |        0 | 325 / 464                   | 2.244 / 3.229 / 3.229      | 767 / 1.168                        | aberta  |
+| voltar                         |       24 |      0 | 0 (0%)     |        0 | 955 / 2.270                 | 2.503 / 3.516 / 4.647      | 955 / 1.768                        | aberta  |
+| andar nos botões               |       32 |      0 | 12 (38%)   |        0 | 97 / 1.496                  | 293 / 1.763 / 2.294        | 117 / 1.101                        | parcial |
+| ir a outra aba                 |       16 |      0 | 0 (0%)     |        0 | 565 / 904                   | 565 / 904 / 904            | 153 / 400                          | aberta  |
+| abrir a aba                    |       16 |      0 | 0 (0%)     |        0 | 482 / 1.922                 | 1.275 / 2.079 / 2.079      | 284 / 634                          | aberta  |
+| três setas nas abas, com volta |        4 |      0 | 0 (0%)     |        0 | 317 / 413                   | 295 / 506 / 506            | 83 / 133                           | aberta  |
+| abrir uma série                |       12 |      0 | 0 (0%)     |        0 | 320 / 407                   | 2.022 / 2.251 / 2.251      | 817 / 918                          | aberta  |
+
+Custo de quadro (proxy): 4.737 quadros, média de 83,1 ms contra 6,06; os 48 mais lentos, média de 564,1 ms contra 16,67.
+
+- **Filme é bem pior que série.** Na série, andar nos botões leva 67 ms na mediana, com 12 de 16 na meta e p95 de 873. No filme são 630 ms e nenhum na meta. A página do filme começa um trailer sozinha.
+- **O app parou de responder uma vez** (ANR, "Input dispatching timed out") na página de um filme, numa execução de ensaio com o espelho ligado. O decodificador de vídeo usava 77% de um núcleo e o app, 54%; a thread principal estava no WebView. Sem o espelho não se repetiu.
+- **Com o espelho, cinco comandos nas abas só foram respondidos depois da tecla seguinte.** Sem ele, nenhum.
+- **A imagem não foi medida à parte** do resto da página.
+- As Notas dela não mudaram: a rota passa pelas estrelas sem apertar OK.
+
+## Listas e rolagem longa ([#4438](https://github.com/YgorPerez/filmes/issues/4438))
+
+**Andar na fileira leva 111 ms, logo acima da meta. Trocar de fileira dá sinal em uns 55 ms, mas a lista só para de rolar 0,9 s depois da tecla.** O que falta está em [#4878](https://github.com/YgorPerez/filmes/issues/4878).
+
+A lista é a de Explorar, com 5 fileiras por página e "Mais resultados" no fim.
+
+| Comando                               | Amostras | Falhas | Até 100 ms | Ambíguas | Primeira mudança, p50 / p95 | Resposta, p50 / p95 / pior | Maior tempo sem quadro, p50 / pior | Meta    |
+| ------------------------------------- | -------: | -----: | ---------- | -------: | --------------------------- | -------------------------- | ---------------------------------- | ------- |
+| andar na fileira                      |       18 |      0 | 2 (11%)    |        8 | 77 / 95                     | 111 / 129 / 129            | 77 / 95                            | parcial |
+| descer uma fileira                    |       15 |      0 | 0 (0%)     |        0 | 58 / 113                    | 889 / 900 / 900            | 367 / 384                          | aberta  |
+| subir uma fileira                     |       15 |      0 | 3 (20%)    |        0 | 54 / 63                     | 885 / 956 / 956            | 367 / 384                          | parcial |
+| setas a cada 150 ms, depois da última |        6 |      0 | 0 (0%)     |        0 | 63 / 132                    | 630 / 655 / 655            | 367 / 384                          | aberta  |
+| abrir um título                       |        3 |      0 | 0 (0%)     |        0 | 339 / 360                   | 2.260 / 3.095 / 3.095      | 817 / 901                          | aberta  |
+| voltar à lista                        |        3 |      0 | 0 (0%)     |        0 | 1.812 / 2.064               | 2.479 / 2.731 / 2.731      | 1.235 / 1.451                      | aberta  |
+| segurar para baixo                    |        6 |      0 | 0 (0%)     |        0 | 72 / 88                     | 1.293 / 1.437 / 1.437      | 350 / 367                          | aberta  |
+| Mais resultados                       |        3 |      0 | 0 (0%)     |        0 | 88 / 89                     | 1.532 / 1.623 / 1.623      | 968 / 1.018                        | aberta  |
+| segurar para cima                     |        3 |      0 | 0 (0%)     |        0 | 46 / 69                     | 1.431 / 1.437 / 1.437      | 450 / 467                          | aberta  |
+
+Custo de quadro (proxy): 1.785 quadros, média de 34,2 ms contra 6,06; os 18 mais lentos, média de 356,1 ms contra 16,67.
+
+- **Setas rápidas não se perdem**, e abrir um título e voltar devolve o mesmo cartão.
+- **Segurar a seta chega ao fim da lista antes de ela soltar.** O tempo da soltura até parar não se aplica a uma lista deste tamanho.
+- **Segurar para cima passa do primeiro cartão** e para nos filtros.
+- **Memória (PSS), do começo ao fim de cada execução:** 250 e 242 MB, 263 e 265, 259 e 247. Não cresceu.
+- **Subir a partir de "Mais resultados"** cai em coluna diferente da que ela deixou.
+
+## Ajustes ([#4441](https://github.com/YgorPerez/filmes/issues/4441))
+
+**Uma escolha mostra algum sinal em 76 ms e fica marcada em 142 ms. Andar entre os ajustes quase cumpre a meta: 93% em até 100 ms.** O que falta está em [#4879](https://github.com/YgorPerez/filmes/issues/4879).
+
+A rota troca a qualidade máxima do aparelho entre 1080p e 720p, sai, volta, confere e desfaz.
+
+| Comando                    | Amostras | Falhas | Até 100 ms | Ambíguas | Primeira mudança, p50 / p95 | Resposta, p50 / p95 / pior | Maior tempo sem quadro, p50 / pior | Meta    |
+| -------------------------- | -------: | -----: | ---------- | -------: | --------------------------- | -------------------------- | ---------------------------------- | ------- |
+| andar nos ajustes          |       30 |      0 | 28 (93%)   |        0 | 44 / 53                     | 48 / 878 / 893             | 45 / 367                           | parcial |
+| abrir a página do aparelho |        4 |      0 | 0 (0%)     |        0 | 69 / 75                     | 1.968 / 1.988 / 1.988      | 1.318 / 1.318                      | aberta  |
+| escolher a qualidade       |       24 |      0 | 0 (0%)     |        0 | 76 / 87                     | 142 / 159 / 160            | 76 / 87                            | aberta  |
+| voltar                     |        2 |      0 | 0 (0%)     |        0 | 245 / 333                   | 1.964 / 2.035 / 2.035      | 1.318 / 1.318                      | aberta  |
+
+Custo de quadro (proxy): 359 quadros, média de 17,1 ms contra 6,06; os 4 mais lentos, média de 99,0 ms contra 16,67.
+
+- **O valor ficou.** 720p continuava marcado ao reabrir a página, nas duas execuções, e as duas terminaram de volta em 1080p.
+- **Os dois passos de 0,9 s** são os que fazem a página rolar.
+- **Salvar com atraso e falhar ao salvar não foram testados.** Este ajuste vale só para o aparelho. Falta um que passe pelo servidor, com um perfil de teste.
+
+## Perfil e conta ([#4447](https://github.com/YgorPerez/filmes/issues/4447))
+
+**Andar na troca de perfil cumpre a meta: 36 de 36, em 42 ms. Abrir essa troca leva 1,8 s, dos quais 1,5 s sem um quadro.** O que falta está em [#4880](https://github.com/YgorPerez/filmes/issues/4880).
+
+A rota anda no seletor, entra no perfil em uso, abre a troca de perfil três vezes sem trocar e vai de Você a Ajustes e à conta.
+
+| Comando                  | Amostras | Falhas | Até 100 ms | Ambíguas | Primeira mudança, p50 / p95 | Resposta, p50 / p95 / pior | Maior tempo sem quadro, p50 / pior | Meta     |
+| ------------------------ | -------: | -----: | ---------- | -------: | --------------------------- | -------------------------- | ---------------------------------- | -------- |
+| andar no seletor         |       18 |      0 | 15 (83%)   |        0 | 59 / 226                    | 59 / 276 / 276             | 59 / 226                           | parcial  |
+| setas rápidas no seletor |        3 |      0 | 3 (100%)   |        0 | 58 / 66                     | 42 / 66 / 66               | 150 / 150                          | cumprida |
+| entrar no perfil         |        3 |      0 | 0 (0%)     |        0 | 664 / 673                   | 3.009 / 3.016 / 3.016      | 834 / 1.034                        | aberta   |
+| abrir o menu             |        3 |      0 | 0 (0%)     |        0 | 207 / 360                   | 551 / 677 / 677            | 234 / 317                          | aberta   |
+| andar no menu            |        3 |      0 | 0 (0%)     |        1 | 76 / 79                     | 124 / 126 / 126            | 76 / 79                            | aberta   |
+| abrir a troca de perfil  |        9 |      0 | 0 (0%)     |        0 | 385 / 753                   | 1.790 / 1.868 / 1.868      | 1.490 / 1.490                      | aberta   |
+| andar na troca de perfil |       36 |      0 | 36 (100%)  |        0 | 38 / 50                     | 42 / 71 / 78               | 42 / 78                            | cumprida |
+| ficar no mesmo perfil    |        9 |      0 | 0 (0%)     |        0 | 83 / 91                     | 351 / 384 / 384            | 195 / 246                          | aberta   |
+| abrir Você               |        3 |      0 | 0 (0%)     |        0 | 315 / 330                   | 2.484 / 2.533 / 2.533      | 1.134 / 1.185                      | aberta   |
+| abrir Ajustes            |        3 |      0 | 0 (0%)     |        0 | 150 / 180                   | 2.128 / 2.152 / 2.152      | 1.101 / 1.101                      | aberta   |
+| abrir a conta            |        3 |      0 | 0 (0%)     |        0 | 77 / 78                     | 2.346 / 2.363 / 2.363      | 1.018 / 1.034                      | aberta   |
+| voltar                   |        3 |      0 | 0 (0%)     |        0 | 350 / 367                   | 2.286 / 2.340 / 2.340      | 1.285 / 1.301                      | aberta   |
+
+Custo de quadro (proxy): 1.027 quadros, média de 46,9 ms contra 6,06; os 11 mais lentos, média de 770,4 ms contra 16,67.
+
+- **O perfil ativo, o menu e a página sempre concordaram.**
+- **Trocar de perfil de verdade ficou de fora.** Falta um perfil de teste, e a TV só acrescenta uma Pessoa que já existe. Tirar alguém pela TV mantém o perfil e o histórico, e apagar de vez só pelo site, com o login do Dono.
+
+## Sessões e votação ([#4450](https://github.com/YgorPerez/filmes/issues/4450))
+
+**Andar em Sessões responde em 78 ms, com 88% na meta. Abrir a lista das que faltam contar leva 309 ms, e voltar, 307.** O que falta está em [#4881](https://github.com/YgorPerez/filmes/issues/4881).
+
+A rota anda na página e abre e fecha a lista três vezes. Não abre nenhuma Sessão.
+
+| Comando                             | Amostras | Falhas | Até 100 ms | Ambíguas | Primeira mudança, p50 / p95 | Resposta, p50 / p95 / pior | Maior tempo sem quadro, p50 / pior | Meta    |
+| ----------------------------------- | -------: | -----: | ---------- | -------: | --------------------------- | -------------------------- | ---------------------------------- | ------- |
+| andar em Sessões                    |       24 |      0 | 21 (88%)   |        0 | 74 / 86                     | 78 / 906 / 909             | 78 / 367                           | parcial |
+| abrir a lista das que faltam contar |        9 |      0 | 0 (0%)     |        0 | 102 / 118                   | 309 / 347 / 347            | 217 / 234                          | aberta  |
+| voltar                              |        9 |      0 | 0 (0%)     |        0 | 307 / 374                   | 307 / 374 / 374            | 307 / 374                          | aberta  |
+
+Custo de quadro (proxy): 539 quadros, média de 22,6 ms contra 6,06; os 6 mais lentos, média de 131,2 ms contra 16,67.
+
+- **Votar, avançar e o voto repetido não foram medidos.** Falta uma Sessão de teste. A TV não apaga uma Sessão, só o site.
+- **Defeito visto:** ao voltar da lista, o foco cai em "+ O que assistir?", e não na linha de onde ela saiu.
+- **Os passos de 0,9 s** são os que fazem a página rolar.
+
+## O que os fluxos têm em comum
+
+- **Abrir e voltar.** Em quase todos, a tela nova leva de 2 a 3 s, com 0,8 a 1,5 s sem quadro. Sessões é a exceção, com 0,3 s. Uma causa só pode estar por trás de vários tickets, e vale investigá-la antes de tratar cada tela.
+- **Rolar.** Onde o foco faz a página rolar, a tela para uns 0,9 s depois da tecla, em Listas, Ajustes e Sessões. Um número tão estável parece a duração da animação.
+- **JIT.** O [#4409](2026-12-27-tv-focus-trace.md) achou a compilação JIT disputando a CPU. O [#4703](https://github.com/YgorPerez/filmes/issues/4703) trata disso, e nada foi testado de novo aqui.
+
+Nenhum fluxo do Finder mudou: a matriz de paridade não se aplica.
