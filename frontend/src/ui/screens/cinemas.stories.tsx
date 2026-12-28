@@ -245,6 +245,59 @@ const normalSeat = (label: string) => ({
   status: 'available' as const,
   dBox: false,
 })
+const groupMap = {
+  checkedAt: '20/11/2026 às 11:35',
+  screenCenter: 8,
+  screenWidth: 13,
+  rows: Array.from('ABCDEFGH', (row) =>
+    Array.from({ length: 17 }, (_, column) => {
+      if (column === 3 || column === 13) return null
+      const seat = normalSeat(row + (column + 1))
+      return row === 'C' || column % 4
+        ? seat
+        : { ...seat, status: 'occupied' as const }
+    }),
+  ),
+}
+
+export const SevenTogether: Story = {
+  args: {
+    owner: 'cinema-group-story',
+    filmTitles: [film.title],
+    today,
+    schedules: [
+      { ...schedule, showtimes: [{ ...film, seatMap: groupMap, fee: 3.5 }] },
+    ],
+    refresh: async () => [{ ...groupMap, remainingMs: 30_000 }],
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await userEvent.click(await page.findByRole('button', { name: 'Filtros' }))
+    for (const [label, value] of [
+      ['Pessoas', '7'],
+      ['Fileira mínima', '3'],
+    ] as const) {
+      const field = page.getByLabelText(label)
+      await userEvent.clear(field)
+      await userEvent.type(field, value)
+    }
+    await userEvent.click(page.getByRole('button', { name: 'Ver horários' }))
+    await expect(
+      await page.findByText(/C6, C7, C8, C9, C10, C11, C12.*3ª fileira/),
+    ).toBeVisible()
+    await expect(
+      page.getByRole('img', {
+        name: /7 assentos juntos.*3ª fileira.*no centro/,
+      }),
+    ).toBeVisible()
+    await expect(page.getByText(/Estimativa.*R\$\s*303,80/)).toBeVisible()
+    await userEvent.click(page.getByRole('button', { name: /Comprar/ }))
+    await expect(
+      await page.findByRole('link', { name: /Abrir venda oficial/ }),
+    ).toHaveAttribute('href', 'https://example.org/1')
+  },
+}
+
 export const AdjacentSeats: Story = {
   args: {
     owner: 'cinema-adjacent-story',
@@ -254,6 +307,7 @@ export const AdjacentSeats: Story = {
         showtimes: [
           {
             ...film,
+            fee: 3.5,
             seatMap: {
               checkedAt: '20/11/2026 às 11:35',
               screenCenter: 2,
@@ -294,8 +348,10 @@ export const AdjacentSeats: Story = {
     await userEvent.click(page.getByText('Idioma, formato, sala e assento'))
     await userEvent.selectOptions(page.getByLabelText('D-BOX'), 'excluded')
     await expect(page.getByText(/K8, K6, K4.*sem D-BOX.*11:35/)).toBeVisible()
+    await expect(page.getByText(/Estimativa.*R\$\s*130,20/)).toBeVisible()
     await userEvent.selectOptions(page.getByLabelText('D-BOX'), 'required')
     await expect(page.getByText(/B2, B3, B4.*com D-BOX/)).toBeVisible()
+    await expect(page.queryByText(/Estimativa para/)).not.toBeInTheDocument()
   },
 }
 
@@ -355,6 +411,7 @@ export const ChangedSeats: Story = {
     const page = within(canvasElement)
     await userEvent.click(await page.findByRole('button', { name: /Comprar/ }))
     await expect(await page.findByText(/K6.*11:43/)).toBeVisible()
+    await expect(page.queryByText(/Estimativa para/)).not.toBeInTheDocument()
     await expect(
       page.queryByRole('link', { name: /Abrir venda oficial/ }),
     ).not.toBeInTheDocument()
