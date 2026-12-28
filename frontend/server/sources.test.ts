@@ -2049,6 +2049,75 @@ test('A file the device also plays itself goes by the route that played better o
   expect(await routes(itself, [hashOf(0)])).toEqual([['t.mp4', 'debrid']])
 })
 
+// At the exact quality she picked, what the debrid holds leads (#4807).
+/** The app, where torrents play better than what the debrid opens: a tie-break
+ * that came before what is held. */
+const torrentsPlayBetter = () => ({
+  ...app,
+  history: routeHistory('torrent'),
+})
+const atHeight = (height: number) => [
+  { name: `${height}p`, title: 'Film 🇩🇪 👤 900', file: 'shared.mkv' },
+  { name: `${height}p`, title: 'Film 🇩🇪 👤 1', file: 'held.mkv' },
+]
+
+test.each([360, 480, 576, 720, 1080, 2160])(
+  'At the exact %ip she picked or the title keeps, the file the debrid holds leads a torrent with more seeds (#4807)',
+  async (exactQuality) => {
+    const kept = { ...torrentsPlayBetter(), exactQuality }
+    for (const asked of [kept, { ...kept, anyAudio: true }])
+      expect(await ranking(atHeight(exactQuality), asked, [hashOf(1)])).toEqual(
+        ['held.mkv', 'shared.mkv'],
+      )
+  },
+)
+
+test.each<[string, Partial<Listed>, object]>([
+  ['in another language', { title: 'Film 🇬🇧 👤 1' }, {}],
+  ['whose language is unclear', { title: 'Film Multi 🇩🇪 👤 1' }, {}],
+  ['of another quality', { name: '480p' }, {}],
+  [
+    'the device does not play',
+    { title: 'Film 🇩🇪 x265 👤 1' },
+    { capabilities: { video: ['H.264'] } },
+  ],
+  [
+    'the device saw fail to keep up',
+    {},
+    { observed: observedAt({ 1: { throughput: 100_000 } }) },
+  ],
+])(
+  'At the exact quality she picked, a held file %s does not gain the lead (#4807)',
+  async (_, about, more) => {
+    const [shared, held] = atHeight(720)
+    const picked = { ...torrentsPlayBetter(), exactQuality: 720, ...more }
+    const order = await ranking([shared!, { ...held!, ...about }], picked, [
+      hashOf(1),
+    ])
+    expect(order).toEqual(['shared.mkv', 'held.mkv'])
+  },
+)
+
+test('Without an exact quality, a held file leads no more than it did (#4807)', async () => {
+  const automatic = torrentsPlayBetter()
+  const order = ['shared.mkv', 'held.mkv']
+  expect(await ranking(atHeight(720), automatic, [hashOf(1)])).toEqual(order)
+  const upTo4K = { ...automatic, cap: 2160, pickedQuality: true }
+  expect(await ranking(atHeight(2160), upTo4K, [hashOf(1)])).toEqual(order)
+})
+
+test('In a browser, the held file of the exact quality leads one the device already received, which leads without it (#4807)', async () => {
+  const observed = observedAt({ 0: { throughput: 9_000_000, peers: 9 } })
+  const browser = { ...german, capabilities: { repackage: ['mkv'] }, observed }
+  const received = ['shared.mkv', 'held.mkv']
+  expect(await ranking(atHeight(720), browser, [hashOf(1)])).toEqual(received)
+  expect(
+    await ranking(atHeight(720), { ...browser, exactQuality: 720 }, [
+      hashOf(1),
+    ]),
+  ).toEqual(received.toReversed())
+})
+
 /** Real-Debrid lists one file of `hash` and never finishes fetching it. */
 function stillFetching(hash: string) {
   const addon = stremioAddon('torrentio', 'https://torrentio.example/', {})

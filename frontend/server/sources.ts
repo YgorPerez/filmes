@@ -823,6 +823,21 @@ const heldInFullHd = (s: Stream, route: PlaybackRoute, ranking: Ranking) =>
   (s.resolution ?? 0) >= 1080 &&
   held(s, ranking)
 
+/** Whether its listing leaves open whether it has the language asked for, and
+ * nobody read it yet. */
+const languageOpen = (s: Stream, ranking: Ranking) =>
+  s.ambiguousAudio === true && !s.heard && askedLanguages(ranking) !== undefined
+
+/** The files of the exact height she picked (#4807): one the debrid holds, in
+ * the wanted language, leads the rest at any height, unless its language is
+ * unclear. */
+const heldAtExact = (s: Stream, route: PlaybackRoute, ranking: Ranking) =>
+  route === 'debrid' &&
+  held(s, ranking) &&
+  wanted(s, ranking.requestedAudio ?? ranking.language, ranking) &&
+  !isUnstated(s) &&
+  !languageOpen(s, ranking)
+
 /** Known to play by itself, it goes ahead of better pictures (#3315), unless
  * she picked a quality it does not have (#3240). */
 const leadsAlone = (
@@ -887,12 +902,7 @@ export function goodEnough(s: Ranked, ranking: Ranking, limit = Infinity) {
     (exactQuality === undefined || s.resolution === exactQuality) &&
     (s.resolution ?? 0) >= Math.min(leastHeight(ranking), limit) &&
     wanted(s, requestedAudio ?? language, ranking) &&
-    !(
-      !isDirect(s) &&
-      s.ambiguousAudio === true &&
-      !s.heard &&
-      askedLanguages(ranking) !== undefined
-    ) &&
+    (isDirect(s) || !languageOpen(s, ranking)) &&
     playsWithout(s, ranking)
   )
 }
@@ -1062,6 +1072,9 @@ const before = (a: readonly number[], b: readonly number[]) => {
   return 0
 }
 
+/** `atExact`: every file has the exact height she picked. */
+type GroupRanking = Ranking & { atExact?: boolean }
+
 type Ranked = Stream & {
   route?: 'torrent'
   /** Known to play by itself for whoever asks (`known-sufficient.ts`). */
@@ -1073,7 +1086,8 @@ type Ranked = Stream & {
  * the requested language, else the profile's > no camera recording
  * (#3598) > known to play by itself in it, on the website alone (#3315), below a quality she picked only between equal
  * pictures (#3240) > sustainable by what the device
- * saw > held by Real-Debrid from 1080p up (#3240, #3735); for a browser, also
+ * saw > at the exact height she picked, held by the debrid (#4807) > held by
+ * Real-Debrid from 1080p up (#3240, #3735); for a browser, also
  * already received (#2638) > highest quality (#3735) > a language it is known
  * to have, over one the server still has to read (#3778) > nothing to convert > the throughput and peers the device
  * saw > how often and how soon the provider's files played on comparable
@@ -1090,7 +1104,7 @@ type Ranked = Stream & {
  * height (#3778). */
 function rankFiles(
   streams: readonly Stream[],
-  asked: Ranking,
+  asked: GroupRanking,
   onlyOne: boolean,
   inLanguage: number,
 ): Ranked[] {
@@ -1118,6 +1132,7 @@ function rankFiles(
       last(s.camera === true),
       last(!(alone && leadsAlone(s, ranking))),
       last(!sustainable(s, seen)),
+      last(!(asked.atExact && heldAtExact(s, route, ranking))),
       last(
         !leads ||
           !(heldInFullHd(s, route, ranking) || readyInBrowser(ranking, seen)),
@@ -1247,6 +1262,7 @@ function rankExact(streams: readonly Stream[], picked: Ranking): Ranked[] {
           ...asked,
           // All that is asked of a group is its own height.
           cap: down === Infinity ? asked.cap : exact - down!,
+          atExact: down === 0,
         },
         streams.length === 1,
       ),
@@ -1274,7 +1290,7 @@ export function rank(streams: readonly Stream[], asked: Ranking) {
  * quality, and before the device's own peers (`direct-rank.ts`, #3602). */
 function rankEvery(
   streams: readonly Stream[],
-  asked: Ranking,
+  asked: GroupRanking,
   onlyOne: boolean,
 ): Ranked[] {
   const links = streams.filter(isDirect)

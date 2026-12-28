@@ -862,3 +862,49 @@ test('recursive all-addon discovery reuses the parent deadline instead of doubli
   slow2.answer(stream('b'))
   await aborted.catch(() => undefined)
 })
+
+/** A debrid that tells its cache, fetches the rest and holds the torrents of
+ * `letters`: it opens each at an address that names the key. */
+function key(account: string, ...letters: string[]): DebridClient {
+  const file = { position: 0, link: `https://cdn.example/${account}.mp4` }
+  return {
+    service: 'torbox',
+    account,
+    kinds: ['torrent'],
+    checksCache: true,
+    held: async () => new Map(letters.map((l) => [l.repeat(40), l])),
+    contents: async () => undefined,
+    find: async () => undefined,
+    add: async () => ({ id: 'added' }),
+    fetch: async () => 'added',
+    state: async () => ({ isNew: false, file: () => file }),
+    ready: async () => file,
+    open: async () => ({ url: file.link, position: 0 }),
+    remove: async () => {},
+  }
+}
+
+test('at the exact quality she picked, a file any key of the Casa holds opens through it, ahead of a link and a torrent with more seeds (#4807)', async () => {
+  const { addon, answer } = held('only')
+  const at720 = { resolution: 720 }
+  answer(
+    stream('a', { ...at720, seeds: 900 }),
+    stream('c', { ...at720, direct: { url: 'https://links.example/c.mp4' } }),
+    stream('b', { ...at720, seeds: 1 }),
+  )
+  const found = await resolveAddon(
+    film,
+    [key('first'), key('second', 'b')],
+    {
+      ...exact,
+      independent: () => true,
+      // Torrents played better on such devices.
+      history: (route) => () => (route === 'torrent' ? [-1, 0] : [0, 0]),
+    },
+    allow,
+    [addon],
+  )
+  if (found instanceof Response) throw new Error('refused')
+  expect(found).toMatchObject({ url: 'https://cdn.example/second.mp4' })
+  expect(numbers(found)).toEqual({ b: 1, c: 2, a: 3 })
+})
