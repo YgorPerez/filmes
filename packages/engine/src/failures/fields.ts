@@ -244,6 +244,12 @@ const CODES: Readonly<Record<string, readonly RegExp[]>> = {
     /^video_(?:refused_\d{1,3}|no_web_view|web_view_gone|no_answer|failed)$/,
     new RegExp(`^(?:${SLOW}|${LOW_FPS})$`),
   ],
+  action: [
+    ERRORS,
+    // Cinemas: the seat maps, the address search and the browser's own number
+    // for a place it did not find.
+    /^(?:cinema_seats_(?:network|failed)|photon_(?:\d{3}|timeout|network|response)|geolocation_\d)$/,
+  ],
   download: [PLAYBACK, DOWNLOAD],
   crash: [ERRORS, CRASHES],
 }
