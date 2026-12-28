@@ -759,6 +759,19 @@ async function readied(
   return opened
 }
 
+/** What was held back, once it is the turn of `selected`. One that the debrid still
+ * downloads is waited for now. */
+async function heldAlready(selected: Candidate, opening: Opening) {
+  const { spare } = opening
+  if (spare?.file !== selected) return undefined
+  try {
+    return await spare.opens
+  } catch (error) {
+    if (!isPreparing(error)) throw error
+    opening.spare = undefined
+  }
+}
+
 /** Opens the file through the first of `ways` that does. Throws
  * `ReconsiderFile` when it turns out to lack her language, or to be unstated and
  * not read in time. */
@@ -768,17 +781,11 @@ async function openThrough(
   opening: Opening,
   open: (way: Way, signal: AbortSignal) => ReturnType<typeof openReady>,
 ): Promise<OpenedThrough> {
-  const { signal, languages, spare } = opening
+  const { signal, languages } = opening
   const before = languages.opened(selected)
   if (before) return before
-  if (spare?.file === selected)
-    try {
-      return await spare.opens
-    } catch (error) {
-      if (!isPreparing(error)) throw error
-      // Its turn came, and the debrid downloads it: now it is waited for.
-      opening.spare = undefined
-    }
+  const already = await heldAlready(selected, opening)
+  if (already) return already
   const passed = languages.passes(selected)
   if (passed) throw languages.leave(selected, passed)
   const limit = languages.limitOf(selected)
