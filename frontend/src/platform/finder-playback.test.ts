@@ -1152,6 +1152,10 @@ test('a slow direct TV file yields only to an equally ranked downloaded MP4 (#49
       context: { device: 'tv', network: 'unknown' },
       capabilities: {
         video: ['H.264'],
+        cast: true,
+        audio: [],
+        nativeContainers: ['mp4'],
+        extension: false,
         convertLinks: true,
         skipUnplayable: true,
       },
@@ -1186,6 +1190,24 @@ test('a slow direct TV file yields only to an equally ranked downloaded MP4 (#49
       { manual: true, from: 1, expectedFile: first, failedFiles: [] },
     ),
   ).toEqual([second, first, ...rest])
+  // Matching but uncertain audio makes both releases Cast fallbacks.
+  const uncertain = filename.replace('AAC.', '')
+  stubRealDebrid(
+    key,
+    uncertain,
+    [
+      {
+        infoHash: hashes[1],
+        fileIdx: 1,
+        name: 'Torrentio 1080p',
+        behaviorHints: { filename: uncertain },
+      },
+    ],
+    hashes,
+  )
+  const fallback = await list()
+  expect(fallback).toHaveLength(2)
+  expect(await list({ [fallback[0]!]: { slowDirect: true } })).toEqual(fallback)
 })
 
 test('a browser says what it converts and what it saw, and the resolver ranks by sustainable quality (#2575)', async () => {

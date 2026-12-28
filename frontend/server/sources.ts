@@ -1114,14 +1114,21 @@ type Ranked = Stream & {
   selfSufficient?: true
 }
 
+function directMp4(s: Ranked, ranking: Ranking) {
+  return (
+    containerOf(s) === 'mp4' &&
+    delivery(s, ranking, 'debrid') === 'direct' &&
+    (!ranking.capabilities?.cast || castDelivery(false, s) === 'plays')
+  )
+}
+
 /** A slow open says nothing about bandwidth. Only swap adjacent final ties
  * held by the same key, with matching playback characteristics (#4929). */
 function directTwin(s: Ranked, ranking: Ranking) {
   if (
     !held(s, ranking) ||
     !s.resolution ||
-    containerOf(s) !== 'mp4' ||
-    delivery(s, ranking, 'debrid') !== 'direct' ||
+    !directMp4(s, ranking) ||
     isUnstated(s) ||
     s.ambiguousAudio ||
     refusedByAll(s, ranking)
@@ -1142,38 +1149,40 @@ function directTwin(s: Ranked, ranking: Ranking) {
   ])
 }
 
-function breakDirectTie<
-  T extends { stream: Ranked; route: PlaybackRoute; key: number[] },
->(keyed: T[], asked: Ranking) {
-  const { observed } = asked
+type FileRank = { stream: Ranked; route: PlaybackRoute; key: number[] }
+
+function sameDirectRank(a: FileRank, b: FileRank, asked: Ranking) {
   if (
-    !asked.browser ||
-    asked.device !== 'tv' ||
-    !observed ||
-    asked.pickedQuality
-  )
-    return
-  const slow = (s: Stream) => observed.get(playbackFile(s))?.slowDirect
-  const i = keyed.findIndex(({ stream }) => slow(stream))
-  const a = keyed[i]
-  const b = keyed[i + 1]
-  if (
-    !a ||
-    !b ||
     a.route !== 'debrid' ||
     b.route !== 'debrid' ||
-    before(a.key, b.key) ||
-    slow(b.stream)
+    a.stream.resolution !== b.stream.resolution ||
+    before(a.key, b.key)
   )
-    return
+    return false
   const ranking = throughKey(a.stream, asked)
   const twin = directTwin(a.stream, ranking)
   const other = throughKey(b.stream, asked)
-  if (
+  return (
     twin &&
     ranking.cached === other.cached &&
     twin === directTwin(b.stream, other)
-  ) {
+  )
+}
+
+function slowOnTv(asked: Ranking) {
+  if (asked.browser && asked.device === 'tv' && !asked.pickedQuality)
+    return asked.observed
+}
+
+function breakDirectTie<T extends FileRank>(keyed: T[], asked: Ranking) {
+  const observed = slowOnTv(asked)
+  if (!observed) return
+  const slow = ({ stream }: FileRank) =>
+    observed.get(playbackFile(stream))?.slowDirect
+  const i = keyed.findIndex(slow)
+  const a = keyed[i]
+  const b = keyed[i + 1]
+  if (a && b && !slow(b) && sameDirectRank(a, b, asked)) {
     keyed[i] = b
     keyed[i + 1] = a
   }

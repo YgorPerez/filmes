@@ -401,7 +401,6 @@ export class Viewing {
   private _observed() {
     const last = this._given.slow.last
     if (
-      this._casting ||
       !last ||
       this._resumeAt <= 0 ||
       this._accepted ||
@@ -412,29 +411,25 @@ export class Viewing {
     if (age >= 0 && age < 15 * 60_000)
       return { [last.file]: { slowDirect: true } }
   }
+  private _remember({ film, detail }: Found, after: number) {
+    const file = detail.fileId
+    if (film || !file || !/^[a-f0-9]{64}$/.test(file)) return
+    const { slow } = this._given
+    if (after >= 8000)
+      slow.last = { scope: this._scope(), file, at: Date.now() }
+    else if (slow.last?.file === file && slow.last.scope === this._scope())
+      delete slow.last
+  }
   /** How the file opened, for the server's anonymous counts. */
   private _tell(
-    { provider, film, detail }: Found,
+    file: Found,
     asked: number,
     reason?: string,
     automatic = false,
   ) {
+    const { provider } = file
     const after = Date.now() - asked
-    const file = detail.fileId
-    if (
-      automatic &&
-      !this._casting &&
-      !film &&
-      reason === undefined &&
-      file &&
-      /^[a-f0-9]{64}$/.test(file)
-    ) {
-      const { slow } = this._given
-      if (after >= 8000)
-        slow.last = { scope: this._scope(), file, at: Date.now() }
-      else if (slow.last?.file === file && slow.last.scope === this._scope())
-        delete slow.last
-    }
+    if (automatic && reason === undefined) this._remember(file, after)
     void this._given.ask('desfecho', {
       provider,
       route: 'debrid',

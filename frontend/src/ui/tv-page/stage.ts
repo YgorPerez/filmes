@@ -31,6 +31,7 @@ export type Shown = {
 type Panel = { name: string; row: number; buttons: Button[] }
 
 type Given = {
+  slow?: SlowOpen
   receiver: Receiver
   say: (frames: TvFrame[]) => void
   site: Pick<TvSite, 'casa' | 'unlock' | 'lock' | 'asking'>
@@ -78,7 +79,7 @@ const isArrow = (key: TvKey) => ['left', 'right', 'up', 'down'].includes(key)
 export class Stage implements Taker {
   private readonly _given: Given
   private _casa: Casa | undefined
-  private readonly _slow: SlowOpen = {}
+  private readonly _slow: SlowOpen
   private _session: Viewing | undefined
   private _profile: Profile | undefined
   private _failure: string | undefined
@@ -96,6 +97,7 @@ export class Stage implements Taker {
 
   constructor(given: Given) {
     this._given = given
+    this._slow = given.slow ?? {}
     this._pulse = setInterval(() => this.report(), REPORT_MS)
     this._clock = setInterval(() => {
       if (this._session) given.changed()

@@ -6,7 +6,7 @@ import { titleSources } from './converted-sources'
 import type { Player } from './player'
 import { asker, askingBy, type Casa } from './site'
 import { Stage } from './stage'
-import type { Named } from './viewing'
+import type { Named, SlowOpen } from './viewing'
 import type { Messages } from './words'
 import { wait } from './wait'
 
@@ -100,6 +100,7 @@ export function castTv({
 }: Given) {
   const grant = asker(CAST_RECEIVER, request)
   const ask = askingBy(grant)
+  const slow: SlowOpen = {}
   const noAnswer = () => Promise.resolve(null)
   let on: { stage: Stage; tv: Receiver } | undefined
   /** What it plays, or played last. */
@@ -206,6 +207,7 @@ export function castTv({
   }
   function staged(casa: Casa, tv: Receiver, named?: Named) {
     return new Stage({
+      slow,
       receiver: tv,
       say,
       site: {
