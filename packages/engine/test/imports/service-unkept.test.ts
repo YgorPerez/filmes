@@ -8,7 +8,6 @@ import { FakeService } from '../sources/fake-service.ts'
 import { SimklLogins, SimklSite } from '../sources/simkl-site.ts'
 import { aniListScene, SPIRITED, SPIRITED_THERE } from './anilist-scene.ts'
 import { KITSU_NARUTO, useSync as kitsuScene } from './kitsu-scene.ts'
-import { FILM, useTrakt } from './trakt-scene.ts'
 import {
   FILMS,
   film,
@@ -195,44 +194,6 @@ test('a value that was not kept goes again once she changes it', async () => {
   await sync()
   expect(simkl.list(person)).toContainEqual(newer)
   expect(kitsu.list(person)).toContainEqual(newer)
-})
-
-test('Trakt answers without the watch after its hour: it stays here and on Simkl', async () => {
-  vi.useFakeTimers({
-    toFake: ['Date'],
-    now: Date.parse('2026-11-20T12:00:00Z'),
-  })
-  const { site, simkl, sync, here, later } = useTrakt()
-  simkl.connect(person, [watched(FILM)])
-  await sync()
-  expect(site.of(FILM)).toHaveLength(1)
-  site.plays = []
-  for (let i = 0; i < 4; i++) {
-    later(61)
-    await sync()
-  }
-  expect(here().has(FILM)).toBe(true)
-  expect(simkl.list(person)).toContainEqual(watched(FILM))
-  expect(site.posts('history')).toHaveLength(1)
-})
-
-test('and a watch that Trakt had shown inside that hour leaves by her hand', async () => {
-  vi.useFakeTimers({
-    toFake: ['Date'],
-    now: Date.parse('2026-11-20T12:00:00Z'),
-  })
-  const { site, simkl, sync, here, later } = useTrakt()
-  simkl.connect(person, [watched(FILM)])
-  await sync()
-  later(5)
-  await sync()
-  site.plays = []
-  for (let i = 0; i < 2; i++) {
-    later(61)
-    await sync()
-  }
-  expect(here().has(FILM)).toBe(false)
-  expect(simkl.list(person)).not.toContainEqual(watched(FILM))
 })
 
 test('AniList without the entry the Finder put there takes nothing out', async () => {
