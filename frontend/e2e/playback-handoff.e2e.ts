@@ -1270,10 +1270,12 @@ test('when the Casa’s debrid refuses, the web asks for independent sources and
   })
   await reactHydrated(start)
   await start.click()
-  // The outcome, with no word on debrid or torrent (#2567).
+  // The outcome and what plays it here (#4919), with no word on debrid or
+  // torrent (#2567).
   const outcome = page.getByText(/Este título não abre direto neste navegador/)
   await expect(outcome).toBeVisible()
-  await expect(outcome).not.toContainText(/debrid|torrent|Motor/i)
+  await expect(outcome).toContainText('Com o Motor do filmes')
+  await expect(outcome).not.toContainText(/debrid|torrent/i)
   expect(asked[0]?.independent).toBe(true)
 })
 

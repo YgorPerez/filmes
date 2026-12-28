@@ -5,6 +5,7 @@ import type { Locator, Page } from '@playwright/test'
 import { GOOGLE_PORT } from './servers'
 import { expect, loginAsBruno, reactHydrated, snap, test } from './support'
 import {
+  declineMotorOffer,
   expectApart,
   holdResolver,
   keepPositionsInPage,
@@ -239,6 +240,8 @@ test('an episode plays in its picture and moves nothing around it', async ({
   await expect
     .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
     .toBeGreaterThan(0)
+  // The first title of all has the offer of the Motor under it.
+  await declineMotorOffer(page)
   expect(await around()).toEqual(before)
   await snap(page, info, 'episode-card-playing')
   const whole = () => page.evaluate(() => Boolean(document.fullscreenElement))

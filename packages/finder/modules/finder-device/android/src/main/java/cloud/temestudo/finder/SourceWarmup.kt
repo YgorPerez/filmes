@@ -8,17 +8,24 @@ import org.json.JSONObject
 /**
  * The search for sources before the tap on Assistir (#2803): the resolver's list for the title on screen,
  * then the torrents the play would try first, connected and waiting in the engine. The play starts from
- * them; leaving the page before the list comes stops the search too ([stop], #2709). It asks Real-Debrid for no file, and a refusal of the resolver ends it in silence: the play says why.
+ * them; leaving the page before the list comes stops the search too ([stop], #2709). A refusal of the resolver ends it in silence: the play says why.
  * Off Wi-Fi and cable only the list is asked for, and no torrent connects (#3244): the server keeps what the
  * addons answered, and a play tapped meanwhile joins that search.
+ *
+ * After the list, [look] has the server look at a few files of the debrid, so that the play starts by one that serves
+ * (#5015). It holds its request open while it looks: its own [RaceCancel] ends it when the page is left or she taps Assistir. This
+ * device gets no link and asks for no byte of them, on any network.
  */
 internal class SourceWarmup(
     private val engine: TorrentEngine, private val store: FinderStore, private val worker: Executor,
-    private val context: () -> JSONObject, private val onWifi: () -> Boolean, private val stop: () -> Unit = {}, private val ask: (JSONObject) -> JSONObject?,
+    private val context: () -> JSONObject, private val onWifi: () -> Boolean, private val stop: () -> Unit = {},
+    private val look: ((JSONObject, RaceCancel) -> Unit)? = null, private val ask: (JSONObject) -> JSONObject?,
 ) {
     private var current: RaceCancel? = null
     /** What the page on screen shows, until its play starts, and whether it was prepared on Wi-Fi. */
     private var page: Pair<JSONObject, Boolean>? = null
+    /** Ends the look at the files of the page, while the server looks. */
+    private var looking: RaceCancel? = null
 
     /** Gets ready for the play [viewing] would start, in the shape the app opens the player with. */
     @Synchronized fun prepare(viewing: JSONObject) {
@@ -37,15 +44,16 @@ internal class SourceWarmup(
         if (wifi != onWifi()) prepare(viewing)
     }
 
-    /** The play started: what is on its way goes on, and nothing else begins. */
-    @Synchronized fun handOver() {
+    /** The play started: the list and the torrents on their way go on, the look at the files ends, and nothing else begins. */
+    fun handOver() = synchronized(this) {
         page = null
         next()
-    }
+        looking.also { looking = null }
+    }?.cancel() ?: Unit
 
     /** Nobody is about to play it any more. */
     fun leave() {
-        val left = synchronized(this) { page = null; current.also { current = null } } ?: return
+        val left = synchronized(this) { page = null; looking = null; current.also { current = null } } ?: return
         left.cancel()
         worker.execute { engine.dropWaiting(keepPlayed = true) }
     }
@@ -61,6 +69,7 @@ internal class SourceWarmup(
         cancel.onCancel(stop)
         val list = ask(body(viewing, chooser, language)) ?: return
         language.learn(list.optJSONArray("originalAudio"), list.optJSONArray("sourceDetails"))
+        lookAhead(viewing, chooser, language, cancel)
         val torrents = torrents(viewing, chooser, language, list)
         if (!connects()) return
         engine.dropWaiting(keepPlayed = true, keep = torrents.map { it.getString("infoHash").lowercase() }.toSet())
@@ -74,13 +83,40 @@ internal class SourceWarmup(
         }
     }
 
-    private fun body(viewing: JSONObject, chooser: String, language: PlaybackLanguage): JSONObject {
+    /** Has the server look at the files the play would try, beside the torrents. Its answer changes nothing here. */
+    private fun lookAhead(viewing: JSONObject, chooser: String, language: PlaybackLanguage, cancel: RaceCancel) {
+        val look = look ?: return
+        val body = question(viewing, chooser, language, lastFile(viewing, chooser))
+        val end = RaceCancel()
+        worker.execute {
+            synchronized(this) {
+                if (cancel.cancelled || current !== cancel) return@execute
+                looking = end
+            }
+            cancel.onCancel(end::cancel)
+            // Only the play needs to say why the server refuses.
+            runCatching { look(body, end) }
+            synchronized(this) { if (looking === end) looking = null }
+        }
+    }
+
+    /** The file the play goes back to: with a quality she keeps for the title, only one she chose. */
+    private fun lastFile(viewing: JSONObject, chooser: String) =
+        store.lastFile(chooser, viewing.optJSONObject("episode")?.getString("episode") ?: viewing.getString("film"))
+            ?.takeIf { it.picked || kept(viewing, chooser) == null }
+
+    private fun body(viewing: JSONObject, chooser: String, language: PlaybackLanguage) =
+        question(viewing, chooser, language).put("list", true).put("sources", true)
+
+    /** What the play would ask the resolver for; [last] leads its files, and asks for no language. */
+    private fun question(viewing: JSONObject, chooser: String, language: PlaybackLanguage, last: FinderStore.LastFile? = null): JSONObject {
         val body = if (viewing.has("episode")) EpisodePlayback(viewing).resolve(0)
             else JSONObject().put("film", viewing.getString("film")).put("household", viewing.getString("household"))
                 .put("attendees", viewing.getJSONArray("attendees")).put("from", 0)
         kept(viewing, chooser)?.let { body.put("exactQuality", it) }
-        return language.write(body, asking = true).put("chooser", chooser).put("list", true)
-            .put("sources", true).put("torrents", true).put("check", true).put("failedFiles", JSONArray())
+        last?.let { body.put("preferredFile", it.file).put("pickedFile", it.picked) }
+        return language.write(body, asking = last == null).put("chooser", chooser)
+            .put("torrents", true).put("check", true).put("failedFiles", JSONArray())
             .put("maxResolution", store.quality().maxResolution).put("pickedQuality", false).put("capabilities", mediaCapabilities())
             .put("context", context())
     }
@@ -98,7 +134,7 @@ internal class SourceWarmup(
         val episode = viewing.optJSONObject("episode")?.getString("episode")
         val exact = kept(viewing, chooser) != null
         // The server put the quality she keeps first: only a file she chose goes before it.
-        val first = store.lastFile(chooser, episode ?: title)?.takeIf { !exact || it.picked }?.file
+        val first = lastFile(viewing, chooser)?.file
             ?: episode?.takeUnless { exact }?.let { fileOfShow(list, store.showTorrent(chooser, title)) }
         // The play leaves these for last too (#4865), but for one she picked, or that played last when no other has her language.
         store.setAside.listed(episode ?: title, list)

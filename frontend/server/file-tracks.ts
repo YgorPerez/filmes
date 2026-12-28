@@ -24,6 +24,10 @@ export type FileTracks = {
     codec: string | null
     width: number | null
     height: number | null
+    /** It needs a decoder of more than 8 bits or of another colour layout.
+     * Absent when nobody can tell: Real-Debrid's list does not say, nor does
+     * what was kept before this was read (#5014). */
+    deep?: boolean
   } | null
   /** In the file's order. */
   audio: FileAudioTrack[]

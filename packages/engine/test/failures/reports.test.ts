@@ -119,6 +119,46 @@ test('a pick that found no source says which ending it had, and nothing else fit
   ])
 })
 
+test('a file left before its picture says why, from a closed list, and how long it had (#5013)', async () => {
+  const f = useFixture()
+  const admin = await asAdmin(f)
+  const left = (reason: string) => ({
+    step: 'left_file',
+    ago: 900,
+    duration: 6200,
+    status: 403,
+    reason,
+    origin: 'media_io_bad_http_status',
+    route: 'debrid',
+  })
+  const steps = [
+    ...[
+      'no_answer',
+      'refused',
+      'data_stopped',
+      'unplayable',
+      'nobody',
+      'late',
+      'another_file',
+      'wrong_file',
+      'closed',
+      'unknown',
+    ].map(left),
+    // A later app's reason, and one with words of its own.
+    left('mare_baixa'),
+    left('https://link.example/d/T0K3N'),
+    // An old app's step is kept as it always was.
+    { step: 'recovery', reason: 'next_file', ago: 800 },
+  ]
+  const { id } = await f.ok(
+    keepFailureReport({ watchers: [], report: { ...REPORT, steps } }),
+  )
+  const kept = (await f.ok(failureReport(id), {}, admin))!.report.steps!
+  expect(kept.slice(0, 10)).toEqual(steps.slice(0, 10))
+  expect(kept.slice(10, 12)).toEqual([left('unknown'), left('unknown')])
+  expect(kept[12]).toEqual(steps[12])
+})
+
 test('a report stuffed with a key, a cookie, a tokened link and an address keeps none of them', async () => {
   const f = useFixture()
   const admin = await asAdmin(f)

@@ -24,6 +24,9 @@ internal class PlaybackTrace {
     /** What the player did besides asking the server (#2930), apart: many seeks do not push the requests out. */
     private val notes = ArrayDeque<Pair<Long, JSONObject>>()
 
+    /** The files left before their picture (#5013), apart: a race leaves many at once. The flag is of one the player opened. */
+    private val leaves = ArrayDeque<Pair<Long, Pair<Boolean, JSONObject>>>()
+
     private fun <T> ArrayDeque<Pair<Long, T>>.recent() = apply {
         val cutoff = SystemClock.elapsedRealtime() - 300_000
         while (isNotEmpty() && first().first <= cutoff) removeFirst()
@@ -59,15 +62,35 @@ internal class PlaybackTrace {
         notes.addLast(SystemClock.elapsedRealtime() to note)
     }
 
-    /** As a Relatório de falha tells them, counted back from now. */
+    /**
+     * A file was left before its picture, after [ms], for [why]; [origin] is a finer code of ours or of Media3. Past
+     * [MOST_LEFT], the oldest that only got ready in a race goes first. The device's own log has it too: neither says
+     * which file it was.
+     */
+    @Synchronized fun left(why: LeftFile, route: String, ms: Long, origin: String? = null, status: Int? = null, opened: Boolean = true) {
+        if (leaves.size == MOST_LEFT) leaves.removeAt(leaves.indexOfFirst { !it.second.first }.coerceAtLeast(0))
+        leaves.addLast(SystemClock.elapsedRealtime() to (opened to JSONObject().put("step", LeftFile.STEP).put("reason", why.code)
+            .put("route", route).put("duration", ms).put("origin", origin).put("status", status)))
+        android.util.Log.i("FinderOpening", "left $route, ${why.code}, ${origin ?: "-"}, ${status ?: "-"}, in $ms ms")
+    }
+
+    /** As a Relatório de falha tells them, counted back from now. The server keeps the last [MOST_STEPS]. */
     @Synchronized fun steps(): JSONArray {
         val now = SystemClock.elapsedRealtime()
         val asked = entries.recent().map { (at, entry) ->
             at to JSONObject().put("step", entry.operation).put("reason", entry.reason).put("duration", entry.duration)
                 .put("status", entry.status).put("format", entry.format).put("origin", entry.origin)
         }
-        return JSONArray((asked + notes.recent()).sortedBy { it.first }
+        val left = leaves.recent().map { (at, file) -> at to file.second }
+        val others = (asked + notes.recent()).sortedBy { it.first }.takeLast(MOST_STEPS - left.size)
+        return JSONArray((others + left).sortedBy { it.first }
             .map { (at, said) -> JSONObject(said.toString()).put("ago", now - at) })
+    }
+
+    companion object {
+        /** What the server takes of one report (`steps` in packages/engine/src/failures/fields.ts). */
+        const val MOST_STEPS = 40
+        const val MOST_LEFT = 12
     }
 
     inner class Attempt(private val operation: String) {
