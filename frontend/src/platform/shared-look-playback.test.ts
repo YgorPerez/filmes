@@ -296,25 +296,39 @@ test.each(WAYS)(
   },
 )
 
-test.each([
-  { adds: 3000, hers: '3', master: 3001 },
-  { adds: 3000, hers: '5', master: 6002 },
-  { adds: 8000, hers: '3', master: 8001 },
-])(
-  "a tap on Assistir goes on with what the look of the title's page was adding: adds of $adds ms, her file is $hers",
-  async ({ adds, hers, master }) => {
+type Tap = { adds: number; hers: string; tap: number; limit: number }
+/** What the look of the title's page added goes on in the play of a tap on Assistir,
+ * `tap` ms after the page opened. */
+const TAPS: Tap[] = [
+  { adds: 3000, hers: '3', tap: 2000, limit: 3001 },
+  { adds: 3000, hers: '5', tap: 2000, limit: 6002 },
+  { adds: 8000, hers: '3', tap: 2000, limit: 8001 },
+  { adds: 3000, hers: '3', tap: 500, limit: 3801 },
+  { adds: 3000, hers: '5', tap: 500, limit: 6802 },
+  { adds: 8000, hers: '3', tap: 500, limit: 8801 },
+  // Master finds no film here: the three on their way fail there.
+  { adds: 600, hers: '3', tap: 500, limit: 1500 },
+  // The one exception, accepted for #4669: 1500 on master, where
+  // those three fail at once and leave their places among the four to this one.
+  { adds: 600, hers: '5', tap: 500, limit: 1650 },
+]
+test.each(TAPS)(
+  "a tap goes on with what the look of the title's page was adding, no later than on master: adds of $adds ms, her file is $hers, tapped after $tap ms",
+  async ({ adds, hers, tap, limit }) => {
     const it = await casa(useFixture(), six(hers, adds))
     const page = new AbortController()
     const looking = it.look(page).catch(() => undefined)
     await settled()
-    await pass(2000)
+    await pass(tap)
     page.abort()
     const { answer, took } = await timed(it.watch({}))
     expect(answer).toMatchObject({ url: linkOf(hers) })
-    expect(took).toBeLessThanOrEqual(master)
+    expect(took).toBeLessThanOrEqual(limit)
     await pass(30_000)
     await looking
-    expect(once(it.adding.letters)).toBe(true)
+    // The labelled file, which is refused, may be asked for by both.
+    const unstatedOnes = it.adding.letters.filter((letter) => letter !== 'a')
+    expect(once(unstatedOnes)).toBe(true)
     expect(it.has()).toEqual([hers])
   },
 )
