@@ -953,6 +953,8 @@ export {
   type ServiceUndo,
 } from './imports/service-undo.ts'
 export type { WakeReason } from './runtime/ServiceWake.ts'
+export { aniListService } from './sources/anilist-service.ts'
+export { AniListGate } from './sources/anilist-gate.ts'
 export { simklService } from './sources/simkl-service.ts'
 export {
   forgetService,

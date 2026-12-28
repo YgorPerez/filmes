@@ -13,11 +13,13 @@ import {
   type ServiceRead,
   type ServiceTitle,
 } from '../sources/connected-service.ts'
+import { beforeIsOver, beforePath } from '../sources/anilist-before.ts'
 import { type ServiceId, SERVICE_IDS } from '../sources/service-ids.ts'
 import {
   agreements,
   awaitingRead,
   Field,
+  isEntryDated,
   keep,
   LEASE_MS,
   observing,
@@ -149,8 +151,14 @@ const write = Effect.fnUntraced(function* (
   else yield* store.remove(pathOf(slug, service))
 })
 
-export const dropUndo = (slug: string, service: ServiceId) =>
-  Effect.flatMap(DataStore, (store) => store.remove(pathOf(slug, service)))
+export const dropUndo = Effect.fnUntraced(function* (
+  slug: string,
+  service: ServiceId,
+) {
+  const store = yield* DataStore
+  yield* store.remove(pathOf(slug, service))
+  if (service === 'anilist') yield* store.remove(beforePath(slug))
+})
 
 /** What the title is held by there: an Episódio's show or entry. */
 const holderOf = ({ ids }: Pick<ServiceTitle, 'ids'>) =>
@@ -309,9 +317,11 @@ function verdictOf(
   one: Sent,
   read: ServiceRead | null,
   now: number,
-  { plays, staleMs = 0 }: Pick<LiveService, 'plays' | 'staleMs'>,
+  { id, plays, staleMs = 0 }: Pick<LiveService, 'id' | 'plays' | 'staleMs'>,
   /** The titles whose play went there and may not be in this read yet. */
   lately: ReadonlySet<string>,
+  /** When the last send of the title went. */
+  lastSent: number,
 ) {
   if (read === null) return 'revert'
   const { title, before, tries, field } = one
@@ -338,9 +348,17 @@ function verdictOf(
     return 'wait'
   if (plays && field === 'watched' && there.length > 0)
     return ownPlay(one, read) ? 'revert' : 'leave'
-  return !one.unknown && has.every((value) => wrote(tries, field, value))
-    ? 'revert'
-    : 'leave'
+  // The date is of the entry, which a later send of ours moved too. A show the
+  // Finder's own episodes ended is still as the Finder left it.
+  const ours = (told: Told) =>
+    isEntryDated(id, field)
+      ? wrote(tries, field, { ...told, at: null }) ||
+        (told.value === 'completed' &&
+          tries.at(-1)?.value === 'watching' &&
+          told.at !== null &&
+          Date.parse(told.at) <= lastSent + CLOCKS_APART_MS)
+      : wrote(tries, field, told)
+  return !one.unknown && has.every(ours) ? 'revert' : 'leave'
 }
 
 type Verdict = ReturnType<typeof verdictOf>
@@ -529,8 +547,12 @@ function stepOf(
   now: number,
   lately: ReadonlySet<string>,
 ): { step: Step; waits: boolean } {
+  const lastSent = Math.max(
+    ...sent.flatMap(({ tries }) => tries.map(({ time }) => time)),
+  )
   const judged = sent.map(
-    (one) => [one, verdictOf(one, read, now, service, lately)] as const,
+    (one) =>
+      [one, verdictOf(one, read, now, service, lately, lastSent)] as const,
   )
   // One of them may still land: the title is undone as a whole, once it is known.
   if (judged.some(([, is]) => is === 'wait'))
@@ -899,6 +921,10 @@ export const expireUndos = Effect.gen(function* () {
   const now = yield* Clock.currentTimeMillis
   const over: string[] = []
   for (const path of yield* store.list('connected-services')) {
+    if (path.endsWith('/anilist-before.json')) {
+      if (yield* beforeIsOver(path, now)) over.push(path)
+      continue
+    }
     if (!UNDO_FILE.test(path)) continue
     const record = yield* readAt(path)
     if (record && now >= record.until) over.push(path)

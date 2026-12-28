@@ -535,7 +535,7 @@ const entriesGoing = Effect.fnUntraced(function* (
   const askAll = Effect.fnUntraced(function* () {
     asked = true
     const whole = yield* service.read!(slug, null, lease).pipe(
-      Effect.catch((failure) =>
+      Effect.catchTag('SourceFailure', (failure) =>
         Effect.as(logServiceFailure(id, 'read', failure), null),
       ),
     )
@@ -1029,6 +1029,7 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
           covered: read && coverage(service, read),
           staleMs: service.staleMs,
           places: service.states,
+          kept: read?.kept,
           // Trakt takes a title off the watchlist as its watch gets there. One
           // she keeps here with both did not leave by her hand.
           still: (row) =>
@@ -1109,11 +1110,25 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
     const sendsAll = service.connection.sendsAll ?? true
     const holderOf = (row: Observation) =>
       places.get(row.id)?.ids.imdb ?? row.id
+    const kept = told.get(id)?.kept
+    /** What the account has once the Finder's value is there. */
+    const asKept = ({
+      field,
+      value,
+      at,
+    }: Pick<Observation, 'field' | 'value' | 'at'>) => ({
+      value:
+        kept && field === 'rated' && typeof value === 'number'
+          ? kept(value)
+          : value,
+      at,
+    })
     const due: Due[] = []
     for (const [place, row] of ledger) {
       if (!service.read && (first || !row.pending)) continue
       // An unsettled attempt may have replaced the last value read.
-      if (!row.sent?.[id] && (row.observed[id] ?? null) === row.value) continue
+      if (!row.sent?.[id] && (row.observed[id] ?? null) === asKept(row).value)
+        continue
       // Part of her lists did not come, and what she has there of this may be in
       // it: nothing goes over it.
       if (service.plays && !told.get(id)?.whole && !(id in row.observed))
@@ -1199,6 +1214,11 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
         yield* playedLately(slug, id),
       )
     if (service.states) going = going.map((one) => moved(one, id))
+    if (kept)
+      going = going.map((one) => ({
+        ...one,
+        told: asKept({ ...one.told, field: one.row.field }),
+      }))
     const changes = [...new Set(going.map(({ change }) => change))]
     if (!(yield* stillHeld())) return nothing
     const numbers = new Map(

@@ -1,6 +1,6 @@
 import { Effect, Schema } from 'effect'
 import { DataStore } from '../data/DataStore.ts'
-import { engineError } from '../runtime/EngineError.ts'
+import { dayThere, engineError } from '../runtime/EngineError.ts'
 import type {
   LiveService,
   NumberBase,
@@ -191,11 +191,25 @@ export const sending = (
 export const second = (at: string) =>
   Math.floor(Date.parse(at.includes('T') ? at : traktTimestamp(at)) / 1000)
 
+/** Whether both are one moment. An account may keep only the day of it. */
+const isAt = (known: string, at: string) =>
+  at.length === 10
+    ? (known.length === 10 ? known : dayThere(known)) === at
+    : second(known) === second(at)
+
 /** Whether an account dates a value otherwise than it did. */
 export const redated = (known: string | null | undefined, at: string | null) =>
-  known !== undefined &&
-  at !== null &&
-  (known === null || second(known) !== second(at))
+  known !== undefined && at !== null && (known === null || !isAt(known, at))
+
+/** They date the whole entry, and any edit of it moves that date: it says
+ * nothing of the Nota or of the state by itself. */
+const ENTRY_DATED: ReadonlySet<ServiceId | 'finder'> = new Set([
+  'anilist',
+] as const)
+export const isEntryDated = (
+  service: ServiceId | 'finder',
+  field: Observation['field'],
+) => field !== 'watched' && ENTRY_DATED.has(service)
 
 /** What an account has now, by a read or by a send it took. */
 export const observing = (
@@ -240,7 +254,7 @@ export const isPutBack = (
   row?.held !== undefined &&
   service in row.held &&
   row.observed[service] === value &&
-  !redated(row.dates?.[service], at)
+  (isEntryDated(service, row.field) || !redated(row.dates?.[service], at))
 
 /** Whether what the service says now is a write of ours that nobody
  * answered. Her own edit there may have the same value, and its date tells:
@@ -250,7 +264,11 @@ export const isOurs = (
   service: ServiceId,
   told: Told,
 ) =>
-  row !== undefined && wrote(row.sent?.[service]?.tries ?? [], row.field, told)
+  row !== undefined &&
+  wrote(row.sent?.[service]?.tries ?? [], row.field, {
+    ...told,
+    ...(isEntryDated(service, row.field) && { at: null }),
+  })
 
 /** Whether one of the `tries` is what the account says. */
 export const wrote = (
@@ -261,7 +279,7 @@ export const wrote = (
   tries.some((one) => {
     if (one.value !== value) return false
     if (value === null || at === null) return true
-    if (one.at !== null && second(one.at) === second(at)) return true
+    if (one.at !== null && isAt(one.at, at)) return true
     if (one.at !== null && field === 'watched') return false
     // Some services date what arrives without a date, or a state, themselves.
     const late = one.at === null || field === 'state' ? LEASE_MS : 0
@@ -383,6 +401,7 @@ const datedAfter = (
   row.value === null &&
   value !== null &&
   field !== 'state' &&
+  !isEntryDated(service, field) &&
   at !== null &&
   at.length > 10 &&
   Date.parse(at) > row.instant &&
@@ -426,6 +445,7 @@ export function compare(
     duringRead,
     staleMs,
     places,
+    kept,
   }: {
     covered?: ((row: Agreement) => boolean) | undefined
     still?: ((row: Agreement) => boolean) | undefined
@@ -433,6 +453,8 @@ export function compare(
     staleMs?: number | undefined
     /** The states the service has a place for; absent, all of them. */
     places?: LiveService['states'] | undefined
+    /** What a Nota reads back as there (`ServiceRead.kept`). */
+    kept?: ServiceRead['kept'] | undefined
   } = {},
 ) {
   for (const [place, row] of ledger)
@@ -494,6 +516,35 @@ export function compare(
       continue
     const awaiting = { ...old?.awaiting }
     delete awaiting[origin]
+    // Her scale there has fewer steps, and this one is the Nota the Finder has.
+    // Or only the scale changed, and nothing goes there for that.
+    if (
+      old &&
+      origin !== 'finder' &&
+      change.field === 'rated' &&
+      typeof change.value === 'number' &&
+      typeof old.value === 'number' &&
+      change.value !== old.value
+    ) {
+      const rescaled =
+        typeof old.observed[origin] === 'number' &&
+        old.observed[origin] !== change.value &&
+        isEntryDated(origin, 'rated') &&
+        old.dates?.[origin] != null &&
+        !redated(old.dates[origin], change.at)
+      if (rescaled || kept?.(old.value) === change.value) {
+        ledger.set(place, {
+          ...old,
+          awaiting,
+          ...observing(old, origin, change),
+          ...(rescaled &&
+            kept?.(old.value) !== change.value && {
+              held: { ...old.held, [origin]: old.value },
+            }),
+        })
+        continue
+      }
+    }
     // The Finder took it out, she put it back there, and has now watched or
     // rated it again: the date says so.
     const anew =
@@ -501,6 +552,7 @@ export function compare(
       old?.held !== undefined &&
       origin in old.held &&
       change.field !== 'state' &&
+      !isEntryDated(origin, change.field) &&
       old.observed[origin] === change.value &&
       old.dates?.[origin] != null &&
       redated(old.dates[origin], change.at)
@@ -518,6 +570,7 @@ export function compare(
         given ||
         (same &&
           change.field !== 'state' &&
+          !isEntryDated(origin, change.field) &&
           change.at !== null &&
           redated(old.dates?.[origin], change.at) &&
           !(origin !== 'finder' && isOurs(saved, origin, change)) &&
@@ -560,7 +613,9 @@ export function compare(
     // One of a list she had the title in, or of the one under what the Finder
     // took out: its date is of when she put it there, not of this change.
     const changedList =
-      (origin === 'simkl' || origin === 'trakt') &&
+      (origin === 'simkl' ||
+        origin === 'trakt' ||
+        isEntryDated(origin, change.field)) &&
       change.field === 'state' &&
       (old?.observed[origin] != null ||
         (old?.value === null &&

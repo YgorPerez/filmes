@@ -182,6 +182,9 @@ export interface ServiceRead {
   /** Every title she has there now, by its own number, when the service can
    * only say that of what left: the ones not here are gone. */
   readonly listed?: readonly string[]
+  /** What a Nota of the Finder's reads back as there, when her scale has fewer
+   * steps than ten. Both are the same Nota. Absent: itself. */
+  readonly kept?: (rating: number) => number
 }
 
 /** What a write left out: the title is not one the service knows, or it has no
@@ -197,7 +200,7 @@ type OnHerAccount<A> = Effect.Effect<
   Environment | Run | Transport
 >
 
-/** What a write can meet besides: it keeps a record as it goes. */
+/** What a read or a write can meet besides: it keeps a record as it goes. */
 type OnHerRecord<A> = Effect.Effect<
   A | null | typeof ACCESS_REVOKED,
   SourceFailure | EngineError | GitError | SqliteError,
@@ -254,7 +257,7 @@ export interface LiveService {
         person: string,
         cursor: string | null,
         lease?: string,
-      ) => OnHerAccount<ServiceRead>)
+      ) => OnHerRecord<ServiceRead>)
     | null
   /** The cursor a read would leave now, by the cheapest question there is: the
    * same one as before says that nothing changed there since. Absent: only a
