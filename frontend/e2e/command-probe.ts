@@ -29,86 +29,88 @@ interface ProbeWindow {
   probe: { want: (wanted: Wanted) => void; clear: () => void }
 }
 
-export const addProbe = (page: Page) =>
-  page.addInitScript(() => {
-    const KEY = 'command-probe'
-    type State = Timed & { wanted: Wanted }
-    const now = () => performance.timeOrigin + performance.now()
-    const read = () =>
-      JSON.parse(sessionStorage.getItem(KEY) ?? 'null') as State | null
-    const save = (state: State) =>
-      sessionStorage.setItem(KEY, JSON.stringify(state))
-    const tabs = () => [
-      ...document.querySelectorAll<HTMLElement>('nav a[data-tab]'),
-    ]
-    const right = ({ wanted }: State) => {
-      if ('menu' in wanted)
-        return [
-          ...document.querySelectorAll('[role=dialog], [role=menu]'),
-        ].some((menu) => menu.checkVisibility({ opacityProperty: true }))
-      // Each room has its own colours: the current tab is the one unlike the
-      // others, which look the same.
-      const others = new Set<string>()
-      let asked = ''
-      for (const link of tabs()) {
-        const { color } = getComputedStyle(link)
-        if (link.getAttribute('href') === wanted.tab) asked = color
-        else others.add(color)
-      }
-      return asked !== '' && others.size === 1 && !others.has(asked)
-    }
-    function watch() {
-      const state = read()
-      if (!state || state.painted !== null) return
-      if (state.pressed && right(state)) {
-        const { port1, port2 } = new MessageChannel()
-        port1.onmessage = () => {
-          save({ ...read()!, painted: now() })
-          requestAnimationFrame(() => save({ ...read()!, nextFrame: now() }))
-        }
-        // Heard after this frame is done.
-        port2.postMessage(null)
-        return
-      }
-      requestAnimationFrame(watch)
-    }
-    for (const type of ['pointerdown', 'keydown', 'click'])
-      addEventListener(
-        type,
-        (event) => {
-          const state = read()
-          if (!state) return
-          state.heard.push(type)
-          if (type === 'click') state.clicked ??= now()
-          if (!state.pressed && type !== 'click') {
-            state.pressed = performance.timeOrigin + event.timeStamp
-            state.hydrated = Object.keys(tabs()[0] ?? {}).some((key) =>
-              key.startsWith('__reactProps$'),
-            )
-          }
-          save(state)
-        },
-        true,
+/** Runs in the page: it sees only what is in it. */
+const watchCommand = () => {
+  const KEY = 'command-probe'
+  type State = Timed & { wanted: Wanted }
+  const now = () => performance.timeOrigin + performance.now()
+  const read = () =>
+    JSON.parse(sessionStorage.getItem(KEY) ?? 'null') as State | null
+  const save = (state: State) =>
+    sessionStorage.setItem(KEY, JSON.stringify(state))
+  const tabs = () => [
+    ...document.querySelectorAll<HTMLElement>('nav a[data-tab]'),
+  ]
+  const right = ({ wanted }: State) => {
+    if ('menu' in wanted)
+      return [...document.querySelectorAll('[role=dialog], [role=menu]')].some(
+        (menu) => menu.checkVisibility({ opacityProperty: true }),
       )
-    Object.assign(window, {
-      probe: {
-        want(wanted: Wanted) {
-          save({
-            wanted,
-            pressed: 0,
-            hydrated: false,
-            clicked: null,
-            painted: null,
-            nextFrame: null,
-            heard: [],
-          })
-          requestAnimationFrame(watch)
-        },
-        clear: () => sessionStorage.removeItem(KEY),
-      },
-    } satisfies ProbeWindow)
+    // Each room has its own colours: the current tab is the one unlike the
+    // others, which look the same.
+    const others = new Set<string>()
+    let asked = ''
+    for (const link of tabs()) {
+      const { color } = getComputedStyle(link)
+      if (link.getAttribute('href') === wanted.tab) asked = color
+      else others.add(color)
+    }
+    return asked !== '' && others.size === 1 && !others.has(asked)
+  }
+  function watch() {
+    const state = read()
+    if (!state || state.painted !== null) return
+    if (state.pressed && right(state)) {
+      const { port1, port2 } = new MessageChannel()
+      port1.onmessage = () => {
+        save({ ...read()!, painted: now() })
+        requestAnimationFrame(() => save({ ...read()!, nextFrame: now() }))
+      }
+      // Heard after this frame is done.
+      port2.postMessage(null)
+      return
+    }
     requestAnimationFrame(watch)
-  })
+  }
+  for (const type of ['pointerdown', 'keydown', 'click'])
+    addEventListener(
+      type,
+      (event) => {
+        const state = read()
+        if (!state) return
+        state.heard.push(type)
+        if (type === 'click') state.clicked ??= now()
+        if (!state.pressed && type !== 'click') {
+          state.pressed = performance.timeOrigin + event.timeStamp
+          state.hydrated = Object.keys(tabs()[0] ?? {}).some((key) =>
+            key.startsWith('__reactProps$'),
+          )
+        }
+        save(state)
+      },
+      true,
+    )
+  Object.assign(window, {
+    probe: {
+      want(wanted: Wanted) {
+        save({
+          wanted,
+          pressed: 0,
+          hydrated: false,
+          clicked: null,
+          painted: null,
+          nextFrame: null,
+          heard: [],
+        })
+        requestAnimationFrame(watch)
+      },
+      clear: () => sessionStorage.removeItem(KEY),
+    },
+  } satisfies ProbeWindow)
+  requestAnimationFrame(watch)
+}
+
+export const addProbe = (page: Page) => page.addInitScript(watchCommand)
 
 /** Watches for what the next press asks for. */
 export const want = (page: Page, wanted: Wanted) =>

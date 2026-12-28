@@ -1,5 +1,13 @@
+import { useState } from 'react'
 import { InvitationScreen } from './invitation-screen'
-import type { GuestResponse, Invitation } from './invitation'
+import {
+  invitationStep,
+  stepOf,
+  type GuestAnswer,
+  type GuestResponse,
+  type Invitation,
+} from './invitation'
+import { inviteDrafts } from './invite-drafts'
 import { FILMS } from './story-films'
 import { ScreenFrame } from './story-screen'
 import { framed, phone, tv } from './story-rooms'
@@ -69,14 +77,33 @@ const VOTING: Invitation = {
 
 const vote = async (): Promise<GuestResponse> => ({ view: VOTING })
 
+/** A device with nothing kept, and the drafts of the app opened on it. */
+function device() {
+  let kept: unknown = {}
+  return () =>
+    inviteDrafts({
+      read: async () => kept,
+      write: async (memory) => {
+        kept = memory
+      },
+      failed: (error) => {
+        throw error
+      },
+    })
+}
+
 function Convite({
   television,
   initial = '',
   answer = send,
+  drafts = device()(),
+  exit = press,
 }: {
   television: boolean
   answer?: typeof rate
   initial?: string
+  drafts?: ReturnType<typeof inviteDrafts>
+  exit?: () => void
 }) {
   return (
     <ScreenFrame television={television}>
@@ -87,7 +114,8 @@ function Convite({
         tv={television}
         posterWidth={television ? 180 : 150}
         report={() => undefined}
-        exit={press}
+        drafts={drafts}
+        exit={exit}
       />
     </ScreenFrame>
   )
@@ -176,3 +204,108 @@ export const TVVoting = {
   render: () => <Convite television initial={PATH} answer={vote} />,
   play: () => named('Topo: ' + VOTING.films[0]!.title),
 }
+
+/** A Sessão whose list changes as she is about to send: a title comes to the
+ * front and the first one moves to the end (#5006). */
+function changing() {
+  const [first, second, third, late] = FILMS.slice(0, 4).map(
+    ({ id, title, poster }, position) => ({
+      position,
+      id,
+      title,
+      new: false,
+      card: { poster: poster ?? null, year: 2012 },
+      mine: null,
+    }),
+  )
+  const sent: GuestAnswer[][] = []
+  let films = [first!, second!, third!]
+  let version = 1
+  const view = (path: string): GuestResponse => ({
+    view: { ...VOTING, path, step: stepOf(path), films, version },
+  })
+  return {
+    titles: [first!, second!, third!, late!],
+    sent,
+    change() {
+      films = [late!, second!, third!, first!]
+      version++
+    },
+    async answer(this: void, data: object): Promise<GuestResponse> {
+      const { path, action, answers } = data as {
+        path: string
+        action?: string
+        answers: GuestAnswer[]
+      }
+      if (action !== 'vote') return view(path)
+      if ((data as { version: number }).version !== version)
+        return {
+          error: 'A lista mudou. Volte à lista e abra a votação de novo.',
+        }
+      sent.push(answers)
+      return view(invitationStep(path, ''))
+    },
+  }
+}
+let session = changing()
+
+/** Closing the invite opens the app again, on the same device. */
+function Kept({ television }: { television: boolean }) {
+  const [launch] = useState(device)
+  const [visit, set] = useState(() => ({ at: 0, drafts: launch() }))
+  return (
+    <Convite
+      key={visit.at}
+      television={television}
+      initial={PATH + '&presente=iara'}
+      answer={session.answer}
+      drafts={visit.drafts}
+      exit={() => set({ at: visit.at + 1, drafts: launch() })}
+    />
+  )
+}
+
+/** Her answers wait on the device: through the list, the invite closed and a
+ * list that changed, until she sends them (#5006). */
+const keeps = async ({ userEvent }: Play) => {
+  const tap = async (name: string) => userEvent.click(await named(name))
+  const [first, second, third, late] = session.titles
+  await tap('Votar')
+  await tap('Topo: ' + first!.title)
+  await tap('Não: ' + second!.title)
+  await named('Topo: ' + third!.title)
+  await tap('Voltar à lista')
+  await tap('Votar')
+  await named('Topo: ' + third!.title)
+  await tap('Voltar à lista')
+  await tap('Sair do convite')
+  await tap('Votar')
+  await tap('Quero: ' + third!.title)
+  session.change()
+  await tap('Enviar meus votos')
+  await tap('Voltar à lista')
+  await tap('Votar')
+  await tap('Topo: ' + late!.title)
+  await tap('Enviar meus votos')
+  await tap('Votar')
+  // Sent: the list is hers to answer again, from the first.
+  await named('Topo: ' + late!.title)
+  const votes = session.sent.map((answers) =>
+    answers.map(({ film, vote }) => film + '=' + vote).join(' '),
+  )
+  const expected = `${late!.id}=willing ${second!.id}=no ${third!.id}=want ${first!.id}=willing`
+  if (votes.join() !== expected) throw new Error('Sent ' + votes.join())
+}
+
+const kept = {
+  beforeEach: () => {
+    session = changing()
+  },
+  play: keeps,
+}
+export const PhoneKept = {
+  ...phone,
+  ...kept,
+  render: () => <Kept television={false} />,
+}
+export const TVKept = { ...tv, ...kept, render: () => <Kept television /> }

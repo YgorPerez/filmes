@@ -87,11 +87,12 @@ internal class FailureReports(client: OkHttpClient, private val waiting: Waiting
         return client.newCall(request("$ORIGIN/api/falhas$query".toHttpUrl(), bearer).post(data).build()).execute().use { it.code }
     }
 
-    /** Reads the first byte of a failed file's link (the web's `readLink`). Nothing of the address is in the answer. */
+    /** Reads the first byte of a failed file's link (the web's `readLink`). A dead one may answer a web page, which is no
+     * file (#4866). Nothing of the address is in the answer. */
     fun readLink(url: String): JSONObject = try {
         links.newCall(Request.Builder().url(url).header("Range", "bytes=0-0").build()).execute().use {
-            JSONObject().put("readable", true).put("status", it.code).put("ranges", it.code == 206)
-                .put("type", it.body?.contentType()?.let { type -> "${type.type}/${type.subtype}".lowercase() })
+            val type = it.body?.contentType()?.let { type -> "${type.type}/${type.subtype}".lowercase() }
+            JSONObject().put("readable", type != "text/html").put("status", it.code).put("ranges", it.code == 206).put("type", type)
         }
     } catch (_: Exception) {
         JSONObject().put("readable", false)

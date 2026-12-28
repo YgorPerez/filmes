@@ -23,6 +23,7 @@ import {
 import {
   approvalQr,
   device,
+  drafts,
   network,
   openPlayer,
   pendingLink,
@@ -1119,7 +1120,9 @@ export function useApp() {
   /** Enters the Casa of the link (#3206): the app starts over, with nothing
    * kept of the one it left. */
   async function enterHousehold() {
+    const { step } = householdLink
     if (!(await householdLink.enter())) return
+    if (step?.step === 'invite' && step.leaves) drafts.forget()
     interrupt()
     void pages.reset().catch(() => undefined)
     if (!device.television) return accountChanged()
@@ -1268,6 +1271,8 @@ export function useApp() {
    * side: her pages close at once, and the film with them (`monitor` in
    * FinderStore.kt). A guest's Sessão is no page of the Casa. */
   const leftCasa = useEffectEvent(() => {
+    // Whoever has this device next finds no one's answers, whatever is open now.
+    drafts.forget()
     if (invitation.start !== null || !leavesWithCasa(screen.kind)) return
     householdLink.close()
     playbackTerms.decline()

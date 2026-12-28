@@ -263,6 +263,14 @@ export class ResultCache extends Context.Service<
     readonly preparing: Semaphore.Semaphore
     /** How that preparation steps aside for the rankings someone waits for. */
     readonly turns: ReturnType<typeof makeRankingTurns>
+    /** The homes made again after a Sessão opened (#4864): one at a time in
+     * the whole process, behind the ones somebody waits for (`turns`), and
+     * the newest remake of each Casa, which ends the one before it. */
+    readonly homes: {
+      readonly place: Semaphore.Semaphore
+      readonly turns: ReturnType<typeof makeRankingTurns>
+      readonly newest: Map<string, object>
+    }
   }
 >()('@filmes/engine/runtime/ResultCache') {
   static readonly layer: Layer.Layer<ResultCache, never, Environment> =
@@ -284,6 +292,11 @@ export class ResultCache extends Context.Service<
           running: new Map(),
           preparing: Semaphore.makeUnsafe(1),
           turns: makeRankingTurns(),
+          homes: {
+            place: Semaphore.makeUnsafe(1),
+            turns: makeRankingTurns(),
+            newest: new Map(),
+          },
           get: (key, options) => {
             const entry = entries.get(key)
             if (entry === undefined) return undefined

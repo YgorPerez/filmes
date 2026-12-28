@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import { pickerStart, type LastViewers } from './last-viewers'
 import { MENU_ROWS } from './profile-menu'
 
@@ -72,6 +72,28 @@ export function useViewerChoice<T extends Person>(
       toggle: () => change(ids ? undefined : []),
     },
   }
+}
+
+/** How long a group stays as it is before its Início is made ahead: the server
+ * makes one at a time, so a face on the way to the group must not take the
+ * place of the whole of it. */
+const SETTLED_MS = 300
+
+/** Tells `prepare` of the group on the picker once it rests, in the app and
+ * on the site: its Início may be made ahead (#4869, #4902). */
+export function useGroupAhead<T extends Person>(
+  { ready, group }: { ready: unknown; group: readonly T[] | undefined },
+  prepare: ((viewers: readonly T[]) => void) | undefined,
+) {
+  const settled = ready && group?.map((p) => p.person).join(',')
+  const makeAhead = useEffectEvent(() => {
+    if (group) prepare?.(group)
+  })
+  useEffect(() => {
+    if (!settled) return
+    const timer = setTimeout(makeAhead, SETTLED_MS)
+    return () => clearTimeout(timer)
+  }, [settled])
 }
 
 export const actorTitle = ({ name }: Person) => 'Quem escolhe · ' + name

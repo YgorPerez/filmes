@@ -29,6 +29,14 @@ export type Wanted =
   | { kind: 'menu' }
   | { kind: 'closed' }
 
+/** The marks, the page and what a tap reaches are all of what is `wanted`. */
+const isPage = (now: Sample, wanted: Extract<Wanted, { kind: 'page' }>) =>
+  now.current === wanted.tab &&
+  now.page === wanted.page &&
+  !now.busy &&
+  now.hit &&
+  Math.abs(now.y - (wanted.y ?? now.y)) <= 1
+
 /** When the page acknowledged the command given at `pressed`, and when what
  * it asked for was there to stay; null for what never came. `strayed`: the
  * acknowledgement was taken back meanwhile. `agree`: at the end the marks,
@@ -51,13 +59,7 @@ export function transitionAnswer(
     if (!answers(now)) return false
     if (wanted.kind === 'closed') return now.menu === null
     if (wanted.kind === 'menu') return now.menu! > 0 && now.look === last!.look
-    return (
-      now.current === wanted.tab &&
-      now.page === wanted.page &&
-      !now.busy &&
-      now.hit &&
-      Math.abs(now.y - (wanted.y ?? now.y)) <= 1
-    )
+    return isPage(now, wanted)
   }
   const first = after.findIndex(answers)
   const ready = after[after.findLastIndex((now) => !inPlace(now)) + 1]

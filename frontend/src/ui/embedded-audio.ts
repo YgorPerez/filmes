@@ -11,7 +11,7 @@ import { startOf } from './file-start'
 import { switchNotice } from '@filmes/finder/play-labels'
 import type { EmbeddedTrack } from '@filmes/finder/embedded-audio'
 import { voiceName, voiceRows } from '@filmes/finder/voice-labels'
-import type { Source } from '@filmes/finder/web-player'
+import type { Source, usePlayer } from '@filmes/finder/web-player'
 import {
   changeStream,
   type EmbeddedFile,
@@ -19,6 +19,8 @@ import {
   type SwitchFailure,
 } from './embedded-file'
 import { listTracks, type OtherReaders } from './open-file'
+
+type PlayerControls = ReturnType<typeof usePlayer>
 
 const HLS = /\.m3u8($|[?#])/i
 
@@ -296,9 +298,10 @@ export function useEmbeddedAudio(
   video: HTMLVideoElement | null,
   source: Source,
   tell: (notice: string) => void,
+  read: PlayerControls['tracksRead'],
 ): EmbeddedAudio {
   const url = readable(source)
-  const { converted, proxy } = source
+  const { converted, proxy, fileId } = source
   const [shown, show] = useState<{ session?: EmbeddedSession; state: State }>({
     state: EMPTY,
   })
@@ -309,9 +312,9 @@ export function useEmbeddedAudio(
         video,
         tell,
         (from, state) => show({ session: from, state }),
-        { converted, proxy },
+        { converted, proxy, read: (file) => read(fileId, file) },
       ),
-    [url, video, tell, converted, proxy],
+    [url, video, tell, converted, proxy, fileId, read],
   )
   useEffect(() => {
     session.resume()
