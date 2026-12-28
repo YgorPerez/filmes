@@ -395,6 +395,22 @@ class DownloadWaitTest {
         assertEquals(english.url, viewing.player().url)
     }
 
+    /** Back takes the controls away, and then leaves the player: the wait ends with it. */
+    @Test fun aSecondBackOverAFilmThatPlaysLeavesThePlayerAndEndsTheWait() {
+        val viewing = watching(tv = true, start = english, plays = true, film = "tt9050708")
+        viewing.preset("Alemão")
+        viewing.looks(2) { preparing(download) }
+        viewing.answers(preparing(download))
+        assertFalse(viewing.back().shown)
+        assertFalse(viewing.isFinishing)
+        val asked = viewing.asked.size
+        viewing.back(shows = false)
+        assertTrue(viewing.isFinishing)
+        screens.close(viewing)
+        idle(60_000)
+        assertEquals(asked, viewing.asked.size)
+    }
+
     /** The same with the film paused, whose controls Back does not take away: it leaves the player, and the wait ends. */
     @Test fun backOverAPausedFilmLeavesThePlayerAndEndsTheWait() {
         val viewing = watching(tv = true, start = english, film = "tt9050707")
@@ -410,10 +426,10 @@ class DownloadWaitTest {
         assertEquals(asked, viewing.asked.size)
     }
 
-    /** Back, with the controls up. */
-    private fun LanguageOrderTest.Viewing.back(): PlayerControls {
+    /** Back, with the controls up or, unless it [shows] them, as they are. */
+    private fun LanguageOrderTest.Viewing.back(shows: Boolean = true): PlayerControls {
         val controls = screen().allViews.filterIsInstance<PlayerControls>().single()
-        controls.show()
+        if (shows) controls.show()
         for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) dispatchKeyEvent(KeyEvent(action, KeyEvent.KEYCODE_BACK))
         idle()
         return controls
