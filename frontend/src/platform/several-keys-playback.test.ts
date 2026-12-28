@@ -1376,3 +1376,89 @@ test('a TV browser that opens Matroska prefers the file it decodes over a conver
     await site({ ...request, manual: true, expectedFile: idOf('a') }),
   ).toMatchObject({ fileId: idOf('a') })
 })
+
+test('an HEVC header moves the same MP4 from TorBox to the key that converts it', async () => {
+  const { site, rd, box } = await casa(
+    useFixture(),
+    ['torbox', 'real-debrid'],
+    [
+      [
+        'a',
+        {
+          cached: true,
+          held: true,
+          filename: 'a.1080p.mp4',
+          videoCodec: 'V_MPEGH/ISO/HEVC',
+        },
+      ],
+      ['b', { cached: true, filename: 'b.720p.x264.mp4', name: '720p' }],
+    ],
+  )
+  const played = await site({
+    ...stepped,
+    sources: true,
+    context: { device: 'tv', network: 'unknown' },
+    capabilities: {
+      video: ['H.264'],
+      audio: [],
+      nativeContainers: ['mp4'],
+      convertLinks: true,
+      skipUnplayable: true,
+    },
+  })
+  expect(played.url).toBe(viaRealDebrid('a'))
+  expect(played.download).toBeTruthy()
+  expect(played).toMatchObject({
+    sourceDetails: [
+      { fileId: idOf('a'), converts: true },
+      { fileId: idOf('b') },
+    ],
+  })
+  expect(box.log.filter((call) => call === 'torrents/requestdl')).toHaveLength(
+    1,
+  )
+  expect(rd.reads).toEqual(['a'])
+})
+
+test('web recovery skips a newly proven dead end but a manual selection still opens it', async () => {
+  const { site, box } = await casa(
+    useFixture(),
+    ['torbox'],
+    [
+      [
+        'a',
+        {
+          cached: true,
+          filename: 'a.1080p.mp4',
+          videoCodec: 'V_MPEGH/ISO/HEVC',
+        },
+      ],
+      ['b', { cached: true, filename: 'b.720p.x264.mp4', name: '720p' }],
+    ],
+  )
+  const request = {
+    ...stepped,
+    sources: true,
+    capabilities: {
+      video: ['H.264'],
+      audio: [],
+      nativeContainers: ['mp4'],
+      skipUnplayable: true,
+    },
+  }
+  const played = await site(request)
+  expect(played).toMatchObject({
+    url: viaTorBox('b'),
+    sourceDetails: [
+      { fileId: idOf('a'), unplayable: true },
+      { fileId: idOf('b') },
+    ],
+  })
+  const recovery = { ...request, failedFiles: [idOf('b')] }
+  const before = box.log.length
+  expect(await site(recovery)).toMatchObject({ error: 'no_source' })
+  expect(box.log.slice(before)).not.toContain('torrents/requestdl')
+  expect(
+    await site({ ...recovery, manual: true, expectedFile: idOf('a') }),
+  ).toMatchObject({ url: viaTorBox('a') })
+})
