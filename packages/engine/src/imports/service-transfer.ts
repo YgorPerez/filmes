@@ -1183,21 +1183,31 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
               watchedHere.has(row.id)),
         })
         // A count dates only its last episode. That one of the others was not
-        // there tells, once it is, that she put it there since.
-        if (service.counts)
-          for (const [place, row] of ledger)
-            if (
-              row.field === 'watched' &&
-              row.observed[id] === undefined &&
-              !row.sent?.[id] &&
-              row.awaiting?.[id] === undefined &&
-              !entries.has(place) &&
-              !there?.(row)
-            )
-              ledger.set(place, {
-                ...row,
-                observed: { ...row.observed, [id]: null },
-              })
+        // there tells, once it is, that she put it there since. One the service
+        // hides may have been there all along.
+        if (service.counts || service.takeBack) {
+          const lacks = new Map(
+            [...ledger].filter(
+              ([place, row]) =>
+                row.field === 'watched' &&
+                row.observed[id] === undefined &&
+                !row.sent?.[id] &&
+                row.awaiting?.[id] === undefined &&
+                !entries.has(place) &&
+                !there?.(row),
+            ),
+          )
+          const at = read?.withheld?.length ? yield* positions(db, lacks) : null
+          for (const [place, row] of lacks) {
+            const title =
+              at && (yield* target(service, row, at.places, mapped, at.anime))
+            if (title && isWithheld(read!, title)) continue
+            ledger.set(place, {
+              ...row,
+              observed: { ...row.observed, [id]: null },
+            })
+          }
+        }
       }
       yield* Effect.yieldNow
       const updated = yield* applyLocal(db, current, ledger, removed)
