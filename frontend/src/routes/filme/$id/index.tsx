@@ -1,7 +1,7 @@
 import { readFailed } from '@filmes/finder/failure-report'
 import { useQuery } from '@tanstack/react-query'
 import { readFilmCinemaMatches } from '#/content/cinema-matches'
-import { CinemaMatches } from '#/ui/cinema-matches'
+import { lazy, Suspense } from 'react'
 import { openPageHeaders } from '#/content/open-page'
 import { createFileRoute, notFound, redirect } from '@tanstack/react-router'
 import { filmSearch } from '#/content/film-search'
@@ -89,6 +89,8 @@ function FilmNotFound() {
   )
 }
 
+const FilmCinema = lazy(() => import('#/ui/film-cinema'))
+
 function FilmRoute() {
   const { page, view, alert, origin } = Route.useLoaderData()
   const { feito, erro, ate } = Route.useSearch()
@@ -102,18 +104,27 @@ function FilmRoute() {
   })
   return (
     <OpenShell owner={owner} path={path} alert={alert} signIn={signIn}>
-      <CinemaMatches value={listings.isEnabled ? (listings.data ?? {}) : {}}>
-        <FilmScreen
-          page={page}
-          loadingShowtimes={listings.isEnabled && listings.isPending}
-          view={view}
-          notice={feito}
-          refusal={erro}
-          undoUntil={ate}
-          address={`${origin}${path}`}
-          visitor={!owner}
-        />
-      </CinemaMatches>
+      <FilmScreen
+        page={page}
+        cinema={
+          page && listings.isEnabled && listings.data?.[page.id] ? (
+            owner ? (
+              <Suspense fallback={<p role="status">Carregando horários…</p>}>
+                <FilmCinema owner={owner.person} film={page.id} />
+              </Suspense>
+            ) : (
+              'sign-in'
+            )
+          ) : undefined
+        }
+        loadingShowtimes={listings.isEnabled && listings.isPending}
+        view={view}
+        notice={feito}
+        refusal={erro}
+        undoUntil={ate}
+        address={`${origin}${path}`}
+        visitor={!owner}
+      />
     </OpenShell>
   )
 }

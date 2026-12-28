@@ -12,7 +12,7 @@ export const readCinemaSchedules = createServerFn({ method: 'GET' })
     if (!data) return { schedules, titles: undefined }
     const { cinemaTitles } = await import('#/platform/cinema-matches')
     const groups = await cinemaTitles(schedules, 'all')
-    return { schedules, titles: [...groups.values()] }
+    return { schedules, titles: Object.fromEntries(groups) }
   })
 
 export const refreshSeats = createServerFn({ method: 'POST' })
@@ -34,3 +34,6 @@ export const refreshSeats = createServerFn({ method: 'POST' })
     const { freshSeatMaps } = await import('#/platform/cinema-schedules')
     return freshSeatMaps(data)
   })
+
+export const requestCinemaSeats = (data: SeatRequest) =>
+  refreshSeats({ data, signal: AbortSignal.timeout(22_000) })

@@ -124,7 +124,6 @@ type FilmHeaderProps = {
   top?: ReactNode
   /** Over the still, on a wide page. */
   trailer?: ReactNode
-  showtimes?: ReactNode
   /** Assistir, her marks and her stars. */
   children?: ReactNode
   /** The age rating's seal, beside the facts. */
@@ -161,7 +160,6 @@ export function FilmHeader({
   film,
   top,
   trailer,
-  showtimes,
   children,
   badge,
   as: Heading = 'h1',
@@ -195,7 +193,6 @@ export function FilmHeader({
             {film.brazil && (
               <p className="pt-1 text-caption text-fg-2">{film.brazil}</p>
             )}
-            {showtimes}
             <Scores film={film} />
           </FilmIdentity>
           {children && <div className={REST}>{children}</div>}
