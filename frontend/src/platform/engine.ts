@@ -340,21 +340,29 @@ async function joinImportedDaily(log: (line: string) => void) {
 }
 
 /** What is made ahead while the app already serves: the homes left (#3168),
- * then each day's, before anyone is up. It never ends. */
+ * then what the app reads each day, then each day's homes, before anyone is
+ * up. The homes go alone: the daily reads share the VPS's one vCPU, and
+ * beside them a home someone opened took 20 to 36 s (#5151). It never ends. */
 async function warmWhileServing(log: (line: string) => void) {
-  // Beside the homes: it waits for TMDB, not for the processor.
-  void readShowsDaily(log)
+  // Not after the homes: a short file, kept nowhere, and the player has no
+  // skips without it.
   void updateSkipsWeekly()
-  void updateAnimeDaily(log)
-  void joinImportedDaily(log)
   await warmStep(
     () => appEngine().run(warmOtherHomes),
     (homes) => `${homes} other homes`,
     log,
   )
+  void readDaily(log)
   await appEngine().run(
     warmHomesDaily((homes) => log(`engine: warmed ${homes} homes of the day`)),
   )
+}
+
+/** The first of each daily read, one after another; each sets its own next. */
+async function readDaily(log: (line: string) => void) {
+  await joinImportedDaily(log)
+  await readShowsDaily(log)
+  await updateAnimeDaily(log)
 }
 
 let warm: Promise<void> | undefined
