@@ -1591,6 +1591,8 @@ open class ViewingActivity : Activity() {
         var clock: PickClock? = null
         /** The best file whose relay by the engine showed nothing, by its own link: read only when nothing else is left. */
         var silent: Source? = null
+        /** What ended it before its last file was read ([readSilent]), said with the notice if that one fails too. */
+        var why: String? = null
         /** The language looked for beside the film once the pick fails. */
         var seeks: String? = null
     }
@@ -1707,6 +1709,7 @@ open class ViewingActivity : Activity() {
      */
     private fun failPick(error: String? = null, status: Int? = null, why: String? = null) {
         val now = picking ?: return
+        if (why != null) now.why = why
         val kind = PlaybackRecovery.kind(error)
         // Refused on purpose, nothing broke.
         if (error != "forbidden" && status !in ENDED_LOGIN && kind !in REFUSALS) {
@@ -1727,7 +1730,7 @@ open class ViewingActivity : Activity() {
         }
         keepFilm(now, when {
             kind in REFUSALS -> requireNotNull(reason)
-            why != null -> "$why $notice"
+            now.why != null -> "${now.why} $notice"
             reason == null || now.pick.kind == PickKind.QUALITY -> notice
             else -> "$notice $reason"
         })
@@ -1740,8 +1743,8 @@ open class ViewingActivity : Activity() {
         now.silent = null
         now.late = true
         endTrial(now)
-        // It did not fail yet.
-        failedFiles.remove(source.data.optString("fileId"))
+        // It did not fail yet, nor stop.
+        source.data.optString("fileId").let { file -> listOf(failedFiles, setAside, stoppedHere).forEach { it.remove(file) } }
         now.file = source.data
         remember()
         if (controls.prepared != null) tryBeside(titleId, source) else load(titleId, source, null)
@@ -1873,8 +1876,11 @@ open class ViewingActivity : Activity() {
         if (now.late) return false
         // The server is asked again, and may give this very file by another link.
         if (data.optBoolean(KEPT_LINK)) return true
-        // [remaining] counts too the ones no better than the film, which end the pick.
-        return remaining > 0 && raceable(data, next).any { !it.optBoolean("unplayable") && mayTakeOver(now, it) }
+        // [remaining] counts too the ones no better than the film, which end the pick. One that the debrid has to download
+        // is not there to take the place: what is ready keeps its time (#4669).
+        return remaining > 0 && raceable(data, next).any {
+            !it.optBoolean("unplayable") && !it.optBoolean(TO_FETCH) && mayTakeOver(now, it)
+        }
     }
 
     /** Whether [file], of the list, may take the place of the film: another one, and of a quality the pick is for. */
