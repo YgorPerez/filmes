@@ -223,6 +223,8 @@ A cada rodada, um filme e uma série. O toque de 50 ms no cartão abre a página
 
 Todos os comandos terminaram no lugar certo. Com tão poucas amostras o p95 é o máximo. No computador e na emulação, uma execução do roteiro acima por entrada com os pôsteres da fixture e o cache de voltar ligado. As voltas cumpriram o tempo nesta amostra do computador e do Redmi. Ficam parciais pelo tamanho da amostra, pela falta das imagens no Redmi e pelos resultados anteriores no computador. O custo médio e o do pior 1% dos quadros, a cadência exibida e a pior pausa física seguem em aberto em todas as linhas.
 
+**Entre a marca da aba e o painel.** Nos 16 toques em Parecidos, houve leituras em que a aba já estava marcada e o medidor ainda não detectava o painel correspondente na janela. Foram 4 a 6 dessas leituras (`stale`) por comando no perfil A e 5 a 6 no B. A marca se manteve e os 16 comandos terminaram com os filtros e os 24 itens no lugar. O contador registra o desencontro no DOM, inclusive quando nenhum painel é detectado. Ele não diz se a pessoa viu o painel anterior nem por quanto tempo. Os 604 e 730 ms da tabela medem do toque até o conteúdo completo.
+
 ### Onde o tempo passou
 
 No Redmi B, a mediana do início da navegação foi **108 ms** desde o toque. O primeiro byte chegou aos **290 ms**, o último aos **358 ms** e o nome correto apareceu no medidor aos **418 ms**. A primeira pintura com conteúdo registrada pelo Chrome veio aos **501 ms**. O medidor lê o DOM entre quadros e pode ver o título antes da pintura. Não dá para afirmar que a tela já o exibia aos 418 ms.
@@ -231,7 +233,7 @@ A espera entre começar a navegação e receber o primeiro byte passou de 78 par
 
 **Tentativa descartada.** No Chrome headless com toque, janela de 390 × 844, CPU normal e rede B, antecipei o import do módulo dos filtros depois da hidratação do título. Em A-B-B-A, com filme e série por rodada, as medianas por rodada foram 595, 601, 593 e 598 ms. O pior tempo com a antecipação foi 892 ms, contra 846 ms sem ela. Sem ganho repetido, o site ficou como estava.
 
-O relatório agora dá os tempos cumulativos da navegação a partir do comando e o tamanho do HTML. Na volta, o maior intervalo entre amostras começa na chamada ao histórico. Antes, o medidor contava os segundos passados lendo o título como uma pausa do Início restaurado.
+O relatório agora dá os tempos cumulativos da navegação a partir do comando e o tamanho do HTML. Cada mediana traz entre parênteses o número de valores disponíveis para aquela medida. Sem valores, a célula mostra `— (0)`. Na volta, o maior intervalo entre amostras começa na chamada ao histórico. Antes, o medidor contava os segundos passados lendo o título como uma pausa do Início restaurado.
 
 ## O que falta
 

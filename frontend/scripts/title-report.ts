@@ -133,9 +133,8 @@ table(
   },
 )
 table(
-  'From the press to the new document (cumulative ms, p50)',
+  'From the press to the new document (cumulative ms), p50 (n) per metric',
   [
-    'n',
     'navigation',
     'first byte',
     'last byte',
@@ -145,9 +144,8 @@ table(
   ],
   plain.flatMap((line) => (line.arrival ? [{ ...line, ...line.arrival }] : [])),
   (line) => line.name,
-  (group) => [
-    group.length,
-    ...(
+  (group) =>
+    (
       [
         'navigation',
         'firstByte',
@@ -156,10 +154,12 @@ table(
         'ready',
         'bytes',
       ] as const
-    ).map((key) =>
-      ms(commandTimes(group.flatMap((line) => line[key] ?? [])).p50),
-    ),
-  ],
+    ).map((key) => {
+      const { p50, samples } = commandTimes(
+        group.flatMap((line) => line[key] ?? []),
+      )
+      return `${ms(p50)} (${samples})`
+    }),
 )
 table(
   'The machine: its load as each command ended',
