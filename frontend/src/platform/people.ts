@@ -512,27 +512,19 @@ async function programmeOf(search: GallerySearch) {
   return cinemaProgramme()
 }
 
-/** The page of the Galeria `search` asks for after `cursor` (the first without one), as the Pessoa `person` (who looks) sees
- * it, "Já vi" and "Na minha lista" about `subject` (whoever looks, but in the rating mode, #569), or null when the engine
- * cannot run here. A visitor (`person` null, #2061) reads the Catálogo alone: `visitorSearch`'s filters, and no mark,
- * progress nor Nota prevista of anyone. Only the app's cards (`app`) say why Não vi cannot take a Já vi off (#3789): the
- * site's never show it, and it weighs on every page of Explorar. */
-export async function galleryPage(
+type GalleryPageOptions = {
+  subject?: string | null
+  cursor?: string
+  within?: BrowseWithin
+  app?: boolean
+}
+
+async function readGalleryPage(
   engine: Engine,
   person: string | null,
   search: GallerySearch,
-  {
-    subject = person,
-    cursor,
-    within,
-    app = false,
-  }: {
-    subject?: string | null
-    cursor?: string
-    within?: BrowseWithin
-    app?: boolean
-  } = {},
-): Promise<GalleryPage | null> {
+  { subject = person, cursor, within }: GalleryPageOptions,
+) {
   const owner = lookerOf(person)
   const programme = await programmeOf(search)
   const read = (request: GallerySearch) =>
@@ -557,6 +549,25 @@ export async function galleryPage(
     ...(page.warnings ?? []),
     ...(programme?.warning ? [programme.warning] : []),
   ]
+  return { page, options, warnings }
+}
+
+/** The page of the Galeria `search` asks for after `cursor` (the first without one), as the Pessoa `person` (who looks) sees
+ * it, "Já vi" and "Na minha lista" about `subject` (whoever looks, but in the rating mode, #569), or null when the engine
+ * cannot run here. A visitor (`person` null, #2061) reads the Catálogo alone: `visitorSearch`'s filters, and no mark,
+ * progress nor Nota prevista of anyone. Only the app's cards (`app`) say why Não vi cannot take a Já vi off (#3789): the
+ * site's never show it, and it weighs on every page of Explorar. */
+export async function galleryPage(
+  engine: Engine,
+  person: string | null,
+  search: GallerySearch,
+  request: GalleryPageOptions = {},
+): Promise<GalleryPage | null> {
+  const { subject = person, cursor, app = false } = request
+  const owner = lookerOf(person)
+  const result = await readGalleryPage(engine, person, search, request)
+  if (!result) return null
+  const { page, options, warnings } = result
   const ids = page.films.map((film) => film.id)
   const about = subject === null ? null : { person: subject, films: ids }
   const other = about !== null && subject !== person ? about : null

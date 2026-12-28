@@ -1,6 +1,6 @@
 import { kindFields, singleKind } from '@filmes/finder/kind-choices'
 import { cardLabel } from '@filmes/finder/home'
-import { seasonPath } from '#/content/paths'
+import { cinemaTabPath, seasonPath } from '#/content/paths'
 import { TitleSearch } from '@filmes/finder/title-search'
 import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
 import {
@@ -234,7 +234,7 @@ function GalleryPosterLink({
   const sizes = usePosterImage()
   return (
     <AppLink
-      href={cinema ? pathOf(film) + '#no-cinema' : pathOf(film, season)}
+      href={cinema ? cinemaTabPath(film.id) : pathOf(film, season)}
       {...link}
       data-card-title={film.title}
       aria-label={[cardLabel(card), originalTitle, date, place]
@@ -721,6 +721,32 @@ type CatalogFiltersProps = {
   arrivals: boolean
 }
 
+function CinemaChips({
+  search,
+  onSearch,
+  owner,
+}: Pick<CatalogFiltersProps, 'search' | 'onSearch'> & { owner: boolean }) {
+  const { cinema, ...rest } = search
+  const next: GallerySearch = cinema ? rest : { ...search, cinema: 'sim' }
+  return (
+    <>
+      <ChipLink
+        href={galleryHref(next)}
+        on={!!cinema}
+        current="true"
+        go={onSearch && (() => onSearch(next))}
+      >
+        No cinema
+      </ChipLink>
+      {owner && (
+        <ChipLink href="/cinemas" on={false}>
+          Cinemas
+        </ChipLink>
+      )}
+    </>
+  )
+}
+
 /** Explorar's header (#2715), Dar notas' too: the search with Filtros and
  * Ordenar, then the mode's link and one row of chips (`ExploreHeader`): the
  * kind, the Destaques, the quick filters and what is on. In Dar notas the
@@ -736,8 +762,6 @@ export function CatalogFilters({
   cinemas = false,
 }: CatalogFiltersProps) {
   const apply = onSearch ?? (() => undefined)
-  const { cinema, ...rest } = search
-  const next: GallerySearch = cinema ? rest : { ...search, cinema: 'sim' }
   const field = useTitleSearch(search, (next) => apply(next, true))
   const { options } = gallery
   const visitor = useVisitorSignIn() !== null
@@ -766,21 +790,11 @@ export function CatalogFilters({
             }
             row={catalogRow({
               cinemaLink: cinemas && (
-                <>
-                  <ChipLink
-                    href={galleryHref(next)}
-                    on={!!cinema}
-                    current="true"
-                    go={onSearch && (() => apply(next))}
-                  >
-                    No cinema
-                  </ChipLink>
-                  {!visitor && (
-                    <ChipLink href="/cinemas" on={false}>
-                      Cinemas
-                    </ChipLink>
-                  )}
-                </>
+                <CinemaChips
+                  search={search}
+                  onSearch={onSearch}
+                  owner={!visitor}
+                />
               ),
               search,
               onSearch,
@@ -883,6 +897,23 @@ type GalleryScreenProps = {
   sendNominate?: SendNominate
 }
 
+function CinemaGuide() {
+  const visitor = useVisitorSignIn() !== null
+  return (
+    <p className="font-ui text-caption text-fg-2">
+      Inclui pré-vendas.{' '}
+      {!visitor && (
+        <AppLink
+          className="text-brand-ink underline"
+          href="/cinemas?programacao=toda"
+        >
+          Ver também os filmes fora do Catálogo
+        </AppLink>
+      )}
+    </p>
+  )
+}
+
 export function GalleryScreen({
   sheet,
   gallery,
@@ -896,7 +927,6 @@ export function GalleryScreen({
   arrivals = false,
   cinemas = false,
 }: GalleryScreenProps) {
-  const visitor = useVisitorSignIn() !== null
   if (gallery === null) return <Unavailable />
   // The sheet's kind is the title's own: a page may hold both (#2713).
   const kindOf = (id: string) =>
@@ -918,19 +948,7 @@ export function GalleryScreen({
         arrivals={arrivals}
       >
         <div className="flex flex-col gap-3 min-[560px]:gap-4">
-          {search.cinema && cinemas && (
-            <p className="font-ui text-caption text-fg-2">
-              Inclui pré-vendas.{' '}
-              {!visitor && (
-                <AppLink
-                  className="text-brand-ink underline"
-                  href="/cinemas?programacao=toda"
-                >
-                  Ver também os filmes fora do Catálogo
-                </AppLink>
-              )}
-            </p>
-          )}
+          {search.cinema && cinemas && <CinemaGuide />}
           {pending ? (
             <PendingResults label={titleWords(search).list} />
           ) : (
