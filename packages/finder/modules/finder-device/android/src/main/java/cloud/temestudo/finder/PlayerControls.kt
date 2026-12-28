@@ -565,6 +565,10 @@ internal class PlayerControls(context: Context, private val television: Boolean)
 
     /** What the player says of a pick over the film (#3915), null when there is nothing more to say. */
     fun tellPick(notice: String?, stays: Boolean = false) = pickNotice.say(notice, stays)
+    /** The words of a pick keep the screen on, or let it go, until they change (#4669). */
+    fun holdScreen(on: Boolean) {
+        pickNotice.keepScreenOn = on && telling
+    }
     /** A pick has its words over the film. */
     val telling get() = pickNotice.text.isNotEmpty()
 
