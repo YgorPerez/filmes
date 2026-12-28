@@ -14,6 +14,7 @@ import {
   MARK,
   PLACE,
 } from '../../test/chromecasts'
+import { playId } from '../ui/tv-page/request'
 import { hashOf, realDebrid } from '../../test/real-debrid'
 
 const NAME = 'Filme 2021 Dublado H264 AAC mp4'
@@ -28,7 +29,7 @@ type Case = {
   /** The service adds the torrent before its answer is lost. */
   lost?: true
   /** The account has the film. */
-  held?: true
+  held?: true | 'first'
   /** The add-on that lists 1080p, and one that lists 720p at once. */
   addon?: number
   lower?: true
@@ -71,6 +72,11 @@ const CASES: Record<string, Case> = {
     unstated: true,
   },
   'the early link hangs': { held: true, link: [HUNG, 0], onlyEarly: true },
+  'the held file hangs, no language named': {
+    held: 'first',
+    link: [HUNG, HUNG, 0],
+    unstated: true,
+  },
   'every link hangs': { held: true, link: [HUNG] },
 }
 
@@ -115,7 +121,7 @@ async function start(
     ['c', { name }],
   ])
   if (about.held)
-    for (const letter of ['a', 'b', 'c'])
+    for (const letter of about.held === 'first' ? ['a'] : ['a', 'b', 'c'])
       rd.torrents.set(letter, {
         hash: hashOf(letter),
         status: 'downloaded',
@@ -184,13 +190,13 @@ async function start(
   const traded = await inTime(
     it.send(tv, 'receber', { code, film: FILM }, MARK),
   )
-  const { play = 'e'.repeat(32) } = (await traded.json()) as { play?: string }
+  const { play = playId() } = (await traded.json()) as { play?: string }
   const asked = Date.now()
   const answer = await inTime(it.send(tv, 'resolver', { ...body, play }, MARK))
   return { status: answer.status, ms: Date.now() - asked, adds: sent.add }
 }
 
-test.each([1500, 2000])(
+test.each([1500, 2000, 12_000])(
   'a receiver that takes %i ms to start is at most a second later',
   async (boot) => {
     const it = await chromecasts(useFixture())
