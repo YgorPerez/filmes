@@ -130,11 +130,37 @@ const withStatus = (
     ? { ...next, status: shown.status }
     : next
 
-/** Whether two answers say the same of her, by the approval or without it. */
-const sameSettings = (a: object, b: object) => {
-  const said = (page: object) =>
-    JSON.stringify({ ...page, saved: undefined, confirmPin: undefined })
-  return said(a) === said(b)
+// Only the values sent by this change can confirm it. The reread may also
+// include an earlier queued save, old playback fields or a different approval.
+function confirms(page: AccountPage, command: Command) {
+  if (!('playback' in page) || page.person !== command.person) return false
+  switch (command.action) {
+    case 'playback':
+      return matchesFields(page.playback, command.profile)
+    case 'titleNames':
+      return (
+        !!page.titleNames && matchesFields(page.titleNames, command.titleNames)
+      )
+    case 'avatar':
+      return (page.avatar ?? null) === command.avatar
+    case 'public':
+      return page.public === command.value
+    case 'history':
+      return page.showHistory === command.value
+    default:
+      return false
+  }
+}
+
+/** Compare fields by name, preserving language order and ignoring legacy fields. */
+function matchesFields(saved: Record<string, unknown>, requested: unknown) {
+  return (
+    requested instanceof Object &&
+    Object.entries(requested).every(
+      ([field, value]) =>
+        JSON.stringify(saved[field]) === JSON.stringify(value),
+    )
+  )
 }
 
 export function Manage({
@@ -319,7 +345,7 @@ export function Manage({
       ? 'Alteração não confirmada. Confira a conexão e tente de novo.'
       : command.action === 'pin'
         ? 'Alteração do PIN não confirmada. Autorize de novo.'
-        : sameSettings(next, data)
+        : !confirms(next, command)
           ? 'Não foi possível salvar. Tente de novo.'
           : ''
     setMessage(words)

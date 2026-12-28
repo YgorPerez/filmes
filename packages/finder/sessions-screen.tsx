@@ -72,6 +72,7 @@ export function SessionsScreen({
   if (list.value === 'failed' || list.value === 'missing')
     return <NotOpened again={list.again} />
   const notice = SESSION_LIST.notice(toTell(rows).length)
+  const focusNotice = fromNotice && !!notice
   return (
     <ScrollView
       // The app's frame gives the margin; the ring needs its room (#2709).
@@ -84,7 +85,7 @@ export function SessionsScreen({
       <Button
         variant="primary"
         focusable
-        hasTVPreferredFocus={!fromNotice}
+        hasTVPreferredFocus={!focusNotice}
         onPress={ask}
       >
         <Words>+ {ASK_FILM.title}</Words>
@@ -92,7 +93,7 @@ export function SessionsScreen({
       {notice && (
         <ListRow
           title={notice}
-          preferred={fromNotice}
+          preferred={focusNotice}
           onPress={() => tell(true)}
         />
       )}
