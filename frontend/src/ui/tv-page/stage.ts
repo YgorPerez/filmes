@@ -7,7 +7,7 @@ import type { Player, Playing } from './player'
 import type { Casa, NoCasa, Profile, TvSite } from './site'
 import type { Listing } from './converted-sources'
 import type { NoSource } from './sources'
-import { type Named, type View, Viewing } from './viewing'
+import { type Named, type Unfinished, type View, Viewing } from './viewing'
 import { whyNot, type Messages, type Words } from './words'
 
 // What the page of a TV does with what the receiver heard and with the keys
@@ -40,6 +40,7 @@ type Given = {
    * say what it is. */
   kind?: TestedTvKind
   sources?: Listing
+  unfinished?: Unfinished
   readMessages: Messages
   /** What it says otherwise of a title that does not play (#4029). */
   words?: Words

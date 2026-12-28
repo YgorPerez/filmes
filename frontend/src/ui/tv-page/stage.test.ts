@@ -1360,3 +1360,25 @@ test('the TV browser resumes past an unsupported file without opening it or conv
   expect(of('conversao')).toEqual([])
   expect(opened).toEqual(['file-1', 'file-3'])
 })
+
+// Qualidade is of the Chromecast and of the app (#4669).
+test('the page of a TV offers no quality, and one that a remote sends changes nothing', async () => {
+  const { hears, last, of, video } = await playing({
+    site: {
+      resolver: ({ from }) =>
+        ok({
+          url: `file-${Number(from) + 1}`,
+          next: Number(from) + 1,
+          sourceDetails: [1080, 720].map((resolution, index) => ({
+            next: index + 1,
+            resolution,
+          })),
+        }),
+    },
+  })
+  const state = last('state')!
+  expect(state).not.toHaveProperty('qualities')
+  await hears({ ...state, type: 'quality', value: 720 } as TvReply)
+  expect(video).toMatchObject({ url: 'file-1', playing: true })
+  expect(of('resolver')).toHaveLength(1)
+})
