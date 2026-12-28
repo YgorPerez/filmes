@@ -20,6 +20,7 @@ import {
   type Search,
   titleFilters,
   galleryText,
+  localGalleryEdit,
   searchEntry,
   TitleSearch,
   pressSearchKey,
@@ -546,6 +547,24 @@ void test('a device without working storage can still filter and search', async 
   assert.deepEqual(result.memory.todos, { genero: 'Drama' })
 })
 
+void test('the first letter keeps the open gallery until the catalog query changes', () => {
+  const films = [{ id: 'p', title: 'Água' }]
+  const results = { films, groups: [], total: 1, next: null }
+  const page = { query: '', filters: { genero: 'Drama' }, films, results }
+  const edit = localGalleryEdit(page, 'á')
+  assert.equal(edit?.query, 'á')
+  assert.equal(edit?.results, results)
+  assert.equal(edit?.films, films)
+  assert.equal(localGalleryEdit(page, 'ág'), undefined)
+  const changed: Filters[] = [
+    { q: 'ág' },
+    { destaque: 'lancamentos' },
+    { cursor: '2' },
+  ]
+  for (const filters of changed)
+    assert.equal(localGalleryEdit({ ...page, filters }, 'á'), undefined)
+})
+
 void test('TV narrows popular titles and releases locally, then searches and restores on deletion', async () => {
   const popular = { id: 'p', title: 'Água' }
   const recent = {
@@ -570,6 +589,10 @@ void test('TV narrows popular titles and releases locally, then searches and res
   })
   assert.deepEqual(await live(''), [popular, recent])
   const initialReads = reads.length
+  assert.deepEqual(live.local(' b!'), [recent])
+  assert.deepEqual(live.local('z'), [])
+  assert.equal(live.local('bo'), undefined)
+  assert.deepEqual(live.local(''), [popular, recent])
   assert.deepEqual(await live(' b!'), [recent])
   assert.deepEqual(await live('k'), [recent])
   assert.deepEqual(await live('𐐀!'), [])

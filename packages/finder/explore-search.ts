@@ -10,7 +10,7 @@ import { predictionOrder } from './loading'
 import { viewerFilters } from './filter-fields'
 import { groupShelf, returnToShelf } from './home'
 import { screenPath } from './routes'
-import { galleryVisit, type Search } from './title-search'
+import { galleryVisit, localGalleryEdit, type Search } from './title-search'
 import { reportFailure } from './failure-report'
 import { tvSuggestions, tvTitleSearch, searchRequest } from './tv-title-search'
 import { type useScreen } from './use-screen'
@@ -82,6 +82,12 @@ export function exploreSearch({
         ? { ...screen.search, back: undefined }
         : screen.search?.back,
     }
+    const local = suggestion ? undefined : live.local(query)
+    if (local) {
+      setSnapshot(undefined)
+      setScreen({ ...screen, search: { ...input, films: local } })
+      return
+    }
     const finish = beginSearch(screen, input)
     finish(live(query, suggestion).then((films) => ({ ...input, films })))
   }
@@ -134,6 +140,13 @@ export function exploreSearch({
     { text, highlight }: { text?: string; highlight?: string } = {},
   ) => {
     setSelected(undefined)
+    if (text !== undefined && screen.search) {
+      const local = localGalleryEdit(screen.search, text)
+      if (local) {
+        setScreen({ ...screen, search: local })
+        return
+      }
+    }
     const current = device.television
       ? screen
       : changeGroup(

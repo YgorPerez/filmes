@@ -65,6 +65,7 @@ export function tvTitleSearch(
     : undefined
   // Keep only this visit's authorized pages, including a read still in flight.
   let initial: Promise<readonly Film[]> | undefined
+  let ready: readonly Film[] | undefined
   async function selection() {
     const pages = await Promise.all(
       ['votos', 'ano'].flatMap((ordem) =>
@@ -88,9 +89,10 @@ export function tvTitleSearch(
         const card = page[i]
         if (card) unique.set(card.id, card)
       }
-    return [...unique.values()]
+    ready = [...unique.values()]
+    return ready
   }
-  return async (query: string, suggestion?: Filters) => {
+  async function read(query: string, suggestion?: Filters) {
     if (suggestion) {
       const filters = {
         ...suggestion,
@@ -106,7 +108,9 @@ export function tvTitleSearch(
       initial = undefined
       throw error
     })
-    const films = await initial
+    return narrow(await initial, chars)
+  }
+  function narrow(films: readonly Film[], chars: string[]) {
     return chars.length
       ? films.filter((card) =>
           searchable(
@@ -115,6 +119,12 @@ export function tvTitleSearch(
         )
       : films
   }
+  // A settled selection needs no intervening skeleton or second screen commit.
+  read.local = (query: string) => {
+    const chars = searchable(query)
+    if (ready && !searchesCatalog(chars)) return narrow(ready, chars)
+  }
+  return read
 }
 
 let requests = 0

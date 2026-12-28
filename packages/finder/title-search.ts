@@ -159,6 +159,26 @@ export function galleryText(current: Filters, text: string): Filters {
   return searchesCatalog(searchable(text)) ? { ...filters, q: text } : filters
 }
 
+/** Before two letters the gallery still asks for the exact same page.
+ * Keep it mounted unless editing removes a highlight, cursor or query. */
+export function localGalleryEdit(
+  search: Search,
+  query: string,
+): Search | undefined {
+  const { filters } = search
+  if (
+    !filters ||
+    !search.results ||
+    search.status ||
+    filters.cursor ||
+    filters.destaque ||
+    filters.q ||
+    searchesCatalog(searchable(query))
+  )
+    return
+  return { ...search, query }
+}
+
 function switchGallery(current: Filters, previous: Filters): Filters {
   const { grupo: _, ...saved } = previous
   return galleryText(
