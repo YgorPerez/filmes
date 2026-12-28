@@ -94,7 +94,7 @@ test('a hidden film still resumes from Para ver after reload', async ({
   })
   const options = cards(page).getByRole('button', { name: /^Opções: / })
   await reactHydrated(options)
-  const link = cards(page).getByRole('link')
+  const link = cards(page).getByRole('link', { name: /continuar assistindo$/ })
   await link.click({ button: 'right' })
   await expect(remove).toBeVisible()
   await page.keyboard.press('Escape')
