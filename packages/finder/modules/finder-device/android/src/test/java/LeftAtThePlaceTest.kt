@@ -106,11 +106,12 @@ class LeftAtThePlaceTest {
         idle()
     }
 
-    /** The film, opened at its start, is 5 s in, and she [picks] another quality or nothing. */
+    /** The film, opened at its start, is 5 s in, and she [picks] another quality or nothing. Each is a title of its own:
+     * the device keeps the place of the first. */
     private fun watching(tv: Boolean, plays: Boolean, picks: Boolean, fault: Fault): Pair<LanguageOrderTest.Viewing, Player.Listener> {
         if (tv) InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature("amazon.hardware.fire_tv", tv)
-        val viewing = screens.open(LanguageOrderTest.Viewing::class.java, Intent().putExtra("viewing", """{"film":"tt9050701",
+        val viewing = screens.open(LanguageOrderTest.Viewing::class.java, Intent().putExtra("viewing", """{"film":"${if (picks) "tt9050702" else "tt9050701"}",
             "household":"home","attendees":["bruno"],"playbackProfile":{"preferredAudioLanguage":"de","fallbackAudioLanguage":"en",
             "subtitleLanguage":"pt","maxResolution":2160,"subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium",
             "subtitleStyle":"white"}}""")).get()
@@ -132,7 +133,7 @@ class LeftAtThePlaceTest {
 
     /** The other file enters at [place], or where the film was as it was left, and plays or not as the film did. */
     private fun leaves(tv: Boolean, fault: Fault, plays: Boolean = true, place: Long? = null) {
-        for (picks in listOf(false, true)) {
+        val entered = listOf(false, true).map { picks ->
             val (viewing, film) = watching(tv, plays, picks, fault)
             viewing.meets(fault, film)
             val said = "$fault, with a pick: $picks"
@@ -143,10 +144,12 @@ class LeftAtThePlaceTest {
             viewing.answer(source(next))
             idle()
             assertEquals(said, next.url, viewing.file())
-            assertEquals(said, place ?: left, openedAt)
             assertEquals(said, plays, openedPlayback!!.playWhenReady)
+            val at = openedAt
             screens.close(viewing)
+            Triple(said, place ?: left, at)
         }
+        assertEquals(entered.map { (said, place) -> said to place }, entered.map { (said, _, at) -> said to at })
     }
 
     private fun stays(tv: Boolean, fault: Fault) {
