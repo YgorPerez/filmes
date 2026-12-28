@@ -124,13 +124,6 @@ export function WideCard({
         backgroundColor: theme.color.sunken,
       }}
     >
-      {/* In memory for when the card closes, or it would be a grey box. */}
-      {!!film.poster && (
-        <Image
-          source={{ uri: film.poster }}
-          className="absolute inset-y-0 left-0 aspect-[2/3]"
-        />
-      )}
       {under && (
         <View testID="under" className="absolute inset-0">
           <Behind film={under} />
