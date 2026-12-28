@@ -9,7 +9,7 @@ import { skipsPauses } from './no-pauses.ts'
 import {
   DAYS,
   EPISODES,
-  film,
+  simklFilm,
   HARBOR,
   isOf,
   later,
@@ -41,8 +41,8 @@ const MOVIES = [
 test.each([
   ['show', show, SHOWS, false],
   ['show', show, SHOWS, true],
-  ['film', film, MOVIES, false],
-  ['film', film, MOVIES, true],
+  ['film', simklFilm, MOVIES, false],
+  ['film', simklFilm, MOVIES, true],
 ] as const)(
   'an undo leaves every %s that she made again, whatever it is by now',
   async (_, was, states, synced) => {
