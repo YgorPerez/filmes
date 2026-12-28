@@ -450,6 +450,9 @@ const SLOW: KeptReport = {
     code: 'slow',
     route: '/filme/$id/',
     took: 4210,
+    answer: 3900,
+    server: 3100,
+    after: 310,
     version: '20261120.101500-7ac8dd0a4',
     film: 'tt9000301',
     device: { kind: 'desktop', browser: 'chrome', browserVersion: '143.0' },
@@ -459,6 +462,29 @@ const SLOW: KeptReport = {
 /** `/operacoes/falhas/3`, one Falha with a report of it. */
 export const Falha: StoryObj<typeof Operations> = {
   render: () => <FailureScreen failure={{ ...FAILURE, reports: [FAILED] }} />,
+}
+
+/** A report of a pick in Qualidade that found no source, and how it ended
+ * (#4866). */
+export const TrocaSemFonte: StoryObj<typeof Operations> = {
+  render: () => (
+    <FailureReportScreen
+      kept={{
+        ...FAILED,
+        report: {
+          ...FAILED.report,
+          code: 'no_source',
+          ending: 'not_better',
+          status: 404,
+        },
+      }}
+    />
+  ),
+}
+
+/** A report of a slow page, and where its time went (#4867). */
+export const RelatorioLento: StoryObj<typeof Operations> = {
+  render: () => <FailureReportScreen kept={{ ...SLOW, image: null }} />,
 }
 
 /** A page slow to open (#3167): its route, and how long each one took. */

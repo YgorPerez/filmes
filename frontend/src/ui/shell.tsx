@@ -1,6 +1,7 @@
 import { PendingEdits } from './pending-edits'
 import { lazy, Suspense, useEffect, type ReactNode } from 'react'
 import type { PushStatus } from '@filmes/engine'
+import { useLocation, useRouteContext } from '@tanstack/react-router'
 import { TabBar } from './ds/tab-bar'
 import type { MenuFace } from './ds/profile-menu-props'
 import { viewersOf } from './site-menu'
@@ -13,6 +14,7 @@ import {
   SkipTarget,
   VisitorNotFound,
 } from './outside-shell'
+import { InShell, waitingShell } from './waiting-shell'
 import { ReportProblem } from './report-button'
 import { TAB_HREFS, tabOf } from './came-from'
 import { useCameFrom } from './came-from'
@@ -183,10 +185,24 @@ export function AppShell({
         data-app-frame=""
         className="flex flex-1 flex-col pb-tab-room min-[900px]:pb-section group-has-[[data-action-bar]]/shell:pb-0"
       >
-        <SkipTarget>{children}</SkipTarget>
+        <SkipTarget>
+          <InShell value>{children}</InShell>
+        </SkipTarget>
         <ReportProblem />
       </div>
     </div>
+  )
+}
+
+/** The shell of a page on its way, for a Dono on her way to one that has it. */
+waitingShell.Frame = function WaitingShell({ children }) {
+  const { owner } = useRouteContext({ from: '__root__' })
+  const { pathname } = useLocation()
+  if (!owner || !tabOf(pathname, owner.person)) return children
+  return (
+    <AppShell owner={owner} path={pathname} alert={null}>
+      {children}
+    </AppShell>
   )
 }
 

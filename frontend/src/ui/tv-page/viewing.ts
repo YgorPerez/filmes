@@ -40,6 +40,7 @@ import {
 import { castSources, sameFile } from './cast-files'
 import { type Listing, titleSources } from './converted-sources'
 import type { TvKey } from './keys'
+import type { Opened, Openings } from './openings'
 import { passing, Place } from './place'
 import {
   FIRST_MS,
@@ -85,6 +86,7 @@ type Prepared = { file: Found; probe: VideoPlayer; began: number }
 type VoicePick = { name: string; language: string }
 
 type Given = {
+  openings: Openings
   readMessages: Messages
   ask: Asking
   household: string
@@ -167,6 +169,7 @@ export class Viewing {
   private _title: TvTitle
   private _called: Named | undefined
   private _view: View = { at: 'loading', tried: 0 }
+  private _resumeAt = 0
   private _place: Place | undefined
   private _files: Sources | undefined
   /** What she took in this title when it had none of her languages. */
@@ -386,8 +389,29 @@ export class Viewing {
       }),
     }
   }
+  private _scope() {
+    const { film, episodeId } = this._title
+    return JSON.stringify([
+      this._who.household,
+      this._given.profile.person,
+      film,
+      episodeId,
+    ])
+  }
+  /** Only for a resume in her own languages. */
+  private _resumed = () => this._resumeAt > 0 && !this._accepted
+  private _observed() {
+    if (!this._resumed()) return
+    return this._given.openings.of(this._scope())
+  }
+  private _remember({ film, detail }: Found, how: Opened) {
+    const file = detail.fileId
+    if (film || !file || !/^[a-f0-9]{64}$/.test(file)) return
+    this._given.openings.saw(this._scope(), file, how)
+  }
   /** How the file opened, for the server's anonymous counts. */
-  private _tell({ provider }: Found, asked: number, reason?: string) {
+  private _tell(file: Found, asked: number, reason?: string) {
+    const { provider } = file
     const after = Date.now() - asked
     void this._given.ask('desfecho', {
       provider,
@@ -434,7 +458,10 @@ export class Viewing {
       if (again) await wait(again)
       if (mine !== this._turn) break
       const read = await place.read()
-      if (typeof read === 'number') return read
+      if (typeof read === 'number') {
+        this._resumeAt = this._title.position ?? read
+        return read
+      }
       why = placeRefusal(read.status, read.error)
       if (!passing(read.status)) break
     }
@@ -464,6 +491,9 @@ export class Viewing {
       avoidAudio: any ? first : undefined,
       maxResolution: tastes.maxResolution,
       restricted: this._blocked,
+      observed: this._observed(),
+      // With nothing observed, the server still counts the resume (#4962).
+      resumed: this._resumed(),
       pickedQuality: false,
       play: playId(),
       context: CONTEXT,
@@ -542,8 +572,10 @@ export class Viewing {
         resolve(undefined)
       }
       attempt.converting(Boolean(first.film && this._player.promote))
+      const began = performance.now()
       void openAt(this._player, first, position).then((reason) => {
         if (mine !== this._turn || !this._cancelOpening) return
+        this._remember(first, reason ? 'failed' : performance.now() - began)
         this._tell(first, asked, reason)
         if (reason) void attempt.failed(reason, () => resolve(undefined))
         else attempt.ready()
@@ -657,6 +689,7 @@ export class Viewing {
   /** It played, and then the file failed: the next one goes on from there. */
   private _stopped(reason: string) {
     this._files!.trouble('file_stopped', { reason })
+    this._remember(this._found!, 'broke')
     if (reason === 'media_silent') {
       // Keep a manual choice or the last available picture (#4599).
       if (this._chosen === this._found || this._pending || this._cancelOpening)

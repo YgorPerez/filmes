@@ -1,6 +1,6 @@
 import { signInPath } from '#/content/paths'
 import { useState, type ComponentProps } from 'react'
-import { forgetLinks } from '@filmes/finder/forget-links'
+import { forgetFiles } from '@filmes/finder/forget-links'
 import { changeRefusal, waitSeconds } from '@filmes/finder/pin-wait'
 import { browserStorage } from '@filmes/finder/settings'
 import {
@@ -292,7 +292,7 @@ function Settings({
         <DeviceSettings
           signOut={() => {
             forgetLastViewers()
-            forgetLinks(browserStorage())
+            forgetFiles(browserStorage())
             client.clear()
           }}
         />

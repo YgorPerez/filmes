@@ -4,6 +4,7 @@ import * as Updates from 'expo-updates'
 import { Linking } from 'react-native'
 import { bundleName, watchErrors } from './app-errors'
 import version from './app-version.json'
+import { timedReads } from './app-openings'
 import { limited } from './app-reads'
 import { downloadReceiver, finderClient } from './client'
 import { receiveConnection } from './connection'
@@ -73,11 +74,7 @@ export function finishPractice() {
   device.finishPractice()
 }
 
-export async function network(action: string, body?: Record<string, unknown>) {
-  return JSON.parse(
-    await device.call(action, body ? JSON.stringify(body) : null),
-  )
-}
+export const network = timedReads((action, body) => device.call(action, body))
 
 /** A page of the site the app has none for, in the browser. */
 export function openWeb(path: string) {

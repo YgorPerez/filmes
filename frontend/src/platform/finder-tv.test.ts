@@ -21,6 +21,7 @@ import {
   point,
 } from '../../test/finder'
 import { tvConfirmAction, tvRequest } from './households'
+import { withRequestScope } from './server-env'
 import { loginBack } from '#/content/paths'
 
 test('Finder TV: only a same-origin Dono member approves a code, only the polling secret collects it, once', async () => {
@@ -452,6 +453,18 @@ test('Finder TV: the bearer opens shelves and a session, confirms the film and r
   expect((await api('prateleiras', token, { person: 1 })).status).toBe(400)
   expect((await api('prateleiras', token, { person: 'vera' })).status).toBe(400)
   expect((await api('prateleiras', token, { person: 'iara' })).status).toBe(200)
+  // An app that asks gets the server's own time with the page (#4867).
+  const shelves = async (asked: object) =>
+    (
+      await withRequestScope(() =>
+        api('prateleiras', token, { person: 'iara', ...asked }),
+      )
+    ).json() as Promise<object>
+  expect(await shelves({ serverTime: true })).toHaveProperty(
+    'serverMs',
+    expect.any(Number),
+  )
+  expect(await shelves({})).not.toHaveProperty('serverMs')
   const shelvesWith = (attendees: unknown) =>
     api('prateleiras', token, { person: 'iara', attendees })
   expect((await shelvesWith('bruno')).status).toBe(400)
@@ -479,6 +492,64 @@ test('Finder TV: the bearer opens shelves and a session, confirms the film and r
     expect((await watch(iara, day)).status).toBe(400)
   const queued = await watch(iara, '2026-11-19')
   expect(await queued.json()).toEqual({ film, watched: '2026-11-19' })
+})
+
+test('Finder TV: a group still being chosen has its Início made, and answers before it is', async () => {
+  const { api, engine, deviceToken } = await pairedDevice(useFixture())
+  const lists: string[] = []
+  const running: Promise<unknown>[] = []
+  const { run } = engine
+  vi.spyOn(engine, 'run').mockImplementation((effect, options) => {
+    const outcome = run(effect, {
+      ...options,
+      onOpening: ({ kind, list }) => void lists.push(`${kind} ${list}`),
+    })
+    running.push(outcome)
+    return outcome
+  })
+  const attendees = ['bruno', 'iara']
+  const prepare = (asked: unknown) =>
+    api('sessao', deviceToken, { prepare: asked })
+  for (const wrong of [
+    null,
+    { attendees },
+    { attendees: 'bruno', chooser: 'bruno' },
+  ])
+    expect((await prepare(wrong)).status).toBe(400)
+
+  const answer = await prepare({ attendees, chooser: 'bruno' })
+  expect(answer.status).toBe(200)
+  expect(await answer.json()).toEqual({})
+  // The TV asks one Sessão at a time, so this one cannot hold the next.
+  expect(lists).toEqual([])
+  await Promise.all(running)
+
+  expect((await api('sessao', deviceToken, { attendees })).status).toBe(200)
+  expect(lists).toEqual(['prepare computed', 'open reused'])
+})
+
+test("Finder TV: opening a group's Sessão makes the rows of each one in it again, before they come back", async () => {
+  const { api, engine, deviceToken } = await pairedDevice(useFixture())
+  const parts: string[] = []
+  const running: Promise<unknown>[] = []
+  const { run } = engine
+  vi.spyOn(engine, 'run').mockImplementation((effect, options) => {
+    const outcome = run(effect, {
+      ...options,
+      onTiming: (part) => void parts.push(part),
+    })
+    running.push(outcome)
+    return outcome
+  })
+  const attendees = ['bruno', 'iara']
+  expect((await api('sessao', deviceToken, { attendees })).status).toBe(200)
+  await Promise.all(running)
+  parts.length = 0
+
+  for (const person of attendees)
+    expect((await api('prateleiras', deviceToken, { person })).status).toBe(200)
+  expect(parts).toContain('finderSections')
+  expect(parts).not.toContain('finderFilms')
 })
 
 test('a TV viewing receipt survives another rating without changing authors', async () => {

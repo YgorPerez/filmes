@@ -1419,6 +1419,26 @@ await test('a locked viewer submits the PIN only to unlock, never in group reque
   ])
 })
 
+await test('Início of a group is asked ahead only once two are in it, and never past a PIN', async () => {
+  const calls: unknown[] = []
+  const client = finderClient(async (action, body) => {
+    calls.push([action, body])
+    return {}
+  })
+  const [bruno, iara] = [
+    { person: 'bruno', name: 'Bruno' },
+    { person: 'iara', name: 'Iara' },
+  ]
+  await client.prepareGroup([bruno])
+  await client.prepareGroup([bruno, { ...iara, locked: true }])
+  assert.deepEqual(calls, [])
+  await client.prepareGroup([iara, bruno])
+  // Inside `prepare`, a server from before it refuses it and opens no Sessão.
+  assert.deepEqual(calls, [
+    ['sessao', { prepare: { attendees: ['iara', 'bruno'], chooser: 'iara' } }],
+  ])
+})
+
 await test('shared discovery excludes private lists and keeps individual filters out of group requests', async () => {
   const { discoverySearch } = await import('./filter-query.ts')
   const filters = {

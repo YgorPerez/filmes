@@ -1,4 +1,4 @@
-import { FilmIdentity } from '@filmes/finder/screens'
+import { FilmIdentity, Title } from '@filmes/finder/screens'
 import { evidenceInStars } from '@filmes/engine/star-wording'
 import { predictedCaption } from '@filmes/finder/stars'
 import { AppLink } from './button'
@@ -202,22 +202,28 @@ export function FilmHeader({
   )
 }
 
-/** The head while the title comes, with the room of what she does with it. */
+/** The head while the title comes, with the room of what she does with it.
+ * `name`, when what opened it already says it (a card). */
 export function FilmHeaderSkeleton({
   top,
   column,
-}: Pick<FilmHeaderProps, 'top' | 'column'>) {
+  name,
+}: Pick<FilmHeaderProps, 'top' | 'column'> & { name?: string }) {
   return (
     <div className="@container/head">
       <div className={column}>
         {top}
-        <div aria-hidden="true" className={cx(GRID, UNDER_ART)}>
+        <div className={cx(GRID, UNDER_ART)}>
           <Skeleton
             shape="md"
             className="aspect-[2/3] @min-[58rem]/head:row-span-2"
           />
           <div className="flex flex-col">
-            <SkeletonText width="90%" className="text-display" />
+            {name === undefined ? (
+              <SkeletonText width="90%" className="text-display" />
+            ) : (
+              <Title as="h2">{name}</Title>
+            )}
             <SkeletonText width="70%" className="mt-2 text-caption" />
             <div className="mt-3 flex gap-5">
               <Skeleton className="h-10 w-16" />

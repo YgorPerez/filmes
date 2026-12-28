@@ -14,7 +14,7 @@ import { ListRow, PageTitle, RowGroup } from './page-parts'
 import { optionRowLabel } from './player-options'
 import { ProfileFace } from './profile-face'
 import { focusRoom, PageFrameContext } from './use-landing'
-import { actorTitle, useViewerChoice } from './viewer-choice'
+import { actorTitle, useGroupAhead, useViewerChoice } from './viewer-choice'
 import type { pageRoom } from './viewport'
 import { useViewport } from './viewport-root'
 
@@ -31,6 +31,8 @@ type Props = {
   group?: boolean
   unlock: (person: string, pin: string) => Promise<void>
   choose: (viewers: Profile[], chooser: Profile) => void
+  /** A group is ready to go in: its Início may be made ahead. */
+  prepare?: (viewers: readonly Profile[]) => void
   /** She came to go on with what her browser plays. */
   cancelTarget?: () => void
   report: () => void
@@ -56,6 +58,7 @@ export function ProfilesView(props: Props) {
   // Whose PIN she gave up on: the TV's focus comes back to what asked it.
   const [left, setLeft] = useState<string>()
   const locked = pending?.viewers.find((p) => p.locked)
+  useGroupAhead(picker, props.prepare)
   function start(viewers: Profile[], chooser: Profile) {
     if (viewers.some((p) => p.locked)) return setPending({ viewers, chooser })
     props.choose(

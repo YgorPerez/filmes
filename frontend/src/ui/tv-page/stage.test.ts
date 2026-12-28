@@ -240,6 +240,56 @@ test('a title plays as whoever sent it, from where she stopped, with no question
   })
 })
 
+test('a slow direct open changes only a later resume on this receiver (#4929)', async () => {
+  const slow = 'a'.repeat(64)
+  const fast = 'b'.repeat(64)
+  const observed = {
+    [slow]: { slowDirect: true },
+    [fast]: { promptDirect: true },
+  }
+  let position = 120_000
+  const set = await playing({
+    opens(url) {
+      vi.advanceTimersByTime(url === 'slow' ? 9500 : 300)
+      return undefined
+    },
+    site: {
+      posicao: () => ok({ position, revisions: [1] }),
+      resolver: (body) =>
+        body.observed || body.from
+          ? ok({ url: 'fast', fileId: fast, next: body.from ? 2 : 1 })
+          : ok({ url: 'slow', fileId: slow, next: 1 }),
+    },
+  })
+  const { on, video, of, player, settle, hears, title } = set
+  expect(video.url).toBe('slow')
+  player.heard({ failed: 'media_stalled' })
+  await settle()
+  expect(of('resolver').map((body) => body.observed)).toEqual([
+    undefined,
+    undefined,
+  ])
+  async function reopen(more: object = {}) {
+    on.key('back')
+    await settle()
+    await hears({ ...title, ...more })
+    return of('resolver').at(-1)?.observed
+  }
+  expect(await reopen()).toEqual(observed)
+  expect(video.url).toBe('fast')
+  expect(
+    of('desfecho')
+      .filter((body) => body.played)
+      .map((body) => body.firstFrame),
+  ).toEqual([9500, 300, 300])
+  vi.setSystemTime(Date.now() + 16 * 60_000)
+  expect(await reopen()).toBeUndefined()
+  position = 0
+  expect(await reopen()).toBeUndefined()
+  position = 120_000
+  expect(await reopen(episode)).toBeUndefined()
+})
+
 test('Ver na TV starts where the phone stopped, not where the server knows', async () => {
   const { video } = await playing({}, { position: 700_000 })
   expect(video.position).toBe(700_000)

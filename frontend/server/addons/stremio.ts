@@ -153,7 +153,7 @@ const words: [RegExp, string][] = [
   [/\b(?:ita|italian[oa]?)\b/i, 'it'],
   [/(?:\b|\dx)(?:rus|russian)\b/i, 'ru'],
 ]
-// The language codes release names use in a subtitle list.
+// The language codes release names use, in a subtitle list above all.
 const listed: [RegExp, string][] = [
   [/^(?:por|pt-?br|portugu[eê]se?)$/i, 'pt-BR'],
   [/^(?:eng|english)$/i, 'en'],
@@ -195,7 +195,8 @@ const listed: [RegExp, string][] = [
   [/^(?:may|msa|malay)$/i, 'ms'],
   [/^(?:tha|thai)$/i, 'th'],
 ]
-const listedCode = (token: string) =>
+/** The code of the language that one word of a release name names. */
+export const languageCode = (token: string) =>
   listed.find(([pattern]) => pattern.test(token))?.[1]
 /** The languages `text` lists as subtitles (`Sub (Rus Deu)`, `SUB ITA`),
  * and `text` without those lists. */
@@ -208,7 +209,7 @@ function subtitleLists(text: string) {
       const inParentheses = list.trimStart().startsWith('(')
       let kept = 0
       for (const token of tokens) {
-        const code = listedCode(token)
+        const code = languageCode(token)
         if (code) subtitles.add(code)
         else if (!inParentheses) break
         kept++
