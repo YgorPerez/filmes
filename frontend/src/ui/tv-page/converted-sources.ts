@@ -157,6 +157,45 @@ function converter(
     })
     return { ...counting, download }
   }
+  /** `file` with the film of its converted version. `given`: how long it has
+   * for its first film, when that is not `FIRST_MS`. */
+  async function filmOf(
+    file: Found,
+    about: ConvertedFile & { download: string },
+    language?: string,
+    given?: number,
+  ): Promise<Found | undefined> {
+    const { debridRef, resolution, original } = file.converts
+    const patience = () => (doubted ? given : undefined)
+    try {
+      const counting = countOf(
+        about.download,
+        () => patience() ?? FIRST_MS,
+        () => opens,
+      )
+      const play = (await film())(about, {
+        failures: attempt(debridRef),
+        languages: languages(wanted, original, language),
+        resolution,
+        trouble: (kind, why) => {
+          counting.trouble(kind, why)
+          trouble(kind, why)
+        },
+        patience,
+        works: () => {
+          doubted = false
+          counting.works()
+        },
+      })
+      count = counting
+      const opens: Found = { ...file, film: play && counting.of(play) }
+      return play && opens
+    } catch (error) {
+      // The part did not load: the file does not open, as any other.
+      trouble('converted_part', { reason: errorCode((error as Error).name) })
+      return undefined
+    }
+  }
   return {
     replaced: () => count?.replaced(),
     cutShort() {
@@ -177,7 +216,7 @@ function converter(
       /** Over a film, where each way has the same time (#4669). */
       inFull = false,
     ): Promise<Found | undefined> {
-      const { download, debridRef, resolution, original } = file.converts
+      const { download, debridRef } = file.converts
       const failures = attempt(debridRef)
       if (!download || !failures.mayAsk(download)) return
       remember(file.detail.fileId, failures, download)
@@ -190,39 +229,13 @@ function converter(
       if (cancel?.signal.aborted) return
       if (!available(answer, failures, download, trouble)) return
       const given = doubted && !inFull ? DOUBTED_MS : undefined
-      const patience = () => (doubted ? given : undefined)
       doubted = true
-      try {
-        const counting = countOf(
-          download,
-          () => patience() ?? FIRST_MS,
-          () => opens,
-        )
-        const play = (await film())(
-          { ...(answer.body as ConvertedFile), download },
-          {
-            failures,
-            languages: languages(wanted, original, language),
-            resolution,
-            trouble: (kind, why) => {
-              counting.trouble(kind, why)
-              trouble(kind, why)
-            },
-            patience,
-            works: () => {
-              doubted = false
-              counting.works()
-            },
-          },
-        )
-        count = counting
-        const opens: Found = { ...file, film: play && counting.of(play) }
-        return play && opens
-      } catch (error) {
-        // The part did not load: the file does not open, as any other.
-        trouble('converted_part', { reason: errorCode((error as Error).name) })
-        return undefined
-      }
+      return filmOf(
+        file,
+        { ...(answer.body as ConvertedFile), download },
+        language,
+        given,
+      )
     },
   }
 }
