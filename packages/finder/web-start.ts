@@ -35,12 +35,16 @@ export function whyFailed({
   code,
   mediaFailed,
   terms,
+  recordings,
 }: {
   code?: string
   mediaFailed?: boolean
   terms?: boolean
+  /** Only gravações de cinema are left, which play by her hand alone. */
+  recordings?: readonly unknown[]
 }): StartFailure {
   if (terms) return 'refused'
+  if (recordings) return 'no-source'
   const kind = recoveryKind(code)
   if (NO_ANSWER.includes(kind)) return 'network'
   if (!NO_FILE.includes(kind)) return 'refused'

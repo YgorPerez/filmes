@@ -153,7 +153,10 @@ async function withQuestion(
   )
   const said = (await answer.json()) as { tried?: number }
   const asks = askLanguage(
-    sourceDetails.filter(({ fileId }) => !fileId || !gone.has(fileId)),
+    // A recording plays only when she picks it (#4331).
+    sourceDetails.filter(
+      ({ fileId, camera }) => !camera && (!fileId || !gone.has(fileId)),
+    ),
     {
       // As she has it: nobody may know which language Original is.
       list: strings(body.acceptedAudio) ? body.acceptedAudio : codes,

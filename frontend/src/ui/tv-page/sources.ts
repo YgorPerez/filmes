@@ -83,6 +83,8 @@ export type NoSource = {
   asks?: AskedLanguage
   /** The Episódio has not aired (#4920). */
   notAired?: NotAired
+  /** With nothing else left, the gravações de cinema she may pick (#4331). */
+  recordings?: SourceDetail[]
 }
 export type PickResult = Found | NoSource['error'] | undefined
 export type Sources = {
@@ -132,7 +134,11 @@ type Resolved = {
   /** The Episódio that follows, when it has not aired yet. */
   stillToAir?: string
 }
-type Refused = Partial<Omit<NoSource, 'tried'>> & { debrid?: string }
+type Refused = Partial<Omit<NoSource, 'tried' | 'recordings'>> & {
+  debrid?: string
+  cameraOnly?: boolean
+  sourceDetails?: SourceDetail[]
+}
 
 /** What the TV hears first in the file: the one language it has, or the one
  * asked for, when the server knows that it comes first. */
@@ -178,12 +184,16 @@ function fileOf(said: Resolved, wanted: string, only: boolean): Found {
 }
 function refusalOf(answer: Answer): Omit<NoSource, 'tried'> {
   if (!answer) return { error: 'network_error' }
-  const { debrid, error, asks, notAired } = (answer.body ?? {}) as Refused
+  const said = (answer.body ?? {}) as Refused
+  const { debrid, error, asks, notAired, sourceDetails = [] } = said
   // With `debrid`, the Casa has one, and it refused the account.
   return {
     error: debrid ?? error ?? httpFailure(answer.status),
     asks,
     notAired,
+    ...(said.cameraOnly && {
+      recordings: sourceDetails.filter(({ camera }) => camera),
+    }),
   }
 }
 

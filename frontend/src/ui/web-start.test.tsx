@@ -344,6 +344,50 @@ it('fails for the last file once no other is left', async () => {
   ])
 })
 
+it('has no source with only cinema recordings left, and the one she picks is another start', async () => {
+  const sourceDetails = [{ ...FILES[0]!, camera: true }]
+  resolver = ({ from }) =>
+    from === 0 && !picked
+      ? Response.json(
+          { error: 'no_source', cameraOnly: true, sources: [1], sourceDetails },
+          { status: 404 },
+        )
+      : Response.json({
+          ...sourceDetails[0]!,
+          url: 'https://link.example/1',
+          sources: [1],
+          sourceDetails,
+        })
+  let picked = false
+  const { play, show, run, player } = open()
+  await play()
+  await pass(1000)
+  expect(player().failure?.recordings).toHaveLength(1)
+  picked = true
+  await act(async () => void player().chooseSource(1))
+  await pass(1000)
+  await show()
+  await run(11_000)
+  expect(starts()).toMatchObject([
+    { trigger: 'play', verdict: 'missed', reason: 'no-source' },
+    { trigger: 'file-confirmed', verdict: 'passed' },
+  ])
+})
+
+it('is no failure that an episode has not aired', async () => {
+  resolver = () =>
+    Response.json(
+      { error: 'no_source', notAired: { message: 'Ainda não estreou' } },
+      { status: 404 },
+    )
+  const { play } = open()
+  await play()
+  await pass(1000)
+  expect(starts()).toMatchObject([
+    { verdict: 'inconclusive', reason: 'unmeasured' },
+  ])
+})
+
 it('starts again when she tries after a terminal error', async () => {
   resolver = () => Response.json({ error: 'no_source' }, { status: 404 })
   const { play } = open()
