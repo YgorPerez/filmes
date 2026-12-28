@@ -70,7 +70,10 @@ function DataWeKeep() {
         ela é a mesma quando você conecta de novo. Título adulto não entra, nem
         o nome. Se você conectar a sua conta do Trakt, guardamos o histórico, as
         notas, a lista para ver e as séries largadas que ele nos dá, com o nome,
-        os números e as datas de cada título, e isso entra no seu gosto.
+        os números e as datas de cada título, e isso entra no seu gosto. Se você
+        conectar a sua conta do MyAnimeList, não lemos a sua lista: guardamos o
+        que o seu último arquivo dizia de cada anime e o que o Finder enviou
+        depois.
       </p>
       <p>
         <strong>O que você publica.</strong> O Perfil, as Resenhas, os
@@ -144,10 +147,11 @@ function InTheHousehold() {
       <p>
         Algumas coisas pedem sempre a sua própria conta Google: baixar, exportar
         ou restaurar os seus dados, excluir a conta, mudar o seu PIN, conectar o
-        Trakt, o Simkl, um aparelho ou outro aplicativo, entregar a alguém um
-        perfil de que você cuida e, em seu nome, criar uma Casa, pôr alguém nela
-        e ver ou trocar a senha e o link dela. O perfil de uma criança não muda
-        a própria idade. O seu e-mail não aparece para quem abriu o seu perfil.
+        Trakt, o Simkl, o MyAnimeList, um aparelho ou outro aplicativo, entregar
+        a alguém um perfil de que você cuida e, em seu nome, criar uma Casa, pôr
+        alguém nela e ver ou trocar a senha e o link dela. O perfil de uma
+        criança não muda a própria idade. O seu e-mail não aparece para quem
+        abriu o seu perfil.
       </p>
       <p>
         Um Dono da Casa pode pôr nela alguém que já tem conta. Se for você, e se
@@ -330,9 +334,10 @@ function Purposes() {
         <li>
           <strong>Com o seu consentimento</strong> (art. 7º, I): o Perfil
           público, que você escolhe ao criar a conta e pode fechar quando
-          quiser; a conexão com o Trakt e com o Simkl; a importação do diário de
-          outra Pessoa; o ano de nascimento de uma criança; e o texto e a imagem
-          que você juntar no &quot;Relatar problema&quot;.
+          quiser; a conexão com o Trakt, com o Simkl e com o MyAnimeList; a
+          importação do diário de outra Pessoa; o ano de nascimento de uma
+          criança; e o texto e a imagem que você juntar no &quot;Relatar
+          problema&quot;.
         </li>
         <li>
           <strong>Por interesse legítimo</strong> (art. 7º, IX): os registros de
@@ -450,6 +455,13 @@ function Sharing() {
           episódios vistos, nas notas, nos estados e na lista para ver.
         </li>
         <li>
+          <strong>MyAnimeList</strong> (fora do Brasil): se você conectar a sua
+          conta, com a autorização dada ao conectar, enviamos até que episódio
+          você viu, a nota e o estado dos animes que o seu arquivo não tem e dos
+          que você mudar depois dele, inclusive o que veio de outros serviços.
+          Título adulto não vai. A sua lista de lá não é lida.
+        </li>
+        <li>
           <strong>O serviço de push do seu navegador</strong> (do Google, da
           Apple, da Mozilla ou da Microsoft, nos Estados Unidos): entrega os
           avisos, se você permitir. O aviso vai cifrado.
@@ -511,6 +523,14 @@ function Retention() {
           parte do seu gosto e fica, até você tirar em Importar. O que o Finder
           enviou fica guardado pelos mesmos 30 dias, para poder desfazer, ou só
           até você desconectar, se for antes.
+        </li>
+        <li>
+          <strong>A conexão com o MyAnimeList:</strong> enquanto você a
+          mantiver. Ao desconectar, apagamos na hora a autorização e o registro
+          do que o Finder enviou, que também serve para desfazer o envio por 30
+          dias. O MyAnimeList não tem como receber a autorização de volta: a que
+          ele deu ao Finder acaba sozinha lá. O que veio do seu arquivo fica,
+          até você tirar em Importar.
         </li>
         <li>
           <strong>As cópias de segurança:</strong> uma cópia por noite, e a mais
@@ -629,10 +649,11 @@ function Security() {
   return (
     <>
       <p>
-        Todo acesso é por HTTPS. As credenciais de outros serviços e as do Trakt
-        e do Simkl ficam cifradas, e dos links e tokens de acesso guardamos só
-        um resumo. Se acontecer um incidente de segurança que possa causar risco
-        ou dano relevante a você, avisamos você e a ANPD (LGPD, art. 48).
+        Todo acesso é por HTTPS. As credenciais de outros serviços e as do
+        Trakt, do Simkl e do MyAnimeList ficam cifradas, e dos links e tokens de
+        acesso guardamos só um resumo. Se acontecer um incidente de segurança
+        que possa causar risco ou dano relevante a você, avisamos você e a ANPD
+        (LGPD, art. 48).
       </p>
     </>
   )
@@ -686,7 +707,7 @@ const VERSIONS: ReadonlyArray<readonly [version: number, change: string]> = [
   ],
   [
     13,
-    'você pode conectar a sua conta do Simkl. O Finder lê a lista de lá, guarda essa lista enquanto a conexão durar e envia para lá o seu histórico e as mudanças. Quem conecta a conta do Trakt autoriza o mesmo: o Finder lê de lá e envia o histórico, as notas, a lista para ver e as séries largadas, e não só o filme da Sessão. Ao importar uma lista do AniList, do MyAnimeList ou do Kitsu, o Finder guarda os códigos e as marcações dos animes e descarta o arquivo original.',
+    'você pode conectar a sua conta do Simkl. O Finder lê a lista de lá, guarda essa lista enquanto a conexão durar e envia para lá o seu histórico e as mudanças. Quem conecta a conta do Trakt autoriza o mesmo: o Finder lê de lá e envia o histórico, as notas, a lista para ver e as séries largadas, e não só o filme da Sessão. Quem conecta a conta do MyAnimeList autoriza só o envio: o Finder não lê a lista de lá e manda o que muda aqui depois do último arquivo. Ao importar uma lista do AniList, do MyAnimeList ou do Kitsu, o Finder guarda os códigos e as marcações dos animes e descarta o arquivo original.',
   ],
 ]
 

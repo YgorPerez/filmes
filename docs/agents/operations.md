@@ -14,6 +14,8 @@ Com `FILMES_DATA_STORE=sqlite` e `FILMES_BACKUPS`, o app faz às 04:00 de São P
 
 Trocar `FILMES_TRAKT_TOKEN_KEY` torna ilegíveis os tokens de todos os Serviços conectados, então cada Pessoa precisa conectar de novo, e muda a assinatura do número da conta que o Finder guarda (`signed`, `frontend/src/platform/connected-service.ts`). Quem conecta de novo a mesma conta parece ter outra (#4743): o que ela tinha desfeito é enviado outra vez, e o registro do Desfazer de antes é apagado. Não há como reconhecer a conta com a chave nova. Troque-a só se ela vazou, e avise antes quem tem o Simkl conectado.
 
+A conexão com o MyAnimeList (#4199) só aparece com `FILMES_MAL_CLIENT_ID`, `FILMES_MAL_CLIENT_SECRET` e `FILMES_MAL_ON=on`. As chaves sozinhas não a ligam: ligar é decisão do Dono, depois do sim do MyAnimeList.
+
 O servidor do site confere as variáveis dele ao subir (#3492), pela lista de `frontend/server/variables.server.ts`. Nenhuma é obrigatória. Com uma errada, ele sai antes de atender e diz o nome dela, nunca o valor; o deploy espera a resposta por uns 6 minutos, desiste, mostra essa linha no log e deixa no ar a versão de antes. Conserte a linha no `/opt/filmes/app.env` e publique de novo. As do motor são conferidas por ele, e um erro ali não derruba o servidor.
 
 Os Relatórios de falha (#2924) ficam em `FILMES_REPORTS_DB` (ou `<banco>-reports.sqlite`; na imagem, `/data/reports.sqlite`), sem backup nem export. `FILMES_FAILURE_REPORTS=on` liga o envio, e o deploy a põe no `app.env` (`volumeStep`, #2934); sem ela, `/api/falhas` recusa e o que já chegou continua legível em Operações até expirar. As Falhas em que eles se juntam (#2927) ficam no mesmo arquivo e não expiram.
