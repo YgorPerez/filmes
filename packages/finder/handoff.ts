@@ -538,6 +538,30 @@ export async function targetViewing(
   return { viewing: held && 'resume' in held ? held : null, ...said, tv: true }
 }
 
+/** What a link opens for the profile she chose. The page that asked may be read
+ * again, by a newer shelf or the connection coming back: the server gives the
+ * browser's place once, so a later read has the first answer, and `show` runs
+ * once. A read that failed is asked again. */
+export function openedOnce<T>(
+  read: () => Promise<T>,
+  show: (opened: T) => void,
+) {
+  let opened: Promise<T> | undefined
+  let shown = false
+  return async (isCurrent: () => boolean) => {
+    opened ??= read()
+    const answer = await opened.catch((error: unknown) => {
+      opened = undefined
+      throw error
+    })
+    if (isCurrent() && !shown) {
+      shown = true
+      show(answer)
+    }
+    return answer
+  }
+}
+
 export function playbackDetails({
   id,
   title,

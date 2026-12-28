@@ -11,6 +11,9 @@ import {
   squareDistance,
 } from './phone-screen.ts'
 
+/** Between any two steps: is the app still the one in front? */
+const FRONT = "guard dumpsys window | grep -q 'mCurrentFocus=.* app[.]id/'"
+
 const node = (
   bounds: string,
   { words = '', said = '', id = '', clickable = true } = {},
@@ -86,15 +89,18 @@ void test('a measured tap is marked with what to look at and touches where the r
     'wait 50',
     'up 324 2285',
     'wait 3000',
+    FRONT,
     'mark trial 1 open-title tap page/app/end',
     'down 194 900',
     'wait 50',
     'up 194 900',
     'wait 1450',
+    FRONT,
     'wait 300',
     'mark trial 2 back key app/app/end',
     'key 4',
     'wait 900',
+    FRONT,
     'wait 300',
   ])
   // Each measured trial ends with its readings; the setup has none.
@@ -129,6 +135,7 @@ void test('a burst is one trial whose taps come before the screen can answer', (
     'wait 50',
     'up 3 4',
     'wait 1450',
+    FRONT,
     'wait 300',
   ])
 })
@@ -161,6 +168,7 @@ void test('a drag follows the finger, and one that rests lifts it without a thro
     ...Array.from({ length: 20 }, () => ['wait 8', 'move 540 900']).flat(),
     'up 540 900',
     'wait 1500',
+    FRONT,
     'wait 300',
   ])
 })

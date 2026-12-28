@@ -486,3 +486,41 @@ export function earliestPresent(
     ) ?? focus
   )
 }
+
+/** The screen's pixels, after the header of a raw `screencap`. */
+const PIXELS = 'screencap | tail -c +17'
+
+/** A strip across the profile's picture in the closed menu, on a 1920-wide
+ * screen: 64 pixels of 4 bytes. */
+export const PROFILE_STRIP = { from: (272 * 1920 + 96) * 4, bytes: 256 }
+
+/** `plan` with a look at the screen before its first key, which has to land on
+ * the good profile picker, and before its second, when the profile that opened
+ * has to be the expected one. The presser stops at the first look that differs:
+ * out of step, the keys once entered another person's profile (#4703). Both are
+ * MD5 sums: of the whole picker, and of the open profile's `PROFILE_STRIP`. */
+export function guardedPlan(
+  plan: string,
+  looks: { picker: string; profile: string },
+) {
+  const { from, bytes } = PROFILE_STRIP
+  const checks = [
+    `expect picker ${looks.picker} ${PIXELS} | md5sum`,
+    `expect profile ${looks.profile} ${PIXELS} | tail -c +${from + 1} | head -c ${bytes} | md5sum`,
+  ]
+  return plan
+    .split('\n')
+    .flatMap((line, at, lines) => {
+      const key = lines[at + 1]?.startsWith('down ')
+      // Before the mark, where the key has one.
+      const first = line.startsWith('mark ') && key
+      const bare =
+        line.startsWith('down ') && !lines[at - 1]?.startsWith('mark ')
+      const check = first || bare ? checks.shift() : undefined
+      return check ? [check, line] : [line]
+    })
+    .join('\n')
+}
+
+/** The look a run stopped at, with no key pressed after it. */
+export const stoppedAt = (log: string) => /^stopped (\w+)/m.exec(log)?.[1]

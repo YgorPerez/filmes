@@ -313,11 +313,12 @@ it("a title's page offers the Chromecast when a TV does not open, and casts by t
       )(true),
     )
   })
-  motor = fakeMotor(async (url) =>
-    Response.json(
-      (url as string).endsWith('/transmissao') ? { code: 'uma' } : {},
-    ),
-  )
+  const casts: unknown[] = []
+  motor = fakeMotor(async (url, init) => {
+    if (!(url as string).endsWith('/transmissao')) return Response.json({})
+    casts.push(JSON.parse(init!.body as string))
+    return Response.json({ code: 'uma' })
+  })
   vi.stubGlobal('fetch', motor.fetcher)
   onTestFinished(() => void delete document.documentElement.dataset.cast)
   const { SendsAs, SendToTv } = await import('./send-to-tv')
@@ -344,6 +345,10 @@ it("a title's page offers the Chromecast when a TV does not open, and casts by t
   await dialog('O filme não foi para a TV')
   await press('Chromecast pelo Chrome')
   await waitFor(() => expect(device.messages).toEqual([{ type: 'hello' }]))
+  // The server looks for the file while the receiver starts (#4334).
+  expect(casts).toEqual([
+    { household: 'casa-do-bruno', film: 'tt9000101', early: {} },
+  ])
   await act(async () => says({ type: 'idle' }))
   await waitFor(() =>
     expect(device.messages).toContainEqual(

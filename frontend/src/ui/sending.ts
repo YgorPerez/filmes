@@ -118,10 +118,11 @@ export function sending(
     picked: Picked = {},
   ) {
     accepted = then
-    const there = await through?.connect()
+    const going = titleOf(title, position)
+    const there = await through?.connect(() => going[0])
     if (closed || there?.is === 'cancelled') return
     if (there?.is === 'failed') return over.refused(there.words)
-    tvs.start(...titleOf(title, position), { ...picked, which: WHICH_TV })
+    tvs.start(...going, { ...picked, which: WHICH_TV })
   }
   return {
     /** `position`: the place to go on from, when who sends knows it better
@@ -170,6 +171,7 @@ export function sending(
       chromecast.hand()?.cancel()
       tvs.shut()
       tvs.cancel()
+      through?.gaveUp()
       over.clear()
     },
     /** The page closed. */

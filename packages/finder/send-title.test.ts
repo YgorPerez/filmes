@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { readHandoff, targetViewing, tvLinkInApp, tvTitle } from './handoff.ts'
+import {
+  openedOnce,
+  readHandoff,
+  targetViewing,
+  tvLinkInApp,
+  tvTitle,
+} from './handoff.ts'
 import { tvOpener } from './open-tv.ts'
 import { remoteLink } from './remote-link.ts'
 import { titleSender } from './send-title.ts'
@@ -189,4 +195,62 @@ void test('for another profile, or expired, it says why and starts nothing', asy
   assert.deepEqual(tvTitle(taken.viewing!), {
     title: { film: 'tt9000102', position: 9000 },
   })
+})
+
+void test('a page read again takes the place once and sends the title once', async () => {
+  const profile = (person: string) =>
+    ({ person, name: person, playbackProfile: {} }) as never
+  const target = { film: 'tt9000102', handoff: held, tv: true as const }
+  // The server holds it for Bruno, and gives it once.
+  let place: object | undefined = {
+    position: 9000,
+    paused: false,
+    subtitles: null,
+  }
+  let offline = true
+  const client = {
+    async takeHandoff(person: string) {
+      if (person !== 'bruno') return { refused: 'other_profile' }
+      const given = place ?? { refused: 'expired' }
+      place = undefined
+      return given
+    },
+  }
+  type Opened = Awaited<ReturnType<typeof targetViewing>>
+  function choose(person: string) {
+    const shown: Opened[] = []
+    const follow = openedOnce(
+      async () => {
+        if (offline) throw new Error('offline')
+        return targetViewing(
+          target,
+          'casa-1',
+          [profile(person)],
+          client as never,
+        )
+      },
+      (opened) => shown.push(opened),
+    )
+    return { shown, follow }
+  }
+  const now = () => true
+  const iara = choose('iara')
+  await assert.rejects(iara.follow(now), /offline/)
+  offline = false
+  await iara.follow(now)
+  assert.equal(iara.shown[0]?.keep, true)
+  assert.equal(iara.shown[0]?.viewing, null)
+  const bruno = choose('bruno')
+  // The page she left meanwhile shows nothing, and spends no answer.
+  await bruno.follow(() => false)
+  assert.equal(bruno.shown.length, 0)
+  const [first, again] = [await bruno.follow(now), await bruno.follow(now)]
+  assert.equal(first, again)
+  assert.equal(bruno.shown.length, 1)
+  assert.equal(bruno.shown[0]?.notice, undefined)
+  assert.equal(tvTitle(bruno.shown[0]!.viewing!).title.position, 9000)
+  // Opened again later, the same link is spent.
+  const later = choose('bruno')
+  await later.follow(now)
+  assert.match(later.shown[0]?.notice ?? '', /expirou/)
 })

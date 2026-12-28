@@ -116,6 +116,7 @@ it('one tap casts the title from its point, and the page is then the remote', as
   expect(asked.at(-1)?.body).toEqual({
     household: 'casa-do-bruno',
     film: FILM_PAGE.id,
+    early: { position: 50_000 },
   })
   expect(sent).toBe(0)
   await accepts()

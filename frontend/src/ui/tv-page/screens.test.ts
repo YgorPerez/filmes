@@ -335,6 +335,9 @@ test('what the site says of a PIN, and of no connection', async () => {
   said(200, { position: 0, revisions: [] })
   await site.asking('posicao', { film: 'tt1' })
   expect(request.mock.lastCall![1]).toMatchObject({ keepalive: true })
+  said(204)
+  await site.asking('desfecho', { finished: 'other' })
+  expect(request.mock.lastCall![1]).toMatchObject({ keepalive: true })
 })
 
 const tastes = {

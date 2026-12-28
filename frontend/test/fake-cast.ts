@@ -27,6 +27,10 @@ export function fakeCast() {
     muted: false,
     /** Why Chrome's window ended without a device. */
     refuses: undefined as string | undefined,
+    /** Chrome says when a device was chosen. Google does not promise it. */
+    tells: true,
+    /** What the start of the receiver waits for, once a device was chosen. */
+    boots: undefined as Promise<void> | undefined,
     /** All that was said to the receiver. */
     messages: [] as Message[],
     stopped: false,
@@ -78,10 +82,18 @@ export function fakeCast() {
     getCastState: () =>
       device.there ? 'NOT_CONNECTED' : 'NO_DEVICES_AVAILABLE',
     getCurrentSession: () => session,
-    requestSession: () => {
-      if (device.refuses !== undefined) return Promise.reject(device.refuses)
+    requestSession: async () => {
+      const { refuses, tells, boots } = device
+      const say = (sessionState: string) =>
+        tell('sessionstatechanged', { sessionState })
+      if (tells && refuses !== 'cancel') say('SESSION_STARTING')
+      if (boots) await boots
+      if (refuses !== undefined) {
+        say('SESSION_START_FAILED')
+        // Google rejects with a word.
+        return Promise.reject(refuses)
+      }
       begin('SESSION_STARTED')
-      return Promise.resolve()
     },
     addEventListener: (type, hear) => void of(type).add(hear),
     removeEventListener: (type, hear) => void of(type).delete(hear),
