@@ -1,6 +1,5 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
-import { readCinemaSchedules, refreshSeats } from '#/content/cinemas'
-import { seatRequestTimeout } from '#/content/seat-checks'
+import { readCinemaSchedules, requestCinemaSeats } from '#/content/cinemas'
 import { Cinemas } from '#/ui/cinemas'
 import { pendingShape } from '#/ui/page-pending'
 
@@ -28,19 +27,14 @@ function CinemaPage() {
   return (
     <Cinemas
       key={JSON.stringify([owner, filme, programacao])}
-      refresh={(data) =>
-        refreshSeats({
-          data,
-          signal: AbortSignal.timeout(seatRequestTimeout),
-        })
-      }
+      refresh={requestCinemaSeats}
       initialTitle={filme}
       allShowtimes={programacao === 'toda'}
       owner={owner}
       schedules={schedules}
       initialTitles={
         filme && titles
-          ? (titles.find((group) => group.includes(filme)) ?? [])
+          ? (Object.values(titles).find((group) => group.includes(filme)) ?? [])
           : undefined
       }
     />

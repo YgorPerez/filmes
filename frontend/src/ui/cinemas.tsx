@@ -255,6 +255,7 @@ function matches(title: string | null, query: string) {
 
 type CinemasProps = {
   refresh?: Refresh
+  filmTitles?: string[]
   initialTitles?: string[]
   initialTitle?: string
   allShowtimes?: boolean
@@ -267,6 +268,7 @@ export function Cinemas({
   refresh,
   initialTitle,
   initialTitles,
+  filmTitles,
   allShowtimes = false,
   owner,
   schedules,
@@ -279,27 +281,19 @@ export function Cinemas({
   )
   const filters = useShowtimeFilters(owner)
   const { inventory, updated } = useInventory(schedules, filters, refresh)
+  const exact =
+    filmTitles ??
+    (search === initialTitle ? (initialTitles ?? [search]) : undefined)
   const { results, missing, excluded, blocks } = matchingFilms(
     updated,
     search,
     mode,
     filters,
     radius,
-    search === initialTitle ? new Set(initialTitles ?? [search]) : undefined,
+    exact && new Set(exact),
   )
-  return (
-    <Screen
-      title="Cinemas"
-      back={BACK_TO_EXPLORE}
-      lead="Escolha um horário para abrir a venda oficial."
-    >
-      <CinemaSearch
-        search={search}
-        setSearch={setSearch}
-        mode={mode}
-        setMode={setMode}
-        schedules={schedules}
-      />
+  const programme = (
+    <>
       <CinemaRadius
         location={location}
         radius={radius}
@@ -321,6 +315,23 @@ export function Cinemas({
             missing={missing}
           />
         )}
+    </>
+  )
+  if (filmTitles) return <div className="flex flex-col gap-4">{programme}</div>
+  return (
+    <Screen
+      title="Cinemas"
+      back={BACK_TO_EXPLORE}
+      lead="Escolha um horário para abrir a venda oficial."
+    >
+      <CinemaSearch
+        search={search}
+        setSearch={setSearch}
+        mode={mode}
+        setMode={setMode}
+        schedules={schedules}
+      />
+      {programme}
     </Screen>
   )
 }

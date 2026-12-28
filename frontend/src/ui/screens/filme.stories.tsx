@@ -5,7 +5,7 @@ import type { TitlePage } from '@filmes/finder/title-page'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, screen, within } from 'storybook/test'
 import { SAGAS_OF_FAROL } from '../../../../packages/finder/story-sagas'
-import { CinemaMatches } from '../cinema-matches'
+import { Cinemas } from '../cinemas'
 import { FilmScreen } from '../film-screen'
 import { ALL } from '../title-writeups.fixture'
 import { onScreen } from './screen.fixture'
@@ -103,24 +103,71 @@ export const Estreias: StoryObj<typeof FilmScreen> = {
       },
     },
   },
-  decorators: [
-    withReleases(FILM_PAGE.id),
-    (Story) => (
-      <CinemaMatches value={{ [FILM_PAGE.id]: 'O Farol de Areia' }}>
-        <Story />
-      </CinemaMatches>
-    ),
-  ],
+  decorators: [withReleases(FILM_PAGE.id), withSimilar(FILM_PAGE)],
+  render: (args) => {
+    const cinema = {
+      id: 'mooca' as const,
+      name: 'Cinemark Mooca Plaza',
+      url: 'https://example.org/mooca',
+    }
+    const day = '2026-11-20'
+    const title = 'O Farol de Areia'
+    if (args.visitor) return <FilmScreen {...args} cinema="sign-in" />
+    return (
+      <FilmScreen
+        {...args}
+        cinema={
+          <Cinemas
+            owner="bruno"
+            filmTitles={[title]}
+            schedules={[
+              {
+                cinema,
+                days: [day],
+                failedDays: [],
+                unavailable: false,
+                showtimes: [
+                  {
+                    id: '1',
+                    title,
+                    originalTitle: null,
+                    cinema,
+                    day,
+                    time: '13:10',
+                    room: 'Sala 4',
+                    features: ['Dublado'],
+                    price: 39.9,
+                    checkout: 'https://example.org/1',
+                    preSale: true,
+                  },
+                ],
+              },
+            ]}
+          />
+        }
+      />
+    )
+  },
   play: async ({ canvas, userEvent }) => {
     await expect(canvas.getByText(/^No Brasil: 14 jun 2012/)).toBeVisible()
-    const link = canvas.getByRole('link', { name: 'Ver horários e poltronas' })
-    await expect(link).toHaveAttribute(
-      'href',
-      '/cinemas?filme=O%20Farol%20de%20Areia&programacao=toda',
-    )
+    const link = canvas.getByRole('tab', { name: 'No cinema' })
+    await expect(link).toHaveAttribute('href', '#no-cinema')
+    await expect(
+      canvas.getByRole('tab', { name: 'Parecidos' }).getBoundingClientRect()
+        .right,
+    ).toBeLessThanOrEqual(window.innerWidth)
     const box = link.getBoundingClientRect()
     await expect(box.height).toBeGreaterThanOrEqual(44)
     await expect(box.right).toBeLessThanOrEqual(window.innerWidth)
+    await userEvent.click(canvas.getByRole('tab', { name: 'Sobre' }))
+    await userEvent.keyboard('{ArrowRight}')
+    await expect(link).toHaveFocus()
+    const panel = within(canvas.getByRole('tabpanel', { name: 'No cinema' }))
+    await expect(panel.queryByRole('searchbox')).toBeNull()
+    await expect(
+      panel.getByRole('link', { name: /13:10|Entrar para ver horários/ }),
+    ).toBeVisible()
+    await userEvent.keyboard('{ArrowLeft}')
     const section = canvas.getByRole('region', { name: RELEASES.title })
     section.scrollIntoView()
     await userEvent.click(
@@ -142,6 +189,10 @@ export const Estreias: StoryObj<typeof FilmScreen> = {
 
 export const EstreiasVisitante: StoryObj<typeof FilmScreen> = {
   ...Estreias,
+  decorators: [
+    withReleases(FILM_PAGE.id),
+    withSimilar({ ...FILM_PAGE, viewer: null }),
+  ],
   args: {
     ...Estreias.args,
     page: { ...FILM_PAGE, viewer: null },
@@ -264,9 +315,7 @@ export const OrdemVisitante: StoryObj<typeof FilmScreen> = {
   },
   decorators: everythingRead,
   play: async ({ canvas, canvasElement }) => {
-    await expect(
-      canvas.queryByRole('link', { name: 'Ver horários e poltronas' }),
-    ).toBeNull()
+    await expect(canvas.queryByRole('tab', { name: 'No cinema' })).toBeNull()
     await inOrder(canvasElement, [
       'sinopse',
       'onde-assistir',

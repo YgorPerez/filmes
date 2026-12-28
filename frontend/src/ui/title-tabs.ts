@@ -1,5 +1,4 @@
 import type { FilmPage } from '@filmes/engine'
-import type { TitleTab } from '@filmes/finder/title-page'
 import {
   useEffect,
   useLayoutEffect,
@@ -9,7 +8,7 @@ import {
   type RefObject,
 } from 'react'
 import { flushSync } from 'react-dom'
-import { TAB_IDS, tabOfAnchor, tabsOf } from './film-sections'
+import { TAB_IDS, tabOfAnchor, tabsOf, type TitleTab } from './film-sections'
 import { restoredTab, restorePlace } from './kept-sheet'
 
 // Which part of a title's page is open (#2975, map #2937 D25). On the page the address says it (`#elenco`): a link to a
@@ -124,14 +123,16 @@ export function useTitleTabs(
     paged,
     first,
     similar,
+    cinema,
   }: {
+    cinema: boolean
     paged: boolean
     first?: TitleTab
     /** How many Parecidos it has; they come after the page. */
     similar: number
   },
 ) {
-  const tabs = tabsOf(page, similar)
+  const tabs = tabsOf(page, similar, cinema)
   const bar = useRef<HTMLDivElement>(null)
   const address = useSyncExternalStore(subscribeHash, readHash, noHash)
   const hash = paged ? address : ''

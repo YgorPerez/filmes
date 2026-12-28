@@ -674,7 +674,11 @@ const LOGIN_DESTINATION =
 /** Only a recognized local destination may survive login. */
 export function loginBack(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined
-  if (LOGIN_DESTINATION.test(value)) return value
+  if (
+    LOGIN_DESTINATION.test(value) ||
+    /^\/filme\/tt\d{1,12}#no-cinema$/.test(value)
+  )
+    return value
   // Only the film shortcut, never extra parameters or a general Cinemas search.
   if (
     value.length > 1500 ||
@@ -693,6 +697,9 @@ export function loginBack(value: unknown): string | undefined {
     return undefined
   return filmCinemaPath(title)
 }
+
+export const cinemaTabPath = (id: string) =>
+  titlePath(id, 'film') + '#no-cinema'
 
 export const filmCinemaPath = (title: string) =>
   '/cinemas' +

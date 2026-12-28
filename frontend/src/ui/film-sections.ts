@@ -1,9 +1,14 @@
 import type { FilmPage, FilmDetails, FilmPageViewer } from '@filmes/engine'
 import { SEASONS_ANCHOR } from '#/content/person-action'
-import { titleTabs, type TitleTab } from '@filmes/finder/title-page'
+import {
+  titleTabs,
+  type TitleTab as SharedTab,
+} from '@filmes/finder/title-page'
 
 // The parts of a title's page an address leads to (#1175, #2975): each tab's anchor and each section's, and the tab a
 // section is in. Code, not a component.
+
+export type TitleTab = SharedTab | 'cinema'
 
 type FilmSection =
   | 'watch'
@@ -41,6 +46,7 @@ export const PEOPLE_SECTION_ID = 'fatos-de-cada-um'
 export const TAB_IDS: Record<TitleTab, string> = {
   episodes: 'episodios',
   about: 'sobre',
+  cinema: 'no-cinema',
   cast: 'elenco',
   similar: 'parecidos',
 }
@@ -59,8 +65,15 @@ export function tabOfAnchor(id: string): TitleTab | null {
 }
 
 /** The tabs `page` has, with that many Parecidos; it opens on the first. */
-export const tabsOf = (page: FilmPage, similar: number) =>
-  titleTabs({ kind: page.kind, cast: page.details.cast.length, similar })
+export function tabsOf(page: FilmPage, similar: number, cinema: boolean) {
+  const tabs: TitleTab[] = titleTabs({
+    kind: page.kind,
+    cast: page.details.cast.length,
+    similar,
+  })
+  if (cinema && page.kind === 'film') tabs.splice(1, 0, 'cinema')
+  return tabs
+}
 
 // The Tag Genome's tags that name a prize or a list (`config/tag_labels.toml`): on a page with "Prêmios e listas",
 // the Ficha leaves them to it (#1297).
