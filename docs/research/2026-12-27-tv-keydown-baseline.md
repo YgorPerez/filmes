@@ -4,7 +4,7 @@
 
 Em todas as 104 setas respondidas, o anel saiu do lugar fixo e foi para o pôster vizinho antes de o título novo chegar ao lugar. Em 102 delas, as palavras do título novo apareceram sobre a imagem do anterior. É o quadro que o #4406 descreve: o anel ao lado, e a imagem antiga ainda no lugar.
 
-**Compare com a coluna "Sem espelho" da seção abaixo, não com a linha de base de 27/12.** No dia 27 havia um espelho de tela ligado no Stick, e a rota foi repetida sem ele no [#4823](https://github.com/YgorPerez/filmes/issues/4823). A conclusão é a mesma: nenhuma seta chegou a 100 ms.
+**Compare com a coluna "Sem espelho" da seção abaixo, não com a linha de base de 27/12.** No dia 27 provavelmente havia um espelho de tela ligado no Stick, e a rota foi repetida sem ele no [#4823](https://github.com/YgorPerez/filmes/issues/4823). A conclusão é a mesma: nenhuma seta chegou a 100 ms.
 
 ## Repetição sem o espelho ([#4823](https://github.com/YgorPerez/filmes/issues/4823))
 
