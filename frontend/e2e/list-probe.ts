@@ -1,0 +1,91 @@
+// What the timing of a long list (`long-lists.e2e.ts`, #4440) sees at each
+// frame (`frame-probe.ts`): where the page stands, the titles in sight and
+// their place in the list, the room with no row drawn, and the sheet or the
+// page of a title.
+
+import type { Page } from '@playwright/test'
+import type { ListSample } from '../scripts/list-timing'
+import { addFrameProbe, lastOf, seenOf } from './frame-probe'
+
+export { forget, rest } from './frame-probe'
+
+type Look = Omit<ListSample, 'at'>
+
+export const addListProbe = (page: Page) =>
+  addFrameProbe(
+    page,
+    () => (): Look => {
+      const list = document.querySelector('main ul.poster-grid[data-first]')
+      const cards: [number, string, number][] = []
+      const blank: string[] = []
+      let focus: string | null = null
+      let bare = 0
+      if (list) {
+        const from = Number(list.getAttribute('data-first'))
+        const whole = list.getBoundingClientRect()
+        // The rows drawn, between the paddings that stand for the others.
+        let [top, bottom] = [Infinity, -Infinity]
+        for (const [i, item] of [...list.children].entries()) {
+          const box = item.getBoundingClientRect()
+          top = Math.min(top, box.top)
+          bottom = Math.max(bottom, box.bottom)
+          if (box.bottom <= 0 || box.top >= innerHeight) continue
+          const link =
+            item.querySelector<HTMLAnchorElement>('a[data-card-title]')
+          if (!link) continue
+          const id = link.pathname.split('/').at(-1)!
+          cards.push([from + i, id, Math.round(box.top * 10) / 10])
+          const picture = link.querySelector('img')
+          if (!picture?.complete || !picture.naturalWidth) blank.push(id)
+          if (link.matches(':focus-visible')) focus = id
+        }
+        const [start, end] = [
+          Math.max(whole.top, 0),
+          Math.min(whole.bottom, innerHeight),
+        ]
+        const drawn = Math.min(bottom, end) - Math.max(top, start)
+        bare = Math.max(0, Math.round(end - start - Math.max(drawn, 0)))
+      }
+      // The button that asks for more, or the skeletons over it.
+      const foot = list?.nextElementSibling?.getBoundingClientRect()
+      const sheet = document.querySelector('dialog.ds-sheet')
+      const { top, left, width, height } =
+        sheet?.getBoundingClientRect() ?? new DOMRect()
+      // It rises as wide as the phone, and comes from the right elsewhere.
+      const shown =
+        width < innerWidth
+          ? Math.min(innerWidth - left, width)
+          : Math.min(innerHeight - top, height)
+      return {
+        y: scrollY,
+        left: document.documentElement.scrollHeight - innerHeight - scrollY,
+        cards,
+        bare,
+        waiting: !!foot && foot.top < innerHeight && foot.bottom > 0,
+        blank,
+        focus,
+        sheet: width
+          ? (sheet!.querySelector('[data-sheet-body] article h2')
+              ?.textContent ?? '')
+          : null,
+        shown: Math.max(0, Math.round(shown)),
+        title: list
+          ? ''
+          : (document.querySelector('main h1')?.textContent ?? ''),
+      }
+    },
+    (now: Look, before: Look) =>
+      now.y === before.y &&
+      now.left === before.left &&
+      now.shown === before.shown &&
+      !now.blank.length &&
+      // An open sheet has its title.
+      now.sheet !== '',
+    null,
+  )
+
+/** What the page drew and heard since `forget`. */
+export const seen = (page: Page) => seenOf<Look>(page)
+
+/** Where the page stands now. */
+export const latest = (page: Page) => lastOf<Look>(page)
