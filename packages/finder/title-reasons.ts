@@ -102,7 +102,6 @@ export const REASONS = {
   details: 'Ver de onde vem',
   from: 'De onde vem',
   whole: 'O motivo inteiro',
-  close: 'Fechar',
   source: (source: string) => `Fonte: ${source}`,
 } as const
 

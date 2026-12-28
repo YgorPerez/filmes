@@ -2,10 +2,8 @@ import type { NameFilm, NamePage, NameRole } from '@filmes/engine'
 import { ofKinds, type KindFields } from '@filmes/finder/kind-choices'
 import type { NameSearch } from '@filmes/finder/name-search'
 
-// The name page's grid (#3179): the roles and the order its address asks for, and the titles it shows.
-
-/** The orders the grid has; the newest first is the default, never written. */
-type NameOrder = 'ano' | 'votos'
+// The name page's grid (#3179): the roles its address asks for, and the titles it shows. What a press on a filter
+// leads to is the app's too (`packages/finder/name-page.ts`).
 
 /** Each role in the address. */
 const ROLE_PARAMS = {
@@ -29,34 +27,10 @@ const ALL_ROLES = Object.keys(ROLE_PARAMS) as NameRole[]
 export const roleParam = (role: NameRole) => ROLE_PARAMS[role]
 
 /** The roles of the address, in the page's order. */
-export const rolesOn = ({ papel }: NameSearch): NameRole[] => {
+const rolesOn = ({ papel }: NameSearch): NameRole[] => {
   const on = papel?.split(',') ?? []
   return ALL_ROLES.filter((role) => on.includes(ROLE_PARAMS[role]))
 }
-
-/** The query with `roles` on: none of them, every title. */
-const withRoles = (
-  { papel: _was, ...rest }: NameSearch,
-  roles: readonly NameRole[],
-): NameSearch =>
-  roles.length === 0
-    ? rest
-    : { ...rest, papel: roles.map((role) => ROLE_PARAMS[role]).join(',') }
-
-/** The query with `role` turned on, or off when it was on. */
-export const toggleRole = (search: NameSearch, role: NameRole): NameSearch => {
-  const on = rolesOn(search)
-  return withRoles(
-    search,
-    ALL_ROLES.filter((one) => (one === role) !== on.includes(one)),
-  )
-}
-
-/** The query in `order`. */
-export const inOrder = (
-  { ordem: _was, ...rest }: NameSearch,
-  order: NameOrder,
-): NameSearch => (order === 'ano' ? rest : { ...rest, ordem: order })
 
 /** The query with `kinds` on, the rest as it is. */
 export const withKinds = (

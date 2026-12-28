@@ -1,7 +1,7 @@
 import type { NamePage, NamePerson, NameRole } from '@filmes/engine'
 import { facetCount } from '@filmes/finder/facet-page'
-import { NAME_WORDS } from '@filmes/finder/name-page'
-import { nameTitles, rolesOn, toggleRole } from '#/content/name-grid'
+import { NAME_WORDS, roleChips } from '@filmes/finder/name-page'
+import { nameTitles, roleParam } from '#/content/name-grid'
 import type { NameSearch } from '@filmes/finder/name-search'
 import { nameStatement } from '@filmes/finder/title-page'
 import { FILM_DETAILS } from './ficha-words'
@@ -98,13 +98,11 @@ export const nameWeights = (page: NamePage) =>
   }) ?? []
 
 /** The roles as filters over the grid; none when the name has only one. */
-export const roleChoices = (page: NamePage, search: NameSearch) => {
-  if (page.roles.length < 2) return []
-  const on = new Set(rolesOn(search))
-  return page.roles.map(({ role }) => ({
-    key: role,
-    label: NAME_PAGE.roles[role],
-    on: on.has(role),
-    next: toggleRole(search, role),
-  }))
-}
+export const roleChoices = (page: NamePage, search: NameSearch) =>
+  roleChips(
+    page.roles.map(({ role }) => ({
+      key: roleParam(role),
+      label: NAME_PAGE.roles[role],
+    })),
+    search,
+  )

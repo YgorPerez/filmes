@@ -34,9 +34,6 @@ const Flags = () => (
         ))}
       </View>
     ))}
-    <View className="w-60">
-      <CountryFlag code="BR" size="card" />
-    </View>
   </View>
 )
 

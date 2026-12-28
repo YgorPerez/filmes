@@ -5,12 +5,13 @@ import {
   titleVideos,
   type PageVideo,
   videoLabel,
+  videosAtOnce,
   videoType,
 } from '@filmes/finder/other-videos'
 import { VideoStills } from '@filmes/finder/video-stills'
 import type { UseQueryOptions } from '@tanstack/react-query'
 import { type Ref, use, useState } from 'react'
-import { useInSight } from './ds/near-end'
+import { NEAR_SECTION, useInSight } from './ds/near-end'
 import { PlayIcon } from './ds/icons'
 import { SECTION_IDS } from './film-sections'
 import { otherVideosQuery } from './other-videos-query'
@@ -18,8 +19,9 @@ import { PreviewCard, PreviewSection } from './preview-section'
 import { PlayingVideo } from './trailer-player'
 
 // "Vídeos" (#3838, #4520), on the title's page: a rail of its videos by their stills, the trailer first and largest.
-// One plays at a time, inside its card, by the trailer's own player. YouTube is asked for the stills once the section is
-// near the screen, and for the player only when she taps a card.
+// The trailer's card comes with the page, and stays if the list of the others fails. One plays at a time, inside its
+// card, by the trailer's own player. YouTube is asked for the stills once the section is near the screen, and for the
+// player only when she taps a card.
 
 /** 356px, so that the player in it can be watched, or the whole column where it is narrower. The words under the picture
  * and the player's buttons fit in what is left of the height. */
@@ -32,73 +34,109 @@ const CARD = {
 /** As tall as the others: what its picture takes more, its one line of name gives. */
 const TRAILER_WIDTH = 'w-[min(25rem,100cqi)]'
 
-export function FilmVideos({
-  page: { id, title, trailer, otherVideos },
-}: {
-  page: Pick<FilmPage, 'id' | 'title' | 'trailer' | 'otherVideos'>
-}) {
+type Page = Pick<FilmPage, 'id' | 'title' | 'trailer' | 'otherVideos'>
+
+/** The cards, once the others are read; a title without others asks for none. */
+const videosQuery = ({
+  id,
+  title,
+  trailer,
+  otherVideos,
+}: Page): UseQueryOptions<
+  readonly PageVideo[],
+  Error,
+  readonly PageVideo[],
+  string[]
+> => ({
+  ...otherVideosQuery(id),
+  ...(!otherVideos && { initialData: [] }),
+  select: (list) => titleVideos({ title, trailer, others: list }),
+})
+
+export function FilmVideos({ page }: { page: Page }) {
   const [playing, play] = useState<string | null>(null)
   // Closing one gives the focus back to its card.
   const [closed, setClosed] = useState<string | null>(null)
   // A list she read before is there from the start, and its stills still wait.
   const [near, setNear] = useState(false)
-  const first = useInSight(near ? undefined : () => setNear(true), '600px')
-  const query: UseQueryOptions<
-    readonly PageVideo[],
-    Error,
-    readonly PageVideo[],
-    string[]
-  > = {
-    ...otherVideosQuery(id),
-    ...(!otherVideos && { initialData: [] }),
-    select: (list) => titleVideos({ title, trailer, others: list }),
-  }
+  const first = useInSight(near ? undefined : () => setNear(true), NEAR_SECTION)
   return (
     <PreviewSection
       id={SECTION_IDS.videos}
-      words={OTHER_VIDEOS}
-      query={query}
+      {...videosAtOnce(page)}
+      query={videosQuery(page)}
       card={CARD}
     >
       {(videos) =>
-        videos.map((video, at) => {
-          const { link, leads } = video
-          return (
-            <PreviewCard key={link} {...(leads && { width: TRAILER_WIDTH })}>
-              <div ref={at === 0 ? first : undefined} className="size-full">
-                {playing === link ? (
-                  <PlayingVideo
-                    link={link}
-                    name={videoLabel(video)}
-                    closeWords={OTHER_VIDEOS.close}
-                    closeLabel={`${OTHER_VIDEOS.close}: ${videoLabel(video)}`}
-                    close={() => {
-                      play(null)
-                      setClosed(link)
-                    }}
-                  />
-                ) : (
-                  <VideoCard
-                    video={video}
-                    near={near}
-                    ref={(card) => {
-                      if (closed === link) card?.focus()
-                    }}
-                    play={() => {
-                      setClosed(null)
-                      play(link)
-                      // The muted trailer over the page stops, as for any other
-                      // player there (`film-trailer`).
-                      document.dispatchEvent(new Event('play'))
-                    }}
-                  />
-                )}
-              </div>
-            </PreviewCard>
-          )
-        })
+        videos.map((video, at) => (
+          <PreviewCard
+            key={video.link}
+            {...(video.leads && { width: TRAILER_WIDTH })}
+          >
+            <div ref={at === 0 ? first : undefined} className="size-full">
+              <Video
+                video={video}
+                near={near}
+                playing={playing === video.link}
+                closed={closed === video.link}
+                play={() => {
+                  setClosed(null)
+                  play(video.link)
+                }}
+                close={() => {
+                  play(null)
+                  setClosed(video.link)
+                }}
+              />
+            </div>
+          </PreviewCard>
+        ))
       }
     </PreviewSection>
+  )
+}
+
+/** A card, or the player in its place. */
+function Video({
+  video,
+  near,
+  playing,
+  closed,
+  play,
+  close,
+}: {
+  video: PageVideo
+  near: boolean
+  playing: boolean
+  /** She has just closed it. */
+  closed: boolean
+  play: () => void
+  close: () => void
+}) {
+  if (playing)
+    return (
+      <PlayingVideo
+        link={video.link}
+        name={videoLabel(video)}
+        closeWords={OTHER_VIDEOS.close}
+        closeLabel={`${OTHER_VIDEOS.close}: ${videoLabel(video)}`}
+        close={close}
+      />
+    )
+  return (
+    <VideoCard
+      video={video}
+      near={near}
+      ref={(card) => {
+        if (closed) card?.focus()
+      }}
+      play={() => {
+        play()
+        // The muted trailer over the page stops, as for any other player
+        // there (`film-trailer`).
+        document.dispatchEvent(new Event('play'))
+      }}
+    />
   )
 }
 
@@ -129,7 +167,7 @@ function VideoCard({
       </span>
       <span
         lang={language === 'en' ? 'en' : undefined}
-        className={`mt-2 ${leads ? 'line-clamp-1' : 'line-clamp-2'} text-title-s break-words`}
+        className={`mt-2 ${leads ? 'truncate' : 'line-clamp-2 break-words'} text-title-s`}
       >
         {name}
       </span>{' '}

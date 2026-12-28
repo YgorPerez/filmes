@@ -1,14 +1,8 @@
 import { useState } from 'react'
-import { Text, View } from 'react-native'
+import { Text, useWindowDimensions, View } from 'react-native'
 import { Choice, label } from './access'
 import { receiveFailures } from './failure-report'
-import {
-  PreviewCard,
-  PreviewReads,
-  PreviewSection,
-  TextCard,
-  useTextCard,
-} from './preview-section'
+import { PreviewCard, PreviewReads, PreviewSection } from './preview-section'
 import { PREVIEW, type PreviewWords } from './preview-words'
 import { phone, tv, framed } from './story-rooms'
 import { find, onTv, settles } from './story-press'
@@ -23,6 +17,24 @@ export default {
   title: 'Title page/PreviewSection (app)',
   decorators: [framed],
   parameters: { layout: 'fullscreen' },
+}
+
+/** The plain card's look: a name over a line about it. */
+const TextCard = ({ name, detail }: { name: string; detail: string }) => (
+  <View className="grow justify-between gap-1 rounded-md border border-line bg-raised p-3">
+    <Text numberOfLines={2} className="text-title-s text-fg">
+      {name}
+    </Text>
+    <Text numberOfLines={2} className="text-caption text-fg-2">
+      {detail}
+    </Text>
+  </View>
+)
+
+/** Its size, with the two lines of each at her phone's font size. */
+function useTextCard() {
+  const { fontScale } = useWindowDimensions()
+  return { width: 188, height: 40 + 84 * fontScale }
 }
 
 const PLACES = Array.from({ length: 12 }, (_, n) => `Lugar ${n + 1}`)
@@ -52,9 +64,11 @@ function Page({
   television,
   over = 0,
   words = WORDS,
+  known,
 }: {
   television: boolean
   words?: PreviewWords
+  known?: readonly string[]
   /** The room over the section. */
   over?: number
 }) {
@@ -74,6 +88,7 @@ function Page({
             name="places"
             words={words}
             read={read}
+            known={known}
             card={card}
             television={television}
             sheet={(places) => (
@@ -159,6 +174,7 @@ const loads = {
 /** What comes after it stays where it is as the list comes. */
 const holds = async (play: Play) => {
   await play.canvas.findByLabelText('Lugares, ' + PREVIEW.loading)
+  await settles(() => check(asked === 1, 'Nothing was asked for'))
   const before = after(play)
   answer(PLACES)
   await play.canvas.findByLabelText('Lugar 1')
@@ -198,8 +214,7 @@ const triesAgain = async (play: Play) => {
 
 /** Nothing is asked for from afar; then once, whatever tab she goes to. */
 const oncePerPage = async ({ canvas, userEvent }: Play) => {
-  await new Promise((resolve) => setTimeout(resolve, 200))
-  check(asked === 0, 'Asked from afar')
+  await settles(() => check(asked === 0, 'Asked from afar'))
   canvas.getByText(LAST).scrollIntoView()
   await canvas.findByLabelText('Lugar 1')
   await userEvent.click(canvas.getByText('Outra aba'))
@@ -392,4 +407,41 @@ export const PhoneFailedAway = {
     await settles(() => check(failures.length === 1, 'No report'))
     check(!canvas.queryByText(WORDS.title), 'It stays')
   },
+}
+
+/** What the page had at once (the trailer, in "Vídeos") is there as the rest
+ * fails, and stays as it comes. */
+const keepsTheFirst = async (play: Play) => {
+  const { canvas, userEvent } = play
+  const first = await canvas.findByLabelText('Lugar 1')
+  const before = after(play)
+  await canvas.findByText(WORDS.failed)
+  check(first.isConnected, 'The first card went away')
+  await userEvent.click(canvas.getByText(PREVIEW.again))
+  await canvas.findByLabelText('Lugar 2')
+  check(first.isConnected, 'The first card was drawn again')
+  check(failures.length === 1, `${failures.length} reports`)
+  check(after(play) === before, `It moved by ${after(play) - before}`)
+}
+export const PhoneRestFailed = {
+  ...phone,
+  ...fails,
+  render: () => <Page television={false} known={PLACES.slice(0, 1)} />,
+  play: keepsTheFirst,
+}
+/** The remote goes from "Tentar de novo" to the first card that came. */
+export const TVRestFailed = {
+  ...tv,
+  ...fails,
+  render: () => <Page television known={PLACES.slice(0, 1)} />,
+  play: (play: Play) =>
+    onTv(async () => {
+      await keepsTheFirst(play)
+      await settles(() =>
+        check(
+          document.activeElement === play.canvas.getByLabelText('Lugar 2'),
+          'The remote is lost',
+        ),
+      )
+    }),
 }

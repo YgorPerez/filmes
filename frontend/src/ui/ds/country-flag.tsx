@@ -1,6 +1,6 @@
 import { countryMark } from '@filmes/finder/country-flags'
-import { useState } from 'react'
 import { cx } from './cx'
+import { useBrokenImage } from './use-broken-image'
 
 // A country as its flag (#4516), from the set in `public/flags/`, or as its code when it has none. Each flag is a file of
 // its own, loaded as it comes near the screen, so a page downloads only the ones it shows. The app's is
@@ -17,12 +17,6 @@ const SIZES = {
   },
   /** In a grid, over the country's name. */
   tile: { box: 'h-10 w-15', mark: 'h-10 w-15', text: 'text-title-s' },
-  /** As wide as what holds it. */
-  card: {
-    box: 'aspect-3/2 w-full',
-    mark: 'aspect-3/2 w-full',
-    text: 'text-display',
-  },
   /** The ground of a card that writes over its lower part and cuts it: the
    * code stands in the upper corner. */
   cover: {
@@ -46,20 +40,17 @@ export function CountryFlag({
   size?: keyof typeof SIZES
 }) {
   const mark = countryMark(code)
-  const [failed, setFailed] = useState<string>()
+  const { broken, image, onError } = useBrokenImage(mark.flag)
   const { box, mark: codeBox, text } = SIZES[size]
-  if (mark.flag && mark.flag !== failed)
+  if (mark.flag && !broken)
     return (
       <img
         src={`/flags/${mark.flag}.svg`}
         alt=""
         loading="lazy"
         decoding="async"
-        onError={() => setFailed(mark.flag)}
-        // An error before hydration fires no onError: read it on mount.
-        ref={(img) => {
-          if (img?.complete && !img.naturalWidth) setFailed(mark.flag)
-        }}
+        ref={image}
+        onError={onError}
         className={cx('shrink-0 object-cover', frame(size), box)}
       />
     )

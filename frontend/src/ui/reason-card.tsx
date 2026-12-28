@@ -11,6 +11,7 @@ import { type ComponentProps, use, useId, useState } from 'react'
 import { TitlesInItalics } from './ds/film-header'
 import { Icon, InlineIcon } from './ds/icons'
 import { Sheet } from './ds/sheet'
+import { useBrokenImages } from './ds/use-broken-image'
 
 // The card of one reason (#4527): its picture, its sentence and where it came
 // from. Every card has the same size, so the sentence has four lines; the card
@@ -20,18 +21,8 @@ import { Sheet } from './ds/sheet'
  * the card has an icon. */
 function useWorking(picture: ReasonPicture | undefined) {
   const address = use(ReasonImages)
-  const [broken, setBroken] = useState<readonly string[]>([])
-  const fail = (id: string) =>
-    setBroken((now) => (now.includes(id) ? now : [...now, id]))
-  const image = (id: string) => ({
-    src: address(id),
-    alt: '',
-    /** One that failed before hydration fired no `onError` React saw. */
-    ref: (img: HTMLImageElement | null) => {
-      if (img?.complete && img.naturalWidth === 0) fail(id)
-    },
-    onError: () => fail(id),
-  })
+  const { broken, watch } = useBrokenImages()
+  const image = (id: string) => ({ src: address(id), alt: '', ...watch(id) })
   return { ...drawnPicture(picture, broken), image }
 }
 
@@ -92,7 +83,7 @@ function Picture({ face, titles, icon, image }: Working) {
       image={image}
       // The first, the one that counts most, is on top.
       style={{ zIndex: titles.length - place }}
-      className={`absolute h-[66px] w-11 rounded-sm border border-raised bg-sunken object-cover ${places[place]}`}
+      className={`absolute h-16.5 w-11 rounded-sm border border-raised bg-sunken object-cover ${places[place]}`}
     />
   ))
 }
@@ -190,7 +181,7 @@ export function ReasonCard({
             </span>
           </span>
           {shows && <span className="sr-only"> {shows} </span>}
-          <span className="mt-1 block h-[1lh] truncate text-caption text-fg-2">
+          <span className="mt-1 block h-lh truncate text-caption text-fg-2">
             {reasonFoot(line)}
           </span>
         </span>

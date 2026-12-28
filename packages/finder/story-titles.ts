@@ -561,7 +561,7 @@ export const titleClient = (page: TitlePage) => ({
   similarTitles: async () => SIMILAR,
   fullCrew: async () => MANY_CREW,
   similarThemes: async () => THEMES,
-  foreignReleases: async () => MANY_RELEASES,
+  filmReleases: async () => MANY_RELEASES,
   otherTitles: async () => MANY_TITLES,
   otherVideos: async () => MANY_VIDEOS,
   outsideReviews: async () => OUTSIDE,

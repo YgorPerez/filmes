@@ -156,10 +156,10 @@ await test('the app asks for the other countries under titulo, and a server from
     asked.push([path, body])
     return answer
   })
-  assert.deepEqual(await client.foreignReleases('bruno', 'tt9055801'), RELEASES)
+  assert.deepEqual(await client.filmReleases('bruno', 'tt9055801'), RELEASES)
   assert.deepEqual(asked, [
     ['titulo', { person: 'bruno', film: 'tt9055801', part: 'dates' }],
   ])
   answer = { id: 'tt9055801', about: {} }
-  await assert.rejects(client.foreignReleases('bruno', 'tt9055801'))
+  await assert.rejects(client.filmReleases('bruno', 'tt9055801'))
 })

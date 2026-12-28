@@ -11,6 +11,7 @@ import {
   vi,
 } from 'vite-plus/test'
 import { LIVE_CLOSE } from '@filmes/finder/live'
+import { MKV_PROBE } from '@filmes/finder/native-containers'
 import { type Action, receiver } from '@filmes/finder/receiver'
 import { newerThan } from '../../../test/newer-than'
 import { tempFolder } from '../../../../packages/engine/test/temp-folder.ts'
@@ -298,6 +299,8 @@ test('the build is one script Chromium 68 reads, the parts of a converted film a
       newerThan(68, code(file)).filter((name) => !GUARDED.includes(name)),
     ).toEqual([])
     expect(code(file)).not.toContain('import.meta')
+    // Only the TV browser gets a probe, in its document.
+    expect(code(file)).not.toContain(MKV_PROBE)
   }
   // It drops a whole rule, or a whole block, for one of these.
   expect(code(style)).not.toMatch(

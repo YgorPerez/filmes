@@ -13,7 +13,8 @@ import {
   EvidenceText,
 } from './film-header'
 import { Poster } from './poster'
-import { FinderCard, FinderCardSkeleton } from './finder-card'
+import { FinderCard } from './finder-card'
+import { FinderCardSkeleton } from './finder-card-skeleton'
 import { formatNota } from './nota'
 import { preloadSheet, Sheet } from './sheet'
 import { scrollSheetTo } from './sheet-behaviour'

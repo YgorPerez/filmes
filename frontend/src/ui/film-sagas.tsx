@@ -21,42 +21,47 @@ import { PreviewCard, PreviewSection } from './preview-section'
 /** A shelf's poster (`ShelfItem`), and its two lines under it. */
 const CARD = {
   width: 'w-[7.25rem] min-[600px]:w-36',
-  height: 'h-[13.875rem] min-[600px]:h-[16.5rem]',
+  height: 'h-55.5 min-[600px]:h-66',
 }
 const SIZES = '(min-width: 600px) 144px, 116px'
 
 export function FilmSagas({
+  film,
   sagas,
 }: {
+  /** The page's title. */
+  film: string
   sagas: readonly TitleSaga[] | undefined
 }) {
   const [chosen, choose] = useState<string>()
   const saga = sagas?.find(({ id }) => id === chosen) ?? sagas?.[0]
   if (!sagas || !saga) return null
-  const many = sagas.length > 1
   return (
     <PreviewSection
       id={SECTION_IDS.sagas}
       words={{ title: sagaTitle(sagas) }}
       // The page brought them: nothing is asked for.
-      query={{ queryKey: ['title-sagas'], initialData: saga.films }}
+      query={{
+        queryKey: ['title-sagas', film, saga.id],
+        initialData: saga.films,
+      }}
       card={CARD}
       start={sagaStart(saga)}
       rail={saga.id}
       above={() =>
-        many && <Chips sagas={sagas} chosen={saga} choose={choose} />
+        sagas.length > 1 && (
+          <Chips sagas={sagas} chosen={saga} choose={choose} />
+        )
       }
+      sheetTitle={saga.name}
       sheet={() => (
-        <>
-          {many && <h3 className="pb-3 text-title-s">{saga.name}</h3>}
-          <ol className="grid grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] gap-x-3 gap-y-5 min-[600px]:grid-cols-[repeat(auto-fill,minmax(8rem,1fr))]">
-            {saga.films.map((film) => (
-              <li key={film.id}>
-                <SagaCard film={film} />
-              </li>
-            ))}
-          </ol>
-        </>
+        <ol className="grid grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] gap-x-3 gap-y-5 min-[600px]:grid-cols-[repeat(auto-fill,minmax(8rem,1fr))]">
+          {saga.films.map((film) => (
+            <li key={film.id}>
+              <SagaCard film={film} />
+            </li>
+          ))}
+        </ol>
       )}
     >
       {/* Not the query's list, which stays as it first came: hers has her

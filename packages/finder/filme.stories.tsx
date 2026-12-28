@@ -707,7 +707,7 @@ export const PhoneEstreiasFailed = {
   render: () => (
     <Filme
       television={false}
-      reads={{ ...client, foreignReleases: failsOnce() }}
+      reads={{ ...client, filmReleases: failsOnce() }}
     />
   ),
   play: async (play: Play) => {
@@ -721,7 +721,7 @@ export const PhoneEstreiasFailed = {
 function failsOnce() {
   let failed = false
   return async () => {
-    if (failed) return client.foreignReleases()
+    if (failed) return client.filmReleases()
     failed = true
     throw new Error('offline')
   }

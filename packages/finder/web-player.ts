@@ -61,6 +61,7 @@ import {
   leaving,
   leftSource,
   NO_CHANGE,
+  CONVERSION_MS,
   switchedNote,
   type LeftSource,
   attemptNote,
@@ -4649,10 +4650,6 @@ const fromNow = <T extends { began: number }>(attempt: T): T => ({
   ...attempt,
   began: performance.now(),
 })
-
-/** How long the server's converter may say nothing before the next source is
- * prepared beside it (#3242). */
-const CONVERSION_MS = 2000
 
 /** How long the kept link has to show the film; then the title is searched
  * for (#2889). */

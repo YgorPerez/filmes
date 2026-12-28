@@ -410,13 +410,13 @@ internal class DelayedText(
 }
 
 fun PlayerView.createTitlePlayer(playback: TitlePlayback? = null, url: String = "",
-                                 video: androidx.media3.datasource.DataSource.Factory? = null): ExoPlayer {
+                                 video: androidx.media3.datasource.DataSource.Factory? = null, switching: Boolean = false): ExoPlayer {
     val file = video ?: runCatching { VideoCache.factory(context, url) }.onFailure { playback?.unread?.invoke(it) }.getOrNull()
     val ahead = file?.let { FilmAhead(it, VideoCache::ahead, kept = { it !is VideoCache.Phone || it.did == "answered" },
         film = { read -> read.toString() == url }, failed = { error -> playback?.unread?.invoke(error) }) }
     playback?.ahead = ahead
     val media = ExoPlayer.Builder(context, TitleRenderers(context, playback))
-        .setLoadControl(VideoAhead(context, ahead))
+        .setLoadControl(VideoAhead(context, ahead, switching = switching))
         .apply { if (ahead != null) setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(ahead)) }
         .apply { if (playback != null) setBandwidthMeter(playback.arrivals.over(DefaultBandwidthMeter.getSingletonInstance(context))) }
         .setAudioAttributes(AudioAttributes.DEFAULT, true)

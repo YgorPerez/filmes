@@ -21,6 +21,10 @@ export function useInSight(ask: (() => void) | undefined, ahead = '0px') {
   return setNode
 }
 
+/** How far from the screen a section of a title's page asks for what it shows:
+ * its list, or the pictures of a list it has. */
+export const NEAR_SECTION = '600px'
+
 /** The same, a few lines of posters before the end of a list, so scrolling
  * seldom meets it. */
 export const useNearEnd = (ask: (() => void) | undefined) =>

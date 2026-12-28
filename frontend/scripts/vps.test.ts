@@ -93,6 +93,28 @@ describe.skipIf(NO_BASH)('the app on the 1 vCPU, 3.9 GB VPS', () => {
 })
 
 describe.skipIf(NO_BASH)('the next deploys on the VPS', () => {
+  it('mounts the private Cinemark socket read-only only when enabled', () => {
+    const vps = aVps()
+    const mount =
+      '--mount=type=volume,src=filmes-cinemark-run,dst=/run/cinemark,readonly'
+    const app = () =>
+      vps
+        .calls()
+        .find((call) => call.startsWith('docker run -d --name filmes-app-'))
+    vps.publish(SHA_1)
+    expect(app()).not.toContain(mount)
+    const env = join(vps.paths.folder, 'app.env')
+    writeFileSync(env, (vps.read(env) ?? '') + 'FILMES_CINEMARK=1\n')
+    vps.publish(SHA_2)
+    expect(app()).toContain(mount)
+    writeFileSync(
+      env,
+      (vps.read(env) ?? '').replace('FILMES_CINEMARK=1', 'FILMES_CINEMARK=0'),
+    )
+    vps.publish(SHA_3)
+    expect(app()).not.toContain(mount)
+  })
+
   it('the log says how long each step took, and the total', () => {
     const vps = aVps()
 

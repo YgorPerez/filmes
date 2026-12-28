@@ -27,7 +27,10 @@ const meta = {
       </div>
     ),
     (Story) => {
-      const [client] = useState(() => new QueryClient())
+      const [client] = useState(
+        () =>
+          new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+      )
       return (
         <QueryClientProvider client={client}>
           <Story />
@@ -68,5 +71,28 @@ export const SoTrailer: Story = {
   args: { page: { id: 'tt9000102', title: page.title, trailer: page.trailer } },
   play: async ({ canvas }) => {
     await expect(canvas.getAllByRole('listitem')).toHaveLength(1)
+  },
+}
+
+/** The trailer comes with the page, and is there though the others failed:
+ * no server answers a story. */
+export const OutrosFalharam: Story = {
+  args: { page: { ...page, id: 'tt9000103' } },
+  play: async ({ canvas, canvasElement }) => {
+    const words = await canvas.findByRole('alert')
+    await expect(words).toHaveTextContent(
+      'Não deu para carregar os outros vídeos.',
+    )
+    // Beside the trailer where the column has the room.
+    const { right } = canvasElement
+      .querySelector('section')!
+      .getBoundingClientRect()
+    if (innerWidth >= 1280)
+      await expect(words.getBoundingClientRect().right).toBeLessThanOrEqual(
+        right,
+      )
+    await expect(
+      canvas.getByRole('button', { name: 'O Farol de Areia Trailer' }),
+    ).toBeVisible()
   },
 }

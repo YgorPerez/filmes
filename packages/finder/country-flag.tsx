@@ -18,12 +18,6 @@ const SIZES = {
   },
   /** In a grid, over the country's name. */
   tile: { box: 'h-10 w-15', mark: 'h-10 w-15', text: 'text-title-s' },
-  /** As wide as what holds it. */
-  card: {
-    box: 'aspect-3/2 w-full',
-    mark: 'aspect-3/2 w-full',
-    text: 'text-display',
-  },
   /** The ground of a card that writes over its lower part and cuts it: the
    * code stands in the upper corner. */
   cover: {

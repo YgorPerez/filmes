@@ -19,7 +19,7 @@ import {
   useState,
 } from 'react'
 import { cn } from './cn'
-import { Linking, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
 import { listRead } from './app-openings'
 import type { Facet } from './facet-page.ts'
 import { Credits } from './credits'
@@ -29,6 +29,7 @@ import { FichaPictures } from './ficha-pictures'
 import { PartNotOpened } from './not-opened'
 import { pageKey, savedOn, type PageEvent } from './page-cache'
 import { Choice, label, link } from './access'
+import { openOutside } from './open-outside'
 import { READING, ReadingRow, SectionTitle } from './page-parts'
 import { PreviewReads } from './preview-section'
 import { Stars } from './star-scale'
@@ -46,7 +47,7 @@ import { FullCrew, useCrewSheet, type CrewReader } from './title-crew'
 import { TitlePrizes } from './title-prizes'
 import { ReasonCards } from './title-reason-cards'
 import { TitleScroll } from './title-scroll'
-import { ForeignReleases, type ReleasesClient } from './title-releases'
+import { FilmReleases, type ReleasesClient } from './title-releases'
 import { OtherTitles, type OtherTitlesClient } from './title-other-titles'
 import {
   SimilarTitles,
@@ -551,7 +552,7 @@ function AboutPart({
             )}
           </Ficha>
           {page.about.foreignReleases && (
-            <ForeignReleases {...reads} television={television} />
+            <FilmReleases {...reads} television={television} />
           )}
           {page.about.otherTitles && (
             <OtherTitles {...reads} television={television} />
@@ -572,7 +573,7 @@ function ImdbLink({ page }: { page: Pick<TitlePage, 'about'> }) {
     <View className="flex-row">
       <Choice
         quiet
-        onPress={() => void Linking.openURL(imdbUrl).catch(() => undefined)}
+        onPress={() => openOutside(imdbUrl, TITLE_PAGE.imdbNotOpened)}
       >
         <Text className={link}>{TITLE_PAGE.imdb}</Text>
       </Choice>

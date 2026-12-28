@@ -1435,8 +1435,8 @@ export function finderClient(request: Request) {
       return videos
     },
     /** When it opens in every country (#3812), Brazil too (#4516), read once
-     * she opens the section: under `titulo`, as the Parecidos. */
-    async foreignReleases(person: string, film: string) {
+     * its section comes near: under `titulo`, as the Parecidos. */
+    async filmReleases(person: string, film: string) {
       const body = { person, film, part: 'dates' }
       const { releases } = (await request('titulo', body)) as {
         releases?: FilmRelease[]

@@ -916,6 +916,7 @@ export {
   type Engine,
   makeEngine,
 } from './runtime/Engine.ts'
+export type { OpeningTimes } from './runtime/OpeningClock.ts'
 export {
   TRAKT_REVOKED,
   type TraktConnection,

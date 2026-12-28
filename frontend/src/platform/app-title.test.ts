@@ -36,7 +36,7 @@ import {
   tvOwner,
 } from '../../test/finder'
 import { similarCards, similarThemeCards } from './similar-titles'
-import { foreignReleases, titlePage, titlePageOf } from './title-page'
+import { releasesEverywhere, titlePage, titlePageOf } from './title-page'
 import type { Filmography, SimilarThemeRow } from '@filmes/finder/title-page'
 import type { NameAnswer } from '@filmes/finder/name-page'
 import type { TitleCard } from '@filmes/finder/title-card'
@@ -994,7 +994,9 @@ test('the dates of Brazil are on the page, and the other countries come apart (#
     brazil: 'No Brasil: 1\u00a0ago\u00a02019 nos cinemas',
     foreignReleases: true,
   })
-  expect(await foreignReleases(engine, FICHA_COMPLETA, log)).toEqual(releases)
+  expect(await releasesEverywhere(engine, FICHA_COMPLETA, log)).toEqual(
+    releases,
+  )
   // Vila Serena, a series.
   const show = await about('tt9050701')
   expect(show).not.toHaveProperty('brazil')

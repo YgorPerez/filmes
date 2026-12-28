@@ -4,7 +4,7 @@
 // language opens in Google Tradutor (#3847).
 
 import { useEffect, useState } from 'react'
-import { Linking, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
 import { Choice, link } from './access'
 import { cn } from './cn'
 import {
@@ -13,6 +13,7 @@ import {
   type PlacedBlock,
   type ReviewRunView,
 } from './outside-reviews'
+import { openOutside } from './open-outside'
 import { READING, ReadingRow } from './page-parts'
 import { phoneTranslator, type PhoneTranslator } from './phone-translator'
 import { PreviewSection, PreviewSheet } from './preview-section'
@@ -95,9 +96,7 @@ export function OutsideReviews({
   )
 }
 
-/** A phone with nothing to open it stays on the page, as with every link of
- * the title. */
-const visit = (url: string) => void Linking.openURL(url).catch(() => undefined)
+const visit = (url: string) => openOutside(url, WORDS.notOpened)
 
 /** Whether her phone translates `review`; the TV never does. */
 function useTranslates(

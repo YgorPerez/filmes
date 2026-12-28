@@ -1,4 +1,4 @@
-import { showtimeKey } from '@filmes/finder/cinema-schedules'
+import { seatCheckKey } from '#/content/seat-checks'
 import { useState } from 'react'
 import type { Showtime } from '@filmes/finder/cinema-schedules'
 import { BlockDetails, type SeatBlock } from './cinema-seats'
@@ -6,6 +6,7 @@ import { Button, AppLink } from './ds/button'
 import { buttonClass } from './ds/button-class'
 
 export type Inventory = {
+  pending: boolean
   criteria: string
   check: (id: string) => Promise<void>
 }
@@ -62,7 +63,7 @@ export default function CinemaCheckout({
   const suggestion = JSON.stringify([block.row, block.labels, block.dBox])
   async function check() {
     setPending(true)
-    await inventory.check(showtimeKey(item)).finally(() => setPending(false))
+    await inventory.check(seatCheckKey(item)).finally(() => setPending(false))
     setAccepted(suggestion)
   }
   return (
@@ -80,7 +81,11 @@ export default function CinemaCheckout({
       ) : accepted ? (
         <Handoff item={item} block={block} />
       ) : (
-        <Button variant="secondary" disabled={pending} onClick={check}>
+        <Button
+          variant="secondary"
+          disabled={inventory.pending}
+          onClick={check}
+        >
           {pending ? 'Verificando assentos' : 'Comprar'} · {item.time}
         </Button>
       )}

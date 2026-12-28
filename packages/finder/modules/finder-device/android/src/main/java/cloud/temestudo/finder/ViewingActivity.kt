@@ -24,6 +24,7 @@ import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
+import androidx.media3.common.VideoSize
 import androidx.media3.ui.PlayerView
 import com.facebook.react.bridge.Arguments
 import java.util.concurrent.Executors
@@ -1449,12 +1450,15 @@ open class ViewingActivity : Activity() {
         store.libraryIfUnlocked(chooser)?.firstOrNull { it.goesBy(playedTitle(titleId)) }
     })?.quality?.takeIf { it > 0 }
 
+    private var pictureHeight: Int? = null
+
     /** What the button says: the quality playing now or, before there is one or while it changes (#3915), what she asked for. */
     private fun showQuality() {
         val told = picking?.takeIf { shownMedia != null || it.taking }?.let { pickTold(it.pick, PickStage.ASKED) to it.pick.kind }
         val voice = told?.takeIf { it.second == PickKind.VOICE }?.first
         val quality = told?.takeIf { it.second != PickKind.VOICE }?.first
-        overlay.showQuality(quality?.button ?: qualityButton(keptQuality() ?: playingHeight() ?: exact?.height), quality != null)
+        val height = pictureHeight ?: keptQuality() ?: playingHeight() ?: exact?.height?.takeIf { prepared == null }
+        overlay.showQuality(quality?.button ?: qualityButton(height), quality != null)
         overlay.showVoice(voice?.button)
     }
 
@@ -1741,7 +1745,7 @@ open class ViewingActivity : Activity() {
     /** The picture of her pick is on the screen: what the notice says of it. */
     private fun pickOpened(now: Picking, source: Source, missed: String?): String {
         val details = SourceDetail.list(source.data.optJSONArray("sourceDetails"))
-        val height = playingResolution(source.data, source.next)
+        val height = pictureHeight ?: playingResolution(source.data, source.next)
         val other = if (now.pick.kind == PickKind.QUALITY) qualityTold(source) else null
         val has = exact?.let { qualityHas(details, askedQuality(it)) } ?: HasQuality.HERS
         return listOfNotNull(other, missed).joinToString(" ").ifEmpty {
@@ -1826,7 +1830,7 @@ open class ViewingActivity : Activity() {
         val wanted = exact ?: return null
         if (source.manual || source.local || isPicked(source)) return null
         val details = SourceDetail.list(source.data.optJSONArray("sourceDetails"))
-        val height = (details.find { it.next == source.next } ?: return null).resolution
+        val height = pictureHeight ?: (details.find { it.next == source.next } ?: return null).resolution
         if (toldQuality == (height ?: 0)) return null
         toldQuality = height ?: 0
         return qualityNotice(wanted.height, height, qualityHas(details, askedQuality(wanted)))
@@ -2803,6 +2807,13 @@ open class ViewingActivity : Activity() {
     private fun othersThan(source: Source, wanted: String?) = raceCandidates(source.data, null,
         failedFiles + blockedFiles + preparingFiles + source.data.optString("fileId"), ceiling, wanted)
         .filter { !onlyHers || language.accepts(it) }
+
+    /**
+     * [source] plays with no sound, and another file takes its place, as on the site. One she chose stays, and so does
+     * the last one left; a film that never had sound stops at the same limit as the others passed over.
+     */
+    private fun givesWayInSilence(source: Source) = !source.manual && !source.local &&
+        passedOver < MOST_PASSED_OVER && othersThan(source, null).isNotEmpty()
 
     /** The film's duration, from the answer that gave [source] or from what the play already knew. */
     private fun filmDuration(source: Source) = if (episode != null) null
@@ -4823,6 +4834,7 @@ open class ViewingActivity : Activity() {
     }
 
     private fun releaseTitle() {
+        pictureHeight = null
         thumbnails.stop()
         replayAddress?.close()
         replayAddress = null
@@ -4857,7 +4869,7 @@ open class ViewingActivity : Activity() {
         }, "format" to if (source.local) "download" else if (source.torrent != null) "torrent" else "direct")
         val view = titleView(this, playback)
         playback.unread = { trace.note("read_ahead", it.kind(), "status" to it.status()) }
-        val media = view.createTitlePlayer(playback, source.url, source.video)
+        val media = view.createTitlePlayer(playback, source.url, source.video, switching = changingPicture)
         attach(view)
         val phone = phone
         val query = source.data.optJSONObject("speechQuery")
@@ -4866,10 +4878,13 @@ open class ViewingActivity : Activity() {
             SpeechSync(playback, query, source.subtitles, main, torrentWorker,
                 { alignSpeech(device, it) }, { refreshPanels() })
         val journey = trace
+        // Bound below, once the player's own way out is.
+        var leaveSilent = {}
         val watching = PlayWatch(media, playback, { language.preferred }, { source.promises(it) },
             { step, reason, said -> journey.note(step, reason, *said) }) { code, chosen ->
             if (code == "media_silent") whole.failed()
             tellFailure(code, chosen = chosen)
+            if (code == "media_silent") leaveSilent()
         }
         watch = watching
         stutterWatch?.end()
@@ -4891,10 +4906,30 @@ open class ViewingActivity : Activity() {
             media.stop()
             broken(error)
         }
+        leaveSilent = {
+            if (givesWayInSilence(source)) {
+                passedOver++
+                broken(noSound())
+            }
+        }
         val picture = PictureWatch()
         val promised = (playingResolution(source.data, source.next) ?: 0) > 0
         lookForPicture = { now -> if (!dark) (missingPicture(picture, media, promised, now) ?: picture.crawling(now, drawnBy(media)))?.let(::leaveDark) }
         media.addListener(object : Player.Listener {
+            override fun onVideoSizeChanged(videoSize: VideoSize) {
+                if (ended || titleView !== view || videoSize.height <= 0) return
+                // Widescreen releases often crop the black bars, e.g. 1280 x 544 is still 720p.
+                pictureHeight = maxOf(videoSize.height, when (videoSize.width) {
+                    7680 -> 4320
+                    3840 -> 2160
+                    2560 -> 1440
+                    1920 -> 1080
+                    1280 -> 720
+                    else -> 0
+                })
+                showQuality()
+            }
+
             override fun onRenderedFirstFrame() {
                 if (ended || titleView !== view) return
                 picture.shown = true

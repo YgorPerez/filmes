@@ -27,7 +27,7 @@ import { outsideReviewViews } from './outside-reviews'
 import { similarCards, similarThemeCards } from './similar-titles'
 import { newsOf } from './title-news'
 import {
-  foreignReleases,
+  releasesEverywhere,
   personalShowProgress,
   titlePage,
   type Allowed,
@@ -161,7 +161,7 @@ async function appTrailer(
 }
 
 /** `titulo` with `part: 'outside'` (#3833): the reviews from Trakt, which
- * the app asks for when the section opens. */
+ * the app asks for when their section comes near. */
 async function appOutsideReviews(
   engine: Engine,
   token: string,
@@ -252,7 +252,7 @@ async function appSimilarThemes(
 }
 
 /** `titulo` with `part: 'videos'` (#3838): its videos besides the trailer,
- * which the app asks for when she opens the section. */
+ * which the app asks for when their section comes near. */
 async function appOtherVideos(
   engine: Engine,
   token: string,
@@ -269,7 +269,7 @@ async function appOtherVideos(
 }
 
 /** `titulo` with `part: 'dates'` (#4516): when the film opens in every
- * country, which the app asks for when she opens the section. With `abroad`,
+ * country, which the app asks for when their section comes near. With `abroad`,
  * `part: 'releases'` (#3812): an app from before then lists all it gets as
  * other countries, so Brazil's stay out. */
 async function appReleases(
@@ -282,7 +282,7 @@ async function appReleases(
 ) {
   const found = await granted(engine, token, person, async (allowed) =>
     (await allowed([film])).includes(film)
-      ? foreignReleases(engine, film, log)
+      ? releasesEverywhere(engine, film, log)
       : 'unknown',
   )
   return pageReply(found, refused, (releases) => ({
@@ -291,7 +291,7 @@ async function appReleases(
 }
 
 /** `titulo` with `part: 'titles'` (#3815): its names in other countries,
- * which the app asks for when she opens the section. */
+ * which the app asks for when their section comes near. */
 async function appOtherTitles(
   engine: Engine,
   token: string,

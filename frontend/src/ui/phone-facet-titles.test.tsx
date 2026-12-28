@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 // The titles of a studio, a country or a language, and the filtered Parecidos, as the phone reads them (#3818, #3841):
 // what an answer that comes late may change.
+import { receiveFailures } from '@filmes/finder/failure-report'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
 import type {
@@ -121,6 +122,22 @@ test.each([
     expect(now()).toMatchObject({ ids: 'x', failed: false })
   },
 )
+
+test('each read that fails leaves its cause: the page and what follows it (#4515)', async () => {
+  const told: unknown[] = []
+  const stop = receiveFailures({
+    leaves: async () => true,
+    send: (failure) => told.push(failure),
+  })
+  const { more, filter } = await reading()
+  more()
+  await fails()
+  expect(told).toHaveLength(1)
+  filter(COMEDY)
+  await fails()
+  expect(told).toHaveLength(2)
+  stop()
+})
 
 test('back on a filter, what she had asked for there before does not stop its new list', async () => {
   const { now, more, filter } = await reading()

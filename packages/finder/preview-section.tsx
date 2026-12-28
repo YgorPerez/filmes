@@ -20,19 +20,14 @@ import {
   type ReactNode,
   type Ref,
 } from 'react'
-import {
-  ScrollView,
-  Text,
-  TVFocusGuideView,
-  useWindowDimensions,
-  View,
-} from 'react-native'
+import { ScrollView, Text, TVFocusGuideView, View } from 'react-native'
 import { Choice, FillsCell, label, link } from './access'
 import { readFailed } from './failure-report'
 import { PartNotOpened } from './not-opened'
 import type { FocusGuide, ScrollNode, ViewNode } from './native-refs'
 import { ReadingRow, SectionTitle } from './page-parts'
 import { PREVIEW, type PreviewWords } from './preview-words'
+import { SheetHeader } from './sheet-header'
 import { Dialog, DialogContent } from './ui/dialog'
 import { pageFrame } from './page-frame'
 import { PageSeen } from './page-seen'
@@ -42,7 +37,7 @@ import { useNearEnd } from './use-near-end'
 import { useViewport } from './viewport-root'
 
 /** The size of the section's cards, focus ring and all, in dp. A card's words
- * must fit in it at any font size (`useTextCard`). */
+ * must fit in it at any font size. */
 type CardSize = { readonly width: number; readonly height: number }
 
 type Kept = {
@@ -116,6 +111,8 @@ function useList<T extends readonly unknown[]>(
   return {
     list: asks ? (now?.list ?? (reads.get(name)?.list as T | undefined)) : read,
     failed: now?.try === attempt && !now.list,
+    /** It failed, and may be on its way again. */
+    hasFailed: !!now && !now.list,
     again: () => retry((n) => n + 1),
   }
 }
@@ -124,11 +121,13 @@ export function PreviewSection<T extends readonly unknown[]>({
   name,
   words,
   read,
+  known,
   card,
   television,
   start = 0,
   rail = '',
   sheet,
+  sheetTitle,
   above,
   below,
   children,
@@ -138,6 +137,9 @@ export function PreviewSection<T extends readonly unknown[]>({
   words: PreviewWords
   /** What asks for the list, or the list, when the page has it already. */
   read: T | (() => Promise<T>)
+  /** How the list starts, when the page has that already: those cards are
+   * there at once, and stay if the read fails. */
+  known?: T
   card: CardSize
   television: boolean
   /** The card the rail opens at, all of one width, and which rail it is:
@@ -146,6 +148,8 @@ export function PreviewSection<T extends readonly unknown[]>({
   rail?: string
   /** The whole list, in the sheet of "Ver tudo"; without it, no button. */
   sheet?: (list: T) => ReactNode
+  /** What the sheet is called, when it is not the section's title. */
+  sheetTitle?: string
   /** Over the rail and under it: chips, a warning, what a card opens in
    * place. Drawn before the list too, so that it can hold its own room. */
   above?: (list: T | undefined) => ReactNode
@@ -156,7 +160,7 @@ export function PreviewSection<T extends readonly unknown[]>({
   // Off a page that says where it is (a sheet), it is near.
   const [near, setNear] = useState(use(PageFrameContext) === null)
   const place = useNearEnd(near ? undefined : () => setNear(true))
-  const { list, failed, again } = useList(
+  const { list, failed, hasFailed, again } = useList(
     rail ? `${name} ${rail}` : name,
     read,
     near,
@@ -166,7 +170,25 @@ export function PreviewSection<T extends readonly unknown[]>({
   // Under the page a card of the sheet opened, the sheet waits closed.
   const seen = use(PageSeen)
   if (list?.length === 0) return null
-  if (failed && words.failed === undefined) return null
+  const first = known?.length ? known : undefined
+  const cards = list ?? first
+  if (failed && !first && words.failed === undefined) return null
+  const retry = () => {
+    setRemote(true)
+    again()
+  }
+  const failure = (
+    <View className="items-start gap-2">
+      {failed ? (
+        <PartNotOpened again={again}>{words.failed}</PartNotOpened>
+      ) : (
+        <Text className="text-body-m text-fg-2">{PREVIEW.loading}</Text>
+      )}
+      <Choice preferred={remote} onPress={retry}>
+        <Text className={label}>{PREVIEW.again}</Text>
+      </Choice>
+    </View>
+  )
   return (
     <View {...place} className="gap-3">
       <TVFocusGuideView
@@ -192,30 +214,31 @@ export function PreviewSection<T extends readonly unknown[]>({
       </TVFocusGuideView>
       {above?.(list)}
       <View style={{ minHeight: card.height }}>
-        {list ? (
+        {cards ? (
           <Rail
             key={rail}
             card={card}
             television={television}
             start={start}
             near={near}
-            lands={remote}
+            // What was read takes the remote from "Tentar de novo".
+            lands={
+              remote && list
+                ? Math.min(first?.length ?? start, list.length - 1)
+                : undefined
+            }
+            rest={
+              list ? undefined : hasFailed ? (
+                failure
+              ) : (
+                <Skeleton className="grow" />
+              )
+            }
           >
-            {children(list)}
+            {children(cards)}
           </Rail>
         ) : failed ? (
-          <View className="items-start gap-2">
-            <PartNotOpened again={again}>{words.failed}</PartNotOpened>
-            <Choice
-              preferred={remote}
-              onPress={() => {
-                setRemote(true)
-                again()
-              }}
-            >
-              <Text className={label}>{PREVIEW.again}</Text>
-            </Choice>
-          </View>
+          failure
         ) : (
           <View onFocus={() => setRemote(true)} onBlur={() => setRemote(false)}>
             <Waiting
@@ -230,7 +253,7 @@ export function PreviewSection<T extends readonly unknown[]>({
       {below?.(list)}
       {list && sheet && (
         <PreviewSheet
-          title={words.title}
+          title={sheetTitle ?? words.title}
           open={open && seen}
           close={() => setOpen(false)}
           television={television}
@@ -262,14 +285,7 @@ export const PreviewSheet = ({
       className={television ? 'max-w-4xl' : undefined}
     >
       <PageFrameContext value={null}>
-        <View className="flex-row items-center justify-between gap-4 px-5 pt-4 pb-2">
-          <View className="shrink">
-            <SectionTitle>{title}</SectionTitle>
-          </View>
-          <Choice quiet preferred={television} onPress={close}>
-            <Text className={label}>{PREVIEW.close}</Text>
-          </Choice>
-        </View>
+        <SheetHeader title={title} close={close} television={television} />
         <SheetScroll>{children}</SheetScroll>
       </PageFrameContext>
     </DialogContent>
@@ -310,6 +326,7 @@ function Rail({
   start,
   near,
   lands,
+  rest,
   children,
 }: {
   card: CardSize
@@ -317,7 +334,10 @@ function Rail({
   start: number
   /** The section is near the screen: before that, no card is drawn. */
   near: boolean
-  lands: boolean
+  /** The card that takes the remote as it comes. */
+  lands: number | undefined
+  /** In place of the cards that did not come yet. */
+  rest?: ReactNode
   children: readonly ReactNode[]
 }) {
   const step = card.width + GAP
@@ -368,7 +388,7 @@ function Rail({
             value={{
               size: card,
               television,
-              lands: lands && at === start,
+              lands: at === lands,
               drawn: near && at >= drawn.from && at <= drawn.to,
               spot: at === start ? spot : undefined,
               testID: `preview-card-${at}`,
@@ -377,6 +397,11 @@ function Rail({
             {each}
           </Card>
         ))}
+        {rest && (
+          <View className="p-[3px]" style={card}>
+            {rest}
+          </View>
+        )}
       </ScrollView>
     </TVFocusGuideView>
   )
@@ -462,28 +487,4 @@ export function PreviewCard({
       )}
     </View>
   )
-}
-
-/** The plain card's look: a name over a line about it. */
-export const TextCard = ({
-  name,
-  detail,
-}: {
-  name: string
-  detail: string
-}) => (
-  <View className="grow justify-between gap-1 rounded-md border border-line bg-raised p-3">
-    <Text numberOfLines={2} className="text-title-s text-fg">
-      {name}
-    </Text>
-    <Text numberOfLines={2} className="text-caption text-fg-2">
-      {detail}
-    </Text>
-  </View>
-)
-
-/** Its size, with the two lines of each at her phone's font size. */
-export function useTextCard(): CardSize {
-  const { fontScale } = useWindowDimensions()
-  return { width: 188, height: 40 + 84 * fontScale }
 }

@@ -671,7 +671,7 @@ Um país é a bandeira dele, 3 por 2, num canto de `xs` com um fio de `line`, qu
 
 - A bandeira é enfeite, e o leitor de tela a pula. Quem a mostra escreve o nome do país ao lado ou embaixo.
 - Um país que acabou, uma área como "Mundial" e uma bandeira que não carregou mostram o código no mesmo quadro, em fg-2 sobre sunken.
-- Três tamanhos: `row` (30 por 20) numa linha de texto, `tile` (60 por 40) numa grade e `card`, da largura de quem a segura.
+- Três tamanhos: `row` (30 por 20) numa linha de texto, `tile` (60 por 40) numa grade e `cover`, o fundo de um cartão que escreve sobre a parte de baixo dela: sem fio nem canto, que são os do cartão, e com o código no canto de cima.
 
 ### Prêmios e crítica: `film-prizes.tsx` e, no app, `title-prizes.tsx`
 

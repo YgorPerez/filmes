@@ -49,5 +49,4 @@ export const FULL_CREW = {
   departments: 'Departamentos',
   /** What one of them does. */
   chip: 'Ir para este departamento',
-  close: 'Fechar',
 } as const

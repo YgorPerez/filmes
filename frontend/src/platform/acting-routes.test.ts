@@ -552,13 +552,13 @@ test('the dates of a film in other countries keep to what its page gives (#3812)
   vi.stubEnv('FILMES_TMDB_CHAVE', RECORDED.FILMES_TMDB_CHAVE)
   const { read, vera, scope } = await site('teo', useFixture())
   const { appTitleBundle } = await import('./film-page')
-  const { appForeignReleases } = await import('./title-card')
+  const { appFilmReleases } = await import('./title-card')
   const { appEngine } = await import('./engine')
   const limited = childBirthYearSet({ person: 'teo', birthYear: 2016 })
   expect((await appEngine().run(limited, AS_BRUNO)).exitCode).toBe(0)
   // Ficha Completa is 14, over Teo's limit; O Farol de Areia is L.
   const [over, free] = ['tt9055801', 'tt9000101']
-  const dates = (id: string) => read(id, () => appForeignReleases(id))
+  const dates = (id: string) => read(id, () => appFilmReleases(id))
   const page = (id: string) =>
     read({ id, includeFriends: false }, (owner) =>
       appTitleBundle(id, owner, false),
@@ -572,7 +572,7 @@ test('the dates of a film in other countries keep to what its page gives (#3812)
   // A visitor's page says there are some, and gives them, as Iara's does.
   const visitor = await scope.withRequestScope(async () => ({
     bundle: await appTitleBundle(over, null, false),
-    dates: await appForeignReleases(over),
+    dates: await appFilmReleases(over),
   }))
   expect(visitor.bundle.view?.about.foreignReleases).toBe(true)
   expect(visitor.dates).toMatchObject([

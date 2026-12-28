@@ -18,6 +18,7 @@ import {
   type Fixture,
   useFixture,
 } from '../../../packages/engine/test/fixture.ts'
+import { MKV_PROBE } from '@filmes/finder/native-containers'
 import { AS_BRUNO, CASA, site } from '../../test/profile-site'
 import { LG, MARK, withTvs } from '../../test/tv-site'
 import { serveWebTv } from './web-tv'
@@ -463,6 +464,7 @@ test('/tv is the page of the TV only for who is signed out and brings no code', 
   expect(html.match(/<script/g)).toHaveLength(1)
   expect(html).not.toMatch(/<style| style=|<script[^>]*>[^<]/)
   expect(html).not.toContain('serviceWorker')
+  expect(html).toContain(`data-mkv="${MKV_PROBE}"`)
 })
 
 test("the Chromecast's page is there only with a receiver's id, and loads nothing but Google's framework besides its own", async () => {
@@ -488,6 +490,7 @@ test("the Chromecast's page is there only with a receiver's id, and loads nothin
     expect.stringContaining('tv-page'),
   ])
   expect(html).toContain('data-cast')
+  expect(html).not.toContain(MKV_PROBE)
   // Nobody signs in on it.
   expect(html).not.toContain('<a ')
   // The TV's page stays with its own.

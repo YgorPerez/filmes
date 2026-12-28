@@ -4,6 +4,7 @@ import {
   skipToken,
   useQuery,
   type UseQueryOptions,
+  type UseQueryResult,
 } from '@tanstack/react-query'
 import {
   createContext,
@@ -14,11 +15,12 @@ import {
 } from 'react'
 import { Button } from './ds/button'
 import { cx } from './ds/cx'
-import { useInSight } from './ds/near-end'
+import { NEAR_SECTION, useInSight } from './ds/near-end'
 import { Sheet } from './ds/sheet'
 import { Skeleton } from './ds/skeleton'
 import { ReadBody } from './film-fold-read'
 import { usePageClient } from './page-client'
+import { useTakeFocus } from './take-focus'
 import {
   Carousel,
   CarouselContent,
@@ -36,57 +38,44 @@ import {
  * skeletons are this tall, so a card's words must fit in it. */
 type CardSize = { width: string; height: string }
 
-/** The plain card's (`TextCard`). */
-const TEXT_CARD: CardSize = { width: 'w-44', height: 'h-28' }
-
 const Size = createContext<CardSize>({ width: '', height: '' })
-
-/** How far from the screen a section asks for its list. */
-const NEAR = '600px'
 
 /** Skeletons enough for the widest column. */
 const WAITING = [0, 1, 2, 3, 4, 5]
 
-export function PreviewSection<
-  T extends readonly unknown[],
-  K extends QueryKey,
->({
-  id,
-  words,
-  query,
-  card = TEXT_CARD,
-  start,
-  rail,
-  sheet,
-  above,
-  below,
-  children,
-}: {
+type SectionProps<T extends readonly unknown[], K extends QueryKey> = {
   /** The section's address, one of `SECTION_IDS`. */
   id: string
   words: PreviewWords
   /** With `initialData` alone nothing is asked for; `enabled: false` holds the ask,
    * for a list that a crawler must not spend. */
   query: UseQueryOptions<T, Error, T, K>
-  /** The plain card's, unless it says another. */
-  card?: CardSize
+  /** How the list starts, when the page has that already: those cards are
+   * there at once, and stay if the read fails. */
+  known?: T
+  card: CardSize
   /** The card the rail opens at, and which rail it is: another one in its
    * place, by a chip, opens at its own. */
   start?: number
   rail?: string
   /** The whole list, in the sheet of "Ver tudo"; without it, no button. */
   sheet?: (list: T) => ReactNode
+  /** What the sheet is called, when it is not the section's title. */
+  sheetTitle?: string
   /** Over the rail and under it: chips, a warning, what a card opens in
    * place. Drawn before the list too, so that it can hold its own room. */
   above?: (list: T | undefined) => ReactNode
   below?: (list: T | undefined) => ReactNode
   /** The rail: a `PreviewCard` each. */
   children: (list: T) => ReactNode
-}) {
-  const heading = useId()
+}
+
+/** The section's list, asked for once it is near. */
+function useList<T, K extends QueryKey>(
+  query: UseQueryOptions<T, Error, T, K>,
+) {
   const [near, setNear] = useState(false)
-  const [open, setOpen] = useState(false)
-  const place = useInSight(near ? undefined : () => setNear(true), NEAR)
+  const place = useInSight(near ? undefined : () => setNear(true), NEAR_SECTION)
   const read = useQuery(
     {
       staleTime: Infinity,
@@ -96,9 +85,33 @@ export function PreviewSection<
     },
     usePageClient(),
   )
+  return { near, place, read }
+}
+
+export function PreviewSection<
+  T extends readonly unknown[],
+  K extends QueryKey,
+>({
+  id,
+  words,
+  query,
+  known,
+  card,
+  start,
+  rail,
+  sheet,
+  sheetTitle,
+  above,
+  below,
+  children,
+}: SectionProps<T, K>) {
+  const heading = useId()
+  const [open, setOpen] = useState(false)
+  const { near, place, read } = useList(query)
   const { data } = read
   if (data?.length === 0) return null
-  if (read.isError && words.failed === undefined) return null
+  const first = known?.length ? known : undefined
+  if (read.isError && !first && words.failed === undefined) return null
   return (
     <section
       ref={place}
@@ -109,49 +122,24 @@ export function PreviewSection<
     >
       <Carousel deferDrag start={start}>
         <div className="flex flex-col gap-group">
-          <div className="flex items-center justify-between gap-3">
-            <h2 id={heading} className="text-title-m">
-              {words.title}
-            </h2>
-            {/* 44px targets over the title's 24px, there from the start: the
-                title breaks in the same place before the list and after. */}
-            <div
-              className="-my-2.5 flex shrink-0 items-center gap-1"
-              style={data ? undefined : { visibility: 'hidden' }}
-            >
-              {sheet && (
-                <Button
-                  variant="quiet"
-                  aria-label={PREVIEW.allOf(words.title)}
-                  aria-haspopup="dialog"
-                  onClick={() => setOpen(true)}
-                >
-                  {PREVIEW.all}
-                </Button>
-              )}
-              <CarouselPrevious />
-              <CarouselNext />
-            </div>
-          </div>
+          <Heading
+            id={heading}
+            title={words.title}
+            came={!!data}
+            openAll={sheet && (() => setOpen(true))}
+          />
           {above?.(data)}
           <Size value={card}>
-            <div className="grid grid-cols-[minmax(0,1fr)] *:col-start-1 *:row-start-1">
+            <div className="grid grid-cols-1 *:col-start-1 *:row-start-1">
               <span aria-hidden className={card.height} />
-              <ReadBody
-                failed={words.failed ?? ''}
-                read={read}
-                waiting={<Waiting asked={near} />}
+              <Rail
+                key={rail}
+                heading={heading}
+                failed={words.failed}
+                {...{ read, first, near }}
               >
-                {(list) => (
-                  <CarouselContent
-                    key={rail}
-                    variant="shelf"
-                    aria-labelledby={heading}
-                  >
-                    {children(list)}
-                  </CarouselContent>
-                )}
-              </ReadBody>
+                {children}
+              </Rail>
             </div>
           </Size>
         </div>
@@ -161,13 +149,124 @@ export function PreviewSection<
         <Sheet
           open={open}
           onClose={() => setOpen(false)}
-          title={words.title}
+          title={sheetTitle ?? words.title}
           size="tall"
         >
           {sheet(data)}
         </Sheet>
       )}
     </section>
+  )
+}
+
+/** The title, "Ver tudo" and the arrows. */
+const Heading = ({
+  id,
+  title,
+  came,
+  openAll,
+}: {
+  id: string
+  title: string
+  /** The list is there. */
+  came: boolean
+  openAll: (() => void) | undefined
+}) => (
+  <div className="flex items-center justify-between gap-3">
+    <h2 id={id} className="text-title-m">
+      {title}
+    </h2>
+    {/* 44px targets over the title's 24px, there from the start: the title
+        breaks in the same place before the list and after. */}
+    <div
+      className="-my-2.5 flex shrink-0 items-center gap-1"
+      style={came ? undefined : { visibility: 'hidden' }}
+    >
+      {openAll && (
+        <Button
+          variant="quiet"
+          aria-label={PREVIEW.allOf(title)}
+          aria-haspopup="dialog"
+          onClick={openAll}
+        >
+          {PREVIEW.all}
+        </Button>
+      )}
+      <CarouselPrevious />
+      <CarouselNext />
+    </div>
+  </div>
+)
+
+/** The cards, or, in their place, that they are on their way or failed. With
+ * the `first` ones there, only the place after them says so. */
+function Rail<T>({
+  heading,
+  failed = '',
+  read,
+  first,
+  near,
+  children,
+}: {
+  heading: string
+  failed: string | undefined
+  read: Pick<UseQueryResult<T>, 'data' | 'isError' | 'refetch'>
+  first: T | undefined
+  near: boolean
+  children: (list: T) => ReactNode
+}) {
+  const cards = (list: T, rest?: ReactNode) => (
+    <CarouselContent variant="shelf" aria-labelledby={heading}>
+      {children(list)}
+      {rest}
+    </CarouselContent>
+  )
+  const { data } = read
+  if (!first)
+    return (
+      <ReadBody failed={failed} read={read} waiting={<Waiting asked={near} />}>
+        {(list) => cards(list)}
+      </ReadBody>
+    )
+  return (
+    <Started came={!!data}>
+      {(handleAgain) =>
+        cards(
+          data ?? first,
+          !data && (
+            // What the page's column leaves beside a trailer.
+            <PreviewCard width="w-52">
+              <ReadBody
+                failed={failed}
+                read={read}
+                onAgain={handleAgain}
+                waiting={<Skeleton shape="md" className="size-full" />}
+              >
+                {() => null}
+              </ReadBody>
+            </PreviewCard>
+          ),
+        )
+      }
+    </Started>
+  )
+}
+
+/** A rail whose first cards came with the page. The rest takes the focus that
+ * "Tentar de novo" had. */
+function Started({
+  came,
+  children,
+}: {
+  came: boolean
+  children: (handleAgain: () => void) => ReactNode
+}) {
+  const [asked, setAsked] = useState(false)
+  const place = useTakeFocus(came && asked)
+  return (
+    <div ref={place} tabIndex={-1} className="outline-none">
+      {children(() => setAsked(true))}
+    </div>
   )
 }
 
@@ -209,27 +308,5 @@ export function PreviewCard({
     <CarouselItem>
       <div className={cx(width ?? card.width, card.height)}>{children}</div>
     </CarouselItem>
-  )
-}
-
-/** The plain card: a name over a line about it. */
-export function TextCard({
-  name,
-  lang,
-  detail,
-}: {
-  name: string
-  lang?: string
-  detail: string
-}) {
-  return (
-    <span className="flex h-full flex-col justify-between gap-1 rounded-md border border-line bg-raised p-3">
-      {/* `bdi`: a title in Arabic reads from the right, and starts where the
-          others do. */}
-      <bdi lang={lang} className="line-clamp-2 text-title-s break-words">
-        {name}
-      </bdi>
-      <span className="line-clamp-2 text-caption text-fg-2">{detail}</span>
-    </span>
   )
 }

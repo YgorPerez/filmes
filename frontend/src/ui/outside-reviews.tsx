@@ -13,15 +13,14 @@ import {
   type BrowserTranslator,
 } from './browser-translator'
 import { AppLink } from './ds/button'
-import { Sheet } from './ds/sheet'
 import { StarRow } from './ds/star-row'
 import { SECTION_IDS } from './film-sections'
 import {
   outsideReviewsQuery,
   type LoadOutsideReviews,
 } from './outside-reviews-query'
-import { PreviewCard, PreviewSection } from './preview-section'
-import { REVIEW_CARD, ReviewCard, StrangerFace } from './review-card'
+import { StrangerFace } from './review-card'
+import { ReviewSection } from './review-section'
 
 // The reviews from Trakt (#3833, spec #3810), below the Finder's Resenhas on the page of a film and of a series: a rail
 // of cards (#4536), asked for once as it comes near the screen, and each opens whole in a sheet. Strangers wrote them,
@@ -49,48 +48,21 @@ export function OutsideReviews({
   /** None where the browser has none. */
   translator?: BrowserTranslator | null
 }) {
-  // The one of the sheet stays while the sheet closes.
-  const [review, choose] = useState<OutsideReviewView>()
-  const [open, setOpen] = useState(false)
   return (
-    <PreviewSection
+    <ReviewSection
       id={SECTION_IDS.outside}
       words={{ title: WORDS.title }}
       query={outsideReviewsQuery(id, load)}
-      card={REVIEW_CARD}
-      below={() =>
-        review && (
-          <Sheet
-            open={open}
-            onClose={() => setOpen(false)}
-            title={TITLE_PAGE.writeups.by(review.author)}
-            size="tall"
-          >
-            <Review
-              key={review.id}
-              review={review}
-              names={names}
-              translator={translator}
-            />
-          </Sheet>
-        )
-      }
+      view={(one) => ({
+        id: String(one.id),
+        review: outsideCard(one),
+        face: <StrangerFace name={one.author} />,
+      })}
     >
-      {(reviews) =>
-        reviews.map((one) => (
-          <PreviewCard key={one.id}>
-            <ReviewCard
-              review={outsideCard(one)}
-              face={<StrangerFace name={one.author} />}
-              onOpen={() => {
-                choose(one)
-                setOpen(true)
-              }}
-            />
-          </PreviewCard>
-        ))
-      }
-    </PreviewSection>
+      {(review) => (
+        <Review review={review} names={names} translator={translator} />
+      )}
+    </ReviewSection>
   )
 }
 
@@ -110,7 +82,7 @@ function Review({
   // The button goes with its press: the focus goes on to what it opened.
   const text = useRef<HTMLDivElement>(null)
   return (
-    <div className="flex flex-col gap-3 pb-6">
+    <div className="flex flex-col gap-3 pb-4">
       {review.rating !== null && <StarRow rating={review.rating} />}
       <p className="text-caption text-fg-2">
         <span className="tabular-nums">{outsideCard(review).day}</span>

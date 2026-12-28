@@ -16,19 +16,22 @@ import { useId, type ReactNode } from 'react'
 
 const Tile = ({
   picture,
+  number,
   small,
   name,
 }: {
   picture: ReactNode
+  /** A meter's, over it: the one part of the drawing that is read. */
+  number?: string
   small: string
   name: string
 }) => (
   <li className="flex w-26 flex-col items-center gap-1 text-center">
-    <div
-      aria-hidden
-      className="flex h-16 w-full flex-col items-center justify-center"
-    >
-      {picture}
+    <div className="flex h-16 w-full flex-col items-center justify-center gap-1">
+      {number && <span className="text-title-l tabular-nums">{number}</span>}
+      <div aria-hidden className="w-full px-2">
+        {picture}
+      </div>
     </div>
     <span className="text-caption text-fg-2">{small}</span>
     <span className="text-control-s text-balance">{name}</span>
@@ -103,17 +106,13 @@ export function TitlePrizes({
           />
         ))}
         {meters.map(({ source, score, number, scale }) => (
-          <li
+          <Tile
             key={source}
-            className="flex w-26 flex-col items-center gap-1 text-center"
-          >
-            <div className="flex h-16 w-full flex-col items-center justify-center gap-1 px-2">
-              <span className="text-title-l tabular-nums">{number}</span>
-              <Meter score={score} />
-            </div>
-            <span className="text-caption text-fg-2">{scale}</span>
-            <span className="text-control-s">{source}</span>
-          </li>
+            number={number}
+            picture={<Meter score={score} />}
+            small={scale}
+            name={source}
+          />
         ))}
       </ul>
     </section>
