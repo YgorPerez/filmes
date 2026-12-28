@@ -21,6 +21,7 @@ import {
   point,
 } from '../../test/finder'
 import { tvConfirmAction, tvRequest } from './households'
+import { withRequestScope } from './server-env'
 import { loginBack } from '#/content/paths'
 
 test('Finder TV: only a same-origin Dono member approves a code, only the polling secret collects it, once', async () => {
@@ -452,6 +453,18 @@ test('Finder TV: the bearer opens shelves and a session, confirms the film and r
   expect((await api('prateleiras', token, { person: 1 })).status).toBe(400)
   expect((await api('prateleiras', token, { person: 'vera' })).status).toBe(400)
   expect((await api('prateleiras', token, { person: 'iara' })).status).toBe(200)
+  // An app that asks gets the server's own time with the page (#4867).
+  const shelves = async (asked: object) =>
+    (
+      await withRequestScope(() =>
+        api('prateleiras', token, { person: 'iara', ...asked }),
+      )
+    ).json() as Promise<object>
+  expect(await shelves({ serverTime: true })).toHaveProperty(
+    'serverMs',
+    expect.any(Number),
+  )
+  expect(await shelves({})).not.toHaveProperty('serverMs')
   const shelvesWith = (attendees: unknown) =>
     api('prateleiras', token, { person: 'iara', attendees })
   expect((await shelvesWith('bruno')).status).toBe(400)

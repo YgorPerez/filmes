@@ -6,6 +6,7 @@ import {
   listRead,
   screenOpening,
   screenSeen,
+  timedReads,
 } from './app-openings.ts'
 import { receiveConnection } from './connection.ts'
 import { receiveFailures } from './failure-report.ts'
@@ -91,4 +92,51 @@ void test('time behind another app or without a connection is not the screen’s
   connectionLost()
   kept('/')
   assert.deepEqual(said, [])
+})
+
+void test('a page’s read asks for the server’s own time, says it in the report and gives the page without it', async (t) => {
+  const { said, pass } = app(t)
+  const asked: (string | null)[] = []
+  const read = timedReads((_, body) => {
+    asked.push(body)
+    pass(3200)
+    return Promise.resolve('{"serverMs":2900,"rows":[]}')
+  })
+  const opened = screenOpening()
+  assert.deepEqual(await read('prateleiras', { person: 'ana' }), { rows: [] })
+  pass(400)
+  opened('/')
+  assert.deepEqual(asked, ['{"person":"ana","serverTime":true}'])
+  assert.deepEqual(said, [
+    [
+      {
+        operation: 'page',
+        code: 'slow',
+        route: '/',
+        film: undefined,
+        took: 3600,
+        answer: 3200,
+        server: 2900,
+        after: 400,
+      },
+      ['ana'],
+    ],
+  ])
+})
+
+void test('a change she makes goes as it is, and a read that fails still fails', async (t) => {
+  app(t)
+  const asked: (string | null)[] = []
+  const change = timedReads((_, body) => {
+    asked.push(body)
+    return Promise.resolve('{"serverMs":1}')
+  })
+  assert.deepEqual(await change('acao', { film: 'tt9000301' }), { serverMs: 1 })
+  assert.deepEqual(await change('perfis'), {})
+  assert.deepEqual(asked, ['{"film":"tt9000301"}', null])
+  const no = Object.assign(new Error('no'), { code: 'offline' })
+  await assert.rejects(
+    timedReads(() => Promise.reject(no))('prateleiras', {}),
+    no,
+  )
 })

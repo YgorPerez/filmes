@@ -128,6 +128,12 @@ export type PageFailure = {
   route?: string | undefined
   film?: string | undefined
   took?: number
+  /** Of a slow screen, by its slowest read (#4867), in milliseconds: how long
+   * the server's answer took, how much of it was the server's own work, and
+   * how long the screen took after it. One nobody knows is left out. */
+  answer?: number
+  server?: number
+  after?: number
   fps?: LowFps
   /** The built files' lines, as `stackOf` gives them. */
   stack?: string[]
@@ -176,7 +182,17 @@ export type WaitingFailure = {
   /** Who was logged in: it goes in her name or not at all. */
   who?: string | undefined
   watchers: readonly string[]
-  failure: Pick<PageFailure, 'code' | 'request' | 'stack' | 'took' | 'fps'> &
+  failure: Pick<
+    PageFailure,
+    | 'code'
+    | 'request'
+    | 'stack'
+    | 'took'
+    | 'answer'
+    | 'server'
+    | 'after'
+    | 'fps'
+  > &
     Omit<Partial<Failure>, 'operation'> & {
       operation: (Failure | PageFailure)['operation']
     }
