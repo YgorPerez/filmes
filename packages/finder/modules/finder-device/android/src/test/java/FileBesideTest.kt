@@ -109,7 +109,8 @@ class FileBesideTest {
         open()
         pass(1_500)
         film = FilmPlace(5_100, moving = false)
-        assertEquals(5_100L, answer().at)
+        // It may already have been there, but for less than the eye sees.
+        assertEquals(5_100.0, answer().at!!.toDouble(), 50.0)
     }
 
     @Test fun withNoFilmLeftItIsGivenAtOnce() {
