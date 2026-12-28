@@ -410,6 +410,65 @@ test('two devices, a retry and an hour of waiting ask for one download', async (
   }
 })
 
+/** A file that a Chromecast plays as it is. */
+const mp4 = { filename: 'H264.AAC.mp4' }
+/** What the Chromecast asks as it takes a title over: it has no steps. */
+const CAST = {
+  ...PLAIN,
+  pressed: true,
+  capabilities: {
+    cast: true,
+    skipUnplayable: true,
+    nativeContainers: ['mp4'],
+    video: ['H.264'],
+    audio: [],
+  },
+}
+test.each(
+  (['site', 'device'] as const).flatMap((from) =>
+    (
+      [
+        ['real-debrid'],
+        ['torbox'],
+        ['real-debrid', 'torbox'],
+        ['torbox', 'real-debrid'],
+      ] as Service[][]
+    ).map((services) => ({ from, services })),
+  ),
+)(
+  'a play that goes from the $from to a Chromecast while its file is downloaded waits for that one: $services',
+  async ({ from, services }) => {
+    const { box, rd, ...asks } = await casa(
+      useFixture(),
+      {
+        a: en(1080, { ...ready, ...mp4, held: true }),
+        b: pt(1080, { ...mp4, neverReady: true }),
+        c: pt(720, { ...mp4, neverReady: true }),
+      },
+      services,
+    )
+    const pressed = { ...STEPPED, pressed: true }
+    expect(await asks[from](pressed)).toMatchObject(preparing('b'))
+    const downloads = () =>
+      [...rd.torrents].filter(([, { status }]) => status === 'downloading')
+        .length + box.fetched.length
+    expect(downloads()).toBe(1)
+    for (const now of [CAST, { ...CAST, pressed: idOf('b') }])
+      expect(await asks.site(now)).toMatchObject({
+        ...PREPARING,
+        fileId: idOf('b'),
+      })
+    expect(downloads()).toBe(1)
+    rd.prepares('b', 'ready')
+    box.prepares('b', 'ready')
+    expect(await asks.site(CAST)).toMatchObject({
+      status: 200,
+      fileId: idOf('b'),
+    })
+    expect(downloads()).toBe(services[0] === 'torbox' ? 1 : 0)
+  },
+)
+
 test('when Real-Debrid has to download the first, one of the next in her language that is ready plays', async () => {
   const { rd, device } = await casa(
     useFixture(),
@@ -520,6 +579,38 @@ test('a press covers the first file, and not the one that the play goes on to', 
   // And in the next one, for who has.
   await device({ ...without('a'), pressed: idOf('a') })
   expect(touched(rd)).toEqual(['torrents/selectFiles/T1'])
+})
+
+test.each([
+  ['in steps', STEPPED],
+  ['with no steps', PLAIN],
+])(
+  'with "Só estes", a press covers a file of her first language, and none of the next one: %s',
+  async (_, body) => {
+    const { rd, device } = await casa(
+      useFixture(),
+      { a: pt(1080), b: en(1080) },
+      ['real-debrid'],
+    )
+    byHand(rd)
+    rd.hooks.set('torrents/selectFiles/T1', () => rejected(451, 35))
+    const asked = { ...body, acceptedAudio: ['pt-BR', 'en'] }
+    await device({ ...asked, pressed: true })
+    await device({ ...asked, failedFiles: [idOf('a')], pressed: idOf('a') })
+    expect(touched(rd)).toEqual(['torrents/selectFiles/T1'])
+  },
+)
+
+test('with "Só estes", a press with nothing in her first language covers a file of the next one', async () => {
+  const { rd, device } = await casa(useFixture(), { b: en(1080) }, [
+    'real-debrid',
+  ])
+  byHand(rd)
+  const acceptedAudio = ['pt-BR', 'en']
+  expect(
+    await device({ ...PLAIN, acceptedAudio, pressed: true }),
+  ).toMatchObject({ status: 200, fileId: idOf('b') })
+  expect(touched(rd)).toEqual(['torrents/selectFiles/HERS'])
 })
 
 test('an NZB that TorBox unpacks is waited for, and then she is asked: no other file starts by itself', async () => {

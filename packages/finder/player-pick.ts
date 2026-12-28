@@ -256,7 +256,17 @@ const NOT_THIS_FILE = ['no_source', 'file_stalled', 'voice_unavailable']
 export function pickClock(ms: number, over: () => void) {
   let left = ms
   let began = Date.now()
-  let timer: ReturnType<typeof setTimeout> | undefined = setTimeout(over, left)
+  let ended = false
+  const end = () => {
+    clearTimeout(timer)
+    timer = undefined
+    ended = true
+  }
+  const ends = () => {
+    end()
+    over()
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined = setTimeout(ends, left)
   return {
     hold() {
       if (timer === undefined) return
@@ -265,15 +275,13 @@ export function pickClock(ms: number, over: () => void) {
       left -= Date.now() - began
     },
     go() {
-      if (timer !== undefined || left <= 0) return
+      if (timer !== undefined || ended) return
       began = Date.now()
-      timer = setTimeout(over, left)
+      // The time may be over already: a device that slept runs what was due in any
+      // order.
+      timer = setTimeout(ends, Math.max(0, left))
     },
-    end() {
-      clearTimeout(timer)
-      timer = undefined
-      left = 0
-    },
+    end,
   }
 }
 
