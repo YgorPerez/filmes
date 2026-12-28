@@ -7,10 +7,11 @@ import {
 import type { SourceDetail } from '@filmes/finder/source-details'
 import {
   conversionAttempt,
+  type ConversionFailures,
   type ConvertedFile,
 } from '@filmes/finder/converted-file'
 import { errorCode } from '@filmes/finder/failure-report'
-import type { Asking } from './site'
+import type { Answer, Asking } from './site'
 import { fileSources, type Found, type NoSource, type Sources } from './sources'
 import { requestFailure, type Troubles } from './trouble'
 
@@ -46,6 +47,28 @@ export type Judge = (
   detail: Found['detail'],
 ) => 'plays' | 'ask' | 'convert'
 
+function languages(
+  wanted: readonly string[],
+  original: string[],
+  language?: string,
+) {
+  return (language ? [language] : []).concat(
+    ...wanted.map((code) => (code === 'original' ? original : code)),
+  )
+}
+
+function available(
+  answer: Answer,
+  failures: ConversionFailures,
+  download: string,
+  trouble: Troubles,
+): answer is NonNullable<Answer> {
+  if (answer?.status === 200) return true
+  failures.missing(download, answer?.status)
+  trouble('metadata', requestFailure(answer))
+  return false
+}
+
 /** Asks for the converted version of a file, `MOST` times at most. */
 function converter(
   ask: Asking,
@@ -57,6 +80,7 @@ function converter(
   let asked = 0
   /** Whether it was given a file and brought no film of it. */
   let doubted = false
+  const wanted = acceptedAudio ?? [body.audio, fallback]
   return {
     asked: () => asked,
     isOut: () => asked >= MOST,
@@ -75,12 +99,7 @@ function converter(
         cancel,
       )
       if (cancel?.signal.aborted) return
-      if (answer?.status !== 200) {
-        failures.missing(download, answer?.status)
-        trouble('metadata', requestFailure(answer))
-        return undefined
-      }
-      const wanted = acceptedAudio ?? [body.audio, fallback]
+      if (!available(answer, failures, download, trouble)) return
       const patience = doubted ? DOUBTED_MS : undefined
       doubted = true
       try {
@@ -88,9 +107,7 @@ function converter(
           { ...(answer.body as ConvertedFile), download },
           {
             failures,
-            languages: (language ? [language] : []).concat(
-              ...wanted.map((code) => (code === 'original' ? original : code)),
-            ),
+            languages: languages(wanted, original, language),
             resolution,
             trouble,
             patience: () => (doubted ? patience : undefined),
