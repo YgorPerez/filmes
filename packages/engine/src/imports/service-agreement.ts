@@ -414,11 +414,14 @@ export function compare(
     still,
     duringRead,
     staleMs,
+    places,
   }: {
     covered?: ((row: Agreement) => boolean) | undefined
     still?: ((row: Agreement) => boolean) | undefined
     duringRead?: boolean
     staleMs?: number | undefined
+    /** The states the service has a place for; absent, all of them. */
+    places?: LiveService['states'] | undefined
   } = {},
 ) {
   for (const [place, row] of ledger)
@@ -580,11 +583,21 @@ export function compare(
         instant = duringRead ? now : Math.max(instant, baseline)
       }
     }
+    // Out of a list there, she did not leave the state she has here by now
+    // when that one has no list: Pausado on Trakt.
+    const elsewhere =
+      old != null &&
+      change.field === 'state' &&
+      change.value === null &&
+      old.value !== null &&
+      old.kind !== 'episode' &&
+      places?.[old.kind].some((one) => one === old.value) === false
     const wins =
       !old ||
-      instant > old.instant ||
-      (instant === old.instant &&
-        (origin === 'finder' || old.origin === origin))
+      (!elsewhere &&
+        (instant > old.instant ||
+          (instant === old.instant &&
+            (origin === 'finder' || old.origin === origin))))
     ledger.set(
       place,
       wins

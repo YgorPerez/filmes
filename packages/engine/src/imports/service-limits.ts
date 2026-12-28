@@ -94,6 +94,9 @@ const Limits = Schema.Struct({
   ),
   /** When the last snapshot of her own Trakt came. */
   snapshotAt: Schema.optionalKey(Schema.Finite),
+  /** When the last play went by the connection she ended, where a play counts:
+   * a read of the next one may not have it for an hour. */
+  lastPlay: Schema.optionalKey(Schema.Finite),
   /** What she keeps and the service has not got back yet. */
   lacking: Schema.optionalKey(Facts),
 })

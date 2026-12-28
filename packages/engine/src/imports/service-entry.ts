@@ -11,7 +11,7 @@ import {
   type Agreement,
   type Observation,
 } from './service-agreement.ts'
-import { without, type PlacedEntry } from './service-list.ts'
+import { without, type ServiceEntry } from './service-list.ts'
 import { changeOf, lastWatched } from './service-titles.ts'
 
 // What may be written to a service where a title is one entry (`oneEntry`, #4232). By Simkl's documentation of 2026-12-27:
@@ -370,14 +370,18 @@ export const isNew = (one: Taken, read: ServiceRead, names: Names) =>
  * put it there. Each entry is compared with itself. */
 const isHers = (
   change: ServiceChange,
-  had: readonly PlacedEntry[],
+  had: readonly ServiceEntry[],
   base: NumberBase,
   since: number,
-) => {
+) =>
+  // Part of an entry may wait in the list of what nobody could place.
+  had
+    .filter(({ ids }) => ids[base] === change.title.ids[base])
+    .every((entry) => isNewIn(entry, change, since))
+
+const isNewIn = (entry: ServiceEntry, change: ServiceChange, since: number) => {
   const { title } = change
   const { value, at } = toldBy(change)
-  const entry = had.find(({ ids }) => ids[base] === title.ids[base])
-  if (!entry) return true
   if (change.change === 'rated')
     return entry.rating !== value || redated(entry.ratedAt ?? null, at)
   const watch =
@@ -396,13 +400,25 @@ const isHers = (
     : redated(known, at)
 }
 
+/** Whether a read of the run already had it, just so. */
+export const tells = ({ changes }: ServiceRead, change: ServiceChange) => {
+  const { value, at } = toldBy(change)
+  return changes.some(
+    (one) =>
+      one.change === change.change &&
+      isSame(one.title, change.title) &&
+      toldBy(one).value === value &&
+      !redated(toldBy(one).at, at),
+  )
+}
+
 /** What she put there again, between two reads of one run, of a thing that is
  * meant to leave. */
 export const givenAgain = (
   { field, title }: Pick<Taken, 'field' | 'title'>,
   read: ServiceRead,
   names: Names,
-  had: readonly PlacedEntry[],
+  had: readonly ServiceEntry[],
   base: NumberBase,
   since: number,
 ) =>

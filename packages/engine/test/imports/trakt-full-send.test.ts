@@ -1,105 +1,36 @@
 // The combined sync sends to Trakt too (#4196). A viewing sent twice is there twice, and taking a film out takes every play of
 // it: `trakt-site.ts` behaves so, and here is what never happens to her history.
-import { Effect } from 'effect'
+import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
 import {
-  afterEach,
-  beforeEach,
-  expect,
-  onTestFinished,
-  test,
-  vi,
-} from 'vite-plus/test'
-import {
-  Fetch,
-  makeEngine,
-  markEpisodes,
   personRate,
-  personSeen,
   recommendSession,
   recordFeedback,
   sendAllToTrakt,
   sendDueUnseen,
-  setShowState,
   serviceSummary,
   answerServiceStop,
-  syncServices,
-  undoServiceSends,
   unmarkEpisodes,
-  unseeFilm,
   watchlistAdd,
 } from '../../src/index.ts'
-import { useFixture } from '../fixture.ts'
-import { FakeService } from '../sources/fake-service.ts'
-import {
-  RELEASED,
-  traktConnectionOf,
-  TraktSite,
-} from '../sources/trakt-site.ts'
+import { RELEASED, TraktSite } from '../sources/trakt-site.ts'
 import { traktPage } from '../sources/trakt-paging.ts'
-import { FILMS, liveOf, ok, person, watched } from './two-services.ts'
-
-const HARBOR = 'tt9050701'
-const FIRST = 'tt9050711'
-const SECOND = 'tt9050712'
-const FILM = FILMS[0]!
-const OTHER = FILMS[1]!
-const NOON = '2026-10-02T12:00:00.000Z'
-const MINUTE = 60_000
+import {
+  FILM,
+  FIRST,
+  HARBOR,
+  MINUTE,
+  NOON,
+  OTHER,
+  SECOND,
+  useTrakt,
+} from './trakt-scene.ts'
+import { FILMS, person, watched } from './two-services.ts'
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date('2026-11-20T10:00:00Z'))
 })
 afterEach(() => void vi.useRealTimers())
-
-const useTrakt = () => {
-  const fixture = useFixture()
-  const site = new TraktSite()
-  for (const id of [FIRST, SECOND]) site.showOf.set(id, HARBOR)
-  const { connection, running } = traktConnectionOf([person])
-  const simkl = new FakeService({ id: 'simkl', oneEntry: false })
-  const engine = makeEngine(
-    { ...fixture.vars, FILMES_GRAVACOES: undefined },
-    { trakt: connection, services: [liveOf(simkl)] },
-  )
-  onTestFinished(() => engine.dispose())
-  const run = <A, F>(effect: Parameters<typeof engine.run<A, F>>[0]) =>
-    ok(engine.run(Effect.provideService(effect, Fetch, site.fetch)))
-  return {
-    fixture,
-    site,
-    simkl,
-    running,
-    run,
-    later: (minutes: number) => vi.setSystemTime(Date.now() + minutes * MINUTE),
-    sync: () => run(syncServices({ person, asked: true })),
-    sees: (film: string, on: string | null = '2026-10-02') =>
-      run(
-        personSeen({ person, film, ...(on === null ? {} : { watched: on }) }),
-      ),
-    unsees: (film: string) => run(unseeFilm({ person, film, undoMs: 0 })),
-    marks: (episodes: readonly string[]) =>
-      run(
-        markEpisodes({
-          person,
-          show: HARBOR,
-          episodes: [...episodes],
-          date: '2026-10-02',
-        }),
-      ),
-    /** What she says of the show here; null takes it back. */
-    sets: (state: 'paused' | 'left' | null) =>
-      run(setShowState({ person, show: HARBOR, state })),
-    states: async () => {
-      const file = `show-states/${person}.json`
-      return fixture.docs.exists(file)
-        ? (JSON.parse(fixture.docs.read(file)) as unknown[])
-        : []
-    },
-    undo: () => run(undoServiceSends({ person, service: 'trakt' })),
-    summary: () => run(serviceSummary({ person, service: 'trakt' })),
-  }
-}
 
 test('what she has here goes to Trakt once, and what is there never goes again', async () => {
   const { site, sync, sees, marks, run } = useTrakt()

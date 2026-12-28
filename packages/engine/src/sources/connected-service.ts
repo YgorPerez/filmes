@@ -1,8 +1,11 @@
 import { Context, type Effect } from 'effect'
-import type { Environment } from '../runtime/EngineError.ts'
+import type { DataStore } from '../data/DataStore.ts'
+import type { GitError } from '../data/git.ts'
+import type { EngineError, Environment } from '../runtime/EngineError.ts'
 import type { Run } from '../runtime/Run.ts'
 import type { ServiceId } from './service-ids.ts'
 import type { SourceFailure, Transport } from './Source.ts'
+import type { SqliteError } from '../sqlite/Sqlite.ts'
 
 // A connected service [connected service] (#4193, spec #4191): an account outside that a Pessoa connected and the Finder
 // reads and writes, or only writes. Each one is a `LiveService`, with only what differs from the others: the numbers it
@@ -194,6 +197,20 @@ type OnHerAccount<A> = Effect.Effect<
   Environment | Run | Transport
 >
 
+/** What a write can meet besides: it keeps a record as it goes. */
+type OnHerRecord<A> = Effect.Effect<
+  A | null | typeof ACCESS_REVOKED,
+  SourceFailure | EngineError | GitError | SqliteError,
+  Environment | Run | Transport | DataStore
+>
+
+/** Runs one request that adds plays of the `titles` (IMDb), and keeps what
+ * its own answer says of them (`imports/service-plays.ts`). */
+export type NotePlays = <A>(
+  titles: readonly string[],
+  request: OnHerAccount<A>,
+) => OnHerRecord<A>
+
 /** A service that is on, over the connection the app keeps. */
 export interface LiveService {
   readonly id: ServiceId
@@ -247,12 +264,14 @@ export interface LiveService {
     lease?: string,
   ) => OnHerAccount<{ readonly cursor: string }>
   /** Writes `changes`, in order of kind. Writing one twice changes nothing
-   * more there, but for a watch where it counts `plays`. */
+   * more there, but for a watch where it counts `plays`: each request of those
+   * goes through `notes`, since a later one may be refused. */
   readonly write: (
     person: string,
     changes: readonly ServiceChange[],
     lease?: string,
-  ) => OnHerAccount<ServiceWritten>
+    notes?: NotePlays,
+  ) => OnHerRecord<ServiceWritten>
 }
 
 /** The services that are on in this process, in the order they are sent to. */

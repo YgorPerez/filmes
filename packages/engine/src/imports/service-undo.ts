@@ -43,7 +43,7 @@ import {
   toldBy,
 } from './service-entry.ts'
 import { hadOn, sentThere } from './service-had.ts'
-import { playsOnTheWay, writeTo } from './service-plays.ts'
+import { playedLately, playsOnTheWay, writeTo } from './service-plays.ts'
 import { without } from './service-list.ts'
 import { limitsOf, readLimits, weigh, writeLimits } from './service-limits.ts'
 import { changeOf, numbered } from './service-titles.ts'
@@ -309,6 +309,8 @@ function verdictOf(
   read: ServiceRead | null,
   now: number,
   { plays, staleMs = 0 }: Pick<LiveService, 'plays' | 'staleMs'>,
+  /** The titles whose play went there and may not be in this read yet. */
+  lately: ReadonlySet<string>,
 ) {
   if (read === null) return 'revert'
   const { title, before, tries, field } = one
@@ -325,6 +327,14 @@ function verdictOf(
   const stale = now < (tries.at(-1)?.time ?? 0) + staleMs
   if (has.every(({ value }) => value === before.value))
     return late || stale ? 'wait' : 'done'
+  // It has been put back already, and a second one would count twice.
+  if (
+    plays &&
+    field === 'watched' &&
+    there.length === 0 &&
+    lately.has(title.ids['imdb'] ?? '')
+  )
+    return 'wait'
   if (plays && field === 'watched' && there.length > 0)
     return ownPlay(one, read) ? 'revert' : 'leave'
   return !one.unknown && has.every((value) => wrote(tries, field, value))
@@ -519,9 +529,10 @@ function stepOf(
   sent: readonly Sent[],
   read: ServiceRead | null,
   now: number,
+  lately: ReadonlySet<string>,
 ): { step: Step; waits: boolean } {
   const judged = sent.map(
-    (one) => [one, verdictOf(one, read, now, service)] as const,
+    (one) => [one, verdictOf(one, read, now, service, lately)] as const,
   )
   // One of them may still land: the title is undone as a whole, once it is known.
   if (judged.some(([, is]) => is === 'wait'))
@@ -630,11 +641,12 @@ export const continueUndo = Effect.fnUntraced(function* (
     if (there && service.plays && !there.whole) return null
     if (there && (yield* stops(there))) return null
     const record = yield* readUndo(slug, id)
+    const lately = yield* playedLately(slug, id)
     const titles = [
       ...Map.groupBy(record?.sent ?? [], ({ title }) =>
         holderOf(title),
       ).values(),
-    ].map((sent) => stepOf(service, sent, there ?? null, now))
+    ].map((sent) => stepOf(service, sent, there ?? null, now, lately))
     return {
       cursor: there?.cursor,
       steps: stepsOf(titles.map(({ step }) => step)),

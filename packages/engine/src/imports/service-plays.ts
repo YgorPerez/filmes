@@ -1,12 +1,13 @@
 import { Clock, Effect, Exit, Schema } from 'effect'
 import { DataStore, ENGINE_AUTHOR } from '../data/DataStore.ts'
 import { engineError } from '../runtime/EngineError.ts'
-import type {
-  LiveService,
-  ServiceChange,
-  ServiceConnection,
-  ServiceRead,
-  ServiceTitle,
+import {
+  ACCESS_REVOKED,
+  type LiveService,
+  type ServiceChange,
+  type ServiceConnection,
+  type ServiceRead,
+  type ServiceTitle,
 } from '../sources/connected-service.ts'
 import type { ServiceId } from '../sources/service-ids.ts'
 import { SourceFailure } from '../sources/Source.ts'
@@ -14,6 +15,7 @@ import type { Connection } from '../sqlite/Sqlite.ts'
 import { LEASE_MS, second, type Agreement } from './service-agreement.ts'
 import type { Going } from './service-entry.ts'
 import { promised } from './service-lease.ts'
+import { readLimits } from './service-limits.ts'
 import type { PlacedEntry } from './service-list.ts'
 import { keyOf, sameWatch } from './service-titles.ts'
 
@@ -64,8 +66,12 @@ export const playsOnTheWay = Effect.fnUntraced(function* (
   service: ServiceId,
 ) {
   const { open } = yield* readPlays(slug, service)
+  const now = yield* Clock.currentTimeMillis
+  const lastPlay = (yield* readLimits(slug, service))?.lastPlay
   return (
-    open !== undefined && (yield* Clock.currentTimeMillis) < open + LEASE_MS
+    (open !== undefined && now < open + LEASE_MS) ||
+    // Of the connection before this one, and which title is not known.
+    (lastPlay !== undefined && now < lastPlay + PLAYS_MS)
   )
 })
 
@@ -94,7 +100,9 @@ const refused = (failure: unknown) =>
   (failure.retryAfter !== undefined ||
     /^HTTP 4(?!08)\d\d$/.test(failure.reason))
 
-/** Runs a send that adds plays of the `titles` (IMDb) to the account. */
+/** Runs one request that adds plays of the `titles` (IMDb) to the account. Its
+ * answer is of these titles alone: a send of several requests runs each one of
+ * the history by itself, and what a later one is told says nothing of it. */
 export const sendingPlays = <A, E, R>(
   slug: string,
   service: ServiceId,
@@ -122,13 +130,15 @@ export const sendingPlays = <A, E, R>(
     }
     yield* write({ sent, open: time })
     const done = yield* Effect.exit(send)
-    if (Exit.isSuccess(done)) yield* write({ sent })
-    else if (
-      done.cause.reasons.every(
-        (reason) => reason._tag === 'Fail' && refused(reason.error),
-      )
-    )
-      yield* write({ sent: before.sent })
+    const taken = Exit.isSuccess(done)
+      ? // With no access left, it never went.
+        done.value !== null && done.value !== ACCESS_REVOKED
+      : done.cause.reasons.every(
+            (reason) => reason._tag === 'Fail' && refused(reason.error),
+          )
+        ? false
+        : null
+    if (taken !== null) yield* write({ sent: taken ? sent : before.sent })
     return yield* done
   })
 
@@ -138,15 +148,23 @@ export const writeTo = (
   slug: string,
   changes: readonly ServiceChange[],
   lease: string | undefined,
-) => {
-  const send = service.write(slug, changes, lease)
-  const plays = changes.flatMap(({ change, title }) =>
-    change === 'watched' && title.ids.imdb ? [title.ids.imdb] : [],
+) =>
+  service.write(slug, changes, lease, (titles, request) =>
+    sendingPlays(slug, service.id, titles, request),
   )
-  return service.plays && plays.length > 0
-    ? sendingPlays(slug, service.id, plays, send)
-    : send
-}
+
+/** Takes the record of her plays out as she disconnects. Trakt may answer as
+ * before them for the hour, to the same account too: only that a play went is
+ * kept, with its time and no title, in the limits. */
+export const forgetPlays = Effect.fnUntraced(function* (
+  slug: string,
+  service: ServiceId,
+) {
+  const { open, sent } = yield* readPlays(slug, service)
+  yield* (yield* DataStore).remove(pathOf(slug, service))
+  const last = Math.max(open ?? 0, ...Object.values(sent))
+  return last > 0 ? last : null
+})
 
 const add = (plays: Map<string, Set<Watched>>, at: string, play: Watched) =>
   plays.set(at, (plays.get(at) ?? new Set()).add(play))

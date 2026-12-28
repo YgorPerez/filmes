@@ -47,7 +47,6 @@ import {
   sending,
   settled,
   stillThere,
-  type Agreement,
   type Ledger,
   type Observation,
   type Snapshot,
@@ -97,6 +96,7 @@ import {
   asIs,
   fitted,
   givenAgain,
+  tells,
   isNew,
   isOne,
   isWide,
@@ -455,6 +455,12 @@ const knownOf = Effect.fnUntraced(function* (
   } satisfies Known
 })
 
+/** What she put there again, and when the Finder saw it. */
+interface Again {
+  readonly told: Pick<Observation, 'value' | 'at'>
+  readonly at: number
+}
+
 /** What goes to a service where a title is one entry: each one whole, and
  * nothing that takes more than is meant to leave, by what the service told in
  * this run (`service-entry.ts`). */
@@ -524,7 +530,7 @@ const entriesGoing = Effect.fnUntraced(function* (
   let now = read
   let asked = read?.whole ?? service.read === null
   /** What she put there again since that read, though it is to leave. */
-  let again = new Map<string, Agreement>()
+  let again = new Map<string, Again>()
   const askAll = Effect.fnUntraced(function* () {
     asked = true
     const whole = yield* service.read!(slug, null, lease).pipe(
@@ -540,12 +546,17 @@ const entriesGoing = Effect.fnUntraced(function* (
   ) {
     // With nothing moved there, a difference is only of how it is told.
     if (!now || !read || now === read || now.cursor === read.cursor) return
-    const had = (yield* readServiceList(slug, id)).filter(
-      ({ via }) => via === 'account',
-    )
+    // What nobody could place was there too.
+    const had = [
+      ...(yield* readServiceList(slug, id)),
+      ...(yield* readUnmatched(slug))
+        .filter((one) => one.service === id)
+        .map(({ entry }) => entry),
+    ].filter(({ via }) => via === 'account')
     const time = yield* Clock.currentTimeMillis
     for (const { place, row, title } of own) {
-      if (row.value !== null) continue
+      // No read has told yet of what the Finder wrote: this may be it.
+      if (row.value !== null || row.awaiting?.[id]) continue
       const { field } = row
       const change = givenAgain(
         { field, title },
@@ -555,8 +566,8 @@ const entriesGoing = Effect.fnUntraced(function* (
         base,
         row.instant,
       )
-      if (change && !isOurs(row, id, toldBy(change)))
-        again.set(place, putAgain(row, id, toldBy(change), time))
+      if (change && !isOurs(row, id, toldBy(change)) && !tells(read, change))
+        again.set(place, { told: toldBy(change), at: time })
     }
   })
   /** What the service has of a title besides what leaves, by this run's read,
@@ -714,7 +725,7 @@ const entriesGoing = Effect.fnUntraced(function* (
         ? { at, left: withheld }
         : null,
   } satisfies {
-    again: ReadonlyMap<string, Agreement>
+    again: ReadonlyMap<string, Again>
     going: readonly Going[]
     withheld: Withheld | null
   }
@@ -1012,6 +1023,7 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
         compare(ledger, id, entries, now, {
           covered: read && coverage(service, read),
           staleMs: service.staleMs,
+          places: service.states,
           // Trakt takes a title off the watchlist as its watch gets there. One
           // she keeps here with both did not leave by her hand.
           still: (row) =>
@@ -1093,6 +1105,10 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
       if (!service.read && (first || !row.pending)) continue
       // An unsettled attempt may have replaced the last value read.
       if (!row.sent?.[id] && (row.observed[id] ?? null) === row.value) continue
+      // Part of her lists did not come, and what she has there of this may be in
+      // it: nothing goes over it.
+      if (service.plays && !told.get(id)?.whole && !(id in row.observed))
+        continue
       // She undid it there, or never said yes to it. What she asked to have
       // back there goes anyway.
       if (isHeld(row, id) || !(sendsAll || is.lacking.has(place))) continue
@@ -1137,7 +1153,7 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
               if (changed) yield* keepWithheld(slug, id, withheld)
               if (again.size === 0) return
               const saved = yield* agreements(slug)
-              for (const [place, hers] of again) {
+              for (const [place, { told, at }] of again) {
                 const row = ledger.get(place)
                 const current = saved.get(place)
                 // A newer change of the Finder's meanwhile stays.
@@ -1149,6 +1165,9 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
                   current.origin !== row.origin
                 )
                   continue
+                // By the stored row: a service before this one may have taken
+                // the removal in this run, and gets it back.
+                const hers = putAgain(current, id, told, at)
                 saved.set(place, hers)
                 // The next services get it in this run, and the Finder in the next.
                 ledger.set(place, hers)
@@ -1326,7 +1345,7 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
           Effect.as(logServiceFailure(id, 'read', failure), null),
         ),
       )
-      if (read && read !== ACCESS_REVOKED)
+      if (read && read !== ACCESS_REVOKED && read.whole)
         yield* store.transaction(commit, () => notePlays(slug, id, time, read))
     }
   }

@@ -2,6 +2,7 @@ import { Duration, Effect } from 'effect'
 import {
   ACCESS_REVOKED,
   type LiveService,
+  type NotePlays,
   type ServiceChange,
   type ServiceConnection,
   type ServiceRead,
@@ -140,6 +141,8 @@ export const traktChanges = (lists: object): readonly ServiceChange[] => {
   ]
 }
 
+const STATE_LISTS = ['showWatchlist', 'droppedShows'] as const
+
 const read = (connection: ServiceConnection, token: string) =>
   Effect.gen(function* () {
     const lists = yield* readTraktLists('me', connection.clientId, token)
@@ -150,8 +153,17 @@ const read = (connection: ServiceConnection, token: string) =>
         transient: false,
       })
     const { shows, showsFailed, cut } = lists
+    // Where she is with a show is in two lists: without all of both, neither
+    // says it, and what was known of it stays.
+    const placed = STATE_LISTS.every(
+      (key) => shows[key] !== undefined && !cut.includes(key),
+    )
     const brought: ServiceRead = {
-      changes: traktChanges({ ...lists, ...shows }),
+      changes: traktChanges({
+        ...lists,
+        ...shows,
+        ...(!placed && { showWatchlist: [], droppedShows: [] }),
+      }),
       cursor: null,
       whole: showsFailed === null && cut.length === 0,
     }
@@ -173,16 +185,17 @@ const leaves = (state: 'planned' | 'left') => (one: ServiceChange) =>
   'leaves' in one && one.leaves?.includes(state) === true
 
 /** Where each change goes, in the order they are sent: the lists of a title
- * after the history, since a watch takes it off the watchlist. */
+ * after the history, since a watch takes it off the watchlist, and it leaves one
+ * only once it is in the other: with that refused, it would be in neither. */
 const POSTS: ReadonlyArray<
   readonly [TraktSyncPath, (change: ServiceChange) => boolean]
 > = [
-  ['watchlist/remove', leaves('planned')],
-  ['hidden/dropped/remove', leaves('left')],
   ['history/remove', isOf('unwatched')],
   ['history', isOf('watched')],
   ['watchlist', puts('planned')],
   ['hidden/dropped', puts('left')],
+  ['watchlist/remove', leaves('planned')],
+  ['hidden/dropped/remove', leaves('left')],
   ['ratings/remove', isOf('unrated')],
   ['ratings', isOf('rated')],
 ]
@@ -255,6 +268,7 @@ const write = (
   person: string,
   changes: readonly ServiceChange[],
   lease?: string,
+  notes?: NotePlays,
 ) =>
   Effect.gen(function* () {
     const { named, without } = sorted(changes)
@@ -264,22 +278,27 @@ const write = (
     for (const [path, goes] of POSTS) {
       // A title Trakt did not know a post ago does not go again.
       const due = named.filter(
-        ({ change, imdb }) => goes(change) && !unknown.has(imdb),
+        ({ change, imdb }) =>
+          goes(change) && !unknown.has(imdb) && !full.includes(change),
       )
       if (due.length === 0) continue
       for (let i = 0; i < due.length; i += 100) {
         if (lease && posted) yield* Effect.sleep(Duration.millis(1050))
         posted = true
         const some = due.slice(i, i + 100)
-        const missing = yield* writeTrakt(
-          path,
-          bodyOf(path, some),
-          connection,
-          person,
+        const request = writeTrakt(path, bodyOf(path, some), connection, person)
+        const missing = yield* (
+          path === 'history' && notes
+            ? notes(
+                some.map(({ imdb }) => imdb),
+                request,
+              )
+            : request
         ).pipe(
           // What else she has still goes.
           Effect.catchIf(
-            (failure) => isFull(path, failure),
+            (failure): failure is SourceFailure =>
+              failure instanceof SourceFailure && isFull(path, failure),
             (failure) =>
               Effect.gen(function* () {
                 yield* logServiceFailure('trakt', 'send', failure)
@@ -350,7 +369,7 @@ export const traktService = (connection: ServiceConnection): LiveService => ({
           ),
       }),
     ),
-  write: (person, changes, lease) =>
+  write: (person, changes, lease, notes) =>
     write(
       lease === undefined
         ? connection
@@ -362,5 +381,6 @@ export const traktService = (connection: ServiceConnection): LiveService => ({
       person,
       changes,
       lease,
+      notes,
     ),
 })

@@ -60,6 +60,7 @@ import {
   weigh,
   writeLimits,
 } from './service-limits.ts'
+import { forgetPlays } from './service-plays.ts'
 import {
   byTitle,
   dayOf,
@@ -1209,7 +1210,12 @@ export const forgetService = Effect.fnUntraced(function* (input: {
         yield* dropUndo(person.slug, service)
         if (service === 'trakt') {
           const since = yield* Clock.currentTimeMillis
-          yield* writeLimits(person.slug, service, { since, left: true })
+          const lastPlay = yield* forgetPlays(person.slug, service)
+          yield* writeLimits(person.slug, service, {
+            since,
+            left: true,
+            ...(lastPlay !== null && { lastPlay }),
+          })
           return { titles: 0 }
         }
         yield* dropLimits(person.slug, service)

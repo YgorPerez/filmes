@@ -15,6 +15,7 @@ import {
   syncServices,
   undoServiceSends,
   unmarkEpisodes,
+  unseeFilm,
   watchlistAdd,
   watchlistRemove,
   type LiveService,
@@ -52,10 +53,13 @@ const simklScene = (
     copy = useFixture,
     vars = {},
     over = (live) => live,
+    before = [],
   }: {
     copy?: () => Fixture
     vars?: Record<string, string>
     over?: (live: LiveService) => LiveService
+    /** Those the sync takes before Simkl. */
+    before?: LiveService[]
   } = {},
   ...others: LiveService[]
 ) => {
@@ -68,6 +72,7 @@ const simklScene = (
     { ...fixture.vars, ...vars },
     {
       services: [
+        ...before,
         over(
           simklService(
             { ...connection, writeToken: connection.accessToken },
@@ -604,6 +609,63 @@ test('an episode watched again on Simkl after a refused removal stays', async ()
     kitsu.all(person).filter(({ change }) => change === 'watched'),
   ).toHaveLength(2)
 })
+
+/** The second service before or after Simkl, and what she does there right
+ * after Simkl is read. */
+const inOrder = (first: boolean) => {
+  const after = { does: () => {} }
+  const kitsu = new FakeService({ id: 'kitsu', sinceCursor: false }).connect(
+    person,
+  )
+  const over = (live: LiveService): LiveService => ({
+    ...live,
+    read: (...args) =>
+      Effect.tap(live.read!(...args), () =>
+        Effect.sync(() => {
+          const { does } = after
+          after.does = () => {}
+          does()
+        }),
+      ),
+  })
+  const live = liveOf(kitsu)
+  const all = first
+    ? simklScene({ over, before: [live] })
+    : simklScene({ over }, live)
+  return { ...all, kitsu, after }
+}
+
+test.each([
+  ['watched', true],
+  ['watched', false],
+  ['rated', true],
+  ['rated', false],
+] as const)(
+  'a film taken out here and %s again on Simkl in that sync stays everywhere (the other service first: %s)',
+  async (what, first) => {
+    setNow(NOW)
+    const all = inOrder(first)
+    const { kitsu, after, site, sync, run, there } = all
+    await run(personSeen({ person, film, watched: '2026-10-02' }))
+    await run(personRate({ person, ratings: [{ film, rating: 8 }] }))
+    await sync(3)
+    expect(there()).toMatchObject({ status: 'completed', rating: 8 })
+    expect(kitsu.all(person).map((one) => one.change)).toContain('rated')
+    vi.setSystemTime(new Date('2026-11-20T10:04:00Z'))
+    await run(unseeFilm({ person, film, undoMs: 0 }))
+    after.does = () => {
+      site.runUntil(Date.parse('2026-11-20T10:05:00Z'))
+      if (what === 'rated') site.rate(there()!.simkl, 9)
+      else site.put({ ...there()!, watchedAt: '2026-11-20T10:05:00Z' })
+    }
+    const { here, simkl, kitsu: other } = await settles(all)
+    expect(
+      what === 'rated'
+        ? [here.nota, simkl.nota === 9, other.includes('rated')]
+        : [here.seen, simkl.seen, other.includes('watched')],
+    ).toEqual([true, true, true])
+  },
+)
 
 // A date that changes with no edit of hers
 

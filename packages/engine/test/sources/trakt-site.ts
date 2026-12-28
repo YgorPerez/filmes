@@ -60,8 +60,8 @@ export class TraktSite {
   readonly sent: { path: string; body: Body }[] = []
   /** What happens to the next `/sync/history`. */
   loses: Loss | null = null
-  /** The status it answers each write with, taking nothing. */
-  refuses: number | null = null
+  /** The status it answers each write with, or some, taking nothing. */
+  refuses: number | ((path: string, body: Body) => number | null) | null = null
   /** A list that does not answer. */
   readonly silent = new Set<string>()
   /** How it answers a page of a list instead, by its path and page. */
@@ -204,7 +204,12 @@ export class TraktSite {
     this.beforeWrite = null
     await before?.()
     this.sent.push({ path, body })
-    if (this.refuses) return new Response(null, { status: this.refuses })
+    const status =
+      typeof this.refuses === 'function'
+        ? this.refuses(path, body)
+        : this.refuses
+    if (status)
+      return new Response(null, { status, headers: { 'retry-after': '60' } })
     if (path === 'watchlist' && this.watchlistFull)
       return new Response(null, { status: 420 })
     const lost = path === 'history' ? this.loses : null
