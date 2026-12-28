@@ -104,6 +104,8 @@ export const VARIABLES = {
 
   // Only the exact value "1" enables on-demand public seat checks.
   FILMES_CINEMARK: text,
+  // The engine validates the date. Cinemas only checks whether it is pinned.
+  FILMES_HOJE: text,
 
   // The addons and the subtitles' services.
   FILMES_TORRENTIO_URL: addon,
