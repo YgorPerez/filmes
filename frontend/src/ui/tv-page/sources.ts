@@ -244,7 +244,10 @@ export function fileSources(
       const answer = await resolve({ navigationOnly: true }, late)
       clearTimeout(timer)
       if (isRead(answer)) return answer.body as AtTheEnd<Episode>
-      trouble('source', requestFailure(answer))
+      trouble(
+        'source',
+        late.signal.aborted ? { reason: 'late' } : requestFailure(answer),
+      )
     },
     async pick({ next, fileId }, _, cancel) {
       // A manual choice may go back to a file we opened. An empty list

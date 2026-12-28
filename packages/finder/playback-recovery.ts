@@ -236,9 +236,9 @@ const STATUS_CODES: Record<number, string> = {
 export const httpFailure = (status: number) =>
   STATUS_CODES[status] ?? (status >= 500 ? 'gateway_error' : 'http_error')
 
-/** The reasons the server also says in `X-Finder-Error`: a gateway may replace
- * the body of a 502, and leaves the header. */
-const NAMED = [
+/** The reasons the server also says in `X-Finder-Error` (`addonFailure`): a
+ * gateway may replace the body of a 502, and leaves the header. */
+export const NAMED_FAILURES = [
   'provider_unavailable',
   'addon_unavailable',
   'addon_throttled',
@@ -248,7 +248,9 @@ const NAMED = [
 /** The code of an answer whose body gives no reason: the one `named` in its
  * header, or else its status, which never tells whose failure it was. */
 export const unnamedFailure = (status: number, named?: string | null) =>
-  status === 502 && named && NAMED.includes(named) ? named : httpFailure(status)
+  status === 502 && named && NAMED_FAILURES.includes(named)
+    ? named
+    : httpFailure(status)
 
 /** One cause, one sentence (#2147). */
 export const RECOVERY_MESSAGES: Partial<Record<string, string>> = {

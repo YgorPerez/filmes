@@ -21,6 +21,8 @@ export const TV_TROUBLES = [
 ] as const
 export const TV_REASONS = [
   'no_answer',
+  /** None in the time for it. */
+  'late',
   'source_changed',
   'source_unsupported',
   'voice_unavailable',

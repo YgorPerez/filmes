@@ -4,7 +4,7 @@ import { CAST_CHANNEL, CAST_RECEIVER } from '#/content/cast'
 import { CAST_CAPABILITIES, CAST_HEIGHT, castPlays } from './cast-files'
 import { titleSources } from './converted-sources'
 import type { Player } from './player'
-import { asker, askingBy, type Casa, isRead } from './site'
+import { answered, asker, askingBy, type Casa, isRead } from './site'
 import { Stage } from './stage'
 import type { Named } from './viewing'
 import type { Messages } from './words'
@@ -193,7 +193,7 @@ export function castTv({
     await leave()
     const answer = await grant('receber', { body: { code } })
     if (!isRead(answer)) {
-      console.warn('Cast: code', answer?.status || 'no answer')
+      console.warn('Cast: code', answered(answer))
       return refuse()
     }
     const casa = forDevice(answer.body as Casa)

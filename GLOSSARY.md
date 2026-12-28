@@ -472,7 +472,11 @@ Um link que a Chave do Finder deu a uma Casa para assistir ou para um Download. 
 _Evitar_: uso, play, acesso
 
 **Descanso da chave** [key rest, `KeyFailure`]:
-O tempo em que o servidor deixa por último uma chave de Serviço de debrid que falhou por inteiro: 15 minutos se foi recusada ou está sem premium, 1 minuto se o serviço está fora do ar, e o que o serviço pedir, ou 1 minuto, se ele pediu menos pedidos (#3451).
+O tempo em que o servidor deixa por último uma chave de Serviço de debrid que falhou por inteiro: 15 minutos se foi recusada ou está sem premium, 1 minuto se o serviço está fora do ar, e o que o serviço pedir, ou 1 minuto, se ele pediu menos pedidos (#3451). Também descansa 1 minuto a chave que ficou em silêncio sobre dois arquivos seguidos [`keySilent`]; esse descanso acaba na primeira resposta do serviço, qualquer que seja (#4673).
+
+**Arquivo lento** [`file_stalled`, `isStalled`]:
+Um arquivo que o Serviço de debrid não abriu na metade do tempo que restava da reprodução, quando outro arquivo ou outra chave podia tocar no lugar dele. O próximo entra, a busca automática não volta a ele, e a qualidade dele continua na lista: ninguém o recusou. Sozinho, ele nunca descansa a chave (#4673).
+_Evitar_: arquivo recusado, arquivo parado
 
 **Referência da chave** [debrid reference, `debridRef`; no motor, `reference`]:
 O que a resposta de uma reprodução diz da chave que abriu o arquivo: um código que não mostra a chave nem de quem ela é. A página o devolve quando pede a versão convertida do arquivo, e o servidor o recusa se a Casa não pode mais usar aquela chave (#3450).
