@@ -217,3 +217,42 @@ release. The same CPU calculation gave 3.91 ms UI and 11.79 ms RenderThread,
 earlier pair recorded only four and zero frames during the respective
 holds. Including those four frames raises the average to 15.89 ms.
 These frame costs cannot capture a period with no frames.
+
+### Physical TCL navigation (#3968, 2026-12-28)
+
+The TCL Smart TV Pro ran Android 14 at 1920 × 1080 with its animator scale
+left at 0.5×. The control used Finder sources from
+`ce0e64bfac0c8acc682ca7b65ec19dbf999f9ee2`, immediately before #3964.
+The integrated spec used `822cf66bf6f3516090883e6ba04fcdbecdd75fff`.
+Both used the same generated Android project (1143), release mode, debug
+signature, ARMv7, `finderFixture` and `finderNoEngine`. The local fixture
+had no artwork. These builds predate the second decoder in #4616.
+
+| Navigation                | Control, longest UI / janky         | Integrated, longest UI / janky      |
+| ------------------------- | ----------------------------------- | ----------------------------------- |
+| Eight steps               | 46.6 ms, 16/130 · 29.7 ms, 9/135    | 32.0 ms, 14/131 · 26.5 ms, 9/135    |
+| Four long presses         | 36.4 ms, 11/109 · 34.7 ms, 12/121   | 45.3 ms, 15/108 · 33.7 ms, 10/134   |
+| Open title and Back twice | 120.8 ms, 36/170 · 130.5 ms, 34/162 | 145.4 ms, 39/149 · 137.5 ms, 36/158 |
+
+Each cell gives two runs in order. We ran the integrated build first,
+then the control. On each build, open the first film in Para você once
+and return. From that card, send four Right taps then four Left taps
+(0.5 s sleep per tap), two Right then two Left ADB `--longpress` events
+(0.7 s sleep per press), then two OK and Back pairs (1.6 s per key).
+Repeat the sequence. A long press supplies a single repeat. Sustained
+physical remote input remains unmeasured.
+
+Reset and collect the fixture package's `dumpsys gfxinfo framestats`
+separately for each direction and each OK and Back pair to stay within
+the frame history. Sum Android's janky and rendered counts across both
+halves. Take the longest zero-flag UI interval from HandleInputStart to
+SyncQueued, in elapsed time. This excludes rendering after handoff and
+does not measure key-to-display latency.
+
+Opening and returning had more jank on the integrated build (75/307 vs
+70/332), with longer UI intervals in both runs. The two runs per build
+and fixed order limit comparisons. These results cannot establish how
+cold artwork, trailers or continuous key repeats affect motion. Back
+from a two-column section left the drawer covering the selected action
+on the integrated build (#4767). The timed pairs only opened the title
+and returned to Home.
