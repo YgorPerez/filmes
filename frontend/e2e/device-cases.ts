@@ -94,18 +94,28 @@ const CLIPS = {
  * a little more than it plays. */
 const [PACED_AT_ONCE, PACED_BYTES] = [7000, 500]
 
-const fileOf = (height: number) =>
-  readFileSync(new URL(`./fixture-wide-${height}.webm`, import.meta.url))
-const tall = { quality: '1080p', picture: '1920x800', bytes: fileOf(1080) }
-/** The clip at each address: what it is listed as, its picture and its file. */
+const fileOf = (name: string) =>
+  readFileSync(new URL(`./fixture-${name}.webm`, import.meta.url))
+const tall = { quality: '1080p', picture: '1920x800' }
+/** The clip at each address: what it is listed as, its picture and its file. The
+ * voices are two quiet tones, Portuguese at 220 Hz and English at 440 Hz. The
+ * paced one has none: its bytes are counted out for the picture alone. */
 const SERVED: Record<
   string,
   { quality: string; picture: string; bytes: Buffer }
 > = {
-  [CLIPS[1080]]: tall,
-  [CLIPS.paced]: tall,
-  [CLIPS[720]]: { quality: '720p', picture: '1280x534', bytes: fileOf(720) },
-  [CLIPS[480]]: { quality: '480p', picture: '854x356', bytes: fileOf(480) },
+  [CLIPS[1080]]: { ...tall, bytes: fileOf('voices-1080') },
+  [CLIPS.paced]: { ...tall, bytes: fileOf('wide-1080') },
+  [CLIPS[720]]: {
+    quality: '720p',
+    picture: '1280x534',
+    bytes: fileOf('voices-720'),
+  },
+  [CLIPS[480]]: {
+    quality: '480p',
+    picture: '854x356',
+    bytes: fileOf('voices-480'),
+  },
 }
 /** The title each address was last given for: several have the same clip, so
  * it is the one that asks only while one device plays one title. */
@@ -405,6 +415,12 @@ const pictures = () =>
     ]),
   )
 
+/** The subtitle that the fake Google has for one title is this one's too. */
+function askSubtitle(request: IncomingMessage) {
+  if (request.url!.startsWith('/opensubtitles-v3/'))
+    request.url = request.url!.replace('tt9000106', 'tt9000105')
+}
+
 function serve(
   request: IncomingMessage,
   response: ServerResponse,
@@ -416,7 +432,10 @@ function serve(
   else if (pathname === '/casos/pedidos')
     tell(response, { clips: pictures(), requests })
   else if (SERVED[pathname]) sendClip(pathname, request, response)
-  else others()
+  else {
+    askSubtitle(request)
+    others()
+  }
 }
 
 if (isMainThread) {
