@@ -147,3 +147,41 @@ test(
     await expect.poll(() => calls).toBe(8)
   },
 )
+
+test(
+  'retry a failed map without cancelling or double counting the comparison',
+  { tag: '@layout' },
+  async ({ page }) => {
+    await loginAsBruno(page)
+    await page.goto('/filme/tt9000104#no-cinema')
+    const panel = page.getByRole('tabpanel', { name: 'No cinema' })
+    const held = Promise.withResolvers<void>()
+    let calls = 0
+    await page.route('**/_serverFn/**', async (route) => {
+      if (route.request().method() === 'POST') {
+        calls++
+        if (calls === 3 || calls === 4) await held.promise
+      }
+      await route.continue()
+    })
+    await panel
+      .getByRole('button', { name: 'Encontrar lugares juntos' })
+      .click()
+    try {
+      await expect(panel.getByText(/2 de 6/)).toBeVisible()
+      await panel.getByRole('button', { name: /Tentar de novo.*13:10/ }).click()
+      await expect(
+        panel.getByRole('button', { name: 'Cancelar busca' }),
+      ).toBeEnabled()
+      await expect(panel.getByText(/Busca cancelada/)).toHaveCount(0)
+      expect(calls).toBe(4)
+    } finally {
+      held.resolve()
+    }
+    await expect(panel.getByText(/6 de 6/)).toBeVisible()
+    await expect(
+      panel.getByRole('button', { name: 'Encontrar lugares juntos' }),
+    ).toBeEnabled()
+    expect(calls).toBe(7)
+  },
+)
