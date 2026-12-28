@@ -408,6 +408,9 @@ As contagens que o servidor guarda, em memória, de como os arquivos de cada pro
 **Etapas da reprodução** [playback stages, `playbackStages`, `PLAY_STAGES`; no player [`playTimer`, `PlayStages`]]:
 Quanto tempo leva cada parte da espera entre o toque e o primeiro quadro: no servidor, cada add-on, a contagem de seeds e o Real-Debrid; no player, lista, primeiro par, primeiros bytes, player pronto e primeiro quadro, ou a falha, ou a desistência dela antes dele. O servidor guarda só contagens por faixa de tempo, com as mesmas proibições do Histórico anônimo, e o operador lê as medianas com `data:playback` (#3236).
 
+**Contagem das retomadas** [resume count, `resumeCount`]:
+Por que uma retomada automática numa TV (navegador ou Chromecast) ficou no primeiro arquivo da lista ou foi para uma cópia equivalente, e o que faltava às outras. São só palavras de listas fixas e números por dia, ao lado das Etapas da reprodução e com as mesmas proibições; o operador as lê com `data:playback` (#4962).
+
 **Faixas do arquivo** [file tracks, `FileTracks`]:
 As faixas de áudio de um arquivo, na ordem dele, cada uma com idioma, codec, canais e se é comentário ou audiodescrição, e o codec e o tamanho da imagem. O servidor as aprende quando o site abre um arquivo do Real-Debrid: lê até 256 KB do começo dele e, se isso não basta, usa a lista do próprio Real-Debrid. O idioma que o arquivo não declara é desconhecido, nunca inglês. Valem por arquivo, para todas as Casas, e não guardam Pessoa, Casa, título, link nem hora (#3314, spec #3110). As de um MKV de Direct HTTP saem do começo do arquivo antes de ele tocar e ficam só na memória, por 2 horas (#3661); as de uma lista HLS são as que ela declara (#3662).
 

@@ -397,8 +397,9 @@ export class Viewing {
     ])
   }
   /** Only for a resume in her own languages. */
+  private _resumed = () => this._resumeAt > 0 && !this._accepted
   private _observed() {
-    if (this._resumeAt <= 0 || this._accepted) return
+    if (!this._resumed()) return
     return this._given.openings.of(this._scope())
   }
   /** How long a direct file took to open by itself, or none when it failed. */
@@ -492,6 +493,8 @@ export class Viewing {
       maxResolution: tastes.maxResolution,
       restricted: this._blocked,
       observed: this._observed(),
+      // With nothing observed, the server still counts the resume (#4962).
+      resumed: this._resumed() || undefined,
       pickedQuality: false,
       play: playId(),
       context: CONTEXT,

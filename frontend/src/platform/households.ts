@@ -80,6 +80,7 @@ import { playbackHistory, recordOutcome } from './playback-history'
 import { checkCounter, countOpen } from './platform-opens'
 import { playbackContextOf } from '../../server/playback-aggregates'
 import { timeResolver } from '../../server/playback-stages'
+import { resumeCount, type ResumeCount } from '../../server/resume-counts'
 import { playerEpisodes } from '@filmes/finder/player-options'
 import {
   languageBase,
@@ -2805,6 +2806,7 @@ type PlaybackRecovery = {
   failures: Map<string, string>
   signal: AbortSignal | undefined
   from: PlayedFrom
+  resume?: ResumeCount
 }
 
 async function addonPlayback(
@@ -3642,17 +3644,20 @@ async function resolvePlayback(
   asking: Request,
 ) {
   const failures = new Map<string, string>()
+  const resume = resumeCount(body)
   let answer = await sourceAnswer(
     engine,
     token,
     body,
     {
       failures,
+      resume,
       signal: asking.signal,
       from: playedFrom(playerOf(token, owner), asking),
     },
     owner,
   )
+  if (!asking.signal.aborted) resume?.keep(answer.status === 200)
   // A concurrent read may have ruled out a file even when its peer
   // ends the request with a service error. Keep it out of explicit retries.
   if (failures.size) {

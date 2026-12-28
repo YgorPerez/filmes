@@ -355,6 +355,11 @@ it('prints how long the plays took between two days, and opens nothing that is n
     stages: [{ stage: 'firstFrame', count: 1, medianMs: 8000 }],
   })
   expect(await run('2026-11-21')).toBe(0)
-  expect(JSON.parse(output[2]!)).toEqual({ plays: [], stages: [] })
+  expect(JSON.parse(output[2]!)).toEqual({
+    plays: [],
+    stages: [],
+    resumes: [],
+    copies: [],
+  })
   expect(await run('ontem')).toBe(2)
 })
