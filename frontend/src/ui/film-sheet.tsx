@@ -1,7 +1,7 @@
 import { titleWord } from '@filmes/engine/title-word'
 import type { FilmViewProps } from './film-view'
+import { titleView, useTitleView } from './title-view'
 import { FilmViewSkeleton } from './film-view-skeleton'
-import { onDemand } from './ds/on-demand'
 import { type FilmViewData, answerOf, filmViewQuery } from './my-taste-queries'
 import { useRouter } from '@tanstack/react-router'
 import {
@@ -22,11 +22,7 @@ import { keepOnOpen, nameClicks } from './keep-sheet'
 import type { KeptSheet } from './kept-sheet'
 import { useVisitorSignIn } from './visitor-sign-in'
 import { EmptyState } from './ds/notice'
-import {
-  type QueryClient,
-  QueryClientContext,
-  useQuery,
-} from '@tanstack/react-query'
+import { QueryClientContext, useQuery } from '@tanstack/react-query'
 import { stampPoster } from './gallery-stamp'
 import { PostAnswers } from './post-form'
 
@@ -38,34 +34,6 @@ import { PostAnswers } from './post-form'
 // into view (`client-links.ts`), is read again after each answer, so it opens with what the sheet just did (#1039). A
 // name in it leads to `/nome/<QID>`, and Back opens the sheet again on the same film (#1534, `film-sheet-back.ts`).
 // Until the page hydrates, a tap on the poster follows its link to the page.
-
-/** What the sheet holds, with the player: it says the title's name without
- * waiting for this. */
-export const titleView = onDemand<FilmViewProps>(
-  async () => (await import('./film-view')).FilmView,
-)
-
-/** Whether the title page's files are in (`title-ahead.ts`); what kept them
- * out is the screen's to say. */
-function useTitleView() {
-  const [here, setHere] = useState(titleView.isLoaded)
-  useEffect(() => {
-    if (here) return
-    titleView.preload().then(
-      () => setHere(true),
-      (error: unknown) =>
-        setHere(() => {
-          throw error
-        }),
-    )
-  }, [here])
-  return here
-}
-
-/** Ahead of the tap that opens the sheet (`title-ahead.ts`): the title page's
- * files, and the title. */
-export const readTitle = (client: QueryClient | undefined, id: string) =>
-  Promise.all([titleView.preload(), client?.prefetchQuery(filmViewQuery(id))])
 
 export type After = Pick<FilmViewProps, 'notice' | 'refusal' | 'done'>
 

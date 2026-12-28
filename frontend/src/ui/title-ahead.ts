@@ -12,6 +12,7 @@ import type { GalleryFilmSheet } from './film-sheet'
 type TitleSheetProps = ComponentProps<typeof GalleryFilmSheet>
 
 const sheetFile = () => import('./film-sheet')
+const viewFile = () => import('./title-view')
 const titleSheet = onDemand<TitleSheetProps>(
   async () => (await sheetFile()).GalleryFilmSheet,
 )
@@ -26,7 +27,7 @@ export const preloadTitleSheet = () =>
 
 /** The title's page that goes in it, the heavier part. */
 export const preloadTitlePage = () =>
-  ahead(sheetFile().then((sheet) => sheet.titleView.preload()))
+  ahead(viewFile().then((view) => view.titleView.preload()))
 
 /** The sheet of a title: at once when its files are in, with no beat of
  * waiting. */
@@ -48,7 +49,7 @@ const leave = () => clearTimeout(resting)
 export function titleIntent(client: QueryClient | undefined, id: string) {
   const read = () => {
     preloadTitleSheet()
-    ahead(sheetFile().then((sheet) => sheet.readTitle(client, id)))
+    ahead(viewFile().then((view) => view.readTitle(client, id)))
   }
   const rest = () => {
     leave()

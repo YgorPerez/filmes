@@ -354,7 +354,7 @@ export default defineConfig({
                 // The sheet a title opens in, off the title page and its player: it shows the name before they come (#4698).
                 {
                   name: 'title-sheet',
-                  test: /\/ui\/(?:film-(?:sheet|view-skeleton)\.tsx|keep-sheet\.ts)$/,
+                  test: /\/ui\/(?:film-(?:sheet|view-skeleton)\.tsx|(?:keep-sheet|title-view)\.ts)$/,
                   minSize: 0,
                   priority: 7,
                 },

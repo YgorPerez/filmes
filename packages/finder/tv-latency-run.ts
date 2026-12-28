@@ -4,7 +4,7 @@
 // procedure, and how to read what it prints, is in
 // docs/research/2026-12-27-tv-keydown-baseline.md.
 //
-//   node packages/finder/tv-latency-run.ts record <folder> [--no-video]
+//   node packages/finder/tv-latency-run.ts record <folder> [--no-video] --serial <serial>
 //   node packages/finder/tv-latency-run.ts analyze <folder>
 //   node packages/finder/tv-latency-run.ts report <folder>...
 //   node packages/finder/tv-latency-run.ts trace <folder>
@@ -14,7 +14,7 @@
 // judge; the batch is in
 // docs/research/2026-12-28-tv-firestick-flows-baseline.md:
 //
-//   node packages/finder/tv-latency-run.ts screen-record <flow> <folder> [--no-video]
+//   node packages/finder/tv-latency-run.ts screen-record <flow> <folder> [--no-video] --serial <serial>
 //   node packages/finder/tv-latency-run.ts screen-analyze <folder>
 //   node packages/finder/tv-latency-run.ts screen-report <folder>...
 //
@@ -74,7 +74,6 @@ import {
   tracePlan,
 } from './tv-trace.ts'
 
-const serial = option('--serial') ?? '192.168.31.30:5555'
 const app = option('--package') ?? 'cloud.temestudo.finder.debug'
 const LAYER = `${app}/cloud.temestudo.finder.MainActivity#0`
 /** The player is an activity of its own; the film is another layer. */
@@ -82,13 +81,20 @@ const PLAYER = 'cloud.temestudo.finder.ViewingActivity'
 const DEVICE = '/data/local/tmp'
 const VIDEO = '/sdcard/tv-latency.mp4'
 
+/** The device, always named: this machine sees other people's too. */
+function serial() {
+  const named = option('--serial')
+  if (!named) throw new Error('Say which device: --serial <serial>')
+  return named
+}
+
 function option(name: string) {
   const at = process.argv.indexOf(name)
   return at > 0 ? process.argv[at + 1] : undefined
 }
 
 function adb(...args: string[]) {
-  return execFileSync('adb', ['-s', serial, ...args], {
+  return execFileSync('adb', ['-s', serial(), ...args], {
     encoding: 'utf8',
     windowsHide: true,
     maxBuffer: 64 << 20,
@@ -256,7 +262,7 @@ async function record(
       'adb',
       [
         '-s',
-        serial,
+        serial(),
         'shell',
         `screenrecord --bugreport --size 960x540 --time-limit 180 ${VIDEO} & echo $! > ${DEVICE}/tvrec.pid; wait`,
       ],
@@ -282,11 +288,11 @@ async function record(
  * scheduler, the frames, the input and the app's own sections, into
  * `trace.txt`. The trace's clock is the boot one; the presser's `clock` lines
  * give it next to the monotonic one. */
-function trace(folder: string) {
+function trace(folder: string, options: { shelf?: number }) {
   mkdirSync(folder, { recursive: true })
   buildPresser()
   const plan = join(folder, 'plan.txt')
-  writeFileSync(plan, tracePlan())
+  writeFileSync(plan, tracePlan(options))
   adb('push', plan, `${DEVICE}/tvplan.txt`)
   writeFileSync(
     join(folder, 'setup.json'),
@@ -1151,8 +1157,20 @@ const folders = rest.filter(
     !rest[at - 1]?.startsWith('--s') &&
     !rest[at - 1]?.startsWith('--p'),
 )
+/** Which shelf the arrows go to, and how far: `--shelf=6 --far=10`, after the
+ * folder (#4408). */
+const walk = Object.fromEntries(
+  rest.flatMap((arg) => {
+    const [, name, value] = /^--(shelf|far)=(\d+)$/.exec(arg) ?? []
+    return name ? [[name, Number(value)]] : []
+  }),
+)
 if (command === 'record')
-  await record(resolve(folders[0] ?? ''), !rest.includes('--no-video'))
+  await record(
+    resolve(folders[0] ?? ''),
+    !rest.includes('--no-video'),
+    launchPlan(LAYER, walk),
+  )
 else if (command === 'screen-record') {
   const route = ROUTES[folders[0] ?? '']
   if (!route)
@@ -1189,7 +1207,7 @@ else if (command === 'screen-record') {
   )
 else if (command === 'screen-report')
   console.log(screenReport(folders.map((folder) => resolve(folder))))
-else if (command === 'trace') trace(resolve(folders[0] ?? ''))
+else if (command === 'trace') trace(resolve(folders[0] ?? ''), walk)
 else if (command === 'trace-report')
   console.log(traceReport(folders.map((folder) => resolve(folder))))
 else if (command === 'analyze')

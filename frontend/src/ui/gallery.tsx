@@ -242,7 +242,8 @@ function GalleryPosterLink({
     <AppLink
       href={cinema ? cinemaTabPath(film.id) : pathOf(film, season)}
       {...link}
-      {...titleIntent(client, film.id)}
+      // On a cinema card the tap opens the page, which the router reads ahead.
+      {...(cinema ? undefined : titleIntent(client, film.id))}
       data-card-title={film.title}
       aria-label={[cardLabel(card), originalTitle, date, place]
         .filter(Boolean)
