@@ -1119,7 +1119,12 @@ test.each<[string, Record<string, File>, object, string[]]>([
     { ...stepped, preferredFile: idOf('a'), pickedFile: true },
     [],
   ],
-  ['the only one in her language', { a: held, b: other }, stepped, []],
+  [
+    'the only one in her language, with nothing else ready,',
+    { a: held, b: { name: other.name } },
+    stepped,
+    [],
+  ],
   [
     'the only one in the language she asks for in the player',
     { a: held, b: other },
@@ -1202,21 +1207,17 @@ test.each([
   expect(said('account_down:')).toEqual([])
 })
 
-test('a file given up that answers later changes nothing', async () => {
-  const { silent, slow, deaf, asked, answerLate, stuck, asking } = await casa(
+test('a slow file that answers once another one plays changes nothing', async () => {
+  const { silent, slow, deaf, asked, answerLate, device } = await casa(
     useFixture(),
     abc,
   )
   silent.add('link a')
   deaf.add('link a')
   slow.set('link b', 3000)
-  const playing = asking()
-  await stuck()
-  await vi.advanceTimersByTimeAsync(HALF)
-  while (!asked.includes('link b')) await new Promise(setImmediate)
+  expect(await device()).toMatchObject({ url: urlOf('b'), fileId: idOf('b') })
   answerLate('link a')
-  await vi.advanceTimersByTimeAsync(3000)
-  expect(await playing).toMatchObject({ url: urlOf('b'), fileId: idOf('b') })
+  await vi.advanceTimersByTimeAsync(60_000)
   expect(asked).toEqual(['torrents', 'info a', 'link a', 'info b', 'link b'])
 })
 
@@ -2087,8 +2088,9 @@ test.each([
 
 test('an add that began in time is a slow file as any other, and nothing is added after it', async () => {
   for (const [b, answer] of [
-    // It does not take the place of a slow file of hers (#4673).
-    [english, { status: 502, ms: ALL }],
+    // It takes the place of a slow file of hers only as the time ends (#4669).
+    [english, { status: 200, ms: ALL, url: urlOf('b') }],
+    [{ name: english.name }, { status: 502, ms: ALL }],
     [lower, { status: 200, ms: LIST, url: urlOf('b') }],
   ] as const) {
     made++
