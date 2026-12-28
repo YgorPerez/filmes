@@ -1,19 +1,23 @@
 package cloud.temestudo.finder
 
 import android.app.Activity
+import android.app.ActivityManager
 import android.app.Application
 import android.graphics.SurfaceTexture
 import android.media.MediaCodecInfo.CodecProfileLevel
 import android.os.Looper
+import android.os.SystemClock
 import android.view.Surface
 import android.widget.FrameLayout
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.Player
+import androidx.media3.datasource.ByteArrayDataSource
 import androidx.media3.datasource.FileDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import java.time.Duration
+import java.util.concurrent.CountDownLatch
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -35,6 +39,8 @@ class FileBesideTest {
     private val playback = TitlePlayback(null)
     private var said: Result<FileTrial.Ready>? = null
     private var film: FilmPlace? = FilmPlace(0, moving = false)
+    /** Where the film is each time it is asked, for one that goes on by itself. */
+    private var plays: () -> FilmPlace? = { film }
     private val surface = Surface(SurfaceTexture(0))
     private var beside: FileBeside? = null
 
@@ -47,10 +53,10 @@ class FileBesideTest {
 
     private fun file(name: String) = checkNotNull(javaClass.classLoader!!.getResource(name)).toExternalForm()
 
-    private fun open(name: String = "keyframes.mkv"): PlayerView {
+    private fun open(name: String = "keyframes.mkv", silentMs: Long = 60_000): PlayerView {
         val view = titleView(activity, playback)
         stage.addView(view, 0, FrameLayout.LayoutParams(FileBeside.SIDE, FileBeside.SIDE))
-        beside = FileBeside(playback, view, file(name), FileDataSource.Factory(), emptyList(), null, { film }, 10_000) { said = it }
+        beside = FileBeside(playback, view, file(name), FileDataSource.Factory(), emptyList(), null, { plays() }, 60_000, silentMs) { said = it }
         view.player?.setVideoSurface(surface)
         return view
     }
@@ -93,6 +99,66 @@ class FileBesideTest {
         assertNotNull(ready.player)
     }
 
+    @Test fun aPictureThatWaitsForTheFilmIsNotLeftForBeingSlow() {
+        film = FilmPlace(4_200, moving = true)
+        val view = open(silentMs = 10_000)
+        pass(1_500)
+        val aim = view.player!!.currentPosition
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(12_000))
+        assertNull("The film is not there yet", said)
+        film = FilmPlace(aim - 20, moving = true)
+        assertNotNull(answer().player)
+    }
+
+    private fun now() = SystemClock.elapsedRealtime()
+
+    /** A file whose host answers after eight seconds, then this one, that opens at once while the film goes on from 4.2 s. */
+    private fun openAfterASlowOne(): PlayerView {
+        val answers = CountDownLatch(1)
+        val slow = titleView(activity, playback)
+        stage.addView(slow)
+        beside = FileBeside(playback, slow, file("keyframes.mkv"), {
+            answers.await()
+            FileDataSource()
+        }, emptyList(), null, { film }, 60_000) { said = it }
+        slow.player?.setVideoSurface(surface)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(8_000))
+        answers.countDown()
+        answer().player!!.player.release()
+        said = null
+        val began = now()
+        plays = { FilmPlace(4_200 + now() - began, moving = true) }
+        return open()
+    }
+
+    /** The slow one said nothing of this one: it was aimed ten seconds ahead, and its picture came at once. */
+    @Test fun aFileReadyLongBeforeTheFilmGetsThereIsBroughtNearer() {
+        val view = openAfterASlowOne()
+        val first = view.player!!.currentPosition
+        assertTrue("$first", first >= 14_000)
+        val began = now()
+        val ready = answer()
+        val took = now() - began
+        assertTrue("$took ms", took < 6_000)
+        assertSame(view, ready.player?.view)
+        assertEquals("Where the film is", plays()!!.at.toDouble(), ready.at!!.toDouble(), 400.0)
+    }
+
+    /** A film that outruns the picture is still followed as often as before. */
+    @Test fun aFileBroughtNearerStillFollowsAFilmThatOutrunsIt() {
+        val view = openAfterASlowOne()
+        val first = view.player!!.currentPosition
+        val end = System.currentTimeMillis() + 5_000
+        while (view.player!!.currentPosition >= first && System.currentTimeMillis() < end) pass(10)
+        for (at in listOf(10_000L, 14_000L)) {
+            val began = now()
+            plays = { FilmPlace(at, moving = true) }
+            while (view.player!!.currentPosition <= at && now() - began < 5_000) pass(10)
+            assertNull("At $at", said)
+            assertTrue("At $at", view.player!!.currentPosition > at)
+        }
+    }
+
     @Test fun aFilmThatOutranItIsJoinedFurtherOn() {
         film = FilmPlace(4_200, moving = true)
         val view = open()
@@ -125,6 +191,31 @@ class FileBesideTest {
         pass(8_000)
         assertTrue("$said", said?.exceptionOrNull() is FileBeside.NoRoom)
         assertNull("Its view is gone", view.parent)
+    }
+
+    /** As on a TV with 192 MB for each app, where the film holds 64 MB at most. */
+    private fun openFar(megabytes: Int) {
+        shadowOf(activity.getSystemService(ActivityManager::class.java)).setMemoryClass(192)
+        film = FilmPlace(5_000, moving = false)
+        val view = titleView(activity, playback)
+        stage.addView(view, 0, FrameLayout.LayoutParams(FileBeside.SIDE, FileBeside.SIDE))
+        val far = farPicture(megabytes)
+        beside = FileBeside(playback, view, "https://fixture.test/far.mkv", { ByteArrayDataSource(far) }, emptyList(), null, { film }, 60_000) { said = it }
+        view.player?.setVideoSurface(surface)
+    }
+
+    /** What came before the first picture it could begin from filled what it may hold, and it read no further. */
+    @Test fun aFileReadsOnUntilThePictureItCanBeginFrom() {
+        openFar(megabytes = 20)
+        val ready = answer()
+        assertEquals(5_000L, ready.at)
+        assertEquals(Player.STATE_READY, ready.player?.player?.playbackState)
+    }
+
+    @Test fun aFileWhoseFirstPictureIsTooFarEndsAtOnceAndSaysSo() {
+        openFar(megabytes = 40)
+        pass(8_000)
+        assertTrue("$said", said?.exceptionOrNull() is FileBeside.TooFar)
     }
 
     @Test fun aLinkThatDoesNotOpenIsTheFilesFault() {

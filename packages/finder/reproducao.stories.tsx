@@ -325,21 +325,30 @@ async function slide(
     await settled()
     expect('a held arrow to move at once', customize()!.textContent !== before)
   } else {
-    const { left, top, width } = slider.getBoundingClientRect()
-    const finger = (type: string, part: number) =>
-      slider.dispatchEvent(
-        new MouseEvent(type, {
-          bubbles: true,
-          buttons: type === 'mouseup' ? 0 : 1,
-          clientX: left + width * part,
-          clientY: top + 1,
-        }),
-      )
-    finger('mousedown', 0.5)
-    finger('mousemove', 0.7)
-    await settled()
-    finger('mousemove', 0.8)
-    finger('mouseup', 0.8)
+    const before = customize()!.textContent
+    const moves = async () => {
+      const { left, top, width } = slider.getBoundingClientRect()
+      const finger = (type: string, part: number) =>
+        slider.dispatchEvent(
+          new MouseEvent(type, {
+            bubbles: true,
+            buttons: type === 'mouseup' ? 0 : 1,
+            clientX: left + width * part,
+            clientY: top + 1,
+          }),
+        )
+      finger('mousedown', 0.5)
+      finger('mousemove', 0.7)
+      await settled()
+      finger('mousemove', 0.8)
+      finger('mouseup', 0.8)
+      await new Promise(requestAnimationFrame)
+      return customize()!.textContent !== before
+    }
+    // The browser tells the slider its width some frames after it draws it, and
+    // a finger before that moves nothing (#4361).
+    for (let i = 0; i < 60; i++) if (await moves()) break
+    expect('the slider to move', customize()!.textContent !== before)
   }
   await settled()
 }

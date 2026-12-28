@@ -151,6 +151,7 @@ function ListPage({
   const place = useListPlace({
     frame,
     television,
+    side: paddingHorizontal,
     many,
     tab,
     choose,

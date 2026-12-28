@@ -45,6 +45,7 @@ type Kept = { key: string; part: number } | { down: number }
 export function useListPlace({
   frame,
   television,
+  side,
   many,
   tab,
   choose,
@@ -55,6 +56,8 @@ export function useListPlace({
 }: {
   frame: PageFrame | null
   television: boolean
+  /** The room on each side of the rows. */
+  side: number
   /** Whether there are tabs. */
   many: boolean
   /** The open part; on the TV, none while she is at its list. */
@@ -125,10 +128,20 @@ export function useListPlace({
   // The width her places are of: while the page takes another, a scroll says
   // nothing of hers.
   const drawnAt = useRef(width)
+  /** Turned, the list hears of its new width before the page does, and lays its
+   * rows out at heights they are not to have: her place of then would be the
+   * row over hers (#4660). */
+  const turning = () => {
+    const wide = list.current?.wide?.()
+    return (
+      drawnAt.current !== width ||
+      (wide !== undefined && Math.abs(wide + 2 * side - width) >= 1)
+    )
+  }
   const scrolled = useEffectEvent((offset: number) => {
     at.current.offset = offset
     stickAll()
-    if (drawnAt.current !== width) return
+    if (turning()) return
     keepPlace()
     if (!reading) return
     const seen = list.current?.place(Math.max(over(), LINE * at.current.view))

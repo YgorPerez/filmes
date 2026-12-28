@@ -1035,7 +1035,7 @@ class PickOverTheFilmTest {
     }
 
     /** A torrent engine that is still looking for who shares a file while [searching], and the reports sent. */
-    class Searching : LanguageOrderTest.Viewing() {
+    open class Searching : LanguageOrderTest.Viewing() {
         var searching = false
         val waiting = mutableListOf<Runnable>()
         val sent = mutableListOf<JSONObject>()
@@ -1080,11 +1080,109 @@ class PickOverTheFilmTest {
         assertEquals(better.id, report.getJSONObject("file").getString("id"))
     }
 
+    /** How a pick that found no source ended, as its report says (#4866). */
+    private fun ending(tv: Boolean = false, pick: Searching.() -> Unit): String {
+        val viewing = watching(tv, player = Searching::class.java) as Searching
+        viewing.pick()
+        assertEquals(playing.url, viewing.player().url)
+        val report = viewing.sent.single()
+        assertEquals("no_source", report.getString("code"))
+        assertFalse(report.toString(), "fixture.test" in report.toString())
+        return report.optString("ending")
+    }
+
+    @Test fun aQualityThatOnlyFindsTheFileInPlaySaysItWasTheSame() = assertEquals("same_file", ending {
+        quality("1080p")
+        finds(playing)
+    })
+
+    @Test fun aQualityThatOnlyFindsAWorseFileSaysSo() {
+        for (tv in listOf(false, true)) assertEquals("not_better", ending(tv) {
+            quality("1080p")
+            finds(lower)
+        })
+    }
+
+    @Test fun aSourceThatLeftTheListUnderThePanelSaysSo() {
+        val viewing = watching(player = Searching::class.java) as Searching
+        viewing.quality("1080p")
+        viewing.answers(source(better).put("more", true))
+        ready()
+        ready()
+        viewing.tap { it.contentDescription?.startsWith("Qualidade: ") == true }
+        viewing.tap { it.contentDescription?.startsWith("Ver todas as fontes") == true }
+        val last = viewing.screen().allViews.filterIsInstance<SourceCardView>().filter { it.isShown }.last()
+        // The addons that answered late give a shorter list.
+        val list = source(better).getJSONArray("sourceDetails")
+        while (list.length() > better.n) list.remove(better.n)
+        viewing.beside.last { it.first.optBoolean("list") }.second(JSONObject().put("sourceDetails", list).put("sources", JSONArray("[1,2]")))
+        idle()
+        last.performClick()
+        idle()
+        val report = viewing.sent.single()
+        assertEquals("no_source", report.getString("code"))
+        assertEquals("left_list", report.optString("ending"))
+        assertEquals(better.url, viewing.player().url)
+    }
+
+    @Test fun aSourceAnsweredWithAnotherFileSaysItLeftTheList() = assertEquals("left_list", ending {
+        source(2)
+        finds(lower)
+    })
+
+    @Test fun aVoiceWithNoFileLeftSaysTheLanguageRanOut() = assertEquals("no_language", ending {
+        voice("Francês")
+        answers(nothing)
+    })
+
+    @Test fun aSourceTheServerDoesNotFindSaysSo() = assertEquals("nothing_found", ending {
+        source(2)
+        answers(nothing)
+    })
+
+    @Test fun aQualityWithNoFileThatOpensSaysNothingWasFound() = assertEquals("nothing_found", ending {
+        quality("1080p")
+        while (sent.isEmpty() && asked.size < 9) answers(nothing)
+    })
+
+    @Test fun aPickThatEndsForAnotherReasonHasNoEnding() {
+        val viewing = watching(player = Searching::class.java) as Searching
+        viewing.source(2)
+        viewing.answers(JSONObject().put("error", "provider_unavailable").put("status", 502))
+        assertFalse(viewing.sent.single().has("ending"))
+    }
+
     @Test fun aServerThatDoesNotAnswerInTheMinuteIsReportedAsThat() {
         val viewing = watching(tv = true, player = Searching::class.java) as Searching
         viewing.source(2)
         idle(61_000)
         assertEquals("network_timeout", viewing.sent.single().getString("code"))
+    }
+
+    @Test fun aTorrentLeftForItsTimeIsInTheReport() {
+        val viewing = watching(tv = true, player = Searching::class.java) as Searching
+        viewing.quality("4K")
+        viewing.searching = true
+        viewing.answers(torrent(best))
+        idle(PICK_FILE_LIMIT_MS + 1_000)
+        viewing.tells()
+        viewing.answers(nothing)
+        val steps = viewing.sent.single().getJSONArray("steps")
+        assertEquals(listOf("late"), List(steps.length(), steps::getJSONObject)
+            .filter { it.getString("step") == "torrent" }.map { it.getString("reason") })
+    }
+
+    @Test fun aTorrentWithNoOtherFileToTakeOverIsWaitedForLonger() {
+        val viewing = watching(tv = true, player = Searching::class.java) as Searching
+        viewing.quality("4K")
+        viewing.searching = true
+        val asked = viewing.asked.size
+        // The only other one better than the film does not play here.
+        viewing.answers(torrent(best).apply { getJSONArray("sourceDetails").getJSONObject(1).put("unplayable", true) })
+        idle(19_000)
+        assertEquals(asked, viewing.asked.size)
+        idle(2_000)
+        assertEquals(asked + 1, viewing.asked.size)
     }
 
     /** Reported failure 631: one torrent nobody sends does not keep the minute from the files after it. */
@@ -1094,13 +1192,15 @@ class PickOverTheFilmTest {
         viewing.searching = true
         val asked = viewing.asked.size
         viewing.answers(torrent(best))
-        idle(PICK_FILE_LIMIT_MS - 1_000)
+        idle(9_000)
         assertEquals(asked, viewing.asked.size)
         idle(2_000)
         assertEquals(asked + 1, viewing.asked.size)
         assertEquals("""["${best.id}"]""", viewing.asked.last().getJSONArray("failedFiles").toString())
         assertEquals("Mudando para 4K…", viewing.notice())
         assertEquals(playing.url, viewing.player().url)
+        assertEquals(listOf("pick left torrent, nobody_answered, in 10000 ms"), org.robolectric.shadows.ShadowLog
+            .getLogsForTag("FinderOpening").map { it.msg }.filter { it.startsWith("pick left") })
         // The engine's late answer changes nothing.
         viewing.waiting.toList().forEach(Runnable::run)
         idle()

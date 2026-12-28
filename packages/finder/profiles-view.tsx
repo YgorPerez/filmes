@@ -15,7 +15,7 @@ import { optionRowLabel } from './player-options'
 import { ProfileFace } from './profile-face'
 import { BehindFaces } from './title-behind'
 import { focusRoom, PageFrameContext } from './use-landing'
-import { actorTitle, useViewerChoice } from './viewer-choice'
+import { actorTitle, useGroupAhead, useViewerChoice } from './viewer-choice'
 import type { pageRoom } from './viewport'
 import { useViewport } from './viewport-root'
 
@@ -34,6 +34,8 @@ type Props = {
   choose: (viewers: Profile[], chooser: Profile) => void
   /** The title behind the face in focus (#3971); none on the phone. */
   titleBehind?: (person: string) => Promise<TitleBehind | null>
+  /** A group is ready to go in: its Início may be made ahead. */
+  prepare?: (viewers: readonly Profile[]) => void
   /** She came to go on with what her browser plays. */
   cancelTarget?: () => void
   report: () => void
@@ -63,6 +65,7 @@ export function ProfilesView(props: Props) {
     () => picker.focus ?? picker.group?.[0]?.person,
   )
   const locked = pending?.viewers.find((p) => p.locked)
+  useGroupAhead(picker, props.prepare)
   function start(viewers: Profile[], chooser: Profile) {
     if (viewers.some((p) => p.locked)) return setPending({ viewers, chooser })
     props.choose(

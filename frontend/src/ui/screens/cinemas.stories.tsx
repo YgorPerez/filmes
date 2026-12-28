@@ -87,6 +87,23 @@ export const Web: Story = {
   },
 }
 
+/** One cinema shows at once while the other has not answered (#4791). */
+export const CinemaLoading: Story = {
+  args: {
+    schedules: [schedule, { ...other, days: [], showtimes: [], loading: true }],
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(await page.findByRole('link', { name: /13:10/ })).toBeVisible()
+    await expect(
+      page.getByText('Cinemark Internacional Shopping · Carregando horários…'),
+    ).toBeVisible()
+    await expect(page.queryByText('Programação parcial')).toBeNull()
+    await userEvent.type(page.getByRole('searchbox'), 'Contos')
+    await expect(page.queryByText(/Nenhum horário encontrado/)).toBeNull()
+  },
+}
+
 export const FeatureChoices: Story = {
   args: {
     owner: 'cinema-feature-story',

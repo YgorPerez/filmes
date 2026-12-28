@@ -60,7 +60,9 @@ export function cardsNear(
 }
 
 /** A row this long is drawn whole while the TV's remote rests on it: an arrow
- * held along it makes no card (#4277). A longer one keeps to those near. */
+ * held along it makes no card (#4277). On a shelf of 24, windows of 8 and 12
+ * cards left holes under a held arrow, and with 12 quick arrows were lost
+ * (#4408). A longer one keeps to those near. */
 export const WHOLE = 24
 
 /** One card nearer to `goal`, which holds part of `was`: what is missing first,

@@ -115,12 +115,50 @@ function useSeatMaps(
   return { checks, setChecks, apply }
 }
 
+// Keep two readers at most. A requested time may be queued, in flight,
+// or already counted. Only the last case needs an extra read.
+function comparisonQueue(ids: string[]) {
+  const queue = [...ids]
+  const completed = new Set<string>()
+  let priority: string | undefined
+  return {
+    prioritize(id: string) {
+      priority = id
+      const index = queue.indexOf(id)
+      if (index >= 0) queue.splice(index, 1)
+      if (index >= 0 || completed.has(id)) queue.unshift(id)
+    },
+    async run(
+      signal: AbortSignal,
+      check: (id: string) => Promise<void>,
+      count: () => void,
+      clear: () => void,
+    ) {
+      async function worker() {
+        while (queue.length && !signal.aborted) {
+          const id = queue.shift()!
+          await check(id)
+          if (signal.aborted) return
+          if (!completed.has(id)) count()
+          completed.add(id)
+          if (priority === id) {
+            priority = undefined
+            clear()
+          }
+        }
+      }
+      await Promise.all([worker(), worker()])
+    },
+  }
+}
+
 export function useChecks(refresh: Refresh = async () => [], film = false) {
+  const queue = useRef<ReturnType<typeof comparisonQueue> | null>(null)
   const active = useRef<AbortController | null>(null)
   const [progress, setProgress] = useState<{
     done: number
     total: number
-    cancelled: boolean
+    status: 'running' | 'cancelled' | 'done'
   } | null>(null)
   useLayoutEffect(() => () => active.current?.abort(), [])
   const [pending, setPending] = useState<SeatRequest | null>(null)
@@ -128,50 +166,50 @@ export function useChecks(refresh: Refresh = async () => [], film = false) {
   function cancel() {
     active.current?.abort()
     active.current = null
+    queue.current = null
     setPending(null)
-    setProgress((current) => current && { ...current, cancelled: true })
+    setProgress((current) => current && { ...current, status: 'cancelled' })
   }
 
-  const comparing =
-    !!progress && !progress.cancelled && progress.done < progress.total
+  const comparing = progress?.status === 'running'
+
+  function canStart(request: SeatRequest, compare: boolean) {
+    if (!active.current) return true
+    if (compare || !comparing) return false
+    if (request.purchase) {
+      cancel()
+      return true
+    }
+    queue.current?.prioritize(request.ids[0]!)
+    setPending(request)
+    return false
+  }
 
   async function read(request: SeatRequest, compare = false) {
-    if (active.current) {
-      if (compare || !comparing) return
-      cancel()
-    }
+    if (!canStart(request, compare)) return
     const controller = new AbortController()
     active.current = controller
-    setPending(request)
+    setPending(compare ? null : request)
     if (compare) {
       // A new search invalidates previous checkout confirmations.
       setChecks(new Map())
-      const queue = request.ids.values()
-      setProgress({ done: 0, total: request.ids.length, cancelled: false })
-      async function worker() {
-        for (const id of queue) {
-          await apply({ ids: [id], purchase: false }, controller.signal)
-          if (controller.signal.aborted) return
-          setProgress(
-            (current) => current && { ...current, done: current.done + 1 },
-          )
-        }
-      }
-      await Promise.all([worker(), worker()])
+      queue.current = comparisonQueue(request.ids)
+      setProgress({ done: 0, total: request.ids.length, status: 'running' })
+      await queue.current.run(
+        controller.signal,
+        (id) => apply({ ids: [id], purchase: false }, controller.signal),
+        () => setProgress((p) => p && { ...p, done: p.done + 1 }),
+        () => setPending(null),
+      )
     } else await apply(request, controller.signal)
     if (!controller.signal.aborted) {
+      if (compare) setProgress((p) => p && { ...p, status: 'done' })
       active.current = null
+      queue.current = null
       setPending(null)
     }
   }
-  return {
-    checks,
-    read,
-    pending: comparing ? null : pending,
-    progress,
-    cancel,
-    comparing,
-  }
+  return { checks, read, pending, progress, cancel, comparing }
 }
 
 export function useInventory(

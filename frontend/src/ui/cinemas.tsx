@@ -317,7 +317,17 @@ function TimeChoices({
   )
 }
 
-function Coverage({
+function StillLoading({ schedules }: { schedules: CinemaSchedule[] }) {
+  return schedules
+    .filter((schedule) => schedule.loading)
+    .map(({ cinema }) => (
+      <p key={cinema.id} role="status">
+        {cinema.name} · Carregando horários…
+      </p>
+    ))
+}
+
+export function Coverage({
   schedules,
   days,
 }: {
@@ -343,6 +353,7 @@ function Coverage({
             : 'Programação parcial'}
         </p>
       )}
+      <StillLoading schedules={schedules} />
       {missing.map(({ cinema, failedDays, unavailable }) => (
         <p key={cinema.id}>
           {cinema.name} ·{' '}
@@ -421,7 +432,10 @@ function showResults(
 ) {
   if (filters.invalid || filters.seats.invalid) return false
   if (schedules.every((schedule) => schedule.unavailable)) return false
-  return matches.results.length > 0 || !matches.excluded.length
+  if (matches.results.length > 0) return true
+  // Nothing found is only true once every cinema has answered.
+  if (schedules.some((schedule) => schedule.loading)) return false
+  return !matches.excluded.length
 }
 
 function matches(title: string | null, query: string) {
@@ -590,7 +604,8 @@ type FilmProps = Pick<FilmTimesProps, 'items' | 'blocks' | 'missing'> & {
 function resultMessage(item: Showtime, stale: boolean, excluded: boolean) {
   if (stale) return 'Consulta expirada. Verifique novamente.'
   if (!item.seatMap) return 'Não foi possível verificar os assentos.'
-  if (excluded) return 'Sem bloco de assentos para o grupo.'
+  if (excluded)
+    return 'Mapa verificado. Não há lugares juntos que atendam aos filtros.'
   return 'Mapa inconclusivo. Confira na venda oficial.'
 }
 
@@ -808,13 +823,16 @@ function ComparisonPanel({
 }) {
   return (
     <div className="flex flex-col gap-2">
-      <Button aria-disabled={!!pending} onClick={comparing ? cancel : compare}>
+      <Button
+        aria-disabled={!comparing && !!pending}
+        onClick={comparing ? cancel : compare}
+      >
         {comparing ? 'Cancelar busca' : 'Encontrar lugares juntos'}
       </Button>
       {progress && (
         <>
           <p role="status" className="text-caption">
-            {progress.cancelled ? 'Busca cancelada · ' : ''}
+            {progress.status === 'cancelled' ? 'Busca cancelada · ' : ''}
             {progress.done} de {progress.total} horários · Validade de até 30
             segundos
           </p>

@@ -1095,8 +1095,8 @@ const inPreparingPlace = <A, E, R>(ranking: Effect.Effect<A, E, R>) =>
 
 /** `ranking`, a preparation when it is `dry` and one somebody waits for when
  * it is not. A new Session shares its read with an identical one in flight; a
- * redo does not, nor an open from a paired TV, whose device id goes in the new
- * file (#1810). */
+ * redo does not. A paired TV's always opens a new file (#1810), so it shares
+ * only with another TV's, as the one it prepared (#4869). */
 const rankOnce = <A, E, R>(
   session: string | undefined,
   request: RecommendSessionRequest,
@@ -1109,10 +1109,11 @@ const rankOnce = <A, E, R>(
     const inTurn = preparation
       ? inPreparingPlace(preparation.run(ranking))
       : turns.awaited(ranking)
-    return session === undefined && !(yield* OpeningTv)
+    const onTv = (yield* OpeningTv) !== null
+    return session === undefined
       ? yield* openingStage(
           'sharing',
-          sharedRead('openSession', request, inTurn, {
+          sharedRead(onTv ? 'openTvSession' : 'openSession', request, inTurn, {
             taken: listCame,
             joined: preparation?.hurry,
           }),

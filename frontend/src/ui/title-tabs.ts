@@ -20,10 +20,16 @@ const noHash = () => ''
 
 const nothing = () => () => undefined
 
+// replaceState does not fire hashchange. Notify just the title subscribers,
+// including the film route that owns the temporary cinema panel.
+const tabChanges = new EventTarget()
+
 function subscribeHash(change: () => void) {
+  tabChanges.addEventListener('change', change)
   window.addEventListener('hashchange', change)
   window.addEventListener('popstate', change)
   return () => {
+    tabChanges.removeEventListener('change', change)
     window.removeEventListener('hashchange', change)
     window.removeEventListener('popstate', change)
   }
@@ -39,6 +45,7 @@ function writeHash(hash: string) {
     '',
     pathname + search + (hash && `#${hash}`),
   )
+  tabChanges.dispatchEvent(new Event('change'))
 }
 
 const sheetOf = (bar: Element) => bar.closest('[data-sheet-body]')
@@ -81,6 +88,9 @@ function useLanding(hash: string, tabs: readonly TitleTab[], away: boolean) {
     if (landed.current) return
     // The page is still as the server sent it, which knows no section.
     if (!hash) {
+      // The link named none, and a tab she opens later is no landing: the
+      // page would move under her second press (#4754).
+      if (!readHash()) landed.current = true
       served.current = document.getElementById(readHash()) !== null
       return
     }
@@ -117,6 +127,10 @@ function useKeptPlace(
   }, [bar, sheet, film])
 }
 
+export function useTitleHash() {
+  return useSyncExternalStore(subscribeHash, readHash, noHash)
+}
+
 export function useTitleTabs(
   page: FilmPage,
   {
@@ -134,7 +148,7 @@ export function useTitleTabs(
 ) {
   const tabs = tabsOf(page, similar, cinema)
   const bar = useRef<HTMLDivElement>(null)
-  const address = useSyncExternalStore(subscribeHash, readHash, noHash)
+  const address = useTitleHash()
   const hash = paged ? address : ''
   const [open, setOpen] = useState<{
     film: string

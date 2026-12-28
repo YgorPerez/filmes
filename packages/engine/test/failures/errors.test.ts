@@ -168,6 +168,29 @@ test('a video the TV could not play says why, by YouTube’s number or a cause o
   }
 })
 
+test('an action in Cinemas that failed says why, by a cause of ours', async () => {
+  const f = useFixture()
+  const admin = await asAdmin(f)
+  const { stack: _, reason: __, ...page } = PAGE
+  const codes = [
+    'cinema_seats_network',
+    'cinema_seats_failed',
+    'photon_429',
+    'photon_timeout',
+    'photon_network',
+    'photon_response',
+    'geolocation_0',
+    'geolocation_3',
+    'photon_duna',
+  ]
+  const kept = []
+  for (const code of codes) {
+    const { id } = await keep(f, { ...page, operation: 'action', code })
+    kept.push((await f.ok(failureReport(id), {}, admin))?.report.code)
+  }
+  expect(kept).toEqual([...codes.slice(0, -1), 'error'])
+})
+
 test('the offline edits that a browser’s database refused say why, by a kind of the list (#3491)', async () => {
   const f = useFixture()
   const admin = await asAdmin(f)

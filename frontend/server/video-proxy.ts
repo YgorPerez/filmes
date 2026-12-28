@@ -178,6 +178,8 @@ function refusedBy(video: Video, reply: Response) {
   // Nobody reads this body: how it ends says nothing the status did not.
   body?.cancel().catch(() => {})
   if (video.account !== undefined && restsAfter(status)) video.started = false
+  // A restriction ends the file. A gateway error would invite a retry.
+  if (status === 451) return nothing(status)
   // Past the end of the file: the page learns its size.
   return status === 416 ? nothing(416, answerHeaders(reply)) : nothing(502)
 }

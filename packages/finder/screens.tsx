@@ -1,6 +1,8 @@
 import { useState, type ReactNode } from 'react'
 import { ShelfFrame, Identity, Title, Original, Facts } from './platform'
 
+export { Title } from './platform'
+
 export type Film = import('./home').CardProgress & {
   kind?: 'film' | 'show'
   seasons?: number

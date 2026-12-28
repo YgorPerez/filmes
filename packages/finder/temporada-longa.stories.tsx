@@ -191,6 +191,13 @@ const first = (number: number) =>
     few()
   })
 
+/** Whether `number` is there, and stays. */
+const rests = (number: number) =>
+  first(number).then(
+    () => true,
+    () => false,
+  )
+
 /** The tabs stand at the top of the page, and `number` whole under them. */
 const under = async (number: number) => {
   await first(number)
@@ -204,16 +211,20 @@ const under = async (number: number) => {
 }
 
 /** Scrolls as a finger does, some screens at a time, until `number` stands
- * under the tabs. */
+ * under the tabs, and rests there. In a browser, a list that measures a card
+ * goes back to the last scroll it heard of, and on a busy machine that undoes
+ * the one just made (#4811). A phone keeps it. So she scrolls again. */
 async function scrollTo(number: number) {
   let on = 0
+  let looks = 0
   for (let i = 0; i < 200; i++) {
     if (!inSight().length) await new Promise(requestAnimationFrame)
     const sight = inSight()
     const card = sight.find((item) => item.number === number)
     if (card) {
       scroller().scrollTop += card.box.top - cover() - 16
-      return first(number)
+      if (++looks > 3 || (await rests(number))) return first(number)
+      continue
     }
     // None: what is over the cards is all she sees.
     on = sight[0]?.number ?? on

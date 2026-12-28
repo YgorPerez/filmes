@@ -21,7 +21,7 @@ import { sendEpisodesToTrakt } from '../episodes/trakt.ts'
 import { currentEpisodes } from '../episodes/move.ts'
 import { mergeImportedEpisodes } from '../episodes/facts.ts'
 import * as crypto from 'node:crypto'
-import { Clock, Effect } from 'effect'
+import { Clock, Effect, Result } from 'effect'
 import {
   AGE_RATING_SQL,
   CLASSIND_PROPERTIES,
@@ -73,9 +73,11 @@ import {
   ownSignIn,
   Owner,
   requestToday,
+  ResultCache,
   Run,
   sharedRead,
 } from '../runtime/Run.ts'
+import { giveTurn } from '../runtime/RankingTurns.ts'
 import { RestartStore } from '../runtime/RestartStore.ts'
 import {
   attendedSessions,
@@ -89,7 +91,7 @@ import {
   recordedFeedback,
   type ToldReaction,
 } from '../sessions/participation.ts'
-import { recommendSession } from '../sessions/redo.ts'
+import { prepareSession, recommendSession } from '../sessions/redo.ts'
 import { cardBadges } from './card-badges.ts'
 import { newEpisodes } from './new-episodes.ts'
 import { delayToHour, sleepWithoutHolding } from '../data/transfer.ts'
@@ -1569,7 +1571,12 @@ const homeKey = (
 const homeTitles = Effect.fnUntraced(function* (
   viewer: Person,
   limit: ChildLimit | null | undefined,
+  /** Somebody waits for them: the homes made again let these go first. */
+  waited = false,
 ) {
+  const { turns } = (yield* ResultCache).homes
+  const inTurn = <A, E, R>(rows: Effect.Effect<A, E, R>) =>
+    waited ? turns.awaited(rows) : rows
   const person = viewer.slug
   const scope = {
     catalog: true,
@@ -1582,21 +1589,23 @@ const homeTitles = Effect.fnUntraced(function* (
   return yield* sharedRead(
     'homeTitles',
     input,
-    Effect.gen(function* () {
-      const shows = yield* timedPart(
-        'finderShows',
-        suggestedShows(
-          person,
-          limit?.maxRating,
-          yield* homeKey(person, maxRating, input, scope),
-        ),
-      )
-      const result = yield* timedPart(
-        'finderFilms',
-        limit ? allowedShelves({ person }, limit) : shelves({ person }),
-      )
-      return { shows, shelves: result.shelves }
-    }),
+    inTurn(
+      Effect.gen(function* () {
+        const shows = yield* timedPart(
+          'finderShows',
+          suggestedShows(
+            person,
+            limit?.maxRating,
+            yield* homeKey(person, maxRating, input, scope),
+          ),
+        )
+        const result = yield* timedPart(
+          'finderFilms',
+          limit ? allowedShelves({ person }, limit) : shelves({ person }),
+        )
+        return { shows, shelves: result.shelves }
+      }),
+    ),
     {
       scope,
       perViewer: false,
@@ -1618,7 +1627,7 @@ const viewerSections = Effect.fnUntraced(function* (
     attendees.length > 1
       ? yield* groupLimit(attendees)
       : profileLimit(viewer, yield* requestToday)
-  const titles = yield* homeTitles(viewer, limit)
+  const titles = yield* homeTitles(viewer, limit, true)
   const rows = titles.shelves.map(({ slug, title, films }) => ({
     slug,
     title,
@@ -1834,18 +1843,25 @@ export const groupMembers = Effect.fnUntraced(function* (access: GroupAccess) {
   }
 })
 
-export const tvSession = Effect.fnUntraced(function* (
+/** What a group's request may add to who is in it. */
+type GroupOptions = Omit<
+  RecommendSessionRequest,
+  | 'attendees'
+  | 'household'
+  | 'householdFilled'
+  | 'nominate'
+  | 'bringBack'
+  | 'refillComments'
+>
+
+/** The group `attendees` as the device of `token` may ask for it: the members
+ * of the Casa, the request within the youngest child's limit, and `as`, which
+ * runs it for the Dono who opens it. The Sessão and its preparation ask the
+ * same (#4869). */
+const groupRequest = Effect.fnUntraced(function* (
   token: GroupAccess,
   attendees: readonly string[],
-  options: Omit<
-    RecommendSessionRequest,
-    | 'attendees'
-    | 'household'
-    | 'householdFilled'
-    | 'nominate'
-    | 'bringBack'
-    | 'refillComments'
-  > = {},
+  options: GroupOptions = {},
 ) {
   const { h, all: members, locked, id } = yield* groupMembers(token)
   if (attendees.some((id) => locked.has(id))) return yield* invalidPin()
@@ -1862,15 +1878,130 @@ export const tvSession = Effect.fnUntraced(function* (
       limit.maxRating,
     ),
   }
-  const result = yield* recommendSession({
+  const request: RecommendSessionRequest = {
     ...options,
     ...(filters && { filters }),
     household: h.slug,
     attendees,
-  }).pipe(
-    Effect.provideService(Owner, dono.slug),
-    Effect.provideService(OpeningTv, id),
+  }
+  return {
+    members,
+    limit,
+    request,
+    as: <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+      effect.pipe(
+        Effect.provideService(Owner, dono.slug),
+        Effect.provideService(OpeningTv, id),
+      ),
+  }
+})
+
+/** Makes what Início of a group waits for, its recommendation and the
+ * `chooser`'s rows, while she still looks at who is in (#4869). It writes
+ * nothing: the Sessão opens with `tvSession`, which takes the list. */
+export const prepareTvHome = Effect.fnUntraced(function* (
+  token: GroupAccess,
+  {
+    attendees,
+    chooser,
+  }: { readonly attendees: readonly string[]; readonly chooser: string },
+) {
+  const group = yield* groupRequest(token, attendees)
+  const viewer = group.members.find((p) => p.slug === chooser)
+  if (!viewer || !attendees.includes(chooser)) return yield* invalid()
+  // One that fails leaves the other: a list is refused while another is made.
+  const [list, rows] = yield* Effect.all(
+    [
+      Effect.result(group.as(prepareSession(group.request))),
+      Effect.result(homeTitles(viewer, group.limit)),
+    ],
+    { concurrency: 'unbounded' },
   )
+  // Both fail with one answer, which says why the rows did.
+  if (Result.isFailure(rows) && Result.isFailure(list))
+    yield* notMade("the group's list", list.failure)
+  yield* Effect.fromResult(rows)
+  return yield* Effect.fromResult(list)
+})
+
+/** What was not made ahead, and only the type of its failure. */
+const notMade = (
+  what: string,
+  error: { readonly _tag: string; readonly code?: unknown },
+) =>
+  Effect.logError(
+    `home: ${what} not made: ${typeof error.code === 'string' ? error.code : error._tag}`,
+  )
+
+/** `home`, made behind everything somebody waits for: a Recomendação or the
+ * rows of a home. What runs already is not stopped, as its worker would go on
+ * all the same, so who waits is behind one home at most. */
+const homeBehind = <A, E, R>(home: Effect.Effect<A, E, R>) =>
+  Effect.gen(function* () {
+    const { turns, homes } = yield* ResultCache
+    yield* turns.preparation().run(giveTurn)
+    yield* homes.turns.preparation().run(giveTurn)
+    return yield* home
+  })
+
+/** Makes the rows of each of `attendees` again after their Sessão opened
+ * (#4869): it changes what their homes read, and the next one to come to hers
+ * waited 14 to 20 s on the VPS. The `chooser`'s go first and as the group's
+ * home asks for them, so her own request takes these. A newer Sessão of the
+ * Casa ends this at the home it is making (#4864). Gives how many are made. */
+export const remakeTvHomes = Effect.fnUntraced(function* (
+  token: GroupAccess,
+  {
+    attendees,
+    chooser,
+  }: { readonly attendees: readonly string[]; readonly chooser: string },
+) {
+  const { limit, request } = yield* groupRequest(token, attendees)
+  if (!attendees.includes(chooser)) return yield* invalid()
+  const { today } = yield* Run
+  const { place, newest } = (yield* ResultCache).homes
+  const mine = {}
+  const casa = request.household ?? ''
+  const made = new Set<string>()
+  const make = Effect.fnUntraced(function* (person: string, inGroup: boolean) {
+    if (newest.get(casa) !== mine) return
+    const viewer = yield* resolvePerson(person)
+    yield* homeTitles(viewer, inGroup ? limit : profileLimit(viewer, today))
+    made.add(person)
+  })
+  const others = attendees.filter((person) => person !== chooser)
+  const homes = [
+    make(chooser, true),
+    ...others.map((person) => make(person, false)),
+    // Beside a child, her own home has other rows than the group's.
+    make(chooser, false),
+  ]
+  newest.set(casa, mine)
+  yield* Effect.forEach(homes, (home) =>
+    place
+      .withPermits(1)(homeBehind(home))
+      .pipe(Effect.catch((error) => notMade('one of a group', error))),
+  ).pipe(
+    Effect.ensuring(
+      Effect.sync(() => {
+        if (newest.get(casa) === mine) newest.delete(casa)
+      }),
+    ),
+  )
+  return made.size
+})
+
+export const tvSession = Effect.fnUntraced(function* (
+  token: GroupAccess,
+  attendees: readonly string[],
+  options: GroupOptions = {},
+) {
+  const { members, request, as } = yield* groupRequest(
+    token,
+    attendees,
+    options,
+  )
+  const result = yield* as(recommendSession(request))
   const ids = result.films.map((film) => film.id)
   const films = (yield* withTrailer(result.films.map(card))).map(
     yield* artwork(ids),

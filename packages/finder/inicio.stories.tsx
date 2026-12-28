@@ -1523,6 +1523,102 @@ export const TVMany = {
   play: onlyCardsNear,
 }
 
+/** The longest shelf Início draws whole at rest (#4277), over a short one. */
+const LONGEST: ShelfData = {
+  ...MANY,
+  home: {
+    shelves: MANY.home!.shelves.slice(0, 2).map((shelf, row) => ({
+      ...shelf,
+      films: Array.from({ length: row ? 12 : 24 }, (_, index) => ({
+        ...FULL_SHELF[index % FULL_SHELF.length]!,
+        title: `Filme ${index + 1}`,
+        id: `tt${row}-${index}`,
+      })),
+    })),
+  },
+}
+
+/** Says which title a press opened. */
+function LongShelf() {
+  const [did, say] = useState('')
+  return (
+    <>
+      <Inicio
+        television
+        shelf={LONGEST}
+        select={({ title }) => say('Abre ' + title)}
+      />
+      <Text testID="did" className="absolute opacity-0">
+        {did}
+      </Text>
+    </>
+  )
+}
+
+/** Along a long shelf the card an arrow goes to is always there (#4408): one
+ * by one to both ends, turning around on the way, in a run with a stop, back
+ * from the menu and under OK. */
+export const TVLongShelf = {
+  ...tv,
+  render: () => <LongShelf />,
+  play: async ({ canvasElement }: Room) => {
+    await comes('No open card', () =>
+      canvasElement.querySelector('[data-testid="wide-card"]'),
+    )
+    const last = LONGEST.home!.shelves[0]!.films.length - 1
+    const spot = Math.round(openIn(canvasElement).picture.left)
+    /** One arrow: the card has to be there already, as Android looks for it
+     * the moment she presses. */
+    const step = (index: number) => {
+      const card = cardAt(canvasElement, 0, index)
+      if (!card) throw new Error(`Card ${index} is not there for the arrow`)
+      card.focus({ preventScroll: true })
+    }
+    const stops = (index: number) =>
+      comes(
+        `Card ${index} is not open in the spot`,
+        () =>
+          canvasElement.querySelector('[data-testid="wide-card"]') &&
+          openIn(canvasElement).card === cardAt(canvasElement, 0, index) &&
+          Math.round(openIn(canvasElement).picture.left) === spot,
+      )
+    let at = 0
+    const walk = async (to: number, each: boolean) => {
+      while (at !== to) {
+        at += Math.sign(to - at)
+        step(at)
+        if (each) await stops(at)
+        else await new Promise(requestAnimationFrame)
+      }
+      await stops(at)
+    }
+    // Every place a window of cards may end at, both ways.
+    await walk(last, true)
+    await walk(0, true)
+    // Turning around on the way, and a run that ends on a stop.
+    for (const to of [9, 6, 14, 11, last, last - 6, last]) await walk(to, false)
+    await walk(12, false)
+    const guide = cardAt(canvasElement, 0, at)!.closest<HTMLElement>(
+      '[data-goes-to]',
+    )
+    canvasElement
+      .querySelector<HTMLElement>('[data-testid="menu/you"]')!
+      .focus()
+    if (guide?.dataset.goesTo !== `poster/0/tt0-${at}`)
+      throw new Error('The menu goes back to ' + guide?.dataset.goesTo)
+    step(at)
+    await stops(at)
+    cardAt(canvasElement, 0, at)!.click()
+    await comes(
+      'OK did not open the title',
+      () =>
+        canvasElement.querySelector('[data-testid="did"]')?.textContent ===
+        `Abre Filme ${at + 1}`,
+    )
+    await walk(0, false)
+  },
+}
+
 const pictureAt = (index: number) => `${white}#${index}`
 
 /** The pictures of the titles beside the open card are on their way before she

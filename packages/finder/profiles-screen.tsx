@@ -52,6 +52,13 @@ export const ProfilesPage = memo(function ProfilesPage({
       editing={device.editingForm}
       cancelTarget={target ? forgetTarget : undefined}
       titleBehind={device.television ? client.titleBehind : undefined}
+      prepare={(viewers) => {
+        // What she came to play opens no Início.
+        if (target) return
+        // Nobody waits for it: when it fails, Início asks for its own list and
+        // says why, and the server's log has this one's reason.
+        void client.prepareGroup(viewers).catch(() => undefined)
+      }}
       choose={(viewers, chooser) => {
         const people = viewers.map((v) => v.person)
         const saved =

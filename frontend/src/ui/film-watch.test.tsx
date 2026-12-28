@@ -157,6 +157,7 @@ it('counts to a withheld episode once the site says that it airs today', async (
         }}
       />,
     )
+    await act(() => vi.dynamicImportSettled())
     const video = await screen.findByLabelText<HTMLVideoElement>(/^Reprodução/)
     Object.defineProperty(video, 'readyState', { value: 4 })
     await act(async () => fireEvent.loadedMetadata(video))
@@ -1933,4 +1934,24 @@ it('a revision refusal ends progress ownership even when the browser reconnects'
   expect(result.current.toTv.ready()).toBe(false)
   await act(async () => detach?.())
   expect(refuse).toHaveBeenCalledOnce()
+})
+
+it('never prepares a known dead end beside the next file after a player failure', async () => {
+  const asked = germanFiles((from) => ({
+    ...opened(from + 1, 'de'),
+    sourceDetails: [1, 2, 3].map((next) => ({
+      next,
+      fileId: String(next),
+      audio: ['de'],
+      unplayable: next === 2,
+    })),
+  }))
+  const { result } = renderHook(() =>
+    usePlayer({ ...film, profile: originalProfile }, () => {}),
+  )
+  await act(() => result.current.play(0))
+  await act(() => result.current.play(1, true))
+  expect(asked[0]).toMatchObject({ capabilities: { skipUnplayable: true } })
+  expect(asked.map((body) => body.expectedFile)).not.toContain('2')
+  expect(result.current.source?.fileId).toBe('3')
 })

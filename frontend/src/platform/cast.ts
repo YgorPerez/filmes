@@ -72,7 +72,17 @@ const secret = () => randomBytes(32).toString('base64url')
 export type CastCasas = (
   household: string,
   person: string,
-) => Promise<{ membership: string; casa: unknown } | 'out' | 'unavailable'>
+) => Promise<
+  | {
+      membership: string
+      casa: {
+        playback: boolean
+        playbackTerms?: { pending: readonly string[] }
+      }
+    }
+  | 'out'
+  | 'unavailable'
+>
 
 type Grant = HandedProfile & {
   household: string
@@ -205,7 +215,11 @@ async function standing(grant: Grant | null, casas: CastCasas) {
     : { owner, casa: plays.casa }
 }
 
-async function trade(code: unknown, origin: string, casas: CastCasas) {
+async function trade(
+  { code, film }: Body,
+  origin: string,
+  { casas, play }: Site,
+) {
   if (typeof code !== 'string') return refused('invalid_request')
   const token = secret()
   const now = Date.now()
@@ -224,9 +238,29 @@ async function trade(code: unknown, origin: string, casas: CastCasas) {
       ),
   )
   const known = await standing(grant, casas)
-  return known instanceof Response
-    ? known
-    : pageAnswer(known.casa, COOKIE.set(origin, token))
+  if (known instanceof Response) return known
+  const cookie = COOKIE.set(origin, token)
+  const { casa, owner } = known
+  if (
+    !grant ||
+    film !== grant.film ||
+    !casa.playback ||
+    casa.playbackTerms?.pending.includes(owner.person)
+  )
+    return pageAnswer(casa, cookie)
+  // Only a read, built from the grant. Never forward a position or revisions
+  // supplied with a code. Keep refusals for the receiver's normal retry path.
+  const answer = await play(
+    {
+      household: grant.household,
+      film,
+      person: owner.person,
+      chooser: owner.person,
+    },
+    owner,
+  )
+  const place = { status: answer.status, body: await answer.json() }
+  return pageAnswer({ ...casa, place }, cookie)
 }
 
 const only = (value: unknown, person: string) =>
@@ -298,14 +332,15 @@ async function played(
 export async function serveCastReceiver(
   request: Request,
   action: string,
-  { casas, play }: Site,
+  site: Site,
 ): Promise<Response> {
+  const { casas, play } = site
   const { APP_ORIGIN: origin } = serverEnv()
   const known = WITH_GRANT.has(action) || action === TRADE || action === LEAVE
   if (!known || !isFromPage(request, origin)) return refused('forbidden')
   const asked = await bodyOf(request)
   if (!asked) return refused('invalid_request')
-  if (action === TRADE) return trade(asked.code, origin, casas)
+  if (action === TRADE) return trade(asked, origin, site)
   const token = COOKIE.read(request, origin)
   if (!token) return refused('unauthorized')
   if (action === LEAVE) return leave(token, origin)

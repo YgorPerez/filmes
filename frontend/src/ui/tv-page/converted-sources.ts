@@ -5,9 +5,13 @@ import {
   speaks,
 } from '@filmes/finder/playback-lifecycle'
 import type { SourceDetail } from '@filmes/finder/source-details'
-import type { ConvertedFile } from '@filmes/finder/converted-file'
+import {
+  conversionAttempt,
+  type ConversionFailures,
+  type ConvertedFile,
+} from '@filmes/finder/converted-file'
 import { errorCode } from '@filmes/finder/failure-report'
-import type { Asking } from './site'
+import type { Answer, Asking } from './site'
 import { fileSources, type Found, type NoSource, type Sources } from './sources'
 import { requestFailure, type Troubles } from './trouble'
 
@@ -23,7 +27,11 @@ type Body = {
   acceptedAudio?: readonly string[]
   maxResolution?: number
   restricted?: ReadonlySet<string>
-  capabilities: { nativeContainers?: string[] }
+  capabilities: {
+    nativeContainers?: string[]
+    skipUnplayable?: boolean
+    convertLinks?: boolean
+  }
 } & Record<string, unknown>
 export type Listing = (ask: Asking, body: Body) => Sources
 
@@ -43,6 +51,49 @@ export type Judge = (
   detail: Found['detail'],
 ) => 'plays' | 'ask' | 'convert'
 
+function languages(
+  wanted: readonly string[],
+  original: string[],
+  language?: string,
+) {
+  return (language ? [language] : []).concat(
+    ...wanted.map((code) => (code === 'original' ? original : code)),
+  )
+}
+
+function available(
+  answer: Answer,
+  failures: ConversionFailures,
+  download: string,
+  trouble: Troubles,
+): answer is NonNullable<Answer> {
+  if (answer?.status === 200) return true
+  failures.missing(download, answer?.status)
+  trouble('metadata', requestFailure(answer))
+  return false
+}
+
+// A piece can be refused after metadata succeeds. Consult the original
+// reader even if another link for this file has no download of its own.
+function fileRestrictions(attempt: ReturnType<typeof conversionAttempt>) {
+  const readers = new Map<string, () => boolean>()
+  const denied = (fileId?: string) => !!fileId && !!readers.get(fileId)?.()
+  return {
+    remember: (
+      fileId: string | undefined,
+      failures: ConversionFailures,
+      download: string,
+    ) => {
+      if (fileId)
+        readers.set(fileId, () => Boolean(failures.restricted(download)))
+    },
+    denied,
+    restricted: ({ detail, converts: { download, debridRef } }: Found) =>
+      denied(detail.fileId) ||
+      Boolean(download && attempt(debridRef).restricted(download)),
+  }
+}
+
 /** Asks for the converted version of a file, `MOST` times at most. */
 function converter(
   ask: Asking,
@@ -50,10 +101,15 @@ function converter(
   film: () => Promise<ToFilm>,
   trouble: Troubles,
 ) {
+  const attempt = conversionAttempt()
+  const { remember, denied, restricted } = fileRestrictions(attempt)
   let asked = 0
   /** Whether it was given a file and brought no film of it. */
   let doubted = false
+  const wanted = acceptedAudio ?? [body.audio, fallback]
   return {
+    denied,
+    restricted,
     asked: () => asked,
     isOut: () => asked >= MOST,
     async of(
@@ -61,33 +117,34 @@ function converter(
       language?: string,
       cancel?: AbortController,
     ): Promise<Found | undefined> {
-      asked += 1
       const { download, debridRef, resolution, original } = file.converts
+      const failures = attempt(debridRef)
+      if (!download || !failures.mayAsk(download)) return
+      remember(file.detail.fileId, failures, download)
+      asked += 1
       const answer = await ask(
         'conversao',
         { ...body, download, debridRef },
         cancel,
       )
       if (cancel?.signal.aborted) return
-      if (answer?.status !== 200) {
-        trouble('conversion', requestFailure(answer))
-        return undefined
-      }
-      const wanted = acceptedAudio ?? [body.audio, fallback]
+      if (!available(answer, failures, download, trouble)) return
       const patience = doubted ? DOUBTED_MS : undefined
       doubted = true
       try {
-        const play = (await film())(answer.body as ConvertedFile, {
-          languages: (language ? [language] : []).concat(
-            ...wanted.map((code) => (code === 'original' ? original : code)),
-          ),
-          resolution,
-          trouble,
-          patience: () => (doubted ? patience : undefined),
-          works: () => {
-            doubted = false
+        const play = (await film())(
+          { ...(answer.body as ConvertedFile), download },
+          {
+            failures,
+            languages: languages(wanted, original, language),
+            resolution,
+            trouble,
+            patience: () => (doubted ? patience : undefined),
+            works: () => {
+              doubted = false
+            },
           },
-        })
+        )
         return play && { ...file, film: play }
       } catch (error) {
         // The part did not load: the file does not open, as any other.
@@ -118,7 +175,8 @@ export function titleSources(
   const { fallback: _, ...body } = request
   const files = fileSources(ask, body, restricted)
   const refused = (file: Found) =>
-    file.detail.fileId && restricted?.has(file.detail.fileId)
+    conversions.restricted(file) ||
+    (file.detail.fileId && restricted?.has(file.detail.fileId))
   const { trouble } = files
   const opensMkv = body.capabilities.nativeContainers?.includes('mkv')
   const conversions = converter(ask, request, film, trouble)
@@ -148,18 +206,32 @@ export function titleSources(
     language: string | undefined,
     cancel: AbortController,
   ) {
+    if (conversions.denied(detail.fileId)) return 'file_restricted'
     const file = await files.pick(detail, language, cancel)
     if (typeof file !== 'object') return file
-    if (!file.detail.unplayable) {
-      const said = verdict(file, language)
-      if (said === 'plays') return file
-      if (file.converts.download && !file.converts.never) {
-        const converted = await conversions.of(file, language, cancel)
-        if (cancel.signal.aborted) return
-        if (converted) return converted
-      }
-      if (said !== 'convert') return file
+    if (refused(file)) return 'file_restricted'
+    if (file.detail.unplayable) return unsupported()
+    return openPicked(file, language, cancel)
+  }
+
+  async function openPicked(
+    file: Found,
+    language: string | undefined,
+    cancel: AbortController,
+  ) {
+    const said = verdict(file, language)
+    if (said === 'plays') return file
+    if (file.converts.download && !file.converts.never) {
+      const converted = await conversions.of(file, language, cancel)
+      if (cancel.signal.aborted) return
+      if (converted) return converted
     }
+    if (refused(file)) return 'file_restricted'
+    if (said === 'ask') return file
+    return unsupported()
+  }
+
+  function unsupported() {
     trouble('source', { reason: 'source_unsupported' })
     return undefined
   }
@@ -183,6 +255,7 @@ export function titleSources(
   function direct(file: Found, first: Found) {
     const detail = file.detail
     if (
+      refused(file) ||
       sameFile(first, detail) ||
       !eligibleChallenger(detail, body.maxResolution) ||
       detail.assumedAudio ||
@@ -247,7 +320,8 @@ export function titleSources(
       converting = true
       return undefined
     }
-    if (file.detail.camera || refused(file)) return
+    if (!eligibleChallenger(file.detail, body.maxResolution) || refused(file))
+      return
     never ||= file.converts.never
     const said = verdict(file)
     if (said === 'plays') return asItIs(file)
