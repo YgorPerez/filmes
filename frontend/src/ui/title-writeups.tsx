@@ -215,6 +215,35 @@ const Author = ({
   </div>
 )
 
+/** What she wrote, or the button that opens it when it is a covered
+ * Spoiler. */
+function Words({ text, covered }: { text: string; covered: boolean }) {
+  const [uncovered, uncover] = useState(false)
+  // The button goes with its press: the focus goes on to what it opened.
+  const place = useRef<HTMLParagraphElement>(null)
+  useEffect(() => {
+    if (uncovered) place.current?.focus()
+  }, [uncovered])
+  return covered && !uncovered ? (
+    <button
+      type="button"
+      className={`${LINK} cursor-pointer self-start text-body-m underline`}
+      onClick={() => uncover(true)}
+    >
+      {TITLE_PAGE.showSpoiler}
+    </button>
+  ) : (
+    <p
+      ref={place}
+      tabIndex={-1}
+      dir={directionOf(text)}
+      className="max-w-[65ch] text-body-m text-pretty break-words whitespace-pre-line outline-none"
+    >
+      {text}
+    </p>
+  )
+}
+
 /** A whole one, in a sheet. */
 function Writeup({
   item,
@@ -230,36 +259,13 @@ function Writeup({
 }) {
   const { person, rating, target } = item
   const { day, notice } = writeupCard(item)
-  const [uncovered, uncover] = useState(false)
-  // The button goes with its press: the focus goes on to what it opened.
-  const text = useRef<HTMLParagraphElement>(null)
-  useEffect(() => {
-    if (uncovered) text.current?.focus()
-  }, [uncovered])
   const href = watchPagePath(person.handle, item)
   return (
     <article className="flex flex-col gap-2">
       {notice && <p className="text-caption text-fg-2">{notice}</p>}
       <Author person={person} day={day} />
       {rating !== null && <StarRow rating={rating} />}
-      {covered && !uncovered ? (
-        <button
-          type="button"
-          className={`${LINK} cursor-pointer self-start text-body-m underline`}
-          onClick={() => uncover(true)}
-        >
-          {TITLE_PAGE.showSpoiler}
-        </button>
-      ) : (
-        <p
-          ref={text}
-          tabIndex={-1}
-          dir={directionOf(item.text)}
-          className="max-w-[65ch] text-body-m text-pretty break-words whitespace-pre-line outline-none"
-        >
-          {item.text}
-        </p>
-      )}
+      <Words text={item.text} covered={covered} />
       <div className="flex flex-wrap items-center gap-x-4">
         <Answers
           item={{ counts: withHeart(item.counts, hearts[target]), target }}
