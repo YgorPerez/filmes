@@ -1,0 +1,149 @@
+package cloud.temestudo.finder
+
+import android.os.SystemClock
+import androidx.media3.common.Player
+
+// A file that arrives slower than it plays gives way to another before the film stops (#4999, spec #4998). The numbers
+// and the cases are the site's too: packages/finder/slow-file-golden.json, read by SlowFileTest.
+
+/** How long the film is looked at before its file is called slow. */
+internal const val SLOW_WINDOW_MS = 8_000L
+/** What another file usually takes to be ready beside the film. */
+internal const val OTHER_READY_MS = 20_000L
+/** What the other file holds before it takes over. */
+internal const val CANDIDATE_HELD_MS = 4_000L
+/** How many files are tried in the place of one: after them the network is slow, not the file. */
+internal const val SLOW_FILES_TRIED = 3
+/** With less than this held, the film's own reading comes before the other file's: another is looked for in time to
+ * leave it this much. */
+internal const val FILM_LITTLE_MS = 5_000L
+internal const val FILM_FIRST_WINDOW_MS = 3_000L
+/** Of the pace it had alone: with less, the other file takes the network from it. */
+internal const val FILM_FIRST_SHARE = .75
+
+/** How fast a film arrives, by where what is held of it ends: seconds of film a second. */
+private class FilmPace(private val windowMs: Long) {
+    private val looks = ArrayDeque<Pair<Long, Long>>()
+
+    fun clear() = looks.clear()
+
+    fun look(now: Long, end: Long) {
+        // What it held is gone, as when the same file is opened again.
+        if (looks.isNotEmpty() && end < looks.last().second) clear()
+        looks += now to end
+        while (looks.size > 1 && looks[1].first <= now - windowMs) looks.removeFirst()
+    }
+
+    /** Since [ago], or none before the whole window was seen. */
+    fun rate(now: Long, ago: Long = windowMs): Double? {
+        if (looks.isEmpty() || now - looks.first().first < windowMs) return null
+        val from = looks.last { it.first <= now - ago }
+        return (looks.last().second - from.second).toDouble() / (now - from.first)
+    }
+}
+
+/** Looked at twice a second while a film plays. */
+internal class SlowFileWatch {
+    private val pace = FilmPace(SLOW_WINDOW_MS)
+    /** The pace the file had when it was last found slow. */
+    var rate = 0.0
+        private set
+
+    fun again() = pace.clear()
+
+    /**
+     * Whether little of what is [held] ahead of [at] would be left as another file gets ready. [left] is the film left from [at], or
+     * null when nobody knows. A look that does not count, as when she paused or the player rests, starts the window again.
+     */
+    fun slow(now: Long, at: Long, held: Long, left: Long?, speed: Float, counts: Boolean): Boolean {
+        if (!counts) {
+            again()
+            return false
+        }
+        pace.look(now, at + held)
+        // The end of the window alone tells one that recovered.
+        val whole = pace.rate(now) ?: return false
+        rate = maxOf(whole, checkNotNull(pace.rate(now, SLOW_WINDOW_MS / 2)))
+        val loses = speed - rate
+        if (loses <= 0) return false
+        return (held - FILM_LITTLE_MS) / loses < OTHER_READY_MS && (left == null || left / speed > held / loses)
+    }
+}
+
+/** Whether the file got ready beside the film would keep up in its place. */
+internal class CandidatePace {
+    private var last: Pair<Long, Long>? = null
+    private var sent = false
+    private var arrived = 0L
+    private var took = 0L
+    /** None while nobody knows. */
+    @Volatile var keeps: Boolean? = null
+        private set
+
+    /** It reads from another place now. */
+    fun sent() { sent = true }
+
+    /** It holds [held], and waits where it is: its place is only known once it opened. The time it [waits] for the film's own reading is not its own. */
+    fun look(now: Long, held: Long, speed: Float, waits: Boolean, full: Boolean) {
+        val before = last
+        last = now to held
+        if (keeps == true) return
+        // What it holds at another place may have come before.
+        if (sent) return Unit.also { sent = false }
+        val came = (held - (before?.second ?: 0)).coerceAtLeast(0)
+        // The time until its first bytes is the opening's, which has a limit of its own.
+        if (before != null && arrived > 0 && !waits && !full) took += now - before.first
+        arrived += came
+        val fast = arrived >= took * speed
+        if (arrived > 0 && fast && (held >= CANDIDATE_HELD_MS || full)) keeps = true
+        else if (!fast && took >= SLOW_WINDOW_MS) keeps = false
+    }
+}
+
+/** The film reads before the file that gets ready beside it, which must not be what stops it. [before] is the film's pace alone. */
+internal class FilmFirst(private val before: Double) {
+    private val pace = FilmPace(FILM_FIRST_WINDOW_MS)
+    private var since = 0L
+    private var over = false
+    /** The other file reads no more for now. */
+    @Volatile var waits = false
+        private set
+
+    fun look(now: Long, at: Long, held: Long, stands: Boolean) {
+        pace.look(now, at + held)
+        val lost = pace.rate(now)?.let { it < before * FILM_FIRST_SHARE } == true
+        when {
+            stands || held >= FILM_LITTLE_MS -> waits = false
+            // Its own source got slower: the wait would only take the other file from her.
+            waits && lost && now - since >= FILM_FIRST_WINDOW_MS -> {
+                waits = false
+                over = true
+            }
+            lost && !waits && !over -> {
+                waits = true
+                since = now
+            }
+        }
+    }
+}
+
+/** A file that gets ready in the place of a slow one: it lets the film read [first], and is timed on its own reading. */
+internal class SlowTrial(private val first: FilmFirst, private val speed: () -> Float) {
+    /** It would not keep up either. */
+    class TooSlow : FileTrial.Stuck()
+
+    private val pace = CandidatePace()
+    val waits get() = first.waits
+    val keeps get() = pace.keeps
+
+    fun sent() = pace.sent()
+
+    fun look(player: Player) = pace.look(SystemClock.elapsedRealtime(), player.totalBufferedDuration, speed(),
+        waits, full = !player.isLoading && !waits && player.playbackState == Player.STATE_READY)
+
+    companion object {
+        const val LOOK_MS = 250L
+        /** Held whatever the film needs: with nothing held and nothing read, Media3 takes the player for broken. */
+        const val LEAST_US = 1_000_000L
+    }
+}

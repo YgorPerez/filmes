@@ -90,6 +90,7 @@ export type Switch =
 const PREVIOUS_SOURCE: Record<LeftSource, string> = {
   unopened: 'A fonte anterior não abriu. ',
   stopped: 'A fonte anterior parou de carregar. ',
+  slow: 'A fonte anterior estava lenta. ',
 }
 
 /** The notice after a switch, made by her or by the player (a source that

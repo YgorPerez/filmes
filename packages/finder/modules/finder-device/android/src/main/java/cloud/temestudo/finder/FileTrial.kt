@@ -15,11 +15,13 @@ import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.BaseRenderer
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.LoadControl
 import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.RendererCapabilities
 import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.audio.AudioRendererEventListener
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.upstream.DefaultAllocator
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.exoplayer.video.VideoRendererEventListener
@@ -50,16 +52,15 @@ internal class FileTrial(
     uncached: (Throwable) -> Unit,
     /** How long it has to open. */
     limitMs: Long = PICK_FILE_LIMIT_MS,
+    /** The film's file is slow: this one takes over only if it keeps up (#4999). */
+    private val slow: SlowTrial? = null,
     private val done: (Result<Ready>) -> Unit
 ) : Trial {
     private val main = Handler(Looper.getMainLooper())
     private val file = video ?: runCatching { VideoCache.factory(context, url) }.onFailure(uncached).getOrNull()
     private val player: ExoPlayer = ExoPlayer.Builder(context) { _, _, _, _, _ ->
         arrayOf<Renderer>(Waiting(C.TRACK_TYPE_VIDEO, pictures(context)), Waiting(C.TRACK_TYPE_AUDIO))
-    }.setLoadControl(DefaultLoadControl.Builder()
-        .setBufferDurationsMs(HELD_MS, HELD_MS, SWITCH_BUFFER_MS, SWITCH_BUFFER_MS)
-        // The film in play holds most of the memory.
-        .setTargetBufferBytes(HELD_BYTES).setPrioritizeTimeOverSizeThresholds(false).build())
+    }.setLoadControl(Held(slow))
         .setMediaSourceFactory((if (file != null) DefaultMediaSourceFactory(file) else DefaultMediaSourceFactory(context))
             .setLoadErrorHandlingPolicy(OnceIfRefused()))
         .build()
@@ -85,6 +86,13 @@ internal class FileTrial(
     /** It got ready at least once: the file opens, wherever the film is. */
     private var opened = false
     private val follow = Runnable { join() }
+    private val timed = object : Runnable {
+        override fun run() {
+            slow?.look(player)
+            if (slow?.keeps == false && film() != null) end(Result.failure(SlowTrial.TooSlow()))
+            else main.postDelayed(this, SlowTrial.LOOK_MS)
+        }
+    }
 
     init {
         player.addListener(object : Player.Listener {
@@ -112,6 +120,7 @@ internal class FileTrial(
         TitlePlayback(null).apply { restore(aim.toInt(), false) }.open(player, url)
         player.prepare()
         main.postDelayed(late, limitMs)
+        if (slow != null) main.postDelayed(timed, SlowTrial.LOOK_MS)
     }
 
     override fun hurry(): Boolean {
@@ -136,6 +145,7 @@ internal class FileTrial(
         sentAt = SystemClock.elapsedRealtime()
         aim = place
         toWhole = whole
+        slow?.sent()
         player.setSeekParameters(if (whole) SeekParameters.NEXT_SYNC else SeekParameters.EXACT)
         player.seekTo(place)
     }
@@ -144,6 +154,10 @@ internal class FileTrial(
     private fun join(first: Boolean = false) {
         if (over || !waiting) return
         val place = film() ?: return finish(null)
+        if (slow != null && slow.keeps != true) {
+            main.postDelayed(follow, LOOK_MS)
+            return
+        }
         if (!place.moving) return if (!toWhole && aim == place.at) finish(aim) else send(place.at, whole = false)
         // No whole picture is near: it was sent to where the film is, and goes from there.
         if (!toWhole) return finish(null)
@@ -159,13 +173,15 @@ internal class FileTrial(
         }
     }
 
-    private fun finish(at: Long?) = end(Result.success(Ready(player.currentTracks, at)))
+    private fun finish(at: Long?) = end(if (slow != null && slow.keeps != true && film() != null) Result.failure(SlowTrial.TooSlow())
+        else Result.success(Ready(player.currentTracks, at)))
 
     private fun end(result: Result<Ready>) {
         if (over) return
         over = true
         main.removeCallbacks(late)
         main.removeCallbacks(follow)
+        main.removeCallbacks(timed)
         // Not from inside its own callback. Released first: what it was writing is kept for the next player.
         main.post {
             player.release()
@@ -180,6 +196,7 @@ internal class FileTrial(
         cancelled = true
         main.removeCallbacks(late)
         main.removeCallbacks(follow)
+        main.removeCallbacks(timed)
         if (!over) player.release()
         over = true
     }
@@ -199,6 +216,14 @@ internal class FileTrial(
         override fun render(positionUs: Long, elapsedRealtimeUs: Long) = Unit
         override fun isReady() = isSourceReady
         override fun isEnded() = false
+    }
+
+    /** The next seconds alone: the film in play holds most of the memory. */
+    private class Held(private val slow: SlowTrial?) : DefaultLoadControl(
+        DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE), HELD_MS, HELD_MS, SWITCH_BUFFER_MS, SWITCH_BUFFER_MS, HELD_BYTES,
+        false, DEFAULT_BACK_BUFFER_DURATION_MS, DEFAULT_RETAIN_BACK_BUFFER_FROM_KEYFRAME) {
+        override fun shouldContinueLoading(parameters: LoadControl.Parameters) =
+            (slow?.waits != true || parameters.bufferedDurationUs < SlowTrial.LEAST_US) && super.shouldContinueLoading(parameters)
     }
 
     private companion object {

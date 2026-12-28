@@ -383,6 +383,9 @@ Uma cópia local de um título para uma Pessoa assistir sem internet em um apare
 **Fonte de reprodução** [playback source, `PlaybackSource`]:
 Uma opção de mídia autorizada para um filme ou episódio de uma Casa. O Finder resolve uma opção por vez e entrega ao aparelho o link direto para reproduzir.
 
+**Fonte lenta** [slow file, `SlowFileWatch`]:
+A Fonte de reprodução cujo vídeo chega mais devagar do que toca, e que por isso pararia o filme. Dá lugar a outra da mesma qualidade antes de parar (#4998).
+
 **Cartão da Fonte** [source card, `SourceCard`]:
 O que se diz de uma Fonte de reprodução em duas linhas: qualidade, HDR e tamanho; depois idiomas, "Dublado" e canais. É cada linha da lista de Fontes (#3645) e o "Em reprodução" de Detalhes, onde um Download também tem o seu (#3760, #3761). O número, o codec, os add-ons e o nome do arquivo ficam em "Dados técnicos", em Detalhes.
 

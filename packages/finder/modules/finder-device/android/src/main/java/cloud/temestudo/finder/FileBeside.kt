@@ -24,7 +24,7 @@ import java.nio.ByteBuffer
 import kotlin.math.abs
 
 /** What a player that gets ready beside the film would tell the title's [TitlePlayback], which is the film's until this is [live]. */
-internal class Backstage(context: Context) {
+internal class Backstage(context: Context, private val slow: SlowTrial? = null) {
     /** Until its picture: half of what the film may hold, so the two stay within half of the app's memory. */
     private val most = maxOf(HELD_BYTES, memoryAhead(context) / 2)
     /**
@@ -41,6 +41,7 @@ internal class Backstage(context: Context) {
     fun reads(heldUs: Long, bytes: Int): Boolean {
         val fits = bytes < room
         stopped = !fits && heldUs < HELD_US
+        if (slow?.waits == true && heldUs >= SlowTrial.LEAST_US) return false
         return fits && heldUs < HELD_US
     }
 
@@ -122,6 +123,8 @@ internal class FileBeside(
     limitMs: Long,
     /** How long until its first picture, when that is less: then it is [Silent]. */
     silentMs: Long = limitMs,
+    /** The film's file is slow: this one takes over only if it keeps up (#4999). */
+    private val slow: SlowTrial? = null,
     private val done: (Result<FileTrial.Ready>) -> Unit,
 ) : Trial {
     /** The device has no room for a second picture, or not for this one. */
@@ -137,7 +140,7 @@ internal class FileBeside(
     class Shown(val view: PlayerView, val player: ExoPlayer, val backstage: Backstage)
 
     private val main = Handler(Looper.getMainLooper())
-    private val backstage = Backstage(view.context)
+    private val backstage = Backstage(view.context, slow)
     private val player = view.createTitlePlayer(playback, url, video, switching = false, backstage = backstage)
     private var over = false
     private var cancelled = false
@@ -168,6 +171,15 @@ internal class FileBeside(
         }
     }
     private val late = Runnable { if (opened) finish() else end(Result.failure(FileTrial.Stuck())) }
+    private val timed = object : Runnable {
+        override fun run() {
+            slow?.look(player)
+            if (tooSlow()) end(Result.failure(SlowTrial.TooSlow())) else main.postDelayed(this, SlowTrial.LOOK_MS)
+        }
+    }
+
+    /** With no film left, any that opens will do. */
+    private fun tooSlow() = slow?.keeps == false && film() != null
 
     init {
         // A picture too large is not even begun: its decoder could take the film's.
@@ -204,6 +216,7 @@ internal class FileBeside(
         if (silentMs < limitMs) main.postDelayed(silent, silentMs)
         main.postDelayed(late, limitMs)
         main.postDelayed(room, FULL_MS)
+        if (slow != null) main.postDelayed(timed, SlowTrial.LOOK_MS)
     }
 
     /** The time a picture is given to come, by what the last one took. */
@@ -235,6 +248,7 @@ internal class FileBeside(
         aims++
         sentAt = SystemClock.elapsedRealtime()
         aim = place
+        slow?.sent()
         player.seekTo(place)
     }
 
@@ -242,6 +256,10 @@ internal class FileBeside(
     private fun join() {
         if (over || !waiting) return
         val place = film() ?: return finish()
+        if (slow != null && slow.keeps != true) {
+            main.postDelayed(follow, LOOK_MS)
+            return
+        }
         if (!place.moving) return if (abs(aim - place.at) <= STILL_MS) finish() else send(place.at)
         val left = ((aim - place.at) / place.speed).toLong()
         when {
@@ -265,6 +283,7 @@ internal class FileBeside(
 
     private fun finish() {
         if (over) return
+        if (slow != null && slow.keeps != true && film() != null) return end(Result.failure(SlowTrial.TooSlow()))
         // Sent to another place, it shows nothing yet: the player after it begins where the film is.
         val shown = if (waiting) Shown(view, player, backstage) else null
         end(Result.success(FileTrial.Ready(player.currentTracks, if (waiting) player.currentPosition else null, shown)))
@@ -277,6 +296,7 @@ internal class FileBeside(
         main.removeCallbacks(late)
         main.removeCallbacks(room)
         main.removeCallbacks(follow)
+        main.removeCallbacks(timed)
         // Not from inside its own callback.
         main.post {
             if (cancelled) return@post
@@ -300,6 +320,7 @@ internal class FileBeside(
         main.removeCallbacks(late)
         main.removeCallbacks(room)
         main.removeCallbacks(follow)
+        main.removeCallbacks(timed)
         release()
     }
 

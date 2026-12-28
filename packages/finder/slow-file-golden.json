@@ -1,0 +1,193 @@
+{
+  "about": "When a file is left for being slower than the film (#4999, spec #4998), looked at twice a second. A timeline starts with heldMs of film ahead, on the player and the disk together, and leftMs until its end; in each step of forMs, rate seconds of film arrive a second. The film plays what it has at speed (1), unless paused. A step is spared after a jump, and reads is false when the player reads no more on purpose. It is slow when, at the pace of the last windowMs, less than first.littleMs would be held readyMs from now. slowAtMs is the first look that finds it so, or null. The Android player reads this too (SlowFileTest.kt).",
+  "windowMs": 8000,
+  "readyMs": 20000,
+  "enoughMs": 4000,
+  "changes": 2,
+  "files": 3,
+  "first": { "littleMs": 5000, "windowMs": 3000, "share": 0.75 },
+  "slow": [
+    {
+      "name": "half of what plays arrives",
+      "heldMs": 10000,
+      "steps": [{ "forMs": 20000, "rate": 0.5 }],
+      "slowAtMs": 8000
+    },
+    {
+      "name": "a minute held gives it time until another file is needed",
+      "heldMs": 60000,
+      "steps": [{ "forMs": 120000, "rate": 0.5 }],
+      "slowAtMs": 90500
+    },
+    {
+      "name": "one a little slower is left with time for the other to get ready",
+      "heldMs": 8000,
+      "steps": [{ "forMs": 20000, "rate": 0.9 }],
+      "slowAtMs": 10500
+    },
+    {
+      "name": "the film stands and a little still arrives (#4968)",
+      "heldMs": 0,
+      "steps": [{ "forMs": 20000, "rate": 0.15 }],
+      "slowAtMs": 8000
+    },
+    {
+      "name": "as much arrives as plays",
+      "heldMs": 3000,
+      "steps": [{ "forMs": 60000, "rate": 1 }],
+      "slowAtMs": null
+    },
+    {
+      "name": "it slowed down for a moment",
+      "heldMs": 10000,
+      "steps": [
+        { "forMs": 4000, "rate": 0.25 },
+        { "forMs": 30000, "rate": 1.5 }
+      ],
+      "slowAtMs": null
+    },
+    {
+      "name": "paused",
+      "heldMs": 5000,
+      "steps": [{ "forMs": 60000, "rate": 0.1, "paused": true }],
+      "slowAtMs": null
+    },
+    {
+      "name": "a pause starts the count again",
+      "heldMs": 20000,
+      "steps": [
+        { "forMs": 7000, "rate": 0.25 },
+        { "forMs": 1000, "rate": 0.25, "paused": true },
+        { "forMs": 20000, "rate": 0.25 }
+      ],
+      "slowAtMs": 16500
+    },
+    {
+      "name": "a jump has its time to recover",
+      "heldMs": 30000,
+      "steps": [
+        { "forMs": 20000, "rate": 0.25, "spared": true },
+        { "forMs": 20000, "rate": 0.25 }
+      ],
+      "slowAtMs": 28500
+    },
+    {
+      "name": "the player reads no more on purpose",
+      "heldMs": 16000,
+      "steps": [{ "forMs": 14000, "rate": 0, "reads": false }],
+      "slowAtMs": null
+    },
+    {
+      "name": "all that is left already arrived",
+      "heldMs": 15000,
+      "leftMs": 15000,
+      "steps": [{ "forMs": 15000, "rate": 0 }],
+      "slowAtMs": null
+    },
+    {
+      "name": "the film ends before what is held does",
+      "heldMs": 10000,
+      "leftMs": 15000,
+      "steps": [{ "forMs": 15000, "rate": 0.5 }],
+      "slowAtMs": null
+    },
+    {
+      "name": "at twice the speed, more has to arrive",
+      "heldMs": 10000,
+      "speed": 2,
+      "steps": [{ "forMs": 20000, "rate": 1.5 }],
+      "slowAtMs": 8000
+    }
+  ],
+  "aboutCandidates": "Whether the file got ready beside the film may take its place: it keeps up, it is slow, or null while neither is known. In a step that waits, the film's own reading comes first; one that is full holds all it may.",
+  "candidates": [
+    {
+      "name": "it holds enough and arrives faster than it plays",
+      "steps": [{ "forMs": 10000, "rate": 4 }],
+      "verdict": "keeps",
+      "atMs": 1000
+    },
+    {
+      "name": "it arrives as fast as it plays",
+      "steps": [{ "forMs": 10000, "rate": 1 }],
+      "verdict": "keeps",
+      "atMs": 4000
+    },
+    {
+      "name": "it is slower than the film too",
+      "steps": [{ "forMs": 20000, "rate": 0.5 }],
+      "verdict": "slow",
+      "atMs": 8500
+    },
+    {
+      "name": "at twice the speed, more has to arrive",
+      "speed": 2,
+      "steps": [{ "forMs": 20000, "rate": 1.5 }],
+      "verdict": "slow",
+      "atMs": 8500
+    },
+    {
+      "name": "nothing arrived yet",
+      "steps": [{ "forMs": 15000, "rate": 0 }],
+      "verdict": null
+    },
+    {
+      "name": "the time the film reads first does not count",
+      "steps": [
+        { "forMs": 2000, "rate": 1.5 },
+        { "forMs": 8000, "rate": 0, "waits": true },
+        { "forMs": 2000, "rate": 1.5 }
+      ],
+      "verdict": "keeps",
+      "atMs": 11000
+    },
+    {
+      "name": "a heavy file holds all it may before it has enough",
+      "steps": [
+        { "forMs": 1000, "rate": 3 },
+        { "forMs": 1000, "rate": 0, "full": true }
+      ],
+      "verdict": "keeps",
+      "atMs": 1500
+    }
+  ],
+  "aboutFirst": "Whether the file that gets ready beside the film waits, looked at twice a second. The film arrived at before while it read alone.",
+  "filmFirst": [
+    {
+      "name": "with little held, the film lost its part of the network",
+      "before": 0.8,
+      "heldMs": 6000,
+      "steps": [{ "forMs": 4000, "rate": 0.4 }],
+      "waitsFromMs": 3000
+    },
+    {
+      "name": "its own source is slow, and the other file takes nothing from it",
+      "before": 0.4,
+      "heldMs": 6000,
+      "steps": [{ "forMs": 9000, "rate": 0.4 }],
+      "waitsFromMs": null
+    },
+    {
+      "name": "with more held there is time for both",
+      "before": 0.8,
+      "heldMs": 15000,
+      "steps": [{ "forMs": 9000, "rate": 0.4 }],
+      "waitsFromMs": null
+    },
+    {
+      "name": "the film stands already: only the other file helps it",
+      "before": 0.8,
+      "heldMs": 0,
+      "steps": [{ "forMs": 9000, "rate": 0.4 }],
+      "waitsFromMs": null
+    },
+    {
+      "name": "waiting brought nothing back, so its own source got slower",
+      "before": 0.8,
+      "heldMs": 7000,
+      "steps": [{ "forMs": 9000, "rate": 0.4 }],
+      "waitsFromMs": 3500,
+      "goesOnFromMs": 6500
+    }
+  ]
+}
