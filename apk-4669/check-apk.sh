@@ -19,6 +19,9 @@ field() { sed -nE "s/^package:.* $1='([^']*)'.*/\1/p" <<< "$badging"; }
 version() { node -p "require('$repo/packages/finder/app-version.json').$1"; }
 expect 'package' "$(field name)" "$package"
 expect 'versionCode' "$(field versionCode)" "$(version code)"
+# It is installed over the build of 2811faad1, and keeps what that one saved.
+[[ $(field versionCode) =~ ^[0-9]+$ ]] && (( $(field versionCode) >= 1145 )) && echo 'versionCode is 1145 or more' || wrong 'versionCode is below 1145: it would not install over the last one'
+case "$(field name)" in cloud.temestudo.finder.fixture | cloud.temestudo.finder.debug) ;; *) wrong 'the package is none of the two' ;; esac
 expect 'versionName' "$(field versionName)" "$(version name)"
 expect 'ABIs' "$(sed -nE 's/^native-code: //p' <<< "$badging")" "'arm64-v8a' 'armeabi-v7a'"
 grep -E '^(minSdkVersion|sdkVersion|targetSdkVersion|application-debuggable|leanback-launchable-activity)' <<< "$badging" || true
