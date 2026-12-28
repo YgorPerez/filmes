@@ -338,13 +338,14 @@ export const ROUTES: Record<string, Step[]> = {
       { kind: 'back', key: 'back', ...page },
     ]).flat(),
   ],
-  // Not rehearsed on the device yet. The controls hide by themselves after
+  // The controls hide by themselves after
   // 5 s, and Back on a paused film leaves the player: tv-routes.test.ts
   // walks both routes against those rules.
   'player-controls': Array.from({ length: 5 }, (): Step[] => [
     { kind: 'show', key: 'select', ...toggle },
-    { kind: 'pause', key: 'select', ...toggle },
-    { kind: 'resume', key: 'select', ...toggle },
+    // The button can change over a second after the key.
+    { kind: 'pause', key: 'select', ...toggle, window: 2500 },
+    { kind: 'resume', key: 'select', ...toggle, window: 2500 },
     { kind: 'hide', key: 'back', response: '!toggle', ready: 'toggle' },
   ]).flat(),
   'player-seek': [

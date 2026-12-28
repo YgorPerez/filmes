@@ -187,7 +187,7 @@ export const BOXES: Record<string, Box[]> = {
    * and the time played. From the sizes in PlayerControls.kt, not yet checked
    * on the device. */
   toggle: [{ x: 52, y: 236, w: 16, h: 16 }],
-  elapsed: [{ x: 24, y: 212, w: 32, h: 16 }],
+  elapsed: [{ x: 26, y: 217, w: 24, h: 8 }],
 }
 
 /** Squares small enough that one thin letter is not lost in them. */
@@ -195,12 +195,55 @@ const FINE_TILE = 8
 const TILE = 16
 const FINE = new Set(['query', 'tabs', 'toggle', 'elapsed'])
 
+/** Light text straight over a film, by region: the picture under it moves, so
+ * only its strokes are compared. The number brings the strokes' difference to
+ * the scale of SAME. Over three runs on the Fire Stick (#4444), the same time
+ * over another picture differed by up to 6.9, and another time by 10.8 or
+ * more. */
+const TEXT_OVER_FILM: Record<string, number> = { elapsed: 2.9 }
+/** Wider than a stroke, in pixels of FRAME. */
+const STROKE = 4
+
+/** A frame with only the light strokes of a box: how opaque each pixel is over
+ * the picture beside it, 0 to 255. Beside it: the brightest run of STROKE
+ * pixels it is part of, as bright as its darkest pixel. */
+function strokes(frame: Uint8Array, box: Box) {
+  const out = new Uint8Array(frame.length)
+  for (let y = box.y; y < box.y + box.h; y++) {
+    const pixel = (x: number) =>
+      frame[
+        y * FRAME.width + Math.min(box.x + box.w - 1, Math.max(box.x, x))
+      ] ?? 0
+    for (let x = box.x; x < box.x + box.w; x++) {
+      let beside = 0
+      for (let from = x - STROKE + 1; from <= x; from++) {
+        let darkest = 255
+        for (let at = from; at < from + STROKE; at++)
+          darkest = Math.min(darkest, pixel(at))
+        beside = Math.max(beside, darkest)
+      }
+      out[y * FRAME.width + x] =
+        ((pixel(x) - beside) / Math.max(1, 255 - beside)) * 255
+    }
+  }
+  return out
+}
+
 /** How far apart two frames are over a named region: its tiles' largest
  * mean difference. */
 export function regionDistance(a: Uint8Array, b: Uint8Array, region: string) {
   const boxes = BOXES[region]
   if (!boxes) throw new Error(`no region ${region}`)
   const tile = FINE.has(region) ? FINE_TILE : TILE
+  const scale = TEXT_OVER_FILM[region]
+  if (scale !== undefined)
+    return Math.max(
+      ...boxes.map(
+        (box) =>
+          tileDistance(strokes(a, box), strokes(b, box), FRAME, tile, box) /
+          scale,
+      ),
+    )
   return Math.max(...boxes.map((box) => tileDistance(a, b, FRAME, tile, box)))
 }
 

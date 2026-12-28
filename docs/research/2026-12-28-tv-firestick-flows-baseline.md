@@ -1,8 +1,8 @@
-# Finder na TV: oito fluxos no Fire Stick ([#4424](https://github.com/YgorPerez/filmes/issues/4424), [#4429](https://github.com/YgorPerez/filmes/issues/4429), [#4432](https://github.com/YgorPerez/filmes/issues/4432), [#4435](https://github.com/YgorPerez/filmes/issues/4435), [#4438](https://github.com/YgorPerez/filmes/issues/4438), [#4441](https://github.com/YgorPerez/filmes/issues/4441), [#4447](https://github.com/YgorPerez/filmes/issues/4447), [#4450](https://github.com/YgorPerez/filmes/issues/4450))
+# Finder na TV: nove fluxos no Fire Stick ([#4424](https://github.com/YgorPerez/filmes/issues/4424), [#4429](https://github.com/YgorPerez/filmes/issues/4429), [#4432](https://github.com/YgorPerez/filmes/issues/4432), [#4435](https://github.com/YgorPerez/filmes/issues/4435), [#4438](https://github.com/YgorPerez/filmes/issues/4438), [#4441](https://github.com/YgorPerez/filmes/issues/4441), [#4444](https://github.com/YgorPerez/filmes/issues/4444), [#4447](https://github.com/YgorPerez/filmes/issues/4447), [#4450](https://github.com/YgorPerez/filmes/issues/4450))
 
-Este documento só mede. Nada do Finder mudou. **Nenhum dos oito fluxos cumpre a meta inteira.** Mover o foco dentro de uma tela já pronta fica perto dos 100 ms ou dentro deles. Abrir uma tela, ou voltar dela, leva de 2 a 3 segundos em quase todo fluxo, com um trecho de 0,8 a 1,5 segundo sem nenhum quadro novo na mediana.
+Este documento só mede. Nada do Finder mudou. **Nenhum dos nove fluxos cumpre a meta inteira.** Mover o foco dentro de uma tela já pronta fica perto dos 100 ms ou dentro deles. Abrir uma tela, ou voltar dela, leva de 2 a 3 segundos em quase todo fluxo, com um trecho de 0,8 a 1,5 segundo sem nenhum quadro novo na mediana.
 
-O nono fluxo, o player ([#4444](https://github.com/YgorPerez/filmes/issues/4444)), ainda não foi medido.
+O player ([#4444](https://github.com/YgorPerez/filmes/issues/4444)) foi medido depois dos outros, com um APK diferente. A seção dele diz a diferença.
 
 ## O que foi medido
 
@@ -274,6 +274,38 @@ Custo de quadro (proxy): 539 quadros, média de 22,6 ms contra 6,06; os 6 mais l
 - **Votar, avançar e o voto repetido não foram medidos.** Falta uma Sessão de teste. A TV não apaga uma Sessão, só o site.
 - **Defeito visto:** ao voltar da lista, o foco cai em "+ O que assistir?", e não na linha de onde ela saiu.
 - **Os passos de 0,9 s** são os que fazem a página rolar.
+
+## Player ([#4444](https://github.com/YgorPerez/filmes/issues/4444))
+
+**Avançar e voltar respondem em 48 ms, mas o botão de pausar leva 0,9 s para mudar.** O que falta está em [#4907](https://github.com/YgorPerez/filmes/issues/4907).
+
+**Este APK é outro.** O app medido nos outros fluxos não tem o motor de torrents, e nenhum filme toca nele. O daqui é o mesmo APK com as duas bibliotecas do motor da versão de produção 1140 (`libengine-jni.so` e `librivulet-engine.so`), assinado com a mesma chave de teste. SHA-256: `87786a419e3d349d76eb9ebbf40610b55b35884e677458b78c9a19576b085930`. Nenhum outro arquivo mudou. Compare estes números só com os de outro app que tenha o motor.
+
+O filme de teste é um que ninguém da Casa tinha começado, em 1080p, por torrent, aberto à mão. Duas execuções de cada rota em 28/12/2026, das 05h45 às 05h51, sem espelho antes nem depois. Uma rota mostra os controles, pausa, continua e esconde, cinco vezes. A outra, com o filme pausado, anda 10 s para a direita e para a esquerda, em toques, em três setas seguidas e com a seta segurada.
+
+| Comando                                    | Amostras | Falhas | Até 100 ms | Ambíguas | Primeira mudança, p50 / p95 | Resposta, p50 / p95 / pior | Maior tempo sem quadro, p50 / pior | Meta     |
+| ------------------------------------------ | -------: | -----: | ---------- | -------: | --------------------------- | -------------------------- | ---------------------------------- | -------- |
+| mostrar os controles                       |       10 |      0 | 4 (40%)    |        0 | 37 / 68                     | 170 / 550 / 550            | 167 / 448                          | parcial  |
+| pausar, até o ícone de reproduzir          |       10 |      0 | 0 (0%)     |        0 | 104 / 1.322                 | 871 / 1.847 / 1.847        | 797 / 1.468                        | aberta   |
+| continuar, até o ícone de pausar           |       10 |      0 | 0 (0%)     |        0 | 55 / 880                    | 880 / 1.212 / 1.212        | 834 / 1.151                        | aberta   |
+| esconder os controles                      |       10 |      0 | 6 (60%)    |        0 | 75 / 152                    | 75 / 152 / 152             | 75 / 133                           | parcial  |
+| primeira seta, com os controles escondidos |        2 |      0 | 0 (0%)     |        0 | 252 / 304                   | 252 / 304 / 304            | 238 / 245                          | aberta   |
+| avançar ou voltar 10 s                     |       18 |      0 | 16 (89%)   |        1 | 48 / 135                    | 48 / 135 / 135             | 39 / 126                           | parcial  |
+| três setas seguidas (150 ms)               |        6 |      0 | 6 (100%)   |        0 | —                           | 41 / 49 / 49               | 150 / 167                          | cumprida |
+| seta segurada, da última repetição         |        4 |      0 | 4 (100%)   |        0 | —                           | 41 / 50 / 50               | 501 / 751                          | cumprida |
+
+Custo de quadro (proxy): 465 quadros, média de 9,4 ms contra 6,06; os 5 mais lentos, média de 67,3 ms contra 16,67.
+
+- **Resposta de um avanço** é o tempo escrito na barra. A imagem do lugar novo chega depois: 1,3 s na mediana e 2,0 s no pior toque. Isso é a busca do vídeo, e não conta contra a meta do comando.
+- **O lugar final está certo em todos os avanços:** 10 s por toque, 30 s em três setas, e a seta segurada voltou ao ponto de onde saiu.
+- **Três setas seguidas** pedem o segundo e o terceiro avanço enquanto o vídeo do primeiro ainda não chegou. A barra respondeu a tempo nas seis vezes.
+- **O tempo da barra fica sobre o filme.** O julgamento compara só os traços claros dos números, e não a imagem embaixo deles. A primeira versão comparava os dois e dava 1,2 s para um avanço que respondia em 40 ms.
+- **Pista para o botão:** o ícone só muda quando `refreshControls` roda, e um temporizador de 500 ms o chama. Isso não explica o atraso inteiro.
+- **Não foram medidos:** pausar ou mostrar os controles enquanto o vídeo carrega, e avançar com o filme tocando.
+
+As duas metas cumpridas têm só 6 e 4 amostras.
+
+Depois da medida, o filme saiu de Continuar assistindo, os outros cartões ficaram como estavam, o cache do app de teste foi apagado, e o APK sem motor voltou.
 
 ## O que os fluxos têm em comum
 
