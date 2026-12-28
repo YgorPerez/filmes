@@ -39,11 +39,15 @@ internal class Backstage(context: Context) {
     /** It holds all it may, and its picture did not come: it reads no more until the decoder takes some. */
     val full get() = stopped && !ready
     @Volatile private var stopped = false
+    /** DIAGNOSTIC (#4809): what the file holds in memory, and its first whole picture read since the last jump. */
+    @Volatile var allocated = 0
+    @Volatile var keyframeUs = C.TIME_UNSET
     val room get() = if (ready) HELD_BYTES else most
 
     /** Whether it reads on, with [heldUs] ahead of its place and [bytes] in memory. */
     fun reads(heldUs: Long, bytes: Int): Boolean {
         val fits = bytes < room
+        allocated = bytes
         stopped = !fits && heldUs < HELD_US
         return fits && heldUs < HELD_US
     }
@@ -174,9 +178,13 @@ internal class FileBeside(
         val video = player.videoDecoderCounters?.apply { ensureUpdated() }
         return "state=${state(player.playbackState)} loading=${player.isLoading} position-aim=${player.currentPosition - aim} " +
             "buffered-aim=${player.bufferedPosition - aim} bufferedFor=${player.totalBufferedDuration} " +
+            "allocated=${backstage.allocated} of ${backstage.room} full=${backstage.full} keyframe-to-aim=${toAim()} " +
             if (video == null) "decoder=none" else "decoders=${video.decoderInitCount} in=${video.queuedInputBufferCount} " +
                 "rendered=${video.renderedOutputBufferCount} dropped=${video.droppedBufferCount} skipped=${video.skippedOutputBufferCount}"
     }
+
+    /** Seconds from the first whole picture read to the aim: below zero when it comes after. */
+    private fun toAim() = backstage.keyframeUs.let { if (it == C.TIME_UNSET) "none" else "%.1fs".format(java.util.Locale.ROOT, aim / 1000.0 - it / 1e6) }
 
     /** DIAGNOSTIC (#4809), never to be merged. The bytes are known only as each load ends. */
     private val watch = object : AnalyticsListener {

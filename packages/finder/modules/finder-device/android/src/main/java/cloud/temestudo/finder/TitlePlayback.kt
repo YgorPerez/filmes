@@ -466,7 +466,8 @@ internal fun PlayerView.createTitlePlayer(playback: TitlePlayback?, url: String,
     val media = ExoPlayer.Builder(context, TitleRenderers(context, playback, backstage))
         .setLoadControl(VideoAhead(context, ahead, switching = switching, yields = { playback?.yields?.invoke() == true },
             backstage = backstage))
-        .apply { if (ahead != null) setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(ahead)) }
+        .apply { if (ahead != null) setMediaSourceFactory(if (backstage == null) androidx.media3.exoplayer.source.DefaultMediaSourceFactory(ahead)
+            else androidx.media3.exoplayer.source.DefaultMediaSourceFactory(ahead, KeyframeWatch(backstage))) }
         .apply { if (playback != null) setBandwidthMeter(playback.arrivals.over(DefaultBandwidthMeter.getSingletonInstance(context)) {
             backstage?.live != false
         }) }
