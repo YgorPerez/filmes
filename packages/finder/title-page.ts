@@ -337,6 +337,12 @@ export type TitleAbout = {
   /** "81 mil votos" on the IMDb. */
   readonly votes?: string
   readonly imdbUrl: string
+  /** Its page on each connected service that brought it to her: "Simkl", whose
+   * rules ask for the link where its data shows (#4231). */
+  readonly services?: readonly {
+    readonly name: string
+    readonly page: string
+  }[]
   readonly trailer?: string
   /** It has videos besides the trailer (#3838), which the page reads when
    * their section comes near. */

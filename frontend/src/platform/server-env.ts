@@ -266,6 +266,11 @@ export const serverEnv = (env: NodeJS.ProcessEnv = process.env) => ({
    * offered. */
   FILMES_ANILIST_CLIENT_ID: optional(env.FILMES_ANILIST_CLIENT_ID),
   FILMES_ANILIST_CLIENT_SECRET: optional(env.FILMES_ANILIST_CLIENT_SECRET),
+  /** The Finder's app at MyAnimeList (#4199). Its keys alone turn nothing on:
+   * it is offered only with `FILMES_MAL_ON=on` too. */
+  FILMES_MAL_CLIENT_ID: optional(env.FILMES_MAL_CLIENT_ID),
+  FILMES_MAL_CLIENT_SECRET: optional(env.FILMES_MAL_CLIENT_SECRET),
+  FILMES_MAL_ON: optional(env.FILMES_MAL_ON),
   /** The connected services the Dono turned off (#4193), by name: `simkl,kitsu`. */
   FILMES_CONNECTIONS_OFF: optional(env.FILMES_CONNECTIONS_OFF),
   /** A base64-encoded 32-byte AES key, kept in the VPS app environment. It
@@ -634,6 +639,11 @@ export const AUTH_MIGRATIONS: readonly string[] = [
   `ALTER TABLE service_syncs ADD COLUMN lease TEXT;`,
   // A sync record on hold until the data it goes with is kept (#4884).
   `ALTER TABLE service_syncs ADD COLUMN staged TEXT;`,
+  // A login of a service that began in the app (#4231): it has no session of
+  // the site, which a row of the other attempts must have.
+  `CREATE TABLE service_app_attempts (service TEXT NOT NULL, person TEXT NOT NULL,
+    state_hash TEXT NOT NULL, expires_at INTEGER NOT NULL,
+    PRIMARY KEY (service, person)) STRICT;`,
 ]
 
 /** When a login ends, in SQL. A bare `web_sessions.expires_at` is 0 while the

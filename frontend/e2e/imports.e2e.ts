@@ -716,7 +716,7 @@ test('a Pessoa previews an anime list before bringing it in', async ({
     name: 'kitsu-private-anime.xml',
     mimeType: 'application/xml',
     buffer: Buffer.from(
-      '<myanimelist><myinfo><user_export_type>2</user_export_type></myinfo><manga><manga_title>private</manga_title></manga></myanimelist>',
+      '<myanimelist><myinfo><user_export_type>1</user_export_type></myinfo><anime><series_animedb_id>7654321</series_animedb_id><my_status>Dropped</my_status></anime><manga><manga_title>private</manga_title></manga></myanimelist>',
     ),
   })
   await page.getByRole('button', { name: 'Ver prévia da lista' }).click()

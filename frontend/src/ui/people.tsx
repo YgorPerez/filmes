@@ -4017,7 +4017,10 @@ async function submitAnimeList(data: FormData, file: File) {
       reportFailure({ operation: 'action', code: xml.reason })
       return {
         error: xml.reason,
-        message: 'Escolha o XML ou XML.gz do MyAnimeList ou do Kitsu.',
+        message:
+          xml.reason === 'anime_manga'
+            ? 'Este arquivo é a lista de mangás. Exporte a lista de anime e envie esse arquivo.'
+            : 'Escolha o XML ou XML.gz do MyAnimeList ou do Kitsu.',
       } as const
     }
     data.set(
@@ -4078,7 +4081,10 @@ function AnimeList({ slug }: { slug: string }) {
       <p>
         Escolha o JSON do AniList ou o XML ou XML.gz do MyAnimeList ou do Kitsu.
         O Kitsu só exporta títulos com código do MyAnimeList. Suas Notas do
-        Finder ficam como estão.
+        Finder ficam como estão. Um episódio já visto no Finder continua visto,
+        mesmo que o arquivo novo tenha menos; se você conectou o MyAnimeList, o
+        próximo envio sobe o progresso de lá de novo e manda de novo a nota que
+        você deu aqui.
       </p>
       <fieldset className="min-w-0" disabled={busy}>
         <FilePicker

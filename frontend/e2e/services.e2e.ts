@@ -170,6 +170,9 @@ test(
       page.getByRole('heading', { name: 'Serviços conectados', level: 1 }),
     ).toBeVisible()
     await snap(page, info, 'servicos')
+    // The app on her phone opens it for one service: that one is in view.
+    await page.goto('/servicos?servico=kitsu&app=1')
+    await expect(page.getByRole('heading', { name: 'Kitsu' })).toBeInViewport()
     const file = page.getByRole('link', {
       name: 'Importar o arquivo do MyAnimeList',
     })

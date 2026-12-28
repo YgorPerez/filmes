@@ -18,6 +18,7 @@ import { createServer } from 'node:net'
 import { basename, join } from 'node:path'
 import { FIXTURE_TODAY } from '../../packages/engine/test/paths.ts'
 import {
+  addMalFilms,
   addThemes,
   addWatchOrder,
 } from '../../packages/engine/test/make-anime.ts'
@@ -129,6 +130,7 @@ const PREPARE = new Map<string, (copy: Copy) => void>([
     ({ database, config }) =>
       fillTitles(database, join(config, '../recordings')),
   ],
+  ['services-mal', addMalFilms],
 ])
 interface Copy {
   readonly database: string
@@ -230,9 +232,13 @@ export function appEnv(file: string): Record<string, string> {
     // Recorded answers, never the network: with a key, TMDB answers from the
     // recordings too (the Imports' queue), and OMDb and Does the Dog Die (the
     // child and trigger Restrições of a new Session).
-    // `trakt.ts` and `anilist.ts` answer for the network there, and refuse the
-    // rest of it.
-    ...(!['services.e2e.ts', 'services-anilist.e2e.ts'].includes(file) && {
+    // `trakt.ts`, `anilist.ts` and `mal.ts` answer for the network there, and
+    // refuse the rest of it.
+    ...(![
+      'services.e2e.ts',
+      'services-anilist.e2e.ts',
+      'services-mal.e2e.ts',
+    ].includes(file) && {
       FILMES_GRAVACOES: OWN_POSTERS.has(basename(file, '.e2e.ts'))
         ? `${engine}/recordings`
         : '../tests/fixture/gravacoes',
@@ -268,6 +274,12 @@ export function appEnv(file: string): Record<string, string> {
       FILMES_ANILIST_CLIENT_SECRET: 'e2e-secret',
       FILMES_TRAKT_TOKEN_KEY: Buffer.alloc(32, 42).toString('base64'),
     }),
+    ...(file === 'services-mal.e2e.ts' && {
+      FILMES_MAL_CLIENT_ID: 'e2e',
+      FILMES_MAL_CLIENT_SECRET: 'e2e-secret',
+      FILMES_MAL_ON: 'on',
+      FILMES_TRAKT_TOKEN_KEY: Buffer.alloc(32, 42).toString('base64'),
+    }),
     ...(file === 'operations.e2e.ts' && {
       FILMES_ADDONS: OPERATIONS_ADDONS,
     }),
@@ -299,6 +311,7 @@ function additionalSources(file: string) {
   if (file === 'services-anilist.e2e.ts')
     return ['--import', './e2e/anilist.ts']
   if (file === 'kitsu.e2e.ts') return ['--import', './e2e/kitsu.ts']
+  if (file === 'services-mal.e2e.ts') return ['--import', './e2e/mal.ts']
   if (file === 'webrtc-signaling.e2e.ts')
     return ['--import', './e2e/torrent-addons.ts']
   return [

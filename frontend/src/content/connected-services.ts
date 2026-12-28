@@ -14,6 +14,7 @@ export const SERVICES_SYNC = '/servicos/sincronizar'
 export const SERVICES_ANSWER = '/servicos/responder'
 export const SERVICES_UNDO = '/servicos/desfazer'
 export const SERVICES_DISMISS = '/servicos/dispensar'
+export const SERVICES_CREATE = '/servicos/criar'
 
 export const connectPath = (service: ServiceId) => `/${service}/conectar`
 export const callbackPath = (service: ServiceId) => `/${service}/retorno`
@@ -38,4 +39,6 @@ export const servicesSearch = (search: Record<string, unknown>) => ({
       : undefined,
   feito: isServiceNotice(search.feito) ? search.feito : undefined,
   erro: isServiceError(search.erro) ? search.erro : undefined,
+  /** She came from the app on her phone, and goes back to it (#4231). */
+  app: String(search.app) === '1' ? 1 : undefined,
 })

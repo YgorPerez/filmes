@@ -34,7 +34,6 @@ export const SETTINGS_ROWS = [
   { id: 'device', label: 'Este aparelho' },
   { id: 'notifications', label: 'Avisos' },
   { id: 'account', label: 'Conta' },
-  /** The site's, until the app has the screen (#4231). */
   { id: 'services', label: 'Serviços conectados' },
   /** The app's page (#2930); on the site, the switch in Conta. */
   { id: 'reports', label: 'Relatórios de falha' },

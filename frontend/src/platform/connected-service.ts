@@ -58,6 +58,9 @@ export interface ServiceProvider {
   /** Whether it gives a refresh token. Without one, the end of the token is
    * the end of the connection. */
   readonly refreshes: boolean
+  /** What it says of a refresh token that is no good, besides
+   * `invalid_grant`. */
+  readonly refusals?: readonly string[]
   /** When a token given at `now` ends, for a service whose answer may not say
    * it. */
   readonly endOf?: (access: string, now: number) => number
@@ -66,6 +69,9 @@ export interface ServiceProvider {
     grant: OAuthGrant,
     app: ServiceApp & { readonly redirectUri: string },
   ) => ServiceRequest
+  /** Her yes by a code she types on another device (RFC 8628); absent where
+   * the service gives none. */
+  readonly device?: CodeLogin
   /** The request that takes the access back; absent where there is none. */
   readonly revoke?: (access: string, app: ServiceApp) => ServiceRequest
 }
@@ -81,6 +87,38 @@ interface AuthorizePage {
    * sends one: another's answer is not taken for its own. */
   readonly issuer?: string
 }
+
+/** A login by a code, for a screen with no keyboard. */
+interface CodeLogin {
+  /** The request for a code. */
+  readonly start: (app: ServiceApp) => ServiceRequest
+  /** Where she types it: the service's own page, whatever its answer says. */
+  readonly page: string
+  /** The same page with the code in it, for a QR. */
+  readonly link: (code: string) => string
+  readonly shape: RegExp
+}
+
+/** A code as the screen shows it. */
+export interface ShownCode {
+  readonly code: string
+  readonly page: string
+  readonly link: string
+  /** Milliseconds between two questions, and when the code ends. */
+  readonly every: number
+  readonly until: number
+}
+
+/** A login by code on its way. `secret` asks for the tokens: it stays in this
+ * process and is never shown nor logged. */
+export interface CodeAttempt extends ShownCode {
+  readonly state: string
+  readonly secret: string
+}
+
+/** What the service says of a code. `over`: it ended, was refused, or another
+ * login took its place. */
+export type CodeAnswer = 'waiting' | 'slow' | 'connected' | 'over'
 
 /** What a grant's row seals. Trakt's from before the seam have this shape. */
 interface ServiceTokens {
@@ -98,8 +136,19 @@ export interface ServiceIdentity {
 /** A signed-in Pessoa: `sessionHash` is her login's. */
 export type ServiceVisitor = ServiceIdentity & { readonly sessionHash: string }
 
-interface Attempt extends ServiceVisitor {
+interface Attempt extends ServiceIdentity {
   readonly state: string
+  /** Of the browser it began in; null for one of the app, which has no
+   * session of the site and is checked by its own way in (`AppVisitor`). */
+  readonly sessionHash: string | null
+}
+
+type BrowserAttempt = Attempt & ServiceVisitor
+
+/** A Pessoa in the app. `live`: whether what let her in still does, asked
+ * right before her tokens are kept. */
+export type AppVisitor = ServiceIdentity & {
+  readonly live: () => Promise<boolean>
 }
 
 /** The service refused the refresh token (`invalid_grant`): revoked there, or
@@ -121,7 +170,23 @@ class LoginRefused extends Error {
   }
 }
 
+/** She has not said yes to the code there yet. */
+class CodeWaits extends Error {
+  constructor(readonly slow: boolean) {
+    super('the code waits for her')
+  }
+}
+
+/** The code is worth nothing any more. */
+class CodeOver extends Error {
+  constructor(name: string) {
+    super(`${name} ended the code`)
+  }
+}
+
 const MINUTE_MS = 60_000
+/** How long a login that began has to end. */
+const ATTEMPT_MS = 10 * MINUTE_MS
 /** Tries of a password, of one Pessoa and of everybody at one service, in this
  * process. All of them reach the service from the server's one address: Kitsu
  * takes 15 a minute from it, the renewals among them. */
@@ -149,6 +214,10 @@ const tablesOf = (service: ServiceId) =>
   service === 'trakt'
     ? { grants: 'trakt_grants', attempts: 'trakt_attempts' }
     : { grants: 'service_grants', attempts: 'service_attempts' }
+
+/** The logins that began in the app, of every service: with no session of the
+ * site, which the other attempts go with. */
+const APP_ATTEMPTS = 'service_app_attempts'
 
 /** The lease of a disconnect, which no sync gets while her data goes. */
 const LEAVING = 'leaving '
@@ -180,22 +249,34 @@ class ServiceStore {
     this.attempts = attempts
   }
 
-  begin(attempt: Attempt, verifier: string, now: number) {
+  /** The newest login of hers is the only one, wherever it began. */
+  begin(
+    attempt: Attempt,
+    verifier: string,
+    now: number,
+    until = now + ATTEMPT_MS,
+  ) {
+    const { person, sessionHash } = attempt
+    const { service } = this.provider
+    const state = tokenHash(attempt.state)
     using db = openAuthDatabase(this.database)
-    db.prepare(`DELETE FROM ${this.attempts} WHERE expires_at <= ?`).run(now)
-    db.prepare(
-      `INSERT OR REPLACE INTO ${this.attempts} (service, person, state_hash, session_hash, verifier, expires_at) VALUES (?, ?, ?, ?, ?, ?)`,
-    ).run(
-      this.provider.service,
-      attempt.person,
-      tokenHash(attempt.state),
-      attempt.sessionHash,
-      verifier,
-      now + 600_000,
-    )
+    this.atOnce(db, () => {
+      for (const table of [this.attempts, APP_ATTEMPTS])
+        db.prepare(
+          `DELETE FROM ${table} WHERE expires_at <= ? OR (service = ? AND person = ?)`,
+        ).run(now, service, person)
+      if (sessionHash === null)
+        db.prepare(
+          `INSERT INTO ${APP_ATTEMPTS} (service, person, state_hash, expires_at) VALUES (?, ?, ?, ?)`,
+        ).run(service, person, state, until)
+      else
+        db.prepare(
+          `INSERT INTO ${this.attempts} (service, person, state_hash, session_hash, verifier, expires_at) VALUES (?, ?, ?, ?, ?, ?)`,
+        ).run(service, person, state, sessionHash, verifier, until)
+    })
   }
 
-  claim({ person, state, sessionHash }: Attempt, now: number) {
+  claim({ person, state, sessionHash }: BrowserAttempt, now: number) {
     using db = openAuthDatabase(this.database)
     const row = db
       .prepare(
@@ -209,14 +290,16 @@ class ServiceStore {
 
   finish(identity: Attempt, tokens: ServiceTokens, now: number) {
     using db = openAuthDatabase(this.database)
+    const app = identity.sessionHash === null
     // A disconnect, logout, newer attempt or expired login invalidates the
     // claimed state even while the service is exchanging the code.
     const result = db
       .prepare(
         `INSERT INTO ${this.grants} (service, person, identity_hash, tokens, expires_at)
-       SELECT a.service, a.person, ?, ?, ? FROM ${this.attempts} a
-       JOIN web_sessions ON web_sessions.token_hash = a.session_hash
-       WHERE a.service = ? AND a.person = ? AND a.state_hash = ? AND a.claimed = 1 AND a.expires_at > ? AND ${LOGIN_ENDS} > ?
+       SELECT a.service, a.person, ?, ?, ? FROM ${app ? APP_ATTEMPTS : this.attempts} a
+       ${app ? '' : 'JOIN web_sessions ON web_sessions.token_hash = a.session_hash'}
+       WHERE a.service = ? AND a.person = ? AND a.state_hash = ? AND a.expires_at > ?
+         ${app ? '' : `AND a.claimed = 1 AND ${LOGIN_ENDS} > ?`}
          AND NOT EXISTS (SELECT 1 FROM service_syncs s WHERE s.service = a.service AND s.person = a.person
            AND s.lease LIKE '${LEAVING}%' AND s.running_until > ?)
        ON CONFLICT DO UPDATE SET identity_hash = excluded.identity_hash,
@@ -230,7 +313,7 @@ class ServiceStore {
         identity.person,
         tokenHash(identity.state),
         now,
-        now,
+        ...(app ? [] : [now]),
         now,
       )
     return result.changes === 1
@@ -238,9 +321,33 @@ class ServiceStore {
 
   forget({ person, state }: Attempt) {
     using db = openAuthDatabase(this.database)
-    db.prepare(
-      `DELETE FROM ${this.attempts} WHERE service = ? AND person = ? AND state_hash = ?`,
-    ).run(this.provider.service, person, tokenHash(state))
+    for (const table of [this.attempts, APP_ATTEMPTS])
+      db.prepare(
+        `DELETE FROM ${table} WHERE service = ? AND person = ? AND state_hash = ?`,
+      ).run(this.provider.service, person, tokenHash(state))
+  }
+
+  /** Whether a login of the app is still the newest one of hers. */
+  going({ person, state }: Attempt, now: number) {
+    using db = openAuthDatabase(this.database)
+    return (
+      db
+        .prepare(
+          `SELECT 1 FROM ${APP_ATTEMPTS} WHERE service = ? AND person = ? AND state_hash = ? AND expires_at > ?`,
+        )
+        .get(this.provider.service, person, tokenHash(state), now) !== undefined
+    )
+  }
+
+  private endAttempts(
+    db: Pick<ReturnType<typeof openAuthDatabase>, 'prepare'>,
+    person: string,
+  ) {
+    for (const table of [this.attempts, APP_ATTEMPTS])
+      db.prepare(`DELETE FROM ${table} WHERE service = ? AND person = ?`).run(
+        this.provider.service,
+        person,
+      )
   }
 
   /** Drops the Pessoa's attempts and grant; the tokens it held, for the app
@@ -275,9 +382,7 @@ class ServiceStore {
     const lease = LEAVING + randomBytes(16).toString('hex')
     using db = openAuthDatabase(this.database)
     this.atOnce(db, () => {
-      db.prepare(
-        `DELETE FROM ${this.attempts} WHERE service = ? AND person = ?`,
-      ).run(service, person)
+      this.endAttempts(db, person)
       db.prepare(
         'INSERT OR REPLACE INTO service_syncs (service, person, running_until, lease) VALUES (?, ?, ?, ?)',
       ).run(service, person, now + LEAVING_MS, lease)
@@ -292,10 +397,7 @@ class ServiceStore {
     const { service } = this.provider
     using db = openAuthDatabase(this.database)
     const row = this.atOnce(db, () => {
-      if (lease === undefined)
-        db.prepare(
-          `DELETE FROM ${this.attempts} WHERE service = ? AND person = ?`,
-        ).run(service, person)
+      if (lease === undefined) this.endAttempts(db, person)
       const dropped = db
         .prepare(
           `DELETE FROM ${this.grants} AS g WHERE service = ? AND person = ? AND identity_hash = ?
@@ -690,6 +792,7 @@ export function forgetServices(
     'trakt_attempts',
     'trakt_grants',
     'service_attempts',
+    APP_ATTEMPTS,
     'service_grants',
     // With its grant already; one whose grant went first may still be here.
     'service_syncs',
@@ -722,13 +825,21 @@ async function oauthError(response: Response) {
   }
 }
 
+const DEVICE_GRANT = 'urn:ietf:params:oauth:grant-type:device_code'
+
+/** A whole number of seconds from an answer, at most `most`. */
+const secondsOf = (value: unknown, without: number, most: number) =>
+  Number.isSafeInteger(value) && Number(value) > 0
+    ? Math.min(Number(value), most)
+    : without
+
 /** A text that is there. */
 const given = (value: unknown) =>
   typeof value === 'string' && value ? value : null
 
 /** Why it failed, safe to log: our own fixed messages, or the kind of what
  * `fetch` threw, whose message may have an address. */
-const failureOf = (error: unknown): string => {
+export const failureOf = (error: unknown): string => {
   if (!(error instanceof Error)) return 'unknown error'
   if (error.name === 'TimeoutError') return 'timed out'
   if (error.name === 'AbortError') return 'aborted'
@@ -891,9 +1002,13 @@ export class ConnectedService {
       const form = await request.formData()
       if (form.get('consentir') !== 'sim')
         return seeOther(servicePath(service, { erro: 'consentimento' }))
-      return authorize === 'password'
-        ? await this.signIn(visitor, form)
-        : seeOther(this.begin(visitor, authorize))
+      if (authorize !== 'password')
+        return seeOther(this.begin(visitor, authorize))
+      const refused = await this.signIn(visitor, {
+        username: form.get('usuario'),
+        password: form.get('senha'),
+      })
+      return refused === null ? seeOther(page) : this.failed(refused)
     } catch (error) {
       const what = leaves ? 'disconnect' : 'connection'
       console.warn(`${name} ${what} failed: ${failureOf(error)}`)
@@ -907,57 +1022,179 @@ export class ConnectedService {
     return seeOther(servicePath(this.provider.service, { erro }))
   }
 
-  /** Trades her password there for tokens. It is in this form and in one
-   * request to the service, and nowhere else: a failure is not tried again,
-   * and says nothing of what she typed. */
-  private async signIn(visitor: ServiceVisitor, form: FormData) {
+  /** Trades her password there for tokens, and says why it did not. It is in
+   * the request that brought it and in one to the service, and nowhere else: a
+   * failure is not tried again, and says nothing of what she typed. */
+  private async signIn(
+    visitor: ServiceVisitor | AppVisitor,
+    typed: { username: unknown; password: unknown },
+  ): Promise<ServiceError | null> {
     const { service, name } = this.provider
-    const username = given(form.get('usuario'))?.trim()
-    const password = given(form.get('senha'))
+    const username = given(typed.username)?.trim()
+    const password = given(typed.password)
     if (
       !username ||
       !password ||
       username.length > LONGEST ||
       password.length > LONGEST
     )
-      return this.failed('dados')
+      return 'dados'
     const now = this.now()
     const her = `${service} ${visitor.person}`
-    if (TRIES.waiting(her, now)) return this.failed('tentativas')
+    if (TRIES.waiting(her, now)) return 'tentativas'
     // Not of her own doing, and over in a minute.
-    if (ALL_TRIES.waiting(service, now)) return this.failed('fila')
+    if (ALL_TRIES.waiting(service, now)) return 'fila'
     // Before the answer, so that several at once count too.
     TRIES.wrong(her, now)
     ALL_TRIES.wrong(service, now)
-    const attempt = {
-      ...visitor,
-      state: randomBytes(32).toString('base64url'),
-    }
+    const attempt = this.attemptOf(
+      visitor,
+      randomBytes(32).toString('base64url'),
+    )
     this.store.begin(attempt, '', now)
-    this.store.claim(attempt, now)
+    if (attempt.sessionHash !== null)
+      this.store.claim({ ...attempt, sessionHash: attempt.sessionHash }, now)
     try {
       const tokens = await this.exchange({
         grant_type: 'password',
         username,
         password,
       })
-      return this.kept(attempt, tokens)
+      return (await this.kept(attempt, tokens, visitor)) ? null : 'servico'
     } catch (error) {
-      if (error instanceof LoginRefused) return this.failed(error.why)
+      if (error instanceof LoginRefused) return error.why
       console.warn(`${name} connection failed: ${failureOf(error)}`)
-      return this.failed('indisponivel')
+      return 'indisponivel'
     } finally {
       this.store.forget(attempt)
     }
   }
 
-  private kept(attempt: Attempt, tokens: ServiceTokens) {
-    if (this.store.finish(attempt, tokens, this.now()))
-      return seeOther(servicePath(this.provider.service))
+  /** Her password there, typed in the app: why it did not connect, or null. */
+  async connectByPassword(
+    visitor: AppVisitor,
+    typed: { username: unknown; password: unknown },
+  ): Promise<ServiceError | null> {
+    return this.provider.authorize === 'password'
+      ? this.signIn(visitor, typed)
+      : 'falha'
+  }
+
+  /** Whether she types her password there, and whether it gives a code. */
+  get ways() {
+    return {
+      login: this.provider.authorize === 'password' ? 'password' : 'page',
+      code: this.provider.device !== undefined,
+    } as const
+  }
+
+  /** Asks the service for a code she says yes to on another device; null when
+   * it gives none, or did not answer as it should. */
+  async startCode(identity: ServiceIdentity): Promise<CodeAttempt | null> {
+    const { device, name } = this.provider
+    if (!device) return null
+    try {
+      const [url, init] = device.start(this.options)
+      const response = await this.fetch(url, {
+        ...init,
+        redirect: 'error',
+        signal: AbortSignal.timeout(10_000),
+      })
+      if (!response.ok) {
+        const error = await oauthError(response)
+        throw new Error(
+          `HTTP ${response.status}${error === null ? '' : ` ${error}`}`,
+        )
+      }
+      const { device_code, user_code, expires_in, interval } =
+        (await response.json()) as Record<string, unknown>
+      const secret = given(device_code)
+      const code = given(user_code)
+      if (secret === null || code === null || !device.shape.test(code))
+        throw new Error('the answer has no code')
+      const now = this.now()
+      const attempt: CodeAttempt = {
+        state: randomBytes(32).toString('base64url'),
+        secret,
+        code,
+        page: device.page,
+        link: device.link(code),
+        // RFC 8628: 5 seconds, when it says nothing.
+        every: secondsOf(interval, 5, 60) * 1000,
+        until: now + secondsOf(expires_in, 600, 1800) * 1000,
+      }
+      this.store.begin(
+        { ...identity, state: attempt.state, sessionHash: null },
+        '',
+        now,
+        attempt.until,
+      )
+      return attempt
+    } catch (error) {
+      console.warn(`${name} code failed: ${failureOf(error)}`)
+      return null
+    }
+  }
+
+  /** Asks whether she said yes to `attempt`, and keeps the connection. */
+  async askCode(
+    visitor: AppVisitor,
+    attempt: CodeAttempt,
+  ): Promise<CodeAnswer> {
+    const { name } = this.provider
+    const mine = this.attemptOf(visitor, attempt.state)
+    if (!this.store.going(mine, this.now())) return 'over'
+    try {
+      const tokens = await this.exchange({
+        grant_type: DEVICE_GRANT,
+        device_code: attempt.secret,
+      })
+      const kept = await this.kept(mine, tokens, visitor)
+      this.store.forget(mine)
+      return kept ? 'connected' : 'over'
+    } catch (error) {
+      if (error instanceof CodeWaits) return error.slow ? 'slow' : 'waiting'
+      if (error instanceof CodeOver) {
+        this.store.forget(mine)
+        return 'over'
+      }
+      // One answer lost: the next question may bring it.
+      console.warn(`${name} connection failed: ${failureOf(error)}`)
+      return 'waiting'
+    }
+  }
+
+  /** She gave up on it. */
+  dropCode(identity: ServiceIdentity, { state }: CodeAttempt) {
+    this.store.forget({ ...identity, state, sessionHash: null })
+  }
+
+  private attemptOf(
+    visitor: ServiceVisitor | AppVisitor,
+    state: string,
+  ): Attempt {
+    const { person, email } = visitor
+    return {
+      person,
+      email,
+      state,
+      sessionHash: 'sessionHash' in visitor ? visitor.sessionHash : null,
+    }
+  }
+
+  private async kept(
+    attempt: Attempt,
+    tokens: ServiceTokens,
+    visitor: ServiceVisitor | AppVisitor,
+  ) {
+    const live = !('live' in visitor) || (await visitor.live())
+    if (live && this.store.finish(attempt, tokens, this.now())) return true
     console.warn(
       `${this.provider.name} connection not kept: the login or attempt changed`,
     )
-    return this.failed()
+    // Nobody here holds it any more, so it should not be good there either.
+    if (attempt.sessionHash === null) await this.revoke(tokens.access)
+    return false
   }
 
   /** Starts an attempt: the service's address that asks for her yes. */
@@ -1001,7 +1238,9 @@ export class ConnectedService {
         code,
         ...(pkce !== null && { code_verifier: verifier }),
       })
-      return this.kept(attempt, tokens)
+      return (await this.kept(attempt, tokens, visitor))
+        ? seeOther(servicePath(this.provider.service))
+        : this.failed()
     } finally {
       this.store.forget(attempt)
     }
@@ -1050,16 +1289,24 @@ export class ConnectedService {
   private async exchangeError(grant: OAuthGrant, response: Response) {
     const { name } = this.provider
     const error = await oauthError(response)
+    const byCode = grant.grant_type === DEVICE_GRANT
+    // Its answer while she has not said yes: nothing went wrong.
+    if (byCode && error === 'authorization_pending') return new CodeWaits(false)
+    if (byCode && error === 'slow_down') return new CodeWaits(true)
     console.warn(
       `${name} OAuth ${grant.grant_type} failed: HTTP ${response.status}${error ? ` ${error}` : ''}`,
     )
+    // Any other refusal is for good; what the service could not answer is not.
+    if (byCode && response.status < 500 && response.status !== 429)
+      return new CodeOver(name)
     if (grant.grant_type === 'password') {
       if (response.status === 429) return new LoginRefused(name, 'fila')
       if (error === 'invalid_grant') return new LoginRefused(name, 'senha')
     }
     return grant.grant_type === 'refresh_token' &&
       (response.status === 400 || response.status === 401) &&
-      error === 'invalid_grant'
+      (error === 'invalid_grant' ||
+        (error !== null && this.provider.refusals?.includes(error)))
       ? new GrantRefused(name)
       : new Error(`${name} OAuth exchange failed`)
   }

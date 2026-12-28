@@ -248,6 +248,57 @@ export const Ended: Story = {
   },
 }
 
+const MAL: ServiceView = {
+  ...ON,
+  service: 'myanimelist',
+  way: 'write',
+  titles: 0,
+  undo: { ...UNDO, checks: false },
+  sends: { needsFile: false, left: 0, asks: [] },
+}
+
+/** Before MyAnimeList, which is only written to (#4199). */
+export const ConsentMyAnimeList: Story = {
+  args: {
+    page: open([{ ...NONE, service: 'myanimelist', way: 'write' }]),
+    service: 'myanimelist',
+  },
+}
+
+/** Connected, and nothing goes before a file of her list. */
+export const NeedsFile: Story = {
+  args: {
+    page: open([
+      {
+        ...MAL,
+        syncedAt: null,
+        undo: null,
+        sends: { needsFile: true, left: 0, asks: [] },
+      },
+    ]),
+  },
+}
+
+/** Titles her last file did not have: she may have added them there since. */
+export const Asks: Story = {
+  args: {
+    page: open([
+      {
+        ...MAL,
+        sends: {
+          needsFile: false,
+          left: 40,
+          asks: [
+            { id: 9001, name: 'Cidade de Vidro', year: 2001 },
+            { id: 9002, name: 'Vila Serena', year: 2019 },
+            { id: 9003, name: 'Vila Serena', year: 2019 },
+          ],
+        },
+      },
+    ]),
+  },
+}
+
 /** A service the Finder only writes to, whose access is not renewed: no
  * screen of it is on yet (#4200). */
 export const WriteOnly: Story = {
@@ -270,6 +321,9 @@ export const WriteOnly: Story = {
 export const OnlyFile: Story = {
   args: { page: open([{ ...FILE, waiting: WAITING.slice(0, 1) }]) },
 }
+
+/** The Finder on her phone opened it, and she goes back there (#4231). */
+export const FromApp: Story = { args: { fromApp: true } }
 
 export const Child: Story = { args: { page: open([], true) } }
 

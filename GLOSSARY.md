@@ -1138,6 +1138,9 @@ _Evitar_: reprise (é ver de novo), play
 **Desfazer o envio** [undo of the sends, `undoServiceSends`; o registro, `connected-services/<slug>/<serviço>-undo.json`]:
 Pôr de volta, por 30 dias depois de conectar, o que o Finder criou ou mudou num Serviço conectado, sem tocar no que a Pessoa mudou lá desde então. O valor desfeito fica **retido** [`held`] no acordo: não vai de novo àquele serviço enquanto ela não o mudar. Num serviço em que um título é uma entrada só [`oneEntry`], o que não pode sair sem levar algo dela fica.
 
+**Registro do envio** [`EntrySends`, `sendEntries`, `mal-send.ts`; o arquivo, `connected-services/<slug>/myanimelist-sends.json`]:
+O que o Finder sabe de cada entrada do MyAnimeList de uma Pessoa, que ele não lê: o que o último arquivo dizia e o que ele enviou depois. Um anime que o último arquivo não tem, e que ela pode ter posto lá, espera a palavra dela [`asks`].
+
 **Lista de um serviço** [service list, `ServiceEntry`, `PlacedEntry`; o arquivo, `connected-services/<slug>/<serviço>.json`]:
 Os títulos que um Serviço conectado, ou um arquivo dele, trouxe de uma Pessoa e que têm lugar no Catálogo, com o que o serviço diz de cada um. Os Fatos dela saem daí a cada reconstrução. Desconectar a apaga, com os Fatos e os episódios que vieram só de lá.
 _Evitar_: Lista sozinha (é a que ela monta), espelho

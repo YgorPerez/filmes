@@ -1862,6 +1862,7 @@ const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
   anime_gzip: 'indisponivel',
   anime_large: 'indisponivel',
   anime_empty: 'indisponivel',
+  anime_manga: 'indisponivel',
   anime_entities: 'indisponivel',
   profile_locked: 'indisponivel',
   borrowed_profile: 'indisponivel',

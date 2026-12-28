@@ -93,6 +93,7 @@ import {
   isEmpty,
 } from '../recommendation/choice-settings.ts'
 import { mergedPrograms } from '../recommendation/programs.ts'
+import { dropFile } from './mal-record.ts'
 import { ANIME_LISTS, readServiceList, readUnmatched } from './service-list.ts'
 import { bringEntries, type Placing } from './service-sync.ts'
 import { remainingSimklSeries } from './simkl-file.ts'
@@ -213,6 +214,7 @@ const dropImport = (
           .map((entry) => entry.key),
       )
       yield* bringEntries(db, person, service, 'file', removal.series, keys)
+      if (service === 'myanimelist') yield* dropFile(person.slug)
     }
     yield* loadLetterboxd(db)
     yield* reloadPersonTrakt(db, person)

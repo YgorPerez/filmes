@@ -157,6 +157,8 @@ test('refuses a broken or oversized list before importing even the first title',
     [xml('<anime><my_status>Completed</my_status></anime>'), 'anime_xml'],
     [xml('<manga>'.repeat(4)), 'anime_xml'],
     [xml(''), 'anime_empty'],
+    [xml('<manga/><manga/>'), 'anime_manga'],
+    [Buffer.from('{"lists":[{"series_type":1}]}'), 'anime_manga'],
     [
       Buffer.from(
         '<!DOCTYPE myanimelist [<!ENTITY x SYSTEM "file:///secret">]><myanimelist/>',

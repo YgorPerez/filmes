@@ -718,7 +718,7 @@ function AboutPart({
               television={television}
             />
           )}
-          {!television && <ImdbLink page={page} />}
+          {!television && <OutsideLinks page={page} />}
           <OtherRelease about={page.about} open={open} />
         </>
       )}
@@ -800,18 +800,27 @@ function AnimeThemes({
   )
 }
 
-/** The IMDb, as the web's foot of the page; a phone opens it in its browser,
- * and a TV has none. */
-function ImdbLink({ page }: { page: Pick<TitlePage, 'about'> }) {
-  const { imdbUrl } = page.about
+/** The IMDb and the services that brought it to her, as the web's foot of the
+ * page; a phone opens them in its browser, and a TV has none. */
+function OutsideLinks({ page }: { page: Pick<TitlePage, 'about'> }) {
+  const { imdbUrl, services = [] } = page.about
   return (
-    <View className="flex-row">
+    <View className="flex-row flex-wrap">
       <Choice
         quiet
         onPress={() => openOutside(imdbUrl, APP_TITLE_PAGE.notOpened.imdb)}
       >
         <Text className={link}>{APP_TITLE_PAGE.imdb}</Text>
       </Choice>
+      {services.map(({ name, page: url }) => (
+        <Choice
+          key={name}
+          quiet
+          onPress={() => openOutside(url, APP_TITLE_PAGE.notOpened.link)}
+        >
+          <Text className={link}>{name}</Text>
+        </Choice>
+      ))}
     </View>
   )
 }
@@ -1362,7 +1371,7 @@ export function GroupDetails({
         </Section>
       )}
       <Ficha page={page} television={television} unfolded={unfolded} />
-      {!television && <ImdbLink page={page} />}
+      {!television && <OutsideLinks page={page} />}
     </>
   )
 }

@@ -127,6 +127,7 @@ import { type MenuRow } from './settings-screens'
 import type { TvTitle } from './live'
 import { useAccountReturn } from './use-account-return'
 import { toWatchList } from './to-watch-list'
+import { openServices } from './services-page'
 import { useExitHint } from './use-exit-hint'
 import { useEditSync } from './use-edit-sync'
 import { inSettings } from './you-words'
@@ -1554,6 +1555,8 @@ export function useApp() {
         return tabActions(shell).friends()
       case 'search':
         return tabActions(shell)[device.television ? 'search' : 'explore']()
+      case 'services':
+        return openServices({ open }, shell)
       default:
         return tabActions(shell)[place.page]()
     }

@@ -1,7 +1,19 @@
 import { accessChanged, newcomerAdded } from './access-changes'
 import { fileTransfer, type Endpoint } from './file-transfer'
 import { accountZip, personCsv } from './account-zip'
-import { approvedLink, lastLinkDay, mayShowLink } from './household-link'
+import {
+  approvedLink,
+  lastLinkDay,
+  mayShowLink,
+  herProfileOnTv,
+} from './household-link'
+import {
+  endCode,
+  isOfCode,
+  isServiceStep,
+  serviceStep,
+  type ServiceSteps,
+} from './tv-services'
 import { randomBytes } from 'node:crypto'
 import {
   addToCollection,
@@ -66,7 +78,7 @@ const strings = (value: unknown): value is string[] =>
 
 // One Casa and installation per approval. Neither pairing nor live controls
 // know the proof. Consume it synchronously before awaiting any write.
-type Administration = {
+type Administration = ServiceSteps & {
   household: string
   personal?: string
   code: string
@@ -450,7 +462,8 @@ function start(
   personal?: string,
 ) {
   for (const [key, entry] of sessions)
-    if (entry.expires <= now()) sessions.delete(key)
+    if (entry.expires <= now() && !isOfCode(entry, 'servico-espera', now()))
+      sessions.delete(key)
   if (sessions.size >= 512 && !sessions.has(id)) return response({}, 429)
   const code =
     (personal ? 'EU-' : 'ADM-') + randomBytes(5).toString('hex').toUpperCase()
@@ -553,14 +566,14 @@ function current(
   { sessions, now }: State,
   id: string,
   household: string,
-  proof: unknown,
+  { proof, action }: Body,
 ) {
   const entry = sessions.get(id)
   if (
     !entry ||
     entry.household !== household ||
     entry.proof !== proof ||
-    entry.expires <= now()
+    (entry.expires <= now() && !isOfCode(entry, action, now()))
   )
     return null
   return entry
@@ -604,9 +617,10 @@ async function run(
   const includes = (person: string) => profiles.some((p) => p.person === person)
   if (body.action === 'start')
     return startForProfile(state, id, household, body.personal, includes)
-  const entry = current(state, id, household, body.proof)
+  const entry = current(state, id, household, body)
   if (!entry) return forbidden()
   if (body.action === 'exit') {
+    if (entry.approved) endCode(entry, entry.approved.owner)
     state.sessions.delete(id)
     return response({})
   }
@@ -632,7 +646,7 @@ const TRANSFERS: readonly unknown[] = [
 /** What only her own approval, confirmed on the site minutes ago, gives:
  * the Link da Casa and her files; null for the settings themselves. */
 function confirmedAnswer(
-  { sessions }: State,
+  state: State,
   engine: Engine,
   entry: Administration,
   approved: Approved,
@@ -644,13 +658,15 @@ function confirmedAnswer(
 ) {
   if (body.action === 'compartilhar')
     return tvLink(engine, entry, approved, body, device)
+  if (isServiceStep(body.action))
+    return tvServiceStep(state, engine, entry, approved, body, device)
   if (!TRANSFERS.includes(body.action)) return null
   return personalTransfer(
     entry,
     approved,
     body,
     device.profiles,
-    sessions.values(),
+    state.sessions.values(),
     deviceLabel(device.deviceName) + ' · ' + device.id.slice(-4).toUpperCase(),
   )
 }
@@ -686,6 +702,50 @@ async function tvLink(
   entry.proof = String(body.proof)
   return response({}, 409)
 }
+
+/** Her connected services on the TV (#4231). It asks again and again while a
+ * code waits, and a lost answer must not end the approval, so the proof stays
+ * as it is. */
+async function tvServiceStep(
+  { sessions, now }: State,
+  engine: Engine,
+  entry: Administration,
+  approved: Approved,
+  body: Body,
+  device: Parameters<typeof herProfileOnTv>[3] & { id: string },
+) {
+  const { owner } = approved
+  const profile = herProfileOnTv(entry, owner.person, body.person, device)
+  if (!profile) return forbidden()
+  // The TV asks her PIN again, and her approval goes on.
+  if (profile.locked) return response({}, 423)
+  const { person, email } = owner
+  const answer = await serviceStep(
+    entry,
+    { person, email, live: stillHers(approved) },
+    body,
+    now,
+    async (active) => {
+      const again = await authorize(
+        engine,
+        owner,
+        entry.household,
+        device.id,
+        () => sessions.get(device.id) === entry && active(),
+      )
+      return again && stillHers(again)
+    },
+  )
+  return answer ? response({ ...answer, proof: entry.proof }) : forbidden()
+}
+
+/** Whether her Conta, her place in the Casa and the TV are as she approved. */
+const stillHers =
+  ({ authorized, account, owner, active, verify }: Approved) =>
+  async () =>
+    (await signedIn(authorized, account, owner)) &&
+    (await authorized.run(verify, { owner: owner.person })).exitCode === 0 &&
+    active()
 
 function nextFileProof(body: Body, previous: string) {
   if (body.step === 'status') return previous

@@ -25,6 +25,8 @@ import {
   type LiveService,
   type SyncRecord,
 } from '../sources/connected-service.ts'
+import { forgetSends } from './mal-record.ts'
+import { type EntrySends, keepingSent, sendsOf } from './mal-send.ts'
 import {
   SERVICE_IDS,
   SERVICE_NAMES,
@@ -357,6 +359,42 @@ const reconcileEpisodes = Effect.fnUntraced(function* (
     yield* saveHistory(db, person.slug, lines)
 })
 
+/** The Pausado or Larguei of a show that a file of hers of another service
+ * gives. */
+const haltedByFile = Effect.fnUntraced(function* (
+  db: Connection,
+  slug: string,
+  service: ServiceId,
+  title: string,
+) {
+  for (const id of SERVICE_IDS) {
+    if (id === service) continue
+    const list = yield* readServiceList(slug, id)
+    const entries = byTitle(
+      db,
+      list.filter(({ via }) => via === 'file'),
+    ).get(title)
+    const standing = showStanding(entries ?? [])
+    if (standing === null || standing.state === 'planned') continue
+    const at =
+      standing.at === null
+        ? yield* Clock.currentTimeMillis
+        : Date.parse(
+            standing.at.length === 10
+              ? standing.at + 'T12:00:00Z'
+              : standing.at,
+          )
+    return {
+      show: db.releases().shown(title),
+      state: standing.state,
+      date: dayOf(new Date(at).toISOString())!,
+      at,
+      source: id,
+    } satisfies ShowStateMark
+  }
+  return null
+})
+
 /** Her Pausados and Larguei as the service says, where it said something new. One she set in the Finder stays, and so does
  * a show she went on with after it. */
 const applyStates = Effect.fnUntraced(function* (
@@ -395,6 +433,12 @@ const applyStates = Effect.fnUntraced(function* (
     // refresh an existing mark, never one she cleared in the Finder.
     if (unchanged && !mark) continue
     next = next.filter((one) => one !== mark)
+    if (mark !== undefined && entries.length === 0) {
+      // The title left with this service: a file of another may say the same.
+      const other = yield* haltedByFile(db, slug, service, title)
+      if (other) next = [...next, other]
+      continue
+    }
     if (standing === null || standing.state === 'planned') continue
     if (!entries.some((entry) => entry.as === 'show')) continue
     // Only a live list change is known to have happened since the last
@@ -1184,6 +1228,8 @@ export interface ServiceSummary {
     /** What the last undo left there. */
     readonly stayed: number
   } | null
+  /** Of a service sent to entry by entry; null of the others. */
+  readonly sends: EntrySends | null
 }
 
 /** What a service brought her and what waits for a place. */
@@ -1215,6 +1261,7 @@ export const serviceSummary = Effect.fnUntraced(function* (input: {
         ).length
       : 0,
     undo: yield* undoOf(person.slug, input.service),
+    sends: service?.entries ? yield* sendsOf(person.slug) : null,
     child: yield* childNow(person),
     reads: service !== undefined && service.read !== null,
     titles: list.filter(({ via }) => via === 'account').length,
@@ -1313,6 +1360,7 @@ export const forgetService = Effect.fnUntraced(function* (input: {
         const agreed = yield* agreements(person.slug)
         yield* forgetAgreement(person.slug, service)
         yield* dropUndo(person.slug, service)
+        if (service === 'myanimelist') yield* forgetSends(person.slug)
         yield* dropMark(person.slug, service)
         if (service === 'trakt') {
           const since = yield* Clock.currentTimeMillis
@@ -1339,10 +1387,39 @@ export const forgetService = Effect.fnUntraced(function* (input: {
             .filter(mine)
             .map(({ key }) => key),
         )
-        if (gone.size > 0)
-          yield* bringEntries(db, person, service, 'account', [], gone, {
-            agreed,
-          })
+        if (gone.size > 0) {
+          const marks = yield* readShowStates(person.slug)
+          yield* keepingSent(
+            db,
+            person,
+            bringEntries(db, person, service, 'account', [], gone, { agreed }),
+          )
+          // A state that leaves with the service is no removal of hers: it
+          // stays wherever else it is. One that a file still says goes to no
+          // account where she undid it.
+          const left = new Set(
+            (yield* readShowStates(person.slug)).map(({ show }) => show),
+          )
+          const ledger = yield* agreements(person.slug)
+          for (const { show } of marks) {
+            const place = 'state ' + db.releases().shown(show)
+            const row = agreed.get(place)
+            if (!left.has(show)) ledger.delete(place)
+            else if (!ledger.has(place) && row?.held) {
+              const { observed, dates = {}, held, sent, awaiting } = row
+              ledger.set(place, {
+                ...row,
+                ...(sent && { sent: without(sent, service) }),
+                ...(awaiting && { awaiting: without(awaiting, service) }),
+                origin: 'finder',
+                observed: without(observed, service),
+                dates: without(dates, service),
+                held: without(held, service),
+              })
+            }
+          }
+          if (marks.length > 0) yield* keep(person.slug, ledger)
+        }
         return { titles: gone.size }
       }),
   )
