@@ -11,6 +11,7 @@
 
 import { readFileSync } from 'node:fs'
 import { commandTimes, frameWork } from './command-timing.ts'
+import { ms, table } from './timing-table.ts'
 
 interface Launch {
   readonly project: string
@@ -45,35 +46,11 @@ const lines = readFileSync(file, 'utf8')
 const isTrace = (line: Line): line is Trace => line.name === 'trace'
 const isCommand = (line: Line): line is Command => !isTrace(line)
 
-const ms = (value: number | null) =>
-  value === null || Number.isNaN(value)
-    ? '—'
-    : value.toFixed(value < 20 ? 2 : 0)
-
-/** `of` by profile, input, `name` and build, one table row each. */
-function table<L extends Launch>(
-  title: string,
-  head: readonly string[],
-  of: readonly L[],
-  name: (line: L) => string,
-  cells: (group: readonly L[]) => readonly (string | number)[],
-) {
-  const columns = ['profile', 'input', 'command', 'build', ...head]
-  console.log(`\n${title}\n\n| ${columns.join(' | ')} |`)
-  console.log(`|${' --- |'.repeat(columns.length)}`)
-  const groups = Map.groupBy(of, (line) =>
-    [
-      line.project,
-      line.by,
-      name(line) + (line.still ? ', reduced motion' : ''),
-      line.build,
-    ].join(' | '),
-  )
-  for (const [key, group] of [...groups].sort(([a], [b]) => (a < b ? -1 : 1)))
-    console.log(`| ${key} | ${cells(group).join(' | ')} |`)
-}
-
-const nameOf = ({ name, first }: Command) => (first ? `${name}, first` : name)
+/** The runs with less motion stand on rows of their own. */
+const withMotion = (name: string, { still }: Launch) =>
+  still ? `${name}, reduced motion` : name
+const nameOf = (line: Command) =>
+  withMotion(line.first ? `${line.name}, first` : line.name, line)
 const plain = lines.filter(isCommand).filter(({ traced }) => !traced)
 
 /** Back is a call to the history: it has no input to count from. */
@@ -140,7 +117,7 @@ table(
   'The main thread’s work of each frame',
   ['frames', 'mean', 'mean met', 'tail', 'worst 1%', 'worst 1% met'],
   working,
-  ({ kind }) => kind,
+  (line) => withMotion(line.kind, line),
   (group) => {
     const work = frameWork(group.map((frame) => frame.work))
     return [
