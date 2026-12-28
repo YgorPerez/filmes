@@ -296,6 +296,12 @@ class RealFixtureTest {
             }
         }
         val sal = "tt9000105"
+        /** As if the last play of the title had not ended in a lower quality. */
+        fun forget() {
+            val app = RuntimeEnvironment.getApplication()
+            FinderStore(app) { key }.forgetLastFile("bruno", sal)
+            LastPlays.folder(app.cacheDir).listFiles().orEmpty().forEach { it.delete() }
+        }
         /** The film in 1080p that comes little by little, open and playing. */
         fun opens(root: ViewGroup): Boolean {
             val at = root.until(40_000) { film() != null }
@@ -313,14 +319,14 @@ class RealFixtureTest {
             return at to last
         }
         part("E8, the connection goes and comes back") {
-            limpo(); page(sal)
+            forget(); limpo(); caso("preparado"); page(sal)
             session("E8", sal, inicio = true) { _, root ->
                 opens(root); goesBy(5_000, root); caso("cair")
                 val (at, last) = stops(root, 60_000)
                 check("E8: it goes on some 20 s and stops", at != null && at in 8_000..40_000, "$at ms, at $last")
-                val told = root.until(60_000) { allViews.filterIsInstance<android.widget.Button>().any { it.isShown && it.text.contains("Tentar") } }
+                val told = root.until(60_000) { allViews.filterIsInstance<android.widget.Button>().any { it.isShown && it.text.startsWith("Tentar") } }
                 check("E8: the app says that it could not go on", told != null, "after $told ms"); caso("voltar")
-                root.tap("Tentar") { it.text.contains("Tentar") }
+                root.tap("Tentar") { it.text.startsWith("Tentar") }
                 val then = root.until(40_000) { film() != null }
                 check("E8: then it goes on from there", root.film() != null && kotlin.math.abs(root.place() - last) < 4_000, "${root.film()} after $then ms, from $last to ${root.place()}")
             }
@@ -328,7 +334,7 @@ class RealFixtureTest {
         part("J8, on a TV, with 0:30 saved") {
             androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
             shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature("amazon.hardware.fire_tv", true)
-            limpo(); page(sal)
+            forget(); limpo(); page(sal)
             val who = JSONObject().put("household", "casa-do-bruno").put("person", "bruno").put("film", sal)
             val read = JSONObject(post("posicao", who, token))
             post("posicao", JSONObject(who.toString()).put("position", 30_000).put("duration", 60_000).put("revisions", read.getJSONArray("revisions")), token)
@@ -340,7 +346,7 @@ class RealFixtureTest {
             shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature("amazon.hardware.fire_tv", false)
         }
         part("F3, the film breaks while 480p is prepared") {
-            limpo(); page(sal)
+            forget(); limpo(); page(sal)
             session("F3", sal, inicio = true) { _, root ->
                 opens(root); goesBy(4_000, root)
                 root.quality("480p"); goesBy(2_000, root); caso("cortar")
@@ -352,7 +358,7 @@ class RealFixtureTest {
             }
         }
         part("F1, the film breaks while a slow 720p gets ready") {
-            limpo(); page(sal)
+            forget(); limpo(); page(sal)
             session("F1", sal, inicio = true) { _, root ->
                 opens(root); caso("devagar"); caso("cortar"); goesBy(10_000, root)
                 check("F1: the film still plays 10 s after the cut", root.film() == "1080p pt", root.place()); root.quality("720p")
