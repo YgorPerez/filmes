@@ -36,7 +36,13 @@ import {
   writeSends,
 } from './mal-record.ts'
 import { agreements, LEASE_MS } from './service-agreement.ts'
-import { type Account, claim, failed, saveResult } from './service-lease.ts'
+import {
+  type Account,
+  claim,
+  failed,
+  oneWrite,
+  saveResult,
+} from './service-lease.ts'
 import type { ServiceEntry } from './service-list.ts'
 import type { Match } from './service-match.ts'
 import { local } from './service-snapshot.ts'
@@ -390,7 +396,6 @@ export const sendEntries = Effect.fnUntraced(function* (
 ) {
   const { service, lease, previous } = account
   const write = service.entries!
-  const store = yield* DataStore
   const commit = { author: ENGINE_AUTHOR, message: `send ${ID} ${slug}` }
   const first = yield* readSends(slug)
   if (first === null) return { left: false }
@@ -408,7 +413,7 @@ export const sendEntries = Effect.fnUntraced(function* (
       slug,
       account,
       { ...previous, triedAt: now },
-      store.transaction(commit, () =>
+      oneWrite(commit, () =>
         Effect.gen(function* () {
           // A file, an answer or an undo may have come since the last batch.
           const before = yield* readSends(slug)
@@ -462,7 +467,7 @@ export const sendEntries = Effect.fnUntraced(function* (
         slug,
         account,
         { ...previous, triedAt: at },
-        store.transaction(commit, () =>
+        oneWrite(commit, () =>
           Effect.gen(function* () {
             const record = yield* readSends(slug)
             if (record) yield* writeSends(slug, answered(record, answers, at))
@@ -489,7 +494,7 @@ export const sendEntries = Effect.fnUntraced(function* (
       failure: null,
       waitUntil: null,
     },
-    Effect.void,
+    null,
   )
   const record = yield* readSends(slug)
   return { left: (record?.left ?? 0) > 0 || record?.undoing !== undefined }

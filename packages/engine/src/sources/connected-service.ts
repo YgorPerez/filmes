@@ -41,6 +41,19 @@ export interface SyncRecord {
   readonly waitUntil?: number | null
 }
 
+/** A sync record on hold until the data it goes with is kept
+ * (`imports/service-lease.ts`). Called with whether it was; false when another
+ * run has the lease by now, and settles it. */
+export interface StagedSync {
+  (commit: boolean): boolean | undefined
+  /** What the data's own write marks itself with. Absent: nothing outlives the
+   * process, and there is nothing to settle. */
+  readonly id?: string
+  /** Whether the run still has the lease, and she the connection. Never waits:
+   * it is asked inside the write of her data. */
+  readonly held?: () => boolean
+}
+
 /** The app supplies consented credentials from its server-only store. */
 export interface ServiceConnection {
   /** The app's own id there, which some services want in each request. */
@@ -76,12 +89,18 @@ export interface ServiceConnection {
     forMs: number,
     triedThrough?: number,
   ) => Promise<string | null>
-  /** Hold the grant through the data commit. Null if the lease is gone. */
+  /** Keeps `record` on hold until her data is kept. Null if the lease is gone,
+   * or an earlier one still has to be settled. */
   readonly stageSync?: (
     person: string,
     lease: string,
     record: SyncRecord,
-  ) => Promise<((commit: boolean) => void) | null>
+  ) => Promise<StagedSync | null>
+  /** The one on hold that a run before this lease left. */
+  readonly stagedSync?: (
+    person: string,
+    lease: string,
+  ) => Promise<StagedSync | null>
   readonly endSync?: (person: string, lease: string) => Promise<void>
   /** An account's own number under a secret of the app's, to know it again
    * without keeping it. Absent: it is not known again. */

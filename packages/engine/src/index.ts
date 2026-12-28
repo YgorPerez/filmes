@@ -943,6 +943,7 @@ export {
   type ServiceState,
   type ServiceTitle,
   type ServiceWritten,
+  type StagedSync,
   type SyncRecord,
 } from './sources/connected-service.ts'
 export { syncServices } from './imports/service-transfer.ts'
