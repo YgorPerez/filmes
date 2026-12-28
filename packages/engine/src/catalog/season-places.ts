@@ -1,7 +1,8 @@
 import type { EpisodeDetails } from '../sources/tmdb-season.ts'
 import { Effect } from 'effect'
+import { addDays } from '../compat/days.ts'
 import type { EngineError } from '../runtime/EngineError.ts'
-import type { Run } from '../runtime/Run.ts'
+import { Run } from '../runtime/Run.ts'
 import { ON_DEMAND_CONCURRENCY } from '../sources/concurrency.ts'
 import { type SeasonSizes, Tmdb } from '../sources/Tmdb.ts'
 import { num, numOrNull, text } from '../sqlite/row.ts'
@@ -305,3 +306,30 @@ export const seasonByPlace = (
       ? yield* asIs
       : yield* placed(show, run, sizes ?? new Map(), season, numbers, language)
   })
+
+/** How old TMDB's answer may be to speak for a season of this year. */
+const RECENT_DAYS = 7
+
+/** The last seasons of `show` that the IMDb lists before they air and TMDB does not have at all (#4920). It asks TMDB
+ * nothing: with no answer kept, as when TMDB failed, there is none. A season that TMDB only numbers differently is
+ * not one of them: its Episódios are in TMDB's total. Nor is one TMDB does not know that may have aired: of a past
+ * year, of this year when the answer is old, or of a show that ended. */
+export const unlistedSeasons = Effect.fnUntraced(function* (show: string) {
+  const kept = yield* (yield* Tmdb).keptShow(show)
+  if (!kept || kept.ended) return []
+  const { today } = yield* Run
+  const run = yield* wholeRun(show)
+  const start = run.findIndex(({ season }) => !kept.sizes.has(season))
+  if (start < 0) return []
+  const listed = run.slice(0, start)
+  const unlisted = run.slice(start)
+  if (total(kept.sizes) > listed.length) return []
+  const thisYear = Number(today.slice(0, 4))
+  const recent = addDays(kept.fetchedOn, RECENT_DAYS) >= today
+  const toCome = unlisted.every(
+    ({ season, year }) =>
+      !kept.sizes.has(season) &&
+      (year === null || year > thisYear || (year === thisYear && recent)),
+  )
+  return toCome ? [...new Set(unlisted.map(({ season }) => season))] : []
+})

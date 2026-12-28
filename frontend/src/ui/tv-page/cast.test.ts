@@ -41,6 +41,8 @@ const tastes = {
   subtitleAutosync: false,
 }
 type Body = Record<string, unknown>
+/** What the server says of an Episódio that has not aired. */
+let unaired: object | undefined
 type Answers = Record<string, (body: Body) => object | number | Promise<object>>
 
 const defaults: Answers = {
@@ -97,6 +99,11 @@ function castRequests(more: Answers) {
     const said = JSON.parse(body as string) as Body
     asked.push([action, said])
     const answer = (await answers[action]?.(said)) ?? 403
+    if (typeof answer === 'object' && 'refused' in answer)
+      return Response.json(
+        { error: 'no_source', notAired: unaired },
+        { status: 404 },
+      )
     if (typeof answer !== 'number') return Response.json(answer)
     const refusal: Record<number, string> = {
       404: 'no_source',
@@ -1625,6 +1632,45 @@ test('the site hears which title did not open, and why, and sends it again (#417
   expect(remoteNow(link.state().screen, link.state().frame).failed).toBe(
     undefined,
   )
+})
+
+test('the remote of a Chromecast says that an Episódio has not aired, and starts the last one that did (#4920)', async () => {
+  vi.stubGlobal('fetch', async () => Response.json({ code: 'one-time' }))
+  const message = 'Este episódio ainda não estreou · Sem data de estreia'
+  const label = 'Assistir ao último que estreou · T1E1'
+  const aired = { episode: 'tt21', season: 1, number: 1, code: 'T1E1' }
+  const { cast, video, of } = chromecast({
+    resolver: ({ episode }) =>
+      episode === 1 ? { url: 'aired', next: 1 } : { refused: true },
+  })
+  const { connection, connect } = castLink(
+    { household: 'casa-do-bruno', person: 'bruno' },
+    cast.context,
+    () => ({ title: 'Vila Serena', code: 'T1E2' }),
+  )
+  const { link } = connection
+  link.follow(connection.viewer)
+  await connect()
+  link.control(link.state().tvs![0]!.id)
+  unaired = { message, last: { ...aired, title: '', label } }
+  link.send({
+    type: 'title',
+    chooser: 'bruno',
+    film: 'tt2',
+    episodeId: 'tt22',
+    season: 1,
+    episode: 2,
+  })
+  await settle()
+  const now = () => remoteNow(link.state().screen, link.state().frame)
+  expect(now().loading).toMatchObject({
+    pick: message,
+    choices: [label, 'Cancelar'],
+  })
+  link.send({ type: 'choose', value: label })
+  await settle()
+  expect(video).toMatchObject({ url: 'aired', playing: true })
+  expect(of('resolver').at(-1)).toMatchObject({ season: 1, episode: 1 })
 })
 
 test('a source cannot switch to another file under the same number', async () => {

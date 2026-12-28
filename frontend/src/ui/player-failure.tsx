@@ -162,7 +162,7 @@ function Retry({ player, failure }: { player: Player; failure: Failure }) {
     (!discoverAgain && actions?.length === 0)
   )
     return null
-  const second = actions?.includes('settings') || appOf(failure)
+  const second = actions?.includes('settings') || appOf(failure) || failure.last
   return (
     <Button
       variant={second ? 'secondary' : undefined}
@@ -236,7 +236,10 @@ export function RefusedOverFilm({
   )
 }
 
-type FailedProps = Pick<FilmPlayerProps, 'details' | 'household'> & {
+type FailedProps = Pick<
+  FilmPlayerProps,
+  'details' | 'household' | 'advance'
+> & {
   player: Player
   failure: Failure
   episode?: string
@@ -267,12 +270,24 @@ function LanguageWays({
   ))
 }
 
+/** The last Episódio that aired, in the place of one that has not (#4920). */
+function LastAiredWay({
+  failure: { last },
+  advance,
+}: Pick<FailedProps, 'failure' | 'advance'>) {
+  if (!last || !advance) return null
+  return (
+    <Button onClick={going(() => advance(last.episode))}>{last.label}</Button>
+  )
+}
+
 function Ways({
   player,
   failure,
   household,
   install,
   showOptions,
+  advance,
 }: FailedProps) {
   const whole = useWholePlayer()
   if (failure.position) return <PositionWays {...player} />
@@ -291,6 +306,7 @@ function Ways({
       />
       <AppWay failure={failure} />
       <LanguageWays player={player} failure={failure} />
+      <LastAiredWay failure={failure} advance={advance} />
       {first && pages}
       <Retry player={player} failure={failure} />
       {!first && pages}

@@ -692,10 +692,11 @@ test('the phone hears what the TV loads, and that what plays waits for its file'
   expect(await phone.next('idle')).toEqual({ type: 'idle', loading })
   // Its loading screen's buttons (#3999), which the phone presses by words.
   const choices = ['Assistir em outro idioma', 'Cancelar']
-  tv.say({ type: 'idle', loading: { ...film, choices } })
+  const pick = 'Quer assistir em outro idioma?'
+  tv.say({ type: 'idle', loading: { ...film, choices, pick } })
   expect(await phone.next('idle')).toEqual({
     type: 'idle',
-    loading: { ...film, choices },
+    loading: { ...film, choices, pick },
   })
   // A title of many languages (#3940) still has the way out.
   const many = Array.from({ length: 14 }, (_, at) => `Idioma ${at + 1}`)

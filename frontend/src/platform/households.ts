@@ -91,6 +91,7 @@ import { playbackHistory, recordOutcome } from './playback-history'
 import { checkCounter, countOpen } from './platform-opens'
 import { playbackContextOf } from '../../server/playback-aggregates'
 import { timeResolver } from '../../server/playback-stages'
+import { type NotAired, notAired } from '@filmes/finder/not-aired'
 import { playerEpisodes } from '@filmes/finder/player-options'
 import {
   languageBase,
@@ -259,6 +260,7 @@ import {
   castTitles,
   filmTileMeta,
   nameEpisodes,
+  unlistedSeasons,
   showEpisodes,
   unambiguousEpisodes,
   markEpisodes,
@@ -3564,6 +3566,19 @@ const videoPath = (
     ? issueVideo({ ...target, viewer })
     : undefined
 
+/** The Episódios of a show in watching order, with the days they aired. */
+async function datedEpisodes(engine: Engine, film: string, season: number) {
+  // For the next screen: playback waits for no name (#3790).
+  void engine.run(nameEpisodes(film, { first: season })).then((named) => {
+    if (named.exitCode !== 0)
+      console.error(`engine: episode names: ${named.output.error.code}`)
+  })
+  const result = await engine.run(showEpisodes({ show: film, airDates: true }))
+  if (result.exitCode === 0) return result.output.episodes
+  console.error(`engine: next episode: ${result.output.error.code}`)
+  return undefined
+}
+
 async function playbackEpisodes(
   engine: Engine,
   request: PlaybackRequest,
@@ -3571,21 +3586,62 @@ async function playbackEpisodes(
 ) {
   const { film, household, season, episode } = request
   if (!positive(season) || !positive(episode)) return {}
-  // For the next screen: playback waits for no name (#3790).
-  void engine.run(nameEpisodes(film, { first: season })).then((named) => {
-    if (named.exitCode !== 0)
-      console.error(`engine: episode names: ${named.output.error.code}`)
-  })
-  const result = await engine.run(showEpisodes({ show: film, airDates: true }))
-  if (result.exitCode !== 0) {
-    console.error(`engine: next episode: ${result.output.error.code}`)
-    return {}
-  }
+  const episodes = await datedEpisodes(engine, film, season)
+  if (!episodes) return {}
   const available = episodeAvailability()
-  return playerEpisodes(result.output.episodes, season, episode, (s, n) =>
+  return playerEpisodes(episodes, season, episode, (s, n) =>
     available(household, film, s, n, credential),
   )
 }
+
+/** Whether the play asks for any file of the title. One that goes on from a
+ * file, or wants a given one, had something to play. */
+const asksForAny = (body: Record<string, unknown>) =>
+  !body.from &&
+  body.manual !== true &&
+  body.resolution === undefined &&
+  body.expectedFile === undefined &&
+  !listing(body) &&
+  !asksReadyDebrid(body) &&
+  ![body.failedFiles, body.blocked].some((ids) => strings(ids) && ids.length)
+
+/** What to say of an Episódio with no source that has not aired (#4920). */
+async function unairedEpisode(
+  engine: Engine,
+  request: PlaybackRequest,
+  body: Record<string, unknown>,
+  credential: PlaybackCredential,
+  answer: Response,
+) {
+  const { film, household, season, episode } = request
+  if (answer.status !== 404 || !asksForAny(body)) return undefined
+  if (!positive(season) || !positive(episode)) return undefined
+  const { error, tried } = (await answer.clone().json()) as {
+    error?: string
+    tried?: number
+  }
+  if (error !== 'no_source' || tried) return undefined
+  const episodes = await datedEpisodes(engine, film, season)
+  if (!episodes) return undefined
+  const unlisted = await engine.run(unlistedSeasons(film))
+  if (unlisted.exitCode !== 0)
+    console.error(`engine: unlisted seasons: ${unlisted.output.error.code}`)
+  const missing = new Set(unlisted.exitCode === 0 ? unlisted.output : [])
+  const available = episodeAvailability()
+  // This play was let search, by torrents too: any other may.
+  const may = (s: number, n: number) =>
+    dynamicSources() || available(household, film, s, n, credential)
+  return notAired(
+    episodes.map((e) => ({ ...e, unlisted: missing.has(e.season ?? 0) })),
+    season,
+    episode,
+    may,
+  )
+}
+
+/** Older clients read only the error. */
+const withNotAired = (answer: Response, said?: NotAired) =>
+  said ? response({ error: 'no_source', notAired: said }, 404) : answer
 
 /** For a device that asked (`successor`): playable episodes and the
  * current episode's markers for its skip buttons (#1946). */
@@ -3812,12 +3868,13 @@ function dynamicPlayback(
   const openDebrids = openDebridsOf(credential)
   if (openDebrids) keptPlays(openDebrids, body, recovery.from)
   const route = openDebrids ? 'debrid' : 'torrent'
+  let unaired: NotAired | undefined
   return timeResolver(
     body,
     listing(body) ? 'list' : route,
     recovery.signal,
-    () =>
-      openDebrids
+    async () => {
+      const answer = await (openDebrids
         ? debridPlayback(
             engine,
             request,
@@ -3826,7 +3883,12 @@ function dynamicPlayback(
             authorize,
             recovery,
           )
-        : torrentPlayback(engine, request, body, recovery.signal),
+        : torrentPlayback(engine, request, body, recovery.signal))
+      unaired = await unairedEpisode(engine, request, body, credential, answer)
+      return withNotAired(answer, unaired)
+    },
+    // There was nothing to find: the search did not fail.
+    (answer) => answer.status === 200 || unaired !== undefined,
   )
 }
 
@@ -3929,7 +3991,7 @@ async function sourceAnswer(
   }
   const options = playbackSources(request, request.quality)
   if (!options) return response({ error: 'unavailable' }, 503)
-  return curatedPlayback(
+  const answer = await curatedPlayback(
     engine,
     token,
     body,
@@ -3938,6 +4000,10 @@ async function sourceAnswer(
     access.output,
     authorizePlayback,
     recovery,
+  )
+  return withNotAired(
+    answer,
+    await unairedEpisode(engine, request, body, access.output, answer),
   )
 }
 /** The title's original languages, for any play: only one that asks for the

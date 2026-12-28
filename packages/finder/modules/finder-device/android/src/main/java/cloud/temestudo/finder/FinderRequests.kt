@@ -10,9 +10,10 @@ import org.json.JSONObject
  * The resolver's error, or [PlaybackRecovery.httpFailure] of an answer without one, its HTTP status (#2147) and, for
  * `no_source`, how many sources it tried (#2092).
  */
-/** [asks]: the question before another language plays (#3940), which comes with the refusal. */
+/** [asks]: the question before another language plays (#3940), which comes with the refusal. [notAired]: what the server
+ * says of an Episódio that has not aired (#4920). */
 internal class PlaybackFailure(val reason: String, val tried: Int = 0, val status: Int = 0, val parsed: Boolean = false,
-    val failures: JSONObject? = null, val asks: JSONObject? = null) :
+    val failures: JSONObject? = null, val asks: JSONObject? = null, val notAired: JSONObject? = null) :
     IllegalStateException("Playback unavailable: $reason, HTTP $status")
 
 /** The site did not take a profile's PIN. `wait`: the seconds until another PIN, null when it was only wrong. */
@@ -328,7 +329,7 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
                 else if (header != null && it.code == 502 && PlaybackRecovery.kind(header) in setOf("provider", "account"))
                     header else PlaybackRecovery.httpFailure(it.code)
                 throw PlaybackFailure(error, answer?.optInt("tried") ?: 0, it.code, answer != null,
-                    answer?.optJSONObject("failures"), answer?.optJSONObject("asks"))
+                    answer?.optJSONObject("failures"), answer?.optJSONObject("asks"), answer?.optJSONObject("notAired"))
             }
             it.code to if (readable) it.body?.string().orEmpty() else ""
         }

@@ -514,7 +514,7 @@ function Now({
           face={face}
           line={
             <Line title={props.title} more={offers}>
-              {whereItPlays(tv.name, true)}
+              {loading.pick ?? whereItPlays(tv.name, true)}
             </Line>
           }
         >
