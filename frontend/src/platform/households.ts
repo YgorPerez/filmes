@@ -4263,7 +4263,10 @@ async function sourceAnswer(
       )
     const accepted = acceptedAudio(body)
     const answer = accepted
-      ? await throughAccepted(body, accepted, play)
+      ? await throughAccepted(body, accepted, play, async () => {
+          const debrids = openDebridsOf(access.output)
+          return debrids ? withoutConverter(body, debrids) : false
+        })
       : await play(body)
     return withRecordings(body, answer, recordings, play)
   }
