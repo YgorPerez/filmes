@@ -1,5 +1,6 @@
 // A start with an early search against one without it (#4334), through the real login and resolver, on a clock that
 // only moves when nothing else is left to run: never more than a second later, never an error in place of a film, and the same file.
+import { isDeepStrictEqual } from 'node:util'
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
 
 vi.hoisted(() => {
@@ -42,6 +43,8 @@ type Case = {
   outage?: [from: number, to: number]
   /** The first file is in another language, which only its tracks tell. */
   foreign?: true
+  /** What a start without the early search takes. */
+  without?: { ms: number; adds: number }
 }
 const CASES: Record<string, Case> = {
   'link in 2 s': { held: true, link: [2000] },
@@ -83,6 +86,7 @@ const CASES: Record<string, Case> = {
     held: 'first',
     heldHangs: true,
     unstated: true,
+    without: { ms: 8500, adds: 3 },
   },
   'every link hangs': { held: true, link: [HUNG] },
   // The receiver's own search begins in it, a second after it asks.
@@ -97,6 +101,13 @@ const CASES: Record<string, Case> = {
     outage: [800, 1300],
   },
 }
+
+/** No film comes in them without the early search either: no file has its link in the time it is given. */
+const NO_FILM = [
+  'link in 10 s',
+  'every link hangs',
+  'every link hangs, an outage meanwhile',
+]
 
 const turn = () => new Promise((next) => setImmediate(next))
 beforeEach(() => {
@@ -199,9 +210,11 @@ async function start(
     addons['torrentio.test'] = async () =>
       about.lower ? listing('a', '720p') : none()
   /** How long the debrid takes for this one, which counts. */
-  const turnOf = (what: 'link' | 'add', asked: string) => {
+  const turnOf = (what: 'link' | 'add', body: RequestInit['body']) => {
     const turn = sent[what]++
-    if (about.heldHangs && asked.includes('%2Fa1')) return HUNG
+    // It reads the form that the client sends as well as its text.
+    const link = new URLSearchParams(body as string).get('link')
+    if (about.heldHangs && link?.includes('/a1')) return HUNG
     const takes = about.onlyEarly && !early ? undefined : about[what]
     return takes?.[Math.min(turn, takes.length - 1)]
   }
@@ -221,7 +234,7 @@ async function start(
     if (lists) return lists(init.signal)
     if (isOut()) return new Response(null, { status: 503 })
     const what = slow[pathname]
-    const takes = what && turnOf(what, init.body as string)
+    const takes = what && turnOf(what, init.body)
     if (takes === undefined) return answers(url, init)
     if (about.lost && takes === HUNG) await answers(url, init)
     await after(takes, init.signal)
@@ -258,11 +271,21 @@ test.each([1500, 2000, 12_000])(
     // The first start of an app also reads what the others find kept.
     await start(it, body, { held: true }, boot, false)
     const worse: object[] = []
+    // Two starts that never got as far as the debrid would compare as equal.
+    const empty: object[] = []
     for (const [what, about] of Object.entries(CASES)) {
       const today = await start(it, body, about, boot, false)
+      const { status, ms, adds } = today
+      const { without = { ms, adds } } = about
+      if (
+        !NO_FILM.includes(what) &&
+        !isDeepStrictEqual([status, { ms, adds }], [200, without])
+      )
+        empty.push({ what, today })
       const now = await start(it, body, about, boot, true)
       if (isWorse(now, today)) worse.push({ what, today, now })
     }
+    expect(empty).toEqual([])
     expect(worse).toEqual([])
   },
 )
