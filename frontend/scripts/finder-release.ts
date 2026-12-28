@@ -159,9 +159,15 @@ function putOnline(vps: Vps, web: string, code: number, before: number) {
   const sums = readFileSync(join(web, '..', 'teste.sha256'), 'utf8').trim()
   const at = `set -eu\ncd ${SERVER}\n`
   const right = (folder: string) =>
-    `(cd ${folder} && test "$(find . -mindepth 1 | wc -l)" = ${FILES.length} && sha256sum --quiet -c - <<'SUMS'\n${sums}\nSUMS\n)\n`
-  const there = vps.run(`${at}if test -e ${code}; then echo there; fi\n`).trim()
-  if (there !== 'there') {
+    `(cd ${folder} && test "$(find . -mindepth 1 | wc -l)" = ${FILES.length} && sha256sum --quiet -c - >&2 <<'SUMS'\n${sums}\nSUMS\n)\n`
+  // One that stopped before the channel moved may have left another build.
+  const there = vps
+    .run(
+      `${at}if test -e ${code}; then if ${right(String(code))}then echo same; else echo other; fi; fi\n`,
+    )
+    .trim()
+  if (there === 'other') vps.run(at + withdrawn(code))
+  if (there !== 'same') {
     const stage = `.${code}.next`
     vps.run(`${at}rm -rf ${stage}\nmkdir -m 0755 ${stage}\n`)
     for (const file of FILES)
@@ -171,6 +177,18 @@ test ! -e ${stage}\n`)
   }
   vps.run(at + right(String(code)) + pointed('teste', code, before))
 }
+
+/** Takes a version off the server, unless a channel has it: what is published never changes. */
+const withdrawn = (code: number) => `for channel in teste estavel; do
+  if test "$(readlink $channel)" = ${code}; then
+    echo "$channel already has another build of ${code}" >&2
+    exit 1
+  fi
+done
+rm -rf .${code}.old
+mv -T ${code} .${code}.old
+rm -rf .${code}.old
+`
 
 /** Moves a channel from `before` to `code`; it may be there already. */
 const pointed = (channel: string, code: number, before: number) =>
@@ -182,15 +200,33 @@ if test "$now" != ${code}; then
 fi
 test "$(readlink ${channel})" = ${code}\n`
 
-/** This version's own folder: the one a run that died left ready, or a new
- * one. */
+/** Whether a folder has a ready build of this commit. `prepare` wrote the commit beside the source it took: the mark
+ * may name another, from before #5098. */
+function isReady(folder: string, commit: string) {
+  const source = join(folder, 'source', 'ANDROID-RELEASE.md')
+  return (
+    existsSync(join(folder, 'teste.sha256')) &&
+    existsSync(source) &&
+    readFileSync(source, 'utf8').includes(commit)
+  )
+}
+
+/** This version's own folder: the one a run that died left ready with this commit, or a new one. The server says
+ * whether `teste` has the version: a folder here may be gone, and the site may give an old answer. */
 function folderFor(
   world: ReleaseWorld,
   { code, name }: Version,
   commit: string,
 ) {
   const own = folders(world).find((folder) => markOf(folder)?.code === code)
-  const ready = own !== undefined && existsSync(join(own, 'teste.sha256'))
+  const ready = own !== undefined && isReady(own, commit)
+  if (
+    !ready &&
+    world.vps().run(`readlink ${SERVER}/teste\n`).trim() === String(code)
+  )
+    throw new Error(
+      `teste already has ${code}, and the build here is not of ${commit}: a published version never changes. Publish the commit it was built from, or make a new version`,
+    )
   if (own !== undefined && !ready) rmSync(own, { recursive: true })
   const folder = ready ? own : join(world.folder, `${name}-${code}`)
   mkdirSync(folder, { recursive: true, mode: 0o700 })
