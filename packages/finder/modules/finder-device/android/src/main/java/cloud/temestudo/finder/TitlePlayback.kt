@@ -553,6 +553,7 @@ internal fun PlayerView.createTitlePlayer(playback: TitlePlayback?, url: String,
         .setAudioAttributes(AudioAttributes.DEFAULT, true)
         .build()
     this.player = media
+    Measure.probe(media)
     backstage.told {
         if (playback != null) StyledOverlay(this, media, playback, player).attach()
         playback?.volume?.attach(media)
