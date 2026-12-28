@@ -85,6 +85,7 @@ import {
 } from './side-search'
 import { sourceNumbers } from './source-numbers'
 import { keyWorks } from './key-rests'
+import { converterKnownDown } from './converter-state'
 import { unstatedSearch, type UnstatedSearch } from './unstated-search'
 // Older clients cannot consume a continuation and expect a bounded batch.
 const LEGACY_BATCH = 2
@@ -1477,12 +1478,22 @@ type Opened = Awaited<ReturnType<typeof openThrough>> & { skipped: number }
 const playedAudio = (selected: Candidate, definite: boolean) =>
   (definite && knownAudio([selected]).get(selected)) || audioOf(selected)
 
+/** Whether the browser opens the file, and the converter is known to be down
+ * (#4917) or failed this file (#4918): the page does not wait for it. A file
+ * she picked is still asked for. */
+const skipsConverter = (
+  { selected, client }: Opened,
+  { manual, converterFailed }: SourceOptions,
+) =>
+  client.converted !== undefined &&
+  !selected.needsConverter &&
+  (converterKnownDown() || (!manual && converterFailed?.(selected) === true))
+
 /** What the answer says of the file that opened, and of the key it opened
  * through. */
-function playedFile(
-  { selected, url, linkId, download, skipped, client, ...opened }: Opened,
-  { step, failedFiles, capabilities }: SourceOptions,
-) {
+function playedFile(played: Opened, options: SourceOptions) {
+  const { selected, url, linkId, download, skipped, client, ...opened } = played
+  const { step, failedFiles, capabilities } = options
   keyWorks(client)
   const tracksId = definiteFile(selected, opened)
   // What is known is of that file, and not of another one opened for it.
@@ -1505,6 +1516,7 @@ function playedFile(
     download,
     /** A page reads only the links of a debrid that converts. */
     converts: client.converted ? undefined : (false as const),
+    converterDown: skipsConverter(played, options) || undefined,
     fileId: failedFiles && playbackFile(selected),
     next: selected.next,
     /** Sources before it that did not open (#2092). */

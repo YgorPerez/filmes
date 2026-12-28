@@ -232,6 +232,15 @@ class FailureReportTest {
         assertEquals(404, reports().single().getInt("status"))
     }
 
+    /** Nothing broke (#4920): there is no file yet. */
+    @Test fun anEpisodeThatHasNotAiredIsNotReported() {
+        repeat(3) {
+            screen.answer(JSONObject("""{"error":"no_source","status":404,"notAired":{"message":"Este episódio ainda não estreou"}}"""))
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        assertEquals(emptyList<String>(), codes())
+    }
+
     @Test fun theDayOfAWithheldEpisodeThatNobodyAnswersIsReported() {
         viewing = JSONObject(viewing).put("episode",
             JSONObject("""{"episode":"tt9050713","season":2,"number":1,"title":"Inverno","code":"T2E1"}""")).toString()

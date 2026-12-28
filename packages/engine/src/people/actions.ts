@@ -1,3 +1,4 @@
+import type { PlaceholderServices } from '../catalog/placeholder-seasons.ts'
 import { existsSync } from 'node:fs'
 import { Effect } from 'effect'
 import {
@@ -114,7 +115,12 @@ import { reloadPersonTrakt, requireImportTables } from '../imports/trakt.ts'
 // word for word.
 
 /** What a `pessoa` action needs. */
-export type PersonServices = Environment | Sqlite | Run | DataStore
+export type PersonServices =
+  | Environment
+  | Sqlite
+  | Run
+  | DataStore
+  | PlaceholderServices
 
 /** How a `pessoa` write can fail. */
 export type PersonWriteError = EngineError | SqliteError | GitError

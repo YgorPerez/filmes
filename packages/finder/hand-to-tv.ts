@@ -1,5 +1,5 @@
 import type { TvTitle } from './live.ts'
-import type { remoteLink } from './remote-link.ts'
+import { REPLACED, type remoteLink } from './remote-link.ts'
 import { AWAY, type Said, type watchOnTv } from './watch-on-tv.ts'
 
 // Ver na TV (#3768): what plays in this device's player goes on on a TV, from
@@ -11,13 +11,23 @@ import { AWAY, type Said, type watchOnTv } from './watch-on-tv.ts'
 /** What the player shows meanwhile. */
 export type HandStep =
   | { step: 'wait'; words: string; seconds: number }
-  | { step: 'ask'; title: string; text?: string; answers: string[] }
+  /** `reason`: what went wrong, when that is why it asks. */
+  | {
+      step: 'ask'
+      title: string
+      text?: string
+      answers: string[]
+      reason?: string
+    }
   /** The film stays here, and the words say why; `reason` is their kind, for
    * the player's last steps. */
   | {
       step: 'refused'
       words: string
-      reason: Exclude<Said, 'opening' | 'asking'> | 'no_answer'
+      reason:
+        | Exclude<Said, 'opening' | 'asking' | 'waiting'>
+        | 'no_answer'
+        | 'replaced'
     }
   | { step: 'accepted' }
 
@@ -25,6 +35,9 @@ const ANSWER_SECONDS = 15
 /** Someone goes to the TV, and may type a PIN on it. A TV from before `place`
  * asks for it too, and does not say that it does when it had a player open. */
 const PERSON_SECONDS = 120
+/** The TV keeps the title for `PERSON_SECONDS` while it asks who is watching
+ * (#4924), and says when that is over. */
+const CHOOSER_SECONDS = PERSON_SECONDS + 10
 
 /** Which TVs the player can offer; undefined while nobody said
  * so, and then it offers neither the TV nor the guide of them (#4027). */
@@ -85,8 +98,9 @@ export function handToTv(
 
   link.subscribe(() => {
     if (going?.tv === undefined) return
-    const { tv, frame } = link.state()
+    const { tv, frame, notice } = link.state()
     if (tv?.id !== going.tv) return lost('away')
+    if (notice === REPLACED) return refuse(REPLACED, 'replaced')
     // A TV from before this says nothing of a title it starts or replaces:
     // the answer is that it plays it.
     if (
@@ -117,6 +131,8 @@ export function handToTv(
         ask({ title, text, answers }) {
           if (going !== mine) return
           mine.answers = answers.map(({ onPress }) => onPress)
+          // Until she answers, what the TV does is not about this film.
+          mine.tv = undefined
           show({
             step: 'ask',
             title,
@@ -127,6 +143,7 @@ export function handToTv(
         say(words, answer) {
           if (going !== mine) return
           if (answer === 'asking') return wait(words, PERSON_SECONDS)
+          if (answer === 'waiting') return wait(words, CHOOSER_SECONDS)
           if (answer !== 'opening') return refuse(words, answer)
           going = undefined
           show({ step: 'accepted' })

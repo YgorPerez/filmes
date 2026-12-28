@@ -1509,6 +1509,7 @@ export * from './stats/compare.ts'
 export { refreshAddedEpisodes } from './catalog/added-episodes.ts'
 export { currentEpisode, formerEpisodes } from './episodes/move.ts'
 export { nameEpisodes, nameWatchedShows } from './catalog/episode-names.ts'
+export { unlistedSeasons } from './catalog/season-places.ts'
 export {
   correctEpisode,
   episodeHistory,

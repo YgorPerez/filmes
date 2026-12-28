@@ -12,6 +12,9 @@ export type Place = {
   /** The picture's own height. */
   picture: number
   delivery?: 'direct' | 'converted'
+  /** Only the debrid's converter opens it, and it is down (#4917): a link
+   * never needs it. */
+  needsConverter?: boolean
   /** Its listing names no language, and it is read before it plays (#3778). */
   unstated: boolean
   /** How a file arrives: from a debrid that may have it ready, from one that
@@ -25,6 +28,13 @@ export type Place = {
  * language. */
 const isDoubted = (file: Place, link: Place) =>
   file.unstated && !link.unstated && file.picture <= link.picture
+
+/** Whether the file has to be converted for the picture the link has as it
+ * is. */
+const isConvertedFor = (file: Place, link: Place) =>
+  file.picture === link.picture &&
+  file.delivery === 'converted' &&
+  link.delivery === 'direct'
 
 /** Whether nothing shows the file here. */
 const isDark = ({ arrives }: Place) =>
@@ -40,11 +50,10 @@ const isWorse = (file: Place, link: Place) =>
   file.misses > link.misses ||
   (file.misses === link.misses &&
     (file.arrives === 'later' ||
+      file.needsConverter === true ||
       file.height < link.height ||
       isDoubted(file, link) ||
-      (file.picture === link.picture &&
-        file.delivery === 'converted' &&
-        link.delivery === 'direct')))
+      isConvertedFor(file, link)))
 
 /** Whether `file` goes after a link at `link`: never one that is ready and all
  * that was asked for. */

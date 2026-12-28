@@ -398,13 +398,14 @@ export async function timeResolver(
   route: 'debrid' | 'torrent' | 'list',
   signal: AbortSignal | undefined,
   run: () => Promise<Response>,
+  worked = (reply: Response) => reply.status === 200,
 ) {
   const stages: Stage[] = []
   let ends = (stage: Stage) => void stages.push(stage)
   const whole = starts(body) ? 'resolver' : 'resolver-next'
   const answer = await resolving.run(
     (stage) => ends(stage),
-    () => timed(whole, run, (reply) => reply.status === 200),
+    () => timed(whole, run, worked),
   )
   if (signal?.aborted) {
     ends = () => {}

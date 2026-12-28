@@ -312,6 +312,8 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
         FinderStore.Refused.listener = null
         connectivity?.unregisterNetworkCallback(network)
         reactApplicationContext.runOnUiQueueThread {
+            // The pages that come next say who is chosen in them.
+            host?.page("chosen", "")
             remote.close()
             VolumeKeys.open = null
         }
@@ -372,7 +374,9 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
 
     /** The remote of the whole TV (#3145). None on a TV. */
     private val wholeTv = if (context.isTelevision()) null else
-        WholeTv(store.wholeTvs, AndroidTvKeys, AndroidTvSearch(context), { context.onWifi() }) { frame ->
+        WholeTv(store.wholeTvs, AndroidTvKeys, AndroidTvSearch(context), { context.onWifi() },
+            link = { callLink(it, context.packageName) },
+            mark = { address -> store.deviceToken()?.let { placeMark(it.substringBefore('.'), address) } }) { frame ->
             reactApplicationContext.emitDeviceEvent("FinderWholeTv", frame.toString())
         }
 

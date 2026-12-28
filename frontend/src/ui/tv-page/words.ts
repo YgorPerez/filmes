@@ -38,10 +38,11 @@ export function pageMessages(
 }
 
 export function whyNot(
-  { error, tried }: NoSource,
+  { error, tried, notAired }: NoSource,
   read: Messages,
   { episode, words = {} }: { episode: boolean; words?: Words },
 ): string {
+  if (notAired) return notAired.message
   const { tv, shared } = read()
   const said = words[error] ?? tv[error] ?? shared[error]
   if (said) return said

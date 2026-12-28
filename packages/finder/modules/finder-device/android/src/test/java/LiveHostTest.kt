@@ -42,6 +42,7 @@ class LiveHostTest {
     private val told = mutableListOf<JSONObject>()
     private var now = 0L
     private lateinit var host: LiveHost
+    private var addresses = emptyList<String>()
     /** What the site answers to this TV's own token. */
     private var answer = 200
     private val factory = object : WebSocket.Factory {
@@ -54,7 +55,7 @@ class LiveHostTest {
     @Before fun pairedTv() {
         store = FinderStore(app) { key }
         store.pair("home.secret")
-        host = LiveHost(app, { store }, factory, { store.revokeIfRejected(it, answer) }, { told.add(it) }, { now })
+        host = LiveHost(app, { store }, factory, { store.revokeIfRejected(it, answer) }, { told.add(it) }, { now }, addresses = { addresses })
     }
 
     @After fun signOut() {
@@ -76,6 +77,7 @@ class LiveHostTest {
     private class Player : LiveHost.Viewing {
         val received = mutableListOf<JSONObject>()
         override val attendees = JSONArray(listOf("iara", "teo"))
+        override var closing = false
         override fun receive(frame: JSONObject) { received.add(frame) }
         fun types() = received.map { it.getString("type") }
     }
@@ -244,6 +246,163 @@ class LiveHostTest {
         assertEquals(heard, told.size)
         assertTrue(player.received.isEmpty())
         assertEquals("busy", connections.last().sent.last().getString("answer"))
+    }
+
+    @Test fun aTitleItsSenderConfirmedGoesToTheOpenPlayerAndToThePagesOnceThatCloses() {
+        host.onScreen(true)
+        server("""{"type":"opened","id":"tv",${phones(true)}}""")
+        val title = """{"type":"title","replace":true,"film":"tt9000101","chooser":"iara","controller":"p1"}"""
+        val player = Player()
+        host.attach(player)
+        val heard = told.size
+        server(title)
+        assertEquals(title, player.received.last().toString())
+        assertEquals(heard, told.size)
+        player.closing = true
+        server(title)
+        assertEquals(1, player.types().count { it == "title" })
+        assertEquals(title, told.last().toString())
+    }
+
+    @Test fun thePhoneThatSentATitleHearsThatAnotherTookItsPlace() {
+        host.onScreen(true)
+        server("""{"type":"opened","id":"tv",${phones(true)}}""")
+        host.replaced(JSONObject("""{"type":"title","film":"tt9050703","episodeId":"tt9050733","season":2,"episode":1,
+            "position":9000,"chooser":"iara","controller":"p1"}"""))
+        assertEquals("""{"type":"replaced","controller":"p1","film":"tt9050703","episodeId":"tt9050733","season":2,"episode":1}""",
+            connections.last().sent.last().toString())
+        val sent = connections.last().sent.size
+        // One from before the phones had a name here.
+        host.replaced(JSONObject("""{"type":"title","film":"tt9000101"}"""))
+        assertEquals(sent, connections.last().sent.size)
+    }
+
+    private val waitingTitle = """{"type":"title","wait":true,"film":"tt9000101","position":9000,"chooser":"iara","controller":"p1"}"""
+    private fun answers() = connections.last().sent.filter { it.getString("type") == "title" }.map { it.getString("answer") }
+
+    @Test fun aTitleWaitsForSomeoneToBeChosenAndThenGoesToThePages() {
+        host.onScreen(true)
+        server("""{"type":"opened","id":"tv",${phones(true)}}""")
+        val heard = told.size
+        server(waitingTitle)
+        assertEquals(listOf("waiting"), answers())
+        assertEquals(heard, told.size)
+        later(119)
+        host.page("chosen", "yes")
+        assertEquals("""{"type":"title","film":"tt9000101","position":9000,"chooser":"iara","controller":"p1"}""", told.last().toString())
+        // Once, and never again.
+        host.page("chosen", "")
+        host.page("chosen", "yes")
+        later(300)
+        assertEquals(heard + 1, told.size)
+        assertEquals(listOf("waiting"), answers())
+        // With someone chosen it goes at once.
+        server(waitingTitle)
+        assertEquals(heard + 2, told.size)
+        assertEquals(listOf("waiting"), answers())
+    }
+
+    @Test fun aTitleNobodyIsChosenForGoesAfterAWhileAndItsPhoneHearsIt() {
+        host.onScreen(true)
+        server("""{"type":"opened","id":"tv",${phones(true)}}""")
+        server(waitingTitle)
+        val heard = told.size
+        later(120)
+        assertEquals(listOf("waiting", "nobody"), answers())
+        host.page("chosen", "yes")
+        assertEquals(heard, told.size)
+    }
+
+    @Test fun aWaitingTitleGoesWhenAnotherStartsOrItsPhoneLeaves() {
+        host.onScreen(true)
+        server("""{"type":"opened","id":"tv",${phones(true)}}""")
+        val gone = mapOf<String, () -> Unit>(
+            "another title" to { server("""{"type":"title","replace":true,"film":"tt9000102","chooser":"iara","controller":"p2"}""") },
+            "a player" to { Player().let { host.attach(it); host.detach(it) } },
+            "its phone" to { server("""{"type":"remotes",${phones(false)}}""") },
+            "the connection" to { closed(1006); later(3); server("""{"type":"opened","id":"tv",${phones(true)}}""") },
+        )
+        for ((what, leave) in gone) {
+            server(waitingTitle)
+            leave()
+            val heard = told.size
+            host.page("chosen", "yes")
+            assertEquals(what, heard, told.size)
+            later(300)
+            assertFalse(what, "nobody" in answers())
+            host.page("chosen", "")
+        }
+    }
+
+    /** It is what the TV is opening, so its place is asked for as a playing one's (#4921). */
+    @Test fun anotherPhoneIsAskedBeforeItTakesThePlaceOfAWaitingTitle() {
+        host.onScreen(true)
+        server("""{"type":"opened","id":"tv",${phones(true)}}""")
+        val replaced = { connections.last().sent.filter { it.getString("type") == "replaced" }.map { it.getString("controller") } }
+        val other = """{"type":"title","wait":true,"film":"tt9000102","chooser":"iara","controller":"p2"}"""
+        server(waitingTitle)
+        later(60)
+        server(other)
+        assertEquals(listOf("waiting", "busy"), answers())
+        assertEquals(emptyList<String>(), replaced())
+        // The one that waited goes on from the time it had.
+        later(60)
+        assertEquals(listOf("waiting", "busy", "nobody"), answers())
+        server(waitingTitle)
+        server(other.replace("{\"type\"", "{\"replace\":true,\"type\""))
+        assertEquals(listOf("waiting", "waiting"), answers().drop(3))
+        assertEquals(listOf("p1"), replaced())
+        host.page("chosen", "yes")
+        assertEquals("tt9000102", told.last().getString("film"))
+    }
+
+    @Test fun thePhoneOfTheWaitingTitleIsAskedOnlyForAnotherTitle() {
+        host.onScreen(true)
+        server("""{"type":"opened","id":"tv",${phones(true)}}""")
+        server(waitingTitle)
+        server(waitingTitle.replace("9000,", "12000,"))
+        assertEquals(listOf("waiting", "waiting"), answers())
+        server(waitingTitle.replace("tt9000101", "tt9000102"))
+        assertEquals(listOf("waiting", "waiting", "busy"), answers())
+        assertTrue(connections.last().sent.none { it.getString("type") == "replaced" })
+        host.page("chosen", "yes")
+        assertEquals("tt9000101", told.last().getString("film"))
+        assertEquals(12_000, told.last().getInt("position"))
+    }
+
+    @Test fun theCodeOfAPhonesLinkGoesBackOnceAsSoonAsTheServerListens() {
+        val calls = { connections.flatMap { it.sent }.filter { it.getString("type") == "called" }.map { it.getString("code") } }
+        host.called("a".repeat(22))
+        host.onScreen(true)
+        assertEquals(emptyList<String>(), calls())
+        server("""{"type":"opened","id":"tv","remotes":[]}""")
+        assertEquals(listOf("a".repeat(22)), calls())
+        closed(1006)
+        later(3)
+        server("""{"type":"opened","id":"tv","remotes":[]}""")
+        assertEquals(1, calls().size)
+        // Already open.
+        host.called("b".repeat(22))
+        assertEquals(listOf("a".repeat(22), "b".repeat(22)), calls())
+        // One the server has forgotten by now.
+        host.onScreen(false)
+        host.called("c".repeat(22))
+        now += 60_000
+        host.onScreen(true)
+        server("""{"type":"opened","id":"tv","remotes":[]}""")
+        assertEquals(2, calls().size)
+    }
+
+    @Test fun theTvSaysWhereItIsByAMarkOfItsCasaAndNeverByItsAddress() {
+        addresses = listOf("192.0.2.7")
+        host.onScreen(true)
+        connections.last().let { it.listener.onOpen(it, okhttp3.Response.Builder().request(Request.Builder().url("$ORIGIN/").build())
+            .protocol(okhttp3.Protocol.HTTP_1_1).code(101).message("").build()) }
+        later()
+        val hello = connections.last().sent.single()
+        // printf 'home|192.0.2.7' | sha256sum | cut -c1-16
+        assertEquals("""["c1f9f739a8f57cb4"]""", hello.getJSONArray("near").toString())
+        assertFalse("192.0.2.7" in hello.toString())
     }
 
     @Test fun aTitleOnThePhoneClosesThePlayerAndWithNoneTheTvSaysSoAtOnce() {

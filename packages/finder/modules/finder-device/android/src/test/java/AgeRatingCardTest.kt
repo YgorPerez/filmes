@@ -40,10 +40,11 @@ class AgeRatingCardTest {
         .put("sources", JSONArray("[1,2]")).put("fileId", "$n".repeat(64)).put("audio", JSONArray("[\"en\"]"))
         .put("details", JSONObject(details))
 
-    private fun open(tv: Boolean = true, position: String = "bottom"): LoadingChoicesTest.Viewing {
+    /** [title]: what the player opens on, a film unless a phone sent it. */
+    private fun open(tv: Boolean = true, position: String = "bottom", title: String = """"film":"tt9000104","title":"Fronteira""""): LoadingChoicesTest.Viewing {
         androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(!tv)
         shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature("amazon.hardware.fire_tv", tv)
-        return screens.open(LoadingChoicesTest.Viewing::class.java, Intent().putExtra("viewing", """{"film":"tt9000104","title":"Fronteira",
+        return screens.open(LoadingChoicesTest.Viewing::class.java, Intent().putExtra("viewing", """{$title,
             "household":"home","attendees":["bruno"],"playbackProfile":{"preferredAudioLanguage":"en","fallbackAudioLanguage":"en",
             "subtitleLanguage":"pt-BR","subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium","subtitleStyle":"white",
             "subtitlePosition":"$position"}}""")).get()
@@ -138,6 +139,35 @@ class AgeRatingCardTest {
             }
             screens.close(viewing)
         }
+    }
+
+    /** A title sent to this TV has its own rating (#4916), and never the one of the title before it. */
+    @Test fun aTitleSentOverAnotherShowsItsOwnRating() {
+        val viewing = open()
+        viewing.starts()
+        later(12)
+        viewing.receive(JSONObject().put("type", "title").put("replace", true).put("film", "tt9000102").put("chooser", "bruno"))
+        later(0)
+        assertEquals("tt9000102", viewing.asked.last().getString("film"))
+        assertTrue(viewing.asked.last().optBoolean("details"))
+        viewing.starts(2, """{"title":"Maré Baixa","ageRating":"18","brazilianRating":"18"}""")
+        later(6)
+        assertEquals("Classificação indicativa: 18 anos", viewing.rating)
+        later(6)
+        viewing.receive(JSONObject().put("type", "title").put("replace", true).put("film", "tt9000103").put("chooser", "bruno"))
+        later(0)
+        viewing.starts(3, """{"title":"Cidade de Vidro","ageRating":"10","brazilianRating":null}""")
+        repeat(12) {
+            later(1)
+            assertNull(viewing.rating)
+        }
+    }
+
+    @Test fun aTitleSentWithNothingPlayingShowsItsRating() {
+        val viewing = open(title = """"films":[],"cast":{"type":"title","film":"tt9000104","chooser":"bruno"}""")
+        viewing.starts()
+        later(6)
+        assertEquals(SAID, viewing.rating)
     }
 
     @Test fun itWaitsForAQuestionToGo() {

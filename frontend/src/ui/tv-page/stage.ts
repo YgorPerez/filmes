@@ -95,6 +95,8 @@ export class Stage implements Taker {
   private _typed = ''
   private _trouble: string | undefined
   private _checking = false
+  /** The last title sent: what was asked for one of before counts no more. */
+  private _asked = 0
   private _bar: ReturnType<typeof setTimeout> | undefined
   private _at = 0
   /** Of what the arrows are in: another starts from its first button. */
@@ -144,7 +146,9 @@ export class Stage implements Taker {
     this._typed = ''
     this._trouble = undefined
     const { receiver, site } = this._given
+    const asked = ++this._asked
     const read = await site.casa()
+    if (asked !== this._asked) return
     const error = refusal(read, person)
     if (error === undefined) this._casa = read as Casa
     else if (!this._session) this._failure = this._whyNot({ error, tried: 0 })
@@ -157,7 +161,9 @@ export class Stage implements Taker {
   private _profileOf = (person: string) =>
     this._casa?.profiles.find((each) => each.person === person)
   private async _leave() {
+    const asked = ++this._asked
     const kept = this._session ? await this._session.leave() : true
+    if (asked !== this._asked) return
     this._run(this._given.receiver.left(kept))
     this._relock()
   }
@@ -197,7 +203,7 @@ export class Stage implements Taker {
   private async _submit() {
     const question = this._question()
     const pin = this._typed
-    if (!question?.pin || this._checking || pin.length < DIGITS) return
+    if (!question || this._checking || pin.length < DIGITS) return
     const { receiver, site } = this._given
     this._typed = ''
     this._trouble = undefined
@@ -219,7 +225,6 @@ export class Stage implements Taker {
     if (this._typed.length === DIGITS) void this._submit()
   }
   private _erase = () => this._type(this._typed.slice(0, -1))
-  private _accept = () => this._run(this._given.receiver.accept())
   private _decline = () => this._run(this._given.receiver.decline())
   private _dismiss = () => {
     this._failure = undefined
@@ -285,7 +290,7 @@ export class Stage implements Taker {
   /** The buttons on the screen, which the pointer of a TV also reaches. */
   private _panel(): Panel {
     const question = this._question()
-    if (question) return question.pin ? this._pad() : this._choice()
+    if (question) return this._pad()
     if (this._session) return this._over(this._session)
     if (this._failure === undefined) return { name: '', row: 1, buttons: [] }
     const back = { label: 'Voltar', press: this._dismiss }
@@ -303,13 +308,6 @@ export class Stage implements Taker {
       { label: 'Apagar', press: this._erase },
     ]
     return { name: 'pin', row: 3, buttons }
-  }
-  private _choice(): Panel {
-    const buttons = [
-      { label: 'Assistir', press: this._accept },
-      { label: 'Agora não', press: this._decline },
-    ]
-    return { name: 'replace', row: 2, buttons }
   }
   /** Over what plays. */
   private _over({ view, play, next, choose }: Viewing): Panel {
@@ -340,7 +338,7 @@ export class Stage implements Taker {
   /** Back takes the last digit first, and then what is on the top. */
   private _goBack(key: TvKey) {
     const question = this._question()
-    if (question?.pin && this._typed && key === 'back') this._erase()
+    if (question && this._typed && key === 'back') this._erase()
     else if (question) this._decline()
     else if (this._session) void this._end()
     else this._dismiss()
@@ -362,7 +360,7 @@ export class Stage implements Taker {
   }
   /** A digit of a remote that has them. */
   digit(value: string) {
-    if (this._question()?.pin) this._type(this._typed + value)
+    if (this._question()) this._type(this._typed + value)
   }
 
   private _viewed(session: Viewing) {

@@ -59,3 +59,11 @@ export function revealFailure(frame: HTMLElement) {
   if (was === undefined || scrollerOf(player).scrollTop > was) return
   frame.scrollIntoView({ block: 'nearest' })
 }
+
+/** Puts the focus on the player itself, for when what had it leaves. */
+export function focusPlayer(whole: HTMLElement | null | undefined) {
+  if (!whole) return
+  whole.tabIndex = -1
+  whole.style.outline = 'none'
+  whole.focus({ preventScroll: true })
+}
