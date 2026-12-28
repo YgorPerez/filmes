@@ -300,6 +300,7 @@ export const AdjacentSeats: Story = {
 }
 
 const exampleMap = {
+  remainingMs: 30_000,
   checkedAt: '20/11/2026 às 11:35',
   screenCenter: 0,
   screenWidth: 4,

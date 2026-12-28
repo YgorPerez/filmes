@@ -8,7 +8,7 @@ import { buttonClass } from './ds/button-class'
 export type Inventory = {
   pending: boolean
   criteria: string
-  check: (id: string) => Promise<void>
+  check: (id: string, purchase?: boolean) => Promise<void>
 }
 
 function Handoff({ item, block }: { item: Showtime; block: SeatBlock }) {
@@ -63,12 +63,14 @@ export default function CinemaCheckout({
   const suggestion = JSON.stringify([block.row, block.labels, block.dBox])
   async function check() {
     setPending(true)
-    await inventory.check(seatCheckKey(item)).finally(() => setPending(false))
+    await inventory
+      .check(seatCheckKey(item), true)
+      .finally(() => setPending(false))
     setAccepted(suggestion)
   }
   return (
     <div className="flex flex-col items-start gap-2" aria-live="polite">
-      <BlockDetails block={block} />
+      {!pending && <BlockDetails block={block} />}
       {accepted && accepted !== suggestion ? (
         <>
           <p className="text-body-m">

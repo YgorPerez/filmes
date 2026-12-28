@@ -12,15 +12,18 @@ export const readCinemaSchedules = createServerFn({ method: 'GET' })
 
 export const refreshSeats = createServerFn({ method: 'POST' })
   .middleware([ownerMiddleware])
-  .validator((ids: string[]) =>
-    Array.isArray(ids) &&
-    ids.length <= seatBatchSize &&
-    ids.every((id) => typeof id === 'string')
-      ? ids
-      : [],
-  )
+  .validator((request: { ids: string[]; purchase: boolean }) => {
+    const { ids, purchase } = request ?? {}
+    return Array.isArray(ids) &&
+      typeof purchase === 'boolean' &&
+      (!purchase || ids.length === 1) &&
+      ids.length <= seatBatchSize &&
+      ids.every((id) => typeof id === 'string')
+      ? { ids, purchase }
+      : { ids: [], purchase: false }
+  })
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
     const { freshSeatMaps } = await import('#/platform/cinema-schedules')
-    return freshSeatMaps(data)
+    return freshSeatMaps(data.ids, data.purchase)
   })

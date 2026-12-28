@@ -1,8 +1,17 @@
 import type { Page, TestInfo } from '@playwright/test'
-import { expect, loginAsBruno, reactHydrated, snap, test } from './support'
+import {
+  expect,
+  loginAs,
+  loginAsBruno,
+  reactHydrated,
+  snap,
+  test,
+} from './support'
 
 test('compare filtered Guarulhos sessions and verify changed seats before checkout', async ({
   page,
+  browser,
+  baseURL,
 }, info) => {
   await loginAsBruno(page)
   await page.clock.install()
@@ -38,8 +47,53 @@ test('compare filtered Guarulhos sessions and verify changed seats before checko
   ).toBeVisible()
   await page.evaluate(() => window.scrollTo(0, 0))
   await snap(page, info, 'block')
+  // The offline provider changes G7/G6 and H4/H7 on its second read.
+  const other = await browser.newContext({ baseURL })
+  try {
+    const vera = await other.newPage()
+    await loginAs(vera, 'vera@example.org')
+    await vera.clock.install()
+    await vera.goto('/cinemas')
+    await reactHydrated(vera.getByRole('main'))
+    await vera.getByRole('searchbox').fill('órbita')
+    await vera.getByLabel('Pessoas', { exact: true }).fill('2')
+    await vera.getByLabel('Fileira mínima').fill('3')
+    await vera
+      .getByRole('button', { name: /Verificar assentos.*17:20/ })
+      .click()
+    await expect(vera.getByText(/H4, H7.*3ª fileira/)).toBeVisible()
+    await expect(page.getByText(/G7, G6.*2ª fileira/)).toBeVisible()
+    // An unrelated check must not extend this map's lifetime.
+    await vera.clock.fastForward(20_000)
+    const release = Promise.withResolvers<void>()
+    await vera.route(
+      '**/_serverFn/**',
+      async (route) => {
+        await release.promise
+        await route.continue()
+      },
+      { times: 1 },
+    )
+    await vera
+      .getByRole('button', { name: /Verificar assentos.*18:20/ })
+      .click()
+    await expect(
+      vera.getByRole('button', { name: /Verificando assentos.*18:20/ }),
+    ).toBeVisible()
+    await vera.clock.fastForward(10_000)
+    await expect(
+      vera.getByRole('button', { name: /Verificar assentos.*17:20/ }),
+    ).toBeVisible()
+    await expect(vera.getByText(/H4, H7/)).toHaveCount(0)
+    release.resolve()
+    await expect(
+      vera.getByText(/Não foi possível verificar os assentos/),
+    ).toBeVisible()
+  } finally {
+    await other.close()
+  }
   await verifyPurchase(page, info)
-  await page.clock.fastForward(61_000)
+  await page.clock.fastForward(30_000)
   await expect(check).toBeVisible()
   await expect(page.getByText(/G1, G2/)).toHaveCount(0)
 })

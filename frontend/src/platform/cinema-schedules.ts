@@ -1,3 +1,4 @@
+import { observe, remaining, type Observation } from './seat-cache'
 import { listingKey, seatCheckKey } from '../content/seat-checks'
 import { compareSeatMaps } from './seat-comparison'
 import { showtimeKey } from '@filmes/finder/cinema-schedules'
@@ -427,7 +428,8 @@ async function freshSeatMap(
   id: string,
   source: () => ReturnType<typeof listings>,
   signal: AbortSignal,
-): Promise<SeatMap | null> {
+  purchase: boolean,
+): Promise<Observation | null> {
   if (!cinemark || !/^(guarulhos|mooca):/.test(id) || id.length > 4096)
     return null
   try {
@@ -435,36 +437,45 @@ async function freshSeatMap(
     signal.throwIfAborted()
     const item = confirmedShowtime(schedules, id)
     const { title, day, time, room, features } = item
-    const map = await cinemark(
-      {
-        cinema: item.cinema.id,
-        id: item.cinema.id === 'guarulhos' ? item.id : undefined,
-        title,
-        day,
-        time,
-        room,
-        features,
-        today,
-      },
-      signal,
-    )
-    if (!validSeatMap(map)) throw new ListingFailure('unverified map')
-    return map
+    const reader = cinemark
+    return await observe(id, purchase, async () => {
+      const map = await reader(
+        {
+          cinema: item.cinema.id,
+          id: item.cinema.id === 'guarulhos' ? item.id : undefined,
+          title,
+          day,
+          time,
+          room,
+          features,
+          today,
+        },
+        signal,
+      )
+      signal.throwIfAborted()
+      if (!validSeatMap(map)) throw new ListingFailure('unverified map')
+      return map
+    })
   } catch (error) {
     report(error)
     return null
   }
 }
 
-export async function freshSeatMaps(ids: string[]) {
+export async function freshSeatMaps(ids: string[], purchase = false) {
   const replay = offline && process.env.E2E_CINEMA_REFRESH
   if (replay) {
     const maps = recordedMaps(replay)
-    return compareSeatMaps(ids, async (id) => maps.get(listingKey(id)) ?? null)
+    return compareSeatMaps(ids, async (id) => {
+      const map = maps.get(listingKey(id))
+      return map ? { ...map, remainingMs: 30_000 } : null
+    })
   }
   let source: ReturnType<typeof listings> | undefined
   const resolveListings = () => (source ??= listings())
-  return compareSeatMaps(ids, (id, signal) =>
-    freshSeatMap(id, resolveListings, signal),
+  const start = Date.now()
+  const results = await compareSeatMaps(ids, (id, signal) =>
+    freshSeatMap(id, resolveListings, signal, purchase),
   )
+  return results.map((result) => remaining(result, start))
 }
