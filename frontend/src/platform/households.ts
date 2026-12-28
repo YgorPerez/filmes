@@ -5803,7 +5803,7 @@ export async function serveTv(request: Request, action: string) {
       play:
         action === 'desfecho'
           ? (body) => outcomeOrProof(appEngine(), body)
-          : castPlay(request, action),
+          : castPlay(request, action === 'receber' ? 'posicao' : action),
     })
   if (action === 'transmissao') return serveCastSender(request, castCasas)
   if (action === 'administrar')

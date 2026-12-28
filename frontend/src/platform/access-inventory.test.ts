@@ -401,6 +401,8 @@ const WAYS = {
     '/api/tv/convite',
     // By a Chromecast's grant, which takes no login (#4029)
     '/api/tv/desfecho',
+    // The Cast receiver exchanges a one-time code for that grant without a browser login.
+    '/api/tv/receber',
   ],
 }
 
@@ -564,8 +566,12 @@ const actions = () => {
     bodyOf('content/household-share.ts', 'HOUSEHOLD_SHARE_ACTIONS'),
     /'([^']+)'/g,
   )
+  const picker = every(
+    bodyOf('platform/households.ts', 'PICKER_ACTIONS'),
+    /\['([^']+)', \w+\]/g,
+  )
   return [
-    ...[...casa, ...share].map((action) => `/api/casa/${action}`),
+    ...[...casa, ...share, ...picker].map((action) => `/api/casa/${action}`),
     ...tv.map((action) => `/api/tv/${action}`),
   ]
 }
