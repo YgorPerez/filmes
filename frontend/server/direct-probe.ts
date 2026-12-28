@@ -130,6 +130,20 @@ function mayAsk(asked: Asked, inThis: number) {
 
 const isDead = ({ hash }: Stream) => (dead.get(hash) ?? 0) > Date.now()
 
+function tracksForLink(
+  file: Stream,
+  found: { url: URL; type: string },
+  asked: Asked,
+  signal: AbortSignal,
+) {
+  const codecs = checksCodecs(asked)
+  const video =
+    codecs && !file.codec && !isHls(found.url) && !/mpegurl/.test(found.type)
+  if (askedLanguages(asked) || video)
+    return learnLinkTracks(file, found, signal)
+  return codecs ? linkTracks(file.hash) : undefined
+}
+
 /** The link of `file`, once it answered; undefined for one that does not play,
  * which is not asked for again for a while when it is dead. */
 async function openLink(file: Stream, asked: Asked) {
@@ -140,17 +154,7 @@ async function openLink(file: Stream, asked: Asked) {
   try {
     const found = await probe(file.direct!, signal)
     if (!deviceTakes(file, found, asked)) throw new LinkFailure('unplayable')
-    const video =
-      checksCodecs(asked) &&
-      !file.codec &&
-      !isHls(found.url) &&
-      !/mpegurl/.test(found.type)
-    const tracks =
-      askedLanguages(asked) || video
-        ? await learnLinkTracks(file, found, signal)
-        : checksCodecs(asked)
-          ? linkTracks(file.hash)
-          : undefined
+    const tracks = await tracksForLink(file, found, asked, signal)
     asked.signal?.throwIfAborted()
     return { url: found.url.href, headers: file.direct!.headers, tracks }
   } catch (error) {

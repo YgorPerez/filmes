@@ -1145,6 +1145,24 @@ function openedFile(
   return playedFile(opened, options)
 }
 
+function videoChecks(
+  options: SourceOptions,
+  ranking: Ranking,
+  waysOf: Opening['waysOf'],
+) {
+  if (
+    !options.capabilities?.skipUnplayable ||
+    options.manual ||
+    options.readyDebrid
+  )
+    return undefined
+  return {
+    plays: (file: Candidate) => playsHere(file, ranking),
+    held: (file: Candidate) =>
+      viaDebrid(file) && waysOf(file).now[0]?.id !== undefined,
+  }
+}
+
 async function resolveThrough(
   media: Media,
   clients: readonly DebridClient[],
@@ -1166,15 +1184,7 @@ async function resolveThrough(
     compatible,
     options,
     enough,
-    options.capabilities?.skipUnplayable &&
-      !options.manual &&
-      !options.readyDebrid
-      ? {
-          plays: (file) => playsHere(file, ranking),
-          held: (file) =>
-            viaDebrid(file) && waysOf(file).now[0]?.id !== undefined,
-        }
-      : undefined,
+    videoChecks(options, ranking, waysOf),
   )
   const opening = {
     waysOf,
