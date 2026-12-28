@@ -280,7 +280,7 @@ export default async function run(config: FullConfig) {
       request.url ?? '/',
       E2E_FILES,
       config.workers,
-      servers.give,
+      (file, place) => servers.give(file, place),
     ).then(
       ({ status, body }) => response.writeHead(status).end(body),
       (error: unknown) => response.writeHead(500).end(String(error)),
