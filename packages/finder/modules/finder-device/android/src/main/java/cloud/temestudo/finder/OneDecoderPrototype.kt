@@ -248,7 +248,7 @@ internal class WarmFile(
     }
 
     override fun onUsedByPlayer(mediaSource: PreloadMediaSource) = proto("warm used by the player holds=$held bytes=${share.bytes shr 20}M")
-    override fun onLoadedToTheEndOfSource(mediaSource: PreloadMediaSource) { full = true }
+    override fun onLoadedToTheEndOfSource(mediaSource: PreloadMediaSource) { full = true; proto("warm holds to the end") }
     override fun onPreloadError(error: PreloadException, mediaSource: PreloadMediaSource) {
         main.post { fail(error.cause as? Exception ?: error) }
     }
