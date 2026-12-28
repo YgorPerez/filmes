@@ -1,9 +1,10 @@
 import { type Receiver, receiver } from '@filmes/finder/receiver'
 import type { TvFrame, TvReply, TvTitle } from '@filmes/finder/live'
 import { CAST_CHANNEL, CAST_RECEIVER } from '#/content/cast'
-import { CAST_CAPABILITIES, CAST_HEIGHT, castPlays } from './cast-files'
+import { CAST_CAPABILITIES, castPlays } from './cast-files'
 import { titleSources } from './converted-sources'
 import type { Player } from './player'
+import { castHeight } from './request'
 import { asker, askingBy, type Answer, type Casa } from './site'
 import { Stage } from './stage'
 import type { Named } from './viewing'
@@ -82,11 +83,8 @@ type Given = {
 /** The title is resolved for this device, whatever the profile asks for. */
 function forDevice(casa: Casa) {
   // This grant is fresh JSON, owned only by this receiver.
-  for (const { playbackProfile } of casa.profiles) {
-    const height = playbackProfile.maxResolution
-    if (!(height > 0 && height <= CAST_HEIGHT))
-      playbackProfile.maxResolution = CAST_HEIGHT
-  }
+  for (const { playbackProfile } of casa.profiles)
+    playbackProfile.maxResolution = castHeight(playbackProfile.maxResolution)
   return casa
 }
 
@@ -203,17 +201,22 @@ export function castTv({
       console.warn('Cast: code', answer ? answer.status : 'no answer')
       return refuse()
     }
-    const granted = answer.body as Casa & { place?: Answer }
+    const granted = answer.body as Casa & { place?: Answer; play?: string }
     const casa = forDevice(granted)
     const tv = receiver(casa.household, Date.now, generation)
-    on = { stage: staged(casa, tv, named, granted.place), tv }
+    on = { stage: staged(granted, tv, named), tv }
     const remotes = [{ id: SENDER, name: '', connected: true }]
     hear({ type: 'opened', id: CAST_RECEIVER, remotes })
     const [{ person }] = casa.profiles as [Casa['profiles'][number]]
     hear({ ...title, type: 'title', chooser: person, controller: SENDER })
   }
-  function staged(casa: Casa, tv: Receiver, named?: Named, place?: Answer) {
+  function staged(
+    { place, play: first, ...casa }: Casa & { place?: Answer; play?: string },
+    tv: Receiver,
+    named?: Named,
+  ) {
     return new Stage({
+      play: first,
       openings,
       receiver: tv,
       say,
