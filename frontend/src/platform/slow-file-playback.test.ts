@@ -1,0 +1,592 @@
+import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
+import {
+  setHouseholdPlatformKey,
+  setPlatformKey,
+  type DebridService,
+} from '@filmes/engine'
+import {
+  useFixture,
+  type Fixture,
+} from '../../../packages/engine/test/fixture.ts'
+import { asAdmin } from '../../../packages/engine/test/data/accounts.ts'
+import { closeCheckEntries } from '../../server/check-entries'
+import { forgetKeyFailures } from '../../server/key-rests'
+import { forgetKeptLists } from '../../server/kept-list'
+import { forgetOutsideFailures } from '../../server/outside-failure'
+import { playbackFile } from '../../server/playback-file'
+import {
+  pairedDevice,
+  saveDebrid,
+  tvCasa,
+  tvOrigin,
+  tvOwner,
+} from '../../test/finder'
+import {
+  hashOf,
+  realDebrid,
+  rejected,
+  type Listed,
+} from '../../test/real-debrid'
+import { fakeTorBox, type TorBoxFile } from '../../test/torbox'
+import { tvPairing, tvRequest } from './households'
+
+/** A link's host is public. */
+vi.mock('node:dns/promises', async (original) => ({
+  ...(await original<typeof import('node:dns/promises')>()),
+  lookup: async () => [{ address: '93.184.215.14', family: 4 }],
+}))
+
+// A file the debrid is slow to open, and the one after it (#4673). The clock is
+// the test's: it only goes on while a request that gets no answer waits.
+
+const film = { household: tvCasa, film: 'tt9000102', attendees: ['bruno'] }
+const stepped = { step: true, failedFiles: [] as string[] }
+/** What a player asks after another file failed. */
+const recovering = { step: true, failedFiles: ['gone'] }
+const idOf = (letter: string) =>
+  playbackFile({ hash: hashOf(letter), index: 0 })
+const urlOf = (letter: string) => `https://cdn.example/${letter}1.mkv`
+const viaTorBox = (letter: string) => `https://cdn.example/${letter}/film/0`
+const byHand = (letter: string) => ({
+  manual: true,
+  expectedFile: idOf(letter),
+  from: 0,
+  failedFiles: [],
+})
+
+let made = 0
+let logged: string[]
+beforeEach(() => {
+  made++
+  logged = []
+  forgetKeyFailures()
+  forgetKeptLists()
+  forgetOutsideFailures()
+  vi.useFakeTimers({
+    toFake: ['Date', 'setTimeout', 'clearTimeout'],
+    now: Date.UTC(2026, 10, 20, 12),
+  })
+  // Node's own runs on the real clock.
+  vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+    const end = new AbortController()
+    setTimeout(() => end.abort(new DOMException('late', 'TimeoutError')), ms)
+    return end.signal
+  })
+  for (const level of ['log', 'info', 'warn', 'error'] as const)
+    vi.spyOn(console, level).mockImplementation((...line: unknown[]) => {
+      logged.push(line.map(String).join(' '))
+    })
+  onTestFinished(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+    closeCheckEntries()
+    if (logged.some((line) => /fake-|SECRET|Filme/.test(line)))
+      throw new Error('a key, a title or a message in the log')
+  })
+})
+
+type File = Listed & TorBoxFile & { held?: boolean }
+
+/** What a request to a debrid asks, in a few words: `info a`, `link a`. */
+function requestOf(url: URL, init: RequestInit) {
+  const torbox = url.host === 'api.torbox.app'
+  const path = url.pathname.replace(torbox ? '/v1/api/' : '/rest/1.0/', '')
+  if (torbox) return 'torbox ' + path.replace('torrents/', '')
+  if (path === 'torrents' || path === 'user') return path
+  const body = new URLSearchParams(init.body as string)
+  const letter =
+    body.get('link')?.split('/').at(-1)?.[0] ??
+    body.get('magnet')?.at(-1) ??
+    path.replace('KEPT', '').split('/').at(-1)
+  return `${path.split('/')[1]!.replace('unrestrict', 'link').replace('Magnet', '')} ${letter}`
+}
+
+/** Bruno's Casa with a key of each of `services` and `files`, best first;
+ * Real-Debrid has the ones `held`. */
+async function casa(
+  fixture: Fixture,
+  files: Record<string, File>,
+  {
+    services = ['real-debrid'],
+    links = [],
+  }: { services?: DebridService[]; links?: string[] } = {},
+) {
+  const { api, engine, deviceToken } = await pairedDevice(fixture)
+  for (const service of services)
+    await saveDebrid(engine, service, `fake-${service}-${made}`)
+  const listed = Object.entries(files)
+  const box = fakeTorBox(listed)
+  const toTorBox = fetch
+  const rd = realDebrid(listed)
+  const toRealDebrid = fetch
+  // The pause between two looks at a torrent: no request waits meanwhile.
+  const clock = setTimeout
+  vi.stubGlobal('setTimeout', (then: () => void, ms?: number) =>
+    ms === 500 ? setImmediate(then) : clock(then, ms),
+  )
+  for (const [letter, { held }] of listed)
+    if (held)
+      rd.torrents.set(`KEPT${letter}`, {
+        hash: hashOf(letter),
+        status: 'downloaded',
+        selected: [1],
+      })
+  /** The requests that get no answer until released, and how to. */
+  const silent = new Set<string>()
+  /** The ones that take this long. */
+  const slow = new Map<string, number>()
+  const waiting = new Map<string, () => void>()
+  let look = () => {}
+  /** One that nobody aborted waits. */
+  const stuck = async () => {
+    while (!waiting.size)
+      await new Promise<void>((resolve) => {
+        look = resolve
+      })
+  }
+  const asked: string[] = []
+  /** The ones whose abort is not heard: the answer comes all the same. */
+  const deaf = new Set<string>()
+  const wait = async (name: string, signal?: AbortSignal | null) => {
+    const { promise, resolve, reject } = Promise.withResolvers<void>()
+    const left = () => {
+      waiting.delete(name)
+      if (!deaf.has(name)) reject(signal!.reason as Error)
+    }
+    waiting.set(name, resolve)
+    signal?.addEventListener('abort', left, { once: true })
+    look()
+    late.set(name, resolve)
+    await promise
+    waiting.delete(name)
+  }
+  const late = new Map<string, () => void>()
+  vi.stubGlobal('fetch', async (input: string, init: RequestInit = {}) => {
+    const url = new URL(input)
+    const real = url.host === 'api.real-debrid.com'
+    if (real || url.host === 'api.torbox.app') {
+      init.signal?.throwIfAborted()
+      const name = requestOf(url, init)
+      asked.push(name)
+      if (silent.has(name) || silent.has(name.split(' ')[0]!))
+        await wait(name, init.signal)
+      const ms = slow.get(name)
+      if (ms !== undefined) {
+        const answered = wait(name, init.signal)
+        setTimeout(late.get(name)!, ms)
+        await answered
+      }
+    }
+    if (url.host === 'vod.example')
+      return new Response(null, { headers: { 'content-type': 'video/mp4' } })
+    if (url.host === 'torrentio.test') {
+      const list = (await (await toRealDebrid(input, init)).json()) as {
+        streams: object[]
+      }
+      const direct = links.map((link) => ({
+        name: '1080p',
+        title: 'Filme Dublado',
+        url: link,
+      }))
+      return Response.json({ streams: [...list.streams, ...direct] })
+    }
+    return (real || url.host === 'cdn.example' ? toRealDebrid : toTorBox)(
+      input,
+      init,
+    )
+  })
+  type Answer = {
+    url?: string
+    error?: string
+    fileId?: string
+    skipped?: number
+    remaining?: number
+    rejectedFiles?: string[]
+    failures?: Record<string, string>
+    advance?: { fileId: string; reason: string; remaining: number }
+  }
+  const read = async (answer: Response) => ({
+    status: answer.status,
+    ...((await answer.json()) as Answer),
+  })
+  /** What `ask` answers, and how long it took by the clock of the test. */
+  const timed = async (ask: () => Promise<Response>) => {
+    asked.length = 0
+    const began = Date.now()
+    let answer: Response | undefined
+    const asking = ask().then((got) => {
+      answer = got
+      look()
+    })
+    while (!answer) {
+      await Promise.race([asking, stuck()])
+      if (!answer) await vi.advanceTimersToNextTimerAsync()
+    }
+    const ms = Date.now() - began
+    return { ms, asked: [...asked], ...(await read(answer)) }
+  }
+  const ask = (body: object) =>
+    api('resolver', deviceToken, { ...film, ...body })
+  return {
+    rd,
+    box,
+    asked,
+    silent,
+    slow,
+    deaf,
+    stuck,
+    /** Answers a request that waited, even one given up. */
+    answerLate: (name: string) => late.get(name)!(),
+    /** The phone or the TV. */
+    device: (body: object = stepped) => timed(() => ask(body)),
+    /** The same, while the test moves the clock. */
+    asking: (body: object = stepped) => ask(body).then(read),
+    /** Bruno's browser, whose tab `signal` closes. */
+    site: (body: object, signal: AbortSignal) =>
+      tvRequest(
+        new Request(`${tvOrigin}/api/tv/resolver`, {
+          method: 'POST',
+          signal,
+          headers: { origin: tvOrigin },
+          body: JSON.stringify({ ...film, browser: true, ...body }),
+        }),
+        'resolver',
+        engine,
+        tvPairing(),
+        tvOrigin,
+        tvOwner,
+      ).then(read),
+    /** An admin lets the Casa use a Chave do Finder. */
+    lend: async () => {
+      const as = await asAdmin(fixture)
+      const key = `fake-lent-${made}`
+      await engine.run(setPlatformKey({ service: 'real-debrid', key }), as)
+      await engine.run(
+        setHouseholdPlatformKey({ household: tvCasa, enabled: true }),
+        as,
+      )
+    },
+  }
+}
+const held = { held: true }
+const lower = { held: true, quality: '720p' }
+
+const abc = { a: held, b: lower, c: lower }
+const HALF = 7500
+const ALL = 15_000
+const said = (what: string) => logged.filter((line) => line.includes(what))
+
+test.each([
+  ['its state', 'info a', stepped, ['info a', 'info b', 'link b']],
+  ['its link', 'link a', stepped, ['info a', 'link a', 'info b', 'link b']],
+  [
+    'its state, for an older client',
+    'info a',
+    {},
+    ['info a', 'info b', 'link b'],
+  ],
+  [
+    'its state, after another file failed',
+    'info a',
+    recovering,
+    ['info a', 'info b', 'link b'],
+  ],
+  [
+    'its link, after another file failed',
+    'link a',
+    recovering,
+    ['info a', 'info b', 'link a', 'link b'],
+  ],
+])(
+  'a file that gives no answer to %s leaves half of the time to the next, and the key works on',
+  async (_, name, body, requests) => {
+    const { silent, device } = await casa(useFixture(), {
+      a: held,
+      b: lower,
+    })
+    silent.add(name)
+    expect(await device(body)).toMatchObject({
+      status: 200,
+      ms: HALF,
+      url: urlOf('b'),
+      skipped: 1,
+      asked: ['torrents', ...requests],
+    })
+    expect(said('file stalled')).toEqual([
+      'Finder resolver file stalled real-debrid',
+    ])
+    expect(said('account_down')).toEqual([])
+    // It is no refusal: the next play asks for it again.
+    silent.clear()
+    expect(await device()).toMatchObject({ ms: 0, url: urlOf('a') })
+  },
+)
+
+test('a player learns which file was slow, and asks for it no more in the play', async () => {
+  const { silent, device } = await casa(useFixture(), abc)
+  silent.add('info a')
+  const played = await device()
+  expect(played).toMatchObject({
+    fileId: idOf('b'),
+    rejectedFiles: [idOf('a')],
+    remaining: 1,
+  })
+  const next = { step: true, failedFiles: [idOf('a'), idOf('b')] }
+  expect(await device(next)).toMatchObject({
+    ms: 0,
+    url: urlOf('c'),
+    asked: ['info c', 'link c'],
+  })
+})
+
+test.each([
+  ['at first', stepped],
+  ['after another file failed', recovering],
+])(
+  'when the next file does not open either, %s, the player goes on without both',
+  async (_, body) => {
+    const { rd, silent, device } = await casa(useFixture(), abc)
+    silent.add('info a')
+    rd.hooks.set('unrestrict/link', () => rejected(451, 35))
+    expect(await device(body)).toMatchObject({
+      status: 202,
+      advance: { fileId: idOf('b'), reason: 'file_restricted', remaining: 1 },
+      failures: { [idOf('a')]: 'no_source' },
+    })
+  },
+)
+
+test('of three files after a failure, the two read together may both be slow', async () => {
+  const { silent, device } = await casa(useFixture(), abc)
+  silent.add('info a').add('info b')
+  expect(await device(recovering)).toMatchObject({
+    ms: HALF,
+    url: urlOf('c'),
+    rejectedFiles: [idOf('a'), idOf('b')],
+    asked: ['torrents', 'info a', 'info b', 'info c', 'link c'],
+  })
+})
+
+test('a file that answers within its half plays', async () => {
+  const { slow, device } = await casa(useFixture(), { a: held, b: lower })
+  slow.set('info a', 7000)
+  expect(await device()).toMatchObject({
+    ms: 7000,
+    url: urlOf('a'),
+    asked: ['torrents', 'info a', 'link a'],
+  })
+})
+
+test('the next file has all the time that is left', async () => {
+  const { silent, slow, device } = await casa(useFixture(), abc)
+  silent.add('info a')
+  slow.set('info b', 7000)
+  expect(await device()).toMatchObject({ ms: HALF + 7000, url: urlOf('b') })
+})
+
+const other = { held: true, name: 'Film English 1080p' }
+test.each<[string, Record<string, File>, object, string[]]>([
+  ['the only one', { a: held }, stepped, []],
+  [
+    'the only one left',
+    abc,
+    { step: true, failedFiles: [idOf('b'), idOf('c')] },
+    [],
+  ],
+  ['the one she picked', abc, byHand('a'), []],
+  [
+    'the one she picked last time',
+    abc,
+    { ...stepped, preferredFile: idOf('a'), pickedFile: true },
+    [],
+  ],
+  ['the only one in her language', { a: held, b: other }, stepped, []],
+  [
+    'the only one in the language she asks for in the player',
+    { a: held, b: other },
+    { ...stepped, requestedAudio: 'pt' },
+    [],
+  ],
+  [
+    'the only one within the limit of the device',
+    { a: lower, b: { held: true, quality: '2160p' } },
+    { ...stepped, maxResolution: 1080 },
+    [],
+  ],
+])('a slow file that is %s has all the time', async (_, files, body) => {
+  const { silent, slow, device } = await casa(useFixture(), files)
+  silent.add('info a')
+  expect(await device(body)).toMatchObject({
+    status: 502,
+    ms: ALL,
+    error: 'provider_unavailable',
+    asked: ['torrents', 'info a'],
+  })
+  silent.clear()
+  slow.set('info a', 14_000)
+  forgetKeyFailures()
+  expect(await device(body)).toMatchObject({ ms: 14_000, url: urlOf('a') })
+})
+
+test.each([
+  ['one by one', stepped, ['info a', 'info b'], 1],
+  ['two together', recovering, ['info a', 'info b', 'info c', 'info d'], 0],
+])(
+  'a service silent about every file, asked %s, fails when the time ends, and is not asked about each',
+  async (_, body, requests, downs) => {
+    const { silent, device } = await casa(useFixture(), {
+      ...abc,
+      d: lower,
+      e: lower,
+    })
+    silent.add('info')
+    const answer = await device(body)
+    expect(answer).toMatchObject({
+      status: 502,
+      ms: ALL,
+      error: 'provider_unavailable',
+      asked: ['torrents', ...requests],
+    })
+    expect(answer.failures).toBeUndefined()
+    // Reads side by side never told of the key.
+    expect(said('household key account_down')).toHaveLength(downs)
+  },
+)
+
+test('a service that says it is down ends the play at once', async () => {
+  const { rd, device } = await casa(useFixture(), abc)
+  rd.hooks.set('unrestrict/link', () => rejected(503, 25))
+  expect(await device()).toMatchObject({
+    status: 502,
+    ms: 0,
+    asked: ['torrents', 'info a', 'link a'],
+  })
+  expect(said('file stalled')).toEqual([])
+})
+
+test.each([
+  ['before its half is over', 1000, ['info a']],
+  ['while the next one is asked for', HALF + 1000, ['info a', 'info b']],
+])('a tab closed %s asks for nothing more', async (_, ms, requests) => {
+  const { silent, asked, stuck, site } = await casa(useFixture(), abc)
+  silent.add('info')
+  const tab = new AbortController()
+  const playing = site(stepped, tab.signal)
+  await stuck()
+  for (let gone = 0; gone < ms; gone += 500) {
+    await vi.advanceTimersByTimeAsync(500)
+    await stuck()
+  }
+  tab.abort()
+  expect(await playing).toMatchObject({ error: 'provider_unavailable' })
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(asked).toEqual(['torrents', ...requests])
+  expect(said('account_down:')).toEqual([])
+})
+
+test('a file given up that answers later changes nothing', async () => {
+  const { silent, slow, deaf, asked, answerLate, stuck, asking } = await casa(
+    useFixture(),
+    abc,
+  )
+  silent.add('link a')
+  deaf.add('link a')
+  slow.set('link b', 3000)
+  const playing = asking()
+  await stuck()
+  await vi.advanceTimersByTimeAsync(HALF)
+  while (!asked.includes('link b')) await new Promise(setImmediate)
+  answerLate('link a')
+  await vi.advanceTimersByTimeAsync(3000)
+  expect(await playing).toMatchObject({ url: urlOf('b'), fileId: idOf('b') })
+  expect(asked).toEqual(['torrents', 'info a', 'link a', 'info b', 'link b'])
+})
+
+test('another key that has the slow file opens it in the other half', async () => {
+  const { silent, device } = await casa(
+    useFixture(),
+    { a: { held: true, cached: true }, b: lower },
+    { services: ['real-debrid', 'torbox'] },
+  )
+  silent.add('info a')
+  for (const body of [stepped, byHand('a')])
+    expect(await device(body)).toMatchObject({ ms: HALF, url: viaTorBox('a') })
+  expect(said('account_down')).toEqual([])
+})
+
+test('no download starts for a file that is only slow', async () => {
+  const { box, slow, device } = await casa(
+    useFixture(),
+    { a: held, b: { quality: '720p' } },
+    { services: ['torbox', 'real-debrid'] },
+  )
+  // Real-Debrid holds the first alone, and TorBox would have to fetch the other.
+  slow.set('info a', 14_000)
+  expect(await device()).toMatchObject({ ms: 14_000, url: urlOf('a') })
+  expect(box.fetched).toEqual([])
+})
+
+test('a link and the peers of the device take the place of a slow file too', async () => {
+  const at = 'https://vod.example/film.mp4'
+  for (const body of [stepped, recovering]) {
+    made++
+    const { silent, device } = await casa(
+      useFixture(),
+      { a: held },
+      { links: [at] },
+    )
+    silent.add('info a')
+    expect(await device(body)).toMatchObject({
+      ms: HALF,
+      url: at,
+      rejectedFiles: [idOf('a')],
+    })
+    made++
+    const peers = await casa(useFixture(), { a: held, b: { quality: '720p' } })
+    peers.silent.add('info a')
+    expect(await peers.device({ ...body, torrents: true })).toMatchObject({
+      ms: HALF,
+      torrent: { infoHash: hashOf('b') },
+      rejectedFiles: [idOf('a')],
+    })
+  }
+})
+
+test('the Chave do Finder leaves a slow file to the next, and nothing in its account', async () => {
+  const { slow, asked, lend, device } = await casa(
+    useFixture(),
+    { a: {}, b: { quality: '720p' } },
+    { services: [] },
+  )
+  await lend()
+  slow.set('add a', 9000)
+  const { ms, url } = await device()
+  expect(url).toBe(urlOf('b'))
+  expect(ms).toBeLessThan(9000)
+  // Its add was not cancelled: the entry it made goes away.
+  await vi.advanceTimersByTimeAsync(2000)
+  while (!asked.some((name) => name.startsWith('delete')))
+    await new Promise(setImmediate)
+  expect(asked.filter((name) => /a$|^delete/.test(name))).toEqual([
+    'add a',
+    expect.stringMatching(/^delete/),
+  ])
+})
+
+test('a play that waits for the add of another goes on when that one gives up', async () => {
+  const { silent, asked, stuck, asking } = await casa(useFixture(), {
+    a: {},
+    b: { quality: '720p' },
+  })
+  silent.add('add a')
+  const first = asking()
+  await stuck()
+  const second = asking(byHand('a'))
+  await vi.advanceTimersByTimeAsync(HALF - 1)
+  silent.clear()
+  await vi.advanceTimersByTimeAsync(1)
+  expect(await first).toMatchObject({ url: urlOf('b') })
+  expect(await second).toMatchObject({ url: urlOf('a') })
+  expect(asked.filter((name) => name === 'add a')).toHaveLength(2)
+  expect(said('account_down')).toEqual([])
+})

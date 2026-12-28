@@ -138,3 +138,8 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
   - A busca espera até 3 segundos por um arquivo tão bom quanto o do #3239. Depois disso, um que serve encerra a espera: em 720p ou mais, no idioma pedido. Numa qualidade escolhida para esta reprodução, serve o arquivo dela em qualquer idioma.
   - Sem um arquivo que sirva, a busca espera os outros, como antes. O último arquivo que ela viu continua valendo a espera, e "Até 4K" continua esperando o 4K.
   - Os add-ons que ficaram para trás seguem em segundo plano, e o que trazem entra na lista de "Fonte" quando chega.
+- **Um arquivo lento no debrid não gasta todo o tempo da busca.** Decisão do agente de 2026-12-28 (#4673, spec #4669):
+  - Os 15 segundos continuam sendo o total de cada pedido. Quando há outro arquivo que serve, ou outra chave que guarda o mesmo, o que está sendo aberto fica com metade do tempo que resta, e o próximo, com a outra metade. Metade com menos de 5 segundos não se divide: é o silêncio que já diz que um serviço está fora do ar.
+  - Fica com todo o tempo o único arquivo, o que a Pessoa escolheu, agora ou da última vez, o único no idioma dela e o que o TorBox está baixando. Nenhum download começa por causa de um arquivo lento.
+  - A demora de um arquivo não põe a chave em descanso nem vira recusa: a próxima reprodução pede por ele de novo. Se o próximo também não responde até o fim, vale a regra de sempre para o serviço fora do ar. Uma falha geral que o serviço responde encerra o pedido na hora.
+  - A resposta de um arquivo que já deu a vez é ignorada. O relógio começa no pedido de cada arquivo, e não quando os metadados de outro chegam, como manda o #2499.

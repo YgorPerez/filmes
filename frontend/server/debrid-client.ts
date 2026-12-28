@@ -157,6 +157,8 @@ const REASONS = {
   file_refused: 'no_source',
   file_not_found: 'no_source',
   file_not_ready: 'preparing',
+  // It took its share of the play's time (`stalled-file.ts`).
+  file_stalled: 'no_source',
   account_refused: 'invalid_key',
   account_no_premium: 'provider_denied',
   account_limited: 'provider_unavailable',
@@ -247,7 +249,7 @@ function transportCategory(error: unknown, signal: AbortSignal) {
 
 /** How long a request waits before its silence says that the service is down,
  * and not that the rest of the play took all the time. */
-const SILENCE_MS = 5000
+export const SILENCE_MS = 5000
 /** Whether a request sent at `began` was given up before that. */
 export const cutShort = (began: number, signal: AbortSignal) =>
   signal.aborted && Date.now() - began < SILENCE_MS
