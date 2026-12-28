@@ -63,7 +63,7 @@ A browser of this PC works too, at `http://localhost:<site port>` (not 127.0.0.1
 
 ## Cases
 
-`http://127.0.0.1:<Google port>/casos` lists the titles and the login. `/casos/cair` drops the connection of every clip and refuses new ones, `/casos/calar` has every 720p answer and send nothing of its film, `/casos/voltar` ends both, `/casos/preparado` makes the files being prepared ready. `/casos/devagar` makes every link take 10 s, so that there is time to pick a quality while a title opens, and `/casos/depressa` ends that. `fixture.log` says which file each play opened.
+`http://127.0.0.1:<Google port>/casos` lists the titles and the login. `/casos/cair` drops the connection of every clip and refuses new ones, `/casos/calar` has every 720p answer and send nothing of its film, `/casos/cortar` drops the 1080p alone, `/casos/voltar` ends all three, `/casos/preparado` makes the files being prepared ready. `/casos/devagar` makes every link take 10 s, so that there is time to pick a quality while a title opens, and `/casos/depressa` ends that. `fixture.log` says which file each play opened.
 
 A file that has to be downloaded moves 1% a second, up to 99%, and is there only after `/casos/preparado`. `/casos/baixar` starts every download anew: ask for it before each case of the wait. Meanwhile `/casos/parado` holds the downloads where they are, `/casos/mudo` has the debrid say nothing of them, and `/casos/anda` ends both.
 
@@ -78,7 +78,7 @@ A file that has to be downloaded moves 1% a second, up to 99%, and is there only
 | Ponte Aérea        | 1080p in Portuguese has to be downloaded; 480p in English is ready                       |
 | O Último Bonde     | 720p in Portuguese plays; its 1080p has to be downloaded; 480p is only in English        |
 | Rio Abaixo         | 1080p, 720p and 480p play; another 720p, listed before, has to be downloaded             |
-| Sal e Ferrugem     | 1080p comes little by little, for a connection lost while it plays; 720p plays           |
+| Sal e Ferrugem     | 1080p comes little by little, for a connection lost while it plays; 720p plays; 480p has to be downloaded |
 | any other (Vento Norte) | 1080p and 720p that play                                                                 |
 
 ## Which clip plays
