@@ -27,6 +27,8 @@ export const RELEASE_NOTES: readonly [ReleaseNote, ...ReleaseNote[]] = [
       'Na TV, as ações de um título ficam em uma lista, as temporadas ao lado dos episódios, e dá para começar um filme do início.',
       'Na TV, a busca mostra os resultados em uma grade de pôsteres e sugere títulos embaixo do teclado.',
       'Na TV, no celular e no site, a classificação indicativa aparece no começo do filme.',
+      'Na TV, no Início, o destaque chega na hora ao próximo título e o cartão abre logo depois.',
+      'Na TV, a seta para a esquerda em “Ver todos” volta ao último título da fileira.',
       'No aplicativo, se a imagem falhar durante uma troca de fonte, o filme continua do mesmo ponto.',
     ],
   },
