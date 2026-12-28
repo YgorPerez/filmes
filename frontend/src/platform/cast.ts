@@ -5,7 +5,18 @@
 // and its Pessoa is in the Casa. This is the only file that reads the cookie and the table. Server only.
 import { type OpenedProfile, PIN_PROOF_MS } from '@filmes/engine'
 import { randomBytes } from 'node:crypto'
+import type { PlaybackPreferences } from '@filmes/finder/settings'
+import type { TvTitle } from '@filmes/finder/live'
 import { CAST_RECEIVER } from '#/content/cast'
+import { firstCastRequest, playId } from '#/ui/tv-page/request'
+import {
+  dropEarly,
+  dropEarlyOf,
+  earlyPlay,
+  type Found,
+  startEarly,
+  takeEarly,
+} from './cast-early'
 import {
   authFromEnvironment,
   currentActor,
@@ -14,11 +25,13 @@ import {
 } from './owners'
 import { isFromPage, pageAnswer, pageCookie, refused } from './page-cookie'
 import type { HandedProfile } from './profile-session'
+import { serverFailed } from './server-failures'
 import {
   type AuthDatabase,
   openAuthDatabase,
   serverEnv,
   tokenHash,
+  withRequestScope,
 } from './server-env'
 
 /** What the receiver says it is, in `X-Finder-Device`. */
@@ -78,6 +91,10 @@ export type CastCasas = (
       casa: {
         playback: boolean
         playbackTerms?: { pending: readonly string[] }
+        profiles: readonly {
+          person: string
+          playbackProfile: PlaybackPreferences
+        }[]
       }
     }
   | 'out'
@@ -88,6 +105,8 @@ type Grant = HandedProfile & {
   household: string
   membership: string
   film: string
+  /** The hash of the code it came from. */
+  code: string
 }
 type Row = Record<string, unknown> | undefined
 const grantOf = (row: Row, casa?: true): Grant | null =>
@@ -100,13 +119,16 @@ const grantOf = (row: Row, casa?: true): Grant | null =>
         household: String(row.household),
         membership: String(row.membership),
         film: String(row.film),
+        code: String(row.code_hash),
       }
     : null
 
 type Body = Record<string, unknown>
+const isObject = (value: unknown): value is Body =>
+  typeof value === 'object' && value !== null
 const bodyOf = async (request: Request) => {
   const body: unknown = await request.json().catch(() => null)
-  return typeof body === 'object' && body !== null ? (body as Body) : null
+  return isObject(body) ? body : null
 }
 
 /** Whose code it is: the browser that asks, with the profile it has open. */
@@ -127,6 +149,7 @@ type Titled = Pick<Grant, 'household' | 'film' | 'membership'>
 function issue(handed: Sender, titled: Titled) {
   const code = secret()
   within(handed.casa, (db) => keepCode(db, tokenHash(code), handed, titled))
+  dropEarlyOf(handed.session)
   return code
 }
 
@@ -161,6 +184,7 @@ function keepCode(
 /** The Cast session of a code of this browser ended: its grant has the time of
  * one last place. */
 function end(code: string, { casa, session }: Sender) {
+  dropEarly(tokenHash(code), session)
   within(casa, (db) =>
     db
       .prepare(
@@ -174,11 +198,80 @@ function end(code: string, { casa, session }: Sender) {
 const formed = (value: unknown, form: RegExp) =>
   typeof value === 'string' && form.test(value) ? value : undefined
 
+/** How the server asks itself what a receiver would. */
+export type Ahead = {
+  /** As `posicao` answers. */
+  place: (body: Body, owner: Owner) => Promise<Response>
+  resolve: (body: Body, owner: Owner, signal: AbortSignal) => Found['answer']
+}
+
+/** What the sender said of the title, as it goes to the receiver. */
+function titleOf(film: string, said: Body): TvTitle | null {
+  const { position, episodeId, season, episode } = said
+  if (position !== undefined && !(Number(position) >= 0)) return null
+  const place = position !== undefined && { position: Number(position) }
+  if (episodeId === undefined) return { film, ...place }
+  return typeof episodeId === 'string' &&
+    typeof season === 'number' &&
+    typeof episode === 'number'
+    ? { film, episodeId, season, episode, ...place }
+    : null
+}
+
+/** Looks for the file of `title` as the receiver will, which has yet to start: with the grant's own rights, and in a
+ * scope of its own, since the sender's request ends first. */
+function lookAhead(
+  grant: Grant,
+  title: TvTitle,
+  { casas, ahead }: { casas: CastCasas; ahead: Ahead },
+) {
+  const play = playId()
+  // The receiver's own request resolves it then: only the server's reports hear why.
+  const failed = (error: unknown) => {
+    serverFailed(error)
+    return null
+  }
+  const find = async (signal: AbortSignal): Promise<Found | null> => {
+    const known = await standing(grant, casas)
+    if (known instanceof Response) return null
+    const { owner, casa } = known
+    if (!mayPlay(casa, owner)) return null
+    const { household } = grant
+    const { person } = owner
+    const saved = async () => {
+      const who = { household, person, chooser: person }
+      const read = await ahead.place({ ...title, ...who }, owner)
+      return read.status === 200
+        ? ((await read.json()) as { position: number }).position
+        : undefined
+    }
+    const position = title.position ?? (await saved())
+    if (position === undefined) return null
+    const profile = casa.profiles.find((each) => each.person === person)
+    if (!profile || signal.aborted) return null
+    const asked = firstCastRequest({
+      household,
+      person,
+      title,
+      tastes: profile.playbackProfile,
+      resumed: position > 0,
+      play,
+    })
+    return { asked, answer: ahead.resolve(asked, owner, signal).catch(failed) }
+  }
+  startEarly(
+    grant.code,
+    { session: grant.session, play, ms: CODE_MS },
+    (stop) =>
+      withRequestScope(() => find(stop).catch(failed), 'cast ahead', stop),
+  )
+}
+
 /** A code for the title the site plays, or the word that the Cast session of
  * one ended. */
 export async function serveCastSender(
   request: Request,
-  casas: CastCasas,
+  { casas, ahead }: { casas: CastCasas; ahead: Ahead },
 ): Promise<Response> {
   if (!serverEnv().FILMES_CAST_RECEIVER) return refused('not_found')
   const sender = await senderOf(request)
@@ -199,7 +292,16 @@ export async function serveCastSender(
   if (typeof plays === 'string')
     return refused(plays === 'out' ? 'forbidden' : plays)
   const { membership } = plays
-  return pageAnswer({ code: issue(handed, { household, membership, film }) })
+  const titled = { household, membership, film }
+  const code = issue(handed, titled)
+  // A device was chosen, and its receiver is starting (#4334).
+  const title = isObject(body.early) ? titleOf(film, body.early) : null
+  if (title)
+    lookAhead({ ...handed, ...titled, code: tokenHash(code) }, title, {
+      casas,
+      ahead,
+    })
+  return pageAnswer({ code })
 }
 
 /** Whoever the grant plays for, with the Casa as the receiver needs it, or the
@@ -215,10 +317,15 @@ async function standing(grant: Grant | null, casas: CastCasas) {
     : { owner, casa: plays.casa }
 }
 
+const mayPlay = (
+  casa: Exclude<Awaited<ReturnType<CastCasas>>, string>['casa'],
+  { person }: Owner,
+) => casa.playback && !casa.playbackTerms?.pending.includes(person)
+
 async function trade(
   { code, film }: Body,
   origin: string,
-  { casas, play }: Site,
+  { casas, play: read }: Site,
 ) {
   if (typeof code !== 'string') return refused('invalid_request')
   const token = secret()
@@ -241,16 +348,12 @@ async function trade(
   if (known instanceof Response) return known
   const cookie = COOKIE.set(origin, token)
   const { casa, owner } = known
-  if (
-    !grant ||
-    film !== grant.film ||
-    !casa.playback ||
-    casa.playbackTerms?.pending.includes(owner.person)
-  )
-    return pageAnswer(casa, cookie)
+  const play = grant ? earlyPlay(grant.code) : undefined
+  if (!grant || film !== grant.film || !mayPlay(casa, owner))
+    return pageAnswer({ ...casa, play }, cookie)
   // Only a read, built from the grant. Never forward a position or revisions
   // supplied with a code. Keep refusals for the receiver's normal retry path.
-  const answer = await play(
+  const answer = await read(
     {
       household: grant.household,
       film,
@@ -260,7 +363,7 @@ async function trade(
     owner,
   )
   const place = { status: answer.status, body: await answer.json() }
-  return pageAnswer({ ...casa, place }, cookie)
+  return pageAnswer({ ...casa, place, play }, cookie)
 }
 
 const only = (value: unknown, person: string) =>
@@ -313,7 +416,11 @@ async function played(
   grant: Grant,
   action: string,
   asked: Body,
-  { owner, play }: { owner: Owner; play: Site['play'] },
+  {
+    owner,
+    play,
+    asking,
+  }: { owner: Owner; play: Site['play']; asking: Request },
 ) {
   // It names nothing: the server only counts it, or takes its kind of TV out of
   // "em teste" (#4028).
@@ -322,6 +429,10 @@ async function played(
       ? play(asked, owner)
       : refused('forbidden')
   if (!covers(grant, asked)) return refused('forbidden')
+  if (action === 'resolver')
+    return (
+      (await takeEarly(grant.code, asked, asking)) ?? (await play(asked, owner))
+    )
   if (action !== 'posicao') return play(asked, owner)
   // A signed-in browser says `person` alone.
   const { attendees: _, ...place } = asked
@@ -348,5 +459,9 @@ export async function serveCastReceiver(
   const stands = await standing(grant, casas)
   return stands instanceof Response
     ? stands
-    : played(grant!, action, asked, { owner: stands.owner, play })
+    : played(grant!, action, asked, {
+        owner: stands.owner,
+        play,
+        asking: request,
+      })
 }

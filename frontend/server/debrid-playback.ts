@@ -104,6 +104,9 @@ export type SourceOptions = Omit<Ranking, 'debrid' | 'cached' | 'keys'> & {
    * the debrid has it ready (#3245): it opens at once or not at all, and
    * nothing the debrid would have to fetch stays in the account. */
   readyDebrid?: boolean
+  /** Nobody asked for the file yet (#4334): what the service is known to lack
+   * is not fetched for it. */
+  ahead?: object
 }
 
 /** Whether the file may have the language she picked in the player: its listing
@@ -1232,6 +1235,7 @@ async function resolveThrough(
   const denied = await authorize()
   if (denied) return denied
   signal.throwIfAborted()
+  if (options.ahead && mustFetch(waysOf(first))) return fail('preparing')
   options.resume?.weigh(new Set(compatible.map(playbackFile)))
   const cachedOnly = clients.every((client) => client.cachedOnly)
   const languages: Opening['languages'] = new FileTrackChecks(

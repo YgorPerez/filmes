@@ -375,6 +375,81 @@ async function baseline(silent = false, alternative = 'direct') {
   }
 }
 
+/** From the choice of a device to the picture: the receiver takes `boot` ms to
+ * start, and the server `takes` to find the file. `tells`: Chrome says that a
+ * device was chosen. */
+async function coldStart(boot: number, takes: number, tells: boolean) {
+  const cast = fakeCast()
+  cast.device.tells = tells
+  cast.device.boots = wait(boot)
+  const { context } = fakeReceiver(cast)
+  const { video } = controlledVideo()
+  const searches: number[] = []
+  /** The server's side of it (`platform/cast-early.ts`). */
+  const early = new Map<string, Promise<void>>()
+  const search = () => {
+    searches.push(performance.now() - chosen)
+    return wait(takes)
+  }
+  vi.stubGlobal('fetch', async (_: string, { body }: { body: string }) => {
+    const code = `code-${early.size}`
+    if (body.includes('"early"')) early.set(code, search())
+    return Response.json({ code })
+  })
+  const site = receiverRequests(false, 'direct', [], [], [])
+  const timing = receiverTiming(
+    video,
+    document.createElement('span'),
+    async (url, options) => {
+      if (url !== '/api/tv/resolver') return site(url, options)
+      await (early.get('code-0') ?? search())
+      return Response.json({
+        url: 'https://private.example/direct.mp4',
+        next: 1,
+        sourceDetails: listedCopies('direct'),
+      })
+    },
+  )
+  castTv({
+    readMessages,
+    context,
+    player: timing.player,
+    request: timing.request,
+    show: { casting: () => undefined, stage: () => undefined },
+    dress: () => undefined,
+  })
+  const { connection, connect } = castLink(
+    { household: 'home', person: 'bruno' },
+    cast.context,
+    () => ({ title: 'Private' }),
+  )
+  const { link } = connection
+  link.follow(connection.viewer)
+  const title = { film: 'tt9000101', position: 60_000 }
+  const chosen = performance.now()
+  let playing: number | undefined
+  video.addEventListener('playing', () => {
+    playing ??= performance.now() - chosen
+  })
+  void connect(() => title).then(() => {
+    link.control(link.state().tvs![0]!.id)
+    link.send({ type: 'title', ...title })
+  })
+  await advance(boot + takes + 1000)
+  return { searches, playing }
+}
+
+test('the search runs while the receiver starts, and once', async () => {
+  // As it was, and as it still is when Chrome does not tell of the device.
+  const before = await coldStart(2000, 1100, false)
+  expect(before).toEqual({ searches: [2000], playing: 3170 })
+  const now = await coldStart(2000, 1100, true)
+  expect(now).toEqual({ searches: [0], playing: 2070 })
+  // A search longer than the start is waited for from where it is.
+  const slow = await coldStart(2000, 5000, true)
+  expect(slow).toEqual({ searches: [0], playing: 5070 })
+})
+
 test('a film resumes with the grant without a second round trip for its place', async () => {
   const { timing, video, on, writes } = await baseline(false, 'delayed')
   await advance(900)

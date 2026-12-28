@@ -50,6 +50,7 @@ import {
   type Playing,
 } from './player'
 import { Proof } from './proof'
+import { CONTEXT, playId, playRequest } from './request'
 import type { Asking, Profile } from './site'
 import {
   type Episode,
@@ -98,6 +99,9 @@ type Given = {
   sources?: Listing
   /** With none, the site is asked. */
   named?: Named
+  /** The id of its first play, by which the server knows what it already
+   * looks for (#4334). */
+  play?: string
   /** The view or the player is another. */
   changed: () => void
   /** The next episode took the place of this one. */
@@ -119,13 +123,6 @@ const AGAIN_MS = [0, 2000, 5000]
 const PREPARING_MS = 10_000
 const PREPARING_TIMES = 12
 const LAST_AGAIN_MS = [5000, 15_000, 60_000]
-
-const CONTEXT = { device: 'tv', network: 'unknown' }
-/** `crypto.randomUUID` came after these browsers. */
-const playId = () =>
-  Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
-    byte.toString(16).padStart(2, '0'),
-  ).join('')
 
 type Told = {
   film: string
@@ -166,6 +163,7 @@ export class Viewing {
   private readonly _who: { household: string; attendees: string[] }
   private _title: TvTitle
   private _called: Named | undefined
+  private _playId: string | undefined
   private _view: View = { at: 'loading', tried: 0 }
   private _resumeAt = 0
   private _place: Place | undefined
@@ -219,6 +217,7 @@ export class Viewing {
     this._casting = given.kind === 'chromecast'
     this._title = given.title
     this._called = given.named
+    this._playId = given.play
     this._proof = new Proof(given.ask, given.kind)
     const { household, profile } = given
     this._who = { household, attendees: [profile.person] }
@@ -471,39 +470,22 @@ export class Viewing {
   }
   private _request(capabilities: object) {
     const { person, playbackProfile: tastes } = this._given.profile
-    const { preferredAudioLanguage: first, audioLanguages = [] } = tastes
-    const code = this._accepted?.code
-    // Any other plays: no list, and hers goes behind.
-    const any = this._accepted !== undefined && !code
+    const play = this._playId ?? playId()
+    // Another opening of the title is another play.
+    this._playId = undefined
     return {
-      ...this._who,
-      ...this._named(),
-      chooser: person,
-      browser: true,
-      sources: true,
-      ...(this._title.episodeId === undefined
-        ? { title: true, details: true }
-        : { successor: true }),
-      audio: code || first,
-      fallback: tastes.fallbackAudioLanguage,
-      acceptedAudio:
-        tastes.onlyAudioLanguages && !any
-          ? (code ? [code] : []).concat(audioLanguages)
-          : undefined,
-      avoidAudio: any ? first : undefined,
-      maxResolution: tastes.maxResolution,
+      ...playRequest({
+        household: this._who.household,
+        person,
+        title: this._title,
+        tastes,
+        accepted: this._accepted,
+        capabilities,
+        resumed: this._resumed(),
+        play,
+      }),
       restricted: this._blocked,
       observed: this._observed(),
-      // With nothing observed, the server still counts the resume (#4962).
-      resumed: this._resumed(),
-      pickedQuality: false,
-      play: playId(),
-      context: CONTEXT,
-      capabilities: {
-        ...capabilities,
-        convertLinks: true,
-        skipUnplayable: true,
-      },
     }
   }
   /** The files from the next one on, until one opens at `position`. */
