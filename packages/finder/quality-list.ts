@@ -68,7 +68,7 @@ function speaker({ languages, original = [] }: Asked) {
   const asked = ([] as string[])
     .concat(...languages.map((tag) => (tag === 'original' ? original : tag)))
     .map(languageBase)
-  return ({ audio = [] }: SourceDetail) =>
+  return ({ audio = [] }: Pick<SourceDetail, 'audio'>) =>
     !asked.length || audio.some((tag) => asked.includes(languageBase(tag)))
 }
 
@@ -80,7 +80,7 @@ export const namesNone = ({ audio }: Pick<SourceDetail, 'audio'>) =>
  * none and may have hers (#3778), 2 names only others. */
 function distance(asked: Asked) {
   const hers = speaker(asked)
-  return (detail: SourceDetail) => {
+  return (detail: Pick<SourceDetail, 'audio'>) => {
     if (hers(detail)) return 0
     return namesNone(detail) ? 1 : 2
   }
@@ -203,6 +203,49 @@ export function qualityNotice(
 export const qualityShown = (picked?: number, playing = 0) =>
   picked !== undefined && playing > picked ? playing : picked
 
+/** Where a file is in the order of a play with a quality picked, part by part:
+ * her language, the height from the picked one down, then up. None in
+ * Automática. */
+function placeIn(asked: Asked) {
+  const { picked, anyAudio } = asked
+  const distanceOf = distance(asked)
+  return ({ resolution = 0, ...detail }: PlacedFile) => {
+    if (picked === undefined) return []
+    if (detail.unplayable) return [Infinity]
+    const away = distanceOf(detail)
+    const above = resolution > picked
+    const down = above ? Infinity : picked - resolution
+    return [Number(away === 2), down, anyAudio && above ? resolution : 0, away]
+  }
+}
+type PlacedFile = Pick<SourceDetail, 'resolution' | 'audio' | 'unplayable'>
+
+/** Below 0 when `a` has its turn before `b`. */
+function before(a: readonly number[], b: readonly number[]) {
+  const at = a.findIndex((part, i) => part !== b[i])
+  if (at < 0) return 0
+  return a[at]! < b[at]! ? -1 : 1
+}
+
+/** What a file that opened is to the film in play, once she picked a quality
+ * over it: it `takes` its place; it is only `higher` than what she picked, which
+ * no pick over a film goes up to, and the next ones have their turn; or the film
+ * comes first and `stays` (#4669). */
+export function overFilm(
+  asked: Asked,
+  opened: PlacedFile,
+  playing: PlacedFile,
+): 'takes' | 'higher' | 'stays' {
+  const { picked, languages } = asked
+  if (picked === undefined) return 'takes'
+  const placeOf = placeIn({ picked, languages, original: asked.original })
+  const turn = before(placeOf(opened), placeOf(playing))
+  if (turn > 0) return 'stays'
+  if (opened.resolution === picked) return 'takes'
+  if (turn === 0) return 'stays'
+  return (opened.resolution ?? 0) > picked ? 'higher' : 'takes'
+}
+
 /** The files of a play in the order they are tried, each tier whole before
  * the next one. In Automática there is one: by number, but what is known to
  * play by itself goes first, though a late addon numbered it last (#3239).
@@ -215,17 +258,7 @@ export function fallbackTiers(
   details: readonly SourceDetail[],
   asked: Asked,
 ): SourceDetail[][] {
-  const { picked, anyAudio } = asked
-  const distanceOf = distance(asked)
-  function placeOf(detail: SourceDetail) {
-    if (picked === undefined) return []
-    const { resolution = 0, unplayable } = detail
-    if (unplayable) return [Infinity]
-    const away = distanceOf(detail)
-    const above = resolution > picked
-    const down = above ? Infinity : picked - resolution
-    return [Number(away === 2), down, anyAudio && above ? resolution : 0, away]
-  }
+  const placeOf = placeIn(asked)
   const tiers = new Map<string, { place: number[]; files: SourceDetail[] }>()
   for (const detail of details) {
     const place = placeOf(detail)
@@ -234,10 +267,7 @@ export function fallbackTiers(
     tiers.set(place.join(), tier)
   }
   return [...tiers.values()]
-    .sort(({ place: a }, { place: b }) => {
-      const at = a.findIndex((part, i) => part !== b[i])
-      return at < 0 ? 0 : a[at]! < b[at]! ? -1 : 1
-    })
+    .sort((a, b) => before(a.place, b.place))
     .map(({ files }) =>
       files.sort(
         (a, b) =>

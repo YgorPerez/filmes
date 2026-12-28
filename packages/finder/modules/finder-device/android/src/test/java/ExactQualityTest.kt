@@ -8,8 +8,13 @@ import android.view.ViewGroup
 import android.widget.Button
 import android.widget.TextView
 import androidx.core.view.allViews
+import androidx.media3.common.C
+import androidx.media3.common.Format
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.TrackGroup
+import androidx.media3.common.Tracks
 import androidx.media3.ui.PlayerView
 import org.json.JSONArray
 import org.json.JSONObject
@@ -377,21 +382,88 @@ class ExactQualityTest {
         assertEquals(720, kept)
     }
 
-    /** The only file lost its connection: what she tries again looks for another one first, and has it back the time after. */
-    @Test fun tryingAgainLeavesOutTheFileThatStoppedOnce() {
+    /** The only file lost its connection: one tap looks for another file, and with none left goes back to it, once. */
+    @Test fun tryingAgainLooksForAnotherFileAndThenGoesBackToTheOneThatStopped() {
         val viewing = open()
         viewing.plays(files[0], listOf(files[0]))
-        fun triesAgain() {
-            viewing.answer(JSONObject().put("error", "network_error"))
-            idle()
-            viewing.tap { it is Button && it.text.toString() == "Tentar novamente" }
-        }
         PlayerEvents.listener.onPlayerError(PlaybackException("lost", null, PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED))
         idle()
-        triesAgain()
-        assertEquals("[\"${files[0].id}\"]", viewing.asked.last().getJSONArray("failedFiles").toString())
-        triesAgain()
-        assertEquals("[]", viewing.asked.last().getJSONArray("failedFiles").toString())
+        viewing.answer(JSONObject().put("error", "network_error"))
+        idle()
+        val before = viewing.asked.size
+        viewing.tap { it is Button && it.text.toString() == "Tentar novamente" }
+        fun failed() = viewing.asked.last().getJSONArray("failedFiles").toString()
+        assertEquals("[\"${files[0].id}\"]", failed())
+        // Its language may have the list read again first.
+        while (failed() != "[]" && viewing.asked.size < before + 5) {
+            viewing.answer(JSONObject().put("error", "no_source"))
+            idle()
+        }
+        assertEquals("[]", failed())
+        // No loop: with nothing at all the try ends.
+        val last = viewing.asked.size
+        viewing.answer(JSONObject().put("error", "no_source"))
+        idle()
+        assertEquals(last, viewing.asked.size)
+    }
+
+    /** Down to the film's own place in the order, and never above her pick. */
+    @Test fun aGermanFilmStaysBeforeThePickedQualityInEnglish() {
+        val listed = listOf(File(1, 1080), File(2, 720), File(3, 720, "en"))
+        val viewing = open()
+        viewing.plays(listed[0], listed)
+        viewing.pick("720p")
+        viewing.answer(source(listed[1], listed))
+        idle()
+        fails()
+        viewing.answer(source(listed[2], listed))
+        idle()
+        assertEquals(listed[0].url, viewing.player().url)
+        assertEquals("720p não abriu. Continua em 1080p.", viewing.told())
+    }
+
+    @Test fun overAnEnglishFilmAHigherGermanFileIsPassedByForThePickedQualityInEnglish() {
+        val listed = listOf(File(1, 1080, "en"), File(2, 720), File(3, 2160), File(4, 1440), File(5, 720, "en"))
+        val viewing = open()
+        viewing.plays(listed[0], listed)
+        viewing.pick("720p")
+        viewing.answer(source(listed[1], listed))
+        idle()
+        fails()
+        viewing.answer(source(listed[3], listed))
+        idle()
+        // Nothing above 720p is asked for again.
+        assertEquals(listed.take(4).map { it.id }.toSet(), viewing.asked.last().getJSONArray("failedFiles").strings().toSet())
+        viewing.plays(listed[4], listed)
+        assertEquals(listed[4].url, viewing.player().url)
+    }
+
+    private fun spokenIn(language: String) = Tracks(listOf(Tracks.Group(
+        TrackGroup(Format.Builder().setId("0").setSampleMimeType(MimeTypes.AUDIO_AAC).setLanguage(language).build()),
+        false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(true))))
+
+    @Test fun onThePhoneAFileWhoseTracksLackHerVoiceDoesNotTakeOver() = lacksHerVoice(false)
+
+    @Test fun onTheTvAFileWhoseTracksLackHerVoiceDoesNotTakeOver() = lacksHerVoice(true)
+
+    /** Its label says French, and its tracks are German. */
+    private fun lacksHerVoice(tv: Boolean) {
+        val listed = listOf(File(1, 1080, "fr"), File(2, 720, "fr"))
+        val viewing = open(tv)
+        viewing.pickVoice("Francês")
+        viewing.plays(listed[0], listed)
+        viewing.pick("720p")
+        viewing.answer(source(listed[1], listed))
+        idle()
+        PlayerEvents.tracks = mapOf(listed[1].url to spokenIn("de"))
+        try {
+            ready()
+        } finally {
+            PlayerEvents.tracks = emptyMap()
+        }
+        assertEquals(listed[0].url, viewing.player().url)
+        assertEquals("""["${listed[1].id}"]""", viewing.asked.last().getJSONArray("failedFiles").toString())
+        assertEquals("fr", viewing.asked.last().getString("requestedAudio"))
     }
 
     /** Still this playback, and her pick: only the next one starts from what is stored. */

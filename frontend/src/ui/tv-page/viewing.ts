@@ -9,6 +9,7 @@ import { playbackAttempt } from '@filmes/finder/playback-attempt'
 import {
   fallbackTiers,
   namesNone,
+  overFilm,
   qualityNotice,
 } from '@filmes/finder/quality-list'
 import { requestFailure } from './trouble'
@@ -19,7 +20,6 @@ import {
   RestrictedFiles,
   matchesQuality,
   pickQueue,
-  takesOver,
 } from '@filmes/finder/player-pick'
 import { lostMedia, TriedCopies } from '@filmes/finder/quality-proof'
 import type { Messages } from './words'
@@ -44,7 +44,7 @@ import {
   languageBase,
   namesLanguage,
 } from '@filmes/finder/language-lists'
-import { castSources, sameFile } from './cast-files'
+import { castSources, playingNow, sameFile } from './cast-files'
 import { type Listing, titleSources } from './converted-sources'
 import type { TvKey } from './keys'
 import { passing, Place } from './place'
@@ -926,15 +926,17 @@ export class Viewing {
       hers.some((tag) => speaks(detail.audio, tag)) ||
       namesNone(detail) ||
       (!only && acceptsAudio(this._tastes, detail.audio ?? [], original))
-    const playing = this._height(this._found!)
+    const film = this._found!
+    const playing = { ...playingNow(film), resolution: this._height(film) }
+    const asked = { picked: quality, anyAudio: true, languages: kept, original }
     const tiers = fallbackTiers(
       left.filter(
         (detail) =>
           detail.resolution &&
-          takesOver(quality, detail.resolution, playing) &&
+          overFilm(asked, detail, playing) === 'takes' &&
           mayPlay(detail),
       ),
-      { picked: quality, anyAudio: true, languages: kept, original },
+      asked,
     )
     return { tiers, aimOf }
   }

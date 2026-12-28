@@ -128,6 +128,39 @@ internal fun qualityNotice(picked: Int?, playing: Int?, has: HasQuality): String
  * below (#4669). What she picked is still what the next play asks for. */
 internal fun qualityShown(picked: Int?, playing: Int?) = if (picked != null && playing != null && playing > picked) playing else picked
 
+/** Where [detail] is in the order of a play with a quality picked, part by part: her language, the height from the picked
+ * one down, then up. All the same in Automática. */
+private fun AskedQuality.place(detail: SourceDetail): List<Int> {
+    if (picked == null) return listOf(0)
+    if (detail.unplayable) return listOf(Int.MAX_VALUE)
+    val height = detail.resolution ?: 0
+    val away = distance(detail)
+    val above = height > picked
+    return listOf(away / 2, if (above) Int.MAX_VALUE else picked - height, if (anyAudio && above) height else 0, away)
+}
+
+private val inTurn = Comparator<List<Int>> { a, b ->
+    a.zip(b).firstOrNull { (one, other) -> one != other }?.let { (one, other) -> one.compareTo(other) } ?: 0
+}
+
+/** What a file that opened is to the film in play, once she picked a quality over it: it takes its place; it is only
+ * higher than what she picked, which no pick over a film goes up to, and the next ones have their turn; or the film comes
+ * first and stays (#4669). */
+internal enum class OverFilm { TAKES, HIGHER, STAYS }
+
+internal fun overFilm(asked: AskedQuality, opened: SourceDetail, playing: SourceDetail): OverFilm {
+    val picked = asked.picked ?: return OverFilm.TAKES
+    val order = asked.copy(anyAudio = false)
+    val turn = inTurn.compare(order.place(opened), order.place(playing))
+    return when {
+        turn > 0 -> OverFilm.STAYS
+        opened.resolution == picked -> OverFilm.TAKES
+        turn == 0 -> OverFilm.STAYS
+        (opened.resolution ?: 0) > picked -> OverFilm.HIGHER
+        else -> OverFilm.TAKES
+    }
+}
+
 /**
  * The files of a play in the order they are tried, each tier whole before the next one. In Automática there is one.
  * With a quality picked, its files come first, then the next qualities down, then the ones above it, all in her language
@@ -135,19 +168,9 @@ internal fun qualityShown(picked: Int?, playing: Int?) = if (picked != null && p
  * order there. In a height, what names no language comes after hers (#3778). What nothing plays here comes after every
  * other.
  */
-internal fun fallbackTiers(details: List<SourceDetail>, asked: AskedQuality): List<List<SourceDetail>> {
-    fun place(detail: SourceDetail): List<Int> {
-        val picked = asked.picked ?: return listOf(0)
-        if (detail.unplayable) return listOf(Int.MAX_VALUE)
-        val height = detail.resolution ?: 0
-        val away = asked.distance(detail)
-        val above = height > picked
-        return listOf(away / 2, if (above) Int.MAX_VALUE else picked - height, if (asked.anyAudio && above) height else 0, away)
-    }
-    val order = Comparator<List<Int>> { a, b -> a.zip(b).firstOrNull { (one, other) -> one != other }?.let { (one, other) -> one.compareTo(other) } ?: 0 }
-    return details.groupBy(::place).entries.sortedWith(compareBy(order) { it.key })
+internal fun fallbackTiers(details: List<SourceDetail>, asked: AskedQuality): List<List<SourceDetail>> =
+    details.groupBy(asked::place).entries.sortedWith(compareBy(inTurn) { it.key })
         .map { (_, files) -> files.sortedWith(compareBy({ !it.selfSufficient }, { it.next })) }
-}
 
 /**
  * The quality she picked for a title on this device: one for a profile and a title, and a série keeps one for all its
