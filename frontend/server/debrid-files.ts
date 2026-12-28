@@ -33,30 +33,51 @@ const REFUSAL_MS = 6 * 3600000
  * gets the same answer and spends the rate limit (#2697, #4049). */
 const refusals = new Map<string, { expires: number; error: DebridFailure }>()
 
-function rememberRefusal(ref: string, error: unknown) {
+function rememberRefusal(refs: readonly string[], error: unknown) {
   if (!refusedFile(error) && !rejectedAdd(error)) return
   const now = Date.now()
   for (const [id, r] of refusals) if (r.expires <= now) refusals.delete(id)
-  if (refusals.size < 4096)
-    refusals.set(ref, { expires: now + REFUSAL_MS, error })
+  for (const ref of refs)
+    if (refusals.size < 4096)
+      refusals.set(ref, { expires: now + REFUSAL_MS, error })
 }
 const torrentOf = ({ account }: DebridClient, { hash }: DebridSource) =>
   account + ':' + hash
 const fileOf = (client: DebridClient, source: DebridSource) =>
   torrentOf(client, source) + ':' + String(source.index)
 
+/** The names a refused file is kept by, and the ones it is looked up by. An
+ * addon that does not say the file's place names it, and two such episodes of
+ * a torrent are two files; the same file may come with its place from another
+ * addon (#4670). Two files with places are told apart by those alone. */
+function refusalRefs(client: DebridClient, source: DebridSource) {
+  const { index, filename } = source
+  const torrent = torrentOf(client, source)
+  const named = (how: string) => JSON.stringify([torrent, how, filename])
+  const placed = index !== undefined
+  const file = placed ? [fileOf(client, source)] : []
+  return {
+    keep: [...file, named(placed ? 'placed' : 'unplaced')],
+    find: [
+      torrent,
+      ...file,
+      ...(placed && filename === undefined ? [] : [named('unplaced')]),
+      ...(placed ? [] : [named('placed')]),
+    ],
+  }
+}
+
 /** The refusal of the file, or of its torrent, that the account remembers. */
 function refusalOf(client: DebridClient, source: DebridSource) {
   const now = Date.now()
-  return [torrentOf(client, source), fileOf(client, source)]
-    .map((ref) => refusals.get(ref))
+  return refusalRefs(client, source)
+    .find.map((ref) => refusals.get(ref))
     .find((refusal) => refusal && refusal.expires > now)
 }
 export const refusedLately = (client: DebridClient, source: DebridSource) =>
   refusalOf(client, source) !== undefined
 
-/** What `open` got of the file for a play, unless the account refused it
- * lately. */
+/** What `open` got of the file, unless the account refused it lately. */
 export async function unlessRefused<A>(
   client: DebridClient,
   source: DebridSource,
@@ -68,7 +89,9 @@ export async function unlessRefused<A>(
     return await open()
   } catch (error) {
     rememberRefusal(
-      rejectedAdd(error) ? torrentOf(client, source) : fileOf(client, source),
+      rejectedAdd(error)
+        ? [torrentOf(client, source)]
+        : refusalRefs(client, source).keep,
       error,
     )
     throw error
@@ -135,7 +158,7 @@ export async function addToCheck(
       client.add(source, AbortSignal.timeout(10_000)),
     )
   } catch (error) {
-    rememberRefusal(torrent, error)
+    rememberRefusal([torrent], error)
     throw error
   }
 }
@@ -167,7 +190,7 @@ async function job(
     return { id: await id }
   } catch (error) {
     jobs.delete(ref)
-    rememberRefusal(torrent, error)
+    rememberRefusal([torrent], error)
     throw error
   }
 }
