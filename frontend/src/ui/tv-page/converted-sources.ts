@@ -79,11 +79,11 @@ function fileRestrictions(attempt: ReturnType<typeof conversionAttempt>) {
   const readers = new Map<string, () => boolean>()
   const denied = (fileId?: string) => !!fileId && !!readers.get(fileId)?.()
   return {
-    remember(
+    remember: (
       fileId: string | undefined,
       failures: ConversionFailures,
       download: string,
-    ) {
+    ) => {
       if (fileId)
         readers.set(fileId, () => Boolean(failures.restricted(download)))
     },
