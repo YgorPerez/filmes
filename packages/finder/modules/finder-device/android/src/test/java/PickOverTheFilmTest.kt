@@ -1618,25 +1618,25 @@ class PickOverTheFilmTest {
         return report.optString("ending")
     }
 
+    /** One that goes before the film is left: the pick asks for it, without [file] (#4669), and nothing comes. */
+    private fun Searching.goesPast(file: File) {
+        val before = asked.size
+        finds(file)
+        assertEquals("nothing is said yet", emptyList<JSONObject>(), sent)
+        assertEquals(before + 1, asked.size)
+        assertTrue(file.id in leftOut)
+        answers(nothing)
+    }
+
     @Test fun aQualityThatOnlyFindsTheFileInPlaySaysItWasTheSame() = assertEquals("same_file", ending {
         quality("1080p")
-        finds(playing)
+        goesPast(playing)
     })
 
     @Test fun aQualityThatOnlyFindsAWorseFileSaysSo() {
         for (tv in listOf(false, true)) assertEquals("not_better", ending(tv) {
             quality("1080p")
-            finds(lower)
-        })
-    }
-
-    /** One that goes before the film is left, so the pick goes on past the worse one, and nothing comes. */
-    @Test fun aQualityThatPassedAWorseFileByAndFoundNothingElseSaysSo() {
-        for (tv in listOf(false, true)) assertEquals("not_better", ending(tv) {
-            quality("1080p")
-            finds(lower)
-            assertEquals("the pick goes on", emptyList<JSONObject>(), sent)
-            answers(nothing)
+            goesPast(lower)
         })
     }
 
