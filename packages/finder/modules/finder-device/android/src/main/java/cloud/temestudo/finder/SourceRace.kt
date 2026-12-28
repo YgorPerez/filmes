@@ -92,6 +92,7 @@ internal class SourceRace<C, T>(
     private var hurried = false
 
     fun start() {
+        Measure.say("SEARCH start n=${candidates.size}")
         if (candidates.isEmpty()) finish(null, RaceExhausted(null)) else launch()
     }
 
@@ -179,6 +180,7 @@ internal class SourceRace<C, T>(
      * the end of the line, once. False with no winner playing.
      */
     fun lost(error: Throwable, played: Boolean = false): Boolean {
+        Measure.say("SEARCH resume reason=${error.javaClass.simpleName}")
         if (!playing) return false
         hurried = false
         val i = states.indexOfFirst { it is State.Playing }
@@ -242,6 +244,7 @@ internal class SourceRace<C, T>(
     }
 
     private fun finish(winner: Int?, error: Throwable?) {
+        Measure.say("SEARCH end winner=${winner?.let { Measure.desc(candidates[it]) }} reason=${error?.javaClass?.simpleName}")
         val ready = winner?.let { states[it] } as? State.Ready<T>
         if (keepsOthers && winner != null && ready != null) return play(winner, ready)
         done = true
@@ -254,6 +257,7 @@ internal class SourceRace<C, T>(
     private fun checked(i: Int) = check?.needs?.invoke(candidates[i]) == true
 
     private fun startCheck(i: Int) {
+        Measure.say("CHECK ${Measure.desc(candidates[i])}")
         val stop = RaceCancel()
         states[i] = State.Checking(stop)
         var answered = false
@@ -274,6 +278,7 @@ internal class SourceRace<C, T>(
     }
 
     private fun startPreparing(i: Int) {
+        Measure.say("PREP ${Measure.desc(candidates[i])}")
         val stop = (states[i] as? State.Checked)?.stop ?: RaceCancel()
         states[i] = State.Preparing(stop)
         var answered = false
@@ -295,6 +300,7 @@ internal class SourceRace<C, T>(
     }
 
     private fun lose(i: Int, error: Throwable, silent: Boolean) {
+        Measure.say("LOSE ${Measure.desc(candidates[i])} reason=${error.javaClass.simpleName}")
         if (spare(candidates[i])) {
             states[i] = State.Failed
             return decide()

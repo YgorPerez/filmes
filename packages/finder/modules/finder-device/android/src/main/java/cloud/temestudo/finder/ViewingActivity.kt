@@ -848,6 +848,8 @@ open class ViewingActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         listenForBack()
+        Measure.state = ::measured
+        measure.listen(this)
         if (!offline) {
             // Keep the caller authorized while a temporary chooser is on screen.
             monitoring = store.monitor(token ?: return finish(), session) {
@@ -3247,6 +3249,8 @@ open class ViewingActivity : Activity() {
      * chose stays, and so does the last one left, but not one that has none of hers with "Só estes" on (#3937).
      */
     private fun passOver(source: Source, tracks: Tracks, length: Long): Boolean {
+        val actual = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }.flatMap { group -> List(group.length) { Measure.code(group.getTrackFormat(it).language) } }.distinct()
+        Measure.say("LANG tag=${Measure.tag(source.data.optString("fileId"))} wanted=${Measure.code(requestedAudio)} only=$onlyHers actual=${actual.joinToString(",")} advertised=${Measure.audio(source.data)}")
         val another = notAsLongAs(filmDuration(source), length)
         val wanted = requestedAudio
         val hers = source.manual || source.local || chosenSource || replay != null || isPicked(source)
@@ -3262,6 +3266,7 @@ open class ViewingActivity : Activity() {
         if (file.isBlank() || !refused && othersThan(source, wanted.takeUnless { another }).isEmpty()) return false
         passedOver++
         val reason = if (another) "wrong_length" else "wrong_language"
+        Measure.say("REJECT tag=${Measure.tag(file)} reason=$reason refused=$refused lacks=$lacks")
         lastMedia = "media_$reason" to null
         trace.note("recovery", reason)
         titleView?.player?.playWhenReady = false
@@ -3674,6 +3679,7 @@ open class ViewingActivity : Activity() {
     private fun startReplay(id: String, wanted: Int): Boolean {
         val key = replayKey ?: return false
         if (pickedAudio != null || handedOver != null || sentPlace != null) return false
+        seed(key,id)
         val last = lastPlays.of(key) ?: return false
         val data = last.source
         val file = data.getString("fileId")
@@ -5419,6 +5425,7 @@ open class ViewingActivity : Activity() {
         arrivedAt = 0
         playingSource = source
         broke = null
+        Measure.say("FILE tag=${Measure.tag(source.data.optString("fileId"))} height=${playingResolution(source.data,source.next)} wanted=${Measure.code(requestedAudio)} advertised=${Measure.audio(source.data)} kept=${replay != null}")
         trace.note("source", when {
             source.manual -> "manual"
             replay != null -> "kept"
@@ -5607,6 +5614,54 @@ open class ViewingActivity : Activity() {
 
     private var paused = false
 
+    private val measure = Measure.Remote { asked ->
+        val player = titleView?.player
+        when (asked.getStringExtra("do")) {
+            "seek" -> seekTo(asked.getIntExtra("ms",413000))
+            "pause" -> player?.pause()
+            "play" -> player?.play()
+            "leave" -> finish()
+            "pick" -> pickQuality(asked.getIntExtra("height",1080),foreign=false)
+            "source" -> {
+                val list = prepared?.data?.optJSONArray("sourceDetails")
+                val item = List(list?.length() ?: 0) { list?.optJSONObject(it) }.filterNotNull()
+                    .singleOrNull { Measure.tag(it.optString("fileId")) == "0786" && it.optInt("resolution")==1080 }
+                if (item != null) switchSource(item.getInt("next")) else Measure.say("NO_TARGET")
+            }
+        }
+    }
+
+    private fun measured(): String {
+        val p = titleView?.player
+        return "STATE player=${Measure.name(p)} height=${playingHeight()} picture=$pictureHeight file=${Measure.tag(prepared?.data?.optString("fileId"))} pos=${p?.currentPosition} state=${p?.playbackState} playing=${p?.isPlaying} picking=${picking != null}"
+    }
+
+    // Only the tested film, entirely within the debug app. Never log or export its local replay data.
+    private fun seed(key: String, id: String) {
+        if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE == 0) return
+        val mode = java.io.File(filesDir,"open-mode").takeIf { it.exists() }?.readText()?.trim() ?: return
+        val backup = LastPlays(java.io.File(cacheDir,"open-pair"))
+        val title = playedTitle(id)
+        val before = store.lastFile(chooser,title)
+        val current = lastPlays.of(key)
+        val slot = key + if (mode == "init" || mode == "ordinary" || mode == "restore") "ordinary" else "picked"
+        if (mode == "init" || mode == "capture") {
+            if (current == null || before == null || current.source.optString("fileId") != before.file ||
+                mode == "capture" && Measure.tag(before.file) != "0786") {
+                Measure.say("SEED missing")
+                return
+            }
+            backup.save(slot,current.source)
+            backup.moved(slot,current.position,if (before.picked) 1 else 0,current.delay)
+        }
+        val frozen = backup.of(slot) ?: return Measure.say("SEED absent")
+        val file = frozen.source.getString("fileId")
+        lastPlays.save(key,frozen.source)
+        lastPlays.moved(key,413000,413000,frozen.delay)
+        store.saveLastFile(chooser,title,file,frozen.synced == 1)
+        Measure.say("SEED tag=${Measure.tag(file)} picked=${frozen.synced == 1} position=413000")
+    }
+
     override fun onResume() {
         super.onResume()
         paused = false
@@ -5633,6 +5688,7 @@ open class ViewingActivity : Activity() {
 
     override fun onDestroy() {
         if (::loading.isInitialized) loading.cancel()
+        runCatching { unregisterReceiver(measure) }.onFailure { Measure.say("unregister ${it.javaClass.simpleName}") }
         problem?.dismiss()
         incoming?.cancel()
         playerDownload?.close()

@@ -46,6 +46,7 @@ internal class PlaybackTrace {
      * for are one step while they answer the same.
      */
     @Synchronized fun note(step: String, reason: String, vararg said: Pair<String, Any?>) {
+        if (step in setOf("recovery","torrent","source","place","link","pick") && reason.matches(Regex("[a-z_]+"))) Measure.say("NOTE $step $reason")
         val last = notes.lastOrNull()?.second
         fun JSONObject.isLike() = getString("step") == step && when (step) {
             "seek" -> reason != "elsewhere" && getString("reason") != "elsewhere"

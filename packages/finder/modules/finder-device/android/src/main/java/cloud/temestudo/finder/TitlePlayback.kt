@@ -477,6 +477,7 @@ internal fun PlayerView.createTitlePlayer(playback: TitlePlayback?, url: String,
         .setAudioAttributes(AudioAttributes.DEFAULT, true)
         .build()
     player = media
+    Measure.probe(media)
     backstage.told {
         playback?.volume?.attach(media)
         playback?.loading = backstage == null || media.isLoading || media.playbackState == Player.STATE_BUFFERING
