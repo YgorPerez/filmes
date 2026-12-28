@@ -132,8 +132,11 @@ class AgeRatingCardTest {
     }
 
     /** Her pick is said over the film for as long as it is looked for (#4669). */
-    @Test fun itWaitsForWhatIsSaidOfAPickToGo() {
-        val viewing = open()
+    @Test fun onTheTvItWaitsForWhatIsSaidOfAPickToGo() = waitsForThePick(tv = true)
+    @Test fun onThePhoneItWaitsForWhatIsSaidOfAPickToGo() = waitsForThePick(tv = false)
+
+    private fun waitsForThePick(tv: Boolean) {
+        val viewing = open(tv)
         val heights = JSONArray(listOf(1080, 480).mapIndexed { i, height ->
             JSONObject().put("next", i + 1).put("fileId", "${i + 1}".repeat(64)).put("resolution", height).put("audio", JSONArray("[\"en\"]"))
         })
@@ -141,12 +144,13 @@ class AgeRatingCardTest {
         later(0)
         PlayerEvents.held = PlayerEvents.Held(60_000)
         PlayerEvents.at = 1_000
-        // A film that stands still for so long is left for another.
+        // For so long, a film has to go on and to have its picture: without them it is left for another.
         fun goesOn(seconds: Int) = repeat(seconds) {
             PlayerEvents.at = PlayerEvents.at!! + 1_000
             later(1)
         }
         PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_READY)
+        PlayerEvents.listener.onRenderedFirstFrame()
         later(0)
         fun tap(what: (Button) -> Boolean) {
             viewing.root.allViews.filterIsInstance<Button>().first { it.isShown && what(it) }.performClick()

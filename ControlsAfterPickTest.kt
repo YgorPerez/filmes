@@ -48,6 +48,7 @@ class ControlsAfterPickTest {
         PlayerEvents.held = PlayerEvents.Held(60_000)
         PlayerEvents.at = 1_000
         PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_READY)
+        PlayerEvents.listener.onRenderedFirstFrame()
         later(0)
         val controls = root.allViews.filterIsInstance<PlayerControls>().single()
         fun tap(what: (Button) -> Boolean) {
