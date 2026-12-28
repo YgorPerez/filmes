@@ -411,6 +411,8 @@ test.each(Array.from({ length: 24 }, (_, seed) => seed))(
     const refusals: string[] = []
     for (let i = 0; i < STEPS; i++) {
       later(10)
+      // An edit there is as new as one here, and not ahead of the clock.
+      site.runUntil(Date.now() - 5 * 60_000)
       const name = names[Math.floor(random() * names.length)]!
       const undoes = name.startsWith('undo')
       const fail = random() < 0.25 ? (['refused', 'lost'] as const) : null

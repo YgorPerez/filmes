@@ -105,6 +105,11 @@ export class SimklSite {
   readonly oneEpisode = new Set<string>()
   private clock = Date.parse('2026-11-01T10:00:00Z')
 
+  /** What it dates from here on is no older than this. */
+  runUntil(time: number) {
+    this.clock = Math.max(this.clock, time)
+  }
+
   private tick(kind: Kind, bucket: string) {
     this.clock += 60_000
     const now = new Date(this.clock).toISOString().replace('.000Z', 'Z')
