@@ -15,7 +15,8 @@ import type { MalEntry, MalField, MalFields } from './mal-record.ts'
 // - An entry leaves only when the Finder created it and nothing of the title is left here.
 // - A title her last file does not have waits for her word (`asks`): the file may be older than the day she brought it, and she
 //   may have added the title there since.
-// - What left the Finder because she disconnected a service is not a removal: the agreement has no row of it any more.
+// - What left the Finder because she disconnected a service is not a removal (`lost`), not even of a write still open: that one
+//   goes again and stays.
 
 /** The Finder's side of an entry. `undefined`: it has nothing to say; `null`:
  * there was one, and it was taken out. */
@@ -122,8 +123,10 @@ const statusOf = (
 }
 
 /** With what the Finder wrote there and has no more as taken out. */
-const withLeft = (here: Here, { sent }: MalEntry): Here => {
-  const left = here.absent.filter((field) => sent?.includes(field))
+const withLeft = (here: Here, { sent, lost }: MalEntry): Here => {
+  const left = here.absent.filter(
+    (field) => sent?.includes(field) && !lost?.includes(field),
+  )
   if (left.length === 0) return here
   return {
     ...here,
@@ -132,6 +135,13 @@ const withLeft = (here: Here, { sent }: MalEntry): Here => {
     ...(left.includes('progress') && { seen: () => 'removed' as const }),
   }
 }
+
+/** Whether the Finder has something to say of the field, even that it was
+ * taken out. */
+const isBack = (here: Here, field: MalField) =>
+  field === 'progress'
+    ? !here.absent.includes(field)
+    : here[field === 'score' ? 'score' : 'state'] !== undefined
 
 const isSame = (a: MalFields, b: MalFields) =>
   FIELDS.every((field) => a[field] === b[field])
@@ -148,8 +158,11 @@ export function planOf(all: Here, old: MalEntry, isSure: boolean): Plan {
       : old.held
   const now = { score: here.score ?? 0, state: here.state ?? null }
   const was = known !== null && old.was === undefined ? now : old.was
+  const { lost: gone, ...asBefore } = old
+  const lost = gone?.filter((field) => !isBack(all, field))
   const entry: MalEntry = {
-    ...old,
+    ...asBefore,
+    ...(lost?.length && { lost }),
     ...(held && { held }),
     ...(was && { was }),
   }
@@ -253,6 +266,7 @@ export function undoOfEntry(entry: MalEntry): Plan {
     touched: _touched,
     before: _before,
     out: _out,
+    lost: _lost,
     ...rest
   } = entry
   if (before === null)
@@ -335,6 +349,7 @@ export function withFile(
     state: hers.includes('status') ? (now?.state ?? null) : old.was.state,
   }
   const sent = without(old.sent)
+  const lost = without(old.lost)
   return {
     ...kept,
     known: {
@@ -350,6 +365,7 @@ export function withFile(
       },
     }),
     ...(sent && { sent }),
+    ...(lost?.length && { lost }),
     ...(touched && { touched }),
     ...(waits.length > 0 && { open: waits }),
     ...((was ?? now) && { was: was ?? now! }),

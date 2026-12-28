@@ -44,7 +44,7 @@ test('nothing goes before she brings a file, and what the file lacks goes with o
   // Her file may be older than what she did there: it waits for her word.
   expect(s.sent()).toEqual([])
   expect((await s.summary()).sends!.asks).toMatchObject([{ id: SHOW }])
-  expect(await s.answer(true)).toEqual({ answered: 1 })
+  expect(await s.answer(true)).toMatchObject({ answered: 1 })
   await s.sync()
   expect(s.sent()).toEqual([
     '20 status=watching&num_watched_episodes=3&score=8',
@@ -170,8 +170,8 @@ test('a title the file lacks waits for her word, one by one or all', async () =>
   expect(await s.undo()).toEqual({ status: 'nothing' })
   expect(s.there(SHOW)).toBe('watching 100 9')
   s.site.list.delete(SHOW)
-  expect(await s.answer(true, [SHOW])).toEqual({ answered: 1 })
-  expect(await s.answer(false)).toEqual({ answered: 1 })
+  expect(await s.answer(true, [SHOW])).toMatchObject({ answered: 1 })
+  expect(await s.answer(false)).toMatchObject({ answered: 1 })
   // Another file that still has none of them does not ask again.
   await s.file(OTHER)
   await s.sync()
@@ -316,12 +316,18 @@ test('a state that leaves the Finder with another service stays there', async ()
     oneEntry: false,
   }).connect(person)
   const s = await malScene(useAnime(), { others: [liveOf(simkl)] })
-  await s.file(row(SHOW, 'on_hold', 5))
+  s.site.put(SHOW, 'watching', 5)
+  await s.file(row(SHOW, 'watching', 5))
+  await s.state(NARUTO, 'paused')
   await s.sync()
   // Simkl has the state too, and its own is the one the Finder keeps.
   const path = `show-states/${person}.json`
   const { docs } = s.fixture
-  docs.write(path, docs.read(path).replace('myanimelist', 'simkl'))
+  docs.write(
+    path,
+    docs.read(path).replace('"state":', '"source": "simkl", "state":'),
+  )
+  expect(docs.read(path)).toContain('simkl')
   await s.sync()
   s.sent()
   simkl.disconnect(person)
@@ -329,4 +335,5 @@ test('a state that leaves the Finder with another service stays there', async ()
   expect(docs.list('show-states')).toEqual([])
   await s.sync()
   expect(s.sent()).toEqual([])
+  expect(s.there(SHOW)).toBe('on_hold 5 0')
 })

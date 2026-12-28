@@ -11,7 +11,7 @@ import {
 } from '../../src/index.ts'
 import { NARUTO, type useAnime } from '../anime-shows.ts'
 import { FakeService } from '../sources/fake-service.ts'
-import type { MalStatus, MalThere } from '../sources/mal-site.ts'
+import type { MalStatus, MalThere, Trouble } from '../sources/mal-site.ts'
 import {
   FILM,
   malScene,
@@ -161,6 +161,13 @@ export async function played(anime: ReturnType<typeof useAnime>, seed: number) {
   /** She does something there and brings the file of it. */
   const inFile = async (change: () => void) => {
     await settle()
+    // One that got no answer and then was refused: the Finder does not know
+    // which of its own values is there, and takes the file's as hers.
+    for (const { id, known, out } of s.record()?.entries ?? []) {
+      const is = site.list.get(id)
+      if (out === 'refused' && is && known?.progress !== is.progress)
+        either.set(id, { ...is })
+    }
     change()
     unknown.clear()
     last = new Map(site.list)
@@ -323,6 +330,71 @@ export async function played(anime: ReturnType<typeof useAnime>, seed: number) {
       await s.run(forgetService({ person, service: 'simkl' }))
       await s.sync()
       if (site.sent.length > 0) fail('sent for a lost service', s.sent())
+      simkl.connect(person)
+    },
+    // It leaves in the middle of a send, or with a write still open.
+    'Simkl: leaves as it goes': async () => {
+      await inFile(() => {
+        for (const id of [FILM, SHOW])
+          if (!site.list.has(id))
+            onMal(id, { status: 'plan_to_watch', progress: 0, score: 0 })
+      })
+      await settle()
+      const next = Math.min(8, (site.list.get(SHOW)?.progress ?? 0) + 1)
+      const at = now()
+      const film = { ...simklTitle(FILM), kind: 'film' } as const
+      simkl.does(
+        person,
+        { change: 'rated', title: simklTitle(SHOW), rating: one([4, 9]), at },
+        { change: 'watched', title: simklTitle(SHOW, next), at },
+        { change: 'watched', title: film, at },
+        { change: 'rated', title: film, rating: one([4, 9]), at },
+      )
+      rated.add(SHOW).add(FILM)
+      const leave = async () => {
+        simkl.disconnect(person)
+        await s.run(forgetService({ person, service: 'simkl' }))
+      }
+      const nth = one([1, 1, 1, 2])
+      const how = one([
+        'at once',
+        'at once',
+        'at once',
+        'lost',
+        'offline',
+        'down',
+      ])
+      let requests = 0
+      site.onRequest = async () => {
+        if (++requests !== nth) return
+        if (how === 'at once') await leave()
+        else if (how === 'down')
+          site.troubles.push(new Response('', { status: 503 }))
+        else site.troubles.push(how as Trouble)
+      }
+      await s.sync()
+      site.onRequest = null
+      site.troubles.length = 0
+      if (how !== 'at once' || requests < nth) await leave()
+      vi.setSystemTime(Date.now() + 2 * HOUR)
+      let then = new Map(site.list)
+      for (let i = 0; i < 3; i++) {
+        await s.sync()
+        for (const [id, was] of then) {
+          const is = site.list.get(id)
+          if (!is || is.progress < was.progress || (was.score && !is.score))
+            fail('took out what a lost service brought', id, was, is)
+        }
+        then = new Map(site.list)
+      }
+      // Only the one on its way as she disconnected gets there.
+      if (how === 'at once' && requests >= nth && site.sent.length > nth)
+        fail('sent what a lost service brought', s.sent())
+      // What it brought may go with none of it left here.
+      s.sent()
+      site.unscored.length = 0
+      site.restated.length = 0
+      site.rose.length = 0
       simkl.connect(person)
     },
     'file: went on': () =>

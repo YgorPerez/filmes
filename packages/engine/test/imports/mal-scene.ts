@@ -231,7 +231,13 @@ export const malScene = async (
       const { docs } = scene.fixture
       const path = `connected-services/${person}/myanimelist-sends.json`
       return docs.list('connected-services').includes(path)
-        ? (JSON.parse(docs.read(path)) as { entries: { id: number }[] })
+        ? (JSON.parse(docs.read(path)) as {
+            entries: {
+              id: number
+              known: { progress: number } | null
+              out?: string
+            }[]
+          })
         : null
     },
   }

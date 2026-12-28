@@ -29,7 +29,8 @@ import {
   withFile,
 } from './mal-plan.ts'
 import {
-  fileOf,
+  basisNow,
+  basisOf,
   type MalEntry,
   type MalField,
   type MalFields,
@@ -411,18 +412,37 @@ const sendingOf = (
 
 type Answer = 'done' | 'refused'
 
-/** The record once these were answered. One that changed meanwhile, by a new
- * file, goes again. */
+/** The record after a batch. `answers`: of each write that left, null for one
+ * nobody answered. One that did not leave is as if it had never been written
+ * down, and an entry that a new file changed meanwhile goes again. */
 const answered = (
   record: MalRecord,
-  answers: ReadonlyMap<Op, Answer>,
+  ops: readonly Op[],
+  answers: ReadonlyMap<Op, Answer | null>,
   now: number,
 ): MalRecord => {
   const entries = new Map(record.entries)
   let last = record.last
-  for (const [{ id, entry, prior }, answer] of answers) {
+  for (const op of ops) {
+    const { id } = op
+    const answer = answers.get(op)
     if (answer === 'done') last = now
-    if (!isDeepStrictEqual(entries.get(id), entry)) continue
+    const is = entries.get(id)
+    if (answer === null || is === undefined) continue
+    // She may have disconnected a service since.
+    const { lost, ...rest } = is
+    const { lost: _lost, ...own } = op.entry
+    if (!isDeepStrictEqual(rest, own)) continue
+    const entry: MalEntry = is
+    const stays = lost?.filter((field) => op.prior.sent?.includes(field))
+    const prior: MalEntry = {
+      ...op.prior,
+      ...(stays?.length && { lost: stays }),
+    }
+    if (answer === undefined) {
+      entries.set(id, prior)
+      continue
+    }
     if (answer === 'refused') {
       // What is there, and what an undo puts back, is as it was.
       const { open: _open, sure: _sure, ...as } = prior
@@ -464,8 +484,8 @@ export const sendEntries = Effect.fnUntraced(function* (
       ? new Map<number, Place>()
       : yield* placesOf(yield* resolvePerson(slug), record.entries)
   })
-  // What she has in the Finder, as of this file of hers.
-  let { file } = first
+  // What she has in the Finder, as of this file of hers and these services.
+  let basis = basisOf(first)
   let places = yield* placesNow(first)
   const went = new Set<number>()
   const kept = new Set<number>()
@@ -474,10 +494,10 @@ export const sendEntries = Effect.fnUntraced(function* (
     let ops: readonly Op[] = []
     let rest = false
     let isUndo = false
-    if ((yield* fileOf(slug)) !== file) {
+    if ((yield* basisNow(slug)) !== basis) {
       const record = yield* readSends(slug)
       if (record === null) return { left: false }
-      file = record.file
+      basis = basisOf(record)
       places = yield* placesNow(record)
     }
     let isNew = false
@@ -490,7 +510,7 @@ export const sendEntries = Effect.fnUntraced(function* (
           // A file, an answer or an undo may have come since the last batch.
           const before = yield* readSends(slug)
           if (before === null) return
-          isNew = before.file !== file
+          isNew = basisOf(before) !== basis
           if (isNew) return
           let record: MalRecord = before
           if (record.undoing === 'asked') record = holding(record, places)
@@ -511,12 +531,13 @@ export const sendEntries = Effect.fnUntraced(function* (
     if (!saved) return { left: false }
     if (isNew) continue
     if (ops.length === 0) break
-    const answers = new Map<Op, Answer>()
+    const answers = new Map<Op, Answer | null>()
     let failure: SourceFailure | null = null
     let isRevoked = false
     for (const op of ops) {
-      // By a file that came just now, she may have changed this one there.
-      if ((yield* fileOf(slug)) !== file) break
+      // By a file that came just now she may have changed this one there, or
+      // it is of a service she has just disconnected.
+      if ((yield* basisNow(slug)) !== basis) break
       const answer = yield* (
         op.fields === null
           ? write.remove(slug, op.id, lease)
@@ -529,6 +550,7 @@ export const sendEntries = Effect.fnUntraced(function* (
       )
       if (answer === null || answer === ACCESS_REVOKED) {
         isRevoked = failure === null
+        answers.set(op, null)
         break
       }
       answers.set(op, answer)
@@ -541,20 +563,19 @@ export const sendEntries = Effect.fnUntraced(function* (
         `connected service ${ID}: ${refused.length} title(s) refused`,
       )
     const at = yield* Clock.currentTimeMillis
-    if (answers.size > 0) {
-      const settled = yield* saveResult(
-        slug,
-        account,
-        { ...previous, triedAt: at },
-        oneWrite(commit, () =>
-          Effect.gen(function* () {
-            const record = yield* readSends(slug)
-            if (record) yield* writeSends(slug, answered(record, answers, at))
-          }),
-        ),
-      )
-      if (!settled) return { left: false }
-    }
+    const settled = yield* saveResult(
+      slug,
+      account,
+      { ...previous, triedAt: at },
+      oneWrite(commit, () =>
+        Effect.gen(function* () {
+          const record = yield* readSends(slug)
+          if (record)
+            yield* writeSends(slug, answered(record, ops, answers, at))
+        }),
+      ),
+    )
+    if (!settled) return { left: false }
     if (failure !== null) {
       yield* failed(slug, account, 'send', failure)
       return { left: false }
@@ -581,7 +602,7 @@ export const sendEntries = Effect.fnUntraced(function* (
 
 /** Runs `step`, by which a service she disconnects takes what it brought out
  * of the Finder. She took none of it out: what the Finder wrote there of it
- * stays, as if it were hers, and only an undo takes it back. */
+ * stays (`lost`), and only an undo takes it back. */
 export const keepingSent = Effect.fnUntraced(function* <A, E, R>(
   db: Connection,
   person: Person,
@@ -599,17 +620,18 @@ export const keepingSent = Effect.fnUntraced(function* <A, E, R>(
   for (const [id, entry] of entries) {
     const { sent, title } = entry
     if (!sent?.length || title === undefined) continue
-    const lost = (['rated', 'state', 'watched'] as const).filter((field) =>
-      isLost(`${field} ${shown(title)}`),
+    const lost = sent.filter(
+      (field) =>
+        entry.lost?.includes(field) ||
+        isLost(`${PLACE_OF[field]} ${shown(title)}`),
     )
-    if (lost.length === 0) continue
-    entries.set(id, {
-      ...entry,
-      sent: sent.filter((field) => !lost.includes(PLACE_OF[field])),
-    })
+    if (lost.length > 0) entries.set(id, { ...entry, lost })
   }
-  if (!isDeepStrictEqual(entries, record.entries))
-    yield* writeSends(slug, { ...record, entries })
+  yield* writeSends(slug, {
+    ...record,
+    forgot: (record.forgot ?? 0) + 1,
+    entries,
+  })
   return done
 })
 const PLACE_OF = {
@@ -771,7 +793,7 @@ export const answerSends = Effect.fnUntraced(function* (input: {
   readonly ids?: readonly number[] | undefined
 }) {
   const { person, child } = yield* mine(input)
-  if (child) return { answered: 0 }
+  if (child) return { status: 'child' as const, answered: 0 }
   const { slug } = person
   const now = yield* Clock.currentTimeMillis
   const answered = yield* (yield* DataStore).transaction(
@@ -803,7 +825,7 @@ export const answerSends = Effect.fnUntraced(function* (input: {
       }),
   )
   if (answered > 0 && input.create) (yield* ServiceWake)?.([slug], 'session')
-  return { answered }
+  return { status: 'answered' as const, answered }
 })
 
 /** Undoes all that was sent entry by entry. What does not end while she waits

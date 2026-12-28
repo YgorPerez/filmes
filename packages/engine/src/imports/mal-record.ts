@@ -44,6 +44,10 @@ const Entry = Schema.Struct({
   /** The ones of a write nobody answered, which goes again; empty for a
    * removal. */
   open: Schema.optionalKey(Some),
+  /** The ones that left the Finder with a service she disconnected. She took
+   * nothing out, so what the Finder wrote of them stays there, until the Finder
+   * has them again. */
+  lost: Schema.optionalKey(Some),
   /** What the Finder had when she undid: it does not go until it changes. */
   held: Schema.optionalKey(
     Schema.Struct({
@@ -64,6 +68,9 @@ const Row = Schema.Struct({ id: Schema.Int, ...Entry.fields })
 const Head = Schema.Struct({
   /** When she brought her last file, in milliseconds; null: it waits for one. */
   file: Schema.NullOr(Schema.Finite),
+  /** How many times she disconnected a service: a send that runs by then has
+   * what that one brought, and starts over. */
+  forgot: Schema.optionalKey(Schema.Int),
   /** The first send, from which the undo counts. */
   since: Schema.optionalKey(Schema.Finite),
   /** The last one. */
@@ -114,12 +121,25 @@ export const readSends = Effect.fnUntraced(function* (slug: string) {
   return { ...head, entries } satisfies MalRecord
 })
 
-/** When she brought her last file: all of the record is not read for it. */
-export const fileOf = (slug: string) =>
+/** What a send goes by: it plans again once this is another one. */
+export const basisOf = ({
+  file,
+  forgot = 0,
+}: Pick<MalRecord, 'file' | 'forgot'>) => `${file} ${forgot}`
+
+/** The same, of what is kept: all of the entries are not read for it. */
+export const basisNow = (slug: string) =>
   Effect.flatMap(DataStore, (store) =>
     Effect.map(store.read(pathOf(slug)), (body) => {
-      const at = /"file":(\d+)/.exec(body ?? '')
-      return at ? Number(at[1]) : null
+      const head = body?.slice(0, body.indexOf('"entries":')) ?? ''
+      const number = (field: string) => {
+        const at = new RegExp(`"${field}":(\\d+)`).exec(head)
+        return at && Number(at[1])
+      }
+      return basisOf({
+        file: number('file'),
+        forgot: number('forgot') ?? 0,
+      })
     }),
   )
 

@@ -350,6 +350,42 @@ const reconcileEpisodes = Effect.fnUntraced(function* (
     yield* saveHistory(db, person.slug, lines)
 })
 
+/** The Pausado or Larguei of a show that a file of hers of another service
+ * gives. */
+const haltedByFile = Effect.fnUntraced(function* (
+  db: Connection,
+  slug: string,
+  service: ServiceId,
+  title: string,
+) {
+  for (const id of SERVICE_IDS) {
+    if (id === service) continue
+    const list = yield* readServiceList(slug, id)
+    const entries = byTitle(
+      db,
+      list.filter(({ via }) => via === 'file'),
+    ).get(title)
+    const standing = showStanding(entries ?? [])
+    if (standing === null || standing.state === 'planned') continue
+    const at =
+      standing.at === null
+        ? yield* Clock.currentTimeMillis
+        : Date.parse(
+            standing.at.length === 10
+              ? standing.at + 'T12:00:00Z'
+              : standing.at,
+          )
+    return {
+      show: db.releases().shown(title),
+      state: standing.state,
+      date: dayOf(new Date(at).toISOString())!,
+      at,
+      source: id,
+    } satisfies ShowStateMark
+  }
+  return null
+})
+
 /** Her Pausados and Larguei as the service says, where it said something new. One she set in the Finder stays, and so does
  * a show she went on with after it. */
 const applyStates = Effect.fnUntraced(function* (
@@ -388,6 +424,12 @@ const applyStates = Effect.fnUntraced(function* (
     // refresh an existing mark, never one she cleared in the Finder.
     if (unchanged && !mark) continue
     next = next.filter((one) => one !== mark)
+    if (mark !== undefined && entries.length === 0) {
+      // The title left with this service: a file of another may say the same.
+      const other = yield* haltedByFile(db, slug, service, title)
+      if (other) next = [...next, other]
+      continue
+    }
     if (standing === null || standing.state === 'planned') continue
     if (!entries.some((entry) => entry.as === 'show')) continue
     // Only a live list change is known to have happened since the last
