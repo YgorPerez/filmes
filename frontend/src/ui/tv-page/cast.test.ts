@@ -12,6 +12,7 @@ import {
   vi,
 } from 'vite-plus/test'
 import { fakeCast, fakeReceiver } from '../../../test/fake-cast'
+import type { SourceDetail } from '@filmes/finder/source-details'
 import { castLink } from '../cast-link'
 import { SLOW_LAST_FILE } from '../../../test/slow-last-file'
 import { readMessages } from './words'
@@ -857,12 +858,20 @@ async function castFrom(
   const replies: (Response | Promise<Response>)[] = []
   /** After how long each one fails; without it, at the end of its time. */
   const dead = new Map<string, { after?: number; why: string }>()
-  const listing = rows.map(({ audio = 'en', ...row }, index) => ({
-    ...files[0],
-    ...row,
-    next: index + 1,
-    audio: [audio],
-  }))
+  let person = 'bruno'
+  const listing: (Omit<Row, 'audio'> & SourceDetail & { audio: string[] })[] =
+    []
+  /** Files that the addons list from now on. */
+  const lists = (...more: Row[]) => {
+    for (const { audio = 'en', ...row } of more)
+      listing.push({
+        ...files[0],
+        ...row,
+        next: listing.length + 1,
+        audio: [audio],
+      })
+  }
+  lists(...rows)
   function openedBy(body: Body) {
     if (body.manual) return listing.find((d) => d.fileId === body.expectedFile)
     const gone = new Set(body.failedFiles as string[] | undefined)
@@ -896,8 +905,8 @@ async function castFrom(
           playback: true,
           profiles: [
             {
-              person: 'bruno',
-              name: 'Bruno',
+              person,
+              name: person,
               playbackProfile: { ...tastes, ...playbackProfile },
             },
           ],
@@ -944,6 +953,8 @@ async function castFrom(
     ...receiver,
     refused,
     replies,
+    watches: (name: string) => void (person = name),
+    lists,
     dead,
     says,
     picksVoice: (name: string) => {
@@ -1745,7 +1756,8 @@ test('what the server skips and what the converter refused cost no turn on Cast,
   )
   for (const file of numbered('de-720', 8, 9)) cast.refused.add(file)
   await cast.says('quality', 720)
-  const played = await untilNothing(cast)
+  // Each one plays direct and then converted.
+  const played = [...new Set(await untilNothing(cast))]
   expect(played.slice(0, 11)).toEqual([
     'de-720-1',
     ...numbered('de-720', 10, 18),
@@ -1859,6 +1871,81 @@ test.each([
       await sendsAgain(cast, sent)
       expect(cast.asks().at(-1)).toEqual({ from: 0, failedFiles: [] })
     }
+  },
+)
+
+test('another person starts the title anew on Cast after a search that ended by time', async () => {
+  const cast = await manyInHers(12)
+  cast.replies.push(timesUp())
+  await cast.breaks()
+  cast.watches('ana')
+  await sendsAgain(cast)
+  expect(cast.of('resolver').at(-1)).toMatchObject({ attendees: ['ana'] })
+  expect(cast.asks().at(-1)).toEqual({ from: 0, failedFiles: [] })
+})
+
+test('a list that changed since the search ended by time keeps what had its turn on Cast, and a new file has its own', async () => {
+  const cast = await manyInHers(12)
+  cast.replies.push(timesUp())
+  await cast.breaks()
+  cast.lists(...inLanguage('de-480'))
+  await sendsAgain(cast)
+  expect(await untilNothing(cast)).toEqual([
+    ...numbered('de-720', 2, 12),
+    'de-480',
+    'en-720',
+    'en-1080',
+  ])
+})
+
+/** A film in 1080p whose copies of 720p hang: the time of a pick ends with E
+ * never tried. Then she does `next`, and what a new pick of 720p opens. */
+async function picksAgain(
+  next: (cast: Awaited<ReturnType<typeof castFrom>>) => Promise<void>,
+) {
+  const cast = await castFrom(
+    [
+      FULL,
+      B!,
+      C!,
+      D!,
+      { fileId: 'e', resolution: 720 },
+      LOW,
+      { fileId: 'f', resolution: 480, audio: 'fr' },
+    ],
+    undefined,
+    { preferredAudioLanguage: 'en' },
+  )
+  for (const each of 'bcdef') cast.dead.set(each, IN_TIME)
+  cast.dead.set('z', AT_ONCE)
+  await cast.says('quality', 720)
+  await vi.advanceTimersByTimeAsync(60_000)
+  await next(cast)
+  await vi.advanceTimersByTimeAsync(60_000)
+  const { files } = openings(cast)
+  await cast.says('quality', 720)
+  return files[0]
+}
+
+test.each<[string, Parameters<typeof picksAgain>[0]]>([
+  ['another quality', (cast) => cast.says('quality', 480)],
+  ['another voice', (cast) => cast.picksVoice('Francês')],
+  ['another source', (cast) => cast.says('source', 7)],
+  [
+    'a quality that opened',
+    async (cast) => {
+      cast.dead.delete('e')
+      await cast.says('quality', 720)
+      expect(cast.plays()).toBe('e')
+      await cast.says('quality', 1080)
+      expect(cast.plays()).toBe('a')
+    },
+  ],
+])(
+  'a search that ended by time begins anew on Cast after %s, and only then',
+  async (_, next) => {
+    expect(await picksAgain(next)).toBe('b')
+    expect(await picksAgain(async () => {})).toBe('e')
   },
 )
 
