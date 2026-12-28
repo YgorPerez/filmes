@@ -379,7 +379,15 @@ test.each(Array.from({ length: SEEDS }, (_, seed) => seed))(
             (n) =>
               n <= Number(was) || n > Number(is) || inTheMiddle.includes(n),
           )
-        if (!fills) holds([`her ${field}, of the middle of the sync, went`])
+        // One she had unmarked here, and is the last there by now, goes.
+        const goes =
+          field === 'progress' &&
+          Number(is) < Number(was) &&
+          [1, 2, 3, 4].every(
+            (n) => n <= Number(is) || n > Number(was) || !mine.includes(n),
+          )
+        if (!fills && !goes)
+          holds([`her ${field}, of the middle of the sync, went`])
       }
       if (isAdult() && site.written.length !== written)
         holds(['it wrote on one that it cannot read'])

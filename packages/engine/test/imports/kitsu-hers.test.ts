@@ -399,6 +399,20 @@ test('undo gives an episode back to one she dropped, and it stays so', async () 
   })
 })
 
+test.each(['dropped', 'on_hold'] as const)(
+  'nor is one finished that she had as %s with all of its episodes',
+  async (status) => {
+    const { site, sync, unmark, undo } = await syncScene()
+    site.put(KITSU_NARUTO, { progress: 4, status })
+    await sync(2)
+    await unmark([4])
+    await sync(2)
+    expect(site.of(KITSU_NARUTO)).toMatchObject({ progress: 3, status })
+    expect(await undo()).toMatchObject({ status: 'undone', left: 0 })
+    expect(site.of(KITSU_NARUTO)).toMatchObject({ progress: 4, status })
+  },
+)
+
 test('but the dates she gave it since', async () => {
   const { site, sync, mark, undo } = await syncScene()
   site.put(KITSU_NARUTO, { progress: 2, progressedAt: OLD })

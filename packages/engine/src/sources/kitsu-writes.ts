@@ -273,8 +273,10 @@ export function planOf(
   }
   const full = anime.episodes !== null && progress >= anime.episodes
   const isUndo = entry !== null && changes.some((one) => one.dates)
-  if (raised && (film || full)) status = 'completed'
-  // An undo only gives the episode back: one she dropped stays so.
+  // An undo only gives the episode back: one she dropped or paused stays so,
+  // even with all of them.
+  const stays = isUndo && (status === 'dropped' || status === 'on_hold')
+  if (raised && (film || full) && !stays) status = 'completed'
   else if (raised ? !isUndo : lowered && status === 'completed')
     status = 'current'
   for (const one of changes) {
