@@ -24,6 +24,7 @@ import {
   type Failure,
   type Player,
 } from './failure-ways'
+import { MotorWay, onlyMotor, type MotorInstall } from './motor-offer'
 import { frameClass, revealFailure, tap } from './player-frame'
 import { useWholePlayer } from './player-panel-shape'
 import { leaveWhole } from './player-whole'
@@ -33,8 +34,10 @@ import { leaveWhole } from './player-whole'
 // it (failure-options.tsx).
 
 /** The focus stays in the player while what is drawn in it changes. */
-function holdFocus(from: Element) {
-  const whole = from.closest<HTMLElement>('[data-whole]')
+const holdFocus = (from: Element) =>
+  focusPlayer(from.closest<HTMLElement>('[data-whole]'))
+
+export function focusPlayer(whole: HTMLElement | null | undefined) {
   if (!whole) return
   whole.tabIndex = -1
   whole.style.outline = 'none'
@@ -80,7 +83,7 @@ function FailureMessage({
   )
 }
 
-/** The app first. */
+/** The app first, unless only the Motor plays the title here. */
 function AppWay({ failure }: { failure: Failure }) {
   const app = appOf(failure)
   if (!app) return null
@@ -89,7 +92,9 @@ function AppWay({ failure }: { failure: Failure }) {
       href={app.href}
       label={failure.continueInApp ? 'Continuar no app' : app.label}
       continueInApp={failure.continueInApp}
-      className={buttonClass()}
+      className={buttonClass({
+        variant: onlyMotor(failure) ? 'secondary' : 'primary',
+      })}
     />
   )
 }
@@ -235,6 +240,8 @@ type FailedProps = Pick<FilmPlayerProps, 'details' | 'household'> & {
   player: Player
   failure: Failure
   episode?: string
+  /** The Motor she went to install (#4919). */
+  install: MotorInstall
   /** Brings what is under it in the page into view. */
   showOptions: () => void
   close: () => void
@@ -260,7 +267,13 @@ function LanguageWays({
   ))
 }
 
-function Ways({ player, failure, household, showOptions }: FailedProps) {
+function Ways({
+  player,
+  failure,
+  household,
+  install,
+  showOptions,
+}: FailedProps) {
   const whole = useWholePlayer()
   if (failure.position) return <PositionWays {...player} />
   const pages = <PageWays failure={failure} household={household} />
@@ -268,6 +281,14 @@ function Ways({ player, failure, household, showOptions }: FailedProps) {
   const first = failure.actions?.includes('settings') && !failure.languages
   return (
     <>
+      <MotorWay
+        failure={failure}
+        install={install}
+        // How the install goes is said in the page.
+        onPress={({ currentTarget }) => {
+          if (whole) void leaveWhole(currentTarget).then(showOptions)
+        }}
+      />
       <AppWay failure={failure} />
       <LanguageWays player={player} failure={failure} />
       {first && pages}
