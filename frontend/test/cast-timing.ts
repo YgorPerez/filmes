@@ -97,20 +97,11 @@ function frameObserver(
   return { watch, cancel }
 }
 
-export function receiverTiming(
-  video: HTMLVideoElement,
-  line: HTMLElement,
-  send: typeof fetch,
-  now = () => performance.now(),
+function playbackObserver(
+  elapsed: () => number,
+  current: () => Copy | undefined,
 ) {
-  const elapsed = receiverClock(now)
-  const copies: Copy[] = []
-  let current: Copy | undefined
   let cancel = () => {}
-  function clear() {
-    current = undefined
-    cancel()
-  }
   function observe(element: HTMLVideoElement, copy: () => Copy | undefined) {
     const observer = frameObserver(element, elapsed, copy)
     for (const [event, key] of [
@@ -125,34 +116,44 @@ export function receiverTiming(
     }
     element.addEventListener('playing', () => {
       const active = copy()
-      if (!active || active !== current || active.playing !== undefined) return
+      if (!active || active !== current() || active.playing !== undefined)
+        return
       active.playing = elapsed()
       observer.watch(active)
       cancel = observer.cancel
     })
   }
+  return { observe, stop: () => cancel() }
+}
+
+export function receiverTiming(
+  video: HTMLVideoElement,
+  line: HTMLElement,
+  send: typeof fetch,
+  now = () => performance.now(),
+) {
+  const elapsed = receiverClock(now)
+  const copies: Copy[] = []
+  let current: Copy | undefined
+  const { observe, stop } = playbackObserver(elapsed, () => current)
+  const opened = (converted: boolean): Copy => ({
+    converted,
+    open: elapsed(),
+    motion: null,
+    audio: null,
+  })
   let foreground = video
   observe(video, () => (foreground === video ? current : undefined))
   let pending: { element: HTMLVideoElement; copy: Copy } | undefined
   function probe(element: HTMLVideoElement) {
-    const copy = {
-      converted: false,
-      open: elapsed(),
-      motion: null,
-      audio: null,
-    }
+    const copy = opened(false)
     pending = { element, copy }
     observe(element, () => (foreground === element ? current : copy))
   }
   class TimedPlayer extends VideoPlayer {
     override open(url: string, at: number, film?: Film) {
-      clear()
-      current = {
-        converted: !!film,
-        open: elapsed(),
-        motion: null,
-        audio: null,
-      }
+      stop()
+      current = opened(!!film)
       copies.push(current)
       return super.open(url, at, film)
     }
@@ -164,7 +165,8 @@ export function receiverTiming(
       copies.push(current)
     }
     override close() {
-      clear()
+      current = undefined
+      stop()
       super.close()
     }
   }

@@ -129,15 +129,13 @@ function grant() {
   })
 }
 
-function receiverRequests(
+function copyResolver(
   silent: boolean,
   alternative: string,
   resolving: AbortSignal[],
-  writes: unknown[],
-  troubles: unknown[],
-): typeof fetch {
+) {
   let copies = 0
-  async function resolve(signal: AbortSignal) {
+  return async function resolve(signal: AbortSignal) {
     resolving.push(signal)
     await wait(200)
     copies++
@@ -156,32 +154,49 @@ function receiverRequests(
       sourceDetails: listedCopies(alternative),
     })
   }
+}
+
+function outcome(body: RequestInit['body'], troubles: unknown[]) {
+  const report = JSON.parse(body as string) as {
+    trouble?: string
+  }
+  if (report.trouble) troubles.push(report)
+  return Response.json({})
+}
+
+function subtitles(alternative: string) {
+  return Response.json({
+    subtitles:
+      alternative === 'subtitles'
+        ? [{ id: 'a', url: 'a.vtt', language: 'pt-BR', match: 'hash' }]
+        : [],
+  })
+}
+
+function receiverRequests(
+  silent: boolean,
+  alternative: string,
+  resolving: AbortSignal[],
+  writes: unknown[],
+  troubles: unknown[],
+): typeof fetch {
+  const resolve = copyResolver(silent, alternative, resolving)
   function position(body: RequestInit['body']) {
     if (typeof body !== 'string') throw new Error('Expected a JSON request')
     if (body.includes('"position"')) writes.push(body)
     return Response.json({ position: 60_000, revisions: [1] })
   }
-  return async (url, options) => {
+  return async (url, options = {}) => {
     switch (url) {
-      case '/api/tv/desfecho': {
-        const report = JSON.parse(options?.body as string) as {
-          trouble?: string
-        }
-        if (report.trouble) troubles.push(report)
-        return Response.json({})
-      }
+      case '/api/tv/desfecho':
+        return outcome(options.body, troubles)
       case '/api/tv/perfis':
       case '/api/tv/receber':
         return grant()
       case '/api/tv/posicao':
-        return position(options?.body)
+        return position(options.body)
       case '/api/tv/legendas':
-        return Response.json({
-          subtitles:
-            alternative === 'subtitles'
-              ? [{ id: 'a', url: 'a.vtt', language: 'pt-BR', match: 'hash' }]
-              : [],
-        })
+        return subtitles(alternative)
       case '/api/tv/conversao':
         await wait(50)
         return Response.json({
@@ -191,7 +206,7 @@ function receiverRequests(
           audio: [{ track: 'eng1', language: 'eng' }],
         })
       case '/api/tv/resolver':
-        return resolve(options!.signal!)
+        return resolve(options.signal!)
       default:
         return Response.json({ subtitles: [] })
     }
@@ -278,6 +293,10 @@ function installProbe(
   })
 }
 
+function mediaCalls(element: HTMLVideoElement) {
+  return { play: vi.spyOn(element, 'play'), load: vi.spyOn(element, 'load') }
+}
+
 async function baseline(silent = false, alternative = 'direct') {
   const resolving: AbortSignal[] = []
   const probes: HTMLMediaElement[] = []
@@ -298,12 +317,12 @@ async function baseline(silent = false, alternative = 'direct') {
     receiverRequests(silent, alternative, resolving, writes, troubles),
     () => performance.now() + 50_000,
   )
+  const calls: ReturnType<typeof mediaCalls>[] = []
   let present = frame
   if (silent)
     installProbe(alternative, probes, (element) => {
       present = controlledVideo(Number(alternative) || 60, element).frame
-      vi.spyOn(element, 'play')
-      vi.spyOn(element, 'load')
+      calls.push(mediaCalls(element))
       timing.probe(element)
       element.load()
     })
@@ -318,6 +337,7 @@ async function baseline(silent = false, alternative = 'direct') {
   const { connectionMs, link } = await connectSender(cast, pieces)
   return {
     screen,
+    calls,
     resolving,
     troubles,
     probes,
@@ -594,14 +614,23 @@ test('a failed speculative request is reported once when conversion wins', async
 test.each([6000, 17_000])(
   'a direct copy ready after %i ms plays on the same element once',
   async (delay) => {
-    const { screen, probes, video, link, resolving, writes, pieces, timing } =
-      await baseline(true, String(delay))
+    const {
+      screen,
+      probes,
+      video,
+      link,
+      resolving,
+      writes,
+      pieces,
+      timing,
+      calls,
+    } = await baseline(true, String(delay))
     await advance(2450 + delay + 10)
     expect(probes).toHaveLength(1)
     const winner = probes[0]!
     expect(screen.querySelector('.castMediaElement')).toBe(winner)
-    expect(winner.play).toHaveBeenCalledTimes(1)
-    expect(winner.load).toHaveBeenCalledTimes(1)
+    expect(calls[0]!.play).toHaveBeenCalledTimes(1)
+    expect(calls[0]!.load).toHaveBeenCalledTimes(1)
     expect(winner.currentTime).toBe(60)
     expect(timing.copies[1]).toMatchObject({
       open: 2450,
@@ -633,13 +662,13 @@ test('the sender seeks on the promoted element and saves that position once', as
 })
 
 test('shutdown during a slow seek releases both players and ignores late readiness', async () => {
-  const { probes, pieces, on, writes } = await baseline(true, '17000')
+  const { probes, pieces, on, writes, calls } = await baseline(true, '17000')
   await advance(3000)
   on.event('shutdown')
   await advance(20_000)
   expect(pieces[0]?.aborted).toBe(true)
   expect(probes[0]?.hasAttribute('src')).toBe(false)
-  expect(probes[0]?.play).not.toHaveBeenCalled()
+  expect(calls[0]!.play).not.toHaveBeenCalled()
   expect(writes).toEqual([])
 })
 
@@ -660,59 +689,64 @@ test.each(['no_source', 'file_restricted', 'preparing'])(
   },
 )
 
+function browserStage(delay: number) {
+  const resolving: AbortSignal[] = []
+  const probes: HTMLMediaElement[] = []
+  const { video } = controlledVideo()
+  const screen = document.createElement('div')
+  screen.append(video)
+  const timing = receiverTiming(
+    video,
+    document.createElement('span'),
+    receiverRequests(true, 'direct', resolving, [], []),
+  )
+  installProbe('direct', probes, (element) => {
+    controlledVideo(delay, element)
+    timing.probe(element)
+    element.load()
+  })
+  vi.stubGlobal(
+    'fetch',
+    (_url: string, { signal }: RequestInit) =>
+      new Promise<Response>((_, reject) => {
+        signal!.addEventListener('abort', () =>
+          reject(new DOMException('', 'AbortError')),
+        )
+      }),
+  )
+  const tv = receiver('home')
+  const stage = new Stage({
+    receiver: tv,
+    say: () => {},
+    site: tvSite(timing.request),
+    player: timing.player,
+    capabilities: async () => ({}),
+    sources: (ask, body) => titleSources(ask, body, async () => convertedFilm),
+    named: { title: 'Private' },
+    changed: () => {},
+  })
+  const keys = followKeys(video)
+  keys.to(stage)
+  tv.receive({
+    type: 'opened',
+    id: 'tv',
+    remotes: [{ id: 'bb', name: 'Phone', connected: true }],
+  })
+  const step = tv.receive({
+    type: 'title',
+    film: 'tt9000101',
+    chooser: 'bruno',
+    controller: 'bb',
+  })
+  if (step.act) stage.act(step.act)
+  return { resolving, probes, timing, screen, stage, keys }
+}
+
 test.each([6000, 17_000])(
   'TV browser keeps pointer and remote controls on the copy ready after %i ms',
   async (delay) => {
-    const resolving: AbortSignal[] = []
-    const probes: HTMLMediaElement[] = []
-    const { video } = controlledVideo()
-    const screen = document.createElement('div')
-    screen.append(video)
-    const timing = receiverTiming(
-      video,
-      document.createElement('span'),
-      receiverRequests(true, 'direct', resolving, [], []),
-    )
-    installProbe('direct', probes, (element) => {
-      controlledVideo(delay, element)
-      timing.probe(element)
-      element.load()
-    })
-    vi.stubGlobal(
-      'fetch',
-      (_url: string, { signal }: RequestInit) =>
-        new Promise<Response>((_, reject) => {
-          signal!.addEventListener('abort', () =>
-            reject(new DOMException('', 'AbortError')),
-          )
-        }),
-    )
-    const tv = receiver('home')
-    const stage = new Stage({
-      receiver: tv,
-      say: () => {},
-      site: tvSite(timing.request),
-      player: timing.player,
-      capabilities: async () => ({}),
-      sources: (ask, body) =>
-        titleSources(ask, body, async () => convertedFilm),
-      named: { title: 'Private' },
-      changed: () => {},
-    })
-    const keys = followKeys(video)
-    keys.to(stage)
-    tv.receive({
-      type: 'opened',
-      id: 'tv',
-      remotes: [{ id: 'bb', name: 'Phone', connected: true }],
-    })
-    const step = tv.receive({
-      type: 'title',
-      film: 'tt9000101',
-      chooser: 'bruno',
-      controller: 'bb',
-    })
-    if (step.act) stage.act(step.act)
+    const { resolving, probes, timing, screen, stage, keys } =
+      browserStage(delay)
     await advance(2460 + delay)
     expect(timing.copies[1]).toMatchObject({ playing: 2460 + delay })
     expect(resolving).toHaveLength(2)
