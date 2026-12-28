@@ -9,8 +9,8 @@ import { useEffect, useState } from 'react'
 import type { useShowtimeFilters } from './use-showtime-filters'
 import { Button } from './ds/button'
 
-type Check = { map: SeatMap | null; expires: number }
-type CheckedMap = SeatMap & { remainingMs: number }
+type Check = { map: SeatMap | null; expires: number; retry: boolean }
+type CheckedMap = (SeatMap | { temporary: true }) & { remainingMs: number }
 export type Refresh = (
   ids: string[],
   purchase: boolean,
@@ -66,9 +66,11 @@ function useChecks(refresh: Refresh) {
     setChecks((current) => {
       const next = new Map(current)
       ids.forEach((id, i) => {
-        const map = maps[i] ?? null
-        const expires = start + (map?.remainingMs ?? 30_000)
-        if (expires > now) next.set(id, { map, expires })
+        const result = maps[i]
+        const map = result && 'rows' in result ? result : null
+        // An unverified result only shows a message. It never blocks a retry.
+        const expires = result ? start + result.remainingMs : now + 5000
+        if (expires > now) next.set(id, { map, expires, retry: !result })
         else next.delete(id)
       })
       return next
@@ -96,7 +98,7 @@ export function useInventory(
     ...schedule,
     showtimes: schedule.showtimes.map((item) => {
       const check = checks.get(seatCheckKey(item))
-      return check ? { ...item, seatMap: check.map } : item
+      return check ? { ...item, seatMap: check.map, retry: check.retry } : item
     }),
   }))
   return { inventory, updated, read }
@@ -107,7 +109,7 @@ export function SeatComparison({
   pending,
   read,
 }: {
-  items: Showtime[]
+  items: (Showtime & { retry?: boolean })[]
   pending: boolean
   read: RefreshChecks
 }) {
@@ -118,7 +120,10 @@ export function SeatComparison({
       eligible.filter((item) => item.seatMap === undefined).map(seatCheckKey),
     ),
   ]
-  const batch = remaining.slice(0, seatBatchSize)
+  const candidates = remaining.length
+    ? remaining
+    : eligible.filter((item) => item.retry).map(seatCheckKey)
+  const batch = candidates.slice(0, seatBatchSize)
   return (
     <div className="flex flex-col items-start gap-2">
       <Button disabled={pending || !batch.length} onClick={() => read(batch)}>
@@ -130,7 +135,7 @@ export function SeatComparison({
           'Até ' +
             seatBatchSize +
             ' horários por vez. Compare de novo para verificar os demais. '}
-        {remaining.length === 0 && 'Consulta concluída. '}
+        {batch.length === 0 && 'Consulta concluída. '}
         {remaining.length > 0 &&
           eligible.length > remaining.length &&
           'Horários ainda sem consulta: ' + remaining.length + '. '}

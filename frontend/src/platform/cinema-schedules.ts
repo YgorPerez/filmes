@@ -11,7 +11,7 @@ import type {
 } from '@filmes/finder/cinema-schedules'
 import { visitorCache } from './open-page'
 import { object } from './is-object'
-import { cinemark } from './cinemark'
+import { cinemark, temporaryFailure } from './cinemark'
 import { appEngine } from './engine'
 
 // Both malls publish showtimes without a ticketing API account (#4392).
@@ -424,6 +424,8 @@ function confirmedShowtime(schedules: CinemaSchedule[], id: string) {
   return item
 }
 
+const unavailable = Symbol('temporary failure')
+
 async function freshSeatMap(
   id: string,
   source: () => ReturnType<typeof listings>,
@@ -451,8 +453,13 @@ async function freshSeatMap(
           today,
         },
         signal,
-      )
+      ).catch((error: unknown) => {
+        if (!temporaryFailure(error)) throw error
+        report(error)
+        return unavailable
+      })
       signal.throwIfAborted()
+      if (map === unavailable) return null
       if (!validSeatMap(map)) throw new ListingFailure('unverified map')
       return map
     })
