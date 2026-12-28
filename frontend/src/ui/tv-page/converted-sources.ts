@@ -135,9 +135,7 @@ function converter(
   /** Whether it was given a file and brought no film of it. */
   let doubted = false
   const wanted = acceptedAudio ?? [body.audio, fallback]
-  let count:
-    | (ReturnType<typeof conversionCount> & { download: string })
-    | undefined
+  let count: ReturnType<typeof countOf> | undefined
   /** For the server's anonymous counts. Async, so that nothing it throws
    * reaches the film that is being counted. */
   async function say(said: Omit<TvConversion, 'mode' | 'waiting'>, of: Found) {
@@ -147,6 +145,18 @@ function converter(
   }
   const broke = (error: Error) =>
     trouble('conversion_count', { reason: errorCode(error.name) })
+  /** Counts one conversion of `download`, however often it is asked for. */
+  function countOf(download: string, given: () => number, of: () => Found) {
+    const counting = conversionCount(given, (said) => {
+      if (counted.has(download)) return
+      counted.add(download)
+      void say(said, of())
+        .catch(broke)
+        // The report broke too: nobody is left to tell.
+        .catch(() => {})
+    })
+    return { ...counting, download }
+  }
   return {
     replaced: () => count?.replaced(),
     cutShort() {
@@ -183,16 +193,10 @@ function converter(
       const patience = () => (doubted ? given : undefined)
       doubted = true
       try {
-        const counting = conversionCount(
+        const counting = countOf(
+          download,
           () => patience() ?? FIRST_MS,
-          (said) => {
-            if (counted.has(download)) return
-            counted.add(download)
-            void say(said, opens)
-              .catch(broke)
-              // The report broke too: nobody is left to tell.
-              .catch(() => {})
-          },
+          () => opens,
         )
         const play = (await film())(
           { ...(answer.body as ConvertedFile), download },
@@ -211,7 +215,7 @@ function converter(
             },
           },
         )
-        count = { ...counting, download }
+        count = counting
         const opens: Found = { ...file, film: play && counting.of(play) }
         return play && opens
       } catch (error) {
