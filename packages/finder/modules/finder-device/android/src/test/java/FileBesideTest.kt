@@ -13,7 +13,6 @@ import androidx.media3.common.Player
 import androidx.media3.datasource.FileDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
-import java.io.File
 import java.time.Duration
 import org.junit.After
 import org.junit.Assert.*
@@ -46,7 +45,7 @@ class FileBesideTest {
         surface.release()
     }
 
-    private fun file(name: String) = File(checkNotNull(javaClass.classLoader!!.getResource(name)).toURI()).path
+    private fun file(name: String) = checkNotNull(javaClass.classLoader!!.getResource(name)).toExternalForm()
 
     private fun open(name: String = "keyframes.mkv"): PlayerView {
         val view = titleView(activity, playback)
