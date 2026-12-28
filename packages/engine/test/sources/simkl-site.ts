@@ -30,6 +30,18 @@ export interface SimklItem {
   anime_type?: string
 }
 
+/** An item of a write. */
+interface Sent {
+  ids: Readonly<Record<string, string | number>>
+  seasons?: {
+    number: number
+    episodes: { number: number; watched_at?: string }[]
+  }[]
+  watched_at?: string
+  rating?: number
+  to?: Status
+}
+
 const SHOW = { shows: 'show', movies: 'movie', anime: 'show' } as const
 const ACTIVITY = {
   shows: 'tv_shows',
@@ -50,6 +62,9 @@ export const refusal = (
   headers: Record<string, string> = {},
 ) => Response.json({ error: word, code: status }, { status, headers })
 
+const named = (item: SimklItem | undefined) =>
+  item && { kind: item.kind, ids: item.ids ?? {}, title: item.title }
+
 /** The engine keeps the first `fetch` it finds, so it is one for the file. */
 let installed: typeof fetch | undefined
 const network: typeof fetch = (address, init) => installed!(address, init)
@@ -57,9 +72,16 @@ const network: typeof fetch = (address, init) => installed!(address, init)
 export class SimklSite {
   /** The path and query of each request, without the app's own parameters. */
   readonly asked: string[] = []
+  /** What the Finder wrote there. It takes it all, and lists it only with
+   * `applies`. */
+  readonly sent: { readonly path: string; readonly body: unknown }[] = []
   /** Answers given before the real one, in order. */
   readonly answers: Response[] = []
   token = 'simkl_at_1'
+  /** Whether a write changes her lists, as its documentation says. */
+  applies = false
+  /** Her account's number there. */
+  account = 4232
   /** The lists whose answer with every Episódio is too long. */
   readonly tooLong = new Set<string>()
   private readonly items = new Map<
@@ -71,7 +93,22 @@ export class SimklSite {
     movies: {},
     anime: {},
   }
+  private lastId = 9000
+  /** The writes it answers with a failure, by their path. */
+  readonly refuses = new Set<string>()
+  /** It answers her whole list with a failure, and what changed as ever. */
+  silent = false
+  /** What it calls a title it is sent by its own number. */
+  readonly known = new Map<number, SimklItem>()
+  /** By IMDb number: a film that is not out, and a show of one episode. */
+  readonly unreleased = new Set<string>()
+  readonly oneEpisode = new Set<string>()
   private clock = Date.parse('2026-11-01T10:00:00Z')
+
+  /** What it dates from here on is no older than this. */
+  runUntil(time: number) {
+    this.clock = Math.max(this.clock, time)
+  }
 
   private tick(kind: Kind, bucket: string) {
     this.clock += 60_000
@@ -101,9 +138,92 @@ export class SimklSite {
     item.ratedAt = item.ratingChanged
   }
 
+  /** She has another account there, with a list of its own. */
+  switchTo(account: number) {
+    this.account = account
+    this.items.clear()
+    return this
+  }
+
   remove(simkl: number) {
     this.tick(this.items.get(simkl)!.kind, 'removed_from_list')
     this.items.delete(simkl)
+  }
+
+  /** Her item with one of these numbers. */
+  find(ids: Readonly<Record<string, string | number>>) {
+    return [...this.items.values()].find(
+      (item) =>
+        item.simkl === Number(ids.simkl) ||
+        (ids.imdb !== undefined && item.ids?.imdb === ids.imdb),
+    )
+  }
+
+  /** One item of a write (api-reference/simkl: add-to-history,
+   * remove-from-history, add-to-list, add-ratings, remove-ratings). */
+  private write(path: string, kind: Kind, sent: Sent) {
+    const { ids, seasons } = sent
+    const found = this.find(ids)
+    const film = kind === 'movies'
+    const base: SimklItem = found ?? {
+      kind,
+      simkl: Number(ids.simkl ?? ++this.lastId),
+      ids: ids.imdb === undefined ? {} : { imdb: String(ids.imdb) },
+      title: 'Sent',
+      status: film ? 'completed' : 'watching',
+      episodes: [],
+      ...named(this.known.get(Number(ids.simkl))),
+    }
+    const watched = (seasons ?? []).flatMap(({ number, episodes }) =>
+      episodes.map((one): [number, number, string] => [
+        number,
+        one.number,
+        one.watched_at ?? '2026-11-20T12:00:00Z',
+      ]),
+    )
+    const others = (base.episodes ?? []).filter(
+      ([season, number]) =>
+        !watched.some((one) => one[0] === season && one[1] === number),
+    )
+    switch (path) {
+      case '/sync/history/remove':
+        if (!found) return
+        // Without its seasons, all of it goes, the rating too.
+        if (seasons) this.put({ ...found, episodes: others })
+        else this.remove(found.simkl)
+        return
+      case '/sync/history':
+        this.put({
+          ...base,
+          status: film ? 'completed' : 'watching',
+          watchedAt: sent.watched_at ?? watched.at(-1)?.[2] ?? null,
+          episodes: [...others, ...watched],
+        })
+        return
+      case '/sync/add-to-list':
+        this.put({
+          ...base,
+          status: film && sent.to === 'watching' ? 'completed' : sent.to!,
+        })
+        return
+      case '/sync/ratings':
+        if (!found) {
+          const imdb = String(ids.imdb)
+          const status = this.unreleased.has(imdb)
+            ? 'plantowatch'
+            : this.oneEpisode.has(imdb)
+              ? 'completed'
+              : base.status
+          this.put({ ...base, status })
+        }
+        this.rate(base.simkl, sent.rating!)
+        return
+      case '/sync/ratings/remove':
+        if (found) this.rate(found.simkl, null)
+        return
+      default:
+        throw new Error(`no such write: ${path}`)
+    }
   }
 
   activities() {
@@ -209,14 +329,29 @@ export class SimklSite {
       if (query.get(name) !== value) return refusal(412, 'client_id_failed')
       query.delete(name)
     }
-    this.asked.push(
-      `${pathname}${query.size > 0 ? `?${decodeURIComponent(query.toString())}` : ''}`,
-    )
+    if (init?.method !== 'POST')
+      this.asked.push(
+        `${pathname}${query.size > 0 ? `?${decodeURIComponent(query.toString())}` : ''}`,
+      )
     const next = this.answers.shift()
     if (next) return next
     const { authorization } = Object.fromEntries(new Headers(init?.headers))
     if (authorization !== `Bearer ${this.token}`)
       return refusal(401, 'invalid_token')
+    if (init?.method === 'POST') {
+      if (this.refuses.has(pathname)) return refusal(400, 'refused')
+      const body: unknown = await new Request(url, init).json()
+      this.sent.push({ path: pathname, body })
+      if (this.applies)
+        for (const [kind, items] of Object.entries(
+          body as Record<Kind, Sent[]>,
+        ))
+          for (const item of items) this.write(pathname, kind as Kind, item)
+      const missing = { movies: [], shows: [], episodes: [] }
+      return Response.json({ added: {}, not_found: missing }, { status: 201 })
+    }
+    if (pathname === '/users/settings')
+      return Response.json({ account: { id: this.account, type: 'free' } })
     if (pathname === '/sync/activities') return Response.json(this.activities())
     const [, , list, kind, status] = pathname.split('/')
     if (
@@ -224,6 +359,8 @@ export class SimklSite {
       this.tooLong.has(status ?? kind ?? 'all')
     )
       return refusal(400, 'max_items')
+    if (list === 'all-items' && this.silent && !query.has('date_from'))
+      return refusal(400, 'refused')
     if (list === 'all-items')
       return Response.json(this.lists(query, 'changed', kind, status))
     if (list === 'ratings')
@@ -247,6 +384,7 @@ export class SimklLogins {
   renewals = 0
   running: string | null = null
   private serial = 0
+  private token = 'simkl_at_1'
 
   constructor(
     private readonly site: SimklSite,
@@ -257,15 +395,17 @@ export class SimklLogins {
 
   readonly connection: ServiceConnection = {
     clientId: 'app',
+    signed: (account) => `signed ${Number(account) * 7}`,
     accessToken: async (person, _signal, refused) => {
       if (this.revoked) {
         this.people.delete(person)
         return ACCESS_REVOKED
       }
       if (!this.people.has(person)) return null
-      if (refused === undefined) return 'simkl_at_1'
+      if (refused === undefined) return this.token
       this.renewals += 1
-      return this.site.token
+      this.token = this.site.token
+      return this.token
     },
     connected: async (person) => this.people.has(person),
     lastSync: async (person, lease) =>

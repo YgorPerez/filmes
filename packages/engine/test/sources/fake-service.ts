@@ -43,12 +43,101 @@ const REMOVAL = {
   state: 'unlisted',
 } as const
 
+/** The title that holds it. */
+const entryKey = ({ ids }: ServiceTitle) =>
+  JSON.stringify(Object.entries(ids).toSorted(([a], [b]) => a.localeCompare(b)))
+
+/** How many episodes a show has where it is put in `completed`. */
+const ALL_EPISODES = 5
+
 class Account {
   /** Everything that happened, in order: a cursor is a place in it. */
   readonly log: ServiceChange[] = []
   readonly list = new Map<string, Kept>()
+  /** The states nobody asked for. */
+  readonly byItself = new WeakSet<ServiceChange>()
+  private readonly oneEntry: boolean
+
+  constructor(
+    readonly name: string,
+    oneEntry: boolean,
+  ) {
+    this.oneEntry = oneEntry
+  }
 
   apply(change: ServiceChange) {
+    for (const one of this.oneEntry ? this.really(change) : [change])
+      this.put(one)
+  }
+
+  /** What a change does where a title is one entry, by Simkl's documentation:
+   * `src/imports/service-entry.ts` says each of these. */
+  private really(change: ServiceChange): readonly ServiceChange[] {
+    const { title } = change
+    const holder = entryKey(title)
+    const own = [...this.list.values()].filter(
+      (one) => entryKey(one.title) === holder,
+    )
+    const at = 'at' in change ? change.at : null
+    const state = own
+      .flatMap((one) => (one.change === 'state' ? [one.state] : []))
+      .at(0)
+    const list = { ...title, kind: title.kind === 'film' ? 'film' : 'show' }
+    const { season: _season, number: _number, ...entry } = list as ServiceTitle
+    const moved = (to: 'watching' | 'completed'): ServiceChange[] => {
+      if (state === to || state === 'completed') return []
+      const change: Kept = { change: 'state', title: entry, state: to, at }
+      this.byItself.add(change)
+      return [change]
+    }
+    const everything = () =>
+      own.map((one): ServiceChange => ({
+        change: REMOVAL[one.change],
+        title: one.title,
+      }))
+    if (title.kind === 'episode')
+      return change.change === 'watched'
+        ? [change, ...moved('watching')]
+        : [change]
+    if (change.change === 'unlisted' || change.change === 'unwatched')
+      return everything()
+    if (change.change !== 'rated' && change.change !== 'state')
+      return title.kind === 'film' && change.change === 'watched'
+        ? [change, ...moved('completed')]
+        : [change]
+    const seen: ServiceChange = { change: 'watched', title, at }
+    if (title.kind === 'film') {
+      if (change.change === 'rated')
+        return own.length > 0 ? [change] : [seen, ...moved('completed'), change]
+      return change.state === 'planned' || change.state === 'left'
+        ? [{ change: 'unwatched', title }, change]
+        : [
+            ...(own.some((one) => one.change === 'watched') ? [] : [seen]),
+            ...moved('completed'),
+          ]
+    }
+    if (change.change === 'rated')
+      return own.length > 0 ? [change] : [...moved('watching'), change]
+    return change.change === 'state' && change.state === 'completed'
+      ? [
+          ...Array.from({ length: ALL_EPISODES }, (_, i): ServiceChange => ({
+            change: 'watched',
+            title: { ...title, kind: 'episode', season: 1, number: i + 1 },
+            at,
+          })).filter(
+            (one) =>
+              !own.some(
+                (is) =>
+                  is.change === 'watched' &&
+                  is.title.number === one.title.number,
+              ),
+          ),
+          change,
+        ]
+      : [change]
+  }
+
+  private put(change: ServiceChange) {
     if ('at' in change) {
       const place = placeOf(change)
       const before = JSON.stringify(this.list.get(place))
@@ -73,9 +162,21 @@ type Options = {
   sinceCursor?: boolean
   /** Whether the Finder only writes to it, as to MyAnimeList (#4199). */
   writeOnly?: boolean
+  /** Whether a title is a single entry there, as on Simkl; by default, on
+   * the one with its id. */
+  oneEntry?: boolean
   /** The titles it has; all by default. */
   knows?: (title: ServiceTitle) => boolean
 }
+
+/** Changes without the state a title has for being watched, which a `oneEntry`
+ * service gives to each one and the others then get. */
+export const besidesState = (changes: readonly ServiceChange[]) =>
+  changes.filter(
+    (one) =>
+      one.change !== 'state' ||
+      (one.state !== 'watching' && one.state !== 'completed'),
+  )
 
 export class FakeService implements LiveService {
   readonly id: ServiceId
@@ -84,6 +185,7 @@ export class FakeService implements LiveService {
   readonly scale: LiveService['scale']
   readonly connection: ServiceConnection
   readonly read: LiveService['read']
+  readonly oneEntry?: true
   /** Each write that got there, in order. */
   readonly written: Array<{
     readonly person: string
@@ -92,6 +194,7 @@ export class FakeService implements LiveService {
   private readonly accounts = new Map<string, Account>()
   private readonly syncs = new Map<string, SyncRecord>()
   private readonly revoked = new Set<string>()
+  private logins = 0
   private failure: string | null = null
   private readonly sinceCursor: boolean
   private readonly knows: (title: ServiceTitle) => boolean
@@ -103,6 +206,7 @@ export class FakeService implements LiveService {
     this.scale = options.scale ?? { max: 10, step: 1 }
     this.sinceCursor = options.sinceCursor ?? true
     this.knows = options.knows ?? (() => true)
+    if (options.oneEntry ?? this.id === 'simkl') this.oneEntry = true
     this.read = options.writeOnly
       ? null
       : (person, cursor) => this.changes(person, cursor)
@@ -119,6 +223,7 @@ export class FakeService implements LiveService {
         if (running.get(person) === lease) running.delete(person)
       },
       clientId: 'fake',
+      signed: (account) => `signed ${account.length} ${account.at(-1)}`,
       accessToken: async (person) => this.access(person),
       connected: async (person) => this.accounts.has(person),
       lastSync: async (person, lease) =>
@@ -136,7 +241,10 @@ export class FakeService implements LiveService {
   connect(person: string, list: readonly ServiceChange[] = []) {
     this.revoked.delete(person)
     this.syncs.delete(person)
-    this.accounts.set(person, new Account())
+    this.accounts.set(
+      person,
+      new Account(`account ${++this.logins}`, this.oneEntry ?? false),
+    )
     this.does(person, ...list)
     return this
   }
@@ -146,6 +254,15 @@ export class FakeService implements LiveService {
     this.syncs.delete(person)
   }
 
+  /** She connects the same account again, after its grant ended. */
+  reconnect(person: string) {
+    this.revoked.delete(person)
+    this.syncs.delete(person)
+  }
+
+  readonly account: NonNullable<LiveService['account']> = (person) =>
+    this.ask(person, ({ name }) => ({ id: name }))
+
   /** She takes the Finder's access back on the service itself. */
   revoke(person: string) {
     this.disconnect(person)
@@ -154,13 +271,13 @@ export class FakeService implements LiveService {
 
   /** What she does there. */
   does(person: string, ...changes: readonly ServiceChange[]) {
-    const account = this.account(person)
+    const account = this.accountOf(person)
     for (const change of changes) account.apply(change)
   }
 
   /** Her list there goes at once, by accident or not. */
   empties(person: string) {
-    const account = this.account(person)
+    const account = this.accountOf(person)
     for (const { change, title } of account.list.values())
       account.apply({ change: REMOVAL[change], title })
   }
@@ -170,13 +287,24 @@ export class FakeService implements LiveService {
     this.failure = reason
   }
 
+  /** One request that fails, whatever the others do. */
+  refuses(reason = 'HTTP 503') {
+    return Effect.fail(new SourceFailure({ reason, transient: false }))
+  }
+
   up() {
     this.failure = null
   }
 
-  /** Her list there now. */
+  /** Her list there now, without the states the service set by itself. */
   list(person: string): readonly ServiceChange[] {
-    return [...this.account(person).list.values()]
+    const { byItself } = this.accountOf(person)
+    return this.all(person).filter((change) => !byItself.has(change))
+  }
+
+  /** The same with them, as a read has it. */
+  all(person: string): readonly ServiceChange[] {
+    return [...this.accountOf(person).list.values()]
   }
 
   private changes(person: string, cursor: string | null) {
@@ -194,13 +322,23 @@ export class FakeService implements LiveService {
 
   readonly write: LiveService['write'] = (person, changes) =>
     this.ask(person, (account) => {
-      const taken = changes.filter(({ title }) => this.knows(title))
+      const taken = changes.filter((change) => this.takes(change))
       for (const change of taken) account.apply(change)
       this.written.push({ person, changes: taken })
-      return { leftOut: changes.filter(({ title }) => !this.knows(title)) }
+      return { leftOut: changes.filter((change) => !this.takes(change)) }
     })
 
-  private account(person: string) {
+  /** Simkl has no Nota of an episode, and a show is not watched as one. */
+  private takes({ change, title }: ServiceChange) {
+    const own = title.kind === 'episode' ? ['watched', 'unwatched'] : null
+    return (
+      this.knows(title) &&
+      !(this.oneEntry && own?.includes(change) === false) &&
+      !(this.oneEntry && title.kind === 'show' && change === 'unwatched')
+    )
+  }
+
+  private accountOf(person: string) {
     const account = this.accounts.get(person)
     if (account === undefined) throw new Error(`${person} is not connected`)
     return account
@@ -225,7 +363,7 @@ export class FakeService implements LiveService {
           return Effect.fail(
             new SourceFailure({ reason: this.failure, transient: false }),
           )
-        return Effect.succeed(answer(this.account(person)))
+        return Effect.succeed(answer(this.accountOf(person)))
       },
     )
   }

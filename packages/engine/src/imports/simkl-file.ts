@@ -16,7 +16,8 @@ import {
   type ServiceEntry,
 } from './service-list.ts'
 import { matchEntries } from './service-match.ts'
-import { bringEntries, titlesOf, type Placing } from './service-sync.ts'
+import { bringEntries, type Placing } from './service-sync.ts'
+import { titlesOf } from './service-titles.ts'
 import { attempt, storedImports, replaceStoredImport } from './stored.ts'
 
 // In older backups without a Simkl number, IMDb and TV databases can

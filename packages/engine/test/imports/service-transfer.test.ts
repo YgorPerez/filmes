@@ -32,7 +32,7 @@ import {
   type ServiceRead,
 } from '../../src/index.ts'
 import { useFixture } from '../fixture.ts'
-import { FakeService } from '../sources/fake-service.ts'
+import { besidesState, FakeService } from '../sources/fake-service.ts'
 
 const asLiveService = (fake: FakeService): LiveService => ({
   id: fake.id,
@@ -42,6 +42,8 @@ const asLiveService = (fake: FakeService): LiveService => ({
   connection: fake.connection,
   read: fake.read && ((...args) => fake.read!(...args)),
   write: (...args) => fake.write(...args),
+  account: fake.account,
+  ...(fake.oneEntry && { oneEntry: fake.oneEntry }),
 })
 
 const person = 'teo'
@@ -163,7 +165,9 @@ test('concurrent runs do not send twice, a later deletion propagates, and an unk
     at,
   })
   await Promise.all([sync(), sync()])
-  expect(second.written.flatMap((batch) => batch.changes)).toEqual([episode(1)])
+  expect(
+    besidesState(second.written.flatMap((batch) => batch.changes)),
+  ).toEqual([episode(1)])
   await sync()
   second.does(person, { title: episode(1).title, change: 'unwatched' })
   await sync()
@@ -364,7 +368,7 @@ test('a refused write waits for Retry-After even on an explicit run and catches 
   expect(record?.failure).toBe('HTTP 429')
   await second.connection.keepSync!(person, { ...record!, waitUntil: null })
   await run()
-  expect(second.list(person)).toEqual([episode(1)])
+  expect(besidesState(second.list(person))).toEqual([episode(1)])
   await run()
   expect(attempts).toBe(2)
 })
@@ -567,9 +571,9 @@ test.each(['complete', 'listed', 'explicit', 'native'])(
         .filter((change) => change.change === 'unwatched'),
     ).toEqual([{ change: 'unwatched', title: episode(1).title }])
     expect(first.written).toHaveLength(1)
-    expect(second.list(person).map((item) => item.change)).toEqual(
-      evidence === 'explicit' ? ['rated'] : [],
-    )
+    expect(
+      besidesState(second.list(person)).map((item) => item.change),
+    ).toEqual(evidence === 'explicit' ? ['rated'] : [])
   },
 )
 
@@ -681,8 +685,10 @@ test.each([null, at])(
     clock.mockReturnValue(Date.parse('2026-11-20T11:00:00Z'))
     await sync()
     await sync()
-    expect(second.list(person)).toEqual([])
-    expect(second.written).toHaveLength(0)
+    expect(besidesState(second.list(person))).toEqual([])
+    expect(
+      besidesState(second.written.flatMap(({ changes }) => changes)),
+    ).toEqual([])
     silent = false
     await sync()
     const restored: ServiceChange = {
@@ -696,9 +702,11 @@ test.each([null, at])(
     await sync()
     await sync()
     expect(first.written.flatMap((batch) => batch.changes)).toEqual([removal])
-    expect(second.written.flatMap((batch) => batch.changes)).toEqual([restored])
+    expect(
+      besidesState(second.written.flatMap(({ changes }) => changes)),
+    ).toEqual([restored])
     for (const service of [first, second])
-      expect(service.list(person)).toEqual([restored])
+      expect(besidesState(service.list(person))).toEqual([restored])
   },
 )
 
@@ -938,7 +946,8 @@ test.each(['trakt', 'simkl'])(
   async (winner) => {
     const { vars } = useFixture()
     const accounts = (['trakt', 'simkl'] as const).map((id) => {
-      const fake = new FakeService({ id }).connect(person)
+      // Both keep the Nota of an episode, which Simkl itself does not.
+      const fake = new FakeService({ id, oneEntry: false }).connect(person)
       const gate = {
         reading: Promise.withResolvers<void>(),
         resume: Promise.withResolvers<void>(),
@@ -1105,9 +1114,9 @@ test.each([
     await sync(both)
     for (const service of [trakt, simkl])
       expect(
-        service
-          .list(person)
-          .map((item) => (item.change === 'rated' ? item.rating : item.change)),
+        besidesState(service.list(person))
+          .map((item) => (item.change === 'rated' ? item.rating : item.change))
+          .toSorted((a, b) => String(a).localeCompare(String(b))),
       ).toEqual(
         sent === 'unrated'
           ? // A Nota given in the Finder also makes the film seen.
@@ -1305,7 +1314,7 @@ test.each(
 )
 
 const useDated = (
-  { vars }: ReturnType<typeof useFixture>,
+  { vars, docs }: ReturnType<typeof useFixture>,
   id: 'trakt' | 'simkl',
   sinceCursor: boolean,
 ) => {
@@ -1367,7 +1376,18 @@ const useDated = (
     )
   const watches = () =>
     fake.list(person).filter(({ change }) => change === 'watched')
-  return { fake, engine, sending, ok, sync, mark, unmark, seen, watches }
+  return {
+    docs,
+    fake,
+    engine,
+    sending,
+    ok,
+    sync,
+    mark,
+    unmark,
+    seen,
+    watches,
+  }
 }
 
 test.each(
@@ -1621,12 +1641,22 @@ test.each([false, true])(
 const withSimklFile = async ({
   engine,
   ok,
-}: Pick<ReturnType<typeof useDated>, 'engine' | 'ok'>) => {
-  const has = async () => {
-    const { output } = await engine.run(episodeHistory(person))
-    return ['tt9050711', 'tt9050712'].filter((id) =>
-      JSON.stringify(output).includes(id),
+  docs,
+}: Pick<ReturnType<typeof useDated>, 'engine' | 'ok' | 'docs'>) => {
+  const lines = () => {
+    const path = `episodes/${person}.md`
+    return docs.exists(path) ? docs.read(path).split('\n') : []
+  }
+  /** The ones she watched: a Nota alone is no watch. */
+  const has = () =>
+    ['tt9050711', 'tt9050712'].filter((id) =>
+      lines().some((line) => line.includes(id) && !line.includes('só nota')),
     )
+  const notaOf = (id: string) => {
+    const nota = lines()
+      .filter((line) => line.includes(id))
+      .map((line) => / · nota (\d+)/.exec(line)?.[1])[0]
+    return nota === undefined ? undefined : Number(nota)
   }
   const episodes = [1, 2].map((number) => ({ number, watched_at: at }))
   await ok(
@@ -1650,7 +1680,7 @@ const withSimklFile = async ({
       }),
     ),
   )
-  return { has }
+  return { has, notaOf }
 }
 
 const withFileAndAccount = async (dated: ReturnType<typeof useDated>) => {
@@ -1658,7 +1688,7 @@ const withFileAndAccount = async (dated: ReturnType<typeof useDated>) => {
   dated.fake.connect(person, [episode(1), episode(2)])
   await dated.sync()
   await dated.sync()
-  expect(await has()).toEqual(['tt9050711', 'tt9050712'])
+  expect(has()).toEqual(['tt9050711', 'tt9050712'])
   return { ...dated, has }
 }
 
@@ -1677,10 +1707,10 @@ test.each(
     else await unmark()
     await sync()
     await sync()
-    expect(await has()).toEqual(['tt9050712'])
+    expect(has()).toEqual(['tt9050712'])
     fake.revoke(person)
     await ok(engine.run(forgetService({ person, service: 'simkl' })))
-    expect(await has()).toEqual(['tt9050712'])
+    expect(has()).toEqual(['tt9050712'])
   },
 )
 
@@ -1695,10 +1725,10 @@ test.each([false, true])(
     await ok(engine.run(unmarkEpisodes({ person, episodes: ['tt9050712'] })))
     await sync()
     await ok(engine.run(syncService({ person, service: 'simkl', asked: true })))
-    expect(await has()).toEqual([])
+    expect(has()).toEqual([])
     await sync()
     await sync()
-    expect(await has()).toEqual([])
+    expect(has()).toEqual([])
     expect(watches()).toEqual([])
   },
 )
@@ -1714,7 +1744,7 @@ test.each(
 )(
   'an episode only the file has is no removal when an account comes without it (cursor $sinceCursor, with $id, Nota $rating)',
   async ({ sinceCursor, id, rating }) => {
-    const { vars } = useFixture()
+    const { vars, docs } = useFixture()
     const fake = new FakeService({ id: 'simkl', sinceCursor })
     const other = new FakeService({
       id,
@@ -1732,17 +1762,19 @@ test.each(
     await ok(engine.run(markEpisodes(one)))
     if (rating) await ok(engine.run(markEpisodes({ ...one, rating })))
     await ok(engine.run(unmarkEpisodes(one)))
-    const { has } = await withSimklFile({ engine, ok })
+    const { has, notaOf } = await withSimklFile({ engine, ok, docs })
     const both = ['tt9050711', 'tt9050712']
     await sync()
     fake.connect(person, [episode(2)])
     await ok(engine.run(syncService({ person, service: 'simkl', asked: true })))
+    expect(has()).toEqual(['tt9050712'])
+    expect(notaOf('tt9050711')).toBe(rating)
     for (let run = 0; run < 3; run++) await sync()
     // Watched in one place is watched in all: the account gets it.
     expect(
       fake.list(person).filter(({ change }) => change === 'watched'),
     ).toHaveLength(2)
-    expect(await has()).toEqual(both)
+    expect(has()).toEqual(both)
     expect(
       other.written
         .flatMap(({ changes }) => changes)
@@ -1750,6 +1782,39 @@ test.each(
     ).toEqual([])
     fake.revoke(person)
     await ok(engine.run(forgetService({ person, service: 'simkl' })))
-    expect(await has()).toEqual(both)
+    expect(has()).toEqual(both)
+    expect(notaOf('tt9050711')).toBe(rating)
   },
 )
+
+test('an episode only a file has, unmarked during the first read of an account, does not come back or go there', async () => {
+  const { vars, docs } = useFixture()
+  const fake = new FakeService({ id: 'simkl' })
+  const during: (() => Promise<unknown>)[] = []
+  const live = asLiveService(fake)
+  const engine = makeEngine(vars, {
+    services: [
+      {
+        ...live,
+        read: (...args) =>
+          Effect.andThen(
+            Effect.promise(async () => during.pop()?.()),
+            live.read!(...args),
+          ),
+      },
+    ],
+  })
+  engines.push(engine)
+  const ok = async (done: Promise<{ readonly exitCode: number }>) =>
+    expect((await done).exitCode).toBe(0)
+  const { has } = await withSimklFile({ engine, ok, docs })
+  fake.connect(person, [episode(2)])
+  during.push(() =>
+    ok(engine.run(unmarkEpisodes({ person, episodes: ['tt9050711'] }))),
+  )
+  for (let run = 0; run < 3; run++) {
+    await ok(engine.run(syncServices({ person, asked: true })))
+    expect(has()).toEqual(['tt9050712'])
+    expect(fake.list(person)).toEqual([episode(2)])
+  }
+})

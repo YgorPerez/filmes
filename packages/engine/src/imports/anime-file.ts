@@ -25,7 +25,8 @@ import {
   type ServiceEntry,
 } from './service-list.ts'
 import { matchEntries, type Match } from './service-match.ts'
-import { bringEntries, whole } from './service-sync.ts'
+import { bringEntries } from './service-sync.ts'
+import { whole } from './service-titles.ts'
 
 function unpack(content: Uint8Array) {
   if (content.length > LIMIT) refuse(large)

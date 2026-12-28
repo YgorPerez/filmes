@@ -14,7 +14,7 @@ export const LEASE_MS = 6 * 60_000
 
 // The Finder and each account have their own observation. A successful write
 // predicts the next observation, so an echo with a different date is harmless.
-const Value = Schema.Union([
+export const Value = Schema.Union([
   Schema.Int,
   Schema.Literals([
     'watched',
@@ -26,7 +26,7 @@ const Value = Schema.Union([
   ]),
   Schema.Null,
 ])
-const Field = Schema.Struct({
+export const Field = Schema.Struct({
   id: Schema.String,
   part: Schema.optionalKey(Schema.String),
   kind: Schema.Literals(['film', 'show', 'episode']),
@@ -51,11 +51,23 @@ const Pending = Schema.Union([
     ...Place,
   }),
 ])
+/** A value that went out. */
+export const Try = Schema.Struct({
+  value: Value,
+  /** The date that went with it. */
+  at: Schema.NullOr(Schema.String),
+  /** When it went out. */
+  time: Schema.Finite,
+})
+type Try = typeof Try.Type
 const Row = Schema.Struct({
   /** The diary viewing whose score was cleared by a service. */
   diaryTarget: Schema.optionalKey(Schema.String),
   /** The Finder changed since the write-only connection was established. */
   pending: Schema.optionalKey(Schema.Boolean),
+  /** A state the service gave the title by itself, for a write of the
+   * Finder's. It is of that service alone, and goes to no other. */
+  byItself: Schema.optionalKey(Schema.Literal(true)),
   ...Field.fields,
   origin: Origin,
   instant: Schema.Finite,
@@ -68,15 +80,7 @@ const Row = Schema.Struct({
     Schema.Record(
       Schema.String,
       Schema.Struct({
-        tries: Schema.Array(
-          Schema.Struct({
-            value: Value,
-            /** The date that went with it. */
-            at: Schema.NullOr(Schema.String),
-            /** When it went out. */
-            time: Schema.Finite,
-          }),
-        ),
+        tries: Schema.Array(Try),
         ...Place,
       }),
     ),
@@ -87,6 +91,8 @@ const Row = Schema.Struct({
   dates: Schema.optionalKey(
     Schema.Record(Schema.String, Schema.NullOr(Schema.String)),
   ),
+  /** The value she undid on each account: it is not sent there again. */
+  held: Schema.optionalKey(Schema.Record(Schema.String, Value)),
 })
 export type Observation = typeof Field.Type
 export type Agreement = typeof Row.Type
@@ -182,7 +188,29 @@ export const watchedAgain = (
   row?.value === null &&
   at !== null &&
   redated(before, at) &&
-  (row.observed[service] === null || Date.parse(at) > row.instant)
+  (row.observed[service] === null ||
+    Date.parse(at) > row.instant ||
+    // What an undo put back there has the date it had.
+    (before !== null && row.held !== undefined && service in row.held))
+
+type Told = Pick<Observation, 'value' | 'at'>
+
+/** Whether the Finder does not send this value to the account: she undid it
+ * there, and has not changed it since. */
+export const isHeld = ({ held, value }: Agreement, service: ServiceId) =>
+  held !== undefined && service in held && held[service] === value
+
+/** Whether what a read says is what the Finder put back there as she undid
+ * what it had sent. It is no edit of hers. */
+export const isPutBack = (
+  row: Agreement | undefined,
+  service: ServiceId,
+  { value, at }: Told,
+) =>
+  row?.held !== undefined &&
+  service in row.held &&
+  row.observed[service] === value &&
+  !redated(row.dates?.[service], at)
 
 /** Whether what the service says now is a write of ours that nobody
  * answered. Her own edit there may have the same value, and its date tells:
@@ -190,17 +218,25 @@ export const watchedAgain = (
 export const isOurs = (
   row: Agreement | undefined,
   service: ServiceId,
-  { value, at }: Pick<Observation, 'value' | 'at'>,
+  told: Told,
 ) =>
-  row?.sent?.[service]?.tries.some((one) => {
+  row !== undefined && wrote(row.sent?.[service]?.tries ?? [], row.field, told)
+
+/** Whether one of the `tries` is what the account says. */
+export const wrote = (
+  tries: readonly Try[],
+  field: Observation['field'],
+  { value, at }: Told,
+) =>
+  tries.some((one) => {
     if (one.value !== value) return false
     if (value === null || at === null) return true
     if (one.at !== null && second(one.at) === second(at)) return true
-    if (one.at !== null && row.field === 'watched') return false
+    if (one.at !== null && field === 'watched') return false
     // Some services date what arrives without a date, or a state, themselves.
-    const late = one.at === null || row.field === 'state' ? LEASE_MS : 0
+    const late = one.at === null || field === 'state' ? LEASE_MS : 0
     return Date.parse(at) <= one.time + late
-  }) ?? false
+  })
 
 export function settled(row: Agreement, service: ServiceId): Agreement {
   if (!row.sent?.[service]) return row
@@ -230,6 +266,27 @@ export function awaitingRead(
 }
 
 const removal = { rated: 'unrated', state: 'unlisted', watched: 'unwatched' }
+
+/** Whether the read has what went out by the numbers it went with: the last it
+ * says of them. The answer may call the title something the Finder cannot
+ * place, and that is no removal. */
+export function stillThere({ id, numbers }: LiveService, read: ServiceRead) {
+  return (row: Agreement) => {
+    const pending = row.awaiting?.[id] ?? row.sent?.[id]
+    if (!pending || typeof pending !== 'object') return false
+    const last = read.changes.findLast(
+      ({ change, title }) =>
+        (change === row.field || change === removal[row.field]) &&
+        title.number === pending.number &&
+        (title.season ?? 1) === (pending.season ?? 1) &&
+        numbers.some(
+          (n) =>
+            pending.ids[n] !== undefined && pending.ids[n] === title.ids[n],
+        ),
+    )
+    return last?.change === row.field
+  }
+}
 
 // A complete title covers all its episodes. A list of IDs only proves
 // absence when we know its native ID, or the list itself is empty.
@@ -272,9 +329,11 @@ export function compare(
   now: number,
   {
     covered,
+    still,
     duringRead,
   }: {
     covered?: ((row: Agreement) => boolean) | undefined
+    still?: ((row: Agreement) => boolean) | undefined
     duringRead?: boolean
   } = {},
 ) {
@@ -283,7 +342,8 @@ export function compare(
       (row.observed[origin] != null ||
         row.awaiting?.[origin] !== undefined ||
         row.sent?.[origin] !== undefined) &&
-      !snapshot.has(place)
+      !snapshot.has(place) &&
+      !still?.(row)
     )
       snapshot.set(place, {
         id: row.id,
@@ -322,7 +382,17 @@ export function compare(
       continue
     const awaiting = { ...old?.awaiting }
     delete awaiting[origin]
-    let again = false
+    // The Finder took it out, she put it back there, and has now watched or
+    // rated it again: the date says so.
+    const anew =
+      origin !== 'finder' &&
+      old?.held !== undefined &&
+      origin in old.held &&
+      change.field !== 'state' &&
+      old.observed[origin] === change.value &&
+      old.dates?.[origin] != null &&
+      redated(old.dates[origin], change.at)
+    let again = anew
     if (saved && old && attempt) {
       const last = Math.max(...attempt.tries.map(({ time }) => time))
       const same = change.value === (old.observed[origin] ?? null)
@@ -379,7 +449,8 @@ export function compare(
     const restored =
       change.field === 'watched' &&
       change.value === 'watched' &&
-      (old?.observed[origin] === null ||
+      (anew ||
+        old?.observed[origin] === null ||
         (attempt !== undefined && old?.observed[origin] === undefined)) &&
       pending === undefined
     // A viewing day doesn't date the edit. A day-only rating is at least
@@ -418,12 +489,34 @@ export function compare(
             ...seen,
             awaiting,
             ...(old?.sent && { sent: old.sent }),
+            // What she undid is held only until its value changes.
+            ...(old?.held && old.value === change.value && { held: old.held }),
+            // Simkl may choose another one than we took it for.
+            ...(old?.byItself &&
+              old.origin === origin &&
+              (change.value === 'watching' || change.value === 'completed') && {
+                byItself: old.byItself,
+              }),
             pending: old?.value !== change.value || !!old?.pending,
           }
         : { ...old, ...seen, awaiting },
     )
   }
 }
+
+/** What she undid on an account says nothing of the next one. */
+export const dropHeld = Effect.fnUntraced(function* (
+  slug: string,
+  service: ServiceId,
+) {
+  const ledger = yield* agreements(slug)
+  for (const [place, row] of ledger) {
+    if (row.held === undefined || !(service in row.held)) continue
+    const { [service]: _undone, ...held } = row.held
+    ledger.set(place, { ...row, held })
+  }
+  yield* keep(slug, ledger)
+})
 
 // A disconnect is not a deletion to pass on. Only another account that
 // already has this value can own it now. A local line that remains will be
@@ -440,6 +533,7 @@ export const forgetAgreement = Effect.fnUntraced(function* (
     delete awaiting[id]
     const { sent } = settled(row, id)
     const { [id]: _date, ...dates } = row.dates ?? {}
+    const { [id]: _undone, ...held } = row.held ?? {}
     const origin =
       row.origin === id
         ? SERVICE_IDS.find(
@@ -455,6 +549,7 @@ export const forgetAgreement = Effect.fnUntraced(function* (
         ...(sent && { sent }),
         observed,
         dates,
+        ...(row.held && { held }),
         ...(id === 'myanimelist' && { pending: false }),
       })
   }

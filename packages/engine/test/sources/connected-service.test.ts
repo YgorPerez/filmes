@@ -201,7 +201,10 @@ test('the services on are the ones the app gave, Trakt first', async () => {
 })
 
 test('the fake service keeps a list as a real one does', async () => {
-  const fake = new FakeService({ knows: ({ ids }) => ids.imdb !== 'tt9' })
+  const fake = new FakeService({
+    knows: ({ ids }) => ids.imdb !== 'tt9',
+    oneEntry: false,
+  })
   const engine = engineWith(useFixture(), { services: [fake] })
   const seen = {
     change: 'watched',

@@ -65,7 +65,10 @@ function DataWeKeep() {
         descartados. Favoritos, atividades e mensagens do AniList ficam de fora.
         Se você conectar a sua conta do Simkl, guardamos a lista que ele nos dá:
         o que você viu e quando, as notas, os estados e a lista para ver, com o
-        nome e os números de cada título. Título adulto não entra, nem o nome.
+        nome e os números de cada título, e um código feito do número da sua
+        conta lá com uma chave nossa, que não deixa ler o número, para saber se
+        ela é a mesma quando você conecta de novo. Título adulto não entra, nem
+        o nome.
       </p>
       <p>
         <strong>O que você publica.</strong> O Perfil, as Resenhas, os
@@ -436,12 +439,10 @@ function Sharing() {
         </li>
         <li>
           <strong>Simkl</strong> (fora do Brasil): se você conectar a sua conta,
-          lemos a sua lista de filmes, séries e animes. Por enquanto, o Finder
-          só lê. Quando o envio estiver disponível, com a autorização dada ao
-          conectar, o Finder vai enviar primeiro o histórico que já está aqui,
-          inclusive o que veio de outros serviços. Depois, vai enviar as
-          mudanças nos filmes e episódios vistos, nas notas, nos estados e na
-          lista para ver.
+          lemos a sua lista de filmes, séries e animes e, com a autorização dada
+          ao conectar, enviamos o histórico que já está aqui, inclusive o que
+          veio de outros serviços. Depois, enviamos as mudanças nos filmes e
+          episódios vistos, nas notas, nos estados e na lista para ver.
         </li>
         <li>
           <strong>O serviço de push do seu navegador</strong> (do Google, da
@@ -494,7 +495,8 @@ function Retention() {
         <li>
           <strong>A conexão com o Simkl:</strong> enquanto você a mantiver. Ao
           desconectar, apagamos na hora a autorização, a lista dele e o que veio
-          só de lá.
+          só de lá. Nos 30 dias depois de você conectar, guardamos também o que
+          o Finder enviou e o que havia lá antes, para poder desfazer.
         </li>
         <li>
           <strong>As cópias de segurança:</strong> uma cópia por noite, e a mais
@@ -670,7 +672,7 @@ const VERSIONS: ReadonlyArray<readonly [version: number, change: string]> = [
   ],
   [
     13,
-    'você pode conectar a sua conta do Simkl. O Finder lê a lista de lá e a guarda enquanto a conexão durar. A autorização inclui o envio futuro do histórico e das mudanças. Ao importar uma lista do AniList, do MyAnimeList ou do Kitsu, o Finder guarda os códigos e as marcações dos animes e descarta o arquivo original.',
+    'você pode conectar a sua conta do Simkl. O Finder lê a lista de lá, guarda essa lista enquanto a conexão durar e envia para lá o seu histórico e as mudanças. Ao importar uma lista do AniList, do MyAnimeList ou do Kitsu, o Finder guarda os códigos e as marcações dos animes e descarta o arquivo original.',
   ],
 ]
 

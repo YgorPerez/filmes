@@ -47,6 +47,8 @@ import { accessFor } from '../people/people.ts'
 import { BackgroundReads } from './BackgroundReads.ts'
 import { OpeningReport, type OpeningTimes } from './OpeningClock.ts'
 import { AccountAccess, Owner, ResultCache, Run } from './Run.ts'
+import { ServiceWake, tellWrites, type WakeReason } from './ServiceWake.ts'
+import { undoExpiryLayer } from '../imports/service-undo.ts'
 import {
   EngineError,
   type ErrorCode,
@@ -120,8 +122,10 @@ const sourcesLayer = Layer.mergeAll(
 )
 
 /** The store `FILMES_DATA_STORE` names: filmes-dados in git, or
- * users.sqlite (#465); either with each Conta's write limit (#527). */
-const dataStoreLayer = limitWrites.pipe(
+ * users.sqlite (#465); either with each Conta's write limit (#527), and
+ * telling who syncs her connected services of what was written (#4232). */
+const dataStoreLayer = tellWrites.pipe(
+  Layer.provide(limitWrites),
   Layer.provide(
     Layer.unwrap(
       Effect.map(Environment, (env) =>
@@ -188,6 +192,7 @@ export const engineLayer = (
           reportExpiryLayer,
           speedExpiryLayer,
           guardianExpiryLayer,
+          undoExpiryLayer,
         )
       : Layer.empty,
     restoreLayer(nightly),
@@ -304,6 +309,9 @@ export const makeEngine = (
     readonly trakt?: TraktConnection
     /** The other connected services that are on (#4193), after Trakt. */
     readonly services?: readonly LiveService[]
+    /** Hears whose documents were written, or read before a Sessão, to sync
+     * her connected services a little later (#4232). */
+    readonly wake?: (people: readonly string[], why: WakeReason) => void
     /** Whether this engine runs the nightly backup; false for a second
      * engine in the same process, as the admin worker's. */
     readonly nightly?: boolean
@@ -341,6 +349,7 @@ export const makeEngine = (
             Effect.provideService(AccountAccess, access),
             Effect.provideService(TraktAccess, options.trakt ?? null),
             Effect.provideService(LiveServices, services),
+            Effect.provideService(ServiceWake, options.wake ?? null),
             Effect.provideService(PredictionJobs, options.predictions ?? null),
             Effect.provideService(HomeJobs, options.home ?? null),
           ),

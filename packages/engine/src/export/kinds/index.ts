@@ -13,6 +13,7 @@ import {
   readHouseholds,
   withoutHouseholdLogin,
 } from '../../households/Household.ts'
+import { withoutAccount } from '../../imports/service-limits.ts'
 import { zipStored } from '../../imports/zip.ts'
 import { AccountAccess, ownSignIn, Run } from '../../runtime/Run.ts'
 import type { EngineServices } from '../../runtime/Engine.ts'
@@ -282,6 +283,8 @@ const documentsOf = (mine: Mine) =>
         let content = yield* store.readBytes(path)
         if (content && kind === 'households')
           content = yield* withoutHouseholdLogin(path, content)
+        if (content && kind === 'connected-services')
+          content = yield* withoutAccount(path, content)
         if (content !== null) documents.push({ path, kind, content })
       }
     return documents

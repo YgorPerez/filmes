@@ -466,6 +466,7 @@ const validAnswer = (
   body: unknown,
 ) => {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return false
+  if (path === '/users/settings') return true
   if (path === '/sync/activities') {
     const stamp = (value: unknown) =>
       value === null || instantOf(value) !== null
@@ -703,6 +704,20 @@ export const simklService = (
     numbers: SIMKL_NUMBERS,
     scale: { max: 10, step: 1 },
     connection,
+    oneEntry: true,
+    account: (person, lease) =>
+      Effect.gen(function* () {
+        const get = getter(
+          connection.clientId,
+          gapMs,
+          tokenOf(person, lease),
+          () => Effect.void,
+        )
+        const id = field(field(yield* get('/users/settings'), 'account'), 'id')
+        return { id: typeof id === 'number' ? String(id) : null }
+      }).pipe(
+        Effect.catchTag('AccessEnded', ({ access }) => Effect.succeed(access)),
+      ),
     page: ({ kind, anime, ids, slug }) =>
       ids.simkl === undefined
         ? null

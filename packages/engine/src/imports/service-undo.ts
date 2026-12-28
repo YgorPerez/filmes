@@ -1,0 +1,782 @@
+import { Clock, Effect, Layer, Schema } from 'effect'
+import { DataStore, ENGINE_AUTHOR } from '../data/DataStore.ts'
+import { sleepWithoutHolding } from '../data/transfer.ts'
+import { resolvePerson } from '../people/people.ts'
+import { childAgeOn, type Person } from '../people/Person.ts'
+import { engineError } from '../runtime/EngineError.ts'
+import { ownSignIn, Run } from '../runtime/Run.ts'
+import {
+  ACCESS_REVOKED,
+  LiveServices,
+  type LiveService,
+  type ServiceChange,
+  type ServiceRead,
+  type ServiceTitle,
+} from '../sources/connected-service.ts'
+import { type ServiceId, SERVICE_IDS } from '../sources/service-ids.ts'
+import {
+  agreements,
+  awaitingRead,
+  Field,
+  keep,
+  LEASE_MS,
+  observing,
+  sending,
+  settled,
+  Try,
+  Value,
+  wrote,
+  type Ledger,
+  type Observation,
+} from './service-agreement.ts'
+import { claim, failed, saveResult, type Account } from './service-lease.ts'
+import {
+  byItself,
+  FIELD,
+  isSame,
+  leftThere,
+  shares,
+  toldAll,
+} from './service-entry.ts'
+import { hadOn, sentThere } from './service-had.ts'
+import { limitsOf, readLimits, weigh, writeLimits } from './service-limits.ts'
+import { changeOf, numbered } from './service-titles.ts'
+
+// Taking back what the Finder sent to a service [undo] (#4232, spec #4191). For 30 days after she connects, each send is
+// written down before it goes, with what the account had there: `connected-services/<slug>/<service>-undo.json`. Undoing reads
+// her whole list there again and puts back only what is still as the Finder wrote it. What is done leaves the record at
+// once, so an undo cut short goes on from there in the next sync. The agreement then keeps those values from going again.
+//
+// A service the Finder only writes to has nothing to read: its own file says what was there, and a later change of hers
+// on the site cannot be seen (`checks` in `undoOf`).
+
+const DAY_MS = 86_400_000
+/** For how long after she connects the sends can be undone. */
+export const UNDO_MS = 30 * DAY_MS
+/** Changes in one write of an undo: what an interruption repeats. */
+const AT_ONCE = 200
+/** After this many tries that did not end it, the next ones wait: until then
+ * nothing else is read or sent there. */
+const TRIES = 3
+const TRY_EVERY_MS = 6 * 60 * 60_000
+
+const Title = Schema.Struct({
+  kind: Schema.Literals(['film', 'show', 'episode']),
+  ids: Schema.Record(Schema.String, Schema.String),
+  season: Schema.optionalKey(Schema.Int),
+  number: Schema.optionalKey(Schema.Int),
+  anime: Schema.optionalKey(Schema.Literal(true)),
+})
+const Sent = Schema.Struct({
+  /** Its place in the agreement. */
+  place: Schema.String,
+  field: Field.fields.field,
+  title: Title,
+  /** What the account had before the Finder's first write. */
+  before: Schema.Struct({ value: Value, at: Schema.NullOr(Schema.String) }),
+  /** The Finder's own values since. */
+  tries: Schema.Array(Try),
+  /** The service has not answered the last one. */
+  open: Schema.optionalKey(Schema.Literal(true)),
+  /** The title was not in her list there. */
+  created: Schema.optionalKey(Schema.Literal(true)),
+  /** The read said nothing of it, so it may have been hers. */
+  unknown: Schema.optionalKey(Schema.Literal(true)),
+})
+type Sent = typeof Sent.Type
+const UndoFile = Schema.Struct({
+  until: Schema.Finite,
+  /** She asked for it, and it has not ended. */
+  running: Schema.optionalKey(Schema.Literal(true)),
+  /** The agreement already holds back what she undid. */
+  holding: Schema.optionalKey(Schema.Literal(true)),
+  /** The tries since she asked, and when the last one started. */
+  tried: Schema.optionalKey(
+    Schema.Struct({ times: Schema.Int, at: Schema.Finite }),
+  ),
+  sent: Schema.Array(Sent),
+})
+type UndoRecord = typeof UndoFile.Type
+
+const SUFFIX = '-undo.json'
+const pathOf = (slug: string, service: ServiceId) =>
+  `connected-services/${slug}/${service}${SUFFIX}`
+const decode = Schema.decodeUnknownEffect(Schema.fromJsonString(UndoFile))
+
+const readAt = Effect.fnUntraced(function* (path: string) {
+  const body = yield* (yield* DataStore).read(path)
+  if (body === null) return null
+  return yield* Effect.mapError(decode(body), () =>
+    engineError('invalid_data', 'registro de envios inválido'),
+  )
+})
+
+/** The record of her sends, while its 30 days last. */
+export const readUndo = Effect.fnUntraced(function* (
+  slug: string,
+  service: ServiceId,
+) {
+  const record = yield* readAt(pathOf(slug, service))
+  return record && (yield* Clock.currentTimeMillis) < record.until
+    ? record
+    : null
+})
+
+/** Whether an undo she asked for goes on now, before anything else there. */
+export const undoIsDue = (record: UndoRecord | null, now: number) =>
+  record?.running === true &&
+  ((record.tried?.times ?? 0) < TRIES || now >= record.tried!.at + TRY_EVERY_MS)
+
+const write = Effect.fnUntraced(function* (
+  slug: string,
+  service: ServiceId,
+  record: UndoRecord,
+) {
+  const store = yield* DataStore
+  if (record.sent.length > 0)
+    yield* store.write(pathOf(slug, service), JSON.stringify(record) + '\n')
+  else yield* store.remove(pathOf(slug, service))
+})
+
+export const dropUndo = (slug: string, service: ServiceId) =>
+  Effect.flatMap(DataStore, (store) => store.remove(pathOf(slug, service)))
+
+/** What the title is held by there: an Episódio's show or entry. */
+const holderOf = ({ ids }: Pick<ServiceTitle, 'ids'>) =>
+  // A later send may know more of its numbers, but never another one of these.
+  ids.imdb ?? Object.entries(ids).flat().slice(0, 2).join(':')
+
+/** A change that is about to go out. */
+export interface Sending {
+  readonly place: string
+  readonly field: Observation['field']
+  /** What the account has once it gets there. */
+  readonly told: Pick<Observation, 'value' | 'at'>
+  readonly title: ServiceTitle
+  /** Every number the service has for it. */
+  readonly ids: ServiceTitle['ids']
+  readonly before: Pick<Observation, 'value' | 'at'>
+  readonly created: boolean
+  readonly unknown: boolean
+}
+
+/** Writes down what goes out at `time`, inside the write that comes before
+ * the send. `since`: when she connected. */
+export const noteSends = Effect.fnUntraced(function* (
+  slug: string,
+  service: Pick<LiveService, 'id' | 'read'>,
+  since: number,
+  sends: readonly Sending[],
+  time: number,
+) {
+  const { id } = service
+  const until = since + UNDO_MS
+  if (time >= until) return yield* dropUndo(slug, id)
+  const record = (yield* readUndo(slug, id)) ?? { until, sent: [] }
+  const sent = new Map(record.sent.map((one) => [one.place, one]))
+  const created = new Set(
+    record.sent.flatMap((one) => (one.created ? [holderOf(one.title)] : [])),
+  )
+  for (const { place, field, told, title, ids, before, ...is } of sends) {
+    // The undo is under way: what she changes from then on stays there.
+    if (record.holding) {
+      sent.delete(place)
+      continue
+    }
+    const { value, at } = told
+    const known = sent.get(place)
+    // Another value there by now is hers: that is what an undo puts back.
+    const same =
+      known &&
+      (service.read === null ||
+        [known.before, ...known.tries].some(
+          (one) => one.value === before.value,
+        ))
+    const { kind, season, number, anime } = title
+    const named = {
+      kind,
+      ids: { ...ids, ...title.ids },
+      ...(season !== undefined && { season }),
+      ...(number !== undefined && { number }),
+      ...(anime && { anime }),
+    }
+    sent.set(place, {
+      ...(same
+        ? known
+        : {
+            place,
+            field,
+            before: { value: before.value, at: before.at },
+            ...((is.created || created.has(holderOf(named))) && {
+              created: true as const,
+            }),
+            ...(is.unknown && { unknown: true as const }),
+          }),
+      title: named,
+      tries: [
+        ...(same ? known.tries : []).filter(
+          (one) => one.value !== value || one.at !== at,
+        ),
+        { value, at, time },
+      ],
+      open: true,
+    })
+  }
+  yield* write(slug, id, { ...record, sent: [...sent.values()] })
+})
+
+/** The service answered the send of `time`: `refused` never got there. */
+export const closeSends = Effect.fnUntraced(function* (
+  slug: string,
+  service: ServiceId,
+  time: number,
+  refused: ReadonlySet<string>,
+) {
+  const record = yield* readUndo(slug, service)
+  if (record === null) return
+  yield* write(slug, service, {
+    ...record,
+    sent: record.sent.flatMap((one): Sent[] => {
+      if (one.tries.at(-1)?.time !== time) return [one]
+      const { open: _open, ...answered } = one
+      if (!refused.has(one.place)) return [answered]
+      const tries = one.tries.slice(0, -1)
+      return tries.length > 0 ? [{ ...answered, tries }] : []
+    }),
+  })
+})
+
+// Undoing
+
+const toldBy = (change: ServiceChange) => ({
+  value:
+    change.change === 'rated'
+      ? change.rating
+      : change.change === 'state'
+        ? change.state
+        : change.change === 'watched'
+          ? ('watched' as const)
+          : null,
+  at: 'at' in change ? change.at : null,
+})
+
+/** What to do with each send: put back what was there, count it as undone,
+ * leave what is there now, or ask again in a moment. */
+function verdictOf(one: Sent, read: ServiceRead | null, now: number) {
+  if (read === null) return 'revert'
+  const { title, before, tries, field } = one
+  const there = read.changes.filter(
+    (change) => FIELD[change.change] === field && isSame(change.title, title),
+  )
+  // A write nobody answered may still land.
+  const late = one.open && now < (tries.at(-1)?.time ?? 0) + LEASE_MS
+  // Whether it is there will not be known later either.
+  if (there.length === 0 && !toldAll(read, title))
+    return late ? 'wait' : 'leave'
+  const has = there.length > 0 ? there.map(toldBy) : [{ value: null, at: null }]
+  if (has.every(({ value }) => value === before.value))
+    return late ? 'wait' : 'done'
+  return !one.unknown && has.every((value) => wrote(tries, field, value))
+    ? 'revert'
+    : 'leave'
+}
+
+type Verdict = ReturnType<typeof verdictOf>
+type Judged = readonly (readonly [one: Sent, is: Verdict])[]
+type Told = Pick<Observation, 'value' | 'at'>
+
+/** A send whose undoing ends with this step, and what is there after it. */
+interface Undoing {
+  readonly one: Sent
+  readonly undone: boolean
+  readonly back: Told
+}
+
+interface Step {
+  readonly sent: readonly Undoing[]
+  /** What goes, and the sends that each one undoes. */
+  readonly changes: ReadonlyMap<ServiceChange, readonly string[]>
+}
+
+/** What the account has of the title besides what the Finder sent. */
+const othersOf = (sent: readonly Sent[], read: ServiceRead | null) =>
+  read?.changes.filter(
+    ({ change, title }) =>
+      shares(title, sent[0]!.title) &&
+      !sent.some(
+        (one) => one.field === FIELD[change] && isSame(title, one.title),
+      ),
+  )
+
+const takenOut = ({ kind, ids, anime }: ServiceTitle): ServiceChange => ({
+  change: 'unlisted',
+  title: {
+    kind: kind === 'film' ? 'film' : 'show',
+    ids,
+    ...(anime && { anime }),
+  },
+})
+
+const backOf = ({ before, field, title }: Sent) =>
+  changeOf({ ...before, field }, title)
+
+/** Each thing of the title goes back alone. With nothing of hers left in a
+ * title the Finder put there, the title goes too. */
+function pieces(judged: Judged, read: ServiceRead | null): Step['changes'] {
+  const sent = judged.map(([one]) => one)
+  const changes = new Map<ServiceChange, readonly string[]>()
+  for (const [one, is] of judged)
+    if (is === 'revert') changes.set(backOf(one), [one.place])
+  const [first] = sent
+  if (
+    first?.created &&
+    (first.title.kind !== 'episode' || first.title.number !== undefined) &&
+    judged.every(([, is]) => is === 'revert' || is === 'done')
+  ) {
+    const others = othersOf(sent, read)
+    const listed = sent.some(({ field }) => field === 'state')
+    if (
+      others === undefined
+        ? !listed
+        : others.length > 0 && others.every(byItself)
+    )
+      changes.set(takenOut(first.title), [])
+  }
+  return changes
+}
+
+/** The same where a title is one entry (`service-entry.ts`): what cannot go
+ * back without something of hers stays as it is. */
+function entry(
+  judged: Judged,
+  read: ServiceRead | null,
+): { changes: Step['changes']; back: ReadonlyMap<string, Told> } {
+  const sent = judged.map(([one]) => one)
+  const reverts = judged.flatMap(([one, is]) => (is === 'revert' ? [one] : []))
+  const changes = new Map<ServiceChange, readonly string[]>()
+  const back = new Map<string, Told>()
+  const undo = (one: Sent, change = backOf(one), told: Told = one.before) => {
+    changes.set(change, [...(changes.get(change) ?? []), one.place])
+    back.set(one.place, told)
+  }
+  const done = { changes, back }
+  const [first] = sent
+  if (first === undefined || reverts.length === 0) return done
+  const others = othersOf(sent, read) ?? []
+  // A service that is never read has only her file to go by, and she is told so.
+  const left = leftThere(read, first.title, sent)
+  const clean =
+    (read === null ||
+      (left !== null && Object.values(left).every((is) => !is))) &&
+    judged.every(([, is]) => is === 'revert' || is === 'done')
+  const film = first.title.kind === 'film'
+  // Only when all of it is known, and all of it came from the Finder.
+  if (
+    first.created &&
+    clean &&
+    sent.every(({ before }) => before.value === null)
+  ) {
+    // The episodes too: Simkl gives them back to a title that returns.
+    for (const one of reverts) if (one.title.kind === 'episode') undo(one)
+    const out = takenOut(first.title)
+    changes.set(out, [])
+    for (const one of reverts) if (!back.has(one.place)) undo(one, out)
+    return done
+  }
+  const state = reverts.find(({ field }) => field === 'state')
+  const was = state?.before.value
+  const hasWatch =
+    others.some(({ change }) => change === 'watched') ||
+    judged.some(
+      ([{ field, before, title }, is]) =>
+        field === 'watched' &&
+        title.kind === 'episode' &&
+        (is === 'leave' || before.value === 'watched'),
+    )
+  for (const one of reverts) {
+    const { field, before } = one
+    if (field === 'rated' || (field === 'watched' && !film)) undo(one)
+    else if (field === 'watched' && before.value !== null) undo(one)
+    else if (field === 'state' && !film) {
+      if (was === 'paused' || was === 'left' || was === 'watching') undo(one)
+      else if (was === 'planned' && !hasWatch) undo(one)
+      else if (
+        was === null &&
+        hasWatch &&
+        one.tries.at(-1)?.value !== 'planned'
+      ) {
+        // Without it, hers is a show she watches.
+        const told = { value: 'watching' as const, at: null }
+        undo(one, changeOf({ ...told, field }, one.title), told)
+      }
+    }
+  }
+  // A film leaves `completed` for the list it was in, with its watch.
+  if (film && state && clean && (was === 'planned' || was === 'left')) {
+    const change = backOf(state)
+    undo(state, change)
+    for (const one of reverts)
+      if (one.field === 'watched' && one.before.value === null)
+        undo(one, change)
+  }
+  return done
+}
+
+/** The sends of one title, whole. */
+function stepOf(
+  service: LiveService,
+  sent: readonly Sent[],
+  read: ServiceRead | null,
+  now: number,
+): { step: Step; waits: boolean } {
+  const judged = sent.map((one) => [one, verdictOf(one, read, now)] as const)
+  // One of them may still land: the title is undone as a whole, once it is known.
+  if (judged.some(([, is]) => is === 'wait'))
+    return { waits: true, step: { changes: new Map(), sent: [] } }
+  const { changes, back } = service.oneEntry
+    ? entry(judged, read)
+    : { changes: pieces(judged, read), back: null }
+  return {
+    waits: false,
+    step: {
+      changes,
+      sent: judged.map(([one, is]) => ({
+        one,
+        undone:
+          is === 'done' || (is === 'revert' && (back?.has(one.place) ?? true)),
+        back: back?.get(one.place) ?? one.before,
+      })),
+    },
+  }
+}
+
+const stepsOf = (all: readonly Step[]) => {
+  const steps: Step[] = []
+  for (const step of all) {
+    const last = steps.at(-1)
+    if (last && last.changes.size + step.changes.size <= AT_ONCE)
+      steps[steps.length - 1] = {
+        sent: [...last.sent, ...step.sent],
+        changes: new Map([...last.changes, ...step.changes]),
+      }
+    else steps.push(step)
+  }
+  return steps
+}
+
+/** Nothing the account does not have goes there after an undo, but what
+ * changes from now on. What went out while she asked is held too. */
+const hold = (ledger: Ledger, service: ServiceId, record: UndoRecord) => {
+  const sent = new Set(record.sent.map(({ place }) => place))
+  for (const [place, row] of ledger) {
+    const has = row.held !== undefined && service in row.held
+    if (
+      record.holding
+        ? sent.has(place) && !has
+        : sent.has(place) || (row.observed[service] ?? null) !== row.value
+    )
+      ledger.set(place, {
+        ...row,
+        held: { ...row.held, [service]: row.value },
+      })
+  }
+}
+
+/** Takes the next steps of an undo she asked for, under the lease of the
+ * run. `over` once it has ended. */
+export const continueUndo = Effect.fnUntraced(function* (
+  person: Person,
+  account: Account,
+) {
+  const { slug } = person
+  const { service, lease } = account
+  const { id, read } = service
+  const now = yield* Clock.currentTimeMillis
+  const previous = { ...account.previous, triedAt: now }
+  const store = yield* DataStore
+  const commit = { author: ENGINE_AUTHOR, message: `undo ${id} ${slug}` }
+  let done = 0
+  let left = 0
+  const ended = (over: boolean) => ({ over, undone: done, left })
+  const started = yield* saveResult(
+    slug,
+    account,
+    previous,
+    store.transaction(commit, () =>
+      Effect.gen(function* () {
+        const record = yield* readUndo(slug, id)
+        if (record === null) return
+        const ledger = yield* agreements(slug)
+        hold(ledger, id, record)
+        yield* keep(slug, ledger)
+        yield* write(slug, id, {
+          ...record,
+          running: true,
+          holding: true,
+          tried: { times: (record.tried?.times ?? 0) + 1, at: now },
+        })
+      }),
+    ),
+  )
+  const record = yield* readUndo(slug, id)
+  if (!started) return ended(false)
+  if (record === null) return ended(true)
+  const there = read
+    ? yield* read(slug, null, lease).pipe(
+        Effect.catchTag('SourceFailure', (failure) =>
+          failed(slug, account, 'read', failure),
+        ),
+      )
+    : undefined
+  if (there === null || there === ACCESS_REVOKED) return ended(false)
+  if (there) {
+    // An accident there is no undoing of hers: with too much gone at once,
+    // the record waits for her answer, as any read does.
+    const { had } = yield* hadOn(person, id)
+    const { stop } = yield* weigh(
+      service,
+      person,
+      service.episodeIds ? yield* numbered(there) : there,
+      had,
+      limitsOf(yield* readLimits(slug, id), previous, now),
+      yield* sentThere(person, service, there, had),
+    )
+    if (stop) {
+      yield* saveResult(
+        slug,
+        account,
+        previous,
+        store.transaction(commit, () => writeLimits(slug, id, stop)),
+      )
+      return ended(false)
+    }
+  }
+  const titles = [
+    ...Map.groupBy(record.sent, ({ title }) => holderOf(title)).values(),
+  ].map((sent) => stepOf(service, sent, there ?? null, now))
+  for (const { sent, changes } of stepsOf(titles.map(({ step }) => step))) {
+    const time = yield* Clock.currentTimeMillis
+    const places = new Set([...changes.values()].flat())
+    if (changes.size > 0) {
+      const held = yield* saveResult(
+        slug,
+        account,
+        previous,
+        store.transaction(commit, () =>
+          Effect.gen(function* () {
+            const ledger = yield* agreements(slug)
+            for (const { one, back } of sent) {
+              const row = ledger.get(one.place)
+              if (row && places.has(one.place))
+                ledger.set(
+                  one.place,
+                  sending(row, id, back, time, one.title, {}),
+                )
+            }
+            yield* keep(slug, ledger)
+          }),
+        ),
+      )
+      if (!held) return ended(false)
+    }
+    const answer =
+      changes.size > 0
+        ? yield* service
+            .write(slug, [...changes.keys()], lease)
+            .pipe(
+              Effect.catchTag('SourceFailure', (failure) =>
+                failed(slug, account, 'send', failure),
+              ),
+            )
+        : { leftOut: [] }
+    if (answer === null || answer === ACCESS_REVOKED) return ended(false)
+    const refused = new Set(
+      answer.leftOut.flatMap((one) => changes.get(one) ?? []),
+    )
+    const undone = sent.filter(
+      ({ one, undone: is }) => is && !refused.has(one.place),
+    )
+    const over = new Set(sent.map(({ one }) => one.place))
+    const kept = yield* saveResult(
+      slug,
+      account,
+      previous,
+      store.transaction(commit, () =>
+        Effect.gen(function* () {
+          const ledger = yield* agreements(slug)
+          for (const { one, back } of undone) {
+            const row = ledger.get(one.place)
+            if (!row) continue
+            ledger.set(one.place, {
+              ...settled(row, id),
+              ...(read && { awaiting: awaitingRead(row, id, one.title, {}) }),
+              ...observing(row, id, back),
+            })
+          }
+          yield* keep(slug, ledger)
+          const now = yield* readUndo(slug, id)
+          if (now)
+            yield* write(slug, id, {
+              ...now,
+              sent: now.sent.filter(({ place }) => !over.has(place)),
+            })
+        }),
+      ),
+    )
+    if (!kept) return ended(false)
+    done += undone.length
+    left += sent.length - undone.length
+  }
+  const waits = titles.some(({ waits }) => waits)
+  // Waiting for an answer is no failed try, and is over in minutes.
+  if (waits)
+    yield* saveResult(
+      slug,
+      account,
+      previous,
+      store.transaction(commit, () =>
+        Effect.gen(function* () {
+          const now = yield* readUndo(slug, id)
+          if (now?.tried)
+            yield* write(slug, id, {
+              ...now,
+              tried: { ...now.tried, times: now.tried.times - 1 },
+            })
+        }),
+      ),
+    )
+  return ended(!waits)
+})
+
+export type ServiceUndo =
+  | {
+      readonly status: 'undone'
+      /** What is again as it was before the Finder wrote there. */
+      readonly undone: number
+      /** What stayed: she changed it since, or the service refused. */
+      readonly left: number
+    }
+  | {
+      readonly status:
+        | 'off'
+        | 'child'
+        | 'not_connected'
+        /** No send to undo, or its 30 days are over. */
+        | 'nothing'
+        /** Not all done yet: each sync goes on with it. */
+        | 'running'
+    }
+
+/** Undoes what the Finder created or changed on the service since she
+ * connected, for 30 days. */
+export const undoServiceSends = Effect.fnUntraced(function* (input: {
+  readonly person: string
+  readonly service: ServiceId
+}) {
+  yield* ownSignIn
+  const person = yield* resolvePerson(input.person)
+  const { slug } = person
+  const service = (yield* LiveServices).find(({ id }) => id === input.service)
+  if (!service) return { status: 'off' } satisfies ServiceUndo
+  if (childAgeOn(person.birthYear, (yield* Run).today) !== null)
+    return { status: 'child' } satisfies ServiceUndo
+  // Asked for even while a sync runs: that one ends it, or the next.
+  const asked = yield* (yield* DataStore).transaction(
+    { author: ENGINE_AUTHOR, message: `undo ${service.id} ${slug}` },
+    () =>
+      Effect.gen(function* () {
+        const record = yield* readUndo(slug, service.id)
+        if (record) {
+          // Asked for again, it is tried at once.
+          const { tried: _tried, ...asked } = record
+          yield* write(slug, service.id, { ...asked, running: true })
+        }
+        return record !== null
+      }),
+  )
+  if (!asked) return { status: 'nothing' } satisfies ServiceUndo
+  const now = yield* Clock.currentTimeMillis
+  const running: ServiceUndo = { status: 'running' }
+  return yield* Effect.gen(function* () {
+    const held = yield* claim(slug, service, now, true)
+    if (held === null || held === 'busy') return running
+    // A new connection: its first read says whether it is the same account.
+    if (service.read && held.previous.syncedAt === null) return running
+    const { over, undone, left } = yield* continueUndo(person, held)
+    return over
+      ? ({ status: 'undone', undone, left } satisfies ServiceUndo)
+      : running
+  }).pipe(
+    Effect.scoped,
+    Effect.timeoutOrElse({
+      duration: LEASE_MS - 30_000,
+      orElse: () =>
+        Effect.as(Effect.logWarning('service undo timed out'), running),
+    }),
+    Effect.catchTag('SourceFailure', () => Effect.succeed(running)),
+  )
+})
+
+/** What she may undo on the service, for its screen; null with nothing. */
+export const undoOf = Effect.fnUntraced(function* (
+  slug: string,
+  service: ServiceId,
+) {
+  const record = yield* readUndo(slug, service)
+  const live = (yield* LiveServices).find(({ id }) => id === service)
+  return (
+    record && {
+      until: record.until,
+      changes: record.sent.length,
+      /** Whether it sees what she changed there since. The Finder does not
+       * read MyAnimeList: the screen says so before she undoes. */
+      checks: live?.read !== null,
+      running: record.running ?? false,
+    }
+  )
+})
+
+// The 30 days
+
+const UNDO_FILE = new RegExp(
+  `^connected-services/[^/]+/(?:${SERVICE_IDS.join('|')})${SUFFIX.replace('.', '\\.')}$`,
+)
+
+/** Deletes every record whose 30 days are over. */
+export const expireUndos = Effect.gen(function* () {
+  const store = yield* DataStore
+  const now = yield* Clock.currentTimeMillis
+  const over: string[] = []
+  for (const path of yield* store.list('connected-services')) {
+    if (!UNDO_FILE.test(path)) continue
+    const record = yield* readAt(path)
+    if (record && now >= record.until) over.push(path)
+  }
+  if (over.length > 0)
+    yield* store.transactionFiles(
+      { author: ENGINE_AUTHOR, message: 'expire undo of services' },
+      () => Effect.forEach(over, (path) => store.remove(path)),
+    )
+  return { deleted: over.length }
+})
+
+/** The first one waits for the start of the process to be over. */
+const FIRST_SWEEP_MS = 60_000
+
+/** A minute after the process starts and then once a day, whether or not she
+ * comes: one that restarts every day still does it. */
+export const undoExpiryLayer = Layer.effectDiscard(
+  Effect.forkScoped(
+    Effect.andThen(
+      sleepWithoutHolding(FIRST_SWEEP_MS),
+      Effect.forever(
+        expireUndos.pipe(
+          Effect.catchCause((cause) =>
+            Effect.logError('undo expiry failed', cause),
+          ),
+          Effect.andThen(sleepWithoutHolding(DAY_MS)),
+        ),
+      ),
+    ),
+  ),
+)

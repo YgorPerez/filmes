@@ -47,6 +47,7 @@ const CONNECTED = {
   readAt: Date.UTC(2026, 10, 20, 21, 30),
   failed: false,
   waitUntil: null,
+  stopped: null,
 } as const
 
 export default {
@@ -96,6 +97,13 @@ export const Waiting: Story = {
       failed: true,
       waitUntil: Date.UTC(2026, 10, 21, 5),
     },
+  },
+}
+
+/** Too much of her list there is gone at once. */
+export const Stopped: Story = {
+  args: {
+    page: { ...CONNECTED, waiting: [], stopped: { titles: 312, of: 1284 } },
   },
 }
 

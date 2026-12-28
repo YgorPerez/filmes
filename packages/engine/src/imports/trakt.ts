@@ -1,3 +1,5 @@
+import type { AnimeMapStore } from '../catalog/anime-map.ts'
+import { guardSnapshot, noteSnapshot } from './service-had.ts'
 import { layServiceFacts } from './service-list.ts'
 import { joinTitles, titlesToJoin } from '../catalog/additions.ts'
 import type { Tmdb } from '../sources/Tmdb.ts'
@@ -1279,6 +1281,7 @@ const readTrakt = (
       person,
       input,
     )
+    if (user === 'me') yield* guardSnapshot(person, content, input.author)
     const joining = input.join ? yield* joiningSnapshot(content) : []
     const writer = yield* DataStore
     return yield* writer.transaction(
@@ -1314,6 +1317,8 @@ const storeTraktSnapshot = Effect.fnUntraced(function* (
     content,
     'json',
   )
+  // The same lists again are no write: the prepared Sessão stays good.
+  if (user === 'me' && kept.new) yield* noteSnapshot(person.slug)
   const current = yield* dropOlderSnapshots(kept.person, kept.file)
   const report = yield* loadPersonTrakt(
     db,
@@ -1413,7 +1418,7 @@ export const syncTrakt = (
 ): Effect.Effect<
   TraktSync,
   EngineError | SqliteError | GitError,
-  Environment | Sqlite | Run | Tmdb | DataStore | Transport
+  AnimeMapStore | Environment | Sqlite | Run | Tmdb | DataStore | Transport
 > =>
   Effect.gen(function* () {
     const connection = yield* TraktAccess
@@ -1464,7 +1469,7 @@ export const syncAttendeesTrakt = (
 ): Effect.Effect<
   string[],
   never,
-  Environment | Sqlite | Run | Tmdb | DataStore | Transport
+  AnimeMapStore | Environment | Sqlite | Run | Tmdb | DataStore | Transport
 > =>
   Effect.gen(function* () {
     const connection = yield* TraktAccess

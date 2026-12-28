@@ -1,4 +1,9 @@
-import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
+import {
+  createCipheriv,
+  createDecipheriv,
+  createHmac,
+  randomBytes,
+} from 'node:crypto'
 import {
   ACCESS_REVOKED,
   type ServiceAccess,
@@ -57,6 +62,9 @@ export interface ServiceProvider {
   /** Whether it gives a refresh token. Without one, the end of the token is
    * the end of the connection. */
   readonly refreshes: boolean
+  /** False where her consent is not to send all she has in the Finder: the
+   * sync of the services only reads it (#4232). */
+  readonly sendsAll?: false
   /** The request that trades `grant` for tokens. */
   readonly token: (
     grant: OAuthGrant,
@@ -590,6 +598,18 @@ export class ConnectedService {
     this.now = options.now ?? Date.now
   }
 
+  get sendsAll() {
+    return this.provider.sendsAll ?? true
+  }
+
+  /** An account's number there, under the key of the tokens. */
+  signed(account: string) {
+    return createHmac('sha256', this.options.tokenKey)
+      .update(`service-account:v1 ${this.provider.service} ${account}`)
+      .digest('base64url')
+      .slice(0, 22)
+  }
+
   connected(identity: ServiceIdentity) {
     return this.store.expiry(identity) !== null
   }
@@ -876,6 +896,7 @@ export function engineConnection(
   }
   return {
     clientId,
+    sendsAll: service.sendsAll,
     writeToken: (slug, signal, refused, lease) =>
       of<ServiceAccess>(slug, null, (identity) =>
         service.accessToken(identity, signal, refused, lease, true),
@@ -904,5 +925,6 @@ export function engineConnection(
       ),
     endSync: (slug, lease) =>
       of<void>(slug, undefined, (identity) => service.endSync(identity, lease)),
+    signed: (account) => service.signed(account),
   }
 }

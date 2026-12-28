@@ -36,6 +36,9 @@ const TRAKT: ServiceProvider = {
     pkce: 'S256',
   },
   refreshes: true,
+  // She said yes to the films of a Sessão and what she says in the Finder,
+  // which go on their own (`TRAKT_SCREEN`), not to her whole history.
+  sendsAll: false,
   token: (grant, { clientId, redirectUri }) => [
     'https://auth.trakt.tv/oauth/token',
     post({ ...grant, client_id: clientId, redirect_uri: redirectUri }),

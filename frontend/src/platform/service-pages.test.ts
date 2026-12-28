@@ -1,6 +1,5 @@
 // `/simkl` on the server (#4197): the login of Simkl's OAuth V2, the first read as she comes back, "Ler agora", the disconnect and
 // who is refused, over the app's own engine and an API in memory (`simkl-site.ts`). No request reaches the network.
-import { join } from 'node:path'
 import { afterEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import { DatabaseSync } from 'node:sqlite'
 
@@ -9,16 +8,10 @@ vi.hoisted(() => {
   process.env['FILMES_ENGINE_TEST_STORE'] = 'sqlite'
 })
 
-import { makeEngine } from '@filmes/engine'
-import {
-  useFixture,
-  type Fixture,
-} from '../../../packages/engine/test/fixture.ts'
-import { SimklSite } from '../../../packages/engine/test/sources/simkl-site.ts'
-import { consentingAccounts } from '../../test/consent'
-import { appEngine } from './engine'
+import { useFixture } from '../../../packages/engine/test/fixture.ts'
+import { appOver, ORIGIN } from '../../test/service-app'
+import { appEngine, syncServicesOf } from './engine'
 import { appImportsPage } from './imports'
-import { Auth } from './owners'
 import { runAccountDeletion } from './push'
 import { withRequestScope } from './server-env'
 import {
@@ -28,130 +21,11 @@ import {
   simklPage,
 } from './service-pages'
 
-const ORIGIN = 'https://finder.example'
-
 afterEach(() => {
   vi.unstubAllEnvs()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
-
-/** Vera signed in, on an app with Simkl's keys. */
-async function appOver(fixture: Fixture) {
-  const databasePath = join(fixture.root, 'auth.sqlite')
-  const env = {
-    APP_ORIGIN: ORIGIN,
-    GOOGLE_CLIENT_ID: 'google-test',
-    GOOGLE_CLIENT_SECRET: 'google-secret-test',
-    AUTH_DATABASE_PATH: databasePath,
-    DATA_REPO_PATH: fixture.data,
-    FILMES_CONFIG: fixture.config,
-    FILMES_DATABASE: fixture.database,
-    FILMES_DATA_STORE: 'sqlite',
-    FILMES_USERS_DB: fixture.usersDb,
-    FILMES_HOJE: '2026-11-20',
-    FILMES_TRAKT_TOKEN_KEY: Buffer.alloc(32, 42).toString('base64'),
-    FILMES_SIMKL_CLIENT_ID: 'app',
-    FILMES_SIMKL_CLIENT_SECRET: 'app-secret',
-  }
-  for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value)
-  const engine = makeEngine(fixture.vars)
-  onTestFinished(() => engine.dispose())
-  const auth = new Auth({
-    origin: ORIGIN,
-    clientId: env.GOOGLE_CLIENT_ID,
-    clientSecret: env.GOOGLE_CLIENT_SECRET,
-    databasePath,
-    accounts: consentingAccounts(engine),
-    fetch: async (input) =>
-      (input instanceof Request ? input.url : input.toString()).endsWith(
-        '/token',
-      )
-        ? Response.json({ access_token: 'google-access-test' })
-        : Response.json({
-            sub: 'google-vera',
-            email: 'vera@example.org',
-            email_verified: true,
-          }),
-  })
-  const login = await auth.handle(new Request(`${ORIGIN}/auth/google`))
-  const state = new URL(login!.headers.get('Location')!).searchParams.get(
-    'state',
-  )
-  const back = await auth.handle(
-    new Request(`${ORIGIN}/auth/callback?state=${state}&code=google-code`, {
-      headers: { Cookie: login!.headers.getSetCookie()[0]!.split(';')[0]! },
-    }),
-  )
-  const cookie = back!.headers.getSetCookie()[0]!.split(';')[0]!
-
-  // Simkl: its login beside its lists.
-  const site = new SimklSite()
-  let revoking: (() => Promise<void>) | undefined
-  const posts: { url: string; body: Record<string, string> }[] = []
-  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
-    if (!url.startsWith('https://api.simkl.com/oauth2/'))
-      return site.fetch(url, init)
-    posts.push({
-      url: url.slice('https://api.simkl.com'.length),
-      body: Object.fromEntries(new URLSearchParams(init?.body as string)),
-    })
-    if (url.endsWith('/revoke')) await revoking?.()
-    return Response.json({
-      access_token: site.token,
-      token_type: 'Bearer',
-      expires_in: 604_800,
-      refresh_token: 'simkl_rt_1',
-      scope: 'media:read media:write',
-    })
-  })
-
-  const scoped = <A>(run: (request: Request) => Promise<A>, request: Request) =>
-    withRequestScope(() => run(request))
-  const send = async (
-    path: string,
-    { origin = ORIGIN, ...init }: RequestInit & { origin?: string } = {},
-  ) => {
-    const answer = await scoped(
-      handleSimklRequest,
-      new Request(`${ORIGIN}${path}`, {
-        ...init,
-        headers: { Cookie: cookie, Origin: origin },
-      }),
-    )
-    return answer?.headers.get('Location') ?? answer?.status ?? null
-  }
-  const post = (path: string, body: Record<string, string> = {}) =>
-    send(path, { method: 'POST', body: new URLSearchParams(body) })
-  return {
-    site,
-    duringRevoke: (run: () => Promise<void>) => {
-      revoking = run
-    },
-    posts,
-    send,
-    post,
-    cookie,
-    connect: async (iss = 'https://simkl.com') => {
-      const consent = new URL(
-        String(await post('/simkl/conectar', { consentir: 'sim' })),
-      )
-      const query = new URLSearchParams({
-        code: 'simkl-code',
-        state: consent.searchParams.get('state')!,
-        iss,
-      })
-      return { consent, landed: await send(`/simkl/retorno?${query}`) }
-    },
-    page: () =>
-      scoped(
-        simklPage,
-        new Request(`${ORIGIN}/simkl`, { headers: { Cookie: cookie } }),
-      ),
-    signed: () =>
-      auth.current(new Request(`${ORIGIN}/`, { headers: { Cookie: cookie } })),
-  }
-}
 
 test('she connects Simkl, her list comes in, and disconnecting takes it out', async () => {
   const fixture = useFixture()
@@ -256,7 +130,10 @@ test('she connects Simkl, her list comes in, and disconnecting takes it out', as
     },
   })
   expect(await page()).toMatchObject({ status: 'disconnected', titles: 0 })
-  expect(fixture.docs.exists('connected-services/vera')).toBe(false)
+  // Of her own in the Finder, what the services had agreed on.
+  expect(fixture.docs.list('connected-services/vera')).toEqual([
+    'connected-services/vera/agreement.json',
+  ])
 
   // The old grant has gone locally. Its remote revocation must not clear
   // a second account that finishes its first read before Simkl answers.
@@ -309,7 +186,11 @@ test('she connects Simkl, her list comes in, and disconnecting takes it out', as
   expect([site.asked, posts]).toEqual([[], []])
   fixture.docs.write(file, adult)
 
-  // Deleting the Conta revokes it too, and leaves nothing.
+  // Deleting the Conta revokes it too, and leaves nothing, not even a sync of
+  // somebody who is gone.
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout'], shouldAdvanceTime: true })
+  onTestFinished(() => void vi.useRealTimers())
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
   const deleted = await withRequestScope(async () => {
     const request = new Request(ORIGIN, {
       method: 'POST',
@@ -324,6 +205,14 @@ test('she connects Simkl, her list comes in, and disconnecting takes it out', as
   for (const table of ['service_grants', 'service_syncs', 'service_attempts'])
     expect(auth.prepare(`SELECT * FROM ${table}`).all()).toEqual([])
   expect(fixture.docs.list('connected-services')).toEqual([])
+  await vi.advanceTimersByTimeAsync(5 * 60_000)
+  // Nor does one that was already waiting run.
+  await syncServicesOf({ person: 'vera', changed: true })
+  expect(log.mock.calls).toEqual([])
+  // One that fails says why, and not for whom.
+  fixture.docs.write(file, 'nothing of hers')
+  await syncServicesOf({ person: 'vera', changed: true })
+  expect(log.mock.calls).toEqual([['engine: services sync: invalid_data']])
   await appEngine().dispose()
 })
 

@@ -14,6 +14,7 @@ import {
   discardQueueItem,
   reopenQueueItem,
   exportSource,
+  forgetService,
   importImdb,
   importLetterboxd,
   importMappedCsv,
@@ -75,7 +76,12 @@ import {
   type Owner,
   authFromEnvironment,
 } from './owners'
-import { appEngine, logEngineError, appLinkEngine } from './engine'
+import {
+  appEngine,
+  logEngineError,
+  appLinkEngine,
+  syncServicesSoon,
+} from './engine'
 import { peopleDirectory } from './people-directory'
 import type { RateCommand, MutationFields } from '#/content/form-fields'
 import type { QueueActionCommand } from '#/content/import-actions'
@@ -174,12 +180,24 @@ export async function handleTraktRequest(request: Request) {
   // Turned off (#4193), these are no addresses of the site.
   if (serviceOff('trakt')) return null
   const browser = await browserTrakt(request)
-  return browser
-    ? browser.trakt.handle(request, browser.identity)
-    : new Response(null, {
-        status: 303,
-        headers: { Location: PAGE, 'Cache-Control': 'private, no-store' },
-      })
+  if (!browser) return back(PAGE)
+  const { trakt, identity } = browser
+  const answer = await trakt.handle(request, identity, async () => {
+    // What came from it stays: this only ends what the sync keeps of the
+    // account.
+    const outcome = await appEngine().run(
+      forgetService({ person: identity!.person, service: 'trakt' }),
+    )
+    if (outcome.exitCode !== 0) logEngineError(outcome)
+    return true
+  })
+  if (
+    identity &&
+    pathname === CALLBACK &&
+    answer.headers.get('Location') === PAGE
+  )
+    syncServicesSoon([identity.person], 'session')
+  return answer
 }
 
 /** What a Pessoa's import page needs of Trakt (#269): whether the server
