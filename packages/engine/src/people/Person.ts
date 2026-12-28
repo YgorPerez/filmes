@@ -12,11 +12,12 @@ import {
 } from '../compat/text.ts'
 import type { Level, Link } from '../evidence/ruler.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
-import type { YamlValue } from '../data/yaml.ts'
+import type { YamlMapping, YamlValue } from '../data/yaml.ts'
 import type { ChoiceSettings } from '../recommendation/choice-settings.ts'
 import type { TraktEdit } from './trakt-edits.ts'
 import type { PlaybackProfile } from './audio-profile.ts'
 import type { WatchlistEntry } from './people.ts'
+import type { TitleNames } from '../catalog/title-names.ts'
 
 // people/<slug>.md has English frontmatter and a Portuguese body (ADR 0002).
 // SECTIONS preserves free text alongside the structured lines. Editing a
@@ -142,6 +143,13 @@ export interface EpisodePlace {
   readonly duration?: number
 }
 
+/** The fields of a Pessoa's file this version does not know: at the top and
+ * inside `audio_profile`. */
+export interface UnknownFields {
+  readonly front: YamlMapping
+  readonly audioProfile: YamlMapping
+}
+
 export interface Person {
   readonly slug: string
   readonly name: string
@@ -158,6 +166,11 @@ export interface Person {
   readonly profile: Profile
   readonly settings?: ChoiceSettings
   readonly audioProfile?: PlaybackProfile
+  /** The names of a title she chose to read (#4187); absent without a choice. */
+  readonly titleNames?: TitleNames
+  /** What a newer version wrote in her file and this one does not know, kept
+   * as it is for that version to read again (#5081). */
+  readonly unknown?: UnknownFields
   /** The Avatar she chose from the gallery (#1951), by its id. */
   readonly avatar?: string
   readonly birthYear?: number

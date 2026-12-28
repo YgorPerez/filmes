@@ -23,6 +23,8 @@ import {
   childBirthYearSet,
   watchlistAdd,
   watchlistRemove,
+  setShowState,
+  setSkipFiller,
   personRename,
   grantAccess,
   peopleCounts,
@@ -68,6 +70,7 @@ import {
   audioProfile,
   audioProfileSet,
   avatarSet,
+  titleNamesSet,
   type PlaybackProfileJson,
   previewLinkWeight,
   type ChoiceSettingsJson,
@@ -120,7 +123,11 @@ import {
   REWATCH_TEXT,
 } from '@filmes/engine'
 import { audioProfilePathOf, myProfilePathOf } from '@filmes/finder/settings'
-import { type AudioProfileInput, type AvatarInput } from '#/content/form-fields'
+import {
+  type AudioProfileInput,
+  type AvatarInput,
+  type TitleNamesInput,
+} from '#/content/form-fields'
 import { avatarOf } from '@filmes/finder/avatars'
 import type {
   PersonActionInput,
@@ -325,7 +332,10 @@ const tagSearch = async (
   run: Engine['run'],
   query: string,
 ): Promise<TagAnswer> => {
-  const answer = answerOf(query, await run(searchTags({ query, limit: 8 })))
+  const answer = answerOf(
+    query,
+    await run(searchTags({ recommendation: true, query, limit: 8 })),
+  )
   return 'found' in answer ? { query, found: answer.found.tags } : answer
 }
 
@@ -441,6 +451,7 @@ const scored = (film: {
   readonly kind: 'film' | 'show'
   readonly anime?: true
   readonly title: string
+  readonly secondTitle?: string
   readonly year: number | null
   readonly rating: number | null
   readonly predicted?: number | null
@@ -451,6 +462,7 @@ const scored = (film: {
     kind: film.kind,
     ...(film.anime && { anime: true }),
     title: film.title,
+    secondTitle: film.secondTitle,
     year: film.year,
     imdbRating: film.rating,
   },
@@ -776,6 +788,7 @@ export const markedCover = (
   film: {
     readonly id: string
     readonly title: string
+    readonly secondTitle?: string
     readonly poster: string | null
     readonly predicted: number | null
     readonly confidence: number | null
@@ -788,6 +801,7 @@ export const markedCover = (
   ...(film.kind === 'show' && { kind: 'show' }),
   ...(film.anime && { anime: true }),
   title: film.title,
+  secondTitle: film.secondTitle,
   poster: film.poster ?? undefined,
   ...mark,
   ...(film.predicted !== null && {
@@ -1505,6 +1519,16 @@ function changeFile(
         run(watchlistRemove({ ...by, film: action.film })),
         (): PersonNotice => 'removido',
       )
+    case 'skipFiller':
+      return map(
+        run(setSkipFiller({ ...by, show: action.show, skip: action.skip })),
+        newOrSame,
+      )
+    case 'showState':
+      return map(
+        run(setShowState({ ...by, show: action.show, state: action.state })),
+        (r) => newOrSame(r.changed),
+      )
   }
 }
 
@@ -1832,6 +1856,14 @@ const backTo =
 
 /** The create form's reason for each of the engine's (`createPerson`). */
 const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
+  anime_json: 'indisponivel',
+  anime_scale: 'indisponivel',
+  anime_xml: 'indisponivel',
+  anime_gzip: 'indisponivel',
+  anime_large: 'indisponivel',
+  anime_empty: 'indisponivel',
+  anime_manga: 'indisponivel',
+  anime_entities: 'indisponivel',
   profile_locked: 'indisponivel',
   borrowed_profile: 'indisponivel',
   slug_taken: 'existe',
@@ -1850,6 +1882,7 @@ const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
   trakt_user_missing: 'indisponivel',
   trakt_private: 'indisponivel',
   trakt_not_linked: 'indisponivel',
+  trakt_stopped: 'indisponivel',
   trakt_off: 'indisponivel',
   trakt_partial: 'indisponivel',
   // Not met on create: Não vi on the film page (#2029).
@@ -2225,6 +2258,7 @@ function playbackChoices(data: AudioProfileInput) {
     person: _,
     autoplay,
     autoSkip,
+    hideSpoilers,
     maxResolution,
     subtitlesOnlyWhenAudioDiffers,
     subtitleAutosync,
@@ -2246,6 +2280,7 @@ function playbackChoices(data: AudioProfileInput) {
     }),
     autoplay: autoplay === 'sim',
     autoSkip: autoSkip === 'sim',
+    hideSpoilers: hideSpoilers === 'sim',
     maxResolution:
       maxResolution === undefined ? undefined : Number(maxResolution),
     subtitlesOnlyWhenAudioDiffers: subtitlesOnlyWhenAudioDiffers === 'sim',
@@ -2319,6 +2354,28 @@ export const serveAvatarChoice = async (request: {
     { owner: poster.person },
   )
   return settingsAnswer(path, 'avatar', saved)
+}
+
+/** Chooses the names of a title she reads, or a Pessoa she keeps (#4187). */
+export const serveTitleNames = async (request: {
+  http: Request
+  headers: Headers
+  data: TitleNamesInput
+}) => {
+  const { owner, origin } = await actingIdentity(request.http)
+  const poster = authorize(request, owner, origin)
+  if (isResult(poster)) return poster
+  const { person: target, ...titleNames } = request.data
+  const person = target || poster.person
+  const saved = await appEngine().run(
+    titleNamesSet({ author: ownerAuthor(poster), person, titleNames }),
+    { owner: poster.person },
+  )
+  return settingsAnswer(
+    myProfilePathOf(person === poster.person ? undefined : person),
+    'salvo',
+    saved,
+  )
 }
 
 // Só o que temos on the forms (#500): the services a Session asks for, as Nova Sessão, the edit form and the Casa's

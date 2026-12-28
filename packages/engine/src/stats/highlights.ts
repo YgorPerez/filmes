@@ -1,3 +1,4 @@
+import { shownNames } from '../catalog/title.ts'
 import type { StatsKind } from './kind.ts'
 import type { TitleKindMark } from '../catalog/title-kind.ts'
 import type { StatsFilm } from './sections/index.ts'
@@ -51,13 +52,14 @@ type Title = Omit<HighlightTitle, 'filmId'> & { readonly id: string }
 const highlightOf = ({
   id,
   title,
+  secondTitle,
   year,
   rating,
   kind,
   anime,
 }: Title): HighlightTitle => ({
   filmId: id,
-  title,
+  ...shownNames({ title, secondTitle }),
   year,
   rating,
   kind,

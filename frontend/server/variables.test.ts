@@ -53,6 +53,7 @@ describe('the server starts as today', () => {
         FILMES_TRAKT_TOKEN_KEY: randomBytes(32).toString('base64url'),
         FILMES_PLAYBACK_SOURCES: 'null',
         FILMES_DEEPL_URL: 'http://localhost:4000/deepl/',
+        FILMES_CONNECTIONS_OFF: ' trakt , kitsu,',
       },
     ],
     [
@@ -90,6 +91,7 @@ describe('the server does not start', () => {
     ['FILMES_COMET_URL', 'filmes-comet:8000/secret/'],
     ['FILMES_MEDIAFUSION_URL', 'secret'],
     ['FILMES_MEDIAFUSION_PUBLIC_URL', 'https://mediafusion.test/?key=secret'],
+    ['FILMES_CONNECTIONS_OFF', 'trakt,secret'],
     ['FILMES_CAST_RECEIVER', 'secret'],
     ['FILMES_CAST_RECEIVER', '0a1b2c3d'],
     ['FILMES_DEBRID_URL', 'secret'],

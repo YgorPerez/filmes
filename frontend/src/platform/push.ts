@@ -73,6 +73,9 @@ import { signedSessionLink, resolveSessionLink } from './session-link'
 import type { LinkSagaCommand } from '#/content/form-fields'
 import type { SagaCard, SagaChoice } from '#/content/gallery-search'
 import { setResponseHeader } from '@tanstack/react-start/server'
+import { AniListLogin, aniListOptions } from './anilist'
+import { Kitsu, kitsuOptions } from './kitsu'
+import { Simkl, simklOptions } from './simkl'
 import { Trakt, traktOptions } from './trakt'
 import { randomUUID } from 'node:crypto'
 
@@ -136,7 +139,7 @@ export async function pushSettings(
 type PushRequest =
   | {
       action: 'subscribe'
-      subscription: { endpoint: string; keys: { p256dh: string; auth: string } }
+      subscription: NonNullable<ReturnType<typeof subscriptionOf>>
     }
   | { action: 'unsubscribe'; endpoint: string }
   | { action: 'kinds'; endpoint: string; kinds: string[] | null }
@@ -154,7 +157,11 @@ const subscriptionOf = (value: unknown) => {
   const s = record(value)
   const keys = record(s.keys)
   return isText(s.endpoint) && isText(keys.p256dh) && isText(keys.auth)
-    ? { endpoint: s.endpoint, keys: { p256dh: keys.p256dh, auth: keys.auth } }
+    ? {
+        endpoint: s.endpoint,
+        keys: { p256dh: keys.p256dh, auth: keys.auth },
+        ...(isText(s.timeZone) && { timeZone: s.timeZone }),
+      }
     : null
 }
 
@@ -341,7 +348,7 @@ export const serveJoinCode = (request: JoinCodeCommand) => {
 type LinkPushRequest =
   | {
       action: 'subscribe'
-      subscription: { endpoint: string; keys: { p256dh: string; auth: string } }
+      subscription: NonNullable<ReturnType<typeof subscriptionOf>>
     }
   | { action: 'status'; endpoint: string }
 
@@ -750,17 +757,25 @@ export async function runAccountDeletion(
   }
 
   // The Conta is gone, so her logins go whatever else fails. `disconnect`
-  // takes the Trakt tokens out of auth.sqlite before its first wait, ahead of
+  // takes each service's tokens out of auth.sqlite before its first wait, ahead of
   // `eraseAccount`, which would drop them unrevoked.
   const trakt = traktOptions(serverEnv())
   const revoked = trakt && new Trakt(trakt).disconnect(poster)
-  const traktDone = Promise.resolve(revoked).catch(logLeftover)
+  const simkl = simklOptions(serverEnv())
+  const aniList = aniListOptions(serverEnv())
+  const kitsu = kitsuOptions(serverEnv())
+  const leaving = Promise.all([
+    revoked,
+    simkl && new Simkl(simkl).disconnect(poster),
+    aniList && new AniListLogin(aniList).disconnect(poster),
+    kitsu && new Kitsu(kitsu).disconnect(poster),
+  ]).catch(logLeftover)
   const cookie = authFromEnvironment().eraseAccount({
     account,
     email: poster.email,
     people: outcome.output.people,
   })
-  await traktDone
+  await leaving
   forgetGoneHouseholds(outcome.output.households)
   return { answer: destination(`/entrar?${ACCOUNT_DELETED}`), cookie }
 }

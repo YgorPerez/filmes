@@ -11,9 +11,13 @@ import { Effect } from 'effect'
 import { afterEach, describe, expect, test, vi } from 'vite-plus/test'
 import {
   currentEpisode,
+  dueNotifications,
+  subscribePush,
+  episodeCalendar,
   DataStore,
   episodeHistory,
   filmPage,
+  importImdb,
   makeEngine,
   markEpisodes,
   markHouseholdEpisodes,
@@ -92,6 +96,47 @@ const marks = async (fixture: Fixture, vars: Vars = OFFLINE) =>
     .map((e) => [e.episode, e.code, e.rating])
 
 describe('an added show has the Episódios of TMDB', () => {
+  test('a premiere imported first gets its episodes in the same engine', async () => {
+    const fixture = useFixture()
+    const engine = makeEngine({ ...fixture.vars, ...RECORDED })
+    try {
+      const imported = await engine.run(
+        importImdb({
+          person: 'bruno',
+          original: 'ratings.csv',
+          content: new TextEncoder().encode(
+            'Const,Your Rating,Date Rated,Title,Title Type\n' +
+              LUZES +
+              ',8,2026-11-19,Harbour Lights,TV Series\n',
+          ),
+          author: { name: 'Bruno', email: 'bruno@example.org' },
+        }),
+      )
+      expect(imported.exitCode).toBe(0)
+      expect((await engine.run(kept)).output).toContainEqual(
+        expect.objectContaining({ tconst: LUZES, episodes: null }),
+      )
+      for (let read = 0; read < 2; read++) {
+        expect((await engine.run(releasesOfTheDay())).exitCode).toBe(0)
+        const listed = await engine.run(showEpisodes({ show: LUZES }))
+        expect(listed.output).toMatchObject({
+          episodes: [{ episode: FIRST }, { episode: SECOND }],
+        })
+      }
+      expect((await engine.run(kept)).output).toContainEqual(
+        expect.objectContaining({
+          tconst: LUZES,
+          episodes: [
+            expect.objectContaining({ tmdbId: 6500101 }),
+            expect.objectContaining({ tmdbId: 6500102 }),
+          ],
+        }),
+      )
+    } finally {
+      await engine.dispose()
+    }
+  })
+
   test('from the read that joined it, and she marks and rates one', async () => {
     const fixture = useFixture()
     await fixture.ok(releasesOfTheDay({}), RECORDED)
@@ -596,6 +641,29 @@ describe('what a Trakt that is out did not take', () => {
       ratings: [FIRST_IMDB],
     })
   })
+
+  test('has the mark when the IMDb id had only a Nota, which stays its service’s (#5081)', async () => {
+    const fixture = useFixture()
+    await fixture.ok(releasesOfTheDay({}), RECORDED)
+    const line = (day: string, id: string, more = '') =>
+      `- ${day} · conversa com o Dono · Luzes do Porto (${LUZES}) · T1E1 O Primeiro Apagão (${id})${more}\n`
+    const rating = ' · nota 7 · nota de simkl'
+    fixture.docs.write(
+      'episodes/bruno.md',
+      `## Episódios vistos\n\n${line('2026-11-19', FIRST)}${line('2026-11-16', FIRST_IMDB, ` · só nota${rating}`)}`,
+    )
+    logged()
+
+    await dailyRead(fixture, withImdbIds(fixture, IMDB_IDS))
+
+    expect(fixture.docs.read('episodes/bruno.md')).toContain(
+      line('2026-11-19', FIRST_IMDB, rating),
+    )
+    expect(JSON.parse(fixture.docs.read(OWED))).toEqual({
+      history: [FIRST_IMDB],
+      ratings: [],
+    })
+  })
 })
 
 describe('TMDB out', () => {
@@ -731,4 +799,41 @@ test('its new season is a Lançamento, and opens with the Episódios of TMDB (#4
     [1, [FIRST, SECOND]],
     [2, ['tt0006500201']],
   ])
+})
+
+test('a provisional episode already announced stays claimed after IMDb and a date change', async () => {
+  const fixture = useFixture()
+  await fixture.ok(releasesOfTheDay({}), RECORDED)
+  await mark(fixture, [FIRST])
+  await fixture.ok(
+    subscribePush('bruno', {
+      endpoint: 'https://push/bruno',
+      device: 'Android',
+      keys: { p256dh: 'key', auth: 'auth' },
+    }),
+  )
+  expect(
+    await fixture.ok(dueNotifications('episode'), {
+      ...OFFLINE,
+      FILMES_HOJE: '2026-11-19',
+    }),
+  ).toMatchObject([{ episode: SECOND }])
+  const known = withImdbIds(fixture, IMDB_IDS)
+  const path = join(
+    String(known['FILMES_GRAVACOES']),
+    'tmdb/episodios-tv-65001-1.json',
+  )
+  writeFileSync(
+    path,
+    readFileSync(path, 'utf8').replace('2026-11-19', '2026-11-20'),
+  )
+  await fixture.ok(refreshAddedEpisodes(), {
+    ...known,
+    FILMES_CACHE: join(fixture.root, 'later.sqlite'),
+  })
+  const { items } = await fixture.ok(episodeCalendar({ view: 'week' }), OFFLINE)
+  expect(items).toContainEqual(
+    expect.objectContaining({ episode: SECOND_IMDB, date: '2026-11-20' }),
+  )
+  expect(await fixture.ok(dueNotifications('episode'), OFFLINE)).toEqual([])
 })

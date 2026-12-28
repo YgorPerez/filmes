@@ -19,6 +19,7 @@ import {
 } from '#/ui/profile'
 import {
   ProfileFavorites,
+  ProfileAsideShows,
   ProfileLists,
   ProfileMenu,
   ProfileScreen,
@@ -201,6 +202,7 @@ function OpenProfile({
         )
       }
       lists={ownedLists(page, owner?.person)}
+      aside={<ProfileAsideShows aside={page.aside} own={own} />}
       follow={other && <ProfileFollow profile={profile} />}
       notice={
         <>
@@ -279,6 +281,7 @@ function FollowerProfile({ page }: { page: ProfileView }) {
           />
         )
       }
+      aside={<ProfileAsideShows aside={page.aside} />}
     />
   )
 }

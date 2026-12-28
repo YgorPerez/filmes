@@ -19,6 +19,8 @@ android {
     // at the decimal point, and inflating a ProgressBar fails. CI runs in C.
     // Robolectric fetches android-all itself; send it to Google's mirror of Maven Central.
     testOptions.unitTests.all {
+        // Gradle gives 512 MB, and the tests of a far picture build a file of 40 MB (#4808).
+        maxHeapSize = '1g'
         environment 'LC_ALL', 'C.UTF-8'
         systemProperty 'robolectric.dependency.repo.url', 'https://maven-central.storage-download.googleapis.com/maven2'
         systemProperty 'robolectric.dependency.repo.id', 'central-mirror'
@@ -61,6 +63,7 @@ dependencies {
     implementation 'com.facebook.react:react-android'
     implementation 'androidx.media3:media3-exoplayer:1.8.0'
     implementation 'androidx.media3:media3-ui:1.8.0'
+    implementation 'io.github.peerless2012:ass-kt:0.5.1'
     implementation 'androidx.media3:media3-exoplayer-hls:1.8.0'
     // Writes the one-frame files the seek thumbnails are decoded from (#3410).
     implementation 'androidx.media3:media3-muxer:1.8.0'

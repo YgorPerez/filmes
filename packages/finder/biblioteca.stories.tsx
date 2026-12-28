@@ -30,8 +30,10 @@ const discard = async (id: string) => {
 function Biblioteca({
   television,
   continuing,
+  films = SAVED,
 }: {
   television: boolean
+  films?: Download[]
   continuing?: (film: Download) => boolean
 }) {
   return (
@@ -40,7 +42,7 @@ function Biblioteca({
       <Library
         name="Ana"
         television={television}
-        films={SAVED}
+        films={films}
         discard={discard}
         retry={done}
         play={press}
@@ -122,3 +124,30 @@ export const TV = { ...tv, render: () => <Biblioteca television /> }
 export const PhonePin = { ...phone, render: () => <Pin television={false} /> }
 
 export const TVPin = { ...tv, render: () => <Pin television /> }
+
+const episodes = (television: boolean, covered: boolean) => ({
+  ...(television ? tv : phone),
+  render: () => (
+    <Biblioteca
+      television={television}
+      films={SAVED.map((film) =>
+        film.show
+          ? {
+              ...film,
+              title:
+                film.number === 3
+                  ? 'Vila Serena · T2E3 · Neblina'
+                  : covered
+                    ? 'Vila Serena · T2E4'
+                    : 'Vila Serena · T2E4 · Fim de estação',
+            }
+          : film,
+      )}
+    />
+  ),
+})
+
+export const PhoneEpisodes = episodes(false, false)
+export const TVEpisodes = episodes(true, false)
+export const PhoneSpoilers = episodes(false, true)
+export const TVSpoilers = episodes(true, true)

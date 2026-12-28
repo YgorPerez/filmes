@@ -54,6 +54,28 @@ export const PageOfAVisitor: Story = {
 
 export const Sheet: Story = { args: { address: undefined } }
 
+/** A sheet has no ⋯ for a série's Pausado and Larguei: they are written out (#4190). */
+export const PausedShowInASheet: Story = {
+  args: {
+    address: undefined,
+    page: {
+      ...SHOW_PAGE,
+      viewer: {
+        ...viewer,
+        showState: { state: 'paused', date: '2026-11-12' },
+      },
+    },
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByRole('button', { name: 'Pausado', pressed: true }),
+    ).toBeVisible()
+    await expect(
+      canvas.getByRole('button', { name: 'Larguei', pressed: false }),
+    ).toBeVisible()
+  },
+}
+
 /** An import says she saw it: the mark stays, and a line says why. */
 export const SeenElsewhere: Story = {
   args: {

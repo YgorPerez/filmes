@@ -17,6 +17,7 @@ import {
 // provisional one. Every document that names an Episódio is here; a new one goes in `documentsNaming` and `moveEpisodes`:
 //
 //     episodes/<slug>.md             her marks and ratings, a line each
+//     episode-notices/<slug>.json    episodes already claimed by the noon run
 //     episode-receipts/<slug>.json   the marks a request made, for its retry and its undo
 //     trakt-due/<slug>.json          the marks and ratings her Trakt has not had (`trakt-due.ts`)
 //     people/<slug>.md               where she stopped (`playback_positions`) and when she rated (`playback_ratings`)
@@ -29,6 +30,7 @@ import {
 const MARKDOWN = ['episodes', 'people', 'households', 'sessions'] as const
 const RECEIPTS = 'episode-receipts'
 const DUE = 'trakt-due'
+const NOTICES = 'episode-notices'
 
 const ID = /\btt\d{7,10}\b/gu
 
@@ -50,6 +52,7 @@ export const documentsNaming = (wanted: (id: string) => boolean) =>
         look(path, body)
     yield* readEach(RECEIPTS)
     yield* readEach(DUE)
+    yield* readEach(NOTICES)
     return found
   })
 
@@ -63,14 +66,20 @@ const now = (moves: Moves) => (id: string) => moves.get(id) ?? id
 /** One line of the two an Episódio had: the first viewing, and the newest
  * rating, as a mark on what she already saw keeps them. */
 const union = (a: WatchedEpisode, b: WatchedEpisode): WatchedEpisode => {
-  const day = (e: WatchedEpisode) => `${e.undated ? 1 : 0}${e.date}`
+  // A rating alone is no viewing: it is the first one only when both are.
+  const day = (e: WatchedEpisode) =>
+    `${e.ratingOnly ? 2 : e.undated ? 1 : 0}${e.date}`
   const first = day(b) < day(a) ? b : a
   const rated = [a, b].filter((e) => e.rating !== null)
   const newest = rated.reduce<WatchedEpisode | undefined>(
     (last, e) => (last !== undefined && last.date > e.date ? last : e),
     undefined,
   )
-  return { ...first, rating: newest?.rating ?? null }
+  if (newest === undefined || newest === first) return first
+  // What the lines say of a rating goes with it.
+  const { rating, ratingService, ratedOn, replacedRating } = newest
+  const { beforeWatch: _prior, beforeRatingService: _owner, ...watch } = first
+  return { ...watch, rating, ratingService, ratedOn, replacedRating }
 }
 
 /** The Fontes of the imports: what they brought is no marking, and Trakt does
@@ -102,7 +111,14 @@ const movedLines = (lines: ReadonlyArray<WatchedEpisode>, moves: Moves) => {
   const ids = (due: ReadonlyArray<WatchedEpisode>) => due.map((e) => e.episode)
   const arrived = out.filter((line) => reached.has(line.episode))
   const due: TraktDue = {
-    history: ids(arrived.filter((line) => !had.has(line.episode))),
+    // A rating alone was no mark: Trakt has not had the watch.
+    history: ids(
+      arrived.filter(
+        (line) =>
+          !line.ratingOnly &&
+          (!had.has(line.episode) || had.get(line.episode)?.ratingOnly),
+      ),
+    ),
     ratings: ids(
       arrived.filter(
         (line) =>
@@ -202,6 +218,17 @@ export const moveEpisodes = (
         case 'people':
           yield* savePerson(movedPerson(yield* readPersonBySlug(slug), moves))
           break
+        case NOTICES: {
+          const dates = JSON.parse(body) as Record<string, string>
+          for (const [old, id] of moves) {
+            const day = dates[old]
+            if (!day || old === id) continue
+            if (day > (dates[id] ?? '')) dates[id] = day
+            delete dates[old]
+          }
+          yield* store.write(path, JSON.stringify(dates) + '\n')
+          break
+        }
         case RECEIPTS:
           yield* store.write(path, movedReceipts(body, moves))
           break

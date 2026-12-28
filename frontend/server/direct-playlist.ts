@@ -5,10 +5,23 @@ import { audioRole } from '@filmes/finder/embedded-audio'
 import { languageBase } from '@filmes/finder/source-details'
 import type { FileTracks } from './file-tracks'
 import { statedLanguage } from './matroska-tracks'
-import { headerBytes } from './public-fetch'
+import { headerBytes, LinkFailure } from './public-fetch'
 
 /** How much of a playlist is read, whatever its host sends. */
 const READ_BYTES = 64 * 1024
+
+/** A whole playlist shorter than this, in seconds, is no title: an addon lists
+ * a one-minute video that says why it has no file (#5130). */
+const SHORTEST_TITLE = 90
+
+/** Whether the list of pieces ends, and sooner than any title does. */
+function isNoticeList(text: string) {
+  if (!/^#EXT-X-ENDLIST/m.test(text)) return false
+  let seconds = 0
+  for (const [, piece] of text.matchAll(/^#EXTINF:([\d.]+)/gm))
+    seconds += Number(piece)
+  return seconds > 0 && seconds < SHORTEST_TITLE
+}
 
 type Attributes = Partial<Record<string, string>>
 
@@ -71,14 +84,17 @@ function playlistVideo(lines: string[]): FileTracks['video'] {
 
 /** The tracks the playlist in `reply` declares, none for one that
  * declares none; undefined for what is no playlist, or a master playlist too
- * long to be read whole. */
+ * long to be read whole. An addon's notice is a failure of the link. */
 export async function playlistTracks(reply: Response) {
   const start = await headerBytes(reply, READ_BYTES)
   if (!start) return undefined
   const text = new TextDecoder().decode(start)
   if (!text.startsWith('#EXTM3U')) return undefined
   // A list of pieces declares no audio, however long it is.
-  if (/^#EXTINF:/m.test(text)) return { audio: [], video: null }
+  if (/^#EXTINF:/m.test(text)) {
+    if (isNoticeList(text)) throw new LinkFailure('notice')
+    return { audio: [], video: null }
+  }
   if (reply.status === 206 || start.length === READ_BYTES) return undefined
   const tag = '#EXT-X-MEDIA:'
   const lines = text.split(/\r?\n/)

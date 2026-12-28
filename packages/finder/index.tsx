@@ -6,6 +6,7 @@ import { type ReactNode, useState } from 'react'
 import { imageAddress, ReasonImages } from './reason-images'
 import { View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { EpisodeComments } from './episode-comments'
 import { device, drafts, network, openWeb } from './app-device'
 import {
   tvLink,
@@ -87,6 +88,7 @@ function Finder({ children }: { children: ReactNode }) {
   const {
     beside,
     cardWidth,
+    conversation,
     downloads,
     enterHousehold,
     exiting,
@@ -226,6 +228,9 @@ function Finder({ children }: { children: ReactNode }) {
       tabBar={tabBar && inShell}
       stage={voting}
     >
+      {conversation && (
+        <EpisodeComments {...conversation} television={device.television} />
+      )}
       {invitation.start !== null && (
         <InvitationScreen
           key={invitation.start}

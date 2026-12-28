@@ -1,0 +1,358 @@
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import type JASSUB from 'jassub'
+import {
+  plainAlternative,
+  type StyledSubtitle,
+} from '@filmes/finder/web-player'
+import type { SubtitleAppearance } from '@filmes/finder/subtitle-appearance'
+import { CueArea, CueLine, SubtitleCues, type CueRoom } from './subtitle-cue'
+import { followDrawn } from './drawn-picture/drawn-cues'
+
+type Props = {
+  video: HTMLVideoElement
+  subtitle: StyledSubtitle
+  delay: number
+  appearance: SubtitleAppearance
+  room: CueRoom
+  failed: (reason: string, language: string) => void
+}
+
+function seconds(time: string) {
+  return time.split(':').reduce((total, n) => total * 60 + Number(n), 0)
+}
+
+type Line = { start: number; end: number; text: string; dialogue: boolean }
+
+/** Keep the original ASS of signs, songs, drawings and typeset lines. Ordinary
+ * speech leaves it for the same cues as a plain subtitle, in her look, Padrão
+ * too (#3944). The text also serves when libass is unavailable. */
+function split(script: string) {
+  const lines: Line[] = []
+  const styled = script
+    .split(/\r?\n/)
+    .filter((row) => {
+      const event =
+        /^Dialogue:\s*[^,]*,([^,]+),([^,]+),([^,]*),(?:[^,]*,){5}(.*)$/i.exec(
+          row,
+        )
+      if (!event) return true
+      const [, from, to, style, body] = event
+      const dialogue =
+        /^(?:default|main|dialog(?:ue)?|normal|fala)(?:$|[\s_-])/i.test(
+          style!,
+        ) && !/\\(?:pos|move|org|[Kk]|an|p\d|t\(|clip|fad|[1-4]?c&)/.test(body!)
+      const text = body!
+        .replace(/\{[^}]*\}/g, '')
+        .replace(/\\[Nn]/g, '\n')
+        .replaceAll('\\h', ' ')
+      if (text && !/\\p[1-9]/.test(body!))
+        lines.push({ start: seconds(from!), end: seconds(to!), text, dialogue })
+      return !dialogue
+    })
+    .join('\n')
+  return { lines, styled }
+}
+
+function useClock(video: HTMLVideoElement, delay: number) {
+  const [time, setTime] = useState(() => video.currentTime)
+  useEffect(() => {
+    const tick = () => setTime(video.currentTime)
+    video.addEventListener('timeupdate', tick)
+    video.addEventListener('seeking', tick)
+    video.addEventListener('seeked', tick)
+    return () => {
+      video.removeEventListener('timeupdate', tick)
+      video.removeEventListener('seeking', tick)
+      video.removeEventListener('seeked', tick)
+    }
+  }, [video])
+  return time - delay / 1000
+}
+
+type Script = Awaited<ReturnType<typeof load>>
+
+const readFailureOf = ({ message }: Error) =>
+  /^ass_(?:index|size|range|cluster|script)$/.test(message)
+    ? message
+    : 'ass_read'
+
+/** Why what came cannot be drawn as its authors made it. */
+const fontFaultOf = ({ fonts, fontFailure }: Script) =>
+  fontFailure ?? (fonts?.length === 0 ? 'ass_no_fonts' : undefined)
+
+async function load(subtitle: StyledSubtitle, at: number, signal: AbortSignal) {
+  if (subtitle.embedded) return subtitle.embedded.read(at, signal)
+  const response = await fetch(subtitle.url, { signal })
+  if (!response.ok) throw new Error('ass_script')
+  return {
+    script: await response.text(),
+    fonts: undefined,
+    fontFailure: undefined,
+  }
+}
+
+async function checkFonts(fonts: Uint8Array[]) {
+  // libass silently ignores a broken font and then guesses another face.
+  // Validate locally, without installing a face or looking up fonts online.
+  await Promise.all(
+    fonts.map((font) => new FontFace('Finder', font.slice().buffer).load()),
+  )
+}
+
+const loadRenderer = () => import('jassub')
+
+/** Draws the script over `video` until what it returns is called. */
+function draw({
+  video,
+  fonts,
+  renderer,
+  mount,
+  current,
+  fail,
+}: {
+  video: HTMLVideoElement
+  fonts: Uint8Array[] | undefined
+  /** Holds the one that draws, for a change of script or delay. */
+  renderer: { current: JASSUB | undefined }
+  mount: HTMLElement
+  current: () => { script: string; delay: number }
+  fail: (reason: string) => void
+}) {
+  const stop = new AbortController()
+  const { signal } = stop
+  const canvas = document.createElement('canvas')
+  canvas.className = 'absolute inset-0 size-full object-contain'
+  mount.append(canvas)
+  const error = () => {
+    if (!signal.aborted) fail('ass_renderer')
+  }
+  const attach = async () => {
+    if (fonts) {
+      try {
+        await checkFonts(fonts)
+      } catch {
+        if (!signal.aborted) fail('ass_font_invalid')
+        return
+      }
+    }
+    const { default: Renderer } = await loadRenderer()
+    if (signal.aborted) return
+    const r = new Renderer({
+      canvas,
+      fonts,
+      subContent: current().script,
+      queryFonts: false,
+    })
+    renderer.current = r
+    r._worker.addEventListener('error', error, { signal })
+    const timer = window.setTimeout(error, 15000)
+    signal.addEventListener('abort', () => window.clearTimeout(timer))
+    await r.ready
+    window.clearTimeout(timer)
+    if (signal.aborted) return
+    r.timeOffset = -current().delay / 1000
+    followDrawn(r, video, canvas, signal, error)
+  }
+  void attach().catch(error)
+  return () => {
+    stop.abort()
+    canvas.remove()
+    // A worker which failed during startup has already been reported.
+    void renderer.current?.destroy().catch(() => undefined)
+    renderer.current = undefined
+  }
+}
+
+function Canvas({
+  video,
+  script,
+  fonts,
+  delay,
+  failed,
+  film,
+}: {
+  film?: CueRoom['film']
+  video: HTMLVideoElement
+  script: string
+  fonts?: Uint8Array[]
+  delay: number
+  failed: (reason: string) => void
+}) {
+  const mount = useRef<HTMLDivElement>(null)
+  const renderer = useRef<JASSUB>(undefined)
+  const fail = useEffectEvent(failed)
+  const current = useEffectEvent(() => ({ script, delay }))
+  useEffect(
+    () =>
+      draw({
+        video,
+        fonts,
+        renderer,
+        mount: mount.current!,
+        current: () => current(),
+        fail: (reason) => fail(reason),
+      }),
+    [video, fonts],
+  )
+  useEffect(() => {
+    const r = renderer.current
+    if (!r) return
+    const stop = new AbortController()
+    const update = async () => {
+      await r.ready
+      if (stop.signal.aborted) return
+      r.timeOffset = -delay / 1000
+      await r.renderer.setTrack(script)
+      if (!stop.signal.aborted) await r.resize(true)
+    }
+    void update().catch(() => {
+      if (!stop.signal.aborted) fail('ass_renderer')
+    })
+    return () => stop.abort()
+  }, [script, delay])
+  return (
+    <div
+      ref={mount}
+      aria-hidden="true"
+      style={
+        film && {
+          top: film.top,
+          bottom: film.bottom,
+          left: film.left,
+          right: film.right,
+        }
+      }
+      className="pointer-events-none absolute inset-0 z-[1]"
+    />
+  )
+}
+
+/** Reads the script and says each fault as it happens: a read that failed, each
+ * time; fonts that do not serve, once while they stay so; and nothing of the
+ * reads that come after the drawing failed. */
+function useFaults(
+  subtitle: StyledSubtitle,
+  failed: Props['failed'],
+  setBroken: (reason: string) => void,
+) {
+  // A read may end after the player drew again: it tells the latest one.
+  const latest = useRef(failed)
+  useEffect(() => {
+    latest.current = failed
+  }, [failed])
+  const told = useRef<{ drawing?: boolean; fonts?: string }>({})
+  const say = (reason: string) => latest.current(reason, subtitle.language)
+  return {
+    read: async (at: number, signal: AbortSignal) => {
+      let script: Script
+      try {
+        script = await load(subtitle, at, signal)
+      } catch (error) {
+        if (!signal.aborted && !told.current.drawing)
+          say(readFailureOf(error as Error))
+        throw error
+      }
+      const fonts = fontFaultOf(script)
+      if (fonts && fonts !== told.current.fonts && !told.current.drawing)
+        say(fonts)
+      told.current.fonts = fonts
+      return script
+    },
+    drawingFailed: (reason: string) => {
+      told.current.drawing = true
+      setBroken(reason)
+      say(reason)
+    },
+  }
+}
+
+export default function StyledSubtitles({
+  video,
+  subtitle,
+  delay,
+  appearance,
+  room,
+  failed,
+}: Props) {
+  const now = useClock(video, delay)
+  // A read covers thirty seconds, fifteen more than the next refresh.
+  const at = subtitle.embedded ? Math.max(0, Math.floor(now / 15) * 15) : 0
+  const [broken, setBroken] = useState<string>()
+  const { read, drawingFailed } = useFaults(subtitle, failed, setBroken)
+  const { data, error } = useQuery({
+    queryKey: ['subtitle-script', subtitle.url, at],
+    queryFn: ({ signal }) => read(at, signal),
+    gcTime: 0,
+    staleTime: Infinity,
+    retry: false,
+    placeholderData: keepPreviousData,
+    structuralSharing: false,
+  })
+  // The controls lift only the dialogue. The canvas stays anchored to the
+  // picture even with a panel beside it.
+  const { lines, styled } = useMemo(() => split(data?.script ?? ''), [data])
+  const readFailure = error && readFailureOf(error)
+  const fault = broken ?? readFailure ?? (data && fontFaultOf(data))
+  // Read the fallback's cues without selecting it in the browser. A native
+  // selection would make the player reconsider its automatic styled choice.
+  const findTrack = useMemo(
+    () => (element: HTMLVideoElement) => plainAlternative(element, subtitle),
+    [subtitle],
+  )
+  useEffect(() => {
+    if (!readFailure) return
+    const tracks = video.textTracks
+    const activated = new Set<TextTrack>()
+    function loadPlain() {
+      const track = findTrack(video)
+      if (track?.mode === 'disabled') {
+        activated.add(track)
+        track.mode = 'hidden'
+      }
+    }
+    loadPlain()
+    tracks.addEventListener('addtrack', loadPlain)
+    return () => {
+      tracks.removeEventListener('addtrack', loadPlain)
+      for (const track of activated)
+        if (track.mode === 'hidden') track.mode = 'disabled'
+    }
+  }, [readFailure, findTrack, video])
+  if (readFailure)
+    return (
+      <SubtitleCues
+        findTrack={findTrack}
+        video={video}
+        appearance={appearance}
+        room={room}
+        sample={false}
+      />
+    )
+  const plain = lines.filter(
+    (line) => (fault || line.dialogue) && line.start <= now && now < line.end,
+  )
+  return (
+    <>
+      {data && !fault && (
+        <Canvas
+          video={video}
+          film={room.film}
+          script={styled}
+          fonts={data.fonts}
+          delay={delay}
+          failed={drawingFailed}
+        />
+      )}
+      {plain.length > 0 && (
+        <CueArea appearance={appearance} room={room}>
+          {plain.map((line) => (
+            <CueLine key={line.start + '-' + line.text} appearance={appearance}>
+              {line.text}
+            </CueLine>
+          ))}
+        </CueArea>
+      )}
+    </>
+  )
+}

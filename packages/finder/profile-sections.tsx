@@ -14,6 +14,9 @@ import {
   PLAYBACK_LABELS,
   SETTINGS,
   THEME_OPTIONS,
+  MAIN_NAME_OPTIONS,
+  SECOND_NAME_OPTIONS,
+  TITLE_NAMES,
   playbackToSave,
 } from './settings'
 import { AvatarSettings, ChoiceField, PinSettings } from './settings-screens'
@@ -77,6 +80,9 @@ function Profile({
 }: Props & { openPlayback?: () => void }) {
   const { data, origin, television, change } = props
   const { person, playback } = data
+  const { main = 'brazilian', second = 'automatic' } = data.titleNames ?? {}
+  const saveNames = (titleNames: NonNullable<typeof data.titleNames>) =>
+    change({ action: 'titleNames', person, titleNames })
   return (
     <>
       <AvatarSettings
@@ -115,6 +121,22 @@ function Profile({
               }),
             })
           }
+        />
+      </View>
+      <View className="gap-2">
+        <SectionTitle>{TITLE_NAMES.title}</SectionTitle>
+        <Text className="text-body-m text-fg-2">{TITLE_NAMES.lead}</Text>
+        <ChoiceField
+          title={TITLE_NAMES.main}
+          options={MAIN_NAME_OPTIONS}
+          value={main}
+          choose={(value) => saveNames({ main: value, second })}
+        />
+        <ChoiceField
+          title={TITLE_NAMES.second}
+          options={SECOND_NAME_OPTIONS}
+          value={second}
+          choose={(value) => saveNames({ main, second: value })}
         />
       </View>
       {data.public !== null && (

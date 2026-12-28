@@ -1,12 +1,12 @@
 // The top of a Perfil on the phone and the TV (#2984, map #2937 D31 and D33), as the site's `profile-screen.tsx`: who she is, her
 // Favoritos, and her numbers, each opening what it counts. The same on her own and on someone else's.
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { View } from 'react-native'
 import { Choice, ProfileAvatar } from './access'
 import { Artwork } from './cinema'
 import { ListRow, PageTitle, SectionTitle } from './page-parts'
-import { PROFILE_WORDS, titled } from './profile-words'
-import type { OpenTitle } from './social-parts'
+import { ASIDE_OPEN, PROFILE_WORDS } from './profile-words'
+import { titled, type OpenTitle } from './social-parts'
 import type { FavoriteView, ProfileView } from './social-views'
 import { Button } from './ui/button'
 import { Text } from './ui/text'
@@ -115,7 +115,6 @@ function Favorites({
   opens: ProfileOpens
 }) {
   const words = PROFILE_WORDS.favorites
-  const wide = useWideRow()
   if (favorites.length === 0)
     return opens.favorites ? (
       <ListRow
@@ -132,35 +131,102 @@ function Favorites({
         label={words.editLabel}
         onPress={opens.favorites}
       />
-      {/* A card's box holds its focus ring, as in the Diário's grid. */}
-      <View className="-mx-1.5 flex-row">
-        {favorites.map((favorite) => (
-          <View key={favorite.film} className={wide ? 'w-1/6' : 'w-1/4'}>
-            <Choice
-              card
-              accessibilityLabel={titled(favorite.title, favorite.year)}
-              onPress={() => opens.title?.(favorite.film)}
+      <Titles titles={favorites} open={opens.title} />
+    </View>
+  )
+}
+
+/** Titles on a Perfil, four a line, or six where there is room. */
+function Titles({
+  titles,
+  open,
+  landing,
+}: {
+  titles: readonly FavoriteView[]
+  open?: OpenTitle
+  /** Where the TV's remote goes. */
+  landing?: number
+}) {
+  const wide = useWideRow()
+  return (
+    // A card's box holds its focus ring, as in the Diário's grid.
+    <View className="-mx-1.5 flex-row flex-wrap">
+      {titles.map((item, index) => (
+        <View key={item.film} className={wide ? 'w-1/6' : 'w-1/4'}>
+          <Choice
+            card
+            preferred={index === landing}
+            accessibilityLabel={titled(item)}
+            onPress={() => open?.(item.film)}
+          >
+            <View
+              className="gap-1.5"
+              importantForAccessibility="no-hide-descendants"
             >
-              <View
-                className="gap-1.5"
-                importantForAccessibility="no-hide-descendants"
-              >
-                <Artwork
-                  film={{
-                    id: favorite.film,
-                    title: favorite.title,
-                    poster: favorite.poster,
-                  }}
-                  lettering
-                />
-                <Text className="text-caption text-fg-2" numberOfLines={3}>
-                  {titled(favorite.title, favorite.year)}
-                </Text>
-              </View>
-            </Choice>
-          </View>
-        ))}
-      </View>
+              <Artwork
+                film={{
+                  id: item.film,
+                  title: item.title,
+                  poster: item.poster,
+                }}
+                lettering
+              />
+              <Text className="text-caption text-fg-2" numberOfLines={3}>
+                {titled(item)}
+              </Text>
+            </View>
+          </Choice>
+        </View>
+      ))}
+    </View>
+  )
+}
+
+/** The séries she paused and the ones she left (#4230), the newest first, on
+ * her own Perfil and on someone else's; nothing of the one she has none of. */
+export function ProfileAside({
+  aside,
+  own,
+  open,
+}: {
+  aside: ProfileView['aside']
+  own: boolean
+  open?: OpenTitle
+}) {
+  const { paused, left } = PROFILE_WORDS.aside
+  return (
+    <>
+      <AsideShows title={paused()} shows={aside?.paused} open={open} />
+      <AsideShows title={left(own)} shows={aside?.left} open={open} />
+    </>
+  )
+}
+
+function AsideShows({
+  title,
+  shows = [],
+  open,
+}: {
+  title: string
+  shows?: readonly FavoriteView[]
+  open?: OpenTitle
+}) {
+  const [all, setAll] = useState(false)
+  if (shows.length === 0) return null
+  return (
+    <View className="gap-2">
+      <SectionTitle>{title}</SectionTitle>
+      <Titles
+        titles={all ? shows : shows.slice(0, ASIDE_OPEN)}
+        open={open}
+        // The button she pressed is gone: on to the first one it brought.
+        landing={all ? ASIDE_OPEN : undefined}
+      />
+      {!all && shows.length > ASIDE_OPEN && (
+        <Choice onPress={() => setAll(true)}>
+          <Text>{PROFILE_WORDS.aside.all(shows.length)}</Text>
+        </Choice>
+      )}
     </View>
   )
 }

@@ -47,7 +47,7 @@ internal class PictureExtractors : ExtractorsFactory {
  * entry is of. A jump then began where no whole picture does: the first picture came seconds ahead, and stood while the
  * sound got there.
  */
-private class PictureIndex(subtitles: SubtitleParser.Factory, flags: Int) : MatroskaExtractor(subtitles, flags) {
+internal open class PictureIndex(subtitles: SubtitleParser.Factory, flags: Int) : MatroskaExtractor(subtitles, flags) {
     private class Entry(val time: Long, val track: Long, val position: Long)
 
     private val pictures = mutableSetOf<Long>()

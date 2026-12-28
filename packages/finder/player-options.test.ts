@@ -168,3 +168,27 @@ void test('an ambiguous successor blocks automatic advance even across seasons',
     )
   }
 })
+
+void test('next passes only opted-in filler without a missing-source warning and keeps every episode available', () => {
+  const episodes = [1, 2, 3].map((number) => ({
+    episode: 'tt' + number,
+    season: 1,
+    number,
+    code: 'T1E' + number,
+    title: 'Ep',
+    episodeKind: (number === 2 ? 'filler' : 'mixed') as 'filler' | 'mixed',
+    skipFiller: number === 2,
+  }))
+  const { nextEpisode, allEpisodes } = playerEpisodes(
+    episodes,
+    1,
+    1,
+    () => true,
+  )
+  assert.equal(nextEpisode?.code, 'T1E3')
+  assert.ok(!('missing' in nextEpisode))
+  assert.deepEqual(
+    allEpisodes?.map((e) => e.label),
+    ['T1E1 · Misto · Ep', 'T1E2 · Filler · Ep', 'T1E3 · Misto · Ep'],
+  )
+})

@@ -181,6 +181,17 @@ class FinderStore internal constructor(
         preferences.write(DeviceRecord.LOCKS, flags.toString())
     }
 
+    /** She can lose the connection before the next roster reaches her Downloads. */
+    internal fun rememberSpoilers(token: String, result: JSONObject) = synchronized(DownloadStore.lock) {
+        if (deviceToken() != token || !result.optBoolean("saved")) return@synchronized
+        val person = result.opt("person") as? String ?: return@synchronized
+        val profile = result.optJSONObject("playback") ?: return@synchronized
+        val playback = preferences.read(DeviceRecord.PLAYBACK)?.let(::JSONObject) ?: JSONObject()
+        val saved = playback.optJSONObject(person) ?: profile
+        saved.put("hideSpoilers", profile.optBoolean("hideSpoilers"))
+        preferences.write(DeviceRecord.PLAYBACK, playback.put(person, saved).toString())
+    }
+
     private fun playback(person: String) = preferences.read(DeviceRecord.PLAYBACK)?.let(::JSONObject)?.opt(person)
     fun autoplay(person: String) = when (val value = playback(person)) {
         is Boolean -> value
@@ -245,8 +256,19 @@ class FinderStore internal constructor(
 
     fun deviceToken() = preferences.read(DeviceRecord.GRANT)
 
+    /** Offline, a saved position of zero means she saw this copy to the end. */
+    internal fun visibleDownload(film: Download, saved: Boolean = false): Download {
+        if (film.show == null || (playback(film.person) as? JSONObject)?.optBoolean("hideSpoilers") != true) return film
+        if (saved && downloads.place(film.person, film.id) == 0) return film
+        val code = "T${film.season}E${film.number}"
+        val series = film.title.substringBefore(" · $code", "")
+        return film.copy(title = if (series.isBlank()) code else "$series · $code")
+    }
+
     fun libraryIfUnlocked(person: String) =
-        if (locked(person)) null else downloads.library(person)
+        if (locked(person)) null else downloads.library(person).map { film ->
+            visibleDownload(film, saved = true)
+        }
 
     fun library(person: String) = checkNotNull(libraryIfUnlocked(person))
 

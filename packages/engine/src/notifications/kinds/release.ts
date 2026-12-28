@@ -71,7 +71,7 @@ const Notices = Schema.Record(Schema.String, Notice)
 type Notices = typeof Notices.Type
 const LastCheck = Schema.Struct({ date: Schema.String })
 
-const readJson = <A>(path: string, schema: Schema.Decoder<A>) =>
+export const readJson = <A>(path: string, schema: Schema.Decoder<A>) =>
   Effect.gen(function* () {
     const stored = yield* (yield* DataStore).read(path)
     if (stored === null) return null

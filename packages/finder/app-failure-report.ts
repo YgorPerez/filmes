@@ -27,6 +27,25 @@ function told(failure: Failure | PageFailure) {
   return { ...said, ...errorFacts(error) }
 }
 
+// Picker exceptions can quote private file contents. Only native refusal codes leave.
+export function reportImportFailure(error: unknown) {
+  const code = error instanceof Object && 'code' in error ? error.code : null
+  if (
+    typeof code !== 'string' ||
+    ![
+      'picker',
+      'file',
+      'anime_json',
+      'anime_gzip',
+      'anime_xml',
+      'anime_large',
+    ].includes(code)
+  )
+    return undefined
+  reportFailure({ operation: 'action', code })
+  return code
+}
+
 /** The JS side's one sender. `guest` says whether a Link da Sessão is open:
  * who opened it has no name. */
 export function appFailures(call: Call, guest: () => boolean) {

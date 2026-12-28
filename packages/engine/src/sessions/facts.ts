@@ -33,7 +33,8 @@ import {
 } from '../people/Person.ts'
 import { type Connection, Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
 import { waitingList } from './history.ts'
-import { searchKey, displayTitleSql } from '../catalog/title.ts'
+import { defaultNameSql } from '../catalog/title-names.ts'
+import { searchKey } from '../catalog/title.ts'
 import type { OtherReleases } from '../catalog/shown-entry.ts'
 import {
   sessionVersions,
@@ -50,9 +51,10 @@ import { shownEpisodes, type EpisodeJson } from '../episodes/actions.ts'
 import type { EpisodesDue } from '../episodes/trakt.ts'
 import { currentEpisodes } from '../episodes/move.ts'
 import {
-  syncEpisodes,
   readHistory,
-  writeHistory,
+  saveHistory,
+  undoWatch,
+  ratingOnMark,
   type WatchedEpisode,
 } from '../episodes/facts.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
@@ -741,7 +743,12 @@ const startOf = (
   histories: readonly (readonly WatchedEpisode[])[],
 ): EpisodeJson | null => {
   const seen = histories.map(
-    (h) => new Set(h.map((line) => shownEpisode(line.episode))),
+    (h) =>
+      new Set(
+        h
+          .filter((line) => !line.ratingOnly)
+          .map((line) => shownEpisode(line.episode)),
+      ),
   )
   const at = ordered.findLastIndex((e) =>
     seen.every((episodes) => episodes.has(shownEpisode(e.episode))),
@@ -813,6 +820,7 @@ const lineOf = (
   e: EpisodeJson,
   date: string,
   source: string,
+  prior: WatchedEpisode | undefined,
   rating: number | null,
 ): WatchedEpisode => ({
   date,
@@ -822,7 +830,7 @@ const lineOf = (
   showLabel: night.show.title,
   episode: e.episode,
   episodeLabel: labelOfEpisode(e),
-  rating,
+  ...ratingOnMark(prior, rating),
 })
 
 /** Rewrites the Sessão's episodes: out of the histories of `people` (the
@@ -855,7 +863,9 @@ export const writeNightEpisodes = (
     const kept = new Map(
       [...before].map(([person, lines]) => [
         person,
-        lines.filter((line) => line.source !== source),
+        lines.flatMap((line) =>
+          line.source === source ? undoWatch(line) : [line],
+        ),
       ]),
     )
     const { shownEpisode } = db.releases()
@@ -879,20 +889,31 @@ export const writeNightEpisodes = (
       if (night !== null && input.attendees.includes(person))
         for (const e of marked) {
           const episode = shownEpisode(e.episode)
-          if (lines.some((line) => shownEpisode(line.episode) === episode))
-            continue
+          const index = lines.findIndex(
+            (line) => shownEpisode(line.episode) === episode,
+          )
+          const prior = lines[index]
+          if (prior && !prior.ratingOnly) continue
           const rating =
             e === marked.at(-1) ? (night.ratings.get(person) ?? null) : null
-          const line = lineOf(night, e, date, source, rating)
-          lines.push(line)
+          const line = lineOf(night, e, date, source, prior, rating)
+          if (prior) lines[index] = line
+          else lines.push(line)
           added.push(line)
         }
-      if (lines.length === old.length && added.length === 0) continue
-      yield* writeHistory(person, lines)
-      yield* syncEpisodes(db, person)
+      if (
+        added.length === 0 &&
+        lines.length === old.length &&
+        lines.every((line, i) => line === old[i])
+      )
+        continue
+      yield* saveHistory(db, person, lines, { replacingSession: source })
       const had = new Map(old.map((line) => [shownEpisode(line.episode), line]))
       due.set(person, {
-        history: added.filter((line) => !had.has(shownEpisode(line.episode))),
+        history: added.filter((line) => {
+          const previous = had.get(shownEpisode(line.episode))
+          return !previous || previous.ratingOnly
+        }),
         ratings: added.filter(
           (line) =>
             line.rating !== null &&
@@ -1103,7 +1124,7 @@ const insertOwnerFacts = (
     for (const c of comments(id, front, owners))
       yield* db.run(
         `INSERT INTO declarados (fato_id, pessoa, data, fonte, especifico, reacao, alvo, rotulo, texto, sessao)
-         VALUES (?, ?, ?, ?, 1, ?, shown_title(?), (SELECT ${displayTitleSql('filmes')} FROM filmes WHERE id = ?), ?, ?)`,
+         VALUES (?, ?, ?, ?, 1, ?, shown_title(?), (SELECT ${defaultNameSql('filmes')} FROM filmes WHERE id = ?), ?, ?)`,
         c.factId,
         c.person,
         c.date,

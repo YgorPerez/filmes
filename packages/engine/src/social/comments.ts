@@ -24,8 +24,8 @@ import {
   type SqliteError,
   type Connection,
 } from '../sqlite/Sqlite.ts'
-import { shownTarget } from '../catalog/shown-entry.ts'
-import { readPersonBySlug } from '../people/people.ts'
+import { shownTarget } from '../catalog/shown-target.ts'
+import { childAgeOf, readPersonBySlug } from '../people/people.ts'
 import { readFilmList } from './lists.ts'
 import { importDayItem } from './history-day.ts'
 import { diaryWatchItems } from './history.ts'
@@ -38,6 +38,8 @@ import {
 import { blockItems } from './watch-blocks.ts'
 import { watchedFilms } from './watched.ts'
 import {
+  readFlags,
+  readHidden,
   type SocialItem,
   type Visibility,
   visibilityFor,
@@ -62,6 +64,7 @@ const ID = /^(\d{4}-\d{2}-\d{2})-(\d+)$/
 
 /** Comentário público [PublicComment]. */
 export interface PublicComment {
+  readonly spoiler?: boolean
   readonly id: string
   /** What it is about, `<kind>:<id>`. */
   readonly target: string
@@ -97,9 +100,20 @@ const commentPaths = Effect.gen(function* () {
 
 /** The id of a new comment written on `day`. */
 const nextCommentId = (day: string) =>
-  Effect.map(commentPaths, (paths) => {
-    const taken = paths
-      .map(({ id }) => ID.exec(id))
+  Effect.gen(function* () {
+    // Removing the last comment of the day can leave a report or an
+    // Oculto behind. A new comment must never inherit either one.
+    const reserved = [
+      ...(yield* readHidden).keys(),
+      ...(yield* readFlags).map((flag) => flag.target),
+    ]
+    const taken = [
+      ...(yield* commentPaths).map((p) => p.id),
+      ...reserved
+        .filter((t) => t.startsWith('comment:'))
+        .map((t) => t.slice('comment:'.length)),
+    ]
+      .map((id) => ID.exec(id))
       .filter((match) => match?.[1] === day)
       .map((match) => Number(match?.[2]))
     return `${day}-${Math.max(0, ...taken) + 1}`
@@ -131,7 +145,15 @@ const readComment = ({
         'invalid_data',
         `${yield* (yield* DataStore).locate(path)}: Comentário público inválido`,
       )
-    return { id, target, author, text: body.trimEnd(), written, edited }
+    return {
+      id,
+      target,
+      author,
+      text: body.trimEnd(),
+      written,
+      edited,
+      ...(isEpisode(target) && { spoiler: fields.get('spoiler') === true }),
+    }
   })
 
 /** Every comment, oldest first. */
@@ -171,6 +193,7 @@ const writePublicComment = (
       formatMarkdown(
         new Map<string, YamlValue>([
           ['author', said.author],
+          ...(said.spoiler ? [['spoiler', true] as const] : []),
           ['written', pyDate(said.written)],
           ...(said.edited === null
             ? []
@@ -550,7 +573,7 @@ const loadHearts = (
 // --- heart and unheart -------------------------------------------------------
 
 export interface HeartInput extends WrittenBy {
-  /** `diary:<id>` or `list:<id>`. */
+  /** A social target, including an episode comment for a heart. */
   readonly target: string
 }
 
@@ -612,10 +635,10 @@ export const heart = (
 ): Effect.Effect<HeartResult, PersonWriteError, HeartsServices> =>
   Effect.gen(function* () {
     const self = yield* reactor
-    const item = yield* reactableTarget(
-      yield* visibilityFor(self),
-      input.target,
-    )
+    const rule = yield* visibilityFor(self)
+    const item = input.target.startsWith('comment:')
+      ? yield* episodeComment(rule, input.target)
+      : yield* reactableTarget(rule, input.target)
     if (item.owner === self)
       return yield* engineError(
         'invalid_usage',
@@ -669,6 +692,9 @@ export const COMMENT_PAGE_SIZE = 50
 
 /** A comment as the edges show it, with its author's name. */
 export interface PublicCommentJson extends PublicComment {
+  readonly watched?: boolean
+  readonly hearts?: number
+  readonly hearted?: boolean
   readonly name: string
   /** Only when an admin hid it (#603): the notice its author and the
    * admins see. */
@@ -761,8 +787,15 @@ const save = <E, R>(
       (db) =>
         Effect.gen(function* () {
           const said = yield* comment
-          if (removed) yield* removePublicComment(said)
-          else yield* writePublicComment(said)
+          if (removed) {
+            yield* removePublicComment(said)
+            if (isEpisode(said.target))
+              yield* forgetHearts(
+                db,
+                (target) => target === `comment:${said.id}`,
+                new Set(),
+              )
+          } else yield* writePublicComment(said)
           if (db === null) return said
           yield* db.run('DELETE FROM public_comments WHERE id = ?', said.id)
           if (!removed) yield* insert(db, said)
@@ -772,10 +805,65 @@ const save = <E, R>(
   )
 
 export interface CommentInput extends WrittenBy {
-  /** `diary:<id>` or `list:<id>`. */
+  readonly spoiler?: boolean
+  /** A social target or `episode:<show>.<season>.<number>` (`episode:<id>` when unnumbered or ambiguous). */
   readonly target: string
   readonly text: string
 }
+
+// An episode belongs to no profile. Its place survives a provisional id
+// being replaced by the IMDb id. Resolve it against the current catalog.
+const isEpisode = (target: string) => target.startsWith('episode:')
+
+const episodeReader = Effect.fnUntraced(function* (viewer: Viewer) {
+  return (
+    viewer !== null &&
+    (yield* childAgeOf(yield* readPersonBySlug(viewer))) === null
+  )
+})
+
+const episodeWatched = Effect.fnUntraced(function* (
+  target: string,
+  viewer: Viewer,
+) {
+  const [, show, season, number] =
+    /^episode:(tt[0-9]+)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/u.exec(target) ?? []
+  const id = /^episode:(tt[0-9]+)$/u.exec(target)?.[1]
+  if (!show && !id) return yield* notFound(target)
+  const duplicate = `EXISTS(SELECT 1 FROM episodios other WHERE other.serie_id = e.serie_id
+    AND other.temporada = e.temporada AND other.numero = e.numero AND other.id <> e.id)`
+  const where = id
+    ? `e.id = ? AND (e.temporada IS NULL OR e.numero IS NULL OR ${duplicate})`
+    : `e.serie_id = ? AND e.temporada = ? AND e.numero = ? AND NOT ${duplicate}`
+  const row = yield* (yield* Sqlite).read((db) =>
+    db.get(
+      `SELECT EXISTS(SELECT 1 FROM episodios_vistos v
+        WHERE v.pessoa = ? AND v.serie_id = shown_title(e.serie_id)
+          AND shown_episode(v.episodio_id) = shown_episode(e.id)) AS watched
+      FROM episodios e WHERE ${where}`,
+      viewer,
+      ...(id ? [id] : [show ?? '', Number(season), Number(number)]),
+    ),
+  )
+  if (row === undefined) return yield* notFound(target)
+  return row['watched'] === 1
+})
+
+const episodeComment = Effect.fnUntraced(function* (
+  rule: Visibility,
+  target: string,
+) {
+  const said = yield* findPublicComment(target.slice('comment:'.length))
+  if (
+    said === null ||
+    !isEpisode(said.target) ||
+    !(yield* episodeReader(rule.viewer))
+  )
+    return yield* notFound(target)
+  const item = commentItem(said)
+  if (!rule.canSee(item)) return yield* notFound(target)
+  return item
+})
 
 /** She writes under a public item she sees. */
 export const comment = (
@@ -784,7 +872,10 @@ export const comment = (
   Effect.gen(function* () {
     const self = yield* reactor
     const text = yield* textOf(input.text)
-    yield* reactableTarget(yield* visibilityFor(self), input.target)
+    if (isEpisode(input.target)) {
+      if (!(yield* episodeReader(self))) return yield* notFound(input.target)
+      yield* episodeWatched(input.target, self)
+    } else yield* reactableTarget(yield* visibilityFor(self), input.target)
     const today = (yield* Run).today
     const said = yield* save(
       input,
@@ -796,6 +887,7 @@ export const comment = (
         author: self,
         text,
         written: today,
+        ...(isEpisode(input.target) && { spoiler: input.spoiler ?? false }),
         edited: null,
       })),
     )
@@ -803,6 +895,7 @@ export const comment = (
   })
 
 export interface CommentEditInput extends WrittenBy {
+  readonly spoiler?: boolean
   readonly id: string
   readonly text: string
 }
@@ -821,7 +914,14 @@ export const commentEdit = (
       Effect.flatMap(findPublicComment(input.id), (before) =>
         before === null || before.author !== self
           ? noComment(input.id)
-          : Effect.succeed({ ...before, text, edited }),
+          : Effect.succeed({
+              ...before,
+              text,
+              edited,
+              ...(isEpisode(before.target) && {
+                spoiler: input.spoiler ?? before.spoiler ?? false,
+              }),
+            }),
       ),
     )
     return yield* json(said)
@@ -859,7 +959,9 @@ export const commentRemove = (
   })
 
 export interface CommentsInput {
-  /** `diary:<id>` or `list:<id>`. */
+  /** Open an unwatched episode without marking it watched. */
+  readonly reveal?: boolean
+  /** A social target or `episode:<show>.<season>.<number>` (`episode:<id>` when unnumbered or ambiguous). */
   readonly target: string
   readonly viewer: Viewer
   /** From 1. */
@@ -867,6 +969,8 @@ export interface CommentsInput {
 }
 
 export interface CommentPage {
+  /** Present only for an episode that this profile can open. */
+  readonly watched?: boolean
   readonly target: string
   readonly page: number
   /** The comments the viewer may see, on every page. */
@@ -909,20 +1013,51 @@ export const publicComments = (
     if (!Number.isInteger(page) || page < 1)
       return yield* engineError('invalid_usage', `página inválida: ${page}`)
     const rule = yield* visibilityFor(input.viewer)
-    yield* visibleTarget(rule, input.target)
+    if (isEpisode(input.target) && !(yield* episodeReader(input.viewer)))
+      return { target: input.target, page, total: 0, more: false, comments: [] }
+    const watched = isEpisode(input.target)
+      ? yield* episodeWatched(input.target, input.viewer)
+      : undefined
+    if (watched === undefined) yield* visibleTarget(rule, input.target)
     const sqlite = yield* Sqlite
     const all = yield* sqlite.read((db) =>
       visibleComments(db, rule, input.target),
     )
     const start = (page - 1) * COMMENT_PAGE_SIZE
+    if (watched === false && !input.reveal)
+      return {
+        target: input.target,
+        page,
+        total: all.length,
+        more: false,
+        comments: [],
+        watched,
+      }
     return {
       target: input.target,
       page,
+      ...(watched !== undefined && { watched }),
       total: all.length,
       more: start + COMMENT_PAGE_SIZE < all.length,
       comments: yield* Effect.forEach(
         all.slice(start, start + COMMENT_PAGE_SIZE),
-        (said) => json(said, rule),
+        (said) =>
+          Effect.gen(function* () {
+            if (watched === undefined) return yield* json(said, rule)
+            const doc = yield* readComment({
+              ...said,
+              path: commentPath(said.target, said.id),
+            })
+            const hearts = yield* sqlite.read((db) =>
+              heartCount(db, rule, `comment:${said.id}`),
+            )
+            return {
+              ...(yield* json(said, rule)),
+              watched,
+              spoiler: doc.spoiler ?? false,
+              ...hearts,
+            }
+          }),
       ),
     }
   })
@@ -948,8 +1083,7 @@ export const reloadHeartsComments: Effect.Effect<
 // through `visibilityFor`. Many targets at once (the Feed's posters) read each Pessoa's "Já viu" once.
 
 export interface SocialCountsInput {
-  /** `diary:<id>`, `list:<id>` or `seen:<slug>.<film>`, each one the
-   * viewer sees. */
+  /** Social items and episodes, in display order. */
   readonly targets: readonly string[]
   readonly viewer: Viewer
 }
@@ -962,7 +1096,7 @@ export interface SocialCount {
   readonly hearted: boolean
 }
 
-export const countOf = (db: Connection, rule: Visibility, target: string) =>
+const heartCount = (db: Connection, rule: Visibility, target: string) =>
   Effect.gen(function* () {
     const hearts = (yield* db.all(
       'SELECT person FROM hearts WHERE target = shown_target(?)',
@@ -973,10 +1107,17 @@ export const countOf = (db: Connection, rule: Visibility, target: string) =>
         rule.canSee({ owner: person, visibility: 'public', hidden: false }),
       )
     return {
-      target,
       hearts: hearts.length,
-      comments: (yield* visibleComments(db, rule, target)).length,
       hearted: hearts.includes(rule.viewer ?? ''),
+    }
+  })
+
+export const countOf = (db: Connection, rule: Visibility, target: string) =>
+  Effect.gen(function* () {
+    return {
+      target,
+      ...(yield* heartCount(db, rule, target)),
+      comments: (yield* visibleComments(db, rule, target)).length,
     }
   })
 
@@ -992,11 +1133,18 @@ export const socialCounts = (
   Effect.gen(function* () {
     const rule = yield* visibilityFor(input.viewer)
     const find = yield* targetFinder(input.targets)
-    yield* Effect.forEach(input.targets, (target) =>
-      visibleTarget(rule, target, find),
-    )
+    const allowed =
+      !input.targets.some(isEpisode) || (yield* episodeReader(input.viewer))
+    for (const target of input.targets) {
+      if (!isEpisode(target)) yield* visibleTarget(rule, target, find)
+      else if (allowed) yield* episodeWatched(target, input.viewer)
+    }
     const sqlite = yield* Sqlite
     return yield* sqlite.read((db) =>
-      Effect.forEach(input.targets, (target) => countOf(db, rule, target)),
+      Effect.forEach(input.targets, (target) =>
+        !allowed && isEpisode(target)
+          ? Effect.succeed({ target, hearts: 0, comments: 0, hearted: false })
+          : countOf(db, rule, target),
+      ),
     )
   })

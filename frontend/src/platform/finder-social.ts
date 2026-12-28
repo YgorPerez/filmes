@@ -4,6 +4,7 @@
 // (`canSee`, the Bloqueio, the Oculto): what she may not see is the same 404 as what does not exist. Server only.
 
 import {
+  episodeCommentsPage,
   feedPage,
   feedRun,
   followListPage,
@@ -61,6 +62,7 @@ import type { TitleWriteupsPage } from '@filmes/finder/title-page'
 import type { Owner } from './owners'
 import { favoriteAsk, favoriteTitles } from './favorites'
 import type { DiaryDone, DiaryPost } from '@filmes/finder/diary'
+import { isEpisodeTarget, isCommentId } from '#/content/reaction-search'
 import { WATCH_TEXT_MAX } from '#/content/person-action'
 import {
   LIST_ID,
@@ -365,6 +367,19 @@ export const SOCIAL_READERS = {
     const view = await inviteView(engine, caller.owner, inviteSite())
     return view === null ? unavailable() : reply(view)
   },
+  conversa: async ({ searchParams }, engine, { owner }) => {
+    const target = searchParams.get('alvo')
+    const page = Number(searchParams.get('pag') ?? 1)
+    if (!isEpisodeTarget(target) || !Number.isSafeInteger(page) || page < 1)
+      return invalid()
+    return answer(
+      await episodeCommentsPage(engine, owner, {
+        target,
+        page,
+        reveal: searchParams.get('mostrar') === 'sim',
+      }),
+    )
+  },
   reacoes: readReactions,
 } satisfies Record<
   string,
@@ -415,10 +430,16 @@ const BODIES: {
     isText(target, 220) && TARGET.test(target) && typeof on === 'boolean'
       ? { target, on }
       : null,
-  comentar: ({ target, text }) =>
+  comentar: ({ target, text, spoiler }) =>
     isText(target, 220) && TARGET.test(target) && isText(text, 4000)
-      ? { target, text }
+      ? { target, text, spoiler: spoiler === true }
       : null,
+  'comentario-editar': ({ id, text, spoiler }) =>
+    isCommentId(id) && isText(text, 4000) && typeof spoiler === 'boolean'
+      ? { id, text, spoiler }
+      : null,
+  'comentario-ocultar': ({ id, reason }) =>
+    isCommentId(id) && isFlag(reason) ? { id, reason } : null,
   'comentario-apagar': ({ id }) => (isText(id, 200) && id ? { id } : null),
   'lista-criar': ({ title, film }) =>
     isText(title, 400) && (film === undefined || isText(film, 32))
@@ -552,10 +573,19 @@ const RUNS: { [A in SocialAction]: Run<A> } = {
         poster,
       ),
     ),
-  comentar: async (engine, poster, { target, text }) =>
-    done(
-      await feedRun(engine, { kind: 'comment', target, text, back }, poster),
-    ),
+  comentar: async (engine, poster, body) =>
+    done(await feedRun(engine, { kind: 'comment', ...body, back }, poster)),
+  'comentario-editar': async (engine, poster, body) =>
+    done(await feedRun(engine, { kind: 'edit', ...body, back }, poster)),
+  'comentario-ocultar': async (engine, poster, { id, reason }) =>
+    poster.admin
+      ? done(
+          await moderationFromEngine(engine).hide(
+            'comment:' + id,
+            FLAG_REASON_LABELS[reason],
+          ),
+        )
+      : invalid(),
   'comentario-apagar': async (engine, poster, { id }) =>
     done(await feedRun(engine, { kind: 'remove', id, back }, poster)),
   'lista-criar': async (engine, poster, { title, film }) => {

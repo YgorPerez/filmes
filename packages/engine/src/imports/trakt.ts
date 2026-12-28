@@ -1,3 +1,8 @@
+import type { AnimeMapStore } from '../catalog/anime-map.ts'
+import { guardSnapshot, noteSnapshot } from './service-had.ts'
+import { layServiceFacts } from './service-list.ts'
+import { joinTitles, titlesToJoin } from '../catalog/additions.ts'
+import type { Tmdb } from '../sources/Tmdb.ts'
 import { pyIsoInstantUtc, factId, pyFloat } from '../compat/text.ts'
 import {
   engineError,
@@ -68,7 +73,6 @@ import {
 } from '../data/yaml.ts'
 import { field, list } from '../sources/json.ts'
 import {
-  failureKind,
   readTraktLists,
   type TraktList,
   type TraktLists,
@@ -79,6 +83,7 @@ import {
   type TraktConnection,
   type Transport,
 } from '../sources/Source.ts'
+import { logServiceFailure } from '../sources/failure.ts'
 
 // The movies of a Trakt Raw Export (`importar/zip_trakt.py`): the ratings, the history and the watchlist JSONs of
 // the ZIP, each item a film with its ids, the instant (in UTC) and, for a rating, the Nota on the 0.5 to 5 scale.
@@ -601,6 +606,7 @@ const merged = (
     episode: text(found, 'id'),
     episodeLabel: labelOf(found),
     date: byTime[0]!.instant.slice(0, 10),
+    at: Date.parse(byTime[0]!.instant),
     rating: rated?.rating ?? null,
     ...(rated && earlier && { replaces: replacing(rated, earlier) }),
   } satisfies ImportedEpisode
@@ -743,6 +749,12 @@ const personTraktRows = (
     }
   })
 
+/** The tconsts her Trakt names, for what the Catálogo lacks to join it. */
+export const traktTconsts = (person: Person) =>
+  Effect.map(personTraktRows(person), ({ films, shows }) =>
+    imdbIdsOf(films, shows),
+  )
+
 const playId = (slug: string, film: string, instant: string) =>
   factId(TRAKT_KIND, 'ja_visto', slug, film, instant)
 
@@ -882,6 +894,10 @@ const resolveTraktRows = (db: Connection, rows: readonly TraktRow[]) =>
     unresolved: traktUnresolvedOf,
   })
 
+/** The tconsts the rows name, for what the Catálogo lacks to join it. */
+const imdbIdsOf = (...lists: ReadonlyArray<ReadonlyArray<TraktRow>>) =>
+  lists.flat().flatMap(({ film }) => (film.imdb === null ? [] : [film.imdb]))
+
 /** A show by its IMDb id: a Série de TV of the Catálogo. */
 const resolveShow = (
   db: Connection,
@@ -926,7 +942,7 @@ const loadPersonTrakt = (
   person: Person,
   rows: PersonTraktRows,
   reportFile?: TraktExportRows,
-): Effect.Effect<TraktReport, SqliteError> =>
+): Effect.Effect<TraktReport, EngineError | SqliteError, DataStore> =>
   Effect.gen(function* () {
     for (const table of FACT_TABLES)
       yield* db.run(
@@ -942,6 +958,8 @@ const loadPersonTrakt = (
     for (const [row, [id]] of shows.found)
       yield* insertFact(db, person.slug, source, id, row)
     yield* applyTraktEdits(db, person.slug, source, person.traktEdits ?? [])
+    // Every file reload clears the account rows too, including on rename.
+    yield* layServiceFacts(db, person, 'trakt')
     const reported = reportFile
       ? yield* resolveTraktRows(db, reportFile.rows)
       : films
@@ -967,6 +985,7 @@ export const loadTrakt = (
       const rows = yield* personTraktRows(person)
       if (rows.films.length + rows.shows.length > 0)
         yield* loadPersonTrakt(db, person, rows)
+      else yield* layServiceFacts(db, person, 'trakt')
     }
   })
 
@@ -1124,11 +1143,12 @@ export const importTrakt = (
 ): Effect.Effect<
   TraktImport,
   EngineError | SqliteError | GitError,
-  Environment | Sqlite | Run | DataStore
+  Environment | Sqlite | Run | Tmdb | DataStore
 > =>
   Effect.gen(function* () {
     // Read first: a file that does not read is refused before it is kept.
     const file = yield* readExport(input.original, input.content)
+    const joining = yield* titlesToJoin(imdbIdsOf(file.rows, file.shows))
     const writer = yield* DataStore
     return yield* writer.transaction(
       {
@@ -1142,6 +1162,7 @@ export const importTrakt = (
           const before = yield* traktFactCounts(db, person.slug)
           const showsBefore = yield* traktShowCounts(db, person.slug)
           const taste = yield* tasteSnapshot(db, person.slug)
+          yield* joinTitles(db, joining)
           // Kept before loading, so the Fatos are those a rebuild gives:
           // the same file imported again stays where it was recorded.
           const kept = yield* storeImport(
@@ -1341,7 +1362,18 @@ type TraktRead = {
   readonly author: Author
   /** Why she cannot be read, when nothing links her. */
   readonly unlinked?: string
+  /** Whether what the Catálogo lacks joins it now; a new Session does not
+   * wait for it. */
+  readonly join?: true
 }
+
+/** The titles of her profile that join the Catálogo with it. */
+const joiningSnapshot = Effect.fnUntraced(function* (content: Uint8Array) {
+  const lists = yield* attempt(() => snapshotLists('trakt.json', content))
+  const films = yield* readTraktSnapshot('trakt.json', lists)
+  const { shows } = yield* readTraktSnapshotTv(lists)
+  return yield* titlesToJoin(imdbIdsOf(films, shows))
+})
 
 type SyncError = EngineError | SqliteError | GitError
 
@@ -1355,17 +1387,27 @@ const readTrakt = (
   Effect.gen(function* () {
     const { user, lists } = yield* fetchTraktLists(connection, person, input)
     yield* Effect.yieldNow
+    // What she would have, as of now: the limit and the Catálogo look at it.
+    const now = yield* resolvePerson(person.slug)
+    const content = snapshotOf(user, lists, yield* latestSnapshot(now))
+    yield* Effect.yieldNow
+    if (user === 'me') yield* guardSnapshot(now, content, input.author)
+    const joining = input.join ? yield* joiningSnapshot(content) : []
     const writer = yield* DataStore
     return yield* writer.transaction(
       {
         author: input.author,
         message: `sync trakt ${person.slug}: ${user}`,
-        // Most reads bring nothing new, and load the same Fatos again.
-        mayChangeNothing: true,
+        // Most reads bring nothing new, and load the same Fatos again. A
+        // title that joins the Catálogo is a change.
+        mayChangeNothing: joining.length === 0,
       },
       // She may have saved something while the pages came: her file is read
       // again here, never the one from before them (#4779).
-      (db) => storeTraktLists(db, person.slug, user, lists),
+      (db) =>
+        Effect.andThen(joinTitles(db, joining), () =>
+          storeTraktLists(db, person.slug, user, lists),
+        ),
     )
   }).pipe(
     Effect.tapError((error: SyncError) =>
@@ -1485,6 +1527,8 @@ const loadTraktLists = Effect.fnUntraced(function* (
     content,
     'json',
   )
+  // The same lists again are no write: the prepared Sessão stays good.
+  if (user === 'me' && kept.new) yield* noteSnapshot(person.slug)
   const current = yield* dropOlderSnapshots(kept.person, kept.file)
   const rows = yield* personTraktRows(current)
   const report = yield* loadPersonTrakt(db, current, rows)
@@ -1555,8 +1599,8 @@ const fetchTraktLists = Effect.fnUntraced(function* (
       'trakt_user_missing',
     )
   const lists = yield* readTraktLists(user, connection.clientId, token).pipe(
-    Effect.tapError((failure) =>
-      Effect.logWarning('Trakt did not answer a read', failureKind(failure)),
+    Effect.tapErrorTag('SourceFailure', (failure) =>
+      logServiceFailure('trakt', 'read', failure),
     ),
     Effect.catchTag('SourceFailure', (failure) =>
       Effect.fail(
@@ -1588,7 +1632,14 @@ export const syncTrakt = (
 ): Effect.Effect<
   TraktSync,
   EngineError | SqliteError | GitError,
-  Environment | Sqlite | Run | DataStore | Transport | BackgroundReads
+  | AnimeMapStore
+  | Environment
+  | Sqlite
+  | Run
+  | Tmdb
+  | DataStore
+  | Transport
+  | BackgroundReads
 > =>
   Effect.gen(function* () {
     const connection = yield* TraktAccess
@@ -1607,6 +1658,7 @@ export const syncTrakt = (
         user: typed,
         token,
         author: input.author,
+        join: true,
       })
     // Refused: her username, if she has one, and a warning; without one,
     // the refusal says it.
@@ -1616,6 +1668,7 @@ export const syncTrakt = (
       token: null,
       author: input.author,
       unlinked: warning,
+      join: true,
     })
     return {
       ...read,
@@ -1647,7 +1700,14 @@ export const syncAttendeesTrakt = (
 ): Effect.Effect<
   string[],
   never,
-  Environment | Sqlite | Run | DataStore | Transport | BackgroundReads
+  | AnimeMapStore
+  | Environment
+  | Sqlite
+  | Run
+  | Tmdb
+  | DataStore
+  | Transport
+  | BackgroundReads
 > =>
   Effect.gen(function* () {
     const connection = yield* TraktAccess

@@ -6,6 +6,9 @@ CREATE TABLE pessoas (
     dono INTEGER NOT NULL DEFAULT 0
 );
 
+-- Os nomes de título que ela escolheu ler (#4187), como {"main", "second"}; nulo sem escolha.
+ALTER TABLE pessoas ADD COLUMN nomes TEXT;
+
 CREATE TABLE apelidos (
     pessoa  TEXT NOT NULL REFERENCES pessoas(slug),
     apelido TEXT NOT NULL,
@@ -500,6 +503,7 @@ CREATE TABLE adultos (
     fonte    TEXT NOT NULL,                 -- "IMDb"
     data     TEXT NOT NULL
 );
+CREATE INDEX adultos_por_filme ON adultos(filme_id);
 
 -- Cada classificação que a tabela de conversão aceita, já na escala da ClassInd.
 -- Preenchida na reconstrução a partir de classificacoes (etapas/60_faixas_etarias.py).

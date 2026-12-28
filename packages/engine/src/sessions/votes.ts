@@ -1,3 +1,5 @@
+import { inReaderNames } from '../catalog/title.ts'
+import type { SecondTitle } from '../catalog/title.ts'
 import { observeVoting } from './voting-report.ts'
 import { Effect, Schema } from 'effect'
 import { compareTuple, pyFloat } from '../compat/text.ts'
@@ -378,12 +380,14 @@ export interface CastVotes {
   readonly keep: ReadonlyArray<string>
   /** What left the current screen: each no is `swapped`, each Vi e
    * gostei / Vi e não gostei is `seen`. */
-  readonly dropped: ReadonlyArray<ShownFilm & DropCause>
+  readonly dropped: ReadonlyArray<ShownFilm & DropCause & SecondTitle>
   /** The film Vetos her Nunca mais recorded (#400). */
   readonly vetoes: ReadonlyArray<NeverAgainVeto>
   /** The match (#1511): the first film every Presente said yes to, now
    * tonight's film; null without one. */
-  readonly match: { readonly film: string; readonly title: string } | null
+  readonly match:
+    | ({ readonly film: string; readonly title: string } & SecondTitle)
+    | null
   /** Her turn is over (#1529): she answered every film of her deck and
    * gave at least one yes. False: deal her `nextDeck` again after the
    * redo, in the same turn. */
@@ -1435,7 +1439,7 @@ export const readBetRecord = (round: Round, currentSession?: string) =>
 
 /** Tonight's film of an open Session: the one a Dono confirmed, or the
  * suggestion. */
-export interface Tonight {
+export interface Tonight extends SecondTitle {
   readonly film: string
   /** As the screen keeps it; its IMDb id when it has none. */
   readonly title: string
@@ -1507,8 +1511,12 @@ const allYesOf = (
 /** Tonight's film of a Session, read from its file. */
 export const sessionTonight = (
   session: string,
-): Effect.Effect<Tonight | null, EngineError, EngineServices> =>
-  Effect.map(readSession(session), ({ frontmatter }) => tonightOf(frontmatter))
+): Effect.Effect<Tonight | null, EngineError | SqliteError, EngineServices> =>
+  Effect.gen(function* () {
+    const tonight = tonightOf((yield* readSession(session)).frontmatter)
+    if (tonight === null) return null
+    return (yield* inReaderNames([tonight], ({ film }) => film))[0]!
+  })
 
 /** The Presentes of a Session who sent no Votos yet, in its order (#2156):
  * what "Faltam os Votos de …" names, also before any yes gives a
@@ -1547,7 +1555,7 @@ export interface ConfirmTonightRequest {
   readonly film: string
 }
 
-export interface ConfirmTonight {
+export interface ConfirmTonight extends SecondTitle {
   readonly session: { readonly id: string; readonly file: string }
   readonly film: string
   readonly title: string
@@ -1594,13 +1602,14 @@ export const confirmTonight = (
   Effect.gen(function* () {
     const id = request.session
     // Read again under the write: a Voto may have changed the screen.
-    return yield* byAttendingOwner(
+    const confirmed = yield* byAttendingOwner(
       id,
       'confirmar a escolha de hoje para',
       'a escolha de hoje vai no Feedback',
       `confirm tonight ${id}`,
       (open, owner) => confirmOpenTonight(request, open, owner.slug),
     )
+    return (yield* inReaderNames([confirmed], ({ film }) => film))[0]!
   })
 
 /** Caller has authorized the current screen under the write lock. */

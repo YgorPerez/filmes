@@ -192,3 +192,28 @@ export const ManyDirectors: Story = {
     ).toHaveLength(20)
   },
 }
+
+export const Anime: Story = {
+  args: {
+    about: {
+      sourceWorks: ['Do mangá Luz, de Aya Mori'],
+      ficha: [{ label: 'Público', value: 'Seinen' }],
+      voices: [{ id: 'Q9900701', name: 'Yuki Mar', character: 'Lua' }],
+      animeTags: [
+        { tag: 'coming of age', label: 'amadurecimento', spoiler: false },
+        { tag: 'shapeshifting', label: 'metamorfose', spoiler: true },
+      ],
+    },
+  },
+  play: async ({ canvas, userEvent }) => {
+    await expect(canvas.getByText('Do mangá Luz, de Aya Mori')).toBeVisible()
+    await expect(
+      canvas.getByRole('link', { name: 'Yuki Mar' }),
+    ).toHaveAttribute('href', '/nome/Q9900701')
+    await expect(canvas.getByText('metamorfose')).not.toBeVisible()
+    await userEvent.click(canvas.getByText('Tags com spoilers'))
+    await expect(
+      canvas.getByRole('link', { name: 'metamorfose' }),
+    ).toHaveAttribute('href', '/explorar?tag-anime=shapeshifting')
+  },
+}

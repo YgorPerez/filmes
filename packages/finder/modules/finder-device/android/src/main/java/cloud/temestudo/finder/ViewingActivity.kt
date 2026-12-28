@@ -430,7 +430,10 @@ open class ViewingActivity : Activity() {
     /** The online title while it is on screen, whole. */
     private fun marked() = controls.prepared?.takeIf { controls.player != null && !replacing && !floating }
 
-    private fun markers() = EpisodeMarkers.of(prepared?.data?.optJSONObject("markers")?.takeIf { marked() != null })
+    private fun markers(): EpisodeMarkers? {
+        val playing = marked() ?: return null
+        return EpisodeMarkers.of(prepared?.data?.optJSONObject("markers"), playing.duration.toLong())
+    }
 
     /** The skip on offer where the online title is, and the next episode's countdown once its credits start. */
     private fun followMarkers() {
@@ -446,7 +449,15 @@ open class ViewingActivity : Activity() {
             report()
         }
         if (online == null || source == null || view == null || markers?.inCredits(position) != true) return
-        if (online.isPlaying && !overlay.panel.isOpen && !nextEpisode.offered) offerNext(titleId, source, view)
+        if (!online.isPlaying || overlay.panel.isOpen || nextEpisode.offered) return
+        // A withheld episode is asked about here and shows nothing: the comments alone wait for the end.
+        if (source.data.has("nextEpisode")) offerEnding(titleId, source, view) else offerNext(titleId, source, view)
+    }
+
+    /** Credits may advance before the last frame. Keep their countdown when the player reaches the end. */
+    private fun offerEnding(id: String, source: Source, view: PlayerView) {
+        if (!nextEpisode.offered) offerNext(id, source, view)
+        if (episode != null && !session.optBoolean("noConversation")) nextEpisode.comments(titlePage(conversation = true))
     }
 
     /** The rating as the film starts, while nothing of ours is over it. */
@@ -528,7 +539,7 @@ open class ViewingActivity : Activity() {
             }
             // During the credits the ticker offers it, and after a replay nothing does.
             val offers = successor != null && controls.player == null && !replacing && !nextEpisode.offered
-            if (offers) prepared?.let { offerNext(id, it, view) } else report()
+            if (offers) prepared?.let { offerEnding(id, it, view) } else report()
         }
         val asked = askNextDay(::answered)
         deciding = asked && now.second
@@ -624,7 +635,41 @@ open class ViewingActivity : Activity() {
     private var filmTitle: String? = null
     /** [titleId] as the server tells it for the chooser (#2057): the pause screen's, Detalhes' and the rating's. */
     private var filmDetails: JSONObject? = null
-    private val plan get() = session.optJSONObject("playbackProfile")?.let { FinderPlaybackPlan.of(it) }
+    private var anime: AnimeAudio? = null
+    private var animeProfile: JSONObject? = null
+    private val preferences get() = animeProfile ?: session.optJSONObject("playbackProfile")
+    private val plan get() = preferences?.let { FinderPlaybackPlan.of(it) }
+
+    private fun prepareAudio(id: String, episode: JSONObject?) {
+        val base = session.optJSONObject("playbackProfile")
+        val card = session.optJSONObject("details")?.takeIf { id == session.optString("film") } ?: listed()
+        anime = if (card?.optBoolean("anime") == true && base?.optString("animeAudio") in listOf("dubbed", "subtitled") && session.optJSONObject("resume")?.has("subtitlesOff") != true)
+            AnimeAudio(this, chooser, id.takeIf { episode != null }) else null
+        animeProfile = base?.let { anime?.profile(it) }
+    }
+
+    private fun keepVoice(code: String) {
+        val choice = anime ?: return
+        if (episode == null || code.isBlank() || code == "und") return
+        choice.keep(code)
+        val device = token ?: return
+        val body = JSONObject().put("person", chooser).put("film", titleId).put("language", code)
+        worker.execute {
+            val reason = try {
+                if (requests.save("audio-anime", device, body)) {
+                    choice.synced(code)
+                    return@execute
+                }
+                "refused"
+            } catch (failure: Exception) {
+                failure.kind()
+            }
+            main.post {
+                trace.note("track", "anime_audio_" + reason)
+                tellFailure("wrong_audio")
+            }
+        }
+    }
 
     private fun chooseSource() {
         loadingChoice?.let { (first, _) ->
@@ -691,9 +736,7 @@ open class ViewingActivity : Activity() {
 
     private fun offerDownload(person: String, current: Download) {
         val library = store.libraryIfUnlocked(person) ?: return finish()
-        val next = library.filter { it.show == current.show &&
-            (it.season > current.season || it.season == current.season && it.number > current.number) }
-            .minWithOrNull(compareBy({ it.season }, { it.number })) ?: return
+        val next = current.next(library) ?: return
         val code = "T${next.season}E${next.number}"
         // An older download cannot prove the last episode of a season.
         val expected = current.successorCode.ifEmpty {
@@ -809,7 +852,10 @@ open class ViewingActivity : Activity() {
     private fun finishDownload(person: String, current: Download) {
         saveDownload(true)
         val at = completion
-        if (!ended && current.show != null) offerDownload(person, current)
+        if (!ended && current.show != null) {
+            offerDownload(person, current)
+            nextEpisode.comments(titlePage(conversation = true))
+        }
         if (at == null || ended || store.deviceToken() == null || !store.member(person)) return
         fun rate() {
             askNota(current.title) { rating ->
@@ -1348,7 +1394,7 @@ open class ViewingActivity : Activity() {
         sections += trackSections(shown, playback, ::tell, { tracks, take ->
             if (offline || (source == null && download != null)) audioSection(tracks, plan?.lists, originals(), take)
             else voicesOf(source?.data ?: JSONObject(), tracks, take, forPresets)
-        }, ::appearanceMenu) {
+        }, ::appearanceMenu, ::keepVoice) {
             view?.let { playback?.style(it) }
             report()
         }
@@ -1399,6 +1445,7 @@ open class ViewingActivity : Activity() {
         if (under?.pick?.kind == PickKind.VOICE && under.pick.asked.language == code) return
         undoVoice()
         beforePick = BeforePick(pickedAudio, pickedEarlier, language, exact)
+        keepVoice(code)
         pickedAudio = code
         pickedEarlier = false
         language = playLanguage().also { it.learn(JSONArray(language.originals), null) }
@@ -2319,14 +2366,16 @@ open class ViewingActivity : Activity() {
 
     /** Ver mais detalhes (#3466): the player keeps the place and closes, and the app opens the title's page, a show's
      * on this episode. None for a download without a connection, which has no page to open. */
-    private fun titlePage(): (() -> Unit)? {
+    private fun titlePage(conversation: Boolean = false): (() -> Unit)? {
         val open = PlaybackSettingsLink.details ?: return null
         val local = download
         if (local != null && getSystemService(ConnectivityManager::class.java)?.activeNetwork == null) return null
         val film = (if (local != null) local.show ?: local.id else titleId).ifBlank { return null }
         val code = if (local?.show != null) "T${local.season}E${local.number}" else episode?.code
         return {
-            open(JSONObject().put("film", film).put("code", code).toString())
+            val page = JSONObject().put("film", film).put("code", code)
+            if (conversation) page.put("conversation", true).put("person", local?.person ?: chooser)
+            open(page.toString())
             finish()
         }
     }
@@ -2810,7 +2859,7 @@ open class ViewingActivity : Activity() {
     private var acceptedAudio: String? = null
     /** The server was asked what the title has, once this device's files ran out. */
     private var askedServer = false
-    private fun playLanguage() = PlaybackLanguage(session.optJSONObject("playbackProfile"), pickedAudio, acceptedAudio, pickedEarlier)
+    private fun playLanguage() = PlaybackLanguage(preferences, pickedAudio, acceptedAudio, pickedEarlier)
 
     private fun resetAttempts() {
         deviceTried = 0
@@ -3843,7 +3892,9 @@ open class ViewingActivity : Activity() {
         closePanels()
         trace = PlaybackTrace()
         operation = "start"
+        if (id != titleId && anime != null) pickedAudio = null
         titleId = id
+        prepareAudio(id, item)
         filmDetails = null
         playerDownload?.close()
         localFailed = false
@@ -4013,7 +4064,7 @@ open class ViewingActivity : Activity() {
 
     private fun keyOfPlay(id: String): String? = if (handoff != null) null else LastPlays.key(
         token, chooser, session.getString("household"), session.getJSONArray("attendees"), id, episode?.id,
-        session.optJSONObject("playbackProfile"), ceiling)
+        preferences, ceiling)
 
     /**
      * A play that started from what the device kept (#2846), until both the server and the engine
@@ -4712,6 +4763,9 @@ open class ViewingActivity : Activity() {
             } else opening?.let { VideoCache.opened(this, opened.getString("url"), link, it) }
             if (device != null && language.isNotBlank()) {
                 val found = lookUpSubtitles(device, asking, opened.getString("url"), language, video)
+                if (asking.has("episode")) found.chapters?.let {
+                    opened.put("markers", (opened.optJSONObject("markers") ?: JSONObject()).put("chapter", it))
+                }
                 if (asking.optBoolean("autosync", true))
                     opened.put("speechQuery", JSONObject(asking.toString()).put("language", language))
                 opened.put("subtitles", JSONArray(found.subtitles.map { it.json() }))
@@ -4766,7 +4820,12 @@ open class ViewingActivity : Activity() {
 
     /** The subtitles of the file the player reads at [url]: off the main thread, bounded. */
     internal open fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?) =
-        findSubtitles(requests, LiveSocket.http, device, body, url, language, video = video)
+        findSubtitles(requests, LiveSocket.http, device, body, url, language, video = video) { reason ->
+            main.post {
+                trace.note("track", "chapter_" + reason)
+                tellFailure("app_error")
+            }
+        }
 
     /** The engine stays up from the tap on play until this player closes (#2794). */
     private fun keepEngine() {
@@ -5882,6 +5941,10 @@ open class ViewingActivity : Activity() {
         val shown = besideReady
         besideReady = null
         val view = shown?.view ?: titleView(this, playback)
+        playback.subtitleFailure = { reason ->
+            trace.note("track", reason)
+            tellFailure("wrong_subtitle")
+        }
         playback.unread = { trace.note("read_ahead", it.kind(), "status" to it.status()) }
         val media = shown?.player ?: view.createTitlePlayer(playback, source.url, source.video, switching = changingPicture)
         attach(view, placed = shown != null, same = shown?.memory != null && shown.backstage == null)
@@ -6021,8 +6084,7 @@ open class ViewingActivity : Activity() {
                     if (controls.player == null || replacing) return
                     completePlayback()
                     phone?.refreshAction()
-                    // The credits may already have offered it (#1946): the countdown goes on as it was.
-                    if (!nextEpisode.offered) offerNext(id, source, view)
+                    offerEnding(id, source, view)
                 } else if (state == Player.STATE_READY) {
                     if (soundAlone(media.currentTracks)) return
                     stages.ready()

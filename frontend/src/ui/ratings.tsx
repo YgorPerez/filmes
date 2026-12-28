@@ -397,7 +397,7 @@ function filmsLeft(
           ? {
               id: card.id,
               title: card.title,
-              originalTitle: card.originalTitle,
+              originalTitle: card.secondTitle,
               year: card.year,
               genres: [],
               directors: card.directors,
@@ -1113,7 +1113,7 @@ function CardDetails({
   titleRef: RefObject<HTMLHeadingElement | null>
 }) {
   const shown = card?.title ?? film.title
-  const original = card ? card.originalTitle : film.originalTitle
+  const original = card ? card.secondTitle : film.originalTitle
   const directors = card?.directors ?? film.directors
   const runtime = card?.runtime ?? film.runtime
   return (

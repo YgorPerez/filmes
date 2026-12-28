@@ -1,3 +1,4 @@
+import { shownNames } from '../catalog/title.ts'
 import { Effect } from 'effect'
 import {
   isMapping,
@@ -601,11 +602,11 @@ const topOf = (
       ...(asking.constraints ?? []),
     ]
     const ranked = yield* rankRequest(asking, SEEN_CHECK_FILMS, asked)
-    return ranked.films.map(({ id, title, year, poster }) => ({
-      id,
-      title,
-      year,
-      poster,
+    return ranked.films.map((film) => ({
+      id: film.id,
+      ...shownNames(film),
+      year: film.year,
+      poster: film.poster,
     }))
   })
 

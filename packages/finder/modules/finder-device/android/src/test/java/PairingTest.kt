@@ -112,6 +112,22 @@ class PairingTest {
             assertNull(controlInvite(invite(other), app))
     }
 
+    @Test fun aServicesCodeScansToItsOwnPageAndNoOtherAddressGetsAQr() {
+        val app = RuntimeEnvironment.getApplication()
+        val view = { link: String -> JSONObject().put("code", JSONObject().put("code", "BDWP-HQPK").put("link", link)) }
+        val link = "https://simkl.com/pin?user_code=BDWP-HQPK"
+        assertEquals(link, scanned(serviceCode(view(link), app).getJSONObject("code")))
+        for (other in listOf(
+            "https://elsewhere.example/pin?user_code=BDWP-HQPK", "https://simkl.com.elsewhere.example/pin?user_code=BDWP-HQPK",
+            "https://simkl.com/pin?user_code=BDWP-HQPK&next=https://elsewhere.example", "http://simkl.com/pin?user_code=BDWP-HQPK", "",
+        )) {
+            val code = serviceCode(view(other), app).getJSONObject("code")
+            assertFalse(code.has("qr"))
+            assertEquals("BDWP-HQPK", code.getString("code"))
+        }
+        assertTrue(serviceCode(JSONObject().put("code", JSONObject.NULL), app).isNull("code"))
+    }
+
     private fun scanned(screen: JSONObject): String {
         val bytes = Base64.decode(screen.getString("qr").substringAfter(','), Base64.DEFAULT)
         val image = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)

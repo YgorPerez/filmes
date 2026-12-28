@@ -1,3 +1,4 @@
+import type { DiscoveryIndex } from './anime-discovery.ts'
 import { ON_DEMAND_CONCURRENCY } from '../sources/concurrency.ts'
 import { num, text, numOrNull, LINK_PREDICATE } from '../sqlite/row.ts'
 import { originNames, readOrigins } from './origins.ts'
@@ -9,9 +10,11 @@ import {
 } from '../sqlite/Sqlite.ts'
 import { isShownSql } from './shown-entry.ts'
 import {
+  type SecondTitle,
   searchKey,
   rankOf,
-  displayTitleSql,
+  titlesSql,
+  secondOf,
   genreInPortuguese,
 } from './title.ts'
 import type { FilmRef } from './search.ts'
@@ -43,7 +46,10 @@ import {
 import { resolvePerson } from '../people/people.ts'
 import { cachedRead, Run } from '../runtime/Run.ts'
 import { SEARCH_MIN_LENGTH, SEARCH_LIMIT } from './search.ts'
-import { sameServiceIds, type WatchProviders } from '../sources/Source.ts'
+import {
+  sameServiceIds,
+  type WatchProviders,
+} from '../sources/watch-providers.ts'
 import { Tmdb } from '../sources/Tmdb.ts'
 import type { TitleKind } from '../recommendation/candidates.ts'
 import { ANIME_SQL } from './title-kind.ts'
@@ -325,7 +331,7 @@ export interface SagaFilmsRequest {
   readonly person?: string
 }
 
-export interface SagaFilm {
+export interface SagaFilm extends SecondTitle {
   readonly id: string
   /** The Brazilian title, else the original. */
   readonly title: string
@@ -343,7 +349,7 @@ export interface SagaFilms {
 }
 
 const FILMS_SQL = `
-SELECT f.id, ${displayTitleSql('f')} AS titulo, f.ano,
+SELECT f.id, ${titlesSql('f')}, f.ano,
        EXISTS (SELECT 1 FROM ja_vistos v WHERE v.pessoa = ?2 AND v.filme_id = f.id) AS visto
   FROM arestas a
   JOIN filmes f ON f.id = a.filme_id
@@ -366,6 +372,7 @@ const computeSagaFilms = (
         films: rows.map((row) => ({
           id: text(row, 'id'),
           title: text(row, 'titulo'),
+          ...secondOf(row),
           year: numOrNull(row, 'ano'),
           seen: num(row, 'visto') === 1,
         })),
@@ -492,7 +499,7 @@ const knownTitle = (
     const row =
       films[0] ??
       (yield* db.get(
-        `SELECT f.id, ${displayTitleSql('f')} AS titulo, f.ano FROM arestas a
+        `SELECT f.id, ${titlesSql('f')}, f.ano FROM arestas a
          JOIN filmes f ON f.id = a.filme_id
          WHERE a.entidade_id = ? AND a.predicado = ?
          ORDER BY f.votos DESC, f.id LIMIT 1`,
@@ -504,6 +511,7 @@ const knownTitle = (
       {
         id: text(row, 'id'),
         title: text(row, 'titulo'),
+        ...secondOf(row),
         year: numOrNull(row, 'ano'),
       },
     ]
@@ -1049,6 +1057,9 @@ export type ReleaseYear = (typeof RELEASE_YEARS)[number]
 
 /** The values of each list filter. */
 export interface ListFilter {
+  readonly animeTags?: readonly string[]
+  readonly animeSources?: readonly string[]
+  readonly demographics?: readonly string[]
   readonly kinds?: ReadonlyArray<FilterKind>
   /** IMDb genres as `generos_imdb` names them ("Drama"). */
   readonly genres?: ReadonlyArray<string>
@@ -1377,6 +1388,7 @@ interface ClauseOptions {
   readonly kind?: TitleKind
   /** The titles TMDB lists now for each studio only it has (#3820). */
   readonly studioTitles?: ReadonlyMap<string, ReadonlyArray<string>>
+  readonly discovery?: DiscoveryIndex | null
   /** The titles on the page of each person (#4134). Explorar's; without it, as
    * in a Sessão, she has her titles in `PERSON_ROLES`. */
   readonly personTitles?: ReadonlyMap<string, ReadonlyArray<string>>
@@ -1401,6 +1413,7 @@ const fieldClause = (
     awardStatus,
     kind,
     studioTitles,
+    discovery,
     personTitles,
     credits,
   }: Required<ClauseOptions>,
@@ -1417,6 +1430,14 @@ const fieldClause = (
         const sql = any.length > 1 ? `(${any.join(' OR ')})` : any.join('')
         return { sql, params: kinds }
       }
+      case 'animeTags':
+      case 'animeSources':
+      case 'demographics':
+        return filmsClause(
+          values.flatMap((value) => [
+            ...(discovery?.[field].get(String(value))?.titles ?? []),
+          ]),
+        )
       case 'genres':
         return listClause(
           (m) =>
@@ -1597,6 +1618,7 @@ export const listFilterClauses = (
   db: Connection,
   filters: ListFilters,
   {
+    discovery = null,
     personTitles = new Map(),
     awardStatus = 'won',
     kind = 'film',
@@ -1618,6 +1640,7 @@ export const listFilterClauses = (
       awardStatus,
       kind,
       studioTitles,
+      discovery,
       personTitles,
       credits,
     }

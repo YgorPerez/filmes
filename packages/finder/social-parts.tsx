@@ -1,3 +1,5 @@
+import { titled as withYear } from './profile-words'
+import { titleLine } from './title-card'
 import {
   useCallback,
   useEffect,
@@ -193,8 +195,15 @@ export function EntryCard({
   )
 }
 
-export const titled = (film: { title: string; year: number | null }) =>
-  film.year ? `${film.title} (${film.year})` : film.title
+export const titled = (film: {
+  title: string
+  secondTitle?: string
+  year: number | null
+}) =>
+  titleLine({
+    title: withYear(film.title, film.year),
+    secondTitle: film.secondTitle,
+  })
 
 /** A block the size of a card while a read goes. */
 export const Busy = () => (

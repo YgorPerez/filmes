@@ -10,6 +10,7 @@ import {
   statsValues,
   listCreate,
   personSeen,
+  setShowState,
   avatarSet,
   childBirthYearSet,
   setProfilePublic,
@@ -102,8 +103,10 @@ test('the selected TV viewer creates privately, shares ordered notes and withdra
 })
 
 test('TV: asked for the preview, her Perfil and Listas come as her followers see them (#2155)', async () => {
-  const { api, deviceToken, shown, hidden } =
+  const { api, deviceToken, engine, shown, hidden } =
     await pairedWithLists(useFixture())
+  const show = 'tt9050701'
+  await engine.run(setShowState({ person: 'bruno', show, state: 'left' }))
   const reply = await api('perfil', deviceToken, { person: 'bruno' })
   expect(reply.status).toBe(200)
   const { profile, history } = (await reply.json()) as {
@@ -112,6 +115,10 @@ test('TV: asked for the preview, her Perfil and Listas come as her followers see
   }
   expect(profile.profile).toMatchObject({ handle: 'bruno', name: 'Bruno' })
   expect(profile.lists.map((list) => list.title)).toEqual(['Faróis'])
+  expect(profile.aside).toMatchObject({
+    paused: [],
+    left: [{ film: show, title: 'Vila Serena', kind: 'show' }],
+  })
   expect(Array.isArray(history.items)).toBe(true)
 
   const list = await api('lista', deviceToken, { person: 'bruno', id: shown })
@@ -636,6 +643,12 @@ test('Editar perfil and Reprodução open in a profile of the Casa, and its PIN 
   expect(await read('iara', { action: 'avatar', avatar: 'fox' })).toMatchObject(
     { saved: true, avatar: 'fox' },
   )
+  const titleNames = { main: 'romaji', second: 'none' }
+  expect(
+    await read('iara', { action: 'titleNames', titleNames }),
+  ).toMatchObject({ saved: true, titleNames })
+  expect(await read('iara')).toMatchObject({ titleNames })
+  expect(await read('bruno')).not.toHaveProperty('titleNames')
   for (const pin of ['1234', null])
     expect((await ask(token, 'iara', { action: 'pin', pin })).status).toBe(403)
   // The person in the body is the one the device has open.

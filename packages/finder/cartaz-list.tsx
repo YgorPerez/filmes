@@ -44,7 +44,7 @@ import {
   type SessionView,
 } from './session-view'
 import { Stars } from './star-scale'
-import { imdbText, runtimeText, seenStamp } from './title-card'
+import { titleLine, imdbText, runtimeText, seenStamp } from './title-card'
 import { GroupDetails, GroupReasons } from './title-sections'
 import { landFocus } from './tv-focus'
 import { BarRoom } from './viewport-root'
@@ -258,7 +258,7 @@ function FilmRow({
         focusable
         hasTVPreferredFocus={preferred === card.id && !opened}
         accessibilityLabel={[
-          `${card.number}. ${card.title}`,
+          `${card.number}. ${titleLine(card)}`,
           factsOf(card),
           ...notes,
           rowText(card, view),
@@ -277,7 +277,7 @@ function FilmRow({
           <View className="flex-1 gap-0.5">
             <Text numberOfLines={2} className="text-title-s text-fg">
               <Text className="text-fg-2">{card.number} </Text>
-              {card.title}
+              {titleLine(card)}
             </Text>
             <Facts card={card} />
             {notes.length > 0 && (
@@ -392,7 +392,7 @@ function OpenFilm({
           contentContainerClassName={tv ? 'gap-4 p-7' : 'gap-4 p-4.5'}
         >
           <BackLink preferred label="Voltar ao Cartaz" onPress={close} />
-          <PageTitle>{card.title}</PageTitle>
+          <PageTitle>{titleLine(card)}</PageTitle>
           <Facts card={card} />
           <Reasons card={card} view={view} tv={tv} />
           {title && (

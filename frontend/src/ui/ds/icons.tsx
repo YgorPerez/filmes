@@ -36,6 +36,7 @@ const PATHS = {
   filter: <path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4" />,
   close: <path d="M6.5 6.5l11 11M17.5 6.5l-11 11" />,
   check: <path d="M5 12.5l4.25 4.25L19 7" />,
+  pause: <path d="M9 6v12M15 6v12" />,
   // An excluded value: a ring with a bar across, the "no entry".
   exclude: (
     <>

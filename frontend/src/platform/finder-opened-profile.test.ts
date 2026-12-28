@@ -208,6 +208,8 @@ test('what takes her own sign-in refuses the device, and gives it no link nor to
     ['casa', { acao: 'senha', casa: tvCasa }],
     ['autorizar-perfil', { device: 'x', proof: 'y' }],
     ['relatorios', { automatic: false }],
+    ['servicos', undefined],
+    ['servico', { service: 'simkl', action: 'desconectar' }],
   ] as const) {
     const reply = await ask(action, token, 'bruno', body)
     expect([action, reply.status, await reply.json()]).toEqual([
@@ -347,4 +349,41 @@ test('the reads of a device in her profile are counted apart from the other ones
   expect((await ask('listas', deviceToken, 'iara')).status).toBe(200)
   expect((await ask('listas', deviceToken, 'iara')).status).toBe(429)
   expect((await ask('listas', token, 'bruno')).status).toBe(200)
+})
+
+test('the episode conversation opens by choice in the unlocked profile only', async () => {
+  const { ask, unlock, deviceToken, engine, as } = await device(useFixture())
+  const token = await unlock()
+  const target = 'episode:tt9050701.1.1'
+  const path = 'conversa?alvo=' + target
+  expect((await ask(path, deviceToken, 'bruno')).ok).toBe(false)
+  const post = (action: string, body: object) =>
+    ask(action, token, 'bruno', body)
+  expect(
+    (await post('comentar', { target, text: 'Final!', spoiler: true })).ok,
+  ).toBe(true)
+  const read = async (suffix = '') =>
+    (await ask(path + suffix, token, 'bruno')).json()
+  expect(await read()).toMatchObject({ watched: false, total: 1, comments: [] })
+  const page = await read('&mostrar=sim')
+  expect(page).toMatchObject({ comments: [{ text: 'Final!', spoiler: true }] })
+  const { id } = (page as { comments: [{ id: string }] }).comments[0]
+  expect(
+    (await post('comentario-editar', { id, text: 'Oi', spoiler: false })).ok,
+  ).toBe(true)
+  expect(await read('&mostrar=sim')).toMatchObject({
+    comments: [{ text: 'Oi' }],
+  })
+
+  expect((await post('comentario-apagar', { id })).ok).toBe(true)
+  expect(await read()).toMatchObject({ total: 0 })
+  expect(
+    (
+      await engine.run(
+        childBirthYearSet({ person: 'iara', birthYear: 2016 }),
+        as,
+      )
+    ).exitCode,
+  ).toBe(0)
+  expect((await ask(path + '&mostrar=sim', deviceToken, 'iara')).ok).toBe(false)
 })

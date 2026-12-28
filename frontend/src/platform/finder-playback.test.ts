@@ -6,6 +6,10 @@ import { DatabaseSync } from 'node:sqlite'
 import { beforeEach, expect, vi, test, onTestFinished } from 'vite-plus/test'
 import { downloadReceiver, type Download } from '@filmes/finder/client'
 import {
+  audioProfile,
+  audioProfileSet,
+  updateAnimeMap,
+  DEFAULT_AUDIO_PROFILE,
   childBirthYearSet,
   nameEpisodes,
   orderHouseholdDebrid,
@@ -18,12 +22,13 @@ import {
   tvPosition,
 } from '@filmes/engine'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
+import { refreshAniSkip } from '../../server/aniskip'
 import {
   RECORDED,
   recordFailure,
   recordingsCopy,
 } from '../../../packages/engine/test/sources/support.ts'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'
 import { PUBLIC_TRACKERS } from '../../server/live-seeds'
 import { forgetAddonAnswers } from '../../server/sources'
 import { playbackFile, preferLastFile } from '../../server/playback-file'
@@ -46,6 +51,7 @@ import {
   tvCasa,
   tvOwner,
   householdRequests,
+  withRecordings,
   pairedDevice,
   playback,
   direct,
@@ -434,6 +440,69 @@ test('Finder playback: only the signed-in member can report their own viewing an
   expect(await watched.json()).toEqual({ film, watched: '2026-11-20' })
   expect((await post('assistida', report)).ok).toBe(true)
   expect(await read()).toEqual(saved)
+})
+
+test('the TV profile picker withholds per-show choices until the PIN is cleared', async () => {
+  const fixture = useFixture()
+  const { engine, api, deviceToken } = await pairedDevice(fixture)
+  const person = 'iara'
+  const read = async () => {
+    const tv = (await (await api('perfis', deviceToken)).json()) as {
+      profiles: { person: string; playbackProfile: object }[]
+    }
+    return tv.profiles.find((p) => p.person === person)!.playbackProfile
+  }
+  const choices = {
+    skipFiller: ['tt9050703'],
+    animeVoices: { tt9050703: 'ja' },
+  }
+  await fixture.ok(
+    audioProfileSet({
+      person,
+      profile: { ...DEFAULT_AUDIO_PROFILE, ...choices },
+    }),
+  )
+  await setFinderPin(engine, person, '0042')
+  const locked = await read()
+  expect(locked).not.toHaveProperty('skipFiller')
+  expect(locked).not.toHaveProperty('animeVoices')
+  await setFinderPin(engine, person, null)
+  expect(await read()).toMatchObject(choices)
+})
+
+test('an anime voice chosen in a browser reaches a paired TV and back', async () => {
+  const fixture = useFixture()
+  const { api, deviceToken } = await pairedDevice(fixture)
+  const { post } = personalPlayback(fixture, { household: tvCasa })
+  const person = 'bruno'
+  const choice = { person, film: 'tt9050703', language: 'ja' }
+  await fixture.ok(
+    audioProfileSet({
+      person,
+      profile: { ...DEFAULT_AUDIO_PROFILE, animeAudio: 'dubbed' },
+    }),
+  )
+  expect((await post('audio-anime', choice)).ok).toBe(true)
+  const tv = (await (await api('perfis', deviceToken)).json()) as {
+    profiles: { person: string; playbackProfile: object }[]
+  }
+  expect(
+    tv.profiles.find((p) => p.person === person)?.playbackProfile,
+  ).toMatchObject({ animeVoices: { tt9050703: 'ja' } })
+  expect(
+    (await api('audio-anime', deviceToken, { ...choice, language: 'pt-BR' }))
+      .ok,
+  ).toBe(true)
+  expect((await fixture.ok(audioProfile({ person }))).profile).toMatchObject({
+    animeVoices: { tt9050703: 'pt-BR' },
+    animeAudio: 'dubbed',
+  })
+  expect((await post('audio-anime', { ...choice, person: 'ana' })).ok).toBe(
+    false,
+  )
+  expect(
+    (await post('audio-anime', { ...choice, language: 'invalid' })).ok,
+  ).toBe(false)
 })
 
 test('Finder playback: the Aparência da legenda she picks in the player is saved on her account and reaches the TV (#2045)', async () => {
@@ -1011,6 +1080,46 @@ test('Finder casting offers the phone only safe episodes and skips another Casa 
   })
 })
 
+test('the paired resolver maps one episode to MAL and sends its AniSkip alternatives beside IntroDB', async () => {
+  const fixture = withRecordings(useFixture())
+  appendFileSync(
+    join(fixture.config, 'anime_ids.toml'),
+    '\n[[entries]]\nsite="mal"\nid=40938\ntitle="tt9050703"\nranges=[{first=4,last=5,season=1,episode=1}]\n',
+  )
+  const { engine, api, deviceToken } = await pairedDevice(fixture)
+  const film = 'tt9050703'
+  sources({ ...direct, film, season: 1, episode: 2 })
+  expect((await engine.run(updateAnimeMap)).exitCode).toBe(0)
+  await refreshAniSkip()
+  const ask = async () =>
+    (
+      await api('resolver', deviceToken, {
+        household: tvCasa,
+        attendees: ['bruno'],
+        film,
+        season: 1,
+        episode: 2,
+        successor: true,
+      })
+    ).json()
+  expect(await ask()).toMatchObject({
+    markers: {
+      intro: { source: 'introdb' },
+      aniSkip: [
+        {
+          kind: 'intro',
+          source: 'aniskip',
+          start: 67.75,
+          end: 158.25,
+          duration: 1420.146,
+        },
+      ],
+    },
+  })
+  vi.stubEnv('FILMES_ANISKIP', 'off')
+  expect(await ask()).not.toHaveProperty('markers.aniSkip')
+})
+
 test('the resolver sends an episode its IntroDB markers, and none to an episode nobody timed', async () => {
   const { api, deviceToken } = await pairedDevice(useFixture())
   const film = 'tt9050703'
@@ -1032,9 +1141,9 @@ test('the resolver sends an episode its IntroDB markers, and none to an episode 
   expect(await resolve(marked, { successor: true })).toMatchObject({
     nextEpisode: { code: 'T2E1' },
     markers: {
-      recap: { start: 0, end: 8.5 },
-      intro: { start: 10, end: 30 },
-      credits: { start: 50, end: 60 },
+      recap: { start: 0, end: 8.5, source: 'introdb', duration: 60 },
+      intro: { start: 10, end: 30, source: 'introdb', duration: 60 },
+      credits: { start: 50, end: 60, source: 'introdb', duration: 60 },
     },
   })
   expect(await resolve(unmarked, { successor: true })).not.toHaveProperty(
@@ -1099,9 +1208,12 @@ test("without IntroDB markers, an episode gets the ones its season's audio finge
   })
   // IntroDB's markers, where it has them, still win.
   expect((await ask(2)).markers).toEqual({
-    recap: { start: 0, end: 8.5 },
-    intro: { start: 10, end: 30 },
-    credits: { start: 50, end: 60 },
+    fingerprint: expect.objectContaining({
+      intro: expect.objectContaining({ source: 'fingerprint' }),
+    }),
+    recap: { start: 0, end: 8.5, source: 'introdb', duration: 60 },
+    intro: { start: 10, end: 30, source: 'introdb', duration: 60 },
+    credits: { start: 50, end: 60, source: 'introdb', duration: 60 },
   })
 })
 
@@ -3911,6 +4023,37 @@ test('a throttled provider cancels its peer before grant revalidation can stall'
   expect(provider).toHaveBeenCalledTimes(2)
 })
 
+test('the TV gets the casting profile’s two names in its single title field', async () => {
+  const fixture = useFixture()
+  const { api, deviceToken } = await pairedDevice(fixture)
+  const db = new DatabaseSync(fixture.database)
+  try {
+    db.prepare(
+      'UPDATE filmes SET titulo_original = ?, titulo_br = ? WHERE id = ?',
+    ).run('Suna no Tōdai', 'O Farol', 'tt9000101')
+  } finally {
+    db.close()
+  }
+  const cast = async () =>
+    (
+      await api('transmitir', deviceToken, {
+        household: tvCasa,
+        attendees: ['bruno'],
+        film: 'tt9000101',
+      })
+    ).json()
+  expect(await cast()).toEqual([
+    { film: 'tt9000101', title: 'O Farol · Suna no Tōdai' },
+  ])
+  const saved = await api('meu-perfil', deviceToken, {
+    person: 'bruno',
+    action: 'titleNames',
+    titleNames: { main: 'original', second: 'none' },
+  })
+  expect(await saved.json()).toMatchObject({ saved: true })
+  expect(await cast()).toEqual([{ film: 'tt9000101', title: 'Suna no Tōdai' }])
+})
+
 test('the TV can name any title the addons may play, before it asks who watches (#3037)', async () => {
   const { api, deviceToken } = await pairedDevice(useFixture())
   const cast = async (film: string, attendees = ['bruno']) =>
@@ -3966,4 +4109,34 @@ test('refreshing a cached browser listing asks the addons again without opening 
     asked - 1,
   )
   expect(calls.some((path) => path.includes('addMagnet'))).toBe(false)
+})
+
+test('a spoiler preference also covers casting, player labels and the next episode', async () => {
+  const f = useFixture()
+  const { api, deviceToken } = await pairedDevice(f)
+  const first = { film: 'tt9050703', season: 1, episode: 1 }
+  sources({ ...direct, ...first }, { ...direct, ...first, season: 2 })
+  const target = { household: tvCasa, attendees: ['bruno', 'iara'] }
+  await f.ok(
+    audioProfileSet({
+      person: 'iara',
+      profile: { ...DEFAULT_AUDIO_PROFILE, hideSpoilers: true },
+    }),
+  )
+  const resolved = await api('resolver', deviceToken, {
+    ...first,
+    ...target,
+    episodeId: 'tt9050731',
+    successor: true,
+  })
+  const hidden = { code: 'T2E1', title: '', hidden: true }
+  expect(await resolved.json()).toMatchObject({
+    nextEpisode: hidden,
+    allEpisodes: [{ label: 'T1E1' }, { label: 'T1E2' }, { label: 'T2E1' }],
+  })
+  const cast = await api('transmitir', deviceToken, target)
+  expect(await cast.json()).toMatchObject([
+    { item: { title: '' } },
+    { item: hidden },
+  ])
 })

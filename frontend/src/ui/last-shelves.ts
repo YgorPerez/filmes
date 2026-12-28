@@ -4,6 +4,7 @@
 
 import type { QueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
+import { homeTimeZone } from '@filmes/finder/home-sessions'
 import { PAGE_LIMIT_MS } from '@filmes/finder/page-read'
 import type { readHomeShelves } from '#/content/home-shelves'
 import { ownerQuery } from '#/content/owner'
@@ -19,6 +20,7 @@ export const shelvesKey = (person: string) => [
   ...ownerQuery.queryKey,
   person,
   'shelves',
+  homeTimeZone(),
 ]
 
 /** The shelves `person` last saw, or none yet. */

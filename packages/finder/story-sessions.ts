@@ -114,9 +114,16 @@ const LIKE: SeedTile = {
   newToThem: true,
 }
 
-const tellFilm = ({ id, title, year, poster }: TellFilm): TellFilm => ({
+const tellFilm = ({
   id,
   title,
+  secondTitle,
+  year,
+  poster,
+}: TellFilm): TellFilm => ({
+  id,
+  title,
+  ...(secondTitle && { secondTitle }),
   ...(year && { year }),
   ...(poster && { poster }),
 })

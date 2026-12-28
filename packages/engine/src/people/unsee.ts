@@ -5,6 +5,7 @@ import {
   type EngineError,
   type Environment,
 } from '../runtime/EngineError.ts'
+import { syncsAll } from '../imports/service-plays.ts'
 import type { Run } from '../runtime/Run.ts'
 import { filmName, unknownToTrakt } from '../sessions/history.ts'
 import {
@@ -291,7 +292,8 @@ const removalOutcome = (
   Effect.gen(function* () {
     const { film } = hold
     const connection = yield* TraktAccess
-    if (connection === null) return { sent: false }
+    // The sync of the services takes it out, and only the play it knows.
+    if (connection === null || syncsAll(connection)) return { sent: false }
     const again = yield* (yield* Sqlite).read((db) =>
       db.get(
         'SELECT 1 FROM ja_vistos WHERE pessoa = ? AND filme_id = shown_title(?) LIMIT 1',

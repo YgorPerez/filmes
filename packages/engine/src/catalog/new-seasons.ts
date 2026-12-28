@@ -112,7 +112,7 @@ export const newSeasons = (
 /** The shows someone follows: in progress, finished or on her Watchlist, the
  * latest she touched first; `person` null, of everyone. The entry shown
  * stands for a work the IMDb lists twice. */
-const followedShows = (person: string | null) =>
+export const followedShows = (person: string | null) =>
   Effect.flatMap(Sqlite, (sqlite) =>
     sqlite.read((db) =>
       Effect.map(

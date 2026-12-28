@@ -1,3 +1,4 @@
+import { refreshAniSkip } from '../../server/aniskip'
 import { BORROWED_PROFILE } from '#/content/profile-reasons'
 import { dirname, join } from 'node:path'
 import {
@@ -14,11 +15,17 @@ import {
   warmTastes,
   type AdminJobs,
   type Engine,
+  syncServices,
+  updateAnimeMap,
+  updateAnimeFacts,
+  joinImported,
   type Outcome,
   type Vars,
   normalizeEmail,
 } from '@filmes/engine'
-import { logEngineError } from './engine-log'
+import { aniListServices } from './anilist'
+import { logEngineError, valueOrCode } from './engine-log'
+import { malServices } from './mal'
 import { peopleDirectory } from './people-directory'
 import {
   borrowedProfile,
@@ -27,6 +34,9 @@ import {
   serverEnv,
   timedEngine,
 } from './server-env'
+import { serviceWakes } from './service-wakes'
+import { kitsuServices } from './kitsu'
+import { simklServices } from './simkl'
 import { traktConnection } from './trakt'
 
 export { logEngineError, normalizeEmail }
@@ -51,11 +61,36 @@ export function engineVars(env: NodeJS.ProcessEnv): Vars {
 
 let engine: Engine | undefined
 
+/** Syncs the connected services of a Pessoa (#4232), as nobody's request: its
+ * writes are not hers to be limited (#527), and an episode the TV ends in her
+ * profile goes too. Never rejects: what fails stays in the sync record of each
+ * service and in the log. */
+export async function syncServicesOf(
+  input: Parameters<typeof syncServices>[0],
+): Promise<{ readonly busy: boolean }> {
+  return (
+    valueOrCode(
+      'services sync',
+      await processEngine().run(syncServices(input)),
+    ) ?? { busy: false }
+  )
+}
+
+/** The same a little later, for whoever changed something of hers. */
+export const syncServicesSoon = serviceWakes(syncServicesOf)
+
 /** The process's one engine. A broken environment (no `FILMES_CONFIG`) is
  * not a crash: every run answers with that error. */
 const processEngine = (): Engine =>
   (engine ??= makeEngine(engineVars(process.env), {
     trakt: traktConnection(process.env, () => peopleDirectory(appEngine())),
+    services: [
+      simklServices,
+      aniListServices,
+      kitsuServices,
+      malServices,
+    ].flatMap((of) => of(process.env, () => peopleDirectory(appEngine()))),
+    wake: syncServicesSoon,
     // A Pessoa's stored Notas previstas (#1703) are computed in the admin
     // worker, and the page that asked goes on with what it has.
     predictions: (person) => {
@@ -261,11 +296,57 @@ async function readShowsDaily(log: (line: string) => void) {
   setTimeout(() => void readShowsDaily(log), DAY_MS).unref()
 }
 
+const HOUR_MS = 3_600_000
+
+async function updateSkipsWeekly() {
+  const ok = await refreshAniSkip()
+  setTimeout(() => void updateSkipsWeekly(), ok ? 7 * DAY_MS : HOUR_MS).unref()
+}
+
+/** The anime id map (#4184), now and each day; sooner after a day whose
+ * files did not come, which leaves the last map and the reason in the log. */
+async function updateAnimeDaily(log: (line: string) => void) {
+  const outcome = await appEngine().run(updateAnimeMap)
+  const failed = outcome.exitCode !== 0
+  if (failed) {
+    const { code, message } = outcome.output.error
+    // Only the map download formats its own message from safe categories.
+    const detail = code === 'source_unavailable' ? `: ${message}` : ''
+    log(`engine: anime map: ${code}${detail}`)
+  } else if (outcome.output.updated)
+    log(`engine: anime map: ${outcome.output.entries} entries`)
+  await warmStep(
+    () => appEngine().run(updateAnimeFacts),
+    ({ titles, sourceWorks, demographics, studios, voices, failure }) =>
+      `anime facts for ${titles} titles (works ${sourceWorks}, demographics ${demographics}, studios ${studios}, voices ${voices})` +
+      (failure ? `, source failure: ${failure}` : ''),
+    log,
+  )
+  setTimeout(
+    () => void updateAnimeDaily(log),
+    failed ? HOUR_MS : DAY_MS,
+  ).unref()
+}
+
+/** What the imports name and the Catálogo lacks (#4185), now and each day:
+ * the imports of before, and what one left for later. */
+async function joinImportedDaily(log: (line: string) => void) {
+  await warmStep(
+    () => appEngine().run(joinImported),
+    (titles) => `${titles} imported titles into the Catálogo`,
+    log,
+  )
+  setTimeout(() => void joinImportedDaily(log), DAY_MS).unref()
+}
+
 /** What is made ahead while the app already serves: the homes left (#3168),
  * then each day's, before anyone is up. It never ends. */
 async function warmWhileServing(log: (line: string) => void) {
   // Beside the homes: it waits for TMDB, not for the processor.
   void readShowsDaily(log)
+  void updateSkipsWeekly()
+  void updateAnimeDaily(log)
+  void joinImportedDaily(log)
   await warmStep(
     () => appEngine().run(warmOtherHomes),
     (homes) => `${homes} other homes`,
