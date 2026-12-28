@@ -6,6 +6,7 @@ import { addons as listed } from './addons/index'
 import { hdrFormats } from './addons/release'
 import { asKnown, knownSufficient } from './known-sufficient'
 import { isDirect } from './direct-http'
+import { leadEquivalents, likenessOf } from './equivalent-files'
 import { withLinks, type Place } from './direct-rank'
 import {
   askedLanguages,
@@ -1122,70 +1123,40 @@ function directMp4(s: Ranked, ranking: Ranking) {
   )
 }
 
-/** A slow open says nothing about bandwidth. Only swap adjacent final ties
- * held by the same key, with matching playback characteristics (#4929). */
-function directTwin(s: Ranked, ranking: Ranking) {
+type FileRank = { stream: Ranked; route: PlaybackRoute; tiers: number[] }
+
+/** What a file has in common with the ones that may play in its place (#4960):
+ * a ready MP4 this device opens as it is, through the same key, that every rule
+ * above the seeds puts in the same place. None for any other file. */
+function equivalence({ stream, route, tiers }: FileRank, asked: Ranking) {
+  const ranking = throughKey(stream, asked)
   if (
-    !held(s, ranking) ||
-    !s.resolution ||
-    !directMp4(s, ranking) ||
-    isUnstated(s) ||
-    s.ambiguousAudio ||
-    refusedByAll(s, ranking)
+    route !== 'debrid' ||
+    !held(stream, ranking) ||
+    refusedByAll(stream, ranking) ||
+    isUnstated(stream) ||
+    !directMp4(stream, ranking)
   )
     return
-  return JSON.stringify([
-    s.kind,
-    s.addons,
-    s.codec,
-    s.hdr,
-    s.audioCodec,
-    s.channels,
-    s.audio,
-    s.heard,
-    s.assumedAudio,
-    s.assumedEnglish,
-    s.selfSufficient,
-  ])
+  const likeness = likenessOf(stream)
+  const key = asked.keys?.findIndex(({ cached }) => cached === ranking.cached)
+  return likeness && JSON.stringify([tiers, key, likeness])
 }
 
-type FileRank = { stream: Ranked; route: PlaybackRoute; key: number[] }
-
-function sameDirectRank(a: FileRank, b: FileRank, asked: Ranking) {
-  if (
-    a.route !== 'debrid' ||
-    b.route !== 'debrid' ||
-    a.stream.resolution !== b.stream.resolution ||
-    before(a.key, b.key)
+/** The automatic resume of a TV that saw a file open slowly tries its
+ * equivalents first (#4929, #4960), wherever they are. A slow open says nothing
+ * about bandwidth, so the file stays right behind them. */
+function afterSlowOpen<T extends FileRank>(ranked: T[], asked: Ranking) {
+  const { browser, device, pickedQuality, observed } = asked
+  if (!browser || device !== 'tv' || pickedQuality || !observed) return ranked
+  const isSlow = ({ stream }: T) =>
+    observed.get(playbackFile(stream))?.slowDirect === true
+  if (!ranked.some(isSlow)) return ranked
+  return leadEquivalents(
+    ranked,
+    (file) => equivalence(file, asked),
+    (file) => last(isSlow(file)),
   )
-    return false
-  const ranking = throughKey(a.stream, asked)
-  const twin = directTwin(a.stream, ranking)
-  const other = throughKey(b.stream, asked)
-  return (
-    twin &&
-    ranking.cached === other.cached &&
-    twin === directTwin(b.stream, other)
-  )
-}
-
-function slowOnTv(asked: Ranking) {
-  if (asked.browser && asked.device === 'tv' && !asked.pickedQuality)
-    return asked.observed
-}
-
-function breakDirectTie<T extends FileRank>(keyed: T[], asked: Ranking) {
-  const observed = slowOnTv(asked)
-  if (!observed) return
-  const slow = ({ stream }: FileRank) =>
-    observed.get(playbackFile(stream))?.slowDirect
-  const i = keyed.findIndex(slow)
-  const a = keyed[i]
-  const b = keyed[i + 1]
-  if (a && b && !slow(b) && sameDirectRank(a, b, asked)) {
-    keyed[i] = b
-    keyed[i + 1] = a
-  }
 }
 
 /** The order source choice follows (#2575): plays on this device > not one a
@@ -1217,7 +1188,8 @@ function rankFiles(
   const language = asked.requestedAudio ?? asked.language
   const standing = standingOf(asked)
   const known = asked.debrid ? knownSufficient(streams, asked) : undefined
-  const key = (
+  /** All that orders a file but how many share it. */
+  const tiersOf = (
     s: Ranked,
     route: PlaybackRoute,
     ranking: Ranking,
@@ -1250,9 +1222,17 @@ function rankFiles(
       ...(compared ? standing(route, s.addons[0] ?? '') : NEUTRAL),
       // Below 1080p, what Real-Debrid already holds only breaks a tie (#2567).
       last(route !== 'debrid' || !held(s, ranking)),
-      ...sharedOrder(s, language, ranking),
     ]
   }
+  const key = (
+    s: Ranked,
+    route: PlaybackRoute,
+    ranking: Ranking,
+    compared?: boolean,
+  ) => [
+    ...tiersOf(s, route, ranking, compared),
+    ...sharedOrder(s, language, ranking),
+  ]
   /** The better route of a stream both reach. History decides between them
    * only when both routes have it: a route nobody played is not worse. */
   const routeOf = (s: Ranked, ranking: Ranking): PlaybackRoute => {
@@ -1285,11 +1265,12 @@ function rankFiles(
         : stream
       const route = routeOf(compared, ranking)
       const converts = ranking.debrid && ranking.debrid.converts
-      return { stream, route, converts, key: key(stream, route, ranking) }
+      const tiers = tiersOf(stream, route, ranking)
+      const shared = sharedOrder(stream, language, ranking)
+      return { stream, route, converts, tiers, key: [...tiers, ...shared] }
     })
   keyed.sort((a, b) => before(a.key, b.key))
-  breakDirectTie(keyed, asked)
-  return keyed.map(
+  return afterSlowOpen(keyed, asked).map(
     ({ stream: { assumedEnglish, ...listed }, route, converts }) => {
       // Known only of a device that says what it plays.
       const unplayable =
