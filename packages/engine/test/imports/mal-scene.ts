@@ -26,7 +26,7 @@ import {
   type useAnime,
 } from '../anime-shows.ts'
 import { FakeService } from '../sources/fake-service.ts'
-import { installed, MalSite, type MalStatus } from '../sources/mal-site.ts'
+import { MalSite, type MalStatus } from '../sources/mal-site.ts'
 import { ok, person } from './two-services.ts'
 
 // Teo's MyAnimeList (#4199): Naruto is one entry there, Attack on Titan six, and Spirited Away a film.
@@ -59,6 +59,21 @@ export const row = (
   more = '',
 ) =>
   `<anime><series_animedb_id>${id}</series_animedb_id><my_status>${WORDS[status]}</my_status><my_watched_episodes>${progress}</my_watched_episodes><my_score>${score}</my_score>${more}</anime>`
+
+/** The engine keeps the first `fetch` it finds, so it is one for the file. */
+let current: MalSite | undefined
+const network: typeof fetch = (address, init) =>
+  current!.answer(
+    String(address instanceof Request ? address.url : address),
+    init,
+  )
+
+/** `site` answers all of the engine's requests. */
+const installed = (site: MalSite) => {
+  current = site
+  vi.stubGlobal('fetch', network)
+  return site
+}
 
 export const malScene = async (
   scene: ReturnType<typeof useAnime>,

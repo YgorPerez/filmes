@@ -160,9 +160,7 @@ test('a day after the file, a title it lacks waits for her word', async () => {
   expect(await s.answer(true, [SHOW])).toEqual({ answered: 1 })
   expect(await s.answer(false)).toEqual({ answered: 1 })
   await s.sync()
-  expect(s.sent()).toEqual([
-    '20 status=watching&num_watched_episodes=2&score=0',
-  ])
+  expect(s.sent()).toEqual(['20 status=watching&num_watched_episodes=2'])
   await s.sync()
   expect((await s.summary()).sends!.asks).toEqual([])
   // A file that has it says all there is to know.

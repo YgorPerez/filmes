@@ -140,17 +140,22 @@ export function planOf(here: Here, old: MalEntry, fresh: boolean): Plan {
     if (!open && (!fresh || entry.out !== undefined))
       return { do: entry.out === 'left' ? 'nothing' : 'ask', entry }
     const { out: _out, sure: _sure, ...rest } = entry
+    // With no Nota here, it says nothing of one she may have there.
+    const fields = FIELDS.filter(
+      (field) =>
+        field !== 'score' || score > 0 || entry.open?.includes('score'),
+    )
     return {
       do: 'put',
-      fields: FIELDS,
+      fields,
       entry: {
         ...rest,
         was: now,
         known: { status, progress, score },
         before: entry.before ?? null,
-        sent: FIELDS,
-        touched: FIELDS,
-        open: FIELDS,
+        sent: fields,
+        touched: fields,
+        open: fields,
       },
     }
   }

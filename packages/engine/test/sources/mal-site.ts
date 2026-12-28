@@ -1,5 +1,3 @@
-import { vi } from 'vite-plus/test'
-
 // MyAnimeList in memory (#4199), by its documentation of 2026-12-28 (https://myanimelist.net/apiconfig/references/api/v2): the two
 // writes to an entry of her list and nothing else. Any other request is kept in `forbidden` and fails, so a test sees it.
 
@@ -21,14 +19,6 @@ export type Trouble = 'lost' | 'offline' | Response
 
 const PATH = /^\/v2\/anime\/(\d+)\/my_list_status$/
 const FIELDS = new Set(['status', 'score', 'num_watched_episodes'])
-
-/** The engine keeps the first `fetch` it finds, so it is one for the file. */
-let current: MalSite | undefined
-const network: typeof fetch = (address, init) =>
-  current!.answer(
-    String(address instanceof Request ? address.url : address),
-    init,
-  )
 
 const cut = () =>
   new TypeError('fetch failed', { cause: new Error('read ECONNRESET') })
@@ -118,11 +108,4 @@ export class MalSite {
       ),
     )
   }
-}
-
-/** `site` answers all of the engine's requests. */
-export const installed = (site: MalSite) => {
-  current = site
-  vi.stubGlobal('fetch', network)
-  return site
 }
