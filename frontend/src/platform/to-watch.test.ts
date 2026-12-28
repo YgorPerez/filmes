@@ -3,6 +3,7 @@ import {
   type Engine,
   type EngineServices,
   type Run,
+  markEpisodes,
   setShowState,
   tvPosition,
   watchlistAdd,
@@ -204,4 +205,30 @@ test('a cursor of no page, a stranger and a profile behind its PIN are refused',
     casa.api('para-ver', casa.partial, { person })
   expect((await read('bruno')).status).toBe(200)
   expect((await read('iara')).status).toBe(403)
+})
+
+test('the site, phone and TV include manual progress without a playback source in the started filter', async () => {
+  const { engine, device, phone } = await toWatchCasa(useFixture())
+  vi.spyOn(engines, 'appEngine').mockReturnValue(engine)
+  const show = 'tt9050702'
+  await engine.run(
+    markEpisodes({ person: 'bruno', show, episodes: ['tt9050721'] }),
+  )
+  const asked = { situacao: 'comecados' }
+  const page = await site('bruno', asked)
+  expect(page?.films).toContainEqual(
+    expect.objectContaining({
+      id: show,
+      started: true,
+      position: 0,
+      episode: expect.objectContaining({ episode: 'tt9050722', code: 'T1E2' }),
+    }),
+  )
+  expect(await (await phone('?situacao=comecados')).json()).toEqual(page)
+  expect(await (await device({ person: 'bruno', ...asked })).json()).toEqual(
+    page,
+  )
+  expect(
+    await (await device({ person: 'iara', ...asked })).json(),
+  ).toMatchObject({ total: 0 })
 })

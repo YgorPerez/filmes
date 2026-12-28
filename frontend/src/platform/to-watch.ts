@@ -39,29 +39,25 @@ const SORT = {
 /** Whose Para ver: the profile in use, in all her Casas, or in the one Casa of a device or a browser. */
 type Whose = { readonly person: string } | ProfileAsked
 
-/** The page `asked` names, by an address's words and the `cursor` of the page before; `available` says whether an
- * episode plays, and `log` why the engine refused. The routes call it as `ownToWatch` (`households.ts`). */
+/** The page `asked` names, by an address's words and the `cursor` of the page before;
+ * `log` why the engine refused. The routes call it as `ownToWatch` (`households.ts`). */
 export async function toWatchPage(
   engine: Engine,
   whose: Whose,
   asked: Readonly<Record<string, unknown>>,
-  available: Parameters<typeof toWatch>[1],
   log: (outcome: { output: ErrorOutput }) => void,
 ): Promise<Outcome<ToWatchView>> {
   const { person } = whose
   const { situacao, ordem, ...kinds } = toWatchFields(asked)
   const { cursor } = asked
   const read = await engine.run(
-    toWatch(
-      {
-        ...('access' in whose && { profile: whose }),
-        ...(situacao && { situation: SITUATION[situacao] }),
-        ...(ordem && { sort: SORT[ordem] }),
-        kinds: kindSides(kinds),
-        ...(typeof cursor === 'string' && cursor !== '' && { cursor }),
-      },
-      available,
-    ),
+    toWatch({
+      ...('access' in whose && { profile: whose }),
+      ...(situacao && { situation: SITUATION[situacao] }),
+      ...(ordem && { sort: SORT[ordem] }),
+      kinds: kindSides(kinds),
+      ...(typeof cursor === 'string' && cursor !== '' && { cursor }),
+    }),
     { owner: person },
   )
   if (read.exitCode !== 0) {
