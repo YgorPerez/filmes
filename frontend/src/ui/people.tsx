@@ -1,4 +1,5 @@
 import { reportFailure, TOLD } from '@filmes/finder/failure-report'
+import { MAL_EXPORT, SERVICES_WORDS } from '@filmes/finder/service-connections'
 import { Input } from './shadcn/input'
 import { AppLink, Button, BusyLabel } from './ds/button'
 import { personCreateSubmit } from '#/content/people-mutations'
@@ -3018,6 +3019,7 @@ export function PersonImportsScreen({
     href: personPath(slug, own),
     label: COPY.back(name, own),
   })
+  if (opened === 'myanimelist' && own) return <MyAnimeListStep slug={slug} />
   return (
     <PostAnswers onAnswer={onAnswer}>
       <Screen
@@ -3183,6 +3185,7 @@ const ROW_OF: Readonly<Record<OpenedSource, { row: Row; service?: string }>> = {
   simkl: { row: 'outro', service: 'Simkl' },
   csv: { row: 'outro' },
   anime: { row: 'outro' },
+  myanimelist: { row: 'outro' },
 }
 
 type SourcesProps = {
@@ -4108,7 +4111,33 @@ function ScoreScales({
   )
 }
 
-function AnimeList({ slug }: { slug: string }) {
+/** The endings, and the types Android gives such a file: its picker goes by
+ * the type alone, and greys out a `.gz` saved under another one (#5146). */
+const ANIME_FILES = [
+  '.xml',
+  '.gz',
+  '.json',
+  'application/xml',
+  'text/xml',
+  'application/gzip',
+  'application/x-gzip',
+  'application/octet-stream',
+].join()
+
+/** An anime list, from the file to what came of it. */
+function AnimeFile({
+  slug,
+  label,
+  lead = false,
+  after,
+}: {
+  slug: string
+  label: string
+  /** Its button is the page's main one. */
+  lead?: boolean
+  /** Where she goes once it is in. */
+  after?: ReactNode
+}) {
   const router = useRouter()
   const [file, pick] = useState<File | null>(null)
   const [result, show] = useState<AnimeAnswer>()
@@ -4151,22 +4180,13 @@ function AnimeList({ slug }: { slug: string }) {
     }
   }
   return (
-    <div id="anime" className="flex scroll-mt-4 flex-col gap-3.5">
-      <h3 className="text-title-s">MyAnimeList, Kitsu e AniList</h3>
-      <p>
-        Escolha o JSON do AniList ou o XML ou XML.gz do MyAnimeList ou do Kitsu.
-        O Kitsu só exporta títulos com código do MyAnimeList. Suas Notas do
-        Finder ficam como estão. Um episódio já visto no Finder continua visto,
-        mesmo que o arquivo novo tenha menos; se você conectou o MyAnimeList, o
-        próximo envio sobe o progresso de lá de novo e manda de novo a nota que
-        você deu aqui.
-      </p>
+    <>
       <fieldset className="min-w-0" disabled={busy}>
         <FilePicker
           name="anime"
-          label="Lista de anime"
+          label={label}
           pickedLabel="Lista selecionada"
-          accept=".xml,.gz,.json"
+          accept={ANIME_FILES}
           extensions={['.xml', '.gz', '.json']}
           wrongType="Escolha o JSON, XML ou XML.gz da lista."
           copy={COPY.picker}
@@ -4197,9 +4217,10 @@ function AnimeList({ slug }: { slug: string }) {
           }}
         />
       )}
+      {done && after}
       {!done && !asking && (
         <Button
-          variant="secondary"
+          variant={lead && file ? 'primary' : 'secondary'}
           disabled={!file || busy}
           onClick={() => void send()}
         >
@@ -4210,7 +4231,71 @@ function AnimeList({ slug }: { slug: string }) {
               : 'Ver prévia da lista'}
         </Button>
       )}
+    </>
+  )
+}
+
+function AnimeList({ slug }: { slug: string }) {
+  return (
+    <div id="anime" className="flex scroll-mt-4 flex-col gap-3.5">
+      <h3 className="text-title-s">MyAnimeList, Kitsu e AniList</h3>
+      <p>
+        Escolha o JSON do AniList ou o XML ou XML.gz do MyAnimeList ou do Kitsu.
+        O Kitsu só exporta títulos com código do MyAnimeList. Suas Notas do
+        Finder ficam como estão. Um episódio já visto no Finder continua visto,
+        mesmo que o arquivo novo tenha menos; se você conectou o MyAnimeList, o
+        próximo envio sobe o progresso de lá de novo e manda de novo a nota que
+        você deu aqui.
+      </p>
+      <AnimeFile slug={slug} label="Lista de anime" />
     </div>
+  )
+}
+
+/** The page that waits for MyAnimeList's file while she gets it there, in
+ * another tab (#5146): only what she needs as she comes back. */
+function MyAnimeListStep({ slug }: { slug: string }) {
+  const { step } = SERVICES_WORDS.file
+  const name = SERVICE_NAMES.myanimelist
+  const services = `${servicePath('myanimelist')}#myanimelist`
+  return (
+    <Screen
+      title={step.title(name)}
+      back={{ href: services, label: SERVICES_WORDS.title }}
+    >
+      <ol className="flex list-decimal flex-col gap-1 pl-5.5 text-body-m">
+        {step.steps(name).map((line) => (
+          <li key={line}>{line}</li>
+        ))}
+      </ol>
+      <a
+        href={MAL_EXPORT}
+        target="_blank"
+        rel="noopener noreferrer"
+        className={buttonClass({
+          variant: 'quiet',
+          className: 'self-start px-0',
+        })}
+      >
+        {step.open(name)}
+      </a>
+      <AnimeFile
+        slug={slug}
+        label={`Arquivo do ${name}`}
+        lead
+        after={
+          <>
+            <p>{step.done(name)}</p>
+            <AppLink
+              href={services}
+              className={buttonClass({ className: 'self-start' })}
+            >
+              {step.back}
+            </AppLink>
+          </>
+        }
+      />
+    </Screen>
   )
 }
 

@@ -1,6 +1,7 @@
 import { FileTransfer } from './file-transfer'
 import { FinderDevice } from './device'
 import { ImportScreen, type Report } from './import-screen'
+import { SERVICES_WORDS } from './service-connections'
 import { ScreenFrame } from './story-screen'
 import { framed, phone, tv } from './story-rooms'
 
@@ -43,6 +44,17 @@ async function send(input: Record<string, unknown>) {
       unresolvedShows: 0,
       unresolvedEpisodes: 0,
     }
+  if (input.original === 'lista.xml')
+    return {
+      source: 'myanimelist',
+      matched: 41,
+      episodes: 512,
+      rewatches: 2,
+      rewatching: 0,
+      manga: 0,
+      adult: 0,
+      outside: 1,
+    }
   if (input.original === 'lista.json') {
     if (!input.scale) return { needsScale: true }
     return {
@@ -64,7 +76,13 @@ async function send(input: Record<string, unknown>) {
   return REPORT
 }
 
-function Importar({ television }: { television: boolean }) {
+function Importar({
+  television,
+  openMyAnimeList,
+}: {
+  television: boolean
+  openMyAnimeList?: () => void
+}) {
   return (
     <ScreenFrame television={television} {...(!television && { tab: 'you' })}>
       <ImportScreen
@@ -74,6 +92,7 @@ function Importar({ television }: { television: boolean }) {
         back={press}
         history={press}
         web={press}
+        openMyAnimeList={openMyAnimeList}
       />
     </ScreenFrame>
   )
@@ -104,6 +123,23 @@ async function resolveTitle({ canvas, userEvent }: Play) {
 export const Phone = {
   ...phone,
   render: () => <Importar television={false} />,
+}
+
+/** She is getting MyAnimeList's file, and comes back to this (#5146). */
+export const PhoneMyAnimeList = {
+  ...phone,
+  render: () => <Importar television={false} openMyAnimeList={press} />,
+}
+export const PhoneMyAnimeListDone = {
+  ...PhoneMyAnimeList,
+  async play({ canvas, userEvent }: Play) {
+    const { pick, back } = SERVICES_WORDS.file.step
+    FinderDevice.pickImport = async () =>
+      JSON.stringify({ original: 'lista.xml', selection: 'arquivo-4' })
+    await userEvent.click(canvas.getByText(pick))
+    await userEvent.click(await canvas.findByText('Confirmar importação'))
+    await canvas.findByText(back)
+  },
 }
 
 export const TV = { ...tv, render: () => <Importar television /> }

@@ -3,6 +3,7 @@ import {
   asksPassword,
   CONSENTS,
   isConnectable,
+  MAL_EXPORT,
   SERVICES_WORDS as COPY,
   waitingWords,
   type AskedView,
@@ -13,6 +14,7 @@ import {
   type ServiceView,
   type WaitingView,
 } from '@filmes/finder/service-connections'
+import { useRouter } from '@tanstack/react-router'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import {
   connectPath,
@@ -183,11 +185,24 @@ function ServicePanel({
         {connected && !child && way !== 'file' && (
           <Connected view={view} way={way} wrong={wrong} />
         )}
-        {remains && <Remains service={service} way={way} />}
+        {remains && (
+          <PlainNotice>
+            {way === 'write' ? COPY.remainsWrite(name) : COPY.remains(name)}
+          </PlainNotice>
+        )}
         {!connected && !child && isConnectable(service) && way !== 'file' && (
           <Offer service={service} way={way} open={open} wrong={wrong} />
         )}
-        {way !== 'both' && !child && <FileWay view={view} />}
+        {/* After the way to connect again (#5146). */}
+        {remains && (
+          <Post
+            action={disconnectPath(service)}
+            label={way === 'write' ? COPY.eraseWrite : COPY.erase(name)}
+          />
+        )}
+        {(way === 'file' || (way === 'write' && connected)) && !child && (
+          <FileWay view={view} />
+        )}
         {waiting.length > 0 && <Waiting view={view} open={dismissing} />}
         {connected && isConnectable(service) && (
           <Leaving service={service} undo={undo} child={child} />
@@ -218,22 +233,8 @@ function Offer({
         label={COPY.connect(SERVICE_NAMES[service])}
         open={open}
         wrong={wrong}
-      />
-    </>
-  )
-}
-
-/** What is left here of a service she disconnected, and the way to erase it. */
-function Remains({ service, way }: Pick<ServiceView, 'service' | 'way'>) {
-  const name = SERVICE_NAMES[service]
-  return (
-    <>
-      <PlainNotice>
-        {way === 'write' ? COPY.remainsWrite(name) : COPY.remains(name)}
-      </PlainNotice>
-      <Post
-        action={disconnectPath(service)}
-        label={way === 'write' ? COPY.eraseWrite : COPY.erase(name)}
+        // Its file waits for the connection, so this is the first button.
+        lead={way === 'write'}
       />
     </>
   )
@@ -658,13 +659,22 @@ function Consent({
   label,
   open,
   wrong,
+  lead = false,
 }: {
   service: ConnectableService
   way: 'both' | 'write'
   label: string
   open: boolean
   wrong: FormError | undefined
+  /** Closed, it is a button in place of a row (#5146). */
+  lead?: boolean
 }) {
+  const [pressed, press] = useState(false)
+  const place = useRef<HTMLFormElement>(null)
+  // The button she pressed gave its place to the form.
+  useEffect(() => {
+    if (pressed) place.current?.focus()
+  }, [pressed])
   const name = SERVICE_NAMES[service]
   const box = useRef<HTMLElement>(null)
   const missing = useId()
@@ -673,48 +683,60 @@ function Consent({
   useEffect(() => {
     if (unticked) box.current?.focus()
   }, [unticked])
+  if (lead && !open && !pressed)
+    return (
+      <FormButton type="button" onClick={() => press(true)}>
+        {label}
+      </FormButton>
+    )
+  const form = (
+    <form
+      ref={place}
+      tabIndex={-1}
+      action={connectPath(service)}
+      method="post"
+      aria-label={label}
+      className="flex w-full flex-col items-start gap-3 outline-none"
+    >
+      {CONSENTS[service].does.map(({ title, items }) => (
+        <div key={title} className="flex flex-col gap-1">
+          <p className="font-semibold">{title}</p>
+          <ul className="flex list-disc flex-col gap-1 pl-4">
+            {items.map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
+        </div>
+      ))}
+      {password && <Login name={name} wrong={unticked ? undefined : wrong} />}
+      <label className="flex min-h-control w-full cursor-pointer items-center gap-2.5 rounded-md bg-sunken px-3 py-2">
+        <Checkbox
+          ref={box}
+          name="consentir"
+          value="sim"
+          required
+          aria-invalid={unticked || undefined}
+          aria-describedby={unticked ? missing : undefined}
+        />
+        <span>{way === 'write' ? COPY.consentWrite : COPY.consent}</span>
+      </label>
+      {unticked && (
+        <div id={missing}>
+          <Alert>{COPY.errors.consentimento(name)}</Alert>
+        </div>
+      )}
+      <FormButton type="submit">{label}</FormButton>
+      <p className="text-caption text-fg-2">
+        {password
+          ? COPY.password.after
+          : (way === 'write' ? COPY.afterWrite : COPY.after)(name)}
+      </p>
+    </form>
+  )
+  if (lead) return form
   return (
     <FoldRow summary={label} open={open} className="w-full">
-      <form
-        action={connectPath(service)}
-        method="post"
-        aria-label={label}
-        className="flex w-full flex-col items-start gap-3"
-      >
-        {CONSENTS[service].does.map(({ title, items }) => (
-          <div key={title} className="flex flex-col gap-1">
-            <p className="font-semibold">{title}</p>
-            <ul className="flex list-disc flex-col gap-1 pl-4">
-              {items.map((item) => (
-                <li key={item}>{item}</li>
-              ))}
-            </ul>
-          </div>
-        ))}
-        {password && <Login name={name} wrong={unticked ? undefined : wrong} />}
-        <label className="flex min-h-control w-full cursor-pointer items-center gap-2.5 rounded-md bg-sunken px-3 py-2">
-          <Checkbox
-            ref={box}
-            name="consentir"
-            value="sim"
-            required
-            aria-invalid={unticked || undefined}
-            aria-describedby={unticked ? missing : undefined}
-          />
-          <span>{way === 'write' ? COPY.consentWrite : COPY.consent}</span>
-        </label>
-        {unticked && (
-          <div id={missing}>
-            <Alert>{COPY.errors.consentimento(name)}</Alert>
-          </div>
-        )}
-        <FormButton type="submit">{label}</FormButton>
-        <p className="text-caption text-fg-2">
-          {password
-            ? COPY.password.after
-            : (way === 'write' ? COPY.afterWrite : COPY.after)(name)}
-        </p>
-      </form>
+      {form}
     </FoldRow>
   )
 }
@@ -768,20 +790,34 @@ function Login({
 }
 
 /** The file of her list there: the only way in from a service the Finder does
- * not read. */
-function FileWay({ view: { service, way } }: { view: ServiceView }) {
+ * not read. One tap opens its export page in a new tab, by the link itself so
+ * no browser blocks it, and leaves this one where the file goes (#5146). */
+function FileWay({ view: { service, way, sends } }: { view: ServiceView }) {
   const name = SERVICE_NAMES[service]
+  const router = useRouter()
+  const step = sourcePath(`${MY_TASTE}/importar`, 'myanimelist')
   return (
     <>
       <p>{way === 'write' ? COPY.oneWay(name) : COPY.file.text(name)}</p>
-      <AppLink
-        href={`${sourcePath(`${MY_TASTE}/importar`, 'anime')}#anime`}
-        aria-label={COPY.file.linkLabel(name)}
-        className={buttonClass({ variant: 'secondary' })}
-      >
-        {COPY.file.link}
-        <RowArrow />
-      </AppLink>
+      <div className="flex flex-wrap gap-x-4 gap-y-2">
+        <a
+          href={MAL_EXPORT}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={COPY.file.linkLabel(name)}
+          className={buttonClass({
+            variant: sends?.needsFile ? 'primary' : 'secondary',
+          })}
+          onClick={() => router.history.push(step)}
+        >
+          {COPY.file.link}
+          <RowArrow />
+        </a>
+        <AppLink href={step} className={buttonClass({ variant: 'quiet' })}>
+          {COPY.file.have}
+        </AppLink>
+      </div>
+      <p className="text-caption text-fg-2">{COPY.file.how(name)}</p>
     </>
   )
 }

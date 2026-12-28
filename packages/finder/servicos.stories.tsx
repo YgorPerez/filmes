@@ -150,6 +150,7 @@ const onPhone = (
         back={press}
         toAccount={press}
         openSite={async () => undefined}
+        importList={press}
         openUrl={press}
         openTitle={press}
         find={press}
@@ -243,6 +244,7 @@ function Covered() {
         back={press}
         toAccount={press}
         openSite={async () => undefined}
+        importList={press}
         openUrl={press}
         openTitle={press}
         find={press}
@@ -336,10 +338,16 @@ const MAL: AppServiceView = {
   sends: { needsFile: false, left: 0, asks: [] },
 }
 export const PhoneOneWay = onPhone([MAL])
+export const PhoneOneWayOffer = onPhone([
+  { ...NONE, service: 'myanimelist', way: 'write' },
+])
 export const PhoneConsentOneWay = {
   ...onPhone([{ ...NONE, service: 'myanimelist', way: 'write' }]),
   play: async ({ canvas, userEvent }: Play) => {
     await canvas.findByText(SERVICES_WORDS.leadWrite)
+    // The file waits for the connection (#5146).
+    if (canvas.queryByText(SERVICES_WORDS.file.link))
+      throw new Error('It offers the file before she connects')
     await userEvent.click(
       await canvas.findByText(SERVICES_WORDS.connect('MyAnimeList')),
     )

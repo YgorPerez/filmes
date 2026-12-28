@@ -73,8 +73,11 @@ type Said = { service: ServiceId } & (
 )
 
 type Links = {
-  /** The page of a service on the site, or of Importar for null. */
-  openSite: (service: ServiceId | null) => Promise<void>
+  /** The page of a service on the site. */
+  openSite: (service: ServiceId) => Promise<void>
+  /** Importar, for the file of MyAnimeList; `have`: she has it already, and its
+   * site stays closed (#5146). */
+  importList: (have: boolean) => void
   openUrl: (url: string) => void
   openTitle: (title: string, show: boolean) => void
   find: (name: string) => void
@@ -289,26 +292,29 @@ function Panel({
         </Connected>
       )}
       {remains && (
-        <>
-          <Told>
-            {way === 'write' ? COPY.remainsWrite(name) : COPY.remains(name)}
-          </Told>
-          <Choice
-            disabled={busy}
-            onPress={() => act({ action: 'desconectar' })}
-          >
-            <Text>{way === 'write' ? COPY.eraseWrite : COPY.erase(name)}</Text>
-          </Choice>
-        </>
+        <Told>
+          {way === 'write' ? COPY.remainsWrite(name) : COPY.remains(name)}
+        </Told>
       )}
       {!connected && !child && isConnectable(service) && way !== 'file' && (
         <>
           <Text className="text-body-m">{COPY.offer(service)}</Text>
-          <Connect {...connecting} label={COPY.connect(name)} />
+          <Connect
+            {...connecting}
+            label={COPY.connect(name)}
+            // Its file waits for the connection, so this is the first button.
+            lead={way === 'write'}
+          />
         </>
       )}
-      {way !== 'both' && !child && (
-        <FileWay view={view} open={() => links.openSite(null)} />
+      {/* After the way to connect again (#5146). */}
+      {remains && (
+        <Choice disabled={busy} onPress={() => act({ action: 'desconectar' })}>
+          <Text>{way === 'write' ? COPY.eraseWrite : COPY.erase(name)}</Text>
+        </Choice>
+      )}
+      {(way === 'file' || (way === 'write' && connected)) && !child && (
+        <FileWay view={view} open={links.importList} />
       )}
       {waiting.length > 0 && (
         <Waiting view={view} busy={busy} act={act} links={links} />
@@ -635,11 +641,11 @@ function Undo({
 /** A button that opens the browser, and says when it could not. */
 function OpensSite({
   words,
-  label,
+  primary,
   open,
 }: {
   words: string
-  label?: string
+  primary: boolean
   open: () => Promise<void>
 }) {
   const [failed, setFailed] = useState(false)
@@ -653,11 +659,7 @@ function OpensSite({
   }
   return (
     <>
-      <Choice
-        disabled={opening}
-        accessibilityLabel={label}
-        onPress={() => void press()}
-      >
+      <Choice primary={primary} disabled={opening} onPress={() => void press()}>
         <Text>{words}</Text>
       </Choice>
       {failed && <Told alert>{APP.page.failed}</Told>}
@@ -674,9 +676,12 @@ function Connect({
   front,
   links,
   refused,
+  lead = false,
 }: {
   view: AppServiceView
   label: string
+  /** Closed, it is a button in place of a row (#5146). */
+  lead?: boolean
   busy: boolean
   run: Run
   front: boolean
@@ -686,9 +691,17 @@ function Connect({
 }) {
   const [open, setOpen] = useState(false)
   const name = SERVICE_NAMES[service]
+  if (lead && !open)
+    return (
+      <Choice primary onPress={() => setOpen(true)}>
+        <Text>{label}</Text>
+      </Choice>
+    )
   return (
     <>
-      <ListRow title={label} expanded={open} onPress={() => setOpen(!open)} />
+      {!lead && (
+        <ListRow title={label} expanded={open} onPress={() => setOpen(!open)} />
+      )}
       {open && (
         <View className="gap-3">
           <ConsentWords service={service} />
@@ -704,7 +717,11 @@ function Connect({
             )
           ) : (
             <>
-              <OpensSite words={label} open={() => links.openSite(service)} />
+              <OpensSite
+                words={label}
+                primary={lead}
+                open={() => links.openSite(service)}
+              />
               <Text className="text-caption text-fg-2">
                 {APP.page.after(name)}
               </Text>
@@ -808,11 +825,11 @@ function Password({
 /** The file of her list there: the only way in from a service the Finder does
  * not read. */
 function FileWay({
-  view: { service, way },
+  view: { service, way, sends },
   open,
 }: {
   view: AppServiceView
-  open: () => Promise<void>
+  open: Links['importList']
 }) {
   const name = SERVICE_NAMES[service]
   return (
@@ -820,12 +837,17 @@ function FileWay({
       <Text className="text-body-m">
         {way === 'write' ? COPY.oneWay(name) : COPY.file.text(name)}
       </Text>
-      <OpensSite
-        words={COPY.file.link}
-        label={COPY.file.linkLabel(name)}
-        open={open}
-      />
-      <Text className="text-caption text-fg-2">{APP.file}</Text>
+      <Choice
+        primary={sends?.needsFile === true}
+        accessibilityLabel={COPY.file.linkLabel(name)}
+        onPress={() => open(false)}
+      >
+        <Text>{COPY.file.link}</Text>
+      </Choice>
+      <Text className="text-caption text-fg-2">{COPY.file.how(name)}</Text>
+      <Choice quiet onPress={() => open(true)}>
+        <Text>{COPY.file.have}</Text>
+      </Choice>
     </>
   )
 }

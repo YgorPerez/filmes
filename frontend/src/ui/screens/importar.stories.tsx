@@ -28,6 +28,11 @@ export const SimklBackup: StoryObj<typeof PersonImportsScreen> = {
   },
 }
 
+/** She is at MyAnimeList for its file, and comes back to this (#5146). */
+export const MyAnimeList: StoryObj<typeof PersonImportsScreen> = {
+  args: { opened: 'myanimelist' },
+}
+
 export const Web: StoryObj<typeof PersonImportsScreen> = {}
 
 /** While she may connect her Simkl (#4197), it has a row of its own. */

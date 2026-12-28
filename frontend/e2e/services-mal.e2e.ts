@@ -3,6 +3,7 @@
 // undo and the disconnect. `E2E_SCREENSHOTS=<folder>` saves each screen there.
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { gzipSync } from 'node:zlib'
 import { personSeen, updateAnimeMap } from '@filmes/engine'
 import { SERVICES_WORDS as COPY } from '@filmes/finder/service-connections'
 import { serverOf } from './servers'
@@ -69,23 +70,23 @@ test('she connects MyAnimeList, brings her file, and says what else may go', asy
   await expect(mal.getByText(/Para começar, importe o arquivo/)).toBeVisible()
   await expect(mal.getByRole('button', { name: 'Enviar agora' })).toHaveCount(0)
   await snap(page, info, 'mal-sem-arquivo')
-  await mal
-    .getByRole('link', { name: 'Importar o arquivo do MyAnimeList' })
-    .click()
-  const list = page.getByLabel('Lista de anime', { exact: true })
+  await mal.getByRole('link', { name: 'Já tenho o arquivo' }).click()
+  const list = page.getByLabel('Arquivo do MyAnimeList', { exact: true })
   await reactHydrated(list)
   await list.setInputFiles({
-    name: 'animelist.xml',
-    mimeType: 'application/xml',
-    buffer: Buffer.from(
+    name: 'animelist_1.xml.gz',
+    mimeType: 'application/octet-stream',
+    buffer: gzipSync(
       '<myanimelist><anime><series_animedb_id>9990002</series_animedb_id><my_status>Completed</my_status><my_watched_episodes>1</my_watched_episodes><my_score>8</my_score></anime></myanimelist>',
     ),
   })
   await page.getByRole('button', { name: 'Ver prévia da lista' }).click()
   await page.getByRole('button', { name: 'Confirmar importação' }).click()
   await expect(page.getByText('Lista importada')).toBeVisible()
+  await snap(page, info, 'mal-importado')
 
-  await page.goto('/servicos?servico=myanimelist')
+  await page.getByRole('link', { name: 'Ir para Serviços conectados' }).click()
+  await expect(mal).toBeInViewport()
   const send = mal.getByRole('button', { name: 'Enviar agora' })
   await send.click()
   // Her file has not the film she saw here: one yes sends it at once.
@@ -137,8 +138,17 @@ test(
   async ({ page }, info) => {
     test.skip(info.project.name === 'desktop', 'the other test has it there')
     await loginAsBruno(page)
-    await page.goto('/servicos?servico=myanimelist')
+    await page.goto('/servicos')
     const connect = page.getByRole('button', { name: 'Conectar o MyAnimeList' })
+    // The first button of its panel, with no file yet (#5146).
+    await expect(
+      page.getByRole('link', { name: 'Importar o arquivo do MyAnimeList' }),
+    ).toHaveCount(0)
+    await reactHydrated(connect)
+    await connect.scrollIntoViewIfNeeded()
+    await snap(page, info, 'mal-conectar')
+    await connect.click()
+    await expect(page.getByRole('checkbox')).toBeAttached()
     await connect.scrollIntoViewIfNeeded()
     await expect(connect).toBeInViewport()
     // Nothing is wider than the screen.
