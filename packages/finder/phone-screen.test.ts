@@ -264,3 +264,13 @@ void test('a tab lit in the bar changes the tabs and not the page', () => {
   assert.ok(squareDistance(before, after, 'tabs') > 3)
   assert.equal(squareDistance(before, after, 'page'), 0)
 })
+
+void test('the scroll bar at the edge, which fades on its own, is not the page changing', () => {
+  const before = new Uint8Array(SQUARE * SQUARE)
+  const after = before.slice()
+  // The last 20 of the phone's 1080 pixels, a quarter of that in the square.
+  for (let y = 100; y < 300; y++)
+    after.fill(255, y * SQUARE + 430, y * SQUARE + 435)
+  for (const region of ['app', 'page', 'top', 'results', 'middle'])
+    assert.equal(squareDistance(before, after, region), 0, region)
+})

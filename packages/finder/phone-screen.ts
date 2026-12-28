@@ -109,18 +109,21 @@ export type PhoneStep =
 export const SQUARE = 600
 const SCALE = 4
 const BAND = 165
+/** A page's width without its scroll bar, which appears with the page and
+ * fades by itself about 2 s later. */
+const BODY = 1052
 /** Each region, in the phone's pixels: upright, below the status bar, whose
  * clock changes on its own, or for the player on its side. */
 const REGIONS = {
-  app: { x: 0, y: 80, w: 1080, h: 2250 },
-  page: { x: 0, y: 80, w: 1080, h: 2080 },
+  app: { x: 0, y: 80, w: BODY, h: 2250 },
+  page: { x: 0, y: 80, w: BODY, h: 2080 },
   tabs: { x: 0, y: 2160, w: 1080, h: 170 },
   /** The top of a page: its way back, its name or its search field. */
-  top: { x: 0, y: 80, w: 1080, h: 260 },
+  top: { x: 0, y: 80, w: BODY, h: 260 },
   /** What the keyboard leaves in sight under the search field. */
-  results: { x: 0, y: 340, w: 1080, h: 1060 },
+  results: { x: 0, y: 340, w: BODY, h: 1060 },
   /** What an open sheet or the middle of a page shows. */
-  middle: { x: 0, y: 600, w: 1080, h: 1200 },
+  middle: { x: 0, y: 600, w: BODY, h: 1200 },
   player: { x: 0, y: 0, w: 2400, h: 1080, side: true },
   'player-play': { x: 1040, y: 380, w: 320, h: 320, side: true },
   'player-bar': { x: 200, y: 780, w: 2000, h: 280, side: true },

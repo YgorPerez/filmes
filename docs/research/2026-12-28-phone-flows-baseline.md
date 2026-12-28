@@ -31,3 +31,47 @@ O login, a build e a preparação do aparelho são os do #4425. Os vídeos mostr
 4. `screen-report <pasta>...` junta as repetições.
 
 As letras entram como teclas pelo despacho de entrada do Android. A medida não inclui o teclado da tela nem o atraso da tela sensível ao toque.
+
+## Aparelho e condições
+
+Valem para todos os fluxos deste documento.
+
+- **Aparelho:** Redmi Note 11 Pro, LineageOS 16 (`lineage_viva-userdebug 16 BP2A.250605.031.A2`), 1080 × 2400 a 440 dpi, tela a 120 Hz, navegação por gestos, escala de animação padrão.
+- **Build:** `cloud.temestudo.finder.debug` 1144 (`1.2.0-beta.61`), compilada em release do `80da217ad`, com a chave de debug e sem o motor de torrent. O código do app é o da ponta do spec em 28/12/2026. SHA-256 do APK: `ae2e54132aad602642fb938559a7cac7bec7d2324ec9b8f575e1d195838be066`.
+- **Cache:** cada rodada começa com o app parado e com o cache de imagens e de dados que as rodadas anteriores deixaram.
+- **Rede:** Wi-Fi a 433 Mbps (RSSI perto de −43 dBm), com o Tailscale ligado do começo ao fim. O servidor é o de produção.
+- **Energia e calor:** carregando pelo USB, bateria a 34 °C, sem limite térmico (estado 0).
+
+O espelhamento de tela do T3 ficou desligado em todas as rodadas. Cada fluxo tem rodadas com vídeo, que dão os tempos, e uma sem vídeo, que mostra se gravar atrasa o app.
+
+**O custo dos quadros é uma aproximação.** Ele vem do `gfxinfo` e vai do começo do quadro na thread de interface até o fim no RenderThread. Inclui esperas e deixa de fora o JavaScript antes do quadro e o tempo próprio da GPU. As metas são 6,06 ms de média (165 FPS) e 16,67 ms na média do 1% mais lento (60 FPS). "Dentro" ou "fora" diz só o que essa aproximação mostra.
+
+## Menu e transições (#4430)
+
+**Nenhuma troca de aba respondeu em até 100 ms.** Tocar numa aba a acende em 269 ms na mediana. Voltar ao Início leva 150 ms. O último destino venceu nas 15 trocas pedidas no meio do caminho, e nenhum comando se perdeu.
+
+| Ação                             | Amostras | p50 | p95 | Pior | Até 100 ms | Falhas | Página pronta, p50 / p95 | Maior parada, p50 / pior |
+| -------------------------------- | -------: | --: | --: | ---: | ---------: | -----: | -----------------------: | -----------------------: |
+| Primeiro comando de cada rodada  |        3 | 666 | 685 |  685 |       0,0% |      0 |                        — |                        — |
+| Tocar uma aba                    |       60 | 269 | 407 |  685 |       0,0% |      0 |                289 / 996 |                200 / 466 |
+| Trocar de aba no meio do caminho |       15 | 233 | 308 |  308 |       0,0% |      0 |                213 / 292 |                112 / 167 |
+| Voltar ao Início                 |        9 | 150 | 185 |  185 |       0,0% |      0 |                150 / 185 |                150 / 185 |
+
+| Quadros (aproximação)            | Quadros | Média | Média do 1% mais lento | Meta de 6,06 ms | Meta de 16,67 ms |
+| -------------------------------- | ------: | ----: | ---------------------: | --------------- | ---------------- |
+| Tocar uma aba                    |    2783 |  18,2 |                  160,3 | fora            | fora             |
+| Trocar de aba no meio do caminho |     749 |  16,6 |                  106,6 | fora            | fora             |
+| Voltar ao Início                 |     372 |  18,9 |                   96,6 | fora            | fora             |
+| Todas                            |    3904 |  17,9 |                  146,7 | fora            | fora             |
+
+Do toque ao primeiro quadro que o app apresenta: 46 ms (p50) e 150 ms (p95) gravando, 45 e 143 ms sem gravar.
+CPU do JS por ação, p50: Tocar uma aba 159 ms, Trocar de aba no meio do caminho 279 ms, Voltar ao Início 249 ms.
+
+Foram três rodadas com vídeo, uma sem e uma com a animação reduzida.
+
+- **O primeiro toque em Explorar é o pior:** de 583 a 685 ms, contra 260 a 326 ms nas visitas seguintes.
+- **A primeira visita a Amigos demora a ficar pronta:** a aba acende em cerca de 200 ms, mas os dados só chegam entre 1,8 e 2,0 s. Em Sessões, entre 0,8 e 1,0 s. Nas visitas seguintes, a página fica pronta quase junto com a aba.
+- **Animação reduzida não muda a resposta:** 269 ms na mediana de 20 toques e 153 ms em Voltar.
+- **O JavaScript ocupa boa parte da espera:** cerca de 160 ms de CPU por toque na mediana e 750 a 825 ms na primeira visita a Amigos.
+
+Explorar estava com os filtros Séries e Anime ligados nessas rodadas.
