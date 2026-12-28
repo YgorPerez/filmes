@@ -1,16 +1,20 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
+import { forgetService } from '../../src/index.ts'
 import { NARUTO, TITAN, useAnime } from '../anime-shows.ts'
+import { FakeService } from '../sources/fake-service.ts'
 import {
   FILM,
   FIRST,
   malScene,
   naruto,
+  person,
   row,
   SHOW,
   SPIRITED,
   THIRD,
   titan,
 } from './mal-scene.ts'
+import { liveOf } from './two-services.ts'
 
 const DAY = 86_400_000
 beforeEach(() => {
@@ -220,9 +224,7 @@ test('what came by a file of her Kitsu goes as the Finder shows it', async () =>
   )
   await s.sync()
   expect(s.sent()).toEqual(['20 status=on_hold&num_watched_episodes=5&score=8'])
-  expect(
-    (await s.summary()).sends!.asks.map(({ id }) => id).toSorted(),
-  ).toEqual([FILM])
+  expect((await s.summary()).sends!.asks).toMatchObject([{ id: FILM }])
   await s.create()
   expect(s.sent()).toEqual([
     '199 status=completed&num_watched_episodes=1&score=6',
@@ -304,4 +306,27 @@ test('taking the file out stops the sends and takes nothing out there', async ()
   await s.sync()
   expect(s.sent()).toEqual([])
   expect((await s.summary()).sends).toMatchObject({ needsFile: true })
+})
+
+test('a state that leaves the Finder with another service stays there', async () => {
+  const simkl = new FakeService({
+    id: 'simkl',
+    numbers: ['mal'],
+    sinceCursor: false,
+    oneEntry: false,
+  }).connect(person)
+  const s = await malScene(useAnime(), { others: [liveOf(simkl)] })
+  await s.file(row(SHOW, 'on_hold', 5))
+  await s.sync()
+  // Simkl has the state too, and its own is the one the Finder keeps.
+  const path = `show-states/${person}.json`
+  const { docs } = s.fixture
+  docs.write(path, docs.read(path).replace('myanimelist', 'simkl'))
+  await s.sync()
+  s.sent()
+  simkl.disconnect(person)
+  await s.run(forgetService({ person, service: 'simkl' }))
+  expect(docs.list('show-states')).toEqual([])
+  await s.sync()
+  expect(s.sent()).toEqual([])
 })

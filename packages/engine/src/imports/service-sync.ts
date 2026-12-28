@@ -1286,10 +1286,22 @@ export const forgetService = Effect.fnUntraced(function* (input: {
             .filter(mine)
             .map(({ key }) => key),
         )
-        if (gone.size > 0)
+        if (gone.size > 0) {
+          const marks = yield* readShowStates(person.slug)
           yield* bringEntries(db, person, service, 'account', [], gone, {
             agreed,
           })
+          // A state that leaves with the service is no removal of hers: it
+          // stays wherever else it is.
+          const left = new Set(
+            (yield* readShowStates(person.slug)).map(({ show }) => show),
+          )
+          const ledger = yield* agreements(person.slug)
+          const lost = marks.filter(({ show }) => !left.has(show))
+          for (const { show } of lost)
+            ledger.delete('state ' + db.releases().shown(show))
+          if (lost.length > 0) yield* keep(person.slug, ledger)
+        }
         return { titles: gone.size }
       }),
   )
