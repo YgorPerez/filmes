@@ -107,7 +107,7 @@ internal object PlaybackRecovery {
         "playback_terms" to ("Quem assiste precisa aceitar os Termos de reprodução antes. Veja os termos neste aparelho." to listOf("terms")),
         "busy" to ("Muitos pedidos em pouco tempo. Espere alguns segundos e tente novamente." to listOf("retry")),
         "unavailable" to ("O Finder não conseguiu liberar a reprodução agora. Tente de novo em alguns minutos." to listOf("retry")),
-        "gateway_error" to ("Não foi possível obter a fonte agora. Tente novamente." to listOf("retry")),
+        "gateway_error" to ("O serviço do Finder falhou ao buscar a fonte. Espere um minuto e tente novamente." to listOf("retry")),
         "invalid_request" to ("O Finder recusou o pedido. Atualize o app ou a página e tente novamente." to listOf("retry")),
         "forbidden" to ("O Finder não liberou esta reprodução. Atualize o app ou a página e tente novamente." to listOf("retry")),
         "not_found" to ("O Finder não encontrou este título. Atualize o app ou a página e tente novamente." to listOf("retry")),

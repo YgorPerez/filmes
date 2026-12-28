@@ -47,7 +47,7 @@ import {
   type Playing,
 } from './player'
 import { Proof } from './proof'
-import type { Asking, Profile } from './site'
+import { type Asking, isRead, type Profile } from './site'
 import {
   type Episode,
   type Found,
@@ -275,7 +275,7 @@ export class Viewing {
     }
     const { film, episodeId } = this._title
     const answer = await this._given.ask('transmitir', { ...this._who, film })
-    if (mine !== this._turn || answer?.status !== 200) return
+    if (mine !== this._turn || !isRead(answer)) return
     const told = (answer.body as Told[]).find(
       ({ item }) => item?.episode === episodeId,
     )
@@ -294,7 +294,7 @@ export class Viewing {
       release,
     })
     if (mine !== this._turn) return
-    if (answer?.status !== 200)
+    if (!isRead(answer))
       return this._files!.trouble('subtitle', requestFailure(answer))
     const { subtitles } = answer.body as { subtitles: ExternalSubtitle[] }
     this._listed = this._casting

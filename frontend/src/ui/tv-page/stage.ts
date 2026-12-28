@@ -4,7 +4,7 @@ import { pinRefusal } from '@filmes/finder/pin-wait'
 import type { Action, Question, Receiver, Step } from '@filmes/finder/receiver'
 import type { Taker, TvKey } from './keys'
 import type { Player, Playing } from './player'
-import type { Casa, Profile, TvSite } from './site'
+import type { Casa, NoCasa, Profile, TvSite } from './site'
 import type { Listing } from './converted-sources'
 import type { NoSource } from './sources'
 import { type Named, type View, Viewing } from './viewing'
@@ -54,9 +54,9 @@ const DIGITS = 4
 const LEAVES: readonly TvKey[] = ['back', 'home', 'stop']
 
 /** Why nobody plays as `person` in this answer of the site. */
-function refusal(read: Casa | 'out' | null, person: string) {
-  if (read === null) return 'network_error'
+function refusal(read: Casa | 'out' | NoCasa, person: string) {
   if (read === 'out') return 'unauthorized'
+  if ('error' in read) return read.error
   if (!read.profiles.some((each) => each.person === person)) return 'unknown'
   if (!read.playback) return 'playback_off'
   if (read.playbackTerms?.pending.includes(person)) return 'playback_terms'
