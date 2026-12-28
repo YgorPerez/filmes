@@ -299,3 +299,33 @@ test('a converter that says nothing is told apart from one that refuses (#4173)'
   await passes(20_000)
   expect(trouble.mock.calls[0]).toEqual(['piece', { reason: 'no_answer' }])
 })
+
+test('a queued copy cannot cut short a segment that already sent bytes', async () => {
+  let signal: AbortSignal | undefined
+  vi.stubGlobal('fetch', async (_: string, options: RequestInit) => {
+    signal = options.signal!
+    return new Response(
+      new ReadableStream({
+        start(stream) {
+          stream.enqueue(new Uint8Array([0]))
+        },
+      }),
+    )
+  })
+  const { film, lost } = await started(['en'])
+  film.standby!(
+    {
+      url: 'next',
+      provider: 'test',
+      detail: { audio: ['en'] },
+      converts: { download: 'next', packed: true, never: false, original: [] },
+    },
+    1080,
+    8000,
+  )
+  await passes(7500)
+  expect(signal?.aborted).toBe(false)
+  expect(lost).not.toHaveBeenCalled()
+  film.stop()
+  expect(signal?.aborted).toBe(true)
+})
