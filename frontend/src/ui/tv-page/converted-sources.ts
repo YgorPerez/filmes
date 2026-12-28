@@ -1,5 +1,9 @@
 import { sameFile } from './cast-files'
-import { languageBase } from '@filmes/finder/language-lists'
+import {
+  eligibleChallenger,
+  keepsLanguage,
+  speaks,
+} from '@filmes/finder/playback-lifecycle'
 import type { SourceDetail } from '@filmes/finder/source-details'
 import type { ConvertedFile } from '@filmes/finder/converted-file'
 import { errorCode } from '@filmes/finder/failure-report'
@@ -17,6 +21,8 @@ type Body = {
   fallback: string
   /** Her languages, when no other may play. */
   acceptedAudio?: readonly string[]
+  maxResolution?: number
+  restricted?: ReadonlySet<string>
   capabilities: { nativeContainers?: string[] }
 } & Record<string, unknown>
 export type Listing = (ask: Asking, body: Body) => Sources
@@ -108,17 +114,20 @@ export function titleSources(
     (await import('./converted-film')).convertedFilm,
   judge: Judge = () => 'plays',
 ): Sources {
-  const { fallback: _, ...body } = asked
-  const files = fileSources(ask, body)
+  const { restricted, ...request } = asked
+  const { fallback: _, ...body } = request
+  const files = fileSources(ask, body, restricted)
+  const refused = (file: Found) =>
+    file.detail.fileId && restricted?.has(file.detail.fileId)
   const { trouble } = files
   const opensMkv = body.capabilities.nativeContainers?.includes('mkv')
-  const conversions = converter(ask, asked, film, trouble)
+  const conversions = converter(ask, request, film, trouble)
   /** The best first, as they came. */
   const kept: Found[] = []
   /** Those that `ask`, none of them opened as it is. */
   const unsaid: Found[] = []
   let converting = false
-  let ahead: Found | NoSource | undefined
+  const ahead: (Found | NoSource)[] = []
   let never = false
   let end: NoSource | undefined
 
@@ -128,11 +137,7 @@ export function titleSources(
     const said = judge(file, file.detail)
     // Browsers play the first track on a direct link. Try the converter
     // first if a manual pick asks for a different one.
-    if (
-      said === 'plays' &&
-      language &&
-      languageBase(file.audio ?? '') !== languageBase(language)
-    )
+    if (said === 'plays' && language && !speaks([file.audio ?? ''], language))
       return 'ask'
     return said
   }
@@ -159,24 +164,29 @@ export function titleSources(
     return undefined
   }
 
-  /** Borrow just the next automatic resolution. Anything that needs a
-   * converter or changes the voice keeps its ordinary place in the queue. */
+  /** Keep borrowed resolutions in order, even after a slow probe. Only
+   * the winner leaves this queue before a full foreground attempt. */
   async function beside(first: Found, cancel: AbortController) {
-    const file = await files.next(cancel)
+    if (end || ahead.some((file) => 'error' in file)) return
+    const file = await files.next(cancel, true)
     if (cancel.signal.aborted) return
-    // Even a failed probe keeps its full foreground attempt.
-    ahead = file
-    if (!('error' in file) && direct(file, first)) return file
+    ahead.push(file)
+    if ('error' in file) return
+    return direct(file, first) ? file : null
+  }
+
+  function take(file: Found) {
+    const index = ahead.indexOf(file)
+    if (index >= 0) ahead.splice(index, 1)
   }
 
   function direct(file: Found, first: Found) {
     const detail = file.detail
     if (
       sameFile(first, detail) ||
-      detail.camera ||
-      detail.unplayable ||
+      !eligibleChallenger(detail, body.maxResolution) ||
       detail.assumedAudio ||
-      detail.resolution !== 1080 ||
+      file.converts.packed ||
       verdict(file) !== 'plays'
     )
       return false
@@ -188,7 +198,7 @@ export function titleSources(
     // Cast opens the first direct track. Match the selected conversion track,
     // or keep automatic order when neither release names any language.
     return file.audio
-      ? languageBase(file.audio) === first.film!.voices.language()
+      ? keepsLanguage([file.audio], [first.film!.voices.language() ?? ''])
       : !(
           detail.ambiguousAudio ||
           detail.audio?.length ||
@@ -197,25 +207,29 @@ export function titleSources(
         )
   }
 
-  async function next() {
+  async function next(cancel?: AbortController) {
     restart()
     for (;;) {
-      if (converting) {
-        if (conversions.isOut()) end ??= await files.end()
-        else if (kept.length) {
-          const found = await conversions.of(kept.shift()!)
-          if (found) return found
-          continue
-        }
-      }
-      if (end) return last(end)
-      const opens = await listed()
+      if (cancel?.signal.aborted) return { error: 'cancelled', tried: 0 }
+      const opens = converting ? await fallback(cancel) : await listed(cancel)
       if (opens) return opens
     }
   }
 
+  async function fallback(cancel?: AbortController) {
+    if (conversions.isOut()) end ??= await files.end(cancel)
+    else if (kept.length) {
+      const file = kept.shift()!
+      if (!refused(file)) return conversions.of(file, undefined, cancel)
+      return
+    }
+    return end ? last(end) : listed(cancel)
+  }
+
   function last(why: NoSource) {
-    return unsaid.shift() ?? whyNone(why, conversions.asked(), never)
+    const file = unsaid.shift()
+    if (file && refused(file)) return
+    return file ?? whyNone(why, conversions.asked(), never)
   }
 
   function restart() {
@@ -226,20 +240,30 @@ export function titleSources(
     }
   }
   /** The next file of the list, when it is one to open now. */
-  async function listed() {
-    const file = ahead ?? (await files.next())
-    ahead = undefined
+  async function listed(cancel?: AbortController) {
+    const file = ahead.shift() ?? (await files.next(cancel))
     if ('error' in file) {
       end = file
       converting = true
       return undefined
     }
+    if (file.detail.camera || refused(file)) return
     never ||= file.converts.never
     const said = verdict(file)
     if (said === 'plays') return asItIs(file)
+    return convert(file, said, cancel)
+  }
+
+  function convert(
+    file: Found,
+    said: 'ask' | 'convert',
+    cancel?: AbortController,
+  ) {
     if (!file.converts.download) return said === 'ask' ? file : undefined
     if (said === 'ask') unsaid.push(file)
-    return conversions.isOut() ? undefined : conversions.of(file)
+    return conversions.isOut()
+      ? undefined
+      : conversions.of(file, undefined, cancel)
   }
   /** A file that plays as it is, unless this browser does not open its kind:
    * the server puts those after all the rest. */
@@ -250,5 +274,5 @@ export function titleSources(
     converting ||= isOut
     return isOut ? undefined : file
   }
-  return { trouble, waits: files.waits, next, pick, beside }
+  return { trouble, waits: files.waits, next, pick, beside, take }
 }

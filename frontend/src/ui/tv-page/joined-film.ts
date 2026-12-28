@@ -3,6 +3,7 @@ import { errorCode } from '@filmes/finder/failure-report'
 import { covers } from '../embedded-file'
 import { isFull } from '../film-ahead'
 import { CONVERTED_TYPE, Fragments } from '../mp4-fragments'
+import { FIRST_MS } from './player'
 import type { Troubles } from './trouble'
 import { wait } from './wait'
 
@@ -28,8 +29,6 @@ const EMPTY = 4
 const RETRY_MS = 1000
 /** A piece that says nothing for this long is over. */
 const SILENCE_MS = 10_000
-/** All it has for its first film: past it, the converter is out. */
-const FIRST_MS = 20_000
 const CHECK_MS = 250
 
 const reasonOf = (error: unknown) => errorCode((error as Error).name)

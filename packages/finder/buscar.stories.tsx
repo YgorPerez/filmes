@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Text } from 'react-native'
 import { label } from './access'
 import { CardMenu } from './card-menu'
@@ -5,7 +6,7 @@ import { withProgress } from './home'
 import { onScreen, uncut } from './story-fit'
 import { menuOver } from './story-menu'
 import { ScreenFrame } from './story-screen'
-import { holdOk } from './story-press'
+import { find, holdOk, type Play } from './story-press'
 import { framed, framedLargeText, tv } from './story-rooms'
 import { FILM, SHELF, SHOW } from './story-titles'
 import { FILMS } from './story-films'
@@ -55,23 +56,38 @@ const MANY = [
   ...FILMS.map((film) => ({ ...film, id: film.id + '-2' })),
 ]
 
+const themes = Promise.resolve([
+  { label: 'escritores', filters: { tag: 'writers' } },
+  { label: 'viagens', filters: { tag: 'travel' } },
+])
+const names = Promise.resolve([{ label: 'Fabi Luz', filters: { com: 'Q1' } }])
+
 function Buscar({
   films = FOUND,
+  interactive = false,
   selected,
 }: {
+  interactive?: boolean
   films?: typeof FOUND
   selected?: string
 }) {
+  const [query, setQuery] = useState(interactive ? '' : QUERY)
   return (
     // A page that scrolls on its own, as `framed` leaves the TV's Buscar.
     <ScreenFrame television tab="search" scrolls={false}>
-      <TitleSearch value={QUERY} change={press} submit={press}>
+      <TitleSearch
+        value={query}
+        change={interactive ? setQuery : press}
+        submit={press}
+      >
         {(field) => (
           <TvSearch
             field={field}
+            choose={interactive ? setQuery : press}
+            suggestions={interactive ? (query ? names : themes) : undefined}
             films={films}
             selected={selected}
-            scope={searchScope(QUERY)}
+            scope={searchScope(query)}
             open={press}
             menu={(film, result) => (
               <CardMenu
@@ -127,11 +143,37 @@ const posters = (root: Element) => [
 /** The keyboard whole on the screen, at the size it has, with no key's words
  * cut (#3553), and the first line of posters beside it. */
 const fits = ({ canvasElement }: Room) => {
-  const keys = canvasElement.querySelectorAll('[data-testid^="keyboard/"]')
+  const keys = canvasElement.querySelectorAll(
+    '[data-testid^="keyboard/"]:not([data-testid*="/suggestion/"])',
+  )
   const results = posters(canvasElement).slice(0, 4)
   if (!keys.length || !results.length) throw new Error('No keys or no results')
   onScreen([...keys, ...results])
   for (const key of keys) uncut(key.parentElement!)
+}
+
+export const TVSuggestions = {
+  ...tv,
+  render: () => <Buscar interactive />,
+  play: async ({ canvasElement, userEvent }: Room & Play) => {
+    const key = (letter: string) =>
+      canvasElement.querySelector<HTMLElement>(
+        '[data-testid="keyboard/' + letter + '"]',
+      )!
+    const button = '[data-testid^="keyboard/edge/suggestion/"]'
+    const theme = await find(button, 'Buscar escritores')
+    const bottom = key('edge/submit').getBoundingClientRect().bottom
+    if (theme.getBoundingClientRect().top < bottom)
+      throw new Error('Theme overlaps keys')
+    await userEvent.click(key('edge/F'))
+    await userEvent.click(key('A'))
+    const name = await find(button, 'Buscar Fabi Luz')
+    onScreen([name, await find(button, 'Buscar ' + FILM.title)])
+    if (key('edge/submit').getBoundingClientRect().bottom !== bottom)
+      throw new Error('Keys moved')
+    await userEvent.click(name)
+    await find('[dir="auto"]', 'Fabi Luz')
+  },
 }
 
 /** The line over the posters, with the focus on one of them. */

@@ -18,6 +18,7 @@ import {
   type Fixture,
   useFixture,
 } from '../../../packages/engine/test/fixture.ts'
+import { readMessages, pageMessages } from '../ui/tv-page/words'
 import { MKV_PROBE } from '@filmes/finder/native-containers'
 import { AS_BRUNO, CASA, site } from '../../test/profile-site'
 import { LG, MARK, withTvs } from '../../test/tv-site'
@@ -461,11 +462,29 @@ test('/tv is the page of the TV only for who is signed out and brings no code', 
   expect(policy).toContain("frame-ancestors 'none'")
   expect(policy).not.toContain('unsafe')
   const html = await reply.text()
+  expectPageMessages(html)
   expect(html.match(/<script/g)).toHaveLength(1)
   expect(html).not.toMatch(/<style| style=|<script[^>]*>[^<]/)
   expect(html).not.toContain('serviceWorker')
+  for (const id of [
+    'pairing',
+    'invite',
+    'busy',
+    'offline',
+    'forgetful',
+    'taken',
+  ])
+    expect(html).toContain(`<template id="${id}">`)
+  expect(html).toContain('localhost:3000/tv')
+  expect(html).not.toContain('<template id="casting">')
   expect(html).toContain(`data-mkv="${MKV_PROBE}"`)
 })
+
+function expectPageMessages(html: string) {
+  const textContent = /<div hidden id="messages">([^<]+)<\/div>/.exec(html)?.[1]
+  if (textContent === undefined) throw new Error('Missing TV failure messages')
+  expect(pageMessages({ textContent })()).toEqual(readMessages())
+}
 
 test("the Chromecast's page is there only with a receiver's id, and loads nothing but Google's framework besides its own", async () => {
   const { browser, page } = await living(useFixture())
@@ -485,11 +504,15 @@ test("the Chromecast's page is there only with a receiver's id, and loads nothin
   expect(policy).not.toContain('unsafe')
   const html = await reply.text()
   // Google's before ours, which looks for it as it starts.
+  expectPageMessages(html)
   expect(html.match(/<script[^>]*src="[^"]*/g)).toEqual([
     expect.stringContaining('https://www.gstatic.com/cast/'),
     expect.stringContaining('tv-page'),
   ])
   expect(html).toContain('data-cast')
+  expect(html).toContain('<template id="casting">')
+  expect(html).toContain('<template id="opening">')
+  expect(html).not.toContain('<template id="pairing">')
   expect(html).not.toContain(MKV_PROBE)
   // Nobody signs in on it.
   expect(html).not.toContain('<a ')
