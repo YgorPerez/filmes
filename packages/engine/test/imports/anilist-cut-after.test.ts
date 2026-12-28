@@ -1,5 +1,6 @@
 import { expect, test } from 'vite-plus/test'
 import { useAnime } from '../anime-shows.ts'
+import { aniError } from '../sources/anilist-site.ts'
 import { manyFilms } from './anilist-many.ts'
 
 // How an undo on AniList that was cut short ends (#4198), with titles that AniList refuses and with what she changes meanwhile.
@@ -49,3 +50,23 @@ test.each(POINTS)(
     })
   },
 )
+
+test('a write that gets there late, once the next try has asked for it', async () => {
+  const scene = await manyFilms(useAnime(), { count: 30 })
+  const { site, films, undo, ends, passes, isRight } = scene
+  const first = films.slice(0, 25)
+  site.failsWrite(aniError(400, 'no'))
+  expect(await undo()).toEqual({ status: 'running' })
+  passes(60_000)
+  let isLate = false
+  site.beforeAnswer = (what) => {
+    // After the look at what became of it, and before the read of her list.
+    if (what !== 'MediaListCollection' || isLate) return
+    isLate = true
+    for (const { there } of first)
+      site.put(there, { status: 'PLANNING', score: 63, progress: 0 })
+  }
+  await ends()
+  expect(isLate).toBe(true)
+  await isRight()
+})
