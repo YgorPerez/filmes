@@ -1465,6 +1465,76 @@ class FinderRequestsTest {
         }
     }
 
+    /** A title the phone [from] sent, once its person said yes to replacing what the TV has (#4921). */
+    private fun confirmed(film: String, chooser: String = "iara", from: String = "other") = JSONObject().put("type", "title")
+        .put("replace", true).put("film", film).put("chooser", chooser).put("controller", from)
+    private fun replaced() = said.filter { it.getString("type") == "replaced" }
+        .map { it.getString("controller") to it.getString("film") }
+
+    @Config(shadows = [PausedTitle::class])
+    @Test fun aTitleStillOpeningGivesItsPlaceToTheOneConfirmedOverIt() = sentTitle("iara") {
+        // Its source came, and nothing of it is on the screen yet.
+        val before = kept().size
+        said.clear()
+        receive(confirmed("tt9000102"))
+        repeat(4) { drain() }
+        assertEquals("tt9000102", resolutions().last().getString("film"))
+        assertEquals(listOf("phone" to "tt9000101"), replaced())
+        assertEquals(listOf("opening"), answers())
+        settledMedia()
+        assertEquals("tt9000102", state().getString("film"))
+        assertEquals("Nothing played, and nothing is saved", before, kept().size)
+    }
+
+    @Config(shadows = [PausedTitle::class])
+    @Test fun aTitleThatPlaysIsKeptAtItsPlaceBeforeTheConfirmedOneOpens() = sentTitle("iara") {
+        repeat(3) { drain() }
+        settledMedia().seekTo(13_000)
+        said.clear()
+        // The last of two in a row has the TV, and the one between them never opens.
+        receive(confirmed("tt9000103"))
+        receive(confirmed("tt9000102", from = "phone"))
+        repeat(4) { drain() }
+        assertEquals(listOf("tt9000101", "tt9000102"), resolutions().map { it.getString("film") })
+        assertTrue(13_000 in kept())
+        assertEquals(listOf("other" to "tt9000103", "phone" to "tt9000101"), replaced())
+        assertEquals(listOf("opening"), answers())
+    }
+
+    @Config(shadows = [PausedTitle::class])
+    @Test fun anotherPhoneTakesTheTvFromAProfileHandedOverOnlyWithItsOwnPin() = acceptedForTeo {
+        said.clear()
+        receive(confirmed("tt9000102", "teo"))
+        drain()
+        assertEquals(listOf("asking"), answers())
+        val question = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
+        val pin = question.window!!.decorView.allViews.filterIsInstance<android.widget.EditText>().single()
+        assertEquals("tt9000101", resolutions().last().getString("film"))
+        pin.setText("0042")
+        question.getButton(-1).performClick()
+        repeat(5) { drain() }
+        assertEquals("tt9000102", resolutions().last().getString("film"))
+        assertEquals(listOf("phone" to "tt9000101"), replaced())
+        // The first phone holds nothing here any more.
+        receive(left("phone"))
+        assertFalse(isFinishing)
+        receive(left("other"))
+        assertTrue(isFinishing)
+    }
+
+    @Config(shadows = [PausedTitle::class])
+    @Test fun aQuestionOnTheTvGivesItsPlaceToo() = sentTitle("teo") {
+        val question = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
+        assertTrue(question.isShowing)
+        said.clear()
+        receive(confirmed("tt9000102"))
+        repeat(4) { drain() }
+        assertFalse(question.isShowing)
+        assertFalse(isFinishing)
+        assertEquals("tt9000102", resolutions().single().getString("film"))
+        assertEquals(listOf("phone" to "tt9000101"), replaced())
+    }
+
     /** Enviar on the phone, or the keyboard's Enter, leaves the TV one OK away from the answer (#3034). */
     @Config(shadows = [PausedTitle::class])
     @Test fun theFocusGoesFromThePinToTheAnswerThatAccepts() = sentTitle("teo") {

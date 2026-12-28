@@ -16,6 +16,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import java.util.concurrent.Executor
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
@@ -25,7 +26,9 @@ internal class CastHandoff(
     private val tv: ViewingActivity,
     private val token: String,
     private val original: JSONObject,
-    private val frame: JSONObject
+    val frame: JSONObject,
+    /** Where it asks the site. */
+    private val executor: Executor = tv.worker,
 ) {
     val controller = frame.getString("controller")
     val person = frame.getString("chooser")
@@ -84,7 +87,7 @@ internal class CastHandoff(
 
     /** [refused]: the PIN was not taken, and the question stays for another. */
     private fun <T> checkAccess(work: () -> T, refused: (PinRefused) -> Unit = {}, done: (T) -> Unit) {
-        tv.worker.execute {
+        executor.execute {
             val answer = runCatching(work)
             tv.runOnUiThread {
                 if (cancelled || tv.isFinishing || tv.isDestroyed) return@runOnUiThread

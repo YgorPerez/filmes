@@ -155,7 +155,7 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
   - A legenda segue o Perfil de reprodução de quem assiste. Se o navegador não liga o som sozinho, a tela pede OK.
   - OK pausa e continua, as setas andam 10 segundos e Voltar fecha o player.
   - Do agente, da mesma data:
-    - O título de outra pessoa, por cima do que toca, pergunta na TV antes. O título de agora só sai depois que o ponto dele foi guardado; se não deu, ele continua.
+    - O título de agora só sai depois que o ponto dele foi guardado; se não deu, ele continua. Desde o #4921, quem pergunta antes de trocar é o aparelho de quem manda, e não a TV; um perfil com PIN continua a pedir o PIN.
     - O ponto também é guardado a cada minuto, porque uma TV desligada na tomada não avisa.
     - São no máximo 8 arquivos por título, para não gastar a conta de debrid numa TV que não abre nenhum.
     - Os Termos de reprodução se aceitam no celular ou no site, não na TV.
@@ -220,3 +220,7 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
 - **Ver na TV reúne o Finder e o Chromecast no player.** Decisão do Dono de 2026-12-27 (#4359, spec #4338), no lugar do Cast Connect (#4346) e das duas ações de #4030. O site e o app do celular oferecem primeiro as TVs pareadas com o Finder aberto, inclusive a Fire TV. A TV escolhida recebe o título pelo Finder e usa o próprio player. Quando só há uma TV e nenhuma alternativa, Ver na TV envia direto a ela. Se ela sair, o filme fica aqui.
   - O Chromecast aparece uma vez, como “Chromecast pelo Chrome”. O Chrome escolhe o aparelho com a pessoa. O Finder nunca deduz pelo nome que uma TV é o mesmo aparelho do Chromecast e nunca troca de caminho sozinho. O celular continua abrindo a Página de transmitir. Há um só APK, com os mesmos codecs e licenças, sem SDK proprietário.
   - Sem TV aberta, “Finder na sua TV” continua levando ao guia. Com Chromecast, o guia fica dentro de Ver na TV. Continuam valendo o ponto, a recusa e a retomada de #3768 e o aviso sem Chrome de #4030.
+- **Um título novo toma o lugar do que a TV tem, mesmo abrindo ou travado.** Quem manda um título para uma TV ocupada vê "Substituir o que está passando na TV?" só no aparelho dela, e a TV não muda enquanto ela não confirma. O sim vale para o que a TV tiver naquele momento, e não para o que tinha quando a pergunta abriu. O primeiro título é cancelado: uma resposta atrasada dele não toma a tela, e o ponto dele fica guardado se ele já tocava. Vale entre abas, navegadores e celulares da Casa, no app da TV, na página da TV e no Chromecast. A aba ou o celular que mandou o primeiro diz que ele foi substituído. A Casa, os Termos de reprodução e o PIN valem para o segundo título como para qualquer outro. De 2026-12-28 (#4921, spec #4916). Do agente:
+  - Só a aba que mandou o título substituído avisa, e não as outras do mesmo navegador.
+  - No app da TV, o título de outro perfil ainda pergunta na TV depois do sim, como em #3037.
+  - Um app da TV de antes não troca o que está abrindo. O aparelho de quem manda escolhe "Cancelar" na tela de carregamento dela e manda o título quando a TV fica livre; se a TV não mostra esse botão a ele, espera o primeiro título tocar e o troca. Depois de 60 segundos, desiste.

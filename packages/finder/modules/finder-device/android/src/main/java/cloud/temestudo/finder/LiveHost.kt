@@ -43,6 +43,8 @@ internal class LiveHost(
     /** The player on the screen: it takes what the phones send it, and what changes about them. */
     internal interface Viewing {
         val attendees: JSONArray
+        /** It is on its way out, and takes nothing more. */
+        val closing: Boolean get() = false
         fun receive(frame: JSONObject)
     }
 
@@ -138,6 +140,15 @@ internal class LiveHost(
     fun answer(controller: String, answer: String) =
         send(JSONObject().put("type", "title").put("controller", controller).put("answer", answer))
 
+    /** Says to the phone that sent [title] that another one took its place (#4921). */
+    fun replaced(title: JSONObject) {
+        val controller = title.optString("controller")
+        if (controller.isEmpty()) return
+        val gave = JSONObject().put("type", "replaced").put("controller", controller)
+        for (key in listOf("film", "episodeId", "season", "episode")) if (title.has(key)) gave.put(key, title.get(key))
+        send(gave)
+    }
+
     /** Says to a phone that this TV plays its title no more (#3767): it keeps the place from here on. */
     fun letGo(controller: String) = send(JSONObject().put("type", "here").put("controller", controller))
 
@@ -200,10 +211,14 @@ internal class LiveHost(
                 commanded = clock()
                 remote.receive(frame)
             }
-            // The page knows who is chosen here, and opens the player. One already open is not replaced unasked.
+            // The page knows who is chosen here, and opens the player. One already open takes another title only once
+            // its sender said yes to replacing what is on (#4921).
             "title" -> {
                 commanded = clock()
-                if (viewing == null) tell(frame) else answer(frame.getString("controller"), "busy")
+                val player = viewing?.takeUnless { it.closing }
+                if (player == null) tell(frame)
+                else if (frame.optBoolean("replace")) player.receive(frame)
+                else answer(frame.getString("controller"), "busy")
             }
             // With no player open there is nothing to close.
             "here" -> {
@@ -220,10 +235,11 @@ internal class LiveHost(
     companion object {
         /**
          * What this TV takes beyond the first remote (`TV_ACCEPTS`, packages/finder/live.ts). `place`: a title with the
-         * place to go on from, which it answers however it comes (#3768). `here`: Ver aqui, closing the
+         * place to go on from, which it answers however it comes (#3768). `replace`: a title over whatever the player
+         * has (#4921). `here`: Ver aqui, closing the
          * player once the phone shows the title (#3767). The others are the player's panels (#3765).
          */
-        private val ACCEPTS = listOf("place", "here") + RemotePanels.NAMES
+        private val ACCEPTS = listOf("place", "replace", "here") + RemotePanels.NAMES
         private const val FIRST_WAIT = 3_000L
         private const val LAST_WAIT = 60_000L
         private const val FRAME_LIMIT = 2_000

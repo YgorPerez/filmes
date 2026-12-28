@@ -263,7 +263,7 @@ test('a locked profile asks for the PIN, typed on the TV with the arrows and OK'
     'ok',
   ] as const)
     on.key(key)
-  expect(on.shown().question).toMatchObject({ pin: true, typed: 3 })
+  expect(on.shown().question).toMatchObject({ typed: 3 })
   for (const key of ['up', 'up', 'ok'] as const) on.key(key)
   await settle()
   expect(answered()).toEqual(['asking', 'opening'])
@@ -297,8 +297,8 @@ test('Back at the PIN refuses the title', async () => {
   expect(on.key('back')).toBe(false)
 })
 
-test("another profile's title waits for a yes on the TV, and then takes the place of the first", async () => {
-  const { on, hears, last, video, settle, saves } = await playing()
+test("another profile's title takes the place of the first with nothing asked on the TV", async () => {
+  const { on, hears, last, video, saves } = await playing()
   const { generation, sample } = last('state')!
   video.position = 300_000
   await hears({
@@ -310,16 +310,49 @@ test("another profile's title waits for a yes on the TV, and then takes the plac
     generation,
     sample,
   })
-  expect(on.shown()).toMatchObject({
-    question: { name: 'Caio', pin: false, replaces: true },
-    buttons: [{ label: 'Assistir' }, { label: 'Agora não' }],
-  })
-  expect(video.playing).toBe(true)
-  on.key('ok')
-  await settle()
+  expect(on.shown().question).toBeUndefined()
   expect(saves()).toMatchObject([{ film: 'tt1', position: 300_000 }])
   expect(video).toMatchObject({ playing: true, position: 5000 })
   expect(last('viewing')?.attendees).toEqual(['caio'])
+})
+
+test('a title stuck as it opens gives its place, and its late answer takes nothing over (#4921)', async () => {
+  let late: (answer: Answer) => void = () => undefined
+  const { hears, opened, title, video, said, last, settle } = tv({
+    site: {
+      resolver: ({ film }) =>
+        film === 'tt1'
+          ? new Promise((answer) => (late = answer))
+          : ok({ url: 'second', next: 1 }),
+    },
+  })
+  await opened()
+  await hears(title)
+  expect(last('idle')).toMatchObject({ loading: { film: 'tt1' } })
+  await hears({ ...title, film: 'tt2', controller: 'cc', replace: true })
+  expect(said).toContainEqual({
+    type: 'replaced',
+    controller: 'bb',
+    film: 'tt1',
+  })
+  expect(video).toMatchObject({ url: 'second', playing: true })
+  late(ok({ url: 'first', next: 1 }))
+  await settle()
+  expect(video.url).toBe('second')
+  expect(last('state')).toMatchObject({ film: 'tt2' })
+})
+
+test('of two titles sent in a row the last one plays, whatever was asked for the first', async () => {
+  const { hears, opened, title, video, on, answered } = tv()
+  await opened()
+  await Promise.all([
+    hears({ ...title, chooser: 'ana' }),
+    hears({ ...title, film: 'tt2', chooser: 'caio', replace: true }),
+  ])
+  // Ana's profile has a PIN, which is not asked for Caio's title.
+  expect(on.shown().question).toBeUndefined()
+  expect(video.playing).toBe(true)
+  expect(answered()).toEqual(['opening'])
 })
 
 test('a title whose place cannot be saved stays on', async () => {

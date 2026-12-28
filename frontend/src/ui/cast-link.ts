@@ -69,6 +69,8 @@ class CastWire {
   #screen: TvScreen | undefined
   /** Of the title it plays: what its grant ends by. */
   #code: string | undefined
+  /** How many titles this page sent. */
+  #titles = 0
 
   constructor(context: CastContext, { household }: Viewer, ears: Ears) {
     this.#context = context
@@ -106,6 +108,10 @@ class CastWire {
     } else if (frame.type === 'title')
       receive({ type: 'title', answer: frame.answer })
     else if (frame.type === 'idle') receive(frame)
+    else if (frame.type === 'replaced' && this.#session) {
+      const { type: _, controller: __, ...replaced } = frame
+      receive({ type: 'tvs', tvs: [tvOf(this.#session)], replaced })
+    }
   }
 
   #leave() {
@@ -142,18 +148,31 @@ class CastWire {
     const title = { ...sent }
     delete title.nonce
     const to = this.#session
+    const turn = ++this.#titles
     const answer = await ask({
       household: this.#household,
       film: title.film,
     }).catch(() => null)
     if (this.#session !== to) return
+    // She sent another one meanwhile.
+    if (turn !== this.#titles) {
+      if (!answer?.ok) return castFailed('code', refusalOf(answer))
+      return endGrant(((await answer.json()) as { code: string }).code)
+    }
     if (!answer?.ok) {
       castFailed('code', refusalOf(answer))
       return this.#ears.receive({ type: 'title', answer: 'declined' })
     }
     const { code } = (await answer.json()) as { code: string }
     this.#code = code
-    this.#say({ ...title, type: 'title', code, named: this.#ears.named() })
+    this.#say({
+      ...title,
+      type: 'title',
+      // Without her yes, the receiver answers that it is busy (#4921).
+      replace: sent.type === 'replace' || sent.replace === true,
+      code,
+      named: this.#ears.named(),
+    })
   }
   #control(id: unknown) {
     if (!this.#session || id !== this.#session.getSessionId()) return
@@ -162,7 +181,7 @@ class CastWire {
       type: 'connected',
       tv: tv.id,
       name: tv.name,
-      accepts: ['place', 'lists'],
+      accepts: ['place', 'replace', 'lists'],
     } satisfies PhoneReply)
     this.#say({ type: 'hello' })
   }

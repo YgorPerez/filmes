@@ -91,12 +91,19 @@ function castRequests(more: Answers) {
     ...defaults,
     ...more,
   }
-  const request = async (url: unknown, { headers, body }: RequestInit = {}) => {
+  const request = async (
+    url: unknown,
+    { headers, body, signal }: RequestInit = {},
+  ) => {
     expect(new Headers(headers).get('x-finder-device')).toBe('chromecast')
     const action = String(url as string).replace('/api/tv/', '')
     const said = JSON.parse(body as string) as Body
     asked.push([action, said])
-    const answer = (await answers[action]?.(said)) ?? 403
+    const stopped = new Promise<never>((_, stop) =>
+      signal?.addEventListener('abort', () => stop(new Error('aborted'))),
+    )
+    const answer =
+      (await Promise.race([answers[action]?.(said), stopped])) ?? 403
     if (typeof answer !== 'number') return Response.json(answer)
     const refusal: Record<number, string> = {
       404: 'no_source',
@@ -1501,6 +1508,88 @@ test('the next title takes a grant of its own, once the place of this one is kep
   expect(order.slice(0, 3)).toEqual(['posicao', 'sair', 'receber'])
   expect(asked[0]![1]).toMatchObject({ film: 'tt9000101', position: 300_000 })
   expect(video.playing).toBe(true)
+})
+
+const sentBy = (on: ReturnType<typeof chromecast>['on'], type: string) =>
+  on.toldTo.filter(([, message]) => message.type === type)
+const second = { ...title, code: 'another', film: 'tt9000102' }
+
+test('a title over what is on asks its sender first, opening or playing (#4921)', async () => {
+  let first: (answer: object) => void = () => undefined
+  const { on, of, video } = chromecast({
+    resolver: ({ film }) =>
+      film === title.film
+        ? new Promise<object>((answer) => (first = answer))
+        : { url: 'second', next: 1 },
+  })
+  on.hears({ ...title, replace: false }, 'tab')
+  on.hears({ ...second, replace: false }, 'phone')
+  await settle()
+  on.hears({ ...second, replace: false }, 'phone')
+  await settle()
+  const busy = { type: 'title', controller: 'site', answer: 'busy' }
+  expect(sentBy(on, 'title').filter(([, m]) => m.answer === 'busy')).toEqual([
+    ['phone', busy],
+    ['phone', busy],
+  ])
+  expect(of('receber')).toEqual([{ code: 'one-time' }])
+  // The first one is stuck, and the yes goes over it.
+  on.hears({ ...second, replace: true }, 'phone')
+  await settle()
+  expect(sentBy(on, 'replaced')).toEqual([
+    ['tab', { type: 'replaced', film: title.film }],
+  ])
+  expect(video).toMatchObject({ url: 'second', playing: true })
+  first({ url: 'first', next: 1 })
+  await settle()
+  expect(video.url).toBe('second')
+  // Only who sent it hears that it opens.
+  expect(sentBy(on, 'title').at(-1)).toMatchObject([
+    'phone',
+    { answer: 'opening' },
+  ])
+})
+
+test('a code still on its way when another title comes never plays', async () => {
+  const { on, of, video, last } = chromecast({
+    receber: ({ code }) =>
+      code === 'one-time'
+        ? new Promise<object>(() => undefined)
+        : {
+            household: 'casa-do-bruno',
+            name: 'Casa do Bruno',
+            playback: true,
+            profiles: [
+              { person: 'bruno', name: 'Bruno', playbackProfile: tastes },
+            ],
+          },
+  })
+  on.hears({ ...title, replace: false }, 'tab')
+  await settle()
+  on.hears({ ...second, film: 'tt9000103', code: 'skipped', replace: true })
+  on.hears({ ...second, replace: true }, 'phone')
+  await settle()
+  expect(of('receber')).toEqual([{ code: 'one-time' }, { code: 'another' }])
+  expect(last('state')).toMatchObject({ film: 'tt9000102' })
+  expect(video.playing).toBe(true)
+})
+
+test('sent again by the same page, or once it is over, a title replaces nobody', async () => {
+  const { on } = chromecast()
+  on.hears(title, 'tab')
+  await settle()
+  on.hears({ ...title, replace: true }, 'tab')
+  await settle()
+  on.hears({ type: 'key', key: 'back', action: 'down' })
+  await settle()
+  on.hears({ ...second, replace: false }, 'phone')
+  await settle()
+  expect(sentBy(on, 'replaced')).toEqual([])
+  expect(sentBy(on, 'title').map(([, m]) => m.answer)).toEqual([
+    'opening',
+    'opening',
+    'opening',
+  ])
 })
 
 test('a code that is worth nothing leaves it waiting, and the site is told', async () => {

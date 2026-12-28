@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { Playback } from './live.ts'
+import type { Playback, RemoteFrame, TvAccepts } from './live.ts'
 import type { Question } from './question.ts'
 import { playbackDetails } from './handoff.ts'
 import { remoteLink } from './remote-link.ts'
@@ -48,6 +48,7 @@ function phone(...tvs: (typeof sala)[]) {
   const sent: object[] = []
   const said: string[] = []
   const asked: Question[] = []
+  let now = 0
   const link = remoteLink(
     {
       open: () => undefined,
@@ -56,10 +57,14 @@ function phone(...tvs: (typeof sala)[]) {
     },
     () => () => undefined,
   )
-  const play = watchOnTv(link, {
-    ask: (question) => void asked.push(question),
-    say: (words) => void said.push(words),
-  })
+  const play = watchOnTv(
+    link,
+    {
+      ask: (question) => void asked.push(question),
+      say: (words) => void said.push(words),
+    },
+    () => now,
+  )
   link.follow({ household: 'casa-do-bruno', person: 'iara' })
   link.receive({ type: 'tvs', tvs })
   return {
@@ -67,9 +72,10 @@ function phone(...tvs: (typeof sala)[]) {
     play,
     asked,
     said,
+    pass: (seconds: number) => void (now += seconds * 1000),
     sent: () => sent.splice(0),
-    connected: (tv = sala) =>
-      link.receive({ type: 'connected', tv: tv.id, name: tv.name }),
+    connected: (tv = sala, accepts?: TvAccepts[]) =>
+      link.receive({ type: 'connected', tv: tv.id, name: tv.name, accepts }),
   }
 }
 
@@ -98,7 +104,7 @@ void test('the phone says what the TV did with the title', () => {
     ['opening', /^Abrindo em TV da sala/],
     ['asking', /Confirme na TV/],
     ['nobody', /escolha quem vai assistir/],
-    ['busy', /já está abrindo/],
+    ['declined', /não aceitou/],
   ] as const) {
     link.receive({ type: 'title', answer })
     assert.match(said.at(-1)!, words)
@@ -131,27 +137,125 @@ void test('it asks before it replaces what is on, and only then sends', () => {
   assert.deepEqual(sent(), [{ type: 'replace', ...film, nonce: 'b' }])
 })
 
-void test('an answer to a question about another title replaces nothing', () => {
+/** What a TV has when another title is sent: none of these refuses it. */
+const loading = { film: 'tt9000101' }
+const busy: Record<string, Exclude<RemoteFrame, { type: 'closed' }>> = {
+  opening: { type: 'idle', loading },
+  playing,
+  'opening, though it takes a start': { type: 'ready', nonce: 'n', loading },
+}
+for (const [what, frame] of Object.entries(busy))
+  void test(`a TV that is ${what} asks here, and one yes replaces whatever it has by then`, () => {
+    const { link, play, sent, said, asked, connected } = phone(sala)
+    connected(sala, ['place', 'replace'])
+    link.receive(frame)
+    sent()
+    play({ ...film, position: 5000 }, 'Maré Baixa')
+    assert.deepEqual([sent(), said], [[], []])
+    assert.equal(asked[0]!.title, 'Substituir o que está passando na TV?')
+    // The first title changed state meanwhile, or another took its place.
+    link.receive({ ...playing, film: 'tt9000103', generation: 4, nonce: 'b' })
+    asked[0]!.answers[0]!.onPress()
+    assert.deepEqual(sent(), [
+      { type: 'title', replace: true, ...film, position: 5000 },
+    ])
+    assert.deepEqual(said, [])
+  })
+
+void test('a TV that got busy as the title went asks here too', () => {
   const { link, play, sent, said, asked, connected } = phone(sala)
+  connected(sala, ['place', 'replace'])
+  link.receive({ type: 'idle' })
+  sent()
+  play(film, 'Maré Baixa')
+  assert.deepEqual(sent(), [{ type: 'title', ...film }])
+  link.receive({ type: 'title', answer: 'busy' })
+  assert.deepEqual(said, [])
+  asked[0]!.answers[0]!.onPress()
+  assert.deepEqual(sent(), [{ type: 'title', replace: true, ...film }])
+})
+
+void test('an older TV replaces what it plays by then, whatever that is', () => {
+  const { link, play, sent, asked, connected } = phone(sala)
   connected()
   link.receive(playing)
   sent()
   play(film, 'Maré Baixa')
   link.receive({ ...playing, film: 'tt9000103', generation: 4, nonce: 'b' })
   asked[0]!.answers[0]!.onPress()
-  assert.deepEqual(sent(), [])
-  assert.match(said.at(-1)!, /mudou/)
+  assert.deepEqual(sent(), [{ type: 'replace', ...film, nonce: 'b' }])
 })
 
-void test('a TV whose player is still opening is left alone', () => {
-  const { link, play, sent, said, connected } = phone(sala)
+void test('an older TV that is opening a title is told to leave it, and then gets this one', () => {
+  const { link, play, sent, asked, connected } = phone(sala)
+  const choices = ['Jogar', 'Cancelar']
   connected()
   link.receive({ type: 'screen', at: 'player' })
-  link.receive({ type: 'idle' })
+  link.receive({ type: 'idle', loading: { ...loading, choices } })
   sent()
   play(film, 'Maré Baixa')
   assert.deepEqual(sent(), [])
-  assert.match(said[0]!, /já está abrindo/)
+  asked[0]!.answers[0]!.onPress()
+  assert.deepEqual(sent(), [{ type: 'choose', value: 'Cancelar' }])
+  link.receive({ type: 'idle', loading: { ...loading, choices } })
+  link.receive({ type: 'idle' })
+  assert.deepEqual(sent(), [])
+  link.receive({ type: 'screen', at: 'app' })
+  assert.deepEqual(sent(), [{ type: 'title', ...film }])
+  link.receive({ type: 'idle' })
+  assert.deepEqual(sent(), [])
+})
+
+void test('an older TV that says nothing of what it opens gives it up once it plays, and not much later', () => {
+  for (const [seconds, frames] of [
+    [20, [{ type: 'replace', ...film, nonce: 'a' }]],
+    [61, []],
+  ] as const) {
+    const { link, play, sent, asked, connected, pass } = phone(sala)
+    connected()
+    link.receive({ type: 'screen', at: 'player' })
+    link.receive({ type: 'idle' })
+    sent()
+    play(film, 'Maré Baixa')
+    asked[0]!.answers[0]!.onPress()
+    assert.deepEqual(sent(), [])
+    pass(seconds)
+    link.receive(playing)
+    assert.deepEqual(sent(), frames)
+  }
+})
+
+void test('an older TV that refuses even so says how to go on', () => {
+  const { link, play, said, asked, connected } = phone(sala)
+  connected()
+  link.receive(playing)
+  play(film, 'Maré Baixa')
+  asked[0]!.answers[0]!.onPress()
+  link.receive({ type: 'title', answer: 'busy' })
+  assert.match(said.at(-1)!, /Feche o título na TV/)
+  assert.equal(asked.length, 1)
+})
+
+void test('whoever sent the title hears that another took its place, once', () => {
+  const { link, play, connected } = phone(sala)
+  connected(sala, ['place', 'replace'])
+  link.receive({ type: 'idle' })
+  const listed = (replaced?: object) =>
+    link.receive({ type: 'tvs', tvs: [sala], replaced } as Parameters<
+      typeof link.receive
+    >[0])
+  // The title of another page of this browser.
+  listed(film)
+  assert.equal(link.state().notice, undefined)
+  play({ ...episode, position: 5000 }, 'T2E1')
+  listed(film)
+  assert.equal(link.state().notice, undefined)
+  listed(episode)
+  assert.match(link.state().notice!, /substituído/)
+  play(film, 'Maré Baixa')
+  assert.equal(link.state().notice, undefined)
+  listed(episode)
+  assert.equal(link.state().notice, undefined)
 })
 
 void test('with several TVs it asks which, and the one in control goes first', () => {

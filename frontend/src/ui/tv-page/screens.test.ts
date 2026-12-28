@@ -96,7 +96,7 @@ test('the film is alone on the screen, but for its bar', () => {
 test('a question has its buttons, with the arrows on one of them', () => {
   const press = vi.fn<() => void>()
   const buttons = ['1', '2', '3'].map((label) => ({ label, press }))
-  const question = { name: 'Ana', pin: true, replaces: true, typed: 2 }
+  const question = { name: 'Ana', replaces: true, typed: 2 }
   const words = drawn({
     question: { ...question, trouble: 'Confira o PIN.' },
     buttons,
@@ -112,9 +112,6 @@ test('a question has its buttons, with the arrows on one of them', () => {
   expect(document.activeElement!.textContent).toBe('2')
   document.querySelectorAll('button')[2]!.click()
   expect(press).toHaveBeenCalledOnce()
-  expect(drawn({ question: { ...question, pin: false } })[0]).toBe(
-    'Assistir como Ana?',
-  )
 })
 
 test('the question of another language is said once, and not again as the arrows go (#3940)', () => {

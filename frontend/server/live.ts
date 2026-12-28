@@ -46,6 +46,8 @@ type LiveTv = {
   loading?: ReturnType<typeof loadingTitle>
   reported: number
   controllers: Map<string, Controller>
+  /** The last title that gave its place to another (#4921), and whose it was. */
+  replaced?: { remote: string; title: Frame }
   /** What an `open` TV is and remembers, as last read; none on a `host`. */
   app?: {
     name: string
@@ -489,6 +491,7 @@ function apply(c: Controller, m: Frame, seen: Frame, basis: Frame) {
   const { peer, tv } = c
   const action = instruction(m, seen)
   if (!action) return c.remote === undefined ? reject(peer) : undefined
+  if (m.type === 'start' || m.type === 'replace') sendsAnother(c)
   c.active = Date.now()
   tv.state = undefined
   for (const each of tv.controllers.values()) each.nonces.clear()
@@ -508,14 +511,23 @@ async function press(c: Controller, m: Frame) {
   const input = remoteInput(m)
   if (input) await pass(c, input)
 }
-/** A title for a TV with nothing open (#3037). It names the phone and its
- * Pessoa, for the TV to ask when someone else is chosen on it. */
+/** What this remote lost on the TV is not about the title it sends now. */
+function sendsAnother({ tv, remote }: Controller) {
+  if (tv.replaced?.remote === remote) tv.replaced = undefined
+}
+/** A title for a TV with nothing open (#3037), or over what it has, once its
+ * sender said yes (#4921). It names the phone and its Pessoa, for the TV to
+ * ask when someone else is chosen on it. */
 async function sendTitle(c: Controller, { film, ...m }: Frame) {
   const target = episodeFields(m)
   if (!target || !filmId(film)) return
   const { person: chooser, remote: controller } = c
+  sendsAnother(c)
+  const replaces =
+    m.replace === true && c.tv.app?.accepts?.includes('replace') === true
   await pass(c, {
     type: 'title',
+    ...(replaces && { replace: true }),
     film,
     ...target,
     ...place(m),
@@ -562,7 +574,19 @@ const answers = new Map<unknown, (tv: LiveTv, m: Frame) => unknown>([
   ['title', answerTitle],
   ['panel', showPanel],
   ['here', (tv, m) => answerTo(tv, m.controller, { type: 'here' })],
+  ['replaced', gavePlace],
 ])
+/** The title of a remote gave its place to another one. Every connection of
+ * that device hears it, since the page that sent it may not be the one in
+ * control by now. */
+function gavePlace(tv: LiveTv, { controller, film, ...m }: Frame) {
+  const target = episodeFields(m)
+  if (typeof controller !== 'string' || !target || !filmId(film)) return
+  tv.replaced = { remote: controller, title: { film, ...target } }
+  for (const remote of liveRemotes.values())
+    if (remote.id === controller && remote.household === tv.household)
+      enqueue(remote.peer, () => tellTvs(remote, true))
+}
 
 function command(c: Controller, m: Frame) {
   if (!c.approved) return reject(c.peer)
@@ -798,8 +822,12 @@ function sayTvs(remote: LiveRemote, tvs: NonNullable<LiveRemote['told']>) {
   remote.told = tvs
   // Beside them, that the site casts to a Chromecast (#4030).
   const cast = serverEnv().FILMES_CAST_RECEIVER ? true : undefined
-  send(remote.peer, { type: 'tvs', tvs, cast })
+  send(remote.peer, { type: 'tvs', tvs, cast, replaced: lostBy(remote, tvs) })
 }
+const lostBy = ({ id }: LiveRemote, tvs: NonNullable<LiveRemote['told']>) =>
+  [...hosts.values()].find(
+    (tv) => tv.replaced?.remote === id && tvs.some((each) => each.id === tv.id),
+  )?.replaced?.title
 async function checkRemote(remote: LiveRemote) {
   const { peer, household, person } = remote
   if ((await remoteId(peer, household, person)) === remote.id)

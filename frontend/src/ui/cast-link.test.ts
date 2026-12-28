@@ -119,6 +119,7 @@ it('goes on on the Chromecast from the same place, with a code and nothing else 
     code: 'code-1',
     film: 'tt9000101',
     position: 60_000,
+    replace: false,
   })
   expect(film.gone).toBe(false)
   cast.says({ type: 'title', controller: 'site', answer: 'opening' })
@@ -198,6 +199,54 @@ it('a page that comes back to a session has its remote again', async () => {
   expect(cast.last('title')).toMatchObject({ code: 'code-1' })
   cast.says({ type: 'title', controller: 'site', answer: 'opening' })
   expect(accepted).toHaveLength(1)
+})
+
+it('a Chromecast that is opening another title asks here, and one yes replaces it (#4921)', async () => {
+  const cast = fakeCast()
+  cast.resume()
+  const { hand, accepted, seen, film } = player(cast)
+  void hand.start()
+  await settle()
+  cast.says({ type: 'screen', at: 'player' })
+  cast.says({ type: 'idle', loading: { film: 'tt9000102' } })
+  await settle()
+  expect(seen.at(-1)).toMatchObject({
+    step: 'ask',
+    title: 'Substituir o que está passando na TV?',
+  })
+  expect(cast.last('title')).toBeUndefined()
+  hand.answer(0)
+  await settle()
+  expect(cast.last('title')).toMatchObject({ code: 'code-1', replace: true })
+  cast.says({ type: 'title', controller: 'site', answer: 'opening' })
+  expect(film.gone).toBe(true)
+  // Another page put its own title there.
+  const { link } = accepted[0]!
+  expect(link.state().notice).toBeUndefined()
+  cast.says({ type: 'replaced', controller: 'site', film: 'tt9000101' })
+  expect(link.state().notice).toMatch(/substituído/)
+  expect(link.state().tv?.name).toBe('Chromecast da sala')
+})
+
+it('a code that comes late sends nothing over the title asked for after it', async () => {
+  const { cast, link } = await playing()
+  const codes: ((answer: Response) => void)[] = []
+  vi.stubGlobal('fetch', (_: string, { body }: { body: string }) => {
+    asked.push(JSON.parse(body) as object)
+    return new Promise<Response>((answer) => codes.push(answer))
+  })
+  link.send({ type: 'title', film: 'tt9000102', replace: true })
+  link.send({ type: 'title', film: 'tt9000103', replace: true })
+  codes[1]!(Response.json({ code: 'second' }))
+  await settle()
+  codes[0]!(Response.json({ code: 'first' }))
+  await settle()
+  expect(cast.last('title')).toMatchObject({
+    film: 'tt9000103',
+    code: 'second',
+  })
+  // What it was good for is over.
+  expect(asked.at(-1)).toEqual({ end: 'first' })
 })
 
 it('the film stays here when no device is chosen, or none answers', async () => {
