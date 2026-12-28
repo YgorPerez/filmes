@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
 // A title that played from a Real-Debrid link starts from it again (#2889).
-import { setAside } from '@filmes/finder/set-aside-files'
 import { usePlayer } from '@filmes/finder/web-player'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
@@ -625,13 +624,13 @@ it.each([
 /** The page is loaded again: of the title, only what the browser stored is left,
  * here under another name, of which this page listed nothing. */
 function loadedAgain(from: string, to: string) {
-  const stored = Object.entries({ ...localStorage })
+  const keys = Array.from({ length: localStorage.length }, (_, i) =>
+    localStorage.key(i)!,
+  )
+  const stored = keys.map((key) => [key, localStorage.getItem(key)!] as const)
   localStorage.clear()
   for (const [key, value] of stored)
-    localStorage.setItem(
-      key.replaceAll(from, to),
-      String(value).replaceAll(from, to),
-    )
+    localStorage.setItem(key.replaceAll(from, to), value.replaceAll(from, to))
 }
 
 it.each([
@@ -649,7 +648,7 @@ it.each([
     const [before, after] = [another(), another()]
     resolver = () => Response.json(played(others, says))
     await watchedUntil(40, asking('pt-BR', before))
-    if (says) setAside(localStorage, FILE, ['pt'])
+    if (says) localStorage.setItem('finder:set-aside', FILE + ' pt')
     loadedAgain(before, after)
     resolver = () => Response.json(foundHers())
     const again = open(asking('pt-BR', after))
