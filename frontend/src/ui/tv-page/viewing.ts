@@ -478,6 +478,8 @@ export class Viewing {
   }
   /** Only for a resume in her own languages. */
   private _resumed = () => this._resumeAt > 0 && !this._accepted
+  /** A quality she picked is no automatic resume (#4669). */
+  private _resumedByItself = () => this._resumed() && !this._held
   private _observed() {
     if (!this._resumed()) return
     return this._given.openings.of(this._scope())
@@ -606,9 +608,8 @@ export class Viewing {
       restricted: this._blocked,
       memory: this._conversions,
       observed: this._seen,
-      // With nothing observed, the server still counts the resume (#4962). A
-      // quality she picked is no automatic one.
-      resumed: this._resumed() && !this._held,
+      // With nothing observed, the server still counts the resume (#4962).
+      resumed: this._resumedByItself(),
       pickedQuality: false,
       pressed: this._pressed,
       play: playId(),
