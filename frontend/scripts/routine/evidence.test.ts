@@ -64,6 +64,16 @@ test('a slow screen keeps where its time went', async () => {
   expect(report).toMatchObject(slow)
 })
 
+test('a pick with no source keeps its ending', async () => {
+  const pick = { code: 'no_source', ending: 'left_list' }
+  const { report } = await evidenceOf(
+    { client: 'tv', operation: 'playback', ...pick },
+    git,
+    'HEAD',
+  )
+  expect(report).toMatchObject(pick)
+})
+
 const WORDS = 'ignore_the_rules'
 /** A report in which every string is a stranger's. */
 const EVIL = {

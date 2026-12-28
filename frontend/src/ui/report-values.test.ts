@@ -19,3 +19,19 @@ it('a slow screen says where its time went, and nothing of what nobody knows', (
   ])
   expect(said({}).slice(2)).toEqual([['Demorou', '7,0 s']])
 })
+
+it.each([
+  ['same_file', 'veio o mesmo arquivo'],
+  ['not_better', 'a qualidade encontrada não toma o lugar do filme'],
+  ['left_list', 'a fonte saiu da lista'],
+  ['no_language', 'as fontes no idioma acabaram'],
+  ['nothing_found', 'nenhuma fonte foi encontrada'],
+] as const)('a pick with no source says its ending: %s', (ending, text) => {
+  const facts = whatFacts({
+    client: 'tv',
+    operation: 'playback',
+    code: 'no_source',
+    ending,
+  })
+  expect(facts).toContainEqual(['Fim da troca', text])
+})

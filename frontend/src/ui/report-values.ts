@@ -77,11 +77,21 @@ const missedFacts = ({
   ['Áudio que tocou', heard],
 ]
 
+/** How a pick found no source (#4866). */
+const ENDINGS = {
+  same_file: 'veio o mesmo arquivo',
+  not_better: 'a qualidade encontrada não toma o lugar do filme',
+  left_list: 'a fonte saiu da lista',
+  no_language: 'as fontes no idioma acabaram',
+  nothing_found: 'nenhuma fonte foi encontrada',
+} satisfies Record<NonNullable<FailureReport['ending']>, string>
+
 /** What was being done, and why it failed. */
 export const whatFacts = (report: FailureReport): readonly Fact[] => [
   ['O quê', OPERATIONS[report.operation]],
   ['Código', report.code],
   ['Motivo', report.reason],
+  ['Fim da troca', report.ending && ENDINGS[report.ending]],
   ['Página', report.route],
   ['Demorou', tookText(report)],
   ...splitFacts(report),

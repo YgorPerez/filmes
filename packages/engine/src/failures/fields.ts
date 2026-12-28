@@ -309,6 +309,17 @@ const report = shape({
   }),
   /** Where it failed, the innermost first. */
   stack: listOf(frame, 12),
+  /** Of a pick in Qualidade, Voz or Fonte that found no source (`no_source`),
+   * which ending it had (#4866): the file found is the film's own, its quality
+   * does not take the film's place, the source left the list, the files in the
+   * language ran out, or nothing that opens was found. */
+  ending: oneOf([
+    'same_file',
+    'not_better',
+    'left_list',
+    'no_language',
+    'nothing_found',
+  ]),
   /** How long it waited on the device before it left, in milliseconds. */
   waited: atMost(31 * DAY_MS),
   /** How many times it failed before it left. */

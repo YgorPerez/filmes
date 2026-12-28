@@ -1680,14 +1680,15 @@ open class ViewingActivity : Activity() {
     /**
      * Nothing she asked for opened, for the server's [error] or its files' own. The film goes on, and a reason the
      * button does not say comes after the notice; with no film left, the player goes on to the title's other files.
+     * [ending] is how it found no source (`PickEnding` of failure-report.ts, #4866).
      */
-    private fun failPick(error: String? = null, status: Int? = null) {
+    private fun failPick(error: String? = null, status: Int? = null, ending: String = "nothing_found") {
         val now = picking ?: return
         val kind = PlaybackRecovery.kind(error)
         // Refused on purpose, nothing broke.
         if (error != "forbidden" && status !in ENDED_LOGIN && kind !in REFUSALS)
             tellFailure(if (error == null) lastMedia.first else error, lastFailed.takeIf { error == null || error == "no_source" },
-                if (error == null) lastMedia.second else status)
+                if (error == null) lastMedia.second else status, ("ending" to ending).takeIf { error == "no_source" })
         shownFailure = null
         undoVoice()
         settleQuality(now, PickStage.FAILED)
@@ -1756,7 +1757,7 @@ open class ViewingActivity : Activity() {
             return keepPlaying(film)
         }
         if (same || quality && !takesOver(asked, playingResolution(source.data, source.next), now.pick.playing.quality))
-            return failPick("no_source")
+            return failPick("no_source", ending = if (same) "same_file" else "not_better")
         val place = {
             controls.prepared?.media3?.let { FilmPlace(it.currentPosition.coerceAtLeast(0), it.isPlaying, it.playbackParameters.speed) }
         }
@@ -2079,7 +2080,7 @@ open class ViewingActivity : Activity() {
         val detail = SourceDetail.list(prepared?.data?.optJSONArray("sourceDetails")).find { it.next == number }
         startPick(PickKind.SOURCE, PickedFile(detail?.resolution, source = number, label = detail?.let(::sourceLabel)))
         // The list changed under the panel.
-        if (number !in choices && picking != null) return failPick("no_source")
+        if (number !in choices && picking != null) return failPick("no_source", ending = "left_list")
         resolve(titleId, number - 1, manual = true)
     }
 
@@ -3758,8 +3759,9 @@ open class ViewingActivity : Activity() {
                 else load(id, source, if (controls.prepared != null) prepared else null)
             } else {
                 // Another file than the one asked for is none.
+                val another = tapped != null && !response?.optString("fileId").isNullOrBlank()
                 if (picking != null) failPick(if (response == null) "app_error" else response.optString("error").ifEmpty { "no_source" },
-                    response?.optInt("status")?.takeIf { it > 0 })
+                    response?.optInt("status")?.takeIf { it > 0 }, if (another) "left_list" else "nothing_found")
                 else if (controls.prepared == null) {
                     if (choice != null && response?.optString("error") == "no_source") {
                         remaining = Int.MAX_VALUE
@@ -3980,7 +3982,7 @@ open class ViewingActivity : Activity() {
         val code = language.picked.orEmpty()
         if (language.picked != null && controls.prepared != null) {
             val voice = picking?.pick?.kind == PickKind.VOICE
-            failPick("no_source")
+            failPick("no_source", ending = "no_language")
             if (voice) prepared?.let { seekLanguage(it, code) }
             return
         }

@@ -31,6 +31,7 @@ import {
   type Failure as PlayFailure,
   type FailureFile,
   type FailureStep,
+  type PickEnding,
 } from './failure-report'
 import { missedOf, missedWatch } from './missed-preference.ts'
 import { watchStutter } from './stutter-watch.ts'
@@ -1060,10 +1061,14 @@ class NoSource extends Error {
     readonly status?: number,
     /** With "Só estes": whether another language may play (#3940). */
     readonly asks?: AskedLanguage,
+    /** Why a pick found none, when it is known here (#4866). */
+    readonly ending?: PickEnding,
   ) {
     super('no_source')
   }
 }
+const endedIn = (ending: PickEnding) =>
+  new NoSource(undefined, undefined, undefined, ending)
 /** The resolver's error code, as the server answered it, or the transport
  * failure that stood for it (#2147), with the HTTP status. */
 class PlaybackProblem extends Error {
@@ -1717,6 +1722,8 @@ type Failure = {
    * not play. */
   code?: string
   status?: number
+  /** How a pick found no source (#4866). */
+  ending?: PickEnding
   /** The server refuses this play on purpose: nothing broke. */
   refused?: boolean
   message?: string
@@ -2081,13 +2088,15 @@ function useSource(
   function reportFailed(failed: Failure, chosen?: number) {
     if (failed.terms || failed.refused) return timer.drop()
     endPlay('failed')
-    tell(failed.code ?? lastMedia.current, { status: failed.status }, chosen)
+    const { status, ending } = failed
+    tell(failed.code ?? lastMedia.current, { status, ending }, chosen)
   }
   /** This play as it is now, `code` being what went wrong. */
   function described(
     code: string,
     said: {
       status?: number
+      ending?: PickEnding
       audio?: string
       subtitle?: string
       took?: number
@@ -2136,6 +2145,7 @@ function useSource(
     code: string,
     said: {
       status?: number
+      ending?: PickEnding
       audio?: string
       subtitle?: string
       took?: number
@@ -4119,7 +4129,7 @@ function useSource(
       function confirmPick(candidate: Source, next: number, fileId?: string) {
         if (matchesPick({ next, fileId }, candidate)) return
         tell('source_changed', {}, next)
-        throw new NoSource()
+        throw endedIn('left_list')
       }
       /** A file that failed while it prepared beside another. */
       function failedBeside(d: SourceDetail, error: unknown) {
@@ -4262,13 +4272,13 @@ function useSource(
         }
         if ((found.fileId ?? found.url) === (playing.fileId ?? playing.url)) {
           drop()
-          if (asked && asked !== heightOf(playing)) throw new NoSource()
+          if (asked && asked !== heightOf(playing)) throw endedIn('same_file')
           relist(playing, playing.sourceDetails ?? [], found, playing.fileId)
           return undefined
         }
         if (!takesOver(asked, heightOf(found), heightOf(playing))) {
           drop()
-          throw new NoSource()
+          throw endedIn('not_better')
         }
         try {
           await preview(found)
@@ -4380,6 +4390,9 @@ function useSource(
               refused: !tried.current && !error.tried,
             })
         }
+        if (pick && error instanceof NoSource)
+          failed.ending =
+            error.ending ?? (requestedAudio ? 'no_language' : 'nothing_found')
         if (pick) endChoice('failed', before)
         if (pick && !failed.terms && !failed.refused) {
           keepsFilm('failed')
