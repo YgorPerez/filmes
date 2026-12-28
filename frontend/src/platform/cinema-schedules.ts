@@ -363,12 +363,46 @@ async function readSchedule(
     return await schedules.read(cinema.id + today, async (spoil) => {
       const schedule = await read(today)
       if (schedule.unavailable) spoil()
+      else lastRead.set(cinema.id, { today, schedule })
       return schedule
     })
   } catch (error) {
     report(error)
     return empty(cinema)
   }
+}
+
+/** The last listing each cinema gave, and the day it was asked on (#4791). */
+const lastRead = new Map<
+  Cinema['id'],
+  { today: string; schedule: CinemaSchedule }
+>()
+
+/** The last listing of today, with a newer one read behind it when it is
+ * older than the cache keeps. Without one, whoever asks waits for the read. */
+async function keptSchedule(...asked: Parameters<typeof readSchedule>) {
+  const [cinema, today] = asked
+  const reading = readSchedule(...asked)
+  const last = lastRead.get(cinema.id)
+  return last?.today === today ? last.schedule : reading
+}
+
+/** How long Cinemas waits for the first listing of the day: a page that takes
+ * 3 s is reported as slow, and Guarulhos alone takes 5. */
+const PAGE_WAIT_MS = 1500
+
+/** `keptSchedule`, or that the cinema is still loading. The read goes on. */
+async function promptSchedule(...asked: Parameters<typeof readSchedule>) {
+  let timer: NodeJS.Timeout | undefined
+  const late = new Promise<CinemaSchedule>((done) => {
+    timer = setTimeout(
+      () => done({ ...empty(asked[0]), unavailable: false, loading: true }),
+      PAGE_WAIT_MS,
+    )
+  })
+  return Promise.race([keptSchedule(...asked), late]).finally(() =>
+    clearTimeout(timer),
+  )
 }
 
 function validSeat(value: unknown) {
@@ -448,12 +482,12 @@ const localTime = new Intl.DateTimeFormat('pt-BR', {
   hourCycle: 'h23',
 })
 
-async function listings() {
+async function listings(read: typeof readSchedule = readSchedule) {
   const today = await appEngine().run(requestToday)
   if (today.exitCode !== 0) throw new ListingFailure('missing local date')
   const cached = await Promise.all([
-    readSchedule(mooca, today.output, moocaSchedule),
-    readSchedule(guarulhos, today.output, guarulhosSchedule),
+    read(mooca, today.output, moocaSchedule),
+    read(guarulhos, today.output, guarulhosSchedule),
   ])
   // A pinned fixture day starts at midnight. Recheck the clock after each
   // read so a five-minute listing cache cannot keep a started session.
@@ -472,8 +506,19 @@ async function listings() {
   return { schedules, today: current.output }
 }
 
-export async function cinemaSchedules() {
-  const { schedules } = await listings()
+const READ_EVERY_MS = 30 * 60_000
+
+/** Reads the listings as the server starts and every half hour, so the first
+ * to open Cinemas in a day does not wait for the malls (#4791). */
+export function startCinemaReads() {
+  const read = () => void listings().catch(report)
+  read()
+  setInterval(read, READ_EVERY_MS).unref()
+}
+
+/** `prompt`: for a page that opens before a slow cinema answers. */
+export async function cinemaSchedules({ prompt = false } = {}) {
+  const { schedules } = await listings(prompt ? promptSchedule : keptSchedule)
   // Only offline replays can supply maps on page load.
   const replay = offline && process.env.E2E_CINEMA_MAPS
   if (!replay) return schedules

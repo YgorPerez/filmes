@@ -10,7 +10,9 @@ import {
   readTitleFrame,
   TITLE_HEADERS,
 } from '#/content/film-page'
-import { signInPath, titlePath } from '#/content/paths'
+import { useTitleHash } from '#/ui/title-tabs'
+import { Button } from '#/ui/ds/button'
+import { CINEMA_ANCHOR, signInPath, titlePath } from '#/content/paths'
 import { FilmScreen, FilmScreenSkeleton, UnknownFilm } from '#/ui/film-screen'
 import { OpenShell } from '#/ui/shell'
 import { linkPreview } from '#/ui/link-preview'
@@ -92,6 +94,7 @@ function FilmNotFound() {
 const FilmCinema = lazy(() => import('#/ui/film-cinema'))
 
 function useFilmListings(film: string | undefined) {
+  const direct = useTitleHash() === CINEMA_ANCHOR
   const listings = useQuery({
     queryKey: ['film-cinema-matches'],
     queryFn: () => readFilmCinemaMatches().catch(readFailed),
@@ -99,9 +102,26 @@ function useFilmListings(film: string | undefined) {
     staleTime: 60_000,
     retry: false,
   })
+  const listed = film !== undefined && !!listings.data?.[film]
+  const loading = listings.isEnabled && listings.isFetching
+  const pending = direct && listings.isEnabled && !listed
   return {
-    listed: film !== undefined && listings.isEnabled && !!listings.data?.[film],
-    loading: listings.isEnabled && listings.isPending,
+    listed,
+    loading,
+    fallback: pending ? (
+      <div role="status" className="grid justify-items-start gap-3">
+        {loading ? (
+          'Consultando horários…'
+        ) : (
+          <>
+            <p>Não foi possível confirmar sessões para este filme.</p>
+            <Button variant="secondary" onClick={() => void listings.refetch()}>
+              Consultar novamente
+            </Button>
+          </>
+        )}
+      </div>
+    ) : undefined,
   }
 }
 
@@ -125,7 +145,9 @@ function FilmRoute() {
             ) : (
               'sign-in'
             )
-          ) : undefined
+          ) : (
+            listings.fallback
+          )
         }
         loadingShowtimes={listings.loading}
         view={view}

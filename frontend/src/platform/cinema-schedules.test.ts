@@ -226,6 +226,73 @@ test('a malformed programme marks Mooca unavailable, logs only causes and retrie
   ])
 })
 
+test('a cinema that does not answer holds no page, and its last listing of the day stays', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+  onTestFinished(() => void vi.useRealTimers())
+  const { cinemaSchedules, freshSeatMaps } = await import('./cinema-schedules')
+  mockListings()
+  const answers = fetch
+  let guarulhos = Promise.withResolvers<void>()
+  vi.stubGlobal('fetch', async (input: string) => {
+    if (input.includes('internacionalshopping')) await guarulhos.promise
+    return answers(input)
+  })
+  const whole = cinemaSchedules()
+  let shown: Awaited<typeof whole> | undefined
+  void cinemaSchedules({ prompt: true }).then((came) => (shown = came))
+  await vi.waitFor(() => expect(vi.getTimerCount()).toBeGreaterThan(0))
+  await vi.advanceTimersByTimeAsync(1500)
+  await vi.waitFor(() => expect(shown).toBeDefined())
+  expect(shown).toMatchObject([
+    { days: ['2026-11-20'] },
+    { loading: true, unavailable: false, showtimes: [] },
+  ])
+
+  // Whoever waits for the whole programme gets it from the same read.
+  guarulhos.resolve()
+  const [, came] = await whole
+  expect(came).toMatchObject({ days: ['2026-12-31'], unavailable: false })
+
+  // Past what the cache keeps, with the cinema out: the page opens with the
+  // last listing, and the failed read behind it leaves its reason.
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  onTestFinished(() => {
+    warn.mockRestore()
+  })
+  vi.setSystemTime(Date.now() + 6 * 60_000)
+  guarulhos = Promise.withResolvers()
+  expect((await cinemaSchedules({ prompt: true }))[1]).toEqual(came)
+  guarulhos.reject(new TypeError('private'))
+  await vi.waitFor(() =>
+    expect(warn).toHaveBeenCalledWith(
+      'Cinema schedule unavailable',
+      'TypeError',
+    ),
+  )
+  expect((await cinemaSchedules())[1]).toEqual(came)
+  // A seat is never confirmed against it.
+  const [item] = came!.showtimes
+  expect(
+    await freshSeatMaps({ ids: [seatCheckKey(item!)], purchase: true }),
+  ).toEqual([null])
+})
+
+test('the server reads the listings before a page asks', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+  onTestFinished(() => void vi.useRealTimers())
+  mockListings()
+  const asked = vi.fn<typeof fetch>(fetch)
+  vi.stubGlobal('fetch', asked)
+  const { cinemaSchedules, startCinemaReads } =
+    await import('./cinema-schedules')
+  startCinemaReads()
+  await vi.waitFor(() => expect(asked).toHaveBeenCalledTimes(4))
+  expect((await cinemaSchedules({ prompt: true }))[1]).toMatchObject({
+    days: ['2026-12-31'],
+  })
+  expect(asked).toHaveBeenCalledTimes(4)
+})
+
 test('keeps complete days and never offers an unrelated checkout', async () => {
   const { cinemaSchedules } = await import('./cinema-schedules')
   mockListings()
