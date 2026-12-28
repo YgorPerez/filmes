@@ -30,6 +30,17 @@ class FinderRequestsTest {
     private fun FinderStore.select(person: String) =
         selectViewers(JSONObject("""{"household":"home","people":["$person"],"chooser":"$person"}"""))
 
+    @Test fun aRefusedContinuationSaysWhy() {
+        store.pair(token)
+        val client = OkHttpClient.Builder().addInterceptor {
+            okhttp3.Response.Builder().request(it.request()).protocol(okhttp3.Protocol.HTTP_1_1).code(403)
+                .message("Forbidden").body("""{"error":"other_profile","person":"bruno"}""".toResponseBody()).build()
+        }.build()
+        val (status, data) = FinderRequests(client, store).request("retomar", token, """{"person":"iara","handoff":"h"}""")
+        assertEquals(403, status)
+        assertEquals("other_profile", JSONObject(data).getString("error"))
+    }
+
     @Test fun onlyTheOriginalViewerResolvesAndAnUnrelatedEditStillArrives() {
         val device = store
         device.pair(token)
