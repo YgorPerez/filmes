@@ -158,7 +158,7 @@ const Card = memo(function Card({
       dots={caption}
       select={() => sheet.open(film)}
       resume={() => sheet.play(film)}
-      remove={resumes ? removal.toggle : undefined}
+      remove={film.started ? removal.toggle : undefined}
       removing={removal.asked}
       sheet={(open) => {
         list.sheet(open ? film.id : undefined)

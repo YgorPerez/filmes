@@ -1347,9 +1347,9 @@ async function showAction(
 
 // --- the app's -----------------------------------------------------------------
 
-function showShelfFromEngine(engine: Engine): ShowShelf {
+function showShelfFromEngine(engine: Engine, home = false): ShowShelf {
   return {
-    progress: (person) => engine.run(progress({ person })),
+    progress: (person) => engine.run(progress({ person, home })),
     episodes: (show, person) =>
       engine.run(showEpisodes({ show, viewer: { person }, airDates: true })),
     covers: async (ids) => {
@@ -1388,7 +1388,8 @@ export async function appUnfinishedFilms(owner: string) {
 export const appPlaybackFractions = (owner: string) =>
   playbackFractions(appEngine(), owner)
 
-export const appShows = (person: string) => showsOf(person, appShelf())
+export const appShows = (person: string, home = false) =>
+  showsOf(person, showShelfFromEngine(appEngine(), home))
 
 /** The marking route for the app: the logged-in Dono, the process's
  * engine. */

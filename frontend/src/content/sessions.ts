@@ -80,7 +80,7 @@ export const readHomeLanding = createServerFn({ method: 'GET' })
     ])
     const [home, shows, unfinished, fractions] = await Promise.all([
       appHome(context.owner),
-      appShows(context.owner.person),
+      appShows(context.owner.person, true),
       appUnfinishedFilms(context.owner.person),
       appPlaybackFractions(context.owner.person),
     ])

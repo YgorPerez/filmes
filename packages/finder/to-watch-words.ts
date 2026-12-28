@@ -130,8 +130,8 @@ export type ToWatchSaid = {
  * the page is read again (`read`), as it stays and is no longer a started one. */
 export function afterSheet(
   card: Pick<ToWatchCard, 'started' | 'watchlist' | 'state'>,
-  { seen, watchlist, removed, state }: ToWatchSaid,
-  { situacao }: ToWatchFields = {},
+  { seen, watchlist, state }: ToWatchSaid,
+  _fields: ToWatchFields = {},
 ): 'leaves' | 'stays' | 'read' {
   // Each of the two has a filter of its own, and is out of every other.
   if (state !== undefined && state !== (card.state ?? null)) return 'leaves'
@@ -140,6 +140,6 @@ export function afterSheet(
   if (seen) return 'leaves'
   const listed = watchlist != null
   if (!card.started) return card.watchlist && !listed ? 'leaves' : 'stays'
-  if (!removed) return 'stays'
-  return listed && situacao !== 'comecados' ? 'read' : 'leaves'
+  // Hiding from Home changes neither the started filter nor list membership.
+  return 'stays'
 }

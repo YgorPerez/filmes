@@ -147,7 +147,7 @@ await test('a card leaves once its sheet closes, and the total goes down with it
   assert.equal(shownIds(shownToWatch(state, marks({}))), 'abcd')
 })
 
-await test('out of Continuar assistindo, a title of her list stays, started no more', () => {
+await test('out of Continuar assistindo, both titles keep their places', () => {
   const started = { started: true, position: 60_000, lengthMs: 90_000 } as const
   const view: ToWatchView = {
     films: [
@@ -159,9 +159,9 @@ await test('out of Continuar assistindo, a title of her list stays, started no m
   }
   const touched = { a: { removed: true }, b: { removed: true } }
   const shown = shownToWatch({ fields: {}, view, touched }, marks({}))
-  assert.equal(shownIds(shown), 'a')
-  assert.equal(shown.films[0]?.started, undefined)
-  assert.equal(shown.films[0]?.position, undefined)
+  assert.equal(shownIds(shown), 'ab')
+  assert.equal(shown.films[0]?.started, true)
+  assert.equal(shown.films[0]?.position, 60_000)
 })
 
 await test("the server's next answer settles what she did, and not what she does meanwhile", async () => {

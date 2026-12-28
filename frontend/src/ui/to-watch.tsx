@@ -405,7 +405,7 @@ function ToWatchPoster(props: PosterProps) {
       marks={menu}
       onOpenChange={onOpenChange}
       actions={
-        film.started && film.household
+        film.started
           ? () => (
               <Button
                 type="button"

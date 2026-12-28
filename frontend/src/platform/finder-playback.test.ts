@@ -537,7 +537,7 @@ test('Finder playback: the Aparência da legenda she picks in the player is save
   })
 })
 
-test('Finder playback: her signed-in browser removes a film from Continuar assistindo, the page plays it from the start and playing brings it back', async () => {
+test('Finder playback: her signed-in browser removes a film from Continuar assistindo, the page resumes it and playing brings it back', async () => {
   const film = 'tt9000102'
   const target = { household: tvCasa, film }
   const { post, engine } = personalPlayback(useFixture(), target)
@@ -552,9 +552,9 @@ test('Finder playback: her signed-in browser removes a film from Continuar assis
   expect((await post('remover', { person: 'iara' })).ok).toBe(false)
   expect((await post('remover', remove)).ok).toBe(true)
   const read = async () => (await post('posicao', remove)).json()
-  expect(await read()).toMatchObject({ position: 0, revisions: [1] })
+  expect(await read()).toMatchObject({ position: 15000, revisions: [1] })
   expect(await appFilmPage(film, tvOwner)).toMatchObject({
-    viewer: { playbackPosition: { household: tvCasa, position: 0 } },
+    viewer: { playbackPosition: { household: tvCasa, position: 15000 } },
   })
   const again = { ...pause, position: 4000, revisions: [1] }
   expect((await post('posicao', again)).ok).toBe(true)

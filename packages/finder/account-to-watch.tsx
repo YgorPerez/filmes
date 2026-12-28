@@ -1,6 +1,9 @@
 // Para ver of who signed in on a phone that is in no Casa (#3684): its row in Sua Conta, and its page over it. Nothing
 // plays there and the app has no page of a title, so a press opens the title on the site.
 import { useCallback, useMemo } from 'react'
+import { actionFailed } from './app-failure-report'
+import { REMOVE_CONTINUE } from './remove-continue'
+import { toast } from './toast'
 import type { PageEvent } from './page-cache'
 import type { PersonalClient } from './personal'
 import type { PosterSize } from './poster-size'
@@ -34,7 +37,7 @@ export function AccountToWatchPage({
   back,
   from,
 }: {
-  account: Pick<PersonalClient, 'toWatch'>
+  account: Pick<PersonalClient, 'toWatch' | 'hideProgress'>
   person: string
   list: ToWatchList
   listen?: Listen
@@ -48,7 +51,26 @@ export function AccountToWatchPage({
     listen,
     useCallback(() => void list.renew(), [list]),
   )
-  const actions = useMemo(() => ({ press: title }), [title])
+  const actions = useMemo(
+    () => ({
+      press: title,
+      sheet: {
+        open: title,
+        play: title,
+        resumes: () => false,
+        remove: ({ id }: ToWatchCard) => {
+          void account.hideProgress(person, id).then(
+            () => toast(REMOVE_CONTINUE.done),
+            (error) => {
+              actionFailed('remove_continue', error, [person])
+              toast(REMOVE_CONTINUE.failed)
+            },
+          )
+        },
+      },
+    }),
+    [account, person, title],
+  )
   return (
     <ToWatchArea
       list={list}

@@ -27,7 +27,11 @@ import {
   type WrittenBy,
 } from '../people/actions.ts'
 import { readShowStates } from './show-states.ts'
-import { onlineRating, finderSource } from '../people/Person.ts'
+import {
+  onlineRating,
+  finderSource,
+  restoreProgress,
+} from '../people/Person.ts'
 import {
   readPersonBySlug,
   resolvePerson,
@@ -288,7 +292,10 @@ const progressIn = Effect.fnUntraced(function* (
 })
 
 /** Her `progress`, and apart the shows on air whose last episode so far she watched: neither in progress nor finished. */
-export const progressNow = (input: { readonly person: string }) =>
+export const progressNow = (input: {
+  readonly person: string
+  readonly home?: boolean
+}) =>
   Effect.gen(function* () {
     const person = yield* resolvePerson(input.person)
     const stopped = yield* readShowStates(person.slug)
@@ -304,7 +311,10 @@ export const progressNow = (input: { readonly person: string }) =>
         return {
           person: person.slug,
           shows: shows.filter(
-            ({ show }) => !stopped.some((mark) => same(mark.show, show)),
+            ({ show }) =>
+              !stopped.some((mark) => same(mark.show, show)) &&
+              (!input.home ||
+                !person.hiddenProgress?.includes(db.releases().shown(show))),
           ),
           finished,
         }
@@ -321,8 +331,10 @@ export const progressNow = (input: { readonly person: string }) =>
   })
 
 /** Her shows in progress, each with the next episode. One she paused or left is not (#4190). */
-export const progress = (input: { readonly person: string }) =>
-  Effect.map(progressNow(input), (now) => now.progress)
+export const progress = (input: {
+  readonly person: string
+  readonly home?: boolean
+}) => Effect.map(progressNow(input), (now) => now.progress)
 
 const editableEpisode = (source: string) =>
   source === finderSource || source === 'conversa com o Dono'
@@ -768,8 +780,12 @@ const writeMarking = (input: MarkEpisodesInput) =>
             showLabel,
           })
       const [rated] = ratings
+      const active = history.length
+        ? restoreProgress(person, db.releases().shown(show))
+        : person
       if (rated?.source === finderSource)
-        yield* savePerson(yield* onlineRating(person, rated.episode))
+        yield* savePerson(yield* onlineRating(active, rated.episode))
+      else if (active !== person) yield* savePerson(active)
       if (!prior) {
         if (receipt) yield* receipt.record(marked)
         yield* saveHistory(db, person.slug, lines)

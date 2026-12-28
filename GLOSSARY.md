@@ -373,6 +373,9 @@ Jogo opcional durante a abertura do vídeo, no app e na web. Ele espera parado: 
 **Posição de reprodução** [playback position, `playbackPosition`]:
 O ponto em milissegundos em que uma Pessoa parou um filme ou um Episódio na Casa. Retomar dali não marca o título como visto. Continuar assistindo mostra as posições em aberto, independentemente das Assistidas. Cada atualização, inclusive a conclusão, avança a revisão da Pessoa naquele filme ou Série de TV. Na série, cada Episódio, pelo ID do IMDb, guarda a sua (#3993); Continuar assistindo mostra a do último que ela viu, e a revisão vale para a série inteira.
 
+**Remover de Continuar assistindo** [hide progress, `hiddenProgress`]:
+Ocultar uma obra no Início da Pessoa até ela voltar a assistir ou marcar outro Episódio. A obra fica em Para ver com todas as posições, marcações e listas preservadas (#5188).
+
 **Marca da barra** [mark, `mark`]:
 O ponto do filme em que a Pessoa estava quando começou a procurar outro na barra do player. Aparece na barra até ela soltar ou, na TV, enquanto as setas andam: um ponto pequeno, no site (#3942) e no app (#3943). Um arrasto que termina nela não pula (#3762).
 _Evitar_: Posição de reprodução, que é o ponto salvo na Casa
@@ -381,7 +384,7 @@ _Evitar_: Posição de reprodução, que é o ponto salvo na Casa
 Uma pausa, conclusão ou Nota registrada no aparelho para uma Pessoa. O identificador acompanha o evento até o Finder confirmar que o recebeu, mesmo que o aparelho fique dias sem conexão.
 
 **Para ver** [to watch, `toWatch`; situação [situation: começado `started`, minha lista `list`, pausada `paused`, larguei `left`]]:
-O que falta uma Pessoa ver, numa grade só: a Watchlist dela sem o Já visto e o que Continuar assistindo mostra, cada título uma vez. O que está nos dois conta como começado. Uma Série de TV da lista fica enquanto há um Episódio para continuar. As pausadas e as que ela largou têm cada uma a sua situação, e só aparecem ali (#4190). O que ela já terminou é do Diário (#3539). É uma página própria, em `/para-ver` no site, aberta de Você no site e no celular e do menu na TV (#3671). Não é a Coleção, que é o que uma Casa tem, nem os Downloads, que no código do aplicativo são `library`.
+O que falta uma Pessoa ver, numa grade só: a Watchlist dela sem o Já visto e o que ela começou, mesmo que tenha tirado de Continuar assistindo, cada título uma vez. O que está nos dois conta como começado. Uma Série de TV da lista fica enquanto há um Episódio para continuar. As pausadas e as que ela largou têm cada uma a sua situação, e só aparecem ali (#4190). O que ela já terminou é do Diário (#3539). É uma página própria, em `/para-ver` no site, aberta de Você no site e no celular e do menu na TV (#3671). Não é a Coleção, que é o que uma Casa tem, nem os Downloads, que no código do aplicativo são `library`.
 _Evitar_: biblioteca (o nome de antes, #3539), pendentes, salvos
 
 **Download** [download, `Download`]:
@@ -748,7 +751,7 @@ O lugar de um Episódio na série inteira, contado do primeiro, sem os especiais
 
 **Pausado** [paused, `paused`] e **Larguei** [left, `left`; os dois são o estado da série [show state, `ShowState`]; desde quando, a marca dele [`ShowStateMark`]]:
 O que uma Pessoa diz de uma Série de TV que parou de ver: Pausado, para voltar um dia, ou Larguei, porque não quer mais. Uma série tem um só. Os dois a tiram de Continuar assistindo, sem apagar onde ela parou nem os Episódios vistos. A que ela largou também não lhe é recomendada, nem num grupo com ela; a pausada pode ser. Ver outro Episódio depois disso acaba com qualquer um deles. Para ver e o Perfil listam as duas (#4190).
-_Evitar_: abandonado, dropado, `dropped` (é a Saída), Remover de Continuar assistindo, que esquece onde ela parou
+_Evitar_: abandonado, dropado, `dropped` (é a Saída), Remover de Continuar assistindo, que só oculta a obra no Início
 
 **Progresso** [progress, `ShowProgress`]:
 Onde uma Pessoa está numa Série de TV: o Episódio visto mais adiante por temporada e número, sem a temporada 0, e o próximo Episódio do Catálogo depois dele. A série sem próximo acabou e sai do Progresso (a página da Pessoa a lista à parte, #520); a que só tem especiais vistos não começou (#513).

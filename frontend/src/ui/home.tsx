@@ -681,10 +681,19 @@ function HomeCatalog({
   const onRemoved = (film: HomeFilm) =>
     setRemoved((films) => new Set(films).add(film))
   const unfinished = original?.filter((film) => !removed.has(film))
+  const visible =
+    shows && removed.size
+      ? {
+          ...shows,
+          watching: shows.watching.filter(
+            ({ show }) => ![...removed].some(({ id }) => id === show),
+          ),
+        }
+      : shows
   return (
     <>
       <ContinueWatching unfinished={unfinished} onRemoved={onRemoved} />
-      <HomeShows shows={shows} showDone={showDone} unfinished={unfinished} />
+      <HomeShows shows={visible} showDone={showDone} unfinished={unfinished} />
       {shelves && (
         <PlaybackFractions value={fractions}>
           <HomeShelvesRows

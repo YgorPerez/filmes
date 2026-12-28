@@ -361,6 +361,17 @@ export function personalClient(
     async toWatch(this: void, fields: ToWatchFields, cursor?: string) {
       return toWatchView(await read('para-ver', { ...fields, cursor }))
     },
+    async hideProgress(this: void, person: string, film: string) {
+      shaped<{ ok: boolean }>(
+        await request('conta', {
+          op: 'agir',
+          path: 'marcar',
+          body: { person, hide: film },
+        }),
+        'hide',
+        (v) => v.ok === true,
+      )
+    },
     async history(
       this: void,
       before?: string | null,

@@ -11,7 +11,7 @@ import {
   type HomeRow,
   type TrailerDevice,
 } from '@filmes/finder/home'
-import { useEffect, useRef, type ReactNode } from 'react'
+import { createContext, use, useEffect, useRef, type ReactNode } from 'react'
 import type { CardMarks } from '../card-marks'
 import { FinderHero, HeroActions } from './finder-hero'
 import { FinderCard } from './finder-card'
@@ -75,6 +75,10 @@ function walk(home: HTMLElement, event: KeyboardEvent) {
 }
 
 /** A card of a row, under its sheet. */
+export const ResumeAction = createContext<((id: string) => ReactNode) | null>(
+  null,
+)
+
 function RowCard({
   film: given,
   row,
@@ -90,6 +94,7 @@ function RowCard({
   marks?: CardMarks
   href: (id: string) => string
 }) {
+  const action = use(ResumeAction)
   const current = marks?.film(given) ?? given
   const film = useHydrated() ? current : withoutAiringTime(current)
   const play = cardActions(film, row).primary === 'play'
@@ -102,6 +107,9 @@ function RowCard({
       film={film}
       row={row}
       marks={marks?.menu(given)}
+      actions={
+        row === 'continuar' && action ? () => action(film.id) : undefined
+      }
     >
       <a
         data-reload

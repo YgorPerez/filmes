@@ -5582,13 +5582,21 @@ async function personalDismiss(
   body: Record<string, unknown>,
   owner: Owner,
 ) {
-  const target = playbackTarget(body)
-  const { person } = body
-  if (!target || (person !== undefined && typeof person !== 'string'))
+  const { person, film } = body
+  if (
+    typeof film !== 'string' ||
+    !/^tt[0-9]{7,10}$/.test(film) ||
+    (person !== undefined && typeof person !== 'string')
+  )
     return invalid()
-  const { household, film } = target
+  const target = playbackTarget(body)
+  if (body.household !== undefined && !target) return invalid()
   const who = person ?? owner.person
-  const dismiss = dismissPlayback({ household }, who, film)
+  const dismiss = dismissPlayback(
+    target ? { household: target.household } : null,
+    who,
+    film,
+  )
   return result(await engine.run(dismiss, { owner: owner.person }))
 }
 
