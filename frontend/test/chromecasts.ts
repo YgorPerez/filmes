@@ -8,7 +8,7 @@ import {
   setHouseholdDebrid,
 } from '@filmes/engine'
 import { PAGE_PROFILE } from '@filmes/finder/web-profile'
-import type { Fixture } from '../../../packages/engine/test/fixture.ts'
+import type { Fixture } from '../../packages/engine/test/fixture.ts'
 import { fakeReceiver } from './fake-cast'
 import { AS_BRUNO, CASA, ORIGIN, site } from './profile-site'
 import { debridClient } from '../server/debrid-clients'

@@ -178,7 +178,9 @@ class CastWire {
     this.#choosing = undefined
     const early = this.#early
     this.#early = undefined
-    void early?.code.then((code) => code !== undefined && endGrant(code))
+    void early?.code.then((code) => {
+      if (code !== undefined) void endGrant(code)
+    })
   }
 
   /** The receiver takes the title with a code of its own, for this one alone. */

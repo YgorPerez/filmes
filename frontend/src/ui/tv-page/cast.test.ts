@@ -17,7 +17,6 @@ import { readMessages } from './words'
 import { castTv } from './cast'
 import { type Player, VideoPlayer } from './player'
 import { firstCastRequest } from './request'
-import type { Casa } from './site'
 import type { Shown } from './stage'
 
 beforeEach(() => {
@@ -220,7 +219,7 @@ test.each<[string, object, object]>([
 ])(
   'the server knows what a receiver asks first for %s (#4334)',
   async (_, sent, more) => {
-    const playbackProfile = { ...tastes, ...more }
+    const playbackProfile = { ...tastes, autoSkip: false, ...more }
     const play = 'a'.repeat(32)
     const { on, of } = chromecast({
       receber: () => ({
@@ -240,7 +239,7 @@ test.each<[string, object, object]>([
         household: 'casa-do-bruno',
         person: 'bruno',
         title: target,
-        tastes: playbackProfile as Casa['profiles'][number]['playbackProfile'],
+        tastes: playbackProfile,
         resumed: Number(target.position) > 0,
         play,
       }),
