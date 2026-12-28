@@ -9,12 +9,16 @@ import {
   screen,
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, expect, it, vi, type Mock } from 'vite-plus/test'
+import { afterEach, beforeAll, expect, it, vi, type Mock } from 'vite-plus/test'
 import { receiveFailures } from '@filmes/finder/failure-report'
 import { EpisodeMenu } from './finder-player-menu'
 import { playerEpisodes } from '@filmes/finder/player-options'
 import { FilmPlayer, AfterFilm } from './film-watch'
 import { PLAYBACK_TERMS } from '#/content/terms'
+
+// The page loads the player when it is first asked for: that load belongs to no
+// test's wait.
+beforeAll(() => import('./finder-player'))
 
 afterEach(() => {
   cleanup()
