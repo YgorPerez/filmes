@@ -1926,6 +1926,7 @@ async function resolveThrough(
   const denied = await authorize()
   if (denied) return denied
   signal.throwIfAborted()
+  options.resume?.weigh(new Set(compatible.map(playbackFile)))
   const cachedOnly = clients.every((client) => client.cachedOnly)
   const languages: Opening['languages'] = new FileTrackChecks(
     compatible,
@@ -1967,7 +1968,9 @@ async function resolveThrough(
   )
   /** Addons still answer: the list grows (#3239). */
   const about = { ...left, more: waiting > 0 || undefined }
-  return { ...openedFile(opened, options), ...about }
+  const file = openedFile(opened, options)
+  options.resume?.opened('fileId' in file ? file.fileId : undefined)
+  return { ...file, ...about }
 }
 function resolutionDiagnostic(error: unknown) {
   const failure = error instanceof DebridFailure ? error : undefined

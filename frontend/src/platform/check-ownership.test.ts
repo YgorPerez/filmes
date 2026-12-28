@@ -14,6 +14,7 @@ import { forgetOutsideFailures } from '../../server/outside-failure'
 import { playbackFile } from '../../server/playback-file'
 import { debridCasa } from '../../test/debrid-casa'
 import { hashOf, rejected } from '../../test/real-debrid'
+import { refusedBy } from '../../test/torbox'
 
 // What a check may touch in a debrid account (#4669). Decision of the Owner,
 // 2026-12-28: "Comparar a lista completa antes de adicionar. Há risco de alterar
@@ -174,7 +175,9 @@ test('one that the list names by its id alone is not touched either', async () =
 })
 
 /** How each page after the first list is answered; no answer is the account's. */
-type Pages = (page: number) => Response | undefined
+type Pages = (
+  page: number,
+) => Response | undefined | void | Promise<Response | void>
 const row = (id: string) => ({ id, hash: hashOf('9'), status: 'downloaded' })
 const fullPage = (name: string) =>
   Response.json(Array.from({ length: FULL }, (_, i) => row(`${name}${i}`)))
@@ -254,6 +257,19 @@ test('while another process looks at the torrent, the check is skipped', async (
   expect(asked()).toContain(ADD)
 })
 
+test('a check slower than its turn gives back only its own', () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  onTestFinished(() => void vi.useRealTimers())
+  const slow = takeTurn('torrent')!
+  vi.setSystemTime(Date.now() + 2 * 60_000)
+  const next = takeTurn('torrent')
+  expect(next).toBeDefined()
+  slow()
+  expect(takeTurn('torrent')).toBeUndefined()
+  next!()
+  expect(takeTurn('torrent')).toBeDefined()
+})
+
 test('a play that comes during the check keeps the torrent', async () => {
   const { rd, device, asked, look } = await casa(useFixture())
   let play: Promise<unknown> | undefined
@@ -298,6 +314,167 @@ test('a check whose client left removes what it added', async () => {
   expect(rd.torrents.size).toBe(0)
   expect(rd.log.filter((path) => path === 'torrents/delete/T1')).toHaveLength(1)
 })
+
+/** A play that nobody pressed, as the next episode of a countdown and every play of
+ * an older player: her file has to be added, and an English one is ready. */
+const BY_ITSELF = [
+  ['in steps', stepped],
+  ['with no steps', { ...stepped, step: undefined }],
+] as const
+const WAYS = BY_ITSELF.flatMap(([how, body]) =>
+  (
+    [
+      ['real-debrid'],
+      ['real-debrid', 'torbox'],
+      ['torbox', 'real-debrid'],
+    ] as const
+  ).map((services) => ({ how, body, services })),
+)
+const PREPARING = expect.objectContaining({
+  status: expect.toBeOneOf([202, 409]) as number,
+}) as object
+async function byItself(
+  fixture: Fixture,
+  { services, body }: Pick<(typeof WAYS)[number], 'services' | 'body'>,
+) {
+  const { rd, box, device } = await debridCasa(
+    fixture,
+    [...services],
+    [
+      ['e', { name: 'Film English 1080p', held: true }],
+      ['a', { neverReady: true }],
+    ],
+    `by-itself-${made}`,
+  )
+  // TorBox takes no more downloads: it is up to Real-Debrid.
+  box.hooks.set('torrents/createtorrent', refusedBy(403, 'ACTIVE_LIMIT'))
+  rd.reuses = true
+  let lists = 0
+  return {
+    rd,
+    /** The first list only orders the files. */
+    second: (answer: Pages) =>
+      rd.hooks.set(LIST, async () => (lists++ ? answer(lists - 1) : undefined)),
+    reads: () => lists - 1,
+    play: () => device(body),
+    hers: () => [...rd.torrents].filter(([, { hash }]) => hash === hashOf('a')),
+  }
+}
+
+test.each(WAYS)(
+  'a play by itself waits for the whole list before it adds, however late it is: $how, $services',
+  async (way) => {
+    const { rd, second, play, hers } = await byItself(useFixture(), way)
+    const { promise: late, release } = rd.gate()
+    second(() => late)
+    const answer = play()
+    const asked = () => rd.log.filter((path) => path === LIST).length
+    await rd.when(() => asked() === 2)
+    for (let i = 0; i < 20; i++) await new Promise(setImmediate)
+    expect(rd.log).not.toContain(ADD)
+    release()
+    // Its own new entry is no one else's: the file is chosen, and waited for.
+    expect(await answer).toEqual(PREPARING)
+    expect(hers()).toMatchObject([['T1', { selected: [1] }]])
+    expect(rd.log).not.toContain('torrents/delete/T1')
+  },
+)
+
+test.each(
+  WAYS.flatMap((way) =>
+    (
+      [
+        ['is no list', () => Response.json({ odd: true })],
+        ['repeats a page', () => fullPage('A')],
+      ] as [string, Pages][]
+    ).map(([list, answer]) => ({ ...way, list, answer })),
+  ),
+)(
+  'a play by itself adds nothing when the list $list, and what is ready plays: $how, $services',
+  async ({ answer, ...way }) => {
+    const { rd, second, play, hers } = await byItself(useFixture(), way)
+    second(answer)
+    const { advance, fileId } = await play()
+    // In steps the next request has it.
+    expect({ failed: advance?.fileId, fileId }).toEqual(
+      way.body.step
+        ? { failed: idOf('a'), fileId: undefined }
+        : { failed: undefined, fileId: idOf('e') },
+    )
+    expect(rd.log).not.toContain(ADD)
+    expect(hers()).toEqual([])
+  },
+)
+
+test.each(
+  WAYS.flatMap((way) =>
+    (
+      [
+        ['says that it is down', () => rejected(503, 25)],
+        ['gives no answer', () => Promise.reject(new TypeError('no route'))],
+      ] as [string, Pages][]
+    ).map(([account, answer]) => ({ ...way, account, answer })),
+  ),
+)(
+  'a play by itself adds nothing to an account that $account, and that is said: $how, $services',
+  async ({ answer, ...way }) => {
+    const { rd, second, play, hers } = await byItself(useFixture(), way)
+    second(answer)
+    expect(await play()).toMatchObject({
+      status: 502,
+      error: 'provider_unavailable',
+    })
+    expect(rd.log).not.toContain(ADD)
+    expect(hers()).toEqual([])
+  },
+)
+
+test.each(WAYS)(
+  'a play by itself reads an account of several pages twice, and then adds its file: $how, $services',
+  async (way) => {
+    const { rd, second, reads, play, hers } = await byItself(useFixture(), way)
+    rd.others = FULL
+    second(() => undefined)
+    expect(await play()).toEqual(PREPARING)
+    expect(reads()).toBe(4)
+    expect(rd.log.lastIndexOf(LIST)).toBeLessThan(rd.log.indexOf(ADD))
+    expect(hers()).toMatchObject([['T1', { selected: [1] }]])
+  },
+)
+
+test.each(BY_ITSELF)(
+  'a play by itself touches nothing in an entry that was there, whatever Real-Debrid answers to the add: %s',
+  async (_, body) => {
+    for (const reuses of [true, false]) {
+      made++
+      const services = ['real-debrid'] as const
+      const { rd, play } = await byItself(useFixture(), { services, body })
+      rd.reuses = reuses
+      const before = {
+        hash: hashOf('a'),
+        status: 'waiting_files_selection',
+        selected: [],
+      }
+      rd.torrents.set('HERS', { ...before })
+      const { advance, error, fileId } = await play()
+      expect(rd.torrents.get('HERS')).toEqual(before)
+      // With an entry of its own, the play has its file in that one.
+      const own = rd.torrents.get('T1')?.selected
+      expect({ own, why: advance?.reason ?? error, fileId }).toEqual(
+        reuses
+          ? {
+              why: body.step && 'no_source',
+              fileId: body.step ? undefined : idOf('e'),
+            }
+          : {
+              own: [1],
+              why: 'preparing',
+              fileId: body.step ? undefined : idOf('a'),
+            },
+      )
+    }
+  },
+)
 
 test('ACCEPTED RISK: somebody adds the same torrent between the list and the add, and the check takes it for its own', async () => {
   const { rd, look, asked, hers } = await casa(useFixture())

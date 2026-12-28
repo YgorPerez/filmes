@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.KeyEvent
 import android.widget.*
@@ -70,6 +71,8 @@ open class ViewingActivity : Activity() {
         /** What the app's engine holds for this source: the torrent, or the link it relays. */
         val torrent: String? get() = data.optString("relay").takeIf { it.isNotBlank() }
             ?: data.optJSONObject("torrent")?.optString("infoHash")?.lowercase()
+        /** Its Via, or `link` for one that has none: what is said of a file that gave way, and nothing else of it. */
+        val route: String get() = if (data.has("torrent")) "torrent" else if (data.has("linkId") || data.has("debridRef")) "debrid" else "link"
         /** The Real-Debrid link itself, when the engine relays it: what plays if the relay fails. */
         val direct: String? get() = data.optString("direct").takeIf { it.isNotBlank() }
         /** The one language the file says it has, as it names it. */
@@ -1582,10 +1585,16 @@ open class ViewingActivity : Activity() {
         var held: (() -> Unit)? = null
         /** What goes on once the film is back in its place, when the file ready beside it did not play there. */
         var back: (() -> Unit)? = null
-        /** Its [PICK_LIMIT_MS] are over: what is under way is the last of it. */
+        /** What is under way is the last of it: its [PICK_LIMIT_MS] are over, or nothing else is left ([readSilent]). */
         var late = false
         /** Those of [PICK_LIMIT_MS] that are left. */
         var clock: PickClock? = null
+        /** The best file whose relay by the engine showed nothing, by its own link: read only when nothing else is left. */
+        var silent: Source? = null
+        /** What ended it before its last file was read ([readSilent]), said with the notice if that one fails too. */
+        var why: String? = null
+        /** The language looked for beside the film once the pick fails. */
+        var seeks: String? = null
     }
     @Volatile private var picking: Picking? = null
 
@@ -1700,11 +1709,14 @@ open class ViewingActivity : Activity() {
      */
     private fun failPick(error: String? = null, status: Int? = null, why: String? = null) {
         val now = picking ?: return
+        if (why != null) now.why = why
         val kind = PlaybackRecovery.kind(error)
         // Refused on purpose, nothing broke.
-        if (error != "forbidden" && status !in ENDED_LOGIN && kind !in REFUSALS)
+        if (error != "forbidden" && status !in ENDED_LOGIN && kind !in REFUSALS) {
+            if (readSilent(now)) return
             tellFailure(if (error == null) lastMedia.first else error, lastFailed.takeIf { error == null || error == "no_source" },
                 if (error == null) lastMedia.second else status)
+        }
         shownFailure = null
         undoVoice()
         settleQuality(now, PickStage.FAILED)
@@ -1718,10 +1730,25 @@ open class ViewingActivity : Activity() {
         }
         keepFilm(now, when {
             kind in REFUSALS -> requireNotNull(reason)
-            why != null -> "$why $notice"
+            now.why != null -> "${now.why} $notice"
             reason == null || now.pick.kind == PickKind.QUALITY -> notice
             else -> "$notice $reason"
         })
+        now.seeks?.let { code -> prepared?.let { seekLanguage(it, code) } }
+    }
+
+    /** Nothing else is left to the pick, and it has time: the link of the relay that showed nothing is read, once. */
+    private fun readSilent(now: Picking): Boolean {
+        val source = now.silent?.takeUnless { now.late } ?: return false
+        now.silent = null
+        now.late = true
+        endTrial(now)
+        // It did not fail yet, nor stop.
+        source.data.optString("fileId").let { file -> listOf(failedFiles, setAside, stoppedHere).forEach { it.remove(file) } }
+        now.file = source.data
+        remember()
+        if (controls.prepared != null) tryBeside(titleId, source) else load(titleId, source, null)
+        return true
     }
 
     /** The pick ended with the film as it was. */
@@ -1799,6 +1826,7 @@ open class ViewingActivity : Activity() {
         }
         // With no other to try, it has all that is left of the pick.
         val limit = if (source.manual && source.plain() == null) PICK_LIMIT_MS else PICK_FILE_LIMIT_MS
+        val began = SystemClock.elapsedRealtime()
         fun opened(opened: Result<FileTrial.Ready>) {
             val shown = opened.getOrNull()?.player
             if (ended || replacing || picking !== now) return leave(shown)
@@ -1821,35 +1849,59 @@ open class ViewingActivity : Activity() {
             }
             leave(shown)
             val error = opened.exceptionOrNull()
-            // The engine could not relay the link: it is read directly.
-            if (!missing && readsDirectly(error)) source.plain()?.let { return tryBeside(id, it) }
+            // The engine could not relay the link: it is read directly, after the other files if this one had its time.
+            if (error is FileBeside.Silent) now.silent = now.silent ?: source.plain()
+            // By any link its first picture is as far.
+            else if (!missing && error !is FileBeside.TooFar && readsDirectly(error)) source.plain()?.let { return tryBeside(id, it) }
             lastMedia = when {
                 missing -> "media_wrong_language" to null
                 error is FileTrial.CannotResume -> "media_cannot_resume" to null
+                error is FileBeside.TooFar -> "media_too_far" to null
                 error is PlaybackException -> mediaCode(error) to mediaStatus(error)
                 else -> "media_stalled" to null
             }
             trace.media(stalled = error is FileTrial.Stuck, cause = lastMedia.first)
+            trace.note("pick", lastMedia.first, "route" to source.route)
+            LinkSource.left(source.route, lastMedia.first, SystemClock.elapsedRealtime() - began)
             testLink(source)
             endTrial(now)
             nextForPick(id, source)
         }
-        now.trial = beside(source, place, limit, ::opened) ?: trial(source, place, limit, ::opened)
+        val silent = if (!source.manual && anotherWaits(now, source.data, source.next)) PICK_SILENT_LIMIT_MS else limit
+        now.trial = beside(source, place, limit, silent, ::opened) ?: trial(source, place, limit, ::opened)
     }
+
+    /** Whether a file that may take the place of the film is left to try after the one of [data], the number [next]. */
+    private fun anotherWaits(now: Picking, data: JSONObject, next: Int): Boolean {
+        if (now.late) return false
+        // The server is asked again, and may give this very file by another link.
+        if (data.optBoolean(KEPT_LINK)) return true
+        // [remaining] counts too the ones no better than the film, which end the pick. One that the debrid has to download
+        // is not there to take the place: what is ready keeps its time (#4669).
+        return remaining > 0 && raceable(data, next).any {
+            !it.optBoolean("unplayable") && !it.optBoolean(TO_FETCH) && mayTakeOver(now, it)
+        }
+    }
+
+    /** Whether [file], of the list, may take the place of the film: another one, and of a quality the pick is for. */
+    private fun mayTakeOver(now: Picking, file: JSONObject) =
+        file.optString("fileId") != prepared?.data?.optString("fileId") &&
+            (now.pick.kind != PickKind.QUALITY || replacesFilm(file))
 
     private fun trial(source: Source, place: () -> FilmPlace?, limitMs: Long, done: (Result<FileTrial.Ready>) -> Unit) =
         FileTrial(this, source.url, source.video, place,
             uncached = { trace.note("read_ahead", it.kind(), "status" to it.status()) }, limitMs = limitMs, done = done)
 
     /** [source] shows its picture beside the film, on a device with room for both (#4616). */
-    private fun beside(source: Source, place: () -> FilmPlace?, limitMs: Long, done: (Result<FileTrial.Ready>) -> Unit): FileBeside? {
+    private fun beside(source: Source, place: () -> FilmPlace?, limitMs: Long, silentMs: Long,
+                       done: (Result<FileTrial.Ready>) -> Unit): FileBeside? {
         val playback = media ?: return null
         val film = titleView?.player?.currentTracks?.groups?.firstOrNull { it.type == C.TRACK_TYPE_VIDEO && it.isSelected }
         if (paused || toTv?.going == true || (playingResolution(source.data, source.next) ?: 0) > 1080 ||
             !SecondPicture.fits(this, film?.getTrackFormat(0))) return null
         val view = titleView(this, playback)
         stage.addView(view, 0, FrameLayout.LayoutParams(FileBeside.SIDE, FileBeside.SIDE))
-        return FileBeside(playback, view, source.url, source.video, source.subtitles, source.audioHint, place, limitMs, done)
+        return FileBeside(playback, view, source.url, source.video, source.subtitles, source.audioHint, place, limitMs, silentMs, done)
     }
 
     /** The picture of [player] is not shown any more. */
@@ -1955,10 +2007,7 @@ open class ViewingActivity : Activity() {
      */
     private fun pickBeside(id: String, files: List<JSONObject>, step: () -> Unit): Boolean {
         val now = picking?.takeIf { it.pick.kind == PickKind.QUALITY && !it.late } ?: return false
-        val here = prepared?.data?.optString("fileId")
-        val better = files.takeWhile { !it.has("torrent") }.filter {
-            it.optString("fileId") != here && replacesFilm(it)
-        }
+        val better = files.takeWhile { !it.has("torrent") }.filter { mayTakeOver(now, it) }
         if (better.size < 2) return false
         val cancel = RaceCancel()
         now.beside = cancel
@@ -1985,7 +2034,11 @@ open class ViewingActivity : Activity() {
         recovering = false
         // The engine keeps it for the player now.
         now.torrent = null
-        if (controls.prepared == null) return load(id, source, null)
+        if (controls.prepared == null) {
+            // The film broke meanwhile: this file waits a little ahead of it, or where it was before she jumped.
+            media?.let { shown?.player?.seekTo(it.positionMs) }
+            return load(id, source, null)
+        }
         savePosition()
         remember()
         if (at != null) media?.run { restore(at.toInt(), playWhenReady) }
@@ -2375,10 +2428,7 @@ open class ViewingActivity : Activity() {
                 if (controls.player != null) {
                     it.put("sources", org.json.JSONArray(choices))
                     prepared?.data?.optJSONArray("sourceDetails")?.let { details ->
-                        // Without the number, which the remote says itself.
-                        it.put("sourceNames", org.json.JSONArray(choices.map { next ->
-                            sourceSummary(details, next).orEmpty().removePrefix(sourceNumber(next)).removePrefix(" · ")
-                        }))
+                        it.put("sourceNames", org.json.JSONArray(sourceNames(details, choices)))
                     }
                     episode?.report(it)
                     titleView?.player?.let { media ->
@@ -4028,7 +4078,11 @@ open class ViewingActivity : Activity() {
             picking?.file = response
             if (torrent == null) return@requestSource prepare(response, body, ::current, ::accept)
             // Beside the film each file has its time, unless it is the only one.
-            val limitMs = PICK_FILE_LIMIT_MS.takeIf { picking != null && controls.prepared != null && !manual && remaining > 0 }
+            val over = picking?.takeIf { controls.prepared != null }
+            val limitMs = over?.takeIf { !manual && remaining > 0 }?.let {
+                if (anotherWaits(it, response, response.optInt("next"))) PICK_SILENT_LIMIT_MS else PICK_FILE_LIMIT_MS
+            }
+            val began = SystemClock.elapsedRealtime()
             fun open() = openTorrent(response, torrent, limitMs) { opened ->
                 if (!current()) return@openTorrent false
                 when (opened) {
@@ -4036,6 +4090,7 @@ open class ViewingActivity : Activity() {
                     is EngineUnavailable -> accept(JSONObject().put("error", "engine_unavailable"))
                     // A dead torrent: the next source may have peers.
                     else -> {
+                        if (over != null) LinkSource.left("torrent", (opened as Throwable).kind(), SystemClock.elapsedRealtime() - began)
                         rememberFailure(response, "no_source")
                         laterFiles.add(fileId)
                         deviceTried++
@@ -4157,9 +4212,8 @@ open class ViewingActivity : Activity() {
         remaining = Int.MAX_VALUE
         val code = language.picked.orEmpty()
         if (language.picked != null && controls.prepared != null) {
-            val voice = picking?.pick?.kind == PickKind.VOICE
+            picking?.let { if (it.pick.kind == PickKind.VOICE) it.seeks = code }
             failPick("no_source")
-            if (voice) prepared?.let { seekLanguage(it, code) }
             return
         }
         missedLanguage = language.preferred
@@ -4190,6 +4244,7 @@ open class ViewingActivity : Activity() {
             if (stale()) return@Runnable
             over.set(true)
             opening?.cancel()
+            trace.note("torrent", "late")
             response.optString("fileId").takeIf { it.isNotBlank() }?.let { observations.record(it, TorrentObservation.NO_PEERS) }
             done(NobodyAnswered())
         }

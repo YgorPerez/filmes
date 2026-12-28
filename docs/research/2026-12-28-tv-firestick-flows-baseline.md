@@ -1,0 +1,316 @@
+# Finder na TV: nove fluxos no Fire Stick ([#4424](https://github.com/YgorPerez/filmes/issues/4424), [#4429](https://github.com/YgorPerez/filmes/issues/4429), [#4432](https://github.com/YgorPerez/filmes/issues/4432), [#4435](https://github.com/YgorPerez/filmes/issues/4435), [#4438](https://github.com/YgorPerez/filmes/issues/4438), [#4441](https://github.com/YgorPerez/filmes/issues/4441), [#4444](https://github.com/YgorPerez/filmes/issues/4444), [#4447](https://github.com/YgorPerez/filmes/issues/4447), [#4450](https://github.com/YgorPerez/filmes/issues/4450))
+
+Este documento só mede. Nada do Finder mudou. **Nenhum dos nove fluxos cumpre a meta inteira.** Mover o foco dentro de uma tela já pronta fica perto dos 100 ms ou dentro deles. Abrir uma tela, ou voltar dela, leva de 2 a 3 segundos em quase todo fluxo, com um trecho de 0,8 a 1,5 segundo sem nenhum quadro novo na mediana.
+
+O player ([#4444](https://github.com/YgorPerez/filmes/issues/4444)) foi medido depois dos outros, com um APK diferente. A seção dele diz a diferença.
+
+## O que foi medido
+
+Aparelho: Fire Stick AFTSS, 922 MB de RAM, Fire OS 7.7.1.8 (Android 9), 1920 × 1080 a 59,94 Hz, na rede Wi-Fi da casa. App: `cloud.temestudo.finder.debug`, versionCode 1144 (`1.2.0-beta.61`), SHA-256 do APK `ae2e54132aad602642fb938559a7cac7bec7d2324ec9b8f575e1d195838be066`, gerado com `-PfinderNoEngine` e sem atualização pelo ar. A compilação é a da instalação (`speed-profile`). O app já estava logado, com o cache de uso normal e uma Casa real. Coleta em 28/12/2026, das 02h03 às 03h28.
+
+**Amostras.** A abertura tem 10 repetições por entrada. Nos outros fluxos, cada execução parte do app fechado e repete os comandos de uma rota fixa, de 1 a 8 execuções. Alguns comandos ficaram com menos de 10 amostras, e a tabela diz quantas. Neles o p95 é o pior caso. Dentro das execuções usadas, nenhuma amostra saiu da conta.
+
+**Início do tempo:** a tecla descer. Ao abrir o app, é o `am start`. Numa rajada de setas, é a última tecla.
+
+**Resposta certa:** a região da tela que o comando muda já está como fica no fim, e a tela do fim é a pretendida. Numa página que abre, isso é a página pronta, e não o primeiro sinal dela. Por isso a tabela traz também a **primeira mudança**, que é qualquer mudança na região e serve de referência para o sinal de que a tecla chegou.
+
+**Meta:** cumprida com 95% das respostas em até 100 ms, parcial com alguma dentro, aberta com nenhuma.
+
+**Ambíguas:** respostas até um quadro (17 ms) depois dos 100 ms. O gravador perde quadros, e a resposta pode ter saído no quadro anterior. Contam como atrasadas.
+
+**Custo de quadro:** é um proxy. Vai do começo do quadro na thread de UI até o fim na RenderThread, pelo `gfxinfo framestats`, e inclui esperas. Não separa JavaScript, CPU e GPU. Ele não prova as metas de 165 FPS de média e 60 FPS no 1% mais lento, que ficam **sem verificação**. Nenhum fluxo chega ao orçamento do proxy.
+
+### Relógios e o custo de gravar
+
+O método é o do [#4407](2026-12-27-tv-keydown-baseline.md): o apertador anota a hora de cada tecla, o overlay do `screenrecord --bugreport` dá a hora de cada quadro e o SurfaceFlinger dá a apresentação. Em nenhuma execução um overlay ficou a mais de 0,6 ms da mediana. O #4407 mediu que gravar atrasa a primeira apresentação em uns 16 ms e que 24% das apresentações não viram quadro gravado. Os números daqui herdam esse atraso. O rádio do controle e o painel ficam de fora.
+
+O adb faz a coleta porque o `agent-device` não dá a hora de cada tecla nem repete a tecla segurada.
+
+### O espelho de tela
+
+As primeiras execuções tinham um espelho de tela (`scrcpy`, 1280 px, 60 fps) ligado no Stick, aberto antes desta coleta. Ele deixou quase tudo mais lento, e **só as execuções sem ele entram nas tabelas dos fluxos**. Cada execução nova confere que não há espelho antes e depois.
+
+A resposta mediana nos dois casos, com o menor e o maior valor entre as medianas de cada execução, em ms:
+
+| Fluxo    | Comando                                     | Com espelho                 | Sem espelho                 |
+| -------- | ------------------------------------------- | --------------------------- | --------------------------- |
+| Abertura | abrir o app fechado até o seletor de perfis | 7.256 (n=10; 6.243 a 7.663) | 5.931 (n=10; 5.605 a 6.277) |
+| Abertura | primeira seta no seletor                    | 172 (n=10; 142 a 183)       | 133 (n=10; 102 a 146)       |
+| Abertura | primeiro comando no Início (abrir o menu)   | 853 (n=10; 740 a 1.028)     | 610 (n=10; 510 a 746)       |
+| Abertura | voltar ao app até o Início                  | 7.088 (n=10; 2.608 a 9.072) | 3.616 (n=10; 3.140 a 3.778) |
+| Abertura | primeiro comando depois de voltar           | 1.679 (n=10; 1.114 a 2.085) | 1.103 (n=10; 780 a 1.333)   |
+| Menu     | abrir o menu                                | 149 (n=18; 134 a 174)       | 145 (n=18; 137 a 159)       |
+| Menu     | andar no menu                               | 130 (n=45; 122 a 140)       | 107 (n=45; 105 a 115)       |
+| Menu     | abrir uma página                            | 2.291 (n=15; 2.259 a 2.324) | 2.369 (n=15; 2.340 a 2.455) |
+| Busca    | andar no teclado                            | 106 (n=115; 103 a 108)      | 83 (n=115; 75 a 86)         |
+| Busca    | digitar uma letra                           | 385 (n=24; 293 a 456)       | 289 (n=24; 280 a 356)       |
+| Filme    | abrir um filme                              | 2.521 (n=12; 2.288 a 3.308) | 2.244 (n=12; 2.161 a 2.280) |
+| Filme    | ir a outra aba                              | 2.010 (n=16; 1.106 a 3.413) | 565 (n=16; 446 a 606)       |
+| Filme    | abrir a aba                                 | 3.599 (n=16; 1.870 a 3.599) | 1.275 (n=16; 1.157 a 1.449) |
+| Listas   | andar na fileira                            | 130 (n=18; 125 a 130)       | 111 (n=18; 109 a 111)       |
+| Listas   | descer uma fileira                          | 928 (n=15; 922 a 939)       | 889 (n=15; 889 a 892)       |
+| Ajustes  | andar nos ajustes                           | 65 (n=30; 60 a 72)          | 48 (n=30; 45 a 50)          |
+| Ajustes  | escolher a qualidade                        | 174 (n=24; 163 a 181)       | 142 (n=24; 137 a 146)       |
+| Sessões  | andar em Sessões                            | 82 (n=8; 82 a 82)           | 78 (n=24; 72 a 78)          |
+| Sessões  | abrir a lista das que faltam contar         | 298 (n=3; 298 a 298)        | 309 (n=9; 292 a 319)        |
+| Perfil   | andar no seletor                            | 72 (n=6; 72 a 72)           | 59 (n=18; 45 a 61)          |
+| Perfil   | abrir a troca de perfil                     | 1.808 (n=3; 1.808 a 1.808)  | 1.790 (n=9; 1.780 a 1.803)  |
+
+As duas séries foram gravadas uma depois da outra, não alternadas. Parte da diferença pode ser de outra coisa que mudou no meio. A parte da CPU que o espelho usava durante uma execução é desconhecida. Uma execução da busca pegou o fim do espelho no meio e ficou fora das duas séries. Uma de Sessões ficou sem vídeo e também saiu.
+
+O mesmo espelho provavelmente estava ligado nas medidas do #4407 e do #4409. O [#4823](https://github.com/YgorPerez/filmes/issues/4823) as repete.
+
+## Como repetir
+
+1. Confira que não há espelho: `adb shell "ps -A -o ARGS | grep scrcpy.Server"` não pode achar nenhum além do próprio `grep`.
+2. `node packages/finder/tv-latency-run.ts screen-record <rota> <pasta>` grava uma execução. As rotas estão em `packages/finder/tv-routes.ts`.
+3. `screen-analyze <pasta>` julga cada comando e desenha as telas de antes, da resposta e do fim, para conferir a olho.
+4. `screen-report <pasta>...` junta as execuções numa tabela.
+
+As gravações mostram uma Casa real e ficam só neste PC, fora do repositório. As telas do fim foram conferidas: por comparação automática entre as execuções de cada rota, e a olho numa execução por rota e onde duas diferiam.
+
+## Abertura e primeiro comando ([#4424](https://github.com/YgorPerez/filmes/issues/4424))
+
+**O app leva 5,9 s para mostrar o seletor de perfis, e o primeiro comando no Início leva 610 ms.** A segunda seta no seletor já responde em 47 ms. O que falta está em [#4874](https://github.com/YgorPerez/filmes/issues/4874).
+
+Cada execução faz dois ciclos: abre o app fechado, anda no seletor, entra no perfil, abre o menu, sai para a tela do Fire TV, espera 8 s e volta.
+
+| Comando                                     | Amostras | Falhas | Até 100 ms | Ambíguas | Primeira mudança, p50 / p95 | Resposta, p50 / p95 / pior | Maior tempo sem quadro, p50 / pior | Meta     |
+| ------------------------------------------- | -------: | -----: | ---------- | -------: | --------------------------- | -------------------------- | ---------------------------------- | -------- |
+| abrir o app fechado até o seletor de perfis |       10 |      0 | 0 (0%)     |        0 | 327 / 884                   | 5.931 / 7.285 / 7.285      | 1.636 / 2.680                      | aberta   |
+| primeira seta no seletor                    |       10 |      0 | 0 (0%)     |        2 | 99 / 209                    | 133 / 259 / 259            | 99 / 209                           | aberta   |
+| segunda seta no seletor                     |       10 |      0 | 10 (100%)  |        0 | 47 / 75                     | 47 / 75 / 75               | 47 / 75                            | cumprida |
+| OK no perfil até o Início                   |       10 |      0 | 0 (0%)     |        0 | 544 / 764                   | 2.893 / 3.248 / 3.248      | 834 / 968                          | aberta   |
+| primeiro comando no Início (abrir o menu)   |       10 |      0 | 0 (0%)     |        0 | 279 / 413                   | 610 / 813 / 813            | 184 / 434                          | aberta   |
+| voltar ao app até o Início                  |       10 |      0 | 0 (0%)     |        0 | 1.668 / 1.856               | 3.616 / 7.782 / 7.782      | 2.868 / 5.446                      | aberta   |
+| primeiro comando depois de voltar           |       10 |      0 | 0 (0%)     |        0 | 518 / 1.688                 | 1.103 / 1.912 / 1.912      | 433 / 1.401                        | aberta   |
+
+Custo de quadro (proxy): 1.963 quadros, média de 73,4 ms contra 6,06; os 20 mais lentos, média de 1.082,4 ms contra 16,67.
+
+- **Voltar não é rápido.** São 3,6 s até o Início, com até 5,4 s sem um quadro, e o primeiro comando depois custa 1,1 s. O pior caso, 7,8 s, demorou mais que o pior caso da abertura.
+- **Comandos perdidos ou repetidos:** nenhum. Cada seta andou um item.
+
+## Menu e páginas ([#4429](https://github.com/YgorPerez/filmes/issues/4429))
+
+**Um passo no menu leva 107 ms na mediana, e só 20% ficam na meta. Abrir uma página leva 2,4 s.** Três setas rápidas com volta terminam sempre no item certo, em 72 ms. O que falta está em [#4875](https://github.com/YgorPerez/filmes/issues/4875).
+
+| Comando                  | Amostras | Falhas | Até 100 ms | Ambíguas | Primeira mudança, p50 / p95 | Resposta, p50 / p95 / pior | Maior tempo sem quadro, p50 / pior | Meta     |
+| ------------------------ | -------: | -----: | ---------- | -------: | --------------------------- | -------------------------- | ---------------------------------- | -------- |
+| abrir o menu             |       18 |      0 | 0 (0%)     |        2 | 61 / 294                    | 145 / 790 / 790            | 67 / 484                           | aberta   |
+| andar no menu            |       45 |      0 | 9 (20%)    |       27 | 57 / 94                     | 107 / 145 / 434            | 63 / 284                           | parcial  |
+| abrir uma página         |       15 |      0 | 0 (0%)     |        0 | 390 / 901                   | 2.369 / 2.619 / 2.619      | 934 / 1.335                        | aberta   |
+| três setas, com volta    |        9 |      0 | 9 (100%)   |        0 | 47 / 55                     | 72 / 80 / 80               | 100 / 117                          | cumprida |
+| mudar de destino no meio |        3 |      0 | 0 (0%)     |        0 | 258 / 270                   | 1.698 / 1.775 / 1.775      | 918 / 984                          | aberta   |
+| voltar                   |        3 |      0 | 0 (0%)     |        0 | 953 / 958                   | 2.426 / 2.455 / 2.455      | 953 / 958                          | aberta   |
+
+Custo de quadro (proxy): 1.082 quadros, média de 41,8 ms contra 6,06; os 11 mais lentos, média de 488,3 ms contra 16,67.
+
+Mudar de destino enquanto a página abre, em execuções próprias:
+
+| Comando                  | Amostras | Falhas | Até 100 ms | Ambíguas | Primeira mudança, p50 / p95 | Resposta, p50 / p95 / pior | Maior tempo sem quadro, p50 / pior | Meta   |
+| ------------------------ | -------: | -----: | ---------- | -------: | --------------------------- | -------------------------- | ---------------------------------- | ------ |
+| mudar de destino no meio |        9 |      1 | 0 (0%)     |        0 | 398 / —                     | 1.875 / — / —              | 868 / —                            | aberta |
+| voltar                   |        9 |      0 | 0 (0%)     |        0 | 940 / 1.251                 | 2.441 / 2.514 / 2.514      | 962 / 1.573                        | aberta |
+
+Custo de quadro (proxy): 721 quadros, média de 43,2 ms contra 6,06; os 8 mais lentos, média de 461,1 ms contra 16,67.
+
+Com as animações do sistema desligadas, uma execução:
+
+| Comando                  | Amostras | Falhas | Até 100 ms | Ambíguas | Primeira mudança, p50 / p95 | Resposta, p50 / p95 / pior | Maior tempo sem quadro, p50 / pior | Meta     |
+| ------------------------ | -------: | -----: | ---------- | -------: | --------------------------- | -------------------------- | ---------------------------------- | -------- |
+| abrir o menu             |        6 |      0 | 0 (0%)     |        0 | 66 / 152                    | 133 / 219 / 219            | 66 / 152                           | aberta   |
+| andar no menu            |       15 |      0 | 4 (27%)    |        9 | 56 / 88                     | 105 / 122 / 122            | 58 / 88                            | parcial  |
+| abrir uma página         |        5 |      0 | 0 (0%)     |        0 | 398 / 557                   | 2.124 / 2.343 / 2.343      | 1.168 / 1.401                      | aberta   |
+| três setas, com volta    |        3 |      0 | 3 (100%)   |        0 | 46 / 47                     | 72 / 80 / 80               | 117 / 117                          | cumprida |
+| mudar de destino no meio |        1 |      0 | 0 (0%)     |        0 | 235 / 235                   | 1.103 / 1.103 / 1.103      | 867 / 867                          | aberta   |
+| voltar                   |        1 |      0 | 0 (0%)     |        0 | 934 / 934                   | 2.436 / 2.436 / 2.436      | 1.218 / 1.218                      | aberta   |
+
+Custo de quadro (proxy): 229 quadros, média de 35,7 ms contra 6,06; os 3 mais lentos, média de 471,5 ms contra 16,67.
+
+- **Mudar de destino.** Explorar e logo Para ver: Para ver ganhou nas 12 tentativas válidas, e Voltar devolveu Explorar. A falha da tabela é um caso inválido, porque o app ainda estava com a tela preta quando as teclas chegaram.
+- **Defeito visto: o menu e a página discordam.** Numa ida e volta rápida entre Explorar e Início, Explorar ficou aceso no menu com o Início na tela, em dois casos, e o Voltar seguinte não fez nada. Num terceiro, o último OK caiu no primeiro cartão do Início e começou a tocar. Esses casos vêm de duas execuções com o espelho ligado, descartadas da medida.
+- **Movimento reduzido.** O passo no menu quase não muda: 105 ms contra 107.
+
+## Busca ([#4432](https://github.com/YgorPerez/filmes/issues/4432))
+
+**Uma letra digitada aparece em 289 ms, e os resultados dela assentam em 635 ms na mediana (1.297 no p95).** Andar no teclado fica perto da meta: 90% em até 100 ms. O que falta está em [#4876](https://github.com/YgorPerez/filmes/issues/4876).
+
+A rota digita, apaga e limpa uma busca, passa por uma busca sem resultado, abre um título e volta.
+
+| Comando           | Amostras | Falhas | Até 100 ms | Ambíguas | Primeira mudança, p50 / p95 | Resposta, p50 / p95 / pior | Maior tempo sem quadro, p50 / pior | Meta     |
+| ----------------- | -------: | -----: | ---------- | -------: | --------------------------- | -------------------------- | ---------------------------------- | -------- |
+| andar no teclado  |      115 |      0 | 104 (90%)  |        6 | 55 / 72                     | 83 / 117 / 192             | 55 / 175                           | parcial  |
+| digitar uma letra |       24 |      0 | 0 (0%)     |        0 | 289 / 413                   | 289 / 413 / 427            | 217 / 350                          | aberta   |
+| apagar            |       18 |      0 | 0 (0%)     |        0 | 443 / —                     | 385 / 824 / 824            | 300 / 751                          | aberta   |
+| limpar            |        8 |      0 | 0 (0%)     |        0 | 848 / 917                   | 848 / 917 / 917            | 801 / 834                          | aberta   |
+| ir aos resultados |       12 |      0 | 12 (100%)  |        0 | 70 / 86                     | 70 / 86 / 86               | 70 / 86                            | cumprida |
+| abrir um título   |       12 |      0 | 0 (0%)     |        0 | 99 / 119                    | 2.132 / 2.831 / 2.831      | 751 / 901                          | aberta   |
+| voltar            |       12 |      0 | 0 (0%)     |        0 | 1.850 / 2.172               | 3.002 / 3.217 / 3.217      | 1.301 / 1.869                      | aberta   |
+
+Custo de quadro (proxy): 1.586 quadros, média de 40,4 ms contra 6,06; os 16 mais lentos, média de 587,3 ms contra 16,67.
+
+Letras digitadas a cada 150 ms:
+
+| Comando                                | Amostras | Falhas | Até 100 ms | Ambíguas | Primeira mudança, p50 / p95 | Resposta, p50 / p95 / pior | Maior tempo sem quadro, p50 / pior | Meta   |
+| -------------------------------------- | -------: | -----: | ---------- | -------: | --------------------------- | -------------------------- | ---------------------------------- | ------ |
+| letras a cada 150 ms, depois da última |       12 |      0 | 0 (0%)     |        0 | 297 / 723                   | 275 / 609 / 609            | 167 / 400                          | aberta |
+
+Custo de quadro (proxy): 132 quadros, média de 29,9 ms contra 6,06; os 2 mais lentos, média de 137,2 ms contra 16,67.
+
+- **Resultado atrasado não ganha.** Depois de cada rajada, a lista final era a da busca inteira.
+- **O título aberto era o da linha em foco**, e Voltar devolveu o foco a ela.
+- **A espera de rede não foi separada.** A tela só mostra quando os resultados chegam.
+- Em 3 das vezes que ela apagou, a primeira mudança não foi achada, porque a tecla só mudou o campo e a lista já era a do fim.
+
+## Páginas de título e abas ([#4435](https://github.com/YgorPerez/filmes/issues/4435))
+
+**Ir de uma aba a outra leva 565 ms, e abrir a aba, 1,3 s (1.523 ms até a seção inteira ficar parada).** Abrir um filme leva 2,2 s, e voltar dele chega a 4,6 s. O que falta está em [#4877](https://github.com/YgorPerez/filmes/issues/4877).
+
+A rota abre dois filmes e uma série, anda pelos botões, passa por Sobre, Elenco e Parecidos e volta à lista.
+
+| Comando                        | Amostras | Falhas | Até 100 ms | Ambíguas | Primeira mudança, p50 / p95 | Resposta, p50 / p95 / pior | Maior tempo sem quadro, p50 / pior | Meta    |
+| ------------------------------ | -------: | -----: | ---------- | -------: | --------------------------- | -------------------------- | ---------------------------------- | ------- |
+| abrir um filme                 |       12 |      0 | 0 (0%)     |        0 | 325 / 464                   | 2.244 / 3.229 / 3.229      | 767 / 1.168                        | aberta  |
+| voltar                         |       24 |      0 | 0 (0%)     |        0 | 955 / 2.270                 | 2.503 / 3.516 / 4.647      | 955 / 1.768                        | aberta  |
+| andar nos botões               |       32 |      0 | 12 (38%)   |        0 | 97 / 1.496                  | 293 / 1.763 / 2.294        | 117 / 1.101                        | parcial |
+| ir a outra aba                 |       16 |      0 | 0 (0%)     |        0 | 565 / 904                   | 565 / 904 / 904            | 153 / 400                          | aberta  |
+| abrir a aba                    |       16 |      0 | 0 (0%)     |        0 | 482 / 1.922                 | 1.275 / 2.079 / 2.079      | 284 / 634                          | aberta  |
+| três setas nas abas, com volta |        4 |      0 | 0 (0%)     |        0 | 317 / 413                   | 295 / 506 / 506            | 83 / 133                           | aberta  |
+| abrir uma série                |       12 |      0 | 0 (0%)     |        0 | 320 / 407                   | 2.022 / 2.251 / 2.251      | 817 / 918                          | aberta  |
+
+Custo de quadro (proxy): 4.737 quadros, média de 83,1 ms contra 6,06; os 48 mais lentos, média de 564,1 ms contra 16,67.
+
+- **Filme é bem pior que série.** Na série, andar nos botões leva 67 ms na mediana, com 12 de 16 na meta e p95 de 873. No filme são 630 ms e nenhum na meta. A página do filme começa um trailer sozinha.
+- **O app parou de responder uma vez** (ANR, "Input dispatching timed out") na página de um filme, numa execução de ensaio com o espelho ligado. O decodificador de vídeo usava 77% de um núcleo e o app, 54%; a thread principal estava no WebView. Sem o espelho não se repetiu.
+- **Com o espelho, cinco comandos nas abas só foram respondidos depois da tecla seguinte.** Sem ele, nenhum.
+- **A imagem não foi medida à parte** do resto da página.
+- As Notas dela não mudaram: a rota passa pelas estrelas sem apertar OK.
+
+## Listas e rolagem longa ([#4438](https://github.com/YgorPerez/filmes/issues/4438))
+
+**Andar na fileira leva 111 ms, logo acima da meta. Trocar de fileira dá sinal em uns 55 ms, mas a lista só para de rolar 0,9 s depois da tecla.** O que falta está em [#4878](https://github.com/YgorPerez/filmes/issues/4878).
+
+A lista é a de Explorar, com 5 fileiras por página e "Mais resultados" no fim.
+
+| Comando                               | Amostras | Falhas | Até 100 ms | Ambíguas | Primeira mudança, p50 / p95 | Resposta, p50 / p95 / pior | Maior tempo sem quadro, p50 / pior | Meta    |
+| ------------------------------------- | -------: | -----: | ---------- | -------: | --------------------------- | -------------------------- | ---------------------------------- | ------- |
+| andar na fileira                      |       18 |      0 | 2 (11%)    |        8 | 77 / 95                     | 111 / 129 / 129            | 77 / 95                            | parcial |
+| descer uma fileira                    |       15 |      0 | 0 (0%)     |        0 | 58 / 113                    | 889 / 900 / 900            | 367 / 384                          | aberta  |
+| subir uma fileira                     |       15 |      0 | 3 (20%)    |        0 | 54 / 63                     | 885 / 956 / 956            | 367 / 384                          | parcial |
+| setas a cada 150 ms, depois da última |        6 |      0 | 0 (0%)     |        0 | 63 / 132                    | 630 / 655 / 655            | 367 / 384                          | aberta  |
+| abrir um título                       |        3 |      0 | 0 (0%)     |        0 | 339 / 360                   | 2.260 / 3.095 / 3.095      | 817 / 901                          | aberta  |
+| voltar à lista                        |        3 |      0 | 0 (0%)     |        0 | 1.812 / 2.064               | 2.479 / 2.731 / 2.731      | 1.235 / 1.451                      | aberta  |
+| segurar para baixo                    |        6 |      0 | 0 (0%)     |        0 | 72 / 88                     | 1.293 / 1.437 / 1.437      | 350 / 367                          | aberta  |
+| Mais resultados                       |        3 |      0 | 0 (0%)     |        0 | 88 / 89                     | 1.532 / 1.623 / 1.623      | 968 / 1.018                        | aberta  |
+| segurar para cima                     |        3 |      0 | 0 (0%)     |        0 | 46 / 69                     | 1.431 / 1.437 / 1.437      | 450 / 467                          | aberta  |
+
+Custo de quadro (proxy): 1.785 quadros, média de 34,2 ms contra 6,06; os 18 mais lentos, média de 356,1 ms contra 16,67.
+
+- **Setas rápidas não se perdem**, e abrir um título e voltar devolve o mesmo cartão.
+- **Segurar a seta chega ao fim da lista antes de ela soltar.** O tempo da soltura até parar não se aplica a uma lista deste tamanho.
+- **Segurar para cima passa do primeiro cartão** e para nos filtros.
+- **Memória (PSS), do começo ao fim de cada execução:** 250 e 242 MB, 263 e 265, 259 e 247. Não cresceu.
+- **Subir a partir de "Mais resultados"** cai em coluna diferente da que ela deixou.
+
+## Ajustes ([#4441](https://github.com/YgorPerez/filmes/issues/4441))
+
+**Uma escolha mostra algum sinal em 76 ms e fica marcada em 142 ms. Andar entre os ajustes quase cumpre a meta: 93% em até 100 ms.** O que falta está em [#4879](https://github.com/YgorPerez/filmes/issues/4879).
+
+A rota troca a qualidade máxima do aparelho entre 1080p e 720p, sai, volta, confere e desfaz.
+
+| Comando                    | Amostras | Falhas | Até 100 ms | Ambíguas | Primeira mudança, p50 / p95 | Resposta, p50 / p95 / pior | Maior tempo sem quadro, p50 / pior | Meta    |
+| -------------------------- | -------: | -----: | ---------- | -------: | --------------------------- | -------------------------- | ---------------------------------- | ------- |
+| andar nos ajustes          |       30 |      0 | 28 (93%)   |        0 | 44 / 53                     | 48 / 878 / 893             | 45 / 367                           | parcial |
+| abrir a página do aparelho |        4 |      0 | 0 (0%)     |        0 | 69 / 75                     | 1.968 / 1.988 / 1.988      | 1.318 / 1.318                      | aberta  |
+| escolher a qualidade       |       24 |      0 | 0 (0%)     |        0 | 76 / 87                     | 142 / 159 / 160            | 76 / 87                            | aberta  |
+| voltar                     |        2 |      0 | 0 (0%)     |        0 | 245 / 333                   | 1.964 / 2.035 / 2.035      | 1.318 / 1.318                      | aberta  |
+
+Custo de quadro (proxy): 359 quadros, média de 17,1 ms contra 6,06; os 4 mais lentos, média de 99,0 ms contra 16,67.
+
+- **O valor ficou.** 720p continuava marcado ao reabrir a página, nas duas execuções, e as duas terminaram de volta em 1080p.
+- **Os dois passos de 0,9 s** são os que fazem a página rolar.
+- **Salvar com atraso e falhar ao salvar não foram testados.** Este ajuste vale só para o aparelho. Falta um que passe pelo servidor, com um perfil de teste.
+
+## Perfil e conta ([#4447](https://github.com/YgorPerez/filmes/issues/4447))
+
+**Andar na troca de perfil cumpre a meta: 36 de 36, em 42 ms. Abrir essa troca leva 1,8 s, dos quais 1,5 s sem um quadro.** O que falta está em [#4880](https://github.com/YgorPerez/filmes/issues/4880).
+
+A rota anda no seletor, entra no perfil em uso, abre a troca de perfil três vezes sem trocar e vai de Você a Ajustes e à conta.
+
+| Comando                  | Amostras | Falhas | Até 100 ms | Ambíguas | Primeira mudança, p50 / p95 | Resposta, p50 / p95 / pior | Maior tempo sem quadro, p50 / pior | Meta     |
+| ------------------------ | -------: | -----: | ---------- | -------: | --------------------------- | -------------------------- | ---------------------------------- | -------- |
+| andar no seletor         |       18 |      0 | 15 (83%)   |        0 | 59 / 226                    | 59 / 276 / 276             | 59 / 226                           | parcial  |
+| setas rápidas no seletor |        3 |      0 | 3 (100%)   |        0 | 58 / 66                     | 42 / 66 / 66               | 150 / 150                          | cumprida |
+| entrar no perfil         |        3 |      0 | 0 (0%)     |        0 | 664 / 673                   | 3.009 / 3.016 / 3.016      | 834 / 1.034                        | aberta   |
+| abrir o menu             |        3 |      0 | 0 (0%)     |        0 | 207 / 360                   | 551 / 677 / 677            | 234 / 317                          | aberta   |
+| andar no menu            |        3 |      0 | 0 (0%)     |        1 | 76 / 79                     | 124 / 126 / 126            | 76 / 79                            | aberta   |
+| abrir a troca de perfil  |        9 |      0 | 0 (0%)     |        0 | 385 / 753                   | 1.790 / 1.868 / 1.868      | 1.490 / 1.490                      | aberta   |
+| andar na troca de perfil |       36 |      0 | 36 (100%)  |        0 | 38 / 50                     | 42 / 71 / 78               | 42 / 78                            | cumprida |
+| ficar no mesmo perfil    |        9 |      0 | 0 (0%)     |        0 | 83 / 91                     | 351 / 384 / 384            | 195 / 246                          | aberta   |
+| abrir Você               |        3 |      0 | 0 (0%)     |        0 | 315 / 330                   | 2.484 / 2.533 / 2.533      | 1.134 / 1.185                      | aberta   |
+| abrir Ajustes            |        3 |      0 | 0 (0%)     |        0 | 150 / 180                   | 2.128 / 2.152 / 2.152      | 1.101 / 1.101                      | aberta   |
+| abrir a conta            |        3 |      0 | 0 (0%)     |        0 | 77 / 78                     | 2.346 / 2.363 / 2.363      | 1.018 / 1.034                      | aberta   |
+| voltar                   |        3 |      0 | 0 (0%)     |        0 | 350 / 367                   | 2.286 / 2.340 / 2.340      | 1.285 / 1.301                      | aberta   |
+
+Custo de quadro (proxy): 1.027 quadros, média de 46,9 ms contra 6,06; os 11 mais lentos, média de 770,4 ms contra 16,67.
+
+- **O perfil ativo, o menu e a página sempre concordaram.**
+- **Trocar de perfil de verdade ficou de fora.** Falta um perfil de teste, e a TV só acrescenta uma Pessoa que já existe. Tirar alguém pela TV mantém o perfil e o histórico, e apagar de vez só pelo site, com o login do Dono.
+
+## Sessões e votação ([#4450](https://github.com/YgorPerez/filmes/issues/4450))
+
+**Andar em Sessões responde em 78 ms, com 88% na meta. Abrir a lista das que faltam contar leva 309 ms, e voltar, 307.** O que falta está em [#4881](https://github.com/YgorPerez/filmes/issues/4881).
+
+A rota anda na página e abre e fecha a lista três vezes. Não abre nenhuma Sessão.
+
+| Comando                             | Amostras | Falhas | Até 100 ms | Ambíguas | Primeira mudança, p50 / p95 | Resposta, p50 / p95 / pior | Maior tempo sem quadro, p50 / pior | Meta    |
+| ----------------------------------- | -------: | -----: | ---------- | -------: | --------------------------- | -------------------------- | ---------------------------------- | ------- |
+| andar em Sessões                    |       24 |      0 | 21 (88%)   |        0 | 74 / 86                     | 78 / 906 / 909             | 78 / 367                           | parcial |
+| abrir a lista das que faltam contar |        9 |      0 | 0 (0%)     |        0 | 102 / 118                   | 309 / 347 / 347            | 217 / 234                          | aberta  |
+| voltar                              |        9 |      0 | 0 (0%)     |        0 | 307 / 374                   | 307 / 374 / 374            | 307 / 374                          | aberta  |
+
+Custo de quadro (proxy): 539 quadros, média de 22,6 ms contra 6,06; os 6 mais lentos, média de 131,2 ms contra 16,67.
+
+- **Votar, avançar e o voto repetido não foram medidos.** Falta uma Sessão de teste. A TV não apaga uma Sessão, só o site.
+- **Defeito visto:** ao voltar da lista, o foco cai em "+ O que assistir?", e não na linha de onde ela saiu.
+- **Os passos de 0,9 s** são os que fazem a página rolar.
+
+## Player ([#4444](https://github.com/YgorPerez/filmes/issues/4444))
+
+**Avançar e voltar respondem em 48 ms, mas o botão de pausar leva 0,9 s para mudar.** O que falta está em [#4907](https://github.com/YgorPerez/filmes/issues/4907).
+
+**Este APK é outro.** O app medido nos outros fluxos não tem o motor de torrents, e nenhum filme toca nele. O daqui é o mesmo APK com as duas bibliotecas do motor da versão de produção 1140 (`libengine-jni.so` e `librivulet-engine.so`), assinado com a mesma chave de teste. SHA-256: `87786a419e3d349d76eb9ebbf40610b55b35884e677458b78c9a19576b085930`. Nenhum outro arquivo mudou. Compare estes números só com os de outro app que tenha o motor.
+
+O filme de teste é um que ninguém da Casa tinha começado, em 1080p, por torrent, aberto à mão. Duas execuções de cada rota em 28/12/2026, das 05h45 às 05h51, sem espelho antes nem depois. Uma rota mostra os controles, pausa, continua e esconde, cinco vezes. A outra, com o filme pausado, anda 10 s para a direita e para a esquerda, em toques, em três setas seguidas e com a seta segurada.
+
+| Comando                                    | Amostras | Falhas | Até 100 ms | Ambíguas | Primeira mudança, p50 / p95 | Resposta, p50 / p95 / pior | Maior tempo sem quadro, p50 / pior | Meta     |
+| ------------------------------------------ | -------: | -----: | ---------- | -------: | --------------------------- | -------------------------- | ---------------------------------- | -------- |
+| mostrar os controles                       |       10 |      0 | 4 (40%)    |        0 | 37 / 68                     | 170 / 550 / 550            | 167 / 448                          | parcial  |
+| pausar, até o ícone de reproduzir          |       10 |      0 | 0 (0%)     |        0 | 104 / 1.322                 | 871 / 1.847 / 1.847        | 797 / 1.468                        | aberta   |
+| continuar, até o ícone de pausar           |       10 |      0 | 0 (0%)     |        0 | 55 / 880                    | 880 / 1.212 / 1.212        | 834 / 1.151                        | aberta   |
+| esconder os controles                      |       10 |      0 | 6 (60%)    |        0 | 75 / 152                    | 75 / 152 / 152             | 75 / 133                           | parcial  |
+| primeira seta, com os controles escondidos |        2 |      0 | 0 (0%)     |        0 | 252 / 304                   | 252 / 304 / 304            | 238 / 245                          | aberta   |
+| avançar ou voltar 10 s                     |       18 |      0 | 16 (89%)   |        1 | 48 / 135                    | 48 / 135 / 135             | 39 / 126                           | parcial  |
+| três setas seguidas (150 ms)               |        6 |      0 | 6 (100%)   |        0 | —                           | 41 / 49 / 49               | 150 / 167                          | cumprida |
+| seta segurada, da última repetição         |        4 |      0 | 4 (100%)   |        0 | —                           | 41 / 50 / 50               | 501 / 751                          | cumprida |
+
+Custo de quadro (proxy): 465 quadros, média de 9,4 ms contra 6,06; os 5 mais lentos, média de 67,3 ms contra 16,67.
+
+- **Resposta de um avanço** é o tempo escrito na barra. A imagem do lugar novo chega depois: 1,3 s na mediana e 2,0 s no pior toque. Isso é a busca do vídeo, e não conta contra a meta do comando.
+- **O lugar final está certo em todos os avanços:** 10 s por toque, 30 s em três setas, e a seta segurada voltou ao ponto de onde saiu.
+- **Três setas seguidas** pedem o segundo e o terceiro avanço enquanto o vídeo do primeiro ainda não chegou. A barra respondeu a tempo nas seis vezes.
+- **O tempo da barra fica sobre o filme.** O julgamento compara só os traços claros dos números, e não a imagem embaixo deles. A primeira versão comparava os dois e dava 1,2 s para um avanço que respondia em 40 ms.
+- **Pista para o botão:** o ícone só muda quando `refreshControls` roda, e um temporizador de 500 ms o chama. Isso não explica o atraso inteiro.
+- **Não foram medidos:** pausar ou mostrar os controles enquanto o vídeo carrega, e avançar com o filme tocando.
+
+As duas metas cumpridas têm só 6 e 4 amostras.
+
+Depois da medida, o filme saiu de Continuar assistindo, os outros cartões ficaram como estavam, o cache do app de teste foi apagado, e o APK sem motor voltou.
+
+## O que os fluxos têm em comum
+
+- **Abrir e voltar.** Em quase todos, a tela nova leva de 2 a 3 s, com 0,8 a 1,5 s sem quadro. Sessões é a exceção, com 0,3 s. Uma causa só pode estar por trás de vários tickets, e vale investigá-la antes de tratar cada tela.
+- **Rolar.** Onde o foco faz a página rolar, a tela para uns 0,9 s depois da tecla, em Listas, Ajustes e Sessões. Um número tão estável parece a duração da animação.
+- **JIT.** O [#4409](2026-12-27-tv-focus-trace.md) achou a compilação JIT disputando a CPU. O [#4703](https://github.com/YgorPerez/filmes/issues/4703) trata disso, e nada foi testado de novo aqui.
+
+Nenhum fluxo do Finder mudou: a matriz de paridade não se aplica.

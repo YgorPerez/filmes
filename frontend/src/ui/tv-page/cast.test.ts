@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 // Finder's receiver on a Chromecast (#4029), over a fake Cast API: alone, and
 // with the site's sender at the other end.
+import { preparingNote } from '@filmes/finder/preparation-words'
 import { liveController } from '@filmes/finder/live'
 import { playbackLists, remoteNow } from '@filmes/finder/remote-control'
 import {
@@ -242,7 +243,7 @@ test('a slow direct Cast open survives a new grant and keeps manual numbers (#49
   })
   const open = player.open
   player.open = (url, ...args) => {
-    vi.setSystemTime(Date.now() + (url === 'slow.mp4' ? 9500 : 300))
+    vi.advanceTimersByTime(url === 'slow.mp4' ? 9500 : 300)
     return open(url, ...args)
   }
   on.hears(title)
@@ -271,6 +272,205 @@ test('a slow direct Cast open survives a new grant and keeps manual numbers (#49
     observed,
   })
   expect(video.url).toBe('slow.mp4')
+})
+
+const idOf = (file: string) => file.repeat(64)
+const flag = (name: string) => (file: string) => ({
+  [idOf(file)]: { [name]: true },
+})
+const slowly = flag('slowDirect')
+const promptly = flag('promptDirect')
+const failing = flag('failedDirect')
+
+/** A Chromecast that plays the files `a`, `b`… in that order, each open taking
+ * what `takes` says, or failing. `resume` is the next grant, and says how the
+ * receiver told the site its files had opened. */
+function opening(
+  takes: () => number | 'fails' | Promise<undefined>,
+  more: Answers = {},
+  film?: Parameters<typeof castTv>[0]['film'],
+) {
+  const set = chromecast(
+    {
+      resolver: ({ from }) => ({
+        fileId: idOf('abcdef'[Number(from)]!),
+        next: Number(from) + 1,
+        url: 'abcdef'[Number(from)]!,
+        sourceDetails: Array.from('abcdef', (file, i) => ({
+          ...files[0],
+          next: i + 1,
+          fileId: idOf(file),
+        })),
+      }),
+      ...more,
+    },
+    fakeCast(),
+    film,
+  )
+  const { player, on, of } = set
+  const open = player.open
+  player.open = async (url, at, converted) => {
+    const taken = takes()
+    if (taken === 'fails') return 'media_error'
+    if (typeof taken === 'number') vi.advanceTimersByTime(taken)
+    else await taken
+    return open(url, at, converted)
+  }
+  async function resume(sent: object = {}) {
+    on.hears({ ...title, ...sent })
+    await settle()
+    return of('resolver').at(-1)?.observed
+  }
+  return { ...set, resume }
+}
+
+test('only how long a direct file took to open by itself is remembered (#4961)', async () => {
+  const after = async (first: number, more?: Answers, film?: 'film') => {
+    const { resume } = opening(
+      () => first,
+      more,
+      film &&
+        (async () => () => ({
+          start: () => undefined,
+          stop: () => undefined,
+          voices: {
+            names: [],
+            on: () => 0,
+            language: () => 'en',
+            hear: () => undefined,
+          },
+        })),
+    )
+    await resume()
+    return resume()
+  }
+  expect(await after(300)).toEqual(promptly('a'))
+  expect(await after(4000)).toEqual(promptly('a'))
+  // In between it is neither, as if not seen.
+  expect(await after(4001)).toBeUndefined()
+  expect(await after(7999)).toBeUndefined()
+  expect(await after(8000)).toEqual(slowly('a'))
+  const converted: Answers = {
+    resolver: () => ({
+      fileId: idOf('a'),
+      url: 'a',
+      next: 1,
+      download: 'private',
+      converts: true,
+      remux: true,
+    }),
+    conversao: () => ({}),
+  }
+  expect(await after(300, converted, 'film')).toBeUndefined()
+  expect(await after(9500, converted, 'film')).toBeUndefined()
+})
+
+test('a file that did not open is remembered, a cancelled or picked open says nothing, and one that breaks is no longer prompt (#4961, #4959)', async () => {
+  let takes: number | 'fails' | Promise<undefined> = 'fails'
+  const { resume, on, last, video, player } = opening(() => {
+    const now = takes
+    if (takes === 'fails') takes = 300
+    return now
+  })
+  await resume()
+  expect(video.url).toBe('b')
+  // Taken back while it opened, and it opened all the same.
+  let late: (none: undefined) => void
+  takes = new Promise((resolve) => (late = resolve))
+  expect(await resume({ film: 'tt9000102' })).toBeUndefined()
+  takes = 300
+  expect(await resume()).toEqual({ ...failing('a'), ...promptly('b') })
+  late!(undefined)
+  await settle()
+  takes = 5000
+  expect(await resume({ film: 'tt9000102' })).toBeUndefined()
+  // By hand: 'a' played, 'd' was picked.
+  takes = 300
+  await resume({ film: 'tt9000103' })
+  on.hears({ ...last('state'), type: 'source', value: 4 })
+  await settle()
+  expect(video.url).toBe('d')
+  expect(await resume({ film: 'tt9000103' })).toEqual(promptly('a'))
+  player.heard({ failed: 'media_stalled' })
+  await settle()
+  expect(video.url).toBe('b')
+  expect(await resume({ film: 'tt9000103' })).toEqual(promptly('b'))
+})
+
+test('how a file opened is kept through grants, for its household, profile, title and episode alone (#4961)', async () => {
+  let household = 'casa-do-bruno'
+  let person = 'bruno'
+  const receber = () => ({
+    household,
+    name: 'Casa',
+    playback: true,
+    profiles: [{ person, name: 'Bruno', playbackProfile: tastes }],
+  })
+  const { resume, of } = opening(() => 300, { receber })
+  const episode = { episodeId: 'tt9000111', season: 1, episode: 1 }
+  await resume(episode)
+  expect(await resume(episode)).toEqual(promptly('a'))
+  expect(
+    await resume({ ...episode, episodeId: 'tt9000112', episode: 2 }),
+  ).toBeUndefined()
+  expect(await resume({ ...episode, film: 'tt9000102' })).toBeUndefined()
+  expect(await resume()).toBeUndefined()
+  person = 'ana'
+  expect(await resume(episode)).toBeUndefined()
+  person = 'bruno'
+  household = 'casa-da-ana'
+  expect(await resume(episode)).toBeUndefined()
+  household = 'casa-do-bruno'
+  expect(await resume(episode)).toEqual(promptly('a'))
+  // From the start nothing is said: the first play is as it always was.
+  expect(await resume({ ...episode, position: 0 })).toBeUndefined()
+  expect(of('receber')).toHaveLength(9)
+  // A page that loads again knows nothing.
+  expect(await opening(() => 300, { receber }).resume(episode)).toBeUndefined()
+})
+
+test('how a file opened is forgotten within 15 minutes, whatever the clock of the TV does (#4961)', async () => {
+  const MINUTE = 60_000
+  const after = async (passes: () => void, during?: () => void) => {
+    const { resume } = opening(() => {
+      during?.()
+      return 300
+    })
+    await resume()
+    passes()
+    return resume()
+  }
+  const runs = (minutes: number) => vi.advanceTimersByTime(minutes * MINUTE)
+  const isSet = (minutes: number) =>
+    vi.setSystemTime(Date.now() + minutes * MINUTE)
+  expect(await after(() => runs(14))).toEqual(promptly('a'))
+  expect(await after(() => runs(15))).toBeUndefined()
+  // Asleep, only the clock on the wall goes on.
+  expect(await after(() => isSet(15))).toBeUndefined()
+  expect(await after(() => isSet(-1))).toBeUndefined()
+  expect(
+    await after(() => {
+      runs(16)
+      isSet(-10)
+    }),
+  ).toBeUndefined()
+  // Set right while the file opened, which took no longer for that.
+  for (const minutes of [60, -60]) {
+    let once = false
+    const during = () => {
+      if (!once) isSet(minutes)
+      once = true
+    }
+    expect(await after(() => undefined, during)).toEqual(promptly('a'))
+  }
+})
+
+test('only the latest files are remembered (#4961)', async () => {
+  const { resume } = opening(() => 300)
+  const film = (at: number) => ({ film: 'tt' + String(9_100_000 + at) })
+  for (let at = 0; at < 30; at++) await resume(film(at))
+  expect(await resume(film(29))).toEqual(promptly('a'))
+  expect(await resume(film(0))).toBeUndefined()
 })
 
 test('the sender switches a paused film using only the compatible file numbers', async () => {
@@ -2480,11 +2680,10 @@ const opaque = (heights: Record<string, number>) =>
 function opensSlowly(cast: Awaited<ReturnType<typeof castFrom>>) {
   const { open } = cast.player
   cast.player.open = (url, ...asked) => {
-    if (url.endsWith('a')) vi.setSystemTime(Date.now() + 9500)
+    if (url.endsWith('a')) vi.advanceTimersByTime(9500)
     return open(url, ...asked)
   }
 }
-const SLOW_A = { ['a'.repeat(64)]: { slowDirect: true } }
 
 test('a slow open is told only to the next play on Cast, with what a search that ended by time had gone through (#4929)', async () => {
   const cast = await castFrom(opaque({ a: 1080, b: 720, c: 720, d: 720 }))
@@ -2496,16 +2695,89 @@ test('a slow open is told only to the next play on Cast, with what a search that
   expect(cast.plays()).toBe('c')
   cast.replies.push(timesUp())
   await cast.breaks()
-  // Every list of one play is asked for in the same way.
-  expect(cast.of('resolver').some(({ observed }) => observed)).toBe(false)
-  expect(cast.of('resolver').length).toBeGreaterThan(own)
+  // Every request of one play says the same: what it knew as it began.
+  const said = cast.of('resolver').slice(own - 1)
+  expect(said.length).toBeGreaterThan(3)
+  for (const { observed } of said) expect(observed).toEqual(promptly('a'))
   await sendsAgain(cast)
   expect(cast.plays()).toBe('d')
   expect(cast.of('resolver').at(-1)).toMatchObject({
     exactQuality: 720,
     failedFiles: ['b'.repeat(64), 'c'.repeat(64)],
-    observed: SLOW_A,
+    observed: slowly('a'),
   })
+})
+
+// Only what the receiver opens by itself says how a file opens (#4961).
+test.each([
+  ['opens', undefined, 'b'],
+  ['fails', AT_ONCE, 'a'],
+  ['takes its whole time', IN_TIME, 'a'],
+  ['is left while it opens', { after: 19_000, why: 'media_stalled' }, 'a'],
+])(
+  'a file that a pick of quality tries on Cast and that %s says nothing of how it opens',
+  async (how, dead, on) => {
+    const cast = await castFrom(opaque({ a: 1080, b: 720 }))
+    if (dead) cast.dead.set('b', dead)
+    await cast.says('quality', 720)
+    if (how.startsWith('is left')) await cast.says('cancel')
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(cast.plays()).toBe(on)
+    await sendsAgain(cast)
+    expect(cast.of('resolver').at(-1)!.observed).toEqual(promptly('a'))
+  },
+)
+
+test('the files that a picked quality goes on to by itself say how they opened on Cast, and only automatic resumes are said to be ones', async () => {
+  const cast = await castFrom(opaque({ a: 1080, b: 720, c: 720, d: 720 }))
+  const automatic = () =>
+    cast
+      .of('resolver')
+      .filter(({ manual }) => !manual)
+      .map(({ resumed }) => resumed)
+  await cast.says('quality', 720)
+  cast.dead.set('c', AT_ONCE)
+  await cast.breaks()
+  expect(cast.plays()).toBe('d')
+  cast.replies.push(timesUp())
+  await cast.breaks()
+  expect(automatic()).toEqual([true, false, false, false])
+  // The title sent again goes on with her pick: that is none either.
+  await sendsAgain(cast)
+  expect(automatic().at(-1)).toBe(false)
+  expect(cast.of('resolver').at(-1)).toMatchObject({
+    exactQuality: 720,
+    failedFiles: ['b', 'c', 'd'].map((letter) => letter.repeat(64)),
+  })
+  // D opened soon, and then broke.
+  expect(cast.of('resolver').at(-1)!.observed).toEqual({
+    ...promptly('a'),
+    ...failing('c'),
+  })
+  // Her pick is over, and a file that breaks gives way by itself.
+  await sendsAgain(cast, { film: 'tt9000102' })
+  await cast.breaks()
+  expect(automatic().slice(-2)).toEqual([true, true])
+})
+
+test('the wait for a download is no slow open on Cast, and each look says that it waits', async () => {
+  const cast = await castFrom(opaque({ a: 1080, b: 720 }))
+  const look = (status: number, error: string) =>
+    Response.json({ error, fileId: 'a'.repeat(64) }, { status })
+  cast.replies.push(
+    look(409, 'preparing'),
+    look(502, 'provider_unavailable'),
+    look(409, 'preparing'),
+  )
+  await sendsAgain(cast)
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(cast.plays()).toBe('a')
+  const waits = () => cast.of('resolver').map(({ waiting }) => waiting)
+  expect(waits()).toEqual([undefined, undefined, true, true, true])
+  await cast.breaks()
+  expect(waits().at(-1)).toBeUndefined()
+  await sendsAgain(cast)
+  expect(cast.of('resolver').at(-1)!.observed).toEqual(promptly('b'))
 })
 
 test('the 15 minutes of a slow open end no search, and its end forgets no slow open, on Cast (#4929)', async () => {
@@ -2515,7 +2787,7 @@ test('the 15 minutes of a slow open end no search, and its end forgets no slow o
   opensSlowly(cast)
   await sendsAgain(cast)
   await sendsAgain(cast, { film: title.film })
-  expect(cast.of('resolver').at(-1)).toMatchObject({ observed: SLOW_A })
+  expect(cast.of('resolver').at(-1)).toMatchObject({ observed: slowly('a') })
   await cast.says('quality', 720)
   await vi.advanceTimersByTimeAsync(60_000)
   expect(cast.plays()).toBe('a')
@@ -4476,6 +4748,77 @@ test('when nobody can tell how the picked file goes, the film stays and she pick
   expect(video.url).toBe('https://private.example/0')
   expect(of('resolver').filter(({ manual }) => manual)).toHaveLength(1)
 })
+
+const NO_ANSWER: [string, () => Response][] = [
+  ...[502, 503, 504].map(
+    (status) =>
+      [String(status), () => new Response('gateway', { status })] as [
+        string,
+        () => Response,
+      ],
+  ),
+  [
+    'the network',
+    () => {
+      throw new TypeError('fetch failed')
+    },
+  ],
+]
+/** A pick of Fonte 2 over the film, and what each look at it gets. */
+async function looksAtSecond(answers: (at: number) => Response | undefined) {
+  let looks = 0
+  const { on, last, video } = chromecast({
+    resolver: (body) =>
+      (body.manual ? answers(looks++) : undefined) ?? listed(body),
+  })
+  on.hears(title)
+  await settle()
+  on.hears({ ...last('state'), type: 'source', value: 2 })
+  await settle()
+  return { last, video, looks: () => looks }
+}
+const downloads = () =>
+  Response.json({ error: 'preparing', fileId: 'b' }, { status: 409 })
+
+test.each(NO_ANSWER)(
+  'one look that gets no answer (%s) does not end the wait over a film',
+  async (_, lost) => {
+    const { last, video, looks } = await looksAtSecond((at) =>
+      [downloads, lost, downloads, lost, downloads][at]?.(),
+    )
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(looks()).toBe(2)
+    expect(last('state')).toMatchObject({
+      source: 1,
+      waiting: true,
+      pick: preparingNote('playing'),
+    })
+    expect(video.url).toBe('https://private.example/0')
+    await vi.advanceTimersByTimeAsync(40_000)
+    expect(looks()).toBe(6)
+    expect(last('state')).toMatchObject({ source: 2 })
+    expect(video.url).toBe('https://private.example/1')
+  },
+)
+
+test.each(NO_ANSWER)(
+  'looks that get no answer (%s) count in the minute of the pick, and the film stays',
+  async (_, lost) => {
+    const { last, video, looks } = await looksAtSecond((at) =>
+      at < 3 ? downloads() : lost(),
+    )
+    // The fourth look is the first that says nothing.
+    await vi.advanceTimersByTimeAsync(30_000 + 59_000)
+    expect(last('state')).toMatchObject({ source: 1, waiting: true })
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(last('state')).not.toHaveProperty('waiting')
+    expect(last('state')).toMatchObject({ source: 1, playing: true })
+    const asked = looks()
+    await vi.advanceTimersByTimeAsync(10 * 60_000)
+    expect(looks()).toBe(asked)
+    expect(video.url).toBe('https://private.example/0')
+  },
+)
 
 test('the TV says that it waits for a download, and the sender has the answers once nobody can tell (#4669)', async () => {
   let look: object = {}

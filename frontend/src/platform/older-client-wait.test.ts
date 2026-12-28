@@ -147,7 +147,7 @@ async function app(send: Send): Promise<End> {
     return ends(answer, excluded)
   }
   const goes = (advance: Step, excluded: string[]) => {
-    const { fileId = '' } = advance
+    const { fileId } = advance
     if (['', ...excluded].includes(fileId)) return { error: 'no_source' }
     ;(advance.reason === 'preparing' ? preparing : failed).add(fileId)
     return place.after(advance)

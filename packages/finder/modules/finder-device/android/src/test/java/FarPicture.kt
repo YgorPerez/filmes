@@ -1,0 +1,61 @@
+package cloud.temestudo.finder
+
+import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
+
+/**
+ * A Matroska film of 20 s with a place to jump to at 4 s, as a subtitle's cue makes, where no whole picture begins: the
+ * next one is at 6 s, after [megabytes] of pictures that need the one before.
+ */
+internal fun farPicture(megabytes: Int): ByteArray {
+    val opening = cluster(0) { block(0, key = true) }
+    val far = cluster(4_000) {
+        repeat(megabytes) { block(it * 2_000 / megabytes, key = false, size = 1024 * 1024) }
+        block(2_000, key = true)
+        for (at in 2_100..15_900 step 100) block(at, key = false)
+    }
+    val head = element(0x1549A966, element(0x2AD7B1, number(1_000_000)), element(0x4489, ByteBuffer.allocate(4).putFloat(20_000f).array())) +
+        element(0x1654AE6B, element(0xAE, element(0xD7, number(1)), element(0x73C5, number(1)), element(0x83, number(1)),
+            element(0x86, "V_MPEG4/ISO/AVC".toByteArray()), element(0x63A2, avc), element(0xE0, element(0xB0, number(1280)), element(0xBA, number(720)))))
+    fun cues(after: Int) = element(0x1C53BB6B, cue(0, after), cue(4_000, after + opening.size))
+    val before = head + cues(head.size + cues(0).size)
+    return element(0x1A45DFA3, element(0x4282, "matroska".toByteArray()), element(0x4287, number(4)), element(0x4285, number(2))) +
+        element(0x18538067, before, opening, far)
+}
+
+private fun number(value: Int) = ByteBuffer.allocate(4).putInt(value).array()
+
+private fun element(id: Int, vararg parts: ByteArray): ByteArray {
+    val name = number(id).dropWhile { it == 0.toByte() }.toByteArray()
+    val size = ByteBuffer.allocate(8).putLong((1L shl 56) or parts.sumOf { it.size }.toLong()).array()
+    return ByteArrayOutputStream(name.size + 8 + parts.sumOf { it.size }).apply {
+        write(name)
+        write(size)
+        parts.forEach(::write)
+    }.toByteArray()
+}
+
+private fun cue(ms: Int, position: Int) =
+    element(0xBB, element(0xB3, number(ms)), element(0xB7, element(0xF7, number(1)), element(0xF1, number(position))))
+
+private class Blocks {
+    val made = mutableListOf<ByteArray>()
+    fun block(ms: Int, key: Boolean, size: Int = 100) {
+        val picture = ByteBuffer.allocate(size).putInt(size - 4).put(if (key) 0x65 else 0x41).array()
+        made += element(0xA3, byteArrayOf(0x81.toByte(), (ms shr 8).toByte(), ms.toByte(), if (key) 0x80.toByte() else 0), picture)
+    }
+}
+
+private fun cluster(ms: Int, fill: Blocks.() -> Unit) =
+    element(0x1F43B675, element(0xE7, number(ms)), *Blocks().apply(fill).made.toTypedArray())
+
+/** What an H.264 decoder needs to begin, from a real file. */
+private val avc by lazy {
+    val file = checkNotNull(Decoders::class.java.classLoader!!.getResource("keyframes.mkv")).readBytes()
+    val at = (0 until file.size - 2).first { file[it] == 0x63.toByte() && file[it + 1] == 0xA2.toByte() }
+    val first = file[at + 2].toInt() and 0xFF
+    val width = Integer.numberOfLeadingZeros(first) - 23
+    var size = first and (0xFF shr width)
+    for (i in 1 until width) size = (size shl 8) or (file[at + 2 + i].toInt() and 0xFF)
+    file.copyOfRange(at + 2 + width, at + 2 + width + size)
+}

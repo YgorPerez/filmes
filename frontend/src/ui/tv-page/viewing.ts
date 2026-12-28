@@ -52,6 +52,7 @@ import {
   titleSources,
 } from './converted-sources'
 import type { TvKey } from './keys'
+import type { Opened, Openings } from './openings'
 import { passing, Place } from './place'
 import {
   FIRST_MS,
@@ -139,11 +140,8 @@ type KeptSearch = {
   conversions: ReturnType<typeof conversionMemory>
 }
 
-// One observation per receiver page. Never write viewing history to disk.
-export type SlowOpen = { last?: { scope: string; file: string; at: number } }
-
 type Given = {
-  slow: SlowOpen
+  openings: Openings
   readMessages: Messages
   ask: Asking
   household: string
@@ -226,7 +224,7 @@ export class Viewing {
   private _view: View = { at: 'loading', tried: 0 }
   private _resumeAt = 0
   /** What this play knows of an earlier one, and says in each of its lists. */
-  private _slowOpen: ReturnType<Viewing['_observed']>
+  private _seen: ReturnType<Viewing['_observed']>
   private _place: Place | undefined
   private _files: Sources | undefined
   /** What she took in this title when it had none of her languages. */
@@ -478,38 +476,23 @@ export class Viewing {
       episodeId,
     ])
   }
+  /** Only for a resume in her own languages. */
+  private _resumed = () => this._resumeAt > 0 && !this._accepted
+  /** A quality she picked is no automatic resume (#4669). */
+  private _resumedByItself = () => this._resumed() && !this._held
   private _observed() {
-    const last = this._given.slow.last
-    if (
-      !last ||
-      this._resumeAt <= 0 ||
-      this._accepted ||
-      last.scope !== this._scope()
-    )
-      return
-    const age = Date.now() - last.at
-    if (age >= 0 && age < 15 * 60_000)
-      return { [last.file]: { slowDirect: true } }
+    if (!this._resumed()) return
+    return this._given.openings.of(this._scope())
   }
-  private _remember({ film, detail }: Found, after: number) {
+  private _remember({ film, detail }: Found, how: Opened) {
     const file = detail.fileId
     if (film || !file || !/^[a-f0-9]{64}$/.test(file)) return
-    const { slow } = this._given
-    if (after >= 8000)
-      slow.last = { scope: this._scope(), file, at: Date.now() }
-    else if (slow.last?.file === file && slow.last.scope === this._scope())
-      delete slow.last
+    this._given.openings.saw(this._scope(), file, how)
   }
   /** How the file opened, for the server's anonymous counts. */
-  private _tell(
-    file: Found,
-    asked: number,
-    reason?: string,
-    automatic = false,
-  ) {
+  private _tell(file: Found, asked: number, reason?: string) {
     const { provider } = file
     const after = Date.now() - asked
-    if (automatic && reason === undefined) this._remember(file, after)
     void this._given.ask('desfecho', {
       provider,
       route: 'debrid',
@@ -544,7 +527,7 @@ export class Viewing {
     if (typeof read === 'string')
       return this._given.over({ error: read, tried: 0 })
     this._opens = opens
-    this._slowOpen = this._observed()
+    this._seen = this._observed()
     this._files = this._listing()
     this._pressed = false
     // Where the sender stopped is newer than what was saved.
@@ -624,7 +607,9 @@ export class Viewing {
       maxResolution: tastes.maxResolution,
       restricted: this._blocked,
       memory: this._conversions,
-      observed: this._slowOpen,
+      observed: this._seen,
+      // With nothing observed, the server still counts the resume (#4962).
+      resumed: this._resumedByItself(),
       pickedQuality: false,
       pressed: this._pressed,
       play: playId(),
@@ -755,9 +740,11 @@ export class Viewing {
         resolve(undefined)
       }
       attempt.converting(Boolean(first.film && this._player.promote))
+      const began = performance.now()
       void openAt(this._player, first, position).then((reason) => {
         if (mine !== this._turn || !this._cancelOpening) return
-        this._tell(first, asked, reason, true)
+        this._remember(first, reason ? 'failed' : performance.now() - began)
+        this._tell(first, asked, reason)
         why = reason
         if (reason) void attempt.failed(reason, () => resolve(undefined))
         else attempt.ready()
@@ -907,6 +894,7 @@ export class Viewing {
   /** It played, and then the file failed: the next one goes on from there. */
   private _stopped(reason = 'media_error') {
     this._files!.trouble('file_stopped', { reason })
+    this._remember(this._found!, 'broke')
     if (reason === 'media_silent') {
       // Keep a manual choice or the last available picture (#4599).
       if (this._chosen === this._found || this._pending || this._cancelOpening)
@@ -1318,6 +1306,7 @@ export class Viewing {
       })
     const waitsFor = async (detail: SourceDetail, reason?: string) =>
       retry.holds(detail, reason) && (await recheck()) !== undefined
+    const lookAt = this._looksAt()
     while (current()) {
       const detail = queue.shift() ?? (await recheck())
       if (!detail || !current()) return { result }
@@ -1325,11 +1314,33 @@ export class Viewing {
       this._hadTurn(detail, true)
       result = await pick(detail)
       if (!current() || typeof result === 'object') return { result }
-      const ends = this._endsPick(detail, result, retry)
+      const { look, ...said } = lookAt(detail, result)
+      result = said.result
+      const ends = this._endsPick(detail, result, retry, look)
       if (ends) return ends
       if (await waitsFor(detail, result)) queue.unshift(detail)
     }
     return { result, over: true }
+  }
+
+  /** What each look of a pick says of the download that it waits for: one that got no
+   * answer says nothing of it, and the wait goes on. */
+  private _looksAt() {
+    const looks = new Looks()
+    let waited: string | undefined
+    return (
+      { fileId }: SourceDetail,
+      result: Exclude<PickResult, Found>,
+    ): { result: Exclude<PickResult, Found>; look?: Preparing } => {
+      const said =
+        result === 'preparing'
+          ? (this._files!.look?.() ?? { unsure: true as const })
+          : undefined
+      const lost = fileId === waited && isPassing(result ?? '')
+      const look = looks.after(said, lost)
+      waited = look && fileId
+      return look ? { result: 'preparing', look } : { result }
+    }
   }
 
   /** What the pick comes to when no other file has its turn after this one. */
@@ -1337,24 +1348,18 @@ export class Viewing {
     detail: SourceDetail,
     result: Exclude<PickResult, Found>,
     retry: PickRecovery,
+    look?: Preparing,
   ): { result: PickResult; over: true } | undefined {
     this._failedPick(detail, result)
+    // Only what the debrid says it downloads is left out of her minute.
+    if (look && !look.unsure && !look.unknown) this._pickClock?.hold()
+    else this._pickClock?.go()
     // Nobody can tell: the film goes on, and she picks again, or another.
-    if (this._isUnknown(result))
-      return { result: 'preparing_unknown', over: true }
+    if (look?.unknown) return { result: 'preparing_unknown', over: true }
     if (!retry.refused(detail, result)) return { result, over: true }
     if (result === 'file_restricted') this._invalidateChoices()
     return undefined
   }
-  /** Whether nobody can tell how the download goes. Only what the debrid says it
-   * downloads is left out of her minute. */
-  private _isUnknown(result: PickResult) {
-    const look = result === 'preparing' ? this._files!.look?.() : undefined
-    if (look && !look.unsure && !look.unknown) this._pickClock?.hold()
-    else this._pickClock?.go()
-    return look?.unknown === true
-  }
-
   /** With no word of the server, the player may have one. */
   private _failedPick(detail: SourceDetail, said?: string) {
     const lost = !said && lostMedia(this._failure)

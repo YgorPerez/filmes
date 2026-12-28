@@ -3,6 +3,7 @@
 // answer from here, and each side's messages go to the other as Cast would
 // take them; nothing reaches Google. What the grant must not open is in
 // `platform/cast.test.ts`.
+import { preparingNote } from '@filmes/finder/preparation-words'
 import type { Browser, Page } from '@playwright/test'
 import {
   instrument,
@@ -427,7 +428,7 @@ test('the title the app opens in Chrome signs in, casts with one tap and stays a
       ).toBeVisible()
     await source.press('Enter')
     await second.press('Enter')
-    await expect(tv.getByText('Preparando a Fonte 2…')).toBeVisible()
+    await expect(tv.getByText(preparingNote('paused'))).toBeVisible()
     const cancel = page.getByRole('button', { name: 'Cancelar troca' })
     await snap(page, info, 'cast-preparing')
     await snap(tv, info, 'cast-receiver-preparing')

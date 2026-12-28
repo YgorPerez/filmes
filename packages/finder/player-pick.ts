@@ -170,6 +170,11 @@ export const choiceAfter = <T>(
 export const PICK_LIMIT_MS = 60_000
 /** How long one file of them has, when others may come after it. */
 export const PICK_FILE_LIMIT_MS = 20_000
+/** How long one that gets ready beside the film with a decoder of its own may
+ * show no picture, when another is left to try (#4808): the app's alone. Here
+ * the time includes a converter's or a torrent's start, and a file that ran out
+ * of it is not tried again. */
+export const PICK_SILENT_LIMIT_MS = 10_000
 
 // A rank can change on refresh. Without an ID only this listing's row
 // is known to have been refused.
@@ -251,7 +256,17 @@ const NOT_THIS_FILE = ['no_source', 'file_stalled', 'voice_unavailable']
 export function pickClock(ms: number, over: () => void) {
   let left = ms
   let began = Date.now()
-  let timer: ReturnType<typeof setTimeout> | undefined = setTimeout(over, left)
+  let ended = false
+  const end = () => {
+    clearTimeout(timer)
+    timer = undefined
+    ended = true
+  }
+  const ends = () => {
+    end()
+    over()
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined = setTimeout(ends, left)
   return {
     hold() {
       if (timer === undefined) return
@@ -260,15 +275,13 @@ export function pickClock(ms: number, over: () => void) {
       left -= Date.now() - began
     },
     go() {
-      if (timer !== undefined || left <= 0) return
+      if (timer !== undefined || ended) return
       began = Date.now()
-      timer = setTimeout(over, left)
+      // The time may be over already: a device that slept runs what was due in any
+      // order.
+      timer = setTimeout(ends, Math.max(0, left))
     },
-    end() {
-      clearTimeout(timer)
-      timer = undefined
-      left = 0
-    },
+    end,
   }
 }
 
