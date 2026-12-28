@@ -1789,18 +1789,19 @@ export const tvProfileTitle = Effect.fnUntraced(function* (
   const { all } = yield* paired(token)
   const viewer = all.find((p) => p.slug === person)
   if (!viewer) return yield* invalid()
+  const { shown } = yield* otherReleases
   const watching = new Set(
     all.flatMap((p) =>
       (p.playbackPositions ?? [])
         .filter((point) => !point.dismissed)
-        .map((point) => point.film),
+        .map((point) => shown(point.film)),
     ),
   )
   const limit = profileLimit(viewer, yield* requestToday)
   const { shelves: rows } = yield* homeTitles(viewer, limit)
   const first = rows
     .find((row) => row.key === 'for_you')
-    ?.films.find((film) => !watching.has(film.id))
+    ?.films.find((film) => !watching.has(shown(film.id)))
   if (!first) return {}
   const { title, backdrop } = (yield* artwork([first.id]))(first)
   return backdrop ? { title, backdrop } : {}

@@ -1243,6 +1243,39 @@ export const TVNoWidePicture = {
   },
 }
 
+/** Both pictures fail. The words stay and neither report identifies the title. */
+export const TVBrokenPictures = {
+  ...tv,
+  beforeEach: () => {
+    refused.length = 0
+    return receiveFailures({
+      leaves: async () => true,
+      send: (failure) => refused.push(failure),
+    })
+  },
+  render: () => (
+    <Filme
+      television
+      film={{
+        ...FILM,
+        backdrop: 'data:image/png;base64,AAAA',
+        poster: 'data:image/png;base64,BBBB',
+      }}
+    />
+  ),
+  play: async (play: TvPage) => {
+    await read()
+    await until(
+      'both pictures are gone',
+      () => !play.canvasElement.querySelector('[data-testid="title-still"]'),
+    )
+    const reason = { operation: 'page', code: 'image_load_failed' }
+    if (JSON.stringify(refused) !== JSON.stringify([reason, reason]))
+      throw new Error('Expected only the reason for each failed picture')
+    await play.canvas.findByLabelText(FILM.title)
+  },
+}
+
 /** The page's own trailer stops while a video of the title plays over it
  * (#4521), and plays again after. */
 export const TVVideos = {

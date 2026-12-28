@@ -4,6 +4,7 @@
 // is `title-header.tsx`.
 import { type ReactNode, useRef, useState } from 'react'
 import { type LayoutChangeEvent, Text, View } from 'react-native'
+import { reportFailure } from './failure-report'
 import { FilmLogo } from './film-logo'
 import { TrailerPicture, useHeroTrailer } from './hero-trailer'
 import { large } from './home-hero'
@@ -64,6 +65,10 @@ function Picture({
   children: ReactNode
 }) {
   const [failed, fail] = useState<readonly string[]>([])
+  function failedPicture(uri: string) {
+    reportFailure({ operation: 'page', code: 'image_load_failed' })
+    fail((previous) => [...previous, uri])
+  }
   const had = (uri?: string | null) =>
     uri && !failed.includes(uri) ? uri : undefined
   const wide = had(film.backdrop)
@@ -80,7 +85,7 @@ function Picture({
         <>
           <Image
             source={{ uri: wide }}
-            onError={() => fail([...failed, wide])}
+            onError={() => failedPicture(wide)}
             className="absolute inset-0"
           />
           <Shade />
@@ -89,7 +94,7 @@ function Picture({
       ) : (
         <Image
           source={{ uri: poster! }}
-          onError={() => fail([...failed, poster!])}
+          onError={() => failedPicture(poster!)}
           className="absolute top-32 right-12 h-80 aspect-[2/3] rounded-md"
         />
       )}

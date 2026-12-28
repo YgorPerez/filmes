@@ -9,6 +9,7 @@ import {
   tvShelves,
 } from '../../src/index.ts'
 import { type Fixture, useFixture } from '../fixture.ts'
+import { pairTitles } from '../releases.ts'
 import {
   AS_BRUNO,
   asBruno,
@@ -66,6 +67,16 @@ test('what anyone of the Casa is watching is never behind a profile', async () =
   expect(await behind('iara')).toEqual(shown(second!))
   await f.ok(dismissPlayback(token, 'bruno', first!.id))
   expect(await behind('iara')).toEqual(shown(first!))
+})
+
+test('another release playing in the Casa stays off a locked profile', async () => {
+  const [first, second, alternate] = await forHer('iara')
+  pairTitles(f, first!.id, alternate!.id)
+  await signUp(f, 'bruno', 'Bruno')
+  await f.ok(setProfilePin('iara', '0482'), {}, AS_BRUNO)
+  expect(await behind('iara')).toEqual(shown(first!))
+  await f.ok(tvPosition(token, ['bruno'], alternate!.id, 60_000, [0]))
+  expect(await behind('iara')).toEqual(shown(second!))
 })
 
 test('a title with no wide picture leaves the profile with none', async () => {

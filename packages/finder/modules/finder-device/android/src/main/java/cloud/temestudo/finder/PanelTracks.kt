@@ -109,12 +109,19 @@ internal fun languagePresets(
     }
     val subtitles = choices("subtitles")
     val off = subtitles.firstOrNull()
-    val caption = plan.lists.subtitles.firstNotNullOfOrNull { code ->
+    val captions = plan.lists.subtitles.mapNotNull { code ->
         subtitles.firstOrNull { it.line?.language == languageBase(code) }
     }
+    val caption = captions.firstOrNull()
+    val activeCaption = captions.firstOrNull { it.selected }
     fun combination(voice: PanelChoice, withCaption: Boolean): PanelChoice {
         val line = requireNotNull(voice.line)
-        val subtitle = if (withCaption) caption else off
+        // One "com legenda" per voice. Keep her pick on the playing voice only.
+        val subtitle = when {
+            !withCaption -> off
+            voice.selected -> activeCaption ?: caption
+            else -> caption
+        }
         val name = spokenName(line.language)
         val label = if (withCaption) "$name com legenda" else name
         return PanelChoice(label, voice.selected && subtitle?.selected != false) {
