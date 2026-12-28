@@ -37,10 +37,14 @@ As letras entram como teclas pelo despacho de entrada do Android. A medida não 
 Valem para todos os fluxos deste documento.
 
 - **Aparelho:** Redmi Note 11 Pro, LineageOS 16 (`lineage_viva-userdebug 16 BP2A.250605.031.A2`), 1080 × 2400 a 440 dpi, tela a 120 Hz, navegação por gestos, escala de animação padrão.
-- **Build:** `cloud.temestudo.finder.debug` 1144 (`1.2.0-beta.61`), compilada em release do `80da217ad`, com a chave de debug e sem o motor de torrent. O código do app é o da ponta do spec em 28/12/2026. SHA-256 do APK: `ae2e54132aad602642fb938559a7cac7bec7d2324ec9b8f575e1d195838be066`.
+- **Build:** `cloud.temestudo.finder.debug` 1144 (`1.2.0-beta.61`), compilada em release do `80da217ad`, com a chave de debug e sem o motor de torrent. Para os quatro primeiros fluxos medidos, o código do app era o da ponta do spec. SHA-256 do APK: `ae2e54132aad602642fb938559a7cac7bec7d2324ec9b8f575e1d195838be066`.
 - **Cache:** cada rodada começa com o app parado e com o cache de imagens e de dados que as rodadas anteriores deixaram.
 - **Rede:** Wi-Fi a 433 Mbps (RSSI perto de −43 dBm), com o Tailscale ligado do começo ao fim. O servidor é o de produção.
 - **Energia e calor:** carregando pelo USB, bateria a 34 °C, sem limite térmico (estado 0).
+
+**Segunda leva.** Menu, Busca, Prateleiras e Listas foram medidos primeiro. Os outros fluxos usam o mesmo APK, para que todos se comparem, mas a ponta do spec já mudou o app depois dele. Quem for otimizar mede de novo, com a build atual, antes de mexer. Nesta leva o `adb` passa pelo Tailscale e o aparelho roda na bateria, sem carregar, entre 33 e 34 °C na medição de Sessões.
+
+**Guarda do perfil.** `--profile <nome>` faz cada rodada ler a tela antes do primeiro toque. Se o perfil aberto não for o indicado, ela para sem tocar em nada. A leitura usa o `uiautomator` e termina um segundo antes da primeira ação.
 
 O espelhamento de tela do T3 ficou desligado em todas as rodadas. Cada fluxo tem rodadas com vídeo, que dão os tempos, e uma sem vídeo, que mostra se gravar atrasa o app.
 
@@ -177,3 +181,35 @@ CPU do JS por ação, p50: Arrastar a lista 129 ms, Puxar a lista já no fim ou 
 - **O que faltou:** a lista tinha 24 títulos, cerca de três telas, porque a rota não toca em "Mais resultados". Uma lista de muitas telas não foi medida.
 
 Foram três rodadas com vídeo e uma sem.
+
+## Sessões (#4451)
+
+**Rolar a lista responde em até 69 ms, mas abri-la leva 239 ms, abrir uma Sessão, 456 ms, e voltar, 199 ms (medianas).** Os 42 arrastos e lançamentos responderam em até 100 ms. As 45 aberturas e voltas, não. A mesma Sessão abriu nas 15 vezes.
+
+| Ação                            | Amostras | p50 | p95 | Pior | Até 100 ms | Falhas | Página pronta, p50 / p95 | Maior parada, p50 / pior |
+| ------------------------------- | -------: | --: | --: | ---: | ---------: | -----: | -----------------------: | -----------------------: |
+| Primeiro comando de cada rodada |        3 | 220 | 227 |  227 |       0,0% |      0 |                        — |                        — |
+| Abrir a lista de Sessões        |       15 | 239 | 282 |  282 |       0,0% |      0 |               247 / 1277 |                175 / 225 |
+| Abrir uma Sessão                |       15 | 456 | 685 |  685 |       0,0% |      0 |                456 / 702 |                233 / 492 |
+| Voltar à lista                  |       15 | 199 | 273 |  273 |       0,0% |      0 |                199 / 273 |                199 / 273 |
+| Arrastar a lista                |       24 |  57 |  67 |   69 |     100,0% |      0 |              1025 / 1145 |                  57 / 69 |
+| Lançar a lista para baixo       |        9 |  55 |  61 |   61 |     100,0% |      0 |              1171 / 1198 |                  55 / 61 |
+| Lançar a lista para cima        |        9 |  59 |  66 |   66 |     100,0% |      0 |              1182 / 1258 |                  59 / 66 |
+
+| Quadros (aproximação)     | Quadros | Média | Média do 1% mais lento | Meta de 6,06 ms | Meta de 16,67 ms |
+| ------------------------- | ------: | ----: | ---------------------: | --------------- | ---------------- |
+| Abrir a lista de Sessões  |     727 |  14,1 |                  129,5 | fora            | fora             |
+| Abrir uma Sessão          |     741 |  12,5 |                   77,4 | fora            | fora             |
+| Voltar à lista            |     670 |  12,5 |                  119,4 | fora            | fora             |
+| Arrastar a lista          |    3840 |   9,3 |                   20,2 | fora            | fora             |
+| Lançar a lista para baixo |    1687 |   9,4 |                   22,6 | fora            | fora             |
+| Lançar a lista para cima  |    1730 |   9,0 |                   19,3 | fora            | fora             |
+| Todas                     |    9395 |  10,1 |                   74,8 | fora            | fora             |
+
+Do toque ao primeiro quadro que o app apresenta: 58 ms (p50) e 212 ms (p95) gravando, 58 e 296 ms sem gravar.
+CPU do JS por ação, p50: Abrir a lista de Sessões 288 ms, Abrir uma Sessão 181 ms, Voltar à lista 86 ms, Arrastar a lista 157 ms, Lançar a lista para baixo 160 ms, Lançar a lista para cima 188 ms.
+
+- **O toque aparece logo, a página não.** O cartão muda em 49 ms (p50) e 56 ms (pior), mas a Sessão só abre em 456 ms.
+- **A lista chega antes da aba acesa.** Da segunda abertura em diante, a lista aparece um ou dois quadros antes de a aba acender. A resposta conta a aba, por isso às vezes vem depois da página pronta.
+- **A primeira abertura espera os dados.** Ela mostra o esqueleto da página, e a lista fica pronta entre 853 e 1277 ms. As outras 12 ficam prontas em até 266 ms.
+- **O que faltou:** votar, avançar para o próximo título e receber o voto de outra pessoa. As Sessões da Conta são de verdade, então isso precisa de uma Sessão de teste.
