@@ -1,4 +1,4 @@
-import { setPriority } from 'node:os'
+import { getPriority, setPriority } from 'node:os'
 import { parentPort, workerData } from 'node:worker_threads'
 import { computePredictions } from '../catalog/predicted.ts'
 import { makeEngine } from '../runtime/Engine.ts'
@@ -15,8 +15,9 @@ import { replaySessions } from './replay-sessions.ts'
 const post = (message: WorkerMessage) => parentPort?.postMessage(message)
 
 // On Linux the priority is the thread's, so on one vCPU a request on the
-// app's thread goes first; elsewhere it would be the whole process's.
-if (process.platform === 'linux') setPriority(5)
+// app's thread goes first; elsewhere it would be the whole process's. Counted
+// from the app's own: one that already runs below 5 may not go back up to it.
+if (process.platform === 'linux') setPriority(Math.min(19, getPriority() + 5))
 
 const { vars, job } = workerData as WorkerData
 let stalePredictions = false
