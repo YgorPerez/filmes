@@ -541,3 +541,18 @@ it.each(['chooses another', 'cancels', 'leaves'])(
     expect(conversions.at(-1)!.aborted).toBe(true)
   },
 )
+
+it.each([6000, 17_000])(
+  'keeps a direct copy preparing for %i ms and promotes it without resolving again',
+  async (delay) => {
+    const { files, waits, besideReady, unmount } = await open()
+    await waits()
+    await pass(2000)
+    await pass(delay)
+    expect(files()).toEqual([A, B])
+    await besideReady()
+    expect(files()).toEqual([B, undefined])
+    expect(resolved.map((r) => r.expectedFile)).toEqual([undefined, B])
+    unmount()
+  },
+)

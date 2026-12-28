@@ -201,6 +201,24 @@ test('a refused link leaves the other copies of the release to be tried', async 
   await accountIs()
 })
 
+test('a link refused in one check is not asked for again by the next (#4670)', async () => {
+  const { rd, over, check } = await website(useFixture(), [
+    'a',
+    { language: 'ger' },
+  ])
+  rd.torrents.set('KEPTa', {
+    hash: hashOf('a'),
+    status: 'downloaded',
+    selected: [1],
+  })
+  rd.hooks.set('unrestrict/link', () => rejected(451, 35))
+  for (let i = 0; i < 2; i++) {
+    expect(await found(await check())).toBeUndefined()
+    await over()
+  }
+  expect(rd.log.filter((path) => path === 'unrestrict/link')).toHaveLength(1)
+})
+
 test('a name that states a codec this browser does not decode is not opened', async () => {
   const { rd, check } = await website(
     useFixture(),

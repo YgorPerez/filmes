@@ -40,7 +40,9 @@ import { type Listing, titleSources } from './converted-sources'
 import type { TvKey } from './keys'
 import { passing, Place } from './place'
 import {
+  FIRST_MS,
   videoPlayer,
+  type VideoPlayer,
   type Player,
   type PlayerEvent,
   type Playing,
@@ -74,6 +76,8 @@ type Now =
 export type View = { name?: string; pick?: string } & Now
 /** The title as its sender names it, and which episode. */
 export type Named = { title: string; code?: string }
+
+type Prepared = { file: Found; probe: VideoPlayer; began: number }
 
 type VoicePick = { name: string; language: string }
 
@@ -510,26 +514,36 @@ export class Viewing {
   private async _startFile(first: Found, position: number, mine: number) {
     const files = this._files!
     const asked = Date.now()
+    const deadline = asked + FIRST_MS
     const winner = await new Promise<Found | undefined>((resolve) => {
-      const attempt = playbackAttempt<Found, Found, string>({
+      const attempt = playbackAttempt<Found, Prepared, string>({
         next: async (stop) => {
+          if (Date.now() >= deadline) return
           const file = await files.beside?.(first, stop)
           return file ? [file] : file
         },
         key: (file) => file.detail.fileId ?? file.detail.next!,
-        prepare: (file, signal) => this._probe(file, position, signal),
+        prepare: (file, signal) =>
+          this._probe(file, position, signal, deadline),
         rejected: (_, error) => {
           files.trouble('source', { reason: errorCode((error as Error).name) })
           return true
         },
-        won: resolve,
+        discard: ({ probe }) => probe.close(),
+        won: ({ file, probe, began }) => {
+          this._cancelOpening = undefined
+          files.take?.(file)
+          this._player.promote!(probe)
+          this._tell(file, began)
+          resolve(file)
+        },
         playing: () => resolve(first),
       })
       this._cancelOpening = () => {
         attempt.cancel()
         resolve(undefined)
       }
-      attempt.converting(Boolean(first.film))
+      attempt.converting(Boolean(first.film && this._player.promote))
       void openAt(this._player, first, position).then((reason) => {
         if (mine !== this._turn || !this._cancelOpening) return
         this._tell(first, asked, reason)
@@ -539,27 +553,33 @@ export class Viewing {
     })
     if (mine !== this._turn) return
     this._cancelOpening = undefined
-    if (!winner || winner === first) return winner
-    files.take?.(winner)
-    const began = Date.now()
-    const reason = await openAt(this._player, winner, position)
-    if (mine !== this._turn) return
-    this._tell(winner, began, reason)
-    return reason ? undefined : winner
+    return winner
   }
 
-  private async _probe(file: Found, position: number, signal: AbortSignal) {
+  private async _probe(
+    file: Found,
+    position: number,
+    signal: AbortSignal,
+    deadline: number,
+  ) {
+    const began = Date.now()
+    if (began >= deadline) return
     const probe = videoPlayer().player
     const close = () => probe.close()
     signal.addEventListener('abort', close)
+    let prepared = false
     try {
-      const reason = await openAt(probe, file, position, 5000)
+      const reason = await openAt(probe, file, position, deadline - began)
       if (signal.aborted) return
-      if (!reason) return file
-      this._files!.trouble('source', { reason })
+      if (reason) {
+        this._files!.trouble('source', { reason })
+        return
+      }
+      prepared = true
+      return { file, probe, began }
     } finally {
       signal.removeEventListener('abort', close)
-      close()
+      if (!prepared && !signal.aborted) close()
     }
   }
 
@@ -835,6 +855,15 @@ export class Viewing {
 
   /** A voice or quality pick must confirm the language before replacing the
    * picture. An explicit source can instead change what is heard. */
+  private _switchLanguage(quality?: number, voice?: VoicePick) {
+    const language = voice ? voice.language : this._language()
+    const wanted =
+      (voice || quality) && namesLanguage(language)
+        ? languageBase(language!)
+        : undefined
+    return { language, wanted }
+  }
+
   private async _switchFile(
     choices: SourceDetail[],
     quality?: number,
@@ -846,11 +875,7 @@ export class Viewing {
     const attempt = new AbortController()
     this._pending = attempt
     const failed = this._announceSwitch(first, quality, voice)
-    const language = voice ? voice.language : this._language()
-    const wanted =
-      (voice || quality) && namesLanguage(language)
-        ? languageBase(language!)
-        : undefined
+    const { language, wanted } = this._switchLanguage(quality, voice)
     const current = () =>
       attempt === this._pending && this._view.at === 'playing'
     const timer = setTimeout(() => {
