@@ -159,7 +159,9 @@ describe('pieces', () => {
       expect(screen.queryByText(/IMDb|1h44|70%/)).toBeNull()
       render(<FinderCardSkeleton />)
     })
+  })
 
+  describe('film header logos', () => {
     it('keeps the sheet title while its logo loads and when it fails', () => {
       const film = { title: 'A Ilha', facts: '2001', logo: '/island.png' }
       render(<FilmHeader as="h2" film={film} />)
@@ -214,7 +216,9 @@ describe('pieces', () => {
         canvas.mockRestore()
       }
     })
+  })
 
+  describe('film page header', () => {
     it('heads a film page with both Notas and the original title', () => {
       render(
         <FilmHeader

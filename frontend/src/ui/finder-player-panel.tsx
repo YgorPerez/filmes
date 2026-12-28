@@ -376,19 +376,11 @@ function crowded(corner: HTMLElement) {
   })
 }
 
-export function OpeningRating({
-  start,
-  rating,
-  playing,
-  clear,
-  high,
-}: {
-  start: ReturnType<typeof ratingAtStart>
-  rating: ClassIndRating
-  playing: boolean
-  clear: boolean
-  high: boolean
-}) {
+function useOpeningRating(
+  start: ReturnType<typeof ratingAtStart>,
+  playing: boolean,
+  clear: boolean,
+) {
   const corner = useRef<HTMLDivElement>(null)
   const [visible, show] = useState(false)
   useEffect(() => {
@@ -426,6 +418,23 @@ export function OpeningRating({
       window.removeEventListener('resize', check)
     }
   }, [visible])
+  return { corner, visible: visible && clear && playing }
+}
+
+export function OpeningRating({
+  start,
+  rating,
+  playing,
+  clear,
+  high,
+}: {
+  start: ReturnType<typeof ratingAtStart>
+  rating: ClassIndRating
+  playing: boolean
+  clear: boolean
+  high: boolean
+}) {
+  const { corner, visible } = useOpeningRating(start, playing, clear)
   return (
     <div
       ref={corner}
@@ -435,7 +444,7 @@ export function OpeningRating({
         (high ? 'bottom-3 @lg:bottom-6' : 'top-3 @lg:top-6')
       }
     >
-      {visible && clear && playing && (
+      {visible && (
         <>
           <span className="sr-only">{ratingWords(rating)}</span>
           <span

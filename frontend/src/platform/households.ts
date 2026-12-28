@@ -3560,7 +3560,10 @@ async function playbackEpisodes(
       console.error(`engine: episode names: ${named.output.error.code}`)
   })
   const result = await engine.run(showEpisodes({ show: film, airDates: true }))
-  if (result.exitCode !== 0) return {}
+  if (result.exitCode !== 0) {
+    console.error(`engine: next episode: ${result.output.error.code}`)
+    return {}
+  }
   const available = episodeAvailability()
   return playerEpisodes(result.output.episodes, season, episode, (s, n) =>
     available(household, film, s, n, credential),

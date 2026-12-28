@@ -110,7 +110,7 @@ export function playerEpisodes(
       seasonEpisodes,
       allEpisodes,
     }
-  // A player that did not know the day as its Episódio opened asks again at the end, and stops counting (#4413).
+  // A player asks again at the end: it stops counting to a day it did not know (#4413), or counts to one that arrived (#4691).
   const stillToAir = waits ? candidate.episode : undefined
   return { nextEpisode, seasonEpisodes, allEpisodes, stillToAir }
 }

@@ -138,9 +138,14 @@ function tv(
       casa: async () => casa,
       unlock: async (_, pin) => (given.unlock ?? (() => 'opened'))(pin),
       lock,
-      asking: async (action, body) => {
+      asking: async (action, body, cancel) => {
         asked.push([action, body as Body])
-        return answers[action]!(body as Body)
+        const answer = answers[action]!(body as Body)
+        if (!cancel) return answer
+        const none = new Promise<null>((resolve) =>
+          cancel.signal.addEventListener('abort', () => resolve(null)),
+        )
+        return Promise.race([answer, none])
       },
     },
     player,
@@ -488,6 +493,74 @@ test('the count stops when the site by then says that the next episode is still 
   unknown.player.heard('ended')
   await vi.advanceTimersByTimeAsync(10_000)
   expect(unknown.video.url).toBe('episode-2')
+})
+
+test('an episode withheld at the start counts down once its day arrives', async () => {
+  const waiting = (atTheEnd: (body: Body) => Answer | Promise<Answer>) =>
+    playing(
+      {
+        site: {
+          resolver: (body) =>
+            body.navigationOnly
+              ? atTheEnd(body)
+              : ok({
+                  url: `episode-${String(body.episode)}`,
+                  next: 1,
+                  ...(body.episode === 1 && { stillToAir: second.episode }),
+                }),
+        },
+      },
+      episode,
+    )
+  const aired = await waiting(() => ok({ nextEpisode: second }))
+  // Paused before midnight or not, nobody asks until it ends.
+  await vi.advanceTimersByTimeAsync(3_600_000)
+  expect(aired.of('resolver')).toHaveLength(1)
+  aired.player.heard('ended')
+  await aired.settle()
+  expect(aired.on.shown().view).toMatchObject({ at: 'next', seconds: 10 })
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(aired.video.url).toBe('episode-2')
+
+  const future = await waiting(() => ok({ stillToAir: second.episode }))
+  future.player.heard('ended')
+  await future.settle()
+  expect(future.on.shown().view).toBeUndefined()
+  expect(future.saves()).toMatchObject([{ position: 0, completed: true }])
+
+  const failed = await waiting(() => ({ status: 500, body: null }))
+  failed.player.heard('ended')
+  await failed.settle()
+  expect(failed.on.shown().view).toBeUndefined()
+  expect(failed.of('desfecho')).toContainEqual({
+    trouble: 'source',
+    status: 500,
+  })
+
+  const slow = await waiting(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 9000))
+    return ok({ nextEpisode: second })
+  })
+  slow.player.heard('ended')
+  await vi.advanceTimersByTimeAsync(4000)
+  expect(slow.on.shown().view).toMatchObject({ at: 'playing' })
+  await vi.advanceTimersByTimeAsync(20_000)
+  expect(slow.on.shown().view).toBeUndefined()
+  expect(slow.video.url).toBe('')
+  expect(slow.of('desfecho')).toContainEqual({
+    trouble: 'source',
+    reason: 'no_answer',
+  })
+
+  const again = await waiting(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 2000))
+    return ok({ nextEpisode: second })
+  })
+  again.player.heard('ended')
+  again.on.act({ do: 'seek', position: 60_000 })
+  await vi.advanceTimersByTimeAsync(20_000)
+  expect(again.on.shown().view).toMatchObject({ at: 'playing' })
+  expect(again.video.url).toBe('episode-1')
 })
 
 test('the count is stopped from the phone, and a profile without it waits for OK', async () => {

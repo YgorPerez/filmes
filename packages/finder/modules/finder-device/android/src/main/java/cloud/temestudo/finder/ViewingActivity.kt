@@ -299,7 +299,8 @@ open class ViewingActivity : Activity() {
     private var monitoring: AutoCloseable? = null
     @Volatile private var revoked = false
     private val ended get() = revoked || isFinishing || isDestroyed
-    private var trace = PlaybackTrace()
+    internal var trace = PlaybackTrace()
+        private set
     internal fun diagnostics() = trace.read()
     private var operation = "start"
     @Volatile private var resolution = 0
@@ -458,7 +459,7 @@ open class ViewingActivity : Activity() {
 
     /** The next episode's countdown, or its button when autoplay is off or the viewing is paused. */
     private fun offerNext(id: String, source: Source, view: PlayerView) {
-        val next = source.data.optJSONObject("nextEpisode") ?: return
+        val next = source.data.optJSONObject("nextEpisode") ?: return decideWithheld(id, view)
         val autoplay = !paused && broughtToEnd !== view && (session.optJSONObject("playbackProfile")?.optBoolean("autoplay", true) ?: true)
         val missing = next.optJSONObject("missing")
         nextEpisode.show(next.getString("code"), autoplay, missing?.getString("code"), find = {
@@ -472,16 +473,70 @@ open class ViewingActivity : Activity() {
     /** The day the next one airs was not known as this one opened: the count stops when the site by now says that it is
      *  still to come. With no answer it goes on (#4413). */
     private fun holdUntilAired(next: String, view: PlayerView) {
-        val body = episode?.resolve(0)?.put("navigationOnly", true) ?: return
-        val device = token ?: return
+        askNextDay { answer, failure ->
+            failure?.let { android.util.Log.w("Finder", "next episode's day: ${it.optString("error")}") }
+            val waits = answer?.optString("stillToAir") == next
+            if (waits && !ended && titleView === view && nextEpisode.counting) nextEpisode.cancelCountdown()
+        }
+    }
+
+    /** What the site knows by now of the episode that follows, or why it did not say. False with nobody to ask. */
+    private fun askNextDay(done: (JSONObject?, JSONObject?) -> Unit): Boolean {
+        val body = episode?.resolve(0)?.put("navigationOnly", true) ?: return false
+        val device = token ?: return false
         worker.execute {
             val answer = runCatching { requests.resolve(device, body) }
-                .onFailure { android.util.Log.w("Finder", "next episode's day: ${failedSource(it).optString("error")}") }
-                .getOrNull()
-            if (answer?.optString("stillToAir") == next) main.post {
-                if (!ended && titleView === view && nextEpisode.counting) nextEpisode.cancelCountdown()
-            }
+            main.post { done(answer.getOrNull(), answer.exceptionOrNull()?.let(::failedSource)) }
         }
+        return true
+    }
+
+    /** The episode that follows, when its day had not come as this one opened (#4691). */
+    private val withheld get() = prepared?.data?.optString("stillToAir")?.takeIf { it.isNotEmpty() && successor == null }
+
+    /** The last ask of [decideWithheld]: the play, and whether it had ended. */
+    private var decided: Pair<PlayerView, Boolean>? = null
+
+    /** The episode ended and the site was not heard on the withheld one: for the remotes it is still this title. */
+    private var deciding = false
+
+    /** At the credits, and again at the end for a day that turned meanwhile: the site says whether the withheld episode
+     *  airs by now, and it is offered as any other. With no answer in time it stays withheld. */
+    private fun decideWithheld(id: String, view: PlayerView) {
+        val next = withheld ?: return
+        val now = view to (controls.player == null)
+        if (decided == now) return
+        decided = now
+        var waiting = true
+        fun answered(answer: JSONObject?, failure: JSONObject?) {
+            if (!waiting) return
+            waiting = false
+            failure?.let(::tellNextDay)
+            if (ended || titleView !== view) return
+            // An answer to the credits' ask leaves the end's one waiting.
+            if (decided == now) deciding = false
+            val aired = answer?.optJSONObject("nextEpisode")?.takeIf { it.optString("episode") == next }
+            if (aired != null && successor == null) {
+                prepared?.data?.put("nextEpisode", aired)
+                refreshControls()
+            }
+            // During the credits the ticker offers it, and after a replay nothing does.
+            val offers = successor != null && controls.player == null && !replacing && !nextEpisode.offered
+            if (offers) prepared?.let { offerNext(id, it, view) } else report()
+        }
+        val asked = askNextDay(::answered)
+        deciding = asked && now.second
+        if (asked) main.postDelayed({ answered(null, JSONObject().put("error", "network_timeout")) }, AIRED_WAIT_MS)
+        if (now.second) report()
+    }
+
+    /** Nobody sees it, and the episode stays withheld: only its Relatório de falha says why. */
+    private fun tellNextDay(failure: JSONObject) {
+        val code = failure.getString("error")
+        val status = failure.optInt("status").takeIf { it > 0 }
+        trace.note("next_day", code, "status" to status)
+        val device = token?.takeUnless { revoked } ?: return
+        failures.tell(viewers(device), described(code, status), failedFile(null))
     }
 
     private fun requestNext() {
@@ -2286,13 +2341,13 @@ open class ViewingActivity : Activity() {
 
     private var exhausted = false
     private val acceptsStart get() = generation == 0 || (isTelevision() && controls.player == null &&
-        (exhausted || (controls.prepared != null && successor == null)))
+        (exhausted || (controls.prepared != null && successor == null && !deciding)))
 
     internal fun state(): JSONObject =
         when {
             acceptsStart -> ready.state(generation).loadingTitle()
             replacing -> JSONObject().put("type", "idle").loadingTitle()
-            nextEpisode.offered && controls.prepared != null ->
+            (nextEpisode.offered || deciding) && controls.prepared != null ->
                 requireNotNull(controls.prepared).state().put("playing", false).put("countdown", nextEpisode.counting)
                     .also { episode?.report(it) }
             else -> controls.state().also {
@@ -4488,7 +4543,7 @@ open class ViewingActivity : Activity() {
         media?.restore(0, true)
         // The offer reports the same episode immediately. An interim idle would dismiss the sender confirmation.
         showTransport()
-        controls.complete(reportIdle = episode == null || successor == null)
+        controls.complete(reportIdle = episode == null || (successor == null && withheld == null))
         refreshControls()
     }
 
@@ -4500,6 +4555,7 @@ open class ViewingActivity : Activity() {
         exhausted = false
         ++generation
         replacing = false
+        deciding = false
         controls.prepared = null
         prepared = null
         releaseTitle()
@@ -4884,6 +4940,7 @@ open class ViewingActivity : Activity() {
                         null
                     }
                     data.put("nextEpisode", navigation?.optJSONObject("nextEpisode"))
+                    data.put("stillToAir", navigation?.opt("stillToAir"))
                     data.put("allEpisodes", navigation?.optJSONArray("allEpisodes"))
                     data.put("seasonEpisodes", navigation?.optJSONArray("seasonEpisodes"))
                 }
@@ -5290,6 +5347,8 @@ open class ViewingActivity : Activity() {
                         loading.done()
                     }
                     completedFilm = false
+                    decided = null
+                    deciding = false
                     nextEpisode.clear()
                     val current = controls.titleReady { LivePlayer(media, id, version, source.next) } ?: return
                     ready(current)
@@ -5372,6 +5431,8 @@ open class ViewingActivity : Activity() {
 private val ASKED_KEYS = listOf("askedIn", "askedSubtitles")
 /** The film that comes back to its place has this long to show its picture before the loading screen comes. */
 private const val SWAP_MS = 1_000L
+/** How long the end waits for the site to decide on a withheld episode: `AIRED_WAIT_MS` in `dates.ts` (#4691). */
+private const val AIRED_WAIT_MS = 5_000L
 /** The file ready beside the film has this long to show its picture before the film comes back. */
 private const val TAKE_MS = 10_000L
 /** The film stays this long under the picture that took its place, which takes a frame or two to grow. */

@@ -787,8 +787,7 @@ test('Finder and web agree after adding a second award and removing it again', a
   await compare(String(again.premio), single)
 })
 
-test('TV search starts afresh with the paired child’s permitted catalog', async () => {
-  const f = useFixture()
+async function pairedChildSearch(f: ReturnType<typeof useFixture>) {
   const films = readFileSync(
     join(ROOT, 'tests/fixture/catalogo/filmes.csv'),
     'utf8',
@@ -811,6 +810,11 @@ test('TV search starts afresh with the paired child’s permitted catalog', asyn
   const client = finderClient(async (action, body) =>
     (await api(action, deviceToken, body)).json(),
   )
+  return { api, deviceToken, client }
+}
+
+test('TV search starts afresh with the paired child’s permitted catalog', async () => {
+  const { api, deviceToken, client } = await pairedChildSearch(useFixture())
   const names = (...people: string[]) =>
     tvSuggestions(
       client,
