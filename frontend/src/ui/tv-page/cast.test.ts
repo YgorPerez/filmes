@@ -199,7 +199,7 @@ const listed = ({ from }: Body) => ({
 
 test('the sender switches a paused film using only the compatible file numbers', async () => {
   vi.stubGlobal('fetch', async () => Response.json({ code: 'one-time' }))
-  const { cast, video, of, on } = chromecast({ resolver: listed })
+  const { cast, video, player, of, on } = chromecast({ resolver: listed })
   const { connection, connect } = castLink(
     { household: 'casa-do-bruno', person: 'bruno' },
     cast.context,
@@ -241,6 +241,12 @@ test('the sender switches a paused film using only the compatible file numbers',
   })
   on.hears({ type: 'hello' })
   expect(state()).toMatchObject({ source: 2, playing: false })
+  // The file she picked stays, even with no sound (#4599).
+  const asked = of('resolver').length
+  player.heard('silent')
+  await settle()
+  expect(of('resolver')).toHaveLength(asked)
+  expect(state()).toMatchObject({ source: 2 })
   expect(JSON.stringify(on.said)).not.toMatch(/private|https:|one-time/i)
 })
 

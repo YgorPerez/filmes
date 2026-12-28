@@ -156,6 +156,8 @@ export class Viewing {
   /** What she took in this title when it had none of her languages. */
   private _accepted: OfferedLanguage | undefined
   private _found: Found | undefined
+  /** The file she picked by hand. */
+  private _chosen: Found | undefined
   private readonly _blocked = new Set<string | SourceDetail>()
   // A cancelled pick must not complete over a new one on the same file.
   private _pending?: AbortController & { waiting?: boolean }
@@ -463,15 +465,16 @@ export class Viewing {
       capabilities,
     }
   }
-  /** The files from the next one on, until one opens at `position`. */
-  private async _play(position: number) {
+  /** The files from the next one on, or from `first`, until one opens at
+   * `position`. */
+  private async _play(position: number, first?: Found) {
     const mine = ++this._turn
     this._found = undefined
     this._abortPick()
     this._pick = undefined
     for (let tried = 0; ; tried++) {
       this._show({ at: 'loading', tried })
-      const next = await this._ready(tried, mine)
+      const next = (!tried && first) || (await this._ready(tried, mine))
       if (!next || mine !== this._turn) return
       if ('error' in next) return this._offer(next, position)
       if (this._casting && next.detail.camera) continue
@@ -582,17 +585,33 @@ export class Viewing {
       // The other language may not have come, and the one before is back.
       if (this._spoken !== this._language()) this._subtitle()
       this._changed()
-    } else if (event !== 'ended') this._stopped(event.failed)
+    } else if (event === 'silent') void this._silent()
+    else if (event !== 'ended') this._stopped(event.failed)
     else if (this._view.at !== 'next') this._finish()
+  }
+  /** Another file takes over from one with no sound, unless she chose this one
+   * or no other is left (#4599). */
+  private async _silent() {
+    const found = this._found
+    const files = this._files!
+    files.trouble('file_stopped', { reason: 'media_silent' })
+    if (this._chosen === found || this._pending) return
+    const mine = this._turn
+    const next = await files.next()
+    if (mine !== this._turn || this._pending || 'error' in next) return
+    if (this._view.at === 'playing') this._leaves(next)
   }
   /** It played, and then the file failed: the next one goes on from there. */
   private _stopped(reason: string) {
     this._files!.trouble('file_stopped', { reason })
+    this._leaves()
+  }
+  private _leaves(next?: Found) {
     const { position } = this.now()
     this._proof.spoil()
     void this.save()
     this._opening = undefined
-    void this._play(position)
+    void this._play(position, next)
   }
   private _next() {
     const episode = this._found?.nextEpisode
@@ -901,6 +920,7 @@ export class Viewing {
     if (!restored) return this._stopped('media_error')
     this._opening = undefined
     this._useFile(file, turn)
+    if (next) this._chosen = file
     this._pick = !next
       ? failed
       : quality
