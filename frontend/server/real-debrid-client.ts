@@ -22,6 +22,7 @@ import { directLink } from './direct-link'
 import { entryLeft, entryReady, keptList } from './kept-list'
 import type { FileTracks } from './file-tracks'
 import { outsideFailed, successful } from './outside-failure'
+import { checkConverter, type DownloadRow } from './real-debrid-converter'
 import { statedLanguage } from './matroska-tracks'
 
 const api = 'https://api.real-debrid.com/rest/1.0/'
@@ -469,6 +470,15 @@ async function listed(key: string, kind: Entry['kind'], signal: AbortSignal) {
     : undefined
 }
 
+/** The newest of the account's downloads, a few. */
+async function newestDownloads(key: string, signal: AbortSignal) {
+  const { data } = await call(key, signal, 'info', 'downloads?limit=30')
+  const { rows } = data as { rows?: unknown }
+  return Array.isArray(rows)
+    ? rows.filter((row): row is DownloadRow => record(row))
+    : []
+}
+
 async function accountContents(
   key: string,
   signal: AbortSignal,
@@ -551,5 +561,10 @@ export const realDebrid = (key: string): DebridClient => ({
     if (entry.kind === 'torrents') entryLeft(accountOf(key), entry.id)
   },
   converted: (download, signal) => convertedFile(key, download, signal),
+  checkConverter: () =>
+    checkConverter({
+      downloads: (signal) => newestDownloads(key, signal),
+      about: (download, signal) => convertedFile(key, download, signal),
+    }),
   tracks: (download, signal) => listedTracks(key, download, signal),
 })

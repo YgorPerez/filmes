@@ -28,6 +28,10 @@ let holds: Map<string, Promise<void>>
 let gone: Set<string>
 /** Files whose converted version the server says there is none of. */
 let unconverted: Set<string>
+/** The server knows that the converter is down (#4917). */
+let converterDown: boolean | undefined
+/** What the page said the converter did. */
+let gave: Body[]
 /** The file of an addon still searching, and when it answers (#3239). */
 let late: { file: ReturnType<typeof file>; arrives: Promise<void> } | undefined
 
@@ -39,6 +43,7 @@ const answer = (given: ReturnType<typeof file>) =>
     download: 'D' + given.next,
     ...listing(files),
     more: late && true,
+    converterDown,
   })
 const listing = (all: typeof files) => ({
   sources: all.map((f) => f.next),
@@ -68,6 +73,10 @@ const server: Record<
     return new Response(null, { status: 204 })
   },
   conversao(body, init) {
+    if (body.gave !== undefined) {
+      gave.push(body)
+      return Response.json({})
+    }
     conversions.push(init!.signal!)
     if (unconverted.has(body.download as string))
       return Response.json({}, { status: 404 })
@@ -101,6 +110,8 @@ beforeEach(() => {
   gone = new Set()
   unconverted = new Set()
   late = undefined
+  converterDown = undefined
+  gave = []
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     const body = JSON.parse((init?.body as string) ?? '{}') as Body
     const path = /\w+$/u.exec(url.split('?')[0]!)![0]
@@ -172,6 +183,24 @@ it('after 2 s with no answer, the next source is prepared beside the first, whic
   await pass(1)
   expect(resolved.map((r) => r.expectedFile)).toEqual([undefined, B])
   expect(files()).toEqual([A, B])
+})
+
+it('with the converter known to be down, the page asks nothing of it for a file the browser opens', async () => {
+  converterDown = true
+  const { player } = await open()
+  expect(await player().source!.converted!.ask()).toBeUndefined()
+  expect(conversions).toHaveLength(0)
+})
+
+it('the page tells the server how the converter did with the file, for every Casa', async () => {
+  const { player } = await open()
+  const { failures, download } = player().source!.converted!
+  failures!.gaveNone(
+    { download, url: '', duration: 1, audio: [] },
+    { answer: 'silent', stage: 'first_byte' },
+  )
+  await pass()
+  expect(gave).toMatchObject([{ download: 'D1', gave: false }])
 })
 
 it('skips a camera recording before resolving a challenger for a silent conversion', async () => {
