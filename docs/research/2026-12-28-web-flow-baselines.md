@@ -112,3 +112,132 @@ A CPU é a de um instante antes e depois de cada abertura, com o próprio Chrome
 
 - **"Preferências salvas."** aparece cerca de 180 ms depois da resposta do servidor no computador e 490 no celular. O salvamento espera `router.invalidate({ sync: true })`, que lê a página de novo.
 - **A caixa** age ao soltar, e só isso são 50 ms. A qualidade, que é um campo nativo, muda em 26 ms.
+
+## Player ([#4446](https://github.com/YgorPerez/filmes/issues/4446))
+
+**No computador, os controles respondem dentro da meta ou a poucos milissegundos dela, também com o filme parado à espera da rede. Começar o filme é o que demora: 433 ms com o mouse e 374 pelo teclado até a primeira mudança na tela.** O que falta está em [#4827](https://github.com/YgorPerez/filmes/issues/4827).
+
+O filme é um vídeo de teste de 131 s, sem conteúdo real. Os primeiros 57 s, mais ou menos, chegam de uma vez, e o resto chega mais devagar do que toca. Cada abertura:
+
+1. Começa o filme na página do título e espera os controles sumirem.
+2. Mostra os controles: com um movimento do mouse, uma tecla ou um toque na imagem.
+3. Pausa, continua, avança 10 s duas vezes e volta 10 s.
+4. No celular, esconde e mostra os controles com um toque na imagem.
+5. Pula para 60% do filme, que ainda não chegou. Com o filme parado, pausa e continua.
+
+No teclado são as teclas K, L, J e 6. O tempo de mostrar os controles com o mouse começa no primeiro `pointermove`.
+
+**Resposta certa:**
+
+- começar: o player está na tela;
+- mostrar e esconder: a opacidade dos controles começou a mudar;
+- pausar e continuar: o botão diz a ação contrária;
+- avançar, voltar e pular: o relógio ou a barra mostra o novo lugar, com até 2 s ou 3% de diferença;
+- resultado completo: o vídeo tem imagem e anda, os controles estão inteiros ou sumiram, e o vídeo está no lugar pedido, com até 3 s de diferença. Ao pular, o vídeo está no lugar e a página mostra que espera.
+
+| Perfil e entrada    | Comando                      | Amostras | Até 100   | Ambíguas | p50 / p95 / pior | Sem resposta | Maior tempo sem quadro | Meta     |
+| ------------------- | ---------------------------- | -------: | --------- | -------: | ---------------- | -----------: | ---------------------: | -------- |
+| Computador, mouse   | começar o filme              |       10 | 0 (0%)    |        0 | 433 / 515 / 515  |            0 |                    164 | aberta   |
+| Computador, mouse   | mostrar os controles         |       10 | 10 (100%) |        0 | 82 / 84 / 84     |            0 |                     23 | cumprida |
+| Computador, mouse   | pausar                       |       10 | 10 (100%) |        0 | 96 / 97 / 97     |            0 |                     32 | cumprida |
+| Computador, mouse   | continuar                    |       10 | 10 (100%) |        0 | 82 / 98 / 98     |            0 |                     26 | cumprida |
+| Computador, mouse   | avançar 10 s                 |       20 | 20 (100%) |        0 | 96 / 98 / 99     |            0 |                     34 | cumprida |
+| Computador, mouse   | voltar 10 s                  |       10 | 9 (90%)   |        1 | 97 / 108 / 108   |            0 |                     33 | parcial  |
+| Computador, mouse   | pular para onde não carregou |       10 | 6 (60%)   |        4 | 95 / 112 / 112   |            0 |                     33 | parcial  |
+| Computador, mouse   | pausar, à espera da rede     |       10 | 9 (90%)   |        1 | 83 / 109 / 109   |            0 |                     31 | parcial  |
+| Computador, mouse   | continuar, à espera da rede  |       10 | 9 (90%)   |        0 | 96 / 110 / 110   |            0 |                     33 | parcial  |
+| Computador, teclado | começar o filme              |       10 | 0 (0%)    |        0 | 374 / 391 / 391  |            0 |                    156 | aberta   |
+| Computador, teclado | mostrar os controles         |       10 | 9 (90%)   |        1 | 76 / 107 / 107   |            0 |                     45 | parcial  |
+| Computador, teclado | pausar                       |       10 | 10 (100%) |        0 | 25 / 31 / 31     |            0 |                     31 | cumprida |
+| Computador, teclado | continuar                    |       10 | 10 (100%) |        0 | 29 / 34 / 34     |            0 |                     33 | cumprida |
+| Computador, teclado | avançar 10 s                 |       20 | 20 (100%) |        0 | 28 / 37 / 38     |            0 |                     37 | cumprida |
+| Computador, teclado | voltar 10 s                  |       10 | 10 (100%) |        0 | 32 / 37 / 37     |            0 |                     34 | cumprida |
+| Computador, teclado | pular para onde não carregou |       10 | 10 (100%) |        0 | 22 / 34 / 34     |            0 |                     33 | cumprida |
+| Computador, teclado | pausar, à espera da rede     |       10 | 10 (100%) |        0 | 24 / 33 / 33     |            0 |                     33 | cumprida |
+| Computador, teclado | continuar, à espera da rede  |       10 | 10 (100%) |        0 | 29 / 33 / 33     |            0 |                     18 | cumprida |
+| Celular, toque      | começar o filme              |       10 | 0 (0%)    |        0 | 713 / 813 / 813  |            0 |                    462 | aberta   |
+| Celular, toque      | mostrar os controles         |       20 | 0 (0%)    |        0 | 260 / 292 / 294  |            0 |                    161 | aberta   |
+| Celular, toque      | pausar                       |       10 | 0 (0%)    |        1 | 218 / 254 / 254  |            0 |                    141 | aberta   |
+| Celular, toque      | continuar                    |       10 | 0 (0%)    |        0 | 184 / 213 / 213  |            0 |                     84 | aberta   |
+| Celular, toque      | avançar 10 s                 |       20 | 0 (0%)    |        8 | 188 / 232 / 242  |            0 |                    134 | aberta   |
+| Celular, toque      | voltar 10 s                  |       10 | 0 (0%)    |        3 | 207 / 262 / 262  |            0 |                    140 | aberta   |
+| Celular, toque      | esconder os controles        |       10 | 0 (0%)    |        1 | 248 / 328 / 328  |            0 |                    171 | aberta   |
+| Celular, toque      | pular para onde não carregou |       10 | 0 (0%)    |        0 | 266 / 342 / 342  |            0 |                    213 | aberta   |
+| Celular, toque      | pausar, à espera da rede     |       10 | 0 (0%)    |        2 | 189 / 219 / 219  |            0 |                    106 | aberta   |
+| Celular, toque      | continuar, à espera da rede  |       10 | 0 (0%)    |        0 | 175 / 203 / 203  |            0 |                     62 | aberta   |
+
+O primeiro comando de cada abertura é começar o filme. Não houve resposta errada, e todo pulo terminou no lugar pedido. As linhas parciais do computador perdem de uma a quatro amostras em dez, entre 101 e 112 ms: não se decidem nesta máquina.
+
+### Até o vídeo
+
+| Perfil e entrada    | Comando                      | Resultado completo    | Nunca |
+| ------------------- | ---------------------------- | --------------------- | ----: |
+| Computador, mouse   | começar o filme              | 661 / 1.547 / 1.547   |     0 |
+| Computador, mouse   | mostrar os controles         | 299 / 301 / 301       |     0 |
+| Computador, mouse   | pausar                       | 96 / 97 / 97          |     0 |
+| Computador, mouse   | continuar                    | 82 / 98 / 98          |     0 |
+| Computador, mouse   | avançar 10 s                 | 131 / 165 / 168       |     0 |
+| Computador, mouse   | voltar 10 s                  | 131 / 148 / 148       |     0 |
+| Computador, mouse   | pular para onde não carregou | 611 / 627 / 627       |     0 |
+| Computador, mouse   | pausar, à espera da rede     | 83 / 109 / 109        |     0 |
+| Computador, mouse   | continuar, à espera da rede  | 96 / 110 / 110        |     0 |
+| Computador, teclado | começar o filme              | 626 / 1.229 / 1.229   |     0 |
+| Computador, teclado | mostrar os controles         | 293 / 300 / 300       |     0 |
+| Computador, teclado | pausar                       | 25 / 31 / 31          |     0 |
+| Computador, teclado | continuar                    | 29 / 34 / 34          |     0 |
+| Computador, teclado | avançar 10 s                 | 59 / 63 / 65          |     0 |
+| Computador, teclado | voltar 10 s                  | 49 / 69 / 69          |     0 |
+| Computador, teclado | pular para onde não carregou | 539 / 549 / 549       |     0 |
+| Computador, teclado | pausar, à espera da rede     | 24 / 33 / 33          |     0 |
+| Computador, teclado | continuar, à espera da rede  | 29 / 33 / 33          |     0 |
+| Celular, toque      | começar o filme              | 2.709 / 3.134 / 3.134 |     0 |
+| Celular, toque      | mostrar os controles         | 470 / 501 / 501       |     0 |
+| Celular, toque      | pausar                       | 218 / 254 / 254       |     0 |
+| Celular, toque      | continuar                    | 184 / 213 / 213       |     0 |
+| Celular, toque      | avançar 10 s                 | 233 / 320 / 331       |     0 |
+| Celular, toque      | voltar 10 s                  | 254 / 312 / 312       |     0 |
+| Celular, toque      | esconder os controles        | 543 / 566 / 566       |     0 |
+| Celular, toque      | pular para onde não carregou | 791 / 857 / 857       |     0 |
+| Celular, toque      | pausar, à espera da rede     | 189 / 219 / 219       |     0 |
+| Celular, toque      | continuar, à espera da rede  | 175 / 203 / 203       |     0 |
+
+Começar inclui achar a fonte, abrir o vídeo e a primeira imagem. Mostrar e esconder incluem a transição de 300 ms, que é do desenho. Em todas as 30 aberturas, o filme seguia sem dados depois de pausar e continuar: os dois comandos respondem sem esperar a rede.
+
+A cadência do próprio vídeo não foi medida. O Chrome headless decodifica e desenha por software, sem tela.
+
+### Página pronta
+
+Página do título, p50 / p95 / pior em ms. Primeira pintura e página utilizável: mouse 532 / 1.676 / 1.676 e 1.621 / 3.117 / 3.117, teclado 536 / 576 / 576 e 1.626 / 1.736 / 1.736, celular 968 / 2.408 / 2.408 e 7.184 / 8.751 / 8.751. O pôster já estava no lugar quando a página ficou utilizável.
+
+### Quadros
+
+| Perfil e entrada    | Trecho                  | Quadros | Média (meta 6,06) | Pior 1% (meta 16,67) |
+| ------------------- | ----------------------- | ------: | ----------------: | -------------------: |
+| Computador, mouse   | algo se move            |      58 |             11,48 |       153 (1 quadro) |
+| Computador, mouse   | do comando ao resultado |     391 |              8,37 |      131 (4 quadros) |
+| Computador, teclado | algo se move            |      60 |              9,00 |       140 (1 quadro) |
+| Computador, teclado | do comando ao resultado |     316 |              7,82 |      103 (4 quadros) |
+| Celular, toque      | algo se move            |     218 |             11,85 |       76 (3 quadros) |
+| Celular, toque      | do comando ao resultado |     841 |             16,36 |      245 (9 quadros) |
+
+O que se move são os controles que aparecem e somem. São poucos quadros: no computador, o pior 1% é um só.
+
+### Carga
+
+| Rodada | Perfil     | Aberturas | Índice de velocidade | CPU antes / depois, na mediana |
+| ------ | ---------- | --------: | -------------------: | ------------------------------ |
+| 1      | computador |         8 |                  739 | 21% / 52%                      |
+| 1      | celular    |         4 |                  711 | 58% / 62%                      |
+| 2      | computador |         6 |                  714 | 100% / 100%                    |
+| 2      | celular    |         3 |                  736 | 57% / 48%                      |
+| 3      | computador |         6 |                  717 | 27% / 30%                      |
+| 3      | celular    |         3 |                  725 | 26% / 32%                      |
+
+A segunda rodada do computador teve a CPU cheia na mediana, e os números dela ficaram iguais aos das outras. O medidor custou no máximo 1,12 ms por quadro no computador e 3,02 no celular.
+
+### Pistas, sem teste
+
+- **Começar o filme:** o player só entra na página depois do toque. O maior tempo sem quadro foi de 164 ms no computador e 462 no celular.
+- **Mouse contra teclado:** pausar leva 96 ms com o mouse e 25 pelo teclado. O botão age ao soltar, e só isso são 50 ms.
+- **Toque na imagem:** mostrar ou esconder os controles leva cerca de 250 ms no celular, contra 184 a 218 de um toque em pausar ou continuar.
+- **Barra no celular:** nos ensaios, tocar na barra fez os controles sumirem e voltarem com o filme à espera. Não foi medido. O `tapped` de `frontend/src/ui/player-fade.ts` só reconhece como controle o botão, o `[role=slider]`, o `[data-volume-slider]` e o `dialog`.
