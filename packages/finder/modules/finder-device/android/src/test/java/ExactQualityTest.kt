@@ -604,7 +604,6 @@ class ExactQualityTest {
         val start = ""","resume":{"position":0,"paused":false}"""
         for (more in listOf("", height, start, start + height)) open(tv, more = more).let {
             next(it, more)
-            assertEquals(more, if (height in more) 720 else 0, it.asked.first().optInt("resolution"))
             screens.close(it)
         }
     }
@@ -617,6 +616,7 @@ class ExactQualityTest {
         assertEquals("de", asked.getString("audio"))
         assertEquals("2".repeat(64), asked.getString("preferredFile"))
         assertFalse(asked.has("pickedFile"))
+        assertEquals(more, "resolution" in more, asked.optInt("resolution") == 720)
         assertFalse("nobody picked that height", asked.getBoolean("pickedQuality"))
         next.answer(source(File(1, 1080)))
         idle()
