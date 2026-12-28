@@ -253,6 +253,11 @@ export class Viewing {
   private _pending?: AbortController & { waiting?: boolean; picks?: true }
   private _pick: string | undefined
   private _opening?: Playing
+  /** The height of the film while `_opening`: the only <video> has the size of
+   * the file being tried. */
+  private _filmHeight?: number
+  /** The file being tried, unless it had failed before. */
+  private _trying?: string
   private _failure?: string
   /** The subtitles for it, and the language it was heard in as one was chosen. */
   private _listed: ExternalSubtitle[] = []
@@ -1056,6 +1061,9 @@ export class Viewing {
     this._pickClock?.end()
     this._pending?.abort()
     this._pending = undefined
+    // It did not fail: she left it.
+    if (this._trying) this._broken.delete(this._trying)
+    this._trying = undefined
   }
   /** Stops the count; the episode is still offered. */
   cancel = () => {
@@ -1084,7 +1092,7 @@ export class Viewing {
     return castSources(
       file,
       this._tastes,
-      this._height(file),
+      this._playingHeight(),
       this._blocked,
       this._tried,
       this._asked(),
@@ -1121,7 +1129,7 @@ export class Viewing {
       namesNone(detail) ||
       (!only && acceptsAudio(this._tastes, detail.audio ?? [], original))
     const film = this._found!
-    const playing = { ...playingNow(film), resolution: this._height(film) }
+    const playing = { ...playingNow(film), resolution: this._playingHeight() }
     const asked = { picked: quality, anyAudio: true, languages: kept, original }
     const tiers = fallbackTiers(
       left.filter(
@@ -1227,7 +1235,15 @@ export class Viewing {
     if (typeof file !== 'object') return file
     // It is there: opening it is in her minute.
     this._pickClock?.go()
-    return this._openWays(file, current, { language, wanted, quality })
+    const id = file.detail.fileId ?? ''
+    this._trying = this._broken.has(id) ? undefined : id
+    const opened = await this._openWays(file, current, {
+      language,
+      wanted,
+      quality,
+    })
+    if (current()) this._trying = undefined
+    return opened
   }
 
   /** `file` as it came. One of a quality she picked has its other way too, in
@@ -1260,6 +1276,7 @@ export class Viewing {
     // A single video element serves all candidates. Keep the last good
     // position for the sender and progress writes until one takes over.
     if (!this._opening) {
+      this._filmHeight = this._playingHeight()
       this._opening = { ...this.now() }
       this._life.intend(this._opening.playing)
       this._turn++
@@ -1344,7 +1361,6 @@ export class Viewing {
     if (this._search) this._search.unfinished = byTime
   }
 
-  /** `tiers`: the files that may take over, each whole before the next. */
   /** Another pick takes the place of the one under way: a file of that one
    * that opens late takes no place. */
   private _mayPick() {
@@ -1356,6 +1372,7 @@ export class Viewing {
     return true
   }
 
+  /** `tiers`: the files that may take over, each whole before the next. */
   private async _switchFile(
     tiers: SourceDetail[][],
     {
@@ -1485,6 +1502,9 @@ export class Viewing {
     this._tried.shown(file.detail, this._height(file))
   }
 
+  private _playingHeight() {
+    return this._opening ? this._filmHeight : this._height(this._found!)
+  }
   private _height(file: Found) {
     const { resolution } = file.detail
     return this._player.height(resolution) || resolution
