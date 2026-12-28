@@ -479,7 +479,8 @@ class PickOverTheFilmTest {
                 assertEquals("Mudando para 720p…", viewing.notice())
                 goesOnTo(place + 1_500)
             }
-            assertEquals("""["${playing.id}","${english.id}"]""", viewing.leftOut)
+            // The 4K comes after the film in the order, as the English one does: all of those are left out at once.
+            assertEquals("""["${playing.id}","${english.id}","${best.id}"]""", viewing.leftOut)
             viewing.finds(lower)
             ready()
             ready()
@@ -670,8 +671,8 @@ class PickOverTheFilmTest {
         viewing.finds(lower)
         viewing.goesOnAsItWas(before, plays, ::sought)
         assertEquals("Mudando para 1080p…", viewing.notice())
-        // The English 720p can never take the place of this film either.
-        assertEquals("""["${lower.id}","${english.id}"]""", viewing.leftOut)
+        // The 4K and the English 720p come after the film in the order too: all of those are left out at once.
+        assertEquals("""["${lower.id}","${best.id}","${english.id}"]""", viewing.leftOut)
         assertEquals(1080, viewing.asked.last().getInt("exactQuality"))
         then(viewing, before, ::sought)
         screens.close(viewing)
@@ -714,7 +715,7 @@ class PickOverTheFilmTest {
             PlayerEvents.listener.breaks()
             viewing.goesOnAsItWas(before, plays, sought)
             assertEquals("Mudando para 1080p…", viewing.notice())
-            assertEquals("""["${better.id}","${lower.id}","${english.id}"]""", viewing.leftOut)
+            assertEquals("""["${better.id}","${lower.id}","${best.id}","${english.id}"]""", viewing.leftOut)
             viewing.ends(before, plays, sought) { viewing.answers(nothing) }
         }
     }
