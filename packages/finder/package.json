@@ -83,6 +83,7 @@
     "./posters": "./posters.tsx",
     "./screens": "./screens.tsx",
     "./web-discovery": "./web-discovery.tsx",
+    "./local-service": "./local-service.ts",
     "./live": "./live.ts",
     "./receiver": "./receiver.ts",
     "./subtitles": "./subtitles.ts",

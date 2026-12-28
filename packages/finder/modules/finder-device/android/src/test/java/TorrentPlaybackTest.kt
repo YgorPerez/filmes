@@ -13,6 +13,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.*
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -81,7 +82,8 @@ class TorrentPlaybackTest {
     }
 
     private var intent = Intent().putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno"]}""")
-    private val controller by lazy { Robolectric.buildActivity(TorrentPhone::class.java, intent).setup() }
+    @get:Rule val screens = Screens()
+    private val controller by lazy { screens.open(TorrentPhone::class.java, intent) }
     private val phone by lazy { controller.get() }
     private val screen by lazy { phone.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ViewGroup }
     private val video by lazy { screen.getChildAt(0) as PhoneVideo }

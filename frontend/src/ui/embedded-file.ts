@@ -3,6 +3,7 @@
 // (converted-stream.ts). What both share of a <video> fed by Media Source
 // Extensions is here, apart from Mediabunny, which is heavy.
 
+import type { ConversionFailure } from '@filmes/finder/converted-file'
 import type { EmbeddedTrack } from '@filmes/finder/embedded-audio'
 import { STREAM_CHANGES } from '@filmes/finder/play-watch'
 
@@ -28,10 +29,7 @@ export type SwitchFailure =
 /** What the converter did instead of giving film: `refused`, with its status;
  * `empty`, an answer with none; `silent`, nothing in time; `unreachable`, no
  * answer at all. */
-export type ConverterAnswer = {
-  answer: 'refused' | 'empty' | 'silent' | 'unreachable'
-  status?: number
-}
+export type ConverterAnswer = ConversionFailure
 
 /** Why the Finder's own path gave no file (#3619): `refused`, with its status;
  * `unreachable`, no answer at all; `format`, bytes that are no film the page
@@ -53,6 +51,12 @@ export class EmbeddedSwitchError extends Error {
   }
 }
 
+export class RestrictedFile extends EmbeddedSwitchError {
+  constructor(status = 451) {
+    super('connection', { answer: 'refused', stage: 'first_byte', status })
+  }
+}
+
 /** A failure as the player tells it: the browser's buffer or the decoder's
  * memory running out is `memory`; anything else unknown, `fallback`. */
 export function failureOf(error: unknown, fallback: SwitchFailure) {
@@ -69,7 +73,7 @@ export function failureOf(error: unknown, fallback: SwitchFailure) {
 export type EmbeddedFile = {
   /** Who reads it now: this page, from the file's host or through the
    * Finder's server (#3619), or Real-Debrid's converter. */
-  readonly reader: 'page' | 'proxy' | 'converter'
+  readonly reader: 'page' | 'proxy' | 'motor' | 'converter'
   readonly tracks: EmbeddedTrack[]
   /** The browser cannot decode the picture as it is: played from the file,
    * it may give the sound alone (#2878). */
@@ -96,7 +100,7 @@ export type EmbeddedFile = {
   ): Promise<EmbeddedPlayback>
   /** Whether what converts the file gives the film of `track` at `time` now;
    * only where it may be down (#2936). */
-  gives?(track: number, time: number): Promise<boolean>
+  gives?(track: number, time: number): Promise<boolean | 'refused'>
   dispose(): void
 }
 

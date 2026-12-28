@@ -45,7 +45,11 @@ import {
   namesLanguage,
 } from '@filmes/finder/language-lists'
 import { castSources, playingNow, sameFile } from './cast-files'
-import { type Listing, titleSources } from './converted-sources'
+import {
+  conversionMemory,
+  type Listing,
+  titleSources,
+} from './converted-sources'
 import type { TvKey } from './keys'
 import { passing, Place } from './place'
 import {
@@ -184,6 +188,7 @@ export class Viewing {
   private _accepted: OfferedLanguage | undefined
   private _found: Found | undefined
   private readonly _blocked = new RestrictedFiles()
+  private _conversions = conversionMemory()
   /** What this title learned of its files, for Qualidade (#4672). */
   private readonly _tried = new TriedCopies()
   /** The file she picked by hand. */
@@ -510,6 +515,7 @@ export class Viewing {
       avoidAudio: any ? first : undefined,
       maxResolution: tastes.maxResolution,
       restricted: this._blocked,
+      memory: this._conversions,
       pickedQuality: false,
       play: playId(),
       context: CONTEXT,
@@ -827,6 +833,7 @@ export class Viewing {
     }
     if (this._called) this._called = { title: this._called.title, code }
     this._blocked.clear()
+    this._conversions = conversionMemory()
     this._tried.clear()
     this._accepted = undefined
     this._choice = undefined

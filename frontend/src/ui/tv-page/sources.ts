@@ -164,7 +164,7 @@ function fileOf(said: Resolved, wanted: string, only: boolean): Found {
       resolution: detail.resolution,
       original: said.originalAudio ?? [],
     },
-    detail: { ...detail, next },
+    detail: { ...detail, next, fileId: said.fileId || detail.fileId },
     listed: sourceDetails,
     ...heard(said, detail, wanted, only),
     release: detail.release,
@@ -233,7 +233,10 @@ export function fileSources(
 ): Files {
   const trouble = troubles(ask)
   const only = Boolean(body.acceptedAudio)
-  let opened: string[] = [...(held?.failed ?? [])]
+  /** Not asked for again. */
+  let leftOut: string[] = [...(held?.failed ?? [])]
+  /** The ones this queue gave. */
+  const opened = new Set<string>()
   let from = 0
   let tried = 0
   /** With the ones that failed before this list. */
@@ -245,9 +248,10 @@ export function fileSources(
         ...body,
         audio,
         from,
-        // Each of her languages starts from the first file, less these: the
-        // ones that opened, and the ones it was too slow for.
-        failedFiles: only || held ? opened : undefined,
+        // Ask for the stable file ID. Each of her languages, and a quality she
+        // picked, starts from the first file, less these: the ones that
+        // opened, and the ones it was too slow for.
+        failedFiles: only || held ? leftOut : [],
         blocked: restricted?.size ? [...restricted] : undefined,
         ...(held && holding(held)),
         ...more,
@@ -286,22 +290,28 @@ export function fileSources(
       return fileOf(said, audio, only)
     },
     async next(cancel, speculative) {
-      if (tried >= MOST) return end(cancel)
-      const answer = await resolve(undefined, cancel)
-      if (cancel?.signal.aborted) return { error: 'cancelled', tried: all() }
-      if (!isRead(answer)) {
-        if (speculative) trouble('source', requestFailure(answer))
-        return { ...refusalOf(answer), tried: all() }
+      // One row per file in the automatic queue. A row keeps its own
+      // direct and converted routes, including a borrowed probe's retry.
+      while (tried < MOST) {
+        const answer = await resolve(undefined, cancel)
+        if (cancel?.signal.aborted) return { error: 'cancelled', tried: all() }
+        if (!isRead(answer)) {
+          if (speculative) trouble('source', requestFailure(answer))
+          return { ...refusalOf(answer), tried: all() }
+        }
+        const said = answer.body as Resolved
+        const file = fileOf(said, audio, only)
+        const { fileId } = file.detail
+        // The slow ones did not open: another row of theirs has its turn.
+        leftOut = leftOut.concat(fileId || [], Object.keys(said.failures ?? {}))
+        // The list of a quality goes on by what it left out.
+        if (!held) from = said.next
+        tried += 1
+        if (fileId && opened.has(fileId)) continue
+        if (fileId) opened.add(fileId)
+        return file
       }
-      const said = answer.body as Resolved
-      opened = opened.concat(
-        said.fileId || [],
-        Object.keys(said.failures ?? {}),
-      )
-      // The list of a quality goes on by what it left out.
-      if (!held) from = said.next
-      tried += 1
-      return fileOf(said, audio, only)
+      return end(cancel)
     },
   }
 }

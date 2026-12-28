@@ -1,4 +1,5 @@
 import {
+  ConversionFailures,
   convertedQuality,
   type ConvertedFile,
 } from '@filmes/finder/converted-file'
@@ -36,12 +37,14 @@ const plays = () =>
 export function convertedFilm(
   about: ConvertedFile,
   {
+    failures = new ConversionFailures(),
     languages,
     resolution,
     trouble,
     patience,
     works,
   }: {
+    failures?: ConversionFailures
     languages: string[]
     resolution?: number
     trouble: Troubles
@@ -91,6 +94,7 @@ export function convertedFilm(
             turn(back)
             confirm(false)
           },
+          failures,
           trouble,
           patience,
         },

@@ -52,6 +52,8 @@ let tells: boolean
 let restricted: string | undefined
 /** What the server answers in place of a file, in turn. */
 let steps: object[]
+/** The server answers in the order of the list, whatever is asked for. */
+let lists: boolean
 /** What the resolver waits for. */
 let held: Promise<void> | undefined
 /** The Relatórios de falha that left. */
@@ -70,7 +72,7 @@ function ranked(body: Body) {
   const { exactQuality: exact, maxResolution: cap = 2160 } = body
   const { requestedAudio, acceptedAudio } = body
   const only = requestedAudio ? [requestedAudio] : acceptedAudio
-  if (!exact) return files
+  if (!exact || lists) return files
   const away = ({ audio }: File) => Number(audio[0] !== body.audio)
   const place = ({ resolution }: File) =>
     resolution > exact ? 9999 + resolution : exact - resolution
@@ -153,6 +155,7 @@ beforeEach(() => {
   steps = []
   asked = []
   held = undefined
+  lists = false
   reported = []
   stopReports = receiveFailures(siteFailures('20261226.101500-7ac8dd0a4'))
   vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -716,6 +719,35 @@ it.each([{}, { ...LIMITED, audioLanguages: ['pt-BR'] }])(
   },
 )
 
+// The server has files to download last, and may answer with one that comes after
+// the film while a lower one in hers is left (#4669).
+it.each([
+  { left: ['pt-BR-480'], takes: 'pt-BR-480', turns: 4 },
+  { left: [], takes: undefined, turns: 1 },
+])(
+  'over a film in 1080p, 720p in English is passed by while $left is left, and ends the pick with nothing before the film',
+  async ({ left, takes, turns }) => {
+    const names = ['pt-BR-1080', 'pt-BR-720', 'en-720', 'en-480', ...left]
+    files = names.map((name, at) => {
+      const height = name.split('-').at(-1)!
+      const audio = name.slice(0, -height.length - 1)
+      return file(at + 1, 'abcdefg'[at]!, Number(height), [audio])
+    })
+    const { open, plays, row, player } = watch()
+    await open()
+    refused = new Set([id('b')])
+    // In the order of the list: the English ones come before it.
+    lists = tells = true
+    asked = []
+    await row(720)
+    expect(plays()).toBe(takes ?? 'pt-BR-1080')
+    expect(asked).toHaveLength(turns)
+    expect(player().pick?.told.notice).toBe(
+      takes ? undefined : '720p não abriu. Continua em 1080p.',
+    )
+  },
+)
+
 it('with nothing left in the voice she picked the film stays, and it is said', async () => {
   files = inEach(['pt-BR', 'de'], ['de-2160', 'de-480'])
   const { open, plays, voice, row, player } = watch()
@@ -804,6 +836,27 @@ it('one "Tentar de novo" after the only file stopped looks for another one, and 
   await act(async () => void player().play(0))
   expect(asked).toHaveLength(2)
   expect(player().failure).toBeDefined()
+})
+
+// A converter that went silent for the film says nothing of the next try (#4783).
+it('the file that "Tentar de novo" goes back to may be converted again', async () => {
+  files = [{ ...file(1, 'a', 720), download: 'converted' } as File]
+  const send = fetch
+  let converts = false
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (!url.endsWith('conversao')) return send(url, init)
+    if (!converts) return new Response(null, { status: 503 })
+    return Response.json({ url: 'https://converter.example', audio: [] })
+  })
+  const { open, player } = watch()
+  await open()
+  const about = () => player().source!.converted!.about()
+  for (const _ of [1, 2]) await act(async () => void (await about()))
+  converts = true
+  expect(await about()).toBeUndefined()
+  await act(async () => void player().play(1, true, 'stalled'))
+  await act(async () => void player().play(0))
+  expect(await about()).toMatchObject({ download: 'converted' })
 })
 
 // Down to the film's own place in the order, and never above her pick (#4669).
