@@ -3,7 +3,7 @@ import { languageBase } from '@filmes/finder/language-lists'
 import type { SourceDetail } from '@filmes/finder/source-details'
 import type { ConvertedFile } from '@filmes/finder/converted-file'
 import { errorCode } from '@filmes/finder/failure-report'
-import type { Asking } from './site'
+import { type Asking, isRead } from './site'
 import { fileSources, type Found, type NoSource, type Sources } from './sources'
 import { requestFailure, type Troubles } from './trouble'
 
@@ -63,7 +63,7 @@ function converter(
         cancel,
       )
       if (cancel?.signal.aborted) return
-      if (answer?.status !== 200 || !answer.body) {
+      if (!isRead(answer)) {
         trouble('conversion', requestFailure(answer))
         return undefined
       }

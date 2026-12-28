@@ -1,4 +1,4 @@
-import type { Asking } from './site'
+import { type Asking, isRead } from './site'
 
 // Where the person is in the title (ADR 0014, "Film playback position"): read
 // as it opens, and saved over the revisions last acknowledged, one write at a
@@ -56,7 +56,7 @@ export class Place {
   async read(): Promise<number | Refusal> {
     const answer = await this._position()
     if (!answer) return { status: 0 }
-    if (answer.status === 200 && answer.body) {
+    if (isRead(answer)) {
       this._saved = answer.body as Saved
       return this._saved.position
     }
@@ -71,7 +71,7 @@ export class Place {
       ...(duration > 0 && { duration }),
       ...(this._title.episodeId !== undefined && { completed }),
     })
-    if (answer?.status === 200 && answer.body) {
+    if (isRead(answer)) {
       this._saved = answer.body as Saved
       return true
     }

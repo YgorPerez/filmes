@@ -100,6 +100,11 @@ function read(said: string): unknown {
     return null
   }
 }
+/** Whether it is what was asked for, with something in it to read. */
+export const isRead = (
+  answer: Answer,
+): answer is { status: 200; body: object } =>
+  answer?.status === 200 && Boolean(answer.body)
 /** Why a reply that is not of use is not. */
 export function failureOf(answer: Answer) {
   if (!answer) return 'network_error'
@@ -185,14 +190,14 @@ export function tvSite(request?: Request) {
      * not say. */
     async casa(): Promise<Casa | 'out' | NoCasa> {
       const answer = await ask('perfis')
-      if (answer?.status === 200 && answer.body) return answer.body as Casa
+      if (isRead(answer)) return answer.body as Casa
       if (answer?.status === 401 || answer?.status === 410) return 'out'
       return { error: failureOf(answer) }
     },
     /** A new code to show, or why there is none. */
     async code(): Promise<Code | NoCode> {
       const answer = await ask('codigo')
-      if (answer?.status === 200 && answer.body) return answer.body as Code
+      if (isRead(answer)) return answer.body as Code
       return answer?.status === 429 ? 'busy' : troubleOf(failureOf(answer))
     },
     /** What became of the code. Once `confirmed`, the browser has the TV's

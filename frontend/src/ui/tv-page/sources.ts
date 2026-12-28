@@ -5,7 +5,7 @@ import type { AskedLanguage } from '@filmes/finder/ask-language'
 import type { SourceDetail } from '@filmes/finder/source-details'
 import { requestFailure, type Troubles, troubles } from './trouble'
 import type { Film } from './player'
-import { type Answer, type Asking, failureOf } from './site'
+import { type Answer, type Asking, failureOf, isRead } from './site'
 
 // The files a title plays from, one after another (#4025). The player asks
 // for the next when one does not open, and knows nothing of where they come
@@ -174,7 +174,7 @@ function picked(
   next: number,
   fileId?: string,
 ) {
-  if (answer?.status !== 200 || !answer.body) {
+  if (!isRead(answer)) {
     trouble('source', requestFailure(answer))
     return refusalOf(answer).error
   }
@@ -237,7 +237,7 @@ export function fileSources(
       if (tried >= MOST) return end(cancel)
       const answer = await resolve(undefined, cancel)
       if (cancel?.signal.aborted) return { error: 'cancelled', tried }
-      if (answer?.status !== 200 || !answer.body) {
+      if (!isRead(answer)) {
         if (speculative) trouble('source', requestFailure(answer))
         return { ...refusalOf(answer), tried }
       }
