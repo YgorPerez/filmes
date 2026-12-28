@@ -3,9 +3,9 @@ import test from 'node:test'
 import golden from './preparation-words-golden.json' with { type: 'json' }
 import {
   LOOK_MS,
-  LOST_LOOKS,
   PREPARATION_CHOICES,
   preparingNote,
+  UNANSWERED_MS,
   UNKNOWN_PREPARATION,
   type WaitsOver,
 } from './preparation-words.ts'
@@ -27,5 +27,8 @@ void test('the question and its answers are those of the other players', () => {
     again: golden.again,
     next: golden.next,
   })
-  assert.deepEqual([LOOK_MS, LOST_LOOKS], [golden.lookMs, golden.lostLooks])
+  assert.deepEqual(
+    [LOOK_MS, UNANSWERED_MS],
+    [golden.lookMs, golden.unansweredMs],
+  )
 })

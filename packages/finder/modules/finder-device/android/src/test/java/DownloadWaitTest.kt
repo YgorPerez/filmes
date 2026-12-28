@@ -162,7 +162,7 @@ class DownloadWaitTest {
     @Test fun onTheTvOnceTheServerCannotTellSheChooses() = chooses(true) { answers(preparing(download, unknown = true)) }
 
     @Test fun onceNoLookGetsAnAnswerSheChooses() = chooses(false) {
-        looks(LOST_LOOKS - 1) { lost }
+        looks((UNANSWERED_MS / LOOK_MS).toInt() - 1) { lost }
         assertFalse(says(UNKNOWN_PREPARATION))
         answers(lost)
     }

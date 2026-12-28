@@ -27,9 +27,10 @@ internal const val UNKNOWN_PREPARATION = "O serviço de debrid não diz como est
 internal const val PREPARATION_AGAIN = "Tentar novamente"
 internal const val PREPARATION_NEXT = "Próxima fonte"
 
-/** How long the player lets pass between two looks, and how many in a row may bring no answer at all before she is asked. */
+/** How long the player lets pass between two looks, and how long after Finder's last answer she is asked, once the look
+ * under way is over. While Finder answers and the debrid has no news, the server counts, by a rule of its own. */
 internal const val LOOK_MS = 10_000L
-internal const val LOST_LOOKS = 12
+internal const val UNANSWERED_MS = 2 * 60_000L
 
 /** What a look says of the file the play waits for: whether this one told nothing, and whether none did for so long
  * that she is asked. */
@@ -50,11 +51,17 @@ internal fun isUnanswered(answer: JSONObject?) = answer?.optString("error") in U
 private val UNANSWERED = setOf("network_error", "network_timeout", "network_offline", "gateway_error")
 
 /** The looks of one search, one after another. */
-internal class Looks {
+internal class Looks(private val now: () -> Long = SystemClock::elapsedRealtime) {
     private var file: Preparing? = null
-    private var lost = 0
+    /** When the last answer came, or she said that it goes on. */
+    private var heard: Long? = null
 
     val waiting get() = file != null
+
+    /** The next look begins. */
+    fun asks() {
+        heard = heard ?: now()
+    }
 
     /** What the last look says of the wait: [look] from the server, or a request that nobody answered. Null when it is
      * over, or never was one. */
@@ -64,17 +71,22 @@ internal class Looks {
             end()
             return null
         }
-        lost = if (look != null) 0 else lost + 1
-        file = look ?: known
-        if (look != null) return look
-        if (lost < LOST_LOOKS) return Preparing(known?.file, unsure = true)
-        lost = 0
-        return Preparing(known?.file, unknown = true)
+        val at = now()
+        if (look != null) {
+            file = look
+            heard = at
+            return look
+        }
+        val since = heard ?: at
+        val unknown = at - since >= UNANSWERED_MS
+        // Her answer starts it again.
+        heard = if (unknown) null else since
+        return Preparing(known?.file, unsure = !unknown, unknown = unknown)
     }
 
     fun end() {
         file = null
-        lost = 0
+        heard = null
     }
 }
 

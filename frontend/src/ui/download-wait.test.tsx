@@ -59,6 +59,10 @@ let files: File[]
 let downloads: Set<string>
 /** What the server says of a download at each look; none gets no answer. */
 let look: { unsure?: true; unknown?: true } | undefined
+/** How long a look that gets no answer takes. */
+let takes: number
+/** Whether what comes after that is an answer all the same. */
+let late: boolean
 let asked: Body[]
 /** Where Continuar has the film, in ms, as the server keeps it. */
 let place: number
@@ -87,8 +91,9 @@ function ranked({ exactQuality: exact, requestedAudio, ...body }: Body) {
     })
 }
 
-function resolve(body: Body) {
+async function resolve(body: Body) {
   asked.push(body)
+  if (!look && takes) await new Promise((over) => setTimeout(over, takes))
   const found = body.manual
     ? files[body.from]
     : ranked(body).find(({ fileId }) => !body.failedFiles.includes(fileId))
@@ -107,7 +112,7 @@ function resolve(body: Body) {
       url: 'https://link.example/' + fileId[0],
     })
   downloads.add(fileId[0]!)
-  if (!look) throw new TypeError('Failed to fetch')
+  if (!look && !late) throw new TypeError('Failed to fetch')
   if (body.manual)
     return Response.json(
       {
@@ -133,6 +138,8 @@ beforeEach(() => {
   files = listing(row('b', 1080, 'pt-BR', true), row('a', 1080, 'en'))
   downloads = new Set()
   look = {}
+  takes = 0
+  late = false
   asked = []
   place = 0
   vi.useFakeTimers()
@@ -283,6 +290,60 @@ it.each(['the server says so', 'no look gets an answer'])(
     expect(PREPARATION_CHOICES.next).toBe('Próxima fonte')
   },
 )
+
+const TIMEOUT = MINUTE
+it('looks that take all of their time have her asked once 2 minutes went by with no answer', async () => {
+  const { player, choose } = open()
+  await begin(() => player().play(0))
+  await pass(10 * MINUTE)
+  look = undefined
+  takes = TIMEOUT
+  // The first two of them, each 10 s after what came before.
+  await pass(2 * (10_000 + TIMEOUT) - 1000)
+  expect(player().recovering).toBe(preparingNote('opens'))
+  await pass(1000)
+  expect(player().recovering).toBe(UNKNOWN_PREPARATION)
+  const looks = asked.length
+  await pass(30 * MINUTE)
+  expect(asked).toHaveLength(looks)
+  // It has the same from her press.
+  await choose('again')
+  await pass(TIMEOUT + 10_000 + TIMEOUT - 1000)
+  expect(player().recovering).toBe(preparingNote('opens'))
+  expect(asked).toHaveLength(looks + 2)
+  await pass(1000)
+  expect(player().recovering).toBe(UNKNOWN_PREPARATION)
+})
+
+it('an answer between those starts the 2 minutes again, and the wait goes on', async () => {
+  const { player } = open()
+  await begin(() => player().play(0))
+  takes = TIMEOUT
+  for (let turn = 0; turn < 5; turn++) {
+    look = undefined
+    await pass(10_000 + TIMEOUT)
+    look = {}
+    await pass(10_000)
+    expect(player().recovering).toBe(preparingNote('opens'))
+  }
+})
+
+it('leaving during a look ends the wait: nothing starts by what comes of it', async () => {
+  const { player, file } = open()
+  await begin(() => player().play(0))
+  look = undefined
+  takes = 30_000
+  late = true
+  await pass(20_000)
+  const looks = asked.length
+  await begin(() => player().stopRecovery(false))
+  ready('b')
+  await pass(10 * MINUTE)
+  expect(asked).toHaveLength(looks)
+  expect(file()).toBeUndefined()
+  expect(player().pending).toBe(false)
+  expect(player().preparation).toBeUndefined()
+})
 
 it('after a file of hers breaks, one download is waited for: no other starts, nor the one in English', async () => {
   files = listing(
