@@ -1751,7 +1751,7 @@ await test('a delayed Conta confirmation cannot use a new grant after leaving th
   }
 })
 
-await test('confirmation survives a new sample but cannot replace a different generation', async () => {
+await test('a confirmed title takes the place of whatever the TV said last, once', async () => {
   const { liveController } = await import('./live.ts')
   const sent: object[] = []
   const remote = liveController((m) => sent.push(m))
@@ -1770,16 +1770,11 @@ await test('confirmation survives a new sample but cannot replace a different ge
     episode: 1,
     episodeId: 'tt9050733',
   }
+  assert.equal(remote.cast(target), false)
   remote.receive(state)
-  const confirm = remote.cast(target)
-  assert.deepEqual(sent, [])
-  remote.receive({ ...state, generation: 3, nonce: 'b' })
-  confirm?.()
-  assert.deepEqual(sent, [])
-  const replace = remote.cast(target)
   remote.receive({ ...state, generation: 3, nonce: 'c' })
-  replace?.()
-  replace?.()
+  assert.equal(remote.cast(target), true)
+  assert.equal(remote.cast(target), false)
   assert.deepEqual(sent, [
     {
       type: 'replace',
@@ -1827,9 +1822,8 @@ await test('an episode replacement can be confirmed during the next offer', asyn
     duration: 60000,
   }
   remote.receive(first)
-  const confirm = remote.cast({ film: 'tt9000102' })
   remote.receive({ ...first, playing: false, countdown: true, nonce: 'b' })
-  confirm?.()
+  remote.cast({ film: 'tt9000102' })
   assert.deepEqual(sent, [{ type: 'replace', film: 'tt9000102', nonce: 'b' }])
 })
 

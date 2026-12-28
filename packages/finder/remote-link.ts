@@ -8,6 +8,7 @@ import type {
   TitleAnswer,
   TvAccepts,
   TvScreen,
+  TvTitle,
 } from './live.ts'
 import type { PanelFrame } from './remote-panels.ts'
 import { isTvCode } from './tv-code.ts'
@@ -70,6 +71,14 @@ export const BROWSER_WORDS: Words = {
   taken: 'Outra aba deste navegador passou a controlar a TV.',
 }
 
+/** To whoever sent the title, on any page or device (#4921). */
+export const REPLACED =
+  'O título que você mandou para a TV foi substituído por outro.'
+
+const TITLES: readonly unknown[] = ['title', 'start', 'replace']
+const same = (a: TvTitle, b: TvTitle) =>
+  a.film === b.film && a.episodeId === b.episodeId
+
 const FIRST_WAIT = 3000
 const LAST_WAIT = 60_000
 
@@ -96,8 +105,28 @@ export function remoteLink(
   /** A code not answered yet: read before the profile was open, or sent on a
    * connection that fell. */
   let code: string | undefined
+  /** The last title this page sent, until another takes its place. */
+  let mine: TvTitle | undefined
   const listeners = new Set<() => void>()
 
+  function send(message: object) {
+    if (
+      'type' in message &&
+      TITLES.includes(message.type) &&
+      'film' in message &&
+      typeof message.film === 'string'
+    ) {
+      mine = { ...message, film: message.film }
+      if (state.notice !== undefined) set({ ...state, notice: undefined })
+    }
+    wire.send(message)
+  }
+  /** Another page of this browser may have sent the one replaced. */
+  function lostPlace(title?: TvTitle) {
+    if (!title || !mine || !same(title, mine)) return
+    mine = undefined
+    set({ ...state, notice: REPLACED })
+  }
   function set(next: RemoteLinkState) {
     state = next
     for (const listener of listeners) listener()
@@ -207,7 +236,7 @@ export function remoteLink(
       set({ tvs })
       if (tv) wire.send({ type: 'release' })
     },
-    send: wire.send,
+    send,
     receive(
       frame:
         | Exclude<RemoteFrame, { type: 'idle' | 'closed' }>
@@ -221,7 +250,8 @@ export function remoteLink(
         case 'tvs':
           answered()
           casts = frame.cast === true
-          return listed(frame.tvs)
+          listed(frame.tvs)
+          return lostPlace(frame.replaced)
         case 'refused':
           answered()
           code = undefined

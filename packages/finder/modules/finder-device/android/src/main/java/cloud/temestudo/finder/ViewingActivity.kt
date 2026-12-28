@@ -52,6 +52,7 @@ open class ViewingActivity : Activity() {
     internal open val host: LiveHost? by lazy { LiveHost.of(this) }
     private val controlled = object : LiveHost.Viewing {
         override val attendees get() = session.getJSONArray("attendees")
+        override val closing get() = ended
         override fun receive(frame: JSONObject) = this@ViewingActivity.receive(frame)
     }
     private var remotes = emptyList<Remote>()
@@ -2388,23 +2389,83 @@ open class ViewingActivity : Activity() {
     /** The title a phone sent with nothing playing (#3037): this player opened only for it. */
     private val sent by lazy { original.optJSONObject("cast") }
 
-    /** Refused, or its phone left: there is nothing to go back to here. */
+    /** Refused, or its phone left: with no title that plays or opens, there is nothing to go back to here. */
     private fun leaveUnlessCast() {
-        if (sent != null && media == null && incoming == null) finish()
+        if (sent != null && media == null && incoming == null && castTitle == null) finish()
     }
 
     /** The place a phone sent with the title (#3768), once, over the one the server has. */
     private var sentPlace: Int? = null
 
-    private fun playSent(film: String, item: JSONObject?, place: Int?, answer: (String) -> Unit) {
+    /** The title a phone sent that has the player, for its phone to hear once another takes its place (#4921). */
+    private var castTitle: JSONObject? = null
+    /** One that waits for the place of what plays to be saved. */
+    private var swapping: JSONObject? = null
+    /** What plays was paused to save its place. */
+    private var pausedToSwap = false
+
+    private fun tellReplaced(old: JSONObject, next: JSONObject) {
+        val same = listOf("controller", "film", "episodeId").all { old.optString(it) == next.optString(it) }
+        if (!same) host?.replaced(old)
+    }
+
+    /** [next] has the player from here on. */
+    private fun tookPlace(next: JSONObject) {
+        swapping = null
+        castTitle?.let { tellReplaced(it, next) }
+        castTitle = next
+    }
+
+    /** The TV's question of an earlier title gives its place to [next]'s. */
+    private fun callOffQuestion(next: JSONObject) {
+        val asked = incoming ?: return
+        asked.cancel()
+        incoming = null
+        tellReplaced(asked.frame, next)
+        // It was accepted already, and waited for the place of what plays.
+        if (swapping == null) endSwap()
+    }
+
+    /** A title that waits for the place of what plays gives up for [next], which needs nothing more to come in. */
+    private fun callOffSwap(next: JSONObject) {
+        swapping?.let { tellReplaced(it, next) }
+        swapping = null
+        endSwap()
+    }
+
+    private fun endSwap() {
+        if (!replacing) return
+        ++resolution
+        replacing = false
+        if (pausedToSwap) controls.player?.start()
+        pausedToSwap = false
+    }
+
+    /** Nothing plays yet: what is looked for or opened ends now, or the next title would wait for its answer. */
+    private fun dropOpening() {
+        ++resolution
+        cancelOpening()
+    }
+
+    private fun playSent(frame: JSONObject, item: JSONObject?, place: Int?, answer: (String) -> Unit) {
+        val film = frame.getString("film")
+        val confirmed = frame.optBoolean("replace")
+        if (confirmed) callOffSwap(frame)
         if (ended || replacing) return answer("busy")
         completedFilm = false
         fun start() {
+            tookPlace(frame)
             beginTitle(film, item, place)
             answer("opening")
         }
         val current = controls.player
-        if (current == null) start() else replace(current, film, item, { answer("declined") }, ::start)
+        if (current == null) {
+            if (confirmed) dropOpening()
+            start()
+        } else {
+            swapping = frame
+            replace(current, film, item, { swapping = null; answer("declined") }, confirmed, ::start)
+        }
         item?.let { readSentName(film, it) }
     }
 
@@ -2413,20 +2474,30 @@ open class ViewingActivity : Activity() {
         val film = frame.getString("film")
         val item = castEpisode(frame)
         val place = if (frame.has("position")) frame.getInt("position") else null
-        // Only the phone that sent a place waits for the answer, to close its own player.
-        fun answer(said: String) { if (place != null) host?.answer(id, said) }
+        // Its sender said yes to replacing whatever is here by now (#4921).
+        val confirmed = frame.optBoolean("replace")
+        // From before that, only the phone that sent a place waits for the answer, to close its own player.
+        fun answer(said: String) { if (place != null || confirmed) host?.answer(id, said) }
         // Without the phone's identity it cannot switch profiles.
-        if (id.isEmpty()) return playSent(film, item, place) {}
+        if (id.isEmpty()) return playSent(frame, item, place) {}
         if (remotes.none { it.id == id && it.connected }) return
-        if (incoming != null || (handoff != null && handoff?.controller != id)) return answer("busy")
-        if (frame.getString("chooser") == chooser) return playSent(film, item, place, ::answer)
-        answer("asking")
-        val offer = CastHandoff(this, requireNotNull(token), original, frame)
+        val others = handoff != null && handoff?.controller != id
+        if (confirmed) callOffQuestion(frame) else if (incoming != null || others) return answer("busy")
+        // The PIN another phone gave is not this one's.
+        if (frame.getString("chooser") == chooser && !others) return playSent(frame, item, place, ::answer)
+        // A yes to replacing is all it takes from a profile with no PIN; what is on goes on until the PIN is right.
+        if (!confirmed) answer("asking")
+        // The player's own worker may be stuck on what the first title waits for.
+        val offer = CastHandoff(this, requireNotNull(token), original, frame, if (confirmed) torrentWorker else worker)
         incoming = offer
         val version = generation
-        if (nextEpisode.counting) nextEpisode.cancelCountdown()
-        offer.ask(chooser, decline = { incoming = null; report(); answer("declined"); leaveUnlessCast() }) {
-            if (generation != version || replacing) {
+        if (!confirmed && nextEpisode.counting) nextEpisode.cancelCountdown()
+        offer.ask(chooser, confirmed, asking = { if (confirmed) answer("asking") }, decline = { incoming = null; report(); answer("declined"); leaveUnlessCast() }) {
+            if (confirmed) {
+                callOffSwap(frame)
+                if (nextEpisode.counting) nextEpisode.cancelCountdown()
+            }
+            if ((!confirmed && generation != version) || replacing) {
                 incoming = null
                 report()
                 answer("declined")
@@ -2443,11 +2514,15 @@ open class ViewingActivity : Activity() {
                 // Her profile is the one that watches now: the others' phones hear it before what plays (#3767).
                 host?.attach(controlled)
                 item?.let { nameSent(film, it, offer.entry) }
+                tookPlace(frame)
                 beginTitle(film, item, place)
                 answer("opening")
             }
             val current = controls.player
-            if (current == null) start() else replace(current, film, item, { answer("declined") }, ::start)
+            if (current == null) {
+                if (confirmed) dropOpening()
+                start()
+            } else replace(current, film, item, { answer("declined") }, confirmed, ::start)
         }
     }
 
@@ -2470,7 +2545,13 @@ open class ViewingActivity : Activity() {
             "panel" -> askedPanel(frame)
             "here" -> leaveToPhone(frame)
             "choose" -> choseOffer(frame)
-            "start" -> if (acceptsStart) ready.accept(frame, generation)?.let { cast(frame) }
+            // Its sender said yes to replacing what is on, opening or stuck (#4921).
+            "title" -> cast(frame)
+            "start" -> if (acceptsStart) ready.accept(frame, generation)?.let {
+                // Nothing is on: it takes nobody's place.
+                castTitle = null
+                cast(frame)
+            }
             "source" -> {
                 val player = controls.player ?: return
                 val choice = frame.optInt("value")
@@ -3144,12 +3225,15 @@ open class ViewingActivity : Activity() {
         }
     }
 
-    /** [kept]: the title on the screen stays there. */
-    private fun replace(current: LivePlayer, film: String, item: JSONObject?, kept: () -> Unit = {}, start: () -> Unit = { beginTitle(film, item) }) {
+    /** [kept]: the title on the screen stays there. [confirmed]: a phone's title over whatever is on (#4921). */
+    private fun replace(
+        current: LivePlayer, film: String, item: JSONObject?, kept: () -> Unit = {}, confirmed: Boolean = false,
+        start: () -> Unit = { beginTitle(film, item) },
+    ) {
         val offer = incoming
         if (replacing) return kept()
         // A play that saves nothing has nothing to save before the next title.
-        if (checkpoint == null && (unsaved || coming != null)) return start()
+        if (checkpoint == null && (confirmed || unsaved || coming != null)) return start()
         if (checkpoint == null) {
             incoming = null
             report()
@@ -3157,12 +3241,16 @@ open class ViewingActivity : Activity() {
         }
         val request = ++resolution
         replacing = true
+        // The save waits behind what the worker looks for, which nobody wants by now.
+        if (confirmed) cancelOpening()
         val resume = current.isPlaying
+        pausedToSwap = resume
         if (resume) current.pause()
         report()
         checkpointPosition(false) { saved ->
             if (request != resolution || controls.player !== current) return@checkpointPosition
             replacing = false
+            pausedToSwap = false
             if (saved && (offer == null || incoming === offer)) start()
             else {
                 if (offer != null) incoming = null

@@ -908,6 +908,67 @@ test('the place goes with a title, a start and a replacement, and only as a time
   tv.leave()
 })
 
+test('a confirmed title goes over what the TV has, only to a TV that takes it so (#4921)', async () => {
+  const older = await controlled()
+  older.phone.say({ type: 'title', replace: true, ...seaside })
+  expect(await older.tv.next('title')).not.toHaveProperty('replace')
+  older.phone.leave()
+  older.tv.leave()
+  remotes = []
+  const { tv, phone } = await controlled(['replace'])
+  tv.say({ type: 'viewing', attendees: ['bruno'] })
+  tv.say({ type: 'idle', loading: { film: 'tt9000101' } })
+  phone.say({ type: 'title', replace: true, ...seaside })
+  expect(await tv.next('title')).toEqual({
+    type: 'title',
+    replace: true,
+    ...seaside,
+    chooser: 'iara',
+    controller: 'celular',
+  })
+  phone.say({ type: 'title', replace: 'yes', ...seaside })
+  expect(await tv.next('title')).not.toHaveProperty('replace')
+  phone.leave()
+  tv.leave()
+})
+
+test('whoever sent the title that gave its place hears it, in every page of that browser and later too', async () => {
+  const { tv, page } = await controlledByBrowser()
+  page.say({ type: 'title', ...seaside })
+  await tv.next('title')
+  tv.say({ type: 'invite' })
+  const { code } = await tv.next('invite')
+  const other = connect('celular')
+  other.say(claim(code, 'bruno'))
+  await other.next('connected')
+  await other.next('tvs')
+  const tab = browser('browser-1')
+  tab.say({ type: 'watch', household, person: 'iara' })
+  await tab.next('tvs')
+  const list = other.heard().length
+  tv.say({ type: 'replaced', controller: 'browser-1', ...seaside, extra: 1 })
+  for (const each of [page, tab])
+    await vi.waitFor(async () =>
+      expect(await each.next('tvs')).toMatchObject({
+        tvs: [{ id: 'tv-da-sala' }],
+        replaced: seaside,
+      }),
+    )
+  // Nobody else hears what someone sent.
+  expect(other.heard().slice(list)).not.toContain('tvs')
+  tab.leave()
+  // A page that was away as it happened.
+  const back = browser('browser-1')
+  back.say({ type: 'watch', household, person: 'iara' })
+  expect(await back.next('tvs')).toMatchObject({ replaced: seaside })
+  // The next title of that browser is not the one replaced.
+  page.say({ type: 'title', ...seaside })
+  await tv.next('title')
+  back.say({ type: 'watch', household, person: 'iara' })
+  expect(await back.next('tvs')).not.toHaveProperty('replaced')
+  for (const each of [tv, page, other, back]) each.leave()
+})
+
 test('a report that crosses a press leaves it good, and one press spends every report (#4138)', async () => {
   const { tv, phone } = await controlled()
   tv.say({ type: 'viewing', attendees: ['iara'] })

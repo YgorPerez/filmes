@@ -1,14 +1,15 @@
-import type {
-  Playback,
-  RememberedRemote,
-  RemoteKey,
-  TitleAnswer,
-  TvAccepts,
-  TvCommand,
-  TvFrame,
-  TvReply,
-  TvScreen,
-  TvTitle,
+import {
+  CANCEL,
+  type Playback,
+  type RememberedRemote,
+  type RemoteKey,
+  type TitleAnswer,
+  type TvAccepts,
+  type TvCommand,
+  type TvFrame,
+  type TvReply,
+  type TvScreen,
+  type TvTitle,
 } from './live.ts'
 
 // The TV's side of the live connection for a page (#4024, #4025): what it
@@ -17,21 +18,18 @@ import type {
 // too. The page plays, and tells it what it played.
 
 /** What this receiver does of `RECEIVER_ACCEPTS`. Only what is written here. */
-const ACCEPTS: TvAccepts[] = ['place', 'lists']
+const ACCEPTS: TvAccepts[] = ['place', 'replace', 'lists']
 /** A server that is there answers an `invite` well before. */
 const ANSWER_MS = 20_000
 /** The server drops a report older than this, and so does the TV. */
 const FRESH_MS = 10_000
-/** The one button of the loading screen, which the remote shows too. */
-export const CANCEL = 'Cancelar'
 
 export type Invite = { code: string; qrSvg?: string }
-/** Asked on the TV before a title plays as `name`. */
+/** The PIN of `name`, asked before a title plays as them. Whether to replace
+ * what is on is asked of the sender alone (#4921). */
 export type Question = {
   name: string
-  /** The profile is locked. */
-  pin: boolean
-  /** Someone else's title plays now, and this one takes its place. */
+  /** Another title is on, and this one takes its place. */
   replaces: boolean
 }
 export type ReceiverState = {
@@ -99,6 +97,8 @@ type Sent = {
   title: TvTitle
   person: string
   controller: string
+  /** As it was sent, whatever episode it went on to. */
+  first: TvTitle
 }
 type Offer = Sent & {
   /** The sender waits for the answer. */
@@ -117,6 +117,8 @@ const titleOf = ({ film, position, ...m }: TvTitle): TvTitle => {
         ...place,
       }
 }
+const same = (a: TvTitle, b: TvTitle) =>
+  a.film === b.film && a.episodeId === b.episodeId
 const nothing: Step = { say: [] }
 const act = (action: Action): Step => ({ say: [], act: action })
 
@@ -132,6 +134,8 @@ export function receiver(
   let asked: number | undefined
   let playing: Sent | undefined
   let offer: Offer | undefined
+  /** What plays was paused for the offer. */
+  let leaving = false
   /** The buttons it shows with no picture; none once it plays. */
   let choices: string[] = []
   let generation = previousGeneration
@@ -154,7 +158,7 @@ export function receiver(
     return {
       type: 'screen',
       at: playing ? 'player' : 'app',
-      ...(question?.pin && {
+      ...(question && {
         field: {
           secret: true,
           numeric: true,
@@ -176,15 +180,42 @@ export function receiver(
     const gone = offer
     offer = undefined
     state = { ...state, question: undefined }
-    return { say: [...(said ? answer(gone, said) : []), here()] }
+    const resumes = leaving && playing !== undefined
+    leaving = false
+    return {
+      say: [...(said ? answer(gone, said) : []), here()],
+      ...(resumes && { act: { do: 'play' } }),
+    }
   }
-  /** A title a remote sent, which may be over the one that plays. */
+  function leave(): Action {
+    leaving = true
+    return { do: 'leave' }
+  }
+  /** Whoever sent `old` hears that `next` took its place, unless it is the
+   * same title from the same remote. */
+  function replaced(old: Sent | undefined, next: Sent): TvFrame[] {
+    if (!old) return []
+    const { controller, first } = old
+    if (controller === next.controller && same(first, next.first)) return []
+    const { position: _, ...title } = first
+    return [{ type: 'replaced', controller, ...title }]
+  }
+  /** A title a remote sent, which its sender confirmed when something is on:
+   * it takes the place of what plays, opens or still asks. */
   function take(sent: Offer): Step {
-    if (offer) return { say: answer(sent, 'busy') }
+    const gave = replaced(offer, sent)
     offer = sent
-    return playing?.person === sent.person
-      ? act({ do: 'leave' })
-      : act({ do: 'look', person: sent.person })
+    if (state.question) {
+      state = { ...state, question: undefined }
+      gave.push(here())
+    }
+    // The PIN another remote gave is not this one's.
+    const known =
+      playing?.person === sent.person && playing.controller === sent.controller
+    return {
+      say: gave,
+      act: known ? leave() : { do: 'look', person: sent.person },
+    }
   }
   function spend(frame: TvCommand) {
     const { generation: of, sample: seen } = frame
@@ -219,6 +250,7 @@ export function receiver(
       case 'replace':
         return take({
           title: titleOf(frame),
+          first: titleOf(frame),
           person: frame.chooser,
           controller: frame.controller,
           // An older remote does not know the answer here.
@@ -270,12 +302,14 @@ export function receiver(
         case 'title': {
           const sent = {
             title: titleOf(frame),
+            first: titleOf(frame),
             person: frame.chooser,
             controller: frame.controller,
             answers: true,
           }
-          // Over what plays, the remote asks first and says `replace`.
-          return playing ? { say: answer(sent, 'busy') } : take(sent)
+          // Over what is on, the remote asks first and says `replace`.
+          const busy = (playing ?? offer) && !frame.replace
+          return busy ? { say: answer(sent, 'busy') } : take(sent)
         }
         case 'left': {
           const step = offer?.controller === frame.controller ? drop() : nothing
@@ -288,11 +322,11 @@ export function receiver(
             ? act({ do: 'key', key: frame.key })
             : nothing
         case 'text':
-          return state.question?.pin
+          return state.question
             ? act({ do: 'type', value: frame.value })
             : nothing
         case 'submit':
-          return state.question?.pin ? act({ do: 'submit' }) : nothing
+          return state.question ? act({ do: 'submit' }) : nothing
         case 'choose':
           if (!choices.includes(frame.value)) return nothing
           return act(
@@ -313,33 +347,35 @@ export function receiver(
       if (!offer) return nothing
       if (!profile) return drop('declined')
       const { name, locked = false } = profile
-      if (!locked && !playing) return act({ do: 'leave' })
+      if (!locked) return { say: [], act: leave() }
       state = {
         ...state,
-        question: { name, pin: locked, replaces: playing !== undefined },
+        question: { name, replaces: playing !== undefined },
       }
       return { say: [...answer(offer, 'asking'), here()] }
     },
-    /** Yes to the question, its PIN taken. */
+    /** The PIN was taken. */
     accept(): Step {
       if (!offer) return nothing
       state = { ...state, question: undefined }
-      return { say: [here()], act: { do: 'leave' } }
+      return { say: [here()], act: leave() }
     },
     decline: () => drop('declined'),
     /** What played is paused, and its place kept or not: a title whose place
      * is not kept stays on. */
     left(kept: boolean): Step {
-      const refused = kept ? nothing : drop('declined')
-      if (!offer) return playing ? { ...refused, act: { do: 'play' } } : refused
+      if (!kept) return drop('declined')
+      leaving = false
+      if (!offer) return playing ? act({ do: 'play' }) : nothing
       const sent = offer
+      const gave = replaced(playing, sent)
       offer = undefined
       playing = sent
       generation += 1
       reports.clear()
       const { title, person } = sent
       return {
-        say: [...answer(sent, 'opening'), viewing(), here()],
+        say: [...gave, ...answer(sent, 'opening'), viewing(), here()],
         act: { do: 'start', title, person },
       }
     },
@@ -353,6 +389,7 @@ export function receiver(
     /** The player closed. */
     stopped(): Step {
       playing = undefined
+      leaving = false
       choices = []
       reports.clear()
       return { say: [viewing(), here()] }

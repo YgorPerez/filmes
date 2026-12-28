@@ -256,6 +256,19 @@ class LanguageOrderTest {
 
     @Test fun anEpisodeThatHasNotAiredOffersTheLastOneOnTheTv() = lastAired(true)
 
+    @Test fun aConfirmedTitleTakesThePlaceOfAnEpisodeThatHasNotAired() {
+        val message = "Este episódio ainda não estreou"
+        val viewing = openOnly("de", tv = true)
+        viewing.reply(nothing)
+        viewing.reply(JSONObject().put("error", "no_source").put("status", 404).put("notAired", JSONObject().put("message", message)
+            .put("last", JSONObject("""{"episode":"tt9050711","season":1,"number":1,"title":"Chegada","code":"T1E1","label":"Assistir"}"""))))
+        assertTrue(viewing.shown(message))
+        viewing.receive(JSONObject().put("type", "title").put("replace", true).put("film", "tt9000102").put("chooser", "bruno"))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("tt9000102", viewing.asked.last().getString("film"))
+        assertFalse(viewing.shown(message))
+    }
+
     /** The server's words and one press (#4920), and no Relatório de falha. */
     private fun lastAired(tv: Boolean) {
         val message = "Este episódio ainda não estreou · Estreia em 27 nov"

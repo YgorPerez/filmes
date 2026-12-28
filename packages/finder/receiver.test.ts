@@ -32,7 +32,7 @@ void test('it opens saying what it does, and asks for the code of Conectar celul
   assert.deepEqual(it.hello(), {
     type: 'open',
     household: 'casa-do-bruno',
-    accepts: ['place', 'lists'],
+    accepts: ['place', 'replace', 'lists'],
   })
   assert.equal(it.state().open, false)
   assert.deepEqual(it.receive({ type: 'opened', id: 'cc', remotes: [phone] }), {
@@ -148,7 +148,6 @@ void test('a locked profile asks for its PIN, which the phone may type', () => {
   })
   assert.deepEqual(it.state().question, {
     name: 'Iara',
-    pin: true,
     replaces: false,
   })
   assert.deepEqual(it.receive({ type: 'text', value: '0482' }).act, {
@@ -189,42 +188,104 @@ void test('a phone that gives up, or leaves, takes its question with it', () => 
   }
 })
 
-void test('over what plays, a title only comes as a replacement', () => {
+const other = { film: 'tt9000102' } as const
+const gave = (controller = 'aabb', title: object = film) => ({
+  type: 'replaced',
+  controller,
+  ...title,
+})
+const over = (title: TvTitle, chooser?: string, controller?: string) => ({
+  ...sent(title, chooser, controller),
+  replace: true as const,
+})
+
+void test('over what is on, a title comes only from a sender who confirmed it', () => {
   const it = playing()
-  assert.deepEqual(it.receive(sent({ film: 'tt9000102' })), {
-    say: [said('busy')],
-  })
-  const next = { film: 'tt9000102', position: 0 }
-  const replace = (chooser: string, controller = 'aabb') =>
-    it.over({ type: 'replace', ...next, chooser, controller })
-  // The same person: the phone asked already.
-  assert.deepEqual(it.receive(replace('iara')), {
+  assert.deepEqual(it.receive(sent(other)), { say: [said('busy')] })
+  assert.deepEqual(it.receive(over(other)), {
     say: [],
     act: { do: 'leave' },
   })
-  assert.deepEqual(it.left(true).act, {
-    do: 'start',
-    title: next,
-    person: 'iara',
+  assert.deepEqual(it.left(true), {
+    say: [
+      gave(),
+      said('opening'),
+      { type: 'viewing', attendees: ['iara'] },
+      PLAYER,
+    ],
+    act: { do: 'start', title: other, person: 'iara' },
   })
-  // Someone else: the TV asks too, though the profile is not locked.
-  assert.deepEqual(it.receive(replace('bruno', 'ccdd')).act, {
-    do: 'look',
-    person: 'bruno',
+})
+
+void test('someone else takes the place with no question on the TV, opening or playing', () => {
+  for (const report of [minute, 'loading'] as const) {
+    const it = playing()
+    it.report(report)
+    assert.deepEqual(it.receive(over(other, 'bruno', 'ccdd')).act, {
+      do: 'look',
+      person: 'bruno',
+    })
+    assert.deepEqual(it.known({ name: 'Bruno' }), {
+      say: [],
+      act: { do: 'leave' },
+    })
+    assert.deepEqual(it.left(true).say.slice(0, 3), [
+      gave(),
+      said('opening', 'ccdd'),
+      { type: 'viewing', attendees: ['bruno'] },
+    ])
+  }
+})
+
+void test('a remote from before says it over the report it saw', () => {
+  const it = playing()
+  const replace = { type: 'replace', ...other, position: 0 }
+  const by = { chooser: 'bruno', controller: 'ccdd' }
+  assert.equal(it.receive(it.over({ ...replace, ...by })).act?.do, 'look')
+  assert.equal(it.known({ name: 'Bruno' }).act?.do, 'leave')
+  assert.equal(it.left(true).act?.do, 'start')
+})
+
+void test('a locked profile asks for its PIN again when another phone sends as it', () => {
+  const it = playing()
+  assert.equal(it.receive(over(other, 'iara', 'ccdd')).act?.do, 'look')
+  const { say, act } = it.known({ name: 'Iara', locked: true })
+  assert.deepEqual([say[0], act], [said('asking', 'ccdd'), undefined])
+  assert.deepEqual(it.state().question, { name: 'Iara', replaces: true })
+  // What is on goes on until the PIN is taken.
+  assert.equal(it.report(minute)[0]?.type, 'state')
+  assert.deepEqual(it.decline().act, undefined)
+})
+
+void test('a title that still asks gives its place too, and its sender hears it', () => {
+  const it = opened()
+  it.receive({ type: 'remotes', remotes: [phone, bruno] })
+  it.receive(sent(film))
+  it.known({ name: 'Iara', locked: true })
+  assert.deepEqual(it.receive(sent(other, 'bruno', 'ccdd')), {
+    say: [said('busy', 'ccdd')],
   })
-  assert.deepEqual(it.known({ name: 'Bruno' }), {
-    say: [said('asking', 'ccdd'), PLAYER],
+  assert.deepEqual(it.receive(over(other, 'bruno', 'ccdd')), {
+    say: [gave(), HERE],
+    act: { do: 'look', person: 'bruno' },
   })
-  assert.deepEqual(it.state().question, {
-    name: 'Bruno',
-    pin: false,
-    replaces: true,
+  assert.equal(it.state().question, undefined)
+})
+
+void test('a title refused after what plays was paused lets it go on', () => {
+  const it = playing()
+  it.receive(over(other))
+  it.receive(over({ film: 'tt9000103' }, 'bruno', 'ccdd'))
+  assert.deepEqual(it.known(), {
+    say: [said('declined', 'ccdd'), PLAYER],
+    act: { do: 'play' },
   })
-  it.accept()
-  assert.deepEqual(it.left(true).say[1], {
-    type: 'viewing',
-    attendees: ['bruno'],
-  })
+})
+
+void test('the same title sent again by the same remote replaces nobody', () => {
+  const it = playing()
+  it.receive(over({ ...film, position: 9000 }))
+  assert.deepEqual(it.left(true).say[0], said('opening'))
 })
 
 void test('what plays stays on when its place could not be kept', () => {
@@ -257,7 +318,7 @@ void test('an older remote hears no answer to a replacement', () => {
   )
   assert.deepEqual(
     it.left(true).say.map(({ type }) => type),
-    ['viewing', 'screen'],
+    ['replaced', 'viewing', 'screen'],
   )
 })
 

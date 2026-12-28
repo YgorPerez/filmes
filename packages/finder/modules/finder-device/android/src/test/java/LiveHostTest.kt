@@ -76,6 +76,7 @@ class LiveHostTest {
     private class Player : LiveHost.Viewing {
         val received = mutableListOf<JSONObject>()
         override val attendees = JSONArray(listOf("iara", "teo"))
+        override var closing = false
         override fun receive(frame: JSONObject) { received.add(frame) }
         fun types() = received.map { it.getString("type") }
     }
@@ -244,6 +245,35 @@ class LiveHostTest {
         assertEquals(heard, told.size)
         assertTrue(player.received.isEmpty())
         assertEquals("busy", connections.last().sent.last().getString("answer"))
+    }
+
+    @Test fun aTitleItsSenderConfirmedGoesToTheOpenPlayerAndToThePagesOnceThatCloses() {
+        host.onScreen(true)
+        server("""{"type":"opened","id":"tv",${phones(true)}}""")
+        val title = """{"type":"title","replace":true,"film":"tt9000101","chooser":"iara","controller":"p1"}"""
+        val player = Player()
+        host.attach(player)
+        val heard = told.size
+        server(title)
+        assertEquals(title, player.received.last().toString())
+        assertEquals(heard, told.size)
+        player.closing = true
+        server(title)
+        assertEquals(1, player.types().count { it == "title" })
+        assertEquals(title, told.last().toString())
+    }
+
+    @Test fun thePhoneThatSentATitleHearsThatAnotherTookItsPlace() {
+        host.onScreen(true)
+        server("""{"type":"opened","id":"tv",${phones(true)}}""")
+        host.replaced(JSONObject("""{"type":"title","film":"tt9050703","episodeId":"tt9050733","season":2,"episode":1,
+            "position":9000,"chooser":"iara","controller":"p1"}"""))
+        assertEquals("""{"type":"replaced","controller":"p1","film":"tt9050703","episodeId":"tt9050733","season":2,"episode":1}""",
+            connections.last().sent.last().toString())
+        val sent = connections.last().sent.size
+        // One from before the phones had a name here.
+        host.replaced(JSONObject("""{"type":"title","film":"tt9000101"}"""))
+        assertEquals(sent, connections.last().sent.size)
     }
 
     @Test fun aTitleOnThePhoneClosesThePlayerAndWithNoneTheTvSaysSoAtOnce() {

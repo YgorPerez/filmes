@@ -114,18 +114,22 @@ export function fakeReceiver(cast?: ReturnType<typeof fakeCast>) {
     stopped: false,
     said: [] as Message[],
     /** The site says this. */
-    hears: (message: object): void => void message,
+    hears: (message: object, senderId?: string): void =>
+      void [message, senderId],
+    /** What only one sender was told, by its id. */
+    toldTo: [] as [sender: string | undefined, message: Message][],
     event: (type: string) => events.get(type)?.(),
   }
   const context: CastReceiver = {
     start: (options) => void (it.options = options),
     stop: () => void (it.stopped = true),
     addCustomMessageListener: (_, heard) => {
-      it.hears = (data) => heard({ data })
-      if (cast) cast.device.hears = it.hears
+      it.hears = (data, senderId) => heard({ data, senderId })
+      if (cast) cast.device.hears = (data) => it.hears(data)
     },
-    sendCustomMessage: (_, __, message) => {
+    sendCustomMessage: (_, sender, message) => {
       it.said.push(message as Message)
+      it.toldTo.push([sender, message as Message])
       cast?.says(message)
     },
     addEventListener: (type, heard) => void events.set(type, heard),

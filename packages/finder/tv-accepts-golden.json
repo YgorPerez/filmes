@@ -1,6 +1,7 @@
 {
   "accepts": [
     "place",
+    "replace",
     "here",
     "voice",
     "subtitles",

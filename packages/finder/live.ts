@@ -53,6 +53,8 @@ type Loading = { loading?: LoadingTitle; failed?: FailedTitle }
 /** The title that did not open there, and why, in the TV's words: Finder's
  * receiver on a Chromecast says it (#4174). */
 export type FailedTitle = TvTitle & { why: string }
+/** The button of the loading screen that leaves the title, on every TV. */
+export const CANCEL = 'Cancelar'
 /** `choices`: the buttons of its loading screen, in its words (#3999), and
  * `pick`, what it asks with them (#4920). */
 export type LoadingTitle = TvTitle & {
@@ -93,18 +95,22 @@ export type RemoteInput =
   | { type: 'choose'; value: string }
 
 /** Assistir na TV with nothing playing there (#3037): `film` is the series'
- * for an episode. The server adds who sends it. It has no nonce, since it
- * replaces nothing: a TV whose player is open answers `busy`. `position`, in
- * ms, is Ver na TV's (#3768), only for a TV that accepts `place`. */
+ * for an episode. The server adds who sends it. It has no nonce: a TV whose
+ * player is open answers `busy`. `position`, in ms, is Ver na TV's (#3768),
+ * only for a TV that accepts `place`. */
 export type TvTitle = { film: string; position?: number } & (
   | { episodeId?: never; season?: never; episode?: never }
   | { episodeId: string; season: number; episode: number }
 )
+/** The sender said yes to replacing whatever the TV has (#4921), only for one
+ * that accepts `replace`. It answers this title always. */
+type Replaces = { replace?: true }
 export type SentTitle = {
   type: 'title'
   chooser: string
   controller: string
-} & TvTitle
+} & Replaces &
+  TvTitle
 /** What the TV did with it. `asking`: the phone's profile is not the one
  * chosen there, and the TV asks. `nobody`: no one is chosen on it.
  * `declined`: only for a title with its place, whose sender waits to close its
@@ -114,12 +120,15 @@ export type TitleAnswer = 'opening' | 'asking' | 'nobody' | 'busy' | 'declined'
 /** What a TV takes beyond the first remote: it says it as it opens, and a
  * phone hears it as it takes the TV. One from before says nothing.
  * `place`: a title with the place to go on from, started, replaced or with
- * nothing on. The TV answers each one, `opening` once it plays it. The others:
- * the panels of its player it answers with (`remote-panels.ts`).
+ * nothing on. The TV answers each one, `opening` once it plays it.
+ * `replace`: a title in the place of what it opens, plays or is stuck on
+ * (#4921). The others: the panels of its player it answers with
+ * (`remote-panels.ts`).
  * `here`: Ver aqui (#3767), closing its player once another one has the
  * title. */
 export const TV_ACCEPTS = [
   'place',
+  'replace',
   'here',
   'voice',
   'subtitles',
@@ -172,6 +181,8 @@ export type TvFrame =
   | { type: 'invite' }
   | { type: 'forget'; remote: string }
   | { type: 'title'; controller: string; answer: TitleAnswer }
+  /** The title this remote sent gave its place to another (#4921). */
+  | ({ type: 'replaced'; controller: string } & TvTitle)
   /** It let go of the title the remote plays now, its place saved. */
   | { type: 'here'; controller: string }
   | TvScreen
@@ -243,7 +254,8 @@ export type PhoneFrame =
   | { type: 'control'; id: string }
   /** Sair do controle: it controls no TV, and stays connected. */
   | { type: 'release' }
-  | ({ type: 'title' | 'here' } & TvTitle)
+  | ({ type: 'title' } & Replaces & TvTitle)
+  | ({ type: 'here' } & TvTitle)
   | RemoteInput
 
 /** To the phone. */
@@ -251,8 +263,14 @@ export type PhoneReply =
   | { type: 'connected'; tv: string; name: string; accepts?: TvAccepts[] }
   | { type: 'refused'; reason: ClaimRefusal }
   /** `cast`: the site has a receiver of its own for a Chromecast (#4030). An
-   * older one does not say it. */
-  | { type: 'tvs'; tvs: { id: string; name: string }[]; cast?: boolean }
+   * older one does not say it. `replaced`: the last title of this device that
+   * gave its place to another (#4921), for the page that sent it. */
+  | {
+      type: 'tvs'
+      tvs: { id: string; name: string }[]
+      cast?: boolean
+      replaced?: TvTitle
+    }
   | { type: 'title'; answer: TitleAnswer }
   | { type: 'here' }
   | TvScreen
@@ -271,7 +289,7 @@ export function liveController(send: (frame: object) => void, now = Date.now) {
       current.generation !== basis.generation ||
       current.film !== basis.film ||
       current.episodeId !== basis.episodeId ||
-      (type !== 'replace' && current.countdown !== basis.countdown)
+      current.countdown !== basis.countdown
     )
       return false
     last = undefined
@@ -284,19 +302,16 @@ export function liveController(send: (frame: object) => void, now = Date.now) {
       last = frame
       received = now()
     },
-    /** Starts the title on a TV that waits for one. Over what is on, it
-     * gives back what to run once she confirms: false when the TV plays
-     * something else by then. */
+    /** Starts the title on a TV that waits for one, or puts it in the place
+     * of what is on, which she confirmed. False when the TV said nothing
+     * lately that takes it. */
     cast(target: TvTitle) {
-      if (last?.type === 'ready' && fresh()) {
-        const { nonce } = last
-        last = undefined
-        send({ type: 'start', ...target, nonce })
-        return
-      }
-      const basis = state()
-      if (!basis) return
-      return () => consume(basis, 'replace', target)
+      if (last?.type !== 'ready' || !fresh())
+        return consume(state(), 'replace', target)
+      const { nonce } = last
+      last = undefined
+      send({ type: 'start', ...target, nonce })
+      return true
     },
     command(
       basis: Playback | undefined,

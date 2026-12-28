@@ -1,6 +1,7 @@
 import type { Profile, ShelfData } from './client.ts'
 import { playbackDetails, viewingSelection } from './handoff.ts'
 import {
+  CANCEL,
   liveController,
   type RemoteFrame,
   type SentTitle,
@@ -13,21 +14,25 @@ import type { remoteLink, RemoteLinkState, RemoteTv } from './remote-link.ts'
 // What the phone does with its open TVs outside the remote (#3037): the bar
 // above the tabs, and Assistir na TV from a title's page.
 
-const OPENING = 'A TV já está abrindo outro título. Tente de novo em instantes.'
-const ANSWERS: Record<TitleAnswer, (tv: string) => string> = {
+/** `busy` is not here: it asks. */
+const ANSWERS: Record<Exclude<TitleAnswer, 'busy'>, (tv: string) => string> = {
   opening: (tv) => `Abrindo em ${tv}.`,
   asking: () => 'Outro perfil está escolhido lá. Confirme na TV.',
   nobody: () => 'Na TV, escolha quem vai assistir e tente de novo.',
-  busy: () => OPENING,
   declined: () => 'A TV não aceitou o título.',
 }
+/** Only a TV with an app from before #4921 refuses what she confirmed. */
+const OLDER =
+  'O Finder desta TV não troca o que ela está fazendo agora. Feche o título na TV ou atualize o app dela e tente de novo.'
+/** How long an older TV has to let go of what it opens. */
+const OLDER_MS = 60_000
 /** The TV closed, or its connection did. */
 export const AWAY = (tv = 'A TV') =>
   `${tv} não respondeu. Veja se o Finder está aberto nela.`
 
 /** What came of a title: the TV's answer or, without one, `away`: it is
- * gone, `changed`: it plays another by now, `no_tv`: none is open. */
-export type Said = TitleAnswer | 'away' | 'changed' | 'no_tv'
+ * gone, `no_tv`: none is open. */
+export type Said = TitleAnswer | 'away' | 'no_tv'
 
 /** The question of several TVs, from a title's page. */
 export const WHICH_TV = 'Assistir em qual TV?'
@@ -46,6 +51,13 @@ type Asker = {
   sent?: () => void
 }
 
+/** Whether the TV opens, plays or is stuck on a title. One that waits for a
+ * title may have its player on the screen. */
+const has = ({ frame, screen }: RemoteLinkState) =>
+  frame?.type === 'state' ||
+  (frame !== undefined && 'loading' in frame && frame.loading !== undefined) ||
+  (frame?.type !== 'ready' && screen?.at === 'player')
+
 /** Assistir na TV: takes the TV, then plays there as the TV allows. It asks
  * which TV when several are open and none is in control, and asks before it
  * replaces what is on. */
@@ -55,15 +67,21 @@ export function watchOnTv(
     'state' | 'subscribe' | 'control' | 'send'
   >,
   page: Asker,
+  now = Date.now,
 ) {
   /** The answers are for the last one who asked. */
   let asker = page
   const say = (words: string, given: Said) => asker.say(words, given)
-  const playback = liveController(link.send)
+  const playback = liveController(link.send, now)
   let frame: RemoteFrame | undefined
   let answer: RemoteLinkState['answer']
   /** The title for a TV the phone is still taking. */
   let waiting: { tv: RemoteTv; title: TvTitle; name: string } | undefined
+  /** The last title sent, and whether she said yes to replacing with it. */
+  let sent: { title: TvTitle; name: string; confirmed: boolean } | undefined
+  /** The one an older TV gets once it lets go of what it opens. `left`: it was
+   * told to. */
+  let after: { title: TvTitle; until: number; left?: boolean } | undefined
 
   link.subscribe(() => {
     const state = link.state()
@@ -73,11 +91,18 @@ export function watchOnTv(
     }
     if (state.answer !== answer) {
       answer = state.answer
-      if (answer && state.tv)
-        say(ANSWERS[answer.answer](state.tv.name), answer.answer)
+      if (answer && state.tv) answered(answer.answer, state.tv.name)
     }
     if (waiting) settle(waiting, state)
+    if (after) replaceOlder(after)
   })
+
+  function answered(given: TitleAnswer, tv: string) {
+    if (given !== 'busy') return say(ANSWERS[given](tv), given)
+    // It opened another as this one went.
+    if (sent && !sent.confirmed) return confirm(sent.title, sent.name)
+    say(OLDER, given)
+  }
 
   function settle(
     { tv, title, name }: NonNullable<typeof waiting>,
@@ -94,38 +119,69 @@ export function watchOnTv(
     }
   }
 
-  function deliver(given: TvTitle, name: string) {
-    const { screen, accepts = [] } = link.state()
-    const { position, ...plain } = given
-    // One from before #3768 starts where the server knows.
-    const title =
-      position !== undefined && accepts.includes('place') ? given : plain
-    if (frame?.type === 'ready') {
-      asker.sent?.()
-      return void playback.cast(title)
-    }
-    if (frame?.type === 'state') {
-      const replace = playback.cast(title)
-      if (!replace) return say(OPENING, 'busy')
-      return asker.ask({
-        title: 'Substituir o que está passando na TV?',
-        text: `${name} entra no lugar.`,
-        answers: [
-          {
-            text: 'Substituir na TV',
-            onPress: () => {
-              asker.taking?.(link.state().tv?.name ?? '')
-              asker.sent?.()
-              if (!replace())
-                say('A TV mudou de título. Tente de novo.', 'changed')
-            },
-          },
-        ],
-      })
-    }
-    if (screen?.at === 'player') return say(OPENING, 'busy')
+  /** As this TV takes it: one from before #3768 starts where the server
+   * knows. */
+  function fitting({ position, ...plain }: TvTitle): TvTitle {
+    const place =
+      position !== undefined && link.state().accepts?.includes('place')
+    return place ? { ...plain, position } : plain
+  }
+
+  /** With nothing on the title goes at once; over what the TV opens, plays or
+   * is stuck on, only after she says yes. */
+  function deliver(title: TvTitle, name: string) {
+    if (has(link.state())) return confirm(title, name)
+    sent = { title, name, confirmed: false }
     asker.sent?.()
-    link.send({ type: 'title', ...title })
+    const target = fitting(title)
+    if (!playback.cast(target)) link.send({ type: 'title', ...target })
+  }
+
+  function confirm(title: TvTitle, name: string) {
+    asker.ask({
+      title: 'Substituir o que está passando na TV?',
+      text: `${name} entra no lugar.`,
+      answers: [
+        {
+          text: 'Substituir na TV',
+          onPress: () => {
+            asker.taking?.(link.state().tv?.name ?? '')
+            asker.sent?.()
+            sent = { title, name, confirmed: true }
+            replace(title)
+          },
+        },
+      ],
+    })
+  }
+
+  /** In the place of whatever the TV has by now, and not of what it had when
+   * she was asked. */
+  function replace(title: TvTitle) {
+    if (link.state().accepts?.includes('replace'))
+      return link.send({ type: 'title', replace: true, ...fitting(title) })
+    after = { title, until: now() + OLDER_MS }
+    replaceOlder(after)
+  }
+
+  /** A TV from before #4921 only replaces what plays. One that opens a title
+   * is told to leave it, by Cancelar or, on a question without it, by Voltar,
+   * and gets this one then; one that shows no button gets it once the first plays. */
+  function replaceOlder(next: NonNullable<typeof after>) {
+    if (now() > next.until) after = undefined
+    else if (playback.cast(fitting(next.title))) after = undefined
+    else if (!has(link.state())) {
+      after = undefined
+      link.send({ type: 'title', ...fitting(next.title) })
+    } else if (frame && 'loading' in frame && !next.left) {
+      const choices = frame.loading?.choices
+      if (!choices?.length) return
+      next.left = true
+      if (choices.includes(CANCEL))
+        return link.send({ type: 'choose', value: CANCEL })
+      for (const action of ['down', 'up'] as const)
+        link.send({ type: 'key', key: 'back', action })
+    }
   }
 
   function take(tv: RemoteTv, title: TvTitle, name: string) {
@@ -136,11 +192,12 @@ export function watchOnTv(
 
   const drop = () => {
     waiting = undefined
+    after = undefined
   }
   /** `by`: the player's own Ver na TV (#3768), which asks and says over it.
    * Gives back what forgets a title still on its way to the TV. */
   return (title: TvTitle, name: string, by = page) => {
-    waiting = undefined
+    drop()
     asker = by
     const { tv, tvs = [] } = link.state()
     if (by.selected !== undefined && tv?.id !== by.selected) {
@@ -151,7 +208,7 @@ export function watchOnTv(
     }
     if (tv) {
       // Over what plays it asks first.
-      if (frame?.type !== 'state') asker.taking?.(tv.name)
+      if (!has(link.state())) asker.taking?.(tv.name)
       deliver(title, name)
       return drop
     }
@@ -185,7 +242,7 @@ export function tvBar({ tv, tvs = [] }: Pick<RemoteLinkState, 'tv' | 'tvs'>) {
  * and takes `cast` as it takes a title sent to it: at once for the profile
  * chosen here, and only after it asks for any other. */
 export function titleFromPhone(
-  cast: SentTitle,
+  sent: SentTitle,
   shell?: {
     household: string
     viewers: Profile[]
@@ -194,6 +251,9 @@ export function titleFromPhone(
   },
 ): { answer: TitleAnswer; viewing?: object } {
   if (!shell) return { answer: 'nobody' }
+  // Nothing is on there: it replaces nothing.
+  const cast = { ...sent }
+  delete cast.replace
   const selection = viewingSelection(shell.viewers, shell.chooser)
   const { films, rows = [], series = [], unfinished = [] } = shell.shelf
   // The name and the wide image of the loading screen (#3182), for what this
