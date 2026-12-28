@@ -3,6 +3,7 @@
 // release name are in Detalhes (details-panel.ts). source-card-golden.json
 // holds the examples, which the Android port reads too.
 
+import { RECORDING } from './cinema-recording.ts'
 import {
   languageInWords,
   languageMark,
@@ -39,7 +40,8 @@ export type SourceCard = {
   dubbed?: true
   /** `5.1`, `estéreo`... */
   channels?: string
-  /** `recomendada` on the best ranked, `em reprodução` on the one playing. */
+  /** `gravação de cinema`, `recomendada` on the best ranked, `em reprodução` on
+   * the one playing. */
   notes: string[]
   /** The whole card in words, for a screen reader. */
   spoken: string
@@ -113,8 +115,9 @@ function hdrOf({ hdr = [] }: SourceDetail) {
 export function sourceCard(
   detail: SourceDetail,
   listener: Listener,
-  notes: string[] = [],
+  place: string[] = [],
 ): SourceCard {
+  const notes = detail.camera ? [RECORDING, ...place] : place
   const audio = listedLanguages(detail, listener)
   const shown = audio.slice(0, SHOWN)
   const more = audio.length - shown.length || undefined
@@ -164,7 +167,7 @@ export function sourceGroups(
   playing: number,
   listener: Listener,
 ): SourceGroup[] {
-  const best = Math.min(...details.map((d) => d.next))
+  const best = Math.min(...details.filter((d) => !d.camera).map((d) => d.next))
   const sorted = [...details].sort(
     (a, b) => (b.resolution ?? -1) - (a.resolution ?? -1) || a.next - b.next,
   )

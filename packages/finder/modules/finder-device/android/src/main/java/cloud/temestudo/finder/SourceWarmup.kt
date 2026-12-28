@@ -141,7 +141,7 @@ internal class SourceWarmup(
         val setAside = store.setAside.ofAll(episode ?: title, language.needed)
         val picked = store.lastFile(chooser, episode ?: title)?.takeIf { it.picked }?.file
         fun candidates(wanted: String?, left: Set<String>) =
-            raceCandidates(list, null, left, store.quality().maxResolution, wanted, first, unread = true)
+            raceCandidates(list, null, left, store.quality().maxResolution, wanted, first, unread = true, picked = picked)
         val ranked = candidates(language.requested, setAside - setOfNotNull(picked))
             .ifEmpty { language.nextOf(candidates(null, setAside - setOfNotNull(first))) }
             .ifEmpty { language.nextOf(candidates(null, emptySet())) }.filter(language::accepts)
