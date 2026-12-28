@@ -12,6 +12,22 @@ export async function cinemaMatches(scope: 'current' | 'all') {
   )
 }
 
+// The gallery only needs a set of catalog IDs. No map or checkout data
+// crosses the boundary, even for films in pre-sale.
+export async function cinemaProgramme() {
+  const schedules = await cinemaSchedules()
+  const matches = await cinemaTitles(schedules, 'all')
+  const partial = schedules.some(
+    (s) => s.unavailable || s.failedDays.length > 0,
+  )
+  const warning = schedules.every((s) => s.unavailable)
+    ? 'A programação dos cinemas está indisponível agora.'
+    : partial
+      ? 'Parte da programação não carregou. Pode haver outros filmes em exibição.'
+      : undefined
+  return { filmIds: [...matches.keys()], warning }
+}
+
 // Keep provider spellings intact for the checkout and seat keys. Only a
 // verified catalog ID can join showtimes under different titles.
 export async function cinemaTitles(

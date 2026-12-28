@@ -128,6 +128,10 @@ export const Route = createFileRoute('/explorar')({
   validateSearch: exploreRouteSearch,
   loaderDeps: ({ search }) => exploreList(search),
   beforeLoad: ({ context: { owner }, location, search }) => {
+    if (owner?.borrowed && 'cinema' in search && search.cinema) {
+      const { cinema: _, ...rest } = search
+      throw redirect({ to: '/explorar', search: rest, replace: true })
+    }
     if (owner) return ownRating(search, owner.person)
     const destaque = highlightOf(search)
     if (destaque === 'lancamentos' && !search.avaliar) {
@@ -404,7 +408,7 @@ function CatalogRoute({ search: address }: { search: RatingModeSearch }) {
     return failed ? <LoadFailed /> : <PageSkeleton shape="grid" />
   return (
     <GalleryScreen
-      cinemas={!!owner && !owner.borrowed}
+      cinemas={!owner?.borrowed}
       sheet={
         search.q
           ? {

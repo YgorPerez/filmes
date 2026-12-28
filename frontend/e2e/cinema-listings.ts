@@ -108,6 +108,8 @@ async function offlineCinemaListing(input: string) {
   if (process.env.E2E_FILM_CINEMAS === 'offline')
     return new Response(null, { status: 503 })
   const catalog = process.env.E2E_FILM_CINEMAS === '1'
+  if (catalog)
+    appendFileSync(process.env.FILMES_DATABASE + '.listing-reads', 'read\n')
   if (url.hostname === 'moocaplaza.com.br') return moocaListing(catalog)
   if (
     url.hostname === 'www.internacionalshopping.com' &&

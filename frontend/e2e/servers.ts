@@ -158,7 +158,9 @@ export function appEnv(file: string): Record<string, string> {
       FILMES_DATA_STORE: 'sqlite',
       FILMES_USERS_DB: `${engine}/users.sqlite`,
     }),
-    ...(file === 'film-cinemas.e2e.ts' && { E2E_FILM_CINEMAS: '1' }),
+    ...(['film-cinemas.e2e.ts', 'explore-cinema.e2e.ts'].includes(file) && {
+      E2E_FILM_CINEMAS: '1',
+    }),
     ...(file === 'film-cinemas-unavailable.e2e.ts' && {
       E2E_FILM_CINEMAS: 'offline',
     }),
