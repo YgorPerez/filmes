@@ -6,7 +6,12 @@ import { addons as listed } from './addons/index'
 import { hdrFormats } from './addons/release'
 import { asKnown, knownSufficient } from './known-sufficient'
 import { isDirect } from './direct-http'
-import { leadEquivalents, likenessOf, namedLikeness } from './equivalent-files'
+import {
+  groupsOf,
+  leadEquivalents,
+  likenessOf,
+  namedLikeness,
+} from './equivalent-files'
 import type { Copy, ResumeCount } from './resume-counts'
 import { withLinks, type Place } from './direct-rank'
 import {
@@ -16,7 +21,7 @@ import {
   linkTracks,
   speaksAny,
 } from './direct-tracks'
-import { isUnstated, withHeardAudio } from './heard-audio'
+import { isUnstated, tracksByFile, withHeardAudio } from './heard-audio'
 import { withPublicTrackers } from './live-seeds'
 import { asSearch } from './play-first'
 import { readsLinks, withTrackCodecs } from './self-sufficient'
@@ -394,9 +399,24 @@ export type RankedKey = {
 export type Observation = {
   throughput?: number
   peers?: number
-  /** How long it took to open says nothing of whether it then played well. */
-  slowDirect?: true
-  promptDirect?: true
+  /** How the direct file opened there lately. That says nothing of whether it
+   * then played well. */
+  opened?: Exclude<Seen, 'unseen'>
+}
+
+/** How a direct file opened on a TV, the one to try first ahead. `unseen` is no
+ * timing, or neither prompt nor slow; `failed` did not open at all. */
+export const PACE = ['prompt', 'unseen', 'slow', 'failed'] as const
+export type Seen = (typeof PACE)[number]
+const OPENED = [
+  ['promptDirect', 'prompt'],
+  ['slowDirect', 'slow'],
+  ['failedDirect', 'failed'],
+] as const
+/** One said to have opened in two ways is as good as not seen. */
+function openedOf(about: Record<string, unknown>) {
+  const [said, another] = OPENED.filter(([flag]) => about[flag] === true)
+  return another ? undefined : said?.[1]
 }
 
 /** The bytes a second a height needs to play without stalling, a rough
@@ -508,8 +528,7 @@ export function observedOf(value: unknown) {
       seen.set(file, {
         throughput: throughput as number | undefined,
         peers: peers as number | undefined,
-        ...(about.slowDirect === true && { slowDirect: true as const }),
-        ...(about.promptDirect === true && { promptDirect: true as const }),
+        opened: openedOf(about),
       })
   }
   return seen.size ? seen : undefined
@@ -842,6 +861,13 @@ const heldInFullHd = (s: Stream, route: PlaybackRoute, ranking: Ranking) =>
   (s.resolution ?? 0) >= 1080 &&
   held(s, ranking)
 
+/** The files of the exact height she picked (#4807): one the debrid holds, in
+ * the wanted language, leads the rest at any height. */
+const heldAtExact = (s: Stream, route: PlaybackRoute, ranking: Ranking) =>
+  route === 'debrid' &&
+  held(s, ranking) &&
+  wanted(s, ranking.requestedAudio ?? ranking.language, ranking)
+
 /** Known to play by itself, it goes ahead of better pictures (#3315), unless
  * she picked a quality it does not have (#3240). */
 const leadsAlone = (
@@ -1116,6 +1142,9 @@ const before = (a: readonly number[], b: readonly number[]) => {
   return 0
 }
 
+/** `atExact`: every file has the exact height she picked. */
+type GroupRanking = Ranking & { atExact?: boolean }
+
 type Ranked = Stream & {
   route?: 'torrent'
   /** Known to play by itself for whoever asks (`known-sufficient.ts`). */
@@ -1130,7 +1159,19 @@ function directMp4(s: Ranked, ranking: Ranking) {
   )
 }
 
-type FileRank = { stream: Ranked; route: PlaybackRoute; tiers: number[] }
+type FileRank = {
+  stream: Ranked
+  route: PlaybackRoute
+  /** Whether the debrid it opens through converts links. */
+  converts: boolean
+  key: number[]
+  /** The key it would have if its tracks did not prove that it plays by itself
+   * (#3315). */
+  unproven: () => number[]
+}
+
+/** A key without its `sharedOrder`: every rule above the seeds. */
+const aboveSeeds = (key: readonly number[]) => key.slice(0, -2)
 
 /** Why the file could not play in place of another, whatever that one is. */
 function unfitOf({ stream, route }: FileRank, ranking: Ranking): Copy['unfit'] {
@@ -1144,62 +1185,75 @@ function unfitOf({ stream, route }: FileRank, ranking: Ranking): Copy['unfit'] {
   return directMp4(stream, ranking) ? undefined : 'not-direct'
 }
 
-/** What a file has in common with the ones that may play in its place (#4960):
- * a ready MP4 this device opens as it is, through the same key, that every rule
- * above the seeds puts in the same place. None for any other file. */
-function equivalence(file: FileRank, asked: Ranking) {
-  const { stream, tiers } = file
-  const ranking = throughKey(stream, asked)
-  if (unfitOf(file, ranking)) return
-  const likeness = likenessOf(stream)
-  const key = asked.keys?.findIndex(({ cached }) => cached === ranking.cached)
-  return likeness && JSON.stringify([tiers, key, likeness])
+/** The group of each file with the ones that may play in its place (#4960): the
+ * ready MP4s this device opens as they are, through the same key, that every
+ * rule above the seeds puts in the same place, and that a viewer cannot tell
+ * apart. None for any other file. */
+function equivalents(ranked: readonly FileRank[], asked: Ranking) {
+  const tracks = tracksByFile(ranked.map(({ stream }) => stream))
+  const groups = groupsOf(
+    ranked.map((file) => {
+      const { stream, key } = file
+      const ranking = throughKey(stream, asked)
+      if (unfitOf(file, ranking)) return undefined
+      const through = asked.keys?.findIndex(
+        ({ cached }) => cached === ranking.cached,
+      )
+      return likenessOf(stream, tracks.get(stream), [aboveSeeds(key), through])
+    }),
+  )
+  return { tracks, groups }
 }
 
-/** Behind the ones not seen yet when it opened slowly, ahead of them when it
- * opened promptly; one said to be both is as good as not seen. */
-const paceOf = (seen?: Observation) =>
-  last(seen?.slowDirect === true) - last(seen?.promptDirect === true)
-
-/** The file for the counts of `resume-counts.ts`. */
-function copyOf(file: FileRank, asked: Ranking): Copy {
-  const { stream, tiers } = file
-  const group = equivalence(file, asked)
-  const settled = group === undefined ? 'unsettled' : undefined
-  return {
-    file: playbackFile(stream),
-    group,
-    unfit: unfitOf(file, throughKey(stream, asked)) ?? settled,
-    named: JSON.stringify(namedLikeness(stream)),
-    languages: (stream.heard ?? stream.audio).map(languageBase),
-    place: JSON.stringify(tiers.filter((_, i) => !PROVEN.includes(i))),
-    read: stream.selfSufficient === true || stream.heard !== undefined,
-  }
+/** The files for the counts of `resume-counts.ts`. */
+function copiesOf(ranked: readonly FileRank[], asked: Ranking) {
+  const { tracks, groups } = equivalents(ranked, asked)
+  return ranked.map((file, i): Copy => {
+    const { stream, unproven } = file
+    const group = groups[i]
+    const settled = group === undefined ? 'unsettled' : undefined
+    return {
+      file: playbackFile(stream),
+      group,
+      unfit: unfitOf(file, throughKey(stream, asked)) ?? settled,
+      named: namedLikeness(stream),
+      size: stream.size,
+      languages: (stream.heard ?? stream.audio).map(languageBase),
+      place: JSON.stringify(aboveSeeds(unproven())),
+      read: tracks.has(stream),
+    }
+  })
 }
 
 /** The automatic resume of a TV goes by how the files opened there lately
  * (#4929, #4961), among equivalents wherever they are (#4960). A slow open says
- * nothing about bandwidth, so the file stays right behind them. */
-function byOpening<T extends FileRank>(ranked: T[], asked: Ranking) {
+ * nothing about bandwidth, so the file stays right behind them; one that did not
+ * open stays behind the slow ones too. */
+function byOpening(ranked: FileRank[], asked: Ranking) {
   const { browser, device, pickedQuality, observed } = asked
   if (!browser || device !== 'tv' || pickedQuality) return ranked
-  asked.resume?.ranked(() => ranked.map((file) => copyOf(file, asked)))
-  if (!observed) return ranked
-  const pace = ({ stream }: T) => paceOf(observed.get(playbackFile(stream)))
-  if (!ranked.some(pace)) return ranked
-  return leadEquivalents(ranked, (file) => equivalence(file, asked), pace)
+  asked.resume?.ranked(() => copiesOf(ranked, asked))
+  const openings = ranked.map(
+    ({ stream }) => observed?.get(playbackFile(stream))?.opened,
+  )
+  if (!openings.some(Boolean)) return ranked
+  const { groups } = equivalents(ranked, asked)
+  return leadEquivalents(
+    ranked.map((file, i) => ({
+      file,
+      group: groups[i],
+      pace: PACE.indexOf(openings[i] ?? 'unseen'),
+    })),
+  ).map(({ file }) => file)
 }
-
-/** The places of `tiersOf` where a file goes ahead for what its tracks prove:
- * that it plays by itself (#3315). */
-const PROVEN = [4, 9]
 
 /** The order source choice follows (#2575): plays on this device > not one a
  * debrid that tells its cache would have to fetch first (#3454) > audio in
  * the requested language, else the profile's > no camera recording
  * (#3598) > known to play by itself in it, on the website alone (#3315), below a quality she picked only between equal
  * pictures (#3240) > sustainable by what the device
- * saw > held by Real-Debrid from 1080p up (#3240, #3735); for a browser, also
+ * saw > at the exact height she picked, held by the debrid (#4807) > held by
+ * Real-Debrid from 1080p up (#3240, #3735); for a browser, also
  * already received (#2638) > highest quality (#3735) > a language it is known
  * to have, over one the server still has to read (#3778) > nothing to convert > the throughput and peers the device
  * saw > how often and how soon the provider's files played on comparable
@@ -1216,15 +1270,14 @@ const PROVEN = [4, 9]
  * height (#3778). */
 function rankFiles(
   streams: readonly Stream[],
-  asked: Ranking,
+  asked: GroupRanking,
   onlyOne: boolean,
   inLanguage: number,
 ): Ranked[] {
   const language = asked.requestedAudio ?? asked.language
   const standing = standingOf(asked)
   const known = asked.debrid ? knownSufficient(streams, asked) : undefined
-  /** All that orders a file but how many share it. */
-  const tiersOf = (
+  const key = (
     s: Ranked,
     route: PlaybackRoute,
     ranking: Ranking,
@@ -1245,6 +1298,7 @@ function rankFiles(
       last(s.camera === true),
       last(!(alone && leadsAlone(s, ranking))),
       last(!sustainable(s, seen)),
+      last(!(asked.atExact && heldAtExact(s, route, ranking))),
       last(
         !leads ||
           !(heldInFullHd(s, route, ranking) || readyInBrowser(ranking, seen)),
@@ -1257,17 +1311,9 @@ function rankFiles(
       ...(compared ? standing(route, s.addons[0] ?? '') : NEUTRAL),
       // Below 1080p, what Real-Debrid already holds only breaks a tie (#2567).
       last(route !== 'debrid' || !held(s, ranking)),
+      ...sharedOrder(s, language, ranking),
     ]
   }
-  const key = (
-    s: Ranked,
-    route: PlaybackRoute,
-    ranking: Ranking,
-    compared?: boolean,
-  ) => [
-    ...tiersOf(s, route, ranking, compared),
-    ...sharedOrder(s, language, ranking),
-  ]
   /** The better route of a stream both reach. History decides between them
    * only when both routes have it: a route nobody played is not worse. */
   const routeOf = (s: Ranked, ranking: Ranking): PlaybackRoute => {
@@ -1300,9 +1346,14 @@ function rankFiles(
         : stream
       const route = routeOf(compared, ranking)
       const converts = ranking.debrid && ranking.debrid.converts
-      const tiers = tiersOf(stream, route, ranking)
-      const shared = sharedOrder(stream, language, ranking)
-      return { stream, route, converts, tiers, key: [...tiers, ...shared] }
+      return {
+        stream,
+        route,
+        converts,
+        key: key(stream, route, ranking),
+        unproven: () =>
+          key({ ...stream, selfSufficient: undefined }, route, ranking),
+      }
     })
   keyed.sort((a, b) => before(a.key, b.key))
   return byOpening(keyed, asked).map(
@@ -1410,6 +1461,7 @@ function rankExact(streams: readonly Stream[], picked: Ranking): Ranked[] {
           ...asked,
           // All that is asked of a group is its own height.
           cap: down === Infinity ? asked.cap : exact - down!,
+          atExact: down === 0,
         },
         streams.length === 1,
       ),
@@ -1437,7 +1489,7 @@ export function rank(streams: readonly Stream[], asked: Ranking) {
  * quality, and before the device's own peers (`direct-rank.ts`, #3602). */
 function rankEvery(
   streams: readonly Stream[],
-  asked: Ranking,
+  asked: GroupRanking,
   onlyOne: boolean,
 ): Ranked[] {
   const links = streams.filter(isDirect)

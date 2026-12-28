@@ -6,6 +6,7 @@ import {
   browser,
   casa,
   chromecast,
+  failed,
   idOf,
   order,
   plays,
@@ -69,6 +70,42 @@ test('a TV keeps the slow file ahead of any copy that is not surely the same to 
     ),
     'dual audio': named('Film.2021.1080p.H264.AAC.Dual.German.mp4'),
     'another cut': named("Film.2021.Director's.Cut.1080p.H264.AAC.German.mp4"),
+    ...Object.fromEntries(
+      [
+        'Ultimate.Edition',
+        'Ultimate.Cut',
+        'Redux',
+        'Alternate.Ending',
+        'Final-Cut',
+        'Director.s.Cut',
+        'Part.1',
+        '_Extended_',
+        '_HC_',
+      ].map((cut) => [
+        cut,
+        named(`Film.2021.${cut}.1080p.H264.AAC.German.mp4`),
+      ]),
+    ),
+    'one cut of two': {
+      a: { seeds: 90, name: 'Film.2021.Extended.1080p.H264.AAC.German.mp4' },
+      b: { name: 'Film.2021.Ultimate.Extended.1080p.H264.AAC.German.mp4' },
+    },
+    ...Object.fromEntries(
+      'Hin Tam Tel Fre Fra Pol Chi Cze Swe Malayalam Kannada Bengali _French_'
+        .split(' ')
+        .map((said) => [
+          said,
+          named(`Film.2021.1080p.H264.AAC.German.${said}.mp4`),
+        ]),
+    ),
+    'much smaller': { a: { seeds: 90, size: 12 }, b: { size: 9.5 } },
+    'much larger': { a: { seeds: 90, size: 9.5 }, b: { size: 12 } },
+    'no size said': { a: { seeds: 90, size: 12 }, b: {} },
+    'another source': {
+      a: { seeds: 90, name: 'Film.2021.1080p.BluRay.H264.AAC.German.mp4' },
+      b: { name: 'Film.2021.1080p.WEBRip.H264.AAC.German.mp4' },
+    },
+    'no source named': named('Film.2021.1080p.BluRay.H264.AAC.German.mp4'),
     'burned-in subtitles': named('Film.2021.1080p.HC.H264.AAC.German.mp4'),
     'filmed in a cinema': {
       a: { seeds: 90, name: 'Film.2021.CAM.1080p.H264.AAC.German.mp4' },
@@ -86,6 +123,33 @@ test('a TV keeps the slow file ahead of any copy that is not surely the same to 
       }).toEqual({ why, before: 'ab', after: 'ab' })
     }
   }
+})
+
+test('the same cut, source and language written another way, at nearly the same size, is the same to watch', async () => {
+  const post = await casa(useFixture())
+  const alike: Files[] = [
+    { a: { seeds: 90, size: 10 }, b: { size: 8.1 } },
+    {
+      a: {
+        seeds: 90,
+        name: "Film.2021.Director's.Cut.1080p.Blu-Ray.H264.AAC.German.mp4",
+      },
+      b: { name: 'Film_2021_Director.s_Cut_1080p_BluRay_ H264 AAC German.mp4' },
+    },
+  ]
+  for (const files of alike) {
+    services(files)
+    expect(await order(post)).toBe('ab')
+    expect(await order(post, slow('a'))).toBe('ba')
+  }
+  // Close sizes do not chain: 'c' is near 'b', and not near 'a'.
+  services({
+    a: { seeds: 90, size: 10 },
+    b: { seeds: 80, size: 8.5 },
+    c: { size: 7.5 },
+  })
+  expect(await order(post, slow('a', 'b'))).toBe('abc')
+  expect(await order(post, prompt('c'))).toBe('abc')
 })
 
 test('several slow copies stay in their order behind the one not seen yet', async () => {
@@ -117,6 +181,9 @@ test('a copy that opened promptly here goes first, then the ones not seen, then 
   // Equal ones keep the order of the list.
   expect(await order(post, { ...slow('a'), ...prompt('e', 'd') })).toBe('decab')
   expect(await order(post, prompt('a', 'c', 'd', 'e'))).toBe('abcde')
+  // One that did not open goes behind the slow ones, wherever it was.
+  expect(await order(post, { ...slow('a'), ...failed('c', 'd') })).toBe('eabcd')
+  expect(await order(post, { ...slow('c'), ...failed('a') })).toBe('decab')
   // One that is not the same to watch gains nothing, and neither does a flag
   // that is not one, or a file said to be both.
   expect(await order(post, prompt('b'))).toBe('abcde')
@@ -166,6 +233,41 @@ test('what the tracks prove counts, and only against a copy that was read too', 
   expect(await order(post, slow('a'))).toBe('abc')
   recordTracks(idOf('c'), german(2, 1916))
   expect(await order(post, slow('a'))).toBe('cab')
+})
+
+test('tracks that state no language prove nothing, and the slow file still gives way (#4959)', async () => {
+  const post = await casa(useFixture())
+  services({ a: { seeds: 90 }, b: { seeds: 80 }, c: {} })
+  const unsaid = (channels: number) => ({
+    source: 'provider' as const,
+    video: { codec: 'h264', width: 1920, height: 800 },
+    audio: [
+      { language: null, codec: 'aac', channels, role: null, default: null },
+    ],
+  })
+  recordTracks(idOf('a'), unsaid(2))
+  expect(await order(post, slow('a'))).toBe('bca')
+  // Two files that were read are compared by what was read.
+  recordTracks(idOf('b'), unsaid(6))
+  expect(await order(post, slow('a'))).toBe('cab')
+  recordTracks(idOf('b'), unsaid(2))
+  expect(await order(post, slow('a'))).toBe('bca')
+})
+
+test('a copy that failed to open is not tried ahead of the slow file again (#4959)', async () => {
+  const post = await casa(useFixture())
+  for (const televise of [chromecast, browser]) {
+    const given = services(THREE)
+    const tv = await televise(post, { fails: ['c'] })
+    tv.send()
+    await plays(tv, 'a', 1)
+    tv.send()
+    await plays(tv, 'a', 3)
+    tv.send()
+    await plays(tv, 'a', 4)
+    expect(given.join('')).toBe('acaa')
+    expect(tv.asked.at(-1)!.observed).toEqual({ ...slow('a'), ...failed('c') })
+  }
 })
 
 test('Cast opens the later copy where the film stopped, and its numbers hold through a failure and a pick', async () => {
@@ -225,7 +327,10 @@ test('a TV browser goes back to the copy that opened promptly, ahead of one not 
   acts.fails = []
   tv.send()
   await plays(tv, 'c', 4)
-  expect(tv.asked.at(-1)!.observed).toEqual(prompt('c'))
+  expect(tv.asked.at(-1)!.observed).toEqual({
+    ...prompt('c'),
+    ...failed('a', 'b'),
+  })
   // One link for each file opened: none was asked for ahead.
   expect(given.join('')).toBe('abcc')
 })

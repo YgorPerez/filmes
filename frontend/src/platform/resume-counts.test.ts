@@ -10,9 +10,11 @@ import {
 } from 'vite-plus/test'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import {
+  ask,
   browser,
   casa,
   chromecast,
+  failed,
   idOf,
   order,
   plays,
@@ -69,6 +71,9 @@ test('a resume counts why its first file changed or stayed, and how the one it o
     [{ ...slow('a'), ...prompt('b') }, 'slow prompt-copy prompt', ['prompt']],
     [prompt('b'), 'unseen prompt-copy prompt', ['prompt']],
     [slow('a', 'b'), 'slow slow-copies slow', ['slow']],
+    [{ ...slow('a'), ...failed('b') }, 'slow failed-copies slow', ['failed']],
+    [{ ...failed('a'), ...slow('b') }, 'failed slow-copy slow', ['slow']],
+    [failed('a', 'b'), 'failed failed-copies failed', ['failed']],
     [prompt('a'), 'prompt already-prompt prompt', ['unseen']],
     // Nothing says how any of them opens.
     [undefined, 'unseen no-timing unseen', ['unseen']],
@@ -103,7 +108,7 @@ test('a slow file kept for want of an equivalent says what the others lack', asy
       ['different'],
     ],
     [
-      beside('Film.2021.1080p.H264.AAC.Italian.mp4'),
+      { a: { seeds: 90, size: 12 }, b: { size: 1.2 } },
       'no-equivalent',
       ['different'],
     ],
@@ -116,6 +121,13 @@ test('a slow file kept for want of an equivalent says what the others lack', asy
       copies,
     })
   }
+  // As a TV asks: by the languages of the profile, and not for a single one.
+  services(beside('Film.2021.1080p.H264.AAC.Italian.mp4'))
+  const profile = { requestedAudio: undefined, audio: 'de' }
+  expect(await counted(post, slow('a'), profile)).toEqual({
+    resumes: ['cast slow no-equivalent slow 1'],
+    copies: ['different'],
+  })
   // Each kind once for each resume, however many files are of it.
   services({ ...THREE, d: { name: DUAL }, e: {} })
   expect(await counted(post, slow('a'))).toEqual({
@@ -157,6 +169,43 @@ test('a slow file that stays first only because the server has read its tracks i
     resumes: ['cast slow unseen-copy unseen 1'],
     copies: ['unseen'],
   })
+})
+
+test('tracks that leave a language out were read all the same (#4959)', async () => {
+  const post = await casa(useFixture())
+  services({ a: { seeds: 90 }, b: { seeds: 80 } })
+  const { audio, ...tracks } = german()
+  const unsaid = { ...audio[0]!, language: null }
+  recordTracks(idOf('a'), { ...tracks, audio: [unsaid, ...audio] })
+  expect(await counted(post, slow('a'))).toEqual({
+    resumes: ['cast slow tracks-unread slow 1'],
+    copies: ['tracks-unread'],
+  })
+})
+
+test('a file the request may not open does not explain the resume (#4959)', async () => {
+  const post = await casa(useFixture())
+  services({ a: { seeds: 90 }, b: { seeds: 80 } })
+  expect(await counted(post, slow('a'), { blocked: [idOf('b')] })).toEqual({
+    resumes: ['cast slow only-file slow 1'],
+    copies: [],
+  })
+  expect(await counted(post, slow('a'), { blocked: [idOf('a')] })).toEqual({
+    resumes: ['cast unseen only-file unseen 1'],
+    copies: [],
+  })
+})
+
+test('a file the debrid still prepares counts its resume once, when it opens (#4959)', async () => {
+  const post = await casa(useFixture())
+  const more = { refresh: false, resumed: true }
+  services({ a: { unready: true } })
+  for (let asked = 0; asked < 3; asked++)
+    expect((await ask(post, undefined, more)).status).toBe(409)
+  expect(kept()).toEqual([])
+  services({ a: {} })
+  expect((await ask(post, undefined, more)).status).toBe(200)
+  expect(kept()).toEqual(['cast unseen only-file unseen 1'])
 })
 
 const TVS = {

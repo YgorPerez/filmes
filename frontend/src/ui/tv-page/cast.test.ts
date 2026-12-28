@@ -264,6 +264,7 @@ const flag = (name: string) => (file: string) => ({
 })
 const slowly = flag('slowDirect')
 const promptly = flag('promptDirect')
+const failing = flag('failedDirect')
 
 /** A Chromecast that plays the files `a`, `b`… in that order, each open taking
  * what `takes` says, or failing. `resume` is the next grant, and says how the
@@ -348,7 +349,7 @@ test('only how long a direct file took to open by itself is remembered (#4961)',
   expect(await after(9500, converted, 'film')).toBeUndefined()
 })
 
-test('a failed, cancelled or picked open says nothing, and a file that breaks is no longer prompt (#4961)', async () => {
+test('a file that did not open is remembered, a cancelled or picked open says nothing, and one that breaks is no longer prompt (#4961, #4959)', async () => {
   let takes: number | 'fails' | Promise<undefined> = 'fails'
   const { resume, on, last, video, player } = opening(() => {
     const now = takes
@@ -362,7 +363,7 @@ test('a failed, cancelled or picked open says nothing, and a file that breaks is
   takes = new Promise((resolve) => (late = resolve))
   expect(await resume({ film: 'tt9000102' })).toBeUndefined()
   takes = 300
-  expect(await resume()).toEqual(promptly('b'))
+  expect(await resume()).toEqual({ ...failing('a'), ...promptly('b') })
   late!(undefined)
   await settle()
   takes = 5000

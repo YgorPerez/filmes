@@ -19,12 +19,14 @@ import { fakeCast, fakeReceiver } from './fake-cast'
 import { personalPlayback, playback, saveDebrid } from './finder'
 import { hashOf } from './real-debrid'
 
-export const film = 'tt9000102'
-export const RELEASE = 'Film.2021.1080p.H264.AAC.German.mp4'
+const film = 'tt9000102'
+const RELEASE = 'Film.2021.1080p.H264.AAC.German.mp4'
 type File = {
   name?: string
   seeds?: number
-  /** The debrid does not have it ready. */
+  /** In GB, as an addon prints it. */
+  size?: number
+  /** The debrid does not have it ready, and fetches it when asked. */
   unready?: true
   /** The addon does not say which file of the torrent it is. */
   unplaced?: true
@@ -32,18 +34,21 @@ type File = {
 export type Files = Record<string, File>
 export const idOf = (letter: string) =>
   playbackFile({ hash: hashOf(letter), index: 0 })
-export const urlOf = (letter: string) => `https://cdn.example/${letter}.mp4`
+const urlOf = (letter: string) => `https://cdn.example/${letter}.mp4`
 export const slow = (...letters: string[]) =>
   Object.fromEntries(letters.map((one) => [idOf(one), { slowDirect: true }]))
+export const failed = (...letters: string[]) =>
+  Object.fromEntries(letters.map((one) => [idOf(one), { failedDirect: true }]))
 export const prompt = (...letters: string[]) =>
   Object.fromEntries(letters.map((one) => [idOf(one), { promptDirect: true }]))
 
-const listed = ([letter, { name = RELEASE, seeds, unplaced }]: [
+const listed = ([letter, { name = RELEASE, seeds, size, unplaced }]: [
   string,
   File,
 ]) => ({
   name: 'Torrentio ' + (/\d+p/.exec(name)?.[0] ?? ''),
-  title: name + (seeds ? `\n👤 ${seeds}` : ''),
+  title:
+    name + (seeds ? `\n👤 ${seeds}` : '') + (size ? `\n💾 ${size} GB` : ''),
   infoHash: hashOf(letter),
   ...(!unplaced && { fileIdx: 0 }),
   behaviorHints: { filename: name },
@@ -62,11 +67,15 @@ export function services(files: Files) {
           status: 'downloaded',
         })),
       )
+    if (path.endsWith('/addMagnet')) {
+      const magnet = (body as URLSearchParams).get('magnet')!
+      return Response.json({ id: 'T' + magnet.at(-1)! })
+    }
     const letter = /\/info\/T(\w)$/.exec(path)?.[1]
     if (letter)
       return Response.json({
         hash: hashOf(letter),
-        status: 'downloaded',
+        status: files[letter]!.unready ? 'downloading' : 'downloaded',
         files: [{ id: 1, path: '/film.mp4', selected: 1 }],
         links: ['https://real-debrid.com/d/' + letter],
       })
@@ -97,9 +106,9 @@ export async function casa(fixture: Fixture) {
 }
 export type Post = Awaited<ReturnType<typeof casa>>
 
-/** The letters of the files, in the order the API answers. */
-export async function order(post: Post, observed?: object, more: object = {}) {
-  const answer = await post('resolver', {
+/** What a TV asks the public API on an automatic play. */
+export const ask = (post: Post, observed?: object, more: object = {}) =>
+  post('resolver', {
     household: playback.household,
     film,
     attendees: ['bruno'],
@@ -117,6 +126,10 @@ export async function order(post: Post, observed?: object, more: object = {}) {
     observed,
     ...more,
   })
+
+/** The letters of the files, in the order the API answers. */
+export async function order(post: Post, observed?: object, more?: object) {
+  const answer = await ask(post, observed, more)
   expect(answer.status).toBe(200)
   const { sourceDetails } = (await answer.json()) as {
     sourceDetails: { fileId: string }[]

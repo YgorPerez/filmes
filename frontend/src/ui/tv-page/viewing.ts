@@ -39,7 +39,7 @@ import {
 import { castSources, sameFile } from './cast-files'
 import { type Listing, titleSources } from './converted-sources'
 import type { TvKey } from './keys'
-import type { Openings } from './openings'
+import type { Opened, Openings } from './openings'
 import { passing, Place } from './place'
 import {
   FIRST_MS,
@@ -402,13 +402,10 @@ export class Viewing {
     if (!this._resumed()) return
     return this._given.openings.of(this._scope())
   }
-  /** How long a direct file took to open by itself, or none when it failed. */
-  private _remember({ film, detail }: Found, took?: number) {
+  private _remember({ film, detail }: Found, how: Opened) {
     const file = detail.fileId
     if (film || !file || !/^[a-f0-9]{64}$/.test(file)) return
-    const { openings } = this._given
-    if (took === undefined) openings.failed(this._scope(), file)
-    else openings.opened(this._scope(), file, took)
+    this._given.openings.saw(this._scope(), file, how)
   }
   /** How the file opened, for the server's anonymous counts. */
   private _tell(file: Found, asked: number, reason?: string) {
@@ -494,7 +491,7 @@ export class Viewing {
       restricted: this._blocked,
       observed: this._observed(),
       // With nothing observed, the server still counts the resume (#4962).
-      resumed: this._resumed() || undefined,
+      resumed: this._resumed(),
       pickedQuality: false,
       play: playId(),
       context: CONTEXT,
@@ -570,7 +567,7 @@ export class Viewing {
       const began = performance.now()
       void openAt(this._player, first, position).then((reason) => {
         if (mine !== this._turn || !this._cancelOpening) return
-        this._remember(first, reason ? undefined : performance.now() - began)
+        this._remember(first, reason ? 'failed' : performance.now() - began)
         this._tell(first, asked, reason)
         if (reason) void attempt.failed(reason, () => resolve(undefined))
         else attempt.ready()
@@ -683,7 +680,7 @@ export class Viewing {
   /** It played, and then the file failed: the next one goes on from there. */
   private _stopped(reason: string) {
     this._files!.trouble('file_stopped', { reason })
-    this._remember(this._found!)
+    this._remember(this._found!, 'broke')
     if (reason === 'media_silent') {
       // Keep a manual choice or the last available picture (#4599).
       if (this._chosen === this._found || this._pending || this._cancelOpening)

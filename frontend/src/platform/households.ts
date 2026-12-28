@@ -3657,7 +3657,10 @@ async function resolvePlayback(
     },
     owner,
   )
-  if (!asking.signal.aborted) resume?.keep(answer.status === 200)
+  // 409: the debrid prepares the file, and the TV asks for it again and again.
+  // The answer that ends the wait is the one that counts.
+  if (!asking.signal.aborted && answer.status !== 409)
+    resume?.keep(answer.status === 200)
   // A concurrent read may have ruled out a file even when its peer
   // ends the request with a service error. Keep it out of explicit retries.
   if (failures.size) {

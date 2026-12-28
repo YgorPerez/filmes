@@ -53,6 +53,7 @@ const REPORT = {
     { step: 'start', ago: 5200, duration: 812, status: 200, reason: 'success' },
     { step: 'track', ago: 900, reason: 'subtitle', language: 'off' },
     { step: 'seek', ago: 400, reason: 'landed', position: 754 },
+    { step: 'pick', ago: 200, reason: 'media_stalled', route: 'link' },
     { step: 'media', ago: 3, reason: 'error' },
   ],
 }

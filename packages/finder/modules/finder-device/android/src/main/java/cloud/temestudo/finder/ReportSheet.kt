@@ -354,7 +354,7 @@ internal fun fileFacts(file: JSONObject) = named(
 internal fun stepLine(step: JSONObject): String {
     val rest = listOfNotNull(step.said("reason"), step.optInt("status").takeIf { it > 0 }?.let { "HTTP $it" },
         step.optInt("duration").takeIf { it > 0 }?.let { "$it ms" }, step.said("format")?.takeIf { it != "none" }, step.said("origin"),
-        step.said("language"), step.said("position")?.let { clock(it.toDouble().toInt()) }).joinToString(" · ")
+        step.said("route"), step.said("language"), step.said("position")?.let { clock(it.toDouble().toInt()) }).joinToString(" · ")
     val ago = "%.1f s antes".format(java.util.Locale.forLanguageTag("pt-BR"), step.optLong("ago") / 1000.0)
     return listOf(ago, step.optString("step"), rest).filter { it.isNotEmpty() }.joinToString(" · ")
 }
