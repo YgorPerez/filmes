@@ -86,7 +86,9 @@ export function useScreen(entrance?: (login: LoginPage) => Promise<Screen>) {
       // Nothing it still does after the limit reaches her.
       let over = false
       const isCurrent = () => !over && current()
-      reading.current = { load, isCurrent }
+      // A late shelf refresh can arrive while another page opens. Replaying
+      // its loader would start a new approval in Ajustes (#5057).
+      reading.current = shelves ? { load, isCurrent } : undefined
       // The way in for a device without a Casa is part of the same page, and
       // of its limit.
       const answer = async () => {
@@ -104,6 +106,11 @@ export function useScreen(entrance?: (login: LoginPage) => Promise<Screen>) {
         const result = await deadline(answer(), PAGE_LIMIT_MS)
         const came = () => opened(screenPath(result, device.television))
         if (!isCurrent()) return came()
+        // Only the screens freshScreen can update may be read again.
+        reading.current =
+          result.kind === 'shelf' || result.kind === 'profiles'
+            ? { load, isCurrent }
+            : undefined
         drawn.current = came
         setScreen(result)
       } catch (error) {
