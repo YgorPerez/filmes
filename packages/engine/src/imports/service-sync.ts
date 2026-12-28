@@ -694,6 +694,7 @@ export const bringEntries = Effect.fnUntraced(function* (
 
   const had = episodesOf(activeEntries(db, service, before))
   const has = episodesOf(activeEntries(db, service, list))
+  const watchedBefore = yield* readHistory(slug)
   yield* reconcileEpisodes(db, person, service, had, has, today, via)
   // Only what is new: one she took out of the Finder stays out, until she
   // watches it again there.
@@ -703,6 +704,24 @@ export const bringEntries = Effect.fnUntraced(function* (
   const ofAccount = (entries: readonly PlacedEntry[]) =>
     episodesOf(entries.filter((entry) => entry.via === 'account'))
   const [then, now] = [ofAccount(before), ofAccount(list)]
+  if (via === 'account' && !agreed) {
+    // The account came without an episode that only a file had. The Finder
+    // stops showing it, but she removed it nowhere: the agreement stands, and
+    // the next combined run sends it to the account.
+    const inFiles = episodesOf(list.filter((entry) => entry.via === 'file'))
+    const left = new Set((yield* readHistory(slug)).map((line) => line.episode))
+    let dirty = false
+    for (const { episode } of watchedBefore) {
+      if (left.has(episode) || then.has(episode) || !inFiles.has(episode))
+        continue
+      const place = 'watched ' + shownEpisode(episode)
+      const row = ledger.get(place)
+      if (row?.value !== 'watched') continue
+      ledger.set(place, { ...row, observed: { ...row.observed, finder: null } })
+      dirty = true
+    }
+    if (dirty) yield* keep(slug, ledger)
+  }
   const fresh = new Map(
     [...has].flatMap(([id, any]) => {
       if (!had.has(id)) {
