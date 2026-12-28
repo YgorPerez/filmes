@@ -1,4 +1,5 @@
 import type {
+  AgreedEntry,
   NumberBase,
   ServiceChange,
   ServiceRead,
@@ -12,7 +13,7 @@ import {
   type Observation,
 } from './service-agreement.ts'
 import { without, type ServiceEntry } from './service-list.ts'
-import { changesNear, completeNear } from './service-near.ts'
+import { changesNear, completeNear, isWithheld } from './service-near.ts'
 import { changeOf, lastWatched } from './service-titles.ts'
 
 // What may be written to a service where a title is one entry (`oneEntry`, #4232). By Simkl's documentation of 2026-12-27:
@@ -103,6 +104,8 @@ export interface Entry {
   readonly listed: boolean
   /** Where its state would be, for one the agreement has no state of. */
   readonly unstated?: Pick<Agreement, 'id' | 'kind'> | undefined
+  /** The service only counts (`LiveService`). */
+  readonly counts?: boolean | undefined
 }
 
 /** The state a title gets with what puts it there. */
@@ -138,7 +141,7 @@ const isAway = (state: unknown) =>
 /** What goes to `service` of one title, and nothing wider than what is due. */
 export function fitted(
   service: ServiceId,
-  { due, rows, more, sure, noted, listed, unstated }: Entry,
+  { due, rows, more, sure, noted, listed, unstated, counts }: Entry,
 ): readonly Going[] {
   const film = rows.some(({ row }) => row.kind === 'film')
   const known =
@@ -200,6 +203,9 @@ export function fitted(
     // What may have no watch at all is not moved to where it would have one.
     if (watched) return known && isAway(has) ? [instead(one, 'watching')] : []
     if (value === 'planned') return [asIs(one)]
+    // With its last episode out here, an entry that says she is watching it
+    // stays there with none.
+    if (counts && value === null && !isAway(has)) return []
     return value === null && !rated ? [asIs(one)] : []
   })
 }
@@ -247,16 +253,37 @@ export const isSame = (a: ServiceTitle, b: ServiceTitle) =>
 
 /** Whether the read says all there is of the title, or that it is not there. */
 export const toldAll = (read: ServiceRead, title: ServiceTitle) =>
-  read.complete
+  !isWithheld(read, title) &&
+  (read.complete
     ? completeNear(read, title).some((other) => shares(other, title)) ||
       (read.whole &&
         !changesNear(read, title).some((other) => shares(other.title, title)))
-    : read.whole
+    : read.whole)
 
 /** Some services put a title in a list by themselves when a watch comes. */
 export const byItself = (change: ServiceChange) =>
   change.change === 'state' &&
   (change.state === 'watching' || change.state === 'completed')
+
+/** What a service that `counts` has of a title, by a list of its changes. */
+export const agreedOf = (
+  changes: readonly ServiceChange[],
+): AgreedEntry | null => {
+  if (changes.length === 0) return null
+  const rated = changes.find((one) => one.change === 'rated')
+  const stated = changes.find((one) => one.change === 'state')
+  return {
+    seen: Math.max(
+      0,
+      ...changes.flatMap(({ change, title }) =>
+        change === 'watched' ? [title.number ?? 1] : [],
+      ),
+    ),
+    rating: rated?.rating ?? null,
+    ...(rated?.exact !== undefined && { exact: rated.exact }),
+    state: stated?.state ?? null,
+  }
+}
 
 /** Whether the change takes all there is of the title. */
 const isBare = ({ change, title }: ServiceChange) =>
@@ -318,6 +345,7 @@ export const has = (read: ServiceRead, names: Names) =>
  * or that it left. Without the number the service lists it by, it may. */
 export const touches = (read: ServiceRead, names: Names, base: NumberBase) =>
   has(read, names) ||
+  names.some((name) => isWithheld(read, name)) ||
   names.some((name) =>
     completeNear(read, name).some((title) => shares(title, name)),
   ) ||

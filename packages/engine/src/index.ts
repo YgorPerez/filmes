@@ -937,6 +937,7 @@ export {
   type LiveService,
   type NumberBase,
   type ServiceAccess,
+  type AgreedEntry,
   type ServiceChange,
   type ServiceConnection,
   type ServiceRead,
@@ -954,6 +955,7 @@ export {
   type ServiceUndo,
 } from './imports/service-undo.ts'
 export type { WakeReason } from './runtime/ServiceWake.ts'
+export { kitsuService } from './sources/kitsu-service.ts'
 export { simklService } from './sources/simkl-service.ts'
 export {
   forgetService,

@@ -212,6 +212,9 @@ export function appEnv(file: string): Record<string, string> {
     // never resolves; the other files' servers run with the addons off.
     ...(file === 'services.e2e.ts' && {
       FILMES_TRAKT_CLIENT_ID: 'e2e',
+    }),
+    // The key of the tokens of every connected service, and all Kitsu needs.
+    ...(['services.e2e.ts', 'kitsu.e2e.ts'].includes(file) && {
       FILMES_TRAKT_TOKEN_KEY: Buffer.alloc(32, 42).toString('base64'),
     }),
     ...(file === 'operations.e2e.ts' && {
@@ -240,6 +243,7 @@ function additionalSources(file: string) {
   if (file === 'cinema-seats.e2e.ts')
     return ['--import', './e2e/cinema-seats.ts']
   if (file === 'services.e2e.ts') return ['--import', './e2e/trakt.ts']
+  if (file === 'kitsu.e2e.ts') return ['--import', './e2e/kitsu.ts']
   if (file === 'webrtc-signaling.e2e.ts')
     return ['--import', './e2e/torrent-addons.ts']
   return [

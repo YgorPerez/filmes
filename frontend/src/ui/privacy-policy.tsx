@@ -70,7 +70,19 @@ function DataWeKeep() {
         ela é a mesma quando você conecta de novo. Título adulto não entra, nem
         o nome. Se você conectar a sua conta do Trakt, guardamos o histórico, as
         notas, a lista para ver e as séries largadas que ele nos dá, com o nome,
-        os números e as datas de cada título, e isso entra no seu gosto.
+        os números e as datas de cada título, e isso entra no seu gosto. Se você
+        conectar a sua conta do Kitsu, guardamos a lista de animes que ele nos
+        dá: os episódios vistos, a nota, o estado e as datas, com o nome e os
+        números de cada anime, e o mesmo código feito do número da conta. Das
+        suas anotações de lá só vemos se existem, para não apagar um anime que
+        tem uma, e não as guardamos. Título adulto não entra, nem o nome.
+      </p>
+      <p>
+        <strong>A sua senha do Kitsu.</strong> O Kitsu não tem uma página de
+        autorização. Para conectar, você digita aqui a sua senha de lá. Ela
+        passa uma vez pelo nosso servidor, que a envia ao Kitsu, recebe uma
+        autorização em troca e a descarta. Não guardamos a senha nem o usuário,
+        e eles não entram em registro nem em relatório de falha.
       </p>
       <p>
         <strong>O que você publica.</strong> O Perfil, as Resenhas, os
@@ -144,10 +156,11 @@ function InTheHousehold() {
       <p>
         Algumas coisas pedem sempre a sua própria conta Google: baixar, exportar
         ou restaurar os seus dados, excluir a conta, mudar o seu PIN, conectar o
-        Trakt, o Simkl, um aparelho ou outro aplicativo, entregar a alguém um
-        perfil de que você cuida e, em seu nome, criar uma Casa, pôr alguém nela
-        e ver ou trocar a senha e o link dela. O perfil de uma criança não muda
-        a própria idade. O seu e-mail não aparece para quem abriu o seu perfil.
+        Trakt, o Simkl, o Kitsu, um aparelho ou outro aplicativo, entregar a
+        alguém um perfil de que você cuida e, em seu nome, criar uma Casa, pôr
+        alguém nela e ver ou trocar a senha e o link dela. O perfil de uma
+        criança não muda a própria idade. O seu e-mail não aparece para quem
+        abriu o seu perfil.
       </p>
       <p>
         Um Dono da Casa pode pôr nela alguém que já tem conta. Se for você, e se
@@ -330,9 +343,9 @@ function Purposes() {
         <li>
           <strong>Com o seu consentimento</strong> (art. 7º, I): o Perfil
           público, que você escolhe ao criar a conta e pode fechar quando
-          quiser; a conexão com o Trakt e com o Simkl; a importação do diário de
-          outra Pessoa; o ano de nascimento de uma criança; e o texto e a imagem
-          que você juntar no &quot;Relatar problema&quot;.
+          quiser; a conexão com o Trakt, com o Simkl e com o Kitsu; a importação
+          do diário de outra Pessoa; o ano de nascimento de uma criança; e o
+          texto e a imagem que você juntar no &quot;Relatar problema&quot;.
         </li>
         <li>
           <strong>Por interesse legítimo</strong> (art. 7º, IX): os registros de
@@ -450,6 +463,14 @@ function Sharing() {
           episódios vistos, nas notas, nos estados e na lista para ver.
         </li>
         <li>
+          <strong>Kitsu</strong> (fora do Brasil): se você conectar a sua conta,
+          enviamos a sua senha de lá uma vez, para receber a autorização, e
+          lemos a sua lista de animes. Com a autorização dada ao conectar,
+          enviamos os animes que já estão aqui, inclusive o que veio de outros
+          serviços, e depois as mudanças nos episódios vistos, nas notas e nos
+          estados.
+        </li>
+        <li>
           <strong>O serviço de push do seu navegador</strong> (do Google, da
           Apple, da Mozilla ou da Microsoft, nos Estados Unidos): entrega os
           avisos, se você permitir. O aviso vai cifrado.
@@ -498,12 +519,12 @@ function Retention() {
           &quot;Excluir minha conta&quot; os apaga na hora.
         </li>
         <li>
-          <strong>A conexão com o Simkl:</strong> enquanto você a mantiver. Ao
-          desconectar, apagamos na hora a autorização, a lista dele e o que veio
-          só de lá. Nos 30 dias depois de você conectar, guardamos também o que
-          o Finder enviou e o que havia lá antes, para poder desfazer. Se você
-          desconectar antes disso, esse registro é apagado na hora, e não dá
-          mais para desfazer.
+          <strong>A conexão com o Simkl ou com o Kitsu:</strong> enquanto você a
+          mantiver. Ao desconectar, apagamos na hora a autorização, a lista do
+          serviço e o que veio só de lá. Nos 30 dias depois de você conectar,
+          guardamos também o que o Finder enviou e o que havia lá antes, para
+          poder desfazer. Se você desconectar antes disso, esse registro é
+          apagado na hora, e não dá mais para desfazer.
         </li>
         <li>
           <strong>A conexão com o Trakt:</strong> enquanto você a mantiver. Ao
@@ -629,10 +650,11 @@ function Security() {
   return (
     <>
       <p>
-        Todo acesso é por HTTPS. As credenciais de outros serviços e as do Trakt
-        e do Simkl ficam cifradas, e dos links e tokens de acesso guardamos só
-        um resumo. Se acontecer um incidente de segurança que possa causar risco
-        ou dano relevante a você, avisamos você e a ANPD (LGPD, art. 48).
+        Todo acesso é por HTTPS. As credenciais de outros serviços e as do
+        Trakt, do Simkl e do Kitsu ficam cifradas, e dos links e tokens de
+        acesso guardamos só um resumo. Se acontecer um incidente de segurança
+        que possa causar risco ou dano relevante a você, avisamos você e a ANPD
+        (LGPD, art. 48).
       </p>
     </>
   )
@@ -686,7 +708,7 @@ const VERSIONS: ReadonlyArray<readonly [version: number, change: string]> = [
   ],
   [
     13,
-    'você pode conectar a sua conta do Simkl. O Finder lê a lista de lá, guarda essa lista enquanto a conexão durar e envia para lá o seu histórico e as mudanças. Quem conecta a conta do Trakt autoriza o mesmo: o Finder lê de lá e envia o histórico, as notas, a lista para ver e as séries largadas, e não só o filme da Sessão. Ao importar uma lista do AniList, do MyAnimeList ou do Kitsu, o Finder guarda os códigos e as marcações dos animes e descarta o arquivo original.',
+    'você pode conectar a sua conta do Simkl. O Finder lê a lista de lá, guarda essa lista enquanto a conexão durar e envia para lá o seu histórico e as mudanças. Também dá para conectar a do Kitsu, só com os animes. Para isso você digita a sua senha de lá, que passa uma vez pelo nosso servidor e não é guardada. Quem conecta a conta do Trakt autoriza o mesmo: o Finder lê de lá e envia o histórico, as notas, a lista para ver e as séries largadas, e não só o filme da Sessão. Ao importar uma lista do AniList, do MyAnimeList ou do Kitsu, o Finder guarda os códigos e as marcações dos animes e descarta o arquivo original.',
   ],
 ]
 

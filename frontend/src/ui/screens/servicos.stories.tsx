@@ -50,6 +50,7 @@ const NONE: Omit<ServiceView, 'service'> = {
   remains: false,
   titles: 0,
   own: 0,
+  counted: 0,
   waiting: [],
   syncing: false,
   syncedAt: null,
@@ -81,6 +82,7 @@ const SIMKL: ServiceView = {
   waiting: WAITING,
   undo: UNDO,
 }
+const KITSU: ServiceView = { ...NONE, service: 'kitsu' }
 const FILE: ServiceView = { ...NONE, service: 'myanimelist', way: 'file' }
 
 const open = (services: readonly ServiceView[], child = false) => ({
@@ -125,6 +127,39 @@ export const ConsentSimkl: Story = {
   args: {
     page: open([{ ...NONE, service: 'simkl' }]),
     service: 'simkl',
+  },
+}
+
+/** Kitsu, which has no page to ask her: where her password goes, before she
+ * types it. */
+export const ConsentKitsu: Story = {
+  args: { page: open([KITSU]), service: 'kitsu' },
+}
+
+/** Kitsu did not take what she typed, and the fields come back empty. */
+export const WrongPassword: Story = {
+  args: { page: open([KITSU]), service: 'kitsu', error: 'senha' },
+}
+
+/** Kitsu is down, which says nothing of her password. */
+export const LoginDown: Story = {
+  args: { page: open([KITSU]), service: 'kitsu', error: 'indisponivel' },
+}
+
+/** Kitsu only counts episodes, and an undo left there what she changed. */
+export const Counted: Story = {
+  args: {
+    page: open([
+      {
+        ...KITSU,
+        connected: true,
+        titles: 41,
+        syncedAt: ON.syncedAt,
+        counted: 2,
+        undo: { ...UNDO, changes: 0, stayed: 3 },
+      },
+    ]),
+    service: 'kitsu',
   },
 }
 

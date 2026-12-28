@@ -88,6 +88,8 @@ const episodeAfter = (
   }
 }
 
+const NO_DATES = { started: null, progressed: null, finished: null }
+
 /** The entry after a change. An Episódio has one watch. */
 const after = (entry: ServiceEntry, change: ServiceChange): ServiceEntry => {
   const { title } = change
@@ -113,20 +115,22 @@ const after = (entry: ServiceEntry, change: ServiceChange): ServiceEntry => {
   switch (change.change) {
     case 'rated':
       return {
-        ...without(entry, 'ratedAt'),
+        ...without(entry, 'ratedAt', 'exact'),
         rating: change.rating,
+        ...(change.exact !== undefined && { exact: change.exact }),
         ...(change.at !== null && { ratedAt: change.at }),
       }
     case 'unrated':
-      return without(entry, 'rating', 'ratedAt')
+      return without(entry, 'rating', 'exact', 'ratedAt')
     case 'state':
       return {
-        ...without(entry, 'stateAt'),
+        ...without(entry, 'stateAt', 'dates'),
         state: change.state,
         ...(change.at !== null && { stateAt: change.at }),
+        ...(change.dates && { dates: { ...NO_DATES, ...change.dates } }),
       }
     case 'unlisted':
-      return without(entry, 'state', 'stateAt')
+      return without(entry, 'state', 'stateAt', 'dates')
   }
 }
 
@@ -173,9 +177,11 @@ export const titlesOf = (
       ids: Object.fromEntries(Object.entries(change.title.ids)),
       watched: start?.watched ?? [],
       ...(start?.rating !== undefined && { rating: start.rating }),
+      ...(start?.exact !== undefined && { exact: start.exact }),
       ...(start?.ratedAt !== undefined && { ratedAt: start.ratedAt }),
       ...(start?.state !== undefined && { state: start.state }),
       ...(start?.stateAt !== undefined && { stateAt: start.stateAt }),
+      ...(start?.dates !== undefined && { dates: start.dates }),
       since: had.get(key)?.since ?? today,
       ...textFields(change.title),
     }
@@ -185,11 +191,15 @@ export const titlesOf = (
     read.listed === undefined
       ? null
       : new Set(read.listed.map((id) => `${service.numbers[0]}:${id}`))
+  const withheld = new Set(read.withheld)
   const gone = new Set(
     [...had.keys()].filter(
       (key) =>
-        ((read.whole || complete.has(key)) && !entries.has(key)) ||
-        (there !== null && !there.has(key) && !entries.has(key)),
+        !withheld.has(key) &&
+        !entries.has(key) &&
+        (read.whole ||
+          complete.has(key) ||
+          (there !== null && !there.has(key))),
     ),
   )
   for (const [key, entry] of entries)
@@ -241,7 +251,14 @@ export const numbered = Effect.fnUntraced(function* (read: ServiceRead) {
 
 /** A value of the agreement as the service takes it. */
 export function changeOf(
-  { field, value, at }: Pick<Observation, 'field' | 'value' | 'at'>,
+  {
+    field,
+    value,
+    at,
+    exact,
+  }: Pick<Observation, 'field' | 'value' | 'at'> & {
+    readonly exact?: number | undefined
+  },
   title: ServiceTitle,
 ): ServiceChange {
   if (value === null)
@@ -255,7 +272,13 @@ export function changeOf(
       title,
     }
   if (typeof value === 'number')
-    return { change: 'rated', title, rating: value, at }
+    return {
+      change: 'rated',
+      title,
+      rating: value,
+      at,
+      ...(exact !== undefined && { exact }),
+    }
   return value === 'watched'
     ? { change: 'watched', title, at }
     : { change: 'state', title, state: value, at }

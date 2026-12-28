@@ -17,6 +17,8 @@ import {
   disconnectPath,
   servicePath,
 } from '#/content/connected-services'
+import type { ServiceError } from '@filmes/finder/service-connections'
+import { attemptLimit } from './attempt-limit'
 import type { PeopleDirectory } from './people-directory'
 import {
   LOGIN_ENDS,
@@ -50,16 +52,9 @@ export interface ServiceProvider {
   readonly name: string
   /** Its app here, from the environment; null without one. */
   readonly app: (env: Env) => ServiceApp | null
-  readonly authorize: {
-    readonly url: string
-    readonly params?: Readonly<Record<string, string>>
-    /** How the way back is proved to be of who left: S256, the verifier
-     * itself, or not at all where the service has no PKCE. */
-    readonly pkce: 'S256' | 'plain' | null
-    /** What its `iss` says on the way back (RFC 9207), for a service that
-     * sends one: another's answer is not taken for its own. */
-    readonly issuer?: string
-  }
+  /** The page there that asks for her yes. `password`: there is none, and
+   * her password there comes in the form and is traded for tokens at once. */
+  readonly authorize: 'password' | AuthorizePage
   /** Whether it gives a refresh token. Without one, the end of the token is
    * the end of the connection. */
   readonly refreshes: boolean
@@ -70,6 +65,18 @@ export interface ServiceProvider {
   ) => ServiceRequest
   /** The request that takes the access back; absent where there is none. */
   readonly revoke?: (access: string, app: ServiceApp) => ServiceRequest
+}
+
+/** Where the service asks her. */
+interface AuthorizePage {
+  readonly url: string
+  readonly params?: Readonly<Record<string, string>>
+  /** How the way back is proved to be of who left: S256, the verifier
+   * itself, or not at all where the service has no PKCE. */
+  readonly pkce: 'S256' | 'plain' | null
+  /** What its `iss` says on the way back (RFC 9207), for a service that
+   * sends one: another's answer is not taken for its own. */
+  readonly issuer?: string
 }
 
 /** What a grant's row seals. Trakt's from before the seam have this shape. */
@@ -99,6 +106,34 @@ class GrantRefused extends Error {
     super(`${name} refused the refresh token`)
   }
 }
+
+/** The service did not take her password: it is wrong, or the Finder has sent
+ * it too many in this minute. */
+class LoginRefused extends Error {
+  constructor(
+    name: string,
+    readonly why: 'senha' | 'fila',
+  ) {
+    super(`${name} refused the login`)
+  }
+}
+
+const MINUTE_MS = 60_000
+/** Tries of a password, of one Pessoa and of everybody at one service, in this
+ * process. All of them reach the service from the server's one address: Kitsu
+ * takes 15 a minute from it, the renewals among them. */
+const TRIES = attemptLimit({
+  max: 5,
+  windowMs: 15 * MINUTE_MS,
+  waitMs: 15 * MINUTE_MS,
+})
+const ALL_TRIES = attemptLimit({
+  max: 10,
+  windowMs: MINUTE_MS,
+  waitMs: MINUTE_MS,
+})
+/** Longer than any login there. */
+const LONGEST = 500
 
 /** Where a service's rows are. Trakt keeps the tables it had before the seam,
  * and every other shares one pair. Both images open auth.sqlite during a
@@ -834,8 +869,13 @@ export class ConnectedService {
     if (!visitor) return seeOther(page)
     const leaves = url.pathname === disconnectPath(service)
     try {
-      if (url.pathname === callbackPath(service) && request.method === 'GET')
-        return await this.complete(url, visitor)
+      const { authorize } = this.provider
+      if (
+        url.pathname === callbackPath(service) &&
+        request.method === 'GET' &&
+        authorize !== 'password'
+      )
+        return await this.complete(url, visitor, authorize)
       if (request.method !== 'POST') return new Response(null, { status: 405 })
       if (request.headers.get('origin') !== this.options.origin)
         return new Response('Origem recusada', { status: 403 })
@@ -848,7 +888,9 @@ export class ConnectedService {
       const form = await request.formData()
       if (form.get('consentir') !== 'sim')
         return seeOther(servicePath(service, { erro: 'consentimento' }))
-      return seeOther(this.begin(visitor))
+      return authorize === 'password'
+        ? await this.signIn(visitor, form)
+        : seeOther(this.begin(visitor, authorize))
     } catch (error) {
       const what = leaves ? 'disconnect' : 'connection'
       console.warn(`${name} ${what} failed: ${failureOf(error)}`)
@@ -858,13 +900,65 @@ export class ConnectedService {
     }
   }
 
-  private failed() {
-    return seeOther(servicePath(this.provider.service, { erro: 'servico' }))
+  private failed(erro: ServiceError = 'servico') {
+    return seeOther(servicePath(this.provider.service, { erro }))
+  }
+
+  /** Trades her password there for tokens. It is in this form and in one
+   * request to the service, and nowhere else: a failure is not tried again,
+   * and says nothing of what she typed. */
+  private async signIn(visitor: ServiceVisitor, form: FormData) {
+    const { service, name } = this.provider
+    const username = given(form.get('usuario'))?.trim()
+    const password = given(form.get('senha'))
+    if (
+      !username ||
+      !password ||
+      username.length > LONGEST ||
+      password.length > LONGEST
+    )
+      return this.failed('dados')
+    const now = this.now()
+    const her = `${service} ${visitor.person}`
+    if (TRIES.waiting(her, now)) return this.failed('tentativas')
+    // Not of her own doing, and over in a minute.
+    if (ALL_TRIES.waiting(service, now)) return this.failed('fila')
+    // Before the answer, so that several at once count too.
+    TRIES.wrong(her, now)
+    ALL_TRIES.wrong(service, now)
+    const attempt = {
+      ...visitor,
+      state: randomBytes(32).toString('base64url'),
+    }
+    this.store.begin(attempt, '', now)
+    this.store.claim(attempt, now)
+    try {
+      const tokens = await this.exchange({
+        grant_type: 'password',
+        username,
+        password,
+      })
+      return this.kept(attempt, tokens)
+    } catch (error) {
+      if (error instanceof LoginRefused) return this.failed(error.why)
+      console.warn(`${name} connection failed: ${failureOf(error)}`)
+      return this.failed('indisponivel')
+    } finally {
+      this.store.forget(attempt)
+    }
+  }
+
+  private kept(attempt: Attempt, tokens: ServiceTokens) {
+    if (this.store.finish(attempt, tokens, this.now()))
+      return seeOther(servicePath(this.provider.service))
+    console.warn(
+      `${this.provider.name} connection not kept: the login or attempt changed`,
+    )
+    return this.failed()
   }
 
   /** Starts an attempt: the service's address that asks for her yes. */
-  private begin(visitor: ServiceVisitor) {
-    const { url, params, pkce } = this.provider.authorize
+  private begin(visitor: ServiceVisitor, { url, params, pkce }: AuthorizePage) {
     const state = randomBytes(32).toString('base64url')
     const verifier = randomBytes(32).toString('base64url')
     this.store.begin({ ...visitor, state }, verifier, this.now())
@@ -883,8 +977,11 @@ export class ConnectedService {
     return authorize.href
   }
 
-  private async complete(url: URL, visitor: ServiceVisitor) {
-    const { issuer } = this.provider.authorize
+  private async complete(
+    url: URL,
+    visitor: ServiceVisitor,
+    { issuer, pkce }: AuthorizePage,
+  ) {
     if (issuer !== undefined && url.searchParams.get('iss') !== issuer) {
       console.warn(`${this.provider.name} connection failed: another issuer`)
       return this.failed()
@@ -899,16 +996,9 @@ export class ConnectedService {
       const tokens = await this.exchange({
         grant_type: 'authorization_code',
         code,
-        ...(this.provider.authorize.pkce !== null && {
-          code_verifier: verifier,
-        }),
+        ...(pkce !== null && { code_verifier: verifier }),
       })
-      if (this.store.finish(attempt, tokens, this.now()))
-        return seeOther(servicePath(this.provider.service))
-      console.warn(
-        `${this.provider.name} connection not kept: the login or attempt changed`,
-      )
-      return this.failed()
+      return this.kept(attempt, tokens)
     } finally {
       this.store.forget(attempt)
     }
@@ -960,6 +1050,10 @@ export class ConnectedService {
     console.warn(
       `${name} OAuth ${grant.grant_type} failed: HTTP ${response.status}${error ? ` ${error}` : ''}`,
     )
+    if (grant.grant_type === 'password') {
+      if (response.status === 429) return new LoginRefused(name, 'fila')
+      if (error === 'invalid_grant') return new LoginRefused(name, 'senha')
+    }
     return grant.grant_type === 'refresh_token' &&
       (response.status === 400 || response.status === 401) &&
       error === 'invalid_grant'

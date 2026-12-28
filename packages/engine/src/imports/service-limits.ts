@@ -351,7 +351,9 @@ export const weigh = Effect.fnUntraced(function* (
     (read.complete ?? []).map((title) => keyOf(service, title)),
   )
   const partial = [
-    ...(read.whole ? [] : (kept.partial ?? [])),
+    ...(read.whole
+      ? (kept.partial ?? []).filter((key) => read.withheld?.includes(key))
+      : (kept.partial ?? [])),
     ...(read.whole && read.complete ? entries.map(({ key }) => key) : []),
   ].filter((key) => !complete.has(key))
   const { partial: _partial, ...known } = rest

@@ -33,6 +33,7 @@ import {
   timedEngine,
 } from './server-env'
 import { serviceWakes } from './service-wakes'
+import { kitsuServices } from './kitsu'
 import { simklServices } from './simkl'
 import { traktConnection } from './trakt'
 
@@ -81,7 +82,9 @@ export const syncServicesSoon = serviceWakes(syncServicesOf)
 const processEngine = (): Engine =>
   (engine ??= makeEngine(engineVars(process.env), {
     trakt: traktConnection(process.env, () => peopleDirectory(appEngine())),
-    services: simklServices(process.env, () => peopleDirectory(appEngine())),
+    services: [simklServices, kitsuServices].flatMap((of) =>
+      of(process.env, () => peopleDirectory(appEngine())),
+    ),
     wake: syncServicesSoon,
     // A Pessoa's stored Notas previstas (#1703) are computed in the admin
     // worker, and the page that asked goes on with what it has.
