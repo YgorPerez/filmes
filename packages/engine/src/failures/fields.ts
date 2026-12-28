@@ -294,6 +294,12 @@ const report = shape({
   /** Of a slow screen (#3167) or slow playback start (#4420), how long it took
    * to open or to give up, in milliseconds. */
   took: atMost(DAY_MS),
+  /** Of a slow screen, by its slowest read (#4867), in milliseconds: how long
+   * the server's answer took, how much of it was the server's own work, and how
+   * long the screen took after it. A client that does not know one says none. */
+  answer: atMost(DAY_MS),
+  server: atMost(DAY_MS),
+  after: atMost(DAY_MS),
   /** Of a screen whose UI dropped frames during active interaction
    * (`low_fps`, #4420): 1% low FPS, average FPS, worst frame time in ms, and
    * measured active window duration in ms. */
@@ -305,6 +311,17 @@ const report = shape({
   }),
   /** Where it failed, the innermost first. */
   stack: listOf(frame, 12),
+  /** Of a pick in Qualidade, Voz or Fonte that found no source (`no_source`),
+   * which ending it had (#4866): the file found is the film's own, its quality
+   * does not take the film's place, the source left the list, the files in the
+   * language ran out, or nothing that opens was found. */
+  ending: oneOf([
+    'same_file',
+    'not_better',
+    'left_list',
+    'no_language',
+    'nothing_found',
+  ]),
   /** How long it waited on the device before it left, in milliseconds. */
   waited: atMost(31 * DAY_MS),
   /** How many times it failed before it left. */

@@ -32,6 +32,7 @@ void test('only what a page reads has the limit: never a change, a play or a Dow
     // A trailer she did not ask for: once, and no page waits for it (#4004).
     ['titulo', { person: 'ana', film: 'tt1', part: 'trailer' }],
     ['sessao-votar', {}],
+    ['sessao', { prepare: { attendees: ['iara', 'teo'], chooser: 'iara' } }],
     ['retomar', {}],
     ['download', {}],
     ['downloads', {}],
