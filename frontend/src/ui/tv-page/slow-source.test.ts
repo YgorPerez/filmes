@@ -22,6 +22,8 @@ let reels: Record<string, Reel>
 let rates: Record<string, number>
 let asked: [string, Body][]
 let viewing: Viewing | undefined
+/** A file whose picture this TV does not decode. */
+let blind: string | undefined
 
 /** The `<video>` of the page: a file it is given arrives as `rates` say. */
 function videoOf() {
@@ -31,7 +33,7 @@ function videoOf() {
   video.play = async () => void (reel.paused = false)
   video.pause = () => void (reel.paused = true)
   Object.defineProperties(video, {
-    videoWidth: { value: 1920 },
+    videoWidth: { get: () => (video.getAttribute('src') === blind ? 0 : 1920) },
     videoHeight: { value: 1080 },
     played: { value: { length: 0 } },
     // happy-dom says at once that any address can play.
@@ -63,6 +65,7 @@ beforeEach(() => {
   reels = {}
   rates = { a: 0.5 }
   asked = []
+  blind = undefined
   const create = document.createElement.bind(document)
   vi.spyOn(document, 'createElement').mockImplementation((name: string) =>
     // `Reel` makes one of its own.
@@ -155,7 +158,6 @@ test('another file of the same quality takes over where the film is', async () =
   expect(reel().at).toBeCloseTo(56, 0)
   expect(document.querySelectorAll('video')).toHaveLength(1)
   expect(viewing.view()).toMatchObject({ at: 'playing' })
-  expect(viewing.view().pick).toBeUndefined()
   expect(
     asked.flatMap(([, { stages, client }]) => (stages ? [client] : [])),
   ).toEqual(['site'])
@@ -178,6 +180,26 @@ test('one quality down is said, and the next file is none above it', async () =>
   await runs(1)
   expect(on()).toBe('d')
   expect(viewing.view().at).toBe('playing')
+})
+
+test('says that the source was slow when the quality is the same', async () => {
+  const { on, runs, viewing } = await playing()
+  for (let second = 0; second < 20 && on() === 'a'; second++) await runs(1)
+  expect(on()).toBe('b')
+  expect(viewing.view().pick).toBe(
+    'A fonte anterior estava lenta. Tocando: Fonte 2 · 1080p',
+  )
+})
+
+test('why the other file did not open is told as it was', async () => {
+  const { runs } = await playing()
+  blind = 'b'
+  await runs(16)
+  const reasons = asked.flatMap(([, { trouble, reason }]) =>
+    trouble === 'source' ? [reason] : [],
+  )
+  expect(reasons).toContain('media_decoder')
+  expect(reasons).not.toContain('media_stalled')
 })
 
 test('says which quality it went down to', async () => {
