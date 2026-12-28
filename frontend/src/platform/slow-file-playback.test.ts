@@ -861,6 +861,34 @@ test('a client with no steps hears of every slow file, those of its last turn to
   })
 })
 
+// "Continua tentando o idioma que pediu até esgotar as opções" (#4669).
+test.each([
+  ['with every language', undefined],
+  ['with "Só estes"', ['pt-BR', 'en']],
+])(
+  'a picked quality whose time ends with files of hers never tried has no other language, %s: the next request goes on with them',
+  async (_, acceptedAudio) => {
+    const hers = [...'1234acdef']
+    const { silent, device } = await casa(useFixture(), {
+      ...Object.fromEntries(hers.map((letter) => [letter, hd])),
+      b: { ...english, quality: '720p' },
+    })
+    for (const letter of hers) silent.add('info ' + letter)
+    const body = { ...HELD_720, marksAudio: true, audio: 'pt-BR' }
+    const first = await device({ ...body, acceptedAudio })
+    expect(first).toMatchObject({ status: 404, ms: 2 * ALL, left: true })
+    expect(first).not.toHaveProperty('asks')
+    const failedFiles = Object.keys(first.failures!)
+    expect(failedFiles.length).toBeLessThan(hers.length)
+    const next = await device({ ...body, acceptedAudio, failedFiles })
+    expect(next).toMatchObject({ status: 200, url: urlOf('b') })
+    expect(next).not.toHaveProperty('left')
+    expect(new Set([...failedFiles, ...Object.keys(next.failures!)]).size).toBe(
+      hers.length,
+    )
+  },
+)
+
 test('when the time ends on a slow file after another one failed, a file to download is still left', async () => {
   const files = { a: bothKeys, b: { quality: '720p' } }
   const { box, device } = await silentAndRefused(useFixture(), files, {

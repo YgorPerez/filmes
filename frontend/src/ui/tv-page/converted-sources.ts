@@ -356,9 +356,21 @@ export function titleSources(
   ) {
     if (!file.converts.download) return said === 'ask' ? file : undefined
     if (said === 'ask') unsaid.push(file)
+    // Each file of a quality she picked has its turn, one after another (#4669).
+    if (held) return convertHeld(file, held, cancel)
     return conversions.isOut()
       ? undefined
       : conversions.of(file, undefined, cancel)
+  }
+  async function convertHeld(
+    file: Found,
+    { search }: HeldQuality,
+    cancel?: AbortController,
+  ) {
+    const converted = await conversions.of(file, undefined, cancel)
+    if (!converted && !cancel?.signal.aborted)
+      search.had(file.detail.fileId ?? '', !conversions.restricted(file))
+    return converted
   }
   /** A file that plays as it is, unless this browser does not open its kind:
    * the server puts those after all the rest. */

@@ -258,6 +258,8 @@ class Tried extends Failure {
   constructor(
     readonly tried: number,
     restricted: boolean,
+    /** The time ended before files that were ready had their turn. */
+    readonly left?: true,
   ) {
     super(restricted ? 'file_restricted' : 'no_source')
   }
@@ -884,15 +886,19 @@ async function lastTurn(
   }
   const debrid = files.filter(viaDebrid)
   const all = until(SEARCH_MS)
+  let left: true | undefined
   for (const file of debrid) {
-    if (all.aborted) break
     if (mustFetch(waysOf(file))) continue
+    if (all.aborted) {
+      left = true
+      break
+    }
     const opened = await open(file)
     if (opened) return { ...opened, skipped: stalled.size, rejected: new Set() }
   }
   const fetched = debrid.find((file) => mustFetch(waysOf(file)))
   if (failure === 'preparing' || !fetched)
-    return noneOpened(failure, stalled.size)
+    return noneOpened(failure, stalled.size, left)
   const opened = await open(fetched)
   // It was there already.
   if (opened) return { ...opened, skipped: stalled.size, rejected: new Set() }
@@ -994,9 +1000,9 @@ function afterBatch(
   )
   return lastTurn(opening, left, attempted, failure)
 }
-function noneOpened(failure: string, tried: number): never {
+function noneOpened(failure: string, tried: number, left?: true): never {
   if (failure === 'preparing') fail('preparing')
-  throw new Tried(tried, failure === 'file_restricted')
+  throw new Tried(tried, failure === 'file_restricted', left)
 }
 async function rankedCandidates(
   media: Media,
@@ -1666,5 +1672,6 @@ function resolutionDiagnostic(error: unknown) {
     upstreamCode: failure?.upstreamCode,
     upstreamStatus: failure?.upstreamStatus,
     tried: error instanceof Tried ? error.tried : undefined,
+    left: error instanceof Tried ? error.left : undefined,
   }
 }
