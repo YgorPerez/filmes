@@ -239,6 +239,8 @@ const SCREENS = [
   'title-screen.tsx',
   'title-actions.tsx',
   'title-header.tsx',
+  'tv-title-header.tsx',
+  'tv-title-list.tsx',
   'tv-you-screens.tsx',
   'you-screen.tsx',
   'platform.native.tsx',

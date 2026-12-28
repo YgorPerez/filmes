@@ -77,6 +77,10 @@ export function ProfileAvatar({
  * whose words may take two lines (`ActionCell`). */
 export const FillsCell = createContext(false)
 
+/** A choice is a line of the TV's title list (`tv-title-list.tsx`, #3964): its
+ * words start under the others', and it has no outline. */
+export const LineChoices = createContext(false)
+
 export function Choice({
   ref,
   onPress,
@@ -135,6 +139,8 @@ export function Choice({
   'accessibilityHint' | 'accessibilityActions' | 'onAccessibilityAction'
 >) {
   const fills = useContext(FillsCell)
+  const variant = choiceVariant({ compact, quiet, card, primary, danger })
+  const line = useContext(LineChoices) && !compact && variant === 'secondary'
   return (
     <Button
       ref={ref}
@@ -155,12 +161,12 @@ export function Choice({
       onLongPress={onLongPress}
       onFocus={onFocus}
       testID={testID}
-      variant={choiceVariant({ compact, quiet, card, primary, danger })}
+      variant={line ? 'quiet' : variant}
       size={compact ? 'chip' : card ? 'card' : 'default'}
       selected={selected}
       excluded={excluded}
       style={{ width }}
-      className={fills ? 'grow' : undefined}
+      className={line ? LINE : fills ? 'grow' : undefined}
     >
       {busy ? (
         <View className="my-1 h-4 w-32 rounded-xs bg-on-brand/25" />
@@ -170,6 +176,8 @@ export function Choice({
     </Button>
   )
 }
+/** Past the room the other lines keep for an icon. */
+const LINE = 'm-[-3px] items-start pr-3.5 pl-11'
 export const label = CHOICE_LABEL.secondary
 /** A danger choice's words (Excluir, Bloquear), in the error colour. */
 export const dangerLabel = CHOICE_LABEL.danger

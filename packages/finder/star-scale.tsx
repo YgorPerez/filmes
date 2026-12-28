@@ -101,6 +101,7 @@ export function StarScale({
   title = STAR_SCALE.label,
   focus = false,
   centred = false,
+  ends = true,
 }: {
   /** Her Nota, 1 to 10. */
   rating?: number | null
@@ -113,6 +114,9 @@ export function StarScale({
   /** The stars in the middle of a sheet of whole-width buttons, the digits
    * between the two ends (#2947). */
   centred?: boolean
+  /** What its two ends mean, under the stars; not where they stand on a line
+   * (#3964). */
+  ends?: boolean
 }) {
   const given = rating == null ? null : nearestHalf(rating)
   const [focused, setFocused] = useState<number | null>(null)
@@ -190,17 +194,19 @@ export function StarScale({
         </View>
         {!centred && digits}
       </View>
-      <View
-        importantForAccessibility="no-hide-descendants"
-        className={cn(
-          'flex-row justify-between',
-          centred ? 'w-full max-w-70' : 'max-w-80 pr-10',
-        )}
-      >
-        <Text className="text-body-m text-fg-2">{STAR_SCALE.low}</Text>
-        {centred && digits}
-        <Text className="text-body-m text-fg-2">{STAR_SCALE.high}</Text>
-      </View>
+      {ends && (
+        <View
+          importantForAccessibility="no-hide-descendants"
+          className={cn(
+            'flex-row justify-between',
+            centred ? 'w-full max-w-70' : 'max-w-80 pr-10',
+          )}
+        >
+          <Text className="text-body-m text-fg-2">{STAR_SCALE.low}</Text>
+          {centred && digits}
+          <Text className="text-body-m text-fg-2">{STAR_SCALE.high}</Text>
+        </View>
+      )}
     </View>
   )
 }
