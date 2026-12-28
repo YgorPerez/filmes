@@ -6,7 +6,7 @@ Este documento só mede. Nada do site mudou. Os consertos ficam em [#4698](https
 
 ## O que foi medido
 
-A mesma Conta e os mesmos perfis do [#4426](2026-12-27-web-first-command.md): Ryzen 7 250, Chrome 159.0.8154.112 headless pelo Playwright 1.64, Node 24.21, saída virtual sem tela física. O build é o de produção de `06bc02901`, com gzip como no Nginx. Cada título tem um pôster próprio, servido na máquina sob o nome do TMDB, como no [#4428](2026-12-27-web-shelf-navigation.md). O contexto do Chrome é novo a cada abertura, sem cache e sem service worker.
+A mesma Conta e os mesmos perfis do [#4426](2026-12-27-web-first-command.md): Ryzen 7 250, Chrome 159.0.8154.112 headless pelo Playwright 1.64, Node 24.21, saída virtual sem tela física. O build é o de produção de `06bc02901`, com gzip como no Nginx. As mudanças do [#4431](https://github.com/YgorPerez/filmes/issues/4431), que entraram depois no ramo do spec, não estão nele. Cada título tem um pôster próprio, servido na máquina sob o nome do TMDB, como no [#4428](2026-12-27-web-shelf-navigation.md). O contexto do Chrome é novo a cada abertura, sem cache e sem service worker.
 
 | Perfil                                      | Janela           | Rede e CPU                               | Entrada         |
 | ------------------------------------------- | ---------------- | ---------------------------------------- | --------------- |
