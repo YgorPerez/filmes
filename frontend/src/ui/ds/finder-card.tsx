@@ -68,7 +68,8 @@ export function FinderCard({
           priority={priority}
           fraction={percent > 0 ? percent / 100 : undefined}
           className={cx(
-            'transition-transform duration-(--duration-state) ease-(--ease-house) group-active:scale-[0.98]',
+            // Until its page comes (`early-press-script.ts`).
+            'transition-[scale,opacity] duration-(--duration-state) ease-(--ease-house) group-data-going:opacity-60 motion-safe:group-active:scale-[0.98] motion-safe:group-data-going:scale-[0.98] motion-safe:group-data-pressed:scale-[0.98]',
             open && 'outline-2 outline-offset-2 outline-brand-ink',
           )}
         />

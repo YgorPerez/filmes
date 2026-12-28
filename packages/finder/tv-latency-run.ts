@@ -54,9 +54,10 @@ import {
   type Moment,
   type Trial,
 } from './tv-latency.ts'
-import { ROUTES } from './tv-routes.ts'
+import { PLAYER_ROUTES, ROUTES } from './tv-routes.ts'
 import {
   FRAME,
+  commandDistance,
   frameBudget,
   judgeScreen,
   readFrameStats,
@@ -76,6 +77,8 @@ import {
 const serial = option('--serial') ?? '192.168.31.30:5555'
 const app = option('--package') ?? 'cloud.temestudo.finder.debug'
 const LAYER = `${app}/cloud.temestudo.finder.MainActivity#0`
+/** The player is an activity of its own; the film is another layer. */
+const PLAYER = 'cloud.temestudo.finder.ViewingActivity'
 const DEVICE = '/data/local/tmp'
 const VIDEO = '/sdcard/tv-latency.mp4'
 
@@ -978,7 +981,7 @@ function screenAnalyze(folder: string) {
         present: presents[at],
         start: regionDistance(each, start, ready),
         end: regionDistance(each, end, ready),
-        response: regionDistance(each, end, responseBox),
+        response: commandDistance(each, start, end, responseBox),
       })
     }
     const result = judgeScreen(from, looks, trial.down)
@@ -1166,10 +1169,21 @@ else if (command === 'screen-record') {
   const route = ROUTES[folders[0] ?? '']
   if (!route)
     throw new Error(`no route ${folders[0]}: ${Object.keys(ROUTES).join(', ')}`)
+  const player = PLAYER_ROUTES.includes(folders[0] ?? '')
+  // These routes start inside the player: on another screen, OK acts on
+  // whatever has the focus.
+  if (
+    player &&
+    !adb(
+      'shell',
+      'dumpsys activity activities | grep mResumedActivity',
+    ).includes(PLAYER)
+  )
+    throw new Error('open the test film first: the player is not on screen')
   await record(
     resolve(folders[1] ?? ''),
     !rest.includes('--no-video'),
-    screenPlan(LAYER, app, route),
+    screenPlan(player ? `${app}/${PLAYER}#0` : LAYER, app, route),
   )
 } else if (command === 'screen-analyze')
   console.log(
