@@ -67,7 +67,7 @@ export type CheckOptions = SourceOptions & {
   keys?: Ranking['keys']
   limits?: CheckLimits
   /** The app asks, as a title's page opens (#5015). */
-  ahead?: boolean
+  lookAhead?: boolean
   /** Told once when a check this request started looks at its first file
    * through `client`. */
   looks?: (client: DebridClient) => void
@@ -609,14 +609,14 @@ async function checkThrough(
   from: readonly Addon[],
   leave: (failure: KeyFailed) => void,
 ): Promise<Response | Found> {
-  const { signal, ahead } = options
+  const { signal, lookAhead } = options
   const { compatible, ranking, keys } = await playCandidates(
     media,
     usable,
     options,
     from,
   )
-  const goalOf = ahead
+  const goalOf = lookAhead
     ? aheadGoal({ compatible, ranking }, options)
     : aloneGoal(compatible, options)
   // Only now: who watches may have left while the addons answered.
@@ -629,7 +629,7 @@ async function checkThrough(
   const accounts = clients.map(({ service, account }) => service + account)
   const check = await currentCheck(
     // The two look for different files: neither may end the other's.
-    `${accounts.sort().join(' ')} ${resource(media)}${ahead ? ' ahead' : ''}`,
+    `${accounts.sort().join(' ')} ${resource(media)}${lookAhead ? ' ahead' : ''}`,
     signal,
     () => new Check(clients, keys, options, goal),
   )
@@ -642,7 +642,7 @@ async function checkThrough(
 }
 
 /** The file of `media` that plays by itself on the website that asks, by its
- * playback file id, or none; with `ahead`, the one the app's next play may begin
+ * playback file id, or none; with `lookAhead`, the one the app's next play may begin
  * with. When none is known, files are looked at first
  * through all of `accesses`, at most `MAX_FILES` and for `CHECK_MS`, and what
  * they show is kept for every Casa. A second request for the title waits for
@@ -660,7 +660,7 @@ export async function checkTracks(
   // With the Extensão, only the keys whose links it does not read.
   const clients = clientsOf(accesses).filter(
     (client) =>
-      asked.ahead ||
+      asked.lookAhead ||
       wantsSelfSufficient({ ...asked, keys: [asRanked(client)] }),
   )
   if (!clients.length) return {}

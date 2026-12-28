@@ -21,6 +21,7 @@ import {
 import { useBackClose } from './dismiss'
 import {
   MenuRow,
+  onReach,
   type MenuLinkProps,
   type PopoverProps,
 } from './popover-shared'
@@ -87,6 +88,7 @@ function MenuPanel({
   title,
   align,
   popupClassName,
+  preload,
   host,
   children,
 }: PanelProps) {
@@ -97,6 +99,7 @@ function MenuPanel({
         ref={anchor}
         aria-label={label}
         className={triggerClassName}
+        {...onReach(preload)}
       >
         {trigger}
       </DropdownMenuTrigger>
@@ -124,6 +127,7 @@ function PopoverPanel({
   title,
   align,
   popupClassName,
+  preload,
   host,
   children,
 }: PanelProps) {
@@ -134,6 +138,7 @@ function PopoverPanel({
         ref={anchor}
         aria-label={label}
         className={triggerClassName}
+        {...onReach(preload)}
       >
         {trigger}
       </PopoverTrigger>

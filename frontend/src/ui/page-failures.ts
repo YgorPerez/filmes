@@ -14,8 +14,7 @@ import { ownerQuery } from '#/content/owner'
 import { isRefusal, OWNER_REQUIRED } from '#/content/required'
 
 // What fails on any page of the site, on its way to the Relatórios de falha (#2929). In the entry, so it does the least:
-// what says and sends a failure (`web-failure-report`) loads only once there is one, since it shares a chunk with the
-// player. A page that cannot load it (no connection, or a chunk that a deploy took away) leaves the failure on the
+// what says and sends a failure (`web-failure-report`) loads only once there is one. A page that cannot load it (no connection, or a chunk that a deploy took away) leaves the failure on the
 // device, and the next page sends it.
 
 const VERSION = import.meta.env.FINDER_VERSION

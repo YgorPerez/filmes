@@ -2180,11 +2180,15 @@ test('the 9 seconds for unstated files are those of the whole play (#4864)', asy
 })
 
 test.each([
-  ['an add', 'torrents/addMagnet'],
-  ['an entry it has', 'torrents/info/H1'],
+  ['an add', 'torrents/addMagnet', { status: 404, error: 'no_source' }],
+  [
+    'an entry it has',
+    'torrents/info/H1',
+    { status: 202, advance: { remaining: 0 } },
+  ],
 ])(
   'an answer does not wait past the 9 seconds for a debrid that says nothing on %s (#4864)',
-  async (name, path) => {
+  async (name, path, says) => {
     const watched = await casa(useFixture(), [], {
       key: 'fake-key-bound-silent ' + name,
       held: [['1', unstated('por')], ...refusing('')],
@@ -2204,7 +2208,7 @@ test.each([
       torrents: undefined,
     })
     silent.release()
-    expect(answer).toMatchObject({ status: 404, error: 'no_source' })
+    expect(answer).toMatchObject(says)
     expect(logged).toContain('Finder resolver debrid tracks time over')
   },
 )

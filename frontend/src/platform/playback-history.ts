@@ -7,6 +7,7 @@ import {
   playbackOutcomeOf,
   type PlaybackRoute,
 } from '../../server/playback-aggregates'
+import { recordConversion } from '../../server/conversion-counts'
 import { recordPlay } from '../../server/playback-stages'
 import { TV_REASONS, TV_TROUBLES, type TvTrouble } from '#/content/tv-trouble'
 
@@ -41,7 +42,7 @@ export function recordOutcome(body: unknown) {
     console.warn(trouble)
     return true
   }
-  if (recordPlay(body)) return true
+  if (recordPlay(body) || recordConversion(body)) return true
   const outcome = playbackOutcomeOf(body)
   if (outcome) aggregates.record(outcome)
   const failure = outcome && failureLine(outcome)
