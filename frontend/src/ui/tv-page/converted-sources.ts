@@ -196,17 +196,29 @@ export function titleSources(
     if (conversions.denied(detail.fileId)) return 'file_restricted'
     const file = await files.pick(detail, language, cancel)
     if (typeof file !== 'object') return file
-    if (!file.detail.unplayable && !refused(file)) {
-      const said = verdict(file, language)
-      if (said === 'plays') return file
-      if (file.converts.download && !file.converts.never) {
-        const converted = await conversions.of(file, language, cancel)
-        if (cancel.signal.aborted) return
-        if (converted) return converted
-      }
-      if (said !== 'convert' && !refused(file)) return file
+    if (refused(file)) return 'file_restricted'
+    if (file.detail.unplayable) return unsupported()
+    return openPicked(file, language, cancel)
+  }
+
+  async function openPicked(
+    file: Found,
+    language: string | undefined,
+    cancel: AbortController,
+  ) {
+    const said = verdict(file, language)
+    if (said === 'plays') return file
+    if (file.converts.download && !file.converts.never) {
+      const converted = await conversions.of(file, language, cancel)
+      if (cancel.signal.aborted) return
+      if (converted) return converted
     }
     if (refused(file)) return 'file_restricted'
+    if (said === 'ask') return file
+    return unsupported()
+  }
+
+  function unsupported() {
     trouble('source', { reason: 'source_unsupported' })
     return undefined
   }

@@ -138,19 +138,30 @@ function original(url: string, others: OtherReaders, next: NextReader[]) {
     }
     if (file) return byPosition(file)
     others.originalUnread?.(why)
-    const proxy = others.proxy
-    if (why.origin === 'unreachable' && mayRelay(url))
-      next.push((left) => relay(url, others, left))
-    if (blocked && proxy)
-      next.push(async (left) => {
-        const read = await stream.openProxy(
-          new URL(proxy, location.href).href,
-          others.unread,
-          left,
-        )
-        return read && byPosition(read)
-      })
+    queueFallbacks(url, others, next, stream, blocked, why)
   }
+}
+
+function queueFallbacks(
+  url: string,
+  others: OtherReaders,
+  next: NextReader[],
+  stream: typeof import('./embedded-audio-stream'),
+  blocked: boolean,
+  why: Unread,
+) {
+  const proxy = others.proxy
+  if (why.origin === 'unreachable' && mayRelay(url))
+    next.push((left) => relay(url, others, left, stream))
+  if (blocked && proxy)
+    next.push(async (left) => {
+      const read = await stream.openProxy(
+        new URL(proxy, location.href).href,
+        others.unread,
+        left,
+      )
+      return read && byPosition(read)
+    })
 }
 
 /** Only this browser's previously authorized Motor can relay the original.
@@ -165,8 +176,12 @@ function mayRelay(url: string) {
   )
 }
 
-async function relay(url: string, others: OtherReaders, left: AbortSignal) {
-  const signal = AbortSignal.any([left, AbortSignal.timeout(4000)])
+async function relayPath(
+  url: string,
+  others: OtherReaders,
+  left: AbortSignal,
+  signal: AbortSignal,
+) {
   const local = await knownLocalService(browserStorage(), (input, init) =>
     fetch(input, { ...init, signal, redirect: 'error', credentials: 'omit' }),
   )
@@ -174,9 +189,18 @@ async function relay(url: string, others: OtherReaders, left: AbortSignal) {
     if (!left.aborted) others.motorUnread?.({ origin: 'unreachable' })
     return
   }
-  const stream = await import('./embedded-audio-stream')
-  const path = await openLocal(local, { url })
-  if (signal.aborted) return
+  return openLocal(local, { url })
+}
+
+async function relay(
+  url: string,
+  others: OtherReaders,
+  left: AbortSignal,
+  stream: typeof import('./embedded-audio-stream'),
+) {
+  const signal = AbortSignal.any([left, AbortSignal.timeout(4000)])
+  const path = await relayPath(url, others, left, signal)
+  if (!path || signal.aborted) return
   const { file, why } = await stream.originalFile(path, signal, 'motor')
   if (!file || signal.aborted) {
     file?.dispose()
