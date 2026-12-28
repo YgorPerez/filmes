@@ -669,6 +669,8 @@ export const bringEntries = Effect.fnUntraced(function* (
   via: Via,
   placing: readonly Placing[],
   gone: ReadonlySet<string> = new Set(),
+  /** The agreement she had, when a disconnection already dropped it. */
+  agreed?: Effect.Success<ReturnType<typeof agreements>>,
 ) {
   const { slug } = person
   yield* requireImportTables(db)
@@ -695,7 +697,7 @@ export const bringEntries = Effect.fnUntraced(function* (
   yield* reconcileEpisodes(db, person, service, had, has, today, via)
   // Only what is new: one she took out of the Finder stays out, until she
   // watches it again there.
-  const ledger = yield* agreements(slug)
+  const ledger = agreed ?? (yield* agreements(slug))
   const { shownEpisode } = db.releases()
   // A file of the same service may have another date for the episode.
   const ofAccount = (entries: readonly PlacedEntry[]) =>
@@ -703,7 +705,14 @@ export const bringEntries = Effect.fnUntraced(function* (
   const [then, now] = [ofAccount(before), ofAccount(list)]
   const fresh = new Map(
     [...has].flatMap(([id, any]) => {
-      if (!had.has(id)) return [[id, any] as const]
+      if (!had.has(id)) {
+        // Only a file under the account's list still has what she removed.
+        const removed =
+          via === 'account' &&
+          !now.has(id) &&
+          ledger.get('watched ' + shownEpisode(id))?.value === null
+        return removed ? [] : [[id, any] as const]
+      }
       const [previous, watch] = [then.get(id), now.get(id)]
       if (!watch) return []
       const at = lastWatched(watch)
@@ -1200,9 +1209,10 @@ export const forgetService = Effect.fnUntraced(function* (input: {
             .filter(mine)
             .map(({ key }) => key),
         )
+        const agreed = yield* agreements(person.slug)
         yield* forgetAgreement(person.slug, service)
         if (gone.size > 0)
-          yield* bringEntries(db, person, service, 'account', [], gone)
+          yield* bringEntries(db, person, service, 'account', [], gone, agreed)
         return { titles: gone.size }
       }),
   )

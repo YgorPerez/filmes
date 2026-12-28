@@ -1616,3 +1616,82 @@ test.each([false, true])(
     expect(await seen()).toBe(true)
   },
 )
+
+// Both episodes are in a Simkl file and in the account.
+const withSimklFile = async (dated: ReturnType<typeof useDated>) => {
+  const { fake, engine, ok, sync } = dated
+  const has = async () => {
+    const { output } = await engine.run(episodeHistory(person))
+    return ['tt9050711', 'tt9050712'].filter((id) =>
+      JSON.stringify(output).includes(id),
+    )
+  }
+  const episodes = [1, 2].map((number) => ({ number, watched_at: at }))
+  await ok(
+    engine.run(
+      importSimkl({
+        person,
+        original: 'SimklBackup.json',
+        content: Buffer.from(
+          JSON.stringify({
+            movies: [],
+            shows: [
+              {
+                status: 'watching',
+                show: { ids: { simkl: 501, imdb: 'tt9050701' } },
+                seasons: [{ number: 1, episodes }],
+              },
+            ],
+          }),
+        ),
+        author: { name: 'Teo', email: 'teo@example.org' },
+      }),
+    ),
+  )
+  fake.connect(person, [episode(1), episode(2)])
+  await sync()
+  await sync()
+  expect(await has()).toEqual(['tt9050711', 'tt9050712'])
+  return { ...dated, has }
+}
+
+test.each(
+  [false, true].flatMap((sinceCursor) =>
+    ['the Finder', 'Simkl'].map((where) => ({ sinceCursor, where })),
+  ),
+)(
+  'an episode removed in $where does not come back from a file as she disconnects (cursor $sinceCursor)',
+  async ({ sinceCursor, where }) => {
+    const { fake, engine, ok, sync, unmark, has } = await withSimklFile(
+      useDated(useFixture(), 'simkl', sinceCursor),
+    )
+    if (where === 'Simkl')
+      fake.does(person, { change: 'unwatched', title: episode(1).title })
+    else await unmark()
+    await sync()
+    await sync()
+    expect(await has()).toEqual(['tt9050712'])
+    fake.revoke(person)
+    await ok(engine.run(forgetService({ person, service: 'simkl' })))
+    expect(await has()).toEqual(['tt9050712'])
+  },
+)
+
+test.each([false, true])(
+  'episodes unmarked one by one do not come back from a file once the account has none (cursor %s)',
+  async (sinceCursor) => {
+    const { engine, ok, sync, unmark, has, watches } = await withSimklFile(
+      useDated(useFixture(), 'simkl', sinceCursor),
+    )
+    await unmark()
+    await sync()
+    await ok(engine.run(unmarkEpisodes({ person, episodes: ['tt9050712'] })))
+    await sync()
+    await ok(engine.run(syncService({ person, service: 'simkl', asked: true })))
+    expect(await has()).toEqual([])
+    await sync()
+    await sync()
+    expect(await has()).toEqual([])
+    expect(watches()).toEqual([])
+  },
+)
