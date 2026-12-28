@@ -101,6 +101,8 @@ class DownloadWaitTest {
         idle()
     }
     private fun LanguageOrderTest.Viewing.quality(label: String) {
+        // The controls went away by themselves, over a paused film too: a touch brings them back.
+        screen().allViews.filterIsInstance<PlayerControls>().single().show()
         tap { it.contentDescription?.startsWith("Qualidade: ") == true }
         tap { it is Button && (it.tag as? String)?.startsWith("quality:") == true && it.text.lines().first().removePrefix("✓  ") == label }
     }
@@ -228,7 +230,10 @@ class DownloadWaitTest {
         viewing.looks(5) { preparing(download, unsure = true) }
         assertEquals(preparingNote(WaitsOver.PAUSED), viewing.notice())
         viewing.answers(preparing(download, unsure = true))
-        idle(30_000)
+        // The five looks before took 50 s of the minute, and the twelve that said that it is downloaded none.
+        idle(9_000)
+        assertEquals(preparingNote(WaitsOver.PAUSED), viewing.notice())
+        idle(1_000)
         assertEquals("1080p não abriu. Continua em 720p.", viewing.notice())
         assertSame(film, viewing.player())
         val asked = viewing.asked.size
