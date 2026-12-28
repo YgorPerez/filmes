@@ -58,6 +58,7 @@ export type FilmViewProps = OwnPartProps & {
   back?: ReactNode
   /** The tab it opens on, when not its first. */
   tab?: TitleTab
+  loadingShowtimes?: boolean
   cinema?: ReactNode
   /** Opened from a Session (#1534): the night's actions (`top`), right under Assistir, and each Presente's Evidência
    * (`people`), after "Por que". */
@@ -128,6 +129,7 @@ export function FilmView({
   back,
   tab,
   cinema,
+  loadingShowtimes,
   session,
   ...own
 }: FilmViewProps) {
@@ -180,6 +182,13 @@ export function FilmView({
           <OwnPart page={page} notice={own.notice} />
         </div>
         <div>
+          {loadingShowtimes && !cinema && (
+            <div className={column}>
+              <p role="status" className="text-caption text-fg-2">
+                Consultando horários de cinema…
+              </p>
+            </div>
+          )}
           <FilmTabs {...parts} column={column} linked={paged} />
           <div className={column} data-paged={paged || undefined}>
             <FilmTabPanel
