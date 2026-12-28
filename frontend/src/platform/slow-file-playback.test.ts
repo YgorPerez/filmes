@@ -861,7 +861,7 @@ test.each([
 ])(
   'a picked quality whose time ends with files of hers never tried has no other language, %s: the next request goes on with them',
   async (_, acceptedAudio) => {
-    const hers = [...'1234acdef']
+    const hers = ['1', '2', '3', '4', 'a', 'c', 'd', 'e', 'f']
     const { silent, device } = await casa(useFixture(), {
       ...Object.fromEntries(hers.map((letter) => [letter, hd])),
       b: { ...english, quality: '720p' },
