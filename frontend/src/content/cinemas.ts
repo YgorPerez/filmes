@@ -1,3 +1,4 @@
+import { seatBatchSize } from './seat-checks'
 import { createServerFn } from '@tanstack/react-start'
 import { ownerMiddleware, requireOwner } from './owner'
 
@@ -11,9 +12,15 @@ export const readCinemaSchedules = createServerFn({ method: 'GET' })
 
 export const refreshSeats = createServerFn({ method: 'POST' })
   .middleware([ownerMiddleware])
-  .validator((id: string) => (typeof id === 'string' ? id : ''))
+  .validator((ids: string[]) =>
+    Array.isArray(ids) &&
+    ids.length <= seatBatchSize &&
+    ids.every((id) => typeof id === 'string')
+      ? ids
+      : [],
+  )
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
-    const { freshSeatMap } = await import('#/platform/cinema-schedules')
-    return freshSeatMap(data)
+    const { freshSeatMaps } = await import('#/platform/cinema-schedules')
+    return freshSeatMaps(data)
   })

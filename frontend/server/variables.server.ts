@@ -101,6 +101,9 @@ export const VARIABLES = {
   FILMES_UPDATES_KEY: text,
   FILMES_APP_CERTIFICATES: text,
 
+  // Only the exact value "1" enables on-demand public seat checks.
+  FILMES_CINEMARK: text,
+
   // The addons and the subtitles' services.
   FILMES_TORRENTIO_URL: addon,
   FILMES_BRAZUCA_URL: addon,

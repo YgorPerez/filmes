@@ -117,6 +117,15 @@ class FileTrialPictureTest {
 
     // keyframes.mkv has a whole picture each four seconds: a player that starts anywhere else decodes from the one before.
 
+    @Test fun aNearbyWholePictureIsNotSkippedForOneFourSecondsLater() {
+        film = FilmPlace(7_000, moving = true)
+        trial(file("keyframes.mkv"))
+        pass(1_000)
+        assertNull("The film has not reached the picture yet", said)
+        film = FilmPlace(7_950, moving = true)
+        assertEquals(8_001L, answer(2_000).getOrThrow().at)
+    }
+
     @Test fun aFilmThatPlaysIsJoinedWhereTheNewFileHasAWholePicture() {
         film = FilmPlace(5_000, moving = true)
         trial(file("keyframes.mkv"))

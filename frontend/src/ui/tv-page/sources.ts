@@ -3,7 +3,7 @@ import { languageBase, languageName } from '@filmes/finder/subtitles'
 import { httpFailure } from '@filmes/finder/playback-recovery'
 import type { AskedLanguage } from '@filmes/finder/ask-language'
 import type { SourceDetail } from '@filmes/finder/source-details'
-import { type Troubles, troubles } from './trouble'
+import { requestFailure, type Troubles, troubles } from './trouble'
 import type { Film } from './player'
 import type { Answer, Asking } from './site'
 
@@ -21,15 +21,11 @@ export type Episode = {
   /** One between the two has no file. */
   missing?: object
 }
-const NAMES = new Map(
-  LANGUAGES.map(([code, name]) => [
-    languageBase(code),
-    name.replace(/ \(.*/, ''),
-  ]),
-)
-export const voiceName = (code: string) =>
-  NAMES.get(code) ??
-  (/^[a-z]{2,3}$/.test(code) ? languageName(code) : 'Idioma não informado')
+export const voiceName = (code: string) => {
+  const known = LANGUAGES.find(([tag]) => languageBase(tag) === code)
+  if (known) return known[1].replace(/ \(.*/, '')
+  return /^[a-z]{2,3}$/.test(code) ? languageName(code) : 'Idioma não informado'
+}
 
 /** The languages a film has, for whoever wants another one. */
 export type Voices = {
@@ -79,10 +75,16 @@ export type NoSource = {
   /** With "Só estes": whether another language may play (#3940). */
   asks?: AskedLanguage
 }
+export type PickResult = Found | NoSource['error'] | undefined
 export type Sources = {
   trouble: Troubles
-  next: () => Promise<Found | NoSource>
-  pick: (detail: SourceDetail, language?: string) => Promise<Found | undefined>
+  beside?: (first: Found, cancel: AbortController) => Promise<Found | undefined>
+  next: (cancel?: AbortController) => Promise<Found | NoSource>
+  pick: (
+    detail: SourceDetail,
+    language: string | undefined,
+    cancel: AbortController,
+  ) => Promise<PickResult>
 }
 /** `end`: no other of them is wanted, and why there is none. */
 export type Files = Sources & { end: () => Promise<NoSource> }
@@ -104,13 +106,6 @@ type Resolved = {
   originalAudio?: string[]
   sourceDetails?: SourceDetail[]
   nextEpisode?: Episode
-}
-function matches(
-  file: Resolved | undefined,
-  next: number,
-  id?: string,
-): file is Resolved {
-  return !!file?.url && file.next === next && (!id || file.fileId === id)
 }
 type Refused = { error?: string; debrid?: string; asks?: AskedLanguage }
 
@@ -166,19 +161,25 @@ function picked(
   next: number,
   fileId?: string,
 ) {
-  const said = answer?.body as Resolved | undefined
-  if (answer?.status !== 200) {
-    trouble(
-      'source',
-      answer ? { status: answer.status } : { reason: 'no_answer' },
-    )
-    return undefined
+  if (!answer || answer.status !== 200) {
+    trouble('source', requestFailure(answer))
+    return refusalOf(answer).error
   }
-  if (!matches(said, next, fileId)) {
+  const said = answer.body as Resolved
+  if (
+    !said ||
+    !said.url ||
+    said.next !== next ||
+    (fileId && said.fileId !== fileId)
+  ) {
     trouble('source', { reason: 'source_changed' })
-    return undefined
+    return
   }
   return said
+}
+
+function manualPick(next: number, expectedFile?: string) {
+  return { manual: true, from: next - 1, expectedFile, failedFiles: [] }
 }
 
 /** `body`: the title, who watches and what this TV plays. */
@@ -191,15 +192,19 @@ export function fileSources(
   let opened: string[] = []
   let from = 0
   let tried = 0
-  const resolve = (more?: object) =>
-    ask('resolver', {
-      ...body,
-      audio,
-      from,
-      // Each of her languages starts from the first file, less these.
-      failedFiles: only ? opened : undefined,
-      ...more,
-    })
+  const resolve = (more?: object, cancel?: AbortController) =>
+    ask(
+      'resolver',
+      {
+        ...body,
+        audio,
+        from,
+        // Each of her languages starts from the first file, less these.
+        failedFiles: only ? opened : undefined,
+        ...more,
+      },
+      cancel,
+    )
   /** Her languages may have more files, and the others still have a turn if
    * she says so (#3940). */
   async function end(): Promise<NoSource> {
@@ -209,23 +214,23 @@ export function fileSources(
   return {
     end,
     trouble,
-    async pick({ next, fileId }) {
+    async pick({ next, fileId }, _, cancel) {
       // A manual choice may go back to a file we opened. An empty list
       // asks the resolver for the file ID without excluding earlier picks.
-      const answer = await resolve({
-        manual: true,
-        from: next - 1,
-        expectedFile: fileId,
-        failedFiles: [],
-      })
+      const answer = await resolve(manualPick(next, fileId), cancel)
+      if (cancel.signal.aborted) return
       const said = picked(trouble, answer, next, fileId)
-      if (!said) return undefined
+      if (typeof said !== 'object') return said
       return fileOf(said, audio, only)
     },
-    async next() {
+    async next(cancel) {
       if (tried >= MOST) return end()
-      const answer = await resolve()
-      if (answer?.status !== 200) return { ...refusalOf(answer), tried }
+      const answer = await resolve(undefined, cancel)
+      if (cancel?.signal.aborted) return { error: 'cancelled', tried }
+      if (answer?.status !== 200) {
+        if (cancel) trouble('source', requestFailure(answer))
+        return { ...refusalOf(answer), tried }
+      }
       const said = answer.body as Resolved
       opened = opened.concat(said.fileId || [])
       from = said.next

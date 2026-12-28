@@ -42,28 +42,8 @@ const emptyOf = (error: unknown, { aborted }: AbortSignal) =>
 const isCut = (error: unknown, { aborted }: AbortSignal) =>
   aborted || error instanceof TypeError
 
-/** The fragments of a piece as they come, until it ends or `run` does. */
-async function* fragmentsOf(
-  reader: ReadableStreamDefaultReader<Uint8Array<ArrayBuffer>>,
-  run: Run,
-  patience: (ms?: number) => void,
-) {
-  const fragments = new Fragments()
-  for (;;) {
-    const { done, value } = await reader.read()
-    if (done || run.over) return
-    patience()
-    yield* fragments.add(value)
-    patience(SILENCE_MS)
-  }
-}
-
 /** The pieces from one place on, until another place or track is asked. */
 type Run = { over: boolean; leave: () => void }
-
-/** What a run had of its pieces: how far the film goes, none before the first;
- * how many in a row brought nothing; and whether any brought film. */
-type Got = { reached?: number; empty: number; works: boolean }
 
 type Heard = {
   /** The film is on from here, by the first piece. */
@@ -73,6 +53,12 @@ type Heard = {
   trouble: Troubles
   /** How long it has now for its first film, when not `FIRST_MS`. */
   patience?: () => number | undefined
+}
+
+function retry(empty: number, late: number) {
+  if (empty >= EMPTY || Date.now() >= late)
+    throw new Error('The converter gave no film')
+  return wait(RETRY_MS * empty)
 }
 
 export class JoinedFilm {
@@ -177,32 +163,21 @@ export class JoinedFilm {
 
   private async _follow(from: number, run: Run) {
     await this._forget(Infinity, run)
-    const late = Date.now() + (this._heard.patience?.() ?? FIRST_MS)
-    const got: Got = { empty: 0, works: false }
+    let late = Date.now() + (this._heard.patience?.() ?? FIRST_MS)
     let at = Math.floor(from)
-    while (await this._goesOn(got, late, run)) {
+    let empty = 0
+    while (!run.over) {
       this._asked = at
-      got.reached = await this._piece(at, run, got.works ? undefined : late)
-      const brought = Math.floor(got.reached) > at
-      at = Math.floor(got.reached)
-      got.works ||= brought
-      got.empty = brought ? 0 : got.empty + 1
+      const reached = await this._piece(at, run, late)
+      at = Math.floor(reached)
+      empty = at > this._asked ? 0 : empty + 1
+      if (run.over || this._isWhole(reached, empty)) break
+      if (!empty) late = Infinity
+      else {
+        await retry(empty, late)
+      }
     }
     await this._end(run)
-  }
-  /** Whether another piece is to be asked, once its turn comes. */
-  private async _goesOn(
-    { reached, empty, works }: Got,
-    late: number,
-    run: Run,
-  ) {
-    if (run.over || reached === undefined) return !run.over
-    if (this._isWhole(reached, empty)) return false
-    if (empty === 0) return true
-    if (empty >= EMPTY || (!works && Date.now() >= late))
-      throw new Error('The converter gave no film')
-    await wait(RETRY_MS * empty)
-    return !run.over
   }
   /** Whether the film got to its end, or as near as the converter takes it. */
   private _isWhole(reached: number, empty: number) {
@@ -215,7 +190,7 @@ export class JoinedFilm {
 
   /** Buffers the piece from the second `at` on, and gives how far the film now
    * goes. An answer cut short is how a piece ends. */
-  private async _piece(at: number, run: Run, late?: number) {
+  private async _piece(at: number, run: Run, late: number) {
     const request = new AbortController()
     run.leave = () => request.abort()
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -223,11 +198,16 @@ export class JoinedFilm {
      * converter, and with none it is for good. */
     const patience = (ms?: number) => {
       clearTimeout(timer)
-      if (ms !== undefined) timer = setTimeout(() => request.abort(), ms)
+      if (ms !== undefined) timer = setTimeout(run.leave, ms)
     }
     let brought = false
+    const reportCut = (error: unknown) => {
+      if (!isCut(error, request.signal)) throw error
+      if (!run.over && !brought)
+        this._heard.trouble('piece', { reason: emptyOf(error, request.signal) })
+    }
     try {
-      patience(late === undefined ? SILENCE_MS : late - Date.now())
+      patience(late === Infinity ? SILENCE_MS : late - Date.now())
       const { ok, status, body } = await fetch(
         pieceAddress(this._file, this._track, at),
         { signal: request.signal, referrerPolicy: 'no-referrer' },
@@ -236,15 +216,20 @@ export class JoinedFilm {
         this._heard.trouble('converter', { status })
         return at
       }
-      for await (const bytes of fragmentsOf(body.getReader(), run, patience)) {
-        await this._append(bytes, at, !brought, run)
-        brought = true
+      const reader = body.getReader()
+      const fragments = new Fragments()
+      for (;;) {
+        const { done, value } = await reader.read()
+        if (done || run.over) break
+        patience()
+        for (const bytes of fragments.add(value)) {
+          await this._append(bytes, at, !brought, run)
+          brought = true
+        }
+        patience(SILENCE_MS)
       }
     } catch (error) {
-      if (!isCut(error, request.signal)) throw error
-      // One that brought film ended as they all do.
-      if (!run.over && !brought)
-        this._heard.trouble('piece', { reason: emptyOf(error, request.signal) })
+      reportCut(error)
     } finally {
       patience()
     }

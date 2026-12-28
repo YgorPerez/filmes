@@ -45,9 +45,15 @@ export type Asking = (
     | 'conversao'
     | 'desfecho',
   body: object,
+  cancel?: AbortController,
 ) => Promise<Answer>
 
-type Options = { body?: object; bearer?: string; wait?: number }
+type Options = {
+  cancel?: AbortController
+  body?: object
+  bearer?: string
+  wait?: number
+}
 
 /** `wait`: its message is the seconds until another PIN is taken. */
 export type Unlocked =
@@ -79,7 +85,7 @@ export function asker(device: string, request: Request = pageFetch) {
   /** The answer, or null when none came. */
   return async function ask(
     action: string,
-    { body = {}, bearer, wait = ANSWER_MS }: Options = {},
+    { body = {}, cancel, bearer, wait = ANSWER_MS }: Options = {},
   ): Promise<Answer> {
     const headers: Record<string, string> = {
       'content-type': 'application/json',
@@ -87,7 +93,9 @@ export function asker(device: string, request: Request = pageFetch) {
     }
     if (bearer) headers['authorization'] = `Bearer ${bearer}`
     const late = new AbortController()
-    const timer = setTimeout(() => late.abort(), wait)
+    const abort = () => late.abort()
+    cancel?.signal.addEventListener('abort', abort)
+    const timer = setTimeout(abort, wait)
     try {
       const answer = await request('/api/tv/' + action, {
         method: 'POST',
@@ -108,14 +116,19 @@ export function asker(device: string, request: Request = pageFetch) {
       console.warn('TV page:', action, (error as Error).name)
       return null
     } finally {
+      cancel?.signal.removeEventListener('abort', abort)
       clearTimeout(timer)
     }
   }
 }
 export const askingBy =
   (ask: ReturnType<typeof asker>): Asking =>
-  (action, body) =>
-    ask(action, { body, wait: action === 'resolver' ? SOURCE_MS : ANSWER_MS })
+  (action, body, cancel) =>
+    ask(action, {
+      body,
+      cancel,
+      wait: action === 'resolver' ? SOURCE_MS : ANSWER_MS,
+    })
 
 export function tvSite(request?: Request) {
   const ask = asker('web-tv', request)

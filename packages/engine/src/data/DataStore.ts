@@ -15,6 +15,7 @@ import {
   Sqlite,
   SqliteError,
   touchesScope,
+  type WriteScopedOptions,
 } from '../sqlite/Sqlite.ts'
 import {
   Environment,
@@ -726,7 +727,7 @@ export const authorOf = (person: Person): Author => ({
  * a script. */
 export const ENGINE_AUTHOR: Author = { name: 'filmes', email: '' }
 
-export interface WriteOptions {
+export interface WriteOptions extends WriteScopedOptions {
   readonly author: Author
   /** The commit message: what the action was. */
   readonly message: string
@@ -985,13 +986,12 @@ export class DataStore extends Context.Service<DataStore, DataStoreShape>()(
               .pipe(Effect.tap(() => trackGitPath(path))),
           remove: (path) =>
             documents.remove(path).pipe(Effect.tap(() => trackGitPath(path))),
-          transaction: (options, use) => {
+          transaction: (options, body) => {
             const paths = new Set<string>()
+            const run = (db: Connection) =>
+              withGitPaths(pusher.openRepo, options, paths, body(db))
             return sqlite
-              .writeScoped(
-                () => paths,
-                (db) => withGitPaths(pusher.openRepo, options, paths, use(db)),
-              )
+              .writeScoped(() => paths, run, options)
               .pipe(Effect.tap(() => pusher.kick))
           },
           transactionFiles: (options, body) =>
@@ -1001,7 +1001,7 @@ export class DataStore extends Context.Service<DataStore, DataStoreShape>()(
               const run = (db: Parameters<typeof body>[0]) =>
                 withGitPaths(pusher.openRepo, options, paths, body(db))
               if (yield* Effect.sync(() => existsSync(database)))
-                return yield* sqlite.writeScoped(() => paths, run)
+                return yield* sqlite.writeScoped(() => paths, run, options)
               return yield* sqlite.exclusiveScoped(() => paths, run(null))
             }).pipe(Effect.tap(() => pusher.kick)),
           push: pusher.push,
@@ -1556,6 +1556,7 @@ const makeSqliteStore = Effect.gen(function* () {
         .writeScoped(
           () => paths,
           (db) => committed(options, use(db), paths, changes),
+          options,
         )
         .pipe(Effect.tap(() => advanceMark(changes)))
     },
@@ -1569,6 +1570,7 @@ const makeSqliteStore = Effect.gen(function* () {
             .writeScoped(
               () => paths,
               (db) => committed(options, use(db), paths, changes),
+              options,
             )
             .pipe(Effect.tap(() => advanceMark(changes)))
         return yield* sqlite.exclusiveScoped(

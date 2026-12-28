@@ -29,16 +29,18 @@ export const CAST_HEIGHT = 1080
 export function castSources(
   file: Found,
   profile: AudioLists & { maxResolution: number },
-  quality?: number,
+  quality: number | undefined,
+  blocked: ReadonlySet<string | SourceDetail>,
 ) {
   const cap = profile.maxResolution
   const source = file.detail.next
-  const choices = (file.listed ?? []).filter((detail) => {
+  const converts = { ...file.converts, packed: false }
+  const choices = (file.listed || []).filter((detail) => {
     if (detail.next === source) return true
-    if (detail.unplayable || (detail.resolution ?? 0) > cap) return false
+    if (blocked.has(fileKey(detail))) return false
+    if (detail.unplayable || (detail.resolution || 0) > cap) return false
     // Only resolution and release metadata are available before resolution.
     // The picked file's container is checked again before opening.
-    const converts = { ...file.converts, packed: false }
     return (
       castPlays({ converts }, detail) !== 'convert' ||
       (!converts.never && !!converts.download)
@@ -46,8 +48,9 @@ export function castSources(
   })
   const heights = new Set<number>()
   if (quality) heights.add(quality)
-  for (const { next, resolution } of choices) {
-    if (next !== source && resolution) heights.add(resolution)
+  for (const detail of choices) {
+    if (detail.resolution && !sameFile(file, detail))
+      heights.add(detail.resolution)
   }
   const qualities = [...heights].sort((a, b) => b - a)
   const voices = castVoices(file, choices, profile)
@@ -60,10 +63,10 @@ export function castSources(
       qualities,
       source,
       sources: choices.map(({ next }) => next),
-      sourceNames: choices.map(({ next, resolution }) =>
-        resolution === undefined
-          ? sourceNumber(next)
-          : sourceNumber(next) + ' · ' + resolutionLabel(resolution),
+      sourceNames: choices.map(
+        ({ next, resolution }) =>
+          sourceNumber(next) +
+          (resolution ? ' · ' + resolutionLabel(resolution) : ''),
       ),
     },
   }
@@ -83,7 +86,7 @@ export function castPlays(
 ): 'plays' | 'ask' | 'convert' {
   const outside =
     converts.packed ||
-    (resolution ?? 0) > CAST_HEIGHT ||
+    (resolution || 0) > CAST_HEIGHT ||
     (codec ?? 'H.264') !== 'H.264' ||
     Boolean(hdr?.length) ||
     (channels ?? '2.0') !== '2.0' ||
@@ -97,13 +100,23 @@ export function castPlays(
 type Voice = {
   name: string
   selected: boolean
-  track?: number
-  other?: { detail: SourceDetail; language: string }
+  tracks: number[]
+  choices: SourceDetail[]
+  language: string
+}
+
+export const fileKey = (detail: SourceDetail) => detail.fileId || detail
+
+export function sameFile(file: Found, detail: Found['detail']) {
+  return (
+    detail.next === file.detail.next ||
+    (!!detail.fileId && detail.fileId === file.detail.fileId)
+  )
 }
 
 function alternatives(file: Found, detail: SourceDetail) {
   const { audio, assumedAudio, ambiguousAudio } = detail
-  if (!audio || assumedAudio || detail.next === file.detail.next) return []
+  if (!audio || assumedAudio || sameFile(file, detail)) return []
   if (
     (audio.length > 1 || ambiguousAudio) &&
     (file.converts.never || !file.converts.download)
@@ -112,32 +125,45 @@ function alternatives(file: Found, detail: SourceDetail) {
   return audio
 }
 
-/** The receiver keeps the file and language behind each numbered row. */
+// Keep one numbered row per language. A track without a language stands alone.
 function castVoices(file: Found, choices: SourceDetail[], profile: AudioLists) {
   const accepts = (tag: string) =>
     acceptsAudio(profile, [tag], file.converts.original)
-  const tracks = file.film && file.film.voices
   const rows: Voice[] = []
+  function voice(language: string, name?: string) {
+    const known =
+      namesLanguage(language) && rows.find((row) => row.language === language)
+    if (known) return known
+    const row: Voice = {
+      name: name ?? voiceName(language),
+      language,
+      selected: false,
+      choices: [],
+      tracks: [],
+    }
+    rows.push(row)
+    return row
+  }
+  const tracks = file.film?.voices
   if (tracks)
     tracks.names.forEach((name, track) => {
-      const language = tracks.languages && tracks.languages[track]
+      const language = languageBase(tracks.languages?.[track] ?? '')
       const selected = tracks.on() === track
-      if (selected || !namesLanguage(language) || accepts(language!))
-        rows.push({ name, selected, track })
+      if (!selected && namesLanguage(language) && !accepts(language)) return
+      const row = voice(language, name)
+      row.tracks.push(track)
+      row.selected ||= selected
     })
-
-  // Keep direct voices in source order, even after switching files.
-  const direct =
-    !tracks && !file.detail.assumedAudio ? languageBase(file.audio ?? '') : ''
-  const seen = new Set(tracks && tracks.languages)
-  if (namesLanguage(direct)) {
-    seen.add(direct)
-    rows.push({ name: voiceName(direct), selected: true })
+  else if (!file.detail.assumedAudio) {
+    const direct = languageBase(file.audio ?? '')
+    if (namesLanguage(direct)) voice(direct).selected = true
   }
-  addVoices(file, choices, seen, accepts, rows)
+
+  addVoices(file, choices, accepts, voice)
+  // Keep direct voices in source order, even after switching files.
   if (!tracks) {
     const rank = (row: Voice) =>
-      row.other ? row.other.detail.next : (file.detail.next ?? 0)
+      row.selected ? file.detail.next! : row.choices[0]!.next
     rows.sort((a, b) => rank(a) - rank(b))
   }
   return rows
@@ -145,32 +171,24 @@ function castVoices(file: Found, choices: SourceDetail[], profile: AudioLists) {
 
 function voiceReport(rows: Voice[]) {
   if (!rows.length) return {}
-  const selected = rows.findIndex((row) => row.selected)
   return {
     audio: rows.map((_, index) => index + 1),
     audioNames: rows.map((row) => row.name),
-    selectedAudio: selected < 0 ? undefined : selected + 1,
+    selectedAudio: rows.findIndex((row) => row.selected) + 1 || undefined,
   }
 }
 
 function addVoices(
   file: Found,
   choices: SourceDetail[],
-  seen: Set<string>,
   accepts: (tag: string) => boolean,
-  rows: Voice[],
+  voice: (language: string) => Voice,
 ) {
   for (const detail of choices) {
     for (const tag of alternatives(file, detail)) {
       const language = languageBase(tag)
-      if (!namesLanguage(language) || seen.has(language) || !accepts(language))
-        continue
-      seen.add(language)
-      rows.push({
-        name: voiceName(language),
-        selected: false,
-        other: { detail, language },
-      })
+      if (!namesLanguage(language) || !accepts(language)) continue
+      voice(language).choices.push(detail)
     }
   }
 }

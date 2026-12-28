@@ -42,7 +42,13 @@ async function offlineCinemaListing(input: string) {
       response: JSON.stringify([
         {
           data: '2026-11-20',
-          filmes: [film('Órbita de Vidro', '101'), film('Outro filme', '103')],
+          filmes: [
+            film('Órbita de Vidro', '101'),
+            film('Outro filme', '103'),
+            ...(process.env.E2E_CINEMARK === '1'
+              ? [film('Um desencontro', '110')]
+              : []),
+          ],
         },
         {
           data: '2026-11-22',
@@ -75,6 +81,7 @@ async function offlineCinemaListing(input: string) {
     <div id="info-1"><img alt="Órbita de Vidro">
       <div id="horarios-1"><b>Sala 2</b> - LEG -
        <a class='link-ingresso' href='https://www.cinemark.com.br/partner/00000000-0000-4000-8000-000000000102' target='_blank'>17:20</a>
+       ${process.env.E2E_CINEMARK === '1' ? "<a class='link-ingresso' href='https://www.cinemark.com.br/partner/00000000-0000-4000-8000-000000000103' target='_blank'>18:20</a>" : ''}
       </div>
     </div>`)
   throw new Error('Unexpected cinema listing')

@@ -21,12 +21,19 @@ export type Film = {
 export type Player = {
   /** Shows the first picture from `at`, or says why it cannot, as a
    * `media_` reason. With a `film`, it plays that and no address. */
-  open: (url: string, at: number, film?: Film) => Promise<string | undefined>
+  open: (
+    url: string,
+    at: number,
+    film?: Film,
+    limit?: number,
+  ) => Promise<string | undefined>
   /** False when the browser wants a key of the TV before any sound. */
   play: () => Promise<boolean | 'media_error'>
   pause: () => void
   seek: (position: number) => void
-  height: () => number
+  /** The quality of the picture on now, 0 with none: `label`, the one its
+   * file is named by, when the picture fits it, or else its own. */
+  height: (label?: number) => number
   now: () => Playing
   /** None takes the ones on away. */
   subtitles: (url: string | undefined, applied: (ok: boolean) => void) => void
@@ -73,11 +80,13 @@ export class VideoPlayer implements Player {
   }
 
   private _quiet() {
-    this._pending?.remove()
+    if (this._pending) this._pending.remove()
     this._pending = undefined
-    if (this._track) this._track.track.oncuechange = null
-    this._track?.remove()
-    this._track = undefined
+    if (this._track) {
+      this._track.track.oncuechange = null
+      this._track.remove()
+      this._track = undefined
+    }
     this._line.textContent = ''
   }
   private _moves() {
@@ -96,8 +105,8 @@ export class VideoPlayer implements Player {
   }
   private _ready() {
     // A file whose picture it cannot decode may still play its sound.
-    const blind = this._video.videoWidth === 0
-    if (this._opening) this._opening(blind ? 'media_decoder' : undefined)
+    if (this._opening)
+      this._opening(this._video.videoWidth ? undefined : 'media_decoder')
     else this.heard('changed')
   }
   private _failed() {
@@ -114,21 +123,25 @@ export class VideoPlayer implements Player {
   }
 
   private _leaveFilm() {
-    this._film?.stop()
+    if (this._film) this._film.stop()
     this._film = undefined
   }
 
-  open(url: string, at: number, film?: Film) {
+  private _reset() {
     this._quiet()
     this._moves()
     this._opening?.('media_error')
     this._leaveFilm()
+  }
+
+  open(url: string, at: number, film?: Film, limit = OPENS_MS) {
+    this._reset()
     const video = this._video
     return new Promise<string | undefined>((resolve) => {
       const place = () => {
         if (at > 0) video.currentTime = at / 1000
       }
-      const late = setTimeout(() => this._opening?.('media_stalled'), OPENS_MS)
+      const late = setTimeout(() => this._opening?.('media_stalled'), limit)
       this._opening = (reason) => {
         this._opening = undefined
         clearTimeout(late)
@@ -137,7 +150,10 @@ export class VideoPlayer implements Player {
       }
       video.addEventListener('loadedmetadata', place)
       this._film = film
-      if (film) return film.start(video, at, () => this._fails('media_stalled'))
+      if (film)
+        return film.start(video, at, () => {
+          if (film === this._film) this._fails('media_stalled')
+        })
       video.src = url
       video.load()
     })
@@ -160,8 +176,14 @@ export class VideoPlayer implements Player {
   seek(position: number) {
     this._video.currentTime = position / 1000
   }
-  height() {
-    return this._video.videoHeight
+  height(label = 0) {
+    const { videoWidth, videoHeight } = this._video
+    // A release is named by the 16:9 frame around its picture, so a widescreen
+    // one has fewer lines than its name: 1920x800 is 1080p. The frame may be
+    // cropped, or narrow as a DVD's (704x304 in 480p), and the 2K of cinemas is
+    // 7% wider. The closest qualities, 480p and 576p, are 96 lines apart.
+    const lines = Math.max(videoHeight, Math.round(videoWidth * 0.5625))
+    return lines > label - 88 && lines < label * 1.07 ? label : lines
   }
   now() {
     const { paused, ended, seeking, readyState } = this._video
@@ -176,11 +198,11 @@ export class VideoPlayer implements Player {
     applyDelay(this._video.textTracks, delay)
   }
   subtitles(url: string | undefined, applied: (ok: boolean) => void) {
-    this._pending?.remove()
     if (url === undefined) {
       this._quiet()
       return applied(true)
     }
+    if (this._pending) this._pending.remove()
     const element = document.createElement('track')
     this._pending = element
     element.kind = 'subtitles'
@@ -208,11 +230,16 @@ export class VideoPlayer implements Player {
     element.track.mode = 'hidden'
   }
   close() {
-    this._quiet()
-    this._moves()
-    this._opening?.('media_error')
-    this._leaveFilm()
+    this._reset()
     this._video.removeAttribute('src')
     this._video.load()
   }
+}
+
+/** The same decoding and resume checks for the visible player and the paused probe. */
+export function videoPlayer() {
+  const video = document.createElement('video')
+  video.preload = 'auto'
+  const line = document.createElement('span')
+  return { video, line, player: new VideoPlayer(video, line) }
 }

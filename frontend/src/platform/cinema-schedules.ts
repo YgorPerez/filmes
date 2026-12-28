@@ -1,3 +1,5 @@
+import { listingKey, seatCheckKey } from '../content/seat-checks'
+import { compareSeatMaps } from './seat-comparison'
 import { showtimeKey } from '@filmes/finder/cinema-schedules'
 import { requestToday } from '@filmes/engine'
 import type {
@@ -8,6 +10,7 @@ import type {
 } from '@filmes/finder/cinema-schedules'
 import { visitorCache } from './open-page'
 import { object } from './is-object'
+import { cinemark } from './cinemark'
 import { appEngine } from './engine'
 
 // Both malls publish showtimes without a ticketing API account (#4392).
@@ -119,6 +122,7 @@ function moocaFilm(film: Record<string, unknown>, day: string): Showtime[] {
       if (showtime.sessaoAtiva === false) return []
       const { id, time } = activeShowtime(showtime, day)
       const { preco: price } = showtime
+      const checkout = ingressoCheckout(id, showtime.urlCompra)
       return [
         {
           id,
@@ -135,7 +139,8 @@ function moocaFilm(film: Record<string, unknown>, day: string): Showtime[] {
           features: records(showtime.tipos).map((type) =>
             label(type.nome === 'Normal' ? type.apelido : type.nome),
           ),
-          checkout: ingressoCheckout(id, showtime.urlCompra),
+          checkout,
+          ...(cinemark && checkout ? { canCheckSeats: true } : {}),
           preSale,
         },
       ]
@@ -211,6 +216,7 @@ function guarulhosFilm(listings: string, day: string, title: string) {
       showtimes.push({
         id,
         cinema: guarulhos,
+        canCheckSeats: Boolean(cinemark),
         title,
         originalTitle: null,
         day,
@@ -326,17 +332,35 @@ function validScreen(value: Record<string, unknown>) {
   )
 }
 
+function validMapChecks(value: Record<string, unknown>) {
+  const { incomplete, unreadableNumbers, dBoxCheck } = value
+  return (
+    (incomplete === undefined || typeof incomplete === 'boolean') &&
+    (unreadableNumbers === undefined ||
+      typeof unreadableNumbers === 'boolean') &&
+    (dBoxCheck === undefined ||
+      dBoxCheck === 'number' ||
+      dBoxCheck === 'availability' ||
+      dBoxCheck === 'type')
+  )
+}
+
+function validRows(rows: unknown) {
+  return (
+    Array.isArray(rows) &&
+    rows.length > 0 &&
+    rows.every((row: unknown) => Array.isArray(row) && row.every(validSeat))
+  )
+}
+
 function validSeatMap(value: unknown): value is SeatMap {
   return (
     object(value) &&
     typeof value.checkedAt === 'string' &&
     value.checkedAt.trim().length > 0 &&
+    validMapChecks(value) &&
     validScreen(value) &&
-    Array.isArray(value.rows) &&
-    value.rows.length > 0 &&
-    value.rows.every(
-      (row: unknown) => Array.isArray(row) && row.every(validSeat),
-    )
+    validRows(value.rows)
   )
 }
 
@@ -355,15 +379,19 @@ function recordedMaps(replay: string) {
   return maps
 }
 
-export async function cinemaSchedules() {
+async function listings() {
   const today = await appEngine().run(requestToday)
   if (today.exitCode !== 0) throw new ListingFailure('missing local date')
   const schedules = await Promise.all([
     readSchedule(mooca, today.output, moocaSchedule),
     readSchedule(guarulhos, today.output, guarulhosSchedule),
   ])
-  // Neither mall offers a verified read-only chart (#4392). Only an offline
-  // replay can supply a normalized map. Never read inventory from a listing.
+  return { schedules, today: today.output }
+}
+
+export async function cinemaSchedules() {
+  const { schedules } = await listings()
+  // Only offline replays can supply maps on page load.
   const replay = offline && process.env.E2E_CINEMA_MAPS
   if (!replay) return schedules
   const maps = recordedMaps(replay)
@@ -376,9 +404,67 @@ export async function cinemaSchedules() {
   }))
 }
 
-// Separate from the cached schedule and the search snapshot. Neither pilot
-// currently publishes a verified read-only seat map (#4392).
-export function freshSeatMap(id: string) {
+// Always re-resolve from the public listings. A caller cannot supply a URL
+// or the expected details against which the page is verified.
+function confirmedShowtime(schedules: CinemaSchedule[], id: string) {
+  const matches = schedules
+    .flatMap((s) => s.showtimes)
+    .filter((s) => showtimeKey(s) === listingKey(id))
+  const [item] = matches
+  if (
+    matches.length !== 1 ||
+    !item?.canCheckSeats ||
+    seatCheckKey(item) !== id ||
+    !item.checkout ||
+    (item.cinema.id === 'guarulhos' &&
+      partner.exec(item.checkout)?.[1] !== item.id)
+  )
+    throw new ListingFailure('unconfirmed showtime')
+  return item
+}
+
+async function freshSeatMap(
+  id: string,
+  source: () => ReturnType<typeof listings>,
+  signal: AbortSignal,
+): Promise<SeatMap | null> {
+  if (!cinemark || !/^(guarulhos|mooca):/.test(id) || id.length > 4096)
+    return null
+  try {
+    const { schedules, today } = await source()
+    signal.throwIfAborted()
+    const item = confirmedShowtime(schedules, id)
+    const { title, day, time, room, features } = item
+    const map = await cinemark(
+      {
+        cinema: item.cinema.id,
+        id: item.cinema.id === 'guarulhos' ? item.id : undefined,
+        title,
+        day,
+        time,
+        room,
+        features,
+        today,
+      },
+      signal,
+    )
+    if (!validSeatMap(map)) throw new ListingFailure('unverified map')
+    return map
+  } catch (error) {
+    report(error)
+    return null
+  }
+}
+
+export async function freshSeatMaps(ids: string[]) {
   const replay = offline && process.env.E2E_CINEMA_REFRESH
-  return replay ? (recordedMaps(replay).get(id) ?? null) : null
+  if (replay) {
+    const maps = recordedMaps(replay)
+    return compareSeatMaps(ids, async (id) => maps.get(listingKey(id)) ?? null)
+  }
+  let source: ReturnType<typeof listings> | undefined
+  const resolveListings = () => (source ??= listings())
+  return compareSeatMaps(ids, (id, signal) =>
+    freshSeatMap(id, resolveListings, signal),
+  )
 }

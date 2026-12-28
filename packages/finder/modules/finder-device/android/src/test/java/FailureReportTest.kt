@@ -372,6 +372,32 @@ class FailureReportTest {
         assertEquals("media_silent", codes().single())
     }
 
+    /** As on the site, which leaves a file with no sound for the next one (`web-player.ts`). */
+    private fun aSilentFileGivesWay() {
+        twoSources()
+        turnTo("pt")
+        become(Player.STATE_READY)
+        goOn(4)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("""["$file"]""", screen.bodies.last().getJSONArray("failedFiles").toString())
+        assertEquals("media_silent", codes().single())
+    }
+
+    @Test fun aFileWithNoSoundGivesWayOnThePhone() = aSilentFileGivesWay()
+
+    @Test fun aFileWithNoSoundGivesWayOnTheTv() {
+        television()
+        aSilentFileGivesWay()
+    }
+
+    @Test fun theOnlyFilePlaysOnWithNoSound() {
+        play()
+        val asked = screen.bodies.size
+        goOn(4)
+        assertEquals(asked, screen.bodies.size)
+        assertEquals("media_silent", codes().single())
+    }
+
     @Test fun anotherLanguageThanTheFilesIsReported() {
         play()
         openedPlayback!!.sounded = true
