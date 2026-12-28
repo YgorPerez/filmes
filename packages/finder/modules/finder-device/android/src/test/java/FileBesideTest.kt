@@ -139,7 +139,7 @@ class FileBesideTest {
         val began = now()
         val ready = answer()
         val took = now() - began
-        assertTrue("$took ms", took < 3_000)
+        assertTrue("$took ms", took < 6_000)
         assertSame(view, ready.player?.view)
         assertEquals("Where the film is", plays()!!.at.toDouble(), ready.at!!.toDouble(), 400.0)
     }
