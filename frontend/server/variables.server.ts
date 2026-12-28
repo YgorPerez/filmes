@@ -85,6 +85,8 @@ export const VARIABLES = {
   FILMES_TRAKT_TOKEN_KEY: aesKey,
   FILMES_SIMKL_CLIENT_ID: text,
   FILMES_SIMKL_CLIENT_SECRET: text,
+  FILMES_ANILIST_CLIENT_ID: text,
+  FILMES_ANILIST_CLIENT_SECRET: text,
   /** The connected services that are off (#4193). */
   FILMES_CONNECTIONS_OFF: services,
   /** The weekly AniSkip dump and its markers are on unless explicitly off (#4202). */

@@ -244,6 +244,10 @@ export const serverEnv = (env: NodeJS.ProcessEnv = process.env) => ({
    * both, Simkl is not offered. */
   FILMES_SIMKL_CLIENT_ID: optional(env.FILMES_SIMKL_CLIENT_ID),
   FILMES_SIMKL_CLIENT_SECRET: optional(env.FILMES_SIMKL_CLIENT_SECRET),
+  /** The Finder's app at AniList (#4198). Without both, AniList is not
+   * offered. */
+  FILMES_ANILIST_CLIENT_ID: optional(env.FILMES_ANILIST_CLIENT_ID),
+  FILMES_ANILIST_CLIENT_SECRET: optional(env.FILMES_ANILIST_CLIENT_SECRET),
   /** The connected services the Dono turned off (#4193), by name: `simkl,kitsu`. */
   FILMES_CONNECTIONS_OFF: optional(env.FILMES_CONNECTIONS_OFF),
   /** A base64-encoded 32-byte AES key, kept in the VPS app environment. It

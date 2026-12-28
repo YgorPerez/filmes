@@ -25,6 +25,7 @@ const VIEW: ServiceView = {
   waitUntil: null,
   slow: false,
   endsAt: null,
+  endsSoon: false,
   stopped: null,
   undo: null,
 }
@@ -45,7 +46,7 @@ const formTo = (action: string) =>
     .filter((form) => form.getAttribute('action') === action)
     .map((form) => Object.fromEntries(new FormData(form)))
 
-test.each(['trakt', 'simkl'] as const)(
+test.each(['trakt', 'simkl', 'anilist'] as const)(
   'before she connects %s, she reads what is read, kept and sent, and says yes',
   async (service) => {
     expect(isConnectable(service)).toBe(true)
@@ -77,6 +78,26 @@ test('a form with no yes says so by the box, with the focus there', async () => 
   expect(form.contains(said)).toBe(true)
   const by = document.getElementById(box.getAttribute('aria-describedby')!)
   expect(by?.contains(said)).toBe(true)
+})
+
+test('an access that is not renewed says its end, and near it asks for a new yes', async () => {
+  const endsAt = Date.UTC(2027, 10, 20, 15)
+  const view = { ...VIEW, service: 'anilist' as const, endsAt }
+  await show([view])
+  expect(text()).toContain('pede uma nova autorização')
+  expect(formTo('/anilist/conectar')).toEqual([])
+  cleanup()
+  await show([{ ...view, endsSoon: true }])
+  expect(screen.getByRole('alert').textContent).toContain(
+    'Conecte de novo antes disso',
+  )
+  expect(formTo('/anilist/conectar')).toHaveLength(1)
+  expect(
+    screen.getByRole('button', { name: 'Conectar o AniList de novo' }),
+  ).toBeDefined()
+  expect(text()).toContain('desmarca aqui no meio continua contado lá')
+  // What goes on now goes on.
+  expect(formTo('/servicos/sincronizar')).toEqual([{ servico: 'anilist' }])
 })
 
 test('before she disconnects, she reads that the undo ends then', async () => {

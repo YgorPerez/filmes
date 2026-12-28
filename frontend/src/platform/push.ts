@@ -73,6 +73,7 @@ import { signedSessionLink, resolveSessionLink } from './session-link'
 import type { LinkSagaCommand } from '#/content/form-fields'
 import type { SagaCard, SagaChoice } from '#/content/gallery-search'
 import { setResponseHeader } from '@tanstack/react-start/server'
+import { AniListLogin, aniListOptions } from './anilist'
 import { Simkl, simklOptions } from './simkl'
 import { Trakt, traktOptions } from './trakt'
 import { randomUUID } from 'node:crypto'
@@ -760,9 +761,11 @@ export async function runAccountDeletion(
   const trakt = traktOptions(serverEnv())
   const revoked = trakt && new Trakt(trakt).disconnect(poster)
   const simkl = simklOptions(serverEnv())
+  const aniList = aniListOptions(serverEnv())
   const leaving = Promise.all([
     revoked,
     simkl && new Simkl(simkl).disconnect(poster),
+    aniList && new AniListLogin(aniList).disconnect(poster),
   ]).catch(logLeftover)
   const cookie = authFromEnvironment().eraseAccount({
     account,

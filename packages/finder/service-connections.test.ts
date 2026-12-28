@@ -22,6 +22,7 @@ const VIEW: ServiceView = {
   waitUntil: null,
   slow: false,
   endsAt: null,
+  endsSoon: false,
   stopped: null,
   undo: null,
 }
@@ -41,6 +42,13 @@ void test('before Trakt, she reads that a show hidden there may come as Larguei'
     CONSENTS.trakt.does[0].items.join('\n'),
     /escondeu do progresso no Trakt pode entrar aqui como Larguei/,
   )
+})
+
+void test('before AniList, she reads what the Finder never touches there (#4198)', () => {
+  const [, , sends] = CONSENTS.anilist.does
+  assert.match(sends.items.join('\n'), /anotações.* ficam como estão/)
+  assert.match(sends.items.join('\n'), /desmarcado no meio continua contado/)
+  assert.match(CONSENTS.anilist.leaving, /remova o Finder/)
 })
 
 void test('the screen looks again while a sync or an undo goes on', () => {

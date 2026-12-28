@@ -57,6 +57,7 @@ const NONE: Omit<ServiceView, 'service'> = {
   waitUntil: null,
   slow: false,
   endsAt: null,
+  endsSoon: false,
   stopped: null,
   undo: null,
 }
@@ -125,6 +126,31 @@ export const ConsentSimkl: Story = {
     page: open([{ ...NONE, service: 'simkl' }]),
     service: 'simkl',
   },
+}
+
+/** The same, for AniList: only anime, and what it never touches there. */
+export const ConsentAniList: Story = {
+  args: {
+    page: open([{ ...NONE, service: 'anilist' }]),
+    service: 'anilist',
+  },
+}
+
+const ANILIST: ServiceView = {
+  ...ON,
+  service: 'anilist',
+  titles: 214,
+  endsAt: Date.UTC(2027, 10, 20, 21, 30),
+}
+
+/** AniList does not renew its access: she reads until when it goes. */
+export const AniList: Story = {
+  args: { page: open([{ ...ANILIST, undo: UNDO }]) },
+}
+
+/** Its last 30 days: she connects again over the one that still works. */
+export const AniListEndsSoon: Story = {
+  args: { page: open([{ ...ANILIST, endsSoon: true }]) },
 }
 
 /** The first sync, which may take minutes. */

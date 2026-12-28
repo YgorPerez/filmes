@@ -47,6 +47,8 @@ export interface ServiceView {
   readonly slow: boolean
   /** When she has to connect again, where the access cannot be renewed. */
   readonly endsAt: number | null
+  /** Little of it is left: she may connect again now, over the one she has. */
+  readonly endsSoon: boolean
   /** Too much of her list there is gone at once: it waits for her. */
   readonly stopped: {
     readonly id: string
@@ -97,7 +99,7 @@ const WHEN =
 const GRANT = (name: string) =>
   `a autorização que o ${name} dá, cifrada. A sua senha nunca passa por aqui`
 
-interface Consent {
+export interface Consent {
   /** What is read, kept on the server and sent, before she says yes. */
   readonly does: readonly {
     readonly title: string
@@ -105,6 +107,8 @@ interface Consent {
   }[]
   /** What disconnecting takes and leaves. */
   readonly leaving: string
+  /** Where the two cannot say the same, for who is connected. */
+  readonly differs?: string
 }
 
 /** The services she can connect, each with what her yes is to. */
@@ -167,6 +171,44 @@ export const CONSENTS = {
     leaving:
       'Ao desconectar, o Finder apaga a autorização e o que veio só do Simkl. O que você marcou aqui ou trouxe de outro lugar fica, e a sua lista no Simkl continua como está, com o que o Finder enviou.',
   },
+  anilist: {
+    differs:
+      'O AniList só guarda até que episódio você foi. Um episódio que você desmarca aqui no meio continua contado lá, e um marcado depois de um que falta espera você marcar os do meio.',
+    does: [
+      {
+        title: 'O Finder lê do seu AniList',
+        items: [
+          'os animes da sua lista: até que episódio você viu, a nota, o estado (vendo, para ver, pausado, largado ou terminado), se está revendo e os dias em que começou e terminou',
+          'o AniList não diz em que dia você viu cada episódio: os do meio entram sem data',
+          'antes de mudar um anime lá, se ele tem anotações ou listas suas, só para não apagar nada disso. O texto não é guardado',
+          'mangás, favoritos, atividades e mensagens ficam de fora',
+          WHEN,
+        ],
+      },
+      {
+        title: 'O Finder guarda no servidor dele',
+        items: [
+          'essa lista, com o nome, os números e as datas de cada anime, enquanto você estiver conectado',
+          'como estava cada anime que ele mudar lá, por 30 dias, para poder desfazer',
+          `${GRANT('AniList')}. Ela vale por um ano, e o Finder avisa aqui 30 dias antes do fim`,
+          'nada de título adulto, nem o nome',
+        ],
+      },
+      {
+        title: 'O Finder envia ao seu AniList',
+        items: [
+          'ao conectar, os animes que já estão aqui: episódios vistos, notas, estados e lista para ver, inclusive o que veio de outros serviços. Filmes e séries que não são anime não vão',
+          'depois, o que mudar neles, inclusive o que você tirar',
+          'o AniList só guarda até que episódio você foi: um episódio marcado depois de um que falta espera aqui até você marcar os do meio',
+          'se você desmarcar aqui os últimos episódios vistos, o progresso de lá volta junto. Um episódio desmarcado no meio continua contado lá',
+          'as suas anotações, as suas listas e o que você está revendo ficam como estão',
+          'a nota vai na escala que você usa lá. Uma nota sua mais exata, como 87 de 100, só muda se você der outra aqui',
+        ],
+      },
+    ],
+    leaving:
+      'Ao desconectar, o Finder apaga a autorização e o que veio só do AniList. O que você marcou aqui ou trouxe de outro lugar fica, e a sua lista no AniList continua como está, com o que o Finder enviou. O AniList não deixa o Finder cancelar a autorização de lá: se quiser, remova o Finder em Settings, Apps, no site dele.',
+  },
 } as const satisfies Partial<Record<ServiceId, Consent>>
 
 export type ConnectableService = keyof typeof CONSENTS
@@ -187,7 +229,9 @@ export const SERVICES_WORDS = {
   offer: (service: ServiceId) =>
     service === 'trakt'
       ? 'Filmes e séries: histórico, notas, lista para ver e séries largadas.'
-      : 'Filmes, séries e animes: histórico, notas, estados e lista para ver.',
+      : service === 'anilist'
+        ? 'Animes: episódios vistos, notas, estados e lista para ver.'
+        : 'Filmes, séries e animes: histórico, notas, estados e lista para ver.',
   connected: 'Conectado',
   onlyFile: 'Só por arquivo',
   before: 'O que é lido, guardado e enviado',
@@ -225,6 +269,10 @@ export const SERVICES_WORDS = {
     `A última leitura do seu ${name} não terminou em 4 minutos, e o Finder parou. Enquanto ela não terminar, nada entra nem sai. Ele tenta de novo depois de ${at}. Com uma lista muito grande, isso pode se repetir.`,
   endsAt: (name: string, at: string) =>
     `O ${name} pede uma nova autorização em ${at}. Até lá, nada muda.`,
+  /** The same, with little time left. */
+  endsSoon: (name: string, at: string) =>
+    `A autorização do ${name} acaba em ${at}, e ele não a renova sozinho. Conecte de novo antes disso para a sincronização não parar. Nada do que já está aqui ou lá se perde.`,
+  again: (name: string) => `Conectar o ${name} de novo`,
   disconnect: (name: string) => `Desconectar o ${name}`,
   /** Before she disconnects with something to undo. */
   undoEnds: (name: string) =>
