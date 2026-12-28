@@ -1533,6 +1533,38 @@ test('The exact quality she picks leads in every language, hers first, then the 
   ).toEqual(['de-720.mkv', 'en-720.mkv', 'de-480.mkv'])
 })
 
+// Of two copies of the quality she picked, the one the browser opens by itself
+// goes first (#4772), and neither passes a lower one.
+test('Two copies of a picked quality: the direct one before the converted one, both before any other height', async () => {
+  const copies = [
+    { name: '720p', title: 'Film x265 AAC 🇩🇪 👤 900', file: 'converted.mp4' },
+    { name: '720p', title: 'Film x264 AAC 🇩🇪 👤 9', file: 'direct.mp4' },
+    { name: '1080p', title: 'Film x264 AAC 🇩🇪 👤 99', file: 'above.mp4' },
+    { name: '480p', title: 'Film x264 AAC 🇩🇪 👤 99', file: 'below.mp4' },
+  ]
+  const asked = {
+    ...pt,
+    language: 'de',
+    browser: true,
+    exactQuality: 720,
+    capabilities: {
+      video: ['H.264'],
+      audio: [],
+      nativeContainers: ['mp4'],
+      convertLinks: true,
+      skipUnplayable: true as const,
+    },
+  }
+  const every = [0, 1, 2, 3].map(hashOf)
+  for (const anyAudio of [true, undefined])
+    expect(await ranking(copies, { ...asked, anyAudio }, every)).toEqual([
+      'direct.mp4',
+      'converted.mp4',
+      'below.mp4',
+      'above.mp4',
+    ])
+})
+
 // With nothing left at her pick or below it, the nearest above plays (#4669).
 test('Above a quality she picked for this play the nearest one comes first, and above one she kept the usual order', async () => {
   const above = [

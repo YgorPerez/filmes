@@ -10,6 +10,7 @@ import {
 } from '../../../packages/engine/test/fixture.ts'
 import { asAdmin } from '../../../packages/engine/test/data/accounts.ts'
 import { closeCheckEntries } from '../../server/check-entries'
+import { closeFileTracks } from '../../server/file-tracks'
 import { forgetKeyFailures } from '../../server/key-rests'
 import { forgetKeptLists } from '../../server/kept-list'
 import { forgetOutsideFailures } from '../../server/outside-failure'
@@ -81,6 +82,7 @@ beforeEach(() => {
     vi.useRealTimers()
     vi.restoreAllMocks()
     closeCheckEntries()
+    closeFileTracks()
     if (logged.some((line) => /fake-|SECRET|Filme/.test(line)))
       throw new Error('a key, a title or a message in the log')
   })
@@ -175,7 +177,11 @@ async function casa(
     await answered
   }
   const listing = async (reply: Response) => {
-    const { streams } = (await reply.json()) as { streams: object[] }
+    const { streams } = (await reply.json()) as {
+      streams: { behaviorHints: { filename: string } }[]
+    }
+    for (const [at, [, { filename }]] of listed.entries())
+      if (filename) streams[at]!.behaviorHints.filename = filename
     const direct = links.map((url) => ({
       name: '1080p',
       title: 'Filme Dublado',
@@ -590,6 +596,31 @@ test.each([
   },
 )
 
+const picks720 = { ...stepped, exactQuality: 720, anyAudio: true }
+const sd = { held: true, quality: '480p' }
+
+test.each(ORDERS)(
+  'the last copy of a picked quality slow with one key and refused by the other, %s: the play goes on to the one below',
+  async (_, order, ms) => {
+    const files = { a: { ...bothKeys, quality: '720p' }, b: held, c: sd }
+    const { rd, silent, device } = await silentAndRefused(
+      useFixture(),
+      files,
+      order,
+    )
+    const answer = await device(picks720)
+    expect(answer).toMatchObject({
+      status: 202,
+      ms,
+      advance: { fileId: idOf('a'), slow: true, remaining: 2 },
+    })
+    silent.clear()
+    rd.hooks.clear()
+    const next = { ...picks720, failedFiles: [idOf('a')] }
+    expect(await device(next)).toMatchObject({ ms: 0, url: urlOf('c') })
+  },
+)
+
 // As it did when the refusal was all that it was told of (451, after 22.5 s).
 test.each([
   ['an older client', {}],
@@ -685,14 +716,12 @@ test.each(
   ORDERS.flatMap(([order, how]) =>
     (
       [
-        ['a quality', picks4K],
         ['the file', byHand('a')],
         [
           'the file last time',
           { ...stepped, preferredFile: idOf('a'), pickedFile: true },
         ],
         ['a language', { ...stepped, requestedAudio: 'pt' }],
-        ['a quality after another file failed', { ...picks4K, ...recovering }],
       ] as const
     ).map(([what, pick]) => [what, order, how, pick] as const),
   ),
@@ -710,6 +739,32 @@ test.each(
   // Its entry may be read beside hers, which opens nothing.
   expect(asked).not.toContain('link b')
 })
+
+// Its copies had their turn: the next request goes down from it.
+test.each(
+  ORDERS.flatMap(([order, how]) =>
+    (
+      [
+        ['a quality', picks4K],
+        ['a quality after another file failed', { ...picks4K, ...recovering }],
+      ] as const
+    ).map(([what, pick]) => [what, order, how, pick] as const),
+  ),
+)(
+  'she picked %s, %s: nothing else is opened in its time',
+  async (_, _order, how, pick) => {
+    const files = { a: { ...bothKeys, quality: '2160p' }, b: english }
+    const { device } = await silentAndRefused(useFixture(), files, how)
+    const { asked, ms, ...answer } = await device(pick)
+    expect(answer).toMatchObject({
+      status: 202,
+      advance: { fileId: idOf('a'), slow: true, remaining: 1 },
+    })
+    expect(answer.asks).toBeUndefined()
+    expect(ms).toBeLessThanOrEqual(ALL)
+    expect(asked).not.toContain('link b')
+  },
+)
 
 test('when no key answers about the last file, it is an outage', async () => {
   const { silent, device } = await silentAndRefused(
@@ -1006,4 +1061,111 @@ test('two slow files read together do not rest a key that opens the third', asyn
   silent.add('info a')
   expect(await device()).toMatchObject({ url: urlOf('b') })
   expect(await device(byHand('c'))).toMatchObject({ ms: 0, url: urlOf('c') })
+})
+
+// With the source classification (#4772): what does not play here by any route
+// is spent, and what nobody could tell or was slow is not.
+const H264 = {
+  capabilities: { video: ['H.264'], audio: [], skipUnplayable: true },
+}
+const x264 = 'Filme Dublado x264'
+const hevc = {
+  held: true,
+  quality: '720p',
+  videoCodec: 'V_MPEGH/ISO/HEVC',
+} as const
+
+test.each<[string, File]>([
+  ['by its name', { ...hevc, name: 'Filme Dublado x265' }],
+  ['by its header', hevc],
+])(
+  'a picked quality whose one copy does not play here, %s, goes down, and up only with nothing below',
+  async (_, copy) => {
+    const above = { held: true, name: x264 }
+    const below = { ...sd, name: x264 }
+    const picks = { ...picks720, ...H264, sources: true }
+    const down = await casa(useFixture(), { a: copy, b: above, c: below })
+    expect(await down.device(picks)).toMatchObject({ url: urlOf('c') })
+    made++
+    const up = await casa(useFixture(), { a: copy, b: above })
+    const played = await up.device(picks)
+    expect(played).toMatchObject({ url: urlOf('b') })
+    expect(
+      played.sourceDetails!.find(({ fileId }) => fileId === idOf('a')),
+    ).toMatchObject({ unplayable: true })
+    // Nor does a later request go back to it.
+    const later = await up.device({ ...picks, failedFiles: [idOf('b')] })
+    expect(later).toMatchObject({ status: 404, error: 'no_source' })
+    expect(later.asked).not.toContain('link a')
+  },
+)
+
+test('a file that does not play here is not one of those left', async () => {
+  const dead = { ...hevc, name: 'Filme Dublado x265' }
+  const files = { a: { refused: true, name: x264 }, b: dead, c: sd }
+  const { device } = await casa(useFixture(), files)
+  expect(await device({ ...stepped, ...H264 })).toMatchObject({
+    status: 202,
+    advance: { fileId: idOf('a'), remaining: 1 },
+  })
+})
+
+test('a slow copy of a picked quality beside one that does not play here still has its turn', async () => {
+  const files = {
+    a: { ...lower, name: x264 },
+    b: { ...hevc, name: 'Filme Dublado x265' },
+    c: { held: true, name: x264 },
+    d: { ...sd, name: x264 },
+  }
+  const { slow, device } = await casa(useFixture(), files)
+  slow.set('info a', 9000)
+  const { asked, ...played } = await device({ ...picks720, ...H264 })
+  expect(played).toMatchObject({ ms: 9000, url: urlOf('a') })
+  expect(asked).toEqual(['torrents', 'info a', 'link a'])
+})
+
+test('a copy whose codec nobody could tell plays when no other of the quality is left', async () => {
+  const { rd, device } = await casa(useFixture(), {
+    a: lower,
+    b: { held: true, name: x264 },
+  })
+  rd.hooks.set('read', () => new Response('not a film'))
+  expect(await device({ ...picks720, ...H264 })).toMatchObject({
+    url: urlOf('a'),
+  })
+})
+
+test('a header moves the file to the key that plays it, which may be slow with it: the next file has its turn', async () => {
+  const files = {
+    a: {
+      ...bothKeys,
+      filename: 'a.1080p.mp4',
+      videoCodec: 'V_MPEGH/ISO/HEVC',
+    },
+    b: { ...lower, name: x264 },
+  } as const
+  const { silent, device } = await casa(useFixture(), files, {
+    services: ['torbox', 'real-debrid'],
+  })
+  silent.add('link a')
+  const { asked, ...played } = await device({
+    ...stepped,
+    browser: true,
+    context: { device: 'tv', network: 'unknown' },
+    capabilities: {
+      ...H264.capabilities,
+      nativeContainers: ['mp4'],
+      convertLinks: true,
+    },
+  })
+  expect(asked.filter((what) => /requestdl|link/.test(what))).toEqual([
+    'torbox requestdl',
+    'link a',
+    'link b',
+  ])
+  expect(played).toMatchObject({
+    ms: HALF,
+    url: urlOf('b'),
+    failures: { [idOf('a')]: 'file_stalled' },
+  })
 })

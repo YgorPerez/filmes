@@ -29,11 +29,11 @@ import org.robolectric.shadows.ShadowToast
 class ExactQualityTest {
     @get:Rule val screens = Screens()
 
-    private class File(val n: Int, val height: Int, val audio: String? = "de") {
+    private class File(val n: Int, val height: Int, val audio: String? = "de", val unplayable: Boolean = false) {
         val id = "$n".repeat(64)
         val url = "https://fixture.test/$n"
         fun detail() = JSONObject().put("next", n).put("fileId", id).put("resolution", height)
-            .put("audio", JSONArray(listOfNotNull(audio)))
+            .put("audio", JSONArray(listOfNotNull(audio))).apply { if (unplayable) put("unplayable", true) }
     }
 
     private val files = listOf(File(1, 1080), File(2, 1080), File(3, 1080, "en"), File(4, 720), File(5, 720))
@@ -218,6 +218,13 @@ class ExactQualityTest {
         ready()
         assertEquals(listed[2].url, viewing.player().url)
         assertEquals("Nenhuma fonte em 720p abriu. Tocando em 480p.", notice())
+    }
+
+    /** What does not play here is spent (#4772). */
+    @Test fun aPickThatBreaksGoesUpWhenWhatIsLeftOfItAndBelowDoesNotPlayHere() {
+        val listed = listOf(File(1, 720), File(2, 720, unplayable = true), File(3, 480, unplayable = true), File(4, 1080), File(5, 1080))
+        val viewing = afterItBreaks(listed)
+        assertEquals(listOf(listed[3].id, listed[4].id), viewing.named)
     }
 
     @Test fun aPickThatBreaksWithNothingLowerGoesUpToTheNearestUnderAjustes() {

@@ -1,6 +1,7 @@
 import type { RestrictedFiles } from '@filmes/finder/player-pick'
 import type { TriedCopies } from '@filmes/finder/quality-proof'
 import {
+  castDelivery,
   sourceNumber,
   resolutionLabel,
   type SourceDetail,
@@ -24,8 +25,9 @@ export const CAST_CAPABILITIES = {
   audio: [] as string[],
   nativeContainers: ['mp4'],
   extension: false,
+  cast: true,
 }
-export const CAST_HEIGHT = 1080
+export { CAST_HEIGHT } from '@filmes/finder/source-details'
 
 /** Only numbered choices go over Cast. Release names and file IDs stay here. */
 export function castSources(
@@ -46,7 +48,7 @@ export function castSources(
     // The picked file's container is checked again before opening.
     return (
       castPlays({ converts }, detail) !== 'convert' ||
-      (!converts.never && !!converts.download)
+      offersConversion(file, detail)
     )
   })
   const copies = qualityCopies(file, choices, quality, tried)
@@ -91,29 +93,11 @@ function qualityCopies(
   return copies
 }
 
-/** Ten bits a colour, and more frames than level 4.1 has at 1080p. */
-const PICTURE =
-  /\b(?:10[ .-]?bits?|hi10p?)\b|\b(?:4[89]|50|59|60|120)[ .]?fps\b/i
-const SOUND =
-  /\b(?:e-?ac-?3|ac-?3|ddp?a?(?=\d|\b)|dd\+|dolby|atmos|true-?hd|dts|flac|opus|mp3|l?pcm)/i
-
-/** `convert`: it is outside of that. `ask`: its name does not say enough, and
- * the converted version is safer, where there is one. */
 export function castPlays(
   { converts }: Pick<Found, 'converts'>,
-  { resolution, codec, hdr, channels, release = '' }: Partial<SourceDetail>,
-): 'plays' | 'ask' | 'convert' {
-  const outside =
-    converts.packed ||
-    (resolution || 0) > CAST_HEIGHT ||
-    (codec ?? 'H.264') !== 'H.264' ||
-    Boolean(hdr?.length) ||
-    (channels ?? '2.0') !== '2.0' ||
-    PICTURE.test(release) ||
-    SOUND.test(release)
-  if (outside) return 'convert'
-  const says = codec && resolution && /\baac/i.test(release)
-  return says ? 'plays' : 'ask'
+  detail: Partial<SourceDetail>,
+) {
+  return castDelivery(converts.packed, detail)
 }
 
 type Voice = {
@@ -131,13 +115,15 @@ export function sameFile(file: Found, detail: Found['detail']) {
   )
 }
 
+/** Older servers only describe the current link. */
+function offersConversion(file: Found, detail: SourceDetail) {
+  return detail.converts ?? (!file.converts.never && !!file.converts.download)
+}
+
 function alternatives(file: Found, detail: SourceDetail) {
   const { audio, assumedAudio, ambiguousAudio } = detail
   if (!audio || assumedAudio || sameFile(file, detail)) return []
-  if (
-    (audio.length > 1 || ambiguousAudio) &&
-    (file.converts.never || !file.converts.download)
-  )
+  if ((audio.length > 1 || ambiguousAudio) && !offersConversion(file, detail))
     return []
   return audio
 }

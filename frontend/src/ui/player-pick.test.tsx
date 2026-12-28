@@ -26,6 +26,7 @@ type File = {
   fileId: string
   resolution: number
   audio: string[]
+  unplayable?: true
 }
 const id = (letter: string) => letter.repeat(64)
 const file = (
@@ -564,6 +565,29 @@ it('once both copies of 720p break as they play, 1080p goes on and it is said', 
   expect(qualityNow(player(), player().source).now).toBe('1080p')
   expect(marked(player())).toBe('1080p')
   expect(kept()).toBe(720)
+})
+
+it('copies that do not play here are spent: with only those left at the pick and below it, the one above plays', async () => {
+  const dead = { unplayable: true } as const
+  files = [
+    file(1, 'b', 720),
+    { ...file(2, 'c', 720), ...dead },
+    { ...file(3, 'e', 480), ...dead },
+    file(4, 'd', 1080),
+  ]
+  const { player, quality, file: plays, rows } = await playing()
+  await quality(720)
+  expect(rows().map(([label]) => label)).toEqual([
+    'Automática',
+    '1080p',
+    '720p',
+  ])
+  await act(async () => void player().play(1, true))
+  expect(plays()).toBe('d')
+  expect(player().source?.otherQuality).toBe(
+    'Nenhuma fonte em 720p abriu. Tocando em 1080p.',
+  )
+  expect(asked.map(({ expectedFile }) => expectedFile)).toEqual([id('d')])
 })
 
 it('above her pick the nearest quality goes first, and never one above Ajustes', async () => {

@@ -494,7 +494,11 @@ export class Viewing {
       pickedQuality: false,
       play: playId(),
       context: CONTEXT,
-      capabilities,
+      capabilities: {
+        ...capabilities,
+        convertLinks: true,
+        skipUnplayable: true,
+      },
     }
   }
   /** The files from the next one on, until one opens at `position`. */

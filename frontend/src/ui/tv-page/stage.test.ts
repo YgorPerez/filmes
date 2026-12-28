@@ -1328,3 +1328,35 @@ test('an overdue play cannot dismiss the next episode countdown', async () => {
   expect(on.shown().view).toMatchObject({ at: 'next', seconds: 10 })
   expect(saves().filter((sample) => sample.completed)).toHaveLength(1)
 })
+
+test('the TV browser resumes past an unsupported file without opening it or converting it', async () => {
+  const opened: string[] = []
+  const { video, player, settle, of } = await playing({
+    opens: (url) => {
+      opened.push(url)
+      return undefined
+    },
+    site: {
+      resolver: ({ from }) =>
+        ok({
+          url: 'file-' + (Number(from) + 1),
+          next: Number(from) + 1,
+          download: 'fixture',
+          sourceDetails: [
+            { next: 1 },
+            { next: 2, unplayable: true },
+            { next: 3 },
+          ],
+        }),
+    },
+  })
+  expect(of('resolver')[0]).toMatchObject({
+    capabilities: { skipUnplayable: true, convertLinks: true },
+  })
+  video.position = 400_000
+  player.heard({ failed: 'media_error' })
+  await settle()
+  expect(video).toMatchObject({ url: 'file-3', position: 400_000 })
+  expect(of('conversao')).toEqual([])
+  expect(opened).toEqual(['file-1', 'file-3'])
+})

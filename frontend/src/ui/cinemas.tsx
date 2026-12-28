@@ -327,7 +327,7 @@ function StillLoading({ schedules }: { schedules: CinemaSchedule[] }) {
     ))
 }
 
-function Coverage({
+export function Coverage({
   schedules,
   days,
 }: {

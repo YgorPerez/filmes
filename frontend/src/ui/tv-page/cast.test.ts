@@ -3143,3 +3143,43 @@ test('finishing after a reconnect saves once and starts the next title unpaused'
     playing: true,
   })
 })
+
+test('the sender and receiver skip a dead end during recovery without asking for conversion', async () => {
+  vi.stubGlobal('fetch', async () => Response.json({ code: 'one-time' }))
+  const sourceDetails = [
+    files[0],
+    { next: 2, codec: 'HEVC', unplayable: true },
+    { ...files[1], next: 3 },
+    { next: 4, codec: 'HEVC', converts: true },
+    { next: 5, codec: 'HEVC', converts: false },
+  ]
+  const { cast, video, player, of } = chromecast({
+    resolver: (body) => ({
+      ...listed(body),
+      sourceDetails,
+      converts: true,
+      download: 'fixture',
+    }),
+  })
+  const { connection, connect } = castLink(
+    { household: 'casa-do-bruno', person: 'bruno' },
+    cast.context,
+    () => title.named,
+  )
+  const { link } = connection
+  link.follow(connection.viewer)
+  await connect()
+  link.control(link.state().tvs![0]!.id)
+  link.send({ type: 'title', film: title.film, position: title.position })
+  await settle()
+  expect(link.state().frame).toMatchObject({ source: 1, sources: [1, 3, 4] })
+  expect(of('conversao')).toEqual([])
+  player.heard({ failed: 'media_error' })
+  await settle()
+  expect(of('conversao')).toEqual([])
+  expect(video.url).toBe('https://private.example/2')
+  expect(link.state().frame).toMatchObject({ source: 3 })
+  expect(of('resolver')[0]).toMatchObject({
+    capabilities: { cast: true, convertLinks: true, skipUnplayable: true },
+  })
+})
