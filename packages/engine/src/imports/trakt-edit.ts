@@ -19,6 +19,7 @@ import {
   TRAKT_REVOKED,
   TraktAccess,
   traktRevokedWarning,
+  TRAKT_UNSURE,
   traktTimestamp,
   writeTrakt,
   type TraktConnection,
@@ -72,6 +73,7 @@ type Deps = Environment | Sqlite | Run | DataStore | Transport
 
 const FAILED =
   'A mudança ficou no Finder, mas o envio ao Trakt falhou. Ela volta do Trakt na próxima leitura só no Finder, que a guarda.'
+const UNSURE = `A mudança ficou no Finder. ${TRAKT_UNSURE}`
 const UNNAMED =
   'O Trakt não deu o número desta vez do filme, e sem ele o Finder não mexe nela lá: faça a mudança no Trakt também.'
 const NOT_SENT =
@@ -236,43 +238,46 @@ const send = (
   Effect.gen(function* () {
     const posts = postsOf(item, change, facts)
     let sent = posts.length > 0
-    const warnings = yield* guardTraktSend(FAILED, (warnings) =>
-      alone(
-        person.slug,
-        connection,
-        Effect.gen(function* () {
-          let unknown = false
-          if (change.add !== null) yield* noPlayOnTheWay(person.slug, 'trakt')
-          for (const [kind, body] of posts) {
-            const write = writeTrakt(kind, body, connection, person.slug)
-            const out = yield* kind === 'history'
-              ? sendingPlays(person.slug, 'trakt', [facts.film], write)
-              : write
-            if (out === TRAKT_REVOKED) {
-              warnings.push(traktRevokedWarning(person.name))
-              sent = false
-              return warnings
+    const warnings = yield* guardTraktSend(
+      FAILED,
+      (warnings) =>
+        alone(
+          person.slug,
+          connection,
+          Effect.gen(function* () {
+            let unknown = false
+            if (change.add !== null) yield* noPlayOnTheWay(person.slug, 'trakt')
+            for (const [kind, body] of posts) {
+              const write = writeTrakt(kind, body, connection, person.slug)
+              const out = yield* kind === 'history'
+                ? sendingPlays(person.slug, 'trakt', [facts.film], write)
+                : write
+              if (out === TRAKT_REVOKED) {
+                warnings.push(traktRevokedWarning(person.name))
+                sent = false
+                return warnings
+              }
+              if (out === null) {
+                warnings.push(NOT_SENT)
+                sent = false
+                return warnings
+              }
+              if (out.length > 0) unknown = true
             }
-            if (out === null) {
-              warnings.push(NOT_SENT)
+            if (unknown) {
+              warnings.push(unknownToTrakt(yield* filmName(item.film)))
               sent = false
-              return warnings
             }
-            if (out.length > 0) unknown = true
-          }
-          if (unknown) {
-            warnings.push(unknownToTrakt(yield* filmName(item.film)))
-            sent = false
-          }
-          if (change.unnamed > 0) {
-            warnings.push(UNNAMED)
-            sent = false
-          }
-          return warnings
-        }),
-      ),
+            if (change.unnamed > 0) {
+              warnings.push(UNNAMED)
+              sent = false
+            }
+            return warnings
+          }),
+        ),
+      UNSURE,
     )
-    if (warnings.includes(FAILED)) sent = false
+    if (warnings.includes(FAILED) || warnings.includes(UNSURE)) sent = false
     return { sent, warnings }
   })
 

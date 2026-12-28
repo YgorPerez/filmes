@@ -132,6 +132,8 @@ const ERROR_REASONS = [
   'trakt_private',
   'trakt_not_linked',
   'trakt_stopped',
+  // Trakt gave part of a list, so nothing was sent on it (#4779).
+  'trakt_partial',
   // Não vi (#2029, `invalid_usage`): a Já visto of the film came from an
   // import or a Sessão, not hers to delete from the film page.
   'seen_elsewhere',

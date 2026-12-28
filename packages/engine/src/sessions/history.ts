@@ -26,6 +26,7 @@ import {
   TraktAccess,
   type TraktConnection,
   traktRevokedWarning,
+  TRAKT_UNSURE,
   traktTimestamp as timestamp,
   writeTrakt,
 } from '../sources/Source.ts'
@@ -121,6 +122,7 @@ export const waitingList = <T extends object>(
 }
 
 const FAILED = 'O Feedback foi salvo. O envio ao Trakt falhou.'
+const UNSURE = `O Feedback foi salvo. ${TRAKT_UNSURE}`
 
 /** The warning for a title Trakt does not know. */
 export const unknownToTrakt = (title: string) =>
@@ -333,26 +335,29 @@ export const syncTraktFeedback = (session: string, sent: Sent | null = null) =>
     const connection = yield* TraktAccess
     if (!connection) return [] as ReadonlyArray<string>
     const missing = new Set<string>()
-    return yield* guardTraktSend(FAILED, (warnings) =>
-      Effect.gen(function* () {
-        for (const [person, seen] of yield* seenForTrakt(session)) {
-          const due =
-            sent === null
-              ? { history: [...seen.values()], ratings: [...seen.values()] }
-              : unsent(seen, sent.get(person))
-          if (due.history.length === 0 && due.ratings.length === 0) continue
-          const taken = yield* alone(
-            person,
-            connection,
-            sendSeen(connection, person, due, missing),
-          )
-          if (!taken)
-            warnings.push(traktRevokedWarning(yield* personName(person)))
-        }
-        for (const film of missing)
-          warnings.push(unknownToTrakt(yield* filmName(film)))
-        return warnings
-      }),
+    return yield* guardTraktSend(
+      FAILED,
+      (warnings) =>
+        Effect.gen(function* () {
+          for (const [person, seen] of yield* seenForTrakt(session)) {
+            const due =
+              sent === null
+                ? { history: [...seen.values()], ratings: [...seen.values()] }
+                : unsent(seen, sent.get(person))
+            if (due.history.length === 0 && due.ratings.length === 0) continue
+            const taken = yield* alone(
+              person,
+              connection,
+              sendSeen(connection, person, due, missing),
+            )
+            if (!taken)
+              warnings.push(traktRevokedWarning(yield* personName(person)))
+          }
+          for (const film of missing)
+            warnings.push(unknownToTrakt(yield* filmName(film)))
+          return warnings
+        }),
+      UNSURE,
     )
   })
 

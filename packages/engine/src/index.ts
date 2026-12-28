@@ -1418,6 +1418,7 @@ export {
   type TraktSync,
   syncTrakt,
   syncAttendeesTrakt,
+  TraktWait,
 } from './imports/trakt.ts'
 export {
   traktWatchEdit,
