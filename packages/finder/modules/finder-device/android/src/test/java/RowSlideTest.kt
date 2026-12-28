@@ -153,15 +153,90 @@ class RowSlideTest {
         assertEquals("open", 0, shelf.at(4))
     }
 
-    @Test fun quickPressesLeaveTheRowForTheCardThatOpens() {
+    /** The frame Android draws before React Native hears of the step. */
+    private fun frame() = page.viewTreeObserver.dispatchOnPreDraw()
+
+    @Test fun aStepBringsTheNextCardToTheSpotBeforeItOpens() {
+        start()
+        val was = shelf.at(3)
+        shelf.step(to = 1)
+        frame()
+        assertEquals("the ring is in the spot", 0, shelf.at(1))
+        assertEquals("the others slide from where they were", was, shelf.at(3))
+        pass(1000)
+        assertEquals("and leave the card the room it opens in", was - 100, shelf.at(3))
+        shelf.opens(at = 1)
+        assertEquals(0, shelf.at(1))
+        assertEquals("so nothing jumps", was - 100, shelf.at(3))
+        pass(1000)
+        assertEquals(was - 100, shelf.at(3))
+    }
+
+    @Test fun aCardThatOpensDuringTheSlideDoesNotMoveIt() {
+        start()
+        shelf.step(to = 1)
+        frame()
+        pass(48)
+        val on = shelf.at(3)
+        shelf.opens(at = 1)
+        assertEquals(on, shelf.at(3))
+        shelf.step(to = 0)
+        frame()
+        assertEquals("back", 0, shelf.at(0))
+        assertEquals("the one that was open goes from the spot", 0, shelf.at(1))
+        assertEquals("under the new one", 100, shelf.cards[1].clipBounds.left)
+        pass(1000)
+        val there = shelf.at(3)
+        shelf.opens(at = 0)
+        assertEquals(there, shelf.at(3))
+    }
+
+    @Test fun quickPressesKeepTheFocusInTheSpotWhateverOpensLate() {
+        start()
+        shelf.step(to = 1)
+        frame()
+        shelf.step(to = 2, after = 100)
+        frame()
+        assertEquals("before the first one opened", 0, shelf.at(2))
+        assertEquals("with room to open", 250, shelf.at(3))
+        shelf.opens(at = 1)
+        assertEquals("the one she passed opens late", 0, shelf.at(2))
+        assertEquals(250, shelf.at(3))
+        shelf.opens(at = 2)
+        assertEquals(0, shelf.at(2))
+        assertEquals(250, shelf.at(3))
+    }
+
+    @Test fun aStepToVerTodosLeavesTheLastTitleOpenInTheSpot() {
+        shelf.cards[2].getChildAt(0).tag = "poster/0/ver-todos"
         start()
         shelf.step(to = 1)
         shelf.opens(at = 1)
-        shelf.step(to = 2, after = 100)
-        page.viewTreeObserver.dispatchOnPreDraw()
-        assertEquals("the open card is still in the spot", 0, shelf.at(1))
-        shelf.opens(at = 2)
-        assertEquals(0, shelf.at(2))
+        pass(1000)
+        shelf.step(to = 2)
+        frame()
+        assertEquals("the last title", 0, shelf.at(1))
+        assertEquals("Ver todos", 250, shelf.at(2))
+        shelf.step(to = 1)
+        frame()
+        assertEquals("back", 0, shelf.at(1))
+        // Held, the ring stays in the spot, and so does Ver todos.
+        shelf.step(to = 2, after = 100, repeat = 1)
+        frame()
+        assertEquals("held", 0, shelf.at(2))
+        shelf.step(to = 1)
+        frame()
+        assertEquals("back from there (#5024)", 0, shelf.at(1))
+    }
+
+    @Test fun anotherKeyBeforeItOpensLeavesNoRoomBehind() {
+        start()
+        shelf.step(to = 1)
+        frame()
+        pass(1000)
+        below.step(to = 0)
+        shelf.opens(at = -1)
+        assertEquals(100, shelf.cards[2].left - shelf.cards[1].left + shelf.cards[2].translationX.toInt())
     }
 
     @Test fun leftWaitsOnACardWhileTheOneBeforeItIsNotDrawn() {

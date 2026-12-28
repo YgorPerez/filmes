@@ -5,7 +5,10 @@ vi.hoisted(() => {
   process.env['FILMES_ENGINE_TEST_STORE'] = 'sqlite'
 })
 
-import { useFixture } from '../../../packages/engine/test/fixture.ts'
+import {
+  type Fixture,
+  useFixture,
+} from '../../../packages/engine/test/fixture.ts'
 import { chromecasts, PLACE } from '../../test/chromecasts'
 import { hashOf, realDebrid, rejected } from '../../test/real-debrid'
 import { fakeTorBox } from '../../test/torbox'
@@ -197,3 +200,65 @@ test.each<{ name: string; hers: Hers; refusedOnce?: true; hears: string }>([
     expect(`${answer.status} ${said}`).toBe(hears)
   },
 )
+
+/** The account holds the film, and what a check says of the converter. */
+async function held(fixture: Fixture) {
+  const it = await chromecasts(fixture)
+  await it.debrid()
+  const rd = realDebrid([['a', MP4]])
+  rd.torrents.set('HELD', {
+    hash: hashOf('a'),
+    status: 'downloaded',
+    selected: [1],
+  })
+  const { debridClient } = await import('../../server/debrid-clients')
+  const state = await import('../../server/converter-state')
+  const files = await import('../../server/converter-files')
+  state.forgetConverterState()
+  files.forgetConverterFiles()
+  const client = debridClient({ service: 'real-debrid', key: it.key() })!
+  const finds = async (verdict: 'up' | 'down') => {
+    state.forgetConverterState()
+    await state.converterVerdict({
+      ...client,
+      checkConverter: async () => verdict,
+    })
+  }
+  const opened = () => rd.log.filter((path) => path === 'unrestrict/link')
+  return { it, files, client, finds, opened }
+}
+
+test('a file is tied to its download for the converter only once the receiver took it', async () => {
+  const { it, files, client, finds, opened } = await held(useFixture())
+  await finds('up')
+  const code = await it.chooses(PLACE)
+  await searchEnds()
+  expect(opened()).toHaveLength(1)
+  const checkConverted = vi.fn<() => Promise<'unknown'>>(async () => 'unknown')
+  // A page says that the converter gave none of it.
+  const says = () =>
+    files.checkFailedFile({ ...client, checkConverted }, 'DOWNLOAD1')
+  await says()
+  expect(checkConverted).not.toHaveBeenCalled()
+  const tv = it.receiver()
+  tv.takes(code)
+  await vi.waitFor(() => expect(tv.answers).toContainEqual(['resolver', 200]))
+  expect(opened()).toHaveLength(1)
+  await says()
+  expect(checkConverted).toHaveBeenCalledWith('DOWNLOAD1')
+  tv.ends()
+})
+
+test('a converter found down after the early search has the files ranked again', async () => {
+  const { it, finds, opened } = await held(useFixture())
+  await finds('up')
+  const code = await it.chooses(PLACE)
+  await searchEnds()
+  expect(opened()).toHaveLength(1)
+  await finds('down')
+  const tv = it.receiver()
+  tv.takes(code)
+  await vi.waitFor(() => expect(tv.answers).toContainEqual(['resolver', 200]))
+  expect(opened()).toHaveLength(2)
+  tv.ends()
+})

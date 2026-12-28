@@ -359,6 +359,46 @@ export function regionDistances(a: Uint8Array, b: Uint8Array) {
   }
 }
 
+/** The row on every shelf of Início in a 960x540 frame: the fixed spot, and the
+ * poster at the right of the open card (#5023). */
+export const ROW = { left: 100, top: 63, width: 630, height: 240 }
+/** From the poster in the spot to the one beside the open card. */
+const BESIDE = 445
+const POSTER = { x: 15, y: 7, w: 150, h: 225 }
+/** The ring of a closed card in the spot, left and right. */
+const NARROW = [5, 174]
+
+/** The closed poster beside the open card, which Right brings to the spot. */
+export function posterBeside(row: Uint8Array) {
+  const { x, y, w, h } = POSTER
+  const poster = new Uint8Array(w * h)
+  for (let line = 0; line < h; line++) {
+    const from = (y + line) * ROW.width + x + BESIDE
+    poster.set(row.subarray(from, from + w), line * w)
+  }
+  return poster
+}
+
+/** Whether that poster stands closed in the fixed spot, in the ring. */
+export function ringedInSpot(row: Uint8Array, poster: Uint8Array) {
+  const { x, y, w, h } = POSTER
+  for (const edge of NARROW) {
+    let light = 0
+    for (let line = y; line < y + h; line++)
+      for (let column = edge; column < edge + 3; column++)
+        light += row[line * ROW.width + column] ?? 0
+    if (light / (h * 3) < 170) return false
+  }
+  let apart = 0
+  for (let line = 0; line < h; line++)
+    for (let column = 0; column < w; column++)
+      apart += Math.abs(
+        (row[(y + line) * ROW.width + x + column] ?? 0) -
+          (poster[line * w + column] ?? 0),
+      )
+  return apart / (w * h) <= 2 * SAME
+}
+
 const KEYS = {
   up: 19,
   down: 20,
@@ -490,24 +530,58 @@ export function earliestPresent(
 /** The screen's pixels, after the header of a raw `screencap`. */
 const PIXELS = 'screencap | tail -c +17'
 
-/** A strip across the profile's picture in the closed menu, on a 1920-wide
- * screen: 64 pixels of 4 bytes. */
-export const PROFILE_STRIP = { from: (272 * 1920 + 96) * 4, bytes: 256 }
+/** Pixels beside each other on a 1920-wide screen, 4 bytes each. */
+const strip = (x: number, y: number, wide: number) => ({
+  from: (y * 1920 + x) * 4,
+  bytes: wide * 4,
+})
+
+type Strip = ReturnType<typeof strip>
+
+/** The picture of the open profile, in the closed menu. */
+export const PROFILE_STRIP = strip(96, 272, 64)
+
+/** On a good screenshot of the picker, the left of the ring and the picture
+ * inside it: a title's art shows behind the rest, and one profile more moves
+ * them all. */
+export function pickerStrips(pixels: Uint8Array) {
+  const y = 282
+  const ringed = (x: number) =>
+    [246, 239, 242].every((value, at) => {
+      return pixels[(y * 1920 + x) * 4 + at] === value
+    })
+  const sides: number[] = []
+  for (let x = 1; x < 1914 && sides.length < 2; x++)
+    if (
+      !ringed(x - 1) &&
+      [0, 1, 2, 3, 4, 5].every((more) => ringed(x + more)) &&
+      !ringed(x + 6)
+    )
+      sides.push(x)
+  const [left, right] = sides
+  if (left === undefined || right === undefined)
+    throw new Error('The good picker has no ring on a profile')
+  // The gap on each side of the picture is 6 wide, and its edge is blended.
+  return {
+    ring: strip(left, y, 6),
+    picker: strip(left + 12, y, right - left - 18),
+  }
+}
 
 /** `plan` with a look at the screen before its first key, which has to land on
  * the good profile picker, and before its second, when the profile that opened
  * has to be the expected one. The presser stops at the first look that differs:
- * out of step, the keys once entered another person's profile (#4703). Both are
- * MD5 sums: of the whole picker, and of the open profile's `PROFILE_STRIP`. */
+ * out of step, the keys once entered another person's profile (#4703). They are
+ * strips of the good screenshots, with their MD5 sums. */
 export function guardedPlan(
   plan: string,
-  looks: { picker: string; profile: string },
+  looks: Record<'ring' | 'picker' | 'profile', Strip & { sum: string }>,
 ) {
-  const { from, bytes } = PROFILE_STRIP
-  const checks = [
-    `expect picker ${looks.picker} ${PIXELS} | md5sum`,
-    `expect profile ${looks.profile} ${PIXELS} | tail -c +${from + 1} | head -c ${bytes} | md5sum`,
-  ]
+  const look = (name: keyof typeof looks) => {
+    const { from, bytes, sum } = looks[name]
+    return `expect ${name} ${sum} ${PIXELS} | tail -c +${from + 1} | head -c ${bytes} | md5sum`
+  }
+  const checks = [[look('ring'), look('picker')], [look('profile')]]
   return plan
     .split('\n')
     .flatMap((line, at, lines) => {
@@ -517,7 +591,7 @@ export function guardedPlan(
       const bare =
         line.startsWith('down ') && !lines[at - 1]?.startsWith('mark ')
       const check = first || bare ? checks.shift() : undefined
-      return check ? [check, line] : [line]
+      return check ? [...check, line] : [line]
     })
     .join('\n')
 }

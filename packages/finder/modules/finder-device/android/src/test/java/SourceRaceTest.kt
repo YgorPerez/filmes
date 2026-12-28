@@ -69,10 +69,12 @@ class SourceRaceTest {
         failed: (Candidate, Throwable) -> Unit = { _, _ -> },
         waiting: (Candidate) -> Unit = {},
         keepsOthers: Boolean = false,
+        left: (Candidate, Throwable, Long) -> Unit = { _, _, _ -> },
     ): Pair<Play, SourceRace<Candidate, String>> {
         val play = Play(clock)
         val race = SourceRace(sources.candidates, sources.prepare, { a, b -> a.language == b.language }, clock,
-            fatal, failed, waiting, play.finished, keepsOthers = keepsOthers, wanted = { it.language == "de" })
+            fatal, failed, waiting, play.finished, keepsOthers = keepsOthers, wanted = { it.language == "de" },
+            left = left, clock = { clock.now })
         race.start()
         return play to race
     }
@@ -89,6 +91,31 @@ class SourceRaceTest {
         assertEquals(0L, play.at)
         // The ones still preparing are cancelled.
         assertEquals(listOf("C", "D"), sources.aborted)
+    }
+
+    /** #5013: each file that began and did not play says why and since when, once. */
+    @Test fun eachFileLetGoSaysWhyAndTheWinnerSaysNothing() {
+        val clock = Clock()
+        val sources = Preparing(listOf(de("A"), de("B"), de("C"), de("D")))
+        val left = mutableListOf<Triple<String, Class<*>, Long>>()
+        val (_, race) = race(sources, clock, left = { c, why, since -> left += Triple(c.name, why.javaClass, since) })
+        clock.advance(2_000)
+        sources.fail("A", AlternativeFailure("no_source"))
+        clock.advance(1_000)
+        sources.ready("B")
+        race.cancel()
+        assertEquals(listOf(Triple("A", AlternativeFailure::class.java, 0L), Triple("C", AnotherFileWon::class.java, 0L),
+            Triple("D", AnotherFileWon::class.java, 2_000L)), left)
+    }
+
+    @Test fun whatWaitsBesideTheWinnerIsNotLeftUntilItIsLetGo() {
+        val sources = Preparing(listOf(de("A"), de("B")))
+        val left = mutableListOf<Pair<String, Class<*>>>()
+        val (_, race) = race(sources, Clock(), keepsOthers = true, left = { c, why, _ -> left += c.name to why.javaClass })
+        sources.ready("A")
+        assertTrue(left.isEmpty())
+        race.cancel()
+        assertEquals(listOf("B" to RaceCancelled::class.java), left)
     }
 
     @Test fun aWinnerThatStopsIsReplacedAtOnceByTheOneReadyBesideIt() {

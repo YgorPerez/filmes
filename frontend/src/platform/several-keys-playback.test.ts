@@ -264,15 +264,13 @@ test('a file every key that holds it refuses gives way to the next', async () =>
   ])
   rd.hooks.set('unrestrict/link', () => rejected(451, 35))
   box.hooks.set('torrents/createtorrent', refusedBy(403, 'ITEM_NOT_ALLOWED'))
-  for (let i = 0; i < 2; i++)
-    expect(await device()).toMatchObject({
-      status: 202,
-      advance: { fileId: idOf('a'), reason: 'file_restricted' },
-    })
-  box.hooks.clear()
-  expect(await device({ ...stepped, failedFiles: [idOf('a')] })).toMatchObject({
-    url: viaTorBox('b'),
+  expect(await device()).toMatchObject({
+    status: 202,
+    advance: { fileId: idOf('a'), reason: 'file_restricted' },
   })
+  box.hooks.clear()
+  for (const body of [{ step: true, failedFiles: [idOf('a')] }, stepped])
+    expect(await device(body)).toMatchObject({ url: viaTorBox('b') })
 })
 
 const unreachable = () => {

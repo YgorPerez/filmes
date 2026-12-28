@@ -24,6 +24,12 @@ import { entryLeft, entryReady, keptList } from './kept-list'
 import type { FileTracks } from './file-tracks'
 import { measured, type Reading } from './preparation'
 import { outsideFailed, successful } from './outside-failure'
+import { failedDownload } from './converter-files'
+import {
+  checkConverted,
+  checkConverter,
+  type DownloadRow,
+} from './real-debrid-converter'
 import { statedLanguage } from './matroska-tracks'
 
 const api = 'https://api.real-debrid.com/rest/1.0/'
@@ -565,11 +571,15 @@ async function wholeList(
   signal: AbortSignal,
 ) {
   let last = await everyPage(key, kind, signal)
-  if (!last || last.pages === 1) return last?.rows
+  if (!last) return undefined
+  if (last.pages === 1) return { rows: last.rows, requests: 1 }
+  let requests = last.pages
   // One change in the middle is read over once more.
   for (let again = 0; again < 2; again++) {
     const next = await everyPage(key, kind, signal)
-    if (!next || sameRows(last.rows, next.rows)) return next?.rows
+    if (!next) return undefined
+    requests += next.pages
+    if (sameRows(last.rows, next.rows)) return { rows: next.rows, requests }
     last = next
   }
   return undefined
@@ -580,15 +590,25 @@ const sameRows = (before: Rows, after: Rows) =>
 
 /** The entry of each torrent of the account, ready or not, by hash. */
 async function everyTorrent(key: string, signal: AbortSignal) {
-  const rows = await wholeList(key, 'torrents', signal)
-  return (
-    rows && {
-      ids: new Set(rows.map(({ id }) => id)),
-      entries: new Map(
-        rows.map(({ hash, id }) => [String(hash).toLowerCase(), String(id)]),
-      ),
-    }
-  )
+  const list = await wholeList(key, 'torrents', signal)
+  if (!list) return undefined
+  const { rows, requests } = list
+  return {
+    ids: new Set(rows.map(({ id }) => id)),
+    entries: new Map(
+      rows.map(({ hash, id }) => [String(hash).toLowerCase(), String(id)]),
+    ),
+    requests,
+  }
+}
+
+/** The newest of the account's downloads, a few. */
+async function newestDownloads(key: string, signal: AbortSignal) {
+  const { data } = await call(key, signal, 'info', 'downloads?limit=30')
+  const { rows } = data as { rows?: unknown }
+  return Array.isArray(rows)
+    ? rows.filter((row): row is DownloadRow => record(row))
+    : []
 }
 
 async function accountContents(
@@ -601,14 +621,15 @@ async function accountContents(
   ])
   if (!torrents || !downloads) return undefined
   const byHash = new Map<string, string>()
-  for (const { id, hash, status } of torrents) {
+  for (const { id, hash, status } of torrents.rows) {
     const name = String(hash).toLowerCase()
     if (status === 'downloaded' || !byHash.has(name))
       byHash.set(name, String(id))
   }
   return {
-    ids: new Set([...torrents, ...downloads].map(({ id }) => id)),
+    ids: new Set([...torrents.rows, ...downloads.rows].map(({ id }) => id)),
     entries: byHash,
+    requests: torrents.requests + downloads.requests,
   }
 }
 
@@ -669,5 +690,13 @@ export const realDebrid = (key: string): DebridClient => ({
     if (entry.kind === 'torrents') entryLeft(accountOf(key), entry.id)
   },
   converted: (download, signal) => convertedFile(key, download, signal),
+  checkConverter: () =>
+    checkConverter({
+      downloads: (signal) => newestDownloads(key, signal),
+      about: (download, signal) => convertedFile(key, download, signal),
+      failed: failedDownload,
+    }),
+  checkConverted: (download) =>
+    checkConverted(download, (id, signal) => convertedFile(key, id, signal)),
   tracks: (download, signal) => listedTracks(key, download, signal),
 })

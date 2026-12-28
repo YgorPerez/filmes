@@ -1,4 +1,5 @@
 import { Effect } from 'effect'
+import type { PlaceholderServices } from '../../catalog/placeholder-seasons.ts'
 import type { Connection, SqliteError, Row } from '../../sqlite/Sqlite.ts'
 import { num, numOrNull, text, textOrNull } from '../../sqlite/row.ts'
 import {
@@ -33,7 +34,7 @@ import { GENOME_MIN_RELEVANCE } from '../../evidence/ruler.ts'
 import { moodFilms } from '../../recommendation/constraints/filters.ts'
 import { readMoods } from '../../recommendation/preferences.ts'
 import { pyRound } from '../../compat/text.ts'
-import { orderedEpisodes } from '../../episodes/actions.ts'
+import { shownEpisodes } from '../../episodes/actions.ts'
 import { timedPart } from '../../runtime/Engine.ts'
 
 // Ratings spread (#610): her Notas on the films of the set, on 1 to 10 in steps of 1, with their count and mean.
@@ -1130,12 +1131,13 @@ const count = <K>(keys: ReadonlyArray<K>): Map<K, number> => {
 /** The day she watched each show's last numbered episode, when she did. */
 export const finishedOn = (
   db: Connection,
+  person: string,
   shows: ReadonlyArray<string>,
   mine: ReadonlyArray<Episode>,
 ) =>
   Effect.map(
     Effect.forEach(shows, (show) =>
-      Effect.map(orderedEpisodes(db, show), (episodes) => {
+      Effect.map(shownEpisodes(db, show, [person]), (episodes) => {
         const last = episodes.at(-1)
         const seen = mine.find(
           (e) => e.show === show && e.episode === last?.episode,
@@ -1229,7 +1231,7 @@ export const shows = (
   db: Connection,
   set: FilmSet,
   tuning: RankingTuning,
-): Effect.Effect<StatsShows, SqliteError> =>
+): Effect.Effect<StatsShows, SqliteError, PlaceholderServices> =>
   Effect.gen(function* () {
     const { all, episodes, ids } = yield* herShows(db, set)
     const showSet = { ...set, films: ids.toSorted(), repeats: [] }
@@ -1247,6 +1249,7 @@ export const shows = (
 
     const finished = (yield* finishedOn(
       db,
+      set.person,
       [...new Set(all.map((e) => e.show))],
       all,
     ))

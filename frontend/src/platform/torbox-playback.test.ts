@@ -409,17 +409,16 @@ test.each([false, true])(
     expect(box.torrents.size).toBe(0)
     // One that is refused is not asked for again for a while.
     box.hooks.set('torrents/createtorrent', once(403, 'ITEM_NOT_ALLOWED'))
-    const restricted = {
+    expect(await device()).toMatchObject({
       status: 202,
       advance: { fileId: idOf('a'), reason: 'file_restricted' },
-    }
-    expect(await device()).toMatchObject(restricted)
-    expect(await device()).toMatchObject(restricted)
-    expect(box.torrents.size).toBe(0)
-    // In one request, it is the next one that plays.
-    expect(await device({})).toMatchObject({
-      url: 'https://cdn.example/b/film/0',
     })
+    expect(box.torrents.size).toBe(0)
+    // It is the next one that plays, one file at a time or not (#5011).
+    for (const body of [undefined, {}])
+      expect(await device(body)).toMatchObject({
+        url: 'https://cdn.example/b/film/0',
+      })
     expect(state.logged.join()).not.toContain('torbox household key')
   },
 )
@@ -508,8 +507,12 @@ test('a file TorBox gave up on, or that is too large for the plan, gives way to 
   box.hooks.set('torrents/createtorrent', refusedBy(400, 'DOWNLOAD_TOO_LARGE'))
   expect(await device()).toMatchObject(next)
   box.hooks.clear()
+  // Too large, it goes behind the other in the next plays (#5011).
   box.going = 'failed (Aborted)'
-  expect(await device()).toMatchObject(next)
+  expect(await device()).toMatchObject({
+    status: 202,
+    advance: { fileId: idOf('b'), reason: 'no_source', remaining: 1 },
+  })
   box.going = 'stalled (no seeds)'
   expect(await device({ ...stepped, failedFiles: [idOf('a')] })).toMatchObject(
     preparing('b'),

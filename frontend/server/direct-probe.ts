@@ -20,7 +20,7 @@ import { knownAlternative, mayHaveOneOf, yieldsUnread } from './heard-audio'
 import type { Ahead } from './debrid-files'
 import { playCounter } from './play-counter'
 import { fetchPublic, LinkFailure, linkFailureOf } from './public-fetch'
-import { withTrackCodecs } from './self-sufficient'
+import { lacksDecoder, withTrackCodecs } from './self-sufficient'
 import { takesLink, type Ranking } from './sources'
 
 const WAIT_MS = 2500
@@ -190,6 +190,8 @@ class Links<F extends Stream> {
   readonly failed: F[] = []
   /** The links that do not have her language, best first. */
   private readonly behind: Behind<F>[] = []
+  /** The open ones that the device has no decoder for (#5014), after those. */
+  private readonly dark: { file: F; link: OpenLink }[] = []
   private count = 0
 
   constructor(private readonly asked: Asked) {}
@@ -226,6 +228,18 @@ class Links<F extends Stream> {
     this.behind.splice(at < 0 ? this.behind.length : at, 0, one)
   }
 
+  /** Leaves an open link that the device turns out not to show for when nothing
+   * else plays; false when it is to play now. */
+  leavesDark(file: F, link: OpenLink, after: readonly F[]) {
+    if (!checksCodecs(this.asked) || this.shows(file)) return false
+    const others = [...this.behind.map((one) => one.file), ...after]
+    if (!others.some(this.shows)) return false
+    console.info('Finder resolver direct tracks no decoder')
+    file.unshown = true
+    this.dark.push({ file, link })
+    return true
+  }
+
   /** Whether the unstated ones had their share of what the play asks for. */
   unstatedOver() {
     const { enough } = this.asked
@@ -234,17 +248,35 @@ class Links<F extends Stream> {
     )
   }
 
-  /** The best link in another language that answers. */
-  async another() {
-    for (const { file, link } of this.behind) {
+  /** Not known to have a picture that the device cannot decode. */
+  readonly shows = (file: F) => !lacksDecoder(file, this.asked.capabilities)
+
+  /** The best link in another language that answers, and that the device shows. */
+  another() {
+    return this.firstOpen(this.behind.filter(({ file }) => this.shows(file)))
+  }
+
+  private async firstOpen(links: readonly Behind<F>[]) {
+    for (const { file, link } of links) {
       const open = link ?? (await this.open(file))
       if (open) return { file, link: open }
     }
   }
 
+  /** What is left once every file had its turn. */
+  async last() {
+    return (
+      (await this.another()) ??
+      this.dark[0] ??
+      (await this.firstOpen(
+        this.behind.filter(({ file }) => !this.shows(file)),
+      ))
+    )
+  }
+
   left() {
     const failed = new Set(this.failed)
-    return this.behind
+    return [...this.behind, ...this.dark]
       .map(({ file }) => file)
       .filter((file) => !failed.has(file))
   }
@@ -270,6 +302,21 @@ type Wanted = {
   yields: boolean
 }
 
+/** Whether the link after one with an unknown picture is tried in its place. */
+const triesNext = (
+  file: Stream,
+  link: OpenLink,
+  next: Stream,
+  asked: Asked,
+  languages: readonly string[] | undefined,
+) =>
+  checksCodecs(asked) &&
+  !link.tracks?.video?.codec &&
+  isDirect(next) &&
+  !lacksDecoder(next, asked.capabilities) &&
+  !asked.preferredFile &&
+  knownAlternative(file, next, languages)
+
 /** The first of `files` that is no link, or whose link answers, and the links
  * before it that do not. One left unasked, with the play's share spent, is
  * passed over too. A link whose own tracks lack the language asked for goes
@@ -293,7 +340,7 @@ export async function firstAnswering<F extends Stream>(
       return { ...fallback, failed, behind: [] }
     if (!isDirect(file)) {
       const sooner =
-        languages && !mayHaveOneOf(file, languages)
+        languages && !(links.shows(file) && mayHaveOneOf(file, languages))
           ? await links.another()
           : undefined
       return { ...(sooner ?? { file }), failed, behind: links.left() }
@@ -317,16 +364,10 @@ export async function firstAnswering<F extends Stream>(
     const link = await links.open(file)
     if (!link) continue
     const against = verdictOf(file, link, { languages, picked, yields })
+    if (!against && links.leavesDark(file, link, files.slice(i + 1))) continue
     if (!against) {
       const next = files[i + 1]
-      if (
-        checksCodecs(asked) &&
-        !link.tracks?.video?.codec &&
-        next &&
-        isDirect(next) &&
-        !asked.preferredFile &&
-        knownAlternative(file, next, languages)
-      ) {
+      if (next && triesNext(file, link, next, asked, languages)) {
         fallback = { file, link }
         alternative = next
         continue
@@ -336,5 +377,5 @@ export async function firstAnswering<F extends Stream>(
     console.info('Finder resolver direct tracks', against)
     links.putBehind({ file, link, unstated: against === 'unproven' })
   }
-  return { ...(fallback ?? (await links.another())), failed, behind: [] }
+  return { ...(fallback ?? (await links.last())), failed, behind: [] }
 }

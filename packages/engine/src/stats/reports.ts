@@ -1,3 +1,4 @@
+import type { PlaceholderServices } from '../catalog/placeholder-seasons.ts'
 import type { StatsKind } from './kind.ts'
 import {
   batchReads,
@@ -20,7 +21,7 @@ import {
 } from './film-set.ts'
 import { isMilestone, topOf, type YearHighlights } from './highlights.ts'
 import { publicReader, yearHighlights, type StatsReader } from './titles.ts'
-import { withMarkdown, type DataStore } from '../data/DataStore.ts'
+import { withMarkdown } from '../data/DataStore.ts'
 import { Effect } from 'effect'
 import {
   AwardsToml,
@@ -249,7 +250,7 @@ export const personStats = (
 ): Effect.Effect<
   PersonStats,
   EngineError | SqliteError,
-  Sqlite | DataStore | Environment | ResultCache | Run
+  Sqlite | Environment | ResultCache | PlaceholderServices
 > =>
   cachedRead(
     'personStats',
@@ -968,7 +969,11 @@ const fromDatabase = (
   year: number,
   tuning: Parameters<typeof crew>[2],
   audience: StatsAudience,
-): Effect.Effect<Omit<YearStory, 'highlights'>, SqliteError> =>
+): Effect.Effect<
+  Omit<YearStory, 'highlights'>,
+  SqliteError,
+  PlaceholderServices
+> =>
   Effect.gen(function* () {
     const set = yield* filmSet(db, slug, { year }, audience)
     const rows = yield* filmRows(db, set)

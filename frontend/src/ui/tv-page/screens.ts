@@ -86,13 +86,6 @@ const pinOf = ({ name, replaces, typed, trouble }: Asked): Child[] => [
   dotsOf(typed),
   trouble === undefined ? undefined : alert(trouble),
 ]
-const questionOf = (asked: Asked): Child[] =>
-  asked.pin
-    ? pinOf(asked)
-    : [
-        heading(`Assistir como ${asked.name}?`),
-        text('p', 'O título de agora para, e o lugar dele fica guardado.'),
-      ]
 function alert(words: string) {
   const said = text('p', words, 'alert')
   said.setAttribute('role', 'alert')
@@ -193,7 +186,7 @@ function stageOf({
   failure,
   rating,
 }: Shown): [string, Child[]] {
-  if (question) return ['question', questionOf(question)]
+  if (question) return ['question', pinOf(question)]
   if (view) return [view.at, [...viewOf(view, bar), rating && seal(rating)]]
   return ['failure', [heading('Este título não abriu'), alert(failure!)]]
 }

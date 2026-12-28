@@ -25,7 +25,13 @@ class SourceWarmupTest {
     private var wifi = true
     /** What she does while the resolver looks. */
     private var meanwhile = {}
-    private val warmup = SourceWarmup(engine, FinderStore(RuntimeEnvironment.getApplication()), { jobs += it }, { JSONObject() }, { wifi }, { stops++ }) {
+    /** What the server was asked to look at files for, and what happens while it does. */
+    private val looks = mutableListOf<JSONObject>()
+    private var duringLook = {}
+    /** The looks that were told to end. */
+    private var ended = 0
+    private val warmup = SourceWarmup(engine, FinderStore(RuntimeEnvironment.getApplication()), { jobs += it }, { JSONObject() }, { wifi }, { stops++ },
+        { body, cancel -> looks += body; cancel.onCancel { ended++ }; duringLook() }) {
         asked += it
         meanwhile()
         list
@@ -74,6 +80,18 @@ class SourceWarmupTest {
         warmup.prepare(viewing("tt9000200"))
         run()
         assertEquals(listOf('c', 'b'), created())
+    }
+
+    /** #5014: the server marks what this device has no decoder for. */
+    @Test fun aTorrentThisDeviceCannotShowDoesNotWaitWhileAnotherIsLeft() {
+        list = answer(file('b', 1, "de").put("unshown", true), file('c', 2, "de"))
+        warmup.prepare(viewing())
+        run()
+        assertEquals(listOf('c'), created())
+        list = answer(file('b', 1, "de").put("unshown", true))
+        warmup.prepare(viewing("tt9000200"))
+        run()
+        assertEquals("nothing else is left", listOf('c', 'b'), created())
     }
 
     /** #4864: with "Só estes" and an original nobody knows, only one that lacks every one of hers. */
@@ -155,6 +173,103 @@ class SourceWarmupTest {
         run()
         assertTrue(created().isEmpty())
         assertEquals(0, fake.starts)
+    }
+
+    /** #5015: the server looks at the files, and this device asks for no byte of video before Assistir, on Wi-Fi or mobile data. */
+    @Test fun theServerLooksAtTheFilesAndTheDeviceAsksForNoVideo() {
+        list = answer(file('a', 1, "de", torrent = false), file('b', 2, "de"))
+        for (network in listOf(true, false)) {
+            wifi = network
+            warmup.prepare(viewing())
+            run()
+            val body = looks.single()
+            looks.clear()
+            assertEquals("de", body.getString("requestedAudio"))
+            assertEquals("tt9000102", body.getString("film"))
+            assertFalse(body.has("list"))
+            assertTrue(fake.paths().isEmpty())
+            assertEquals(0, fake.starts)
+        }
+        assertEquals(2, asked.size)
+    }
+
+    @Test fun theLookGoesByHerLastFileAsThePlayDoes() {
+        val key = javax.crypto.KeyGenerator.getInstance("AES").generateKey()
+        val device = FinderStore(RuntimeEnvironment.getApplication()) { key }
+        device.pair("fixture.grant")
+        device.rememberLocks("fixture.grant", "fixture.grant",
+            JSONObject("""{"household":"home","profiles":[{"person":"bruno","membership":"one"}]}"""))
+        val last = "a".repeat(64)
+        device.saveLastFile("bruno", "tt9000102", last, true)
+        list = answer(file('a', 1, "de", torrent = false))
+        SourceWarmup(engine, device, { jobs += it }, { JSONObject() }, { wifi }, look = { body, _ -> looks += body }) { list }.prepare(viewing())
+        run()
+        val body = looks.single()
+        assertEquals(last, body.getString("preferredFile"))
+        assertTrue(body.getBoolean("pickedFile"))
+        assertFalse(body.has("requestedAudio"))
+    }
+
+    @Test fun leavingThePageStopsTheLook() {
+        list = answer(file('a', 1, "de", torrent = false))
+        duringLook = { warmup.leave() }
+        warmup.prepare(viewing())
+        run()
+        assertEquals(1, looks.size)
+        assertEquals(1, ended)
+    }
+
+    @Test fun leavingThePageBeforeTheLookAsksForNone() {
+        list = answer(file('a', 1, "de", torrent = false))
+        meanwhile = { warmup.leave() }
+        warmup.prepare(viewing())
+        run()
+        assertTrue(looks.isEmpty())
+    }
+
+    /** The play asks for its own file, and the server has nothing else to do for it. */
+    @Test fun theTapStopsTheLook() {
+        list = answer(file('a', 1, "de", torrent = false))
+        duringLook = { warmup.handOver() }
+        warmup.prepare(viewing())
+        run()
+        assertEquals(1, looks.size)
+        assertEquals(1, ended)
+        // Once it is over there is nothing to stop.
+        duringLook = {}
+        warmup.prepare(viewing())
+        run()
+        warmup.handOver()
+        assertEquals(1, ended)
+        // The list and the torrents on their way go on.
+        assertEquals(0, stops)
+    }
+
+    /** Between the start of the look and its request, there is no request to cancel yet. */
+    @Test fun aLookThatEndsBeforeItsRequestBeginsAsksForNothing() {
+        var asked = 0
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            // As the network does, which a cancelled call never reaches.
+            if (chain.call().isCanceled()) throw java.io.IOException("Canceled")
+            asked++
+            okhttp3.Response.Builder().request(chain.request()).protocol(okhttp3.Protocol.HTTP_1_1).code(200).message("OK")
+                .body("{}".toResponseBody()).build()
+        }.build()
+        val key = javax.crypto.KeyGenerator.getInstance("AES").generateKey()
+        val device = FinderStore(RuntimeEnvironment.getApplication()) { key }
+        device.pair("fixture.grant")
+        device.rememberLocks("fixture.grant", "fixture.grant",
+            JSONObject("""{"household":"home","profiles":[{"person":"bruno","membership":"one"}]}"""))
+        val requests = FinderRequests(client, device)
+        list = answer(file('a', 1, "de", torrent = false))
+        for (ends in listOf(SourceWarmup::handOver, SourceWarmup::leave, null)) {
+            lateinit var page: SourceWarmup
+            page = SourceWarmup(engine, device, { jobs += it }, { JSONObject() }, { wifi }, requests::cancelResolution,
+                look = { body, cancel -> ends?.invoke(page); requests.lookAhead("fixture.grant", body, cancel) }) { list }
+            page.prepare(viewing())
+            run()
+            assertEquals(if (ends == null) 1 else 0, asked)
+        }
     }
 
     private fun change(toWifi: Boolean) {

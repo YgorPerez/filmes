@@ -29,7 +29,7 @@ type KeyFailure = {
   /** It rests only for its silence, which any answer ends. */
   silent?: true
 }
-type Key = Pick<DebridClient, 'service' | 'account'>
+export type Key = Pick<DebridClient, 'service' | 'account'>
 
 const failures = new Map<string, KeyFailure>()
 const nameOf = ({ service, account }: Key) => `${service} ${account}`

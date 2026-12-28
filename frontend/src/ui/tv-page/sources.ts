@@ -3,6 +3,7 @@ import { LANGUAGES } from '@filmes/finder/settings'
 import { languageBase, languageName } from '@filmes/finder/subtitles'
 import type { AskedLanguage } from '@filmes/finder/ask-language'
 import type { Preparing } from '@filmes/finder/preparation-words'
+import type { NotAired } from '@filmes/finder/not-aired'
 import type { SourceDetail } from '@filmes/finder/source-details'
 import { passes, type QualitySearch } from './quality-search'
 import { requestFailure, type Troubles, troubles } from './trouble'
@@ -46,6 +47,8 @@ export type Convertible = {
   debridRef?: string
   /** It is from a debrid that converts nothing. */
   never: boolean
+  /** The server knows that the converter is down. */
+  down?: boolean
   /** The server knows that a browser does not open its container. */
   packed: boolean
   resolution?: number
@@ -81,6 +84,8 @@ export type NoSource = {
   asks?: AskedLanguage
   /** The debrid downloads the file that plays next (#4669). */
   preparing?: Preparing
+  /** The Episódio has not aired (#4920). */
+  notAired?: NotAired
 }
 export type PickResult = Found | NoSource['error'] | undefined
 export type Sources = {
@@ -136,6 +141,7 @@ type Resolved = {
   download?: string
   debridRef?: string
   converts?: false
+  converterDown?: boolean
   remux?: boolean
   originalAudio?: string[]
   sourceDetails?: SourceDetail[]
@@ -150,6 +156,7 @@ type Refused = Preparing & {
   error?: unknown
   debrid?: string
   asks?: AskedLanguage
+  notAired?: NotAired
   failures?: Record<string, string>
   /** The time ended with files still to try. */
   left?: true
@@ -183,6 +190,7 @@ function fileOf(said: Resolved, wanted: string, only: boolean): Found {
       download: said.download,
       debridRef: said.debridRef,
       never: said.converts === false,
+      down: said.converterDown,
       packed: said.remux === true,
       resolution: detail.resolution,
       original: said.originalAudio ?? [],
@@ -212,12 +220,13 @@ export const isPassing = (error: string) =>
 const isReason = (error: unknown): error is string =>
   typeof error === 'string' && /^[a-z_]+$/.test(error)
 function refusalOf(answer: Answer): Omit<NoSource, 'tried'> {
-  const { debrid, error, asks } = (answer?.body ?? {}) as Refused
+  const { debrid, error, asks, notAired } = (answer?.body ?? {}) as Refused
   // With `debrid`, the Casa has one, and it refused the account.
   const said = debrid ?? (isReason(error) ? error : failureOf(answer))
   return {
     error: said,
     asks,
+    notAired,
     ...(said === 'preparing' && { preparing: preparingIn(answer) }),
   }
 }

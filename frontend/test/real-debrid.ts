@@ -2,7 +2,7 @@ import { onTestFinished, vi } from 'vite-plus/test'
 import { forgetKeptLists } from '../server/kept-list'
 import { forgetAddonAnswers } from '../server/sources'
 import type { Preparation } from './preparation'
-import { audioTrack, matroska, videoTrack } from './matroska'
+import { audioTrack, hevcSetup, matroska, videoTrack } from './matroska'
 
 type Torrent = {
   hash: string
@@ -18,6 +18,8 @@ export type Listed = {
   /** The first track's language; none stated without it. */
   language?: string
   videoCodec?: 'V_MPEG4/ISO/AVC' | 'V_MPEGH/ISO/HEVC'
+  /** HEVC whose header says so many bits a colour. */
+  bits?: 8 | 10
   /** Of a second track, when it has one. */
   second?: string
   name?: string
@@ -30,9 +32,14 @@ export type Listed = {
 
 export const hashOf = (letter: string) => letter.repeat(40)
 /** The start of a file; `over` is called once it was read. */
-function header({ language, second, videoCodec }: Listed, over: () => void) {
+function header(
+  { language, second, videoCodec, bits }: Listed,
+  over: () => void,
+) {
   const bytes = matroska([
-    videoTrack(videoCodec ?? 'V_MPEG4/ISO/AVC', 1920, 800),
+    bits
+      ? videoTrack('V_MPEGH/ISO/HEVC', 1920, 800, hevcSetup(bits))
+      : videoTrack(videoCodec ?? 'V_MPEG4/ISO/AVC', 1920, 800),
     audioTrack({ codec: 'A_AAC', language, channels: 2 }),
     ...(second
       ? [audioTrack({ codec: 'A_AAC', language: second, channels: 2 })]
@@ -135,6 +142,18 @@ export function realDebrid(listed: [string, Listed][]) {
     hooks,
     /** What every request with a key gets instead. */
     byKey: new Map<string, () => Response>(),
+    /** Older downloads of the account, films by their names, newest first. */
+    films: [] as string[],
+    /** What the converter answers for a download; film without it. */
+    converter: undefined as
+      | ((download: string) => Promise<Response> | Response)
+      | undefined,
+    /** What a play opened is a film of the account's list too. */
+    listsOpened: false,
+    /** It says how it converts the files a play opened too. */
+    converts: false,
+    /** The downloads the converter was asked for a piece of. */
+    pieces: [] as string[],
     /** The waits after each request too many. */
     waits: [] as number[],
     /** Adding a torrent it has answers the entry it has. */
@@ -214,8 +233,20 @@ export function realDebrid(listed: [string, Listed][]) {
       return Response.json([...others, ...known].slice(from, from + limit))
     },
     downloads: () =>
-      downloads.size
-        ? Response.json([...downloads].map((id) => ({ id })))
+      downloads.size || rd.films.length
+        ? Response.json([
+            ...[...downloads].map((id) =>
+              rd.listsOpened
+                ? { id, filename: `Aberto.${id}.mkv`, mimeType: 'video/mkv' }
+                : { id },
+            ),
+            ...rd.films.map((filename, at) => ({
+              id: `OLDFILM${at}`,
+              filename,
+              mimeType: 'video/x-matroska',
+              download: `https://cdn.example/${filename}`,
+            })),
+          ])
         : new Response(null, { status: 204 }),
   }
   type Action = (id: string, body: URLSearchParams) => Response
@@ -226,6 +257,19 @@ export function realDebrid(listed: [string, Listed][]) {
     'unrestrict/link': (_, body) => unrestrict(body.get('link')!),
     'torrents/delete': (id) => remove(torrents, id),
     'downloads/delete': (id) => remove(downloads, id),
+    'streaming/mediaInfos': (id) => {
+      // Without it, it lists no tracks of the files a play opens.
+      if (!rd.converts && !id.startsWith('OLDFILM'))
+        throw new TypeError('fetch failed')
+      return Response.json({
+        modelUrl: `https://1.stream.real-debrid.com/t/${id}/{audio}/{subtitles}/{audioCodec}/{quality}.{format}`,
+        duration: 60,
+        details: {
+          video: { und1: { codec: 'h264' } },
+          audio: { ger1: { lang_iso: 'ger', codec: 'aac', channels: 2 } },
+        },
+      })
+    },
   }
   const answer = (
     path: string,
@@ -270,13 +314,18 @@ export function realDebrid(listed: [string, Listed][]) {
     if (limited) rd.waits.push(ms)
     return wait(then, limited || ms === 500 ? 0 : ms)
   })
-  vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
-    const url = new URL(input)
-    if (url.host === 'torrentio.test') return listing()
-    if (url.host === 'cdn.example') return cdn(url.pathname[1]!)
-    if (url.host !== 'api.real-debrid.com')
-      return new Response(null, { status: 503 })
-    const path = url.pathname.replace('/rest/1.0/', '')
+  /** The converter's answer for a piece of the film. */
+  const piece = (download: string) => {
+    rd.pieces.push(download)
+    changed()
+    return rd.converter?.(download) ?? new Response('....ftyp....moof....')
+  }
+  /** The API's answer, or what the test has in its place. */
+  const api = async (
+    path: string,
+    init: RequestInit,
+    search: URLSearchParams,
+  ) => {
     if (path !== 'user') log.push(path)
     const bearer = new Headers(init.headers).get('authorization')
     const key = String(bearer).replace('Bearer ', '')
@@ -285,10 +334,19 @@ export function realDebrid(listed: [string, Listed][]) {
     const instead = (await hooks.get(path)?.()) ?? rd.byKey.get(key)?.()
     init.signal?.throwIfAborted()
     const reply =
-      instead ??
-      answer(path, new URLSearchParams(init.body as string), url.searchParams)
+      instead ?? answer(path, new URLSearchParams(init.body as string), search)
     changed()
     return reply
+  }
+  vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+    const url = new URL(input)
+    if (url.host === 'torrentio.test') return listing()
+    if (url.host === 'cdn.example') return cdn(url.pathname[1]!)
+    if (url.host === '1.stream.real-debrid.com')
+      return piece(url.pathname.split('/')[2]!)
+    if (url.host !== 'api.real-debrid.com')
+      return new Response(null, { status: 503 })
+    return api(url.pathname.replace('/rest/1.0/', ''), init, url.searchParams)
   })
   onTestFinished(() => {
     vi.unstubAllGlobals()

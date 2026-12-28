@@ -12,7 +12,7 @@ is built with the changes in packages/finder/modules/finder-device/android/engin
 under the MPL-2.0 too.
 
 filmes-motor uses fyne.io/systray (Apache-2.0), github.com/godbus/dbus
-(BSD-2-Clause) and golang.org/x/sys (BSD-3-Clause).
+(BSD-2-Clause), golang.org/x/net and golang.org/x/sys (BSD-3-Clause).
 
 FFmpeg (ffmpeg and ffprobe, GPL-3.0-or-later, license text in
 LICENSE-ffmpeg.txt), the programs the engine remuxes video with. They are
@@ -21,3 +21,7 @@ build that packages/pc-service/ffmpeg.env pins; the source of FFmpeg is at
 https://ffmpeg.org/download.html and that of the build, with each library it
 links, at https://github.com/BtbN/FFmpeg-Builds. They run as separate
 programs: filmes-motor and rivulet-engine only start them.
+
+tvremote.go is ported from androidtvremote2 0.3.3 (Apache-2.0),
+https://github.com/tronikos/androidtvremote2, as WholeTv*.kt of the Finder app:
+the messages, the setup and the link of Google TV's remote protocol v2.

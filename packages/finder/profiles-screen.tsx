@@ -5,7 +5,7 @@ import { device, client } from './app-device'
 import { type Screen } from './app-screens'
 import { lastShelves } from './app-shelves'
 import { showViewing } from './app-viewing'
-import { targetViewing } from './handoff'
+import { openedOnce, targetViewing } from './handoff'
 import { type PageFrame } from './page-frame'
 import { ListRow } from './page-parts'
 import { ProfilesView } from './profiles-view'
@@ -87,9 +87,16 @@ export const ProfilesPage = memo(function ProfilesPage({
           )
           return
         }
+        const follow =
+          target &&
+          openedOnce(
+            () =>
+              targetViewing(target, screen.household, viewers, client, chooser),
+            (opened) => showViewing(opened, forgetTarget, watch),
+          )
         void open(
           async (isCurrent) => {
-            if (!target)
+            if (!follow)
               return openViewers(screen, viewers, chooser, {
                 asOwn: verifiedPerson === chooser.person,
               })
@@ -102,15 +109,14 @@ export const ProfilesPage = memo(function ProfilesPage({
               .catch(() => undefined)
             setHousehold(screen.household)
             setSelected(undefined)
-            const opened = await targetViewing(
-              target,
-              screen.household,
-              viewers,
-              client,
-              chooser,
-            )
+            const opened = await follow(isCurrent)
             if (!isCurrent()) return screen
-            showViewing(opened, forgetTarget, watch)
+            // The TVs answer only whoever is in, and the remote opens over
+            // her pages (#4937).
+            if (opened.viewing && opened.tv)
+              return openViewers(screen, viewers, chooser, {
+                asOwn: verifiedPerson === chooser.person,
+              })
             return screen
           },
           { shelves: !target },

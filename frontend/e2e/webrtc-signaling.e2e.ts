@@ -14,6 +14,7 @@ import {
   reactHydrated,
   test,
 } from './support'
+import { declineMotorOffer } from './playback-support'
 
 test.describe.configure({ mode: 'default' })
 test.beforeEach(({ isMobile }) =>
@@ -311,6 +312,8 @@ test("two signed-in devices meet through the Finder's tracker and the film goes 
     type: 'transport',
     description: JSON.stringify(evidence),
   })
+  // Only the offer of the Motor speaks of torrent.
+  await declineMotorOffer(page)
   await expect(page.getByText(/P2P|peer|WebRTC|torrent/iu)).toHaveCount(0)
 
   // Leaving the player stops sharing with the other device.

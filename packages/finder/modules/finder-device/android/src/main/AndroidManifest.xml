@@ -30,6 +30,23 @@
         <activity android:name="cloud.temestudo.finder.SuppliedActivity" android:exported="false" android:screenOrientation="landscape"
             android:excludeFromRecents="true"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout" />
+        <!-- The link a phone opens Finder on this TV with (#4924), apart from MainActivity: a new intent there would close
+             the player over it. The host and the path are app-links.ts's, which app-config.test.ts compares. -->
+        <activity android:name="cloud.temestudo.finder.TvCallActivity" android:exported="true" android:taskAffinity=""
+            android:excludeFromRecents="true" android:noHistory="true" android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="finder.temestudo.cloud" android:path="/abrir-na-tv" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="${applicationId}" android:host="abrir-na-tv" />
+            </intent-filter>
+        </activity>
         <activity android:name="cloud.temestudo.finder.QrActivity" android:exported="false"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout" />
     </application>

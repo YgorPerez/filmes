@@ -1,4 +1,5 @@
 import { AIRED_WAIT_MS, airedByNow } from '@filmes/finder/dates'
+import type { LastAired } from '@filmes/finder/not-aired'
 import { errorCode } from '@filmes/finder/failure-report'
 import {
   PlaybackLifecycle,
@@ -98,8 +99,13 @@ type Now =
       preparing?: 'film' | 'episode'
     }
   /** Whether another language than hers plays (#3940), or what to do with a
-   * download that nobody can tell of. */
-  | { at: 'ask'; asks: Pick<AskedLanguage, 'message'> & { languages: Answers } }
+   * download that nobody can tell of, or the `last` Episódio that aired in the
+   * place of one that has not (#4920). */
+  | {
+      at: 'ask'
+      asks: Pick<AskedLanguage, 'message'> & { languages: Answers }
+      last?: LastAired
+    }
   /** The browser waits for a key of the TV to start. */
   | { at: 'sound' }
   /** `camera`: it was recorded in a cinema. */
@@ -682,7 +688,13 @@ export class Viewing {
   }
 
   private _offer(next: NoSource, position: number) {
-    const { asks } = next
+    const { asks, notAired: { message = '', last } = {} } = next
+    if (!asks && last)
+      return this._show({
+        at: 'ask',
+        asks: { message, languages: [last] },
+        last,
+      })
     if (!asks) {
       this._keepSearch()
       return this._given.over(next)
@@ -776,6 +788,7 @@ export class Viewing {
     const view = this._view
     if (view.at !== 'ask') return
     if (this._answer) return this._answer(label)
+    if (view.last) return void this._goOn(view.last, true)
     this._pressed = true
     this._accepted = view.asks.languages.find((each) => each.label === label)
     this._search = undefined
@@ -1694,7 +1707,10 @@ export class Viewing {
     const view = this._view
     if (view.at === 'loading') return 'loading'
     if (view.at === 'ask')
-      return { choices: view.asks.languages.map(({ label }) => label) }
+      return {
+        choices: view.asks.languages.map(({ label }) => label),
+        pick: view.asks.message,
+      }
     return {
       ...this.now(),
       hasNext: this._next() !== undefined,

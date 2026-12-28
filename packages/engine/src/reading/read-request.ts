@@ -1,5 +1,5 @@
 import { Effect, Schema } from 'effect'
-import type { DataStore } from '../data/DataStore.ts'
+import type { PlaceholderServices } from '../catalog/placeholder-seasons.ts'
 import { readHouseholds } from '../households/Household.ts'
 import {
   Environment,
@@ -177,7 +177,7 @@ const prepareReading = (
 ): Effect.Effect<
   Omit<Reading, 'blocked'> & { readonly taste: ReadonlyArray<Phrase> },
   EngineError | SqliteError,
-  Sqlite | Environment | DataStore
+  Sqlite | Environment | PlaceholderServices
 > =>
   Effect.gen(function* () {
     const file = yield* (yield* Environment).readConfig(
@@ -307,7 +307,7 @@ export const readRequest = (
 ): Effect.Effect<
   RequestReading,
   EngineError | SqliteError,
-  Sqlite | Environment | DataStore
+  Sqlite | Environment | PlaceholderServices
 > =>
   Effect.gen(function* () {
     if (request.text.length > REQUEST_READING_MAX_LENGTH)

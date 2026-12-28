@@ -200,6 +200,9 @@ O código da Falha de uma tela ou lista que não ficou pronta em 3 segundos, con
 **Fim da troca** [pick ending, `PickEnding`, `ending`]:
 Como terminou uma troca em Qualidade, Voz ou Fonte que não achou fonte (`no_source`). Veio o próprio arquivo do filme [`same_file`], a qualidade achada não toma o lugar do filme [`not_better`], a fonte saiu da lista [`left_list`], as fontes no idioma acabaram [`no_language`] ou nada que abra foi achado [`nothing_found`]. Vai no Relatório de falha e não separa Falhas (#4866).
 
+**Arquivo deixado antes da imagem** [left file, `LeftFile`, `left_file`]:
+O arquivo que começou a abrir e saiu antes de mostrar a imagem. É um dos Últimos passos do Relatório de falha e diz o motivo, de uma lista fixa, e quanto tempo o arquivo teve (#5013). O que falhou depois da imagem não é um.
+
 **Arquivo deixado por último** [set-aside file, `SetAsideFiles`]:
 O arquivo que o app ou o navegador abriu e que não tinha o idioma pedido. O aparelho guarda o id dele e o idioma, e as próximas reproduções que pedem esse idioma só o tentam quando nenhum outro sobra (#4865, #4891). Não é o que faltou para repetir uma Falha [`lacking`].
 _Evitar_: arquivo lembrado, arquivo ruim, lista negra
@@ -327,8 +330,8 @@ _Evitar_: modo do controle, aba
 Um painel do player da TV aberto no controle remoto: Voz, Legenda, Qualidade, Episódios, Detalhes ou Opções. O controle o pede pelo nome, e a TV responde com as linhas do próprio player e uma amostra [`sample`], que diz de que linhas são os números. Uma linha de amostra antiga é recusada, e a TV manda o painel de novo (#3765).
 _Evitar_: lista do controle, menu remoto
 
-**Assistir na TV** [`watchOnTv`, `SendToTv`, `sending`]:
-O título vai da página dele, no celular ou no site, para uma TV com o Finder aberto, sem tocar aqui antes. A TV começa de onde o servidor sabe (#3037, #4023).
+**Assistir na TV** [`watchOnTv`, `SendToTv`, `sending`; no app, `sender`]:
+O título vai da página dele, no celular ou no site, para uma TV, sem tocar aqui antes. Se o Finder está fechado nela, o celular ou o Motor do filmes o abre. A TV começa de onde o servidor sabe (#3037, #4023, #4937).
 _Evitar_: transmitir, espelhar
 
 **Ver na TV** [`handToTv`, `HandToTv`, `toTv`]:
@@ -342,6 +345,10 @@ _Evitar_: puxar da TV, transferir para o celular
 **Controle da TV toda** [whole TV, `WholeTv`, `wholeTv`]:
 O controle remoto do celular fora do Finder: o início da TV, os outros apps e desligar, pelo protocolo do controle remoto do Google na rede local. Cada celular configura a TV uma vez [setup, `TvSetups`], com o código do Google que ela mostra. O caminho de uma tecla [path, `tvPath`] é o do Finder enquanto ele está aberto na TV, e o do Google fora dele (#3145).
 _Evitar_: controle do Google, pareamento do Google
+
+**Chamado da TV** [TV call, `tvCall`; na TV, `called`]:
+O pedido do celular para o Finder abrir numa TV em que ele está fechado. Leva um código do servidor que vale uma vez e por 60 segundos. O Finder da TV devolve o código, e só isso diz ao celular qual TV da Casa ele abriu [tie, `tie`]: nunca o nome (#4924).
+_Evitar_: convite (é o de Conectar celular), pareamento
 
 **QR do Finder** [Finder QR, `FinderQr`]:
 Um endereço do próprio site que o Finder põe num QR: o do Pareamento da TV (`tv`), o de Conectar celular (`control`), o da autorização de administração (`admin`) e o Link da Sessão (`session`). O leitor do app recusa qualquer outro (#3034).
@@ -394,6 +401,10 @@ _Evitar_: link direto (na interface), HTTP stream
 O caminho do próprio Finder por onde a página lê um arquivo que o servidor de origem não deixa nenhuma página ler. O servidor repassa os trechos pedidos sem guardar nem converter nada, e a página só conhece uma senha que vale para aquela Conta ou Casa, nunca o endereço de origem. Vale para o TorBox e o Direct HTTP, só depois que a leitura direta é recusada (#3619), e para o Real-Debrid, só depois que o conversor dele também falha (#3620).
 _Evitar_: remux (é do Motor), conversor (é do Real-Debrid)
 
+**Conversor** [converter, `converted`; estado [`converterIsDown`, `ConverterVerdict`]]:
+O serviço do Real-Debrid que entrega um arquivo em H.264 e AAC, na faixa de áudio pedida, para quem não consegue abrir ou ler o arquivo: o site sem o Motor nem a Extensão, a página da TV e o Chromecast (#2879, #4026). O servidor sabe se ele funciona agora, para todas as Casas, e põe as fontes em ordem por isso (#4917). Um arquivo que ele falhou, conferido pelo servidor, vai para o fim por 1 hora [`converterFailedFile`] (#4918).
+_Evitar_: transcodificador, remux (é do Motor)
+
 **Qualidade escolhida** [picked quality, `exactQuality`]:
 A Qualidade exata que a Pessoa escolheu no player para um título: as fontes dela vêm primeiro, depois a qualidade de baixo. Fica guardada no aparelho, por perfil e título, até ela voltar para Automática. A Qualidade do perfil é só um limite e não conta como escolhida (#3240, #3652). Ela é procurada toda no idioma pedido antes de outro (#4669). [`anyAudio`] diz que ela a escolheu nesta mesma reprodução, e [`marksAudio`] que o cliente diz em `audio` o idioma de uma linha "só em", que vale só nela. Um app antigo manda só `pickedQuality`: a maior até o limite vem primeiro.
 _Evitar_: qualidade preferida
@@ -426,7 +437,7 @@ Por que uma retomada automática numa TV (navegador ou Chromecast) ficou no prim
 Quanto tempo o conversor do debrid levou para dar o primeiro trecho de um filme numa TV (navegador ou Chromecast), ou como a espera acabou, e se outra cópia já podia ser convertida. São só palavras de listas fixas e faixas de tempo por dia, ao lado das Etapas da reprodução e com as mesmas proibições; o operador as lê com `data:playback` (#4758).
 
 **Faixas do arquivo** [file tracks, `FileTracks`]:
-As faixas de áudio de um arquivo, na ordem dele, cada uma com idioma, codec, canais e se é comentário ou audiodescrição, e o codec e o tamanho da imagem. O servidor as aprende quando o site abre um arquivo do Real-Debrid: lê até 256 KB do começo dele e, se isso não basta, usa a lista do próprio Real-Debrid. O idioma que o arquivo não declara é desconhecido, nunca inglês. Valem por arquivo, para todas as Casas, e não guardam Pessoa, Casa, título, link nem hora (#3314, spec #3110). As de um MKV de Direct HTTP saem do começo do arquivo antes de ele tocar e ficam só na memória, por 2 horas (#3661); as de uma lista HLS são as que ela declara (#3662).
+As faixas de áudio de um arquivo, na ordem dele, cada uma com idioma, codec, canais e se é comentário ou audiodescrição, e o codec e o tamanho da imagem. O servidor as aprende quando a reprodução de qualquer cliente (o app no celular e na TV, o site, a página da TV e o Chromecast) abre um arquivo de um Serviço de debrid: lê até 256 KB do começo dele e, se isso não basta, usa a lista do Real-Debrid, quando é ele que abre. O que o cliente diz das faixas não entra (#5010). O idioma que o arquivo não declara é desconhecido, nunca inglês. Valem por arquivo, para todas as Casas, e não guardam Pessoa, Casa, título, link nem hora (#3314, spec #3110). As de um MKV de Direct HTTP saem do começo do arquivo antes de ele tocar e ficam só na memória, por 2 horas (#3661); as de uma lista HLS são as que ela declara (#3662).
 
 **Idioma não declarado** [unstated language, `unstatedAudio`, `isUnstated`]:
 O de uma Fonte de reprodução cujo anúncio não diz idioma nenhum, quando o título não é em inglês e o pedido também não. Só as Faixas do arquivo dizem qual é, e o servidor as lê antes de tocar. Até lá, a fonte vem depois das que declaram o idioma pedido na mesma qualidade, e antes das de qualidade menor. Num título em inglês, ou de idioma original desconhecido, o mesmo anúncio conta como inglês, por suposição [`assumedAudio`] (#3778).
@@ -435,7 +446,7 @@ O de uma Fonte de reprodução cujo anúncio não diz idioma nenhum, quando o t�
 Um arquivo que toca sozinho no site, no idioma pedido, sem o Conversor, o Motor nem o app: o navegador abre o link do Serviço de debrid, a primeira faixa de áudio é comprovadamente do idioma, ele decodifica essa faixa e a imagem, e a imagem tem 720p ou mais. Depende do navegador e do idioma, então é julgado a cada pedido, pelas Faixas do arquivo (#3315, #3316, spec #3110).
 
 **Conferência do arquivo** [track check, `checkTracks`; na página [`TitleCheck`, `CheckAnswer`]]:
-O servidor abre arquivos de Faixas ainda desconhecidas, na ordem das fontes, até achar um Arquivo autossuficiente, com no máximo 5 arquivos e 20 segundos. Usa todas as Chaves da Casa, ou a Chave do Finder quando é ela que atende a Casa; pelo TorBox, só arquivos em cache (#3456), NZBs também (#3604). Depois remove de cada conta só o que ela mesma acrescentou (#3316). O site a pede com a página do título aberta e, durante um episódio, para o próximo (#3318).
+O servidor abre arquivos de Faixas ainda desconhecidas, na ordem das fontes, até achar um Arquivo autossuficiente, com no máximo 5 arquivos e 20 segundos. Usa todas as Chaves da Casa, ou a Chave do Finder quando é ela que atende a Casa; pelo TorBox, só arquivos em cache (#3456), NZBs também (#3604). Depois remove de cada conta só o que ela mesma acrescentou (#3316). O site a pede com a página do título aberta e, durante um episódio, para o próximo (#3318). O app a pede com a página do título aberta [`lookAhead`, `ahead`]: ali ela procura o primeiro arquivo que tem o idioma e abre, na ordem da reprodução (#5015).
 
 **Marcadores do episódio** [episode markers, `EpisodeMarkers`]:
 Os trechos de um episódio que o player oferece pular, em segundos desde o começo: o resumo [`recap`] e a abertura [`intro`], com "Pular resumo" e "Pular abertura" enquanto passam, e os créditos [`credits`], cujo começo abre a contagem do próximo episódio. Vêm do IntroDB, por episódio; quando ele não tem nenhum, vêm da Impressão do áudio, por arquivo. Um episódio sem marcador não mostra botão nenhum (mapa #1932, #1946, #1947).
@@ -700,6 +711,13 @@ _Evitar_: premiere (no código), que é a Estreia de série
 **Episódio retido** [withheld, `stillToAir`]:
 O próximo Episódio que ficou fora da reprodução automática porque ainda ia estrear quando o atual abriu. No fim do atual, o player pergunta de novo se o dia chegou (#4691).
 _Evitar_: indisponível, que é o Episódio sem arquivo
+
+**Último que estreou** [last aired, `LastAired`]:
+O Episódio mais recente da Série de TV que já estreou, oferecido no lugar de um que não tem fonte porque ainda não estreou (`notAired`, #4920).
+
+**Temporada por vir sem Episódios** [placeholder, `placeholder`, `placeholdersIn`]:
+Uma das últimas Temporadas de uma Série de TV que o IMDb lista com um Episódio só, sem dia, e que o TMDB ainda não tem. Fica fora do que se lista e se conta, menos para quem marcou o Episódio (#4950).
+_Evitar_: Temporada vazia, que é a de um Lançamento sem Episódio no Catálogo
 
 **Calendário da Temporada** [season calendar, `EpisodeCalendar`]:
 O dia de estreia de cada Episódio de uma Temporada, lido do TMDB em português do Brasil e guardado. Uma Temporada pode não ter sido lida: só depois da leitura a falta de um dia quer dizer “Data a confirmar” (#4413).

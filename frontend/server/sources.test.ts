@@ -5,7 +5,12 @@ import { PUBLIC_TRACKERS } from './live-seeds'
 import { refreshAddon, resolveAddon, torrentSources } from './real-debrid'
 import { playbackFile } from './playback-file'
 import { forgetKeptLists } from './kept-list'
-import { forgetAddonAnswers, playsAsItIs, type Capabilities } from './sources'
+import {
+  capabilitiesOf,
+  forgetAddonAnswers,
+  playsAsItIs,
+  type Capabilities,
+} from './sources'
 import { playbackAggregates } from './playback-aggregates'
 
 const recorded = (name: string) =>
@@ -843,7 +848,12 @@ test('a stepped resolver opens one candidate per request and reaches the third f
       return Response.json({ error_code: 35 }, { status: 400 })
     return base(input, init)
   })
-  const options = { ...pt, step: true, failedFiles: new Set<string>() }
+  const options = {
+    ...pt,
+    step: true,
+    failedFiles: new Set<string>(),
+    play: 'reaches-third',
+  }
   for (const n of [1, 2]) {
     const result = await resolveAddon(film, 'step', options, allow)
     expect(calls).toBe(n)
@@ -1655,6 +1665,44 @@ test('A file the device cannot play says so, once it told what it plays', async 
   expect(await unplayable(decodes)).toEqual([hevc.file])
 })
 
+test('A device that says what it decodes in 10 bits gets last what is known to need more, and what nobody is sure of in its place (#5014)', async () => {
+  const deep = [
+    { name: '2160p', title: 'Film 🇩🇪 x265 HDR10 👤 9', file: 'hdr.mkv' },
+    { name: '2160p', title: 'Film 🇩🇪 DoVi 👤 8', file: 'dolby.mkv' },
+    { name: '1080p', title: 'Film 🇩🇪 x265 10bit 👤 9', file: 'main10.mkv' },
+    { name: '1080p', title: 'Film 🇩🇪 x264 Hi10P 👤 8', file: 'hi10.mkv' },
+  ]
+  const sure = [
+    { name: '1080p', title: 'Film 🇩🇪 x265 👤 7', file: 'unsaid.mkv' },
+    // H.264 has no HDR: the name is wrong somewhere.
+    { name: '1080p', title: 'Film 🇩🇪 x264 HDR 👤 6', file: 'mislabelled.mkv' },
+    { name: '720p', title: 'Film 🇬🇧 x264 👤 9', file: 'english.mkv' },
+  ]
+  const says = (tenBits?: string[]) => ({
+    ...app,
+    capabilities: { video: ['H.264', 'HEVC'], tenBits },
+  })
+  const names = (files: typeof deep) => files.map(({ file }) => file)
+  const all = [...deep, ...sure]
+  const before = await ranking(all, says())
+  expect(before).toEqual(names(all))
+  expect(await ranking(all, says(['H.264', 'HEVC', 'DV']))).toEqual(before)
+  expect(await ranking(all, says([]))).toEqual(names([...sure, ...deep]))
+  // Most devices: only H.264 in 10 bits is beyond them.
+  const hi10 = 'hi10.mkv'
+  expect(await ranking(all, says(['HEVC']))).toEqual([
+    ...before.filter((file) => file !== hi10),
+    hi10,
+  ])
+})
+
+test('A capability this server does not know is left out, and the others hold (#5014)', () => {
+  expect(
+    capabilitiesOf({ video: ['HEVC'], tenBits: ['HEVC'], later: { a: 1 } }),
+  ).toEqual({ video: ['HEVC'], tenBits: ['HEVC'] })
+  expect(capabilitiesOf({ video: ['HEVC'], tenBits: 'HEVC' })).toBeUndefined()
+})
+
 test('An app that knows only the ceiling gets the order it always got', async () => {
   const underFullHd = [
     'de-1080.mkv',
@@ -1929,6 +1977,119 @@ test('A page that plays the converted version takes a German link in any codec a
     'plain.mp4',
     'dts.mkv',
     'english.mp4',
+  ])
+})
+
+/** A German title on the site: a 4K file and a 1080p one that only the
+ * converter opens, one with two languages, and two the browser opens alone. */
+const converterFiles = [
+  { name: '4K', title: 'Film 🇩🇪 x265 DTS 👤 90', file: 'uhd.mkv' },
+  { name: '1080p', title: 'Film 🇩🇪 x265 DTS 👤 60', file: 'dts.mkv' },
+  { name: '1080p', title: 'Film 🇩🇪 / 🇬🇧 x264 AAC 👤 50', file: 'two.mp4' },
+  { name: '1080p', title: 'Film 🇩🇪 x264 AAC 👤 1', file: 'plain.mp4' },
+  { name: '720p', title: 'Film 🇩🇪 x264 AAC 👤 1', file: 'small.mp4' },
+  { name: '1080p', title: 'Film 🇬🇧 x264 AAC 👤 99', file: 'english.mp4' },
+]
+const converterPage = {
+  ...pt,
+  browser: true,
+  requestedAudio: 'de',
+  capabilities: { video: ['H.264'], convertLinks: true },
+}
+
+test('With the converter down, what the browser opens alone leads, and what needs it stays, last of its language (#4917)', async () => {
+  expect(await ranking(converterFiles, converterPage)).toEqual([
+    'uhd.mkv',
+    'two.mp4',
+    'plain.mp4',
+    'dts.mkv',
+    'small.mp4',
+    'english.mp4',
+  ])
+  expect(
+    await ranking(converterFiles, { ...converterPage, converterDown: true }),
+  ).toEqual([
+    'plain.mp4',
+    'small.mp4',
+    // The browser opens it, in a language nobody knows.
+    'two.mp4',
+    'uhd.mkv',
+    'dts.mkv',
+    'english.mp4',
+  ])
+})
+
+test('A file the converter failed goes last of its language, and one the browser opens is not moved (#4918)', async () => {
+  const failed = (...names: string[]) => ({
+    ...converterPage,
+    converterFailed: ({ filename = '' }: { filename?: string }) =>
+      names.includes(filename),
+  })
+  const order = await ranking(converterFiles, converterPage)
+  expect(await ranking(converterFiles, failed('uhd.mkv'))).toEqual([
+    'two.mp4',
+    'plain.mp4',
+    'dts.mkv',
+    'small.mp4',
+    'uhd.mkv',
+    'english.mp4',
+  ])
+  expect(await ranking(converterFiles, failed('plain.mp4'))).toEqual(order)
+  expect(
+    await ranking(converterFiles, { ...failed('uhd.mkv'), motor: true }),
+  ).toEqual(await ranking(converterFiles, { ...converterPage, motor: true }))
+})
+
+test('With the converter down, a quality picked by hand still leads (#4917)', async () => {
+  const down = { ...converterPage, converterDown: true }
+  expect(
+    (await ranking(converterFiles, { ...down, exactQuality: 2160 }))[0],
+  ).toBe('uhd.mkv')
+  // Among files of the height she picked, the one that opens alone.
+  const picked = await ranking(converterFiles, { ...down, exactQuality: 1080 })
+  expect(picked.slice(0, 3)).toEqual(['plain.mp4', 'two.mp4', 'dts.mkv'])
+  expect(
+    (await ranking(converterFiles, { ...down, pickedQuality: true }))[0],
+  ).toBe('uhd.mkv')
+})
+
+test('Who does not use the converter keeps the order while it is down (#4917)', async () => {
+  const { capabilities } = converterPage
+  const others = {
+    motor: { motor: true, remux: true },
+    remux: { remux: true },
+    extension: { capabilities: { ...capabilities, extension: true } },
+    app: { browser: false, capabilities: { video: ['H.264', 'HEVC'] } },
+  }
+  for (const [name, does] of Object.entries(others)) {
+    const asked = { ...converterPage, ...does }
+    expect([
+      name,
+      await ranking(converterFiles, { ...asked, converterDown: true }),
+    ]).toEqual([name, await ranking(converterFiles, asked)])
+  }
+})
+
+test('With the converter down, a Chromecast starts from a file it opens as it is (#4917)', async () => {
+  const cast = {
+    ...pt,
+    requestedAudio: 'de',
+    browser: true,
+    capabilities: {
+      video: ['H.264'],
+      convertLinks: true,
+      skipUnplayable: true as const,
+      cast: true as const,
+    },
+  }
+  const files = [
+    { name: '1080p', title: 'Film 🇩🇪 x265 DTS 👤 60', file: 'dts.mkv' },
+    { name: '720p', title: 'Film 🇩🇪 x264 AAC 2.0 👤 1', file: 'small.mp4' },
+  ]
+  expect(await ranking(files, cast)).toEqual(['dts.mkv', 'small.mp4'])
+  expect(await ranking(files, { ...cast, converterDown: true })).toEqual([
+    'small.mp4',
+    'dts.mkv',
   ])
 })
 
@@ -2400,13 +2561,16 @@ test('The next play skips a torrent Real-Debrid refused, for that account only (
   const step = () => ({ ...pt, step: true, failedFiles: new Set<string>() })
   const first = await resolveAddon(film, 'refused', step(), allow)
   expect(first).toMatchObject({ advance: { reason: 'file_restricted' } })
+  const refused = first instanceof Response ? undefined : first.advance?.fileId
   const again = await resolveAddon(film, 'refused', step(), allow)
-  expect(again).toMatchObject({ advance: { reason: 'file_restricted' } })
-  expect(calls()).toBe(1)
+  expect(again).toMatchObject({ next: 1, url: expect.any(String) })
+  expect(again).not.toMatchObject({ fileId: refused })
+  expect(calls()).toBe(2)
   expect(await resolveAddon(film, 'another', step(), allow)).toMatchObject({
     next: 1,
+    fileId: refused,
   })
-  expect(calls()).toBe(2)
+  expect(calls()).toBe(3)
 })
 
 test('A magnet rejected with file_not_found (add/rejected) is cached per account and skipped on openBeside/openCached until TTL expires (#4049)', async () => {
@@ -2419,7 +2583,14 @@ test('A magnet rejected with file_not_found (add/rejected) is cached per account
   const { calls } = magnetAnswers((n) =>
     n === 1 ? Response.json({ error_code: 24 }, { status: 404 }) : undefined,
   )
-  const beside = () => ({ ...pt, readyDebrid: true })
+  const [asked] = (await torrentSources(film, pt)).choices ?? []
+  // The device asks for the very file it gets by its own peers.
+  const beside = () => ({
+    ...pt,
+    readyDebrid: true,
+    manual: true,
+    expectedFile: playbackFile(asked!),
+  })
   const first = await resolveAddon(film, 'rejected-404', beside(), allow)
   expect(first).toMatchObject({
     error: 'no_source',

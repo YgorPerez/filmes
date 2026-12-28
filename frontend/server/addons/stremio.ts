@@ -46,6 +46,11 @@ export type Stream = {
   unstatedAudio?: true
   /** Once ranked: nothing of the Casa or the device plays it here. */
   unplayable?: true
+  /** What its tracks say of the picture (`FileTracks`), once they were read. */
+  deep?: boolean
+  /** Once ranked: the device has no decoder for its picture (`lacksDecoder`),
+   * and it is tried after all the others. */
+  unshown?: true
   /** Whether this file's route offers link conversion, independent of the playing one. */
   converts?: boolean
   /** Once ranked: its title says "Multi" or "Dual". `ambiguousAudio` is also
