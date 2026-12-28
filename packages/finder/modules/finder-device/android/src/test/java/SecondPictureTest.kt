@@ -12,6 +12,7 @@ import android.widget.Button
 import android.widget.TextView
 import androidx.core.view.allViews
 import androidx.core.widget.doAfterTextChanged
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -63,6 +64,8 @@ class SecondPictureTest {
     private val surfaces = mutableListOf<Surface>()
 
     private val file = File(checkNotNull(javaClass.classLoader!!.getResource("keyframes.mkv")).toURI()).readBytes()
+    /** The same film with voices in German and English, and subtitles in Portuguese and English. */
+    private val languages = File(checkNotNull(javaClass.classLoader!!.getResource("languages.mkv")).toURI()).readBytes()
     /** The same film with a picture 240 lines tall, as the second file is listed. */
     private val small = file.copyOf().also { bytes ->
         val size = listOf(0xb0, 0x81, 0x20, 0xba, 0x81, 0x20).map { it.toByte() }
@@ -541,17 +544,43 @@ class SecondPictureTest {
         idle()
     }
 
-    /** As it was: the place, playing or paused, and the speed; and one change. */
+    /** The tracks that play, by language: not the ones that a play of hers starts with by itself, German and Portuguese. */
+    private fun PlayerView.chosen() = listOf(C.TRACK_TYPE_AUDIO, C.TRACK_TYPE_TEXT).map { type ->
+        player!!.currentTracks.groups.filter { it.type == type && it.isSelected }.map { it.getTrackFormat(0).language }
+    }
+
+    private fun ViewingActivity.track(panel: String, language: String) {
+        fun said(text: String) = screen().allViews.first { it.isShown && it.contentDescription?.startsWith(text) == true }
+        said(panel).performClick()
+        idle()
+        said(language).performClick()
+        idle()
+        screen().allViews.filterIsInstance<Button>().singleOrNull { it.isShown && it.contentDescription == "Fechar" }?.performClick()
+        idle()
+    }
+
+    /** The answer says both languages of [languages]. */
+    private fun JSONObject.inBoth() = apply {
+        put("audio", JSONArray(listOf("de", "en")))
+        for (n in 1..2) listed(n).put("audio", JSONArray(listOf("de", "en")))
+    }
+
+    /** As it was: the place, playing or paused, the speed, the voice and the subtitle; and one change. */
     private fun entersAsTheFilmWas(tv: Boolean, plays: Boolean, twoPictures: Boolean) {
-        val viewing = watching(tv, twoPictures = twoPictures)
+        for (n in 1..2) others["/$n.mkv"] = languages
+        val viewing = watching(tv, twoPictures = twoPictures, start = source(1).inBoth())
         val film = viewing.pictures().single()
+        assertEquals(listOf(listOf("de"), listOf("pt")), film.chosen())
+        viewing.track("Voz", "Inglês")
+        viewing.track("Legenda", "Inglês")
+        assertEquals(listOf(listOf("en"), listOf("en")), film.chosen())
         viewing.option("Velocidade", "1,5×")
         val told = viewing.notices()
         val answers = CountDownLatch(1)
         late["/2.mkv"] = answers
         viewing.picks("480p")
         val asked = viewing.asked.size
-        viewing.answer(source(2))
+        viewing.answer(source(2).inBoth())
         idle()
         assertEquals(if (twoPictures) 2 else 1, viewing.pictures().size)
         viewing.breaks(film, plays)
@@ -564,6 +593,7 @@ class SecondPictureTest {
         // [PausedFile] opens a file of its own paused.
         if (twoPictures) assertEquals(plays, player.playWhenReady)
         assertEquals(1.5f, player.playbackParameters.speed)
+        assertEquals(listOf(listOf("en"), listOf("en")), viewing.pictures().single().chosen())
         assertEquals("Nothing else is looked for", asked, viewing.asked.size)
         assertEquals(listOf("Mudando para 480p…", ""), told)
         surfaces.forEach(Surface::release)

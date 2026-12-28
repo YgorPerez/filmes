@@ -313,4 +313,34 @@ class DownloadWaitTest {
         viewing.answers(nothing)
         assertEquals("720p não abriu. Continua em 1080p.", viewing.notice())
     }
+
+    /** An earlier play read the tracks of [file], with none in her language (#4865). */
+    private fun knownToLack(file: File) =
+        FinderStore(RuntimeEnvironment.getApplication()) { LanguageOrderTest.Viewing.key }.setAside.add(file.id, listOf("de"))
+
+    @Test fun onThePhoneAFileKnownToLackHerLanguageIsNotWaitedFor() = lacks(false)
+    @Test fun onTheTvAFileKnownToLackHerLanguageIsNotWaitedFor() = lacks(true)
+
+    private fun lacks(tv: Boolean) {
+        knownToLack(download)
+        val viewing = open(tv)
+        viewing.answers(preparing(download))
+        assertEquals("the next is asked for at once", listOf(emptyList(), listOf(download.id)), viewing.asked.map { it.failed() })
+        assertEquals("de", viewing.asked.last().getString("requestedAudio"))
+        viewing.looks(6) { preparing(other) }
+        assertTrue(viewing.says(preparingNote(WaitsOver.STARTS)))
+        assertEquals("one that is waited for is not left for last", listOf(download.id), viewing.asked.last().failed())
+        viewing.answers(source(other))
+        ready()
+        assertEquals(other.url, viewing.player().url)
+    }
+
+    @Test fun aQualityShePicksWaitsForThatFileToo() {
+        knownToLack(download)
+        val viewing = watching()
+        viewing.quality("1080p")
+        viewing.looks(3) { preparing(download) }
+        assertEquals(preparingNote(WaitsOver.PAUSED), viewing.notice())
+        assertFalse(viewing.asked.any { download.id in it.failed() })
+    }
 }

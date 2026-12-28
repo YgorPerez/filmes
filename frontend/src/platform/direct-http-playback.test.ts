@@ -2199,6 +2199,65 @@ test.each([
   },
 )
 
+// "Continua tentando o idioma que pediu até esgotar as opções" (#4669): the end
+// of #4864 is for a play by itself.
+test.each([
+  { ends: '6 files', ms: 0, anyAudio: false, tried: 6 },
+  { ends: '6 files', ms: 0, anyAudio: true, tried: 12 },
+  { ends: '9 seconds', ms: 5000, anyAudio: false, tried: 2 },
+  { ends: '9 seconds', ms: 5000, anyAudio: true, tried: 12 },
+])(
+  'the end of $ends holds for a quality kept from another title, and not for one she picks: $anyAudio, $tried files before English',
+  async ({ ms, anyAudio, tried }) => {
+    const watched = await casa(useFixture(), [], {
+      key: `fake-key-bound-picked-${ms}-${anyAudio}`,
+      held: refusing('0123456789ab'),
+    })
+    holds(watched.rd!, 'f')
+    const pass = clock()
+    watched.rd!.hooks.set('torrents/addMagnet', () => pass(ms))
+    const played = await untilAnswered(watched.device, {
+      play: `bound-picked-${ms}-${anyAudio}`,
+      exactQuality: 2160,
+      anyAudio,
+      marksAudio: anyAudio,
+      failedFiles: [],
+    })
+    expect(played).toMatchObject({ url: cdn('f') })
+    expect(adds(watched)).toBe(tried)
+  },
+)
+
+test('the looks at a download, 10 s apart, take none of the 9 seconds (#4669)', async () => {
+  const watched = await casa(useFixture(), [], {
+    key: 'fake-key-bound-looks',
+    held: [
+      ['e', { ...dubbed, neverReady: true }],
+      ['1', { ...unstated(), quality: '480p', refused: true }],
+      ['2', { ...unstated('por'), quality: '480p' }],
+    ],
+  })
+  const pass = clock()
+  const { sourceDetails } = await watched.device({ list: true })
+  const [hers, first, second] = sourceDetails.map(({ fileId }) => fileId)
+  const ask = (...failedFiles: (string | undefined)[]) =>
+    watched.device({
+      play: 'bound-looks',
+      requestedAudio: 'pt-BR',
+      failedFiles,
+      torrents: undefined,
+    })
+  // The search began.
+  expect(await ask(hers, second)).toMatchObject({ advance: { fileId: first } })
+  for (let look = 0; look < 4; look++) {
+    expect(await ask(first, second)).toMatchObject({
+      advance: { fileId: hers, reason: 'preparing' },
+    })
+    pass(10_000)
+  }
+  expect(await ask(hers, first)).toMatchObject({ url: cdn('2') })
+})
+
 test('an unstated file that TorBox still has to fetch waits behind a 720p in her language (#3778)', async () => {
   const { device } = await casa(useFixture(), [], {
     files: [

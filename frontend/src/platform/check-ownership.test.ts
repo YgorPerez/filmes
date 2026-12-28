@@ -485,3 +485,50 @@ test('ACCEPTED RISK: somebody adds the same torrent between the list and the add
   expect(asked()).toContain('torrents/delete/HERS')
   expect(rd.torrents.size).toBe(0)
 })
+
+// "O que foi adicionado sai da conta" (#4864), and nothing that was there. The
+// answer comes at the 9 seconds of the search, and the account answers later.
+test.each([
+  { what: 'the entry it made', was: false },
+  { what: 'nothing of an entry that was there', was: true },
+])(
+  'a file that names no language and answers after the search ended takes $what out of the account',
+  async ({ was }) => {
+    const { rd, device, lend } = await debridCasa(
+      useFixture(),
+      [],
+      [['a', { name: 'Filme 1080p', language: 'por', neverReady: true }]],
+      `ownership-late-${String(was)}`,
+    )
+    await lend()
+    const hers = { hash: hashOf('a'), status: 'downloading', selected: [1] }
+    if (was) rd.torrents.set('HERS', { ...hers })
+    const timeout = AbortSignal.timeout.bind(AbortSignal)
+    const ends: AbortController[] = []
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+      if (ms !== 9000) return timeout(ms)
+      ends.push(new AbortController())
+      return ends.at(-1)!.signal
+    })
+    const silent = rd.gate()
+    rd.hooks.set(was ? 'torrents/info/HERS' : ADD, () => {
+      for (const end of ends) end.abort(new DOMException('', 'TimeoutError'))
+      return silent.promise
+    })
+    const answer = await device({
+      ...stepped,
+      play: 'late-' + String(was),
+      requestedAudio: 'pt-BR',
+    })
+    expect(answer.url).toBeUndefined()
+    expect(ends.length).toBeGreaterThan(0)
+    expect(rd.log.some((path) => path.includes('delete'))).toBe(false)
+    silent.release()
+    if (!was) await rd.when(() => rd.log.includes('torrents/delete/T1'))
+    for (let i = 0; i < 20; i++) await new Promise(setImmediate)
+    expect([...rd.torrents]).toEqual(was ? [['HERS', hers]] : [])
+    expect(rd.log.filter((path) => /delete|select/.test(path))).toEqual(
+      was ? [] : ['torrents/delete/T1'],
+    )
+  },
+)

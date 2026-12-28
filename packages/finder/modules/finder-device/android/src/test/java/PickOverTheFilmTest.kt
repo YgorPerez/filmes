@@ -1630,6 +1630,16 @@ class PickOverTheFilmTest {
         })
     }
 
+    /** One that goes before the film is left, so the pick goes on past the worse one, and nothing comes. */
+    @Test fun aQualityThatPassedAWorseFileByAndFoundNothingElseSaysSo() {
+        for (tv in listOf(false, true)) assertEquals("not_better", ending(tv) {
+            quality("1080p")
+            finds(lower)
+            assertEquals("the pick goes on", emptyList<JSONObject>(), sent)
+            answers(nothing)
+        })
+    }
+
     @Test fun aSourceThatLeftTheListUnderThePanelSaysSo() {
         val viewing = watching(player = Searching::class.java) as Searching
         viewing.quality("1080p")
