@@ -254,11 +254,20 @@ export const ShelfRowFocusShowsTheCard: ShelfRowStory = {
   },
 }
 
-const MANY = Array.from({ length: 24 }, (_, i) => ({
+const MANY = Array.from({ length: 32 }, (_, i) => ({
   id: `tt${i}`,
   title: `Maré ${i + 1}`,
   // The tallest card is off screen.
-  secondTitle: i === 20 ? 'Tide 21' : undefined,
+  secondTitle: i === 31 ? 'Tide 32' : undefined,
+  airing:
+    i === 31
+      ? {
+          date: '2026-11-22',
+          season: 2,
+          number: 3,
+          airsAt: '2026-11-22T12:00:00Z',
+        }
+      : undefined,
   year: 2024,
 }))
 
@@ -294,10 +303,21 @@ export const ShelfRowSkipsWhatIsOffScreen: ShelfRowStory = {
     await expect(drawn(slots[0]!)).toBe(true)
 
     const row = canvasElement.querySelector('ul')!
+    const root = canvasElement.ownerDocument.documentElement
+    const original = root.style.fontSize
+    try {
+      for (const size of [original, '20px']) {
+        root.style.fontSize = size
+        await waitFor(() => expect(drawn(slots[31]!)).toBe(false))
+        const before = row.getBoundingClientRect().height
+        for (const slot of slots) slot.style.contentVisibility = 'visible'
+        await expect(row.getBoundingClientRect().height).toBeCloseTo(before, 0)
+        for (const slot of slots) slot.style.contentVisibility = ''
+      }
+    } finally {
+      root.style.fontSize = original
+    }
     const { height } = row.getBoundingClientRect()
-    for (const slot of slots) slot.style.contentVisibility = 'visible'
-    await expect(row.getBoundingClientRect().height).toBeCloseTo(height, 0)
-    for (const slot of slots) slot.style.contentVisibility = ''
 
     const dots = within(slots[0]!).getByRole('button')
     const { right, top } = dots.getBoundingClientRect()
@@ -309,8 +329,8 @@ export const ShelfRowSkipsWhatIsOffScreen: ShelfRowStory = {
       ).toBe(true),
     )
 
-    within(slots[20]!).getByRole('link').focus()
-    await waitFor(() => expect(drawn(slots[20]!)).toBe(true))
+    within(slots[31]!).getByRole('link').focus()
+    await waitFor(() => expect(drawn(slots[31]!)).toBe(true))
     await expect(row.getBoundingClientRect().height).toBeCloseTo(height, 0)
   },
 }

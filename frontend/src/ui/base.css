@@ -232,9 +232,32 @@
 
 /* Scale the card's type with the reader's default size, keeping the
  * poster columns fixed. At 16px these match title-s and caption. */
-@utility title-card {
+@utility card-type {
   --text-title-s: 1rem;
   --text-caption: 0.78125rem;
+}
+
+/* Match FinderCard's poster, title and one or more caption lines even
+ * before the browser lays out the card. */
+@utility shelf-card {
+  @apply card-type;
+  --poster-width: 7.25rem;
+  @media (width >= 600px) {
+    --poster-width: 9rem;
+  }
+  width: var(--poster-width);
+  --title-height: calc(var(--text-title-s) * var(--text-title-s--line-height));
+  --line-height-with-gap: calc(
+    var(--text-caption) * var(--text-caption--line-height) + --spacing(0.5)
+  );
+  contain-intrinsic-height: calc(
+    var(--poster-width) * 1.5 + --spacing(1.5) + var(--title-height) +
+      var(--caption-lines) * var(--line-height-with-gap)
+  );
+}
+
+@utility title-card {
+  @apply card-type;
 
   /* Leave the foot free for the playback indicators. */
   & .cover-title {

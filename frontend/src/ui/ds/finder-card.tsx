@@ -21,6 +21,9 @@ type ReleaseCaption = {
   place?: string
 }
 
+export const cardAiring = (film: Pick<HomeFilm, 'airing'>) =>
+  film.airing && airingText(film.airing)
+
 type FinderCardProps = {
   film: HomeFilm
   priority?: boolean
@@ -53,7 +56,7 @@ export function FinderCard({
   seal,
 }: FinderCardProps) {
   const facts = cardInfo(film)
-  const airing = film.airing && airingText(film.airing)
+  const airing = cardAiring(film)
   const { percent } = facts
   return (
     <div className="@container title-card flex min-w-0 flex-col gap-1.5">
@@ -156,7 +159,7 @@ function CardCaption({
       <Title
         aria-hidden={Title === 'span'}
         className={cx(
-          'truncate text-title-s font-semibold leading-tight text-fg',
+          'truncate text-title-s font-semibold text-fg',
           menu && 'pr-6',
         )}
       >
