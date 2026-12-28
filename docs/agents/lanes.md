@@ -21,6 +21,7 @@ node scripts/lane.ts release <número>                 # libera; o ramo continua
 **Todo trabalho novo começa pela escolha do PC.** Antes de pedir uma lane, abrir uma thread ou chamar um delegado para um ticket, leia a carga de cada máquina: `t3_environment_links` diz quais das outras respondem, e `t3_environment_read` traz em `machine` a CPU usada, a memória e o disco livres (sem `environmentId`, os da sua). Decisão do Dono de 2026-12-27 (#4679).
 
 - Serve a que tem 4 GB de memória livre e a CPU ocupada até o limite dela. Entre as que servem, vai a que tem mais núcleos livres (`cpuCount` × a parte sem uso); no empate, a com mais memória livre.
+- **Leia duas vezes, com 10 segundos entre elas, e use a segunda.** Sem uma leitura recente, a primeira mede só 0,2 segundo e já deu 0% num PC em uso. A segunda mede o intervalo entre as duas. No Windows, o Gerenciador de Tarefas costuma mostrar um número maior, porque também conta a frequência do processador: compare as máquinas sempre pelo `t3_environment_read`.
 - Leia de novo a cada trabalho: a carga muda em minutos. Ao mandar vários de uma vez, conte os que você acabou de mandar.
 - Continua onde está o trabalho que já tem uma lane, e o que depende da máquina: o lançamento do APK e a rotina das Falhas são da `IT-LT-87`, e um teste num aparelho vai para onde ele está ligado.
 - O `ygor-note` fica de fora enquanto o Dono não disser que a ventoinha foi trocada.
