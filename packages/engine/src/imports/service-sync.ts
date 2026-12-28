@@ -1104,6 +1104,8 @@ export interface ServiceSummary {
      * writes, and the screen says so before she undoes. */
     readonly checks: boolean
     readonly running: boolean
+    /** What the last undo left there. */
+    readonly stayed: number
   } | null
 }
 

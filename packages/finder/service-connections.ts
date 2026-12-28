@@ -62,6 +62,8 @@ export interface ServiceView {
     /** Whether it sees what she changed there since. */
     readonly checks: boolean
     readonly running: boolean
+    /** How many changes the last undo left there. */
+    readonly stayed: number
   } | null
 }
 

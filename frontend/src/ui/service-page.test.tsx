@@ -136,8 +136,9 @@ test.each([
 )
 
 test('after an undo, she reads how much stayed there and why', async () => {
+  const undo = { until: 1, changes: 0, checks: true, running: false, stayed: 3 }
   const kitsu = { ...VIEW, service: 'kitsu' } as const
-  await show([kitsu], { service: 'kitsu', notice: 'desfeito', stayed: 3 })
+  await show([{ ...kitsu, undo }], { service: 'kitsu', notice: 'desfeito' })
   expect(text()).toContain('3 mudanças continuam no Kitsu')
   expect(text()).not.toContain('O Finder desfez o que tinha enviado')
   cleanup()
@@ -161,6 +162,7 @@ test('before she disconnects, she reads that the undo ends then', async () => {
     changes: 3,
     checks: true,
     running: false,
+    stayed: 0,
   }
   await show([{ ...VIEW, undo }])
   expect(text()).toContain('não dá mais para desfazer')
@@ -183,7 +185,13 @@ test('a service only written to says its last send, and how its changes come in'
 
 test('a reading that does not end in time says so, and what an undo waits for', async () => {
   const waitUntil = Date.UTC(2026, 10, 21, 5)
-  const undo = { until: waitUntil, changes: 2, checks: true, running: true }
+  const undo = {
+    until: waitUntil,
+    changes: 2,
+    checks: true,
+    running: true,
+    stayed: 0,
+  }
   const late = { ...VIEW, failed: true, waitUntil, undo }
   await show([{ ...late, slow: true }])
   expect(text()).toContain('não terminou em 4 minutos')
@@ -234,7 +242,7 @@ test.each([
   'the undo asks first, and says whether it sees her later changes (%s)',
   async (checks, said) => {
     const undo = { until: Date.UTC(2026, 11, 20), changes: 3, checks }
-    await show([{ ...VIEW, undo: { ...undo, running: false } }])
+    await show([{ ...VIEW, undo: { ...undo, running: false, stayed: 0 } }])
     expect(formTo('/servicos/desfazer')).toEqual([])
     fireEvent.click(screen.getByRole('button', { name: 'Desfazer o envio' }))
     const dialog = await screen.findByRole('dialog')

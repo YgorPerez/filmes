@@ -238,7 +238,7 @@ test('undo leaves the count she moved since, and says how much stayed', async ()
 })
 
 test('undo leaves a paused entry she took an episode out of, though no day tells it', async () => {
-  const { site, sync, mark, undo } = await useSync()
+  const { site, sync, mark, undo, summary } = await useSync()
   site.put(KITSU_NARUTO, { progress: 1, status: 'on_hold' })
   await sync()
   await mark([2, 3])
@@ -254,6 +254,19 @@ test('undo leaves a paused entry she took an episode out of, though no day tells
     progress: 2,
     status: 'on_hold',
   })
+  // The page may have answered by then: it reads so later.
+  const last = async () => (await summary()).undo
+  expect(await last()).toMatchObject({ changes: 0, stayed: 1, running: false })
+  expect(await undo()).toEqual({ status: 'nothing' })
+  // The next send is a new one, and may be undone.
+  await mark([3], '2026-10-03')
+  await mark([4], '2026-10-04')
+  await sync(2)
+  expect(await last()).toMatchObject({ stayed: 1, running: false })
+  expect((await last())!.changes).toBeGreaterThan(0)
+  await undo()
+  expect(site.of(KITSU_NARUTO)!.progress).toBe(2)
+  expect(await last()).toBeNull()
 })
 
 test('undo leaves a score she gave since, even one the Finder reads as its own', async () => {

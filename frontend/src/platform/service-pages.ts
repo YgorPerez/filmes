@@ -258,10 +258,9 @@ async function undoSends(person: string, service: ServiceId) {
   )
   if (outcome === null) return servicePath(service)
   if (outcome.exitCode !== 0) return servicePath(service, { erro: 'falha' })
-  const { output } = outcome
   return servicePath(
     service,
-    output.status === 'undone' ? { feito: 'desfeito', ficou: output.left } : {},
+    outcome.output.status === 'undone' ? { feito: 'desfeito' } : {},
   )
 }
 

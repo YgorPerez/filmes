@@ -110,6 +110,9 @@ const UndoFile = Schema.Struct({
   tried: Schema.optionalKey(
     Schema.Struct({ times: Schema.Int, at: Schema.Finite }),
   ),
+  /** How many sends the last undo left there. It stays once that one is over,
+   * for her to read: most end after the page has answered. */
+  stayed: Schema.optionalKey(Schema.Int),
   sent: Schema.Array(Sent),
 })
 type UndoRecord = typeof UndoFile.Type
@@ -149,8 +152,13 @@ const write = Effect.fnUntraced(function* (
   record: UndoRecord,
 ) {
   const store = yield* DataStore
-  if (record.sent.length > 0)
-    yield* store.write(pathOf(slug, service), JSON.stringify(record) + '\n')
+  const { until, stayed = 0, sent } = record
+  if (sent.length > 0 || stayed > 0)
+    yield* store.write(
+      pathOf(slug, service),
+      // With nothing more to undo, it is over: the next send starts anew.
+      JSON.stringify(sent.length > 0 ? record : { until, stayed, sent }) + '\n',
+    )
   else yield* store.remove(pathOf(slug, service))
 })
 
@@ -708,7 +716,7 @@ export const continueUndo = Effect.fnUntraced(function* (
     ),
   )
   if (!started) return ended(false)
-  if ((yield* readUndo(slug, id)) === null) return ended(true)
+  if (!(yield* readUndo(slug, id))?.sent.length) return ended(true)
   /** What is left to undo, by what the account has now; null when that is not
    * known. */
   const look = Effect.fnUntraced(function* () {
@@ -853,6 +861,7 @@ export const continueUndo = Effect.fnUntraced(function* (
           if (now)
             yield* write(slug, id, {
               ...now,
+              stayed: (now.stayed ?? 0) + sent.length - undone.length,
               sent: now.sent.filter(({ place }) => !over.has(place)),
             })
         }),
@@ -922,12 +931,16 @@ export const undoServiceSends = Effect.fnUntraced(function* (input: {
     () =>
       Effect.gen(function* () {
         const record = yield* readUndo(slug, service.id)
-        if (record) {
-          // Asked for again, it is tried at once.
-          const { tried: _tried, ...asked } = record
-          yield* write(slug, service.id, { ...asked, running: true })
-        }
-        return record !== null
+        if (!record?.sent.length) return false
+        // Asked for again, it is tried at once.
+        const { tried: _tried, stayed, ...asked } = record
+        yield* write(slug, service.id, {
+          ...asked,
+          // One that is still under way goes on counting.
+          ...(record.running && stayed !== undefined && { stayed }),
+          running: true,
+        })
+        return true
       }),
   )
   if (!asked) return { status: 'nothing' } satisfies ServiceUndo
@@ -968,6 +981,7 @@ export const undoOf = Effect.fnUntraced(function* (
        * read MyAnimeList: the screen says so before she undoes. */
       checks: live?.read !== null,
       running: record.running ?? false,
+      stayed: record.stayed ?? 0,
     }
   )
 })

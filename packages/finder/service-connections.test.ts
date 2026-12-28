@@ -66,7 +66,7 @@ void test('only Kitsu takes a password here, and says where it goes and what sta
 })
 
 void test('the screen looks again while a sync or an undo goes on', () => {
-  const undo = { until: 1, changes: 2, checks: true, running: true }
+  const undo = { until: 1, changes: 2, checks: true, running: true, stayed: 0 }
   assert.equal(isBusy(VIEW), false)
   assert.equal(isBusy({ ...VIEW, syncing: true }), true)
   assert.equal(isBusy({ ...VIEW, undo }), true)

@@ -72,6 +72,7 @@ const UNDO = {
   changes: 87,
   checks: true,
   running: false,
+  stayed: 0,
 }
 const TRAKT: ServiceView = { ...NONE, service: 'trakt' }
 const SIMKL: ServiceView = {
@@ -155,11 +156,10 @@ export const Counted: Story = {
         titles: 41,
         syncedAt: ON.syncedAt,
         counted: 2,
+        undo: { ...UNDO, changes: 0, stayed: 3 },
       },
     ]),
     service: 'kitsu',
-    notice: 'desfeito',
-    stayed: 3,
   },
 }
 
