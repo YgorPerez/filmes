@@ -2,9 +2,11 @@ import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import type { Filters } from './discovery.ts'
 import {
+  downloadReceiver,
   finderClient,
   chooseViewer,
   type Profile,
+  type Home,
   downloadPlace,
   phoneAction,
   afterViewing,
@@ -25,6 +27,7 @@ import {
   playbackLinks,
   readHandoff,
   handoffViewing,
+  viewingFromTv,
   listenHandoff,
   playbackTarget,
   viewingSelection,
@@ -196,6 +199,7 @@ await test('the pairing moves on alone once approved, asking one question at a t
       return approved ? home : current
     },
     (next) => moves.push(next),
+    () => undefined,
   )
   await watch.check()
   assert.deepEqual(moves, [])
@@ -218,16 +222,57 @@ await test('a stopped or offline pairing watch moves nowhere', async () => {
     pair,
     () => Promise.reject(new Error('offline')),
     (next) => moves.push(next),
+    () => undefined,
   )
   await offline.check()
   const stopped = pairingWatch(
     pair,
     async () => ({ kind: 'login' }),
     (next) => moves.push(next),
+    () => undefined,
   )
   stopped.stop()
   await stopped.check()
   assert.deepEqual(moves, [])
+})
+
+await test('the pairing screen keeps the screen awake until it changes', async () => {
+  const pair = {
+    kind: 'pair' as const,
+    code: 'ABCDEFGH',
+    url: 'https://finder.example/tv?codigo=ABCDEFGH',
+  }
+  const fresh = { ...pair, code: 'JKLMNPQR' }
+  const home = {
+    kind: 'profiles' as const,
+    household: 'casa-do-bruno',
+    profiles: [],
+  }
+  const watchUntil = (next: Home | null) => {
+    const screen: boolean[] = []
+    const watch = pairingWatch(
+      pair,
+      async (current) => next ?? current,
+      () => undefined,
+      (on) => screen.push(on),
+    )
+    return { watch, screen }
+  }
+  const pending = watchUntil(null)
+  await pending.watch.check()
+  assert.deepEqual(pending.screen, [true])
+  const signedIn = watchUntil(home)
+  await signedIn.watch.check()
+  signedIn.watch.stop()
+  assert.deepEqual(signedIn.screen, [true, false])
+  const newCode = watchUntil(fresh)
+  await newCode.watch.check()
+  assert.deepEqual(newCode.screen, [true, false])
+  const back = watchUntil(null)
+  back.watch.stop()
+  back.watch.stop()
+  await back.watch.check()
+  assert.deepEqual(back.screen, [true, false])
 })
 
 await test('the connected phone goes back to the Finder app from the browser', () => {
@@ -395,6 +440,7 @@ await test('a download says Continuar for the film or the episode she left halfw
         code: 'T2E3',
         title: 'O sino',
       },
+      places: { tt9000704: 30000 },
     },
     // The next episode, not begun.
     {
@@ -413,6 +459,8 @@ await test('a download says Continuar for the film or the episode she left halfw
   const place = (id: string, position?: number) =>
     downloadPlace({ id, position }, unfinished)
   assert.equal(place('tt9000702'), 90000)
+  // Another episode of the series keeps its own (#3993).
+  assert.equal(place('tt9000704'), 30000)
   assert.equal(place('tt9000703'), 0)
   assert.equal(place('tt9000802'), 0)
   assert.equal(downloadPlace({ id: 'tt9000702' }, undefined), 0)
@@ -782,6 +830,8 @@ await test('the app restores the held place for the confirmed profile, once', as
     playbackProfile: {
       ...profile.playbackProfile,
       preferredAudioLanguage: 'de',
+      // What she was hearing leads the list she had (#3937).
+      audioLanguages: ['de', 'pt-BR', 'en'],
     },
     resume: { position: 754000, paused: true, subtitlesOff: true },
   })
@@ -882,6 +932,39 @@ await test('the player hands off only the show and selected ordinals', () => {
     episode: 7,
   })
   assert.deepEqual(playbackTarget({ film: props.film }), { film: props.film })
+})
+
+await test('what the TV plays opens here at its place, for this profile alone (#3767)', async () => {
+  const episode = {
+    episode: 'tt9000700',
+    season: 2,
+    number: 7,
+    code: 'T2E7',
+    title: 'Fim',
+  }
+  const played = {
+    film: 'tt9000102',
+    episodeId: episode.episode,
+    season: 2,
+    episode: 7,
+  }
+  const viewing = await viewingFromTv(
+    { ...played, position: 754_000 },
+    'casa',
+    profile,
+    finderClient(async () => ({ show: played.film, episodes: [episode] })),
+  )
+  assert.deepEqual(viewing, {
+    film: played.film,
+    household: 'casa',
+    attendees: [profile.person],
+    chooser: profile.person,
+    films: [],
+    playbackProfile: profile.playbackProfile,
+    episode,
+    resume: { position: 754_000, paused: false },
+    fromTv: played,
+  })
 })
 
 await test('only a unique catalog episode for the selected profile reaches the player', async () => {
@@ -1038,6 +1121,10 @@ await test('a controller shows only the prepared source reported by the TV', asy
   const { playbackStatus } = await import('./live.ts')
   const state = { playing: false, position: 12000, duration: 60000 }
   assert.equal(playbackStatus(state), 'Em pausa · 0:12 / 1:00')
+  assert.equal(
+    playbackStatus({ ...state, position: 1_520_000, duration: 6_300_000 }),
+    'Em pausa · 25:20 / 1:45:00',
+  )
   assert.equal(
     playbackStatus({ ...state, source: 3 }),
     'Em pausa · 0:12 / 1:00 · Fonte 3',
@@ -1309,6 +1396,26 @@ await test('a locked viewer submits the PIN only to unlock, never in group reque
   ])
 })
 
+await test('Início of a group is asked ahead only once two are in it, and never past a PIN', async () => {
+  const calls: unknown[] = []
+  const client = finderClient(async (action, body) => {
+    calls.push([action, body])
+    return {}
+  })
+  const [bruno, iara] = [
+    { person: 'bruno', name: 'Bruno' },
+    { person: 'iara', name: 'Iara' },
+  ]
+  await client.prepareGroup([bruno])
+  await client.prepareGroup([bruno, { ...iara, locked: true }])
+  assert.deepEqual(calls, [])
+  await client.prepareGroup([iara, bruno])
+  // Inside `prepare`, a server from before it refuses it and opens no Sessão.
+  assert.deepEqual(calls, [
+    ['sessao', { prepare: { attendees: ['iara', 'bruno'], chooser: 'iara' } }],
+  ])
+})
+
 await test('shared discovery excludes private lists and keeps individual filters out of group requests', async () => {
   const { discoverySearch } = await import('./filter-query.ts')
   const filters = {
@@ -1352,6 +1459,7 @@ await test('the picker queues an episode or its season for the first group viewe
       number: 2,
       code: 'T2E2',
       title: 'O Farol',
+      airDate: '2026-11-21',
     },
   ]
   const client = finderClient(async (action, body) => {
@@ -1368,6 +1476,7 @@ await test('the picker queues an episode or its season for the first group viewe
     successorCode: 'T2E2',
   }
   const second = {
+    airDate: '2026-11-21',
     id: 'tt9050714',
     season: 2,
     number: 2,
@@ -1820,6 +1929,7 @@ await test('Without Real-Debrid the page opens the title in the app: an intent o
   const target = { film: 'tt9000102', season: 2, episode: 7 } as const
   const page = 'https://finder.temestudo.cloud/filme/tt9000102'
   assert.deepEqual(appLink(target, 'Windows', page), {
+    kind: 'app',
     label: 'Abrir no app',
     href: 'finder://play/tt9000102/2/7',
   })
@@ -1933,6 +2043,8 @@ await test('phone requests details for the selected season in one call', async (
     season: 2,
     number: 1,
     title: 'Inverno',
+    airDate: '2026-11-21',
+    today: '2026-11-20',
     synopsis: 'A vila enfrenta uma tempestade.',
   }
   const client = finderClient(async (action, body) => {
@@ -2277,4 +2389,49 @@ await test('external playback refuses embedded credentials and intent fragments'
       )
     }
   }
+})
+
+await test('Para ver on the TV is of who chooses, with who watches too (#3684)', async () => {
+  const asked: unknown[] = []
+  const client = finderClient(async (action, body) => {
+    asked.push([action, body])
+    return { films: [], total: 0, next: null }
+  })
+  await client.toWatch('ana', { ordem: 'curtos' }, '40', ['ana', 'theo'])
+  await client.toWatch('ana', {})
+  assert.deepEqual(asked, [
+    [
+      'para-ver',
+      {
+        person: 'ana',
+        attendees: ['ana', 'theo'],
+        ordem: 'curtos',
+        cursor: '40',
+      },
+    ],
+    ['para-ver', { person: 'ana' }],
+  ])
+})
+
+await test('a request of the TV under an Episódio’s old id finds the file by it (#4137)', async () => {
+  const said: unknown[] = []
+  const receiver = downloadReceiver((action, body) => {
+    if (action === 'downloads')
+      return Promise.resolve([
+        { id: 'tt9408211', title: '', quality: 0, former: ['tt0006500101'] },
+      ])
+    if (action !== 'baixar') throw new Error('It asks for ' + action)
+    if (body.status) said.push(body.status)
+    return Promise.resolve({
+      items: [
+        { id: 'tt0006500101', title: '', operation: 'a', status: 'received' },
+      ],
+    })
+  })
+  assert.deepEqual(await receiver.read('casa', 'ana'), [])
+  assert.deepEqual(said, ['ready'])
+  const [item] = [
+    { id: 'tt0006500101', title: '', operation: 'a', status: 'received' },
+  ] as const
+  await receiver.accept('casa', { person: 'ana', name: 'Ana' }, item)
 })

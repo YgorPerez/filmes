@@ -6,7 +6,7 @@
 // in: a server function by `profileMiddleware`, a form by `actingIdentity`, a raw route by `currentActor`.
 
 import { readdirSync, readFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { posix, join } from 'node:path'
 import { expect, test } from 'vite-plus/test'
 
 const WAYS = {
@@ -33,6 +33,13 @@ const WAYS = {
     // Outside apps: codes, connections, Trakt (its three addresses), a device.
     'GET /oauth/authorize',
     'POST /oauth/authorize',
+    'GET /oauth/device',
+    'POST /oauth/device',
+    // Public film listings do not carry a borrowed child's age limit.
+    'readCinemaSchedules',
+    'readCinemaMatches',
+    'readFilmCinemaMatches',
+    'refreshSeats',
     'readConnections',
     'disconnectMutation',
     'readTraktPage',
@@ -86,13 +93,24 @@ const WAYS = {
     'readCatalogSearch',
     // content/edits.ts
     'post',
+    // content/facet-page.ts
+    'readFacetPage',
     // content/favorites.ts
     'readFavoriteTitles',
+    // content/full-crew.ts
+    'readFullCrew',
+    // content/film-releases.ts
+    'readFilmReleases',
+    // content/other-titles.ts
+    'readOtherTitles',
+    // content/other-videos.ts
+    'readOtherVideos',
     // content/film-page.ts
     'readContentNotes',
     'readSearchCovers',
     'readTitleBundle',
     'readSimilarTitles',
+    'readSimilarThemes',
     'readFilmLists',
     'readPredictionBreakdown',
     'readNamePage',
@@ -133,6 +151,7 @@ const WAYS = {
     'readHouseholdStats',
     'readDefaultsChoices',
     'readHouseholdsList',
+    'readKeyRequestPlaces',
     'readHouseholdPage',
     'readHouseholdServiceStatus',
     'readReactions',
@@ -200,6 +219,7 @@ const WAYS = {
     // content/reactions.ts
     'reactionsMutation',
     // content/season-previews.ts
+    'readRemoteTitle',
     'readSeason',
     // content/session-link.ts
     'readSessionLink',
@@ -256,6 +276,14 @@ const WAYS = {
     'readPublicStatsTitles',
     'readPublicStatsEntries',
     'readPublicYearInReviewPage',
+    // content/title-news.ts
+    'readTitleNews',
+    // content/title-writeups.ts
+    'readTitleWriteups',
+    // content/outside-reviews.ts
+    'readOutsideReviews',
+    // content/to-watch.ts
+    'readToWatch',
     // Routes of their own
     '/api/video/$token',
     '/u/$handle/retrospectiva/$ano/imagem.png',
@@ -263,6 +291,7 @@ const WAYS = {
     '/api/tv/controle',
     '/api/tv/impressao',
     '/api/tv/PERSONAL_ACTIONS',
+    '/api/tv/transmissao',
   ],
   /** Of the login alone, the same in any profile and with none open. It is the
    * way out of a profile, so it cannot refuse in one as `signed` does; and it
@@ -272,13 +301,21 @@ const WAYS = {
     // The faces of her Casas, to change to or to go on with (#3678).
     'readProfileFaces',
   ],
+  /** Of whoever is in the Casa (#4068): the Conta that signed in, whatever
+   * profile is open, or a browser that entered by the Casa's password. Only
+   * putting a TV in that Casa belongs here. */
+  inCasa: ['readTvHouseholds', 'tvConfirmMutation'],
   /** Asks no login of the browser: a visitor's page, a link with its own key,
    * a shared browser's cookie, a token, or the login itself. */
   public: [
+    // The image of a reason's card: only ids the Catálogo has (#4527).
+    '/imagem/$id',
     'readExplorePreview',
     'readCredits',
+    'readTvKinds',
     'readTitlePreview',
     'readNamePosters',
+    'readNameBiography',
     'readFilterItems',
     'readTagSearch',
     'readReleasesPreview',
@@ -311,7 +348,10 @@ const WAYS = {
     'readVisitorHome',
     // Routes of their own
     '/controle',
+    'GET /tv',
+    'GET /receptor',
     '/saude',
+    '/apk',
     '/.well-known/assetlinks.json',
     '/app/atualizacao',
     '/avatares/$',
@@ -341,8 +381,6 @@ const WAYS = {
     'POST /oauth/token',
     'POST /oauth/revoke',
     'POST /oauth/device_authorization',
-    'GET /oauth/device',
-    'POST /oauth/device',
     'GET SIGN_IN_RETURN',
     'GET RETURN_PAGE',
     '/mcp',
@@ -351,6 +389,7 @@ const WAYS = {
     '/api/casa/PERSONAL_ACTIONS',
     '/api/casa/sessao-contar',
     '/api/casa/escolher',
+    '/api/casa/preparar',
     '/api/casa/trocar',
     '/api/casa/desbloquear',
     '/api/casa/entrar',
@@ -360,6 +399,10 @@ const WAYS = {
     '/api/tv/administrar',
     '/api/tv/codigo',
     '/api/tv/convite',
+    // By a Chromecast's grant, which takes no login (#4029)
+    '/api/tv/desfecho',
+    // The Cast receiver exchanges a one-time code for that grant without a browser login.
+    '/api/tv/receber',
   ],
 }
 
@@ -371,6 +414,7 @@ const without = (text: string) =>
   text.replaceAll(/\/\*[\s\S]*?\*\//g, '').replaceAll(/^\s*\/\/.*$/gm, '')
 const sources = new Map(
   readdirSync(SOURCE, { recursive: true, encoding: 'utf8' })
+    .map((file) => file.replaceAll('\\', '/'))
     .filter(
       (file) => /\.tsx?$/.test(file) && !/\.test\.|storybook\//.test(file),
     )
@@ -400,7 +444,7 @@ const declared = (text: string): Declared[] =>
 const moduleOf = (from: string, specifier: string) => {
   const file = specifier.startsWith('#/')
     ? specifier.slice(2)
-    : join(dirname(from), specifier)
+    : posix.join(posix.dirname(from), specifier)
   return /^(?:content|platform)\//.test(file)
     ? (['.ts', '.tsx'].map((end) => file + end).find((f) => sources.has(f)) ??
         null)
@@ -522,8 +566,12 @@ const actions = () => {
     bodyOf('content/household-share.ts', 'HOUSEHOLD_SHARE_ACTIONS'),
     /'([^']+)'/g,
   )
+  const picker = every(
+    bodyOf('platform/households.ts', 'PICKER_ACTIONS'),
+    /\['([^']+)', \w+\]/g,
+  )
   return [
-    ...[...casa, ...share].map((action) => `/api/casa/${action}`),
+    ...[...casa, ...share, ...picker].map((action) => `/api/casa/${action}`),
     ...tv.map((action) => `/api/tv/${action}`),
   ]
 }
@@ -542,6 +590,9 @@ const OWN_ROUTES = {
   ],
   // Only sends a page to `/aceite`, whoever's it is.
   consentGate: () => [],
+  // The page of a TV's browser, for who is signed out (#4024), and the one a
+  // Chromecast opens (#4029).
+  tvPage: () => ['GET /tv', 'GET /receptor'],
   handleFailureReports: () => ['/api/falhas'],
   handlePageSpeed: () => ['/api/velocidade'],
 }
@@ -590,6 +641,11 @@ test('what is signed never opens to another profile, and what is public asks no 
   expect(asks(WAYS.login, LOGIN)).toEqual(known(WAYS.login))
   for (const others of [WAYS.signed, WAYS.acting])
     expect(asks(others, LOGIN)).toEqual([])
+  const APPROVER = [`${OWNERS}#tvApprover`]
+  expect(asks(WAYS.inCasa, APPROVER)).toEqual(known(WAYS.inCasa))
+  expect(asks(WAYS.inCasa, [...STRICT, ...OPENED, ...LOGIN])).toEqual([])
+  for (const others of [WAYS.signed, WAYS.acting, WAYS.login, WAYS.public])
+    expect(asks(others, APPROVER)).toEqual([])
   expect(asks(WAYS.public, [...STRICT, ...OPENED, ...LOGIN])).toEqual([])
 })
 
@@ -604,10 +660,12 @@ test('one place reads what the session keeps of the profile', () => {
     'platform/profile-session.ts',
   ])
   expect(source(OWNERS).match(/\bkeptProfile\(/g)).toHaveLength(1)
-  // The login alone says nothing of the profile: only what names its hash.
+  // The login alone says nothing of the profile: only what names its hash, and
+  // the TV's page, which asks if there is one.
   expect(having(/\.verifiedSession\(/).toSorted()).toEqual([
     'platform/imports.ts',
     OWNERS,
+    'platform/tv-page.ts',
   ])
 })
 

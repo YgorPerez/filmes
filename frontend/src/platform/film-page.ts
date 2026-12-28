@@ -20,6 +20,7 @@ import {
   type Outcome,
   filmCovers,
   filmPage,
+  playbackGate,
   playbackPositions,
   unfinishedFilms,
   audioProfile,
@@ -27,8 +28,8 @@ import {
   listsWithFilm,
   type FilmPage,
   type ListsWithFilm,
-  namePage,
-  type NamePage,
+  nameBiography,
+  type NameBiography,
   predictionBreakdown,
   type PredictionBreakdown,
   ADDITION_FIELDS,
@@ -57,7 +58,7 @@ import {
 } from '@filmes/engine'
 import { type SessionLinkSearch, ownVotePath } from '#/content/paths'
 import { appEngine, logEngineError, appLinkEngine } from './engine'
-import { serverEnv } from './server-env'
+import { playableHere, serverEnv } from './server-env'
 import {
   signedSession,
   linkAttendee,
@@ -101,12 +102,8 @@ import {
   ownerAuthor,
   type Owner as ShowProgressOwner,
 } from './people'
-import { firstTitleIds, nameTitles } from '#/content/name-grid'
-import {
-  nameCardFilmIds,
-  namePreview,
-  type NamePreview,
-} from '#/ui/name-preview'
+import { namePageFor, nameReadFor } from './name-page'
+import { nameTitles } from '#/content/name-grid'
 import type {
   PairwiseAnswerCommand,
   VotesCommand,
@@ -145,7 +142,7 @@ import {
 import { cartazWanted } from './lists'
 import type { SessionView } from '@filmes/finder/session-view'
 import { sessionView } from './session-view'
-import { similarCards } from './similar-titles'
+import { similarCards, similarThemeCards } from './similar-titles'
 import { withMarks } from './title-cards'
 
 // The Notas de conteúdo of one film (#639), for the section that loads them when it opens: the film sheet of the Link
@@ -280,21 +277,6 @@ export const serveFilmAction = async (
   return filmAction(request, film, owner, appPeople(), origin, appUnseenSends())
 }
 
-// The posters of the films a Catálogo search found (#924), for the small cover of each result row. Server only.
-
-/** The posters of `films` by id; none where TMDB has none or fails. */
-const searchCovers = async (
-  run: Engine['run'],
-  films: readonly string[],
-): Promise<Readonly<Record<string, string | null>>> => {
-  const covers = await run(filmCovers({ films }))
-  return covers.exitCode === 0 ? covers.output : {}
-}
-
-/** `searchCovers` on the app's engine. */
-export const appSearchCovers = (films: readonly string[]) =>
-  searchCovers(appEngine().run, films)
-
 // The film page (#472): what `/filme/<id>` shows, from the engine's `filmPage`, with the logged-in Dono's own Fatos
 // and Nota prevista (nobody logged in reads the Catálogo's part alone, #1175), and "Amigos que viram"
 // (`friendsWatched`, #600), and Onde assistir (`watchProviders`, #990), and the Listas the film is in with who has it
@@ -327,6 +309,7 @@ async function filmPageFor(
           ...page.viewer,
           playbackFraction: context.saved?.fraction,
           ...context.off,
+          ...context.terms,
           ...playback,
         },
       }
@@ -354,6 +337,17 @@ function assignEpisodeHouseholds(
   }
 }
 
+/** Whether she has the Termos de reprodução to accept before the Casa plays. */
+async function owesTerms(
+  run: Engine['run'],
+  household: string | undefined,
+  viewer: string,
+) {
+  if (household === undefined) return false
+  const gate = await run(playbackGate(household, [viewer]), { owner: viewer })
+  return gate.exitCode === 0 && gate.output === 'terms'
+}
+
 async function playbackContext(run: Engine['run'], id: string, viewer: string) {
   const owner = { owner: viewer }
   const [saved, houses, audio] = await Promise.all([
@@ -363,13 +357,15 @@ async function playbackContext(run: Engine['run'], id: string, viewer: string) {
   ])
   if (houses.exitCode !== 0 || saved.exitCode !== 0 || audio.exitCode !== 0)
     return
-  const { households } = houses.output
+  const households = playableHere(houses.output.households)
   const members = await playingHouseholds(run, households)
   // Her Casas exist, and none plays.
   const closed = households.length > 0 && members.length === 0
+  const terms = await owesTerms(run, members[0]?.household, viewer)
   return {
     members,
     off: closed ? { playbackOff: true as const } : {},
+    terms: terms ? { playbackTerms: true as const } : {},
     profile: audio.output.profile,
     saved: saved.output[id],
   }
@@ -479,6 +475,14 @@ export async function appSimilarTitles(id: string, viewer: string | null) {
   return cards === 'unknown' || cards === null ? [] : cards
 }
 
+/** The same Parecidos in rows by theme (#3842); none when they cannot be
+ * read, and then the tab has the one view. */
+export async function appSimilarThemes(id: string, viewer: string | null) {
+  const log = logEngineError
+  const rows = await similarThemeCards(appEngine(), id, viewer, { log })
+  return rows === 'unknown' || rows === null ? [] : rows
+}
+
 /** A page of every public Lista with film `id` that `viewer` may see
  * (#1174); `unknown` out of the Catálogo, null when the engine failed
  * (logged). */
@@ -503,52 +507,15 @@ export const appFilmLists = (id: string, viewer: string | null, page: number) =>
 // The name page (#474): what `/nome/<id>` shows, from the engine's `namePage`, with the logged-in Dono's marks on
 // each film, and the posters of the first titles of its grid (#3179).
 
-/** The page of name `id` for `viewer`, or the Catálogo's part alone
- * without one (#1633); `unknown` when the Catálogo does not have it, null
- * when the engine failed (logged). */
-async function namePageFor(
-  run: Engine['run'],
-  id: string,
-  viewer: string | null,
-): Promise<NamePage | 'unknown' | null> {
-  const outcome =
-    viewer === null
-      ? await run(namePage({ id }))
-      : await run(namePage({ id, viewer }), { owner: viewer })
-  if (outcome.exitCode === 0) return outcome.output
-  if (outcome.output.error.code === 'unknown_target') return 'unknown'
-  logEngineError(outcome)
-  return null
+export async function appNamePage(id: string, owner: Owner | null) {
+  const read = await nameReadFor(
+    appEngine(),
+    id,
+    owner?.person ?? null,
+    logEngineError,
+  )
+  return read ?? { page: null, covers: {}, preview: null }
 }
-
-/** What the screen gets: the page, or null, the posters by film id of
- * its first titles and of its link preview's card (none where TMDB has none),
- * and that preview (#1996), from the Catálogo's part alone. */
-interface NameRead {
-  readonly page: NamePage | null
-  readonly covers: Readonly<Record<string, string | null>>
-  readonly preview: NamePreview | null
-}
-
-/** The page and its first posters; `unknown` as `namePageFor`. */
-async function nameReadFor(
-  run: Engine['run'],
-  id: string,
-  viewer: string | null,
-): Promise<NameRead | 'unknown'> {
-  const page = await namePageFor(run, id, viewer)
-  if (page === 'unknown') return page
-  if (page === null) return { page, covers: {}, preview: null }
-  const films = [...new Set([...firstTitleIds(page), ...nameCardFilmIds(page)])]
-  const read = await run(filmCovers({ films }))
-  const covers = read.exitCode === 0 ? read.output : {}
-  return { page, covers, preview: namePreview(page, covers) }
-}
-
-/** The page for the app: the process's engine, the logged-in Dono or
- * nobody. */
-export const appNamePage = (id: string, owner: Owner | null) =>
-  nameReadFor(appEngine().run, id, owner?.person ?? null)
 
 /** The posters of titles of the name `id`, which the grid asks for as it
  * nears them (#3179). Anyone reads the page, so a title that is not the
@@ -558,13 +525,25 @@ export async function appNameCovers(
   titles: readonly string[],
 ): Promise<Readonly<Record<string, string | null>>> {
   const { run } = appEngine()
-  const page = await namePageFor(run, id, null)
+  const page = await namePageFor(run, id, null, logEngineError)
   if (page === null || page === 'unknown') return {}
   const own = new Set(nameTitles(page).map((film) => film.id))
   const films = titles.filter((film) => own.has(film))
   if (films.length === 0) return {}
   const read = await run(filmCovers({ films }))
   return read.exitCode === 0 ? read.output : {}
+}
+
+/** The whole biography of the name `id` (#3837), for whoever looks; null
+ * with none, on an id out of the Catálogo and when the engine failed
+ * (logged). */
+export async function appNameBiography(
+  id: string,
+): Promise<NameBiography | null> {
+  const outcome = await appEngine().run(nameBiography({ id }))
+  if (outcome.exitCode === 0) return outcome.output
+  if (outcome.output.error.code !== 'unknown_target') logEngineError(outcome)
+  return null
 }
 
 // How a Nota prevista came about (#651), for the panel its line opens on the Cartaz and in the film sheet. Server
@@ -1339,7 +1318,7 @@ async function showAction(
 function showShelfFromEngine(engine: Engine): ShowShelf {
   return {
     progress: (person) => engine.run(progress({ person })),
-    episodes: (show) => engine.run(showEpisodes({ show })),
+    episodes: (show) => engine.run(showEpisodes({ show, airDates: true })),
     covers: async (ids) => {
       const read = await engine.run(filmCovers({ films: ids }))
       return read.exitCode === 0 ? read.output : {}

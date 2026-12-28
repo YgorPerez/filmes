@@ -75,6 +75,16 @@ export async function site(fixture: Fixture) {
   }
   for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value)
   vi.resetModules()
+  // The home's rows in the call, as the engine's own tests have them: the
+  // app's worker thread would load the engine's source for every home.
+  vi.doMock(import('@filmes/engine'), async (original) => {
+    const engine = await original()
+    return {
+      ...engine,
+      makeEngine: (vars, options) =>
+        engine.makeEngine(vars, { ...options, home: undefined }),
+    }
+  })
   const [owners, scope, engine, wait, store] = await Promise.all([
     import('#/platform/owners'),
     import('#/platform/server-env'),

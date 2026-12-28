@@ -1,4 +1,5 @@
 import { Textarea } from './shadcn/textarea'
+import { buzz } from './buzz'
 import { SessionButton } from './session-button'
 import {
   practiceSteps,
@@ -2415,7 +2416,7 @@ function useSharedDeal(props: PhoneSwipeProps) {
     }
     setBusy(false)
   }
-  useResumeVoting(resumed, refresh)
+  useResumeVoting(resumed !== undefined && !current, refresh)
   const tutorial = useDeviceTutorial()
   return {
     current,
@@ -2432,17 +2433,16 @@ function useSharedDeal(props: PhoneSwipeProps) {
   }
 }
 
-function useResumeVoting(
-  resumed: SharedTurn | undefined,
-  refresh: () => Promise<void>,
-) {
-  const load = useEffectEvent(() => {
-    if (resumed) void refresh()
-  })
+/** Reads the turn of a vote that goes on. Back from a page of the film sheet
+ * draws the Session it had kept, which may be from before the vote began: the
+ * turn comes with the next read (#3808). */
+function useResumeVoting(waiting: boolean, refresh: () => Promise<void>) {
+  const load = useEffectEvent(() => void refresh())
   useEffect(() => {
+    if (!waiting) return
     const frame = requestAnimationFrame(() => load())
     return () => cancelAnimationFrame(frame)
-  }, [])
+  }, [waiting])
 }
 
 const VotingPrompt = lazy(() => import('./voting-prompt'))
@@ -3264,10 +3264,7 @@ function rise(element: HTMLElement | null) {
 }
 
 /** The phone says it too, where it can. */
-function buzz() {
-  if (typeof navigator !== 'undefined' && 'vibrate' in navigator)
-    navigator.vibrate([40, 60, 120])
-}
+const buzzMatch = () => buzz([40, 60, 120])
 
 /** A promise already settled: nothing waits yet. */
 const SETTLED: Promise<unknown> = Promise.resolve()
@@ -3322,7 +3319,7 @@ function Match({
   status,
 }: MatchProps) {
   const { match } = PHONE_SWIPE
-  useEffect(buzz, [film?.id])
+  useEffect(buzzMatch, [film?.id])
   const leave = useConfirmMatch(film?.id, settled, confirm, close)
   if (!film) return null
   return (

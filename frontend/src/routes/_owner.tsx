@@ -1,15 +1,17 @@
+import { Suspense, useEffect } from 'react'
 import {
   createFileRoute,
   Outlet,
   redirect,
   useLocation,
+  useRouter,
 } from '@tanstack/react-router'
-import { readSearchCovers } from '#/content/film-page'
+import { readSearchCovers } from '#/content/search-covers'
 import { adminPushAlert } from '#/content/push-alert'
-import { loginBack, tabPath } from '#/content/paths'
+import { CAST_PAGE, loginBack, tabPath } from '#/content/paths'
+import { watchLowFpsOf } from '#/ui/page-low-fps'
 import { SearchCoversProvider } from '#/ui/search-covers'
-import { NotFound } from '#/ui/not-found'
-import { AppShell } from '#/ui/shell'
+import { AppShell, NotFound } from '#/ui/shell'
 
 // The Dono gate for the pages: every route under `_owner/` needs a Dono
 // logged in, and the others go to `/entrar`. Server functions check again on
@@ -25,20 +27,24 @@ const loadCovers = (films: readonly string[]) =>
   readSearchCovers({ data: films })
 export const Route = createFileRoute('/_owner')({
   beforeLoad: ({ context: { owner }, location }) => {
-    if (!owner)
+    if (!owner) {
+      const { pathname, searchStr } = location
       throw redirect({
         to: '/entrar',
         search: {
           recusa: undefined,
           conta: undefined,
           voltar:
-            location.pathname === '/tv'
-              ? (loginBack(location.pathname + location.searchStr) ?? '/tv')
-              : (loginBack(location.pathname) ??
-                loginBack(location.pathname + location.searchStr + '#tvs') ??
-                loginBack(location.pathname + '#membros')),
+            pathname === '/tv' ||
+            pathname === CAST_PAGE ||
+            pathname === '/cinemas'
+              ? (loginBack(pathname + searchStr) ?? loginBack(pathname))
+              : (loginBack(pathname) ??
+                loginBack(pathname + searchStr + '#tvs') ??
+                loginBack(pathname + '#membros')),
         },
       })
+    }
     return { owner }
   },
   loader: ({ context }) => adminPushAlert(context.owner, context.queryClient),
@@ -54,7 +60,9 @@ function OwnerNotFound() {
   const { owner } = Route.useRouteContext()
   return (
     <AppShell owner={owner} path="" alert={null}>
-      <NotFound />
+      <Suspense fallback={null}>
+        <NotFound />
+      </Suspense>
     </AppShell>
   )
 }
@@ -62,6 +70,8 @@ function OwnerNotFound() {
 function OwnerLayout() {
   const { owner } = Route.useRouteContext()
   const { pathname, search } = useLocation()
+  const router = useRouter()
+  useEffect(() => watchLowFpsOf(router), [router])
   return (
     <SearchCoversProvider value={loadCovers}>
       <AppShell

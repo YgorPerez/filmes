@@ -18,6 +18,7 @@ import {
   notReady,
   patiently,
   refusedFile,
+  rejectedAdd,
   type DebridClient,
   type DebridSource,
   type ReadyFile,
@@ -27,13 +28,13 @@ import { playbackFile } from './playback-file'
 type Job = { expires: number; id: Promise<string> }
 const jobs = new Map<string, Job>()
 const REFUSAL_MS = 6 * 3600000
-/** What a service refused as restricted: a torrent it does not add, by account
- * and hash, or one file, by its index too. Asking again gets the same answer
- * and spends the rate limit (#2697). */
+/** What a service refused as restricted or rejected on add: a torrent it does
+ * not add, by account and hash, or one file, by its index too. Asking again
+ * gets the same answer and spends the rate limit (#2697, #4049). */
 const refusals = new Map<string, { expires: number; error: DebridFailure }>()
 
 function rememberRefusal(ref: string, error: unknown) {
-  if (!refusedFile(error)) return
+  if (!refusedFile(error) && !rejectedAdd(error)) return
   const now = Date.now()
   for (const [id, r] of refusals) if (r.expires <= now) refusals.delete(id)
   if (refusals.size < 4096)
@@ -66,7 +67,10 @@ export async function unlessRefused<A>(
   try {
     return await open()
   } catch (error) {
-    rememberRefusal(fileOf(client, source), error)
+    rememberRefusal(
+      rejectedAdd(error) ? torrentOf(client, source) : fileOf(client, source),
+      error,
+    )
     throw error
   }
 }

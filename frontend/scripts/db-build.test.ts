@@ -2,13 +2,13 @@
 // on real git repositories in a temporary folder.
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vite-plus/test'
 import {
   buildDatabase,
   checkDataCheckout,
   headOf,
-  localDatabase,
+  localPaths,
   type Runner,
 } from './db-build.ts'
 import { useFixture } from '../../packages/engine/test/fixture.ts'
@@ -95,6 +95,41 @@ describe('checkDataCheckout', () => {
   })
 })
 
+describe('checkDataCheckout on Windows', () => {
+  it('refuses a checkout whose line ends git changed', () => {
+    const { root, vps } = aDataCheckout()
+    writeFileSync(join(vps, 'olga.md'), '---\nname: Olga\n---\n')
+    git(vps, 'add', 'olga.md')
+    git(vps, 'commit', '--quiet', '-m', 'Olga')
+    git(vps, 'push', '--quiet', 'origin', 'HEAD:master')
+    const clone = (name: string, autocrlf: boolean) => {
+      const data = join(root, name)
+      const config = `core.autocrlf=${autocrlf}`
+      git(root, 'clone', '-q', '-c', config, join(root, 'remote.git'), data)
+      return data
+    }
+
+    const changed = clone('changed', true)
+    expect(() => check(changed)).toThrow(
+      `${changed} has CRLF line ends: clone it again with git clone -c core.autocrlf=false, then build.`,
+    )
+    expect(check(clone('whole', false))).toEqual([])
+  })
+
+  it.runIf(process.platform === 'win32')(
+    'knows a checkout by another spelling of its path',
+    () => {
+      const { data } = aDataCheckout()
+      const other = data.replace(/^[a-z]:/i, (drive) =>
+        drive === drive.toLowerCase()
+          ? drive.toUpperCase()
+          : drive.toLowerCase(),
+      )
+      expect(check(other)).toEqual([])
+    },
+  )
+})
+
 describe('headOf', () => {
   it("is the checkout's commit", () => {
     const { vps } = aDataCheckout()
@@ -102,25 +137,31 @@ describe('headOf', () => {
   })
 })
 
-describe('the engine’s own processes', () => {
-  const KEYS = {
-    VPS_HOST: 'vps',
-    VPS_SSH_KEY: 'a key',
-    CLOUDFLARE_API_TOKEN: 'a token',
-    FILMES_SOURCE_MAPS_KEY: 'a key',
-    FILMES_DATA_KEY: 'a key',
-    FILMES_TMDB_CHAVE: 'a key',
-    GH_TOKEN: 'a token',
-    // One that nobody thought of.
-    SOMETHING_NEW: 'a key',
-  }
+const KEYS = {
+  VPS_HOST: 'vps',
+  VPS_SSH_KEY: 'a key',
+  CLOUDFLARE_API_TOKEN: 'a token',
+  FILMES_SOURCE_MAPS_KEY: 'a key',
+  FILMES_DATA_KEY: 'a key',
+  FILMES_TMDB_CHAVE: 'a key',
+  GH_TOKEN: 'a token',
+  // One that nobody thought of.
+  SOMETHING_NEW: 'a key',
+}
 
+describe('the engine’s own processes', () => {
   it('get what they read and none of the caller’s keys', () => {
     const given: Record<string, string | undefined>[] = []
+    const paths = {
+      database: resolve('/db.sqlite'),
+      catalog: resolve('/dumps'),
+      versions: resolve('/config/catalog-versions.json'),
+      cache: resolve('/db-cache.sqlite'),
+    }
     const env = { PATH: '/bin', FILMES_CATALOGO: '/dumps', ...KEYS }
     const run: Runner = (_command, _args, options) => {
       given.push(options.env)
-      return { status: 0, stdout: '"/db.sqlite"', stderr: '' }
+      return { status: 0, stdout: JSON.stringify(paths), stderr: '' }
     }
     buildDatabase({
       data: '/data',
@@ -129,7 +170,7 @@ describe('the engine’s own processes', () => {
       env,
       run,
     })
-    expect(localDatabase({ config: '/config', env, run })).toBe('/db.sqlite')
+    expect(localPaths({ config: '/config', env, run })).toEqual(paths)
     const both = {
       PATH: '/bin',
       FILMES_CATALOGO: '/dumps',
@@ -141,12 +182,21 @@ describe('the engine’s own processes', () => {
     ])
   })
 
-  it('say where the database is, or why not', () => {
+  it('say where this machine keeps its files, or why not', () => {
     const { config } = useFixture()
-    const env = { PATH: process.env.PATH, FILMES_BANCO: '/here/db.sqlite' }
-    expect(localDatabase({ config, env })).toBe('/here/db.sqlite')
-    expect(() => localDatabase({ config: '/nowhere', env })).toThrow(
-      /could not say where the database is/,
+    const env = {
+      PATH: process.env.PATH,
+      FILMES_BANCO: '/here/db.sqlite',
+      FILMES_CATALOGO: '/dumps',
+    }
+    expect(localPaths({ config, env })).toEqual({
+      database: resolve('/here/db.sqlite'),
+      catalog: resolve('/dumps'),
+      versions: join(config, 'catalog-versions.json'),
+      cache: resolve('/here/db-cache.sqlite'),
+    })
+    expect(() => localPaths({ config: '/nowhere', env })).toThrow(
+      /could not say where its files are/,
     )
   })
 })

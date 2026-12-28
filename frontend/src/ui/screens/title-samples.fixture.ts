@@ -1,6 +1,9 @@
+import { PADRAO } from '@filmes/finder/subtitle-appearance'
 import type {
+  SubtitleAppearance,
   FilmDetails,
   FilmPage,
+  FilmPageViewer,
   ListsWithFilm,
   NamePage,
 } from '@filmes/engine'
@@ -72,15 +75,20 @@ const DETAILS: FilmDetails = {
   id: 'tt9000101',
   runtime: '1h44',
   countries: [entity('Q155', 'Brasil')],
-  originalLanguages: [entity('Q5146', 'português')],
+  originalLanguages: [{ ...entity('Q5146', 'português'), code: 'pt' }],
   studios: [entity('Q9000201', 'Maré Filmes')],
   distributors: [],
   crew: {
     director: [entity('Q9000001', 'Helena Prado')],
     writer: [entity('Q9000002', 'Rui Valença')],
+    originalAuthor: [],
     cinematography: [],
-    producer: [],
+    editor: [],
     music: [],
+    producer: [],
+    casting: [],
+    productionDesigner: [],
+    costumeDesigner: [],
   },
   cast: [
     { id: 'Q9000011', name: 'Marta Lume', photo: null, character: 'Ilda' },
@@ -90,8 +98,107 @@ const DETAILS: FilmDetails = {
   ageRatingSource: 'Wikidata',
   tags: [{ tag: 'lighthouse', label: 'farol' }],
   backdrop: farolBackdrop,
+  logo: null,
   attributions: [],
 }
+
+/** Bruno's reasons, as the engine writes them (`evidence/reasons.ts`), the one
+ * that counts most first. */
+const PONTE_AEREA = {
+  id: 'tt9000604',
+  title: 'Ponte Aérea (2016)',
+}
+
+export const REASONS_FOR: FilmPageViewer['reasons'] = [
+  {
+    picture: { kind: 'person', person: 'Q9000011', titles: [] },
+    text: 'Você deu nota a 6 filmes com Marta Lume: média 8,9, 1,4 acima da sua média.',
+    against: false,
+    weight: 0.42,
+    link: { link: 'cast', name: 'Marta Lume' },
+    rated: { count: 6, mean: 8.9, difference: 1.4 },
+    source: null,
+    details: [
+      {
+        text: 'Você deu 10 a Cais (2010), também com Marta Lume.',
+        source: 'letterboxd-2026-11-02.zip',
+      },
+      {
+        text: 'Com Marta Lume no elenco, como 4 filmes a que você deu nota alta, entre eles Cais (2010), Maré Baixa (2015) e Vento Sul (2019).',
+        source: 'Wikidata',
+      },
+    ],
+  },
+  {
+    picture: { kind: 'titles', titles: [PONTE_AEREA] },
+    text: 'Você deu 9 a Ponte Aérea (2016); das 1.204 pessoas que deram 8 ou mais a ele, 64% fizeram o mesmo com este.',
+    against: false,
+    weight: 0.3,
+    link: null,
+    rated: null,
+    source: 'MovieLens',
+    details: [],
+  },
+  {
+    picture: { kind: 'person', person: 'Q9000012', titles: [] },
+    text: 'Você disse "amo o Caio Pena"; com Caio Pena no elenco.',
+    against: false,
+    weight: 0.28,
+    link: null,
+    rated: null,
+    source: 'filmes',
+    details: [],
+  },
+]
+
+/** The ones past the first three. */
+export const MORE_REASONS: FilmPageViewer['reasons'] = [
+  {
+    picture: { kind: 'people' },
+    text: '23 pessoas de gosto parecido deram 8,6 em média a este título.',
+    against: false,
+    weight: 0.2,
+    link: null,
+    rated: null,
+    source: 'MovieLens',
+    details: [],
+  },
+  {
+    // TMDB has no photo of her: the title she rated stands in.
+    picture: {
+      kind: 'person',
+      person: 'Q9000015',
+      titles: [{ id: 'tt9000606', title: 'Vento Sul (2019)' }],
+    },
+    text: 'Você deu 8 a Vento Sul (2019), também com Ana Serra.',
+    against: false,
+    weight: 0.1,
+    link: { link: 'cast', name: 'Ana Serra' },
+    rated: null,
+    source: 'Wikidata',
+    details: [],
+  },
+]
+
+export const REASONS_AGAINST: FilmPageViewer['reasons'] = [
+  {
+    picture: {
+      kind: 'titles',
+      titles: [
+        { id: 'tt9000602', title: 'Faróis do Norte 2 (2011)' },
+        { id: 'tt9000603', title: 'Faróis do Norte (2009)' },
+        { id: 'tt9000605', title: 'Faróis do Norte 3 (2013)' },
+      ],
+    },
+    text: 'Você deu nota a 2 filmes da série Faróis do Norte: média 3,0, 4,5 abaixo da sua média.',
+    against: true,
+    weight: 0.5,
+    link: { link: 'series', name: 'Faróis do Norte' },
+    rated: { count: 2, mean: 3, difference: -4.5 },
+    source: 'Wikidata',
+    details: [],
+  },
+]
 
 /** O Farol de Areia's page as Bruno sees it: his Nota prevista and why. */
 export const FILM_PAGE: FilmPage = {
@@ -116,7 +223,14 @@ export const FILM_PAGE: FilmPage = {
   series: [],
   tmdbCollection: null,
   otherRelease: null,
-  awards: ['indicado ao Grande Prêmio do Cinema Brasileiro'],
+  awards: [
+    {
+      id: 'Q9000901',
+      name: 'Grande Prêmio do Cinema Brasileiro',
+      won: false,
+      text: 'indicado ao Grande Prêmio do Cinema Brasileiro',
+    },
+  ],
   curatedLists: [],
   poster: farol,
   synopsis:
@@ -124,7 +238,9 @@ export const FILM_PAGE: FilmPage = {
   synopsisLanguage: 'pt',
   trailer: null,
   details: DETAILS,
-  critics: ['91% no Rotten Tomatoes'],
+  critics: [
+    { source: 'Rotten Tomatoes', score: 91, text: '91% no Rotten Tomatoes' },
+  ],
   attributions: [],
   viewer: {
     person: 'bruno',
@@ -137,12 +253,14 @@ export const FILM_PAGE: FilmPage = {
     predicted: { value: 8.4, text: '8,4', raters: 12, confidence: 0.72 },
     lines: [
       {
-        strength: 'moderate',
         text: 'dirigido por Helena Prado, como 2 filmes a que você deu nota alta',
         source: 'Wikidata',
         against: false,
       },
     ],
+    topLine:
+      'dirigido por Helena Prado, como 2 filmes a que você deu nota alta',
+    reasons: REASONS_FOR,
     progress: null,
   },
 }
@@ -178,6 +296,7 @@ export const SHOW_PAGE: FilmPage = {
     ...FILM_PAGE.viewer!,
     predicted: null,
     lines: [],
+    reasons: [],
     progress: {
       watched: ['tt9000711'],
       last: 'T1E1',
@@ -228,6 +347,9 @@ export const LONG_SHOW: FilmPage = {
 }
 
 const PROFILE = {
+  audioLanguages: ['pt-BR', 'en'],
+  onlyAudioLanguages: false,
+  onlySubtitleLanguages: false,
   preferredAudioLanguage: 'pt-BR',
   fallbackAudioLanguage: 'en',
   subtitleLanguage: 'pt-BR',
@@ -236,13 +358,10 @@ const PROFILE = {
   autoSkip: false,
   maxResolution: 0,
   subtitlesOnlyWhenAudioDiffers: true,
-  subtitleSize: 'medium',
-  subtitleStyle: 'white',
   subtitleAutosync: true,
-  subtitleEdge: 'outline',
-  subtitleBackground: 0,
-  subtitleFont: 'sans',
-  subtitlePosition: 'bottom',
+  ...(PADRAO as SubtitleAppearance),
+  subtitleSize: 'medium',
+  subtitleStyle: 'yellow',
 } as const
 
 /** `page` where Bruno's Casa plays it: the film, or every episode. */
@@ -311,6 +430,7 @@ export const listsWith = (
 export const NAME_PAGE: NamePage = {
   id: 'Q9000001',
   name: 'Helena Prado',
+  withPeople: true,
   roles: [
     {
       role: 'director',
@@ -352,9 +472,20 @@ export const NAME_PAGE: NamePage = {
     biography: {
       text: 'Diretora e roteirista cearense, conhecida pelos filmes que se passam no litoral do Nordeste.',
       language: 'pt',
+      more: false,
     },
   },
   attributions: [],
+}
+
+/** Joana Brito's page (#3913): a composer with no other role. */
+export const COMPOSER_PAGE: NamePage = {
+  ...NAME_PAGE,
+  id: 'Q9055805',
+  name: 'Joana Brito',
+  roles: NAME_PAGE.roles.map(({ films }) => ({ role: 'music', films })),
+  withPeople: false,
+  person: null,
 }
 
 /** Helena with a long career (#3179): she directed the even years and wrote

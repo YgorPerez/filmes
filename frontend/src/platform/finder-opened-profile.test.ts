@@ -9,10 +9,12 @@ import {
   personSeen,
   listGet,
   setProfilePin,
+  watchlistAdd,
   type Engine,
 } from '@filmes/engine'
 import { PAGE_PROFILE } from '@filmes/finder/web-profile'
 import type { HistoryView, ListView } from '@filmes/finder/social-views'
+import type { ToWatchView } from '@filmes/finder/to-watch'
 import { expect, test, vi } from 'vite-plus/test'
 import { signedUp } from '../../../packages/engine/test/consent.ts'
 import {
@@ -251,6 +253,37 @@ test("a child's profile reads and opens nothing over her limit", async () => {
   const opened = await ask(`progresso?id=${twelve}`, deviceToken, 'iara')
   expect(opened.status).toBe(403)
   expect(await opened.json()).toEqual({ error: 'child_limit' })
+})
+
+test('Para ver opens to the device, for a child within her limit and counted so', async () => {
+  const { api, ask, deviceToken, engine, as, unlock } =
+    await device(useFixture())
+  const [free, twelve] = ['tt9000102', 'tt9000104'] as const
+  for (const [person, film] of [
+    ['bruno', twelve],
+    ['iara', twelve],
+    ['iara', free],
+  ] as const)
+    expect((await engine.run(watchlistAdd({ person, film }))).exitCode).toBe(0)
+  const phone = (token: string, person: string) =>
+    ask('para-ver', token, person)
+  const tv = (token: string, person: string) =>
+    api('para-ver', token, { person })
+  for (const read of [phone, tv]) {
+    expect((await read(deviceToken, 'bruno')).status).toBe(403)
+    const reply = await read(await unlock(), 'bruno')
+    expect(await reply.json()).toMatchObject({ films: [{ id: twelve }] })
+  }
+  const child = await engine.run(
+    childBirthYearSet({ person: 'iara', birthYear: 2016 }),
+    as,
+  )
+  expect(child.exitCode).toBe(0)
+  for (const read of [phone, tv]) {
+    const page = (await (await read(deviceToken, 'iara')).json()) as ToWatchView
+    expect(page.films.map((film) => film.id)).toEqual([free])
+    expect(page.total).toBe(1)
+  }
 })
 
 test("a save from a child's profile keeps what her Lista has over her limit", async () => {

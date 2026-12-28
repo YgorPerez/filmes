@@ -19,13 +19,9 @@ import {
   useId,
   type Ref,
 } from 'react'
-import {
-  type TypedPerson,
-  FAVORITES_MAX,
-  CHOICE_PATH,
-  choicePathOf,
-  type ShowDone,
-} from '#/content/person-action'
+import { type ShowDone } from '#/content/person-action'
+import { CHOICE_PATH, choicePathOf } from '#/content/choice-form'
+import { FAVORITES_MAX, type TypedPerson } from '#/content/person-form'
 import {
   isPersonCreateRefusal,
   type PersonCreateRefusal,
@@ -93,7 +89,7 @@ import { OwnerTag } from './owner-tag'
 import { FavoritesEditor } from './favorites-editor'
 import { siteFavorites } from './favorites-source'
 import { PROFILE_WORDS } from '@filmes/finder/profile-words'
-import { Breakable } from './ds/avatar'
+import { Breakable } from './ds/breakable'
 import { RowArrow } from './ds/row-arrow'
 import { cx } from './ds/cx'
 import { Halves } from './ds/halves'
@@ -105,7 +101,7 @@ import { useSearchCovers } from './search-covers'
 import { ScreenBackLink } from './ds/screen-back-link'
 import type { SetupView } from '#/platform/sessions'
 import { ConnectorBody, CopyAddress, StepList } from './home-guide'
-import { guideSteps, isSkipped } from './session-actions'
+import { guideSteps, isSkipped } from './home-setup'
 import type {
   Keeper,
   FilmSource,
@@ -135,7 +131,6 @@ import { TAB_LANDINGS } from './tab-landings'
 import { StarScale } from './ds/star-scale'
 import { ClaimLinkRow } from './login'
 import { MyDataDownload, DeleteAccountLink, PushSettings } from './my-data'
-import { StrengthMark } from './ds/film-header'
 import { FilmCover, FilmTitle } from './ds/film-cover'
 import { importActionSubmit } from '#/content/import-actions'
 import { FieldLabel } from './ds/chip'
@@ -1944,6 +1939,9 @@ type OpenQuestion = PersonPage['openQuestions'][number]
 
 const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
+/** Whether a question is about an entity, and not a tag group. */
+const isEntity = (subject?: string | null) => /^(Q|tmdb-)/.test(subject ?? '')
+
 /** One tap's answer to a question: "Curte" or "Não curte". */
 function QuickAnswer({
   slug,
@@ -1964,7 +1962,7 @@ function QuickAnswer({
         texto: like
           ? questions.likesText(about)
           : questions.dislikesText(about),
-        reacao: q.subject?.startsWith('Q') === true ? reaction : undefined,
+        reacao: isEntity(q.subject) ? reaction : undefined,
       }}
       slug={slug}
       action="responder"
@@ -2046,7 +2044,7 @@ function LongAnswer({
           label={questions.answerText(name)}
           required
         />
-        {q.subject?.startsWith('Q') === true && (
+        {isEntity(q.subject) && (
           <SelectField
             name="reacao"
             label={PERSON.reaction}
@@ -2211,7 +2209,7 @@ function Statements({
   )
 }
 
-/** A Declarado or Relato: its text, Força, target and source; "Tirar"
+/** A Declarado or Relato: its text, target and source; "Tirar"
  * when it came by a form, the file's word when it did not. */
 function StatementItem({
   slug,
@@ -2227,11 +2225,6 @@ function StatementItem({
     <>
       <span>{PERSON.statementText(s.text)}</span>
       <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="inline-flex items-center gap-1.5 text-caption text-fg-2">
-          {/* The dots, and the Força in words for the screen reader only
-              (DESIGN.md, #1419). */}
-          <StrengthMark strength={s.strength} />
-        </span>
         <StatementTarget s={s} />
         <Meta parts={[...dates(s), PERSON.sourceText(s.source)]} />
       </span>

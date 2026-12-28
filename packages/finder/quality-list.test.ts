@@ -5,6 +5,7 @@ import type { SourceDetail } from './source-details.ts'
 import {
   fallbackTiers,
   openingQualities,
+  qualityHas,
   qualityLines,
   qualityNotice,
   type QualityLine,
@@ -22,6 +23,11 @@ const golden = JSON.parse(
     name: string
     details: SourceDetail[]
     tiers: number[][]
+  })[]
+  has: (Asked & {
+    name: string
+    details: SourceDetail[]
+    has: 'hers' | 'other' | 'none'
   })[]
   fallbacks: {
     name: string
@@ -43,6 +49,11 @@ for (const { name, ceiling, lines } of golden.opening)
 for (const { name, lines, ...asked } of golden.lists)
   void test('Qualidade: ' + name, () => {
     assert.deepEqual(plain(qualityLines(asked)), lines)
+  })
+
+for (const { name, details, has, ...asked } of golden.has)
+  void test('whether the title has the quality she picked: ' + name, () => {
+    assert.equal(qualityHas(details, asked), has)
   })
 
 for (const { name, picked, playing, has, notice } of golden.fallbacks)

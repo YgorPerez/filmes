@@ -12,9 +12,15 @@ import { PredictionJobs, PredictionStore } from '../catalog/predicted.ts'
 import { DataStore, sqliteDataStore } from '../data/DataStore.ts'
 import { limitWrites } from '../data/yaml.ts'
 import { nightlyLayer } from '../data/transfer.ts'
+import { dailyReleasesLayer } from '../catalog/daily-releases.ts'
 import { reportExpiryLayer } from '../failures/store.ts'
 import { speedExpiryLayer } from '../speed/speed.ts'
-import { restoreAddedFilms } from '../catalog/additions.ts'
+import {
+  lacksEpisodes,
+  refreshAddedEpisodes,
+  settleOrLog,
+} from '../catalog/added-episodes.ts'
+import { keepMissingExtras, restoreAddedTitles } from '../catalog/additions.ts'
 import {
   HomeJobs,
   type HomeJobRequest,
@@ -28,10 +34,13 @@ import {
   TraktAccess,
   type TraktConnection,
 } from '../sources/Source.ts'
+import { Guardian, guardianExpiryLayer } from '../sources/Guardian.ts'
 import { SourceCache } from '../sources/SourceCache.ts'
 import { Tmdb } from '../sources/Tmdb.ts'
 import { Sqlite } from '../sqlite/Sqlite.ts'
 import { accessFor } from '../people/people.ts'
+import { BackgroundReads } from './BackgroundReads.ts'
+import { OpeningReport, type OpeningTimes } from './OpeningClock.ts'
 import { AccountAccess, Owner, ResultCache, Run } from './Run.ts'
 import {
   EngineError,
@@ -83,10 +92,12 @@ export type EngineServices =
   | SourceCache
   | Omdb
   | DoesTheDogDie
+  | Guardian
   | Tmdb
   | Transport
   | ShelfCache
   | ResultCache
+  | BackgroundReads
   | PredictionStore
 
 /** The on-demand sources, sharing one cache connection and one transport
@@ -94,6 +105,7 @@ export type EngineServices =
 const sourcesLayer = Layer.mergeAll(
   Omdb.layer,
   DoesTheDogDie.layer,
+  Guardian.layer,
   Tmdb.layer,
 ).pipe(
   Layer.provideMerge(Transport.layer),
@@ -112,29 +124,68 @@ const dataStoreLayer = limitWrites.pipe(
   ),
 )
 
-/** When the engine starts, the films on the list of the Filmes acrescentados
+/** When the engine starts, the films on the list of the Títulos acrescentados
  * that the served database lacks go back in (ADR 0018): a deploy swaps in a
- * snapshot taken before its last minutes of additions. */
-const restoreLayer = Layer.effectDiscard(
-  restoreAddedFilms.pipe(Effect.provide(Run.layer)),
-)
+ * snapshot taken before its last minutes of additions. With `ask`, what TMDB
+ * says of those that joined before the list kept it (#3808) is asked for in
+ * the background: nobody waits for TMDB when the engine starts. Before any
+ * request, the marks on an Episódio that a rebuild gave an IMDb id move to it
+ * (#4083). */
+const restoreLayer = (ask: boolean) =>
+  Layer.effectDiscard(
+    restoreAddedTitles.pipe(
+      Effect.tap((listed) =>
+        ask
+          ? Effect.andThen(
+              settleOrLog(),
+              Effect.forkScoped(
+                Effect.all(
+                  [
+                    keepMissingExtras(listed),
+                    listed.some(lacksEpisodes)
+                      ? refreshAddedEpisodes({ missing: true })
+                      : Effect.void,
+                  ],
+                  { discard: true },
+                ),
+              ),
+            )
+          : Effect.void,
+      ),
+      Effect.provide(Run.layer),
+    ),
+  )
 
 /** The process-wide services, from the environment variables. The store
  * shares the one `Sqlite` (and so its write lock). With the sqlite store
  * and a backup folder, the nightly backup runs for as long as the engine
- * (`nightly.ts`), and so does the deletion of expired failure reports and
- * page speeds, unless `nightly` is false (the admin worker's engine, which lives beside
+ * (`nightly.ts`), and so do the daily read of the Lançamentos, the deletion of expired failure reports and
+ * page speeds and what the older Títulos acrescentados lack, unless `nightly` is false (the admin worker's engine, which lives beside
  * the app's). */
 export const engineLayer = (
   vars: Vars,
-  { nightly = true }: { readonly nightly?: boolean } = {},
+  {
+    nightly = true,
+    trakt = null,
+  }: {
+    readonly nightly?: boolean
+    /** For what the engine sends by itself (#4083). */
+    readonly trakt?: TraktConnection | null
+  } = {},
 ): Layer.Layer<EngineServices, EngineError> =>
   Layer.mergeAll(
     nightly
-      ? Layer.mergeAll(nightlyLayer, reportExpiryLayer, speedExpiryLayer)
+      ? Layer.mergeAll(
+          nightlyLayer,
+          dailyReleasesLayer,
+          reportExpiryLayer,
+          speedExpiryLayer,
+          guardianExpiryLayer,
+        )
       : Layer.empty,
-    restoreLayer,
+    restoreLayer(nightly),
   ).pipe(
+    Layer.provide(Layer.succeed(TraktAccess, trakt)),
     Layer.provideMerge(
       Layer.mergeAll(
         Today.layer,
@@ -142,6 +193,7 @@ export const engineLayer = (
         sourcesLayer,
         ShelfCache.layer,
         ResultCache.layer,
+        BackgroundReads.layer,
         PredictionStore.layer,
         restartStoreLayer,
       ),
@@ -208,9 +260,15 @@ export interface RunOptions {
   /** Hears how long each named part of the call took (`timedPart`, #1085),
    * for the app's `Server-Timing`. */
   readonly onTiming?: (name: string, ms: number) => void
+  /** Hears how long each stage of opening a new Session took, or of preparing
+   * its Recomendação (#4541), however it ended, and never whose it was. */
+  readonly onOpening?: (times: OpeningTimes) => void
   /** Hears the error itself of a run that ends as `internal` (#2929), for
    * the app's Relatório de falha: the outcome has only its message. */
   readonly onInternal?: (error: unknown) => void
+  /** Whoever asked went away: the run stops where it is, and ends as
+   * `internal` that `onInternal` does not hear (#4542). */
+  readonly signal?: AbortSignal
 }
 
 export interface Engine {
@@ -243,7 +301,10 @@ export const makeEngine = (
   } = {},
 ): Engine => {
   const runtime = ManagedRuntime.make(
-    engineLayer(vars, { nightly: options.nightly ?? true }),
+    engineLayer(vars, {
+      nightly: options.nightly ?? true,
+      trakt: options.trakt ?? null,
+    }),
   )
   return {
     run: async (effect, runOptions = {}) => {
@@ -256,12 +317,14 @@ export const makeEngine = (
               runOptions.borrowed ?? runOptions.owner ?? null,
             ),
             Effect.provideService(Timing, runOptions.onTiming ?? null),
+            Effect.provideService(OpeningReport, runOptions.onOpening ?? null),
             Effect.provideService(AccountAccess, access),
             Effect.provideService(TraktAccess, options.trakt ?? null),
             Effect.provideService(PredictionJobs, options.predictions ?? null),
             Effect.provideService(HomeJobs, options.home ?? null),
           ),
         ),
+        { signal: runOptions.signal },
       )
       if (Exit.isSuccess(exit)) return { exitCode: 0, output: exit.value }
       const outcome = errorOutcome(exit.cause)

@@ -5,6 +5,8 @@ import android.content.Intent
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.SilenceMediaSource
+import androidx.media3.exoplayer.source.SinglePeriodTimeline
+import androidx.media3.exoplayer.source.WrappingMediaSource
 import org.junit.rules.ExternalResource
 import org.robolectric.Robolectric
 import org.robolectric.android.controller.ActivityController
@@ -16,8 +18,9 @@ import org.robolectric.annotation.RealObject
  * rest of the run, held by the store's authorizations and by what its parked worker never ran (#3236). */
 class Screens : ExternalResource() {
     private val opened = mutableListOf<ActivityController<*>>()
-    fun <T : Activity> open(type: Class<T>, intent: Intent): ActivityController<T> =
-        Robolectric.buildActivity(type, intent).also { opened += it }.setup()
+    /** `ready` gives the screen what it needs before it starts. */
+    fun <T : Activity> open(type: Class<T>, intent: Intent, ready: (T) -> Unit = {}): ActivityController<T> =
+        Robolectric.buildActivity(type, intent).also { opened += it; ready(it.get()) }.setup()
     /** Leaves a screen before the test ends. */
     fun close(screen: Activity) = opened.single { it.get() === screen }.close()
     override fun after() = opened.filterNot { it.get().isDestroyed }.forEach { it.close() }
@@ -36,8 +39,13 @@ var openedPlayback: TitlePlayback? = null
 private fun open(real: TitlePlayback, media: Player, url: String, subtitles: List<ExternalSubtitle> = emptyList()) {
     openedSubtitles = subtitles
     openedPlayback = real
-    (media as ExoPlayer).setMediaSource(SilenceMediaSource.Factory().setDurationUs(60_000_000).setTag(url)
-        .createMediaSource(), real.positionMs)
+    val minuteUs = 60_000_000L
+    val silence = SilenceMediaSource.Factory().setDurationUs(minuteUs).setTag(url).createMediaSource()
+    // Tests can send READY before the playback thread publishes the silence's seekable timeline.
+    val source = object : WrappingMediaSource(silence) {
+        override fun getInitialTimeline() = SinglePeriodTimeline(minuteUs, true, false, false, null, silence.mediaItem)
+    }
+    (media as ExoPlayer).setMediaSource(source, real.positionMs)
 }
 
 /** Opens without playing, so real Media3 callbacks can be drained without reaching the end. */
@@ -80,12 +88,17 @@ class PlayerEvents {
         lateinit var listener: Player.Listener
         /** What the player says it holds, in place of what the simulated source gave it. */
         var held: Held? = null
+        /** Where it says the film is, in place of the simulated sound's clock, which may run a playing film to its end. */
+        var at: Long? = null
     }
     class Held(val aheadMs: Long, val loading: Boolean = true, val state: Int = Player.STATE_READY)
     @RealObject lateinit var real: ExoPlayer
     @Implementation fun addListener(value: Player.Listener) { listener = value }
     @Implementation fun getTotalBufferedDuration(): Long = held?.aheadMs ?: itself("getTotalBufferedDuration")
+    @Implementation fun getBufferedPosition(): Long =
+        held?.let { real.currentPosition + it.aheadMs } ?: itself("getBufferedPosition")
     @Implementation fun isLoading(): Boolean = held?.loading ?: itself("isLoading")
+    @Implementation fun getCurrentPosition(): Long = at ?: itself("getCurrentPosition")
     @Implementation fun getPlaybackState(): Int = held?.state ?: itself("getPlaybackState")
     private fun <T> itself(method: String): T =
         org.robolectric.shadow.api.Shadow.directlyOn(real, "androidx.media3.exoplayer.ExoPlayerImpl", method)

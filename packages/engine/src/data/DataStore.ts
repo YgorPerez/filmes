@@ -4,7 +4,7 @@ import {
   fileIdentity,
 } from '../runtime/RestartStore.ts'
 import { createHash } from 'node:crypto'
-import { DatabaseSync } from 'node:sqlite'
+import { DatabaseSync, type SQLOutputValue } from 'node:sqlite'
 import { Effect, Clock, Context, Layer } from 'effect'
 import type { DatabasePool } from '../sqlite/pool.ts'
 import { observer } from '../sqlite/observer.ts'
@@ -15,6 +15,7 @@ import {
   Sqlite,
   SqliteError,
   touchesScope,
+  type WriteScopedOptions,
 } from '../sqlite/Sqlite.ts'
 import {
   Environment,
@@ -34,11 +35,18 @@ import {
   documentPath,
 } from './git.ts'
 import {
+  type AddedEpisode,
+  type AddedExtras,
+  type AdditionToKeep,
   type CatalogAddition,
   CATALOG_ADDITIONS_PATH,
   formatAdditions,
+  type KeptAddition,
+  mergedAdditions,
   parseAdditions,
   sortedAdditions,
+  withEpisodes,
+  bareAddition,
 } from './catalog-additions.ts'
 
 // The documents and the audit trail (#465). `body` holds the exact text or bytes the git store would write at
@@ -207,7 +215,7 @@ const USERS_MIGRATIONS: readonly string[] = [
     FOREIGN KEY(person, account) REFERENCES person_access(person, account) ON DELETE CASCADE
   ) STRICT;
   `,
-  // The Filmes acrescentados (#2459, ADR 0018): the Lançamentos that joined
+  // The Títulos acrescentados (#2459, ADR 0018): the Lançamentos that joined
   // the Catálogo when the list was read. A film never leaves it.
   `
   CREATE TABLE catalog_additions (
@@ -216,7 +224,7 @@ const USERS_MIGRATIONS: readonly string[] = [
     added_on TEXT NOT NULL
   ) STRICT;
   `,
-  // The minimal row each Filme acrescentado joined with (ADR 0018), so a
+  // The minimal row each Título acrescentado joined with (ADR 0018), so a
   // rebuild or a swapped-in database gives it back with no network.
   `
   ALTER TABLE catalog_additions ADD COLUMN title TEXT NOT NULL DEFAULT '';
@@ -367,7 +375,53 @@ const USERS_MIGRATIONS: readonly string[] = [
     own_waits_until INTEGER NOT NULL
   ) STRICT;
   `,
+  // What TMDB's extras say of each Título acrescentado (#3808), as JSON: its
+  // credits and its Brazilian certification, for a rebuild with no TMDB key.
+  // NULL for a film added before it, until the engine asks TMDB.
+  `
+  ALTER TABLE catalog_additions ADD COLUMN extras TEXT;
+  `,
+  // The Pedidos da Chave do Finder (#4022): the Casas that wait for an
+  // admin's answer, and since when. Nothing of who asked.
+  `
+  CREATE TABLE platform_key_requests (
+    household TEXT PRIMARY KEY,
+    requested_on TEXT NOT NULL
+  ) STRICT;
+  `,
+  // The kinds of TV a title was watched whole on (#4028), and the first day.
+  // Nothing of the Casa, the person or the title.
+  `
+  CREATE TABLE proven_tv_kinds (
+    kind TEXT PRIMARY KEY,
+    proven_on TEXT NOT NULL
+  ) STRICT;
+  `,
+  // Whether each Título acrescentado is a film or a Série de TV (#4082):
+  // only films joined before it.
+  `
+  ALTER TABLE catalog_additions ADD COLUMN kind TEXT NOT NULL DEFAULT 'film';
+  `,
+  // The Episódios TMDB gives an added show (#4083), as JSON. NULL for a film,
+  // and for a show until TMDB lists them.
+  `
+  ALTER TABLE catalog_additions ADD COLUMN episodes TEXT;
+  `,
 ]
+
+/** A row of `catalog_additions`, without its extras and Episódios. */
+const additionOfRow = (
+  row: Record<string, SQLOutputValue>,
+): CatalogAddition => ({
+  tconst: String(row['tconst']),
+  kind: row['kind'] === 'show' ? 'show' : 'film',
+  tmdbId: Number(row['tmdb_id']),
+  addedOn: String(row['added_on']),
+  title: String(row['title']),
+  originalTitle: String(row['original_title']),
+  year: row['year'] === null ? null : Number(row['year']),
+  poster: row['poster'] === null ? null : String(row['poster']),
+})
 
 // users.sqlite, opened and migrated (#465): the sqlite store's documents and, whichever store is on, the accounts
 // (#497). Every open applies the migrations of `users-schema/` the file lacks; its version is `PRAGMA
@@ -673,7 +727,7 @@ export const authorOf = (person: Person): Author => ({
  * a script. */
 export const ENGINE_AUTHOR: Author = { name: 'filmes', email: '' }
 
-export interface WriteOptions {
+export interface WriteOptions extends WriteScopedOptions {
   readonly author: Author
   /** The commit message: what the action was. */
   readonly message: string
@@ -785,16 +839,30 @@ export interface DataStoreShape {
   readonly locate: (path: string) => Effect.Effect<string, EngineError>
   /** Fails with `missing_data` when filmes-dados is not there. */
   readonly ready: Effect.Effect<void, EngineError>
-  /** The Filmes acrescentados (ADR 0018), in tconst order. */
+  /** The Títulos acrescentados (ADR 0018), in tconst order. */
   readonly catalogAdditions: Effect.Effect<
     ReadonlyArray<CatalogAddition>,
     EngineError
   >
-  /** Puts the films on the list of the Filmes acrescentados; a tconst
-   * already there keeps its entry. Inside a `transaction`, so it commits
+  readonly addedEpisodes: (
+    show: string,
+  ) => Effect.Effect<ReadonlyArray<AddedEpisode>, EngineError>
+  /** The same list with the extras each film keeps; only what writes the
+   * Catálogo or exports the list needs them. */
+  readonly keptAdditions: Effect.Effect<
+    ReadonlyArray<KeptAddition>,
+    EngineError
+  >
+  /** Puts the films on the list of the Títulos acrescentados; a tconst
+   * already there keeps its entry, and takes the extras if they say more (`mergedAdditions`). Inside a `transaction`, so it commits
    * with the Catálogo rows the use writes. */
   readonly addToCatalog: (
-    additions: ReadonlyArray<CatalogAddition>,
+    additions: ReadonlyArray<AdditionToKeep>,
+  ) => Effect.Effect<void, EngineError>
+  /** Replaces the Episódios of the added shows, by tconst (#4083); a show off
+   * the list is left out. Inside a `transaction`, as `addToCatalog`. */
+  readonly keepEpisodes: (
+    episodes: ReadonlyMap<string, ReadonlyArray<AddedEpisode>>,
   ) => Effect.Effect<void, EngineError>
   /** Runs `use` under the write lock, then commits what it changed in
    * filmes-dados, and queues the push. */
@@ -855,6 +923,47 @@ const withGitPaths = <A, E, R>(
     paths,
   )
 
+function folderCatalog(
+  documents: ReturnType<typeof folderDocuments>,
+): Pick<
+  DataStoreShape,
+  | 'keptAdditions'
+  | 'addedEpisodes'
+  | 'catalogAdditions'
+  | 'addToCatalog'
+  | 'keepEpisodes'
+> {
+  const keptAdditions = Effect.flatMap(
+    documents.read(CATALOG_ADDITIONS_PATH),
+    (text) => (text === null ? Effect.succeed([]) : parseAdditions(text)),
+  )
+  const writeAdditions = (additions: ReadonlyArray<KeptAddition>) =>
+    Effect.andThen(
+      documents.write(CATALOG_ADDITIONS_PATH, formatAdditions(additions)),
+      trackGitPath(CATALOG_ADDITIONS_PATH),
+    )
+  return {
+    keptAdditions,
+    addedEpisodes: (show) =>
+      Effect.map(
+        keptAdditions,
+        (list) => list.find((entry) => entry.tconst === show)?.episodes ?? [],
+      ),
+    catalogAdditions: Effect.map(keptAdditions, (kept) =>
+      kept.map(bareAddition),
+    ),
+    addToCatalog: (additions) =>
+      Effect.flatMap(keptAdditions, (kept) => {
+        const merged = mergedAdditions(kept, additions)
+        return merged === kept ? Effect.void : writeAdditions(merged)
+      }),
+    keepEpisodes: (episodes) =>
+      Effect.flatMap(keptAdditions, (kept) =>
+        writeAdditions(withEpisodes(kept, episodes)),
+      ),
+  }
+}
+
 export class DataStore extends Context.Service<DataStore, DataStoreShape>()(
   '@filmes/engine/data/DataStore',
 ) {
@@ -868,38 +977,21 @@ export class DataStore extends Context.Service<DataStore, DataStoreShape>()(
         const documents = folderDocuments(env)
         const pusher = yield* makePusher(env)
 
-        const catalogAdditions = Effect.flatMap(
-          documents.read(CATALOG_ADDITIONS_PATH),
-          (text) => (text === null ? Effect.succeed([]) : parseAdditions(text)),
-        )
         return DataStore.of({
           ...documents,
-          catalogAdditions,
-          addToCatalog: (additions) =>
-            Effect.gen(function* () {
-              const kept = yield* catalogAdditions
-              const known = new Set(kept.map((a) => a.tconst))
-              const added = additions.filter((a) => !known.has(a.tconst))
-              if (added.length === 0) return
-              yield* documents.write(
-                CATALOG_ADDITIONS_PATH,
-                formatAdditions([...kept, ...added]),
-              )
-              yield* trackGitPath(CATALOG_ADDITIONS_PATH)
-            }),
+          ...folderCatalog(documents),
           write: (path, content) =>
             documents
               .write(path, content)
               .pipe(Effect.tap(() => trackGitPath(path))),
           remove: (path) =>
             documents.remove(path).pipe(Effect.tap(() => trackGitPath(path))),
-          transaction: (options, use) => {
+          transaction: (options, body) => {
             const paths = new Set<string>()
+            const run = (db: Connection) =>
+              withGitPaths(pusher.openRepo, options, paths, body(db))
             return sqlite
-              .writeScoped(
-                () => paths,
-                (db) => withGitPaths(pusher.openRepo, options, paths, use(db)),
-              )
+              .writeScoped(() => paths, run, options)
               .pipe(Effect.tap(() => pusher.kick))
           },
           transactionFiles: (options, body) =>
@@ -909,7 +1001,7 @@ export class DataStore extends Context.Service<DataStore, DataStoreShape>()(
               const run = (db: Parameters<typeof body>[0]) =>
                 withGitPaths(pusher.openRepo, options, paths, body(db))
               if (yield* Effect.sync(() => existsSync(database)))
-                return yield* sqlite.writeScoped(() => paths, run)
+                return yield* sqlite.writeScoped(() => paths, run, options)
               return yield* sqlite.exclusiveScoped(() => paths, run(null))
             }).pipe(Effect.tap(() => pusher.kick)),
           push: pusher.push,
@@ -1076,6 +1168,7 @@ const HOUSEHOLD_TABLES = [
   'household_links',
   'household_platform_key',
   'platform_key_opens',
+  'platform_key_requests',
   'household_playback',
 ]
 
@@ -1331,18 +1424,35 @@ const makeSqliteStore = Effect.gen(function* () {
     catalogAdditions: reading((db) =>
       db
         .prepare(
-          `SELECT tconst, tmdb_id, added_on, title, original_title, year, poster
+          `SELECT tconst, kind, tmdb_id, added_on, title, original_title, year, poster
            FROM catalog_additions ORDER BY tconst`,
         )
         .all()
-        .map((row): CatalogAddition => ({
-          tconst: String(row['tconst']),
-          tmdbId: Number(row['tmdb_id']),
-          addedOn: String(row['added_on']),
-          title: String(row['title']),
-          originalTitle: String(row['original_title']),
-          year: row['year'] === null ? null : Number(row['year']),
-          poster: row['poster'] === null ? null : String(row['poster']),
+        .map(additionOfRow),
+    ),
+    addedEpisodes: (show) =>
+      reading((db) => {
+        const row = db
+          .prepare('SELECT episodes FROM catalog_additions WHERE tconst = ?')
+          .get(show)
+        return row?.['episodes'] == null
+          ? []
+          : (JSON.parse(String(row['episodes'])) as AddedEpisode[])
+      }),
+    keptAdditions: reading((db) =>
+      db
+        .prepare('SELECT * FROM catalog_additions ORDER BY tconst')
+        .all()
+        .map((row): KeptAddition => ({
+          ...additionOfRow(row),
+          extras:
+            row['extras'] === null
+              ? null
+              : (JSON.parse(String(row['extras'])) as AddedExtras),
+          episodes:
+            row['episodes'] === null
+              ? null
+              : (JSON.parse(String(row['episodes'])) as AddedEpisode[]),
         })),
     ),
     // The list's path names the change in `changes` and in the cache scopes
@@ -1350,24 +1460,41 @@ const makeSqliteStore = Effect.gen(function* () {
     addToCatalog: (additions) =>
       changing(CATALOG_ADDITIONS_PATH, 'add', (db) => {
         const insert = db.prepare(
-          `INSERT OR IGNORE INTO catalog_additions
-             (tconst, tmdb_id, added_on, title, original_title, year, poster)
-           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO catalog_additions
+             (tconst, kind, tmdb_id, added_on, title, original_title, year, poster, extras, episodes)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT (tconst) DO UPDATE SET extras = excluded.extras
+           WHERE excluded.extras IS NOT NULL AND (catalog_additions.extras IS NULL OR (
+             catalog_additions.extras ->> 'certificationBr' IS NULL
+             AND excluded.extras ->> 'certificationBr' IS NOT NULL))`,
         )
         let added = 0
         for (const a of sortedAdditions(additions))
           added += Number(
             insert.run(
               a.tconst,
+              a.kind,
               a.tmdbId,
               a.addedOn,
               a.title,
               a.originalTitle,
               a.year,
               a.poster,
+              a.extras ? JSON.stringify(a.extras) : null,
+              a.episodes ? JSON.stringify(a.episodes) : null,
             ).changes,
           )
         return added > 0
+      }),
+    keepEpisodes: (episodes) =>
+      changing(CATALOG_ADDITIONS_PATH, 'episodes', (db) => {
+        const update = db.prepare(
+          'UPDATE catalog_additions SET episodes = ? WHERE tconst = ?',
+        )
+        let changed = 0
+        for (const [show, listed] of episodes)
+          changed += Number(update.run(JSON.stringify(listed), show).changes)
+        return changed > 0
       }),
     markdown: (folders) =>
       reading((db) => {
@@ -1429,6 +1556,7 @@ const makeSqliteStore = Effect.gen(function* () {
         .writeScoped(
           () => paths,
           (db) => committed(options, use(db), paths, changes),
+          options,
         )
         .pipe(Effect.tap(() => advanceMark(changes)))
     },
@@ -1442,6 +1570,7 @@ const makeSqliteStore = Effect.gen(function* () {
             .writeScoped(
               () => paths,
               (db) => committed(options, use(db), paths, changes),
+              options,
             )
             .pipe(Effect.tap(() => advanceMark(changes)))
         return yield* sqlite.exclusiveScoped(

@@ -50,22 +50,26 @@ import {
 import { input } from './form-fields'
 import { childLimitOf, plainWarnings } from './warnings'
 import { dropped, listDone, listRefusal, reorderFilms } from './session-request'
-import { countRequestOf } from './request-form'
+import { countRequestOf, parseRestrictions } from './request-form'
+import { requestGuideOf } from './request-fields'
+import { startingTags } from '../ui/request-summary'
 import { showActionInput } from '#/content/gallery'
 import {
   parseShowMarking,
-  readShowDone,
   showDoneQuery,
   type ShowDone,
-  FLAG_REASONS,
-  moderationBack,
-  parseModeration,
-  profilePath,
   parseReactionForm,
   reactionsHref,
   watchedPath,
   watchPagePath,
 } from './person-action'
+import { readShowDone } from './show-done'
+import {
+  FLAG_REASONS,
+  moderationBack,
+  parseModeration,
+  profilePath,
+} from './moderation-form'
 import { listEdit, editOf } from './lists'
 import { moderationActionInput } from '#/content/lists'
 import { reactionsInput } from '#/content/reactions'
@@ -483,6 +487,45 @@ describe('sessions', () => {
 
   // O que assistir?'s live count (#1634): the request as the Galeria counts the
   // Candidatos, and what it leaves out.
+
+  describe('every tag asked', () => {
+    it('counts and keeps "every one of these tags", which an edit of the Session posts back (#3843)', () => {
+      const filters = { include: { tags: ['heist', 'love'] }, allTags: true }
+      expect(countRequestOf({ filters }).request).toMatchObject(filters)
+
+      const posted = requestGuideOf({ moods: [], filters })
+      expect(posted).toMatchObject({
+        'so-tags': ['heist', 'love'],
+        'todas-tags': ['sim'],
+      })
+      const read = parseRestrictions(posted)
+      expect(read).toMatchObject({ ok: { filters } })
+      expect(read).not.toHaveProperty('ok.onlyTags')
+
+      // Without the mark, one of them is enough, as ever.
+      const { 'todas-tags': _, ...any } = posted
+      expect(parseRestrictions(any)).toMatchObject({
+        ok: { onlyTags: ['heist', 'love'] },
+      })
+    })
+
+    it('shows each of them once in the form, and one taken out stops pulling (#3808)', () => {
+      const asked = {
+        moods: [],
+        tags: ['heist', 'love', 'paris'],
+        filters: { include: { tags: ['heist', 'love'] }, allTags: true },
+      }
+      const posted = requestGuideOf(asked)
+      expect(posted).toMatchObject({
+        tags: ['paris'],
+        'so-tags': ['heist', 'love'],
+      })
+      expect(startingTags(asked, []).map(({ name }) => name)).toEqual(['paris'])
+
+      const read = parseRestrictions({ ...posted, 'so-tags': ['heist'] })
+      expect(read).toMatchObject({ ok: { tags: ['paris', 'heist'] } })
+    })
+  })
 
   describe('countRequestOf', () => {
     it('counts the Candidatos of the list filters, the years and the minimums', () => {

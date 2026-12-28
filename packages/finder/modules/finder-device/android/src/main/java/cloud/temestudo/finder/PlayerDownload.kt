@@ -35,9 +35,19 @@ internal class PlayerDownload(
             }
         }
 
-    fun successor(next: JSONObject?) {
+    fun navigation(source: JSONObject) {
+        val rows = source.optJSONArray("allEpisodes")
+        val item = request.optJSONArray("episodes")?.optJSONObject(0) ?: return
+        if (rows != null) for (index in 0 until rows.length()) {
+            val row = rows.getJSONObject(index)
+            if (row.optBoolean("current")) {
+                if (row.has("airDate")) item.put("airDate", row.getString("airDate"))
+                break
+            }
+        }
+        val next = source.optJSONObject("nextEpisode")
         val immediate = next?.optJSONObject("missing") ?: next ?: return
-        request.optJSONArray("episodes")?.optJSONObject(0)?.put("successorCode", immediate.getString("code"))
+        item.put("successorCode", immediate.getString("code"))
     }
 
     /** Null before she asks for it, "" once saved; only the main thread touches it. */

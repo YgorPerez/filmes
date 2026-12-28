@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react'
-import { View, type DimensionValue } from 'react-native'
+import { useWindowDimensions, View, type DimensionValue } from 'react-native'
 import { HeroSkeleton } from './home-hero'
 import { OPENING, type PageShape } from './page-shape'
 import { SessionSkeleton } from './session-card'
 import { Skeleton } from './ui/skeleton'
-import { shelfCardWidth } from './viewport'
+import { openCard, shelfCardWidth } from './viewport'
 import { useViewport } from './viewport-root'
 
 // The app's page while its data comes (#2148), the web's PageSkeleton
@@ -51,9 +51,9 @@ const Title = ({ width = '55%' }: { width?: DimensionValue }) => (
   <Line width={width} height={30} />
 )
 
-const repeat = (count: number, piece: () => ReactNode) =>
+const repeat = (count: number, piece: (index: number) => ReactNode) =>
   Array.from({ length: count }, (_, index) => (
-    <View key={index}>{piece()}</View>
+    <View key={index}>{piece(index)}</View>
   ))
 
 function Poster({ width }: { width: number }) {
@@ -165,6 +165,43 @@ export function ResultsSkeleton({
   )
 }
 
+/** The TV's shelves on their way (#3955), the first with its card open. */
+function TvShelves({ open }: { open: boolean }) {
+  const { width } = useViewport()
+  const { fontScale } = useWindowDimensions()
+  const poster = shelfCardWidth(width, true)
+  const box = openCard(poster, fontScale)
+  return repeat(2, (number) => {
+    const wide = open && !number
+    return (
+      <View className="gap-3 pl-[111px]">
+        <Line width="40%" height={24 * fontScale} />
+        <View
+          testID="shelf-skeleton"
+          className="flex-row gap-[18px] overflow-hidden"
+          // The ring's room and the open card's words are under the pictures.
+          style={{ height: box.height + 6 + box.words }}
+        >
+          {wide && (
+            <View className="gap-2">
+              <View testID="wide-skeleton">
+                <Block width={box.width} height={box.height} />
+              </View>
+              <Line width="60%" />
+              <Line width="100%" />
+              <Line width="80%" />
+            </View>
+          )}
+          {/* As many as cross the widest screen. */}
+          {repeat(8, () => (
+            <Poster width={poster} />
+          ))}
+        </View>
+      </View>
+    )
+  })
+}
+
 /** The page of `shape` while it opens, `poster` wide posters included.
  * Início's are its shelves' own. */
 export function PageSkeleton({
@@ -189,50 +226,48 @@ export function PageSkeleton({
       className={
         page.shape === 'home'
           ? 'flex-1 gap-section overflow-hidden bg-canvas ' +
-            (tv ? '' : 'pt-gutter')
+            (tv ? 'pt-[27px]' : 'pt-gutter')
           : 'gap-4'
       }
     >
       {page.shape === 'home' ? (
-        // Início in the app, from edge to edge: the hero's box, then the
-        // shelves.
+        // Início in the app, from edge to edge: the hero's box, which the TV
+        // has not, then the shelves.
         <>
           {session ? (
-            <View className={tv ? 'pt-[34px] pr-7 pl-[78px]' : undefined}>
+            <View className={tv ? 'pr-7 pl-[105px]' : undefined}>
               <SessionSkeleton tv={tv} />
             </View>
           ) : (
-            // The TV's shelves scroll close under its hero.
-            <View className={tv ? '-mb-5' : undefined}>
-              <HeroSkeleton tv={tv} />
-            </View>
+            !tv && <HeroSkeleton />
           )}
-          {/* The question and its button are the phone's alone (#3421). */}
-          {!tv && (
-            <View className="flex-row items-center justify-between gap-4 px-gutter">
-              <Line width="40%" height={29} />
-              <Block width={150} height={44} />
-            </View>
-          )}
-          {repeat(2, () => (
-            <View className={'gap-4 ' + (tv ? 'pl-[84px]' : 'pl-gutter')}>
-              <Line width="40%" height={20} />
-              <View
-                testID="shelf-skeleton"
-                className={
-                  'flex-row overflow-hidden ' + (tv ? 'gap-[18px]' : 'gap-3')
-                }
-              >
-                {/* As many as cross the widest screen. */}
-                {repeat(8, () => (
-                  // The title and the year have their room under each.
-                  <View className={tv ? 'pb-[33px]' : 'pb-[27px]'}>
-                    <Poster width={shelfCardWidth(width, tv)} />
-                  </View>
-                ))}
+          {tv ? (
+            <TvShelves open={!session} />
+          ) : (
+            <>
+              <View className="flex-row items-center justify-between gap-4 px-gutter">
+                <Line width="40%" height={29} />
+                <Block width={150} height={44} />
               </View>
-            </View>
-          ))}
+              {repeat(2, () => (
+                <View className="gap-4 pl-gutter">
+                  <Line width="40%" height={20} />
+                  <View
+                    testID="shelf-skeleton"
+                    className="flex-row gap-3 overflow-hidden"
+                  >
+                    {/* As many as cross the widest screen. */}
+                    {repeat(8, () => (
+                      // The title and the year have their room under each.
+                      <View className="pb-[27px]">
+                        <Poster width={shelfCardWidth(width, false)} />
+                      </View>
+                    ))}
+                  </View>
+                </View>
+              ))}
+            </>
+          )}
         </>
       ) : (
         SHAPES[page.shape](page.poster, tv)

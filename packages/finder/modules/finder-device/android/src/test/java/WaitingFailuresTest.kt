@@ -93,6 +93,19 @@ class WaitingFailuresTest {
         assertEquals(4200, sent.first().getJSONObject("report").getInt("took"))
     }
 
+    @Test fun aLowFpsScreenIsAnotherByItsRoute() {
+        online = false
+        val fps = JSONObject().put("low", 18.5).put("mean", 48).put("worst", 70).put("ms", 2000)
+        listOf("/voce", "/explorar", "/voce").forEach {
+            failures().tell(app, Viewers("casa.token", listOf("bruno")), JSONObject().put("operation", "page").put("code", "low_fps")
+                .put("route", it).put("fps", fps))
+        }
+        online = true
+        flush()
+        assertEquals(listOf("/voce" to 2, "/explorar" to 0),
+            sent.map { it.getJSONObject("report") }.map { it.getString("route") to it.optInt("times") })
+    }
+
     @Test fun theServersLimitKeepsThemForLaterAndTheDeviceKeepsTheNewest20() {
         status = 429
         repeat(25) { fail("code_$it") }

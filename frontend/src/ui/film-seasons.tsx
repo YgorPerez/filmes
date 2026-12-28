@@ -18,9 +18,10 @@ import {
 } from '@filmes/finder/episode-marks'
 import { MarkAction, type MarkPlace } from './episode-menu'
 import { type Preview, useSeason } from './season-previews'
-import { runtimeText } from '@filmes/finder/title-card'
+import { emptySeason, withSeason } from '@filmes/finder/title-page'
 import { EpisodeCard } from './episode-card'
 import { playerOf } from './episode-player'
+import { useDropPlayNow } from './use-play-now'
 import { EpisodePicker as FinderEpisodePicker } from '@filmes/finder/screens'
 import { useEarlySources } from '@filmes/finder/web-player'
 
@@ -28,12 +29,9 @@ type MarkedEpisodes = Extract<ShowDone, { kind: 'marked' }>
 
 const SHOW_SEASONS = {
   title: 'Temporadas',
-  /** "2015 · 29min": what the IMDb gives of an episode. */
-  meta: (year: number | null, runtime: string | number | null) =>
-    [year === null ? null : String(year), runtime].filter(Boolean).join(' · '),
   /** Where she is: the next episode, or the first before she starts. */
   next: (code: string | null, title: string) =>
-    `A seguir: ${code ?? 'próximo episódio'} · ${title}`,
+    `A seguir: ${[code ?? 'próximo episódio', title].filter(Boolean).join(' · ')}`,
   stopped: (code: string) => `Você parou em ${code}.`,
   notStarted: 'Você ainda não começou esta série.',
   /** A show whose episodes the Catálogo lacks (#1042): no place to say. */
@@ -218,16 +216,12 @@ function UnmarkUpTo({
   )
 }
 
-/** Where she stands in an episode, and its facts. */
+/** Where she stands in an episode. */
 function standing(page: FilmPage, episode: PageEpisode, next: boolean) {
   const interrupted =
     page.viewer?.episodePlayback?.interrupted === episode.episode
   return {
     status: interrupted ? 'Continuar' : next ? 'A seguir' : null,
-    facts: SHOW_SEASONS.meta(
-      episode.year,
-      episode.runtime && runtimeText(episode.runtime),
-    ),
     fraction: interrupted ? page.viewer?.playbackFraction : undefined,
   }
 }
@@ -360,6 +354,8 @@ type ShowSeasonsProps = {
   page: FilmPage
   done?: ShowDone
   viewerProgress?: { name: string; watched: readonly string[] }
+  /** The season the page was opened at (#4085); none, hers. */
+  season?: number
   /** False in a sheet opened anew: not one that Back opened again. */
   returns?: boolean
 }
@@ -367,17 +363,19 @@ type ShowSeasonsProps = {
 function usePageSeason(
   page: ShowSeasonsProps['page'],
   show: ShowSeasonsProps['show'],
-  resume: ReturnType<typeof useEpisodeHash>,
+  resume: ReturnType<typeof useLinkedEpisode>,
   returns: boolean,
+  season: number | undefined,
 ) {
   useMainEpisode(page, show, resume)
   return useSeason({
     show: page.id,
-    seasons: page.seasons,
+    seasons: withSeason(page.seasons, season),
     access: !!page.viewer,
     place: {
       selection: show.selection[0],
       resume,
+      season,
       interrupted: page.viewer?.episodePlayback?.interrupted,
       next: page.viewer?.progress?.next?.code,
       recalls: show.recalls,
@@ -410,12 +408,13 @@ export function ShowSeasons({
   viewerProgress,
   page,
   done,
+  season,
   returns = true,
 }: ShowSeasonsProps) {
   const progress = page.viewer?.progress ?? null
   const watched = new Set(viewerProgress?.watched ?? progress?.watched ?? [])
-  const resume = useEpisodeHash()
-  const browse = usePageSeason(page, show, resume, returns)
+  const resume = useLinkedEpisode(page)
+  const browse = usePageSeason(page, show, resume, returns, season)
   const marking = episodeMarking(page, watched, done, browse.stay)
   const nextTitle = progress?.next && browse.preview(progress.next).title
   return (
@@ -443,6 +442,11 @@ export function ShowSeasons({
         <Where progress={progress} nextTitle={nextTitle} apart={browse.long}>
           {browse.selector}
         </Where>
+      )}
+      {browse.seasons[0]?.episodes.length === 0 && (
+        <p className="text-body-m text-fg-2">
+          {emptySeason(browse.seasons[0].number)}
+        </p>
       )}
       <FinderEpisodePicker
         selection={show.selection}
@@ -482,4 +486,20 @@ function useEpisodeHash() {
     () => /^#(tt\d+)$/.exec(window.location.hash)?.[1] ?? '',
     () => '',
   )
+}
+
+/** The episode the address links to. One her Casa plays starts, and the
+ * address drops it (#3912): the page keeps it until she leaves. */
+function useLinkedEpisode(page: FilmPage) {
+  const linked = useEpisodeHash()
+  const episode = page.seasons
+    .flatMap((s) => s.episodes)
+    .find((e) => e.episode === linked)
+  const plays =
+    episode !== undefined &&
+    playerOf(page, episode, episode.title) !== undefined
+  const [playing, play] = useState('')
+  if (plays && playing !== linked) play(linked)
+  useDropPlayNow(plays)
+  return linked || playing
 }

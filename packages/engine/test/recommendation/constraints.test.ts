@@ -213,12 +213,42 @@ describe('constraints', () => {
     )
   }
 
+  const withLopo = async (fixture: Fixture) => {
+    await fixture.ok(personCreate({ name: 'Lopo', slug: 'lopo' }))
+    return fixture
+  }
+
   const lopo = (fixture: Fixture, moods: string[]) =>
     engineRecommendation(fixture, {
       attendees: ['dono', 'lopo'],
       count: 100,
       moods,
     })
+
+  // As after a rollback: a newer version saved what it is about (#3808).
+  test('a Veto whose target this version does not know removes nothing, with a warning', async () => {
+    const fixture = useFixture()
+    const before = titles(await lopo(await withLopo(fixture), []))
+    const path = 'people/lopo.md'
+    fixture.docs.write(
+      path,
+      fixture.docs
+        .read(path)
+        .replace(
+          'vetoes: []',
+          "vetoes:\n- {text: nunca, target: studio-of-tomorrow-7, label: Alguém, date: '2026-11-20'}",
+        ),
+    )
+    expect(fixture.docs.read(path)).toContain('studio-of-tomorrow-7')
+    await fixture.ok(rebuild)
+
+    const out = await lopo(fixture, [])
+
+    expect(titles(out)).toEqual(before)
+    expect(out.warnings).toContain(
+      'Lopo tem o Veto "nunca", mas esta versão não conhece o alvo dele: o Veto não vale nesta Recomendação',
+    )
+  })
 
   test('the Clima romântico lifts a Veto to romance, with a warning', async () => {
     const fixture = useFixture()
@@ -685,10 +715,10 @@ describe('child', () => {
 
   describe('ranking and coverage', () => {
     const cases: ReadonlyArray<[string, number, Vars, number, string]> = [
-      ['no age', 0, {}, 2, 'tt9000102'],
-      ['12, local chain only', 12, {}, 8, 'tt9000104'],
+      ['no age', 0, {}, 2, 'tt9000101'],
+      ['12, local chain only', 12, {}, 8, 'tt9000103'],
       ['10 with OMDb', 10, WITH_OMDB, 6, 'tt9000103'],
-      ['17 with OMDb', 17, WITH_OMDB, 14, 'tt9000104'],
+      ['17 with OMDb', 17, WITH_OMDB, 14, 'tt9000103'],
       [
         '10 without the OMDb key',
         10,
@@ -999,6 +1029,84 @@ describe('list filters', () => {
     })
   })
 
+  describe('every tag asked, not one of them (#3843)', () => {
+    const tags = ['feel-good', 'suspense']
+    const BOTH = ['tt9001101', 'tt9001103']
+
+    test('Explorar and the Recomendação keep the titles with all of them, and one is enough without it', async () => {
+      const fixture = useFixture()
+      const one = [
+        ...(await browsed(fixture, { include: { tags: [tags[0]!] } })),
+        ...(await browsed(fixture, { include: { tags: [tags[1]!] } })),
+      ]
+      const any = await browsed(fixture, { include: { tags } })
+      expect(any).toEqual(new Set(one))
+      expect(any.size).toBeGreaterThan(BOTH.length)
+      expect(
+        await browsed(fixture, { include: { tags }, allTags: false }),
+      ).toEqual(any)
+
+      const all = { include: { tags }, allTags: true }
+      expect(await browsed(fixture, all)).toEqual(new Set(BOTH))
+      expect(await ids(fixture, all)).toEqual(
+        (await ids(fixture, {})).filter((id) => BOTH.includes(id)),
+      )
+    })
+
+    test('the tags left out and the other filters stay as they were', async () => {
+      const fixture = useFixture()
+      const without = { exclude: { tags } }
+      expect(await browsed(fixture, { ...without, allTags: true })).toEqual(
+        await browsed(fixture, without),
+      )
+      const genres = { include: { genres: ['Drama', 'Comedy'] } }
+      expect(await browsed(fixture, { ...genres, allTags: true })).toEqual(
+        await browsed(fixture, genres),
+      )
+    })
+  })
+
+  describe('every tag asked, in a Session (#3843)', () => {
+    const tags = ['feel-good', 'suspense']
+
+    test('a Session keeps it, and says it; one kept without it says "ou"', async () => {
+      const labelOf = async (filters: ListFilters) => {
+        const [stored] = storedConstraints(
+          await Effect.runPromise(readConstraints({ filters })),
+        )
+        return [stored!['allTags'], constraintLabel(stored!)]
+      }
+      const include = { tags }
+      expect(await labelOf({ include, allTags: true })).toEqual([
+        true,
+        'só feel-good e suspense',
+      ])
+      expect(await labelOf({ include })).toEqual([
+        undefined,
+        'só feel-good ou suspense',
+      ])
+      expect(
+        await labelOf({ include: { tags: ['suspense'] }, allTags: true }),
+      ).toEqual([undefined, 'só suspense'])
+    })
+
+    test('a Veto still takes its title out', async () => {
+      const fixture = useFixture()
+      const filters = { include: { tags }, allTags: true }
+      const [first] = await ids(fixture, filters)
+      expect(first).toBeDefined()
+      await fixture.ok(
+        personVeto({
+          person: 'dono',
+          text: 'nunca mais',
+          target: first!,
+          author: { name: 'Dono', email: 'dono@example.org' },
+        }),
+      )
+      expect(await ids(fixture, filters)).not.toContain(first)
+    })
+  })
+
   describe('one set of years, fewer votes and above a Classificação (#3175)', () => {
     test('each keeps what the Galeria keeps', async () => {
       const fixture = useFixture()
@@ -1290,9 +1398,9 @@ describe('local', () => {
 
   describe('ranking and coverage', () => {
     test.each<[Partial<RecommendRequest>, number, string]>([
-      [{ since: 2016 }, 54, 'tt9000104'],
-      [{ until: 2018 }, 59, 'tt9000103'],
-      [{ since: 2015, until: 2016 }, 17, 'tt9000102'],
+      [{ since: 2016 }, 54, 'tt9001001'],
+      [{ until: 2018 }, 59, 'tt9001107'],
+      [{ since: 2015, until: 2016 }, 17, 'tt9001006'],
     ])('%j', async (request, size, first) => {
       await expectRanking(size, first, useFixture(), {
         attendees: ['dono'],

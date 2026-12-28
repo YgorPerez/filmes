@@ -48,6 +48,8 @@ import {
   primaryLabel,
 } from './access'
 import { SETTINGS } from './settings'
+import type { Menu } from './app-screens'
+import { profileReturn, type ProfileVisit } from './tab-pages'
 import { ServiceSite } from './service-site'
 import {
   PROFILE_TITLES,
@@ -58,12 +60,15 @@ import { PinSettings } from './settings-screens'
 
 import type { PersonalClient, PersonalPairing } from './personal'
 import { ask } from './question'
+import { TV_GUIDE } from './tv-guide'
 import { useBroughtIn } from './use-landing'
 import { toast } from './toast'
 
 type Command = Record<string, unknown>
 type Props = {
   onTheme: (person: string, value: ThemePreference) => void
+  /** What she changes, for the page she goes back to. */
+  visit?: ProfileVisit
   account: PersonalClient
   television: boolean
   id: string
@@ -81,7 +86,8 @@ type Props = {
   inUse?: string
   /** What of her profile the page is about (#2961). */
   section?: ProfileSection
-  /** Meu perfil also leads to Reprodução, under the same authorization. */
+  menu?: Menu
+  /** Editar perfil also leads to Reprodução, under the same authorization. */
   both?: boolean
   /** The app's address, where the Avatars are (#1951). */
   origin: string
@@ -93,6 +99,8 @@ type Props = {
   /** The live status of the Casa's services (#2132). */
   serviceStatus: () => Promise<DeviceStatuses>
   signedOut: (screen: { kind: 'login' }) => void
+  /** Opens the guide to put Finder on a TV (#4021); none on a TV. */
+  tvGuide?: () => void
   exit: () => void
 }
 
@@ -123,6 +131,7 @@ const withStatus = (
 
 export function Manage({
   onTheme,
+  visit,
   account,
   id,
   code,
@@ -133,6 +142,7 @@ export function Manage({
   search,
   personal,
   inUse,
+  menu,
   section = 'profile',
   both = false,
   origin,
@@ -142,6 +152,7 @@ export function Manage({
   exit,
   signedOut,
   television,
+  tvGuide,
 }: Props) {
   const [checkingSession, setCheckingSession] = useState(
     Boolean(personal && (!television || openedProfile)),
@@ -212,6 +223,7 @@ export function Manage({
   }
   async function deliver(command: Command) {
     const hers = opened && command.action !== 'open'
+    visit?.sent(command)
     if (!hers) hooks.opening()
     await (hers ? openedProfile!(personal!, command) : send(command))
       .then((next) => {
@@ -230,6 +242,7 @@ export function Manage({
     )
     if (!next || !hooks.active()) return
     setOpened(true)
+    visit?.answered(next)
     setData(next)
   }
   function answered(
@@ -238,6 +251,7 @@ export function Manage({
   ) {
     if (!hooks.active()) return
     if ('kind' in next) return signedOut(next)
+    if ('person' in next) visit?.answered(next)
     if (!next.saved && command.action !== 'open')
       toast('Não foi possível salvar. Confira os dados e tente novamente.')
     setMessage(
@@ -419,7 +433,11 @@ export function Manage({
           }}
         >
           <BackLink
-            label={shown === section ? 'Ajustes' : PROFILE_TITLES[section]}
+            label={
+              shown !== section
+                ? PROFILE_TITLES[section]
+                : profileReturn(menu, section).label
+            }
             preferred={checkingSession || Boolean(data)}
             onPress={back}
           />
@@ -542,6 +560,7 @@ export function Manage({
             search={search}
             television={television}
             save={(cmd) => void change(cmd)}
+            tvGuide={tvGuide}
           />
         ))}
     </>
@@ -586,6 +605,7 @@ function Settings({
   search,
   television,
   save,
+  tvGuide,
 }: {
   data: AdminPage
   id: string
@@ -594,6 +614,7 @@ function Settings({
   search?: Search
   television: boolean
   save: (cmd: Command) => void
+  tvGuide?: () => void
 }) {
   const opens = isDebridTitle(asked) ? 'debrid' : asked
   const [section, setSection] = useState(opens)
@@ -802,6 +823,7 @@ function Settings({
         keys={keys}
         statuses={data.status?.debridKeys ?? []}
         platformKey={data.platformKey}
+        keyRequest={data.keyRequest}
         save={save}
         confirmed={confirmed}
         field={field}
@@ -919,6 +941,9 @@ function Settings({
               />
             )
           },
+        )}
+        {tvGuide && !data.devices.length && (
+          <ListRow title={TV_GUIDE.open} onPress={tvGuide} />
         )}
       </RowGroup>,
     ),

@@ -132,6 +132,44 @@ const onTv = (client: typeof TV_CLIENT) => () => (
 
 export const TV = { ...tv, render: onTv(TV_CLIENT) }
 
+export const TVComentarios = {
+  ...tv,
+  render: () => (
+    <ScreenFrame television tab="you">
+      <PairedFriends
+        client={{
+          ...TV_CLIENT,
+          friends: () => ({
+            ...ACCOUNT,
+            reactions: async (target: string) => ({
+              target,
+              owner: 'iara',
+              viewer: 'ana',
+              hearts: 1,
+              hearted: false,
+              total: 0,
+              comments: [],
+              more: false,
+            }),
+          }),
+        }}
+        person="ana"
+        back={press}
+        initial={{
+          kind: 'reactions',
+          target: 'diary:1',
+          title: 'Resenha de Iara',
+        }}
+      />
+    </ScreenFrame>
+  ),
+  play: async ({ canvas }: Play) => {
+    await canvas.findByText(/^Agindo como Ana/)
+    await canvas.findByText('Curtir')
+    await canvas.findByLabelText('Comentar')
+  },
+}
+
 export const TVWithoutConta = {
   ...tv,
   render: onTv(TV_WITHOUT_CONTA),

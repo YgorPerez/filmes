@@ -16,8 +16,8 @@ import {
 // (`docs/agents/operations.md`), users.sqlite's tables (`DataStore.ts`, `server-env.ts`), the cookies (`owners.ts`,
 // `households.ts`), the push subscription (`push.ts`), the sign-up IP sweep (`owners.ts`, in auth.sqlite, which no
 // backup copies), the torrent's peers and STUN (`packages/finder/browser-torrent.ts`, the app's and the Motor do
-// filmes), the trailer's frame (`trailer-player.tsx`, and the home's `ds/hero-trailer.tsx` and the TV's `TrailerView.kt`,
-// #2971), the Relatórios de falha (`packages/engine/src/failures/`, spec #2923, whose site, app and button the text
+// filmes), the videos' stills (`film-videos.tsx`, #4520), the trailer's frame (`trailer-player.tsx`, and the home's `ds/hero-trailer.tsx` and the TV's `TrailerView.kt`,
+// #2971), the photos of the Notícias (`title-news.tsx`, #4537), the Relatórios de falha (`packages/engine/src/failures/`, spec #2923, whose site, app and button the text
 // covers whole) and the pages' speed (`page-speed.ts`, `packages/engine/src/speed/`, #3484), and who opens a profile
 // (`profile-session.ts`, `shared-browsers.ts`, `finder-personal.ts`, `pin-limit.ts`, ADR 0021, #3681). A change to what is kept, for how long or with whom is a new version: bump `PRIVACY_POLICY`.
 
@@ -143,9 +143,9 @@ function InTheHousehold() {
         você ao PIN.
       </p>
       <p>
-        <strong>Um PIN fecha o seu perfil.</strong> Você o cria em Meu perfil, e
-        o Finder o pede a cada troca para o seu perfil. Num perfil sem conta,
-        quem cuida dele cria o PIN. Sem PIN, o perfil abre num toque, e o
+        <strong>Um PIN fecha o seu perfil.</strong> Você o cria em Editar
+        perfil, e o Finder o pede a cada troca para o seu perfil. Num perfil sem
+        conta, quem cuida dele cria o PIN. Sem PIN, o perfil abre num toque, e o
         navegador ou o celular pode reabrir direto nele. O PIN tem limites:
       </p>
       <List>
@@ -213,16 +213,21 @@ function FailureReports() {
     <>
       <p>
         <strong>Dos relatórios de falha.</strong> Quando algo falha no site ou
-        no app do celular e da TV (um filme que não abre, trava ou fica sem som,
-        um erro numa página, uma ação que o servidor recusa ou não consegue
-        fazer), o Finder manda um relatório ao nosso servidor, para a gente
-        repetir a falha e consertar. O relatório tem:
+        no app do celular e da TV (um filme que não abre, trava, fica sem som ou
+        não toca na qualidade ou no idioma que você pediu, um erro numa página,
+        uma ação que o servidor recusa ou não consegue fazer), o Finder manda um
+        relatório ao nosso servidor, para a gente repetir a falha e consertar. O
+        relatório tem:
       </p>
       <List>
         <li>a sua conta;</li>
         <li>
           o título ou episódio, em que ponto estava, e o áudio e a legenda
           escolhidos;
+        </li>
+        <li>
+          quantas vezes e por quanto tempo o filme travou, e a qualidade que
+          você pediu e a que havia;
         </li>
         <li>
           o arquivo: nome, tamanho, formato, faixas de áudio e de legenda, de
@@ -335,7 +340,8 @@ function Purposes() {
 }
 
 /** Who sees the IP without working for us: the torrent's peers and STUN,
- * and the trailer's frame (#2531). */
+ * YouTube's frame and stills (#2531, #4520), and the Guardian's photos
+ * (#4537). */
 function OutsideServices() {
   return (
     <>
@@ -356,15 +362,33 @@ function OutsideServices() {
           Unidos).
         </li>
         <li>
-          <strong>O trailer.</strong> O player é do YouTube (Google, Estados
-          Unidos), pelo endereço youtube-nocookie.com. Num computador e na TV, o
-          Início carrega e toca sozinho, sem som, o trailer do filme em
-          destaque, depois de alguns segundos. Num celular, com pouca memória ou
-          com o aparelho pedindo menos movimento ou economia de dados, ele não
-          carrega sozinho. Na página de um filme, ele só carrega quando você
-          toca em &quot;Ver o trailer&quot;.
+          <strong>O trailer e os vídeos.</strong> O player é do YouTube (Google,
+          Estados Unidos), pelo endereço youtube-nocookie.com. Num computador e
+          na TV, dois trailers carregam e tocam sozinhos, sem som, depois de
+          alguns segundos: o do filme em destaque no Início e o do topo da
+          página de um filme ou de uma série. O YouTube recebe então o seu IP e
+          qual trailer foi pedido. Num celular, com pouca memória ou com o
+          aparelho pedindo menos movimento ou economia de dados, eles não
+          carregam sozinhos. Na página de um filme ou de uma série, a seção
+          &quot;Vídeos&quot; mostra a imagem de cada vídeo, que vem direto do
+          YouTube (i.ytimg.com): quando você chega perto da seção, ele recebe o
+          seu IP e quais imagens foram pedidas, mesmo que você não toque em
+          nada. Os vídeos dessa seção e o trailer de um filme numa Sessão só
+          carregam quando você toca neles.
         </li>
       </List>
+      <p>
+        No celular, quando você toca em &quot;Traduzir no Google Tradutor&quot;
+        numa resenha do Trakt, o texto dela abre no aplicativo do Google
+        (Estados Unidos) que está no seu aparelho. Vai só o texto: não dizemos
+        quem você é nem de que título é a resenha.
+      </p>
+      <p>
+        Na página de um filme, a foto de cada matéria em &quot;Notícias&quot;
+        vem direto do The Guardian (Reino Unido), do endereço guim.co.uk. Quando
+        você chega perto da seção, no site, no celular ou na TV, ele recebe o
+        seu IP e quais fotos foram pedidas, mesmo que você não toque em nada.
+      </p>
     </>
   )
 }
@@ -577,55 +601,67 @@ function Security() {
   )
 }
 
-function Changes() {
-  return (
-    <>
-      <p>
-        Uma mudança no que guardamos, para quê ou com quem compartilhamos vira
-        uma versão nova, com número e data no alto desta página.
+/** What each version changed; the first had nothing before it. */
+const VERSIONS: ReadonlyArray<readonly [version: number, change: string]> = [
+  [
+    2,
+    'no computador e na TV, o Início passou a tocar sozinho o trailer do filme em destaque, com o player do YouTube.',
+  ],
+  [
+    3,
+    'o Finder passou a guardar relatórios de falha. Quem já tinha conta vê um aviso na visita seguinte, e nenhum relatório automático sai antes dele.',
+  ],
+  [
+    4,
+    'de cada aparelho conectado a uma Casa, passamos a guardar o dia do último uso e um resumo (hash) do que o identifica, para ele aparecer uma vez só.',
+  ],
+  [
+    5,
+    'o registro de erros do Finder passou a ficar guardado por 14 dias, para a gente conseguir consertar as falhas. A parte dele com o endereço IP e o endereço completo continua em 3 dias.',
+  ],
+  [
+    6,
+    'a parte do registro de erros com o endereço IP e o endereço completo também passou a ficar guardada por 14 dias.',
+  ],
+  [
+    7,
+    'uma Casa que o administrador autorizar abre os arquivos pela conta do Finder no serviço de debrid, quando não tem chave própria ou quando as chaves dela falham.',
+  ],
+  [
+    8,
+    'o site passou a medir quanto tempo cada tipo de página leva para aparecer e para responder, sem dizer de quem é a medida.',
+  ],
+  [
+    9,
+    'quem é da sua Casa, e quem tem a senha dela, passou a abrir o seu perfil inteiro no site, no celular e na TV, com o que é privado. Um PIN o fecha. Passamos a guardar também quantos PINs errados um perfil recebeu e qual perfil está em uso em cada navegador.',
+  ],
+  [
+    10,
+    'os relatórios de falha passaram a dizer também quantas vezes e por quanto tempo um filme travou, e quando ele não tocou na qualidade ou no idioma que você pediu.',
+  ],
+  [
+    11,
+    'no celular, uma resenha do Trakt em outra língua passou a abrir no Google Tradutor, quando você pede.',
+  ],
+  [
+    12,
+    'na página de um filme ou de uma série, as imagens da seção "Vídeos" vêm direto do YouTube, e as fotos da seção "Notícias", do The Guardian. Cada um recebe o seu IP quando você chega perto da seção dele. Esta página passou a dizer também que, no computador e na TV, o trailer do topo da página de um título toca sozinho.',
+  ],
+]
+
+const Changes = () => (
+  <>
+    <p>
+      Uma mudança no que guardamos, para quê ou com quem compartilhamos vira uma
+      versão nova, com número e data no alto desta página.
+    </p>
+    {VERSIONS.map(([version, change]) => (
+      <p key={version}>
+        <strong>Versão {version}:</strong> {change}
       </p>
-      <p>
-        <strong>Versão 2:</strong> no computador e na TV, o Início passou a
-        tocar sozinho o trailer do filme em destaque, com o player do YouTube.
-      </p>
-      <p>
-        <strong>Versão 3:</strong> o Finder passou a guardar relatórios de
-        falha. Quem já tinha conta vê um aviso na visita seguinte, e nenhum
-        relatório automático sai antes dele.
-      </p>
-      <p>
-        <strong>Versão 4:</strong> de cada aparelho conectado a uma Casa,
-        passamos a guardar o dia do último uso e um resumo (hash) do que o
-        identifica, para ele aparecer uma vez só.
-      </p>
-      <p>
-        <strong>Versão 5:</strong> o registro de erros do Finder passou a ficar
-        guardado por 14 dias, para a gente conseguir consertar as falhas. A
-        parte dele com o endereço IP e o endereço completo continua em 3 dias.
-      </p>
-      <p>
-        <strong>Versão 6:</strong> a parte do registro de erros com o endereço
-        IP e o endereço completo também passou a ficar guardada por 14 dias.
-      </p>
-      <p>
-        <strong>Versão 7:</strong> uma Casa que o administrador autorizar abre
-        os arquivos pela conta do Finder no serviço de debrid, quando não tem
-        chave própria ou quando as chaves dela falham.
-      </p>
-      <p>
-        <strong>Versão 8:</strong> o site passou a medir quanto tempo cada tipo
-        de página leva para aparecer e para responder, sem dizer de quem é a
-        medida.
-      </p>
-      <p>
-        <strong>Versão 9:</strong> quem é da sua Casa, e quem tem a senha dela,
-        passou a abrir o seu perfil inteiro no site, no celular e na TV, com o
-        que é privado. Um PIN o fecha. Passamos a guardar também quantos PINs
-        errados um perfil recebeu e qual perfil está em uso em cada navegador.
-      </p>
-    </>
-  )
-}
+    ))}
+  </>
+)
 
 const SECTIONS: LegalSections = [
   ['Quem cuida dos seus dados', Controller],

@@ -21,7 +21,7 @@ import {
 } from 'react'
 import { cx } from './cx'
 import { Button } from './button'
-import { FinderCardSkeleton } from './finder-card'
+import { FinderCardSkeleton } from './finder-card-skeleton'
 import { holdPlace, takePlace } from './grid-place'
 import { SkeletonText } from './skeleton'
 
@@ -441,14 +441,10 @@ export function LoadMore({
         </div>
       )}
       {loading && skeletons > 0 && shape === 'cards' && (
-        <div className="poster-grid w-full">
-          {Array.from({ length: skeletons }, (_, i) => (
-            <FinderCardSkeleton
-              key={i}
-              className={i >= 3 ? 'max-[559px]:hidden' : undefined}
-            />
-          ))}
-        </div>
+        <CardSkeletons
+          count={skeletons}
+          classOf={(i) => (i >= 3 ? 'max-[559px]:hidden' : undefined)}
+        />
       )}
       {loading && (
         <p role="status" className="sr-only">
@@ -469,6 +465,23 @@ export function LoadMore({
       >
         {words.more}
       </Button>
+    </div>
+  )
+}
+
+/** The poster grid while its cards come. */
+export function CardSkeletons({
+  count,
+  classOf,
+}: {
+  count: number
+  classOf?: (index: number) => string | undefined
+}) {
+  return (
+    <div className="poster-grid w-full">
+      {Array.from({ length: count }, (_, i) => (
+        <FinderCardSkeleton key={i} className={classOf?.(i)} />
+      ))}
     </div>
   )
 }

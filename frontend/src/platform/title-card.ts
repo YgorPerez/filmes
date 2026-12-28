@@ -1,12 +1,21 @@
 import {
+  filmCovers,
   filmPage,
   firstSentence,
   titleWord,
+  type FacetPage,
+  type FacetRef,
   type FilmPage,
 } from '@filmes/engine'
+import { childRating, type Who } from './child-profile'
 import { linkPreview, type CardImage, type Meta } from '#/ui/link-preview'
 import type { TitleCardShows } from '#/ui/ds/title-link-card'
 import { appEngine, logEngineError } from './engine'
+import { fullCrewView } from './full-crew'
+import { facetHeader } from './facet-header'
+import { titlesElsewhere } from './other-titles'
+import { videosBesides } from './other-videos'
+import { releasesEverywhere } from './title-page'
 
 // The link preview of a film's and a series' page (#1995, map #1993, ADR 0015): its title, description and card,
 // from the Catálogo's part of `filmPage` alone. The page's `head` builds it from what its loader read, and the card's
@@ -132,6 +141,20 @@ export async function titleCardResponse(
   })
 }
 
+/** The header of the page of a studio, a country or a language (#3817), as
+ * `owner` or a visitor sees it, within the limit of a child whose profile
+ * someone else opened; `unknown` when the Catálogo does not have it, null
+ * when the engine failed (logged). No link preview: it is here because few
+ * files import this module (`film-page.ts` is at the fan-in limit). */
+export async function appFacetPage(
+  facet: FacetRef,
+  owner: Who,
+): Promise<FacetPage | 'unknown' | null> {
+  const engine = appEngine()
+  const maxAgeRating = await childRating(engine, owner)
+  return facetHeader(engine, facet, owner?.person, maxAgeRating, logEngineError)
+}
+
 /** A page's tags from a preview its server function built as a visitor
  * reads it (`linkPreview`); none where a visitor sees nothing there, so the
  * site's defaults stay (the Perfil and the Lista, #1999). */
@@ -141,3 +164,41 @@ export const previewTags = (
   preview: Omit<Parameters<typeof linkPreview>[0], 'origin' | 'path'> | null,
 ): readonly Meta[] =>
   preview === null ? [] : linkPreview({ origin, path, ...preview })
+
+/** Everyone who worked on title `id` (#3814), for its page on the site: also
+ * the Catálogo's part alone. Null when it cannot be read. */
+export async function appFullCrew(id: string) {
+  const crew = await fullCrewView(appEngine(), id, logEngineError)
+  return crew === 'unknown' ? null : crew
+}
+
+/** The videos of title `id` besides its trailer (#3838), for its page on the
+ * site. Null when they cannot be read. */
+export async function appOtherVideos(id: string) {
+  const videos = await videosBesides(appEngine(), id, logEngineError)
+  return videos === 'unknown' ? null : videos
+}
+
+/** When film `id` opens in every country (#3812), for its page on the site: also
+ * the Catálogo's part alone. Null when it cannot be read. */
+export async function appFilmReleases(id: string) {
+  const releases = await releasesEverywhere(appEngine(), id, logEngineError)
+  return releases === 'unknown' ? null : releases
+}
+
+/** The names of title `id` in other countries (#3815), for its page on the
+ * site. Null when they cannot be read. */
+export async function appOtherTitles(id: string) {
+  const titles = await titlesElsewhere(appEngine(), id, logEngineError)
+  return titles === 'unknown' ? null : titles
+}
+
+// The posters of the films a Catálogo search found (#924), for the small cover of each result row. Server only.
+
+/** The posters of `films` by id; none where TMDB has none or fails. */
+export async function appSearchCovers(
+  films: readonly string[],
+): Promise<Readonly<Record<string, string | null>>> {
+  const covers = await appEngine().run(filmCovers({ films }))
+  return covers.exitCode === 0 ? covers.output : {}
+}

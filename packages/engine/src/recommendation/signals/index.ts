@@ -1,4 +1,4 @@
-import { Effect, Schema } from 'effect'
+import { Array as Arr, Effect, Schema } from 'effect'
 import {
   makeEvidence,
   watchlistStrength,
@@ -6,7 +6,7 @@ import {
   SEEN_STRENGTH,
   type Evidence,
   awardStrength,
-  curatedListStrength,
+  type ContentLink,
   imdbRatingStrength,
   neighborStrength,
   seedStrength,
@@ -26,7 +26,8 @@ import {
   pathStrength,
   sharesGenre,
   type RatingScale,
-  type Link,
+  type PictureOf,
+  type RatedLink,
   statedStrength,
 } from '../../evidence/ruler.ts'
 import {
@@ -44,6 +45,7 @@ import {
   listText,
   TMDB_COLLECTION_WORDING,
 } from '../../evidence/wording.ts'
+import { entryLinks, type EntryLink } from '../../catalog/tmdb-choices.ts'
 import { FILMES_SOURCE, WATCHLIST_SERVICES } from '../../people/people.ts'
 import {
   text,
@@ -68,14 +70,15 @@ import {
 import { factId, pyFloat, pyInt, pythonError } from '../../compat/text.ts'
 import { SEEN_AGAINST } from '../../people/actions.ts'
 import { Environment, engineError } from '../../runtime/EngineError.ts'
-import type { Row } from '../../sqlite/Sqlite.ts'
+import { giveTurn } from '../../runtime/RankingTurns.ts'
+import type { Connection, Row } from '../../sqlite/Sqlite.ts'
 import {
   displayTitleSql,
   labelAsIs,
   portugueseLabelSql,
   type GenreLabel,
 } from '../../catalog/title.ts'
-import { predictRatings } from '../similarity.ts'
+import { ownRatings, predictRatings } from '../similarity.ts'
 import { pyStrValue, type YamlMapping } from '../../data/yaml.ts'
 import { readSession, sessionIds } from '../../sessions/file.ts'
 import { everyAttendee, explicitSwapsOf } from '../../sessions/facts.ts'
@@ -253,150 +256,137 @@ export const AwardsToml = Schema.Record(
   Schema.Struct({ win: Schema.String, nomination: Schema.String }),
 )
 
-export const AWARDS_TABLE = 'awards'
+// The prizes (#281): one line per prize of `config/awards.toml` the film won or was nominated for. Not a Fato. The
+// title's page and TV cards read it. The Owner took it out of the Recomendação (#4017).
+
+const awardRows = (round: Round, ids: readonly string[]) =>
+  round.db.all(
+    `SELECT filme_id, entidade_id, predicado, fato_id, fonte, data
+       FROM arestas
+      WHERE ${round.few ? '+' : ''}entidade_id IN (SELECT value FROM json_each(?))
+        AND predicado IN ('premio', 'indicacao')
+        ${round.few ? 'AND filme_id IN (SELECT value FROM json_each(?))' : ''}
+      ORDER BY filme_id, predicado DESC, entidade_id, data DESC, fato_id`,
+    JSON.stringify(ids),
+    ...(round.few ? [candidatesJson(round)] : []),
+  )
+
+/** A prize a film won or was nominated for, with its edge. */
+interface FilmAward {
+  readonly filmId: string
+  readonly award: PageAward
+  readonly row: Row
+}
+
+/** A prize as the title's page gives it. */
+export interface PageAward {
+  /** Its key in `config/awards.toml`. */
+  readonly id: string
+  /** "Palma de Ouro", won or not. */
+  readonly name: string
+  readonly won: boolean
+  /** "Palma de Ouro", "indicado à Palma de Ouro". */
+  readonly text: string
+}
+
+/** Each prize once: a win says more than a nomination for the same one. */
+export const filmAwards = Effect.fnUntraced(function* (round: Round) {
+  if (round.candidates.size === 0) return []
+  const labels = yield* (yield* Environment).readConfig('awards', AwardsToml)
+  const seen = new Set<string>()
+  const found: FilmAward[] = []
+  // A win comes first.
+  for (const row of yield* awardRows(round, Object.keys(labels))) {
+    const filmId = String(row['filme_id'])
+    const id = String(row['entidade_id'])
+    if (!round.candidates.has(filmId) || seen.has(`${filmId} ${id}`)) continue
+    seen.add(`${filmId} ${id}`)
+    // The query reads only the prizes of the config.
+    const { win, nomination } = labels[id]!
+    const won = row['predicado'] === 'premio'
+    const award = { id, name: win, won, text: won ? win : nomination }
+    found.push({ filmId, award, row })
+  }
+  return found
+})
 
 export const awards: Signal = {
   module: 'premios',
-  acclaim: true,
   forFilm: (round) =>
-    Effect.gen(function* () {
-      const weights = round.weights.awards
-      if (round.candidates.size === 0) return []
-
-      const labels = yield* (yield* Environment).readConfig(
-        'awards',
-        AwardsToml,
-      )
-      const rows = yield* round.db.all(
-        `SELECT filme_id, entidade_id, predicado, fato_id, fonte, data
-           FROM arestas
-          WHERE entidade_id IN (SELECT value FROM json_each(?))
-            AND predicado IN ('premio', 'indicacao')
-          ORDER BY filme_id, predicado DESC, entidade_id, data DESC, fato_id`,
-        JSON.stringify(Object.keys(labels)),
-      )
-
-      const byFilm = new Map<string, Set<string>>()
-      const lines: Evidence[] = []
-      for (const row of rows) {
-        const filmId = String(row['filme_id'])
-        if (!round.candidates.has(filmId)) continue
-        const awardId = String(row['entidade_id'])
-        const label = labels[awardId]
-        if (label === undefined) continue
-
-        // A win comes before a nomination for the same award. The first
-        // line carries the whole bonus, regardless of how many awards match.
-        const seen = byFilm.get(filmId) ?? new Set<string>()
-        if (seen.has(awardId)) continue
-        lines.push(
-          makeEvidence({
-            person: null,
-            filmId,
-            text: row['predicado'] === 'premio' ? label.win : label.nomination,
-            source: String(row['fonte']),
-            date: String(row['data']),
-            strength: awardStrength(),
-            kind: 'metadata',
-            factId: factId(AWARDS_TABLE, String(row['fato_id'])),
-            base: seen.size === 0 ? weights.weight : 0,
-            countsAsFact: false,
-          }),
-        )
-        seen.add(awardId)
-        byFilm.set(filmId, seen)
-      }
-      return lines
-    }),
+    Effect.map(filmAwards(round), (found) =>
+      found.map(({ filmId, award, row }) =>
+        makeEvidence({
+          person: null,
+          filmId,
+          text: award.text,
+          source: String(row['fonte']),
+          date: String(row['data']),
+          strength: awardStrength(),
+          kind: 'metadata',
+          factId: factId('awards', String(row['fato_id'])),
+          base: 0,
+          countsAsFact: false,
+        }),
+      ),
+    ),
 }
 
 // The curated lists (#411): a film in the Criterion Collection (edge `colecao`, from Wikidata) or in the main
 // competition of a festival (edge `competicao`, from the English Wikipedia) gets one line per list of
-// `config/curated_lists.toml`, as the awards (#281). Not a Fato.
+// `config/curated_lists.toml`, as the awards (#281). Not a Fato. Only the title's page reads it: it left the
+// Recomendação with no measured gain (#3823).
 
 export const CuratedListsToml = Schema.Record(
   Schema.String,
   Schema.Struct({
+    name: Schema.String,
     label: Schema.String,
     top_prize: Schema.optionalKey(Schema.String),
   }),
 )
 
-export const CURATED_LISTS_TABLE = 'curated_lists'
-
-export const curatedLists: Signal = {
-  module: 'listas_curadas',
-  acclaim: true,
-  forFilm: (round) =>
-    Effect.gen(function* () {
-      const weights = round.weights.curated_lists
-      if (round.candidates.size === 0) return []
-
-      const lists = yield* (yield* Environment).readConfig(
-        'curated_lists',
-        CuratedListsToml,
-      )
-      const candidates = JSON.stringify([...round.candidates.keys()])
-      // A film with the festival's top prize, won or nominated, already
-      // says it competed there: winning implies competing.
-      const prizes = new Set(
-        (yield* round.db.all(
-          `SELECT filme_id, entidade_id FROM arestas
-            WHERE predicado IN ('premio', 'indicacao')
-              AND entidade_id IN (SELECT value FROM json_each(?))`,
-          JSON.stringify(
-            Object.values(lists).flatMap((list) => list.top_prize ?? []),
-          ),
-        )).map(
-          (row) => `${String(row['filme_id'])} ${String(row['entidade_id'])}`,
-        ),
-      )
-      const rows = yield* round.db.all(
-        `SELECT filme_id, entidade_id, fato_id, fonte, data
-           FROM arestas
-          WHERE predicado IN ('colecao', 'competicao')
-            AND entidade_id IN (SELECT value FROM json_each(?))
-            AND filme_id IN (SELECT value FROM json_each(?))
-          ORDER BY filme_id, predicado, entidade_id, data DESC, fato_id`,
-        JSON.stringify(Object.keys(lists)),
-        candidates,
-      )
-
-      const byFilm = new Map<string, Set<string>>()
-      const lines: Evidence[] = []
-      for (const row of rows) {
-        const filmId = String(row['filme_id'])
-        const listId = String(row['entidade_id'])
-        // The query reads only the lists of the config.
-        const list = lists[listId]!
-        const seen = byFilm.get(filmId) ?? new Set<string>()
-        if (seen.has(listId)) continue
-        if (
-          list.top_prize !== undefined &&
-          prizes.has(`${filmId} ${list.top_prize}`)
-        )
-          continue
-        // The first line carries the whole bonus, however many lists match.
-        lines.push(
-          makeEvidence({
-            person: null,
-            filmId,
-            text: list.label,
-            source: String(row['fonte']),
-            date: String(row['data']),
-            strength: curatedListStrength(),
-            kind: 'metadata',
-            factId: factId(CURATED_LISTS_TABLE, String(row['fato_id'])),
-            base: seen.size === 0 ? weights.weight : 0,
-            countsAsFact: false,
-          }),
-        )
-        seen.add(listId)
-        byFilm.set(filmId, seen)
-      }
-      return lines
-    }),
+/** A curated list as the title's page gives it. */
+export interface PageList {
+  /** Its key in `config/curated_lists.toml`. */
+  readonly id: string
+  /** "Criterion Collection". */
+  readonly name: string
+  /** "na Criterion Collection". */
+  readonly text: string
 }
+
+/** The lists `film` is on, but the competition of a festival whose top prize
+ * it won or was nominated for: that already says it competed there. */
+export const curatedLists = Effect.fnUntraced(function* (
+  db: Connection,
+  film: string,
+) {
+  const lists = yield* (yield* Environment).readConfig(
+    'curated_lists',
+    CuratedListsToml,
+  )
+  const rows = yield* db.all(
+    `SELECT DISTINCT entidade_id, predicado IN ('premio', 'indicacao') AS premio
+       FROM arestas
+      WHERE filme_id = ?
+        AND predicado IN ('colecao', 'competicao', 'premio', 'indicacao')
+      ORDER BY predicado, entidade_id`,
+    film,
+  )
+  const [prizes, on] = [1, 0].map(
+    (prize) =>
+      new Set(
+        rows
+          .filter((row) => num(row, 'premio') === prize)
+          .map((row) => text(row, 'entidade_id')),
+      ),
+  ) as [Set<string>, Set<string>]
+  return [...on].flatMap((id): PageList[] => {
+    const list = lists[id]
+    if (!list || (list.top_prize && prizes.has(list.top_prize))) return []
+    return [{ id, name: list.name, text: list.label }]
+  })
+})
 
 // The IMDb rating bonus: a film line for the Candidate rated above the minimum
 // (`recomendacao/sinais/nota_imdb.py`).
@@ -462,6 +452,13 @@ const imdbRating: Signal = {
 // content path and has the stated seed strength. A rating against is not a seed: liking Y when you liked X says
 // nothing about someone who did not like X.
 
+/** What a seed gives besides its strength: how much it faded, and the title
+ * the picture shows when it is a Nota of hers. */
+interface SeedExtras {
+  readonly decay?: number
+  readonly picture?: PictureOf | null
+}
+
 /** The review Evidence of a `vizinhos` row (`candidato`, `fato_id`, `base`,
  * `ambos`, `fonte`, `data`, and the Candidate's `avaliacoes` and `altas`
  * from `altas_movielens`) for a seed of strength `seed`, or none when its
@@ -474,7 +471,7 @@ const neighborEvidence = (
   row: Row,
   seed: Strength,
   line: (base: number, both: number) => string,
-  decay = 1,
+  { decay = 1, picture = null }: SeedExtras = {},
 ) => {
   const base = num(row, 'base')
   const both = num(row, 'ambos')
@@ -498,33 +495,46 @@ const neighborEvidence = (
       strength,
       kind: 'review',
       factId: text(row, 'fato_id'),
+      picture,
       base: round.weights.neighbors.weight * decay,
     }),
   ]
 }
 
-/** The neighbours of the Pessoa's Notas that are Candidates. The `+`
- * keeps SQLite on the Notas (vizinhos has no index on `vizinho_id`), with
- * the Candidates as a membership test. */
+/** The neighbours of the seed films that are Candidates. The `+` keeps SQLite
+ * on the seeds (vizinhos has no index on `vizinho_id`), with the Candidates as
+ * a membership test. */
 const NEIGHBORS = `
-SELECT v.vizinho_id AS candidato, v.fato_id, v.base, v.ambos, v.fonte, v.data,
-       a.avaliacoes, a.altas,
-       n.nota, n.data AS nota_data, n.sessao, n.par_a_par, n.tipo AS nota_tipo, ${displayTitleSql('f')} AS titulo, f.ano
-FROM notas_vigentes n
-JOIN vizinhos v ON v.filme_id = n.filme_id
-JOIN filmes f   ON f.id = n.filme_id
+SELECT v.filme_id AS semente, v.vizinho_id AS candidato, v.fato_id, v.base, v.ambos, v.fonte, v.data,
+       a.avaliacoes, a.altas
+FROM vizinhos v
 LEFT JOIN altas_movielens a ON a.filme_id = v.vizinho_id
-WHERE n.pessoa = ?1 AND +v.vizinho_id IN (SELECT value FROM json_each(?2))
+WHERE v.filme_id IN (SELECT value FROM json_each(?1))
+  AND +v.vizinho_id IN (SELECT value FROM json_each(?2))
 ORDER BY v.vizinho_id, v.fato_id
 `
 
-/** The Nota seed of a neighbourhood row (`nota`, `nota_data`, `sessao`,
+/** A Nota she gave: no "ama" nor pairwise answer. */
+const isGivenNota = (kind: SeedKind, row: Row): boolean =>
+  kind === 'rating' && num(row, 'par_a_par') !== 1
+
+/** The neighbours of `films` that are Candidates, each with the seed film it
+ * comes from (`semente`). */
+const neighborsOf = (round: Round, films: Iterable<string>) =>
+  round.db.all(NEIGHBORS, JSON.stringify([...films]), candidatesJson(round))
+
+/** The Nota seed of `filmId` from its row (`nota`, `nota_data`, `sessao`,
  * `par_a_par`, `nota_tipo`, `titulo` and `ano`, which may be null): its
  * strength, the line's opening ("deu 9 de 10 a X (2021)", with her own
  * scale's words) and its Decaimento; null for a Nota against, which seeds
  * nothing. The TMDB recommendations (`tmdb-recommendations.ts`) read their
  * seeds the same way. */
-const neighborSeed = (round: Round, person: string, row: Row) => {
+const neighborSeed = (
+  round: Round,
+  person: string,
+  filmId: string,
+  row: Row,
+) => {
   const kind = kindOf(text(row, 'nota_tipo')) as SeedKind
   const rating = num(row, 'nota')
   const [strength, direction] = seedStrength(
@@ -540,11 +550,15 @@ const neighborSeed = (round: Round, person: string, row: Row) => {
   )
   if (direction < 0) return null
   const film = filmText(text(row, 'titulo'), numOrNull(row, 'ano'))
+  const picture: PictureOf | null = isGivenNota(kind, row)
+    ? { kind: 'titles', titles: [filmId] }
+    : null
   return {
     strength,
     film,
     opening: `${seedText(kind, rating, film)}${ownScaleText(kind, rating, [strength, direction])}`,
     belowCut: belowNeighborhoodCut(kind, rating),
+    picture,
     decay: seedDecay(
       kind,
       text(row, 'nota_data'),
@@ -558,10 +572,21 @@ const neighbors: Signal = {
   module: 'vizinhanca',
   forPerson: (round, person) =>
     Effect.gen(function* () {
-      const rows = yield* round.db.all(NEIGHBORS, person, candidatesJson(round))
-      return rows.flatMap((row) => {
-        const seed = neighborSeed(round, person, row)
-        if (seed === null) return []
+      // Each Nota is read and worded once, whatever the neighbours it has, and
+      // the neighbours of one against her are not read at all (#4543).
+      const seeds = new Map<
+        string,
+        NonNullable<ReturnType<typeof neighborSeed>>
+      >()
+      for (const row of yield* ownRatings(round.db, person)) {
+        if (row['titulo'] === null) continue
+        const film = text(row, 'filme_id')
+        const seed = neighborSeed(round, person, film, row)
+        if (seed !== null) seeds.set(film, seed)
+      }
+      if (seeds.size === 0) return []
+      return (yield* neighborsOf(round, seeds.keys())).flatMap((row) => {
+        const seed = seeds.get(text(row, 'semente'))!
         return neighborEvidence(
           round,
           person,
@@ -569,7 +594,7 @@ const neighbors: Signal = {
           seed.strength,
           (base, both) =>
             `${seed.opening}; ${neighborhoodText(base, both, seed.belowCut)}`,
-          seed.decay,
+          seed,
         )
       })
     }),
@@ -613,6 +638,7 @@ const tasteNeighbors: Signal = {
             strength,
             kind: 'review',
             factId: factId(TASTE_NEIGHBORS_TABLE, person, filmId),
+            picture: { kind: 'people' },
             base: weight * 2 * tilt * p.freshness,
           }),
         )
@@ -628,7 +654,8 @@ const tasteNeighbors: Signal = {
 
 const RECOMMENDATIONS = `
 SELECT r.fato_id, r.recomendado_id AS candidato, r.fonte, r.data,
-       n.nota, n.data AS nota_data, n.sessao, n.par_a_par, n.tipo AS nota_tipo,
+       n.filme_id AS semente, n.nota, n.data AS nota_data, n.sessao,
+       n.par_a_par, n.tipo AS nota_tipo,
        ${displayTitleSql('f')} AS titulo, f.ano
   FROM notas_vigentes n
   JOIN recomendacoes_tmdb r ON r.filme_id = n.filme_id
@@ -640,7 +667,7 @@ SELECT r.fato_id, r.recomendado_id AS candidato, r.fonte, r.data,
 `
 
 const evidence = (round: Round, person: string, row: Row) => {
-  const seed = neighborSeed(round, person, row)
+  const seed = neighborSeed(round, person, text(row, 'semente'), row)
   if (seed === null) return []
   return [
     makeEvidence({
@@ -652,6 +679,7 @@ const evidence = (round: Round, person: string, row: Row) => {
       strength: tmdbRecommendationStrength(),
       kind: 'review',
       factId: text(row, 'fato_id'),
+      picture: seed.picture,
       base: round.weights.neighbors.weight * seed.decay,
     }),
   ]
@@ -777,17 +805,6 @@ WHERE e.pessoa = ?
 ORDER BY e.data DESC, e.fato_id, e.ordem
 `
 
-/** The neighbours of the seed films that are Candidates. */
-const GroupNEIGHBORS = `
-SELECT v.filme_id AS semente, v.vizinho_id AS candidato, v.fato_id, v.base, v.ambos, v.fonte, v.data,
-       a.avaliacoes, a.altas
-FROM vizinhos v
-LEFT JOIN altas_movielens a ON a.filme_id = v.vizinho_id
-WHERE v.filme_id IN (SELECT value FROM json_each(?1))
-  AND +v.vizinho_id IN (SELECT value FROM json_each(?2))
-ORDER BY v.vizinho_id, v.fato_id
-`
-
 interface Seed {
   /** The group's films' titles, for the line. */
   readonly titles: ReadonlyArray<string>
@@ -822,12 +839,7 @@ const groupPick: Signal = {
           film: filmText(text(row, 'titulo'), numOrNull(row, 'ano')),
         })
       }
-      const neighbors = yield* round.db.all(
-        GroupNEIGHBORS,
-        JSON.stringify([...seeds.keys()]),
-        candidatesJson(round),
-      )
-      return neighbors.flatMap((row) => {
+      return (yield* neighborsOf(round, seeds.keys())).flatMap((row) => {
         const seed = seeds.get(text(row, 'semente'))!
         return neighborEvidence(
           round,
@@ -1001,8 +1013,8 @@ const panel: Signal = {
 
 // The one-hop content path: a Pessoa's Nota → entity → Candidate (`recomendacao/sinais/conteudo.py`).
 //
-// For each Candidate linked to an entity (director, writer, actor, series, genre, cinematographer, producer, a
-// show's creator) of a title the Pessoa rated, two kinds of Evidence come out:
+// For each Candidate linked to an entity (an actor, a series) of a title the Pessoa rated, two kinds of Evidence
+// come out. The other links left with no measured gain (#3823):
 //
 // - one per seed rating, with the strength of the rating ruler (its
 //   percentile on the Pessoa's scale) and the weight of its Decaimento (by
@@ -1014,11 +1026,8 @@ const panel: Signal = {
 //   A Nota is high by its percentile (`isHighRating`), a stated rating
 //   when it is "ama" (5).
 //
-// A genre only gives the second, at most weak: a genre joins thousands of films, and one Evidence per rating in it
-// would add dozens of Motivos that say little about the Candidate.
-//
 // Both stay under the link's ceiling (the ruler's `LINK_CEILING`). On the cast, the strength also depends on the
-// actor's credit on the Candidate: outside the first 3 IMDb actor credits it is weak at most. On a person link, a
+// actor's credit on the Candidate: outside the first 3 IMDb actor credits it is weak at most. On the cast, a
 // Candidate with no IMDb genre in common with the seed (with any of the high seeds, for the node) is weak at most
 // (`genreStrength`, #535).
 //
@@ -1027,24 +1036,15 @@ const panel: Signal = {
 // other weight only scales the contribution, never the Força. A Declarado about the entity itself does not go
 // through here (`stated.ts`) and takes no elo weight.
 
-/** How each link reads. `seed` null: the link makes no seed Evidence. */
+/** How each link reads. */
 const WORDING: Readonly<
-  Record<Link, { readonly seed: string | null; readonly node: string }>
+  Record<ContentLink, { readonly seed: string; readonly node: string }>
 > = {
-  director: { seed: 'também de {}', node: 'dirigido por {}' },
-  writer: { seed: 'também escrito por {}', node: 'escrito por {}' },
   cast: { seed: 'também com {}', node: 'com {} no elenco' },
   series: { seed: 'também da série {}', node: 'da série {}' },
-  genre: { seed: null, node: 'do gênero {}' },
-  cinematography: {
-    seed: 'também com fotografia de {}',
-    node: 'com fotografia de {}',
-  },
-  producer: { seed: 'também produzido por {}', node: 'produzido por {}' },
-  creator: { seed: 'também criada por {}', node: 'criada por {}' },
 }
 
-const isLink = (name: string): name is Link => name in WORDING
+const isLink = (name: string): name is ContentLink => name in WORDING
 
 /** How many films the node's line names; above it, "entre eles". */
 const LIST_MAX = 3
@@ -1061,18 +1061,22 @@ const SEED_COLUMNS = `n.filme_id,
        n.tipo AS nota_tipo, n.sessao AS nota_sessao, n.par_a_par,
        ${displayTitleSql('f')} AS titulo, f.ano, f.kind`
 
-/** The Pessoa's Notas on films linked to each entity of the predicate. */
-const SEEDS = `
+/** The Pessoa's Notas on films linked to each entity of the predicate; with
+ * `entities`, only to those of the JSON list `?3`. */
+const seedsSql = (entities = '') => `
 SELECT s.entidade_id, e.rotulo AS entidade,
-       ${portugueseLabelSql('e')} AS entidade_pt,
        ${SEED_COLUMNS}, ${GENRES('n.filme_id')}
 FROM notas_vigentes n
 JOIN arestas s   ON s.filme_id = n.filme_id AND s.predicado = ?1
 JOIN entidades e ON e.id = s.entidade_id
 JOIN filmes f    ON f.id = n.filme_id
-WHERE n.pessoa = ?2
+WHERE n.pessoa = ?2${entities}
 ORDER BY s.entidade_id, n.nota DESC, f.titulo, f.ano, n.filme_id
 `
+const SEEDS = seedsSql()
+const SEEDS_OF = seedsSql(
+  ' AND +s.entidade_id IN (SELECT value FROM json_each(?3))',
+)
 
 /** The TMDB collection link (`colecao_tmdb`) uses the series path with its
  * own catalog rows. Wikidata takes precedence for each candidate-seed pair. */
@@ -1094,26 +1098,13 @@ ORDER BY c.filme_id, n.nota DESC, f.titulo, f.ano, n.filme_id
 
 /** The films linked to those entities that are still Candidates: the
  * path's Candidates. `?3` is the round's Candidate ids as a JSON list, so
- * the rest of the catalog never reaches JS. `principal` is for the cast
- * only (null on the other links): whether the actor is among the
- * Candidate's first 3 IMDb credits (`elenco_principal`, spelled out on its
- * two tables so SQLite looks up the one pair instead of building the whole
- * view), and null when IMDb credits nobody on the film. */
+ * the rest of the catalog never reaches JS. */
 const EDGE_COLUMNS = `
-SELECT c.filme_id AS candidato, c.entidade_id, c.fato_id, c.fonte, c.data,
-       CASE WHEN ?1 = 'elenco' AND EXISTS (
-           SELECT 1 FROM elenco_principal_imdb p WHERE p.filme_id = c.filme_id
-       ) THEN EXISTS (
-           SELECT 1 FROM elenco_principal_imdb p
-           JOIN atores_imdb a ON a.imdb = p.ator_imdb
-           WHERE p.filme_id = c.filme_id AND a.item = c.entidade_id
-       ) END AS principal,
-       ${GENRES('c.filme_id')}
+SELECT c.filme_id AS candidato, c.entidade_id, c.fato_id, c.fonte, c.data
 FROM arestas c`
 
 /** `EDGE_COLUMNS` walking the Candidates' edges (`arestas_por_filme`) and
- * testing the entity (the `+`): for many entities, or a genre, whose few
- * entities have most of the Catálogo. */
+ * testing the entity (the `+`): for many entities. */
 const EDGES = `${EDGE_COLUMNS}
 WHERE c.predicado = ?1 AND +c.entidade_id IN (
     SELECT s.entidade_id FROM notas_vigentes n
@@ -1131,6 +1122,58 @@ WHERE c.predicado = ?1 AND c.entidade_id IN (SELECT value FROM json_each(?2))
   AND +c.filme_id IN (SELECT value FROM json_each(?3))
 ORDER BY c.filme_id, c.entidade_id
 `
+
+/** Every edge of the Candidates, `?2`, whatever it links to: for a round of
+ * a `few` titles, whose entities then say which seeds to read. */
+const EDGES_OF_FEW = `${EDGE_COLUMNS}
+WHERE c.predicado = ?1 AND c.filme_id IN (SELECT value FROM json_each(?2))
+ORDER BY c.filme_id, c.entidade_id
+`
+
+/** What the Força of a cast edge asks of its Candidate. */
+interface CastFacts {
+  readonly genres: ReadonlyArray<string>
+  /** The actors among its first 3 IMDb credits (`elenco_principal`, spelled
+   * out on its two tables so SQLite looks up each film instead of building the
+   * whole view); null when IMDb credits nobody on it. */
+  readonly principals: ReadonlySet<string> | null
+}
+
+const CAST_FACTS = `
+SELECT f.value AS filme_id, ${GENRES('f.value')},
+       EXISTS (SELECT 1 FROM elenco_principal_imdb p WHERE p.filme_id = f.value) AS creditado,
+       (SELECT group_concat(a.item, ',') FROM elenco_principal_imdb p
+          JOIN atores_imdb a ON a.imdb = p.ator_imdb
+         WHERE p.filme_id = f.value) AS principais
+FROM json_each(?) f`
+
+/** The `CastFacts` of the Candidates of `edges`. They read the Catálogo alone,
+ * so each film's are read once per database file (`Connection.memo`), and not
+ * again on each of its edges, for each Presente (#4543). */
+const castFacts = Effect.fnUntraced(function* (
+  db: Connection,
+  edges: ReadonlyArray<Row>,
+) {
+  const known = yield* db.memo(
+    'cast-facts',
+    Effect.sync(() => new Map<string, CastFacts>()),
+  )
+  const missing = [
+    ...new Set(edges.map((row) => text(row, 'candidato'))),
+  ].filter((film) => !known.has(film))
+  for (const films of Arr.chunksOf(missing, CANDIDATES_PER_TURN)) {
+    yield* giveTurn
+    for (const row of yield* db.allAlone(CAST_FACTS, JSON.stringify(films)))
+      known.set(text(row, 'filme_id'), {
+        genres: genresOf(row),
+        principals:
+          num(row, 'creditado') === 0
+            ? null
+            : new Set(textOrNull(row, 'principais')?.split(',')),
+      })
+  }
+  return known
+})
 
 /** Up to how many seed entities a link walks them (`EDGES_BY_ENTITY`):
  * on the real Catálogo, a Pessoa with a thousand Notas has some 9,700
@@ -1180,6 +1223,8 @@ interface SeedFacts {
   readonly direction: number
   /** The Decaimento, to multiply by the direction and the link's weight. */
   readonly decay: number
+  /** "X (2010)". */
+  readonly title: string
   /** The line up to the link: "deu 9 de 10 a X". */
   readonly start: string
   readonly high: boolean
@@ -1222,6 +1267,7 @@ const seedReader = (round: Round, scale: RatingScale): ReadSeed => {
       strength,
       direction,
       decay: seedDecay(kind, date, today, weights.rating_decay),
+      title: film,
       start:
         seedText(kind, rating, film) +
         ownScaleText(kind, rating, [strength, direction]),
@@ -1261,13 +1307,11 @@ interface LinkPath {
   readonly round: Round
   readonly person: string
   readonly readSeed: ReadSeed
-  readonly link: Link
+  readonly link: ContentLink
   readonly weight: number
-  readonly wording: (typeof WORDING)[Link]
-  /** The entity's label as the line says it: a genre in Portuguese, or
-   * null when it has no Portuguese words and the line is left out (#1034,
-   * #1058). */
-  readonly entityLabel: GenreLabel
+  readonly wording: (typeof WORDING)[ContentLink]
+  /** How a reason names the link (#3825). */
+  readonly reason: RatedLink['link']
 }
 
 /** One edge of a Candidate to an entity, with the seeds linked to it. */
@@ -1275,13 +1319,54 @@ interface Edge {
   readonly row: Row
   readonly candidate: string
   readonly entity: string
-  /** Whether `entity` is a Portuguese label. */
-  readonly portuguese: boolean
   readonly linked: ReadonlyArray<LinkedSeed>
   readonly genres: ReadonlyArray<string>
   readonly adjust: (strength: Strength) => Strength
   /** The elo, the link and the entity id (#1535). */
   readonly link: string
+}
+
+const isOwnRating = ({ facts, row }: LinkedSeed): boolean =>
+  isGivenNota(facts.kind, row)
+
+/** Her Notas on the titles of the edge's entity (#3825), out of the seeds
+ * already read: no "ama" nor pairwise answer, which are no Nota she gave. */
+const ratedLink = (path: LinkPath, edge: Edge): RatedLink | null => {
+  const films = new Set<string>()
+  const kinds = new Set<string>()
+  let sum = 0
+  let only: string | null = null
+  for (const seed of edge.linked) {
+    if (!isOwnRating(seed)) continue
+    const { row, film, facts } = seed
+    if (films.has(film)) continue
+    films.add(film)
+    kinds.add(text(row, 'kind'))
+    sum += num(row, 'nota')
+    only = films.size === 1 ? facts.title : null
+  }
+  const count = films.size
+  if (count === 0) return null
+  const mean = sum / count
+  return {
+    link: path.reason,
+    name: edge.entity,
+    titles: kinds.size > 1 ? 'both' : kinds.has('show') ? 'show' : 'film',
+    count,
+    mean,
+    difference: mean - (scaleOf(path.round, path.person).ownMean ?? mean),
+    only,
+  }
+}
+
+/** An actor or a series, with the titles of it she rated, her highest Notas
+ * first. */
+const edgePicture = (path: LinkPath, edge: Edge): PictureOf | null => {
+  const rated = new Set(edge.linked.filter(isOwnRating).map((s) => s.film))
+  const titles = [...rated]
+  if (path.link === 'cast')
+    return { kind: 'person', person: text(edge.row, 'entidade_id'), titles }
+  return titles.length === 0 ? null : { kind: 'titles', titles }
 }
 
 interface EvidenceOutput {
@@ -1293,13 +1378,13 @@ interface EvidenceOutput {
 const seedEvidence = (
   path: LinkPath,
   edge: Edge,
-  seedTemplate: string,
+  about: Pick<Evidence, 'rated' | 'picture'>,
   seeds: EvidenceOutput['seeds'],
 ) => {
   const { link, person, weight } = path
   const { weights } = path.round
   const { candidate, linked } = edge
-  const end = `, ${fill(seedTemplate, edge.entity)}`
+  const end = `, ${fill(path.wording.seed, edge.entity)}`
   for (const { facts, genres } of linked) {
     const { kind, direction, decay } = facts
     const base = weight * direction * decay
@@ -1332,6 +1417,7 @@ const seedEvidence = (
         kind,
         factId: facts.factId,
         link: edge.link,
+        ...about,
         base,
       }),
     )
@@ -1343,27 +1429,28 @@ const seedEvidence = (
 const edgeEvidence = (path: LinkPath, edge: Edge, into: EvidenceOutput) => {
   const { link, person, weight } = path
   const { candidate, linked } = edge
-  const seedTemplate = path.wording.seed
-  if (seedTemplate !== null) seedEvidence(path, edge, seedTemplate, into.seeds)
+  const about = {
+    rated: ratedLink(path, edge),
+    picture: edgePicture(path, edge),
+  }
+  seedEvidence(path, edge, about, into.seeds)
 
   const high = linked.filter((s) => s.facts.high)
   const nodeStrength = pathStrength(high.length, link)
   if (!nodeStrength) return
   const shares = high.some((s) => sharesGenre(s.genres, edge.genres))
-  const label = path.entityLabel(edge.entity, edge.portuguese)
   into.out.push(
     makeEvidence({
       person,
       filmId: candidate,
-      text: `${fill(path.wording.node, label ?? edge.entity)}, ${highRatings(high.map((s) => s.row))}`,
-      // A genre with no Portuguese words still counts, with no line.
-      shown: label !== null,
+      text: `${fill(path.wording.node, edge.entity)}, ${highRatings(high.map((s) => s.row))}`,
       source: text(edge.row, 'fonte'),
       date: text(edge.row, 'data'),
       strength: edge.adjust(genreStrength(nodeStrength, link, shares)),
       kind: 'metadata',
       factId: text(edge.row, 'fato_id'),
       link: edge.link,
+      ...about,
       base: weight,
     }),
   )
@@ -1384,6 +1471,39 @@ const candidateTurns = (round: Round): ReadonlyArray<string> => {
   return turns
 }
 
+const byEntityOf = (path: LinkPath, seeds: ReadonlyArray<Row>) =>
+  Map.groupBy(seeds.map(path.readSeed), (seed) => text(seed.row, 'entidade_id'))
+
+/** `linkEvidence` from the Candidates' side, for a round of a `few` titles:
+ * the entities of a Pessoa with a thousand Notas have tens of thousands of
+ * edges, read from all over the file (#3963). */
+const fewLinkEvidence = Effect.fnUntraced(function* (
+  path: LinkPath,
+  into: EvidenceOutput,
+) {
+  const { db } = path.round
+  const predicate = LINK_PREDICATE[path.link]
+  yield* giveTurn
+  const edges = yield* db.all(
+    EDGES_OF_FEW,
+    predicate,
+    candidatesJson(path.round),
+  )
+  if (edges.length === 0) return
+  const entities = new Set(edges.map((row) => text(row, 'entidade_id')))
+  yield* giveTurn
+  const byEntity = byEntityOf(
+    path,
+    yield* db.all(
+      SEEDS_OF,
+      predicate,
+      path.person,
+      JSON.stringify([...entities]),
+    ),
+  )
+  yield* addEdges(path, byEntity, edges, into)
+})
+
 const linkEvidence = Effect.fnUntraced(function* (
   path: LinkPath,
   turns: ReadonlyArray<string>,
@@ -1392,24 +1512,36 @@ const linkEvidence = Effect.fnUntraced(function* (
   const { db } = path.round
   const params = [LINK_PREDICATE[path.link], path.person] as const
 
-  const byEntity = Map.groupBy(
-    (yield* db.all(SEEDS, ...params)).map(path.readSeed),
-    (seed) => text(seed.row, 'entidade_id'),
-  )
+  const byEntity = byEntityOf(path, yield* db.all(SEEDS, ...params))
+  if (byEntity.size === 0) return
 
   // Walking the entities costs the same for any number of Candidates.
-  const byEntityWalk = path.link !== 'genre' && byEntity.size <= BY_ENTITY_MAX
+  const byEntityWalk = byEntity.size <= BY_ENTITY_MAX
   const entities = JSON.stringify([...byEntity.keys()])
   for (const candidates of byEntityWalk
     ? [candidatesJson(path.round)]
     : turns) {
-    yield* Effect.yieldNow
+    yield* giveTurn
     const edges = yield* byEntityWalk
       ? db.allAlone(EDGES_BY_ENTITY, params[0], entities, candidates)
       : db.allAlone(EDGES, ...params, candidates)
-    yield* Effect.yieldNow
-    for (const row of edges) addEdge(path, byEntity, row, into)
+    yield* giveTurn
+    yield* addEdges(path, byEntity, edges, into)
   }
+})
+
+/** The Evidence of the stored edges. Only the cast's Força asks about the
+ * Candidate (`CastFacts`). */
+const addEdges = Effect.fnUntraced(function* (
+  path: LinkPath,
+  byEntity: ReadonlyMap<string, ReadonlyArray<LinkedSeed>>,
+  edges: ReadonlyArray<Row>,
+  into: EvidenceOutput,
+) {
+  const facts =
+    path.link === 'cast' ? yield* castFacts(path.round.db, edges) : undefined
+  for (const row of edges)
+    addEdge(path, byEntity, row, facts?.get(text(row, 'candidato')), into)
 })
 
 /** The Evidence of one stored edge, if a seed other than its Candidate is
@@ -1418,6 +1550,7 @@ const addEdge = (
   path: LinkPath,
   byEntity: ReadonlyMap<string, ReadonlyArray<LinkedSeed>>,
   row: Row,
+  facts: CastFacts | undefined,
   into: EvidenceOutput,
 ) => {
   const candidate = text(row, 'candidato')
@@ -1427,17 +1560,15 @@ const addEdge = (
   )
   const [first] = linked
   if (first === undefined) return
-  const credited = numOrNull(row, 'principal')
-  const principal = credited === null ? null : credited !== 0
+  const principal = facts?.principals?.has(entityId) ?? null
   edgeEvidence(
     path,
     {
       row,
       candidate,
       entity: text(first.row, 'entidade'),
-      portuguese: num(first.row, 'entidade_pt') === 1,
       linked,
-      genres: genresOf(row),
+      genres: facts?.genres ?? [],
       adjust: (strength) => castStrength(strength, principal),
       link: `${path.link}:${entityId}`,
     },
@@ -1467,7 +1598,6 @@ const collectionEvidence = Effect.fnUntraced(function* (
         row,
         candidate,
         entity: text(row, 'entidade'),
-        portuguese: true,
         linked,
         genres: [],
         adjust: (strength) => strength,
@@ -1505,36 +1635,91 @@ const contentPaths = Effect.fnUntraced(function* (
       link,
       weight,
       wording: WORDING[link],
-      entityLabel:
-        link === 'genre' ? (round.genreLabel ?? labelAsIs) : labelAsIs,
+      reason: link,
     }
     paths.push(path)
   }
   return paths
 })
 
+/** What `evaluate` takes out of the content path one at a time: each link,
+ * and TMDB's collections apart from the Wikidata series. */
+type ContentPart = ContentLink | 'tmdb_collection'
+
+/** Walks the Pessoa's links in order, each part's Evidence into what `into`
+ * gives for it. */
+const walkContent = Effect.fnUntraced(function* (
+  round: Round,
+  person: string,
+  into: (part: ContentPart) => EvidenceOutput,
+) {
+  // One link at a time, not in one batch: read together, the edges of
+  // every link hold the event loop for seconds (#2632).
+  const turns = candidateTurns(round)
+  for (const path of yield* contentPaths(round, person)) {
+    const output = into(path.link)
+    yield* round.few
+      ? fewLinkEvidence(path, output)
+      : linkEvidence(path, turns, output)
+    if (path.link === 'series')
+      yield* collectionEvidence(
+        {
+          ...path,
+          wording: TMDB_COLLECTION_WORDING,
+          reason: 'tmdbCollection',
+        },
+        into('tmdb_collection'),
+      )
+  }
+})
+
+const emptyOutput = (): EvidenceOutput => ({ out: [], seeds: new Map() })
+
 const content: Signal = {
   module: 'conteudo',
   forPerson: (round, person) =>
     Effect.gen(function* () {
-      const out: Evidence[] = []
-      const seeds = new Map<string, Evidence>()
-      // One link at a time, not in one batch: read together, the edges of
-      // every link hold the event loop for seconds (#2632).
-      const turns = candidateTurns(round)
-      for (const path of yield* contentPaths(round, person)) {
-        yield* linkEvidence(path, turns, { out, seeds })
-        if (path.link === 'series')
-          yield* collectionEvidence(
-            {
-              ...path,
-              wording: TMDB_COLLECTION_WORDING,
-            },
-            { out, seeds },
-          )
-      }
-      return [...out, ...seeds.values()]
+      const all = emptyOutput()
+      yield* walkContent(round, person, () => all)
+      return [...all.out, ...all.seeds.values()]
     }),
+}
+
+/** The content Evidence apart by part (#3822). A Nota that reaches a
+ * Candidate through two parts is in both: `strongestSeeds` keeps the one the
+ * signal would. */
+export const contentByPart = (round: Round, person: string) =>
+  Effect.gen(function* () {
+    const parts = new Map<ContentPart, EvidenceOutput>()
+    yield* walkContent(round, person, (part) => {
+      const output = parts.get(part) ?? emptyOutput()
+      parts.set(part, output)
+      return output
+    })
+    return [...parts].map(([part, { out, seeds }]) => ({
+      part,
+      nodes: out,
+      seeds: [...seeds.values()],
+    }))
+  })
+
+/** One film's seed Evidence from several parts, each Nota once, by its
+ * strongest link, as `seedEvidence` keeps it. */
+export const strongestSeeds = (
+  seeds: ReadonlyArray<Evidence>,
+  weights: Round['weights'],
+): ReadonlyArray<Evidence> => {
+  const kept = new Map<string | null, Evidence>()
+  for (const seed of seeds) {
+    const before = kept.get(seed.factId)
+    if (
+      before === undefined ||
+      Math.abs(contribution(seed, weights)) >
+        Math.abs(contribution(before, weights))
+    )
+      kept.set(seed.factId, seed)
+  }
+  return [...kept.values()]
 }
 
 // Declarados and Relatos about an entity: "adoro os filmes da Sofia Rangel" (`recomendacao/sinais/declarados.py`).
@@ -1560,6 +1745,13 @@ const LINK: Readonly<Record<string, string>> = {
   diretor: 'dirigido por {}',
   elenco: 'com {} no elenco',
   genero: 'do gênero {}',
+  // "role: name", the form the Motivo reads (`reason.ts`).
+  montador: 'montagem: {}',
+  figurinista: 'figurino: {}',
+  diretor_de_arte: 'direção de arte: {}',
+  // Only TMDB's credits have these (#3820).
+  autoria_original: 'autoria original: {}',
+  producao_de_elenco: 'produção de elenco: {}',
 }
 
 const TABLES = [
@@ -1581,54 +1773,140 @@ const linkText = (
     : `; ${(LINK[predicate] ?? `${predicate}: {}`).replace('{}', () => name)}`
 }
 
+/** A Declarado or a Relato on a film, by one link of what it speaks of. */
+interface StatedLink {
+  readonly fact: Row
+  readonly film: string
+  readonly predicate: string
+  /** The entity's label, and whether it is in Portuguese. */
+  readonly entity: string
+  readonly portuguese: boolean
+}
+
+/** The roles of #3811 and the two only TMDB has come last: a director who also
+ * edits, or cast the film, is still named as the director. */
+const LATER_ROLES = [
+  'montador',
+  'figurinista',
+  'diretor_de_arte',
+  'autoria_original',
+  'producao_de_elenco',
+]
+
+/** The predicates whose entity is a person. */
+const OF_PERSON: ReadonlySet<string> = new Set([
+  'diretor',
+  'roteiro',
+  'elenco',
+  'fotografia',
+  'produtor',
+  'criador',
+  ...LATER_ROLES,
+])
+
+/** The links of a row of `statedLinks`: its own edge, or those of the entry
+ * it speaks of. */
+const linksOf = (
+  row: Row,
+  entries: ReadonlyMap<string, ReadonlyArray<EntryLink>>,
+): StatedLink[] => {
+  if (row['filme_id'] !== null)
+    return [
+      {
+        fact: row,
+        film: text(row, 'filme_id'),
+        predicate: text(row, 'predicado'),
+        entity: text(row, 'entidade'),
+        portuguese: num(row, 'entidade_pt') === 1,
+      },
+    ]
+  const order = ({ film, predicate }: EntryLink) =>
+    `${film} ${LATER_ROLES.includes(predicate) ? 1 : 0} ${predicate}`
+  return (entries.get(text(row, 'alvo')) ?? [])
+    .toSorted((a, b) => (order(a) < order(b) ? -1 : 1))
+    .map(({ film, predicate, name }) => ({
+      fact: row,
+      film,
+      predicate,
+      entity: name,
+      portuguese: true,
+    }))
+}
+
+/** Hers in both tables, each film's best link first: on the Catálogo's
+ * entities by their edges and, on someone only TMDB had when she said it
+ * (#3820), by TMDB's credits and the match's own links. The first read has
+ * those facts too, so only someone with one costs another query. */
+const statedLinks = (db: Connection, person: string) =>
+  Effect.gen(function* () {
+    const tables = yield* Effect.forEach(TABLES, (said) =>
+      Effect.map(
+        db.all(
+          `SELECT d.fato_id, d.data, d.fonte, d.especifico, d.reacao, d.texto,
+                  d.alvo, a.filme_id, a.predicado, e.rotulo AS entidade,
+                  ${portugueseLabelSql('e')} AS entidade_pt
+           FROM ${said.table} d
+           LEFT JOIN entidades e ON e.id = d.alvo
+           LEFT JOIN arestas a   ON a.entidade_id = e.id
+           WHERE d.pessoa = ? AND d.reacao IS NOT NULL
+             AND (a.filme_id IS NOT NULL OR d.alvo LIKE 'tmdb-%')
+           ORDER BY d.fato_id, a.filme_id,
+             a.predicado IN (${LATER_ROLES.map((role) => `'${role}'`).join(', ')}),
+             a.predicado`,
+          person,
+        ),
+        (rows) => ({ ...said, rows }),
+      ),
+    )
+    const entries = yield* entryLinks(
+      db,
+      tables.flatMap(({ rows }) => rows.map((row) => text(row, 'alvo'))),
+    )
+    return tables.map(({ rows, ...said }) => ({
+      ...said,
+      links: rows.flatMap((row) => linksOf(row, entries)),
+    }))
+  })
+
 const stated: Signal = {
   module: 'declarados',
   forPerson: (round, person) =>
     Effect.gen(function* () {
       const weight = round.weights.people.statement_weight
       const out: Evidence[] = []
-      for (const { table, kind, opening } of TABLES) {
+      for (const { kind, opening, links } of yield* statedLinks(
+        round.db,
+        person,
+      )) {
         const seen = new Set<string>()
-        for (const row of yield* round.db.all(
-          `SELECT d.fato_id, d.data, d.fonte, d.especifico, d.reacao, d.texto,
-                  a.filme_id, a.predicado, e.rotulo AS entidade,
-                  ${portugueseLabelSql('e')} AS entidade_pt
-           FROM ${table} d
-           JOIN arestas a   ON a.entidade_id = d.alvo
-           JOIN entidades e ON e.id = d.alvo
-           WHERE d.pessoa = ? AND d.reacao IS NOT NULL
-           ORDER BY d.fato_id, a.filme_id, a.predicado`,
-          person,
-        )) {
-          const filmId = text(row, 'filme_id')
-          const key = `${text(row, 'fato_id')}\0${filmId}`
-          if (!round.candidates.has(filmId) || seen.has(key)) continue
+        for (const { fact, film, predicate, entity, portuguese } of links) {
+          const key = `${text(fact, 'fato_id')}\0${film}`
+          if (!round.candidates.has(film) || seen.has(key)) continue
           seen.add(key)
-          const reaction = text(row, 'reacao')
+          const reaction = text(fact, 'reacao')
           const direction = DIRECTION[reaction]
           if (direction === undefined)
             throw pythonError('KeyError', `'${reaction}'`)
+          const genreLabel = round.genreLabel ?? labelAsIs
           out.push(
             makeEvidence({
               person,
-              filmId,
-              text: `${opening.replace('{}', () => text(row, 'texto'))}${linkText(
-                text(row, 'predicado'),
-                text(row, 'entidade'),
-                round.genreLabel ?? labelAsIs,
-                num(row, 'entidade_pt') === 1,
-              )}`,
-              source: text(row, 'fonte'),
-              date: text(row, 'data'),
+              filmId: film,
+              text: `${opening.replace('{}', () => text(fact, 'texto'))}${linkText(predicate, entity, genreLabel, portuguese)}`,
+              source: text(fact, 'fonte'),
+              date: text(fact, 'data'),
               strength: statedStrength(
                 kind,
-                num(row, 'especifico') !== 0,
-                text(row, 'data'),
+                num(fact, 'especifico') !== 0,
+                text(fact, 'data'),
                 round.today,
               ),
               kind,
-              factId: text(row, 'fato_id'),
+              factId: text(fact, 'fato_id'),
               base: weight * direction,
+              picture: OF_PERSON.has(predicate)
+                ? { kind: 'person', person: text(fact, 'alvo'), titles: [] }
+                : null,
             }),
           )
         }
@@ -1647,9 +1925,7 @@ export const SIGNALS: ReadonlyArray<Signal> = [
   stated,
   group,
   seen,
-  curatedLists,
   imdbRating,
-  awards,
   neighbors,
   tasteNeighbors,
   watchlist,
@@ -1661,3 +1937,23 @@ export const SIGNALS: ReadonlyArray<Signal> = [
   panel,
   tmdbRecommendations,
 ]
+
+/** Each signal's name in the `evaluate` report (#3822); the content path has
+ * one per part instead. */
+export const SIGNAL_NAMES: ReadonlyMap<Signal, string> = new Map([
+  [mood, 'moods'],
+  [stated, 'stated'],
+  [group, 'group'],
+  [seen, 'seen'],
+  [imdbRating, 'imdb_rating'],
+  [neighbors, 'neighbors'],
+  [tasteNeighbors, 'taste_neighbors'],
+  [watchlist, 'watchlist'],
+  [groupPick, 'group_pick'],
+  [householdList, 'household_list'],
+  [recentSwaps, 'recent_swaps'],
+  [groupEra, 'era'],
+  [tag, 'tags'],
+  [panel, 'panel'],
+  [tmdbRecommendations, 'tmdb_recommendations'],
+])

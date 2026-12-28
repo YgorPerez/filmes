@@ -10,6 +10,7 @@ import {
   tabMove,
   tabState,
   placePath,
+  routePlace,
   screenPath,
 } from './routes.ts'
 import { galleryHref, type GallerySearch } from './filter-query.ts'
@@ -46,6 +47,21 @@ void test('Início, Explorar and a title page sit on the site paths', () => {
 void test("the TV's remote covers her shell and leaves the page under it (#3036)", () => {
   assert.equal(inShellPath('/controle-remoto'), false)
   const opened = routeMove(['/', '/filme/tt9000102'], '/controle-remoto')
+  assert.equal(opened.move, 'push')
+  assert.equal(routeMove(opened.stack, '/filme/tt9000102').move, 'pop')
+})
+
+void test('the filters of a title’s Parecidos are pages over it (#3841)', () => {
+  const similar = { film: 'tt9000102', filters: {}, editing: true }
+  const title = { ...shelf, film: { id: 'tt9000102', kind: 'movie' } }
+  assert.equal(screenPath({ ...title, similar }, false), '/explorar/filtros')
+  assert.equal(
+    screenPath({ ...title, similar: { ...similar, facet: 'genero' } }, false),
+    '/explorar/filtros/genero',
+  )
+  const other = { ...title, film: { id: 'tt9000103', kind: 'movie' } }
+  assert.equal(screenPath({ ...other, similar }, false), '/filme/tt9000103')
+  const opened = routeMove(['/', '/filme/tt9000102'], '/explorar/filtros')
   assert.equal(opened.move, 'push')
   assert.equal(routeMove(opened.stack, '/filme/tt9000102').move, 'pop')
 })
@@ -94,11 +110,23 @@ void test('the QR of Conectar celular opens as the code it carries, and only tha
     assert.equal(linkPlace(link), null, link)
 })
 
+void test('what a Resenha opens stands over its title, which stays as it was (#3832)', () => {
+  const route = { kind: 'profile', handle: 'iara' }
+  const path = screenPath({ kind: 'friends', route }, false)!
+  const opened = tabMove(['/', '/filme/tt9000101'], path)
+  assert.equal(opened.move, 'push')
+  assert.deepEqual(tabMove(opened.stack, '/filme/tt9000101'), {
+    move: 'pop',
+    stack: ['/', '/filme/tt9000101'],
+  })
+})
+
 void test('every other page has a path, the site one when the site has it', () => {
   const paths = {
     sessions: '/sessoes',
     you: '/voce',
     menu: '/voce',
+    toWatch: '/para-ver',
     friends: '/amigos',
     connect: '/voce/conectar-celular',
     remote: '/controle-remoto',
@@ -169,10 +197,6 @@ void test('a link to a site page, from the site or as finder://, opens that page
     id: 'tt9000301',
     show: true,
   })
-  assert.deepEqual(linkPlace('https://finder.temestudo.cloud/nome/Q42'), {
-    page: 'site',
-    path: '/nome/Q42',
-  })
   assert.deepEqual(linkPlace('finder://sessoes/abc-1'), {
     page: 'session',
     id: 'abc-1',
@@ -183,6 +207,7 @@ void test('a link to a site page, from the site or as finder://, opens that page
     '/buscar': 'search',
     '/sessoes': 'sessions',
     '/voce': 'you',
+    '/para-ver': 'toWatch',
     '/amigos': 'friends',
     '/downloads': 'downloads',
   }
@@ -212,6 +237,80 @@ void test('a site sub-page App Links send to the app opens its app page, or the 
     linkRoute(site + '/filme/tt9000102/listas?pagina=2'),
     '/filme/tt9000102/listas',
   )
+})
+
+void test('the page of a studio, a country or a language has the path of the site (#3818)', () => {
+  const facet = { kind: 'country', id: 'Q17' } as const
+  const screen = { kind: 'facet', facet, search: { query: '', filters: {} } }
+  assert.equal(screenPath(screen, false), '/pais/Q17')
+  const editing = { ...screen, search: { ...screen.search, editing: true } }
+  assert.equal(screenPath(editing, false), '/explorar/filtros')
+  assert.equal(
+    screenPath(
+      { ...editing, search: { ...editing.search, facet: 'genero' } },
+      false,
+    ),
+    '/explorar/filtros/genero',
+  )
+  // Back from it finds the title as she left it.
+  const opened = routeMove(['/', '/filme/tt9000102'], '/pais/Q17')
+  assert.equal(opened.move, 'push')
+  assert.equal(routeMove(opened.stack, '/filme/tt9000102').move, 'pop')
+  assert.deepEqual(routePlace('/pais/Q17').route, '/pais/$id')
+})
+
+void test('a link to one of the three pages opens it, with its filters and its order (#3818)', () => {
+  const japan = { kind: 'country', id: 'Q17' }
+  assert.deepEqual(linkPlace(site + '/pais/Q17'), {
+    page: 'facet',
+    facet: japan,
+  })
+  assert.deepEqual(linkPlace('finder://estudio/Q1'), {
+    page: 'facet',
+    facet: { kind: 'studio', id: 'Q1' },
+  })
+  assert.deepEqual(linkPlace('/idioma/Q5287'), {
+    page: 'facet',
+    facet: { kind: 'language', id: 'Q5287' },
+  })
+  assert.deepEqual(linkPlace(site + '/pais/Q17?genero=Drama&visto=nao'), {
+    page: 'facet',
+    facet: japan,
+    filters: { genero: 'Drama', visto: 'nao', ordem: 'ano' },
+  })
+  assert.deepEqual(linkPlace(site + '/pais/Q17?ordem=votos'), {
+    page: 'facet',
+    facet: japan,
+    filters: {},
+  })
+  assert.equal(linkRoute(site + '/pais/Q17?genero=Drama'), '/pais/Q17')
+  // A filter of a newer site: the browser shows all of it.
+  assert.deepEqual(linkPlace(site + '/pais/Q17?novo=1'), {
+    page: 'site',
+    path: '/pais/Q17?novo=1',
+  })
+  for (const link of ['/pais/Brasil', '/pais/Q17/listas', '/estudio/toString'])
+    assert.equal(linkPlace(link), null, link)
+})
+
+void test('the page of a person has the path of the site, and its links open it with their filters (#4518)', () => {
+  assert.equal(screenPath({ kind: 'name', id: 'Q42' }, true), '/nome/Q42')
+  assert.deepEqual(routePlace('/nome/Q42').route, '/nome/$id')
+  const opened = routeMove(['/', '/filme/tt9000102'], '/nome/Q42')
+  assert.equal(routeMove(opened.stack, '/filme/tt9000102').move, 'pop')
+  assert.deepEqual(linkPlace(site + '/nome/Q42'), { page: 'name', id: 'Q42' })
+  assert.deepEqual(linkPlace('finder://nome/tmdb-person-7'), {
+    page: 'name',
+    id: 'tmdb-person-7',
+  })
+  const filtered = site + '/nome/Q42?papel=direcao%2Celenco&ordem=votos&x=1'
+  assert.deepEqual(linkPlace(filtered), {
+    page: 'name',
+    id: 'Q42',
+    filters: { papel: 'direcao,elenco', ordem: 'votos' },
+  })
+  assert.equal(linkRoute(filtered), '/nome/Q42')
+  assert.equal(linkPlace('/nome/helena'), null)
 })
 
 void test('a link the app does not know, or another site, opens nothing', () => {
@@ -345,10 +444,30 @@ void test('a link to Lançamentos, Chegou or a search opens it in the app (#2868
       page: 'explore',
       filters: { destaque },
     })
+  // With its kinds, as the site's address has them (#4086).
+  for (const [query, kinds] of [
+    ['&tipo=serie', { tipo: 'serie' }],
+    [
+      '&tipo=serie,filme&sem-tipo=anime',
+      { tipo: 'filme,serie', 'sem-tipo': 'anime' },
+    ],
+  ] as const)
+    assert.deepEqual(
+      linkPlace(site + '/explorar?destaque=lancamentos' + query),
+      { page: 'explore', filters: { destaque: 'lancamentos', ...kinds } },
+    )
   assert.deepEqual(linkPlace(site + '/buscar?q=matrix+reloaded'), {
     page: 'explore',
     filters: { q: 'matrix reloaded' },
   })
+})
+
+void test('a link to a season opens the show on it (#4086)', () => {
+  const show = { page: 'title', id: 'tt9050703', show: true }
+  const path = site + '/serie/tt9050703'
+  assert.deepEqual(linkPlace(path + '?temporada=4'), { ...show, season: 4 })
+  assert.deepEqual(linkPlace(path + '?temporada=x'), show)
+  assert.deepEqual(linkPlace(path), show)
 })
 
 void test('a query the app cannot show whole opens in the browser (#2868)', () => {

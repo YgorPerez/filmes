@@ -1,3 +1,5 @@
+import type { EpisodeDetails } from '@filmes/finder/episode-marks'
+import { upcomingStart, type EpisodeCalendar } from '@filmes/finder/play-labels'
 import {
   queryOptions,
   useQueries,
@@ -16,19 +18,20 @@ import { seasonFor, seasonStart } from '@filmes/finder/title-page'
 import { readSeason, type SeasonSelection } from '#/content/season-previews'
 import { Button } from './ds/button'
 import { useKeptEntry } from './kept-choice'
-import { usePageClient } from './my-taste-queries'
+import { usePageClient } from './page-client'
 import { type Jump, SeasonList } from './season-list'
 import { createReading } from './season-reading'
 import { SeasonSelectors } from './season-selectors'
 
-export type Preview = {
-  episode: string
-  title: string
-  code: string | null
-  still?: string
-  synopsis?: string
-  runtime?: number | null
-}
+export type Preview = EpisodeCalendar &
+  EpisodeDetails & {
+    upcomingHeading?: boolean
+    episode: string
+    title: string
+    code: string | null
+    still?: string
+    runtime?: number | null
+  }
 
 const HOUR_MS = 3_600_000
 
@@ -73,8 +76,8 @@ const together = (
  * selector. A visitor's are never read. */
 function useSeasonDetails(
   show: string,
-  seasons: readonly { number: number }[],
-  chose: { number: number } | undefined,
+  seasons: readonly Season<unknown>[],
+  chose: Season<unknown> | undefined,
   access: boolean | SeasonSelection,
 ) {
   const client = usePageClient()
@@ -84,12 +87,16 @@ function useSeasonDetails(
     : []
   const { rows, waiting } = useQueries(
     {
-      queries: queries.map((query, i) => ({ ...query, enabled: i === at })),
+      queries: queries.map((query, i) => ({
+        ...query,
+        enabled: i === at && hasEpisodes(chose),
+      })),
       combine: together,
     },
     client,
   )
-  const next = at < 0 ? undefined : queries[at + 1]
+  const next =
+    at < 0 || !hasEpisodes(seasons[at + 1]) ? undefined : queries[at + 1]
   return {
     rows,
     settled: !waiting[at],
@@ -100,6 +107,10 @@ function useSeasonDetails(
 type Listed = Preview & { number: number | null }
 
 type Season<E> = { number: number; episodes: readonly E[] }
+
+/** One that opens soon may have none yet (#4085): there is nothing to ask. */
+const hasEpisodes = (season: Season<unknown> | undefined) =>
+  season !== undefined && season.episodes.length > 0
 
 const placeOf = (
   episodes: readonly { episode: string }[],
@@ -154,6 +165,9 @@ type ShowPlace = {
   selection?: { id: string }
   /** The one the address links to. */
   resume?: string
+  /** The season she was sent to (#4085), until she plays an episode or asks
+   * for hers. */
+  season?: number
   interrupted?: string
   /** The code of her next one. */
   next?: string | null
@@ -196,11 +210,13 @@ export function useSeason<E extends Listed>({
   const { current, change, asLeft } = useBrowse(show, place)
   const [reading] = useState(createReading)
   const list = useRef<HTMLDivElement>(null)
-  const open = seasonFor(seasons, current?.number, {
+  const sent = playing || place.recalls > 0 ? undefined : place.season
+  const open = seasonFor(seasons, current?.number ?? sent, {
     interrupted: stopped,
     next,
   })
   const details = useSeasonDetails(show, seasons, open, access)
+  const heading = upcomingStart(open?.episodes ?? [], details.rows)
   const ranges = open ? episodeRanges(open.episodes) : []
   const startOf = ({ episodes }: Season<E>) =>
     seasonStart(episodes, { interrupted, next })
@@ -281,7 +297,12 @@ export function useSeason<E extends Listed>({
         </SeasonList>
       </div>
     ),
-    preview: (episode: Preview) => details.rows.get(episode.episode) ?? episode,
+    preview: (episode: Preview) => {
+      const item = details.rows.get(episode.episode) ?? episode
+      return heading === item.episode
+        ? { ...item, upcomingHeading: true }
+        : item
+    },
     /** Keeps this season open when her place moves on. */
     stay: () => open && change(open.number, current?.jump),
     /** The stills and synopses of the season she reads came, or never will. */

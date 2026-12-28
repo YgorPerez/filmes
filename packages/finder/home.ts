@@ -42,9 +42,21 @@ export function groupShelf<P, Result>(
 
 /** Leave the whole detail/search stack without reselecting the group or chooser. */
 export function returnToShelf<
-  T extends { kind: 'shelf'; fromSession?: unknown; from?: unknown },
+  T extends {
+    kind: 'shelf'
+    fromSession?: unknown
+    from?: unknown
+    exploredFrom?: unknown
+    similar?: unknown
+  },
 >(screen: T) {
-  const { fromSession: _, from: __, ...home } = screen
+  const {
+    fromSession: _,
+    from: __,
+    exploredFrom: ___,
+    similar: ____,
+    ...home
+  } = screen
   return { ...home, film: undefined, search: undefined }
 }
 
@@ -68,9 +80,16 @@ export type HomeRow<F> = {
 }
 
 /** Where a row of the server's goes: Para você first, the mood
- * Prateleiras in their order, then the lists, the Lançamentos and the
- * Aposta. Series close the home. */
-const ORDER = ['para-voce', '*', 'da-sua-lista', 'lancamentos', 'aposta']
+ * Prateleiras in their order, then the lists, the Lançamentos, the Estreias de
+ * séries (#4087) and the Aposta. Series close the home. */
+const ORDER = [
+  'para-voce',
+  '*',
+  'da-sua-lista',
+  'lancamentos',
+  'estreias',
+  'aposta',
+]
 const LAST = ['series']
 
 function rank(slug: string | undefined) {
@@ -84,6 +103,14 @@ export function orderedShelves<S extends { slug?: string }>(
 ) {
   return [...shelves].sort((a, b) => rank(a.slug) - rank(b.slug))
 }
+
+/** What opens the whole list of a row: on the TV, a card after the last. */
+export const SEE_ALL = { id: 'ver-todos', text: 'Ver todos' }
+
+/** The list a row is the start of, as Explorar's filters: the Estreias de
+ * séries are the Lançamentos with the shows alone, as on the site (#4087). */
+export const listOf = (key: string): Record<string, string> | undefined =>
+  key === 'estreias' ? { destaque: 'lancamentos', tipo: 'serie' } : undefined
 
 export const START_TASTE = {
   title: 'Para começar',
@@ -104,7 +131,9 @@ export const withoutContinue = <
 ): S => ({
   ...shelf,
   unfinished: shelf.unfinished?.map((point) =>
-    point.id === film ? { ...point, position: 0, dismissed: true } : point,
+    point.id === film
+      ? { ...point, position: 0, places: undefined, dismissed: true }
+      : point,
   ),
 })
 
@@ -211,7 +240,7 @@ export function homeHero<F>(rows: readonly HomeRow<F>[]): F | undefined {
 
 /** The row the hero opened, under a hero that stands still (the site, the
  * phone): its film goes to the row's end, so one poster does not show twice
- * on the first screen (#2947). The TV's hero is the card in focus. */
+ * on the first screen (#2947). The TV has no hero (#3955). */
 export const behindHero = <F>(films: readonly F[]): readonly F[] =>
   films.length > 1 ? [...films.slice(1), films[0]!] : films
 
@@ -256,13 +285,17 @@ export function trailerStart(
   device: TrailerDevice,
 ): 'itself' | 'asked' | 'never' {
   if (!youtubeId(trailer)) return 'never'
-  const held =
+  return trailerAffordable(device) ? 'itself' : 'asked'
+}
+
+/** Whether a trailer may start by itself on this device. */
+export const trailerAffordable = (device: TrailerDevice) =>
+  !(
     device.lowMemory ||
     device.saveData ||
     device.reducedMotion ||
     (device.memory !== undefined && device.memory < TRAILER_MIN_MEMORY_GB)
-  return held ? 'asked' : 'itself'
-}
+  )
 
 /** A refreshed shelf can lose the title or shrink past the old column. */
 export function restoreCard<T extends { id: string }>(
@@ -283,7 +316,11 @@ export function shownCard<F extends { id: string }>(
   shown?: { id: string; row: string },
 ) {
   const row = rows.find(({ key }) => key === shown?.row)
-  const film = row?.films.find(({ id }) => id === shown?.id)
+  // On Ver todos, the card before it.
+  const film =
+    shown?.id === SEE_ALL.id
+      ? row?.films.at(-1)
+      : row?.films.find(({ id }) => id === shown?.id)
   return row && film && { film, row: row.key }
 }
 
@@ -308,6 +345,35 @@ export function openingTitle<F extends { id: string }>(
   return row && film && { film, row: row.key }
 }
 
+/** Which card of the TV's rows is open (#3955): the one she is on, or what the
+ * page opens on, or none while tonight's Sessão has the focus. */
+export function openTitle<F extends { id: string }>(
+  rows: readonly HomeRow<F>[],
+  on?: { id: string; row: string },
+  opens?: { film: F; row: string },
+) {
+  return shownCard(rows, on) ?? opens
+}
+
+/** Whether a card is the open one. The rows are gone through once for each place
+ * she gets to: every card on the page asks at each step (#4277). */
+export function openCheck<F extends { id: string }>(
+  rows: readonly HomeRow<F>[],
+  last: () => HomeCard | undefined,
+  opens?: { film: F; row: string },
+) {
+  let at: HomeCard | undefined
+  let open = openTitle(rows, at, opens)
+  return (row: string, id: string) => {
+    const now = last()
+    if (now !== at) {
+      at = now
+      open = openTitle(rows, at, opens)
+    }
+    return open?.row === row && open.film.id === id
+  }
+}
+
 /** Whether new rows put the card she is on somewhere else, or took it out. */
 export function cardMoved<F extends { id: string }>(
   before: readonly HomeRow<F>[],
@@ -316,7 +382,11 @@ export function cardMoved<F extends { id: string }>(
 ) {
   const spot = (rows: readonly HomeRow<F>[]) => {
     const number = rows.findIndex(({ key }) => key === row)
-    const index = rows[number]?.films.findIndex((film) => film.id === id) ?? -1
+    const films = rows[number]?.films
+    const index =
+      (id === SEE_ALL.id
+        ? films?.length
+        : films?.findIndex((film) => film.id === id)) ?? -1
     return index < 0 ? undefined : number + '/' + index
   }
   const now = spot(after)

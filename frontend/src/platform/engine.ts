@@ -6,6 +6,8 @@ import {
   reloadIfBehind,
   warmGallery,
   warmHomes,
+  nameWatchedShows,
+  refreshFollowedShows,
   warmHomesDaily,
   warmOtherHomes,
   warmSeedGrids,
@@ -119,9 +121,15 @@ export const asRequestAccount = (base: Engine): Engine => ({
 
 /** `base` for the Link da Sessão and the guest's link, whose HMAC names
  * the Session and the Presente: it acts for the Session's Dono, whatever
- * Conta the browser is logged in as. */
+ * Conta the browser is logged in as. A paired device's calls come here too: in
+ * the profile it has open (`borrowed`, #3676), the call is hers alone, and the
+ * engine refuses one that also names a Conta. */
 export const asSessionLink = (base: Engine): Engine => ({
-  run: (effect, options) => base.run(effect, { ...options, account: null }),
+  run: (effect, options) =>
+    base.run(
+      effect,
+      options?.borrowed === undefined ? { ...options, account: null } : options,
+    ),
   dispose: base.dispose,
 })
 
@@ -234,9 +242,30 @@ export async function warmOnStart(
   )
 }
 
+const DAY_MS = 86_400_000
+
+/** The dates of the shows someone follows (#3961), then the names of the
+ * episodes of the ones she watches (#3790), now and each day: a rebuild
+ * leaves the names out, and TMDB gives new ones. */
+async function readShowsDaily(log: (line: string) => void) {
+  await warmStep(
+    () => appEngine().run(refreshFollowedShows),
+    (shows) => `the dates of ${shows} shows`,
+    log,
+  )
+  await warmStep(
+    () => appEngine().run(nameWatchedShows),
+    (shows) => `the episode names of ${shows} shows`,
+    log,
+  )
+  setTimeout(() => void readShowsDaily(log), DAY_MS).unref()
+}
+
 /** What is made ahead while the app already serves: the homes left (#3168),
  * then each day's, before anyone is up. It never ends. */
 async function warmWhileServing(log: (line: string) => void) {
+  // Beside the homes: it waits for TMDB, not for the processor.
+  void readShowsDaily(log)
   await warmStep(
     () => appEngine().run(warmOtherHomes),
     (homes) => `${homes} other homes`,

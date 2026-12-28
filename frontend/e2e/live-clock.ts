@@ -21,21 +21,25 @@ process.env.FILMES_PLAYBACK_SOURCES = JSON.stringify(
           ? [{ film: id, season: 1, episode: 101 }]
           : [{ film: id }],
     )
-    .flatMap((target) =>
+    .flatMap((target) => {
+      // Both the explicit HD switch and the return to automatic verify the picture.
+      const sources =
+        target.film === 'tt9000106'
+          ? [
+              { resolution: 2160, clip: '/fixture-wide-2160.webm' },
+              { resolution: 720, clip: '/fixture-wide-720.webm' },
+            ]
+          : [
+              { resolution: 48, clip: '/fixture.webm' },
+              { resolution: 96, clip: '/fixture-96.webm' },
+            ]
       // Keep one title with a single source for browser fallback to VLC.
-      (target.film === 'tt9000301' ? [48] : [48, 96]).map((resolution) => ({
-        // Advertise 4K and HD for the quality switch, using the same tiny clips.
-        resolution:
-          target.film === 'tt9000106'
-            ? resolution === 48
-              ? 2160
-              : 720
-            : resolution,
+      if (target.film === 'tt9000301') sources.pop()
+      return sources.map(({ resolution, clip }) => ({
+        resolution,
         household: 'casa-do-bruno',
         ...target,
-        url:
-          process.env.GOOGLE_STUB_ORIGIN +
-          (resolution === 48 ? '/fixture.webm' : '/fixture-96.webm'),
-      })),
-    ),
+        url: process.env.GOOGLE_STUB_ORIGIN + clip,
+      }))
+    }),
 )

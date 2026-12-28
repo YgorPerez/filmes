@@ -1,7 +1,10 @@
 // The Lançamentos (#641), over the build and the fixture's TMDB recordings
-// (`lancamentos-*-BR`, Today 2026-11-20): Pequenos Milagres in cinemas,
+// (`lancamentos-*-BR` and `estreias-tv-*`, Today 2026-11-20): Pequenos Milagres in cinemas,
 // Deserto Branco coming, Ventania outside the Catálogo, and Guardiões: Hora
-// Final, the most popular, in cinemas by its Brazilian date (#1971).
+// Final, the most popular, in cinemas by its Brazilian date (#1971); and the
+// shows (#4084): Luzes do Porto, out on Netflix, A Casa do Penhasco, coming on
+// no service, and Feira Livre, outside the Catálogo; and the fourth season of
+// Vila Serena, coming (#4085), and of Estação Norte the second, for Vera alone.
 // `E2E_SCREENSHOTS=<folder>` saves a capture of each screen.
 
 import {
@@ -45,7 +48,7 @@ test('Lançamentos: from Explorar to a release’s film page', async ({
       .getByRole('navigation', { name: 'Destaques' })
       .getByRole('link', { name: 'Lançamentos' }),
   ).toHaveAttribute('aria-current', 'page')
-  const now = page.getByRole('region', { name: 'Nos cinemas' })
+  const now = page.getByRole('region', { name: 'Já estreou' })
   // The most popular first, with its original title under the title.
   await expect(now.getByRole('listitem').first()).toContainText(
     'Guardiões: Hora Final',
@@ -108,7 +111,7 @@ test('Lançamentos: from Explorar to a release’s film page', async ({
   await expect(page).toHaveURL(/\/filme\/tt9000601$/)
 })
 
-// The Lançamentos open to a visitor (#2062, map #2059): Nos cinemas and
+// The Lançamentos open to a visitor (#2062, map #2059): Já estreou and
 // Chegando by popularity or by date, in the outside shell, with no Nota
 // prevista and nothing of Bruno; Entrar comes back to the same query. Her
 // page may be kept 10 minutes and is indexable; Bruno's stays private.
@@ -123,7 +126,7 @@ test('a visitor reads the Lançamentos, and Entrar brings her back', async ({
   expect(html).not.toMatch(/noindex/)
   expect(html).not.toMatch(/bruno/i)
 
-  const now = page.getByRole('region', { name: 'Nos cinemas' })
+  const now = page.getByRole('region', { name: 'Já estreou' })
   await expect(now.getByRole('listitem').first()).toContainText(
     'Guardiões: Hora Final',
   )
@@ -145,7 +148,12 @@ test('a visitor reads the Lançamentos, and Entrar brings her back', async ({
   // Nos cinemas alone, the "Ver todos" of her Hoje's row, stays.
   await page.goto('/lancamentos?onde=cinema')
   await expect(page).toHaveURL(/\/explorar\?destaque=lancamentos&onde=cinema$/)
-  await expect(now.getByRole('listitem').first()).toBeVisible()
+  await expect(
+    page
+      .getByRole('region', { name: 'Nos cinemas' })
+      .getByRole('listitem')
+      .first(),
+  ).toBeVisible()
   await expect(page.getByRole('link', { name: /^Deserto Branco/ })).toHaveCount(
     0,
   )
@@ -170,6 +178,105 @@ test('a visitor reads the Lançamentos, and Entrar brings her back', async ({
   const owner = await page.goto('/lancamentos')
   expect(owner?.headers()['cache-control']).toBe('private, no-store')
 })
+
+// The kinds of Explorar over the Lançamentos (#4084), in the address.
+test(
+  'Filmes, Séries and Anime cut the Lançamentos, and a show opens its sheet',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    await loginAsBruno(page)
+    await page.goto('/lancamentos')
+    const opened = page.getByRole('region', { name: 'Já estreou' })
+    const coming = page.getByRole('region', { name: 'Chegando' })
+    const show = opened.getByRole('link', { name: /^Luzes do Porto/ })
+    await expect(show).toHaveAccessibleName(/15 nov, Netflix$/)
+    await expect(show.getByText('Netflix')).toBeVisible()
+    await expect(
+      opened.getByRole('link', { name: /^Pequenos Milagres/ }),
+    ).toHaveAccessibleName(/Cinema$/)
+    await expect(
+      coming
+        .getByRole('link', { name: /^A Casa do Penhasco/ })
+        .getByText('Série'),
+    ).toBeVisible()
+    await expect(
+      coming.getByRole('link', { name: 'Feira Livre no TMDB' }),
+    ).toHaveAttribute('href', 'https://www.themoviedb.org/tv/65002')
+    await snap(page, info, 'lancamentos-tudo')
+
+    const kinds = page.getByRole('navigation', { name: 'Tipo de título' })
+    const shows = kinds.getByRole('link', { name: /^Séries/ })
+    await reactHydrated(shows)
+    await shows.click()
+    await expect(page).toHaveURL(/destaque=lancamentos&tipo=serie$/)
+    await expect(opened.getByRole('listitem')).toHaveCount(1)
+    await expect(coming.getByRole('listitem')).toHaveCount(3)
+    await snap(page, info, 'lancamentos-series')
+    // Another tap takes the shows out: films alone are in the cinemas.
+    await shows.click()
+    await expect(page).toHaveURL(/destaque=lancamentos&sem-tipo=serie$/)
+    const cinemas = page.getByRole('region', { name: 'Nos cinemas' })
+    await expect(cinemas.getByRole('listitem')).toHaveCount(3)
+    await expect(opened).toHaveCount(0)
+    await snap(page, info, 'lancamentos-filmes')
+    await page.reload()
+    await expect(cinemas.getByRole('listitem')).toHaveCount(3)
+
+    await page.goto('/lancamentos?tipo=serie')
+    await expect(page).toHaveURL(/destaque=lancamentos&tipo=serie$/)
+    await reactHydrated(show)
+    await show.click()
+    const sheet = page.getByRole('dialog', { name: 'Série' })
+    await expect(sheet.getByText('Luzes do Porto').first()).toBeVisible()
+    await sheet.getByRole('link', { name: 'Abrir página' }).click()
+    await expect(page).toHaveURL(/\/serie\/tt9408201$/)
+  },
+)
+
+// A new season (#4085) is its show's cover, with the season's number.
+test(
+  'a new season opens its show at that season, in the sheet and on the page',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    await loginAsBruno(page)
+    await page.goto('/lancamentos?tipo=serie')
+    await expect(
+      page.getByRole('link', { name: /^Estação Norte/ }),
+    ).toHaveCount(0)
+    const cover = page
+      .getByRole('region', { name: 'Chegando' })
+      .getByRole('link', { name: /^Vila Serena/ })
+    await expect(cover).toHaveAccessibleName(/3 dez, Temporada 4$/)
+    await expect(cover).toHaveAttribute('href', '/serie/tt9050701?temporada=4')
+    await reactHydrated(cover)
+    await cover.scrollIntoViewIfNeeded()
+    await snap(page, info, 'lancamentos-temporada')
+    await cover.click()
+    const sheet = page.getByRole('dialog', { name: 'Série' })
+    const season = (n: number) => ({
+      name: `Escolher temporada. Temporada ${n}`,
+    })
+    await expect(sheet.getByRole('button', season(4))).toBeVisible()
+    // The Catálogo has no Episódio of it yet.
+    await expect(
+      sheet.getByText('Ainda não temos os episódios da Temporada 4.'),
+    ).toBeVisible()
+    await sheet.getByRole('button', season(4)).scrollIntoViewIfNeeded()
+    await snap(page, info, 'temporada-folha')
+    await sheet.getByRole('link', { name: 'Abrir página' }).click()
+    await expect(page).toHaveURL(/\/serie\/tt9050701\?temporada=4$/)
+    await expect(page.getByRole('button', season(4))).toBeVisible()
+
+    // One it has shows its Episódios, also to a visitor.
+    await page.context().clearCookies()
+    await page.goto('/serie/tt9050701?temporada=2')
+    await expect(page.getByRole('button', season(2))).toBeVisible()
+    await expect(
+      page.getByRole('list', { name: 'Temporada 2' }).getByRole('listitem'),
+    ).toHaveCount(2)
+    await snap(page, info, 'temporada-pagina')
+  },
+)
 
 test(
   'the release sheet closes back to its cover',

@@ -1,6 +1,11 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import type { ComponentProps, ReactNode } from 'react'
+import { useState, type ComponentProps, type ReactNode } from 'react'
 import { expect, fn, userEvent, within } from 'storybook/test'
+import {
+  pickTold,
+  type PickStage,
+  type PlayerPick,
+} from '@filmes/finder/player-pick'
 import type { SourceDetail } from '@filmes/finder/source-details'
 import FinderPlayer from './finder-player'
 import { useWait } from './player-loading'
@@ -152,6 +157,116 @@ export const Picked: Story = {
   },
 }
 
+const at720 = { ...source, next: 3 }
+const to1080: PlayerPick = {
+  kind: 'quality',
+  asked: { quality: 1080 },
+  playing: { quality: 720 },
+}
+const toGerman: PlayerPick = {
+  kind: 'voice',
+  asked: { language: 'de' },
+  playing: { language: 'pt-BR' },
+}
+const told = (pick: PlayerPick, stage: PickStage) => ({
+  kind: pick.kind,
+  told: pickTold(pick, stage),
+})
+
+/** The notice over the film, which a screen reader hears from one place. */
+async function notice(canvas: HTMLElement, text: string) {
+  const said = await within(canvas).findAllByText(text)
+  await expect(said).toHaveLength(1)
+  await expect(said[0]!.closest('[role=status]')).not.toBeNull()
+}
+
+/** She picked 1080p over 720p (#3914): the button says it at once with the
+ * loading mark, the notice says what is coming, and the film goes on. */
+export const Changing: Story = {
+  args: {
+    player: {
+      ...player,
+      pending: true,
+      pickedQuality: 1080,
+      pick: told(to1080, 'asked'),
+    },
+    source: at720,
+  },
+  play: async ({ canvasElement }) => {
+    const row = await bar(canvasElement)
+    const button = await row.findByRole('button', {
+      name: 'Qualidade: 1080p, mudando',
+    })
+    await expect(button.querySelector('[data-changing]')).toBeVisible()
+    await notice(canvasElement, 'Mudando para 1080p…')
+    // Another pick may take its place, and a tap on what plays cancels it.
+    await userEvent.click(button)
+    const list = within(
+      await within(document.body).findByRole('dialog', { name: 'Qualidade' }),
+    )
+    await expect(list.getByRole('radio', { name: /1080p/ })).toBeChecked()
+    await userEvent.click(list.getByRole('radio', { name: /720p/ }))
+    await expect(chose).toHaveBeenLastCalledWith(720, false)
+    await userEvent.keyboard('{Escape}')
+  },
+}
+
+/** A pick that nothing answers, once the story says so. */
+function Unanswered(props: ComponentProps<typeof Player>) {
+  const [stage, setStage] = useState<'asked' | 'failed'>('asked')
+  const changing = stage === 'asked'
+  return (
+    <>
+      <Player
+        {...props}
+        player={{ ...player, pending: changing, pick: told(to1080, stage) }}
+      />
+      <button type="button" onClick={() => setStage('failed')}>
+        Nada abre
+      </button>
+    </>
+  )
+}
+
+/** Nothing at 1080p opened: the button goes back to what plays. */
+export const NotOpened: Story = {
+  args: { source: at720 },
+  render: (args) => <Unanswered {...args} />,
+  play: async ({ canvasElement }) => {
+    const row = await bar(canvasElement)
+    await notice(canvasElement, 'Mudando para 1080p…')
+    await userEvent.click(
+      within(canvasElement).getByRole('button', { name: 'Nada abre' }),
+    )
+    await notice(canvasElement, '1080p não abriu. Continua em 720p.')
+    const button = row.getByRole('button', { name: 'Qualidade: 720p' })
+    await expect(button.querySelector('[data-changing]')).toBeNull()
+  },
+}
+
+/** A voice that is in another file: the mark is on Voz. */
+export const ChangingVoice: Story = {
+  args: {
+    player: {
+      ...player,
+      pending: true,
+      pick: told(toGerman, 'asked'),
+    },
+    source: at720,
+  },
+  play: async ({ canvasElement }) => {
+    const row = await bar(canvasElement)
+    const voice = await row.findByRole('button', {
+      name: 'Voz: Alemão, mudando',
+    })
+    await expect(voice.querySelector('[data-changing]')).toBeVisible()
+    await expect(
+      row.getByRole('button', { name: 'Qualidade: 720p' }),
+    ).toBeVisible()
+    await notice(canvasElement, 'Mudando para alemão…')
+  },
+}
+
 /** Opções no longer has Fonte nor Qualidade. */
 export const OptionsWithoutThem: Story = {
   play: async ({ canvasElement }) => {
@@ -170,8 +285,8 @@ export const OptionsWithoutThem: Story = {
   },
 }
 
-/** The card's frame on a 360 px phone: the button gives way to the other
- * seven of an episode's bar. */
+/** The card's frame on a 360 px phone: the button is one of the seven of an
+ * episode's bar, whose Episódios is in Opções (#3780). */
 export const NarrowCard: Story = {
   decorators: [
     (Story: () => ReactNode) => (
@@ -211,6 +326,9 @@ export const NarrowCard: Story = {
       b.getBoundingClientRect(),
     )
     await expect(boxes).toHaveLength(7)
+    await expect(
+      row.getByRole('button', { name: 'Qualidade: 1080p' }),
+    ).toBeVisible()
     const { left, right } = canvasElement
       .querySelector('[data-player]')!
       .getBoundingClientRect()

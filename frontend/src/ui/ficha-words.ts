@@ -10,13 +10,21 @@ export const FILM_DETAILS = {
   studios: ['Estúdio', 'Estúdios'],
   /** Wikidata's "distributed by" (P750), streaming services too (#1087). */
   distributors: ['Distribuição', 'Distribuição'],
+  /** In the order the Ficha shows them. */
   crew: {
     director: 'Direção',
     writer: 'Roteiro',
+    originalAuthor: 'Autoria original',
     cinematography: 'Fotografia',
-    producer: 'Produção',
+    editor: 'Montagem',
     music: 'Música',
-  },
+    producer: 'Produção',
+    casting: 'Produção de elenco',
+    productionDesigner: 'Direção de arte',
+    costumeDesigner: 'Figurino',
+  } satisfies Record<keyof FilmCrew, string>,
+  /** The portraits over the list, for a screen reader. */
+  faces: 'Equipe principal',
   cast: 'Elenco',
   tags: 'Tags',
   ageRating: 'Classificação',
@@ -35,13 +43,25 @@ export const foreignRating = (rating: ClassIndRating, country: string | null) =>
 export const foreignRatingPrefix = 'Classificação de outro país: '
 
 /** The crew the Ficha técnica shows, in its order. */
-export const CREW_ROLES: ReadonlyArray<keyof FilmCrew> = [
+export const CREW_ROLES = Object.keys(FILM_DETAILS.crew) as ReadonlyArray<
+  keyof FilmCrew
+>
+
+/** The roles the title page shows as portraits (#4524); the others stay in
+ * its list. */
+export const FACE_ROLES = [
   'director',
   'writer',
-  'cinematography',
-  'producer',
   'music',
-]
+] as const satisfies ReadonlyArray<keyof FilmCrew>
+
+export const isFaceRole = (role: keyof FilmCrew) =>
+  FACE_ROLES.some((face) => face === role)
+
+/** Whether the Ficha names anyone of the crew: then "Ver toda a equipe" is
+ * under it (#3814). */
+export const hasCrew = ({ crew }: Pick<FilmDetails, 'crew'>) =>
+  CREW_ROLES.some((role) => crew[role].length > 0)
 
 /** Whether the Ficha técnica has anything to show; the Elenco has a tab of
  * its own. */

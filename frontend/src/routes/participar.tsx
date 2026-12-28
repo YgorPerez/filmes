@@ -15,7 +15,7 @@ import {
   sessionLinkHome,
   sessionLinkPath,
 } from '#/content/paths'
-import { readSessionLink } from '#/content/session-link'
+import type { readSessionLink } from '#/content/session-link'
 import { sessionPath } from '#/content/paths'
 import { GuestJoin } from '#/ui/guest-link'
 import { JOIN_CODE } from '#/ui/import-status'
@@ -53,7 +53,11 @@ export const Route = createFileRoute('/participar')({
     const asked = askedLinkPage(location.pathname)
     const { link, closed, card } = await queryClient.fetchQuery({
       queryKey: ['participar', search],
-      queryFn: () => readSessionLink({ data: search }),
+      // Not imported above: the entry of every page would carry it.
+      queryFn: async () =>
+        (await import('#/content/session-link')).readSessionLink({
+          data: search,
+        }),
       staleTime: SHARED_MS,
     })
     return {

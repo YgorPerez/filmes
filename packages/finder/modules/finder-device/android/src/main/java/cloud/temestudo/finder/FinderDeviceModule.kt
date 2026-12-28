@@ -26,6 +26,8 @@ class FinderDeviceModule : Module() {
         // The one that waits: React Native closes the app right after it.
         Function("crashed") { failure: String -> bridge.crashed(failure) }
         Function("online") { bridge.online() }
+        Function("tick") { bridge.tick() }
+        Function("keepAwake") { on: Boolean -> bridge.keepAwake(on) }
         AsyncFunction("clearImport") { bridge.clearImport() }
         AsyncFunction("pickImport") { promise: ExpoPromise -> bridge.pickImport(promise.react()) }
         AsyncFunction("playSupplied") { link: String?, promise: ExpoPromise -> bridge.playSupplied(link, promise.react()) }
@@ -49,11 +51,15 @@ class FinderDeviceModule : Module() {
         AsyncFunction("call") { action: String, body: String?, promise: ExpoPromise ->
             bridge.call(action, body, promise.react())
         }
+        AsyncFunction("logo") { url: String, promise: ExpoPromise -> bridge.logo(url, promise.react()) }
         View(TrailerView::class) {
             Events("onSaid")
-            Prop("page") { view: TrailerView, page: String -> view.show(page) }
-            Prop("sound") { view: TrailerView, on: Boolean -> view.sound(on) }
-            OnViewDestroys { view: TrailerView -> view.close() }
+            Prop("page") { view: TrailerView, page: String -> view.player.show(page) }
+            Prop("sound") { view: TrailerView, on: Boolean -> view.player.sound(on) }
+            // The TV's screen saver waits for the end of a video, not of a trailer, which has none.
+            Prop("awake") { view: TrailerView, on: Boolean -> view.keepScreenOn = on }
+            AsyncFunction("tell") { view: TrailerView, order: String -> view.player.tell(order) }
+            OnViewDestroys { view: TrailerView -> view.player.close() }
         }
         OnDestroy {
             device?.invalidate()

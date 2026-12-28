@@ -21,7 +21,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
-import { join } from 'node:path'
+import { join, posix } from 'node:path'
 import { parseEnv } from 'node:util'
 import type { KeptReport } from '@filmes/engine'
 import { failureReportOf } from '@filmes/engine/failure-fields'
@@ -39,6 +39,7 @@ import {
   newJob,
   notRepeated,
   today,
+  UsageLimit,
   type World,
 } from './steps.ts'
 import { inTurn, run, Workspace } from './workspace.ts'
@@ -71,6 +72,15 @@ function numberOf(id: unknown) {
   return Number(id)
 }
 
+/** Codes the hourly routine records as not_repeated for the Owner to read. */
+function skipLacking(code: string) {
+  if (code.startsWith('missed_')) return ['file'] as const
+  // Slow playback starts and UI frame drops stay for the Owner to read (#4420).
+  if (code === 'slow_start') return ['network'] as const
+  if (code === 'low_fps') return ['device'] as const
+  return undefined
+}
+
 /** The Falha as a job of its own, or where it was left with no report. */
 async function take(world: World, failure: number): Promise<Job | string> {
   const { exit, out } = await world.failures('failure', String(failure))
@@ -95,6 +105,8 @@ async function take(world: World, failure: number): Promise<Job | string> {
     if (said.exit !== 0) throw new Error(`failures state: exit ${said.exit}`)
     return 'over'
   }
+  const skipped = skipLacking(code)
+  if (skipped !== undefined) return notRepeated(world, failure, skipped)
   // A stranger may add to a Falha of someone's: hers is the one read.
   const known = reports.find(
     (kept) => kept.account !== null || client === 'server',
@@ -129,6 +141,8 @@ async function work(world: World): Promise<LastRun> {
     report.result = 'failed'
     report.problem = `see ${state.keepError(failure, error)}`
   }
+  /** The account is over its limit: the agent waits for the next run. */
+  let limited = false
   const go = async (failure: number, job: () => Promise<Job | string>) => {
     if (report.result !== 'failed') report.result = 'worked'
     try {
@@ -136,6 +150,7 @@ async function work(world: World): Promise<LastRun> {
       report.failures[failure] =
         typeof found === 'string' ? found : await advance(world, found)
     } catch (error) {
+      limited ||= error instanceof UsageLimit
       report.failures[failure] = 'failed'
       failed(failure, error)
     }
@@ -143,9 +158,12 @@ async function work(world: World): Promise<LastRun> {
   try {
     // What a run that died left, before anything new.
     await clean(world)
-    await inTurn(state.jobs(), (job) => go(job.failure, async () => job))
+    await inTurn(state.jobs(), async (job) => {
+      if (limited && job.phase === 'investigating') return
+      await go(job.failure, async () => job)
+    })
     for (;;) {
-      if (state.paused) break
+      if (state.paused || limited) break
       // What someone answers for goes first; the strangers' have a limit.
       const next = (await news(world))
         ?.filter(
@@ -260,8 +278,9 @@ const ownFolder = (folder: string) => join(folder, 'own')
 
 /** The unit files. The timer is written, and never enabled here. */
 export function units(folder: string) {
-  const script = join(
-    ownFolder(folder),
+  const script = posix.join(
+    folder,
+    'own',
     'frontend',
     'scripts',
     'routine',

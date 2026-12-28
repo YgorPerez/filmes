@@ -1,3 +1,4 @@
+import { ON_DEMAND_CONCURRENCY } from '../sources/concurrency.ts'
 import { num, text, numOrNull, LINK_PREDICATE } from '../sqlite/row.ts'
 import { originNames, readOrigins } from './origins.ts'
 import {
@@ -13,6 +14,23 @@ import {
   displayTitleSql,
   genreInPortuguese,
 } from './title.ts'
+import type { FilmRef } from './search.ts'
+import {
+  filmsClause,
+  orCredited,
+  type TmdbKind,
+  tmdbNumberOf,
+} from './tmdb-credits.ts'
+import {
+  entryKnownFor,
+  byRank,
+  entitiesOf,
+  entryNames,
+  type EntryMatch,
+  isTmdbEntry,
+  searchEntries,
+  withEntries,
+} from './tmdb-choices.ts'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { Effect, Schema } from 'effect'
@@ -25,16 +43,13 @@ import {
 import { resolvePerson } from '../people/people.ts'
 import { cachedRead, Run } from '../runtime/Run.ts'
 import { SEARCH_MIN_LENGTH, SEARCH_LIMIT } from './search.ts'
-import {
-  ON_DEMAND_CONCURRENCY,
-  sameServiceIds,
-  type WatchProviders,
-} from '../sources/Source.ts'
+import { sameServiceIds, type WatchProviders } from '../sources/Source.ts'
 import { Tmdb } from '../sources/Tmdb.ts'
 import type { TitleKind } from '../recommendation/candidates.ts'
 import { ANIME_SQL } from './title-kind.ts'
 import {
   PERSON_PREDICATES,
+  PERSON_ROLES,
   moodMembership,
   tagMembership,
 } from '../recommendation/constraints/filters.ts'
@@ -426,6 +441,9 @@ const CREDIT_PREDICATES = {
   studios: 'estudio',
 } as const
 
+/** Their role in TMDB's credits. */
+const CREDIT_ROLES = { composers: 'music', studios: 'studio' } as const
+
 export type FilterItemField = 'sagas' | keyof typeof CREDIT_PREDICATES
 
 /** Read the names and fold them once per catalog, not on each keystroke. */
@@ -453,9 +471,94 @@ const credits = (db: Connection, predicate: string) =>
     ),
   )
 
-/** A QID from a link, or a name, exact matches first. A subseries is a
+/** An item of Filtros a search finds. */
+export interface FilterItemMatch {
+  readonly id: string
+  readonly label: string
+  readonly exact: boolean
+  /** Its best known title, when another one found has the same name. A list,
+   * as the search's, so a child's profile loses the title and not the item. */
+  readonly knownFor?: ReadonlyArray<FilmRef>
+}
+
+/** What the best known title of an item is. */
+const knownTitle = (
+  db: Connection,
+  field: keyof typeof CREDIT_PREDICATES,
+  id: string,
+) =>
+  Effect.gen(function* () {
+    const { films } = yield* entryKnownFor(db, id)
+    const row =
+      films[0] ??
+      (yield* db.get(
+        `SELECT f.id, ${displayTitleSql('f')} AS titulo, f.ano FROM arestas a
+         JOIN filmes f ON f.id = a.filme_id
+         WHERE a.entidade_id = ? AND a.predicado = ?
+         ORDER BY f.votos DESC, f.id LIMIT 1`,
+        id,
+        CREDIT_PREDICATES[field],
+      ))
+    if (row === undefined) return {}
+    const knownFor: FilmRef[] = [
+      {
+        id: text(row, 'id'),
+        title: text(row, 'titulo'),
+        year: numOrNull(row, 'ano'),
+      },
+    ]
+    return { knownFor }
+  })
+
+/** The composers or the studios a name finds: the Catálogo's and those only
+ * TMDB has (#3820), told apart by a title when two share a name. */
+const searchCredits = (field: keyof typeof CREDIT_PREDICATES, query: string) =>
+  Effect.gen(function* () {
+    const sqlite = yield* Sqlite
+    return yield* sqlite.read((db) =>
+      Effect.gen(function* () {
+        const entries = yield* searchEntries(
+          db,
+          ENTRY_KIND[field] ?? 'company',
+          query,
+          SEARCH_LIMIT,
+          CREDIT_ROLES[field],
+        )
+        const items = isTmdbEntry(query.trim().toLowerCase())
+          ? entries
+          : bestOf([
+              ...rankedItems(
+                yield* credits(db, CREDIT_PREDICATES[field]),
+                searchKey(query),
+              ),
+              ...entries,
+            ])
+        const named = Map.groupBy(items, ({ label }) => searchKey(label))
+        return yield* Effect.forEach(items, ({ id, label, rank }) =>
+          Effect.gen(function* () {
+            const same = named.get(searchKey(label)) ?? []
+            return {
+              id,
+              label,
+              exact: rank === 0,
+              ...(same.length > 1 && (yield* knownTitle(db, field, id))),
+            } satisfies FilterItemMatch
+          }),
+        )
+      }),
+    )
+  })
+
+/** An id from a link, or a name, exact matches first. A subseries is a
  * filter in its own right even if the whole franchise covers it. */
-export const searchFilterItems = (field: FilterItemField, query: string) =>
+export const searchFilterItems = (
+  field: FilterItemField,
+  query: string,
+): Effect.Effect<
+  ReadonlyArray<FilterItemMatch>,
+  EngineError | SqliteError,
+  Sqlite | Environment
+> =>
   Effect.gen(function* () {
     const key = searchKey(query)
     if (key.length < SEARCH_MIN_LENGTH) return []
@@ -479,10 +582,8 @@ export const searchFilterItems = (field: FilterItemField, query: string) =>
         exact: true,
       }))
     }
-    const items =
-      field === 'sagas'
-        ? yield* knownSagas(false)
-        : yield* sqlite.read((db) => credits(db, CREDIT_PREDICATES[field]))
+    if (field !== 'sagas') return yield* searchCredits(field, query)
+    const items = yield* knownSagas(false)
     // A ternary, not an early return: v8 counts the implicit else of an `if`
     // that returns right after a `yield*` as -1, which fallow can't parse.
     return qid === null ? ranked(items, key) : exactItem(items, qid)
@@ -500,20 +601,26 @@ const exactItem = (items: ReadonlyArray<FilterItem>, qid: string) => {
   return item ? [{ id: item.id, label: item.label, exact: true }] : []
 }
 
+const rankedItems = (
+  items: ReadonlyArray<FilterItem>,
+  key: string,
+): EntryMatch[] =>
+  items.flatMap(({ id, label, keys, films }) => {
+    let rank = Infinity
+    for (const name of keys)
+      rank = Math.min(rank, rankOf(name, key) ?? Infinity)
+    return rank === Infinity ? [] : [{ id, label, rank, films }]
+  })
+
+const bestOf = (items: ReadonlyArray<EntryMatch>) =>
+  items.toSorted(byRank).slice(0, SEARCH_LIMIT)
+
 const ranked = (items: ReadonlyArray<FilterItem>, key: string) =>
-  items
-    .flatMap(({ id, label, keys, films }) => {
-      let rank = Infinity
-      for (const name of keys)
-        rank = Math.min(rank, rankOf(name, key) ?? Infinity)
-      return rank === Infinity ? [] : [{ id, label, rank, films }]
-    })
-    .sort(
-      (a, b) =>
-        a.rank - b.rank || b.films - a.films || a.id.localeCompare(b.id),
-    )
-    .slice(0, SEARCH_LIMIT)
-    .map(({ id, label, rank }) => ({ id, label, exact: rank === 0 }))
+  bestOf(rankedItems(items, key)).map(({ id, label, rank }) => ({
+    id,
+    label,
+    exact: rank === 0,
+  }))
 
 // The Galeria's editorial shelves (#658, map #461): a curated list of `config/curated_lists.toml`, an award of
 // `config/awards.toml`, won or nominated, and "Os 250 de maior nota" are filters of the Galeria, not a page of
@@ -982,11 +1089,29 @@ export interface ListFilter {
 
 export type ListFilterField = (typeof LIST_FILTER_FIELDS)[number]
 
+/** What has a page of its titles (#3817), and the filter each one is. */
+export const FACET_FIELD = {
+  studio: 'studios',
+  country: 'countries',
+  language: 'languages',
+} as const satisfies Readonly<Record<string, ListFilterField>>
+
+export type FacetKind = keyof typeof FACET_FIELD
+
+/** A studio, a country or an original language, by its Wikidata item. */
+export interface FacetRef {
+  readonly kind: FacetKind
+  readonly id: string
+}
+
 export interface ListFilters {
   /** A film passes with one value of each field given. */
   readonly include?: ListFilter
   /** A film with any of these values is out. */
   readonly exclude?: ListFilter
+  /** A film passes with every tag of `include`, not with one of them
+   * (#3843). It says nothing of fewer than two tags. */
+  readonly allTags?: boolean
   /** The offers a service counts by (#1177), as the Galeria's; the
    * default ones (subscription, free) when absent. Only with a service
    * (#1531). */
@@ -1023,6 +1148,20 @@ const ITEM_FIELDS: readonly ListFilterField[] = [
   'studios',
 ]
 const QID = /^Q\d+$/u
+
+/** The kind of TMDB's entries a field takes too (#3820). */
+const ENTRY_KIND: Partial<Record<ListFilterField, TmdbKind>> = {
+  people: 'person',
+  composers: 'person',
+  studios: 'company',
+}
+
+const isItemOf = (field: ListFilterField, id: string) => {
+  const kind = ENTRY_KIND[field]
+  return (
+    QID.test(id) || (kind !== undefined && tmdbNumberOf(kind, id) !== undefined)
+  )
+}
 
 const listFiltersInvalid = (message: string) =>
   engineError('invalid_usage', message)
@@ -1064,6 +1203,24 @@ const servicesAsked = (filters: ListFilters) =>
   valuesOf(filters.include, 'services').length > 0 ||
   valuesOf(filters.exclude, 'services').length > 0
 
+/** Whether a film needs every tag asked: of two or more. */
+const needsAllTags = (filters: ListFilters) =>
+  filters.allTags === true &&
+  new Set(valuesOf(filters.include, 'tags')).size > 1
+
+/** The values of a field a film needs one of, in as many lists as it has to
+ * pass: one of every value, or one each when it needs them all. */
+const eachAsked = <T>(
+  filters: ListFilters,
+  field: ListFilterField,
+  values: ReadonlyArray<T>,
+): ReadonlyArray<ReadonlyArray<T>> => {
+  if (values.length === 0) return []
+  return field === 'tags' && needsAllTags(filters)
+    ? values.map((value) => [value])
+    : [values]
+}
+
 /** The filters with each list once and the empty ones left out, as a
  * Session stores them. */
 export const normalListFilters = (filters: ListFilters): ListFilters => {
@@ -1083,6 +1240,7 @@ export const normalListFilters = (filters: ListFilters): ListFilters => {
     ...(include !== undefined && { include }),
     ...(exclude !== undefined && { exclude }),
     ...(offers.length > 0 && servicesAsked(filters) && { offerTypes: offers }),
+    ...(needsAllTags(filters) && { allTags: true }),
     ...(filters.topRated === true && { topRated: true }),
     ...(filters.notTopRated === true && { notTopRated: true }),
     ...boundsOf(filters),
@@ -1121,7 +1279,7 @@ function wrongValues(
       'services: cada serviço é o id de um provedor do TMDB',
     )
   if (ITEM_FIELDS.includes(field)) {
-    const wrong = values.map(String).find((id) => !QID.test(id))
+    const wrong = values.map(String).find((id) => !isItemOf(field, id))
     return wrong === undefined
       ? undefined
       : `${field} leva itens do Wikidata (veio '${wrong}')`
@@ -1212,6 +1370,26 @@ function moodClause(moods: ReadonlyArray<Mood>, weights: Weights): Clause {
 const listClause = (sql: (marks: string) => string, values: Clause['params']) =>
   ({ sql: sql(marks(values)), params: values }) satisfies Clause
 
+/** How the filters read. */
+interface ClauseOptions {
+  readonly awardStatus?: AwardStatus
+  /** A page that may hold Séries de TV counts their creators as people. */
+  readonly kind?: TitleKind
+  /** The titles TMDB lists now for each studio only it has (#3820). */
+  readonly studioTitles?: ReadonlyMap<string, ReadonlyArray<string>>
+  /** The titles on the page of each person (#4134). Explorar's; without it, as
+   * in a Sessão, she has her titles in `PERSON_ROLES`. */
+  readonly personTitles?: ReadonlyMap<string, ReadonlyArray<string>>
+  /** A studio or a person of the Catálogo also has the titles TMDB credits it
+   * on (#4128, #4149, #4227); with false, `arestas` alone. */
+  readonly credits?: boolean
+}
+
+const either = (one: Clause, other: Clause): Clause => ({
+  sql: `(${one.sql} OR ${other.sql})`,
+  params: [...one.params, ...other.params],
+})
+
 /** The test of one field's values: a film with any of them. Fails
  * `invalid_usage` on a Clima or a tag outside the vocabulary and on a
  * prize or a curated list outside the config. */
@@ -1219,8 +1397,13 @@ const fieldClause = (
   db: Connection,
   field: Exclude<ListFilterField, 'services' | YearField>,
   values: ReadonlyArray<string | number>,
-  awardStatus: AwardStatus,
-  kind: TitleKind,
+  {
+    awardStatus,
+    kind,
+    studioTitles,
+    personTitles,
+    credits,
+  }: Required<ClauseOptions>,
 ): Effect.Effect<Clause, EngineError | SqliteError, Environment> =>
   Effect.gen(function* () {
     const { weights } = yield* Environment
@@ -1305,20 +1488,48 @@ const fieldClause = (
         }
       }
       case 'composers':
-      case 'studios':
-        return {
-          sql: `f.id IN (SELECT filme_id FROM arestas WHERE predicado = ? AND entidade_id IN (${marks(values)}))`,
-          params: [CREDIT_PREDICATES[field], ...values],
-        }
+      case 'studios': {
+        const named = yield* withEntries(
+          db,
+          values.map(String),
+          (items) => ({
+            sql: `f.id IN (SELECT filme_id FROM arestas WHERE predicado = ? AND entidade_id IN (${marks(items)}))`,
+            params: [CREDIT_PREDICATES[field], ...items],
+          }),
+          CREDIT_ROLES[field],
+          studioTitles,
+        )
+        if (field !== 'studios' || !credits) return named
+        const studios = yield* entitiesOf(db, values.map(String))
+        return yield* orCredited(
+          db,
+          'company',
+          [...new Set(studios.values())],
+          named,
+          [CREDIT_ROLES.studios],
+        )
+      }
       case 'people': {
         const roles =
           kind === 'show'
             ? [...PERSON_PREDICATES, LINK_PREDICATE.creator]
             : PERSON_PREDICATES
-        return {
-          sql: `f.id IN (SELECT filme_id FROM arestas WHERE entidade_id IN (${marks(values)}) AND predicado IN (${marks(roles)}))`,
-          params: [...values, ...roles],
-        }
+        const ids = values.map(String)
+        const named = yield* withEntries(db, ids, (items) => ({
+          sql: `f.id IN (SELECT filme_id FROM arestas WHERE entidade_id IN (${marks(items)}) AND predicado IN (${marks(roles)}))`,
+          params: [...items, ...roles],
+        }))
+        const onPages = ids.flatMap((id) => personTitles.get(id) ?? [])
+        if (onPages.length > 0) return either(named, filmsClause(onPages))
+        if (!credits) return named
+        const people = yield* entitiesOf(db, ids)
+        return yield* orCredited(
+          db,
+          'person',
+          [...new Set(people.values())],
+          named,
+          PERSON_ROLES,
+        )
       }
     }
   })
@@ -1385,8 +1596,13 @@ function ratingClauses(filters: ListFilters, weights: Weights): Clause[] {
 export const listFilterClauses = (
   db: Connection,
   filters: ListFilters,
-  awardStatus: AwardStatus = 'won',
-  kind: TitleKind = 'film',
+  {
+    personTitles = new Map(),
+    awardStatus = 'won',
+    kind = 'film',
+    studioTitles = new Map(),
+    credits = true,
+  }: ClauseOptions = {},
 ): Effect.Effect<
   {
     readonly clauses: ReadonlyArray<Clause>
@@ -1398,6 +1614,13 @@ export const listFilterClauses = (
   Effect.gen(function* () {
     yield* checkListFilters(filters)
     const { today } = yield* Run
+    const options = {
+      awardStatus,
+      kind,
+      studioTitles,
+      personTitles,
+      credits,
+    }
     const clauses: Clause[] = [
       ...yearClause(filters.include, today),
       ...yearClause(filters.exclude, today).map(without),
@@ -1406,10 +1629,10 @@ export const listFilterClauses = (
       if (field === 'services' || isYearField(field)) continue
       const include = [...new Set(valuesOf(filters.include, field))]
       const exclude = [...new Set(valuesOf(filters.exclude, field))]
-      if (include.length > 0)
-        clauses.push(yield* fieldClause(db, field, include, awardStatus, kind))
+      for (const values of eachAsked(filters, field, include))
+        clauses.push(yield* fieldClause(db, field, values, options))
       if (exclude.length > 0) {
-        const clause = yield* fieldClause(db, field, exclude, awardStatus, kind)
+        const clause = yield* fieldClause(db, field, exclude, options)
         clauses.push(without(clause))
       }
     }
@@ -1461,6 +1684,7 @@ export const listFilterNames = (
         JSON.stringify(items),
       ))
         names[text(row, 'id')] = text(row, 'rotulo')
+    for (const [id, name] of yield* entryNames(db, items)) names[id] = name
     const sagas = all('sagas').map(String)
     if (sagas.length > 0) {
       const labels = yield* sagaLabels
@@ -1549,7 +1773,9 @@ export const listFiltersLabel = (
         valuesOf(filter, each).map((v) => valueText(each, v, names)),
       )
       if (values.length === 0) return []
-      return or ? [values.join(' ou ')] : values
+      if (!or) return values
+      const every = field === 'tags' && needsAllTags(filters)
+      return [values.join(every ? ' e ' : ' ou ')]
     })
   const include = [
     ...side(filters.include, true),

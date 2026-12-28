@@ -1,18 +1,22 @@
 // The app on this device: the native module, the clients that read the
 // server through it and the pages kept on it.
 import * as Updates from 'expo-updates'
+import { Linking } from 'react-native'
 import { bundleName, watchErrors } from './app-errors'
 import version from './app-version.json'
+import { timedReads } from './app-openings'
 import { limited } from './app-reads'
 import { downloadReceiver, finderClient } from './client'
 import { receiveConnection } from './connection'
 import { FinderDevice } from './device'
+import { reportFailure } from './failure-report'
 import { finderQrUrl } from './finder-qr'
 import { pendingLinks } from './handoff'
 import { keptSessions } from './kept-sessions'
 import { launchMemory } from './launch-shell'
 import { devicePageStore, authorizedPages } from './page-cache'
 import { openedProfile, personalClient, type PersonalClient } from './personal'
+import { AT_TMDB } from './release-list'
 import { type SitePath } from './site-pages'
 import { toast } from './toast'
 import { goesOut } from './update-restart'
@@ -27,6 +31,9 @@ export const device: {
   /** Whether an update may leave this page (#2945). */
   updateScreen(safe: boolean): void
   editingForm: (active: boolean) => void
+  /** Keeps the screen on while the pairing code shows (#4635); the player
+   * keeps its own. */
+  keepAwake: (on: boolean) => void
   view(body: string): void
   /** Looks for the sources [body] would play, ahead of the tap (#2803), on mobile data
    * the list alone (#3244); null when its page was left. */
@@ -67,11 +74,7 @@ export function finishPractice() {
   device.finishPractice()
 }
 
-export async function network(action: string, body?: Record<string, unknown>) {
-  return JSON.parse(
-    await device.call(action, body ? JSON.stringify(body) : null),
-  )
-}
+export const network = timedReads((action, body) => device.call(action, body))
 
 /** A page of the site the app has none for, in the browser. */
 export function openWeb(path: string) {
@@ -79,6 +82,30 @@ export function openWeb(path: string) {
   device
     .call('navegador', JSON.stringify({ path }))
     .catch(() => toast('Não foi possível abrir o navegador.'))
+}
+
+/** TMDB's page of a title out of the Catálogo (#4086). The TV has no browser. */
+export function openAtTmdb(url: string) {
+  if (device.television) return toast(AT_TMDB.none)
+  goesOut()
+  Linking.openURL(url).catch((error: unknown) => {
+    reportFailure({ operation: 'action', error })
+    toast('Não foi possível abrir o navegador.')
+  })
+}
+
+/** A page of the site in Chrome, by its name, which only it can cast from
+ * (#4030); false when this phone has no Chrome to open. */
+export async function openChrome(path: string) {
+  goesOut()
+  try {
+    await device.call('navegador', JSON.stringify({ path, chrome: true }))
+    return true
+  } catch {
+    // The native side refuses it for this alone, and the player keeps the
+    // reason in its trace (`no_chrome`).
+    return false
+  }
 }
 
 /** The native player, with the play's JSON. */

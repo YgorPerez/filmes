@@ -36,6 +36,7 @@ import java.util.concurrent.locks.Condition
 import kotlin.concurrent.thread
 import org.junit.After
 import org.junit.Assert.*
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -53,6 +54,8 @@ private const val MB = 1024 * 1024
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class FilmAheadTest {
+    // Media3 keeps the decoders it found, so another class in this JVM may have found none (#4259).
+    @get:Rule val decoders = Decoders()
     private val app = RuntimeEnvironment.getApplication()
     private val film = FilmServer()
     private val playback = TitlePlayback(null)
@@ -163,6 +166,23 @@ class FilmAheadTest {
         media.until("two minutes") { kept() >= 105 }
     }
 
+    @Test fun whileAnotherFileGetsReadyOnlyTwentySecondsAreHeld() {
+        for (heap in listOf(24, 256)) {
+            connected(TRANSPORT_WIFI)
+            var trial = true
+            playback.yields = { trial }
+            val media = open(heap)
+            media.until("twenty seconds") { media.bufferedPosition >= 7_000 && !media.isLoading }
+            media.rest()
+            assertTrue("${kept()} s", kept() in 15..40)
+            trial = false
+            media.until("two minutes") { maxOf(kept(), media.bufferedPosition / 1000) >= 105 }
+            media.release()
+            player = null
+            VideoCache.clear(app)
+        }
+    }
+
     @Test fun mobileDataEndsWhatTheDiskHeldAhead() {
         connected(TRANSPORT_WIFI)
         film.slow = true
@@ -243,6 +263,23 @@ class FilmAheadTest {
         reader.close()
     }
 
+    /** The text of the file is read beside the film (#3917): the player rests, and the disk still wants more. */
+    @Test fun theFilesTextWaitsForTheReadingAhead() {
+        val stream = Stream(blocks = 97)
+        val source = reading(stream)
+        val reader = source.begin()
+        assertTrue(stream.dry.await(10, TimeUnit.SECONDS))
+        playback.loading = false
+        playback.ahead = source
+        val text = FixtureReading()
+        text.file.start(playback)
+        text.assertWaits()
+        stream.blocks.release(10_000)
+        text.assertSent()
+        assertFalse(source.more)
+        reader.close()
+    }
+
     /** On mobile data nothing more is wanted: what is on its way to the disk ends there. */
     @Test fun whatIsNoLongerWantedIsNotRead() {
         val network = AtomicLong()
@@ -260,7 +297,9 @@ class FilmAheadTest {
 
     /** A side-loaded subtitle comes through the same player, and ends while the film goes on. */
     @Test fun aSubtitleNeverTakesTheFilmsPlace() {
-        val source = reading(Stream(blocks = 10_000), Stream(blocks = 1))
+        // It has more than the first share, 819 blocks, and less than the room, 1024, so the reading still wants more when it is asked (#4598).
+        val stream = Stream(blocks = 900)
+        val source = reading(stream, Stream(blocks = 1))
         val reader = source.begin()
         val captions = source.createDataSource()
         captions.open(DataSpec(Uri.parse("https://finder.example/pt.vtt")))
@@ -271,6 +310,7 @@ class FilmAheadTest {
         // The player says it many times a second: one that finds the reading busy is let go.
         repeat(1_000) { if (!source.more) source.hold(full = true, share = 0.1) }
         assertTrue(source.more)
+        stream.blocks.release(10_000)
         reader.close()
     }
 

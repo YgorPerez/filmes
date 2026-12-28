@@ -9,8 +9,15 @@ import {
   type ShelfData,
 } from './client'
 import { type HouseholdHome } from './household-page'
+import { type Filters } from './discovery'
 import { type opening, type Opening, type Tab } from './loading'
 import { type AskDraft } from './request-guide'
+import { type Facet } from './facet-page'
+import { type FacetTitles, type PageTitles } from './facet-titles'
+import { type NameAnswer } from './name-page'
+import { type NameSearch } from './name-search'
+import { type CreditVisit } from './title-page'
+import { similarOn } from './similar-list'
 import { type Film } from './screens'
 import { type SessionAccess } from './session-access'
 import { type ProfileSection } from './profile-sections'
@@ -18,6 +25,7 @@ import { type MenuRow } from './settings-screens'
 import { type SitePath } from './site-pages'
 import { type Search } from './title-search'
 import { type SocialSection } from './tv-social'
+import { type SocialRoute } from './social-parts'
 
 export type ProfilesHome = Extract<Home, { kind: 'profiles' }>
 export type ShelfScreen = Extract<Screen, { kind: 'shelf' }>
@@ -38,11 +46,28 @@ export type Menu = {
   focus?: MenuRow
   kind: 'menu'
   settings?: true
+  /** Another each time she is back on it (#3684): her row of Para ver is read
+   * again. */
+  visit?: number
   /** Her PIN is asked over Você, for what waits there (#3425). */
   unlock?: true
   home: ProfilesHome
   back?: ShelfScreen
 }
+
+/** Para ver [to watch] (#3684): over the phone's Você, which `menu` keeps, and
+ * a destination of the TV's menu. `back`: her shelves behind it. */
+export type ToWatchScreen = {
+  kind: 'toWatch'
+  back: ShelfScreen
+  menu?: Menu
+  /** Another each time she is back on it: it is read again. */
+  visit?: number
+}
+
+let visits = 0
+/** Tells one visit to Para ver, or to the row of it in Você, from another. */
+export const nextVisit = () => ++visits
 
 /** The Casa (#2988), back to Você, and its Ajustes técnicos, back to it. */
 export type HouseholdScreen = {
@@ -72,7 +97,14 @@ export type Screen =
       notice?: string
     }
   /** `visit`: as the Sessões'. */
-  | { kind: 'friends'; back: ShelfScreen; visit?: number }
+  | {
+      kind: 'friends'
+      back: ShelfScreen
+      visit?: number
+      /** What a Resenha on a title's page opened (#3832), back to the title. */
+      route?: SocialRoute
+    }
+  | ToWatchScreen
   /** Conectar celular on the TV (#3035), back to its row of Você (#3424). */
   | { kind: 'connect'; back: Menu }
   /** The TV's remote on the phone (#3036), over the page she was on. */
@@ -88,6 +120,8 @@ export type Screen =
       list?: SessionsScreen
       /** What it asks from the start (#2978). */
       start?: AskDraft
+      /** The person's page that asks for her (#4518). */
+      from?: NameScreen
     }
   /** A Sessão (#2156), back to the list it opened from, or the home. */
   | {
@@ -98,7 +132,7 @@ export type Screen =
       list?: SessionsScreen
       originCard?: string
     }
-  /** `section`: what she came to change, Meu perfil or Reprodução (#2961). */
+  /** `section`: what she came to change, Editar perfil or Reprodução (#2961). */
   | {
       kind: 'accounts'
       id: string
@@ -169,11 +203,35 @@ export type Screen =
       kind: 'shelf'
       household: string
       shelf: ShelfData
-      film?: Film & { lookupCode?: string }
+      film?: Film & {
+        lookupCode?: string
+        credit?: CreditVisit
+      }
       fromSession?: Extract<Screen, { kind: 'session' }>
       /** What opened this title: the Histórico with it in a row (#2885), or
-       * the page of another (#2978). */
-      from?: Extract<Screen, { kind: 'you' | 'friends' | 'social' | 'shelf' }>
+       * the page of another (#2978), or Para ver or its row in Você (#3684),
+       * or the TV's remote (#3766). */
+      from?: Extract<
+        Screen,
+        {
+          kind:
+            | 'you'
+            | 'friends'
+            | 'social'
+            | 'shelf'
+            | 'facet'
+            | 'name'
+            | 'toWatch'
+            | 'menu'
+            | 'remote'
+        }
+      >
+      /** The title whose theme opened this Explorar (#3842), or the page of a
+       * studio, a country or a language (#3818): Back out of the search
+       * returns to it. */
+      exploredFrom?: Extract<Screen, { kind: 'shelf' | 'facet' }>
+      /** The filters over the Parecidos of `film` (#3841). */
+      similar?: SimilarSearch
       /** The Casa plays nothing (#2610): no play action, no download. */
       playback?: false
       viewers: Profile[]
@@ -184,6 +242,64 @@ export type Screen =
        * opens them (#2170). */
       pending?: ScreenLoader
     }
+  | FacetScreen
+  | NameScreen
+
+/** The filters over the Parecidos of the title `film` (#3841). */
+export type SimilarSearch = Search & { film: string; filters: Filters }
+
+/** The page of a studio, a country or a language (#3818, #4519), over the title
+ * or the shelves that opened it. */
+export type FacetScreen = {
+  kind: 'facet'
+  facet: Facet
+  /** Its name, when what opened it says it: the header waits for nothing. */
+  name?: string
+  back: ShelfScreen
+  search: Search & { filters: Filters }
+  /** On the TV, which mounts the page again: the title she opened from it, and
+   * the ones that were there. */
+  picked?: string
+  held?: FacetTitles
+}
+
+/** The page as it opens, the newest first unless `filters` says so. */
+export const facetScreen = (
+  back: ShelfScreen,
+  facet: Facet,
+  {
+    name,
+    filters = { ordem: 'ano' },
+  }: { name?: string; filters?: Filters } = {},
+): FacetScreen => ({
+  kind: 'facet',
+  facet,
+  name,
+  back,
+  search: { query: '', filters },
+})
+
+/** The page of a person (#4518), over the title or the shelves that opened
+ * it. */
+export type NameScreen = {
+  kind: 'name'
+  id: string
+  /** Hers, when what opened it says them: the header waits for nothing. */
+  name?: string
+  photo?: string
+  back: ShelfScreen
+  filters: NameSearch
+  /** On the TV, which mounts the page again: the title she opened from it, and
+   * the ones that were there. */
+  picked?: string
+  held?: PageTitles<NameAnswer>
+}
+
+export const nameScreen = (
+  back: ShelfScreen,
+  { id, name, photo }: Pick<CreditVisit, 'id' | 'photo'> & { name?: string },
+  filters: NameSearch = {},
+): NameScreen => ({ kind: 'name', id, name, photo, back, filters })
 
 export type ScreenLoader = (isCurrent: () => boolean) => Promise<Screen>
 
@@ -194,8 +310,9 @@ export type OpenOptions = Parameters<typeof opening>[1] & {
 
 /** Which page a screen shows, for its frame and its chrome. */
 export function pageOf(screen: Screen) {
+  if (screen.kind === 'facet' && screen.search.editing) return 'filters'
   if (screen.kind !== 'shelf') return screen.kind
-  if (screen.film) return 'film'
+  if (screen.film) return similarOn(screen)?.editing ? 'filters' : 'film'
   if (screen.search?.editing && screen.search.filters) return 'filters'
   return screen.search ? 'search' : 'shelf'
 }
@@ -203,6 +320,8 @@ export function pageOf(screen: Screen) {
 /** The width a page takes: one on its way takes that of the page it stands
  * for. */
 export function layoutOf(screen: Screen) {
+  // Explorar's grid.
+  if (screen.kind === 'facet' || screen.kind === 'name') return 'search'
   if (screen.kind !== 'start') return pageOf(screen)
   if (screen.shape === 'film') return 'film'
   return screen.shape === 'home' || screen.shape === 'grid' ? 'search' : 'start'

@@ -2,13 +2,16 @@ import type { FilmPage } from '@filmes/engine'
 import type { ShowDone } from '#/content/person-action'
 import type { FilmNotice, FilmRefusal } from '#/content/film-search'
 import type { TitlePage } from '@filmes/finder/title-page'
+import { cinemaTabPath, signInPath } from '#/content/paths'
 import { useTitleBack } from './title-back'
 import { PostAnswers } from './post-form'
 import { ScreenBackLink } from './ds/screen-back-link'
 import { FILM_PAGE } from './film-declared'
 import { EmptyState } from './ds/notice'
-import { FilmView, FilmViewSkeleton } from './film-view'
-import { useContext } from 'react'
+import { FilmView } from './film-view'
+import { FilmViewSkeleton } from './film-view-skeleton'
+import { TitleTop } from './film-more'
+import { useContext, type ReactElement } from 'react'
 import { QueryClientContext } from '@tanstack/react-query'
 import { answerOf } from './my-taste-queries'
 import { stampPoster } from './gallery-stamp'
@@ -29,6 +32,8 @@ const COLUMN = 'mx-auto w-full max-w-page px-gutter pt-10'
 
 type FilmScreenProps = {
   page: FilmPage | null
+  loadingShowtimes?: boolean
+  cinema?: ReactElement | 'sign-in'
   notice?: FilmNotice
   refusal?: FilmRefusal
   /** When Não vi's "Desfazer" stops (epoch ms, #2029). */
@@ -36,6 +41,8 @@ type FilmScreenProps = {
   /** The title page's view model (#2153). */
   view?: TitlePage | null
   done?: ShowDone
+  /** The season a show opens at (#4085); none, hers. */
+  season?: number
   /** The page's whole address, for its share button (#1175). */
   address?: string
   /** Nobody is logged in (#1175): the Catálogo's part, with the way in, and no way back into the app. */
@@ -46,11 +53,14 @@ type FilmScreenProps = {
  * (`refusal`); its `view` gives Onde assistir, Amigos que viram and the Listas, each when read. A show's page (#529) takes what its last marking did (`done`). */
 export function FilmScreen({
   page,
+  loadingShowtimes,
+  cinema,
   notice,
   refusal,
   undoUntil,
   view = null,
   done,
+  season,
   address,
   visitor = false,
 }: FilmScreenProps) {
@@ -59,7 +69,7 @@ export function FilmScreen({
   const stamp = useStampOnAnswer(page?.id)
   return (
     <PostAnswers onAnswer={stamp}>
-      <main className={MAIN}>
+      <main className={MAIN} aria-busy={loadingShowtimes}>
         {page === null ? (
           <div className={COLUMN}>
             {back}
@@ -70,11 +80,25 @@ export function FilmScreen({
         ) : (
           <FilmView
             page={page}
+            loadingShowtimes={loadingShowtimes}
+            cinema={
+              cinema === 'sign-in' ? (
+                <AppLink
+                  href={signInPath(cinemaTabPath(page.id))}
+                  className={buttonClass()}
+                >
+                  Entrar para ver horários e poltronas
+                </AppLink>
+              ) : (
+                cinema
+              )
+            }
             view={view}
             notice={notice}
             refusal={refusal}
             undoUntil={undoUntil}
             done={done}
+            season={season}
             address={address}
             visitor={visitor}
             back={back}
@@ -101,7 +125,10 @@ export function FilmScreenSkeleton({ visitor = false }: { visitor?: boolean }) {
   const back = useTitleBack(visitor)
   return (
     <main className={MAIN}>
-      <FilmViewSkeleton paged back={back && <ScreenBackLink back={back} />} />
+      <FilmViewSkeleton
+        paged
+        top={back && <TitleTop back={<ScreenBackLink back={back} />} />}
+      />
     </main>
   )
 }

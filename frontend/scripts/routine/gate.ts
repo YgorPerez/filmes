@@ -31,10 +31,12 @@ const REFUSED = [
   // Who someone is, and what they may see and do: every file with an access check of its own.
   /^packages\/engine\/src\/(households\/|(export\/(csv|trakt|kinds\/index)|imports\/restore|people\/(accounts|actions|consent|edit|profile-approval)|social\/(visibility|moderation|friend-invite))\.ts$)/,
   /^frontend\/src\/(start|server|content\/owner)\.ts$/,
-  /^frontend\/src\/platform\/(owners|profile-session|device-profile|child-profile|pin-tries|site-sign-in|auth-database-path|device-sessions|mcp-endpoint|form-post|server-env|households|household-share|shared-browsers|lists|people|operations|platform-keys|addon-status|push|imports|trakt|invitation|paired-download|session-(link|votes)|signing-key|friend-invite|video-proxy|finder-(handoff|household-share|personal|import|tv-social|cursors))\.ts$/,
+  /^frontend\/src\/platform\/(owners|web-tv|tv-page|page-cookie|cast|profile-session|device-profile|child-profile|pin-tries|site-sign-in|auth-database-path|device-sessions|mcp-endpoint|form-post|server-env|households|household-share|shared-browsers|lists|people|operations|platform-keys|addon-status|push|imports|trakt|invitation|paired-download|session-(link|votes)|signing-key|friend-invite|video-proxy|finder-(handoff|household-share|personal|import|tv-social|cursors))\.ts$/,
   /^frontend\/server\/(viewing-grants|administration|household-link|debrid-account|torbox-client|direct-(link|http|probe|tracks|playlist)|public-(address|fetch)|(real-debrid|video)-proxy|addons\/configured|failure-link|live|signaling|file-transfer|account-zip)\.ts$/,
   // Whose profile opens which route (#3676): with it, a fix cannot open one.
   /^frontend\/src\/platform\/access-inventory\.test\.ts$/,
+  // The isolated browser, its socket and the outbound requests it may make.
+  /^frontend\/server\/cinemark-(browser|public|reader)\.ts$/,
   // Who reads a video through the server, and from where (#3619).
   /^frontend\/src\/routes\/api\/video\//,
   // Loaded by the deploy, by the build of the app and by the routine, beside their keys.
@@ -211,14 +213,28 @@ const ALWAYS = [
   'plan',
   'auto-fix',
   'check-code',
-  'check-app 1/2',
-  'check-app 2/2',
+  'react-compiler',
+  'code-health',
   'build',
   'report',
 ]
-/** Jobs the CI's plan may leave out, and says so. */
+/** The suites that run in parts, each a check `<suite> <i>/<n>`: the CI's plan
+ * says how many (#4260). */
+const IN_PARTS = ['check-app', 'check-engine']
+/** One check for each of these browsers. */
+const STORIES = ['phone', 'tv', 'mobile', 'desktop'].map(
+  (project) => `stories ${project}`,
+)
+/** The suites the plan may leave out, and says so: one skipped check, with
+ * the name its workflow gives the parts. */
 const PLANNED = ['check-engine', 'stories']
-const FINDER = ['client', 'android', 'screens (before)', 'screens (after)']
+const FINDER = [
+  'client',
+  'android',
+  'kotlin',
+  'screens (before)',
+  'screens (after)',
+]
 /** The paths of `finder.yml`. */
 const FINDER_PATHS =
   /^(packages\/finder\/|frontend\/src\/ui\/ds\/(button-class\.ts|icons\.tsx|tokens\.css)$)/
@@ -244,19 +260,40 @@ export function checksState(
       bad.map(({ name }) => name),
     )
   const running = checks.filter(({ status }) => status !== 'completed')
-  const passed = (name: string, app: string, skipped = false) =>
+  const passed = (name: string, app: string) =>
     checks.some(
       (check) =>
         check.name === name &&
         check.app === app &&
-        (check.conclusion === 'success' ||
-          (skipped && check.conclusion === 'skipped')),
+        check.conclusion === 'success',
     )
+  const leftOut = (suite: string) =>
+    PLANNED.includes(suite) &&
+    checks.some(
+      ({ name, app, conclusion }) =>
+        name.startsWith(`${suite} `) &&
+        app === 'github-actions' &&
+        conclusion === 'skipped',
+    )
+  /** The parts of a suite, from the number its checks say; before any of
+   * them shows up, the suite itself. */
+  const partsOf = (suite: string) => {
+    const numbers = checks.flatMap(({ name }) =>
+      name.startsWith(`${suite} `)
+        ? [Number(/ \d+\/(\d+)$/.exec(name)?.[1] ?? 0)]
+        : [],
+    )
+    const total = Math.max(0, ...numbers)
+    return total === 0
+      ? [suite]
+      : Array.from({ length: total }, (_, i) => `${suite} ${i + 1}/${total}`)
+  }
   const wanted = [
     ...ALWAYS,
+    ...IN_PARTS.flatMap((suite) => (leftOut(suite) ? [] : partsOf(suite))),
+    ...(leftOut('stories') ? [] : STORIES),
     ...(paths.some((path) => FINDER_PATHS.test(path)) ? FINDER : []),
-    ...PLANNED,
-  ].filter((name) => !passed(name, 'github-actions', PLANNED.includes(name)))
+  ].filter((name) => !passed(name, 'github-actions'))
   if (!passed('GitGuardian Security Checks', 'gitguardian'))
     wanted.push('GitGuardian Security Checks')
   const names = [...running.map(({ name }) => name), ...wanted]

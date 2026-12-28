@@ -1,0 +1,52 @@
+// What went wrong on the page of a TV or on a Chromecast, which has nobody to
+// read its console (spec #4020). The page says one of these kinds and why; the
+// server puts them in its log, and takes nothing that is not listed here.
+
+export const TV_TROUBLES = [
+  /** The selected source could not be resolved or opened. */
+  'source',
+  'subtitle',
+  /** A file played and then failed. */
+  'file_stopped',
+  /** The debrid gave no converted version. */
+  'conversion',
+  'metadata',
+  /** What plays a converted version did not load. */
+  'converted_part',
+  /** A converted version gave nothing more. */
+  'converted_film',
+  /** The converter refused a piece. */
+  'converter',
+  /** A piece ended before it brought anything. */
+  'piece',
+  'first_byte',
+  'fragment',
+  'playback',
+] as const
+export const TV_REASONS = [
+  'no_answer',
+  'empty',
+  'source_changed',
+  'source_unsupported',
+  'voice_unavailable',
+  'media_stalled',
+  'media_silent',
+  'media_seek',
+  'media_decoding',
+  'media_decoder',
+  'media_error',
+  'abort_error',
+  'error',
+  'invalid_state_error',
+  'not_supported_error',
+  'quota_exceeded_error',
+  'range_error',
+  'syntax_error',
+  'type_error',
+] as const
+
+export type TvTrouble = {
+  trouble: (typeof TV_TROUBLES)[number]
+  reason?: string
+  status?: number
+}

@@ -43,7 +43,7 @@ import { CATALOG_FOLDER } from '../data/catalog-additions.ts'
 // #890), a write does not drop it. Only a value that reads nothing but the Catálogo and the config goes here; the
 // config does not change while the process runs.
 //
-// The one write to the Catálogo's tables in a file's life is a Filme acrescentado (#2459, ADR 0018): a transaction
+// The one write to the Catálogo's tables in a file's life is a Título acrescentado (#2459, ADR 0018): a transaction
 // whose paths include the list's (`catalog/...`) starts a new generation of the memo, and a value computed in an
 // older one is never read again. Only the app's engine adds one.
 //
@@ -325,6 +325,16 @@ export interface ReadOptions {
   /** The use creates TEMP tables or views (`evaluate`'s cut): its reader
    * is not `query_only` and closes after it, so they go with it. */
   readonly temporary?: boolean
+}
+
+export interface WriteScopedOptions {
+  /** The use may leave every row as it was, as one that deletes a Pessoa's
+   * rows and puts the same ones back (#4543): SQLite then compares what it
+   * wrote, and a write with no path that changed nothing invalidates nothing.
+   * Only for a use that runs no DDL and writes only tables with a primary key,
+   * the ones SQLite compares: `unchanged-writes.test.ts` checks that those of
+   * the Fatos have one. */
+  readonly mayChangeNothing?: boolean
 }
 
 /** How long a connection waits for another writer's lock, as Python's
@@ -756,6 +766,7 @@ const HOUSEHOLD_HEADS = new Set([
   'household-collections',
   'household-offers',
   'notifications',
+  'release-notices',
 ])
 const SOCIAL_HEADS = new Set([
   'diary',
@@ -843,10 +854,12 @@ export class Sqlite extends Context.Service<
       use: (connection: Connection) => Effect.Effect<A, E, R>,
     ) => Effect.Effect<A, E | EngineError | SqliteError, R>
     /** Like `write`, but invalidates only the cache scopes touched by
-     * `paths()` instead of flushing every user's `ResultCache` entries. */
+     * `paths()` instead of flushing every user's `ResultCache` entries. No
+     * path says nothing of what it wrote, so it invalidates them all. */
     readonly writeScoped: <A, E, R>(
       paths: () => Iterable<string>,
       use: (connection: Connection) => Effect.Effect<A, E, R>,
+      options?: WriteScopedOptions,
     ) => Effect.Effect<A, E | EngineError | SqliteError, R>
     /** Runs `effect` holding the write lock, with no connection: a write
      * to filmes-dados when there is no database file to sync. */
@@ -956,6 +969,23 @@ export class Sqlite extends Context.Service<
         }
         if (!sawAny) globalVersion += 1
       }
+
+      /** `use`, and whether it left every row of the database as it was. */
+      const compared = <A, E, R>(
+        { db, connection }: Pooled,
+        use: (connection: Connection) => Effect.Effect<A, E, R>,
+        same: () => void,
+      ) =>
+        Effect.acquireUseRelease(
+          attempt(() => db.createSession()),
+          (session) =>
+            Effect.tap(use(connection), () =>
+              attempt(() => {
+                if (session.changeset().length === 0) same()
+              }),
+            ),
+          (session) => Effect.sync(() => session.close()),
+        )
 
       const recordOwnStamp = (path: string) => {
         const identity = identityOf(path)
@@ -1105,7 +1135,7 @@ export class Sqlite extends Context.Service<
       })
 
       const runWrite = <A, E, R>(
-        use: (connection: Connection) => Effect.Effect<A, E, R>,
+        use: (lent: Pooled) => Effect.Effect<A, E, R>,
         onDone?: (path: string) => void,
       ) =>
         Effect.flatMap(environment.path('database'), (path) =>
@@ -1115,10 +1145,13 @@ export class Sqlite extends Context.Service<
                 writing = lent
               }),
             ),
-            ({ connection }) =>
-              beginWrite(connection).pipe(
-                Effect.andThen(() => use(connection)),
-                Effect.tap(() => connection.exec('COMMIT')),
+            (lent) =>
+              beginWrite(lent.connection).pipe(
+                // Another process's write not seen yet: this one's stamp
+                // would hide it.
+                Effect.andThen(Effect.sync(() => void syncExternalStamp(path))),
+                Effect.andThen(() => use(lent)),
+                Effect.tap(() => lent.connection.exec('COMMIT')),
               ),
             // A failed or interrupted use leaves the transaction open.
             (lent) =>
@@ -1165,11 +1198,24 @@ export class Sqlite extends Context.Service<
                 ({ db, releases }) => use(makeConnection(db, releases)),
                 ({ db }) => close(db),
               ),
-        write: (use) => writeLock.withPermits(1)(bumpingGlobal(runWrite(use))),
-        writeScoped: (paths, use) =>
+        write: (use) =>
           writeLock.withPermits(1)(
-            runWrite(use, () => {
-              bumpForPaths(paths())
+            bumpingGlobal(runWrite(({ connection }) => use(connection))),
+          ),
+        writeScoped: (paths, use, options) =>
+          writeLock.withPermits(1)(
+            Effect.suspend(() => {
+              let same = false
+              return runWrite(
+                (lent) =>
+                  options?.mayChangeNothing === true
+                    ? compared(lent, use, () => (same = true))
+                    : use(lent.connection),
+                () => {
+                  const touched = [...paths()]
+                  if (touched.length > 0 || !same) bumpForPaths(touched)
+                },
+              )
             }),
           ),
         exclusive: (effect) => writeLock.withPermits(1)(bumpingGlobal(effect)),

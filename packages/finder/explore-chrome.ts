@@ -133,7 +133,8 @@ export type ExploreHighlight = (typeof EXPLORE_HIGHLIGHTS)[number]
 export type HighlightTarget = { readonly destaque?: ExploreHighlight }
 
 export type ExploreChrome = {
-  readonly kinds: ReadonlyArray<ExploreChoice>
+  /** Inside the Lançamentos they keep to it (#4086). */
+  readonly kinds: ReadonlyArray<ExploreChoice<GallerySearch & HighlightTarget>>
   /** Lançamentos and, with Serviços, Chegou: none in a group. */
   readonly highlights: ReadonlyArray<ExploreChoice<HighlightTarget>>
   readonly shelves: ReadonlyArray<ExploreChoice>
@@ -412,6 +413,8 @@ export function chipLabel(
 ): string {
   const { chips } = EXPLORE_WORDS
   switch (key) {
+    case 'todas_tags':
+      return EXPLORE_WORDS.allTagsChip
     case 'nota':
       return chips.nota(search.nota ?? 0)
     case 'sem-nota':
@@ -433,6 +436,8 @@ export function chipLabel(
     case 'lista':
     case 'sem-lista':
       return EXPLORE_WORDS.watchlist
+    case 'cinema':
+      return 'No cinema'
     case 'maior_nota':
     case 'sem-maior_nota':
       return EXPLORE_WORDS.topRated(topRated)
@@ -452,7 +457,9 @@ export const otherChips = (
   quick: boolean,
 ) =>
   OTHER_FILTERS.filter(
-    (key) => search[key] !== undefined && !(quick && key === 'visto'),
+    (key) =>
+      search[key] !== undefined &&
+      !(quick && (key === 'visto' || key === 'cinema')),
   ).map((key) => {
     const { [key]: _gone, ...without } = search
     return {
@@ -575,6 +582,7 @@ export function exploreChrome(
     group = false,
     arrivals = false,
     highlight,
+    kinds = false,
   }: {
     visitor?: boolean
     group?: boolean
@@ -582,11 +590,14 @@ export function exploreChrome(
     arrivals?: boolean
     /** The Destaque of its own on (#2716): its list under the row. */
     highlight?: ExploreHighlight
+    /** Its list is cut by the kinds (#4086). */
+    kinds?: boolean
   } = {},
 ): ExploreChrome {
   if (highlight && !group)
     return highlightChrome(highlight, options, {
       arrivals: arrivals && !visitor,
+      kinds: kinds ? search : undefined,
     })
   const now = SORT_LABELS[search.ordem ?? 'votos']
   const others = otherChips(search, options.topRated.size, !visitor)
@@ -616,16 +627,22 @@ export function exploreChrome(
 }
 
 /** The row while a Destaque of its own is on (#2716): no kind on (each
- * leads to the Galeria of its kind), the Destaque on (a second tap goes
+ * leads to the Galeria of its kind), or those of `kinds`, which cut its own
+ * list (#4086); the Destaque on (a second tap goes
  * back), the Galeria's shelves, and no filter, order nor chip of what is
  * on, which are the Galeria's. */
 function highlightChrome(
   highlight: ExploreHighlight,
   options: ExploreOptions,
-  { arrivals }: { arrivals: boolean },
+  { arrivals, kinds }: { arrivals: boolean; kinds?: GallerySearch },
 ): ExploreChrome {
   return {
-    kinds: kindChoices({}),
+    kinds: kinds
+      ? kindChoices(kindFields(kinds)).map((choice) => ({
+          ...choice,
+          next: { destaque: highlight, ...choice.next },
+        }))
+      : kindChoices({}),
     highlights: highlightChoices(highlight, { arrivals }),
     shelves: shelfChoices({}, options.topRated.size),
     quick: [],

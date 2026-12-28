@@ -1,8 +1,16 @@
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+
 import { describe, expect, it } from 'vite-plus/test'
+
+import { tempFolder } from '../../packages/engine/test/temp-folder.ts'
 import {
   holds,
   junitCases,
+  kotlinReport,
+  nodeTest,
   playwrightFailures,
+  runSuite,
   settle,
   shortError,
   vitestFailures,
@@ -109,6 +117,77 @@ describe('settle', () => {
   })
 })
 
+describe('what a run leaves for the next one (`--ran`)', () => {
+  const ran = async (first: {
+    code: number
+    failures: Failure[]
+    broken: boolean
+  }) => {
+    const root = tempFolder('run-tests-')
+    const file = join(root, 'ran/a.json')
+    await runSuite({
+      name: 'frontend',
+      suite: {
+        first: async () => first,
+        alone: async () => 'passed',
+        headOnly: true,
+      },
+      root,
+      base: undefined,
+      out: undefined,
+      ran: file,
+    })
+    return JSON.parse(readFileSync(file, 'utf8'))
+  }
+
+  it('names each failed file once, a flaky one too', async () => {
+    const failures = [failure('one'), failure('two')]
+    expect(await ran({ code: 1, failures, broken: false })).toEqual({
+      suite: 'frontend',
+      finished: true,
+      failed: ['a.test.ts'],
+    })
+    expect(await ran({ code: 0, failures: [], broken: false })).toMatchObject({
+      finished: true,
+      failed: [],
+    })
+  })
+
+  it('did not finish when something besides a test broke', async () => {
+    expect(await ran({ code: 1, failures: [], broken: false })).toMatchObject({
+      finished: false,
+    })
+    expect(
+      await ran({ code: 1, failures: [failure('one')], broken: true }),
+    ).toMatchObject({ finished: false, failed: ['a.test.ts'] })
+  })
+})
+
+describe('a `node --test` alone', () => {
+  /** A checkout whose `app/a.test.ts` is this. */
+  const checkout = (source: string | null) => {
+    const root = tempFolder('run-tests-')
+    mkdirSync(join(root, 'app'))
+    if (source !== null) writeFileSync(join(root, 'app/a.test.ts'), source)
+    return root
+  }
+  const passes = `import { test } from 'node:test'\ntest('one', () => {})\n`
+  const crashes = `import './not-there'\n${passes}`
+
+  it('is the test of the checkout it is asked for, not the change’s', async () => {
+    const root = checkout(crashes)
+    const { alone } = nodeTest({ root, folder: 'app' })
+    // What the report names when the file itself breaks.
+    const broken = failure('a.test.ts', 'app/a.test.ts')
+    expect(await alone(broken, 1, root)).toBe('failed')
+    expect(await alone(broken, 1, checkout(crashes))).toBe('failed')
+    expect(await alone(broken, 1, checkout(passes))).not.toBe('failed')
+    expect(await alone(broken, 1, checkout(null))).toBe('missing')
+    const one = failure('one', 'app/a.test.ts')
+    expect(await alone(one, 1, checkout(passes))).toBe('passed')
+  })
+})
+
 describe('the reports', () => {
   it("Vitest's: a failing test once, and a file that does not load", () => {
     const failed = {
@@ -202,6 +281,32 @@ describe('the reports', () => {
         error: 'boom',
       },
     ])
+  })
+
+  it('compares Kotlin results across forks without counting timing or hiding skipped cases', () => {
+    const cases = junitCases(`<testsuite>
+      <testcase classname="B" name="same" time="0.125"><failure>private detail</failure></testcase>
+      <testcase classname="A" name="same" time="0"/>
+      <testcase classname="A" name="ignored"><skipped/></testcase>
+    </testsuite>`)
+    const report = kotlinReport(cases)
+    expect(report.tests).toEqual([
+      { classname: 'A', name: 'ignored', result: 'skipped', seconds: null },
+      { classname: 'A', name: 'same', result: 'passed', seconds: 0 },
+      { classname: 'B', name: 'same', result: 'failed', seconds: 0.125 },
+    ])
+    const reordered = kotlinReport(
+      cases.toReversed().map((test) => ({ ...test, seconds: 1 })),
+    )
+    expect(reordered.resultsHash).toBe(report.resultsHash)
+    const fixed = kotlinReport(
+      cases.map((test) => ({ ...test, failed: false })),
+    )
+    expect(fixed.resultsHash).not.toBe(report.resultsHash)
+    expect(fixed.identitiesHash).toBe(report.identitiesHash)
+    expect(kotlinReport(cases.slice(1)).identitiesHash).not.toBe(
+      report.identitiesHash,
+    )
   })
 
   it("JUnit's: what passed, failed and was skipped", () => {

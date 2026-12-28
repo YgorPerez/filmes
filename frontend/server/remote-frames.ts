@@ -1,8 +1,10 @@
-import type {
-  RemoteInput,
-  RemoteKey,
-  TitleAnswer,
-  TvScreen,
+import {
+  RECEIVER_ACCEPTS,
+  type RemoteInput,
+  type RemoteKey,
+  type TitleAnswer,
+  type TvAccepts,
+  type TvScreen,
 } from '@filmes/finder/live'
 
 // What the remote for all of Finder says to the TV and hears back (#3036).
@@ -24,6 +26,8 @@ const isKey = (key: unknown): key is RemoteKey =>
   typeof key === 'string' && Object.hasOwn(KEYS, key)
 /** What a field of the TV takes at most. */
 const TEXT_LIMIT = 500
+/** The words of a name beside a choice. */
+const OFFER_LIMIT = 60
 
 function keyInput({ key, action }: Frame): RemoteInput | undefined {
   if (isKey(key) && (action === 'down' || action === 'up'))
@@ -37,11 +41,16 @@ function textInput({ value }: Frame): RemoteInput | undefined {
   if (typeof value === 'string' && value.length <= TEXT_LIMIT)
     return { type: 'text', value }
 }
+function chooseInput({ value }: Frame): RemoteInput | undefined {
+  if (typeof value === 'string' && value.length <= OFFER_LIMIT)
+    return { type: 'choose', value }
+}
 const inputs = new Map<unknown, (m: Frame) => RemoteInput | undefined>([
   ['key', keyInput],
   ['volume', volumeInput],
   ['text', textInput],
   ['submit', () => ({ type: 'submit' })],
+  ['choose', chooseInput],
 ])
 
 export const isInput = (m: Frame) => inputs.has(m.type)
@@ -53,9 +62,16 @@ const ANSWERS: Record<TitleAnswer, true> = {
   asking: true,
   nobody: true,
   busy: true,
+  declined: true,
 }
 export const isTitleAnswer = (answer: unknown): answer is TitleAnswer =>
   typeof answer === 'string' && Object.hasOwn(ANSWERS, answer)
+
+/** What a TV says it takes beyond the first remote; none from one before it. */
+export function tvAccepts(value: unknown): TvAccepts[] | undefined {
+  if (Array.isArray(value))
+    return RECEIVER_ACCEPTS.filter((a) => value.includes(a))
+}
 
 const record = (value: unknown) =>
   typeof value === 'object' && value !== null ? (value as Frame) : undefined
@@ -96,5 +112,5 @@ export function tvScreen(m: Frame): TvScreen | undefined {
 /** The names beside a list of choices, when every one is a name. */
 export const choiceNames = (value: unknown) =>
   Array.isArray(value) && value.every((name) => typeof name === 'string')
-    ? value.slice(0, 64).map((name) => name.slice(0, 60))
+    ? value.slice(0, 64).map((name) => name.slice(0, OFFER_LIMIT))
     : undefined

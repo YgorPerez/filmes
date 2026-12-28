@@ -17,8 +17,12 @@
       "label": "Janela flutuante"
     },
     {
-      "key": "cast",
-      "label": "Transmitir"
+      "key": "tv",
+      "label": "Ver na TV"
+    },
+    {
+      "key": "guide",
+      "label": "Finder na sua TV"
     },
     {
       "key": "connect",

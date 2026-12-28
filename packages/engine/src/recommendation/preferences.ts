@@ -55,8 +55,7 @@ import { integerText, tmdbKeywordText } from '../evidence/wording.ts'
 import { cachedRead } from '../runtime/Run.ts'
 
 // Aclamado ↔ Tanto faz (#1007, map #985): how much the film's acclaim weighs. The step's number multiplies the
-// film's own bonuses for acclaim, the film lines of the signals marked `acclaim` (IMDb rating, awards, curated
-// lists) and the critics' score: ×2 at the Aclamado end, ×1 at the default, ×0 at Tanto faz. It only reorders: the
+// film's own bonuses for acclaim, the film lines of the signals marked `acclaim` (IMDb rating) and the critics' score: ×2 at the Aclamado end, ×1 at the default, ×0 at Tanto faz. It only reorders: the
 // minimum IMDb rating and votes still remove films, and the utility does not change.
 
 const acclaim: Slider<'acclaim'> = { name: 'acclaim' }
@@ -287,6 +286,10 @@ export interface Round {
   readonly today: string
   /** Left after the Vetos and the Restrições, in id order. */
   readonly candidates: ReadonlyMap<string, Candidate>
+  /** The Candidates are the few titles of a screen (#3963): a signal starts
+   * from their rows instead of walking what the entities have in the whole
+   * Catálogo, for the same Evidence. */
+  readonly few?: boolean
   readonly attendees: ReadonlyArray<string>
   /** The Climas asked for, in the order asked. */
   readonly moods: ReadonlyArray<Mood>
@@ -961,7 +964,25 @@ export const tag: Signal = {
 // the Clima signal (`mood.ts`) and the Painel's sliders that pull a Clima (`panel/`).
 
 /** The Clima's lines, each with the `[mood]` (or `[popularity]`) bonus. */
-export const moodLines = (round: Round, m: Mood) => {
+export const moodLines = (
+  round: Round,
+  m: Mood,
+): Effect.Effect<ReadonlyArray<Evidence>, SqliteError> =>
+  Effect.suspend(() => {
+    const ofRound = moodsRead.get(round) ?? new Map()
+    moodsRead.set(round, ofRound)
+    const read = ofRound.get(m)
+    if (read !== undefined) return Effect.succeed(read)
+    return Effect.tap(readMoodLines(round, m), (lines) =>
+      Effect.sync(() => ofRound.set(m, lines)),
+    )
+  })
+
+/** The lines of each Clima already read in a round: the signal and
+ * `moodSupport` ask for the same ones (#4543). */
+const moodsRead = new WeakMap<Round, Map<Mood, ReadonlyArray<Evidence>>>()
+
+const readMoodLines = (round: Round, m: Mood) => {
   const { popularity } = m
   return popularity === null
     ? strongest(
@@ -1061,8 +1082,8 @@ const popularity: Slider<'popularity'> = {
 // Pedido ↔ Gosto (#490): how much what the night asks for weighs against what each Presente likes. The step's
 // number multiplies every request bonus, the film lines of the signals marked `requested` (the Climas and the tags
 // asked, and the other sliders' lines): ×2 at the Pedido end, ×0.25 at the Gosto end, ×1 at the default. The film's
-// own bonuses (IMDb rating, awards, curated lists, critics, group or alone), the utility, the Vetos and the
-// Restrições do not change.
+// own bonuses (IMDb rating, critics, group or alone), the utility, the Vetos and the Restrições do not
+// change.
 
 const requestWeight: Slider<'request'> = { name: 'request' }
 
@@ -1239,21 +1260,27 @@ const PopularTagsToml = Schema.Struct({
   lists: Schema.Array(Schema.String),
 })
 
-/** Whether the picker leaves the tag out of the populares: a genre, a
- * Clima's name or tag, or a list or award. */
-const leftOut = Effect.gen(function* () {
-  const moods = yield* readMoods
+/** Whether a tag's name or label, by its search key, names a list or an
+ * award (`config/popular_tags.toml`). */
+export const namesAList = Effect.gen(function* () {
   const { lists } = yield* (yield* Environment).readConfig(
     'popular_tags',
     PopularTagsToml,
   )
+  const prefixes = lists.map(searchKey)
+  return (key: string): boolean =>
+    prefixes.some((list) => key === list || key.startsWith(`${list} `))
+})
+
+/** Whether the picker leaves the tag out of the populares: a genre, a
+ * Clima's name or tag, or a list or award. */
+const leftOut = Effect.gen(function* () {
+  const moods = yield* readMoods
+  const ofAList = yield* namesAList
   const climas = new Set(
     moods.flatMap((mood) => [mood.name, ...mood.tags]).map(searchKey),
   )
-  const prefixes = lists.map(searchKey)
-  const named = (key: string) =>
-    climas.has(key) ||
-    prefixes.some((list) => key === list || key.startsWith(`${list} `))
+  const named = (key: string) => climas.has(key) || ofAList(key)
   return (tag: Tag): boolean =>
     tag.imdbGenres.length > 0 ||
     tag.genres.length > 0 ||

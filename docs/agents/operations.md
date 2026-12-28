@@ -1,12 +1,14 @@
 # Operação: banco, store e backups
 
-O que `AGENTS.md` ("Rodar o motor") deixa para quem mexe na VPS, no `db:pull`, no store de dados de usuário ou no backup da noite.
+O que `docs/agents/engine.md` deixa para quem mexe na VPS, no `db:pull`, no store de dados de usuário ou no backup da noite.
 
 O `db:pull` usa o mesmo acesso do `db:publish` (as variáveis `VPS_*`; `set -a; . ./.env.deploy; set +a` antes) e baixa o banco que a VPS serve para `FILMES_BANCO` ou `[paths] database` do `config/local.toml`, com o rsync mandando só o que mudou. Ele recusa quando o schema do banco publicado não é o `SCHEMA_VERSION` deste checkout: rode-o de um checkout do código que está no ar. Se só o WAL remoto tem o novo schema, aguarde o checkpoint antes de baixar o arquivo principal. Um `-wal` com páginas ao lado do banco local também é recusa. A saída não mostra o host nem a chave.
 
+Toda semana o GitHub Actions monta e publica o banco ("Atualização semanal do Catálogo", abaixo). À mão, ele é montado e publicado do PC do Dono, que é Windows. O `db:pull` e o `db:publish` usam o `ssh` e o `rsync` do MSYS2 (`C:/msys64`), e os dois precisam vir do mesmo lugar: no Git Bash, ponha `PATH="/c/msys64/usr/bin:$PATH"` antes do comando. O `VPS_SSH_KEY` é o caminho da chave, não o texto dela.
+
 `FILMES_DATA_STORE=sqlite` guarda os documentos de filmes-dados em `FILMES_USERS_DB` (ou `<banco>-users.sqlite`), não na pasta em git (#465). O padrão do motor continua `git`. As suítes do motor e do MCP rodam inteiras no `sqlite`, o store da produção, e no `git` só os testes do próprio store; `FILMES_TEST_STORES=all` roda as duas inteiras ("Verificar", no `AGENTS.md`). Na VPS, o deploy fixa `FILMES_USERS_DB=/data/users.sqlite` no `app.env`, fora de `db/` (cuja retenção apaga as versões velhas), e as Contas moram lá nos dois stores. A troca da produção para `sqlite` e a volta para `git` são o `frontend/scripts/cutover-wizard.sh` (`--rollback` para voltar), um passo por vez de `vps.ts --store <passo>` (`storePlan` em `deploy-plan.ts`): manutenção, clone em dia, `data:import`, `sqlite`, o export da noite à mão com diff vazio, abrir; a volta é manutenção, `data:export` com commit e push, `git`. Os passos rodam o `ops/data-store.mjs` que o `pnpm build` empacota na imagem (`frontend/vite.ops.config.ts`) num contêiner descartável da imagem no ar, e imprimem contagens e commits, nunca um documento. A operação única do mapa #1151 (#1152: todo Perfil público, todos seguem todos, e uma Conta deixa de cuidar de quem está fora das Casas dela e tem outra Conta) roda do mesmo jeito, por `vps.ts --social profiles|follows|keepers [--account <slug>] [--apply]` (`socialPlan`): sem `--apply` só conta, e com ele grava e troca a imagem no ar por ela mesma, para o recarregar da subida pôr a tabela `follows` em dia. `FILMES_MAINTENANCE=1` faz o store recusar toda gravação com `maintenance` (o app diz `indisponivel`) e deixa as leituras; o `/saude` lê o store, e o `check-live.ts` pergunta a ele.
 
-Depois da troca, o filmes-dados é o export da noite: o `db:publish --build` continua lendo o clone dele em servidor-azul, que fica até um dia atrás do `users.sqlite`, e o reload da subida do app (`reloadData`) lê o `users.sqlite` pelo store e preenche essa diferença no banco novo.
+Depois da troca, o filmes-dados é o export da noite: o `db:publish --build` continua lendo o clone dele no PC do Dono (feito com `git clone -c core.autocrlf=false`; com CRLF, ele recusa), que fica até um dia atrás do `users.sqlite`, e o reload da subida do app (`reloadData`) lê o `users.sqlite` pelo store e preenche essa diferença no banco novo.
 
 Com `FILMES_DATA_STORE=sqlite` e `FILMES_BACKUPS`, o app faz às 04:00 de São Paulo o backup da noite (`packages/engine/src/data/nightly.ts`, #480): uma cópia `VACUUM INTO` do users.sqlite na pasta (as 7 mais novas e, antes delas, a mais nova de 4 semanas, nenhuma com 30 dias ou mais), o export para o clone do filmes-dados num commit sem pai "nightly export <data>", que substitui o da noite anterior, com as mensagens de `changes` desde o último que o remoto recebeu, e o push com lease pela fila de sempre, com o banner do admin quando falha.
 
@@ -21,6 +23,69 @@ As linhas de código de um relatório (#2929) vêm dos source maps, que entram n
 O app tem os dele (#2935), cifrados com a mesma chave, em `/opt/filmes/data/updates/maps`. O de cada atualização de JavaScript vai com ela, pelo `app-update.yml`, e fica 30 dias. O do JavaScript que vem dentro de um APK sai da máquina que o compilou, logo depois do `assembleRelease` e antes de outra compilação: `node frontend/scripts/app-map.ts apk`, com `FILMES_SOURCE_MAPS_KEY` e as `VPS_*` do deploy no ambiente. Sem ele, um erro das telas daquele APK traz só as linhas do bundle. O Kotlin não precisa de map.
 
 O `db:publish --build` e o `db:pull` rodam o motor num processo à parte, que recebe só as variáveis de `ENGINE_ENV` (`frontend/scripts/db-build.ts`) e nenhuma chave. Uma variável nova que o motor passe a ler ali entra nessa lista.
+
+## Dumps privados na VPS (#4077)
+
+`/opt/filmes/catalog`, que só o root lê, guarda o que o runner da atualização semanal não consegue baixar de novo ou não pode expor: os vetores de enredo, os dumps do Wikidata, da Wikipedia e do TMDB, e as respostas do TMDB que a atualização usa, tiradas do cache das fontes. O resto do cache (buscas, Notas previstas, outras fontes) não vai. Nada daqui entra num cache ou artefato do Actions. O acesso é o do `db:publish`:
+
+- `pnpm catalog:store send [--database <versão>]` envia o que o manifesto do config fixa e a VPS não tem, a partir do catálogo desta máquina. Os arquivos ficam como o manifesto do banco `<versão>`: o que está no ar ou, antes de um `db:publish --version <versão>`, o que vai subir.
+- `pnpm catalog:store fetch` traz os arquivos do manifesto do config para o catálogo desta máquina, e o cache só quando ela não tem um.
+
+Os dois conferem o SHA-256 dos dois lados e, interrompidos, continuam de onde pararam quando rodam de novo. Com `--dry-run`, leem a VPS, dizem o que fariam e não mudam nada. O `send` recusa quando o disco não guardaria mais um banco do tamanho do maior dos dois que a VPS mantém, com 1 GB de folga.
+
+No fim, o `send` apaga o que não está no manifesto do banco no ar, do anterior nem do que acabou de ir. Se a VPS tem um banco sem manifesto (publicado à mão, sem `send` antes), ele não apaga dump nenhum e diz qual é. Um banco que o deploy migra herda o manifesto do original.
+
+**Para semear a pasta**, no PC do Dono, de um checkout cujo `config/catalog-versions.json` é o do banco no ar:
+
+1. `pnpm catalog:store send --dry-run`, e confira a lista e o banco que ele diz.
+2. `pnpm catalog:store send`.
+3. `pnpm catalog:store fetch --dry-run` na mesma máquina: `0 files come down` diz que o catálogo local está inteiro. Para provar a volta, rode `fetch` com `FILMES_CATALOGO` e `FILMES_CACHE` apontando para uma pasta vazia.
+
+Até a segunda publicação depois disso, o banco anterior não tem manifesto, e o `send` não apaga dump nenhum.
+
+## Atualização semanal do Catálogo (#4075)
+
+`.github/workflows/weekly-catalog.yml` roda toda segunda às 04:23 de Brasília e publica sozinho. À mão, é um ensaio, que confere e não muda nada, a menos que se peça para publicar, e isso só com o pedido do Dono:
+
+```sh
+gh workflow run weekly-catalog.yml                    # ensaio
+gh workflow run weekly-catalog.yml -f dry_run=false   # publica
+gh workflow disable weekly-catalog.yml                # pausa: nem agenda nem à mão
+gh workflow enable weekly-catalog.yml                 # volta
+```
+
+A pausa não para uma execução em curso: `gh run cancel <id>`. Só o `master` publica. Antes da primeira, semeie a pasta (acima) com o manifesto do `master`.
+
+A ordem:
+
+1. `build` (`weekly-catalog.ts`), fora da vez do deploy: traz os dumps privados, atualiza os dumps, monta o banco no commit da imagem no ar e confere. Para publicar, envia os arquivos privados com o `catalog:store send` e depois o banco `weekly-<id da execução>`, que ninguém abre ainda.
+2. `turn` (`weekly-turn.ts`), fora da vez do deploy: espera, por até 3 horas, não haver deploy rodando nem na fila.
+3. `publish` (`weekly-publish.ts`), na vez do deploy: confere que o `master`, o banco no ar e o site estão como o `build` os achou, troca o banco, abre páginas de verdade, apaga os bancos velhos e põe o manifesto no `master`.
+
+Quando o `publish` para:
+
+- **antes da troca, ou o app novo não responde:** o site fica como estava, e o banco enviado é apagado na hora ou na próxima execução;
+- **uma página falha depois da troca:** o site volta ao banco anterior;
+- **o manifesto não entra no `master`:** o banco novo fica no ar. Rode de novo o job que falhou (`gh run rerun <id> --failed`), que só põe o manifesto: as páginas já abriram uma vez com esse banco (`db-proven`, na VPS), e ele não volta mais ao anterior, mesmo com o site lento. O log tem o manifesto, para o commit à mão;
+- **um deploy tomou a vez entre o `turn` e o `publish`:** o Actions cancela o `publish`, nada mudou, e o workflow tenta de novo sozinho (`turn-2` e `publish-2`, depois `turn-3` e `publish-3`). Só depois da terceira vez ele abre a issue; aí, rode de novo do mesmo jeito. O `deploy.yml` fica sem `queue: max` de propósito: com ele, 13 pushes seguidos seriam 13 deploys, e hoje só o mais novo espera.
+
+Uma execução que devia publicar e não publicou abre uma issue com o label `weekly-catalog`, ou comenta na que está aberta, com a etapa, o motivo e o link; a próxima que publicar a fecha (`.github/scripts/weekly-issue.ts`, #4081). Uma execução cancelada conta como falha. Ela diz qual fonte falhou e o tipo da falha (`title.basics.tsv.gz did not come (HTTP 503)`), só com as palavras das listas de `weekly-reasons.ts`: um motivo novo do `update` sai como `another reason` até entrar ali. O ensaio não abre nem fecha nada.
+
+O commit do manifesto sai com o token do job, e por isso não inicia nenhum workflow: nem deploy, nem testes. O próximo push publica como sempre. Como esse commit não tem imagem na VPS, um `db:publish --build` com ele no `HEAD` pede `--sha` com o commit da imagem no ar.
+
+O envio é lento de propósito: no fim de um envio de 590 MB, o site parou por uns 10 segundos. O rsync tem limite de 8 MB/s, e ele e a conferência do SHA-256 na VPS só usam a CPU e o disco que sobram. Isso vale também para o `db:publish`, o `catalog:store` e o `db:pull` à mão (este sem o limite, que é só do envio), porque a VPS é a mesma, de um núcleo.
+
+Uma resposta vazia, ou com menos da metade dos bytes da última, conta como falha da fonte: Wikidata, Wikipedia e TMDB ficam na última cópia, e o IMDb para a atualização. Se a queda for de verdade, a fonte fica na cópia velha toda semana, e o resumo a mostra.
+
+O resumo dá as contagens antes e depois, a data de cada fonte, as que ficaram na última cópia, o tempo de cada etapa e o pico de memória e de disco. O log repete os números de cada conferência e as fontes na última cópia, já que o `gh` não lê o resumo. Uma execução parada fica vermelha e diz o motivo:
+
+- o schema do `master` ou do banco montado não é o do banco no ar: há uma publicação de banco pendente;
+- a integridade ou as chaves estrangeiras falham;
+- os filmes, as séries ou os Episódios caíram mais que `largestFall`, de `config/catalog-checks.json` (0,005 é 0,5%);
+- os vetores de enredo não são os do dump fixado, ou mais que essa parte deles perdeu o filme;
+- falta um Filme acrescentado (`catalog additions` no log). Quem lê a lista é o motor, pelo `DataStore`, num contêiner com o filmes-dados e sem rede nem segredo.
+
+O log é público. O motor e a instalação dele rodam em contêineres que não veem a chave da VPS, e do que eles dizem só sai o código do erro ou, da atualização, a fonte e o tipo da falha, porque a mensagem pode citar o filmes-dados. Para ver a mensagem, repita a etapa no PC. O que um script da VPS escreve ao falhar também não sai, só o motivo que `vpsReason` reconhece; o log do app recusado fica na VPS, em `/opt/filmes/logs/app.log`. A conexão é o SSH direto, na porta de sempre: o túnel tem um peer só, e a montagem seguraria os deploys. O secret da porta não entra no workflow, porque o GitHub esconderia os dígitos dele em toda contagem.
 
 ## Votação compartilhada (#2232)
 
@@ -38,6 +103,13 @@ Para saber quanto cada etapa demora até o primeiro quadro, rode na VPS, no cont
 
 - `plays`: por cliente (`site` ou `app`), aparelho e via, quantas reproduções começaram (`started`), falharam (`failed`) e foram largadas antes do primeiro quadro (`left`).
 - `stages`: a mediana (`medianMs`, em passos de 100 ms) e a contagem de cada etapa, com `ended` separando as que começaram (`ok`), falharam (`failed`) e foram largadas (`left`). Leia a mediana de `firstFrame` junto com as largadas: a etapa `left` diz quanto elas esperaram. As do player contam a partir do toque: `list`, `firstPeer`, `firstBytes`, `playerReady` e o fim, um só por reprodução: `firstFrame`, `failed`, `left` ou `awaitingTap`, quando o navegador recusou começar sozinho e a medida acabou com o player pronto. As do servidor são a duração de cada parte: `addon-<nome>`, `seeds`, `debrid-list`, `debrid-open`, `debrid-beside` (o Real-Debrid pedido ao lado dos torrents, #3245) e o pedido inteiro, `resolver` no começo de uma reprodução e `resolver-next` nos arquivos seguintes. Um add-on que respondeu do cache não conta. Do app vêm também duas do filme que já tocava (#3245): `stalled`, quanto ele ficou parado ao todo, uma por reprodução que parou, e `switched`, quanto tempo depois de começar ele trocou de fonte sozinho, uma por troca. Compare a contagem das duas com `started`.
+- `resumes`: cada retomada automática numa TV (#4962), por modo (`cast` ou `browser`). `first` diz como tinha aberto naquela TV o primeiro arquivo da lista que o pedido podia abrir (`prompt`, `slow`, `failed`, que não abriu, ou `unseen`, sem medida ou entre 4 e 8 s), `reason` por que ele mudou ou ficou, e `opened` como tinha aberto o arquivo que a resposta trouxe (`none`: nenhum abriu). Uma nova contagem na mesma reprodução, depois de um arquivo que falhou ou ao lado de uma conversão, é `next-file`. Enquanto o debrid prepara o arquivo, a TV pergunta de novo a cada 10 s, e só conta a resposta que encerra a espera: se ele nunca ficar pronto, a retomada não entra na contagem. O que ela escolhe à mão também não.
+  - Mudou: `prompt-copy`, `unseen-copy` e `slow-copy`, para uma cópia que abriu logo, que ainda não foi medida ou que abriu devagar. A última só ocorre quando o primeiro arquivo não tinha aberto.
+  - Ficou por falta de medida: `no-timing`, há uma cópia equivalente e nada mostra que ela abra antes.
+  - Ficou por falta de alternativa: `only-file`, `no-equivalent` e `first-unfit` (o próprio primeiro arquivo não se compara com nenhum).
+  - Ficou lento porque o servidor já leu as faixas dele e não as da cópia igual: `first=slow` com `reason=tracks-unread` (#4965). Faixas que não dizem nenhum idioma não provam nada: com elas, a cópia continua equivalente.
+  - Ficou por ser o melhor: `already-prompt`, ou `slow-copies` e `failed-copies`: a melhor das equivalentes também abriu devagar, ou não abriu.
+- `copies`: em quantas retomadas havia ao menos um outro arquivo de cada tipo, entre os que o pedido podia abrir. `prompt`, `unseen`, `slow` e `failed` são equivalentes, pelo tempo de abertura. Os outros não servem no lugar do primeiro: `not-ready`, `not-direct` (a TV não o abre como é), `camera`, `unsettled` (o nome e as faixas deixam dúvida), `different` (outra imagem, som, idioma, versão ou origem, como BluRay e WEBRip, ou um tamanho mais de 20% menor que o do outro), `ranked-apart` (igual pelo nome, mas uma regra da ordem ou as faixas o separam) e `tracks-unread`.
 
 A via `list` é um pedido só da lista. Nas etapas do servidor, `debrid` e `torrent` dizem se a Casa tem Real-Debrid; nas do player, por onde o arquivo chegou, `kept` é o que o aparelho guardou da última vez, e `none`, quando nada foi achado. As contagens ficam 90 dias em `FILMES_PLAYBACK_STAGES` (na imagem, `/data/playback-stages.sqlite`), sem backup. Para comparar uma mudança, use o dia do deploy como corte. Cada pedido também sai no log do contêiner, numa linha `resolver:`.
 
@@ -55,7 +127,9 @@ O deploy e o rollback tentam o WireGuard antes do SSH direto. Na VPS, o serviço
 `wg-quick@wg-filmes` escuta em UDP 51820. A interface usa `10.203.197.1/32`,
 aceita um peer em `10.203.197.2/32` e permite apenas TCP para a porta SSH no
 endereço do túnel. As regras de entrada e de encaminhamento acompanham a
-interface. Mantenha a exclusão mútua do grupo `deploy` porque o peer é único.
+interface. O peer é único: dois jobs no túnel ao mesmo tempo derrubam a conexão
+do primeiro. Por isso todo job que roda o `deploy-tunnel.sh` espera a vez no
+grupo `vps-tunnel`, com `queue: max`, que não cancela quem espera.
 
 No ambiente `production`, o secret `VPS_WIREGUARD` contém, na mesma linha,
 a chave privada do runner e a chave pública da VPS separadas por um espaço.
@@ -77,6 +151,25 @@ como `filmes-app-old`. Depois de publicar à mão, rode `node scripts/vps.ts
 --finish`, que o aposenta e cuida dos addons. Se um deploy morrer no meio da
 troca, publique de novo ou faça o rollback: os dois terminam ou desfazem a
 troca pela metade antes de começar (#3429). Não apague `/opt/filmes/switching`.
+
+**Antes de um rollback para uma imagem anterior ao spec #3808.** O
+`users.sqlite` não volta com a imagem, e a de antes não conhece os ids
+`tmdb-person-…` e `tmdb-company-…`. Ela lê um Veto com um deles como grupo de
+tags, e toda Recomendação com aquela Pessoa falha com `invalid_config`. Um filtro
+guardado com um deles falha com `invalid_usage`. Então:
+
+1. Ache os documentos que os têm, só lendo o `users.sqlite` da VPS:
+   `SELECT path FROM documents WHERE instr(CAST(body AS TEXT), 'tmdb-person-') OR instr(CAST(body AS TEXT), 'tmdb-company-')`.
+   O caminho diz de quem é: não o copie para um log, uma issue ou um PR.
+2. Sem nenhum em `people/` nem num filtro guardado, faça o rollback.
+3. Senão, com o site novo ainda no ar, anote fora do repositório cada Veto e
+   filtro com esses ids e remova-os pelo app ou pelo MCP. Só então faça o
+   rollback. Não edite o `users.sqlite` à mão.
+4. Quando a versão nova voltar, refaça-os com os mesmos ids.
+
+Do #3808 em diante, um Veto com um alvo que a versão não conhece não tira
+nenhum filme, e a Recomendação sai com um aviso. Um filtro guardado com um id
+desconhecido continua a falhar.
 
 ## Diagnóstico da reprodução (#2432)
 

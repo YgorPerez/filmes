@@ -1,12 +1,19 @@
 import { DatabaseSync } from 'node:sqlite'
 import assert from 'node:assert/strict'
 import { describe, test } from 'vite-plus/test'
-import { useFixture, ROOT } from '../../engine/test/fixture.ts'
+import { type Fixture, useFixture, ROOT } from '../../engine/test/fixture.ts'
+import { loveHelena } from '../../engine/test/recommendation/support.ts'
 import { ORIGINAL, RELEASE, addReleases } from '../../engine/test/releases.ts'
+import { crowdedCatalog } from '../../engine/test/titled-catalog.ts'
 import { connect } from './connect.ts'
-import { RECORDINGS, RECORDED } from '../../engine/test/sources/support.ts'
+import {
+  RECORDINGS,
+  RECORDED,
+  recordingsCopy,
+} from '../../engine/test/sources/support.ts'
 import { join } from 'node:path'
 import { writeFileSync } from 'node:fs'
+import { refreshReleases } from '@filmes/engine'
 import { INSTRUCTIONS } from '../src/index.ts'
 
 describe('browse catalog', () => {
@@ -106,6 +113,22 @@ describe('browse catalog', () => {
         await total({ notTopRated: true }),
         all - (await total({ topRated: true })),
       )
+    })
+
+    test('one of the tags is enough, as ever, unless every one is asked (#3843)', async () => {
+      const c = await connect(useFixture(), 'bruno')
+      const include = { tags: ['feel-good', 'suspense'] }
+      const found = async (input: Record<string, unknown>) =>
+        (
+          await c.ok('browse_catalog', { include, limit: 60, ...input })
+        ).films.map((f: { id: string }) => f.id)
+
+      const any = await found({})
+      const all = await found({ allTags: true })
+
+      assert.deepEqual(all.toSorted(), ['tt9001101', 'tt9001103'])
+      assert.ok(any.length > all.length)
+      assert.deepEqual(await found({ allTags: false }), any)
     })
 
     test('the second tap of the votes, the Classificação and the Watchlist (#3175)', async () => {
@@ -261,6 +284,49 @@ describe('film details', () => {
       assert.equal(answer.error.code, 'unknown_target')
     })
 
+    test('gives the ten roles, and who only TMDB has by its id (#3819)', async () => {
+      const fixture = useFixture()
+      const recordings = recordingsCopy(fixture)
+      writeFileSync(
+        join(recordings, 'tmdb/extras-9055801.json'),
+        JSON.stringify({
+          keywords: { keywords: [] },
+          credits: {
+            crew: [
+              { id: 1, name: 'Outra Pessoa', job: 'Director' },
+              { id: 2, name: 'Célia Marinho', job: 'Novel' },
+            ],
+          },
+        }),
+      )
+      const c = await connect(fixture, 'bruno', {
+        ...RECORDED,
+        FILMES_GRAVACOES: recordings,
+      })
+
+      const { films, attributions } = await c.ok('film_details', {
+        films: ['tt9055801'],
+      })
+
+      assert.deepEqual(Object.keys(films[0].crew), [
+        'director',
+        'writer',
+        'originalAuthor',
+        'cinematography',
+        'editor',
+        'music',
+        'producer',
+        'casting',
+        'productionDesigner',
+        'costumeDesigner',
+      ])
+      assert.equal(films[0].crew.director[0].name, 'Irene Faria')
+      assert.deepEqual(films[0].crew.originalAuthor, [
+        { id: 'tmdb-person-2', name: 'Célia Marinho' },
+      ])
+      assert.equal(attributions[0].source, 'TMDB')
+    })
+
     test('takes at most 10 films', async () => {
       const c = await connect(useFixture(), 'bruno')
 
@@ -279,7 +345,9 @@ describe('film details', () => {
       Object.fromEntries(films.map((f) => [f.id, f]))
 
     test('carry each film ClassInd and the first names of its cast', async () => {
-      const c = await connect(useFixture(), 'bruno')
+      const fixture = useFixture()
+      await loveHelena(fixture)
+      const c = await connect(fixture, 'bruno')
 
       const output = await c.ok('recommend', { attendees: ['dono'], count: 15 })
       const { billboard } = await c.ok('billboard', {
@@ -321,6 +389,34 @@ describe('search catalog', () => {
 
       assert.deepEqual(helena.links, ['director'])
       assert.ok(JSON.stringify(view).includes(helena.id))
+    })
+
+    test('a title of another country finds the film, which keeps its title (#3816)', async () => {
+      const c = await connect(useFixture(), 'bruno')
+
+      const { films } = await c.ok('search_catalog', { query: '砂の灯台' })
+
+      assert.deepEqual(
+        films.map((f: Record<string, unknown>) => [
+          f.id,
+          f.title,
+          f.otherCountry,
+        ]),
+        [['tt9000101', 'O Farol de Areia', true]],
+      )
+    })
+
+    test('a whole title of another country keeps a place among partial matches (#3816)', async () => {
+      const fixture = useFixture()
+      const { partial } = await crowdedCatalog(fixture)
+      const c = await connect(fixture, 'bruno')
+
+      const { films } = await c.ok('search_catalog', { query: 'alecrim' })
+
+      assert.deepEqual(
+        films.map((f: { id: string }) => f.id),
+        [...partial.slice(0, 7), 'tt9000102'],
+      )
     })
 
     test('kinds: ["anime"] finds the anime, films and séries (#3189)', async () => {
@@ -417,8 +513,14 @@ describe('search tags', () => {
 })
 
 describe('releases', () => {
-  test('lists the window by popularity, each film with an IMDb id with its tconst (#2459)', async () => {
-    const c = await connect(useFixture(), 'bruno', RECORDED)
+  /** A connection after the daily read: no tool waits for the shows. */
+  const connectAfterRead = async (person: string, fixture: Fixture) => {
+    await fixture.ok(refreshReleases, RECORDED)
+    return connect(fixture, person, RECORDED)
+  }
+
+  test('lists the window by popularity, each title with an IMDb id with its tconst (#2459)', async () => {
+    const c = await connectAfterRead('bruno', useFixture())
 
     const out = await c.ok('releases', {})
 
@@ -429,14 +531,59 @@ describe('releases', () => {
       ]),
       [
         [64006, 'tt9200601'],
+        [65003, 'tt9408203'],
         [64004, 'tt9000701'],
         [64001, 'tt9000601'],
         [64002, null],
+        [65001, 'tt9408201'],
         [64005, 'tt9200602'],
+        [65002, null],
+        [9501, 'tt9050701'],
       ],
     )
     assert.equal(out.items[0].originalTitle, 'Guardians: Final Hour')
     assert.deepEqual(out.warnings, [])
+  })
+
+  test('each says its kind, and the kinds filter (#4084)', async () => {
+    const c = await connectAfterRead('bruno', useFixture())
+    const listed = async (kinds: object) =>
+      (await c.ok('releases', { kinds })).items.map(
+        (item: { tmdbId: number; kind: string }) => [item.tmdbId, item.kind],
+      )
+
+    assert.deepEqual(await listed({ include: ['show'] }), [
+      [65003, 'show'],
+      [65001, 'show'],
+      [65002, 'show'],
+      [9501, 'season'],
+    ])
+    assert.deepEqual(
+      (await listed({ exclude: ['show'] })).map(([id]: [number]) => id),
+      [64006, 64004, 64001, 64002, 64005],
+    )
+    const { tools } = await c.client.listTools()
+    const tool = tools.find(({ name }) => name === 'releases')
+    assert.match(tool?.description ?? '', /Sem `kinds`, vêm filmes e séries/)
+  })
+
+  test('a season says its number, and hers come to her alone (#4085)', async () => {
+    const fixture = useFixture()
+    const listed = async (person: string) =>
+      (await (await connectAfterRead(person, fixture)).ok('releases', {})).items
+        .filter((item: { kind: string }) => item.kind === 'season')
+        .map((item: { filmId: string; season: number; title: string }) => [
+          item.filmId,
+          item.season,
+          item.title,
+        ])
+
+    const everyones = ['tt9050701', 4, 'Vila Serena']
+    assert.deepEqual(await listed('vera'), [
+      everyones,
+      ['tt9050703', 2, 'Estação Norte'],
+    ])
+    assert.deepEqual(await listed('bruno'), [everyones])
   })
 
   test('recommend accepts an added release as similar', async () => {
@@ -463,13 +610,13 @@ describe('releases', () => {
   })
 
   test('sort date: the oldest date first', async () => {
-    const c = await connect(useFixture(), 'bruno', RECORDED)
+    const c = await connectAfterRead('bruno', useFixture())
 
     const out = await c.ok('releases', { sort: 'date' })
 
     assert.deepEqual(
       out.items.map((item: { tmdbId: number }) => item.tmdbId),
-      [64001, 64002, 64006, 64004, 64005],
+      [64001, 65001, 64002, 64006, 65002, 9501, 64004, 65003, 64005],
     )
   })
 

@@ -13,7 +13,7 @@ pnpm failures:routine run       # uma execução agora
 pnpm failures:routine update    # o que o master tem e ela ainda não roda; com o sha, passa a rodar
 ```
 
-A pausa vale no meio de uma execução: nada novo começa, e nada é mesclado nem publicado. O diário é `journalctl --user -u filmes-failures`. O erro inteiro fica em `error-<falha>.txt`, na pasta do estado (`~/.local/state/filmes/routine/`), porque pode citar um relatório.
+A pausa vale no meio de uma execução: nada novo começa, e nada é mesclado nem publicado. O diário é `journalctl --user -u filmes-failures`. O erro inteiro fica em `error-<falha>.txt`, na pasta do estado (`~/.local/state/filmes/routine/`), porque pode citar um relatório. Quando o agente não responde, ele diz como o processo acabou e o último status da API do modelo: 429 é o limite de uso da conta, que não gasta tentativa nem começo do dia. O agente só volta a ser chamado na execução seguinte.
 
 **O código dela só você move.** Ela tem dois checkouts na pasta do estado. Em `repo/` ela trabalha, e cada execução o leva para o `master`, com o que ela mesma mesclou. De `own/` o systemd a roda, e nenhuma execução mexe ali. O `status` diz em `behind` quantos commits mudaram os scripts dela desde então, e o `run` também avisa. Para atualizar, rode `update`, leia a lista (os merges da própria rotina vêm marcados) e rode `update <sha>` com o `tip` que ele mostrou. Atualize quando um job do CI mudar de nome ou um script dela for corrigido.
 
@@ -52,11 +52,11 @@ Qualquer pessoa, sem login, pode mandar um relatório. A rotina é feita para co
 - **A rotina não acredita no site.** Cada relatório passa de novo pelo `fields.ts` do `own/` antes de ser usado, porque o código do site pode ter mudado com uma correção dela.
 - **O que é da pessoa não vai a público.** O script compara o que sai com cada título do filme, cada parte do nome da Conta e cada palavra do nome do arquivo. Isso vale para a correção, a explicação, o nome dos testes, o título e o corpo do PR. Uma palavra que o repositório já tem não conta. É a segunda barreira, porque o agente não recebe nada disso.
 - **Um merge por vez.** Enquanto a suíte do `master` não responde por uma correção, a próxima espera. Os checks do PR rodaram contra o `master` de quando ele foi empurrado, e não contra o de agora: repeti-los a cada merge custaria uma rodada inteira do CI, sem garantia de acabar num dia cheio. Um conflito entre os dois aparece na suíte do `master`, que segura a rotina e abre a `master-red`.
-- **O merge é de um commit só.** O PR tem de ser da rotina, no commit que ela empurrou, com cada check esperado verde nele. Um check que falta conta como espera. Um job novo ou renomeado no CI do PR para o `master` entra em `ALWAYS`, `PLANNED` (o que o plano pode pular) ou `FINDER` (`gate.ts`), senão a rotina não o exige ou espera por ele para sempre.
+- **O merge é de um commit só.** O PR tem de ser da rotina, no commit que ela empurrou, com cada check esperado verde nele. Um check que falta conta como espera. Um job novo ou renomeado no CI do PR para o `master` entra em `ALWAYS`, `IN_PARTS` (a suíte em partes), `STORIES`, `PLANNED` (o que o plano pode pular) ou `FINDER` (`gate.ts`), senão a rotina não o exige ou espera por ele para sempre.
 
 ## Os PRs dela
 
-Valem as regras de "Pull requests" do `AGENTS.md`, menos estas:
+Valem as regras de "Issues e pull requests" do `AGENTS.md`, menos estas:
 
 - **Sem ticket.** O ramo é `routine/failure-<n>-<…>`, o PR vai direto para o `master`, o título é `Reported failure <n>: fix <código>` e não há `Closes`. O registro é a Falha em Operações.
 - **O corpo é do script:** a parte técnica do relatório, a causa nas palavras do agente e os testes que falharam antes e passam depois.

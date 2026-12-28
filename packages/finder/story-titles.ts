@@ -3,11 +3,23 @@
 // seasons of the series, Início's shelves, and clients that answer from
 // memory, with no server.
 import backdrop from '../../frontend/src/ui/fixture-posters/tt9000101-backdrop.svg?url'
+import face from '../../frontend/src/ui/fixture-posters/tt9000101.svg?url'
 import type { Episode, Profile, Season, ShelfData } from './client'
+import type { OutsideReviewView } from './outside-reviews'
 import { personalClient } from './personal'
+import { brazilLine } from './release-dates'
 import type { Film } from './screens'
+import { MANY_CREW } from './story-crew'
 import { FILMS } from './story-films'
-import type { TitlePage } from './title-page'
+import { MANY_TITLES } from './story-other-titles'
+import { MANY_VIDEOS } from './story-other-videos'
+import { MANY_RELEASES } from './story-releases'
+import { SAGAS_OF_FAROL } from './story-sagas'
+import { STUDIO_LOGOS } from './story-studios'
+import type { TitlePage, TitleWriteupView } from './title-page'
+import { REASONS, type ReasonLine } from './title-reasons'
+import type { NewsHeadline } from './news-headlines.ts'
+import type { WriteupsReader } from './title-writeups'
 
 const [farol, milagres, cais, vila] = FILMS as [Film, Film, Film, Film]
 
@@ -66,10 +78,77 @@ const related = [
 ] as const
 
 /** The Parecidos of either page. */
-const SIMILAR = [
+export const SIMILAR = [
   { ...related[0], seen: 8, imdbRating: 7.4 },
   ...related.slice(1),
   { id: 'tt9000403', title: 'A Volta do Mar', year: 2011, imdbRating: 6.9 },
+]
+
+/** Their rows by theme (#3842). */
+const THEMES = [
+  { tags: ['small town'], label: 'cidade pequena', titles: SIMILAR },
+  { tags: ['family'], label: 'família', titles: [...SIMILAR].reverse() },
+  {
+    tags: ['small town', 'family', 'feel-good'],
+    label: 'cidade pequena, família, aconchegante',
+    titles: SIMILAR,
+  },
+]
+
+/** Her reasons, as the server sends them: the three that count most, and
+ * one against. */
+export const REASONS_FOR: readonly ReasonLine[] = [
+  {
+    text: 'Você deu nota a 6 filmes com Marina Duarte: média 8,9, 1,4 acima da sua média.',
+    details: [
+      {
+        text: 'Você deu 10 a Cais (2010), também com Marina Duarte.',
+        source: 'Letterboxd',
+      },
+      {
+        text: 'Com Marina Duarte no elenco, como 4 filmes a que você deu nota alta, entre eles Cais (2010) e Maré Baixa (2015).',
+        source: 'Wikidata',
+      },
+    ],
+    picture: { kind: 'person', person: 'Q9000011', titles: [] },
+  },
+  {
+    text: 'Você deu 9 a Cais (2010); das 1.204 pessoas que deram 8 ou mais a ele, 64% fizeram o mesmo com este.',
+    source: 'MovieLens',
+    picture: {
+      kind: 'titles',
+      titles: [{ id: 'tt9000301', title: 'Cais (2010)' }],
+    },
+  },
+  {
+    text: 'Você disse "amo o Caio Braga"; com Caio Braga no elenco.',
+    source: 'Meu gosto',
+    picture: { kind: 'person', person: 'Q9000012', titles: [] },
+  },
+]
+
+export const REASONS_AGAINST: readonly ReasonLine[] = [
+  {
+    text: 'Você deu nota a 2 filmes da série Faróis do Norte: média 3,0, 4,5 abaixo da sua média.',
+    source: 'Wikidata',
+    picture: {
+      kind: 'titles',
+      titles: [
+        {
+          id: 'tt9000602',
+          title: 'Faróis do Norte 2 (2011)',
+        },
+        {
+          id: 'tt9000603',
+          title: 'Faróis do Norte (2009)',
+        },
+        {
+          id: 'tt9000605',
+          title: 'Faróis do Norte 3 (2013)',
+        },
+      ],
+    },
+  },
 ]
 
 export const FILM_PAGE: TitlePage = {
@@ -78,29 +157,48 @@ export const FILM_PAGE: TitlePage = {
     ageRating: '14 anos',
     votes: '81 mil votos',
     imdbUrl: 'https://www.imdb.com/title/tt9000101/',
+    fullCrew: true,
+    brazil: brazilLine({ cinema: '2012-06-14', digital: '2012-09-20' })!,
+    foreignReleases: true,
+    otherTitles: true,
+    otherVideos: true,
     ficha: [
-      { label: 'Direção', value: 'Helena Prates' },
+      {
+        label: 'Direção',
+        value: 'Helena Prates',
+        look: 'faces',
+        credits: [{ id: 'Q9000001', name: 'Helena Prates', photo: face }],
+      },
       {
         label: 'Roteiro',
         value: 'Helena Prates, Caio Vilela, Iara Souto, Dora Lins, Beto Maia',
-        names: [
-          'Helena Prates',
-          'Caio Vilela',
-          'Iara Souto',
-          'Dora Lins',
-          'Beto Maia',
+        look: 'faces',
+        credits: [
+          { id: 'Q9000001', name: 'Helena Prates', photo: face },
+          { name: 'Caio Vilela' },
+          { name: 'Iara Souto' },
+          { id: 'Q9000014', name: 'Dora Lins' },
+          { name: 'Beto Maia' },
         ],
       },
-      { label: 'País', value: 'Brasil' },
+      {
+        label: 'País',
+        value: 'Brasil',
+        look: 'countries',
+        links: [{ name: 'Brasil', code: 'BR' }],
+      },
     ],
     cast: [
-      { id: 'nm9000001', name: 'Marina Duarte', character: 'Lia' },
-      { id: 'nm9000002', name: 'Otávio Reis', character: 'Seu Dito' },
+      { id: 'Q9000011', name: 'Marina Duarte', character: 'Lia' },
+      { id: 'Q9000012', name: 'Otávio Reis', character: 'Seu Dito' },
       { name: 'Joana Lessa', character: 'Cida' },
     ],
-    related: [{ heading: 'Série: Trilogia da Maré', films: [...related] }],
-    distinctions: ['venceu o Kikito de Melhor Filme em Gramado'],
-    critics: ['91% no Rotten Tomatoes'],
+    sagas: SAGAS_OF_FAROL,
+    prizes: [
+      { id: 'Q9000902', name: 'Kikito de melhor filme', kind: 'win' },
+      { id: 'Q179808', name: 'Palma de Ouro', kind: 'nomination' },
+    ],
+    scores: [{ source: 'Rotten Tomatoes', score: 91 }],
   },
   watch: {
     link: null,
@@ -139,17 +237,18 @@ export const FILM_PAGE: TitlePage = {
     why: [
       {
         text: 'deu 4,5 estrelas a Cais (2010), também escrito por Caio Braga',
-        strength: 'forte',
       },
       {
         text: 'Drama de ritmo lento, como os que você termina',
-        strength: 'moderada',
       },
       {
         text: 'Longo para uma noite de semana',
-        strength: 'fraca',
         against: true,
       },
+    ],
+    reasons: [
+      { title: REASONS.for.title, lines: REASONS_FOR },
+      { title: REASONS.against.title, against: true, lines: REASONS_AGAINST },
     ],
     actions: [{ kind: 'want' }, { kind: 'veto' }],
   },
@@ -193,13 +292,21 @@ export const SHOW_PAGE: TitlePage = {
       },
       { name: 'Davi Montes', character: 'Juca' },
     ],
-    critics: ['88% no Rotten Tomatoes'],
+    scores: [{ source: 'Rotten Tomatoes', score: 88 }],
   },
   you: {
     rating: 8,
     whyTitle: 'Por que pode ser para você',
-    why: [
-      { text: 'Você viu nove episódios em duas semanas', strength: 'forte' },
+    why: [{ text: 'Você viu nove episódios em duas semanas' }],
+    reasons: [
+      {
+        title: REASONS.for.seen,
+        lines: [
+          {
+            text: 'Você deu nota a 2 séries com Rosa Amaral: média 8,5, 1,0 acima da sua média.',
+          },
+        ],
+      },
     ],
     watched: true,
     actions: [{ kind: 'unwant' }, { kind: 'veto' }],
@@ -285,6 +392,57 @@ export const LONG_PROGRESS = {
   name: ANA.name,
   watched: LONG_SEASONS[0]!.episodes.slice(0, 249).map((row) => row.episode),
   next: 'T1:E250',
+}
+
+/** A film whose Ficha has the ten roles (#3813). */
+export const WHOLE_CREW_PAGE: TitlePage = {
+  ...FILM_PAGE,
+  about: {
+    ...FILM_PAGE.about,
+    ficha: [
+      {
+        label: 'Direção',
+        value: 'Helena Prates',
+        look: 'faces',
+        credits: [{ id: 'Q9000001', name: 'Helena Prates', photo: face }],
+      },
+      {
+        label: 'Roteiro',
+        value: 'Helena Prates, Caio Vilela',
+        look: 'faces',
+        credits: [
+          { id: 'Q9000001', name: 'Helena Prates', photo: face },
+          { id: 'Q9000013', name: 'Caio Vilela' },
+        ],
+      },
+      { label: 'Autoria original', value: 'Célia Marinho' },
+      { label: 'Fotografia', value: 'Davi Rocha' },
+      { label: 'Montagem', value: 'Noemi Prado' },
+      {
+        label: 'Música',
+        value: 'Fábio Nunes',
+        look: 'faces',
+        credits: [{ id: 'Q9000015', name: 'Fábio Nunes', photo: face }],
+      },
+      { label: 'Produção', value: 'Gil Porto, Marta Reis' },
+      { label: 'Produção de elenco', value: 'Hugo Alencar' },
+      { label: 'Direção de arte', value: 'Olga Serra' },
+      { label: 'Figurino', value: 'Tito Vidal' },
+      {
+        label: 'Estúdios',
+        value: 'Maré Filmes, Estúdio Azul',
+        look: 'studios',
+        links: [
+          {
+            name: 'Maré Filmes',
+            logo: STUDIO_LOGOS.dark,
+            facet: { kind: 'studio', id: 'Q1' },
+          },
+          { name: 'Estúdio Azul' },
+        ],
+      },
+    ],
+  },
 }
 
 export const LONG_PAGE: TitlePage = {
@@ -401,10 +559,182 @@ export const downloads = {
 export const titleClient = (page: TitlePage) => ({
   title: async () => page,
   similarTitles: async () => SIMILAR,
+  fullCrew: async () => MANY_CREW,
+  similarThemes: async () => THEMES,
+  filmReleases: async () => MANY_RELEASES,
+  otherTitles: async () => MANY_TITLES,
+  otherVideos: async () => MANY_VIDEOS,
+  outsideReviews: async () => OUTSIDE,
+  titleNews: async () => NEWS,
   rateTitle: async () => ({ notice: '', page }),
   seenTitle: async () => ({ notice: '', page }),
   unseeTitle: async () => ({ notice: '', page }),
   titleAction: async () => ({ notice: '', page }),
+})
+
+const outsideReview = (
+  id: number,
+  author: string,
+  text: string,
+  fields: Partial<OutsideReviewView> = {},
+): OutsideReviewView => ({
+  id,
+  author,
+  url: `https://trakt.tv/comments/${id}`,
+  language: 'en',
+  day: '2025-03-12',
+  rating: null,
+  spoiler: false,
+  start: null,
+  blocks: [{ kind: 'text', runs: [{ text }] }],
+  ...fields,
+})
+
+/** Invented reviews from Trakt (#3833): a long one with a spoiler in it, one
+ * that is all a spoiler, and one in Portuguese. */
+export const OUTSIDE = [
+  outsideReview(1, 'Sample Long', '', {
+    rating: 8,
+    start:
+      'The lighthouse is the only thing on screen for ten minutes, and it is enough…',
+    blocks: [
+      {
+        kind: 'text',
+        runs: [
+          { text: 'The ' },
+          { text: 'lighthouse', strong: true },
+          { text: ' is the only thing on screen for ten minutes, and it is ' },
+          { text: 'enough', em: true },
+          { text: '. The last act turns on one shot. ' },
+          { text: 'The keeper was never there.', spoiler: 1 },
+        ],
+      },
+      { kind: 'quote', runs: [{ text: '"Log it, and light it."' }] },
+      {
+        kind: 'text',
+        runs: [
+          { text: 'More on ' },
+          { text: 'the island’s page', href: 'https://example.org/island' },
+          { text: '.' },
+        ],
+      },
+    ],
+  }),
+  outsideReview(2, 'sample_twist', 'Nobody lives on that island at all.', {
+    spoiler: true,
+  }),
+  outsideReview(
+    3,
+    'sample_portuguese',
+    'Um filme lento, e cada minuto vale a pena.',
+    { language: 'pt', rating: 9 },
+  ),
+] as const
+
+/** Read from the right, though it starts with the film's name. */
+export const ARABIC = outsideReview(4, 'sample_arabic', '', {
+  language: 'ar',
+  blocks: [
+    {
+      kind: 'text',
+      runs: [
+        {
+          text: 'Sand Lighthouse فيلم بطيء عن رجل يحرس الضوء، ولا أحد يأتي ليراه.',
+        },
+      ],
+    },
+    { kind: 'quote', runs: [{ text: 'الضوء لا ينام.' }] },
+  ],
+})
+/** Notícias (#3850), invented: the Guardian's terms let nobody keep a real
+ * headline for a day. */
+const NEWS: readonly NewsHeadline[] = [
+  {
+    headline:
+      '‘Nobody told us the lamp was real’: the cast of The Sand Lighthouse on nine weeks alone on an island',
+    byline: 'Ada Vale and Ben Ode',
+    date: '2012-11-20',
+    url: 'https://www.theguardian.com/film/2012/invented-1',
+    photo: backdrop,
+  },
+  {
+    headline: 'The Sand Lighthouse review – a slow burn',
+    byline: null,
+    date: '2012-10-05',
+    url: 'https://www.theguardian.com/film/2012/invented-2',
+    photo: backdrop,
+  },
+  {
+    headline: 'The Sand Lighthouse takes the top prize in Venice',
+    byline: 'Ada Vale',
+    date: '2012-09-08',
+    url: 'https://www.theguardian.com/film/2012/invented-3',
+    photo: null,
+  },
+  {
+    headline: 'Rui Tavares: ‘I still dream of that staircase’',
+    byline: 'Ben Ode',
+    date: '2012-08-30',
+    url: 'https://www.theguardian.com/film/2012/invented-4',
+    photo: 'data:,',
+  },
+]
+
+const writeup = (
+  name: string,
+  text: string,
+  fields: Partial<TitleWriteupView> = {},
+): TitleWriteupView => {
+  const handle = name.toLowerCase()
+  return {
+    id: `f-${handle}`,
+    target: `seen:${handle}.${FILM.id}`,
+    person: { handle, name },
+    watched: '2026-11-08',
+    rating: 8,
+    rewatched: false,
+    text,
+    spoiler: false,
+    counts: { hearts: 0, comments: 0, hearted: false },
+    ...fields,
+  }
+}
+
+/** The Finder's Resenhas of a title (#3832): a short one, a Spoiler, a long
+ * one, then the ones she asks for. */
+export const WRITTEN = [
+  writeup('Iara', 'A luz apaga na hora certa.', {
+    rating: 9,
+    rewatched: true,
+    counts: { hearts: 3, comments: 1, hearted: true },
+  }),
+  writeup('Caio', 'O faroleiro nunca existiu.', {
+    spoiler: true,
+    watched: null,
+    rating: null,
+  }),
+  writeup(
+    'Dora',
+    'Vi com o som alto e a sala escura, como pede. O começo demora, e é de propósito: a ilha só faz sentido depois que você também se cansa dela.\n\nA partir da tempestade o filme é outro. A câmera quase não se mexe, e o mar faz o resto. Saí querendo rever a primeira cena, que agora parece outra, e com vontade de discutir o final.',
+  ),
+  ...['Elis', 'Gil', 'Lia'].map((name) =>
+    writeup(name, `O que ${name} achou da ilha.`),
+  ),
+] as const
+
+/** Reads the rest of them; on the phone a tap goes to what it names. */
+export const writtenReader = (go?: WriteupsReader['go']): WriteupsReader => ({
+  account: {
+    ...account,
+    titleWriteups: async () => ({
+      total: WRITTEN.length,
+      canReact: true,
+      items: WRITTEN,
+      next: null,
+    }),
+  },
+  origin: '',
+  go,
 })
 
 /** Her account, on a device no account signed in on. */

@@ -431,9 +431,12 @@ internal val FILE_FAILURES = setOf("no_source", "preparing", "file_restricted")
  * `sourceDetails` once, best first, among its `sources`, but the one that failed ([failed], its
  * number; none before the first was tried, #2699), those already [excluded] and those above the [cap]. In a language the play [wanted]
  * (hers or the profile's, before it ran out) only files in it take part. Her last file, [first], leads.
+ * With [unread] those that name no language are listed too (#3778), for [beforeUnread]: the ones that people share
+ * only as her last file, since nobody can read them first.
  */
 internal fun raceCandidates(
     data: JSONObject, failed: Int?, excluded: Set<String>, cap: Int, wanted: String?, first: String? = null,
+    unread: Boolean = false,
 ): List<JSONObject> {
     val sources = data.optJSONArray("sources") ?: return emptyList()
     val choices = List(sources.length()) { sources.optInt(it) }.toSet()
@@ -443,10 +446,48 @@ internal fun raceCandidates(
     return List(details.length()) { details.optJSONObject(it) }.filterNotNull().filter { d ->
         val file = d.optString("fileId")
         val next = d.optInt("next")
+        !d.optBoolean("unplayable") &&
         file.isNotBlank() && file != failedFile && file !in excluded && next != failed && next in choices &&
             (cap <= 0 || d.optInt("resolution") <= cap) &&
-            (wanted == null || speaksLanguage(d.optJSONArray("audio"), wanted)) && seen.add(file)
+            (wanted == null || speaksLanguage(d.optJSONArray("audio"), wanted) ||
+                unread && namesNone(d) && (file == first || !d.has("torrent"))) && seen.add(file)
     }.sortedWith(compareBy({ it.optString("fileId") != first }, { it.optInt("next") }))
+}
+
+/** Whether nothing says which language [file] has. */
+internal fun namesNone(file: JSONObject) =
+    file.optJSONArray("audio").let { audio -> (0 until (audio?.length() ?: 0)).none { namesLanguage(audio!!.optString(it)) } }
+
+/** Whether the server can read the languages of [file], which names none, before it plays (#3778). */
+internal fun isUnread(file: JSONObject) = !file.has("torrent") && namesNone(file)
+
+/**
+ * The ones of [files], best first, to get ready here in a play that looks for [wanted]. One the server is to read
+ * first ([isUnread]) is left to the resolver's own step, and so is what comes after it, but a file in the language
+ * and no lower than it (#3778).
+ */
+internal fun beforeUnread(files: List<JSONObject>, wanted: String): List<JSONObject> {
+    var above: Int? = null
+    return files.filter { file ->
+        val height = file.optInt("resolution")
+        val limit = above
+        if (isUnread(file)) {
+            above = maxOf(limit ?: 0, height)
+            false
+        } else limit == null || height >= limit && speaksLanguage(file.optJSONArray("audio"), wanted)
+    }
+}
+
+/**
+ * The height above which the server already gave the files that name no language their turn: it answered [data] with a
+ * lower one in the [wanted] language. None when it answered none.
+ */
+internal fun readAbove(data: JSONObject, wanted: String): Int? {
+    val details = data.optJSONArray("sourceDetails") ?: return null
+    val file = data.optString("fileId").ifBlank { return null }
+    return List(details.length()) { details.optJSONObject(it) }.filterNotNull()
+        .find { it.optString("fileId") == file && speaksLanguage(it.optJSONArray("audio"), wanted) }
+        ?.optInt("resolution")?.takeIf { it > 0 }
 }
 
 /**

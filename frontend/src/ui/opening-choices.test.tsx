@@ -148,7 +148,7 @@ it('the choices hold for this viewing: the next one is the profile’s', async (
   expect(next.player().viewing.audio).toBe('pt-BR')
 })
 
-it('Ver mais detalhes saves the place, and closes the player', async () => {
+it('closing the player saves the place', async () => {
   const opened = open()
   await opened.play()
   await asked[0]!.answer(found('first'))
@@ -165,7 +165,7 @@ it('Ver mais detalhes saves the place, and closes the player', async () => {
   ).toContainEqual(expect.objectContaining({ position: 620_000 }))
 })
 
-it('Ver mais detalhes gives the search up', async () => {
+it('closing the player gives the search up', async () => {
   const opened = open()
   await opened.play()
   await opened.pick((viewing) => viewing.pickAudio('en'))
@@ -173,4 +173,66 @@ it('Ver mais detalhes gives the search up', async () => {
   await asked[1]!.answer(found('late', 'en'))
   expect(opened.player()).toMatchObject({ source: undefined, pending: false })
   expect(opened.player().viewing.audio).toBe('pt-BR')
+})
+
+it('a late play cannot undo a pause and the last seek wins', async () => {
+  const opened = open()
+  const { video, player } = opened
+  const late = Promise.withResolvers<void>()
+  let paused = true
+  Object.defineProperty(video, 'paused', { get: () => paused })
+  video.play = async () => {
+    await late.promise
+    paused = false
+  }
+  video.pause = () => {
+    paused = true
+  }
+  await opened.play()
+  await asked[0]!.answer(found('first'))
+  await opened.show()
+  await act(async () => {
+    video.currentTime = 125
+    player().seeking(video)
+    video.currentTime = 135
+    player().seeking(video)
+    player().save(video)
+    late.resolve()
+  })
+  expect(video.paused).toBe(true)
+  await act(async () => {
+    player().seeked(video)
+    video.currentTime = 125
+    player().seeked(video)
+  })
+  expect(video.currentTime).toBe(135)
+  expect(sent.filter(({ body }) => body.position === 125_000)).toEqual([])
+  await opened.leave()
+})
+
+it('ending and reconnecting save completion once and ignore detached media', async () => {
+  const { play, player, video, show, leave } = open()
+  await play()
+  await asked[0]!.answer(found('first'))
+  await show()
+  await act(async () => {
+    video.currentTime = 5500
+    player().track(video)
+  })
+  await act(async () => {
+    video.currentTime = 6000
+    player().end(video)
+    window.dispatchEvent(new Event('online'))
+  })
+  await leave()
+  const progress = () =>
+    sent
+      .filter(({ body }) => 'checkpoint' in body)
+      .map(({ body }) => body.position)
+  expect(progress()).toEqual([0])
+  await act(async () => {
+    video.currentTime = 55
+    player().save(video)
+  })
+  expect(progress()).toEqual([0])
 })

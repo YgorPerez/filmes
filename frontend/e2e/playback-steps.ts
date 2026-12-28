@@ -64,6 +64,21 @@ export async function audioGroup(page: Page) {
     .getByRole('group', { name: 'Voz', exact: true })
 }
 
+/** Picks one version of a language, behind the arrow of its line in Voz or
+ * Legenda, already open, and comes back to the line. */
+export async function pickVersion(
+  page: Page,
+  language: string,
+  version: RegExp,
+) {
+  await page.getByRole('button', { name: 'Versões: ' + language }).click()
+  await page
+    .getByRole('dialog', { name: language, exact: true })
+    .getByRole('radio', { name: version })
+    .click()
+  await page.getByRole('button', { name: 'Voltar ao menu' }).click()
+}
+
 /** Legenda, open. */
 export async function subtitlesPanel(page: Page) {
   await openPlayerPanel(page, 'Legenda')
@@ -88,22 +103,32 @@ export async function pauseWithSubtitles(video: Locator, position = 56) {
   await expect.poll(() => shownSubtitle(video)).toBe('pt-BR')
 }
 
-/** Detalhes (#2055), from the top bar: each line of Em reprodução, as
- * Opções, Voz and Legenda name it. */
+/** Detalhes (#2055), from the top bar, with "Dados técnicos" opened by the
+ * keyboard (#3760): Space is not the player's pause there. */
+export async function openTechnical(page: Page) {
+  await wholePlayer(page)
+  await page.getByRole('button', { name: 'Detalhes', exact: true }).click()
+  const panel = page.getByRole('dialog', { name: 'Detalhes' })
+  const paused = () =>
+    page.evaluate(() => document.querySelector('video')?.paused)
+  const before = await paused()
+  await panel.locator('summary').press('Space')
+  await expect(panel.locator('details')).toHaveAttribute('open')
+  expect(await paused()).toBe(before)
+  return panel
+}
+
+/** Lines of "Dados técnicos", by name. */
 export async function expectPlaying(
   page: Page,
   facts: Record<string, (string | RegExp)[]>,
 ) {
   await page.keyboard.press('Escape')
-  await wholePlayer(page)
-  await page.getByRole('button', { name: 'Detalhes', exact: true }).click()
-  const playing = page
-    .getByRole('dialog', { name: 'Detalhes' })
-    .getByRole('region', { name: 'Em reprodução' })
+  const panel = await openTechnical(page)
   for (const [label, lines] of Object.entries(facts))
     await expect(
-      playing
-        .locator('div')
+      panel
+        .locator('dl > div')
         .filter({
           has: page.getByRole('term').getByText(label, { exact: true }),
         })
@@ -115,8 +140,13 @@ export async function expectPlaying(
  * after the last activity, and on a busy runner the real seconds between two
  * steps would otherwise fade them early. Pausing jumps 1 s ahead: the page's
  * clock keeps running until the call lands, and it cannot go back. */
-export async function holdClock(page: Page) {
-  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000))
+export async function holdClock(page: Page, ahead = 1000) {
+  // The page's clock goes on between the read and the pause: on a busy machine
+  // it gets past the time asked for, which `pauseAt` refuses, and it is read
+  // again (#4821).
+  await expect(async () =>
+    page.clock.pauseAt(await page.evaluate((ms) => Date.now() + ms, ahead)),
+  ).toPass()
 }
 export const CUT_PROMPT = /^Acertar o corte · Toque ou Espaço/
 
@@ -146,7 +176,8 @@ export async function switchSource(page: Page, shown?: () => Promise<void>) {
   await sourceRadio(panel, 2).click()
 }
 
-/** The new source plays in a new player, whose panel has it checked. */
+/** The new source plays in a new player, whose panel has it checked. The panel
+ * checks a pick at once (#3914), so the change is over when its mark goes. */
 export async function choosePlaying(page: Page) {
   const panel = page.getByRole('dialog', { name: 'Fonte' })
   // A fallback after a media error swaps the player on its own time.
@@ -158,6 +189,7 @@ export async function choosePlaying(page: Page) {
   }).toPass()
   await page.keyboard.press('Escape')
   await expect(panel).toHaveCount(0)
+  await expect(page.locator('[data-changing]')).toHaveCount(0)
 }
 
 export async function enterCasa(page: Page) {
@@ -379,4 +411,51 @@ export async function filmPage(page: Page) {
   })
   await reactHydrated(start)
   return start
+}
+
+/** A finger or the mouse on the player's bar (#3762), at seconds of the film.
+ * `cancel` is the browser taking the finger away, not she letting go. */
+export async function barPointer(page: Page, video: Locator, finger: boolean) {
+  const touch = finger ? await page.context().newCDPSession(page) : undefined
+  // The slider itself has no size.
+  const bar = page.getByRole('slider', { name: 'Buscar' }).locator('xpath=..')
+  if (!finger) await bar.hover()
+  const at = async (second: number, beside = 0, up = 0) => {
+    const { x, y, width, height } = (await bar.boundingBox())!
+    const duration = await video.evaluate((v: HTMLVideoElement) => v.duration)
+    return {
+      x: x + (second / duration) * width + beside,
+      y: y + height / 2 - up,
+    }
+  }
+  const send = (
+    type: 'touchStart' | 'touchMove' | 'touchEnd' | 'touchCancel',
+    touchPoints: { x: number; y: number }[] = [],
+  ) => touch!.send('Input.dispatchTouchEvent', { type, touchPoints })
+  return {
+    bar,
+    async press(second: number) {
+      const point = await at(second)
+      if (touch) return send('touchStart', [point])
+      await page.mouse.move(point.x, point.y)
+      await page.mouse.down()
+    },
+    async move(second: number, beside = 0, up = 0) {
+      const point = await at(second, beside, up)
+      if (touch) return send('touchMove', [point])
+      await page.mouse.move(point.x, point.y, { steps: 4 })
+    },
+    release: () => (touch ? send('touchEnd') : page.mouse.up()),
+    cancel: () => send('touchCancel'),
+  }
+}
+
+/** What the browser heard of the TVs is in: the row is there, or never will be. */
+export async function openOptions(page: Page) {
+  const heard = page
+    .waitForEvent('websocket')
+    .then((socket) => socket.waitForEvent('framereceived'))
+  await openPlayerPanel(page, 'Opções')
+  await heard
+  return page.getByRole('dialog', { name: 'Opções' })
 }

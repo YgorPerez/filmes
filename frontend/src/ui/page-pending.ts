@@ -33,19 +33,24 @@ const read = (data: unknown, ...path: string[]): unknown =>
 
 const text = (value: unknown) => (typeof value === 'string' ? value : null)
 
+/** The name of what the page is about: a person, a studio, a country or a language. */
+const pageName = (data: unknown) => text(read(data, 'page', 'name'))
+
 const NOT_FOUND = 'Página não encontrada'
 
 const numbered = (name: string, key: string) => (data: unknown) => {
   const id = read(data, key, 'id')
   return typeof id === 'number' ? `${name} ${id}` : null
 }
+const titleIn = (data: unknown) => text(read(data, 'page', 'title'))
+
 const TITLES: Record<string, string | ((data: unknown) => string | null)> = {
   '/': 'Início',
   '/explorar': 'Explorar',
   '/_owner/amigos/': (data) => text(read(data, 'title')),
   '/_owner/voce': 'Você',
   '/_owner/voce_/ajustes': 'Ajustes',
-  '/_owner/voce_/perfil': 'Meu perfil',
+  '/_owner/voce_/perfil': 'Editar perfil',
   '/_owner/voce_/sobre': 'Sobre o Finder',
   '/_owner/dica': 'Me dá uma dica',
   '/entrar': 'Entrar',
@@ -61,7 +66,7 @@ const TITLES: Record<string, string | ((data: unknown) => string | null)> = {
   },
   '/_owner/sessoes/$sessao/contar': 'Contar como foi',
   '/_owner/pessoas/': 'Pessoas',
-  '/_owner/pessoas/$pessoa/': (data) => text(read(data, 'page', 'name')),
+  '/_owner/pessoas/$pessoa/': pageName,
   '/_owner/pessoas/$pessoa/importar': (data) => {
     const name = text(read(data, 'name'))
     return name && `Importar para ${name}`
@@ -73,9 +78,12 @@ const TITLES: Record<string, string | ((data: unknown) => string | null)> = {
   '/_owner/casas/': 'Casas',
   '/_owner/casas/nova': 'Nova Casa',
   '/_owner/casas/$casa/': (data) => text(read(data, 'household', 'name')),
-  '/filme/$id/': (data) => text(read(data, 'page', 'title')),
-  '/serie/$id': (data) => text(read(data, 'page', 'title')),
-  '/nome/$id': (data) => text(read(data, 'page', 'name')),
+  '/filme/$id/': titleIn,
+  '/serie/$id': titleIn,
+  '/nome/$id': pageName,
+  '/estudio/$id': pageName,
+  '/pais/$id': pageName,
+  '/idioma/$id': pageName,
   '/_owner/meu-gosto/': 'Meu gosto',
   '/_owner/meu-gosto/notas': 'Dar notas',
   '/_owner/meu-gosto/importar': 'Importar',
@@ -85,11 +93,17 @@ const TITLES: Record<string, string | ((data: unknown) => string | null)> = {
   '/_owner/meu-gosto/conta': 'Conta',
   '/trakt': 'Trakt',
   '/creditos': 'Créditos',
+  '/na-tv': 'Finder na sua TV',
+  '/_owner/transmitir': (data) => {
+    const title = titleIn(data)
+    return title && `Transmitir ${title}`
+  },
   '/privacidade': 'Política de privacidade',
   '/termos': 'Termos de uso',
   '/creditos_/bibliotecas': 'Bibliotecas de terceiros',
   '/u/$handle/': (data) => text(read(data, 'page', 'profile', 'name')),
   '/u/$handle/lista/$id': (data) => text(read(data, 'list', 'title')),
+  '/_owner/para-ver': 'Para ver',
   '/_owner/listas/': 'Listas',
   '/_owner/listas/$id': (data) => {
     const title = text(read(data, 'list', 'title'))

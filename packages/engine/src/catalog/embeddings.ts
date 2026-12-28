@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { gunzipSync, gzipSync } from 'node:zlib'
 import { Effect } from 'effect'
@@ -12,8 +12,15 @@ import {
 import { Run } from '../runtime/Run.ts'
 import { text } from '../sqlite/row.ts'
 import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
+import {
+  dumpPath,
+  EMBEDDINGS,
+  keptDump,
+  manifestDumps,
+  writeManifest,
+  type Dump,
+} from './dumps.ts'
 import type { PinnedDump } from './update.ts'
-import { dumpPath, EMBEDDINGS, writeManifest, type Dump } from './dumps.ts'
 
 // The plot embeddings (#1412, map #1401, ADR 0009): one vector per film, from its English Wikipedia plot (else the
 // TMDB overview) and its TMDB keywords, written by a local open model on a GPU machine. No model runs here:
@@ -144,32 +151,16 @@ const formatDump = (dump: EmbeddingsDump): string =>
     .map((line) => `${line}\n`)
     .join('')
 
-/** The manifest's raw entries; none without the file. */
-const manifestDumps = (versions: string): Record<string, unknown> => {
-  if (!existsSync(versions)) return {}
-  const parsed: unknown = JSON.parse(readFileSync(versions, 'utf8'))
-  return isRecord(parsed) && isRecord(parsed['dumps']) ? parsed['dumps'] : {}
-}
-
-/** The manifest's pin of the dump while its file is in the catalog: what
- * `update` keeps, since no download makes it. */
-export const keptEmbeddings = (
-  versions: string,
-  catalog: string,
-): PinnedDump | undefined => {
-  const pin = manifestDumps(versions)[EMBEDDINGS]
-  if (!isRecord(pin) || typeof pin['sha256'] !== 'string') return undefined
-  return existsSync(join(catalog, pin['sha256'], EMBEDDINGS))
-    ? (pin as unknown as PinnedDump)
-    : undefined
-}
+/** Whether the manifest pins the dump, with its file or without it. */
+export const pinsEmbeddings = (versions: string): boolean =>
+  EMBEDDINGS in manifestDumps(versions)
 
 /** The pinned dump, without checking its SHA-256 (the rebuild does). */
 const readPinned = (
   versions: string,
   catalog: string,
 ): EmbeddingsDump | undefined => {
-  const pin = keptEmbeddings(versions, catalog)
+  const pin = keptDump(versions, catalog, EMBEDDINGS)
   if (pin === undefined) return undefined
   return parseDump(
     gunzipSync(readFileSync(join(catalog, pin.sha256, EMBEDDINGS))).toString(

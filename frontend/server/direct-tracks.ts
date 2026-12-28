@@ -4,7 +4,7 @@
 // kept in memory by the hash of the link. A failure is logged by its kind
 // alone, and says nothing against the link: it may play all the same.
 import { isHls } from './direct-http'
-import { playlistAudio } from './direct-playlist'
+import { playlistTracks } from './direct-playlist'
 import type { FileTracks } from './file-tracks'
 import { matroskaTracks } from './matroska-tracks'
 import {
@@ -61,16 +61,17 @@ function maybeMatroska({ url, type }: Found, filename = '') {
   )
 }
 
-const isPlaylist = ({ url, type }: Found) => /mpegurl/.test(type) || isHls(url)
+export const isPlaylist = ({ url, type }: Found) =>
+  /mpegurl/.test(type) || isHls(url)
 
-async function playlistTracks(reply: Response): Promise<LinkTracks | null> {
+async function readPlaylist(reply: Response): Promise<LinkTracks | null> {
   if (!reply.ok) {
     // Only the status counts; an error here loses nothing.
     reply.body?.cancel().catch(() => {})
     throw new LinkFailure('status', reply.status)
   }
-  const audio = await playlistAudio(reply)
-  return audio ? { playlist: true, video: null, audio } : null
+  const tracks = await playlistTracks(reply)
+  return tracks ? { playlist: true, ...tracks } : null
 }
 
 async function readTracks(
@@ -85,7 +86,7 @@ async function readTracks(
     headers: { ...headers, ...asks },
     signal,
   })
-  if (playlist) return playlistTracks(reply)
+  if (playlist) return readPlaylist(reply)
   const start = await headerBytes(reply)
   if (!start) throw new LinkFailure('status', reply.status)
   return matroskaTracks(start) ?? null
@@ -197,14 +198,20 @@ export function lacksAudio(
   )
 }
 
-/** Whether a link is in the play only for its "Multi", and its tracks do not
- * prove that it has the language she picked in the player (#3660). */
+/** Whether a link is in the play only for its "Multi", or for naming no
+ * language (#3778), and its tracks do not prove that it has the language she
+ * picked in the player (#3660). */
 export function unproven(
-  { audio, saysMulti }: { audio: readonly string[]; saysMulti?: boolean },
+  {
+    audio,
+    saysMulti,
+    unstatedAudio,
+  }: { audio: readonly string[]; saysMulti?: boolean; unstatedAudio?: true },
   tracks: LinkTracks | undefined,
   requestedAudio: string | undefined,
 ) {
-  if (!saysMulti || requestedAudio === undefined) return false
+  if ((!saysMulti && !unstatedAudio) || requestedAudio === undefined)
+    return false
   const heard = tracks ? heardIn(tracks) : []
   return !speaksAny([...audio, ...heard], [requestedAudio])
 }

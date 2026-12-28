@@ -4,6 +4,7 @@ import { stremioAddon } from './addons/stremio'
 import { PUBLIC_TRACKERS } from './live-seeds'
 import { refreshAddon, resolveAddon, torrentSources } from './real-debrid'
 import { playbackFile } from './playback-file'
+import { forgetKeptLists } from './kept-list'
 import { forgetAddonAnswers, playsAsItIs, type Capabilities } from './sources'
 import { playbackAggregates } from './playback-aggregates'
 
@@ -14,6 +15,7 @@ const recorded = (name: string) =>
   )
 
 beforeEach(() => {
+  forgetKeptLists()
   forgetAddonAnswers()
 })
 
@@ -26,6 +28,8 @@ function stub(
   > = {},
   held: string[] = [],
 ) {
+  // Each stub is another account.
+  forgetKeptLists()
   const asked: string[] = []
   const file =
     (name: string, status = 200): Answer =>
@@ -365,6 +369,8 @@ test('A browser with the remux on its computer ranks an MKV like an MP4, and the
     { ...pt, cap: 1080, browser: true },
     allow,
   )
+  // The file it opened is in the account now, which would put it first.
+  forgetKeptLists()
   const relayed = await resolveAddon(
     film,
     'remux-key',
@@ -1054,6 +1060,140 @@ test('a release marked in a language of its own never passes for English, and on
     'unshared.mkv',
     'arabic.mkv',
   ])
+})
+
+const untagged = [
+  { name: '720p', title: 'Film 🇩🇪 👤 90', file: 'de-720.mkv' },
+  { name: '2160p', title: 'Film 🇬🇧 👤 90', file: 'en-2160.mkv' },
+  { name: '1080p', title: 'Film 👤 90', file: 'unsaid-1080.mkv' },
+  { name: '1080p', title: 'Film 🇩🇪 👤 9', file: 'de-1080.mkv' },
+  { name: '2160p', title: 'Film 👤 90', file: 'unsaid-2160.mkv' },
+  { name: '2160p', title: 'Film 🇩🇪 👤 9', file: 'de-2160.mkv' },
+]
+
+test('on a title that is not in English, a release that names no language comes after the ones in hers of the same height, and before the lower ones (#3778)', async () => {
+  const german = { language: 'de', original: ['de'] }
+  const unsaidByHeight = [
+    'de-2160.mkv',
+    'unsaid-2160.mkv',
+    'de-1080.mkv',
+    'unsaid-1080.mkv',
+    'de-720.mkv',
+    'en-2160.mkv',
+  ]
+  expect(await ranking(untagged, german)).toEqual(unsaidByHeight)
+  // The language she picked, too.
+  expect(
+    await ranking(untagged, {
+      ...german,
+      language: 'en',
+      requestedAudio: 'de',
+    }),
+  ).toEqual(unsaidByHeight)
+})
+
+test('an unstated file the debrid holds goes ahead of a lower one it holds in her language, and not of one in it of its height or above, held or not (#3778)', async () => {
+  const heldHere = (...names: string[]) =>
+    untagged.flatMap(({ file }, i) => (names.includes(file) ? [hashOf(i)] : []))
+  const without = (name: string) =>
+    untagged.map((one) =>
+      one.file === name ? { ...one, title: 'Film 🇬🇧 👤 9' } : one,
+    )
+  // It opens a 4K by itself.
+  const page = {
+    browser: true,
+    capabilities: {
+      video: ['H.264'],
+      audio: ['AAC'],
+      nativeContainers: ['mkv'],
+      repackage: ['mkv'],
+    },
+  }
+  for (const device of [{}, page]) {
+    const german = { language: 'de', original: ['de'], ...device }
+    const both = heldHere('unsaid-2160.mkv', 'de-1080.mkv')
+    forgetAddonAnswers()
+    const lower = await ranking(without('de-2160.mkv'), german, both)
+    expect(lower.slice(0, 2)).toEqual(['unsaid-2160.mkv', 'de-1080.mkv'])
+    // The 4K in her language is not held: only the held one in it leads.
+    forgetAddonAnswers()
+    const same = await ranking(untagged, german, both)
+    expect(same.slice(0, 3)).toEqual([
+      'de-1080.mkv',
+      'de-2160.mkv',
+      'unsaid-2160.mkv',
+    ])
+    const lone = await ranking(untagged, german, heldHere('unsaid-2160.mkv'))
+    expect(lone.slice(0, 2)).toEqual(['de-2160.mkv', 'unsaid-2160.mkv'])
+  }
+})
+
+test('an unstated release waits behind every file in her language when nobody can read it first (#3778)', async () => {
+  const list = async (more: object) => {
+    const streams = untagged.map(({ name, title, file }, i) => ({
+      name,
+      title,
+      infoHash: hashOf(i),
+      behaviorHints: { filename: file },
+    }))
+    stub({ torrentio: () => Response.json({ streams }) })
+    const { choices = [] } = await torrentSources(
+      film,
+      { language: 'de', original: ['de'], torrents: true, ...more },
+      [stremioAddon('torrentio', 'https://torrentio.test/')],
+    )
+    return choices.map((c) => [c.filename, c.audio.join()])
+  }
+  const told = [
+    ['de-2160.mkv', 'de'],
+    ['de-1080.mkv', 'de'],
+    ['de-720.mkv', 'de'],
+  ]
+  expect(await list({})).toEqual([
+    ...told,
+    ['en-2160.mkv', 'en'],
+    ['unsaid-2160.mkv', ''],
+    ['unsaid-1080.mkv', ''],
+  ])
+})
+
+test('a quality kept from another play takes an unstated release of that height before a lower one in her language (#3778)', async () => {
+  const kept = { language: 'de', original: ['de'], exactQuality: 2160 }
+  expect(await ranking(untagged.slice(0, 5), kept)).toEqual([
+    'unsaid-2160.mkv',
+    'de-1080.mkv',
+    'unsaid-1080.mkv',
+    'de-720.mkv',
+    'en-2160.mkv',
+  ])
+})
+
+test('a release that names no language is still English where the title is, where nobody knows, and where English is asked for (#3778)', async () => {
+  const plays = [
+    { language: 'de', original: ['en'] },
+    { language: 'de', original: ['de', 'en'] },
+    { language: 'de', original: [] },
+    { language: 'de', original: ['mul'] },
+    { language: 'de' },
+    { language: 'en', original: ['de'] },
+    { language: 'de', requestedAudio: 'en', original: ['de'] },
+  ]
+  for (const play of plays) {
+    const streams = untagged.map(({ name, title }, i) => ({
+      name,
+      title,
+      infoHash: hashOf(i),
+    }))
+    stub({ torrentio: () => Response.json({ streams }) })
+    const { choices = [] } = await torrentSources(film, play, [
+      stremioAddon('torrentio', 'https://torrentio.test/'),
+    ])
+    const unsaid = choices.find(({ hash }) => hash === hashOf(4))
+    expect([play, unsaid]).toMatchObject([
+      play,
+      { audio: ['en'], ambiguousAudio: true, assumedAudio: true },
+    ])
+  }
 })
 
 const dolby = [
@@ -1909,6 +2049,106 @@ test('A file the device also plays itself goes by the route that played better o
   expect(await routes(itself, [hashOf(0)])).toEqual([['t.mp4', 'debrid']])
 })
 
+// At the exact quality she picked, what the debrid holds leads (#4807).
+/** The app, where torrents play better than what the debrid opens: a tie-break
+ * that came before what is held. */
+const torrentsPlayBetter = () => ({
+  ...app,
+  history: routeHistory('torrent'),
+})
+const atHeight = (height: number) => [
+  { name: `${height}p`, title: 'Film 🇩🇪 👤 900', file: 'shared.mkv' },
+  { name: `${height}p`, title: 'Film 🇩🇪 👤 1', file: 'held.mkv' },
+]
+
+test.each([360, 480, 576, 720, 1080, 2160])(
+  'At the exact %ip she picked or the title keeps, the file the debrid holds leads a torrent with more seeds (#4807)',
+  async (exactQuality) => {
+    const kept = { ...torrentsPlayBetter(), exactQuality }
+    for (const asked of [kept, { ...kept, anyAudio: true }])
+      expect(await ranking(atHeight(exactQuality), asked, [hashOf(1)])).toEqual(
+        ['held.mkv', 'shared.mkv'],
+      )
+  },
+)
+
+test.each<[string, Partial<Listed>, object]>([
+  ['in another language', { title: 'Film 🇬🇧 👤 1' }, {}],
+  ['whose listing names no language', { title: 'Film 👤 1' }, {}],
+  ['that only says "Multi"', { title: 'Film Multi 👤 1' }, {}],
+  ['of another quality', { name: '480p' }, {}],
+  [
+    'the device does not play',
+    { title: 'Film 🇩🇪 x265 👤 1' },
+    { capabilities: { video: ['H.264'] } },
+  ],
+  [
+    'the device saw fail to keep up',
+    {},
+    { observed: observedAt({ 1: { throughput: 100_000 } }) },
+  ],
+])(
+  'At the exact quality she picked, a held file %s does not gain the lead (#4807)',
+  async (_, about, more) => {
+    const [shared, held] = atHeight(720)
+    const picked = { ...torrentsPlayBetter(), exactQuality: 720, ...more }
+    const order = await ranking([shared!, { ...held!, ...about }], picked, [
+      hashOf(1),
+    ])
+    expect(order).toEqual(['shared.mkv', 'held.mkv'])
+  },
+)
+
+test('At the exact quality she picked, a held "Dual" that names her language leads too (#4807)', async () => {
+  const [shared, held] = atHeight(720)
+  const dual = { ...held!, title: 'Film Dual 🇩🇪 👤 1' }
+  const picked = { ...torrentsPlayBetter(), exactQuality: 720 }
+  expect(await ranking([shared!, dual], picked, [hashOf(1)])).toEqual([
+    'held.mkv',
+    'shared.mkv',
+  ])
+})
+
+test.each([
+  ['en', '🇬🇧', ['held.mkv', 'shared.mkv']],
+  ['pt-BR', '🇧🇷', ['shared.mkv', 'held.mkv']],
+])(
+  'At the exact quality she picked, with %s asked for, a held file that names no language passes only for English (#4807)',
+  async (requestedAudio, flag, order) => {
+    const [shared, held] = atHeight(720)
+    const files = [
+      { ...shared!, title: `Film ${flag} 👤 900` },
+      { ...held!, title: 'Film 👤 1' },
+    ]
+    const picked = {
+      ...torrentsPlayBetter(),
+      requestedAudio,
+      exactQuality: 720,
+    }
+    expect(await ranking(files, picked, [hashOf(1)])).toEqual(order)
+  },
+)
+
+test('Without an exact quality, a held file leads no more than it did (#4807)', async () => {
+  const automatic = torrentsPlayBetter()
+  const order = ['shared.mkv', 'held.mkv']
+  expect(await ranking(atHeight(720), automatic, [hashOf(1)])).toEqual(order)
+  const upTo4K = { ...automatic, cap: 2160, pickedQuality: true }
+  expect(await ranking(atHeight(2160), upTo4K, [hashOf(1)])).toEqual(order)
+})
+
+test('In a browser, the held file of the exact quality leads one the device already received, which leads without it (#4807)', async () => {
+  const observed = observedAt({ 0: { throughput: 9_000_000, peers: 9 } })
+  const browser = { ...german, capabilities: { repackage: ['mkv'] }, observed }
+  const received = ['shared.mkv', 'held.mkv']
+  expect(await ranking(atHeight(720), browser, [hashOf(1)])).toEqual(received)
+  expect(
+    await ranking(atHeight(720), { ...browser, exactQuality: 720 }, [
+      hashOf(1),
+    ]),
+  ).toEqual(received.toReversed())
+})
+
 /** Real-Debrid lists one file of `hash` and never finishes fetching it. */
 function stillFetching(hash: string) {
   const addon = stremioAddon('torrentio', 'https://torrentio.example/', {})
@@ -2033,6 +2273,87 @@ test('The next play skips a torrent Real-Debrid refused, for that account only (
     next: 1,
   })
   expect(calls()).toBe(2)
+})
+
+test('A magnet rejected with file_not_found (add/rejected) is cached per account and skipped on openBeside/openCached until TTL expires (#4049)', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  onTestFinished(() => warn.mockRestore())
+  vi.useFakeTimers({ toFake: ['Date'] })
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+  const { calls } = magnetAnswers((n) =>
+    n === 1 ? Response.json({ error_code: 24 }, { status: 404 }) : undefined,
+  )
+  const beside = () => ({ ...pt, readyDebrid: true })
+  const first = await resolveAddon(film, 'rejected-404', beside(), allow)
+  expect(first).toMatchObject({
+    error: 'no_source',
+    diagnostic: 'add/rejected',
+  })
+  expect(calls()).toBe(1)
+
+  // Subsequent openBeside for the same account skips Real-Debrid and keeps no_source.
+  const again = await resolveAddon(film, 'rejected-404', beside(), allow)
+  expect(again).toMatchObject({
+    error: 'no_source',
+    diagnostic: 'add/rejected',
+  })
+  expect(calls()).toBe(1)
+
+  // A different account is not affected by the cached refusal.
+  expect(await resolveAddon(film, 'other-404', beside(), allow)).toMatchObject({
+    next: 1,
+  })
+  expect(calls()).toBe(2)
+
+  // After the 6-hour refusal TTL expires, the original account tries again.
+  vi.setSystemTime(Date.now() + 6 * 60 * 60_000)
+  expect(
+    await resolveAddon(film, 'rejected-404', beside(), allow),
+  ).toMatchObject({ next: 1 })
+  expect(calls()).toBe(3)
+})
+
+test('Transient network failures and account-level errors are not cached as file refusals (#4049)', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  onTestFinished(() => warn.mockRestore())
+  vi.useFakeTimers({ toFake: ['Date'] })
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+  const beside = () => ({ ...pt, readyDebrid: true })
+
+  // Transient network failure (TypeError -> add/transport account_down)
+  const net = magnetAnswers((n) => {
+    if (n === 1) throw new TypeError('network down')
+    return undefined
+  })
+  expect(
+    await resolveAddon(film, 'transient-net', beside(), allow),
+  ).toMatchObject({ error: 'provider_unavailable' })
+  expect(net.calls()).toBe(1)
+  // After the 1-minute key rest (well inside the 6-hour refusal TTL), the hash is retried.
+  vi.setSystemTime(Date.now() + 2 * 60_000)
+  expect(
+    await resolveAddon(film, 'transient-net', beside(), allow),
+  ).toMatchObject({ next: 1 })
+  expect(net.calls()).toBe(2)
+
+  // Account-level error (HTTP 401 -> account_refused)
+  const auth = magnetAnswers((n) =>
+    n === 1 ? Response.json({ error_code: 8 }, { status: 401 }) : undefined,
+  )
+  expect(
+    await resolveAddon(film, 'transient-auth', beside(), allow),
+  ).toMatchObject({ error: 'invalid_key' })
+  expect(auth.calls()).toBe(1)
+  // After the 15-minute key rest (well inside the 6-hour refusal TTL), the hash is retried.
+  vi.setSystemTime(Date.now() + 16 * 60_000)
+  expect(
+    await resolveAddon(film, 'transient-auth', beside(), allow),
+  ).toMatchObject({ next: 1 })
+  expect(auth.calls()).toBe(2)
 })
 
 test('An alternative named by its file opens after the ranking moved it (#2696)', async () => {

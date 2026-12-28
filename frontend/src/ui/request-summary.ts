@@ -1,6 +1,6 @@
 import { SAVE_REFUSALS } from '@filmes/finder/words'
-import { sessionListState } from '#/content/request-fields'
-import { LIST_FILTERS } from './gallery-query'
+import { pullingTags, sessionListState } from '#/content/request-fields'
+import { LIST_FILTERS } from '@filmes/finder/filter-options'
 import type { KeyboardEvent } from 'react'
 import { type FeedbackRefusal } from '#/content/session-request'
 import type { SessionRequestForm } from '#/content/request-form'
@@ -228,12 +228,10 @@ export const labelOf = (tag: Pick<TagMatch, 'name' | 'label'>) =>
  * of them is the tag; a tag that keeps only its films is on the filter
  * sheet instead. */
 export function startingTags(
-  asked: { tags?: readonly string[]; onlyTags?: readonly string[] },
+  asked: Parameters<typeof pullingTags>[0],
   popular: readonly PopularTag[],
 ): TagChip[] {
-  const only = new Set(asked.onlyTags)
-  const names = [...new Set(asked.tags ?? [])].filter((n) => !only.has(n))
-  return names.map((name) => {
+  return pullingTags(asked).map((name) => {
     const known = popular.find((tag) => tag.name === name)
     return { name, label: known ? labelOf(known) : name }
   })
@@ -420,7 +418,7 @@ export const FEEDBACK = {
         : 'Fica visto, para cada um, do primeiro episódio que nem todos tinham visto até este.',
     episodeLabel: 'Último episódio visto',
     episodeOption: (code: string | null, title: string) =>
-      code === null ? title : `${code} · ${title}`,
+      [code, title].filter(Boolean).join(' · '),
     reactionsLead:
       'A nota vai para o último episódio. Sem nota, os episódios ficam só como vistos.',
     refusals: {

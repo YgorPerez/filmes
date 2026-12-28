@@ -13,6 +13,29 @@ import { onScreen } from './screen.fixture'
 const QUERY = `sessao=${LINK_SESSION}&chave=${LINK_KEY}&presente=iara`
 const DECK = LINK.films.map((film) => ({ ...film, sheet: null }))
 
+const REASONED = LINK.films.map((film) => ({
+  ...film,
+  sheet: {
+    ...MODEL.films[0]!,
+    predictedRatings: [],
+    reasons: [
+      {
+        person: 'iara',
+        reasons: [
+          {
+            text: 'Você deu nota a 3 filmes de Helena Prado: média 9,0, 1,5 acima da sua média.',
+            against: false,
+            weight: 0.5,
+            source: 'Wikidata',
+            details: [],
+            picture: null,
+          },
+        ],
+      },
+    ],
+  },
+}))
+
 export default {
   title: 'Screens/ParticiparVotar',
   component: VoteScreen,
@@ -41,6 +64,28 @@ export default {
 } satisfies Meta<typeof VoteScreen>
 
 export const Web: StoryObj<typeof VoteScreen> = {}
+
+/** Under the title, her first reason with her numbers (#3826). */
+export const Reason: StoryObj<typeof VoteScreen> = {
+  args: {
+    deck: {
+      version: LINK.version,
+      left: LINK.left,
+      films: REASONED,
+      round: REASONED,
+      people: [...MODEL.attendees],
+      tutorial: false,
+      moods: MODEL.moodChoices,
+    },
+  },
+  play: async ({ canvasElement }) => {
+    // The card behind is out of the reader's sight.
+    const card = await within(canvasElement).findByRole('article')
+    await expect(
+      within(card).getByText(/média 9,0, 1,5 acima da sua/u),
+    ).toBeVisible()
+  },
+}
 
 /** Presses the arrow in the commit that puts the card up, before the browser
  * paints it: the soonest she can answer it. */

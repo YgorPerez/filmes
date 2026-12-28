@@ -1,4 +1,4 @@
-import { Context, Effect, Layer, Ref, Deferred, Exit } from 'effect'
+import { Context, Deferred, Effect, Exit, Layer, Ref, Semaphore } from 'effect'
 import {
   type Connection,
   type SqliteError,
@@ -11,6 +11,8 @@ import {
   engineError,
   type EngineError,
 } from './EngineError.ts'
+import { openingStage } from './OpeningClock.ts'
+import { makeRankingTurns } from './RankingTurns.ts'
 
 // The account of a request and the Pessoas it may see (#516, map #458, ADR 0010): the edge passes the Conta
 // (`engine.run(op, { account })`), or the logged-in Pessoa (`owner`), whose own Conta it is. Without either (a
@@ -123,12 +125,18 @@ export class Run extends Context.Service<
       failure?: string,
     ) => Effect.Effect<void>
     readonly isSourceDisabled: (source: string) => Effect.Effect<boolean>
-    /** How many sources are off so far. */
-    readonly disabledSources: Effect.Effect<number>
-    /** How many sources are off so far because they did not answer. */
-    readonly failedSources: Effect.Effect<number>
+    /** Counts one more question left with no answer by a source that failed
+     * before it; nothing for one that is only without its key. */
+    readonly leaveUnanswered: (source: string) => Effect.Effect<void>
+    /** How many times a source went off or left a question with no answer:
+     * what was read between two equal counts lacks nothing. */
+    readonly missed: Effect.Effect<number>
+    /** The same count, only of the sources that did not answer. */
+    readonly missedByFailure: Effect.Effect<number>
     /** How the first of them failed. */
     readonly failure: Effect.Effect<string | undefined>
+    /** How `source` failed, when it did. */
+    readonly failureOf: (source: string) => Effect.Effect<string | undefined>
     /** Counts one more failure of a recorded answer (`source`, `key`) and
      * gives how many there were before it. */
     readonly countRecordedFailure: (
@@ -144,6 +152,12 @@ export class Run extends Context.Service<
       const warnings = yield* Ref.make<ReadonlyArray<string>>([])
       const disabled = yield* Ref.make<ReadonlySet<string>>(new Set())
       const failed = yield* Ref.make<ReadonlyMap<string, string>>(new Map())
+      const missed = yield* Ref.make({ all: 0, byFailure: 0 })
+      const miss = (byFailure: boolean) =>
+        Ref.update(missed, (count) => ({
+          all: count.all + 1,
+          byFailure: count.byFailure + (byFailure ? 1 : 0),
+        }))
       const recordedFailures = yield* Ref.make<ReadonlyMap<string, number>>(
         new Map(),
       )
@@ -154,18 +168,30 @@ export class Run extends Context.Service<
         disableSource: (source, failure) =>
           Effect.andThen(
             Ref.update(disabled, (set) => new Set([...set, source])),
-            failure === undefined
-              ? Effect.void
-              : Ref.update(
-                  failed,
-                  (map) => new Map([...map, [source, failure]]),
-                ),
+            Effect.andThen(
+              failure === undefined
+                ? Effect.void
+                : Ref.update(
+                    failed,
+                    (map) => new Map([...map, [source, failure]]),
+                  ),
+              miss(failure !== undefined),
+            ),
           ),
         isSourceDisabled: (source) =>
           Effect.map(Ref.get(disabled), (set) => set.has(source)),
-        disabledSources: Effect.map(Ref.get(disabled), (set) => set.size),
-        failedSources: Effect.map(Ref.get(failed), (map) => map.size),
+        leaveUnanswered: (source) =>
+          Effect.flatMap(Ref.get(failed), (map) =>
+            map.has(source) ? miss(true) : Effect.void,
+          ),
+        missed: Effect.map(Ref.get(missed), (count) => count.all),
+        missedByFailure: Effect.map(
+          Ref.get(missed),
+          (count) => count.byFailure,
+        ),
         failure: Effect.map(Ref.get(failed), (map) => [...map.values()][0]),
+        failureOf: (source) =>
+          Effect.map(Ref.get(failed), (map) => map.get(source)),
         countRecordedFailure: (source, key) =>
           Ref.modify(recordedFailures, (counts) => {
             const id = `${source}\0${key}`
@@ -191,8 +217,8 @@ export const requestToday: Effect.Effect<string, never, Run> = Effect.gen(
 // users.sqlite), today and, for an operation that depends on who asks, the logged-in Pessoa and Conta. Writes in
 // the requested scope, reloads and file swaps change the version.
 //
-// A result is kept only when the request got no new warning and switched no source off while computing it: a failed
-// on-demand source is never remembered. The config (`FILMES_CONFIG`) is not in the key: it changes only with a
+// A result is kept only when the request got no new warning, switched no source off and left no question with no answer
+// while computing it: a failed on-demand source is never remembered, however many times one request reads it. The config (`FILMES_CONFIG`) is not in the key: it changes only with a
 // deploy, which starts a new process.
 //
 // The bound is `FILMES_RESULT_CACHE_MB`, counted by the result's JSON length; the least recently used result goes
@@ -205,6 +231,12 @@ const LARGEST_SHARE = 4
 interface Entry {
   readonly value: unknown
   readonly bytes: number
+}
+
+/** A computation of `sharedRead` still running. */
+interface Running {
+  readonly done: Deferred.Deferred<unknown, 'failed'>
+  readonly joined: (() => void) | undefined
 }
 
 export class ResultCache extends Context.Service<
@@ -223,7 +255,22 @@ export class ResultCache extends Context.Service<
       options?: { readonly clone?: boolean },
     ) => void
     /** The computations of `sharedRead` still running, by key. */
-    readonly running: Map<string, Deferred.Deferred<unknown, 'failed'>>
+    readonly running: Map<string, Running>
+    /** The place of the Recomendação computed ahead of its open (#4542),
+     * which only a preparation takes. There is one: every request shares a
+     * single thread, so two would end no sooner and take more of it from an
+     * open. */
+    readonly preparing: Semaphore.Semaphore
+    /** How that preparation steps aside for the rankings someone waits for. */
+    readonly turns: ReturnType<typeof makeRankingTurns>
+    /** The homes made again after a Sessão opened (#4864): one at a time in
+     * the whole process, behind the ones somebody waits for (`turns`), and
+     * the newest remake of each Casa, which ends the one before it. */
+    readonly homes: {
+      readonly place: Semaphore.Semaphore
+      readonly turns: ReturnType<typeof makeRankingTurns>
+      readonly newest: Map<string, object>
+    }
   }
 >()('@filmes/engine/runtime/ResultCache') {
   static readonly layer: Layer.Layer<ResultCache, never, Environment> =
@@ -243,6 +290,13 @@ export class ResultCache extends Context.Service<
         }
         return ResultCache.of({
           running: new Map(),
+          preparing: Semaphore.makeUnsafe(1),
+          turns: makeRankingTurns(),
+          homes: {
+            place: Semaphore.makeUnsafe(1),
+            turns: makeRankingTurns(),
+            newest: new Map(),
+          },
           get: (key, options) => {
             const entry = entries.get(key)
             if (entry === undefined) return undefined
@@ -335,6 +389,11 @@ interface SharedOptions {
   /** Whether to `structuredClone` shared values (default true for mutable
    * recommendations; set false for read-only payloads). */
   readonly clone?: boolean
+  /** Runs when the result comes from another request: `waited` for, or
+   * `reused`. */
+  readonly taken?: (how: 'waited' | 'reused') => Effect.Effect<void>
+  /** Called when another request starts to wait for this computation. */
+  readonly joined?: () => void
 }
 
 /** `effect`, the operation `name` on `input` for the logged-in Pessoa and
@@ -359,28 +418,56 @@ export const sharedRead = <A, E, R>(
     const cache = yield* ResultCache
     const run = yield* Run
     const clone = options.clone ?? true
+    const taken = options.taken ?? (() => Effect.void)
     const key = yield* sharedKey(name, input, options)
-    const running = cache.running.get(key)
-    if (running !== undefined) {
-      const joined = yield* Effect.exit(Deferred.await(running))
-      if (Exit.isSuccess(joined))
-        return (clone ? structuredClone(joined.value) : joined.value) as A
-    }
-    const kept = cache.get(key, { clone })
-    if (kept !== undefined) return kept.value as A
-    const deferred = Deferred.makeUnsafe<unknown, 'failed'>()
-    cache.running.set(key, deferred)
-    const before = yield* run.failedSources
-    return yield* effect.pipe(
-      Effect.tap((value) =>
-        Effect.gen(function* () {
-          if ((yield* run.failedSources) === before)
-            cache.set(key, value, { clone })
-        }),
-      ),
-      Effect.onExit((exit) => settle(cache, key, deferred, exit, clone)),
+    const before = yield* run.missedByFailure
+    // Looks and takes the computation in one step, or two would start it,
+    // and no interruption (a page that went away) leaves its askers waiting.
+    const turn = Effect.uninterruptibleMask(
+      (restore): Effect.Effect<{ readonly value: A } | undefined, E, R> => {
+        const running = cache.running.get(key)
+        if (running !== undefined)
+          return Effect.match(
+            Effect.tap(restore(waitFor(running)), () => taken('waited')),
+            {
+              onSuccess: (value) => ({
+                value: (clone ? structuredClone(value) : value) as A,
+              }),
+              onFailure: () => undefined,
+            },
+          )
+        const kept = cache.get(key, { clone })
+        if (kept !== undefined)
+          return Effect.as(taken('reused'), { value: kept.value as A })
+        const deferred = Deferred.makeUnsafe<unknown, 'failed'>()
+        cache.running.set(key, { done: deferred, joined: options.joined })
+        return restore(effect).pipe(
+          Effect.tap((value) =>
+            Effect.map(run.missedByFailure, (missed) => {
+              if (missed === before) cache.set(key, value, { clone })
+            }),
+          ),
+          Effect.onExit((exit) => settle(cache, key, deferred, exit, clone)),
+          Effect.map((value) => ({ value })),
+        )
+      },
     )
+    // The one it waited for ended with nothing: the next to look computes.
+    for (;;) {
+      const found = yield* turn
+      if (found !== undefined) return found.value
+    }
   })
+
+/** Waits for a computation of another request, which is told of it. */
+const waitFor = ({ done, joined }: Running) =>
+  openingStage(
+    'waiting',
+    Effect.suspend(() => {
+      joined?.()
+      return Deferred.await(done)
+    }),
+  )
 
 /** The key of `sharedRead`: the operation, its input, the database's
  * scoped version, Hoje and (when `perViewer`) who asks. */
@@ -408,7 +495,7 @@ const settle = <A, E>(
   clone: boolean,
 ) =>
   Effect.suspend(() => {
-    if (cache.running.get(key) === deferred) cache.running.delete(key)
+    if (cache.running.get(key)?.done === deferred) cache.running.delete(key)
     return Deferred.done(
       deferred,
       Exit.isSuccess(exit)
@@ -419,9 +506,9 @@ const settle = <A, E>(
     )
   })
 
-/** The request's warnings and switched-off sources, as one count that only
- * grows. */
+/** The request's warnings and the questions no source answered, as one count
+ * that only grows. */
 const degradation = (run: Run['Service']) =>
   Effect.gen(function* () {
-    return (yield* run.warnings).length + (yield* run.disabledSources)
+    return (yield* run.warnings).length + (yield* run.missed)
   })

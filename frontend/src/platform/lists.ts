@@ -6,6 +6,10 @@ import {
 } from '@filmes/finder/social-views'
 import { firstFilms } from '@filmes/finder/list-card'
 import { playbackFractions } from './playback-fractions'
+import { outsideReviewViews } from './outside-reviews'
+import { newsOf } from './title-news'
+import { isCrawler } from '#/content/crawler'
+import { titleWriteupsPage } from './title-page'
 import {
   acceptInvite,
   cancelInvite,
@@ -139,16 +143,11 @@ import { appEngine, logEngineError } from './engine'
 import type { Owner } from './owners'
 import type { FollowNotice, ProfileNotice } from '#/content/owner'
 import {
-  BLOCKED_PATH,
-  moderationBack,
-  parseModeration,
-  type ModerationAction,
   parseHistoryForm,
   type HistoryNotice,
   type HistoryPost,
   type HistoryRefusal,
   type HistoryWarning,
-  type PersonAction,
   parseReactionForm,
   reactionsHref,
   type ReactionPost,
@@ -157,6 +156,13 @@ import {
   type ShowDone,
   type ShowMarking,
 } from '#/content/person-action'
+import {
+  BLOCKED_PATH,
+  moderationBack,
+  parseModeration,
+  type ModerationAction,
+} from '#/content/moderation-form'
+import { type PersonAction } from '#/content/person-form'
 import {
   type ModerationNotice,
   type ModerationRefusal,
@@ -1227,7 +1233,7 @@ async function profileSwitch(
   }
 }
 
-/** Back to the switches: her Conta's page, or Meu perfil in a profile someone
+/** Back to the switches: her Conta's page, or Editar perfil in a profile someone
  * else opened, where that page is closed. */
 const profileBack = (notice: ProfileNotice, { borrowed }: Owner) =>
   destination(
@@ -1871,6 +1877,47 @@ export async function writeupsPage(
 export const appWriteupsPage = (viewer: string, cursor?: string) =>
   writeupsPage(appEngine(), viewer, cursor)
 
+/** The Resenhas of title `id` (#3832) after `cursor`, for whoever reads its
+ * page; null when the engine failed (logged). */
+export const titleWriteupsAfter = (
+  engine: Engine,
+  id: string,
+  viewer: string | null,
+  cursor?: string,
+) =>
+  titleWriteupsPage(engine, id, viewer, {
+    log: logEngineError,
+    ...(cursor !== undefined && { cursor }),
+  })
+
+/** The same, for the site. */
+export const appTitleWriteups = (
+  id: string,
+  viewer: string | null,
+  cursor?: string,
+) => titleWriteupsAfter(appEngine(), id, viewer, cursor)
+
+/** The reviews from Trakt of title `id` (#3833), for the site; null when
+ * there is nothing to read. */
+export const appOutsideReviews = async (id: string, viewer: string | null) => {
+  const log = logEngineError
+  const reviews = await outsideReviewViews(appEngine(), id, viewer, { log })
+  return reviews === 'unknown' ? null : reviews
+}
+
+/** The Notícias of film `id` (#3850), for the site: null when the engine
+ * failed (logged). A crawler, which never logs in, gets none (#4537): the
+ * Guardian answers 500 requests a day. */
+export const appTitleNews = async (
+  id: string,
+  viewer: string | null,
+  userAgent: string,
+) => {
+  if (viewer === null && (!userAgent || isCrawler(userAgent))) return []
+  const news = await newsOf(appEngine(), id, viewer, { log: logEngineError })
+  return news === 'unknown' ? null : news
+}
+
 // Curtidas and Comentários públicos (#602, map #459): what a page shows of an item (`socialCounts`, `publicComments`,
 // whose the item is) and the one form route that hearts, comments, edits and removes, as the logged-in Pessoa
 // (`heart`, `unheart`, `comment`, `commentEdit`, `commentRemove`). The engine decides who may: a public item she
@@ -2349,7 +2396,7 @@ function householdShelfFromEngine(
   const as = { owner }
   return {
     progress: (household) => engine.run(householdProgress({ household }), as),
-    episodes: (show) => engine.run(showEpisodes({ show })),
+    episodes: (show) => engine.run(showEpisodes({ show, airDates: true })),
     covers: async (ids) => {
       const read = await engine.run(filmCovers({ films: ids }))
       return read.exitCode === 0 ? read.output : {}

@@ -51,6 +51,7 @@ import {
 import {
   factId,
   isIsoDate,
+  pyFloat,
   pyInt,
   casefold,
   personSlug,
@@ -95,6 +96,9 @@ import {
 } from './trakt-edits.ts'
 import {
   checkPlaybackProfile,
+  savedLook,
+  pairSaysAll,
+  sameValue,
   DEFAULT_AUDIO_PROFILE,
   type PlaybackProfile,
 } from './audio-profile.ts'
@@ -579,28 +583,37 @@ const decodeSettings = (
 /** Each `audio_profile:` key and its field in the profile. */
 const AUDIO_PROFILE_KEYS = [
   ['theme', 'theme'],
+  ['audio_languages', 'audioLanguages'],
+  ['only_audio_languages', 'onlyAudioLanguages'],
   ['preferred_audio_language', 'preferredAudioLanguage'],
   ['fallback_audio_language', 'fallbackAudioLanguage'],
   ['subtitle_language', 'subtitleLanguage'],
   ['subtitle_fallbacks', 'subtitleFallbacks'],
+  ['only_subtitle_languages', 'onlySubtitleLanguages'],
   ['autoplay', 'autoplay'],
   ['auto_skip', 'autoSkip'],
   ['max_resolution', 'maxResolution'],
   ['subtitles_only_when_audio_differs', 'subtitlesOnlyWhenAudioDiffers'],
-  ['subtitle_size', 'subtitleSize'],
-  ['subtitle_style', 'subtitleStyle'],
+  ['subtitle_scale', 'subtitleScale'],
+  ['subtitle_color', 'subtitleColor'],
   ['subtitle_autosync', 'subtitleAutosync'],
   ['subtitle_edge', 'subtitleEdge'],
+  ['subtitle_edge_width', 'subtitleEdgeWidth'],
+  ['subtitle_edge_color', 'subtitleEdgeColor'],
   ['subtitle_background', 'subtitleBackground'],
+  ['subtitle_background_color', 'subtitleBackgroundColor'],
   ['subtitle_font', 'subtitleFont'],
   ['subtitle_position', 'subtitlePosition'],
 ] as const satisfies ReadonlyArray<readonly [string, keyof PlaybackProfile]>
 
+/** What her file keeps: what is not the default, and her audio list only when
+ * the preferred and the alternative do not say it all. */
 const profileOverrides = (profile: PlaybackProfile) =>
-  AUDIO_PROFILE_KEYS.filter(
-    ([, key]) =>
-      profile[key] !== DEFAULT_AUDIO_PROFILE[key] &&
-      !(key === 'theme' && profile.theme === 'system'),
+  AUDIO_PROFILE_KEYS.filter(([, key]) =>
+    key === 'audioLanguages'
+      ? !pairSaysAll(profile)
+      : !sameValue(profile[key], DEFAULT_AUDIO_PROFILE[key]) &&
+        !(key === 'theme' && profile.theme === 'system'),
   )
 
 const decodeAudioProfile = (
@@ -610,7 +623,11 @@ const decodeAudioProfile = (
   if (value === undefined || value === null) return Effect.succeed({})
   if (!isMapping(value))
     return Effect.fail(invalid(`${file}: audio_profile: informe um mapa`))
-  const raw: Record<string, unknown> = { ...DEFAULT_AUDIO_PROFILE }
+  const raw: Record<string, unknown> = {
+    ...DEFAULT_AUDIO_PROFILE,
+    // The two fields of a look saved before #3944.
+    ...savedLook(value.get('subtitle_size'), value.get('subtitle_style')),
+  }
   for (const [key, field] of AUDIO_PROFILE_KEYS)
     if (value.has(key)) raw[field] = yamlToJson(value.get(key) ?? null)
   const profile = checkPlaybackProfile(raw)
@@ -621,6 +638,9 @@ const decodeAudioProfile = (
   )
 }
 
+const yamlNumber = (value: number) =>
+  Number.isInteger(value) ? pyInt(value) : pyFloat(value)
+
 const encodeAudioProfile = (
   front: Map<string, YamlValue>,
   profile = DEFAULT_AUDIO_PROFILE,
@@ -629,7 +649,7 @@ const encodeAudioProfile = (
   for (const [key, field] of profileOverrides(profile)) {
     const value = profile[field]
     if (value === undefined) continue
-    values.set(key, typeof value === 'number' ? pyInt(value) : value)
+    values.set(key, typeof value === 'number' ? yamlNumber(value) : value)
   }
   if (values.size) front.set('audio_profile', values)
 }
@@ -755,6 +775,20 @@ const decodePlace = (entry: YamlMapping) =>
     ? { position: 0, dismissed: true }
     : { position: integer(entry.get('position')), dismissed: undefined }
 
+/** The other Episodes of the series, none from a document of before #3993. */
+const decodePlaces = (entry: YamlMapping) =>
+  listOf(entry, 'places').flatMap((item) => {
+    if (!isMapping(item)) return []
+    const episode = item.get('episode')
+    const household = item.get('household')
+    const position = integer(item.get('position'))
+    if (typeof episode !== 'string' || typeof household !== 'string') return []
+    if (position === undefined) return []
+    const at = integer(item.get('at'))
+    const duration = integer(item.get('duration'))
+    return [{ episode, household, position, at, duration }]
+  })
+
 function decodePlayback(frontmatter: YamlMapping) {
   const times = frontmatter.get('playback_ratings')
   const playbackRatings = new Map<string, number>()
@@ -789,7 +823,9 @@ function decodePlayback(frontmatter: YamlMapping) {
       dismissed,
     }
     if (typeof episode !== 'string') return [point]
-    return [{ ...point, episode, completed: entry.get('completed') === true }]
+    const completed = entry.get('completed') === true
+    const places = decodePlaces(entry)
+    return [{ ...point, episode, completed, ...(places.length && { places }) }]
   })
   return { playbackRatings, playbackEvents, playbackPositions }
 }
@@ -872,6 +908,9 @@ function fields(values: Record<string, YamlValue | undefined>) {
   return row
 }
 
+const optionalInt = (value: number | undefined) =>
+  value === undefined ? undefined : pyInt(value)
+
 function encodePlayback(front: Map<string, YamlValue>, person: Person) {
   const ratings = person.playbackRatings
   if (ratings?.size)
@@ -888,10 +927,18 @@ function encodePlayback(front: Map<string, YamlValue>, person: Person) {
         fields({
           ...p,
           position: pyInt(p.position),
-          duration: p.duration === undefined ? undefined : pyInt(p.duration),
+          duration: optionalInt(p.duration),
           revision: pyInt(p.revision),
-          at: p.at === undefined ? undefined : pyInt(p.at),
+          at: optionalInt(p.at),
           completed: p.completed || undefined,
+          places: p.places?.map((place) =>
+            fields({
+              ...place,
+              position: pyInt(place.position),
+              at: optionalInt(place.at),
+              duration: optionalInt(place.duration),
+            }),
+          ),
         }),
       ),
     )

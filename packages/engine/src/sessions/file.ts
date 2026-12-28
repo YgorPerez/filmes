@@ -14,7 +14,12 @@ import {
   type YamlMapping,
   type YamlValue,
 } from '../data/yaml.ts'
-import type { EvidenceJson, Kind, Strength } from '../evidence/ruler.ts'
+import type {
+  EvidenceJson,
+  Kind,
+  PictureOf,
+  Strength,
+} from '../evidence/ruler.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { seeSession } from '../people/people.ts'
 import type { Nomination } from '../recommendation/kept.ts'
@@ -486,6 +491,20 @@ export interface BodyFilm {
   readonly onlyGuesses: boolean
   /** By Presente slug, in the Presentes' order. */
   readonly evidence: Readonly<Record<string, ReadonlyArray<EvidenceJson>>>
+  /** By Presente slug: her reasons (#3826), in words that name nobody, each
+   * with the places in `evidence` it joins. */
+  readonly reasons: Readonly<
+    Record<
+      string,
+      ReadonlyArray<{
+        readonly text: string
+        readonly against: boolean
+        readonly weight: number
+        readonly evidence: ReadonlyArray<number>
+        readonly picture: PictureOf | null
+      }>
+    >
+  >
   readonly filmLines: ReadonlyArray<EvidenceJson>
 }
 
@@ -521,6 +540,34 @@ export const fullLine = (evidence: EvidenceJson): string => {
   return parts.join(' · ') + (evidence.contribution < 0 ? AGAINST_IN_BODY : '')
 }
 
+const PEOPLE_IN_BODY = ' · Gosto parecido'
+
+/** What the picture of a reason shows (#4527), by id: her numbers and the
+ * titles she rated stay in one line. */
+const pictureInBody = (picture: PictureOf | null): string => {
+  if (picture === null) return ''
+  if (picture.kind === 'people') return PEOPLE_IN_BODY
+  const face = picture.kind === 'person' ? ` · Retrato: ${picture.person}` : ''
+  const { titles } = picture
+  return titles.length === 0 ? face : `${face} · Pôsteres: ${titles.join(', ')}`
+}
+
+/** One reason under its Presente, after her Evidências, which it names by
+ * their number: "Motivo: deu nota a 6 filmes com X: média 8,9, 1,4 acima da
+ * própria média · Evidências: 1, 3 · Peso: 1.25 · Retrato: Q42". It stays in her block of
+ * the body, never in the frontmatter: her numbers go where her Evidência
+ * goes, and leave with it. */
+const reasonLine = ({
+  text,
+  evidence,
+  weight,
+  against,
+  picture,
+}: BodyFilm['reasons'][string][number]): string =>
+  `     - Motivo: ${text} · Evidências: ${evidence.map((at) => at + 1).join(', ')} · Peso: ${weight}` +
+  pictureInBody(picture) +
+  (against ? AGAINST_IN_BODY : '')
+
 const yearAndDuration = (film: BodyFilm): string => {
   const parts: string[] = []
   if (film.year) parts.push(String(film.year))
@@ -543,6 +590,8 @@ export const sessionBody = (
     for (const [person, evidence] of Object.entries(film.evidence)) {
       lines.push(`   - ${names.get(person) ?? person}`)
       for (const e of evidence) lines.push(`     - ${fullLine(e)}`)
+      for (const reason of film.reasons[person] ?? [])
+        lines.push(reasonLine(reason))
     }
     if (film.filmLines.length > 0) {
       lines.push('   - Filme')
@@ -564,12 +613,27 @@ export interface BodyEvidence {
   readonly against: boolean
 }
 
+/** A reason read back from the body. */
+export interface BodyReason {
+  /** Words that name nobody. */
+  readonly text: string
+  readonly against: boolean
+  readonly weight: number
+  /** The Evidências it joins, the one that counts most first. */
+  readonly evidence: ReadonlyArray<BodyEvidence>
+  /** Null too in a Session from before the pictures (#4527). */
+  readonly picture: PictureOf | null
+}
+
 export interface FilmInBody {
   readonly position: number
   readonly id: string
   readonly onlyGuesses: boolean
   /** By Presente slug, in the Presentes' order; the strongest first. */
   readonly evidence: Readonly<Record<string, ReadonlyArray<BodyEvidence>>>
+  /** By Presente slug, the one that counts most first; absent in a Session
+   * from before the reasons (#3826), which shows its Evidência. */
+  readonly reasons?: Readonly<Record<string, ReadonlyArray<BodyReason>>>
   /** The film's own lines, the group after the Presentes': the Restrição
    * that let it in ("classificação L (ClassInd)", #1094), the awards... */
   readonly filmLines: ReadonlyArray<BodyEvidence>
@@ -627,6 +691,62 @@ const bodyEvidence = (full: string): BodyEvidence => {
   }
 }
 
+const REASON_START = '     - Motivo: '
+const REASON_LINE =
+  /^(.*) · Evidências: (\d+(?:, \d+)*) · Peso: ([\d.]+)( · Gosto parecido)?(?: · Retrato: ([\w-]+))?(?: · Pôsteres: (tt\d+(?:, tt\d+)*))?$/u
+
+const pictureFromBody = ([people, person, inBody]: ReadonlyArray<
+  string | undefined
+>): PictureOf | null => {
+  if (people !== undefined) return { kind: 'people' }
+  const titles = inBody?.split(', ') ?? []
+  if (person !== undefined) return { kind: 'person', person, titles }
+  return titles.length === 0 ? null : { kind: 'titles', titles }
+}
+
+/** What a reason's line says, before its Evidências; null when the line is
+ * no reason's. */
+export const reasonInBody = (
+  line: string,
+): Pick<BodyReason, 'text' | 'against'> | null => {
+  if (!line.startsWith(REASON_START)) return null
+  const [words, against] = bodyDirection(line.slice(REASON_START.length))
+  const text = REASON_LINE.exec(words)?.[1]
+  return text === undefined ? null : { text, against }
+}
+
+/** A reason's line, its Evidências taken from hers; null when it is not as
+ * `reasonLine` writes it (a file edited by hand). */
+const bodyReason = (
+  full: string,
+  hers: ReadonlyArray<BodyEvidence>,
+): BodyReason | null => {
+  const [line, against] = bodyDirection(full)
+  const match = REASON_LINE.exec(line)
+  if (match === null) return null
+  const evidence = (match[2] ?? '')
+    .split(', ')
+    .flatMap((at) => hers[Number(at) - 1] ?? [])
+  return evidence.length === 0
+    ? null
+    : {
+        text: match[1] ?? '',
+        against,
+        weight: Number(match[3]),
+        evidence,
+        picture: pictureFromBody(match.slice(4)),
+      }
+}
+
+interface ParsedFilm {
+  position: number
+  id: string
+  onlyGuesses: boolean
+  evidence: Record<string, BodyEvidence[]>
+  reasons: Record<string, BodyReason[]>
+  filmLines: BodyEvidence[]
+}
+
 /** The inverse of `sessionBody` (`arquivo.filmes_do_corpo`): per film, its
  * position, id, whether it was only guesses, and each Presente's Evidence
  * in the written order. The groups go to the Presentes in order; the one
@@ -635,13 +755,8 @@ export const filmsInBody = (
   attendees: ReadonlyArray<string>,
   body: string,
 ): ReadonlyArray<FilmInBody> => {
-  const films: Array<{
-    position: number
-    id: string
-    onlyGuesses: boolean
-    evidence: Record<string, BodyEvidence[]>
-    filmLines: BodyEvidence[]
-  }> = []
+  const films: ParsedFilm[] = []
+  let withReasons = false
   let current: (typeof films)[number] | undefined
   let group: string | undefined
   let filmGroup = false
@@ -654,6 +769,7 @@ export const filmsInBody = (
         id: match[2] ?? '',
         onlyGuesses: match[3] !== undefined,
         evidence: Object.fromEntries(attendees.map((p) => [p, []])),
+        reasons: Object.fromEntries(attendees.map((p) => [p, []])),
         filmLines: [],
       }
       films.push(current)
@@ -668,9 +784,26 @@ export const filmsInBody = (
       const evidence = bodyEvidence(line.slice('     - Evidência: '.length))
       if (group !== undefined) current.evidence[group]?.push(evidence)
       else if (filmGroup) current.filmLines.push(evidence)
+    } else if (
+      current &&
+      group !== undefined &&
+      line.startsWith(REASON_START)
+    ) {
+      const reason = bodyReason(
+        line.slice(REASON_START.length),
+        current.evidence[group] ?? [],
+      )
+      if (reason === null) continue
+      withReasons = true
+      current.reasons[group]?.push(reason)
     }
   }
-  return films
+  // One reason anywhere says the Session has them: a film with none then
+  // shows none, never the Evidência they were made from.
+  return films.map(({ reasons, ...film }) => ({
+    ...film,
+    ...(withReasons && { reasons }),
+  }))
 }
 
 // The Session's open nominations (#506), as its frontmatter keeps them; `nominate.ts` says the rule.

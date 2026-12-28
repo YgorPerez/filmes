@@ -1,7 +1,7 @@
 import { expect, it, describe, test } from 'vite-plus/test'
 import { entryFor, type CameFrom } from './came-from'
 import { shortDate, weekdayDate, dayAndMonth, listed } from './dates'
-import { excerpt } from './social-labels'
+import { excerpt } from '@filmes/finder/excerpt'
 import { initialsOf } from './social-queries'
 import { ownSourceText, sessionSourceText, sourceText } from './account-labels'
 import { decadesLine } from '@filmes/finder/ask-lines'
@@ -31,6 +31,18 @@ it('a push records the page she left, by its name and its tab', () => {
     tab: 'explore',
     direct: true,
   })
+})
+
+it.each([
+  ['/filme/tt1#continuar', '/filme/tt1'],
+  ['/serie/tt1#tt2', '/serie/tt1'],
+  ['/serie/tt1#elenco', '/serie/tt1#elenco'],
+])('the way back to %s starts no film', (from, back) => {
+  const entry = entryFor(at(from, 'a', 1), at('/nome/Q1', 'b', 2), new Map(), {
+    ...HERE,
+    title: 'Um filme · Finder',
+  })
+  expect(entry?.href).toBe(back)
 })
 
 it('a move to an entry it knows finds what it recorded', () => {
@@ -204,7 +216,7 @@ describe('the tab of an address', () => {
     ['/u/iara/lista/abc', 'friends'],
     ['/voce', 'you'],
     ['/meu-gosto/notas', 'you'],
-    ['/diario', 'you'],
+    ['/para-ver', 'you'],
     ['/diario', 'you'],
     ['/historico', 'you'],
     ['/listas/abc', 'you'],

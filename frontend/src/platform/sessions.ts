@@ -87,6 +87,7 @@ import {
 } from '@filmes/engine'
 import {
   feedbackPath,
+  releasesHref,
   sessionPath,
   SESSION_DELETED,
   SESSIONS_PATH,
@@ -147,6 +148,7 @@ import {
   listOptionsOf,
   moodChoices,
   type SessionEdits,
+  ownToWatch,
 } from './households'
 import { attendeeChoices, sessionPeople } from './session-people'
 import { appQuickReactionLink } from './imports'
@@ -312,9 +314,13 @@ export interface Sessions {
     owner: string,
   ): Promise<Outcome<{ id: string; warnings: string[] }>>
   /** Computes the Recomendação `open` would make for the same request and
-   * writes nothing (#1583): the open that follows takes it. A Sessions
-   * without it prepares nothing. */
-  prepare?(form: SessionRequestForm, owner: string): Promise<Outcome<unknown>>
+   * writes nothing (#1583): the open that follows takes it. It stops when
+   * `page` gives up. A Sessions without it prepares nothing. */
+  prepare?(
+    form: SessionRequestForm,
+    owner: string,
+    page: AbortSignal,
+  ): Promise<Outcome<unknown>>
   /** Reads `text` into the fields of a request (the Leitura do pedido),
    * with "eu" as the Dono `owner`. Writes nothing. */
   read(text: string, owner: string): Promise<Outcome<RequestReading>>
@@ -475,8 +481,8 @@ export function sessionsFromEngine(
       })
     },
     presets: () => run(presets({ viewer })),
-    prepare: (form, owner) =>
-      run(prepareSession(openingRequest(form)), { owner }),
+    prepare: (form, owner, signal) =>
+      run(prepareSession(openingRequest(form)), { owner, signal }),
     async open(form, owner) {
       const opened = await run(recommendSession(openingRequest(form)), {
         owner,
@@ -964,8 +970,9 @@ export async function sessionRequestAction(
 /** `POST /sessoes/nova/preparar` (#1583): O que assistir? posts the
  * form here once it rests, and the Recomendação its Recomendar would open is
  * computed now, written nowhere, for that open to take. Always 204: a
- * request the form would refuse, or a failed preparation, leaves the open
- * to compute (and refuse) as before. Only a Dono, from this site. */
+ * request the form would refuse, a preparation that failed or one too many
+ * (#4542) leaves the open to compute (and refuse) as before, and only the
+ * log says which. Only a Dono, from this site. */
 export async function sessionPrepareAction(
   request: RequestCommand,
   owner: Owner | null,
@@ -975,9 +982,21 @@ export async function sessionPrepareAction(
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
   const asked = await requestToOpen(request.data, poster.person, sessions)
-  if (!isResult(asked)) await sessions.prepare?.(asked.request, poster.person)
+  const page = request.http.signal
+  const missed = isResult(asked)
+    ? refusedBy(asked)
+    : errorCodeOf(await sessions.prepare?.(asked.request, poster.person, page))
+  // A page that gave up (another request, or she left) is no failure.
+  if (missed && !page.aborted) console.error(`engine: preparation: ${missed}`)
   return { status: 204 }
 }
+
+const errorCodeOf = (outcome: Outcome<unknown> | undefined) =>
+  outcome && outcome.exitCode !== 0 ? outcome.output.error.code : undefined
+
+/** The code of `requestToOpen`'s refusal, the `erro` the form would show. */
+const refusedBy = (refusal: Result) =>
+  new URL(refusal.to ?? '/', 'http://x').searchParams.get('erro') ?? 'pedido'
 
 /** O que assistir? from the phone (#2172): the Presentes and her words, read
  * and opened as the web's Recomendar já opens them, as `owner`. The id of
@@ -988,12 +1007,7 @@ export async function openRequested(
   sessions: Sessions,
 ): Promise<{ id: string } | { refused: string }> {
   const asked = await requestToOpen(form, owner, sessions)
-  if (isResult(asked))
-    return {
-      refused:
-        new URL(asked.to ?? '/', 'http://x').searchParams.get('erro') ??
-        'pedido',
-    }
+  if (isResult(asked)) return { refused: refusedBy(asked) }
   const opened = await sessions.open(asked.request, owner)
   if (opened.exitCode !== 0) return { refused: refusalOf(opened) }
   return { id: opened.output.id }
@@ -2009,14 +2023,15 @@ export type HomeData = {
 }
 
 /** The Claude app holds a connection (an OAuth grant) for the email. */
-function hasConnector(
+export function hasConnector(
   db: Pick<DatabaseSync, 'prepare'>,
   email: string,
 ): boolean {
   return (
     db
       .prepare(
-        'SELECT 1 FROM oauth_grants WHERE lower(email) = lower(?) LIMIT 1',
+        `SELECT 1 FROM oauth_grants WHERE lower(email) = lower(?)
+          AND ' ' || scope || ' ' LIKE '% mcp %' LIMIT 1`,
       )
       .get(email) !== undefined
   )
@@ -2152,8 +2167,15 @@ export type ShelfFilm = TitleCard & {
 
 /** One row of the home. */
 export type ShelfView = {
-  /** Hers, or a visitor's (#2063): Nos cinemas, or a genre. */
-  readonly key: ShelfKey | 'cinema' | 'genre' | 'series' | 'releases'
+  /** Hers, or a visitor's (#2063): Nos cinemas, the shows that open
+   * (#4087), or a genre. */
+  readonly key:
+    | ShelfKey
+    | 'cinema'
+    | 'genre'
+    | 'series'
+    | 'releases'
+    | 'openings'
   readonly title: string
   /** Its name in the address: `/prateleiras/<slug>`. */
   readonly slug: string
@@ -2193,6 +2215,10 @@ const heroFacts = (film: {
   ...(film.trailer && { trailer: film.trailer }),
 })
 
+/** The Lançamentos with Séries alone, where the row of the shows that open
+ * leads (#4087). */
+const SHOW_RELEASES = releasesHref({ tipo: 'serie' })
+
 /** Her shelves; none when the engine refused them (the log says why). */
 async function homeShelves(
   engine: Engine,
@@ -2203,9 +2229,23 @@ async function homeShelves(
   if (!rows) return NONE
   const hero = homeHero(clientRows({ shelves: rows }))?.id
   const { shelves } = await homeRows(engine, person, rows, (film, card) =>
-    card ? [film.id === hero ? { ...card, ...heroFacts(film) } : card] : [],
+    card
+      ? [
+          {
+            ...card,
+            ...(film.id === hero && heroFacts(film)),
+            ...(film.newSeason !== undefined && {
+              newSeason: film.newSeason,
+            }),
+          },
+        ]
+      : [],
   )
-  return { shelves }
+  return {
+    shelves: shelves.map((row) =>
+      row.key === 'openings' ? { ...row, href: SHOW_RELEASES } : row,
+    ),
+  }
 }
 
 /** The card of each film of `films` for `person`, with her Nota prevista where the taste neighbours give one; a film
@@ -2279,6 +2319,16 @@ export const appShelfPage = (
   person: string,
   request: { slug: string; cursor: number; size: number },
 ) => shelfPageView(appEngine(), person, request)
+
+/** A page of Para ver (#3682) of the profile in use, or null when the
+ * engine cannot run or the cursor is of another order. */
+export async function appToWatch(
+  owner: string,
+  asked: Readonly<Record<string, unknown>>,
+) {
+  const page = await ownToWatch(appEngine(), { person: owner }, asked)
+  return page.exitCode === 0 ? page.output : null
+}
 
 /** What `/sessoes` lists for the logged-in Dono `viewer` (#2981), the ones
  * not told first; `pendingOnly`, the ones its notice counts. Null when the

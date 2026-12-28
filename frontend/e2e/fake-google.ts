@@ -17,6 +17,9 @@ import {
   type ServerResponse,
 } from 'node:http'
 
+/** Read once: `finder-fixture.ts` gives `PORT` to the app after this one. */
+const PORT = Number(process.env.PORT ?? 4513)
+
 type Grant = { email: string; challenge: string }
 
 const grants = new Map<string, Grant>()
@@ -146,7 +149,7 @@ function openSubtitles(path: string): Reply {
   if (file) return file
   const hash = /videoHash=([0-9a-f]{16})/.exec(path)?.[1]
   if (!path.includes('/movie/tt9000105')) return json(200, { subtitles: [] })
-  const origin = `http://localhost:${process.env.PORT ?? 4513}/opensubtitles-v3/file/`
+  const origin = `http://localhost:${PORT}/opensubtitles-v3/file/`
   if (
     ['/dialogue.webm', '/dialogue-surround.mkv'].some(
       (clip) => clipHash(clip) === hash,
@@ -379,7 +382,9 @@ function serveClip(
  * frame with the metadata of another one has the wrong ones. Its box, and
  * dv5's, moves 96 pixels a second along the bottom. `DV5` has dv5's variants.
  * dialogue.webm runs 2:09 of 40 spoken lines over a music bed, Opus (the
- * subtitle sync by the audio, #2641). dialogue-surround.mkv is its
+ * subtitle sync by the audio, #2641). dialogue-front.webm is the same with its
+ * index first (`ffmpeg -c copy -cues_to_front 1`): with a `rate`, the start of
+ * the other waits for its end, where the index is. dialogue-surround.mkv is its
  * first 95 s in AAC 5.1: the lines on the centre alone, and louder copies of
  * them, out of step, on the front pair.
  * converted-eng.mp4 and converted-ger.mp4 are what Real-Debrid's converter
@@ -387,10 +392,16 @@ function serveClip(
  * the English 440 Hz or the German 880 Hz tone. converted-dia.mp4 is the
  * same of the first 95 s of dialogue.webm's sound. `piece` serves them.
  * sustained.mkv is the marked clip of sustained-clip.ts: 60 s, English and
- * German AAC. */
+ * German AAC.
+ * The fixture-wide clips run 60 s of one color at 3840x1600,
+ * 1920x800 and 1280x534: what 4K, 1080p and 720p widescreen releases decode
+ * (#4605). */
 const CLIPS = new Set([
   '/fixture.webm',
   '/fixture-96.webm',
+  '/fixture-wide-2160.webm',
+  '/fixture-wide-1080.webm',
+  '/fixture-wide-720.webm',
   '/long.webm',
   '/720.mkv',
   '/audio-tracks.mkv',
@@ -412,6 +423,7 @@ const CLIPS = new Set([
   '/dv81-tracks.mkv',
   '/dv84-tracks.mkv',
   '/dialogue.webm',
+  '/dialogue-front.webm',
   '/dialogue-surround.mkv',
   '/sustained.mkv',
 ])
@@ -501,4 +513,4 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
 
 export const google = createServer(
   (request, response) => void handle(request, response),
-).listen(Number(process.env.PORT ?? 4513), 'localhost')
+).listen(PORT, 'localhost')

@@ -13,6 +13,7 @@ const PARTS = {
     'library',
     'marks',
     'open',
+    'openPlace',
     'place',
     'playback',
     'setScreen',
@@ -28,6 +29,7 @@ const PARTS = {
     'askPlaybackTerms',
     'askSimilar',
     'back',
+    'exploreFrom',
     'goHome',
     'household',
     'library',
@@ -72,6 +74,31 @@ const PARTS = {
     'setScreen',
     'width',
   ],
+  /** The page of a studio, a country or a language. */
+  facet: [
+    'back',
+    'choosePosters',
+    'exploreFrom',
+    'household',
+    'marks',
+    'playback',
+    'posterSize',
+    'setScreen',
+    'watch',
+    'width',
+  ],
+  /** The page of a person. */
+  name: [
+    'askWith',
+    'back',
+    'household',
+    'marks',
+    'playback',
+    'posterSize',
+    'setScreen',
+    'watch',
+    'width',
+  ],
   /** The open Sessões. */
   sessions: ['back', 'enterSession', 'setScreen'],
   /** O que assistir? */
@@ -80,15 +107,36 @@ const PARTS = {
   session: ['back', 'cardWidth', 'report', 'setScreen', 'setStage'],
   you: [
     'back',
+    'changeTo',
     'downloadsFrom',
+    'household',
     'notices',
     'openHousehold',
+    'playback',
+    'profileSettings',
     'report',
     'scanQr',
     'setScreen',
     'shortcut',
     'switchProfile',
+    'verifiedPerson',
     'waiting',
+    'watch',
+    'watchTogether',
+  ],
+  /** Para ver [to watch]. */
+  toWatch: [
+    'back',
+    'goTo',
+    'household',
+    'marks',
+    'playback',
+    'posterSize',
+    'setScreen',
+    'toWatch',
+    'verifiedPerson',
+    'watch',
+    'width',
   ],
   /** Ajustes. */
   settings: ['back', 'profileSettings', 'setScreen', 'verifiedPerson'],
@@ -100,6 +148,7 @@ const PARTS = {
     'open',
     'openPlace',
     'openTitleFrom',
+    'posterSize',
     'verifiedPerson',
   ],
   /** Her Perfil, Diário, Listas and the rest, on the TV. */
@@ -120,6 +169,7 @@ const PARTS = {
   administration: [
     'leaveAdministration',
     'open',
+    'profileChanged',
     'setPlayback',
     'setSavedThemes',
   ],
@@ -187,7 +237,7 @@ const PARTS = {
   /** Sobre o Finder. */
   about: ['back', 'phone'],
   /** The TV's remote, on the phone. */
-  remote: ['back'],
+  remote: ['back', 'openTitleFrom', 'viewer', 'watchHere'],
   /** Conectar celular, on the TV. */
   connect: ['back'],
   /** A page on its way. */
@@ -204,7 +254,7 @@ const PARTS = {
   /** What stands around every page: its scroll, the logo and its foot. */
   around: [
     'goHome',
-    'open',
+    'inShell',
     'phone',
     'rail',
     'report',
@@ -234,13 +284,16 @@ export const ACTIONS = [
   'administer',
   'askFilm',
   'askSimilar',
+  'askWith',
   'back',
   'changeGroup',
+  'changeTo',
   'continueAccount',
   'discoverFilms',
   'downloads',
   'downloadsFrom',
   'enterSession',
+  'exploreFrom',
   'goHome',
   'goTo',
   'leaveAdministration',
@@ -250,6 +303,7 @@ export const ACTIONS = [
   'openPlace',
   'openSearch',
   'openTitleFrom',
+  'profileChanged',
   'profileSettings',
   'report',
   'scanQr',
@@ -257,6 +311,8 @@ export const ACTIONS = [
   'shortcut',
   'showShelf',
   'switchProfile',
+  'watchHere',
+  'watchTogether',
 ] as const
 
 type Actions = Record<string, (...args: never[]) => unknown>

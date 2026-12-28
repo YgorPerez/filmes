@@ -1,5 +1,6 @@
+import { signInPath } from '#/content/paths'
 import { useState, type ComponentProps } from 'react'
-import { forgetLinks } from '@filmes/finder/kept-links'
+import { forgetFiles } from '@filmes/finder/forget-links'
 import { changeRefusal, waitSeconds } from '@filmes/finder/pin-wait'
 import { browserStorage } from '@filmes/finder/settings'
 import {
@@ -14,7 +15,6 @@ import { viewerTheme } from '@filmes/finder/viewer-theme'
 import { useQueryClient } from '@tanstack/react-query'
 import { useRouter } from '@tanstack/react-router'
 import { changeCasaProfile } from '#/content/profile-change'
-import { householdPath } from '#/content/session-request'
 import type {
   SharedHouseholdAsk,
   SharedHouseholdView as View,
@@ -118,7 +118,11 @@ export function SharedHouseholdPage({ data, stale, search, ask }: PageProps) {
             settings={frame.settings}
           />
         ) : (
-          <SharedLogin erro={search.erro} />
+          // The router keeps the keys `validateSearch` does not list.
+          <SharedLogin
+            erro={search.erro}
+            back={(search as { voltar?: string }).voltar}
+          />
         )}
       </div>
     </OutsideShell>
@@ -215,8 +219,8 @@ const FRAME = {
   },
 }
 
-/** Você is a page of the site, of who chooses (#3679); the face has the
- * settings of this browser. */
+/** Você is a page of the site, of who chooses (#3679), where a phone changes
+ * profile (#3685); the face, from 900px, has the settings of this browser. */
 function Bar({ data, search }: { data: View; search: SharedHouseholdSearch }) {
   const { selected } = data
   return (
@@ -224,6 +228,7 @@ function Bar({ data, search }: { data: View; search: SharedHouseholdSearch }) {
       {selected && (
         <TabBar
           shared
+          viewers={selected.viewers}
           current={
             search.ajustes
               ? 'you'
@@ -237,23 +242,24 @@ function Bar({ data, search }: { data: View; search: SharedHouseholdSearch }) {
           }}
         />
       )}
-      <ProfileMenu
-        households={
-          selected
-            ? [{ id: data.household, name: data.name, faces: data.profiles }]
-            : []
-        }
-        viewers={selected?.viewers ?? []}
-        change={changeCasaProfile}
-        pickerHref="/perfis"
-        groupHref="/perfis?grupo=sim"
-        inviteHref={householdPath(data.household)}
-      >
-        <SettingsMenu
-          current={search.ajustes}
-          href={(area) => settingsPath(search, area)}
-        />
-      </ProfileMenu>
+      <div className={selected ? 'max-[899px]:hidden' : undefined}>
+        <ProfileMenu
+          households={
+            selected
+              ? [{ id: data.household, name: data.name, faces: data.profiles }]
+              : []
+          }
+          viewers={selected?.viewers ?? []}
+          change={changeCasaProfile}
+          pickerHref="/perfis"
+          groupHref="/perfis?grupo=sim"
+        >
+          <SettingsMenu
+            current={search.ajustes}
+            href={(area) => settingsPath(search, area)}
+          />
+        </ProfileMenu>
+      </div>
     </>
   )
 }
@@ -286,7 +292,7 @@ function Settings({
         <DeviceSettings
           signOut={() => {
             forgetLastViewers()
-            forgetLinks(browserStorage())
+            forgetFiles(browserStorage())
             client.clear()
           }}
         />
@@ -295,13 +301,18 @@ function Settings({
   )
 }
 
-/** This page with the settings area opened or closed, the rest kept. */
+/** This page with the settings area opened or closed, the rest kept but what
+ * asks to play, which is of the tap that opened it (#3912). */
 function settingsPath(
   search: SharedHouseholdSearch,
   area: SettingsArea | undefined,
 ) {
   const params = new URLSearchParams()
-  for (const [key, value] of Object.entries({ ...search, ajustes: area }))
+  for (const [key, value] of Object.entries({
+    ...search,
+    continuar: undefined,
+    ajustes: area,
+  }))
     if (value) params.set(key, String(value))
   const query = params.toString()
   return '/perfis' + (query ? '?' + query : '')
@@ -318,7 +329,7 @@ function accessError(error: string | undefined, message: string) {
   )
 }
 
-function SharedLogin({ erro }: { erro?: string }) {
+function SharedLogin({ erro, back }: { erro?: string; back?: string }) {
   return (
     <div className={panel}>
       <h1 className="text-display font-stretch-condensed">
@@ -329,8 +340,12 @@ function SharedLogin({ erro }: { erro?: string }) {
         as páginas dele.
       </p>
       {accessError(erro, 'Confira o identificador e a senha da Casa.')}
-      <HouseholdLoginForm />
-      <AppLink href="/entrar" data-reload className={quiet}>
+      <HouseholdLoginForm back={back} />
+      <AppLink
+        href={back ? signInPath(back) : '/entrar'}
+        data-reload
+        className={quiet}
+      >
         Voltar para a entrada
       </AppLink>
     </div>

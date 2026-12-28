@@ -10,7 +10,9 @@ import org.json.JSONObject
  * The resolver's error, or [PlaybackRecovery.httpFailure] of an answer without one, its HTTP status (#2147) and, for
  * `no_source`, how many sources it tried (#2092).
  */
-internal class PlaybackFailure(val reason: String, val tried: Int = 0, val status: Int = 0, val parsed: Boolean = false, val failures: JSONObject? = null) :
+/** [asks]: the question before another language plays (#3940), which comes with the refusal. */
+internal class PlaybackFailure(val reason: String, val tried: Int = 0, val status: Int = 0, val parsed: Boolean = false,
+    val failures: JSONObject? = null, val asks: JSONObject? = null) :
     IllegalStateException("Playback unavailable: $reason, HTTP $status")
 
 /** The site did not take a profile's PIN. `wait`: the seconds until another PIN, null when it was only wrong. */
@@ -325,7 +327,8 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
                     reason
                 else if (header != null && it.code == 502 && PlaybackRecovery.kind(header) in setOf("provider", "account"))
                     header else PlaybackRecovery.httpFailure(it.code)
-                throw PlaybackFailure(error, answer?.optInt("tried") ?: 0, it.code, answer != null, answer?.optJSONObject("failures"))
+                throw PlaybackFailure(error, answer?.optInt("tried") ?: 0, it.code, answer != null,
+                    answer?.optJSONObject("failures"), answer?.optJSONObject("asks"))
             }
             it.code to if (readable) it.body?.string().orEmpty() else ""
         }
@@ -349,7 +352,7 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         val (status, source) = request(action, token, body.toString(), trace)
         if (action == "resolver" && status !in 200..299)
             throw PlaybackFailure(PlaybackRecovery.httpFailure(status), status = status)
-        check(status in 200..299)
+        if (status !in 200..299) throw Refusal(status)
         return JSONObject(source)
     }
 

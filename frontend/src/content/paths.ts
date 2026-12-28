@@ -1,8 +1,18 @@
+import {
+  anyKind,
+  kindFields,
+  type KindFields,
+  kindSides,
+} from '@filmes/finder/kind-choices'
 import { STATS_KIND_PARAM, type StatsKind } from '@filmes/finder/stats-kind'
 import { within } from './form-fields'
 import { IMPORT_REFUSALS, type ImportRefusal } from './gallery-search'
 import type { ReleasesRequest } from '@filmes/engine'
-import { redirect } from '@tanstack/react-router'
+import {
+  defaultParseSearch,
+  defaultStringifySearch,
+  redirect,
+} from '@tanstack/react-router'
 
 // "Tenho um código" on `/participar` (#646): the Session's six characters, typed on a TV browser or a borrowed phone
 // instead of the long link, post to `/participar/codigo`, which sends her to the link. Shared by the page and the
@@ -335,6 +345,8 @@ const NOT_ON_LINK = [
   // Importar e exportar only (#1301): the link neither sends nor exports.
   'trakt-recusou',
   'trakt-envio',
+  'trakt-incompleto',
+  'trakt-duvida',
   'exportar',
 ] as const
 
@@ -555,6 +567,12 @@ export const householdYearInReviewPath = (household: string, year: number) =>
 /** A title's page (#472, #529): a film's under `/filme`, a Série de TV's under `/serie`. */
 export const titlePath = (id: string, kind: 'film' | 'show') =>
   `/${kind === 'show' ? 'serie' : 'filme'}/${slug(id)}`
+/** The same page, a show's open at `season` (#4085) when there is one. */
+export const seasonPath = (
+  id: string,
+  kind: 'film' | 'show',
+  season: number | undefined,
+) => titlePath(id, kind) + (season === undefined ? '' : `?temporada=${season}`)
 /** Every public Lista a title is in (#1174); with a page after the first. */
 export const titleListsPath = (id: string, kind: 'film' | 'show', page = 1) =>
   `${titlePath(id, kind)}/listas${page > 1 ? `?pagina=${page}` : ''}`
@@ -646,18 +664,54 @@ export const isClaimKey = (value: unknown): value is string =>
   key(value) !== undefined
 
 // Where a login goes back to (#1175): a title's page, which anyone opens, sends a visitor to `/entrar?voltar=<its
-// path>`, and the login lands her there again. A title, a name (#1633), a membership link (#1847) or a TV
-// pairing code (#1810), an approval's QR (#3039), a Perfil with an invite open on it (#3201; its code stays in the tab) or Explorar or the Lançamentos with its query (#2061, #2062), or a page the TV's QR opens on
+// path>`, and the login lands her there again. A title, a name (#1633), a studio, a country or a language with its filters (#3817, #3808), a membership link (#1847) or a TV
+// pairing code (#1810), an approval's QR (#3039), a Perfil with an invite open on it (#3201; its code stays in the tab) or Explorar, the Lançamentos or Para ver with its query (#2061, #2062, #3683), or a page the TV's QR opens on
 // the phone (Importar, Dados e apps, the Casas, #2173), or Meu gosto right after a claim, past the sign-up step (#2534), or the app's
-// sign-in (#3198), which asks her on its page, is a way back: the value travels in a link anyone can write, so it is never an address. Client-safe and tiny: `/entrar`
+// sign-in (#3198), which asks her on its page, or the title the app opened in Chrome to cast (#4030), is a way back: the value travels in a link anyone can write, so it is never an address. Client-safe and tiny: `/entrar`
 // reads it in the entry chunk.
 
 const LOGIN_DESTINATION =
-  /^\/(?:(?:(?:filme|serie)\/tt|nome\/Q)\d{1,12}|u\/[a-z0-9-]{1,64}|casas\/[a-z0-9-]+(?:#membros|\?aparelho=[\w%&=-]+#tvs)|tv(?:\?codigo=[A-HJ-NP-Z]{8}(?:&celular=sim)?)?|meu-gosto(?:\/(?:conta|audio#pin|importar|dados)|\?reivindicada=1)|casas|(?:explorar|lancamentos|oauth\/authorize)(?:\?[\w.~%+=&,*-]{1,1500})?)$|^\/$/
+  /^\/(?:(?:(?:filme|serie)\/tt|nome\/(?:Q|tmdb-person-))\d{1,12}|u\/[a-z0-9-]{1,64}|casas\/[a-z0-9-]+(?:#membros|\?aparelho=[\w%&=-]+#tvs)|tv(?:\?codigo=[A-HJ-NP-Z]{8}(?:&celular=sim)?)?|meu-gosto(?:\/(?:conta|audio#pin|importar|dados)|\?reivindicada=1)|casas|cinemas|transmitir\?titulo=tt\d{7,10}(?:&episodio=tt\d{7,10}&temporada=\d{1,5}&numero=\d{1,5})?(?:&ponto=\d{1,5})?|(?:explorar|lancamentos|para-ver|oauth\/(?:authorize|device)|(?:estudio|pais|idioma)\/(?:Q|tmdb-company-)\d{1,12})(?:\?[\w.~%+=&,*-]{1,1500})?)$|^\/$/
+
+export const CINEMA_ANCHOR = 'no-cinema'
 
 /** Only a recognized local destination may survive login. */
-export const loginBack = (value: unknown): string | undefined =>
-  typeof value === 'string' && LOGIN_DESTINATION.test(value) ? value : undefined
+export function loginBack(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined
+  if (
+    LOGIN_DESTINATION.test(value) ||
+    (value.endsWith('#' + CINEMA_ANCHOR) &&
+      /^\/filme\/tt\d{1,12}$/.test(value.slice(0, -CINEMA_ANCHOR.length - 1)))
+  )
+    return value
+  // Only the film shortcut, never extra parameters or a general Cinemas search.
+  if (
+    value.length > 1500 ||
+    !/^\/cinemas\?filme=(?:[\w.!~*'()+-]|%[\da-fA-F]{2})+&programacao=toda$/.test(
+      value,
+    )
+  )
+    return undefined
+  const search = defaultParseSearch(value.slice('/cinemas'.length))
+  const title = 'filme' in search ? search.filme : undefined
+  if (
+    typeof title !== 'string' ||
+    !title.trim() ||
+    /[\p{Cc}\uFFFD]/u.test(title)
+  )
+    return undefined
+  return filmCinemaPath(title)
+}
+
+export const cinemaTabPath = (id: string) =>
+  titlePath(id, 'film') + '#' + CINEMA_ANCHOR
+
+export const filmCinemaPath = (title: string) =>
+  '/cinemas' +
+  defaultStringifySearch({ filme: title, programacao: 'toda' }).replaceAll(
+    '+',
+    '%20',
+  )
 
 /** The sign-up step (#2534), coming back to `back` after it; `recusa`:
  * a box was left out. */
@@ -799,14 +853,14 @@ export const GRID_PAGE = 24
 
 // The Lançamentos' address (#641): Explorar's `?destaque=lancamentos` since #2715 (`/lancamentos` leads there), sorted
 // by TMDB's popularity (#1971), with `?ordem=data` by date and with `?ordem=nota` by the Dono's Nota prevista. The
-// filters (#1543) live in it too, so a filtered page is a link: `genero` (TMDB genres, a comma list), `onde` (`cinema`
+// filters (#1543) live in it too, so a filtered page is a link: `tipo` and `sem-tipo` (the kinds, as Explorar's, #4084), `genero` (TMDB genres, a comma list), `onde` (`cinema`
 // or TMDB provider ids, a comma list), `lista=sim`, `visto=sim|nao` and `prevista=6|7|8`. Client-safe.
 
 /** The minimum Nota prevista the filter offers (the engine's `RELEASE_MIN_PREDICTED`). */
 export const RELEASE_MINIMUMS = [6, 7, 8] as const
 export type ReleaseMinimum = (typeof RELEASE_MINIMUMS)[number]
 
-export type ReleasesSearch = {
+export type ReleasesSearch = KindFields & {
   readonly ordem?: 'data' | 'nota'
   readonly genero?: string
   readonly onde?: string
@@ -816,6 +870,8 @@ export type ReleasesSearch = {
 }
 
 const KEYS = [
+  'tipo',
+  'sem-tipo',
   'ordem',
   'genero',
   'onde',
@@ -849,6 +905,7 @@ export function releasesSearch(
 ): ReleasesSearch {
   const minimum = Number(search.prevista)
   const read: Record<string, unknown> = {
+    ...kindFields(search),
     ordem:
       search.ordem === 'nota' || search.ordem === 'data'
         ? search.ordem
@@ -896,12 +953,14 @@ const EXPLORE_PATH = '/explorar'
  * leads (301). */
 export const ARRIVALS_HREF = `${EXPLORE_PATH}?destaque=chegou`
 
-// The Lançamentos for a visitor (#2062, map #2059): the genres, the order by popularity or by date, and Nos cinemas
+// The Lançamentos for a visitor (#2062, map #2059): the kinds, the genres, the order by popularity or by date, and Nos cinemas
 // alone (`onde=cinema`, the "Ver todos" of her Hoje's row), which only compares a release's date with Today. What
 // reads a Pessoa (Na minha lista, Já vi, the Nota prevista and its order) and what asks TMDB of each film (Onde
 // assistir's services) are dropped, so the read is the same for every visitor.
 
 const VISITOR_RELEASE_KEYS: ReadonlySet<string> = new Set([
+  'tipo',
+  'sem-tipo',
   'genero',
   'ordem',
   'onde',
@@ -918,7 +977,9 @@ export const visitorReleasesSearch = ({
   genero,
   ordem,
   onde,
+  ...others
 }: ReleasesSearch): ReleasesSearch => ({
+  ...kindFields(others),
   ...(genero !== undefined && { genero }),
   ...(ordem === 'data' && { ordem }),
   ...(listOf(onde).includes('cinema') && { onde: 'cinema' }),
@@ -939,6 +1000,7 @@ export function releasesRequestOf(
         : search.ordem === 'data'
           ? 'date'
           : 'popularity',
+    ...(anyKind(search) && { kinds: kindSides(search) }),
     ...(genres.length > 0 && { genres }),
     ...(where.length > 0 && { where }),
     ...(search.lista === 'sim' && { onWatchlist: true }),
@@ -955,9 +1017,9 @@ export const filmPath = (film: string) => `/filme/${encodeURIComponent(film)}`
 /** The id of the film page's Nota scale (#1280). */
 export const FILM_RATING_ID = 'sua-nota'
 
-/** A film's page on TMDB, its credit when the Catálogo has no page. */
-export const tmdbFilmUrl = (tmdbId: number) =>
-  `https://www.themoviedb.org/movie/${tmdbId}`
+/** A title's page on TMDB, its credit when the Catálogo has no page. */
+export const tmdbTitleUrl = (tmdbId: number, kind: 'film' | 'show') =>
+  `https://www.themoviedb.org/${kind === 'show' ? 'tv' : 'movie'}/${tmdbId}`
 
 // Meu gosto's parts (#926, map #919). Meu gosto is one page (#2985, map #2937 D33): what she likes, her Vetos, what she
 // said and her Compatibilidade. Two lists it leads to are views of it (`?aba=`): her Notas and her Programas. Dados e apps (the connector and her package) and Conta (her name, her Perfil, her
@@ -1085,3 +1147,9 @@ export function moved(path: string, search: string): never {
 
 // The audio and subtitle preferences (#1802) of the logged-in Dono or a Person she keeps.
 export const AUDIO_PROFILE_PATH = '/reproducao'
+
+/** Where the app's Transmitir leads (`@filmes/finder/cast-address`, #4030). */
+export const CAST_PAGE = '/transmitir'
+/** The guide of the TVs (`@filmes/finder/tv-guide`, #4027), for the player,
+ * which reads nothing else of it. */
+export const TV_GUIDE_PATH = '/na-tv'

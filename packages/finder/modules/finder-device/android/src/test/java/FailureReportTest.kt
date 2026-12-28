@@ -65,6 +65,8 @@ class FailureReportTest {
         override val store by lazy { FinderStore(this) { key }.also { if (it.deviceToken() == null) it.pair("fixture") } }
         var automatic = true
         var status = 200
+        /** What a file's link answers. */
+        var linkType = "video/x-matroska"
         val asked = mutableListOf<List<String?>>()
         val sent = mutableListOf<JSONObject>()
         val linksRead = mutableListOf<String>()
@@ -84,7 +86,7 @@ class FailureReportTest {
                 okhttp3.Response.Builder().request(req).protocol(okhttp3.Protocol.HTTP_1_1).message("fixture")
                     .code(if (link) 206 else if (req.url.queryParameter("botao") != null) answers.removeAt(0) else if (falhas) status else 503)
                     .body((if (falhas) """{"automatic":$automatic,"words":$words}""" else "x").toResponseBody(
-                        if (link) okhttp3.MediaType.Companion.run { "video/x-matroska".toMediaType() } else null)).build()
+                        if (link) okhttp3.MediaType.Companion.run { linkType.toMediaType() } else null)).build()
             }.build(), store)
         }
         lateinit var answer: (JSONObject?) -> Unit
@@ -129,13 +131,14 @@ class FailureReportTest {
     private fun become(state: Int) {
         Played.state = state
         Played.listener.onPlaybackStateChanged(state)
+        if (state == Player.STATE_READY) Played.listener.onRenderedFirstFrame()
     }
 
-    private fun turnTo(audio: String, text: String? = null) {
+    private fun turnTo(audio: String, text: String? = null, on: Boolean = true) {
         fun group(mime: String, language: String, selected: Boolean) = Tracks.Group(
             TrackGroup(Format.Builder().setId(language).setSampleMimeType(mime).setLanguage(language).build()), false,
             intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(selected))
-        Played.tracks = Tracks(listOf(group("audio/mp4a-latm", audio, true)) +
+        Played.tracks = Tracks(listOf(group("audio/mp4a-latm", audio, on)) +
             listOfNotNull(text?.let { group("text/vtt", it, false) }))
         Played.listener.onTracksChanged(Played.tracks)
     }
@@ -203,12 +206,44 @@ class FailureReportTest {
         assertFalse(body.toString().contains("test/"))
     }
 
+    @Test fun aLinkThatAnswersAWebPageIsNoFileThePlayerMayRead() {
+        screen.linkType = "text/html; charset=utf-8"
+        play()
+        openedPlayback!!.sounded = true
+        goOn(12)
+        fail()
+        findNothing()
+        val report = reports().single()
+        val link = report.getJSONObject("file").getJSONObject("link")
+        assertFalse(link.getBoolean("readable"))
+        assertEquals("text/html", link.getString("type"))
+        assertEquals(206, link.getInt("status"))
+        val steps = report.getJSONArray("steps")
+        val read = List(steps.length(), steps::getJSONObject).single { it.getString("step") == "link_test" }
+        assertEquals("unreadable", read.getString("reason"))
+        assertEquals("text/html", read.getString("format"))
+    }
+
     @Test fun aPlayThatFindsNoSourceIsReportedAndARefusedOneIsNot() {
         screen.answer(JSONObject("""{"error":"forbidden","status":403}"""))
         assertEquals(emptyList<String>(), codes())
         findNothing()
         assertEquals("no_source", codes().single())
         assertEquals(404, reports().single().getInt("status"))
+    }
+
+    @Test fun theDayOfAWithheldEpisodeThatNobodyAnswersIsReported() {
+        viewing = JSONObject(viewing).put("episode",
+            JSONObject("""{"episode":"tt9050713","season":2,"number":1,"title":"Inverno","code":"T2E1"}""")).toString()
+        screen.answer(JSONObject("""{"url":"https://fixture.test/1","next":1,"sources":[1],"stillToAir":"tt9050714"}"""))
+        become(Player.STATE_READY)
+        become(Player.STATE_ENDED)
+        screen.worker.runAll()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(6))
+        val report = reports().single()
+        assertEquals(503, report.getInt("status"))
+        val steps = report.getJSONArray("steps")
+        assertTrue((0 until steps.length()).any { steps.getJSONObject(it).getString("step") == "next_day" })
     }
 
     @Test fun aDownloadThatDoesNotPlayIsReported() {
@@ -229,6 +264,45 @@ class FailureReportTest {
         assertFalse(report.has("file"))
     }
 
+    /** #4051: a first transient stall that recovers in place emits no report of its own; a repeated stall still does. */
+    @Test fun aTransientStallThatRecoversInPlaceIsNotReported() {
+        play()
+        openedPlayback!!.sounded = true
+        goOn(4)
+        become(Player.STATE_BUFFERING)
+        goOn(16)
+        assertEquals(emptyList<String>(), codes())
+        become(Player.STATE_READY)
+        goOn(10)
+        assertEquals(emptyList<String>(), codes())
+        become(Player.STATE_BUFFERING)
+        goOn(16)
+        // The file is left: the stop it recovered from is a pause (#4057), without the one that is a stall.
+        assertEquals(listOf("media_stalled", "media_paused"), codes())
+        val stutter = reports().last().getJSONObject("stutter")
+        assertEquals(1, stutter.getInt("times"))
+        assertTrue(stutter.toString(), stutter.getInt("total") in 15_000..17_000)
+    }
+
+    /** #4057: the retry in place tells no stall, so the whole stop, retry included, is one pause. */
+    @Test fun aStallThatRecoversInPlaceIsAPause() {
+        play()
+        openedPlayback!!.sounded = true
+        goOn(12)
+        become(Player.STATE_BUFFERING)
+        goOn(18)
+        become(Player.STATE_READY)
+        goOn(4)
+        assertEquals(emptyList<String>(), codes())
+        screen.finish()
+        shadowOf(Looper.getMainLooper()).idle()
+        screens.close(screen)
+        assertEquals("media_paused", codes().single { it != "missed_quality" })
+        val stutter = reports().single { it.getString("code") == "media_paused" }.getJSONObject("stutter")
+        assertEquals(1, stutter.getInt("times"))
+        assertTrue(stutter.toString(), stutter.getInt("total") in 17_000..19_000)
+    }
+
     @Test fun aStallIsReportedOnceAndThePlayGoesOn() {
         play()
         openedPlayback!!.sounded = true
@@ -240,9 +314,9 @@ class FailureReportTest {
         assertEquals("no_jump", stall().getString("origin"))
     }
 
-    /** What the report says of the stall among its steps. */
+    /** What the report says of the first stall among its steps. */
     private fun stall() = reports().single().getJSONArray("steps").let { steps -> List(steps.length()) { steps.getJSONObject(it) } }
-        .single { it.getString("step") == "media" }
+        .first { it.getString("step") == "media" }
 
     /** #3720: with no title, link or name, only that she had jumped. */
     @Test fun aStallAfterAJumpSaysSo() {
@@ -254,6 +328,57 @@ class FailureReportTest {
         become(Player.STATE_BUFFERING)
         goOn(40)
         assertEquals("after_jump", stall().getString("origin"))
+    }
+
+    /** #4057: the film goes on by itself, so nothing else would say it stopped. */
+    private fun aPauseThatPassesIsReportedAsSheLeaves() {
+        play()
+        openedPlayback!!.sounded = true
+        goOn(12)
+        become(Player.STATE_BUFFERING)
+        goOn(4)
+        become(Player.STATE_READY)
+        goOn(4)
+        assertEquals(emptyList<String>(), codes())
+        screen.finish()
+        shadowOf(Looper.getMainLooper()).idle()
+        screens.close(screen)
+        assertEquals("media_paused", codes().single { it != "missed_quality" })
+        val report = reports().single { it.getString("code") == "media_paused" }
+        assertEquals(file, report.getJSONObject("file").getString("id"))
+        val stutter = report.getJSONObject("stutter")
+        assertEquals(1, stutter.getInt("times"))
+        assertTrue(stutter.toString(), stutter.getInt("total") in 3_000..4_500)
+    }
+
+    @Test fun aPauseThatPassesIsReportedOnThePhone() = aPauseThatPassesIsReportedAsSheLeaves()
+
+    @Test fun aPauseThatPassesIsReportedOnTheTv() {
+        television()
+        aPauseThatPassesIsReportedAsSheLeaves()
+    }
+
+    /** The only file is in 1080p, and in Portuguese. */
+    @Test fun aPlayBelowTheQualityAskedForSaysWhatWasListed() {
+        viewing = viewing.replace(""""preferredAudioLanguage"""", """"maxResolution":2160,"preferredAudioLanguage"""")
+        play()
+        openedPlayback!!.sounded = true
+        goOn(40)
+        assertEquals("missed_quality", codes().single())
+        val missed = reports().single().getJSONObject("missed")
+        assertEquals(listOf(2160, 1080, 1080), listOf("resolution", "listed", "inLanguage").map(missed::getInt))
+    }
+
+    @Test fun aPlayInAnotherLanguageSaysWhich() {
+        viewing = viewing.replace(""""preferredAudioLanguage"""", """"maxResolution":1080,"preferredAudioLanguage"""")
+        play(audio = "en")
+        openedPlayback!!.sounded = true
+        turnTo("en")
+        goOn(40)
+        assertEquals("missed_audio", codes().single())
+        val missed = reports().single().getJSONObject("missed")
+        assertEquals("en", missed.getString("heard"))
+        assertEquals(0, missed.getInt("inLanguage"))
     }
 
     /** The source stops before its first frame and is tried again: the game goes on beside the choices (#3238). */
@@ -278,6 +403,52 @@ class FailureReportTest {
     @Test fun aTitleWithNoSoundIsReported() {
         play()
         goOn(4)
+        assertEquals("media_silent", codes().single())
+    }
+
+    /** As on the site, which leaves a file with no sound for the next one (`web-player.ts`). */
+    private fun aSilentFileGivesWay() {
+        twoSources()
+        turnTo("pt")
+        become(Player.STATE_READY)
+        goOn(4)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("""["$file"]""", screen.bodies.last().getJSONArray("failedFiles").toString())
+        assertEquals("media_silent", codes().single())
+    }
+
+    @Test fun aFileWithNoSoundGivesWayOnThePhone() = aSilentFileGivesWay()
+
+    @Test fun aFileWithNoSoundGivesWayOnTheTv() {
+        television()
+        aSilentFileGivesWay()
+    }
+
+    /** The tracks a report of silence names, in order. */
+    private fun silentTracks() = reports().single().getJSONArray("steps").let { steps -> List(steps.length()) { steps.getJSONObject(it) } }
+        .filter { it.getString("step") == "track" && it.getString("reason") != "subtitle" }
+        .map { it.getString("reason") to it.getString("language") }
+
+    @Test fun aReportOfSilenceSaysWhatTheFileHas() {
+        play()
+        turnTo("pt")
+        goOn(4)
+        assertEquals("media_silent", codes().single())
+        assertEquals(listOf("audio" to "pt", "in_file" to "pt"), silentTracks())
+    }
+
+    @Test fun aReportOfSilenceSaysOnceThatNoAudioIsOn() {
+        play()
+        repeat(2) { turnTo("pt", on = false) }
+        goOn(4)
+        assertEquals(listOf("audio" to "off", "in_file" to "pt"), silentTracks())
+    }
+
+    @Test fun theOnlyFilePlaysOnWithNoSound() {
+        play()
+        val asked = screen.bodies.size
+        goOn(4)
+        assertEquals(asked, screen.bodies.size)
         assertEquals("media_silent", codes().single())
     }
 
@@ -539,5 +710,53 @@ class FailureReportTest {
     @Test fun theModelSaysTheMakerOnce() {
         assertEquals("Google Pixel 8", deviceModel("Google", "Pixel 8"))
         assertEquals("motorola edge 40", deviceModel("motorola", "motorola edge 40"))
+    }
+
+    private fun aSlowStartIsReported(client: String) {
+        source()
+        goOn(9)
+        become(Player.STATE_READY)
+        openedPlayback!!.sounded = true
+        assertEquals(listOf("slow_start"), codes())
+        val report = reports().single()
+        assertEquals("playback", report.getString("operation"))
+        assertEquals(client, report.getString("client"))
+        assertTrue(report.toString(), report.getLong("took") >= 9_000L)
+        assertEquals(file, report.getJSONObject("file").getString("id"))
+        assertTrue(report.getJSONArray("steps").length() > 0)
+        // Leaving later does not emit slow_start a second time.
+        screen.finish()
+        shadowOf(Looper.getMainLooper()).idle()
+        screens.close(screen)
+        assertEquals(1, codes().count { it == "slow_start" })
+    }
+
+    @Test fun aSlowPlaybackStartOnThePhoneIsReported() = aSlowStartIsReported("phone")
+
+    @Test fun aSlowPlaybackStartOnTheTvIsReported() {
+        television()
+        aSlowStartIsReported("tv")
+    }
+
+    @Test fun anAbandonedSlowStartIsReported() {
+        source()
+        goOn(9)
+        screen.finish()
+        shadowOf(Looper.getMainLooper()).idle()
+        screens.close(screen)
+        assertEquals(listOf("slow_start"), codes())
+        val report = reports().single()
+        assertEquals("playback", report.getString("operation"))
+        assertTrue(report.toString(), report.getLong("took") >= 9_000L)
+        assertEquals(file, report.getJSONObject("file").getString("id"))
+        assertTrue(report.getJSONArray("steps").length() > 0)
+    }
+
+    @Test fun aFastStartEmitsNoSlowStart() {
+        source()
+        goOn(7)
+        become(Player.STATE_READY)
+        openedPlayback!!.sounded = true
+        assertEquals(emptyList<String>(), codes())
     }
 }

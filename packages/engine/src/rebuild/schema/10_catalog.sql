@@ -137,7 +137,20 @@ CREATE TABLE episodios (
     ano         INTEGER,
     duracao_min INTEGER
 );
+CREATE TABLE episodios_imdb (
+    episodio_id TEXT PRIMARY KEY REFERENCES episodios(id) ON DELETE CASCADE,
+    titulo_original TEXT,
+    nota_imdb REAL
+) WITHOUT ROWID;
 CREATE INDEX episodios_por_serie ON episodios(serie_id, temporada, numero);
+
+-- O nome de cada episódio lido do TMDB (#3790): em português, senão em inglês;
+-- '' quando ele não tem nenhum. Sem linha, a temporada ainda não foi lida. O
+-- `rebuild` a deixa vazia, e o app a preenche do cache das fontes.
+CREATE TABLE nomes_de_episodios (
+    episodio_id TEXT PRIMARY KEY REFERENCES episodios(id),
+    titulo      TEXT NOT NULL
+) WITHOUT ROWID;
 
 -- A Galeria em ordem de título (#554): a chave da busca (search_key, sem
 -- acento nem caixa), que a etapa 22_chaves_de_titulo preenche depois de
@@ -181,6 +194,27 @@ CREATE VIRTUAL TABLE titulos_busca_fts USING fts5(
     chave, content = 'titulos_busca', content_rowid = 'rowid', tokenize = 'trigram'
 );
 
+-- Os títulos de um filme nos outros países (#3816), do title.akas do IMDb:
+-- uma linha por título, com os países dele. A busca só os lê depois dos de
+-- `titulos_busca`, e por isso eles ficam fora dela e de `titulos`. `paises` são
+-- os códigos do IMDb em ordem, com vírgula ("AT,DE"), vazio quando ele não diz.
+-- `chave` é a search_key(titulo), da etapa, nula quando o filme já a tem em
+-- `titulos`. `idioma` é o idioma que o IMDb diz (#3815), como o `lang` o
+-- aceita: nulo quando ele não diz ou quando não vale em todos os países.
+CREATE TABLE titulos_de_paises (
+    filme_id TEXT NOT NULL REFERENCES filmes(id),
+    titulo   TEXT NOT NULL,
+    paises   TEXT NOT NULL,
+    idioma   TEXT,
+    chave    TEXT
+);
+CREATE INDEX titulos_de_paises_por_filme ON titulos_de_paises(filme_id);
+CREATE INDEX titulos_de_paises_por_chave ON titulos_de_paises(chave) WHERE chave IS NOT NULL;
+
+CREATE VIRTUAL TABLE titulos_de_paises_fts USING fts5(
+    chave, content = 'titulos_de_paises', content_rowid = 'rowid', tokenize = 'trigram'
+);
+
 -- Uma linha por tipo da busca (person, genre, series) em que a entidade
 -- tem filmes, com quantos.
 CREATE TABLE rotulos_busca (
@@ -204,6 +238,52 @@ CREATE TABLE tmdb_extras (
     filme_id TEXT PRIMARY KEY REFERENCES filmes(id),
     json     TEXT NOT NULL
 );
+
+-- Quem o TMDB credita num título (#3819, ADR 0022): o elenco, as dez funções
+-- da Ficha técnica e os estúdios. Um Fato cada, fora de `arestas`: a
+-- Recomendação só lê daqui o que alguém escolheu sobre um deles (#3820). O
+-- nome fica fora do `fato_id`.
+CREATE TABLE creditos_tmdb (
+    fato_id  TEXT NOT NULL,
+    filme_id TEXT NOT NULL REFERENCES filmes(id),
+    tipo     TEXT NOT NULL,               -- "person" ou "company"
+    tmdb_id  INTEGER NOT NULL,            -- o número no TMDB, um por tipo
+    papel    TEXT NOT NULL,               -- "cast", "director"..., "studio"
+    nome     TEXT NOT NULL,
+    fonte    TEXT NOT NULL,               -- "TMDB"
+    data     TEXT NOT NULL,
+    PRIMARY KEY (filme_id, tipo, tmdb_id, papel)
+) WITHOUT ROWID;
+CREATE INDEX creditos_tmdb_por_item ON creditos_tmdb(tipo, tmdb_id);
+
+-- Que entidade do Catálogo é cada pessoa ou estúdio do TMDB, pelo Wikidata
+-- (P4985 e P11806); nunca pelo nome.
+CREATE TABLE itens_tmdb (
+    tipo    TEXT NOT NULL,
+    tmdb_id INTEGER NOT NULL,
+    item    TEXT NOT NULL REFERENCES entidades(id),
+    PRIMARY KEY (tipo, tmdb_id, item)
+) WITHOUT ROWID;
+CREATE INDEX itens_tmdb_por_item ON itens_tmdb(item);
+
+-- Os nomes de `creditos_tmdb`, um por pessoa ou estúdio, para os filtros e as
+-- buscas (#3820); quem tem par em `itens_tmdb` se acha pela entidade.
+CREATE TABLE nomes_tmdb (
+    tipo    TEXT NOT NULL,
+    tmdb_id INTEGER NOT NULL,
+    nome    TEXT NOT NULL,
+    chave   TEXT NOT NULL,
+    filmes  INTEGER NOT NULL,
+    PRIMARY KEY (tipo, tmdb_id)
+);
+CREATE INDEX nomes_tmdb_por_chave ON nomes_tmdb(chave);
+
+CREATE VIRTUAL TABLE nomes_tmdb_fts USING fts5(
+    chave, content = 'nomes_tmdb', content_rowid = 'rowid', tokenize = 'trigram'
+);
+CREATE TRIGGER nomes_tmdb_novo AFTER INSERT ON nomes_tmdb BEGIN
+    INSERT INTO nomes_tmdb_fts (rowid, chave) VALUES (new.rowid, new.chave);
+END;
 
 -- O que a mesma chamada traz para a Parecença dos filmes recentes (#1403,
 -- mapa #1401), cada um com a Fonte TMDB e o dia em que o `catalog:update`

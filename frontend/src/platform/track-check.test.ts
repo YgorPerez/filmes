@@ -1,11 +1,12 @@
 import { join } from 'node:path'
-import { expect, onTestFinished, test, vi } from 'vite-plus/test'
+import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import { childBirthYearSet } from '@filmes/engine'
 import {
   useFixture,
   type Fixture,
 } from '../../../packages/engine/test/fixture.ts'
 import { tempFolder } from '../../../packages/engine/test/temp-folder.ts'
+import { forgetKeptLists } from '../../server/kept-list'
 import { closeCheckEntries } from '../../server/check-entries'
 import { closeFileTracks, knownTracks } from '../../server/file-tracks'
 import { playbackFile } from '../../server/playback-file'
@@ -25,6 +26,8 @@ import {
   type Listed,
 } from '../../test/real-debrid'
 import { tvPairing, tvRequest } from './households'
+
+beforeEach(forgetKeptLists)
 
 // The Conferência do arquivo (#3316), seen from the website that asks and from
 // the Real-Debrid account, which is played here by one that keeps its state.
@@ -421,7 +424,9 @@ test('a second request joins the check, which ends only when nobody waits for it
   const read = rd.hold('read')
   const first = check()
   await rd.when(() => rd.reads.length === 1)
-  // The second asks for another language, and is answered for it.
+  // The second asks for another language, and is answered for it. It reads the
+  // account's list, which says when it is here.
+  forgetKeptLists()
   const second = check({ audio: 'en' })
   await rd.when(() => rd.log.filter((path) => path === 'torrents').length === 3)
   read()
@@ -580,11 +585,11 @@ type Play = {
 }
 /** Bruno's browser on a Casa whose last file, and no other, is known to play
  * by itself in German (#3315). */
-async function knowsTheLast(fixture: Fixture, name?: string) {
+async function knowsTheLast(fixture: Fixture, others: Listed = {}) {
   const site = await website(
     fixture,
-    ['a', { language: 'eng', name }],
-    ['b', { language: 'eng', name }],
+    ['a', { language: 'eng', ...others }],
+    ['b', { language: 'eng', ...others }],
     ['c', { language: 'ger' }],
   )
   expect(await found(await site.check())).toBe(idOf('c'))
@@ -636,7 +641,7 @@ test('the file she chose plays, whatever is known of another (#3315)', async () 
 
 test('a resumed title moves to the file known to play by itself, unless she picked the last one (#3317)', async () => {
   // The last file has her language too, only not on its first track.
-  const { play } = await knowsTheLast(useFixture(), 'Filme 1080p German')
+  const { play } = await knowsTheLast(useFixture(), { second: 'ger' })
   const last = { preferredFile: idOf('b') }
   expect(await play(last)).toMatchObject({
     fileId: idOf('c'),
@@ -691,15 +696,59 @@ test.each([
       },
     },
   ],
-  ['a page asked for another language', { avoidAudio: 'de' }],
 ])('%s gets the order it had (#3315)', async (_, more) => {
-  const { play } = await knowsTheLast(useFixture())
+  // Every file has her language, and two of them not on the first track.
+  const { play } = await knowsTheLast(useFixture(), { second: 'ger' })
   const answer = await play(more)
   expect(answer.fileId).toBe(idOf('a'))
   expect(answer.selfSufficient).toBeUndefined()
-  expect(answer.audio).not.toContain('de')
+  expect(answer.audio).toEqual(['en', 'de'])
   expect(answer.sourceDetails?.some((d) => d.selfSufficient)).toBe(false)
   // A resumed title goes back to its last file (#3317).
   const resumed = await play({ ...more, preferredFile: idOf('b') })
   expect(resumed.fileId).toBe(idOf('b'))
+})
+
+test('a page asked for another language gets the files found not to have the one she gave up, and none for playing by itself (#3315)', async () => {
+  const { play } = await knowsTheLast(useFixture())
+  const answer = await play({ avoidAudio: 'de' })
+  expect(answer).toMatchObject({ fileId: idOf('a'), audio: ['en'] })
+  expect(answer.sourceDetails?.some((d) => d.selfSufficient)).toBe(false)
+  const last = { avoidAudio: 'de', preferredFile: idOf('b') }
+  expect((await play(last)).fileId).toBe(idOf('b'))
+})
+
+test('what the check learned of the tracks orders the files for the app too (#3778)', async () => {
+  const { play } = await knowsTheLast(useFixture())
+  const answer = await play({ browser: undefined, capabilities: undefined })
+  expect(answer).toMatchObject({ fileId: idOf('c'), audio: ['de'] })
+  expect(answer.sourceDetails?.map(({ audio }) => audio)).toEqual([
+    ['de'],
+    ['en'],
+    ['en'],
+  ])
+})
+
+test('the check looks first at the files that name her language, and then at better ones that name none (#3778)', async () => {
+  const unstated = ['a', 'b', 'c', 'd', 'e'].map((l): [string, Listed] => [
+    l,
+    { language: 'eng', name: 'Filme 2160p', quality: '2160p' },
+  ])
+  const site = await website(useFixture(), ...unstated, [
+    'f',
+    { language: 'ger', name: 'Filme German' },
+  ])
+  // The debrid converts what this browser does not open.
+  const capabilities = { ...browser.capabilities, convertLinks: true }
+  expect(await found(await site.check({ capabilities }))).toBe(idOf('f'))
+  await site.accountIs()
+})
+
+test('a last file whose tracks lack her language does not come first, whatever its title says (#3778)', async () => {
+  const { play } = await knowsTheLast(useFixture(), { name: 'Filme German' })
+  const app = { browser: undefined, capabilities: undefined }
+  const last = { ...app, preferredFile: idOf('b') }
+  expect((await play(last)).fileId).toBe(idOf('c'))
+  // Once she picked it by hand it does.
+  expect((await play({ ...last, pickedFile: true })).fileId).toBe(idOf('b'))
 })

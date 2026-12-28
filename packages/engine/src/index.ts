@@ -38,6 +38,13 @@ export { pyDecodeUtf8, type Decoded } from './compat/utf8.ts'
 export * from './consult/consult.ts'
 export * from './evidence/ruler.ts'
 export {
+  toHer,
+  toOthers,
+  type Reason,
+  type ReasonDetail,
+  type ReasonPicture,
+} from './evidence/reasons.ts'
+export {
   ratingText,
   type PluralWording,
   SEED_PLURALS,
@@ -88,11 +95,15 @@ export {
   titleWord,
   type KindSides,
   type TitleKindFields,
+  type ReleaseKind,
+  releaseTitleKind,
 } from './catalog/title-word.ts'
 export type { TitleKindMark } from './catalog/title-kind.ts'
+export { oneNamed } from './catalog/tmdb-choices.ts'
 export {
   searchFilterItems,
   type FilterItemField,
+  type FilterItemMatch,
   AWARD_STATUSES,
   type AwardOption,
   type AwardStatus,
@@ -120,12 +131,11 @@ export {
   type SagasRequest,
   RELEASE_YEARS,
   type ReleaseYear,
+  type FacetKind,
+  type FacetRef,
 } from './catalog/list-filters.ts'
-export {
-  personIds,
-  CLASSIND_BADGES,
-  type ClassIndRating,
-} from './catalog/credits.ts'
+export { personIds } from './catalog/person-names.ts'
+export { CLASSIND_BADGES, type ClassIndRating } from './catalog/credits.ts'
 export * from './catalog/browse.ts'
 export type { OriginOption } from './catalog/origins.ts'
 export type { BrowseTagGroup, GroupedTag } from './catalog/tag-groups.ts'
@@ -139,13 +149,24 @@ export {
   type NeighborPair,
 } from './catalog/predicted.ts'
 export * from './catalog/list-filter-fields.ts'
+export * from './catalog/facet-page.ts'
 export * from './catalog/film-page.ts'
+export { reasonImage, type ReasonImageRequest } from './catalog/reason-image.ts'
+export { RELEASES_AFTER, RELEASES_BEFORE } from './catalog/release-window.ts'
+export { refreshReleases } from './catalog/daily-releases.ts'
+export { refreshAgeRatings } from './catalog/additions.ts'
 export {
-  RELEASES_BEFORE,
-  RELEASES_AFTER,
+  filmNews,
+  filmNewsOffered,
+  type FilmNewsRequest,
+} from './catalog/film-news.ts'
+export type { GuardianHeadline } from './sources/Guardian.ts'
+export {
+  type OpeningShow,
+  openingShows,
   type ReleaseSort,
   RELEASE_MIN_PREDICTED,
-  TMDB_GENRES,
+  RELEASE_GENRES,
   type ReleasesRequest,
   type Release,
   type Releases,
@@ -156,6 +177,7 @@ export {
   contentNotes,
   type WatchProvidersRequest,
   type FilmWatchProviders,
+  filmTrailer,
   watchProviders,
   withWatchProviders,
   formatModelTags,
@@ -184,11 +206,40 @@ export {
   tip,
 } from './recommendation/shelves.ts'
 export {
+  fullCrew,
+  type CrewDepartment,
+  type FullCrew,
+  type FullCrewMember,
+  type FullCrewRequest,
+} from './catalog/full-crew.ts'
+export {
+  filmReleases,
+  type FilmRelease,
+  type FilmReleases,
+  type FilmReleasesRequest,
+  type ReleaseType,
+} from './catalog/film-releases.ts'
+export {
+  otherTitles,
+  type OtherTitle,
+  type OtherTitles,
+  type OtherTitlesRequest,
+} from './catalog/other-titles.ts'
+export {
+  otherVideos,
+  type OtherVideos,
+  type OtherVideosRequest,
+  type TitleVideo,
+  type VideoType,
+} from './catalog/other-videos.ts'
+export {
   filmDetails,
   type CastMember,
   type DetailEntity,
   type FilmCrew,
+  type FilmCountry,
   type FilmDetails,
+  type FilmPictures,
   type FilmDetailsRequest,
   type FilmTag,
 } from './catalog/film-details.ts'
@@ -242,6 +293,10 @@ export {
   type SimilarTitle,
   type SimilarTitlesRequest,
 } from './recommendation/similar-titles.ts'
+export {
+  similarThemes,
+  type SimilarTheme,
+} from './recommendation/similar-themes.ts'
 export {
   type Attribution,
   TRAKT_ATTRIBUTION,
@@ -556,6 +611,7 @@ export {
   type CurrentRating,
   personRatingOf,
   type SeenMark,
+  personSeenElsewhereOf,
   personSeenOf,
   RATING_SCREEN_SOURCE,
   type GivenRating,
@@ -674,6 +730,15 @@ export {
   removePlatformKey,
 } from './households/platform-keys.ts'
 export {
+  type PlatformKeyRequest,
+  platformKeyRequest,
+  requestPlatformKey,
+  approvePlatformKeyRequest,
+  refusePlatformKeyRequest,
+} from './households/platform-key-requests.ts'
+export { type TestedTvKind } from './households/tv-kinds.ts'
+export { provenTvKinds, proveTvKind } from './households/proven-tv-kinds.ts'
+export {
   type HouseholdDeeplStatus,
   readHouseholdDeepl,
   setHouseholdDeepl,
@@ -730,6 +795,8 @@ export {
   type SpeedTimes,
 } from './speed/speed.ts'
 export * from './households/history.ts'
+export { refreshFollowedShows } from './households/new-episodes.ts'
+export * from './households/to-watch.ts'
 export {
   openableInCasa,
   openableProfiles,
@@ -781,6 +848,7 @@ export {
   sendSessionInvites,
   sendFailureNews,
   sendNewcomers,
+  sendPlatformKeyRequest,
   type PushKeys,
   type NewPushSubscription,
   type PushSubscription,
@@ -848,6 +916,7 @@ export {
   type Engine,
   makeEngine,
 } from './runtime/Engine.ts'
+export type { OpeningTimes } from './runtime/OpeningClock.ts'
 export {
   TRAKT_REVOKED,
   type TraktConnection,
@@ -880,7 +949,7 @@ export {
   type ErrorReason,
   EngineError,
   engineError,
-  databasePath,
+  localPaths,
   Environment,
   SOURCE_KEY_VARIABLES,
   type ConfigName,
@@ -1072,10 +1141,11 @@ export {
   SUBTITLE_SIZES,
   SUBTITLE_STYLES,
   SUBTITLE_EDGES,
-  SUBTITLE_BACKGROUNDS,
+  SUBTITLE_RANGES,
   SUBTITLE_FONTS,
   SUBTITLE_POSITIONS,
   SUBTITLE_APPEARANCE_FIELDS,
+  type AudioChoice,
   type AudioLanguage,
   type PlaybackProfile,
   type SubtitleAppearance,
@@ -1296,6 +1366,7 @@ export {
   type TraktSync,
   syncTrakt,
   syncAttendeesTrakt,
+  TraktWait,
 } from './imports/trakt.ts'
 export {
   traktWatchEdit,
@@ -1304,7 +1375,12 @@ export {
   type TraktWatchRemoveInput,
   type TraktWatchResult,
 } from './imports/trakt-edit.ts'
-export { rebuild, type Rebuilt, schemaHash } from './rebuild/rebuild.ts'
+export {
+  missingDumps,
+  rebuild,
+  type Rebuilt,
+  schemaHash,
+} from './rebuild/rebuild.ts'
 export * from './rebuild/schema-version.ts'
 import { Effect } from 'effect'
 import * as migration from './rebuild/migrations.ts'
@@ -1375,7 +1451,10 @@ export {
 export * from './billboard/reply.ts'
 export * from './billboard/model.ts'
 export * from './billboard/billboard.ts'
-export { type ChildRating } from './recommendation/constraints/filters.ts'
+export {
+  type ChildRating,
+  PERSON_ROLES,
+} from './recommendation/constraints/filters.ts'
 export {
   type BillboardRemoved,
   type BillboardRemovedFilm,
@@ -1427,6 +1506,9 @@ export {
   type StatsRankingId,
 } from './stats/lists.ts'
 export * from './stats/compare.ts'
+export { refreshAddedEpisodes } from './catalog/added-episodes.ts'
+export { currentEpisode, formerEpisodes } from './episodes/move.ts'
+export { nameEpisodes, nameWatchedShows } from './catalog/episode-names.ts'
 export {
   correctEpisode,
   episodeHistory,
@@ -1635,3 +1717,5 @@ export {
 export * from './social/people-search.ts'
 export { votingReport } from './sessions/voting-report.ts'
 export { presenteName } from './sessions/history.ts'
+export * from './catalog/outside-reviews.ts'
+export type { ReviewBlock, ReviewRun } from './catalog/review-text.ts'

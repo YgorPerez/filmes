@@ -1,0 +1,248 @@
+// @vitest-environment happy-dom
+// `/transmitir` (#4030): the title the app opened in Chrome, against a Cast
+// with one Chromecast and no Google. What the Chromecast plays is in
+// `cast-link.test.ts` and `e2e/cast-receiver.e2e.ts`.
+import {
+  act,
+  cleanup,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
+import type { FilmPage } from '@filmes/engine'
+import type { TvTitle } from '@filmes/finder/live'
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  expect,
+  it,
+  vi,
+} from 'vite-plus/test'
+import { fakeCast } from '../../test/fake-cast'
+import { showScreen } from '../../test/show-screen'
+import { FILM_PAGE, playable, SHOW_PAGE } from './screens/title-samples.fixture'
+
+vi.mock('#/content/season-previews', async (original) => ({
+  ...(await original<object>()),
+  readRemoteTitle: async () => null,
+}))
+
+beforeAll(() =>
+  Promise.all([
+    import('./cast-page'),
+    import('./tv-remote'),
+    import('./ds/modal-dialog'),
+    import('./ds/overlay-parts'),
+  ]),
+)
+
+type Asked = { url: string; body: Record<string, unknown> }
+let asked: Asked[]
+let cast: ReturnType<typeof fakeCast>
+let sent: number
+beforeEach(() => {
+  vi.resetModules()
+  asked = []
+  sent = 0
+  cast = fakeCast()
+  vi.stubGlobal('chrome', {})
+  vi.stubGlobal('cast', {
+    framework: { CastContext: { getInstance: () => cast.context } },
+  })
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (typeof init?.body === 'string')
+      asked.push({ url, body: JSON.parse(init.body) as Asked['body'] })
+    return Response.json({ code: 'one-use' })
+  })
+  // Google's script, which is never fetched here.
+  vi.spyOn(document.head, 'append').mockImplementation(() => undefined)
+})
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+const FILM = { film: FILM_PAGE.id, position: 50_000 }
+/** The page open, and what Google's script says: whether this browser casts. */
+async function opened(
+  page: FilmPage = playable(FILM_PAGE),
+  title: TvTitle = FILM,
+  casts = true,
+) {
+  const { CastPage } = await import('./cast-page')
+  await showScreen(
+    '/transmitir',
+    <CastPage
+      page={page}
+      title={title}
+      person="bruno"
+      receiver="0A1B2C3D"
+      sent={() => void sent++}
+    />,
+  )
+  await act(async () => {
+    const said: unknown = Reflect.get(globalThis, '__onGCastApiAvailable')
+    if (typeof said === 'function') Reflect.apply(said, undefined, [casts])
+  })
+}
+const button = () =>
+  screen.findByRole<HTMLButtonElement>('button', { name: 'Transmitir' })
+const press = async () => {
+  const it = await button()
+  await act(async () => fireEvent.click(it))
+}
+const accepts = () =>
+  act(async () => {
+    cast.says({ type: 'idle' })
+    cast.says({ type: 'title', answer: 'opening' })
+  })
+
+it('one tap casts the title from its point, and the page is then the remote', async () => {
+  await opened()
+  await screen.findByRole('heading', { name: FILM_PAGE.title })
+  await press()
+  await act(async () => cast.says({ type: 'idle' }))
+  await waitFor(() =>
+    expect(cast.last('title')).toMatchObject({
+      film: FILM_PAGE.id,
+      position: 50_000,
+      code: 'one-use',
+      named: { title: FILM_PAGE.title },
+    }),
+  )
+  expect(asked.at(-1)?.body).toEqual({
+    household: 'casa-do-bruno',
+    film: FILM_PAGE.id,
+  })
+  expect(sent).toBe(0)
+  await accepts()
+  await screen.findByRole('button', { name: 'Sair do controle' })
+  expect(sent).toBe(1)
+  expect(screen.queryByRole('button', { name: 'Transmitir' })).toBeNull()
+
+  // The session ends, whoever ended it: it can be cast again.
+  await act(async () => cast.end())
+  await screen.findByText('A transmissão terminou.')
+  await button()
+})
+
+it('keeps transport controls without Legenda for older receivers and empty lists', async () => {
+  await opened()
+  await press()
+  await accepts()
+  await screen.findByRole('button', { name: 'Sair do controle' })
+  const report = {
+    ...FILM,
+    type: 'state',
+    playing: true,
+    duration: 900_000,
+    generation: 1,
+    sample: 1,
+  }
+  await act(async () => cast.says(report))
+  await screen.findByRole('button', { name: 'Pausar' })
+  expect(screen.queryByRole('button', { name: 'Legenda' })).toBeNull()
+  await act(async () => cast.says({ ...report, sample: 2, subtitles: [] }))
+  expect(screen.queryByRole('button', { name: 'Legenda' })).toBeNull()
+  await act(async () =>
+    cast.says({ ...report, sample: 3, subtitles: [1], selectedSubtitles: 1 }),
+  )
+  fireEvent.click(await screen.findByRole('button', { name: 'Legenda' }))
+  await screen.findByRole('button', { name: 'Desligada' })
+  expect(
+    screen.queryByRole('button', { name: 'Aumentar a legenda' }),
+  ).toBeNull()
+})
+
+it('an episode goes with its series and its code', async () => {
+  const page = playable(SHOW_PAGE)
+  const episode = page.seasons[0]!.episodes[1]!
+  await opened(page, {
+    film: page.id,
+    episodeId: episode.episode!,
+    season: episode.season!,
+    episode: episode.number!,
+    position: 0,
+  })
+  await screen.findByText(new RegExp(`^${episode.code}`))
+  await press()
+  await act(async () => cast.says({ type: 'idle' }))
+  await waitFor(() =>
+    expect(cast.last('title')).toMatchObject({
+      film: page.id,
+      episodeId: episode.episode,
+      named: { title: page.title, code: episode.code },
+    }),
+  )
+})
+
+it('no Chromecast in reach leaves the button off and says what to check', async () => {
+  cast.device.there = false
+  await opened()
+  expect((await button()).disabled).toBe(true)
+  await screen.findByText(/^Nenhum Chromecast apareceu ainda/)
+  act(() => cast.there(true))
+  expect((await button()).disabled).toBe(false)
+  expect(screen.queryByText(/^Nenhum Chromecast/)).toBeNull()
+})
+
+it.each([
+  ['a browser that is not Chrome', () => vi.stubGlobal('chrome', undefined)],
+  ['a Chrome that cannot cast', () => undefined],
+])('%s is told in plain words', async (_, prepare) => {
+  prepare()
+  await opened(undefined, undefined, false)
+  await screen.findByText(/^Este navegador não transmite para o Chromecast/)
+  expect(screen.queryByRole('button', { name: 'Transmitir' })).toBeNull()
+})
+
+it('closing the choice of device changes nothing, and a failure says why', async () => {
+  await opened()
+  cast.device.refuses = 'cancel'
+  await press()
+  expect(screen.queryByRole('dialog')).toBeNull()
+  cast.device.refuses = 'timeout'
+  await press()
+  const refused = await screen.findByRole('dialog', {
+    name: /^Não foi possível conectar ao Chromecast/,
+  })
+  await act(async () =>
+    fireEvent.click(within(refused).getByRole('button', { name: 'Fechar' })),
+  )
+  cast.device.refuses = undefined
+  await press()
+  await accepts()
+  await screen.findByRole('button', { name: 'Sair do controle' })
+})
+
+it('asks for the Termos de reprodução first, and the next tap casts', async () => {
+  const page = playable(FILM_PAGE)
+  await opened({ ...page, viewer: { ...page.viewer!, playbackTerms: true } })
+  await press()
+  const terms = await screen.findByRole('dialog', { name: 'Antes de assistir' })
+  expect(cast.context.getCurrentSession()).toBeNull()
+  await act(async () =>
+    fireEvent.click(within(terms).getByRole('button', { name: 'Aceito' })),
+  )
+  await press()
+  expect(cast.context.getCurrentSession()).not.toBeNull()
+})
+
+it('a title that plays in no Casa of hers has no button', async () => {
+  await opened(FILM_PAGE)
+  await screen.findByText(/^Nenhuma Casa sua toca este título/)
+  expect(screen.queryByRole('button', { name: 'Transmitir' })).toBeNull()
+})
+
+it('opened again after it cast, the page goes back to the remote', async () => {
+  await opened(undefined, { film: FILM_PAGE.id })
+  await button()
+  await act(async () => cast.resume())
+  await screen.findByRole('button', { name: 'Sair do controle' })
+  // It took the session there was, and sent nothing over what plays.
+  expect(cast.last('hello')).toBeDefined()
+  expect(cast.last('title')).toBeUndefined()
+})

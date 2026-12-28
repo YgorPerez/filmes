@@ -12,6 +12,8 @@ export type FailureStep = {
   reason?: string
   format?: string
   origin?: string
+  /** The Via of the file a `pick` step left; `link` for one that has none. */
+  route?: 'debrid' | 'torrent' | 'link'
   /** The audio or subtitle a `track` step turned to; `off` for none. */
   language?: string
   /** In seconds. */
@@ -33,7 +35,7 @@ export type FailureFile = {
   route?: 'debrid' | 'torrent'
   /** What came of reading its link once, after it failed (#2926). */
   link?: {
-    /** The player may read what the link answers. */
+    /** The player may read what the link answers; never a web page (#4866). */
     readable: boolean
     status?: number
     /** Its content type. */
@@ -48,15 +50,33 @@ export type FailureFile = {
   }
 }
 
+/** How a pick in Qualidade, Voz or Fonte found no source (#4866): the file
+ * found is the film's own, its quality does not take the film's place, the
+ * source left the list, the files in the language ran out, or nothing that
+ * opens was found. */
+export type PickEnding =
+  | 'same_file'
+  | 'not_better'
+  | 'left_list'
+  | 'no_language'
+  | 'nothing_found'
+
 export type Failure = {
   operation: 'playback' | 'page'
   /** Why it failed: `no_source`, `media_error_4`, `media_stalled`;
    * or what went wrong with no error: `converter_failed` (Real-Debrid's gave
    * no film, and she is asked what to do), `media_silent`, `seek_elsewhere`,
-   * `wrong_audio`, `wrong_subtitle` (#2926); or `reported`, when she said
+   * `wrong_audio`, `wrong_subtitle` (#2926), `media_paused`,
+   * `picture_stutter`, `missed_quality`, `missed_audio` (#4057),
+   * `slow_start` (#4420); or `reported`, when she said
    * so and nothing had failed (#2928). */
   code: string
   status?: number
+  /** How long the play waited before its first frame or before she left, in
+   * milliseconds (`slow_start`, #4420). */
+  took?: number
+  /** Of a pick that ended in `no_source`. */
+  ending?: PickEnding
   /** The site's route (`/filme/$id`), never the address. */
   route?: string
   film?: string
@@ -70,23 +90,66 @@ export type Failure = {
   /** `off` for no subtitle. */
   subtitle?: string
   steps?: FailureStep[]
+  stutter?: Stutter
+  missed?: Missed
+}
+
+/** How much a film stopped, or its picture did not follow it (#4057). In
+ * milliseconds, but `times` and the frames. */
+export type Stutter = {
+  times: number
+  total: number
+  longest: number
+  played: number
+  /** Frames on the screen, and the ones that came too late for it. */
+  shown?: number
+  dropped?: number
+}
+
+/** How a play is not as she asked (#4057). */
+export type Missed = {
+  /** The height she asked for. */
+  resolution?: number
+  /** The highest listed, and the highest listed in her language: 0 for
+   * none. */
+  listed?: number
+  inLanguage?: number
+  /** The language she hears. */
+  heard?: string
+}
+
+/** Frame timing of a sluggish UI screen (`low_fps`, #4420): 1% low FPS,
+ * average FPS, worst frame time in ms, and measured active window duration in
+ * ms. */
+export type LowFps = {
+  low: number
+  mean: number
+  worst: number
+  ms: number
 }
 
 /** What failed outside a play (#2929): an error on a page, or an action the
  * page did not expect to be refused. */
 export type PageFailure = {
   operation: 'page' | 'action'
-  /** With no `error`: `refused_403`. */
+  /** With no `error`: `refused_403`, `slow`, `low_fps`. */
   code?: string
   /** The error itself, which never leaves: `errorFacts` says what goes. */
   error?: unknown
   /** The number the server gave the request it failed. */
   request?: string
-  /** Of a slow screen (`openings.ts`): its route, its title and how long it
-   * took, in milliseconds. */
+  /** Of a slow screen (`openings.ts`) or low-FPS screen (`low-fps-watch.ts`):
+   * its route, its title and how long it took, in milliseconds. */
   route?: string | undefined
   film?: string | undefined
   took?: number
+  /** Of a slow screen, by its slowest read (#4867), in milliseconds: how long
+   * the server's answer took, how much of it was the server's own work, and
+   * how long the screen took after it. One nobody knows is left out. */
+  answer?: number
+  server?: number
+  after?: number
+  fps?: LowFps
   /** The built files' lines, as `stackOf` gives them. */
   stack?: string[]
   steps?: FailureStep[]
@@ -134,7 +197,17 @@ export type WaitingFailure = {
   /** Who was logged in: it goes in her name or not at all. */
   who?: string | undefined
   watchers: readonly string[]
-  failure: Pick<PageFailure, 'code' | 'request' | 'stack' | 'took'> &
+  failure: Pick<
+    PageFailure,
+    | 'code'
+    | 'request'
+    | 'stack'
+    | 'took'
+    | 'answer'
+    | 'server'
+    | 'after'
+    | 'fps'
+  > &
     Omit<Partial<Failure>, 'operation'> & {
       operation: (Failure | PageFailure)['operation']
     }
@@ -143,6 +216,8 @@ export type WaitingFailure = {
   /** The error (`rawOf`) of a page that could not load what tells it, until
    * the next page takes its facts. */
   raw?: unknown
+  /** That page was on its way out. */
+  leaving?: boolean
 }
 
 /** An error as JSON keeps it, with what caused it. Of what it says, only the
@@ -183,15 +258,20 @@ export function waitingOf(
   }
 }
 
-/** For the `catch` of a read that TanStack Query makes, which would keep the
- * error to itself: reports its kind and lets it go on. Of what the server read
- * and refused, its log has the reason. */
+/** Whether `error` is someone who gave up, and no failure. */
+export const isCancelled = (error: unknown) =>
+  (error as { name?: unknown } | null | undefined)?.name === 'AbortError'
+
+/** For the `catch` of a read whose screen would keep the error to itself, or
+ * that TanStack Query makes: reports its kind and lets it go on. Of what the
+ * server read and refused, its log has the reason. */
 export function readFailed(error: { code?: unknown }): never {
-  reportFailure(
-    error.code === 'timeout'
-      ? { operation: 'page', code: 'network_timeout' }
-      : { operation: 'page', error },
-  )
+  if (!isCancelled(error))
+    reportFailure(
+      error.code === 'timeout'
+        ? { operation: 'page', code: 'network_timeout' }
+        : { operation: 'page', error },
+    )
   throw error
 }
 

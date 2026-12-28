@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as OwnerRouteImport } from './routes/_owner'
+import { Route as ApkRouteImport } from './routes/apk'
 import { Route as BuscarRouteImport } from './routes/buscar'
 import { Route as ConfirmarRouteImport } from './routes/confirmar'
 import { Route as ControleRouteImport } from './routes/controle'
@@ -21,6 +22,7 @@ import { Route as ExemploRouteImport } from './routes/exemplo'
 import { Route as ExplorarRouteImport } from './routes/explorar'
 import { Route as LancamentosRouteImport } from './routes/lancamentos'
 import { Route as MeusDadosDotzipRouteImport } from './routes/meus-dados[.]zip'
+import { Route as NaTvRouteImport } from './routes/na-tv'
 import { Route as ParticiparRouteImport } from './routes/participar'
 import { Route as PerfisRouteImport } from './routes/perfis'
 import { Route as PrivacidadeRouteImport } from './routes/privacidade'
@@ -31,10 +33,13 @@ import { Route as TraktRouteImport } from './routes/trakt'
 import { Route as VoltarRouteImport } from './routes/voltar'
 import { Route as DotwellKnownAssetlinksDotjsonRouteImport } from './routes/[.]well-known/assetlinks[.]json'
 import { Route as OwnerChegouRouteImport } from './routes/_owner/chegou'
+import { Route as OwnerCinemasRouteImport } from './routes/_owner/cinemas'
 import { Route as OwnerDicaRouteImport } from './routes/_owner/dica'
 import { Route as OwnerFeedRouteImport } from './routes/_owner/feed'
 import { Route as OwnerOperacoesRouteImport } from './routes/_owner/operacoes'
+import { Route as OwnerParaVerRouteImport } from './routes/_owner/para-ver'
 import { Route as OwnerReproducaoRouteImport } from './routes/_owner/reproducao'
+import { Route as OwnerTransmitirRouteImport } from './routes/_owner/transmitir'
 import { Route as OwnerTvRouteImport } from './routes/_owner/tv'
 import { Route as OwnerVoceRouteImport } from './routes/_owner/voce'
 import { Route as AceiteIndexRouteImport } from './routes/aceite/index'
@@ -50,6 +55,7 @@ import { Route as CartaoHistoricoDotjpgRouteImport } from './routes/cartao/histo
 import { Route as CartaoLancamentosDotjpgRouteImport } from './routes/cartao/lancamentos[.]jpg'
 import { Route as CartaoSessaoDotjpgRouteImport } from './routes/cartao/sessao[.]jpg'
 import { Route as CreditosBibliotecasRouteImport } from './routes/creditos_.bibliotecas'
+import { Route as EstudioIdRouteImport } from './routes/estudio/$id'
 import { Route as ExportarIndexRouteImport } from './routes/exportar/index'
 import { Route as ExportarImdbDotcsvRouteImport } from './routes/exportar/imdb[.]csv'
 import { Route as ExportarLetterboxdListaDotcsvRouteImport } from './routes/exportar/letterboxd-lista[.]csv'
@@ -58,10 +64,13 @@ import { Route as ExportarLetterboxdDotcsvRouteImport } from './routes/exportar/
 import { Route as FeedbackIndexRouteImport } from './routes/feedback/index'
 import { Route as FilaIndexRouteImport } from './routes/fila/index'
 import { Route as GaleriaIndexRouteImport } from './routes/galeria/index'
+import { Route as IdiomaIdRouteImport } from './routes/idioma/$id'
+import { Route as ImagemIdRouteImport } from './routes/imagem/$id'
 import { Route as ImportarIndexRouteImport } from './routes/importar/index'
 import { Route as NomeIdRouteImport } from './routes/nome/$id'
 import { Route as NotasIndexRouteImport } from './routes/notas/index'
 import { Route as OperacoesRelatorioDotmdRouteImport } from './routes/operacoes/relatorio[.]md'
+import { Route as PaisIdRouteImport } from './routes/pais/$id'
 import { Route as ParticiparIndexRouteImport } from './routes/participar/index'
 import { Route as ParticiparAvisosRouteImport } from './routes/participar/avisos'
 import { Route as ParticiparVotarRouteImport } from './routes/participar/votar'
@@ -149,6 +158,11 @@ const OwnerRoute = OwnerRouteImport.update({
   id: '/_owner',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApkRoute = ApkRouteImport.update({
+  id: '/apk',
+  path: '/apk',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const BuscarRoute = BuscarRouteImport.update({
   id: '/buscar',
   path: '/buscar',
@@ -197,6 +211,11 @@ const LancamentosRoute = LancamentosRouteImport.update({
 const MeusDadosDotzipRoute = MeusDadosDotzipRouteImport.update({
   id: '/meus-dados.zip',
   path: '/meus-dados.zip',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const NaTvRoute = NaTvRouteImport.update({
+  id: '/na-tv',
+  path: '/na-tv',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ParticiparRoute = ParticiparRouteImport.update({
@@ -250,6 +269,11 @@ const OwnerChegouRoute = OwnerChegouRouteImport.update({
   path: '/chegou',
   getParentRoute: () => OwnerRoute,
 } as any)
+const OwnerCinemasRoute = OwnerCinemasRouteImport.update({
+  id: '/cinemas',
+  path: '/cinemas',
+  getParentRoute: () => OwnerRoute,
+} as any)
 const OwnerDicaRoute = OwnerDicaRouteImport.update({
   id: '/dica',
   path: '/dica',
@@ -265,9 +289,19 @@ const OwnerOperacoesRoute = OwnerOperacoesRouteImport.update({
   path: '/operacoes',
   getParentRoute: () => OwnerRoute,
 } as any)
+const OwnerParaVerRoute = OwnerParaVerRouteImport.update({
+  id: '/para-ver',
+  path: '/para-ver',
+  getParentRoute: () => OwnerRoute,
+} as any)
 const OwnerReproducaoRoute = OwnerReproducaoRouteImport.update({
   id: '/reproducao',
   path: '/reproducao',
+  getParentRoute: () => OwnerRoute,
+} as any)
+const OwnerTransmitirRoute = OwnerTransmitirRouteImport.update({
+  id: '/transmitir',
+  path: '/transmitir',
   getParentRoute: () => OwnerRoute,
 } as any)
 const OwnerTvRoute = OwnerTvRouteImport.update({
@@ -345,6 +379,11 @@ const CreditosBibliotecasRoute = CreditosBibliotecasRouteImport.update({
   path: '/creditos/bibliotecas',
   getParentRoute: () => rootRouteImport,
 } as any)
+const EstudioIdRoute = EstudioIdRouteImport.update({
+  id: '/estudio/$id',
+  path: '/estudio/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ExportarIndexRoute = ExportarIndexRouteImport.update({
   id: '/exportar/',
   path: '/exportar/',
@@ -388,6 +427,16 @@ const GaleriaIndexRoute = GaleriaIndexRouteImport.update({
   path: '/galeria/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const IdiomaIdRoute = IdiomaIdRouteImport.update({
+  id: '/idioma/$id',
+  path: '/idioma/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ImagemIdRoute = ImagemIdRouteImport.update({
+  id: '/imagem/$id',
+  path: '/imagem/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ImportarIndexRoute = ImportarIndexRouteImport.update({
   id: '/importar/',
   path: '/importar/',
@@ -406,6 +455,11 @@ const NotasIndexRoute = NotasIndexRouteImport.update({
 const OperacoesRelatorioDotmdRoute = OperacoesRelatorioDotmdRouteImport.update({
   id: '/operacoes/relatorio.md',
   path: '/operacoes/relatorio.md',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PaisIdRoute = PaisIdRouteImport.update({
+  id: '/pais/$id',
+  path: '/pais/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ParticiparIndexRoute = ParticiparIndexRouteImport.update({
@@ -820,6 +874,7 @@ const UHandleRetrospectivaAnoImagemDotpngRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/apk': typeof ApkRoute
   '/buscar': typeof BuscarRoute
   '/confirmar': typeof ConfirmarRoute
   '/controle': typeof ControleRoute
@@ -830,6 +885,7 @@ export interface FileRoutesByFullPath {
   '/explorar': typeof ExplorarRoute
   '/lancamentos': typeof LancamentosRoute
   '/meus-dados.zip': typeof MeusDadosDotzipRoute
+  '/na-tv': typeof NaTvRoute
   '/participar': typeof ParticiparRouteWithChildren
   '/perfis': typeof PerfisRoute
   '/privacidade': typeof PrivacidadeRoute
@@ -840,10 +896,13 @@ export interface FileRoutesByFullPath {
   '/voltar': typeof VoltarRoute
   '/.well-known/assetlinks.json': typeof DotwellKnownAssetlinksDotjsonRoute
   '/chegou': typeof OwnerChegouRoute
+  '/cinemas': typeof OwnerCinemasRoute
   '/dica': typeof OwnerDicaRoute
   '/feed': typeof OwnerFeedRoute
   '/operacoes': typeof OwnerOperacoesRoute
+  '/para-ver': typeof OwnerParaVerRoute
   '/reproducao': typeof OwnerReproducaoRoute
+  '/transmitir': typeof OwnerTransmitirRoute
   '/tv': typeof OwnerTvRoute
   '/voce': typeof OwnerVoceRoute
   '/aceite/excluir-conta': typeof AceiteExcluirContaRoute
@@ -858,12 +917,16 @@ export interface FileRoutesByFullPath {
   '/cartao/lancamentos.jpg': typeof CartaoLancamentosDotjpgRoute
   '/cartao/sessao.jpg': typeof CartaoSessaoDotjpgRoute
   '/creditos/bibliotecas': typeof CreditosBibliotecasRoute
+  '/estudio/$id': typeof EstudioIdRoute
   '/exportar/imdb.csv': typeof ExportarImdbDotcsvRoute
   '/exportar/letterboxd-lista.csv': typeof ExportarLetterboxdListaDotcsvRoute
   '/exportar/letterboxd-watchlist.csv': typeof ExportarLetterboxdWatchlistDotcsvRoute
   '/exportar/letterboxd.csv': typeof ExportarLetterboxdDotcsvRoute
+  '/idioma/$id': typeof IdiomaIdRoute
+  '/imagem/$id': typeof ImagemIdRoute
   '/nome/$id': typeof NomeIdRoute
   '/operacoes/relatorio.md': typeof OperacoesRelatorioDotmdRoute
+  '/pais/$id': typeof PaisIdRoute
   '/participar/avisos': typeof ParticiparAvisosRoute
   '/participar/votar': typeof ParticiparVotarRoute
   '/serie/$id': typeof SerieIdRoute
@@ -951,6 +1014,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/apk': typeof ApkRoute
   '/buscar': typeof BuscarRoute
   '/confirmar': typeof ConfirmarRoute
   '/controle': typeof ControleRoute
@@ -961,6 +1025,7 @@ export interface FileRoutesByTo {
   '/explorar': typeof ExplorarRoute
   '/lancamentos': typeof LancamentosRoute
   '/meus-dados.zip': typeof MeusDadosDotzipRoute
+  '/na-tv': typeof NaTvRoute
   '/perfis': typeof PerfisRoute
   '/privacidade': typeof PrivacidadeRoute
   '/reivindicar': typeof ReivindicarRoute
@@ -970,10 +1035,13 @@ export interface FileRoutesByTo {
   '/voltar': typeof VoltarRoute
   '/.well-known/assetlinks.json': typeof DotwellKnownAssetlinksDotjsonRoute
   '/chegou': typeof OwnerChegouRoute
+  '/cinemas': typeof OwnerCinemasRoute
   '/dica': typeof OwnerDicaRoute
   '/feed': typeof OwnerFeedRoute
   '/operacoes': typeof OwnerOperacoesRoute
+  '/para-ver': typeof OwnerParaVerRoute
   '/reproducao': typeof OwnerReproducaoRoute
+  '/transmitir': typeof OwnerTransmitirRoute
   '/tv': typeof OwnerTvRoute
   '/voce': typeof OwnerVoceRoute
   '/aceite/excluir-conta': typeof AceiteExcluirContaRoute
@@ -988,12 +1056,16 @@ export interface FileRoutesByTo {
   '/cartao/lancamentos.jpg': typeof CartaoLancamentosDotjpgRoute
   '/cartao/sessao.jpg': typeof CartaoSessaoDotjpgRoute
   '/creditos/bibliotecas': typeof CreditosBibliotecasRoute
+  '/estudio/$id': typeof EstudioIdRoute
   '/exportar/imdb.csv': typeof ExportarImdbDotcsvRoute
   '/exportar/letterboxd-lista.csv': typeof ExportarLetterboxdListaDotcsvRoute
   '/exportar/letterboxd-watchlist.csv': typeof ExportarLetterboxdWatchlistDotcsvRoute
   '/exportar/letterboxd.csv': typeof ExportarLetterboxdDotcsvRoute
+  '/idioma/$id': typeof IdiomaIdRoute
+  '/imagem/$id': typeof ImagemIdRoute
   '/nome/$id': typeof NomeIdRoute
   '/operacoes/relatorio.md': typeof OperacoesRelatorioDotmdRoute
+  '/pais/$id': typeof PaisIdRoute
   '/participar/avisos': typeof ParticiparAvisosRoute
   '/participar/votar': typeof ParticiparVotarRoute
   '/serie/$id': typeof SerieIdRoute
@@ -1083,6 +1155,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/_owner': typeof OwnerRouteWithChildren
+  '/apk': typeof ApkRoute
   '/buscar': typeof BuscarRoute
   '/confirmar': typeof ConfirmarRoute
   '/controle': typeof ControleRoute
@@ -1093,6 +1166,7 @@ export interface FileRoutesById {
   '/explorar': typeof ExplorarRoute
   '/lancamentos': typeof LancamentosRoute
   '/meus-dados.zip': typeof MeusDadosDotzipRoute
+  '/na-tv': typeof NaTvRoute
   '/participar': typeof ParticiparRouteWithChildren
   '/perfis': typeof PerfisRoute
   '/privacidade': typeof PrivacidadeRoute
@@ -1103,10 +1177,13 @@ export interface FileRoutesById {
   '/voltar': typeof VoltarRoute
   '/.well-known/assetlinks.json': typeof DotwellKnownAssetlinksDotjsonRoute
   '/_owner/chegou': typeof OwnerChegouRoute
+  '/_owner/cinemas': typeof OwnerCinemasRoute
   '/_owner/dica': typeof OwnerDicaRoute
   '/_owner/feed': typeof OwnerFeedRoute
   '/_owner/operacoes': typeof OwnerOperacoesRoute
+  '/_owner/para-ver': typeof OwnerParaVerRoute
   '/_owner/reproducao': typeof OwnerReproducaoRoute
+  '/_owner/transmitir': typeof OwnerTransmitirRoute
   '/_owner/tv': typeof OwnerTvRoute
   '/_owner/voce': typeof OwnerVoceRoute
   '/aceite/excluir-conta': typeof AceiteExcluirContaRoute
@@ -1121,12 +1198,16 @@ export interface FileRoutesById {
   '/cartao/lancamentos.jpg': typeof CartaoLancamentosDotjpgRoute
   '/cartao/sessao.jpg': typeof CartaoSessaoDotjpgRoute
   '/creditos_/bibliotecas': typeof CreditosBibliotecasRoute
+  '/estudio/$id': typeof EstudioIdRoute
   '/exportar/imdb.csv': typeof ExportarImdbDotcsvRoute
   '/exportar/letterboxd-lista.csv': typeof ExportarLetterboxdListaDotcsvRoute
   '/exportar/letterboxd-watchlist.csv': typeof ExportarLetterboxdWatchlistDotcsvRoute
   '/exportar/letterboxd.csv': typeof ExportarLetterboxdDotcsvRoute
+  '/idioma/$id': typeof IdiomaIdRoute
+  '/imagem/$id': typeof ImagemIdRoute
   '/nome/$id': typeof NomeIdRoute
   '/operacoes/relatorio.md': typeof OperacoesRelatorioDotmdRoute
+  '/pais/$id': typeof PaisIdRoute
   '/participar/avisos': typeof ParticiparAvisosRoute
   '/participar/votar': typeof ParticiparVotarRoute
   '/serie/$id': typeof SerieIdRoute
@@ -1216,6 +1297,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/apk'
     | '/buscar'
     | '/confirmar'
     | '/controle'
@@ -1226,6 +1308,7 @@ export interface FileRouteTypes {
     | '/explorar'
     | '/lancamentos'
     | '/meus-dados.zip'
+    | '/na-tv'
     | '/participar'
     | '/perfis'
     | '/privacidade'
@@ -1236,10 +1319,13 @@ export interface FileRouteTypes {
     | '/voltar'
     | '/.well-known/assetlinks.json'
     | '/chegou'
+    | '/cinemas'
     | '/dica'
     | '/feed'
     | '/operacoes'
+    | '/para-ver'
     | '/reproducao'
+    | '/transmitir'
     | '/tv'
     | '/voce'
     | '/aceite/excluir-conta'
@@ -1254,12 +1340,16 @@ export interface FileRouteTypes {
     | '/cartao/lancamentos.jpg'
     | '/cartao/sessao.jpg'
     | '/creditos/bibliotecas'
+    | '/estudio/$id'
     | '/exportar/imdb.csv'
     | '/exportar/letterboxd-lista.csv'
     | '/exportar/letterboxd-watchlist.csv'
     | '/exportar/letterboxd.csv'
+    | '/idioma/$id'
+    | '/imagem/$id'
     | '/nome/$id'
     | '/operacoes/relatorio.md'
+    | '/pais/$id'
     | '/participar/avisos'
     | '/participar/votar'
     | '/serie/$id'
@@ -1347,6 +1437,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/apk'
     | '/buscar'
     | '/confirmar'
     | '/controle'
@@ -1357,6 +1448,7 @@ export interface FileRouteTypes {
     | '/explorar'
     | '/lancamentos'
     | '/meus-dados.zip'
+    | '/na-tv'
     | '/perfis'
     | '/privacidade'
     | '/reivindicar'
@@ -1366,10 +1458,13 @@ export interface FileRouteTypes {
     | '/voltar'
     | '/.well-known/assetlinks.json'
     | '/chegou'
+    | '/cinemas'
     | '/dica'
     | '/feed'
     | '/operacoes'
+    | '/para-ver'
     | '/reproducao'
+    | '/transmitir'
     | '/tv'
     | '/voce'
     | '/aceite/excluir-conta'
@@ -1384,12 +1479,16 @@ export interface FileRouteTypes {
     | '/cartao/lancamentos.jpg'
     | '/cartao/sessao.jpg'
     | '/creditos/bibliotecas'
+    | '/estudio/$id'
     | '/exportar/imdb.csv'
     | '/exportar/letterboxd-lista.csv'
     | '/exportar/letterboxd-watchlist.csv'
     | '/exportar/letterboxd.csv'
+    | '/idioma/$id'
+    | '/imagem/$id'
     | '/nome/$id'
     | '/operacoes/relatorio.md'
+    | '/pais/$id'
     | '/participar/avisos'
     | '/participar/votar'
     | '/serie/$id'
@@ -1478,6 +1577,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/_owner'
+    | '/apk'
     | '/buscar'
     | '/confirmar'
     | '/controle'
@@ -1488,6 +1588,7 @@ export interface FileRouteTypes {
     | '/explorar'
     | '/lancamentos'
     | '/meus-dados.zip'
+    | '/na-tv'
     | '/participar'
     | '/perfis'
     | '/privacidade'
@@ -1498,10 +1599,13 @@ export interface FileRouteTypes {
     | '/voltar'
     | '/.well-known/assetlinks.json'
     | '/_owner/chegou'
+    | '/_owner/cinemas'
     | '/_owner/dica'
     | '/_owner/feed'
     | '/_owner/operacoes'
+    | '/_owner/para-ver'
     | '/_owner/reproducao'
+    | '/_owner/transmitir'
     | '/_owner/tv'
     | '/_owner/voce'
     | '/aceite/excluir-conta'
@@ -1516,12 +1620,16 @@ export interface FileRouteTypes {
     | '/cartao/lancamentos.jpg'
     | '/cartao/sessao.jpg'
     | '/creditos_/bibliotecas'
+    | '/estudio/$id'
     | '/exportar/imdb.csv'
     | '/exportar/letterboxd-lista.csv'
     | '/exportar/letterboxd-watchlist.csv'
     | '/exportar/letterboxd.csv'
+    | '/idioma/$id'
+    | '/imagem/$id'
     | '/nome/$id'
     | '/operacoes/relatorio.md'
+    | '/pais/$id'
     | '/participar/avisos'
     | '/participar/votar'
     | '/serie/$id'
@@ -1611,6 +1719,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   OwnerRoute: typeof OwnerRouteWithChildren
+  ApkRoute: typeof ApkRoute
   BuscarRoute: typeof BuscarRoute
   ConfirmarRoute: typeof ConfirmarRoute
   ControleRoute: typeof ControleRoute
@@ -1621,6 +1730,7 @@ export interface RootRouteChildren {
   ExplorarRoute: typeof ExplorarRoute
   LancamentosRoute: typeof LancamentosRoute
   MeusDadosDotzipRoute: typeof MeusDadosDotzipRoute
+  NaTvRoute: typeof NaTvRoute
   ParticiparRoute: typeof ParticiparRouteWithChildren
   PerfisRoute: typeof PerfisRoute
   PrivacidadeRoute: typeof PrivacidadeRoute
@@ -1642,12 +1752,16 @@ export interface RootRouteChildren {
   CartaoLancamentosDotjpgRoute: typeof CartaoLancamentosDotjpgRoute
   CartaoSessaoDotjpgRoute: typeof CartaoSessaoDotjpgRoute
   CreditosBibliotecasRoute: typeof CreditosBibliotecasRoute
+  EstudioIdRoute: typeof EstudioIdRoute
   ExportarImdbDotcsvRoute: typeof ExportarImdbDotcsvRoute
   ExportarLetterboxdListaDotcsvRoute: typeof ExportarLetterboxdListaDotcsvRoute
   ExportarLetterboxdWatchlistDotcsvRoute: typeof ExportarLetterboxdWatchlistDotcsvRoute
   ExportarLetterboxdDotcsvRoute: typeof ExportarLetterboxdDotcsvRoute
+  IdiomaIdRoute: typeof IdiomaIdRoute
+  ImagemIdRoute: typeof ImagemIdRoute
   NomeIdRoute: typeof NomeIdRoute
   OperacoesRelatorioDotmdRoute: typeof OperacoesRelatorioDotmdRoute
+  PaisIdRoute: typeof PaisIdRoute
   SerieIdRoute: typeof SerieIdRoute
   AceiteIndexRoute: typeof AceiteIndexRoute
   ExportarIndexRoute: typeof ExportarIndexRoute
@@ -1699,6 +1813,13 @@ declare module '@tanstack/react-router' {
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof OwnerRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/apk': {
+      id: '/apk'
+      path: '/apk'
+      fullPath: '/apk'
+      preLoaderRoute: typeof ApkRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/buscar': {
@@ -1771,6 +1892,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MeusDadosDotzipRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/na-tv': {
+      id: '/na-tv'
+      path: '/na-tv'
+      fullPath: '/na-tv'
+      preLoaderRoute: typeof NaTvRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/participar': {
       id: '/participar'
       path: '/participar'
@@ -1841,6 +1969,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OwnerChegouRouteImport
       parentRoute: typeof OwnerRoute
     }
+    '/_owner/cinemas': {
+      id: '/_owner/cinemas'
+      path: '/cinemas'
+      fullPath: '/cinemas'
+      preLoaderRoute: typeof OwnerCinemasRouteImport
+      parentRoute: typeof OwnerRoute
+    }
     '/_owner/dica': {
       id: '/_owner/dica'
       path: '/dica'
@@ -1862,11 +1997,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OwnerOperacoesRouteImport
       parentRoute: typeof OwnerRoute
     }
+    '/_owner/para-ver': {
+      id: '/_owner/para-ver'
+      path: '/para-ver'
+      fullPath: '/para-ver'
+      preLoaderRoute: typeof OwnerParaVerRouteImport
+      parentRoute: typeof OwnerRoute
+    }
     '/_owner/reproducao': {
       id: '/_owner/reproducao'
       path: '/reproducao'
       fullPath: '/reproducao'
       preLoaderRoute: typeof OwnerReproducaoRouteImport
+      parentRoute: typeof OwnerRoute
+    }
+    '/_owner/transmitir': {
+      id: '/_owner/transmitir'
+      path: '/transmitir'
+      fullPath: '/transmitir'
+      preLoaderRoute: typeof OwnerTransmitirRouteImport
       parentRoute: typeof OwnerRoute
     }
     '/_owner/tv': {
@@ -1974,6 +2123,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CreditosBibliotecasRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/estudio/$id': {
+      id: '/estudio/$id'
+      path: '/estudio/$id'
+      fullPath: '/estudio/$id'
+      preLoaderRoute: typeof EstudioIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/exportar/': {
       id: '/exportar/'
       path: '/exportar'
@@ -2030,6 +2186,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof GaleriaIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/idioma/$id': {
+      id: '/idioma/$id'
+      path: '/idioma/$id'
+      fullPath: '/idioma/$id'
+      preLoaderRoute: typeof IdiomaIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/imagem/$id': {
+      id: '/imagem/$id'
+      path: '/imagem/$id'
+      fullPath: '/imagem/$id'
+      preLoaderRoute: typeof ImagemIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/importar/': {
       id: '/importar/'
       path: '/importar'
@@ -2056,6 +2226,13 @@ declare module '@tanstack/react-router' {
       path: '/operacoes/relatorio.md'
       fullPath: '/operacoes/relatorio.md'
       preLoaderRoute: typeof OperacoesRelatorioDotmdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/pais/$id': {
+      id: '/pais/$id'
+      path: '/pais/$id'
+      fullPath: '/pais/$id'
+      preLoaderRoute: typeof PaisIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/participar/': {
@@ -2602,10 +2779,13 @@ declare module '@tanstack/react-router' {
 
 interface OwnerRouteChildren {
   OwnerChegouRoute: typeof OwnerChegouRoute
+  OwnerCinemasRoute: typeof OwnerCinemasRoute
   OwnerDicaRoute: typeof OwnerDicaRoute
   OwnerFeedRoute: typeof OwnerFeedRoute
   OwnerOperacoesRoute: typeof OwnerOperacoesRoute
+  OwnerParaVerRoute: typeof OwnerParaVerRoute
   OwnerReproducaoRoute: typeof OwnerReproducaoRoute
+  OwnerTransmitirRoute: typeof OwnerTransmitirRoute
   OwnerTvRoute: typeof OwnerTvRoute
   OwnerVoceRoute: typeof OwnerVoceRoute
   OwnerAmigosBloqueadosRoute: typeof OwnerAmigosBloqueadosRoute
@@ -2654,10 +2834,13 @@ interface OwnerRouteChildren {
 
 const OwnerRouteChildren: OwnerRouteChildren = {
   OwnerChegouRoute: OwnerChegouRoute,
+  OwnerCinemasRoute: OwnerCinemasRoute,
   OwnerDicaRoute: OwnerDicaRoute,
   OwnerFeedRoute: OwnerFeedRoute,
   OwnerOperacoesRoute: OwnerOperacoesRoute,
+  OwnerParaVerRoute: OwnerParaVerRoute,
   OwnerReproducaoRoute: OwnerReproducaoRoute,
+  OwnerTransmitirRoute: OwnerTransmitirRoute,
   OwnerTvRoute: OwnerTvRoute,
   OwnerVoceRoute: OwnerVoceRoute,
   OwnerAmigosBloqueadosRoute: OwnerAmigosBloqueadosRoute,
@@ -2745,6 +2928,7 @@ const AppAtualizacaoRouteWithChildren = AppAtualizacaoRoute._addFileChildren(
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   OwnerRoute: OwnerRouteWithChildren,
+  ApkRoute: ApkRoute,
   BuscarRoute: BuscarRoute,
   ConfirmarRoute: ConfirmarRoute,
   ControleRoute: ControleRoute,
@@ -2755,6 +2939,7 @@ const rootRouteChildren: RootRouteChildren = {
   ExplorarRoute: ExplorarRoute,
   LancamentosRoute: LancamentosRoute,
   MeusDadosDotzipRoute: MeusDadosDotzipRoute,
+  NaTvRoute: NaTvRoute,
   ParticiparRoute: ParticiparRouteWithChildren,
   PerfisRoute: PerfisRoute,
   PrivacidadeRoute: PrivacidadeRoute,
@@ -2776,13 +2961,17 @@ const rootRouteChildren: RootRouteChildren = {
   CartaoLancamentosDotjpgRoute: CartaoLancamentosDotjpgRoute,
   CartaoSessaoDotjpgRoute: CartaoSessaoDotjpgRoute,
   CreditosBibliotecasRoute: CreditosBibliotecasRoute,
+  EstudioIdRoute: EstudioIdRoute,
   ExportarImdbDotcsvRoute: ExportarImdbDotcsvRoute,
   ExportarLetterboxdListaDotcsvRoute: ExportarLetterboxdListaDotcsvRoute,
   ExportarLetterboxdWatchlistDotcsvRoute:
     ExportarLetterboxdWatchlistDotcsvRoute,
   ExportarLetterboxdDotcsvRoute: ExportarLetterboxdDotcsvRoute,
+  IdiomaIdRoute: IdiomaIdRoute,
+  ImagemIdRoute: ImagemIdRoute,
   NomeIdRoute: NomeIdRoute,
   OperacoesRelatorioDotmdRoute: OperacoesRelatorioDotmdRoute,
+  PaisIdRoute: PaisIdRoute,
   SerieIdRoute: SerieIdRoute,
   AceiteIndexRoute: AceiteIndexRoute,
   ExportarIndexRoute: ExportarIndexRoute,

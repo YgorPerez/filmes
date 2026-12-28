@@ -2,6 +2,7 @@
 // scroll: what each row says, and never what is drawn. What a row keeps while
 // she looks at it is the page's (`kept-cards.ts`), since a list takes one
 // row's views for another.
+import { upcomingStart } from './play-labels.ts'
 import type { Episode, Season } from './client'
 import { type EpisodeRange, episodeRanges, rangeAt } from './episode-ranges.ts'
 import type { EpisodeMark } from './episode-marks.ts'
@@ -35,6 +36,7 @@ export type EpisodeRow = {
   readonly key: string
   /** What the card shows, with the details that come after the season. */
   readonly item: Episode
+  readonly upcomingHeading?: boolean
   /** As the season lists it: what plays, and what is downloaded. */
   readonly listed: Episode
   /** Right under the season's controls. */
@@ -62,7 +64,12 @@ export type SeasonRow =
   | EpisodeRow
   | { readonly kind: 'onward'; readonly key: string; readonly to: Onward }
   /** What stands in the season's place, when there is none to show. */
-  | { readonly kind: 'notice'; readonly key: string }
+  | {
+      readonly kind: 'notice'
+      readonly key: string
+      /** The season with no Episódio yet. */
+      readonly empty?: number
+    }
 
 export type TitleRow =
   | { readonly kind: 'head' | 'tabs'; readonly key: string }
@@ -163,6 +170,7 @@ export function settledPart(
     part,
     whole,
     window,
+    all: season?.episodes ?? [],
     episodes: season?.episodes.slice(first, end) ?? [],
     /** The ones over the first card, and whether they are all there. */
     earlier: {
@@ -204,10 +212,14 @@ export function seasonPlace(
 /** The rows of Episódios with what is open of a season. */
 export function seasonRows(
   {
+    all,
     episodes,
     earlier,
     after,
-  }: Pick<ReturnType<typeof settledPart>, 'episodes' | 'earlier' | 'after'>,
+  }: Pick<
+    ReturnType<typeof settledPart>,
+    'all' | 'episodes' | 'earlier' | 'after'
+  >,
   {
     progress,
     next,
@@ -218,6 +230,7 @@ export function seasonRows(
     target,
     counts,
     markOf,
+    empty,
   }: {
     /** Whether a line over the season says how her history goes. */
     progress: boolean
@@ -233,12 +246,18 @@ export function seasonRows(
     /** What Vi até aqui marks from each Episódio. */
     counts?: ReadonlyMap<string, number>
     markOf?: (episode: string) => EpisodeMark | undefined
+    /** The season's number, when the Catálogo has none of its Episódios. */
+    empty?: number
   },
 ): readonly SeasonRow[] {
+  const heading = upcomingStart(all, details)
   const to = after ? { range: after } : next !== undefined && { season: next }
   return [
     ...(progress ? [{ kind: 'progress', key: 'progress' } as const] : []),
     { kind: 'season', key: 'season' },
+    ...(empty === undefined
+      ? []
+      : [{ kind: 'notice', key: 'notice', empty } as const]),
     ...(earlier.count > 0 || earlier.open
       ? [{ kind: 'earlier', key: 'earlier', ...earlier } as const]
       : []),
@@ -248,6 +267,7 @@ export function seasonRows(
       return {
         kind: 'episode',
         key: episode,
+        ...(heading === episode && { upcomingHeading: true }),
         item: details?.get(episode) ?? listed,
         listed,
         first: at === 0,

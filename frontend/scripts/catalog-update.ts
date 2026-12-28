@@ -1,5 +1,5 @@
 // `pnpm catalog:update`: the engine's `update` (Python's `atualizar`) on
-// servidor-azul. Downloads the IMDb, Wikidata and GroupLens dumps into the
+// the Owner's PC. Downloads the IMDb, Wikidata and GroupLens dumps into the
 // catalog (`FILMES_CATALOGO`, or the catalog path of the config's
 // `local.toml`) and pins them in the config folder's manifest
 // (`catalog-versions.json`), which then goes in a commit. From the
@@ -10,6 +10,10 @@
 // The engine reads the config folder (`--config`, the repo's `config/` by
 // default) as it is and writes the manifest into it; `FILMES_VERSOES` set by
 // the caller wins. Progress goes to stderr as one JSON line per step.
+//
+// The outcome's JSON has in `kept` the sources that did not come and stayed at
+// their last copy (`{ source, date, reason }`, #4078); it is empty when
+// everything is new. `warnings` says the same in words.
 //
 // Runs on plain `node`, which reads TypeScript by itself.
 

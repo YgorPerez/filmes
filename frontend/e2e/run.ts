@@ -18,10 +18,20 @@ import { basename, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import type { FullConfig } from '@playwright/test'
 import buildEngineFixture from '../../packages/engine/test/global-setup.ts'
-import { FIXTURE_ENV } from '../../packages/engine/test/paths.ts'
+import { makeEngine, refreshReleases } from '../../packages/engine/src/index.ts'
+import { FIXTURE_ENV, FIXTURE_TODAY } from '../../packages/engine/test/paths.ts'
 import endWithRunner from '../../scripts/end-with-runner.ts'
 import { machineTurn } from '../../scripts/machine-turn.ts'
-import { FIXTURE, GOOGLE_PORT, appEnv, preload, serverOf } from './servers.ts'
+import { serverRequest } from './server-request.ts'
+import {
+  E2E_FILES,
+  FIXTURE,
+  FIXTURE_READ,
+  GOOGLE_PORT,
+  appEnv,
+  preload,
+  serverOf,
+} from './servers.ts'
 
 const FRONTEND = join(import.meta.dirname, '..')
 const START_MS = 60_000
@@ -49,6 +59,30 @@ function sweep() {
   }
 }
 
+/** Reads the Lançamentos into the fixture's copy at `folder`, from the
+ * recordings, as the app does each day. */
+async function readReleases(folder: string) {
+  const engine = makeEngine(
+    {
+      FILMES_CONFIG: join(folder, 'config'),
+      FILMES_DADOS: join(folder, 'data'),
+      FILMES_BANCO: join(folder, 'filmes.sqlite'),
+      FILMES_LOCAL: join(folder, 'no-local.toml'),
+      FILMES_HOJE: FIXTURE_TODAY,
+      FILMES_TMDB_CHAVE: 'e2e',
+      FILMES_GRAVACOES: join(FRONTEND, '../tests/fixture/gravacoes'),
+    },
+    { nightly: false },
+  )
+  try {
+    const read = await engine.run(refreshReleases)
+    if (read.exitCode !== 0 || !read.output)
+      throw new Error('the Lançamentos of the fixture were not read')
+  } finally {
+    await engine.dispose()
+  }
+}
+
 /** The engine's fixture, built once, and this run's folder for the files'
  * copies of it (the app may write the sources' cache next to the
  * database). The workers inherit the variables. */
@@ -59,7 +93,9 @@ export async function prepareRun() {
   process.env.E2E_SERVERS = folder
   // As the process ends: a server still writes here until it is stopped.
   process.on('exit', () => rmSync(folder, { recursive: true, force: true }))
-  cpSync(process.env[FIXTURE_ENV]!, join(folder, FIXTURE), { recursive: true })
+  for (const copy of [FIXTURE, FIXTURE_READ])
+    cpSync(process.env[FIXTURE_ENV]!, join(folder, copy), { recursive: true })
+  await readReleases(join(folder, FIXTURE_READ))
   // A throwaway VAPID key for this run, in the format of `prepare-vps.sh`
   // (base64 PKCS#8 P-256): with it the servers say the avisos are on, as in
   // production. Every endpoint the e2e stores is on the stand-in Google
@@ -240,13 +276,15 @@ export default async function run(config: FullConfig) {
   await google.ready
   const servers = fileServers(config.workers)
   const desk = createServer((request, response) => {
-    const { searchParams } = new URL(request.url ?? '/', 'http://localhost')
-    servers
-      .give(searchParams.get('file') ?? '', Number(searchParams.get('place')))
-      .then(
-        (origin) => response.end(origin),
-        (error: unknown) => response.writeHead(500).end(String(error)),
-      )
+    serverRequest(
+      request.url ?? '/',
+      E2E_FILES,
+      config.workers,
+      (file, place) => servers.give(file, place),
+    ).then(
+      ({ status, body }) => response.writeHead(status).end(body),
+      (error: unknown) => response.writeHead(500).end(String(error)),
+    )
   }).listen(0, '127.0.0.1')
   await once(desk, 'listening')
   const { port } = desk.address() as AddressInfo

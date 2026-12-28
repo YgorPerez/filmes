@@ -11,6 +11,14 @@ export interface TitleKindFields {
   readonly anime?: boolean | null
 }
 
+/** What a Lançamento is: a film, a show whose first season opens, or a later
+ * season of one (#4085). */
+export type ReleaseKind = 'film' | 'show' | 'season'
+
+/** The kind of the title a Lançamento opens: a season's is its show's. */
+export const releaseTitleKind = (kind: ReleaseKind): 'film' | 'show' =>
+  kind === 'film' ? 'film' : 'show'
+
 /** "Filme", "Série" or "Anime". */
 export const titleWord = ({ kind, anime }: TitleKindFields) =>
   anime ? 'Anime' : kind === 'show' ? 'Série' : 'Filme'

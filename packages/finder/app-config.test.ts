@@ -16,6 +16,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { promisify } from 'node:util'
 import config, { updatesFor } from './app.config.ts'
+import { castPath } from './cast-address.ts'
 import { readHandoff } from './handoff.ts'
 import { HOUSEHOLD_LINK_PATH, LINK_HOST, SIGN_IN_RETURN } from './app-links.ts'
 import { readInvitation } from './invitation.ts'
@@ -56,6 +57,9 @@ await test('a finder:// link to a site page opens the app on its route (#2755)',
     'finder://filme/tt9000102',
     'finder://serie/tt9000301',
     'finder://nome/Q42',
+    'finder://estudio/Q1',
+    'finder://pais/Q17',
+    'finder://idioma/Q5287',
     'finder://explorar',
     'finder://buscar',
     'finder://sessoes',
@@ -63,6 +67,7 @@ await test('a finder:// link to a site page opens the app on its route (#2755)',
     'finder://voce',
     'finder://amigos',
     'finder://downloads',
+    'finder://para-ver',
   ]) {
     assert.ok(opened(link), link)
     assert.ok(linkPlace(link), link)
@@ -129,6 +134,7 @@ async function inCheckout<T>(work: (app: string) => Promise<T>) {
         '--',
         'packages/finder',
         'frontend/public/brand',
+        'frontend/public/flags',
         'frontend/scripts/finder-assets.ts',
         'frontend/src/fonts',
         'frontend/src/ui/ds/icons.tsx',
@@ -233,10 +239,13 @@ await test('the APK and the update of one commit have one runtime version, befor
     'certs',
     'download-options.json',
     'language-flags.json',
+    'seals.json',
     'player-timing.json',
+    'player-drawable.ts',
     '../../frontend/src/fonts/archivo-latin-500.ttf',
     '../../frontend/scripts/finder-assets.ts',
     '../../frontend/public/brand/finder.svg',
+    '../../frontend/public/flags',
   ])
     assert.ok(hashed.includes(path), path)
 })
@@ -302,17 +311,21 @@ const verified = (link: string) => {
   )
 }
 
-await test("a link to the site's film, série, name, Sessão and Explorar opens the app (#2756)", () => {
+await test("a link to the site's film, série, name, studio, country, language, Sessão and Explorar opens the app (#2756)", () => {
   for (const path of [
     '/filme/tt9000102',
     '/serie/tt9000301',
     '/nome/Q42',
+    '/estudio/Q1',
+    '/pais/Q17',
+    '/idioma/Q5287',
     '/explorar',
     '/buscar',
     '/sessoes',
     '/sessoes/abc',
     '/voce',
     '/amigos',
+    '/para-ver',
   ]) {
     const link = `https://finder.temestudo.cloud${path}`
     assert.ok(verified(link), link)
@@ -342,6 +355,12 @@ await test('the QRs the app opens are verified links, and the ones the site conf
     '/participar/votar?sessao=noite&chave=' + 'a'.repeat(43),
   ])
     assert.ok(!verified(site + path), path)
+})
+
+await test("the page that casts is not the app's, or Android could hand Chrome's page back to it (#4030)", () => {
+  const link = `https://finder.temestudo.cloud${castPath({ film: 'tt9000101', position: 0 })}`
+  assert.ok(!verified(link))
+  assert.equal(linkPlace(link), null)
 })
 
 await test('the Link da Casa opens the app by its verified link and by the button of its page (#3206)', () => {

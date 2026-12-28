@@ -1,6 +1,8 @@
 // The player's bar, its panels, the phone's layout, and what the Casa's viewers record.
 import {
   browseSeason,
+  expectApart,
+  holdResolver,
   keepPositionsInPage,
   openPlayerPanel,
   playerChoices,
@@ -25,6 +27,7 @@ import {
 } from './support'
 import {
   advancingVideo,
+  barPointer,
   choosePlaying,
   closeDuringPause,
   enterCasa,
@@ -39,6 +42,7 @@ import {
   subtitlesPanel,
   switchSource,
   vlcLink,
+  pickVersion,
 } from './playback-steps'
 
 test.describe.configure({ mode: 'default' })
@@ -49,15 +53,19 @@ test.beforeEach(({ isMobile }, info) =>
   ),
 )
 
-/** The bar (#2043): the title in the middle, Qualidade, Voz, Legenda, Velocidade,
- * Opções and Tela cheia on the right, Detalhes up top. */
+/** The bar (#2043): Qualidade, Voz, Legenda, Velocidade, Opções and Tela cheia
+ * on the right; up top, the title, Detalhes and the × (#3780). */
 async function expectBar(
   page: Page,
   info: TestInfo,
   row: Locator,
   video: Locator,
 ) {
-  await expect(row.getByText('O Farol de Areia')).toBeVisible()
+  const top = page.locator('[data-controls-top]')
+  await expect(top.getByText('O Farol de Areia')).toBeVisible()
+  await expect(row.getByText('O Farol de Areia')).toHaveCount(0)
+  for (const name of ['Detalhes', 'Fechar o player'])
+    await expect(top.getByRole('button', { name, exact: true })).toBeVisible()
   const right = [
     'Qualidade: 48p',
     'Voz',
@@ -76,9 +84,6 @@ async function expectBar(
   expect(names.slice(-right.length)).toEqual(right)
   for (const moved of ['Janela flutuante', 'Transmitir', 'Detalhes'])
     await expect(row.getByRole('button', { name: moved })).toHaveCount(0)
-  await expect(
-    page.getByRole('button', { name: 'Detalhes', exact: true }),
-  ).toBeVisible()
   await snap(page, info, 'bar', video.locator('..'))
 }
 
@@ -164,7 +169,7 @@ test('Qualidade plays the exact quality from the paused time, and keeps it for t
   })
   await reactHydrated(start)
   const video = await startFilm(page, start)
-  await expect(video).toHaveAttribute('src', /fixture.webm$/)
+  await expect(video).toHaveAttribute('src', /fixture-wide-2160.webm$/)
   await video.evaluate((v: HTMLVideoElement) => {
     v.pause()
     v.currentTime = 18
@@ -188,7 +193,7 @@ test('Qualidade plays the exact quality from the paused time, and keeps it for t
   expect(asked).toMatchObject({ exactQuality: 720, anyAudio: true, from: 0 })
   // The file that played last does not come back in its place (#3240).
   expect(asked).not.toHaveProperty('preferredFile')
-  await expect(video).toHaveAttribute('src', /fixture-96.webm$/)
+  await expect(video).toHaveAttribute('src', /fixture-wide-720.webm$/)
   await expect(video).toHaveCSS('object-fit', 'cover')
   await expect(video).toHaveJSProperty('currentTime', 18)
   await expect(video).toHaveJSProperty('paused', true)
@@ -199,12 +204,81 @@ test('Qualidade plays the exact quality from the paused time, and keeps it for t
   const back = page.waitForRequest('**/api/tv/resolver')
   await picked.getByRole('radio', { name: 'Automática' }).click()
   expect((await back).postDataJSON()).not.toHaveProperty('exactQuality')
-  await expect(video).toHaveAttribute('src', /fixture.webm$/)
+  await expect(video).toHaveAttribute('src', /fixture-wide-2160.webm$/)
   // The ceiling stays in Ajustes.
   await page.goto('/reproducao')
   await expect(
     page.getByRole('combobox', { name: 'Qualidade', exact: true }),
   ).toHaveValue('0')
+})
+
+test('a quality answers at once, and the film goes on until its file is ready (#3914)', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  await keepPositionsInPage(page)
+  await page.goto('/filme/tt9000106')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  const video = await startFilm(page, start)
+  await expect(video).toHaveAttribute('src', /fixture-wide-2160.webm$/)
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.currentTime = 18
+    v.dataset.original = 'yes'
+  })
+  const time = () => video.evaluate((v: HTMLVideoElement) => v.currentTime)
+  const frame = page.locator('[data-player]')
+  let answer = await holdResolver(page)
+  const pick = async (now: string, quality: string) => {
+    await frame.hover()
+    const list = await openQualities(page, now)
+    await list.getByRole('radio', { name: quality, exact: true }).click()
+    await page.keyboard.press('Escape')
+  }
+  await pick('4K', '720p')
+  const changing = page.getByRole('button', {
+    name: 'Qualidade: 720p, mudando',
+  })
+  await expect(changing).toBeVisible()
+  // The loading mark stands still for who asked for less motion.
+  const turning = () =>
+    changing
+      .locator('[data-changing]')
+      .evaluate((mark) => mark.getAnimations({ subtree: true }).length)
+  expect(await turning()).toBeGreaterThan(0)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  expect(await turning()).toBe(0)
+  await page.emulateMedia({ reducedMotion: null })
+  const notice = frame
+    .getByRole('status')
+    .filter({ hasText: 'Mudando para 720p…' })
+  await expect(notice).toHaveCount(1)
+  const before = await time()
+  await expect.poll(time).toBeGreaterThan(before)
+  await expect(video).toHaveAttribute('data-original', 'yes')
+  await snap(page, info, 'quality-changing', frame)
+
+  // A tap on what plays: the answer to the first pick changes nothing.
+  await pick('720p, mudando', '4K')
+  await expect(frame.getByText('Continua em 4K.')).toBeVisible()
+  answer()
+  await expect(
+    page.getByRole('button', { name: 'Qualidade: 4K', exact: true }),
+  ).toBeVisible()
+  await expect(video).toHaveAttribute('data-original', 'yes')
+
+  answer = await holdResolver(page)
+  await pick('4K', '720p')
+  await expect(changing).toBeVisible()
+  const left = await time()
+  answer()
+  await expect(video).toHaveAttribute('src', /fixture-wide-720.webm$/)
+  await expect(frame.getByText('Tocando em 720p.')).toBeVisible()
+  await expect(video).toHaveJSProperty('paused', false)
+  expect(await time()).toBeGreaterThanOrEqual(left)
+  await snap(page, info, 'quality-changed', frame)
 })
 
 test('a quality picked in an episode is there in the next one, from the same place (#3652)', async ({
@@ -243,7 +317,7 @@ test('a quality picked in an episode is there in the next one, from the same pla
   await expect(kept.getByRole('radio', { name: '96p' })).toBeChecked()
 })
 
-test('the bar puts the title in the middle and Opções opens a menu whose rows show their value and open their own list', async ({
+test('the bar at the top has the title and Opções opens a menu whose rows show their value and open their own list', async ({
   page,
 }, info) => {
   await loginAsBruno(page)
@@ -338,8 +412,8 @@ async function expectBands(page: Page, frame: Locator, video: Locator) {
   })
   const box = (await frame.boundingBox())!
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
-  const back = frame.getByRole('button', { name: 'Voltar' })
-  await expect(back).toBeVisible()
+  const close = frame.getByRole('button', { name: 'Fechar o player' })
+  await expect(close).toBeVisible()
   const corner = async (control: Locator) => {
     const at = (await control.boundingBox())!
     return pixelAt(page, at.x + 2, at.y + 2)
@@ -349,7 +423,7 @@ async function expectBands(page: Page, frame: Locator, video: Locator) {
     .first()
     .boundingBox())!
   await expect
-    .poll(async () => contrastWithWhite(await corner(back)))
+    .poll(async () => contrastWithWhite(await corner(close)))
     .toBeGreaterThanOrEqual(3)
   const fullscreen = frame.getByRole('button', { name: 'Tela cheia' })
   expect(contrastWithWhite(await corner(fullscreen))).toBeGreaterThanOrEqual(3)
@@ -655,8 +729,10 @@ test('a tap outside a side panel only closes it and gives the focus back (#2891)
   await expectOnlyCloses(page, video, timeline, { x: 40, y: 12 })
   const controls = isMobile
     ? [
-        page.getByRole('button', { name: 'Voltar', exact: true }),
         page.getByRole('button', { name: 'Detalhes', exact: true }),
+        page
+          .locator('[data-player]')
+          .getByRole('button', { name: 'Fechar o player' }),
       ]
     : ['Voz', 'Legenda', 'Tela cheia', 'Opções'].map((name) =>
         row.getByRole('button', { name, exact: true }),
@@ -759,6 +835,42 @@ async function playUpright(page: Page) {
   return { video, frame: video.locator('..') }
 }
 
+test('the × of the picture closes the film, upright and sideways, and full screen has only the arrow out of it (#3780, #3941) @layout', async ({
+  page,
+  isMobile,
+}, info) => {
+  await loginAsBruno(page)
+  await keepPositionsInPage(page)
+  const start = await filmPage(page)
+  const frame = page.locator('[data-player]')
+  for (const held of isMobile ? ['upright', 'sideways', 'whole'] : ['whole']) {
+    if (isMobile) await page.setViewportSize({ width: 390, height: 844 })
+    const video = await startFilm(page, start)
+    if (held === 'whole') {
+      await frame.getByRole('button', { name: 'Tela cheia' }).click()
+      await expect.poll(() => inFullscreen(page)).toBe(true)
+    } else if (held === 'sideways') {
+      // Paused, it stays in the page.
+      await video.evaluate((v: HTMLVideoElement) => v.pause())
+      await page.setViewportSize({ width: 844, height: 390 })
+    }
+    await video.dispatchEvent('pointermove', { pointerType: 'mouse' })
+    await expectApart(frame)
+    await snap(page, info, 'close-' + held, frame)
+    if (held === 'whole') {
+      await expect(
+        frame.getByRole('button', { name: 'Fechar o player' }),
+      ).toHaveCount(0)
+      await frame.getByRole('button', { name: 'Voltar' }).click()
+      await expect.poll(() => inFullscreen(page)).toBe(false)
+    }
+    await frame.getByRole('button', { name: 'Fechar o player' }).click()
+    await expect(page.locator('video')).toHaveCount(0)
+    await expect(start).toBeVisible()
+    await expect(page).toHaveURL(/\/filme\//)
+  }
+})
+
 test('Tela cheia turns the phone sideways and leaving lets it go; full screen by turning holds nothing @layout', async ({
   page,
   isMobile,
@@ -828,28 +940,58 @@ test('play and the two jumps sit at the picture’s centre, upright, sideways an
   test.skip(!isMobile, 'Under a mouse they are in the bar')
   const { video, frame } = await playUpright(page)
   await video.evaluate((v: HTMLVideoElement) => v.pause())
-  const centre = async (part: Locator) => {
-    const box = (await part.boundingBox())!
-    return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+  // All in one read: a turned phone's page scrolls the player back into view
+  // (`page-place.ts`), and between two reads that moves one box and not the
+  // other (#4512).
+  const measure = () =>
+    frame.evaluate((player) => {
+      const box = (selector: string) =>
+        player.querySelector(selector)!.getBoundingClientRect()
+      const centre = ({ x, y, width, height }: DOMRect) => ({
+        x: x + width / 2,
+        y: y + height / 2,
+      })
+      return {
+        picture: centre(player.getBoundingClientRect()),
+        play: centre(box('button[aria-label="Reproduzir"]')),
+        middle: box('[data-controls-middle]').bottom,
+        bar: box('[data-controls-bottom]').top,
+      }
+    })
+  /** Play and the jumps cover none of the bar under them. */
+  const expectClear = async (name: string) => {
+    const { middle, bar } = await measure()
+    expect(middle, name).toBeLessThanOrEqual(bar)
   }
-  const expectCentred = async (name: string) => {
+  const expectCentred = async (name: string, lifted = 1) => {
     await snap(page, info, 'centre-' + name, frame)
-    const picture = await centre(frame)
-    const play = await centre(frame.getByRole('button', { name: 'Reproduzir' }))
+    await expect(
+      frame.getByRole('button', { name: 'Reproduzir' }),
+    ).toBeVisible()
+    const { picture, play } = await measure()
     expect(Math.abs(play.x - picture.x), name).toBeLessThanOrEqual(1)
-    expect(Math.abs(play.y - picture.y), name).toBeLessThanOrEqual(1)
-    // Play covers none of the bar under it.
-    const bar = (await frame.locator('[data-controls-bottom]').boundingBox())!
-    const middle = (await frame
-      .locator('[data-controls-middle]')
-      .boundingBox())!
-    expect(middle.y + middle.height, name).toBeLessThanOrEqual(bar.y)
+    expect(Math.abs(play.y - picture.y), name).toBeLessThanOrEqual(lifted)
+    await expectClear(name)
   }
   await expectCentred('upright')
   await page.setViewportSize({ width: 360, height: 780 })
-  await expectCentred('narrow')
+  // In the page's margins (#3941) the picture is so low that play clears the
+  // bar by going up a little (#3779).
+  await expectCentred('narrow', 2)
   await page.setViewportSize({ width: 844, height: 390 })
   await expectCentred('sideways')
+  // Lower, with the browser's bars: play goes up from the centre, not onto the
+  // bar (#3779).
+  for (const [width, height] of [
+    [640, 300],
+    [640, 280],
+    [568, 260],
+  ] as const) {
+    await page.setViewportSize({ width, height })
+    await snap(page, info, `centre-low-${height}`, frame)
+    await expectClear(`${width}x${height}`)
+  }
+  await page.setViewportSize({ width: 844, height: 390 })
   await frame.getByRole('button', { name: 'Tela cheia', exact: true }).click()
   await expect.poll(() => inFullscreen(page)).toBe(true)
   await expectCentred('fullscreen')
@@ -891,6 +1033,8 @@ test('on an upright phone the subtitle keeps the picture’s width with a panel 
   await expectWhole('inline')
   await frame.getByRole('button', { name: 'Tela cheia', exact: true }).click()
   await expect.poll(() => inFullscreen(page)).toBe(true)
+  // The whole bar takes the place of the small one a moment later.
+  await expect(playerChoices(page)).toHaveCount(0)
   await expectWhole('fullscreen')
 })
 
@@ -1078,14 +1222,13 @@ async function chooseSubtitleRelease(page: Page, video: Locator) {
   const list = await subtitlesPanel(page)
   await expect(
     list.getByRole('radio', {
-      name: 'Português 1, combina com este arquivo',
+      name: 'Português, combina com este arquivo',
     }),
   ).toBeChecked()
-  const second = list.getByRole('radio', {
-    name: /^Português 2/,
-  })
-  await second.press('Space')
+  await pickVersion(page, 'Português', /^Português 2/)
+  const second = list.getByRole('radio', { name: 'Português, sincronizada' })
   await expect(second).toBeChecked()
+  await expect(second).toBeFocused()
   // The credit OpenSubtitles.com asks of a free key (map #2650).
   await expect(
     page.getByRole('link', { name: 'Subtitles provided by OpenSubtitles.com' }),
@@ -1093,15 +1236,9 @@ async function chooseSubtitleRelease(page: Page, video: Locator) {
   await video.evaluate((v: HTMLVideoElement) => {
     v.addTextTrack('captions', 'English', 'en')
   })
-  const others = list.getByRole('button', { name: 'Outros idiomas (1)' })
-  await others.click()
-  await page.getByRole('button', { name: 'Inglês (1)' }).click()
   await expect(
-    page.getByRole('radio', { name: 'Inglês 1, embutida' }),
-  ).toBeFocused()
-  await page.getByRole('button', { name: 'Voltar ao menu' }).click()
-  await page.getByRole('button', { name: 'Voltar ao menu' }).click()
-  await expect(others).toBeFocused()
+    list.getByRole('radio', { name: 'Inglês, embutida' }),
+  ).toBeVisible()
   await expect(second).toBeChecked()
 }
 
@@ -1825,7 +1962,9 @@ test('a failed manual switch keeps the working source without handoff', async ({
   )
   const choice = sourceRadio(await openSources(page), 2)
   await choice.click()
-  await expect(page.getByText(/^Não há outra fonte que combine/)).toBeVisible()
+  await expect(
+    page.getByText('Fonte 2 não abriu. Continua na Fonte 1.'),
+  ).toBeVisible()
   await expect(page.getByRole('link', { name: 'Abrir no VLC' })).toHaveCount(0)
   await expect(video).toHaveJSProperty('paused', false)
   await expect(video).toHaveJSProperty('videoHeight', 48)
@@ -1880,3 +2019,101 @@ async function closeGroupFilm(
     expect(saved.position).toBe(31000)
   }
 }
+
+/** The film at a second of it, with the bar under a mouse or a finger;
+ * `data-seeks` counts the seeks from there on. */
+async function atSecond(page: Page, second: number, finger: boolean) {
+  await loginAsBruno(page)
+  const video = await startFilm(page, await filmPage(page))
+  const time = () => video.evaluate((v: HTMLVideoElement) => v.currentTime)
+  await video.evaluate((v: HTMLVideoElement, to) => {
+    v.currentTime = to
+  }, second)
+  await expect.poll(time).toBeGreaterThan(second)
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.dataset.seeks = '0'
+    v.addEventListener('seeking', () => {
+      v.dataset.seeks = String(Number(v.dataset.seeks) + 1)
+    })
+  })
+  const pointer = await barPointer(page, video, finger)
+  const mark = pointer.bar.locator('[data-seek-mark]')
+  return { video, time, pointer, mark, says: pointer.bar.getByRole('status') }
+}
+
+test(
+  'the film goes on while she drags the bar and seeks once when she lets go (#3762)',
+  { tag: '@layout' },
+  async ({ page, isMobile }, info) => {
+    const { video, time, pointer, mark, says } = await atSecond(
+      page,
+      10,
+      isMobile,
+    )
+    await pointer.press(10)
+    for (const second of [20, 30, 40]) await pointer.move(second)
+    await expect(mark).toBeVisible()
+    await expect(says).toHaveText(/^0:\d\d$/)
+    const dragging = await time()
+    await expect.poll(time).toBeGreaterThan(dragging + 0.5)
+    await expect(video).toHaveAttribute('data-seeks', '0')
+    await snap(page, info, 'drag', video.locator('..'))
+    await pointer.release()
+    await expect.poll(time).toBeGreaterThan(38)
+    await expect(video).toHaveAttribute('data-seeks', '1')
+    await expect(mark).toHaveCount(0)
+  },
+)
+
+test(
+  'a drag that ends near where she was does not move the film, in full screen (#3762)',
+  { tag: '@layout' },
+  async ({ page, isMobile }, info) => {
+    const { video, time, pointer, mark, says } = await atSecond(
+      page,
+      10,
+      isMobile,
+    )
+    // Stopped, so that the mark is a place the test knows.
+    await video.evaluate((v: HTMLVideoElement) => {
+      v.pause()
+      v.currentTime = 30
+    })
+    await expect(video).toHaveAttribute('data-seeks', '1')
+    await page.getByRole('button', { name: 'Tela cheia' }).click()
+    await expect.poll(() => inFullscreen(page)).toBe(true)
+    await pointer.press(30)
+    await pointer.move(50.5)
+    await expect(says).toHaveText('0:50')
+    await pointer.move(30, 2)
+    await expect(says).toHaveText('0:30')
+    await snap(page, info, 'drag-held', video.locator('..'))
+    await pointer.release()
+    await expect(mark).toHaveCount(0)
+    // Nor does a small slip of the hand that takes the thumb.
+    await pointer.press(30)
+    await pointer.move(30, 4)
+    await expect(mark).toBeVisible()
+    await expect(says).toHaveText('0:30')
+    await pointer.release()
+    await expect(mark).toHaveCount(0)
+    // With the finger up, second by second and back to the mark (#3942).
+    await pointer.press(30)
+    await pointer.move(30, 0, 60)
+    await pointer.move(35, 0, 60)
+    await expect(says).toHaveText('0:35')
+    await pointer.move(30, 0, 60)
+    await expect(says).toHaveText('0:30')
+    await pointer.release()
+    await expect(mark).toHaveCount(0)
+    if (isMobile) {
+      await pointer.press(30)
+      await pointer.move(50.5)
+      await expect(mark).toBeVisible()
+      await pointer.cancel()
+      await expect(mark).toHaveCount(0)
+    }
+    expect(await time()).toBe(30)
+    await expect(video).toHaveAttribute('data-seeks', '1')
+  },
+)

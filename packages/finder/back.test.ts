@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
-import { backStep, leavesWithCasa } from './back.ts'
+import { backStep, dismissCredit, leavesWithCasa } from './back.ts'
 
 const home = { kind: 'shelf' }
 
@@ -17,6 +17,18 @@ void test('Back while another profile comes in goes to Quem vai assistir?, on th
   assert.deepEqual(backStep(change, false), { step: 'picker' })
   // With no connection the next one's shell is already there.
   assert.deepEqual(backStep(change, true), { step: 'picker' })
+})
+
+void test('Para ver goes back to the Você that opened it, or on the TV to Início (#3684)', () => {
+  const menu = { kind: 'menu', back: home }
+  assert.deepEqual(backStep({ kind: 'toWatch', back: home, menu }, true), {
+    step: 'show',
+    to: menu,
+  })
+  assert.deepEqual(backStep({ kind: 'toWatch', back: home }, true), {
+    step: 'show',
+    to: home,
+  })
 })
 
 void test('a title page goes back to the page under it', () => {
@@ -45,6 +57,52 @@ void test('a title page goes back to the page under it', () => {
   assert.deepEqual(backStep({ ...home, film, pending: true }, true), {
     step: 'home',
   })
+})
+
+void test('the page of a country goes back to the title that opened it, and its filters to it (#3818)', () => {
+  const title = { ...home, film: { id: 'tt9000102' } }
+  const search = { query: '', filters: { ordem: 'ano' } }
+  const page = { kind: 'facet', back: title, search }
+  assert.deepEqual(backStep(page, true), { step: 'show', to: title })
+  const editing = { ...search, editing: true, draft: { filters: {} } }
+  const facet = { ...page, search: { ...editing, facet: 'genero' } }
+  const facets = { ...page, search: { ...editing, facet: undefined } }
+  assert.deepEqual(backStep(facet, true), { step: 'show', to: facets })
+  const left = backStep(facets, true)
+  assert.ok(left.step === 'show')
+  assert.equal(left.to.kind, 'facet')
+  assert.equal(left.to.search?.editing, false)
+  // A title of its grid comes back to it.
+  assert.deepEqual(backStep({ ...title, from: page }, true), {
+    step: 'show',
+    to: page,
+  })
+})
+
+void test('the filters of a title’s Parecidos go back to its page (#3841)', () => {
+  const similar = {
+    film: 'tt9000102',
+    query: '',
+    filters: { genero: 'Drama' },
+    editing: true,
+    draft: { filters: {} },
+  }
+  const title = { ...home, film: { id: 'tt9000102' }, similar }
+  const facet = { ...title, similar: { ...similar, facet: 'genero' } }
+  const facets = { ...title, similar: { ...similar, facet: undefined } }
+  assert.deepEqual(backStep(facet, true), { step: 'show', to: facets })
+  const left = backStep(facets, true)
+  assert.ok(left.step === 'show')
+  assert.deepEqual(left.to.film, title.film)
+  assert.equal(left.to.similar?.editing, false)
+  assert.deepEqual(left.to.similar?.filters, { genero: 'Drama' })
+  // Then out of the title, as before.
+  const out = backStep(left.to, true)
+  assert.ok(out.step === 'show')
+  assert.equal(out.to.film, undefined)
+  // Another title over it has none of them.
+  const other = { ...facet, film: { id: 'tt9000103' }, from: title }
+  assert.deepEqual(backStep(other, true), { step: 'show', to: title })
 })
 
 void test('a facet goes back to the facets, keeping what she chose (#2770)', () => {
@@ -231,6 +289,21 @@ void test('her other pages go back to where they opened, else to Início', () =>
     backStep({ kind: 'shelf', film: { id: 'tt2' }, from: title }, true),
     { step: 'show', to: title },
   )
+  // Explorar opened by a theme of its Parecidos (#3842): out of the search,
+  // the title again; a film of the results goes back to them first.
+  const search = { query: '', filters: { tag: 'christmas' } }
+  const explored = { kind: 'shelf', search, exploredFrom: title }
+  assert.deepEqual(backStep(explored, true), { step: 'show', to: title })
+  assert.deepEqual(backStep({ ...explored, film: { id: 'tt3' } }, true), {
+    step: 'show',
+    to: { ...explored, film: undefined },
+  })
+  // And from the page of a country (#3818).
+  const country = { kind: 'facet', back: title }
+  assert.deepEqual(backStep({ ...explored, exploredFrom: country }, true), {
+    step: 'show',
+    to: country,
+  })
   assert.deepEqual(backStep({ kind: 'ask', back: home }, true), {
     step: 'show',
     to: home,
@@ -316,4 +389,17 @@ void test('a device the Casa took out leaves its pages, but not the way in nor i
     assert.equal(leavesWithCasa(kind), true)
   for (const kind of ['login', 'pair', 'downloads'])
     assert.equal(leavesWithCasa(kind), false)
+})
+
+void test('the page of a person goes back to the title that opened it, and a title of hers to it (#4518)', () => {
+  const credit = { id: 'Q1', name: 'Helena' }
+  const title = { ...home, film: { id: 'tt1', credit }, from: home }
+  const person = { kind: 'name', id: 'Q1', back: title }
+  assert.deepEqual(backStep(person, true), { step: 'show', to: title })
+  const opened = { ...home, film: { id: 'tt2' }, from: person }
+  assert.deepEqual(backStep(opened, true), { step: 'show', to: person })
+  // The place among her names is only for that return.
+  const back = dismissCredit(title)
+  assert.equal(back.film.credit, undefined)
+  assert.equal(dismissCredit(back), back)
 })

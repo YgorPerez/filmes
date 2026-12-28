@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { Failure, KeptReport, PageSpeed } from '@filmes/engine'
-import { expect } from 'storybook/test'
+import { expect, within } from 'storybook/test'
 import type { AddonStatus, PlaybackHousehold } from '#/content/operations-page'
 import type { PlatformKeyStatuses } from '#/content/platform-keys'
 import type { EvaluationPanel, ReplayJob } from '#/platform/operations'
@@ -173,6 +173,7 @@ const CASAS: PlaybackHousehold[] = [
     members: 3,
     enabledOn: '2026-10-01',
     platformKeyOn: null,
+    keyRequestedOn: null,
     platformOpens: [],
   },
   {
@@ -181,6 +182,7 @@ const CASAS: PlaybackHousehold[] = [
     members: 2,
     enabledOn: null,
     platformKeyOn: null,
+    keyRequestedOn: null,
     platformOpens: [],
   },
 ]
@@ -307,6 +309,40 @@ export const ChavesDoFinder: StoryObj<typeof Operations> = {
   },
 }
 
+/** Two Casas asked for the Chave do Finder (#4022): what approving turns on is
+ * said before the tap. */
+export const PedidosDaChave: StoryObj<typeof Operations> = {
+  args: {
+    children: (
+      <PlaybackSection
+        households={[
+          { ...CASAS[0]!, keyRequestedOn: '2026-11-20' },
+          { ...CASAS[1]!, keyRequestedOn: '2026-11-18' },
+        ]}
+      />
+    ),
+  },
+  play: async ({ canvas }) => {
+    const requests = within(
+      canvas.getByRole('region', { name: 'Pedidos da Chave do Finder' }),
+    )
+    await expect(
+      requests.getByText(
+        'Aprovar libera a reprodução e autoriza a Chave do Finder para a Casa, de uma vez.',
+      ),
+    ).toBeVisible()
+    // The first to ask comes first.
+    await expect(
+      requests.getAllByRole('button').map((button) => button.ariaLabel),
+    ).toEqual([
+      'Aprovar Casa da Lia: liberar a reprodução e a Chave do Finder',
+      'Recusar o pedido de Casa da Lia',
+      'Aprovar Casa do Bruno: liberar a reprodução e a Chave do Finder',
+      'Recusar o pedido de Casa do Bruno',
+    ])
+  },
+}
+
 /** What each Casa opened through the Chave do Finder (#3452), and its
  * Conferências do arquivo apart (#3456): one that uses it,
  * its days open, one just authorized, and one that uses it no more. */
@@ -414,6 +450,9 @@ const SLOW: KeptReport = {
     code: 'slow',
     route: '/filme/$id/',
     took: 4210,
+    answer: 3900,
+    server: 3100,
+    after: 310,
     version: '20261120.101500-7ac8dd0a4',
     film: 'tt9000301',
     device: { kind: 'desktop', browser: 'chrome', browserVersion: '143.0' },
@@ -423,6 +462,29 @@ const SLOW: KeptReport = {
 /** `/operacoes/falhas/3`, one Falha with a report of it. */
 export const Falha: StoryObj<typeof Operations> = {
   render: () => <FailureScreen failure={{ ...FAILURE, reports: [FAILED] }} />,
+}
+
+/** A report of a pick in Qualidade that found no source, and how it ended
+ * (#4866). */
+export const TrocaSemFonte: StoryObj<typeof Operations> = {
+  render: () => (
+    <FailureReportScreen
+      kept={{
+        ...FAILED,
+        report: {
+          ...FAILED.report,
+          code: 'no_source',
+          ending: 'not_better',
+          status: 404,
+        },
+      }}
+    />
+  ),
+}
+
+/** A report of a slow page, and where its time went (#4867). */
+export const RelatorioLento: StoryObj<typeof Operations> = {
+  render: () => <FailureReportScreen kept={{ ...SLOW, image: null }} />,
 }
 
 /** A page slow to open (#3167): its route, and how long each one took. */
@@ -435,6 +497,54 @@ export const TelaLenta: StoryObj<typeof Operations> = {
 /** `/operacoes/relatorios/12`, one Relatório de falha. */
 export const Relatorio: StoryObj<typeof Operations> = {
   render: () => <FailureReportScreen kept={FAILED} />,
+}
+
+/** A film whose picture did not follow it (#4057). */
+export const Travada: StoryObj<typeof Operations> = {
+  render: () => (
+    <FailureReportScreen
+      kept={{
+        ...FAILED,
+        report: {
+          ...FAILED.report,
+          client: 'tv',
+          code: 'picture_stutter',
+          stutter: {
+            times: 9,
+            total: 41_200,
+            longest: 7600,
+            played: 640_000,
+            shown: 14_020,
+            dropped: 890,
+          },
+        },
+      }}
+    />
+  ),
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText('9 vezes')).toBeVisible()
+    await expect(canvas.getByText('41,2 s')).toBeVisible()
+  },
+}
+
+/** A film with no file in 4K in the language asked for (#4057). */
+export const ForaDoPedido: StoryObj<typeof Operations> = {
+  render: () => (
+    <FailureReportScreen
+      kept={{
+        ...FAILED,
+        report: {
+          ...FAILED.report,
+          client: 'tv',
+          code: 'missed_quality',
+          missed: { resolution: 2160, listed: 2160, inLanguage: 1080 },
+        },
+      }}
+    />
+  ),
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText('Maior no idioma pedido')).toBeVisible()
+  },
 }
 
 /** `/operacoes/relatorios/14`, one of the server itself. */

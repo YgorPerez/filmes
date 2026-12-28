@@ -1,5 +1,7 @@
 import { titleWord } from '@filmes/engine/title-word'
-import { type FilmViewProps, FilmViewSkeleton, FilmView } from './film-view'
+import type { FilmViewProps } from './film-view'
+import { titleView, useTitleView } from './title-view'
+import { FilmViewSkeleton } from './film-view-skeleton'
 import { type FilmViewData, answerOf, filmViewQuery } from './my-taste-queries'
 import { useRouter } from '@tanstack/react-router'
 import {
@@ -7,13 +9,14 @@ import {
   useEffect,
   type MouseEvent as PageClick,
   useContext,
+  useDeferredValue,
   useState,
 } from 'react'
 import { Sheet } from './ds/sheet'
 import { FILM_PAGE, type Kind } from './film-declared'
 import type { ReactNode } from 'react'
 import { AppLink } from './ds/button'
-import { titlePath } from '#/content/paths'
+import { seasonPath } from '#/content/paths'
 import { buttonClass } from './ds/button-class'
 import { keepOnOpen, nameClicks } from './keep-sheet'
 import type { KeptSheet } from './kept-sheet'
@@ -35,7 +38,7 @@ import { PostAnswers } from './post-form'
 export type After = Pick<FilmViewProps, 'notice' | 'refusal' | 'done'>
 
 type FilmSheetState =
-  | { status: 'loading' }
+  | { status: 'loading'; name?: string }
   | { status: 'failed' }
   | { status: 'ready'; data: FilmViewData }
 
@@ -98,6 +101,7 @@ function usePlayingPage(id: string, close: () => void) {
 function FilmViewSheet({
   id,
   kind = 'film',
+  season,
   open,
   onClose,
   state,
@@ -105,6 +109,7 @@ function FilmViewSheet({
 }: {
   id: string
   kind?: 'film' | 'show'
+  season?: number
   open: boolean
   onClose: () => void
   state: FilmSheetState
@@ -120,8 +125,9 @@ function FilmViewSheet({
       open={open}
       onClose={onClose}
       kept={() => ({ film: id })}
+      season={season}
     >
-      <SheetContent state={state} after={after} />
+      <SheetContent state={state} after={after} season={season} />
     </TitleSheet>
   )
 }
@@ -136,6 +142,7 @@ export function TitleSheet({
   dark,
   vote = false,
   kept,
+  season,
   className,
   children,
 }: {
@@ -149,6 +156,8 @@ export function TitleSheet({
   vote?: boolean
   /** What Back from a name, or from the film's page, opens again (#1534). */
   kept: () => KeptSheet
+  /** The season its page opens at (#4085). */
+  season?: number
   className?: string
   children: ReactNode
 }) {
@@ -163,7 +172,7 @@ export function TitleSheet({
       action={
         !playback.expanded && (
           <AppLink
-            href={titlePath(id, title.kind)}
+            href={seasonPath(id, title.kind, season)}
             onClick={(event) => {
               if (!playback.open(event) && vote) keepOnOpen(kept)(event)
             }}
@@ -185,24 +194,29 @@ export function TitleSheet({
 function SheetContent({
   state,
   after,
+  season,
 }: {
   state: FilmSheetState
   after: After
+  season?: number
 }) {
   // Over an open page a visitor reads (#2061): Entrar where her part would be.
   const visitor = useVisitorSignIn() !== null
-  if (state.status === 'loading') return <FilmViewSkeleton />
+  if (state.status === 'loading') return <FilmViewSkeleton name={state.name} />
   const page = state.status === 'ready' ? state.data.page : null
   if (page === null || page === 'unknown' || state.status !== 'ready')
     return <NoFilm unknown={page === 'unknown'} />
-  return (
-    <FilmView
-      page={page}
-      view={state.data.view}
-      heading="h2"
-      visitor={visitor}
-      {...after}
-    />
+  return titleView.draw(
+    true,
+    {
+      page,
+      view: state.data.view,
+      heading: 'h2',
+      visitor,
+      season,
+      ...after,
+    },
+    null,
   )
 }
 
@@ -252,25 +266,38 @@ export function useFilmAnswer(id: string) {
 /** The sheet of film `id`, read by its query; an action's answer that comes back to the film stays here. */
 export function GalleryFilmSheet({
   id,
+  name,
   kind,
+  season,
   onClose,
 }: {
   id: string
+  /** The title's, as its card says it, while the sheet reads. */
+  name?: string
   kind?: 'film' | 'show'
+  /** The season a show opens at (#4085); none, hers. */
+  season?: number
   onClose: () => void
 }) {
   const query = useQuery(filmViewQuery(id))
   const { after, onAnswer } = useFilmAnswer(id)
-  const state: FilmSheetState = query.isPending
-    ? { status: 'loading' }
-    : query.isError
-      ? { status: 'failed' }
-      : { status: 'ready', data: query.data }
+  const here = useTitleView()
+  const waits = query.isPending || (query.data !== undefined && !here)
+  // The page often comes while the sheet slides in: deferred, React draws it in
+  // slices between the frames.
+  const waited = useDeferredValue(waits)
+  const state: FilmSheetState =
+    waits || waited
+      ? { status: 'loading', name }
+      : query.isError
+        ? { status: 'failed' }
+        : { status: 'ready', data: query.data }
   return (
     <PostAnswers onAnswer={onAnswer}>
       <FilmViewSheet
         id={id}
         kind={kind}
+        season={season}
         open
         onClose={onClose}
         state={state}

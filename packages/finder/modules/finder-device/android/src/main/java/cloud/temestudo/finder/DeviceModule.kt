@@ -7,6 +7,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import com.facebook.react.bridge.BaseActivityEventListener
+import com.facebook.react.bridge.LifecycleEventListener
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
@@ -65,6 +66,7 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
 
     private val store = FinderStore(context, key = key)
     private val last = LastViewers(context)
+    private val translations = if (android.os.Build.VERSION.SDK_INT >= 31) ReviewTranslator(context) else null
     private val supportsLocalVideo by lazy {
         runCatching {
             android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS).codecInfos.any { codec ->
@@ -101,11 +103,18 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
         val activity = reactApplicationContext.currentActivity ?: return promise.resolve(QrLauncher.CANCELED)
         scanner.open(activity) { promise.resolve(it) }
     }
+
+    /** The logo of a card (#3959), as `film-logo.tsx` reads it: null for one that would not read as a title. */
+    fun logo(url: String, promise: Promise) = logos.execute {
+        runCatching { FilmLogo.read(pictures, url)?.json() }.fold(promise::resolve) { promise.reject("logo", it) }
+    }
     private val pages = SavedPages(context)
     private val failureWorker = Executors.newSingleThreadExecutor()
+    private val logos = Executors.newFixedThreadPool(2)
     init {
         worker.execute { downloads.resume() }
     }
+    private val pictures = http.newBuilder().followRedirects(true).build()
     private val client = http.newBuilder().followRedirects(false).addInterceptor(Installation(context)).build()
     private val requests = FinderRequests(client, store, phone = !context.isTelevision(), importFile = importFile)
     private val account = PersonalAccount(client, DeviceRecords(context, key), importFile)
@@ -187,10 +196,39 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
     fun online() = connectivity?.activeNetwork != null
     private val csv = CsvPicker(worker)
     private val playback = ViewingLauncher(::reconnect) { reactApplicationContext.emitDeviceEvent("FinderPlayback", it) }
+    /** UI 1% low FPS monitor for the app's screens, excluding [ViewingActivity] video playback (#4420, #4423). */
+    private val fpsMonitor = UiFrameMonitor { report, watchers, guest ->
+        if (calls.isShutdown || playback.active()) return@UiFrameMonitor
+        calls.pages.execute {
+            val login = store.waiting.loginOf(guest)
+            val bearer = requests.reporter(guest, store.deviceToken(), account)
+            failureWorker.execute {
+                // Best-effort telemetry reporting from the UI frame monitor; must not throw on the UI/worker thread.
+                runCatching { requests.failures.tell(reactApplicationContext, Viewers(bearer, watchers, login), report) }
+            }
+        }
+    }
+    /** What the pairing screen asked of the window (#4635), for the window the app has next. */
+    @Volatile private var awake = false
+    private val fpsLifecycle = object : LifecycleEventListener {
+        override fun onHostResume() {
+            if (!playback.active()) fpsMonitor.attach(reactApplicationContext.currentActivity?.window)
+            // A window made again, or none yet when the screen asked, gets what it asked.
+            if (awake) keepWindowOn(true)
+        }
+        override fun onHostPause() = fpsMonitor.detach()
+        override fun onHostDestroy() = fpsMonitor.detach()
+    }
     init {
         context.addActivityEventListener(csv)
         context.addActivityEventListener(playback)
-        if (!context.isTelevision()) PlaybackSettingsLink.downloads = downloads
+        context.addLifecycleEventListener(fpsLifecycle)
+        if (context.lifecycleState == com.facebook.react.common.LifecycleState.RESUMED && !playback.active())
+            fpsMonitor.attach(context.currentActivity?.window)
+        if (!context.isTelevision()) {
+            PlaybackSettingsLink.downloads = downloads
+            HandToTv.tell = { frame -> reactApplicationContext.emitDeviceEvent("FinderHandToTv", frame) }
+        }
         PlaybackSettingsLink.open = { person -> reactApplicationContext.emitDeviceEvent("FinderPlaybackSettings", person) }
         PlaybackSettingsLink.recover = { action -> reactApplicationContext.emitDeviceEvent("FinderPlaybackRecovery", action) }
         PlaybackSettingsLink.details = { title -> reactApplicationContext.emitDeviceEvent("FinderPlayerDetails", title) }
@@ -235,15 +273,40 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
     }
 
     /** An error of the screens that ends the app (app-errors.ts). */
+    /** The thumb of the remote's bar came back to the mark (#3769), as [TitleBar] says it: the phone's own touch
+     * feedback, which asks for no permission. */
+    fun tick() {
+        val window = reactApplicationContext.currentActivity?.window ?: return
+        window.decorView.post { window.decorView.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK) }
+    }
+
+    /** The pairing screen's window stays on while its code shows (#4635), so the screensaver of Fire OS or Google TV
+     * doesn't pause the app before the Dono confirms. Only this window's flag: the player's views keep their own. */
+    fun keepAwake(on: Boolean) {
+        awake = on
+        keepWindowOn(on)
+    }
+
+    private fun keepWindowOn(on: Boolean) {
+        val activity = reactApplicationContext.currentActivity ?: return
+        activity.runOnUiThread {
+            val flag = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+            if (on) activity.window.addFlags(flag) else activity.window.clearFlags(flag)
+        }
+    }
+
     fun crashed(failure: String) = AppCrashes.screens(reactApplicationContext, JSONObject(failure))
 
     override fun invalidate() {
         reactApplicationContext.removeActivityEventListener(picker)
         reactApplicationContext.removeActivityEventListener(csv)
         reactApplicationContext.removeActivityEventListener(playback)
+        reactApplicationContext.removeLifecycleEventListener(fpsLifecycle)
+        fpsMonitor.detach()
         PlaybackSettingsLink.open = null
         PlaybackSettingsLink.recover = null
         PlaybackSettingsLink.details = null
+        HandToTv.tell = null
         if (PlaybackSettingsLink.downloads === downloads) PlaybackSettingsLink.downloads = null
         FinderStore.Refused.listener = null
         connectivity?.unregisterNetworkCallback(network)
@@ -253,8 +316,10 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
         }
         wholeTv?.shutdown()
         downloads.close()
+        translations?.shutdown()
         calls.shutdownNow()
         failureWorker.shutdownNow()
+        logos.shutdownNow()
         deliveryWorker.shutdownNow()
     }
 
@@ -278,8 +343,14 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
     }
 
     fun view(body: String) {
-        warmup?.handOver()
-        reactApplicationContext.currentActivity?.let { playback.open(it, body) }
+        fpsMonitor.detach()
+        try {
+            warmup?.handOver()
+            reactApplicationContext.currentActivity?.let { playback.open(it, body) }
+        } catch (error: Throwable) {
+            fpsMonitor.attach(reactApplicationContext.currentActivity?.window)
+            throw error
+        }
     }
 
     fun control(action: String, body: String) {
@@ -289,6 +360,7 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
                 "open" -> store.deviceToken()?.let { remote.connect(it, body) }
                 "send" -> remote.send(body)
                 "close" -> remote.close()
+                "hand" -> HandToTv.player?.invoke(JSONObject(body))
                 // The phone's side buttons belong to the TV while its remote is on the screen (#3036).
                 "volume" -> VolumeKeys.open = if (body == "on") VolumeKeys { change ->
                     reactApplicationContext.emitDeviceEvent("FinderVolumeKey", change)
@@ -398,13 +470,17 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
             "leitor" -> promise.resolve(JSONObject().put("person", account.reader()).toString())
             "estado" -> promise.resolve(JSONObject().put("signedIn", account.signedIn())
                 .put("casa", store.deviceToken() != null).put("person", account.person()).toString())
-            "entrar" -> promise.resolve(account.start().toString())
+            "entrar" -> promise.resolve(account.start(casa = store.canPair()).toString())
             // Never in this app, so the page is where she is signed in; its address has no secret (#3198).
             "continuar" ->
                 if (openBrowser(account.askBrowser(casa = store.canPair()))) promise.resolve("{}")
                 else promise.reject("missing", "No browser")
             "voltar" -> promise.resolve(JSONObject().put("status", account.comeBack(input.getString("link")) { enterCasa(it) }).toString())
-            "confirmar" -> promise.resolve(JSONObject().put("status", account.poll()).toString())
+            "confirmar" -> promise.resolve(JSONObject().put("status", account.poll {
+                // The Casa she entered meanwhile stays.
+                check(store.canPair())
+                enterCasa(it)
+            }).toString())
             "sair" -> {
                 account.signOut()
                 pages.clear("conta:")
@@ -489,9 +565,7 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
             ?.activityInfo?.packageName?.takeIf { it != own && it != "android" }
         val browser = default ?: packages.queryIntentActivities(probe, 0)
             .map { it.activityInfo.packageName }.firstOrNull { it != own } ?: return false
-        val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))
-            .addCategory(Intent.CATEGORY_BROWSABLE).setPackage(browser).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        return runCatching { reactApplicationContext.startActivity(intent) }.isSuccess
+        return runCatching { reactApplicationContext.startActivity(browserIntent(url, browser)) }.isSuccess
     }
 
     /** What she has seen (#2152): `ler` a kept page, `gravar` one, `esquecer` those under a prefix or a person's (#2170). */
@@ -610,6 +684,11 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
             }
             return
         }
+        if (!input.has("report") && input.has("route")) {
+            fpsMonitor.place(input.optString("route").ifEmpty { null }, watchers, guest)
+            promise.resolve("{}")
+            return
+        }
         calls.pages.execute {
             val login = store.waiting.loginOf(guest)
             val bearer = requests.reporter(guest, store.deviceToken(), account)
@@ -659,9 +738,39 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
         }
         if (action == "navegador") {
             // A page of the site the app has none for (#2788).
-            val path = JSONObject(requireNotNull(body)).getString("path")
-            if (path.startsWith("/") && !path.startsWith("//") && openBrowser("$ORIGIN$path")) promise.resolve("{}")
+            val input = JSONObject(requireNotNull(body))
+            val path = input.getString("path")
+            // `chrome`: in no other browser (#4030).
+            val open = if (input.optBoolean("chrome")) reactApplicationContext::openInChrome else ::openBrowser
+            if (path.startsWith("/") && !path.startsWith("//") && open("$ORIGIN$path")) promise.resolve("{}")
             else promise.reject("missing", "No browser")
+            return
+        }
+        if (action == "resenhasChrome") {
+            runCatching {
+                val browser = reactApplicationContext.reviewTab()
+                if (body == null) (browser != null).toString()
+                else {
+                    val input = JSONObject(body)
+                    requireNotNull(reactApplicationContext.currentActivity).openReviewTab(
+                        requireNotNull(browser), input.getString("film"), input.optBoolean("show"))
+                    "{}"
+                }
+            }.onSuccess(promise::resolve).onFailure { promise.reject("missing", "No Chrome tab") }
+            return
+        }
+        if (action == "traducao") {
+            translations?.call(JSONObject(requireNotNull(body)), promise) ?: promise.resolve("unavailable")
+            return
+        }
+        if (action == "tradutor") {
+            // Whether the phone has it, or the text to open there (#3847).
+            val text = body?.let { JSONObject(it).getString("text") }
+            val intent = GoogleTranslate.intent(reactApplicationContext.packageManager, text.orEmpty())
+            val activity = reactApplicationContext.currentActivity
+            if (text == null) promise.resolve((intent != null).toString())
+            else if (intent != null && activity != null && runCatching { activity.startActivity(intent) }.isSuccess) promise.resolve("{}")
+            else promise.reject("missing", "No translator")
             return
         }
         if (action == "pagina") {
@@ -854,12 +963,14 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
                     "entrar" -> login(action, requireNotNull(body))
                     "amigos", "gosto",
                     "lista-criar", "lista-salvar",
-                    "nome", "importar", "baixar", "administrar", "meu-perfil", "desbloquear", "perfis", "prateleiras", "perfil", "lista", "estatisticas", "remover", "buscar", "explorar", "episodios", "sessao", "assistida", "titulo", "acao",
+                    "nome", "importar", "baixar", "administrar", "meu-perfil", "desbloquear", "perfis", "prateleiras", "perfil", "lista", "estatisticas", "remover", "buscar", "explorar", "para-ver", "episodios", "sessao", "assistida", "titulo", "acao",
                     "sessoes", "sessao-ler", "sessao-votar", "sessao-contar", "sessao-editar", "hoje", "retomar",
                     "desmarcar-episodio", "diario", "termos-reproducao", "relatorios" ->
                         requests.request(action, requireNotNull(token), body)
                     else -> error("Unsupported device request")
                 }
+                // Before the page has the list, and looks for its downloads.
+                if (action == "episodios" && status in 200..299) downloads.follow(data)
                 if (action == "retomar" && status in 400..499 && status != 401) {
                     // A refused Continuar no app (#2571) names why; the device stays paired.
                     promise.resolve(data)

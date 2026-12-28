@@ -1,7 +1,7 @@
 // The settings of the Casa and of a profile.
-import { memo } from 'react'
+import { memo, useState } from 'react'
 import { Text, View } from 'react-native'
-import { device, client, account, network } from './app-device'
+import { device, client, account, network, openWeb } from './app-device'
 import { type Screen } from './app-screens'
 import { body } from './cinema'
 import { enterSource } from './household-enter-source'
@@ -12,6 +12,8 @@ import { Manage } from './manage'
 import { BackLink, ListRow, PageTitle } from './page-parts'
 import { profileInUse } from './profile-in-use'
 import { PROFILE_TITLES } from './profile-sections'
+import { profileReturn, profileVisit } from './tab-pages'
+import { TV_GUIDE_PATH } from './tv-guide'
 import { type Pages } from './use-app'
 
 /** Whose profile to change. */
@@ -23,7 +25,7 @@ export const AccountsPage = memo(function AccountsPage({
   return (
     <>
       <BackLink
-        label={screen.menu ? 'Ajustes' : undefined}
+        label={screen.menu && profileReturn(screen.menu, screen.section).label}
         preferred={!screen.profiles.length}
         onPress={back}
       />
@@ -58,12 +60,14 @@ export const AccountsPage = memo(function AccountsPage({
 export const AdministrationPage = memo(function AdministrationPage({
   leaveAdministration,
   open,
+  profileChanged,
   screen,
   setPlayback,
   setSavedThemes,
 }: Pages['administration'] & {
   screen: Extract<Screen, { kind: 'administration' }>
 }) {
+  const [visit] = useState(() => profileVisit(profileChanged))
   const house = screen.household?.from
   const chooser = house?.menu.back?.chooser
   const { id, code, approval, personal, share } = screen
@@ -88,6 +92,7 @@ export const AdministrationPage = memo(function AdministrationPage({
       approval={approval}
       personal={personal}
       inUse={profileInUse(screen)}
+      menu={screen.menu}
       section={screen.section}
       // The picker leads to one page of hers.
       both={!screen.menu || device.television}
@@ -96,14 +101,16 @@ export const AdministrationPage = memo(function AdministrationPage({
       managers={house && managersLine(house.home.members, chooser?.person)}
       search={chooser && ((query) => client.search(chooser.person, query))}
       television={device.television}
+      tvGuide={device.television ? undefined : () => openWeb(TV_GUIDE_PATH)}
       origin={device.origin}
       send={client.administer}
       openedProfile={client.openedProfile}
+      visit={visit}
       onTheme={(person, value) =>
         setSavedThemes((saved) => ({ ...saved, [person]: value }))
       }
       serviceStatus={client.serviceStatus}
-      exit={() => leaveAdministration(screen)}
+      exit={() => leaveAdministration(screen, visit)}
       signedOut={(login) => {
         setPlayback(undefined)
         void open(async () => login)

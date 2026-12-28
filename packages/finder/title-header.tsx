@@ -7,7 +7,7 @@ import { Image } from './image'
 import { TitleCard as Poster } from './cinema'
 import { TrailerPicture, useHeroTrailer } from './hero-trailer'
 import { RING } from './focus-ring'
-import { useColors } from './palette'
+import { useRoom } from './palette'
 // The app's pieces by name: a story would take the site's (`platform.tsx`).
 import { Facts, Identity, Original, Title } from './platform.native'
 import { PosterView } from './poster-view'
@@ -16,7 +16,7 @@ import { Stars } from './star-scale'
 import { predictedCaption } from './stars'
 import { decimalText } from './title-card'
 import { titleFacts } from './title-facts'
-import { TITLE_PAGE, type TitlePage, type TitleYou } from './title-page'
+import { APP_TITLE_PAGE, type TitlePage, type TitleYou } from './title-page'
 import { TRAILER_PLAY, TRAILER_SOUND } from './trailer'
 import { READING } from './page-parts'
 import { Button } from './ui/button'
@@ -25,16 +25,6 @@ import { useStill } from './use-still'
 import { useViewport } from './viewport-root'
 
 const small = 'text-caption text-fg-2'
-
-/** The page's room over the picture, `alpha` of it. */
-function useRoom() {
-  const { canvas } = useColors()
-  return (alpha: number) =>
-    canvas +
-    Math.round(alpha * 255)
-      .toString(16)
-      .padStart(2, '0')
-}
 
 /** How much of the room covers the TV's still, at each percent of its width: the
  * words run past its half, so it thins out later than Início's. */
@@ -180,6 +170,7 @@ export function TitleHeader({
   cutSynopsis?: (cut: boolean) => void
 }) {
   const still = page?.about.backdrop ?? film.backdrop
+  const brazil = page?.about.brazil
   const trailer = useHeroTrailer(
     { ...film, trailer: film.trailer ?? page?.about.trailer },
     television && !!still,
@@ -253,17 +244,26 @@ export function TitleHeader({
             {[
               titleFacts({ ...film, imdbRating: null }),
               film.genres?.join(', '),
-              page?.about.ageRating && TITLE_PAGE.rating(page.about.ageRating),
+              page?.about.ageRating &&
+                APP_TITLE_PAGE.rating(page.about.ageRating),
             ]
               .filter(Boolean)
               .join(' · ')}
           </Facts>
-          <Scores
-            imdb={film.imdbRating}
-            votes={page?.about.votes}
-            predicted={page?.you?.predicted}
-            television={television}
-          />
+          {brazil && !television && <Text className={small}>{brazil}</Text>}
+          <View className="flex-row flex-wrap items-end gap-x-8 gap-y-1">
+            <Scores
+              imdb={film.imdbRating}
+              votes={page?.about.votes}
+              predicted={page?.you?.predicted}
+              television={television}
+            />
+            {/* A line of its own would push the tabs off the TV's first
+                screen (#3812). */}
+            {brazil && television && (
+              <Text className={small}>{brazil.replace(' · ', '\n')}</Text>
+            )}
+          </View>
           {television && film.synopsis && (
             <Synopsis
               text={film.synopsis}

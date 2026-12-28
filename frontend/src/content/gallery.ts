@@ -1,4 +1,5 @@
 import { personalAction } from '@filmes/finder/edits'
+import { withinOf } from '@filmes/finder/similar-list'
 import { createServerFn } from '@tanstack/react-start'
 import { searchParam } from './catalog-search'
 import {
@@ -11,8 +12,6 @@ import {
 import { profileMiddleware, requireOwner } from './owner'
 import type { TagAnswer } from '#/platform/people'
 import {
-  GRID_PAGE,
-  ROW_PAGE,
   releasesAskForAPessoa,
   releasesSearch,
   type ReleasesSearch,
@@ -31,7 +30,15 @@ async function childFilters<S extends GallerySearch>(
     import('#/platform/child-profile'),
     import('#/platform/engine'),
   ])
-  return child.childFilters(appEngine(), owner, search)
+  const { cinema: _cinema, ...safe } = search
+  return child.childFilters(appEngine(), owner, safe)
+}
+
+/** The page of a studio, a country or a language a read is about (#3817), or
+ * the title whose Parecidos it is of (#3841). */
+const withinAsked = (value: unknown) => {
+  const within = withinOf((value as { within?: unknown } | null)?.within)
+  return within && { within }
 }
 
 /** What a page of a list asks for: the query and the cursor the last
@@ -61,15 +68,18 @@ function pageQuery<S>(read: (search: Record<string, unknown>) => S) {
  * the Catálogo alone, the same for every visitor. */
 export const readGallery = createServerFn({ method: 'GET' })
   .middleware([profileMiddleware])
-  .validator(pageQuery(gallerySearch))
+  .validator((value: unknown) => ({
+    ...pageQuery(gallerySearch)(value),
+    ...withinAsked(value),
+  }))
   .handler(async ({ context, data }) => {
     const { appGallery, appVisitorGallery } = await import('#/platform/people')
     if (context.owner) {
       const search = await childFilters(context.owner, data.search)
-      return appGallery(context.owner.person, search, data.cursor)
+      return appGallery(context.owner.person, search, data.cursor, data.within)
     }
     if (asksForAPessoa(data.search)) requireOwner(context.owner)
-    return appVisitorGallery(data.search, data.cursor)
+    return appVisitorGallery(data.search, data.cursor, data.within)
   })
 
 // The grid and its two menus share a request on entry. Filter changes and later pages still read the grid alone. A
@@ -114,6 +124,7 @@ const countAsked = (value: unknown) => {
     search: gallerySearch((search ?? {}) as Record<string, unknown>),
     ...(typeof pessoa === 'string' &&
       /^[a-z0-9][a-z0-9-]{0,63}$/.test(pessoa) && { pessoa }),
+    ...withinAsked(value),
   }
 }
 
@@ -128,10 +139,13 @@ export const readGalleryCount = createServerFn({ method: 'GET' })
       await import('#/platform/people')
     if (!context.owner) {
       if (asksForAPessoa(data.search)) requireOwner(context.owner)
-      return appVisitorGalleryCount(data.search)
+      return appVisitorGalleryCount(data.search, data.within)
     }
     const search = await childFilters(context.owner, data.search)
-    return appGalleryCount(context.owner.person, search, data.pessoa)
+    return appGalleryCount(context.owner.person, search, {
+      subject: data.pessoa,
+      within: data.within,
+    })
   })
 
 const filtersAsked = (value: unknown) => {
@@ -155,10 +169,13 @@ export const readTagMenu = createServerFn({ method: 'GET' })
   .validator(filtersAsked)
   .handler(async ({ context, data }) => {
     const { appTagMenu } = await import('#/platform/people')
-    const { search: chosen, pessoa, query: _, ...asked } = data
+    const { search: chosen, pessoa, within, query: _, ...asked } = data
     const search = await childFilters(context.owner, chosen)
     const person = context.owner?.person ?? null
-    const menu = await appTagMenu({ person, search, subject: pessoa }, asked)
+    const menu = await appTagMenu(
+      { person, search, subject: pessoa, within },
+      asked,
+    )
     if (!menu) throw new Error('unavailable')
     return menu
   })
@@ -170,9 +187,12 @@ export const readTagsFound = createServerFn({ method: 'GET' })
   .handler(async ({ context, data }) => {
     const { appTagsFound } = await import('#/platform/people')
     const person = context.owner?.person ?? null
-    const { pessoa, query } = data
+    const { pessoa, within, query } = data
     const search = await childFilters(context.owner, data.search)
-    const found = await appTagsFound({ person, search, subject: pessoa }, query)
+    const found = await appTagsFound(
+      { person, search, subject: pessoa, within },
+      query,
+    )
     if (!found) throw new Error('unavailable')
     return found
   })
@@ -238,47 +258,6 @@ const readTagSearch = createServerFn({ method: 'GET' })
 /** The tags whose name or pt-BR label has `text`. */
 export const searchTagsFor = (text: string): Promise<TagAnswer> =>
   readTagSearch({ data: text })
-
-// The home's Prateleiras (#654) and a page of one of them (#1479), for the row that loads more as it scrolls and the
-// shelf's own page. Shared by the page and the server, so nothing here imports the engine outside a handler.
-
-/** The home's Prateleiras (`appHomeShelves`), for the logged-in Dono. A
- * request with no Dono is refused: the page gate does not protect a
- * server function. */
-export const readHomeShelves = createServerFn({ method: 'GET' })
-  .middleware([profileMiddleware])
-  .handler(async ({ context }) => {
-    requireOwner(context.owner)
-    const { appHomeShelves } = await import('#/platform/sessions')
-    return appHomeShelves(context.owner.person)
-  })
-
-const shelfRequest = (data: unknown) => {
-  const given = (data ?? {}) as {
-    slug?: unknown
-    cursor?: unknown
-    size?: unknown
-  }
-  const slug =
-    typeof given.slug === 'string' && given.slug.length <= 80 ? given.slug : ''
-  const cursor = Number(given.cursor ?? 0)
-  return {
-    slug,
-    cursor: Number.isInteger(cursor) && cursor >= 0 ? cursor : 0,
-    size: given.size === GRID_PAGE ? GRID_PAGE : ROW_PAGE,
-  }
-}
-
-/** A page of the logged-in Dono's shelf `slug` from `cursor`: 'unknown'
- * for a shelf she has none of today, null when the engine refused. */
-export const readShelfPage = createServerFn({ method: 'GET' })
-  .middleware([profileMiddleware])
-  .validator(shelfRequest)
-  .handler(async ({ context, data }) => {
-    requireOwner(context.owner)
-    const { appShelfPage } = await import('#/platform/sessions')
-    return appShelfPage(context.owner.person, data)
-  })
 
 export const readOwnerSagaCards = createServerFn({ method: 'GET' })
   .middleware([profileMiddleware])

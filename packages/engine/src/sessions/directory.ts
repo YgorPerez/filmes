@@ -74,16 +74,13 @@ import {
   type UsedSettings,
 } from '../recommendation/choice-settings.ts'
 import type { Panel } from '../recommendation/programs.ts'
-import { filmReason } from '../recommendation/reason.ts'
+import { filmReason, linesBehind } from '../recommendation/reason.ts'
 import type { RecommendRequest } from '../recommendation/recommend.ts'
 import { CRITICS_TABLE } from '../recommendation/attributions.ts'
 import { NOMINATION_SOURCE } from '../recommendation/kept.ts'
-import {
-  AWARDS_TABLE,
-  CURATED_LISTS_TABLE,
-  HOUSEHOLD_LIST_TABLE,
-} from '../recommendation/signals/index.ts'
+import { HOUSEHOLD_LIST_TABLE } from '../recommendation/signals/index.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
+import { nextOpeningStage } from '../runtime/OpeningClock.ts'
 import { AccountAccess, cachedRead, Owner, Run } from '../runtime/Run.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
 import {
@@ -254,6 +251,14 @@ export const toYaml = (value: unknown): YamlValue => {
   )
 }
 
+/** What the Session keeps of the Restrições `asked`: the duration apart.
+ * Read once the list is made, it has the names they learnt from it. */
+export const keptConstraints = (asked: ReadonlyArray<Constraint>) => ({
+  maxDuration:
+    asked.find((c) => c.name === 'duration')?.toJson()['maxMinutes'] ?? null,
+  constraints: storedConstraints(asked),
+})
+
 /** The request's context, as the Session keeps it (`_contexto`): the
  * request, the duration, the accepted Climas, the other Restrições, the
  * Painel's steps off the default and `kind: show` on a Session of Séries de
@@ -261,18 +266,16 @@ export const toYaml = (value: unknown): YamlValue => {
 export const sessionContext = (
   request: string | null,
   moods: ReadonlyArray<string>,
-  constraints: ReadonlyArray<Constraint>,
+  { maxDuration, constraints }: ReturnType<typeof keptConstraints>,
   kind: TitleKind = 'film',
   panel?: Panel,
   settings?: UsedSettings,
 ): YamlValue => {
-  const duration = constraints.find((c) => c.name === 'duration')
-  const maxDuration = duration?.toJson()['maxMinutes'] ?? null
   return toYaml({
     request,
     max_duration: maxDuration,
     moods,
-    constraints: storedConstraints(constraints),
+    constraints,
     ...(kind === 'show' && { kind }),
     // Only the steps off the default (#481), and nothing when all are.
     panel:
@@ -302,12 +305,6 @@ export const storedKind = (context: YamlValue | undefined): TitleKind =>
 function storedFilmLines(
   f: Omit<SessionRecommendation, 'session'>['films'][number],
 ) {
-  const awards = f.filmLines
-    .filter((line) => line.factId?.startsWith(`${AWARDS_TABLE}:`))
-    .map((line) => line.text)
-  const curatedLists = f.filmLines
-    .filter((line) => line.factId?.startsWith(`${CURATED_LISTS_TABLE}:`))
-    .map((line) => line.text)
   const critics = f.filmLines
     .filter((line) => line.factId?.startsWith(`${CRITICS_TABLE}:`))
     .map((line) => line.text)
@@ -324,8 +321,6 @@ function storedFilmLines(
     (line) => line.person === null && line.text === IN_COLLECTION,
   )
   return {
-    ...(awards.length > 0 && { awards }),
-    ...(curatedLists.length > 0 && { curated_lists: curatedLists }),
     ...(critics.length > 0 && { critics }),
     ...(nomination !== undefined && { nomination }),
     ...(householdList !== undefined && {
@@ -387,7 +382,7 @@ export const recommendationFields = (
             // Each Presente's utility, for Puxou a escolha (#612) when no
             // Ordem put the chosen film first. Unknown ones stay out.
             ...knownUtility(f.utility),
-            reason: filmReason(f.evidence),
+            reason: filmReason(linesBehind(f)),
           }
         }),
       ),
@@ -482,6 +477,7 @@ export const openSession = (
   EngineServices | Run
 > =>
   Effect.gen(function* () {
+    yield* nextOpeningStage('writing')
     const { today } = yield* Run
     const owners = yield* (yield* Sqlite).read(requestOwners)
     const writer = yield* DataStore

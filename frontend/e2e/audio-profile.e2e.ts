@@ -7,6 +7,7 @@ import {
   audioProfile,
   type PlaybackProfile,
 } from '@filmes/engine'
+import { PAGE_PROFILE } from '@filmes/finder/web-profile'
 import {
   addOwner,
   expect,
@@ -14,9 +15,11 @@ import {
   loginAsBruno,
   reactHydrated,
   openVia,
+  ownCasa,
   snap,
   test,
   engineRun,
+  type OwnCasa,
 } from './support'
 
 const browserQuality = (page: Page) =>
@@ -29,9 +32,9 @@ const savedProfile = async () =>
     )
   ).profile
 
-/** Meu perfil (#2961), one row above Reprodução in Ajustes. */
+/** Editar perfil (#2961), a row of Você. */
 async function chooseAvatarAndTheme(page: Page, info: TestInfo) {
-  await openVia(page, 'Você', 'Meu perfil')
+  await openVia(page, 'Você', 'Editar perfil')
   await expect(page).toHaveURL(/\/voce\/perfil$/u)
   await page.getByText('Trocar avatar').click()
   await page.getByText('Raposa', { exact: true }).click()
@@ -41,15 +44,43 @@ async function chooseAvatarAndTheme(page: Page, info: TestInfo) {
   await snap(page, info, 'my-profile')
 }
 
+const audio = (page: Page) => page.getByRole('region', { name: 'Áudio' })
+const audioItems = (page: Page) => audio(page).getByRole('listitem')
+const addAudio = (page: Page) =>
+  page.getByRole('combobox', { name: 'Adicionar idioma de áudio' })
+const onlyThese = (page: Page) =>
+  audio(page).getByRole('checkbox', { name: /^Só estes/ })
+const AUDIO = [/^1\. Japonês/, /^2\. Inglês/]
+
+/** Japanese, then English, and no other (#3937): put in order from the
+ * keyboard alone. */
+async function chooseAudio(page: Page) {
+  await expect(onlyThese(page)).not.toBeChecked()
+  await addAudio(page).selectOption('ja')
+  const press = async (name: string) => {
+    await audio(page).getByRole('button', { name }).focus()
+    await page.keyboard.press('Enter')
+  }
+  await press('Remover Áudio original')
+  await press('Subir Japonês')
+  // "Subir" is gone at the top; the keyboard stays on the row.
+  await expect(
+    page.getByRole('button', { name: 'Remover Japonês' }),
+  ).toBeFocused()
+  await expect(audioItems(page)).toHaveText(AUDIO)
+  await onlyThese(page).focus()
+  await page.keyboard.press('Space')
+}
+
 async function setLanguages(page: Page) {
-  await page
-    .getByRole('combobox', { name: 'Adicionar idioma' })
-    .selectOption('es')
-  await page
-    .getByRole('combobox', { name: 'Adicionar idioma' })
-    .selectOption('en')
-  await page.getByRole('button', { name: 'Subir Espanhol' }).click()
-  await page.getByRole('button', { name: 'Subir Inglês' }).click()
+  const add = page.getByRole('combobox', {
+    name: 'Adicionar idioma de legenda',
+  })
+  await add.selectOption('es')
+  await add.selectOption('en')
+  const list = page.getByRole('region', { name: 'Legendas' })
+  await list.getByRole('button', { name: 'Subir Espanhol' }).click()
+  await list.getByRole('button', { name: 'Subir Inglês' }).click()
 }
 
 test('Bruno saves his Finder TV audio and subtitle preferences', async ({
@@ -70,14 +101,15 @@ test('Bruno saves his Finder TV audio and subtitle preferences', async ({
   await chooseLanguages(page)
   await chooseAppearance(page, info)
   await expect(page.getByText('Preferências salvas.')).toBeVisible()
-  await expect(
-    page.getByRole('combobox', { name: 'Idioma de áudio preferido' }),
-  ).toHaveValue('ja')
+  await expect(audioItems(page)).toHaveText(AUDIO)
   await snap(page, info, 'audio-profile')
 
   const profile: PlaybackProfile = {
+    audioLanguages: ['ja', 'en'],
+    onlyAudioLanguages: true,
+    onlySubtitleLanguages: false,
     preferredAudioLanguage: 'ja',
-    fallbackAudioLanguage: 'pt-BR',
+    fallbackAudioLanguage: 'en',
     subtitleLanguage: 'es',
     subtitleFallbacks: ['en', 'pt-BR'],
     autoplay: false,
@@ -85,6 +117,11 @@ test('Bruno saves his Finder TV audio and subtitle preferences', async ({
     maxResolution: 1080,
     subtitlesOnlyWhenAudioDiffers: false,
     subtitleSize: 'large',
+    subtitleScale: 125,
+    subtitleColor: '#FFEB3B',
+    subtitleEdgeWidth: 100,
+    subtitleEdgeColor: '#000000',
+    subtitleBackgroundColor: '#000000',
     subtitleStyle: 'yellow',
     subtitleAutosync: false,
     subtitleEdge: 'shadow',
@@ -105,14 +142,15 @@ test('Bruno saves his Finder TV audio and subtitle preferences', async ({
     const second = await other.newPage()
     await loginAsBruno(second)
     await second.goto('/reproducao')
-    await expect(second.getByLabel('Idioma de áudio preferido')).toHaveValue(
-      'ja',
-    )
+    await expect(audioItems(second)).toHaveText(AUDIO)
+    await expect(onlyThese(second)).toBeChecked()
     await expect(second.getByText('1. Espanhol')).toBeVisible()
     await expect(browserQuality(second)).toHaveValue('2160')
     await expect(second.getByLabel('Novo PIN')).toHaveCount(0)
     await second.goto('/voce/perfil')
-    await expect(second.locator('img[src="/avatares/fox.svg"]')).toHaveCount(2)
+    await expect(
+      second.getByRole('main').locator('img[src="/avatares/fox.svg"]').first(),
+    ).toBeVisible()
     await second.getByText('Trocar avatar').click()
     await expect(second.getByRole('radio', { name: 'Raposa' })).toBeChecked()
   } finally {
@@ -123,11 +161,9 @@ test('Bruno saves his Finder TV audio and subtitle preferences', async ({
   await loginAs(page, 'lara-settings@example.org')
   await page.goto('/reproducao')
   await expect(browserQuality(page)).toHaveValue('480')
-  await expect(page.getByLabel('Idioma de áudio preferido')).not.toHaveValue(
-    'ja',
-  )
+  await expect(audioItems(page).first()).not.toContainText('Japonês')
   await page.context().setOffline(true)
-  await page.getByLabel('Idioma de áudio preferido').selectOption('it')
+  await addAudio(page).selectOption('it')
   const again = page.getByRole('button', { name: 'Tentar novamente' })
   await expect(again).toBeVisible()
   await snap(page, info, 'settings-retry')
@@ -135,7 +171,7 @@ test('Bruno saves his Finder TV audio and subtitle preferences', async ({
   await again.click()
   await expect(page.getByText('Preferências salvas.')).toBeVisible()
   await page.reload()
-  await expect(page.getByLabel('Idioma de áudio preferido')).toHaveValue('it')
+  await expect(audioItems(page).last()).toContainText('Italiano')
 })
 
 async function chooseLanguages(page: Page) {
@@ -144,12 +180,7 @@ async function chooseLanguages(page: Page) {
   })
   await expect(skip).not.toBeChecked()
   await skip.check()
-  await page
-    .getByRole('combobox', { name: 'Idioma de áudio preferido' })
-    .selectOption('ja')
-  await page
-    .getByRole('combobox', { name: 'Idioma de áudio alternativo' })
-    .selectOption('pt-BR')
+  await chooseAudio(page)
   await setLanguages(page)
   await page
     .getByRole('checkbox', {
@@ -210,21 +241,19 @@ async function chooseAppearance(page: Page, info: TestInfo) {
 }
 
 /** In the sheet (#3369): "Voltar ao Padrão" undoes the choices before it,
- * and the arrows of the keyboard choose as a tap does. */
+ * and the arrows of the keyboard move a slider as a drag does. */
 async function checkCustomize(sheet: Locator, info: TestInfo) {
   const line = sheet.locator('[data-cue]')
   await sheet.getByRole('radio', { name: 'Verde' }).check()
   await expect(line).toHaveCSS('color', 'rgb(139, 195, 74)')
   await sheet.getByRole('button', { name: 'Voltar ao Padrão' }).click()
-  await expect(line).toHaveCSS('color', 'rgb(255, 255, 255)')
+  await expect(line).toHaveCSS('color', 'rgb(255, 181, 46)')
   await sheet.getByRole('radio', { name: 'Amarela' }).check()
   await sheet.getByRole('radio', { name: 'Sombra' }).check()
-  await sheet.getByRole('radio', { name: 'Média' }).focus()
-  await sheet.page().keyboard.press('ArrowRight')
-  await expect(
-    sheet.getByRole('radio', { name: 'Grande', exact: true }),
-  ).toBeChecked()
-  await sheet.getByRole('radio', { name: '50%' }).check()
+  const size = sheet.getByRole('slider', { name: 'Tamanho' })
+  for (let step = 0; step < 10; step++) await size.press('ArrowRight')
+  await expect(size).toHaveAttribute('aria-valuetext', '125%')
+  await sheet.getByRole('slider', { name: 'Opacidade do fundo' }).fill('50')
   const page = sheet.page()
   await snap(page, info, 'subtitle-customize', sheet)
   const desktop = page.viewportSize()!
@@ -233,59 +262,69 @@ async function checkCustomize(sheet: Locator, info: TestInfo) {
   await page.setViewportSize(desktop)
 }
 
+/** A face of the picker whose profile has a PIN. */
+const withPin = (name: string) => new RegExp(name + '.*PIN')
+
 test('a keeper protects a profile and switching viewers locks it again', async ({
   page,
   context,
 }, info) => {
   test.setTimeout(90000)
-  await loginAsBruno(page)
-  const settings = '/meu-gosto/audio?pessoa=iara#pin'
-  await protectProfiles(page, info, settings)
+  const casa = await ownCasa()
+  const { bruno, iara, household, as } = casa
+  await loginAs(page, bruno.email)
+  const settings = `/meu-gosto/audio?pessoa=${iara.person}#pin`
+  await protectProfiles(page, info, casa)
+  const identifier = 'sala-' + bruno.person
   const password = 'senha da sala compartilhada'
   await engineRun((engine) =>
-    engine.run(setHouseholdLogin('casa-do-bruno', 'sala-pin', password), {
-      owner: 'bruno',
-    }),
+    engine.run(setHouseholdLogin(household, identifier, password), as),
   )
   const personal = await context.cookies()
   await context.clearCookies()
   await page.goto('/perfis')
-  await page.getByLabel('Identificador da Casa').fill('sala-pin')
+  await page.getByLabel('Identificador da Casa').fill(identifier)
   await page.getByLabel('Senha da Casa').fill(password)
   await page.getByRole('button', { name: 'Entrar na Casa' }).click()
-  await expect(page.getByRole('link', { name: /Iara.*PIN/ })).toBeVisible()
+  await expect(
+    page.getByRole('link', { name: withPin(iara.name) }),
+  ).toBeVisible()
   await snap(page, info, 'profiles-pin')
-  await page.goto('/perfis?pessoa=iara')
-  await expect(page.getByText('Prateleiras de Iara')).toHaveCount(0)
+  await page.goto('/perfis?pessoa=' + iara.person)
+  await expect(page.getByText('Prateleiras de ' + iara.name)).toHaveCount(0)
   const submit = async (pin: string) => {
-    await page.getByLabel('PIN de Iara').fill(pin)
+    await page.getByLabel('PIN de ' + iara.name).fill(pin)
     await page.getByRole('button', { name: 'Desbloquear' }).click()
   }
   await submit('0000')
   await expect(page.getByRole('alert')).toContainText('Confira o PIN')
   await snap(page, info, 'unlock')
   await submit('0482')
-  await expect(page.getByText('Prateleiras de Iara')).toBeVisible()
+  await expect(page.getByText('Prateleiras de ' + iara.name)).toBeVisible()
   await page.getByRole('link', { name: 'Explorar' }).click()
   await expect(
     page.getByRole('searchbox', { name: 'Buscar no Catálogo' }),
   ).toBeVisible()
   await page.getByRole('link', { name: 'Início', exact: true }).click()
-  await expect(page.getByText('Prateleiras de Iara')).toBeVisible()
+  await expect(page.getByText('Prateleiras de ' + iara.name)).toBeVisible()
   // The page has remembered who watches once it is alive.
   await reactHydrated(page.getByLabel('trocar perfil'))
   await page.goto('/perfis')
-  await checkCancelledSwitch(page)
-  await checkGroupUnlock(page, submit)
-  await resetGroupPin(page, personal, settings, submit)
+  await checkCancelledSwitch(page, casa)
+  await checkGroupUnlock(page, casa, submit)
+  await resetGroupPin(page, { ...casa, personal, settings }, submit)
+  // From the group's page, which is Bruno's: he chooses.
   const denied = await page.request.post('/api/casa/pin', {
-    headers: { origin: new URL(page.url()).origin },
-    form: { pessoa: 'iara', remover: 'sim' },
+    headers: {
+      origin: new URL(page.url()).origin,
+      [PAGE_PROFILE]: bruno.person,
+    },
+    form: { pessoa: iara.person, remover: 'sim' },
   })
   expect(denied.status()).toBe(403)
-  await checkPinWait(page, info, submit)
+  await checkPinWait(page, { info, iara }, submit)
   await context.clearCookies()
-  await loginAsBruno(page)
+  await loginAs(page, bruno.email)
   await page.goto(settings)
   await page.getByRole('button', { name: 'Remover PIN' }).click()
   await expect(page.getByText('PIN removido.')).toBeVisible()
@@ -294,43 +333,53 @@ test('a keeper protects a profile and switching viewers locks it again', async (
 /** After many wrong PINs, the page says how long until another (#3675). */
 async function checkPinWait(
   page: Page,
-  info: TestInfo,
+  { info, iara }: { info: TestInfo; iara: OwnCasa['iara'] },
   submit: (pin: string) => Promise<void>,
 ) {
-  await page.goto('/perfis?pessoa=iara')
+  await page.goto('/perfis?pessoa=' + iara.person)
   const alert = page.getByRole('alert')
-  for (let wrong = 0; wrong < 5; wrong++) await submit('0000')
+  for (let wrong = 0; wrong < 5; wrong++) {
+    // Each answer is the same page again.
+    const answered = page.waitForEvent('load')
+    await submit('0000')
+    await answered
+  }
   await submit('0482')
   await expect(alert).toHaveText(
     'Muitas tentativas. Tente de novo em 1 minuto.',
   )
-  await page.goto('/perfis?pessoa=iara&erro=limite&espera=290')
+  await page.goto(`/perfis?pessoa=${iara.person}&erro=limite&espera=290`)
   await expect(alert).toContainText('Tente de novo em 5 minutos.')
   await snap(page, info, 'unlock-waits')
 }
 
-async function checkCancelledSwitch(page: Page) {
-  const iara = page.getByRole('link', { name: /Iara.*PIN/ })
+async function checkCancelledSwitch(
+  page: Page,
+  { bruno, iara: { name } }: OwnCasa,
+) {
+  const iara = page.getByRole('link', { name: withPin(name) })
   await expect(iara).toBeFocused()
-  await page.getByRole('link', { name: /Bruno.*PIN/ }).click()
-  await expect(page.getByLabel('PIN de Bruno')).toBeVisible()
+  await page.getByRole('link', { name: withPin(bruno.name) }).click()
+  await expect(page.getByLabel('PIN de ' + bruno.name)).toBeVisible()
   await page.getByRole('link', { name: 'Cancelar' }).click()
   await expect(
     page.getByRole('heading', { name: 'Quem vai assistir?' }),
   ).toBeVisible()
   await expect(iara).toBeFocused()
   await iara.click()
-  await expect(page.getByLabel('PIN de Iara')).toBeVisible()
-  await expect(page.getByText('Prateleiras de Iara')).toHaveCount(0)
+  await expect(page.getByLabel('PIN de ' + name)).toBeVisible()
+  await expect(page.getByText('Prateleiras de ' + name)).toHaveCount(0)
   await page.getByRole('link', { name: 'Cancelar' }).click()
 }
 
-async function protectProfiles(page: Page, info: TestInfo, settings: string) {
-  await page.goto(settings)
+async function protectProfiles(page: Page, info: TestInfo, { iara }: OwnCasa) {
+  await page.goto(`/meu-gosto/audio?pessoa=${iara.person}#pin`)
   // The address from before #2044, and the page from before #2961.
-  await expect(page).toHaveURL(/\/voce\/perfil\?pessoa=iara#pin$/u)
+  await expect(page).toHaveURL(
+    new RegExp(`/voce/perfil\\?pessoa=${iara.person}#pin$`, 'u'),
+  )
   await expect(
-    page.getByText(/Sem PIN, qualquer pessoa da Casa pode abrir este perfil/),
+    page.getByText(/Sem PIN, qualquer pessoa da Casa abre este perfil inteiro/),
   ).toBeVisible()
   await expect(page.getByText(/confirme a sua Conta/)).toBeVisible()
   await page.getByLabel('Novo PIN').fill('0482')
@@ -346,71 +395,96 @@ async function protectProfiles(page: Page, info: TestInfo, settings: string) {
 
 async function checkGroupUnlock(
   page: Page,
+  casa: OwnCasa,
   submit: (pin: string) => Promise<void>,
 ) {
+  const { bruno, iara } = casa
   const other = await page.context().newPage()
   await other.goto(page.url())
-  await startGroup(page, 'Bruno')
-  await page.getByLabel('PIN de Bruno').fill('1357')
+  await startGroup(page, casa, 'bruno')
+  await page.getByLabel('PIN de ' + bruno.name).fill('1357')
   await page.getByRole('button', { name: 'Desbloquear' }).click()
-  await expect(page.getByLabel('PIN de Iara')).toBeVisible()
+  await expect(page.getByLabel('PIN de ' + iara.name)).toBeVisible()
   await expect(page.getByText('Para ver juntos')).toHaveCount(0)
-  await page.goto(page.url() + '&explorar=grupo%3Diara')
-  await expect(page.getByLabel('PIN de Iara')).toBeVisible()
+  await page.goto(page.url() + '&explorar=grupo%3D' + iara.person)
+  await expect(page.getByLabel('PIN de ' + iara.name)).toBeVisible()
   await expect(
     page.getByRole('searchbox', { name: 'Buscar no Catálogo' }),
   ).toHaveCount(0)
   await page.goBack()
   await submit('0482')
-  await expect(page.getByText('Sugestões para Bruno e Iara')).toBeVisible()
+  await expect(
+    page.getByText(`Sugestões para ${bruno.name} e ${iara.name}`),
+  ).toBeVisible()
   await page.getByRole('link', { name: 'Explorar' }).click()
   await expect(
-    page.getByRole('button', { name: 'Assistir com: Iara' }),
+    page.getByRole('button', { name: 'Assistir com: ' + iara.name }),
   ).toBeVisible()
   await expect(
-    page.getByRole('button', { name: 'Dar notas · Bruno' }),
+    page.getByRole('button', { name: 'Dar notas · ' + bruno.name }),
   ).toBeVisible()
   await page.getByRole('link', { name: 'Início', exact: true }).click()
-  await expect(page.getByText('Sugestões para Bruno e Iara')).toBeVisible()
+  await expect(
+    page.getByText(`Sugestões para ${bruno.name} e ${iara.name}`),
+  ).toBeVisible()
   // In another tab, the same two with Iara choosing:
   // the PINs ask again, and the shelves lead with her.
-  await startGroup(other, 'Iara')
-  await other.getByLabel('PIN de Iara').fill('0482')
+  await startGroup(other, casa, 'iara')
+  await other.getByLabel('PIN de ' + iara.name).fill('0482')
   await other.getByRole('button', { name: 'Desbloquear' }).click()
-  await other.getByLabel('PIN de Bruno').fill('1357')
+  await other.getByLabel('PIN de ' + bruno.name).fill('1357')
   await other.getByRole('button', { name: 'Desbloquear' }).click()
-  await expect(other.getByText('Sugestões para Iara e Bruno')).toBeVisible()
+  await expect(
+    other.getByText(`Sugestões para ${iara.name} e ${bruno.name}`),
+  ).toBeVisible()
   await other.getByRole('link', { name: 'Explorar' }).click()
   await expect(
-    other.getByRole('button', { name: 'Dar notas · Iara' }),
+    other.getByRole('button', { name: 'Dar notas · ' + iara.name }),
   ).toBeVisible()
   await other.close()
   // The Casa keeps one group per browser: Bruno's group asks again.
   await page.goto('/perfis')
   await page.getByRole('button', { name: 'Assistir sozinho' }).click()
-  await startGroup(page, 'Bruno')
-  await page.getByLabel('PIN de Bruno').fill('1357')
+  await startGroup(page, casa, 'bruno')
+  await page.getByLabel('PIN de ' + bruno.name).fill('1357')
   await page.getByRole('button', { name: 'Desbloquear' }).click()
   await submit('0482')
-  await expect(page.getByText('Sugestões para Bruno e Iara')).toBeVisible()
+  await expect(
+    page.getByText(`Sugestões para ${bruno.name} e ${iara.name}`),
+  ).toBeVisible()
 }
 
-async function startGroup(page: Page, chooser: string) {
+async function startGroup(
+  page: Page,
+  { bruno, iara }: OwnCasa,
+  chooser: 'bruno' | 'iara',
+) {
   await page.getByRole('button', { name: 'Assistir em grupo' }).click()
-  const pins = [/Bruno.*PIN/, /Iara.*PIN/]
-  for (const name of pins) await page.getByRole('button', { name }).click()
-  if (chooser === 'Iara') {
+  for (const name of [withPin(bruno.name), withPin(iara.name)])
+    await page.getByRole('button', { name }).click()
+  if (chooser === 'iara') {
     await snap(page, test.info(), 'chooser-pin')
-    await page.getByRole('button', { name: 'Quem escolhe · Iara' }).click()
+    await page
+      .getByRole('button', { name: 'Quem escolhe · ' + iara.name })
+      .click()
   }
   await page.getByRole('button', { name: 'Continuar com 2 pessoas' }).click()
-  await expect(page.getByLabel('PIN de ' + chooser)).toBeVisible()
+  await expect(
+    page.getByLabel('PIN de ' + (chooser === 'iara' ? iara : bruno).name),
+  ).toBeVisible()
 }
 
 async function resetGroupPin(
   page: Page,
-  personal: Awaited<ReturnType<BrowserContext['cookies']>>,
-  settings: string,
+  {
+    bruno,
+    iara,
+    personal,
+    settings,
+  }: OwnCasa & {
+    personal: Awaited<ReturnType<BrowserContext['cookies']>>
+    settings: string
+  },
   submit: (pin: string) => Promise<void>,
 ) {
   const context = page.context()
@@ -425,13 +499,17 @@ async function resetGroupPin(
   await context.clearCookies()
   await context.addCookies(shared)
   await page.goto(saved)
-  await expect(page.getByLabel('PIN de Iara')).toBeVisible()
-  await expect(page.getByText('Sugestões para Bruno e Iara')).toHaveCount(0)
+  await expect(page.getByLabel('PIN de ' + iara.name)).toBeVisible()
+  await expect(
+    page.getByText(`Sugestões para ${bruno.name} e ${iara.name}`),
+  ).toHaveCount(0)
   await submit('0483')
   await expect(page).toHaveURL(
     (url) =>
       url.searchParams.get('sessao') ===
       new URL(saved).searchParams.get('sessao'),
   )
-  await expect(page.getByText('Sugestões para Bruno e Iara')).toBeVisible()
+  await expect(
+    page.getByText(`Sugestões para ${bruno.name} e ${iara.name}`),
+  ).toBeVisible()
 }

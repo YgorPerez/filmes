@@ -9,19 +9,21 @@ import {
   linkFocus,
   type LinkStep,
 } from './household-link-flow'
-import { INVITE_WORDS as WORDS } from './household-page'
+import { APP_INVITE_WORDS, INVITE_WORDS as WORDS } from './household-page'
 import { listenHouseholdLinks } from './incoming-link'
 import { PageTitle } from './page-parts'
 import { Failed } from './social-parts'
+import { TV_GUIDE } from './tv-guide'
 import { Text } from './ui/text'
 import { BarRoom } from './viewport-root'
 
 /** The link that opened the app, and the one Ler QR read (`follow`). */
 export function useHouseholdLink(
   ask: Parameters<typeof householdLinkFlow>[0]['ask'],
+  television: boolean,
 ) {
   const [step, show] = useState<LinkStep | null>(null)
-  const [flow] = useState(() => householdLinkFlow({ ask, show }))
+  const [flow] = useState(() => householdLinkFlow({ ask, show, television }))
   useEffect(() => listenHouseholdLinks((link) => void flow.open(link)), [flow])
   return {
     step,
@@ -38,6 +40,7 @@ export function HouseholdLinkScreen({
   waiting = false,
   enter,
   again,
+  guide,
   close,
 }: {
   step: LinkStep
@@ -46,6 +49,8 @@ export function HouseholdLinkScreen({
   waiting?: boolean
   enter: () => void
   again: () => void
+  /** Opens the guide of the TVs. */
+  guide: () => void
   close: () => void
 }) {
   return (
@@ -65,6 +70,7 @@ export function HouseholdLinkScreen({
             waiting={waiting}
             enter={enter}
             again={again}
+            guide={guide}
             close={close}
           />
         </View>
@@ -79,6 +85,7 @@ function Step({
   waiting,
   enter,
   again,
+  guide,
   close,
 }: Parameters<typeof HouseholdLinkScreen>[0]) {
   if (step.step === 'reading')
@@ -111,6 +118,19 @@ function Step({
       </>
     )
   }
+  if (step.step === 'joined')
+    return (
+      <>
+        <PageTitle>{WORDS.tvTitle}</PageTitle>
+        <Text className="text-body-l text-fg-2">{WORDS.tvLead}</Text>
+        <Choice primary preferred onPress={guide}>
+          <Text>{TV_GUIDE.open}</Text>
+        </Choice>
+        <Choice quiet onPress={close}>
+          <Text>{WORDS.notNow}</Text>
+        </Choice>
+      </>
+    )
   const { name, here, leaves, busy } = step
   const focus = linkFocus(step)
   if (here)
@@ -128,7 +148,9 @@ function Step({
       <PageTitle>{WORDS.title(name)}</PageTitle>
       <Text className="text-body-l text-fg-2">{WORDS.lead}</Text>
       {leaves && (
-        <Text className="text-body-l">{WORDS.leavesDevice(television)}</Text>
+        <Text className="text-body-l">
+          {APP_INVITE_WORDS.leavesDevice(television)}
+        </Text>
       )}
       <Choice
         primary

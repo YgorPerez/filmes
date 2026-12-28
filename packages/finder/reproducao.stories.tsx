@@ -1,13 +1,15 @@
 import { useState } from 'react'
 import type { AccountPage } from './administration'
+import { LanguageOrder } from './language-order'
 import { Manage } from './manage'
 import type { ProfileSection } from './profile-sections'
 import { ScreenFrame } from './story-screen'
+import { onTv } from './story-press'
 import { framed, phone, tv } from './story-rooms'
 import { ACCOUNT, ORIGIN } from './story-you'
 import { SAMPLE_CUE } from './subtitle-appearance'
 
-// Reprodução and Meu perfil on the phone and the TV (#2961), once Ana
+// Reprodução and Editar perfil on the phone and the TV (#2961), once Ana
 // authorized the change: the phone by her own Conta, the TV by the code.
 
 export default {
@@ -27,6 +29,9 @@ const ANA: Extract<AccountPage, { playback: unknown }> = {
     theme: 'system',
     preferredAudioLanguage: 'original',
     fallbackAudioLanguage: 'en',
+    audioLanguages: ['original', 'pt-BR', 'en'],
+    onlyAudioLanguages: false,
+    onlySubtitleLanguages: false,
     subtitleLanguage: 'pt-BR',
     subtitleFallbacks: ['en'],
     autoplay: true,
@@ -34,7 +39,7 @@ const ANA: Extract<AccountPage, { playback: unknown }> = {
     maxResolution: 1080,
     subtitlesOnlyWhenAudioDiffers: true,
     subtitleSize: 'medium',
-    subtitleStyle: 'white',
+    subtitleStyle: 'yellow',
     subtitleAutosync: true,
     subtitleEdge: 'outline',
     subtitleBackground: 0,
@@ -51,19 +56,26 @@ type Play = {
     findByText: (text: string) => Promise<HTMLElement>
   }
   canvasElement: HTMLElement
-  userEvent: { click: (element: Element) => Promise<void> }
+  userEvent: {
+    click: (element: Element) => Promise<void>
+    keyboard: (keys: string) => Promise<void>
+  }
 }
 
+/** What the Conta was asked to keep. */
+let saves: (typeof ANA.playback)[] = []
+
 /** The Conta that answers: it keeps each choice, after `wait` ms. */
-function account(wait = 0) {
-  let kept = ANA
+function account(wait = 0, look: Partial<typeof ANA.playback> = {}) {
+  let kept = { ...ANA, playback: { ...ANA.playback, ...look } }
+  saves = []
   return async (command: Record<string, unknown>) => {
     await new Promise((done) => setTimeout(done, wait))
-    if (command.action === 'playback')
-      kept = {
-        ...ANA,
-        playback: command.profile as typeof ANA.playback,
-      }
+    if (command.action === 'playback') {
+      const playback = command.profile as typeof ANA.playback
+      saves.push(playback)
+      kept = { ...ANA, playback }
+    }
     // A new answer each time, as the server's.
     return { ...kept }
   }
@@ -73,12 +85,14 @@ function Page({
   section,
   television,
   wait,
+  look,
 }: {
   section: ProfileSection
   television: boolean
   wait: number
+  look?: Partial<typeof ANA.playback>
 }) {
-  const [send] = useState(() => account(wait))
+  const [send] = useState(() => account(wait, look))
   return (
     <Manage
       account={{ ...ACCOUNT, authorizeProfile: async () => 'approved' }}
@@ -98,11 +112,17 @@ function Page({
   )
 }
 
-const page = (section: ProfileSection, television: boolean, wait = 0) => ({
+const page = (
+  section: ProfileSection,
+  television: boolean,
+  wait = 0,
+  look?: Partial<typeof ANA.playback>,
+) => ({
   ...(television ? tv : phone),
   render: () => (
-    <ScreenFrame television={television}>
-      <Page section={section} television={television} wait={wait} />
+    // A TV's code page stands alone; the phone's settings are pages of Você.
+    <ScreenFrame television={television} tab={television ? undefined : 'you'}>
+      <Page section={section} television={television} wait={wait} look={look} />
     </ScreenFrame>
   ),
   play: async ({ canvas, userEvent }: Play) => {
@@ -115,6 +135,106 @@ const page = (section: ProfileSection, television: boolean, wait = 0) => ({
 
 export const PhonePlayback = page('playback', false)
 export const TVPlayback = page('playback', true)
+/** Her audio in order (#3937): up to the top and out, each kept by the Conta,
+ * and "Só estes" by itself. */
+const ordered = (television: boolean) => {
+  const reproducao = page('playback', television)
+  const rows = (canvasElement: HTMLElement) =>
+    [...canvasElement.querySelectorAll('div')]
+      .filter((node) => !node.children.length)
+      .flatMap((node) => /^\d\. .+/.exec(node.textContent ?? '')?.[0] ?? [])
+      .join()
+  return {
+    ...reproducao,
+    play: async (play: Play) => {
+      const { canvasElement, userEvent } = play
+      await reproducao.play(play)
+      const press = async (name: string) => {
+        const button = canvasElement.querySelector(`[aria-label^="${name}"]`)
+        if (!button) throw new Error('No button says ' + name)
+        await userEvent.click(button)
+        await new Promise((done) => setTimeout(done, 100))
+      }
+      const subtitles = '1. Português (Brasil),2. Inglês'
+      await press('Subir Português')
+      await press('Remover Áudio original')
+      expect(
+        'Portuguese, then English',
+        rows(canvasElement) === `1. Português (Brasil),2. Inglês,${subtitles}`,
+      )
+      expect(
+        'no way up from the top',
+        !canvasElement.querySelector('[aria-label^="Subir Português"]'),
+      )
+      // One save may still run while the next one waits (#3936).
+      expect(
+        'no pair of an older app beside the list',
+        saves.every((saved) => !('preferredAudioLanguage' in saved)),
+      )
+      await press('Só estes: nenhum outro áudio')
+      const on = canvasElement.querySelectorAll(
+        '[aria-label^="Só estes"] [aria-checked=true]',
+      )
+      expect('only the audio limited', on.length === 1)
+    },
+  }
+}
+
+export const PhoneLanguages = ordered(false)
+export const TVLanguages = ordered(true)
+
+function FourLanguages() {
+  const [list, setList] = useState(['original', 'pt-BR', 'en', 'de'])
+  return (
+    <LanguageOrder
+      title="Idiomas do áudio, em ordem"
+      add="Adicionar idioma de áudio"
+      options={[
+        ['original', 'Áudio original'],
+        ['pt-BR', 'Português (Brasil)'],
+        ['en', 'Inglês'],
+        ['de', 'Alemão'],
+      ]}
+      list={list}
+      change={setList}
+    />
+  )
+}
+
+/** "Subir" twice in a row (#3936): the remote is sent to the language on every
+ * move, as Android drops the focus of a row that changes place. */
+export const TVUpTwice = {
+  ...tv,
+  render: () => <FourLanguages />,
+  play: async ({ canvasElement, userEvent }: Play) => {
+    const sent: string[] = []
+    const views = HTMLElement.prototype as { requestTVFocus?: () => void }
+    const asked = views.requestTVFocus
+    views.requestTVFocus = function (this: HTMLElement) {
+      sent.push(this.getAttribute('aria-label') ?? '')
+    }
+    const upTwice = async () => {
+      const up = async () => {
+        await userEvent.click(
+          canvasElement.querySelector('[aria-label="Subir Alemão"]')!,
+        )
+        await settled(50)
+      }
+      await up()
+      const first = sent.length
+      await up()
+      expect(
+        'the remote back on Alemão at each move, not ' + sent.join(),
+        first > 0 &&
+          sent.length > first &&
+          sent.every((name) => name === 'Subir Alemão'),
+      )
+    }
+    await onTv(upTwice).finally(() => {
+      views.requestTVFocus = asked
+    })
+  },
+}
 export const PhoneProfile = page('profile', false)
 export const TVProfile = page('profile', true)
 
@@ -181,9 +301,61 @@ const line = () => {
 
 const YELLOW = 'rgb(255, 235, 59)'
 
-/** Personalizar (#3369): the line changes before the Conta answers, the
- * choices scroll under the preview, and closing keeps the last of two choices
- * made while the first was on its way. */
+const settled = (ms = 0) => new Promise((done) => setTimeout(done, ms))
+
+/** Moves a slider to the right: by the finger, or by `presses` of the arrow. */
+async function slide(
+  { userEvent }: Play,
+  television: boolean,
+  name: string,
+  presses: number,
+) {
+  const slider = choice(name) as HTMLElement
+  slider.scrollIntoView({ block: 'center' })
+  if (television) {
+    slider.focus()
+    await settled()
+    await userEvent.keyboard('{ArrowRight}'.repeat(presses - 1))
+    await settled()
+    const before = customize()!.textContent
+    // Held, and let go as soon as it counts as held.
+    const key = { key: 'ArrowRight', bubbles: true }
+    slider.dispatchEvent(new KeyboardEvent('keydown', { ...key, repeat: true }))
+    slider.dispatchEvent(new KeyboardEvent('keyup', key))
+    await settled()
+    expect('a held arrow to move at once', customize()!.textContent !== before)
+  } else {
+    const before = customize()!.textContent
+    const moves = async () => {
+      const { left, top, width } = slider.getBoundingClientRect()
+      const finger = (type: string, part: number) =>
+        slider.dispatchEvent(
+          new MouseEvent(type, {
+            bubbles: true,
+            buttons: type === 'mouseup' ? 0 : 1,
+            clientX: left + width * part,
+            clientY: top + 1,
+          }),
+        )
+      finger('mousedown', 0.5)
+      finger('mousemove', 0.7)
+      await settled()
+      finger('mousemove', 0.8)
+      finger('mouseup', 0.8)
+      await new Promise(requestAnimationFrame)
+      return customize()!.textContent !== before
+    }
+    // The browser tells the slider its width some frames after it draws it, and
+    // a finger before that moves nothing (#4361).
+    for (let i = 0; i < 60; i++) if (await moves()) break
+    expect('the slider to move', customize()!.textContent !== before)
+  }
+  await settled()
+}
+
+/** Personalizar (#3369, #3945): the line changes with the slider and the
+ * colour before the Conta answers, the choices scroll under the preview, one
+ * save says where a slider stopped, and closing keeps it all. */
 const customized = (television: boolean) => {
   const reproducao = page('playback', television, 300)
   return {
@@ -193,13 +365,25 @@ const customized = (television: boolean) => {
       await reproducao.play(play)
       await userEvent.click(canvas.getByText('Personalizar'))
       const medium = Number.parseFloat(line().fontSize)
-      await userEvent.click(choice('Tamanho, Muito grande'))
+      await slide(play, television, 'Tamanho', 20)
       expect('a larger line', Number.parseFloat(line().fontSize) > medium * 1.4)
       await userEvent.click(choice('Cor do texto, Amarela'))
       expect('a yellow line', line().color === YELLOW)
+      const before = saves.length
+      await userEvent.click(choice('Cor do texto, Outra cor'))
+      expect(
+        'saturation on the phone alone',
+        !customize()!.querySelector(
+          '[aria-label="Cor do texto, saturação"]',
+        ) === television,
+      )
+      await slide(play, television, 'Cor do texto, matiz', 10)
+      const mixed = line().color
+      expect('a line in another colour', mixed !== YELLOW)
+      expect('no save on the way', saves.length === before)
       const picture = customize()!.querySelector('[role=img]')!
       const { top } = picture.getBoundingClientRect()
-      const last = choice('Posição, No alto')
+      const last = choice('Opacidade do fundo')
       last.scrollIntoView({ block: 'end' })
       expect(
         'the preview in place',
@@ -211,9 +395,15 @@ const customized = (television: boolean) => {
           picture.getBoundingClientRect().bottom &&
           last.getBoundingClientRect().bottom <= window.innerHeight,
       )
-      // Both saves have answered.
-      await new Promise((done) => setTimeout(done, 900))
-      expect('the yellow line kept', line().color === YELLOW)
+      // It rested, and every save has answered.
+      await settled(1300)
+      expect('one save of the slider', saves.length === before + 1)
+      const kept = saves.at(-1)!
+      expect(
+        'no name of an app from before',
+        !('subtitleSize' in kept || 'subtitleStyle' in kept),
+      )
+      expect('the mixed colour kept', line().color === mixed)
       const close = television ? 'Voltar para Reprodução' : undefined
       await userEvent.click(
         close
@@ -230,3 +420,39 @@ const customized = (television: boolean) => {
 
 export const PhoneCustomize = customized(false)
 export const TVCustomize = customized(true)
+
+/** The largest line at the greatest height stays whole inside the preview, on
+ * the page and in Personalizar (#3936). */
+const highest = (television: boolean) => {
+  const reproducao = page('playback', television, 0, {
+    subtitleScale: 200,
+    subtitlePosition: '80%',
+  })
+  return {
+    ...reproducao,
+    play: async (play: Play) => {
+      await reproducao.play(play)
+      const inside = (what: string, root: Element) => {
+        const picture = root.querySelector('[role=img][aria-label^="Prévia"]')!
+        const { top, bottom } = picture.getBoundingClientRect()
+        const lines = [...picture.querySelectorAll('*')].filter(
+          (node) => node.textContent === SAMPLE_CUE && !node.children.length,
+        )
+        expect(
+          what,
+          lines.length > 0 &&
+            lines.every((node) => {
+              const drawn = node.getBoundingClientRect()
+              return drawn.top >= top - 1 && drawn.bottom <= bottom + 1
+            }),
+        )
+      }
+      inside('the line inside the page’s preview', play.canvasElement)
+      await play.userEvent.click(play.canvas.getByText('Personalizar'))
+      inside('the line inside Personalizar’s preview', customize()!)
+    },
+  }
+}
+
+export const PhoneHighest = highest(false)
+export const TVHighest = highest(true)

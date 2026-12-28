@@ -14,6 +14,7 @@ import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.SimpleCache
 import com.facebook.cache.disk.DiskCacheConfig
 import com.facebook.drawee.backends.pipeline.Fresco
+import com.facebook.imagepipeline.cache.MemoryCacheParams
 import com.facebook.react.bridge.BridgeReactContext
 import com.facebook.react.modules.fresco.FrescoModule
 import com.facebook.react.shell.MainPackageConfig
@@ -38,6 +39,7 @@ internal object VideoCache {
     internal fun budget(available: Long, limit: Int) =
         minOf(available.coerceAtLeast(0) / 10, limit.coerceIn(0, 4096) * MB)
     private var current: SimpleCache? = null
+    private var evictor: EdgesLast? = null
     @Volatile private var capacity = 0L
     /** How much of it a film may take ahead of the player (#3722): the oldest goes first, and it is the newest. */
     internal fun ahead() = capacity / 2
@@ -56,6 +58,11 @@ internal object VideoCache {
     private fun artworkBudget(context: Context) =
         minOf(64 * MB, budget(context.cacheDir.usableSpace, limit(context)) / 5)
 
+    /** The TV's pictures in memory. By default Fresco has room for 32 MB there and keeps no new one once those on
+     * the page fill it, as Início's posters do: the wide picture on screen was decoded again on the next step, and
+     * the open card blinked dark (#4180). All of the page fits in this, and three wide pictures (1280x720) she left. */
+    internal val tvPictures = MemoryCacheParams((96 * MB).toInt(), 256, (12 * MB).toInt(), Int.MAX_VALUE, Int.MAX_VALUE)
+
     fun images(context: Context): MainPackageConfig {
         val bytes = artworkBudget(context)
         val disk = DiskCacheConfig.newBuilder(context)
@@ -64,8 +71,9 @@ internal object VideoCache {
             .setMaxCacheSizeOnVeryLowDiskSpace(bytes / 4)
             .build()
         val config = FrescoModule.getDefaultConfigBuilder(BridgeReactContext(context))
-            .setMainDiskCacheConfig(disk).setDiskCacheEnabled(bytes > 0).build()
-        return MainPackageConfig(config)
+            .setMainDiskCacheConfig(disk).setDiskCacheEnabled(bytes > 0)
+        if (context.isTelevision()) config.setBitmapMemoryCacheParamsSupplier { tvPictures }
+        return MainPackageConfig(config.build())
     }
 
     @Synchronized fun clear(context: Context) {
@@ -110,14 +118,20 @@ internal object VideoCache {
         return if (bytes >= 8 * MB) bytes else 0
     }
 
+    /** One cache for the whole process. Free space falls as a film is kept, so the limit falls too, but the cache
+     * stays open: the film on screen reads from it, and a closed one fails its next read, a jump's (#3719). */
     @Synchronized private fun shared(app: Context, bytes: Long): SimpleCache {
-        if (current == null || bytes < capacity) {
-            release()
-            capacity = bytes
-            current = SimpleCache(File(app.cacheDir, "video"), EdgesLast(bytes),
-                StandaloneDatabaseProvider(app))
+        current?.let {
+            if (bytes < capacity) {
+                capacity = bytes
+                evictor?.shrink(it, bytes)
+            }
+            return it
         }
-        return requireNotNull(current)
+        val room = EdgesLast(bytes)
+        capacity = bytes
+        evictor = room
+        return SimpleCache(File(app.cacheDir, "video"), room, StandaloneDatabaseProvider(app)).also { current = it }
     }
 
     /** Whether the device still has the start of the file kept under [key]. */

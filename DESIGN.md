@@ -48,6 +48,8 @@ colors:
   classind-18: '#1d1815'
   on-classind: '#ffffff'
   on-classind-light: '#1a1216'
+  logo-plate: '#ddd7da'
+  logo-edge: '#130c10'
   dark-canvas: '#130c10'
   dark-raised: '#1d151a'
   dark-sunken: '#2a1f25'
@@ -220,7 +222,7 @@ Celular primeiro, a 390×844. A partir de 900px, as abas sobem para o topo e o F
 - Archivo (variável no peso e na largura) para tudo: a largura estreita faz os títulos, a normal o que se lê.
 - Filtros de três estados, desenhados como poltronas: incluir, excluir, nada.
 - Chapado: profundidade por tom e por fio de 1px, nunca por sombra.
-- Carregando tem a forma da peça. Não há spinner.
+- Carregando tem a forma da peça. Spinner, só no player, sobre um filme que fica na tela.
 - Claro e escuro desde o primeiro componente.
 
 ## Colors
@@ -229,7 +231,7 @@ Neutros quentes, puxados para o vinho, fazem a sala. Dois tons têm papel; o res
 
 ### Legendas do vídeo
 
-A Pessoa escolhe branco, amarelo (`#ffeb3b`), ciano (`#4dd0e1`) ou verde (`#8bc34a`) para as legendas. Essas cores seguem o Finder TV e valem só sobre o vídeo, nos dois temas.
+A legenda começa em amarelo-alaranjado (`#ffb52e`) com contorno preto. A Pessoa escolhe a cor do texto, da borda e do fundo entre as prontas (texto: laranja, branca, `#ffeb3b`, `#4dd0e1` e `#8bc34a`; borda e fundo: preta, `#424242`, `#0d2b52` e branca) ou qualquer outra. São dados do Perfil de reprodução, em `packages/finder/subtitle-appearance.ts`, e valem só sobre o vídeo, nos dois temas. Toda cor pronta se lê em cena clara e em cena escura (3:1, com a borda ou o fundo); uma combinação que some numa delas ganha um aviso (#3944).
 
 ### Primary
 
@@ -273,7 +275,7 @@ O selo da Ficha (`film-details.tsx`) usa as cores oficiais (`classind-l` a `clas
 
 ### Named Rules
 
-- **The Two Lights Rule.** Vermelho é o que você escolheu ou vai fazer. Âmbar é o que o app acha. Uma tela que pinta outra coisa de vermelho ou âmbar está mentindo sobre quem decidiu. A exceção é a barra de progresso do player, na luz do corredor por decisão do Dono (#2052).
+- **The Two Lights Rule.** Vermelho é o que você escolheu ou vai fazer. Âmbar é o que o app acha. Uma tela que pinta outra coisa de vermelho ou âmbar está mentindo sobre quem decidiu. A exceção é a barra de progresso do player e do controle da TV, na luz do corredor por decisão do Dono (#2052).
 - **The Swipe Exception.** Os quatro lados do swipe (swipe-no, swipe-yes, swipe-like, swipe-dislike) aparecem só no swipe e no tutorial dele. Fora delas, das cores das Pessoas e do selo da Classificação indicativa, toda cor é um neutro, o veludo, a luz do corredor ou erro/ok.
 - **The One Velvet Rule.** Um botão vermelho cheio por tela (ou por folha). O resto é secundário ou quieto; o escolhido é contorno de veludo sobre o veludo claro, nunca cheio, e o botão desligado é neutro (sunken, texto fg-2), nunca um veludo apagado (#1350).
 
@@ -315,7 +317,7 @@ Celular primeiro, 390×844. O ritmo é um só, com um token para cada distância
 - **The One Gap Rule.** A distância entre seções vem do `gap-section` do contêiner; a seção não traz margem nem respiro embaixo. O que só dá lugar ao anel de foco ou a um alvo de 44px é compensado com margem negativa e não entra na conta.
 - **The One Clearance Rule.** O fim da página é da casca: `AppShell`, `OutsideShell` e a página sem rede no site (`tab-room` com as abas, `section` sem elas), `pageRoom` e o Início no app. A página não põe `pb-*` própria. No site, o "Relatar problema" da casca fecha a página, e a folga vem depois dele.
 - Na margem, o que rola de lado sai dela (`-mx-gutter px-gutter`) e o primeiro item continua alinhado com o título.
-- A TV tem um menu só, o mesmo em toda página da casca (`tv-shell.tsx`, #3327): fechado em todas, só com os ícones (68px), e aberto por cima da página, com os nomes (240px), enquanto o foco está nele (#3552). A página começa ao lado do menu fechado e não se mexe quando ele abre; o Início com títulos passa por baixo dele. As páginas trocam uma por vez.
+- A TV tem um menu só, o mesmo em toda página da casca (`tv-shell.tsx`, #3327): fechado em todas, só com os ícones (95px, a pelo menos 48px da borda, onde nenhuma TV corta a imagem, #4147), e aberto por cima da página, com os nomes (279px), enquanto o foco está nele (#3552). A página começa ao lado do menu fechado e não se mexe quando ele abre; o Início com títulos passa por baixo dele. As páginas trocam uma por vez.
 - O Início da TV é a exceção à margem: os cards ficam ao lado do trilho recolhido, e o anel de foco sai para fora da linha do título.
 
 As telas entram no `section` com o redesenho de cada uma (mapa #2937). Já estão nele: Início, Explorar, Filtros, Você, Ajustes, Sobre o Finder, Contar como foi, Diário, Perfil, Amigos no site, a Casa, Meu gosto, a página do filme e da série e toda tela do `Screen`.
@@ -340,7 +342,7 @@ Chapado. A folha e o card se separam por tom (canvas, raised, sunken) e por fio 
 
 ### Named Rules
 
-- **The No Shadow Rule.** Nenhuma sombra com desfoque, deslocada ou gradiente (a lint `cohesion/no-shadow` vale para `ds/` também). O fundo do cabeçalho do filme se apaga na sala: no celular, antes de o título começar; na página larga e na TV, à esquerda, sob as palavras, e no pé (#2948); a tela de pausa do player põe o texto num gradiente que vem da esquerda e deixa a imagem à vista (#2050); o tempo nas Estatísticas fica sobre os pôsteres dela, que escurecem até raised no pé (`wall-shade`, #3193); o destaque do Início escurece a imagem sob as palavras e os botões, na base do pôster no celular e à esquerda no desktop e na TV, onde não há botões (#2937, D4 e D5; #3421); e os controles do player ficam sobre uma faixa escura no alto e outra no pé, com o meio da imagem limpo (#2052). Os dois do player ficam em `finder-player.css`. A trilha do segmentado que rola de lado apaga, por máscara, a borda que esconde mais opções (#1098): some o conteúdo, não muda o tom.
+- **The No Shadow Rule.** Nenhuma sombra com desfoque, deslocada ou gradiente (a lint `cohesion/no-shadow` vale para `ds/` também). O fundo do cabeçalho do filme se apaga na sala: no celular, antes de o título começar; na página larga e na TV, à esquerda, sob as palavras, e no pé (#2948); a tela de pausa do player põe o texto num gradiente que vem da esquerda e deixa a imagem à vista (#2050); o tempo nas Estatísticas fica sobre os pôsteres dela, que escurecem até raised no pé (`wall-shade`, #3193); o destaque do Início escurece a imagem sob as palavras e os botões, na base do pôster no celular e à esquerda no desktop (#2937, D4 e D5), e o cartão em foco do Início da TV, no pé, sob o título (#3955); e os controles do player ficam sobre uma faixa escura no alto e outra no pé, com o meio da imagem limpo (#2052). Os dois do player ficam em `finder-player.css`. A trilha do segmentado que rola de lado apaga, por máscara, a borda que esconde mais opções (#1098): some o conteúdo, não muda o tom.
 
 ## Shapes
 
@@ -353,7 +355,11 @@ Uma curva (`ease-house`, cubic-bezier(0.16, 1, 0.3, 1)) e duas durações: **sta
 
 O swipe (`ui/vote-sides.ts`) é o outro momento: o cartão segue o dedo e, ao votar, voa para o lado do Voto, girando, com a cor do lado e o carimbo; o botão daquele lado cresce e acende. Uma vibração curta, onde o navegador deixa, marca o ponto em que soltar vota.
 
-Com `prefers-reduced-motion`, nada se move: a folha aparece, o esqueleto fica parado, o cartão do swipe não gira nem voa (a cor e o carimbo ficam).
+Na TV, uma página se dissolve na seguinte (#3958): a que ela deixou some em 250ms por cima da nova, que já está inteira embaixo, e uma imagem que ainda não estava na memória termina de aparecer aos 400ms, depois das palavras. Uma seta corta o movimento.
+
+No Início da TV, um passo leva 250ms na mesma curva da casa (#3957): a fileira desliza para o alto da página, os pôsteres deslizam ao lado do cartão aberto, que não sai do lugar, e a imagem e as palavras dele passam de um título para o outro. Uma tecla acaba com o movimento, e com a seta segurada não há nenhum.
+
+Com `prefers-reduced-motion`, nada se move: a folha aparece, a página da TV troca de uma vez, o Início dela também, o esqueleto fica parado, o cartão do swipe não gira nem voa (a cor e o carimbo ficam) e os spinners do player ficam parados.
 
 ## Components
 
@@ -415,15 +421,13 @@ No app do celular e da TV, toda pergunta é o AlertDialog de `packages/finder/qu
 
 ### Barra de abas: `tab-bar.tsx`
 
-Quatro abas: Hoje, Explorar, Amigos, Você. No celular, presa embaixo, ícone e nome; a atual em brand-ink com o ícone preenchido e `aria-current="page"`. A partir de 900px, uma barra no topo com a marca do Finder (o F e o nome, em SVG na página) à esquerda, as quatro abas lado a lado, a atual com fundo brand-tint, e no fim o rosto de quem está em uso, para quem entrou com a Conta ou com a senha da Casa.
-
-### Topo do site: `slim-header.tsx`
-
-Para quem entrou com a Conta e no navegador da Casa, a marca à esquerda e o rosto de quem está em uso à direita, presos no alto: 57px no celular, com o fio, e 64px a partir de 900px, onde as abas ficam na mesma barra (#3674). O que prende no alto da página usa `--page-top` e fica embaixo dela; no celular, âncora e foco param abaixo dela pelo `scroll-padding` do `base.css`, e a seção não soma essa altura de novo. Com barra de ação na página, o topo some no celular junto com as abas.
+Quatro abas: Hoje, Explorar, Amigos, Você. No celular, presa embaixo, ícone e nome; a atual em brand-ink com o ícone preenchido e `aria-current="page"`. Para quem entrou, o ícone de Você é o rosto de quem assiste, de 24px, até três num grupo, um sobre o outro (`WatcherFaces`), e não há topo (#3685): o que prende no alto da página usa `--page-top`, que é 0 no celular e 64px a partir de 900px. A partir de 900px, uma barra no topo com a marca do Finder (o F e o nome, em SVG na página) à esquerda, as quatro abas lado a lado, a atual com fundo brand-tint, e no fim o rosto de quem está em uso, para quem entrou com a Conta ou com a senha da Casa.
 
 ### Rosto e o menu dele: `profile-menu.tsx` (site)
 
-O rosto de 32px (até três, num grupo) e a seta, num alvo de 44px. Abre uma folha `auto` abaixo de 900px e um `Popover` de 288px a partir daí, com quem está assistindo em title. Dentro, os rostos de 56px, três por linha, com o nome e uma linha caption (Infantil, PIN); o anel velvet marca quem está em uso. O PIN toma o lugar dos rostos, com Desbloquear e Cancelar, as palavras do app, e "Ver todos os perfis" depois de um PIN errado. Depois de um fio, as linhas da página (`MENU_ROW`). O nome da Casa só aparece quando há mais de uma. Com a Conta, os rostos são lidos no toque: até lá, três círculos e três linhas de esqueleto no lugar deles, e, se não vêm, um aviso com "Tentar de novo". No PIN de quem entrou, "Esqueci o PIN" em texto, depois de Desbloquear. Enquanto o servidor confere o PIN, ele fica no campo e o botão mostra que trabalha: no site, a linha que pulsa embaixo das palavras (`BusyLabel`); no app, a forma do texto no lugar dele, como no botão dos Filtros enquanto conta (`busy` do `Choice`). O leitor de tela ouve "Desbloqueando…".
+No celular, os rostos ficam na página Você (`ProfileMenuPanel` com `across`, #3685): "Quem está assistindo" em display, com "Editar perfil" em texto à direita; os de cada Casa numa linha só, até as bordas da tela, que rola de lado e abre com quem assiste à vista; e o que vem depois deles numa caixa em raised com fio. O PIN toma o lugar deles na própria página.
+
+A partir de 900px, o rosto de 32px (até três, num grupo) e a seta, num alvo de 44px, no fim da barra. Abre um `Popover` de 288px, com quem está assistindo em title. Dentro, os rostos de 56px, três por linha, com o nome e uma linha caption (Infantil, PIN); o anel velvet marca quem está em uso. O PIN toma o lugar dos rostos, com Desbloquear e Cancelar, as palavras do app, e "Ver todos os perfis" depois de um PIN errado. Depois de um fio, as linhas da página (`MENU_ROW`). O nome da Casa só aparece quando há mais de uma. Com a Conta, os rostos são lidos no toque: até lá, três círculos e três linhas de esqueleto no lugar deles, e, se não vêm, um aviso com "Tentar de novo". No PIN de quem entrou, "Esqueci o PIN" em texto, depois de Desbloquear. Enquanto o servidor confere o PIN, ele fica no campo e o botão mostra que trabalha: no site, a linha que pulsa embaixo das palavras (`BusyLabel`); no app, a forma do texto no lugar dele, como no botão dos Filtros enquanto conta (`busy` do `Choice`). O leitor de tela ouve "Desbloqueando…".
 
 ### O que o perfil em uso não abre: `profile-refused.tsx` (site)
 
@@ -437,11 +441,11 @@ O que mora numa aba, uma linha por tela: o nome e a seta. A seta é sempre o íc
 
 Os rostos são a tela (#3312): o Avatar grande e redondo, sem caixa, o nome embaixo e uma linha caption para o resto (Infantil, PIN, Última vez). No celular, dois por linha até quatro perfis e três a partir de cinco, com a última linha no meio; na TV, uma linha só. O que marca um perfil é o anel no Avatar: velvet no da última vez e em quem está no grupo, que ganha também o ✓ no canto, e branco no foco da TV. Embaixo, uma ação secundária, "Assistir em grupo"; o grupo se escolhe na mesma grade, e no app do celular "Quem escolhe" e o Continuar, o único velvet, ficam num pé preso. O resto é uma lista só (`RowGroup`), com Relatar problema por último.
 
-### Rosto e o menu dele: `profile-menu-view.tsx` (app)
+### Quem está assistindo: `you-faces.tsx`, `phone-tabs.tsx`, `profile-menu-view.tsx` (app)
 
-O Avatar de 32px no topo do celular, à direita da marca, num alvo de 48px que passa da margem para o rosto terminar nela (#3672); num grupo, até três, um sobre o outro com fio da cor da sala. Abre uma folha embaixo no celular e um painel no meio na TV: em title, quem está assistindo; os rostos de 64px (88px na TV), com o anel velvet e o ✓ em quem assiste; e o que vem depois deles numa lista (`RowGroup`). O PIN toma o lugar dos rostos na mesma folha, e Voltar passa por eles antes de fechar. Depois de um PIN errado, "Ver todos os perfis" leva a "Quem vai assistir?". Em Sua Conta, enquanto o perfil dela não chega, o lugar do rosto fica com um círculo sunken, e o menu já abre.
+O aplicativo do celular não tem topo (#3686). Na aba Você, o rosto de quem assiste fica no lugar do ícone, com 24px; num grupo, até três de 20px, um sobre o outro com fio da cor da barra; enquanto não se sabe de quem é, um círculo sunken. No alto da página Você: "Quem está assistindo" em display, com "Editar perfil" em texto à direita, que desce para a linha de baixo quando a fonte é grande; os rostos de 64px numa linha só, de uma borda da tela à outra, que rola de lado, com o anel velvet e o ✓ em quem assiste; e o que vem depois deles numa lista (`RowGroup`). O PIN abre numa folha embaixo, e Voltar a fecha. Depois de um PIN errado, "Ver todos os perfis" leva a "Quem vai assistir?".
 
-Na TV ele é o primeiro item do menu (#3673), na coluna dos ícones: 32px sozinho e 24px num grupo. Aberto, o nome em title-s e "Trocar perfil" em caption ao lado; o foco é o dos outros itens, e ele nunca fica marcado como a página atual.
+Na TV o rosto é o primeiro item do menu (#3673), na coluna dos ícones: 32px sozinho e 24px num grupo. Aberto, o nome em title-s e "Trocar perfil" em caption ao lado; o foco é o dos outros itens, e ele nunca fica marcado como a página atual. OK abre um painel no meio, com quem está assistindo em title e os rostos de 88px; o PIN toma o lugar deles, e Voltar passa por eles antes de fechar.
 
 ### Diário: `diary-grid.tsx`
 
@@ -479,19 +483,19 @@ Um `radiogroup`, o RadioGroup do shadcn (`shadcn/radio-group.tsx`). Trilho sunke
 
 ### Recomendação em destaque: `finder-hero.tsx`
 
-O começo do Início e da Casa (#2943), igual no app (`packages/finder/home-hero.tsx`): "Para você" em mark-ink (é o que o app acha), o título em **display**, os fatos, Assistir, o veludo da tela, e Minha lista, tudo dentro da imagem. Abaixo de 600px, um pôster 2:3 na margem da página, que nunca passa da barra de abas, com Assistir na largura dele (`control-lg`). A partir de 600px e na TV, a imagem de fundo vai de ponta a ponta, as palavras ficam na coluna da página, na metade esquerda, com a sinopse.
+O começo do Início e da Casa (#2943), igual no app (`packages/finder/home-hero.tsx`): "Para você" em mark-ink (é o que o app acha), o título em **display**, os fatos, Assistir, o veludo da tela, e Minha lista, tudo dentro da imagem. Abaixo de 600px, um pôster 2:3 na margem da página, que nunca passa da barra de abas, com Assistir na largura dele (`control-lg`). A partir de 600px, a imagem de fundo vai de ponta a ponta, as palavras ficam na coluna da página, na metade esquerda, com a sinopse.
 
-- Na TV, o destaque é só a prévia do card em foco (#3421): a imagem, o título, os fatos e até três linhas da sinopse, sem o nome da fileira e sem nada que o controle alcance. O que se faz com o título parte do card: OK, ou OK segurado.
+- A TV não tem destaque (#3955): o card em foco é largo (`packages/finder/wide-card.tsx`), 16:9 e da altura dos pôsteres ao lado, com o logo do filme no pé da imagem, ou o título em **title-l** sem um que se leia (`film-logo.tsx`, #3959), e, abaixo da imagem, os fatos e até três linhas da sinopse. Ele fica sempre no mesmo lugar, à esquerda, com a fileira no alto da página. No canto de cima, à esquerda, cabe um selo só (#3960): em âmbar, com quem do grupo o título combina; em tom neutro, os episódios novos de uma série (#3961) ou um prêmio. As medidas saem de `openCard` (`viewport.ts`): mude-as só ali. O que se faz com o título parte do card: OK, ou OK segurado.
 - No celular, as palavras ficam sobre a cor da sala, sem o pôster por baixo: o título impresso nele aparecia atrás da linha do ano. Na tela larga, o escuro da esquerda afina aos poucos (`packages/finder/hero-shade.ts`, repetido em `finder-hero.css`) e ainda cobre 75% no meio da imagem, onde as palavras acabam: leem a 4,5:1 sobre uma imagem branca e nenhuma borda aparece (#2947). Texto novo entra nesse mesmo bloco.
 - O pôster tem o fio de 1px em volta, que o separa da sala quando ele é preto.
 - O destaque é a sala escura nos dois temas.
 - Falta uma imagem: o pôster e a imagem de fundo se substituem, e sem as duas fica o F do Finder.
-- O trailer (`hero-trailer.tsx`, no site e no app) fica sobre a imagem e leva o mesmo escuro por cima, então as palavras leem igual. "Parar trailer" e o botão do som ficam, no site, no canto de baixo, à direita. Na TV, "Parar trailer" é o último botão da folha do card e não há botão do som (#3421); a página do filme e da série continua com os dois. Abaixo de 600px de largura ou 480px de altura não há trailer, e o código dele nem carrega.
+- O trailer (`hero-trailer.tsx`, no site e no app) fica sobre a imagem e leva o mesmo escuro por cima, então as palavras leem igual. "Parar trailer" e o botão do som ficam, no site, no canto de baixo, à direita. No Início da TV, ele toca dentro do card em foco, sob o título (`card-trailer.tsx`, #3956), "Parar trailer" é o último botão da folha do card e não há botão do som (#3421); a página do filme e da série continua com os dois. Abaixo de 600px de largura ou 480px de altura não há trailer, e o código dele nem carrega.
 - O esqueleto usa a caixa do destaque (`BOX` no site, `heroBox` no app): mude a altura só ali.
 - No Início de quem não tem Conta (#2989, `visitor-home.tsx`), a imagem (`HeroArt` com `aside`) vai de ponta a ponta no celular, logo abaixo do topo. A partir de 600px ela fica nos 62% da direita e a borda esquerda se desfaz na cor da sala: as palavras ficam ao lado, e um arquivo de 780px basta. O `sizes` diz menos que a largura real de propósito; aumentá-lo traz o arquivo de 1280px e atrasa a maior pintura da página.
 - Com o destaque, "O que assistir?" é secundário. Com uma Sessão hoje, o destaque sai e "Voltar para a Sessão" é o veludo; na primeira visita, o veludo é do guia e Assistir é secundário.
 
-Abaixo dele, no site e no celular, a pergunta e "O que assistir?" ficam numa linha só, também a 360px: se faltar largura, quebra a pergunta, nunca o botão. Na TV, a primeira fileira vem logo abaixo do destaque e o card dela cabe inteiro na tela; "Para começar" fica depois dessa fileira (#3421). A Última Sessão (`last-session.tsx`, no site e no app) fecha a página: um cartão em `raised` com o `RowCover` grande, os nomes com as estrelas e as ações secundárias, embaixo no celular e à direita a partir de 900px e na TV. As Sessões que faltam contar são uma linha de 44px no pé do mesmo cartão (#2944).
+Abaixo dele, no site e no celular, a pergunta e "O que assistir?" ficam numa linha só, também a 360px: se faltar largura, quebra a pergunta, nunca o botão. Na TV, a primeira fileira abre a página e o começo da seguinte fica à vista com a letra em 100% (#3955); "Para começar" fica depois dessa fileira (#3421). A Última Sessão (`last-session.tsx`, no site e no app) fecha a página: um cartão em `raised` com o `RowCover` grande, os nomes com as estrelas e as ações secundárias, embaixo no celular e à direita a partir de 900px e na TV. As Sessões que faltam contar são uma linha de 44px no pé do mesmo cartão (#2944).
 
 ### Lista de Sessões: `session-list.tsx`
 
@@ -507,19 +511,25 @@ Um botão secundário de 48px com a escolha de agora e a seta. Abaixo de 900px e
 
 ### Cartão de episódio: `episode-card.tsx`
 
-A imagem em 16:9 por cima, com o disco de reproduzir no meio, e ela inteira é o botão (#2976). Embaixo, ou ao lado da imagem na página do desktop (#2975), o nome com o ⋯ ao lado, uma linha com o estado em `brand-ink` e os fatos em fg-2, e duas linhas da sinopse. Nenhuma ação tem linha própria no cartão: o ⋯ abre a folha do episódio (`episode-menu.tsx`, #2977), com o código e o nome no título, a sinopse inteira e cada ação num botão da largura da folha. Uma ação sozinha fica no lugar do ⋯, em texto. O que o player diz (a falha e a saída dela) ocupa o lugar da imagem, no tamanho dela. A largura para onde o player para (`--player-room`), para a imagem e o vídeo terem o mesmo tamanho numa janela baixa. Sem imagem, "Temporada N" e "Episódio N" em display sobre a arte da série a 25%. No app é o `PhoneEpisode` de `phone-episodes.tsx`; na TV e a partir de 600px, a imagem fica ao lado do texto.
+A imagem em 16:9 por cima, com o disco de reproduzir no meio, e ela inteira é o botão (#2976). Embaixo, ou ao lado da imagem na página do desktop (#2975), o nome com o ⋯ ao lado, uma linha com o estado em `brand-ink` e os fatos em fg-2, e duas linhas da sinopse. Sob a sinopse, uma linha só de links em `brand-ink`, de 44px, com Detalhes e o que troca o idioma dela (#4415, #4419): Detalhes abre ali a sinopse inteira e os créditos, e só aparece quando dizem mais que o cartão; Ver original e Ver tradução ficam sempre à mão, e Traduzir espera os detalhes abertos. Nenhuma outra ação tem linha própria: o ⋯ abre a folha do episódio (`episode-menu.tsx`, #2977), com o código e o nome no título, a sinopse inteira e cada ação num botão da largura da folha. Uma ação sozinha fica no lugar do ⋯, em texto. O que o player diz (a falha e a saída dela) ocupa o lugar da imagem, no tamanho dela. A largura para onde o player para (`--player-room`), para a imagem e o vídeo terem o mesmo tamanho numa janela baixa. Sem imagem, "Temporada N" e "Episódio N" em display sobre a arte da série a 25%. No app é o `PhoneEpisode` de `phone-episodes.tsx`; na TV e a partir de 600px, a imagem fica ao lado do texto.
 
 ### Card do Finder e menu de opções
 
 O `FinderCard` de `finder-card.tsx` mostra a capa, o progresso, o episódio, o Já vi e a legenda. O `CardMenu` de `card-menu.tsx` envolve o link e põe o ⋯ na legenda, ao lado do título (#2940): os pontos, em fg-2 e sem disco, terminam na borda da capa, e o alvo de 44px começa embaixo dela e tem a altura da legenda. No site, o card dentro dele recebe `menu`, que guarda o lugar dos pontos no título; no app, o próprio `CardMenu` diz isso ao `TitleCard`. Na TV nenhum card tem o ⋯, nem um resultado da busca: o título vai até a borda da capa, o OK segurado no card abre a folha, e cada Para baixo vai à fileira seguinte (#3327, #3423). O ⋯ de uma página, como o do título, o de um episódio e o de Amigos, continua na TV.
 
-O ⋯ e o toque longo no card (na TV, o OK segurado) abrem a mesma folha (#2968): o `Sheet` no site e o `Dialog` no app, embaixo no celular e no meio na TV. Um card tem uma folha só, com o nome do título e nesta ordem: Assistir, quando dá para ver (o único botão cheio), Já vi, as cinco estrelas, Minha lista, Pôr numa nova Lista (que troca as opções pelo formulário de Listas, #2986), Ver detalhes, as ações da fileira e, na TV, Parar trailer ou Ver trailer, quando o trailer do destaque é o daquele título (#3421). Cada ação é um botão da largura da folha, e as estrelas ficam no meio (`centred`), nos três clientes (#2947). Já vi, a nota e Minha lista respondem na própria folha e no card atrás dela, e o Desfazer aparece ao lado do nome. O toque longo leva 500ms (`long-press.ts` no site) e não abre o título nem o menu do navegador; quem usa o teclado ou o leitor de tela chega a tudo pelo ⋯. Na TV, o leitor de tela ouve "Segure OK para mais opções" em cada card. A mesma frase aparece uma vez por aparelho no pé do primeiro Início com títulos, na pílula de "Volte de novo para sair" (`hint` de `tv-shell.tsx`), sem receber o foco nem mover a página (#3423). Ao fechar, o foco volta ao que abriu. A visitante vê Ver detalhes e os caminhos para Entrar.
+O ⋯ e o toque longo no card (na TV, o OK segurado) abrem a mesma folha (#2968): o `Sheet` no site e o `Dialog` no app, embaixo no celular e no meio na TV. Um card tem uma folha só, com o nome do título e nesta ordem: Assistir, quando dá para ver (o único botão cheio), Já vi, as cinco estrelas, Minha lista, Pôr numa nova Lista (que troca as opções pelo formulário de Listas, #2986), Ver detalhes, as ações da fileira e, na TV, Parar trailer ou Ver trailer, quando o trailer que toca no card é o daquele título (#3421). Cada ação é um botão da largura da folha, e as estrelas ficam no meio (`centred`), nos três clientes (#2947). Já vi, a nota e Minha lista respondem na própria folha e no card atrás dela, e o Desfazer aparece ao lado do nome. O toque longo leva 500ms (`long-press.ts` no site) e não abre o título nem o menu do navegador; quem usa o teclado ou o leitor de tela chega a tudo pelo ⋯. Na TV, o leitor de tela ouve "Segure OK para mais opções" em cada card. A mesma frase aparece uma vez por aparelho no pé do primeiro Início com títulos, na pílula de "Volte de novo para sair" (`hint` de `tv-shell.tsx`), sem receber o foco nem mover a página (#3423). Ao fechar, o foco volta ao que abriu. A visitante vê Ver detalhes e os caminhos para Entrar.
 
 ### Pôster e card do filme: `poster.tsx`, `finder-card.tsx`
 
 A capa em 2:3, cantos md. Sem imagem, o título escrito na capa, estreito. Sobre a capa ficam só os selos. A legenda são sempre duas linhas, para toda fileira ter uma altura só (#2940): o título, cortado em uma, e o ano com uma nota, a prevista em mark-ink ("★ 4,5 pra você") ou, sem ela, a do IMDb. Num card estreito sai o "pra você" e, no mais estreito, o ano. O leitor de tela ouve o nome inteiro, a duração, as duas notas e a confiança. O Já vi fica no pé da capa, num selo de 28px no tom da página, no corpo de **title-s**: a nota dela com a estrela em veludo ("★ 4,5") ou, sem nota, o ✓ (#2964). O selo âmbar no canto ("Escolha do app") é opcional.
 
 A barra de progresso (`PlaybackBar`, #2032): no pé da capa, 4px, o trilho em line e o assistido em brand, nunca cheio (até 99%); o leitor de tela ouve "assistido 49%". Vem só com a fração que o motor dá, estritamente entre 0 e 1 e nunca de um título que ela tirou de Continuar assistindo; sem fração, nada. Toda capa a mostra igual: a página do filme, as Prateleiras, Explorar, as Listas e as Sessões.
+
+### Controle da TV: `tv-remote-view.tsx`, `tv-remote-player.tsx`, `tv-remote-panel.tsx` (site), `remote-view.tsx`, `remote-player.tsx`, `remote-panel.tsx` (app)
+
+Duas faces e um botão que troca entre elas, sempre no mesmo lugar (#3764). O player tem a imagem em 16:9, os ícones do player e a barra em `mark`. Reproduzir é um disco cheio em fg, porque o veludo do controle é do OK. Cada painel abre de um ícone com o nome embaixo; um botão novo entra nessa linha, que quebra em duas. "Pular abertura" fica sobre a imagem, no canto de baixo à direita (no site largo, ao lado das palavras), para não mover nenhum botão. Em pé, os botões ficam embaixo da imagem; deitado e ao lado das teclas, sobre ela, com a sala escurecendo a imagem.
+
+O painel abre numa folha, com as linhas que a TV manda (#3765): a bandeira e o código, o nome, uma nota e a marca na que está em uso; uma Fonte usa o cartão dela. Uma página abre no lugar da outra, com "Voltar" ao lado do título. Enquanto a TV não responde, ficam as linhas em esqueleto.
 
 ### Cabeçalho da tela: `page-header.tsx`
 
@@ -561,11 +571,11 @@ Para listas: capa pequena, título, fatos e a primeira razão; à direita, a not
 
 No site, a data, Votar (ou “Retomar votação”) e o ⋯ ficam numa linha só, inteiros a 360px, e a lista começa logo depois dos Presentes (#3132). Até 410px, ao lado da votação, a data desce para title-l.
 
-A lista da Sessão (#2957) é um bloco raised com fio, uma linha por filme e um fio entre elas, não um card por filme. A linha: capa de 56px, número em fg-2 e título em title-s, ano e duração com uma Nota só, e um motivo em duas linhas no máximo, com os pontos da Força. Pelo menos quatro cabem numa tela de 390px. A linha inteira é o botão, e nenhuma ação se repete nela, fora o Sim e o Não do app. Aberta, mostra os motivos de cada Presente e as ações. No site ela abre no lugar; no app, por cima da página (`FilmRow` nos dois). A partir de 900px, e na TV, a lista tem duas colunas (#2982). O que os limites tiraram é uma linha só depois da lista.
+A lista da Sessão (#2957) é um bloco raised com fio, uma linha por filme e um fio entre elas, não um card por filme. A linha: capa de 56px, número em fg-2 e título em title-s, ano e duração com uma Nota só, e o motivo que mais conta, com os números dele, em duas linhas no máximo (#3826). Pelo menos quatro cabem numa tela de 390px. A linha inteira é o botão, e nenhuma ação se repete nela, fora o Sim e o Não do app. Aberta, mostra os motivos de cada Presente e as ações. No site ela abre no lugar; no app, por cima da página (`FilmRow` nos dois). A partir de 900px, e na TV, a lista tem duas colunas (#2982). O que os limites tiraram é uma linha só depois da lista.
 
 ### Cabeçalho do filme: `film-header.tsx`
 
-A primeira tela da página (#2948). A imagem vai de ponta a ponta atrás do topo. No celular ela se apaga (uma máscara) antes de a capa e o título começarem, então um título de qualquer tamanho se lê no tom da sala. A partir de 58rem ela enche a faixa e se apaga à esquerda e no pé, com a capa de 14rem e as palavras por cima. A capa e o título começam na mesma linha. Ao lado da capa: o título estreito, o original embaixo, os fatos e duas notas, a do IMDb, de 0 a 10, que leva à página dele, e a prevista, "★ 4,5" sobre "pra você · 84%", em mark-ink. Depois, embaixo da capa no celular e ao lado dela na página larga: Assistir em `lg`, o veludo da tela; Minha lista e Já vi, dois contornos iguais (`choice`) com ícone e palavra; e as estrelas dela, sempre à vista. `HEAD_COLUMN` dá a largura dos botões. Quando o player abre, ele ocupa a linha inteira embaixo da capa. Na página, um toque na capa a amplia na tela inteira (`poster-view.tsx`, #3495): inteira e no meio, com o Fechar no alto à esquerda; pinça, dois toques, roda e teclas (+, −, setas e 0) a aproximam até quatro vezes, e o Voltar, o Esc e um toque em volta a fecham. Título sem capa não abre nada. Na TV, a sinopse vem antes dos botões, Minha lista e Já vi ficam uma sobre a outra ao lado das estrelas, e as abas cabem na primeira tela (#3553). No app, `title-header.tsx` e `title-actions.tsx`; no celular, a capa também se amplia (`poster-view.tsx`, #3497), com pinça, dois toques e arrasto, e o Voltar ou o Fechar a fecham. Na TV ela é só a imagem: não há pinça.
+A primeira tela da página (#2948). A imagem vai de ponta a ponta atrás do topo. No celular ela se apaga (uma máscara) antes de a capa e o título começarem, então um título de qualquer tamanho se lê no tom da sala. A partir de 58rem ela enche a faixa e se apaga à esquerda e no pé, com a capa de 14rem e as palavras por cima. A capa e o título começam na mesma linha. Ao lado da capa: o título estreito, o original embaixo, os fatos e duas notas, a do IMDb, de 0 a 10, que leva à página dele, e a prevista, "★ 4,5" sobre "pra você · 84%", em mark-ink. As datas de estreia no Brasil são uma linha embaixo dos fatos; na TV, duas ao lado das notas (#3812). Depois, embaixo da capa no celular e ao lado dela na página larga: Assistir em `lg`, o veludo da tela; Minha lista e Já vi, dois contornos iguais (`choice`) com ícone e palavra; e as estrelas dela, sempre à vista. `HEAD_COLUMN` dá a largura dos botões. Quando o player abre, ele ocupa a linha inteira embaixo da capa. Na página, um toque na capa a amplia na tela inteira (`poster-view.tsx`, #3495): inteira e no meio, com o Fechar no alto à esquerda; pinça, dois toques, roda e teclas (+, −, setas e 0) a aproximam até quatro vezes, e o Voltar, o Esc e um toque em volta a fecham. Título sem capa não abre nada. Na TV, a sinopse vem antes dos botões, Minha lista e Já vi ficam uma sobre a outra ao lado das estrelas, e as abas cabem na primeira tela (#3553). No app, `title-header.tsx` e `title-actions.tsx`; no celular, a capa também se amplia (`poster-view.tsx`, #3497), com pinça, dois toques e arrasto, e o Voltar ou o Fechar a fecham. Na TV ela é só a imagem: não há pinça.
 
 O alto tem a volta e, na outra ponta, o ⋯ (`film-more.tsx`), com as ações raras em linhas (`menu` do `button-class.ts`). **Um menu só existe com três ações ou mais**; com menos, elas são contornos embaixo das estrelas (`inMenu` do `title-page.ts`).
 
@@ -581,7 +591,13 @@ O que ela escolheu tem uma aparência só: o contorno de veludo em volta do velu
 
 ### Linha de Evidência: `film-header.tsx`
 
-Uma linha do "Por que": três pontos da Força em mark-ink (é a leitura do app), a Força em palavras para o leitor de tela ("Força forte"), o texto, "pesa contra" escrito quando pesa contra e a Fonte embaixo, menor, nomeada ("Fonte: Wikidata"). Acima das linhas, `EvidenceKey` diz uma vez o que os pontos querem dizer ("Força: ●●● forte ●●○ moderada ●○○ fraca"), só com as palavras para o leitor de tela.
+Uma linha de "Por que cada um vai gostar" no exemplo do Cartaz: de quem é, o texto, "pesa contra" escrito quando pesa contra e a Fonte embaixo, menor, nomeada ("Fonte: Wikidata"). Uma Sessão salva antes dos números (#3826) mostra as linhas dela assim. Nenhuma linha tem grau, em pontos ou em palavras, nem os Declarados e Relatos da página de uma Pessoa (#3829).
+
+### Motivos: `title-reasons.tsx`
+
+"Por que você vai gostar" e "Por que você pode não gostar" (#3825): cada Motivo é uma frase inteira em `body-m`, sem pontos nem sinal, com a Fonte embaixo em caption. Três à vista por seção; o resto abre em "Mais N motivos". No app, cada Motivo é uma parada do controle e do leitor de tela (`title-sections.tsx`), e o botão continua no lugar, com o foco, depois de abrir.
+
+Na linha aberta do Cartaz (#3826), a mesma lista vem embaixo do nome de cada Presente (`GroupReasons`, nos dois), até três por pessoa. Os contrários ficam numa parte só deles, "Por que alguém pode não gostar". No site, os a favor não têm título à vista, só para o leitor de tela (#1644).
 
 ### Página do filme
 
@@ -589,7 +605,37 @@ Uma peça só (`ui/film-view.tsx`) para `/filme/<id>`, `/serie/<id>` e a folha c
 
 As abas (#2975, #2978) são Episódios, Sobre, Elenco e Parecidos, palavras em `control-m` sobre um fio, a atual em negrito com 2px de veludo embaixo. A aba já diz Episódios: a parte não repete um título, e o botão da temporada divide a linha com onde ela parou. Ficam presas no topo enquanto ela rola: sob a barra do site no desktop (`--page-top`), no topo da tela no celular e sob o cabeçalho da folha. O fundo é o da superfície onde estão (`canvas` na página, `raised` na folha). Uma parte nova entra em `TITLE_TABS` e `titleTabs` (`packages/finder/title-page.ts`) e em `TAB_IDS` (`film-sections.ts`), e um título com uma parte só não mostra abas. A parte fechada fica montada e escondida. O que rola até um ponto dela para abaixo das abas.
 
-No desktop, Sobre tem duas colunas, 3 para 2: a sinopse e o "Por que" à esquerda, o resto à direita. Sem "Por que", só a Ficha fica à direita. O episódio põe as palavras ao lado da imagem, para caber mais de um na tela, e o Elenco é uma grade. A Ficha mostra três nomes por função e "mais N" abre os outros.
+No desktop, Sobre tem duas colunas, 3 para 2: à esquerda, da sinopse aos prêmios e à crítica; à direita, de quem viu até o fim. Sem "Por que", a esquerda vai até as coleções e a direita começa na Ficha. O episódio põe as palavras ao lado da imagem, para caber mais de um na tela, e o Elenco é uma grade. A Ficha mostra três nomes por função e "mais N" abre os outros.
+
+### Seção de prévia: `preview-section.tsx`
+
+A moldura das seções longas da página do título (#4517), no site (`frontend/src/ui/`) e no app (`packages/finder/`): o título em `title-m`, "Ver tudo" na mesma linha e uma fileira de cartões, todos da altura que a seção dá em `card`. A seção pede a lista em `query` (site) ou `read` (app), desenha a fileira com um `PreviewCard` por item e, em `sheet`, a lista inteira. A moldura cuida do resto: pedir uma vez, perto da tela, os esqueletos na altura final, a falha com "Tentar de novo" e a lista vazia, que tira a seção.
+
+- `above` e `below` ficam em volta da fileira e recebem a lista ou, antes dela, nada: os chips, um aviso, o que um cartão abre no lugar. O que ocupa altura ali guarda o próprio lugar.
+- `start` abre a fileira num cartão que não é o primeiro, e `rail` diz qual fileira é, para outra abrir no cartão dela.
+- Sem `failed` nas palavras, a seção que falhou some da página. A causa vai para o relatório do mesmo jeito.
+- A seção ocupa a largura que recebe e não sabe o que há ao lado dela.
+- Na TV, a fileira segura a direita no último cartão, subir leva a "Ver tudo" e descer sai para a próxima seção.
+
+### Retrato: `person-portrait.tsx`
+
+O rosto grande de uma pessoa (#4525), no site (`frontend/src/ui/ds/`) e no app (`packages/finder/`): a foto em 4:5, com o canto `md`, sobre o nome e as funções. Quem tem página é um link só, foto e nome. A foto que falha dá lugar às iniciais, na mesma caixa. Quem não tem foto não leva retrato numa lista longa: vai para a lista compacta depois dele, só com o nome e as funções (`PersonWords` no site, `PersonName` no app). O retrato ocupa a largura do lugar que recebe; `packages/finder/portrait.ts` guarda a proporção e escolhe o tamanho da foto.
+
+### Logo de estúdio: `studio-logo.tsx`
+
+Um estúdio é o logo dele (#4524), no site (`frontend/src/ui/ds/`) e no app (`packages/finder/`), ou o nome, em sunken, quando não há logo ou ele não carrega. O logo do TMDB pode ser preto, branco ou de qualquer cor. Por isso ele fica numa placa clara (`logo-plate`), igual nos dois temas, com um fio de `logo-edge` em volta do desenho, que segura os logos claros. O leitor de tela ouve sempre o nome.
+
+### Linha do tempo das estreias: `film-releases.tsx`, `title-releases.tsx` (app)
+
+Uma seção de prévia com um cartão por data (#4522). Em cima do cartão vão o ano, só onde ele começa, e um traço em line-strong com um ponto. A data do Brasil troca o ponto pela palavra "Brasil", em canvas sobre fg: é um fato, então não leva veludo nem a luz do corredor. Um ano ou mais até a data seguinte é um traço pontilhado, com "18 anos depois" ao lado do ano, e nunca um espaço vazio. A data aberta tem a cara do escolhido, e os países dela ficam embaixo da fileira, em sunken.
+
+### Título sobre a bandeira: `film-other-titles.tsx`, `title-other-titles.tsx` (app)
+
+Uma seção de prévia com um cartão por título (#4523), na proporção da bandeira, 3 por 2. A bandeira (`cover`) enche o cartão e as palavras ficam no pé, sobre uma chapa em raised a 85%: título e país em fg leem a 4,5:1 ou mais sobre o branco e sobre o preto, nos dois temas. O título vai em `title-l`, `title-m` ou `title-s`, conforme o comprimento, para caber inteiro. Um título de vários países mostra a primeira bandeira e "Alemanha +2". Sem bandeira, o código do país fica no canto de cima, e "?" quando o IMDb não diz o país.
+
+### Grade de países: `country-grid.tsx`
+
+O "Ver tudo" por país (#4522), no site (`frontend/src/ui/`) e no app (`packages/finder/`): a busca em cima e uma grade de cartões com a bandeira `tile`, o nome e um detalhe de até três linhas. Um país abre embaixo da fileira dele, um por vez, com a cara do escolhido. Quem a usa dá a lista na ordem que quer e desenha o que um país abre. A busca ignora acentos e maiúsculas, e diz quando nenhum país serve (`packages/finder/country-search.ts`).
 
 ### Esqueletos: `skeleton.tsx`
 
@@ -615,9 +661,25 @@ A Nova Sessão, o Cartaz, o Link da Sessão e o swipe, Contar como foi e Como fo
 
 Desenhados à mão no mesmo traço (1,75px, pontas redondas), 24px por padrão; a aba atual preenche o ícone. Nenhum pacote de ícones.
 
-### Bandeiras: `language-flag.tsx`
+### Bandeiras dos idiomas: `language-flag.tsx`
 
 O idioma de um áudio ou de uma legenda é uma bandeira pequena com o código ao lado (PT, PT-PT, EN, ES, LAT); sem bandeira própria, só o código. As bandeiras são desenhos nossos, em `packages/finder/language-flags.json`, nunca emoji, que o Windows mostra como duas letras. As cores são as da bandeira e não contam na regra das duas luzes. Um idioma que é só palpite fica apagado, com "?" (#3645).
+
+### Bandeiras dos países: `country-flag.tsx`
+
+Um país é a bandeira dele, 3 por 2, num canto de `xs` com um fio de `line`, que segura as bandeiras brancas no tema claro. São outro conjunto, o `country-flag-icons` (MIT), copiado sem mudança em `frontend/public/flags/`. As cinco desenhadas por nós continuam só para os idiomas, e uma tela não troca uma pela outra: o idioma sempre leva o código ao lado, e o país, o nome.
+
+- A bandeira é enfeite, e o leitor de tela a pula. Quem a mostra escreve o nome do país ao lado ou embaixo.
+- Um país que acabou, uma área como "Mundial" e uma bandeira que não carregou mostram o código no mesmo quadro, em fg-2 sobre sunken.
+- Três tamanhos: `row` (30 por 20) numa linha de texto, `tile` (60 por 40) numa grade e `cover`, o fundo de um cartão que escreve sobre a parte de baixo dela: sem fio nem canto, que são os do cartão, e com o código no canto de cima.
+
+### Prêmios e crítica: `film-prizes.tsx` e, no app, `title-prizes.tsx`
+
+Uma faixa de peças de 104px que quebra na largura que recebe (#4526): três por linha num celular de 360px. Cada peça tem o desenho em 64px de altura, uma palavra em caption e o nome em `control-s`, tudo centrado.
+
+- **Selo.** Um traço nosso de `packages/finder/seals.json`, na grade dos ícones, dentro de uma moldura de 52px que diz o que ele é: medalha cheia em fg, com fita, para o prêmio ganho; aro em `line-strong` para a indicação; quadrado sunken para a lista. A palavra em cima do nome diz o mesmo. Nunca a marca, a estatueta ou o troféu de alguém; um prêmio sem desenho usa a estrela.
+- **Medidor.** O número em `title-l`, uma barra em fg sobre sunken com fio `line-strong` e a escala embaixo. Verde, vermelho e âmbar não entram: a crítica não é escolha dela nem palpite do app.
+- O desenho é enfeite para o leitor de tela. No app, a peça é uma parada só do controle e diz tudo ("Indicação: Urso de Ouro").
 
 ## Browser surfaces
 
@@ -640,7 +702,7 @@ O idioma de um áudio ou de uma legenda é uma bandeira pequena com o código ao
 
 - **Don't** pintar de vermelho ou âmbar fora dos papéis deles (The Two Lights Rule).
 - **Don't** pôr dois botões vermelhos cheios na mesma tela.
-- **Don't** usar spinner.
+- **Don't** usar spinner fora do player. Nele há dois: o que gira sobre a imagem parada enquanto o filme carrega, e a marca de troca, um arco de 12px no canto do botão de Qualidade ou de Voz, enquanto o arquivo que a Pessoa escolheu se apronta e o filme continua (decisão do Dono de 2026-12-26, #3911).
 - **Don't** usar sombra, gradiente decorativo ou desfoque de fundo.
 - **Don't** desenhar o cinema (rolo, claquete, pipoca, neon, grão).
 - **Don't** usar a forma de poltrona fora dos chips de filtro.

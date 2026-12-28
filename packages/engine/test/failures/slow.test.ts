@@ -50,6 +50,25 @@ test('the same slow screen adds up in one Falha with its route, and each report 
   expect(reports.map(({ report }) => report.took)).toEqual([9800, 4210])
 })
 
+test('a slow screen says where its time went, and only what the client knows', async () => {
+  const f = useFixture()
+  const admin = await asAdmin(f)
+  const report = async (change: object) =>
+    (await f.ok(failureReport((await keep(f, change)).id), {}, admin))!.report
+  expect(
+    await report({ answer: 3900.4, server: 3100, after: 310 }),
+  ).toMatchObject({ took: 4210, answer: 3900, server: 3100, after: 310 })
+  const unknown = await report({
+    client: 'tv',
+    answer: 3900,
+    server: '3100',
+    after: -1,
+  })
+  expect(unknown.answer).toBe(3900)
+  expect(unknown).not.toHaveProperty('server')
+  expect(unknown).not.toHaveProperty('after')
+})
+
 test('a report of slowness says no address, and only a page is slow', async () => {
   const f = useFixture()
   const admin = await asAdmin(f)
@@ -76,4 +95,81 @@ test('the admins read which screen is slow', async () => {
   await asAdmin(f)
   const { news } = await keep(f)
   expect(news).toMatchObject({ code: 'slow', route: '/filme/$id/' })
+})
+
+test('a slow playback start keeps took, file and steps under playback/slow_start', async () => {
+  const f = useFixture()
+  const admin = await asAdmin(f)
+  const { id } = await f.ok(
+    keepFailureReport({
+      watchers: [],
+      report: {
+        client: 'site',
+        operation: 'playback',
+        code: 'slow_start',
+        took: 9420.6,
+        film: 'tt9000102',
+        file: { name: 'Mare.Baixa.2012.1080p.mkv', provider: 'torrentio' },
+        steps: [
+          { step: 'start', ago: 9420, duration: 4100, reason: 'success' },
+        ],
+      },
+    }),
+  )
+  const kept = (await f.ok(failureReport(id), {}, admin))!.report
+  expect(kept).toMatchObject({
+    operation: 'playback',
+    code: 'slow_start',
+    took: 9421,
+    file: { name: 'Mare.Baixa.2012.1080p.mkv', provider: 'torrentio' },
+    steps: [{ step: 'start', ago: 9420, duration: 4100, reason: 'success' }],
+  })
+})
+
+test('a screen with low FPS adds up by route and keeps bounded fps metrics', async () => {
+  const f = useFixture()
+  const admin = await asAdmin(f)
+  const base = {
+    client: 'phone',
+    operation: 'page',
+    code: 'low_fps',
+    route: '/explorar',
+    fps: { low: 18.4, mean: 42.6, worst: 95.2, ms: 2400 },
+  }
+  const first = await f.ok(keepFailureReport({ watchers: [], report: base }))
+  const other = await f.ok(
+    keepFailureReport({
+      watchers: [],
+      report: { ...base, route: '/filme/$id/' },
+    }),
+  )
+  expect(other.failure).not.toBe(first.failure)
+  expect(
+    (await f.ok(failureReport(first.id), {}, admin))!.report,
+  ).toMatchObject({
+    operation: 'page',
+    code: 'low_fps',
+    route: '/explorar',
+    fps: { low: 18, mean: 43, worst: 95, ms: 2400 },
+  })
+
+  const list = await f.ok(failures, {}, admin)
+  expect(list.map(({ client, code, route }) => [client, code, route])).toEqual([
+    ['phone', 'low_fps', '/filme/$id/'],
+    ['phone', 'low_fps', '/explorar'],
+  ])
+
+  const bad = await f.ok(
+    keepFailureReport({
+      watchers: [],
+      report: {
+        ...base,
+        route: '/voce',
+        fps: { low: -1, mean: 1001, worst: Number.POSITIVE_INFINITY, ms: -5 },
+      },
+    }),
+  )
+  expect(
+    (await f.ok(failureReport(bad.id), {}, admin))!.report,
+  ).not.toHaveProperty('fps')
 })

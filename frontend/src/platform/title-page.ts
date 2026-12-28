@@ -2,11 +2,15 @@ import { onOwnList, seenBy } from '#/ui/film-marks'
 import { createHash } from 'node:crypto'
 import { filmVersion } from '@filmes/finder/edits'
 import {
+  audioProfile,
   favoritedBy,
   filmPage,
+  filmReleases,
   friendsWatched,
   listsWithFilm,
+  outsideReviewsOffered,
   predictionBreakdown,
+  titleWriteups,
   watchProviders,
   type Engine,
   type FilmDetails,
@@ -15,6 +19,7 @@ import {
   type Outcome,
 } from '@filmes/engine'
 import { evidenceInStars } from '@filmes/engine/star-wording'
+import type { FacetKind } from '@filmes/finder/facet-page'
 import type {
   FichaRow,
   FriendsWatchedView,
@@ -24,15 +29,33 @@ import type {
   TitleHeaderFacts,
   TitlePage,
   TitleSocial,
+  TitleWriteupsPage,
+  TitleWriteupsView,
   TitleYou,
 } from '@filmes/finder/title-page'
+import type { SagaFilm } from '@filmes/finder/sagas'
 import type { WatchOffers } from '@filmes/finder/watch-offers'
+import { titlePrizes, titleScores } from '@filmes/finder/prizes'
 import { firstNames, TITLE_PAGE } from '@filmes/finder/title-page'
+import { brazilLine } from '@filmes/finder/release-dates'
+import { titlesElsewhere } from './other-titles'
 import { ownSourceText } from '#/ui/account-labels'
-import { FILM_ACTIONS } from '#/ui/film-declared'
-import { FILM_DETAILS, foreignRating, ratingCountry } from '#/ui/ficha-words'
-import { FILM_PAGE, viewerFacts, whyTitle } from '#/ui/film-declared'
-import { titleCards, type CardSource } from './title-cards'
+import {
+  CREW_ROLES,
+  FILM_DETAILS,
+  foreignRating,
+  hasCrew,
+  isFaceRole,
+  ratingCountry,
+} from '#/ui/ficha-words'
+import {
+  FILM_PAGE,
+  viewerFacts,
+  viewerReasons,
+  whyTitle,
+} from '#/ui/film-declared'
+import { seenElsewhereText, titleCards, type CardSource } from './title-cards'
+import { newsOffered } from './title-news'
 
 // The title page's view model (#2153, ADR 0017): the one place the server
 // says what the page of a film or a series shows beside its header. The
@@ -130,6 +153,32 @@ async function watchOf(
   return null
 }
 
+/** When film `id` opens in every country (#3812), for the section that asks
+ * when it comes near; `unknown` out of the Catálogo, null when the engine failed
+ * (logged). */
+export async function releasesEverywhere(engine: Engine, id: string, log: Log) {
+  const outcome = await engine.run(filmReleases({ film: id }))
+  if (outcome.exitCode === 0) return outcome.output.releases
+  if (outcome.output.error.code === 'unknown_target') return 'unknown'
+  log(outcome)
+  return null
+}
+
+/** When a film opens (#3812): Brazil's dates in words, and whether other
+ * countries have any. Nothing for a series, nor when the engine failed
+ * (logged). */
+async function releasesOf(engine: Engine, page: FilmPage, log: Log) {
+  if (page.kind === 'show') return {}
+  const found = outputOf(await engine.run(filmReleases({ film: page.id })), log)
+  if (!found) return {}
+  return {
+    brazil: brazilLine(found.brazil),
+    foreignReleases: found.releases.some(({ code }) => code !== 'BR')
+      ? (true as const)
+      : null,
+  }
+}
+
 async function friendsOf(
   engine: Engine,
   id: string,
@@ -138,6 +187,92 @@ async function friendsOf(
 ): Promise<FriendsWatchedView | null> {
   return outputOf(await engine.run(friendsWatched({ film: id, viewer })), log)
 }
+
+/** How many Resenhas the page has in sight before she asks for the rest. */
+const FIRST_WRITEUPS = 3
+
+/** A page of the Finder's Resenhas of the title (#3832), as `viewer` may see
+ * them; null when the engine failed (logged). */
+export async function titleWriteupsPage(
+  engine: Engine,
+  id: string,
+  viewer: string | null,
+  { log, cursor, limit }: { log: Log; cursor?: string; limit?: number },
+): Promise<TitleWriteupsPage | null> {
+  const page = outputOf(
+    await engine.run(
+      titleWriteups({
+        film: id,
+        viewer,
+        ...(cursor !== undefined && { cursor }),
+        ...(limit !== undefined && { limit }),
+      }),
+    ),
+    log,
+  )
+  if (!page) return null
+  const { total, next, canReact } = page
+  // To anyone else, her initial (#1951).
+  const avatar =
+    viewer !== null &&
+    page.items.some(({ person }) => person.handle === viewer) &&
+    outputOf(
+      await engine.run(audioProfile({ person: viewer }), { owner: viewer }),
+      log,
+    )?.avatar
+  return {
+    total,
+    next,
+    canReact,
+    items: page.items.map(({ person, entry, hidden, ...given }) => ({
+      id: entry.id,
+      target: entry.target,
+      person: {
+        ...person,
+        ...(avatar && person.handle === viewer && { avatar }),
+      },
+      watched: entry.watched,
+      rating: entry.rating,
+      rewatched: entry.rewatched,
+      text: entry.writeup,
+      spoiler: entry.spoiler,
+      counts: {
+        hearts: given.hearts,
+        comments: given.comments,
+        // No one hearts her own.
+        ...(canReact && person.handle !== viewer && { hearted: given.hearted }),
+      },
+      ...(hidden && { hidden }),
+    })),
+  }
+}
+
+/** The first few, for the title's page; null with none. */
+async function firstWriteups(
+  engine: Engine,
+  id: string,
+  viewer: string | null,
+  log: Log,
+): Promise<TitleWriteupsView | null> {
+  const page = await titleWriteupsPage(engine, id, viewer, {
+    log,
+    limit: FIRST_WRITEUPS,
+  })
+  if (!page?.total) return null
+  const { next: _, ...first } = page
+  return first
+}
+
+/** Whether the page has the rail of the reviews from Trakt
+ * (#3833). Asking takes none of Trakt's time. */
+const outsideOf = async (
+  engine: Engine,
+  film: string,
+  viewer: string | null,
+  log: Log,
+) =>
+  outputOf(await engine.run(outsideReviewsOffered({ film, viewer })), log) ||
+  null
 
 async function breakdownOf(
   engine: Engine,
@@ -179,13 +314,26 @@ const withNames = (
     ? rows.map((r) => ({ ...r, names: list.map(({ name }) => name) }))
     : rows
 
-const CREW = [
-  'director',
-  'writer',
-  'cinematography',
-  'producer',
-  'music',
-] as const
+/** Countries, languages or studios, each with its page, which the app opens
+ * (#3818). */
+const facetRow = (
+  kind: FacetKind,
+  words: readonly [string, string],
+  list: FilmDetails['countries'],
+  look?: { look: FichaRow['look']; logos?: Readonly<Record<string, string>> },
+): FichaRow[] =>
+  row(words, list).map((r) => ({
+    ...r,
+    ...(look && { look: look.look }),
+    ...((look || list.some(({ id }) => id !== null)) && {
+      links: list.map(({ id, name, code }) => ({
+        name,
+        ...(look?.look === 'countries' && code && { code }),
+        ...(id !== null && look?.logos?.[id] && { logo: look.logos[id] }),
+        ...(id !== null && { facet: { kind, id } }),
+      })),
+    }),
+  }))
 
 /** The Ficha técnica in words, as the web's lays it out, the cast and
  * the rating apart. */
@@ -194,18 +342,37 @@ function fichaOf(details: FilmDetails): FichaRow[] {
     ...(details.runtime
       ? [{ label: FILM_DETAILS.runtime, value: details.runtime }]
       : []),
-    ...row(FILM_DETAILS.countries, details.countries),
-    ...row(FILM_DETAILS.languages, details.originalLanguages),
-    ...CREW.flatMap((role) =>
+    ...facetRow('country', FILM_DETAILS.countries, details.countries, {
+      look: 'countries',
+    }),
+    ...facetRow('language', FILM_DETAILS.languages, details.originalLanguages),
+    ...CREW_ROLES.flatMap((role) =>
       withNames(
         row(
           [FILM_DETAILS.crew[role], FILM_DETAILS.crew[role]],
           details.crew[role],
         ),
         details.crew[role],
+      ).map((r) =>
+        isFaceRole(role) || details.crew[role].some((member) => member.id)
+          ? {
+              ...r,
+              ...(isFaceRole(role) && { look: 'faces' as const }),
+              credits: details.crew[role].map(({ id, name }) => ({
+                name,
+                ...(id && { id }),
+                ...(isFaceRole(role) &&
+                  id &&
+                  present({ photo: details.pictures?.people[id] })),
+              })),
+            }
+          : r,
       ),
     ),
-    ...row(FILM_DETAILS.studios, details.studios),
+    ...facetRow('studio', FILM_DETAILS.studios, details.studios, {
+      look: 'studios',
+      logos: details.pictures?.studios,
+    }),
     ...row(FILM_DETAILS.distributors, details.distributors),
   ]
 }
@@ -220,32 +387,31 @@ function present<T extends object>(fields: T) {
   ) as { [K in keyof T]?: NonNullable<T[K]> }
 }
 
-/** The films of its series and of its TMDB collection, as cards, the
- * page's own film left out. */
+/** Its series and its TMDB collection, with the heading of each. */
+const sagaGroups = (page: FilmPage) => [
+  ...page.series.map((s) => ({ ...s, heading: FILM_PAGE.series(s.name) })),
+  ...(page.tmdbCollection
+    ? [
+        {
+          ...page.tmdbCollection,
+          id: 'tmdb',
+          heading: FILM_PAGE.tmdbCollection(page.tmdbCollection.name),
+        },
+      ]
+    : []),
+]
+
+/** The films of its series and of its TMDB collection, as cards: the sagas
+ * of the page (#4535), and the rows of an app from before them. */
 async function relatedOf(
   engine: Engine,
   page: FilmPage,
   person: string | null,
   allowed: Allowed | undefined,
 ) {
-  const groups = [
-    ...page.series.map((s) => ({
-      heading: FILM_PAGE.series(s.name),
-      films: s.films,
-    })),
-    ...(page.tmdbCollection
-      ? [
-          {
-            heading: FILM_PAGE.tmdbCollection(page.tmdbCollection.name),
-            films: page.tmdbCollection.films,
-          },
-        ]
-      : []),
-  ]
-  const ids = [
-    ...new Set(groups.flatMap((g) => g.films.map((film) => film.id))),
-  ].filter((id) => id !== page.id)
-  if (ids.length === 0) return []
+  const groups = sagaGroups(page)
+  const ids = [...new Set(groups.flatMap((g) => g.films.map(({ id }) => id)))]
+  if (ids.length === 0) return {}
   const kept = new Set(allowed ? await allowed(ids) : ids)
   const sources: CardSource[] = groups
     .flatMap((g) => g.films)
@@ -257,17 +423,47 @@ async function relatedOf(
   const cards = new Map(
     (await titleCards(engine, person, sources)).map((card) => [card.id, card]),
   )
-  return groups.flatMap(({ heading, films }) => {
-    const shown = films.flatMap((film) => cards.get(film.id) ?? [])
-    return shown.length ? [{ heading, films: shown }] : []
+  const shown = groups.flatMap(({ id, name, heading, films }) => {
+    const own = films.flatMap(({ id: film, current }, at): SagaFilm[] => {
+      const card = cards.get(film)
+      if (!card) return []
+      return [{ ...card, place: at + 1, ...(current && { current }) }]
+    })
+    const others = films.flatMap((film) =>
+      film.id === page.id ? [] : (cards.get(film.id) ?? []),
+    )
+    // A saga of this title alone goes with nothing.
+    return own.some(({ current }) => !current)
+      ? [{ heading, others, whole: films, saga: { id, name, films: own } }]
+      : []
   })
+  return {
+    related: shown.map(({ heading, others }) => ({ heading, films: others })),
+    // Of two as short, the series come by name, and before the collection.
+    sagas: shown
+      .toSorted((a, b) => a.whole.length - b.whole.length)
+      // The same films under two names, as a series and TMDB's collection of
+      // it, are one saga: the first.
+      .filter(
+        ({ whole }, at, all) =>
+          all.findIndex((other) => sameFilms(other.whole, whole)) === at,
+      )
+      .map(({ saga }) => saga),
+  }
 }
+
+type Films = readonly { readonly id: string }[]
+
+const sameFilms = (some: Films, others: Films) =>
+  some.length === others.length &&
+  some.every(({ id }) => others.some((film) => film.id === id))
 
 /** The Catálogo's part of the page, the same for anyone who looks. */
 export function catalogDetails(details: FilmDetails) {
   return present({
     ageRating: ageRatingOf(details),
     backdrop: details.backdrop,
+    logo: details.logo,
     ficha: fichaOf(details),
     cast: details.cast.map((member) =>
       present({
@@ -309,18 +505,34 @@ async function aboutOf(
   page: FilmPage,
   person: string | null,
   allowed: Allowed | undefined,
+  log: Log,
 ): Promise<TitleAbout> {
   const { details } = page
+  const [releases, titles, related] = await Promise.all([
+    releasesOf(engine, page, log),
+    titlesElsewhere(engine, page.id, log),
+    relatedOf(engine, page, person, allowed),
+  ])
   return {
     imdbUrl: page.imdbUrl,
     ...present({
       ...catalogDetails(details),
+      originalLanguages: details.originalLanguages,
       votes: page.votes > 0 ? FILM_PAGE.votes(page.votesText) : null,
       trailer: page.trailer,
-      related: await relatedOf(engine, page, person, allowed),
+      otherVideos: page.otherVideos,
+      ...releases,
+      otherTitles:
+        Array.isArray(titles) && titles.length > 0 ? (true as const) : null,
+      ...related,
       otherRelease: await otherReleaseOf(engine, page, person, allowed),
-      distinctions: [...page.awards, ...page.curatedLists],
-      critics: page.critics,
+      prizes: titlePrizes(page),
+      scores: titleScores(page),
+      distinctions: [...page.awards, ...page.curatedLists].map(
+        ({ text }) => text,
+      ),
+      critics: page.critics.map(({ text }) => text),
+      fullCrew: hasCrew(details) ? (true as const) : null,
     }),
   }
 }
@@ -358,20 +570,15 @@ function youOf(
     whyTitle: whyTitle(viewer),
     why: viewer.lines.map((line) => ({
       text: evidenceInStars(line.text),
-      strength: line.strength,
       ...present({
         against: line.against ? (true as const) : null,
         source: ownSourceText(line.source),
       }),
     })),
+    reasons: viewerReasons(viewer),
     actions: actionsOf(viewer),
     ...present({
-      seenElsewhere:
-        viewer.seenElsewhere.length > 0
-          ? FILM_ACTIONS.seenElsewhere(
-              viewer.seenElsewhere.map((from) => ownSourceText(from) ?? from),
-            )
-          : null,
+      seenElsewhere: seenElsewhereText(viewer.seenElsewhere),
       predicted: predicted && {
         value: predicted.value,
         confidence: predicted.confidence,
@@ -404,15 +611,21 @@ export async function titlePageOf(
   { friends, log, allowed, owner }: Options,
 ): Promise<TitlePage> {
   const person = page.viewer?.person ?? null
-  const [about, watch, social, watched, breakdown] = await Promise.all([
-    aboutOf(engine, page, person, allowed),
-    watchOf(engine, page.id, log),
-    socialOf(engine, page.id, person, log),
-    friends && person !== null ? friendsOf(engine, page.id, person, log) : null,
-    person !== null && page.viewer?.predicted
-      ? breakdownOf(engine, person, page.id, log)
-      : null,
-  ])
+  const [about, watch, social, watched, writeups, outside, news, breakdown] =
+    await Promise.all([
+      aboutOf(engine, page, person, allowed, log),
+      watchOf(engine, page.id, log),
+      socialOf(engine, page.id, person, log),
+      friends && person !== null
+        ? friendsOf(engine, page.id, person, log)
+        : null,
+      firstWriteups(engine, page.id, person, log),
+      outsideOf(engine, page.id, person, log),
+      page.kind === 'film' ? newsOffered(engine, page.id, person, log) : null,
+      person !== null && page.viewer?.predicted
+        ? breakdownOf(engine, person, page.id, log)
+        : null,
+    ])
   return {
     id: page.id,
     ...(page.kind === 'show' && { kind: 'show' as const }),
@@ -424,6 +637,9 @@ export async function titlePageOf(
       watch,
       social,
       friends: watched,
+      writeups,
+      outside,
+      news,
       viewerProgress: projectProgress(page),
       progress: owner && progressOf(page, owner),
     }),

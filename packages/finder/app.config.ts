@@ -16,12 +16,16 @@ const ROUTED = [
   'filme',
   'serie',
   'nome',
+  'estudio',
+  'pais',
+  'idioma',
   'explorar',
   'buscar',
   'sessoes',
   'voce',
   'amigos',
   'downloads',
+  'para-ver',
 ]
 /** The site's pages that open in the app (#2756): the routes of ROUTED the
  * site has too and two of its QRs, on verified https links. Plain `path` and `pathPrefix`: an
@@ -31,12 +35,16 @@ const SITE_PATHS = [
   { pathPrefix: '/filme/' },
   { pathPrefix: '/serie/' },
   { pathPrefix: '/nome/' },
+  { pathPrefix: '/estudio/' },
+  { pathPrefix: '/pais/' },
+  { pathPrefix: '/idioma/' },
   { path: '/sessoes' },
   { pathPrefix: '/sessoes/' },
   { path: '/explorar' },
   { path: '/buscar' },
   { path: '/voce' },
   { path: '/amigos' },
+  { path: '/para-ver' },
   // The browser brings her back signed in (#3198).
   { path: SIGN_IN_RETURN },
   // The QRs the app opens itself (#3038): Conectar celular and the Link da

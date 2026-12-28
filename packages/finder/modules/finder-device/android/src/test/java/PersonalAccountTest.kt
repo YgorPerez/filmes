@@ -187,6 +187,11 @@ class PersonalAccountTest {
         assertEquals(200, account.read("feed", mapOf("blocos" to "1")).first)
         assertEquals("1", site.urls.last().queryParameter("blocos"))
         assertEquals(200, account.read("bloco", mapOf("de" to "ana", "id" to "semana-2026-11-16")).first)
+        // Para ver, with every word of its address (#3684).
+        site.routes["/api/pessoal/para-ver"] = mutableListOf(200 to """{"films":[],"total":0,"next":null}""")
+        val asked = mapOf("situacao" to "comecados", "ordem" to "curtos", "tipo" to "serie", "sem-tipo" to "anime", "cursor" to "two")
+        assertEquals(200, account.read("para-ver", asked).first)
+        for ((word, value) in asked) assertEquals(value, site.urls.last().queryParameter(word))
         assertThrows(IllegalArgumentException::class.java) { account.read("seguir") }
     }
 
@@ -518,6 +523,30 @@ class PersonalAccountTest {
         // A site from before it says nothing of a Casa.
         assertEquals("done", tapOnce(phone.site, phone.store, tokens(1)))
         assertEquals(null, phone.store.deviceToken())
+    }
+
+    @Test fun theCodeConnectsHerCasaTooAndOnlyWhenThePhoneAsked() {
+        var site = site()
+        val store = FinderStore(app, key = { key })
+        fun byCode(casa: Boolean, connect: (JSONObject) -> Unit): String {
+            // Each answer of the fake site is good once.
+            site = site()
+            val account = PersonalAccount(site.client, records)
+            site.routes["/oauth/token"] = mutableListOf(200 to connected())
+            account.start(casa)
+            assertEquals(casa, site.seen.last().third.contains("casa=sim"))
+            return account.poll(connect)
+        }
+        // In a Casa already: it asks for none, and takes none that comes all the same.
+        assertEquals("done", byCode(false) { error("Not asked for") })
+        // The Casa could not be kept: she is in, and the access leaves the Casa's list.
+        assertEquals("unpaired", byCode(true) { error("Not kept") })
+        assertEquals(Triple("/api/tv/sair", "Bearer hers.secret", "{}"), site.seen.last())
+        val account = PersonalAccount(site.client, records)
+        assertTrue(account.signedIn())
+        assertEquals("done", byCode(store.canPair()) { store.acceptGrant(it) })
+        assertEquals("hers.secret", store.deviceToken())
+        assertEquals("bruno", account.person())
     }
 
     @Test fun aCasaEnteredByItsPasswordMeanwhileEndsTheConfirmationWithItsCasa() {

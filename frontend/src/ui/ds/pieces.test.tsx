@@ -13,7 +13,8 @@ import {
   EvidenceText,
 } from './film-header'
 import { Poster } from './poster'
-import { FinderCard, FinderCardSkeleton } from './finder-card'
+import { FinderCard } from './finder-card'
+import { FinderCardSkeleton } from './finder-card-skeleton'
 import { formatNota } from './nota'
 import { preloadSheet, Sheet } from './sheet'
 import { scrollSheetTo } from './sheet-behaviour'
@@ -52,6 +53,23 @@ describe('pieces', () => {
       cleanup()
       render(<TabBar hrefs={HREFS} />)
       expect(document.querySelector('[aria-current]')).toBeNull()
+    })
+
+    it('names Você the same with the face of who watches in it', () => {
+      const viewers = ['Ana', 'Iara'].map((name) => ({
+        person: name.toLowerCase(),
+        name,
+        avatar: { initial: name[0]!, color: 1 },
+      }))
+      render(<TabBar hrefs={HREFS} viewers={viewers} />)
+      const you = screen.getByRole('link', { name: 'Você' })
+      expect(you.getAttribute('href')).toBe('/voce')
+      expect(you.textContent).toBe('AIVocê')
+      cleanup()
+      render(<TabBar hrefs={HREFS} />)
+      expect(screen.getByRole('link', { name: 'Você' }).textContent).toBe(
+        'Você',
+      )
     })
 
     it('a Casa only links to the available destinations, in the same order', () => {

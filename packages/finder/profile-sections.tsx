@@ -1,4 +1,4 @@
-// Meu perfil and Reprodução (#2961): her Avatar and who sees her on one page,
+// Editar perfil and Reprodução (#2961): her Avatar and who sees her on one page,
 // with her PIN and her files once her Conta authorized them, and how she plays
 // on the other. The site's are `my-profile-page.tsx` and `audio-profile-page.tsx`.
 import type { ReactNode } from 'react'
@@ -10,7 +10,12 @@ import { FileTransfer } from './file-transfer'
 import { ListRow, SectionTitle } from './page-parts'
 import { PersonCsv } from './person-csv'
 import { PlaybackSettings } from './playback-settings'
-import { PLAYBACK_LABELS, SETTINGS, THEME_OPTIONS } from './settings'
+import {
+  PLAYBACK_LABELS,
+  SETTINGS,
+  THEME_OPTIONS,
+  playbackToSave,
+} from './settings'
 import { AvatarSettings, ChoiceField, PinSettings } from './settings-screens'
 import type { ThemePreference } from './viewer-theme'
 
@@ -104,7 +109,10 @@ function Profile({
             change({
               action: 'playback',
               person,
-              profile: { ...playback, theme: theme as ThemePreference },
+              profile: playbackToSave({
+                ...playback,
+                theme: theme as ThemePreference,
+              }),
             })
           }
         />

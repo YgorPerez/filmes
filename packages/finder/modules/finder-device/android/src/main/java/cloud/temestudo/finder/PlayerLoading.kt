@@ -4,6 +4,7 @@ import cloud.temestudo.finder.device.R
 
 import android.content.Context
 import android.content.res.ColorStateList
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Handler
 import android.os.Looper
@@ -17,17 +18,20 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.TextView
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 
 /**
  * What the player shows until the first frame (#1941), as the site's loading screen (#3182): the title's
- * wide image, dimmed, the title, a thin bar, one short line and Acertar o corte, idle until a press. A
+ * wide image, dimmed, the title, typed or as the film draws it (#3959), a thin bar, one short line and Acertar o corte, idle until a press. A
  * failure keeps only its message and actions.
  */
-internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayout(context) {
+internal class PlayerLoading(context: Context, client: OkHttpClient, private val loader: Executor = pictures) :
+    FrameLayout(context) {
     // Image hosts redirect; the app's client does not follow on its own.
     private val http by lazy { client.newBuilder().followRedirects(true).build() }
     private val backdrop = ImageView(context).apply {
@@ -44,6 +48,14 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
         gravity = Gravity.CENTER
         maxLines = 2
         ellipsize = TextUtils.TruncateAt.END
+    }
+    /** In the typed title's place, and to a screen reader the same words: never "image". */
+    private val logo = object : ImageView(context) {
+        override fun getAccessibilityClassName(): CharSequence = TextView::class.java.name
+    }.apply { visibility = GONE }
+    private val heading = FrameLayout(context).apply {
+        addView(title, LayoutParams(-2, -2, Gravity.CENTER))
+        addView(logo, LayoutParams(dp(LOGO_WIDTH), dp(LOGO_HEIGHT), Gravity.CENTER))
     }
     private val bar = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
         max = 100
@@ -80,7 +92,21 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
         addView(action)
         addView(alternative)
     }
+    private val answers = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+    /** The languages a question offers (#3940), as many as the title has: they scroll before they push the message away. */
+    private val question = object : ScrollView(context) {
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val most = (this@PlayerLoading.resources.displayMetrics.heightPixels * QUESTION_SHARE).toInt()
+            super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(most, MeasureSpec.AT_MOST))
+        }
+    }.apply {
+        addView(answers, LayoutParams(-2, -2))
+        // It would lie over the buttons; one cut at the edge says that there are more.
+        isVerticalScrollBarEnabled = false
+        visibility = GONE
+    }
     private var image: String? = null
+    private var logoUrl: String? = null
 
     init {
         setBackgroundColor(token(R.color.finder_canvas))
@@ -90,12 +116,13 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(20), 0, dp(20), 0)
-            addView(title, LinearLayout.LayoutParams(-2, -2))
+            addView(heading, LinearLayout.LayoutParams(-2, -2))
             addView(bar, LinearLayout.LayoutParams(minOf(dp(384), resources.displayMetrics.widthPixels - dp(40)), dp(4))
                 .apply { topMargin = dp(16) })
             addView(step, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(12) })
             addView(details, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) })
             addView(game, LinearLayout.LayoutParams(-1, -2))
+            addView(question, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8) })
             addView(buttons, LinearLayout.LayoutParams(-2, -2))
         }, LayoutParams(minOf(dp(640), resources.displayMetrics.widthPixels), -2, Gravity.CENTER))
         arrange(LinearLayout.VERTICAL)
@@ -243,27 +270,48 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
         return touching
     }
 
-    /** The title and its backdrop, read once per address. */
-    fun describe(name: String?, backdropUrl: String?) {
+    /** The title, its backdrop and its logo, each read once per address. The typed title stands until the logo is
+     * read, in the room the logo takes, so nothing below it moves. */
+    fun describe(name: String?, backdropUrl: String?, logoUrl: String? = null) {
         title.text = name.orEmpty()
-        title.visibility = if (name.isNullOrBlank()) GONE else VISIBLE
+        heading.visibility = if (name.isNullOrBlank()) GONE else VISIBLE
+        if (logo.visibility == VISIBLE) logo.contentDescription = title.text
+        if (logoUrl != this.logoUrl) {
+            this.logoUrl = logoUrl
+            logo.visibility = GONE
+            logo.contentDescription = null
+            title.visibility = VISIBLE
+            heading.minimumHeight = if (logoUrl == null) 0 else dp(LOGO_HEIGHT)
+            if (logoUrl != null) load({ FilmLogo.read(http, logoUrl)?.bitmap }) { bitmap ->
+                if (this.logoUrl != logoUrl) return@load
+                logo.setImageBitmap(bitmap)
+                logo.contentDescription = title.text
+                logo.visibility = VISIBLE
+                title.visibility = INVISIBLE
+            }
+        }
         if (backdropUrl == image) return
         image = backdropUrl
         backdrop.setImageDrawable(null)
         backdrop.alpha = 0f
         val url = backdropUrl ?: return
+        load({
+            http.newCall(Request.Builder().url(url).build()).execute().use { response ->
+                if (!response.isSuccessful) null else response.body?.byteStream()?.use(BitmapFactory::decodeStream)
+            }
+        }) { bitmap ->
+            if (image != url) return@load
+            backdrop.setImageBitmap(bitmap)
+            backdrop.animate().alpha(.3f).setDuration(400).start()
+        }
+    }
+
+    /** A picture that does not come changes nothing: the words are already on the screen. */
+    private fun load(read: () -> Bitmap?, show: (Bitmap) -> Unit) {
         val main = Handler(Looper.getMainLooper())
         loader.execute {
-            val bitmap = runCatching {
-                http.newCall(Request.Builder().url(url).build()).execute().use { response ->
-                    if (!response.isSuccessful) null else response.body?.byteStream()?.use(BitmapFactory::decodeStream)
-                }
-            }.getOrNull() ?: return@execute
-            main.post {
-                if (image != url) return@post
-                backdrop.setImageBitmap(bitmap)
-                backdrop.animate().alpha(.3f).setDuration(400).start()
-            }
+            val bitmap = runCatching(read).getOrNull() ?: return@execute
+            main.post { show(bitmap) }
         }
     }
 
@@ -319,6 +367,7 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
         note(note ?: text)
         action.visibility = GONE
         alternative.visibility = GONE
+        dropQuestion()
     }
 
     /** Rewrites the line; the choices, and the remote's focus on them, stay. */
@@ -335,17 +384,77 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
     }
 
     /** A message without a bar: a failure, with its [detail] line, or the TV waiting for a title. */
-    fun message(text: String, detail: String? = null) {
+    fun message(text: String, detail: String? = null) = say(text, detail, asks = false)
+
+    private fun say(text: String, detail: String?, asks: Boolean) {
         visibility = VISIBLE
+        val was = loading
         game.end()
         chosen = null
         phase = -1
         settle()
+        dropQuestion()
+        // TalkBack reads the question, and not only the button that takes the focus (#3936).
+        if (asks) step.accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
         step.minLines = 1
         bar.visibility = GONE
         step.text = text
         details.text = detail.orEmpty()
         details.visibility = if (detail == null) GONE else VISIBLE
+        if (was) onStopped()
+    }
+
+    /** [text] asks her to choose one of [options], each with what it does, or [other], which the caller answers. */
+    fun ask(text: String, options: List<Pair<String, () -> Unit>>, other: String?) {
+        say(text, null, asks = true)
+        action.visibility = GONE
+        alternative.text = other.orEmpty()
+        alternative.visibility = if (other == null) GONE else VISIBLE
+        options.forEachIndexed { i, (label, choose) ->
+            answers.addView(Button(context).apply {
+                cinemaStyle(primary = i == 0)
+                this.text = label
+                setOnClickListener { choose() }
+            }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
+        }
+        question.scrollTo(0, 0)
+        question.visibility = VISIBLE
+    }
+
+    private fun dropQuestion() {
+        answers.removeAllViews()
+        question.visibility = GONE
+        step.accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_NONE
+    }
+
+    /** It waits for her to choose a language. */
+    val asking get() = visibility == VISIBLE && question.visibility == VISIBLE
+
+    fun focusQuestion() = asking && answers.getChildAt(0).requestFocus()
+
+    /** The remote's focus is on a button of the question: its OK is not the player's bar's. */
+    val answering get() = asking && findFocus() != null
+
+    /** The arrows go from one button of the question to another before they reach the player's bar. */
+    fun moveAnswer(event: KeyEvent): Boolean {
+        if (event.action != KeyEvent.ACTION_DOWN || !answering) return false
+        val to = when (event.keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP -> View.FOCUS_UP
+            KeyEvent.KEYCODE_DPAD_DOWN -> View.FOCUS_DOWN
+            else -> return false
+        }
+        val next = findFocus().focusSearch(to) ?: return false
+        return holds(next) && next.requestFocus()
+    }
+
+    /** Nothing loads any more, and a message says why. */
+    var onStopped: () -> Unit = {}
+
+    /** The buttons on the screen while it loads, or the languages it asks about: the phones' remotes offer the same (#3999). */
+    val offers get() = when {
+        loading -> listOf(action, alternative).filter { it.visibility == VISIBLE }
+        asking -> List(answers.childCount) { answers.getChildAt(it) as Button }
+        else -> emptyList()
     }
 
     val loading get() = visibility == VISIBLE && bar.visibility == VISIBLE
@@ -365,6 +474,7 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
         game.end()
         chosen = null
         phase = -1
+        dropQuestion()
         visibility = GONE
         if (was) onHidden()
     }
@@ -372,7 +482,12 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
     private companion object {
         /** In [chosen]: no button of this screen says nothing. */
         const val OUTSIDE = ""
-        val loader = Executors.newSingleThreadExecutor()
+        /** The backdrop and the logo, neither behind the other. */
+        val pictures: Executor = Executors.newFixedThreadPool(2)
+        const val LOGO_WIDTH = 320
+        const val LOGO_HEIGHT = 96
+        /** What the languages of a question take of the screen's height at most. */
+        const val QUESTION_SHARE = .4
         val USUAL_MS = listOf(1260L, 1000L, 2500L)
     }
 }

@@ -236,11 +236,21 @@ const SCP_RETRYABLE: readonly [string, number, string][] = [
     1,
     'ssh: connect to host 203.0.113.7 port 2222: Connection refused\nlost connection\n',
   ],
+  ['mid-transfer close', 255, 'scp: Connection closed\n'],
+  ['mid-transfer lost connection', 1, 'lost connection\n'],
+  [
+    'mid-transfer broken pipe',
+    255,
+    'client_loop: send disconnect: Broken pipe\r\nscp: Connection closed\r\n',
+  ],
 ]
 
 const SCP_NON_RETRYABLE: readonly [string, number, string][] = [
-  ['mid-transfer scp close', 255, 'scp: Connection closed\n'],
-  ['mid-transfer lost connection', 1, 'lost connection\n'],
+  [
+    'a refused key',
+    255,
+    'root@203.0.113.7: Permission denied (publickey).\r\nscp: Connection closed\r\n',
+  ],
   [
     'remote permission denied',
     1,
@@ -470,7 +480,7 @@ describe('never replays on ambiguous or post-connect failure (#1835)', () => {
 
 describe('scp upload retries (#1835)', () => {
   it.each(SCP_RETRYABLE)(
-    'retries scp on pre-connect failure: %s',
+    'retries scp when its connection falls: %s',
     (_label, status, stderr) => {
       const { vps, calls, waits } = scriptedVps([
         { status, stderr },
@@ -496,6 +506,57 @@ describe('scp upload retries (#1835)', () => {
       expect(waits).toEqual([])
     },
   )
+
+  it('says why each copy fell, and stops after 3 retries', () => {
+    const dropped = {
+      status: 255,
+      stderr:
+        'client_loop: send disconnect: Broken pipe\r\nscp: Connection closed\r\n',
+    }
+    const { vps, log, err } = scriptedVps([dropped, dropped, dropped, dropped])
+
+    expect(() => vps.upload('/tmp/nginx', ['filmes.conf'])).toThrow(
+      'scp failed after 4 attempts (exited with 255).',
+    )
+    expect(log[0]).toBe(
+      'scp connection failed (Broken pipe); retrying in 2.0 s (1/3).',
+    )
+    expect(err.join('')).toContain('Broken pipe')
+  })
+})
+
+it('receives a file by its name, in its own folder: rsync reads `C:` as a host', () => {
+  const { calls, exec } = scriptedRunner([{ status: 0 }])
+  const folder = tempFolder('receive')
+  const ranIn: (string | undefined)[] = []
+  const vps = overSsh(TARGET, {
+    exec: (command, args, opts) => {
+      ranIn.push(opts.cwd)
+      return exec(command, args, opts)
+    },
+  })
+
+  vps.receive('/opt/filmes/data/db/v1.sqlite', join(folder, 'local.sqlite'))
+
+  expect(calls[0]?.args.slice(-2)).toEqual([
+    `${TARGET.user}@${TARGET.host}:/opt/filmes/data/db/v1.sqlite`,
+    './local.sqlite',
+  ])
+  expect(ranIn).toEqual([folder])
+})
+
+it('sends a file by its name too, from its own folder', () => {
+  const { calls, exec } = scriptedRunner([{ status: 0 }])
+  const vps = overSsh(TARGET, { exec })
+  const folder = tempFolder('send')
+
+  vps.send(join(folder, 'v1.sqlite'), '/opt/filmes/data/db/v1.sqlite.part')
+
+  expect(calls[0]?.args.slice(-2)).toEqual([
+    './v1.sqlite',
+    `${TARGET.user}@${TARGET.host}:/opt/filmes/data/db/v1.sqlite.part`,
+  ])
+  expect(calls[0]?.cwd).toBe(folder)
 })
 
 describe('rsync transfer retries and ssh options (#1835)', () => {
@@ -515,12 +576,17 @@ describe('rsync transfer retries and ssh options (#1835)', () => {
 
     vps.send('/tmp/db.sqlite', '/opt/filmes/data/db/v1.sqlite.part')
     expect(calls[0]?.args).toContain('--compress-choice=zstd')
+    // The VPS has one vCPU and one disk, which the site needs first (#4080).
+    expect(calls[0]?.args).toContain('--bwlimit=8192')
+    expect(calls[0]?.args).toContain(
+      '--rsync-path=nice -n 19 ionice -c 3 rsync',
+    )
     expect(calls).toHaveLength(2)
     expect(waits).toEqual([2_000])
 
     expect(() =>
       vps.receive('/opt/filmes/data/db/v1.sqlite', '/tmp/local.sqlite'),
-    ).toThrow('rsync failed (exited with 255); the local database is as it was')
+    ).toThrow('rsync failed (exited with 255); the local file is as it was')
     expect(calls).toHaveLength(3)
     expect(waits).toEqual([2_000])
   })

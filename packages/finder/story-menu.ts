@@ -1,6 +1,8 @@
 // The TV's menu over a page (#3552), for the plays of the screens in her
 // shell: closed it is the icons alone, and entering it moves nothing.
 
+import { RAIL_WIDTH } from './viewport'
+
 const box = (piece: Element) => piece.getBoundingClientRect()
 
 async function until(what: string, found: () => boolean) {
@@ -24,7 +26,7 @@ export const menuOver =
       const named = [...items, menu].some((piece) =>
         /[a-z]{2}/i.test(piece.textContent),
       )
-      if (box(menu).width !== 68 || named)
+      if (box(menu).width !== RAIL_WIDTH || named)
         throw new Error('The menu is open ' + when)
     }
     // What scrolls sideways goes under the menu: its own box starts beside it.
@@ -45,16 +47,21 @@ export const menuOver =
     }
 
     closed('on the page')
+    // A TV may cut what is nearer the edge (#4147).
+    for (const item of items) {
+      const left = box(item.querySelector('img, svg') ?? item).x
+      if (left < 48) throw new Error(item.ariaLabel + ' starts at ' + left)
+    }
     for (const piece of page())
       if (
         piece.matches('[tabindex="0"], [role="heading"]') &&
         // A tab that is not on has no size.
         box(piece).width &&
-        box(piece).x < 68
+        box(piece).x < RAIL_WIDTH
       )
         throw new Error('Under the menu: ' + piece.textContent)
     const names = items.map((item) => item.ariaLabel?.split(',')[0]).join(', ')
-    if (names !== 'Início, Explorar, Sessões, Buscar, Você')
+    if (names !== 'Início, Explorar, Para ver, Sessões, Buscar, Você')
       throw new Error('A screen reader hears ' + names)
     // react-native-web drops `accessibilityState`: the ground tells.
     const here = items.filter(
@@ -68,12 +75,12 @@ export const menuOver =
     let still = ''
     await until('page at rest', () => still === (still = places()))
     await focus(here[0]!)
-    await until('open menu', () => box(menu).width === 240)
-    if (!menu.textContent?.includes('InícioExplorarSessõesBuscarVocê'))
+    await until('open menu', () => box(menu).width === 279)
+    if (!menu.textContent?.includes('InícioExplorarPara verSessõesBuscarVocê'))
       throw new Error('The open menu says ' + menu.textContent)
     if (places() !== still) throw new Error('The page moved under the menu')
     here[0]!.blur()
-    await until('closed menu', () => box(menu).width === 68)
+    await until('closed menu', () => box(menu).width === RAIL_WIDTH)
     closed('after she left it')
     if (places() !== still) throw new Error('The page moved with the menu')
     await focus(here[0]!)

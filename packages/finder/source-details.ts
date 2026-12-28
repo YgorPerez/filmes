@@ -5,7 +5,8 @@
 // #2097), and the Android port (SourceDetails.kt) says the same:
 // play-labels-golden.json holds the examples both tests read.
 
-import { languageName, languageBase, namesLanguage } from './subtitles.ts'
+import { languageBase, namesLanguage } from './language-lists.ts'
+import { languageName } from './subtitles.ts'
 
 /** Why a browser does not play a torrent of the list (#2639): it plays none,
  * no peer reaches it, it does not open the format, or it failed there. */
@@ -39,8 +40,12 @@ export type SourceDetail = {
   /** Known to play by itself for whoever asks (#3315). */
   selfSufficient?: true
   /** Nothing of the Casa or the device plays it here (#3652): no quality is
-   * offered for its sake, and it is tried after every other. */
+   * offered for its sake, and automatic recovery skips it. */
   unplayable?: true
+  /** Whether this file's route offers link conversion, independent of the playing one. */
+  converts?: boolean
+  /** Recorded in a cinema: CAM, telesync or telecine (#3598). */
+  camera?: true
 }
 
 const ADDONS: Record<string, string> = {
@@ -71,7 +76,7 @@ export function sizeLabel(bytes: number) {
   )
 }
 
-function providerLabel({ addons = [] }: SourceDetail) {
+export function providerLabel({ addons = [] }: SourceDetail) {
   return addons.map((name) => ADDONS[name] ?? name).join(' + ') || undefined
 }
 
@@ -127,90 +132,42 @@ export const playingSource = (source: ListedSources) =>
 export const playingSourceLabel = (source: ListedSources) =>
   sourceLabel(playingDetail(source))
 
-/** A language other sources speak, and the best ranked of them. */
-export type AudioSource = {
-  /** The language, without its region: `pt`. */
-  language: string
-  /** Its name, as Voz lists it (#3185). */
-  label: string
-  next: number
-}
-
-const AND = new Intl.ListFormat('pt-BR', { type: 'conjunction' })
+let conjunction: Intl.ListFormat | undefined
+// The Cast receiver uses sourceSummary on Chromium 68, before ListFormat.
+const and = () =>
+  (conjunction ??= new Intl.ListFormat('pt-BR', { type: 'conjunction' }))
 
 export { languageBase, namesLanguage }
 
-/** The languages a source speaks, by name, then its channels: `Inglês e
- * Português 7.1`. "e", not "·": the file carries both. */
-export function spokenLabel(audio: readonly string[] = [], channels?: string) {
-  const names = AND.format(
-    [...new Set(audio.map(languageBase))].map(languageName),
-  )
-  return [names, names && channels].filter(Boolean).join(' ') || undefined
-}
+/** The languages a source speaks, by name: `Inglês e Português`. "e", not
+ * "·": the file carries both. */
+export const spokenLabel = (audio: readonly string[] = []) =>
+  and().format([...new Set(audio.map(languageBase))].map(languageName)) ||
+  undefined
 
-/** The languages of the source playing (`Inglês`), and for each one it lacks,
- * the best ranked source that has it (#2049). A `blocked` source, by its
- * number, does not count (#3185). */
-export function audioSources(
-  source: ListedSources,
-  tracks?: string[],
-  blocked: ReadonlySet<number> = new Set(),
-): {
-  current?: string
-  others: AudioSource[]
-} {
-  const details = detailsOf(source)
-  const playing = details.find((d) => d.next === source.next)
-  const heard = tracks ?? playing?.audio ?? source.audio ?? []
-  const spoken = heard.map(languageBase)
-  const current = spokenLabel(heard)
-  const others = new Map<string, AudioSource>()
-  for (const detail of [...details].sort((a, b) => a.next - b.next))
-    for (const language of (detail.audio ?? []).map(languageBase))
-      if (
-        detail.next !== source.next &&
-        !blocked.has(detail.next) &&
-        language &&
-        !spoken.includes(language) &&
-        !others.has(language)
-      )
-        others.set(language, {
-          language,
-          label: languageName(language),
-          next: detail.next,
-        })
-  return { current, others: [...others.values()] }
-}
+export const CAST_HEIGHT = 1080
 
-/** The source playing, as Detalhes tells it (#2055): its number, picture and
- * size, who lists it, its release name and its audio, by language (#2097). */
-export type PlayingDetails = {
-  picture: string
-  provider?: string
-  release?: string
-  audio?: string
-}
+/** Ten bits a colour, and more frames than level 4.1 has at 1080p. */
+const PICTURE =
+  /\b(?:10[ .-]?bits?|hi10p?)\b|\b(?:4[89]|50|59|60|120)[ .]?fps\b/i
+const SOUND =
+  /\b(?:e-?ac-?3|ac-?3|ddp?a?(?=\d|\b)|dd\+|dolby|atmos|true-?hd|dts|flac|opus|mp3|l?pcm)/i
 
-export function playingDetails(source: ListedSources): PlayingDetails {
-  const detail = playingDetail(source)
-  const { size, release, channels } = detail
-  const picture = [
-    sourceNumber(detail.next),
-    detail.resolution === undefined
-      ? undefined
-      : resolutionLabel(detail.resolution),
-    detail.codec,
-    ...(detail.hdr ?? []),
-    size === undefined ? undefined : sizeLabel(size),
-  ].filter(Boolean)
-  const said = {
-    picture: picture.join(' · '),
-    provider: providerLabel(detail),
-    release,
-    audio: spokenLabel(detail.audio ?? source.audio, channels),
-  }
-  return Object.fromEntries(
-    Object.entries(said).filter(([, value]) => value !== undefined),
-  ) as PlayingDetails
+/** `convert`: it is outside of that. `ask`: its name does not say enough, and
+ * the converted version is safer, where there is one. */
+export function castDelivery(
+  packed: boolean,
+  { resolution, codec, hdr, channels, release = '' }: Partial<SourceDetail>,
+): 'plays' | 'ask' | 'convert' {
+  const outside =
+    packed ||
+    (resolution || 0) > CAST_HEIGHT ||
+    (codec ?? 'H.264') !== 'H.264' ||
+    Boolean(hdr?.length) ||
+    (channels ?? '2.0') !== '2.0' ||
+    PICTURE.test(release) ||
+    SOUND.test(release)
+  if (outside) return 'convert'
+  const says = codec && resolution && /\baac/i.test(release)
+  return says ? 'plays' : 'ask'
 }

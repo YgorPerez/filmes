@@ -1,6 +1,8 @@
 import { useState, type ReactNode } from 'react'
 import { ShelfFrame, Identity, Title, Original, Facts } from './platform'
 
+export { Title } from './platform'
+
 export type Film = import('./home').CardProgress & {
   kind?: 'film' | 'show'
   seasons?: number
@@ -8,6 +10,11 @@ export type Film = import('./home').CardProgress & {
   title: string
   year?: number | null
   backdrop?: string | null
+  /** The picture of the Episódio she resumes (#3962): only of a title in
+   * Continuar assistindo, on the TV. */
+  scene?: string
+  /** Its title as the film draws it (#3959): `film-logo.tsx`. */
+  logo?: string | null
   imdbRating?: number | null
   poster?: string | null
   originalTitle?: string | null
@@ -16,6 +23,12 @@ export type Film = import('./home').CardProgress & {
   genres?: readonly string[]
   /** The YouTube trailer of the title the home opens on (#1953). */
   trailer?: string | null
+  /** The one thing the TV's open card says of it (#3960), by the engine's rule:
+   * its new Episódios (#3961), who in the group it suits, in amber, or an
+   * award. */
+  badge?: { kind: 'episodes' | 'group' | 'award'; text: string }
+  /** TMDB's address of a Lançamento the Catálogo has no page of (#4086). */
+  outside?: string
 }
 
 export function Shelf<T extends Film>({

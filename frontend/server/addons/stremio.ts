@@ -39,8 +39,15 @@ export type Stream = {
   /** The listed `audio` is the English assumed of a release that names no
    * language (#3645); a Dual release that names one is only ambiguous. */
   assumedAudio?: true
+  /** Once ranked: the languages its own tracks were found to have. */
+  heard?: string[]
+  /** Once ranked, on a title that is not in English: its listing names no
+   * language, and the server reads the file before it plays (#3778). */
+  unstatedAudio?: true
   /** Once ranked: nothing of the Casa or the device plays it here. */
   unplayable?: true
+  /** Whether this file's route offers link conversion, independent of the playing one. */
+  converts?: boolean
   /** Once ranked: its title says "Multi" or "Dual". `ambiguousAudio` is also
    * set for a title that says nothing (#3662). */
   saysMulti?: boolean
@@ -146,7 +153,7 @@ const words: [RegExp, string][] = [
   [/\b(?:ita|italian[oa]?)\b/i, 'it'],
   [/(?:\b|\dx)(?:rus|russian)\b/i, 'ru'],
 ]
-// The language codes release names use in a subtitle list.
+// The language codes release names use, in a subtitle list above all.
 const listed: [RegExp, string][] = [
   [/^(?:por|pt-?br|portugu[eê]se?)$/i, 'pt-BR'],
   [/^(?:eng|english)$/i, 'en'],
@@ -188,7 +195,8 @@ const listed: [RegExp, string][] = [
   [/^(?:may|msa|malay)$/i, 'ms'],
   [/^(?:tha|thai)$/i, 'th'],
 ]
-const listedCode = (token: string) =>
+/** The code of the language that one word of a release name names. */
+export const languageCode = (token: string) =>
   listed.find(([pattern]) => pattern.test(token))?.[1]
 /** The languages `text` lists as subtitles (`Sub (Rus Deu)`, `SUB ITA`),
  * and `text` without those lists. */
@@ -201,7 +209,7 @@ function subtitleLists(text: string) {
       const inParentheses = list.trimStart().startsWith('(')
       let kept = 0
       for (const token of tokens) {
-        const code = listedCode(token)
+        const code = languageCode(token)
         if (code) subtitles.add(code)
         else if (!inParentheses) break
         kept++

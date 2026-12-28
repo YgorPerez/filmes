@@ -14,6 +14,7 @@ import { recommendSession } from '@filmes/engine'
 import type { Locator, Page } from '@playwright/test'
 import {
   addOwner,
+  brunoLovesHelena,
   engineRun,
   expect,
   loginAs,
@@ -310,7 +311,7 @@ const tabsIn = (within: Page | Locator) =>
 const topOf = (it: Locator) =>
   it.evaluate((node) => Math.round(node.getBoundingClientRect().top))
 
-/** The site's bar is over the page on a desktop, and a phone's is below. */
+/** A computer's bar is over the page; a phone has none at the top (#3685). */
 const underBar = (project: string) => (project === 'desktop' ? 64 : 0)
 
 /** The fixture's film with four people in its cast. */
@@ -536,6 +537,7 @@ test('she reads the synopsis before Onde assistir', async ({ page }) => {
 test('a visitor reads the Catálogo’s part, and an action leads to Entrar and back', async ({
   page,
 }, info) => {
+  await brunoLovesHelena()
   const response = await page.goto('/filme/tt9000101')
   expect(response?.status()).toBe(200)
   expect(response?.headers()['x-robots-tag']).toBe('noindex')
@@ -546,13 +548,15 @@ test('a visitor reads the Catálogo’s part, and an action leads to Entrar and 
   await expect(page.getByRole('navigation', { name: 'Principal' })).toHaveCount(
     0,
   )
+  // The Parecidos come once the browser rests, and the tabs with them (its
+  // fixture has no cast). What follows is of the page with all it will have.
+  await expect(tabsIn(page).getByRole('tab')).toHaveText(['Sobre', 'Parecidos'])
   // Bruno rated it: nothing of his, nor of anyone's, is on the page.
   const html = await page.content()
   expect(html).toContain('<meta name="robots" content="noindex"')
   expect(html).not.toMatch(/bruno/i)
   await expect(page.getByText(/Sua nota|Nota prevista/)).toHaveCount(0)
-  // Its fixture has no cast: one part alone takes no tabs.
-  await expect(tabsIn(page)).toHaveCount(0)
+  await expect(page.locator('#por-que')).toHaveCount(0)
   await expect(page.locator('#ficha')).toBeVisible()
   // The button is the hydrated page's; before it, the field with the link.
   await expect(page.getByRole('button', { name: 'Compartilhar' })).toBeVisible()

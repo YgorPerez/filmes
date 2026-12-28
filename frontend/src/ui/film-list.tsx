@@ -48,9 +48,9 @@ import { CARDS, COLUMN, POSTERS } from './ds/page-title'
 import { Panel } from './ds/panel'
 import { Poster } from './ds/poster'
 import {
-  InlineIcon,
   Icon as DsIcon,
   Icon,
+  InlineIcon,
   InlineIcon as QueueIcon,
   InlineIcon as OnlyOursIcon,
 } from './ds/icons'
@@ -85,7 +85,8 @@ import { field as fieldOf } from '#/content/form-fields'
 import { ListCard } from './ds/list-card'
 import { NewListForm } from './ds/new-list-form'
 import { Sheet } from './ds/sheet'
-import { NEW_LIST, NO_LISTS } from '@filmes/finder/list-card'
+import { NO_LISTS } from '@filmes/finder/list-card'
+import { NEW_LIST } from '@filmes/finder/new-list-words'
 import { YOU_BACK, weekdayDate, shortDate } from './dates'
 import { REACTIONS } from './social-labels'
 import { FilmListRows } from './film-social'
@@ -105,7 +106,7 @@ import {
   FilmTitle as QueueFilmTitle,
 } from './ds/film-cover'
 import { Alert, Submit, ActionTextField } from './person-parts'
-import { Breakable } from './ds/avatar'
+import { Breakable } from './ds/breakable'
 import { CatalogCombobox, SearchResultRow } from './catalog-combobox'
 import {
   filmOptions,
@@ -115,7 +116,7 @@ import {
   searchTitles,
 } from './film-search'
 import { useSearchCovers } from './search-covers'
-import { controlValues } from './session-actions'
+import { controlValues } from './control-values'
 import type { SessionHouseholdChoice } from '#/platform/sessions'
 import { HOUSEHOLD_DEFAULTS } from './household-settings'
 import { presetSummary, ONLY_OURS } from './request-summary'

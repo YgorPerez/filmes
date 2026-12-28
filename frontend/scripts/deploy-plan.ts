@@ -123,7 +123,8 @@ export const ADDONS = {
  * names no addon address and no indexer, by their variable's name: the
  * public addons' addresses the app asks (an http(s) address ending in `/`),
  * the addons beside them (`FILMES_ADDONS`, a JSON array the app checks entry
- * by entry, #3601; `[]` takes them off),
+ * by entry, #3601; `[]` takes them off), the id of Finder's Cast receiver
+ * (#4029),
  * Prowlarr's starting indexers (definition names, separated by spaces), and
  * the settings of Comet's and our MediaFusion's searches (`NAME=value`
  * lines of their env files). Each one given replaces the VPS's, and each
@@ -134,6 +135,7 @@ export const ADDON_SETTINGS = {
   FILMES_BRAZUCA_URL: 'url',
   FILMES_MEDIAFUSION_PUBLIC_URL: 'url',
   FILMES_ADDONS: 'json',
+  FILMES_CAST_RECEIVER: 'cast',
   FILMES_PROWLARR_INDEXERS: 'indexers',
   FILMES_COMET_SETTINGS: 'lines',
   FILMES_MEDIAFUSION_SETTINGS: 'lines',
@@ -144,6 +146,7 @@ export type AddonSettings = Partial<Record<keyof typeof ADDON_SETTINGS, string>>
  * backslash or space beyond its separators. */
 const SETTING_LINE = String.raw`[A-Z][A-Z0-9_]*=[^\s'"\\]*`
 const SETTING_KINDS = {
+  cast: [/^[0-9A-F]{8}$/, "a Cast receiver's id"],
   json: [/^\[[^\r\n'\\]*\]$/, "a JSON array without ' or \\"],
   url: [
     /^https?:\/\/[A-Za-z0-9.-]+(?::\d+)?\/(?:[^\s'"\\?#]*\/)?$/,
@@ -214,6 +217,10 @@ const APP_ENV = 'app.env'
  * first deploy of map #458, and the user data after the cutover. */
 const USERS_DB = '/data/users.sqlite'
 
+/** The codes of the TVs and phones that wait to be paired (ADR 0014, #4634),
+ * in the volume: the two containers of a swap share them. */
+const TV_CODES = '/data/tv-codes.sqlite'
+
 /** Where the cutover writes the filmes-dados commit it imported and that
  * commit's tree, in the volume, for the empty diff after the first nightly
  * export. */
@@ -262,7 +269,7 @@ const DATABASE_ENV = 'FILMES_DATABASE'
 
 /** Free room the VPS keeps after a database upload, in bytes: the disk is
  * shared with temestudo and saude. */
-const DISK_MARGIN = 1024 ** 3
+export const DISK_MARGIN = 1024 ** 3
 
 /** The VPS paths the scripts touch. On the VPS the root is `/`; in the test
  * it is a temporary folder, and the script is the same. */
@@ -294,6 +301,9 @@ export function vpsPaths(root = '') {
      * `auth.sqlite` and the sources' cache beside them, outside the swap
      * (ADR 0005). */
     data: at(`${APP.folder}/data`),
+    /** The private store of the pinned dumps (`catalog-store-plan.ts`),
+     * outside the volume: the app never reads it. */
+    catalog: at(`${APP.folder}/catalog`),
     sitesEnabled: at('/etc/nginx/sites-enabled'),
     nginxPid: at('/run/nginx.pid'),
     nginxTOutput: at('/tmp/filmes-nginx-t.txt'),
@@ -341,7 +351,7 @@ const OLDER_IMAGES = String.raw`{ docker images ${APP.container} --format '{{.Ta
   | while read -r TAG; do docker rmi "${APP.container}:$TAG" >/dev/null || true; done`
 
 /** One deploy at a time on the VPS. */
-const LOCK = String.raw`exec 9>publish.lock
+export const LOCK = String.raw`exec 9>publish.lock
 flock -w 600 9 || { echo "Another deploy has been running on the VPS for 10 min." >&2; exit 1; }`
 
 /** The image, pulled from the registry and tagged `filmes-app:sha-<sha>`,
@@ -388,8 +398,9 @@ mv -f ${APP_ENV}.new ${APP_ENV}`
  * da Sessão and push are built from it. */
 const APP_ORIGIN = `https://${APP.host}`
 
-/** The volume, users.sqlite's place in it, the app's address and the
- * Relatórios de falha, on since #2934, in `app.env`, with the source maps' key when the deploy brings it (#2929);
+/** The volume, the places of users.sqlite and of the TV codes in it, the app's
+ * address and the Relatórios de falha, on since #2934, in `app.env`, with the
+ * source maps' key when the deploy brings it (#2929);
  * the addon settings and MediaFusion's databases the deploy
  * brings, and the addresses of Comet and our MediaFusion for the app while
  * the VPS has what each needs. */
@@ -402,6 +413,7 @@ function volumeStep(
   return String.raw`${ensureVolume(paths)}${setAppEnv({
     APP_ORIGIN,
     FILMES_USERS_DB: USERS_DB,
+    FILMES_TV_CODES: TV_CODES,
     FILMES_FAILURE_REPORTS: 'on',
     ...(sourceMaps && { FILMES_SOURCE_MAPS_KEY: sourceMaps }),
   })}
@@ -418,7 +430,7 @@ const SETTING_FILES = {
 } as const
 
 /** The kinds of setting the app itself reads, in `app.env`. */
-const APP_KINDS: readonly string[] = ['url', 'json']
+const APP_KINDS: readonly string[] = ['url', 'json', 'cast']
 
 /** The settings the deploy brings: the app's own in `app.env`, the rest in
  * files only root reads, each kept when the deploy does not bring it. The
@@ -800,6 +812,11 @@ if [ -n "$DB" ]; then
         echo "Migration did not produce a SQLite database at $TARGET_DB; what was live stays." >&2
         exit 1
       fi
+      # The copy came from the same dumps: the store keeps them for it too.
+      MANIFEST="${paths.catalog}/manifests/$DB"
+      if [ -f "$MANIFEST" ]; then
+        cp "$MANIFEST" "${paths.catalog}/manifests/$TARGET_DB" || echo "Warning: the store has no manifest for $TARGET_DB." >&2
+      fi
       MIGRATED_DB="$TARGET_DB"
       DB="$TARGET_DB"
       DB_ENV=(-e "${DATABASE_ENV}=/data/db/$DB.sqlite")
@@ -910,6 +927,9 @@ probe_new_container() {
   docker network inspect ${ADDONS.network} >/dev/null 2>&1 || docker network create ${ADDONS.network} >/dev/null
   ENV_FILE=()
   if [ -f ${APP_ENV} ]; then ENV_FILE=(--env-file ${APP_ENV}); fi
+  if grep -qx 'FILMES_CINEMARK=1' app.env 2>/dev/null; then
+    ENV_FILE+=(--mount=type=volume,src=filmes-cinemark-run,dst=/run/cinemark,readonly)
+  fi
   docker run -d --name "$NEW" --restart unless-stopped --init \
     --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
     --log-opt max-size=10m --log-opt max-file=3 "${'$'}{ENV_FILE[@]}" "${'$'}{DB_ENV[@]}" \
@@ -1463,7 +1483,7 @@ export function rollbackPlan({
   ]
 }
 
-function checkVersion(version: string) {
+export function checkVersion(version: string) {
   if (!VERSION.test(version))
     throw new Error(
       `"${version}" is not a database version: letters, digits, - and _, up to 64.`,
@@ -1521,20 +1541,7 @@ ${pruneOlderDatabasesBody(paths)}
 `
 }
 
-/** Publishing a database built on servidor-azul (ADR 0005): the upload to
- * `db/<version>.sqlite`, then the swap onto it, then the retention. The
- * swap starts the live image, or with `sha` that commit's (#258): when the
- * schema changes, the deploy of the new code is refused on the old database,
- * and the new database is refused by the old code, so both go live
- * together here. `auth.sqlite` and the sources' cache, beside `db/`, are not
- * touched. */
-export function databasePublishPlan({
-  file,
-  size,
-  version,
-  sha,
-  paths = ON_VPS,
-}: {
+type DatabasePublish = {
   /** The local database file. */
   file: string
   /** Its size in bytes, checked against the upload. */
@@ -1543,29 +1550,71 @@ export function databasePublishPlan({
   /** The image that goes live with it; the live one when absent. */
   sha?: string
   paths?: VpsPaths
-}): Step[] {
+}
+
+const imageOf = (sha: string | undefined): Image =>
+  sha === undefined ? 'live' : { sha }
+
+/** The first part of `databasePublishPlan`: the version is on the VPS, and
+ * what was live stays. */
+export function databaseUploadPlan({
+  file,
+  size,
+  version,
+  sha,
+  paths = ON_VPS,
+}: DatabasePublish): Step[] {
   checkVersion(version)
   if (sha !== undefined) checkSha(sha)
-  const image: Image = sha === undefined ? 'live' : { sha }
   if (!Number.isSafeInteger(size) || size <= 0)
     throw new Error(`${size} is not a file size.`)
   return [
     {
       name: 'Upload',
-      script: makeRoom(version, size, image, paths),
+      script: makeRoom(version, size, imageOf(sha), paths),
       send: { file, to: `${paths.data}/db/${version}.sqlite.part` },
     },
     { name: 'Install', script: installDatabase(version, size, paths) },
+  ]
+}
+
+/** The swap onto a version the VPS has. */
+export function databaseSwapPlan({
+  version,
+  sha,
+  paths = ON_VPS,
+}: Pick<DatabasePublish, 'version' | 'sha' | 'paths'>): Step[] {
+  checkVersion(version)
+  if (sha !== undefined) checkSha(sha)
+  return [
     {
       name: 'Swap',
       script: swapApp(
-        { image, database: { version }, withConfig: false },
+        { image: imageOf(sha), database: { version }, withConfig: false },
         paths,
       ),
     },
-    { name: 'Retention', script: olderDatabases(paths) },
   ]
 }
+
+/** What a publish ends with (`olderDatabases`). */
+export const databaseRetentionPlan = (paths: VpsPaths = ON_VPS): Step[] => [
+  { name: 'Retention', script: olderDatabases(paths) },
+]
+
+/** Publishing a database built on the Owner's PC (ADR 0005): the upload to
+ * `db/<version>.sqlite`, then the swap onto it, then the retention. The weekly
+ * update takes the same parts one by one (`weekly-publish.ts`). The
+ * swap starts the live image, or with `sha` that commit's (#258): when the
+ * schema changes, the deploy of the new code is refused on the old database,
+ * and the new database is refused by the old code, so both go live
+ * together here. `auth.sqlite` and the sources' cache, beside `db/`, are not
+ * touched. */
+export const databasePublishPlan = (publish: DatabasePublish): Step[] => [
+  ...databaseUploadPlan(publish),
+  ...databaseSwapPlan(publish),
+  ...databaseRetentionPlan(publish.paths),
+]
 
 /** Rolling the live image back to a database version the VPS kept: the
  * asked one, or the previous one. */

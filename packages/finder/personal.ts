@@ -20,6 +20,8 @@ import {
   statsOf,
 } from './personal-stats.ts'
 import { statsReads } from './stats-reads.ts'
+import type { TitleWriteupsPage } from './title-page.ts'
+import { toWatchView, type ToWatchFields } from './to-watch.ts'
 import { plural } from './words.ts'
 import { shownSessions } from './home-sessions.ts'
 import type { SessionRow } from './session-list.ts'
@@ -65,8 +67,14 @@ type SessionAction =
 
 export type PersonalPairing = { code: string; url: string }
 
-/** Where the sign-in stands after the browser: `done` once she confirmed. */
-export type PersonalPoll = 'pending' | 'done' | 'expired' | 'denied'
+/** Where the sign-in stands after the browser: `done` once she confirmed, `unpaired` when she is in and the Casa she
+ * chose is not (#3985). */
+export type PersonalPoll =
+  | 'pending'
+  | 'done'
+  | 'unpaired'
+  | 'expired'
+  | 'denied'
 
 type Request = (
   action: 'conta',
@@ -74,7 +82,13 @@ type Request = (
 ) => Promise<unknown>
 
 const RETURNS = ['done', 'unpaired', 'none'] as const
-const POLLS: readonly PersonalPoll[] = ['pending', 'done', 'expired', 'denied']
+const POLLS: readonly PersonalPoll[] = [
+  'pending',
+  'done',
+  'unpaired',
+  'expired',
+  'denied',
+]
 
 /** The answer as `T` when `valid` says it is one, or the error. */
 function shaped<T>(value: unknown, what: string, valid: (v: T) => boolean): T {
@@ -316,6 +330,10 @@ export function personalClient(
           typeof view.profile?.handle === 'string' && Array.isArray(view.lists),
       )
     },
+    /** A page of Para ver [to watch], in all her Casas (#3684). */
+    async toWatch(this: void, fields: ToWatchFields, cursor?: string) {
+      return toWatchView(await read('para-ver', { ...fields, cursor }))
+    },
     async history(
       this: void,
       before?: string | null,
@@ -422,6 +440,15 @@ export function personalClient(
         await read('resenhas', { antes: before }),
         'writeups',
         isPage,
+      )
+    },
+    /** A page of the Resenhas of one title, on its page (#3832). */
+    async titleWriteups(this: void, id: string, before?: string | null) {
+      return shaped<TitleWriteupsPage>(
+        await read('resenhas', { id, antes: before }),
+        'writeups',
+        // A site from before them answers with everyone's Resenhas.
+        (view) => isPage(view) && typeof view.canReact === 'boolean',
       )
     },
     /** Who follows the Perfil (`followers`) or whom it follows, a page at a time. */
@@ -667,6 +694,13 @@ export function feedDetails(item: Exclude<FeedItemView, { kind: 'block' }>) {
       )
     }
   }
+}
+
+/** The same target as the feed, including her own Lista for comments. */
+export function listReaction(list: ListJsonView, me: string) {
+  return list.visibility === 'public'
+    ? { target: `list:${list.id}`, title: list.title, own: list.owner === me }
+    : null
 }
 
 /** What a Curtida or a comment on a Feed item names: the watch's, the block's, or the Lista's. */

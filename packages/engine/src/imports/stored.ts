@@ -450,8 +450,8 @@ export const resolveFilmIds = (
     if (wikidata)
       for (const row of yield* db.all(
         `SELECT f.id FROM metadados_wikidata t
-         JOIN metadados_wikidata i ON i.item = t.item AND i.propriedade = 'P345'
-         JOIN filmes f ON f.id = i.valor
+         CROSS JOIN metadados_wikidata i ON i.item = t.item AND i.propriedade = 'P345'
+         CROSS JOIN filmes f ON f.id = i.valor
          WHERE t.propriedade = 'P4947' AND t.valor = ?
          ORDER BY f.id`,
         film.tmdb,
@@ -550,6 +550,31 @@ export const withLatestWatchlist = <Row>(
     i === latest ? [...e.rows] : e.rows.filter((row) => !isWatchlist(row)),
   )
 }
+
+/** One import's watchlist: its day and, by film, the entry's own day, null
+ * when the file gives none. */
+interface DayList {
+  readonly day: string
+  readonly entries: ReadonlyMap<string, string | null>
+}
+
+/** The day each film of the last list went on it. An entry without a day has
+ * been there since the list before when that one has it too, else since its
+ * own import: importing the same list again does not put its films back on it
+ * (#3834). */
+export const listedDays = (
+  lists: readonly DayList[],
+): ReadonlyMap<string, string> =>
+  lists.reduce<ReadonlyMap<string, string>>(
+    (before, { day, entries }) =>
+      new Map(
+        [...entries].map(([film, own]) => [
+          film,
+          own ?? before.get(film) ?? day,
+        ]),
+      ),
+    new Map(),
+  )
 
 // What an import did to the Pessoa's taste, film by film (#274): the films that got their first Nota, the ones
 // whose Nota in force changed (a Trakt Nota newer than the Letterboxd one replaces it), the ones it brought with

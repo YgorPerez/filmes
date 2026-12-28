@@ -174,6 +174,11 @@ void test('Explore is kept while writes and a next history page go through', asy
   await pages.request('conta', { op: 'ler', path: 'listas' })
   await pages.request('episodios', { person: 'ana', show: 'tt2' })
   await pages.request('titulo', { person: 'ana', film: 'tt3' })
+  await pages.request('titulo', { person: 'ana', film: 'tt3', part: 'trailer' })
+  // Not the Guardian's headlines (#3850): nobody may keep them for a day.
+  await pages.request('titulo', { person: 'ana', film: 'tt3', part: 'news' })
+  // Nor the reviews from Trakt (#3833).
+  await pages.request('titulo', { person: 'ana', film: 'tt3', part: 'outside' })
   assert.deepEqual(
     [...store.pages.keys()],
     [
@@ -758,4 +763,91 @@ void test('the pages of an opened profile stay hers: kept only while it opens, a
   const kept = store.pages.size
   await lists('ana')
   assert.equal(store.pages.size, kept)
+})
+
+void test('Para ver is kept as it opens, and read again after what changes it (#3684)', async () => {
+  const store = memoryStore()
+  const person = 'iara'
+  let asked = 0
+  const pages = authorizedPages(async (action) => {
+    if (action === 'perfis') return { profiles: [{ person }] }
+    if (['para-ver', 'pessoal'].includes(action))
+      return { films: [], total: asked++, next: null }
+    return {}
+  }, store)
+  await pages.request('perfis')
+  const phone = { person, op: 'ler', path: 'para-ver' }
+  const opened = [
+    ['para-ver', { person }],
+    ['pessoal', phone],
+  ] as const
+  for (const [action, body] of opened) await pages.request(action, body)
+  for (const [action, body] of opened) await pages.request(action, body)
+  assert.equal(asked, 2)
+  // A filter and a next page are asked each time, and not kept.
+  await pages.request('para-ver', { person, situacao: 'comecados' })
+  await pages.request('para-ver', { person, cursor: 'two' })
+  await pages.request('pessoal', { ...phone, query: { ordem: 'titulo' } })
+  assert.equal(asked, 5)
+  assert.equal(store.pages.size, 2)
+  for (const [action, change] of [
+    ['remover', { film: 'tt1' }],
+    ['acao', { film: 'tt1', acao: 'quero' }],
+    ['assistida', { film: 'tt1', viewers: [{ person }] }],
+    ['desmarcar-episodio', { episode: 'tt2' }],
+    ['diario', { entry: {} }],
+  ] as const) {
+    asked = 0
+    await pages.request(action, { person, ...change })
+    for (const [read, body] of opened) await pages.request(read, body)
+    assert.equal(asked, 2, action)
+  }
+})
+
+void test('a Para ver asked for before a change does not come back after it (#3684)', async () => {
+  const person = 'iara'
+  let finish!: (value: unknown) => void
+  const late = new Promise((resolve) => {
+    finish = resolve
+  })
+  let removed = false
+  const pages = authorizedPages(async (action) => {
+    if (action === 'perfis') return { profiles: [{ person }] }
+    if (action === 'remover') removed = true
+    if (action !== 'para-ver') return {}
+    return removed ? 'new' : late
+  }, memoryStore())
+  await pages.request('perfis')
+  const before = pages.request('para-ver', { person })
+  await settle()
+  await pages.request('remover', { person, film: 'tt1' })
+  finish('old')
+  await before
+  assert.equal(await pages.request('para-ver', { person }), 'new')
+})
+
+void test('a child joining the chooser cannot reuse the titles of a person read alone (#4518)', async () => {
+  const store = memoryStore()
+  let left = 0
+  const pages = savedPages(
+    async (_, body) => ({
+      page: null,
+      films: body?.attendees ? [] : [{ id: 'tt18', title: 'Tarde' }],
+      total: body?.attendees ? left : 1,
+      next: null,
+    }),
+    store,
+  )
+  const client = finderClient(pages.request)
+  const alone = { person: 'bruno', name: 'Q1' }
+  const group = { ...alone, attendees: ['bruno', 'teo'] }
+  assert.equal((await client.namePage(alone)).total, 1)
+  assert.equal((await client.namePage(group)).total, 0)
+  assert.equal(
+    [...store.pages.keys()].filter((key) => pageOf(key, 'teo')).length,
+    1,
+  )
+  // A new limit of the group applies to a page she has just opened.
+  left = 2
+  assert.equal((await client.namePage(group)).total, 2)
 })

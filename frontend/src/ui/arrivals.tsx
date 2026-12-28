@@ -1,3 +1,6 @@
+import { useNavigate, useRouteContext } from '@tanstack/react-router'
+import { keepRate } from '#/content/explore-search'
+import { useArrivalsPages } from './social-queries'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { AppLink } from './ds/button'
@@ -5,13 +8,9 @@ import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
 import { ARRIVALS_HREF, filmPath } from '#/content/paths'
 import { WATCH } from '@filmes/finder/watch-offers'
 import { ServiceLogo } from './explore-tabs'
-import {
-  FilmSheetHost,
-  GalleryFilters,
-  GalleryTitleSearch,
-  useTitleSearch,
-} from './gallery'
-import { galleryQuery } from './gallery-query'
+import { FilmSheetHost, GalleryTitleSearch, useTitleSearch } from './gallery'
+import { GalleryFilters } from './gallery-filters'
+import { galleryQuery } from './gallery-pages'
 import {
   ExploreHeader,
   FiltersButton,
@@ -323,15 +322,10 @@ function Row({ item, newDay, named }: RowProps) {
 
 /** Chegou under Explorar's header (#2715): what arrived on the Serviços
  * of her Casas, a page at a time (#895). */
-export function Arrivals({
-  list,
-  person,
-  onSearch,
-}: {
-  list: MorePages & { pages: readonly (ArrivalsScreenPage | null)[] }
-  person: string | undefined
-  onSearch: (next: GallerySearch) => void
-}) {
+export function ArrivalsRoute() {
+  const navigate = useNavigate({ from: '/explorar' })
+  const person = useRouteContext({ from: '/explorar' }).owner?.person
+  const list = useArrivalsPages()
   // Filtros over Chegou are the Galeria's (#2970): their options come with
   // its first page, read once she opens them.
   const [filtering, setFiltering] = useState(false)
@@ -351,7 +345,7 @@ export function Arrivals({
           withServices: first?.withServices ?? 0,
         }}
         more={list}
-        onSearch={onSearch}
+        onSearch={(next) => void navigate({ search: keepRate(next) })}
         options={gallery?.options}
         onFilters={() => setFiltering(true)}
       />

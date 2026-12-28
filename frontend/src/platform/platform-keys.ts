@@ -1,7 +1,9 @@
 import {
+  approvePlatformKeyRequest,
   movePlatformKey,
   platformKeyCredentials,
   platformKeys,
+  refusePlatformKeyRequest,
   removePlatformKey,
   setHouseholdPlatformKey,
   setPlatformKey,
@@ -106,6 +108,10 @@ function change(action: PlatformKeyAction): Change {
         write: setHouseholdPlatformKey(action),
         done: action.enabled ? 'autorizada' : 'desautorizada',
       }
+    case 'answer':
+      return action.approve
+        ? { write: approvePlatformKeyRequest(action), done: 'pedido-aprovado' }
+        : { write: refusePlatformKeyRequest(action), done: 'pedido-recusado' }
   }
 }
 
@@ -137,7 +143,10 @@ export async function platformKeyAction(
   if (!poster.admin) return rejected('Só para admin', 403)
   const { action } = request
   if (!action) return keysBack('erro=pedido')
-  const back = action.kind === 'authorize' ? casasBack : keysBack
+  const back =
+    action.kind === 'authorize' || action.kind === 'answer'
+      ? casasBack
+      : keysBack
   if (action.kind === 'save') {
     const refusal = await refusalOf(action, clock)
     if (refusal) return back(`erro=${refusal}`)
@@ -147,6 +156,8 @@ export async function platformKeyAction(
   if (outcome.exitCode !== 0) {
     if (outcome.output.error.reason === 'playback_off')
       return back('erro=sem-reproducao')
+    if (outcome.output.error.reason === 'key_request_answered')
+      return back('erro=pedido-respondido')
     logEngineError(outcome)
     return back('erro=falha')
   }

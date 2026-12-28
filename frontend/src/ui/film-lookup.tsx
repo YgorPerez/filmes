@@ -2,15 +2,16 @@ import { titleWord } from '@filmes/engine/title-word'
 import type { FoundTitle } from '#/platform/people'
 import { SessionButton } from './session-button'
 import { Button as SagaPickerButton, BusyLabel } from './ds/button'
-import { controlValues } from './session-actions'
+import { controlValues } from './control-values'
 import type { EntityMatch, FilmRef } from '@filmes/engine'
 import { useEffect, useRef, useState } from 'react'
-import { searchFieldOf } from '#/content/person-action'
+import { searchFieldOf } from '#/content/person-form'
 import {
   CATALOG_SEARCH,
   filmItem,
   filmOptions,
   foundTitle,
+  entityLinks,
   nameItem,
   searchCatalog,
   searchFilms,
@@ -25,7 +26,7 @@ import { PERSON } from './account-labels'
 import { CHOSEN_PRESSED } from './ds/button-class'
 import { ValidatedForm, PostAnswers } from './post-form'
 import { FormButton as Button } from './shadcn/button'
-import { InlineIcon as Icon, Icon as SagaPickerIcon } from './ds/icons'
+import { Icon as SagaPickerIcon, InlineIcon as Icon } from './ds/icons'
 import { Alert, Notice } from './ds/notice'
 import { CatalogCombobox, type ComboOption } from './catalog-combobox'
 import { useFieldProblem } from './person-parts'
@@ -77,7 +78,7 @@ export function PickFilm({
 const entityText = (entity: EntityMatch) =>
   PERSON.targetChip(
     entity.label,
-    entity.links.map((link) => CATALOG_SEARCH.links[link]).join(', '),
+    entityLinks(entity) || (entity.knownFor[0]?.title ?? ''),
   )
 
 // --- the target of a Pessoa's form ------------------------------------------
@@ -293,17 +294,19 @@ const TARGET_RESULTS = 5
 /** The search's answer as the target's options (#273): a name that is the
  * whole query comes first, an entity's before a film's: "Terror" the genre
  * would be lost under five films called Terror otherwise (#447). Then the
- * films, then the people, genres and series. A Já visto offers only
- * films. */
+ * films, then the people, genres and series. A film whose title in another
+ * country is the whole query keeps the last place when the others fill the
+ * list (#3816). A Já visto offers only films. */
 function targetOptions(
   answer: SearchAnswer,
   scope: CatalogScope,
 ): ComboOption<Target>[] {
   if (!('found' in answer)) return []
   const { films, people, genres, series } = answer.found
-  return [
+  const ranked = [
     ...films.map((film) => ({
-      rank: film.exact ? 1 : 2,
+      rank: film.exact && !film.otherCountry ? 1 : 2,
+      elsewhere: film.exact && film.otherCountry === true,
       option: {
         key: film.id,
         item: filmItem(film),
@@ -319,6 +322,7 @@ function targetOptions(
     ...(scope !== 'all' ? [] : [...people, ...genres, ...series]).map(
       (entity) => ({
         rank: entity.exact ? 0 : 2,
+        elsewhere: false,
         option: {
           key: entity.id,
           item: { ...nameItem(entity), href: '' },
@@ -326,10 +330,11 @@ function targetOptions(
         },
       }),
     ),
-  ]
-    .toSorted((a, b) => a.rank - b.rank)
-    .slice(0, TARGET_RESULTS)
-    .map(({ option }) => option)
+  ].toSorted((a, b) => a.rank - b.rank)
+  const shown = ranked.slice(0, TARGET_RESULTS)
+  const elsewhere = ranked.slice(TARGET_RESULTS).find((o) => o.elsewhere)
+  if (elsewhere && shown.at(-1)?.rank === 2) shown.splice(-1, 1, elsewhere)
+  return shown.map(({ option }) => option)
 }
 
 /** The picked target as a chip, with its × to let it go. */

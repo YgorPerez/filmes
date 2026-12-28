@@ -208,6 +208,43 @@
       ]
     },
     {
+      "name": "a quality whose best source names no language is not called only in English, though the next one is",
+      "details": [
+        {
+          "next": 1,
+          "resolution": 2160,
+          "audio": []
+        },
+        {
+          "next": 2,
+          "resolution": 2160,
+          "audio": ["en"]
+        },
+        {
+          "next": 3,
+          "resolution": 1080,
+          "audio": ["en"]
+        }
+      ],
+      "ceiling": 2160,
+      "languages": ["original"],
+      "original": ["de"],
+      "lines": [
+        {
+          "label": "Automática"
+        },
+        {
+          "quality": 2160,
+          "label": "4K"
+        },
+        {
+          "quality": 1080,
+          "label": "1080p",
+          "note": "só em inglês"
+        }
+      ]
+    },
+    {
       "name": "a language nobody named is not called another one",
       "details": [
         {
@@ -345,6 +382,51 @@
           "size": "3 GB"
         }
       ]
+    },
+    {
+      "name": "a quality is not only in another language while one of its sources names none, though a late addon numbered it last",
+      "details": [
+        {
+          "next": 1,
+          "resolution": 2160,
+          "size": 4294967296,
+          "audio": ["en"]
+        },
+        {
+          "next": 2,
+          "resolution": 1080,
+          "audio": ["en"]
+        },
+        {
+          "next": 3,
+          "resolution": 2160,
+          "size": 5368709120,
+          "audio": []
+        },
+        {
+          "next": 4,
+          "resolution": 2160,
+          "size": 6442450944
+        }
+      ],
+      "ceiling": 2160,
+      "languages": ["original"],
+      "original": ["de"],
+      "lines": [
+        {
+          "label": "Automática"
+        },
+        {
+          "quality": 2160,
+          "label": "4K",
+          "size": "5 GB"
+        },
+        {
+          "quality": 1080,
+          "label": "1080p",
+          "note": "só em inglês"
+        }
+      ]
     }
   ],
   "fallbacks": [
@@ -385,6 +467,99 @@
       "picked": 1080,
       "has": "hers",
       "notice": "Nenhuma fonte em 1080p abriu. Tocando em outra qualidade."
+    }
+  ],
+  "has": [
+    {
+      "name": "one source names no language",
+      "picked": 2160,
+      "languages": ["de"],
+      "details": [
+        {
+          "next": 1,
+          "resolution": 2160,
+          "audio": ["en"]
+        },
+        {
+          "next": 2,
+          "resolution": 2160,
+          "audio": []
+        }
+      ],
+      "has": "hers"
+    },
+    {
+      "name": "nothing is said of the language of one source",
+      "picked": 2160,
+      "languages": ["de"],
+      "details": [
+        {
+          "next": 1,
+          "resolution": 2160,
+          "audio": ["en"]
+        },
+        {
+          "next": 2,
+          "resolution": 2160
+        }
+      ],
+      "has": "hers"
+    },
+    {
+      "name": "one source is in her language",
+      "picked": 2160,
+      "languages": ["de"],
+      "details": [
+        {
+          "next": 1,
+          "resolution": 2160,
+          "audio": ["en"]
+        },
+        {
+          "next": 2,
+          "resolution": 2160,
+          "audio": ["de"]
+        }
+      ],
+      "has": "hers"
+    },
+    {
+      "name": "every source names another language",
+      "picked": 2160,
+      "languages": ["de"],
+      "details": [
+        {
+          "next": 1,
+          "resolution": 2160,
+          "audio": ["en"]
+        },
+        {
+          "next": 2,
+          "resolution": 2160,
+          "audio": ["fr"]
+        }
+      ],
+      "has": "other"
+    },
+    {
+      "name": "no source has it",
+      "picked": 2160,
+      "languages": ["de"],
+      "details": [],
+      "has": "none"
+    },
+    {
+      "name": "she asks for no language",
+      "picked": 2160,
+      "languages": [],
+      "details": [
+        {
+          "next": 1,
+          "resolution": 2160,
+          "audio": ["en"]
+        }
+      ],
+      "has": "hers"
     }
   ],
   "orders": [
@@ -596,6 +771,83 @@
       "picked": 1080,
       "languages": ["pt-BR"],
       "tiers": [[1], [2], [3], [4]]
+    },
+    {
+      "name": "kept from another play: files that name no language come after the ones in hers of their height, and before lower ones",
+      "details": [
+        {
+          "next": 1,
+          "resolution": 1080,
+          "audio": ["de"]
+        },
+        {
+          "next": 2,
+          "resolution": 2160,
+          "audio": []
+        },
+        {
+          "next": 3,
+          "resolution": 2160,
+          "audio": ["en"]
+        },
+        {
+          "next": 4,
+          "resolution": 1080
+        },
+        {
+          "next": 5,
+          "resolution": 2160,
+          "audio": ["de"]
+        },
+        {
+          "next": 6,
+          "resolution": 720,
+          "audio": ["de"]
+        }
+      ],
+      "picked": 2160,
+      "languages": ["original"],
+      "original": ["de"],
+      "tiers": [[5], [2], [1], [4], [6], [3]]
+    },
+    {
+      "name": "picked for this play: files that name no language come between hers and the others of their height",
+      "details": [
+        {
+          "next": 1,
+          "resolution": 1080,
+          "audio": ["de"]
+        },
+        {
+          "next": 2,
+          "resolution": 2160,
+          "audio": []
+        },
+        {
+          "next": 3,
+          "resolution": 2160,
+          "audio": ["en"]
+        },
+        {
+          "next": 4,
+          "resolution": 1080
+        },
+        {
+          "next": 5,
+          "resolution": 2160,
+          "audio": ["de"]
+        },
+        {
+          "next": 6,
+          "resolution": 720,
+          "audio": ["de"]
+        }
+      ],
+      "picked": 2160,
+      "anyAudio": true,
+      "languages": ["original"],
+      "original": ["de"],
+      "tiers": [[5], [2], [3], [1], [4], [6]]
     }
   ]
 }

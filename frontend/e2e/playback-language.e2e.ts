@@ -24,6 +24,7 @@ import {
   chooseSource,
   describedSources,
   filmPage,
+  holdClock,
   isolateEpisodePosition,
   openSources,
   sourceRadio,
@@ -199,16 +200,14 @@ test('German selection remains identified while its resolver is pending @layout'
   await expect(page.getByText(/Procurando áudio em Alemão/)).toBeVisible()
   await expect(german).toBeChecked()
   await expect(german).toHaveAccessibleName(/Abrindo Fonte 2/)
-  await audio.getByRole('button', { name: '1 fonte indica alemão' }).click()
-  await expect(
-    audio.getByRole('button', { name: /Fonte 2 .*Testando/ }),
-  ).toBeDisabled()
+  // A source that says two languages is two lines (#3938).
+  await expect(audio.getByRole('radio')).toHaveCount(3)
   release.resolve()
   await expect(
     page.getByRole('dialog', { name: 'Voz', exact: true }).getByRole('alert'),
   ).toContainText('Fonte 2')
   await expect(
-    audio.getByRole('radio', { name: /Inglês e Hindi/ }),
+    audio.getByRole('radio', { name: 'Inglês', exact: true }),
   ).toBeChecked()
   await german.click()
   await choosePlaying(page)
@@ -246,7 +245,7 @@ test('a refused German source disappears from audio and source choices without r
   await snap(page, info, 'audio-restricted')
   await expect(audio.getByRole('radio', { name: /Alemão/ })).toHaveCount(0)
   await expect(
-    audio.getByRole('radio', { name: /Inglês e Hindi/ }),
+    audio.getByRole('radio', { name: 'Inglês', exact: true }),
   ).toBeChecked()
   expect(await original?.evaluate((v) => v.isConnected)).toBe(true)
   await page.keyboard.press('Escape')
@@ -407,15 +406,6 @@ for (const outcome of [
         await expect(
           audio.getByRole('radio', { name: /Alemão/ }),
         ).toHaveAccessibleName(/Abrindo Fonte 6/)
-        await audio
-          .getByRole('button', { name: '3 fontes indicam alemão' })
-          .click()
-        await expect(
-          audio.getByRole('button', { name: /Fonte [45] / }),
-        ).toHaveCount(0)
-        await expect(
-          audio.getByRole('button', { name: /Fonte 6 .*Testando/ }),
-        ).toBeDisabled()
         await snap(page, info, 'audio-search', panel)
       }
       if (outcome === 'end-search') {
@@ -463,22 +453,13 @@ for (const outcome of [
             : 'Áudio em Alemão indisponível',
         )
       await expect(
-        audio.getByRole('radio', { name: /Inglês e Hindi/ }),
+        audio.getByRole('radio', { name: 'Inglês', exact: true }),
       ).toBeChecked()
       expect(await shownSubtitle(video)).toBe('pt-BR')
       if (outcome === 'exhausted') {
         await expect(
           panel.getByText(/Nenhuma fonte disponível para abrir no VLC/),
         ).toBeVisible()
-        await audio
-          .getByRole('button', { name: '3 fontes indicam alemão' })
-          .click()
-        await expect(
-          audio.getByRole('button', { name: /Fonte 1 .*Indisponível/ }),
-        ).toBeEnabled()
-        await expect(
-          audio.getByRole('button', { name: /Fonte 10 / }),
-        ).toHaveCount(0)
         await page.keyboard.press('Escape')
         const sources = await openSources(page)
         await expect(sourceRadio(sources, 10)).toHaveCount(0)
@@ -496,13 +477,10 @@ for (const outcome of [
     await expect(
       (await audioGroup(page)).getByRole('radio', { name: /Alemão/ }),
     ).toBeChecked()
+    await page.keyboard.press('Escape')
     await expect(
-      audio.getByText(
-        outcome === 'late'
-          ? 'Fonte 10 · Reprodução confirmada'
-          : 'Fonte 9 · Reprodução confirmada',
-      ),
-    ).toBeVisible()
+      sourceRadio(await openSources(page), outcome === 'late' ? 10 : 9),
+    ).toBeChecked()
     expect(refreshes).toBe(outcome === 'late' ? 1 : 0)
     // After 4 failed, 6 and 9 prepare side by side (#2567); 9, cancelled
     // once 6 won, is asked again when 6 does not speak German.
@@ -557,7 +535,7 @@ test('manual source changes retain styled subtitles by language and explicit off
   await expect(off).toBeChecked()
 })
 
-test('inspect advertised audio files and try just one before searching the others @layout', async ({
+test('a language six files say is one line, which goes when each of them is blocked @layout', async ({
   page,
 }, info) => {
   await loginAsBruno(page)
@@ -602,38 +580,22 @@ test('inspect advertised audio files and try just one before searching the other
   await pauseWithSubtitles(video)
   const audio = await audioGroup(page)
   const panel = page.getByRole('dialog', { name: 'Voz', exact: true })
-  await snap(page, info, 'audio-closed', panel)
-  const count = audio.getByRole('button', { name: '6 fontes indicam alemão' })
-  await expect(count).toHaveAttribute('aria-expanded', 'false')
-  const activate = async (control: Locator) => {
-    if (info.project.name === 'mobile') await control.tap()
-    else await control.press('Enter')
-  }
-  await activate(count)
-  await expect(count).toHaveAttribute('aria-expanded', 'true')
-  await expect(audio.getByRole('button', { name: /Não testada/ })).toHaveCount(
-    6,
-  )
+  const german = audio.getByRole('radio', { name: 'Alemão', exact: true })
+  await expect(audio.getByRole('radio')).toHaveCount(2)
+  await expect(audio.getByRole('button')).toHaveCount(0)
   expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
     true,
   )
-  await snap(page, info, 'audio-expanded', panel)
-  await activate(audio.getByRole('button', { name: /Fonte 7 · 720p/ }))
-  // A blocked source leaves the list, and the search over the others stays.
-  await expect(audio.getByRole('button', { name: /Fonte 7 / })).toHaveCount(0)
-  await expect(
-    audio.getByRole('button', { name: '5 fontes indicam alemão' }),
-  ).toBeVisible()
-  expect(attempts).toEqual([7])
-  expect(await shownSubtitle(video)).toBe('pt-BR')
-  await snap(page, info, 'audio-blocked', panel)
-  await activate(audio.getByRole('button', { name: 'Tentar outras' }))
+  await snap(page, info, 'audio-lines', panel)
+  if (info.project.name === 'mobile') await german.tap()
+  else await german.press('Space')
   // With every German source blocked, only what plays is left (#3185).
-  await expect(audio.getByRole('radio', { name: /^Alemão/ })).toHaveCount(0)
+  await expect(german).toHaveCount(0)
   await expect(audio.getByRole('radio')).toHaveCount(1)
   await expect(audio.getByRole('radio', { name: /^Inglês$/ })).toBeChecked()
   await snap(page, info, 'audio-one-language', panel)
-  expect(attempts).toEqual([7, 2, 3, 4, 5, 6])
+  expect(attempts).toEqual([2, 3, 4, 5, 6, 7])
+  expect(await shownSubtitle(video)).toBe('pt-BR')
 })
 
 /** Links of her own (#2569) under an https name: `/expirado` and `/negado`
@@ -707,6 +669,8 @@ function linkLeaks(page: Page) {
 async function ownMedia(page: Page) {
   const more = page.getByRole('button', { name: 'Mais opções' })
   await reactHydrated(more)
+  // The page scrolled to the player may leave it under the app's fixed bar.
+  await more.evaluate((button) => button.scrollIntoView({ block: 'center' }))
   if ((await more.getAttribute('aria-expanded')) === 'false') await more.click()
   const own = page.getByRole('group', { name: 'Usar arquivo ou link próprio' })
   const link = own.getByLabel('Link HTTPS do vídeo')
@@ -909,8 +873,7 @@ for (const better of ['late', 'within'] as const)
     const video = page.getByLabel('Reprodução do filme')
     await expect(video).toHaveAttribute('src', /file=a/)
     // From here the page's clock moves only when the test says.
-    const now = await page.evaluate(() => Date.now())
-    await page.clock.pauseAt(now + 100)
+    await holdClock(page, 100)
     await video.dispatchEvent('error')
     // The next three prepare side by side; the fourth waits its turn.
     await expect.poll(() => prepared.toSorted()).toEqual(['b', 'c', 'd'])
@@ -1187,8 +1150,10 @@ test.describe('automatic language', () => {
     await expect
       .poll(() => page.evaluate(() => Boolean(document.fullscreenElement)))
       .toBe(true)
+    // The full screen holds the place under the picture too (#3779), where the
+    // notice still is for a moment: it is measured once in the frame.
     await expect(
-      page.locator(':fullscreen').getByRole('link', { name: 'Abrir no app' }),
+      video.locator('..').getByRole('link', { name: 'Abrir no app' }),
     ).toBeVisible()
     await clearOfControls(page, notice)
     await snap(page, info, 'language-fullscreen')

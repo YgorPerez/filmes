@@ -41,7 +41,8 @@ import {
   dismissPlayback,
 } from '../../src/index.ts'
 import { ROOT, useFixture, FIXTURE_TODAY } from '../fixture.ts'
-import { RECORDINGS } from '../sources/support.ts'
+import { loveHelena } from '../recommendation/support.ts'
+import { cacheRows, RECORDINGS } from '../sources/support.ts'
 import { DatabaseSync } from 'node:sqlite'
 import {
   AS_BRUNO,
@@ -105,7 +106,12 @@ test('Finder TV: only Iara enables auto-skip, disables autoplay and changes her 
   await asBruno(f, audioProfileSet({ person: 'iara', profile: iara }))
   const { profiles } = await f.ok(tvProfiles(token))
   const audio = profiles.map((p) => p.playbackProfile)
-  expect(audio).toEqual([defaults, iara, defaults])
+  // She changed the audio as an app from before the list does (#3937).
+  expect(audio).toEqual([
+    defaults,
+    { ...iara, audioLanguages: ['en'] },
+    defaults,
+  ])
   expect(audio[0]?.autoSkip).toBe(false)
 })
 
@@ -153,6 +159,7 @@ test('Finder TV: even two guests can watch together, and only this TV can confir
 
 test('Finder TV: the home leads with a trailer where TMDB has one and lists the Lançamentos it can play', async () => {
   const { f, token } = await viewingFixture(useFixture())
+  await loveHelena(f)
   const tmdb = { FILMES_TMDB_CHAVE: 'x', FILMES_GRAVACOES: RECORDINGS }
   const home = async (person: string) =>
     (await f.ok(tvShelves(token, person), tmdb)).shelves
@@ -386,7 +393,7 @@ test('Continuar assistindo keeps the length she played, Remover hides a title un
   expect((await unfinished()).find((t) => t.id === VILA)).toBeUndefined()
 })
 
-test('Finder TV: a series in Continuar has the wide image its page brought (#3178)', async () => {
+test('Finder TV: a series in Continuar has the pictures its page brought (#3178, #3959)', async () => {
   const { f, token } = await viewingFixture(useFixture())
   const tmdb = { FILMES_TMDB_CHAVE: 'x', FILMES_GRAVACOES: RECORDINGS }
   await f.ok(
@@ -401,6 +408,81 @@ test('Finder TV: a series in Continuar has the wide image its page brought (#317
   await f.ok(filmPage({ id: VILA }), tmdb)
   expect(await resumed()).toMatchObject({
     backdrop: 'https://image.tmdb.org/t/p/w1280/vIlAfUnDo.jpg',
+    logo: 'https://image.tmdb.org/t/p/w500/vIlAlOgO.png',
+  })
+})
+
+test('Finder TV: a series in Continuar has the picture of her Episódio once its season was read, and never of another one (#3962)', async () => {
+  const { f, token, film } = await viewingFixture(useFixture())
+  const tmdb = { FILMES_TMDB_CHAVE: 'x', FILMES_GRAVACOES: RECORDINGS }
+  const stopAt = (episode: string, number: number, revision: number) =>
+    f.ok(
+      tvPosition(token, ['iara'], VILA, 600_000, [revision], {
+        episode,
+        season: 2,
+        number,
+      }),
+    )
+  const home = () => f.ok(tvShelves(token, 'iara'), tmdb)
+  const resumed = async (id = VILA) =>
+    (await home()).unfinished.find((title) => title.id === id)
+  const asked = () =>
+    cacheRows(join(f.root, 'filmes-cache.sqlite')).map((row) => row['chave'])
+  await stopAt('tt9050713', 1, 0)
+  await home()
+  const before = asked()
+  expect(await resumed()).not.toHaveProperty('scene')
+  // The home asks for no picture: it has the ones another page brought.
+  expect(
+    before.filter((key) => /^(extras-tv|temporada)-9501\b/.test(String(key))),
+  ).toEqual([])
+  expect(asked()).toEqual(before)
+  await f.ok(filmPage({ id: VILA }), tmdb)
+  await f.ok(seasonPreviews(VILA, 2), tmdb)
+  const kept = asked()
+  expect(await resumed()).toMatchObject({
+    scene: 'https://image.tmdb.org/t/p/w780/winter.jpg',
+    episode: { code: 'T2E1' },
+  })
+  // The second has no picture: the title's stays, not the first one's.
+  await stopAt('tt9050714', 2, 1)
+  const second = await resumed()
+  expect(second).toMatchObject({
+    backdrop: 'https://image.tmdb.org/t/p/w1280/vIlAfUnDo.jpg',
+    episode: { code: 'T2E2' },
+  })
+  expect(second).not.toHaveProperty('scene')
+  await f.ok(tvPosition(token, ['iara'], film, 1000, [0]))
+  expect(await resumed(film)).not.toHaveProperty('scene')
+  expect(asked()).toEqual(kept)
+})
+
+test("Finder TV: a film's logo comes with its wide image, and a database from before it has the image alone (#3959)", async () => {
+  const { f, token, film } = await viewingFixture(useFixture())
+  await f.ok(tvPosition(token, ['iara'], film, 1000, [0], '', 'iara'))
+  const kept = {
+    cast: [],
+    certificationBr: null,
+    backdrop: 'https://image.test/wide.jpg',
+    alternativeTitlesBr: [],
+  }
+  const resumed = async (extras: object) => {
+    {
+      using db = new DatabaseSync(f.database)
+      db.prepare(
+        'INSERT OR REPLACE INTO tmdb_extras (filme_id, json) VALUES (?, ?)',
+      ).run(film, JSON.stringify(extras))
+    }
+    const { unfinished } = await f.ok(tvShelves(token, 'iara'))
+    return unfinished.find((title) => title.id === film)
+  }
+  const old = await resumed(kept)
+  expect(old).toMatchObject({ backdrop: kept.backdrop })
+  expect(old).not.toHaveProperty('logo')
+  const logo = 'https://image.test/logo.png'
+  expect(await resumed({ ...kept, logo })).toMatchObject({
+    backdrop: kept.backdrop,
+    logo,
   })
 })
 
@@ -519,7 +601,11 @@ test('episode position follows each viewer across devices and seasons', async ()
   await f.ok(tvPosition(token, ['iara'], VILA, 34000, [0], target))
   expect((await f.ok(group())).position).toBe(34000)
   await f.ok(tvPosition(token, ['iara'], VILA, 56000, [1], next))
-  expect(await f.ok(group())).toMatchObject({ position: 0, revisions: [1, 2] })
+  // She left this one for another, and it keeps her place (#3993).
+  expect(await f.ok(group())).toMatchObject({
+    position: 34000,
+    revisions: [1, 2],
+  })
   await refuses(f.run(group(41234, [2, 1])))
   const read = tvPosition(casa, bruno, VILA, undefined, undefined, target)
   await f.ok(group(41234, [1, 2]))
@@ -541,10 +627,97 @@ test('episode position follows each viewer across devices and seasons', async ()
   expect(await shelf('bruno')).toEqual([])
 })
 
+test('each episode keeps its own place (#3993), with one card for the series on the last she played', async () => {
+  const { f, token } = await viewingFixture(useFixture())
+  const first = { episode: 'tt9050711', season: 1, number: 1 }
+  const play = (episode: object, position?: number, revision = 0) =>
+    f.ok(
+      tvPosition(
+        token,
+        ['iara'],
+        VILA,
+        position,
+        [revision],
+        episode as typeof first,
+        'iara',
+        position ? 3_000_000 : undefined,
+      ),
+    )
+  const card = async () =>
+    (await f.ok(tvShelves(token, 'iara'))).unfinished.filter(
+      (t) => t.id === VILA,
+    )
+  // As the server wrote it before the change: the place of the episode it names.
+  const file = 'people/iara.md'
+  f.docs.write(
+    file,
+    f.docs.read(file).replace(
+      '---',
+      `---
+playback_positions:
+  - { film: ${VILA}, household: ${CASA}, position: 537000, revision: 4, at: 5, episode: tt9050711 }`,
+    ),
+  )
+  expect(await play(first)).toMatchObject({ position: 537_000, revisions: [4] })
+  await play(target, 60_000, 4)
+  expect(await play(first)).toMatchObject({ position: 537_000, revisions: [5] })
+  expect(await play(target)).toMatchObject({ position: 60_000 })
+  expect(await card()).toMatchObject([{ episode: target, position: 60_000 }])
+  // The save from before the switch is late, and changes neither.
+  await refuses(
+    f.run(tvPosition(token, ['iara'], VILA, 1000, [4], first, 'iara')),
+  )
+  await play(first, 600_000, 5)
+  expect(await play(target)).toMatchObject({ position: 60_000 })
+  // Someone else of the Casa has her own places.
+  const his = tvPosition(token, ['bruno'], VILA, undefined, undefined, first)
+  expect(await f.ok(his)).toMatchObject({ position: 0, revisions: [0] })
+  // Finished, it starts over, and the next goes on from its place.
+  await f.ok(
+    tvPosition(token, ['iara'], VILA, 0, [6], { ...first, completed: true }),
+  )
+  expect(await play(first)).toMatchObject({ position: 0 })
+  expect(await card()).toMatchObject([
+    { episode: target, position: 60_000, lengthMs: 3_000_000 },
+  ])
+  // Removed from Continuar assistindo, the series forgets them all.
+  await f.ok(dismissPlayback(token, 'iara', VILA))
+  expect(await play(target)).toMatchObject({ position: 0 })
+})
+
 const day = '2026-10-01'
 const at = Date.parse(day + 'T17:00Z')
 const viewer = { person: 'iara', day }
 const offline = (film: string) => ({ ...viewer, film, id: crypto.randomUUID() })
+
+test('an episode watched offline before the last one changes its own place alone (#3993)', async () => {
+  const { f, token } = await viewingFixture(useFixture())
+  const first = { episode: 'tt9050711', season: 1, number: 1 }
+  const sync = (target: typeof first, position: number, after: number) =>
+    f.ok(tvSync(token, { ...offline(VILA), target, position, at: at + after }))
+  const read = async (target: typeof first) =>
+    await f.ok(tvPosition(token, ['iara'], VILA, undefined, undefined, target))
+  await sync(target, 60_000, 9000)
+  await sync(first, 30_000, 5000)
+  await sync(first, 10_000, 1000)
+  // One she finished starts over, whatever comes late from before that.
+  const third = { episode: 'tt9050713', season: 2, number: 1 }
+  const finished = { target: third, position: 0, completed: true }
+  await f.ok(tvSync(token, { ...offline(VILA), ...finished, at: at + 7000 }))
+  await sync(third, 20_000, 3000)
+  expect(await read(third)).toMatchObject({ position: 0 })
+  expect(await read(first)).toMatchObject({ position: 30_000, revisions: [1] })
+  expect(await read(target)).toMatchObject({ position: 60_000 })
+  const { unfinished } = await f.ok(tvShelves(token, 'iara'))
+  expect(unfinished).toMatchObject([{ episode: target, position: 60_000 }])
+  expect(unfinished[0]?.places).toEqual({ [first.episode]: 30_000 })
+  // The last one finished here, and its own late pause after the next began.
+  const done = { ...target, completed: true }
+  await f.ok(tvPosition(token, ['iara'], VILA, 0, [1], done))
+  await f.ok(tvPosition(token, ['iara'], VILA, 5000, [2], third))
+  await sync(target, 50_000, 9500)
+  expect(await read(target)).toMatchObject({ position: 0 })
+})
 
 test.each([true, false])(
   'offline progress follows viewing time, phone first %s',

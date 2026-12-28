@@ -101,6 +101,10 @@ test('what holds or guards a secret, and what the routine itself relies on, is t
     'frontend/server/source-maps.ts',
     'frontend/server/viewing-grants.ts',
     'frontend/src/platform/owners.ts',
+    'frontend/src/platform/web-tv.ts',
+    'frontend/src/platform/tv-page.ts',
+    'frontend/src/platform/page-cookie.ts',
+    'frontend/src/platform/cast.ts',
     'frontend/src/platform/profile-session.ts',
     'frontend/src/platform/device-profile.ts',
     'frontend/src/platform/child-profile.ts',
@@ -236,12 +240,19 @@ const ALL = [
   'plan',
   'auto-fix',
   'check-code',
+  'react-compiler',
+  'code-health',
   'check-app 1/2',
   'check-app 2/2',
   'build',
   'report',
-  'check-engine',
-  'stories',
+  'check-engine 1/3',
+  'check-engine 2/3',
+  'check-engine 3/3',
+  'stories phone',
+  'stories tv',
+  'stories mobile',
+  'stories desktop',
 ]
 
 test('green is every expected check, passed; a missing, skipped or running one is waited for', () => {
@@ -259,17 +270,26 @@ test('green is every expected check, passed; a missing, skipped or running one i
   expect(checksState(other({ conclusion: 'skipped' }), site).state).toBe(
     'waiting',
   )
-  // The plan leaves some out, and never `plan` itself.
+  // The plan leaves two suites out, and says it once for all the parts.
+  const planned = ALL.filter((name) => !/^(check-engine|stories) /.test(name))
+  const leftOut = [
+    'check-engine ${{ matrix.part }}/${{ strategy.job-total }}',
+    'stories ${{ matrix.project }}',
+  ].map((name) => ({ ...checks(name)[0]!, conclusion: 'skipped' }))
+  expect(checksState([...checks(...planned), ...leftOut], site).state).toBe(
+    'green',
+  )
+  expect(checksState(checks(...planned), site)).toMatchObject({
+    state: 'waiting',
+    names: ['check-engine', ...ALL.filter((n) => n.startsWith('stories'))],
+  })
+  // Each part is waited for, by the number the others say.
   expect(
     checksState(
-      checks(...ALL).map((check) =>
-        ['check-engine', 'stories'].includes(check.name)
-          ? { ...check, conclusion: 'skipped' }
-          : check,
-      ),
+      checks(...ALL.filter((name) => name !== 'check-engine 2/3')),
       site,
-    ).state,
-  ).toBe('green')
+    ),
+  ).toEqual({ state: 'waiting', names: ['check-engine 2/3'] })
   expect(checksState(other({ app: 'someone' }), site).state).toBe('waiting')
   expect(
     checksState(other({ status: 'in_progress', conclusion: null }), site).state,
@@ -283,7 +303,13 @@ test('green is every expected check, passed; a missing, skipped or running one i
   const app = ['packages/finder/web-player.ts']
   expect(checksState(checks(...ALL), app)).toMatchObject({
     state: 'waiting',
-    names: ['client', 'android', 'screens (before)', 'screens (after)'],
+    names: [
+      'client',
+      'android',
+      'kotlin',
+      'screens (before)',
+      'screens (after)',
+    ],
   })
 })
 

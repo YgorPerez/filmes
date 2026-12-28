@@ -235,6 +235,38 @@ class LoadingChoicesTest {
         assertTrue(viewing.panel.isOpen)
     }
 
+    private fun lists(vararg audio: String) = """,
+        "playbackProfile":{"audioLanguages":${JSONArray(audio.toList())},"onlyAudioLanguages":true,"preferredAudioLanguage":"${audio[0]}",
+        "fallbackAudioLanguage":"en","subtitleLanguage":"pt-BR","subtitleFallbacks":["en"],"onlySubtitleLanguages":true,
+        "subtitlesOnlyWhenAudioDiffers":true}"""
+
+    private fun Viewing.languages() = panel.allViews.filterIsInstance<Button>()
+        .filter { it.isShown && it.text.isNotEmpty() }.map { it.text.toString() }.toList()
+
+    @Test fun withSoEstesOnlyHerLanguagesAreOfferedAndTheOriginalSaysSoOnceItIsKnown() {
+        val viewing = open(true, lists("original", "pt-BR"))
+        viewing.bar("Voz").press()
+        assertEquals(listOf("✓  Áudio original", "Português"), viewing.languages())
+        // The answer says which one it is, before the picture.
+        viewing.reply(source(1).put("originalAudio", JSONArray("[\"de\"]")))
+        viewing.panel.refresh()
+        assertEquals(listOf("Português", "✓  Alemão (original)"), viewing.languages())
+        viewing.panel.close()
+        viewing.bar("Legenda").press()
+        assertEquals(listOf("Desligada", "✓  Português", "Inglês"), viewing.languages().take(3))
+        assertFalse("Espanhol" in viewing.languages())
+    }
+
+    @Test fun theOriginalStillSaysSoWhileAnotherLanguageIsLookedFor() {
+        val viewing = open(false)
+        viewing.reply(source(1).put("originalAudio", JSONArray("[\"de\"]")))
+        viewing.bar("Voz").press()
+        viewing.row("Francês").press()
+        viewing.bar("Voz").press()
+        assertTrue(viewing.row("Francês").isSelected)
+        assertFalse(viewing.row("Alemão (original)").isSelected)
+    }
+
     @Test fun desligadaBeforeTheFirstFrameStartsWithoutSubtitles() {
         val viewing = open(true)
         viewing.bar("Legenda").press()
@@ -341,7 +373,7 @@ class LoadingChoicesTest {
         assertTrue(viewing.isFinishing)
     }
 
-    @Test fun duringTheFilmVerMaisDetalhesComesBeforeFonteAndKeepsThePlace() = details { opened ->
+    @Test fun duringTheFilmVerMaisDetalhesComesBeforeTheFilmAndKeepsThePlace() = details { opened ->
         val viewing = open(true)
         viewing.reply(source(1))
         // Never playing: the simulated audio could take the title to its end.
@@ -350,7 +382,8 @@ class LoadingChoicesTest {
         viewing.player.seekTo(31_000)
         viewing.bar("Detalhes").press()
         val shown = viewing.texts()
-        assertTrue(shown.toString(), shown.indexOf("Ver mais detalhes") in 0 until shown.indexOf("Fonte"))
+        assertTrue(shown.toString(), shown.indexOf("Ver mais detalhes") in 0 until shown.lastIndexOf("Vila Serena"))
+        assertTrue(shown.toString(), shown.lastIndexOf("Vila Serena") < shown.indexOf("Em reprodução"))
         val way = viewing.row("Ver mais detalhes")
         assertTrue(way.hasFocus())
         way.press()
@@ -363,5 +396,10 @@ class LoadingChoicesTest {
         val viewing = open(false)
         viewing.bar("Detalhes").press()
         assertFalse("Ver mais detalhes" in viewing.texts())
+    }
+
+    @Test fun theNoteOfTheSearchNamesTheLanguageAndTheFilesLeft() {
+        assertEquals("Procurando em 15 fontes em alemão ao mesmo tempo", PlaybackRecovery.languageNote("de", 0, 15))
+        assertEquals("Procurando em 15 fontes em alemão ao mesmo tempo · 15 descartadas", PlaybackRecovery.languageNote("de", 15, 15))
     }
 }

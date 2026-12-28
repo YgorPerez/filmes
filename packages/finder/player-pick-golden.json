@@ -1,0 +1,329 @@
+{
+  "limitMs": 60000,
+  "fileLimitMs": 20000,
+  "silentLimitMs": 10000,
+  "told": [
+    {
+      "name": "a quality asked for",
+      "pick": {
+        "kind": "quality",
+        "asked": { "quality": 1080 },
+        "playing": { "quality": 720 }
+      },
+      "stage": "asked",
+      "button": "1080p",
+      "changing": true,
+      "notice": "Mudando para 1080p…"
+    },
+    {
+      "name": "a quality that plays",
+      "pick": {
+        "kind": "quality",
+        "asked": { "quality": 1080 },
+        "playing": { "quality": 720 }
+      },
+      "stage": "changed",
+      "opened": { "quality": 1080 },
+      "button": "1080p",
+      "changing": false,
+      "notice": "Tocando em 1080p."
+    },
+    {
+      "name": "a quality of which nothing opens",
+      "pick": {
+        "kind": "quality",
+        "asked": { "quality": 1080 },
+        "playing": { "quality": 720 }
+      },
+      "stage": "failed",
+      "button": "720p",
+      "changing": false,
+      "notice": "1080p não abriu. Continua em 720p."
+    },
+    {
+      "name": "4K fails and 1080p opens over 720p",
+      "pick": {
+        "kind": "quality",
+        "asked": { "quality": 2160 },
+        "playing": { "quality": 720 }
+      },
+      "stage": "changed",
+      "opened": { "quality": 1080, "has": "hers" },
+      "button": "1080p",
+      "changing": false,
+      "notice": "Nenhuma fonte em 4K abriu. Tocando em 1080p."
+    },
+    {
+      "name": "a tap on the quality that plays",
+      "pick": {
+        "kind": "quality",
+        "asked": { "quality": 1080 },
+        "playing": { "quality": 720 }
+      },
+      "stage": "cancelled",
+      "button": "720p",
+      "changing": false,
+      "notice": "Continua em 720p."
+    },
+    {
+      "name": "Automática asked for",
+      "pick": { "kind": "quality", "asked": {}, "playing": { "quality": 720 } },
+      "stage": "asked",
+      "button": "Auto",
+      "changing": true,
+      "notice": "Mudando para a qualidade automática…"
+    },
+    {
+      "name": "what Automática plays",
+      "pick": { "kind": "quality", "asked": {}, "playing": { "quality": 720 } },
+      "stage": "changed",
+      "opened": { "quality": 2160 },
+      "button": "4K",
+      "changing": false,
+      "notice": "Tocando em 4K."
+    },
+    {
+      "name": "Automática opens nothing",
+      "pick": { "kind": "quality", "asked": {}, "playing": { "quality": 720 } },
+      "stage": "failed",
+      "button": "720p",
+      "changing": false,
+      "notice": "A qualidade automática não abriu. Continua em 720p."
+    },
+    {
+      "name": "nobody knows the quality that plays",
+      "pick": {
+        "kind": "quality",
+        "asked": { "quality": 1080 },
+        "playing": {}
+      },
+      "stage": "failed",
+      "button": "Auto",
+      "changing": false,
+      "notice": "1080p não abriu. O filme continua."
+    },
+    {
+      "name": "a voice of another file asked for",
+      "pick": {
+        "kind": "voice",
+        "asked": { "language": "de" },
+        "playing": { "language": "en" }
+      },
+      "stage": "asked",
+      "button": "Alemão",
+      "changing": true,
+      "notice": "Mudando para alemão…"
+    },
+    {
+      "name": "a voice that plays",
+      "pick": {
+        "kind": "voice",
+        "asked": { "language": "de" },
+        "playing": { "language": "en" }
+      },
+      "stage": "changed",
+      "button": "Alemão",
+      "changing": false,
+      "notice": "Áudio: Alemão"
+    },
+    {
+      "name": "a voice that does not open",
+      "pick": {
+        "kind": "voice",
+        "asked": { "language": "de" },
+        "playing": { "language": "en-US" }
+      },
+      "stage": "failed",
+      "button": "Inglês",
+      "changing": false,
+      "notice": "Alemão não abriu. Continua em inglês."
+    },
+    {
+      "name": "a tap on the voice that plays",
+      "pick": {
+        "kind": "voice",
+        "asked": { "language": "de" },
+        "playing": { "language": "en" }
+      },
+      "stage": "cancelled",
+      "button": "Inglês",
+      "changing": false,
+      "notice": "Continua em inglês."
+    },
+    {
+      "name": "nobody knows the voice that plays",
+      "pick": { "kind": "voice", "asked": { "language": "de" }, "playing": {} },
+      "stage": "cancelled",
+      "button": null,
+      "changing": false,
+      "notice": "O filme continua."
+    },
+    {
+      "name": "a source asked for",
+      "pick": {
+        "kind": "source",
+        "asked": {
+          "source": 2,
+          "quality": 2160,
+          "label": "Fonte 2 · 4K · HEVC"
+        },
+        "playing": { "source": 1, "quality": 1080 }
+      },
+      "stage": "asked",
+      "button": "4K",
+      "changing": true,
+      "notice": "Mudando para a Fonte 2…"
+    },
+    {
+      "name": "a source that plays",
+      "pick": {
+        "kind": "source",
+        "asked": {
+          "source": 2,
+          "quality": 2160,
+          "label": "Fonte 2 · 4K · HEVC"
+        },
+        "playing": { "source": 1, "quality": 1080 }
+      },
+      "stage": "changed",
+      "button": "4K",
+      "changing": false,
+      "notice": "Tocando: Fonte 2 · 4K · HEVC"
+    },
+    {
+      "name": "a source that does not open",
+      "pick": {
+        "kind": "source",
+        "asked": { "source": 2, "quality": 2160 },
+        "playing": { "source": 1, "quality": 1080 }
+      },
+      "stage": "failed",
+      "button": "1080p",
+      "changing": false,
+      "notice": "Fonte 2 não abriu. Continua na Fonte 1."
+    },
+    {
+      "name": "a tap on the source that plays",
+      "pick": {
+        "kind": "source",
+        "asked": { "source": 2, "quality": 2160 },
+        "playing": { "source": 1, "quality": 1080 }
+      },
+      "stage": "cancelled",
+      "button": "1080p",
+      "changing": false,
+      "notice": "Continua na Fonte 1."
+    }
+  ],
+  "takesOver": [
+    {
+      "name": "the quality asked for",
+      "asked": 1080,
+      "opened": 1080,
+      "playing": 720,
+      "takes": true
+    },
+    {
+      "name": "below the one asked for, and before the one in play",
+      "asked": 2160,
+      "opened": 1080,
+      "playing": 720,
+      "takes": true
+    },
+    {
+      "name": "another file of the quality in play",
+      "asked": 1080,
+      "opened": 720,
+      "playing": 720,
+      "takes": false
+    },
+    {
+      "name": "below the one in play",
+      "asked": 1080,
+      "opened": 480,
+      "playing": 720,
+      "takes": false
+    },
+    {
+      "name": "still lower than what she asked for, from above",
+      "asked": 480,
+      "opened": 360,
+      "playing": 720,
+      "takes": true
+    },
+    {
+      "name": "above what she asked for",
+      "asked": 480,
+      "opened": 1080,
+      "playing": 720,
+      "takes": false
+    },
+    {
+      "name": "an unknown quality",
+      "asked": 1080,
+      "opened": null,
+      "playing": 720,
+      "takes": false
+    },
+    {
+      "name": "Automática takes any",
+      "asked": null,
+      "opened": 480,
+      "playing": 720,
+      "takes": true
+    }
+  ],
+  "choice": [
+    {
+      "name": "it is on its way",
+      "stage": "asked",
+      "asked": 1080,
+      "before": 720,
+      "choice": 1080
+    },
+    {
+      "name": "it plays",
+      "stage": "changed",
+      "asked": 1080,
+      "before": null,
+      "opened": 1080,
+      "choice": 1080
+    },
+    {
+      "name": "a lower one plays in its place",
+      "stage": "changed",
+      "asked": 2160,
+      "before": 720,
+      "opened": 1080,
+      "choice": 1080
+    },
+    {
+      "name": "nothing of it opened",
+      "stage": "failed",
+      "asked": 1080,
+      "before": 720,
+      "choice": 720
+    },
+    {
+      "name": "nothing opened after Automática",
+      "stage": "failed",
+      "asked": 1080,
+      "before": null,
+      "choice": null
+    },
+    {
+      "name": "Automática opened nothing",
+      "stage": "failed",
+      "asked": null,
+      "before": 720,
+      "choice": 720
+    },
+    {
+      "name": "she left it for the source that plays",
+      "stage": "cancelled",
+      "asked": 1080,
+      "before": 720,
+      "choice": 720
+    }
+  ]
+}

@@ -1,6 +1,8 @@
 import type { Episode, finderClient, Profile } from './client'
 import type { Film } from './screens'
 import { HOUSEHOLD_LINK_PATH } from './app-links.ts'
+import { withAudioFirst } from './language-lists.ts'
+import type { TvTitle } from './live.ts'
 
 /** A title to open; `handoff`, a Continuar no app (#2571), only names the
  * place the server holds for 30 minutes: never a media link or a credential. */
@@ -127,13 +129,17 @@ function vlcExtras(
   return extras
 }
 
+/** A link to another player: the Finder app, which plays the title, or VLC,
+ * which gets the file itself. */
+export type PlayerLink = { kind: 'app' | 'vlc'; label: string; href: string }
+
 export function playbackLinks(
   target: Target,
   url: string,
   agent = navigator.userAgent,
   page = location.href,
   resume?: PlaybackResume,
-) {
+): PlayerLink[] {
   const media = parsed(url)
   if (
     !media ||
@@ -143,8 +149,9 @@ export function playbackLinks(
   )
     return []
   if (!/Android/i.test(agent))
-    return [{ label: 'Abrir no VLC', href: 'vlc://' + url }]
-  const vlc = {
+    return [{ kind: 'vlc', label: 'Abrir no VLC', href: 'vlc://' + url }]
+  const vlc: PlayerLink = {
+    kind: 'vlc',
     label: 'Abrir no VLC',
     href: intent(
       url,
@@ -165,10 +172,11 @@ export function finderLinks(
   target: Target,
   agent = navigator.userAgent,
   page = location.href,
-) {
+): PlayerLink[] {
   if (!/Android/i.test(agent) || TELEVISION.test(agent)) return []
   return [
     {
+      kind: 'app',
       label: 'Abrir no Finder',
       href: intent(playPath(target), finderApp(page), page),
     },
@@ -182,9 +190,10 @@ export function appLink(
   target: Target,
   agent = navigator.userAgent,
   page = location.href,
-) {
+): PlayerLink {
   const uri = playPath(target)
   return {
+    kind: 'app',
     label: 'Abrir no app',
     href: /Android/i.test(agent) ? intent(uri, finderApp(page), page) : uri,
   }
@@ -377,7 +386,7 @@ export async function continuedViewing<
       ...viewing,
       playbackProfile: {
         ...profile,
-        ...(audio && { preferredAudioLanguage: audio }),
+        ...(audio && withAudioFirst(profile, audio)),
         ...(subtitles !== null && { subtitleLanguage: subtitles }),
       },
       resume: { position, paused, subtitlesOff: subtitles === null },
@@ -405,6 +414,25 @@ export async function handoffViewing(
     ?.episodes.find((entry) => entry.number === target.episode)
   if (!episode || !/^tt\d{7,10}$/.test(episode.episode)) return null
   return { ...viewing, episode }
+}
+
+/** Ver aqui (#3767): what the TV plays, at its place, for the one whose phone
+ * this is and nobody else who watches there. `fromTv`: the TV has the place
+ * until the picture is here. */
+export async function viewingFromTv(
+  { position, ...title }: TvTitle,
+  household: string,
+  viewer: Profile,
+  client: ReturnType<typeof finderClient>,
+) {
+  const viewing = await handoffViewing(title, household, [viewer], client)
+  return (
+    viewing && {
+      ...viewing,
+      resume: { position, paused: false },
+      fromTv: title,
+    }
+  )
 }
 
 /** Resolve a browser handoff only after the live account and the Casa agree. */
@@ -462,6 +490,7 @@ export function playbackDetails({
   runtimeMinutes,
   imdbRating,
   backdrop,
+  logo,
 }: Film) {
   return {
     id,
@@ -472,5 +501,6 @@ export function playbackDetails({
     runtimeMinutes,
     imdbRating,
     backdrop,
+    logo,
   }
 }

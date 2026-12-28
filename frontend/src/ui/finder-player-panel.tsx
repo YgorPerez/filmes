@@ -25,24 +25,23 @@ import './finder-player.css'
 export type PanelChoice = {
   value: string
   label: string
-  details?: ReactNode
   /** At the row's right, such as a size. */
   detail?: string
   /** A line under the label, such as "atual" for the source in play. */
   note?: string
-  /** The heading it sits under, such as the source of an audio. */
-  section?: string
   /** A subtitle's language, as its flag and code before the label, and the
    * label as a screen reader says it, the language in full (#3551). */
   mark?: Mark
   spoken?: string
+  /** The versions of a language, behind the arrow of its line (#3938). */
+  versions?: readonly PanelChoice[]
 }
 
 export type PanelGroup = {
   error?: string
   label: string
   value: string
-  /** What plays, by its technical name, for Detalhes (#3185). */
+  /** The track in play, by its technical name, for Detalhes (#3185). */
   playing?: string
   choices: readonly PanelChoice[]
   /** What the group says when it has nothing to choose. */
@@ -59,16 +58,33 @@ export const Note = ({ children }: { children: ReactNode }) => (
   </span>
 )
 
+const ChoiceName = ({ choice }: { choice: PanelChoice }) => (
+  <span className="flex min-w-0 flex-col">
+    {choice.mark ? (
+      <span className="flex flex-wrap items-center gap-x-2">
+        <LanguageMark mark={choice.mark} />
+        <span data-name>{choice.label}</span>
+      </span>
+    ) : (
+      <span data-name>{choice.label}</span>
+    )}
+    {choice.note && <Note>{choice.note}</Note>}
+  </span>
+)
+
 function ChoiceRow({
   choice,
   name,
   group,
+  versions,
 }: {
   choice: PanelChoice
   name: string
   group: PanelGroup
+  /** Opens its versions, of a line with an arrow. */
+  versions?: () => void
 }) {
-  return (
+  const row = (
     <label className="relative flex min-h-11 cursor-pointer items-center gap-3 rounded-sm px-2 text-body-m hover:bg-lifted has-checked:font-semibold has-focus-visible:outline-2 has-focus-visible:outline-fg">
       <input
         type="radio"
@@ -79,6 +95,7 @@ function ChoiceRow({
           [choice.spoken, choice.note].filter(Boolean).join(', ')
         }
         checked={choice.value === group.value}
+        data-line={versions && choice.label}
         onChange={() => group.choose(choice.value)}
         onKeyDownCapture={(event) => {
           // Space selects the focused radio before the player can toggle pause.
@@ -90,40 +107,31 @@ function ChoiceRow({
         name="check"
         className="size-[18px] shrink-0 opacity-0 peer-checked:opacity-100"
       />
-      <span className="flex min-w-0 flex-col">
-        {choice.mark ? (
-          <span className="flex flex-wrap items-center gap-x-2">
-            <LanguageMark mark={choice.mark} />
-            <span data-name>{choice.label}</span>
-          </span>
-        ) : (
-          <span data-name>{choice.label}</span>
-        )}
-        {choice.note && <Note>{choice.note}</Note>}
-      </span>
+      <ChoiceName choice={choice} />
       {choice.detail && (
         <span className="ml-auto text-fg-2">{choice.detail}</span>
       )}
     </label>
   )
-}
-
-/** The choices in order, each section under its heading. */
-function Rows({ name, group }: { name: string; group: PanelGroup }) {
-  const { choices } = group
-  return choices.map((choice, index) => (
-    <div key={choice.value} className="contents">
-      {choice.section && choice.section !== choices[index - 1]?.section && (
-        <p className="mt-3 px-2 text-caption text-fg-2">{choice.section}</p>
-      )}
-      <ChoiceRow choice={choice} name={name} group={group} />
-      {choice.details}
+  if (!versions) return row
+  return (
+    <div className="flex items-center">
+      <div className="min-w-0 flex-1">{row}</div>
+      <button
+        type="button"
+        data-versions={choice.label}
+        aria-label={'Versões: ' + choice.label}
+        onClick={versions}
+        className={round}
+      >
+        <Icon name="back" size={18} className="rotate-180 text-fg-2" />
+      </button>
     </div>
-  ))
+  )
 }
 
 /** Who provided a list's subtitles, as their terms ask (map #2650). */
-export const Credit = ({ text, url }: { text: string; url: string }) => (
+const Credit = ({ text, url }: { text: string; url: string }) => (
   <a
     href={url}
     target="_blank"
@@ -140,10 +148,13 @@ export function Choices({
   group,
   disabled = false,
   legend = true,
+  onVersions,
 }: {
   group: PanelGroup
   disabled?: boolean
   legend?: boolean
+  /** Opens the versions of the line with that label. */
+  onVersions?: (label: string) => void
 }) {
   const name = useId()
   return (
@@ -161,7 +172,19 @@ export function Choices({
       {!group.choices.length && (
         <p className="text-body-m text-fg-2">{group.empty}</p>
       )}
-      <Rows name={name} group={group} />
+      {group.choices.map((choice) => (
+        <ChoiceRow
+          key={choice.value}
+          choice={choice}
+          name={name}
+          group={group}
+          versions={
+            onVersions && choice.versions?.length
+              ? () => onVersions(choice.label)
+              : undefined
+          }
+        />
+      ))}
       {group.credit && <Credit {...group.credit} />}
     </fieldset>
   )
@@ -448,118 +471,36 @@ function PauseAbout({
   )
 }
 
-/** The film or episode, as the Detalhes panel tells it (#2055): its facts,
- * the ratings, the synopsis and who made it. */
-export function FilmFacts({
-  title,
-  episode,
-  facts,
-  ageRating,
-  ratings = [],
-  synopsis,
-  directors = [],
-  cast = [],
-}: {
-  title: string
-  episode?: string
-  facts: readonly (string | number | null | undefined)[]
-  ageRating?: ClassIndRating | null
-  /** Each rating; a Nota prevista in the app's light (DESIGN, Two Lights). */
-  ratings?: readonly { text: string; predicted?: boolean }[]
-  synopsis?: string | null
-  directors?: readonly { name: string }[]
-  cast?: readonly { name: string }[]
-}) {
-  const line = facts.filter(Boolean).join(' · ')
-  return (
-    <div className="flex flex-col gap-2">
-      <p className="text-title-m font-stretch-condensed">{title}</p>
-      {episode && <p className="text-title-s">{episode}</p>}
-      {(line || ageRating) && (
-        <p className="flex items-center gap-2 text-caption text-fg-2">
-          {line}
-          {ageRating && <AgeRating rating={ageRating} />}
-        </p>
-      )}
-      {ratings.length > 0 && (
-        <p className="text-body-m">
-          {ratings.map(({ text, predicted }, i) => (
-            <span key={text} className={predicted ? 'text-mark-ink' : ''}>
-              {i > 0 && ' · '}
-              {text}
-            </span>
-          ))}
-        </p>
-      )}
-      {synopsis && <p className="text-body-m text-fg-2">{synopsis}</p>}
-      {directors.length > 0 && (
-        <p className="text-caption text-fg-2">
-          Direção: <span className="text-fg">{names(directors)}</span>
-        </p>
-      )}
-      {cast.length > 0 && (
-        <p className="text-caption text-fg-2">
-          Elenco: <span className="text-fg">{names(cast.slice(0, 5))}</span>
-        </p>
-      )}
-    </div>
-  )
-}
-
-/** One line of Em reprodução: what it is, then its notes. */
-export type PlayingFact = {
-  label: string
-  value: string
-  notes?: readonly (string | false | undefined)[]
-}
-
-/** What is playing (#2055): the source and the subtitle as Opções and
- * Legenda name them, the audio by its technical name (#3185). */
-export function PlayingFacts({ facts }: { facts: readonly PlayingFact[] }) {
-  const heading = useId()
-  return (
-    <section aria-labelledby={heading} className="flex flex-col gap-2">
-      <h3 id={heading} className="text-title-s">
-        Em reprodução
-      </h3>
-      <dl className="flex flex-col gap-3">
-        {facts.map(({ label, value, notes = [] }) => (
-          <div key={label} className="flex flex-col">
-            <dt className="text-caption text-fg-2">{label}</dt>
-            <dd className="text-body-m">{value}</dd>
-            {notes.filter(Boolean).map((note) => (
-              <dd key={note} className="text-caption wrap-anywhere text-fg-2">
-                {note}
-              </dd>
-            ))}
-          </div>
-        ))}
-      </dl>
-    </section>
-  )
-}
-
 /** What the loading screen says above the game: the title, a thin bar and one
  * short line. The bar keeps its row before there is an estimate, and on a
  * small frame, with no room to spare, the line always has its two (#2892).
- * Beside them the top corners are the buttons' (#3466). */
+ * Beside them the top corners are the buttons' (#3466). On the small player
+ * they are alone between the two bars, in the middle (#3780). */
 function LoadingLines({
   title,
   step,
   estimate,
+  alone,
 }: {
   title?: string
   step: string
   estimate: string
+  alone: boolean
 }) {
   return (
-    <div className="flex w-full min-w-0 flex-col items-center justify-end gap-1 px-16 @lg:gap-3">
+    <div
+      style={alone ? { gridRow: '1 / -1' } : undefined}
+      className={
+        'flex w-full min-w-0 flex-col items-center gap-1 @lg:gap-3 ' +
+        (alone ? 'justify-center' : 'justify-end px-16')
+      }
+    >
       {title && (
-        <p className="w-full shrink-0 truncate px-8 text-title-s @lg:text-title-m">
+        <p className="line-clamp-2 w-full shrink-0 px-10 text-title-s @lg:text-title-m">
           {title}
         </p>
       )}
-      <div className="flex h-1 w-full shrink-0 justify-center px-8">
+      <div className="flex h-1 w-full shrink-0 justify-center px-10">
         {estimate && <EstimateBar thin estimate={estimate} />}
       </div>
       <p
@@ -587,9 +528,13 @@ export function LoadingScreen({
   onCut,
   paused,
   game = true,
+  recovering = false,
   children,
 }: {
+  /** Under the game. */
   children?: ReactNode
+  /** The search went on past the first source: how long is not known. */
+  recovering?: boolean
   title?: string
   backdrop?: string | null
   step: string
@@ -605,7 +550,7 @@ export function LoadingScreen({
   const [failedBackdrop, setFailedBackdrop] = useState<string>()
   const estimate = useEstimate(
     local ? 'play.motor' : 'play.direct',
-    children ? 0 : loadingPhase(step),
+    recovering ? 0 : loadingPhase(step),
   )
   return (
     <div
@@ -621,7 +566,12 @@ export function LoadingScreen({
         />
       )}
       <div className="relative grid size-full grid-cols-1 grid-rows-[1fr_auto_1fr] justify-items-center gap-1 overflow-auto px-3 py-2 text-center @lg:gap-3">
-        <LoadingLines title={title} step={step} estimate={estimate} />
+        <LoadingLines
+          title={title}
+          step={step}
+          estimate={estimate}
+          alone={!game}
+        />
         {game && (
           <CutGame
             record={CUT_RECORD}
@@ -635,7 +585,3 @@ export function LoadingScreen({
     </div>
   )
 }
-
-/** A panel's button that acts at once. */
-export const outlined =
-  'min-h-11 rounded-full border border-line px-3 text-body-m hover:bg-lifted focus-visible:outline-2 focus-visible:outline-fg'

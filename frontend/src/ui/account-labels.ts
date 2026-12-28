@@ -2,7 +2,8 @@ import { SAVE_REFUSALS } from '@filmes/finder/words'
 import { FLAG_REASON_LABELS } from '@filmes/finder/social-views'
 import type { LoginRefusal } from '#/content/paths'
 import type { TraktError, PeopleRefusal } from '#/content/gallery-search'
-import { reportSource, FLAG_REASONS } from '#/content/person-action'
+import { FLAG_REASONS } from '#/content/moderation-form'
+import { reportSource } from '#/content/person-form'
 import {
   type RestoreRefusal,
   type ChoiceDone,
@@ -18,7 +19,7 @@ import { listed, MONTHS } from './dates'
 import type { Bonus } from '@filmes/engine'
 import { starsAmount } from '@filmes/finder/stars'
 import { TASTE_WORDS } from '@filmes/finder/taste-words'
-import { HOME } from './session-actions'
+import { GUIDE } from './guide-words'
 
 export const LOGIN = {
   title: 'Entrar',
@@ -256,8 +257,10 @@ export const PUSH_SETTINGS = {
     reminder: 'Lembrete do dia seguinte',
     invite: 'Convite para Sessão',
     arrival: 'Título da lista chegou num serviço da Casa',
+    release: 'Filme da lista estreou nos cinemas ou saiu em digital',
     newcomer: 'Alguém pôs você numa Casa',
     failure: 'Falha nova no Finder, ou uma que voltou',
+    keyRequest: 'Casa pediu a Chave do Finder',
   } as Readonly<Record<string, string>>,
 } as const
 
@@ -864,14 +867,8 @@ export const CHOICE = {
     title: 'O que liga um título a outro',
     lead: 'Quanto conta ter algo em comum com o que você deu nota alta. Numa Sessão, cada um pesa o próprio gosto do seu jeito. Ao mudar um, você vê o que muda no seu top 10 antes de salvar.',
     labels: {
-      director: ['Direção', 'Mesmo diretor ou diretora.'],
-      writer: ['Roteiro', 'Mesmo roteirista.'],
       cast: ['Elenco', 'Mesmo ator ou atriz entre os principais.'],
-      cinematography: ['Fotografia', 'Mesmo diretor de fotografia.'],
-      producer: ['Produção', 'Mesmo produtor ou produtora.'],
       series: ['Série de filmes', 'Da mesma série, como uma trilogia.'],
-      creator: ['Criação', 'Série de TV de quem criou outra que você gostou.'],
-      genre: ['Gênero', 'Mesmo gênero dos títulos de que você gostou.'],
     } as Readonly<Record<string, readonly [string, string]>>,
   },
   bonuses: {
@@ -881,11 +878,6 @@ export const CHOICE = {
       imdb_rating: [
         'Nota do IMDb',
         'Quanto mais alta a nota, mais o título sobe.',
-      ],
-      awards: ['Prêmios', 'Ganhou ou foi indicado a um prêmio como o Oscar.'],
-      curated_lists: [
-        'Listas de cinema',
-        'Está na Criterion ou competiu em Cannes, Berlim ou Veneza.',
       ],
       critics: ['Crítica', 'A nota no Rotten Tomatoes e no Metacritic.'],
       era: [
@@ -918,13 +910,13 @@ export const CHOICE_REFUSALS: Readonly<Record<ChoiceRefusal, string>> = {
 // Meu gosto's part of the setup guide (#222): the connector's address, and the steps she skipped, which the home
 // stops offering once no step is missing.
 export const MY_START = {
-  resume: HOME.guide.resume,
-  copyAddress: HOME.guide.copyAddress,
+  resume: GUIDE.resume,
+  copyAddress: GUIDE.copyAddress,
   connector: {
-    title: HOME.guide.steps.connector.title,
-    lead: HOME.guide.steps.connector.text,
+    title: GUIDE.steps.connector.title,
+    lead: GUIDE.steps.connector.text,
     state: { done: 'conectado', pending: 'falta conectar' },
-    pending: HOME.guide.auto,
+    pending: GUIDE.auto,
     done: 'O Claude já entra com o seu e-mail. Em outro aparelho, ponha o mesmo endereço.',
   },
   skipped: {

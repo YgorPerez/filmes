@@ -67,6 +67,64 @@ const CARDS: SessionCard[] = [
 
 const NAMES = ['Iara', 'Teo', 'Você']
 
+const mean = (count: number, who: string, average: string, far: string) => ({
+  text: `Você deu nota a ${count} filmes ${who}: média ${average}, ${far} da sua média.`,
+  source: 'Wikidata',
+})
+const FOR = [
+  mean(6, 'de Helena Prado', '8,9', '1,4 acima'),
+  mean(4, 'com Marta Lume', '8,3', '0,8 acima'),
+  mean(31, 'do gênero Mistério', '7,9', '0,4 acima'),
+  mean(12, 'do gênero Suspense', '7,8', '0,3 acima'),
+]
+const AGAINST = mean(58, 'do gênero Drama', '6,6', '0,9 abaixo')
+const GROUP = 'Por que cada um vai gostar'
+const NOT_FOR_ALL = 'Por que alguém pode não gostar'
+const AGAINST_SIDE = {
+  title: NOT_FOR_ALL,
+  against: true as const,
+  people: [{ name: 'Você', lines: [AGAINST] }],
+}
+
+/** More than three with one against, three, only against, and none. */
+const REASONED: NonNullable<SessionCard['reasons']>[] = [
+  {
+    row: { text: FOR[0]!.text },
+    sides: [
+      {
+        title: GROUP,
+        people: [
+          {
+            name: 'Iara',
+            lines: [
+              {
+                text: 'Deu nota a 3 filmes de Helena Prado: média 9,0, 1,5 acima da própria média.',
+                source: 'Wikidata',
+              },
+            ],
+          },
+          { name: 'Você', lines: FOR },
+        ],
+      },
+      AGAINST_SIDE,
+    ],
+    notes: ['Teo já viu'],
+  },
+  {
+    row: { text: FOR[0]!.text },
+    sides: [
+      { title: GROUP, people: [{ name: 'Você', lines: FOR.slice(0, 3) }] },
+    ],
+    notes: ['Iara e Teo: sem fato sobre este filme'],
+  },
+  {
+    row: { text: AGAINST.text, against: true },
+    sides: [AGAINST_SIDE],
+    notes: ['Iara e Teo: sem fato sobre este filme'],
+  },
+  { sides: [], notes: ['Iara, Teo e Você: sem fato sobre este filme'] },
+]
+
 /** A list as long as a night of three gets (#2957): twelve films, each
  * with everyone's reasons, as Ana's own phone has them. */
 const LONG: SessionCard[] = [
@@ -102,20 +160,17 @@ const LONG: SessionCard[] = [
     reason: {
       text: 'dirigido por Helena Prado, de quem gosta',
       who: [NAMES[index % 3]!],
-      strength: index % 2 ? 'moderate' : 'strong',
     },
     why: {
       lines: [
         {
           text: 'dirigido por Helena Prado, de quem gosta',
           who: [NAMES[index % 3]!],
-          strength: index % 2 ? 'moderate' : 'strong',
           source: 'MovieLens',
         },
         {
           text: 'já viu e deu 2 estrelas',
           who: [NAMES[(index + 1) % 3]!],
-          strength: 'weak',
           source: 'Letterboxd de Teo',
           against: true,
         },
@@ -142,12 +197,25 @@ const EDITOR: SessionView['editor'] = {
 }
 
 const ROOM_REASONS = [
-  'Palma de Ouro em Cannes',
+  '92% no Rotten Tomatoes',
   'é comédia, o Clima que vocês pediram',
   'nenhum de vocês viu, e cabe até 1h50',
   'baseado no livro mais vendido do ano em que saiu, com roteiro da própria autora',
   'entre os 250 de maior nota',
 ]
+
+/** The same night on a server that has each one's numbers (#3826). */
+const NUMBERED: SessionCard[] = LONG.map((card, index) => {
+  const reasons = REASONED[index % REASONED.length]!
+  return {
+    ...card,
+    reasons,
+    ...(!reasons.row && {
+      reason: undefined,
+      why: { lines: [], withoutFact: NAMES },
+    }),
+  }
+})
 
 /** On the TV nobody's taste shows: the row says what the Catálogo knows. */
 const ROOM: SessionCard[] = LONG.map((card, index) => ({
@@ -445,7 +513,7 @@ async function row(start: string) {
   throw new Error('No row ' + start)
 }
 
-const LISTED: SessionView = { ...OPEN, cards: LONG, editor: EDITOR }
+const LISTED: SessionView = { ...OPEN, cards: NUMBERED, editor: EDITOR }
 
 /** Twelve films, and at the end what the limits took out. */
 export const PhoneLong = {
@@ -460,17 +528,74 @@ export const TVLong = {
   ),
 }
 
-/** One tap opens each one's reasons, with who has no Fato. */
+/** The film `at` of the list, open, with no Força anywhere. */
+const opens =
+  (at: number, ...words: string[]) =>
+  async ({ userEvent }: Play) => {
+    await userEvent.click(await row(`${at}. `))
+    for (const text of words) await says(text)
+    check(
+      !document.querySelector('[aria-label^="Força"]') &&
+        !document.body.textContent.includes('Força'),
+      'The Força is still there',
+    )
+  }
+
+/** One tap opens each one's reasons: three, the rest under their button, and
+ * apart the ones against the film (#3826). */
 export const PhoneReasons = {
   ...phone,
   render: () => <Sessao television={false} view={LISTED} />,
-  play: async ({ userEvent }: Play) => {
-    await userEvent.click(await row('1. '))
-    await says('Por que cada um vai gostar')
-    await says('MovieLens')
-    await says('Você: sem fato sobre este filme')
-    await says('Trocar')
+  play: async (play: Play) => {
+    await opens(1, GROUP, NOT_FOR_ALL, 'Teo já viu', 'Trocar')(play)
+    const last = '12 filmes do gênero Suspense'
+    check(!document.body.textContent.includes(last), 'It shows all four')
+    await play.userEvent.click(await button('Você: Mais 1 motivo'))
+    await says(last)
   },
+}
+
+/** The TV of a Presente signed in on it. */
+export const TVReasons = {
+  ...tv,
+  render: () => <Sessao television view={LISTED} />,
+  play: opens(1, GROUP, NOT_FOR_ALL),
+}
+
+export const PhoneThreeReasons = {
+  ...phone,
+  render: () => <Sessao television={false} view={LISTED} />,
+  play: opens(2, GROUP, '31 filmes do gênero Mistério'),
+}
+
+export const PhoneOnlyAgainst = {
+  ...phone,
+  render: () => <Sessao television={false} view={LISTED} />,
+  play: opens(3, NOT_FOR_ALL, '0,9 abaixo da sua média'),
+}
+
+export const PhoneNoReasons = {
+  ...phone,
+  render: () => <Sessao television={false} view={LISTED} />,
+  play: opens(4, 'Iara, Teo e Você: sem fato sobre este filme'),
+}
+
+/** A Sessão saved before the numbers says what it recorded. */
+export const PhoneSavedBefore = {
+  ...phone,
+  render: () => (
+    <Sessao
+      television={false}
+      view={{ ...OPEN, cards: LONG, editor: EDITOR }}
+    />
+  ),
+  play: opens(
+    1,
+    GROUP,
+    'dirigido por Helena Prado, de quem gosta',
+    'MovieLens',
+    'Você: sem fato sobre este filme',
+  ),
 }
 
 /** Every row with its reason and, while she votes, its Sim and Não. */

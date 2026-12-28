@@ -3,10 +3,17 @@
 // The site's Tailwind classes on the phone and the TV (#2150).
 import './global.css'
 import { type ReactNode, useState } from 'react'
+import { imageAddress, ReasonImages } from './reason-images'
 import { View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { device, network } from './app-device'
-import { tvLink, useFollowTvs, useTvLink, useTvNotice } from './app-remote'
+import { device, network, openWeb } from './app-device'
+import {
+  tvLink,
+  useFollowTvs,
+  usePlayerToTv,
+  useTvLink,
+  useTvNotice,
+} from './app-remote'
 import { framed } from './app-pages'
 import { type Screen } from './app-screens'
 import { Navigation } from './cinema'
@@ -15,6 +22,7 @@ import { nobodyIn } from './loading'
 import { leaveByLink } from './household-leave'
 import { leavingAs } from './household-link-flow'
 import { HouseholdLinkScreen } from './household-link-screen'
+import { TV_GUIDE_PATH } from './tv-guide'
 import { InvitationScreen } from './invitation-screen'
 import { WaysOut } from './not-opened'
 import { offlineNote } from './page-cache'
@@ -22,22 +30,23 @@ import { holdHint, HOLD_KEY, HOLD_OK } from './hold-hint'
 import { EXIT_HINT } from './last-viewers'
 import { pageFrame } from './page-frame'
 import { Palette } from './palette'
-import { PhoneHeader } from './phone-header'
 import { RailFace } from './profile-menu-view'
 import { launchTabs, PhoneTabs } from './phone-tabs'
 import { PlaybackTermsScreen } from './playback-terms-screen'
 import { Questions } from './questions'
+import { Announcements } from './announcements'
 import { Routes, type FinderRoutes } from './phone-page'
 import { Transient, UnderPage } from './route-page'
 import { inShellPath } from './routes'
 import { TvBar } from './tv-bar'
 import { TvShell } from './tv-shell'
-import { useApp, watching } from './use-app'
+import { useApp } from './use-app'
 import { HoldHintContext, useHoldHint } from './use-hold-hint'
 import { useLaunchShell } from './use-launch-shell'
 import { viewerTheme, viewingScreen } from './viewer-theme'
 import { ViewportRoot } from './viewport-root'
 import { tvBar } from './watch-on-tv'
+import { watching } from './watching'
 
 const holding = holdHint({
   read: () => network('catalogo-local', { key: HOLD_KEY }),
@@ -80,7 +89,6 @@ function Finder({ children }: { children: ReactNode }) {
     downloads,
     enterHousehold,
     exiting,
-    goHome,
     householdLink,
     invitation,
     leaveUnopened,
@@ -109,6 +117,7 @@ function Finder({ children }: { children: ReactNode }) {
   const follower = device.television ? undefined : shelfShell
   useFollowTvs(follower?.household, follower?.chooser.person)
   useTvNotice(screen.kind === 'remote')
+  usePlayerToTv(openRemote)
   const launching = useLaunchShell(screen)
   const chrome = phoneShell({
     screen,
@@ -195,10 +204,9 @@ function Finder({ children }: { children: ReactNode }) {
         <PhoneTabs
           still={chrome === 'still'}
           current={tab || 'today'}
+          origin={device.origin}
           items={
-            shelfShell
-              ? navigation(shelfShell)
-              : launchTabs(launching ?? {}, device.origin)
+            shelfShell ? navigation(shelfShell) : launchTabs(launching ?? {})
           }
         >
           <OpenTvs openRemote={openRemote} />
@@ -244,6 +252,10 @@ function Finder({ children }: { children: ReactNode }) {
             leaveByLink(leaving, device.television, network, enter)
           }}
           again={householdLink.again}
+          guide={() => {
+            householdLink.close()
+            openWeb(TV_GUIDE_PATH)
+          }}
           close={householdLink.close}
         />
       )}
@@ -260,42 +272,35 @@ function Finder({ children }: { children: ReactNode }) {
           decline={playbackTerms.decline}
         />
       )}
-      {tabBar && (
-        <PhoneHeader
-          onHome={goHome}
-          origin={device.origin}
-          viewers={
-            shelfShell
-              ? watching(shelfShell)
-              : launching?.face && [launching.face]
-          }
-          menu={shelfShell && profileMenu(shelfShell)}
-        />
-      )}
       <WaysOut value={{ home: leaveUnopened, downloads }}>
         {/* An absolute page ignores the padding that keeps clear of the
          * system bars: this box is already inside it (#3170). */}
-        <View className="flex-1">
-          {device.television && (
-            <HoldHintContext value={holding}>
-              <TvShell
-                path={shownPath}
-                screen={screen}
-                beside={beside}
-                nobody={nobodyIn(screen)}
-                draw={(screen, frame) => framed(pages, screen, frame)}
-                menu={rail && menu}
-                offline={note}
-                hint={hint || undefined}
-              />
-            </HoldHintContext>
-          )}
-          <Routes value={routes}>
-            <UnderPage covered={!!transient && !inShell}>{children}</UnderPage>
-          </Routes>
-          {transient && !inShell && <Transient>{transient}</Transient>}
-        </View>
+        <ReasonImages value={imageAddress(device.origin)}>
+          <View className="flex-1">
+            {device.television && (
+              <HoldHintContext value={holding}>
+                <TvShell
+                  path={shownPath}
+                  screen={screen}
+                  beside={beside}
+                  nobody={nobodyIn(screen)}
+                  draw={(screen, frame) => framed(pages, screen, frame)}
+                  menu={rail && menu}
+                  offline={note}
+                  hint={hint || undefined}
+                />
+              </HoldHintContext>
+            )}
+            <Routes value={routes}>
+              <UnderPage covered={!!transient && !inShell}>
+                {children}
+              </UnderPage>
+            </Routes>
+            {transient && !inShell && <Transient>{transient}</Transient>}
+          </View>
+        </ReasonImages>
       </WaysOut>
+      <Announcements />
       <Questions />
     </Palette>
   )

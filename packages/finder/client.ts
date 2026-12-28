@@ -1,3 +1,5 @@
+import type { EpisodeDetails } from './episode-marks.ts'
+import type { EpisodeCalendar } from './play-labels.ts'
 import type { KindFields } from './kind-choices.ts'
 import type { HouseholdHome } from './household-page.ts'
 import { shownSessions } from './home-sessions.ts'
@@ -11,10 +13,24 @@ import {
 import { statsReads } from './stats-reads.ts'
 import type { RequestGuide } from './request-guide'
 import type { SeedTiles } from './seed-tiles'
+import { nameBody, type NameAnswer, type NameAsked } from './name-page.ts'
+import type { OutsideReviewView } from './outside-reviews.ts'
+import type { OtherVideo } from './other-videos.ts'
+import type { FilmRelease } from './release-dates.ts'
+import type { OtherTitle } from './other-titles.ts'
 import type { TitleCard } from './title-card.ts'
-import type { TitleAction, TitleActionDone, TitlePage } from './title-page.ts'
+import type { NewsHeadline } from './news-headlines.ts'
+import type { CrewSection } from './full-crew.ts'
+import type {
+  SimilarThemeRow,
+  TitleAction,
+  TitleActionDone,
+  TitlePage,
+} from './title-page.ts'
+import { toWatchView, type ToWatchFields } from './to-watch.ts'
 import type { AccountPage, AdminPage, DeviceStatuses } from './administration'
 import type { Filters, Discovery, Option } from './discovery'
+import { exploreBody } from './release-list.ts'
 import type { ReadTags, TagMenu } from './tag-menu'
 import { clockText } from './live.ts'
 import type { DiaryDone, DiaryPost } from './diary.ts'
@@ -117,7 +133,12 @@ export type Download = Pick<Film, 'id' | 'title'> & {
   /** Where this device's player left the file, in ms: 0 once seen to the
    * end, none when it never played here (#2918). */
   position?: number
+  /** The ids an Episódio went by before (#4137), which a request of the TV
+   * may still say. */
+  former?: readonly string[]
 }
+const goesBy = (film: Download, id: string) =>
+  film.id === id || !!film.former?.includes(id)
 export function libraryGroups(films: Download[]) {
   const groups = new Map<string, { heading?: string; items: Download[] }>()
   for (const film of films) {
@@ -154,7 +175,8 @@ export type DownloadEvent =
   /** One title's step; none in `progress` once it is ready. */
   | (Download & { person: string })
 
-/** What the pages read of a download; the phone sends more. */
+/** What the pages read of a download; the phone sends more. `former`, a new
+ * array each time, changes only with the id. */
 const DOWNLOAD_FIELDS = Object.keys({
   id: true,
   title: true,
@@ -164,7 +186,10 @@ const DOWNLOAD_FIELDS = Object.keys({
   number: true,
   progress: true,
   position: true,
-} satisfies Record<keyof Download, true>) as (keyof Download)[]
+} satisfies Record<
+  Exclude<keyof Download, 'former'>,
+  true
+>) as (keyof Download)[]
 
 const sameDownload = (a: Download, b: Download) =>
   DOWNLOAD_FIELDS.every((field) => a[field] === b[field])
@@ -225,19 +250,19 @@ export function downloading(
     : next
 }
 
-export type Episode = {
-  successorCode?: string
-  playable?: boolean
-  still?: string
-  synopsis?: string
-  /** In minutes; a page kept from before it came has none. */
-  runtime?: number | null
-  episode: string
-  season: number
-  number: number
-  code: string
-  title: string
-}
+export type Episode = EpisodeCalendar &
+  EpisodeDetails & {
+    successorCode?: string
+    playable?: boolean
+    still?: string
+    /** In minutes; a page kept from before it came has none. */
+    runtime?: number | null
+    episode: string
+    season: number
+    number: number
+    code: string
+    title: string
+  }
 export type Season = { number: number; episodes: readonly Episode[] }
 export type ShelfData = {
   /** The home's rows as the server ordered them, with their slugs, and in
@@ -253,7 +278,13 @@ export type ShelfData = {
   series?: readonly Film[]
   title: string
   films: readonly Film[]
-  unfinished?: readonly (Film & { position: number; episode?: Episode })[]
+  unfinished?: readonly (Film & {
+    position: number
+    episode?: Episode
+    /** Where she stopped the series' other episodes (#3993), in ms, by their
+     * ids. */
+    places?: Readonly<Record<string, number>>
+  })[]
 }
 
 /** The phone uses the chooser as the primary viewer for discovery and playback. */
@@ -339,6 +370,7 @@ type Request = (
     | 'administrar'
     | 'meu-perfil'
     | 'explorar'
+    | 'para-ver'
     | 'sessao'
     | 'sessoes'
     | 'sessao-ler'
@@ -467,14 +499,23 @@ function readPlaybackTerms(value: unknown): PlaybackTerms | undefined {
  * the TV and the phone move on alone once the Dono confirms in the browser.
  * Two questions at once could spend the grant on one and lose it on the
  * other, so a check while one is out is dropped. `moved` gets the Casa, or a
- * fresh challenge when the code expired. */
+ * fresh challenge when the code expired. `awake` keeps the screen on while
+ * the code shows (#4635): a screensaver pauses the app, and a paused app
+ * never collects the grant. It turns off once, when the screen changes. */
 export function pairingWatch(
   pair: Pairing,
   resume: (pair: Pairing) => Promise<Home>,
   moved: (next: Home) => void,
+  awake: (on: boolean) => void,
 ) {
   let asking = false
   let stopped = false
+  awake(true)
+  const stop = () => {
+    if (stopped) return
+    stopped = true
+    awake(false)
+  }
   return {
     async check() {
       if (asking || stopped) return
@@ -482,7 +523,7 @@ export function pairingWatch(
       try {
         const next = await resume(pair)
         if (!stopped && next !== pair) {
-          stopped = true
+          stop()
           moved(next)
         }
       } catch {
@@ -491,9 +532,7 @@ export function pairingWatch(
         asking = false
       }
     },
-    stop() {
-      stopped = true
-    },
+    stop,
   }
 }
 
@@ -579,7 +618,7 @@ export function downloadReceiver(
       const waiting: Incoming[] = []
       for (const item of result.items) {
         if (!current()) return []
-        const local = library.find((f) => f.id === item.id)
+        const local = library.find((f) => goesBy(f, item.id))
         const { operation } = item
         if (item.status === 'requested')
           await ask(household, person, operation, 'received')
@@ -603,7 +642,7 @@ export function downloadReceiver(
       await ask(household, person, operation, cancel ? 'removed' : 'received')
       if (cancel) return
       const library = (await call('downloads', { person })) as Download[]
-      if (library.some((f) => f.id === id)) return
+      if (library.some((f) => goesBy(f, id))) return
       const target = show
         ? { show, episodes: [{ id, title, season, number }] }
         : { id, title }
@@ -619,7 +658,19 @@ export function downloadReceiver(
   }
 }
 
+/** What asks for Início of `viewers` ahead, whoever chooses first. Nothing for
+ * one alone, nor for a group whose PIN is due, which the server refuses. */
+export function groupAhead(
+  viewers: readonly Pick<Profile, 'person' | 'locked'>[],
+) {
+  if (viewers.length < 2 || viewers.some((p) => p.locked)) return undefined
+  const attendees = viewers.map((p) => p.person)
+  return { attendees, chooser: attendees[0] }
+}
+
 export function finderClient(request: Request) {
+  /** The trailers asked for since the app opened, by profile and title. */
+  const trailers = new Map<string, Promise<string | undefined>>()
   async function tasteView(
     person: string,
     change?: { target: string; action: TasteChange },
@@ -744,7 +795,7 @@ export function finderClient(request: Request) {
         | { saved: true; signedOut: true }
       return 'signedOut' in result ? { kind: 'login' as const } : result
     },
-    /** Meu perfil and Reprodução of a profile this device opens (#3671):
+    /** Editar perfil and Reprodução of a profile this device opens (#3671):
      * what takes no approval of hers. */
     async openedProfile(
       this: void,
@@ -892,7 +943,16 @@ export function finderClient(request: Request) {
         quality,
         cellular,
         episodes: episodes.map(
-          ({ episode, season, number, code, title, successorCode }) => ({
+          ({
+            episode,
+            season,
+            number,
+            code,
+            title,
+            successorCode,
+            airDate,
+          }) => ({
+            ...(airDate && { airDate }),
             ...(successorCode && { successorCode }),
             id: episode,
             season,
@@ -1102,10 +1162,31 @@ export function finderClient(request: Request) {
       return page
     },
     async explore(person: string, filters: Filters) {
-      const page = (await request('explorar', { person, filters })) as Discovery
+      const page = (await request(
+        'explorar',
+        exploreBody(person, filters),
+      )) as Discovery
       if (!Array.isArray(page.films) || !Array.isArray(page.groups))
         throw new Error('Invalid discovery response')
       return page
+    },
+    /** A page of Para ver [to watch] on the TV, in its Casa (#3684); in a
+     * group, `attendees` keeps it to the youngest child among them. */
+    async toWatch(
+      this: void,
+      person: string,
+      fields: ToWatchFields,
+      cursor?: string,
+      attendees?: readonly string[],
+    ) {
+      return toWatchView(
+        await request('para-ver', {
+          person,
+          ...(attendees && { attendees }),
+          ...fields,
+          ...(cursor && { cursor }),
+        }),
+      )
     },
     async options(
       this: void,
@@ -1186,6 +1267,16 @@ export function finderClient(request: Request) {
         ...(session && { session }),
         ...(refused && { refused }),
       }
+    },
+    /** Has the server make Início of `viewers`, whoever chooses first, while
+     * she still looks at who is in (#4869). It opens no Sessão, and `group`
+     * finds the list made. */
+    async prepareGroup(
+      this: void,
+      viewers: readonly Pick<Profile, 'person' | 'locked'>[],
+    ) {
+      const prepare = groupAhead(viewers)
+      if (prepare) await request('sessao', { prepare })
     },
     /** The Casa asks again as its Sessão `session` was asked (#2944); the
      * new Sessão's id. */
@@ -1297,6 +1388,107 @@ export function finderClient(request: Request) {
       const { titles = [] } = (await request('titulo', body)) as {
         titles?: TitleCard[]
       }
+      return titles
+    },
+    /** The trailer of the card she rests on (#4004), asked once while the app
+     * is open; none also when the server refuses it or does not answer. */
+    cardTrailer(person: string, film: string) {
+      const key = person + ' ' + film
+      const known = trailers.get(key)
+      if (known) return known
+      const body = { person, film, part: 'trailer' }
+      const asked = request('titulo', body).then(
+        (answer) =>
+          (answer as { trailer?: string | null }).trailer ?? undefined,
+        // The still stays. Why it failed is the server's to log, and a
+        // connection that is out shows in the pages she asks for.
+        () => undefined,
+      )
+      trailers.set(key, asked)
+      return asked
+    },
+    /** The reviews from Trakt (#3833), read when their rail is near the screen. */
+    async outsideReviews(person: string, film: string) {
+      const body = { person, film, part: 'outside' }
+      const { reviews } = (await request('titulo', body)) as {
+        reviews?: OutsideReviewView[]
+      }
+      if (!reviews) throw new Error('Invalid reviews response')
+      return reviews
+    },
+    /** A film's Notícias (#3850), as she comes near them. A server from before
+     * them answers with the page, which has none. */
+    async titleNews(person: string, film: string) {
+      const body = { person, film, part: 'news' }
+      const { news = [] } = (await request('titulo', body)) as {
+        news?: readonly NewsHeadline[]
+      }
+      return news
+    },
+    /** The page of a person (#4518), and what follows its `cursor`. Under
+     * `titulo`, an action every APK out there may send. */
+    async namePage({ cursor, ...asked }: NameAsked & { cursor?: string }) {
+      const body = nameBody(asked)
+      return (await request('titulo', {
+        ...body,
+        ...(cursor && { cursor }),
+      })) as NameAnswer
+    },
+    /** The whole biography, once she asks for it. */
+    async nameBiography({ person, name, attendees }: NameAsked) {
+      const whose = nameBody({ person, name, attendees })
+      const body = { ...whose, part: 'biography' }
+      const { biography } = (await request('titulo', body)) as {
+        biography?: { paragraphs: readonly string[] } | null
+      }
+      if (!biography) throw new Error('No biography')
+      return biography.paragraphs
+    },
+    /** Everyone who worked on it (#3814), read once she opens the list:
+     * under `titulo`, as the Parecidos. */
+    async fullCrew(person: string, film: string) {
+      const body = { person, film, part: 'crew' }
+      const { crew } = (await request('titulo', body)) as {
+        crew?: CrewSection[]
+      }
+      if (!crew) throw new Error('Invalid crew response')
+      return crew
+    },
+    /** The same Parecidos in rows by theme (#3842); none from a server from
+     * before them. */
+    async similarThemes(person: string, film: string) {
+      const body = { person, film, part: 'themes' }
+      const { themes = [] } = (await request('titulo', body)) as {
+        themes?: SimilarThemeRow[]
+      }
+      return themes
+    },
+    /** Its videos besides the trailer (#3838), read as the releases are. */
+    async otherVideos(person: string, film: string) {
+      const body = { person, film, part: 'videos' }
+      const { videos } = (await request('titulo', body)) as {
+        videos?: OtherVideo[]
+      }
+      if (!videos) throw new Error('Invalid videos response')
+      return videos
+    },
+    /** When it opens in every country (#3812), Brazil too (#4516), read once
+     * its section comes near: under `titulo`, as the Parecidos. */
+    async filmReleases(person: string, film: string) {
+      const body = { person, film, part: 'dates' }
+      const { releases } = (await request('titulo', body)) as {
+        releases?: FilmRelease[]
+      }
+      if (!releases) throw new Error('Invalid releases response')
+      return releases
+    },
+    /** Its names in other countries (#3815), read as the releases are. */
+    async otherTitles(person: string, film: string) {
+      const body = { person, film, part: 'titles' }
+      const { titles } = (await request('titulo', body)) as {
+        titles?: OtherTitle[]
+      }
+      if (!titles) throw new Error('Invalid titles response')
       return titles
     },
     /** An action of the title page as her; answers with the page again. */
@@ -1455,6 +1647,7 @@ export function downloadPlace(
     film.position ??
     unfinished?.find((item) => (item.episode?.episode ?? item.id) === film.id)
       ?.position ??
+    unfinished?.find(({ places }) => places?.[film.id])?.places?.[film.id] ??
     0
   )
 }

@@ -9,7 +9,7 @@ import {
   writeFileSync,
   mkdirSync,
 } from 'node:fs'
-import { basename, join } from 'node:path'
+import { basename, join, sep } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { Effect } from 'effect'
 import { describe, expect, test } from 'vite-plus/test'
@@ -27,9 +27,13 @@ import {
   type SchemaMigration,
   validateMigrations,
   recommend,
+  searchTitles,
+  seasonPreviews,
   update,
   filmPage,
   filmDetails,
+  namePage,
+  filmReleases,
   DataStore,
   ENGINE_AUTHOR,
 } from '../src/index.ts'
@@ -276,8 +280,10 @@ describe('rebuild', () => {
         await fixture.run(rebuild, { FILMES_CATALOGO: missing }),
       )
       expect(error.code).toBe('invalid_versions')
-      expect(error.message).toMatch(
-        new RegExp(`: dump fixado ausente: ${missing}/[0-9a-f]{64}/`),
+      const prefix = `: dump fixado ausente: ${missing}${sep}`
+      expect(error.message).toContain(prefix)
+      expect(error.message.split(prefix)[1]?.split(sep)[0]).toMatch(
+        /^[0-9a-f]{64}$/u,
       )
     })
   })
@@ -600,18 +606,77 @@ describe('catalog dumps', () => {
     ])
   })
 
-  test("a Filme acrescentado under the floor takes the dump's data; one the dump lacks takes TMDB's (#2460)", async () => {
-    const appended =
-      (name: string, line: string) =>
-      (dumps: Array<readonly [string, Buffer]>) =>
-        dumps.map(([file, bytes]) =>
-          file === name
-            ? ([
-                file,
-                gzipSync(`${gunzipSync(bytes).toString()}${line}\n`),
-              ] as const)
-            : ([file, bytes] as const),
-        )
+  test("title.akas's titles of other countries are searched, and the Brazilian title stays (#3816)", async () => {
+    const pinned = usePinnedDumps((dumps) =>
+      dumps.map(([file, bytes]) =>
+        file === 'title.akas.tsv.gz'
+          ? ([
+              file,
+              gzipSync(
+                gunzipSync(bytes).toString() +
+                  'tt0108052\t5\tSchindlers Liste\tDE\t\\N\timdbDisplay\t\\N\t0\n' +
+                  'tt0108052\t6\tSchindlers Liste\tAT\tde\t\\N\t\\N\t0\n' +
+                  'tt0108052\t7\tSchindlers Liste\t\\N\t\\N\t\\N\t\\N\t0\n' +
+                  'tt0108052\t8\tシンドラーのリスト\t\\N\t\\N\t\\N\t\\N\t0\n' +
+                  "tt0108052\t9\tSchindler's List\tUS\t\\N\timdbDisplay\t\\N\t0\n" +
+                  "tt0108052\t10\tSchindler's List\tCA\ten\t\\N\t\\N\t0\n" +
+                  "tt0108052\t11\tSchindler's List\tCA\tfr\t\\N\t\\N\t0\n" +
+                  // Only Finland says Swedish, and Norway has it too.
+                  'tt0108052\t12\tSchindlers liste\tFI\tsv\t\\N\t\\N\t0\n' +
+                  'tt0108052\t13\tSchindlers liste\tNO\t\\N\t\\N\t\\N\t0\n' +
+                  'tt0108052\t14\tDe lijst van Schindler\tBE\tqbn\t\\N\t\\N\t0\n' +
+                  'tt0108052\t15\tDe lijst van Schindler\tNL\t\\N\t\\N\t\\N\t0\n' +
+                  'tt0108052\t16\tLa liste de Schindler\tFR\tqal\t\\N\t\\N\t0\n' +
+                  'tt0108052\t17\tSchindlerova listina\tXYU\t\\N\t\\N\t\\N\t0\n',
+              ),
+            ] as const)
+          : ([file, bytes] as const),
+      ),
+    )
+    const query = await rebuilt(pinned)
+
+    expect(
+      await query(
+        "SELECT titulo, paises, idioma, chave IS NULL FROM titulos_de_paises WHERE filme_id = 'tt0108052' ORDER BY titulo",
+      ),
+    ).toEqual([
+      ['De lijst van Schindler', 'BE,NL', 'nl', 0],
+      ['La lista de Schindler', 'ES', 'es', 0],
+      // A code of IMDb's own that nobody explains.
+      ['La liste de Schindler', 'FR', null, 0],
+      // The film's own title, already searched.
+      ["Schindler's List", 'CA,US', null, 1],
+      ['Schindlerova listina', 'XYU', null, 0],
+      ['Schindlers Liste', 'AT,DE', 'de', 0],
+      ['Schindlers liste', 'FI,NO', null, 0],
+      ['シンドラーのリスト', '', null, 0],
+    ])
+    expect(
+      await query("SELECT titulo_br FROM filmes WHERE id = 'tt0108052'"),
+    ).toEqual([['A Lista de Schindler']])
+    for (const words of ['schindlers liste', 'シンドラー']) {
+      const { titles } = await pinned.fixture.ok(
+        searchTitles({ query: words }),
+        pinned.vars,
+      )
+      expect(titles.map((t) => [t.id, t.title])).toEqual([
+        ['tt0108052', "Schindler's List"],
+      ])
+    }
+  })
+
+  const appended =
+    (name: string, line: string) => (dumps: Array<readonly [string, Buffer]>) =>
+      dumps.map(([file, bytes]) =>
+        file === name
+          ? ([
+              file,
+              gzipSync(`${gunzipSync(bytes).toString()}${line}\n`),
+            ] as const)
+          : ([file, bytes] as const),
+      )
+
+  test("a Título acrescentado under the floor takes the dump's data; one the dump lacks takes TMDB's (#2460)", async () => {
     const pinned = usePinnedDumps((dumps) =>
       appended(
         'title.ratings.tsv.gz',
@@ -631,6 +696,7 @@ describe('catalog dumps', () => {
             store.addToCatalog([
               {
                 tconst: 'tt9200601',
+                kind: 'film',
                 tmdbId: 64006,
                 addedOn: '2026-11-20',
                 title: 'Guardiões: Hora Final',
@@ -640,6 +706,7 @@ describe('catalog dumps', () => {
               },
               {
                 tconst: 'tt9200602',
+                kind: 'film',
                 tmdbId: 64005,
                 addedOn: '2026-11-20',
                 title: 'Longe Demais',
@@ -681,6 +748,62 @@ describe('catalog dumps', () => {
     ).toEqual([['Action'], ['Sci-Fi']])
   })
 
+  test("an added show under the floor takes the dump's row and Episódios, with no rating yet (#4082)", async () => {
+    const pinned = usePinnedDumps((dumps) =>
+      appended(
+        'title.basics.tsv.gz',
+        'tt9408201\ttvSeries\tHarbour Lights\tHarbour Lights\t0\t2026\t\\N\t47\tDrama\n' +
+          'tt9408211\ttvEpisode\tLow Tide\tMarée basse\t0\t2026\t\\N\t47\tDrama',
+      )(
+        appended(
+          'title.episode.tsv.gz',
+          'tt9408211\ttt9408201\t1\t1',
+        )(appended('title.ratings.tsv.gz', 'tt9408211\t8.2\t37')(dumps)),
+      ),
+    )
+    await pinned.fixture.ok(
+      Effect.flatMap(DataStore, (store) =>
+        store.transactionFiles(
+          { author: ENGINE_AUTHOR, message: 'catalog add' },
+          () =>
+            store.addToCatalog([
+              {
+                tconst: 'tt9408201',
+                kind: 'show',
+                tmdbId: 65001,
+                addedOn: '2026-11-20',
+                title: 'Luzes do Porto',
+                originalTitle: 'Harbour Lights',
+                year: 2026,
+                poster: null,
+              },
+            ]),
+        ),
+      ),
+      pinned.vars,
+    )
+
+    const query = await rebuilt(pinned)
+
+    expect(
+      await query(
+        "SELECT kind, titulo, titulo_br, duracao_min, votos, nota_imdb FROM filmes WHERE id = 'tt9408201'",
+      ),
+    ).toEqual([['show', 'Harbour Lights', 'Luzes do Porto', 47, 0, null]])
+    expect(
+      await query(
+        "SELECT id, temporada, numero, titulo FROM episodios WHERE serie_id = 'tt9408201'",
+      ),
+    ).toEqual([['tt9408211', 1, 1, 'Low Tide']])
+    const season = await pinned.fixture.ok(
+      seasonPreviews('tt9408201', 1),
+      pinned.vars,
+    )
+    expect(season.episodes).toMatchObject([
+      { title: 'Marée basse', imdbRating: 8.2, runtime: 47 },
+    ])
+  })
+
   test('takes a manifest without the IMDb episodes (#507)', async () => {
     const query = await rebuilt(usePinnedDumps(without('title.episode.tsv.gz')))
 
@@ -688,6 +811,57 @@ describe('catalog dumps', () => {
       await query("SELECT count(*) FROM filmes WHERE kind = 'show'"),
     ).toEqual([[2]])
     expect(await query('SELECT count(*) FROM episodios')).toEqual([[0]])
+  })
+
+  // #3811: Wikidata's P1040, P2515 and P2554. The content dump also has a
+  // P915, the filming location, which used to come out as the editor.
+  const SCHINDLER = 'tt0108052'
+
+  test('the crew dump gives the editor, costume designer and production designer, never a filming location', async () => {
+    const pinned = usePinnedDumps()
+    await rebuilt(pinned)
+
+    const [details] = await pinned.fixture.ok(
+      filmDetails({ films: [SCHINDLER] }),
+      pinned.vars,
+    )
+
+    expect(details!.crew).toMatchObject({
+      editor: [{ id: 'Q692550', name: 'Michael Kahn' }],
+      costumeDesigner: [{ id: 'Q585823', name: 'Anna B. Sheppard' }],
+      productionDesigner: [{ id: 'Q513625', name: 'Ewa Braun' }],
+    })
+    expect(JSON.stringify(details)).not.toContain('Q31487')
+  })
+
+  test("Wikidata's TMDB numbers lead TMDB's address to the page, with no TMDB (#3819)", async () => {
+    const pinned = usePinnedDumps()
+    await rebuilt(pinned)
+
+    const page = await pinned.fixture.ok(
+      namePage({ id: 'tmdb-person-488' }),
+      pinned.vars,
+    )
+
+    expect([page.id, page.name]).toEqual(['Q8877', 'Steven Spielberg'])
+    expect(page.roles).toMatchObject([{ role: 'director' }])
+  })
+
+  test('takes a manifest without the crew dump', async () => {
+    const pinned = usePinnedDumps(without('wikidata-equipe.json.gz'))
+    await rebuilt(pinned)
+
+    const [details] = await pinned.fixture.ok(
+      filmDetails({ films: [SCHINDLER] }),
+      pinned.vars,
+    )
+
+    expect(details!.crew).toMatchObject({
+      director: [{ id: 'Q8877' }],
+      editor: [],
+      costumeDesigner: [],
+      productionDesigner: [],
+    })
   })
 
   test('the genres of a recommendation come from title.basics', async () => {
@@ -868,7 +1042,7 @@ describe('update', () => {
       await failWithRecording(useCatalog(), 'title.basics.tsv', 'tcon'),
     ).toEqual({
       code: 'update_failed',
-      message: 'cabeçalho inesperado em title.basics.tsv.gz',
+      message: 'title.basics.tsv.gz: cabeçalho inesperado',
     })
   })
 
@@ -881,7 +1055,8 @@ describe('update', () => {
       await failWithRecording(useCatalog(), 'wikipedia-competicoes.json', dump),
     ).toEqual({
       code: 'update_failed',
-      message: 'wikipedia-competicoes.json.gz fora do formato',
+      message:
+        'wikipedia-competicoes não foi baixado (wikipedia-competicoes.json.gz fora do formato), e o catálogo não tem a cópia anterior',
     })
   })
 
@@ -967,12 +1142,28 @@ describe('update', () => {
             order: 0,
           },
         ],
+        crew: [
+          { id: 9339, name: 'Zach Staenberg', job: 'Editor' },
+          {
+            id: 9340,
+            name: 'Mali Finn',
+            job: 'Casting',
+            profile_path: '/mali.jpg',
+          },
+        ],
       },
+      production_companies: [{ id: 79, name: 'Village Roadshow Pictures' }],
       release_dates: {
         results: [
           {
             iso_3166_1: 'BR',
-            release_dates: [{ type: 3, certification: rating }],
+            release_dates: [
+              {
+                type: 3,
+                certification: rating,
+                release_date: '1999-05-21T00:00:00.000Z',
+              },
+            ],
           },
         ],
       },
@@ -980,6 +1171,7 @@ describe('update', () => {
         backdrops: [
           { iso_639_1: null, file_path: '/fundo.jpg', vote_average: 5 },
         ],
+        logos: [{ iso_639_1: 'en', file_path: '/nome.png', vote_average: 5 }],
       },
       alternative_titles: {
         titles: [{ iso_3166_1: 'BR', title }],
@@ -1094,6 +1286,18 @@ describe('update', () => {
     expect(output.films.map((film) => film.id)).not.toContain(MATRIX)
   })
 
+  test('the dates of every country come from the prefetched extras (#3812)', async () => {
+    const run = matrixExtras()
+
+    const { brazil } = await run.fixture.ok(filmReleases({ film: MATRIX }), {
+      ...run.vars,
+      FILMES_TMDB_CHAVE: undefined,
+      FILMES_CACHE: join(run.fixture.root, 'empty-cache.sqlite'),
+    })
+
+    expect(brazil).toEqual({ cinema: '1999-05-21', digital: null })
+  })
+
   test('the Ficha técnica reads the prefetched extras without asking TMDB', async () => {
     const run = matrixExtras()
 
@@ -1107,7 +1311,16 @@ describe('update', () => {
       character: 'Neo',
       photo: 'https://image.tmdb.org/t/p/w185/keanu.jpg',
     })
+    // Of the crew, what the dumps' Wikidata does not have (#3813).
+    expect(details!.crew.casting).toEqual([
+      { id: expect.stringMatching(/^tmdb-person-\d+$/), name: 'Mali Finn' },
+    ])
+    // Her photo is in the dump too (#4524).
+    expect(details!.pictures!.people).toEqual({
+      'tmdb-person-9340': 'https://image.tmdb.org/t/p/w185/mali.jpg',
+    })
     expect(details!.backdrop).toBe('https://image.tmdb.org/t/p/w1280/fundo.jpg')
+    expect(details!.logo).toBe('https://image.tmdb.org/t/p/w500/nome.png')
     expect(details!.ageRating).toBe('16')
     expect(details!.ageRatingSource).toBe('TMDB')
   })
@@ -1126,6 +1339,7 @@ describe('update', () => {
     const page = await run.fixture.ok(filmPage({ id: MATRIX }), run.vars)
     expect(page.tmdbCollection?.films.map((film) => film.id)).toEqual([
       MISS_JERRY,
+      MATRIX,
     ])
   })
 

@@ -1,12 +1,10 @@
+import { labelOfEpisode } from '../catalog/episode-names.ts'
 import { Effect } from 'effect'
 import { authorOf, DataStore } from '../data/DataStore.ts'
 import type { GitError } from '../data/git.ts'
-import {
-  orderedEpisodes,
-  type EpisodeJson,
-  sendEpisodesToTrakt,
-  type EpisodesDue,
-} from '../episodes/actions.ts'
+import { orderedEpisodes, type EpisodeJson } from '../episodes/actions.ts'
+import { sendEpisodesToTrakt, type EpisodesDue } from '../episodes/trakt.ts'
+import { currentEpisodes } from '../episodes/move.ts'
 import {
   syncEpisodes,
   readHistory,
@@ -217,7 +215,8 @@ export interface MarkHouseholdEpisodesResult {
 const rangeOf = (db: Connection, show: string, upTo: string) =>
   Effect.gen(function* () {
     const ordered = yield* orderedEpisodes(db, show)
-    const at = ordered.findIndex((e) => e.episode === upTo)
+    const current = yield* currentEpisodes(db, [upTo])
+    const at = ordered.findIndex((e) => e.episode === current(upTo))
     if (at === -1)
       return yield* invalidUsage(
         `'${upTo}' não é um episódio numerado de ${show}`,
@@ -279,11 +278,12 @@ const writeMarking = (input: MarkHouseholdEpisodesInput) =>
             show: input.show,
             showLabel: title,
             episode: e.episode,
-            episodeLabel: e.code === null ? e.title : `${e.code} ${e.title}`,
+            episodeLabel: labelOfEpisode(e),
             rating: null,
           })
           const due = new Map<string, EpisodesDue>()
-          const added = new Set([input.upTo])
+          const upTo = range.at(-1)!.episode
+          const added = new Set([upTo])
           for (const member of h.members) {
             const got = yield* markMember(db, member, line, range)
             for (const e of got) added.add(e.episode)
@@ -295,7 +295,7 @@ const writeMarking = (input: MarkHouseholdEpisodesInput) =>
               ...h.episodes,
               {
                 show: input.show,
-                episode: input.upTo,
+                episode: upTo,
                 date,
                 source: BY_HOUSEHOLD,
                 by: dono.slug,
@@ -394,7 +394,8 @@ export const unmarkHouseholdEpisodes = (
           const h = yield* visible(input.household, dono)
           const source = memberSource(h.slug)
           const { episodeIds, same } = db.releases()
-          const gone = new Set(input.episodes.flatMap(episodeIds))
+          const current = yield* currentEpisodes(db, input.episodes)
+          const gone = new Set(input.episodes.map(current).flatMap(episodeIds))
           for (const member of h.members) {
             const history = yield* readHistory(member)
             const left = history.filter(

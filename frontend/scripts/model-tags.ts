@@ -1,5 +1,5 @@
 // `pnpm model-tags`: the batch of the Tags do modelo (#390, ADR 0009) on
-// servidor-azul. No model runs here and no API key reaches a model: the
+// the Owner's PC. No model runs here and no API key reaches a model: the
 // tags come from Claude Code subagents that read the plots with the rubric
 // in `model-tags-rubric.md` (ADR 0009), between the two steps of this
 // script.

@@ -12,6 +12,7 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -21,6 +22,9 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class, shadows = [EpisodeDownloadTest.AtomicRename::class])
 class EpisodeDownloadTest {
+    /** A player a test leaves open posts to the main thread of the next one, whose shadow of it is another class (#4351). */
+    @get:Rule val screens = Screens()
+
     // Android rename replaces the old queue atomically. File.renameTo on Windows
     // otherwise leaves the previous job queued forever under Robolectric.
     @org.robolectric.annotation.Implements(android.util.AtomicFile::class)
@@ -257,6 +261,75 @@ class EpisodeDownloadTest {
         device.signOut()
     }
 
+    /** The site's list of Episódios once the IMDb gave the first one its id (#4137). */
+    private val renamed = """{"show":"tt9050701","episodes":[
+        {"episode":"tt9408211","season":2,"number":1,"former":["tt9050713"]},{"episode":"tt9050714","season":2,"number":2}]}"""
+
+    @Test fun aDownloadFollowsItsEpisodeToTheNewIdAndIsNotMadeAgain() {
+        pair(token)
+        val first = phone()
+        first.enqueue(season, token)
+        while (tasks.isNotEmpty()) tasks.removeFirst().run()
+        device.keepPlace(device.library("bruno").single { it.id == "tt9050713" }, 60_000)
+        first.follow(renamed)
+        val ids = { row: JSONObject -> row.getString("id") }
+        val shown = events.last().getJSONArray("films")
+        assertEquals(listOf("tt9408211", "tt9050714"), (0 until shown.length()).map(shown::getJSONObject).map(ids))
+        first.close()
+
+        val restarted = phone()
+        assertEquals("clip/1", device.localFile("bruno", "tt9408211")!!.readText())
+        assertEquals(60_000, device.localPlace("bruno", "tt9408211"))
+        // The player that was open says the old id, and so may a request of the TV.
+        assertEquals("clip/1", device.localFile("bruno", "tt9050713")!!.readText())
+        for (id in listOf("tt9050713", "tt9408211")) {
+            season.getJSONArray("episodes").getJSONObject(0).put("id", id)
+            restarted.enqueue(season, token)
+        }
+        while (tasks.isNotEmpty()) tasks.removeFirst().run()
+        assertEquals(listOf(1, 2), requests.map { it.getInt("episode") })
+        restarted.follow(renamed)
+        assertEquals(listOf("tt9050713"), device.library("bruno").single { it.id == "tt9408211" }.former)
+        restarted.discard("bruno", "tt9408211", true)
+        assertEquals(listOf("tt9050714"), device.library("bruno").map { it.id })
+        device.signOut()
+    }
+
+    @Test fun anEpisodeRenamedDuringItsTransferIsSavedOnceUnderTheNewId() {
+        pair(token)
+        lateinit var phone: PhoneDownloads
+        phone = PhoneDownloads(app, device, { true }, { event ->
+            events.add(event)
+            if (event.optString("id") == "tt9050713" && event.optString("progress").startsWith("Etapa 2")) phone.follow(renamed)
+        }, { client }, { tasks.add(it) })
+        phone.enqueue(season, token)
+        while (tasks.isNotEmpty()) tasks.removeFirst().run()
+        assertEquals(listOf(1, 2), requests.map { it.getInt("episode") })
+        assertTrue(DownloadStore(app).jobs().isEmpty())
+        assertEquals(setOf("tt9408211", "tt9050714"), device.library("bruno").map { it.id }.toSet())
+        assertEquals("tt9408211", events.first { it.optString("progress") == "100%" }.getString("id"))
+        device.signOut()
+    }
+
+    @Test fun aCopyUnderEachIdStaysAndAnUnreadableListChangesNothing() {
+        pair(token)
+        for ((id, text) in listOf("tt9050713" to "old!", "tt9408211" to "new!"))
+            device.beginDownload(token, Download("bruno", "Bruno", id, "Inverno", 720, "tt9050701", 2, 1)).use {
+                it.copy(text.byteInputStream(), 4) {}
+                it.publish()
+            }
+        val phone = phone()
+        phone.follow(renamed)
+        phone.follow("not json")
+        assertEquals("old!", device.localFile("bruno", "tt9050713")!!.readText())
+        assertEquals("new!", device.localFile("bruno", "tt9408211")!!.readText())
+        // With the new one gone, the old one takes its id.
+        phone.discard("bruno", "tt9408211", true)
+        phone.follow(renamed)
+        assertEquals("old!", device.localFile("bruno", "tt9408211")!!.readText())
+        device.signOut()
+    }
+
     @Test fun unauthorizedResolverStopsTheSeason() = rejectedSeason(401)
     @Test fun expiredResolverStopsTheSeason() = rejectedSeason(410)
 
@@ -429,9 +502,8 @@ class EpisodeDownloadTest {
         device.revoke(token)
         val intent = android.content.Intent(app, ViewingActivity::class.java)
             .putExtra("viewing", """{"offline":true,"person":"bruno","film":"tt9050714"}""")
-        val controller = org.robolectric.Robolectric.buildActivity(FinderRequestsTest.QueuedPlayer::class.java, intent)
-        controller.get().store = FinderStore(app)
-        val content = controller.setup().get().findViewById<android.view.ViewGroup>(android.R.id.content)
+        val controller = screens.open(FinderRequestsTest.QueuedPlayer::class.java, intent) { it.store = FinderStore(app) }
+        val content = controller.get().findViewById<android.view.ViewGroup>(android.R.id.content)
         val player = content.allViews.filterIsInstance<PhoneVideo>().single().view!!.player!!
         player.seekTo(13_000)
         player.playWhenReady = true
@@ -445,6 +517,40 @@ class EpisodeDownloadTest {
     }
 
     @Config(shadows = [OfflinePreferences::class, SilentTitle::class, PlayerEvents::class])
+    @Test fun detalhesOfADownloadHasItsOwnCardAndThePageOnlyWithAConnection() {
+        OfflinePreferences.slots.clear()
+        pair(token)
+        phone().enqueue(season, token)
+        while (tasks.isNotEmpty()) tasks.removeFirst().run()
+        val intent = android.content.Intent(app, ViewingActivity::class.java)
+            .putExtra("viewing", """{"offline":true,"person":"bruno","film":"tt9050714"}""")
+        val controller = screens.open(FinderRequestsTest.QueuedPlayer::class.java, intent) { it.store = FinderStore(app) }
+        val content = controller.get().findViewById<android.view.ViewGroup>(android.R.id.content)
+        PlayerEvents.listener.onPlaybackStateChanged(androidx.media3.common.Player.STATE_READY)
+        fun button(label: String) = content.allViews.filterIsInstance<Button>().single { it.contentDescription == label }
+        fun details(): List<String> {
+            button("Detalhes").performClick()
+            return content.allViews.filterIsInstance<android.widget.TextView>().filter { it.isShown }.map { it.text.toString() }.toList()
+        }
+        PlaybackSettingsLink.details = {}
+        try {
+            assertTrue("Ver mais detalhes" in details())
+            button("Fechar").performClick()
+            val connectivity = app.getSystemService(android.net.ConnectivityManager::class.java)
+            org.robolectric.Shadows.shadowOf(connectivity).setActiveNetworkInfo(null)
+            val shown = details()
+            assertFalse("Ver mais detalhes" in shown)
+            assertTrue("$shown", shown.containsAll(listOf("Vila Serena", "T2E2 · O Farol", "Em reprodução", "720p", "baixado neste aparelho")))
+            content.allViews.filterIsInstance<Button>().single { it.text.toString() == "Dados técnicos" }.performClick()
+            // It is no source of a list: it has no number.
+            assertFalse(content.allViews.filterIsInstance<android.widget.TextView>().any { it.isShown && it.text.toString() == "Fonte" })
+        } finally {
+            PlaybackSettingsLink.details = null
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Config(shadows = [OfflinePreferences::class, SilentTitle::class, PlayerEvents::class])
     @Test fun theOfflinePlayerCanReturnToAnEarlierDownloadWithoutNetworkWork() {
         OfflinePreferences.slots.clear()
         pair(token)
@@ -455,9 +561,8 @@ class EpisodeDownloadTest {
         device.revoke(token)
         val intent = android.content.Intent(app, ViewingActivity::class.java)
             .putExtra("viewing", """{"offline":true,"person":"bruno","film":"tt9050714"}""")
-        val controller = org.robolectric.Robolectric.buildActivity(FinderRequestsTest.QueuedPlayer::class.java, intent)
-        controller.get().store = FinderStore(app)
-        val activity = controller.setup().get()
+        val controller = screens.open(FinderRequestsTest.QueuedPlayer::class.java, intent) { it.store = FinderStore(app) }
+        val activity = controller.get()
         val content = activity.findViewById<android.view.ViewGroup>(android.R.id.content)
         val buttons = content.allViews.filterIsInstance<Button>()
         PlayerEvents.listener.onPlaybackStateChanged(androidx.media3.common.Player.STATE_READY)
@@ -493,6 +598,9 @@ class EpisodeDownloadTest {
     @Test fun protectedSeasonRequiresItsOwnPinAfterRemovalAndRestart() = playSeason(protectedSeason = true)
 
     @Config(shadows = [OfflinePreferences::class, SilentTitle::class, PlayerEvents::class])
+    @Test fun futureDownloadWaitsForManualPlay() = playSeason(future = true)
+
+    @Config(shadows = [OfflinePreferences::class, SilentTitle::class, PlayerEvents::class])
     @Test fun backCancelsAndKeepsManualNext() = playSeason(cancel = true)
 
     @Config(shadows = [OfflinePreferences::class, SilentTitle::class, PlayerEvents::class])
@@ -512,13 +620,14 @@ class EpisodeDownloadTest {
 
     private fun playSeason(lookup: Boolean = false, gap: Boolean = false, boundary: Boolean = false, downloadDuringPlayback: Boolean = false, lockDuringPlayback: Boolean = false,
                            protectedSeason: Boolean = false, paired: Boolean = false,
-                           cancel: Boolean = false, autoplay: Boolean = true, remote: Boolean = false) {
+                           cancel: Boolean = false, autoplay: Boolean = true, remote: Boolean = false, future: Boolean = false) {
         OfflinePreferences.slots.clear()
         pair(token)
         if (!autoplay) device.rememberLocks(token, token, JSONObject(
             """{"profiles":[{"person":"bruno","playbackProfile":{"autoplay":false}},{"person":"iara"}]}"""))
         if (protectedSeason) device.unlock(token, "bruno", "9999999999999" + "a".repeat(43), "0802")
         val first = JSONObject(season.toString())
+        if (future) first.getJSONArray("episodes").getJSONObject(1).put("airDate", "2999-01-01")
         if (downloadDuringPlayback) first.getJSONArray("episodes").remove(1)
         val store = DownloadStore(app)
         if (gap || boundary) {
@@ -543,9 +652,8 @@ class EpisodeDownloadTest {
             assertTrue(org.robolectric.Robolectric.buildActivity(ViewingActivity::class.java, intent).setup().get().isFinishing)
             assertTrue(restarted.unlockLocal("bruno", "0802"))
         }
-        val controller = org.robolectric.Robolectric.buildActivity(FinderRequestsTest.QueuedPlayer::class.java, intent)
-        controller.get().store = FinderStore(app)
-        val activity = controller.setup().get()
+        val controller = screens.open(FinderRequestsTest.QueuedPlayer::class.java, intent) { it.store = FinderStore(app) }
+        val activity = controller.get()
         val content = activity.findViewById<android.view.ViewGroup>(android.R.id.content)
         val video = content.allViews.filterIsInstance<PhoneVideo>().single()
         fun player() = video.view!!.player!!
@@ -594,7 +702,7 @@ class EpisodeDownloadTest {
         }
         val now = buttons.single { it.text == "Reproduzir agora T2E2" }
         val stop = buttons.single { it.text == "Cancelar" }
-        assertEquals(autoplay, stop.isShown)
+        assertEquals(autoplay && !future, stop.isShown)
         val main = shadowOf(android.os.Looper.getMainLooper())
         fun key(code: Int) = activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
         if (cancel) assertTrue(key(KeyEvent.KEYCODE_BACK))
@@ -603,7 +711,7 @@ class EpisodeDownloadTest {
             assertTrue(key(KeyEvent.KEYCODE_MEDIA_NEXT))
         }
         main.idleFor(java.time.Duration.ofSeconds(10))
-        if (cancel || !autoplay) {
+        if (cancel || !autoplay || future) {
             assertFalse(stop.isShown)
             assertEquals(store.file("bruno", "tt9050713")!!.absolutePath, player().url)
             now.performClick()

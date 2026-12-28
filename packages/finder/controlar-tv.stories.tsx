@@ -20,7 +20,7 @@ const SALA = { id: 'a1', name: 'TV da sala' }
 function Page(props: Partial<Parameters<typeof TvPicker>[0]>) {
   return (
     <ScreenFrame television={false} tab="today">
-      <TvPicker control={press} claim={press} {...props} />
+      <TvPicker control={press} claim={press} guide={press} {...props} />
     </ScreenFrame>
   )
 }
@@ -53,6 +53,29 @@ export const Refused = {
       notice="Este código já foi usado. Na TV, abra Conectar celular de novo."
     />
   ),
+}
+
+/** The one velvet choice, with the words that go on it in both themes. */
+export const TypedCode = {
+  ...phone,
+  decorators: [framedLight],
+  render: () => <Page tvs={[]} />,
+  play: async ({ canvas, userEvent }: Play) => {
+    await userEvent.type(canvas.getByLabelText('Código da TV'), 'KTMZQPWX')
+    const words = await canvas.findByText('Conectar')
+    const button = words.closest('[role=button]')
+    if (!button) throw new Error('No button')
+    const { color } = getComputedStyle(words)
+    if (color !== 'rgb(255, 255, 255)') throw new Error(color)
+  },
+}
+
+type Play = {
+  canvas: {
+    getByLabelText: (label: string) => HTMLElement
+    findByText: (text: string) => Promise<HTMLElement>
+  }
+  userEvent: { type: (field: HTMLElement, text: string) => Promise<void> }
 }
 
 const QUARTO = { id: 'b2', name: 'TV do quarto da frente, Android TV 14' }

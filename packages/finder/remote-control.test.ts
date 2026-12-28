@@ -1,11 +1,19 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { liveController, type Playback } from './live.ts'
+import { liveController, playbackSteps, type Playback } from './live.ts'
 import {
+  chooseFace,
+  episodeOf,
+  FIRST_FACES,
+  followTv,
   playbackLists,
   remoteKeys,
   remoteNow,
+  shownFace,
+  skipStep,
+  titlePage,
   volumeNote,
+  whereItPlays,
 } from './remote-control.ts'
 import { remoteLink } from './remote-link.ts'
 
@@ -105,8 +113,8 @@ void test('the lists name the audios, the subtitles and the sources, and choose 
     audio: [1, 2],
     audioNames: ['Inglês', 'Português'],
     selectedAudio: 2,
-    subtitles: [1],
-    subtitleNames: ['Português'],
+    subtitles: [1, 2, 3],
+    subtitleNames: ['Português', 'Português', ''],
     selectedSubtitles: 0,
     sources: [1],
     source: 1,
@@ -114,14 +122,20 @@ void test('the lists name the audios, the subtitles and the sources, and choose 
   remote.receive(state)
   const lists = playbackLists(state, remote)
   assert.deepEqual(
-    lists.map(({ label, options }) => [
+    lists.map(({ icon, label, options }) => [
+      icon,
       label,
       options.map((o) => o.label + (o.selected ? ' ✓' : '')),
     ]),
     [
-      ['Áudio', ['Áudio 1 · Inglês', 'Áudio 2 · Português ✓']],
-      ['Legenda', ['Sem legendas ✓', 'Legenda 1 · Português']],
-      ['Fonte', ['Fonte 1 ✓']],
+      ['voice', 'Voz', ['Inglês', 'Português ✓']],
+      // Two of one name keep the number that tells them apart.
+      [
+        'subtitles',
+        'Legenda',
+        ['Desligada ✓', 'Português · 1', 'Português · 2', 'Legenda 3'],
+      ],
+      ['source', 'Fonte', ['Fonte 1 ✓']],
     ],
   )
   lists[1]!.options[1]!.run()
@@ -190,4 +204,134 @@ void test('the remote shows the field and the title of the TV, and waits for it 
     ...quiet,
     idle: true,
   })
+})
+
+void test('the remote opens on the player while the TV plays, and on the keys when nothing does', () => {
+  const app = { type: 'screen' as const, at: 'app' as const }
+  const player = { ...app, at: 'player' as const }
+  const field = { secret: true, numeric: true, label: 'PIN de Ana' }
+  let faces = FIRST_FACES
+  /** What the TV says next, and the face it leaves on the screen. */
+  const says = (...now: Parameters<typeof remoteNow>) => {
+    faces = followTv(faces, ...now)
+    return shownFace(faces, remoteNow(...now))
+  }
+  const press = (...now: Parameters<typeof remoteNow>) => {
+    const tv = remoteNow(...now)
+    faces = chooseFace(faces, tv)
+    return shownFace(faces, tv)
+  }
+  assert.equal(says(), 'keys')
+  assert.equal(says(app), 'keys')
+  assert.equal(says(player, playing), 'player')
+  // The PIN the player asks for, and back after it.
+  assert.equal(says({ ...player, field }, playing), 'keys')
+  assert.equal(says(player, playing), 'player')
+  // Her own choice lasts through a field, and through the next source.
+  assert.equal(press(player, playing), 'keys')
+  assert.equal(says(player, { ...playing, position: 3000 }), 'keys')
+  assert.equal(says({ ...player, field }, playing), 'keys')
+  // Over the field she can still go to the player, for that field alone.
+  assert.equal(press({ ...player, field }, playing), 'player')
+  assert.equal(says({ ...player, field }, playing), 'player')
+  assert.equal(says(player, playing), 'keys')
+  assert.equal(says(player, { type: 'idle' }), 'keys')
+  assert.equal(says(player, playing), 'keys')
+  // Another film starts on the player again.
+  assert.equal(says(app, { type: 'idle' }), 'keys')
+  assert.equal(says(player, playing), 'player')
+  assert.equal(says({ ...player, field }, playing), 'keys')
+})
+
+void test('the remote stays on the player while the TV loads a title, and hears which', () => {
+  const player = { type: 'screen' as const, at: 'player' as const }
+  const title = { film: 'tt9050701', episodeId: 'tt9050712' }
+  const loading = { ...title, season: 1, episode: 2 }
+  // Changing the source, and opened by a phone's title.
+  for (const type of ['idle', 'ready'] as const) {
+    const frame = { type, nonce: 'a', loading }
+    const now = remoteNow(player, frame)
+    assert.deepEqual(now.loading, loading)
+    assert.equal(now.idle, false)
+    assert.equal(shownFace(FIRST_FACES, now), 'player')
+    // The keys, if she chose them, and a field all the same.
+    assert.equal(shownFace(chooseFace(FIRST_FACES, now), now), 'keys')
+    const field = { secret: true, numeric: true, label: 'PIN de Ana' }
+    const asked = remoteNow({ ...player, field }, frame)
+    assert.equal(shownFace(FIRST_FACES, asked), 'keys')
+  }
+  // The last report outlives the player it came from.
+  const closed = remoteNow({ ...player, at: 'app' }, { type: 'idle', loading })
+  assert.equal(closed.loading, undefined)
+  assert.equal(shownFace(FIRST_FACES, closed), 'keys')
+})
+
+void test('the remote says where the title plays, and that the TV loads it', () => {
+  assert.equal(whereItPlays('TV da sala'), 'Tocando na TV da sala')
+  assert.equal(
+    whereItPlays('Chromecast da sala'),
+    'Tocando no Chromecast da sala',
+  )
+  assert.equal(whereItPlays('TV da sala', true), 'Carregando na TV da sala…')
+})
+
+void test('each step of the player has the icon of the player, and the countdown keeps its two', () => {
+  const remote = liveController(() => {})
+  const steps = (state: Partial<Playback>) =>
+    playbackSteps({ ...playing, ...state }, remote).map(({ icon, label }) => [
+      icon,
+      label,
+    ])
+  assert.deepEqual(steps({ hasNext: true }), [
+    ['back', 'Voltar 10 s'],
+    ['pause', 'Pausar'],
+    ['forward', 'Avançar 10 s'],
+    ['next', 'Próximo episódio'],
+  ])
+  assert.deepEqual(steps({ playing: false })[1], ['play', 'Reproduzir'])
+  assert.deepEqual(steps({ countdown: true }), [
+    ['cancel', 'Cancelar contagem'],
+    ['next', 'Próximo episódio'],
+  ])
+})
+
+void test('an episode is known by its code, and by its name once it is read', () => {
+  const state = { ...playing, episodeId: 'tt2', season: 1, episode: 2 }
+  const episodes = [
+    { episode: 'tt1', title: 'Plataforma 1' },
+    { episode: 'tt2', title: 'Plataforma 2' },
+  ]
+  assert.equal(episodeOf(state, episodes), 'T1E2 · Plataforma 2')
+  assert.equal(episodeOf(state, []), 'T1E2')
+  assert.equal(episodeOf(state), 'T1E2')
+  assert.equal(episodeOf(playing, episodes), undefined)
+})
+
+void test('a mark is skipped while the TV offers it, to where the TV says it ends', () => {
+  const sent: object[] = []
+  const remote = liveController((frame) => sent.push(frame))
+  const state = { ...playing, skip: { label: 'Pular abertura', to: 30000 } }
+  remote.receive(state)
+  const skip = skipStep(state, remote)
+  assert.equal(skip?.label, 'Pular abertura')
+  skip?.run()
+  assert.deepEqual(sent, [{ type: 'seek', position: 30000, nonce: 'a' }])
+  assert.equal(skipStep(playing, remote), undefined)
+  assert.equal(skipStep({ ...state, countdown: true }, remote), undefined)
+})
+
+void test('the page of what plays opens on its episode, once this device read the title', () => {
+  const title = { title: 'Estação Norte' }
+  assert.deepEqual(titlePage(playing, title), {
+    id: 'tt9000102',
+    show: false,
+    code: undefined,
+  })
+  const episode = { ...playing, episodeId: 'tt9050713', season: 2, episode: 1 }
+  assert.deepEqual(titlePage(episode, title), {
+    id: 'tt9000102',
+    show: true,
+    code: 'T2E1',
+  })
+  assert.equal(titlePage(episode), undefined)
 })

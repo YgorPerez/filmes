@@ -64,6 +64,21 @@ test('a Dono’s page still reads her own marks', async () => {
   for (const film of seen!.films) expect(film.seen).not.toBeNull()
 })
 
+test('only the app’s cards say where a Já vi came from', async () => {
+  const engine = useFixtureEngine()
+  const site = await galleryPage(engine, 'bruno', { visto: 'sim' })
+  const app = await galleryPage(
+    engine,
+    'bruno',
+    { visto: 'sim' },
+    { app: true },
+  )
+  expect(app!.films.some((film) => film.seenElsewhere)).toBe(true)
+  for (const film of site!.films)
+    expect(film).not.toHaveProperty('seenElsewhere')
+  expect(ids(site)).toEqual(ids(app))
+})
+
 test('the app keeps a visitor’s page by its query and cursor', async () => {
   const engine = useFixtureEngine()
   const run = vi.spyOn(engine, 'run')

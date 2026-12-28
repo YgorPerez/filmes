@@ -174,6 +174,15 @@ it('after 2 s with no answer, the next source is prepared beside the first, whic
   expect(files()).toEqual([A, B])
 })
 
+it('skips a camera recording before resolving a challenger for a silent conversion', async () => {
+  Object.assign(files[1]!, { camera: true })
+  const { files: shown, waits } = await open()
+  await waits()
+  await pass(2000)
+  expect(resolved.map((r) => r.expectedFile)).toEqual([undefined, C])
+  expect(shown()).toEqual([A, C])
+})
+
 it('a profile with no quality limit prepares one too', async () => {
   const profile = { ...film.profile, maxResolution: 0 as const }
   const { files, waits } = await open({ ...film, profile })
@@ -303,6 +312,21 @@ it('a late file takes its turn after the ones already being prepared, none of th
   await pass()
   expect(shown()).toEqual([A, C])
   expect(resolved.map((r) => r.expectedFile)).toEqual([undefined, B, C])
+})
+
+it('a late self-sufficient copy joins behind the files already queued', async () => {
+  const { promise, resolve } = Promise.withResolvers<void>()
+  const alone = { ...file(4, 'd'), selfSufficient: true }
+  late = { file: alone, arrives: promise }
+  const { files: shown, waits, besideFails } = await open()
+  await waits()
+  await pass(2000)
+  files.push(late.file)
+  resolve()
+  await pass()
+  await besideFails()
+  await pass()
+  expect(shown()).toEqual([A, C])
 })
 
 it('the one beside is asked for with the quality she picked, as the list was (#3359)', async () => {
@@ -435,6 +459,21 @@ it('only a source in her language is prepared beside one that has it', async () 
   expect(player().failure).toBeUndefined()
 })
 
+it('one that names no language is prepared beside another only when none in hers is left (#3778)', async () => {
+  files = [file(1, 'a', []), file(2, 'b', []), file(3, 'c')]
+  const first = await open()
+  await first.waits()
+  await pass(2000)
+  expect(resolved.map((r) => r.expectedFile)).toEqual([undefined, C])
+  first.unmount()
+  files = files.slice(0, 2)
+  resolved = []
+  const alone = await open()
+  await alone.waits()
+  await pass(2000)
+  expect(resolved.map((r) => r.expectedFile)).toEqual([undefined, B])
+})
+
 it('one that turns out to play another language beside is not taken for hers', async () => {
   const { player, files, waits } = await open()
   await waits()
@@ -500,5 +539,20 @@ it.each(['chooses another', 'cancels', 'leaves'])(
     else unmount()
     await pass()
     expect(conversions.at(-1)!.aborted).toBe(true)
+  },
+)
+
+it.each([6000, 17_000])(
+  'keeps a direct copy preparing for %i ms and promotes it without resolving again',
+  async (delay) => {
+    const { files, waits, besideReady, unmount } = await open()
+    await waits()
+    await pass(2000)
+    await pass(delay)
+    expect(files()).toEqual([A, B])
+    await besideReady()
+    expect(files()).toEqual([B, undefined])
+    expect(resolved.map((r) => r.expectedFile)).toEqual([undefined, B])
+    unmount()
   },
 )

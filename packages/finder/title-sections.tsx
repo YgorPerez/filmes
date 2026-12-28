@@ -9,15 +9,30 @@
 import { Image } from './image'
 import { WATCH, offerGroups } from './watch-offers'
 import type { PersonalClient } from './personal'
-import { type ComponentProps, type ReactNode, useEffect, useState } from 'react'
+import { FEED_ITEM } from './feed-words.ts'
+import {
+  type ComponentProps,
+  type ReactNode,
+  use,
+  useMemo,
+  useEffect,
+  useEffectEvent,
+  useState,
+} from 'react'
 import { cn } from './cn'
-import { Linking, ScrollView, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
 import { listRead } from './app-openings'
+import type { Facet } from './facet-page.ts'
+import { Credits } from './credits'
+import { fichaParts } from './ficha.ts'
+import { FichaNames } from './ficha-names'
+import { FichaPictures } from './ficha-pictures'
 import { PartNotOpened } from './not-opened'
 import { pageKey, savedOn, type PageEvent } from './page-cache'
 import { Choice, label, link } from './access'
-import { TitleCard as Poster } from './cinema'
+import { openOutside } from './open-outside'
 import { READING, ReadingRow, SectionTitle } from './page-parts'
+import { PreviewReads } from './preview-section'
 import { Stars } from './star-scale'
 import type { EpisodesPart } from './season-part'
 import {
@@ -29,42 +44,74 @@ import {
   type ActionClient,
   type RareActions,
 } from './title-actions'
+import { FullCrew, useCrewSheet, type CrewReader } from './title-crew'
+import { TitlePrizes } from './title-prizes'
+import { ReasonCards } from './title-reason-cards'
 import { TitleScroll } from './title-scroll'
+import { FilmReleases, type ReleasesClient } from './title-releases'
+import { OtherTitles, type OtherTitlesClient } from './title-other-titles'
 import {
   SimilarTitles,
   useSimilarTitles,
   type SimilarClient,
 } from './title-similar'
+import { TitleNews, type NewsClient } from './title-news'
+import { TitleSagas } from './title-sagas'
+import { TitleVideos, type OtherVideosClient } from './title-videos'
+import {
+  TitleWriteups,
+  useTitleWriteups,
+  type WriteupsReader,
+} from './title-writeups'
+import { OutsideReviews, type OutsideClient } from './title-outside'
+import { type Unfolded, useUnfolded } from './use-unfolded'
+import type { Film } from './screens'
+import type { ReasonSide } from './session-view'
+import type { SimilarList } from './similar-all'
 import type { TitleCard } from './title-card.ts'
 import type { TitleRow } from './title-rows'
 import {
+  APP_TITLE_PAGE,
   TITLE_PAGE,
+  reasonsOn,
   titleTabs,
   firstNames,
   moreNames,
   BREAKDOWN,
   breakdownLines,
   type CastEntry,
+  creditTab,
+  type CreditVisit,
   type FichaRow,
+  type SimilarView,
   type TitlePage,
   type TitleTab,
   type TitleYou,
 } from './title-page.ts'
+import { REASONS, splitReasons, type ReasonLine } from './title-reasons.ts'
 
 const text = 'text-body-m text-fg'
 const quiet = 'text-body-m text-fg-2'
 const small = 'text-caption text-fg-2'
 
+type OpenFacet = (facet: Facet, name: string, role: string) => void
+
 /** The app's reads and writes of the title page (`finderClient`). */
 type TitleClient = ActionClient &
-  SimilarClient & {
+  OtherVideosClient &
+  SimilarClient &
+  CrewReader['client'] &
+  ReleasesClient &
+  OtherTitlesClient &
+  NewsClient &
+  OutsideClient & {
     title(person: string, film: string): Promise<TitlePage>
   }
 
 /** The page's sections under the header, for the profile `person`;
  * episodes remain available while the page loads or if it fails. */
 export function TitleSections({
-  group,
+  attendees,
   title,
   rare,
   watched,
@@ -82,9 +129,16 @@ export function TitleSections({
   listen,
   television,
   open,
+  openName,
+  returned,
+  arrived,
+  openFacet,
   askSimilar,
+  explore,
+  similarList,
+  reader,
 }: {
-  group: boolean
+  attendees: readonly string[]
   title: string
   /** What the host seldom offers: the downloads, her own file or link. */
   rare: RareActions
@@ -122,10 +176,27 @@ export function TitleSections({
   client: TitleClient
   television: boolean
   /** Opens the page of another title, from a card on this one. */
-  open: (card: TitleCard) => void
+  open: (card: Film) => void
+  /** Opens the page of a person of the cast or of the crew (#4518). */
+  openName: (visit: CreditVisit) => void
+  /** The name she is back from, a person's or a link of the Ficha técnica, on
+   * the TV, which mounts the page again: its tab opens and it takes the focus.
+   * `arrived` hears that it did. */
+  returned?: CreditVisit
+  arrived?: () => void
+  /** Opens the page of a country, a language or a studio, from the row `role`
+   * of the Ficha técnica. */
+  openFacet?: OpenFacet
   /** Opens O que assistir? with the title as its Parecido. */
   askSimilar: () => void
+  /** Opens Explorar with the tag of a theme of its Parecidos (#3842). */
+  explore: (tags: readonly string[]) => void
+  /** Its Parecidos past the first ones (#3841). */
+  similarList: SimilarList
+  /** Reads the Resenhas after the first few, and opens one's page. */
+  reader: WriteupsReader
 }) {
+  const [similarView, chooseView] = useState<SimilarView>('all')
   const [cut, cutSynopsis] = useState(false)
   const [personal, setPersonal] = useState(false)
   useEffect(() => {
@@ -173,9 +244,27 @@ export function TitleSections({
       stop()
     }
   }, [client, person, film, attempt, listen])
-  const [chosen, choose] = useState<TitleTab>()
+  const [place] = useState(returned)
+  const land = useEffectEvent(() => {
+    if (place) arrived?.()
+  })
+  useEffect(() => land(), [])
+  const credits = useMemo(
+    () => ({ choose: openName, returned: place }),
+    [openName, place],
+  )
+  const crew = useCrewSheet(openName, place)
+  const [chosen, setChosen] = useState<TitleTab | undefined>(
+    place && creditTab(place),
+  )
+  const choose = (tab: TitleTab) => {
+    setChosen(tab)
+    if (tab === 'similar') similarList.opened?.()
+  }
   const unfolded = useUnfolded()
+  const [previews] = useState(() => new Map())
   const page = shown?.page
+  const writeups = useTitleWriteups(film, page?.writeups, reader)
   const similar = useSimilarTitles({
     client,
     person,
@@ -209,7 +298,7 @@ export function TitleSections({
           show={page.kind === 'show'}
           actions={act}
           name={name}
-          group={group}
+          group={attendees.length > 1}
           registration={registration}
           notice={shown?.notice}
           television={television}
@@ -224,7 +313,7 @@ export function TitleSections({
   const tabs = titleTabs({
     kind: show || page?.kind === 'show' ? 'show' : 'film',
     cast: page?.about.cast?.length ?? 0,
-    similar: similar.length,
+    similar: similar.titles.length,
   })
   const drawRow = (row: TitleRow, episodes?: EpisodesPart) => {
     switch (row.kind) {
@@ -239,10 +328,46 @@ export function TitleSections({
                 ? (synopsis ?? page?.header?.synopsis)
                 : undefined
             }
+            title={title}
             page={page}
             television={television}
             open={open}
+            openFacet={openFacet}
             unfolded={unfolded}
+            crew={crew}
+            reads={{ client, person, film }}
+            writeups={
+              writeups && (
+                <TitleWriteups
+                  read={writeups}
+                  reader={reader}
+                  television={television}
+                />
+              )
+            }
+            outside={
+              page?.outside && (
+                <OutsideReviews
+                  client={client}
+                  person={person}
+                  film={film}
+                  television={television}
+                  names={reviewNames(page)}
+                  show={page.kind === 'show'}
+                />
+              )
+            }
+            news={
+              page?.news && (
+                <TitleNews
+                  television={television}
+                  key={film}
+                  client={client}
+                  person={person}
+                  film={film}
+                />
+              )
+            }
           />
         )
       case 'cast':
@@ -250,10 +375,14 @@ export function TitleSections({
       case 'similar':
         return (
           <SimilarTitles
-            titles={similar}
+            {...similar}
+            list={similarList}
+            view={similarView}
+            choose={chooseView}
             kind={page?.anime ? 'anime' : show ? 'show' : 'film'}
             television={television}
             ask={askSimilar}
+            explore={explore}
             open={open}
           />
         )
@@ -266,7 +395,7 @@ export function TitleSections({
       room={room}
       television={television}
       tabs={tabs}
-      tab={chosen ?? tabs[0]!}
+      tab={chosen && tabs.includes(chosen) ? chosen : tabs[0]!}
       choose={choose}
       head={
         <>
@@ -294,47 +423,67 @@ export function TitleSections({
       over={episodes?.over}
     />
   )
-  return children({
-    page,
-    actions,
-    more,
-    draw,
-    openTab: choose,
-    cutSynopsis,
-  })
+  return (
+    <Credits value={credits}>
+      <PreviewReads value={previews}>
+        {children({
+          page,
+          actions,
+          more,
+          draw,
+          openTab: choose,
+          cutSynopsis,
+        })}
+      </PreviewReads>
+    </Credits>
+  )
 }
 
-/** What she unfolded in a tab, by name. The page keeps it, not the piece:
- * the rows of a tab may go while another is open (#3471). */
-function useUnfolded() {
-  const [names, set] = useState<readonly string[]>([])
-  const open = (name: string) => set((now) => [...now, name])
-  return {
-    has: (name: string) => names.includes(name),
-    open,
-    turn: (name: string) =>
-      names.includes(name)
-        ? set((now) => now.filter((other) => other !== name))
-        : open(name),
-  }
-}
+/** What she says of the title: her Nota, or a Já visto without one. */
+const seenOf = ({ rating, watched }: TitleYou) =>
+  rating ?? (watched ? 'seen' : null)
 
-type Unfolded = ReturnType<typeof useUnfolded>
-
-/** Sobre, in the web's order: the synopsis, Por que, Onde assistir, the
- * friends, the prizes, what it goes with, the Ficha, and it elsewhere. */
+/** Sobre, in the web's order (#4515): the synopsis, Por que, Onde assistir,
+ * the videos, the prizes, the friends, the Resenhas, the Notícias, what it goes
+ * with, the Ficha, its dates and names in other countries, and it elsewhere. */
 function AboutPart({
+  title,
   synopsis,
   page,
   television,
   open,
+  openFacet,
   unfolded,
+  crew,
+  reads,
+  writeups,
+  outside,
+  news,
 }: {
+  title: string
   synopsis?: string | null
   page?: TitlePage
   television: boolean
   open: (card: TitleCard) => void
+  openFacet?: OpenFacet
   unfolded: Unfolded
+  crew: ReturnType<typeof useCrewSheet>
+  /** What reads the lists of the page's own: the crew, the videos, and the
+   * dates and the names in other countries. */
+  reads: {
+    client: ReleasesClient &
+      OtherTitlesClient &
+      OtherVideosClient &
+      CrewReader['client']
+    person: string
+    film: string
+  }
+  /** The Finder's Resenhas (#3832); none, no section. */
+  writeups: ReactNode
+  /** The ones from Trakt (#3833). */
+  outside: ReactNode
+  /** The Guardian's headlines, when offered for this profile. */
+  news: ReactNode
 }) {
   return (
     <View className="gap-section">
@@ -366,20 +515,53 @@ function AboutPart({
             <Text className={quiet}>{WATCH.unavailable}</Text>
           </Section>
         ))}
+      {(page?.about.trailer || page?.about.otherVideos) && (
+        <TitleVideos
+          {...reads}
+          title={title}
+          about={page.about}
+          television={television}
+        />
+      )}
+      {page && (
+        <TitlePrizes
+          prizes={page.about.prizes}
+          scores={page.about.scores}
+          television={television}
+        />
+      )}
       {!!page?.friends?.friends.length && (
         <Friends page={page} television={television} />
       )}
+      {writeups}
+      {outside}
+      {news}
       {page && (
         <>
-          <Lines
-            title={TITLE_PAGE.distinctions}
-            lines={page.about.distinctions}
+          <TitleSagas
+            sagas={page.about.sagas}
+            mark={page.you && seenOf(page.you)}
+            television={television}
+            open={open}
           />
-          <Lines title={TITLE_PAGE.critics} lines={page.about.critics} />
-          <Related page={page} television={television} open={open} />
           <Social page={page} />
-          <Ficha page={page} television={television} unfolded={unfolded} />
-          {!television && <Links page={page} />}
+          <Ficha
+            page={page}
+            television={television}
+            unfolded={unfolded}
+            open={openFacet}
+          >
+            {page.about.fullCrew && (
+              <FullCrew {...reads} {...crew} television={television} />
+            )}
+          </Ficha>
+          {page.about.foreignReleases && (
+            <FilmReleases {...reads} television={television} />
+          )}
+          {page.about.otherTitles && (
+            <OtherTitles {...reads} television={television} />
+          )}
+          {!television && <ImdbLink page={page} />}
           <OtherRelease about={page.about} open={open} />
         </>
       )}
@@ -387,54 +569,18 @@ function AboutPart({
   )
 }
 
-/** Its series or collection, a row of posters each. */
-function Related({
-  page,
-  television,
-  open,
-}: {
-  page: TitlePage
-  television: boolean
-  open: (card: TitleCard) => void
-}) {
-  return page.about.related?.map((group) => (
-    <Section key={group.heading} title={group.heading}>
-      <ScrollView
-        horizontal
-        className="m-[-3px]"
-        contentContainerClassName="gap-3 p-[3px]"
-      >
-        {group.films.map((card) => (
-          <Choice key={card.id} card onPress={() => open(card)}>
-            <View className={television ? 'w-37.5' : 'w-27.5'}>
-              <Poster film={card} />
-            </View>
-          </Choice>
-        ))}
-      </ScrollView>
-    </Section>
-  ))
-}
-
-/** The trailer and the IMDb, as the web's foot of the page; a phone opens
- * them in its browser, and a TV has none. */
-function Links({ page }: { page: Pick<TitlePage, 'about'> }) {
-  const { trailer, imdbUrl } = page.about
-  const links = [
-    ...(trailer ? [[TITLE_PAGE.trailer, trailer] as const] : []),
-    [TITLE_PAGE.imdb, imdbUrl] as const,
-  ]
+/** The IMDb, as the web's foot of the page; a phone opens it in its browser,
+ * and a TV has none. */
+function ImdbLink({ page }: { page: Pick<TitlePage, 'about'> }) {
+  const { imdbUrl } = page.about
   return (
-    <View className="flex-row flex-wrap gap-3">
-      {links.map(([words, url]) => (
-        <Choice
-          key={url}
-          quiet
-          onPress={() => void Linking.openURL(url).catch(() => undefined)}
-        >
-          <Text className={link}>{words}</Text>
-        </Choice>
-      ))}
+    <View className="flex-row">
+      <Choice
+        quiet
+        onPress={() => openOutside(imdbUrl, APP_TITLE_PAGE.notOpened.imdb)}
+      >
+        <Text className={link}>{APP_TITLE_PAGE.imdb}</Text>
+      </Choice>
     </View>
   )
 }
@@ -464,19 +610,6 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
       <SectionTitle>{title}</SectionTitle>
       {children}
     </View>
-  )
-}
-
-function Lines({ title, lines }: { title: string; lines?: readonly string[] }) {
-  if (!lines?.length) return null
-  return (
-    <Section title={title}>
-      {lines.map((line) => (
-        <Text key={line} className={cn(quiet, READING)}>
-          {line}
-        </Text>
-      ))}
-    </Section>
   )
 }
 
@@ -524,7 +657,79 @@ function Watch({ page, television }: SectionProps) {
   )
 }
 
-/** "Por que": her Nota prevista with how it came about, and her lines. */
+/** The three reasons that count most, and the rest under the button that
+ * opens them, which keeps its place and the remote's focus. */
+function ReasonLines({
+  id,
+  who,
+  lines,
+  against,
+  television,
+  unfolded,
+}: {
+  /** What the button folds, by name. */
+  id: string
+  /** Whose they are, where several Presentes have theirs. */
+  who?: string
+  lines: readonly ReasonLine[]
+  against: boolean | undefined
+  television: boolean
+  unfolded: Unfolded
+}) {
+  const { shown, rest } = splitReasons(lines)
+  const open = unfolded.has(id)
+  const more = REASONS.more(rest.length)
+  return (
+    <>
+      <ReasonCards lines={shown} against={against} television={television} />
+      {rest.length > 0 && (
+        <Choice
+          quiet
+          expanded={open}
+          accessibilityLabel={who ? `${who}: ${more}` : more}
+          onPress={() => unfolded.turn(id)}
+        >
+          <Text className={label}>{more}</Text>
+        </Choice>
+      )}
+      {open && (
+        <ReasonCards lines={rest} against={against} television={television} />
+      )}
+    </>
+  )
+}
+
+/** Each Presente's reasons for a title of the Cartaz, under her name, then
+ * the ones against it (#3826). */
+export function GroupReasons({
+  sides,
+  television,
+}: {
+  sides: readonly ReasonSide[]
+  television: boolean
+}) {
+  const unfolded = useUnfolded()
+  return sides.map(({ title, against, people }) => (
+    <Section key={title} title={title}>
+      {people.map(({ name, lines }) => (
+        <View key={name ?? title} className="gap-2">
+          {name && <Text className={cn(text, 'font-strong')}>{name}</Text>}
+          <ReasonLines
+            id={`${title}:${name ?? ''}`}
+            who={name}
+            lines={lines}
+            against={against}
+            television={television}
+            unfolded={unfolded}
+          />
+        </View>
+      ))}
+    </Section>
+  ))
+}
+
+/** Her reasons for the title and against it, then how her Nota prevista came
+ * about: the header says the Nota itself. */
 function Why({
   you,
   television,
@@ -535,38 +740,36 @@ function Why({
   unfolded: Unfolded
 }) {
   return (
-    <Section title={you.whyTitle}>
-      {!you.predicted && !you.why.length && (
-        <Text className={quiet}>{TITLE_PAGE.noReasons}</Text>
-      )}
-      {you.breakdown && (
-        <Choice quiet onPress={() => unfolded.turn('why')}>
-          <Text className={label}>{BREAKDOWN.title}</Text>
-        </Choice>
-      )}
-      {unfolded.has('why') &&
-        you.breakdown &&
-        breakdownLines(you.breakdown).map((line) => (
-          <Text key={line} className={cn(quiet, READING)}>
-            {line}
-          </Text>
-        ))}
-      {you.why.map((line) => (
-        <ReadingRow
-          key={line.text}
-          television={television}
-          className={cn('mx-[-8px] flex-row gap-2 px-[5px]', READING)}
-        >
-          <Text className={line.against ? 'text-body-m text-brand-ink' : text}>
-            {line.against ? '−' : '+'}
-          </Text>
-          <Text className={`${text} shrink`}>
-            {line.text}
-            {line.source && <Text className={small}> · {line.source}</Text>}
-          </Text>
-        </ReadingRow>
+    <>
+      {reasonsOn(you).map(({ title, against, lines }) => (
+        <Section key={title} title={title}>
+          <ReasonLines
+            id={title}
+            lines={lines}
+            against={against}
+            television={television}
+            unfolded={unfolded}
+          />
+        </Section>
       ))}
-    </Section>
+      {you.breakdown && (
+        <Section title={TITLE_PAGE.predicted}>
+          <Choice
+            quiet
+            expanded={unfolded.has('why')}
+            onPress={() => unfolded.turn('why')}
+          >
+            <Text className={label}>{BREAKDOWN.title}</Text>
+          </Choice>
+          {unfolded.has('why') &&
+            breakdownLines(you.breakdown).map((line) => (
+              <Text key={line} className={cn(quiet, READING)}>
+                {line}
+              </Text>
+            ))}
+        </Section>
+      )}
+    </>
   )
 }
 
@@ -580,7 +783,7 @@ function Friends({
 }) {
   const { friends, average } = page.friends!
   return (
-    <Section title={TITLE_PAGE.friends}>
+    <Section title={APP_TITLE_PAGE.friends}>
       {friends.map(({ person, entry }) => (
         <ReadingRow
           key={entry.id}
@@ -588,7 +791,7 @@ function Friends({
           className={cn('mx-[-3px] gap-0.5', READING)}
         >
           <Text className={text}>
-            {TITLE_PAGE.friendSaw(person.name, entry.rewatched)}
+            {FEED_ITEM.watched(person.name, entry.rewatched)}
           </Text>
           {entry.rating !== null && (
             <Stars rating={entry.rating} className="text-body-m" size={14} />
@@ -601,13 +804,46 @@ function Friends({
         </ReadingRow>
       ))}
       {average !== null && (
-        <Text className={small}>{TITLE_PAGE.friendsAverage(average)}</Text>
+        <Text className={small}>{APP_TITLE_PAGE.friendsAverage(average)}</Text>
       )}
     </Section>
   )
 }
 
-/** The cast, every face at once, a tab's; on the TV each takes the focus. */
+function Face({
+  member,
+  television,
+  children,
+}: {
+  member: CastEntry
+  television: boolean
+  children: ReactNode
+}) {
+  const credits = use(Credits)
+  const { id, name, photo, character } = member
+  const words = [name, character].filter(Boolean).join(', ')
+  if (!id || !credits)
+    return (
+      <ReadingRow television={television} accessibilityLabel={words}>
+        {children}
+      </ReadingRow>
+    )
+  return (
+    <Choice
+      card
+      accessibilityLabel={words}
+      accessibilityHint="Abrir a página"
+      preferred={
+        television && credits.returned?.id === id && !credits.returned.role
+      }
+      onPress={() => credits.choose({ id, name, photo })}
+    >
+      {children}
+    </Choice>
+  )
+}
+
+/** The cast, one stop per person. */
 function Faces({
   cast,
   television,
@@ -615,41 +851,45 @@ function Faces({
   cast: readonly CastEntry[]
   television: boolean
 }) {
+  const nav = use(Credits)
   return (
     <View className="flex-row flex-wrap gap-y-4">
       {cast.map((member) => (
-        <ReadingRow
+        <View
           key={member.id ?? member.name}
-          television={television}
-          accessibilityLabel={[member.name, member.character]
-            .filter(Boolean)
-            .join(', ')}
-          className={cn(
-            'items-center gap-1 px-1',
-            television ? 'w-1/7' : 'w-1/3',
-          )}
+          className={television ? 'w-1/7' : 'w-1/3'}
         >
-          {member.photo ? (
-            <Image
-              source={{ uri: member.photo }}
-              className="h-20 w-20 rounded-full"
-            />
-          ) : (
-            <View className="h-20 w-20 items-center justify-center rounded-full border border-line bg-sunken">
-              <Text className="text-title-s text-fg-2">
-                {member.name.slice(0, 1)}
+          <Face member={member} television={television}>
+            <View className="items-center gap-1 px-1">
+              {member.photo ? (
+                <Image
+                  source={{ uri: member.photo }}
+                  className="h-20 w-20 rounded-full"
+                />
+              ) : (
+                <View className="h-20 w-20 items-center justify-center rounded-full border border-line bg-sunken">
+                  <Text className="text-title-s text-fg-2">
+                    {member.name.slice(0, 1)}
+                  </Text>
+                </View>
+              )}
+              <Text
+                numberOfLines={2}
+                className={cn(
+                  'text-center text-body-m',
+                  member.id && nav ? 'text-brand-ink' : 'text-fg',
+                )}
+              >
+                {member.name}
               </Text>
+              {member.character && (
+                <Text numberOfLines={2} className={small + ' text-center'}>
+                  {member.character}
+                </Text>
+              )}
             </View>
-          )}
-          <Text numberOfLines={2} className="text-center text-body-m text-fg">
-            {member.name}
-          </Text>
-          {member.character && (
-            <Text numberOfLines={2} className={small + ' text-center'}>
-              {member.character}
-            </Text>
-          )}
-        </ReadingRow>
+          </Face>
+        </View>
       ))}
     </View>
   )
@@ -663,19 +903,19 @@ function Social({ page }: { page: TitlePage }) {
   return (
     <>
       {lists.total > 0 && (
-        <Section title={TITLE_PAGE.lists(lists.total)}>
+        <Section title={APP_TITLE_PAGE.lists(lists.total)}>
           {lists.lists.map((list) => (
             <Text key={list.id} className={text}>
               {list.title}{' '}
               <Text className={small}>
-                {TITLE_PAGE.listOf(list.owner.name, list.films)}
+                {APP_TITLE_PAGE.listOf(list.owner.name, list.films)}
               </Text>
             </Text>
           ))}
         </Section>
       )}
       {favorites.total > 0 && (
-        <Section title={TITLE_PAGE.favorites(favorites.total)}>
+        <Section title={APP_TITLE_PAGE.favorites(favorites.total)}>
           <Text className={cn(quiet, READING)}>
             {favorites.everyone.map((person) => person.name).join(', ')}
           </Text>
@@ -688,61 +928,94 @@ function Social({ page }: { page: TitlePage }) {
 /** Its rating and the IMDb's votes, where no header shows them. */
 function About({ page }: { page: Pick<TitlePage, 'about'> }) {
   const { ageRating, votes } = page.about
-  const facts = [ageRating && TITLE_PAGE.rating(ageRating), votes].filter(
+  const facts = [ageRating && APP_TITLE_PAGE.rating(ageRating), votes].filter(
     Boolean,
   )
   if (!facts.length) return null
   return <Text className={quiet}>{facts.join(' · ')}</Text>
 }
 
-/** The Ficha técnica: a role of many people shows three, and the rest on a
- * tap. */
+/** The Ficha técnica: its pictures, then the rows in words. A role of many
+ * people shows three, and the rest on a tap. */
 function Ficha({
   page,
   television,
   unfolded,
-}: SectionProps & { unfolded: Unfolded }) {
+  open,
+  children,
+}: SectionProps & {
+  unfolded: Unfolded
+  open?: OpenFacet
+  /** Under its rows: the way to the whole crew. */
+  children?: ReactNode
+}) {
   const rows = page.about.ficha
   if (!rows) return null
+  const { list, ...pictures } = fichaParts(rows)
   return (
     <Section title={TITLE_PAGE.ficha}>
+      <FichaPictures
+        {...pictures}
+        television={television}
+        all={unfolded.has('ficha')}
+        show={() => unfolded.open('ficha')}
+        open={open}
+      />
       <View>
-        {rows.map((row) => (
+        {list.map((row) => (
           <FichaLine
             key={row.label}
             row={row}
             television={television}
             all={unfolded.has('ficha ' + row.label)}
             show={() => unfolded.open('ficha ' + row.label)}
+            open={open}
           />
         ))}
       </View>
+      {children}
     </Section>
   )
 }
 
 function FichaLine({
-  row: { label: role, value, names = [] },
+  row: { label: role, value, names = [], links, credits },
   television,
   all,
   show,
+  open,
 }: {
   row: FichaRow
   television: boolean
   /** Every name, not the first three. */
   all: boolean
   show: () => void
+  open?: OpenFacet
 }) {
+  const nav = use(Credits)
+  const line = { role, television, returned: nav?.returned }
+  if (open && links) return <FichaNames {...line} links={links} open={open} />
   const { shown, more } = firstNames(names)
-  const folded = more > 0 && !all
+  const folded = more > 0 && !all && nav?.returned?.role !== role
   return (
     <View className="border-b border-line">
-      <ReadingRow television={television} className="mx-[-3px] flex-row gap-4">
-        <Text className={small + ' w-28 pt-2'}>{role}</Text>
-        <Text className={cn(text, 'flex-1 py-1.5', READING)}>
-          {folded ? shown.join(', ') : value}
-        </Text>
-      </ReadingRow>
+      {credits && nav ? (
+        <FichaNames
+          {...line}
+          credits={folded ? firstNames(credits).shown : credits}
+          choose={nav.choose}
+        />
+      ) : (
+        <ReadingRow
+          television={television}
+          className="mx-[-3px] flex-row gap-4"
+        >
+          <Text className={small + ' w-28 pt-2'}>{role}</Text>
+          <Text className={cn(text, 'flex-1 py-1.5', READING)}>
+            {folded ? shown.join(', ') : value}
+          </Text>
+        </ReadingRow>
+      )}
       {folded && (
         <View className="pl-32">
           <Choice
@@ -777,7 +1050,17 @@ export function GroupDetails({
         </Section>
       )}
       <Ficha page={page} television={television} unfolded={unfolded} />
-      {!television && <Links page={page} />}
+      {!television && <ImdbLink page={page} />}
     </>
   )
+}
+
+function reviewNames(page: TitlePage) {
+  const direction = page.about.ficha?.find(({ label }) => label === 'Direção')
+  return [
+    page.title ?? '',
+    page.header?.originalTitle ?? '',
+    ...(direction?.names ?? direction?.value.split(', ') ?? []),
+    ...(page.about.cast ?? []).map(({ name }) => name),
+  ]
 }

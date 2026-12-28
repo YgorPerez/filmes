@@ -19,10 +19,16 @@ import {
 } from '@filmes/finder/explore-chrome'
 import { useRouter } from '@tanstack/react-router'
 import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
+import {
+  kindRow,
+  kindStateOf,
+  type KindFields,
+} from '@filmes/finder/kind-choices'
 import { stateWord, type TriState } from '@filmes/finder/filter-cycle'
 import { posterChoices } from '@filmes/finder/poster-size'
 import type { GallerySearch } from '@filmes/finder/filter-query'
 import { GALLERY_PATH, galleryHref } from '#/content/gallery-search'
+import { kindSearch } from '#/content/kinds-address'
 import { ARRIVALS_HREF, releasesHref } from '#/content/paths'
 import { AppLink, Button } from './ds/button'
 import { cx } from './ds/cx'
@@ -61,13 +67,35 @@ export function ExploreHeader({
   return (
     <>
       <h1 className="sr-only">{EXPLORE_WORDS.title}</h1>
+      <FilterRows search={search} rate={rate} row={row} />
+    </>
+  )
+}
+
+/** The two rows alone, for a page with a title of its own (#3817). */
+export function FilterRows({
+  search,
+  rate,
+  row,
+  inSheet = false,
+}: Parameters<typeof ExploreHeader>[0] & {
+  /** Over a sheet, whose colour is another. */
+  inSheet?: boolean
+}) {
+  return (
+    <>
       {/* The box is as tall as the buttons beside it (#2942). */}
       <div className="flex min-h-11 items-center gap-2 [&_[data-slot=input]]:min-h-control">
         {search}
       </div>
       {/* The chips stick to the top, on the canvas, so the posters pass
           under them, or under the bar that is there, so Dar notas is there wherever she is in the list. */}
-      <div className="sticky top-(--page-top,0px) z-5 -mx-gutter border-b border-line bg-canvas px-gutter">
+      <div
+        className={cx(
+          'sticky top-(--page-top,0px) z-5 -mx-gutter border-b border-line px-gutter',
+          inSheet ? 'bg-raised' : 'bg-canvas',
+        )}
+      >
         <ChipRow lead={rate}>
           {EXPLORE_ROW.map((part) => (
             <Fragment key={part}>{row[part]}</Fragment>
@@ -258,17 +286,36 @@ export function KindChips({
 }) {
   return (
     <nav aria-label={EXPLORE_WORDS.kinds} className={GROUP}>
-      {kindChoices(search, none ? {} : undefined).map((choice) => (
-        <ChipLink
-          key={choice.key}
-          href={hrefOf(choice.next)}
-          on={choice.on}
-          state={choice.state}
-          go={go && (() => go(choice.next))}
-        >
-          {choice.label}
-        </ChipLink>
-      ))}
+      <ShelfChips
+        choices={kindChoices(search, none ? {} : undefined)}
+        hrefOf={hrefOf}
+        go={go}
+      />
+    </nav>
+  )
+}
+
+/** The kinds over a list of its own (#4084), kept in its address: the same
+ * three taps, each leading to the list with the kinds it says. */
+export function ListKindChips<S extends KindFields>({
+  search,
+  hrefOf,
+  go,
+}: {
+  search: S
+  hrefOf: (next: S) => string
+  go?: (next: S) => void
+}) {
+  return (
+    <nav aria-label={EXPLORE_WORDS.kinds} className={GROUP}>
+      <ShelfChips
+        choices={kindRow(kindStateOf(search)).map((choice) => ({
+          ...choice,
+          next: kindSearch(choice.next)(search),
+        }))}
+        hrefOf={hrefOf}
+        go={go}
+      />
     </nav>
   )
 }

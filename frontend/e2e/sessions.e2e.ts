@@ -39,6 +39,7 @@ import {
   engineRoot,
   engineRun,
   expect,
+  inventFacets,
   loginAs,
   loginAsBruno,
   notice,
@@ -54,6 +55,7 @@ import {
   pastTutorial,
   phoneSwipe,
   pickOther,
+  pressVote,
   reactHydrated,
   recommendNew,
   sentence,
@@ -1631,7 +1633,8 @@ test('a guest opens a name from the film sheet and Back lands on the same card',
     }).toPass()
 
     const person = sheet.locator('a[href^="/nome/"]').first()
-    const name = (await person.textContent())?.trim() ?? ''
+    // As a reader hears it: the portrait's initials are hidden from her.
+    const name = /^- link "(.+)"/u.exec(await person.ariaSnapshot())?.[1] ?? ''
     await person.click()
     await expect(participant).toHaveURL(/\/nome\/Q\d+$/u)
     // Never indexed, and no login asked: the page itself, not /entrar.
@@ -1657,6 +1660,93 @@ test('a guest opens a name from the film sheet and Back lands on the same card',
     await participant.goBack()
     await expect(sheet.getByRole('heading', { name: first })).toBeVisible()
   })
+})
+
+/** The pages of a country, a language and a studio. */
+const FACETS = ['/pais/', '/idioma/', '/estudio/'] as const
+
+/** Opens a page of the Ficha técnica from the open sheet. */
+async function toFacet(page: Page, sheet: Locator, path: string) {
+  const link = sheet.locator(`a[href^="${path}"]`).first()
+  const name = (await link.textContent())?.trim() ?? ''
+  await link.click()
+  await expect(page).toHaveURL(new RegExp(`${path}Q\\d+$`, 'u'))
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+    new RegExp(`^${name}$`, 'iu'),
+  )
+}
+
+/** A Session whose one film has a country, a language and a studio. */
+async function openWithFacets(guest: string) {
+  const opened = await openAsBruno({
+    attendees: ['dono', guest],
+    count: 1,
+    withPeople: ['Q9000001'],
+  })
+  inventFacets(opened.films[0]!.id)
+  return opened
+}
+
+// The pages the Ficha técnica opens (#3817) come back to the card as a
+// name's does (#3808).
+test(
+  'a guest opens a country, a language and a studio from the film sheet, and each goes back to the card',
+  { tag: '@layout' },
+  async ({ page, browser }, info) => {
+    const { person: guest } = await guestOf(info)
+    const opened = await openWithFacets(guest)
+    const href = await brunoSharesWith(
+      page,
+      `/sessoes/${opened.session.id}`,
+      guest,
+    )
+    await asParticipant(browser, href, async (participant) => {
+      const title = deckTitle(opened.films[0]?.title)
+      await participant.getByRole('link', { name: 'Votar nos títulos' }).click()
+      await pastTutorial(participant)
+      const more = participant.getByRole('button', {
+        name: 'Mais sobre o título',
+      })
+      await reactHydrated(more)
+      await more.click()
+      const sheet = participant.getByRole('dialog', { name: 'Filme' })
+      const back = participant.getByRole('link', { name: 'Voltar à votação' })
+      for (const path of FACETS) {
+        await toFacet(participant, sheet, path)
+        await snap(participant, info, `votacao${path.replaceAll('/', '-')}`)
+        await expect(back).toBeVisible()
+        // The link and the browser's Back lead to the same card.
+        if (path === '/idioma/') await back.click()
+        else await participant.goBack()
+        await expect(sheet.getByRole('heading', { name: title })).toBeVisible()
+      }
+    })
+  },
+)
+
+test('on one phone, a country opened from the film sheet comes back to her turn', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'one Session per project')
+  const { person: guest } = await guestOf(info)
+  const opened = await openWithFacets(guest)
+  await loginAsBruno(page)
+  await page.goto(`/sessoes/${opened.session.id}`)
+  await pressVote(page)
+  await phoneSwipe(page)
+    .getByRole('button', { name: 'Começar com Bruno' })
+    .click()
+  await page.getByRole('button', { name: 'Pular', exact: true }).click()
+  await phoneSwipe(page)
+    .getByRole('button', { name: 'Mais sobre o título' })
+    .click()
+  const sheet = page.getByRole('dialog', { name: 'Filme' })
+  await toFacet(page, sheet, '/pais/')
+  await page.goBack()
+  await expect(phoneSwipe(page)).toBeVisible()
+  await expect(
+    sheet.getByRole('heading', { name: opened.films[0]?.title }),
+  ).toBeVisible()
 })
 
 test('a Presente votes card by card and her no swaps the film', async ({
@@ -2319,15 +2409,22 @@ test('the Dono votes from her Cartaz on the same phone, and the Cartaz follows',
   page,
   browser,
 }, info) => {
-  const { person, name } = await guestOf(info)
-  // A group no other test opens: Session ids are taken by checking the
-  // folder, so two workers opening the same group at once share one.
-  const opened = await openAsBruno({
-    attendees: ['dono', person, 'vera'],
-    count: 3,
-  })
+  // A Dono of this test alone, as in `asSharedGuest`: a film that another test
+  // says Bruno saw leaves his Session as her no redoes it (#4241).
+  const dona = await ownOwner('Dona')
+  const { person, name } = await guestOf(info, dona.person)
+  const other = await ownPerson('Vizinha', dona.person)
+  const opened = await engineRun((engine) =>
+    engine.run(
+      recommendSession({
+        attendees: [dona.person, person, other.person],
+        count: 3,
+      }),
+      { owner: dona.person },
+    ),
+  )
   const [first, second, third] = opened.films.map((film) => film.title)
-  await loginAsBruno(page)
+  await loginAs(page, dona.email)
   const cartaz = `/sessoes/${opened.session.id}`
   await page.goto(cartaz)
   const vote = page.getByRole('link', { name: 'Votar', exact: true })
@@ -2370,9 +2467,9 @@ test('the Dono votes from her Cartaz on the same phone, and the Cartaz follows',
     await expect(
       participant.getByRole('heading', { name: 'Quem é você?' }),
     ).toBeVisible()
-    await expect(participant.getByRole('link', { name: 'Bruno' })).toHaveCount(
-      0,
-    )
+    await expect(
+      participant.getByRole('link', { name: dona.name }),
+    ).toHaveCount(0)
   })
 })
 

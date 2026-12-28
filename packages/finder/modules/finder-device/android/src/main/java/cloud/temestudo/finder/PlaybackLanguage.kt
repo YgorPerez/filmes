@@ -9,14 +9,50 @@ import org.json.JSONObject
  * them was tried, the list is refreshed once for it; then any language plays, with the profile's still
  * the one the resolver ranks first. A Perfil that asks for the original asks for the title's own
  * language from the moment an answer says which it is ([learn], #2702).
- * A language she [picked] in the player (#2636) takes the profile's place in that order.
+ * A language she [picked] in the player (#2636) takes the profile's place in that order. One she [accepted] when
+ * none of hers was found (#3940) goes ahead of hers, and "Só estes" still leaves out all the others. So does one she
+ * picked in an [earlier] title of this viewing (#3936), after what she accepted in this one.
  */
-internal class PlaybackLanguage(profile: JSONObject?, val picked: String? = null) {
+internal class PlaybackLanguage(profile: JSONObject?, picked: String? = null, private val accepted: String? = null,
+                                private val earlier: Boolean = false) {
+    val picked: String? = picked.takeUnless { earlier && accepted != null }
     /** The profile's audio language, sent on every resolve so the resolver ranks by it. */
     val profile: String? = profile?.optString("preferredAudioLanguage")?.takeIf { it.isNotBlank() }
-    /** The language the play looks for first: the one she picked, else the profile's, unless it is the original. */
-    val preferred: String? get() = picked ?: profile?.takeIf { it != "original" } ?: original
+    /** What the play was opened for, `original` too: Voz marks that language in a file that says two (#3939). */
+    val asked: String? get() = picked ?: accepted ?: profile
+
+    /** The language the play looks for first: the one she picked or accepted, else the profile's, unless it is the original. */
+    val preferred: String? get() = picked ?: accepted ?: profile?.takeIf { it != "original" } ?: original
     private var original: String? = null
+
+    private val lists = LanguageLists.of(profile).let { hers ->
+        hers.copy(audio = (listOfNotNull(accepted, picked.takeIf { earlier }) + hers.audio).distinctBy(::language))
+    }
+    /** The title's original languages, once an answer said them. */
+    var originals: List<String> = emptyList()
+        private set
+    /** Whether only her languages may start by themselves (#3937): "Só estes" is on, and she asked for no other in this title. */
+    val onlyHers get() = lists.onlyAudio && (picked == null || earlier) && !any
+    /** Her languages for this title, in order. */
+    val order get() = lists.audioOrder(originals)
+
+    /**
+     * The languages the play cannot do without: a file with none of them is left for last (#4865). The one it looks for
+     * or, when nobody knows the original it asks for, all of hers with "Só estes" on (#4864).
+     */
+    val needed: List<String> get() = preferred?.let(::listOf) ?: if (onlyHers) order else emptyList()
+
+    /** Whether [file] may start by itself. */
+    fun accepts(file: JSONObject): Boolean {
+        if (!onlyHers) return true
+        val known = file.optJSONArray("originalAudio")?.strings() ?: originals
+        return lists.acceptsAudio(spokenAudio(file.optJSONArray("audio").strings(), file.optBoolean("assumedAudio"), known), known)
+    }
+
+    /** With "Só estes", those of [files] in the first of her languages that has any; else all. */
+    fun nextOf(files: List<JSONObject>): List<JSONObject> = if (!onlyHers) files else order.firstNotNullOfOrNull { code ->
+        files.filter { speaksLanguage(it.optJSONArray("audio"), code) }.takeIf { it.isNotEmpty() }
+    }.orEmpty()
 
     private enum class Step { PREFERRED, REFRESHED, ANY }
     private var step = if (preferred == null) Step.ANY else Step.PREFERRED
@@ -32,6 +68,8 @@ internal class PlaybackLanguage(profile: JSONObject?, val picked: String? = null
     fun write(body: JSONObject, asking: Boolean): JSONObject {
         profile?.let { body.put("audio", it) }
         if (asking) requested?.let { body.put("requestedAudio", it) }
+        // The server starts no other by itself either.
+        if (onlyHers) body.put("acceptedAudio", JSONArray(lists.audio))
         avoided?.let { body.put("avoidAudio", it) }
         return body
     }
@@ -41,8 +79,9 @@ internal class PlaybackLanguage(profile: JSONObject?, val picked: String? = null
      * looks for the one its files speak. False when it learned nothing.
      */
     fun learn(codes: JSONArray?, details: JSONArray?): Boolean {
-        if (picked != null || profile != "original" || original != null) return false
-        val known = List(codes?.length() ?: 0) { codes!!.optString(it) }.filter { it.isNotBlank() }
+        val known = codes.strings()
+        if (known.isNotEmpty()) originals = known
+        if (picked != null || accepted != null || profile != "original" || original != null) return false
         original = known.firstOrNull { spokenBy(details, it) } ?: known.firstOrNull() ?: return false
         step = Step.PREFERRED
         return true
@@ -56,10 +95,13 @@ internal class PlaybackLanguage(profile: JSONObject?, val picked: String? = null
     /** The language she stopped waiting for: its files go behind the others in this play. */
     var avoided: String? = null
         private set
+    /** She asked for any other. A title whose original nobody knows has none to put behind. */
+    private var any = false
 
     /** "Assistir em outro idioma" (#2703). */
     fun avoid() {
         avoided = preferred
+        any = true
         giveUp()
     }
 
@@ -105,26 +147,30 @@ internal class PlaybackLanguage(profile: JSONObject?, val picked: String? = null
 internal val AUDIO_LANGUAGES = listOf("pt-BR", "en", "es", "fr", "de", "it", "ja", "ko", "zh", "ru", "hi", "ar")
 
 /**
- * Voz before the title opens (#2636): the languages a play can ask the resolver for, the one it asks
- * for now checked; a pick asks for it. Nothing is known of the file yet, so none is grey (#3572).
+ * Voz before the title opens (#2636): the languages a play can ask the resolver for, the one it asks for now checked; a
+ * pick asks for it. Nothing is known of the file yet, so none is grey (#3572). The languages the title was made in say
+ * so once the server told them, and "Só estes" leaves out the ones that are not hers (#3939). [asked] is `original`
+ * while nobody knows which one that is.
  */
-internal fun languageSection(wanted: String?, pick: (String) -> Unit): PanelSection {
-    val chosen = wanted?.let(::language)
-    return PanelSection("audio", "Voz", AUDIO_LANGUAGES.map { code ->
-        PanelChoice(languageName(code), language(code) == chosen) { pick(code) }
+internal fun languageSection(asked: String?, lists: LanguageLists, original: List<String>, pick: (String) -> Unit): PanelSection {
+    val chosen = asked?.let(::languageBase)
+    val listed = AUDIO_LANGUAGES.filter { languageBase(it) == chosen || lists.acceptsAudio(listOf(it), original) }
+    val unknown = listOfNotNull(PanelChoice("Áudio original", true) {}.takeIf { asked == ORIGINAL })
+    return PanelSection("audio", "Voz", unknown + listed.map { code ->
+        PanelChoice(namedVoice(spokenName(code), code, original), languageBase(code) == chosen) { pick(code) }
     }, note = "Escolha o idioma e o Finder procura uma fonte com ele.")
 }
 
 /**
  * Legenda before the title opens (#3466): the file's tracks are not known yet, so she chooses a language, the
- * profile's first, or none. It holds for this viewing.
+ * profile's first, or none. It holds for this viewing. "Só estes" leaves out the others here too (#3939).
  */
 internal fun captionSection(playback: TitlePlayback, pick: (String) -> Unit): PanelSection {
-    val hers = playback.plan?.let { listOf(it.subtitleLanguage) + it.subtitleFallbacks }.orEmpty()
+    val lists = playback.plan?.lists ?: NO_LISTS
     val off = playback.subtitleChoice == NO_CAPTIONS
-    val chosen = (playback.askedCaption ?: hers.firstOrNull())?.takeUnless { off }?.let(::language)
+    val chosen = (playback.askedCaption ?: lists.subtitles.firstOrNull())?.takeUnless { off }?.let(::language)
     return PanelSection("subtitles", "Legenda", listOf(PanelChoice("Desligada", off) { pick(NO_CAPTIONS) }) +
-        (hers + AUDIO_LANGUAGES).filter { it.isNotBlank() }.distinctBy(::language).map { code ->
-            PanelChoice(languageName(code), language(code) == chosen) { pick(code) }
+        (lists.subtitles + AUDIO_LANGUAGES).distinctBy(::language).filter { language(it) == chosen || lists.acceptsSubtitle(it) }.map { code ->
+            PanelChoice(spokenName(code), language(code) == chosen) { pick(code) }
         }, note = "Vale assim que o vídeo começar.")
 }

@@ -57,6 +57,7 @@ const HomePage = memo(function HomePage({
     library,
     marks,
     open,
+    openPlace,
     place,
     setScreen,
     setSelected,
@@ -144,12 +145,14 @@ const HomePage = memo(function HomePage({
         shelf={shelf}
         tv={device.television}
         marks={marks}
-        remove={(item) => removeContinue(app, screen, item.id)}
+        trailerOf={(film) => client.cardTrailer(screen.chooser.person, film)}
+        remove={(item) => void removeContinue(app, screen, item.id)}
         select={(item) => {
           setSelected(item.id)
           setScreen({ ...screen, film: item })
         }}
         explore={() => goTo(screen, 'explore')}
+        seeAll={(filters) => openPlace({ page: 'explore', filters })}
         toTell={() => goTo(screen, 'sessions')}
       />
     </>

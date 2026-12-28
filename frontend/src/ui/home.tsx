@@ -1,4 +1,3 @@
-import type { HomeSessions } from '@filmes/finder/home-sessions'
 import { AppLink } from './ds/button'
 
 import {
@@ -12,20 +11,20 @@ import {
   use,
   useDeferredValue,
 } from 'react'
-import { SHELVES_NOW_PATH, sessionPath } from '#/content/paths'
+import { SHELVES_NOW_PATH } from '#/content/paths'
 import type {
   HomeData,
   HomeShelves,
   ShelfFilm,
   ShelfView,
 } from '#/platform/sessions'
-import { buttonClass, CARD_ACTION, PAGE_ACTION } from './ds/button-class'
+import { buttonClass, CARD_ACTION } from './ds/button-class'
 import { cx } from './ds/cx'
-import { HOME, SHELF_PAGE, SHELVES, isFirstVisit } from './session-actions'
+import { HOME, SHELVES, isFirstVisit } from './home-setup'
 
 import { Icon as DsIcon } from './ds/icons'
 
-import { filmPath, titlePath } from '#/content/paths'
+import { filmPath, seasonPath } from '#/content/paths'
 import { ROW_MAX, shelfPath } from '#/content/paths'
 import { CardMenu } from './ds/card-menu'
 import {
@@ -34,11 +33,8 @@ import {
   type CardMarks,
   type CardSends,
 } from './card-marks'
-import {
-  FinderCard,
-  FinderCardSkeleton,
-  ShelfRowSkeleton,
-} from './ds/finder-card'
+import { FinderCard } from './ds/finder-card'
+import { FinderCardSkeleton, ShelfRowSkeleton } from './ds/finder-card-skeleton'
 import { useShelfRow, type shelfRowQuery } from './shelf-row-query'
 import type { ShowDone } from '#/content/person-action'
 import type { ShowsView } from '#/platform/film-page'
@@ -52,12 +48,11 @@ import {
   orderedShelves,
 } from '@filmes/finder/home'
 
-import { removeFromContinue } from '#/content/continue-watching'
+import { continueHref, removeFromContinue } from '#/content/continue-watching'
 import { REMOVE_CONTINUE } from '@filmes/finder/remove-continue'
 import { VisitorActions } from './open-page'
 import { useVisitorSignIn } from './visitor-sign-in'
 import { useInSight } from './ds/near-end'
-import { Poster } from './ds/poster'
 import { ShelfRow, ShelfItem } from './ds/shelf-row'
 
 const ContinueRow = import.meta.env.SSR
@@ -70,6 +65,12 @@ const ShowProgress = import.meta.env.SSR
   ? (await import('./stale-sessions')).ShowProgress
   : lazy(async () => ({
       default: (await import('./stale-sessions')).ShowProgress,
+    }))
+
+const TonightSession = import.meta.env.SSR
+  ? (await import('./tonight-session')).TonightSession
+  : lazy(async () => ({
+      default: (await import('./tonight-session')).TonightSession,
     }))
 
 const LastSession = import.meta.env.SSR
@@ -118,73 +119,6 @@ function Ask({ secondary }: { secondary: boolean }) {
 }
 
 const NEW_SESSION = '/sessoes/nova'
-
-// --- tonight's Sessão -----------------------------------------------------------
-
-/** The small cover that starts a film's line, here and on the visitor's
- * Início. */
-export function LinePoster({
-  src = null,
-  title,
-}: {
-  src?: string | null
-  title: string
-}) {
-  return (
-    <Poster
-      src={src}
-      title={title}
-      sizes="56px"
-      className="w-14 shrink-0 self-start rounded-sm"
-    />
-  )
-}
-
-/** Tonight's open Sessão she is in (#1417), first on the page: the day,
- * who is in it, its first titles and the way back, the screen's one
- * velvet button. A Dono who opened it an hour ago comes back to it, not
- * to a second request. */
-function TonightSession({
-  session: s,
-}: {
-  session: NonNullable<HomeSessions['tonight']>
-}) {
-  const { tonight } = HOME
-  return (
-    <section
-      aria-labelledby="sessao-de-hoje"
-      className="flex flex-col gap-3 rounded-md border border-line bg-raised p-4"
-    >
-      <div className="flex flex-col">
-        <h2 id="sessao-de-hoje" className="text-title-m">
-          {tonight.title}
-        </h2>
-        <span className="text-caption text-fg-2">
-          {tonight.people(s.people)}
-        </span>
-      </div>
-      {s.films.length > 0 && (
-        <ol
-          aria-label={tonight.films}
-          className="flex flex-col gap-2 text-body-m min-[900px]:flex-row min-[900px]:gap-8"
-        >
-          {s.films.map((title, i) => (
-            <li key={title} className="flex min-w-0 items-center gap-3">
-              <LinePoster src={s.posters?.[i]} title={title} />
-              <span className="min-w-0">{title}</span>
-            </li>
-          ))}
-        </ol>
-      )}
-      <AppLink
-        href={sessionPath(s.id)}
-        className={buttonClass({ size: 'lg', className: PAGE_ACTION })}
-      >
-        {tonight.back}
-      </AppLink>
-    </section>
-  )
-}
 
 // The Prateleiras (#654): one titled row of poster cards per shelf of the engine (#653), each card a link to the
 // film's page (#472). A row scrolls sideways (a swipe, the wheel, or Tab through its links); it holds the 12 films
@@ -249,7 +183,7 @@ export function Shelves({
   )
   const rows = visitor ? staggerOpenings(populated) : orderedShelves(populated)
   return (
-    <div className="flex flex-col gap-section font-ui text-fg">
+    <div className="grid grid-cols-1 gap-section font-ui text-fg min-[1100px]:grid-cols-2">
       {rows.map((shelf, n) => {
         const row = {
           shelf,
@@ -257,10 +191,18 @@ export function Shelves({
           first: n === 0 && !visitor,
         }
         const key = `${shelf.key}-${shelf.title}`
-        return rowOf ? (
-          <GrowingRow key={key} {...row} rowOf={rowOf} />
-        ) : (
-          <Row key={key} {...row} />
+        // One with an address of its own is no Prateleira to read more of.
+        return (
+          <div
+            key={key}
+            className={shelf.total > 3 ? 'col-span-full min-w-0' : 'min-w-0'}
+          >
+            {rowOf && !shelf.href ? (
+              <GrowingRow {...row} rowOf={rowOf} />
+            ) : (
+              <Row {...row} />
+            )}
+          </div>
         )
       })}
     </div>
@@ -319,7 +261,7 @@ function Row({
       deferDrag
       title={shelf.title}
       aside={
-        shelf.total > shelf.films.length && (
+        (shelf.key === 'openings' || shelf.total > shelf.films.length) && (
           <AppLink
             href={shelf.href ?? shelfPath(shelf.slug)}
             aria-label={SHELVES.seeAllLabel(shelf.title)}
@@ -353,10 +295,10 @@ function Row({
       {failed && (
         <ShelfItem>
           <button type="button" onClick={more} className={END_CARD}>
-            <EndWords title={RETRY}>{SHELF_PAGE.pages.failed}</EndWords>
+            <EndWords title={RETRY}>{SHELVES.moreFailed}</EndWords>
           </button>
           <span role="status" className="sr-only">
-            {SHELF_PAGE.pages.failed}
+            {SHELVES.moreFailed}
           </span>
         </ShelfItem>
       )}
@@ -395,17 +337,22 @@ export function FilmCard({
   film,
   priority = false,
   sizes,
+  inApp = false,
 }: {
   film: HomeFilm
   heading?: 'h2' | 'h3'
   priority?: boolean
   /** Where it is no shelf's: how wide the poster is. */
   sizes?: string
+  /** Opens the title without loading the site again: Back finds a list that
+   * grew as she left it. */
+  inApp?: boolean
 }) {
   const marks = useContext(Marks)
   const visitor = useVisitorSignIn()
+  const Anchor = inApp ? AppLink : 'a'
   const isShow = film.kind === 'show'
-  const href = titlePath(film.id, isShow ? 'show' : 'film')
+  const href = seasonPath(film.id, isShow ? 'show' : 'film', film.newSeason)
   const card = {
     ...(marks?.film(film) ?? film),
     progress: useContext(PlaybackFractions)[film.id] ?? film.progress,
@@ -425,7 +372,7 @@ export function FilmCard({
         )
       }
     >
-      <a
+      <Anchor
         href={href}
         aria-label={cardLabel(card)}
         className="group block rounded-md font-ui text-fg no-underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-ink"
@@ -437,7 +384,7 @@ export function FilmCard({
           heading={heading}
           sizes={sizes}
         />
-      </a>
+      </Anchor>
     </CardMenu>
   )
 }
@@ -613,13 +560,6 @@ function HomeShows({
   )
 }
 
-/** A card's page: a series' at the episode to watch. */
-const continueHref = (film: HomeFilm) =>
-  film.kind === 'show'
-    ? titlePath(film.id, 'show') +
-      (film.episode?.episode ? '#' + film.episode.episode : '')
-    : filmPath(film.id)
-
 /** Continuar assistindo, the Finder's row (#2027). */
 function ContinueWatching({ unfinished = [] }: Pick<HomeProps, 'unfinished'>) {
   const marks = useContext(Marks)
@@ -789,7 +729,11 @@ function OpenHome({
         <HomeRecommendation shelves={shelves} unfinished={unfinished} />
       )}
       <div className={cx(COLUMN, (tonight || !recommends) && TOP)}>
-        {tonight && <TonightSession session={tonight} />}
+        {tonight && (
+          <Suspense fallback={null}>
+            <TonightSession session={tonight} />
+          </Suspense>
+        )}
         <Ask secondary={tonight !== null || recommends} />
         {children}
         <Suspense fallback={null}>

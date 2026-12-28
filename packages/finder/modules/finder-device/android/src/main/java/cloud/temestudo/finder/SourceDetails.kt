@@ -86,63 +86,63 @@ internal fun sizeLabel(bytes: Long): String {
     return format.format(amount) + " " + unit
 }
 
-private fun providerLabel(detail: SourceDetail): String? =
+internal fun providerLabel(detail: SourceDetail): String? =
     detail.addons.joinToString(" + ") { ADDONS[it] ?: it }.ifEmpty { null }
 
 /**
- * Voz, one list (#3185, #3572): the [file]'s own rows, or its source's languages when it has no [tracks]
- * to switch; then each language another source says it has; then, in grey, the ones nothing is sure of:
- * those only a guess gives, and the rest of what the app can look for. A source known to be [blocked],
- * by its file, does not count. A pick [ask]s for the language, so the play keeps to it when a source
- * fails; without [ask], or in a language it can't ask for, it plays the best source listed with it.
+ * Voz, one list (#3185, #3572, #3939): the lines of [voiceLines], of the file's [tracks], or of its source's languages
+ * when it has no two to switch, and of the other sources; then, in grey, the languages nothing is sure of: those only a
+ * guess gives, and the rest of what the app can look for. A source known to be [blocked], by its file, does not count.
+ * [take] plays a track of the file, and [stay] is a pick of the one voice of a file with none to switch. A line of
+ * another file [ask]s for the language, so the play keeps to it when a source fails; without [ask], or in a language
+ * it can't ask for, it plays the best source listed with it. [opening] is the language being asked for now, and
+ * [asked] the one that what plays was opened for.
  */
-internal fun sourceAudioSection(data: JSONObject, choices: List<Int>, active: Int, tracks: List<Track>, file: PanelSection,
-                                blocked: Set<String> = emptySet(), ask: ((String) -> Unit)? = null, switch: (Int) -> Unit): PanelSection {
+internal fun sourceAudioSection(
+    data: JSONObject, choices: List<Int>, active: Int, tracks: () -> List<Track>, take: (Track, String) -> Unit = { _, _ -> },
+    lists: LanguageLists = NO_LISTS, original: List<String> = emptyList(), asked: String? = null, opening: String? = null,
+    blocked: Set<String> = emptySet(), stay: () -> Unit = {}, ask: ((String) -> Unit)? = null, switch: (Int) -> Unit
+): PanelSection {
     val details = SourceDetail.list(data.optJSONArray("sourceDetails"))
-    val tags = data.optJSONArray("audio")
     val mine = details.find { it.next == active }
-    val spoken = tracks.mapNotNull { it.format.language }
-    // The file knows better than a guess about it.
-    val said = if (mine?.ambiguousAudio == true && spoken.any { VoiceTrack(1, it).namesLanguage }) emptyList()
-        else mine?.audio.orEmpty().ifEmpty { List(tags?.length() ?: 0) { tags!!.optString(it) } }
-    val switchable = tracks.size > 1
-    val heard = if (switchable) spoken else said + spoken
-    val playing = if (switchable) file.choices else listOf(PanelChoice(
-        spokenLabel(said) ?: spoken.map { VoiceTrack(1, it) }.firstOrNull { it.namesLanguage }?.label ?: SOURCE_AUDIO, true) {})
-    val seen = heard.map(::language).toMutableSet()
     val (guessed, stated) = details.filter { it.next in choices && it.next != active && it.fileId !in blocked }
         .sortedBy { it.next }.partition { it.ambiguousAudio }
-    fun rows(sources: List<SourceDetail>, unsure: Boolean) = sources.flatMap { detail ->
-        detail.audio.filter { it.isNotBlank() && seen.add(language(it)) }.map { code ->
-            val asked = AUDIO_LANGUAGES.firstOrNull { language(it) == language(code) }
-            PanelChoice(spokenName(code), false, unsure = unsure) {
-                if (ask != null && asked != null) ask(asked) else switch(detail.next)
-            }
+    val sought = opening?.let(::languageBase)
+    fun voices(): VoiceLines {
+        val now = tracks()
+        val heard = now.singleOrNull()?.format?.language
+        // The file knows better than a guess about it.
+        val said = if (mine?.ambiguousAudio == true && namesLanguage(heard)) emptyList()
+            else mine?.audio.orEmpty().ifEmpty { data.optJSONArray("audio").strings() }
+        return voiceLines(Voices(if (now.size > 1) fileVoices(now) else emptyList(), voiceOn(now), said, heard, asked,
+            stated.map { it.next to it.audio }, lists, original, opening))
+    }
+
+    val sure = voices()
+    val seen = sure.lines.mapTo(mutableSetOf()) { it.language }
+    val guesses = guessed.flatMap { detail -> detail.audio.map { it to detail.next } }
+    val rest = if (ask == null) emptyList() else AUDIO_LANGUAGES.map { it to null }
+    val unsure = (guesses + rest).filter { (code) ->
+        namesLanguage(code) && (languageBase(code) == sought || lists.acceptsAudio(listOf(code), original)) && seen.add(languageBase(code))
+    }.map { (code, source) -> searchLine(code, original, source) }
+    // The language on its way is the one on, even one no source says it has.
+    val coming = unsure.firstOrNull { it.language == sought }?.value
+
+    val searches = (sure.lines + unsure).filter { it.search != null }.associateBy { it.value }
+    fun pick(version: LanguageVersion) {
+        val other = searches[version.value]
+        val track = version.trackOf(tracks())
+        val code = other?.let { AUDIO_LANGUAGES.firstOrNull { code -> language(code) == language(it.language) } }
+        when {
+            track != null -> take(track, version.name)
+            other == null -> stay()
+            ask != null && code != null -> ask(code)
+            else -> other.source?.let(switch)
         }
     }
-    val others = rows(stated, false) + rows(guessed, true)
-    val rest = if (ask == null) emptyList() else AUDIO_LANGUAGES.filter { seen.add(language(it)) }
-        .map { code -> PanelChoice(languageName(code), false, unsure = true) { ask(code) } }
-    val all = playing + others + rest
-    return PanelSection("audio", "Voz", all,
-        note = "Em cinza, o Finder ainda precisa procurar uma fonte.".takeIf { all.any { it.unsure } })
-}
-
-/** The languages a source speaks, by name, then its channels: `Inglês e Português 7.1`. */
-internal fun spokenLabel(audio: List<String>, channels: String? = null): String? {
-    val names = audio.map(::spokenName).distinct()
-    if (names.isEmpty()) return null
-    val joined = if (names.size == 1) names[0] else names.dropLast(1).joinToString(", ") + " e " + names.last()
-    return listOfNotNull(joined, channels?.takeIf { it.isNotBlank() }).joinToString(" ")
-}
-
-/** Detalhes (#2055): the source's number, picture and size, who lists it, its release and its audio by language. */
-internal fun playingDetails(details: JSONArray?, playing: Int): PlayingDetails {
-    val detail = SourceDetail.list(details).firstOrNull { it.next == playing } ?: return PlayingDetails(sourceNumber(playing))
-    val picture = listOfNotNull(sourceNumber(playing), detail.resolution?.let(::resolutionLabel), detail.codec,
-        detail.hdr.joinToString(" · ").ifEmpty { null }, detail.size?.let(::sizeLabel))
-    return PlayingDetails(picture.joinToString(" · "), providerLabel(detail), detail.release,
-        spokenLabel(detail.audio, detail.channels))
+    return PanelSection("audio", "Voz",
+        lineChoices({ voices().let { it.lines to (coming ?: it.on) } }, pick = ::pick) + lineChoices({ unsure to coming }, unsure = true, pick = ::pick),
+        note = "Em cinza, o Finder ainda precisa procurar uma fonte.".takeIf { unsure.isNotEmpty() })
 }
 
 /** A source in short: `Fonte 2 · 1080p · HEVC · 2,8 GB`. */
@@ -154,7 +154,8 @@ internal fun sourceSummary(detail: SourceDetail): String = listOfNotNull(sourceN
 internal fun sourceLabel(detail: SourceDetail): String =
     listOfNotNull(sourceSummary(detail), providerLabel(detail)).joinToString(" · ")
 
-private fun playingDetail(details: JSONArray?, playing: Int) =
+/** What the resolver said of the playing source, else its number. */
+internal fun playingDetail(details: JSONArray?, playing: Int) =
     SourceDetail.list(details).firstOrNull { it.next == playing } ?: SourceDetail(playing)
 
 /** The release name of the playing source, when the resolver said it. */
@@ -175,3 +176,14 @@ internal fun sourceSummary(details: JSONArray?, playing: Int): String? =
 /** The playing source whole, for the notice after a switch; none before one plays. */
 internal fun sourceLabel(details: JSONArray?, playing: Int): String? =
     if (playing <= 0) null else sourceLabel(playingDetail(details, playing))
+
+/**
+ * What the remotes say of each of [choices], without its number, which they say themselves. The list is read once:
+ * the player tells them every 2.5 s, on the thread of the keys, and a film may have 200 sources (#4955).
+ */
+internal fun sourceNames(details: JSONArray, choices: List<Int>): List<String> {
+    val read = SourceDetail.list(details).asReversed().associateBy { it.next }
+    return choices.map { next ->
+        sourceSummary(read[next] ?: SourceDetail(next)).removePrefix(sourceNumber(next)).removePrefix(" · ")
+    }
+}

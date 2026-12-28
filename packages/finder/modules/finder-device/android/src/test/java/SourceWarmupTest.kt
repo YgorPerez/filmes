@@ -63,6 +63,32 @@ class SourceWarmupTest {
         assertTrue(removed().isEmpty())
     }
 
+    /** #4865: an earlier play read their tracks, and the next one leaves them for last too. */
+    @Test fun aFileKnownToLackTheLanguageDoesNotWait() {
+        SetAsideFiles(RuntimeEnvironment.getApplication()).add("fileb", listOf("de"))
+        list = answer(file('b', 1, "de"), file('c', 2, "de"))
+        warmup.prepare(viewing())
+        run()
+        assertEquals(listOf('c'), created())
+        list = answer(file('b', 1, "de"))
+        warmup.prepare(viewing("tt9000200"))
+        run()
+        assertEquals(listOf('c', 'b'), created())
+    }
+
+    /** #4864: with "Só estes" and an original nobody knows, only one that lacks every one of hers. */
+    @Test fun aFileKnownToHaveNoneOfHersDoesNotWait() {
+        SetAsideFiles(RuntimeEnvironment.getApplication()).run {
+            add("fileb", listOf("de", "en"))
+            add("filec", listOf("en"))
+        }
+        list = answer(file('b', 1, "de"), file('c', 2, "de"))
+        warmup.prepare(viewing().put("playbackProfile", JSONObject("""{"preferredAudioLanguage":"original",
+            "audioLanguages":["original","de","en"],"onlyAudioLanguages":true}""")))
+        run()
+        assertEquals(listOf('c'), created())
+    }
+
     /** #3653: the play asks for the quality she keeps, so what waits is of that one. */
     @Test fun theQualitySheKeepsIsLookedForHereToo() {
         KeptQualities(RuntimeEnvironment.getApplication()).keep("home", "bruno", "tt9000102", 720)
@@ -116,6 +142,15 @@ class SourceWarmupTest {
 
     @Test fun aFileOfRealDebridInTheLeadNeedsNoTorrent() {
         list = answer(file('a', 1, "de", torrent = false), file('b', 2, "de"))
+        warmup.prepare(viewing())
+        run()
+        assertTrue(created().isEmpty())
+        assertEquals(0, fake.starts)
+    }
+
+    /** #3844: the server reads it first, and the play starts there. */
+    @Test fun oneThatNamesNoLanguageInTheLeadNeedsNoTorrentEither() {
+        list = answer(file('a', 1, "", torrent = false), file('b', 2, "de"))
         warmup.prepare(viewing())
         run()
         assertTrue(created().isEmpty())

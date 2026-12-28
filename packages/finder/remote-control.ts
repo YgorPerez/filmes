@@ -1,3 +1,4 @@
+import { resolutionLabel } from './source-details.ts'
 import type {
   liveController,
   Playback,
@@ -59,39 +60,86 @@ export function remoteKeys(
 
 type Remote = ReturnType<typeof liveController>
 
-/** Áudio, Legenda and Fonte of what plays, each with its choices; none while
- * the next episode counts down. */
+/** Voz, Legenda, Qualidade and Fonte of what plays, each with its choices, in the
+ * player's words; none while the next episode counts down. */
 export function playbackLists(state: Playback, remote: Remote) {
   if (state.countdown !== undefined) return []
   const list = (
-    type: 'audio' | 'subtitles' | 'source',
+    icon: 'quality' | 'voice' | 'subtitles' | 'source',
     label: string,
+    type: 'quality' | 'audio' | 'subtitles' | 'source',
     values: readonly number[] = [],
     names: readonly string[] = [],
     selected?: number,
   ) => ({
+    icon,
     label,
     options: values.map((value, index) => ({
       label:
         value === 0
-          ? 'Sem legendas'
-          : [label + ' ' + value, names[index]].filter(Boolean).join(' · '),
+          ? 'Desligada'
+          : choiceName(label, value, names[index], names),
       selected: value === selected,
       run: () => remote.command(state, type, value),
     })),
   })
   const { subtitles = [], subtitleNames = [] } = state
   return [
-    list('audio', 'Áudio', state.audio, state.audioNames, state.selectedAudio),
+    list(
+      'voice',
+      'Voz',
+      'audio',
+      state.audio,
+      state.audioNames,
+      state.selectedAudio,
+    ),
     list(
       'subtitles',
       'Legenda',
+      'subtitles',
       subtitles.length > 0 ? [0, ...subtitles] : [],
       ['', ...subtitleNames],
       state.selectedSubtitles,
     ),
-    list('source', 'Fonte', state.sources, state.sourceNames, state.source),
+    list(
+      'quality',
+      'Qualidade',
+      'quality',
+      state.qualities,
+      state.qualities?.map(resolutionLabel),
+      state.quality,
+    ),
+    list(
+      'source',
+      'Fonte',
+      'source',
+      state.sources,
+      state.sourceNames,
+      state.source,
+    ),
   ].filter(({ options }) => options.length > 0)
+}
+
+/** The skip the TV's player offers now: none while the next episode counts
+ * down. */
+export function skipStep(state: Playback, remote: Remote) {
+  const { skip, countdown } = state
+  if (!skip || countdown !== undefined) return
+  const { label, to } = skip
+  return { label, run: () => remote.command(state, 'seek', to) }
+}
+
+/** A choice by its name. The number is for one without a name, and for two
+ * of the same. */
+function choiceName(
+  list: string,
+  value: number,
+  name: string | undefined,
+  names: readonly string[],
+) {
+  if (!name) return `${list} ${value}`
+  const alone = names.indexOf(name) === names.lastIndexOf(name)
+  return alone ? name : `${name} · ${value}`
 }
 
 /** Why the TV's volume may not change; none when it does. */
@@ -103,17 +151,126 @@ export function volumeNote(volume: TvScreen['volume']) {
 }
 
 /** What the TV takes now besides the keys: the field it is on and what it
- * plays; `idle` when neither, `waiting` before it says anything. */
+ * plays or loads; `idle` when none, `waiting` before it says anything. */
 export function remoteNow(screen?: TvScreen, frame?: RemoteFrame) {
   const field = screen?.field
   // The last report outlives the player it came from.
   const playing =
     frame?.type === 'state' && screen?.at !== 'app' ? frame : undefined
+  const loading =
+    frame && frame.type !== 'state' && screen?.at !== 'app'
+      ? frame.loading
+      : undefined
+  const failed = frame?.type === 'idle' ? frame.failed : undefined
   return {
     note: volumeNote(screen?.volume),
     field,
     playing,
+    loading,
+    failed,
     waiting: !screen,
-    idle: screen !== undefined && !field && !playing,
+    idle: screen !== undefined && !field && !playing && !loading && !failed,
   }
+}
+
+/** What the remote shows (#3764): the player's controls over the picture of
+ * what plays, or the keys of the whole remote. */
+export type RemoteFace = 'player' | 'keys'
+type Now = Pick<ReturnType<typeof remoteNow>, 'field' | 'playing' | 'loading'>
+/** The face for the film, and the one over the TV's `field`. */
+export type RemoteFaces = {
+  film: RemoteFace
+  over: RemoteFace
+  field?: string
+}
+export const FIRST_FACES: RemoteFaces = { film: 'player', over: 'keys' }
+
+/** The faces after what the TV says now. A new field takes the keys, and
+ * once the player closes the next film has the player's face again. */
+export function followTv(
+  faces: RemoteFaces,
+  screen?: TvScreen,
+  frame?: RemoteFrame,
+): RemoteFaces {
+  const { field, playing } = remoteNow(screen, frame)
+  const on = field && JSON.stringify(field)
+  // Between two sources the TV says it plays nothing, still in the player.
+  const closed = !playing && screen?.at !== 'player'
+  const next: RemoteFaces = {
+    film: closed ? 'player' : faces.film,
+    over: on === faces.field ? faces.over : 'keys',
+    field: on,
+  }
+  const same =
+    next.film === faces.film &&
+    next.over === faces.over &&
+    next.field === faces.field
+  return same ? faces : next
+}
+
+/** Nothing plays or loads: the keys, whatever she chose. */
+export function shownFace(
+  { film, over }: RemoteFaces,
+  { field, playing, loading }: Now,
+): RemoteFace {
+  if (!playing && !loading) return 'keys'
+  return field ? over : film
+}
+
+/** The faces once she presses the button for the other one. */
+export function chooseFace(faces: RemoteFaces, now: Now): RemoteFaces {
+  const other = shownFace(faces, now) === 'player' ? 'keys' : 'player'
+  return now.field ? { ...faces, over: other } : { ...faces, film: other }
+}
+
+/** The one button between the two faces, on each of them. */
+export const FACE_BUTTON: Record<RemoteFace, string> = {
+  player: 'Controle completo',
+  keys: 'Voltar ao player',
+}
+
+export const whereItPlays = (tv: string, loading = false) => {
+  const there = (/^chromecast/i.test(tv) ? 'no ' : 'na ') + tv
+  return loading ? `Carregando ${there}…` : 'Tocando ' + there
+}
+
+/** The title the TV plays or loads, and what it says of a pick (#3911). */
+export type OnTv = Pick<
+  Playback,
+  'film' | 'episodeId' | 'season' | 'episode' | 'pick'
+>
+
+/** What plays, as this device read it: the TV says only its id. */
+export type RemoteTitle = {
+  title: string
+  /** The wide picture. */
+  picture?: string | null
+  /** A series' episodes, for the name of the one that plays. */
+  episodes?: readonly { episode: string; title: string | null }[]
+}
+
+const episodeCode = ({ season, episode }: OnTv) =>
+  season && episode ? `T${season}E${episode}` : undefined
+
+/** Where "Ver mais detalhes" goes (#3766): the page of what plays, a show's
+ * on the episode. None for a title this device did not read. */
+export function titlePage(playing: Playback, title?: RemoteTitle) {
+  if (!title) return
+  const show = playing.episodeId !== undefined
+  return {
+    id: playing.film,
+    show,
+    code: show ? episodeCode(playing) : undefined,
+  }
+}
+
+/** "T1E2 · Plataforma 2"; none for a film. */
+export function episodeOf(
+  playing: OnTv,
+  episodes: RemoteTitle['episodes'] = [],
+) {
+  const { episodeId } = playing
+  if (episodeId === undefined) return
+  const name = episodes.find((each) => each.episode === episodeId)?.title
+  return [episodeCode(playing), name].filter(Boolean).join(' · ') || undefined
 }

@@ -1,9 +1,10 @@
+import type { EpisodeDetails } from '../sources/tmdb-season.ts'
 import { Effect } from 'effect'
 import type { Run } from '../runtime/Run.ts'
 import type { EngineError } from '../runtime/EngineError.ts'
 import { type Connection, Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
 import { numOrNull, text } from '../sqlite/row.ts'
-import { type Card, type EpisodeDetails, Tmdb } from '../sources/Tmdb.ts'
+import { type Card, Tmdb } from '../sources/Tmdb.ts'
 import { searchKey } from './search-key.ts'
 import { seasonByPlace } from './season-places.ts'
 
@@ -101,7 +102,7 @@ export const cardWithPoster = (db: Connection, id: string) =>
 
 /** The id TMDB may know the same work by; undefined for a title it knows,
  * with no answer and in doubt. */
-const originalOf = (id: string) =>
+export const originalOf = (id: string) =>
   Effect.gen(function* () {
     if (!(yield* (yield* Tmdb).card(id)).unknown) return undefined
     return (yield* readSameWork([id])).get(id)
@@ -118,21 +119,22 @@ export const borrowedBackdrop = (id: string) =>
     return extras?.backdrop ?? null
   })
 
-/** The backdrops of shows whose extras are cached, a show TMDB does not
- * know with the one of the same work; never asks TMDB. */
-export const cachedBackdrops = (ids: ReadonlyArray<string>) =>
+/** The pictures of shows whose extras are cached, a show TMDB does not know
+ * with the backdrop of the same work, whose logo may say another title; never
+ * asks TMDB. */
+export const cachedArt = (ids: ReadonlyArray<string>) =>
   Effect.gen(function* () {
     const tmdb = yield* Tmdb
-    const own = yield* tmdb.cachedShowBackdrops(ids)
+    const own = yield* tmdb.cachedShowArt(ids)
     const unknown = yield* tmdb.cachedUnknown(ids.filter((id) => !own.has(id)))
     if (unknown.length === 0) return own
     const originals = yield* readSameWork(unknown)
-    const lent = yield* tmdb.cachedShowBackdrops([...originals.values()])
+    const lent = yield* tmdb.cachedShowArt([...originals.values()])
     return new Map([
       ...own,
       ...[...originals].flatMap(([id, original]) => {
-        const backdrop = lent.get(original)
-        return backdrop === undefined ? [] : [[id, backdrop] as const]
+        const backdrop = lent.get(original)?.backdrop
+        return backdrop ? [[id, { backdrop, logo: null }] as const] : []
       }),
     ])
   })
@@ -236,6 +238,7 @@ export const seasonDetails = (
   show: string,
   season: number,
   episodes: ReadonlyArray<SeasonEpisode>,
+  language: 'pt-BR' | 'en-US' = 'pt-BR',
 ): Effect.Effect<Pictures, EngineError | SqliteError, Sqlite | Tmdb | Run> =>
   Effect.gen(function* () {
     const original = yield* originalOf(show)
@@ -244,6 +247,7 @@ export const seasonDetails = (
         show,
         season,
         new Set(episodes.flatMap(({ number }) => number ?? [])),
+        language,
       )
     const places = yield* matchedPlaces(show, episodes)
     return yield* places === null

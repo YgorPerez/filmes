@@ -121,6 +121,8 @@ const ERROR_REASONS = [
   'trakt_user_missing',
   'trakt_private',
   'trakt_not_linked',
+  // Trakt gave part of a list, so nothing was sent on it (#4779).
+  'trakt_partial',
   // Não vi (#2029, `invalid_usage`): a Já visto of the film came from an
   // import or a Sessão, not hers to delete from the film page.
   'seen_elsewhere',
@@ -243,6 +245,10 @@ const ERROR_REASONS = [
   // API, or DeepL could not be asked.
   'deepl_refused',
   'deepl_unavailable',
+  // The Pedido da Chave do Finder (#4022, `invalid_usage`): the Casa has a key
+  // already, or another admin answered the request first.
+  'key_not_needed',
+  'key_request_answered',
 ] as const
 
 export type ErrorReason = (typeof ERROR_REASONS)[number]
@@ -302,8 +308,7 @@ const Weights = Schema.Struct({
     floor: Weight,
   }),
   path: Schema.Struct({
-    /** By content predicate (`director`, `writer`, `series`, `cast`,
-     * `genre`, `cinematography`, `producer`, `creator`), in file order. A predicate outside it is not a path. */
+    /** By content predicate (`series`, `cast`), in file order. A predicate outside it is not a path (#3823). */
     weight: Schema.Record(Schema.String, Weight),
   }),
   /** The cut points of the Nota ruler (#172): a Nota at or above a cut's
@@ -326,6 +331,9 @@ const Weights = Schema.Struct({
     same_link_weight: Weight,
   }),
   catalog: Schema.Struct({ min_votes: Count, min_imdb_rating: Weight }),
+  /** The show premieres that join the Catálogo with no service in Brazil
+   * (#4082): the first `popular` of the window. */
+  show_premieres: Schema.Struct({ popular: Count }),
   recommendation: Schema.Struct({ size: Count }),
   satisfaction: Schema.Struct({ factor: Weight, window: Count }),
   neighbors: Schema.Struct({
@@ -435,12 +443,6 @@ const Weights = Schema.Struct({
     min_removal: Weight,
   }),
   imdb_rating: Schema.Struct({ weight: Weight }),
-  awards: Schema.Struct({
-    weight: Weight.check(Schema.isGreaterThanOrEqualTo(0)),
-  }),
-  curated_lists: Schema.Struct({
-    weight: Weight.check(Schema.isGreaterThanOrEqualTo(0)),
-  }),
   critics: Schema.Struct({
     weight: Weight.check(Schema.isGreaterThanOrEqualTo(0)),
   }),
@@ -477,11 +479,35 @@ const Weights = Schema.Struct({
     genome_tags_considered: Count,
     movielens_tags: Count,
     order_weight: Weight.check(Schema.isGreaterThanOrEqualTo(0)),
+    country_weight: Weight.check(Schema.isGreaterThanOrEqualTo(0)),
     plot_embedding_min_cosine: Weight.check(
       Schema.isBetween({ minimum: 0, maximum: 1 }),
     ),
     /** By similarity source, in file order. */
     weight: Schema.Record(Schema.String, Weight),
+  }),
+  /** The Parecidos of a title in rows by theme (#3842): the fewest titles of
+   * a row, the most it shows, the most rows, and from what share of titles in
+   * common, of all in either, two rows are one. */
+  similar_themes: Schema.Struct({
+    min_relevance: Weight.check(Schema.isBetween({ minimum: 0, maximum: 1 })),
+    min_titles: Count.check(Schema.isGreaterThan(0)),
+    titles: Count.check(Schema.isGreaterThan(0)),
+    rows: Count,
+    same_titles: Weight.check(Schema.isBetween({ minimum: 0, maximum: 1 })),
+    combined_rows: Count,
+    combined_min_users: Count,
+    combined_min_users_share: Weight.check(
+      Schema.isBetween({ minimum: 0, maximum: 1 }),
+    ),
+    combined_well_tagged: Count,
+    combined_narrows: Weight.check(
+      Schema.isBetween({ minimum: 0, maximum: 1 }),
+    ),
+    combined_theme_rows: Count,
+    combined_same_titles: Weight.check(
+      Schema.isBetween({ minimum: 0, maximum: 1 }),
+    ),
   }),
   /** The Listas (#595): the most films one takes. */
   film_lists: Schema.Struct({
@@ -513,8 +539,9 @@ export type SeedRankingWeights = Pick<
 //     FILMES_CACHE       the on-demand sources' cache         [paths] cache
 //     FILMES_GRAVACOES   recorded source answers, not the net [paths] recordings
 //     FILMES_AVALIACOES  `avaliar`'s reports                  [paths] evaluations
-//     FILMES_OMDB_CHAVE  FILMES_DDD_CHAVE  FILMES_TMDB_CHAVE  the on-demand
-//                        sources' API keys (environment only, never local.toml)
+//     FILMES_OMDB_CHAVE  FILMES_DDD_CHAVE  FILMES_TMDB_CHAVE
+//     FILMES_GUARDIAN_CHAVE  the on-demand sources' API keys (environment
+//                        only, never local.toml)
 //     FILMES_DEBRID_CHAVE the encryption key for Casa debrid credentials
 //     FILMES_DATA_REMOTE   where `DataStore` pushes filmes-dados (a git URL)
 //     FILMES_DATA_KEY      the deploy key's file for that push (a path; the
@@ -590,6 +617,7 @@ export const SOURCE_KEY_VARIABLES = [
   'FILMES_OMDB_CHAVE',
   'FILMES_DDD_CHAVE',
   'FILMES_TMDB_CHAVE',
+  'FILMES_GUARDIAN_CHAVE',
 ] as const
 
 export type SourceKeyVariable = (typeof SOURCE_KEY_VARIABLES)[number]
@@ -613,6 +641,7 @@ export type ConfigName =
   | 'panel'
   | 'content_notes'
   | 'popular_tags'
+  | 'theme_rows'
   | 'official_languages'
   | 'origins'
   | 'other_releases'
@@ -936,21 +965,32 @@ const makeEnvironment = Effect.fnUntraced(function* (vars: Vars) {
   })
 })
 
-/** Where the derived SQLite lives on this machine (`FILMES_BANCO`, or
- * `[paths] database` in local.toml), for `pnpm db:pull`. */
-export const databasePath: Effect.Effect<string, EngineError, Environment> =
-  Effect.gen(function* () {
-    const environment = yield* Environment
-    return yield* environment.path('database')
+/** Where this machine keeps the derived SQLite, the pinned dumps, their
+ * manifest and the sources' cache, for `pnpm db:pull` and `pnpm
+ * catalog:store`. */
+export const localPaths = Effect.gen(function* () {
+  const { path } = yield* Environment
+  return yield* Effect.all({
+    database: path('database'),
+    catalog: path('catalog'),
+    versions: path('versions'),
+    cache: path('cache'),
   })
+})
 
 // Today's date, the engine's clock. `FILMES_HOJE` pins it (tests); otherwise it is the date in America/Sao_Paulo,
-// from Effect's `Clock`, so a `TestClock` moves it. Python's `date.today()` was the host's local date, which is BRT
-// on servidor-azul but UTC in a container (risk R9 of #76): the zone is fixed here instead.
+// from Effect's `Clock`, so a `TestClock` moves it. Python's `date.today()` was the host's local date, which was BRT
+// where the database was built but UTC in a container (risk R9 of #76): the zone is fixed here instead.
 //
 // Named `Today` and not `Clock` so it never shadows Effect's `Clock`.
 
 export const TIME_ZONE = 'America/Sao_Paulo'
+
+/** The day of an instant there, as `YYYY-MM-DD`. */
+export const dayThere = (instant: DateTime.DateTime.Input): string =>
+  DateTime.formatIsoDate(
+    DateTime.setZoneNamedUnsafe(DateTime.makeUnsafe(instant), TIME_ZONE),
+  )
 
 export class Today extends Context.Service<
   Today,
@@ -967,11 +1007,7 @@ export class Today extends Context.Service<
       const { fixedToday } = yield* Environment
       const date =
         fixedToday === undefined
-          ? Effect.map(DateTime.now, (now) =>
-              DateTime.formatIsoDate(
-                DateTime.setZoneNamedUnsafe(now, TIME_ZONE),
-              ),
-            )
+          ? Effect.map(DateTime.now, dayThere)
           : Effect.succeed(fixedToday)
       return Today.of({ date })
     }),

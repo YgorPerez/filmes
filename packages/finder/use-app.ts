@@ -39,6 +39,10 @@ import {
 import { ACTIONS, latestActions, pageParts } from './app-parts'
 import { claimRemote, useTitlesFromPhones } from './app-remote'
 import {
+  facetScreen,
+  nameScreen,
+  type NameScreen,
+  type FacetScreen,
   pageOf,
   type ProfilesHome,
   type ShelfScreen,
@@ -47,6 +51,7 @@ import {
   type Screen,
   type ScreenLoader,
   type HouseholdScreen,
+  nextVisit,
 } from './app-screens'
 import {
   ownSessions,
@@ -57,8 +62,7 @@ import {
   lastShelfMemory,
   newerHome,
 } from './app-shelves'
-import { showViewing } from './app-viewing'
-import { avatarImage } from './avatars'
+import { showFromTv, showViewing, stoppedOn, withShelf } from './app-viewing'
 import { backStep, leavesWithCasa } from './back'
 import { useCardMarks } from './card-marks'
 import {
@@ -70,7 +74,7 @@ import {
   type Profile,
   screenNavigation,
 } from './client'
-import { usePredictionRetry } from './discovery'
+import { usePredictionRetry, type Filters } from './discovery'
 import { exploreSearch } from './explore-search'
 import { launchPhoneViewing, listenHandoff, type readHandoff } from './handoff'
 import { returnToShelf, shelfRows } from './home'
@@ -85,19 +89,27 @@ import {
   predictionOrder,
   pageOpening,
   homeReturn,
+  type Tab,
 } from './loading'
-import { deviceDestinations, type Destination } from './navigation'
+import { deviceDestinations } from './navigation'
 import { backShown, landShown, toTop } from './page-frame'
 import { useKeptPosterSize } from './poster-grid'
 import { usePlaybackTerms } from './playback-terms-screen'
 import { readQr } from './read-qr'
 import { toast } from './toast'
-import { similarDraft, type AskDraft } from './request-guide'
+import { personDraft, similarDraft, type AskDraft } from './request-guide'
 import { placePath, screenPath, type Place } from './routes'
 import { useArrived, useFollowPage } from './follow-page'
 import { casaSessions } from './session-access'
 import { beginChange, changeProfile, openedAs } from './profile-change'
-import { exploreMemory, homeMemory, pageOwner } from './tab-pages'
+import {
+  exploreMemory,
+  homeMemory,
+  pageOwner,
+  type ProfileVisit,
+  profileReturn,
+  withProfile,
+} from './tab-pages'
 import { nextLaunch } from './launch-shell'
 import { FRESH_MS } from './page-cache'
 import type { ProfileMenuSource } from './profile-menu-view'
@@ -105,7 +117,9 @@ import { filledFilm, type TitlePage } from './title-page'
 import { type ProfileSection } from './profile-sections'
 import { type Film } from './screens'
 import { type MenuRow } from './settings-screens'
+import type { TvTitle } from './live'
 import { useAccountReturn } from './use-account-return'
+import { toWatchList } from './to-watch-list'
 import { useExitHint } from './use-exit-hint'
 import { useEditSync } from './use-edit-sync'
 import { inSettings } from './you-words'
@@ -118,10 +132,8 @@ import { useScreen } from './use-screen'
 import { useVisitState, visit } from './use-visit'
 import { type ThemePreference } from './viewer-theme'
 import { catalogLayout, pageWidth } from './viewport'
+import { menuSource, watching } from './watching'
 import { useViewport } from './viewport-root'
-
-const faceOf = ({ avatar }: Profile) =>
-  avatarImage(avatar?.id, 'png', device.origin)
 
 /** The film of a title with no card, from its page. */
 const linkedFilm = (page: TitlePage, lookupCode?: string) =>
@@ -142,12 +154,12 @@ const linkedFilm = (page: TitlePage, lookupCode?: string) =>
 const TERMS_RECOVERY = 'terms '
 /** A launch with no answer opens her downloads, when she has some. */
 const LAUNCH = { instead: client.keptDownloads }
-/** Who is watching, whoever chooses first. */
-export const watching = ({ viewers, chooser }: ShelfScreen) => [
-  chooser,
-  ...viewers.filter((p) => p.person !== chooser.person),
-]
-
+/** The items of the TV's menu that open nothing anew from their own page. */
+const ROOT_TABS: Readonly<Record<string, Tab>> = {
+  '/': 'today',
+  '/para-ver': 'toWatch',
+  '/voce': 'you',
+}
 const askHouseholdLink = (body: object) => network('link-da-casa', { ...body })
 function homeResumeState() {
   let pending: string | undefined
@@ -254,7 +266,7 @@ async function shelfOf(
 export function useApp() {
   useEditSync(account, device.television)
   const invitation = useInvitation(device.origin)
-  const householdLink = useHouseholdLink(askHouseholdLink)
+  const householdLink = useHouseholdLink(askHouseholdLink, device.television)
   const {
     screen: nextScreen,
     shelfShell: nextShell,
@@ -281,6 +293,8 @@ export function useApp() {
   const [lastHome] = useVisitState('lastHome', () =>
     homeMemory<ProfilesHome>(FRESH_MS),
   )
+  /** Para ver as she left it (#3684). */
+  const [toWatch] = useVisitState('toWatch', toWatchList)
   /** The Casa's profiles, read again and kept: the menu of the face shows the
    * last ones (#3672). */
   const readHome = useCallback(
@@ -466,7 +480,7 @@ export function useApp() {
   const { width } = useViewport()
   /** The Sessão whose vote has the whole page (#3313). */
   const [stage, setStage] = useState<string>()
-  // Her header and tabs stay on every page of the shell, a page on its way
+  // Her tabs stay on every page of the shell, a page on its way
   // included (#2148); the TV keeps its rail while a page opens.
   const tab =
     shelfShell &&
@@ -508,12 +522,17 @@ export function useApp() {
       ),
     [knownTerms, setScreen, setHousehold, setSelected],
   )
+  const showStop = useEffectEvent((play: PhonePlayback) => {
+    setPlayback(play)
+    newerHome.stopped(play, screen.kind === 'shelf' ? screen : shelfShell)
+    setScreen((current) => stoppedOn(current, play))
+  })
   useEffect(() => {
     return visit.listen('FinderPlayback', (data: string) => {
       const result = JSON.parse(data) as
         | PhonePlayback
         | { findShow: string; person: string; title: string; code: string }
-      if (!('findShow' in result)) return setPlayback(result)
+      if (!('findShow' in result)) return showStop(result)
       void open(
         async () => {
           const fresh = await readHome()
@@ -541,7 +560,7 @@ export function useApp() {
         { shelves: true },
       )
     })
-  }, [open, openViewers, readHome, setPlayback])
+  }, [open, openViewers, readHome])
   /** The phone opens straight on her confirmed profile (#2246), her shell up
    * while her shelves come (#2170). */
   const launchPhone = useCallback(
@@ -659,6 +678,34 @@ export function useApp() {
         )
         .catch(() => undefined)
     if (device.television) void newerHome.played(screen, shelfShell, setScreen)
+    // Where she stopped is on Para ver, and in Início's Continuar assistindo
+    // on the phone (#3684): the TV's comes by `newerHome`.
+    if (screen.kind === 'toWatch' || screen.kind === 'menu') {
+      const { kind, back: shell } = screen
+      if (!shell || shell.pending) return
+      void pages
+        .forgetToWatch(shell.chooser.person)
+        .then(() =>
+          setScreen((current) =>
+            current.kind === kind
+              ? { ...current, visit: nextVisit() }
+              : current,
+          ),
+        )
+      if (device.television) return
+      return void liveClient
+        .refreshShelf(shell.shelf, shell.viewers, shell.chooser)
+        .then((shelf) =>
+          setScreen((current) =>
+            (current.kind === 'toWatch' || current.kind === 'menu') &&
+            current.back?.viewers === shell.viewers
+              ? withShelf(current, shelf)
+              : current,
+          ),
+        )
+        // What she sees stays; the next time she is back here it is read again.
+        .catch(() => undefined)
+    }
     if (screen.kind !== 'shelf' || screen.pending) return
     if (device.television) {
       // The player has just changed what she saw of a title: on the TV the
@@ -702,20 +749,25 @@ export function useApp() {
   // and again when the phone comes back from the browser (#2099).
   useEffect(() => {
     if (screen.kind !== 'pair') return
-    const watch = pairingWatch(screen, client.resume, (next) => {
-      if (!device.television && next.kind === 'profiles')
-        void open((current) => launchPhone(current, next, target), {
-          shelves: true,
-        })
-      else {
-        // A new code keeps the way back of the one that ran out.
-        const shown =
-          next.kind === 'pair'
-            ? { ...next, back: screen.back }
-            : lastHome.passed(next)
-        setScreen((current) => (current === screen ? shown : current))
-      }
-    })
+    const watch = pairingWatch(
+      screen,
+      client.resume,
+      (next) => {
+        if (!device.television && next.kind === 'profiles')
+          void open((current) => launchPhone(current, next, target), {
+            shelves: true,
+          })
+        else {
+          // A new code keeps the way back of the one that ran out.
+          const shown =
+            next.kind === 'pair'
+              ? { ...next, back: screen.back }
+              : lastHome.passed(next)
+          setScreen((current) => (current === screen ? shown : current))
+        }
+      },
+      device.keepAwake,
+    )
     // A QR she comes back to may have ended meanwhile (#3039).
     void watch.check()
     const timer = setInterval(() => void watch.check(), 5000)
@@ -768,12 +820,18 @@ export function useApp() {
     )
   }
   /** Você from its tab: on the phone, with the profiles of the Casa the app
-   * already has, asked again behind once they are old (#3416). */
+   * already has, asked again behind once they are old (#3416), unless that
+   * would lock someone (`homeMemory`). */
   function openYou(shell: ShelfScreen) {
     const last = device.television ? undefined : lastHome.last(shell.household)
     if (!last) return settings(shell)
     const isCurrent = interrupt()
-    setScreen({ kind: 'menu', home: last.home, back: shell })
+    setScreen({
+      kind: 'menu',
+      home: last.home,
+      back: shell,
+      visit: nextVisit(),
+    })
     if (last.stale)
       void readHome()
         .then((next) => {
@@ -797,7 +855,11 @@ export function useApp() {
       'FinderPlaybackSettings',
       (person: string) =>
         void open(async () => {
-          const next = await readHome()
+          // As the app has them: she is in her profile, and reading them again
+          // would close its PIN.
+          const shelf = lastShelf.last()
+          const known = shelf && lastHome.last(shelf.household)?.home
+          const next = known?.id ? known : await readHome()
           if (next.kind !== 'profiles' || !next.id) return next
           if (!next.profiles.some((p) => p.person === person))
             return {
@@ -814,7 +876,7 @@ export function useApp() {
           }
         }),
     )
-  }, [open, lastShelf, readHome])
+  }, [open, lastShelf, lastHome, readHome])
   // The next step of a failed play (#2171), as the web's link: "Abrir a
   // Casa" opens its Ajustes técnicos here (#2988), "Entrar de novo" reads the start again,
   // which asks for the login when this device left the account. "Ver os
@@ -888,7 +950,7 @@ export function useApp() {
     interrupt()
     setScreen({ kind: 'you', back: menu, initial: { person, kind } })
   }
-  /** Meu perfil or Reprodução of the one who is watching, or of the one she
+  /** Editar perfil or Reprodução of the one who is watching, or of the one she
    * picks (#2961). */
   function profileSettings(menu: Menu, section: ProfileSection) {
     const { id, profiles } = menu.home
@@ -898,20 +960,43 @@ export function useApp() {
       return administer(id, { personal: own, menu, section })
     setScreen({ kind: 'accounts', id, profiles, section, menu })
   }
+  /** Her face, in every place that has it, as she has just left it. */
+  const profileChanged = (page: Parameters<typeof withProfile>[1]) =>
+    lastHome.change((home) => withProfile(home, page))
   // Leaving the site's settings returns to Você, not the picker (#2170), and
-  // the Casa's to the page she opened them from (#2988).
-  function leaveAdministration({
-    household,
-    menu,
-    personal,
-    section = 'profile',
-  }: Extract<Screen, { kind: 'administration' }>) {
+  // the Casa's to the page she opened them from (#2988). From her profile
+  // nobody's PIN closes on the way (#3686).
+  function leaveAdministration(
+    {
+      household,
+      menu,
+      personal,
+      section = 'profile',
+    }: Extract<Screen, { kind: 'administration' }>,
+    visit?: ProfileVisit,
+  ) {
     const left = network('administrar', { action: 'exit' }).catch(() => {})
     if (household)
       return void left.then(() =>
         openHousehold(household.from.menu, household.from),
       )
-    settings(menu?.back, personal ? section : 'household')
+    const back = menu?.back
+    const { focus, kept } = profileReturn(menu, section, visit)
+    if (!personal || !back || !kept)
+      return settings(back, personal ? focus : 'household')
+    interrupt()
+    // Her pages kept here say the name and the Avatar she had.
+    pages.invalidate()
+    // It has the device read how she plays, for its own player, and closes no
+    // PIN. Unanswered, the next reading of the profiles brings it.
+    void left.then(() => client.library(personal)).catch(() => undefined)
+    setScreen({
+      kind: 'menu',
+      home: kept,
+      back,
+      focus,
+      ...(inSettings(focus) && { settings: true }),
+    })
   }
   /** A shelf screen again; one still on its way opens (#2170). */
   function showShelf(shelf: ShelfScreen) {
@@ -1000,35 +1085,20 @@ export function useApp() {
       profiles: shell.profiles,
       ...(shell.playback === false && { playback: shell.playback }),
     }
-  /** The menu of the face (#3672). */
-  function profileMenu(shell: ShelfScreen): ProfileMenuSource {
-    const { id } = rosterOf(shell)
-    return {
-      profiles: () => rosterOf(shell).profiles,
-      viewers: watching(shell),
-      casa: true,
-      unlock: client.unlock,
-      editing: device.editingForm,
-      everyone: () => switchProfile(),
-      change: (person, pin) =>
-        changeProfile(changing, rosterOf(shell), person, {
-          pin,
-          account: verifiedPerson,
-        }),
-      rows: {
-        group: () => switchProfile(true),
-        ...(id && {
-          add: () =>
-            openHousehold({
-              kind: 'menu',
-              home: rosterOf(shell),
-              back: shell,
-              focus: 'household',
-            }),
-        }),
-      },
-    }
-  }
+  /** Another profile in place (#3672); `pin`: the one she has just typed. */
+  const changeTo = (shell: ShelfScreen, person: string, pin?: string) =>
+    changeProfile(changing, rosterOf(shell), person, {
+      pin,
+      account: verifiedPerson,
+    })
+  /** The menu of the face, on the TV. */
+  const profileMenu = (shell: ShelfScreen): ProfileMenuSource =>
+    menuSource(shell, () => rosterOf(shell), {
+      changeTo,
+      openHousehold,
+      switchProfile: () => switchProfile(),
+      watchTogether: () => switchProfile(true),
+    })
   function accountChanged() {
     setVerifiedPerson(undefined)
     lastShelf.keep(undefined)
@@ -1062,8 +1132,9 @@ export function useApp() {
     else if (['profiles', 'login', 'pair'].includes(screen.kind)) {
       lastShelf.keep(undefined)
       place.clear()
+      toWatch.forget()
     }
-  }, [screen, lastShelf, place])
+  }, [screen, lastShelf, place, toWatch])
   const atRoot = backStep(screen, !!shelfShell).step === 'exit'
   const { exiting, atHome } = useExitHint(atRoot)
   function leave() {
@@ -1155,9 +1226,15 @@ export function useApp() {
       case 'shelf':
         showShelf(step.to as ShelfScreen)
         return true
-      case 'show':
-        setScreen(step.to)
+      case 'show': {
+        const { to } = step
+        setScreen(
+          to.kind === 'toWatch' || to.kind === 'menu'
+            ? { ...to, visit: nextVisit() }
+            : to,
+        )
         return true
+      }
     }
   }
   useEffect(() => {
@@ -1235,13 +1312,14 @@ export function useApp() {
     viewer && (savedThemes[viewer.person] ?? viewer.playbackProfile?.theme)
   const phone = !!tab && !device.television
   /** O que assistir?, back to `back`. */
-  function ask(back: ShelfScreen, start?: AskDraft) {
+  function ask(back: ShelfScreen, start?: AskDraft, from?: NameScreen) {
     void open(
       async () => ({
         kind: 'ask',
         access: await sessionAccess(back),
         back,
         start,
+        from,
       }),
       pageOpening('ask', 'text'),
     )
@@ -1309,6 +1387,18 @@ export function useApp() {
         interrupt()
         setScreen({ kind: 'friends', back: shell, visit: ++visits.current })
       },
+      /** The phone's is a page of Você, which Back returns to (#3684). */
+      toWatch: () => {
+        interrupt()
+        setScreen({
+          kind: 'toWatch',
+          back: shell,
+          ...(!device.television && {
+            menu: { kind: 'menu', home: rosterOf(shell), back: shell },
+          }),
+          visit: nextVisit(),
+        })
+      },
       you: () => openYou(shell),
       search: () => {
         interrupt()
@@ -1319,6 +1409,23 @@ export function useApp() {
   /** O que assistir? for more like the title of `screen`. */
   const askSimilar = (screen: ShelfScreen, film: Film) =>
     ask(screen, similarDraft(film))
+  /** O que assistir? with the person of `from`; Back returns to her page. */
+  const askWith = (from: NameScreen, id: string, name: string) =>
+    ask(from.back, personDraft(id, name), { ...from, name })
+  /** Explorar with `filters`, from a theme of the Parecidos of a title (#3842)
+   * or the page of a studio, a country or a language (#3818); Back returns to
+   * it. Hers alone, as a link's filters. */
+  const exploreFrom = (screen: ShelfScreen | FacetScreen, filters: Filters) => {
+    interrupt()
+    discoverFilms(
+      {
+        ...returnToShelf(screen.kind === 'facet' ? screen.back : screen),
+        exploredFrom: screen,
+        search: { query: '', filters },
+      },
+      filters,
+    )
+  }
   /** A title with no card to bring its name: the page itself says it. `from`:
    * the page Back returns to. */
   function openTitle(
@@ -1327,6 +1434,8 @@ export function useApp() {
     from?: ShelfScreen['from'],
     /** The episode a show's page opens on, as `T2E5`. */
     lookupCode?: string,
+    /** The season it opens on, for one the Catálogo may not have yet. */
+    newSeason?: number,
   ) {
     void open(
       async () => {
@@ -1334,7 +1443,7 @@ export function useApp() {
         return {
           ...returnToShelf(shell),
           from,
-          film: linkedFilm(page, lookupCode),
+          film: { ...linkedFilm(page, lookupCode), newSeason },
         }
       },
       { shape: 'film' },
@@ -1350,8 +1459,10 @@ export function useApp() {
       openWeb(placePath(place))
       return
     }
+    const asked = 'filters' in place ? place.filters : undefined
     const filters = place.page === 'explore' ? place.filters : undefined
-    if (!filters && placePath(place) === shownPath) return
+    const season = place.page === 'title' ? place.season : undefined
+    if (!asked && season === undefined && placePath(place) === shownPath) return
     if (place.page === 'downloads') return downloads()
     const shell = shelfShell
     // Início is where her launch lands anyway.
@@ -1375,7 +1486,17 @@ export function useApp() {
     }
     switch (place.page) {
       case 'title':
-        return openTitle(shell, place.id)
+        return openTitle(shell, place.id, undefined, undefined, season)
+      case 'facet':
+        interrupt()
+        return setScreen(
+          facetScreen(returnToShelf(shell), place.facet, {
+            filters: place.filters,
+          }),
+        )
+      case 'name':
+        interrupt()
+        return setScreen(nameScreen(returnToShelf(shell), place, place.filters))
       case 'control':
         // The remote says how it went.
         claimRemote(place.code)
@@ -1446,10 +1567,13 @@ export function useApp() {
   useEffect(() => {
     if (ready) openWaiting()
   }, [ready])
-  const rootTab =
-    shownPath === '/' ? 'today' : shownPath === '/voce' ? 'you' : undefined
+  const rootTab = shownPath && ROOT_TABS[shownPath]
   function navigation(shell: ShelfScreen) {
-    const { chooser } = shell
+    // As the Casa has them now: she may have just changed her Avatar.
+    const { profiles } = rosterOf(shell)
+    const faces = watching(shell).map(
+      (viewer) => profiles.find((p) => p.person === viewer.person) ?? viewer,
+    )
     const go = tabActions(shell)
     return deviceDestinations(device.television).map(({ id, label, icon }) => ({
       id,
@@ -1466,7 +1590,7 @@ export function useApp() {
         if (!device.television && again) toTop()
       },
       // On the TV her face is the menu's first item (#3673).
-      image: id === 'you' && !device.television ? faceOf(chooser) : undefined,
+      faces: id === 'you' && !device.television ? faces : undefined,
       waits: id === 'you' && notices.mark,
     }))
   }
@@ -1482,30 +1606,38 @@ export function useApp() {
     administer,
     askFilm,
     askSimilar,
+    askWith,
     back,
     changeGroup,
+    changeTo,
     continueAccount,
     discoverFilms,
     downloads,
     downloadsFrom,
     /** Tenho um código de Sessão. */
     enterSession: invitation.enter,
+    exploreFrom,
     goHome,
     /** The page of a tab, as its button in the menu opens it. */
-    goTo: (shell: ShelfScreen, id: Destination) =>
+    goTo: (shell: ShelfScreen, id: Tab) =>
       navigation(shell)
         .find((item) => item.id === id)
         ?.go(),
     leaveAdministration,
+    profileChanged,
     library,
     liveSearch,
     openHousehold,
     openPlace,
     openSearch,
-    /** A row of a Histórico opens its title once her shelves are behind it;
+    /** A row of a Histórico, or the TV's remote, opens its title once her shelves are behind it;
      * Back returns to `from`. */
-    openTitleFrom: (from: ShelfScreen['from'], id: string) => {
-      if (shelfShell) openTitle(shelfShell, id, from)
+    openTitleFrom: (
+      from: ShelfScreen['from'],
+      id: string,
+      lookupCode?: string,
+    ) => {
+      if (shelfShell) openTitle(shelfShell, id, from, lookupCode)
     },
     profileSettings,
     report,
@@ -1514,6 +1646,10 @@ export function useApp() {
     shortcut,
     showShelf,
     switchProfile: () => switchProfile(),
+    watchHere: (title: TvTitle) => {
+      if (shelfShell) void showFromTv(title, shelfShell, watch)
+    },
+    watchTogether: () => switchProfile(true),
   } satisfies Record<(typeof ACTIONS)[number], unknown>
   const [latest] = useState(() => latestActions<typeof actions>(ACTIONS))
   useLayoutEffect(() => latest.keep(actions))
@@ -1564,6 +1700,7 @@ export function useApp() {
     snapshot,
     stage,
     target,
+    toWatch,
     /** What she has not finished, in Continuar assistindo. */
     unfinished: shelfShell?.shelf.unfinished,
     verifiedPerson,

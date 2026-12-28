@@ -297,6 +297,45 @@ export const TabBarNoneCurrent: TabBarStory = {
   args: { ...tabBarMeta.args, current: undefined },
 }
 
+const watcher = (person: string, name: string, color: number) => ({
+  person,
+  name,
+  avatar: { initial: name[0]!, color },
+})
+const ANA = watcher('ana', 'Ana', 1)
+
+/** On a phone the face of who watches is Você's icon (#3685); the tab keeps
+ * its name. From 900px the face is the bar's end. */
+export const TabBarFace: TabBarStory = {
+  render: (args) => <tabBarMeta.component {...args} />,
+  parameters: tabBarMeta.parameters,
+  decorators: tabBarMeta.decorators,
+  args: { ...tabBarMeta.args, viewers: [ANA] },
+  play: async ({ canvasElement }) => {
+    const you = within(canvasElement).getByRole('link', { name: 'Você' })
+    const phone = !window.matchMedia('(min-width: 900px)').matches
+    const face = within(you).getByText('A')
+    const icon = you.querySelector('svg')!
+    if (phone) {
+      await expect(face).toBeVisible()
+      await expect(icon).not.toBeVisible()
+    } else {
+      await expect(face).not.toBeVisible()
+      await expect(icon).toBeVisible()
+    }
+  },
+}
+
+/** A group: up to three faces, one over the other. */
+export const TabBarGroup: TabBarStory = {
+  ...TabBarFace,
+  args: {
+    ...tabBarMeta.args,
+    current: 'you',
+    viewers: [ANA, watcher('iara', 'Iara', 2), watcher('teo', 'Teo', 3)],
+  },
+}
+
 const backLinkMeta = {
   component: ScreenBackLink,
   args: { back: { href: '/sessoes', label: 'Sessões' } },

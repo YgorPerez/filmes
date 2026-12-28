@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { randomUUID } from 'node:crypto'
-import { failedRequest, isCancelled } from '@filmes/finder/error-facts'
+import { failedRequest } from '@filmes/finder/error-facts'
+import { isCancelled } from '@filmes/finder/failure-report'
 import { isNotFound, isRedirect } from '@tanstack/react-router'
 import { isRefusal } from '#/content/required'
 

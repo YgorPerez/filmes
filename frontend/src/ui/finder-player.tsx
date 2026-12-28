@@ -8,19 +8,20 @@ import { episodeLine, watchLoading, type Wait } from './player-loading'
 import { askingOver } from './asking-over'
 import { reveal, tap } from './player-frame'
 import { PlayerLoading, Searching } from './player-loading-screen'
-import {
-  ChoicesMenu,
-  DetailsBody,
-  PanelButton,
-  QualityButton,
-} from './player-panels'
+import { toggleWhole, UPRIGHT, useNativeWhole } from './player-whole'
+import { TopBar } from './player-top-bar'
+import { WholeButton } from './player-whole-button'
+import { ChoicesMenu, PanelButton, QualityButton } from './player-panels'
+import { DetailsBody } from './player-details'
 import { PanelBack, useSmallPlayer } from './player-panel-shape'
 import {
   chosen,
   control,
   nextLabel,
   optionsLabel,
+  originalOf,
   panelTitle,
+  pickNow,
   qualityGroup,
   qualityLabel,
   qualityNow,
@@ -28,8 +29,10 @@ import {
   usePanel,
   voiceLabel,
   type PanelKind,
+  type Said,
 } from './player-choices'
 import { openStorage } from './billboard-marks'
+import { spokenPlace, useSeekDrag, type BarDrag } from './seek-drag'
 import {
   lazy,
   Suspense,
@@ -73,8 +76,6 @@ import { createI18n } from '@videojs/react/i18n'
 import ptBR from '@videojs/react/i18n/locales/pt-BR'
 import {
   CastEnterIcon,
-  FullscreenEnterIcon,
-  FullscreenExitIcon,
   PauseIcon,
   PipEnterIcon,
   PlayIcon,
@@ -97,6 +98,7 @@ import {
   delayLabel,
   NUDGE_STEP,
   steppedDelay,
+  subtitleCandidate,
   subtitleSections,
   type ListedTrack,
 } from '@filmes/finder/web-player'
@@ -105,15 +107,25 @@ import {
   PLAYER_OPTION_ROWS,
   SOURCES_LABEL,
   optionRowLabel,
+  tvChoices,
+  CHROMECAST_LABEL,
   type PlayerOptionKey,
 } from '@filmes/finder/player-options'
+import {
+  isSearch,
+  subtitleLines,
+  subtitleNote,
+  voiceLines,
+  type Voices,
+} from '@filmes/finder/language-lines'
+import { audioList, subtitleList } from '@filmes/finder/language-lists'
+import { barClock } from '@filmes/finder/seek-drag'
 import './finder-player.css'
 import {
   PauseScreen,
   PlayerPanel,
   type PanelChoice,
   type PanelGroup,
-  type PlayingFact,
   Choices,
 } from './finder-player-panel'
 import { EpisodeMenu, PlayerMenu, type MenuRow } from './finder-player-menu'
@@ -125,19 +137,16 @@ import {
   type LanguageWay,
 } from './finder-player-language'
 import {
-  audioSources,
   sourceLabel,
-  sourceNumber,
-  type SourceDetail,
   spokenLabel,
   languageBase,
-  namesLanguage,
-  playingDetails,
+  detailsOf,
   playingSourceLabel,
 } from '@filmes/finder/source-details'
+import type { NowPlaying } from '@filmes/finder/details-panel'
 import { holdsWithNetwork, secondsAhead } from '@filmes/finder/playback-outcome'
 import { audioTrackLabel, switchNotice } from '@filmes/finder/play-labels'
-import { voiceName, voiceRows } from '@filmes/finder/voice-labels'
+import { voiceName } from '@filmes/finder/voice-labels'
 import { embeddedLabel } from '@filmes/finder/embedded-audio'
 import { readLink } from '@filmes/finder/link-test'
 import { useEmbeddedAudio, type EmbeddedAudio } from './embedded-audio'
@@ -147,9 +156,16 @@ import { drawingOf, useDrawing, type Drawing } from './drawn-picture/drawing'
 import { keepsStart, leaveStart, startFile, type FileStart } from './file-start'
 import type { OtherReaders } from './open-file'
 import { Icon, InlineIcon } from './ds/icons'
+import {
+  useCastToTv,
+  useHandToTv,
+  type OwnCast,
+  type ToTv,
+} from './use-hand-to-tv'
+import type { HandedTo } from './handing'
 import { AppLink } from './outside-shell'
 import { ReportProblem } from './report-button'
-import { AUDIO_PROFILE_PATH } from '#/content/paths'
+import { AUDIO_PROFILE_PATH, TV_GUIDE_PATH } from '#/content/paths'
 import { OverPicture } from './finder-skip'
 import { KeyList } from './finder-player-keys'
 import {
@@ -161,16 +177,15 @@ import {
 } from './player-keys'
 import { covered } from './panel-dismiss'
 import type { Look } from './finder-player-appearance'
+import { restyle } from './styled-look'
 import {
   SubtitlesMenu,
   type SubtitleGroup,
   type SubtitleTime,
 } from './finder-player-subtitles'
-import { subtitleNote } from '@filmes/finder/subtitle-pages'
 import { SubtitleCues, type CueRoom } from './subtitle-cue'
 import {
   appearanceOf,
-  assStyle,
   type SubtitleAppearance,
 } from '@filmes/finder/subtitle-appearance'
 
@@ -218,10 +233,13 @@ export type FinderPlayerProps = {
   /** The skip buttons' markers: the source's (IntroDB's), or those the
    * episode's audio fingerprint found (#1947). */
   markers?: Source['markers']
-  /** Leaves the player for what the page says of the title (#3466). */
-  onDetails?: () => void
+  /** Ver na TV (#3768): who watches, and what takes the player's place once
+   * the TV has the film. */
+  tv?: HandedTo
   /** The Aparência da legenda changed in Legenda: save it for her. */
   onAppearance?: (appearance: SubtitleAppearance) => void
+  /** What a change of source that failed says while the film goes on. */
+  refused?: ReactNode
 }
 type Props = FinderPlayerProps & { source: Source }
 /** JASSUB, fetched with its worker and WebAssembly only when an ASS subtitle
@@ -242,32 +260,10 @@ function styledRenderer(
   return import('jassub').then(({ default: JASSUB }) => {
     if (!canvas.isConnected) return undefined
     // An element with no picture tells JASSUB neither its size nor its frames.
-    const renderer = new JASSUB(
+    return new JASSUB(
       drawn ? { canvas, subContent } : { video, canvas, subContent },
     )
-    const height = Number(/^PlayResY:\s*(\d+)/imu.exec(subContent)?.[1])
-    scriptHeights.set(renderer, height || 288)
-    return renderer
   })
-}
-
-const scriptHeights = new WeakMap<object, number>()
-
-/** The Aparência da legenda over the file's first style; Padrão gives the
- * file its own styles back. */
-async function restyle(
-  renderer: NonNullable<Renderer>,
-  appearance: SubtitleAppearance,
-) {
-  try {
-    const [style] = await renderer.renderer.getStyles()
-    const look =
-      style && assStyle(appearance, style, scriptHeights.get(renderer))
-    if (look) await renderer.renderer.styleOverride(look)
-    else await renderer.renderer.disableStyleOverride()
-  } catch {
-    // A renderer gone or failing keeps the file's look: the film plays on.
-  }
 }
 
 /** Out of the controls' way, as the plain cues (`CueArea`). */
@@ -284,13 +280,16 @@ const lift = (appearance: SubtitleAppearance, room: CueRoom) =>
 /** Keeps the renderer in the latest look, and the look for the next one. */
 function useRestyle(
   renderer: { current: Renderer | undefined },
+  video: HTMLVideoElement,
+  script: string | undefined,
   appearance: SubtitleAppearance,
 ) {
   const look = useRef(appearance)
   useEffect(() => {
     look.current = appearance
-    if (renderer.current) void restyle(renderer.current, appearance)
-  }, [renderer, appearance])
+    if (renderer.current && script)
+      void restyle(renderer.current, video, script, appearance)
+  }, [renderer, video, script, appearance])
   return look
 }
 
@@ -324,7 +323,7 @@ function StyledSubtitles({
   const script = useSubtitleScript(subtitle.url)
   const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null)
   const renderer = useRef<Renderer>(undefined)
-  const look = useRestyle(renderer, appearance)
+  const look = useRestyle(renderer, video, script, appearance)
   // JASSUB draws the cue of `time + timeOffset`: a later subtitle reads back.
   const offset = -delay / 1000
   const latest = useRef(offset)
@@ -346,7 +345,7 @@ function StyledSubtitles({
       if (!r) return
       r.timeOffset = latest.current
       if (drawn) followDrawn(r, video, canvas, stop.signal)
-      await restyle(r, look.current)
+      await restyle(r, video, script, look.current)
     }
     void attach()
     return () => {
@@ -417,7 +416,6 @@ function useStyledChoice(
     }
   }, [video, tracks, profile, hint, manual])
   const styled = tracks ?? []
-  const languages = [profile.subtitleLanguage, ...profile.subtitleFallbacks]
   const match =
     manual &&
     (styled.find((track) => track === manual) ??
@@ -430,183 +428,26 @@ function useStyledChoice(
     chosen:
       manual === undefined ? chosen : match ? styled.indexOf(match) : null,
     choose,
-    languages,
   }
 }
 
-/** What is known of a source Voz lists; a blocked one is not listed. */
-const audioStatus = {
-  pending: 'Testando…',
-  incompatible: 'Incompatível com o navegador',
-  unconfirmed: 'Áudio não confirmado',
-  missing: 'Indisponível',
-  playable: 'Reprodução confirmada',
-}
-
-const audioRow =
-  'flex min-h-11 w-full items-center justify-between gap-2 rounded-sm px-2 text-left text-body-m hover:bg-lifted focus-visible:outline-2 focus-visible:outline-fg'
-
-function AudioFile({
-  file,
-  result,
-  onPick,
-}: {
-  file: SourceDetail
-  result: PlayerControls['audioResults'][number] | undefined
-  onPick: () => void
-}) {
-  return (
-    <button
-      type="button"
-      disabled={result === 'pending'}
-      onClick={onPick}
-      className={audioRow + ' flex-col items-start py-2 wrap-anywhere'}
-    >
-      <span>{sourceLabel(file)}</span>
-      {file.release && (
-        <span className="line-clamp-2 text-caption text-fg-2">
-          {file.release}
-        </span>
-      )}
-      <span className="text-caption">
-        {result && result !== 'restricted'
-          ? audioStatus[result]
-          : 'Não testada'}
-      </span>
-    </button>
-  )
-}
-
-/** The source she tried for a language, when it is the one that just failed. */
-function failedSource(
-  player: PlayerControls,
-  language: string,
-  source: number | undefined,
-): number | undefined {
-  const tried =
-    player.selectedLanguage === language && player.selectedSource === source
-  return player.failure && tried ? source : undefined
-}
-
-function AudioFiles({
-  files,
-  language,
-  player,
-}: {
-  files: SourceDetail[]
-  language: string
-  player: PlayerControls
-}) {
-  const [open, setOpen] = useState(false)
-  const [manual, setManual] = useState<number>()
-  const name = spokenLabel([language])?.toLocaleLowerCase('pt-BR')
-  const failed = failedSource(player, language, manual)
-  const tryOthers = failed !== undefined && (
-    <button
-      type="button"
-      className={tap + ' min-h-11 px-4 underline'}
-      onClick={() => {
-        setManual(undefined)
-        void player.chooseSource(failed, language, 'others')
-      }}
-    >
-      Tentar outras
-    </button>
-  )
-  return (
-    <div className="ml-6 border-l border-line pl-1">
-      <button
-        type="button"
-        className={audioRow}
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-      >
-        {files.length === 1
-          ? '1 fonte indica '
-          : files.length + ' fontes indicam '}
-        {name}
-        <InlineIcon
-          name="chevron"
-          className={'size-5 shrink-0 ' + (open ? 'rotate-180' : '')}
-        />
-      </button>
-      {open &&
-        files.map((file) => (
-          <div key={file.fileId ?? file.next}>
-            <AudioFile
-              file={file}
-              result={player.audioResults[file.next]}
-              onPick={() => {
-                setManual(file.next)
-                void player.chooseSource(file.next, language, 'only')
-              }}
-            />
-            {manual === file.next && tryOthers}
-          </div>
-        ))}
-      {/* The one she tried was blocked, so its row is gone. */}
-      {open && files.every((file) => file.next !== manual) && tryOthers}
-    </div>
-  )
-}
-
-/** The sources known to be blocked, by their number. */
-const blockedSources = ({ audioResults }: PlayerControls) =>
-  new Set(
-    Object.keys(audioResults)
-      .map(Number)
-      .filter((next) => audioResults[next] === 'restricted'),
-  )
-
-function audioAlternatives(
-  source: Source,
-  player: PlayerControls,
-  others: ReturnType<typeof audioSources>['others'],
-  blocked: ReadonlySet<number>,
-) {
-  const details = [...(source.sourceDetails ?? [])].sort(
-    (a, b) => a.next - b.next,
-  )
+/** The other files Voz may open, the best first: not the one that plays under
+ * another number, nor one known to be blocked. */
+function otherSources(source: Source, { audioResults }: PlayerControls) {
+  const details = detailsOf(source)
   const playing =
     source.fileId ?? details.find((d) => d.next === source.next)?.fileId
-  return others.flatMap((other) => {
-    const seen = new Set([playing ?? source.next])
-    const files = details.filter((file) => {
-      const id = file.fileId ?? file.next
-      if (
-        file.next === source.next ||
-        seen.has(id) ||
-        blocked.has(file.next) ||
-        !file.audio?.some((code) => languageBase(code) === other.language)
-      )
-        return false
-      seen.add(id)
-      return true
-    })
-    const first = files[0]
-    if (!first) return []
-    const opening =
-      player.pending &&
-      player.selectedLanguage === other.language &&
-      files.find((file) => file.next === player.selectedSource)
-    return [
-      {
-        language: other.language,
-        first,
-        value: OTHER_SOURCE + other.language,
-        label: other.label,
-        details: (
-          <AudioFiles files={files} language={other.language} player={player} />
-        ),
-        note: opening ? 'Abrindo ' + sourceLabel(opening) : undefined,
-      },
-    ]
-  })
+  return details
+    .filter(
+      ({ next, fileId }) =>
+        next !== source.next &&
+        (!fileId || fileId !== playing) &&
+        audioResults[next] !== 'restricted',
+    )
+    .toSorted((a, b) => a.next - b.next)
 }
 
 const EMBEDDED = 'embedded:'
-const OTHER_SOURCE = 'source:'
-
 /** The file's tracks are worth listing: several, or one the browser plays
  * only once the device converts it (#2572). */
 const listsEmbedded = ({ tracks }: EmbeddedAudio) =>
@@ -615,105 +456,54 @@ const listsEmbedded = ({ tracks }: EmbeddedAudio) =>
 type AudioOptions = ReturnType<typeof useAudioTrackOptions>
 type ListedAudio = readonly { id: string; language?: string; label?: string }[]
 
-/** What Voz lists of the file: its rows, the one that plays, and that one's
- * technical name, for Detalhes. */
-type FileAudio = Pick<PanelGroup, 'choices' | 'value' | 'playing'>
+/** The file's own tracks: the browser's list, or those read from the file
+ * (#2570), which Brave and Chrome hide after the first. None while nobody
+ * listed them. `playing` is the technical name of the one heard, for
+ * Detalhes. */
+type FileAudio = Pick<Voices, 'tracks' | 'on' | 'heard'> & { playing?: string }
 
-/** The file's own tracks: the browser's list, those read from the file
- * (#2570), or the source's audio as one. */
-function fileAudio(
-  audio: AudioOptions,
+function browserAudio(
+  { options, value: on }: NonNullable<AudioOptions>,
   listed: ListedAudio,
-  embedded: EmbeddedAudio,
-  section: string | undefined,
-  current: string | undefined,
 ): FileAudio {
-  const options = audio?.options ?? []
-  if (options.length > 1)
-    return nativeAudio(options, audio?.value ?? '', listed, section)
-  if (listsEmbedded(embedded)) return embeddedAudio(embedded, section)
-  return sourceAudio(current ?? onlyTrack(listed[0]), section)
-}
-
-/** The browser's own list of the file's tracks. */
-function nativeAudio(
-  options: readonly { value: string }[],
-  value: string,
-  listed: ListedAudio,
-  section: string | undefined,
-): FileAudio {
-  const tracks = options.map((option, index) => {
-    const track = listed.find((t) => t.id === option.value)
+  const tracks = options.map(({ value }, index) => {
+    const track = listed.find((t) => t.id === value)
     return {
+      value,
       position: index + 1,
       language: track?.language,
       label: track?.label,
     }
   })
-  const rows = voiceRows(tracks)
-  const playing = tracks[options.findIndex((option) => option.value === value)]
-  return {
-    choices: options.map((option, index) => ({
-      value: option.value,
-      section,
-      ...rows[index]!,
-    })),
-    value,
-    playing: playing && audioTrackLabel(playing),
-  }
+  const playing = tracks.find(({ value }) => value === on)
+  return { tracks, on, playing: playing && audioTrackLabel(playing) }
 }
 
-/** The file's own tracks read from the file, when the browser lists none
- * (#2570): Brave and Chrome play an MKV's first and hide the rest. */
-function embeddedAudio(
-  { tracks, switching, playing }: EmbeddedAudio,
-  section: string | undefined,
+function fileAudio(
+  audio: AudioOptions,
+  listed: ListedAudio,
+  embedded: EmbeddedAudio,
 ): FileAudio {
-  const rows = voiceRows(tracks)
+  if (audio && audio.options.length > 1) return browserAudio(audio, listed)
+  if (!listsEmbedded(embedded))
+    return { tracks: [], heard: listed[0]?.language }
+  const { tracks, switching, playing } = embedded
   const heard = tracks.find((track) => track.id === playing)
   return {
-    choices: tracks.map((track, index) => ({
-      value: EMBEDDED + track.id,
-      section,
-      ...rows[index]!,
-      ...(switching === track.id && { note: 'Trocando o áudio' }),
-    })),
-    value: EMBEDDED + (switching ?? playing),
+    tracks: tracks.map((track) => ({ ...track, value: EMBEDDED + track.id })),
+    on: EMBEDDED + (switching ?? playing),
     playing: heard && embeddedLabel(heard),
   }
 }
 
-/** The language of the only track the browser lists, when it says one. */
-const onlyTrack = (track: ListedAudio[number] | undefined) =>
-  namesLanguage(track?.language)
-    ? voiceRows([{ position: 1, language: track?.language }])[0]?.label
-    : undefined
-
-/** The source's audio as one track. */
-function sourceAudio(
-  label: string | undefined,
-  section: string | undefined,
-): FileAudio {
-  return {
-    choices: [
-      { section, value: 'current', label: label ?? 'Áudio desta fonte' },
-    ],
-    value: 'current',
-  }
-}
-
-/** The languages of the file's tracks, when the player knows them. */
-function fileLanguages(
-  audio: AudioOptions,
-  listed: ListedAudio,
-  embedded: EmbeddedAudio,
-) {
-  if ((audio?.options.length ?? 0) > 1)
-    return listed.map((t) => t.language ?? '')
-  if (listsEmbedded(embedded))
-    return embedded.tracks.map((t) => t.language ?? '')
-  return undefined
-}
+/** What the source that plays was opened for. */
+const askedAudio = (source: Source, player: PlayerControls) =>
+  source.chosen &&
+  !player.pending &&
+  !player.failure &&
+  player.selectedSource === source.next
+    ? (player.selectedLanguage ?? player.viewing.audio)
+    : player.viewing.audio
 
 /** A track of the file: the browser switches its own; one read from the
  * file plays through `embedded`. */
@@ -732,12 +522,41 @@ function chooseFileTrack(
   list?.dispatchEvent(new Event('change'))
 }
 
-/** Áudio (#2049): the file's tracks and the alternatives for each missing language. */
+const saidBy = (source: Source, next: number | undefined) =>
+  detailsOf(source).find((d) => d.next === next)
+
+/** What the line that is on says while its audio is on the way. */
+function changingAudio(
+  source: Source,
+  { pending, selectedSource }: PlayerControls,
+  { switching }: EmbeddedAudio,
+  { lines, value: heard }: ReturnType<typeof voiceLines>,
+) {
+  if (switching !== undefined && heard === EMBEDDED + switching)
+    return 'Trocando o áudio'
+  if (!pending || selectedSource === source.next) return
+  const next = saidBy(source, selectedSource)
+  const searched = lines.some((l) => l.search && l.value === heard)
+  return next && searched ? 'Abrindo ' + sourceLabel(next) : undefined
+}
+
+/** Why the voice she asked for did not come. */
+const audioFailure = (
+  { selectedSource, failure }: PlayerControls,
+  embedded: EmbeddedAudio,
+) =>
+  selectedSource && failure
+    ? 'Fonte ' + selectedSource + ' · ' + failure.message
+    : embedded.failure
+
+/** Voz (#2049, #3938): a line per language, of the file's tracks and of the
+ * other sources (`voiceLines`). */
 function useAudioGroup(
   video: HTMLVideoElement | null,
   source: Source,
   player: PlayerControls,
   embedded: EmbeddedAudio,
+  { profile, details }: Pick<PanelProps, 'profile' | 'details'>,
 ): PanelGroup {
   const audio = useAudioTrackOptions({ formatTrack: trackLabel })
   // The options carry only the track's id; its language comes from here.
@@ -747,39 +566,46 @@ function useAudioGroup(
   useEffect(() => {
     if (!native) request()
   }, [native, request])
-  const blocked = blockedSources(player)
-  const { current, others } = audioSources(
-    source,
-    fileLanguages(audio, listed, embedded),
-    blocked,
-  )
-  const section =
-    player.audioResults[source.next] === 'playable'
-      ? sourceNumber(source.next) + ' · ' + audioStatus.playable
-      : undefined
-  const file = fileAudio(audio, listed, embedded, section, current)
-  const alternatives = audioAlternatives(source, player, others, blocked)
-  // Her language goes when its last source turns out to be blocked: what plays
-  // is then the one marked.
-  const wanted =
-    player.pending &&
-    alternatives.find((item) => item.language === player.selectedLanguage)
+  const file = fileAudio(audio, listed, embedded)
+  const { selectedLanguage } = player
+  const voices = voiceLines({
+    ...file,
+    said: saidBy(source, source.next)?.audio ?? source.audio,
+    asked: askedAudio(source, player),
+    sources: otherSources(source, player),
+    profile,
+    original: originalOf(details, source),
+    opening:
+      player.pending && selectedLanguage
+        ? languageBase(selectedLanguage)
+        : undefined,
+  })
+  const { lines, value: heard } = voices
+  const changing = changingAudio(source, player, embedded, voices)
+  const told = <Choice extends PanelChoice>(choice: Choice): Choice =>
+    changing && choice.value === heard ? { ...choice, note: changing } : choice
   return {
     label: voiceLabel,
     playing: file.playing,
-    error:
-      player.selectedSource && player.failure
-        ? 'Fonte ' + player.selectedSource + ' · ' + player.failure.message
-        : embedded.failure,
-    value: wanted ? wanted.value : file.value,
-    choices: [...file.choices, ...alternatives],
+    error: audioFailure(player, embedded),
+    value: heard ?? '',
+    choices: lines.map((line) => ({
+      ...told(line),
+      versions: line.versions.map(told),
+    })),
     empty: '',
     choose(value) {
-      const other = alternatives.find((item) => item.value === value)
-      if (other)
-        return void player.chooseSource(other.first.next, other.language)
+      const other = lines.find((line) => line.value === value)
+      // No other file says it: the search goes on from the one that plays.
+      if (other?.search)
+        return void player.chooseSource(
+          other.source ?? source.next,
+          other.search,
+        )
       player.vlc?.dismiss()
-      if (player.pending) player.stopRecovery(false)
+      // Her own track goes back to what plays; it is no word on a quality.
+      if (player.pick ? player.pick.kind === 'voice' : player.pending)
+        player.stopRecovery(false)
       chooseFileTrack(value, audio, video, embedded, player.audioChosen)
     },
   }
@@ -812,12 +638,16 @@ function listedTrack(
 ): ListedTrack {
   const found = sync.subtitle(track.id)
   const state = sync.state(track.id)
+  const { origin, forced } = subtitleCandidate(track)
   return {
     value,
     language: track.language,
+    origin,
+    forced,
     description: trackDescription(track, sync),
     short: subtitleNote({
       origin: found && found.provider !== 'embedded' ? found.match : 'embedded',
+      forced,
       synced: state === 'synced' || state === 'speech',
       sameRelease: found?.sameRelease,
     }),
@@ -825,11 +655,12 @@ function listedTrack(
   }
 }
 
-/** The browser's subtitles and, "com estilo", the ASS ones JASSUB draws,
- * grouped by language, hers first (#2047). */
+/** The browser's subtitles and, "com estilo", the ASS ones JASSUB draws, a
+ * line per language, hers first (`subtitleLines`). */
 function useSubtitleGroup(
   styled: ReturnType<typeof useStyledChoice>,
   sync: PlayerControls['subtitleSync'],
+  profile: PanelProps['profile'],
 ): SubtitleGroup {
   const captions = useCaptionsOptions({ formatTrack: trackLabel })
   // The options carry only the track's id; its language comes from here.
@@ -848,17 +679,19 @@ function useSubtitleGroup(
       short: 'com estilo',
     })),
   ]
-  const entries = subtitleSections(tracks, styled.languages).flatMap(
-    (section) => section.entries,
-  )
+  const value =
+    styled.chosen === null ? (captions?.value ?? off) : 'ass' + styled.chosen
+  const lines = subtitleLines(tracks, profile, value)
+  const entry = subtitleSections(tracks, subtitleList(profile))
+    .flatMap((section) => section.entries)
+    .find((track) => track.value === value)
   return {
     label: subtitlesLabel,
-    value:
-      styled.chosen === null ? (captions?.value ?? off) : 'ass' + styled.chosen,
+    value,
     tracks,
-    languages: styled.languages,
-    choices: entries.length
-      ? [{ value: off, label: 'Desligada' }, ...entries]
+    showing: entry,
+    choices: tracks.length
+      ? [{ value: off, label: 'Desligada' }, ...lines]
       : [],
     empty: 'Nenhuma legenda disponível nesta fonte.',
     choose(value) {
@@ -908,6 +741,10 @@ function useSpeedGroup(): PanelGroup {
   }
 }
 
+/** A source opens and there is no film meanwhile: the choices wait for it.
+ * They do not wait for a pick, whose film goes on (#3914). */
+const waitsForSource = ({ pending, pick }: PlayerControls) => pending && !pick
+
 /** Qualidade (#3652): the qualities, then every source (#2046). */
 function QualityMenu({
   source,
@@ -935,11 +772,10 @@ function QualityMenu({
           page: (
             <SourceList
               source={source}
-              languages={[
-                profile.preferredAudioLanguage,
-                profile.fallbackAudioLanguage,
-              ]}
-              disabled={player.pending}
+              languages={audioList(profile)}
+              // Another pick takes the place of the one under way.
+              disabled={waitsForSource(player)}
+              picked={player.pick && player.selectedSource}
               choose={(next) => void player.chooseSource(next)}
             />
           ),
@@ -950,11 +786,8 @@ function QualityMenu({
   )
 }
 
-/** Rows the web's Opções leaves out: Conectar celular and Controles
- * conectados are a TV's, and Baixar the phone app's. */
-const ELSEWHERE = ['connect', 'remote', 'download'] as const
-const isElsewhere = (key: PlayerOptionKey): key is (typeof ELSEWHERE)[number] =>
-  (ELSEWHERE as readonly PlayerOptionKey[]).includes(key)
+/** What Opções shows by what is there now: null leaves a row out. */
+type RowsNow = Record<'float' | 'tv' | 'guide', MenuRow | null>
 
 /** Opções (#2043): a row per submenu, each with its current value, then
  * the rows that act at once or leave the player, in the order and with the
@@ -964,12 +797,9 @@ function optionRows(
   picture: PanelGroup,
   report: MenuRow,
   app: PlayerControls['inApp'],
-  floats: boolean,
+  now: RowsNow,
 ): MenuRow[] {
-  const rows: Record<
-    Exclude<PlayerOptionKey, (typeof ELSEWHERE)[number]>,
-    MenuRow
-  > = {
+  const rows: Record<PlayerOptionKey, MenuRow | null> = {
     speed: {
       label: optionRowLabel('speed'),
       value: chosen(speed),
@@ -982,15 +812,57 @@ function optionRows(
       icon: <Icon name="picture" size={20} />,
       list: picture,
     },
-    ...ACTION_ROWS,
+    // Conectar celular and Controles conectados are a TV's, and Baixar the
+    // phone app's.
+    connect: null,
+    remote: null,
+    download: null,
+    settings: ACTION_ROWS.settings,
     report,
+    ...now,
   }
-  // Only the web leads to the app.
   return PLAYER_OPTION_ROWS.flatMap(({ key }) => {
-    if (isElsewhere(key)) return []
-    if (key === 'float' && !floats) return []
-    return key === 'settings' && app ? [appRow(app), rows[key]] : [rows[key]]
+    const row = rows[key]
+    if (!row) return []
+    // Only the web leads to the app.
+    return key === 'settings' && app ? [appRow(app), row] : [row]
   })
+}
+
+/** Keep the single Finder TV shortcut, but always let her choose Cast
+ * explicitly, even while Finder is still looking for open TVs. */
+function useTvRows(
+  { tvs, start }: ToTv,
+  cast: OwnCast,
+  video: HTMLVideoElement | null,
+  onClose: () => void,
+): Omit<RowsNow, 'float'> {
+  const available = useMediaStore(
+    (s) => s.remotePlaybackAvailability === 'available',
+  )
+  const chrome = 'chrome' in globalThis
+  const choices = tvChoices(tvs, cast.own ? cast.offered : chrome && available)
+  const [only] = choices
+  if (!only) return { tv: null, guide: null }
+  if (choices.length === 1) {
+    if (only.route === 'guide') return { tv: null, guide: guideRow(video) }
+    if (only.route === 'finder')
+      return { tv: tvRow(() => start(onClose, only.id)), guide: null }
+  }
+  const rows = choices.map((choice): MenuRow => {
+    if (choice.route === 'guide') return guideRow(video)
+    if (choice.route === 'finder')
+      return tvRow(() => start(onClose, choice.id), choice.label)
+    return cast.own ? castRow(() => cast.start(onClose)) : ACTION_ROWS.cast
+  })
+  return {
+    tv: {
+      label: optionRowLabel('tv'),
+      icon: <Icon name="tv" size={20} />,
+      rows,
+    },
+    guide: null,
+  }
 }
 
 /** Continuar no app (#3186), at this place, on an Android phone. */
@@ -1019,13 +891,13 @@ const ACTION_ROWS = {
     icon: <PipEnterIcon />,
   },
   cast: {
-    label: optionRowLabel('cast'),
+    label: CHROMECAST_LABEL,
     render: ({ className, children }) => (
       <CastButton
         // Shown only with a device to cast to, as a streaming app does.
         className={className + ' data-disabled:hidden'}
         render={(attrs) => (
-          <button {...attrs} aria-label={optionRowLabel('cast')}>
+          <button {...attrs} aria-label={CHROMECAST_LABEL}>
             {children}
           </button>
         )}
@@ -1044,6 +916,48 @@ const ACTION_ROWS = {
     icon: <InlineIcon name="sliders" />,
   },
 } satisfies Record<'float' | 'cast' | 'settings', MenuRow>
+
+/** Ver na TV (#3768): the film goes on there from here. */
+const tvRow = (
+  start: () => void,
+  label: string = optionRowLabel('tv'),
+): MenuRow => ({
+  label,
+  render: ({ className, children }) => (
+    <button type="button" className={className} onClick={start}>
+      {children}
+    </button>
+  ),
+  icon: <Icon name="tv" size={20} />,
+})
+
+/** Transmitir by Finder's own receiver (#4029). */
+const castRow = (start: () => void): MenuRow => ({
+  ...ACTION_ROWS.cast,
+  render: ({ className, children }) => (
+    <button type="button" className={className} onClick={start}>
+      {children}
+    </button>
+  ),
+})
+
+/** The guide of the TVs (#4027), in a tab of its own: the film waits here,
+ * stopped at its place. */
+const guideRow = (video: HTMLVideoElement | null): MenuRow => ({
+  label: optionRowLabel('guide'),
+  render: ({ className, children }) => (
+    <a
+      href={TV_GUIDE_PATH}
+      target="_blank"
+      rel="noreferrer"
+      className={className}
+      onClick={() => video?.pause()}
+    >
+      {children}
+    </a>
+  ),
+  icon: <Icon name="tv" size={20} />,
+})
 
 /** "Relatar problema" (#2928): a report is about what is on the screen,
  * so the film stops there while she writes. */
@@ -1066,13 +980,7 @@ const reportRow = (
 
 type PanelProps = Pick<
   Props,
-  | 'source'
-  | 'player'
-  | 'profile'
-  | 'details'
-  | 'episode'
-  | 'advance'
-  | 'onDetails'
+  'source' | 'player' | 'profile' | 'details' | 'episode' | 'advance'
 > & {
   picture: PanelGroup
   /** What is said of the language she wanted while another plays. */
@@ -1084,6 +992,8 @@ type PanelProps = Pick<
   look: ReturnType<typeof useLook>
   /** Says a switch in a short notice over the picture. */
   tell: (notice: string) => void
+  toTv: ToTv
+  toCast: OwnCast
   /** Draws the sheet of "Relatar problema" outside the panel, which a turned
    * phone draws again from nothing, her words with it. */
   report: (sheet: ReactNode) => void
@@ -1091,19 +1001,69 @@ type PanelProps = Pick<
   onClose: () => void
 }
 
+/** Opções, with Episódios first on the web alone (#3780): the app has it in
+ * its bar. The small player has them in the page under it (#3654). It looks
+ * for the open TVs while it is there (#3768). */
+function OptionsMenu({
+  speed,
+  source,
+  advance,
+  video,
+  player,
+  wait,
+  toTv,
+  toCast,
+  onClose,
+  ...props
+}: PanelProps & { speed: PanelGroup }) {
+  const small = useSmallPlayer()
+  const { enter } = usePanel(wait)
+  const { look } = toTv
+  useEffect(look, [look])
+  const { look: lookCast } = toCast
+  useEffect(lookCast, [lookCast])
+  const rows = optionRows(
+    speed,
+    props.picture,
+    reportRow(video, props.report),
+    player.inApp,
+    {
+      float: useDrawing(video) ? null : ACTION_ROWS.float,
+      ...useTvRows(toTv, toCast, video, onClose),
+    },
+  )
+  const episodes = source.allEpisodes ?? source.seasonEpisodes
+  if (!small && advance && episodes?.length)
+    rows.unshift({
+      label: panelTitle('episodes'),
+      icon: <Icon name="list" size={20} />,
+      enter: () => enter('episodes'),
+    })
+  const last = wait.panel?.last
+  return (
+    <PlayerMenu
+      title={optionsLabel}
+      kind="options"
+      rows={rows}
+      last={last && panelTitle(last)}
+      busy={waitsForSource(player)}
+      onClose={onClose}
+    />
+  )
+}
+
 function Panel(props: PanelProps) {
   const { kind, video, player, styled, look, tell, onClose } = props
   const store = useMediaStore()
   const voice = toldVoice(
-    useAudioGroup(video, props.source, player, props.embedded),
+    useAudioGroup(video, props.source, player, props.embedded, props),
     tell,
   )
   const subtitles = toldSubtitle(
-    useSubtitleGroup(styled, player.subtitleSync),
+    useSubtitleGroup(styled, player.subtitleSync, props.profile),
     tell,
   )
   const speed = useSpeedGroup()
-  const drawn = Boolean(useDrawing(video))
   // The controls stay while the panel is open.
   useEffect(() => store.requestControlsLock(), [store])
   if (kind === 'episodes')
@@ -1118,7 +1078,7 @@ function Panel(props: PanelProps) {
     return (
       <ChoicesMenu
         wait={props.wait}
-        quality={qualityNow(player, props.source)}
+        quality={qualityNow(player, props.source).now}
         voice={voice}
         subtitles={subtitles}
         options
@@ -1133,25 +1093,8 @@ function Panel(props: PanelProps) {
         onClose={onClose}
       />
     )
-  if (kind === 'options') {
-    const rows = optionRows(
-      speed,
-      props.picture,
-      reportRow(video, props.report),
-      player.inApp,
-      !drawn,
-    )
-    return (
-      <PlayerMenu
-        title={optionsLabel}
-        kind={kind}
-        rows={rows}
-        busy={player.pending}
-        onClose={onClose}
-      />
-    )
-  }
-  const busy = player.pending && !player.selectedSource
+  if (kind === 'options') return <OptionsMenu {...props} speed={speed} />
+  const busy = waitsForSource(player)
   if (kind === 'subtitles')
     return (
       <SubtitlesMenu
@@ -1162,23 +1105,28 @@ function Panel(props: PanelProps) {
         onClose={onClose}
       />
     )
+  const footer = panelFooter(props, voice, subtitles)
+  if (kind === 'voice')
+    return (
+      <PlayerMenu
+        title={voiceLabel}
+        kind={kind}
+        intro={<VoiceExtras {...props} />}
+        rows={[{ label: voiceLabel, lines: voice }]}
+        busy={busy}
+        footer={footer}
+        onClose={onClose}
+      />
+    )
   return (
     <PlayerPanel
       title={panelTitle(kind)}
       kind={kind}
-      groups={
-        {
-          voice: [voice],
-          speed: [speed],
-          details: [],
-        }[kind]
-      }
+      groups={kind === 'speed' ? [speed] : []}
       busy={busy}
       onClose={onClose}
-      footer={panelFooter(props, voice, subtitles)}
-    >
-      {kind === 'voice' && <VoiceExtras {...props} />}
-    </PlayerPanel>
+      footer={footer}
+    />
   )
 }
 
@@ -1313,9 +1261,9 @@ function VlcOptions({
 }
 
 function panelFooter(
-  { kind, player, source, details, episode, onDetails }: PanelProps,
+  { kind, player, source, profile, details, episode }: PanelProps,
   voice: PanelGroup,
-  subtitles: PanelGroup,
+  subtitles: SubtitleGroup,
 ) {
   // The status over one row of buttons: a window over a card's picture is
   // short, and the list must show over them.
@@ -1348,11 +1296,11 @@ function panelFooter(
       <DetailsBody
         details={details}
         episode={episode}
-        onDetails={onDetails}
-        playing={playingFacts(
+        playing={nowPlaying(
           source,
-          voice,
-          subtitles,
+          audioList(profile),
+          voice.playing,
+          subtitles.showing,
           player.subtitleDelay.value,
         )}
       />
@@ -1369,25 +1317,22 @@ function told<Group extends PanelGroup>(
     ...group,
     choose(value: string) {
       group.choose(value)
-      const choice = group.choices.find((c) => c.value === value)
+      // One picked behind an arrow is told by its own name.
+      const choice =
+        group.choices.find((c) => c.value === value) ??
+        group.choices
+          .flatMap((c) => c.versions ?? [])
+          .find((c) => c.value === value)
       if (choice && value !== group.value) say(choice)
     },
   }
-}
-
-const REPLACED = {
-  unopened: 'no lugar de uma fonte que não abriu',
-  stopped: 'no lugar de uma fonte que parou de carregar',
 }
 
 /** An audio that is another source's is told when that source plays, and a
  * track read from the file once it plays (embedded-audio.ts). */
 const toldVoice = (group: PanelGroup, tell: PanelProps['tell']) =>
   told(group, (choice) => {
-    if (
-      !choice.value.startsWith(EMBEDDED) &&
-      !choice.value.startsWith(OTHER_SOURCE)
-    )
+    if (!choice.value.startsWith(EMBEDDED) && !isSearch(choice.value))
       tell(switchNotice({ kind: 'audio', label: voiceName(choice) }))
   })
 
@@ -1397,44 +1342,31 @@ const toldSubtitle = (group: SubtitleGroup, tell: PanelProps['tell']) =>
     tell(switchNotice({ kind: 'subtitle', label: off ? null : choice.label }))
   })
 
-/** The source, audio and subtitle in play, named as the list of sources and
- * Legenda name them; the audio by its technical name, which Voz leaves out
- * (#3185). Without the browser's audio tracks, it is what the source says it
- * carries. */
-function playingFacts(
+/** What `detailsPanel` tells of what plays: the source, the audio track by its
+ * technical name (#3185) and the subtitle as Legenda names it. Of her own file
+ * or link nobody described anything. */
+function nowPlaying(
   source: Source,
-  audio: PanelGroup,
-  subtitles: PanelGroup,
+  languages: readonly string[],
+  track: string | undefined,
+  subtitle: SubtitleGroup['showing'],
   delay: number,
-): PlayingFact[] {
-  const playing = playingDetails(source)
-  // The first choice is none.
-  const subtitle = subtitles.choices
-    .slice(1)
-    .find((c) => c.value === subtitles.value)
-  return [
-    {
-      label: 'Fonte',
-      value: playing.picture,
-      notes: [
-        playing.provider,
-        playing.release,
-        source.previous && REPLACED[source.previous],
-      ],
-    },
-    {
-      label: voiceLabel,
-      value: audio.playing ?? playing.audio ?? audioTrackLabel({ position: 1 }),
-    },
-    {
-      label: subtitlesLabel,
-      value: subtitle?.label ?? 'Sem legendas',
-      notes: [
-        subtitle?.note,
-        delay !== 0 && subtitle && 'Atraso de ' + delayLabel(delay),
-      ],
-    },
-  ]
+): NowPlaying {
+  const shown = {
+    track,
+    subtitle: subtitle && { label: subtitle.label, note: subtitle.note, delay },
+  }
+  if (source.supplied)
+    return { ...shown, own: source.url.startsWith('blob:') ? 'file' : 'link' }
+  const { next, audio } = source
+  const listed = detailsOf(source).find((d) => d.next === next)
+  return {
+    ...shown,
+    // Without a description, the server may still have read its languages.
+    detail: { next, audio: audio ? [...audio] : undefined, ...listed },
+    listener: { languages, original: source.originalAudio },
+    previous: source.previous,
+  }
 }
 
 /** True once the film has sat paused about 5 s with no move, tap or key
@@ -1471,9 +1403,6 @@ function useMatch(query: string) {
   )
 }
 
-/** A phone held upright. */
-const UPRIGHT = '(pointer: coarse) and (orientation: portrait)'
-
 /** A paused film that sat still: what is playing, over the frame. Not on
  * a phone held upright outside fullscreen, where the page around already
  * says it: there a pause leaves only the controls (#2052). */
@@ -1485,7 +1414,7 @@ function Pause({
   const paused = useMediaStore(
     (s) => s.paused && s.started && !s.ended && !s.seeking,
   )
-  const inline = useMediaStore((s) => !s.isFullscreen)
+  const inline = !useNativeWhole()
   const upright = useMatch(UPRIGHT)
   const small = useSmallPlayer()
   const rested = useRest(paused, idle)
@@ -1506,59 +1435,27 @@ function Pause({
   )
 }
 
-/** Leaves fullscreen, or the page, as a streaming app's back arrow does. */
-function back(frame: Element | null) {
-  if (document.fullscreenElement) void document.exitFullscreen()
-  else if (!collapse(frame)) history.back()
-}
-
-/** What is playing: the title and, for an episode, its code and name. */
-function Playing({
-  small,
-  ...props
-}: Pick<Props, 'details' | 'episode'> & { small: boolean }) {
-  if (!props.details) return null
-  const line = episodeLine(props)
-  if (small)
-    return [props.episode?.code, props.details?.title]
-      .filter(Boolean)
-      .join(' · ')
-  return (
+/** The top bar over the film: the title and, for an episode, its code and
+ * name. The page under the small player says them (#3654). */
+function FilmTop({
+  details,
+  episode,
+  open,
+  leave,
+}: Pick<ChromeProps, 'details' | 'episode' | 'open' | 'leave'>) {
+  const small = useSmallPlayer()
+  if (!details || small) return <TopBar leave={leave} />
+  const line = episodeLine({ details, episode })
+  const title = (
     <>
-      {props.episode && (
-        <span className="@max-sm:hidden @lg:hidden">{props.episode.code}</span>
-      )}
-      <span className={props.episode ? 'hidden @lg:inline' : undefined}>
-        {props.details?.title}
-        {line && <span className="text-fg-2">{' · ' + line}</span>}
-      </span>
+      {details.title}
+      {line && <span className="text-fg-2">{' · ' + line}</span>}
     </>
   )
-}
-
-/** At the top, the way back and Detalhes; what is playing is in the bar. */
-function TopBar({
-  open,
-}: {
-  /** Opens Detalhes, when there is something to tell. */
-  open?: BarActionsProps['open']
-}) {
   return (
-    <div
-      data-dpad
-      data-controls-top
-      className="pointer-events-auto flex items-center gap-1 px-3 pt-3 @lg:px-5"
-    >
-      <button
-        type="button"
-        aria-label="Voltar"
-        onClick={(event) => back(event.currentTarget.closest('[data-player]'))}
-        className={control}
-      >
-        <Icon name="back" />
-      </button>
-      {open && <PanelButton kind="details" open={open} />}
-    </div>
+    <TopBar leave={leave} title={title}>
+      <PanelButton kind="details" open={open} />
+    </TopBar>
   )
 }
 
@@ -1566,14 +1463,16 @@ function TopBar({
  * pause between the two 10-second jumps; in a wide frame under a mouse they
  * are at the bar's left, as on a streaming service. A touch screen keeps them
  * here, held sideways too. Play is smaller in a small frame, clear of the
- * bar. */
+ * bar, and alone in one so low that the jumps would reach Voltar (#3779). */
 function Center() {
-  const seek = tap + ' size-11 bg-scrim/50 [&_svg]:size-6'
+  const seek = tap + ' size-11 bg-scrim/50 [&_svg]:size-6 @max-[19.5rem]:hidden'
   return (
     <div
       data-dpad
       data-controls-middle
-      className="pointer-events-auto absolute inset-0 m-auto flex size-fit items-center gap-6 pointer-fine:@lg:hidden"
+      // The centre, or as near as a low frame's bar lets it (#3779).
+      style={{ bottom: 'max(50%, 5.875rem)', translate: '0 50%' }}
+      className="pointer-events-auto absolute inset-x-0 m-auto flex size-fit items-center gap-6 pointer-fine:@lg:hidden"
     >
       <SeekButton seconds={-10} className={seek}>
         <SeekIcon className="-scale-x-100" />
@@ -1601,9 +1500,15 @@ type SeekFrames = {
   /** Those of the title's earlier sources. */
   kept: KeptThumbnails
 }
+
 /** Over the bar, where the pointer is: the frame there, when the Motor on
  * this computer made it (#1948), over the time. */
-function SeekPreview({ video, src, kept }: SeekFrames) {
+function SeekPreview({
+  video,
+  src,
+  kept,
+  drag,
+}: SeekFrames & { drag?: BarDrag }) {
   const duration = useMediaStore((s) => s.duration)
   const frames = useSeekThumbnails(video, src, duration, kept)
   return (
@@ -1622,37 +1527,60 @@ function SeekPreview({ video, src, kept }: SeekFrames) {
       )}
       <TimeSlider.Value
         type="pointer"
+        format={drag && (() => barClock(drag.to * 1000))}
         className="rounded-sm bg-scrim/50 px-2 text-caption tabular-nums"
       />
     </TimeSlider.Preview>
   )
 }
 
+/** While she drags, the thumb is where she goes and a dot stays where she
+ * was; the film goes there when she lets go (#3762). */
 function Progress(frames: SeekFrames) {
+  const { drag, bar } = useSeekDrag(useMediaStore((s) => s.duration))
   const time = 'min-w-12 text-caption tabular-nums'
   return (
     <div data-dpad className="flex items-center gap-3">
       <Time.Value type="current" className={time} />
-      <TimeSlider.Root className="group relative flex h-6 flex-1 cursor-pointer items-center">
+      <TimeSlider.Root
+        render={(props, film) => (
+          <div {...bar(props, film)} data-dragging={drag && ''} />
+        )}
+        className="group relative flex h-6 flex-1 cursor-pointer items-center"
+      >
         <TimeSlider.Track className="relative h-1 w-full rounded-full bg-fg/30 transition-[height] group-hover:h-1.5">
           <TimeSlider.Buffer className="absolute inset-y-0 left-0 w-(--media-slider-buffer) rounded-full bg-fg/40" />
-          <TimeSlider.Fill className="absolute inset-y-0 left-0 w-(--media-slider-fill) rounded-full bg-mark" />
+          <TimeSlider.Fill className="absolute inset-y-0 left-0 w-(--media-slider-fill) rounded-full bg-mark group-data-dragging:w-(--media-slider-pointer)" />
+          {drag && (
+            <span
+              data-seek-mark
+              style={{ left: (drag.from / drag.duration) * 100 + '%' }}
+              className="absolute inset-y-0 aspect-square -translate-x-1/2 rounded-full bg-fg"
+            />
+          )}
         </TimeSlider.Track>
-        <TimeSlider.Thumb className="absolute left-(--media-slider-fill) size-3.5 -translate-x-1/2 scale-0 rounded-full bg-mark transition-transform group-hover:scale-100 focus-visible:scale-100" />
-        <SeekPreview {...frames} />
+        <TimeSlider.Thumb
+          {...(drag && {
+            'aria-valuenow': drag.to,
+            'aria-valuetext': spokenPlace(drag),
+          })}
+          className="absolute left-(--media-slider-fill) size-3.5 -translate-x-1/2 scale-0 rounded-full bg-mark transition-transform group-hover:scale-100 group-data-dragging:left-(--media-slider-pointer) group-data-dragging:scale-100 focus-visible:scale-100"
+        />
+        <SeekPreview {...frames} drag={drag} />
       </TimeSlider.Root>
       <Time.Value type="remaining" className={time + ' text-right'} />
     </div>
   )
 }
 
-/** Mute in every frame, and the level beside it in a wide frame under a mouse
- * or in full screen on a phone held sideways (finder-player.css). A browser
- * that keeps the level to itself has no slider: Video.js finds out on a video
- * of its own, out of the page (#3651). */
+/** Mute in every frame, and the level beside it under a mouse, in a frame that
+ * has room for it by an episode's eleven buttons, or in full screen on a phone
+ * held sideways (finder-player.css). A browser that keeps the level to itself
+ * has no slider: Video.js finds out on a video of its own, out of the page
+ * (#3651). */
 function Volume() {
   return (
-    <div data-volume className="flex items-center">
+    <div data-volume className="relative flex items-center">
       <MuteButton
         className={control}
         render={(attrs, state) => (
@@ -1663,14 +1591,43 @@ function Volume() {
       />
       <VolumeSlider.Root
         data-volume-slider
-        className="relative hidden h-6 w-20 cursor-pointer items-center pointer-fine:@lg:flex"
+        className="relative hidden h-6 w-20 cursor-pointer items-center pointer-fine:@min-[41rem]:flex"
       >
         <VolumeSlider.Track className="relative h-1 w-full rounded-full bg-fg/30">
           <VolumeSlider.Fill className="absolute inset-y-0 left-0 w-(--media-slider-fill) rounded-full bg-fg" />
         </VolumeSlider.Track>
         <VolumeSlider.Thumb className="absolute left-(--media-slider-fill) size-3 -translate-x-1/2 rounded-full bg-fg" />
       </VolumeSlider.Root>
+      <VolumePercent />
     </div>
+  )
+}
+
+/** The volume in percent, from each change of it until a second later. The
+ * slider and Video.js's announcer already say it to the screen reader. */
+function VolumePercent() {
+  const volume = useMediaStore((s) => s.volume)
+  const [last, setLast] = useState({ volume, moving: false })
+  if (volume !== last.volume) setLast({ volume, moving: true })
+  useEffect(() => {
+    if (!last.moving) return
+    const rest = setTimeout(
+      () => setLast((now) => ({ ...now, moving: false })),
+      1000,
+    )
+    return () => clearTimeout(rest)
+  }, [last])
+  if (!last.moving) return null
+  return (
+    <span
+      aria-hidden
+      data-volume-percent
+      // Between the seek bar and the level.
+      style={{ top: -6 }}
+      className="pointer-events-none absolute right-0 rounded-sm bg-scrim/50 px-2 text-caption tabular-nums"
+    >
+      {Math.round(volume * 100)}%
+    </span>
   )
 }
 
@@ -1722,39 +1679,35 @@ function Transport() {
 }
 
 /** The bottom row as a streaming service's (#2043): play, the jumps and the
- * volume at the left, what is playing in the middle, and at the right the
- * panels and Tela cheia. In a narrow frame or on a touch screen the middle
- * of the picture holds play and the jumps, and Velocidade is in Opções alone,
- * as on Android's phone and TV (#2098). A 360 px phone fits eight buttons:
- * there they touch, and an episode's code leaves the bar (#3651). */
-function Row({
-  title,
-  small,
-  ...actions
-}: BarActionsProps & {
-  title?: ReactNode
-  /** The small player's (#3654): one button for the choices. */
-  small: boolean
-}) {
+ * volume at the left, and at the right the panels and Tela cheia; what is
+ * playing is at the top (#3780). In a narrow frame or on a touch screen the
+ * middle of the picture holds play and the jumps, and Velocidade is in Opções
+ * alone, as on Android's phone and TV (#2098). A 320 px phone fits its seven
+ * buttons. The small player (#3654) has the title here, and one button for the
+ * choices. */
+function Row({ title, ...actions }: BarActionsProps & { title: string }) {
+  const small = useSmallPlayer()
   return (
     <Controls.Group
       aria-label="Controles"
       data-dpad
-      className="-mx-2 flex items-center @lg:mx-0 @lg:gap-1"
+      className="-mx-2 flex items-center @lg:mx-0"
     >
-      <div className="flex items-center gap-1 pointer-fine:@lg:flex-1 pointer-fine:@lg:basis-0">
+      <div className="flex items-center gap-1">
         <span className="hidden pointer-fine:@lg:contents">
           <Transport />
         </span>
         <Volume />
       </div>
-      <p className="min-w-0 flex-1 truncate text-title-s pointer-fine:@lg:flex-initial pointer-fine:@lg:px-2 pointer-fine:@lg:text-center">
-        {title}
-      </p>
-      <div className="flex items-center justify-end @lg:gap-1 pointer-fine:@lg:flex-1 pointer-fine:@lg:basis-0">
+      <p className="min-w-0 flex-1 truncate text-title-s">{small && title}</p>
+      <div className="flex items-center justify-end @lg:gap-1">
         {small ? (
           <>
-            <PanelButton kind="choices" open={actions.open} />
+            <PanelButton
+              kind="choices"
+              changing={actions.quality.changing || actions.voice?.changing}
+              open={actions.open}
+            />
             <Fullscreen />
           </>
         ) : (
@@ -1768,23 +1721,23 @@ function Row({
 type BarActionsProps = {
   open: (panel: PanelKind) => void
   next?: () => void
-  episodes: boolean
-  /** The quality playing now, as its button says it. */
-  quality: string
+  /** The quality playing now, or asked for, as its button says it. */
+  quality: ReturnType<typeof qualityNow>
+  /** The voice asked for, while its file opens. */
+  voice?: Said
 }
 
-function BarActions({ open, next, episodes, quality }: BarActionsProps) {
+function BarActions({ open, next, quality, voice }: BarActionsProps) {
   return (
     <>
       <QualityButton
-        now={quality}
+        {...quality}
         open={open}
-        // Eight buttons do not fit a 320 px phone in full screen.
-        className={next && episodes ? ' @max-[22rem]:hidden' : ''}
+        // Seven buttons do not fit an episode's card on a computer.
+        className={next ? ' @max-[20rem]:hidden' : ''}
       />
-      <PanelButton kind="voice" open={open} />
+      <PanelButton kind="voice" {...voice} open={open} />
       <PanelButton kind="subtitles" open={open} />
-      {episodes && <PanelButton kind="episodes" open={open} />}
       {next && (
         <button
           type="button"
@@ -1796,9 +1749,10 @@ function BarActions({ open, next, episodes, quality }: BarActionsProps) {
           {nextIcon}
         </button>
       )}
-      {/* With a mouse, as the volume: one click to Velocidade. On a touch
-            screen and on a TV it is only in Opções (#2098). */}
-      <span className="hidden pointer-fine:@lg:contents">
+      {/* With a mouse, one click to Velocidade, where an episode's bar has
+            room for it. On a touch screen and on a TV it is only in Opções
+            (#2098). */}
+      <span className="hidden pointer-fine:@min-[36rem]:contents">
         <PanelButton kind="speed" open={open} />
       </span>
       <PanelButton kind="options" open={open} />
@@ -1807,79 +1761,13 @@ function BarActions({ open, next, episodes, quality }: BarActionsProps) {
   )
 }
 
-function collapse(frame: Element | null) {
-  if (!frame?.hasAttribute('data-expanded')) return false
-  frame.removeAttribute('data-expanded')
-  frame.removeAttribute('popover')
-  return true
-}
-
-// A manual popover escapes the sheet's clipping without moving the video.
-function expand(frame: HTMLElement) {
-  if (!frame.isConnected || document.fullscreenElement) return
-  frame.dataset.expanded = 'true'
-  if (frame.showPopover) {
-    frame.popover = 'manual'
-    try {
-      frame.showPopover()
-    } catch {
-      frame.removeAttribute('popover')
-    }
-  }
-}
-
-/** The lock is missing from TypeScript's DOM, and from Safari. */
-type Turning = { lock?: (to: 'landscape') => Promise<void> }
-
-/** Asked for, full screen on a touch device is held sideways where the
- * browser allows it, and let go however she leaves (#3183). Entered by
- * turning the phone it holds nothing, so turning it upright leaves it. */
-function holdSideways() {
-  if (!matchMedia('(pointer: coarse)').matches) return
-  const { orientation } = screen
-  const release = () => {
-    if (document.fullscreenElement) return
-    document.removeEventListener('fullscreenchange', release)
-    orientation.unlock()
-  }
-  // A refusal leaves full screen as it is.
-  void (orientation as Turning).lock?.('landscape').then(
-    () => {
-      document.addEventListener('fullscreenchange', release)
-      release()
-    },
-    () => undefined,
-  )
-}
-
 function Fullscreen() {
   const frame = useContainer()
-  const store = useMediaStore()
-  const fullscreen = useMediaStore((s) => s.isFullscreen)
-  async function toggle() {
-    if (!frame) return
-    if (fullscreen) {
-      await store.exitFullscreen().catch(() => undefined)
-      return
-    }
-    // A visible popover cannot enter native fullscreen.
-    collapse(frame)
-    await store.requestFullscreen().catch(() => undefined)
-    if (document.fullscreenElement) holdSideways()
-    else if (!store.isFullscreen) expand(frame)
-  }
+  const toggle = () => void (frame && toggleWhole(frame))
   usePlayerKey('fullscreen', toggle)
   useDoubleTapGesture(toggle, { pointer: 'mouse' })
   return (
-    <button
-      type="button"
-      className={control}
-      aria-label={fullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
-      data-hint={hint({ 'aria-label': 'Tela cheia' }, 'fullscreen')}
-      onClick={() => void toggle()}
-    >
-      {fullscreen ? <FullscreenExitIcon /> : <FullscreenEnterIcon />}
-    </button>
+    <WholeButton hint={hint({ 'aria-label': 'Tela cheia' }, 'fullscreen')} />
   )
 }
 
@@ -1940,73 +1828,9 @@ function withDpad(element: HTMLElement | null) {
   return () => element?.removeEventListener('keydown', dpad)
 }
 
-/** On a phone, turning it sideways while the film plays puts it in
- * fullscreen, and turning it upright again leaves it, as a streaming app
- * does (#2052). */
-function useTurnToFullscreen(frame: HTMLElement | null) {
-  const store = useMediaStore()
-  const playing = useMediaStore((s) => s.started && !s.paused)
-  const latest = useRef(playing)
-  const landscape = useRef(false)
-  useEffect(() => {
-    latest.current = playing
-  }, [playing])
-  useEffect(() => {
-    const sideways = matchMedia(
-      '(pointer: coarse) and (orientation: landscape)',
-    )
-    if (!frame) return
-    const turn = new AbortController()
-    const fallback = () => {
-      if (
-        !turn.signal.aborted &&
-        sideways.matches &&
-        !document.fullscreenElement &&
-        !store.isFullscreen
-      )
-        expand(frame)
-    }
-    const turned = () => {
-      if (sideways.matches && latest.current && !document.fullscreenElement)
-        void store.requestFullscreen().then(fallback, fallback)
-      else if (matchMedia(UPRIGHT).matches) {
-        collapse(frame)
-        if (document.fullscreenElement)
-          void document.exitFullscreen().catch(() => undefined)
-      }
-    }
-    const escape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && collapse(frame)) event.preventDefault()
-    }
-    document.addEventListener('keydown', escape)
-    sideways.addEventListener('change', turned)
-    // Fullscreen may resize the viewport before the media query changes.
-    landscape.current = window.innerWidth > window.innerHeight
-    const resized = () => {
-      const wasLandscape = landscape.current
-      landscape.current = window.innerWidth > window.innerHeight
-      if (
-        !wasLandscape ||
-        landscape.current ||
-        !matchMedia('(pointer: coarse)').matches
-      )
-        return
-      if (document.fullscreenElement === frame)
-        void document.exitFullscreen().catch(() => undefined)
-    }
-    window.addEventListener('resize', resized)
-    return () => {
-      turn.abort()
-      collapse(frame)
-      document.removeEventListener('keydown', escape)
-      window.removeEventListener('resize', resized)
-      sideways.removeEventListener('change', turned)
-    }
-  }, [store, frame])
-}
-
 type ChromeProps = Pick<Props, 'details' | 'episode'> &
-  Omit<Parameters<typeof Row>[0], 'title' | 'small'> & {
+  BarActionsProps &
+  Pick<Parameters<typeof TopBar>[0], 'leave'> & {
     frame: HTMLElement | null
     /** A panel is open: it keeps the controls up and hides the pause screen. */
     panel: boolean
@@ -2028,11 +1852,10 @@ function Chrome({
   covered,
   opening,
   frames,
+  leave,
   ...row
 }: ChromeProps) {
   const idle = useFade(frame, panel)
-  useTurnToFullscreen(frame)
-  const small = useSmallPlayer()
   const fade =
     'transition-opacity duration-300 not-data-visible:opacity-0 data-idle:opacity-0'
   return (
@@ -2052,7 +1875,7 @@ function Chrome({
           'pointer-events-none absolute inset-0 z-10 flex flex-col ' + fade
         }
       >
-        {!small && <TopBar open={details && row.open} />}
+        <FilmTop {...{ details, episode, leave }} open={row.open} />
         {!covered && <Center />}
         <div
           data-controls-bottom
@@ -2061,8 +1884,7 @@ function Chrome({
           <Progress {...frames} />
           <Row
             {...row}
-            small={small}
-            title={<Playing {...{ details, episode, small }} />}
+            title={[episode?.code, details?.title].filter(Boolean).join(' · ')}
           />
         </div>
       </Controls.Content>
@@ -2136,9 +1958,11 @@ function Shortcuts({ floats }: { floats: boolean }) {
 /** What an element that plays says, unless only its sound does: the film then
  * begins with `useDrawnStart`. */
 const begins =
-  (recovered: () => void) =>
-  ({ currentTarget }: { currentTarget: HTMLVideoElement }) => {
-    if (drawingOf(currentTarget)?.state !== 'starting') recovered()
+  (recovered: (picture: boolean) => void) =>
+  ({ currentTarget: video }: { currentTarget: HTMLVideoElement }) => {
+    const drawing = drawingOf(video)
+    if (drawing?.state !== 'starting')
+      recovered(Boolean(drawing ?? video.videoWidth))
   }
 
 function Media({
@@ -2221,16 +2045,17 @@ function Media({
         }) => player.loaded(video, video.currentTime),
         onTimeUpdate: (event: { currentTarget: HTMLVideoElement }) =>
           player.track(event.currentTarget),
-        onPlay: player.started,
+        onPlay: (event: { currentTarget: HTMLVideoElement }) =>
+          player.started(event.currentTarget),
         onPlaying: begins(player.recovered),
         onPause: (event: { currentTarget: HTMLVideoElement }) =>
           player.save(event.currentTarget),
-        onSeeked: (event: { currentTarget: HTMLVideoElement }) => {
-          if (event.currentTarget.paused) player.save(event.currentTarget)
-        },
+        onSeeked: (event: { currentTarget: HTMLVideoElement }) =>
+          player.seeked(event.currentTarget),
         onEnded: (event: { currentTarget: HTMLVideoElement }) =>
           player.end(event.currentTarget),
-        onSeeking: player.seeking,
+        onSeeking: (event: { currentTarget: HTMLVideoElement }) =>
+          player.seeking(event.currentTarget),
         onError: () => void player.play(source.next, true),
       }
   return hls ? (
@@ -2476,7 +2301,9 @@ const bufferingClass =
 
 /** The spinner over a picture that stands. */
 function Buffering({ drawing }: { drawing?: Drawing }) {
-  const spinner = <SpinnerIcon className="size-12 animate-spin text-brand" />
+  const spinner = (
+    <SpinnerIcon className="size-12 motion-safe:animate-spin text-brand" />
+  )
   // The element has the sound, and does not know the film stands.
   if (drawing?.state === 'waiting')
     return <div className={bufferingClass + ' grid'}>{spinner}</div>
@@ -2510,16 +2337,13 @@ function Loading({
 
 function useEpisodeActions(source: Source, advance: Props['advance']) {
   const next = source.nextEpisode
-  const episodes = Boolean(
-    advance && (source.allEpisodes ?? source.seasonEpisodes)?.length,
-  )
   const [gapRequest, setGapRequest] = useState(0)
-  if (!next || !advance) return { episodes, gapRequest }
+  if (!next || !advance) return { gapRequest }
   const requestNext = () => {
     if (next.missing) setGapRequest((request) => request + 1)
     else advance(next.episode)
   }
-  return { episodes, gapRequest, requestNext }
+  return { gapRequest, requestNext }
 }
 
 /** The list under ?, while it is open. */
@@ -2590,7 +2414,15 @@ function PlaybackControls({
 }: Props &
   Pick<
     PanelProps,
-    'picture' | 'video' | 'styled' | 'look' | 'tell' | 'embedded' | 'way'
+    | 'picture'
+    | 'video'
+    | 'styled'
+    | 'look'
+    | 'tell'
+    | 'toTv'
+    | 'toCast'
+    | 'embedded'
+    | 'way'
   > &
   Pick<SeekFrames, 'kept'> & {
     frame: HTMLElement | null
@@ -2598,10 +2430,7 @@ function PlaybackControls({
     opening: boolean
   }) {
   const { source, video, details, episode, overlay, advance } = props
-  const { episodes, gapRequest, requestNext } = useEpisodeActions(
-    source,
-    advance,
-  )
+  const { gapRequest, requestNext } = useEpisodeActions(source, advance)
   const { panel, open, close, back } = useFilmPanel(wait, opening)
   const [report, setReport] = useState<ReactNode>()
   const keyList = useKeyList(video)
@@ -2618,9 +2447,10 @@ function PlaybackControls({
         details={details}
         episode={episode}
         next={requestNext}
-        episodes={episodes}
         quality={qualityNow(props.player, source)}
+        voice={pickNow(props.player, 'voice')}
         open={open}
+        leave={props.player.leave}
       />
       <DelayKeys delay={props.player.subtitleDelay} tell={props.tell} />
       <TimedOffers
@@ -2682,13 +2512,26 @@ function Skin(
   const { step, drawing } = useLoading(video)
   const status = loadingStatus(player, source, step)
   useDrawnStart(video, drawing, player.recovered)
-  const notice = useSwitchNotice(source, Boolean(step || player.recovering))
-  const embedded = useEmbeddedAudio(preview ? null : video, source, notice.tell)
+  const notice = useSwitchNotice(source, {
+    loading: Boolean(preview || status),
+    pick: preview ? undefined : player.pick,
+  })
+  const { dialog, ...toTv } = useHandToTv({ ...props, tell: notice.tell })
+  const { dialog: castDialog, ...toCast } = useCastToTv({
+    ...props,
+    tell: notice.tell,
+  })
+  const embedded = useEmbeddedAudio(
+    preview ? null : video,
+    source,
+    notice.tell,
+    player.tracksRead,
+  )
   const way = useLanguageWay(player, embedded)
   const line = useLanguageLine(frame, {
     way,
     seen: player.languageLine,
-    waits: Boolean(preview || step || player.recovering || notice.text),
+    waits: Boolean(preview || status || notice.text),
   })
   useEffect(() => {
     if (!preview) reveal(frame)
@@ -2712,6 +2555,7 @@ function Skin(
           />
           {drawing && <DrawnCanvas drawing={drawing} picture={picture.value} />}
           {asking.notice}
+          {!preview && <RefusedSwitch>{props.refused}</RefusedSwitch>}
           {asking.controls && (
             <>
               <Subtitles
@@ -2721,7 +2565,7 @@ function Skin(
                 delay={player.subtitleDelay.value}
                 look={look}
               />
-              <GoogleCast />
+              {!toCast.own && <GoogleCast />}
               <Loading
                 player={player}
                 wait={props.wait}
@@ -2730,7 +2574,6 @@ function Skin(
                 local={Boolean(source.local)}
                 status={status}
                 details={details}
-                onDetails={props.onDetails}
               />
               <PlaybackControls
                 picture={picture}
@@ -2741,10 +2584,13 @@ function Skin(
                 styled={styled}
                 look={look}
                 tell={notice.tell}
+                toTv={toTv}
+                toCast={toCast}
                 embedded={embedded}
                 way={way}
               />
-              <SwitchNotice text={notice.text} />
+              {/* The loading screen has its own. */}
+              {!status && <SwitchNotice text={notice.text} />}
               {line.over}
               <Shortcuts floats={!drawing} />
               <StatusAnnouncer />
@@ -2752,6 +2598,10 @@ function Skin(
           )}
         </Container>
         {line.under}
+        {/* Out of the player, which hears every tap inside it and would play the
+            film. */}
+        {dialog}
+        {castDialog}
       </Player>
     </I18nProvider>
   )
@@ -2759,50 +2609,118 @@ function Skin(
 
 const NOTICE_MS = 4000
 
-/** The short notice after a switch (#2097): which source took over, made by
- * her or by the player when the last one did not open or stopped, or the
- * audio or the subtitle she chose. It waits for the picture, then stays a few seconds. */
-function useSwitchNotice(source: Source, loading: boolean) {
-  const sourceNotice = () =>
-    [source.otherQuality, source.missed].filter(Boolean).join(' ') ||
-    switchNotice({
-      kind: 'source',
-      label: playingSourceLabel(source),
-      // Why the play left the last one by itself (#2052, #2092, #3721).
-      previous: source.previous,
-    })
+/** What the notice says of the source that took over: made by her, or by the
+ * player when the last one did not open or stopped. */
+const sourceNotice = (source: Source) =>
+  [source.otherQuality, source.missed].filter(Boolean).join(' ') ||
+  source.told ||
+  switchNotice({
+    kind: 'source',
+    label: playingSourceLabel(source),
+    // Why the play left the last one by itself (#2052, #2092, #3721).
+    previous: source.previous,
+  })
+
+/** The short notice of a switch (#2097): the pick under way, for as long as it
+ * is (#3914), and how it ended; which source took over; or the audio or the
+ * subtitle she chose. It waits for the picture, then stays a few seconds. */
+function useSwitchNotice(
+  source: Source,
+  { loading, pick }: { loading: boolean; pick: PlayerControls['pick'] },
+) {
   // A list fetched again moves the file's number, not the file.
   const key = (source.fileId ?? source.next) + ' ' + source.url
   const [seen, setSeen] = useState(key)
   // Each source mounts the player anew:
   // the source says whether it came by a switch.
-  const [text, setText] = useState(() =>
-    source.previous || source.chosen || source.missed || source.otherQuality
-      ? sourceNotice()
-      : null,
+  const [said, say] = useState<Announced>(() =>
+    cameBySwitch(source) ? { source: true } : null,
   )
   if (seen !== key) {
     setSeen(key)
-    setText(sourceNotice())
+    say({ source: true })
+  }
+  const told = pick?.told
+  const [heard, setHeard] = useState(told)
+  if (heard !== told) {
+    setHeard(told)
+    if (told) say(told.changing ? null : { text: told.notice })
   }
   useEffect(() => {
-    if (!text || loading) return
-    const timer = setTimeout(() => setText(null), NOTICE_MS)
+    if (!said || loading) return
+    const timer = setTimeout(() => say(null), NOTICE_MS)
     return () => clearTimeout(timer)
-  }, [text, loading])
-  return { text: loading ? null : text, tell: setText }
+  }, [said, loading])
+  const tell = useCallback((text: string) => say({ text }), [])
+  return { text: loading ? null : saidNow(said, source, told), tell }
 }
 
-/** The notice over the picture, at the top. */
+type Announced = { source: true } | { text: string } | null
+
+/** The last thing said, for as long as it stays, comes before the pick under
+ * way. */
+function saidNow(
+  said: Announced,
+  source: Source,
+  told: NonNullable<PlayerControls['pick']>['told'] | undefined,
+) {
+  if (said) return 'source' in said ? sourceNotice(source) : said.text
+  return told?.changing ? told.notice : null
+}
+
+/** This play came by a switch, which the notice says as it opens. */
+const cameBySwitch = (source: Source) =>
+  Boolean(
+    source.previous || source.chosen || source.missed || source.otherQuality,
+  )
+
+/** The place of a notice over the picture: under the top bar, or in it on the
+ * small player, whose bar has room. */
+function useNoticePlace() {
+  const small = useSmallPlayer()
+  return {
+    style: small ? { insetInline: '4rem' } : undefined,
+    look: 'rounded-sm bg-canvas/85 px-2 text-center text-caption text-fg @lg:px-3 @lg:py-2 @lg:text-body-m',
+    place:
+      'absolute inset-x-2 m-auto size-fit ' +
+      (small ? 'top-3 group-has-[[data-skip]]/player:top-14' : 'top-14'),
+  }
+}
+
+/** A screen reader hears what enters a region it knows, so the region is there
+ * before its first text. */
 function SwitchNotice({ text }: { text: string | null }) {
-  if (!text) return null
+  const { style, place, look } = useNoticePlace()
+  const [known, setKnown] = useState(false)
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setKnown(true))
+    return () => cancelAnimationFrame(frame)
+  }, [])
   return (
-    <p
+    <div
       role="status"
-      className="pointer-events-none absolute top-1 right-2 left-28 z-30 line-clamp-2 rounded-sm bg-canvas/85 px-2 text-center text-caption text-fg @max-lg:group-has-[[data-skip]]/player:right-36 @lg:top-4 @lg:right-auto @lg:left-1/2 @lg:max-w-[calc(100%-14rem)] @lg:-translate-x-1/2 @lg:px-3 @lg:py-2 @lg:text-body-m"
+      style={style}
+      className={place + ' pointer-events-none z-30'}
     >
-      {text}
-    </p>
+      {known && text && <p className={look + ' line-clamp-2'}>{text}</p>}
+    </div>
+  )
+}
+
+/** The change of source that failed, in the same place, with its way on. It
+ * shows over a loading screen too. */
+function RefusedSwitch({ children }: { children?: ReactNode }) {
+  const { style, place, look } = useNoticePlace()
+  return (
+    children && (
+      <div
+        data-refused
+        style={style}
+        className={place + ' ' + look + ' z-40 py-2'}
+      >
+        {children}
+      </div>
+    )
   )
 }
 

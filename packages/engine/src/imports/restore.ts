@@ -36,11 +36,12 @@ import {
 import { ownSignIn, type Run } from '../runtime/Run.ts'
 import {
   type Connection,
-  type Sqlite,
+  Sqlite,
   type SqliteError,
   otherReleases,
   releasesIn,
 } from '../sqlite/Sqlite.ts'
+import { entitiesOf } from '../catalog/tmdb-choices.ts'
 import type { OtherReleases } from '../catalog/shown-entry.ts'
 import { reloadPersonImdb, reloadImdb } from './ratings.ts'
 import {
@@ -378,6 +379,7 @@ const NOT_SOCIAL = new Set([
   'favorites',
   'diary',
   'lists',
+  'release-notices',
   ...HOUSEHOLDS,
   ...DEVICES,
 ])
@@ -554,9 +556,14 @@ const mergePreferences = Effect.fnUntraced(function* (
   from: Person,
 ) {
   const hers = merge.person
-  const targets = new Set(hers.vetoes.map((v) => v.target))
+  // A Veto on one entity under either of its ids is one (#3820).
+  const all = [...hers.vetoes, ...from.vetoes].map((v) => v.target)
+  const entities = yield* Effect.flatMap(Sqlite, (sqlite) =>
+    sqlite.read((db) => entitiesOf(db, all)),
+  )
+  const targets = new Set(hers.vetoes.map((v) => entities.get(v.target)))
   const vetoes = from.vetoes.filter((v) =>
-    tally(merge, 'vetoes', !targets.has(v.target)),
+    tally(merge, 'vetoes', !targets.has(entities.get(v.target))),
   )
   const defaults = defaultValues((yield* Environment).weights)
   const mine = foldAdjustments(defaults, hers.settings, hers.adjustments)

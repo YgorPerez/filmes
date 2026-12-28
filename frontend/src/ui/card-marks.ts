@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { NEW_LIST } from '@filmes/finder/list-card'
+import { NEW_LIST } from '@filmes/finder/new-list-words'
 import type { SeenMark } from '@filmes/finder/title-card'
 import type {
   SeenAnswer,

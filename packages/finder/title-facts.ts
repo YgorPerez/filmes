@@ -6,6 +6,7 @@ import { titleWord } from '@filmes/engine/title-word'
 import { clockText } from './clock.ts'
 import {
   cardInfo,
+  nextAirDate,
   runtimeText,
   imdbText,
   type CardProgress,
@@ -32,6 +33,32 @@ export function titleFacts(film: TitleFacts) {
     runtimeMinutes && runtimeText(runtimeMinutes),
     imdbRating && imdbText(imdbRating),
   ]
+    .filter(Boolean)
+    .join(' · ')
+}
+
+/** "faltam 1h04": how much of what she stopped is left, by the length she
+ * played; '' for what she has not started or whose length nobody knows. */
+export function timeLeft({ position, lengthMs }: CardProgress) {
+  if (!position || !lengthMs || position >= lengthMs) return ''
+  const minutes = Math.ceil((lengthMs - position) / 60_000)
+  return (minutes === 1 ? 'falta ' : 'faltam ') + runtimeText(minutes)
+}
+
+/** The line under a title she resumes, on the TV (#3962): her Episódio and the
+ * time left, in place of a series' facts and before a film's. */
+export function resumeFacts(film: TitleFacts & CardProgress) {
+  const { episode } = film
+  const awaited = !film.position && nextAirDate(episode)
+  if (awaited) return awaited
+  return (
+    episode
+      ? [
+          [episode.code, episode.title].filter(Boolean).join(' '),
+          timeLeft(film),
+        ]
+      : [timeLeft(film), titleFacts(film)]
+  )
     .filter(Boolean)
     .join(' · ')
 }

@@ -1,6 +1,6 @@
 import { authDatabasePath } from './auth-database-path'
 import { AsyncLocalStorage } from 'node:async_hooks'
-import type { Engine } from '@filmes/engine'
+import type { Engine, OpeningTimes } from '@filmes/engine'
 import { createHash } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { DatabasePool, connectionCache } from '@filmes/engine/sqlite-pool'
@@ -81,9 +81,13 @@ type Scope = {
   borrowed?: string
   /** Who opened it (#3677), by slug; absent on a Casa's browser (#3679). */
   openedBy?: string
+  /** On a Casa's browser, that Casa: what it plays there is of no other (#4068). */
+  openedIn?: string
   /** Why the profile in use did not let the request through. */
   refused?: string
   readonly timings: EngineTiming[]
+  /** When the request came, by `performance.now`. */
+  readonly since: number
   /** `GET /sessoes/nova`: the method and the path, never the query. */
   readonly label: string
   /** What `requestMemo` worked out, by key. */
@@ -102,7 +106,16 @@ export const withRequestScope = <A>(
 ): A =>
   withFailureScope(
     () =>
-      scope.run({ account: null, timings: [], label, memo: new Map() }, run),
+      scope.run(
+        {
+          account: null,
+          timings: [],
+          since: performance.now(),
+          label,
+          memo: new Map(),
+        },
+        run,
+      ),
     { signal, reports: label.endsWith(' /api/falhas') },
   )
 
@@ -114,14 +127,30 @@ export function setRequestAccount(account: string): void {
 
 /** The rest of the request runs in the profile of `person`, whom another
  * Conta, `openedBy`'s, opened, or nobody signed in, on a Casa's browser
- * (#3679): as her, without what takes her own sign-in. */
-export function setBorrowedProfile(person: string, openedBy?: string): void {
+ * of `openedIn` (#3679): as her, without what takes her own sign-in. */
+export function setBorrowedProfile(
+  person: string,
+  { openedBy, openedIn }: Pick<Scope, 'openedBy' | 'openedIn'>,
+): void {
   const current = scope.getStore()
   if (!current) return
   current.account = null
   current.borrowed = person
   if (openedBy === undefined) delete current.openedBy
   else current.openedBy = openedBy
+  if (openedIn === undefined) delete current.openedIn
+  else current.openedIn = openedIn
+}
+
+/** Of `households`, those a profile may play in here: on a Casa's browser that
+ * Casa alone, whatever others she is in (#4068). */
+export function playableHere<H extends { household: string }>(
+  households: readonly H[],
+): readonly H[] {
+  const { openedIn } = scope.getStore() ?? {}
+  return openedIn === undefined
+    ? households
+    : households.filter(({ household }) => household === openedIn)
 }
 
 /** `run` as the Casa's browser itself (#3679), for its own page and what plays
@@ -162,6 +191,13 @@ function recordEngineTiming(timing: EngineTiming): void {
 /** The engine calls of the request so far, in the order they ended. */
 export const requestTimings = (): readonly EngineTiming[] =>
   scope.getStore()?.timings ?? []
+
+/** How long the server has had the request, in milliseconds; undefined outside
+ * one. The clients tell it from the network's time (#4867). */
+export const requestMs = (): number | undefined => {
+  const since = scope.getStore()?.since
+  return since === undefined ? undefined : performance.now() - since
+}
 
 /** The request's label (`GET /sessoes/nova`), empty outside a scope. */
 const requestLabel = (): string => scope.getStore()?.label ?? ''
@@ -235,6 +271,9 @@ export const serverEnv = (env: NodeJS.ProcessEnv = process.env) => ({
    * VPS (`db:publish`, ADR 0006). Unset before the first publish: the pages
    * that need it say the engine is not ready, and the rest still answer. */
   FILMES_DATABASE: optional(env.FILMES_DATABASE),
+  /** The id of Finder's own Cast receiver (#4029). Without it, the player's
+   * Transmitir uses Google's. */
+  FILMES_CAST_RECEIVER: optional(env.FILMES_CAST_RECEIVER),
   /** `on`: the clients send Relatórios de falha (#2924). Off by default, and
    * in production until the release (#2934). */
   FILMES_FAILURE_REPORTS: optional(env.FILMES_FAILURE_REPORTS),
@@ -288,8 +327,24 @@ export function callerOf(stack: string | undefined): string {
   return 'engine'
 }
 
-/** `base`, each call timed into the request's scope, and a log line for a
- * call over `SLOW_ENGINE_MS`. `now` and `write` are for the tests. */
+/** The log line of one open or preparation of a new Session (#4541), slow or
+ * not, so an open that found its list ready is told from one that computed it:
+ * `engine: open computed ok 4297ms: request 12ms, candidates 900ms, signals
+ * 2100ms (+300ms sources), rest 4ms; 6 source asks`. */
+const openingLine = (times: OpeningTimes) => {
+  const ms = (time: number) => `${Math.round(time)}ms`
+  const stages = times.stages.map(
+    ({ stage, ms: own, sourceMs }) =>
+      `${stage} ${ms(own)}${sourceMs >= 0.5 ? ` (+${ms(sourceMs)} sources)` : ''}`,
+  )
+  return `engine: ${times.kind} ${times.list} ${times.ended} ${ms(times.totalMs)}: ${[
+    ...stages,
+    `rest ${ms(times.restMs)}`,
+  ].join(', ')}; ${times.sourceAsks} source asks`
+}
+
+/** `base`, each call timed into the request's scope, and a log line for each
+ * opening of a Session and for a call over `SLOW_ENGINE_MS`. `now` and `write` are for the tests. */
 export function timedEngine(
   base: Engine,
   {
@@ -311,6 +366,7 @@ export function timedEngine(
         ...options,
         onTiming,
         onInternal: (error) => void serverFailed(error, site),
+        onOpening: (times) => write(openingLine(times)),
       })
     } finally {
       const ms = now() - start
@@ -329,21 +385,25 @@ export function timedEngine(
 /** `Server-Timing` for the request's engine calls: one entry per call and
  * per part a call named, in the order they ended
  * (`e1;desc="options";dur=12.3`), and the calls' sum as `engine`, without
- * the parts, which are inside their calls. Undefined when the request ran
- * none. */
+ * the parts, which are inside their calls. `ms`, the whole request's time on
+ * the server, is `server`. Undefined with none of them. */
 export function serverTimingHeader(
   timings: readonly EngineTiming[],
+  ms?: number,
 ): string | undefined {
   // A failed request says its number (#2929): the page reads it there
   // (`useFailedRequests`), whatever the answer says.
   const failure = failedRequestId()
-  const failed = failure ? [`failure;desc="${failure}"`] : []
-  if (timings.length === 0) return failed[0]
   const dur = (ms: number) => Math.round(ms * 10) / 10
+  const whole = [
+    ...(failure ? [`failure;desc="${failure}"`] : []),
+    ...(ms === undefined ? [] : [`server;dur=${dur(ms)}`]),
+  ]
+  if (timings.length === 0) return whole.join(', ') || undefined
   const calls = timings.filter((t) => t.part !== true)
   const total = calls.reduce((sum, t) => sum + t.ms, 0)
   return [
-    ...failed,
+    ...whole,
     `engine;desc="${calls.length} engine calls";dur=${dur(total)}`,
     ...timings
       .slice(0, MAX_ENTRIES)
@@ -356,8 +416,23 @@ export function serverTimingHeader(
 export function withServerTiming(
   response: Response,
   timings: readonly EngineTiming[],
+  ms?: number,
 ): Response {
-  return withHeader(response, 'Server-Timing', serverTimingHeader(timings))
+  return withHeader(response, 'Server-Timing', serverTimingHeader(timings, ms))
+}
+
+/** The JSON object of `response` with the time the server took, for an app
+ * that asked for it; any other answer goes as it is. */
+export async function withServerMs(response: Response): Promise<Response> {
+  const ms = requestMs()
+  if (ms === undefined || !response.ok || response.status === 204)
+    return response
+  const text = await response.text()
+  const rest = /^\{(?!\})/.test(text) ? `,${text.slice(1)}` : text.slice(1)
+  return new Response(
+    text.startsWith('{') ? `{"serverMs":${Math.round(ms)}${rest}` : text,
+    response,
+  )
 }
 
 /** `response`, saying what the profile in use refused (`noteRefusal`). That is
@@ -498,6 +573,21 @@ const migrations: readonly string[] = [
   // the image before profiles, which a rollback brings back, reads it as
   // signed out, and not as the Conta that signed in.
   `ALTER TABLE web_sessions ADD COLUMN login_expires_at INTEGER;`,
+  // A phone in no Casa asked for the code, so her confirmation connects it to
+  // hers, which stays here until the phone trades the code (#3985).
+  `ALTER TABLE oauth_device_codes ADD COLUMN casa INTEGER NOT NULL DEFAULT 0;
+   ALTER TABLE oauth_device_codes ADD COLUMN household TEXT;`,
+  // What a Chromecast plays for a login (#4029, `cast.ts`): a code for two
+  // minutes, then the hash of the grant it was traded for. `profile` is the
+  // `OpenedProfile` it plays as, and `membership` that Pessoa's in the Casa.
+  // It goes with the login; `ends_at` is the end of the proof of a PIN.
+  `CREATE TABLE cast_grants (code_hash TEXT PRIMARY KEY, grant_hash TEXT UNIQUE,
+    session_hash TEXT NOT NULL
+      REFERENCES web_sessions(token_hash) ON DELETE CASCADE,
+    account TEXT NOT NULL, profile TEXT NOT NULL, household TEXT NOT NULL,
+    membership TEXT NOT NULL, film TEXT NOT NULL,
+    expires_at INTEGER NOT NULL, ends_at INTEGER) STRICT;
+  CREATE INDEX cast_grants_session ON cast_grants (session_hash);`,
 ]
 
 /** When a login ends, in SQL. A bare `web_sessions.expires_at` is 0 while the

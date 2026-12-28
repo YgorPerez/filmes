@@ -31,6 +31,8 @@ type Gave = {
   episodes?: number
   /** A list of her Trakt shows did not answer the read (#515). */
   showsMissing?: boolean
+  /** A Trakt list did not come whole (#4779). */
+  partial?: boolean
   /** Netflix: series episodes left out (#644). */
   series?: number
 }
@@ -125,10 +127,16 @@ const synced = (done: Gave) =>
       ? 'Trakt lido: nenhum filme novo.'
       : 'Trakt lido: nada novo desde a última vez.'
 
-const showsMissing = (done: Gave) =>
-  done.showsMissing === true
-    ? ' As séries não vieram desta vez: ficou o que já estava.'
-    : ''
+/** What a Trakt read lacked: her shows, or part of a list. */
+const missing = (done: Gave) =>
+  [
+    done.showsMissing === true &&
+      ' As séries não vieram desta vez: ficou o que já estava.',
+    done.partial === true &&
+      ' O Trakt não deu tudo desta vez, e pode faltar algo. Leia de novo mais tarde.',
+  ]
+    .filter((part) => part !== false)
+    .join('')
 
 /** The Netflix history's series episodes, left out (#644). */
 const seriesLeft = (series = 0) =>
@@ -234,9 +242,9 @@ export const PERSON_IMPORTS = {
       `${entered('O CSV entrou', done)}.${left(done.outside)}`,
     repetido: () => 'Esse arquivo já tinha entrado. Nada mudou.',
     sincronizado: (done: Gave) =>
-      `${synced(done)}${left(done.outside)}${tv(done)}${showsMissing(done)}`,
+      `${synced(done)}${left(done.outside)}${tv(done)}${missing(done)}`,
     reconectar: (done: Gave) =>
-      `O Trakt recusou a conexão, e o Finder leu o perfil público: ${news(done) || (done.repeated ?? 0) > 0 ? gave(done) : tvCame(done) ? 'nenhum filme novo' : 'nada novo desde a última vez'}.${left(done.outside)}${tv(done)}${showsMissing(done)} Conecte o Trakt de novo para voltar a ler e enviar o histórico.`,
+      `O Trakt recusou a conexão, e o Finder leu o perfil público: ${news(done) || (done.repeated ?? 0) > 0 ? gave(done) : tvCame(done) ? 'nenhum filme novo' : 'nada novo desde a última vez'}.${left(done.outside)}${tv(done)}${missing(done)} Conecte o Trakt de novo para voltar a ler e enviar o histórico.`,
     enviado: (done: Gave) => {
       const parts = [
         done.seen > 0 &&
@@ -284,6 +292,10 @@ export const PERSON_IMPORTS = {
       'O Trakt recusou a conexão. Conecte o Trakt de novo para enviar.',
     'trakt-envio':
       'O envio ao Trakt parou no meio. Envie de novo: o que já foi não se repete.',
+    'trakt-incompleto':
+      'O Trakt não deu a sua lista inteira, e nada foi enviado, para não repetir o que já está lá. Tente de novo mais tarde.',
+    'trakt-duvida':
+      'O Trakt não confirmou o envio, e não dá para saber se ele chegou. Espere um pouco e envie de novo: o Finder confere antes o que já está lá.',
     exportar:
       'Não deu para gerar o arquivo agora. Tente de novo daqui a pouco.',
     'limite-imports':
@@ -828,7 +840,9 @@ export const SHOW_PROGRESS = {
   option: (season: number | null, number: number | null, title: string) =>
     number === null
       ? title
-      : `${season === null ? '' : `T${season}`}E${number} · ${title}`,
+      : [`${season === null ? '' : `T${season}`}E${number}`, title]
+          .filter(Boolean)
+          .join(' · '),
   markUpTo: 'Marcar até aqui',
   marking: 'Salvando…',
   /** What the last form did, beside the list. */

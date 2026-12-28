@@ -18,6 +18,8 @@ export function viewingScreen(
   return (
     television ||
     screen.kind === 'shelf' ||
+    screen.kind === 'facet' ||
+    screen.kind === 'name' ||
     (screen.kind === 'start' &&
       ['home', 'grid', 'film'].includes(screen.shape ?? ''))
   )

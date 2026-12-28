@@ -82,6 +82,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   Reflect.deleteProperty(navigator, 'serviceWorker')
+  Reflect.deleteProperty(navigator, 'locks')
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
@@ -253,6 +254,8 @@ it('a play with no source says why, with the status and no file', async () => {
     report: { code: 'no_source', status: 404 },
   })
   expect(posted[0]!.report).not.toHaveProperty('file')
+  // It was no pick.
+  expect(posted[0]!.report).not.toHaveProperty('ending')
 })
 
 /** The service worker, which says `said` of the file it was given. */
@@ -310,6 +313,30 @@ it('the case of #2919: the report names the link the page may not read and the c
     readable: false,
     cache: 'answered',
   })
+})
+
+it('a link that answers a web page is no file the player may read', async () => {
+  using _ = reporting()
+  link = async () =>
+    new Response('<html>', {
+      headers: { 'content-type': 'text/html; charset=utf-8' },
+    })
+  await brokenPlay()
+  await expect.poll(() => posted.length).toBe(1)
+  const { report } = posted[0] as Sent
+  expect(report.file.link).toEqual({
+    readable: false,
+    status: 200,
+    type: 'text/html',
+    ranges: false,
+  })
+  expect(report.steps).toContainEqual(
+    expect.objectContaining({
+      step: 'link_test',
+      reason: 'unreadable',
+      format: 'text/html',
+    }),
+  )
 })
 
 it('no link is read while no report may leave: nobody to send it, off, refused to say, or a file of her own', async () => {
@@ -423,6 +450,34 @@ it('a seek that lands elsewhere is reported once, with where it was to land; one
     { reason: 'asked', position: 1200 },
     { reason: 'elsewhere', position: 0 },
   ])
+})
+
+it('reports a refused automatic checkpoint once without the file or response', async () => {
+  using _ = reporting()
+  const { player } = open()
+  const usual = fetch
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) =>
+    url.endsWith('posicao') &&
+    typeof init?.body === 'string' &&
+    init.body.includes('checkpoint')
+      ? Response.json({ error: 'private' }, { status: 400 })
+      : usual(url, init),
+  )
+  await act(() => player().play(0))
+  const { video, state } = await screen(player)
+  await act(async () => player().loaded(video))
+  for (const time of [90, 100]) {
+    state.currentTime = time
+    await act(async () => window.dispatchEvent(new Event('online')))
+  }
+  await settled()
+  expect(codes()).toEqual(['http_error'])
+  expect(posted[0]?.report).toMatchObject({
+    status: 400,
+    steps: [{ step: 'checkpoint', reason: 'http_400' }],
+  })
+  expect(posted[0]?.report).not.toHaveProperty('file')
+  expect(JSON.stringify(posted)).not.toContain('private')
 })
 
 it('a file that starts over instead of where she stopped is a seek that landed elsewhere', async () => {
@@ -575,6 +630,7 @@ it('a stall is reported at once, with the link read, and once for the file', asy
     const { player } = open()
     await act(() => player().play(0))
     const { video, state } = await screen(player)
+    await act(async () => player().recovered())
     video.load = () => {}
     Object.defineProperties(video, {
       paused: { value: false },
@@ -596,6 +652,136 @@ it('a stall is reported at once, with the link read, and once for the file', asy
     vi.useRealTimers()
   }
 })
+
+it('a film that stops to load and goes on is reported once she leaves it, and the play does nothing of it', async () => {
+  using _ = reporting()
+  // Two leave at the same moment: as in a browser, one after the other.
+  let turn: Promise<unknown> = Promise.resolve()
+  Object.defineProperty(navigator, 'locks', {
+    configurable: true,
+    value: {
+      request: (_name: string, run: () => Promise<void>) =>
+        (turn = turn.then(run)),
+    },
+  })
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] })
+  try {
+    const { player } = open()
+    await act(() => player().play(0))
+    const { video, state } = await screen(player)
+    await act(async () => player().recovered())
+    Object.defineProperties(video, {
+      paused: { value: false },
+      buffered: { value: { length: 0 } },
+      videoWidth: { value: 1920 },
+      getVideoPlaybackQuality: { value: () => frames },
+    })
+    const frames = { totalVideoFrames: 0, droppedVideoFrames: 0 }
+    /** Seconds of film, with the frames lost of each half. */
+    const plays = async (seconds: number, lost = 0) => {
+      state.readyState = 4
+      for (let i = 0; i < seconds * 2; i++) {
+        state.currentTime += 0.5
+        frames.totalVideoFrames += 12
+        frames.droppedVideoFrames += lost
+        await act(async () => void vi.advanceTimersByTime(500))
+      }
+    }
+    await plays(5)
+    state.readyState = 2
+    await act(async () => void vi.advanceTimersByTime(4000))
+    await plays(5)
+    await plays(4, 11)
+    await settled()
+    expect(codes()).toEqual([])
+    expect(player()).toMatchObject({ recovering: '', failure: undefined })
+    cleanup()
+    await settled()
+    expect((posted as Sent[]).map(({ report }) => report)).toMatchObject([
+      {
+        code: 'media_paused',
+        file: { id: 'a'.repeat(64) },
+        stutter: { times: 1, total: 4000, longest: 4000 },
+      },
+      {
+        code: 'picture_stutter',
+        stutter: { times: 1, total: 4000, dropped: 88 },
+      },
+    ])
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('a stop as long as a stall, while another file opens, is a pause: no stall is told', async () => {
+  using _ = reporting()
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] })
+  try {
+    const { player } = open()
+    await act(() => player().play(0))
+    const { video, state } = await screen(player)
+    await act(async () => player().recovered())
+    Object.defineProperties(video, {
+      paused: { value: false },
+      buffered: { value: { length: 0 } },
+    })
+    const plays = async () => {
+      state.readyState = 4
+      for (let i = 0; i < 10; i++) {
+        state.currentTime += 0.5
+        await act(async () => void vi.advanceTimersByTime(500))
+      }
+    }
+    await plays()
+    const fetched = fetch
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) =>
+      url.endsWith('resolver') ? new Promise(() => {}) : fetched(url, init),
+    )
+    await act(async () => void player().chooseQuality(720))
+    await settled()
+    expect(player().pending).toBe(true)
+    state.readyState = 2
+    await act(async () => void vi.advanceTimersByTime(17_000))
+    await plays()
+    await settled()
+    expect(codes()).toEqual([])
+    cleanup()
+    await settled()
+    expect((posted as Sent[]).map(({ report }) => report)).toMatchObject([
+      { code: 'media_paused', stutter: { times: 1, total: 17_000 } },
+    ])
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it.each([
+  ['4K, in the language asked for', 'pt-BR', 2160, ['missed_quality']],
+  ['1080p, in another language', 'de', 1080, ['missed_audio']],
+  ['what there is', 'pt-BR', 1080, []],
+])(
+  'a play that asks for %s says what it did not get',
+  async (_, audio, maxResolution, expected) => {
+    using _reports = reporting()
+    const { player } = open({
+      ...film,
+      profile: {
+        ...film.profile,
+        maxResolution,
+        preferredAudioLanguage: audio as 'de' | 'pt-BR',
+      },
+    })
+    await act(() => player().play(0))
+    const { playTo } = await screen(player)
+    for (let at = 0; at <= 32; at++) await playTo(at)
+    await settled()
+    expect(codes()).toEqual(expected)
+    const missed = { resolution: maxResolution, listed: 1080 }
+    expect(posted).toMatchObject(
+      expected.map(() => ({ report: { audio, missed } })),
+    )
+  },
+)
 
 it('the last steps tell the source, the link, the tracks, the seeks and each recovery', async () => {
   using _ = reporting()
@@ -635,49 +821,60 @@ it('the last steps tell the source, the link, the tracks, the seeks and each rec
   ])
 })
 
-it('the last steps tell what the converter answered', async () => {
-  using _ = reporting()
-  const usual = fetch
-  let up = false
-  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
-    if (url.endsWith('conversao'))
-      return up
-        ? Response.json({ url: LINK, duration: 40, audio: [] })
-        : Response.json({}, { status: 503 })
-    return usual(url, init)
-  })
-  resolver = () =>
-    Response.json({
-      ...FILES[0],
-      url: LINK,
-      download: 'D0WNL0AD',
-      sources: [1],
-      sourceDetails: FILES,
-      remaining: 0,
+it.each([true, false])(
+  'the last steps tell whether a metadata retry recovered (%s)',
+  async (recovers) => {
+    using _ = reporting()
+    const usual = fetch
+    let calls = 0
+    let up = false
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if (url.endsWith('conversao')) {
+        calls++
+        return up
+          ? Response.json({ url: LINK, duration: 40, audio: [] })
+          : Response.json({}, { status: 503 })
+      }
+      return usual(url, init)
     })
-  const { player, breaks } = open()
-  await act(() => player().play(0))
-  await act(async () => void (await player().source!.converted!.ask()))
-  up = true
-  await act(async () => void (await player().source!.converted!.ask()))
-  await act(async () =>
-    player().fileStart().note({
-      step: 'conversion',
-      reason: 'failed',
-      format: 'server',
-      origin: 'connection',
-    }),
-  )
-  await breaks()
-  await settled()
-  const { steps } = (posted[0] as Sent).report
-  expect(steps.filter((s) => s.step === 'conversion')).toMatchObject([
-    { reason: 'unavailable', status: 503 },
-    { reason: 'available' },
-    { reason: 'failed', format: 'server', origin: 'connection' },
-  ])
-  expect(JSON.stringify(posted)).not.toContain('D0WNL0AD')
-})
+    resolver = () =>
+      Response.json({
+        ...FILES[0],
+        url: LINK,
+        download: 'D0WNL0AD',
+        sources: [1],
+        sourceDetails: FILES,
+        remaining: 0,
+      })
+    const { player, breaks } = open()
+    await act(() => player().play(0))
+    await act(async () => void (await player().source!.converted!.ask()))
+    up = recovers
+    await act(async () => void (await player().source!.converted!.ask()))
+    up = true
+    await act(async () => void (await player().source!.converted!.ask()))
+    expect(calls).toBe(2)
+    await act(async () =>
+      player().fileStart().note({
+        step: 'conversion',
+        reason: 'failed',
+        format: 'server',
+        origin: 'connection',
+      }),
+    )
+    await breaks()
+    await settled()
+    const { steps } = (posted[0] as Sent).report
+    expect(steps.filter((s) => s.step === 'conversion')).toMatchObject([
+      { reason: 'unavailable', origin: 'metadata', status: 503 },
+      recovers
+        ? { reason: 'available', origin: 'metadata' }
+        : { reason: 'unavailable', origin: 'metadata', status: 503 },
+      { reason: 'failed', format: 'server', origin: 'connection' },
+    ])
+    expect(JSON.stringify(posted)).not.toContain('D0WNL0AD')
+  },
+)
 
 it('nothing her own file does becomes a step or a report', async () => {
   using _ = reporting()
@@ -698,4 +895,77 @@ it('nothing her own file does becomes a step or a report', async () => {
   expect(
     steps.filter((s) => ['seek', 'link'].includes(s.step as string)),
   ).toEqual([])
+})
+
+it('emits playback/slow_start once when first frame takes over 8 s, with took, file and steps', async () => {
+  using _ = reporting()
+  let now = 1000
+  vi.spyOn(performance, 'now').mockImplementation(() => now)
+  const { player } = open()
+  await act(() => player().play(0))
+  now += 9_500
+  await act(async () => player().recovered())
+  // A second recovered() or leaving later does not emit again.
+  now += 5_000
+  await act(async () => player().recovered())
+  cleanup()
+  await settled()
+  expect(codes()).toEqual(['slow_start'])
+  expect((posted[0] as Sent).report).toMatchObject({
+    operation: 'playback',
+    code: 'slow_start',
+    took: 9500,
+    file: { id: 'a'.repeat(64), name: 'Mare.Baixa.a.1080p.mkv' },
+  })
+  expect((posted[0] as Sent).report.steps.length).toBeGreaterThan(0)
+})
+
+it('emits playback/slow_start when she leaves after waiting over 8 s without a first frame', async () => {
+  using _ = reporting()
+  let now = 1000
+  vi.spyOn(performance, 'now').mockImplementation(() => now)
+  const { player } = open()
+  await act(() => player().play(0))
+  now += 11_200
+  cleanup()
+  await settled()
+  expect(codes()).toEqual(['slow_start'])
+  expect((posted[0] as Sent).report).toMatchObject({
+    operation: 'playback',
+    code: 'slow_start',
+    took: 11_200,
+    file: { id: 'a'.repeat(64) },
+  })
+})
+
+it('does not emit playback/slow_start when first frame or abandon is within 8 s, or after a terminal error', async () => {
+  using _ = reporting()
+  let now = 1000
+  vi.spyOn(performance, 'now').mockImplementation(() => now)
+
+  // Fast first frame (exactly 8,000 ms) -> silent.
+  const fast = open()
+  await act(() => fast.player().play(0))
+  now += 8_000
+  await act(async () => fast.player().recovered())
+  await settled()
+  expect(codes()).toEqual([])
+  cleanup()
+
+  // Fast abandon (5,000 ms) -> silent.
+  const leftFast = open()
+  await act(() => leftFast.player().play(0))
+  now += 5_000
+  cleanup()
+  await settled()
+  expect(codes()).toEqual([])
+
+  // Terminal error before 8,000 ms, then left after > 8,000 ms -> only no_source, no slow_start.
+  resolver = () => Response.json({ error: 'no_source' }, { status: 404 })
+  const errored = open()
+  await act(() => errored.player().play(0))
+  now += 10_000
+  cleanup()
+  await settled()
+  expect(codes()).toEqual(['no_source'])
 })

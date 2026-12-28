@@ -1,3 +1,4 @@
+import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
 import { sessionListState } from '#/content/request-fields'
 import { Checkbox } from './shadcn/checkbox'
 import { SessionButton } from './session-button'
@@ -44,6 +45,7 @@ import {
   type ReactNode,
 } from 'react'
 import { useHydrated, MutationForm, ValidatedForm } from './post-form'
+import { prepareVisit, type PrepareVisit, usePrepare } from './prepare-request'
 import {
   useMutationSubmit,
   refusalOn,
@@ -79,7 +81,7 @@ import {
   GROUP_PICK,
   withListsOf,
 } from './request-summary'
-import { controlValues } from './session-actions'
+import { controlValues } from './control-values'
 import { PROGRAMS, SESSIONS, spoken, SESSION_EDIT } from './billboard-lines'
 import { Option, MarkText, OptionHint } from './ds/option'
 import {
@@ -93,7 +95,6 @@ import { Item } from './section-parts'
 import { AppLink, Button, BusyLabel, FormButton } from './ds/button'
 import {
   sessionRequestSubmit,
-  sessionPrepareSubmit,
   sessionEditSubmit,
 } from '#/content/session-mutations'
 import type { StaleSession, PanelSlider } from '@filmes/engine'
@@ -435,40 +436,6 @@ function FixedKind({ asked }: { asked: AskedKind }) {
 
 /** A group's title inside the card: a step under a section's. */
 const CHOICE_TITLE = 'text-control-s'
-
-/** Where O que assistir? posts its form ahead of Recomendar (#1583). */
-const PREPARE_PATH = '/sessoes/nova/preparar'
-
-/** How long a request rests before it is prepared, and how many requests
- * one page prepares: each is a whole Recomendação on the server. */
-const PREPARE_DELAY = 2500
-const PREPARED_MAX = 3
-
-/** A request she set and left alone goes to the server, which computes the
- * Recomendação its Recomendar would open and writes nothing (#1583):
- * Recomendar then takes that list instead of waiting for one. The form as
- * it opened is not prepared (#2956). Nothing waits on the answer, and a
- * failure only leaves Recomendar to compute, as before. */
-function usePrepare(data: FormData | null) {
-  const first = useRef<FormData | null>(null)
-  const prepared = useRef(0)
-  useEffect(() => {
-    if (data === null) return
-    if (first.current === null) first.current = data
-    if (first.current === data || prepared.current >= PREPARED_MAX) return
-    const controller = new AbortController()
-    const timer = setTimeout(() => {
-      prepared.current += 1
-      sessionPrepareSubmit(PREPARE_PATH, data, {
-        signal: controller.signal,
-      }).catch(() => undefined)
-    }, PREPARE_DELAY)
-    return () => {
-      clearTimeout(timer)
-      controller.abort()
-    }
-  }, [data])
-}
 
 type Asked = Partial<SessionRequestForm>
 const grid = 'grid grid-cols-1 gap-3 sm:grid-cols-2'
@@ -957,6 +924,12 @@ function OriginExtras({ asked }: { asked: Asked }) {
 const FORM = 'form[action="/sessoes/nova/enviar"]'
 
 const formInPage = () => document.querySelector<HTMLFormElement>(FORM)
+
+/** The form as Recomendar would send it now. */
+const requestInPage = () => {
+  const form = formInPage()
+  return form && new FormData(form)
+}
 
 /** What the page opened with, that decides what the saved draft does. */
 type Opened = {
@@ -1506,6 +1479,7 @@ export function NewSession(props: NewSessionProps) {
   } = props
   const { casa, owner, shown, films, restoring, initialized, formKey } =
     useNewSessionPage(props)
+  const [preparing] = useState(prepareVisit)
   return (
     <SessionFrame wide back={SESSIONS.today} backTo="/">
       <div className="flex flex-col gap-group">
@@ -1542,6 +1516,7 @@ export function NewSession(props: NewSessionProps) {
           owner={owner}
           restoring={restoring}
           initialized={initialized}
+          preparing={preparing}
         />
       )}
     </SessionFrame>
@@ -1613,6 +1588,7 @@ type NewSessionFormProps = {
   owner?: string
   restoring: { current: boolean }
   initialized: { current: boolean }
+  preparing: PrepareVisit
 }
 
 /** A Casa's chip, tapped (#1578): the form is filled at
@@ -1758,6 +1734,7 @@ function useRequestForm(props: NewSessionFormProps) {
   const { options, similar, kind: startKind, draft, refusal, attendees } = props
   const asked = startingFields(draft, attendees, startKind)
   const { alert, ...post } = useRequestPost(refusal, () => {
+    props.preparing.end()
     if (props.owner) clearRequestDraft(props.owner)
   })
   const films = useChosenFilms(similar)
@@ -1949,6 +1926,36 @@ function useDraftSaver(props: NewSessionFormProps) {
   }
 }
 
+/** Her touches on the form, for the two that follow them: the draft, which
+ * keeps what she changed, and the preparation, which waits longer for a form
+ * she is still changing (#4542). Putting the draft back is not her touch. */
+function useFormTouches(
+  props: NewSessionFormProps,
+  { heard, post }: RequestForm,
+) {
+  const { preparing, restoring } = props
+  const saver = useDraftSaver(props)
+  usePrepare({
+    data: heard.data,
+    read: requestInPage,
+    sending: post.busy !== null,
+    visit: preparing,
+  })
+  const touched = () => {
+    if (!restoring.current) preparing.touch()
+  }
+  return {
+    onInput: (event: FormEvent<HTMLFormElement>) => {
+      touched()
+      saver.edited(event)
+    },
+    onClickCapture: (event: MouseEvent<HTMLFormElement>) => {
+      touched()
+      saver.tapped(event)
+    },
+  }
+}
+
 /** Why the form did not go, as it says it. */
 type Refused = { code: string; text: string } | null
 
@@ -2004,8 +2011,7 @@ function NewSessionForm(props: NewSessionFormProps) {
   const { note } = props
   const { state, alert, start } = useRequestForm(props)
   const { post, heard, choice, pages } = state
-  const saver = useDraftSaver(props)
-  usePrepare(heard.data)
+  const touches = useFormTouches(props, state)
   const bar = {
     night: nightAsked(props, state),
     busy: post.busy,
@@ -2036,8 +2042,7 @@ function NewSessionForm(props: NewSessionFormProps) {
         })
       }}
       onChange={heard.listen}
-      onInput={saver.edited}
-      onClickCapture={saver.tapped}
+      {...touches}
       onKeyDown={askEnter}
       className={ASK_FORM}
     >
@@ -2446,6 +2451,11 @@ const PAGE_FIELDS: Record<AskPageKey, (props: PageProps) => ReactNode> = {
         search={searchTagsFor}
         hint={TAG_PICKER.stepHint}
       />
+      {form.asked.filters?.allTags && (
+        <Option shape="seat" name="todas-tags" defaultChecked>
+          {EXPLORE_WORDS.allTagsChip}
+        </Option>
+      )}
       {groups(['tags'])}
     </>
   ),

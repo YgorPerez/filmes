@@ -32,5 +32,18 @@ describe('Finder shared Casa login', () => {
 test('Casa administration returns only to the personal Conta and PIN destinations', () => {
   expect(loginBack('/meu-gosto/conta')).toBe('/meu-gosto/conta')
   expect(loginBack('/meu-gosto/audio#pin')).toBe('/meu-gosto/audio#pin')
+  expect(loginBack('/para-ver?situacao=comecados')).toBe(
+    '/para-ver?situacao=comecados',
+  )
   expect(loginBack('/meu-gosto/conta?voltar=//bad')).toBeUndefined()
+})
+
+test('the login goes back to the title the app opened to cast, and to its point (#4030)', () => {
+  const film = '/transmitir?titulo=tt9000101&ponto=50'
+  const episode =
+    '/transmitir?titulo=tt9000700&episodio=tt9000712&temporada=1&numero=2&ponto=0'
+  for (const path of [film, episode, '/transmitir?titulo=tt9000101'])
+    expect(loginBack(path)).toBe(path)
+  for (const path of ['/transmitir', film + '&voltar=//bad', film + '#x'])
+    expect(loginBack(path)).toBeUndefined()
 })

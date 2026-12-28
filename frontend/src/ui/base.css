@@ -34,30 +34,6 @@
     scroll-padding-bottom: calc(var(--action-bar-room, 96px) + 8px);
   }
 
-  /* The slim header (`slim-header.tsx`, #3674) stays over the top, its line
-   * included. On a phone, what sticks goes under it (`--page-top`), what is
-   * scrolled into view or focused stops below it, so a section asks no room
-   * for it again (`--bar-clear`), and a player leaves it room (`--bar-room`).
-   * A page's action bar takes it away with the tabs. From 900px the shell
-   * says its own `--page-top`. */
-  @media (width < 900px) {
-    html:has([data-slim-header]):not(
-        :has([data-slim-header] ~ * [data-action-bar])
-      ) {
-      scroll-padding-top: var(--page-top);
-      --page-top: 57px;
-      /* `--page-top` and 1rem: change it with that one. The sum in a calc()
-       * passes the CSS weight limit. */
-      --bar-room: 73px;
-      --bar-clear: 0px;
-    }
-
-    /* What is in it is above that room already. */
-    [data-slim-header] * {
-      scroll-margin-top: calc(-1 * var(--page-top));
-    }
-  }
-
   /* What is in the action bar is above that room already: without this,
    * focusing one of its buttons scrolled the page by the bar's height,
    * each time (#968). */
@@ -396,4 +372,39 @@
     color-mix(in oklab, var(--color-canvas) 85%, transparent) 40%,
     var(--color-canvas)
   );
+}
+
+/* A report's table (`operations.tsx`). On a phone each row stacks as
+ * "column: value" lines under its name; a cell with no `data-label` is one
+ * line that says why. */
+@utility report-table {
+  & :is(td, th) {
+    padding: 0.375rem 0.5rem;
+  }
+  @media (width < 40rem) {
+    &,
+    & :is(tbody, tr, th, td) {
+      display: block;
+    }
+    & tr {
+      padding-block: 0.375rem;
+    }
+    & th {
+      padding-inline: 0;
+    }
+    & td {
+      padding: 0.25rem 0;
+    }
+    & td[data-label] {
+      display: flex;
+      justify-content: space-between;
+      gap: 0.625rem;
+      text-align: right;
+    }
+    & td::before {
+      color: var(--color-fg-2);
+      text-align: left;
+      content: attr(data-label);
+    }
+  }
 }

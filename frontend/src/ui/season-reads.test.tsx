@@ -67,6 +67,9 @@ const answer = (season: number, sourceFailed = false) =>
       season,
       number: Number(e.code.at(-1)),
       runtime: null,
+      today: '2026-11-20',
+      airDate: e.code === 'T1E1' ? '2026-11-21' : undefined,
+      year: 2026,
       synopsis: `Sinopse de ${e.code}`,
     })),
     sourceFailed,
@@ -78,18 +81,22 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 
-function Seasons({ page }: { page: FilmPage }) {
+function Seasons({ page, season }: { page: FilmPage; season?: number }) {
   const show = useShowControls([], () => undefined)
-  return <ShowSeasons show={show} page={page} />
+  return <ShowSeasons show={show} page={page} season={season} />
 }
 
 /** The page open, in a browser whose reads `client` keeps. */
-async function open(page = pageAt(), client = new QueryClient(QUERIES)) {
+async function open(
+  page = pageAt(),
+  client = new QueryClient(QUERIES),
+  season?: number,
+) {
   let view: ReturnType<typeof render>
   await act(async () => {
     view = render(
       <QueryClientProvider client={client}>
-        <Seasons page={page} />
+        <Seasons page={page} season={season} />
       </QueryClientProvider>,
     )
   })
@@ -110,14 +117,39 @@ const selector = () => screen.getByRole('button', { name: /^Escolher tempor/ })
 const choose = async (season: number) => {
   await act(async () => selector().click())
   // The sheet comes with its first opening.
+  await act(() => vi.dynamicImportSettled())
   const row = await screen.findByRole('button', { name: `Temporada ${season}` })
   await act(async () => row.click())
 }
+
+test('only future cards warn, with a single heading after the premiere today', async () => {
+  const page = pageAt()
+  const episodes = seasons
+    .flatMap((s) => s.episodes)
+    .slice(0, 4)
+    .map((item, at) => ({
+      ...item,
+      today: '2026-11-20',
+      airDate: at === 1 ? '2026-11-20' : '2026-11-21',
+    }))
+  await open({ ...page, viewer: null, seasons: [{ number: 1, episodes }] })
+  const cards = screen.getAllByRole('listitem')
+  expect(
+    cards.map((card) =>
+      card.textContent?.includes('Pode ainda não estar disponível'),
+    ),
+  ).toEqual([true, false, true, true])
+  expect(heading(/Ainda não estrearam/)?.closest('li')).toBe(cards[2])
+})
 
 test('a Temporada she comes back to is there at once, and nothing is asked again', async () => {
   const { client, leave } = await open()
   expect(asked()).toEqual([1])
   await comes('T1E1')
+  expect(screen.getByText(/Estreia amanhã · 21 nov/)).toBeTruthy()
+  expect(screen.getByText(/Data a confirmar · 2026/)).toBeTruthy()
+  expect(screen.getByText('Pode ainda não estar disponível')).toBeTruthy()
+  expect(heading(/Ainda não estrearam/)).toBeNull()
   await choose(3)
   await comes('T3E1')
   read.mockClear()
@@ -130,6 +162,29 @@ test('a Temporada she comes back to is there at once, and nothing is asked again
   await open(pageAt(), client)
   expect(synopsis('T1E1')).not.toBeNull()
   expect(asked()).toEqual([])
+})
+
+test('sent to a Temporada (#4085), she finds it open, and may go to another', async () => {
+  await open(pageAt('T1E1'), undefined, 3)
+  expect(selector().textContent).toContain('Temporada 3')
+  await comes('T3E1')
+  expect(asked()).toEqual([3])
+  expect(screen.queryByText(/^Ainda não temos/)).toBeNull()
+  await choose(1)
+  await comes('T1E1')
+  expect(selector().textContent).toContain('Temporada 1')
+})
+
+test('sent to one with no Episódio yet, the page says so and asks for nothing', async () => {
+  await open(pageAt('T1E1'), undefined, 4)
+  expect(selector().textContent).toContain('Temporada 4')
+  expect(
+    screen.queryByText('Ainda não temos os episódios da Temporada 4.'),
+  ).not.toBeNull()
+  expect(asked()).toEqual([])
+  await choose(2)
+  await comes('T2E1')
+  expect(screen.queryByText(/^Ainda não temos/)).toBeNull()
 })
 
 test('while she browses another Temporada, her next Episódio keeps the title it had', async () => {

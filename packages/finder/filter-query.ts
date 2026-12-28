@@ -5,6 +5,7 @@ import {
   GALLERY_AGE_RATINGS,
   isGalleryYear,
   filterPair,
+  ALL_TAGS_PARAM,
 } from './filter-fields.ts'
 import { kindFields, type KindFields } from './kind-choices.ts'
 
@@ -27,6 +28,8 @@ export const SESSION_PARAMS: ListParams = {
 }
 
 const QID = /^Q\d+$/
+/** A person's id, Wikidata's or TMDB's (#3820). */
+export const PERSON_ID = /^(Q|tmdb-person-)\d+$/
 
 /** The shape of a value of each group; the engine checks the rest (a
  * Clima or a tag outside the vocabulary). An award may end in `-indicado`:
@@ -37,10 +40,10 @@ const VALID: Readonly<Record<ListFilterField, (value: string) => boolean>> = {
   tags: (v) => v.length <= 60 && /\S/.test(v),
   countries: (v) => QID.test(v),
   languages: (v) => QID.test(v),
-  people: (v) => QID.test(v),
+  people: (v) => PERSON_ID.test(v),
   sagas: (v) => QID.test(v),
-  composers: (v) => QID.test(v),
-  studios: (v) => QID.test(v),
+  composers: (v) => PERSON_ID.test(v),
+  studios: (v) => /^(Q|tmdb-company-)\d+$/.test(v),
   curatedLists: (v) => QID.test(v),
   awards: (v) => /^Q\d+(-indicado)?$/.test(v),
   decades: (v) =>
@@ -192,6 +195,9 @@ export type GallerySearch = ListFields &
     /** The title search (#1478): the films one of whose titles has it, on
      * top of every other filter. */
     readonly q?: string
+    /** The titles with every tag of `tag`, not with one of them (#3843);
+     * only with two or more. */
+    readonly todas_tags?: 'sim'
     readonly nota?: number
     /** Below this Nota do IMDb (#3173), never with `nota`. */
     readonly 'sem-nota'?: number
@@ -215,6 +221,8 @@ export type GallerySearch = ListFields &
     readonly maior_nota?: 'sim'
     /** Every title but those (#3173). */
     readonly 'sem-maior_nota'?: 'sim'
+    /** Public cinema listings on the web, including pre-sales. */
+    readonly cinema?: 'sim'
     readonly ordem?: GallerySort
   }
 
@@ -271,6 +279,7 @@ const KEYS = [
   'sem-tipo',
   'q',
   ...LIST_KEYS,
+  ALL_TAGS_PARAM,
   'nota',
   'sem-nota',
   'votos',
@@ -284,6 +293,7 @@ const KEYS = [
   'sem-lista',
   'maior_nota',
   'sem-maior_nota',
+  'cinema',
   'ordem',
 ] as const satisfies ReadonlyArray<keyof GallerySearch>
 
@@ -359,6 +369,9 @@ export function gallerySearch(search: Record<string, unknown>): GallerySearch {
     ...kindFields(search),
     q: titleQuery(search.q),
     ...lists,
+    [ALL_TAGS_PARAM]: String(lists.tag).includes(',')
+      ? yes(search[ALL_TAGS_PARAM])
+      : undefined,
     ...oneSide('nota', rating(search.nota), rating(search['sem-nota'])),
     ...oneSide('votos', votes(search.votos), votes(search['sem-votos'])),
     // Both sides stay: a child's limit holds over what she asks (#1957).
@@ -381,6 +394,7 @@ export function gallerySearch(search: Record<string, unknown>): GallerySearch {
       yes(search.maior_nota),
       yes(search['sem-maior_nota']),
     ),
+    cinema: yes(search.cinema),
     ordem: sort(search.ordem),
   }
   return Object.fromEntries(
@@ -416,10 +430,10 @@ export function galleryHref(search: GallerySearch): string {
   return text === '' ? GALLERY_PATH : `${GALLERY_PATH}?${text}`
 }
 
-/** Shared discovery never opens a personal list by id. Group results use
+/** Shared discovery has neither private lists by id nor the site's Cinemas. Group results use
  * Session filters, even if the request still carries individual fields. */
 export function discoverySearch(filters: Record<string, unknown>) {
-  const { lista_id: _, ...shared } = filters
+  const { lista_id: _, cinema: _cinema, ...shared } = filters
   if (!shared.grupo) return gallerySearch(shared)
   for (const field of INDIVIDUAL_FILTERS) delete shared[field]
   delete shared.visto
@@ -432,6 +446,7 @@ export const VISITOR_SORTS = GALLERY_SORTS.filter((sort) => sort !== 'prevista')
 /** The filters that are not a list, each one value (#1102: each has a
  * chip in the band). */
 export const OTHER_FILTERS = [
+  ALL_TAGS_PARAM,
   'nota',
   'sem-nota',
   'votos',
@@ -445,6 +460,7 @@ export const OTHER_FILTERS = [
   'sem-lista',
   'maior_nota',
   'sem-maior_nota',
+  'cinema',
 ] as const satisfies ReadonlyArray<keyof GallerySearch>
 export type OtherFilter = (typeof OTHER_FILTERS)[number]
 

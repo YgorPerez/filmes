@@ -103,7 +103,8 @@ export function installHooks(folder: string): { ok: boolean; text: string } {
     ok: true,
     text:
       `installed: core.hooksPath = ${HOOKS_PATH}, for every worktree. ` +
-      'pre-push checks suppressions and master history. Tests run in CI; `git push --no-verify` skips it. ' +
+      'pre-commit fixes the format and lint of the files in the commit; pre-push checks suppressions and master history. ' +
+      'Tests run in CI; `--no-verify` skips either. ' +
       HOW_TO_REFUSE,
   }
 }

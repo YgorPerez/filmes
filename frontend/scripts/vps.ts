@@ -42,7 +42,7 @@
 import { spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { keyFile } from './ssh-key.ts'
 import { duration, stopwatch } from './stopwatch.ts'
 import {
@@ -146,6 +146,14 @@ const SSH_CONNECT_TIMEOUT_SECONDS = 15
  * minutes without an answer pass, since the swap goes on by itself. */
 const SSH_ALIVE = ['ServerAliveInterval=15', 'ServerAliveCountMax=20'] as const
 
+/** What a transfer may take of the VPS, whose one vCPU and one disk serve the
+ * site. The end of a 590 MB upload once held the site for 10 s (#4080), and
+ * nobody knows yet whether by the disk or by the CPU: rsync there runs only when
+ * nothing else wants either, and what goes up, in KiB/s of the compressed
+ * stream, is slower than the disk writes. */
+const GENTLE_RSYNC = '--rsync-path=nice -n 19 ionice -c 3 rsync'
+const UPLOAD_LIMIT = '--bwlimit=8192'
+
 /** Growing waits before each of the 3 retries of a failed SSH connection
  * (#1835): 2 s, 4 s, 8 s (4 attempts in total). */
 const SSH_RETRY_WAITS_MS = [2_000, 4_000, 8_000] as const
@@ -185,7 +193,22 @@ function isPreConnectFailure(
   )
 }
 
-/** The short reason from a pre-connect line, without the host or port. */
+/** Whether `scp` lost its connection, before the files or among them. It is
+ * safe to send them again: they go to `upload/`, which the step before emptied
+ * and only the swap reads. */
+function isDroppedCopy({ error, status, stderr }: SshCommandResult) {
+  if (error) return false
+  if (/Permission denied|Host key verification failed/.test(stderr))
+    return false
+  // OpenSSH 9 leaves 255 when the connection falls, and older ones 1.
+  return (
+    isPreConnectFailure(stderr, { allowScpClose: true }) ||
+    status === 255 ||
+    stderr.split(/\r?\n/).some((line) => SCP_CLOSE_LINE.test(line.trim()))
+  )
+}
+
+/** The short reason in what OpenSSH wrote, without the host or port. */
 function connectionReason(log: string) {
   return (
     [
@@ -193,9 +216,18 @@ function connectionReason(log: string) {
       'Connection refused',
       'Connection closed by remote host',
       'Connection reset by peer',
+      'closed by remote host',
+      'Broken pipe',
+      'not responding',
+      'No route to host',
+      'Network is unreachable',
+      'Software caused connection abort',
+      'mux_client',
       'Temporary failure in name resolution',
       'Permission denied',
       'Host key verification failed',
+      'Connection closed',
+      'lost connection',
     ].find((reason) => log.includes(reason)) ?? 'connection failed'
   )
 }
@@ -318,7 +350,7 @@ type SshSession = {
 }
 
 /** Runs `attemptOnce` up to `1 + waitsMs.length` times, retrying only when
- * `canRetry` proves the connection failed before anything ran remotely. */
+ * `canRetry` proves that running it again is safe. */
 function runWithRetry(
   config: RetryConfig,
   command: 'ssh' | 'scp' | 'rsync',
@@ -393,17 +425,18 @@ function runScp(session: SshSession, folder: string, names: readonly string[]) {
       )
       return { result, log: result.stderr }
     },
-    (r, log) =>
-      !r.error &&
-      (r.status === 255 || r.status === 1) &&
-      r.stdout.length === 0 &&
-      isPreConnectFailure(log, { allowScpClose: true }),
+    isDroppedCopy,
     (r, attempts) =>
       `scp failed${attemptSuffix(attempts)} (${failureDetail(r)}).`,
   )
 }
 
-function runRsync(session: SshSession, args: string[], failed: string) {
+function runRsync(
+  session: SshSession,
+  args: string[],
+  failed: string,
+  cwd?: string,
+) {
   runWithRetry(
     session.retry,
     'rsync',
@@ -412,7 +445,11 @@ function runRsync(session: SshSession, args: string[], failed: string) {
         const ssh = ['ssh', '-E', logFile, ...session.sshOpts]
           .map(shellWord)
           .join(' ')
-        return session.exec('rsync', ['--compress', '-e', ssh, ...args], {})
+        return session.exec(
+          'rsync',
+          ['--compress', GENTLE_RSYNC, '-e', ssh, ...args],
+          { cwd },
+        )
       })
       return { result, log }
     },
@@ -432,8 +469,9 @@ function runRsync(session: SshSession, args: string[], failed: string) {
  *
  * A connection that fails before anything runs on the VPS (DNS, TCP connect,
  * or banner exchange, proved by `ssh`'s own `-E` log and empty stdout) is
- * retried with growing waits (#1835). Any ambiguous failure or failure after
- * the command may have started stops immediately without replaying. */
+ * retried with growing waits (#1835), and so is a copy of files that lost its
+ * connection midway. Any other ambiguous failure, or failure after the command
+ * may have started, stops immediately without replaying. */
 export function overSsh(target: Target, sshOptions: OverSshOptions = {}): Vps {
   const {
     waitsMs = SSH_RETRY_WAITS_MS,
@@ -479,25 +517,35 @@ export function overSsh(target: Target, sshOptions: OverSshOptions = {}): Vps {
     upload: (folder, names) => runScp(session, folder, names),
     send: (file, to) =>
       // Writes straight into the part, so an interrupted transfer keeps
-      // what arrived and the next one only sends the rest.
+      // what arrived and the next one only sends the rest. rsync runs in the
+      // file's folder, as in `receive`.
       runRsync(
         session,
         [
           '--compress-choice=zstd',
+          UPLOAD_LIMIT,
           '--inplace',
-          file,
+          `./${basename(file)}`,
           `${session.account}:${to}`,
         ],
         'run it again to resume.',
+        dirname(file),
       ),
     receive: (from, to) =>
       // The local file is the basis of the delta; the new one is written
       // beside it and renamed over it at the end, so an interrupted transfer
-      // leaves the old file whole and its part in `.rsync-partial/`.
+      // leaves the old file whole and its part in `.rsync-partial/`. rsync
+      // runs in the file's folder: it reads the `C:` of a Windows path as a
+      // host.
       runRsync(
         session,
-        ['--partial-dir=.rsync-partial', `${session.account}:${from}`, to],
-        'the local database is as it was; run it again to resume.',
+        [
+          '--partial-dir=.rsync-partial',
+          `${session.account}:${from}`,
+          `./${basename(to)}`,
+        ],
+        'the local file is as it was; run it again to resume.',
+        dirname(to),
       ),
   }
 }

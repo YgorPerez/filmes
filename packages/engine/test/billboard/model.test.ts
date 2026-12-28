@@ -30,7 +30,11 @@ import {
   type Vars,
 } from '../../src/index.ts'
 import { doc, useFixture, type Fixture } from '../fixture.ts'
-import { tasteWeights, weightsWith } from '../recommendation/support.ts'
+import {
+  loveHelena,
+  tasteWeights,
+  weightsWith,
+} from '../recommendation/support.ts'
 import { RECORDINGS } from '../sources/support.ts'
 import { DatabaseSync } from 'node:sqlite'
 
@@ -64,6 +68,7 @@ describe('model', () => {
   describe('the Ficha técnica on the card (#572)', () => {
     test("each card carries its film's Ficha técnica, TMDB's extras included", async () => {
       const fixture = useFixture()
+      await loveHelena(fixture)
       const session = await recommend(fixture, { attendees: ['dono'] })
       const tmdb = { FILMES_TMDB_CHAVE: 'x', FILMES_GRAVACOES: RECORDINGS }
 
@@ -78,7 +83,7 @@ describe('model', () => {
       const hours = out.billboard.films.find((f) => f.id === 'tt9000104')!
       expect(hours.details).toMatchObject({
         ageRating: '12',
-        originalLanguages: [{ id: 'Q5146', name: 'português' }],
+        originalLanguages: [{ id: 'Q5146', name: 'português', code: 'pt' }],
         crew: { director: [{ id: 'Q9000001', name: 'Helena Prado' }] },
       })
     })
@@ -99,6 +104,7 @@ describe('model', () => {
   describe('the Cartaz model', () => {
     test('leaving by a Restrição or a Veto says which', async () => {
       const fixture = useFixture()
+      await loveHelena(fixture)
       const first = await recommend(fixture, { attendees: ['dono'], count: 7 })
       const id = first.session.id
       const f = first.films
@@ -672,7 +678,10 @@ describe('sections', () => {
     await fixture.ok(
       Effect.gen(function* () {
         const { frontmatter, body } = yield* readSession(id)
-        const all = body.split('\n')
+        // A Session from before the reasons (#3826), whose lines are the card's.
+        const all = body
+          .split('\n')
+          .filter((line) => !line.startsWith('     - Motivo: '))
         for (const [index, texts] of [[0, lines] as const, ...more]) {
           const film = session.films[index]!
           const at = all.findIndex((l) => l.includes(film.id))
@@ -691,6 +700,80 @@ describe('sections', () => {
       }),
     )
   }
+
+  describe('the line of a row, in a Session saved with the Força (#3829)', () => {
+    /** Two films, each Presente with these lines and nothing else. */
+    const savedWith = async (
+      fixture: Fixture,
+      films: ReadonlyArray<Readonly<Record<'Bruno' | 'Iara', string>>>,
+    ) => {
+      const session = await recommend(fixture, {
+        attendees: ['bruno', 'iara'],
+        count: films.length,
+      })
+      const id = session.session.id
+      await fixture.ok(
+        Effect.gen(function* () {
+          const { frontmatter, body } = yield* readSession(id)
+          let at = -1
+          const lines = body.split('\n').flatMap((line) => {
+            if (/^\d+\. /u.test(line)) at++
+            if (line.startsWith('     - ')) return []
+            const name = line.replace('   - ', '')
+            return name === 'Bruno' || name === 'Iara'
+              ? [line, `     - Evidência: ${films[at]![name]}`]
+              : [line]
+          })
+          yield* writeSession(id, frontmatter, lines.join('\n'))
+        }),
+      )
+      return id
+    }
+    const strong = (text: string) =>
+      `${text} · Fonte: Wikidata · Força: forte · Tipo: metadado`
+    const moderate = (text: string) =>
+      `${text} · Fonte: Wikidata · Força: moderada · Tipo: metadado`
+    const HELENA = 'dirigido por Helena Prado'
+
+    test('the row says the strongest, its own before one that every film has, and one against it last', async () => {
+      const fixture = useFixture()
+      const id = await savedWith(fixture, [
+        { Bruno: strong(HELENA), Iara: strong('com Rui Tavares no elenco') },
+        { Bruno: strong(HELENA), Iara: moderate('tem farol') },
+        {
+          Bruno: strong(HELENA),
+          Iara: strong('com Ana Serra no elenco') + AGAINST,
+        },
+      ])
+
+      const model = await fixture.ok(billboardModel({ session: id }))
+
+      expect(
+        model.films.map(({ lines, rowLine }) => lines[rowLine!.list]?.text),
+      ).toEqual(['com Rui Tavares no elenco', HELENA, HELENA])
+      expect(model.films[2]?.lines.map(({ against }) => against)).toContain(
+        true,
+      )
+    })
+
+    test('no line has the Força, but for an installed app that asks for it', async () => {
+      const fixture = useFixture()
+      const id = await savedWith(fixture, [
+        { Bruno: strong(HELENA), Iara: moderate('tem farol') },
+      ])
+
+      const model = await fixture.ok(billboardModel({ session: id }))
+      const installed = await fixture.ok(
+        billboardModel({ session: id, installedApp: true }),
+      )
+
+      expect(model.films[0]?.lines).toHaveLength(2)
+      expect(JSON.stringify(model)).not.toMatch(/"strength"/u)
+      expect(installed.films[0]?.lines.map(({ strength }) => strength)).toEqual(
+        ['strong', 'moderate'],
+      )
+    })
+  })
 
   describe('the Cartaz by Motivo, the link it names (#1088)', () => {
     test('a cast link names the actor and the film it starts from, without "gosta de"', async () => {
@@ -846,10 +929,15 @@ describe('verify', () => {
   const TMDB = { FILMES_TMDB_CHAVE: 'x', FILMES_GRAVACOES: RECORDINGS }
 
   /** Dono and Teo, the Dono's turn, up to 2h, in Portuguese: the setup most
-   * tests share. Portuguese keeps Helena Prado's two films on top, As Horas
-   * Lentas and Sal e Ferrugem. */
-  const ownerAndTeo = (fixture: Fixture, count: number, vars: Vars = {}) =>
-    openSession(
+   * tests share. He loves Helena Prado, so her two films in Portuguese
+   * lead, As Horas Lentas and Sal e Ferrugem. */
+  const ownerAndTeo = async (
+    fixture: Fixture,
+    count: number,
+    vars: Vars = {},
+  ) => {
+    await loveHelena(fixture)
+    return openSession(
       fixture,
       {
         attendees: ['dono', 'teo'],
@@ -860,6 +948,7 @@ describe('verify', () => {
       },
       vars,
     )
+  }
 
   const duration = (minutes: number) =>
     `${Math.floor(minutes / 60)}h${String(minutes % 60).padStart(2, '0')}`
@@ -879,7 +968,7 @@ describe('verify', () => {
 
 Fato sobre 1 de 2; sem fato: Teo
 
-- ●●● **Você:** deu 10 de 10 a O Farol de Areia (2012), também de Helena Prado (Letterboxd do Bruno, 2025-06-01) *(nota)*
+- ●●● **Você:** disse "adoro Helena Prado"; dirigido por Helena Prado (conversa com o Dono, 2026-11-20) *(declarado)*
 - ●○○ **Teo:** sem fato *(palpite)*
 - ●●● **Filme:** duração 1h44, dentro do limite de 2h (IMDb) *(metadado)*
 
@@ -893,7 +982,7 @@ Fato sobre 1 de 2; sem fato: Teo
 
 Fato sobre 1 de 2; sem fato: Teo
 
-- ●○○ **Você:** deu 9 de 10 a Maré Baixa (2015), também de Helena Prado (Letterboxd do Bruno, 2024-02-10) *(nota)*
+- ●●● **Você:** disse "adoro Helena Prado"; dirigido por Helena Prado (conversa com o Dono, 2026-11-20) *(declarado)*
 - ●○○ **Teo:** sem fato *(palpite)*
 
 ---
@@ -971,7 +1060,7 @@ Uma linha de cabeçalho.
       const answer = `Você e Teo · até 2h · vez do Bruno.
 
 **1. As Horas Lentas** (2021, 1h44)
-- **Você:** deu 10 de 10 a O Farol de Areia (2012), também de Helena Prado (Letterboxd do Bruno, 2025-06-01) *(forte, nota)*
+- **Você:** disse "adoro Helena Prado"; dirigido por Helena Prado (conversa com o Dono, 2026-11-20) *(forte, declarado)*
 - **Teo:** sem fato *(fraca, palpite)*
 - **Filme:** duração 1h44, dentro do limite de 2h (IMDb) *(forte, metadado)*
 
@@ -1001,13 +1090,13 @@ Depois, me conte o que viram e como foi.`
       const fixture = useFixture()
       const out = await ownerAndTeo(fixture, 2, TMDB)
       const invalid = [
-        '- ●●○ **Você:** deu 10 de 10 a O Farol de Areia (2012), também de Helena Prado (Letterboxd do Bruno, 2025-06-01) *(nota)*',
+        '- ●●○ **Você:** disse "adoro Helena Prado"; dirigido por Helena Prado (conversa com o Dono, 2026-11-20) *(declarado)*',
         '- ●●● **Teo:** sem fato *(palpite)*',
         '- ●○○ **Você e Ana:** sem fato *(palpite)*',
         'Vai ser a noite perfeita para os dois.',
       ]
       const answer = IN_BLOCKS.replace(
-        '- ●●● **Você:** deu 10 de 10 a O Farol de Areia (2012), também de Helena Prado (Letterboxd do Bruno, 2025-06-01) *(nota)*',
+        '- ●●● **Você:** disse "adoro Helena Prado"; dirigido por Helena Prado (conversa com o Dono, 2026-11-20) *(declarado)*',
         invalid[0] ?? '',
       )
         .replace(
@@ -1038,7 +1127,7 @@ Depois, me conte o que viram e como foi.`
         (await verify(fixture, out.session.id, answer)).invalidLines,
       ).toEqual([
         swapped,
-        '- ●○○ **Você:** deu 9 de 10 a Maré Baixa (2015), também de Helena Prado (Letterboxd do Bruno, 2024-02-10) *(nota)*',
+        '- ●●● **Você:** disse "adoro Helena Prado"; dirigido por Helena Prado (conversa com o Dono, 2026-11-20) *(declarado)*',
         '- ●○○ **Teo:** sem fato *(palpite)*',
       ])
     })
@@ -1071,6 +1160,7 @@ Fato sobre 1 de 3; sem fato: Teo e Iara
 
     test('does not take Evidence of another film of the same Session', async () => {
       const fixture = useFixture()
+      await loveHelena(fixture)
       const out = await openSession(fixture, {
         attendees: ['dono'],
         maxDuration: 120,
@@ -1139,6 +1229,7 @@ Fato sobre 1 de 3; sem fato: Teo e Iara
 
     test('a trigger guess with a source marker in the topic stays literal', async () => {
       const fixture = useFixture()
+      await loveHelena(fixture)
       const topic = 'a dog dies · Fonte: inventada'
       const out = await fixture.ok(
         recommendSession({ attendees: ['dono'], count: 1, triggers: [topic] }),

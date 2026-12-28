@@ -18,14 +18,12 @@ import {
 } from '#/content/terms'
 import { CREDITS_PATH } from '#/content/paths'
 import { publicListPath } from '#/content/session-request'
-import {
-  BLOCKED_PATH,
-  watchPagePath,
-  REACTIONS_SEND_PATH,
-} from '#/content/person-action'
+import { watchPagePath, REACTIONS_SEND_PATH } from '#/content/person-action'
+import { BLOCKED_PATH } from '#/content/moderation-form'
 import { historyWatchPath } from '#/content/history-paths'
 import { isReactionAnswer } from '#/content/reaction-search'
 import { reactionsSubmit } from '#/content/reactions'
+import { excerpt } from '@filmes/finder/excerpt'
 import { blockRow, FEED_ITEM } from '@filmes/finder/feed-words'
 import { FIND_PEOPLE } from '@filmes/finder/find-people'
 import { starsLabel } from '@filmes/finder/stars'
@@ -50,13 +48,12 @@ import {
   FEED_WORDS,
   WATCHED,
   WRITEUPS,
-  excerpt,
   SPOILER,
 } from './social-labels'
 import { SegmentedLinks } from './ds/segmented-links'
 import { RowMenu } from './ds/fold-row'
 import { LinkList } from './ds/link-list'
-import type { ListPages } from './social-queries'
+import type { ListPages } from './cursor-list'
 import {
   LoadMore,
   type LoadMoreWords,
@@ -548,13 +545,16 @@ const ANSWER =
   'inline-flex min-h-control min-w-control cursor-pointer items-center gap-1.5 text-caption text-fg-2 tabular-nums hover:text-fg'
 
 /** The heart, given here, and the balloon, which opens the comments on the item's page (#2960), each with its count. */
-function Answers({
+export function Answers({
   item: { counts, target },
   href,
+  back = '/amigos',
   onHeart,
 }: {
-  item: FeedCard
+  item: Pick<FeedCard, 'counts' | 'target'>
   href: string
+  /** Where the form lands without the script. */
+  back?: string
   onHeart?: OnHeart
 }) {
   const [refused, setRefused] = useState<string>()
@@ -597,7 +597,7 @@ function Answers({
             values={{
               acao: hearted ? 'descurtir' : 'curtir',
               alvo: target,
-              voltar: '/amigos',
+              voltar: back,
             }}
             action={REACTIONS_SEND_PATH}
           >

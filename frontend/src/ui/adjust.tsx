@@ -20,7 +20,8 @@ import {
 import { type TagChip, labelOf } from './request-summary'
 import { FilterGroupSection, type FilterGroup } from './ds/filter-sheet'
 import { FILTER_SHEET, clearGroup, type FilterState } from './ds/filter-state'
-import { LIST_FILTERS, listGroups, GALLERY } from './gallery-query'
+import { listGroups, GALLERY } from './gallery-query'
+import { LIST_FILTERS } from '@filmes/finder/filter-options'
 import { useLearned, TriToggle } from './list-filters'
 import type {
   SeedGridFilters,
@@ -33,8 +34,8 @@ import type { GridTile, TagAnswer } from '#/platform/people'
 import { SessionCover } from './session-frame'
 import { InlineIcon as Icon, InlineIcon } from './ds/icons'
 import type { ChosenFilm } from './film-lookup'
-import { QuickMenu, type Choice } from './gallery'
-import { FinderCardSkeleton } from './ds/finder-card'
+import { QuickMenu, type Choice } from './gallery-filters'
+import { FinderCardSkeleton } from './ds/finder-card-skeleton'
 import { SearchingTags } from './ds/searching'
 import { Skeleton } from './ds/skeleton'
 import {
@@ -44,7 +45,7 @@ import {
   CarouselNext,
   CarouselPrevious,
 } from './shadcn/carousel'
-import { controlValues } from './session-actions'
+import { controlValues } from './control-values'
 import { panelDefaultField, panelField } from '#/content/request-form'
 import { ADJUST, TAG_PICKER } from '@filmes/finder/ask-fields'
 import { reportFailure } from '@filmes/finder/failure-report'
@@ -816,7 +817,7 @@ function TileButton({
       aria-pressed={picked}
       aria-disabled={dim || undefined}
       onClick={() => !dim && onToggle(tile)}
-      className={`relative flex flex-col gap-1.5 rounded-md text-left ${picked ? 'ring-4 ring-fg ring-offset-2 ring-offset-raised' : ''} ${dim ? 'cursor-not-allowed opacity-40' : 'cursor-pointer'}`}
+      className={`relative flex flex-col gap-1.5 rounded-md text-left ${dim ? 'cursor-not-allowed opacity-40' : 'cursor-pointer'}`}
     >
       <SessionCover
         poster={tile.poster}
@@ -824,6 +825,20 @@ function TileButton({
         sizes={sizes}
         className="w-full"
       />
+      {/* Not `ring-*`, whose first use brings fifteen rules to every page,
+       * nor the button's own outline, which is its focus. */}
+      {picked && (
+        <span
+          aria-hidden
+          className="pointer-events-none absolute"
+          style={{
+            inset: -2,
+            border: '2px solid var(--color-raised)',
+            borderRadius: 'calc(var(--radius-md) + 2px)',
+            outline: '4px solid var(--color-fg)',
+          }}
+        />
+      )}
       {picked && (
         <span
           aria-hidden

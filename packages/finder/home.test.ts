@@ -19,7 +19,13 @@ import {
   TitleSearch,
   pressSearchKey,
 } from './title-search.ts'
-import { heroAction, imdbText, runtimeText, titleFacts } from './title-facts.ts'
+import {
+  heroAction,
+  imdbText,
+  resumeFacts,
+  runtimeText,
+  titleFacts,
+} from './title-facts.ts'
 import { seenStamp } from './title-card.ts'
 import {
   cardActions,
@@ -34,6 +40,8 @@ import {
   shownCard,
   groupShelf,
   returnToShelf,
+  listOf,
+  SEE_ALL,
   homeRows,
   trailerStart,
   withoutContinue,
@@ -137,6 +145,7 @@ const shelves = [
   { slug: 'aposta', title: 'Aposta', films: [film('d')] },
   { slug: 'lancamentos', title: 'Lançamentos', films: [film('e')] },
   { slug: 'da-sua-lista', title: 'Da sua lista', films: [film('f')] },
+  { slug: 'estreias', title: 'Estreias de séries', films: [film('n')] },
   { slug: 'tenso', title: 'Tenso', films: [film('g')] },
   { slug: 'pra-pensar', title: 'Pra pensar', films: [] },
 ]
@@ -152,7 +161,7 @@ void test('the first visit keeps the catalog label on both the shelf and the her
   assert.equal(homeHero(rows)?.id, 'a')
 })
 
-void test('the home follows the map: continue, Para você, moods, lists, releases, Aposta', () => {
+void test('the home follows the map: continue, Para você, moods, lists, releases, the shows that open, Aposta', () => {
   const rows = homeRows({ shelves, unfinished: [film('z')] })
   assert.deepEqual(
     rows.map((row) => row.key),
@@ -163,6 +172,7 @@ void test('the home follows the map: continue, Para você, moods, lists, release
       'tenso',
       'da-sua-lista',
       'lancamentos',
+      'estreias',
       'aposta',
       'series',
     ],
@@ -260,6 +270,17 @@ void test('a title she removed leaves Continuar assistindo and starts over', () 
   )
 })
 
+void test('a future episode on Continuar assistindo says when to return, including a different year', () => {
+  const episode = { code: 'T2E1', airDate: '2027-01-02', today: '2026-12-30' }
+  const film = { title: 'Vila', episode, position: 0 }
+  assert.equal(cardLabel(film), 'Vila, Em dia · Próximo em 2 jan 2027')
+  assert.equal(cardLabel({ ...film, position: 30000 }), 'Vila, T2E1')
+  assert.equal(
+    cardLabel({ ...film, episode: { ...episode, today: '2027-01-02' } }),
+    'Vila, T2E1',
+  )
+})
+
 void test('a title card says the Nota prevista and her Nota in stars, and the IMDb out of 10', () => {
   const film = {
     title: 'A longa viagem de volta para casa',
@@ -287,6 +308,34 @@ void test('a title card says the Nota prevista and her Nota in stars, and the IM
     cardLabel({ title: 'Maré Baixa', year: 2010, seen: 8 }),
     'Maré Baixa (2010), Já vi · 4 de 5 estrelas',
   )
+})
+
+void test('a card she resumes says her Episódio and the time left (#3962)', () => {
+  const minutes = (n: number) => n * 60_000
+  const film = { year: 2019, runtimeMinutes: 96 }
+  const episode = { code: 'T2E4', title: 'O forno a lenha' }
+  const at = (position: number, lengthMs?: number) => ({
+    position: minutes(position),
+    lengthMs: lengthMs && minutes(lengthMs),
+  })
+  assert.equal(
+    resumeFacts({ kind: 'show', year: 2021, ...at(12, 31), episode }),
+    'T2E4 O forno a lenha · faltam 19min',
+  )
+  assert.equal(
+    resumeFacts({ ...film, ...at(40, 104) }),
+    'faltam 1h04 · 2019 · 1h36',
+  )
+  // Not one minute less than there is, and one alone is singular.
+  assert.equal(resumeFacts({ ...at(94.2, 96) }), 'faltam 2min')
+  assert.equal(resumeFacts({ ...at(95.5, 96) }), 'falta 1min')
+  // The next Episódio, not started: only its code, when it has no name.
+  assert.equal(
+    resumeFacts({ ...at(0, 31), episode: { code: 'T2E5', title: '' } }),
+    'T2E5',
+  )
+  // Without a length nobody knows how much is left.
+  assert.equal(resumeFacts({ ...film, ...at(40) }), '2019 · 1h36')
 })
 
 void test('one pt-BR formatting for the IMDb, the runtime and the facts line', () => {
@@ -921,4 +970,30 @@ await test('the focus follows its card only when the new rows moved it (#3422)',
   assert.equal(moved(row('leve', 'b', 'c')), true)
   assert.equal(moved(row('continuar', 'a'), row('leve', 'c', 'b')), true)
   assert.equal(moved(row('continuar', 'b'), row('leve', 'c')), true)
+})
+
+await test('the remote on Ver todos keeps its place, with the last card behind it (#4086)', () => {
+  const row = (key: string, ...ids: string[]) => ({
+    key,
+    title: key,
+    films: ids.map((id) => ({ id })),
+  })
+  const rows = [row('leve', 'a'), row('estreias', 'b', 'c')]
+  const at = { id: SEE_ALL.id, row: 'estreias', number: 1, index: 2 }
+  assert.equal(openingTitle(rows, at)?.film.id, 'c')
+  assert.equal(shownCard(rows, at)?.film.id, 'c')
+  assert.equal(cardMoved(rows, [row('leve', 'z'), rows[1]!], at), false)
+  assert.equal(cardMoved(rows, [rows[0]!, row('estreias', 'b')], at), true)
+  assert.equal(cardMoved(rows, [rows[0]!], at), true)
+  assert.deepEqual(listOf('estreias'), {
+    destaque: 'lancamentos',
+    tipo: 'serie',
+  })
+  assert.equal(listOf('leve'), undefined)
+})
+
+await test('a Lançamento’s card says its opening after the title (#4086)', () => {
+  const release = { date: '25 dez', place: 'Temporada 2' }
+  const card = { title: 'Vila', kind: 'show', newSeason: 2, release }
+  assert.equal(cardLabel(card), 'Vila, 25 dez, Temporada 2')
 })

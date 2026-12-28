@@ -50,7 +50,7 @@ import {
   type SqliteError,
   type Row,
 } from '../sqlite/Sqlite.ts'
-import { field, truthy } from '../sources/Source.ts'
+import { field, truthy } from '../sources/json.ts'
 import { TMDB_ATTRIBUTION, Tmdb, type TmdbMovie } from '../sources/Tmdb.ts'
 import {
   filmKey,
@@ -242,7 +242,7 @@ const byTmdbId = (
     const rows = yield* db.all(
       `SELECT imdb FROM slugs_letterboxd WHERE tmdb = ? AND imdb IS NOT NULL
        UNION SELECT i.valor FROM metadados_wikidata t
-       JOIN metadados_wikidata i ON i.item = t.item AND i.propriedade = 'P345'
+       CROSS JOIN metadados_wikidata i ON i.item = t.item AND i.propriedade = 'P345'
        WHERE t.propriedade = 'P4947' AND t.valor = ?
        ORDER BY 1`,
       tmdbId,

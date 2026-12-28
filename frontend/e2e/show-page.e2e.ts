@@ -19,6 +19,35 @@ import {
   test,
 } from './support'
 
+test('episode details expand and collapse without starting playback', async ({
+  page,
+}, info) => {
+  const email = 'episode-details@example.org'
+  await addOwner('Episode Details', email)
+  await loginAs(page, email)
+  await page.route('https://image.tmdb.org/**', (route) =>
+    route.fulfill({ path: 'src/ui/fixture-posters/tt9000101-backdrop.svg' }),
+  )
+  await page.route('https://www.youtube-nocookie.com/**', (route) =>
+    route.fulfill({ body: '' }),
+  )
+  await page.goto('/serie/tt9050701?temporada=2')
+  const card = page.locator('#tt9050713')
+  await expect(card).toContainText('A vila enfrenta uma tempestade.')
+  await card.scrollIntoViewIfNeeded()
+  await snap(page, info, 'episode-compact', card)
+  const details = card.getByRole('button', { name: 'Detalhes de T2E1' })
+  await expect(details).toHaveAttribute('aria-expanded', 'false')
+  await details.press('Enter')
+  await expect(card).toContainText('Direção · Ana')
+  await expect(details).toBeFocused()
+  await snap(page, info, 'episode-expanded', card)
+  await details.press('Space')
+  await expect(card).not.toContainText('Direção · Ana')
+  await expect(details).toBeFocused()
+  await expect(card.locator('video')).toHaveCount(0)
+})
+
 const ESTACAO = 'tt9050703'
 /** A Temporada of 1,180 Episódios, `tt93470001` on, and one of 100 (#3474). */
 const MIL_MARES = 'tt9347401'
@@ -513,9 +542,9 @@ test('a visitor browses the Temporadas and no read of one leaves the page', asyn
   await choose.hover()
   await choose.click()
   await page.getByRole('button', { name: 'Temporada 2', exact: true }).click()
-  // The Catálogo's title, which TMDB has another for.
-  await expect(page.getByRole('heading', { name: /^T2E1 · / })).toContainText(
-    'Inverno',
-  )
+  // The Catálogo's title, or TMDB's once a page has read it (#3790).
+  await expect(
+    page.getByRole('heading', { name: /^T2E1 · (Inverno|O inverno chega)$/ }),
+  ).toBeVisible()
   expect(reads).toHaveLength(0)
 })

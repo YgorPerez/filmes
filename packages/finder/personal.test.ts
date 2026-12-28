@@ -13,6 +13,7 @@ import {
   feedTarget,
   followWords,
   listSaveBody,
+  listReaction,
   moveItem,
   openedProfile,
   personalClient,
@@ -159,6 +160,17 @@ const list: ListJsonView = {
   editedOn: '2026-11-20',
   items: [{ film: 'tt0000001', title: 'Filme', year: 2020, note: 'O melhor' }],
 }
+
+void test('only public lists offer the same reactions as their feed card (#4313)', () => {
+  assert.equal(listReaction(list, 'iara'), null)
+  const shown = { ...list, visibility: 'public' } as const
+  assert.deepEqual(listReaction(shown, 'iara'), {
+    target: 'list:a1b2c3d4e5',
+    title: 'Faróis',
+    own: false,
+  })
+  assert.equal(listReaction(shown, 'bruno')?.own, true)
+})
 
 await test('a Lista line says what the site says, and one opens at its owner (#2110, #2155)', async () => {
   assert.equal(listDetails(list), '1 título, numerada, privada')
@@ -519,6 +531,8 @@ await test('Voltar names the page under the open one, or the one it all opened o
   } as const
   assert.equal(backName([], 'Amigos'), 'Amigos')
   assert.equal(backName([following], 'Amigos'), 'Amigos')
+  assert.equal(backName([following], 'Amigos', profile), 'Perfil')
+  assert.equal(backName([], 'Amigos', profile), 'Título')
   assert.equal(backName([following, profile], 'Amigos'), 'Seguindo')
   assert.equal(
     backName([{ ...following, side: 'followers' }, profile], 'Amigos'),
@@ -551,6 +565,14 @@ void test('her Conta comes back from the browser: the link goes to the phone, wh
     ['conta', { op: 'continuar' }],
     ['conta', { op: 'voltar', link }],
   ])
+})
+
+void test('a code she confirmed may not connect the Casa, and the phone says so (#3985)', async () => {
+  const answers = ['unpaired', 'done', 'something else']
+  const account = personalClient(async () => ({ status: answers.shift() }))
+  assert.equal(await account.poll(), 'unpaired')
+  assert.equal(await account.poll(), 'done')
+  assert.equal(await account.poll(), 'expired')
 })
 
 void test('without a Casa, her own Conta is who uses the phone (#3198)', async () => {
@@ -605,4 +627,26 @@ await test('the profile of someone else reads and writes by the Casa, and opens 
   await assert.rejects(bruno.start(), refused)
   await assert.rejects(bruno.askBrowser(), refused)
   assert.deepEqual(calls, [])
+})
+
+await test('Para ver is read by her Conta, in all her Casas (#3684)', async () => {
+  const asked: unknown[] = []
+  const view = { films: [], total: 0, next: null }
+  const account = personalClient(async (action, body) => {
+    asked.push([action, body])
+    return view
+  })
+  assert.deepEqual(await account.toWatch({ situacao: 'comecados' }, '40'), view)
+  assert.deepEqual(asked, [
+    [
+      'conta',
+      {
+        op: 'ler',
+        path: 'para-ver',
+        query: { situacao: 'comecados', cursor: '40' },
+      },
+    ],
+  ])
+  const old = personalClient(async () => ({ error: 'x' }))
+  await assert.rejects(old.toWatch({}))
 })

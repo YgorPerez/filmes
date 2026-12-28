@@ -51,7 +51,7 @@ import {
   STAR,
   ShelfChips,
 } from './explore-header'
-import { QuickMenu, SeenLink } from './gallery'
+import { QuickMenu, SeenLink } from './gallery-filters'
 import { ListFilterControls } from './list-filters'
 import { GridRating } from './shared-household-viewer'
 

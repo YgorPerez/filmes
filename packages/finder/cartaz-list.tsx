@@ -1,10 +1,11 @@
 // The Cartaz as a compact list on the phone and the TV (#2957), as the
 // site's (`billboard.tsx`): each film one row with its poster, year and
 // length, one Nota and the strongest reason. A tap opens the rest over the
-// page: each Presente's reasons with the Força and the Fonte (only on a
-// Presente's own phone, ADR 0017), Trocar, Já vi and the film's details.
+// page: each Presente's reasons with their numbers and the Fonte (only on
+// a Presente's own phone, ADR 0017), Trocar, Já vi and the film's details.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Modal, ScrollView, Text, View } from 'react-native'
+import { ScrollView, Text, View } from 'react-native'
+import { Modal } from './page-modal'
 import type { ViewNode } from './native-refs'
 import { Button } from './ui/button'
 import { Checkbox } from './ui/checkbox'
@@ -36,17 +37,15 @@ import {
   groupWhy,
   joinNames,
   removedLine,
-  STRENGTH_WORDS,
   thisTitle,
   withoutFactLine,
   type RowReason,
   type SessionCard,
   type SessionView,
-  type Strength,
 } from './session-view'
 import { Stars } from './star-scale'
 import { imdbText, runtimeText, seenStamp } from './title-card'
-import { GroupDetails } from './title-sections'
+import { GroupDetails, GroupReasons } from './title-sections'
 import { landFocus } from './tv-focus'
 import { BarRoom } from './viewport-root'
 
@@ -149,61 +148,47 @@ const factsOf = ({ year, runtimeMinutes }: SessionCard) =>
     .filter(Boolean)
     .join(' · ')
 
-/** The Força in three dots, as the site's: amber for the film, grey for
- * what weighs against it. */
-function StrengthDots({
-  strength,
-  against = false,
-}: {
-  strength: Strength
-  against?: boolean
-}) {
-  const filled = { strong: 3, moderate: 2, weak: 1 }[strength]
-  const ink = against ? 'border-fg-2' : 'border-mark-ink'
-  const fill = against ? 'bg-fg-2' : 'bg-mark-ink'
-  return (
-    <View
-      accessible
-      accessibilityLabel={STRENGTH_WORDS[strength]}
-      className="h-5 flex-row items-center gap-1"
-    >
-      {[1, 2, 3].map((dot) => (
-        <View
-          key={dot}
-          className={`size-2 rounded-full border-[1.5px] ${ink} ${dot <= filled ? fill : ''}`}
-        />
-      ))}
-    </View>
-  )
+/** "Iara e Teo: gosta de X". */
+const reasonText = ({ text, who }: RowReason, everyone: number) =>
+  (who?.length && who.length < everyone ? joinNames(who) + ': ' : '') + text
+
+/** The row's one reason in words: with its numbers where the Sessão has
+ * them, else as it was saved. That it weighs against the film comes first,
+ * where the row's two lines never cut it off (#3826). */
+function rowText(
+  { reasons, reason }: SessionCard,
+  view: SessionView,
+): string | undefined {
+  const row = reasons
+    ? reasons.row
+    : reason && {
+        text: reasonText(reason, view.members.length),
+        against: reason.against,
+      }
+  return row && (row.against ? 'pesa contra · ' : '') + row.text
 }
 
-/** "Iara e Teo: gosta de X", and that it weighs against the film. */
-const reasonText = ({ text, who, against }: RowReason, everyone: number) =>
-  (who?.length && who.length < everyone ? joinNames(who) + ': ' : '') +
-  text +
-  (against ? ' · pesa contra' : '')
+/** Nobody there has a Fato about the film. */
+const withoutFacts = ({ reasons, reason, why }: SessionCard) =>
+  reasons
+    ? !reasons.row && reasons.notes.length > 0 && why?.lines.length === 0
+    : !reason && why !== undefined
 
 /** The row's one reason, in two lines at most. */
 function Reason({ card, view }: { card: SessionCard; view: SessionView }) {
-  const { reason, why } = card
-  const words = reason
-    ? reasonText(reason, view.members.length)
-    : why && `Sem fato sobre ${thisTitle(view)}`
-  if (!words) return null
+  const words = rowText(card, view)
+  const said =
+    words ?? (withoutFacts(card) ? `Sem fato sobre ${thisTitle(view)}` : null)
+  if (!said) return null
+  // A Casa's device gets the Catálogo's facts, no one's reason.
+  const known = words && (card.reasons || card.reason?.who)
   return (
-    <View className="flex-row gap-2">
-      {reason?.strength && (
-        <StrengthDots strength={reason.strength} against={reason.against} />
-      )}
-      <Text
-        numberOfLines={2}
-        className={
-          'shrink text-body-m ' + (reason?.strength ? 'text-fg' : 'text-fg-2')
-        }
-      >
-        {words}
-      </Text>
-    </View>
+    <Text
+      numberOfLines={2}
+      className={'text-body-m ' + (known ? 'text-fg' : 'text-fg-2')}
+    >
+      {said}
+    </Text>
   )
 }
 
@@ -276,7 +261,7 @@ function FilmRow({
           `${card.number}. ${card.title}`,
           factsOf(card),
           ...notes,
-          card.reason && reasonText(card.reason, view.members.length),
+          rowText(card, view),
         ]
           .filter(Boolean)
           .join(', ')}
@@ -317,9 +302,9 @@ function FilmRow({
   )
 }
 
-/** Each Presente's reasons with the Força and the Fonte, then who has no
- * Fato about the film. */
-function Reasons({
+/** Each Presente's reasons as a Sessão from before their numbers saved them,
+ * with the Fonte, then who has no Fato about the film. */
+function SavedReasons({
   why,
   view,
   tv,
@@ -338,26 +323,46 @@ function Reasons({
         <ReadingRow
           key={line.who.join() + line.text}
           television={tv}
-          className="flex-row gap-3"
+          className="gap-0.5"
         >
-          <StrengthDots strength={line.strength} against={line.against} />
-          <View className="shrink gap-0.5">
-            <Text className={body}>
-              {!alone && (
-                <Text className="font-strong text-fg">
-                  {joinNames(line.who)}:{' '}
-                </Text>
-              )}
-              {line.text}
-              {line.against && ' · pesa contra'}
-            </Text>
-            {line.source && <Text className={small}>{line.source}</Text>}
-          </View>
+          <Text className={body}>
+            {!alone && (
+              <Text className="font-strong text-fg">
+                {joinNames(line.who)}:{' '}
+              </Text>
+            )}
+            {line.text}
+            {line.against && ' · pesa contra'}
+          </Text>
+          {line.source && <Text className={small}>{line.source}</Text>}
         </ReadingRow>
       ))}
       {why.withoutFact.length > 0 && (
         <Text className={body}>{withoutFactLine(why.withoutFact, view)}</Text>
       )}
+    </>
+  )
+}
+
+/** Why the film is there, for each Presente. */
+function Reasons({
+  card: { reasons, why },
+  view,
+  tv,
+}: {
+  card: SessionCard
+  view: SessionView
+  tv: boolean
+}) {
+  if (!reasons) return why && <SavedReasons why={why} view={view} tv={tv} />
+  return (
+    <>
+      <GroupReasons sides={reasons.sides} television={tv} />
+      {reasons.notes.map((note) => (
+        <Text key={note} className={body}>
+          {note}
+        </Text>
+      ))}
     </>
   )
 }
@@ -389,7 +394,7 @@ function OpenFilm({
           <BackLink preferred label="Voltar ao Cartaz" onPress={close} />
           <PageTitle>{card.title}</PageTitle>
           <Facts card={card} />
-          {card.why && <Reasons why={card.why} view={view} tv={tv} />}
+          <Reasons card={card} view={view} tv={tv} />
           {title && (
             <>
               <SectionTitle>

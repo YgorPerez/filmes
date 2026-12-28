@@ -33,9 +33,6 @@ export const tokens = {
     "swipe-dislike": "#b85c00",
     "on-swipe-dislike": "#ffffff",
     "subtitle-white": "#ffffff",
-    "subtitle-yellow": "#ffeb3b",
-    "subtitle-cyan": "#4dd0e1",
-    "subtitle-green": "#8bc34a",
     "subtitle-edge": "#000000",
     "on-person": "#ffffff",
     "person-1": "#2c62c4",
@@ -51,7 +48,9 @@ export const tokens = {
     "classind-16": "#db2827",
     "classind-18": "#1d1815",
     "on-classind": "#ffffff",
-    "on-classind-light": "#1a1216"
+    "on-classind-light": "#1a1216",
+    "logo-plate": "#ddd7da",
+    "logo-edge": "#130c10"
   },
   "color": {
     "canvas": "#130c10",
@@ -86,9 +85,6 @@ export const tokens = {
     "swipe-dislike": "#f59a3c",
     "on-swipe-dislike": "#130c10",
     "subtitle-white": "#ffffff",
-    "subtitle-yellow": "#ffeb3b",
-    "subtitle-cyan": "#4dd0e1",
-    "subtitle-green": "#8bc34a",
     "subtitle-edge": "#000000",
     "on-person": "#130c10",
     "person-1": "#6c9cf0",
@@ -104,7 +100,9 @@ export const tokens = {
     "classind-16": "#db2827",
     "classind-18": "#1d1815",
     "on-classind": "#ffffff",
-    "on-classind-light": "#1a1216"
+    "on-classind-light": "#1a1216",
+    "logo-plate": "#ddd7da",
+    "logo-edge": "#130c10"
   },
   "text": {
     "display": {

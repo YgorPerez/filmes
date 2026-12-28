@@ -5,7 +5,7 @@ import {
   TITLE_HEADERS,
 } from '#/content/film-page'
 import { signInPath, titlePath } from '#/content/paths'
-import { readShowDone } from '#/content/person-action'
+import { readShowDone } from '#/content/show-done'
 import { filmSearch } from '#/content/film-search'
 import { showSearch } from '#/content/show-search'
 import { FilmScreen, FilmScreenSkeleton, UnknownFilm } from '#/ui/film-screen'
@@ -95,6 +95,7 @@ function ShowRoute() {
         refusal={search.erro}
         undoUntil={search.ate}
         done={readShowDone(search)}
+        season={search.temporada}
         address={`${origin}${path}`}
         visitor={!owner}
       />

@@ -173,6 +173,8 @@ const step = shape({
   reason: code,
   format: code,
   origin: code,
+  /** The Via of the file a `pick` step left; `link` for one that has none. */
+  route: oneOf(['debrid', 'torrent', 'link']),
   /** The audio or subtitle a `track` step turned to; `off` for none. */
   language,
   /** In seconds. */
@@ -217,7 +219,7 @@ const CRASHES =
  * PlaybackRecovery.kt): what the resolver or the network answered, and what
  * the player saw. */
 const PLAYBACK =
-  /^(?:no_source|preparing|provider_(?:unavailable|denied)|addon_(?:unavailable|throttled)|invalid_(?:key|request)|file_restricted|age_rating|unauthorized|locked|playback_(?:off|terms)|busy|unavailable|(?:gateway|http|app|network)_error|network_(?:timeout|offline)|forbidden|not_found|torrent_(?:only|unavailable)|preview_(?:incompatible|unconfirmed)|media_(?:error(?:_[1-4])?|stalled|silent)|converter_failed|seek_elsewhere|wrong_(?:audio|subtitle)|reported)$/
+  /^(?:no_source|preparing|provider_(?:unavailable|denied)|addon_(?:unavailable|throttled)|invalid_(?:key|request)|file_restricted|age_rating|unauthorized|locked|playback_(?:off|terms)|busy|unavailable|(?:gateway|http|app|network)_error|network_(?:timeout|offline)|forbidden|not_found|torrent_(?:only|unavailable)|preview_(?:incompatible|unconfirmed)|media_(?:error(?:_[1-4])?|stalled|silent|paused|too_far)|picture_stutter|missed_(?:quality|audio)|slow_start|converter_failed|seek_elsewhere|wrong_(?:audio|subtitle)|reported)$/
 
 /** Media3's `PlaybackException`, as the app's `mediaCode` writes it. */
 const MEDIA3 =
@@ -230,11 +232,26 @@ const DOWNLOAD =
 
 /** A screen that took too long to open (#3167). */
 export const SLOW = 'slow'
+/** A screen whose UI dropped frames during active interaction (#4420). */
+export const LOW_FPS = 'low_fps'
 
 /** The codes of each operation; any other is `error`. */
 const CODES: Readonly<Record<string, readonly RegExp[]>> = {
   playback: [PLAYBACK, MEDIA3],
-  page: [ERRORS, EDITS, new RegExp(`^${SLOW}$`)],
+  page: [
+    ERRORS,
+    EDITS,
+    /^(?:picture_prefetch|picture_display|motion_unavailable)$/,
+    // A video on the TV (#4521): YouTube's own number, or a cause of ours.
+    /^video_(?:refused_\d{1,3}|no_web_view|web_view_gone|no_answer|failed)$/,
+    new RegExp(`^(?:${SLOW}|${LOW_FPS})$`),
+  ],
+  action: [
+    ERRORS,
+    // Cinemas: the seat maps, the address search and the browser's own number
+    // for a place it did not find.
+    /^(?:cinema_seats_(?:network|failed)|photon_(?:\d{3}|timeout|network|response)|geolocation_\d)$/,
+  ],
   download: [PLAYBACK, DOWNLOAD],
   crash: [ERRORS, CRASHES],
 }
@@ -274,11 +291,37 @@ const report = shape({
   /** The page's route, with its parameters' names; never the address, which
    * may carry a name or a key. */
   route: matching(/^\/[\w$/.-]{0,100}$/),
-  /** Of a slow screen, how long it took to open or to give up, in
-   * milliseconds (#3167). */
+  /** Of a slow screen (#3167) or slow playback start (#4420), how long it took
+   * to open or to give up, in milliseconds. */
   took: atMost(DAY_MS),
+  /** Of a slow screen, by its slowest read (#4867), in milliseconds: how long
+   * the server's answer took, how much of it was the server's own work, and how
+   * long the screen took after it. A client that does not know one says none. */
+  answer: atMost(DAY_MS),
+  server: atMost(DAY_MS),
+  after: atMost(DAY_MS),
+  /** Of a screen whose UI dropped frames during active interaction
+   * (`low_fps`, #4420): 1% low FPS, average FPS, worst frame time in ms, and
+   * measured active window duration in ms. */
+  fps: shape({
+    low: upTo(1000),
+    mean: upTo(1000),
+    worst: upTo(DAY_MS),
+    ms: upTo(DAY_MS),
+  }),
   /** Where it failed, the innermost first. */
   stack: listOf(frame, 12),
+  /** Of a pick in Qualidade, Voz or Fonte that found no source (`no_source`),
+   * which ending it had (#4866): the file found is the film's own, its quality
+   * does not take the film's place, the source left the list, the files in the
+   * language ran out, or nothing that opens was found. */
+  ending: oneOf([
+    'same_file',
+    'not_better',
+    'left_list',
+    'no_language',
+    'nothing_found',
+  ]),
   /** How long it waited on the device before it left, in milliseconds. */
   waited: atMost(31 * DAY_MS),
   /** How many times it failed before it left. */
@@ -313,6 +356,28 @@ const report = shape({
       ranges: flag,
       cache: oneOf(['answered', 'idle', 'none', 'silent']),
     }),
+  }),
+  /** Of a film that kept stopping (`media_paused`) or whose picture did not
+   * follow it (`picture_stutter`), until she left the file or for five minutes
+   * (#4057). In milliseconds: all of it together, the longest one and what
+   * played. */
+  stutter: shape({
+    times: atMost(100_000),
+    total: atMost(DAY_MS),
+    longest: atMost(DAY_MS),
+    played: atMost(DAY_MS),
+    /** Frames on the screen, and the ones that came too late for it. */
+    shown: atMost(100_000_000),
+    dropped: atMost(100_000_000),
+  }),
+  /** Of a play that is not as she asked (`missed_quality`, `missed_audio`):
+   * the height she asked for, the highest listed, the highest listed in her
+   * language (0 for none) and the language she hears (#4057). */
+  missed: shape({
+    resolution: upTo(10_000),
+    listed: upTo(10_000),
+    inLanguage: upTo(10_000),
+    heard: language,
   }),
   /** Where the play was, in seconds. */
   position: upTo(1_000_000),

@@ -23,7 +23,6 @@ import android.widget.TextView
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
-import java.util.Locale
 
 /**
  * Our own player controls (#1941), the same on phone and TV, over the title's Media3 view
@@ -41,7 +40,7 @@ import java.util.Locale
  * keep inside the overscan safe area.
  *
  * On TV the left and right arrows move the title on the bar ([move]), also with the controls away (#3554).
- * On the phone two taps at a side do ([SideTaps]).
+ * On the phone two taps at a side do ([SideTaps]), and a drag on the bar when she lets go ([TitleBar]).
  */
 internal class PlayerControls(context: Context, private val television: Boolean) : FrameLayout(context) {
     var onSeek: (Int) -> Unit = {}
@@ -111,17 +110,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     }
     private val pauseEpisode = text(R.dimen.finder_text_title_m, R.color.finder_brand_ink, "archivo-strong")
     private val pauseFacts = text(R.dimen.finder_text_body_m, R.color.finder_fg2, "archivo-regular")
-    /** ClassInd's seal, in the room's own colours as the title cards draw it. */
-    private val pauseSeal = text(R.dimen.finder_text_body_m, R.color.finder_fg, "archivo-title").apply {
-        gravity = Gravity.CENTER
-        minWidth = dp(26)
-        setPadding(dp(4), 0, dp(4), 0)
-        background = android.graphics.drawable.GradientDrawable().apply {
-            cornerRadius = dp(4).toFloat()
-            setColor(token(R.color.finder_raised))
-            setStroke(dp(2), token(R.color.finder_fg2))
-        }
-    }
+    private val pauseSeal = text(R.dimen.finder_text_body_m, R.color.finder_fg, "archivo-title").apply { sealStyle() }
     private val pauseGenres = text(R.dimen.finder_text_body_m, R.color.finder_fg2, "archivo-regular")
     private val pauseScore = text(R.dimen.finder_text_body_m, R.color.finder_fg, "archivo-regular")
     private val pauseSynopsis = text(R.dimen.finder_text_body_m, R.color.finder_fg2, "archivo-regular").apply {
@@ -143,7 +132,13 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     }
     private val elapsed = clockText()
     private val remaining = clockText()
-    private val bar = SeekBar(context)
+    private val bar: TitleBar = TitleBar(context, { at, from ->
+        show()
+        preview(at, from)
+    }) { to ->
+        hidePreview.run()
+        if (to != null) onSeek(to)
+    }
     /** The bar's first line: the seek bar between its times. */
     private val seekRow = LinearLayout(context)
     private val previewFrame = ImageView(context).apply {
@@ -166,9 +161,18 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         addView(previewFrame, LinearLayout.LayoutParams(dp(if (television) 224 else 160), dp(if (television) 126 else 90)))
         addView(previewTime, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(4) })
     }
+    /** The phone's volume in percent, from each change of it until a second later (#3943). [level] says it to TalkBack. */
+    private val percent = clockText().apply {
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        visibility = GONE
+    }
+    private val hidePercent = Runnable(::restPercent)
+    /** The volume shown last, and its level. */
+    private var told: Pair<TitleVolume, Int>? = null
     /** The centre row steps aside while the preview shows, which would cover it on a TV. */
     private val hidePreview = Runnable {
         preview.visibility = GONE
+        bar.mark = null
         transport.alpha = 1f
         onPreview(false)
     }
@@ -182,6 +186,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     private var volume: () -> TitleVolume? = { null }
     private val mute = Button(context)
     private var quality: Button? = null
+    private var voice: Button? = null
     private val level = LevelBar(context, { to -> volume()?.move(to); show() }, ::explainVolume)
     /** Why they do nothing while the sound goes undecoded, over the seek bar until the controls hide. */
     private val volumeNote = text(R.dimen.finder_text_body_m, R.color.finder_fg, "archivo-regular").apply {
@@ -192,6 +197,8 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         visibility = GONE
         setOnClickListener { visibility = GONE }
     }
+    /** What is said of a pick over the film (#3915), with the controls away too. */
+    private val pickNotice = PickNotice(context)
     /** Which way the taps at a side take the title, and how far, over that side. */
     private val jump = text(R.dimen.finder_text_control_m, R.color.finder_fg, "archivo-strong").apply {
         gravity = Gravity.CENTER
@@ -279,6 +286,9 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         level.wanted = !upright && !beside
         val end = if (beside) room.right else width
         (chrome.layoutParams as LayoutParams).setMargins(0, 0, width - end, height - room.bottom)
+        // Over the film, under the top bar.
+        (pickNotice.layoutParams as LayoutParams).setMargins(camera.left + dp(20), camera.top + edge + dp(56),
+            width - room.right + dp(20), 0)
         // Beside the panel there is no edge of the screen to keep off.
         val right = if (beside) dp(20) else side + camera.right
         top.setPadding(side - dp(6) + camera.left, edge + camera.top, right, dp(44))
@@ -338,11 +348,9 @@ internal class PlayerControls(context: Context, private val television: Boolean)
             trackStyle()
             if (television) setOnKeyListener { _, code, event -> barKey(code, event) }
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onStartTrackingTouch(bar: SeekBar) {
-                    show()
-                    preview(bar.progress)
-                }
-                override fun onStopTrackingTouch(bar: SeekBar) = hidePreview.run()
+                override fun onStartTrackingTouch(bar: SeekBar) = Unit
+                override fun onStopTrackingTouch(bar: SeekBar) = Unit
+                // A key on the phone, or the screen reader.
                 override fun onProgressChanged(bar: SeekBar, value: Int, user: Boolean) {
                     if (user) {
                         onSeek(value)
@@ -363,7 +371,9 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         bottom.addView(actions, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
         chrome.addView(bottom, LayoutParams(-1, -2, Gravity.BOTTOM))
         chrome.addView(preview, LayoutParams(-2, -2, Gravity.TOP or Gravity.START))
+        chrome.addView(percent, LayoutParams(-2, -2, Gravity.TOP or Gravity.START))
         addView(jump, LayoutParams(dp(96), dp(96), Gravity.CENTER))
+        addView(pickNotice, LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
         addView(panel, LayoutParams(-1, -1))
         if (!television) ViewCompat.setOnApplyWindowInsetsListener(this) { _, insets ->
             val cut = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
@@ -455,6 +465,24 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         level.show(now)
         for (view in listOf(mute, level)) view.alpha = if (now.undecoded) .4f else 1f
         if (!now.undecoded) volumeNote.visibility = GONE
+        val moved = told?.let { (volume, level) -> volume === now && level != now.level } == true
+        told = now to now.level
+        if (moved && level.isShown) showPercent(now.level)
+    }
+
+    /** Over the seek bar, where her finger on the level does not cover it. */
+    private fun showPercent(now: Int) {
+        percent.text = "$now%"
+        percent.visibility = VISIBLE
+        overBar(percent, level, level.progress)
+        removeCallbacks(hidePercent)
+        postDelayed(hidePercent, PERCENT_MS)
+    }
+
+    /** It stays while her finger is on the level. */
+    private fun restPercent() {
+        if (level.isPressed) postDelayed(hidePercent, PERCENT_MS)
+        else percent.visibility = GONE
     }
 
     private fun explainVolume() {
@@ -467,9 +495,10 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         iconStyle(icon, dp(48), label)
         setOnClickListener { click() }
         actions.addView(this)
+        if (label == VOICE) voice = this
     }
 
-    /** The button that says the quality playing now ([showQuality]), and opens Qualidade (#3653). */
+    /** The button that says the quality playing now, or the one asked for ([showQuality]), and opens Qualidade (#3653). */
     fun attachQuality(click: () -> Unit) {
         quality = Button(context).apply {
             wordStyle(dp(48))
@@ -478,12 +507,24 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         }
     }
 
-    fun showQuality(now: String) {
+    /** [changing]: its file is still on its way. */
+    fun showQuality(now: String, changing: Boolean = false) {
         val button = quality ?: return
-        if (button.text.toString() == now) return
-        button.text = now
-        button.contentDescription = PlayerOptions.QUALITY + ": " + now
+        if (button.text.toString() != now) button.text = now
+        button.changing(PlayerOptions.QUALITY + ": " + now, changing)
     }
+
+    /** The voice asked for, while its file is on its way; none otherwise. */
+    fun showVoice(asked: String?) = voice?.changing(listOfNotNull(VOICE, asked).joinToString(": "), asked != null)
+
+    private fun Button.changing(label: String, on: Boolean) {
+        val said = if (on) "$label, mudando" else label
+        if (contentDescription?.toString() != said) contentDescription = said
+        if (on != (foreground is ChangingMark)) foreground = if (on) ChangingMark(context) else null
+    }
+
+    /** What the player says of a pick over the film (#3915), null when there is nothing more to say. */
+    fun tellPick(notice: String?, stays: Boolean = false) = pickNotice.say(notice, stays)
 
     /** What is on: the bar's title, and the pause screen as the web's `PauseScreen`. */
     fun describe(film: FilmFacts, episode: String?) {
@@ -550,7 +591,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         }
         // The arrows' point stays on the bar until the title goes there.
         if (aim == null) {
-            if (!bar.isPressed) bar.progress = at
+            if (!bar.touching) bar.progress = at
             clock(at)
         }
         bar.secondaryProgress = buffered
@@ -559,13 +600,24 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         if (this.playing != was && shown) scheduleHide()
     }
 
+    /** What play says while the picture changes, when nothing else here does (#3916). */
+    fun shows(playing: Boolean) {
+        if (this.playing == playing) return
+        this.playing = playing
+        displayAction(playing)
+        bands()
+        if (shown) scheduleHide()
+    }
+
     private fun clock(at: Int) {
-        elapsed.text = time(at)
-        remaining.text = if (bar.max > 0) "−" + time((bar.max - at).coerceAtLeast(0)) else ""
+        elapsed.text = barClock(at)
+        remaining.text = if (bar.max > 0) "−" + barClock((bar.max - at).coerceAtLeast(0)) else ""
     }
 
     /** Where the arrows or the taps are taking the title, until they stop and [onJump] goes there, once. */
     private var aim: Int? = null
+    /** Where the title was before the arrows. */
+    private var moveFrom = 0
     private val settleLater = Runnable(::settle)
 
     /** Whether the arrows can move the title: it is on a TV's screen, with a known length and no panel over it. */
@@ -591,13 +643,14 @@ internal class PlayerControls(context: Context, private val television: Boolean)
             // A long title in seconds, and a short one not in a blink.
             else -> maxOf(3 * STEP_MS, bar.max / 100)
         }
+        if (aim == null) moveFrom = bar.progress
         val at = ((aim ?: bar.progress) + if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) -step else step).coerceIn(0, bar.max)
         // Over, there is nothing further on, and ending twice would count twice.
         if (finished && at >= bar.max - END_MS) return stay()
         aim = at
         bar.progress = at
         clock(at)
-        preview(at)
+        preview(at, moveFrom)
         // Letting go settles it. A key that never comes up does too.
         postDelayed(settleLater, LOST_KEY_MS)
     }
@@ -741,7 +794,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     }
     val shown get() = chrome.visibility == VISIBLE
 
-    private val hideLater = Runnable { if (prepared && !panel.isOpen && !finished && !level.isPressed) hide(idle = true) }
+    private val hideLater = Runnable { if (prepared && !panel.isOpen && !finished && !level.isPressed && !bar.touching) hide(idle = true) }
 
     private fun scheduleHide() {
         removeCallbacks(hideLater)
@@ -806,39 +859,43 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     fun focusTop() = opening && shown && topActions.requestFocus()
     fun focusBar() = opening && shown && actions.requestFocus()
 
-    /** Shows the frame and the time at [at] over that point of the bar; with keys, until they stop. */
-    private fun preview(at: Int) {
+    /**
+     * Shows the frame and the time at [at] over that point of the bar; with keys, until they stop. With [from], where
+     * the title was, the mark there too.
+     */
+    private fun preview(at: Int, from: Int? = null) {
+        bar.mark = from
         val frame = thumbnail(at.toLong())
         previewFrame.setImageBitmap(frame)
         previewFrame.visibility = if (frame != null) VISIBLE else GONE
-        previewTime.text = time(at)
+        previewTime.text = barClock(at)
         preview.visibility = VISIBLE
         transport.alpha = 0f
         onPreview(true)
         removeCallbacks(hidePreview)
-        if (!bar.isPressed) postDelayed(hidePreview, 1200)
-        preview.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
-        var x = bar.left
-        var y = bar.top
-        var parent = bar.parent as? View
-        while (parent != null && parent !== chrome) {
-            x += parent.left
-            y += parent.top
-            parent = parent.parent as? View
-        }
-        val track = bar.width - bar.paddingLeft - bar.paddingRight
-        val point = x + bar.paddingLeft + (track.toLong() * at / bar.max.coerceAtLeast(1)).toInt()
-        val last = (chrome.width - camera.right - preview.measuredWidth).coerceAtLeast(camera.left)
-        preview.translationX = (point - preview.measuredWidth / 2).coerceIn(camera.left, last).toFloat()
-        preview.translationY = (y - preview.measuredHeight - dp(4)).toFloat()
+        if (!bar.touching) postDelayed(hidePreview, 1200)
+        overBar(preview, bar, at)
+    }
+
+    /** Puts [view] over the seek bar, above the point [at] of [slider]. */
+    private fun overBar(view: View, slider: SeekBar, at: Int) {
+        view.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
+        fun place(of: View) = Rect(0, 0, of.width, of.height).also { chrome.offsetDescendantRectToMyCoords(of, it) }
+        val track = slider.width - slider.paddingLeft - slider.paddingRight
+        val point = place(slider).left + slider.paddingLeft + (track.toLong() * at / slider.max.coerceAtLeast(1)).toInt()
+        val last = (chrome.width - camera.right - view.measuredWidth).coerceAtLeast(camera.left)
+        view.translationX = (point - view.measuredWidth / 2).coerceIn(camera.left, last).toFloat()
+        view.translationY = (place(bar).top - view.measuredHeight - dp(4)).toFloat()
     }
 
     fun hide(idle: Boolean = false) {
         if (panel.isOpen) return
+        bar.drop()
         hidePreview.run()
         val was = shown
         chrome.visibility = INVISIBLE
         volumeNote.visibility = GONE
+        percent.visibility = GONE
         endFade()
         rested = idle
         removeCallbacks(rest)
@@ -889,6 +946,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     /** Picture-in-picture shows only the frame. */
     fun pictureMode(active: Boolean) {
         floating = active
+        pickNotice.visibility = if (active) GONE else VISIBLE
         if (active) {
             taps.end()
             hideJump.run()
@@ -900,6 +958,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     override fun onDetachedFromWindow() {
         removeCallbacks(hideLater)
         removeCallbacks(hidePreview)
+        removeCallbacks(hidePercent)
         removeCallbacks(rest)
         removeCallbacks(hideJump)
         taps.drop()
@@ -908,6 +967,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     }
 
     companion object {
+        private const val VOICE = "Voz"
         /** One press of an arrow. */
         const val STEP_MS = 10_000
         /** How wide the circle behind play is on the phone. */
@@ -915,18 +975,13 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         /** How tall the film's room is at least on an upright phone: play in its middle clears the bars. */
         private const val CONTROLS_DP = 288
         private const val FADE_MS = 200L
+        private const val PERCENT_MS = 1000L
         /** How near the end counts as the end: the last frame may stop a moment short. */
         private const val END_MS = 500
         /** How long after the last arrow the title goes to its point: presses closer than this are one jump. */
         private const val SETTLE_MS = 500L
         /** Longer than the wait before a held key repeats. */
         private const val LOST_KEY_MS = 1000L
-    }
-
-    private fun time(ms: Int): String {
-        val s = ms / 1000
-        return if (s < 3600) String.format(Locale.ROOT, "%d:%02d", s / 60, s % 60)
-        else String.format(Locale.ROOT, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
     }
 }
 
@@ -958,5 +1013,17 @@ private class Row(context: Context, private val fits: Boolean = false) : LinearL
         val next = super.focusSearch(focused, direction)
         val sideways = direction == View.FOCUS_LEFT || direction == View.FOCUS_RIGHT
         return if (sideways && focused != null && next != null && next.parent !== this) focused else next
+    }
+}
+
+/** ClassInd's seal, in the room's own colours as the title cards draw it. */
+internal fun TextView.sealStyle() {
+    gravity = Gravity.CENTER
+    minWidth = dp(26)
+    setPadding(dp(4), 0, dp(4), 0)
+    background = android.graphics.drawable.GradientDrawable().apply {
+        cornerRadius = dp(4).toFloat()
+        setColor(token(R.color.finder_raised))
+        setStroke(dp(2), token(R.color.finder_fg2))
     }
 }

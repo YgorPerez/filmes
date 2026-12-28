@@ -1,11 +1,12 @@
-// `pnpm db:publish`: ships a derived SQLite built on servidor-azul to the VPS
-// and swaps the live app onto it (ADR 0005, ADR 0006). From the repository
+// `pnpm db:publish`: ships a derived SQLite built on the Owner's PC to the
+// VPS and swaps the live app onto it (ADR 0005, ADR 0006). From the repository
 // root:
 //
 //   VPS_HOST=… [VPS_USER=root] [VPS_PORT=22] [VPS_SSH_KEY=…] \
 //     pnpm db:publish <file.sqlite> [--version <name>] [--sha <commit>] [--dry-run]
 //   … pnpm db:publish --build [--data <filmes-dados>] [--config <config>]
-//     [--force] [--version <name>] [--sha <commit>] [--dry-run]
+//     [--force] [--allow-missing-dumps] [--version <name>] [--sha <commit>]
+//     [--dry-run]
 //   … pnpm db:publish --rollback [<version>] [--dry-run]
 //
 // `--build` first asks the live database for its `SCHEMA_VERSION`
@@ -15,7 +16,9 @@
 // filmes-dados (`--data`,
 // or `FILMES_DADOS`) and the config (`--config`, the repo's `config/` by
 // default), read where they are (`db-build.ts`); the dumps
-// come from the caller's environment. It refuses a filmes-dados with
+// come from the caller's environment. A manifest (`catalog-versions.json`)
+// without a group of dumps this code loads stops it, since the database would
+// come without what they give; `--allow-missing-dumps` goes on. It refuses a filmes-dados with
 // changes or behind its remote. A dry run
 // builds too, and keeps the file to look at; a publish deletes it after the
 // swap, and keeps it when the publish stops, to send again by path.
@@ -32,22 +35,14 @@
 // for. `--dry-run` prints the plan and touches nothing.
 //
 // What each step does on the VPS is the plan (`deploy-plan.ts`), followed as
-// `vps.ts` follows it; here lives only the check of the local file and the
-// command line.
+// `vps.ts` follows it; here lives only the command line.
 //
 // Runs on plain `node`, which reads TypeScript by itself: only syntax it
 // strips.
 
-import {
-  closeSync,
-  mkdtempSync,
-  openSync,
-  readSync,
-  rmSync,
-  statSync,
-} from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join, resolve, sep } from 'node:path'
 import { parseArgs } from 'node:util'
 import { SCHEMA_VERSION } from '@filmes/engine/schema-version'
 import {
@@ -58,6 +53,7 @@ import {
   headOf,
   spawnRunner,
 } from './db-build.ts'
+import { checkDatabase } from './database-file.ts'
 import { keyFile } from './ssh-key.ts'
 import {
   type Step,
@@ -75,49 +71,11 @@ import {
   targetFrom,
 } from './vps.ts'
 
-/** The first 16 bytes of every SQLite database file. */
-const HEADER = 'SQLite format 3\0'
-
 /** The default version name: the UTC time of the publish,
  * `20261124-153000`. */
 function versionAt(date: Date) {
   const iso = date.toISOString()
   return `${iso.slice(0, 10).replaceAll('-', '')}-${iso.slice(11, 19).replaceAll(':', '')}`
-}
-
-const sizeOf = (path: string) => {
-  try {
-    return statSync(path).size
-  } catch {
-    return 0
-  }
-}
-
-/** The local file's size, after checking it is a whole SQLite database: a
- * `-wal` or `-journal` beside it holds pages the file alone does not. */
-function checkDatabase(file: string) {
-  let stat
-  try {
-    stat = statSync(file)
-  } catch {
-    throw new Error(`${file} does not exist.`)
-  }
-  if (!stat.isFile()) throw new Error(`${file} is not a file.`)
-  const header = Buffer.alloc(HEADER.length)
-  const fd = openSync(file, 'r')
-  try {
-    readSync(fd, header, 0, HEADER.length, 0)
-  } finally {
-    closeSync(fd)
-  }
-  if (header.toString('latin1') !== HEADER)
-    throw new Error(`${file} is not a SQLite database.`)
-  for (const companion of ['-wal', '-journal'])
-    if (sizeOf(`${file}${companion}`) > 0)
-      throw new Error(
-        `${file}${companion} has pages the database does not: close whatever has it open, then publish.`,
-      )
-  return stat.size
 }
 
 /** The plan, as `--dry-run` prints it: each step's name, what it sends and
@@ -148,12 +106,13 @@ type Command =
       version?: string
       sha?: string
       force: boolean
+      allowMissingDumps: boolean
       dryRun: boolean
     }
   | { mode: 'rollback'; version?: string; dryRun: boolean }
 
 const USAGE =
-  'Usage: VPS_HOST=… [VPS_USER=root] [VPS_PORT=22] [VPS_SSH_KEY=…] pnpm db:publish <file.sqlite> | --build [--data <filmes-dados>] [--config <config>] [--force], then [--version <name>] [--sha <commit>] [--dry-run] | --rollback [<version>] [--dry-run]'
+  'Usage: VPS_HOST=… [VPS_USER=root] [VPS_PORT=22] [VPS_SSH_KEY=…] pnpm db:publish <file.sqlite> | --build [--data <filmes-dados>] [--config <config>] [--force] [--allow-missing-dumps], then [--version <name>] [--sha <commit>] [--dry-run] | --rollback [<version>] [--dry-run]'
 
 /** A publish's command line: a file, or `--build` and its folders. */
 function parsePublish(args: string[], dryRun: boolean): Command | string {
@@ -169,6 +128,7 @@ function parsePublish(args: string[], dryRun: boolean): Command | string {
         data: { type: 'string' },
         config: { type: 'string' },
         force: { type: 'boolean' },
+        'allow-missing-dumps': { type: 'boolean' },
       },
     })
   } catch {
@@ -177,6 +137,7 @@ function parsePublish(args: string[], dryRun: boolean): Command | string {
   const { positionals, values } = parsed
   if (values.version === '' || values.sha === '') return USAGE
   const { version, sha, build, data, config, force } = values
+  const allowMissingDumps = values['allow-missing-dumps'] ?? false
   if (build)
     return positionals.length === 0
       ? {
@@ -186,6 +147,7 @@ function parsePublish(args: string[], dryRun: boolean): Command | string {
           version,
           sha,
           force: force ?? false,
+          allowMissingDumps,
           dryRun,
         }
       : USAGE
@@ -195,7 +157,8 @@ function parsePublish(args: string[], dryRun: boolean): Command | string {
     extra.length > 0 ||
     data !== undefined ||
     config !== undefined ||
-    force
+    force ||
+    allowMissingDumps
   )
     return USAGE
   return { mode: 'publish', file, version, sha, dryRun }
@@ -258,6 +221,9 @@ function liveSchemaMatches(
   return false
 }
 
+/** A path to paste: Git Bash would eat a Windows path's backslashes. */
+const toPaste = (path: string) => path.replaceAll(sep, '/')
+
 type BuildCommand = Extract<Command, { mode: 'build' }>
 
 /** Builds the database from filmes-dados and follows its publish plan,
@@ -298,7 +264,8 @@ function buildAndPublish({
   )
   say(`building ${version} from ${data} with ${config}, for sha-${sha}`)
   try {
-    buildDatabase({ data, config, database: file, env, run })
+    const { allowMissingDumps } = command
+    buildDatabase({ data, config, database: file, env, allowMissingDumps, run })
   } catch (error) {
     rmSync(dirname(file), { recursive: true, force: true })
     throw error
@@ -308,7 +275,7 @@ function buildAndPublish({
     follow(publishPlan(file, version, sha, paths))
   } catch (error) {
     throw new Error(
-      `${error instanceof Error ? error.message : String(error)}\nThe database stays at ${file}: pnpm db:publish ${file} --version ${version} --sha ${sha}`,
+      `${error instanceof Error ? error.message : String(error)}\nThe database stays at ${file}: pnpm db:publish ${toPaste(file)} --version ${version} --sha ${sha}`,
       { cause: error },
     )
   }

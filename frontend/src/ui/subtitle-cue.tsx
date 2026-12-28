@@ -41,13 +41,14 @@ const THREE_ROWS = '4.14em - 16px'
 
 /** Where the lines sit: near the bottom, a little higher or at the top,
  * never under the controls, and no higher than three rows fit in the film
- * (#3551). A still, with its one line, has no `room` to keep to. */
+ * (#3551). A still has no `room` to keep to: its one line, broken in two at
+ * the largest size, stays inside it. */
 function placement(position: string, room?: CueRoom): CSSProperties {
   const gap = 8
   if (!room)
     return position === 'top'
       ? { top: '6%' }
-      : { bottom: `${subtitleHeight(position)}%` }
+      : { bottom: `min(${subtitleHeight(position)}%, 100% - 2.8em)` }
   const { top = 0, bottom = 0 } = room.film ?? {}
   const inFilm = (edge: number, part: number) =>
     `${edge}px + (100% - ${top + bottom}px) * ${part / 100}`
@@ -55,6 +56,7 @@ function placement(position: string, room?: CueRoom): CSSProperties {
     return { top: `max(${inFilm(top, 6)}, ${room.top + gap}px)` }
   const base = `min(${inFilm(bottom, subtitleHeight(position))}, 100% - ${top}px - ${THREE_ROWS})`
   return {
+    top,
     bottom: `max(${base}, ${Math.max(room.bottom, room.foot ?? 0) + gap}px)`,
   }
 }
@@ -76,19 +78,25 @@ export function CueArea({
   return (
     <div
       aria-hidden="true"
-      data-cue-area
+      data-cue-frame
       style={{
         ...placement(appearance.subtitlePosition, room),
         ...filmPart(room?.film),
         ...cueData(appearance).style,
-        paddingInline: '5%',
         left: room?.film?.left,
         right: (room?.film?.right ?? room?.right) || undefined,
         visibility: room?.covered ? 'hidden' : undefined,
       }}
-      className="pointer-events-none absolute inset-x-0 z-[11] flex flex-col items-center gap-1 text-center transition-[top,bottom] duration-200"
+      className="pointer-events-none absolute inset-x-0 z-[11] flex flex-col text-center transition-[top,bottom] duration-200"
     >
-      {children}
+      {/* A tall cue uses up the space above it before any row can leave the film. */}
+      <div
+        data-cue-area
+        style={{ paddingInline: '5%' }}
+        className="mt-auto flex shrink-0 flex-col items-center gap-1"
+      >
+        {children}
+      </div>
     </div>
   )
 }

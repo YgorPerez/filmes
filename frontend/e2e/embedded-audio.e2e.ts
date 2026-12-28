@@ -13,7 +13,8 @@ import {
   position,
   type Tone,
 } from './embedded-audio-support'
-import { clearOfControls, shownSubtitle, wholePlayer } from './playback-support'
+import { openTechnical, pickVersion } from './playback-steps'
+import { clearOfControls, shownSubtitle } from './playback-support'
 import { expect, loginAsBruno, onMobileData, snap, test } from './support'
 
 // Chrome plays an MKV's first audio track and lists none (#2570, map #2567),
@@ -36,11 +37,9 @@ test(
     const german = audio.getByRole('radio', {
       name: /^Alemão$/,
     })
-    const commentary = audio.getByRole('radio', {
-      name: /^Alemão\s*comentário$/,
-    })
     await expect(english).toBeChecked()
-    await expect(commentary).toBeVisible()
+    // One line per language: the commentary is behind the arrow.
+    await expect(audio.getByRole('radio')).toHaveCount(2)
     await snap(page, info, 'embedded-tracks', video.locator('..'))
     await german.click()
     await expect(page.getByText('Áudio: Alemão', { exact: true })).toBeVisible()
@@ -68,11 +67,8 @@ test(
     await expect.poll(() => shownSubtitle(video)).toBe(undefined)
     const time = (await position(video)).time
     const germanStream = await video.getAttribute('src')
-    await (
-      await audioGroup(page)
-    )
-      .getByRole('radio', { name: /comentário/ })
-      .click()
+    await audioGroup(page)
+    await pickVersion(page, 'Alemão', /comentário/)
     // The list marks the track as soon as she taps it: the switch is over
     // once the element has the new stream.
     await expect(video).not.toHaveAttribute('src', germanStream!)
@@ -87,12 +83,10 @@ test(
     await expectMoving(video)
 
     // The technical name of what plays is in Detalhes (#3185).
-    await wholePlayer(page)
-    await page.getByRole('button', { name: 'Detalhes', exact: true }).click()
     await expect(
-      page
-        .getByRole('region', { name: 'Em reprodução' })
-        .getByText('Faixa 3 · Alemão · mono · AAC · Kommentar · comentário'),
+      (await openTechnical(page)).getByText(
+        'Faixa 3 · Alemão · mono · AAC · Kommentar · comentário',
+      ),
     ).toBeVisible()
     await snap(page, info, 'embedded-details', video.locator('..'))
   },
@@ -216,11 +210,7 @@ test('a German AC-3 track and an E-AC-3 commentary play converted on the device,
   const german = audio.getByRole('radio', {
     name: /^Alemão\s*mono$/,
   })
-  const commentary = audio.getByRole('radio', {
-    name: /^Alemão\s*comentário · estéreo$/,
-  })
   await expect(audio.getByRole('radio', { name: /^Inglês$/ })).toBeChecked()
-  await expect(commentary).toBeVisible()
   // Listing the tracks does not load the decoder; choosing one does.
   expect(loads).toEqual([])
   await german.click()
@@ -253,11 +243,8 @@ test('a German AC-3 track and an E-AC-3 commentary play converted on the device,
   // From one converted track to another, paused where it was.
   await video.evaluate((v: HTMLVideoElement) => v.pause())
   const time = (await position(video)).time
-  await (
-    await audioGroup(page)
-  )
-    .getByRole('radio', { name: /comentário/ })
-    .click()
+  await audioGroup(page)
+  await pickVersion(page, 'Alemão', /comentário · estéreo$/)
   await expect(
     (await audioGroup(page)).getByRole('radio', { name: /comentário/ }),
   ).toBeChecked()
@@ -301,9 +288,7 @@ test('an MKV with German DTS sound starts converted, and its TrueHD commentary p
   await expect(
     audio.getByRole('radio', { name: /^Alemão\s*mono$/ }),
   ).toBeChecked()
-  await audio
-    .getByRole('radio', { name: /^Alemão\s*comentário · estéreo$/ })
-    .click()
+  await pickVersion(page, 'Alemão', /comentário · estéreo$/)
   await expect(video).not.toHaveAttribute('src', dts!)
   await page.keyboard.press('Escape')
   await expectTone(page, COMMENTARY)
@@ -496,6 +481,36 @@ test('a file whose host lets no page read it starts converted through the Finder
   expect(read[0]).toBe('/no-cors/dolby-tracks.mkv')
   expect(read).toContain('/api/video/e2e')
   await video.evaluate((v: HTMLVideoElement) => (v.currentTime = 36))
+  await expectTone(page, GERMAN)
+  await expectMoving(video)
+})
+
+test('a seek to just before the stretch the page holds reads the film there (reported failure 568)', async ({
+  page,
+}) => {
+  await page.route(/^http:\/\/127\.0\.0\.1:1147[01]\//, (route) =>
+    route.abort('connectionrefused'),
+  )
+  await loginAsBruno(page)
+  const video = await playFile(page, 'no-cors/dolby-tracks.mkv', {
+    language: 'de',
+    position: 28_000,
+    remux: true,
+    proxied: true,
+  })
+  await expect(video).toHaveAttribute('src', /^blob:/)
+  await listen(video)
+  const seek = (time: number) =>
+    video.evaluate((v: HTMLVideoElement, to) => (v.currentTime = to), time)
+  const starts = () =>
+    video.evaluate((v: HTMLVideoElement) =>
+      v.seeking || !v.buffered.length ? undefined : v.buffered.start(0),
+    )
+  // The clip has a keyframe every 2 s: what the page holds begins at one.
+  await seek(20.1)
+  await expect.poll(starts).toBeCloseTo(20, 1)
+  await seek(19.7)
+  await expect.poll(starts).toBeCloseTo(18, 1)
   await expectTone(page, GERMAN)
   await expectMoving(video)
 })
@@ -694,7 +709,7 @@ test('while the converter is out, the link plays as the browser plays it once sh
     asks: true,
   })
   await expect(video).toHaveAttribute('src', /audio-tracks\.mkv$/)
-  expect(asked).toHaveLength(3)
+  expect(asked).toHaveLength(1)
   // The file did not fail: no other is searched for (#2904).
   expect(searches).toBe(1)
   await expect(page.getByText(/alemão/i).first()).toBeVisible()
@@ -847,7 +862,9 @@ for (const converted of [undefined, ['en', 'de']])
     page,
   }) => {
     await loginAsBruno(page)
-    const file = converted ? 'audio-tracks.mkv' : 'dolby-tracks.mkv'
+    const asked = piecesAsked(page)
+    // A readable original takes precedence and ends at 20 s, before this resume.
+    const file = converted ? 'no-cors/audio-tracks.mkv' : 'dolby-tracks.mkv'
     const video = await playFile(page, file, {
       language: 'de',
       position: 30_000,
@@ -857,6 +874,7 @@ for (const converted of [undefined, ['en', 'de']])
     await expect(video).toHaveAttribute('src', /^blob:/)
     await listen(video)
     await expectTone(page, GERMAN)
+    if (converted) expect(asked[0]).toBe('ger1 30')
     // As the new stream takes the element, before it has any of the film.
     await video.evaluate((v: HTMLVideoElement) => {
       new MutationObserver((_, observer) => {
@@ -871,4 +889,43 @@ for (const converted of [undefined, ['en', 'de']])
     const { time } = await position(video)
     expect(time).toBeGreaterThanOrEqual(10)
     expect(time).toBeLessThan(25)
+    if (converted) expect(asked).toContain('eng1 10')
   })
+
+test('an empty resume piece recovers German from before the requested point without playing early (#4785)', async ({
+  page,
+}) => {
+  const asked = piecesAsked(page)
+  await loginAsBruno(page)
+  await page.addInitScript(() => {
+    document.addEventListener(
+      'playing',
+      ({ target }) => {
+        if (target instanceof HTMLVideoElement)
+          target.dataset.firstPlay ??= String(target.currentTime)
+      },
+      true,
+    )
+  })
+  await page.route(/\/converted\/.*\?t=5$/, (route) =>
+    route.fulfill({
+      headers: { 'access-control-allow-origin': '*' },
+      contentType: 'video/mp4',
+      body: '',
+    }),
+  )
+  const video = await playFile(page, 'no-cors/audio-tracks.mkv', {
+    language: 'de',
+    position: 5750,
+    remux: true,
+    converted: ['en', 'de'],
+  })
+  expect(asked.slice(0, 3)).toEqual(['ger1 5', 'ger1 5', 'ger1 2'])
+  await expect(video).toHaveAttribute('data-first-play', /./)
+  const first = Number(await video.getAttribute('data-first-play'))
+  expect(first).toBeGreaterThanOrEqual(5.75)
+  expect(first).toBeLessThan(6)
+  await listen(video)
+  await expectTone(page, GERMAN)
+  await expectMoving(video)
+})

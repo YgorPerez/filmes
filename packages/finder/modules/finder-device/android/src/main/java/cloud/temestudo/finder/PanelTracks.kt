@@ -13,11 +13,13 @@ internal fun audioName(format: Format, position: Int): String = audioTrackLabel(
  * The audio and subtitle sections of the side panel, read from what Media3 is playing now. After the
  * subtitles come the pages of the time of the one that is on and of the [look] (#3655).
  * A pick sets the same override [LiveTracks] would; [TitlePlayback.remember] keeps it, and [told]
- * gets the notice that says it (#2097).
+ * gets the notice that says it (#2097). [voice] is Voz of the file's audio tracks, whose pick it is given.
  */
 internal fun trackSections(
     media: Player?, playback: TitlePlayback?, told: (String) -> Unit = {},
-    voice: (List<Track>, PanelSection) -> PanelSection = { _, file -> file }, look: () -> MenuRow? = { null }, picked: () -> Unit
+    voice: (() -> List<Track>, (Track, String) -> Unit) -> PanelSection = { audio, take ->
+        audioSection(audio, playback?.plan?.lists, playback?.originalAudio.orEmpty(), take)
+    }, look: () -> MenuRow? = { null }, picked: () -> Unit
 ): List<PanelSection> {
     if (media == null) return emptyList()
     val tracks = media.currentTracks
@@ -31,30 +33,29 @@ internal fun trackSections(
         picked()
     }
     val sections = mutableListOf<PanelSection>()
-    val audio = tracks.available(C.TRACK_TYPE_AUDIO)
-    sections += voice(audio, audioSection(audio) { track, name ->
+    sections += voice({ media.currentTracks.available(C.TRACK_TYPE_AUDIO) }) { track, name ->
         val already = track.group.isTrackSelected(track.index)
         choose(C.TRACK_TYPE_AUDIO, track)
         if (!already) told(switchNotice(Switch.Audio(name)))
-    })
+    }
     val text = tracks.available(C.TRACK_TYPE_TEXT)
     val chosen = text.firstOrNull { it.group.isTrackSelected(it.index) }
-    sections += SubtitlePanel(media, playback) { track, label ->
+    sections += subtitlePanel(media, playback) { track, label ->
         val on = media.currentTracks.available(C.TRACK_TYPE_TEXT).firstOrNull { it.group.isTrackSelected(it.index) }
         choose(C.TRACK_TYPE_TEXT, track)
         if (track != on) told(switchNotice(Switch.Subtitle(label)))
-    }.first()
+    }
     if (text.isNotEmpty()) sections += subtitleOptions(
         if (playback != null && chosen != null) timePage(media, playback, chosen.format.id, picked) else null, look)
     return sections
 }
 
 /**
- * Detalhes › Em reprodução (#2055, #2057), as the web's `playingFacts`: the source [playing], the
- * subtitle [media] plays, named as Legenda names it, and its audio by its technical name (#3185); the
- * audio is the source's when Media3 lists none, and the delay shows when it is not zero.
+ * What Detalhes tells of what plays: the source's [detail], the audio [media] plays by its technical name (#3185), and
+ * the subtitle as Legenda names it, with its delay.
  */
-internal fun playingFacts(playing: PlayingDetails, media: Player?, playback: TitlePlayback?): List<PanelFact> {
+internal fun nowPlaying(detail: SourceDetail, listener: Listener, media: Player?, playback: TitlePlayback?,
+                        downloaded: Boolean = false, previous: PlaybackRecovery.LeftSource? = null): NowPlaying {
     val tracks = media?.currentTracks
     val audio = tracks?.available(C.TRACK_TYPE_AUDIO)?.withIndex()
         ?.firstOrNull { (_, track) -> track.group.isTrackSelected(track.index) }
@@ -62,13 +63,8 @@ internal fun playingFacts(playing: PlayingDetails, media: Player?, playback: Tit
     val text = tracks?.available(C.TRACK_TYPE_TEXT).orEmpty()
     val on = text.firstOrNull { it.group.isTrackSelected(it.index) }?.key(text)
     val subtitle = subtitleSections(listedSubtitles(text, playback), emptyList()).flatMap { it.entries }.firstOrNull { it.value == on }
-    val delay = playback?.subtitleDelayMs ?: 0L
-    return listOf(
-        PanelFact(playing.picture, "Fonte", listOfNotNull(playing.provider, playing.release)),
-        PanelFact(audio ?: playing.audio ?: audioTrackLabel(1), "Voz"),
-        PanelFact(subtitle?.label ?: "Sem legendas", "Legenda",
-            listOfNotNull(subtitle?.note, if (subtitle?.note != null && delay != 0L) "Atraso de " + delayLabel(delay) else null))
-    )
+    return NowPlaying(detail, listener, downloaded, previous, audio,
+        subtitle?.let { SubtitleInPlay(it.label, it.note, playback?.subtitleDelayMs ?: 0) })
 }
 
 internal fun delayLabel(ms: Long): String {
@@ -79,14 +75,49 @@ internal fun delayLabel(ms: Long): String {
 }
 
 /**
- * Voz, as the web's (#2098, #3185): the file's tracks by language, or, when Media3 lists none
- * it can play, the one the source plays, so a source without subtitles still shows its audio.
+ * The rows of what [read] gives, the line and the value that is on, that one checked. The arrow of a line with versions
+ * opens their page, with its [credit], which reads them again after each pick. [pick] gets the line or the version she
+ * picked. The rows are grey when [unsure].
  */
-internal fun audioSection(audio: List<Track>, choose: (Track, String) -> Unit) = PanelSection("audio", "Voz",
-    if (audio.isEmpty()) listOf(PanelChoice(SOURCE_AUDIO, true) {})
-    else audio.zip(voiceRows(audio.mapIndexed { i, track -> VoiceTrack.of(track.format, i + 1) })) { track, row ->
-        PanelChoice(row.label, track.group.isTrackSelected(track.index), row.note) { choose(track, row.name) }
-    })
+internal fun lineChoices(read: () -> Pair<List<LanguageLine>, String?>, unsure: Boolean = false, credit: (List<String>) -> PanelLink? = { null },
+                         pick: (LanguageVersion) -> Unit): List<PanelChoice> {
+    val (lines, on) = read()
+    fun row(it: LanguageVersion, on: String?, versions: PanelPage? = null, key: String? = null) =
+        PanelChoice(it.label, it.value == on, it.note, unsure = unsure,
+            language = it.mark?.let { mark -> SpokenLanguage(mark, it.spoken) }, versions = versions, key = key) { pick(it) }
+    return lines.map { line ->
+        val page = PanelPage(line.label, "Versões: ${line.label}") {
+            val (now, playing) = read()
+            val versions = now.firstOrNull { it.label == line.label }?.versions.orEmpty()
+            if (versions.isEmpty()) emptyList()
+            else listOf(PanelSection("versions", line.label, versions.map { row(it, playing) }, credit = credit(versions.map { it.value })))
+        }
+        row(LanguageVersion(line.value, line.label, line.note, line.spoken, line.mark), on, page.takeIf { line.versions.isNotEmpty() }, line.label)
+    }
+}
+
+/** The [audio] tracks as Voz takes them. */
+internal fun fileVoices(audio: List<Track>) = audio.mapIndexed { i, track -> FileVoice("$i", VoiceTrack.of(track.format, i + 1)) }
+
+/** The value of the one of [audio] that plays. */
+internal fun voiceOn(audio: List<Track>) = audio.indexOfFirst { it.group.isTrackSelected(it.index) }.toString()
+
+/** Voz of a file alone, as a Download: its [audio] tracks by language, or that nobody knows which one it speaks. */
+internal fun audioSection(audio: () -> List<Track>, lists: LanguageLists? = null, original: List<String> = emptyList(),
+                          choose: (Track, String) -> Unit) = PanelSection("audio", "Voz", lineChoices({
+    val now = audio()
+    val voices = voiceLines(Voices(fileVoices(now), voiceOn(now), lists = lists ?: NO_LISTS, original = original))
+    voices.lines to voices.on
+}) { version -> version.trackOf(audio())?.let { choose(it, version.name) } })
+
+/** The one of [tracks] the version is; none for a language of another file. */
+internal fun LanguageVersion.trackOf(tracks: List<Track>) = value.toIntOrNull()?.let(tracks::getOrNull)
+
+/** The version in one line, for the notice after a switch. */
+internal val LanguageVersion.name get() = VoiceRow(label, note).name
+
+/** Nobody's languages, as in a play without a Perfil de reprodução. */
+internal val NO_LISTS = LanguageLists(emptyList())
 
 private fun fixed(track: Track) = track.format.sampleMimeType in setOf("application/pgs", "application/dvbsubs", "application/vobsub")
 
@@ -103,68 +134,41 @@ private fun listedSubtitles(text: List<Track>, playback: TitlePlayback?) = text.
         else listOfNotNull(if (fixed(track)) "imagem · estilo fixo" else "embutida", track.format.label?.takeIf { it.isNotBlank() },
             "forçada".takeIf { forced })
     val origin = subtitle?.takeIf { it.provider != "embedded" }?.origin ?: SubtitleOrigin.EMBEDDED
+    // The order the player starts one by ([TitlePlayback.selectTracks]).
+    val chosenBy = ExternalSubtitle.origin(track.format.id)
     ListedTrack(track.key(text), track.language.takeUnless { it == "und" }.orEmpty(), description.joinToString(" · "),
-        subtitleNote(origin, forced, fixed(track), synced, subtitle?.sameRelease == true))
+        subtitleNote(origin, forced, fixed(track), synced, subtitle?.sameRelease == true), chosenBy, forced)
 }
 
-/**
- * Legenda's tracks (#3549), in pages: the first has Desligada, what [subtitlePages] puts there and the lines
- * that open the others. An open page keeps the tracks it opened with, so a pick only moves the check.
- */
-private class SubtitlePanel(private val media: Player, private val playback: TitlePlayback?, private val choose: (Track?, String?) -> Unit) {
-    private val text get() = media.currentTracks.available(C.TRACK_TYPE_TEXT)
-    private val languages = playback?.plan?.let { listOf(it.subtitleLanguage) + it.subtitleFallbacks }.orEmpty().filter { it.isNotBlank() }
-    private val on = text.let { now -> now.firstOrNull { it.group.isTrackSelected(it.index) }?.key(now) }
-    private fun pages() = subtitlePages(listedSubtitles(text, playback), languages, on)
+/** What Legenda says when "Só estes" hides every subtitle there is, as on the web. */
+private const val NONE_OF_HERS = "Nenhuma legenda nos seus idiomas nesta fonte."
 
-    fun first(): PanelSection {
-        val tracks = text
-        val pages = pages()
-        val others = pages.others.size
-        val image = tracks.any { fixed(it) && it.key(tracks) == on }
-        return PanelSection("subtitles", "Legenda",
-            if (tracks.isEmpty()) emptyList() else buildList {
-                add(PanelChoice("Desligada", on == null) { choose(null, null) })
-                addAll(rows(pages.first, tracks))
-                for (language in pages.more) add(opening("Mais em ${language.name}", language.entries.size, "legenda") {
-                    listOfNotNull(tracksOf("Mais em ${language.name}", pages().more, language.name))
-                })
-                if (others > 0) add(opening("Outros idiomas", others, "idioma", ::languages))
-            },
-            note = when {
-                tracks.isEmpty() -> "Nenhuma legenda disponível nesta fonte."
-                image && tracks.any { !fixed(it) } -> "Legenda em imagem. Escolha uma faixa de texto para ajustar a aparência."
-                else -> null
-            },
-            credit = credit(pages.first, tracks))
+/** Legenda's tracks (#3939): Desligada, then a line for each language, as [subtitleLines] puts them. */
+private fun subtitlePanel(media: Player, playback: TitlePlayback?, choose: (Track?, String?) -> Unit): PanelSection {
+    fun text() = media.currentTracks.available(C.TRACK_TYPE_TEXT)
+    fun on(tracks: List<Track>) = tracks.firstOrNull { it.group.isTrackSelected(it.index) }
+    fun lines() = text().let { now ->
+        val on = on(now)?.key(now)
+        subtitleLines(listedSubtitles(now, playback), playback?.plan?.lists ?: NO_LISTS, on) to on
     }
-
-    /** Outros idiomas: a line for each language, which opens its tracks. */
-    private fun languages() = listOfNotNull(pages().others.takeIf { it.isNotEmpty() }?.let { others ->
-        PanelSection("languages", "Outros idiomas", others.map { language ->
-            opening(language.name, language.entries.size, "legenda") { listOfNotNull(tracksOf(language.name, pages().others, language.name)) }
-        })
-    })
-
-    private fun tracksOf(title: String, from: List<SubtitleSection>, language: String): PanelSection? {
-        val entries = from.firstOrNull { it.name == language }?.entries ?: return null
-        val tracks = text
-        return PanelSection("tracks", title, rows(entries, tracks), credit = credit(entries, tracks))
+    fun credit(listed: List<String>) = OPENSUBTITLES_CREDIT.takeIf {
+        val now = text()
+        now.any { it.key(now) in listed && playback?.subtitleOf(it.format.id)?.provider == "OpenSubtitles" }
     }
-
-    private fun rows(entries: List<SubtitleEntry>, tracks: List<Track>) = entries.map { entry ->
-        val track = tracks.first { it.key(tracks) == entry.value }
-        PanelChoice(entry.label, track.group.isTrackSelected(track.index), entry.short,
-            language = SpokenLanguage(languageMark(entry.language), entry.spoken).takeIf { entry.language.isNotEmpty() }) { choose(track, entry.label) }
-    }
-
-    private fun credit(entries: List<SubtitleEntry>, tracks: List<Track>) = OPENSUBTITLES_CREDIT.takeIf {
-        val listed = entries.map { it.value }.toSet()
-        tracks.any { it.key(tracks) in listed && playback?.subtitleOf(it.format.id)?.provider == "OpenSubtitles" }
-    }
-
-    private fun opening(title: String, count: Int, of: String, page: () -> List<PanelSection>) =
-        PanelChoice("$title ($count)", false, page = PanelPage(title, "$title, $count $of" + if (count == 1) "" else "s", page)) {}
+    val tracks = text()
+    if (tracks.isEmpty()) return PanelSection("subtitles", "Legenda", note = "Nenhuma legenda disponível nesta fonte.")
+    val (lines) = lines()
+    val on = on(tracks)
+    return PanelSection("subtitles", "Legenda",
+        listOf(PanelChoice("Desligada", on == null) { choose(null, null) }) + lineChoices(::lines, credit = ::credit) { version ->
+            text().let { now -> now.firstOrNull { it.key(now) == version.value } }?.let { choose(it, version.label) }
+        },
+        note = when {
+            lines.isEmpty() -> NONE_OF_HERS
+            on != null && fixed(on) && tracks.any { !fixed(it) } -> "Legenda em imagem. Escolha uma faixa de texto para ajustar a aparência."
+            else -> null
+        },
+        credit = credit(lines.flatMap { line -> line.versions.map { it.value } + line.value }))
 }
 
 /** The page that moves the subtitle in time. */

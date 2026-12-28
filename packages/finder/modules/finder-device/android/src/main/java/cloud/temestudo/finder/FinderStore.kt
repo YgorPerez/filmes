@@ -29,6 +29,7 @@ class FinderStore internal constructor(
     private val forgetVolumes = { TitleVolume.forget(context) }
     /** The quality she picked for each title (#3653). */
     internal val qualities = KeptQualities(context)
+    internal val setAside = SetAsideFiles(context)
     private var activeViewer: String? = null
     /** Who the screens are in, once it opened: reading the profiles again locks them all, and she is still in hers.
      * It ends with the [proof] of the PIN that opened it or, opened with none, with the profile having no PIN. The proof
@@ -326,6 +327,7 @@ class FinderStore internal constructor(
             preferences.write(DeviceRecord.LOCAL_APPEARANCE, null)
             preferences.write(DeviceRecord.LAST_FILES, null)
             qualities.forget()
+            setAside.forget()
             forgetWholeTvs()
             preferences.write(DeviceRecord.GRANT, null)
             stopRevoked()
@@ -353,6 +355,7 @@ class FinderStore internal constructor(
         stopRevoked()
         forgetVolumes()
         qualities.forget()
+        setAside.forget()
         downloads.clear()
     }
 
@@ -637,6 +640,14 @@ class FinderStore internal constructor(
             .put("at", at).put("day", day).put("rating", rating)
         if (item.show != null) entry.put("episodeId", item.id).put("season", item.season).put("episode", item.number)
         preferences.write(DeviceRecord.PLAYBACK_EVENTS, events().put(id, entry).toString())
+    }
+
+    /** Whether the server still lacks what was [record]ed of [item]. */
+    fun unsent(item: Download) = synchronized(DownloadStore.lock) {
+        val events = events()
+        events.keys().asSequence().map(events::getJSONObject).any {
+            it.getString("person") == item.person && it.optString("episodeId").ifEmpty { it.getString("film") } == item.id
+        }
     }
 
     // Acknowledge only the submitted event. The player may append while the request is in flight.

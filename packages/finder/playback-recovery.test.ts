@@ -24,6 +24,7 @@ type Case = {
   from?: number
   tried?: number
   others?: boolean
+  onlyHers?: boolean
 }
 const CASES: Case[] = [
   { error: 'no_source' },
@@ -45,6 +46,8 @@ const CASES: Case[] = [
   { error: 'playback_terms' },
   { error: 'something_new' },
   { episode: true },
+  { error: 'no_source', onlyHers: true },
+  { error: 'no_source', onlyHers: true, episode: true, others: true },
   { error: 'addon_throttled' },
   { error: 'unauthorized' },
   { error: 'locked' },
@@ -215,4 +218,26 @@ void test('a torrent whose bytes still arrive has up to 40 seconds, and 15 from 
   assert.equal(dried(0, 20, 25, true, 0), false)
   assert.equal(dried(24_999, 20, 25, true, 10_000), false)
   assert.equal(dried(25_000, 20, 25, true, 10_000), true)
+})
+
+void test('a seek gets 25 seconds of grace before counting as a stall, then returns to 15 seconds (#4155)', () => {
+  const check = stallWatch()
+  assert.equal(check(0, 770, 800, false), false)
+  // User seeks back to 240s; waiting with empty buffer at the new position.
+  assert.equal(check(1_000, 240, 0, true, 0, true), false)
+  assert.equal(check(16_700, 240, 0, true), false)
+  assert.equal(check(25_999, 240, 0, true), false)
+  assert.equal(check(26_000, 240, 0, true), true)
+  // After the stall resets, normal 15s quiet window applies again.
+  assert.equal(check(40_999, 240, 0, true), false)
+  assert.equal(check(41_000, 240, 0, true), true)
+})
+
+void test('post-seek grace clears as soon as playback resumes or the buffer grows (#4155)', () => {
+  const check = stallWatch()
+  assert.equal(check(0, 240, 0, true, 0, true), false)
+  // Buffer advances at 5s -> grace clears, normal 15s window starts from 5s.
+  assert.equal(check(5_000, 240, 10, true), false)
+  assert.equal(check(19_999, 240, 10, true), false)
+  assert.equal(check(20_000, 240, 10, true), true)
 })

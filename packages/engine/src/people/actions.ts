@@ -15,7 +15,7 @@ import {
   pyStrip,
 } from '../compat/text.ts'
 import { readRating, yamlToJson, checkPeopleQuota } from '../data/yaml.ts'
-import { statedStrength, type Kind, type Strength } from '../evidence/ruler.ts'
+import type { Kind } from '../evidence/ruler.ts'
 import {
   personPredictionError,
   type PersonPredictionError,
@@ -46,6 +46,7 @@ import {
   questionId,
   ratingKindFromDb,
   reactionFromDb,
+  seenElsewhereOf,
   seenId,
   statedRating,
   statementId,
@@ -93,6 +94,7 @@ import {
   titlesOfRow,
   imdbGenresOf,
 } from '../catalog/title.ts'
+import { entitiesOf } from '../catalog/tmdb-choices.ts'
 import { sagaLabel } from '../catalog/list-filters.ts'
 import type { FilmRef } from '../catalog/search.ts'
 import { numOrNull, text } from '../sqlite/row.ts'
@@ -161,7 +163,6 @@ export interface StatementJson {
   readonly target: string | null
   readonly label: string | null
   readonly kind: 'stated' | 'report'
-  readonly strength: Strength
   /** The Nota it stands for: 5 for "ama" a film, 1 for "odeia". */
   readonly rating: number | null
   /** The day of the last edit (#330), absent when never edited. */
@@ -269,7 +270,6 @@ export const statementJson = (
   table: StatementTable,
   slug: string,
   statement: Statement,
-  today: string,
 ): StatementJson => {
   const kind = table === 'declarados' ? 'stated' : 'report'
   return {
@@ -281,7 +281,6 @@ export const statementJson = (
     target: statement.target,
     label: statement.label,
     kind,
-    strength: statedStrength(kind, statement.specific, statement.date, today),
     rating: statedRating(statement),
     ...editedOf(statement),
     factId: statementId(table, slug, statement),
@@ -418,7 +417,7 @@ const NO_DATABASE_WARNING =
 
 /** Her Declarados that live outside her file: from a Letterboxd import or
  * a Feedback comment. */
-export const importedStated = (db: Connection, slug: string, today: string) =>
+export const importedStated = (db: Connection, slug: string) =>
   Effect.map(
     db.all(
       `SELECT fato_id, texto, fonte, data, especifico, reacao, alvo, rotulo FROM declarados
@@ -438,7 +437,6 @@ export const importedStated = (db: Connection, slug: string, today: string) =>
           target: row.alvo === null ? null : String(row.alvo),
           label: row.rotulo === null ? null : String(row.rotulo),
           kind: 'stated',
-          strength: statedStrength('stated', specific, date, today),
           rating: null,
           factId: String(row.fato_id),
         }
@@ -490,10 +488,10 @@ export const personView = (
     const { today } = yield* Run
     const slug = person.slug
     const stated = (yield* items(person, 'stated')).map((s) =>
-      statementJson('declarados', slug, s, today),
+      statementJson('declarados', slug, s),
     )
     const reports = (yield* items(person, 'reports')).map((s) =>
-      statementJson('relatos', slug, s, today),
+      statementJson('relatos', slug, s),
     )
     const seen = (yield* items(person, 'seen')).map((s) => seenJson(slug, s))
     const view = {
@@ -522,7 +520,7 @@ export const personView = (
     const watched = yield* seenCounts({ person: slug, viewer: slug })
     return yield* (yield* Sqlite).read((db) =>
       Effect.gen(function* () {
-        const imported = yield* importedStated(db, slug, today)
+        const imported = yield* importedStated(db, slug)
         const predictionError = options.predictionError
           ? yield* personPredictionError(db, path, slug, env.weights, today)
           : null
@@ -665,10 +663,9 @@ const recordStatement = (
           statement,
         )
         if (added) yield* savePersonAndSync(db, updated)
-        const { today } = yield* Run
         return {
           person: person.slug,
-          json: statementJson(table, person.slug, statement, today),
+          json: statementJson(table, person.slug, statement),
           added,
         }
       }),
@@ -875,11 +872,29 @@ export interface NeverAgainVeto {
   readonly new: boolean
 }
 
-/** Adds the Veto, one per target: a film she vetoed under either id of its work (#3377) keeps the first. */
+/** Her Veto on `target` already: a film under either id of its work (#3377),
+ * or an entity under TMDB's id of it (#3820). */
+export const vetoOn = (db: Connection | null, person: Person, target: string) =>
+  Effect.gen(function* () {
+    const { same } = releasesIn(db)
+    const entities = yield* entitiesOf(db, [
+      target,
+      ...person.vetoes.map((veto) => veto.target),
+    ])
+    const wanted = entities.get(target)
+    return person.vetoes.find(
+      (veto) =>
+        same(veto.target, target) || entities.get(veto.target) === wanted,
+    )
+  })
+
+/** Adds the Veto, one per target: the first is kept. */
 export const addVeto = (db: Connection | null, person: Person, veto: Veto) =>
-  person.vetoes.some((v) => releasesIn(db).same(v.target, veto.target))
-    ? Effect.succeed({ person, added: false })
-    : addItem(person, 'vetoes', veto)
+  Effect.gen(function* () {
+    return (yield* vetoOn(db, person, veto.target)) === undefined
+      ? yield* addItem(person, 'vetoes', veto)
+      : { person, added: false }
+  })
 
 /** Records each film Veto on its Pessoa, inside a write already open, and
  * saves each Pessoa whose file changed once. A film outside the Catálogo
@@ -1304,6 +1319,24 @@ export const personSeenOf = (
         text(row, 'filme_id'),
         row.nota === null ? 'seen' : Number(row.nota) * 2,
       ]),
+    )
+  })
+
+/** Where her Já vistos of each of the films came from that are not hers to
+ * take off (`seenElsewhere`), for the cards that offer Não vi (#3789). */
+export const personSeenElsewhereOf = (
+  request: PersonRatingsOfRequest,
+): Effect.Effect<
+  Readonly<Record<string, readonly string[]>>,
+  EngineError | SqliteError,
+  Sqlite | Environment | DataStore
+> =>
+  Effect.gen(function* () {
+    const person = yield* resolvePerson(request.person)
+    const films = [...new Set(request.films)]
+    if (films.length === 0) return {}
+    return yield* (yield* Sqlite).read((db) =>
+      seenElsewhereOf(db, person.slug, films),
     )
   })
 

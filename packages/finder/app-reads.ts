@@ -9,10 +9,13 @@ const READS: Readonly<
 > = {
   perfis: true,
   prateleiras: true,
-  sessao: true,
-  titulo: true,
+  // A group's home made ahead is no page she waits for (#4869).
+  sessao: (body) => !body.prepare,
+  // The trailer of a card is asked once, whatever comes (#4004).
+  titulo: (body) => body.part !== 'trailer',
   episodios: true,
   explorar: true,
+  'para-ver': true,
   buscar: true,
   estatisticas: true,
   perfil: true,

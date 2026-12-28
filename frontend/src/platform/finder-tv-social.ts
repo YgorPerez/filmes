@@ -45,11 +45,13 @@ type Play = (
 ) => Promise<Response>
 
 /** One operation of the profile the TV shows. `engine` is the site's own, for
- * what is not of her: her Conta behind the profile. */
+ * what is not of her: her Conta behind the profile; `token`, the device's, for
+ * what the engine answers of its Casa. */
 type Shown = (
   profile: DeviceProfile,
   body: Record<string, unknown>,
   engine: Engine,
+  token: string,
 ) => Promise<Response>
 
 const denied = () => json({ error: 'forbidden' }, 403)
@@ -237,6 +239,9 @@ let cursorKey: Uint8Array | undefined
 /** What the TV does in Amigos as the profile it shows. */
 const TV_ACTIONS = [
   'seguir',
+  'curtir',
+  'comentar',
+  'comentario-apagar',
   'bloquear',
   'convite-criar',
   'convite-cancelar',
@@ -251,7 +256,7 @@ const friends: Shown = async (
 ) => {
   const account = await accountOf(engine, owner.person)
   if (account instanceof Response) return account
-  if (!account) return denied()
+  if (!account) return withoutConta({ as, owner }, { op, path, query })
   if (op === 'agir' && isTvAction(path))
     // The Casa's TV is anyone's in the room: her Perfil opens from her Conta.
     return runSocialAction(
@@ -263,6 +268,19 @@ const friends: Shown = async (
   return op === 'ler'
     ? readFriends(path, query, { as, owner }, account)
     : invalid()
+}
+
+/** Amigos is for a Conta; the public Resenhas on a title's page are for
+ * whoever opens it, a child's profile too (#3832). */
+function withoutConta(
+  profile: Pick<DeviceProfile, 'as' | 'owner'>,
+  { op, path, query }: Record<string, unknown>,
+) {
+  const ofTitle =
+    path === 'resenhas' && friendsUrl(query)?.searchParams.has('id')
+  return op === 'ler' && ofTitle
+    ? readFriends(path, query, profile, `perfil:${profile.owner.person}`)
+    : denied()
 }
 
 async function readFriends(
@@ -306,13 +324,15 @@ const askedOf = ({ query, body, ...rest }: Record<string, unknown>) => ({
 
 /** `shown` for the profile the TV has open, within a child's limit: every
  * operation here goes through it. */
-const forProfile =
+export const forProfile =
   (shown: Shown): Play =>
   async (engine, token, body) => {
     const profile = await deviceProfile(engine, token, body.person)
     return profile instanceof Response
       ? profile
-      : withinLimit(profile, askedOf(body), () => shown(profile, body, engine))
+      : withinLimit(profile, askedOf(body), () =>
+          shown(profile, body, engine, token),
+        )
   }
 
 /** Only the preview uses follower visibility. Personal shortcuts and statistics require unlocked profiles. */

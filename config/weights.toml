@@ -37,19 +37,12 @@ floor = 0.25
 [path.weight]
 # Peso de cada tipo de aresta de conteúdo no caminho de gosto. Um predicado fora
 # daqui não entra no caminho; o texto de cada um fica em
-# packages/engine/src/recommendation/signals/content.ts.
-# Gênero só dá metadado, no máximo fraco (régua). Fotografia e produtor entraram
-# no #284, no máximo fracos (decisão do Dono no #283); música, estúdio e país
-# ficaram fora, porque o `evaluate` não mostrou ganho.
-director = 1.0
-writer = 0.8
+# packages/engine/src/recommendation/signals/index.ts.
+# Diretor, roteiro, gênero, fotografia, produtor e criador saíram no #3823, e
+# música, estúdio e país nunca entraram (#283, e de novo no #3824): o `evaluate` não
+# mostrou ganho.
 series = 1.0
 cast = 0.5
-genre = 0.3
-cinematography = 0.5
-producer = 0.5
-# Criador de uma Série de TV (P170, #509): como o diretor, até forte.
-creator = 1.0
 
 [utility]
 # Utilidade individual de 0 a 1: u = 1 / (1 + exp(-k * soma das contribuições)).
@@ -70,6 +63,13 @@ same_link_weight = 0.25
 min_votes = 1000
 # Nota mínima no IMDb para um filme virar Candidato (decisão do Dono, 2026-11-21).
 min_imdb_rating = 7.0
+
+[show_premieres]
+# Séries que estreiam na janela dos Lançamentos e entram no Catálogo sem serviço
+# no Brasil no TMDB: só as `popular` mais populares da janela (#4082). Medido em
+# 2026-12-27: além das 65 com serviço, 20 trazem 9, entre elas Harry Potter; de
+# 21 a 60 vêm sobretudo séries sem título em português.
+popular = 20
 
 [recommendation]
 # Quantos filmes a Recomendação devolve quando o pedido não diz.
@@ -255,16 +255,6 @@ min_removal = 0.7
 min_relevance = 0.7
 min_users = 10
 
-# Bônus por filme com pelo menos um prêmio ou indicação de config/awards.toml.
-[awards]
-weight = 0.1
-
-# Bônus por filme em pelo menos uma lista de config/curated_lists.toml (a
-# Criterion Collection, a competição de Cannes, Berlim ou Veneza), à parte do
-# de [awards]. 0,1 de partida, como o dos prêmios, até o `evaluate` (#411).
-[curated_lists]
-weight = 0.1
-
 # Bônus da nota da crítica (Rotten Tomatoes e Metacritic, da resposta do OMDb),
 # só para os filmes que chegam às primeiras [constraints] on_demand_reach
 # posições: peso × a média das notas, de 0 a 1. Filme sem nota ganha 0.
@@ -330,6 +320,9 @@ movielens_tags = 20
 # referência mais parecida, como o bônus do Clima (#534): a Parecença também
 # ordena, não só filtra.
 order_weight = 0.3
+# Na ordem dos Parecidos, a Parecença ganha este peso vezes o país em comum (0 a 1,
+# pela raridade do país). Só reordena: não traz filme nenhum (#3824).
+country_weight = 0.4
 # Um Vetor do enredo pode bastar para o Parecido acima deste cosseno (#1414).
 plot_embedding_min_cosine = 0.75
 
@@ -349,6 +342,35 @@ plot_embedding = 0.15
 plot_embedding_without_genome = 1.3
 genre = 0.1
 people = 0.1
+
+[similar_themes]
+# Os Parecidos em linhas por tema (#3842): o mínimo de títulos de uma linha,
+# quantos ela mostra e quantas linhas a aba tem. Duas linhas com esta parte dos
+# títulos em comum, entre os de uma e da outra, são uma só: fica a da tag mais
+# própria do título. `min_relevance` é a relevância que uma tag do Tag Genome
+# precisa ter no título e nos da linha: a partir da de uma Tag própria (0,6),
+# "cassino" era uma linha de O Poderoso Chefão.
+min_relevance = 0.8
+min_titles = 4
+titles = 12
+rows = 10
+same_titles = 0.7
+# As linhas de dois ou três temas juntos (#3843), depois das outras, também com
+# `min_titles` ou mais. Um tema só entra numa delas se as pessoas puseram a tag
+# neste título: `combined_min_users` delas, e esta parte das que puseram a mais
+# usada dele. O Tag Genome é uma previsão: dava 0,84 de "África" a Cidade de
+# Deus, com 3 pessoas contra 71. O título da linha que `combined_well_tagged`
+# pessoas ou mais marcaram sai se nenhuma pôs um dos temas. Cada tema tem de
+# tirar títulos: ficam menos que `combined_narrows` dos que os outros já tinham.
+# Um tema entra em até `combined_theme_rows` linhas, e uma linha não repete
+# `combined_same_titles` dos títulos de outra de temas juntos.
+combined_rows = 5
+combined_min_users = 2
+combined_min_users_share = 0.1
+combined_well_tagged = 20
+combined_narrows = 0.6
+combined_theme_rows = 2
+combined_same_titles = 0.5
 
 [film_lists]
 # Quantos filmes uma Lista leva, no máximo (#595, mapa #459). Não se calibra:

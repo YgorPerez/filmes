@@ -17,17 +17,22 @@ const PORTRAIT = '(orientation: portrait) and (max-width: 899px)'
 const NARROW = '(orientation: portrait) and (max-width: 32rem)'
 const MOUSE = '(pointer: fine)'
 
+export const wholeNow = () =>
+  Boolean(document.fullscreenElement) ||
+  // Where the browser has no full screen for it (an iPhone).
+  document.querySelector('[data-expanded]') !== null
+
+/** The player of an upright phone, in its place in the page. */
+export const inPage = () => !wholeNow() && matchMedia(PORTRAIT).matches
+
 function shapeNow(): PanelShape {
-  const whole =
-    document.fullscreenElement ??
-    // Where the browser has no full screen for it (an iPhone).
-    document.querySelector('[data-player][data-expanded]')
-  if (!whole && matchMedia(PORTRAIT).matches) return 'sheet'
+  const whole = wholeNow()
+  if (inPage()) return 'sheet'
   if (whole && matchMedia(NARROW).matches) return 'foot'
   return matchMedia(MOUSE).matches ? 'window' : 'side'
 }
 
-function watchShape(change: () => void) {
+export function watchShape(change: () => void) {
   const queries = [PORTRAIT, NARROW, MOUSE].map((query) => matchMedia(query))
   for (const query of queries) query.addEventListener('change', change)
   document.addEventListener('fullscreenchange', change)
@@ -105,27 +110,47 @@ function holdWindow(
   return () => resized.disconnect()
 }
 
+/** Brings the picture to the top of what scrolls around it, which gets the room
+ * for it at its foot: the last one of a page is clear of the sheet too (#3941).
+ * Gives what puts her back, unless she scrolled since. */
+function raise(frame: HTMLElement) {
+  const sheet = frame.closest<HTMLElement>('[data-sheet-body]')
+  const scroller = sheet ?? document.documentElement
+  const { style } = sheet ?? document.body
+  const before = scroller.scrollTop
+  style.paddingBottom = '100vh'
+  frame.scrollIntoView({ block: 'start', behavior: 'instant' })
+  const raised = scroller.scrollTop
+  return () => {
+    const stayed = scroller.scrollTop === raised
+    style.paddingBottom = ''
+    if (stayed) scroller.scrollTo({ top: before, behavior: 'instant' })
+  }
+}
+
 /** The sheet's top: the picture's foot, brought into the upper half of the
  * screen as the sheet opens, and followed as the page scrolls; never lower
- * than 60% of the screen, so a short page still leaves the sheet room. */
+ * than 65% of the screen, which leaves the sheet room. */
 function holdSheet(dialog: HTMLElement, frame: HTMLElement) {
   const { style } = dialog
-  // In a title's sheet it is fixed to that (stuck-player.tsx), not the screen.
+  // A title's sheet holds it, not the screen.
   const around = dialog.parentElement?.closest('dialog')
   const { top, bottom } = frame.getBoundingClientRect()
-  if (!frame.closest('[data-stuck]') && (top < 0 || bottom > innerHeight / 2))
-    frame.scrollIntoView({ block: 'start' })
+  const lower = top < 0 || bottom > innerHeight / 2 ? raise(frame) : undefined
   const place = () => {
     const foot = Math.max(frame.getBoundingClientRect().bottom, 0)
     const from = around?.getBoundingClientRect().top ?? 0
-    style.top = `${Math.min(foot, innerHeight * 0.6) - from}px`
+    style.top = `${Math.min(foot, innerHeight * 0.65) - from}px`
   }
   place()
-  addEventListener('scroll', place, { passive: true })
+  // Of the page, or of the sheet the title is in.
+  const scrolls = { passive: true, capture: true }
+  addEventListener('scroll', place, scrolls)
   addEventListener('resize', place)
   return () => {
-    removeEventListener('scroll', place)
+    removeEventListener('scroll', place, scrolls)
     removeEventListener('resize', place)
+    lower?.()
   }
 }
 
@@ -136,19 +161,10 @@ const useShape = () =>
  * controls, one button for the choices, and no game. */
 export const useSmallPlayer = () => useShape() === 'sheet'
 
-function watchUpright(change: () => void) {
-  const upright = matchMedia(PORTRAIT)
-  upright.addEventListener('change', change)
-  return () => upright.removeEventListener('change', change)
-}
-
-/** Whether the phone is held upright, in full screen or not. */
-export const useUpright = () =>
-  useSyncExternalStore(
-    watchUpright,
-    () => matchMedia(PORTRAIT).matches,
-    () => false,
-  )
+/** Whether the player is over the whole screen, by the browser's full screen
+ * or by filling the page. */
+export const useWholePlayer = () =>
+  useSyncExternalStore(watchShape, wholeNow, () => false)
 
 /** The shape now, and the refs that put the panel in its place: `anchor` where
  * a sheet would be, were it in the player, and `hold` on the dialog. */

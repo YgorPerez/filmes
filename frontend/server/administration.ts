@@ -288,6 +288,7 @@ async function adminReads(
     access,
     films,
     platformKey,
+    keyRequest,
   ] = await Promise.all([
     data.read(household, owner),
     data.pickable(owner),
@@ -299,13 +300,14 @@ async function adminReads(
     data.access(household, owner).then(sharedAccess),
     data.films(household, owner),
     data.platformKey(household, owner),
+    data.keyRequest(household, owner),
   ])
   return {
     found,
     people,
     services,
     tvs,
-    keys: { debrid, deepl, openSubtitles, platformKey },
+    keys: { debrid, deepl, openSubtitles, platformKey, keyRequest },
     access,
     films,
   }
@@ -313,19 +315,21 @@ async function adminReads(
 
 type AdminReads = Awaited<ReturnType<typeof adminReads>>
 
-/** The keys and logins the Casa saved, and whether a Chave do Finder is lent
- * to it. */
+/** The keys and logins the Casa saved, whether a Chave do Finder is lent to
+ * it, and its request for one. */
 function savedKeys({
   debrid,
   deepl,
   openSubtitles,
   platformKey,
+  keyRequest,
 }: AdminReads['keys']) {
   const debridKeys = succeeded(debrid) ?? []
   return {
     service: debridKeys[0]?.service,
     debridKeys,
     platformKey: valueOrCode('platform key', platformKey) ?? false,
+    keyRequest: valueOrCode('key request', keyRequest) ?? null,
     deepl: deepl !== null,
     openSubtitles: Boolean(succeeded(openSubtitles)?.username),
   }
@@ -991,7 +995,7 @@ async function accountPage({
     : null
 }
 
-/** What Meu perfil and Reprodução show of her. A Pessoa without a Conta has
+/** What Editar perfil and Reprodução show of her. A Pessoa without a Conta has
  * no Perfil to open or close. */
 async function profileView(
   engine: Engine,
@@ -1024,7 +1028,7 @@ function failed(outcome: { output: ErrorOutput }) {
   return null
 }
 
-/** Meu perfil and Reprodução of the profile a device has open (#3671), with
+/** Editar perfil and Reprodução of the profile a device has open (#3671), with
  * no approval, as her other pages: `as` runs as someone else's. Her PIN and
  * her files stay behind the approval above. */
 export async function openedProfile(

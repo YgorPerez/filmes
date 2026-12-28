@@ -9,7 +9,7 @@ import {
   type Change,
   type Receipt,
 } from '@filmes/finder/episode-marks'
-import { cardInfo, runtimeText } from '@filmes/finder/title-card'
+import { cardInfo } from '@filmes/finder/title-card'
 import { EpisodePicker, type Film } from '@filmes/finder/screens'
 import {
   actionLabel,
@@ -18,7 +18,12 @@ import {
 } from '@filmes/finder/title-page'
 import { useEarlySources } from '@filmes/finder/web-player'
 import { useRouter } from '@tanstack/react-router'
-import { useState, type ComponentProps, type ReactNode } from 'react'
+import {
+  useState,
+  useSyncExternalStore,
+  type ComponentProps,
+  type ReactNode,
+} from 'react'
 import type {
   SharedHouseholdAsk,
   SharedSelection,
@@ -28,7 +33,10 @@ import { Button } from './ds/button'
 import { cx } from './ds/cx'
 import { Stars } from './ds/stars'
 import { FilmPlayer } from './film-watch'
+import { SendToTv, SendsAs } from './send-to-tv'
+import { ShowOnTv } from './show-on-tv'
 import { MoreMenu } from './film-more'
+import { usePlayNow } from './use-play-now'
 import { CLEAR } from './film-tabs'
 import { EpisodeCard, type EpisodePlay } from './episode-card'
 import { MarkAction, type MarkPlace } from './episode-menu'
@@ -97,11 +105,16 @@ function CasaTitle({
   )
 }
 
-function playsImmediately(continuar: string | undefined, item: Film) {
-  return (
-    continuar === 'sim' && (cardInfo(item).continuing || item.kind !== 'show')
+const unfollowed = () => () => undefined
+
+/** Whether the address still asks to play. The server, and the page as it
+ * takes over from it, have only what the router read. */
+const useInAddress = () =>
+  useSyncExternalStore(
+    unfollowed,
+    () => new URLSearchParams(window.location.search).has('continuar'),
+    () => true,
   )
-}
 
 type CasaPlayerProps = {
   household: string
@@ -148,6 +161,11 @@ export function CasaPlayer(
   },
 ) {
   const { title, household, selected, item, ask, continuar } = props
+  // `continuar=sim` plays at once: where she stopped, or a film from the
+  // start, as the hero's Assistir asks (#2103). Once (#3912): the router goes
+  // on saying it after the address dropped it.
+  const inAddress = useInAddress()
+  const asked = usePlayNow(continuar === 'sim' && inAddress)
   const chooser = activeViewer(selected)
   if (!chooser) return null
   const details = title && (
@@ -159,9 +177,6 @@ export function CasaPlayer(
     />
   )
   const continuing = cardInfo(item).continuing
-  // `continuar=sim` plays at once: where she stopped, or a film from the
-  // start, as the hero's Assistir asks (#2103).
-  const resumeNow = playsImmediately(continuar, item)
   const personal = (
     <PlayerActions
       household={household}
@@ -172,21 +187,23 @@ export function CasaPlayer(
     />
   )
   const playback = {
-    resumeNow,
     household,
     shared: selected,
     person: chooser.person,
     film: item.id,
-    // A series' wide image comes with its page (#3178).
-    details:
-      item.kind === 'show'
-        ? { ...item, backdrop: item.backdrop ?? title?.about.backdrop }
-        : item,
+    details: {
+      ...item,
+      // A series' wide image comes with its page (#3178).
+      backdrop:
+        item.backdrop ??
+        (item.kind === 'show' ? title?.about.backdrop : undefined),
+      originalLanguages: title?.about.originalLanguages,
+    },
     position: 0,
     profile: chooser.playbackProfile,
   }
   return (
-    <>
+    <SendsAs household={household} person={chooser.person} shared={selected}>
       {item.kind === 'show' ? (
         <CasaShow
           key={chooser.person + item.id}
@@ -195,13 +212,14 @@ export function CasaPlayer(
           details={details}
           selected={selected}
           playback={playback}
+          resume={asked && continuing ? item.episode?.episode : undefined}
         />
       ) : (
-        <CasaFilm {...playback} />
+        <CasaFilm {...playback} resumeNow={asked} />
       )}
       {item.kind !== 'show' && details}
       {personal}
-    </>
+    </SendsAs>
   )
 }
 
@@ -222,10 +240,13 @@ function CasaShow({
   details,
   selected,
   playback,
+  resume,
 }: {
   ask: SharedHouseholdAsk
   selected: SharedSelection
   details: ReactNode
+  /** The episode that plays as the page opens. */
+  resume: string | undefined
   playback: ComponentProps<typeof CasaEpisodes>['playback']
   viewer?: { person: string; name: string }
 }) {
@@ -246,7 +267,7 @@ function CasaShow({
       viewerProgress={selected.viewerProgress}
       playback={playback}
       seasons={selected.seasons}
-      resume={playback.resumeNow ? item.episode?.episode : undefined}
+      resume={resume}
     />
   )
 }
@@ -303,6 +324,30 @@ function useMainEpisode(
   )
 }
 
+/** The series' buttons: play here, and on a TV (#4068). */
+function useCasaControls(
+  playback: ComponentProps<typeof CasaEpisodes>['playback'],
+  episodes: readonly CasaEpisode[],
+  progress: SharedSelection['viewerProgress'],
+) {
+  const item = playback.details
+  const player = (episode: CasaEpisode) => ({
+    ...playback,
+    episode: played(episode),
+    position: 0,
+  })
+  return useShowControls(
+    episodes,
+    player,
+    progress && {
+      ...progress,
+      interrupted: item.position ? item.episode?.episode : undefined,
+    },
+    undefined,
+    (episode) => <SendToTv title={player(episode)} />,
+  )
+}
+
 /** A series' seasons, each episode with its play button. */
 function CasaEpisodes({
   ask,
@@ -325,14 +370,7 @@ function CasaEpisodes({
 }) {
   const item = playback.details
   const episodes = seasons.flatMap((s) => s.episodes)
-  const show = useShowControls(
-    episodes,
-    (episode) => ({ ...playback, episode: played(episode), position: 0 }),
-    viewerProgress && {
-      ...viewerProgress,
-      interrupted: item.position ? item.episode?.episode : undefined,
-    },
-  )
+  const show = useCasaControls(playback, episodes, viewerProgress)
   useMainEpisode(
     playback,
     episodes.find((e) => e.episode === show.main),
@@ -340,7 +378,7 @@ function CasaEpisodes({
   )
   return (
     <>
-      {show.controls}
+      <ShowOnTv film={playback.film} show={show} />
       {details}
       {item.synopsis && <p className="line-clamp-5">{item.synopsis}</p>}
       <section
@@ -370,7 +408,6 @@ function casaEpisode(
   episode: CasaEpisode,
   item: Film,
   progress: ComponentProps<typeof CasaEpisodes>['viewerProgress'],
-  runtime: number | null | undefined,
 ) {
   const interrupted = item.position && item.episode?.episode === episode.episode
   return {
@@ -381,7 +418,6 @@ function casaEpisode(
       : progress?.next === episode.code
         ? 'A seguir'
         : null,
-    facts: runtime ? runtimeText(runtime) : undefined,
     seen: progress?.watched.includes(episode.episode),
     fraction: interrupted ? cardInfo(item).percent / 100 : undefined,
   }
@@ -439,7 +475,7 @@ function CasaEpisodePicker({
               key={episode.episode}
               item={preview}
               settled={browse.settled}
-              {...casaEpisode(episode, item, viewerProgress, preview.runtime)}
+              {...casaEpisode(episode, item, viewerProgress)}
               mark={history.mark(episode, browse.stay)}
               play={{
                 ...playback,

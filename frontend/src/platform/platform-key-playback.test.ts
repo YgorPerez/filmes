@@ -12,6 +12,7 @@ import {
   type Fixture,
 } from '../../../packages/engine/test/fixture.ts'
 import { asAdmin } from '../../../packages/engine/test/data/accounts.ts'
+import { forgetKeptLists } from '../../server/kept-list'
 import { closeCheckEntries } from '../../server/check-entries'
 import { closeFileTracks } from '../../server/file-tracks'
 import { forgetKeyFailures } from '../../server/key-rests'
@@ -59,6 +60,7 @@ type Answer = {
 /** Every line the server wrote. */
 let logged: string[]
 beforeEach(() => {
+  forgetKeptLists()
   logged = []
   for (const level of ['log', 'info', 'warn', 'error'] as const)
     vi.spyOn(console, level).mockImplementation((...line: unknown[]) => {
@@ -412,8 +414,8 @@ test("after a failure, the device's own peers still play the best file, ahead of
   const { rd, device, kept } = await casa(
     useFixture(),
     ['a', { neverReady: true, name: 'Filme 1080p Dublado' }],
-    ['b', {}],
-    ['c', {}],
+    ['b', { name: 'Film English 1080p' }],
+    ['c', { name: 'Film English 1080p' }],
   )
   const held = { hash: hashOf('b'), status: 'downloaded', selected: [1] }
   rd.torrents.set('KEPT', held)
@@ -505,6 +507,7 @@ test('a check through the Chave do Finder waits for the play of another Casa on 
   await rd.when(() => rd.log.includes('unrestrict/link'))
   const before = rd.log.length
   // The check asks what the account holds, and nothing more.
+  forgetKeptLists()
   const checking = site(checked, 'conferir')
   await rd.when(() => rd.log.length > before)
   await new Promise((resolve) => setImmediate(resolve))

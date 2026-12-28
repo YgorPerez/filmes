@@ -1,15 +1,17 @@
 // Explorar and Buscar: the search, the chips and the results.
-import { memo, type ReactNode } from 'react'
+import { Fragment, memo, type ReactNode } from 'react'
 import { Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { button } from './app-buttons'
-import { device, liveClient } from './app-device'
+import { device, openAtTmdb } from './app-device'
 import { type ShelfScreen } from './app-screens'
 import { shelfPlay } from './app-viewing'
 import { highlightVisit } from './catalog-memory'
 import { CardMenu, type Hold } from './card-menu'
 import { TitleCard } from './cinema'
 import { discoveryStatus, type Filters } from './discovery'
+import { AT_TMDB, exploreBody, sectionsOf } from './release-list'
+import { linesOf, ReleaseSections } from './release-sections'
 import {
   DisplayChip,
   ExploreChips,
@@ -19,7 +21,7 @@ import {
 import { EXPLORE_WORDS } from './explore-words'
 import { viewerFilters } from './filter-fields'
 import { GridRating } from './grid-rating'
-import { HeldGrid } from './poster-grid'
+import { HeldGrid } from './held-grid'
 import { SORT_FACET } from './filter-facets'
 import { restoreCard, cardLabel, withProgress } from './home'
 import { NotOpened } from './not-opened'
@@ -103,7 +105,7 @@ function Explore({
   const find = () => openSearch(screen)
   const person = screen.viewers[0].person
   const savedKey = search.filters
-    ? pageKey('explorar', { person, filters: search.filters })
+    ? pageKey('explorar', exploreBody(person, search.filters))
     : pageKey('buscar', { person, query: search.query.trim() })
   const kept = search.films && snapshot?.key === savedKey ? snapshot : undefined
   const retry = () =>
@@ -160,6 +162,7 @@ function Explore({
   }
   const openResult = (item: Film) => {
     rememberResult(item)
+    if (item.outside) return openAtTmdb(item.outside)
     if (rating) return rate(item)
     setScreen({
       ...screen,
@@ -237,6 +240,45 @@ function Explore({
         draft: undefined,
       },
     })
+  const resultCard = (item: Film) => {
+    const film = withProgress(item, shelf.unfinished ?? [])
+    const card = (hold?: Hold) => (
+      <Choice
+        {...hold}
+        accessibilityLabel={
+          cardLabel(film) + (item.outside ? ', ' + AT_TMDB.link : '')
+        }
+        card
+        width={posters.cardWidth}
+        preferred={
+          device.television &&
+          !highlight &&
+          !returned &&
+          item.id === first?.id &&
+          !unfinished.some((played) => played.id === item.id)
+        }
+        onPress={() => openResult(item)}
+      >
+        <TitleCard
+          caption={!posters.posters}
+          lettering
+          film={film}
+          release={item.release}
+          outside={!!item.outside}
+        />
+      </Choice>
+    )
+    // Out of the Catálogo there is nothing of hers to do with it.
+    return item.outside ? (
+      <Fragment key={item.id}>{card()}</Fragment>
+    ) : (
+      resultMenu(item, card)
+    )
+  }
+  // With no title at all, the status says so.
+  const sections = films.length
+    ? sectionsOf(films, search.results?.sections)
+    : []
   // Explorar's two rows (#2716, spec #2709 D5): the search with Filtros
   // and Ordenar (#2942), then the chip row, which Dar notas opens (#2970).
   // No Voltar (Back and the tabs leave), no big heading and no count line
@@ -326,35 +368,22 @@ function Explore({
       </View>
       {search.filters && (
         <>
-          {rater && rating?.film && (
+          {rater && marks && rating?.film && (
             <GridRating
               key={JSON.stringify([rater.person, rating.film.id])}
               profile={rater}
-              film={rating.film}
-              client={liveClient}
-              close={(value) => {
-                const id = rating.film?.id
-                const update = (item: Film) =>
-                  item.id === id && value !== undefined
-                    ? { ...item, seen: value }
-                    : item
+              film={marks.film(rating.film)}
+              marks={marks}
+              close={() =>
                 setScreen((current) =>
                   current !== screen
                     ? current
                     : {
                         ...screen,
-                        search: {
-                          ...search,
-                          rating: { person: rater.person },
-                          films: search.films?.map(update),
-                          results: search.results && {
-                            ...search.results,
-                            films: search.results.films.map(update),
-                          },
-                        },
+                        search: { ...search, rating: { person: rater.person } },
                       },
                 )
-              }}
+              }
             />
           )}
           {status && search.results?.chrome && (
@@ -418,37 +447,23 @@ function Explore({
           </Choice>
         )}
       {messages}
-      <HeldGrid columns={posters.columns} count={films.length}>
-        <Shelf
-          films={films}
-          grid={(items, render) => items.map(render)}
-          card={(item) =>
-            resultMenu(item, (hold) => (
-              <Choice
-                {...hold}
-                accessibilityLabel={cardLabel(
-                  withProgress(item, shelf.unfinished ?? []),
-                )}
-                card
-                width={posters.cardWidth}
-                preferred={
-                  device.television &&
-                  !highlight &&
-                  !returned &&
-                  item.id === first?.id &&
-                  !unfinished.some((film) => film.id === item.id)
-                }
-                onPress={() => openResult(item)}
-              >
-                <TitleCard
-                  caption={!posters.posters}
-                  lettering
-                  film={withProgress(item, shelf.unfinished ?? [])}
-                />
-              </Choice>
-            ))
-          }
-        />
+      <HeldGrid
+        columns={posters.columns}
+        count={
+          sections.length
+            ? linesOf(sections, posters.columns) * posters.columns
+            : films.length
+        }
+      >
+        {sections.length ? (
+          <ReleaseSections sections={sections} card={resultCard} />
+        ) : (
+          <Shelf
+            films={films}
+            grid={(items, render) => items.map(render)}
+            card={resultCard}
+          />
+        )}
       </HeldGrid>
       {search?.results?.next && (
         <Choice

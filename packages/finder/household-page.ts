@@ -370,17 +370,6 @@ export const INVITE_WORDS = {
   title: (name: string) => `Entrar em “${name}”`,
   lead: 'Você escolhe um perfil e vê o que a Casa vê, sem criar uma Conta.',
   leaves: 'Você sai da Casa aberta neste navegador.',
-  /** In the app (#3206), which keeps downloads. */
-  leavesDevice: (television: boolean) =>
-    television
-      ? 'Esta TV sai da Casa em que está, e os downloads dela são apagados.'
-      : 'Este celular sai da Casa em que está, e os downloads dele são apagados.',
-  /** From the picker, where nobody's profile is open: it names no one. */
-  leavesAnyone: {
-    title: 'Sair da Casa em que está?',
-    text: (television: boolean) =>
-      `Uma mudança feita sem internet em algum perfil ${television ? 'desta TV' : 'deste celular'} e ainda não enviada pode se perder. Para enviar antes, abra o perfil com internet.`,
-  },
   here: 'Este aparelho já está nesta Casa.',
   notNow: 'Agora não',
   /** On the site, in a phone that may have the app. */
@@ -399,4 +388,22 @@ export const INVITE_WORDS = {
   failed: 'Não deu para abrir agora. Confira a conexão e tente de novo.',
   retry: 'Tentar de novo',
   other: 'Entrar com identificador e senha',
+  /** Once in, on the site and the phone (#4027). */
+  tvTitle: 'Quer o Finder na sua TV?',
+  tvLead: 'Você já está na Casa. O guia mostra o caminho para a sua TV.',
+} as const
+
+/** What only the app says of leaving the Casa (#3206), since it keeps
+ * downloads: the site never loads these. */
+export const APP_INVITE_WORDS = {
+  leavesDevice: (television: boolean) =>
+    television
+      ? 'Esta TV sai da Casa em que está, e os downloads dela são apagados.'
+      : 'Este celular sai da Casa em que está, e os downloads dele são apagados.',
+  /** From the picker, where nobody's profile is open: it names no one. */
+  leavesAnyone: {
+    title: 'Sair da Casa em que está?',
+    text: (television: boolean) =>
+      `Uma mudança feita sem internet em algum perfil ${television ? 'desta TV' : 'deste celular'} e ainda não enviada pode se perder. Para enviar antes, abra o perfil com internet.`,
+  },
 } as const

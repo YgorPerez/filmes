@@ -2,7 +2,6 @@ import { guestIntent } from '@filmes/finder/handoff'
 import { useHydrated } from '#/ui/post-form'
 import { createFileRoute } from '@tanstack/react-router'
 import { NOT_SEEN, quickReactionHome, quickReactionPath } from '#/content/paths'
-import { readQuickReaction } from '#/content/session-link'
 import { sessionLinkHeaders } from '#/content/paths'
 import { QuickReaction } from '#/ui/operations'
 import { QUICK_REACTION } from '#/ui/quick-reaction-labels'
@@ -22,6 +21,7 @@ export const Route = createFileRoute('/como-foi/$sessao/$pessoa/')({
   }),
   loaderDeps: ({ search: { chave } }) => ({ chave }),
   loader: async ({ params, deps, context: { origin } }) => {
+    const { readQuickReaction } = await import('#/content/session-link')
     const view = await readQuickReaction({
       data: {
         session: params.sessao,

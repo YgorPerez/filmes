@@ -73,10 +73,20 @@ class PlayerMenuTest {
         assertEquals("2 conectados", remoteRow(phones.map { it.copy(connected = true) }) {}.value)
     }
 
+    @Test fun aPhoneWithATvOpenOffersVerNaTvAfterWhatActsHere() {
+        val rows = optionRows(speed = speedSection(1f) {}, float = {}, settings = {}, tv = {})
+        assertEquals(listOf("Velocidade", "Janela flutuante", "Ver na TV", "Você › Reprodução"), rows.map { it.label })
+    }
+
+    @Test fun aPhoneWithNoTvOpenOffersTheGuideInItsPlace() {
+        val rows = optionRows(speed = speedSection(1f) {}, float = {}, settings = {}, guide = {})
+        assertEquals(listOf("Velocidade", "Janela flutuante", "Finder na sua TV", "Você › Reprodução"), rows.map { it.label })
+    }
+
     @Test fun aSourceWithNoTrackMedia3CanListStillShowsItsAudio() {
-        val audio = audioSection(emptyList()) { _, _ -> }
+        val audio = audioSection({ emptyList() }) { _, _ -> }
         assertEquals("Voz", audio.title)
-        assertEquals(listOf("Áudio desta fonte"), audio.choices.map { it.label })
+        assertEquals(listOf("Idioma não informado"), audio.choices.map { it.label })
         assertEquals(true, audio.choices.single().selected)
     }
 

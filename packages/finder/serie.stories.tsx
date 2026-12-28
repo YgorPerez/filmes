@@ -5,6 +5,7 @@ import { DownloadAction } from './downloads'
 import type { EpisodeRange } from './episode-ranges'
 import { EPISODE_MENU, episodeMark } from './episode-marks'
 import { BackLink } from './page-parts'
+import type { PhoneTranslator } from './phone-translator'
 import type { Season, ShelfData } from './client'
 import type { ShowProgress } from './personal'
 import { SeasonSelector } from './phone-episodes'
@@ -21,8 +22,9 @@ import {
 import { readable, titleOnScreen, uncut } from './story-fit'
 import { menuOver } from './story-menu'
 import { ScreenFrame } from './story-screen'
-import { find, press as pressing, type Play } from './story-press'
+import { find, press as pressing, settles, type Play } from './story-press'
 import { framed, framedLargeText, phone, tv } from './story-rooms'
+import { useStorySimilar } from './story-similar'
 import {
   account,
   ANA,
@@ -41,6 +43,7 @@ import {
   SHELF,
   SHOW_PROGRESS,
   titleClient,
+  writtenReader,
 } from './story-titles'
 import { SuppliedChoice } from './supplied-choice'
 import { cardInfo } from './title-card'
@@ -52,6 +55,7 @@ import {
 } from './title-page'
 import { TitleHeader } from './title-header'
 import { TITLE_PAGE } from './title-page'
+import { withSeason } from './title-page'
 import { seasonPlace, seasonRows } from './title-rows'
 import { TitleSections } from './title-sections'
 import { TvAction } from './tv-action'
@@ -108,6 +112,10 @@ type Series = {
   resume?: NonNullable<ShelfData['unfinished']>[number]
   /** The code she looked for (T1E250). */
   lookupCode?: string
+  /** The season its card stood for. */
+  opensAt?: number
+  /** What the phone or the TV translates with. */
+  translator?: PhoneTranslator
 }
 
 const VILA: Series = {
@@ -191,9 +199,9 @@ function Episodes({
   }) => ReactNode
   viewer?: ShowProgressView
 }) {
-  const { show, seasons, resume, lookupCode } = series
+  const { show, seasons, resume, lookupCode, opensAt, translator } = series
   const interrupted = resume?.episode?.episode
-  const [current, setCurrent] = useState<number>()
+  const [current, setCurrent] = useState(opensAt)
   const [undo, setUndo] = useState<string>()
   // The TV's remote goes to a card: hers, or the first there is.
   const [landing, land] = useState<'hers' | 'first' | undefined>(
@@ -216,7 +224,12 @@ function Episodes({
     interrupted,
     viewer: now,
   })
-  const kept = useKeptSeason(chosen, places, { television, lookupCode })
+  const kept = useKeptSeason(chosen, places, {
+    television,
+    lookupCode,
+    title: show.title,
+    translator,
+  })
   const rows = seasonRows(kept, {
     progress: true,
     next: seasons[seasons.indexOf(chosen) + 1]?.number,
@@ -226,7 +239,14 @@ function Episodes({
         .filter((item) => item.number % 2 === 0)
         .map((item) => [
           item.episode,
-          { ...item, still: FILM.backdrop! + '#' + item.number },
+          {
+            ...item,
+            still: FILM.backdrop! + '#' + item.number,
+            airDate: item.airDate ?? '2026-11-19',
+            today: '2026-11-20',
+            directors: ['Ana'],
+            imdbRating: 8.2,
+          },
         ]),
     ),
     viewer: now,
@@ -238,6 +258,7 @@ function Episodes({
     },
     target,
     markOf: (episode) => episodeMark(episode, { ...progress, undo }),
+    empty: chosen.episodes.length ? undefined : chosen.number,
   })
   const shared: Omit<ComponentProps<typeof SeasonSheet>, 'rows'> = {
     kept,
@@ -326,7 +347,8 @@ function Episodes({
             <SeasonSelector
               {...selector}
               download={
-                plays && (
+                plays &&
+                chosen.episodes.length > 0 && (
                   <DownloadAction
                     client={downloads}
                     mode="season"
@@ -366,6 +388,7 @@ export function Serie({
   series?: Series
 }) {
   const { show, reads } = series
+  const similarList = useStorySimilar({ television })
   const { width } = useViewport()
   const { posterWidth } = catalogLayout(
     pageWidth(width, television),
@@ -375,7 +398,7 @@ export function Serie({
     <ScreenFrame television={television} tab="today" scrolls={false}>
       <TitleSections
         title={show.title}
-        group={false}
+        attendees={[ANA.person]}
         rare={() => []}
         account={account}
         name={ANA.name}
@@ -385,7 +408,11 @@ export function Serie({
         client={reads}
         television={television}
         open={press}
+        openName={press}
         askSimilar={press}
+        similarList={similarList}
+        explore={press}
+        reader={writtenReader(television ? undefined : press)}
         show
         synopsis={show.synopsis}
         room={pageRoom(pageWidth(width, television), television, 'film')}
@@ -477,7 +504,104 @@ async function other(page: Page) {
 const phonePage = { ...phone, render: () => <Serie television={false} /> }
 const tvPage = { ...tv, render: () => <Serie television /> }
 
+const calendarPage = (television: boolean, all: boolean) => ({
+  ...(television ? tv : phone),
+  render: () => (
+    <Serie
+      television={television}
+      series={{
+        ...VILA,
+        resume: undefined,
+        progress: { ...SHOW_PROGRESS, next: 'T1:E1', watched: [] },
+        seasons: [
+          {
+            number: 1,
+            episodes: SEASONS[0]!.episodes.slice(0, 3).map((item) => ({
+              ...item,
+              directors: ['Ana'],
+              imdbRating: 8.2,
+              today: '2026-11-20',
+              airDate: !all && item.number === 2 ? '2026-11-20' : '2026-11-21',
+            })),
+          },
+        ],
+      }}
+    />
+  ),
+  play: async ({ canvas, userEvent }: Page) => {
+    await canvas.findByText('Ainda não estrearam')
+    const code = all ? 'T1:E1' : 'T1:E3'
+    const button = await find('[role=button]', 'Detalhes de ' + code)
+    await userEvent.click(button)
+    await canvas.findByText('Direção · Ana')
+    const play = document.querySelector(
+      '[aria-label^="Reproduzir ' + code + '"]',
+    )
+    if (
+      !play
+        ?.getAttribute('aria-label')
+        ?.includes('Pode ainda não estar disponível')
+    )
+      throw new Error('No warning on the upcoming play action')
+    await userEvent.click(button)
+  },
+})
+
+export const PhoneMixedCalendar = calendarPage(false, false)
+export const PhoneUpcoming = calendarPage(false, true)
+export const TVMixedCalendar = calendarPage(true, false)
+export const TVUpcoming = calendarPage(true, true)
+
+async function expandEpisode(page: Page) {
+  await episodes(page)
+  const button = await find('[role=button]', 'Detalhes de T2:E4')
+  if (!(button instanceof HTMLElement)) throw new Error('No details button')
+  // The remote reaches it from the card, which is as wide (#4778).
+  const card = document.querySelector('[aria-label*="T2:E4"]')!
+  const guide = button.closest('[data-guides="true"]')
+  if (!guide || guide.clientWidth < card.clientWidth - 12)
+    throw new Error('Down from the card passes over the details button')
+  button.focus()
+  // At the foot of the page, what it opens is under the fold.
+  button.scrollIntoView({ block: 'end' })
+  await page.userEvent.click(button)
+  const credit = await page.canvas.findByText('Direção · Ana')
+  await settles(() => {
+    if (credit.getBoundingClientRect().bottom > window.innerHeight)
+      throw new Error('The details stayed under the fold')
+  })
+  await page.canvas.findByText('Estreou em 19 nov · 32min · IMDb 8,2', {
+    exact: false,
+  })
+  if (button !== document.activeElement) throw new Error('Details lost focus')
+  await page.userEvent.click(button)
+  if (credit.isConnected || button !== document.activeElement)
+    throw new Error('Details stayed open')
+}
+
+export const PhoneDetails = { ...phonePage, play: expandEpisode }
+export const TVDetails = { ...tvPage, play: expandEpisode }
 export const Phone = { ...phonePage, play: episodes }
+/** A season that is a Lançamento before the Catálogo has its Episódios
+ * (#4085, #4086). */
+const emptySeasonPage = (television: boolean) => ({
+  ...(television ? tv : phone),
+  render: () => (
+    <Serie
+      television={television}
+      series={{
+        ...VILA,
+        seasons: withSeason(VILA.seasons, 9),
+        opensAt: 9,
+      }}
+    />
+  ),
+  play: async ({ canvas }: Page) => {
+    await canvas.findByText('Ainda não temos os episódios da Temporada 9.')
+  },
+})
+export const PhoneEmptySeason = emptySeasonPage(false)
+export const TVEmptySeason = emptySeasonPage(true)
 export const PhoneMenu = { ...phonePage, play: menu }
 export const PhoneCast = { ...phonePage, play: cast }
 export const PhoneOtherRelease = {

@@ -53,13 +53,16 @@ module.exports = {
     // What modules/finder-device/android/build.gradle reads from outside it.
     file('download-options.json'),
     file('language-flags.json'),
+    file('seals.json'),
     file('player-timing.json'),
     ...readdirSync(path.join(__dirname, FONTS))
       .filter((name) => /^archivo-.*\.ttf$/.test(name))
       .sort()
       .map((name) => file(`${FONTS}/${name}`)),
     file(DRAWING),
+    file('player-drawable.ts'),
     file('../../frontend/public/brand/finder.svg'),
+    dir('../../frontend/public/flags'),
     {
       type: 'contents',
       id: 'finderIcons',

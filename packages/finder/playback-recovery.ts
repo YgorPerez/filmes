@@ -8,6 +8,9 @@
 
 import { languageName } from './subtitles.ts'
 
+/** Start preparing one alternative alongside a silent conversion (#3242, #4487). */
+export const CONVERSION_MS = 2000
+
 const origin =
   /^(add|info|select|link)\/(rejected|malformed|timeout|transport|local)$/
 
@@ -25,7 +28,7 @@ export const inSentence = (code: string) => {
 }
 
 /** With no room for "(Brasil)": "português". */
-const short = (name: string) => name.replace(/ \(.*\)$/, '')
+export const short = (name: string) => name.replace(/ \(.*\)$/, '')
 
 /** The files in the wanted language, searched side by side (#2703, #2801):
  * "Procurando em 15 fontes em alemão ao mesmo tempo · 3 descartadas". */
@@ -182,7 +185,9 @@ export const RECOVERY_LABELS: Record<RecoveryAction, string> = {
   terms: 'Ver os termos',
 }
 
-const KINDS: Record<string, RecoveryKind> = {
+/** The TV only needs recoveryFallback. Keep the lookup table out of its
+ * bundle when it never asks for a kind. */
+const KINDS: Partial<Record<string, RecoveryKind>> = {
   no_source: 'none',
   preparing: 'preparing',
   provider_unavailable: 'provider',
@@ -212,11 +217,11 @@ const KINDS: Record<string, RecoveryKind> = {
 /** The kind of a resolver error code, as the server answers it, or of a
  * transport failure the host named (`network_*`, `gateway_error`,
  * `http_error`). */
-export function recoveryKind(error: string | undefined): RecoveryKind {
-  return error !== undefined && Object.hasOwn(KINDS, error)
-    ? KINDS[error]
-    : 'unknown'
-}
+export const recoveryKind = (error: string | undefined): RecoveryKind =>
+  (error &&
+    Object.prototype.hasOwnProperty.call(KINDS, error) &&
+    KINDS[error]) ||
+  'unknown'
 
 const STATUS_CODES: Record<number, string> = {
   401: 'unauthorized',
@@ -231,90 +236,57 @@ const STATUS_CODES: Record<number, string> = {
 export const httpFailure = (status: number) =>
   STATUS_CODES[status] ?? (status >= 500 ? 'gateway_error' : 'http_error')
 
-/** One cause, one sentence and its next step (#2147). */
-const FIXED: Record<string, [string, RecoveryAction[]]> = {
-  provider_unavailable: [
+/** One cause, one sentence (#2147). */
+export const RECOVERY_MESSAGES: Partial<Record<string, string>> = {
+  provider_unavailable:
     'O serviço de debrid não respondeu. Não tentamos de novo sozinhos: tente daqui a alguns minutos.',
-    ['retry'],
-  ],
-  addon_unavailable: [
+  addon_unavailable:
     'As fontes de torrent não responderam. Não tentamos de novo sozinhos: tente daqui a alguns minutos.',
-    ['retry'],
-  ],
-  addon_throttled: [
+  addon_throttled:
     'As fontes de torrent pediram uma pausa por excesso de pedidos. Tente de novo em um minuto.',
-    ['retry'],
-  ],
-  provider_denied: [
+  provider_denied:
     'O serviço de debrid recusou o acesso da conta ou da rede. Confira a conta na Casa.',
-    ['casa'],
-  ],
-  invalid_key: [
+  invalid_key:
     'A chave do serviço de debrid foi recusada. Atualize a chave na Casa.',
-    ['casa'],
-  ],
-  file_restricted: [
+  file_restricted:
     'O serviço de debrid bloqueou o arquivo. Consulte “Onde assistir” na ficha do título para procurar uma opção autorizada.',
-    [],
-  ],
-  age_rating: ['Este título passa da classificação do perfil infantil.', []],
-  unauthorized: [
-    'Este aparelho saiu da sua conta. Entre de novo para assistir.',
-    ['signin'],
-  ],
-  locked: [
-    'Este perfil está bloqueado. Desbloqueie o perfil e tente novamente.',
-    ['retry'],
-  ],
-  playback_off: [
+  age_rating: 'Este título passa da classificação do perfil infantil.',
+  unauthorized: 'Este aparelho saiu da sua conta. Entre de novo para assistir.',
+  locked: 'Este perfil está bloqueado. Desbloqueie o perfil e tente novamente.',
+  playback_off:
     'A reprodução não está liberada nesta Casa. Peça a quem cuida do Finder para liberar.',
-    [],
-  ],
-  playback_terms: [
+  playback_terms:
     'Quem assiste precisa aceitar os Termos de reprodução antes. Veja os termos neste aparelho.',
-    ['terms'],
-  ],
-  busy: [
-    'Muitos pedidos em pouco tempo. Espere alguns segundos e tente novamente.',
-    ['retry'],
-  ],
-  unavailable: [
+  busy: 'Muitos pedidos em pouco tempo. Espere alguns segundos e tente novamente.',
+  unavailable:
     'O Finder não conseguiu liberar a reprodução agora. Tente de novo em alguns minutos.',
-    ['retry'],
-  ],
-  gateway_error: [
-    'Não foi possível obter a fonte agora. Tente novamente.',
-    ['retry'],
-  ],
-  invalid_request: [
+  gateway_error: 'Não foi possível obter a fonte agora. Tente novamente.',
+  invalid_request:
     'O Finder recusou o pedido. Atualize o app ou a página e tente novamente.',
-    ['retry'],
-  ],
-  forbidden: [
+  forbidden:
     'O Finder não liberou esta reprodução. Atualize o app ou a página e tente novamente.',
-    ['retry'],
-  ],
-  not_found: [
+  not_found:
     'O Finder não encontrou este título. Atualize o app ou a página e tente novamente.',
-    ['retry'],
-  ],
-  http_error: [
+  http_error:
     'O Finder respondeu com um erro inesperado. Tente novamente; se continuar, atualize o app ou a página.',
-    ['retry'],
-  ],
-  app_error: [
+  app_error:
     'O Finder falhou neste aparelho antes da resposta. Tente novamente; se continuar, atualize o app ou a página.',
-    ['retry'],
-  ],
-  network_timeout: [
+  network_timeout:
     'O Finder demorou demais para responder. Confira a conexão e tente novamente.',
-    ['retry'],
-  ],
-  network_offline: [
+  network_offline:
     'Sem conexão com a internet. Confira o Wi-Fi ou os dados móveis e tente novamente.',
-    ['retry'],
-  ],
-  network_error: ['A conexão com o Finder caiu. Tente novamente.', ['retry']],
+  network_error: 'A conexão com o Finder caiu. Tente novamente.',
+}
+
+/** The next step of each of those, where it is not to try again. */
+const STEPS: Partial<Record<string, RecoveryAction[]>> = {
+  provider_denied: ['casa'],
+  invalid_key: ['casa'],
+  file_restricted: [],
+  age_rating: [],
+  unauthorized: ['signin'],
+  playback_off: [],
+  playback_terms: ['terms'],
 }
 
 type Context = {
@@ -326,46 +298,74 @@ type Context = {
   tried?: number
   /** The title has other sources to choose by hand. */
   others?: boolean
+  /** "Só estes" is on for her audio (#3937). */
+  onlyHers?: boolean
 }
 
-const noun = (episode?: boolean) => (episode ? 'episódio' : 'título')
-const sources = (n: number) => (n === 1 ? '1 fonte' : `${n} fontes`)
+export const noun = (episode?: boolean) => (episode ? 'episódio' : 'título')
+export const sources = (n: number) => (n === 1 ? '1 fonte' : `${n} fontes`)
 
-/** What the screen says when the resolver answered `error` (undefined when
- * nothing named the cause), and what it offers. */
+/** What the page of a TV says when the resolver answered `error` (undefined when
+ * nothing named the cause). It carries only this: it offers no way on, and
+ * knows of no other source nor of "Só estes". */
+export function recoveryMessage(
+  error: string | undefined,
+  context: Pick<Context, 'episode' | 'tried'> = {},
+): string {
+  const fixed = error === undefined ? undefined : RECOVERY_MESSAGES[error]
+  return fixed || recoveryFallback(error, context)
+}
+
+/** The TV supplies fixed messages in the document and shares the dynamic ones. */
+export function recoveryFallback(
+  error: string | undefined,
+  { episode, tried = 0 }: Pick<Context, 'episode' | 'tried'> = {},
+): string {
+  if (error === 'preparing')
+    return 'O serviço de debrid está preparando o arquivo. Tente novamente em instantes.'
+  const what = noun(episode)
+  if (error !== 'no_source')
+    return `Não foi possível buscar a fonte deste ${what}.`
+  return tried > 0
+    ? `Tentamos ${sources(tried)} deste ${what} e nenhuma abriu.`
+    : `Nenhuma fonte deste ${what} combina com o áudio, a qualidade e a reprodução do perfil.`
+}
+
+/** The same for who may have asked for another source, or has "Só estes" on. */
+function messageOf(error: string | undefined, context: Context) {
+  const { episode, from = 0, tried = 0, onlyHers } = context
+  if (error === 'no_source' && tried === 0) {
+    if (onlyHers)
+      return `Nenhuma fonte deste ${noun(episode)} abriu nos seus idiomas de áudio. Você escolheu “Só estes” em Reprodução.`
+    if (from)
+      return 'Não há outra fonte que combine com o áudio, a qualidade e a reprodução do perfil.'
+  }
+  return recoveryMessage(error, context)
+}
+
+function recoveryActions(
+  error: string | undefined,
+  { tried = 0, others = false, onlyHers }: Context,
+): RecoveryAction[] {
+  if (error !== undefined && RECOVERY_MESSAGES[error])
+    return STEPS[error] ?? ['retry']
+  if (error === 'preparing' || (error === 'no_source' && tried > 0))
+    return others ? ['sources', 'retry'] : ['retry']
+  if (error !== 'no_source') return ['retry']
+  if (!others) return ['settings', 'retry']
+  return onlyHers ? ['sources', 'settings'] : ['sources']
+}
+
+/** Its message, and what the screen offers. */
 export function resolverRecovery(
   error: string | undefined,
-  { episode, from = 0, tried = 0, others = false }: Context = {},
+  context: Context = {},
 ): Recovery {
-  const kind = recoveryKind(error)
-  const pick: RecoveryAction[] = others ? ['sources', 'retry'] : ['retry']
-  const fixed = error === undefined ? undefined : FIXED[error]
-  if (fixed) return { kind, message: fixed[0], actions: fixed[1] }
-  if (kind === 'preparing')
-    return {
-      kind,
-      message:
-        'O serviço de debrid está preparando o arquivo. Tente novamente em instantes.',
-      actions: pick,
-    }
-  if (kind !== 'none')
-    return {
-      kind,
-      message: `Não foi possível buscar a fonte deste ${noun(episode)}.`,
-      actions: ['retry'],
-    }
-  if (tried > 0)
-    return {
-      kind: 'file',
-      message: `Tentamos ${sources(tried)} deste ${noun(episode)} e nenhuma abriu.`,
-      actions: pick,
-    }
+  const { tried = 0 } = context
   return {
-    kind,
-    message: from
-      ? 'Não há outra fonte que combine com o áudio, a qualidade e a reprodução do perfil.'
-      : `Nenhuma fonte deste ${noun(episode)} combina com o áudio, a qualidade e a reprodução do perfil.`,
-    actions: others ? ['sources'] : ['settings', 'retry'],
+    kind: error === 'no_source' && tried > 0 ? 'file' : recoveryKind(error),
+    message: messageOf(error, context),
+    actions: recoveryActions(error, context),
   }
 }
 
@@ -446,29 +446,39 @@ export function heldUntil(held: TimeRanges, at: number) {
 }
 
 const QUIET_MS = 15_000
+/** Extra patience after a seek on the web, such as a 4K MKV read through the proxy (#4155). */
+const JUMP_MS = 25_000
 /** The longest wait without the video moving, however much still arrives. */
 const STUCK_MS = 40_000
 
 /** A source is stalled only while neither playback nor its buffer advances.
  * Bytes of a torrent that `arrived`, by the same clock, buy it time: a part of
- * it shows only once it is whole (#2794, #3726). */
+ * it shows only once it is whole (#2794, #3726). A seek (`jumped`) gets
+ * `JUMP_MS` before counting as stalled (#4155). */
 export function stallWatch() {
   let last = 0
   let position = -1
   let buffered = -1
+  let afterJump = false
   return (
     now: number,
     at: number,
     end: number,
     waiting: boolean,
     arrived = 0,
+    jumped = false,
   ) => {
-    if (!waiting || at !== position || end > buffered) last = now
+    const moved = !waiting || at !== position || end > buffered
+    if (jumped || moved) last = now
+    if (jumped) afterJump = true
+    else if (!waiting || end > buffered) afterJump = false
     position = at
     buffered = end
-    if (now - last < STUCK_MS && now - Math.max(last, arrived) < QUIET_MS)
+    const limit = afterJump ? JUMP_MS : QUIET_MS
+    if (now - last < STUCK_MS && now - Math.max(last, arrived) < limit)
       return false
     last = now
+    afterJump = false
     return true
   }
 }
@@ -486,6 +496,11 @@ export function watchStalls(
   const check = stallWatch()
   let arrived = 0
   let asking = false
+  let pendingJump = false
+  const onSeeking = () => {
+    pendingJump = true
+  }
+  video.addEventListener('seeking', onSeeking)
   const ask = async () => {
     if (asking) return
     asking = true
@@ -501,7 +516,12 @@ export function watchStalls(
       !video.error &&
       video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA
     if (waiting) void ask()
-    if (check(performance.now(), at, end, waiting, arrived)) stalled()
+    const jumped = pendingJump
+    pendingJump = false
+    if (check(performance.now(), at, end, waiting, arrived, jumped)) stalled()
   }, 500)
-  return () => window.clearInterval(timer)
+  return () => {
+    video.removeEventListener('seeking', onSeeking)
+    window.clearInterval(timer)
+  }
 }

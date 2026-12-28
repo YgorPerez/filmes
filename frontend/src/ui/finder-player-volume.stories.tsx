@@ -55,6 +55,8 @@ const bar = async (canvas: HTMLElement) =>
     ),
   )
 
+const level = { name: 'Nível de volume' }
+
 /** One tap mutes, and one tap brings back the level she had. */
 export const Small: Story = {
   decorators: [width('max-w-[360px]')],
@@ -67,14 +69,45 @@ export const Small: Story = {
     await userEvent.click(row.getByRole('button', { name: 'Ativar o som' }))
     await expect(video.muted).toBe(false)
     await expect(video.volume).toBeCloseTo(0.6, 2)
-    await expect(row.queryByRole('slider', { name: 'Volume' })).toBeNull()
+    await expect(row.queryByRole('slider', level)).toBeNull()
+  },
+}
+
+/** The percentage shows while the level moves, by the bar or by the keys of
+ * the player, and the screen reader hears it. */
+export const Percent: Story = {
+  decorators: [width('w-[700px]')],
+  play: async ({ canvasElement }) => {
+    const row = await bar(canvasElement)
+    const video = canvasElement.querySelector('video')!
+    const slider = await row.findByRole('slider', level)
+    const percent = () =>
+      canvasElement.querySelector('[data-volume-percent]')?.textContent
+    await expect(percent()).toBeUndefined()
+    slider.focus()
+    await userEvent.keyboard('{ArrowLeft}{ArrowLeft}')
+    await waitFor(() => expect(percent()).toBe('90%'))
+    await expect(video.volume).toBeCloseTo(0.9, 2)
+    await expect(slider).toHaveAttribute('aria-valuetext', '90%')
+    await waitFor(() => expect(percent()).toBeUndefined(), { timeout: 3000 })
+    canvasElement.querySelector<HTMLElement>('[data-player]')!.focus()
+    await userEvent.keyboard('{ArrowDown}')
+    await waitFor(() => expect(percent()).toMatch(/^8\d%$/))
+    const said = percent()!
+    await waitFor(() =>
+      expect(
+        within(canvasElement)
+          .getAllByRole('status')
+          .some((each) => each.textContent.includes(said)),
+      ).toBe(true),
+    )
   },
 }
 
 /** A browser that keeps the volume to itself, as an iPhone's: mute alone, in
  * a wide frame too. */
 export const LevelOutOfReach: Story = {
-  decorators: [width('w-[640px]')],
+  decorators: [width('w-[700px]')],
   beforeEach: () => {
     const own = Object.getOwnPropertyDescriptor(
       HTMLMediaElement.prototype,
@@ -95,39 +128,82 @@ export const LevelOutOfReach: Story = {
     await expect(
       await row.findByRole('button', { name: 'Silenciar' }),
     ).toBeVisible()
-    await expect(row.queryByRole('slider', { name: 'Volume' })).toBeNull()
+    await expect(row.queryByRole('slider', level)).toBeNull()
   },
 }
 
-/** Every button of an episode's bar fits a 360 px phone (#3652). */
-export const NarrowestPhone: Story = {
-  decorators: [width('w-[360px]')],
-  args: {
-    advance: () => undefined,
-    episode: { episodeId: 'tt9000601', season: 1, episode: 2, code: 'T1E2' },
-    source: {
-      url: clip,
-      next: 1,
-      sources: [1, 2, 3],
-      nextEpisode: episode,
-      seasonEpisodes: [{ ...episode, label: 'T1E3', current: false }],
-    },
+const playingEpisode = {
+  advance: () => undefined,
+  episode: { episodeId: 'tt9000601', season: 1, episode: 2, code: 'T1E2' },
+  source: {
+    url: clip,
+    next: 1,
+    sources: [1, 2, 3],
+    nextEpisode: episode,
+    seasonEpisodes: [{ ...episode, label: 'T1E3', current: false }],
   },
+}
+
+/** Every button of the bar, as wide as a finger and inside a frame of this
+ * width. */
+async function expectFits(canvas: HTMLElement, wide: number, buttons: number) {
+  const row = await bar(canvas)
+  await row.findByRole('button', { name: 'Silenciar' })
+  const frame = canvas.querySelector('[data-player]')!
+  await waitFor(() => expect(frame.getBoundingClientRect().width).toBe(wide))
+  const { left, right } = frame.getBoundingClientRect()
+  const boxes = row
+    .getAllByRole('button')
+    .map((button) => button.getBoundingClientRect())
+  await expect(boxes).toHaveLength(buttons)
+  for (const box of boxes) {
+    await expect(box.width).toBeGreaterThanOrEqual(44)
+    await expect(box.left).toBeGreaterThanOrEqual(left)
+    await expect(box.right).toBeLessThanOrEqual(right)
+  }
+  return row
+}
+
+/** Every button of an episode's bar fits a 320 px phone (#3652, #3780). */
+export const NarrowestPhone: Story = {
+  decorators: [
+    (Story) => (
+      <div style={{ width: 320 }}>
+        <Story />
+      </div>
+    ),
+  ],
+  args: playingEpisode,
   play: async ({ canvasElement }) => {
-    const row = await bar(canvasElement)
-    await row.findByRole('button', { name: 'Silenciar' })
-    const frame = canvasElement
-      .querySelector('[data-player]')!
-      .getBoundingClientRect()
-    const boxes = row
-      .getAllByRole('button')
-      .map((button) => button.getBoundingClientRect())
-    await expect(boxes).toHaveLength(8)
-    await waitFor(() => expect(frame.width).toBe(360))
-    for (const box of boxes) {
-      await expect(box.width).toBeGreaterThanOrEqual(44)
-      await expect(box.left).toBeGreaterThanOrEqual(frame.left)
-      await expect(box.right).toBeLessThanOrEqual(frame.right)
-    }
+    await expectFits(canvasElement, 320, 7)
+  },
+}
+
+/** An episode's card on a computer (#3753): the level leaves first, then
+ * Velocidade, which Opções has too, and Tela cheia never leaves the frame. */
+export const EpisodeCard: Story = {
+  decorators: [
+    (Story) => (
+      <div data-card style={{ width: 612 }}>
+        <Story />
+      </div>
+    ),
+  ],
+  args: playingEpisode,
+  play: async ({ canvasElement }) => {
+    const card = canvasElement.querySelector<HTMLElement>('[data-card]')!
+    const speed = { name: 'Velocidade' }
+
+    const row = await expectFits(canvasElement, 612, 11)
+    await expect(row.getByRole('button', speed)).toBeVisible()
+    await expect(row.queryByRole('slider', level)).toBeNull()
+
+    card.style.width = '512px'
+    await expectFits(canvasElement, 512, 10)
+    await expect(row.queryByRole('button', speed)).toBeNull()
+
+    card.style.width = '656px'
+    await expectFits(canvasElement, 656, 11)
+    await expect(row.getByRole('slider', level)).toBeVisible()
   },
 }

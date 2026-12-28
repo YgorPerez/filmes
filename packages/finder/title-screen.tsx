@@ -13,7 +13,8 @@ import {
   accountOf,
 } from './app-device'
 import { playOnTv, useTvOpen } from './app-remote'
-import { type ShelfScreen } from './app-screens'
+import { dismissCredit } from './back'
+import { facetScreen, nameScreen, type ShelfScreen } from './app-screens'
 import { sessionAccess } from './app-shelves'
 import { PLAYBACK_OFF, removeContinue, shelfPlay } from './app-viewing'
 import { phoneAction, type Episode, type Profile } from './client'
@@ -29,12 +30,13 @@ import { type Film } from './screens'
 import { phoneDestination } from './send-to-phone'
 import { afterFilm, type SessionAccess } from './session-access'
 import { ShowEpisodes } from './show-episodes'
+import { useSimilarList } from './similar-screen'
 import { SuppliedChoice } from './supplied-choice'
 import type { TellForm } from './tell'
 import { TellButton, TellScreen } from './tell-session'
 import type { RareActions } from './title-actions'
 import { TitleHeader } from './title-header'
-import { filledFilm } from './title-page'
+import { filledFilm, themeFilters, type CreditVisit } from './title-page'
 import { TitleSections } from './title-sections'
 import { TvAction } from './tv-action'
 import { type Pages } from './use-app'
@@ -55,6 +57,7 @@ function Title({
     askPlaybackTerms,
     askSimilar,
     back,
+    exploreFrom,
     household,
     goHome,
     library,
@@ -74,6 +77,7 @@ function Title({
     app,
     screen,
   )
+  const similarList = useSimilarList({ screen, film: film.id, setScreen })
   const resume = shelf.unfinished?.find((item) => item.id === film.id)
   const sendToPhone = phoneDestination(
     household,
@@ -133,7 +137,7 @@ function Title({
   const films = film.kind !== 'show' && plays
   const remove = (close: () => void) => () => {
     close()
-    removeContinue(app, screen, film.id, true)
+    void removeContinue(app, screen, film.id, true)
   }
   const rare: RareActions = (menu, close) => [
     films && (
@@ -171,6 +175,12 @@ function Title({
       </Choice>
     ),
   ]
+  /** The title under the page of `credit`: the phone keeps it as she left it;
+   * the TV mounts it again. */
+  const leftBy = (credit: CreditVisit) =>
+    device.television ? { ...screen, film: { ...film, credit } } : screen
+  const openName = (credit: CreditVisit) =>
+    setScreen(nameScreen(leftBy(credit), credit))
   const wayBack = (
     <BackLink
       label={
@@ -189,7 +199,7 @@ function Title({
     <>
       <TitleSections
         title={film.title}
-        group={viewers.length > 1}
+        attendees={attendees}
         rare={rare}
         watched={film.kind === 'show' ? undefined : () => watched({})}
         registration={
@@ -211,6 +221,13 @@ function Title({
             ? account
             : accountOf(chooser.person, app.verifiedPerson)
         }
+        reader={{
+          account: device.television
+            ? client.friends(chooser.person)
+            : accountOf(chooser.person, app.verifiedPerson),
+          origin: device.origin,
+          go: (route) => setScreen({ kind: 'friends', back: screen, route }),
+        }}
         key={JSON.stringify([chooser.person, film.id])}
         revision={viewingRevision}
         name={chooser.name}
@@ -231,13 +248,24 @@ function Title({
             fromSession: undefined,
           })
         }
+        openName={openName}
+        returned={screen.film?.credit}
+        arrived={() => setScreen(dismissCredit(screen))}
+        openFacet={(facet, name, role) =>
+          setScreen(
+            facetScreen(leftBy({ id: facet.id, name, role }), facet, { name }),
+          )
+        }
         askSimilar={() => askSimilar(screen, film)}
+        similarList={similarList}
+        explore={(tags) => exploreFrom(screen, themeFilters(tags))}
       >
         {({ page, actions, more, draw, openTab, cutSynopsis }) => {
           // A series' wide image comes with its page (#3178): the player opens on it.
           const wide = {
             ...filledFilm(film, page),
             backdrop: film.backdrop ?? page?.about.backdrop,
+            logo: film.logo ?? page?.about.logo,
           }
           const header = (play?: ReactNode) => (
             <>
@@ -291,9 +319,14 @@ function Title({
           return film.kind === 'show' ? (
             <ShowEpisodes
               lookupCode={screen.film?.lookupCode}
+              newSeason={screen.film?.newSeason}
               // Another episode asked for opens its season anew.
-              key={film.id + (screen.film?.lookupCode ?? '')}
+              key={
+                film.id +
+                (screen.film?.lookupCode ?? screen.film?.newSeason ?? '')
+              }
               show={film.id}
+              title={film.title}
               seriesImage={wide.backdrop || wide.poster}
               resume={resume}
               // A Casa that does not play (#2610) offers no

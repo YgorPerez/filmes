@@ -11,6 +11,7 @@ import {
   tip,
 } from '@filmes/engine'
 import { Effect } from 'effect'
+import { reasonsOn, withReasons, you } from '../reasons.ts'
 import { z } from 'zod'
 import {
   withFilmFacts,
@@ -172,9 +173,10 @@ export const recommendTool = defineTool({
   description:
     'Recomendação para uma Sessão: devolve o top 5 na ordem da Regra de escolha e abre uma Sessão (`session.id`). ' +
     'Antes, chame `open_sessions` e, se houver uma, pergunte por ela; o Dono pode pular. ' +
-    'Cada filme em `films` traz `utility` (por Presente, 0 a 1, ou null quando não há Fato) e `evidence` agrupada por Presente ' +
-    '(person, text, source, date, strength, kind, factId, contribution); quem não tem Fato sobre o filme recebe a linha "sem fato". ' +
-    'Fora das Evidências, cada filme traz `imdbUrl`, `genres` (do IMDb, em português), `poster` (pôster do TMDB em w185), ' +
+    'Cada filme em `films` traz `utility` (por Presente, 0 a 1, ou null quando não há Fato) e `reasons`, os Motivos de cada Presente que tem algum ({person, reasons: [{text, against, source}], leftOut}): ' +
+    'até três a favor e três contra (`against: true`), o que mais conta primeiro, cada um com os números das Notas da própria Pessoa, e `leftOut` conta os que ficaram de fora. ' +
+    'Cite o `text` como veio, no nome da Pessoa. Quem não tem Fato sobre o filme está em `coverage.withoutFact`. ' +
+    'Fora dos Motivos, cada filme traz `imdbUrl`, `genres` (do IMDb, em português), `poster` (pôster do TMDB em w185), ' +
     '`title` (o título brasileiro; sem ele, o do TMDB em pt-BR; sem os dois, o original), `originalTitle` (o original quando difere de `title`, senão null), ' +
     '`synopsis` (do TMDB em pt-BR; null sem chave do TMDB ou sem o dado), `watchProviders` (onde assistir no Brasil, dados da JustWatch: `flatrate`, `free`, `ads`, `rent`, `buy`, `link` e `checkedOn`, o dia em que as ofertas foram conferidas; ausente quando o TMDB não conhece o filme ou está sem chave; ao citar, diga "dados: JustWatch"), `imdbRating`, `imdbVotes`, `year`, `runtimeMinutes` ' +
     '`coverage` ({withFact, attendees, withoutFact: slugs}), `ageRating` (a classificação indicativa brasileira: L, 10, 12, 14, 16 ou 18; null sem ela) ' +
@@ -194,11 +196,11 @@ export const recommendTool = defineTool({
     'ou a mediana dos episódios), a Série na ordem não vale, e o resto (Restrições, Vetos, Climas, Aposta) vale como para filmes. ' +
     'Com `anime: true`, fica só o anime desse tipo. ' +
     'Restrições opcionais (duração máxima e mínima, ano de lançamento, idioma, criança, gatilhos, sem Já visto, nada triste, nada lento, nada violento, parecido) tiram filmes antes da ordenação; ' +
-    '`constraints` diz o que cada uma tirou. Cada filme que passa traz em `filmLines` as linhas das Restrições, do Clima, de grupo ou sozinho, ' +
-    'da nota do IMDb acima de 7, de prêmios e indicações do Wikidata, das listas curadas (Criterion Collection, competição de Cannes, Berlim ou Veneza), da nota da crítica (Rotten Tomatoes e Metacritic, pelo OMDb, só nos 50 primeiros) ' +
+    '`constraints` diz o que cada uma tirou. Cada filme que passa traz em `filmLines` ({text, source}) as linhas das Restrições, do Clima, de grupo ou sozinho, ' +
+    'da nota do IMDb acima de 7, da nota da crítica (Rotten Tomatoes e Metacritic, pelo OMDb, só nos 50 primeiros) ' +
     'e da Satisfação, quando um Presente que saiu das Sessões recentes menos satisfeito fez o filme subir. ' +
-    'Clima, grupo ou sozinho, a nota do IMDb, as premiações e as listas curadas puxam a ordem; a nota da crítica só reordena os 50 primeiros. ' +
-    'Prêmios, indicações, listas curadas e a nota da crítica não contam como Fato. ' +
+    'Clima, grupo ou sozinho e a nota do IMDb puxam a ordem; a nota da crítica só reordena os 50 primeiros. ' +
+    'A nota da crítica não conta como Fato. ' +
     '`satisfaction` traz a Satisfação de cada Presente (0 a 1, média das reações nas últimas Sessões em grupo com alguém de hoje) e `disagreement` a mais alta menos a mais baixa, na Regra padrão em grupo; ' +
     'quem está abaixo da mais alta pesa mais na ordem. ' +
     'Com `similar`, só passam os parecidos com as referências, e cada filme traz a linha "parecido com X: ...", que não é Fato. ' +
@@ -489,7 +491,7 @@ export const recommendTool = defineTool({
       .min(1)
       .optional()
       .describe(
-        '"algo do Kubrick", "um com a Fernanda Torres": pessoas do Catálogo, por nome ou QID do Wikidata (de search_catalog). ' +
+        '"algo do Kubrick", "um com a Fernanda Torres": pessoas do Catálogo, por nome ou id (Q... ou tmdb-person-..., de search_catalog). ' +
           'Só passa o filme com uma delas na direção, no roteiro, no elenco (qualquer crédito), na fotografia ou na produção. ' +
           'Nome de mais de uma pessoa é recusado com as opções; fora do Catálogo é unknown_target. Nunca afrouxa: `shortfall.people` ' +
           'diz quando faltam filmes com elas. Com session, fica nos refazeres seguintes sem repetir; pessoas novas trocam a lista inteira',
@@ -504,6 +506,12 @@ export const recommendTool = defineTool({
         exclude: listFilterInput
           .optional()
           .describe('os valores a excluir: sai o filme com qualquer um deles'),
+        allTags: z
+          .boolean()
+          .optional()
+          .describe(
+            'true: só o filme com todas as tags de `include` ("de Natal e com romance"); sem isto, uma delas basta',
+          ),
       })
       .optional()
       .describe(
@@ -633,10 +641,12 @@ export const recommendTool = defineTool({
       const output = yield* recommendSession(
         program === undefined ? asked : yield* withProgram(program, asked),
       )
-      const result = yield* withWatchProviders({
-        ...output,
-        films: yield* withFilmFacts(output.films),
-      })
+      const result = yield* withWatchProviders(
+        yield* withReasons({
+          ...output,
+          films: yield* withFilmFacts(output.films),
+        }),
+      )
       const session = output.session.id
       return yield* withAskRequest(
         yield* withSeenCheck(
@@ -647,9 +657,6 @@ export const recommendTool = defineTool({
       )
     }),
 })
-
-/** How many of her lines each film carries, the strongest first. */
-const LINES = 3
 
 export const shelvesTool = defineTool({
   name: 'shelves',
@@ -663,34 +670,35 @@ export const shelvesTool = defineTool({
     'filmes cada. "Para você" (a ordem da Regra), uma por Clima (os 3 mais pedidos nas últimas Sessões dela; sem ' +
     'Sessão, leve, tenso e pra pensar), "Da sua lista" (a watchlist dela) e "Aposta" (as 5 melhores Apostas). Os ' +
     'Vetos dela valem; Restrição de Sessão nenhuma. Prateleira vazia não vem. Calculadas uma vez por dia; nada é ' +
-    'gravado. Cada filme: {id, title, year, predicted (Nota prevista de 1 a 10, ou null), lines (as Evidências mais ' +
-    'fortes dela), filmLines}.',
+    'gravado. Cada filme: {id, title, year, predicted (Nota prevista de 1 a 10, ou null), reasons (até três Motivos dela a favor e três ' +
+    'contra, cada um {text, against, source}), leftOut (quantos ficaram de fora), filmLines}.',
   input: z.object({
     person: personName(
       'de quem são as Prateleiras; sem isto, de quem está logado',
     ).optional(),
   }),
   run: ({ person }) =>
-    Effect.map(shelves({ person: person ?? 'dono' }), (out) => ({
-      ...out,
-      // The shelf's page and count (#1479) are the app's: the tool keeps
-      // its shape.
-      shelves: out.shelves.map((shelf) => ({
-        key: shelf.key,
-        title: shelf.title,
-        ...(shelf.mood === undefined ? {} : { mood: shelf.mood }),
-        films: shelf.films.map((film) => ({
-          id: film.id,
-          title: film.title,
-          year: film.year,
-          predicted: film.predictedRating?.[out.person]?.value ?? null,
-          lines: (film.evidence[out.person] ?? [])
-            .slice(0, LINES)
-            .map((e) => e.text),
-          filmLines: film.filmLines.map((e) => e.text),
+    Effect.map(
+      Effect.all([shelves({ person: person ?? 'dono' }), you]),
+      ([out, you]) => ({
+        ...out,
+        // The shelf's page and count (#1479) are the app's: the tool keeps
+        // its shape.
+        shelves: out.shelves.map((shelf) => ({
+          key: shelf.key,
+          title: shelf.title,
+          ...(shelf.mood === undefined ? {} : { mood: shelf.mood }),
+          films: shelf.films.map((film) => ({
+            id: film.id,
+            title: film.title,
+            year: film.year,
+            predicted: film.predictedRating?.[out.person]?.value ?? null,
+            ...reasonsOn(film, out.person, you),
+            filmLines: film.filmLines.map((e) => e.text),
+          })),
         })),
-      })),
-    })),
+      }),
+    ),
 })
 
 export const surpriseTool = defineTool({
@@ -725,9 +733,6 @@ export const surpriseTool = defineTool({
     ),
 })
 
-/** How many of her lines the film carries, the strongest first. */
-const TipLINES = 3
-
 export const tipTool = defineTool({
   name: 'tip',
   annotations: {
@@ -741,7 +746,7 @@ export const tipTool = defineTool({
     'e onde assistir pela regra do Só o que temos: `services` (ids de provedor do TMDB) ou `household` (os Serviços e a Coleção de uma Casa dela); sem os dois, tanto faz. ' +
     'O filme é sorteado entre as 12 primeiras posições, a posição k pesando 1/k, como o Surpreenda-me. O sorteio depende só da Pessoa, do dia e de `after`: ' +
     'a mesma pergunta dá o mesmo filme, e nada é gravado (nem Sessão, nem Fato). Para "Outra", chame de novo com `after` com todos os filmes que já saíram; nenhum se repete. ' +
-    'Devolve `film` ({id, title, year, `anime: true` só num anime, predicted (Nota prevista de 1 a 10, ou null), lines (as Evidências mais fortes dela), filmLines, ' +
+    'Devolve `film` ({id, title, year, `anime: true` só num anime, predicted (Nota prevista de 1 a 10, ou null), reasons (até três Motivos dela a favor e três contra, cada um {text, against, source}), leftOut (quantos ficaram de fora), filmLines, ' +
     'watchProviders (onde assistir no Brasil; ao citar, diga "dados: JustWatch")}, ou null quando nada passou ou todos já saíram), ' +
     '`reason` (o Motivo: `kind` e `name`, ou null) e `left` (quantos o "Outra" ainda pode sortear). ' +
     'Se ela quiser o filme, `person` com `watchlist_add` o põe na lista dela; para ver com alguém, abra uma Sessão com `recommend` e o filme em `similar`.',
@@ -798,9 +803,7 @@ export const tipTool = defineTool({
                 year: film.year,
                 ...(film.anime && { anime: true }),
                 predicted: film.predictedRating?.[out.person]?.value ?? null,
-                lines: (film.evidence[out.person] ?? [])
-                  .slice(0, TipLINES)
-                  .map((e) => e.text),
+                ...reasonsOn(film, out.person, yield* you),
                 filmLines: film.filmLines.map((e) => e.text),
                 ...(film.watchProviders !== undefined && {
                   watchProviders: film.watchProviders,

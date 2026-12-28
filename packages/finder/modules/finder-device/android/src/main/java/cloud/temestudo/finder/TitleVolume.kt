@@ -85,7 +85,7 @@ internal class TitleVolume(context: Context? = null, person: String = "", film: 
         changed()
     }
 
-    fun section() = PanelSection("volume", LABEL,
+    fun section(title: String = LABEL) = PanelSection("volume", title,
         note = if (undecoded) UNDECODED else null,
         ruler = if (undecoded) null else PanelRuler(FULL_NAME, "volume-level", 0..MAX, STEP, level,
             { said }, ::move) {
@@ -107,11 +107,11 @@ internal class TitleVolume(context: Context? = null, person: String = "", film: 
     }
 }
 
-/** Tells [volume] what each sound the player opens is: decoded here, or passed on as it is in the file. */
-internal class RoutedSink(sink: AudioSink, private val volume: () -> TitleVolume?) : ForwardingAudioSink(sink) {
+/** Tells [routed] what each sound the player opens is: decoded here, or passed on as it is in the file. */
+internal class RoutedSink(sink: AudioSink, private val routed: (Format) -> Unit) : ForwardingAudioSink(sink) {
     override fun configure(inputFormat: Format, specifiedBufferSize: Int, outputChannels: IntArray?) {
         super.configure(inputFormat, specifiedBufferSize, outputChannels)
-        volume()?.heard(inputFormat)
+        routed(inputFormat)
     }
 }
 

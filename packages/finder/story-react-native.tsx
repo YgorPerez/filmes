@@ -20,6 +20,7 @@ import {
   Image as WebImage,
   Modal as WebModal,
   Pressable as WebPressable,
+  ScrollView as WebScrollView,
   StyleSheet,
   Text as WebText,
   useWindowDimensions as useWebDimensions,
@@ -28,6 +29,9 @@ import {
 import { renderToStaticMarkup } from 'react-dom/server'
 import { Icon, InlineIcon, type IconName } from '../../frontend/src/ui/ds/icons'
 import { Logo } from '../../frontend/src/ui/ds/logo'
+import { flagNames, flagSvg } from './language-flags'
+import { drawableSvg, REMOTE_ICONS } from './player-drawable'
+import { sealNames, sealSvg } from './prizes'
 import { theme } from './theme'
 
 export * from 'react-native'
@@ -37,6 +41,14 @@ export * from 'react-native'
  * Reanimated as it loads (#3482). Both import `react-native`, so this runs
  * first. */
 Object.assign(globalThis, { global: globalThis })
+
+/** As on the phone (#3769): react-native-tvos 0.88 reads its native module
+ * without `.default`, so every call throws. The web's works, and hid it. */
+export const Vibration = {
+  vibrate() {
+    throw new TypeError('undefined is not a function')
+  },
+}
 
 /** The phone's font size, which a browser does not have: a story gives one, and a `Text` grows by it up to its
  * `maxFontSizeMultiplier`, as on Android. */
@@ -119,13 +131,56 @@ function useTextLayout(
 
 /** The TV's focus guide: on the web, focus moves by itself. It takes no
  * `className` on a device, so none here either (#2918). Where Up stops is in
- * the page, for a story to read (#3421). */
+ * the page, for a story to read (#3421), and so is a guide that takes the
+ * remote for what is in it: with nothing there it would keep it (#4521). */
 export function TVFocusGuideView({
+  autoFocus,
   trapFocusUp,
+  trapFocusLeft: _left,
+  trapFocusRight: _right,
   ...props
-}: ComponentProps<typeof View> & { trapFocusUp?: boolean }) {
-  const says = { dataSet: { trapUp: trapFocusUp } }
+}: ComponentProps<typeof View> & {
+  autoFocus?: boolean
+  trapFocusUp?: boolean
+  trapFocusLeft?: boolean
+  trapFocusRight?: boolean
+}) {
+  const says = { dataSet: { trapUp: trapFocusUp, guides: autoFocus } }
   return <View {...props} {...says} className={undefined} />
+}
+
+/** Whether Android brings what takes the focus into view, for a story to read:
+ * a browser always does (#3963). */
+export function ScrollView(props: ComponentProps<typeof WebScrollView>) {
+  const { scrollsChildToFocus = true } = props
+  const says = { dataSet: { bringsFocus: scrollsChildToFocus } }
+  return <WebScrollView {...props} {...says} />
+}
+
+/** The TV's remote, as react-native-tvos tells it: a short press as the key
+ * comes up, a held one as it starts and as it ends. */
+export function useTVEventHandler(
+  hear: (event: { eventType: string; eventKeyAction: number }) => void,
+) {
+  useEffect(() => {
+    let held = false
+    const tell = (event: KeyboardEvent) => {
+      const side = /^Arrow(Left|Right)$/.exec(event.key)?.[1]
+      const down = event.type === 'keydown'
+      if (!side || (down && (held || !event.repeat))) return
+      hear({
+        eventType: down || held ? 'long' + side : side.toLowerCase(),
+        eventKeyAction: down ? 0 : 1,
+      })
+      held = down
+    }
+    window.addEventListener('keydown', tell)
+    window.addEventListener('keyup', tell)
+    return () => {
+      window.removeEventListener('keydown', tell)
+      window.removeEventListener('keyup', tell)
+    }
+  }, [hear])
 }
 
 /** What took the focus behind an open Modal. Each Android window keeps a focus
@@ -141,6 +196,11 @@ function takeFocus(piece: HTMLElement) {
 Object.assign(HTMLElement.prototype, {
   requestTVFocus(this: HTMLElement) {
     takeFocus(this)
+  },
+  /** Where the remote goes as it comes into a focus guide, for a story to
+   * read (#3955). */
+  setDestinations(this: HTMLElement, [first]: HTMLElement[]) {
+    this.dataset.goesTo = first?.dataset.testid
   },
 })
 
@@ -259,6 +319,21 @@ const WORDMARK =
       .replace('currentColor', fg),
   )
 
+/** The Android player's own icons, on the TV's remote (#3764). */
+const DRAWABLES = import.meta.glob<string>(
+  './modules/finder-device/android/src/main/res/drawable/player_*.xml',
+  { query: '?raw', import: 'default', eager: true },
+)
+const playerIcon = (name: string) =>
+  'data:image/svg+xml,' +
+  encodeURIComponent(
+    drawableSvg(
+      Object.entries(DRAWABLES).find(([file]) =>
+        file.endsWith(`/player_${name}.xml`),
+      )![1],
+    ),
+  )
+
 const STAR = '3 3 18 18'
 
 const DRAWN: Record<string, string> = {
@@ -269,10 +344,27 @@ const DRAWN: Record<string, string> = {
   'asset:/comment.png': drawn('comment'),
   // The vote's (#3313).
   'asset:/eyeCheck.png': picture(<InlineIcon name="eyeCheck" />),
+  'asset:/people.png': picture(<InlineIcon name="people" />),
   ...Object.fromEntries(
     (['back', 'check', 'close', 'more', 'undo'] as const).map((name) => [
       `asset:/${name}.png`,
       drawn(name),
+    ]),
+  ),
+  ...Object.fromEntries(
+    REMOTE_ICONS.map((name) => [`asset:/player-${name}.png`, playerIcon(name)]),
+  ),
+  ...Object.fromEntries(
+    flagNames.map((flag) => [
+      `asset:/flag-${flag}.png`,
+      'data:image/svg+xml,' + encodeURIComponent(flagSvg(flag)),
+    ]),
+  ),
+  // The prizes' seals (#4526).
+  ...Object.fromEntries(
+    sealNames.map((seal) => [
+      `asset:/seal-${seal}.png`,
+      'data:image/svg+xml,' + encodeURIComponent(sealSvg(seal)),
     ]),
   ),
   // The TV menu's (#3263).
@@ -283,6 +375,12 @@ const DRAWN: Record<string, string> = {
     ).map((name) => [`asset:/${name}.png`, drawn(name)]),
   ),
 }
+
+/** A country's flag (#4516) is the site's file, which finder-assets.ts draws. */
+const packagedPicture = (uri: string) =>
+  uri.startsWith('asset:/country-')
+    ? uri.replace('asset:/country-', '/flags/').replace(/png$/, 'svg')
+    : (DRAWN[uri] ?? NOTHING)
 
 export function Image(props: ComponentProps<typeof WebImage>) {
   const { source } = props
@@ -299,7 +397,10 @@ export function Image(props: ComponentProps<typeof WebImage>) {
       {...props}
       style={style}
       tintColor={props.tintColor ?? tintColor}
-      source={packaged ? { uri: DRAWN[source.uri!] ?? NOTHING } : source}
+      source={packaged ? { uri: packagedPicture(source.uri!) } : source}
     />
   )
 }
+
+Image.prefetch = (picture: string): Promise<boolean> =>
+  WebImage.prefetch(picture)

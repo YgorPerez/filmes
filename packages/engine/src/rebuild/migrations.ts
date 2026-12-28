@@ -91,6 +91,27 @@ SELECT pessoa, filme_id, data, fonte,
        privada
 FROM dias;`,
   },
+  {
+    // The names TMDB gives the episodes (#3790). Empty, as a rebuild leaves it: the app fills it.
+    from: 144262024,
+    to: 248215485,
+    sql: `CREATE TABLE nomes_de_episodios (
+    episodio_id TEXT PRIMARY KEY REFERENCES episodios(id),
+    titulo      TEXT NOT NULL
+) WITHOUT ROWID;`,
+  },
+  {
+    // Empty on purpose: no table here holds an episode's rating or original
+    // title. The weekly rebuild (#4075) fills it from the IMDb's dumps, and
+    // until then a card leaves both out (#4413).
+    from: 69262597,
+    to: 153115146,
+    sql: `CREATE TABLE episodios_imdb (
+    episodio_id TEXT PRIMARY KEY REFERENCES episodios(id) ON DELETE CASCADE,
+    titulo_original TEXT,
+    nota_imdb REAL
+) WITHOUT ROWID;`,
+  },
 ]
 
 export interface DatabaseSchemaStatus {

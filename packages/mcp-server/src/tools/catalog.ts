@@ -21,7 +21,7 @@ import {
   RELEASE_MIN_PREDICTED,
   RELEASES_AFTER,
   RELEASES_BEFORE,
-  TMDB_GENRES,
+  RELEASE_GENRES,
   sagaFilms,
   SEARCH_KINDS,
   SEARCH_LIMIT,
@@ -236,6 +236,12 @@ export const browseCatalogTool = defineTool({
     include: browseFilterInput
       .optional()
       .describe('os valores a incluir: o filme de um deles em cada campo'),
+    allTags: z
+      .boolean()
+      .optional()
+      .describe(
+        'true: só os títulos com todas as tags de `include` ("de Natal e com romance"); sem isto, uma delas basta. Os outros campos não mudam',
+      ),
     exclude: browseFilterInput
       .optional()
       .describe('os valores a excluir: sai o filme com qualquer um deles'),
@@ -372,9 +378,11 @@ export const filmDetailsTool = defineTool({
   description:
     'A Ficha técnica de até 10 filmes do Catálogo, pelos IDs do IMDb: `films`, na ordem pedida, cada um com ' +
     '`title`, `year`, `runtime` ("1h44"), `countries`, `originalLanguages`, `studios`, `distributors`, ' +
-    '`crew` (director, writer, cinematography, producer, music), `cast` (até 10, na ordem dos créditos), ' +
-    '`ageRating` (a classificação indicativa brasileira: L, 10, 12, 14, 16 ou 18; null sem ela), `tags` e `backdrop`; ' +
-    'cada pessoa e lugar vem como {id Q..., name}. `text` resume a Ficha numa linha ' +
+    '`crew` (director, writer, originalAuthor, cinematography, editor, music, producer, casting, productionDesigner, costumeDesigner), ' +
+    '`cast` (até 10, na ordem dos créditos), ' +
+    '`ageRating` (a classificação indicativa brasileira: L, 10, 12, 14, 16 ou 18; null sem ela), `tags`, `backdrop` e `logo` (o título desenhado do filme, em português ou inglês; null sem ele); ' +
+    'cada pessoa, estúdio e lugar vem como {id Q..., name}; quem só o TMDB conhece vem com o ID dele (`tmdb-person-7`, `tmdb-company-7`), ' +
+    'que `recommend`, `browse_catalog` e `people` aceitam como um Q..., e um lugar que só ele dá vem com `id` null. `text` resume a Ficha numa linha ' +
     '("Brasil, 2002 · 2h10 · 16 anos · Direção: Fernando Meirelles · Elenco: ..."), que você pode citar como está. ' +
     'O que o Catálogo não sabe fica de fora: nunca diga "desconhecido". ' +
     'Use quando o Dono perguntar do elenco, do país, do idioma ou da classificação de um filme; a Recomendação (`recommend`) ' +
@@ -392,7 +400,7 @@ export const filmDetailsTool = defineTool({
       const fichas = yield* filmDetails({ films })
       const withText = yield* Effect.forEach(fichas, (ficha) =>
         Effect.map(titleOf(ficha.id), ({ title, year }) => {
-          const { attributions: _, ...details } = ficha
+          const { attributions: _, pictures: _pictures, ...details } = ficha
           return {
             ...details,
             title,
@@ -420,19 +428,32 @@ export const releasesTool = defineTool({
     openWorldHint: true,
   },
   description:
-    `Os Lançamentos no Brasil: o que está nos cinemas e o que estreia logo, do TMDB, de ${RELEASES_BEFORE} dias antes ` +
-    `de hoje a ${RELEASES_AFTER} dias depois. Quando o TMDB informa o ID do IMDb, o filme entra no Catálogo e o ` +
-    '`filmId` pode ser usado em `similar` no `recommend`. Sem esse ID, `filmId` é null. Cada item: {tmdbId, filmId, ' +
-    'title, originalTitle (o título original quando difere, senão null), popularity, date (a estreia no Brasil para os 60 mais populares, ' +
-    'senão a da lista), kind, poster, predicted, confidence, safe, genres}. `predicted` é a Nota prevista (1 a 10) da Pessoa que olha, só nos ' +
-    'filmes do Catálogo, `confidence` a confiança dela (0 a 1, a chance de a nota real ficar a até 1 ponto) e `safe` a nota ' +
-    'segura, a prevista descontada a dúvida; não é Evidência nem Fato. Filme sem `filmId` vem sem dado de gosto. Sem o TMDB, a lista vem vazia ' +
-    'com o aviso em `warnings`. Os filtros se somam; com onWatchlist, seen ou minPredicted, os filmes sem `filmId` ' +
+    `Os Lançamentos no Brasil: os filmes que estão nos cinemas ou estreiam logo e as séries cuja primeira temporada, ou uma temporada nova, acabou de estrear ou estreia logo, do TMDB, de ${RELEASES_BEFORE} dias antes ` +
+    `de hoje a ${RELEASES_AFTER} dias depois. Sem \`kinds\`, vêm filmes e séries juntos; para só filmes, use \`kinds: {include: ["film"]}\`. ` +
+    'As temporadas novas são as das séries mais procuradas e as das que a Pessoa de `viewer` acompanha, já terminou ou tem na watchlist; estas só ela recebe. ' +
+    'Quando o TMDB informa o ID do IMDb, o título entra no Catálogo e o ' +
+    '`filmId` pode ser usado em `similar` no `recommend`. Sem esse ID, `filmId` é null. Cada item: {tmdbId (o número do TMDB, que só vale junto com o `kind`), filmId, ' +
+    'kind (film, show ou season, uma temporada nova, que entra com as séries em `kinds`), season (o número da temporada, só com kind season; o título, o tmdbId e o filmId são os da série), anime (true só no anime), where (cinema para um filme; para uma série, o serviço {id, name, logo} que a tem no Brasil, ou null quando o TMDB não diz), ' +
+    'title, originalTitle (o título original quando difere, senão null), popularity, date (a estreia no Brasil para os 60 filmes mais populares, ' +
+    'senão a da lista; a de uma série é a do TMDB, que não a tem por país), poster, predicted, confidence, safe, genres}. `predicted` é a Nota prevista (1 a 10) da Pessoa que olha, só nos ' +
+    'títulos do Catálogo, `confidence` a confiança dela (0 a 1, a chance de a nota real ficar a até 1 ponto) e `safe` a nota ' +
+    'segura, a prevista descontada a dúvida; não é Evidência nem Fato. Título sem `filmId` vem sem dado de gosto. Sem o TMDB, a lista vem vazia ' +
+    'com o aviso em `warnings`. Os filtros se somam; com onWatchlist, seen ou minPredicted, os títulos sem `filmId` ' +
     'saem e `outside` diz quantos. `genres` da resposta são os gêneros da janela, para o filtro.',
   input: z.object({
     viewer: personName(
       'de quem é a Nota prevista; sem isto, de quem está logado',
     ).optional(),
+    kinds: z
+      .object({
+        include: z.array(z.enum(FILTER_KINDS)).optional(),
+        exclude: z.array(z.enum(FILTER_KINDS)).optional(),
+      })
+      .optional()
+      .describe(
+        'os tipos: film, show e anime (que também é filme ou série). Vêm os de qualquer tipo em include (sem ele, todos), menos os de exclude: ' +
+          'séries sem anime é {include: ["show"], exclude: ["anime"]}',
+      ),
     from: day('a partir desta data, dentro da janela'),
     to: day('até esta data, dentro da janela'),
     sort: z
@@ -443,19 +464,19 @@ export const releasesTool = defineTool({
           'predicted, a maior nota segura (a Nota prevista descontada a dúvida) primeiro',
       ),
     genres: z
-      .array(z.enum(Object.values(TMDB_GENRES) as [string, ...string[]]))
+      .array(z.enum(RELEASE_GENRES as [string, ...string[]]))
       .optional()
-      .describe('gêneros do TMDB: o filme de qualquer um deles'),
+      .describe('gêneros do TMDB: o título de qualquer um deles'),
     where: z
       .array(z.union([z.literal('cinema'), z.number().int().positive()]))
       .optional()
       .describe(
-        'onde assistir: cinema (já estreou) ou o id de um serviço do TMDB que o tem por assinatura ou grátis; qualquer um',
+        'onde assistir: cinema (o filme que já estreou) ou o id de um serviço do TMDB que o tem por assinatura ou grátis; qualquer um',
       ),
     onWatchlist: z
       .boolean()
       .optional()
-      .describe('true: só os filmes da Watchlist dela que ela não viu'),
+      .describe('true: só os títulos da Watchlist dela que ela não viu'),
     seen: z
       .enum(['seen', 'unseen'])
       .optional()
@@ -508,11 +529,13 @@ export const searchCatalogTool = defineTool({
   session: true,
   description:
     'Busca no Catálogo pelo nome, sem ligar para acento nem maiúscula, e devolve os IDs que as outras ferramentas ' +
-    'pedem. Um filme é achado por qualquer título dele: o título brasileiro, o original ou outro conhecido. ' +
+    'pedem. Um filme é achado por qualquer título dele: o título brasileiro, o original ou o de outro país. ' +
     '`films` ({id tt..., title, brTitle, originalTitle, year, votes, rating, directors, exact}), `shows`, as Séries de TV ' +
     '({id tt..., title, year, endYear: null enquanto passa, seasons, votes, rating, exact}), ' +
     'os dois com `anime: true` só num anime, `people` (diretor, roteirista, ator), ' +
     '`genres` e `series`, as séries de filmes ({id Q..., label, links, filmCount, knownFor: os dois filmes mais votados, exact}). ' +
+    'O filme ou a série que só o título de outro país achou vem depois dos outros, com `otherCountry: true`; ' +
+    'se os outros enchem a lista, um título de outro país igual à busca fica com o último lugar. ' +
     '`exact` diz que o nome inteiro (num filme, um dos títulos) é a busca (num gênero, o nome dele no IMDb também vale: "Terror"). O nome inteiro ' +
     'vem antes, depois o começo do nome, depois o começo de uma palavra; entre iguais, o mais votado. "Título (ano)" ' +
     'filtra pelo ano; um tt... ou Q... acha esse ID. Serve a qualquer Pessoa: o tt... vai no `similar` da ' +

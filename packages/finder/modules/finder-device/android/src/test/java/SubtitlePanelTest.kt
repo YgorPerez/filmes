@@ -14,7 +14,6 @@ import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.TrackGroup
 import androidx.media3.common.Tracks
 import androidx.media3.exoplayer.ExoPlayer
-import java.io.File
 import java.time.Duration
 import org.json.JSONArray
 import org.json.JSONObject
@@ -40,7 +39,7 @@ class SubtitlePanelTest {
     private val media = object : ForwardingPlayer(exo) {
         override fun getCurrentTracks() = tracks
     }
-    private val plan = FinderPlaybackPlan("en", "en", "pt-br", false, subtitleFallbacks = listOf("es"))
+    private val plan = FinderPlaybackPlan(LanguageLists(listOf("en"), subtitles = listOf("pt-br", "es")), false)
     private val playback = TitlePlayback(plan)
     private val legendas = "/api/legendas/${"a".repeat(32)}.vtt"
     private val subtitles = ExternalSubtitle.list(JSONArray("""[
@@ -68,7 +67,7 @@ class SubtitlePanelTest {
     )
 
     private var look = SubtitleAppearance()
-    private fun lookMenu() = appearanceRow(look, false, {}) { look = it }
+    private fun lookMenu() = appearanceRow({ look }, false, true, {}) { look = it }
 
     private fun sections() = trackSections(media, playback, look = ::lookMenu) {}
 
@@ -85,16 +84,9 @@ class SubtitlePanelTest {
         val frame = org.json.JSONObject().also { LiveTracks(media).report(it) }
         assertEquals("""["Alemão","Inglês","Inglês · comentário"]""", frame.getJSONArray("audioNames").toString())
         assertEquals(2, frame.getInt("selectedAudio"))
-        val voz = sections().single { it.key == "audio" }.choices.map { listOfNotNull(it.label, it.note).joinToString(" · ") }
-        assertEquals(voz, List(3) { frame.getJSONArray("audioNames").getString(it) })
+        val voz = sections().single { it.key == "audio" }.choices.flatMap { it.versions?.content()?.single()?.choices ?: listOf(it) }.map { listOfNotNull(it.label, it.note).joinToString(" · ") }
+        assertEquals(voz.toSet(), List(3) { frame.getJSONArray("audioNames").getString(it) }.toSet())
     }
-
-    /** packages/finder/subtitle-pages-golden.json, which every player's Legenda follows (#3549). */
-    private val golden by lazy {
-        JSONObject(listOf("../../../subtitle-pages-golden.json", "packages/finder/subtitle-pages-golden.json").map(::File).first { it.exists() }.readText())
-    }
-
-    private fun JSONArray.strings() = List(length()) { getString(it) }
 
     /** Legenda open on a screen, as the player opens it. */
     private fun panel(playback: TitlePlayback, television: Boolean = true): PlayerPanel {
@@ -108,7 +100,8 @@ class SubtitlePanelTest {
 
     /** The panel's lines, top to bottom, as the table writes them: the title, the check, the flag and the look in use left out. */
     private fun PlayerPanel.lines(): List<String> {
-        val shown = allViews.filterIsInstance<TextView>().filter { it.isShown && it.tag !in setOf("check", "language") }.toList()
+        val shown = allViews.filterIsInstance<TextView>()
+            .filter { it.isShown && it.tag !in setOf("check", "language") && it.text.isNotEmpty() || it.tag == "close" }.toList()
         // A subtitle's note is under its name.
         val rows = shown.drop(shown.indexOfFirst { it.tag == "close" } + 1).fold(listOf<String>()) { rows, view ->
             if (view.tag == "note") rows.dropLast(1) + "${rows.last()}\n${view.text}" else rows + view.text.toString()
@@ -131,12 +124,12 @@ class SubtitlePanelTest {
         dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
     }
 
-    /** Opens the title of an example of the table, with its tracks and the one that is on. */
+    /** Opens a title with the tracks of an [example] and the one that is on. */
     private fun play(example: JSONObject): TitlePlayback {
         val list = example.getJSONArray("tracks").let { all -> List(all.length()) { all.getJSONObject(it) } }
         val languages = example.getJSONArray("languages").strings()
         val playback = TitlePlayback(if (languages.isEmpty()) null
-            else FinderPlaybackPlan("en", "en", languages.first(), false, subtitleFallbacks = languages.drop(1)))
+            else FinderPlaybackPlan(LanguageLists(listOf("en"), subtitles = languages, onlySubtitles = example.optBoolean("only")), false))
         val outside = JSONArray()
         val formats = list.map { track ->
             val from = track.getString("from")
@@ -156,40 +149,54 @@ class SubtitlePanelTest {
         return playback
     }
 
-    @Test fun eachPageOfLegendaHasTheLinesOfTheSharedTableAndBackReturnsToTheLineThatOpenedIt() {
-        val cases = golden.getJSONArray("cases")
-        assertTrue(cases.length() > 0)
-        for (i in 0 until cases.length()) {
-            val example = cases.getJSONObject(i)
-            val name = example.getString("name")
-            val pages = example.getJSONObject("pages")
-            val panel = panel(play(example))
-            assertEquals(name, pages.getJSONArray("Legenda").strings(), panel.lines())
-            if (!example.isNull("focus")) assertEquals(name, example.getString("focus"), panel.focused())
-            val seen = mutableSetOf("Legenda")
-            /** Opens every line that leads to a page, and comes back to it. */
-            fun visit() {
-                for (line in panel.lines().filter { Regex(".* \\(\\d+\\)|Legenda fora de tempo\\?|Aparência").matches(it) }) {
-                    val title = line.substringBeforeLast(" (")
-                    panel.row(line).requestFocus()
-                    panel.key(KeyEvent.KEYCODE_DPAD_RIGHT)
-                    assertEquals(title, panel.page)
-                    seen += title
-                    if (pages.has(title)) assertEquals("$name: $title", pages.getJSONArray(title).strings(), panel.lines())
-                    if (title != "Aparência") visit()
-                    panel.back()
-                    assertEquals("$name: $title", line, panel.focused())
-                }
-            }
-            visit()
-            assertTrue("$name: $seen", seen.containsAll(pages.keys().asSequence().toList()))
-            panel.back()
-            assertFalse(panel.isOpen)
-        }
+    private fun track(language: String, from: String, more: JSONObject.() -> Unit = {}) =
+        JSONObject().put("language", language).put("from", from).apply(more)
+
+    private fun example(vararg tracks: JSONObject, languages: List<String> = listOf("pt-BR", "es"), only: Boolean = false) =
+        JSONObject().put("languages", JSONArray(languages)).put("tracks", JSONArray(tracks.toList())).put("only", only)
+
+    /** Two in Portuguese, the second on, one in Spanish, two in French. */
+    private val several get() = example(
+        track("fr", "file"),
+        track("pt-BR", "hash") { put("provider", "Subdl") },
+        track("pt-BR", "imdb") { put("provider", "Subdl").put("sameRelease", true).put("on", true) },
+        track("es", "file"),
+        track("fr", "imdb") { put("provider", "OpenSubtitles") })
+
+    private fun PlayerPanel.arrow(language: String) = allViews.single { it.isShown && it.contentDescription == "Versões: $language" }
+
+    @Test fun legendaHasALinePerLanguageAndTheVersionsAreBehindItsArrow() {
+        val panel = panel(play(several))
+        assertEquals(listOf("Desligada", "Português · mesmo lançamento", "Espanhol · embutida", "Francês · embutida",
+            "Subtitles provided by OpenSubtitles.com", "Legenda fora de tempo?", "Aparência"), panel.lines())
+        assertEquals("Português", panel.focused())
+        assertTrue(panel.allViews.none { it.contentDescription == "Versões: Espanhol" })
+        panel.arrow("Francês").performClick()
+        assertEquals("Francês", panel.page)
+        assertEquals(listOf("Francês 1 · embutida", "Francês 2", "Subtitles provided by OpenSubtitles.com"), panel.lines())
+        panel.back()
+        assertEquals("Francês", panel.focused())
     }
 
-    private val french get() = List(golden.getJSONArray("cases").length()) { golden.getJSONArray("cases").getJSONObject(it) }
-        .first { it.getJSONObject("pages").has("Francês") }
+    @Test fun onTheTvRightOnALineOpensItsVersionsAndBackOrLeftReturnsToTheLine() {
+        val panel = panel(play(several))
+        // One stop for each language, whichever way she comes.
+        panel.row("Francês").requestFocus()
+        assertEquals("Espanhol", panel.focusSearch(panel.findFocus(), View.FOCUS_UP)!!.label())
+        for (leave in listOf({ panel.back() }, { panel.key(KeyEvent.KEYCODE_DPAD_LEFT) })) {
+            panel.key(KeyEvent.KEYCODE_DPAD_RIGHT)
+            assertEquals("Francês", panel.page)
+            assertEquals("Francês 1", panel.focused())
+            leave()
+            assertNull(panel.page)
+            assertEquals("Francês", panel.focused())
+        }
+        // One with a single version has nothing to open.
+        panel.row("Espanhol").requestFocus()
+        panel.key(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertNull(panel.page)
+        assertTrue(panel.isOpen)
+    }
 
     /** Media3 answers a pick with the tracks it now plays. */
     private fun PlayerPanel.reselect(index: Int) {
@@ -198,43 +205,40 @@ class SubtitlePanelTest {
         refresh()
     }
 
-    @Test fun aSubtitleChosenOnASecondPageIsMarkedThereAndIsOnTheFirstPageWithTheFocusWhenThePanelOpensAgain() {
-        val playback = play(french)
-        val panel = panel(playback)
-        panel.row("Outros idiomas (3)").performClick()
-        panel.row("Francês (2)").performClick()
-        val listed = panel.lines()
+    @Test fun aTapPlaysTheBestOfTheLanguageAndAVersionChosenStandsForItsLine() {
+        val panel = panel(play(several))
+        fun picked() = media.trackSelectionParameters.overrides.values.single().trackIndices.single()
+        panel.row("Francês").apply { requestFocus() }.performClick()
+        assertEquals(0, picked())
+        panel.reselect(0)
+        assertEquals("Francês", panel.focused())
+        panel.arrow("Francês").performClick()
         panel.row("Francês 2").apply { requestFocus() }.performClick()
-        assertEquals(8, media.trackSelectionParameters.overrides.values.single().trackIndices.single())
-        panel.reselect(8)
-        // The page stays as it was under her, with the check on the new one.
-        assertEquals(listed, panel.lines())
+        assertEquals(4, picked())
+        panel.reselect(4)
+        // She stays on the page, with the check on the new one.
         assertEquals("Francês 2, escolhido", panel.findFocus().contentDescription)
         panel.back()
-        // Outros idiomas too is the page she opened, whose Francês leads to the same two.
-        assertEquals("Francês (2)", panel.focused())
-        panel.back()
-        assertTrue("Francês 2" in panel.lines())
-        assertEquals("Outros idiomas (3)", panel.focused())
-        val again = panel(playback)
-        assertEquals("Francês 2", again.focused())
-        assertTrue("Português 3 · embutida" in again.lines())
-        assertFalse("Português 4 · sincronizada" in again.lines())
+        assertEquals("Francês", panel.focused())
+        assertTrue("Francês" in panel.lines())
+        assertTrue(panel.row("Francês").isSelected)
     }
 
-    @Test fun whenTheLineThatOpenedAPageIsGoneBackFocusesTheSubtitleThatIsOn() {
-        val playback = play(french)
-        val panel = panel(playback)
-        panel.row("Mais em Espanhol (1)").performClick()
-        panel.row("Espanhol 1").performClick()
-        panel.reselect(6)
-        panel.back()
-        assertTrue(panel.lines().none { it.startsWith("Mais em Espanhol") })
-        assertEquals("Espanhol 1", panel.focused())
+    @Test fun soEstesKeepsWhatIsOnAndOnceItIsOffTheFocusGoesToTheOneThatIs() {
+        fun only(on: Boolean) = example(track("fr", "file") { put("on", on) }, track("pt-BR", "file"), languages = listOf("pt-BR"), only = true)
+        val panel = panel(play(only(true)))
+        assertEquals(listOf("Desligada", "Português · embutida", "Francês · embutida", "Legenda fora de tempo?", "Aparência"), panel.lines())
+        assertEquals("Francês", panel.focused())
+        panel.reselect(1)
+        assertFalse(panel.lines().any { it.startsWith("Francês") })
+        assertEquals("Português", panel.focused())
+        // None of hers: the panel says so.
+        val none = panel(play(example(track("fr", "file"), languages = listOf("pt-BR"), only = true)))
+        assertEquals(listOf("Nenhuma legenda nos seus idiomas nesta fonte.", "Desligada", "Aparência"), none.lines())
     }
 
     @Test fun whenTheSubtitlesArriveWithThePanelOpenTheOneThatIsOnTakesTheFocus() {
-        val playback = play(french)
+        val playback = play(several)
         val found = tracks
         val on = panel(playback).focused()
         tracks = Tracks.EMPTY
@@ -245,15 +249,11 @@ class SubtitlePanelTest {
         assertEquals(on, panel.focused())
     }
 
-    @Test fun aSecondPageHasItsNameAndTheWayBackOnThePhone() {
-        val playback = play(french)
-        val panel = panel(playback, television = false)
+    @Test fun theVersionsHaveTheirNameAndTheWayBackOnThePhone() {
+        val panel = panel(play(several), television = false)
         fun way() = panel.allViews.singleOrNull { it.isShown && it.contentDescription?.startsWith("Voltar a") == true }
         assertNull(way())
-        panel.row("Outros idiomas (3)").performClick()
-        panel.row("Alemão (1)").performClick()
-        assertEquals("Voltar a Outros idiomas", way()!!.contentDescription)
-        way()!!.performClick()
+        panel.arrow("Português").performClick()
         assertEquals("Voltar a Legenda", way()!!.contentDescription)
         way()!!.performClick()
         assertNull(way())
@@ -261,28 +261,23 @@ class SubtitlePanelTest {
         assertTrue("Desligada" in panel.lines())
     }
 
-    @Test fun leftLeavesASecondPage() {
-        val panel = panel(play(french))
-        panel.row("Outros idiomas (3)").performClick()
-        panel.key(KeyEvent.KEYCODE_DPAD_LEFT)
-        assertEquals("Outros idiomas (3)", panel.focused())
-        assertTrue(panel.isOpen)
-    }
-
-    @Test fun theScreenReaderHearsTheLanguageTheOneThatIsOnAndThatALineOpensAnotherPage() {
-        val panel = panel(play(french))
-        assertEquals("Português 2, mesmo lançamento, escolhido", panel.row("Português 2").contentDescription)
-        assertEquals("Português 1, combina com este arquivo", panel.row("Português 1").contentDescription)
-        assertEquals("Mais em Português, 1 legenda, abre outra página", panel.row("Mais em Português (1)").contentDescription)
-        assertEquals("Legenda fora de tempo?, abre outra página", panel.row("Legenda fora de tempo?").contentDescription)
-        assertEquals("Aparência, Padrão, abre outra página", panel.row("Aparência").contentDescription)
-        assertEquals("Outros idiomas, 3 idiomas, abre outra página", panel.row("Outros idiomas (3)").contentDescription)
-        panel.row("Outros idiomas (3)").performClick()
-        assertEquals("Francês, 2 legendas, abre outra página", panel.row("Francês (2)").contentDescription)
+    @Test fun theScreenReaderHearsEachLineInFull() {
+        val tv = panel(play(several))
+        // The remote does not stop on the arrow, so the line tells of it.
+        assertEquals("Português, mesmo lançamento, escolhido, seta para a direita abre as versões", tv.row("Português").contentDescription)
+        assertEquals("Espanhol, embutida", tv.row("Espanhol").contentDescription)
+        assertEquals("Legenda fora de tempo?, abre outra página", tv.row("Legenda fora de tempo?").contentDescription)
+        assertEquals("Aparência, Padrão, abre outra página", tv.row("Aparência").contentDescription)
+        val phone = panel(play(several), television = false)
+        assertEquals("Português, mesmo lançamento, escolhido", phone.row("Português").contentDescription)
+        assertTrue(phone.arrow("Português").isClickable)
+        phone.arrow("Português").performClick()
+        assertEquals("Português 1, combina com este arquivo", phone.row("Português 1").contentDescription)
+        assertEquals("Português 2, mesmo lançamento, escolhido", phone.row("Português 2").contentDescription)
     }
 
     @Test fun theTimePageOpensOnTheStepsAndHoldingOneRepeatsItUpToTheLimit() {
-        val playback = play(french)
+        val playback = play(several)
         val panel = panel(playback)
         val main = shadowOf(Looper.getMainLooper())
         panel.row("Legenda fora de tempo?").performClick()
@@ -325,8 +320,7 @@ class SubtitlePanelTest {
 
     /** Synchronizing reads the file again, and Media3 lists no track until it does. */
     @Test fun theTimePageStaysWhileTheSubtitleIsReadAgainAndClosesWhenItIsOff() {
-        val playback = play(List(golden.getJSONArray("cases").length()) { golden.getJSONArray("cases").getJSONObject(it) }
-            .first { "Sincronizar automaticamente" in it.toString() })
+        val playback = play(example(track("pt-BR", "imdb") { put("synced", true).put("on", true) }))
         val panel = panel(playback)
         panel.row("Legenda fora de tempo?").performClick()
         val found = tracks
@@ -345,20 +339,16 @@ class SubtitlePanelTest {
     }
 
     @Test fun aSubtitleHasTheFlagAndTheCodeOfItsLanguageAndIsReadInWords() {
-        fun external(tag: String) = JSONObject().put("language", tag).put("from", "imdb")
-        val panel = panel(play(JSONObject().put("languages", JSONArray(listOf("es", "pt-BR")))
-            .put("tracks", JSONArray(listOf(external("pt-BR"), external("pt-PT"), external("es-419"), external("de"))))))
+        val panel = panel(play(example(track("pt-BR", "imdb"), track("pt-PT", "imdb"), track("es-419", "imdb"), track("de", "imdb"))))
         fun mark(row: String) = panel.row(row).allViews.filterIsInstance<TextView>().single { it.tag == "language" }
-        assertEquals(listOf("PT", "PT-PT", "LAT"), listOf("Português 1", "Português 2", "Espanhol 1").map { mark(it).text.toString() })
-        assertTrue(mark("Espanhol 1").compoundDrawablesRelative[0] is FlagDrawable)
-        assertEquals("Português 1", panel.row("Português 1").contentDescription)
+        assertEquals(listOf("PT", "LAT", "DE"), listOf("Português", "Espanhol", "Alemão").map { mark(it).text.toString() })
+        assertTrue(mark("Espanhol").compoundDrawablesRelative[0] is FlagDrawable)
+        assertNull(mark("Alemão").compoundDrawablesRelative[0])
+        assertEquals("Espanhol latino", panel.row("Espanhol").contentDescription)
+        assertEquals("android.widget.Button", panel.row("Espanhol").accessibilityClassName)
+        panel.arrow("Português").performClick()
+        assertEquals("PT-PT", mark("Português 2").text.toString())
         assertEquals("Português de Portugal 2", panel.row("Português 2").contentDescription)
-        assertEquals("Espanhol latino 1", panel.row("Espanhol 1").contentDescription)
-        assertEquals("android.widget.Button", panel.row("Espanhol 1").accessibilityClassName)
-        panel.row("Outros idiomas (1)").performClick()
-        panel.row("Alemão (1)").performClick()
-        assertEquals("DE", mark("Alemão 1").text.toString())
-        assertNull(mark("Alemão 1").compoundDrawablesRelative[0])
     }
 
     @Test fun anOpenSubtitlesOfferCarriesItsRequiredCreditInLegendas() {
@@ -392,7 +382,7 @@ class SubtitlePanelTest {
     @Test fun aSyncedSubtitleGoesBackToItsOriginalTimeAndSynchronizesAgainFromTheCurrentSecond() {
         playback.open(media, "https://fixture.test/1", subtitles)
         tracks = text(*formats, selected = 1)
-        fun details() = playingFacts(PlayingDetails("4K"), media, playback).last()
+        fun details() = technicalFacts(nowPlaying(SourceDetail(1), Listener(emptyList()), media, playback)).last()
         assertEquals("Português 1", details().value)
         assertEquals(listOf("do título · OpenSubtitles · Farol.2019.1080p · sincronizada automaticamente"), details().notes)
         fun sync() = time().single { it.key == "sync" }.choices

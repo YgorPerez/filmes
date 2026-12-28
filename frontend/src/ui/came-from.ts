@@ -3,6 +3,7 @@ import { homeLink } from '@filmes/finder/home-link'
 import { useRouter } from '@tanstack/react-router'
 import { useEffect, useSyncExternalStore } from 'react'
 import type { Tab } from './ds/tab-bar'
+import { withoutPlayNow } from './play-now'
 
 export const SHELL = {
   home: homeLink.label,
@@ -10,12 +11,6 @@ export const SHELL = {
   signIn: 'Entrar',
   /** The first stop of the Tab key, past the bars (#1060). */
   skip: 'Pular para o conteúdo',
-  /** The strip under the bar while pushes keep failing, for an admin
-   * (here, not in `operations`, so the shell does not load the
-   * Operações copy, #898). */
-  pushBanner: (pending: number, failures: number) =>
-    `O envio dos dados falhou ${failures} vezes seguidas. ${pending === 1 ? '1 commit' : `${pending} commits`} na fila.`,
-  pushBannerLink: 'Ver Operações',
 } as const
 
 // Which of the tabs (#987, map #985) each address belongs to: the tab the bar marks while the page is open.
@@ -45,11 +40,15 @@ const ROOTS: readonly [Tab, readonly string[]][] = [
       '/explorar',
       '/galeria',
       '/lancamentos',
+      '/cinemas',
       '/chegou',
       '/buscar',
       '/filme',
       '/serie',
       '/nome',
+      '/estudio',
+      '/pais',
+      '/idioma',
     ],
   ],
   ['friends', ['/amigos', '/pessoas', '/u']],
@@ -59,6 +58,7 @@ const ROOTS: readonly [Tab, readonly string[]][] = [
       '/voce',
       '/reproducao',
       '/meu-gosto',
+      '/para-ver',
       '/diario',
       '/historico',
       '/listas',
@@ -67,6 +67,7 @@ const ROOTS: readonly [Tab, readonly string[]][] = [
       '/trakt',
       '/operacoes',
       '/creditos',
+      '/na-tv',
       '/privacidade',
       '/termos',
       '/notas',
@@ -198,7 +199,7 @@ export function entryFor(
   // Back (or forward) to an entry it never saw: not the way in.
   if (was !== undefined && is !== undefined && is <= was) return null
   return {
-    href: from.href,
+    href: withoutPlayNow(from.href),
     title: pageName(here.title),
     tab: here.tab,
     direct: true,

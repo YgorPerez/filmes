@@ -16,6 +16,7 @@ import {
   JUSTWATCH_ATTRIBUTION,
 } from '../sources/Source.ts'
 import type { SqliteError } from '../sqlite/Sqlite.ts'
+import { GUARDIAN_NAME } from '../sources/Guardian.ts'
 import { TMDB_ATTRIBUTION } from '../sources/Tmdb.ts'
 
 // The critics' score (#282): Rotten Tomatoes and Metacritic, from the OMDb answer of a film in the first
@@ -30,6 +31,47 @@ import { TMDB_ATTRIBUTION } from '../sources/Tmdb.ts'
  * output. */
 export const CRITICS_TABLE = 'critics'
 
+/** One critics' score of a film. */
+export interface CriticsScore {
+  readonly source: 'Rotten Tomatoes' | 'Metacritic'
+  /** From 0 to 100 in both: Rotten Tomatoes' is a percentage. */
+  readonly score: number
+  /** "93% no Rotten Tomatoes", "nota 81 no Metacritic". */
+  readonly text: string
+}
+
+type Answer = Effect.Success<ReturnType<(typeof Omdb.Service)['critics']>>
+
+const scoresIn = (answer: Answer): ReadonlyArray<CriticsScore> => {
+  const { rottenTomatoes, metacritic } = answer ?? {}
+  return [
+    ...(rottenTomatoes === undefined
+      ? []
+      : [
+          {
+            source: 'Rotten Tomatoes' as const,
+            score: rottenTomatoes,
+            text: `${rottenTomatoes}% no Rotten Tomatoes`,
+          },
+        ]),
+    ...(metacritic === undefined
+      ? []
+      : [
+          {
+            source: 'Metacritic' as const,
+            score: metacritic,
+            text: `nota ${metacritic} no Metacritic`,
+          },
+        ]),
+  ]
+}
+
+/** The film's critics' scores, for its page; none without one or without the
+ * key. */
+export const criticsScores = Effect.fnUntraced(function* (filmId: string) {
+  return scoresIn(yield* (yield* Omdb).critics(filmId))
+})
+
 /** The film's critics' lines, each carrying its share of the bonus. */
 export const criticsLines = (
   filmId: string,
@@ -42,20 +84,8 @@ export const criticsLines = (
   Effect.gen(function* () {
     const answer = yield* (yield* Omdb).critics(filmId)
     if (answer === undefined) return []
-    const scores: Array<readonly [string, number, string]> = []
-    if (answer.rottenTomatoes !== undefined)
-      scores.push([
-        'Rotten Tomatoes',
-        answer.rottenTomatoes,
-        `${answer.rottenTomatoes}% no Rotten Tomatoes`,
-      ])
-    if (answer.metacritic !== undefined)
-      scores.push([
-        'Metacritic',
-        answer.metacritic,
-        `nota ${answer.metacritic} no Metacritic`,
-      ])
-    return scores.map(([source, value, text]) =>
+    const scores = scoresIn(answer)
+    return scores.map(({ source, score, text }) =>
       makeEvidence({
         person: null,
         filmId,
@@ -64,8 +94,8 @@ export const criticsLines = (
         date: answer.date,
         strength: criticsStrength(),
         kind: 'metadata',
-        factId: factId(CRITICS_TABLE, filmId, source, pyInt(value)),
-        base: (weight * value) / 100 / scores.length,
+        factId: factId(CRITICS_TABLE, filmId, source, pyInt(score)),
+        base: (weight * score) / 100 / scores.length,
         countsAsFact: false,
       }),
     )
@@ -161,6 +191,7 @@ export type CreditSource =
   | 'SubSource'
   | 'DeepL'
   | 'IntroDB'
+  | 'The Guardian'
 
 /** A source on the credits page: its name, where it lives, and the notice
  * its terms ask for, or `null` when they ask for none. */
@@ -298,6 +329,14 @@ export const CREDITS: ReadonlyArray<Credit> = [
     url: 'https://introdb.app',
     notice:
       'Contains data from IntroDB (introdb.app), available under the ODbL.',
+  },
+  // The Open Platform's terms (#3850) ask for the copyright notice, the
+  // byline, the link and the logo, which stand beside the headlines.
+  {
+    source: GUARDIAN_NAME,
+    url: 'https://www.theguardian.com',
+    notice:
+      'Powered by The Guardian. © Guardian News & Media Limited or its affiliated companies. All rights reserved.',
   },
 ]
 

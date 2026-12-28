@@ -1,7 +1,7 @@
 import { oneOf } from './form-fields'
 
 // A page that marks episodes: what it reads from its query. The route's `validateSearch` reads this, so it loads on every page
-// (AGENTS.md, "Peso do JavaScript"): keep forms, their parsers and server functions out of here.
+// (docs/agents/frontend.md): keep forms, their parsers and server functions out of here.
 
 export const EPISODE = /^tt\d+$/
 
@@ -13,6 +13,16 @@ export type ShowSearch = {
   resultado?: (typeof RESULTS)[number]
   recibo?: string
   marcados?: string
+  /** The season the page opens at (#4085). */
+  temporada?: number
+}
+
+/** A season's number, 1 and up. */
+const seasonNumber = (value: unknown) => {
+  const number = Number(value)
+  return Number.isInteger(number) && number > 0 && number < 1000
+    ? number
+    : undefined
 }
 
 export const showSearch = (search: Record<string, unknown>): ShowSearch => ({
@@ -33,4 +43,5 @@ export const showSearch = (search: Record<string, unknown>): ShowSearch => ({
     /^(?:tt\d+(?:,tt\d+)*)?$/.test(search.marcados)
       ? search.marcados
       : undefined,
+  temporada: seasonNumber(search.temporada),
 })

@@ -7,13 +7,19 @@ import {
   recommendSession,
   watchlistAdd,
   childBirthYearSet,
+  personVeto,
+  refreshReleases,
   releases,
 } from '@filmes/engine'
 import { RECORDINGS } from '../../../packages/engine/test/sources/support'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { NILO, useCredits } from '../../../packages/engine/test/tmdb-support.ts'
 import { makeAnime } from '../../../packages/engine/test/make-anime.ts'
-import { titledCatalog } from '../../../packages/engine/test/titled-catalog.ts'
+import {
+  crowdedCatalog,
+  titledCatalog,
+} from '../../../packages/engine/test/titled-catalog.ts'
 import { ROOT, useFixture } from '../../../packages/engine/test/fixture.ts'
 import {
   tvCasa,
@@ -26,8 +32,16 @@ import {
 import { finderClient } from '@filmes/finder/client'
 import { tvTitleSearch } from '@filmes/finder/tv-title-search'
 import type { TitleCard } from '@filmes/finder/title-card'
+import { kindSides } from '@filmes/finder/kind-choices'
+import {
+  exploreBody,
+  placeOf,
+  releaseSections,
+  sectionsOf,
+  type SentSection,
+} from '@filmes/finder/release-list'
 import type { ExploreChrome } from '@filmes/finder/explore-chrome'
-import { galleryPage } from './people'
+import { catalogSearch, galleryPage } from './people'
 
 test('Explorar lists only the gallery, with no Sugestões, while the TV search ranks the exact show first', async () => {
   const f = useFixture()
@@ -55,6 +69,48 @@ test('Explorar lists only the gallery, with no Sugestões, while the TV search r
     await api('buscar', deviceToken, { person: 'bruno', query: filters.q })
   ).json()) as { films: { id: string }[] }
   expect(tv.films.map((film) => film.id)).toEqual(['tt9243602', 'tt9243601'])
+})
+
+test('a title of another country finds the film on the site, the phone and the TV (#3816)', async () => {
+  const { engine, explore, api, deviceToken } = await pairedDevice(useFixture())
+  const query = 'منارة الرمال'
+  const shown = [{ id: 'tt9000101', title: 'O Farol de Areia' }]
+  expect(await galleryPage(engine, 'bruno', { q: query })).toMatchObject({
+    films: shown,
+  })
+  expect(await catalogSearch(engine.run, query, 'titles')).toMatchObject({
+    found: { films: shown },
+  })
+  expect(await (await explore({ q: query })).json()).toMatchObject({
+    films: shown,
+  })
+  expect(
+    await (await api('buscar', deviceToken, { person: 'bruno', query })).json(),
+  ).toMatchObject({ films: shown })
+})
+
+test('a whole title of another country keeps a place on the site, the phone and the TV (#3816)', async () => {
+  const f = useFixture()
+  const { partial } = await crowdedCatalog(f)
+  const { engine, explore, api, deviceToken } = await pairedDevice(f)
+  const query = 'alecrim'
+  const ids = (films: readonly { id: string }[]) => films.map((t) => t.id)
+  const eight = [...partial.slice(0, 7), 'tt9000102']
+  const page = [...partial.slice(0, 23), 'tt9000102']
+
+  expect(
+    ids((await galleryPage(engine, 'bruno', { q: query }))!.films),
+  ).toEqual(page)
+  const phone = (await (await explore({ q: query })).json()) as {
+    films: { id: string }[]
+  }
+  expect(ids(phone.films)).toEqual(page)
+  const answer = await catalogSearch(engine.run, query, 'titles')
+  expect('found' in answer && ids(answer.found.films)).toEqual(eight)
+  const tv = (await (
+    await api('buscar', deviceToken, { person: 'bruno', query })
+  ).json()) as { films: { id: string }[] }
+  expect(ids(tv.films)).toEqual(eight)
 })
 
 test('Finder discovery matches Explorar for genres, exclusions and empty results', async () => {
@@ -284,6 +340,29 @@ test('Finder discovery offers gallery filters and credit lookup', async () => {
   })
 })
 
+test("the names of someone only TMDB has say which is which, within a child's limit (#3820)", async () => {
+  const { fixture } = await useCredits()
+  const { engine, api, deviceToken } = await pairedDevice(fixture)
+  const found = async (person: string, field: string, query: string) => {
+    const answer = await api('explorar', deviceToken, { person, field, query })
+    return ((await answer.json()) as { options: Option[] }).options
+  }
+  const born = childBirthYearSet({ person: 'iara', birthYear: 2016 })
+  expect((await engine.run(born, { owner: 'bruno' })).exitCode).toBe(0)
+
+  expect(await found('bruno', 'com', 'nilo')).toEqual([
+    { value: NILO, label: 'Nilo Faria' },
+  ])
+  const grown = await found('bruno', 'compositor', 'Bia Moura')
+  const child = await found('iara', 'compositor', 'Bia Moura')
+
+  const titled = /^Bia Moura \(.+\)$/
+  expect(grown.map(({ label }) => titled.test(label))).toEqual([true, true])
+  // Only O Farol de Areia is within her limit.
+  expect(child).toHaveLength(2)
+  expect(child.filter(({ label }) => titled.test(label))).toHaveLength(1)
+})
+
 test('Finder gives every tag in its group, only with a title under the filters (#3371)', async () => {
   const { api, deviceToken } = await pairedDevice(useFixture())
   const tags = async (body: object) => {
@@ -401,19 +480,30 @@ test('Finder: Lançamentos as a Destaque lists the releases, a child only what h
       films: TitleCard[]
       chrome: ExploreChrome
     }
-  const listed = await engine.run(releases({ viewer: 'bruno' }), {
-    owner: 'bruno',
-  })
+  // An app from before #4086 does not ask for the `shows`: it reads only the
+  // films, with nothing it cannot draw.
+  const listed = await engine.run(
+    releases({ viewer: 'bruno', kinds: { include: ['film'] } }),
+    { owner: 'bruno' },
+  )
   if (listed.exitCode !== 0) throw new Error('no releases')
   const inCatalog = listed.output.items.flatMap((item) => item.filmId ?? [])
   expect(inCatalog.length).toBeGreaterThan(1)
   const bruno = await page('bruno')
   expect(bruno.films.map((film) => film.id)).toEqual(inCatalog)
+  expect(bruno.films.some((film) => film.kind === 'show')).toBe(false)
   expect(bruno.films[0]?.title).toBeTruthy()
   expect(bruno.chrome.highlights).toMatchObject([
     { key: 'lancamentos', on: true, next: {} },
   ])
+  expect(bruno).not.toHaveProperty('sections')
+  for (const film of bruno.films) {
+    expect(film).not.toHaveProperty('outside')
+    expect(film).not.toHaveProperty('release')
+  }
   expect(bruno.chrome.kinds.some((kind) => kind.on)).toBe(false)
+  for (const kind of bruno.chrome.kinds)
+    expect(kind.next).not.toHaveProperty('destaque')
   expect([bruno.chrome.quick, bruno.chrome.active]).toEqual([[], []])
   // Born in 2013: 12 on the fixture's day; Guardiões, ClassInd 12, alone.
   const set = childBirthYearSet({ person: 'teo', birthYear: 2013 })
@@ -421,6 +511,92 @@ test('Finder: Lançamentos as a Destaque lists the releases, a child only what h
   const teo = await page('teo')
   expect(teo.films.length).toBe(1)
   expect(inCatalog).toContain(teo.films[0]?.id)
+})
+
+test('Finder: the Lançamentos have the web’s titles, kinds, sections and words (#4086)', async () => {
+  const f = useFixture()
+  const vars = {
+    ...f.vars,
+    FILMES_TMDB_CHAVE: 'x',
+    FILMES_GRAVACOES: RECORDINGS,
+  }
+  const { engine, api, deviceToken } = await pairedDevice({ ...f, vars })
+  expect((await engine.run(refreshReleases)).exitCode).toBe(0)
+  const read = async (kinds: Record<string, string>, person = 'bruno') => {
+    const asked = { destaque: 'lancamentos', ...kinds }
+    const reply = await api('explorar', deviceToken, exploreBody(person, asked))
+    expect(reply.status).toBe(200)
+    return (await reply.json()) as {
+      films: (TitleCard & { outside?: string })[]
+      sections: SentSection[]
+      total: number
+      chrome: ExploreChrome
+    }
+  }
+  const tmdbOf = (item: { filmId: string | null; tmdbId: number }) =>
+    item.filmId ?? item.tmdbId
+  const idOf = ({ id, outside }: { id: string; outside?: string }) =>
+    outside ? Number(id.split('-').at(-1)) : id
+  for (const kinds of [
+    {},
+    { tipo: 'serie' },
+    { tipo: 'filme' },
+    { tipo: 'anime' },
+    { 'sem-tipo': 'filme' },
+  ] as Record<string, string>[]) {
+    const web = await engine.run(
+      releases({ viewer: 'bruno', kinds: kindSides(kinds) }),
+      { owner: 'bruno' },
+    )
+    if (web.exitCode !== 0) throw new Error('no releases')
+    const laid = releaseSections(web.output.items, '2026-11-20', kinds)
+    const page = await read(kinds)
+    const sent = sectionsOf(page.films, page.sections)
+    expect(sent.map(({ title, count }) => ({ title, count }))).toEqual(
+      laid.map(({ title, count }) => ({ title, count })),
+    )
+    expect(sent.map((section) => section.films.map(idOf))).toEqual(
+      laid.map((section) => section.items.map(tmdbOf)),
+    )
+    expect(page.films.map((film) => film.release?.place)).toEqual(
+      laid.flatMap((section) => section.items.map(placeOf)),
+    )
+    expect(page.total).toBe(web.output.items.length)
+  }
+
+  const all = await read({})
+  const places = new Set(all.films.map((film) => film.release?.place))
+  expect(places).toContain('Cinema')
+  expect(all.films.find((film) => film.newSeason)).toMatchObject({
+    kind: 'show',
+    release: { place: expect.stringMatching(/^Temporada \d+$/) },
+  })
+  // Out of the Catálogo: no page of ours, so TMDB's.
+  const outside = all.films.find((film) => film.outside)!
+  expect(outside.id).toMatch(/^tmdb-(film|show)-\d+$/)
+  expect(outside.outside).toMatch(/^https:\/\/www\.themoviedb\.org\//)
+
+  // A kind keeps her in the Lançamentos, as on the web.
+  const shows = await read({ tipo: 'serie' })
+  const on = shows.chrome.kinds.filter((kind) => kind.on)
+  expect(on.map((kind) => kind.key)).toEqual(['serie'])
+  for (const kind of shows.chrome.kinds)
+    expect(kind.next).toMatchObject({ destaque: 'lancamentos' })
+  expect(shows.films.every((film) => film.kind === 'show')).toBe(true)
+
+  // Born in 2013: what the site gives her, and nothing without an age rating.
+  const set = childBirthYearSet({ person: 'teo', birthYear: 2013 })
+  expect((await engine.run(set, { owner: 'bruno' })).exitCode).toBe(0)
+  const allowed = await engine.run(
+    releases({ viewer: 'teo', kinds: kindSides({}), maxAgeRating: '12' }),
+    { owner: 'teo' },
+  )
+  if (allowed.exitCode !== 0) throw new Error('no releases')
+  const teo = await read({}, 'teo')
+  expect(new Set(teo.films.map(idOf))).toEqual(
+    new Set(allowed.output.items.map(tmdbOf)),
+  )
+  expect(teo.films.length).toBeLessThan(all.films.length)
 })
 
 test('Finder discovery warns when streaming is unavailable and never counts unfiltered titles', async () => {
@@ -505,6 +681,45 @@ test('Finder discovery ranks groups like a new Session', async () => {
   }
 })
 
+test('Finder: every tag asked narrows Explorar, for one and for a group, under a Veto and a child’s limit (#3843)', async () => {
+  const { engine, explore } = await pairedDevice(useFixture())
+  const ids = async (filters: object, person?: string) =>
+    (
+      (await (await explore(filters, person)).json()) as {
+        films: { id: string }[]
+      }
+    ).films
+      .map((film) => film.id)
+      .sort()
+  const tag = 'feel-good,suspense'
+  const all = { tag, todas_tags: 'sim' }
+  const BOTH = ['tt9001101', 'tt9001103']
+
+  expect(await ids(all, 'bruno')).toEqual(BOTH)
+  const any = await ids({ tag }, 'bruno')
+  expect(any).toEqual(expect.arrayContaining(BOTH))
+  expect(any.length).toBeGreaterThan(BOTH.length)
+
+  const group = { ...all, grupo: 'iara', visto: 'todos' }
+  const together = await ids(group, 'bruno')
+  expect(together.length).toBeGreaterThan(0)
+  expect(BOTH).toEqual(expect.arrayContaining(together))
+  const veto = personVeto({
+    person: 'bruno',
+    text: 'nunca mais',
+    target: together[0]!,
+    author: { name: 'Bruno', email: 'bruno@example.org' },
+  })
+  expect((await engine.run(veto, { owner: 'bruno' })).exitCode).toBe(0)
+  expect(await ids(group, 'bruno')).toEqual(together.slice(1))
+
+  const set = childBirthYearSet({ person: 'teo', birthYear: 2013 })
+  expect((await engine.run(set, { owner: 'bruno' })).exitCode).toBe(0)
+  const allowed = await galleryPage(engine, 'teo', { classificacao: 12 })
+  const hers = allowed!.films.map((film) => film.id)
+  expect(await ids(all, 'teo')).toEqual(BOTH.filter((id) => hers.includes(id)))
+})
+
 test('Finder discovery restricts attendees to paired profiles', async () => {
   const { api, explore } = await pairedDevice(useFixture())
   expect((await explore({ grupo: 'iara,iara' })).status).toBe(400)
@@ -553,7 +768,8 @@ test('Finder and web agree after adding a second award and removing it again', a
   const { engine, explore } = await pairedDevice(fixture)
   const compare = async (premio: string, expected: string[]) => {
     const filters = { premio, ordem: 'titulo' } as const
-    const page = await galleryPage(engine, 'bruno', filters)
+    // The cards of the app carry one fact the site leaves out (#3789).
+    const page = await galleryPage(engine, 'bruno', filters, { app: true })
     const result = (await (await explore(filters)).json()) as {
       films: TitleCard[]
       chrome: ExploreChrome

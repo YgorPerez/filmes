@@ -53,13 +53,17 @@ const manifestOf = (path: string) =>
 
 it("pins the dumps in the config folder's manifest", async () => {
   const { config, env } = setUp()
+  // Next to the repository's own pins, the recorded dumps are cut short.
+  writeFileSync(join(config, 'catalog-versions.json'), '{"dumps":{}}')
 
   const { code, events } = await updateWith(env, ['--config', config])
 
   expect(code).toBe(0)
   const dumps = manifestOf(join(config, 'catalog-versions.json')).dumps
-  expect(Object.keys(dumps)).toHaveLength(19)
+  expect(Object.keys(dumps)).toHaveLength(21)
   expect(dumps).toHaveProperty(['title.akas.tsv.gz'])
+  expect(dumps).toHaveProperty(['wikidata-equipe.json.gz'])
+  expect(dumps).toHaveProperty(['wikidata-tmdb.json.gz'])
   expect(Object.keys(dumps['title.basics.tsv.gz']!)).toEqual([
     'bytes',
     'date',
@@ -85,8 +89,8 @@ it("pins the dumps in the config folder's manifest", async () => {
       .sort(),
   )
   expect(events.at(-1)).toEqual({
-    progress: 19,
-    total: 19,
+    progress: 21,
+    total: 21,
     message: 'Versões do Catálogo gravadas',
   })
 })

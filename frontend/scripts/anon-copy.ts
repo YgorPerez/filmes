@@ -104,11 +104,13 @@ const USERS_TABLES = new Set([
   'household_playback', // Which Casas an admin let play (#2610).
   'platform_keys', // The Chaves do Finder (#3448): never copied.
   'household_platform_key',
+  'platform_key_requests', // Which Casas asked for them, and when (#4022): never copied.
+  'proven_tv_kinds', // The kinds of TV that played a title whole (#4028): no one's, and never copied.
   'platform_key_opens', // What each Casa opened (#3452) and checked (#3456) through them: never copied.
   'edit_receipts', // A private retry answer never belongs in an anonymous copy.
   'profile_pins',
   'profile_pin_attempts', // The wrong PINs of a profile (#3675): never copied.
-  'catalog_additions', // The Filmes acrescentados: films, no one (ADR 0018).
+  'catalog_additions', // The Títulos acrescentados: titles, no one (ADR 0018).
   'schema_migrations',
 ])
 
@@ -271,7 +273,7 @@ async function copy({
         row['account'] as never,
         row['role'] as never,
       )
-    // The list of the Filmes acrescentados names no one: it comes as it is,
+    // The list of the Títulos acrescentados names no one: it comes as it is,
     // every column the source has.
     for (const row of additions) {
       const columns = Object.keys(row)

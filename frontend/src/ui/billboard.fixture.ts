@@ -1,4 +1,9 @@
-import type { Billboard, FilmDetails, PanelSlider } from '@filmes/engine'
+import type {
+  Billboard,
+  BillboardReasons,
+  FilmDetails,
+  PanelSlider,
+} from '@filmes/engine'
 
 // The Painel's sliders as `config/panel.toml` gives them (#481), for the tests and the stories: the popularity one,
 // and a second to show more than one.
@@ -55,15 +60,21 @@ const EMPTY_DETAILS: FilmDetails = {
   crew: {
     director: [],
     writer: [],
+    originalAuthor: [],
     cinematography: [],
-    producer: [],
+    editor: [],
     music: [],
+    producer: [],
+    casting: [],
+    productionDesigner: [],
+    costumeDesigner: [],
   },
   cast: [],
   ageRating: null,
   ageRatingSource: null,
   tags: [],
   backdrop: null,
+  logo: null,
   attributions: [],
 }
 
@@ -94,6 +105,74 @@ const HOURS_DETAILS: FilmDetails = {
   ageRatingSource: 'Wikidata',
   tags: [{ tag: 'clocks', label: 'relógios' }],
 }
+
+type Reason = BillboardReasons['reasons'][number]
+
+const reason = (
+  weight: number,
+  text: string,
+  rest: Partial<Reason> = {},
+): Reason => ({
+  text,
+  against: false,
+  weight,
+  source: 'Wikidata',
+  details: [],
+  picture: null,
+  ...rest,
+})
+
+const BY_HELENA = reason(
+  0.9,
+  'Você deu nota a 6 filmes de Helena Prado: média 8,9, 1,4 acima da sua média.',
+  {
+    source: null,
+    details: [
+      {
+        text: 'Você deu 10 a Cais (2010), também de Helena Prado.',
+        source: 'Letterboxd de Bruno',
+      },
+      {
+        text: 'Dirigido por Helena Prado, como 2 filmes a que você deu nota alta.',
+        source: 'Wikidata',
+      },
+    ],
+  },
+)
+const NEIGHBOURS = reason(
+  0.8,
+  'Você deu 9 a Pequenos Milagres (2014); das 500 pessoas que deram 8 ou mais a ele, 62% fizeram o mesmo com este.',
+  { source: 'MovieLens' },
+)
+const WITH_MARTA = reason(
+  0.6,
+  'Você deu nota a 4 filmes com Marta Lume: média 8,3, 0,8 acima da sua média.',
+)
+const OF_MYSTERY = reason(
+  0.3,
+  'Você deu nota a 31 filmes do gênero Mistério: média 7,9, 0,4 acima da sua média.',
+)
+const OF_DRAMA = reason(
+  0.2,
+  'Você deu nota a 58 filmes do gênero Drama: média 6,6, 0,9 abaixo da sua média.',
+  { against: true },
+)
+/** More than three for it and one against, and another's under her name. */
+const MANY: readonly BillboardReasons[] = [
+  {
+    person: 'bruno',
+    reasons: [BY_HELENA, NEIGHBOURS, WITH_MARTA, OF_MYSTERY, OF_DRAMA],
+  },
+  {
+    person: 'iara',
+    reasons: [
+      reason(
+        0.5,
+        'Deu nota a 3 filmes de Helena Prado: média 9,0, 1,5 acima da própria média.',
+      ),
+    ],
+  },
+]
 
 export const MODEL: Billboard = {
   session: '2026-11-20-iara',
@@ -157,10 +236,10 @@ export const MODEL: Billboard = {
       chips: ['2021', '1h44', 'Drama', 'Mistério'],
       synopsis:
         'Numa cidade do interior, uma relojoeira percebe que os relógios da casa atrasam um minuto por noite.',
+      reasons: MANY,
       lines: [
         {
           people: ['bruno', 'iara'],
-          strength: 'moderate',
           text: 'dirigido por Helena Prado, como 2 filmes a que deram nota alta',
           source: 'Wikidata',
           against: false,
@@ -188,10 +267,15 @@ export const MODEL: Billboard = {
       votesText: '870',
       chips: [],
       synopsis: null,
+      reasons: [
+        {
+          person: 'bruno',
+          reasons: [reason(0.7, 'Você deu 10 a Maré Baixa.', { source: null })],
+        },
+      ],
       lines: [
         {
           people: ['bruno'],
-          strength: 'strong',
           text: 'deu 10 de 10 a Maré Baixa',
           source: null,
           against: false,
@@ -241,8 +325,20 @@ const REASONS = [
   'com Marta Lume, de Maré Baixa',
 ] as const
 
+/** What a film of the long night has: more than three, one, only against,
+ * three and none. */
+const NIGHT_REASONS: readonly (readonly BillboardReasons[])[] = [
+  MANY,
+  [{ person: 'bruno', reasons: [NEIGHBOURS] }],
+  [{ person: 'bruno', reasons: [OF_DRAMA] }],
+  [{ person: 'bruno', reasons: [BY_HELENA, WITH_MARTA, OF_MYSTERY] }],
+  [],
+]
+
 const longFilm = (title: string, i: number): Billboard['films'][number] => {
   const both = i % 3 === 0
+  const reasons = NIGHT_REASONS[i % NIGHT_REASONS.length]!
+  const none = reasons.length === 0
   return {
     ...MODEL.films[0]!,
     position: i + 1,
@@ -252,16 +348,19 @@ const longFilm = (title: string, i: number): Billboard['films'][number] => {
     new: i === 3,
     bet: i === 14,
     chips: [`${1990 + i * 2}`, '1h44', 'Drama', 'Mistério'],
-    lines: [
-      {
-        people: both ? ['bruno', 'iara'] : ['bruno'],
-        strength: (['moderate', 'strong', 'weak'] as const)[i % 3]!,
-        text: REASONS[i % 3]!,
-        source: i % 3 === 1 ? 'MovieLens' : 'Wikidata',
-        against: false,
-      },
-    ],
-    withoutFact: both ? [] : ['iara'],
+    reasons,
+    lines: none
+      ? []
+      : [
+          {
+            people: both ? ['bruno', 'iara'] : ['bruno'],
+            text: REASONS[i % 3]!,
+            source: i % 3 === 1 ? 'MovieLens' : 'Wikidata',
+            against: false,
+          },
+        ],
+    ...(none ? {} : { rowLine: { section: 0, list: 0 } }),
+    withoutFact: none ? ['bruno', 'iara'] : both ? [] : ['iara'],
     predictedRatings:
       i % 4 === 2
         ? []

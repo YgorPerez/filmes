@@ -741,7 +741,10 @@ test('debrid: never puts the key in an error, and every key goes with the Casa w
 
 /** users.sqlite as it was while a Casa kept one key (#3447): one row per
  * Casa, and the mark of the activation in its document. The opens through the
- * Chaves do Finder (#3452, #3456) and the wrong PINs (#3675) came after. */
+ * Chaves do Finder (#3452, #3456), the wrong PINs (#3675), the extras of
+ * the Títulos acrescentados (#3808), the Pedidos da Chave do Finder (#4022), the
+ * proven kinds of TV (#4028), and the kind (#4082) and the Episódios (#4083)
+ * of the Títulos acrescentados came after. */
 function oneKeyPerHousehold(path: string, activated: string) {
   const db = new DatabaseSync(path)
   try {
@@ -763,6 +766,11 @@ function oneKeyPerHousehold(path: string, activated: string) {
       DROP TABLE several;
       DROP TABLE platform_key_opens;
       DROP TABLE profile_pin_attempts;
+      DROP TABLE platform_key_requests;
+      DROP TABLE proven_tv_kinds;
+      ALTER TABLE catalog_additions DROP COLUMN extras;
+      ALTER TABLE catalog_additions DROP COLUMN kind;
+      ALTER TABLE catalog_additions DROP COLUMN episodes;
     `)
     const file = `households/${activated}.md`
     const mark = db
@@ -780,9 +788,9 @@ function oneKeyPerHousehold(path: string, activated: string) {
       file,
     )
     db.prepare('DELETE FROM schema_migrations WHERE version >= ?').run(
-      version - 3,
+      version - 8,
     )
-    db.exec(`PRAGMA user_version = ${version - 4}`)
+    db.exec(`PRAGMA user_version = ${version - 9}`)
   } finally {
     db.close()
   }
@@ -944,17 +952,14 @@ describe('episodes', () => {
         ?.evidence['bruno']?.map((e) => [e.text, e.kind])
     // A Declarado of love on a title reads as a seen one.
     expect(evidence('Vila Serena')).toEqual([['já viu', 'stated']])
-    // Its creator, Leo Matos, also made Estação Norte (#509).
-    expect(titles(out)[0]).toBe('Estação Norte')
-    expect(evidence('Estação Norte')).toEqual([
+    // An actress of a film he rated high is in O Vale Calado.
+    expect(titles(out)[0]).toBe('O Vale Calado')
+    expect(evidence('O Vale Calado')).toEqual([
       [
-        'disse que ama Vila Serena (2019), também criada por Leo Matos',
-        'stated',
-      ],
-      [
-        'criada por Leo Matos, como 1 série a que deu nota alta: Vila Serena (2019)',
+        'com Rita Lobo no elenco, como 1 filme a que deu nota alta: Ponte Aérea (2016)',
         'metadata',
       ],
+      ['deu 9 de 10 a Ponte Aérea (2016), também com Rita Lobo', 'rating'],
     ])
   })
 

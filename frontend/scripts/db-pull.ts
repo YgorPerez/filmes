@@ -19,10 +19,10 @@
 // strips.
 
 import { closeSync, mkdirSync, openSync, readSync, statSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join, posix, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { SCHEMA_VERSION } from '@filmes/engine/schema-version'
-import { localDatabase, REPO } from './db-build.ts'
+import { localPaths, REPO } from './db-build.ts'
 import {
   liveDatabaseProbe,
   parseLiveDatabaseProbe,
@@ -108,7 +108,8 @@ export function runCommand({
     )
   if (dryRun) return
   mkdirSync(dirname(database), { recursive: true })
-  vps.receive(join(paths.data, 'db', `${live.version}.sqlite`), database)
+  // The path is the VPS's: `join` gives it backslashes on Windows.
+  vps.receive(posix.join(paths.data, 'db', `${live.version}.sqlite`), database)
   if (stampOf(database) !== schema)
     throw new Error(
       `${database} came down without schema ${schema}: run it again.`,
@@ -142,10 +143,10 @@ if (import.meta.main) {
       env: process.env,
       connect: (target) => overSsh({ ...target, key: keyFile(target.key) }),
       say: (line) => console.log(`[db] ${line}`),
-      database: localDatabase({
+      database: localPaths({
         config: resolve(here, config ?? join(REPO, 'config')),
         env: process.env,
-      }),
+      }).database,
       schema: SCHEMA_VERSION,
     })
   } catch (error) {

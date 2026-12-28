@@ -1,8 +1,10 @@
-import type { PlaybackProfile } from '@filmes/engine'
+import { PADRAO } from '@filmes/finder/subtitle-appearance'
+import type { PlaybackProfile, SubtitleAppearance } from '@filmes/engine'
 import { exploreChrome } from '@filmes/finder/explore-chrome'
 import { discoveryGroups } from '@filmes/finder/filter-groups'
 import { gallerySearch } from '@filmes/finder/filter-query'
 import type { TitlePage } from '@filmes/finder/title-page'
+import { REASONS } from '@filmes/finder/title-reasons'
 import type { SharedHouseholdView } from '#/content/shared-household'
 import { SAMPLE_CARDS, SHOW_PAGE } from './title-samples.fixture'
 
@@ -12,6 +14,9 @@ import { SAMPLE_CARDS, SHOW_PAGE } from './title-samples.fixture'
 
 export const PLAYBACK_PROFILE: PlaybackProfile = {
   theme: 'system',
+  audioLanguages: ['original', 'en'],
+  onlyAudioLanguages: false,
+  onlySubtitleLanguages: false,
   preferredAudioLanguage: 'original',
   fallbackAudioLanguage: 'en',
   subtitleLanguage: 'pt-BR',
@@ -20,13 +25,10 @@ export const PLAYBACK_PROFILE: PlaybackProfile = {
   autoSkip: false,
   maxResolution: 1080,
   subtitlesOnlyWhenAudioDiffers: true,
-  subtitleSize: 'medium',
-  subtitleStyle: 'white',
   subtitleAutosync: true,
-  subtitleEdge: 'outline',
-  subtitleBackground: 0,
-  subtitleFont: 'sans',
-  subtitlePosition: 'bottom',
+  ...(PADRAO as SubtitleAppearance),
+  subtitleSize: 'medium',
+  subtitleStyle: 'yellow',
 }
 
 const profile = (person: string, name: string, color: number) => ({
@@ -168,10 +170,24 @@ export function explored(
 }
 
 const you = {
+  reasons: [
+    {
+      title: REASONS.for.title,
+      lines: [
+        {
+          text: 'Você deu nota a 6 filmes com Rui Tavares: média 8,9, 1,4 acima da sua média.',
+        },
+        {
+          text: '23 pessoas de gosto parecido deram 8,6 em média a este título.',
+          source: 'MovieLens',
+        },
+      ],
+    },
+  ],
   whyTitle: 'Por que pode ser para você',
   why: [
-    { text: 'Dirigido por Helena Prado', strength: 'forte' },
-    { text: 'Você costuma gostar de dramas no litoral', strength: 'moderada' },
+    { text: 'Dirigido por Helena Prado' },
+    { text: 'Você costuma gostar de dramas no litoral' },
   ],
   actions: [{ kind: 'want' }, { kind: 'veto' }],
 } as const

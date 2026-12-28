@@ -1,5 +1,6 @@
-import { errorFacts, isCancelled } from './error-facts.ts'
+import { errorFacts } from './error-facts.ts'
 import {
+  isCancelled,
   readWaiting,
   saveWaiting,
   WAITING,
@@ -64,6 +65,16 @@ export function browserOf(agent: string, brave = false) {
     systemVersion: system?.version,
   }
 }
+
+/** Whether a crawler draws this page: it says so, or names no system, which
+ * every browser someone uses does. */
+const isCrawler = (agent: string) =>
+  /(?:bot|crawler|spider)\/|\bcompatible;/i.test(agent) ||
+  match(agent, SYSTEMS) === undefined
+
+/** How long a page took, or how smooth it was. */
+const isPace = ({ operation, took, fps }: WaitingFailure['failure']) =>
+  operation === 'page' && (took !== undefined || fps !== undefined)
 
 /** On a Casa's browser, the answer depends on who is watching. */
 const ask = (watchers: readonly string[]) =>
@@ -133,7 +144,8 @@ const MONTH_MS = 30 * 86_400_000
 
 /** Two that say the same are one failure that came again. */
 const said = ({ who, failure }: WaitingFailure) => {
-  const { operation, code, film, episodeId, request, stack, took } = failure
+  const { operation, code, film, episodeId, request, stack, took, fps } =
+    failure
   return JSON.stringify([
     who,
     operation,
@@ -142,8 +154,8 @@ const said = ({ who, failure }: WaitingFailure) => {
     episodeId,
     request,
     stack?.[0],
-    // Of a slow page, which has no line in the code (#3167).
-    took === undefined ? undefined : failure.route,
+    // Of a slow page or low-FPS page, which has no line in the code (#3167, #4420).
+    took === undefined && fps === undefined ? undefined : failure.route,
   ])
 }
 
@@ -170,14 +182,12 @@ export const siteFailures = (
     takeRaw()
     for (;;) {
       const [first] = readWaiting()
-      if (!first) return
+      if (!first) return localStorage.removeItem(WAITING)
       const leaves =
         first.who === page().who && Date.now() - first.at < MONTH_MS
       if (leaves && !(await sent(first))) return
       // Another may have come meanwhile.
-      const rest = readWaiting().filter(({ at }) => at !== first.at)
-      if (rest.length > 0) saveWaiting(rest)
-      else localStorage.removeItem(WAITING)
+      saveWaiting(readWaiting().filter(({ at }) => at !== first.at))
     }
   }
   /** What a page that could not load this left has no code yet
@@ -187,9 +197,11 @@ export const siteFailures = (
     const told = waiting.filter(({ failure }) => failure.code)
     if (told.length === waiting.length) return
     saveWaiting(told)
-    for (const { raw, ...left } of waiting) {
+    for (const { raw, leaving, ...left } of waiting) {
       const facts = !left.failure.code && siteError(raw)
-      if (facts) wait({ ...left, failure: { ...left.failure, ...facts } })
+      // What a page on its way out gave up is no failure, as in `keep`.
+      if (facts && !(leaving && facts.code === 'network_error'))
+        wait({ ...left, failure: { ...left.failure, ...facts } })
     }
   }
   /** One tab at a time, or each would send them all. */
@@ -205,6 +217,9 @@ export const siteFailures = (
     ...[failure, watchers]: Parameters<FailureReceiver['send']>
   ) {
     const waiting = waitingOf(failure, watchers, version, page())
+    // Nobody waited for it, and a crawler's machine draws at its own pace. An
+    // error it meets is still ours.
+    if (isPace(waiting.failure) && isCrawler(navigator.userAgent)) return
     // A page of a title is about it; a slow one says its own.
     if (failure.operation !== 'playback' && !('film' in failure))
       waiting.failure.film = /\/(tt\d{7,10})(?:\/|$)/.exec(

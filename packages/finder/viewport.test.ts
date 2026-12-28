@@ -6,6 +6,7 @@ import {
   posterGrid,
   pageRoom,
   heroBox,
+  openCard,
   insideBars,
   NO_INSETS,
   pagePadding,
@@ -65,9 +66,9 @@ void test('every page of the phone has one margin and ends one section gap above
 void test('a TV page beside the closed menu keeps five columns, and a form its reading width (#3552)', () => {
   const page = catalogLayout(pageWidth(960, true), true)
   assert.equal(page.columns, 5)
-  // Five cards and their gaps fill what the menu's 68 and the margins leave.
-  assert.equal(page.cardWidth, 149)
-  assert.equal(892 - 2 * page.narrowPadding(680), 680)
+  // Five cards and their gaps fill what the menu's 95 and the margins leave.
+  assert.equal(page.cardWidth, 144)
+  assert.equal(865 - 2 * page.narrowPadding(680), 680)
   assert.equal(catalogLayout(pageWidth(960, false), true).columns, 5)
 })
 
@@ -81,8 +82,24 @@ void test('a shelf card is as wide as the web shelf draws it', () => {
   assert.equal(shelfCardWidth(412, false), 116)
   assert.equal(shelfCardWidth(599, false), 116)
   assert.equal(shelfCardWidth(600, false), 144)
-  assert.equal(shelfCardWidth(960, true), 120)
-  assert.equal(shelfCardWidth(1920, true), 180)
+  assert.equal(shelfCardWidth(960, true), 160)
+  assert.equal(shelfCardWidth(1920, true), 240)
+})
+
+void test("the TV's open card is 16:9 and as tall as the posters beside it (#3955)", () => {
+  assert.deepEqual(openCard(160, 1), {
+    width: 427,
+    height: 240,
+    factLines: 1,
+    words: 94,
+  })
+  // A larger font wraps the facts, and the room under the card has both lines.
+  assert.deepEqual(openCard(160, 1.5), {
+    width: 427,
+    height: 240,
+    factLines: 2,
+    words: 171,
+  })
 })
 
 void test('a page keeps clear of the system bars and the tab bar paints under the gesture bar (#2885)', () => {
@@ -106,19 +123,15 @@ void test('a page keeps clear of the system bars and the tab bar paints under th
 })
 
 await test("Início's hero is a whole poster on a phone, and never runs under the tab bar", () => {
-  assert.deepEqual(heroBox({ width: 412, height: 851 }, false), {
+  assert.deepEqual(heroBox({ width: 412, height: 851 }), {
     wide: false,
     height: 570,
   })
   // A short phone crops the poster instead.
-  assert.equal(heroBox({ width: 360, height: 616 }, false).height, 446)
-  assert.deepEqual(heroBox({ width: 844, height: 390 }, false), {
+  assert.equal(heroBox({ width: 360, height: 616 }).height, 446)
+  assert.deepEqual(heroBox({ width: 844, height: 390 }), {
     wide: true,
     height: 320,
-  })
-  assert.deepEqual(heroBox({ width: 960, height: 540 }, true), {
-    wide: true,
-    height: 259,
   })
 })
 

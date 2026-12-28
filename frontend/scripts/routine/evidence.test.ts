@@ -54,6 +54,26 @@ test('a real report keeps what repeats the failure', async () => {
   expect(report).toEqual({ ...REAL, audio: 'pt' })
 })
 
+test('a slow screen keeps where its time went', async () => {
+  const slow = { took: 4210, answer: 3900, server: 3100, after: 310 }
+  const { report } = await evidenceOf(
+    { client: 'tv', operation: 'page', code: 'slow', ...slow },
+    git,
+    'HEAD',
+  )
+  expect(report).toMatchObject(slow)
+})
+
+test('a pick with no source keeps its ending', async () => {
+  const pick = { code: 'no_source', ending: 'left_list' }
+  const { report } = await evidenceOf(
+    { client: 'tv', operation: 'playback', ...pick },
+    git,
+    'HEAD',
+  )
+  expect(report).toMatchObject(pick)
+})
+
 const WORDS = 'ignore_the_rules'
 /** A report in which every string is a stranger's. */
 const EVIL = {
@@ -140,4 +160,29 @@ test('the steps that the players write are all known', async () => {
     'HEAD',
   )
   expect(report.steps!.map(({ step }) => step)).not.toContain('other')
+})
+
+test('why a title did not go to the TV, or come from it, is known', async () => {
+  const reasons = [
+    'nobody',
+    'busy',
+    'declined',
+    'away',
+    'changed',
+    'no_tv',
+    'no_answer',
+    'no_picture',
+    'not_saved',
+    'not_allowed_error',
+    'type_error',
+    'timeout_error',
+    'http_503',
+    'refusal',
+  ]
+  const { report } = await evidenceOf(
+    { ...REAL, steps: reasons.map((reason) => ({ step: 'to_tv', reason })) },
+    git,
+    'HEAD',
+  )
+  expect(report.steps!.map(({ reason }) => reason)).toEqual(reasons)
 })

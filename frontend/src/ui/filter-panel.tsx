@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import { clearAll } from '@filmes/finder/filter-facets'
+import type { Within } from '@filmes/finder/similar-list'
+import { clearAll, similarGroups } from '@filmes/finder/filter-facets'
 import {
   excludeOf,
   type Filters,
@@ -201,6 +202,7 @@ export function GalleryPanel({
   options,
   visitor,
   rating,
+  within,
   named,
   onFound,
   onApply,
@@ -211,6 +213,8 @@ export function GalleryPanel({
   visitor: boolean
   /** Whose Notas, in Dar notas. */
   rating?: string
+  /** The page the filters narrow (#3817). */
+  within?: Within
   onApply: (next: GallerySearch) => void
 }) {
   const count = useCallback(
@@ -219,9 +223,10 @@ export function GalleryPanel({
         data: {
           search: gallerySearch(draft),
           ...(rating && { pessoa: rating }),
+          within,
         },
       }),
-    [rating],
+    [rating, within],
   )
   /** Every tag with a title under the draft, in its group (#3371). */
   const readTags: ReadTags = useCallback(
@@ -230,23 +235,25 @@ export function GalleryPanel({
         data: {
           search: gallerySearch(draft),
           ...(rating && { pessoa: rating }),
+          within,
           ...asked,
         },
       }),
-    [rating],
+    [rating, within],
   )
   const find = useCallback(
     (key: string, text: string, draft?: Filters) =>
-      findOptions(key, text, draft, rating),
-    [rating],
+      findOptions(key, text, draft, rating, within),
+    [rating, within],
   )
   return (
     <FiltersPanel
       initial={fieldsOf(search)}
       start={start}
-      groups={discoveryGroups(options, []).filter(
-        ({ key }) => !visitor || !PERSONAL.includes(key),
-      )}
+      groups={(within?.kind === 'similar'
+        ? similarGroups(discoveryGroups(options, []))
+        : discoveryGroups(options, [])
+      ).filter(({ key }) => !visitor || !PERSONAL.includes(key))}
       names={namesIn(named)}
       hints={FILTER_HINTS}
       count={count}
@@ -316,7 +323,9 @@ export function ReleasesPanel<T extends object>({
       initial={fieldsOf(search)}
       hints={{ onde: GALLERY.justWatch }}
       count={counted}
-      words={(n) => FILTER_SHEET.apply(n, FILMS)}
+      words={(n, draft) =>
+        FILTER_SHEET.apply(n, nounOf(gallerySearch(draft)) ?? FILMS)
+      }
       onApply={(next) => onApply(read(next))}
     />
   )

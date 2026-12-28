@@ -1,3 +1,5 @@
+import { cinemaTabPath } from '#/content/paths'
+import { CinemaMatches } from './cinema-matches'
 import { Textarea } from './shadcn/textarea'
 import { Modal } from './ds/modal'
 import { SessionButton } from './session-button'
@@ -61,20 +63,22 @@ import { Segmented } from './ds/segmented'
 import { Button, AppLink } from './ds/button'
 import { buttonVariants } from './session-actions'
 import { Avatar } from './ds/avatar'
-import { InlineIcon, Icon } from './ds/icons'
+import { Icon, InlineIcon } from './ds/icons'
 import {
   groupReasons,
   groupWhy,
   removedLine,
-  sharedLines,
-  strongestLine,
+  reasonSides,
+  rowReason,
+  type SessionReasons,
 } from '@filmes/finder/session-view'
+import { evidenceInStars } from '@filmes/engine/star-wording'
 import { Sheet } from './ds/sheet'
 import { StarScale } from './ds/star-scale'
 import { INTEREST, interestText } from './interest'
 import { ReactionLine } from './reaction-line'
 import { Stars } from './ds/stars'
-import { NEVER_AGAIN } from './account-labels'
+import { NEVER_AGAIN, sessionSourceText } from './account-labels'
 import { AgeRating, FilmDetails } from './film-details'
 import { ratingOrigin } from './ficha-words'
 import { FilmTitle } from './ds/film-cover'
@@ -89,6 +93,7 @@ import {
 import { TrailerPlayer } from './trailer-player'
 import { SessionFilmSheet } from './session-film-sheet'
 import { BillboardEvidence, Predicted } from './film-evidence'
+import { GroupReasons } from './title-reasons'
 import { MutationForm } from './post-form'
 import { usePageBody } from './page-pending'
 import { CardWantedToggle, CardWantedForms } from './guest-link'
@@ -96,15 +101,12 @@ import { WatchProvidersBlock } from './watch-providers'
 import { childLimitOf, isSetupWarning, plainWarnings } from '#/content/warnings'
 import { Notice } from './ds/notice'
 import { focusInToast } from './mutation-submit'
-import { Popover } from './ds/popover'
 import { Toast, ToastRegion } from './ds/toast'
 import {
   AgainstMark,
-  StrengthMark,
-  type EvidenceStrength,
-  EvidenceKey,
   EvidenceLine,
   EvidenceText,
+  TitlesInItalics,
 } from './ds/film-header'
 import { replySubmit } from '#/content/session-mutations'
 import { lineLink, type LineLink } from '@filmes/engine/line-link'
@@ -1066,7 +1068,7 @@ function ChosenFilm({
 }
 
 // One film of the Cartaz (DESIGN.md, Linha do Cartaz; #2957): a row with the poster, the title, year and length, one
-// Nota and the strongest reason. A tap unfolds, in place, each Presente's reasons with their Força and Fonte and, while
+// Nota and the strongest reason. A tap unfolds, in place, each Presente's reasons with their numbers and Fonte and, while
 // the Session takes a reply, Trocar and Já vi; "Ver detalhes" there opens the film's sheet. Inside a section by Motivo
 // (#183) the title is a level below the section's.
 
@@ -1173,46 +1175,69 @@ function RowFacts({
   )
 }
 
-/** The strongest reason, in the engine's words, two lines at most; each
+/** What the row says when no reason is for or against its film: nothing at
+ * all where somebody has a Fato that is no reason, as a Já visto. */
+function noReason(
+  film: BillboardFilm,
+  people: readonly BillboardPerson[],
+  kind: TitleKind,
+): string | null {
+  if (film.cautiousBetReason) return film.cautiousBetReason
+  if (film.bet && film.predictedRatings.length === 0)
+    return BILLBOARD.card.betNone
+  return !film.reasons || film.withoutFact.length === people.length
+    ? BILLBOARD.card.noFact(kind)
+    : null
+}
+
+/** The reason of a Sessão from before their numbers (#3826): its strongest
+ * line, with whose it is. */
+function savedReason(
+  film: BillboardFilm,
+  people: readonly BillboardPerson[],
+): SessionReasons['row'] {
+  const line = film.rowLine && film.lines[film.rowLine.section]
+  if (!line) return undefined
+  const known = byslug(people)
+  const who = line.people.flatMap((slug) => known.get(slug) ?? [])
+  const text = evidenceInStars(line.text)
+  return {
+    text:
+      who.length > 0 && who.length < people.length
+        ? `${namesOf(who)}: ${text}`
+        : text,
+    ...(line.against && { against: true as const }),
+  }
+}
+
+/** The strongest reason with its numbers, two lines at most; each
  * Presente's own are one tap away. */
 function RowReason({
   film,
   people,
-  shared,
 }: {
   film: BillboardFilm
   people: readonly BillboardPerson[]
-  /** What its section's title already says. */
-  shared: ReadonlySet<string>
 }) {
   const kind = useTitleKind()
-  const line = strongestLine(film.lines, shared)
+  const reason = film.reasons
+    ? rowReason(film.reasons, people)
+    : savedReason(film, people)
   const look =
     'line-clamp-2 text-caption text-pretty wrap-anywhere min-[560px]:text-body-m'
-  if (!line)
-    return (
-      <p className={`${look} text-fg-2`}>
-        {film.cautiousBetReason ??
-          (film.bet && film.predictedRatings.length === 0
-            ? BILLBOARD.card.betNone
-            : BILLBOARD.card.noFact(kind))}
-      </p>
-    )
-  const known = byslug(people)
-  const who = line.people.flatMap((slug) => known.get(slug) ?? [])
+  if (!reason) {
+    const none = noReason(film, people, kind)
+    return none && <p className={`${look} text-fg-2`}>{none}</p>
+  }
   return (
     <p className={`${look} text-fg`}>
-      <span className="mr-2">
-        <StrengthMark strength={line.strength} against={line.against} />
-      </span>
-      {who.length > 0 && who.length < people.length && `${namesOf(who)}: `}
-      <EvidenceText text={line.text} />
-      {line.against && (
+      {/* First, where the two lines never cut it off (#3826). */}
+      {reason.against && (
         <>
-          {' '}
-          <AgainstMark />
+          <AgainstMark />{' '}
         </>
       )}
+      <TitlesInItalics text={reason.text} />
     </p>
   )
 }
@@ -1294,9 +1319,9 @@ type WhyProps = {
 }
 
 /** Each Presente's reasons, in the open row, with no heading of their own
- * (#1644): the lines first, one per Presente (the engine gives each one,
- * the section's Motivo first, else her strongest), else "sem fato", then
- * the Nota prevista. "Como chegamos nisso" stays in the film's sheet. The
+ * (#1644): up to three with their numbers under each name and the rest
+ * folded (#3826), or the lines a Session from before them saved; then "sem
+ * fato" and the Nota prevista. "Como chegamos nisso" stays in the film's sheet. The
  * list keeps "Por que cada um vai gostar" as its name for a screen
  * reader. */
 function Why({ film, people, open }: WhyProps) {
@@ -1313,18 +1338,22 @@ function Why({ film, people, open }: WhyProps) {
     : people.length === 1
       ? card.whyAlone
       : card.why
+  const lines = film.reasons ? [] : film.lines
   const listed =
-    Boolean(film.cautiousBetReason) ||
-    film.lines.length > 0 ||
-    without.length > 0
+    Boolean(film.cautiousBetReason) || lines.length > 0 || without.length > 0
   return (
     <div className="flex flex-col gap-2">
+      {film.reasons && (
+        <GroupReasons
+          sides={reasonSides(film.reasons, people, sessionSourceText, open)}
+        />
+      )}
       {listed && (
         <ul aria-label={label} className="flex flex-col gap-2.25">
           {film.cautiousBetReason && (
             <li className="text-body-m text-fg-2">{film.cautiousBetReason}</li>
           )}
-          {film.lines.map((line) => (
+          {lines.map((line) => (
             <BillboardEvidence
               key={lineKeyOf(line)}
               line={line}
@@ -1403,7 +1432,6 @@ type FilmRowProps = {
   people: readonly BillboardPerson[]
   first: boolean
   level?: Level
-  shared: ReadonlySet<string>
   /** Absent, as `onChange`, when the Session takes no reply (it has its
    * Feedback). */
   marks?: FilmMarks
@@ -1444,7 +1472,7 @@ function RowTitle({
 /** A film of the Cartaz (#2957). The title is the button, stretched over
  * the closed row; the one film everyone already told opens by itself. */
 function FilmRow(props: FilmRowProps) {
-  const { film, people, first, level = 2, shared, marks } = props
+  const { film, people, first, level = 2, marks } = props
   const { seen, stamp } = stampOf(film, people, marks)
   const [open, setOpen] = useState(Boolean(film.reactions))
   const fraction = useContext(PlaybackFractions)[film.id]
@@ -1480,7 +1508,7 @@ function FilmRow(props: FilmRowProps) {
           {film.nomination && (
             <p className="text-caption text-fg">{film.nomination}</p>
           )}
-          {!open && <RowReason film={film} people={people} shared={shared} />}
+          {!open && <RowReason film={film} people={people} />}
         </div>
         <InlineIcon
           name="chevron"
@@ -1498,6 +1526,7 @@ function FilmRow(props: FilmRowProps) {
 /** What a tap shows: each Presente's reasons, the marks, what the Session
  * says of the film, and the way to everything else about it. */
 function OpenRow({ film, people, level = 2, marks, onChange }: FilmRowProps) {
+  const listing = useContext(CinemaMatches)[film.id]
   const marking = marks !== undefined && onChange !== undefined
   return (
     <div className="flex flex-col gap-3 px-2.5 pt-1.5 pb-3 min-[560px]:pl-20">
@@ -1539,6 +1568,17 @@ function OpenRow({ film, people, level = 2, marks, onChange }: FilmRowProps) {
           onChange={onChange}
         />
         {people.length > 1 && <GroupExplanation film={film} />}
+        {listing && (
+          <AppLink
+            href={cinemaTabPath(film.id)}
+            target="_blank"
+            rel="noreferrer"
+            className={buttonVariants({ variant: 'link' })}
+            aria-label={`Horários de ${film.title} nos cinemas (nova aba)`}
+          >
+            Horários nos cinemas
+          </AppLink>
+        )}
       </div>
     </div>
   )
@@ -1813,48 +1853,7 @@ function Warnings({ warnings }: { warnings: readonly string[] }) {
   )
 }
 
-// The pieces of the Cartaz above the cards. The Força's dots are
-// the app's one mark, `StrengthMark` of `ds/evidence-line.tsx` (#1216).
-
-/** The three Forças in words, behind a "?" (#272): the Presentes are in
- * the page's head, and the key is for who asks. A panel under the "?"
- * (`ds/popover.tsx`, #2745) that never falls off the screen (#966). */
-function Legend() {
-  const kind = useTitleKind()
-  return (
-    <Popover
-      label={BILLBOARD.legend}
-      align="end"
-      triggerClassName="grid size-control cursor-pointer place-items-center self-end rounded-full border border-line bg-raised text-control-m text-fg"
-      trigger="?"
-      popupClassName="w-max max-w-80"
-    >
-      <LegendKey kind={kind} />
-    </Popover>
-  )
-}
-
-/** The key itself: what the dots and the "pesa contra" say. Behind the
- * Cartaz's "?" (`Legend`) and, on the Session's page, a row of the head's
- * ⋯ menu (#1509). */
-export function LegendKey({ kind }: { kind: TitleKind }) {
-  return (
-    <div className="flex flex-col gap-2 text-caption text-fg-2">
-      <p>{BILLBOARD.legendLead}</p>
-      <ul className="flex flex-col gap-1.5">
-        {(['strong', 'moderate', 'weak'] as const).map((level) => (
-          <li key={level} className="inline-flex items-center gap-2">
-            <StrengthMark strength={level} />
-            {BILLBOARD.strength[level]}
-          </li>
-        ))}
-      </ul>
-      <p>
-        <AgainstMark /> {BILLBOARD.againstLegend(kind)}
-      </p>
-    </div>
-  )
-}
+// The pieces of the Cartaz above the cards.
 
 /** What changed since the version she replied to (`since`, #1092), in
  * one line ("Refeito: 2 saíram, 2 novos."), with why each film left
@@ -1960,7 +1959,7 @@ function RedoneToast({
 }
 
 // The Cartaz [billboard] of a Session (`cartaz/__init__.py`, `cartaz.js`):
-// the request on the request line, the legend, what left the previous
+// the request on the request line, what left the previous
 // version, a card per film under the title of its Motivo (#183; a Session
 // from before has the cards alone) and, while the Session is open, the
 // reply: the marks on each card and in its film's sheet, and the bar with
@@ -1997,9 +1996,6 @@ type BillboardProps = {
   request?: boolean
   /** Editar pedido, beside what was asked, for whoever may (#2957). */
   editPath?: string | null
-  /** False when the page put the "?" of the Forças beside its title
-   * (#934). */
-  legend?: boolean
   /** The page came back from Enviar: what changed shows in a toast at
    * the top of the window (#934), and in the line over the list, only
    * then (#1092). */
@@ -2163,7 +2159,6 @@ function BillboardBody({
   after,
   request = true,
   editPath = null,
-  legend = true,
   justSent = false,
   since,
   redoSaid = false,
@@ -2217,7 +2212,6 @@ function BillboardBody({
         after={after}
         request={request}
         editPath={editPath}
-        legend={legend}
         redone={redone.line}
       />
       {bar || redone.toast}
@@ -2321,48 +2315,37 @@ function useRedone(
   }
 }
 
-/** What was asked, with its edit, and the legend, in one row (#934): the films
+/** What was asked, with its edit (#934): the films
  * come first on a phone's screen. The Painel's line is in the page's ⋯
  * (#1533). */
 function RequestLine({
   billboard,
   request,
   editPath,
-  legend,
 }: {
   billboard: BillboardModel
   request: boolean
   editPath: string | null
-  legend: boolean
 }) {
-  if (!request && !legend) return null
+  if (!request) return null
   return (
-    <div className="flex items-start justify-between gap-2.5">
-      {request && (
-        <BillboardRequest
-          billboard={billboard}
-          after={
-            editPath !== null && (
-              <AppLink
-                href={editPath}
-                className={buttonVariants({ variant: 'link' })}
-              >
-                {SESSION_EDIT.menu}
-              </AppLink>
-            )
-          }
-        />
-      )}
-      {legend && (
-        <div className="flex shrink-0 items-center gap-2">
-          <Legend />
-        </div>
-      )}
-    </div>
+    <BillboardRequest
+      billboard={billboard}
+      after={
+        editPath !== null && (
+          <AppLink
+            href={editPath}
+            className={buttonVariants({ variant: 'link' })}
+          >
+            {SESSION_EDIT.menu}
+          </AppLink>
+        )
+      }
+    />
   )
 }
 
-/** The web: the request beside the legend, what left, the shelf and what
+/** The web: the request, what left, the shelf and what
  * comes after it. */
 function PageTop({
   billboard,
@@ -2370,7 +2353,6 @@ function PageTop({
   after,
   request,
   editPath,
-  legend,
   redone,
 }: {
   billboard: BillboardModel
@@ -2381,14 +2363,13 @@ function PageTop({
   after: ReactNode
   request: boolean
   editPath: string | null
-  legend: boolean
 }) {
   return (
     <>
       {/* Nothing above the list (a told Session, no Painel, no Falta)
           leaves no empty band between two of the page's gaps (#1238). */}
       <div className="flex flex-col gap-1.5 empty:hidden">
-        <RequestLine {...{ billboard, request, editPath, legend }} />
+        <RequestLine {...{ billboard, request, editPath }} />
         <ShortfallStrip billboard={billboard} />
         {billboard.open && redone && (
           <Dropped
@@ -2492,8 +2473,6 @@ type CardsProps = {
   change: (next: Marks) => void
 }
 
-const NONE: ReadonlySet<string> = new Set()
-
 /** One block, a hairline between films. On the desktop, in two columns (#2982), an odd one out takes the line. */
 const ROWS =
   'grid gap-px overflow-hidden rounded-md border border-line bg-line *:bg-raised min-[900px]:grid-cols-2 min-[900px]:*:last:odd:col-span-2'
@@ -2501,27 +2480,23 @@ const ROWS =
 /** The rows, in one list, or in a list per Motivo when there are sections. */
 function Cards({ billboard, replying, marks, change }: CardsProps) {
   const grouped = billboard.sections.length > 0
-  const rows = (films: readonly Film[]) => {
-    const shared = grouped ? sharedLines(films) : NONE
-    return (
-      <div className={ROWS}>
-        {films.map((film) => (
-          <FilmRow
-            key={film.id}
-            film={film}
-            people={billboard.attendees}
-            first={film.id === billboard.films[0]?.id}
-            level={grouped ? 3 : 2}
-            shared={shared}
-            marks={replying ? marksOf(marks, film.id) : undefined}
-            onChange={
-              replying ? filmChange(billboard, marks, change, film) : undefined
-            }
-          />
-        ))}
-      </div>
-    )
-  }
+  const rows = (films: readonly Film[]) => (
+    <div className={ROWS}>
+      {films.map((film) => (
+        <FilmRow
+          key={film.id}
+          film={film}
+          people={billboard.attendees}
+          first={film.id === billboard.films[0]?.id}
+          level={grouped ? 3 : 2}
+          marks={replying ? marksOf(marks, film.id) : undefined}
+          onChange={
+            replying ? filmChange(billboard, marks, change, film) : undefined
+          }
+        />
+      ))}
+    </div>
+  )
   if (billboard.films.length === 0) return null
   if (!grouped) return rows(billboard.films)
   const byId = new Map(billboard.films.map((film) => [film.id, film]))
@@ -2611,7 +2586,6 @@ function sectionLink(films: readonly Film[]): LineLink | null {
 type ExampleLine = {
   /** Whose Evidência it is. */
   person: string
-  strength: EvidenceStrength
   /** The engine's wording, without the name. */
   text: string
   source: string
@@ -2646,13 +2620,11 @@ const FILMS: readonly ExampleFilm[] = [
     lines: [
       {
         person: 'Iara',
-        strength: 'strong',
         text: 'deu 5 estrelas a As Horas Lentas (2021), também de Helena Prado',
         source: 'Letterboxd da Iara',
       },
       {
         person: 'Teo',
-        strength: 'moderate',
         text: 'dirigido por Helena Prado, como 2 filmes a que deu nota alta',
         source: 'Wikidata',
       },
@@ -2670,13 +2642,11 @@ const FILMS: readonly ExampleFilm[] = [
     lines: [
       {
         person: 'Teo',
-        strength: 'moderate',
         text: 'está na lista do Letterboxd',
         source: 'Letterboxd do Teo',
       },
       {
         person: 'Iara',
-        strength: 'moderate',
         text: 'deu 4,5 estrelas a Pequenos Milagres (2014); das 500 pessoas que deram 4 estrelas ou mais a ele, 62% fizeram o mesmo com este',
         source: 'MovieLens',
       },
@@ -2694,7 +2664,6 @@ const FILMS: readonly ExampleFilm[] = [
     lines: [
       {
         person: 'Teo',
-        strength: 'strong',
         text: 'deu 4,5 estrelas a Cais (2015), da mesma série',
         source: 'Trakt do Teo',
       },
@@ -2747,7 +2716,7 @@ const EXAMPLE = {
 // "Ver um exemplo", from `/entrar` (#1178): one night's Cartaz for a
 // visitor to read before signing in, in the pieces the Cartaz is drawn
 // with (the request's line, the film's number, the Evidência line with its
-// Força and Fonte, the velvet "sim"). It is read-only: no Trocar, no Já vi,
+// Fonte, the velvet "sim"). It is read-only: no Trocar, no Já vi,
 // no vote to send, and every link leads out of it. Its night is made up
 // here: it never reads a Pessoa or a Sessão, so
 // the page needs no server and no Dono. The covers are the written ones,
@@ -2803,11 +2772,7 @@ function ExampleWhy({ film }: { film: ExampleFilm }) {
       <h4 className="text-title-s">{EXAMPLE.why}</h4>
       <ul className="flex flex-col gap-2">
         {film.lines.map((line) => (
-          <EvidenceLine
-            key={line.person}
-            strength={line.strength}
-            source={line.source}
-          >
+          <EvidenceLine key={line.person} source={line.source}>
             <strong className="font-semibold">{line.person}</strong>
             {': '}
             <EvidenceText text={line.text} />
@@ -2907,7 +2872,6 @@ export function BillboardExample({
           <h2 id="exemplo-filmes" className="text-title-m">
             {EXAMPLE.filmsLabel}
           </h2>
-          <EvidenceKey />
           <ol className="rounded-md border border-line bg-raised">
             {EXAMPLE.films.map((film, index) => (
               <ExampleFilmCard

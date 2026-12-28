@@ -113,6 +113,7 @@ import {
   type BrowseOptions,
   type BrowseRequest,
   type BrowsePerson,
+  type BrowseWithin,
   type BrowseStreaming,
   type PopularTag,
   RATING_SCREEN_SOURCE,
@@ -137,6 +138,12 @@ import {
 } from './form-post'
 import { ownSignInOf } from './profile-session'
 import {
+  choiceBack,
+  choicePersonOf,
+  isReset,
+  parseChoiceForm,
+} from '#/content/choice-form'
+import {
   formProblem,
   isAccessAction,
   parseAction,
@@ -151,11 +158,7 @@ import {
   typedPerson,
   type NewPersonForm,
   type TypedPerson,
-  choiceBack,
-  choicePersonOf,
-  isReset,
-  parseChoiceForm,
-} from '#/content/person-action'
+} from '#/content/person-form'
 import { type PersonNotice, type PersonRefusal } from '#/content/person-search'
 import { type PersonCreateRefusal } from '#/content/new-person-search'
 import type { CatalogScope } from '#/content/catalog-search'
@@ -503,24 +506,41 @@ export async function firstPageOptions(
   }
 }
 
-/** The page of the Galeria `search` asks for after `cursor` (the first without one), as the Pessoa `person` (who looks) sees
- * it, "Já vi" and "Na minha lista" about `subject` (whoever looks, but in the rating mode, #569), or null when the engine
- * cannot run here. A visitor (`person` null, #2061) reads the Catálogo alone: `visitorSearch`'s filters, and no mark,
- * progress nor Nota prevista of anyone. */
-export async function galleryPage(
+async function programmeOf(search: GallerySearch) {
+  if (!search.cinema) return { filters: {}, warning: undefined }
+  const { cinemaProgramme } = await import('./cinema-matches')
+  const { filmIds, warning } = await cinemaProgramme()
+  return { filters: { filmIds }, warning }
+}
+
+type GalleryPageOptions = {
+  subject?: string | null
+  cursor?: string
+  within?: BrowseWithin
+  app?: boolean
+}
+
+function galleryWarnings(warnings: readonly string[] = [], programme?: string) {
+  return programme ? [...warnings, programme] : warnings
+}
+
+async function readGalleryPage(
   engine: Engine,
   person: string | null,
   search: GallerySearch,
-  {
-    subject = person,
-    cursor,
-  }: { subject?: string | null; cursor?: string } = {},
-): Promise<GalleryPage | null> {
+  { subject = person, cursor, within }: GalleryPageOptions,
+) {
   const owner = lookerOf(person)
+  const programme = await programmeOf(search)
   const read = (request: GallerySearch) =>
     engine
       .run(
-        browseCatalog({ ...browseRequestOf(request, subject), cursor }),
+        browseCatalog({
+          ...browseRequestOf(request, subject),
+          cursor,
+          within,
+          ...programme.filters,
+        }),
         owner,
       )
       .then(galleryValueOf)
@@ -530,6 +550,26 @@ export async function galleryPage(
   const options = galleryValueOf(await engine.run(browseOptions, owner))
   const page = await (reading ?? (options && read(knownMoods(search, options))))
   if (options === null || page === null) return null
+  const warnings = galleryWarnings(page.warnings, programme.warning)
+  return { page, options, warnings }
+}
+
+/** The page of the Galeria `search` asks for after `cursor` (the first without one), as the Pessoa `person` (who looks) sees
+ * it, "Já vi" and "Na minha lista" about `subject` (whoever looks, but in the rating mode, #569), or null when the engine
+ * cannot run here. A visitor (`person` null, #2061) reads the Catálogo alone: `visitorSearch`'s filters, and no mark,
+ * progress nor Nota prevista of anyone. Only the app's cards (`app`) say why Não vi cannot take a Já vi off (#3789): the
+ * site's never show it, and it weighs on every page of Explorar. */
+export async function galleryPage(
+  engine: Engine,
+  person: string | null,
+  search: GallerySearch,
+  request: GalleryPageOptions = {},
+): Promise<GalleryPage | null> {
+  const { subject = person, cursor, app = false } = request
+  const owner = lookerOf(person)
+  const result = await readGalleryPage(engine, person, search, request)
+  if (!result) return null
+  const { page, options, warnings } = result
   const ids = page.films.map((film) => film.id)
   const about = subject === null ? null : { person: subject, films: ids }
   const other = about !== null && subject !== person ? about : null
@@ -542,8 +582,9 @@ export async function galleryPage(
   return {
     // "Já vi" and "Na minha lista" are about `subject`, who is not whoever looks in the rating mode (#569); none for a
     // visitor's.
-    films: cards.map((card) => {
-      if (!other) return card
+    films: cards.map((whole) => {
+      const { seenElsewhere: _seenElsewhere, ...card } = whole
+      if (!other) return app ? whole : card
       const { seen: _seen, watchlist: _watchlist, ...rest } = card
       const mark = seen?.[card.id]
       const list = lists?.[card.id]
@@ -556,8 +597,7 @@ export async function galleryPage(
     total: page.total,
     next: page.next,
     ...(page.streaming !== undefined && { streaming: page.streaming }),
-    ...(page.warnings !== undefined &&
-      page.warnings.length > 0 && { warnings: page.warnings }),
+    ...(warnings.length > 0 && { warnings }),
     ...(first !== null && { options: first }),
     ...(cursor === undefined &&
       page.people !== undefined &&
@@ -572,14 +612,27 @@ async function galleryCount(
   engine: Engine,
   person: string | null,
   search: GallerySearch,
-  subject: string | null = person,
+  {
+    subject = person,
+    within,
+  }: { subject?: string | null; within?: BrowseWithin } = {},
 ): Promise<number | null> {
   const owner = lookerOf(person)
   const options = galleryValueOf(await engine.run(browseOptions, owner))
   if (options === null) return null
   // The sort stays: the Nota do IMDb order has its vote floor (#1700).
   const request = browseRequestOf(knownMoods(search, options), subject)
-  const count = galleryValueOf(await engine.run(browseCount(request), owner))
+  const programme = await programmeOf(search)
+  const count = galleryValueOf(
+    await engine.run(
+      browseCount({
+        ...request,
+        within,
+        ...programme.filters,
+      }),
+      owner,
+    ),
+  )
   return count?.total ?? null
 }
 
@@ -603,6 +656,9 @@ export type TagsOf = {
   readonly search: GallerySearch
   /** Whose Já vi and list the filters read; whoever looks when absent. */
   readonly subject?: string
+  /** The page of a studio, a country or a language they are on (#3817), or the title
+   * whose Parecidos they are (#3841). */
+  readonly within?: BrowseWithin
   /** The titles of a list that is not the Galeria: a group's. */
   readonly listed?: (request: BrowseRequest) => BrowseCountRequest
 }
@@ -611,14 +667,19 @@ export type TagsOf = {
  * here. */
 async function tagFiltersOf(
   engine: Engine,
-  { person, search, subject, listed }: TagsOf,
+  { person, search, subject, within, listed }: TagsOf,
 ): Promise<BrowseCountRequest | null> {
   const options = galleryValueOf(
     await engine.run(browseOptions, lookerOf(person)),
   )
   if (!options) return null
   const about = person === null ? null : (subject ?? person)
-  const request = browseRequestOf(knownMoods(search, options), about)
+  const programme = await programmeOf(search)
+  const request = {
+    ...browseRequestOf(knownMoods(search, options), about),
+    ...programme.filters,
+    within,
+  }
   return listed ? listed(request) : request
 }
 
@@ -709,7 +770,7 @@ export async function posterMarks(
   )
 }
 
-/** The Galeria's cover of a film read outside a page of `browseCatalog` (a Lançamento, #2458): its title and poster, her
+/** The Galeria's cover of a title read outside a page of `browseCatalog` (a Lançamento, #2458): its kind, title and poster, her
  * Nota prevista when there is one, and the mark `posterMarks` read for it. */
 export const markedCover = (
   film: {
@@ -718,10 +779,14 @@ export const markedCover = (
     readonly poster: string | null
     readonly predicted: number | null
     readonly confidence: number | null
+    readonly kind: 'film' | 'show'
+    readonly anime?: true
   },
   mark: PosterMark | undefined,
 ): GalleryFilm => ({
   id: film.id,
+  ...(film.kind === 'show' && { kind: 'show' }),
+  ...(film.anime && { anime: true }),
   title: film.title,
   poster: film.poster ?? undefined,
   ...mark,
@@ -738,35 +803,45 @@ export const appPosterMark = (person: string, id: string) =>
 export const appGalleryCount = (
   person: string,
   search: GallerySearch,
-  subject?: string,
-) => galleryCount(appEngine(), person, search, subject)
+  of: { subject?: string; within?: BrowseWithin } = {},
+) => galleryCount(appEngine(), person, search, of)
 
 /** The Galeria page for the app, as the logged-in Dono sees it. */
 export const appGallery = (
   person: string,
   search: GallerySearch,
   cursor?: string,
-) => galleryPage(appEngine(), person, search, { cursor })
+  within?: BrowseWithin,
+) => galleryPage(appEngine(), person, search, { cursor, within })
 
 /** Explorar's pages as visitors read them, kept 10 minutes (#2061). */
 const visitorGalleries = visitorCache<GalleryPage | null>()
 
 /** The Galeria page for the app as a visitor reads it (#2061): the same for
  * every visitor, so it is kept by the query and the cursor. */
-export function appVisitorGallery(search: GallerySearch, cursor?: string) {
+export function appVisitorGallery(
+  search: GallerySearch,
+  cursor?: string,
+  within?: BrowseWithin,
+) {
   const asked = visitorSearch(search)
+  if (asked.cinema)
+    return galleryPage(appEngine(), null, asked, { cursor, within })
   return visitorGalleries.read(
-    `${galleryHref(asked)}#${cursor ?? ''}`,
+    `${within ? `${within.kind}/${within.id}` : ''}${galleryHref(asked)}#${cursor ?? ''}`,
     (spoil) =>
       galleryPage(spoiledOnFailure(appEngine(), spoil), null, asked, {
         cursor,
+        within,
       }),
   )
 }
 
 /** The count of the filters for the app, as a visitor looks (#2061). */
-export const appVisitorGalleryCount = (search: GallerySearch) =>
-  galleryCount(appEngine(), null, visitorSearch(search))
+export const appVisitorGalleryCount = (
+  search: GallerySearch,
+  within?: BrowseWithin,
+) => galleryCount(appEngine(), null, visitorSearch(search), { within })
 
 /** Matches for a search in the filter sheet or a chip's QID from a link. */
 export async function appFilterItems(field: FilterItemField, query: string) {
@@ -1481,8 +1556,9 @@ const editInput = (action: Edit) => {
   }
 }
 
-/** A subject that is not a Catalog entity (Q...) is a tag group's key. */
-const isGroup = (subject: string) => !subject.startsWith('Q')
+/** A subject that is not an entity (Q..., or TMDB's id) is a tag group's
+ * key. */
+const isGroup = (subject: string) => !/^(Q|tmdb-)/.test(subject)
 
 const statement = (
   action: Extract<PersonAction, { kind: 'state' | 'report' }>,
@@ -1775,6 +1851,7 @@ const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
   trakt_private: 'indisponivel',
   trakt_not_linked: 'indisponivel',
   trakt_off: 'indisponivel',
+  trakt_partial: 'indisponivel',
   // Not met on create: Não vi on the film page (#2029).
   seen_elsewhere: 'indisponivel',
   playback_off: 'indisponivel',
@@ -1858,6 +1935,8 @@ const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
   debrid_unavailable: 'indisponivel',
   deepl_refused: 'indisponivel',
   deepl_unavailable: 'indisponivel',
+  key_not_needed: 'indisponivel',
+  key_request_answered: 'indisponivel',
 }
 
 /** Why the engine refused a new Pessoa, by its reason; without one, it failed, and the log says how. */
@@ -2125,6 +2204,20 @@ export const serveChoiceSettings = async (request: ChoiceSettingsCommand) => {
   return choiceSettingsAction(request, owner, appEngine(), origin)
 }
 
+/** The Aparência da legenda of the form, a JSON of its fields, which the
+ * engine checks; anything else in its place is no look, and the engine refuses
+ * the save. */
+function lookSent(look: string | undefined): object {
+  if (look === undefined) return {}
+  try {
+    const sent: unknown = JSON.parse(look)
+    if (typeof sent === 'object' && sent !== null) return sent
+  } catch {
+    // Not the page's own form: said to her as an invalid choice.
+  }
+  return { subtitleColor: '' }
+}
+
 /** The profile Reprodução's form sends: every field of the page. The theme
  * is not one of them, and the engine keeps hers. */
 function playbackChoices(data: AudioProfileInput) {
@@ -2135,14 +2228,21 @@ function playbackChoices(data: AudioProfileInput) {
     maxResolution,
     subtitlesOnlyWhenAudioDiffers,
     subtitleAutosync,
-    subtitleBackground,
+    look,
+    audioLanguages,
+    onlyAudioLanguages,
+    onlySubtitleLanguages,
     ...choices
   } = data
   return {
+    ...lookSent(look),
     ...choices,
-    // The box's opacity is a number; a form without it keeps hers.
-    ...(subtitleBackground !== undefined && {
-      subtitleBackground: Number(subtitleBackground),
+    // A page open since before the lists sends only its pair (#3937), and the
+    // engine keeps the rest.
+    ...(audioLanguages.length > 0 && {
+      audioLanguages,
+      onlyAudioLanguages: onlyAudioLanguages === 'sim',
+      onlySubtitleLanguages: onlySubtitleLanguages === 'sim',
     }),
     autoplay: autoplay === 'sim',
     autoSkip: autoSkip === 'sim',
@@ -2167,7 +2267,7 @@ const settingsAnswer = (
   return destination(`${to}erro=${failureOf(saved)}`)
 }
 
-/** Saves what Reprodução sends, or only the theme, which Meu perfil sends
+/** Saves what Reprodução sends, or only the theme, which Editar perfil sends
  * alone (#2961), for the signed-in Dono or a Pessoa she keeps. */
 export const serveAudioProfile = async (request: {
   http: Request
@@ -2181,7 +2281,9 @@ export const serveAudioProfile = async (request: {
   const person = target || poster.person
   const other = person === poster.person ? undefined : person
   const themeAlone =
-    theme !== undefined && request.data.preferredAudioLanguage === undefined
+    theme !== undefined &&
+    request.data.preferredAudioLanguage === undefined &&
+    request.data.audioLanguages.length === 0
   const path = themeAlone ? myProfilePathOf(other) : audioProfilePathOf(other)
   const kept = themeAlone ? await appAudioProfile(poster, person) : null
   if (themeAlone && !kept)

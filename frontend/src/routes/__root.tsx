@@ -14,6 +14,7 @@ import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import css from '../ui/app.css?url'
 // Inlined as a data URL so the tab's icon costs no request (perf budget).
 import icon from '../../public/favicon.svg?inline'
+import { EARLY_PRESS_SCRIPT } from '#/ui/early-press-script'
 import { POSTER_SIZE_SCRIPT } from '#/ui/poster-size-script'
 import {
   type ThemePreference,
@@ -211,30 +212,35 @@ function Document({
   failed = false,
   children,
 }: {
-  owner: { person: string; theme?: ThemePreference } | null
+  owner: { person: string; theme?: ThemePreference; cast?: string } | null
   /** Not the page of this address: it always comes alive. */
   failed?: boolean
   children: ReactNode
 }) {
   const { pathname } = useLocation()
+  const { person, cast, theme } = owner ?? {}
   const staticLogin = import.meta.env.SSR && !failed && pathname === '/entrar'
   const contentFirst = !failed && (staticLogin || readsFirst(pathname, !owner))
   return (
     // `data-build` is the version this tab is on (`ui/next-version.ts`).
     // Two scripts mark <html> before hydration: the size of the posters and
-    // the intro (`ui/intro.tsx`). A third hides Android's install prompt.
+    // the intro (`ui/intro.tsx`). A third hides Android's install prompt, and
+    // a fourth answers a tab or a menu at the press.
     <html
       lang="pt-BR"
       data-build={import.meta.env.FINDER_BUILD}
       // Whose page this is (`@filmes/finder/web-profile`).
-      data-profile={owner?.person}
-      data-theme={viewerTheme(viewingPath(pathname), owner?.theme)}
+      data-profile={person}
+      data-cast={cast}
+      data-theme={viewerTheme(viewingPath(pathname), theme)}
       suppressHydrationWarning
     >
       <head>{contentFirst ? <ContentFirstHead /> : <HeadContent />}</head>
       <body>
         <script>{POSTER_SIZE_SCRIPT}</script>
         <script>{HIDE_ANDROID_PROMPT}</script>
+        {/* Empty in the browser's own code, which keeps the server's. */}
+        <script suppressHydrationWarning>{EARLY_PRESS_SCRIPT}</script>
         {children}
         {staticLogin ? (
           <script>{`try {for (const k of ['pages.v1','failures','profile']) localStorage.removeItem('finder.'+k)} catch {} if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js', {scope:'/'}).catch(() => {}))`}</script>
