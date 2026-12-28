@@ -211,17 +211,6 @@ function Face({
             {film.title}
           </Text>
         </FilmLogo>
-        {!!film.secondTitle && (
-          <Text
-            accessible={false}
-            role="presentation"
-            className="text-body-m"
-            style={{ color: theme.color.fg }}
-            numberOfLines={1}
-          >
-            {film.secondTitle}
-          </Text>
-        )}
       </View>
       {film.badge && (
         <CardBadge badge={film.badge} besidePoster={kind === 'poster'} />
@@ -262,7 +251,8 @@ function CardBadge({
   )
 }
 
-/** The facts and the synopsis, in the room every row keeps for them. */
+/** The second name, the facts and the synopsis, in the room every row keeps for
+ * them: the name takes a line of the synopsis. */
 export function WideWords({
   film,
   box,
@@ -285,9 +275,10 @@ export function WideWords({
       className="px-1.5 pt-1.5"
       style={{ height: box.words }}
     >
+      {!!film.secondTitle && <Text numberOfLines={1}>{film.secondTitle}</Text>}
       {!!facts && <Text numberOfLines={box.factLines}>{facts}</Text>}
       {!!film.synopsis && (
-        <Text className="text-fg-2" numberOfLines={3}>
+        <Text className="text-fg-2" numberOfLines={film.secondTitle ? 2 : 3}>
           {film.synopsis}
         </Text>
       )}

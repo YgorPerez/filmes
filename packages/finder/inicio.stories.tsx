@@ -1323,7 +1323,16 @@ async function putAside(canvas: HTMLElement, state: 'Pausado' | 'Larguei') {
   )
   // The TV's card has no ⋯.
   if (dots) dots.click()
-  else await holdOk(card()!)
+  else {
+    // The row slides to the card as it opens, and a scroll ends the press.
+    let left: number | undefined
+    await until('the série open and still', () => {
+      const was = left
+      left = card()!.getBoundingClientRect().left
+      return left === was && openIn(canvas).card === card()
+    })
+    await holdOk(card()!)
+  }
   await until('the sheet', () => !!inSheet(state))
   inSheet(state)!.click()
   await until('shelf without the série', () => !card() && !inSheet(state))
@@ -1627,16 +1636,13 @@ export const TVPair = {
           card.getBoundingClientRect().bottom > innerHeight
         )
           throw new Error('The whole card must stay in focus')
-        const open = card.querySelector('[data-testid="wide-card"]')
-        const names = [...(open?.querySelectorAll('[dir="auto"]') ?? [])]
-        for (const name of [LONG_TITLE, OTHER_NAME]) {
-          const line = names.find((node) => node.textContent === name)
-          if (!open || !line) throw new Error('Not in the open card: ' + name)
-          if (
-            line.getBoundingClientRect().top < open.getBoundingClientRect().top
-          )
-            throw new Error('Cut by the open card: ' + name)
-        }
+        const { card: open, words } = openIn(canvasElement)
+        if (open !== card || !card.textContent?.includes(LONG_TITLE))
+          throw new Error('The open card is ' + open.textContent)
+        if (words.firstElementChild?.textContent !== OTHER_NAME)
+          throw new Error('No second name under the card')
+        if (words.scrollHeight > words.clientHeight)
+          throw new Error('The words leave their room')
       })
     }),
 }

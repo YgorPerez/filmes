@@ -9,6 +9,7 @@ import { FontScale } from './story-react-native'
 import { framed, framedLight, framedOnStage, phone, tv } from './story-rooms'
 import { ScreenFrame } from './story-screen'
 import { MEMBERS, storySessions } from './story-sessions'
+import { titleLine } from './title-card'
 
 // The shared vote on the phone and the TV (#3313): each Presente's turn over
 // the same titles, the card between the header and the four answers. On the
@@ -328,7 +329,7 @@ const near = (a: number, b: number) => Math.abs(a - b) < 1
 const stamped = (words: string) =>
   document.querySelector('[data-testid=stamp]')?.textContent === words
 
-const FIRST_TITLE = DECK[0]!.title
+const FIRST_TITLE = titleLine(DECK[0]!)
 
 /** The card goes with the finger, says what letting go answers from 48
  * points, and Topo goes with it. */
