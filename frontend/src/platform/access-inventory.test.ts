@@ -49,6 +49,7 @@ const WAYS = {
     'SERVICES_ANSWER',
     'SERVICES_UNDO',
     'SERVICES_DISMISS',
+    'SERVICES_CREATE',
     'tvMutation',
     '/api/tv/aprovar',
     // Handing a Pessoa over by a link.
@@ -590,6 +591,7 @@ const OWN_ROUTES = {
     'SERVICES_ANSWER',
     'SERVICES_UNDO',
     'SERVICES_DISMISS',
+    'SERVICES_CREATE',
   ],
   handleMcpRequest: () => [
     '/mcp',

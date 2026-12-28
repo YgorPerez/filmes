@@ -5,6 +5,7 @@ import {
   readAnimeXml,
   Refused,
   refuse,
+  refuseNoAnime,
   large,
   broken,
   LIMIT,
@@ -24,6 +25,7 @@ import {
   type PlacedEntry,
   type ServiceEntry,
 } from './service-list.ts'
+import { noteFile, wakeAfterFile } from './mal-send.ts'
 import { matchEntries, type Match } from './service-match.ts'
 import { bringEntries } from './service-sync.ts'
 import { whole } from './service-titles.ts'
@@ -163,7 +165,6 @@ function parseAniList(text: string, today: string, choice: unknown) {
   const rows = data?.lists
   if (!Array.isArray(rows)) return refuse()
   if (rows.length > 20000) refuse(large)
-  if (!rows.length) refuse('A lista está vazia.', 'anime_empty')
   const scale = aniScale(rows, data.user?.score_type, choice)
   let manga = 0,
     room = 100000
@@ -201,6 +202,7 @@ function parseAniList(text: string, today: string, choice: unknown) {
     if (entries.has(item.key)) refuse()
     entries.set(item.key, item)
   }
+  if (!entries.size) refuseNoAnime(manga)
   return { service: 'anilist' as const, entries: [...entries.values()], manga }
 }
 
@@ -320,7 +322,10 @@ export const importAnimeFile = Effect.fnUntraced(function* (input: {
   const preview = yield* InImportPreview
   for (let attempt = 0; attempt < 3; attempt++) {
     const result = yield* tryImport(person.slug, author, parsed)
-    if (result !== null) return result
+    if (result !== null) {
+      if (parsed.service === 'myanimelist') yield* wakeAfterFile(person.slug)
+      return result
+    }
     if (preview) break
   }
   return yield* engineError(
@@ -376,6 +381,8 @@ const tryImport = Effect.fnUntraced(function* (
           'file',
           placing,
         )
+        if (service === 'myanimelist')
+          yield* noteFile(db, current.slug, entries, matches)
         // One removable list per site, independent of a connection to that site.
         const { files, waiting: left } = yield* historyOf(current.slug, service)
         const prior = current.imports

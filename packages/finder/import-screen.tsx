@@ -133,6 +133,8 @@ const reasons: Readonly<Record<string, string>> = {
   anime_entities:
     'O XML contém declarações de entidades ou de tipo de documento.',
   anime_empty: 'A lista está vazia.',
+  anime_manga:
+    'Este arquivo é a lista de mangás. Exporte a lista de anime e envie esse arquivo.',
 }
 export const animeRefusal = (code: unknown) =>
   typeof code === 'string' && Object.hasOwn(reasons, code)
@@ -168,7 +170,10 @@ export function Summary({ report: r }: { report: Report }) {
           Mangás ignorados: {r.manga} · Títulos adultos ignorados: {r.adult}
         </Text>
         <Text className={body}>
-          Suas Notas do Finder ficam como estão.
+          Suas Notas do Finder ficam como estão. Um episódio já visto no Finder
+          continua visto, mesmo que o arquivo tenha menos.
+          {r.source === 'myanimelist' &&
+            ' Se você conectou o MyAnimeList, o próximo envio sobe o progresso de lá de novo e manda de novo a nota que você deu aqui.'}
           {r.source === 'kitsu' &&
             ' O Kitsu só exporta títulos com código do MyAnimeList.'}
         </Text>

@@ -58,6 +58,9 @@ export interface ServiceProvider {
   /** Whether it gives a refresh token. Without one, the end of the token is
    * the end of the connection. */
   readonly refreshes: boolean
+  /** What it says of a refresh token that is no good, besides
+   * `invalid_grant`. */
+  readonly refusals?: readonly string[]
   /** When a token given at `now` ends, for a service whose answer may not say
    * it. */
   readonly endOf?: (access: string, now: number) => number
@@ -1059,7 +1062,8 @@ export class ConnectedService {
     }
     return grant.grant_type === 'refresh_token' &&
       (response.status === 400 || response.status === 401) &&
-      error === 'invalid_grant'
+      (error === 'invalid_grant' ||
+        (error !== null && this.provider.refusals?.includes(error)))
       ? new GrantRefused(name)
       : new Error(`${name} OAuth exchange failed`)
   }

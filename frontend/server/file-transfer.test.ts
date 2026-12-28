@@ -167,17 +167,23 @@ test('local CSV mapping is previewed on TV and cancellation consumes the selecti
 
 test('anime lists from a phone show only counts or a safe refusal on the TV', async () => {
   const { tv, mobile, begin } = await devices(useFixture())
-  const { operation } = await begin('import')
-  await mobile.act(
-    'upload',
-    { operation, original: 'kitsu-private-anime.xml' },
-    new Blob([
-      '<myanimelist><manga><manga_title>private</manga_title></manga></myanimelist>',
-    ]),
-  )
-  const status = await tv.act('status')
-  expect(status).toMatchObject({ stage: 'preview', report: { manga: 1 } })
-  expect(JSON.stringify(status)).not.toContain('private')
+  const manga = '<manga><manga_title>private</manga_title></manga>'
+  const anime =
+    '<anime><series_animedb_id>912378</series_animedb_id><series_title>private</series_title><my_status>Completed</my_status></anime>'
+  for (const [rows, says] of [
+    [manga, { stage: 'failed', refusal: 'anime_manga' }],
+    [anime + manga, { stage: 'preview', report: { manga: 1 } }],
+  ] as const) {
+    const { operation } = await begin('import')
+    await mobile.act(
+      'upload',
+      { operation, original: 'kitsu-private-anime.xml' },
+      new Blob([`<myanimelist>${rows}</myanimelist>`]),
+    )
+    const status = await tv.act('status')
+    expect(status).toMatchObject(says)
+    expect(JSON.stringify(status)).not.toContain('private')
+  }
 })
 
 test('a TV asks for the missing AniList scale before previewing and applying the same file', async () => {
@@ -236,7 +242,7 @@ test('a raw gzip sent from a phone never reaches TV preview or exposes its name'
 test('the TV refuses trailing private data and accepts a complete XML list with a trailing comment', async () => {
   const { mobile, tv, begin } = await devices(useFixture())
   const xml =
-    '<myanimelist><myinfo><user_export_type>1</user_export_type></myinfo><manga><manga_title><![CDATA[private]]></manga_title></manga></myanimelist>'
+    '<myanimelist><myinfo><user_export_type>1</user_export_type></myinfo><anime><series_animedb_id>912378</series_animedb_id><my_status>Completed</my_status></anime><manga><manga_title><![CDATA[private]]></manga_title></manga></myanimelist>'
   for (const suffix of ['{"messages":["private"]}', '<!--end-->']) {
     const { operation } = await begin('import')
     await mobile.act(

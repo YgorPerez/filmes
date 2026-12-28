@@ -305,13 +305,25 @@ test('only decompressed list XML leaves the anime picker, including when gzip fi
   const uploaded = send.mock.calls[0]![0].data.get('arquivo') as File
   expect(await uploaded.text()).toBe(xml)
   const kitsu =
-    '<?xml version="1.0"?><myanimelist><myinfo><user_export_type>1</user_export_type></myinfo><manga><manga_title>Example</manga_title></manga></myanimelist>'
+    '<?xml version="1.0"?><myanimelist><myinfo><user_export_type>1</user_export_type></myinfo><anime><series_animedb_id>1</series_animedb_id><my_status>Watching</my_status></anime><manga><manga_title>Example</manga_title></manga></myanimelist>'
   await check(gzipSync(kitsu), 'lista.xml')
   await screen.findByText('Lista recebida')
   const second = send.mock.calls[1]![0].data.get('arquivo') as File
   expect(await second.text()).toBe(
-    '<myanimelist><myinfo><user_export_type>1</user_export_type></myinfo><manga/></myanimelist>',
+    '<myanimelist><myinfo><user_export_type>1</user_export_type></myinfo><anime><series_animedb_id>1</series_animedb_id><my_status>Watching</my_status></anime><manga/></myanimelist>',
   )
+  // Her manga list goes nowhere, and there is nothing to confirm.
+  await check(
+    gzipSync(
+      '<myanimelist><manga><manga_id>1</manga_id></manga></myanimelist>',
+    ),
+    'lista.gz',
+  )
+  await screen.findByText(/^Este arquivo é a lista de mangás/)
+  expect(
+    screen.queryByRole('button', { name: 'Confirmar importação' }),
+  ).toBeNull()
+  expect(send).toHaveBeenCalledTimes(2)
   await check(Buffer.from(exported), 'lista.xml')
   await screen.findByText('Lista recebida')
   const plain = send.mock.calls[2]![0].data.get('arquivo') as File
