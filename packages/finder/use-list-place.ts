@@ -15,7 +15,7 @@ import type { PageFrame } from './page-frame'
 import type { EpisodesPart } from './season-part'
 import type { SeasonReading } from './season-reading'
 import type { TitleListHandle } from './title-list'
-import type { TitleTab } from './title-page'
+import type { TitleTab, TvSection } from './title-page'
 import type { TitleRow } from './title-rows'
 import { useViewport } from './viewport-root'
 
@@ -60,7 +60,8 @@ export function useListPlace({
   side: number
   /** Whether there are tabs. */
   many: boolean
-  tab: TitleTab
+  /** The open part; on the TV, none while she is at its list. */
+  tab: TvSection | undefined
   choose: (tab: TitleTab) => void
   /** The rows the list has. */
   listed: readonly TitleRow[]
@@ -99,7 +100,7 @@ export function useListPlace({
   }
 
   // Her place in each tab whose start is past the page's top.
-  const kept = useRef(new Map<TitleTab, Kept>())
+  const kept = useRef(new Map<TvSection | undefined, Kept>())
   const keepPlace = () => {
     const { offset, tabs } = at.current
     if (!isStuck()) return kept.current.delete(tab)
@@ -150,9 +151,9 @@ export function useListPlace({
 
   // A tab opens right under the stuck tabs, where she left it, once its rows
   // are the list's.
-  const landing = useRef<TitleTab>(undefined)
+  const landing = useRef<TvSection>(undefined)
   useLayoutEffect(() => {
-    if (landing.current !== tab) return
+    if (!landing.current || landing.current !== tab) return
     landing.current = undefined
     goTo(kept.current.get(tab))
   })
@@ -182,7 +183,9 @@ export function useListPlace({
   }, [width])
 
   // Escolher episódio and a code she looked for: its row may not be drawn.
-  const gone = useRef(0)
+  // The TV's Episódios opens with its list (#3967), which has no height yet: the
+  // card brings it as the remote lands.
+  const gone = useRef(television ? (going?.turn ?? 0) : 0)
   useLayoutEffect(() => {
     // Clear of the tabs, once they say how tall they are.
     if (!going || gone.current === going.turn || (many && !laidOut)) return

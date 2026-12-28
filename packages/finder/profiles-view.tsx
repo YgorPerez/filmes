@@ -5,7 +5,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { BackHandler, ScrollView, Text, View } from 'react-native'
 import { Choice, label, PinPrompt, primaryLabel, ProfileAvatar } from './access'
 import { Brand, body } from './cinema'
-import type { Profile } from './client'
+import type { Profile, TitleBehind } from './client'
 import { cn } from './cn'
 import { faceGrid } from './face-grid'
 import type { LastViewers } from './last-viewers'
@@ -13,6 +13,7 @@ import type { PageFrame } from './page-frame'
 import { ListRow, PageTitle, RowGroup } from './page-parts'
 import { optionRowLabel } from './player-options'
 import { ProfileFace } from './profile-face'
+import { BehindFaces } from './title-behind'
 import { focusRoom, PageFrameContext } from './use-landing'
 import { actorTitle, useGroupAhead, useViewerChoice } from './viewer-choice'
 import type { pageRoom } from './viewport'
@@ -31,6 +32,8 @@ type Props = {
   group?: boolean
   unlock: (person: string, pin: string) => Promise<void>
   choose: (viewers: Profile[], chooser: Profile) => void
+  /** The title behind the face in focus (#3971); none on the phone. */
+  titleBehind?: (person: string) => Promise<TitleBehind | null>
   /** A group is ready to go in: its Início may be made ahead. */
   prepare?: (viewers: readonly Profile[]) => void
   /** She came to go on with what her browser plays. */
@@ -57,6 +60,10 @@ export function ProfilesView(props: Props) {
   const [pending, setPending] = useState<Choosing>()
   // Whose PIN she gave up on: the TV's focus comes back to what asked it.
   const [left, setLeft] = useState<string>()
+  const [focused, setFocused] = useState(
+    // A group of last time opens on Continuar: its chooser's.
+    () => picker.focus ?? picker.group?.[0]?.person,
+  )
   const locked = pending?.viewers.find((p) => p.locked)
   useGroupAhead(picker, props.prepare)
   function start(viewers: Profile[], chooser: Profile) {
@@ -66,7 +73,7 @@ export function ProfilesView(props: Props) {
       viewers.find((p) => p.person === chooser.person) ?? chooser,
     )
   }
-  const parts = { ...props, picker, start, left }
+  const parts = { ...props, picker, start, left, setFocused }
   const asksPin = locked && pending
   const { editing } = props
   const typing = Boolean(asksPin)
@@ -78,6 +85,13 @@ export function ProfilesView(props: Props) {
   }, [editing, typing])
   return (
     <View className="flex-1 bg-canvas">
+      {props.titleBehind && (
+        <BehindFaces
+          person={asksPin ? undefined : focused}
+          read={props.titleBehind}
+          margin={room.paddingHorizontal}
+        />
+      )}
       <ScrollView
         // The PIN starts at its top.
         key={asksPin ? 'pin' : 'faces'}
@@ -154,6 +168,7 @@ type Parts = Props & {
   picker: ReturnType<typeof useViewerChoice<Profile>>
   start: (viewers: Profile[], chooser: Profile) => void
   left?: string
+  setFocused: (person: string) => void
 }
 
 /** The title, the faces and the one action that changes them. */
@@ -208,6 +223,7 @@ function Picker(props: Parts) {
                     : 'out')
               }
               preferred={((!group && left) || picker.focus) === person}
+              onFocus={() => props.setFocused(person)}
               onPress={() =>
                 group ? picker.toggle(profile) : start([profile], profile)
               }

@@ -71,6 +71,14 @@ test('each view says what is going on', () => {
   ])
 })
 
+test('the receiver speaks the Brazilian seal once without another focus target', () => {
+  drawn({ view: { at: 'playing', playing }, rating: 'L' })
+  expect(document.querySelector('[role=status]')?.textContent).toContain(
+    'Classificação indicativa: Livre',
+  )
+  expect(document.querySelector('button, [tabindex]')).toBeNull()
+})
+
 test('the film is alone on the screen, but for its bar', () => {
   const view = {
     at: 'playing',
@@ -388,6 +396,10 @@ test('a subtitle takes the look of the profile: the default, sliders and colours
 test('a tall and large subtitle keeps its three lines in the picture, as in the app', () => {
   const at = (subtitleScale: number, subtitlePosition: string) =>
     Number.parseFloat(dressed({ subtitleScale, subtitlePosition }).bottom)
+  at(100, 'top')
+  expect(document.body.classList.contains('high-cues')).toBe(true)
+  at(100, 'bottom')
+  expect(document.body.classList.contains('high-cues')).toBe(false)
   // The size of `.cues` in a picture of 16:9, by the height of its line.
   const line = 2.8 * (16 / 9) * 1.3
   for (const scale of [50, 100, 155, 200])

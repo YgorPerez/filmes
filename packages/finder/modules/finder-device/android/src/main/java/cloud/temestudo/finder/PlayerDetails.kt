@@ -34,6 +34,8 @@ internal data class FilmFacts(
     val imdbRating: Double? = null,
     /** ClassInd's rating, else another country's on its scale: `L`, `10`... `18`. */
     val ageRating: String? = null,
+    /** ClassInd's alone, which the TV shows as the film starts (#3974). */
+    val brazilianRating: String? = null,
     val directors: List<String> = emptyList(),
     /** The top-billed first. */
     val cast: List<String> = emptyList(),
@@ -62,6 +64,7 @@ internal data class FilmFacts(
                 synopsis = text("synopsis"),
                 imdbRating = from.optDouble("imdbRating").takeIf { it > 0 },
                 ageRating = text("ageRating"),
+                brazilianRating = text("brazilianRating"),
                 directors = names("directors"),
                 cast = names("cast"),
                 score = from.optJSONObject("score")?.let { Score(it.optBoolean("predicted"), it.optString("text")) },

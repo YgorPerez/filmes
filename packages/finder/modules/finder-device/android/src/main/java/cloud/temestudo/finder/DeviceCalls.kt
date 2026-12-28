@@ -21,6 +21,8 @@ private const val PAGES = 4
  *   change left; and a change waits for the ones asked for before it, so none comes back under another's access.
  * - [shelves] and [sessions] are recommendations, which may take tens of seconds: no other call waits for them, nor
  *   they for any. The shelves are read beside each other. A Sessão is also opened by its call, so those keep their order.
+ * - [behind] is the title behind a face of "Quem vai assistir?" (#3971): the same wait as the shelves, and neither a
+ *   PIN nor the shelves of who is chosen may wait for it.
  * - [kept] is what this device has or draws by itself, which no access decides: it never waits for the network.
  */
 internal class DeviceCalls {
@@ -32,6 +34,7 @@ internal class DeviceCalls {
         .apply { allowCoreThreadTimeOut(true) }
     private val device = Executors.newSingleThreadExecutor()
     private val recommending = Executors.newFixedThreadPool(2)
+    private val backdrops = Executors.newSingleThreadExecutor()
     private val opening = Executors.newSingleThreadExecutor()
 
     val changes = Executor { change ->
@@ -45,6 +48,7 @@ internal class DeviceCalls {
         }
     }
     val shelves: Executor = recommending
+    val behind: Executor = backdrops
     val sessions: Executor = opening
     val kept: Executor = device
 
@@ -61,7 +65,7 @@ internal class DeviceCalls {
     /** Whether no change nor page runs or waits. */
     fun idle() = line.activeCount == 0 && line.queue.isEmpty() && places.availablePermits() == PAGES
 
-    fun shutdownNow() = listOf(line, readers, device, recommending, opening).forEach { it.shutdownNow() }
+    fun shutdownNow() = listOf(line, readers, device, recommending, backdrops, opening).forEach { it.shutdownNow() }
 
     /** Where the call [action] of the screens runs. The pages are those of `app-reads.ts`, but for the Casa's list
      * (`perfis`) and its administration, which change who may read. */
@@ -70,6 +74,7 @@ internal class DeviceCalls {
         val op = body?.optString("op")
         return when (action) {
             "prateleiras" -> shelves
+            "perfil-fundo" -> behind
             "sessao" -> sessions
             // The filters she left in Explorar, among others: its writes too, so a read finds the last one.
             "catalogo-local", "download-space", "site-qr", "qr" -> kept

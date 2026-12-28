@@ -30,6 +30,7 @@ import type { FilmPageWatch } from '@filmes/engine'
 import { ViewerRating } from '@filmes/finder/screens'
 import { clockText, type TvTitle } from '@filmes/finder/live'
 import { titleWord } from '@filmes/engine/title-word'
+import { startOverLabel } from '@filmes/finder/title-page'
 import { episodePlayLabel } from '@filmes/finder/play-labels'
 import {
   acceptPlaybackTerms,
@@ -253,7 +254,7 @@ function OpenedPlayer({
             </Suspense>
           }
         >
-          <FinderPlayer {...props} wait={wait} />
+          <FinderPlayer key={props.film} {...props} wait={wait} />
         </Suspense>
       )}
     </WholePlayer>
@@ -851,7 +852,11 @@ function UnderPlayer({
   return (
     <>
       {!pending && (!source || torrents) && (
-        <PlayRow {...play} play={() => void player.play(0)} />
+        <PlayRow
+          {...play}
+          play={() => void player.play(0)}
+          restart={() => void player.restart()}
+        />
       )}
       {refused && (
         <PlayingFailure
@@ -887,11 +892,18 @@ function PlayRow({
   tv,
   onRemove,
   play,
-}: PlayRowProps & { play: () => void }) {
+  restart,
+}: PlayRowProps & { play: () => void; restart: () => void }) {
   const actions = useRef<HTMLDivElement>(null)
   return (
     <div ref={actions} className="flex w-full flex-wrap items-center gap-2">
-      <div className={fullWidth ? HEAD_COLUMN : 'contents'}>
+      <div
+        className={
+          fullWidth
+            ? HEAD_COLUMN + ' flex flex-col gap-2'
+            : 'flex flex-col gap-2'
+        }
+      >
         <Button
           size={fullWidth ? 'lg' : 'md'}
           className={fullWidth ? 'w-full' : undefined}
@@ -904,6 +916,11 @@ function PlayRow({
               ? episodePlayLabel({ code: episode })
               : `Assistir ${titleWord({ anime }).toLowerCase()}`}
         </Button>
+        {start > 0 && (
+          <Button variant="secondary" onClick={restart}>
+            {startOverLabel}
+          </Button>
+        )}
       </div>
       {tv}
       {onRemove && (

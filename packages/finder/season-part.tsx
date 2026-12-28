@@ -33,6 +33,7 @@ import {
   type Onward,
   type SeasonRow,
 } from './title-rows'
+import type { ColumnLine } from './tv-columns'
 import { landFocus } from './tv-focus'
 import { Button } from './ui/button'
 import { Text } from './ui/text'
@@ -51,6 +52,12 @@ export type EpisodesPart = {
   readonly rows: readonly SeasonRow[]
   readonly draw: (row: SeasonRow) => ReactNode
   readonly over?: ReactNode
+  /** The TV's Temporadas (#3967), beside the rows of the open one. */
+  readonly seasons?: {
+    readonly lines: readonly ColumnLine<number>[]
+    readonly open: number
+    readonly choose: (season: number) => void
+  }
   readonly going?: Going
   /** The Episódio the TV's remote is still to land on. */
   readonly landing?: string
@@ -117,7 +124,7 @@ export function useKeptSeason(
       open(openAt(whole, hers >= start && hers < end ? hers : start))
       if (!television) goTo(true)
     },
-    /** She chose another season, whose button keeps the TV's remote. */
+    /** She chose another season, whose line keeps the TV's remote. */
     choseSeason: () => {
       if (!television) goTo(true)
     },
