@@ -171,7 +171,7 @@ it('says that the title has none of the quality kept', async () => {
   const player = open()
   await act(() => player.current.play(0))
   first = id('e')
-  await choose(player, 2160)
+  await choose(player, 2160, 'en')
   files = files.slice(0, 4)
   first = id('a')
   const next = open(at(2))

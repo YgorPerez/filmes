@@ -753,6 +753,11 @@ it.each([undefined, 'de'])(
         body.manual ? undefined : ['en', 'pt-BR', 'de'],
       )
     }
+    // What the next play starts from says nothing of English.
+    const stored = Object.entries(localStorage).filter(([, value]) =>
+      /"en"/.test(String(value)),
+    )
+    expect(stored).toEqual([])
     // An ordinary row goes back to the voice she picked, or to hers.
     await first.row(1080)
     expect(first.plays()).toBe((picked ?? 'pt-BR') + '-1080')
@@ -778,6 +783,51 @@ it.each([undefined, 'de'])(
       expect(asked[0]).not.toHaveProperty('marksAudio')
       cleanup()
     }
+  },
+)
+
+it('one "Tentar de novo" after the only file stopped looks for another one, and then goes back to it once', async () => {
+  files = [file(1, 'a', 720)]
+  const { open, player } = watch()
+  await open()
+  await act(async () => void player().play(1, true, 'stalled'))
+  expect(player().failure?.mediaFailed).toBe(true)
+  asked = []
+  await act(async () => void player().play(0))
+  expect(asked.map(({ failedFiles }) => failedFiles)).toEqual([[id('a')], []])
+  expect(player().failure).toBeUndefined()
+  expect(player().source).toMatchObject({ fileId: id('a') })
+  // No loop: with nothing at all the try ends, and says so.
+  await act(async () => void player().play(1, true, 'stalled'))
+  refused = new Set([id('a')])
+  asked = []
+  await act(async () => void player().play(0))
+  expect(asked).toHaveLength(2)
+  expect(player().failure).toBeDefined()
+})
+
+// Down to the film's own place in the order, and never above her pick (#4669).
+it.each([
+  { film: 'pt-BR-1080', without: ['pt-BR-480', 'en-480'], stays: true },
+  { film: 'en-1080', without: ['pt-BR-480', 'en-480'], stays: false },
+])(
+  'over a film in $film, with 720p in hers refused, a higher one in hers and 720p in English: the film stays $stays',
+  async ({ film, without, stays }) => {
+    const mine = film.startsWith('pt')
+    files = inEach(mine ? ['pt-BR', 'en'] : ['en', 'pt-BR'], without)
+    refused = new Set(
+      files
+        .filter((f) => nameOf(f.fileId) === 'pt-BR-720')
+        .map((f) => f.fileId),
+    )
+    const { open, plays, row, player } = watch()
+    await open()
+    expect(plays()).toBe(film)
+    await row(720)
+    expect(plays()).toBe(stays ? film : 'en-720')
+    expect(player().pick?.told.notice).toBe(
+      stays ? '720p não abriu. Continua em 1080p.' : undefined,
+    )
   },
 )
 

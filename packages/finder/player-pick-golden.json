@@ -270,6 +270,77 @@
       "opened": 480,
       "playing": 720,
       "takes": true
+    },
+    {
+      "name": "the picked quality in another language, after a film in hers",
+      "asked": 720,
+      "opened": 720,
+      "playing": 1080,
+      "languages": ["de"],
+      "openedAudio": ["en"],
+      "playingAudio": ["de"],
+      "takes": false
+    },
+    {
+      "name": "the picked quality in another language, before a film in it",
+      "asked": 720,
+      "opened": 720,
+      "playing": 1080,
+      "languages": ["de"],
+      "openedAudio": ["en"],
+      "playingAudio": ["en"],
+      "takes": true
+    },
+    {
+      "name": "higher in her language, before a film in another: the next ones have their turn",
+      "asked": 720,
+      "opened": 1080,
+      "playing": 1080,
+      "languages": ["de"],
+      "openedAudio": ["de"],
+      "playingAudio": ["en"],
+      "takes": false,
+      "higher": true
+    },
+    {
+      "name": "lower in her language, before a higher film in it",
+      "asked": 720,
+      "opened": 480,
+      "playing": 1080,
+      "languages": ["de"],
+      "openedAudio": ["de"],
+      "playingAudio": ["de"],
+      "takes": true
+    },
+    {
+      "name": "lower in her language, before a film of the picked quality in another",
+      "asked": 720,
+      "opened": 480,
+      "playing": 720,
+      "languages": ["de"],
+      "openedAudio": ["de"],
+      "playingAudio": ["en"],
+      "takes": true
+    },
+    {
+      "name": "lower in another language, after a film in hers",
+      "asked": 720,
+      "opened": 480,
+      "playing": 1080,
+      "languages": ["de"],
+      "openedAudio": ["en"],
+      "playingAudio": ["de"],
+      "takes": false
+    },
+    {
+      "name": "the row marked in English over a German film",
+      "asked": 720,
+      "opened": 720,
+      "playing": 1080,
+      "languages": ["en"],
+      "openedAudio": ["en"],
+      "playingAudio": ["de"],
+      "takes": true
     }
   ],
   "choice": [

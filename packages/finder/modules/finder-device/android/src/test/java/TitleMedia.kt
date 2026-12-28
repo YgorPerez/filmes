@@ -96,6 +96,8 @@ class PlayerEvents {
         /** The seeks of every player, while a test keeps them. No listener hears of them: this shadow keeps the last one
          * added, and calls none. */
         var seeks: MutableList<Pair<ExoPlayer, Long>>? = null
+        /** By URL, the tracks a file has, in place of the ones of the simulated source. */
+        var tracks: Map<String, androidx.media3.common.Tracks> = emptyMap()
     }
     class Held(val aheadMs: Long, val loading: Boolean = true, val state: Int = Player.STATE_READY)
     @RealObject lateinit var real: ExoPlayer
@@ -112,6 +114,10 @@ class PlayerEvents {
     @Implementation fun isLoading(): Boolean = held?.loading ?: itself("isLoading")
     @Implementation fun getCurrentPosition(): Long = at ?: itself("getCurrentPosition")
     @Implementation fun getPlaybackState(): Int = held?.state ?: itself("getPlaybackState")
+    @Implementation fun getCurrentTracks(): androidx.media3.common.Tracks {
+        val file = if (tracks.isEmpty()) null else real.currentMediaItem?.localConfiguration
+        return tracks[file?.uri?.toString()] ?: itself("getCurrentTracks")
+    }
     private fun <T> itself(method: String): T =
         org.robolectric.shadow.api.Shadow.directlyOn(real, "androidx.media3.exoplayer.ExoPlayerImpl", method)
 }

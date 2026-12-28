@@ -150,15 +150,6 @@ export function pickTold(
   }
 }
 
-/** Whether a file of the height `opened` may take the place of the one in
- * play once she asked for `asked`: the qualities are tried downwards from it
- * (`fallbackTiers`), and stop at the one in play. */
-export function takesOver(asked?: number, opened?: number, playing?: number) {
-  if (asked === undefined || opened === asked) return true
-  const down = (height = 0) => (height > asked ? Infinity : asked - height)
-  return down(opened) < down(playing)
-}
-
 /** The quality kept for the title once a pick is at `stage`: the one she
  * `asked` for, until a lower one `opened` in its place, or nothing of it opened
  * or she left it, which gives back the one `before` (#3916). A tap on the

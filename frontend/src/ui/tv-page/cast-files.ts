@@ -92,7 +92,7 @@ export function castSources(
 }
 
 /** The file on now, with the languages its converted version has. */
-const playingNow = ({ detail, film }: Found): SourceDetail => ({
+export const playingNow = ({ detail, film }: Found): SourceDetail => ({
   ...detail,
   next: detail.next!,
   audio: film?.voices.languages ?? detail.audio,
