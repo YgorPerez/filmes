@@ -15,10 +15,16 @@ import {
   type AskedAudio,
 } from './direct-tracks'
 import { knownTracks, type FileTracks } from './file-tracks'
-import { isUnstated, mayHaveOneOf, yieldsUnread } from './heard-audio'
+import {
+  knownAlternative,
+  isUnstated,
+  mayHaveOneOf,
+  yieldsUnread,
+} from './heard-audio'
 import { learnTracks } from './learn-tracks'
 import { definiteFile, mayBeDefinite, playbackFile } from './playback-file'
 import { playCounter } from './play-counter'
+import { withTrackCodecs, type StatedRelease } from './self-sufficient'
 import type { SourceKind } from './source-kind'
 
 /** How long a play waits for the tracks of one file. */
@@ -31,7 +37,7 @@ const MOST_READ = 6
 const unstatedTries = playCounter()
 
 /** What is read here of a file of a play, link or not. */
-type Listed = {
+type Listed = StatedRelease & {
   kind?: SourceKind
   hash: string
   index?: number
@@ -61,12 +67,13 @@ type Opened = {
   position: number
   onlyVideo?: boolean
   download?: string
+  checkedTracks?: boolean
   client: DebridClient
 }
 
-/** The file goes behind others that may have the language: its tracks prove
- * that it lacks it, or nobody could tell. */
-export class OtherLanguage<F> extends Error {
+/** The tracks changed which file should play. Reconsider the list without
+ * treating the file as a failed request. */
+export class ReconsiderFile<F> extends Error {
   /** The files tried before it that did not open. */
   failed: readonly F[] = []
   rejected: ReadonlySet<string> = new Set()
@@ -88,6 +95,10 @@ function sink<F>(
 
 /** What one request knows of the languages of its files. */
 export class FileLanguages<F extends Listed, O extends Opened> {
+  /** Unsupported here only. No debrid account refused these files. */
+  readonly #unsupported = new Set<F>()
+  /** An open file with inconclusive video, kept while a ready peer is tried. */
+  readonly #deferred = new Map<F, { next: F; opened: O }>()
   /** The files without her language, with what opened of each. */
   readonly #behind = new Map<F, O | undefined>()
   /** The unstated files that nobody could read. */
@@ -106,6 +117,10 @@ export class FileLanguages<F extends Listed, O extends Opened> {
     files: readonly F[],
     private readonly asked: Asked,
     private readonly enough: AbortSignal,
+    private readonly video?: {
+      plays: (file: F) => boolean
+      held: (file: F) => boolean
+    },
   ) {
     this.#files = files
     this.#languages = asked.manual ? undefined : askedLanguages(asked)
@@ -202,7 +217,12 @@ export class FileLanguages<F extends Listed, O extends Opened> {
   /** `files` with the ones that lack her language, and the unstated ones that
    * nobody read, after all that may have it, the unstated first; without the
    * ones that lack it when she picked that language in the player. */
-  arrange(files: readonly F[]) {
+  arrange(listed: readonly F[]) {
+    const files = listed.filter((file) => !this.#unsupported.has(file))
+    for (const [file, { next }] of this.#deferred) {
+      const at = files.indexOf(file)
+      if (at >= 0 && files[at + 1] === next) files.splice(at, 2, next, file)
+    }
     this.#files = files
     const lacks = (file: F) => this.#behind.has(file)
     const kept =
@@ -221,7 +241,11 @@ export class FileLanguages<F extends Listed, O extends Opened> {
 
   /** What opened of a file that was then left behind. */
   opened(file: F) {
-    return this.#behind.get(file) ?? this.#unread.get(file)
+    return (
+      this.#behind.get(file) ??
+      this.#unread.get(file) ??
+      this.#deferred.get(file)?.opened
+    )
   }
 
   /** Whether an unstated file is opened to be read, while another one may have
@@ -240,7 +264,7 @@ export class FileLanguages<F extends Listed, O extends Opened> {
   leave(file: F, why: string, opened?: O) {
     console.info('Finder resolver debrid tracks', why)
     this.#unread.set(file, opened)
-    return new OtherLanguage<F>('unproven')
+    return new ReconsiderFile<F>('unproven')
   }
 
   /** The same for one that the debrid does not have ready and the device's own
@@ -268,12 +292,21 @@ export class FileLanguages<F extends Listed, O extends Opened> {
     )
   }
 
-  /** Throws `OtherLanguage` for an opened file that is proven to lack her
-   * language, or for an unstated one not proven to have it while another may. */
+  /** Use one bounded read for both language and delivery. A file alone
+   * keeps the existing asynchronous browser check. */
   async check(file: F, opened: O, signal: AbortSignal) {
     const fileId = definiteFile(file, opened)
     const { url, download, client } = opened
-    if (!url || !this.#reading(file)) return
+    const language = this.#reading(file)
+    const checkVideo =
+      this.video &&
+      fileId &&
+      !file.codec &&
+      this.#files.length > 1 &&
+      this.#reads < MOST_READ &&
+      !this.enough.aborted
+    if (!url || !(language || checkVideo)) return
+    opened.checkedTracks = true
     this.#tried(file)
     const limit = AbortSignal.timeout(WAIT_MS)
     const tracks = await learnTracks(
@@ -281,12 +314,34 @@ export class FileLanguages<F extends Listed, O extends Opened> {
       client,
       AbortSignal.any([limit, signal]),
     )
+    signal.throwIfAborted()
     if (!tracks && limit.aborted)
       console.warn('Finder resolver debrid tracks timeout')
+    if (fileId && this.video && tracks) {
+      Object.assign(file, withTrackCodecs(file, tracks))
+      if (!this.video.plays(file)) {
+        console.info('Finder resolver debrid tracks unsupported')
+        this.#unsupported.add(file)
+        throw new ReconsiderFile<F>('unsupported')
+      }
+    }
+    if (checkVideo && !this.asked.preferredFile && !language) {
+      const next = this.#files[this.#files.indexOf(file) + 1]
+      if (
+        next &&
+        this.video?.held(next) &&
+        (!this.#languages || this.#mayHave(next)) &&
+        knownAlternative(file, next, this.#languages)
+      ) {
+        this.#deferred.set(file, { next, opened })
+        throw new ReconsiderFile<F>('unknown video')
+      }
+    }
+    if (!language) return
     if (lacksAudio(tracks, this.#languages)) {
       console.info('Finder resolver debrid tracks other language')
       this.#behind.set(file, opened)
-      throw new OtherLanguage<F>('other language')
+      throw new ReconsiderFile<F>('other language')
     }
     if (this.#proves(tracks)) this.#proven.add(file)
     else if (this.#givesWay(file))
