@@ -8,6 +8,7 @@ import {
   isDeleted,
   leaveEntry,
   moment,
+  ofCheck,
   recordEntry,
   takeEntry,
   takeTurn,
@@ -332,6 +333,61 @@ export async function openReady(
     ({ download }) => download,
   )
   return { ...opened, linkId }
+}
+
+/** A search that runs before anybody asked for the play (#4334). It opens only what
+ * the account has, changes nothing there, and leaves nothing of itself for the play
+ * to go by. At anything else it gives up, and the play itself does it. */
+export type Ahead = {
+  giveUp: (why: string) => void
+  /** The entries of what it opened: a play takes them as it gets the answer. */
+  readonly uses: { entry: Entry; sent?: number }[]
+}
+
+/** Why a file did not open, in a word. */
+const wordOf = (error: unknown) =>
+  error instanceof DebridFailure ? error.kind : 'time over'
+
+/** Opens the file of an entry that the account has, for a search `ahead`: with no
+ * add, and with no entry taken from a check. */
+export async function openAhead(
+  client: DebridClient,
+  source: DebridSource,
+  id: string | undefined,
+  signal: AbortSignal,
+  ahead: Ahead,
+) {
+  let why = 'the account would change'
+  const theirs = ({ entry }: Ahead['uses'][number]) =>
+    ofCheck(client.account, entry)
+  try {
+    const ready = await inspectHeld(client, source, id, signal)
+    const torrent = { entry: { kind: 'torrents', id: id! } } as const
+    if (ready?.link !== undefined && !theirs(torrent)) {
+      const sent = moment()
+      const opened = await client.open(ready, signal)
+      const { download } = opened
+      const entry = { kind: 'downloads', id: download! } as const
+      const uses = download ? [torrent, { entry, sent }] : [torrent]
+      if (!uses.some(theirs)) {
+        ahead.uses.push(...uses)
+        return { ...opened, linkId: playbackFile({ url: ready.link }) }
+      }
+    }
+  } catch (error) {
+    // The play asks again, and says what comes of it.
+    why = wordOf(error)
+  }
+  ahead.giveUp(why)
+  return fail('preparing')
+}
+
+/** Gives the entries of an answer to the play that has it now. False when one of
+ * them is gone. */
+export async function takeUses({ uses }: Ahead) {
+  for (const { entry, sent } of uses)
+    if (!(await takeEntry(entry, sent))) return false
+  return true
 }
 
 /** Opens a file of an entry the account has, by the entry's id. */
