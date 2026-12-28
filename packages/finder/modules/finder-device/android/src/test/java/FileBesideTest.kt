@@ -13,7 +13,6 @@ import androidx.media3.common.Player
 import androidx.media3.datasource.FileDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
-import java.io.File
 import java.time.Duration
 import org.junit.After
 import org.junit.Assert.*
@@ -46,12 +45,12 @@ class FileBesideTest {
         surface.release()
     }
 
-    private fun file(name: String) = File(checkNotNull(javaClass.classLoader!!.getResource(name)).toURI()).path
+    private fun file(name: String) = checkNotNull(javaClass.classLoader!!.getResource(name)).toExternalForm()
 
-    private fun open(name: String = "keyframes.mkv"): PlayerView {
+    private fun open(name: String = "keyframes.mkv", silentMs: Long = 60_000): PlayerView {
         val view = titleView(activity, playback)
         stage.addView(view, 0, FrameLayout.LayoutParams(FileBeside.SIDE, FileBeside.SIDE))
-        beside = FileBeside(playback, view, file(name), FileDataSource.Factory(), emptyList(), null, { film }, 10_000) { said = it }
+        beside = FileBeside(playback, view, file(name), FileDataSource.Factory(), emptyList(), null, { film }, 60_000, silentMs) { said = it }
         view.player?.setVideoSurface(surface)
         return view
     }
@@ -92,6 +91,17 @@ class FileBesideTest {
         val ready = answer()
         assertEquals(aim, ready.at)
         assertNotNull(ready.player)
+    }
+
+    @Test fun aPictureThatWaitsForTheFilmIsNotLeftForBeingSlow() {
+        film = FilmPlace(4_200, moving = true)
+        val view = open(silentMs = 10_000)
+        pass(1_500)
+        val aim = view.player!!.currentPosition
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(12_000))
+        assertNull("The film is not there yet", said)
+        film = FilmPlace(aim - 20, moving = true)
+        assertNotNull(answer().player)
     }
 
     @Test fun aFilmThatOutranItIsJoinedFurtherOn() {

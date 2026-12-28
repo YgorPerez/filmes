@@ -101,10 +101,15 @@ internal class FileBeside(
     private val film: () -> FilmPlace?,
     /** How long it has to open. */
     limitMs: Long,
+    /** How long until its first picture, when that is less: then it is [Silent]. */
+    silentMs: Long = limitMs,
     private val done: (Result<FileTrial.Ready>) -> Unit,
 ) : Trial {
     /** The device has no room for a second picture, or not for this one. */
     class NoRoom(cause: Throwable? = null) : Exception(cause)
+
+    /** It showed no picture in the time it had for one, and another file is left to try. */
+    class Silent : FileTrial.Stuck()
 
     /** The title is this [player]'s once its [backstage] is live. */
     class Shown(val view: PlayerView, val player: ExoPlayer, val backstage: Backstage)
@@ -125,6 +130,7 @@ internal class FileBeside(
     /** It got ready at least once: the file opens, wherever the film is. */
     private var opened = false
     private val follow = Runnable { join() }
+    private val silent = Runnable { if (!opened && !pictured) end(Result.failure(Silent())) }
     private val late = Runnable { if (opened) finish() else end(Result.failure(FileTrial.Stuck())) }
 
     init {
@@ -159,6 +165,7 @@ internal class FileBeside(
         playback.openBeside(player, url, subtitles, aim)
         player.setPlaybackSpeed(playback.speed)
         player.prepare()
+        if (silentMs < limitMs) main.postDelayed(silent, silentMs)
         main.postDelayed(late, limitMs)
     }
 
@@ -219,6 +226,7 @@ internal class FileBeside(
     private fun end(result: Result<FileTrial.Ready>) {
         if (over) return
         over = true
+        main.removeCallbacks(silent)
         main.removeCallbacks(late)
         main.removeCallbacks(follow)
         // Not from inside its own callback.
@@ -240,6 +248,7 @@ internal class FileBeside(
         if (cancelled) return
         cancelled = true
         over = true
+        main.removeCallbacks(silent)
         main.removeCallbacks(late)
         main.removeCallbacks(follow)
         release()
