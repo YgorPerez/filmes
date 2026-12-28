@@ -20,6 +20,7 @@ import { FIXTURE_TODAY } from '../../packages/engine/test/paths.ts'
 import { addReleases } from '../../packages/engine/test/releases.ts'
 import { lengthenCatalog } from './long-catalog.ts'
 import { recordPosters } from './shelf-posters.ts'
+import { fillTitles } from './title-fixture.ts'
 
 /** The e2e files this run serves, in a stable order: each one's place gives
  * its port. `E2E_SPECS` (space-separated names, as the PR's CI passes the
@@ -95,8 +96,10 @@ const READ_FILES = new Set(['gallery', 'link-preview', 'releases'])
 
 /** The timings that ask whose picture each card shows (`shelf-posters.ts`). */
 const OWN_POSTERS = new Set([
+  'flow-baselines',
   'shelf-navigation',
   'search-results',
+  'title-pages',
   'long-lists',
 ])
 
@@ -114,6 +117,12 @@ const PREPARE = new Map<string, (copy: Copy) => void>([
         },
       ] as const,
   ),
+  // Its own preparation, which records the posters too.
+  [
+    'title-pages',
+    ({ database, config }) =>
+      fillTitles(database, join(config, '../recordings')),
+  ],
 ])
 interface Copy {
   readonly database: string
@@ -248,6 +257,7 @@ function additionalSources(file: string) {
   if (file === 'webrtc-signaling.e2e.ts')
     return ['--import', './e2e/torrent-addons.ts']
   return [
+    'flow-baselines.e2e.ts',
     'live.e2e.ts',
     'remotes.e2e.ts',
     'tv-page.e2e.ts',

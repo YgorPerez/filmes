@@ -1,6 +1,7 @@
 // How the timings of a command on the web press and what they slow down
-// (`first-command.e2e.ts`, #4426, and `shelf-navigation.e2e.ts`, #4428): the
-// same profiles, so their numbers stand side by side.
+// (`first-command.e2e.ts`, #4426, `shelf-navigation.e2e.ts`, #4428,
+// `page-transitions.e2e.ts`, #4431, and `title-pages.e2e.ts`, #4437): the same
+// profiles, so their numbers stand side by side.
 
 import { setTimeout as sleep } from 'node:timers/promises'
 import type {
@@ -50,19 +51,16 @@ export async function placeOf(target: Locator) {
   throw new Error('nothing to press')
 }
 
-export async function press(
+export type Box = Awaited<ReturnType<typeof placeOf>>
+
+/** The press alone: where the target is was asked before, so that two follow
+ * each other as fast as a hand gives them. */
+export async function pressAt(
   page: Page,
   cdp: CDPSession,
-  target: Locator,
+  box: Box,
   by: Input,
 ) {
-  if (by === 'keyboard') {
-    await target.focus()
-    await page.keyboard.down('Enter')
-    await sleep(HOLD_MS)
-    return page.keyboard.up('Enter')
-  }
-  const box = await placeOf(target)
   const [x, y] = [box.x + box.width / 2, box.y + box.height / 2]
   if (by === 'touch') {
     const touch = (type: 'touchStart' | 'touchEnd', touchPoints: object[]) =>
@@ -96,6 +94,24 @@ export async function swipe(
   await touch('touchEnd', [])
 }
 
+/** A key, held as long as a press is. */
+export async function pressKey(page: Page, key: string) {
+  await page.keyboard.down(key)
+  await sleep(HOLD_MS)
+  await page.keyboard.up(key)
+}
+
+export async function press(
+  page: Page,
+  cdp: CDPSession,
+  target: Locator,
+  by: Input,
+) {
+  if (by !== 'keyboard') return pressAt(page, cdp, await placeOf(target), by)
+  await target.focus()
+  return pressKey(page, 'Enter')
+}
+
 /** When the page could be used and when everything in its window was there,
  * from the start of its load. */
 export const readiness = (page: Page) =>
@@ -116,8 +132,9 @@ export const readiness = (page: Page) =>
         [...document.images].every((image) => {
           if (image.complete) return true
           // A picture past the row's edge is asked for as it comes near.
-          const { top, left } = image.getBoundingClientRect()
-          return top > innerHeight || left > innerWidth
+          // One above the window, on a page she comes back to, never is.
+          const { top, left, bottom } = image.getBoundingClientRect()
+          return top > innerHeight || left > innerWidth || bottom < 0
         })
       if (usable && whole) break
       await frame()

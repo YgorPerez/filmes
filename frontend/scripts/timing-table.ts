@@ -1,4 +1,5 @@
-// The tables of the timings on the web (`shelf-report.ts`, `search-report.ts`).
+// The tables of the timings on the web (`shelf-report.ts`, `search-report.ts`,
+// `transition-report.ts`, `title-report.ts`).
 
 export interface Launch {
   readonly project: string

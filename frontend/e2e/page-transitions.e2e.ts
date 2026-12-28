@@ -4,7 +4,7 @@
 import { appendFileSync } from 'node:fs'
 import { loadavg } from 'node:os'
 import { setTimeout as sleep } from 'node:timers/promises'
-import type { CDPSession, Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { readTrace } from '../scripts/command-timing'
 import {
   transitionAnswer,
@@ -14,10 +14,12 @@ import {
 import {
   CATEGORIES,
   contextOptions,
-  HOLD_MS,
   placeOf,
+  pressAt,
+  pressKey,
   readiness,
   slowDown,
+  type Box,
   type Input,
 } from './command-launch'
 import { compressedSite } from './compressed-site'
@@ -302,31 +304,6 @@ const steps = (samples: readonly Sample[]) => {
   return all.filter(({ says }, i) => says !== all[i - 1]?.says)
 }
 
-type Box = Awaited<ReturnType<typeof placeOf>>
-
-/** The press alone: where the target is was asked before, so that two follow
- * each other as fast as a hand gives them. */
-async function pressAt(page: Page, cdp: CDPSession, box: Box, by: Input) {
-  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2]
-  if (by === 'touch') {
-    const touch = (type: string, touchPoints: object[]) =>
-      cdp.send('Input.dispatchTouchEvent', { type, touchPoints } as never)
-    await touch('touchStart', [{ x, y }])
-    await sleep(HOLD_MS)
-    return touch('touchEnd', [])
-  }
-  await page.mouse.move(x, y)
-  await page.mouse.down()
-  await sleep(HOLD_MS)
-  return page.mouse.up()
-}
-
-const enter = async (page: Page) => {
-  await page.keyboard.down('Enter')
-  await sleep(HOLD_MS)
-  await page.keyboard.up('Enter')
-}
-
 test(
   'the time of a command on the tabs and on a menu',
   { tag: '@layout' },
@@ -425,7 +402,7 @@ test(
       const pressTab = async (id: Tab) => {
         if (by !== 'keyboard') return pressAt(page, cdp, places[id], by)
         await tab(page, TABS[id]).focus()
-        return enter(page)
+        return pressKey(page, 'Enter')
       }
       const visit = (name: string, id: Tab) =>
         command(name, pageOf(id), () => pressTab(id))
@@ -467,7 +444,9 @@ test(
           const box = await placeOf(button)
           if (by === 'keyboard') await button.focus()
           await command(`${name} menu, ${turn}`, { kind: 'menu' }, () =>
-            by === 'keyboard' ? enter(page) : pressAt(page, cdp, box, by),
+            by === 'keyboard'
+              ? pressKey(page, 'Enter')
+              : pressAt(page, cdp, box, by),
           )
           await command(`close the ${name} menu`, { kind: 'closed' }, () =>
             by === 'keyboard'

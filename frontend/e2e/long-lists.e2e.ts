@@ -12,6 +12,7 @@ import {
   contextOptions,
   HOLD_MS,
   press,
+  pressKey,
   readiness,
   slowDown,
   swipe,
@@ -214,11 +215,7 @@ test(
       if (by === 'pointer') await page.mouse.move(middle.x, middle.y)
       let isFirst = true
 
-      const key = async (name: string) => {
-        await page.keyboard.down(name)
-        await sleep(HOLD_MS)
-        await page.keyboard.up(name)
-      }
+      const key = (name: string) => pressKey(page, name)
       /** One turn of the wheel, one swipe, or a page by its key. */
       const step = (dir: 1 | -1, moves?: number) => {
         if (by === 'keyboard') return key(dir > 0 ? 'PageDown' : 'PageUp')
