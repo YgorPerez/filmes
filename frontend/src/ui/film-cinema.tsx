@@ -28,6 +28,7 @@ export default function FilmCinema({
     <Cinemas
       key={owner}
       owner={owner}
+      today={data.schedules[0]?.today}
       filmTitles={data.titles?.[film] ?? []}
       schedules={data.schedules}
       refresh={requestCinemaSeats}

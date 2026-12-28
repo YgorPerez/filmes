@@ -59,6 +59,43 @@ function mockListings(count = 1, moocaId = '13') {
   })
 }
 
+function useLocalClock() {
+  mockListings()
+  // The site's engine captured the pinned fixture date before this test.
+  vi.stubEnv('FILMES_HOJE', undefined)
+  vi.resetModules()
+  onTestFinished(async () => {
+    const scope = await import('./server-env')
+    process.off('exit', scope.closeAuthDatabases)
+    scope.closeAuthDatabases()
+  })
+}
+
+test('drops started sessions in São Paulo even on a cache hit', async () => {
+  useLocalClock()
+  const { cinemaSchedules } = await import('./cinema-schedules')
+  vi.setSystemTime(new Date('2026-11-20T16:09Z'))
+  expect((await cinemaSchedules())[0].showtimes).toHaveLength(1)
+  vi.setSystemTime(new Date('2026-11-20T16:10Z'))
+  const [mooca, guarulhos] = await cinemaSchedules()
+  expect(mooca.showtimes).toHaveLength(0)
+  expect(guarulhos.showtimes).toHaveLength(1)
+})
+
+test('a slow listing that crosses midnight cannot offer yesterday again', async () => {
+  useLocalClock()
+  const read = fetch
+  vi.stubGlobal('fetch', (input: string) => {
+    vi.setSystemTime(new Date('2026-11-21T03:00Z'))
+    return read(input)
+  })
+  const { cinemaSchedules } = await import('./cinema-schedules')
+  vi.setSystemTime(new Date('2026-11-21T02:59Z'))
+  const [mooca] = await cinemaSchedules()
+  expect(mooca.today).toBe('2026-11-21')
+  expect(mooca.showtimes).toHaveLength(0)
+})
+
 const ingressoSession = {
   id: '17',
   enabled: true,

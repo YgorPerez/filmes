@@ -18,6 +18,7 @@ import {
 } from '@filmes/finder/cinema-schedules'
 import { useShowtimeFilters } from './use-showtime-filters'
 import { Exclusions, ShowtimeFilters } from './showtime-filters'
+import { FilmShowtimeFilters } from './film-showtime-filters'
 import { Screen } from './ds/page-head'
 
 const CinemaCheckout = lazy(() => import('./cinema-checkout'))
@@ -28,7 +29,9 @@ const fold = (text: string) =>
 function CheckSeats({
   item,
   inventory,
+  compact,
 }: {
+  compact?: boolean
   item: Showtime
   inventory: Inventory
 }) {
@@ -40,23 +43,55 @@ function CheckSeats({
       .finally(() => setPending(false))
   }
   return (
-    <div className="flex flex-wrap gap-2">
+    <div className={compact ? 'flex flex-col' : 'flex flex-wrap gap-2'}>
       {item.canCheckSeats && (
         <Button
           variant="secondary"
+          aria-label={
+            compact
+              ? [
+                  item.time,
+                  pending ? 'Verificando assentos' : 'Verificar assentos',
+                  item.title,
+                  dateLabel(item.day),
+                  item.room,
+                  item.cinema.name,
+                ].join(' · ')
+              : undefined
+          }
           onClick={check}
           disabled={!!inventory.pending}
         >
-          {pending ? 'Verificando assentos' : 'Verificar assentos'} ·{' '}
-          {item.time}
+          {compact ? (
+            <strong className="tabular-nums">
+              {item.time}
+              {pending && '…'}
+            </strong>
+          ) : (
+            (pending ? 'Verificando assentos' : 'Verificar assentos') +
+            ' · ' +
+            item.time
+          )}
         </Button>
       )}
-      <ShowtimeLink showtime={item} />
+      <ShowtimeLink
+        showtime={item}
+        fallback={compact && item.canCheckSeats}
+        compact={compact}
+      />
     </div>
   )
 }
 
-function ShowtimeLink({ showtime }: { showtime: Showtime }) {
+function ShowtimeLink({
+  showtime,
+  fallback,
+  compact,
+}: {
+  showtime: Showtime
+  fallback?: boolean
+  compact?: boolean
+}) {
   const { checkout, cinema, time, room, day } = showtime
   return (
     <AppLink
@@ -64,8 +99,10 @@ function ShowtimeLink({ showtime }: { showtime: Showtime }) {
       target="_blank"
       rel="noreferrer"
       className={buttonClass({
-        variant: 'secondary',
-        className: 'tabular-nums',
+        variant: fallback ? 'quiet' : 'secondary',
+        className: fallback
+          ? 'text-caption text-fg-2 underline'
+          : 'tabular-nums',
       })}
       aria-label={[
         time,
@@ -76,13 +113,18 @@ function ShowtimeLink({ showtime }: { showtime: Showtime }) {
         checkout ? 'Abrir venda oficial' : 'Ver cinema',
       ].join(' · ')}
     >
-      {time}
-      {!checkout && ' · Ver cinema'}
+      {!fallback && time}
+      {compact
+        ? checkout
+          ? 'Venda oficial ↗'
+          : 'Ver cinema'
+        : !checkout && ' · Ver cinema'}
     </AppLink>
   )
 }
 
 type FilmTimesProps = {
+  compact?: boolean
   items: Showtime[]
   inventory: Inventory
   blocks: ReturnType<typeof filterShowtimes>['blocks']
@@ -98,16 +140,26 @@ function FilmTimes(props: FilmTimesProps) {
       item.day,
       item.cinema.id,
       item.room,
+      item.title,
       item.features,
       item.preSale,
       item.price,
       item.fee,
+      item.canCheckSeats,
       item.seatMap !== undefined && seatCheckKey(item),
     ]),
   )
   return (
     <article className="flex flex-col gap-3 rounded-md border border-line bg-raised p-4">
-      <h3 className="text-title-m">{first.title}</h3>
+      <h3 className="text-title-m">
+        {props.compact ? props.label(first.cinema) : first.title}
+      </h3>
+      {props.compact &&
+        items.some((item) => item.canCheckSeats && !props.blocks.get(item)) && (
+          <p className="text-caption text-fg-2">
+            Escolha um horário para ver os assentos.
+          </p>
+        )}
       {[...rooms].map(([key, times]) => (
         <RoomTimes key={key} {...props} items={times} />
       ))}
@@ -115,7 +167,14 @@ function FilmTimes(props: FilmTimesProps) {
   )
 }
 
+function shortTag(feature: string) {
+  if (feature === 'Dublado') return 'Dub'
+  if (feature === 'Legendado') return 'Leg'
+  return feature
+}
+
 function RoomTimes({
+  compact,
   items: times,
   blocks,
   inventory,
@@ -125,17 +184,33 @@ function RoomTimes({
   const item = times[0]!
   const { day, cinema, room, features, preSale } = item
   const block = blocks.get(item)
+  const unknown = missing.get(item)
   return (
     <div className="flex flex-col gap-2 border-t border-line pt-3">
-      <p className="text-body-m font-bold">{label(cinema)}</p>
-      <p className="text-caption text-fg-2">
-        {[dateLabel(day), room, ...features, saleLabel(preSale)].join(' · ')}
-      </p>
-      <p className="text-caption text-fg-2">{ticketPrice(item)}</p>
-      {!!missing.get(item)?.length && (
-        <p className="text-caption">
-          Conferir: {missing.get(item)?.join(', ')}
+      {!compact && <p className="text-body-m font-bold">{label(cinema)}</p>}
+      {compact ? (
+        <div className="flex flex-wrap items-center gap-1.5 text-caption">
+          {[...new Set(features)].map((feature) => (
+            <span
+              key={feature}
+              className="rounded-sm bg-sunken px-2 py-1 font-bold"
+            >
+              <span aria-hidden="true">{shortTag(feature)}</span>
+              <span className="sr-only">{feature}</span>
+            </span>
+          ))}
+          <span className="text-fg-2">
+            {[dateLabel(day).slice(0, 5), room, saleLabel(preSale)].join(' · ')}
+          </span>
+        </div>
+      ) : (
+        <p className="text-caption text-fg-2">
+          {[dateLabel(day), room, ...features, saleLabel(preSale)].join(' · ')}
         </p>
+      )}
+      <p className="text-caption text-fg-2">{ticketPrice(item)}</p>
+      {!!unknown?.length && (
+        <p className="text-caption">Conferir: {unknown.join(', ')}</p>
       )}
       {item.seatMap && !block && (
         <p className="text-caption">
@@ -160,7 +235,12 @@ function RoomTimes({
       ) : (
         <div className="flex flex-wrap gap-2">
           {times.map((item) => (
-            <CheckSeats key={item.id} item={item} inventory={inventory} />
+            <CheckSeats
+              compact={compact}
+              key={item.id}
+              item={item}
+              inventory={inventory}
+            />
           ))}
         </div>
       )}
@@ -168,10 +248,23 @@ function RoomTimes({
   )
 }
 
-function Coverage({ schedules }: { schedules: CinemaSchedule[] }) {
-  const missing = schedules.filter(
-    (schedule) => schedule.unavailable || schedule.failedDays.length > 0,
-  )
+function Coverage({
+  schedules,
+  days,
+}: {
+  schedules: CinemaSchedule[]
+  days?: Set<string>
+}) {
+  const missing = schedules
+    .map((schedule) => ({
+      ...schedule,
+      failedDays: schedule.failedDays.filter(
+        (day) => !days?.size || days.has(day),
+      ),
+    }))
+    .filter(
+      (schedule) => schedule.unavailable || schedule.failedDays.length > 0,
+    )
   return (
     <div className="flex flex-col gap-1 text-caption text-fg-2">
       {missing.length > 0 && (
@@ -218,10 +311,12 @@ function matchingFilms(
   filters: ReturnType<typeof useShowtimeFilters>,
   radius: ReturnType<typeof useCinemaRadius>,
   exact: ReadonlySet<string> | undefined,
+  selectedDays?: Set<string>,
 ) {
   const query = fold(search)
   const items = schedules
     .flatMap((schedule) => schedule.showtimes)
+    .filter((item) => !selectedDays?.size || selectedDays.has(item.day))
     .filter((item) => mode === null || item.preSale === mode)
     .filter((item) =>
       exact
@@ -246,6 +341,7 @@ function matchingFilms(
         reasons.push('Fora do raio')
       return reasons
     },
+    { showSeatRequirement: !selectedDays },
   )
 }
 
@@ -256,6 +352,7 @@ function matches(title: string | null, query: string) {
 type CinemasProps = {
   refresh?: Refresh
   filmTitles?: string[]
+  today?: string
   initialTitles?: string[]
   initialTitle?: string
   allShowtimes?: boolean
@@ -269,6 +366,7 @@ export function Cinemas({
   initialTitle,
   initialTitles,
   filmTitles,
+  today,
   allShowtimes = false,
   owner,
   schedules,
@@ -279,7 +377,18 @@ export function Cinemas({
   const [mode, setMode] = useState<boolean | null>(
     initialTitle && !allShowtimes ? false : null,
   )
-  const filters = useShowtimeFilters(owner)
+  const days =
+    filmTitles &&
+    [
+      ...new Set(
+        schedules.flatMap((schedule) =>
+          schedule.showtimes
+            .filter((item) => filmTitles.includes(item.title))
+            .map((item) => item.day),
+        ),
+      ),
+    ].sort()
+  const filters = useShowtimeFilters(owner, days)
   const { inventory, updated } = useInventory(schedules, filters, refresh)
   const exact =
     filmTitles ??
@@ -291,23 +400,46 @@ export function Cinemas({
     filters,
     radius,
     exact && new Set(exact),
+    days && filters.days,
   )
+  const distance = (
+    <CinemaRadius
+      location={location}
+      radius={radius}
+      cinemas={schedules.map((schedule) => schedule.cinema)}
+    />
+  )
+  const coverage = (
+    <Coverage schedules={schedules} days={days && filters.days} />
+  )
+  const comparison = <SeatComparison items={results} inventory={inventory} />
+  const exclusions = <Exclusions excluded={excluded} compact={!!days} />
   const programme = (
     <>
-      <CinemaRadius
-        location={location}
-        radius={radius}
-        cinemas={schedules.map((schedule) => schedule.cinema)}
-      />
-      <ShowtimeFilters schedules={schedules} filters={filters} />
-      <Coverage schedules={schedules} />
-      <SeatComparison items={results} inventory={inventory} />
-      <Exclusions excluded={excluded} />
+      {days ? (
+        <FilmShowtimeFilters
+          days={days}
+          today={today}
+          filters={filters}
+          radius={radius}
+        >
+          {distance}
+        </FilmShowtimeFilters>
+      ) : (
+        <>
+          {distance}
+          <ShowtimeFilters schedules={schedules} filters={filters} />
+          {coverage}
+          {comparison}
+          {exclusions}
+        </>
+      )}
       {!filters.invalid &&
         !filters.seats.invalid &&
         !schedules.every((schedule) => schedule.unavailable) &&
         (results.length > 0 || !excluded.length) && (
           <FilmResults
+            compact={!!days}
             inventory={inventory}
             blocks={blocks}
             items={results}
@@ -315,6 +447,13 @@ export function Cinemas({
             missing={missing}
           />
         )}
+      {days && (
+        <>
+          {comparison}
+          {exclusions}
+          {coverage}
+        </>
+      )}
     </>
   )
   if (filmTitles) return <div className="flex flex-col gap-4">{programme}</div>
@@ -337,6 +476,7 @@ export function Cinemas({
 }
 
 function FilmResults({
+  compact,
   inventory,
   blocks,
   missing,
@@ -348,10 +488,12 @@ function FilmResults({
   blocks: ReturnType<typeof filterShowtimes>['blocks']
   missing: Map<Showtime, string[]>
   radius: ReturnType<typeof useCinemaRadius>
+  compact?: boolean
 }) {
   const groups = radius.groups(
     items,
     (item) => !!blocks.get(item) && !missing.get(item)?.length,
+    (item) => (compact ? item.cinema.id : item.title),
   )
   const { label } = radius
   return groups.every((group) => !group.films.size) ? (
@@ -361,18 +503,22 @@ function FilmResults({
       ({ title: heading, films }) =>
         films.size > 0 && (
           <section key={heading} className="flex flex-col gap-3">
-            <h2 className="text-title-m">{heading}</h2>
-            {[...films.values()].some((times) =>
-              times.some((item) => !blocks.get(item)),
-            ) && (
-              <p className="text-body-m text-fg-2">
-                Assentos não verificados nos horários sem indicação de lugares.
-                Confira no site de venda.
-              </p>
+            {(!compact || heading !== 'A conferir') && (
+              <h2 className="text-title-m">{heading}</h2>
             )}
+            {!compact &&
+              [...films.values()].some((times) =>
+                times.some((item) => !blocks.get(item)),
+              ) && (
+                <p className="text-body-m text-fg-2">
+                  Assentos não verificados nos horários sem indicação de
+                  lugares. Confira no site de venda.
+                </p>
+              )}
             <div className="grid items-start gap-4 min-[900px]:grid-cols-2">
               {[...films].map(([title, items]) => (
                 <FilmTimes
+                  compact={compact}
                   inventory={inventory}
                   blocks={blocks}
                   missing={missing}

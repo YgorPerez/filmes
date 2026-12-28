@@ -61,7 +61,11 @@ export function useCinemaRadius(owner: string) {
   function outsideRadius(cinema: Cinema) {
     return !invalid && proximity(cinema) > limit
   }
-  function groups(items: Showtime[], verified: (item: Showtime) => boolean) {
+  function groups(
+    items: Showtime[],
+    verified: (item: Showtime) => boolean,
+    key: (item: Showtime) => string,
+  ) {
     const confirmed: Showtime[] = []
     const nearby: Showtime[] = []
     const outside: Showtime[] = []
@@ -73,12 +77,12 @@ export function useCinemaRadius(owner: string) {
     return [
       {
         title: 'Assentos disponíveis',
-        films: Map.groupBy(confirmed, (item) => item.title),
+        films: Map.groupBy(confirmed, key),
       },
-      { title: 'A conferir', films: Map.groupBy(nearby, (item) => item.title) },
+      { title: 'A conferir', films: Map.groupBy(nearby, key) },
       {
         title: 'Favoritos fora do raio',
-        films: Map.groupBy(outside, (item) => item.title),
+        films: Map.groupBy(outside, key),
       },
     ]
   }

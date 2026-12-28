@@ -187,7 +187,12 @@ function seatReason(map: SeatMap, choice: Choices['D-BOX']) {
   return undefined
 }
 
-function check(item: Showtime, choices: Choices, seats: SeatCriteria) {
+function check(
+  item: Showtime,
+  choices: Choices,
+  seats: SeatCriteria,
+  showSeatRequirement: boolean,
+) {
   const match = seatBlock(
     item.seatMap,
     seats.partySize,
@@ -202,7 +207,10 @@ function check(item: Showtime, choices: Choices, seats: SeatCriteria) {
   }
   if (match.status === 'unavailable')
     violations.push('Sem bloco de assentos para o grupo')
-  if (!item.seatMap || (!block && item.seatMap.incomplete))
+  if (
+    showSeatRequirement &&
+    (!item.seatMap || (!block && item.seatMap.incomplete))
+  )
     missing.push(seatRequirement(seats.partySize, seats.minimumRow))
   return { item, missing, preferred, violations, block }
 }
@@ -212,9 +220,10 @@ export function filterShowtimes(
   choices: Choices,
   seats: SeatCriteria,
   exclusions: (item: Showtime) => string[],
+  { showSeatRequirement = true } = {},
 ) {
   const checked = items.map((item) => {
-    const match = check(item, choices, seats)
+    const match = check(item, choices, seats, showSeatRequirement)
     match.violations.push(...exclusions(item))
     return match
   })

@@ -167,7 +167,8 @@ export function useTitleTabs(
       setOpen({ film: page.id, hash: paged ? to : '', tab: next }),
     )
     // The part she opens starts right under the tabs.
-    if (stuck) panelOf(bar.current!, next)?.scrollIntoView()
+    if (bar.current && (stuck || next === 'cinema'))
+      panelOf(bar.current, next)?.scrollIntoView()
   }
   return { tabs, tab, choose, bar }
 }
