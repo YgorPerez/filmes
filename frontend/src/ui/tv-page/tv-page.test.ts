@@ -184,21 +184,25 @@ async function paired(
     {
       code: ({ code: shown }) => void log.push(shown),
       trouble: (why) => void log.push(why),
+      awake: (on) => void log.push(on ? 'awake' : 'asleep'),
     },
     async (ms) => void log.push(ms),
   )
   return { end, log }
 }
 
-test('a code is shown until it is confirmed, or runs out', async () => {
+test('a code is shown, with the screen kept on, until it is confirmed or runs out', async () => {
   expect(await paired([code], ['waiting', 'confirmed'])).toEqual({
     end: 'confirmed',
-    log: ['ABCDEFGH', 5000, 5000],
+    log: ['ABCDEFGH', 'awake', 5000, 5000, 'asleep'],
   })
-  expect((await paired([code], ['expired'])).end).toBe('expired')
+  expect(await paired([code], ['expired'])).toEqual({
+    end: 'expired',
+    log: ['ABCDEFGH', 'awake', 5000, 'asleep'],
+  })
 })
 
-test('with no code to show it says why, and asks again', async () => {
+test('with no code to show it says why, and asks again, letting the screen dim', async () => {
   const { log } = await paired(
     ['offline', 'service', 'busy', code],
     ['confirmed'],
@@ -211,7 +215,9 @@ test('with no code to show it says why, and asks again', async () => {
     'busy',
     6e4,
     'ABCDEFGH',
+    'awake',
     5e3,
+    'asleep',
   ])
 })
 

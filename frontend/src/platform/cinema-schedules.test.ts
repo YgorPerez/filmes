@@ -59,6 +59,136 @@ function mockListings(count = 1) {
   })
 }
 
+const ingressoSession = {
+  id: '17',
+  enabled: true,
+  price: 35,
+  date: { localDate: '2026-11-20T21:30:00-03:00' },
+  types: [{ name: 'Normal', alias: '2D' }, { name: 'Legendado' }],
+  siteURL: 'https://checkout.ingresso.com/?sessionId=17&partnership=home',
+}
+
+function ingressoFilm(sessions: unknown[], inPreSale?: boolean) {
+  return {
+    title: 'Lua',
+    originalTitle: 'Moon',
+    inPreSale,
+    rooms: [{ name: 'Sala 2', sessions }],
+  }
+}
+
+test('recovers Mooca after HTTP 403 without opening the reader or trusting unrelated checkouts', async () => {
+  const reader = vi.fn<() => Promise<unknown>>()
+  vi.stubEnv('FILMES_GRAVACOES', '../tests/fixture/gravacoes')
+  vi.stubGlobal('offlineCinemark', reader)
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
+  })
+  vi.stubGlobal('fetch', async (input: string) => {
+    if (
+      input !==
+      'https://api-content.ingresso.com/v0/sessions/city/1/theater/954/partnership/home'
+    )
+      return new Response(null, { status: 403 })
+    return Response.json([
+      { date: '2026-11-19', movies: [] },
+      {
+        date: '2026-11-20',
+        movies: [
+          ingressoFilm([ingressoSession, { enabled: false }], true),
+          ingressoFilm([{ ...ingressoSession, id: '18' }]),
+        ],
+      },
+      { date: '2026-11-21', movies: [ingressoFilm([ingressoSession])] },
+    ])
+  })
+  const { cinemaSchedules } = await import('./cinema-schedules')
+  const [mooca, guarulhos] = await cinemaSchedules()
+  expect(mooca).toMatchObject({
+    days: ['2026-11-20'],
+    failedDays: ['2026-11-21'],
+    showtimes: [
+      {
+        id: '17',
+        title: 'Lua',
+        originalTitle: 'Moon',
+        room: 'Sala 2',
+        day: '2026-11-20',
+        time: '21:30',
+        price: 35,
+        features: ['2D', 'Legendado'],
+        preSale: true,
+        checkout: ingressoSession.siteURL,
+        canCheckSeats: true,
+      },
+      { id: '18', preSale: null, checkout: null },
+    ],
+  })
+  expect(mooca.showtimes[1].canCheckSeats).toBeUndefined()
+  expect(guarulhos.unavailable).toBe(true)
+  expect(reader).not.toHaveBeenCalled()
+})
+
+test('a slow Guarulhos calendar survives a complete Mooca outage with a bounded deadline', async () => {
+  mockListings()
+  const respond = fetch
+  const deadlines = new Map<AbortSignal, number>()
+  const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+    const signal = new AbortController().signal
+    deadlines.set(signal, ms)
+    return signal
+  })
+  onTestFinished(() => timeout.mockRestore())
+  vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+    const url = new URL(input)
+    if (url.hostname !== 'www.internacionalshopping.com')
+      return new Response(null, { status: 503 })
+    const budget = deadlines.get(init.signal!)
+    const elapsed = url.search ? 100 : 6582
+    if (!budget || budget > 15_000 || elapsed > budget)
+      throw new DOMException('timeout', 'TimeoutError')
+    return respond(input)
+  })
+  const { cinemaSchedules } = await import('./cinema-schedules')
+  const [mooca, guarulhos] = await cinemaSchedules()
+  expect(mooca.unavailable).toBe(true)
+  expect(guarulhos.showtimes).toMatchObject([{ title: 'Luna', time: '17:20' }])
+})
+
+test('a malformed programme marks Mooca unavailable, logs only causes and retries after a total outage', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  onTestFinished(() => {
+    warn.mockRestore()
+  })
+  vi.stubGlobal('fetch', async (input: string) => {
+    if (new URL(input).hostname === 'api-content.ingresso.com')
+      return Response.json([
+        {
+          date: '2026-11-20',
+          movies: [ingressoFilm([{ ...ingressoSession, id: 'private' }])],
+        },
+      ])
+    throw new TypeError('private')
+  })
+  const { cinemaSchedules } = await import('./cinema-schedules')
+  expect(await cinemaSchedules()).toMatchObject([
+    { unavailable: true, failedDays: ['2026-11-20'], showtimes: [] },
+    { unavailable: true, showtimes: [] },
+  ])
+  expect(warn).toHaveBeenCalledWith(
+    'Cinema schedule unavailable',
+    'invalid showtime',
+  )
+  expect(warn).toHaveBeenCalledWith('Cinema schedule unavailable', 'TypeError')
+  expect(JSON.stringify(warn.mock.calls)).not.toContain('private')
+  mockListings()
+  expect(await cinemaSchedules()).toMatchObject([
+    { unavailable: false },
+    { unavailable: false },
+  ])
+})
+
 test('keeps complete days and never offers an unrelated checkout', async () => {
   const { cinemaSchedules } = await import('./cinema-schedules')
   mockListings()

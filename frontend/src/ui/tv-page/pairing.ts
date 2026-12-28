@@ -5,6 +5,9 @@ export type PairingScreen = {
   code: (code: Code) => void
   /** No code to show. */
   trouble: (why: NoCode) => void
+  /** Keeps the screen on while a code shows (#4641): a TV whose screensaver
+   * comes on stops asking whether it was confirmed. */
+  awake: (on: boolean) => void
 }
 
 /** One code on the screen, until it is confirmed or runs out (#4024). */
@@ -20,10 +23,39 @@ export async function pairing(
     code = await site.code()
   }
   screen.code(code)
-  for (;;) {
-    await wait(code.interval * 1000)
-    // The server is who says it ran out: this TV's clock may have stopped.
-    const answer = await site.confirmed(code)
-    if (answer !== 'waiting') return answer
+  screen.awake(true)
+  try {
+    for (;;) {
+      await wait(code.interval * 1000)
+      // The server is who says it ran out: this TV's clock may have stopped.
+      const answer = await site.confirmed(code)
+      if (answer !== 'waiting') return answer
+    }
+  } finally {
+    screen.awake(false)
+  }
+}
+
+/** The browser's screen wake lock, asked again when the page shows again: the
+ * browser lets it go when the page is hidden. */
+export function screenAwake() {
+  let wanted = false
+  let lock: Promise<WakeLockSentinel | undefined> | undefined
+  const follow = () => {
+    if (!wanted || document.hidden) {
+      void lock?.then((held) => held?.release())
+      lock = undefined
+      return
+    }
+    // Missing on a page without HTTPS; a refusal leaves the screen to dim, and
+    // the code still shows.
+    lock ??= (navigator as Partial<Navigator>).wakeLock
+      ?.request('screen')
+      .catch(() => undefined)
+  }
+  document.addEventListener('visibilitychange', follow)
+  return (on: boolean) => {
+    wanted = on
+    follow()
   }
 }
