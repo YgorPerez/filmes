@@ -1,15 +1,18 @@
 // The pages Você opens on the TV.
 import { memo, useMemo } from 'react'
 import {
+  account,
   accountOf,
   device,
   network,
   client,
   liveClient,
+  openSource,
   siteQr,
 } from './app-device'
 import { type Screen } from './app-screens'
 import { ImportScreen } from './import-screen'
+import { MAL_EXPORT, SERVICES_WORDS } from './service-connections'
 import { PersonalStatsArea } from './personal-stats-screen'
 import { SiteQrScreen } from './site-links'
 import { TasteScreen } from './taste-screen'
@@ -130,9 +133,17 @@ export const ImportPage = memo(function ImportPage({
       key={screen.profile.person}
       name={screen.profile.name}
       send={(input) =>
-        network('importar', { ...input, person: screen.profile.person })
+        // Her services are of her own Conta, which may be in no Casa.
+        screen.myAnimeList
+          ? account.importFile(screen.profile.person, input)
+          : network('importar', { ...input, person: screen.profile.person })
       }
-      from={screen.back && TASTE_WORDS.title}
+      from={
+        screen.myAnimeList
+          ? SERVICES_WORDS.title
+          : screen.back && TASTE_WORDS.title
+      }
+      openMyAnimeList={screen.myAnimeList && (() => openSource(MAL_EXPORT))}
       back={() => setScreen(screen.back ?? screen.menu)}
       history={() =>
         setScreen({

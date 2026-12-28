@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
 import { personRate, watchlistAdd } from '../../src/index.ts'
 import { traktPage } from '../sources/trakt-paging.ts'
 import type { TraktSite } from '../sources/trakt-site.ts'
+import { skipsPauses } from './no-pauses.ts'
 import {
   FILM,
   FIRST,
@@ -21,8 +22,12 @@ import { FILMS, person, rated, watched } from './two-services.ts'
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date('2026-11-20T10:00:00Z'))
+  skipsPauses()
 })
-afterEach(() => void vi.useRealTimers())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+})
 
 // A send in several requests
 

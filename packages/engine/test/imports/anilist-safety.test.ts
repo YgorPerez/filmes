@@ -1,10 +1,10 @@
-// Seeds of `anilist-sequences.ts`: in five files, for the time each may take. Together they catch each rule of hers when it is
+// Seeds of `anilist-sequences.ts`: in seven files, for the time each may take. Together they catch each rule of hers when it is
 // broken on purpose, so a change to the steps asks for new ones.
 import { expect, test } from 'vite-plus/test'
 import { useAnime } from '../anime-shows.ts'
 import { played } from './anilist-sequences.ts'
 
-test.each([0, 1, 1003, 1012, 1020])(
+test.each([0, 1003])(
   'nothing of hers is lost or changed (seed %i)',
   async (seed) => {
     const { done, back, wrong } = await played(useAnime(), seed)

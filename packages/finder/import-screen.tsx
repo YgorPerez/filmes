@@ -8,6 +8,7 @@ import { Choice, label, primaryLabel } from './access'
 import { body } from './cinema'
 import { BackLink, ListRow, PageTitle, SectionTitle } from './page-parts'
 import { SearchField } from './search-field'
+import { SERVICES_WORDS } from './service-connections'
 
 type FileInput = {
   original: string
@@ -223,6 +224,9 @@ export function Summary({ report: r }: { report: Report }) {
   )
 }
 
+const MAL = 'MyAnimeList'
+const FILE_STEP = SERVICES_WORDS.file.step
+
 /** The step's one main action; the TV's focus lands on it. */
 function mainAction(title: string, press: () => void) {
   return (
@@ -238,6 +242,7 @@ export function ImportScreen({
   back,
   history,
   web,
+  openMyAnimeList,
   television = Platform.isTV,
   from = television ? 'Ajustes' : 'Sua Conta',
 }: {
@@ -248,6 +253,8 @@ export function ImportScreen({
   back: () => void
   history: () => void
   web: () => void
+  /** She came for the file of MyAnimeList, and is asked for it alone (#5146). */
+  openMyAnimeList?: (() => void) | undefined
   television?: boolean
 }) {
   useEffect(
@@ -362,7 +369,18 @@ export function ImportScreen({
       {error &&
         (step.kind === 'queue' || step.kind === 'search') &&
         action('Abrir o site', web)}
-      {step.kind === 'start' && (
+      {step.kind === 'start' && openMyAnimeList && (
+        <>
+          {FILE_STEP.steps(MAL).map((line, index) => (
+            <Text key={line} className={body}>
+              {`${index + 1}. ${line}`}
+            </Text>
+          ))}
+          {mainAction(FILE_STEP.pick, pick)}
+          {action(FILE_STEP.open(MAL), openMyAnimeList)}
+        </>
+      )}
+      {step.kind === 'start' && !openMyAnimeList && (
         <>
           <Text className={body}>
             Letterboxd, Trakt, IMDb, Simkl, TV Time, Netflix, AniList (JSON),
@@ -419,7 +437,18 @@ export function ImportScreen({
         <>
           <SectionTitle>Importação concluída</SectionTitle>
           <Summary report={step.report} />
-          {action('Resolver títulos pendentes', queue)}
+          {openMyAnimeList && (
+            <>
+              <Text className={body}>
+                {step.report.source === 'myanimelist'
+                  ? FILE_STEP.done(MAL)
+                  : FILE_STEP.other(MAL, sources[step.report.source]!)}
+              </Text>
+              {mainAction(FILE_STEP.back, back)}
+            </>
+          )}
+          {!(openMyAnimeList && step.report.source === 'myanimelist') &&
+            action('Resolver títulos pendentes', queue)}
         </>
       )}
       {step.kind === 'queue' && (

@@ -108,7 +108,7 @@ export async function appOver(
     }
     if (url.startsWith('https://graphql.anilist.co'))
       return aniList.fetch(url, init)
-    if (url.startsWith('https://kitsu.app/')) return kitsu.fetch(url, init)
+    if (url.startsWith('https://kitsu.io/')) return kitsu.fetch(url, init)
     if (url === 'https://myanimelist.net/v1/oauth2/token') {
       mal.asks.push(
         Object.fromEntries(new URLSearchParams(init?.body as string)),
