@@ -84,6 +84,10 @@ jobs:
           PY
           "$SHELL_NAME" -NoProfile -ExecutionPolicy Bypass -File all.ps1 2>&1 | tee out.txt
           ! grep -a 'PARE' out.txt
-          [ "$(grep -ac 'CÓPIA BOA' out.txt)" = 2 ]
-          grep -aq 'play asked: tt9000201, from 0, remembered height 480' out.txt
+          [ "$(grep -ac 'A cópia está inteira' out.txt)" = 2 ]
+          grep -aq 'play asked: tt9000201, remembered height 480' out.txt
           grep -a 'play, height 480 202' out.txt
+          grep -a 'play, height 480 and its file 202' out.txt
+          # Nothing private in what the person may paste back.
+          for f in 'C:/Finder old/fixture.log' 'C:/Finder other/fixture.log' 'C:/Finder new/troca.log'; do P=$(sed -n 's/.*enter the app as .*, password //p' "$f" | tr -d '\r'); [ -n "$P" ]; ! grep -aqF "$P" out.txt; done
+          ! grep -aiE 'token|@[a-z]+\.|runneradmin' out.txt

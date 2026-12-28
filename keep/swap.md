@@ -6,20 +6,20 @@ O servidor **antigo** (processo 22704, portas 5181 e 5182) dá lugar ao **novo**
 - **Não suba nenhum outro servidor de teste** antes do passo 5. Cada servidor, **só ao subir**, apaga as pastas dos que já **pararam**. Ele não toca na pasta de um que está rodando, e um que já subiu (41868) não apaga mais nada.
 - Rode tudo na **mesma** janela do PowerShell, um bloco por vez. Se aparecer **PARE**, pare e me mande o que apareceu.
 
-**0. Os nomes.** Baixe [o servidor novo](https://github.com/YgorPerez/filmes/actions/runs/52368444317/artifacts/18080877011), descompacte-o numa pasta própria e troque só o caminho dele. O SHA-256 do arquivo de dentro, `finder-fixture-server-windows-x64.zip`, tem de ser `30a8127a5060e852938ed48e7a1e4dfcfcefa8462d963b95ffd78a6eb534e690` (`Get-FileHash`), e o `COMMIT` da pasta tem de começar com `285c9b32a`.
+**0. Os nomes.** Baixe [o servidor novo](https://github.com/YgorPerez/filmes/actions/runs/52368852049/artifacts/18080149081), descompacte-o numa pasta própria e troque só o caminho dele. O SHA-256 do arquivo de dentro, `finder-fixture-server-windows-x64.zip`, tem de ser `c12dae0a3698fea8f74ea550fd2285ec412737ac3c16c6f8206fd6e90923d182` (`Get-FileHash`), e o `COMMIT` da pasta tem de começar com `88f991959`.
 
 ```powershell
 $velho = 22704; $outro = 41868
 $novo   = 'C:\caminho\da\pasta\do\servidor\novo'
 $dados  = "$env:USERPROFILE\finder-dados"
-if (Test-Path $dados) { Write-Host "PARE: $dados já existe" }
-if (-not (Test-Path "$novo\node\node.exe") -or (Get-Content "$novo\COMMIT") -notlike '285c9b32a*') { Write-Host "PARE: o servidor novo não está em $novo" }
+if (Test-Path $dados) { Write-Host 'PARE: a pasta finder-dados já existe' }
+if (-not (Test-Path "$novo\node\node.exe") -or (Get-Content "$novo\COMMIT") -notlike '88f991959*') { Write-Host 'PARE: o servidor novo não está nessa pasta' }
 ```
 
 **1. Quem é quem.** Só lê.
 
 ```powershell
-Get-CimInstance Win32_Process -Filter "ProcessId = $velho or ProcessId = $outro" | Format-List ProcessId, CreationDate, ExecutablePath, CommandLine
+Get-CimInstance Win32_Process -Filter "ProcessId = $velho or ProcessId = $outro" | Format-Table ProcessId, Name, CreationDate
 Get-NetTCPConnection -State Listen -LocalPort 5181,5182,15181,15182 -ErrorAction SilentlyContinue | Sort-Object LocalPort | Format-Table LocalPort, OwningProcess
 $antigo = Split-Path (Split-Path (Get-CimInstance Win32_Process -Filter "ProcessId = $velho").ExecutablePath)
 function EhOVelho {
@@ -28,7 +28,7 @@ function EhOVelho {
   $pasta = @(Get-ChildItem $env:TEMP -Directory -Filter "e2e-run-$velho-*")
   $p -and $p.Name -eq 'node.exe' -and $p.ExecutablePath -eq "$antigo\node\node.exe" -and (Get-Content "$antigo\COMMIT") -like '2811faad1*' -and $p.CommandLine -like '*device-cases.ts*' -and $portas -contains 5181 -and $portas -contains 5182 -and $pasta.Count -eq 1
 }
-if (EhOVelho) { $viva = (Get-ChildItem $env:TEMP -Directory -Filter "e2e-run-$velho-*").FullName + '\live'; "É o antigo. Os dados dele: $viva" } else { Write-Host 'PARE: o processo não é o servidor antigo' }
+if (EhOVelho) { $viva = (Get-ChildItem $env:TEMP -Directory -Filter "e2e-run-$velho-*").FullName + '\live'; "É o antigo. Os dados dele: $(Split-Path -Leaf (Split-Path $viva))" } else { Write-Host 'PARE: o processo não é o servidor antigo' }
 ```
 
 O nome da pasta de dados leva o número do processo: `e2e-run-22704-…` é a do antigo, e `e2e-run-41868-…` a do outro.
@@ -39,16 +39,16 @@ O nome da pasta de dados leva o número do processo: `e2e-run-22704-…` é a do
 $ajuda = "$novo\frontend\keep-data.mjs"
 $texto = [IO.File]::ReadAllText($ajuda).Replace("`r`n", "`n").TrimEnd("`n") + "`n"
 $soma = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash((New-Object Text.UTF8Encoding $false).GetBytes($texto))).Replace('-', '').ToLower()
-if ($soma -eq 'f86a3ca281c351cadefa0ba47aac2620a8ee6e264153373ea54708a3b9c41352') { 'O arquivo está certo' } else { Write-Host "PARE: o arquivo é outro ($soma)" }
+if ($soma -eq '12e3e349f008b6b812189617c4bfa9cf281e4f030740ba0f3e7554b1d68c7b2f') { 'O arquivo está certo' } else { Write-Host "PARE: o arquivo é outro ($soma)" }
 ```
 
-**3. Uma cópia com o servidor ainda rodando.** Nada para. Cada banco é copiado pelo próprio SQLite, que inclui o que ainda não foi gravado no arquivo principal, e a cópia é conferida.
+**3. Uma cópia com o servidor ainda rodando.** Nada para, e a origem só é lida. Cada banco é copiado pelo backup do próprio SQLite (o `node:sqlite` do Node que vem no servidor novo), não como arquivo. Depois a cópia é conferida com a origem: a integridade e o conteúdo de cada tabela, o arquivo da Casa igual, e o mesmo número de logins, aparelhos e lugares guardados. Só números aparecem.
 
 ```powershell
 & "$novo\node\node.exe" $ajuda copy $viva "$dados\antes"
 ```
 
-Tem de dizer **CÓPIA BOA**. Ela é a reserva.
+Tem de dizer **"A cópia está inteira"**. Qualquer outra coisa é **PARE**, e nada foi parado. Ela é a reserva.
 
 **Agora olhe o Redmi, sem apertar Play:** abra a página de Ponte Aérea. O botão deve dizer **"Continuar de 0:05 · 480p"**. O "· 480p" é justamente o que está na memória do app. Abrir a página só pede a lista de fontes: não toca nada e não muda isso. Se disser só "Continuar de 0:05", ou "Assistir", a altura já se perdeu: siga assim mesmo e, no fim, refaça o estado com A4.
 
@@ -60,11 +60,11 @@ if ((EhOVelho) -and (Test-Path "$dados\antes\engine\filmes-users.sqlite")) {
   & "$novo\node\node.exe" $ajuda copy $viva "$dados\final"
   if ($LASTEXITCODE -eq 0) { $usar = "$dados\final" } else { $usar = "$dados\antes" }
   & "$novo\node\node.exe" $ajuda compare "$dados\antes" $usar
-  "Vai usar: $usar"
+  "Vai usar a cópia: $(Split-Path -Leaf $usar)"
 } else { Write-Host 'PARE: o processo não é mais o antigo, ou falta a cópia do passo 3. Nada foi parado' }
 ```
 
-Vale a segunda cópia, feita com ele parado. "Iguais" é o esperado se ninguém usou o app no meio; se diferir, só `bruno.md` (onde ele parou) é normal.
+**O que pode mudar entre as duas cópias:** só o que o app gravar nesse meio-tempo, que é onde um filme parou. Por isso vale a segunda, feita com ele parado e conferida do mesmo jeito; a primeira fica guardada, para voltar atrás, e só é usada se a segunda falhar. "Iguais" é o esperado se ninguém usou o app no meio; se diferir, só `bruno.md` (onde ele parou) é normal.
 
 **5. Subir o novo, nas portas 5181 e 5182.** O `adb reverse` do Redmi não muda.
 
@@ -76,7 +76,7 @@ function Sobe($pasta, $registro) {
   $s = Start-Process -FilePath "$pasta\node\node.exe" -WorkingDirectory "$pasta\frontend" -ArgumentList '--import','./keep-data.mjs','.output/server/index.mjs' -WindowStyle Hidden -PassThru -RedirectStandardOutput "$pasta\$registro.log" -RedirectStandardError "$pasta\$registro-erros.log"
   Remove-Item env:KEEP_DATA
   foreach ($i in 1..120) { Start-Sleep 1; if ($s.HasExited -or (curl.exe -s http://127.0.0.1:5182/saude) -eq 'ok') { break } }
-  if (-not $s.HasExited -and (Select-String -Quiet 'goes on with' "$pasta\$registro.log")) { "NO AR com os dados do antigo: processo $($s.Id)" } else { Write-Host 'PARE: não subiu'; Get-Content "$pasta\$registro-erros.log" -Tail 10 }
+  if (-not $s.HasExited -and (Select-String -Quiet 'goes on with' "$pasta\$registro.log")) { "NO AR com os dados do antigo: processo $($s.Id)" } else { Write-Host 'PARE: não subiu'; "O motivo está no fim de $registro-erros.log, na pasta do servidor" }
   $s
 }
 $servidor = Sobe $novo 'troca' | ForEach-Object { if ($_ -is [string]) { Write-Host $_ } else { $_ } }
@@ -84,7 +84,7 @@ if ($servidor) { $servidor.Id | Set-Content "$novo\fixture.pid" }
 if (Get-Process -Id $outro -ErrorAction SilentlyContinue) { "O outro ($outro) continua" }
 ```
 
-**Vale a senha do servidor antigo**, se o app pedir; a que o registro novo mostra não entra. O app **não** deve pedir.
+O app **não** deve pedir a senha. Se pedir, vale a do servidor **antigo**, e não a do novo: ela está na linha `enter the app as` do `fixture.log`, na pasta do antigo. Abra o arquivo para ler; não a cole em lugar nenhum.
 
 **6. Conferir no Redmi.** Volte ao Início e abra Ponte Aérea: a página diz **"1min"** (é o servidor novo; pode mostrar 1h41 por um instante) e o botão ainda diz "Continuar de 0:05 · 480p".
 
@@ -94,10 +94,10 @@ if (Get-Process -Id $outro -ErrorAction SilentlyContinue) { "O outro ($outro) co
 Select-String 'play asked: tt9000201|download started|tt9000201.*link given' "$novo\troca.log" | Select-Object -Last 6 | ForEach-Object Line
 ```
 
-- A linha `play asked: tt9000201 … remembered height 480 … kept file no` prova que o app mandou a altura lembrada. **Sem o `480` nela, o teste não prova nada**: refaça o estado com A4.
+- A linha `play asked: tt9000201, remembered height 480 …` prova que o app mandou a altura lembrada. **Sem o `480` nela, o teste não prova nada**: refaça o estado com A4.
 - Com essa linha, nenhum `480p, link given` depois dela, e o aviso na tela: **corrigido**.
 - `480p, link given` e o inglês tocando: **falhou**.
-- Só depois disto, se quiser, aperte "Continuar": no app 1145 ele **ainda traz o inglês** (`kept file yes`). Isso é do app, está em outro PR, e não é falha deste teste.
+- Só depois disto, se quiser, aperte "Continuar": no app 1145 ele **ainda traz o inglês**. Isso é do app, está em outro PR, e não é falha deste teste.
 
 Para o português: rode `curl.exe -s http://127.0.0.1:5181/casos/preparado` durante a espera. Em até 10 s o filme começa em azul, com "1080p" e o tempo dele, a partir de 00:00, escritos na imagem.
 
@@ -111,9 +111,9 @@ $servidor = Sobe $antigo 'volta' | ForEach-Object { if ($_ -is [string]) { Write
 
 Se `$usar` estiver vazio (falhou antes do passo 4), nada parou: o antigo ainda está no ar, e não há o que voltar. O que o app fez no servidor novo não volta para o antigo.
 
-**A TCL vai depois**, na próxima sessão dela, para este mesmo servidor novo: `adb -s <serial da TCL> reverse tcp:5182 tcp:5182` e `adb -s <serial da TCL> reverse tcp:5181 tcp:5181`, e entrar de novo com a senha do antigo. Então o outro servidor (41868) pode parar. Os dois aparelhos no mesmo servidor dividem os `caso …`: **um de cada vez**.
+**A TCL vai depois**, na próxima sessão dela, para este mesmo servidor novo: `adb -s <serial da TCL> reverse tcp:5182 tcp:5182` e `adb -s <serial da TCL> reverse tcp:5181 tcp:5181`, e entrar de novo, com a senha do antigo. Então o outro servidor (41868) pode parar. Os dois aparelhos no mesmo servidor dividem os `caso …`: **um de cada vez**.
 
-<details><summary><code>keep-data.mjs</code> (SHA-256 <code>f86a3ca281c351cadefa0ba47aac2620a8ee6e264153373ea54708a3b9c41352</code>)</summary>
+<details><summary><code>keep-data.mjs</code> (SHA-256 <code>12e3e349f008b6b812189617c4bfa9cf281e4f030740ba0f3e7554b1d68c7b2f</code>)</summary>
 
 ```js
 // The data of a fixture server of the devices (made-up people and films only), carried
@@ -164,32 +164,81 @@ function tablesOf(path) {
   )
 }
 
-async function copy(from, to) {
-  if (!isData(from)) stop(`${from} não é a pasta de dados de um servidor de teste`)
-  if (fs.existsSync(to)) stop(`${to} já existe`)
-  let databases = 0
+/** How many entries `key` has in the head of a document. */
+function entriesOf(text, key) {
+  const lines = text.split(/\r?\n/)
+  const first = lines.findIndex((line) => line.startsWith(`${key}:`))
+  if (first < 0) return 0
+  const after = lines.slice(first + 1)
+  const end = after.findIndex((line) => !/^(\s|- )/.test(line))
+  const listed = after.slice(0, end < 0 ? after.length : end).filter((line) => /^\s*- /.test(line)).length
+  return listed || (lines[first].match(/\{/g) ?? []).length
+}
+
+/** How much of what an app needs is there: numbers only, never a name or a value. */
+function countsOf(folder) {
+  const people = join(folder, 'engine', 'data', 'people')
+  const casa = fs.readFileSync(join(folder, CASA), 'utf8')
+  return {
+    logins: /^household_login:/m.test(casa) ? 1 : 0,
+    devices: entriesOf(casa, 'tv_devices'),
+    places: fs
+      .readdirSync(people)
+      .filter((name) => name.endsWith('.md'))
+      .reduce((sum, name) => sum + entriesOf(fs.readFileSync(join(people, name), 'utf8'), 'playback_positions'), 0),
+  }
+}
+
+/** SQLite's own backup of a database in use, read only at its source, with what is only
+ * in its -wal yet. It is whole once each table says the same in both. */
+async function backUp(source, target) {
+  for (let attempt = 1; ; attempt++) {
+    fs.rmSync(target, { force: true })
+    {
+      using db = new DatabaseSync(source, { readOnly: true })
+      await backup(db, target)
+    }
+    {
+      using copied = new DatabaseSync(target)
+      const { integrity_check: said } = copied.prepare('PRAGMA integrity_check').get()
+      if (said !== 'ok') stop(`um banco da cópia não está íntegro: ${basename(source)}`)
+    }
+    const [one, other] = [tablesOf(source), tablesOf(target)]
+    if (one.size === other.size && [...one].every(([name, rows]) => other.get(name) === rows)) return
+    if (attempt === 10) stop(`o servidor muda ${basename(source)} sem parar: saia do filme no aparelho e repita`)
+  }
+}
+
+async function copy(from, whole) {
+  if (!isData(from)) stop('a origem não é a pasta de dados de um servidor de teste')
+  if (fs.existsSync(whole)) stop(`a pasta ${basename(whole)} já existe: a cópia nunca escreve por cima`)
+  // It takes its name once it is whole, so a copy that failed is never used.
+  const to = `${whole}-incompleta`
+  fs.rmSync(to, { recursive: true, force: true })
   const files = filesOf(from)
+  const databases = files.filter((file) => file.endsWith('.sqlite'))
   for (const file of files) {
     const [source, target] = [join(from, file), join(to, file)]
     fs.mkdirSync(dirname(target), { recursive: true })
-    if (!file.endsWith('.sqlite')) {
-      // A file the server writes meanwhile is read again until two readings agree.
-      let text = fs.readFileSync(source)
-      for (let again; !(again = fs.readFileSync(source)).equals(text); text = again);
-      fs.writeFileSync(target, text)
+    if (databases.includes(file)) {
+      await backUp(source, target)
       continue
     }
-    // SQLite's own copy of a database in use, with what is only in its -wal yet.
-    using db = new DatabaseSync(source, { readOnly: true })
-    await backup(db, target)
-    using copied = new DatabaseSync(target)
-    const { integrity_check: said } = copied.prepare('PRAGMA integrity_check').get()
-    if (said !== 'ok') stop(`${file}: ${said}`)
-    databases++
+    // A file the server writes meanwhile is read again until two readings agree.
+    let text = fs.readFileSync(source)
+    for (let again; !(again = fs.readFileSync(source)).equals(text); text = again);
+    fs.writeFileSync(target, text)
   }
-  const casa = fs.readFileSync(join(to, CASA), 'utf8')
-  if (!isData(to) || !casa.includes('household_login')) stop('a cópia está incompleta')
-  console.log(`CÓPIA BOA: ${files.length} arquivos, ${databases} bancos íntegros, em ${to}`)
+  if (!isData(to)) stop('a cópia está incompleta')
+  if (!fs.readFileSync(join(from, CASA)).equals(fs.readFileSync(join(to, CASA)))) stop('o login ou os aparelhos mudaram durante a cópia: repita')
+  const [there, here] = [countsOf(from), countsOf(to)]
+  if (JSON.stringify(there) !== JSON.stringify(here)) stop('a cópia não tem os mesmos aparelhos e lugares guardados: repita')
+  if (!here.logins || !here.devices) stop('nenhum aparelho entrou nesta conta: não há o que levar')
+  fs.renameSync(to, whole)
+  console.log(
+    `A cópia está inteira: ${files.length} arquivos, ${databases.length} bancos íntegros e iguais, ` +
+      `${here.logins} login, ${here.devices} aparelhos, ${here.places} lugares guardados, como na origem`,
+  )
 }
 
 function compare(a, b) {
@@ -217,9 +266,8 @@ function tellPlays() {
         try {
           const ask = JSON.parse(Buffer.concat(parts).toString('utf8'))
           console.log(
-            `fixture: play asked: ${ask.film}, from ${ask.from ?? '-'}, remembered height ${ask.resolution ?? 'none'}, ` +
-              `picked ${ask.pickedQuality ? 'yes' : 'no'}, kept file ${ask.preferredFile ? 'yes' : 'no'}, ` +
-              `audio ${[ask.audio ?? '-'].flat().join('+')}, device ${ask.context?.device ?? '-'}`,
+            `fixture: play asked: ${ask.film}, remembered height ${ask.resolution ?? 'none'}, ` +
+              `kept file ${ask.preferredFile ? 'yes' : 'no'}, device ${ask.context?.device ?? '-'}`,
           )
         } catch {
           console.log('fixture: play asked: the request could not be read')
@@ -234,7 +282,7 @@ async function serve() {
   const where = "WHERE household = 'casa-do-bruno'"
   let to, password
   if (isMainThread) {
-    if (!from || !isData(from)) stop(`KEEP_DATA não é a pasta de dados de um servidor de teste: ${from}`)
+    if (!from || !isData(from)) stop('KEEP_DATA não é a pasta de dados de um servidor de teste')
     const make = fs.mkdtempSync
     fs.mkdtempSync = (prefix, ...rest) => {
       const folder = make(prefix, ...rest)
