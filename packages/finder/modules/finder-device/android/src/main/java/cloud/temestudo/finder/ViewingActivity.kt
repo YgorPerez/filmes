@@ -815,13 +815,14 @@ open class ViewingActivity : Activity() {
     private fun picture() = Picture(this, download?.show ?: download?.id ?: titleId)
 
     /** [placed] is already on the stage. */
-    private fun attach(view: PlayerView, placed: Boolean = false) {
+    private fun attach(view: PlayerView, placed: Boolean = false, same: Boolean = false) {
         // The tracks on a second page of Legenda were the last file's; Aparência da legenda is about any.
         if (overlay.panel.page != APPEARANCE) overlay.panel.first()
         remotePanels.first()
         picture().applyTo(view, overlay.panel.isOpen)
         titleView = view
         placeCues(view)
+        if (same) return
         // The picture takes its shape once the video says it, under controls that stay where they are.
         view.subtitleView?.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> if (titleView === view) placeCues(view) }
         val phone = phone
@@ -1807,11 +1808,12 @@ open class ViewingActivity : Activity() {
         fun opened(opened: Result<FileTrial.Ready>) {
             val shown = opened.getOrNull()?.player
             if (ended || replacing || picking !== now) return leave(shown)
+            val tried = now.trial
             now.trial = null
             // It opens as it would with one decoder, and is not blamed.
             (opened.exceptionOrNull() as? FileBeside.NoRoom)?.let { full ->
                 trace.note("pick", "no_room", "media" to (full.cause as? PlaybackException)?.let(::mediaCode))
-                now.trial = trial(source, place, limit, done = ::opened)
+                now.trial = afterNoRoom(tried, source, place, limit, done = ::opened)
                 return
             }
             val voice = now.pick.asked.language.takeIf { now.pick.kind == PickKind.VOICE }
@@ -1846,7 +1848,7 @@ open class ViewingActivity : Activity() {
             nextForPick(id, source)
         }
         val silent = if (!source.manual && anotherWaits(now, source.data, source.next)) PICK_SILENT_LIMIT_MS else limit
-        now.trial = beside(source, place, limit, silent, done = ::opened) ?: trial(source, place, limit, done = ::opened)
+        now.trial = beside(source, place, limit, silent, done = ::opened) ?: alone(source, place, limit, done = ::opened)
     }
 
     /** Whether a file that may take the place of the film is left to try after the one of [data], the number [next]. */
@@ -1879,9 +1881,28 @@ open class ViewingActivity : Activity() {
         return FileBeside(playback, view, source.url, source.video, source.subtitles, source.audioHint, place, limitMs, silentMs, slow, done)
     }
 
+    /** [source] gets ready with one decoder: in memory, for the film's player to go on with (#5003), or read to the disk. */
+    private fun alone(source: Source, place: () -> FilmPlace?, limitMs: Long, slow: SlowTrial? = null, done: (Result<FileTrial.Ready>) -> Unit): Trial =
+        inMemory(source, place, limitMs, slow, done) ?: trial(source, place, limitMs, slow, done)
+
+    private fun afterNoRoom(tried: Trial?, source: Source, place: () -> FilmPlace?, limitMs: Long, slow: SlowTrial? = null,
+                            done: (Result<FileTrial.Ready>) -> Unit): Trial =
+        if (tried is FileInMemory) trial(source, place, limitMs, slow, done) else alone(source, place, limitMs, slow, done)
+
+    /** None on a device short of memory, with a TV about to take the film, or with no picture in play to go on from. */
+    private fun inMemory(source: Source, place: () -> FilmPlace?, limitMs: Long, slow: SlowTrial?, done: (Result<FileTrial.Ready>) -> Unit): FileInMemory? {
+        val view = titleView ?: return null
+        val player = view.player as? androidx.media3.exoplayer.ExoPlayer ?: return null
+        val playback = media?.takeIf { it.file != null } ?: return null
+        val film = player.currentTracks.groups.firstOrNull { it.type == C.TRACK_TYPE_VIDEO && it.isSelected } ?: return null
+        if (paused || toTv?.going == true || film.getTrackFormat(0).height <= 0 || SecondPicture.shortOfMemory(this)) return null
+        return FileInMemory(playback, view, player, source.url, source.video, source.subtitles, source.audioHint, place, limitMs, slow, done)
+    }
+
     /** The picture of [player] is not shown any more. */
     private fun leave(player: FileBeside.Shown?) {
-        if (player != null) leave(player.view)
+        if (player?.memory != null) player.memory.cancel()
+        else if (player != null) leave(player.view)
     }
 
     private fun leave(view: PlayerView) {
@@ -1985,6 +2006,11 @@ open class ViewingActivity : Activity() {
 
     /** [source] is ready: it goes on from where the film is, or from [at], a moment away, playing or paused as it is. */
     private fun take(id: String, source: Source, now: Picking, at: Long?, shown: FileBeside.Shown? = null) {
+        if (shown?.memory != null && controls.prepared == null) {
+            // It was for the player of a film that is gone.
+            shown.memory.cancel()
+            return take(id, source, now, at)
+        }
         besideReady = shown
         stalls = 0
         recovering = false
@@ -3265,10 +3291,11 @@ open class ViewingActivity : Activity() {
         fun opened(opened: Result<FileTrial.Ready>) {
             val shown = opened.getOrNull()?.player
             if (ended || replacing || picking !== now) return leave(shown)
+            val tried = now.trial
             now.trial = null
             val error = opened.exceptionOrNull()
             if (error is FileBeside.NoRoom) {
-                now.trial = trial(source, place, PICK_FILE_LIMIT_MS, timed, ::opened)
+                now.trial = afterNoRoom(tried, source, place, PICK_FILE_LIMIT_MS, timed, ::opened)
                 return
             }
             val voice = slow.wanted
@@ -3302,7 +3329,7 @@ open class ViewingActivity : Activity() {
         }
         val silent = if (slow.tried < SLOW_FILES_TRIED && ofItsQuality(slow).size > 1 || below(slow) != null) PICK_SILENT_LIMIT_MS
             else PICK_FILE_LIMIT_MS
-        now.trial = beside(source, place, PICK_FILE_LIMIT_MS, silent, timed, ::opened) ?: trial(source, place, PICK_FILE_LIMIT_MS, timed, ::opened)
+        now.trial = beside(source, place, PICK_FILE_LIMIT_MS, silent, timed, ::opened) ?: alone(source, place, PICK_FILE_LIMIT_MS, timed, ::opened)
     }
 
     /** [source] does not take the place of the slow one, and is not tried again in this play. */
@@ -5510,6 +5537,8 @@ open class ViewingActivity : Activity() {
 
     /** The player that shows the next file already, on its way to be the title's (#4616). */
     private var besideReady: FileBeside.Shown? = null
+    /** What listens to the film in play: its player may go on with another file (#5003). */
+    private var titleListener: Player.Listener? = null
     /** The view of the file it took over from, until the new picture is in its place. */
     private var leaving: PlayerView? = null
 
@@ -5521,12 +5550,23 @@ open class ViewingActivity : Activity() {
         replayAddress?.close()
         replayAddress = null
         val view = titleView ?: return
+        val same = besideReady?.memory != null && besideReady?.view === view
+        // What waits in this player's memory goes with it.
+        if (!same) (picking?.trial as? FileInMemory)?.lost()
         media?.speechSync = null
+        val before = watch
         watch = null
         stutterWatch?.end()
         stutterWatch = null
         titleView = null
         offlineTracks = null
+        val heard = titleListener
+        titleListener = null
+        if (same) {
+            heard?.let { view.player?.removeListener(it) }
+            before?.let { (view.player as? androidx.media3.exoplayer.ExoPlayer)?.removeAnalyticsListener(it) }
+            return
+        }
         if (besideReady != null) {
             leaving = view
             return
@@ -5543,7 +5583,7 @@ open class ViewingActivity : Activity() {
         val old = leaving
         // One sound passed on undecoded goes out at a time.
         if (playback.volume.undecoded) old?.player?.release()
-        shown.backstage.enter()
+        shown.backstage?.enter()
         shown.player.setPlaybackSpeed(playback.speed)
         shown.player.playWhenReady = playback.playWhenReady
         (old?.player as? androidx.media3.exoplayer.ExoPlayer)?.volume = 0f
@@ -5576,7 +5616,7 @@ open class ViewingActivity : Activity() {
         val view = shown?.view ?: titleView(this, playback)
         playback.unread = { trace.note("read_ahead", it.kind(), "status" to it.status()) }
         val media = shown?.player ?: view.createTitlePlayer(playback, source.url, source.video, switching = changingPicture)
-        attach(view, placed = shown != null)
+        attach(view, placed = shown != null, same = shown?.memory != null)
         val phone = phone
         val query = source.data.optJSONObject("speechQuery")
         val device = token
@@ -5734,7 +5774,13 @@ open class ViewingActivity : Activity() {
             }
         }
         media.addListener(listener)
+        titleListener = listener
         keepSubtitleDelay(playback, source.subtitleFile)
+        shown?.memory?.let {
+            playback.adopt(source.url, source.subtitles)
+            it.take()
+            return
+        }
         if (shown != null) {
             playback.adopt(source.url, source.subtitles)
             enter(shown, playback)

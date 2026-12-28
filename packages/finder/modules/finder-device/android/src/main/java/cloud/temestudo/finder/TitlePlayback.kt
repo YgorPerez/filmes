@@ -18,6 +18,8 @@ import androidx.media3.exoplayer.ForwardingRenderer
 import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.RendererConfiguration
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.MediaSource.MediaPeriodId
 import androidx.media3.exoplayer.source.SampleStream
 import androidx.media3.exoplayer.audio.AudioSink
@@ -27,6 +29,14 @@ import androidx.media3.common.text.Cue
 import androidx.media3.common.text.CueGroup
 import androidx.media3.exoplayer.text.TextOutput
 import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
+import androidx.media3.exoplayer.drm.DrmSessionManagerProvider
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+import androidx.media3.exoplayer.DecoderReuseEvaluation
+import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
+import androidx.media3.exoplayer.video.MediaCodecVideoRenderer
+import androidx.media3.exoplayer.video.VideoRendererEventListener
+import androidx.media3.datasource.DataSource
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.SubtitleView
 
@@ -52,6 +62,8 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     internal val arrivals = Arrivals()
     /** What the disk holds of the film in play beyond the player's memory (#3722). */
     @Volatile internal var ahead: FilmAhead? = null
+    /** What of the film's player goes with its file. */
+    @Volatile internal var file: PlayerFile? = null
     /** Another file gets ready beside the film, and needs the network more than what is far ahead (#4616). */
     @Volatile internal var yields: () -> Boolean = { false }
     /** Told why the film could not be read ahead. */
@@ -204,6 +216,26 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
         if (player.trackSelectionParameters != next) player.trackSelectionParameters = next
     }
 
+    /**
+     * What the film's own [player] is to play of the next file's [tracks]. The film's choices stay beside, for it still
+     * plays; those of the next one take their place as it opens.
+     */
+    internal fun choiceBeside(player: ExoPlayer, tracks: Tracks, audioHint: String?): DefaultTrackSelector.Parameters {
+        if (player === appliedPlayer) rememberChoices(player)
+        val (next) = choose(player, tracks, audioHint)
+        // One that got ready beside another film took no large picture.
+        val settings = next.buildUpon().clearVideoSizeConstraints()
+        player.trackSelectionParameters.overrides.values.filter { it.mediaTrackGroup !in next.overrides }.forEach(settings::addOverride)
+        return settings.build() as DefaultTrackSelector.Parameters
+    }
+
+    /** [player] turns to the file whose tracks gave [choice], which is none of hers by hand. */
+    internal fun turnTo(player: Player, choice: TrackSelectionParameters) {
+        appliedPlayer = player
+        applied = choice
+        player.trackSelectionParameters = choice
+    }
+
     private fun choose(player: Player, tracks: Tracks, audioHint: String?): Pair<TrackSelectionParameters, Format?> {
         val audio = tracks.available(C.TRACK_TYPE_AUDIO)
         val captions = tracks.available(C.TRACK_TYPE_TEXT)
@@ -272,7 +304,7 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
 
     private fun item() = itemOf(url, subtitles, ::addressOf)
 
-    private fun itemOf(url: String, subtitles: List<ExternalSubtitle>, address: (ExternalSubtitle) -> String) =
+    internal fun itemOf(url: String, subtitles: List<ExternalSubtitle>, address: (ExternalSubtitle) -> String = { it.url }) =
         MediaItem.Builder().setUri(url).setSubtitleConfigurations(subtitles.map {
         MediaItem.SubtitleConfiguration.Builder(android.net.Uri.parse(address(it)))
             .setId(it.id)
@@ -368,6 +400,20 @@ internal class TitleRenderers(context: Context, private val playback: TitlePlayb
             ?.let { sink -> SoundedSink(sink) { playback?.sounded = true } }
             ?.let { sink -> if (backstage == null) sink else HeldSink(sink, backstage) }
 
+    /** Media3's own, but a decoder is not kept for a picture of another size (#5003): some TVs break when it is. */
+    override fun buildVideoRenderers(context: Context, extensionRendererMode: Int, selector: MediaCodecSelector, enableDecoderFallback: Boolean,
+                                     handler: android.os.Handler, listener: VideoRendererEventListener, allowedJoiningTimeMs: Long, out: ArrayList<Renderer>) {
+        super.buildVideoRenderers(context, extensionRendererMode, selector, enableDecoderFallback, handler, listener, allowedJoiningTimeMs, out)
+        val own = out.indexOfFirst { it is MediaCodecVideoRenderer }
+        if (own >= 0) out[own] = object : MediaCodecVideoRenderer(Builder(context).setCodecAdapterFactory(codecAdapterFactory).setMediaCodecSelector(selector)
+            .setAllowedJoiningTimeMs(allowedJoiningTimeMs).setEnableDecoderFallback(enableDecoderFallback).setEventHandler(handler)
+            .setEventListener(listener).setMaxDroppedFramesToNotify(MAX_DROPPED_VIDEO_FRAME_COUNT_TO_NOTIFY)) {
+            override fun canReuseCodec(info: MediaCodecInfo, old: Format, new: Format) =
+                if (old.width == new.width && old.height == new.height) super.canReuseCodec(info, old, new)
+                else DecoderReuseEvaluation(info.name, old, new, DecoderReuseEvaluation.REUSE_RESULT_NO, DecoderReuseEvaluation.DISCARD_REASON_APP_OVERRIDE)
+        }
+    }
+
     override fun buildTextRenderers(context: Context, output: TextOutput, outputLooper: android.os.Looper,
                                     extensionRendererMode: Int, out: ArrayList<Renderer>) {
         val built = ArrayList<Renderer>()
@@ -452,6 +498,28 @@ internal class DelayedText(
     }
 }
 
+/** What reads the film at [url] through [file], and on to the disk. */
+internal fun filmAhead(file: DataSource.Factory, url: String, playback: TitlePlayback?) = FilmAhead(file, VideoCache::ahead,
+    kept = { file !is VideoCache.Phone || file.did == "answered" },
+    film = { read -> read.toString() == url }, failed = { error -> playback?.unread?.invoke(error) })
+
+/** What makes a title's files playable, read through [ahead] when there is one. */
+internal fun titleSources(context: Context, ahead: FilmAhead?) =
+    if (ahead != null) DefaultMediaSourceFactory(ahead, PictureExtractors()) else DefaultMediaSourceFactory(context, PictureExtractors())
+
+/** What of a title's player belongs to the file it plays, and changes when it goes on with another (#5003). */
+internal class PlayerFile(val control: VideoAhead, @Volatile private var sources: DefaultMediaSourceFactory) : MediaSource.Factory {
+    fun turnTo(sources: DefaultMediaSourceFactory, ahead: FilmAhead?) {
+        this.sources = sources
+        control.turnTo(ahead)
+    }
+
+    override fun createMediaSource(mediaItem: MediaItem): MediaSource = sources.createMediaSource(mediaItem)
+    override fun getSupportedTypes(): IntArray = sources.supportedTypes
+    override fun setDrmSessionManagerProvider(provider: DrmSessionManagerProvider) = apply { sources.setDrmSessionManagerProvider(provider) }
+    override fun setLoadErrorHandlingPolicy(policy: LoadErrorHandlingPolicy) = apply { sources.setLoadErrorHandlingPolicy(policy) }
+}
+
 fun PlayerView.createTitlePlayer(playback: TitlePlayback? = null, url: String = "",
                                  video: androidx.media3.datasource.DataSource.Factory? = null, switching: Boolean = false): ExoPlayer =
     createTitlePlayer(playback, url, video, switching, null)
@@ -460,26 +528,29 @@ fun PlayerView.createTitlePlayer(playback: TitlePlayback? = null, url: String = 
 internal fun PlayerView.createTitlePlayer(playback: TitlePlayback?, url: String, video: androidx.media3.datasource.DataSource.Factory?,
                                           switching: Boolean, backstage: Backstage?): ExoPlayer {
     val file = video ?: runCatching { VideoCache.factory(context, url) }.onFailure { playback?.unread?.invoke(it) }.getOrNull()
-    val ahead = file?.let { FilmAhead(it, VideoCache::ahead, kept = { it !is VideoCache.Phone || it.did == "answered" },
-        film = { read -> read.toString() == url }, failed = { error -> playback?.unread?.invoke(error) }) }
-    backstage.told { playback?.ahead = ahead }
+    val ahead = file?.let { filmAhead(it, url, playback) }
+    val player = PlayerFile(VideoAhead(context, ahead, switching = switching, yields = { playback?.yields?.invoke() == true },
+        backstage = backstage), titleSources(context, ahead))
+    backstage.told {
+        playback?.ahead = ahead
+        playback?.file = player
+    }
     val media = ExoPlayer.Builder(context, TitleRenderers(context, playback, backstage))
-        .setLoadControl(VideoAhead(context, ahead, switching = switching, yields = { playback?.yields?.invoke() == true },
-            backstage = backstage))
-        .apply { if (ahead != null) setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(ahead)) }
+        .setLoadControl(player.control)
+        .setMediaSourceFactory(player)
         .apply { if (playback != null) setBandwidthMeter(playback.arrivals.over(DefaultBandwidthMeter.getSingletonInstance(context)) {
             backstage?.live != false
         }) }
         .setAudioAttributes(AudioAttributes.DEFAULT, true)
         .build()
-    player = media
+    this.player = media
     backstage.told {
         playback?.volume?.attach(media)
         playback?.loading = backstage == null || media.isLoading || media.playbackState == Player.STATE_BUFFERING
     }
     media.addListener(object : Player.Listener {
         override fun onEvents(source: Player, events: Player.Events) {
-            if (player !== source) return
+            if (this@createTitlePlayer.player !== source) return
             if (backstage?.live != false) playback?.loading = source.isLoading || source.playbackState == Player.STATE_BUFFERING
             keepScreenOn = source.playWhenReady &&
                 source.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE &&

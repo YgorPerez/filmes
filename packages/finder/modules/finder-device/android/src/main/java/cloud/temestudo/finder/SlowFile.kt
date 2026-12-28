@@ -151,8 +151,9 @@ internal class SlowTrial(private val first: FilmFirst, private val speed: () -> 
 
     fun sent() = pace.sent()
 
-    fun look(player: Player) = pace.look(SystemClock.elapsedRealtime(), player.totalBufferedDuration, speed(),
-        waits, full = !player.isLoading && !waits && player.playbackState == Player.STATE_READY)
+    fun look(player: Player) = look(player.totalBufferedDuration, full = !player.isLoading && !waits && player.playbackState == Player.STATE_READY)
+
+    fun look(held: Long, full: Boolean) = pace.look(SystemClock.elapsedRealtime(), held, speed(), waits, full)
 
     companion object {
         const val LOOK_MS = 250L

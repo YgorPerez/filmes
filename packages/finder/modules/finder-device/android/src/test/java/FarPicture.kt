@@ -35,8 +35,32 @@ private fun element(id: Int, vararg parts: ByteArray): ByteArray {
     }.toByteArray()
 }
 
-private fun cue(ms: Int, position: Int) =
-    element(0xBB, element(0xB3, number(ms)), element(0xB7, element(0xF7, number(1)), element(0xF1, number(position))))
+/**
+ * A film of 20 s with whole pictures at 0, 6 and 12 s, each in the index, which also has an entry for the subtitle that
+ * begins at 4 s, as mkvmerge writes it (#5003). [pictures] false leaves the subtitle's alone.
+ */
+internal fun subtitleInTheIndex(pictures: Boolean = true): ByteArray {
+    val clusters = listOf(0 to 4_000, 4_000 to 6_000, 6_000 to 12_000, 12_000 to 20_000).map { (from, to) ->
+        cluster(from) {
+            for (at in from until to step 100) block(at - from, key = at % 6_000 == 0 && at <= 12_000)
+            if (from == 4_000) made += element(0xA0, element(0xA1, byteArrayOf(0x82.toByte(), 0, 0, 0), "Oi".toByteArray()), element(0x9B, number(1_000)))
+        }
+    }
+    val head = element(0x1549A966, element(0x2AD7B1, number(1_000_000)), element(0x4489, ByteBuffer.allocate(4).putFloat(20_000f).array())) +
+        element(0x1654AE6B, element(0xAE, element(0xD7, number(1)), element(0x73C5, number(1)), element(0x83, number(1)),
+            element(0x86, "V_MPEG4/ISO/AVC".toByteArray()), element(0x63A2, avc), element(0xE0, element(0xB0, number(1280)), element(0xBA, number(720)))),
+            element(0xAE, element(0xD7, number(2)), element(0x73C5, number(2)), element(0x83, number(17)), element(0x86, "S_TEXT/UTF8".toByteArray())))
+    fun cues(after: Int): ByteArray {
+        val at = clusters.runningFold(after) { sum, it -> sum + it.size }
+        return element(0x1C53BB6B, *listOfNotNull(cue(0, at[0]).takeIf { pictures }, cue(4_000, at[1], track = 2), cue(6_000, at[2]).takeIf { pictures },
+            cue(12_000, at[3]).takeIf { pictures }).toTypedArray())
+    }
+    return element(0x1A45DFA3, element(0x4282, "matroska".toByteArray()), element(0x4287, number(4)), element(0x4285, number(2))) +
+        element(0x18538067, head + cues(head.size + cues(0).size), *clusters.toTypedArray())
+}
+
+private fun cue(ms: Int, position: Int, track: Int = 1) =
+    element(0xBB, element(0xB3, number(ms)), element(0xB7, element(0xF7, number(track)), element(0xF1, number(position))))
 
 private class Blocks {
     val made = mutableListOf<ByteArray>()

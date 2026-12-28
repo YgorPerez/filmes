@@ -237,7 +237,7 @@ class FileBesideTest {
         open()
         val ready = answer()
         assertEquals(before, Triple(playback.ahead, playback.cues, playback.subtitles))
-        ready.player!!.backstage.enter()
+        ready.player!!.backstage!!.enter()
         assertNotSame(before.first, playback.ahead)
         assertNotSame(before.second, playback.cues)
         own.release()
