@@ -52,6 +52,8 @@ internal fun audioTrackLabel(position: Int, language: String? = null, label: Str
 /** A switch the player tells in a short notice: which source, audio or subtitle took over. */
 internal sealed class Switch {
     data class Source(val label: String, val previous: PlaybackRecovery.LeftSource? = null) : Switch()
+    /** No file of the quality [from] kept up, and one of the lower quality [to] plays (#5000). */
+    data class SlowQuality(val from: Int, val to: Int) : Switch()
     data class Audio(val label: String) : Switch()
     /** [label] null: the subtitles went off. */
     data class Subtitle(val label: String?) : Switch()
@@ -65,6 +67,7 @@ internal fun switchNotice(change: Switch): String = when (change) {
         PlaybackRecovery.LeftSource.SLOW -> "A fonte anterior estava lenta. "
         null -> ""
     } + "Tocando: " + change.label
+    is Switch.SlowQuality -> "A fonte de ${resolutionLabel(change.from)} estava lenta. Tocando em ${resolutionLabel(change.to)}."
     is Switch.Audio -> "Áudio: " + change.label
     is Switch.Subtitle -> change.label?.let { "Legenda: $it" } ?: "Legendas desligadas"
 }
