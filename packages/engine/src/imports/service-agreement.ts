@@ -505,7 +505,7 @@ export function compare(
     entryDates?: LiveService['entryDates'] | undefined
     /** Whether the watch it has is only the one that she took out here. */
     known?: ((row: Agreement) => boolean) | undefined
-    /** Whether the title was in her list there by the read before. */
+    /** Whether the title was already agreed on with the service. */
     listed?: ((row: Agreement) => boolean) | undefined
   } = {},
 ) {

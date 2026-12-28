@@ -51,7 +51,7 @@ import {
   toldBy,
 } from './service-entry.ts'
 import { hadOn, sentThere } from './service-had.ts'
-import { changesNear } from './service-near.ts'
+import { changesNear, isWithheld } from './service-near.ts'
 import {
   isThat,
   knowing,
@@ -120,6 +120,9 @@ const Sent = Schema.Struct({
   tries: Schema.Array(Try),
   /** The service has not answered the last one. */
   open: Schema.optionalKey(Schema.Literal(true)),
+  /** The run of an undo that found no such title there, when the Finder had
+   * taken it out: a later one looks again before it gives up. */
+  missedAt: Schema.optionalKey(Schema.Finite),
   /** The title was not in her list there. */
   created: Schema.optionalKey(Schema.Literal(true)),
   /** The read said nothing of it, so it may have been hers. */
@@ -604,6 +607,8 @@ interface Step {
   readonly changes: ReadonlyMap<ServiceChange, readonly string[]>
 }
 
+const NO_STEP: Step = { changes: new Map(), sent: [] }
+
 /** What the account has of the title besides what the Finder sent. */
 const othersOf = (sent: readonly Sent[], read: ServiceRead | null) =>
   read &&
@@ -703,7 +708,12 @@ function entry(
   const changes = new Map<ServiceChange, readonly string[]>()
   const back = new Map<string, Told>()
   const backThere = (one: Sent, value = one.before.value) => {
-    const dates = known && datesBack(one, sent, known.dates)
+    // One that is made again gets all that the entry had.
+    const dates =
+      known &&
+      (known.agreed === null
+        ? one.before.dates
+        : datesBack(one, sent, known.dates))
     return {
       ...backOf({ ...one, before: { ...one.before, value } }),
       ...(dates && { dates }),
@@ -798,12 +808,19 @@ function entry(
   }
   // A film leaves `completed` for the list it was in, with its watch.
   if (film && state && clean && (was === 'planned' || was === 'left')) {
-    const change = backOf(state)
+    const change = backThere(state)
     undo(state, change)
     for (const one of reverts)
       if (one.field === 'watched' && one.before.value === null)
         undo(one, change)
   }
+  // And comes back to `completed` with its watch.
+  if (film && state && known && was === 'completed')
+    for (const [change, places] of changes)
+      if (change.change === 'watched') {
+        changes.set(change, [...places, state.place])
+        back.set(state.place, state.before)
+      }
   return based()
 }
 
@@ -836,7 +853,7 @@ function stepOf(
   })
   // One of them may still land: the title is undone as a whole, once it is known.
   if (judged.some(([, is]) => is === 'wait'))
-    return { waits: true, step: { changes: new Map(), sent: [] } }
+    return { waits: true, step: NO_STEP }
   const { changes, back } = service.oneEntry
     ? entry(judged, read, service.counts)
     : { changes: pieces(judged, read, service), back: null }
@@ -945,11 +962,50 @@ export const continueUndo = Effect.fnUntraced(function* (
     if (there && (yield* stops(there))) return null
     const record = yield* readUndo(slug, id)
     const lately = yield* playedLately(slug, id)
-    const titles = [
+    const all = [
       ...Map.groupBy(record?.sent ?? [], ({ title }) =>
         holderOf(title),
       ).values(),
-    ].map((sent) => stepOf(service, sent, there ?? null, now, lately))
+    ]
+    // One that the Finder took out, and that the service does not show now.
+    // With no cursor, the read did not ask about all of them.
+    const missed = new Set(
+      all
+        .filter(
+          (sent) =>
+            service.hides &&
+            there &&
+            isWithheld(there, sent[0]!.title) &&
+            sent.every(({ tries }) => tries.at(-1)?.value === null) &&
+            (there.cursor === null ||
+              sent.every(({ missedAt = now }) => missedAt === now)),
+        )
+        .flat()
+        .map(({ place }) => place),
+    )
+    if (record?.sent.some((one) => missed.has(one.place) && !one.missedAt))
+      yield* saveResult(
+        slug,
+        account,
+        previous,
+        oneWrite(commit, () =>
+          Effect.gen(function* () {
+            const saved = yield* readUndo(slug, id)
+            if (saved)
+              yield* write(slug, id, {
+                ...saved,
+                sent: saved.sent.map((one) =>
+                  missed.has(one.place) ? { missedAt: now, ...one } : one,
+                ),
+              })
+          }),
+        ),
+      )
+    const titles = all.map((sent) =>
+      missed.has(sent[0]!.place)
+        ? { waits: true, step: NO_STEP }
+        : stepOf(service, sent, there ?? null, now, lately),
+    )
     return {
       cursor: there?.cursor,
       steps: stepsOf(

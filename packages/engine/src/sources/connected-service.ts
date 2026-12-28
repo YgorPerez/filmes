@@ -223,7 +223,7 @@ type Change =
 /** What a read brought. */
 export interface ServiceRead {
   readonly changes: readonly ServiceChange[]
-  /** The next read's cursor. */
+  /** The next read's cursor; null for it to be whole again. */
   readonly cursor: string | null
   /** The changes are her whole list there, all of it answered: what the last
    * one had and this one has not is a deletion. False when they are only what

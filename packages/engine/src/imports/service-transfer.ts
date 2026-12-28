@@ -1114,8 +1114,12 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
         if (!entries) continue
         yield* Effect.yieldNow
         const there = read && stillThere(service, read)
+        // By the agreement: her list there is kept in an earlier write, and a
+        // run may end between the two.
         const listedBefore = new Set(
-          prior.flatMap(([of, { title }]) => (of === id ? [title] : [])),
+          [...ledger.values()].flatMap((row) =>
+            row.observed[id] != null ? [row.id] : [],
+          ),
         )
         const own = histories.get(id)
         const plays =

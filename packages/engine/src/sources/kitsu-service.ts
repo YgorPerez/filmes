@@ -78,6 +78,9 @@ const TOGETHER = 3
 const PAGE = 200
 /** Its own limit for a page of titles. */
 const ANIME_PAGE = 20
+/** Missing titles that one read asks about, in time for the rest of it. More
+ * than the limits let go at once: that many gone are a question for her. */
+const MOST_MISSING = 1000
 /** Entries looked up or deleted by number at once. */
 const NUMBERS_AT_ONCE = 100
 /** No title is this long: a larger count is not one. */
@@ -675,20 +678,26 @@ const readWhole = (ask: Ask, user: string, known: readonly string[]) =>
         yield* logUnread(pages)
         const has = new Set(pages.flatMap(({ numbers }) => numbers))
         // When this fails so does the read, and nothing is gone.
-        const hidden = yield* hiddenOf(
-          ask,
-          known.filter((number) => !has.has(number)),
-        )
+        const missing = known.filter((number) => !has.has(number))
+        const unasked = missing.slice(MOST_MISSING)
+        const hidden = [
+          ...(yield* hiddenOf(ask, missing.slice(0, MOST_MISSING))),
+          // Nobody knows of these: the next read is whole again.
+          ...unasked,
+        ]
         const { withheld = [], ...rest } = told(pages)
         const all = [...withheld, ...hidden.map((number) => `kitsu:${number}`)]
         return {
           ...rest,
           ...(all.length > 0 && { withheld: all }),
-          cursor: cursorOf({
-            user,
-            count: pages[0]!.count,
-            newest: newestOf(pages),
-          }),
+          cursor:
+            unasked.length > 0
+              ? null
+              : cursorOf({
+                  user,
+                  count: pages[0]!.count,
+                  newest: newestOf(pages),
+                }),
           whole: true,
         } satisfies ServiceRead
       }

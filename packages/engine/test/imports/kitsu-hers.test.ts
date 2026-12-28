@@ -536,6 +536,95 @@ test('the Nota she gave here stays as she connects, and hers there comes back', 
   expect(await rating()).toEqual([9])
 })
 
+test.each(['she disconnects Simkl', 'the process ends'])(
+  'and it stays when %s just after the first read is kept',
+  async (cut) => {
+    const { site, simkl, logins, sync, rate, rating, restart } =
+      await syncScene(true)
+    await rate(9)
+    site.runUntil(Date.now() + 60_000)
+    site.put(KITSU_NARUTO, { progress: 1, ratingTwenty: 7 })
+    const { lastSync } = logins.connection
+    const ended: Promise<void>[] = []
+    const cuts = vi
+      .spyOn(logins.connection, 'lastSync')
+      .mockImplementation(async (...asked) => {
+        if (
+          logins.records.get(person)?.syncedAt != null &&
+          ended.length === 0
+        ) {
+          if (cut === 'the process ends') {
+            ended.push(restart())
+            return new Promise(() => {})
+          }
+          simkl.disconnect(person)
+          ended.push(Promise.resolve())
+        }
+        return lastSync!(...asked)
+      })
+    await sync().catch(() => {})
+    expect(ended).toHaveLength(1)
+    await Promise.all(ended)
+    cuts.mockRestore()
+    expect(site.written).toEqual([])
+    await sync(3)
+    expect(await rating()).toEqual([9])
+    expect(site.of(KITSU_NARUTO)!.ratingTwenty).toBe(18)
+  },
+)
+
+test('undo makes again a planned show that the Finder took out, as it was', async () => {
+  const { site, simkl, sync, undo } = await syncScene(true)
+  const hers = {
+    status: 'planned',
+    progress: 0,
+    ratingTwenty: 15,
+    startedAt: OLD,
+    finishedAt: '2015-04-04T12:00:00.000Z',
+    progressedAt: '2015-03-05T12:00:00.000Z',
+  } as const
+  site.put(KITSU_NARUTO, hers)
+  await sync(2)
+  simkl.does(person, { change: 'unlisted', title })
+  await sync(3)
+  expect(site.of(KITSU_NARUTO)).toBeUndefined()
+  expect(await undo()).toMatchObject({ status: 'undone', left: 0 })
+  expect(site.of(KITSU_NARUTO)).toMatchObject(hers)
+})
+
+test('an undo asks once more about one it took out that Kitsu does not show', async () => {
+  const { site, simkl, sync, undo } = await syncScene(true)
+  site.hidesAdult = true
+  site.put(KITSU_NARUTO, { status: 'planned', ratingTwenty: 15 })
+  await sync(2)
+  simkl.does(person, { change: 'unlisted', title })
+  await sync(3)
+  expect(site.of(KITSU_NARUTO)).toBeUndefined()
+  const about = site.anime.get(KITSU_NARUTO)!
+  about.ageRating = 'R18'
+  expect(await undo()).toEqual({ status: 'running' })
+  about.ageRating = 'PG'
+  await sync()
+  expect(site.of(KITSU_NARUTO)).toMatchObject({
+    status: 'planned',
+    ratingTwenty: 15,
+  })
+})
+
+test('and when it still does not, it is told as one that stayed', async () => {
+  const { site, simkl, sync, undo, summary } = await syncScene(true)
+  site.hidesAdult = true
+  site.put(KITSU_NARUTO, { status: 'planned', ratingTwenty: 15 })
+  await sync(2)
+  simkl.does(person, { change: 'unlisted', title })
+  await sync(3)
+  site.anime.get(KITSU_NARUTO)!.ageRating = 'R18'
+  expect(await undo()).toEqual({ status: 'running' })
+  await sync()
+  expect(await undo()).toEqual({ status: 'nothing' })
+  expect(await summary()).toMatchObject({ stopped: null })
+})
+
 test('from then on another score there is an edit of hers, and another episode is none', async () => {
   const { site, sync, rate, rating } = await syncScene()
   await rate(9)

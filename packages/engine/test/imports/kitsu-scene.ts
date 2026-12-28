@@ -37,15 +37,17 @@ const sceneOf = async (anime: ReturnType<typeof useAnime>, second: boolean) => {
   )
   const logins = new KitsuLogins(site, person)
   const simkl = new FakeService({ id: 'simkl' }).connect(person)
-  const engine = makeEngine(
-    { ...scene.fixture.vars, ...scene.vars },
-    {
-      services: [
-        ...(second ? [liveOf(simkl)] : []),
-        kitsuService(logins.connection, 0),
-      ],
-    },
-  )
+  const start = () =>
+    makeEngine(
+      { ...scene.fixture.vars, ...scene.vars },
+      {
+        services: [
+          ...(second ? [liveOf(simkl)] : []),
+          kitsuService(logins.connection, 0),
+        ],
+      },
+    )
+  let engine = start()
   onTestFinished(() => engine.dispose())
   const run = <A, F>(effect: Parameters<typeof engine.run<A, F>>[0]) =>
     ok(engine.run(effect))
@@ -55,6 +57,12 @@ const sceneOf = async (anime: ReturnType<typeof useAnime>, second: boolean) => {
     logins,
     simkl,
     run,
+    /** The process ends, and another one starts on the same data. */
+    restart: async () => {
+      const old = engine
+      engine = start()
+      await old.dispose()
+    },
     sync: async (times = 1) => {
       for (let i = 0; i < times; i++)
         await run(syncServices({ person, asked: true }))
