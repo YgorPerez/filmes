@@ -326,6 +326,8 @@ test('what has no match waits and is tried again', async () => {
       page: 'https://simkl.com/tv/501/quiet-harbor',
       reason: 'no_episode',
       episodes: 1,
+      title: 'tt9050701',
+      via: 'account',
     },
     {
       key: 'simkl:602',
@@ -336,6 +338,8 @@ test('what has no match waits and is tried again', async () => {
       page: 'https://simkl.com/movies/602/',
       reason: 'not_in_catalog',
       episodes: 0,
+      title: 'tt9999901',
+      via: 'account',
     },
   ])
   expect(fixture.docs.read('unmatched/teo.json')).not.toMatch(/lost/i)

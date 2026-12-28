@@ -1,5 +1,5 @@
 import { SERVICE_NAMES, type ServiceId } from '@filmes/engine/service-ids'
-import { plural } from './words.ts'
+import { listed, plural } from './words.ts'
 
 // The connected services of a Pessoa (#4196), as the site shows them and as the app and the TV will (#4231): what is true of each
 // one, and the words for it. A service of its own only adds an entry to `CONSENTS`; what it lists, sends and may undo comes
@@ -107,7 +107,7 @@ export const CONSENTS = {
       {
         title: 'O Finder lê do seu Trakt',
         items: [
-          'o histórico, as notas e a watchlist, de filmes e séries',
+          'o histórico, as notas e a lista para ver, de filmes e séries',
           WHEN,
         ],
       },
@@ -217,8 +217,8 @@ export const SERVICES_WORDS = {
   remains: (name: string) =>
     `A conexão com o ${name} acabou, e o que veio dele continua aqui. Conecte de novo para atualizar, ou apague.`,
   erase: (name: string) => `Apagar o que veio do ${name}`,
-  notEndorsed: (names: string) =>
-    `O Finder usa os serviços ${names} e não é endossado nem certificado por eles.`,
+  notEndorsed: (names: readonly string[]) =>
+    `O Finder usa ${listed(names.map((name) => `o ${name}`))} e não é endossado nem certificado por ${names.length === 1 ? 'ele' : 'eles'}.`,
   /** The stop of a mass deletion, and her two answers. */
   stop: {
     title: 'A sincronização parou',

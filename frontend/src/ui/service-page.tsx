@@ -10,7 +10,6 @@ import {
   type ServiceView,
   type WaitingView,
 } from '@filmes/finder/service-connections'
-import { listed } from '@filmes/finder/words'
 import { useId, useState, type ReactNode } from 'react'
 import {
   connectPath,
@@ -99,9 +98,7 @@ export function ServicesScreen({
       ))}
       {used.length > 0 && (
         <p className="text-caption text-fg-2">
-          {COPY.notEndorsed(
-            listed(used.map(({ service }) => SERVICE_NAMES[service])),
-          )}
+          {COPY.notEndorsed(used.map(({ service }) => SERVICE_NAMES[service]))}
         </p>
       )}
     </main>
