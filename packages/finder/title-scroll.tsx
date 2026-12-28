@@ -1,15 +1,13 @@
 // How a title's page scrolls (#2975, map #2937 D25): what is over the tabs, the
 // tabs, and the part one of them opens, all of them rows of data
 // (`title-rows.ts`, #3471). A list draws the rows near what she sees, on the
-// phone (#3472) and the TV (#3473). On the phone the tabs stay at the top. On
-// the TV they scroll with the page: the remote gets back to them row by row,
-// and Android brings the row it reaches to the page's own top, which a bar
-// would cover.
+// phone (#3472) and the TV (#3473). On the phone the tabs stay at the top. The
+// TV has none (#3964): its page is a list, and a part opens in the list's place.
 import { use, type ComponentType, type ReactNode } from 'react'
-import { TVFocusGuideView, View, type ViewStyle } from 'react-native'
+import { View, type ViewStyle } from 'react-native'
 import type { EpisodesPart } from './season-part'
 import type { TitleListProps } from './title-list'
-import { TITLE_TABS, type TitleTab } from './title-page'
+import { TITLE_TABS, type TitleTab, type TvSection } from './title-page'
 import { listParts, tabOf, titleRows, type TitleRow } from './title-rows'
 import { Tabs, TabsList, TabsTrigger } from './ui/tabs'
 import { Text } from './ui/text'
@@ -49,8 +47,9 @@ type PageProps = {
   television: boolean
   head: ReactNode
   /** The parts the title has; one alone needs no tab. */
-  tabs: readonly TitleTab[]
-  tab: TitleTab
+  tabs: readonly TvSection[]
+  /** The open one; none while the TV is at its list. */
+  tab: TvSection | undefined
   choose: (tab: TitleTab) => void
   /** The rows of Episódios. */
   episodes: EpisodesPart['rows']
@@ -72,20 +71,20 @@ function TabsRow({
   tabs,
   tab,
   choose,
-}: Pick<PageProps, 'tabs' | 'tab' | 'choose'>) {
+}: {
+  tabs: readonly TitleTab[]
+  tab: TitleTab
+  choose: PageProps['choose']
+}) {
   return (
     <Tabs value={tab} onValueChange={(next) => choose(next as TitleTab)}>
-      {/* Right on the last tab stays there: the nearest thing that way is the
-          trailer's button, over them. */}
-      <TVFocusGuideView autoFocus trapFocusRight>
-        <TabsList className="flex-nowrap gap-2">
-          {tabs.map((name) => (
-            <TabsTrigger key={name} value={name} line>
-              <Text>{TITLE_TABS[name]}</Text>
-            </TabsTrigger>
-          ))}
-        </TabsList>
-      </TVFocusGuideView>
+      <TabsList className="flex-nowrap gap-2">
+        {tabs.map((name) => (
+          <TabsTrigger key={name} value={name} line>
+            <Text>{TITLE_TABS[name]}</Text>
+          </TabsTrigger>
+        ))}
+      </TabsList>
     </Tabs>
   )
 }
@@ -110,7 +109,11 @@ function ListPage({
   over,
 }: PageProps & { List: ComponentType<TitleListProps> }) {
   const frame = use(PageFrameContext)
-  const many = tabs.length > 1
+  const names = tabs.filter((name) => name !== 'why')
+  const open = names.find((name) => name === tab)
+  const many = !television && names.length > 1
+  /** Each row carries the room over it. */
+  const spaced = many || television
   const { held, listed } = listParts(titleRows(tabs, episodes), tab)
   const { height } = useViewport()
   const long = tab === 'episodes' ? part : undefined
@@ -126,7 +129,7 @@ function ListPage({
     stays: many && !!long && !television && height >= TALL,
   })
   const { list, stuck, below, least } = place
-  const row = <TabsRow tabs={tabs} tab={tab} choose={place.change} />
+  const row = open && <TabsRow tabs={names} tab={open} choose={place.change} />
   return (
     <>
       <View className="flex-1 bg-canvas">
@@ -168,7 +171,7 @@ function ListPage({
                   className={
                     tabOf(row) !== tab
                       ? 'hidden'
-                      : many
+                      : spaced
                         ? roomOver(row, index === 0)
                         : undefined
                   }
@@ -182,7 +185,7 @@ function ListPage({
           draw={(row) => (
             <View
               className={
-                many
+                spaced
                   ? roomOver(
                       row,
                       row === listed[0] && !held.some((h) => tabOf(h) === tab),
