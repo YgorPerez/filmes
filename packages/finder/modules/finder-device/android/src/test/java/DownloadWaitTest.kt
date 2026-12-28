@@ -379,13 +379,13 @@ class DownloadWaitTest {
     }
 
     @Test fun theShortcutOfTheVoiceThatPlaysEndsTheWaitAndBackDoesNot() {
-        val viewing = watching(tv = true, start = english, film = "tt9050706")
+        val viewing = watching(tv = true, start = english, plays = true, film = "tt9050706")
         viewing.preset("Alemão")
         viewing.looks(2) { preparing(download) }
         viewing.answers(preparing(download))
         screenBack(viewing)
         assertFalse(viewing.isFinishing)
-        assertEquals(preparingNote(WaitsOver.PAUSED), viewing.notice())
+        assertEquals(preparingNote(WaitsOver.PLAYING), viewing.notice())
         assertTrue(viewing.preset("Inglês").isFocused)
         assertEquals("Continua em inglês.", viewing.notice())
         val asked = viewing.asked.size
@@ -394,7 +394,7 @@ class DownloadWaitTest {
         assertEquals(english.url, viewing.player().url)
     }
 
-    /** Back with the controls over the film takes only them away. */
+    /** Back with the controls over a film that plays takes only them away. */
     private fun screenBack(viewing: LanguageOrderTest.Viewing) {
         val controls = viewing.screen().allViews.filterIsInstance<PlayerControls>().single()
         controls.show()
