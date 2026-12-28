@@ -1,11 +1,12 @@
 import { join } from 'node:path'
-import { expect, onTestFinished, test, vi } from 'vite-plus/test'
+import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import { childBirthYearSet } from '@filmes/engine'
 import {
   useFixture,
   type Fixture,
 } from '../../../packages/engine/test/fixture.ts'
 import { tempFolder } from '../../../packages/engine/test/temp-folder.ts'
+import { forgetKeptLists } from '../../server/kept-list'
 import { closeCheckEntries } from '../../server/check-entries'
 import { closeFileTracks, knownTracks } from '../../server/file-tracks'
 import { playbackFile } from '../../server/playback-file'
@@ -25,6 +26,8 @@ import {
   type Listed,
 } from '../../test/real-debrid'
 import { tvPairing, tvRequest } from './households'
+
+beforeEach(forgetKeptLists)
 
 // The Conferência do arquivo (#3316), seen from the website that asks and from
 // the Real-Debrid account, which is played here by one that keeps its state.
@@ -421,7 +424,9 @@ test('a second request joins the check, which ends only when nobody waits for it
   const read = rd.hold('read')
   const first = check()
   await rd.when(() => rd.reads.length === 1)
-  // The second asks for another language, and is answered for it.
+  // The second asks for another language, and is answered for it. It reads the
+  // account's list, which says when it is here.
+  forgetKeptLists()
   const second = check({ audio: 'en' })
   await rd.when(() => rd.log.filter((path) => path === 'torrents').length === 3)
   read()
