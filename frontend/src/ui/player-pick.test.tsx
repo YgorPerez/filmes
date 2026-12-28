@@ -781,6 +781,22 @@ it.each([undefined, 'de'])(
   },
 )
 
+it('trying again after the only file stopped looks for another one first, and has it back the time after', async () => {
+  files = [file(1, 'a', 720)]
+  const { open, player } = watch()
+  await open()
+  await act(async () => void player().play(1, true, 'stalled'))
+  expect(player().failure?.mediaFailed).toBe(true)
+  asked = []
+  await act(async () => void player().play(0))
+  expect(asked[0]!.failedFiles).toEqual([id('a')])
+  expect(player().failure).toBeDefined()
+  asked = []
+  await act(async () => void player().play(0))
+  expect(asked[0]!.failedFiles).toEqual([])
+  expect(player().failure).toBeUndefined()
+})
+
 it('a lower quality that took over from her pick goes up to the nearest once it breaks, and stays the stored one', async () => {
   files = [
     file(1, 'a', 360),

@@ -377,6 +377,23 @@ class ExactQualityTest {
         assertEquals(720, kept)
     }
 
+    /** The only file lost its connection: what she tries again looks for another one first, and has it back the time after. */
+    @Test fun tryingAgainLeavesOutTheFileThatStoppedOnce() {
+        val viewing = open()
+        viewing.plays(files[0], listOf(files[0]))
+        fun triesAgain() {
+            viewing.answer(JSONObject().put("error", "network_error"))
+            idle()
+            viewing.tap { it is Button && it.text.toString() == "Tentar novamente" }
+        }
+        PlayerEvents.listener.onPlayerError(PlaybackException("lost", null, PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED))
+        idle()
+        triesAgain()
+        assertEquals("[\"${files[0].id}\"]", viewing.asked.last().getJSONArray("failedFiles").toString())
+        triesAgain()
+        assertEquals("[]", viewing.asked.last().getJSONArray("failedFiles").toString())
+    }
+
     /** Still this playback, and her pick: only the next one starts from what is stored. */
     @Test fun aLowerQualityThatTookOverGoesUpToTheNearestOnceItBreaks() {
         val listed = listOf(File(1, 360), File(2, 720), File(3, 480), File(4, 2160), File(5, 2160), File(6, 1080), File(7, 1080))

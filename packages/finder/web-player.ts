@@ -3659,7 +3659,9 @@ function useSource(
       passedOver.current.clear()
       tested.current.clear()
       preparing.current.clear()
-      setAside.current.clear()
+      // "Tentar de novo" after a film that stopped looks for another file first.
+      if (!failure?.mediaFailed || manual || newQuality || avoid)
+        setAside.current.clear()
       stalled.current = 0
       setRecovering('')
       preferredUnplayable.current = 0
@@ -4472,6 +4474,8 @@ function useSource(
         (error instanceof NoSource ||
           (!manual && fileFailure(error) === 'restricted'))
       ) {
+        // With no other, the next try has that one back.
+        if (!mediaFailed) setAside.current.clear()
         await ranOut(source, manual ? from + 1 : undefined)
         if (version !== revision.current) return
       } else {

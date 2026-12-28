@@ -2545,6 +2545,9 @@ open class ViewingActivity : Activity() {
     /** Files that may well open later: the debrid was slow with them, or the connection dropped. The search goes on
      * without them, and her next play or pick may have them again. */
     private val setAside = mutableSetOf<String>()
+    /** The ones of them whose film stopped here: what she tries again looks for another file first, and has them back the
+     * time after. */
+    private val stoppedHere = mutableSetOf<String>()
     /** Every file this play does not go back to by itself. */
     private fun leftOut() = failedFiles + preparingFiles + setAside
     private val blockedFiles = mutableSetOf<String>()
@@ -2574,6 +2577,7 @@ open class ViewingActivity : Activity() {
         askedServer = false
         preparingFiles.clear()
         setAside.clear()
+        stoppedHere.clear()
         terminalReason = "no_source"
         failures.again()
         lastMedia = "media_error" to null
@@ -3401,7 +3405,9 @@ open class ViewingActivity : Activity() {
 
     private fun retrySource(from: Int, choice: Int?) {
         operation = "retry"
+        val stopped = stoppedHere.toSet()
         resetAttempts()
+        setAside += stopped
         language = playLanguage()
         stalls = 0
         outcomes.search()
@@ -3689,6 +3695,7 @@ open class ViewingActivity : Activity() {
     private fun rememberFailure(data: JSONObject, reason: String = lastMedia.first) {
         val fileId = data.optString("fileId")
         if (fileId.isNotBlank()) (if (lostMedia(reason)) setAside else failedFiles).add(fileId)
+        if (fileId in setAside) stoppedHere.add(fileId)
         playedLinks.remove(fileId)
         data.optJSONObject("torrent")?.optString("infoHash")?.lowercase()?.takeIf { it == playedWell }?.let { hash ->
             playedWell = null
