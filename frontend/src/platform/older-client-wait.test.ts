@@ -92,48 +92,69 @@ function ends({ error, fileId, url }: Answer, out: readonly string[]): End {
   return out.includes(fileId!) ? { error: 'no_source' } : { url }
 }
 
-/** `resolve` of the app, with no torrent engine. It asks for her language alone
- * until that runs out, and then for any (#2607). */
-async function app(send: Send): Promise<End> {
-  const failed = new Set<string>()
-  const preparing = new Set<string>()
+/** Where the app is in its files. It asks for her language alone until that runs
+ * out, and then for any (#2607). */
+function appPlace() {
   let at = begins()
   let requestedAudio: string | undefined = 'pt-BR'
   /** Whether her language ran out now: then any other has its turn. */
   const ranOut = () => {
     const had = requestedAudio !== undefined
     requestedAudio = undefined
-    if (had) at = { ...at, remaining: Infinity }
     return had
   }
-  for (;;) {
-    const excluded = [...failed, ...preparing]
-    const answer = await send({
+  return {
+    asks: () => ({ from: at.from, requestedAudio }),
+    ranOut() {
+      const had = ranOut()
+      if (had) at = { ...at, remaining: Infinity }
+      return had
+    },
+    /** Why it ends, when no file is left to ask for. */
+    after(advance: Step) {
+      const { from } = at
+      at = goesOn(at, advance)
+      if (at.remaining > 0) return undefined
+      // The next language begins from where this one ended.
+      at = { ...at, from }
+      return this.ranOut() ? undefined : { error: at.reason }
+    },
+  }
+}
+
+/** `resolve` of the app, with no torrent engine. */
+async function app(send: Send): Promise<End> {
+  const failed = new Set<string>()
+  const preparing = new Set<string>()
+  const place = appPlace()
+  const sends = (failedFiles: string[]) =>
+    send({
       ...COMMON,
-      from: at.from,
-      failedFiles: excluded,
+      ...place.asks(),
+      failedFiles,
       step: true,
       preparingOnly: (!failed.size && preparing.size > 0) || undefined,
       links: [],
-      requestedAudio,
       capabilities: VIDEO,
       context: { device: 'phone', network: 'wifi' },
     })
-    for (const id of Object.keys(answer.failures ?? {})) failed.add(id)
-    const { advance } = answer
-    if (!advance) {
-      if (answer.error === 'no_source' && ranOut()) continue
-      return ends(answer, excluded)
-    }
-    if (['', ...excluded].includes(advance.fileId ?? ''))
-      return { error: 'no_source' }
-    ;(advance.reason === 'preparing' ? preparing : failed).add(advance.fileId)
-    const { from } = at
-    at = goesOn(at, advance)
-    if (at.remaining > 0) continue
-    // The next language begins from where this one ended.
-    at = { ...at, from }
-    if (!ranOut()) return { error: at.reason }
+  const step = async (): Promise<End | undefined> => {
+    const excluded = [...failed, ...preparing]
+    const { failures = {}, ...answer } = await sends(excluded)
+    for (const id of Object.keys(failures)) failed.add(id)
+    if (answer.advance) return goes(answer.advance, excluded)
+    if (answer.error === 'no_source' && place.ranOut()) return undefined
+    return ends(answer, excluded)
+  }
+  const goes = (advance: Step, excluded: string[]) => {
+    const { fileId = '' } = advance
+    if (['', ...excluded].includes(fileId)) return { error: 'no_source' }
+    ;(advance.reason === 'preparing' ? preparing : failed).add(fileId)
+    return place.after(advance)
+  }
+  for (;;) {
+    const end = await step()
+    if (end) return end
   }
 }
 

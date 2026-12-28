@@ -824,13 +824,16 @@ export class Viewing {
       lost = look ? 0 : lost + 1
       waited = look ?? waited
       const asks = look?.unknown || lost >= LOST_LOOKS
-      if (asks && !(await this._askOf(waited!, mine))) return
       if (asks) lost = 0
-      const what = this._title.episodeId === undefined ? 'film' : 'episode'
-      this._show({ at: 'loading', tried, preparing: what })
-      if (!asks) await wait(LOOK_MS)
+      if (asks && !(await this._askOf(waited!, mine))) return
+      await this._waitsToLook(tried, asks ? 0 : LOOK_MS)
       if (mine !== this._turn) return
     }
+  }
+  private async _waitsToLook(tried: number, ms: number) {
+    const preparing = this._title.episodeId === undefined ? 'film' : 'episode'
+    this._show({ at: 'loading', tried, preparing })
+    if (ms) await wait(ms)
   }
   private _answer?: (label: string) => void
   /** Whether what opens now is what she pressed for: a title sent to this TV is, and
@@ -1295,13 +1298,8 @@ export class Viewing {
     const recheck = () =>
       retry.recheck(() => {
         this._pending!.waiting = true
-        const { playing } = this.now()
-        this._notify(
-          preparingNote(
-            playing ? 'playing' : 'paused',
-            this._title.episodeId !== undefined,
-          ),
-        )
+        const over = this.now().playing ? 'playing' : 'paused'
+        this._notify(preparingNote(over, this._title.episodeId !== undefined))
       })
     while (current()) {
       const detail = queue.shift() ?? (await recheck())
@@ -1311,18 +1309,24 @@ export class Viewing {
       result = await pick(detail)
       if (!current() || typeof result === 'object') return { result }
       this._failedPick(detail, result)
-      const look = result === 'preparing' ? this._files!.look?.() : undefined
       // Nobody can tell: the film goes on, and she picks again, or another.
-      if (look?.unknown) return { result: 'preparing_unknown', over: true }
-      // Only what the debrid says it downloads is left out of her minute.
-      if (look && !look.unsure) this._pickClock?.hold()
-      else this._pickClock?.go()
+      if (this._isUnknown(result))
+        return { result: 'preparing_unknown', over: true }
       if (!retry.refused(detail, result)) return { result, over: true }
       if (retry.holds(detail, result) && (await recheck()))
         queue.unshift(detail)
       if (result === 'file_restricted') this._invalidateChoices()
     }
     return { result, over: true }
+  }
+
+  /** Whether nobody can tell how the download goes. Only what the debrid says it
+   * downloads is left out of her minute. */
+  private _isUnknown(result: PickResult) {
+    const look = result === 'preparing' ? this._files!.look?.() : undefined
+    if (look && !look.unsure && !look.unknown) this._pickClock?.hold()
+    else this._pickClock?.go()
+    return look?.unknown === true
   }
 
   /** With no word of the server, the player may have one. */
