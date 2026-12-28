@@ -1,3 +1,4 @@
+import { eligibleChallenger, speaks } from '@filmes/finder/playback-lifecycle'
 import {
   convertedQuality,
   type ConvertedFile,
@@ -96,6 +97,9 @@ export function convertedFilm(
         },
       )
     },
+    standby(candidate, cap, ms) {
+      if (canConvert(candidate, cap, spoken[selected()]!)) joined?.standby?.(ms)
+    },
     stop: () => joined?.stop(),
     voices: {
       names: spoken.map(voiceName),
@@ -110,4 +114,22 @@ export function convertedFilm(
       },
     },
   }
+}
+
+/** Only a viable alternative may shorten the current wait. */
+function canConvert(
+  { converts, detail }: Found,
+  cap: number | undefined,
+  language: string,
+) {
+  const { audio, assumedAudio, ambiguousAudio } = detail
+  return (
+    converts.packed &&
+    converts.download &&
+    !converts.never &&
+    eligibleChallenger(detail, cap) &&
+    !assumedAudio &&
+    !ambiguousAudio &&
+    speaks(audio, language)
+  )
 }

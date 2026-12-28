@@ -55,7 +55,10 @@ export type Found = {
   listed?: SourceDetail[]
   url: string
   /** Played in place of `url`. */
-  film?: Film & { voices: Voices }
+  film?: Film & {
+    voices: Voices
+    standby?: (file: Found, cap: number | undefined, ms: number) => void
+  }
   converts: Convertible
   /** What its name says of it. */
   detail: Partial<SourceDetail>

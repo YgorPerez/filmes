@@ -61,6 +61,8 @@ function retry(empty: number, late: number) {
 }
 
 export class JoinedFilm {
+  /** A second conversion can take over while the initial fetch is silent. */
+  standby?: (ms: number) => void
   private readonly _video: HTMLVideoElement
   private readonly _file: ConvertedFile
   private readonly _heard: Heard
@@ -120,6 +122,7 @@ export class JoinedFilm {
 
   private _leave() {
     if (!this._run) return
+    this.standby = undefined
     this._run.over = true
     this._run.leave()
     this._run = undefined
@@ -162,6 +165,7 @@ export class JoinedFilm {
 
   private async _follow(from: number, run: Run) {
     await this._forget(Infinity, run)
+    if (run.over) return
     let late = Date.now() + (this._heard.patience?.() ?? FIRST_MS)
     let at = Math.floor(from)
     let empty = 0
@@ -187,6 +191,13 @@ export class JoinedFilm {
     )
   }
 
+  private _arm(late: number, patience: (ms: number) => void) {
+    const began = Date.now()
+    patience(late === Infinity ? SILENCE_MS : late - began)
+    if (late !== Infinity)
+      this.standby = (ms) => patience(Math.min(late, began + ms) - Date.now())
+  }
+
   /** Buffers the piece from the second `at` on, and gives how far the film now
    * goes. An answer cut short is how a piece ends. */
   private async _piece(at: number, run: Run, late: number) {
@@ -206,7 +217,7 @@ export class JoinedFilm {
         this._heard.trouble('piece', { reason: emptyOf(error, request.signal) })
     }
     try {
-      patience(late === Infinity ? SILENCE_MS : late - Date.now())
+      this._arm(late, patience)
       const { ok, status, body } = await fetch(
         pieceAddress(this._file, this._track, at),
         { signal: request.signal, referrerPolicy: 'no-referrer' },
@@ -220,6 +231,7 @@ export class JoinedFilm {
       for (;;) {
         const { done, value } = await reader.read()
         if (done || run.over) break
+        this.standby = undefined
         patience()
         for (const bytes of fragments.add(value)) {
           await this._append(bytes, at, !brought, run)
@@ -229,7 +241,9 @@ export class JoinedFilm {
       }
     } catch (error) {
       reportCut(error)
+      if (!run.over && request.signal.aborted && this.standby) throw error
     } finally {
+      if (!run.over) this.standby = undefined
       patience()
     }
     return this._reached(at)

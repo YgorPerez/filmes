@@ -172,7 +172,15 @@ export function titleSources(
     if (cancel.signal.aborted) return
     ahead.push(file)
     if ('error' in file) return
-    return direct(file, first) ? file : null
+    if (direct(file, first)) return file
+    if (
+      !conversions.isOut() &&
+      !refused(file) &&
+      !sameFile(first, file.detail) &&
+      file.converts.download !== first.converts.download
+    )
+      first.film!.standby?.(file, body.maxResolution, DOUBTED_MS)
+    return null
   }
 
   function take(file: Found) {

@@ -103,7 +103,7 @@ function listedCopies(alternative: string) {
   const audio = (next: number) =>
     alternative === 'direct'
       ? undefined
-      : [next === 2 && alternative.startsWith('foreign') ? 'fr' : 'en']
+      : [next === 2 && alternative.includes('foreign') ? 'fr' : 'en']
   return (
     ['foreign-then-direct', 'silent-winner'].includes(alternative)
       ? [1, 2, 3]
@@ -115,6 +115,8 @@ function listedCopies(alternative: string) {
     fileId: alternative === 'same-file' ? 'a'.repeat(64) : undefined,
     codec: 'H.264',
     audio: audio(next),
+    unplayable:
+      (next === 2 && alternative === 'packed-unplayable') || undefined,
     camera: (next === 2 && alternative === 'camera') || undefined,
     release: 'Private.AAC',
   }))
@@ -160,7 +162,11 @@ function copyResolver(
     return Response.json({
       url: 'https://private.example/direct.mp4',
       next: copies,
-      ...(silent && copies === 1 && { download: 'private', remux: true }),
+      ...(silent &&
+        (copies === 1 || alternative.startsWith('packed')) && {
+          download: alternative === 'packed-same' ? 'private' : String(copies),
+          remux: true,
+        }),
       sourceDetails: listedCopies(alternative),
     })
   }
@@ -448,6 +454,35 @@ test('a silent conversion yields to a ready direct copy even across a sender rec
   timing.audio()
   expect(timing.copies[1]).toMatchObject({ motion: 2560, audio: 2570 })
 })
+
+test('a queued conversion with matching audio gets its turn after eight silent seconds', async () => {
+  const { pieces, timing, video, link } = await baseline(true, 'packed')
+  await advance(8249)
+  expect(pieces).toHaveLength(1)
+  expect(pieces[0]?.aborted).toBe(false)
+  await advance(100)
+  expect(pieces[0]?.aborted).toBe(true)
+  expect(pieces).toHaveLength(2)
+  video.dispatchEvent(new Event('loadedmetadata'))
+  video.dispatchEvent(new Event('canplay'))
+  await advance(50)
+  expect(timing.copies[1]).toMatchObject({ converted: true, playing: 8359 })
+  expect(link.state().frame).toMatchObject({
+    source: 2,
+    position: 60_000,
+    playing: true,
+  })
+})
+
+test.each(['packed-foreign', 'packed-same', 'packed-unplayable', 'no_source'])(
+  'a %s result keeps the full first conversion window',
+  async (alternative) => {
+    const { pieces } = await baseline(true, alternative)
+    await advance(19_000)
+    expect(pieces).toHaveLength(1)
+    expect(pieces[0]?.aborted).toBe(false)
+  },
+)
 
 test('a rejected voice leaves the next direct copy a turn before conversion times out', async () => {
   const { probes, link, pieces, resolving } = await baseline(
