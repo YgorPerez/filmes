@@ -887,9 +887,13 @@ function key(account: string, ...letters: string[]): DebridClient {
 test('at the exact quality she picked, a file any key of the Casa holds opens through it, ahead of a link and a torrent with more seeds (#4807)', async () => {
   const { addon, answer } = held('only')
   const at720 = { resolution: 720 }
+  const direct = {
+    url: 'https://links.example/c.mp4',
+    showsAddon: () => false,
+  }
   answer(
     stream('a', { ...at720, seeds: 900 }),
-    stream('c', { ...at720, direct: { url: 'https://links.example/c.mp4' } }),
+    stream('c', { ...at720, direct }),
     stream('b', { ...at720, seeds: 1 }),
   )
   const found = await resolveAddon(
