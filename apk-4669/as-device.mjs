@@ -218,11 +218,73 @@ const minutesOf = (label) => {
   const [, h, m, alone] = /^(?:(\d+)h(\d{2})|(\d+)min)$/.exec(label ?? '') ?? []
   return alone ? Number(alone) : h ? Number(h) * 60 + Number(m) : undefined
 }
+// The packets of a WebM: track, time in ms, size and whether it is a key frame; and where each ends in the file.
+function readWebm(bytes) {
+  const packets = []
+  const vint = (at, keep) => {
+    let n = 1,
+      mask = 0x80
+    while (n <= 8 && !(bytes[at] & mask)) {
+      n++
+      mask >>= 1
+    }
+    let value = keep ? bytes[at] : bytes[at] & (mask - 1),
+      all = !keep && value === mask - 1
+    for (let i = 1; i < n; i++) {
+      value = value * 256 + bytes[at + i]
+      all &&= bytes[at + i] === 255
+    }
+    return { n, value: all ? Infinity : value }
+  }
+  let cluster = 0
+  const walk = (from, to) => {
+    for (let at = from; at < to;) {
+      const id = vint(at, true)
+      const size = vint(at + id.n, false)
+      const body = at + id.n + size.n
+      const end = Math.min(body + size.value, to)
+      if ([0x18538067, 0x1f43b675, 0xa0].includes(id.value)) walk(body, end)
+      else if (id.value === 0xe7) {
+        cluster = 0
+        for (let i = body; i < end; i++) cluster = cluster * 256 + bytes[i]
+      } else if (id.value === 0xa3 || id.value === 0xa1) {
+        const track = vint(body, false)
+        const p = body + track.n
+        packets.push({
+          track: track.value,
+          ms: cluster + bytes.readInt16BE(p),
+          size: end - p - 3,
+          key: Boolean(bytes[p + 2] & 0x80),
+          end,
+        })
+      }
+      at = end
+    }
+  }
+  walk(0, bytes.length)
+  return packets
+}
 const lasts = []
-for (const path of Object.keys(
-  (await (await ask('http://localhost:5181/casos/pedidos')).json()).clips,
-))
-  lasts.push(secondsOf((await ask('http://localhost:5181' + path)).bytes))
+for (const [path, { quality, voices }] of Object.entries(
+  (await ask('http://localhost:5181/casos/pedidos')).json().clips,
+)) {
+  const { bytes } = await ask('http://localhost:5181' + path)
+  lasts.push(secondsOf(bytes))
+  const film = readWebm(bytes).filter(({ track }) => track === 1)
+  const gaps = film.slice(1).map((one, i) => one.ms - film[i].ms)
+  const rate = film.length / secondsOf(bytes)
+  const name = `the clip of ${quality} in ${voices}`
+  // The app leaves a film that draws under 5 frames a second (PictureCheck.kt), and
+  // tells of one that draws under 12 (StutterWatch.kt).
+  check(
+    `${name} draws as a film does`,
+    rate >= 20 && Math.max(...gaps) < 100,
+    `${rate.toFixed(1)} frames a second, at most ${Math.max(...gaps)} ms apart`,
+  )
+  // A frame that says nothing new is some 47 bytes: the workflow decodes them all.
+  const least = Math.min(...film.map(({ size }) => size))
+  check(`${name} moves in every frame`, least > 100, `at least ${least} bytes`)
+}
 check(
   'every clip says how long it is',
   lasts.length === 4 && lasts.every((s) => s > 0),
@@ -1185,6 +1247,46 @@ check(
 )
 await tellServer('voltar')
 await filmGoesOn(RIVER, 1080, film14.url)
+beginCase('case 17: the height that played last is a hint inside her language')
+// What the app sends when she comes back to a title that ended in 480p by itself.
+const comesBack = async (film) => {
+  const listed = (await through(film)).sourceDetails
+  const last = listed.find((d) => d.resolution === 480)
+  const said = {
+    resolution: 480,
+    pickedQuality: false,
+    preferredFile: last.fileId,
+  }
+  return { r: await through(film, said), last }
+}
+await tellServer('baixar')
+await begin('Ponte Aérea, back after 480p in English', 1080, false)
+const { r: back17 } = await comesBack(BRIDGE)
+check(
+  'the Portuguese one is prepared, and English does not play',
+  back17.status === 202 &&
+    !back17.url &&
+    back17.advance?.reason === 'preparing' &&
+    back17.sourceDetails
+      ?.find((d) => d.fileId === back17.advance.fileId)
+      ?.audio?.includes('pt-BR'),
+  say(back17),
+)
+for (const [film, height, what] of [
+  [NIGHT, 1080, 'her 1080p plays'],
+  [TRAM, 720, 'her 720p plays'],
+  [RIVER, 480, 'the 480p, which has her language, plays as before'],
+]) {
+  await begin(`${film}, back after 480p`, height, true)
+  const { r } = await comesBack(film)
+  // The list of before opened a file too: only this one is played.
+  const got = r.url ? await follow(r.url) : {}
+  check(
+    `${film}: ${what}`,
+    heightOf(r, r.fileId) === height && got.size === PICTURE[height],
+    say(r),
+  )
+}
 if (process.env.LONG) {
   beginCase(
     'case 15: a download that stands still, and one nobody can tell of',

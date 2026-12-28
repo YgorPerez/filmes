@@ -27,5 +27,11 @@ for part in APK BUNDLE; do
   builds=()
   [[ $final == none ]] || builds+=("$(one "$final" final)")
   [[ $dry == none ]] || builds+=("$(one "$dry" dry)")
+  if [[ $part == BUNDLE && -f CANDIDATE_BUNDLE ]]; then
+    # The server alone, when no app changed.
+    alone=$(read_sha CANDIDATE_BUNDLE)
+    [[ $alone == none || $final == none ]] || { echo '::error::COMMIT and CANDIDATE_BUNDLE at once' >&2; exit 1; }
+    [[ $alone == none ]] || builds+=("$(one "$alone" final)")
+  fi
   echo "${part,,}=$(list "${builds[@]+"${builds[@]}"}")" | tee -a "$GITHUB_OUTPUT"
 done

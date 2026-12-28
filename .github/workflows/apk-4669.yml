@@ -255,6 +255,34 @@ jobs:
           retention-days: ${{ matrix.build.days }}
           compression-level: 0
 
+  # What a device is given is a film: no two frames alike, one after the other.
+  clips:
+    needs: gate
+    if: needs.gate.outputs.bundle != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        build: ${{ fromJSON(needs.gate.outputs.bundle) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.build.sha }}
+          sparse-checkout: frontend/e2e
+          persist-credentials: false
+      - run: |
+          which ffmpeg || { sudo apt-get update > /dev/null; sudo apt-get install -y --no-install-recommends ffmpeg > /dev/null; }
+          bad=0
+          for clip in $(sed -nE "s/.*fileOf\('([^']+)'\).*/\1/p" frontend/e2e/device-cases.ts); do
+            file=frontend/e2e/fixture-$clip.webm
+            ffmpeg -v error -i "$file" -map 0:v -f framemd5 - | grep -v '^#' | awk -F, '{ print $6 }' > frames
+            all=$(wc -l < frames); same=$(uniq -d frames | wc -l)
+            echo "$clip: $all frames decoded, $same like the one before"
+            [ "$all" -ge 1200 ] && [ "$same" = 0 ] || { echo "::error::$clip is no film"; bad=1; }
+          done
+          exit "$bad"
+
   # As on the test PC: no checkout, no install, a path with a space, and
   # somebody else on 5181 and 5182.
   bundle-alone:
