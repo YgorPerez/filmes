@@ -1,4 +1,5 @@
-import type { ComponentProps } from 'react'
+import { useState, type ComponentProps } from 'react'
+import { ListRow } from './page-parts'
 import { PROFILE_MENU } from './profile-menu-words'
 import { secretShown } from './secret-on-screen'
 import { APP_SERVICES_WORDS, SERVICES_WORDS } from './service-connections'
@@ -219,6 +220,51 @@ export const PhoneWrongPassword = {
     if (canvas.queryByDisplayValue('errada-42'))
       throw new Error('The password is still in the field')
     if (!secretShown()) throw new Error('A screenshot may take the password')
+  },
+}
+
+function Covered() {
+  const [front, setFront] = useState(true)
+  return (
+    <ScreenFrame television={false} tab="you">
+      <ListRow title="Cobrir" onPress={() => setFront(!front)} />
+      <ServicesScreen
+        account={{
+          services: async () => ({ child: false, services: [KITSU] }),
+          access: async () => ({ signedIn: true, alone: false, person: 'ana' }),
+          serviceAct: async () => {
+            throw refuse('offline')
+          },
+        }}
+        person="ana"
+        front={front}
+        back={press}
+        toAccount={press}
+        openSite={async () => undefined}
+        openUrl={press}
+        openTitle={press}
+        find={press}
+      />
+    </ScreenFrame>
+  )
+}
+/** A page opened over this one, which stays mounted: the password she typed is
+ * gone, and pictures of the screen are allowed again. */
+export const PhoneCovered = {
+  ...onPhone([KITSU]),
+  render: () => <Covered />,
+  play: async ({ canvas, userEvent }: Play) => {
+    await userEvent.click(
+      await canvas.findByText(SERVICES_WORDS.connect('Kitsu')),
+    )
+    const field = SERVICES_WORDS.password.secret('Kitsu')
+    await userEvent.type(canvas.getByLabelText(field), 'digitada-42')
+    await userEvent.click(canvas.getByText('Cobrir'))
+    if (secretShown()) throw new Error('It still counts as on the screen')
+    await userEvent.click(canvas.getByText('Cobrir'))
+    canvas.getByLabelText(field)
+    if (canvas.queryByDisplayValue('digitada-42'))
+      throw new Error('The password outlived her visit')
   },
 }
 

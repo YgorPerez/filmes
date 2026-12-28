@@ -1,6 +1,7 @@
 // Serviços conectados (#4231): the phone's screen and the TV's, each with what
 // it reads and does on this device.
-import { memo } from 'react'
+import { useFocusEffect } from 'expo-router'
+import { memo, useCallback, useState } from 'react'
 import {
   account,
   approvalQr,
@@ -73,6 +74,13 @@ export const ServicesPage = memo(function ServicesPage({
   setScreen,
 }: Pages['services'] & { screen: Extract<Screen, { kind: 'services' }> }) {
   const { person, id, menu } = screen
+  const [front, setFront] = useState(true)
+  useFocusEffect(
+    useCallback(() => {
+      setFront(true)
+      return () => setFront(false)
+    }, []),
+  )
   if (device.television)
     return (
       <ServicesTvScreen
@@ -93,6 +101,7 @@ export const ServicesPage = memo(function ServicesPage({
     <ServicesScreen
       account={account}
       person={person}
+      front={front}
       back={back}
       toAccount={() =>
         setScreen({ kind: 'you', back: { ...menu, focus: 'account' } })

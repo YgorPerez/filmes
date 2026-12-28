@@ -93,6 +93,7 @@ export function ServicesScreen({
   person,
   back,
   toAccount,
+  front = true,
   ...links
 }: Links & {
   account: ServicesAccount
@@ -100,6 +101,9 @@ export function ServicesScreen({
   person: string
   back: () => void
   toAccount: () => void
+  /** Whether she is on it: a page over it leaves it mounted (#2755), and what
+   * she typed of a password goes as she leaves. */
+  front?: boolean
 }) {
   const [shown, setShown] = useState<Shown>({ state: 'busy' })
   const [said, setSaid] = useState<Said>()
@@ -191,6 +195,7 @@ export function ServicesScreen({
           busy={doing !== undefined}
           run={run}
           said={said?.service === view.service ? said : undefined}
+          front={front}
           links={links}
         />
       ))}
@@ -231,6 +236,7 @@ function Panel({
   busy,
   run,
   said,
+  front,
   links,
 }: {
   view: AppServiceView
@@ -238,6 +244,7 @@ function Panel({
   busy: boolean
   run: Run
   said: Said | undefined
+  front: boolean
   links: Links
 }) {
   const { service, way, connected, remains, waiting, undo } = view
@@ -285,6 +292,7 @@ function Panel({
             view={view}
             busy={busy}
             run={run}
+            front={front}
             links={links}
             refused={
               said && 'error' in said && said.form ? said.error : undefined
@@ -543,12 +551,14 @@ function Connect({
   view: { service, login },
   busy,
   run,
+  front,
   links,
   refused,
 }: {
   view: AppServiceView
   busy: boolean
   run: Run
+  front: boolean
   links: Links
   /** Why the login typed here did not go. */
   refused: AppServiceError | undefined
@@ -566,12 +576,14 @@ function Connect({
         <View className="gap-3">
           <ConsentWords service={service} />
           {login === 'password' ? (
-            <Password
-              service={service}
-              busy={busy}
-              run={run}
-              refused={refused}
-            />
+            front && (
+              <Password
+                service={service}
+                busy={busy}
+                run={run}
+                refused={refused}
+              />
+            )
           ) : (
             <>
               <OpensSite
