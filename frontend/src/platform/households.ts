@@ -5,6 +5,7 @@ import {
   newcomerAdded,
 } from '../../server/access-changes'
 import { viewingGrants } from '../../server/viewing-grants'
+import { CODE_LIFETIME, tvCodes, type Reserved } from '../../server/tv-codes'
 import { attemptLimit, type AttemptLimit } from './attempt-limit'
 import {
   backTo,
@@ -153,7 +154,7 @@ import {
   badgeOf,
   browseRequestOf,
 } from '#/content/gallery-search'
-import { createHash, randomBytes, randomInt } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { renderSVG } from 'uqr'
 import type {
   TvCommand,
@@ -182,6 +183,7 @@ import {
   signInHousehold,
   pairSignedIn,
   signOutDevice,
+  removeUncollectedDevice,
   forgetRemote,
   isBrowserRemote,
   rememberRemote,
@@ -1917,92 +1919,79 @@ const invalid = () => response({ error: 'invalid_request' }, 400)
 const outcomeAnswer = (body: unknown) =>
   recordOutcome(body) ? new Response(null, { status: 204 }) : invalid()
 const expired = () => response({ error: 'expired' }, 410)
-const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ'
-const lifetime = 600
-type Pending = {
-  phone: boolean
-  target: boolean
-  client: string
-  expires: number
-  pollToken: string
-  confirming: boolean
-  installation: string | undefined
-  /** The name of a TV paired by its browser's page (#4024), whose grant only
-   * that page collects, in a cookie. */
-  webName: string | undefined
-  grant?: { deviceToken: string; id: string }
-}
 
 type Exchange = {
   readonly now: () => number
-  readonly pending: Map<string, Pending>
+  readonly codes: ReturnType<typeof tvCodes>
   readonly attempts: AttemptLimit
 }
 
-function prune({ now, pending }: Exchange) {
-  const time = now()
-  for (const [code, entry] of pending)
-    if (time >= entry.expires) pending.delete(code)
+type CodeStep =
+  | 'issue'
+  | 'confirm'
+  | 'approve'
+  | 'release'
+  | 'collect'
+  | 'sweep'
+
+/** Why a code did not work, for the log: never the code, a token or a name. */
+function codeFailed(step: CodeStep, reason: string) {
+  console.warn(`tv pairing: ${step}: ${reason}`)
 }
 
-function newCode(pending: Map<string, Pending>) {
-  let code: string
-  do {
-    code = Array.from(
-      { length: 8 },
-      () => alphabet[randomInt(alphabet.length)],
-    ).join('')
-  } while (pending.has(code))
-  return code
+/** `run` with the store, or `unavailable` when it cannot be used. */
+function withCodes<A>(step: CodeStep, run: () => A): A | 'unavailable' {
+  try {
+    return run()
+  } catch (error) {
+    // SQLite's number for what went wrong; its text may quote what was kept.
+    const { errcode } = error as { errcode?: number }
+    codeFailed(step, `unavailable ${errcode ?? (error as Error).name}`)
+    return 'unavailable'
+  }
 }
+
+/** The TV asks again later, and keeps the code it shows. */
+const codesOut = () => response({ error: 'unavailable' }, 503)
 
 function start(
-  exchange: Exchange,
+  { codes }: Exchange,
   origin: string,
   client: string,
   device: string | null,
   installation: string | undefined,
   webName: string | undefined,
 ) {
-  prune(exchange)
-  const { pending, now } = exchange
-  const mine = [...pending.values()].filter((e) => e.client === client)
-  if (pending.size >= 512 || mine.length >= 10)
-    return response({ error: 'busy' }, 429)
-  const code = newCode(pending)
-  const pollToken = randomBytes(32).toString('base64url')
   const phone = device === 'android-phone'
-  pending.set(code, {
-    phone,
-    target: device === 'android-tv' || webName !== undefined,
-    client,
-    expires: now() + lifetime * 1000,
-    pollToken,
-    confirming: false,
-    installation,
-    webName,
-  })
-  const url = origin + '/tv?codigo=' + code + (phone ? '&celular=sim' : '')
+  const issued = withCodes('issue', () =>
+    codes.issue({
+      phone,
+      target: device === 'android-tv' || webName !== undefined,
+      client,
+      installation,
+      webName,
+    }),
+  )
+  if (issued === 'unavailable') return codesOut()
+  if (!issued) return response({ error: 'busy' }, 429)
+  const url =
+    origin + '/tv?codigo=' + issued.code + (phone ? '&celular=sim' : '')
   return response({
-    code,
-    pollToken,
+    ...issued,
     url,
     qrSvg: renderSVG(url),
-    expiresIn: lifetime,
+    expiresIn: CODE_LIFETIME,
     interval: 5,
   })
 }
 
-function poll(exchange: Exchange, token: string, web: boolean) {
-  prune(exchange)
-  for (const [code, entry] of exchange.pending) {
-    if (entry.pollToken !== token) continue
-    // The page's grant leaves the server only in its cookie.
-    if ((entry.webName !== undefined) !== web) return forbidden()
-    if (!entry.grant) return response({ status: 'pending' }, 202)
-    exchange.pending.delete(code)
-    return response(entry.grant)
-  }
+function poll({ codes }: Exchange, token: string, web: boolean) {
+  const collected = withCodes('collect', () => codes.collect(token, web))
+  if (typeof collected === 'object') return response(collected)
+  if (collected === 'forbidden') return forbidden()
+  if (collected === 'pending') return response({ status: 'pending' }, 202)
+  if (collected === 'unavailable') return codesOut()
+  codeFailed('collect', collected)
   return expired()
 }
 
@@ -2015,7 +2004,7 @@ type Confirming = TvApprover & { browser?: string | null; client?: string }
  * one the browser entered by (#4068). */
 const pairs = (
   household: string,
-  { target, installation, webName }: Pending,
+  { target, installation, webName }: Reserved,
   { access, account, person }: TvApprover,
   engine: Engine,
 ) => {
@@ -2049,39 +2038,116 @@ async function afterPairing(
   return householdTechnicalPath(household) + '&feito=' + done
 }
 
+/** Leaves the grant for the TV to collect. A code that ended, or a store that
+ * failed, while the Casa was written takes the device out again: nobody could
+ * collect it. Gives the error the Dono is shown, or null once it is kept. */
+async function keepGrant(
+  codes: Exchange['codes'],
+  { code, lease }: { code: string; lease: number },
+  household: string,
+  grant: { deviceToken: string; id: string },
+  engine: Engine,
+) {
+  const kept = withCodes('approve', () =>
+    codes.approve(code, lease, household, grant),
+  )
+  if (kept === true) return null
+  if (kept === false) codeFailed('approve', 'expired')
+  const undone = await engine.run(signOutDevice(grant.deviceToken))
+  if (undone.exitCode !== 0) {
+    // The sweep takes it out later, by the Casa and the id alone.
+    codeFailed('approve', 'device stays: ' + undone.output.error.code)
+    withCodes('approve', () => codes.strand({ household, id: grant.id }))
+  }
+  return kept === 'unavailable' ? 'casa' : 'codigo'
+}
+
+/** Who a wrong guess counts against. Everyone in the Casa may be on one
+ * profile there: a browser waits alone. */
+const guesserOf = (by: Confirming) =>
+  by.access ? 'casa ' + by.client : by.person
+
+/** Reserves the code before the Casa is written, so nobody else confirms it
+ * meanwhile. Gives the reservation, or the error the Dono is shown. */
+function reserveCode(
+  { codes, attempts, now }: Exchange,
+  code: string,
+  guesser: string,
+): Reserved | { error: string } {
+  if (attempts.waiting(guesser, now())) return { error: 'limite' }
+  const entry = withCodes('confirm', () => codes.reserve(code))
+  if (entry === 'unavailable') return { error: 'casa' }
+  if (typeof entry !== 'string') return entry
+  codeFailed('confirm', entry)
+  // A code another confirmation holds was typed right.
+  if (entry !== 'reserved') attempts.wrong(guesser, now())
+  return { error: 'codigo' }
+}
+
+/** Puts the reserved code's device in the Casa and leaves its grant: where
+ * who confirmed goes, and whether the grant was kept. */
+async function pairReserved(
+  codes: Exchange['codes'],
+  { code, household }: { code: string; household: string },
+  entry: Reserved,
+  by: Confirming,
+  engine: Engine,
+): Promise<{ to: string; kept: boolean }> {
+  const paired = await pairs(household, entry, by, engine)
+  if (paired.exitCode !== 0) {
+    codeFailed('approve', paired.output.error.code)
+    return { to: '/tv?erro=casa', kept: false }
+  }
+  if (entry.webName)
+    await introduce(engine, paired.output.deviceToken, entry.webName, {
+      browser: by.browser,
+      person: by.person,
+    })
+  const refused = await keepGrant(
+    codes,
+    { code, lease: entry.lease },
+    household,
+    paired.output,
+    engine,
+  )
+  if (refused) return { to: '/tv?erro=' + refused, kept: false }
+  const done = entry.phone ? 'celular' : 'tv'
+  return { to: await afterPairing(household, by, engine, done), kept: true }
+}
+
 async function confirm(
   exchange: Exchange,
-  { code, household }: { code: string; household: string },
+  target: { code: string; household: string },
   by: Confirming,
   engine: Engine,
 ) {
-  prune(exchange)
-  const { pending, attempts, now } = exchange
-  const entry = pending.get(code)
-  // Everyone in the Casa may be on one profile there: a browser waits alone.
-  const guesser = by.access ? 'casa ' + by.client : by.person
-  if (attempts.waiting(guesser, now())) return destination('/tv?erro=limite')
-  if (!entry || entry.confirming || entry.grant) {
-    attempts.wrong(guesser, now())
-    return destination('/tv?erro=codigo')
-  }
-  // Reserve synchronously before yielding to the Casa write.
-  entry.confirming = true
+  const entry = reserveCode(exchange, target.code, guesserOf(by))
+  if ('error' in entry) return destination('/tv?erro=' + entry.error)
+  let kept = false
   try {
-    const paired = await pairs(household, entry, by, engine)
-    if (paired.exitCode !== 0) return destination('/tv?erro=casa')
-    if (entry.webName)
-      await introduce(engine, paired.output.deviceToken, entry.webName, {
-        browser: by.browser,
-        person: by.person,
-      })
-    entry.grant = paired.output
-    return destination(
-      await afterPairing(household, by, engine, entry.phone ? 'celular' : 'tv'),
-    )
+    const paired = await pairReserved(exchange.codes, target, entry, by, engine)
+    kept = paired.kept
+    return destination(paired.to)
   } finally {
-    entry.confirming = false
+    if (!kept)
+      withCodes('release', () =>
+        exchange.codes.release(target.code, entry.lease),
+      )
   }
+}
+
+/** Takes the TVs that never came for their grant out of their Casas (#4636).
+ * One that fails waits for the next sweep, of either server. */
+async function sweepUncollected({ codes }: Exchange, engine: Engine) {
+  const left = withCodes('sweep', codes.uncollected)
+  if (left === 'unavailable') return
+  await Promise.all(
+    left.map(async ({ household, id }) => {
+      const done = await engine.run(removeUncollectedDevice(household, id))
+      if (done.exitCode === 0) withCodes('sweep', () => codes.removed(id))
+      else codeFailed('sweep', done.output.error.code)
+    }),
+  )
 }
 
 /** What a TV's page gets with its grant (#4024): its name in Aparelhos, and
@@ -2104,8 +2170,9 @@ async function introduce(
       console.warn('TV page not introduced:', done.output.error.code)
 }
 
-/** One server process owns the short handshake. Only the Casa grant
- * survives a restart. Never put the poll token or device token in a URL. */
+/** One server's side of the handshake. The codes are in a store every server
+ * shares (`server/tv-codes.ts`); the rest is this process's. Never put the poll
+ * token or device token in a URL. */
 export function tvPairing(
   now: () => number = Date.now,
   secret?: () => Uint8Array,
@@ -2113,7 +2180,7 @@ export function tvPairing(
   const ephemeral = randomBytes(32)
   const exchange: Exchange = {
     now,
-    pending: new Map(),
+    codes: tvCodes(now),
     attempts: attemptLimit({ max: 5, windowMs: 60_000, waitMs: 60_000 }),
   }
   return {
@@ -2139,10 +2206,26 @@ export function tvPairing(
       by: Confirming,
       engine: Engine,
     ) => confirm(exchange, { code, household }, by, engine),
+    sweep: (engine: Engine) => sweepUncollected(exchange, engine),
+    /** Lets go of the codes' store, as a server that stops does: for tests. */
+    close: () => {
+      exchange.codes.close()
+    },
   }
 }
 
 const pairing = tvPairing(Date.now, finderSigningKey)
+
+/** How often the server takes out the TVs that never came for their grant. */
+const UNCOLLECTED_SWEEP_MS = 10 * 60_000
+
+/** Sweeps them now and every `UNCOLLECTED_SWEEP_MS`, without holding the
+ * process. */
+export function startUncollectedSweep() {
+  const sweep = () => void pairing.sweep(appEngine())
+  sweep()
+  setInterval(sweep, UNCOLLECTED_SWEEP_MS).unref()
+}
 
 export const approveOwnProfile = pairing.admin.approveSelf
 

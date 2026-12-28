@@ -30,6 +30,9 @@ export const device: {
   /** Whether an update may leave this page (#2945). */
   updateScreen(safe: boolean): void
   editingForm: (active: boolean) => void
+  /** Keeps the screen on while the pairing code shows (#4635); the player
+   * keeps its own. */
+  keepAwake: (on: boolean) => void
   view(body: string): void
   /** Looks for the sources [body] would play, ahead of the tap (#2803), on mobile data
    * the list alone (#3244); null when its page was left. */

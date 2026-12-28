@@ -28,6 +28,13 @@ function useWorking(picture: ReasonPicture | undefined) {
 
 type Working = ReturnType<typeof useWorking>
 
+// Styles, since no other screen has these sizes.
+const ROUND = { width: '4.5rem', height: '4.5rem' }
+/** Four lines, whatever the sentence has. */
+const SENTENCE = { height: '4lh' }
+const PICTURE = { width: '5.25rem', height: '4.5rem' }
+const NAMED = { maxWidth: '7.5rem' }
+
 const Face = ({ face, image }: { face: string } & Pick<Working, 'image'>) => (
   <img
     {...image(face)}
@@ -35,7 +42,8 @@ const Face = ({ face, image }: { face: string } & Pick<Working, 'image'>) => (
     height={72}
     loading="lazy"
     decoding="async"
-    className="size-18 rounded-full bg-sunken object-cover"
+    className="rounded-full bg-sunken object-cover"
+    style={ROUND}
   />
 )
 
@@ -58,9 +66,9 @@ const Poster = ({
 
 /** Where each poster stands, so that one, two or three fill the same box. */
 const FAN = [
-  [''],
-  ['-translate-x-3', 'translate-x-3'],
-  ['-translate-x-5', '', 'translate-x-5'],
+  ['0'],
+  ['-0.75rem', '0.75rem'],
+  ['-1.25rem', '0', '1.25rem'],
 ] as const
 
 function Picture({ face, titles, icon, image }: Working) {
@@ -68,7 +76,10 @@ function Picture({ face, titles, icon, image }: Working) {
   const places = FAN[titles.length - 1]
   if (!places)
     return (
-      <span className="flex size-18 items-center justify-center rounded-full border border-line bg-sunken text-fg-2">
+      <span
+        className="flex items-center justify-center rounded-full border border-line bg-sunken text-fg-2"
+        style={ROUND}
+      >
         {icon === 'you' ? (
           <Icon name="you" size={28} />
         ) : (
@@ -82,8 +93,12 @@ function Picture({ face, titles, icon, image }: Working) {
       id={id}
       image={image}
       // The first, the one that counts most, is on top.
-      style={{ zIndex: titles.length - place }}
-      className={`absolute h-16.5 w-11 rounded-sm border border-raised bg-sunken object-cover ${places[place]}`}
+      style={{
+        zIndex: titles.length - place,
+        height: '4.125rem',
+        translate: places[place],
+      }}
+      className="absolute w-11 rounded-sm border border-raised bg-sunken object-cover"
     />
   ))
 }
@@ -123,7 +138,8 @@ function Whole({ line, working }: { line: ReasonLine; working: Working }) {
               <Poster
                 id={id}
                 image={image}
-                className="aspect-[2/3] h-auto w-full max-w-30 rounded-sm bg-sunken object-cover"
+                className="aspect-[2/3] h-auto w-full rounded-sm bg-sunken object-cover"
+                style={NAMED}
               />
               {title}
             </li>
@@ -170,12 +186,15 @@ export function ReasonCard({
         onClick={() => setOpen(true)}
         className="flex w-full cursor-pointer items-center gap-4 rounded-md border border-line bg-raised p-3 text-left font-ui text-fg hover:border-line-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
       >
-        <span className="relative flex h-18 w-21 shrink-0 items-center justify-center">
+        <span
+          className="relative flex shrink-0 items-center justify-center"
+          style={PICTURE}
+        >
           <Picture {...working} />
           <Mark against={against} />
         </span>
         <span className="min-w-0 flex-1">
-          <span className="flex h-[4lh] items-center text-body-m">
+          <span className="flex items-center text-body-m" style={SENTENCE}>
             <span className="line-clamp-4">
               <TitlesInItalics text={line.text} />
             </span>

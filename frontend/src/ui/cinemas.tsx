@@ -217,7 +217,7 @@ function matchingFilms(
   mode: boolean | null,
   filters: ReturnType<typeof useShowtimeFilters>,
   radius: ReturnType<typeof useCinemaRadius>,
-  exact: boolean,
+  exact: ReadonlySet<string> | undefined,
 ) {
   const query = fold(search)
   const items = schedules
@@ -225,7 +225,7 @@ function matchingFilms(
     .filter((item) => mode === null || item.preSale === mode)
     .filter((item) =>
       exact
-        ? item.title === search
+        ? exact.has(item.title)
         : matches(item.title, query) || matches(item.originalTitle, query),
     )
     .sort(
@@ -255,7 +255,9 @@ function matches(title: string | null, query: string) {
 
 type CinemasProps = {
   refresh?: Refresh
+  initialTitles?: string[]
   initialTitle?: string
+  allShowtimes?: boolean
   location?: LocationProvider
   owner: string
   schedules: CinemaSchedule[]
@@ -264,13 +266,17 @@ type CinemasProps = {
 export function Cinemas({
   refresh,
   initialTitle,
+  initialTitles,
+  allShowtimes = false,
   owner,
   schedules,
   location,
 }: CinemasProps) {
   const radius = useCinemaRadius(owner)
   const [search, setSearch] = useState(initialTitle ?? '')
-  const [mode, setMode] = useState<boolean | null>(initialTitle ? false : null)
+  const [mode, setMode] = useState<boolean | null>(
+    initialTitle && !allShowtimes ? false : null,
+  )
   const filters = useShowtimeFilters(owner)
   const { inventory, updated } = useInventory(schedules, filters, refresh)
   const { results, missing, excluded, blocks } = matchingFilms(
@@ -279,7 +285,7 @@ export function Cinemas({
     mode,
     filters,
     radius,
-    search === initialTitle,
+    search === initialTitle ? new Set(initialTitles ?? [search]) : undefined,
   )
   return (
     <Screen

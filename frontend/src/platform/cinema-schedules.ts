@@ -54,11 +54,11 @@ const offline = process.env.FILMES_GRAVACOES
     ).offlineCinemaListing
   : undefined
 
-async function listing(url: string) {
+async function listing(url: string, timeout = 5000) {
   const response = offline
     ? await offline(url)
     : await fetch(url, {
-        signal: AbortSignal.timeout(5000),
+        signal: AbortSignal.timeout(timeout),
         redirect: 'error',
       })
   if (!response.ok) throw new ListingFailure('HTTP ' + response.status)
@@ -110,7 +110,7 @@ function activeShowtime(showtime: Record<string, unknown>, day: string) {
     !/^\d+$/.test(id) ||
     typeof start !== 'string' ||
     !start.startsWith(day) ||
-    !/T(?:[01]\d|2[0-3]):[0-5]\d:\d\d-03:00$/.test(start) ||
+    !/^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d:\d\d-03:00$/.test(start) ||
     !Number.isFinite(Date.parse(start))
   )
     throw new ListingFailure('invalid showtime')
@@ -121,7 +121,8 @@ function moocaFilm(film: Record<string, unknown>, day: string): Showtime[] {
   const title = label(film.titulo)
   const originalTitle = film.tituloOriginal ? label(film.tituloOriginal) : null
   const preSale = film.emPreVenda
-  if (typeof preSale !== 'boolean') throw new ListingFailure('invalid film')
+  if (typeof preSale !== 'boolean' && preSale != null)
+    throw new ListingFailure('invalid film')
   return records(film.salas).flatMap((room) => {
     const name = label(room.nome)
     return records(room.sessoes).flatMap((showtime) => {
@@ -147,7 +148,7 @@ function moocaFilm(film: Record<string, unknown>, day: string): Showtime[] {
           ),
           checkout,
           ...(cinemark && checkout ? { canCheckSeats: true } : {}),
-          preSale,
+          preSale: preSale ?? null,
         },
       ]
     })
@@ -165,21 +166,76 @@ function moocaDays(body: unknown) {
   return records(JSON.parse(body.response))
 }
 
-async function moocaSchedule(today: string): Promise<CinemaSchedule> {
+// The mall republishes Ingresso's fields in Portuguese. Translate the
+// public programme before applying the same showtime and checkout checks.
+function ingressoFilm(film: Record<string, unknown>) {
+  return {
+    titulo: film.title,
+    tituloOriginal: film.originalTitle,
+    emPreVenda: film.inPreSale,
+    salas: records(film.rooms).map((room) => ({
+      nome: room.name,
+      sessoes: records(room.sessions)
+        .filter((session) => session.enabled !== false)
+        .map((session) => ({
+          id: session.id,
+          sessaoAtiva: session.enabled,
+          horario: {
+            dataHora: object(session.date) ? session.date.localDate : null,
+          },
+          preco: session.price,
+          urlCompra: session.siteURL,
+          tipos: records(session.types).map((type) => ({
+            nome: type.name,
+            apelido: type.alias,
+          })),
+        })),
+    })),
+  }
+}
+
+async function mallProgramme(today: string) {
   const body = JSON.parse(
     await listing(
       'https://moocaplaza.com.br/aliansce/shopping/rest/cinema/filmes.json',
     ),
   )
+  return moocaProgramme(today, moocaDays(body), moocaFilm)
+}
+
+function moocaProgramme(
+  today: string,
+  days: Record<string, unknown>[],
+  readFilm: typeof moocaFilm,
+) {
   const films = new Map<string, unknown>()
-  for (const { data: day, filmes: entries } of moocaDays(body)) {
+  for (const { data: day, filmes: entries } of days) {
     if (typeof day !== 'string' || !validDay(day))
       throw new ListingFailure('invalid day')
     if (day >= today) films.set(day, entries)
   }
   if (!films.size) throw new ListingFailure('missing days')
   return collectDays(mooca, [...films.keys()], async (day) =>
-    records(films.get(day)).flatMap((film) => moocaFilm(film, day)),
+    records(films.get(day)).flatMap((film) => readFilm(film, day)),
+  )
+}
+
+async function moocaSchedule(today: string) {
+  try {
+    const schedule = await mallProgramme(today)
+    if (!schedule.unavailable) return schedule
+  } catch (error) {
+    report(error)
+  }
+  const body = await listing(
+    'https://api-content.ingresso.com/v0/sessions/city/1/theater/954/partnership/home',
+  )
+  const days = records(JSON.parse(body)).map(({ date, movies }) => ({
+    data: date,
+    filmes: movies,
+  }))
+  return moocaProgramme(today, days, (film, day) =>
+    moocaFilm(ingressoFilm(film), day),
   )
 }
 
@@ -257,7 +313,7 @@ function guarulhosDay(html: string, day: string) {
 }
 
 async function guarulhosSchedule(today: string): Promise<CinemaSchedule> {
-  const html = await listing(guarulhos.url)
+  const html = await listing(guarulhos.url, 10_000)
   const calendarDays = calendar(html, today)
   if (!calendarDays.size || calendarDays.size > 14)
     throw new ListingFailure('invalid calendar')
