@@ -661,6 +661,50 @@ test('what is signed never opens to another profile, and what is public asks no 
   expect(asks(WAYS.public, [...STRICT, ...OPENED, ...LOGIN])).toEqual([])
 })
 
+test('what the phone does as her own Conta alone, and what a TV does with her approval, are listed', () => {
+  // `/api/pessoal/<action>`, closed to a profile that a device opened.
+  const SIGNED_IN_THE_APP = [
+    'autorizar-perfil',
+    'casa',
+    'exportar',
+    'pacote',
+    'relatorios',
+    'servico',
+    'servicos',
+    'site',
+  ]
+  const personal = 'platform/finder-personal.ts'
+  const named = new Map(
+    [...source(personal).matchAll(/^const ([A-Z_]+) = '([^']+)'$/gm)].map(
+      ([, name, value]) => [name!, value!],
+    ),
+  )
+  const writes = every(
+    bodyOf(personal, 'isWrite'),
+    /^\s+(?:'([^']+)'|([A-Z_]+)),$/gm,
+  ).map((name) => named.get(name) ?? name)
+  const open = every(bodyOf(personal, 'OPEN_TO_CASA'), /'([^']+)'/g)
+  const closedReads = every(
+    bodyOf(personal, 'opensToCasa'),
+    /action !== ([A-Z_]+)/g,
+  ).map((name) => named.get(name)!)
+  expect(
+    [
+      ...writes.filter((action) => !open.includes(action)),
+      ...closedReads,
+    ].toSorted(),
+  ).toEqual(SIGNED_IN_THE_APP)
+  // `/api/tv/administrar`: her connected services (#4231).
+  expect(
+    every(
+      readFileSync(join(SOURCE, '../server/tv-services.ts'), 'utf8').match(
+        /const STEPS = \[[^\]]+\]/,
+      )![0],
+      /'([^']+)'/g,
+    ),
+  ).toEqual(['servicos', 'servico-codigo', 'servico-espera'])
+})
+
 test('one place reads what the session keeps of the profile', () => {
   const having = (pattern: RegExp) =>
     [...sources].filter(([, text]) => pattern.test(text)).map(([file]) => file)

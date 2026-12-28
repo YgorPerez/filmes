@@ -593,6 +593,11 @@ export const AUTH_MIGRATIONS: readonly string[] = [
   `ALTER TABLE service_syncs ADD COLUMN lease TEXT;`,
   // A sync record on hold until the data it goes with is kept (#4884).
   `ALTER TABLE service_syncs ADD COLUMN staged TEXT;`,
+  // A login of a service that began in the app (#4231): it has no session of
+  // the site, which a row of the other attempts must have.
+  `CREATE TABLE service_app_attempts (service TEXT NOT NULL, person TEXT NOT NULL,
+    state_hash TEXT NOT NULL, expires_at INTEGER NOT NULL,
+    PRIMARY KEY (service, person)) STRICT;`,
 ]
 
 /** When a login ends, in SQL. A bare `web_sessions.expires_at` is 0 while the

@@ -67,6 +67,68 @@ export interface ServiceView {
   } | null
 }
 
+/** A service as the app has it (#4231): besides the site's view, how she
+ * connects it there. `page`: on the service's own page, which the site opens;
+ * `password`: she types her password of it in the app. */
+export interface AppServiceView extends ServiceView {
+  readonly login: 'page' | 'password'
+}
+
+export interface AppServices {
+  readonly child: boolean
+  readonly services: readonly AppServiceView[]
+}
+
+/** What she does on the phone's screen. `entrar` connects a service that
+ * takes her password; the others go through the site. */
+export type ServiceAct =
+  | { readonly action: 'sincronizar' | 'desfazer' | 'desconectar' }
+  | {
+      readonly action: 'responder'
+      readonly stop: string
+      readonly answer: 'tirar' | 'devolver'
+    }
+  | { readonly action: 'dispensar'; readonly key: string }
+  | {
+      readonly action: 'entrar'
+      readonly consent: true
+      readonly username: string
+      readonly password: string
+    }
+
+/** What came of it, with the screen as it is now. */
+export interface ServiceActDone {
+  readonly notice: ServiceNotice | null
+  readonly page: AppServices
+}
+
+/** A service on the TV: only what a room may see. `code`: she may connect it
+ * there, with a code she types on another device. */
+export interface TvServiceView {
+  readonly service: ServiceId
+  readonly way: ServiceWay
+  readonly connected: boolean
+  readonly syncing: boolean
+  readonly code: boolean
+}
+
+export interface TvServices {
+  readonly child: boolean
+  readonly services: readonly TvServiceView[]
+}
+
+/** The code the TV shows: `page` is where she types it, `every` how long to
+ * wait between two questions and `left` how long it lasts, in milliseconds. */
+export interface TvServiceCode {
+  readonly code: string
+  readonly page: string
+  readonly link: string
+  readonly every: number
+  readonly left: number
+}
+
+export type TvCodeState = 'waiting' | 'connected' | 'over'
+
 /** What a form of the screen did, as it says when she comes back. */
 export const SERVICE_NOTICES = [
   'confirmada',

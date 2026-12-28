@@ -208,6 +208,8 @@ test('what takes her own sign-in refuses the device, and gives it no link nor to
     ['casa', { acao: 'senha', casa: tvCasa }],
     ['autorizar-perfil', { device: 'x', proof: 'y' }],
     ['relatorios', { automatic: false }],
+    ['servicos', undefined],
+    ['servico', { service: 'simkl', action: 'desconectar' }],
   ] as const) {
     const reply = await ask(action, token, 'bruno', body)
     expect([action, reply.status, await reply.json()]).toEqual([

@@ -27,9 +27,9 @@ export const linkShown = ({
   until: lastLinkDay(expiresOn),
 })
 
-/** Whether this approval may show the link on this device. */
-export function mayShowLink(
-  entry: { personal?: string; fresh?: () => boolean },
+/** Whether this approval is of her own profile, open on this TV, by herself. */
+export function onHerTv(
+  entry: { personal?: string },
   approver: string,
   person: unknown,
   {
@@ -42,12 +42,19 @@ export function mayShowLink(
 ) {
   return (
     target === true &&
-    entry.fresh?.() === true &&
     entry.personal === approver &&
     person === approver &&
     profiles.some((p) => p.person === approver && !p.locked)
   )
 }
+
+/** Whether this approval may show the link on this device. */
+export const mayShowLink = (
+  entry: { personal?: string; fresh?: () => boolean },
+  ...device: Parameters<typeof onHerTv> extends [unknown, ...infer Rest]
+    ? Rest
+    : never
+) => entry.fresh?.() === true && onHerTv(entry, ...device)
 
 /** The link, while `holds` stays true from before it is read until it
  * leaves; null when it does not, and `'refused'` for a Casa with no password. */

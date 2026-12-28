@@ -22,6 +22,9 @@ const form = (body: Record<string, string>): RequestInit => ({
   body: new URLSearchParams(body).toString(),
 })
 
+// Without it, or with a word it does not know, she would give reading only.
+const SCOPE = 'media:read media:write'
+
 const SIMKL: ServiceProvider = {
   service: 'simkl',
   name: 'Simkl',
@@ -34,10 +37,19 @@ const SIMKL: ServiceProvider = {
       : { clientId, clientSecret },
   authorize: {
     url: 'https://simkl.com/oauth2/authorize',
-    // Without it, or with a word it does not know, she would give reading only.
-    params: { scope: 'media:read media:write' },
+    params: { scope: SCOPE },
     pkce: 'S256',
     issuer: 'https://simkl.com',
+  },
+  // https://api.simkl.org/api-reference/auth-v2/device: any V2 app may ask.
+  device: {
+    start: ({ clientId }) => [
+      'https://api.simkl.com/oauth2/device',
+      form({ client_id: clientId, scope: SCOPE }),
+    ],
+    page: 'https://simkl.com/pin',
+    link: (code) => `https://simkl.com/pin?user_code=${code}`,
+    shape: /^[A-Z0-9]{3,8}(?:-[A-Z0-9]{3,8})?$/,
   },
   refreshes: true,
   token: (grant, { clientId, clientSecret = '', redirectUri }) => [

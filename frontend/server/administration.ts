@@ -1,7 +1,18 @@
 import { accessChanged, newcomerAdded } from './access-changes'
 import { fileTransfer, type Endpoint } from './file-transfer'
 import { accountZip, personCsv } from './account-zip'
-import { approvedLink, lastLinkDay, mayShowLink } from './household-link'
+import {
+  approvedLink,
+  lastLinkDay,
+  mayShowLink,
+  onHerTv,
+} from './household-link'
+import {
+  endCode,
+  isServiceStep,
+  serviceStep,
+  type ServiceSteps,
+} from './tv-services'
 import { randomBytes } from 'node:crypto'
 import {
   addToCollection,
@@ -66,7 +77,7 @@ const strings = (value: unknown): value is string[] =>
 
 // One Casa and installation per approval. Neither pairing nor live controls
 // know the proof. Consume it synchronously before awaiting any write.
-type Administration = {
+type Administration = ServiceSteps & {
   household: string
   personal?: string
   code: string
@@ -607,6 +618,7 @@ async function run(
   const entry = current(state, id, household, body.proof)
   if (!entry) return forbidden()
   if (body.action === 'exit') {
+    if (entry.approved) endCode(entry, entry.approved.owner)
     state.sessions.delete(id)
     return response({})
   }
@@ -632,7 +644,7 @@ const TRANSFERS: readonly unknown[] = [
 /** What only her own approval, confirmed on the site minutes ago, gives:
  * the Link da Casa and her files; null for the settings themselves. */
 function confirmedAnswer(
-  { sessions }: State,
+  { sessions, now }: State,
   engine: Engine,
   entry: Administration,
   approved: Approved,
@@ -644,6 +656,8 @@ function confirmedAnswer(
 ) {
   if (body.action === 'compartilhar')
     return tvLink(engine, entry, approved, body, device)
+  if (isServiceStep(body.action))
+    return tvServiceStep(entry, approved, body, device, now)
   if (!TRANSFERS.includes(body.action)) return null
   return personalTransfer(
     entry,
@@ -685,6 +699,28 @@ async function tvLink(
   // The device keeps the proof it asked with after a refusal.
   entry.proof = String(body.proof)
   return response({}, 409)
+}
+
+/** Her connected services on the TV (#4231). It asks again and again while a
+ * code waits, and a lost answer must not end the approval, so the proof stays
+ * as it is. */
+async function tvServiceStep(
+  entry: Administration,
+  approved: Approved,
+  body: Body,
+  device: Parameters<typeof onHerTv>[3],
+  now: () => number,
+) {
+  const { authorized, account, owner, active, verify } = approved
+  if (!onHerTv(entry, owner.person, body.person, device)) return forbidden()
+  const live = async () =>
+    (await signedIn(authorized, account, owner)) &&
+    (await authorized.run(verify, { owner: owner.person })).exitCode === 0 &&
+    active()
+  if (!(await live())) return forbidden()
+  const { person, email } = owner
+  const answer = await serviceStep(entry, { person, email, live }, body, now)
+  return answer ? response({ ...answer, proof: entry.proof }) : forbidden()
 }
 
 function nextFileProof(body: Body, previous: string) {
