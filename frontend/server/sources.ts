@@ -1161,7 +1161,7 @@ function rankFiles(
       const heard = known?.get(listed)
       const sufficient: Ranked = heard ? asKnown(listed, heard) : listed
       const ranking = throughKey(sufficient, asked)
-      const stream = readByPage(ranking) ? listed : sufficient
+      const stream: Ranked = readByPage(ranking) ? listed : sufficient
       // The debrid lets the server read an unstated file, which is of use only
       // where there is another one to play instead.
       const compared = onlyOne
