@@ -3312,6 +3312,7 @@ function useSource(
   /** What the play on the screen was doing ends. */
   function endAttempt() {
     dropBeside()
+    stopped.current = undefined
     asking.leave()
     controller.current?.abort()
     revision.current++
