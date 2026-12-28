@@ -92,6 +92,19 @@ it('a busy machine hands out no free lane, and gives back the one of the branch'
   await expect(take('ticket/4-d')).rejects.toThrow('1.0 GB of disk free')
 })
 
+it('a machine may say how busy its CPU can be', async () => {
+  const machine = { ...ROOMY, cpu: 0.85 }
+  const { take, main } = clone(machine)
+  await expect(take('ticket/1-a')).rejects.toThrow('the limit is 80%')
+  git(main, 'config', 'filmes.cpu', '90')
+  const open = lanes(main, { machine: () => machine, install: () => {} })
+  expect(basename(await open.take('ticket/1-a'))).toBe('lane-1')
+  machine.cpu = 0.91
+  await expect(open.take('ticket/2-b')).rejects.toThrow('the limit is 90%')
+  git(main, 'config', 'filmes.cpu', 'much')
+  expect(() => lanes(main, { install: () => {} })).toThrow('filmes.cpu is "much"')
+})
+
 it('a new lane needs room, and the refusal says what is short', async () => {
   const { take } = clone({ memory: 1.5, disk: 200, cpu: 0.95 })
   await expect(take('ticket/1-a')).rejects.toThrow(
