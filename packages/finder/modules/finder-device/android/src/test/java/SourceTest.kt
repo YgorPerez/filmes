@@ -658,7 +658,7 @@ class SourceTest {
 
     private fun breaks() = PlayerEvents.listener.onPlayerError(androidx.media3.common.PlaybackException("unplayable", null,
         androidx.media3.common.PlaybackException.ERROR_CODE_IO_UNSPECIFIED))
-    private fun kept(n: Int) = source(n).put("fileId", "$n".repeat(64)).toString()
+    private fun kept(n: Int) = source(n).put("fileId", "$n".repeat(64)).put("sources", org.json.JSONArray("[1,2,3]")).toString()
 
     /** The place she asked for goes with the play to its next files (#4669), and the old one does not come back. */
     @Config(shadows = [PausedTitle::class, PlayerEvents::class])
