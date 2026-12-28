@@ -1035,7 +1035,7 @@ class PickOverTheFilmTest {
     }
 
     /** A torrent engine that is still looking for who shares a file while [searching], and the reports sent. */
-    class Searching : LanguageOrderTest.Viewing() {
+    open class Searching : LanguageOrderTest.Viewing() {
         var searching = false
         val waiting = mutableListOf<Runnable>()
         val sent = mutableListOf<JSONObject>()
@@ -1159,6 +1159,32 @@ class PickOverTheFilmTest {
         assertEquals("network_timeout", viewing.sent.single().getString("code"))
     }
 
+    @Test fun aTorrentLeftForItsTimeIsInTheReport() {
+        val viewing = watching(tv = true, player = Searching::class.java) as Searching
+        viewing.quality("4K")
+        viewing.searching = true
+        viewing.answers(torrent(best))
+        idle(PICK_FILE_LIMIT_MS + 1_000)
+        viewing.tells()
+        viewing.answers(nothing)
+        val steps = viewing.sent.single().getJSONArray("steps")
+        assertEquals(listOf("late"), List(steps.length(), steps::getJSONObject)
+            .filter { it.getString("step") == "torrent" }.map { it.getString("reason") })
+    }
+
+    @Test fun aTorrentWithNoOtherFileToTakeOverIsWaitedForLonger() {
+        val viewing = watching(tv = true, player = Searching::class.java) as Searching
+        viewing.quality("4K")
+        viewing.searching = true
+        val asked = viewing.asked.size
+        // The only other one better than the film does not play here.
+        viewing.answers(torrent(best).apply { getJSONArray("sourceDetails").getJSONObject(1).put("unplayable", true) })
+        idle(19_000)
+        assertEquals(asked, viewing.asked.size)
+        idle(2_000)
+        assertEquals(asked + 1, viewing.asked.size)
+    }
+
     /** Reported failure 631: one torrent nobody sends does not keep the minute from the files after it. */
     @Test fun aTorrentThatDoesNotOpenInItsTimeGivesWayToTheNextFile() {
         val viewing = watching(tv = true, player = Searching::class.java) as Searching
@@ -1166,13 +1192,15 @@ class PickOverTheFilmTest {
         viewing.searching = true
         val asked = viewing.asked.size
         viewing.answers(torrent(best))
-        idle(PICK_FILE_LIMIT_MS - 1_000)
+        idle(9_000)
         assertEquals(asked, viewing.asked.size)
         idle(2_000)
         assertEquals(asked + 1, viewing.asked.size)
         assertEquals("""["${best.id}"]""", viewing.asked.last().getJSONArray("failedFiles").toString())
         assertEquals("Mudando para 4K…", viewing.notice())
         assertEquals(playing.url, viewing.player().url)
+        assertEquals(listOf("pick left torrent, nobody_answered, in 10000 ms"), org.robolectric.shadows.ShadowLog
+            .getLogsForTag("FinderOpening").map { it.msg }.filter { it.startsWith("pick left") })
         // The engine's late answer changes nothing.
         viewing.waiting.toList().forEach(Runnable::run)
         idle()

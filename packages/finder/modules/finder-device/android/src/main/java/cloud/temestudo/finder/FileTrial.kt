@@ -67,7 +67,7 @@ internal class FileTrial(
     private val late = Runnable { if (opened) finish(null) else end(Result.failure(Stuck())) }
 
     /** It opened no further in its time. */
-    class Stuck : Exception()
+    open class Stuck : Exception()
 
     /** The file opens, but cannot take over at the current position. */
     class CannotResume : Exception()

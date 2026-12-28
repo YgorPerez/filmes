@@ -12,6 +12,8 @@ export type FailureStep = {
   reason?: string
   format?: string
   origin?: string
+  /** The Via of the file a `pick` step left; `link` for one that has none. */
+  route?: 'debrid' | 'torrent' | 'link'
   /** The audio or subtitle a `track` step turned to; `off` for none. */
   language?: string
   /** In seconds. */
