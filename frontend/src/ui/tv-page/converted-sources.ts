@@ -8,7 +8,13 @@ import type { SourceDetail } from '@filmes/finder/source-details'
 import type { ConvertedFile } from '@filmes/finder/converted-file'
 import { errorCode } from '@filmes/finder/failure-report'
 import { type Asking, isRead } from './site'
-import { fileSources, type Found, type NoSource, type Sources } from './sources'
+import {
+  fileSources,
+  type Found,
+  type HeldQuality,
+  type NoSource,
+  type Sources,
+} from './sources'
 import { requestFailure, type Troubles } from './trouble'
 
 // The debrid's converted version of what this TV did not open (#4026), after
@@ -23,6 +29,7 @@ type Body = {
   acceptedAudio?: readonly string[]
   maxResolution?: number
   restricted?: ReadonlySet<string>
+  held?: HeldQuality
   capabilities: { nativeContainers?: string[] }
 } & Record<string, unknown>
 export type Listing = (ask: Asking, body: Body) => Sources
@@ -114,9 +121,9 @@ export function titleSources(
     (await import('./converted-film')).convertedFilm,
   judge: Judge = () => 'plays',
 ): Sources {
-  const { restricted, ...request } = asked
+  const { restricted, held, ...request } = asked
   const { fallback: _, ...body } = request
-  const files = fileSources(ask, body, restricted)
+  const files = fileSources(ask, body, restricted, held)
   const refused = (file: Found) =>
     file.detail.fileId && restricted?.has(file.detail.fileId)
   const { trouble } = files
@@ -167,7 +174,8 @@ export function titleSources(
   /** Keep borrowed resolutions in order, even after a slow probe. Only
    * the winner leaves this queue before a full foreground attempt. */
   async function beside(first: Found, cancel: AbortController) {
-    if (end || ahead.some((file) => 'error' in file)) return
+    // The next one may be of another quality than the one she picked.
+    if (held || end || ahead.some((file) => 'error' in file)) return
     const file = await files.next(cancel, true)
     if (cancel.signal.aborted) return
     ahead.push(file)

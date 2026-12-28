@@ -130,6 +130,7 @@ import {
   namesNone,
   qualityHas,
   qualityNotice,
+  qualityShown,
 } from './quality-list'
 import { lostMedia, NO_COPIES, TriedCopies } from './quality-proof'
 import {
@@ -405,6 +406,31 @@ function keepPlay(
     )
   } catch {
     /* Playback also works without browser storage. */
+  }
+}
+
+/** The speed and the volume of the film: each file has an element of its own,
+ * which begins without them. */
+type Dials = Pick<HTMLVideoElement, 'playbackRate' | 'volume' | 'muted'>
+function keepDials(video: HTMLVideoElement, kept: { current?: Dials }) {
+  function set(now: Dials) {
+    kept.current = now
+    // The one it goes back to when it loads a file.
+    video.defaultPlaybackRate = now.playbackRate
+  }
+  if (kept.current) {
+    Object.assign(video, kept.current)
+    set(kept.current)
+  }
+  const changed = () => {
+    const { playbackRate, volume, muted } = video
+    set({ playbackRate, volume, muted })
+  }
+  video.addEventListener('ratechange', changed)
+  video.addEventListener('volumechange', changed)
+  return () => {
+    video.removeEventListener('ratechange', changed)
+    video.removeEventListener('volumechange', changed)
   }
 }
 
@@ -4727,8 +4753,12 @@ function useSource(
     close,
     settle,
     found,
-    /** The quality she picked, and the most Ajustes lets her pick. */
-    pickedQuality,
+    /** The quality she picked, or the higher one that plays for want of it,
+     * and the most Ajustes lets her pick. */
+    pickedQuality: qualityShown(
+      pickedQuality,
+      source && !source.manual && !changing ? heightOf(source) : undefined,
+    ),
     ceiling: capOf(maxResolution),
     /** What this play knows of its files (#4672). */
     copies,
@@ -5903,6 +5933,7 @@ export function usePlayer(
     checkpoint
   const [ended, setEnded] = useState(false)
   const current = useRef<HTMLVideoElement | null>(null)
+  const dials = useRef<Dials>(undefined)
   const [initialTracks] = useState(() => previousPlay(given))
   const selection = useRef<Selection>({})
   const successful = useRef<HTMLVideoElement | null>(null)
@@ -6268,6 +6299,7 @@ export function usePlayer(
         selection.current,
       )
       showSubtitles.current = subtitles
+      const forget = keepDials(video, dials)
       // Until this element plays, its tracks must not replace the last working pair.
       const persist = () => {
         if (successful.current === video && keeps.current)
@@ -6304,6 +6336,7 @@ export function usePlayer(
         retry()
         persist()
         detach()
+        forget()
         if (current.current !== video) return
         setOpened()
         life.replace()

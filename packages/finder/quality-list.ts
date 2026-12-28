@@ -174,12 +174,19 @@ export function qualityNotice(
   return `${why} Tocando em ${now}.`
 }
 
+/** The quality marked in the list: the one she `picked`, until a higher one is
+ * `playing` for want of it and of any below (#4669). What she picked is still
+ * what the next play asks for. */
+export const qualityShown = (picked?: number, playing = 0) =>
+  picked !== undefined && playing > picked ? playing : picked
+
 /** The files of a play in the order they are tried, each tier whole before
  * the next one. In Automática there is one: by number, but what is known to
  * play by itself goes first, though a late addon numbered it last (#3239).
  * With a quality picked, its files come first, then the next qualities down,
- * then the ones above it; a quality kept from another play goes down before
- * it leaves her language. In a height, what names no language comes between
+ * then the ones above it, in her language first and the nearest before the
+ * others (#4669); a quality kept from another play goes down before it leaves
+ * her language, and has no order among the ones above. In a height, what names no language comes between
  * hers and the others (#3778). */
 export function fallbackTiers(
   details: readonly SourceDetail[],
@@ -192,8 +199,13 @@ export function fallbackTiers(
     const { resolution = 0, unplayable } = detail
     if (unplayable) return [Infinity, Infinity, Infinity]
     const away = distanceOf(detail)
-    const down = resolution > picked ? Infinity : picked - resolution
-    return anyAudio ? [down, away] : [Number(away === 2), down, away]
+    if (!anyAudio) {
+      const down = resolution > picked ? Infinity : picked - resolution
+      return [Number(away === 2), down, away]
+    }
+    return resolution > picked
+      ? [Infinity, away, resolution]
+      : [picked - resolution, away, 0]
   }
   const tiers = new Map<string, { place: number[]; files: SourceDetail[] }>()
   for (const detail of details) {

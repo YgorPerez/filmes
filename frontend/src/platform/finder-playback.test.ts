@@ -2445,6 +2445,51 @@ test('with "Só estes" only a file in one of her languages starts, in their orde
   })
 })
 
+test('with "Só estes" a quality above her pick waits for the lower ones in every language she accepts (#4669)', async () => {
+  const { post } = personalPlayback(useFixture())
+  const file = (hash: string, says: string, height: string) => ({
+    name: 'Torrentio ' + height,
+    title: `Film.2021.${says}.${height}.WEB.H264.mkv\n👤 9 ⚙️ IndiceDois`,
+    infoHash: hash.repeat(40),
+    fileIdx: 0,
+  })
+  stubRealDebrid('pick-in-accepted-audio', undefined, [
+    file('a', 'Italian', '1080p'),
+    file('b', 'English', '480p'),
+    file('c', 'English', '1080p'),
+    file('d', 'Italian', '2160p'),
+  ])
+  const failedFiles: string[] = []
+  const pick = { exactQuality: 720, anyAudio: true }
+  const ask = async (more: object = pick) => {
+    const answer = await post('resolver', {
+      household: playback.household,
+      film: 'tt9000102',
+      attendees: ['bruno'],
+      torrents: true,
+      audio: 'it',
+      acceptedAudio: ['it', 'en'],
+      step: true,
+      failedFiles,
+      maxResolution: 1080,
+      ...more,
+    })
+    const said = (await answer.json()) as {
+      torrent?: { infoHash: string }
+      fileId?: string
+    }
+    if (said.fileId && more === pick) failedFiles.push(said.fileId)
+    return said.torrent?.infoHash[0] ?? answer.status
+  }
+  // One kept from another play goes through her first language.
+  expect(await ask({ exactQuality: 720 })).toBe('a')
+  expect(await ask()).toBe('b')
+  expect(await ask()).toBe('a')
+  expect(await ask()).toBe('c')
+  // The 4K is above Ajustes.
+  expect(await ask()).toBe(404)
+})
+
 test('with "Só estes" the question also comes when the debrid blocked every file of hers, and when the device stops before the end (#3940)', async () => {
   const { post, engine } = personalPlayback(useFixture())
   const key = 'blocked-audio'

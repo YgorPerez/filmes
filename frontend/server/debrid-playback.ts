@@ -102,6 +102,8 @@ export type SourceOptions = Omit<Ranking, 'debrid' | 'cached' | 'keys'> & {
   pickedFile?: boolean
   failedFiles?: ReadonlySet<string>
   resolution?: unknown
+  /** The highest that may open now, with higher ones left for later. */
+  upTo?: number
   /** The play this request is part of, from a client that asks for the late
    * files afterwards: it may be answered before every addon (#3239), and its
    * files keep their numbers. Any other client waits for all, as it always
@@ -135,6 +137,7 @@ export function compatibleTorrent(
     manual,
     requestedAudio,
     expectedFile,
+    upTo = Infinity,
   }: SourceOptions,
 ) {
   // A file named by its id is that file wherever this request ranks it: what
@@ -148,6 +151,7 @@ export function compatibleTorrent(
     chosen &&
     (!requestedAudio || mayHaveAudio(source, requestedAudio)) &&
     (!resolution || source.resolution === resolution) &&
+    (source.resolution ?? 0) <= upTo &&
     (!media.quality || media.quality === source.resolution)
   )
 }

@@ -753,6 +753,31 @@
       "tiers": [[8, 3], [2], [4], [5], [6], [7], [1]]
     },
     {
+      "name": "picked for this play, above it: hers first, each height from the nearest up",
+      "details": [
+        { "next": 1, "resolution": 2160, "audio": ["pt-BR"] },
+        { "next": 2, "resolution": 1080, "audio": ["en"] },
+        { "next": 3, "resolution": 1080, "audio": ["pt-BR"] },
+        { "next": 4, "resolution": 480, "audio": ["en"] },
+        { "next": 5, "resolution": 2160, "audio": ["en"] }
+      ],
+      "picked": 720,
+      "anyAudio": true,
+      "languages": ["pt-BR"],
+      "tiers": [[4], [3], [1], [2], [5]]
+    },
+    {
+      "name": "kept from another play, above it: in the usual order",
+      "details": [
+        { "next": 1, "resolution": 2160, "audio": ["pt-BR"] },
+        { "next": 2, "resolution": 1080, "audio": ["pt-BR"] },
+        { "next": 3, "resolution": 480, "audio": ["pt-BR"] }
+      ],
+      "picked": 720,
+      "languages": ["pt-BR"],
+      "tiers": [[3], [1, 2]]
+    },
+    {
       "name": "kept from another play: down in her language before leaving it",
       "details": [
         {

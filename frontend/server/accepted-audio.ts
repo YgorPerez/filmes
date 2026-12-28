@@ -81,7 +81,8 @@ function goingOn(answer: Response, said: Answer, languages: number) {
 
 /** What `play` is asked for, in turn: the file she picked by hand, when it
  * speaks one of her languages; then all of a quality she picked, in any of
- * them, before a lower one (#3652); then each language. */
+ * them, before a lower one (#3652), and those before a higher one (#4669);
+ * then each language. */
 function asksOf(body: Body, codes: readonly string[]) {
   const { preferredFile, pickedFile, expectedFile, anyAudio } = body
   const inEach = (ask: Body) => codes.map((code) => ({ code, ask }))
@@ -90,7 +91,10 @@ function asksOf(body: Body, codes: readonly string[]) {
       ? inEach({ expectedFile: preferredFile })
       : []),
     ...(anyAudio === true && body.exactQuality && !body.resolution
-      ? inEach({ resolution: body.exactQuality })
+      ? [
+          ...inEach({ resolution: body.exactQuality }),
+          ...inEach({ upTo: body.exactQuality }),
+        ]
       : []),
     ...inEach({}),
   ]

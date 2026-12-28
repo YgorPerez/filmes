@@ -381,6 +381,21 @@ test('a quality pick rejects a replacement above the device limit', async () => 
 
 /** A film in 1080p with two copies of 720p and one of 480p. The server
  * answers `status` for a file picked by hand, or opens it. */
+/** Which of `rows` the server opens: the one named, or the first that is left
+ * from a quality down and then up. */
+function placeOf(
+  rows: { fileId: string; resolution: number }[],
+  { from, exactQuality, failedFiles }: Body,
+) {
+  const picked = Number(exactQuality)
+  if (!picked) return Number(from)
+  const place = ({ resolution: height }: (typeof rows)[number]) =>
+    height > picked ? 9999 + height : picked - height
+  const [first] = rows
+    .filter(({ fileId }) => !(failedFiles as string[]).includes(fileId))
+    .sort((a, b) => place(a) - place(b))
+  return rows.indexOf(first!)
+}
 async function proving(
   status: (fileId: string) => number | object | undefined,
 ) {
@@ -393,10 +408,11 @@ async function proving(
   }))
   const { on, last, ...receiver } = chromecast({
     resolver: (body) => {
-      const { fileId } = rows[Number(body.from)]!
+      const from = placeOf(rows, body)
+      const { fileId } = rows[from]!
       return (
         (body.manual && status(fileId)) || {
-          ...listed(body),
+          ...listed({ from }),
           fileId,
           sourceDetails: rows,
           ...(body.episode === 1 && {
@@ -425,6 +441,11 @@ async function proving(
   await settle()
   return { on, last, proofs, says, ...receiver }
 }
+const slowWith = (fileId: string) =>
+  Response.json(
+    { error: 'no_source', failures: { [fileId]: 'file_stalled' } },
+    { status: 404 },
+  )
 const UNTRIED = [
   [1080, 'played'],
   [720, 'announced'],
@@ -434,8 +455,14 @@ const UNTRIED = [
 test.each([404, 451])(
   'a quality leaves Qualidade once its last copy answered %i, and the film stays as it was',
   async (status) => {
-    const { last, proofs, says, video, of } = await proving((fileId) =>
-      'bc'.includes(fileId) ? status : undefined,
+    // The one below, which has its turn after them, is only slow.
+    const answers: Record<string, number | object> = {
+      b: status,
+      c: status,
+      d: slowWith('d'),
+    }
+    const { last, proofs, says, video, of } = await proving(
+      (fileId) => answers[fileId],
     )
     expect(proofs()).toEqual(UNTRIED)
     // Nothing was asked to find that out.
@@ -448,7 +475,7 @@ test.each([404, 451])(
     expect(proofs()).toEqual(UNTRIED)
     await says('quality', 720)
     // The copy that failed is not asked for again.
-    expect(of('resolver').map((body) => body.from)).toEqual([0, 1, 2])
+    expect(of('resolver').map((body) => body.from)).toEqual([0, 1, 2, 3])
     expect(proofs()).toEqual([
       [1080, 'played'],
       [480, 'announced'],
@@ -529,24 +556,21 @@ test.each(['media_error_2', 'media_stalled'])(
       [480, 'played'],
     ])
     // The search does not go back to it, and she may.
-    expect(of('resolver').map((body) => body.from)).toEqual([0, 3, 1])
+    expect(of('resolver')).toHaveLength(3)
+    expect(of('resolver').at(-1)).toMatchObject({
+      exactQuality: 480,
+      failedFiles: ['d'],
+    })
     await says('quality', 480)
     expect(video.url).toBe('https://private.example/3')
   },
 )
 
 test('a picked file that was only slow gives way to the other copy, and its quality stays', async () => {
-  const slow = (fileId: string) =>
-    Response.json(
-      { error: 'no_source', failures: { [fileId]: 'file_stalled' } },
-      { status: 404 },
-    )
-  const { proofs, says, of, last } = await proving((fileId) =>
-    fileId === 'd' ? undefined : slow(fileId),
-  )
+  const { proofs, says, of, last } = await proving(slowWith)
   await says('quality', 720)
-  // Both copies had their turn.
-  expect(of('resolver').map((body) => body.from)).toEqual([0, 1, 2])
+  // Both copies had their turn, and then the one below.
+  expect(of('resolver').map((body) => body.from)).toEqual([0, 1, 2, 3])
   expect(proofs()).toEqual(UNTRIED)
   expect(last('state')).toMatchObject({
     pick: 'Esta fonte não está disponível. Escolha outra.',
@@ -743,6 +767,406 @@ test('after a last file that was only slow the sender declines, and Cast request
   expect(of('resolver')[0]).not.toHaveProperty('step')
   expect(video.url).toBe('')
   expect(now().loading).toBeUndefined()
+})
+
+test('both copies of 720p fail on Cast: 1080p is not asked for, and the film goes on', async () => {
+  const rows = [480, 720, 720, 1080].map((resolution, index) => ({
+    ...files[0],
+    resolution,
+    next: index + 1,
+    fileId: 'abcd'[index]!,
+    audio: ['en'],
+  }))
+  const { on, last, of, video } = chromecast({
+    resolver: (body) =>
+      body.manual ? 404 : { ...listed(body), fileId: 'a', sourceDetails: rows },
+  })
+  on.hears(title)
+  await settle()
+  on.hears({ ...last('state'), type: 'quality', value: 720 })
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(
+    of('resolver').map(
+      ({
+        exactQuality,
+        anyAudio,
+        manual,
+        from,
+        expectedFile,
+        failedFiles,
+      }) => ({
+        exactQuality,
+        anyAudio,
+        manual,
+        from,
+        expectedFile,
+        failedFiles,
+      }),
+    ),
+  ).toEqual([
+    { from: 0 },
+    { manual: true, from: 1, expectedFile: 'b', failedFiles: [] },
+    { manual: true, from: 2, expectedFile: 'c', failedFiles: [] },
+  ])
+  expect(video).toMatchObject({
+    url: 'https://private.example/0',
+    playing: true,
+  })
+  expect(last('state')).toMatchObject({
+    quality: 480,
+    qualities: [1080, 480],
+    pick: 'Esta fonte não está disponível. Escolha outra.',
+  })
+})
+
+type Row = {
+  fileId: string
+  resolution: number
+  audio?: string
+  codec?: string
+}
+/** The film at 147 s in the first of `rows`, on a receiver that plays none of
+ * the files in `dead`. The server opens none in `refused`, and ranks the rest as
+ * `sources.ts` does: in the order of the list, or from a quality down and then
+ * up. */
+async function castFrom(
+  rows: Row[],
+  film?: Parameters<typeof castTv>[0]['film'],
+) {
+  const refused = new Set<string>()
+  const dead = new Set<string>()
+  const listing = rows.map(({ audio = 'en', ...row }, index) => ({
+    ...files[0],
+    ...row,
+    next: index + 1,
+    audio: [audio],
+  }))
+  function openedBy(body: Body) {
+    if (body.manual) return listing.find((d) => d.fileId === body.expectedFile)
+    const gone = new Set(body.failedFiles as string[] | undefined)
+    const picked = body.exactQuality as number | undefined
+    const place = (height: number) =>
+      !picked ? 0 : height > picked ? 9999 + height : picked - height
+    return listing
+      .filter(
+        ({ fileId, next, resolution, audio }) =>
+          next > Number(body.from) &&
+          !gone.has(fileId) &&
+          resolution <= Number(body.maxResolution) &&
+          (!body.requestedAudio || audio[0] === body.requestedAudio),
+      )
+      .sort((a, b) => place(a.resolution) - place(b.resolution))
+      .find(({ fileId }) => !refused.has(fileId))
+  }
+  const receiver = chromecast(
+    {
+      resolver: (body) => {
+        const file = openedBy(body)
+        if (!file || refused.has(file.fileId)) return 404
+        return {
+          url: 'https://private.example/' + file.fileId,
+          next: file.next,
+          fileId: file.fileId,
+          sourceDetails: listing,
+          ...(film ? { download: 'private' } : { converts: false }),
+        }
+      },
+      conversao: () => ({}),
+    },
+    fakeCast(),
+    film,
+  )
+  const { on, last, player, video, of } = receiver
+  const { open } = player
+  player.open = async (url, at, film, limit = 0) => {
+    const reason = await open(url, at, film)
+    if (!dead.has(url.at(-1)!)) return reason
+    // Its first picture is waited for until the end of its time.
+    await new Promise((resolve) => setTimeout(resolve, limit))
+    return 'media_stalled'
+  }
+  on.hears(title)
+  await settle()
+  video.position = 147_000
+  const says = async (type: string, value?: number) => {
+    await vi.advanceTimersByTimeAsync(2500)
+    on.hears({ ...last('state'), type, value })
+    await settle()
+  }
+  return {
+    ...receiver,
+    refused,
+    dead,
+    says,
+    plays: () => video.url.at(-1),
+    state: () => last('state')!,
+    breaks: async () => {
+      player.heard({ failed: 'media_decoding' })
+      await settle()
+    },
+    /** What the last requests of the resolver ask for. */
+    asks: () =>
+      of('resolver').map(
+        ({
+          exactQuality,
+          anyAudio,
+          requestedAudio,
+          manual,
+          from,
+          expectedFile,
+          failedFiles,
+        }) =>
+          JSON.parse(
+            JSON.stringify({
+              exactQuality,
+              anyAudio,
+              requestedAudio,
+              manual,
+              from,
+              expectedFile,
+              failedFiles,
+            }),
+          ) as object,
+      ),
+    /** What the sender was told of the pick, each once. */
+    notices: () => [
+      ...new Set(
+        on.said
+          .filter(({ type, pick }) => type === 'state' && pick)
+          .map(({ pick }) => pick),
+      ),
+    ],
+  }
+}
+const FULL = { fileId: 'a', resolution: 1080 }
+const [B, C, D] = ['b', 'c', 'd'].map((fileId) => ({ fileId, resolution: 720 }))
+const LOW = { fileId: 'z', resolution: 480 }
+
+test.each(['playing', 'paused'])(
+  'over a film in 1080p, %s, 480p takes over on Cast once the server refused every copy of 720p',
+  async (how) => {
+    const cast = await castFrom([FULL, B!, C!, LOW])
+    const { says, state, refused, video, asks, plays, notices } = cast
+    refused.add('b').add('c')
+    await says('subtitles', 0)
+    if (how === 'paused') await says('pause')
+    const opened = vi.spyOn(cast.player, 'open')
+    await says('quality', 720)
+    // The film was taken out once, for the file that plays.
+    expect(opened.mock.calls.map(([url]) => url.at(-1))).toEqual(['z'])
+    expect(asks().slice(1)).toEqual([
+      { manual: true, from: 1, expectedFile: 'b', failedFiles: [] },
+      { manual: true, from: 2, expectedFile: 'c', failedFiles: [] },
+      { manual: true, from: 3, expectedFile: 'z', failedFiles: [] },
+    ])
+    expect(plays()).toBe('z')
+    expect(video).toMatchObject({
+      position: 147_000,
+      playing: how === 'playing',
+      subtitles: '',
+    })
+    expect(state()).toMatchObject({
+      quality: 480,
+      source: 4,
+      position: 147_000,
+      playing: how === 'playing',
+      selectedAudio: 1,
+      audioNames: ['Inglês'],
+      selectedSubtitles: 0,
+      pick: 'Nenhuma fonte em 720p abriu. Tocando em 480p.',
+    })
+    expect(notices()).toEqual([
+      'Mudando para a qualidade 720p…',
+      'Nenhuma fonte em 720p abriu. Tocando em 480p.',
+    ])
+  },
+)
+
+test('one copy of 720p still being prepared has its turn on Cast before 480p', async () => {
+  const waits = { ready: false }
+  const rows = [FULL, B!, LOW].map((row, index) => ({
+    ...files[0],
+    ...row,
+    next: index + 1,
+    audio: ['en'],
+  }))
+  const { on, last, of } = chromecast({
+    resolver: ({ from }) => {
+      const row = rows[Number(from)]!
+      if (row.fileId === 'b' && !waits.ready) return 409
+      return { ...listed({ from }), fileId: row.fileId, sourceDetails: rows }
+    },
+  })
+  on.hears(title)
+  await settle()
+  on.hears({ ...last('state'), type: 'quality', value: 720 })
+  await settle()
+  waits.ready = true
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(of('resolver').map(({ from }) => from)).toEqual([0, 1, 1])
+  expect(last('state')).toMatchObject({ quality: 720 })
+})
+
+// One <video> holds the film and the file that opens (#4839).
+test('a copy that fails in the receiver takes the film away, for 20 s each and 60 s in all', async () => {
+  const cast = await castFrom([
+    FULL,
+    B!,
+    C!,
+    D!,
+    { fileId: 'e', resolution: 720 },
+  ])
+  const { says, state, dead, video, plays, notices } = cast
+  for (const each of 'bcde') dead.add(each)
+  await says('quality', 720)
+  for (const each of ['b', 'c', 'd']) {
+    expect(plays()).toBe(each)
+    // The remote holds the place and the quality of the film meanwhile.
+    expect(state()).toMatchObject({
+      quality: 1080,
+      position: 147_000,
+      pick: 'Mudando para a qualidade 720p…',
+    })
+    await vi.advanceTimersByTimeAsync(19_999)
+    expect(plays()).toBe(each)
+    await vi.advanceTimersByTimeAsync(1)
+  }
+  expect(plays()).toBe('a')
+  expect(video).toMatchObject({ position: 147_000, playing: true })
+  expect(notices()).toEqual([
+    'Mudando para a qualidade 720p…',
+    'A qualidade 720p não abriu. Continua na Fonte 1.',
+  ])
+})
+
+test.each([
+  ['playing', 1],
+  ['playing', 0],
+  ['paused', 1],
+  ['paused', 0],
+])(
+  'the film comes back %s at its place, with its voice and subtitle %i, after a copy that failed in the receiver',
+  async (how, subtitle) => {
+    let voice = 0
+    const cast = await castFrom(
+      [
+        { ...FULL, codec: 'HEVC' },
+        { ...B!, audio: 'de' },
+      ],
+      async () => () => ({
+        start: () => undefined,
+        stop: () => undefined,
+        voices: {
+          names: ['Inglês', 'Alemão'],
+          languages: ['en', 'de'],
+          language: () => ['en', 'de'][voice]!,
+          on: () => voice,
+          hear: (at, applied) => {
+            voice = at
+            applied?.(true)
+          },
+        },
+      }),
+    )
+    const { says, state, dead, video, plays } = cast
+    dead.add('b')
+    await says('audio', 2)
+    await says('subtitles', subtitle)
+    if (how === 'paused') await says('pause')
+    await says('quality', 720)
+    expect(plays()).toBe('b')
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(plays()).toBe('a')
+    const kept = { position: 147_000, playing: how === 'playing' }
+    expect(video).toMatchObject({
+      ...kept,
+      subtitles: subtitle ? '/api/legendas/a.vtt' : '',
+    })
+    expect(state()).toMatchObject({
+      ...kept,
+      quality: 1080,
+      selectedAudio: 2,
+      selectedSubtitles: subtitle,
+      pick: 'A qualidade 720p não abriu. Continua na Fonte 1.',
+    })
+  },
+)
+
+test('a picked quality that breaks on Cast goes to its other copy, then down, and up only once nothing below is left', async () => {
+  const cast = await castFrom([
+    FULL,
+    B!,
+    C!,
+    LOW,
+    { fileId: 'k', resolution: 2160 },
+    { fileId: 'g', resolution: 900 },
+  ])
+  const { says, state, breaks, plays, asks, of, shows } = cast
+  await says('quality', 720)
+  expect(plays()).toBe('b')
+  const held = {
+    exactQuality: 720,
+    anyAudio: true,
+    requestedAudio: 'en',
+    from: 0,
+  }
+  await breaks()
+  expect(plays()).toBe('c')
+  expect(asks().at(-1)).toEqual({ ...held, failedFiles: ['b'] })
+  expect(state().pick).toBeUndefined()
+  for (const [file, quality, gone] of [
+    ['z', 480, ['b', 'c']],
+    ['g', 900, ['b', 'c', 'z']],
+    ['a', 1080, ['b', 'c', 'z', 'g']],
+  ] as const) {
+    await breaks()
+    expect(plays()).toBe(file)
+    expect(asks().at(-1)).toEqual({ ...held, failedFiles: gone })
+    expect(state()).toMatchObject({
+      quality,
+      pick: `Nenhuma fonte em 720p abriu. Tocando em ${quality}p.`,
+    })
+  }
+  // The TV says it too.
+  expect(shows.at(-1)).toMatchObject({
+    view: { pick: 'Nenhuma fonte em 720p abriu. Tocando em 1080p.' },
+  })
+  await breaks()
+  // The 4K is above what the device takes, and nothing is asked for twice.
+  expect(plays()).toBeUndefined()
+  expect(of('resolver').every((body) => body.maxResolution === 1080)).toBe(true)
+  expect(cast.last('idle')).toMatchObject({
+    failed: { why: expect.stringMatching(/não abriu nenhum arquivo/) },
+  })
+})
+
+test('after a picked quality breaks on Cast her voice goes before another, and a source she picks ends it', async () => {
+  const rows = [
+    FULL,
+    B!,
+    { fileId: 'x', resolution: 480, audio: 'de' },
+    { fileId: 'y', resolution: 1080 },
+  ]
+  const { says, breaks, plays, asks } = await castFrom(rows)
+  await says('quality', 720)
+  await breaks()
+  expect(plays()).toBe('a')
+  await breaks()
+  expect(plays()).toBe('y')
+  await breaks()
+  // Only then any other: the server says whether it may start.
+  expect(plays()).toBe('x')
+  expect(asks().slice(-2)).toMatchObject([
+    { requestedAudio: 'en', failedFiles: ['b', 'a', 'y'] },
+    { exactQuality: 720, failedFiles: ['b', 'a', 'y'] },
+  ])
+  expect(asks().at(-1)).not.toHaveProperty('requestedAudio')
+
+  const other = await castFrom(rows)
+  await other.says('quality', 720)
+  await other.says('source', 4)
+  await other.breaks()
+  expect(other.asks().at(-1)).not.toHaveProperty('exactQuality')
 })
 
 test('a file she picked is not replaced on Cast when it was only slow', async () => {

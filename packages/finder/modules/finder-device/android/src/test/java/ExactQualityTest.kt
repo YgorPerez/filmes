@@ -141,6 +141,111 @@ class ExactQualityTest {
         assertFalse("Nenhuma fonte em 1080p abriu" in notice().orEmpty())
     }
 
+    @Test fun aHigherQualityNeverOpensOverTheFilmWhenBothCopiesOfThePickedOneFail() {
+        for (height in listOf(480, 1080)) {
+            val listed = listOf(File(1, height), File(2, 720), File(3, 720), File(4, 1080))
+            val viewing = open()
+            viewing.plays(listed[0], listed)
+            val film = viewing.player()
+            viewing.pick("720p")
+            for (next in listed.subList(1, 3)) {
+                viewing.answer(source(next, listed))
+                idle()
+                fails()
+            }
+            val asked = viewing.asked.last()
+            assertEquals(720, asked.getInt("exactQuality"))
+            assertTrue(asked.getBoolean("anyAudio"))
+            assertFalse(asked.has("manual"))
+            assertEquals("""["${listed[1].id}","${listed[2].id}"]""", asked.getJSONArray("failedFiles").toString())
+            // All that the server has left.
+            viewing.answer(source(listed[3], listed))
+            idle()
+            assertSame(film, viewing.player())
+            assertEquals(listed[0].url, viewing.player().url)
+            assertEquals("720p não abriu. Continua em ${height}p.", viewing.told())
+            assertEquals("Qualidade: ${height}p", viewing.button().contentDescription)
+            screens.close(viewing)
+        }
+    }
+
+    /** The quality marked in Qualidade. */
+    private fun LanguageOrderTest.Viewing.marked(): String? {
+        button().performClick()
+        idle()
+        return screen().allViews.filterIsInstance<Button>()
+            .firstOrNull { it.isShown && (it.tag as? String)?.startsWith("quality:") == true && it.text.startsWith("✓") }
+            ?.text?.lines()?.first()?.removePrefix("✓  ")
+    }
+    private val kept get() = KeptQualities(RuntimeEnvironment.getApplication()).of("home", "bruno", "tt9050701")
+
+    @Test fun onThePhoneAHigherQualityPlaysAndIsSaidAndMarkedWhenThePickedOneFailsAsTheTitleOpens() = goesUp(false)
+
+    @Test fun onTheTvAHigherQualityPlaysAndIsSaidAndMarkedWhenThePickedOneFailsAsTheTitleOpens() = goesUp(true)
+
+    private fun goesUp(tv: Boolean) {
+        val listed = listOf(File(1, 720), File(2, 720), File(3, 1080))
+        val viewing = open(tv)
+        viewing.pick("720p")
+        assertEquals(720, viewing.asked.last().getInt("exactQuality"))
+        assertTrue(viewing.asked.last().getBoolean("anyAudio"))
+        viewing.plays(listed[2], listed)
+        assertEquals(listed[2].url, viewing.player().url)
+        assertEquals("Nenhuma fonte em 720p abriu. Tocando em 1080p.", notice())
+        assertEquals("Qualidade: 1080p", viewing.button().contentDescription)
+        assertEquals("1080p", viewing.marked())
+        // The next episode starts from what she picked.
+        assertEquals(720, kept)
+    }
+
+    /** She picked 720p as the title opened, and its one copy broke: what gets ready in its place, of [listed]. */
+    private fun afterItBreaks(listed: List<File>, cap: Int = 2160): LanguageOrderTest.Viewing {
+        val viewing = open(cap = cap)
+        viewing.pick("720p")
+        viewing.plays(listed[0], listed)
+        ShadowToast.reset()
+        fails()
+        return viewing
+    }
+    private val LanguageOrderTest.Viewing.named get() = (asked + beside.map { it.first }).mapNotNull { it.optString("expectedFile").ifEmpty { null } }
+
+    @Test fun aPickThatBreaksGoesDownWhileALowerQualityIsLeft() {
+        val listed = listOf(File(1, 720), File(2, 1080), File(3, 480), File(4, 480), File(5, 1080))
+        val viewing = afterItBreaks(listed)
+        assertEquals(listOf(listed[2].id, listed[3].id), viewing.named)
+        viewing.beside[0].second(source(listed[2], listed))
+        idle()
+        ready()
+        assertEquals(listed[2].url, viewing.player().url)
+        assertEquals("Nenhuma fonte em 720p abriu. Tocando em 480p.", notice())
+    }
+
+    @Test fun aPickThatBreaksWithNothingLowerGoesUpToTheNearestUnderAjustes() {
+        val listed = listOf(File(1, 720), File(2, 2160), File(3, 1440), File(4, 1080), File(5, 1080), File(6, 2160))
+        val viewing = afterItBreaks(listed, cap = 1440)
+        assertEquals(listOf(listed[3].id, listed[4].id), viewing.named)
+        viewing.beside[0].second(source(listed[3], listed))
+        idle()
+        ready()
+        assertEquals(listed[3].url, viewing.player().url)
+        assertEquals("Nenhuma fonte em 720p abriu. Tocando em 1080p.", notice())
+        assertEquals("1080p", viewing.marked())
+        assertEquals(720, kept)
+        // Nothing above Ajustes was named.
+        assertTrue(viewing.named.none { it == listed[1].id || it == listed[5].id })
+    }
+
+    @Test fun aQualityKeptThatTheTitleOnlyHasHigherIsMarkedAsWhatPlaysAndStaysKept() {
+        KeptQualities(RuntimeEnvironment.getApplication()).keep("home", "bruno", "tt9050701", 720)
+        val viewing = open()
+        assertEquals(720, viewing.asked.last().getInt("exactQuality"))
+        assertFalse(viewing.asked.last().has("anyAudio"))
+        viewing.plays(files[0], files.take(2))
+        assertEquals("Sem fonte em 720p aqui. Tocando em 1080p.", notice())
+        assertEquals("1080p", viewing.marked())
+        assertEquals(720, kept)
+    }
+
     @Test fun theNextEpisodesAskForItUntilAutomaticaErasesIt() {
         val first = open(episode = 1)
         first.plays(files[3])

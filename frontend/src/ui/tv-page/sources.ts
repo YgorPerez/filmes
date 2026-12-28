@@ -204,6 +204,19 @@ function picked(
   return said
 }
 
+/** The quality she picked on Cast, once its file broke (#4669): its copies,
+ * then lower ones, then the nearest above. The ones in the `voice` that played
+ * come first, and `failed` are not asked for again. */
+export type HeldQuality = {
+  quality: number
+  voice?: string
+  failed: readonly string[]
+}
+const holding = ({ quality }: HeldQuality) => ({
+  exactQuality: quality,
+  anyAudio: true,
+})
+
 function manualPick(next: number, expectedFile?: string) {
   return { manual: true, from: next - 1, expectedFile, failedFiles: [] }
 }
@@ -213,10 +226,12 @@ export function fileSources(
   ask: Asking,
   { audio, ...body }: { audio: string } & Record<string, unknown>,
   restricted?: ReadonlySet<string>,
+  held?: HeldQuality,
 ): Files {
   const trouble = troubles(ask)
   const only = Boolean(body.acceptedAudio)
-  let opened: string[] = []
+  let opened: string[] = [...(held?.failed ?? [])]
+  let voice = held?.voice
   let from = 0
   let tried = 0
   const resolve = (more?: object, cancel?: AbortController) =>
@@ -228,12 +243,22 @@ export function fileSources(
         from,
         // Each of her languages starts from the first file, less these: the
         // ones that opened, and the ones it was too slow for.
-        failedFiles: only ? opened : undefined,
+        failedFiles: only || held ? opened : undefined,
         blocked: restricted?.size ? [...restricted] : undefined,
+        ...(held && holding(held)),
         ...more,
       },
       cancel,
     )
+  /** The next one. With none left in the voice that played, in any other that
+   * may start. */
+  async function following(cancel?: AbortController) {
+    if (!voice) return resolve(undefined, cancel)
+    const answer = await resolve({ requestedAudio: voice }, cancel)
+    if (isRead(answer) || refusalOf(answer).error !== 'no_source') return answer
+    voice = undefined
+    return resolve(undefined, cancel)
+  }
   /** Her languages may have more files, and the others still have a turn if
    * she says so (#3940). */
   async function end(cancel?: AbortController): Promise<NoSource> {
@@ -267,7 +292,7 @@ export function fileSources(
     },
     async next(cancel, speculative) {
       if (tried >= MOST) return end(cancel)
-      const answer = await resolve(undefined, cancel)
+      const answer = await following(cancel)
       if (cancel?.signal.aborted) return { error: 'cancelled', tried }
       if (!isRead(answer)) {
         if (speculative) trouble('source', requestFailure(answer))
@@ -278,7 +303,8 @@ export function fileSources(
         said.fileId || [],
         Object.keys(said.failures ?? {}),
       )
-      from = said.next
+      // The list of a quality goes on by what it left out.
+      if (!held) from = said.next
       tried += 1
       return fileOf(said, audio, only)
     },

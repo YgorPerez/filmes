@@ -438,6 +438,47 @@ class PickOverTheFilmTest {
         assertEquals(1080, kept())
     }
 
+    @Test fun onThePhoneALowerQualityTakesOverOnceEveryCopyOfThePickedOneFailed() = goesDown(false)
+
+    @Test fun onTheTvALowerQualityTakesOverOnceEveryCopyOfThePickedOneFailed() = goesDown(true)
+
+    /** Over a film in 1080p: the two files in 720p do not open, and the one in 480p does (#4669). */
+    private fun goesDown(tv: Boolean) {
+        for (plays in listOf(true, false)) {
+            val viewing = watching(tv, start = source(better))
+            val before = viewing.player()
+            before.playWhenReady = plays
+            val title = openedPlayback
+            viewing.quality("720p")
+            for (copy in listOf(playing, english)) {
+                viewing.finds(copy)
+                PlayerEvents.listener.breaks()
+                // Nothing touches the film, and nothing new is said of it.
+                assertSame(before, viewing.player())
+                assertEquals(better.url, before.url)
+                assertEquals(17_000L, before.currentPosition)
+                assertEquals(plays, before.playWhenReady)
+                assertEquals("Mudando para 720p…", viewing.notice())
+            }
+            assertEquals("""["${playing.id}","${english.id}"]""", viewing.leftOut)
+            viewing.finds(lower)
+            before.seekTo(27_000)
+            ready()
+            ready()
+            assertEquals(lower.url, viewing.player().url)
+            assertEquals(27_000L, viewing.player().currentPosition)
+            assertEquals(plays, openedPlayback!!.playWhenReady)
+            // The title's own state goes on: the voice, the subtitle, the speed and the volume are in it.
+            assertSame(title, openedPlayback)
+            assertEquals("Nenhuma fonte em 720p abriu. Tocando em 480p.", viewing.notice())
+            assertEquals("Qualidade: 480p", viewing.says("Qualidade"))
+            assertEquals("480p", viewing.ticked())
+            assertEquals(480, kept())
+            screens.close(viewing)
+            KeptQualities(RuntimeEnvironment.getApplication()).keep("home", "bruno", "tt9050701", null)
+        }
+    }
+
     /** She went to 1080p, and the film plays there. */
     private fun inFullHd(): LanguageOrderTest.Viewing = watching().also { viewing ->
         viewing.quality("1080p")

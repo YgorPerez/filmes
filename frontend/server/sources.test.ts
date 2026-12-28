@@ -1533,6 +1533,33 @@ test('The exact quality she picks leads in every language, hers first, then the 
   ).toEqual(['de-720.mkv', 'en-720.mkv', 'de-480.mkv'])
 })
 
+// With nothing left at her pick or below it, the nearest above plays (#4669).
+test('Above a quality she picked for this play the nearest one comes first, and above one she kept the usual order', async () => {
+  const above = [
+    { name: '4k', title: 'Film 2160p 🇩🇪 👤 900', file: 'de-2160.mkv' },
+    { name: '1080p', title: 'Film 🇬🇧 👤 900', file: 'en-1080.mkv' },
+    { name: '1080p', title: 'Film 🇩🇪 👤 9', file: 'de-1080.mkv' },
+    { name: '480p', title: 'Film 🇩🇪 👤 5', file: 'de-480.mkv' },
+  ]
+  const kept = { ...app, exactQuality: 720 }
+  const picked = { ...kept, anyAudio: true }
+  const nearest = ['de-480.mkv', 'de-1080.mkv', 'de-2160.mkv', 'en-1080.mkv']
+  expect(await ranking(above, picked)).toEqual(nearest)
+  // The one the debrid holds does not pass it.
+  expect(await ranking(above, picked, [hashOf(0)])).toEqual(nearest)
+  expect(await ranking(above, { ...picked, cap: 1080 })).toEqual([
+    'de-480.mkv',
+    'de-1080.mkv',
+    'en-1080.mkv',
+  ])
+  expect(await ranking(above, kept)).toEqual([
+    'de-480.mkv',
+    'de-2160.mkv',
+    'de-1080.mkv',
+    'en-1080.mkv',
+  ])
+})
+
 test('A file the device cannot play says so, once it told what it plays', async () => {
   const hevc = { name: '4k', title: 'Film 🇩🇪 👤 9', file: 'Film.x265.mkv' }
   await ranking([hevc, everyHeight[1]!], app)

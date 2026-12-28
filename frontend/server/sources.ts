@@ -333,8 +333,9 @@ export type Ranking = {
    * the next heights down, then the ones above it, up to `cap`. */
   exactQuality?: number
   /** She picked `exactQuality` for this very play, whatever language it has:
-   * every file of it goes before the next height down. A height kept from
-   * another play goes down before it leaves her language. */
+   * every file of it goes before the next height down, and the ones above go
+   * up from it. A height kept from another play goes down before it leaves her
+   * language. */
   anyAudio?: boolean
   /** A browser asks: it opens MP4 and WebM, not MKV or AVI. */
   browser?: boolean
@@ -1214,17 +1215,22 @@ export const groupOf = (
   exact: number,
 ) => (resolution > exact ? Infinity : exact - resolution)
 
-/** Which group of `rankExact` the file is in: none without a quality. */
+/** Which group of `rankExact` the file is in: none without a quality. Above
+ * one she picked for this very play her language goes before the others, and
+ * the nearest height first (#4669). */
 const exactPlace = (s: Stream, asked: Omit<Ranking, 'debrid'>) => {
   const { exactQuality: exact, anyAudio, requestedAudio, language } = asked
   if (exact === undefined) return [0, 0]
-  const other =
-    !anyAudio && !isUnstated(s) && !wanted(s, requestedAudio ?? language, asked)
-  return [last(other), groupOf(s, exact)]
+  const other = last(
+    !isUnstated(s) && !wanted(s, requestedAudio ?? language, asked),
+  )
+  const down = groupOf(s, exact)
+  if (!anyAudio) return [other, down]
+  return down === Infinity ? [0, down, other, s.resolution!] : [0, down]
 }
 
 /** The files at the exact quality she picked, then the next ones down, then
- * the rest (#3652), each group in the usual order. As in any play, what the
+ * the ones above (#3652), each group in the usual order. As in any play, what the
  * debrid has to fetch first and what does not play here go to the end. */
 function rankExact(streams: readonly Stream[], picked: Ranking): Ranked[] {
   const { exactQuality: exact = 0, ...asked } = picked
@@ -1238,18 +1244,16 @@ function rankExact(streams: readonly Stream[], picked: Ranking): Ranked[] {
   }
   const { cap = Infinity } = asked
   const ranked = [...groups.values()]
-    .filter(({ place: [, down] }) => down === Infinity || exact - down! <= cap)
+    .map(({ place, streams }) => {
+      const [, down = 0, , above] = place
+      // All that is asked of a group is its own height.
+      const height = down === Infinity ? above : exact - down
+      return { place, streams, height }
+    })
+    .filter(({ height = 0 }) => height <= cap)
     .sort((a, b) => before(a.place, b.place))
-    .flatMap(({ place: [, down], streams: group }) =>
-      rankEvery(
-        group,
-        {
-          ...asked,
-          // All that is asked of a group is its own height.
-          cap: down === Infinity ? asked.cap : exact - down!,
-        },
-        streams.length === 1,
-      ),
+    .flatMap(({ height = asked.cap, streams: group }) =>
+      rankEvery(group, { ...asked, cap: height }, streams.length === 1),
     )
   const late = (s: Ranked) => {
     if (arrivalOf(s, asked) === 'never') return 2

@@ -3133,6 +3133,7 @@ function sourceOptions(body: Record<string, unknown>) {
       ? new Set(body.failedFiles)
       : undefined,
     resolution: body.resolution,
+    upTo: validResolution(body.upTo) ? body.upTo : undefined,
     play: playOf(body),
     readyDebrid: asksReadyDebrid(body),
     language:
@@ -4175,19 +4176,21 @@ function curatedAuthorization(
 }
 
 /** The choices of the quality she picked first, then the next ones down
- * (`groupOf`); as they came when she picked none. */
+ * (`groupOf`), and above one picked for this very play the nearest first; as
+ * they came when she picked none. */
 function byQuality<T extends { resolution?: unknown }>(
   choices: readonly T[],
-  exactQuality: number | undefined,
+  { exactQuality, anyAudio }: { exactQuality?: number; anyAudio: boolean },
 ): T[] {
   if (exactQuality === undefined) return [...choices]
-  const place = ({ resolution }: T) =>
-    groupOf(
-      { resolution: validResolution(resolution) ? resolution : undefined },
-      exactQuality,
-    )
+  const height = ({ resolution }: T) =>
+    validResolution(resolution) ? resolution : 0
+  const place = (choice: T) =>
+    groupOf({ resolution: height(choice) }, exactQuality)
   // Two above it are Infinity both, whose difference is no number.
-  return choices.toSorted((a, b) => place(a) - place(b) || 0)
+  return choices.toSorted(
+    (a, b) => place(a) - place(b) || (anyAudio ? height(a) - height(b) : 0),
+  )
 }
 
 async function curatedPlayback(
@@ -4201,8 +4204,8 @@ async function curatedPlayback(
   recovery: PlaybackRecovery,
 ) {
   const { from } = request
-  const { cap, failedFiles, step, preparingOnly, preferredFile, exactQuality } =
-    sourceOptions(body)
+  const asked = sourceOptions(body)
+  const { cap, failedFiles, step, preparingOnly, preferredFile } = asked
   const choices = playbackChoices(options, credential).filter(
     ({ resolution }) =>
       cap === undefined ||
@@ -4210,7 +4213,7 @@ async function curatedPlayback(
       (validResolution(resolution) && resolution <= cap),
   )
   if (listing(body)) return response(playbackOptions(choices, body, undefined))
-  const ranked = byQuality(choices, exactQuality)
+  const ranked = byQuality(choices, asked)
   preferFile(ranked, preferredFile, (c) => playbackFile(c.authorized))
   const [extras, selected] = await Promise.all([
     episodeExtras(engine, request, body, credential),
