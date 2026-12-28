@@ -32,8 +32,9 @@ import type {
   ServiceState,
   ServiceTitle,
 } from './connected-service.ts'
+import { knownThere } from '../imports/service-known.ts'
 import { field } from './json.ts'
-import { SourceFailure } from './Source.ts'
+import { logServiceFailure, SourceFailure } from './Source.ts'
 
 // AniList as a connected service (#4198), by its GraphQL API (https://docs.anilist.co, 2026-12).
 //
@@ -57,6 +58,8 @@ const PER_CHUNK = 500
 const MOST_CHUNKS = 100
 /** The changes of a list being read start it again, this many times. */
 const MOST_PASSES = 3
+/** Titles in a question of what became of them; a page has no more. */
+const FOUND = 50
 /** Entries in a write. Each write looks at its own right before it goes: a
  * long send lasts minutes, and she may be there meanwhile. */
 const AT_ONCE = 25
@@ -153,6 +156,18 @@ const Looked = Schema.Struct({
   }),
 })
 
+const Found = Schema.Struct({
+  Page: Schema.Struct({
+    media: Schema.Array(
+      Schema.Struct({
+        id: Positive,
+        isAdult: Schema.NullOr(Schema.Boolean),
+        mediaListEntry: Schema.NullOr(Schema.Struct({ id: Positive })),
+      }),
+    ),
+  }),
+})
+
 const DAY = '{ year month day }'
 const VIEWER = 'query { Viewer { id } }'
 const LIST = `query ($user: Int!, $chunk: Int!) {
@@ -175,6 +190,9 @@ const LOOK = `query ($ids: [Int]) {
       private hiddenFromStatusLists startedAt ${DAY} completedAt ${DAY}
     }
   } }
+}`
+const FIND = `query ($ids: [Int]) {
+  Page(perPage: ${FOUND}) { media(id_in: $ids, type: ANIME) { id isAdult mediaListEntry { id } } }
 }`
 
 const badAnswer = () =>
@@ -364,6 +382,30 @@ const readAll = Effect.fnUntraced(function* (
     reason: 'the list kept changing',
     transient: true,
   })
+})
+
+/** Of the titles that her list no longer has, the ones that she did not take
+ * out: a setting of her account may hide them, and AniList may have taken the
+ * title away or joined it to another. She did where AniList has the title, says
+ * it is not adult, and has no entry of hers. */
+const hiddenOf = Effect.fnUntraced(function* (
+  ask: Ask,
+  missing: readonly string[],
+) {
+  const hidden: string[] = []
+  for (const ids of chunksOf(missing, FOUND)) {
+    const { Page } = yield* all(
+      Found,
+      yield* ask(FIND, { ids: ids.map(Number) }),
+    )
+    const there = new Map(Page.media.map((one) => [String(one.id), one]))
+    for (const id of ids) {
+      const media = there.get(id)
+      if (media?.isAdult !== false || media.mediaListEntry !== null)
+        hidden.push(id)
+    }
+  }
+  return hidden
 })
 
 // Writing
@@ -623,7 +665,23 @@ export const aniListService = (
         : `https://anilist.co/anime/${ids.anilist}`,
     read: (person, cursor, lease) =>
       Effect.gen(function* () {
-        const list = yield* readNow(person, lease, cursor)
+        const known = yield* knownThere(person, 'anilist', 'anilist')
+        const list = yield* asking(person, lease, (ask, viewer) =>
+          Effect.gen(function* () {
+            const now = yield* readAll(ask, yield* viewer, cursor)
+            for (const { mediaId } of now.entries.values())
+              known.delete(String(mediaId))
+            const hidden = yield* hiddenOf(ask, [...known]).pipe(
+              // Nobody knows what became of them, so none has left in this run.
+              Effect.catchTag('SourceFailure', (failure) =>
+                Effect.as(logServiceFailure('anilist', 'read', failure), [
+                  ...known,
+                ]),
+              ),
+            )
+            return { ...now, hidden }
+          }),
+        )
         if (list === null || typeof list === 'symbol') return list
         if (lease !== undefined && firsts.get(person)?.lease !== lease)
           firsts.set(person, { lease, entries: agreedIn(list.entries) })
@@ -635,9 +693,12 @@ export const aniListService = (
           )
         return {
           changes: entries.flatMap((entry) => changesOf(entry, list.format)),
-          withheld: entries.flatMap((entry) =>
-            mediaOf(entry) ? [] : [`anilist:${entry.mediaId}`],
-          ),
+          withheld: [
+            ...entries.flatMap((entry) =>
+              mediaOf(entry) ? [] : [String(entry.mediaId)],
+            ),
+            ...list.hidden,
+          ].map((id) => `anilist:${id}`),
           cursor: list.cursor,
           whole: true,
           kept: (rating) => keptScore(rating, list.format),

@@ -556,7 +556,7 @@ const entriesGoing = Effect.fnUntraced(function* (
   const askAll = Effect.fnUntraced(function* () {
     asked = true
     const whole = yield* service.read!(slug, null, lease).pipe(
-      Effect.catch((failure) =>
+      Effect.catchTag('SourceFailure', (failure) =>
         Effect.as(logServiceFailure(id, 'read', failure), null),
       ),
     )
@@ -1076,6 +1076,7 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
           staleMs: service.staleMs,
           places: service.states,
           kept: read?.kept,
+          first: started.get(id) == null,
           known: (row) =>
             plays !== undefined &&
             isKnown(row, id, plays.of(key(row), goneAt.get(row.id))),

@@ -1,7 +1,12 @@
 // What the Finder leaves alone on AniList (#4198): a title AniList stops telling of, and what she changes there while a sync runs.
 import { afterEach, expect, test, vi } from 'vite-plus/test'
 import { useAnime } from '../anime-shows.ts'
-import type { AniMedia } from '../sources/anilist-site.ts'
+import { personSeen } from '../../src/index.ts'
+import {
+  aniError,
+  type AniListSite,
+  type AniMedia,
+} from '../sources/anilist-site.ts'
 import { FakeService } from '../sources/fake-service.ts'
 import {
   aniListScene,
@@ -175,4 +180,118 @@ test('an entry the Finder is taking out stays once she gives it something', asyn
   await sync()
   expect(once).toBe(true)
   expect(site.of(THIRD[1])).toMatchObject({ score: 70 })
+})
+
+// A title that is not in her list any more
+
+test.each<[string, (site: AniListSite) => void]>([
+  ['a setting of her account hides it', (site) => site.hides.add(SECOND)],
+  [
+    'AniList has it no more',
+    (site) => {
+      site.media.delete(SECOND)
+      site.media.delete(SPIRITED_THERE)
+    },
+  ],
+  [
+    'it is adult now, and hidden',
+    (site) => {
+      site.knows({ ...site.media.get(SECOND)!, isAdult: true })
+      site.hides.add(SECOND)
+    },
+  ],
+])('one her list lacks is not one she took out: %s', async (_, hide) => {
+  const simkl = new FakeService({
+    id: 'simkl',
+    numbers: ['mal'],
+    sinceCursor: false,
+  }).connect(person)
+  const { site, sync, mark, history, seen, undo, sent } = await aniListScene(
+    useAnime(),
+    { others: [liveOf(simkl)] },
+  )
+  site.put(SECOND, { progress: 3, score: 90 })
+  site.put(SPIRITED_THERE, { status: 'COMPLETED', progress: 1 })
+  await sync(2)
+  await mark([titan(2, 4)])
+  await sync(2)
+  const list = JSON.stringify(simkl.list(person))
+  const before = await history()
+  expect(before).toHaveLength(4)
+  hide(site)
+  sent()
+  await sync(3)
+  expect(await history()).toEqual(before)
+  expect(await seen(SPIRITED)).toBe(true)
+  expect(JSON.stringify(simkl.list(person))).toBe(list)
+  const done = await undo()
+  expect(done).toMatchObject({ status: 'undone', undone: 0, left: 1 })
+  expect(sent()).toEqual([])
+})
+
+test('one she took out leaves, but not while AniList does not answer of it', async () => {
+  const { site, sync, history, summary } = await aniListScene(useAnime())
+  site.put(SECOND, { progress: 3 })
+  site.put(THIRD[1], { progress: 2 })
+  site.put(SPIRITED_THERE, { status: 'COMPLETED', progress: 1 })
+  await sync(2)
+  expect(await history()).toHaveLength(5)
+  site.remove(THIRD[1])
+  // Her list comes, and the question after it does not.
+  site.answers.push(
+    () => null,
+    () => aniError(500, 'no'),
+    () => aniError(500, 'no'),
+    () => aniError(500, 'no'),
+  )
+  await sync()
+  expect(await history()).toHaveLength(5)
+  expect((await summary()).stopped).toBeNull()
+  site.answers.length = 0
+  await sync()
+  expect(await history()).toHaveLength(3)
+})
+
+// As they meet
+
+test('the Nota she has here stays as they meet, and hers there comes back with the undo', async () => {
+  const { site, sync, rate, run, nota, undo } = await aniListScene(useAnime())
+  site.scoreFormat = 'POINT_100'
+  await run(personSeen({ person, film: SPIRITED, watched: '2026-10-02' }))
+  await rate(SPIRITED, 6)
+  // An edit of something else there is newer than the Nota here.
+  site.runUntil(Date.now() + 86_400_000)
+  site.put(SPIRITED_THERE, { status: 'COMPLETED', progress: 1, score: 87 })
+  await sync()
+  expect(await nota(SPIRITED)).toBe(6)
+  await sync(2)
+  expect(await nota(SPIRITED)).toBe(6)
+  expect(site.of(SPIRITED_THERE)?.score).toBe(60)
+  // Another edit is no new Nota, and a new score is one.
+  site.put(SPIRITED_THERE, { notes: 'mine' })
+  await sync(2)
+  expect(await nota(SPIRITED)).toBe(6)
+  expect(await undo()).toMatchObject({ status: 'undone' })
+  expect(site.of(SPIRITED_THERE)).toMatchObject({ score: 87, notes: 'mine' })
+  await sync(2)
+  expect(await nota(SPIRITED)).toBe(6)
+  site.put(SPIRITED_THERE, { score: 40 })
+  await sync(2)
+  expect(await nota(SPIRITED)).toBe(4)
+})
+
+test('a send of the Nota that fails as they meet does not bring hers in', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  const { site, sync, rate, run, nota } = await aniListScene(useAnime())
+  await run(personSeen({ person, film: SPIRITED, watched: '2026-10-02' }))
+  await rate(SPIRITED, 6)
+  site.runUntil(Date.now() + 86_400_000)
+  site.put(SPIRITED_THERE, { status: 'COMPLETED', progress: 1, score: 90 })
+  site.failsWrite(aniError(400, 'no'))
+  await sync()
+  site.put(SPIRITED_THERE, { notes: 'mine' })
+  vi.setSystemTime(Date.now() + 3_600_000)
+  await sync(2)
+  expect(await nota(SPIRITED)).toBe(6)
+  expect(site.of(SPIRITED_THERE)).toMatchObject({ score: 60, notes: 'mine' })
 })

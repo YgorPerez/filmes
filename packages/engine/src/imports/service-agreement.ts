@@ -469,6 +469,7 @@ export function compare(
     places,
     kept,
     known,
+    first,
   }: {
     covered?: ((row: Agreement) => boolean) | undefined
     still?: ((row: Agreement) => boolean) | undefined
@@ -480,6 +481,8 @@ export function compare(
     kept?: ServiceRead['kept'] | undefined
     /** Whether the watch it has is only the one that she took out here. */
     known?: ((row: Agreement) => boolean) | undefined
+    /** Nothing of this account was read before. */
+    first?: boolean
   } = {},
 ) {
   for (const [place, row] of ledger)
@@ -571,6 +574,24 @@ export function compare(
     // Until then the next list may be older than this one.
     if (!stale || old?.observed[origin] !== change.value)
       delete awaiting[origin]
+    // The date is of the last edit of the entry, and may be of anything but the
+    // Nota: as they meet, the one the Finder has stays (#4191).
+    if (
+      first &&
+      old &&
+      origin !== 'finder' &&
+      isEntryDated(origin, 'rated') &&
+      change.field === 'rated' &&
+      typeof old.value === 'number' &&
+      old.observed[origin] === undefined
+    ) {
+      ledger.set(place, {
+        ...old,
+        awaiting,
+        ...observing(old, origin, change),
+      })
+      continue
+    }
     // Her scale there has fewer steps, and this one is the Nota the Finder has.
     // Or only the scale changed, and nothing goes there for that.
     if (

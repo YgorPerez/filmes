@@ -173,6 +173,8 @@ export class AniListSite {
   perChunk: number | null = null
   readonly media = new Map<number, AniMedia>()
   readonly entries = new Map<number, AniEntry>()
+  /** The titles a setting of her account keeps out of her lists. */
+  readonly hides = new Set<number>()
   /** The titles whose mutation it refuses. */
   readonly refuses = new Set<number>()
   private lastId = 70_000
@@ -277,7 +279,11 @@ export class AniListSite {
   }
 
   private lists(chunk: number, perChunk: number) {
-    const all = [...this.entries.values()].toSorted((a, b) => a.id - b.id)
+    const all = [...this.entries.values()]
+      .filter(
+        ({ mediaId }) => !this.hides.has(mediaId) && this.media.has(mediaId),
+      )
+      .toSorted((a, b) => a.id - b.id)
     const size = this.perChunk ?? perChunk
     const page = all.slice((chunk - 1) * size, chunk * size)
     const row = (entry: AniEntry) => ({
