@@ -20,10 +20,16 @@ const noHash = () => ''
 
 const nothing = () => () => undefined
 
+// replaceState does not fire hashchange. Notify just the title subscribers,
+// including the film route that owns the temporary cinema panel.
+const tabChanges = new EventTarget()
+
 function subscribeHash(change: () => void) {
+  tabChanges.addEventListener('change', change)
   window.addEventListener('hashchange', change)
   window.addEventListener('popstate', change)
   return () => {
+    tabChanges.removeEventListener('change', change)
     window.removeEventListener('hashchange', change)
     window.removeEventListener('popstate', change)
   }
@@ -39,6 +45,7 @@ function writeHash(hash: string) {
     '',
     pathname + search + (hash && `#${hash}`),
   )
+  tabChanges.dispatchEvent(new Event('change'))
 }
 
 const sheetOf = (bar: Element) => bar.closest('[data-sheet-body]')
