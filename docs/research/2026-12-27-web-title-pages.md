@@ -2,7 +2,7 @@
 
 **No computador, trocar de aba cabe em 100 ms. Abrir um título não cabe em nenhum dos dois perfis, e no celular emulado nada cabe.** Abrir o primeiro filme leva 168 ms com o mouse, 128 com o teclado e 444 no celular (medianas). Uma aba leva perto de 81 ms com o mouse, 26 com o teclado e 113 no celular. Um caso falha sempre no mouse e no toque: quem aperta duas abas seguidas com a página no topo erra a segunda, porque a barra de abas sobe com a primeira.
 
-Este documento só mede. Nada do site mudou. Os consertos ficam em [#4754](https://github.com/YgorPerez/filmes/issues/4754).
+O [#4437](https://github.com/YgorPerez/filmes/issues/4437) só mediu. Os consertos do [#4754](https://github.com/YgorPerez/filmes/issues/4754) estão em "O que o #4754 mudou", com uma medida própria de antes e depois.
 
 ## O que foi medido
 
@@ -164,10 +164,43 @@ A carga decide as linhas parciais: abrir pelo teclado e voltar no computador cru
 - **Parecidos:** os filtros e a lista longa chegam por `lazy` dentro de um `Suspense` (`frontend/src/ui/film-similar.tsx`). O #4428 achou uma espera do `Suspense` de até 300 ms em outro lugar, e a diferença aqui é parecida.
 - **O modelo [RAIL](https://web.dev/articles/rail)** pede um sinal em até 100 ms mesmo quando o trabalho demora mais.
 
+## O que o #4754 mudou
+
+Medido em 2026-12-28 em outra máquina, mais lenta (i5-4300U, 4 threads), com o Chrome da máquina e o cache de voltar e avançar ligado (`E2E_TITLE_BFCACHE=1`). Os números não se comparam com os de cima. Antes e depois rodaram alternados (A-B-B-A), 10 aberturas por entrada, um de cada vez. O celular emulado já tinha recusado o convite para instalar o app. Os tempos são p50 / p95 em ms.
+
+| Perfil              | Comando                                      | Antes                | Depois            | Até 100 ms, antes e depois | Meta                |
+| ------------------- | -------------------------------------------- | -------------------- | ----------------- | -------------------------- | ------------------- |
+| Celular, toque      | marca da aba, primeira vez (Sobre ou Elenco) | 190 / 244            | 45 / 60           | 0 de 60, 59 de 59          | cumprida            |
+| Celular, toque      | marca de Parecidos, primeira vez             | 449 / 496            | 44 / 52           | 0 de 20, 19 de 19          | cumprida            |
+| Celular, toque      | marca da aba já vista                        | 179 / 308            | 44 / 67           | 0 de 70, 66 de 66          | cumprida            |
+| Celular, toque      | mudar de ideia                               | 186 / 218            | 53 / 90           | 0 de 80, 76 de 77          | cumprida            |
+| Computador, mouse   | marca da aba, todas as trocas                | 93 a 154 / 112 a 198 | 26 a 27 / 29 a 33 | 166 de 230, 230 de 230     | cumprida            |
+| Celular e mouse     | duas abas com a página no topo               | errava 20 de 20      | 44 e 26 / 68 e 30 | 0 de 20, 20 de 20          | cumprida            |
+| Celular, toque      | o cartão mostra o toque                      | 155 a 194            | 62 a 82           | —                          | sinal, não a página |
+| Celular, toque      | **a página do título chega**                 | 965                  | 966               | 0 de 64, 0 de 64           | aberta              |
+| Computador, mouse   | **a página do título chega**                 | 322 a 435            | 310 a 419         | 0 de 40, 0 de 40           | aberta              |
+| Computador, teclado | **a página do título chega**                 | 233 a 337            | 253 a 375         | 0 de 40, 0 de 40           | aberta              |
+| Computador, mouse   | voltar ao cartão                             | 141 / 220            | 145 / 169         | 0 de 40, 0 de 40           | aberta              |
+| Computador, teclado | voltar ao cartão                             | 140 / 210            | 139 / 226         | 0 de 40, 0 de 40           | aberta              |
+| Celular, toque      | voltar ao cartão                             | 671 / 935            | 692 / 931         | 0 de 64, 0 de 64           | sem prova           |
+
+As linhas da marca dizem quando a aba pedida leva a marca. A parte dela chega no mesmo tempo de antes: 193 ms no celular (190 antes) e 95 no mouse. **O sinal do toque não acelera nada: a página do título continua a levar perto de 1 segundo no celular.** A abertura no celular foi medida de novo, com 64 por versão, porque a primeira comparação, com 10, parecia mais lenta; a diferença não se repetiu. Uma abertura do "depois" no celular ficou sem quadros porque o medidor parou, e os 10 comandos dela saíram da conta. O medidor foi corrigido.
+
+- **O cartão responde.** Ele encolhe no toque e escurece até a página chegar. Antes, no celular emulado, só encolhia perto de soltar.
+- **A marca da aba vem no `pointerdown`.**
+- **A aba que foge.** O código que leva a pessoa à seção de um link rodava também na primeira aba que ela abria. Agora só roda quando o link traz a seção.
+
+**Testado e deixado de fora:**
+
+- **Abrir os cartões do Início pelo router.** O primeiro título no celular foi de 0,8 para 4,3 s, nas duas vezes, porque o código da página (1,5 MB sem compressão) precisa chegar antes. Voltar não ficou mais rápido.
+- **Os filtros dos Parecidos sem a espera do `Suspense`** (`startTransition`). No computador vinham perto de 100 ms antes, mas no celular 6 de 19 passaram de 2,4 s, contra nenhuma de 20.
+
+**Voltar com o cache do navegador.** O Chrome guarda o Início apesar do `no-store`: 80 de 80 no computador, em cada versão. No celular ele também guarda quase sempre, menos quando o convite do app ainda não foi respondido: o convite pergunta pelo APK (`HEAD`, também com `no-store`), e isso impede o cache. O tempo no celular emulado não prova nada sobre um aparelho. O trace não mostra script do site depois da volta, só o estilo e o layout da página inteira refeitos duas ou três vezes a pedido do navegador, provavelmente pela emulação.
+
 ## O que falta
 
 - Todas as linhas abertas e parciais acima, em [#4754](https://github.com/YgorPerez/filmes/issues/4754). O Voltar entre as abas do site está em [#4693](https://github.com/YgorPerez/filmes/issues/4693).
-- O Voltar com o cache do navegador ligado.
+- O tempo de abrir um título, e o de voltar num celular físico.
 - Aparelho físico, GPU e cadência exibida. Nada aqui os mede.
 - A ficha de um título sobre a busca, medida no [#4434](2026-12-27-web-search.md).
 
@@ -183,5 +216,6 @@ node scripts/title-report.ts /tmp/title-pages.jsonl
 
 - `E2E_TITLE_TRACE=1` grava o trace, para o trabalho dos quadros. Os tempos vêm só das aberturas sem ele.
 - `E2E_TITLE_ROUND` dá o número da rodada, para a tabela da carga.
+- `E2E_TITLE_BFCACHE=1` liga o cache de voltar e avançar, que o Playwright desliga.
 - Para comparar versões, guarde o `.output` de cada uma, troque a pasta entre as rodadas em ABBA e use `E2E_BUILT=1` com o nome dela em `E2E_TITLE_BUILD`.
 - O arquivo só tem dados da fixture. Não o commite.
