@@ -482,9 +482,8 @@ test('/tv is the page of the TV only for who is signed out and brings no code', 
 
 function expectPageMessages(html: string) {
   const textContent = /<div hidden id="messages">([^<]+)<\/div>/.exec(html)?.[1]
-  expect(pageMessages({ textContent: textContent ?? null })()).toEqual(
-    readMessages(),
-  )
+  if (textContent === undefined) throw new Error('Missing TV failure messages')
+  expect(pageMessages({ textContent })()).toEqual(readMessages())
 }
 
 test("the Chromecast's page is there only with a receiver's id, and loads nothing but Google's framework besides its own", async () => {
