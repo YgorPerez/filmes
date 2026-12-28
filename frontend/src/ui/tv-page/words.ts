@@ -1,4 +1,7 @@
-import { recoveryMessage } from '@filmes/finder/playback-recovery'
+import {
+  RECOVERY_MESSAGES,
+  recoveryFallback,
+} from '@filmes/finder/playback-recovery'
 import type { NoSource } from './sources'
 
 // Why a title does not play on this TV, and what to do about it (#4025).
@@ -22,13 +25,27 @@ const WORDS: Words = {
     'Não deu para carregar onde você parou. O progresso salvo continua guardado. Mande o título de novo.',
 }
 
+export const readMessages = () => ({ tv: WORDS, shared: RECOVERY_MESSAGES })
+export type Messages = typeof readMessages
+
+/** The document carries plain text, parsed only on the first failure. */
+export function pageMessages(
+  element: Pick<HTMLElement, 'textContent'>,
+): Messages {
+  let cached: ReturnType<Messages> | undefined
+  return () =>
+    (cached ??= JSON.parse(element.textContent!) as ReturnType<Messages>)
+}
+
 export function whyNot(
   { error, tried }: NoSource,
+  read: Messages,
   { episode, words = {} }: { episode: boolean; words?: Words },
 ): string {
-  const said = words[error] ?? WORDS[error]
+  const { tv, shared } = read()
+  const said = words[error] ?? tv[error] ?? shared[error]
   if (said) return said
-  const message = recoveryMessage(error, { episode, tried })
+  const message = recoveryFallback(error, { episode, tried })
   return tried > 0 && error === 'no_source'
     ? message.replace(/\.$/, ' nesta TV. Tente no celular ou no computador.')
     : message
