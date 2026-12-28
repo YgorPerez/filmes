@@ -352,6 +352,8 @@ export function TitleSections({
                   person={person}
                   film={film}
                   television={television}
+                  names={reviewNames(page)}
+                  show={page.kind === 'show'}
                 />
               )
             }
@@ -1051,4 +1053,14 @@ export function GroupDetails({
       {!television && <ImdbLink page={page} />}
     </>
   )
+}
+
+function reviewNames(page: TitlePage) {
+  const direction = page.about.ficha?.find(({ label }) => label === 'Direção')
+  return [
+    page.title ?? '',
+    page.header?.originalTitle ?? '',
+    ...(direction?.names ?? direction?.value.split(', ') ?? []),
+    ...(page.about.cast ?? []).map(({ name }) => name),
+  ]
 }

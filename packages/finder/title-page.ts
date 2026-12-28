@@ -583,6 +583,8 @@ export const TITLE_PAGE = {
     open: 'Abrir no Trakt',
     translation: {
       make: 'Traduzir',
+      download:
+        'Ao traduzir, o navegador pode baixar o idioma e usar dados móveis.',
       making: 'Preparando a tradução…',
       made: 'Tradução automática',
       original: 'Mostrar original',
@@ -629,6 +631,8 @@ export const APP_TITLE_PAGE = {
   },
   /** On the phone, where the text goes to that app. */
   translateElsewhere: 'Traduzir no Google Tradutor',
+  /** On the phone, where the site's page of the title opens over the app. */
+  translateInChrome: 'Tentar traduzir no Chrome',
   friendsAverage: (average: number) =>
     `Média dos amigos: ${meanStarsLabel(average)}`,
   notOpened: {
@@ -636,6 +640,7 @@ export const APP_TITLE_PAGE = {
     /** The page of a review from Trakt, or a link of its text. */
     link: 'Não foi possível abrir o link.',
     translator: 'Não foi possível abrir o Google Tradutor.',
+    chrome: 'Não foi possível abrir o Chrome.',
   },
 } as const
 
