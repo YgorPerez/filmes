@@ -287,3 +287,42 @@ test('another row of a file the debrid was slow with has its turn', async () => 
   expect(await sources.next()).toMatchObject({ url: 'file-3' })
   expect(await sources.next()).toMatchObject({ error: 'no_source', tried: 2 })
 })
+
+test('a file whose conversion went silent is asked again when she picks it by hand', async () => {
+  const detail = { ...plain, next: 1, fileId: 'a', codec: 'HEVC' }
+  let status = 503
+  const sources = titleSources(
+    async (action, body) => {
+      if (action === 'conversao') return { status, body: {} }
+      if ((body as { from: number }).from)
+        return { status: 404, body: { error: 'no_source' } }
+      return {
+        status: 200,
+        body: {
+          url: 'film',
+          fileId: 'a',
+          next: 1,
+          download: 'converted',
+          sourceDetails: [detail],
+        },
+      }
+    },
+    { audio: 'en', fallback: 'pt', capabilities: CAST_CAPABILITIES },
+    async () => () => ({
+      start: () => undefined,
+      stop: () => undefined,
+      voices: {
+        names: [],
+        on: () => 0,
+        language: () => 'en',
+        hear: () => undefined,
+      },
+    }),
+    castPlays,
+  )
+  const picks = () => sources.pick(detail, undefined, new AbortController())
+  expect(await sources.next()).toMatchObject({ error: 'conversion' })
+  expect(await picks()).toBeUndefined()
+  status = 200
+  expect(await picks()).toMatchObject({ url: 'film' })
+})

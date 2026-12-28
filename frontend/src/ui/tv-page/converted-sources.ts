@@ -125,6 +125,10 @@ function converter(
   return {
     denied,
     restricted,
+    /** For a pick by hand. */
+    again({ converts: { download, debridRef } }: Found) {
+      if (download) attempt(debridRef).again(download)
+    },
     asked: () => asked,
     isOut: () => asked >= MOST,
     async of(
@@ -237,6 +241,7 @@ export function titleSources(
     const said = verdict(file, language)
     if (said === 'plays') return file
     if (file.converts.download && !file.converts.never) {
+      conversions.again(file)
       const converted = await conversions.of(file, language, cancel)
       if (cancel.signal.aborted) return
       if (converted) return converted

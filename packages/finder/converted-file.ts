@@ -173,6 +173,17 @@ export class ConversionFailures {
 
   private readonly failed = new Map<string, ConversionFailure>()
 
+  /** She asks for the file by hand: what only did not come may come now. A
+   * refusal stands, and so does what this device could not decode. */
+  again(download: string) {
+    this.unavailable.delete(download)
+    for (const [key, { answer }] of this.failed) {
+      const [file] = JSON.parse(key) as [string]
+      if (file === download && answer !== 'refused' && answer !== 'decode')
+        this.failed.delete(key)
+    }
+  }
+
   /** The piece in flight can be far ahead of the picture that failed. */
   decode(file: ConvertedFile, track: string, position: number) {
     const answer = { answer: 'decode', stage: 'playback' } as const

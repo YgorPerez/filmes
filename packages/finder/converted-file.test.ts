@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
+  conversionAttempt,
   convertedQuality,
   converterFailed,
   converterRests,
@@ -40,4 +41,24 @@ await test('a file the converter refused rests for 5 minutes, and two in a row r
   converterFailed({ ...file, download: 'HEVC' })
   converterWorked()
   assert.equal(converterRests('HEVC'), false)
+})
+
+await test('a pick by hand may ask again for what only did not come, never for a refusal (#4783)', () => {
+  const failures = conversionAttempt()()
+  const at = (second: number) => failures.piece(file, 'ger1', second)
+  for (const _ of [1, 2]) failures.missing(file.download, 503)
+  at(1).fail({ stage: 'first_byte', answer: 'silent' })
+  failures.decode(file, 'ger1', 2)
+  at(3).fail({ stage: 'first_byte', answer: 'refused', status: 416 })
+  failures.again('OTHER')
+  assert.equal(failures.mayAsk(file.download), false)
+  failures.again(file.download)
+  assert.equal(failures.mayAsk(file.download), true)
+  assert.deepEqual(
+    [1, 2, 3].map((second) => at(second).previous?.answer),
+    [undefined, 'decode', 'refused'],
+  )
+  failures.missing(file.download, 451)
+  failures.again(file.download)
+  assert.equal(failures.mayAsk(file.download), false)
 })
