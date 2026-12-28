@@ -12,6 +12,8 @@ type Episode = AirDate & {
   number: number | null
   code: string | null
   title: string
+  /** Of a last season that TMDB does not have yet. */
+  unlisted?: boolean
 }
 
 /** The last Episódio that aired, and its button. */
@@ -30,11 +32,13 @@ const hasAired = ({ airDate, today }: AirDate) =>
   !!airDate && !!today && airDate <= today
 
 /** The Episódio at `at` is still to air. With no day, only once its season's
- * calendar was read and no later one aired. */
+ * calendar was read, or TMDB does not have the season, and no later one
+ * aired. */
 function toAir(episodes: readonly Episode[], at: number) {
   const episode = episodes[at]!
   if (episode.airDate) return futureAirDate(episode)
-  return !!episode.today && !episodes.slice(at + 1).some(hasAired)
+  const known = !!episode.today || !!episode.unlisted
+  return known && !episodes.slice(at + 1).some(hasAired)
 }
 
 function lastAired(

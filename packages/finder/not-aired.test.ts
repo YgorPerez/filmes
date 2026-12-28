@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { notAired } from './not-aired.ts'
 
 const today = '2026-11-20'
-type Day = { airDate?: string; today?: string }
+type Day = { airDate?: string; today?: string; unlisted?: boolean }
 const on = (airDate: string): Day => ({ airDate, today })
 /** Its season's calendar was read, and has no day for it. */
 const undated: Day = { today }
@@ -65,6 +65,18 @@ void test('with no day it is to air, unless a later one aired or nobody read the
   assert.equal(said([[aired, undated], [aired]], 1, 2), undefined)
   assert.ok(said([[aired, undated, on('2026-12-04')]], 1, 2))
   assert.equal(said([[aired, unread]], 1, 2), undefined)
+})
+
+void test('one of a season TMDB does not have is to air, and none of those seasons is the last one', () => {
+  const unlisted: Day = { unlisted: true }
+  const aired = on('2026-11-13')
+  assert.deepEqual(
+    (({ message, last }) => [message, last?.code])(
+      said([[aired, aired], [unlisted], [unlisted]], 3, 1)!,
+    ),
+    ['Este episódio ainda não estreou · Sem data de estreia', 'T1E2'],
+  )
+  assert.equal(said([[unlisted], [aired]], 1, 1), undefined)
 })
 
 void test('the last one skips what is to air and what does not play here, and may be of a season nobody read', () => {

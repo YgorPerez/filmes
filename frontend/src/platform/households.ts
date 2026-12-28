@@ -249,6 +249,7 @@ import {
   castTitles,
   filmTileMeta,
   nameEpisodes,
+  unlistedSeasons,
   showEpisodes,
   unambiguousEpisodes,
   markEpisodes,
@@ -3602,11 +3603,21 @@ async function unairedEpisode(
   }
   if (error !== 'no_source' || tried) return undefined
   const episodes = await datedEpisodes(engine, film, season)
+  if (!episodes) return undefined
+  const unlisted = await engine.run(unlistedSeasons(film))
+  if (unlisted.exitCode !== 0)
+    console.error(`engine: unlisted seasons: ${unlisted.output.error.code}`)
+  const missing = new Set(unlisted.exitCode === 0 ? unlisted.output : [])
   const available = episodeAvailability()
   // This play was let search, by torrents too: any other may.
   const may = (s: number, n: number) =>
     dynamicSources() || available(household, film, s, n, credential)
-  return episodes && notAired(episodes, season, episode, may)
+  return notAired(
+    episodes.map((e) => ({ ...e, unlisted: missing.has(e.season ?? 0) })),
+    season,
+    episode,
+    may,
+  )
 }
 
 /** Older clients read only the error. */

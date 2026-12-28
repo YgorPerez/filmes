@@ -1472,6 +1472,17 @@ const seasonSizesOf = (
   return sizes.length === 0 ? undefined : new Map(sizes)
 }
 
+/** What TMDB last said of a show, as kept here. */
+export interface KeptShow {
+  readonly sizes: SeasonSizes
+  readonly ended: boolean
+  /** The day of the answer. */
+  readonly fetchedOn: string
+}
+
+const showEnded = ({ body }: CachedAnswer) =>
+  ['Ended', 'Canceled'].includes(jsonText(field(body, 'status')))
+
 /** An episode with the day it airs, as TMDB dates it. */
 interface AiringEpisode {
   readonly season: number
@@ -1514,8 +1525,7 @@ const airingsOf = ({ body, fetchedOn }: CachedAnswer): Airings => {
 
 /** How many days the dates of a show serve before they are read again: one
  * that is over may still come back. */
-const airingDays = ({ body }: CachedAnswer) =>
-  ['Ended', 'Canceled'].includes(jsonText(field(body, 'status'))) ? 7 : 1
+const airingDays = (answer: CachedAnswer) => (showEnded(answer) ? 7 : 1)
 
 /** An Episódio as TMDB lists it for an added show, by TMDB's number. */
 export interface TmdbEpisode {
@@ -1642,6 +1652,11 @@ export class Tmdb extends Context.Service<
     readonly cachedSeasonSizes: (
       show: string,
     ) => Effect.Effect<SeasonSizes | undefined, SourceError, Run>
+    /** What an earlier request kept of a show; `undefined` when TMDB never
+     * answered with its seasons. Never asks TMDB. */
+    readonly keptShow: (
+      show: string,
+    ) => Effect.Effect<KeptShow | undefined, SourceError, Run>
     /** The film search's results; `undefined` when TMDB is out. */
     readonly movies: (
       title: string,
@@ -1981,6 +1996,17 @@ export class Tmdb extends Context.Service<
       >()
       /** A season in flight is shared by page reads and the daily refresh. An
        * answer that lists nothing never replaces one that `had` episodes. */
+      const keptShow = Effect.fnUntraced(function* (show: string) {
+        const { today } = yield* Run
+        const peek = (key: string) => cache.peek(POSTERS.folder, key, today)
+        const found = foundOf(yield* peek(`find-${show}-pt-BR`))
+        const id = idOf(found)
+        if (found?.path !== '/tv' || id === undefined) return undefined
+        const answer = yield* peek(`extras-tv-${id}`)
+        const sizes = seasonSizesOf(answer)
+        if (!answer || !sizes) return undefined
+        return { sizes, ended: showEnded(answer), fetchedOn: answer.fetchedOn }
+      })
       const refreshSeason = Effect.fnUntraced(function* (
         key: string,
         path: string,
@@ -2486,14 +2512,8 @@ export class Tmdb extends Context.Service<
             return seasonSizesOf(yield* ask(...showExtrasRequest(id)))
           }),
         cachedSeasonSizes: (show) =>
-          Effect.gen(function* () {
-            const { today } = yield* Run
-            const peek = (key: string) => cache.peek(POSTERS.folder, key, today)
-            const found = foundOf(yield* peek(`find-${show}-pt-BR`))
-            const id = idOf(found)
-            if (found?.path !== '/tv' || id === undefined) return undefined
-            return seasonSizesOf(yield* peek(`extras-tv-${id}`))
-          }),
+          Effect.map(keptShow(show), (kept) => kept?.sizes),
+        keptShow,
         contentRating,
         showCertificationBr: (tconst) =>
           Effect.map(contentRating(tconst), brBadgeOf),

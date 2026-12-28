@@ -20,6 +20,7 @@ import {
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import {
   RECORDED,
+  recordFailure,
   recordingsCopy,
 } from '../../../packages/engine/test/sources/support.ts'
 import { readFileSync, writeFileSync } from 'node:fs'
@@ -768,6 +769,108 @@ test('the server does not count an Episódio that has not aired as a failed sear
       .sort(),
   ).toEqual(['failed', 'ok'])
 })
+
+/** Vila Serena with a last season that TMDB's answer for the show does not
+ * have: it lists `sizes`, or fails. `year`: the IMDb's, of that season. */
+async function unlistedSeason(
+  fixture: ReturnType<typeof useFixture>,
+  {
+    sizes,
+    year = null,
+    status = 'Returning Series',
+    answered,
+  }: {
+    sizes?: number[]
+    year?: number | null
+    status?: string
+    /** The day of TMDB's answer, when it is not today. */
+    answered?: string
+  },
+) {
+  const dir = recordingsCopy(fixture)
+  const write = (key: string, body: unknown) =>
+    writeFileSync(join(dir, `tmdb/${key}.json`), JSON.stringify(body))
+  if (sizes)
+    write('extras-tv-9501', {
+      id: 9501,
+      status,
+      aggregate_credits: {},
+      seasons: sizes.map((episode_count, n) => ({
+        season_number: n + 1,
+        episode_count,
+      })),
+    })
+  else
+    for (const key of ['extras-tv-9501', 'temporada-9501-3-pt-BR'])
+      recordFailure(dir, 'tmdb', key, { motivo: 'timed out' })
+  const db = new DatabaseSync(fixture.database)
+  try {
+    db.prepare("UPDATE episodios SET ano = ? WHERE id = 'tt9050715'").run(year)
+  } finally {
+    db.close()
+  }
+  const vars = { ...RECORDED, FILMES_GRAVACOES: dir }
+  await fixture.run(nameEpisodes('tt9050701', { first: 3 }), vars)
+  if (answered) {
+    const cache = new DatabaseSync(join(fixture.root, 'filmes-cache.sqlite'))
+    try {
+      cache
+        .prepare(
+          "UPDATE respostas SET obtido_em = ? WHERE chave = 'extras-tv-9501'",
+        )
+        .run(answered)
+    } finally {
+      cache.close()
+    }
+  }
+  const { api, deviceToken } = await pairedDevice(fixture)
+  sources({ ...direct, film: 'tt9050701', season: 2, episode: 2 })
+  const answer = await api('resolver', deviceToken, {
+    ...unairedPlay,
+    season: 3,
+    episode: 1,
+    episodeId: 'tt9050715',
+  })
+  return answer.json()
+}
+
+test.each([
+  ['with no year', null],
+  ['of this year', 2026],
+  ['of a later year', 2027],
+])(
+  'a last season %s that TMDB does not have has not aired (#4920)',
+  async (_, year) => {
+    expect(
+      await unlistedSeason(useFixture(), { sizes: [2, 2], year }),
+    ).toMatchObject({
+      error: 'no_source',
+      notAired: {
+        message: 'Este episódio ainda não estreou · Sem data de estreia',
+        last: { code: 'T2E2', episode: 'tt9050714' },
+      },
+    })
+  },
+)
+
+test.each([
+  ['TMDB failed', {}],
+  ['TMDB has its Episódios under other seasons', { sizes: [2, 3] }],
+  ['TMDB has the whole show as one season', { sizes: [5], year: 2026 }],
+  ['the IMDb says it is of a past year', { sizes: [2, 2], year: 2022 }],
+  [
+    'it is of this year and TMDB answered long ago',
+    { sizes: [2, 2], year: 2026, answered: '2026-08-01' },
+  ],
+  ['TMDB says the show ended', { sizes: [2, 2], status: 'Ended' }],
+])(
+  'nobody says that a season has not aired when %s (#4920)',
+  async (_, season) => {
+    expect(await unlistedSeason(useFixture(), season)).toEqual({
+      error: 'no_source',
+    })
+  },
+)
 
 const episodesAcrossSeasons = [
   expect.objectContaining({ code: 'T1E1', current: true }),
