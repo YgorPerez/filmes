@@ -288,7 +288,7 @@ test.describe('a pressed card', () => {
     },
     async ({ page }, info) => {
       test.skip(info.project.name !== 'mobile', 'Only the phone is touched')
-      const { looks, expectLook, at } = await cardOf(page)
+      const { card, looks, expectLook, at } = await cardOf(page)
       const cdp = await page.context().newCDPSession(page)
       const touch = (type: string, y?: number) =>
         cdp.send('Input.dispatchTouchEvent', {
@@ -299,10 +299,9 @@ test.describe('a pressed card', () => {
       for (const up of [10, 40, 80, 120]) await touch('touchMove', at[1] - up)
       await touch('touchEnd')
       await expectLook('1', '1')
-      const { y } = (await page
-        .locator('main li a[href*="/filme/tt"]')
-        .first()
-        .boundingBox())!
+      // The page glides on after the finger, and takes the card out of view.
+      await card.evaluate((one) => one.scrollIntoView({ block: 'center' }))
+      const { y } = await placeOf(card)
       await touch('touchStart', y + 40)
       await expect(page.getByRole('dialog')).toBeVisible()
       await touch('touchEnd')
