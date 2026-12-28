@@ -95,6 +95,32 @@ test.describe('a slow or a hurried answer', () => {
     await expect(box).toBeChecked({ checked: !was })
   })
 
+  test('a save says so before the page is read again, and what she chose is there as she comes back', async ({
+    page,
+  }) => {
+    const { email } = await ownOwner('Volta')
+    await loginAs(page, email)
+    await page.goto('/reproducao')
+    const box = switchOf(page, SKIP)
+    await reactHydrated(box)
+    const was = await box.isChecked()
+    const gate = Promise.withResolvers<void>()
+    await page.route('**/_serverFn/**', async (route) => {
+      if (!isSave(route.request())) await gate.promise
+      await route.continue()
+    })
+    await box.click()
+    await expect(page.getByText(SAVED)).toBeVisible()
+    // She leaves with the page still being read.
+    await page.locator('main a[href="/voce/ajustes"]').first().click()
+    gate.resolve()
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Ajustes' }),
+    ).toBeVisible()
+    await page.locator('main a[href="/reproducao"]').first().click()
+    await expect(box).toBeChecked({ checked: !was })
+  })
+
   test('two faces pressed in a row open one profile, the same everywhere', async ({
     page,
   }) => {

@@ -31,8 +31,18 @@ async function submitPreference(saves: Saves, fields: FormData) {
   return /[?&]feito=/u.test(result.to ?? '')
 }
 
-/** Saves `fields` and reads again what the site shows of her; false when it
- * was not saved. `isLatest`: no newer choice was made since. */
+/** Reads the page again after a save, behind it. A page she left meanwhile
+ * was put away with what it showed before: she would find that as she comes
+ * back, so it goes. A failure of it is the page's: unhandled, it leaves its
+ * Relatório de falha. */
+async function readAgain(router: ReturnType<typeof useRouter>) {
+  await router.invalidate({ sync: true })
+  router.clearCache()
+}
+
+/** Saves `fields`; false when it was not saved. What the site shows of her is
+ * read again behind the answer, which does not wait for it (#4814).
+ * `isLatest`: no newer choice was made since. */
 async function savePreference(
   router: ReturnType<typeof useRouter>,
   saves: Saves,
@@ -45,7 +55,7 @@ async function savePreference(
     const { queryClient } = router.options.context
     queryClient.removeQueries({ queryKey: ownerQuery.queryKey })
     void queryClient.invalidateQueries({ refetchType: 'none' })
-    if (isLatest()) await router.invalidate({ sync: true })
+    if (isLatest()) void readAgain(router)
     return true
   } catch {
     // The form says that it was not saved, with a way to try again.
