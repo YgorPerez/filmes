@@ -67,7 +67,7 @@ import {
 import type { HomePlace } from './home-place'
 import { restWork, type RestWork } from './home-rest'
 import { RING } from './focus-ring'
-import { startsFocus } from './tv-focus'
+import { menuFocus, startsFocus } from './tv-focus'
 import { HoldHintContext } from './use-hold-hint'
 import { SessionCard } from './session-card'
 import { useHomeFocus } from './use-home-focus'
@@ -225,13 +225,19 @@ export function Navigation({
           : Object.assign([...list], { [index]: handle }),
       )
   }
-  useEffect(() => {
+  const rail = useMemo(
+    () =>
+      menuFocus(
+        vertical && Platform.OS === 'android' && Platform.isTV,
+        setActive,
+      ),
+    [vertical],
+  )
+  useLayoutEffect(() => {
     if (!vertical) return
-    const sub = DeviceEventEmitter.addListener('FinderFocus', (key: string) => {
-      setActive(key.startsWith('menu/') ? key.slice(5) : '')
-    })
+    const sub = DeviceEventEmitter.addListener('FinderFocus', rail.moved)
     return () => sub.remove()
-  }, [vertical])
+  }, [vertical, rail])
   // On the TV, Left into the rail lands on the tab she is on, as on Netflix
   // (#2103), not on whichever item sits beside the focused card.
   const Frame = vertical ? TVFocusGuideView : View
@@ -253,10 +259,7 @@ export function Navigation({
       : undefined,
     testID: 'menu/' + key,
     focusable: !still,
-    onFocus: () => setActive(key),
-    // On the TV, where the focus went tells it (`FinderFocus`): a blur
-    // comes before that, and closed the rail on each step.
-    onBlur: Platform.isTV ? undefined : () => setActive(''),
+    ...rail.item(key),
     className: cn(
       'min-h-[52px] items-center rounded-sm active:bg-brand',
       vertical
