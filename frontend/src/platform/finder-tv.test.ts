@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { expect, onTestFinished, test, vi } from 'vite-plus/test'
-import { setHouseholdLogin, tvProfiles } from '@filmes/engine'
+import { householdTvs, setHouseholdLogin, tvProfiles } from '@filmes/engine'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import { tempFolder } from '../../../packages/engine/test/temp-folder.ts'
 import {
@@ -85,6 +85,56 @@ test('Finder TV: an expired code cannot be approved or exchanged', async () => {
   const { code, pollToken } = await start()
   expire()
   expect(await act(code)).toEqual({ to: '/tv?erro=codigo' })
+  expect((await api('token', pollToken)).status).toBe(410)
+})
+
+const MINUTE = 60_000
+
+/** The devices the Casa page lists. */
+async function devicesIn(engine: ReturnType<typeof tvPairingSetup>['engine']) {
+  const listed = await engine.run(householdTvs(tvCasa), {
+    owner: tvOwner.person,
+  })
+  expect(listed.exitCode).toBe(0)
+  return listed.output
+}
+
+test('Finder TV: a TV that was paused past the ten minutes still collects what the Dono confirmed in time', async () => {
+  const { api, start, act, advance } = tvPairingSetup(useFixture())
+  const { code, pollToken } = await start()
+  advance(9 * MINUTE)
+  expect(await act(code)).toEqual(connected)
+  advance(55 * MINUTE)
+  const collected = await api('token', pollToken)
+  expect(collected.status).toBe(200)
+  const { deviceToken } = (await collected.json()) as { deviceToken: string }
+  expect((await api('perfis', deviceToken)).status).toBe(200)
+})
+
+test('Finder TV: a confirmed TV that never comes back leaves the store and the Casa', async () => {
+  const path = sharedCodes()
+  const { api, start, act, advance, engine, server } =
+    tvPairingSetup(useFixture())
+  const devices = () => devicesIn(engine)
+  const before = await devices()
+  const { code, pollToken } = await start()
+  expect(await act(code)).toEqual(connected)
+  const listed = await devices()
+  expect(listed).not.toEqual(before)
+
+  // The other server of a deploy sweeps too, and neither takes it early.
+  const { pairing: next } = server()
+  advance(70 * MINUTE - 1)
+  await next.sweep(engine)
+  expect(await devices()).toEqual(listed)
+
+  advance(1)
+  expect((await api('token', pollToken)).status).toBe(410)
+  await next.sweep(engine)
+  expect(await devices()).toEqual(before)
+  const db = new DatabaseSync(path, { readOnly: true })
+  onTestFinished(() => db.close())
+  expect(db.prepare('SELECT * FROM tv_codes').all()).toEqual([])
   expect((await api('token', pollToken)).status).toBe(410)
 })
 
@@ -183,11 +233,11 @@ test('Finder TV: a copy of the store has neither the polling secret nor the devi
         : String(value),
     )
     .join('\n')
-  const { deviceToken, id } = (await (
-    await api('token', pollToken)
-  ).json()) as { deviceToken: string; id: string }
+  const { deviceToken } = (await (await api('token', pollToken)).json()) as {
+    deviceToken: string
+  }
   expect(raw).toContain(code)
-  for (const secret of [pollToken, deviceToken, id, tvCasa])
+  for (const secret of [pollToken, deviceToken, deviceToken.split('.')[1]!])
     expect(raw).not.toContain(secret)
 })
 
@@ -226,15 +276,38 @@ test('Finder TV: the log says why a code did not work, and nothing else', async 
   expect(logged()).toEqual([])
 })
 
-test('Finder TV: a code that runs out while the Casa is written does not say it connected', async () => {
+test('Finder TV: a code that runs out while the Casa is written does not say it connected, nor leave a TV there', async () => {
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
   onTestFinished(() => warn.mockRestore())
-  const { start, act, expire } = tvPairingSetup(useFixture())
+  const { start, act, expire, engine } = tvPairingSetup(useFixture())
+  const before = await devicesIn(engine)
   const { code } = await start()
   const confirming = act(code)
   expire()
   expect(await confirming).toEqual({ to: '/tv?erro=codigo' })
   expect(warn.mock.calls).toEqual([['tv pairing: approve: expired']])
+  expect(await devicesIn(engine)).toEqual(before)
+})
+
+test('Finder TV: a store that fails while the Casa is written leaves no TV there', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  onTestFinished(() => warn.mockRestore())
+  const path = sharedCodes()
+  const { start, act, engine } = tvPairingSetup(useFixture())
+  const before = await devicesIn(engine)
+  const { code } = await start()
+  const db = new DatabaseSync(path)
+  onTestFinished(() => db.close())
+  const confirming = act(code)
+  db.exec('BEGIN IMMEDIATE')
+  expect(await confirming).toEqual({ to: '/tv?erro=casa' })
+  db.exec('ROLLBACK')
+  // 5: SQLite is busy.
+  expect(warn.mock.calls).toEqual([
+    ['tv pairing: approve: unavailable 5'],
+    ['tv pairing: release: unavailable 5'],
+  ])
+  expect(await devicesIn(engine)).toEqual(before)
 })
 
 test('Finder TV: a store out of reach asks the TV to wait, and the log says so', async () => {

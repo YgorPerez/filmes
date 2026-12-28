@@ -21,6 +21,11 @@ import { DatabaseSync } from 'node:sqlite'
 
 /** How long a code can be confirmed, in seconds. */
 export const CODE_LIFETIME = 600
+/** How long past its code a confirmed grant waits to be collected (#4636). A TV
+ * whose screensaver came on stops asking, and an hour covers someone who
+ * confirms on the phone and wakes the TV later. More would leave the Casa
+ * listing a TV that never signed in for longer. */
+const GRANT_GRACE = 3_600_000
 const MAX_PENDING = 512
 const MAX_PER_CLIENT = 10
 /** How long the store can still say why a code ended, for the log. */
@@ -37,6 +42,8 @@ type Asked = {
 }
 export type Reserved = Omit<Asked, 'client'>
 type Grant = { deviceToken: string; id: string }
+/** A device that a confirmed code put in a Casa. */
+type Device = { household: string; id: string }
 /** Why a code is no good. */
 export type Ended = 'expired' | 'used' | 'unknown'
 
@@ -52,7 +59,13 @@ const SCHEMA = `
     web_name TEXT,
     expires INTEGER NOT NULL,
     reserved INTEGER NOT NULL DEFAULT 0,
-    sealed_grant BLOB
+    sealed_grant BLOB,
+    household TEXT,
+    device TEXT
+  ) STRICT;
+  CREATE TABLE IF NOT EXISTS tv_codes_uncollected (
+    device TEXT PRIMARY KEY,
+    household TEXT NOT NULL
   ) STRICT;
   CREATE TABLE IF NOT EXISTS tv_codes_ended (
     poll_digest TEXT PRIMARY KEY,
@@ -155,12 +168,18 @@ function alone<A>(db: DatabaseSync, run: () => A) {
   }
 }
 
-/** Codes past their time leave, and only why they ended stays a while. */
+/** Codes past their time leave, and only why they ended stays a while. A grant
+ * nobody collected leaves its device to be taken out of the Casa. */
 function prune(db: DatabaseSync, now: number) {
   db.prepare(
     `INSERT OR REPLACE INTO tv_codes_ended
      SELECT poll_digest, code, 'expired', ? FROM tv_codes WHERE expires <= ?`,
   ).run(now + ENDED_KEPT, now)
+  db.prepare(
+    `INSERT OR IGNORE INTO tv_codes_uncollected
+     SELECT device, household FROM tv_codes
+     WHERE expires <= ? AND sealed_grant IS NOT NULL`,
+  ).run(now)
   db.prepare('DELETE FROM tv_codes WHERE expires <= ?').run(now)
   db.prepare('DELETE FROM tv_codes_ended WHERE until <= ?').run(now)
 }
@@ -235,7 +254,13 @@ function reserve(db: DatabaseSync, now: number, code: string) {
 }
 
 /** False when the code ended while the Casa was written. */
-function approve(db: DatabaseSync, now: number, code: string, grant: Grant) {
+function approve(
+  db: DatabaseSync,
+  now: number,
+  code: string,
+  household: string,
+  grant: Grant,
+) {
   const row = db
     .prepare(
       `SELECT public_key FROM tv_codes
@@ -245,9 +270,17 @@ function approve(db: DatabaseSync, now: number, code: string, grant: Grant) {
   if (!row) return false
   const { changes } = db
     .prepare(
-      'UPDATE tv_codes SET sealed_grant = ? WHERE code = ? AND reserved = 1',
+      `UPDATE tv_codes SET sealed_grant = ?, household = ?, device = ?,
+         expires = expires + ?
+       WHERE code = ? AND reserved = 1`,
     )
-    .run(seal(grant, row.public_key as string), code)
+    .run(
+      seal(grant, row.public_key as string),
+      household,
+      grant.id,
+      GRANT_GRACE,
+      code,
+    )
   return changes === 1
 }
 
@@ -306,10 +339,23 @@ export function tvCodes(now: () => number) {
         )
         .run(code)
     },
-    approve: (code: string, grant: Grant) => approve(db(), now(), code, grant),
+    approve: (code: string, household: string, grant: Grant) =>
+      approve(db(), now(), code, household, grant),
     /** The grant, once, for who has the secret. */
     collect: (pollToken: string, web: boolean) =>
       collect(db(), now(), pollToken, web),
+    /** The devices still in a Casa whose grant nobody collected in time. */
+    uncollected: () =>
+      alone(db(), () => {
+        prune(db(), now())
+        return db()
+          .prepare('SELECT household, device AS id FROM tv_codes_uncollected')
+          .all() as Device[]
+      }),
+    /** The Casa no longer has the device. */
+    removed(id: string) {
+      db().prepare('DELETE FROM tv_codes_uncollected WHERE device = ?').run(id)
+    },
     close() {
       opened?.close()
       opened = undefined
