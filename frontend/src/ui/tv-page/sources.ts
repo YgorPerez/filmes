@@ -362,6 +362,8 @@ export function fileSources(
    * out. */
   let skips = false
   let looked: Preparing | undefined
+  /** The pick whose file is waited for: the next look at it goes on with that. */
+  let picking: { by: AbortController; fileId?: string } | undefined
   /** The last answer was of a file that is waited for, or none while it is: the
    * server counts the one that ends the wait (#4962). */
   let waiting = false
@@ -441,12 +443,18 @@ export function fileSources(
     async pick({ next, fileId }, _, cancel, hers) {
       // A manual choice may go back to a file we opened. An empty list
       // asks the resolver for the file ID without excluding earlier picks.
+      const waits = picking?.by === cancel && picking.fileId === fileId
       const answer = await resolve(
-        { ...manualPick(next, fileId), pressed: hers || undefined },
+        {
+          ...manualPick(next, fileId),
+          pressed: hers || undefined,
+          waiting: waits || undefined,
+        },
         cancel,
       )
       if (cancel.signal.aborted) return
       looked = isRead(answer) ? undefined : refusalOf(answer).preparing
+      if (looked) picking = { by: cancel, fileId }
       const said = picked(trouble, answer, next, fileId)
       if (typeof said !== 'object') return said
       return fileOf(said, audio, only)

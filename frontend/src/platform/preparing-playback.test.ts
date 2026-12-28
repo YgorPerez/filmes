@@ -403,6 +403,21 @@ test.each(
 )
 
 test.each(SERVICES)(
+  '%s: a TV that says at every look that she picked the file has the same times',
+  async (service) => {
+    const { device, prepares } = await downloads(useFixture(), service)
+    const pick = { ...PLAIN, manual: true, from: 1, pressed: true }
+    const body = { ...pick, expectedFile: idOf('b'), play: `picks-${service}` }
+    expect(await device(body)).toMatchObject(PREPARING)
+    prepares(10)
+    const looks = { ...body, waiting: true }
+    await device(looks)
+    prepares('stopped')
+    expect((await waitsFor(device, looks)).ms).toBe(LIMITS.stoppedMs)
+  },
+)
+
+test.each(SERVICES)(
   '%s: the same looks go on for as long as the file comes in',
   async (service) => {
     const { device, prepares } = await downloads(useFixture(), service)
