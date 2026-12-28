@@ -38,7 +38,7 @@ globalThis.fetch = async (input, init) => {
     input instanceof Request ? input.url : String(input),
   )
   if (hostname === 'localhost') return network(input, init)
-  if (hostname !== 'kitsu.app') return Response.json({}, { status: 404 })
+  if (hostname !== 'kitsu.io') return Response.json({}, { status: 404 })
   const file = beside('kitsu.json')
   if (existsSync(file)) {
     const hers = JSON.parse(readFileSync(file, 'utf8')) as Record<

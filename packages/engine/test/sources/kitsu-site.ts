@@ -312,7 +312,7 @@ export class KitsuSite {
       }),
       meta: { count: found.length },
       links: {
-        ...(offset + limit < found.length && { next: 'https://kitsu.app/x' }),
+        ...(offset + limit < found.length && { next: 'https://kitsu.io/x' }),
       },
     })
   }
@@ -419,7 +419,7 @@ export class KitsuSite {
     init?: RequestInit,
   ): Promise<Response> => {
     const url = new URL(address instanceof Request ? address.url : address)
-    if (url.origin !== 'https://kitsu.app')
+    if (url.origin !== 'https://kitsu.io')
       throw new Error(`no network in a test: ${url.origin}`)
     if (url.pathname.startsWith('/api/oauth/')) return this.login(url, init)
     const headers = new Headers(init?.headers)

@@ -12,7 +12,9 @@ import { serverEnv } from './server-env'
 // Kitsu's login (#4200): it has no page that asks for her yes, only the password grant, and gives no app to anyone, so the
 // Finder has no key there. The access lasts 30 days, and each renewal ends both tokens of before. Server only.
 
-const AUTH = 'https://kitsu.app/api/oauth'
+// `kitsu.io`, Kitsu's other address: since 2026-12-28 Cloudflare challenges the logins and the writes a server sends to
+// `kitsu.app` (#5145).
+const AUTH = 'https://kitsu.io/api/oauth'
 
 const form = (body: Record<string, string>): RequestInit => ({
   method: 'POST',

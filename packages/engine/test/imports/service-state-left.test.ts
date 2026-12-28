@@ -43,7 +43,7 @@ const useBoth = async (anime: ReturnType<typeof useAnime>, first: Read) => {
       aniListService(logins.anilist.connection, new AniListGate(0)),
       kitsuService(logins.kitsu.connection, 0),
     ],
-    sites: { 'graphql.anilist.co': aniList.fetch, 'kitsu.app': kitsu.fetch },
+    sites: { 'graphql.anilist.co': aniList.fetch, 'kitsu.io': kitsu.fetch },
   })
   const put = {
     anilist: (status: 'PAUSED' | 'CURRENT') =>
