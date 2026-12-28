@@ -1500,12 +1500,15 @@ test('a "Dual" file whose tracks do not prove it lacks her language plays (#3660
   expect(await device()).toMatchObject({ url: cdn('0') })
 })
 
-test('a file of the debrid that does not say "Dual" is not read for a play (#3660)', async () => {
+test('a file of the debrid that does not say "Dual" is not waited for by a play (#3660)', async () => {
   const { device, rd } = await casa(useFixture(), [link('one.mp4')], {
     held: [['e', { ...dubbed, language: 'hin' }]],
   })
+  // It is read beside the answer, which does not wait (#5010).
+  const release = rd!.hold('read')
   expect(await device()).toMatchObject({ url: cdn('e') })
-  expect(rd!.reads).toEqual([])
+  expect(rd!.reads).toEqual(['e'])
+  release()
 })
 
 test("Real-Debrid's own list of tracks proves it too, when the start of the file cannot be read (#3660)", async () => {
@@ -1600,7 +1603,8 @@ test('up to six "Dual" debrid files without her language are inspected and skipp
     status: 200,
     url: cdn('7'),
   })
-  expect(capped.rd!.reads).toEqual(['1', '2', '3', '4', '5', '6'])
+  // The seventh is read only beside the answer.
+  expect(capped.rd!.reads).toEqual(['1', '2', '3', '4', '5', '6', '7'])
   closeFileTracks()
   const none = await casa(
     useFixture(),
@@ -1690,7 +1694,8 @@ test('of two files the debrid has ready, the unstated 4K is read before the 1080
     holds(rd!, '12')
     const plays = { url: cdn(i ? '2' : '1') }
     expect(await device()).toMatchObject(plays)
-    expect(rd!.reads).toEqual(['1'])
+    // The one that plays unread is read beside the answer.
+    expect(rd!.reads).toEqual(i ? ['1', '2'] : ['1'])
     closeFileTracks()
     expect(await site({ capabilities: reader })).toMatchObject(plays)
     closeFileTracks()
@@ -1759,7 +1764,7 @@ test('after six unstated files are read, the one that names her language plays b
   holds(rd!, '8')
   const played = await device({ requestedAudio: 'pt-BR' })
   expect(played).toMatchObject({ url: cdn('8') })
-  expect(rd!.reads).toEqual(['1', '2', '3', '4', '5', '6'])
+  expect(rd!.reads).toEqual(['1', '2', '3', '4', '5', '6', '8'])
   // Without it, the one nobody read goes before those that lack hers.
   expect(await device({ failedFiles: [played.fileId] })).toMatchObject({
     url: cdn('7'),
@@ -1791,7 +1796,7 @@ test('the time for unstated files ends before the search does: the one that name
   await vi.waitFor(() => expect(rd!.log).toContain('torrents/addMagnet'))
   slow.release()
   expect(await playing).toMatchObject({ url: cdn('3') })
-  expect(rd!.reads).toEqual([])
+  expect(rd!.reads).toEqual(['3'])
   expect(rd!.log.filter((path) => path === 'torrents/addMagnet')).toHaveLength(
     1,
   )
@@ -2389,7 +2394,10 @@ test('debrid reuses the language probe and cached video for each decoder before 
     ],
   })
   holds(rd!, '12')
-  rd!.hooks.set('read', () => new Response(hevc()))
+  // Only the first is HEVC.
+  rd!.hooks.set('read', () =>
+    rd!.reads.at(-1) === '1' ? new Response(hevc()) : undefined,
+  )
   const limited = { capabilities: { video: ['H.264'], skipUnplayable: true } }
   const played = await device(limited)
   expect(played).toMatchObject({
@@ -2405,7 +2413,7 @@ test('debrid reuses the language probe and cached video for each decoder before 
   expect(
     await device({ capabilities: { video: ['HEVC'], skipUnplayable: true } }),
   ).toMatchObject({ url: cdn('1') })
-  expect(rd!.reads).toEqual(['1'])
+  expect(rd!.reads).toEqual(['1', '2'])
 })
 
 test('an unreadable debrid header is tried just once before the web answer and leaves the file available (#4774)', async () => {
@@ -2480,7 +2488,7 @@ test('a stalled debrid header uses the same deadline and yields to a known held 
   })
   expect(played).toMatchObject({ url: cdn('2') })
   expect(played.rejectedFiles).toBeUndefined()
-  expect(rd!.reads).toEqual(['1'])
+  expect(rd!.reads).toEqual(['1', '2'])
   expect(opensOf(rd!)).toBe(2)
   expect(logged).toContain('Finder resolver debrid tracks timeout')
 })

@@ -83,3 +83,8 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
   - A recusa é de cada conta: em outra Casa, com outra conta, o arquivo fica no lugar dele.
   - O último arquivo que ela viu também vai para o fim se foi recusado. O que ela escolhe à mão é pedido como antes.
   - Os arquivos de uma reprodução guardam o número que já tinham na lista de "Fonte".
+- **A reprodução de qualquer cliente ensina ao servidor as faixas do arquivo.** Antes só a do site ensinava. No app, um arquivo cujo nome dizia o idioma errado nunca era lido, e a reprodução seguinte o recebia de novo. Decisão do agente de 2026-12-28 (#5010, spec #5009):
+  - Quando o debrid abre um arquivo, o servidor responde e só depois lê o começo dele, para o app no celular e na TV, o site, a página da TV e o Chromecast. A resposta não espera a leitura, e uma leitura que falha só deixa o tipo da falha no log. Vale também para um app já instalado.
+  - O servidor lê o arquivo ele mesmo e não guarda o que o cliente diz das faixas. Um arquivo cujo começo já foi lido não é lido de novo.
+  - Se as faixas provam que falta o idioma pedido, o arquivo fica por último na próxima reprodução, em qualquer aparelho e Casa, mesmo que o nome diga o idioma. Com um idioma escolhido no player, ele não toca, como o "Dual" e o "Multi" (#3660).
+  - O arquivo escolhido à mão, agora ou na última vez, abre como antes.

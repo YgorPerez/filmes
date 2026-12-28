@@ -136,12 +136,12 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
 
   /** What the tracks that were read, by any play, say of the files. */
   #recallTracks() {
-    const doubted = this.#files.filter(
-      (f) => this.#doubts(f) && mayBeDefinite(f),
+    const unsure = this.#files.filter(
+      (f) => (this.#doubts(f) || this.#claims(f)) && mayBeDefinite(f),
     )
-    if (!doubted.length) return
-    const known = knownTracks(doubted.map(playbackFile))
-    for (const file of doubted) {
+    if (!unsure.length) return
+    const known = knownTracks(unsure.map(playbackFile))
+    for (const file of unsure) {
       const tracks = known.get(playbackFile(file))
       if (!tracks) continue
       if (lacksAudio(tracks, this.#languages)) this.#behind.set(file, undefined)
@@ -150,16 +150,30 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
     }
   }
 
-  /** Whether only the tracks of the file say if it has her language. */
-  #doubts(file: F) {
+  /** Whether the tracks of the file may send it behind the others: not those
+   * of a link, nor of the last file she picked by hand. */
+  #yields(file: F) {
     const { pickedFile, preferredFile } = this.asked
     return (
       this.#languages !== undefined &&
       !isDirect(file) &&
-      (file.saysMulti === true || file.unstatedAudio === true) &&
-      !this.#proven.has(file) &&
       !(pickedFile && playbackFile(file) === preferredFile)
     )
+  }
+
+  /** Whether only the tracks of the file say if it has her language. */
+  #doubts(file: F) {
+    return (
+      this.#yields(file) &&
+      (file.saysMulti === true || file.unstatedAudio === true) &&
+      !this.#proven.has(file)
+    )
+  }
+
+  /** Whether its listing names her language: it is not read before it plays,
+   * but an earlier play may have proved the listing wrong (#5010). */
+  #claims(file: F) {
+    return this.#yields(file) && speaksAny(file.audio, this.#languages ?? [])
   }
 
   #proves(tracks: FileTracks | undefined) {
