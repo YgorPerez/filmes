@@ -44,7 +44,7 @@ export function watchFilm(
   heard: Heard,
 ) {
   const video: Video = element
-  const byFrame = 'requestVideoFrameCallback' in video
+  const byFrame = typeof video.requestVideoFrameCallback === 'function'
   const picture = {
     moving: false,
     /** When the last new frame came. */

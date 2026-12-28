@@ -1,4 +1,5 @@
 import { type Receiver, receiver } from '@filmes/finder/receiver'
+import { startClock } from '@filmes/finder/start-intent'
 import {
   sameTitle,
   type TvFrame,
@@ -11,6 +12,7 @@ import { titleSources } from './converted-sources'
 import type { Player } from './player'
 import { castHeight } from './request'
 import { asker, askingBy, type Answer, type Casa } from './site'
+import { receiverStarts, type Got } from './receiver-starts'
 import { Stage } from './stage'
 import type { StartStamp } from '../cast-start'
 import type { Named } from './viewing'
@@ -131,7 +133,7 @@ export function castTv({
         sent: Sent
         sender?: string
         coming: boolean
-        got: ReturnType<typeof gets>
+        got: Got | undefined
       }
     | undefined
   /** Calls off the code of a title that gave its place meanwhile. */
@@ -240,7 +242,7 @@ export function castTv({
     const granted = answer.body as Casa & { place?: Answer; play?: string }
     const casa = forDevice(granted)
     const tv = receiver(casa.household, Date.now, generation)
-    on = { stage: staged(granted, tv, named), tv }
+    on = { stage: staged(granted, tv, mine.got, named), tv }
     const remotes = [{ id: SENDER, name: '', connected: true }]
     hear({ type: 'opened', id: CAST_RECEIVER, remotes })
     const [{ person }] = casa.profiles as [Casa['profiles'][number]]
@@ -249,6 +251,7 @@ export function castTv({
   function staged(
     { place, play: first, ...casa }: Casa & { place?: Answer; play?: string },
     tv: Receiver,
+    got: Got | undefined,
     named?: Named,
   ) {
     return new Stage({
@@ -281,6 +284,9 @@ export function castTv({
       readMessages,
       words: WORDS,
       named,
+      starts: receiverStarts(got, (start) =>
+        grant('desfecho', { body: { start } }),
+      ),
       changed: draw,
     })
   }
@@ -307,9 +313,9 @@ export function castTv({
   /** The clocks of the two never meet: the site's comes in the title and this
    * one's goes back at once, which is all that places here what she waits for
    * there (#4328). A page from before sends none. */
-  function gets({ start }: Sent, sender?: string) {
+  function gets({ start }: Sent, sender?: string): Got | undefined {
     if (typeof start?.id !== 'string' || typeof start.sent !== 'number') return
-    const received = performance.now()
+    const received = startClock()
     tell({ type: 'start', id: start.id, sent: received }, sender)
     return { id: start.id, message: { sent: start.sent, received } }
   }

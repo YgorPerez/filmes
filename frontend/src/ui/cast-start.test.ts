@@ -7,6 +7,7 @@ import {
   type CastStart,
   type StartReport,
 } from '@filmes/finder/playback-start'
+import { startClock } from '@filmes/finder/start-intent'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
 import { fakeCast } from '../../test/fake-cast'
 import type { BrowserLink } from './browser-link'
@@ -28,6 +29,10 @@ beforeEach(() => {
   bodies = []
   codes = () => Response.json({ code: 'one-time' })
   vi.useFakeTimers()
+  Object.defineProperty(navigator, 'webdriver', {
+    value: false,
+    configurable: true,
+  })
   vi.stubGlobal('fetch', async (_: string, { body }: { body: string }) => {
     const said = JSON.parse(body) as { start?: Told }
     if (!said.start) return codes()
@@ -37,6 +42,7 @@ beforeEach(() => {
   })
 })
 afterEach(() => {
+  Reflect.deleteProperty(navigator, 'webdriver')
   vi.useRealTimers()
   vi.unstubAllGlobals()
 })
@@ -64,7 +70,7 @@ function page(cast = fakeCast(), finder: 'new' | 'old' | 'none' = 'new') {
       }
       if (type === 'hello') cast.says({ type: 'idle' })
       if (type !== 'title') return
-      received.push(performance.now() + TV_AHEAD)
+      received.push(startClock() + TV_AHEAD)
       if (finder === 'new')
         cast.says({ type: 'start', id: start!.id, sent: received.at(-1) })
       cast.says({ type: 'title', controller: 'site', answer: 'opening' })

@@ -290,7 +290,10 @@ it('goes on on the Chromecast from the same place, with a code and nothing else 
     film: 'tt9000101',
     position: 60_000,
     replace: false,
-    start: { id: expect.stringMatching(/^[\da-f]{32}$/), sent: 0 },
+    start: {
+      id: expect.stringMatching(/^[\da-f]{32}$/),
+      sent: expect.any(Number),
+    },
   })
   expect(film.gone).toBe(false)
   cast.says({ type: 'title', controller: 'site', answer: 'opening' })

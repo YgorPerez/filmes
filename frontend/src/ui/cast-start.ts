@@ -21,6 +21,7 @@ import {
   tellStart,
 } from '@filmes/finder/playback-start-report'
 import { SLOW_START_MS } from '@filmes/finder/playback-outcome'
+import { startClock, tapTime } from '@filmes/finder/start-intent'
 
 /** What the title takes to the receiver, which answers with one of its own. */
 export type StartStamp = { id: string; sent: number }
@@ -55,8 +56,6 @@ export class CastStarts {
     this.#send = send
   }
 
-  readonly #now = () => performance.now()
-
   #begin(at: number, trigger?: StartTrigger, doubtMs?: number) {
     this.#over()
     const id = startId()
@@ -64,7 +63,14 @@ export class CastStarts {
     const start: Start = {
       id,
       told: tellStart(
-        { id, mode: 'cast', sample: 'real', from: 'sender', half },
+        {
+          id,
+          mode: 'cast',
+          // A browser a test drives is no real start.
+          sample: navigator.webdriver ? 'controlled' : 'real',
+          from: 'sender',
+          half,
+        },
         (report) => {
           if (start.held) return
           start.reported = true
@@ -95,7 +101,7 @@ export class CastStarts {
   /** Eight seconds, and no film for sure while the title did not leave. Once
    * it did, only the TV knows. */
   #waits(start: Start) {
-    if (!start.sent) start.told.tell({ type: 'seen', at: this.#now() })
+    if (!start.sent) start.told.tell({ type: 'seen', at: startClock() })
     this.#reveal(start)
   }
   readonly #hidden = () => {
@@ -113,7 +119,7 @@ export class CastStarts {
   #stage(stage: 'connection' | 'progress' | 'receiver' | 'preparation') {
     const start = this.#start
     if (!start) return
-    const at = this.#now()
+    const at = startClock()
     if (at > start.since)
       start.told.tell({ type: 'stage', stage, from: start.since, at })
     start.since = at
@@ -124,7 +130,7 @@ export class CastStarts {
     const opened = this.#opened
     this.#opened = undefined
     if (opened === undefined) return
-    const at = this.#gone ?? this.#now()
+    const at = this.#gone ?? startClock()
     this.#begin(at, 'tv-selected', at - opened)
     if (this.#gone !== undefined) this.#end({ type: 'left' }, at)
   }
@@ -133,8 +139,8 @@ export class CastStarts {
   tapped(there: boolean) {
     this.#over()
     this.#gone = undefined
-    this.#opened = there ? undefined : this.#now()
-    if (there) this.#begin(this.#now(), 'play')
+    this.#opened = there ? undefined : tapTime()
+    if (there) this.#begin(tapTime(), 'play')
   }
   /** Chrome says that a TV has answered, so one was chosen. */
   chosen() {
@@ -155,7 +161,7 @@ export class CastStarts {
     else {
       if (this.#opened === undefined) return
       this.#opened = undefined
-      this.#begin(this.#now())
+      this.#begin(startClock())
     }
     this.failed('connection')
   }
@@ -178,21 +184,21 @@ export class CastStarts {
    * what makes its stamp as it leaves. */
   title(answered: boolean): () => StartStamp {
     if (answered || !this.#start || this.#start.sent)
-      this.#begin(this.#now(), 'play')
+      this.#begin(tapTime(), 'play')
     const start = this.#start!
     return () => {
       if (this.#start === start) {
         start.sent = true
         this.#stage('preparation')
       }
-      return { id: start.id, sent: this.#now() }
+      return { id: start.id, sent: startClock() }
     }
   }
   /** The TV got the title, and says so by its own clock. */
   got({ id, sent }: StartStamp) {
     const start = this.#start
     if (start?.id !== id) return
-    start.told.got({ sent, received: this.#now() })
+    start.told.got({ sent, received: startClock() })
     this.#reveal(start)
   }
   taken() {
@@ -213,7 +219,7 @@ export class CastStarts {
   }
   /** She cancelled, or stopped the TV. */
   left() {
-    if (this.#opened !== undefined) this.#gone ??= this.#now()
+    if (this.#opened !== undefined) this.#gone ??= startClock()
     this.#end({ type: 'left' })
   }
   /** What waited here closed. A title the TV took goes on without it. */
@@ -223,7 +229,7 @@ export class CastStarts {
   }
   #end(
     end: { type: 'failed'; why: StartFailure } | { type: 'left' },
-    at = this.#now(),
+    at = startClock(),
   ) {
     const start = this.#start
     if (!start) return

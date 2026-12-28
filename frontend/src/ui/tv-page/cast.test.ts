@@ -2,6 +2,7 @@
 // Finder's receiver on a Chromecast (#4029), over a fake Cast API: alone, and
 // with the site's sender at the other end.
 import { liveController, type TvTitle } from '@filmes/finder/live'
+import { startClock } from '@filmes/finder/start-intent'
 import type { StartReport } from '@filmes/finder/playback-start'
 import { playbackLists, remoteNow } from '@filmes/finder/remote-control'
 import {
@@ -12,7 +13,7 @@ import {
   test,
   vi,
 } from 'vite-plus/test'
-import { fakeCast, fakeReceiver } from '../../../test/fake-cast'
+import { fakeCast, fakeReceiver, isStart } from '../../../test/fake-cast'
 import { castLink } from '../cast-link'
 import { readMessages } from './words'
 import { castTv } from './cast'
@@ -102,6 +103,8 @@ function castRequests(more: Answers) {
     expect(new Headers(headers).get('x-finder-device')).toBe('chromecast')
     const action = String(url as string).replace('/api/tv/', '')
     const said = JSON.parse(body as string) as Body
+    // Of `receiver-starts.test.ts`.
+    if (isStart(body)) return new Response(null, { status: 204 })
     asked.push([action, said])
     const stopped = new Promise<never>((_, stop) =>
       signal?.addEventListener('abort', () => stop(new Error('aborted'))),
@@ -2130,7 +2133,7 @@ const START = { id: 'c'.repeat(32), sent: 5000 }
 test('a title that says when it left hears at once when it came, by the clock here (#4328)', async () => {
   const { on } = chromecast()
   await vi.advanceTimersByTimeAsync(700)
-  const came = performance.now()
+  const came = startClock()
   on.hears({ ...title, start: START }, 'tab')
   // Before the place, the grant or the file.
   expect(on.toldTo.at(-1)).toEqual([

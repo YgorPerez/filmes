@@ -2,6 +2,7 @@
 // title answers to a wait that began on another device, whose half has the
 // intent (`cast-start.ts`). What comes after it, such as the next episode,
 // begins on this TV: then both halves are of this clock, and it tells both.
+import { playbackStarts } from '@filmes/finder/playback-start-gather'
 import type {
   StartEvent,
   StartMessage,
@@ -14,7 +15,7 @@ import { startId } from '@filmes/finder/playback-start-report'
  * here. */
 export type Got = { id: string; message: StartMessage }
 
-/** For `playbackStarts`: what opens each start of a title, and what sends it.
+/** What measures the starts of one title, from when it opens to its end.
  * Without `got`, from a page of before, nobody knows when she asked for the
  * first film: its half goes alone, which is never judged. */
 export function receiverStarts(
@@ -38,8 +39,10 @@ export function receiverStarts(
     half: { events, got: [message] },
   })
 
-  return {
-    open(sample: StartSample): StartReport {
+  return playbackStarts(
+    (asked: StartSample): StartReport => {
+      // A browser a test drives is no real start.
+      const sample = navigator.webdriver ? 'controlled' : asked
       const id = (first && got?.id) || startId()
       if (!first) own.add(id)
       const messages = first && got ? { got: [got.message] } : {}
@@ -47,7 +50,7 @@ export function receiverStarts(
       const mine = { events: [], ...messages }
       return { id, sample, mode: 'cast', from: 'receiver', half: mine }
     },
-    send(report: StartReport) {
+    (report) => {
       const events = report.mode === 'cast' ? report.half.events : []
       const intent = events.find(({ type }) => type === 'started')
       if (!own.has(report.id) || !intent) return void send(report)
@@ -55,5 +58,5 @@ export function receiverStarts(
       void send(half(report, 'sender', [intent], here))
       void send(half(report, 'receiver', events, here))
     },
-  }
+  )
 }
