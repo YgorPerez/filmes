@@ -20,6 +20,9 @@
 // `/casos/preparado`; `/casos/baixar` begins every download anew. Meanwhile
 // `/casos/parado` holds them where they are, `/casos/mudo` has TorBox say nothing
 // of them, and `/casos/anda` ends both.
+//
+// `/casos/calar` has every 720p answer and send no byte of its film, for a file
+// with no picture (#4808), until `/casos/voltar`.
 import { createHash, randomInt, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
@@ -115,6 +118,16 @@ const CASES: Record<string, Case> = {
       { height: 480, voice: 'en' },
     ],
   },
+  tt9000303: {
+    title: 'Rio Abaixo',
+    says: '1080p plays; of the two 720p the one listed first has to be downloaded and the other is ready, and goes first; 480p plays, for a 720p with no picture',
+    files: [
+      { height: 1080 },
+      { height: 720, download: true },
+      { height: 720 },
+      { height: 480 },
+    ],
+  },
   tt9000105: {
     title: 'Sal e Ferrugem',
     says: '1080p comes little by little, for a connection lost while it plays',
@@ -180,8 +193,13 @@ const titleOf = (film: string) => CASES[film]?.title ?? film
 const MOST_KEPT = 200
 const requests: object[] = []
 
+function answerOf(pathname: string) {
+  if (offline) return 'refused'
+  return silent && pathname === CLIPS[720] ? 'silent' : 'sent'
+}
+
 /** Keeps what was asked, and nothing else of the request. */
-function record(pathname: string, range = '') {
+function record(pathname: string, answer: string, range = '') {
   const [bytes = 'whole'] = /^bytes=\d*-\d*$/.exec(range) ?? []
   const { quality, picture, voices } = SERVED[pathname]!
   const one = {
@@ -191,7 +209,7 @@ function record(pathname: string, range = '') {
     picture,
     voices,
     bytes: bytes.replace('bytes=', ''),
-    answer: offline ? 'refused' : 'sent',
+    answer,
   }
   requests.push(one)
   if (requests.length > MOST_KEPT) requests.shift()
@@ -200,6 +218,8 @@ function record(pathname: string, range = '') {
 
 let prepared = false
 let offline = false
+/** The 720p sends nothing of its film. */
+let silent = false
 /** Every link takes as long as a slow one: there is time to pick a quality while
  * a title opens. */
 let slowly = false
@@ -426,12 +446,11 @@ async function pace(response: ServerResponse, bytes: Buffer, atOnce: number) {
   response.end()
 }
 
-/** The part of `clip` that `range` asks for, all at once or `paced`. */
-function sendPart(
+/** What the answer says before the bytes of `clip`, and which ones they are. */
+function sendHead(
   clip: Buffer,
   range: string | undefined,
   response: ServerResponse,
-  paced: boolean,
 ) {
   const { start, end } = asked(clip.length, range)
   response.writeHead(range ? 206 : 200, {
@@ -441,6 +460,18 @@ function sendPart(
     'access-control-allow-origin': '*',
     ...(range && partOf(start, end, clip.length)),
   })
+  response.flushHeaders()
+  return { start, end }
+}
+
+/** The part of `clip` that `range` asks for, all at once or `paced`. */
+function sendPart(
+  clip: Buffer,
+  range: string | undefined,
+  response: ServerResponse,
+  paced: boolean,
+) {
+  const { start, end } = sendHead(clip, range, response)
   const bytes = clip.subarray(start, end + 1)
   // What is read of its end is not the film.
   if (!paced || start >= clip.length - PACED_AT_ONCE) response.end(bytes)
@@ -453,8 +484,12 @@ const ACTIONS: Record<string, () => void> = {
     offline = true
     for (const response of playing) response.destroy()
   },
+  '/casos/calar': () => {
+    silent = true
+  },
   '/casos/voltar': () => {
     offline = false
+    silent = false
   },
   '/casos/preparado': () => {
     prepared = true
@@ -495,7 +530,15 @@ function told(act: () => void, response: ServerResponse) {
     title,
     says,
   }))
-  tell(response, { offline, prepared, slowly, going, login: LOGIN, cases })
+  tell(response, {
+    offline,
+    silent,
+    prepared,
+    slowly,
+    going,
+    login: LOGIN,
+    cases,
+  })
 }
 
 /** A clip, which `cair` may cut. */
@@ -504,11 +547,16 @@ function sendClip(
   { headers: { range } }: IncomingMessage,
   response: ServerResponse,
 ) {
-  record(pathname, range)
-  if (offline) return response.destroy()
+  const answer = answerOf(pathname)
+  record(pathname, answer, range)
+  if (answer === 'refused') return response.destroy()
   playing.add(response)
   response.once('close', () => playing.delete(response))
   const { bytes } = SERVED[pathname]!
+  if (answer === 'silent') {
+    sendHead(bytes, range, response)
+    return
+  }
   // Only how fast it comes depends on the title.
   const paced = CASES[givenFor.get(pathname) ?? '']?.paced === true
   sendPart(bytes, range, response, paced && pathname === CLIPS[1080])
