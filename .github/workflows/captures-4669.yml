@@ -60,6 +60,12 @@ jobs:
             mkdir -p "out/$side"
             sudo unshare --net -- bash -c '
               ip link set lo up
+              # An address that leads nowhere: with none, Chrome is offline,
+              # and the pages wait for a connection.
+              ip link add outside type veth peer name nowhere
+              ip addr add 192.0.2.1/24 dev outside
+              ip link set outside up
+              ip link set nowhere up
               cd "$1" && exec sudo -u "$2" env PATH="$3" HOME="$4" CI=true \
                 E2E_SCREENSHOTS="$5" E2E_SPECS="$6" \
                 pnpm --filter frontend exec playwright test --project desktop --workers=1
