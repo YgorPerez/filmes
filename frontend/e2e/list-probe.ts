@@ -9,7 +9,8 @@ import { addFrameProbe, lastOf, seenOf } from './frame-probe'
 
 export { forget, rest } from './frame-probe'
 
-type Look = Omit<ListSample, 'at'>
+/** `reading`: the open sheet has the title's name, not yet its page. */
+type Look = Omit<ListSample, 'at'> & { reading: boolean }
 
 /** Runs in the page: it sees only what is in it. */
 const listLook = () => {
@@ -18,12 +19,16 @@ const listLook = () => {
     const cards: [number, string, number][] = []
     const blank: string[] = []
     let focus: string | null = null
-    for (const [i, { item, box }] of rows.entries()) {
+    let next = first
+    for (const { item, box } of rows) {
+      // A run of rows after a hole says where it starts.
+      const i = Number(item.getAttribute('data-first') ?? next)
+      next = i + 1
       if (box.bottom <= 0 || box.top >= innerHeight) continue
       const link = item.querySelector<HTMLAnchorElement>('a[data-card-title]')
       if (!link) continue
       const id = link.pathname.split('/').at(-1)!
-      cards.push([first + i, id, Math.round(box.top * 10) / 10])
+      cards.push([i, id, Math.round(box.top * 10) / 10])
       const picture = link.querySelector('img')
       if (!picture?.complete || !picture.naturalWidth) blank.push(id)
       if (link.matches(':focus-visible')) focus = id
@@ -63,10 +68,14 @@ const listLook = () => {
       width < innerWidth
         ? Math.min(innerWidth - left, width)
         : Math.min(innerHeight - top, height)
-    const name = sheet?.querySelector('[data-sheet-body] article h2')
+    // The title's page, or its skeleton with the name on it.
+    const name = sheet?.querySelector(
+      '[data-sheet-body] :is(article, [aria-busy]) h2',
+    )
     return {
       sheet: width ? (name?.textContent ?? '') : null,
       shown: Math.max(0, Math.round(shown)),
+      reading: !!width && !sheet?.querySelector('[data-sheet-body] article'),
     }
   }
   const text = (selector: string) =>
@@ -95,8 +104,7 @@ export const addListProbe = (page: Page) =>
       now.left === before.left &&
       now.shown === before.shown &&
       !now.blank.length &&
-      // An open sheet has its title.
-      now.sheet !== '',
+      !now.reading,
     null,
   )
 

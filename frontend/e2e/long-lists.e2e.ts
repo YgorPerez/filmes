@@ -92,6 +92,9 @@ const traced = process.env.E2E_LISTS_TRACE === '1'
 const trips = Number(process.env.E2E_LISTS_TRIPS ?? 1)
 /** One input alone; both of the profile's without it. */
 const only = process.env.E2E_LISTS_BY
+/** Only a title's sheet, its page and Back, with no long scroll before: a
+ * launch takes seconds. */
+const titlesOnly = process.env.E2E_LISTS_TITLES === '1'
 const NEVER_MS = 5000
 /** From one turn of the wheel, one swipe or one repeat of a held key to the
  * next. */
@@ -116,8 +119,9 @@ interface Title {
   readonly name: string
 }
 
-/** Every title of the list, in order, as the page draws it with no hurry. */
-async function wholeList(page: Page) {
+/** Every title of the list, in order, as the page draws it with no hurry;
+ * the first `enough`, when that will do. */
+async function wholeList(page: Page, enough: number) {
   const titles: Title[] = []
   for (;;) {
     const drawn = await page.locator(LIST).evaluate((list) => ({
@@ -134,7 +138,8 @@ async function wholeList(page: Page) {
     await page.evaluate(() => scrollBy(0, innerHeight))
     await rest(page)
     const { samples } = await seen(page)
-    if (drawn.ends && samples.at(-1)!.left <= 1) return titles
+    const ended = drawn.ends && samples.at(-1)!.left <= 1
+    if (ended || titles.length >= enough) return titles
   }
 }
 
@@ -547,12 +552,17 @@ async function comeBack(list: List, place: { y: number; card: string }) {
   })
 }
 
-async function launch(stage: Stage, titles: readonly Title[], by: Input) {
-  const list = await openList(stage, titles, by)
-  const { page, middle, line, lines } = list
-  await memory(list, 'ready')
-  if (traced) await stage.chrome.startTracing(page, { categories: CATEGORIES })
-  if (by === 'pointer') await page.mouse.move(middle.x, middle.y)
+/** Some screens down, past the titles the server drew. */
+async function downTheList(page: Page) {
+  for (let i = 0; i < 4; i++) {
+    await page.evaluate(() => scrollBy(0, innerHeight))
+    await rest(page)
+  }
+}
+
+/** Every command on the list itself. */
+async function walkTheList(list: List) {
+  const { page, by } = list
   for (const dir of [1, 1, 1, -1, -1, -1] as const)
     await command(list, dir > 0 ? 'down' : 'up', { kind: 'scroll', dir }, () =>
       step(list, dir),
@@ -566,6 +576,16 @@ async function launch(stage: Stage, titles: readonly Title[], by: Input) {
     await leaveFocus(list)
     await toTheMiddle(page)
   }
+}
+
+async function launch(stage: Stage, titles: readonly Title[], by: Input) {
+  const list = await openList(stage, titles, by)
+  const { page, middle, line, lines } = list
+  await memory(list, 'ready')
+  if (traced) await stage.chrome.startTracing(page, { categories: CATEGORIES })
+  if (by === 'pointer') await page.mouse.move(middle.x, middle.y)
+  if (titlesOnly) await downTheList(page)
+  else await walkTheList(list)
   await comeBack(list, await openTitle(list))
   if (traced) {
     const { frames, drawn } = await endTrace(stage.chrome, page)
@@ -594,7 +614,7 @@ test(
     // for one to be drawn.
     const all = await openPage(stage)
     await explore(all, stage.origin)
-    const titles = await wholeList(all)
+    const titles = await wholeList(all, titlesOnly ? 150 : Infinity)
     await all.context().close()
 
     const inputs = inputsOf(info.project.name === 'mobile')

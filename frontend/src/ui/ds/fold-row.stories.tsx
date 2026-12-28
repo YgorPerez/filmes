@@ -342,6 +342,76 @@ export const VirtualGridAtTheEnd: VirtualGridStory = {
   },
 }
 
+/** The film with the focus keeps it while the list goes far away (#4914), and
+ * Tab goes on to the film after it. The list stays as tall, and each film
+ * where it was. */
+export const VirtualGridFocusFarAway: VirtualGridStory = {
+  render: (args) => <virtualGridMeta.component {...args} />,
+  decorators: virtualGridMeta.decorators,
+  args: {
+    ...virtualGridMeta.args,
+    // As tall as they are: a row she has yet to see moves none.
+    estimateRow: () => {
+      const count = window.innerWidth < 560 ? 3 : 4
+      return ((window.innerWidth - 24 - 12 * (count - 1)) / count) * 1.5
+    },
+    renderItem: (item: string) => (
+      <button
+        type="button"
+        className="flex aspect-[2/3] w-full items-center justify-center rounded-sm bg-sunken text-caption"
+      >
+        {item}
+      </button>
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    const list = within(canvasElement).getByRole('list', { name: 'Filmes' })
+    const film = (n: number) =>
+      within(list).getByRole('button', { name: `Filme ${n}` })
+    const top = (n: number) =>
+      film(n).getBoundingClientRect().top + window.scrollY
+    /** Each row's part of a pixel adds up. */
+    const near = (is: number, was: number) =>
+      expect(Math.abs(is - was)).toBeLessThan(30)
+    const goTo = (y: number, shown: string) =>
+      waitFor(async () => {
+        window.scrollTo(0, y)
+        await expect(
+          within(list).getByRole('button', { name: shown }),
+        ).toBeVisible()
+      })
+    // The film in the middle of the list, a row of its own above and below.
+    const middle = list.getBoundingClientRect().height / 2
+    await waitFor(async () => {
+      window.scrollTo(0, middle)
+      await expect(within(list).getAllByRole('button').length).toBeLessThan(100)
+      await expect(within(list).queryByText('Filme 1')).toBeNull()
+    })
+    const shown = within(list)
+      .getAllByRole('button')
+      .find((one) => one.getBoundingClientRect().top > 0)!
+    const n = Number(shown.textContent.replace('Filme ', ''))
+    shown.focus({ preventScroll: true })
+    const place = top(n)
+    const { height } = list.getBoundingClientRect()
+    for (const [y, end] of [
+      [document.documentElement.scrollHeight, 'Filme 600'],
+      [0, 'Filme 1'],
+    ] as const) {
+      await goTo(y, end)
+      await expect(film(n)).toHaveFocus()
+      await near(top(n), place)
+      await expect(film(n + 1)).toBeInTheDocument()
+      await expect(film(n - 1)).toBeInTheDocument()
+      await expect(within(list).getAllByRole('button').length).toBeLessThan(100)
+      await near(list.getBoundingClientRect().height, height)
+    }
+    await userEvent.tab()
+    await expect(film(n + 1)).toHaveFocus()
+    window.scrollTo(0, 0)
+  },
+}
+
 /** A short list: every item, and the end is already in sight. */
 export const VirtualGridShort: VirtualGridStory = {
   render: (args) => <virtualGridMeta.component {...args} />,
