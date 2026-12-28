@@ -2988,8 +2988,8 @@ async function addonPlayback(
   if (client.cachedOnly && !recovery.signal?.aborted)
     await countOpen(engine, request.household, playedTitle(body))
   playStarts(playId(recovery.from, body), client, recovery.from.network)
-  // The page cannot read the link and hears its first audio track (#3110).
-  if (body.browser === true) learnBeside(resolved, url, client)
+  // Any client's play teaches the next one, on every device (#5010).
+  learnBeside(resolved, url, client)
   return response({
     url,
     remaining: resolved.remaining,
