@@ -3078,11 +3078,13 @@ function useSource(
     signal: AbortSignal,
     placed?: (video: HTMLVideoElement) => void,
   ) {
-    const found = await engine.resolve(next - 1, maxResolution, {
+    const answer = await engine.resolve(next - 1, maxResolution, {
       ...besideRecovery(signal),
       failedFiles: [...failedFiles.current],
       expectedFile: fileId,
     })
+    // Its player says why it came as soon as it is the one on the screen.
+    const found: Source = placed ? { ...answer, previous: 'slow' } : answer
     if (found.fileId !== fileId) throw new NoSource()
     const failed = await loadBeside(mine, found, wanted, signal, {
       placed,

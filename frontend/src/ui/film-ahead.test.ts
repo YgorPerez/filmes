@@ -18,6 +18,11 @@ import {
   vi,
 } from 'vite-plus/test'
 import { converterWorked, type Conversion } from '@filmes/finder/converted-file'
+import {
+  holdReading,
+  playlistReading,
+  readingRests,
+} from '@filmes/finder/media-reading'
 import { holdsWithNetwork } from '@filmes/finder/playback-outcome'
 import type { EmbeddedFile, Lost } from './embedded-file'
 import { leaveStart, startFile, type FileStart } from './file-start'
@@ -255,6 +260,22 @@ test("the Motor's playlist follows the network during the film", () => {
   expect(config.maxBufferLength).toBe(30)
 })
 
+test("another film has the Motor's playlist wait, and it rests when it holds enough", () => {
+  const said: string[] = []
+  const engine = {
+    config: { maxBufferLength: 30 },
+    startLoad: () => void said.push('start'),
+    stopLoad: () => void said.push('stop'),
+  }
+  const reading = playlistReading(element, () => ({ engine }))
+  for (const on of [false, true, true, false]) reading.hold(on)
+  expect(said).toEqual(['stop', 'start'])
+  until = 10
+  expect(reading.rests()).toBe(false)
+  until = 25
+  expect(reading.rests()).toBe(true)
+})
+
 describe.each([
   ['the file', false],
   ['the converter', true],
@@ -283,6 +304,21 @@ describe.each([
     network('wifi')
     reaches(5)
     expect(await restsPast(123)).toBeGreaterThan(before)
+    stop()
+  })
+
+  test('waits while another film reads first, and then goes on', async () => {
+    network('cellular')
+    const { stop } = await plays(converted)
+    const before = await restsPast(28)
+    expect(readingRests(element)).toBe(true)
+    holdReading(element, true)
+    // There is room by now, had it been its turn.
+    reaches(20)
+    expect(waits).toBe(true)
+    expect(until).toBe(before)
+    holdReading(element, false)
+    expect(await restsPast(48)).toBeGreaterThan(before)
     stop()
   })
 
