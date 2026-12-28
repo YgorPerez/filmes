@@ -53,12 +53,14 @@ function authDatabase(migrations?: readonly string[]) {
   return path
 }
 
+const PAGE = { url: 'https://anilist.test/authorize', pkce: null }
+
 /** A service with a secret, no PKCE, no refresh and no revoke, as AniList. */
 const BARE: ServiceProvider = {
   service: 'anilist',
   name: 'Fake AniList',
   app: () => null,
-  authorize: { url: 'https://anilist.test/authorize', pkce: null },
+  authorize: PAGE,
   refreshes: false,
   token: (grant, { clientId, clientSecret = '', redirectUri }) => [
     'https://anilist.test/token',
@@ -163,7 +165,7 @@ describe('what a service may lack', () => {
     'with %s, the verifier it sends is the one of the challenge',
     async (pkce) => {
       const { connect, sent } = serviceOf(
-        { ...BARE, authorize: { ...BARE.authorize, pkce } },
+        { ...BARE, authorize: { ...PAGE, pkce } },
         authDatabase(),
       )
       const { authorize } = await connect(tokens('one'))
