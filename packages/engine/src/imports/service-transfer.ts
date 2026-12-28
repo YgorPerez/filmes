@@ -61,6 +61,8 @@ import {
   without,
 } from './service-list.ts'
 import { logServiceFailure } from '../sources/Source.ts'
+import { hasLeft } from './mal-record.ts'
+import { sendEntries } from './mal-send.ts'
 import {
   claim,
   failed,
@@ -833,7 +835,8 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
           Effect.as(logServiceFailure(id, 'send', failure), false),
         ),
       )
-    if (!some || !(yield* isDue(person))) return nothing
+    if (!some || !((yield* isDue(person)) || (yield* hasLeft(slug))))
+      return nothing
   }
   const store = yield* DataStore
   const commit = { author: ENGINE_AUTHOR, message: 'sync services ' + slug }
@@ -1234,9 +1237,14 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
   )
   if (!planned) return nothing
   const { ledger, places, anime, released } = planned
+  let waits = false
   for (const account of ready) {
     const { service, lease, previous } = account
     const { id } = service
+    if (service.entries) {
+      if ((yield* sendEntries(slug, account)).left) waits = true
+      continue
+    }
     const first = !service.read && previous.syncedAt === null
     const is = planned.known.get(id)!
     const sendsAll = service.connection.sendsAll ?? true
@@ -1577,13 +1585,15 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
         )
     }
   }
-  return nothing
+  // The next run goes on with what did not fit in this one.
+  return { busy: waits }
 })
 
 /** Reconciles her services with the Finder, under the app's leases, then
  * sends each one the Finder's result: what the app runs when she connects,
  * opens the Finder or a Sessão, asks, or changes something. `busy`: another
- * run has one of them, and this one did nothing. */
+ * run has one of them, and this one did nothing; or something is left to
+ * send. */
 export const syncServices = (input: SyncServicesInput) =>
   transfer(input).pipe(
     Effect.scoped,

@@ -87,6 +87,10 @@ export const VARIABLES = {
   FILMES_SIMKL_CLIENT_SECRET: text,
   FILMES_ANILIST_CLIENT_ID: text,
   FILMES_ANILIST_CLIENT_SECRET: text,
+  FILMES_MAL_CLIENT_ID: text,
+  FILMES_MAL_CLIENT_SECRET: text,
+  /** `on` offers the connection to MyAnimeList (#4199). */
+  FILMES_MAL_ON: text,
   /** The connected services that are off (#4193). */
   FILMES_CONNECTIONS_OFF: services,
   /** The weekly AniSkip dump and its markers are on unless explicitly off (#4202). */
