@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { AccountPage } from './administration'
 import { LanguageOrder } from './language-order'
 import { Manage } from './manage'
 import type { ProfileSection } from './profile-sections'
 import { find } from './story-press'
+import { receiveFailures } from './failure-report'
 import { ScreenFrame } from './story-screen'
 import { onTv } from './story-press'
 import { framed, phone, tv } from './story-rooms'
@@ -83,7 +84,7 @@ function account(wait = 0, look: Partial<typeof ANA.playback> = {}) {
         titleNames: command.titleNames as typeof ANA.titleNames,
       }
     // A new answer each time, as the server's.
-    return { ...kept }
+    return structuredClone(kept)
   }
 }
 
@@ -300,6 +301,123 @@ const opened = (television: boolean) => ({
     )
   },
 })
+
+/** Her next change gets no answer (#5057): the page stays, at what is really
+ * saved, says so, and the reason leaves. `arrived`: only the answer was lost;
+ * `offline`: nor can the page be read again. */
+const unanswered = (
+  television: boolean,
+  { arrived = false, offline = false } = {},
+) => {
+  const reasons: unknown[] = []
+  let left = 0
+  const refused = (code: string) =>
+    Object.assign(new Error('no answer'), { code })
+  /** The Conta whose first change gets no answer, by either way in. */
+  const losing = () => {
+    const keep = account()
+    let lost = false
+    let read = !offline
+    const send = async (command: Record<string, unknown>) => {
+      if (command.action !== 'playback' || lost) return keep(command)
+      lost = true
+      if (arrived) await keep(command)
+      throw refused('refused')
+    }
+    const openedProfile = async (
+      _: string,
+      command: Record<string, unknown>,
+    ) => {
+      if (lost && !read) {
+        read = true
+        throw refused('offline')
+      }
+      return { ...(await send(command)), confirmPin: true }
+    }
+    return { send, openedProfile }
+  }
+  const leave = () => {
+    left += 1
+  }
+  function Lost() {
+    const [conta] = useState(losing)
+    useEffect(
+      () =>
+        receiveFailures({
+          leaves: () => Promise.resolve(true),
+          send: (failure) => void reasons.push(failure.steps),
+        }),
+      [],
+    )
+    return (
+      <Manage
+        account={{ ...ACCOUNT, authorizeProfile: async () => 'approved' }}
+        id="aparelho-7f3a"
+        code="482913"
+        personal="ana"
+        section="playback"
+        television={television}
+        origin={ORIGIN}
+        {...conta}
+        serviceStatus={async () => ({})}
+        onTheme={press}
+        exit={leave}
+        signedOut={press}
+      />
+    )
+  }
+  return {
+    ...(television ? tv : phone),
+    render: () => (
+      <ScreenFrame television={television}>
+        <Lost />
+      </ScreenFrame>
+    ),
+    play: async ({ canvas, canvasElement, userEvent }: Play) => {
+      reasons.length = 0
+      left = 0
+      const name = 'Reproduzir o próximo episódio automaticamente'
+      const on = () =>
+        canvasElement
+          .querySelector(`[aria-label^="${name}"]`)
+          ?.closest('[aria-checked]')
+          ?.getAttribute('aria-checked') ??
+        canvasElement
+          .querySelector(`[aria-label^="${name}"] [aria-checked]`)
+          ?.getAttribute('aria-checked')
+      await canvas.findByText('Episódios')
+      const press = () =>
+        userEvent.click(canvasElement.querySelector(`[aria-label^="${name}"]`)!)
+      const was = on()
+      await press()
+      await settled(200)
+      expect('the page to stay', left === 0)
+      expect('the value really saved', (on() !== was) === arrived)
+      expect(
+        'the reason in a report',
+        JSON.stringify(reasons) ===
+          JSON.stringify([
+            [{ step: 'save_settings', ago: 0, reason: 'refused' }],
+          ]),
+      )
+      expect(
+        'to say that it was not saved, and only then',
+        /Não foi possível salvar|Alteração não confirmada/.test(
+          canvasElement.textContent ?? '',
+        ) === !arrived,
+      )
+      const before = on()
+      await press()
+      await settled(200)
+      expect('the next change to be saved', on() !== before)
+    },
+  }
+}
+export const PhoneUnanswered = unanswered(false)
+export const PhoneAnswerLost = unanswered(false, { arrived: true })
+export const PhoneUnansweredOffline = unanswered(false, { offline: true })
+export const TVUnanswered = unanswered(true)
+export const TVUnansweredOffline = unanswered(true, { offline: true })
 
 export const PhoneOpened = opened(false)
 export const TVOpened = opened(true)
