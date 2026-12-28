@@ -85,10 +85,11 @@ export const SERVICE_ERRORS = [
   'servico',
   'consentimento',
   // Of a login with a password: none came, the service did not take it, too
-  // many tries, or no answer.
+  // many tries of hers or of everybody's, or no answer.
   'dados',
   'senha',
   'tentativas',
+  'fila',
   'indisponivel',
   'apagar',
   'mudou',
@@ -375,6 +376,8 @@ export const SERVICES_WORDS = {
       `O ${name} não aceitou esse usuário com essa senha. Confira os dois e tente de novo.`,
     tentativas: (name: string) =>
       `Foram tentativas demais de entrar no ${name}. Espere 15 minutos e tente de novo.`,
+    fila: (name: string) =>
+      `Muita gente está entrando no ${name} pelo Finder agora. Espere um minuto e tente de novo.`,
     indisponivel: (name: string) =>
       `O ${name} não respondeu como devia, e a conexão não foi feita. Isso não quer dizer que a sua senha está errada. Tente de novo mais tarde.`,
     apagar: (name: string) =>

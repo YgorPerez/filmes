@@ -75,13 +75,13 @@ test('and everybody has ten a minute, below what Kitsu takes from one server', a
   const { site, clock, tries } = useLogin(Date.UTC(2026, 10, 2))
   for (let n = 0; n < 10; n++)
     expect(await tries(`person-${n}`, 'wrong')).toBe('senha')
-  expect(await tries('someone', 'right')).toBe('tentativas')
+  expect(await tries('someone', 'right')).toBe('fila')
   expect(site.logins).toHaveLength(10)
   clock.now += MINUTE + 1
   expect(await tries('someone', 'right')).toBeNull()
   // Kitsu's own limit says the same to her.
   site.loginAnswers.push(new Response('Retry later', { status: 429 }))
-  expect(await tries('other', 'right')).toBe('tentativas')
+  expect(await tries('other', 'right')).toBe('fila')
 })
 
 const VERA = { person: 'vera', email: 'vera@example.org' }

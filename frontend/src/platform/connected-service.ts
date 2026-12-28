@@ -106,12 +106,12 @@ class GrantRefused extends Error {
   }
 }
 
-/** The service did not take her password: it is wrong, or she or the Finder
- * tried too much there. */
+/** The service did not take her password: it is wrong, or the Finder has sent
+ * it too many in this minute. */
 class LoginRefused extends Error {
   constructor(
     name: string,
-    readonly why: 'senha' | 'tentativas',
+    readonly why: 'senha' | 'fila',
   ) {
     super(`${name} refused the login`)
   }
@@ -770,8 +770,9 @@ export class ConnectedService {
       return this.failed('dados')
     const now = this.now()
     const her = `${service} ${visitor.person}`
-    if (TRIES.waiting(her, now) || ALL_TRIES.waiting(service, now))
-      return this.failed('tentativas')
+    if (TRIES.waiting(her, now)) return this.failed('tentativas')
+    // Not of her own doing, and over in a minute.
+    if (ALL_TRIES.waiting(service, now)) return this.failed('fila')
     // Before the answer, so that several at once count too.
     TRIES.wrong(her, now)
     ALL_TRIES.wrong(service, now)
@@ -900,7 +901,7 @@ export class ConnectedService {
       `${name} OAuth ${grant.grant_type} failed: HTTP ${response.status}${error ? ` ${error}` : ''}`,
     )
     if (grant.grant_type === 'password') {
-      if (response.status === 429) return new LoginRefused(name, 'tentativas')
+      if (response.status === 429) return new LoginRefused(name, 'fila')
       if (error === 'invalid_grant') return new LoginRefused(name, 'senha')
     }
     return grant.grant_type === 'refresh_token' &&

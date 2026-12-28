@@ -59,10 +59,10 @@ void test('only Kitsu takes a password here, and says where it goes and what sta
   // What the other two say stays true.
   for (const service of ['trakt', 'simkl'] as const)
     assert.match(JSON.stringify(CONSENTS[service]), /senha nunca passa/)
-  // Three failures, each with its own words.
-  const { senha, tentativas, indisponivel } = SERVICES_WORDS.errors
-  const said = [senha, tentativas, indisponivel].map((of) => of('Kitsu'))
-  assert.equal(new Set(said).size, 3)
+  // Four failures, each with its own words.
+  const { senha, tentativas, fila, indisponivel } = SERVICES_WORDS.errors
+  const said = [senha, tentativas, fila, indisponivel].map((of) => of('Kitsu'))
+  assert.equal(new Set(said).size, 4)
 })
 
 void test('the screen looks again while a sync or an undo goes on', () => {

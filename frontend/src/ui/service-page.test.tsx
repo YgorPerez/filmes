@@ -118,6 +118,7 @@ test.each([
   ['senha', /não aceitou esse usuário/, true],
   ['dados', /Escreva o seu usuário/, true],
   ['tentativas', /Espere 15 minutos/, false],
+  ['fila', /Espere um minuto/, false],
   ['indisponivel', /não quer dizer que a sua senha está errada/, false],
 ] as const)(
   'a login that failed by %s says so, with the form open and empty',
