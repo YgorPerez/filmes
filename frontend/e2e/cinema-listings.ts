@@ -32,58 +32,63 @@ const film = (title: string, id: string | number, day = '2026-11-20') => ({
   ],
 })
 
+function moocaListing(catalog: boolean) {
+  return Response.json({
+    Sucesso: true,
+    httpcode: 200,
+    response: JSON.stringify([
+      {
+        data: '2026-11-20',
+        filmes: [
+          film('Órbita de Vidro', '101'),
+          film('Outro filme', '103'),
+          ...(process.env.E2E_CINEMARK === '1'
+            ? [film('Um desencontro', '110')]
+            : []),
+        ],
+      },
+      {
+        data: '2026-11-22',
+        filmes: [
+          film(
+            catalog ? 'Cidade de Vidro' : 'Identificador inválido',
+            105,
+            '2026-11-22',
+          ),
+        ],
+      },
+      {
+        data: '2026-11-23',
+        filmes: [
+          film('Navegantes', '106', '2026-11-23'),
+          film('As Horas Lentas', '108', '2026-11-23'),
+          film('Reprise', '109', '2026-11-23'),
+        ],
+      },
+      {
+        data: '2026-12-01',
+        filmes: [
+          ...(catalog
+            ? [film("Curta + 'da' & Madrugáda?#", '111', '2026-12-01')]
+            : []),
+          film(
+            catalog ? 'O Farol de Areia' : 'Contos de Inverno',
+            '104',
+            '2026-12-01',
+          ),
+        ],
+      },
+    ]),
+  })
+}
+
 // Replay the two public mall listings in the built app without reaching a provider.
 async function offlineCinemaListing(input: string) {
   const url = new URL(input)
   if (process.env.E2E_FILM_CINEMAS === 'offline')
     return new Response(null, { status: 503 })
   const catalog = process.env.E2E_FILM_CINEMAS === '1'
-  if (url.hostname === 'moocaplaza.com.br') {
-    return Response.json({
-      Sucesso: true,
-      httpcode: 200,
-      response: JSON.stringify([
-        {
-          data: '2026-11-20',
-          filmes: [
-            film('Órbita de Vidro', '101'),
-            film('Outro filme', '103'),
-            ...(process.env.E2E_CINEMARK === '1'
-              ? [film('Um desencontro', '110')]
-              : []),
-          ],
-        },
-        {
-          data: '2026-11-22',
-          filmes: [
-            film(
-              catalog ? 'Cidade de Vidro' : 'Identificador inválido',
-              105,
-              '2026-11-22',
-            ),
-          ],
-        },
-        {
-          data: '2026-11-23',
-          filmes: [
-            film('Navegantes', '106', '2026-11-23'),
-            film('As Horas Lentas', '108', '2026-11-23'),
-            film('Reprise', '109', '2026-11-23'),
-          ],
-        },
-        {
-          data: '2026-12-01',
-          filmes: [
-            film(
-              catalog ? 'O Farol de Areia' : 'Contos de Inverno',
-              '104',
-              '2026-12-01',
-            ),
-          ],
-        },
-      ]),
-    })
-  }
+  if (url.hostname === 'moocaplaza.com.br') return moocaListing(catalog)
   if (
     url.hostname === 'www.internacionalshopping.com' &&
     url.searchParams.get('dia_pesquisa') === '21/11'
