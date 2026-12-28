@@ -40,6 +40,8 @@ type Answer = {
   left?: unknown
   audio?: unknown
   fileId?: unknown
+  /** How many files did not open; none when there was none to try. */
+  tried?: unknown
   remaining?: unknown
   advance?: { remaining?: unknown; reason?: unknown }
 }
@@ -47,6 +49,10 @@ type Answer = {
 const speaks = (audio: unknown, code: string) =>
   strings(audio) &&
   audio.some((tag) => languageBase(tag) === languageBase(code))
+
+/** A press covers one file (#4669): what comes after it is asked for by the play. */
+const goesOnByItself = ({ pressed, ...body }: Body): Body =>
+  pressed === true ? body : { ...body, pressed }
 
 /** The answer in one language: undefined with a file that is not proven to
  * have it, which is left out and the language asked again. */
@@ -60,7 +66,7 @@ async function inLanguage(
   const blocked = strings(body.blocked) ? [...body.blocked] : []
   for (let turn = 0; turn < MOST_UNPROVEN; turn++) {
     const answer = await play({
-      ...body,
+      ...(turn ? goesOnByItself(body) : body),
       requestedAudio: code,
       blocked,
       othersLeft,
@@ -116,9 +122,11 @@ export async function throughAccepted(
     return withQuestion(body, codes, nothingLeft(), play)
   const asks = asksOf(body, codes)
   let first: Response | undefined
+  let asking = body
   for (const [i, { code, ask }] of asks.entries()) {
     const left = asks.length - 1 - i
-    const found = await inLanguage({ ...body, ...ask }, code, play, left > 0)
+    const found = await inLanguage({ ...asking, ...ask }, code, play, left > 0)
+    if (!found || found.said.tried) asking = goesOnByItself(asking)
     if (!found) continue
     const { answer, said } = found
     // In a quality she picked, no other language has its turn before all of
