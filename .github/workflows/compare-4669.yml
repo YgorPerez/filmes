@@ -73,7 +73,8 @@ jobs:
           if ! diff <(grep '  resources.arsc$' a.list) <(grep '  resources.arsc$' b.list) > /dev/null; then
             for side in a b; do "${tools}aapt2" dump resources "$side/$NAME.apk" > "$side.res"; done
             echo "RESULT $NAME resources.arsc, by value: $(diff a.res b.res | grep -c '^[<>]') lines differ"
-            diff -U1 a.res b.res | cut -c1-200 | head -40 || true
+            diff -U1 a.res b.res | cut -c1-200 > res.diff || true
+            head -40 res.diff; [ "$(wc -l < res.diff)" -le 40 ] || echo "CUT: $(($(wc -l < res.diff) - 40)) more lines of this difference are not shown"
           fi
           python3 - <<'PY'
           import json, os, zipfile
@@ -95,7 +96,8 @@ jobs:
           for name in sorted(seen): print(seen[name].hexdigest()[:16],name)' > "$side.classes"
             done
             echo "RESULT $NAME $dex by class: $(comm -12 a.classes b.classes | wc -l) equal, $(comm -3 a.classes b.classes | awk '{ print $2 }' | sort -u | wc -l) differ"
-            comm -3 a.classes b.classes | awk '{ print "    " $2 }' | sort -u | head -80
+            comm -3 a.classes b.classes | awk '{ print "    " $2 }' | sort -u > names
+            head -400 names; [ "$(wc -l < names)" -le 400 ] || echo "CUT: $(($(wc -l < names) - 400)) more classes are not shown"
           done
 
   bundles:
@@ -130,6 +132,8 @@ jobs:
             python compare/entries.py list "C:\$side" "$side.list"
           }
           python compare/entries.py compare a.list b.list 'the server for Windows, as it is' | Select-Object -First 12
+          'The 12 first lines only: the names of the site carry hashes. The next list is the one to read.'
+          python compare/entries.py table C:\a C:\b
           foreach ($side in 'a', 'b') { python compare/entries.py plain "C:\$side" "$side.plain" }
           python compare/entries.py compare a.plain b.plain 'the server for Windows, without the hashes in names'
       - name: Both asked as a device, by the check of B
@@ -153,6 +157,8 @@ jobs:
             cmd /c "$node compare\normal.mjs $side.txt > $side.normal"
           }
           git diff --no-index --stat a.normal b.normal
-          git -c core.autocrlf=false diff --no-index -U0 a.normal b.normal | Select-Object -First 300
+          $lines = @(git -c core.autocrlf=false diff --no-index -U0 a.normal b.normal)
+          $lines | Select-Object -First 1500
+          if ($lines.Count -gt 1500) { "CUT: $($lines.Count - 1500) more lines of this difference are not shown" }
           if ((Get-FileHash a.normal).Hash -eq (Get-FileHash b.normal).Hash) { 'RESULT as-device, side by side: the same' } else { 'RESULT as-device, side by side: DIFFERENT, above' }
           exit 0
