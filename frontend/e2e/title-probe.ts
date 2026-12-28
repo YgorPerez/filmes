@@ -28,137 +28,144 @@ type ProbeWindow = { titles: TitleProbe }
 const HEARD = 'title-heard'
 const CARD = 'title-card'
 
+/** Runs in the page: it sees only what is in it. */
+const watchTitles = ({
+  heardKey,
+  cardKey,
+}: {
+  heardKey: string
+  cardKey: string
+}) => {
+  const now = () => performance.timeOrigin + performance.now()
+  const probe: TitleProbe = {
+    samples: [],
+    cost: 0,
+    similar: null,
+    kept: false,
+  }
+  const seen = (one: Element) => {
+    const box = one.getBoundingClientRect()
+    return (
+      box.width > 0 &&
+      box.bottom > 0 &&
+      box.right > 0 &&
+      box.top < innerHeight &&
+      box.left < innerWidth &&
+      one.checkVisibility()
+    )
+  }
+  const visible = (selector: string) =>
+    // React keeps the page before it, hidden, while the next one waits.
+    [...document.querySelectorAll<HTMLElement>(selector)].filter((one) =>
+      one.checkVisibility(),
+    )
+  /** The part the marked tab opens: the one with a line under its word. */
+  const marked = () => {
+    const tabs = visible('[data-title-tabs] [role=tab]').filter(
+      (tab) =>
+        // A page that is still arriving has a tab before its word.
+        tab.firstElementChild !== null &&
+        getComputedStyle(tab.firstElementChild).borderBottomColor !==
+          'rgba(0, 0, 0, 0)',
+    )
+    return tabs.length === 1 ? tabs[0]!.getAttribute('aria-controls') : null
+  }
+  /** A picture of a title that is another's: the ones of the fixture are
+   * named by their title. */
+  const isWrong = (image: HTMLImageElement) => {
+    const path =
+      image.closest<HTMLAnchorElement>('li a[href*="/tt"]')?.pathname ??
+      (image.closest('article header') ? location.pathname : undefined)
+    const of = /\/(tt\d+)\.jpg$/u.exec(image.currentSrc)?.[1]
+    return path !== undefined && !!of && path.split('/').at(-1) !== of
+  }
+  /** Whether the poster of the card is drawn as pressed. */
+  const isHeld = (card: Element | undefined) =>
+    [...(card?.querySelectorAll('.title-card > div > *') ?? [])].some(
+      (one) => getComputedStyle(one).scale !== 'none',
+    )
+  /** The Parecidos keep room for their filters, which load as they open. */
+  const waits = (part: HTMLElement | undefined) =>
+    part?.id === 'parecidos' &&
+    ![...part.querySelectorAll('button')].some((one) =>
+      one.textContent.startsWith('Filtros'),
+    )
+  /** The card she opened, on the page she comes back to. */
+  const cardInSight = () => {
+    const href = sessionStorage.getItem(cardKey)
+    if (location.pathname !== '/' || !href) return undefined
+    const cards = document.querySelectorAll(`main li a[href="${href}"]`)
+    return [...cards].find(seen)
+  }
+  const look = (): Omit<Sample, 'at'> => {
+    const heading = visible('main article h1')[0]
+    const part = visible('main [role=tabpanel]')[0]
+    const images = [
+      ...document.querySelectorAll<HTMLImageElement>('main img'),
+    ].filter(seen)
+    const card = cardInSight()
+    if (document.getElementById('parecidos-aba')) probe.similar ??= now()
+    return {
+      title: heading ? `${location.pathname} ${heading.textContent}` : null,
+      busy: visible('main [aria-busy=true]').length > 0 || waits(part),
+      tab: marked(),
+      part: part?.id ?? null,
+      items: part?.querySelectorAll('li, p, section').length ?? 0,
+      card: card ? Math.round(card.getBoundingClientRect().top) : null,
+      held: isHeld(card),
+      blank: images.filter((one) => !one.complete).length,
+      wrong: images.filter(isWrong).length,
+    }
+  }
+  let loop = 0
+  const frame = (own = loop) => {
+    const { port1, port2 } = new MessageChannel()
+    port1.onmessage = () => {
+      if (own !== loop) return
+      const from = performance.now()
+      const sample = look()
+      probe.cost += performance.now() - from
+      requestAnimationFrame(() => {
+        const at = now()
+        // The page that opens has no look of the one the press was on.
+        if (sample.held && !probe.samples.at(-1)?.held) hear('held', at)
+        probe.samples.push({ at, ...sample })
+        frame(own)
+      })
+    }
+    port2.postMessage(null)
+  }
+  requestAnimationFrame(() => frame())
+  // In the tab's session: a press may open another document.
+  const hear = (type: string, at: number) => {
+    const heard = JSON.parse(
+      sessionStorage.getItem(heardKey) ?? '[]',
+    ) as Heard[]
+    heard.push({ type, at })
+    sessionStorage.setItem(heardKey, JSON.stringify(heard))
+  }
+  for (const type of ['pointerdown', 'keydown', 'click'])
+    addEventListener(
+      type,
+      (event) => hear(type, performance.timeOrigin + event.timeStamp),
+      { capture: true, passive: true },
+    )
+  addEventListener('pageshow', ({ persisted }) => {
+    probe.kept = persisted
+    if (!persisted) return
+    // The message it waited for is lost with the page it left.
+    loop++
+    frame()
+  })
+  addEventListener('pagehide', () => {
+    const last = probe.samples.at(-1)
+    if (last) hear('left', last.at)
+  })
+  Object.assign(window, { titles: probe } satisfies ProbeWindow)
+}
+
 export const addTitleProbe = (page: Page) =>
-  page.addInitScript(
-    ({ heardKey, cardKey }) => {
-      const now = () => performance.timeOrigin + performance.now()
-      const probe: TitleProbe = {
-        samples: [],
-        cost: 0,
-        similar: null,
-        kept: false,
-      }
-      const seen = (one: Element) => {
-        const box = one.getBoundingClientRect()
-        return (
-          box.width > 0 &&
-          box.bottom > 0 &&
-          box.right > 0 &&
-          box.top < innerHeight &&
-          box.left < innerWidth &&
-          one.checkVisibility()
-        )
-      }
-      const visible = (selector: string) =>
-        // React keeps the page before it, hidden, while the next one waits.
-        [...document.querySelectorAll<HTMLElement>(selector)].filter((one) =>
-          one.checkVisibility(),
-        )
-      /** The part the marked tab opens: the one with a line under its word. */
-      const marked = () => {
-        const tabs = visible('[data-title-tabs] [role=tab]').filter(
-          (tab) =>
-            // A page that is still arriving has a tab before its word.
-            tab.firstElementChild !== null &&
-            getComputedStyle(tab.firstElementChild).borderBottomColor !==
-              'rgba(0, 0, 0, 0)',
-        )
-        return tabs.length === 1 ? tabs[0]!.getAttribute('aria-controls') : null
-      }
-      /** A picture of a title that is another's: the ones of the fixture are
-       * named by their title. */
-      const isWrong = (image: HTMLImageElement) => {
-        const path =
-          image.closest<HTMLAnchorElement>('li a[href*="/tt"]')?.pathname ??
-          (image.closest('article header') ? location.pathname : undefined)
-        const of = /\/(tt\d+)\.jpg$/u.exec(image.currentSrc)?.[1]
-        return path !== undefined && !!of && path.split('/').at(-1) !== of
-      }
-      /** Whether the poster of the card is drawn as pressed. */
-      const isHeld = (card: Element | undefined) =>
-        [...(card?.querySelectorAll('.title-card > div > *') ?? [])].some(
-          (one) => getComputedStyle(one).scale !== 'none',
-        )
-      /** The Parecidos keep room for their filters, which load as they open. */
-      const waits = (part: HTMLElement | undefined) =>
-        part?.id === 'parecidos' &&
-        ![...part.querySelectorAll('button')].some((one) =>
-          one.textContent.startsWith('Filtros'),
-        )
-      const look = (): Omit<Sample, 'at'> => {
-        const heading = visible('main article h1')[0]
-        const part = visible('main [role=tabpanel]')[0]
-        const images = [
-          ...document.querySelectorAll<HTMLImageElement>('main img'),
-        ].filter(seen)
-        const href = sessionStorage.getItem(cardKey)
-        const card =
-          location.pathname === '/' && href
-            ? [...document.querySelectorAll(`main li a[href="${href}"]`)].find(
-                seen,
-              )
-            : undefined
-        if (document.getElementById('parecidos-aba')) probe.similar ??= now()
-        return {
-          title: heading ? `${location.pathname} ${heading.textContent}` : null,
-          busy: visible('main [aria-busy=true]').length > 0 || waits(part),
-          tab: marked(),
-          part: part?.id ?? null,
-          items: part?.querySelectorAll('li, p, section').length ?? 0,
-          card: card ? Math.round(card.getBoundingClientRect().top) : null,
-          held: isHeld(card),
-          blank: images.filter((one) => !one.complete).length,
-          wrong: images.filter(isWrong).length,
-        }
-      }
-      let loop = 0
-      const frame = (own = loop) => {
-        const { port1, port2 } = new MessageChannel()
-        port1.onmessage = () => {
-          if (own !== loop) return
-          const from = performance.now()
-          const sample = look()
-          probe.cost += performance.now() - from
-          requestAnimationFrame(() => {
-            const at = now()
-            // The page that opens has no look of the one the press was on.
-            if (sample.held && !probe.samples.at(-1)?.held) hear('held', at)
-            probe.samples.push({ at, ...sample })
-            frame(own)
-          })
-        }
-        port2.postMessage(null)
-      }
-      requestAnimationFrame(() => frame())
-      // In the tab's session: a press may open another document.
-      const hear = (type: string, at: number) => {
-        const heard = JSON.parse(
-          sessionStorage.getItem(heardKey) ?? '[]',
-        ) as Heard[]
-        heard.push({ type, at })
-        sessionStorage.setItem(heardKey, JSON.stringify(heard))
-      }
-      for (const type of ['pointerdown', 'keydown', 'click'])
-        addEventListener(
-          type,
-          (event) => hear(type, performance.timeOrigin + event.timeStamp),
-          { capture: true, passive: true },
-        )
-      addEventListener('pageshow', ({ persisted }) => {
-        probe.kept = persisted
-        if (!persisted) return
-        // The message it waited for is lost with the page it left.
-        loop++
-        frame()
-      })
-      addEventListener('pagehide', () => {
-        const last = probe.samples.at(-1)
-        if (last) hear('left', last.at)
-      })
-      Object.assign(window, { titles: probe } satisfies ProbeWindow)
-    },
-    { heardKey: HEARD, cardKey: CARD },
-  )
+  page.addInitScript(watchTitles, { heardKey: HEARD, cardKey: CARD })
 
 /** The card to look for on the page she comes back to. */
 export const watchCard = (page: Page, href: string) =>

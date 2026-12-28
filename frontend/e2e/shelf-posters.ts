@@ -52,10 +52,8 @@ export function recordPosters(database: string, folder: string) {
   }
 }
 
-/** A stand-in for TMDB's images over HTTPS: a JPEG of its own for each title
- * and width, drawn by `painter`, as heavy as the ones TMDB gives. Its
- * certificate goes in `folder`. */
-export async function posterSite(painter: Page, folder: string) {
+/** A certificate for TMDB's images, made in `folder`. */
+function certificateIn(folder: string) {
   const [key, cert] = [join(folder, 'key.pem'), join(folder, 'cert.pem')]
   execFileSync(
     'openssl',
@@ -76,6 +74,13 @@ export async function posterSite(painter: Page, folder: string) {
     ],
     { stdio: 'ignore' },
   )
+  return { key: readFileSync(key), cert: readFileSync(cert) }
+}
+
+/** A stand-in for TMDB's images over HTTPS: a JPEG of its own for each title
+ * and width, drawn by `painter`, as heavy as the ones TMDB gives. Its
+ * certificate goes in `folder`. */
+export async function posterSite(painter: Page, folder: string) {
   const drawn = new Map<string, Promise<Buffer>>()
   /** Asked ahead, so that no timing waits for the drawing. */
   const draw = (id: string, width: number) => {
@@ -88,23 +93,20 @@ export async function posterSite(painter: Page, folder: string) {
     drawn.set(name, jpeg)
     return jpeg
   }
-  const server = createServer(
-    { key: readFileSync(key), cert: readFileSync(cert) },
-    (request, response) => {
-      const [, width, id] =
-        /\/t\/p\/w(\d+)\/(\w+)\.jpg$/u.exec(request.url ?? '') ?? []
-      if (!width || !id) return response.writeHead(404).end()
-      void draw(id, Number(width)).then((jpeg) =>
-        response
-          .writeHead(200, {
-            'content-type': 'image/jpeg',
-            'access-control-allow-origin': '*',
-            'cache-control': 'public, max-age=31536000',
-          })
-          .end(jpeg),
-      )
-    },
-  )
+  const server = createServer(certificateIn(folder), (request, response) => {
+    const [, width, id] =
+      /\/t\/p\/w(\d+)\/(\w+)\.jpg$/u.exec(request.url ?? '') ?? []
+    if (!width || !id) return response.writeHead(404).end()
+    void draw(id, Number(width)).then((jpeg) =>
+      response
+        .writeHead(200, {
+          'content-type': 'image/jpeg',
+          'access-control-allow-origin': '*',
+          'cache-control': 'public, max-age=31536000',
+        })
+        .end(jpeg),
+    )
+  })
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
   const address = server.address()

@@ -58,3 +58,36 @@ export const isAmbiguous = ({
   readonly taken: number | null
   readonly unseen: number
 }) => taken !== null && taken > ANSWER_MS && unseen < ANSWER_MS
+
+/** The looks `known` with those that came after them: the `news` of the page
+ * and the ones `told` one by one, which a page she left may have kept to
+ * itself. Each once, in order, and none from before the first. */
+export function joinLooks<Look>(
+  known: readonly FlowSample<Look>[],
+  news: readonly FlowSample<Look>[],
+  told: readonly FlowSample<Look>[],
+) {
+  const from = (known[0] ?? news[0])?.at ?? 0
+  const each = new Map(
+    [...known, ...news, ...told]
+      .filter(({ at }) => at >= from)
+      .map((one) => [one.at, one]),
+  )
+  return [...each.values()].sort((a, b) => a.at - b.at)
+}
+
+/** The stretches in which something moved, each from the last frame before
+ * it to the last one that changed. */
+export function movedOf(
+  samples: readonly FlowSample<{ readonly moving: string }>[],
+) {
+  const moved: [from: number, to: number][] = []
+  for (const [i, { at, moving }] of samples.entries()) {
+    const last = samples[i - 1]
+    if (!last || last.moving === moving) continue
+    const span = moved.at(-1)
+    if (span?.[1] === last.at) span[1] = at
+    else moved.push([last.at, at])
+  }
+  return moved
+}

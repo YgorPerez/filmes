@@ -1,16 +1,14 @@
 // A title's page and its parts on the web (#4437): the last tab she presses is
 // the one that opens, and the timings, which opt in with E2E_TITLE_LAUNCHES.
 
-import { appendFileSync, mkdirSync } from 'node:fs'
 import { loadavg } from 'node:os'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { personRate } from '@filmes/engine'
-import { chromium, type Page } from '@playwright/test'
-import { readTrace } from '../scripts/command-timing'
+import type { Browser, Locator, Page } from '@playwright/test'
+import { longestGap, readTrace } from '../scripts/command-timing'
 import { titleAnswer, type Sample, type Wanted } from '../scripts/title-timing'
 import {
   CATEGORIES,
-  contextOptions,
   placeOf,
   press,
   pressAt,
@@ -20,9 +18,17 @@ import {
   type Box,
   type Input,
 } from './command-launch'
-import { compressedSite } from './compressed-site'
-import { posterSite } from './shelf-posters'
 import { engineRun, expect, loginAsBruno, reactHydrated, test } from './support'
+import {
+  arrive,
+  inputsOf,
+  markClock,
+  stopTrace,
+  timingStage,
+  waitUntil,
+  writeLines,
+  type Stage,
+} from './timing-launch'
 import { CAST, FILM, pictures, SHOW, SIMILAR } from './title-fixture'
 import {
   addTitleProbe,
@@ -282,7 +288,7 @@ test.describe('a pressed card', () => {
     },
     async ({ page }, info) => {
       test.skip(info.project.name !== 'mobile', 'Only the phone is touched')
-      const { looks, expectLook, at } = await cardOf(page)
+      const { card, looks, expectLook, at } = await cardOf(page)
       const cdp = await page.context().newCDPSession(page)
       const touch = (type: string, y?: number) =>
         cdp.send('Input.dispatchTouchEvent', {
@@ -293,10 +299,9 @@ test.describe('a pressed card', () => {
       for (const up of [10, 40, 80, 120]) await touch('touchMove', at[1] - up)
       await touch('touchEnd')
       await expectLook('1', '1')
-      const { y } = (await page
-        .locator('main li a[href*="/filme/tt"]')
-        .first()
-        .boundingBox())!
+      // The page glides on after the finger, and takes the card out of view.
+      await card.evaluate((one) => one.scrollIntoView({ block: 'center' }))
+      const { y } = await placeOf(card)
       await touch('touchStart', y + 40)
       await expect(page.getByRole('dialog')).toBeVisible()
       await touch('touchEnd')
@@ -358,9 +363,6 @@ const CHANGES: Record<Kind, readonly (readonly [Part, Part, number])[]> = {
   ],
 }
 
-const write = (lines: readonly object[]) =>
-  appendFileSync(out, lines.map((line) => JSON.stringify(line) + '\n').join(''))
-
 /** Each different thing the page showed. */
 const steps = (samples: readonly Sample[]) => {
   const all = samples.map(({ at, ...rest }) => ({
@@ -370,13 +372,282 @@ const steps = (samples: readonly Sample[]) => {
   return all.filter(({ says }, i) => says !== all[i - 1]?.says)
 }
 
+/** What the launches share. */
+interface NamedStage extends Stage {
+  readonly names: Readonly<Record<Kind, string>>
+}
+
+/** The names of the titles. The server measures what is like a title once: no
+ * timing waits for it. */
+async function warmTitles(page: Page) {
+  const names = { film: '', show: '' }
+  for (const kind of ['film', 'show'] as const) {
+    await page.goto(TITLES[kind].path)
+    names[kind] = (await page.locator('main h1').textContent())!
+    await tabOf(page, 'parecidos').click()
+    await expect(page.locator('#parecidos li')).toHaveCount(SIMILAR)
+  }
+  return names
+}
+
+const cardOn = (page: Page, path: string) =>
+  page.locator(`main li a[href="${path}"]`).first()
+
+const toCenter = (card: Locator) =>
+  card.evaluate((one) => one.scrollIntoView({ block: 'center' }))
+
+/** Início's own pictures are drawn as this first look asks for them. */
+async function warmHome(page: Page, origin: string) {
+  await page.goto(origin)
+  await readiness(page)
+  for (const kind of ['film', 'show'] as const) {
+    await toCenter(cardOn(page, TITLES[kind].path))
+    await readiness(page)
+  }
+}
+
+interface Line {
+  readonly name: string
+  readonly at?: number
+  readonly ready?: number | null
+}
+
+/** Início on the profile's network and processor. */
+async function openHome(stage: NamedStage, by: Input) {
+  const { chrome, project } = stage
+  const context = await chrome.newContext(stage.context)
+  context.setDefaultTimeout(20_000)
+  const page = await context.newPage()
+  const cdp = await context.newCDPSession(page)
+  await slowDown(cdp, project === 'mobile')
+  await addTitleProbe(page)
+  // A phone already invited to install the app, as on most visits: the
+  // invite asks for the APK, and the browser keeps no page that did.
+  await page.addInitScript(() =>
+    localStorage.setItem('filmes:instalar-agora-nao', '1'),
+  )
+  await arrive(page, stage.origin)
+  await sleep(REST_MS)
+  if (traced) await chrome.startTracing(page, { categories: CATEGORIES })
+  return {
+    page,
+    cdp,
+    by,
+    names: stage.names,
+    about: {
+      project,
+      by,
+      traced,
+      build: process.env.E2E_TITLE_BUILD,
+      round: process.env.E2E_TITLE_ROUND,
+    },
+    lines: [] as Line[],
+    clocks: [] as number[],
+  }
+}
+type Visit = Awaited<ReturnType<typeof openHome>>
+
+/** What the page heard that is no command. */
+const NO_COMMAND = ['click', 'left', 'held']
+
+/** What came so far of the last command. */
+async function outcome(page: Page, wanted: Wanted) {
+  const all = await seen(page)
+  const at = all.heard.findLast(({ type }) => !NO_COMMAND.includes(type))?.at
+  return {
+    ...all,
+    at,
+    answer: at ? titleAnswer(all.samples, at, wanted) : undefined,
+  }
+}
+type Outcome = Awaited<ReturnType<typeof outcome>>
+
+/** From the press to what the page did meanwhile. */
+function around({ samples, heard, similar, at }: Outcome, wanted: Wanted) {
+  const timeOf = (type: string) => heard.find((one) => one.type === type)?.at
+  const [left, held] = [timeOf('left'), timeOf('held')]
+  return {
+    /** The card she pressed showed it. */
+    held: held && at && held - at,
+    gap: longestGap([...(left ? [{ at: left }] : []), ...samples]),
+    similar: wanted.kind === 'title' && similar && at && similar - at,
+  }
+}
+
+/** Gives a command and writes what came of its last press. */
+async function command(
+  { page, about, lines, clocks }: Visit,
+  name: string,
+  wanted: Wanted,
+  give: () => Promise<unknown>,
+) {
+  await forget(page)
+  await give()
+  await waitUntil(NEVER_MS, async () => {
+    const { answer } = await outcome(page, wanted)
+    return answer !== undefined && answer.art !== null
+  })
+  await sleep(REST_MS)
+  const came = await outcome(page, wanted)
+  const { samples, heard, cost, at, answer } = came
+  const { held, gap, similar } = around(came, wanted)
+  const line = {
+    ...about,
+    name,
+    first: lines.length === 0,
+    wanted,
+    load: loadavg()[0],
+    at,
+    heard: heard.map(({ type }) => type),
+    held,
+    gap,
+    frames: samples.length,
+    cost,
+    similar,
+    ...answer,
+    ...(name === 'back' && (await keptPage(page))),
+    seen: answer?.agree && !answer.stale ? undefined : steps(samples),
+  }
+  lines.push(line)
+  // As it comes: a launch that fails keeps what it measured.
+  if (!traced) writeLines(out, [line])
+  else clocks.push(await markClock(page, `title-clock-${lines.length}`))
+}
+
+/** Brings the card to the middle; where it is then. */
+async function show(page: Page, path: string) {
+  const card = cardOn(page, path)
+  await toCenter(card)
+  await watchCard(page, path)
+  await sleep(REST_MS)
+  const { samples } = await seen(page)
+  return { card, at: samples.at(-1)!.card! }
+}
+
+/** Waits for every tab of the open title to be alive; how to press them, and
+ * to change her mind. */
+async function tabsOf(visit: Visit, kind: Kind) {
+  const { page, cdp, by } = visit
+  const parts: readonly Part[] = PARTS[kind]
+  await tabOf(page, 'parecidos').waitFor()
+  await tabOf(page, 'parecidos').evaluate(async (tab) => {
+    const alive = () =>
+      Object.keys(tab).some((key) => key.startsWith('__reactProps$'))
+    while (!alive()) await new Promise(requestAnimationFrame)
+  })
+  if (by === 'keyboard') await tabOf(page, parts[0]!).focus()
+  let on = parts[0]!
+  /** Presses them in turn, `gap` ms apart, where they are before it. */
+  async function presses(asked: readonly Part[], gap: number) {
+    const boxes: Box[] = []
+    for (const part of asked) boxes.push(await placeOf(tabOf(page, part)))
+    return async () => {
+      for (const [i, part] of asked.entries()) {
+        if (i) await sleep(gap)
+        const next = parts[(parts.indexOf(on) + 1) % parts.length]
+        on = part
+        if (by !== 'keyboard') await pressAt(page, cdp, boxes[i]!, by)
+        else await pressKey(page, part === next ? 'ArrowRight' : 'ArrowLeft')
+      }
+    }
+  }
+  return async (name: string, asked: readonly Part[], gap = 0) => {
+    const part = asked.at(-1)!
+    await command(
+      visit,
+      name,
+      { kind: 'part', part, items: ITEMS[part] },
+      await presses(asked, gap),
+    )
+  }
+}
+
+/** The tabs at the top of the window, as she reads a part. */
+const tabsToTop = (page: Page) =>
+  page
+    .locator('[data-title-tabs]')
+    .evaluate((bar) =>
+      scrollTo(0, scrollY + bar.parentElement!.getBoundingClientRect().top),
+    )
+
+/** Opens a title from Início, goes over its parts and comes back. */
+async function visitTitle(visit: Visit, kind: Kind, turn: 'new' | 'again') {
+  const { page, cdp, by, names } = visit
+  const { path } = TITLES[kind]
+  const { card, at } = await show(page, path)
+  await command(
+    visit,
+    `open a ${kind}, ${turn}`,
+    { kind: 'title', title: `${path} ${names[kind]}` },
+    () => press(page, cdp, card, by),
+  )
+  const go = await tabsOf(visit, kind)
+  await tabsToTop(page)
+  await sleep(REST_MS)
+  const opened = new Set<Part>([PARTS[kind][0]])
+  const walk = turn === 'new' ? WALK[kind] : BEFORE[kind]
+  for (const part of walk) {
+    await go(`${opened.has(part) ? 'seen' : 'new'} part, ${part}`, [part])
+    opened.add(part)
+  }
+  // The list of the Parecidos did not load in this document yet.
+  if (turn === 'again')
+    await go('change of mind, loading', ['parecidos', walk.at(-1)!], 40)
+  else
+    for (const [one, other, gap] of CHANGES[kind])
+      await go('change of mind', [one, other], gap)
+
+  // The page's own link says Explorar when Início opened it: the way back to
+  // the card is the browser's.
+  await command(visit, 'back', { kind: 'card', at }, () => goBack(page))
+  await page.waitForSelector('nav a[data-tab]')
+  await readiness(page)
+  await sleep(REST_MS)
+}
+
+/** Ends the trace; each command with the work of its frames. */
+async function withWork(chrome: Browser, { lines, clocks }: Visit) {
+  const events = await stopTrace(chrome)
+  return lines.map((line, i) => {
+    const { frames } = readTrace(events, {
+      name: `title-clock-${i + 1}`,
+      at: clocks[i]!,
+    })
+    const { at: from = 0, ready } = line
+    const to = from + (ready ?? 0)
+    return {
+      ...line,
+      work: frames
+        .filter(({ at }) => at > from && at <= to)
+        .map(({ work }) => work),
+    }
+  })
+}
+
+async function launch(stage: NamedStage, by: Input) {
+  const visit = await openHome(stage, by)
+  const { page } = visit
+  for (const turn of ['new', 'again'] as const)
+    for (const kind of ['film', 'show'] as const)
+      await visitTitle(visit, kind, turn)
+
+  // Two tabs from the top of a page just opened, where the first one she
+  // presses brings its part up under the tabs.
+  await page.goto(stage.origin + FILM.path, { waitUntil: 'commit' })
+  const go = await tabsOf(visit, 'film')
+  await sleep(REST_MS)
+  await go('change of mind, first press', ['elenco', 'parecidos'], 40)
+
+  if (traced) writeLines(out, await withWork(stage.chrome, visit))
+  await page.context().close()
+}
+
 test(
   'the time of a command on a title and its parts',
   { tag: '@layout' },
   async ({ browser, page: login, baseURL }, info) => {
     test.skip(!launches, 'Set E2E_TITLE_LAUNCHES to time the titles')
     test.setTimeout(120_000 + launches * 240_000)
-    const phone = info.project.name === 'mobile'
     await engineRun((engine) =>
       engine.run(
         personRate({
@@ -386,265 +657,24 @@ test(
       ),
     )
     await loginAsBruno(login)
-    const storageState = await login.context().storageState()
-    // The server measures what is like a title once: no timing waits for it.
-    const names = {} as Record<Kind, string>
-    for (const kind of ['film', 'show'] as const) {
-      await login.goto(TITLES[kind].path)
-      names[kind] = (await login.locator('main h1').textContent())!
-      await tabOf(login, 'parecidos').click()
-      await expect(login.locator('#parecidos li')).toHaveCount(SIMILAR)
-    }
-    using site = await compressedSite(baseURL!)
-    const origin = site.origin.replace('127.0.0.1', 'localhost')
-    mkdirSync(info.outputDir, { recursive: true })
-    using posters = await posterSite(await browser.newPage(), info.outputDir)
+    const names = await warmTitles(login)
+    const painter = await browser.newPage()
+    await using shared = await timingStage({
+      painter,
+      login,
+      info,
+      baseURL: baseURL!,
+      without: caches ? ['--disable-back-forward-cache'] : [],
+    })
     await Promise.all(
-      pictures().map(({ id, width }) => posters.draw(id, width)),
+      pictures().map(({ id, width }) => shared.posters.draw(id, width)),
     )
-    await using chrome = await chromium.launch({
-      channel: 'chrome',
-      ignoreDefaultArgs: caches ? ['--disable-back-forward-cache'] : [],
-      args: [
-        `--host-resolver-rules=MAP image.tmdb.org:443 127.0.0.1:${posters.port}, MAP www.youtube-nocookie.com ~NOTFOUND`,
-        '--ignore-certificate-errors',
-      ],
-    })
-    // Those of Início are drawn as this first look asks for them.
-    await using first = await chrome.newContext({
-      ...contextOptions(info.project.use),
-      storageState,
-      serviceWorkers: 'block',
-    })
-    const warm = await first.newPage()
-    await warm.goto(origin)
-    await readiness(warm)
-    for (const kind of ['film', 'show'] as const) {
-      await warm
-        .locator(`main li a[href="${TITLES[kind].path}"]`)
-        .first()
-        .evaluate((one) => one.scrollIntoView({ block: 'center' }))
-      await readiness(warm)
-    }
-
-    async function launch(by: Input) {
-      const context = await chrome.newContext({
-        ...contextOptions(info.project.use),
-        storageState,
-        // Its reads are out of reach of the page's slow network.
-        serviceWorkers: 'block',
-      })
-      context.setDefaultTimeout(20_000)
-      const page = await context.newPage()
-      const cdp = await context.newCDPSession(page)
-      await slowDown(cdp, phone)
-      await addTitleProbe(page)
-      // A phone already invited to install the app, as on most visits: the
-      // invite asks for the APK, and the browser keeps no page that did.
-      await page.addInitScript(() =>
-        localStorage.setItem('filmes:instalar-agora-nao', '1'),
-      )
-      const home = async () => {
-        await page.waitForSelector('nav a[data-tab]')
-        await readiness(page)
-        await sleep(REST_MS)
-      }
-      await page.goto(origin, { waitUntil: 'commit' })
-      await home()
-      if (traced) await chrome.startTracing(page, { categories: CATEGORIES })
-      const lines: { name: string; at?: number; ready?: number | null }[] = []
-      const clocks: number[] = []
-
-      /** Gives a command and writes what came of its last press. */
-      async function command(
-        name: string,
-        wanted: Wanted,
-        give: () => Promise<unknown>,
-      ) {
-        await forget(page)
-        await give()
-        const until = Date.now() + NEVER_MS
-        const came = async () => {
-          const all = await seen(page)
-          const at = all.heard.findLast(
-            ({ type }) => !['click', 'left', 'held'].includes(type),
-          )?.at
-          return {
-            ...all,
-            at,
-            answer: at ? titleAnswer(all.samples, at, wanted) : undefined,
-          }
-        }
-        while ((await came()).answer?.art == null && Date.now() < until)
-          await sleep(50)
-        await sleep(REST_MS)
-        const { samples, heard, cost, similar, at, answer } = await came()
-        const left = heard.find(({ type }) => type === 'left')?.at
-        const held = heard.find(({ type }) => type === 'held')?.at
-        const frames = [...(left ? [left] : []), ...samples.map(({ at }) => at)]
-        lines.push({
-          project: info.project.name,
-          by,
-          traced,
-          build: process.env.E2E_TITLE_BUILD,
-          round: process.env.E2E_TITLE_ROUND,
-          name,
-          first: lines.length === 0,
-          wanted,
-          load: loadavg()[0],
-          at,
-          heard: heard.map(({ type }) => type),
-          /** The card she pressed showed it. */
-          held: held && at && held - at,
-          gap: Math.max(
-            0,
-            ...frames.slice(1).map((one, i) => one - frames[i]!),
-          ),
-          frames: samples.length,
-          cost,
-          similar: wanted.kind === 'title' && similar && at && similar - at,
-          ...answer,
-          ...(name === 'back' && (await keptPage(page))),
-          seen: answer?.agree && !answer.stale ? undefined : steps(samples),
-        } as (typeof lines)[number])
-        // As it comes: a launch that fails keeps what it measured.
-        if (!traced) write(lines.slice(-1))
-        if (traced)
-          clocks.push(
-            await page.evaluate(
-              (mark) =>
-                performance.timeOrigin + performance.mark(mark).startTime,
-              `title-clock-${lines.length}`,
-            ),
-          )
-      }
-
-      const cardOf = (path: string) =>
-        page.locator(`main li a[href="${path}"]`).first()
-      const titleOf = (path: string, name: string): Wanted => ({
-        kind: 'title',
-        title: `${path} ${name}`,
-      })
-      /** Brings the card to the middle; where it is then. */
-      async function show(path: string) {
-        const card = cardOf(path)
-        await card.evaluate((one) => one.scrollIntoView({ block: 'center' }))
-        await watchCard(page, path)
-        await sleep(REST_MS)
-        const { samples } = await seen(page)
-        return { card, at: samples.at(-1)!.card! }
-      }
-
-      /** Waits for every tab of the open title to be alive; how to press them,
-       * and to change her mind. */
-      async function tabsOf(kind: Kind) {
-        const parts: readonly Part[] = PARTS[kind]
-        await tabOf(page, 'parecidos').waitFor()
-        await tabOf(page, 'parecidos').evaluate(async (tab) => {
-          const alive = () =>
-            Object.keys(tab).some((key) => key.startsWith('__reactProps$'))
-          while (!alive()) await new Promise(requestAnimationFrame)
-        })
-        if (by === 'keyboard') await tabOf(page, parts[0]!).focus()
-        let on = parts[0]!
-        /** Presses them in turn, `gap` ms apart, where they are before it. */
-        async function presses(asked: readonly Part[], gap: number) {
-          const boxes: Box[] = []
-          for (const part of asked) boxes.push(await placeOf(tabOf(page, part)))
-          return async () => {
-            for (const [i, part] of asked.entries()) {
-              if (i) await sleep(gap)
-              const next = parts[(parts.indexOf(on) + 1) % parts.length]
-              on = part
-              if (by !== 'keyboard') await pressAt(page, cdp, boxes[i]!, by)
-              else
-                await pressKey(page, part === next ? 'ArrowRight' : 'ArrowLeft')
-            }
-          }
-        }
-        return async (name: string, asked: readonly Part[], gap = 0) => {
-          const part = asked.at(-1)!
-          await command(
-            name,
-            { kind: 'part', part, items: ITEMS[part] },
-            await presses(asked, gap),
-          )
-        }
-      }
-
-      async function visit(kind: Kind, turn: 'new' | 'again') {
-        const { path } = TITLES[kind]
-        const { card, at } = await show(path)
-        await command(
-          `open a ${kind}, ${turn}`,
-          titleOf(path, names[kind]),
-          () => press(page, cdp, card, by),
-        )
-        const go = await tabsOf(kind)
-        // The tabs at the top of the window, as she reads a part.
-        await page
-          .locator('[data-title-tabs]')
-          .evaluate((bar) =>
-            scrollTo(
-              0,
-              scrollY + bar.parentElement!.getBoundingClientRect().top,
-            ),
-          )
-        await sleep(REST_MS)
-        const opened = new Set<Part>([PARTS[kind][0]])
-        const walk = turn === 'new' ? WALK[kind] : BEFORE[kind]
-        for (const part of walk) {
-          await go(`${opened.has(part) ? 'seen' : 'new'} part, ${part}`, [part])
-          opened.add(part)
-        }
-        // The list of the Parecidos did not load in this document yet.
-        if (turn === 'again')
-          await go('change of mind, loading', ['parecidos', walk.at(-1)!], 40)
-        else
-          for (const [one, other, gap] of CHANGES[kind])
-            await go('change of mind', [one, other], gap)
-
-        // The page's own link says Explorar when Início opened it: the way
-        // back to the card is the browser's.
-        await command('back', { kind: 'card', at }, () => goBack(page))
-        await home()
-      }
-
-      for (const turn of ['new', 'again'] as const)
-        for (const kind of ['film', 'show'] as const) await visit(kind, turn)
-
-      // Two tabs from the top of a page just opened, where the first one she
-      // presses brings its part up under the tabs.
-      await page.goto(origin + FILM.path, { waitUntil: 'commit' })
-      const go = await tabsOf('film')
-      await sleep(REST_MS)
-      await go('change of mind, first press', ['elenco', 'parecidos'], 40)
-
-      if (traced) {
-        const { traceEvents } = JSON.parse(
-          String(await chrome.stopTracing()),
-        ) as { traceEvents: Parameters<typeof readTrace>[0] }
-        for (const [i, line] of lines.entries()) {
-          const { frames } = readTrace(traceEvents, {
-            name: `title-clock-${i + 1}`,
-            at: clocks[i]!,
-          })
-          const [from, to] = [line.at ?? 0, (line.at ?? 0) + (line.ready ?? 0)]
-          Object.assign(line, {
-            work: frames
-              .filter(({ at }) => at > from && at <= to)
-              .map(({ work }) => work),
-          })
-        }
-      }
-      if (traced) write(lines)
-      await context.close()
-    }
+    const stage: NamedStage = { ...shared, names }
+    await using first = await stage.chrome.newContext(stage.context)
+    await warmHome(await first.newPage(), stage.origin)
 
     for (let turn = 0; turn < launches; turn++)
-      for (const by of phone
-        ? (['touch'] as const)
-        : (['pointer', 'keyboard'] as const))
-        await launch(by)
+      for (const by of inputsOf(info.project.name === 'mobile'))
+        await launch(stage, by)
   },
 )
