@@ -9,6 +9,7 @@
 import { Image } from './image'
 import { WATCH, offerGroups } from './watch-offers'
 import type { PersonalClient } from './personal'
+import { FEED_ITEM } from './feed-words.ts'
 import {
   type ComponentProps,
   type ReactNode,
@@ -70,6 +71,7 @@ import type { SimilarList } from './similar-all'
 import type { TitleCard } from './title-card.ts'
 import type { TitleRow } from './title-rows'
 import {
+  APP_TITLE_PAGE,
   TITLE_PAGE,
   reasonsOn,
   titleTabs,
@@ -573,9 +575,9 @@ function ImdbLink({ page }: { page: Pick<TitlePage, 'about'> }) {
     <View className="flex-row">
       <Choice
         quiet
-        onPress={() => openOutside(imdbUrl, TITLE_PAGE.imdbNotOpened)}
+        onPress={() => openOutside(imdbUrl, APP_TITLE_PAGE.notOpened.imdb)}
       >
-        <Text className={link}>{TITLE_PAGE.imdb}</Text>
+        <Text className={link}>{APP_TITLE_PAGE.imdb}</Text>
       </Choice>
     </View>
   )
@@ -779,7 +781,7 @@ function Friends({
 }) {
   const { friends, average } = page.friends!
   return (
-    <Section title={TITLE_PAGE.friends}>
+    <Section title={APP_TITLE_PAGE.friends}>
       {friends.map(({ person, entry }) => (
         <ReadingRow
           key={entry.id}
@@ -787,7 +789,7 @@ function Friends({
           className={cn('mx-[-3px] gap-0.5', READING)}
         >
           <Text className={text}>
-            {TITLE_PAGE.friendSaw(person.name, entry.rewatched)}
+            {FEED_ITEM.watched(person.name, entry.rewatched)}
           </Text>
           {entry.rating !== null && (
             <Stars rating={entry.rating} className="text-body-m" size={14} />
@@ -800,7 +802,7 @@ function Friends({
         </ReadingRow>
       ))}
       {average !== null && (
-        <Text className={small}>{TITLE_PAGE.friendsAverage(average)}</Text>
+        <Text className={small}>{APP_TITLE_PAGE.friendsAverage(average)}</Text>
       )}
     </Section>
   )
@@ -899,19 +901,19 @@ function Social({ page }: { page: TitlePage }) {
   return (
     <>
       {lists.total > 0 && (
-        <Section title={TITLE_PAGE.lists(lists.total)}>
+        <Section title={APP_TITLE_PAGE.lists(lists.total)}>
           {lists.lists.map((list) => (
             <Text key={list.id} className={text}>
               {list.title}{' '}
               <Text className={small}>
-                {TITLE_PAGE.listOf(list.owner.name, list.films)}
+                {APP_TITLE_PAGE.listOf(list.owner.name, list.films)}
               </Text>
             </Text>
           ))}
         </Section>
       )}
       {favorites.total > 0 && (
-        <Section title={TITLE_PAGE.favorites(favorites.total)}>
+        <Section title={APP_TITLE_PAGE.favorites(favorites.total)}>
           <Text className={cn(quiet, READING)}>
             {favorites.everyone.map((person) => person.name).join(', ')}
           </Text>
@@ -924,7 +926,7 @@ function Social({ page }: { page: TitlePage }) {
 /** Its rating and the IMDb's votes, where no header shows them. */
 function About({ page }: { page: Pick<TitlePage, 'about'> }) {
   const { ageRating, votes } = page.about
-  const facts = [ageRating && TITLE_PAGE.rating(ageRating), votes].filter(
+  const facts = [ageRating && APP_TITLE_PAGE.rating(ageRating), votes].filter(
     Boolean,
   )
   if (!facts.length) return null

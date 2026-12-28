@@ -26,7 +26,7 @@ import {
   useReviewCard,
 } from './review-view'
 import { StarRow } from './star-scale'
-import { TITLE_PAGE } from './title-page'
+import { APP_TITLE_PAGE, TITLE_PAGE } from './title-page'
 
 const small = 'text-caption text-fg-2'
 const WORDS = TITLE_PAGE.outside
@@ -96,7 +96,7 @@ export function OutsideReviews({
   )
 }
 
-const visit = (url: string) => openOutside(url, WORDS.notOpened)
+const visit = (url: string) => openOutside(url, APP_TITLE_PAGE.notOpened.link)
 
 /** Whether her phone translates `review`; the TV never does. */
 function useTranslates(
@@ -172,7 +172,7 @@ function Review({
             quiet
             onPress={() => translator.open(textToSend(review, opened))}
           >
-            <Text className={link}>{WORDS.translation.elsewhere}</Text>
+            <Text className={link}>{APP_TITLE_PAGE.translateElsewhere}</Text>
           </Choice>
         )}
         {!television && (

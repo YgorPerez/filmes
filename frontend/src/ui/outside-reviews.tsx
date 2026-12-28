@@ -77,8 +77,7 @@ function Review({
   translator: BrowserTranslator | null
 }) {
   const [opened, setOpened] = useState(false)
-  const translation = useTranslation(review, names, translator)
-  const { shown, said } = translation
+  const { shown, said, turn, press } = useTranslation(review, names, translator)
   const { locked, dir, blocks } = reading(shown, opened)
   // The button goes with its press: the focus goes on to what it opened.
   const text = useRef<HTMLDivElement>(null)
@@ -100,59 +99,40 @@ function Review({
           <Block key={block.at} block={block} />
         ))}
       </div>
-      <Actions
-        review={review}
-        translation={translation}
-        openSpoilers={
-          locked
-            ? () => {
-                setOpened(true)
-                text.current?.focus()
-              }
-            : undefined
-        }
-      />
+      <div className="flex flex-wrap items-center gap-x-4">
+        {locked && (
+          <button
+            type="button"
+            className={READY}
+            onClick={() => {
+              setOpened(true)
+              text.current?.focus()
+            }}
+          >
+            {WORDS.spoilers}
+          </button>
+        )}
+        {turn && (
+          <button
+            type="button"
+            aria-disabled={said === 'making'}
+            className={said === 'making' ? `${ACTION} text-fg-2` : READY}
+            onClick={press}
+          >
+            {WORDS.translation[turn]}
+          </button>
+        )}
+        <Outside
+          href={review.url}
+          label={WORDS.of(WORDS.open, review.author)}
+          className={READY}
+        >
+          {WORDS.open}
+        </Outside>
+      </div>
     </div>
   )
 }
-
-/** What she can do with a whole one: open its Spoilers, translate it, or read
- * it where it was written. */
-const Actions = ({
-  review,
-  translation: { said, turn, press },
-  openSpoilers,
-}: {
-  review: OutsideReviewView
-  translation: ReturnType<typeof useTranslation>
-  /** None when nothing in it is closed. */
-  openSpoilers: (() => void) | undefined
-}) => (
-  <div className="flex flex-wrap items-center gap-x-4">
-    {openSpoilers && (
-      <button type="button" className={READY} onClick={openSpoilers}>
-        {WORDS.spoilers}
-      </button>
-    )}
-    {turn && (
-      <button
-        type="button"
-        aria-disabled={said === 'making'}
-        className={said === 'making' ? `${ACTION} text-fg-2` : READY}
-        onClick={press}
-      >
-        {WORDS.translation[turn]}
-      </button>
-    )}
-    <Outside
-      href={review.url}
-      label={WORDS.of(WORDS.open, review.author)}
-      className={READY}
-    >
-      {WORDS.open}
-    </Outside>
-  </div>
-)
 
 const LOOKS = {
   text: '',

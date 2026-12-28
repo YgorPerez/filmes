@@ -94,8 +94,12 @@ export const NAME_WORDS = {
   unknown: 'Esse nome não está no Catálogo',
   unknownLead:
     'Ninguém com esse endereço fez um filme do Catálogo, ou o endereço veio cortado.',
+} as const
+
+/** The app's words for filters that leave no title; the site has its own. */
+export const NAME_FILTERED = {
   nothingLeft: 'Nenhum título com esses filtros',
-  nothingLeftHint: 'Tire um filtro para ver os outros títulos.',
+  hint: 'Tire um filtro para ver os outros títulos.',
 } as const
 
 /** What the app asks for: whose page, for which profile, with what filters. */

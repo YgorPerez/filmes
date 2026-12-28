@@ -31,7 +31,10 @@ export const OTHER_VIDEOS = {
   /** With the trailer there, which comes with the page. */
   othersFailed: 'Não deu para carregar os outros vídeos.',
   close: 'Fechar o vídeo',
-  /** On the TV's player (#4521). */
+} as const
+
+/** The TV's own player of them (#4521), which the site does not load. */
+export const TV_VIDEO = {
   opening: 'Abrindo o vídeo',
   play: 'Continuar',
   pause: 'Pausar',

@@ -11,6 +11,7 @@ import type { PageTitles } from './facet-titles'
 import { Image } from './image'
 import { kindRow, kindStateOf } from './kind-choices'
 import {
+  NAME_FILTERED,
   NAME_WORDS,
   orderChips,
   ORDERED_FROM,
@@ -348,8 +349,8 @@ function Titles({
       )}
       {films.length === 0 && (
         <View className="gap-1">
-          <SectionTitle>{NAME_WORDS.nothingLeft}</SectionTitle>
-          <Text className={body}>{NAME_WORDS.nothingLeftHint}</Text>
+          <SectionTitle>{NAME_FILTERED.nothingLeft}</SectionTitle>
+          <Text className={body}>{NAME_FILTERED.hint}</Text>
         </View>
       )}
       <TitlesGrid

@@ -552,12 +552,7 @@ export const reasonsOn = (you: TitleYou): readonly ReasonSection[] =>
 
 /** The words of the title page on the phone and the TV. */
 export const TITLE_PAGE = {
-  rating: (rating: string) => `Classificação: ${rating}`,
   predicted: 'Nota prevista',
-  friends: 'Amigos que viram',
-  friendsAverage: (average: number) =>
-    `Média dos amigos: ${meanStarsLabel(average)}`,
-  friendSaw: FEED_ITEM.watched,
   /** What was written of the title in the Finder (#3832). */
   writeups: {
     title: 'Resenhas do Finder',
@@ -579,7 +574,6 @@ export const TITLE_PAGE = {
     open: 'Abrir a Resenha',
     /** The name of the sheet with one, and of the app's page of its comments. */
     by: (name: string) => `Resenha de ${name}`,
-    profile: (name: string) => `Ver o Perfil de ${name}`,
   },
   /** The reviews from Trakt (#3833), which it calls comments. */
   outside: {
@@ -587,8 +581,6 @@ export const TITLE_PAGE = {
     /** On one with spoilers in its text. */
     spoilers: 'Mostrar spoilers do texto',
     open: 'Abrir no Trakt',
-    /** Its own page, or a link of its text. */
-    notOpened: 'Não foi possível abrir o link.',
     translation: {
       make: 'Traduzir',
       making: 'Preparando a tradução…',
@@ -596,9 +588,6 @@ export const TITLE_PAGE = {
       original: 'Mostrar original',
       again: 'Mostrar tradução',
       failed: 'A tradução não funcionou.',
-      /** On the phone, where the text goes to that app. */
-      elsewhere: 'Traduzir no Google Tradutor',
-      notOpened: 'Não foi possível abrir o Google Tradutor.',
     },
     /** What a screen reader hears of a button of one review. */
     of: (words: string, author: string) => `${words}: ${author}`,
@@ -607,8 +596,6 @@ export const TITLE_PAGE = {
   showSpoiler: 'Mostrar spoiler',
   cast: 'Elenco',
   ficha: 'Ficha técnica',
-  imdb: 'Abrir no IMDb',
-  imdbNotOpened: 'Não foi possível abrir o IMDb.',
   /** From the entry shown to the other release, or back to the original (#3377). */
   otherRelease: (other: {
     readonly title: string
@@ -616,27 +603,42 @@ export const TITLE_PAGE = {
     readonly shown: boolean
   }) =>
     `${other.shown ? 'Lançamento original' : 'Outro lançamento'}: ${other.title}${other.year === null ? '' : ` (${other.year})`}`,
+  /** Over the Parecidos: the new Sessão with the title as its Parecido. */
+  similar: EXPLORE_WORDS.similar,
+  /** The ⋯ with the title's rare actions. */
+  more: 'Mais opções',
+  failed: 'Não foi possível salvar. Tente novamente.',
+} as const
+
+/** How long Não vi's Desfazer lasts, as the server holds it. */
+/** What only the app says on the page: apart, so that the site does not load
+ * it. */
+export const APP_TITLE_PAGE = {
+  rating: (rating: string) => `Classificação: ${rating}`,
+  friends: 'Amigos que viram',
+  imdb: 'Abrir no IMDb',
   lists: (total: number) => `Em ${plural(total, 'Lista', 'Listas')}`,
   listOf: (name: string, films: number) =>
     `de ${name} · ${plural(films, 'título', 'títulos')}`,
   favorites: (total: number) =>
     `Nos Favoritos de ${plural(total, 'pessoa', 'pessoas')}`,
-  actions: {
-    want: 'Quero ver',
-    unwant: 'Tirar da minha lista',
-    veto: 'Nunca mais',
-    unveto: (text: string) => `Tirar o Veto “${text}”`,
-  },
-  /** Over the Parecidos: the new Sessão with the title as its Parecido. */
-  similar: EXPLORE_WORDS.similar,
-  /** The ⋯ with the title's rare actions. */
-  more: 'Mais opções',
   /** This phone sends it once there is a connection. */
   pending: 'Salvo neste aparelho. O Finder envia quando a conexão voltar.',
-  failed: 'Não foi possível salvar. Tente novamente.',
+  writeups: {
+    profile: (name: string) => `Ver o Perfil de ${name}`,
+  },
+  /** On the phone, where the text goes to that app. */
+  translateElsewhere: 'Traduzir no Google Tradutor',
+  friendsAverage: (average: number) =>
+    `Média dos amigos: ${meanStarsLabel(average)}`,
+  notOpened: {
+    imdb: 'Não foi possível abrir o IMDb.',
+    /** The page of a review from Trakt, or a link of its text. */
+    link: 'Não foi possível abrir o link.',
+    translator: 'Não foi possível abrir o Google Tradutor.',
+  },
 } as const
 
-/** How long Não vi's Desfazer lasts, as the server holds it. */
 export const UNDO_MS = 10_000
 
 /** A menu exists only for three actions or more (map #2937, D37); fewer are
@@ -707,10 +709,15 @@ export const firstNames = <T>(names: readonly T[]) => ({
 
 export const moreNames = (count: number) => `mais ${count}`
 
+const ACTIONS = {
+  want: 'Quero ver',
+  unwant: 'Tirar da minha lista',
+  veto: 'Nunca mais',
+  unveto: (text: string) => `Tirar o Veto “${text}”`,
+} as const
+
 export const actionLabel = (action: TitleAction) =>
-  action.kind === 'unveto'
-    ? TITLE_PAGE.actions.unveto(action.text)
-    : TITLE_PAGE.actions[action.kind]
+  action.kind === 'unveto' ? ACTIONS.unveto(action.text) : ACTIONS[action.kind]
 
 /** One key for an action and its undo: pressed, it changes its words and
  * keeps its place and the TV's focus (#2884). */
