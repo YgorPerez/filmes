@@ -1,4 +1,5 @@
 import { imdbText } from './title-card.ts'
+import type { Translated } from './use-translation'
 
 export type EpisodeDetails = {
   synopsis?: string
@@ -21,10 +22,30 @@ export function episodeDetails(item: EpisodeDetails) {
   return {
     credits,
     rating: item.imdbRating == null ? undefined : imdbText(item.imdbRating),
-    synopsis:
-      item.synopsis && item.synopsisLanguage === 'en'
-        ? 'Em inglês · ' + item.synopsis
-        : item.synopsis,
+  }
+}
+
+/** The synopsis as she reads it now, the same in the card and in the sheet
+ * (#4419): the official one in Portuguese, the translation of the one in
+ * English, or that one. `label` says which, before the text. */
+export function episodeSynopsis(
+  { synopsis, synopsisLanguage }: EpisodeDetails,
+  translation?: Translated<string>,
+) {
+  const foreign = !!synopsis && synopsisLanguage === 'en'
+  const made =
+    foreign && translation?.of === synopsis && !translation.original
+      ? translation.made
+      : undefined
+  const english = foreign && made === undefined
+  return {
+    text: made ?? synopsis,
+    label: english
+      ? 'Em inglês'
+      : made === undefined
+        ? undefined
+        : 'Tradução automática',
+    english,
   }
 }
 

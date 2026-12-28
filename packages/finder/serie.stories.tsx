@@ -5,6 +5,7 @@ import { DownloadAction } from './downloads'
 import type { EpisodeRange } from './episode-ranges'
 import { EPISODE_MENU, episodeMark } from './episode-marks'
 import { BackLink } from './page-parts'
+import type { PhoneTranslator } from './phone-translator'
 import type { Season, ShelfData } from './client'
 import type { ShowProgress } from './personal'
 import { SeasonSelector } from './phone-episodes'
@@ -113,6 +114,8 @@ type Series = {
   lookupCode?: string
   /** The season its card stood for. */
   opensAt?: number
+  /** What the phone or the TV translates with. */
+  translator?: PhoneTranslator
 }
 
 const VILA: Series = {
@@ -196,7 +199,7 @@ function Episodes({
   }) => ReactNode
   viewer?: ShowProgressView
 }) {
-  const { show, seasons, resume, lookupCode, opensAt } = series
+  const { show, seasons, resume, lookupCode, opensAt, translator } = series
   const interrupted = resume?.episode?.episode
   const [current, setCurrent] = useState(opensAt)
   const [undo, setUndo] = useState<string>()
@@ -221,7 +224,12 @@ function Episodes({
     interrupted,
     viewer: now,
   })
-  const kept = useKeptSeason(chosen, places, { television, lookupCode })
+  const kept = useKeptSeason(chosen, places, {
+    television,
+    lookupCode,
+    title: show.title,
+    translator,
+  })
   const rows = seasonRows(kept, {
     progress: true,
     next: seasons[seasons.indexOf(chosen) + 1]?.number,

@@ -66,6 +66,18 @@ async function withNames(
     : said
 }
 
+/** A title of three letters or less ("It", "Her", "Up") is more often the
+ * everyday word. */
+const protectedNames = (names: readonly string[]) =>
+  names.filter((name) => name.length > 3)
+
+/** A text with no marks (#4419), with `names` left as they are written. */
+export const translatedText = (
+  text: string,
+  names: readonly string[],
+  translate: TranslateText,
+) => withNames(text, protectedNames(names), translate)
+
 /** `runs` with the look of `run` on `words`, where they are; a link whose
  * words are not there goes at the end. */
 function marked(
@@ -136,9 +148,7 @@ export async function translatedReview(
   names: readonly string[],
   translate: TranslateText,
 ): Promise<OutsideReviewView> {
-  // A title of three letters or less ("It", "Her", "Up") is more often the
-  // everyday word.
-  const kept = names.filter((name) => name.length > 3)
+  const kept = protectedNames(names)
   const blocks = await Promise.all(
     review.blocks.map(async ({ kind, runs }) => ({
       kind,

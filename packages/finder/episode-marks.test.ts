@@ -3,29 +3,51 @@ import assert from 'node:assert/strict'
 import {
   episodeCounts,
   episodeDetails,
+  episodeSynopsis,
   confirmEpisodes,
   saveEpisodes,
   episodeMark,
   episodeOffer,
 } from './episode-marks.ts'
 
-void test('details omit unknown credits and identify an English synopsis', () => {
+void test('details omit unknown credits', () => {
   const episode = {
-    synopsis: 'The storm.',
-    synopsisLanguage: 'en' as const,
     guests: ['Ana', 'Eva'],
     imdbRating: 8.2,
   }
   assert.deepEqual(episodeDetails(episode), {
     rating: 'IMDb 8,2',
-    synopsis: 'Em inglês · The storm.',
     credits: ['Participações · Ana, Eva'],
   })
   assert.deepEqual(episodeDetails({}), {
     rating: undefined,
-    synopsis: undefined,
     credits: [],
   })
+})
+
+void test('a synopsis says its language, and a translation of another text is never shown (#4419)', () => {
+  const english = { synopsis: 'The storm.', synopsisLanguage: 'en' as const }
+  const original = { text: 'The storm.', label: 'Em inglês', english: true }
+  const made = { of: 'The storm.', made: 'A tempestade.' }
+  assert.deepEqual(episodeSynopsis(english), original)
+  assert.deepEqual(episodeSynopsis(english, made), {
+    text: 'A tempestade.',
+    label: 'Tradução automática',
+    english: false,
+  })
+  assert.deepEqual(
+    episodeSynopsis(english, { ...made, original: true }),
+    original,
+  )
+  assert.deepEqual(
+    episodeSynopsis(english, { of: 'The calm.', made: 'A calmaria.' }),
+    original,
+  )
+  // Official Portuguese that came later takes the translation's place.
+  assert.deepEqual(
+    episodeSynopsis({ synopsis: 'A chuva.', synopsisLanguage: 'pt' }, made),
+    { text: 'A chuva.', label: undefined, english: false },
+  )
 })
 
 void test('batch confirmation counts only additions across seasons', () => {

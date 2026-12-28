@@ -155,6 +155,7 @@
     "./writeup-pages": "./writeup-pages.ts",
     "./outside-reviews": "./outside-reviews.ts",
     "./use-translation": "./use-translation.ts",
+    "./use-episode-synopsis": "./use-episode-synopsis.ts",
     "./review-translation": "./review-translation.ts",
     "./news-headlines": "./news-headlines.ts",
     "./social-views": "./social-views.ts",
