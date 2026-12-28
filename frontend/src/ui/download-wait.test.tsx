@@ -315,6 +315,22 @@ it('looks that take all of their time have her asked once 2 minutes went by with
   expect(player().recovering).toBe(UNKNOWN_PREPARATION)
 })
 
+it('her press has the 2 minutes when it was the server that had her asked too', async () => {
+  const { player, choose } = open()
+  await begin(() => player().play(0))
+  look = { unknown: true }
+  await pass(10_000)
+  expect(player().recovering).toBe(UNKNOWN_PREPARATION)
+  await pass(5 * MINUTE)
+  look = undefined
+  takes = TIMEOUT
+  await choose('again')
+  await pass(TIMEOUT + 10_000 + TIMEOUT - 1000)
+  expect(player().recovering).toBe(preparingNote('opens'))
+  await pass(1000)
+  expect(player().recovering).toBe(UNKNOWN_PREPARATION)
+})
+
 it('an answer between those starts the 2 minutes again, and the wait goes on', async () => {
   const { player } = open()
   await begin(() => player().play(0))

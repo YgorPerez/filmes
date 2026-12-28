@@ -93,17 +93,17 @@ class UnansweredWaitTest {
     private fun Asking.press(text: String) =
         screen().allViews.filterIsInstance<Button>().first { it.isShown && it.text.toString() == text }.performClick()
 
-    /** How long it took until she was asked. */
+    /** How many seconds it took until she was asked: a request takes a few milliseconds more on this clock. */
     private fun Asking.untilAsked(): Long {
         val began = SystemClock.elapsedRealtime()
         while (!says(UNKNOWN_PREPARATION)) {
             second()
             assertTrue("she is never asked", SystemClock.elapsedRealtime() - began < 60 * 60_000)
         }
-        return SystemClock.elapsedRealtime() - began
+        return (SystemClock.elapsedRealtime() - began) / 1_000
     }
-    /** A look with all of its time, and what goes before it. */
-    private val look = LOOK_MS + PlaybackRecovery.RESOLVER_TIMEOUT_MS
+    /** The seconds of a look with all of its time, and of what goes before it. */
+    private val look = (LOOK_MS + PlaybackRecovery.RESOLVER_TIMEOUT_MS) / 1_000
 
     @Test fun onThePhoneSheIsAskedOnceNobodyAnswersFor2Minutes() = asks(false)
     @Test fun onTheTvSheIsAskedOnceNobodyAnswersFor2Minutes() = asks(true)
@@ -137,6 +137,12 @@ class UnansweredWaitTest {
         viewing.answers += preparing(""","unknown":true""")
         repeat(10) { viewing.second() }
         assertTrue(viewing.says(UNKNOWN_PREPARATION))
+        // The server asked: her press has the 2 minutes too, however late it comes.
+        repeat(300) { viewing.second() }
+        viewing.press(PREPARATION_AGAIN)
+        viewing.settle()
+        assertTrue(viewing.says(preparingNote(WaitsOver.STARTS)))
+        assertEquals(look, viewing.untilAsked())
     }
 
     @Test fun onThePhoneCancelarDuringALookStartsNothing() = cancels(false)

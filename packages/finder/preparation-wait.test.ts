@@ -21,6 +21,7 @@ function wait() {
 }
 const UNSURE = { fileId: 'b', unsure: true }
 const ASKED = { fileId: 'b', unknown: true }
+const ASKED_BY_SERVER = { fileId: 'b', unknown: true as const }
 /** The looks until she is asked. */
 const until = (lost: () => unknown) => {
   for (let count = 1; ; count++) {
@@ -63,6 +64,16 @@ void test('"Tentar novamente" has 2 minutes from her press, and not from the que
     2,
   )
   pass(30 * 60_000)
+  looks.asks()
+  pass(60_000)
+  assert.deepEqual(looks.after(undefined, true), UNSURE)
+  assert.deepEqual(lost(60_000), ASKED)
+})
+
+void test('so has it when the server had her asked', () => {
+  const { pass, lost, looks } = wait()
+  assert.deepEqual(looks.after(ASKED_BY_SERVER, false), ASKED_BY_SERVER)
+  pass(5 * 60_000)
   looks.asks()
   pass(60_000)
   assert.deepEqual(looks.after(undefined, true), UNSURE)

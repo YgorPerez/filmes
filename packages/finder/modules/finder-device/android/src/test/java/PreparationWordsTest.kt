@@ -59,7 +59,7 @@ class PreparationWordsTest {
     }
 
     @Test fun sheIsAsked2MinutesAfterTheLastAnswerHoweverLongEachLookTakes() {
-        for ((takes, count) in listOf(0L to 12, 20_000L to 4, 60_000L to 2, 110_000L to 1)) {
+        for ((takes, count) in listOf(0L to 12, 20_000L to 4, 60_000L to 2, 90_000L to 2, 110_000L to 1)) {
             val looks = waiting()
             repeat(count - 1) { assertEquals("$takes", unsure, looks.lost(takes)) }
             assertEquals("$takes", asked, looks.lost(takes))
@@ -79,6 +79,16 @@ class PreparationWordsTest {
         looks.lost(60_000)
         assertEquals(asked, looks.lost(60_000))
         now += 30 * 60_000
+        looks.asks()
+        now += 60_000
+        assertEquals(unsure, looks.after(null, unanswered = true))
+        assertEquals(asked, looks.lost(60_000))
+    }
+
+    @Test fun soHasItWhenTheServerHadHerAsked() {
+        val looks = waiting()
+        assertEquals(asked, looks.after(asked, unanswered = false))
+        now += 5 * 60_000
         looks.asks()
         now += 60_000
         assertEquals(unsure, looks.after(null, unanswered = true))
