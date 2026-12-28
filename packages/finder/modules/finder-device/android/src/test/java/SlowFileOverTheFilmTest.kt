@@ -452,9 +452,14 @@ class SlowFileOverTheFilmTest {
         assertTrue(viewing.open().isNotEmpty())
     }
 
-    @Test fun aFileThatDoesNotOpenIsOneOfTheThree() {
+    @Test fun aFileThatDoesNotOpenIsOneOfTheThree() = theFifthIsNotAsked(shut = listOf(second, third, fourth))
+
+    @Test fun aFileThatDoesNotOpenCountsBesideTheSlowOnes() = theFifthIsNotAsked(shut = listOf(second), slow = listOf(third, fourth))
+
+    private fun theFifthIsNotAsked(shut: List<File>, slow: List<File> = emptyList()) {
         files = listOf(playing, second, third, fourth, fifth, lower)
         slow(playing, .8)
+        for (file in slow) slow(file)
         good(fifth, lower)
         val viewing = watching(held = 9_000)
         val asked = mutableListOf<String>()
@@ -467,7 +472,7 @@ class SlowFileOverTheFilmTest {
             for ((body, answer) in now) {
                 val file = files.single { it.id == body.getString("expectedFile") }
                 asked += file.id
-                answer(if (file in listOf(second, third, fourth)) JSONObject().put("error", "no_source") else source(file))
+                answer(if (file in shut) JSONObject().put("error", "no_source") else source(file))
             }
         }
         assertEquals("Then the quality below", lower.url, viewing.player().url)
