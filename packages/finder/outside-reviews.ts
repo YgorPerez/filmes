@@ -52,11 +52,12 @@ export function withoutSpoilers(
   })
 }
 
+const textOf = (blocks: readonly ReviewBlockView[]) =>
+  blocks.map(({ runs }) => runs.map((run) => run.text).join('')).join('\n\n')
+
 /** The text of `blocks` with its spoilers closed: what its start is cut from. */
 export const textInSight = (blocks: readonly ReviewBlockView[]) =>
-  withoutSpoilers(blocks)
-    .map(({ runs }) => runs.map((run) => run.text).join(''))
-    .join('\n\n')
+  textOf(withoutSpoilers(blocks))
 
 /** A run or a block with where it starts in the text in sight, counted in
  * characters: no two start at the same one. */
@@ -82,38 +83,23 @@ function placed(blocks: readonly ReviewBlockView[]): PlacedBlock[] {
 const LEFT_TO_RIGHT = /[a-z\u00c0-\u058f\u0900-\u1fff\u2c00-\ufb1c]/gi
 const RIGHT_TO_LEFT = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/g
 
-/** Which side the text is read from, by most of its letters: a review in
+/** Which side `text` is read from, by most of its letters: a review in
  * Arabic may start with the film's name in English, and Trakt may not say
  * its language. */
-function directionOf(blocks: readonly ReviewBlockView[]): 'ltr' | 'rtl' {
-  const text = blocks
-    .flatMap(({ runs }) => runs.map((run) => run.text))
-    .join('')
+export function directionOf(text: string): 'ltr' | 'rtl' {
   const count = (letters: RegExp) => text.match(letters)?.length ?? 0
   return count(RIGHT_TO_LEFT) > count(LEFT_TO_RIGHT) ? 'rtl' : 'ltr'
 }
 
-/** What a press on a review's button opens. */
-export type ReviewStep = 'spoiler' | 'more' | 'inline'
-
-/** What she reads of a review after `taken` presses, and what the next one
- * opens: all of it when it is a spoiler, then the rest of the text, then the
- * spoilers in it. */
-export function reading(review: OutsideReviewView, taken: number) {
-  const { blocks, start } = review
-  const steps: ReviewStep[] = []
-  if (review.spoiler) steps.push('spoiler')
-  if (start !== null) steps.push('more')
-  if (blocks.some(({ runs }) => runs.some((run) => run.spoiler)))
-    steps.push('inline')
-  const next = steps[taken]
-  const shown: readonly ReviewBlockView[] =
-    next === 'spoiler'
-      ? []
-      : next === 'more'
-        ? [{ kind: 'text', runs: [{ text: start ?? '' }] }]
-        : next === 'inline'
-          ? withoutSpoilers(blocks)
-          : blocks
-  return { next, dir: directionOf(blocks), blocks: placed(shown) }
+/** What she reads of a review once its card is open, which is the lock of one
+ * that is all a spoiler. The spoilers in the text have a lock of their own,
+ * and are out of it until they are `opened`. */
+export function reading({ blocks }: OutsideReviewView, opened: boolean) {
+  const locked =
+    !opened && blocks.some(({ runs }) => runs.some((run) => run.spoiler))
+  return {
+    locked,
+    dir: directionOf(textOf(blocks)),
+    blocks: placed(locked ? withoutSpoilers(blocks) : blocks),
+  }
 }

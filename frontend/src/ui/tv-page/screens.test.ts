@@ -183,6 +183,16 @@ class FakeVideo extends EventTarget {
   paused = true
   error = null
   videoWidth = 1920
+  webkitAudioDecodedByteCount: number | undefined = undefined
+  /** What was played: a jump starts another range. */
+  ranges: [number, number][] = []
+  get played() {
+    return {
+      length: this.ranges.length,
+      start: (at: number) => this.ranges[at]![0],
+      end: (at: number) => this.ranges[at]![1],
+    }
+  }
   load = () => undefined
   pause = () => void (this.paused = true)
   play = vi.fn<() => Promise<void>>()
@@ -250,6 +260,36 @@ test('a file that never opens, or stops loading, is given up', async () => {
   expect(heard).not.toContainEqual({ failed: 'media_stalled' })
   await vi.advanceTimersByTimeAsync(10_000)
   expect(heard).toContainEqual({ failed: 'media_stalled' })
+})
+
+test('a file with no sound says so once, in a browser that counts it', async () => {
+  const { video, player, heard, says } = browserPlayer()
+  const plays = async (bytes: number | undefined, seconds: number) => {
+    video.ranges = []
+    const opened = player.open('https://files.example/a.mkv', 0)
+    says('canplay')
+    await opened
+    video.paused = false
+    video.webkitAudioDecodedByteCount = bytes
+    for (let at = 0; at <= seconds; at += 0.5) {
+      video.ranges = [[0, at]]
+      says('timeupdate')
+    }
+  }
+  // It may say zero of every file: nothing is known of it yet.
+  await plays(0, 5)
+  await plays(undefined, 5)
+  expect(heard).toEqual([])
+  await plays(4096, 5)
+  await plays(0, 2)
+  expect(heard).toEqual([])
+  await plays(0, 5)
+  expect(heard).toEqual([{ failed: 'media_silent' }])
+  // A jump is not time played.
+  await plays(0, 0.5)
+  video.ranges.push([600, 600])
+  says('timeupdate')
+  expect(heard).toEqual([{ failed: 'media_silent' }])
 })
 
 test('only a refusal to start with sound asks for a key', async () => {

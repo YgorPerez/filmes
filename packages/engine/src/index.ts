@@ -42,6 +42,7 @@ export {
   toOthers,
   type Reason,
   type ReasonDetail,
+  type ReasonPicture,
 } from './evidence/reasons.ts'
 export {
   ratingText,
@@ -150,6 +151,7 @@ export {
 export * from './catalog/list-filter-fields.ts'
 export * from './catalog/facet-page.ts'
 export * from './catalog/film-page.ts'
+export { reasonImage, type ReasonImageRequest } from './catalog/reason-image.ts'
 export { RELEASES_AFTER, RELEASES_BEFORE } from './catalog/release-window.ts'
 export { refreshReleases } from './catalog/daily-releases.ts'
 export { refreshAgeRatings } from './catalog/additions.ts'
@@ -212,9 +214,9 @@ export {
 } from './catalog/full-crew.ts'
 export {
   filmReleases,
+  type FilmRelease,
   type FilmReleases,
   type FilmReleasesRequest,
-  type ForeignRelease,
   type ReleaseType,
 } from './catalog/film-releases.ts'
 export {
@@ -235,7 +237,9 @@ export {
   type CastMember,
   type DetailEntity,
   type FilmCrew,
+  type FilmCountry,
   type FilmDetails,
+  type FilmPictures,
   type FilmDetailsRequest,
   type FilmTag,
 } from './catalog/film-details.ts'

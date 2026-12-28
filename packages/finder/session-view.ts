@@ -4,6 +4,7 @@ import {
   REASONS,
   reasonSections,
   type ReasonLine,
+  type ReasonPicture,
   type ReasonSection,
 } from './title-reasons.ts'
 import type { WatchOffers } from './watch-offers.ts'
@@ -91,7 +92,7 @@ export function groupReasons(
 export type GroupTitle = {
   reasons: string[]
   synopsis?: string
-  about: Omit<TitleAbout, 'related'>
+  about: Omit<TitleAbout, 'related' | 'sagas'>
   watch?: WatchOffers
 }
 
@@ -138,6 +139,7 @@ type PersonReasons = {
       readonly text: string
       readonly source: string | null
     }[]
+    readonly picture?: ReasonPicture | null
   }[]
 }
 
@@ -172,8 +174,9 @@ const reasonLines = (
 ): ReasonLine[] =>
   reasons
     .filter((reason) => reason.against === against)
-    .map(({ text, source, details }) => ({
+    .map(({ text, source, details, picture }) => ({
       text,
+      ...(picture && { picture }),
       ...(source && { source: say(source) }),
       ...(details.length > 0 && {
         details: details.map((detail) => ({
@@ -264,12 +267,12 @@ export function personReasons(
   )
   return person.owner
     ? sections
-    : sections.map(({ title, lines }) => ({
+    : sections.map(({ title, ...section }) => ({
+        ...section,
         title:
           title === REASONS.for.title
             ? 'Por que vai gostar'
             : 'Por que pode não gostar',
-        lines,
       }))
 }
 

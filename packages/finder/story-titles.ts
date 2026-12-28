@@ -3,6 +3,7 @@
 // seasons of the series, Início's shelves, and clients that answer from
 // memory, with no server.
 import backdrop from '../../frontend/src/ui/fixture-posters/tt9000101-backdrop.svg?url'
+import face from '../../frontend/src/ui/fixture-posters/tt9000101.svg?url'
 import type { Episode, Profile, Season, ShelfData } from './client'
 import type { OutsideReviewView } from './outside-reviews'
 import { personalClient } from './personal'
@@ -13,6 +14,8 @@ import { FILMS } from './story-films'
 import { MANY_TITLES } from './story-other-titles'
 import { MANY_VIDEOS } from './story-other-videos'
 import { MANY_RELEASES } from './story-releases'
+import { SAGAS_OF_FAROL } from './story-sagas'
+import { STUDIO_LOGOS } from './story-studios'
 import type { TitlePage, TitleWriteupView } from './title-page'
 import { REASONS, type ReasonLine } from './title-reasons'
 import type { NewsHeadline } from './news-headlines.ts'
@@ -97,14 +100,30 @@ const THEMES = [
 export const REASONS_FOR: readonly ReasonLine[] = [
   {
     text: 'Você deu nota a 6 filmes com Marina Duarte: média 8,9, 1,4 acima da sua média.',
+    details: [
+      {
+        text: 'Você deu 10 a Cais (2010), também com Marina Duarte.',
+        source: 'Letterboxd',
+      },
+      {
+        text: 'Com Marina Duarte no elenco, como 4 filmes a que você deu nota alta, entre eles Cais (2010) e Maré Baixa (2015).',
+        source: 'Wikidata',
+      },
+    ],
+    picture: { kind: 'person', person: 'Q9000011', titles: [] },
   },
   {
     text: 'Você deu 9 a Cais (2010); das 1.204 pessoas que deram 8 ou mais a ele, 64% fizeram o mesmo com este.',
     source: 'MovieLens',
+    picture: {
+      kind: 'titles',
+      titles: [{ id: 'tt9000301', title: 'Cais (2010)' }],
+    },
   },
   {
     text: 'Você disse "amo o Caio Braga"; com Caio Braga no elenco.',
     source: 'Meu gosto',
+    picture: { kind: 'person', person: 'Q9000012', titles: [] },
   },
 ]
 
@@ -112,6 +131,23 @@ export const REASONS_AGAINST: readonly ReasonLine[] = [
   {
     text: 'Você deu nota a 2 filmes da série Faróis do Norte: média 3,0, 4,5 abaixo da sua média.',
     source: 'Wikidata',
+    picture: {
+      kind: 'titles',
+      titles: [
+        {
+          id: 'tt9000602',
+          title: 'Faróis do Norte 2 (2011)',
+        },
+        {
+          id: 'tt9000603',
+          title: 'Faróis do Norte (2009)',
+        },
+        {
+          id: 'tt9000605',
+          title: 'Faróis do Norte 3 (2013)',
+        },
+      ],
+    },
   },
 ]
 
@@ -130,29 +166,39 @@ export const FILM_PAGE: TitlePage = {
       {
         label: 'Direção',
         value: 'Helena Prates',
-        credits: [{ id: 'Q9000001', name: 'Helena Prates' }],
+        look: 'faces',
+        credits: [{ id: 'Q9000001', name: 'Helena Prates', photo: face }],
       },
       {
         label: 'Roteiro',
         value: 'Helena Prates, Caio Vilela, Iara Souto, Dora Lins, Beto Maia',
-        names: [
-          'Helena Prates',
-          'Caio Vilela',
-          'Iara Souto',
-          'Dora Lins',
-          'Beto Maia',
+        look: 'faces',
+        credits: [
+          { id: 'Q9000001', name: 'Helena Prates', photo: face },
+          { name: 'Caio Vilela' },
+          { name: 'Iara Souto' },
+          { id: 'Q9000014', name: 'Dora Lins' },
+          { name: 'Beto Maia' },
         ],
       },
-      { label: 'País', value: 'Brasil' },
+      {
+        label: 'País',
+        value: 'Brasil',
+        look: 'countries',
+        links: [{ name: 'Brasil', code: 'BR' }],
+      },
     ],
     cast: [
       { id: 'Q9000011', name: 'Marina Duarte', character: 'Lia' },
       { id: 'Q9000012', name: 'Otávio Reis', character: 'Seu Dito' },
       { name: 'Joana Lessa', character: 'Cida' },
     ],
-    related: [{ heading: 'Série: Trilogia da Maré', films: [...related] }],
-    distinctions: ['venceu o Kikito de Melhor Filme em Gramado'],
-    critics: ['91% no Rotten Tomatoes'],
+    sagas: SAGAS_OF_FAROL,
+    prizes: [
+      { id: 'Q9000902', name: 'Kikito de melhor filme', kind: 'win' },
+      { id: 'Q179808', name: 'Palma de Ouro', kind: 'nomination' },
+    ],
+    scores: [{ source: 'Rotten Tomatoes', score: 91 }],
   },
   watch: {
     link: null,
@@ -202,7 +248,7 @@ export const FILM_PAGE: TitlePage = {
     ],
     reasons: [
       { title: REASONS.for.title, lines: REASONS_FOR },
-      { title: REASONS.against.title, lines: REASONS_AGAINST },
+      { title: REASONS.against.title, against: true, lines: REASONS_AGAINST },
     ],
     actions: [{ kind: 'want' }, { kind: 'veto' }],
   },
@@ -246,7 +292,7 @@ export const SHOW_PAGE: TitlePage = {
       },
       { name: 'Davi Montes', character: 'Juca' },
     ],
-    critics: ['88% no Rotten Tomatoes'],
+    scores: [{ source: 'Rotten Tomatoes', score: 88 }],
   },
   you: {
     rating: 8,
@@ -354,17 +400,47 @@ export const WHOLE_CREW_PAGE: TitlePage = {
   about: {
     ...FILM_PAGE.about,
     ficha: [
-      { label: 'Direção', value: 'Helena Prates' },
-      { label: 'Roteiro', value: 'Helena Prates, Caio Vilela' },
+      {
+        label: 'Direção',
+        value: 'Helena Prates',
+        look: 'faces',
+        credits: [{ id: 'Q9000001', name: 'Helena Prates', photo: face }],
+      },
+      {
+        label: 'Roteiro',
+        value: 'Helena Prates, Caio Vilela',
+        look: 'faces',
+        credits: [
+          { id: 'Q9000001', name: 'Helena Prates', photo: face },
+          { id: 'Q9000013', name: 'Caio Vilela' },
+        ],
+      },
       { label: 'Autoria original', value: 'Célia Marinho' },
       { label: 'Fotografia', value: 'Davi Rocha' },
       { label: 'Montagem', value: 'Noemi Prado' },
-      { label: 'Música', value: 'Fábio Nunes' },
+      {
+        label: 'Música',
+        value: 'Fábio Nunes',
+        look: 'faces',
+        credits: [{ id: 'Q9000015', name: 'Fábio Nunes', photo: face }],
+      },
       { label: 'Produção', value: 'Gil Porto, Marta Reis' },
       { label: 'Produção de elenco', value: 'Hugo Alencar' },
       { label: 'Direção de arte', value: 'Olga Serra' },
       { label: 'Figurino', value: 'Tito Vidal' },
-      { label: 'Estúdios', value: 'Maré Filmes, Estúdio Azul' },
+      {
+        label: 'Estúdios',
+        value: 'Maré Filmes, Estúdio Azul',
+        look: 'studios',
+        links: [
+          {
+            name: 'Maré Filmes',
+            logo: STUDIO_LOGOS.dark,
+            facet: { kind: 'studio', id: 'Q1' },
+          },
+          { name: 'Estúdio Azul' },
+        ],
+      },
     ],
   },
 }
@@ -479,34 +555,13 @@ export const downloads = {
   saveDownloadOptions: async () => undefined,
 }
 
-const filmography = [
-  ...Array.from({ length: 9 }, (_, i) => ({
-    id: 'tt943051' + i,
-    title: 'Mar ' + (i + 1),
-    year: 2025,
-  })),
-  ...[...SIMILAR].sort((a, b) => b.year - a.year),
-]
-
 /** The title page's client: `page` for any title it reads. */
 export const titleClient = (page: TitlePage) => ({
   title: async () => page,
   similarTitles: async () => SIMILAR,
-  filmography: async (
-    _person: string,
-    _film: string,
-    id: string,
-    offset: number,
-  ) => ({
-    name: id === 'Q9000001' ? 'Helena Prates' : 'Marina Duarte',
-    biography: 'Atriz de cinema e televisão. '.repeat(24),
-    titles: filmography.slice(offset, offset + 12),
-    total: filmography.length,
-    size: 12,
-  }),
   fullCrew: async () => MANY_CREW,
   similarThemes: async () => THEMES,
-  foreignReleases: async () => MANY_RELEASES,
+  filmReleases: async () => MANY_RELEASES,
   otherTitles: async () => MANY_TITLES,
   otherVideos: async () => MANY_VIDEOS,
   outsideReviews: async () => OUTSIDE,
@@ -600,12 +655,28 @@ const NEWS: readonly NewsHeadline[] = [
     byline: 'Ada Vale and Ben Ode',
     date: '2012-11-20',
     url: 'https://www.theguardian.com/film/2012/invented-1',
+    photo: backdrop,
   },
   {
     headline: 'The Sand Lighthouse review – a slow burn',
     byline: null,
     date: '2012-10-05',
     url: 'https://www.theguardian.com/film/2012/invented-2',
+    photo: backdrop,
+  },
+  {
+    headline: 'The Sand Lighthouse takes the top prize in Venice',
+    byline: 'Ada Vale',
+    date: '2012-09-08',
+    url: 'https://www.theguardian.com/film/2012/invented-3',
+    photo: null,
+  },
+  {
+    headline: 'Rui Tavares: ‘I still dream of that staircase’',
+    byline: 'Ben Ode',
+    date: '2012-08-30',
+    url: 'https://www.theguardian.com/film/2012/invented-4',
+    photo: 'data:,',
   },
 ]
 
@@ -662,6 +733,7 @@ export const writtenReader = (go?: WriteupsReader['go']): WriteupsReader => ({
       next: null,
     }),
   },
+  origin: '',
   go,
 })
 

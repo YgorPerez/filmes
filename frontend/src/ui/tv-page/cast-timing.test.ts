@@ -97,18 +97,20 @@ function listedCopies(alternative: string) {
     alternative === 'direct'
       ? undefined
       : [next === 2 && alternative.startsWith('foreign') ? 'fr' : 'en']
-  return (alternative === 'foreign-then-direct' ? [1, 2, 3] : [1, 2]).map(
-    (next) => ({
-      next,
-      resolution: next === 2 && alternative === 'lower' ? 720 : 1080,
-      ambiguousAudio: (next === 2 && alternative === 'ambiguous') || undefined,
-      fileId: alternative === 'same-file' ? 'a'.repeat(64) : undefined,
-      codec: 'H.264',
-      audio: audio(next),
-      camera: (next === 2 && alternative === 'camera') || undefined,
-      release: 'Private.AAC',
-    }),
-  )
+  return (
+    ['foreign-then-direct', 'silent-winner'].includes(alternative)
+      ? [1, 2, 3]
+      : [1, 2]
+  ).map((next) => ({
+    next,
+    resolution: next === 2 && alternative === 'lower' ? 720 : 1080,
+    ambiguousAudio: (next === 2 && alternative === 'ambiguous') || undefined,
+    fileId: alternative === 'same-file' ? 'a'.repeat(64) : undefined,
+    codec: 'H.264',
+    audio: audio(next),
+    camera: (next === 2 && alternative === 'camera') || undefined,
+    release: 'Private.AAC',
+  }))
 }
 
 function grant() {
@@ -772,4 +774,34 @@ test('the direct winner receives the selected subtitles and reports them to the 
   track.dispatchEvent(new Event('load'))
   await advance(10)
   expect(link.state().frame).toMatchObject({ selectedSubtitles: 1 })
+})
+
+test('a promoted silent copy gives way once at its current position', async () => {
+  const { probes, resolving, link, troubles } = await baseline(
+    true,
+    'silent-winner',
+  )
+  await advance(2490)
+  const prepared = probes[0]!
+  let bytes = 4096
+  Object.defineProperties(prepared, {
+    webkitAudioDecodedByteCount: { get: () => bytes },
+    played: { value: { length: 1, start: () => 60, end: () => 65 } },
+  })
+  prepared.dispatchEvent(new Event('timeupdate'))
+  await advance(200)
+  prepared.currentTime = 65
+  bytes = 0
+  prepared.dispatchEvent(new Event('timeupdate'))
+  prepared.dispatchEvent(new Event('timeupdate'))
+  await advance(300)
+  expect(resolving).toHaveLength(3)
+  expect(troubles).toEqual([
+    { trouble: 'file_stopped', reason: 'media_silent' },
+  ])
+  expect(link.state().frame).toMatchObject({
+    source: 3,
+    playing: true,
+    position: 65_000,
+  })
 })

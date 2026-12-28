@@ -134,3 +134,7 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
 - **A busca não repete o que acabou de saber.** Decisão do Dono de 2026-12-27 (#4616), para a troca de qualidade ficar rápida. Do agente, da mesma data:
   - O servidor guarda na memória a lista do que cada conta do Real-Debrid já baixou. Por 1 minuto ela vale como está. Depois disso, e por até 30 minutos, a reprodução usa a lista guardada e o servidor lê outra ao lado, sem a fazer esperar. O arquivo que uma reprodução abriu entra na lista na hora, e o que uma conferência apagou sai. A lista é só uma pista: se o arquivo não está mais na conta, ele é adicionado de novo, como antes.
   - Um add-on que levou 1 segundo ou mais para falhar num título não é perguntado de novo sobre ele por 2 minutos, desde que outro add-on já tenha respondido. Procurar de novo ("Atualizar fontes") pergunta a todos.
+- **Um add-on lento não segura a reprodução.** Decisão do Dono de 2026-12-27 (#4616), como o AIOStreams faz. Do agente, da mesma data:
+  - A busca espera até 3 segundos por um arquivo tão bom quanto o do #3239. Depois disso, um que serve encerra a espera: em 720p ou mais, no idioma pedido. Numa qualidade escolhida para esta reprodução, serve o arquivo dela em qualquer idioma.
+  - Sem um arquivo que sirva, a busca espera os outros, como antes. O último arquivo que ela viu continua valendo a espera, e "Até 4K" continua esperando o 4K.
+  - Os add-ons que ficaram para trás seguem em segundo plano, e o que trazem entra na lista de "Fonte" quando chega.

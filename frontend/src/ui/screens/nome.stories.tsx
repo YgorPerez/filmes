@@ -3,7 +3,7 @@ import { type ComponentProps, useState } from 'react'
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import type { NameBiography } from '@filmes/engine'
 import { receiveFailures } from '@filmes/finder/failure-report'
-import type { NameSearch } from '#/content/name-search'
+import type { NameSearch } from '@filmes/finder/name-search'
 import { NameScreen } from '../name-screen'
 import { onScreen } from './screen.fixture'
 import {
@@ -44,6 +44,8 @@ export const Web: Story = {
       canvas.queryByRole('button', { name: /^Ordenar e exibir/ }),
     ).toBeNull()
     await expect(canvas.queryByRole('link', { name: 'Direção' })).toBeNull()
+    // How much of her work he has seen, as in the app (#4518).
+    await expect(canvas.getByText('2 filmes, 50% vistos')).toBeVisible()
     await expect(
       canvas.getByRole('link', { name: 'O que assistir com Helena Prado?' }),
     ).toBeVisible()

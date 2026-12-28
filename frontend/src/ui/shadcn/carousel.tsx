@@ -5,6 +5,7 @@ import {
   Suspense,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -52,6 +53,8 @@ const NO_ENDS: Ends = { canPrev: false, canNext: false }
 type CarouselState = {
   viewport: (node: HTMLElement | null) => void
   on: boolean
+  /** The card the row opens at. */
+  start: number
   /** Null until the row is measured. */
   ends: Ends | null
   prev: () => void
@@ -133,11 +136,40 @@ function showFocused(api: Api, on: boolean, target: Element) {
   const inView =
     card.left >= view.left + bleed - 1 && card.right <= view.right - bleed + 1
   if (inView) return
-  const index = api.slideNodes().indexOf(slot as HTMLElement)
+  showCard(api, api.slideNodes().indexOf(slot as HTMLElement))
+}
+
+/** Embla's row at the page that has the card. */
+function showCard(api: NonNullable<Api>, index: number) {
   const page = api
     .internalEngine()
     .slideRegistry.findIndex((group) => group.includes(index))
   if (page >= 0) api.scrollTo(page, true)
+}
+
+/** The row opens at the card `start`. Embla is there from the first render then: a row that took its
+ * place as the pointer came would move under it. */
+function useStart(api: Api | undefined, on: boolean, start: number) {
+  useEffect(() => {
+    if (!api || !on || start === 0) return
+    api.rootNode().scrollLeft = 0
+    api.reInit()
+    showCard(api, start)
+  }, [api, on, start])
+}
+
+/** The same with the browser's own scroll, also until Embla is there. */
+function scrollToCard(viewport: HTMLElement, on: boolean, index: number) {
+  const slot = viewport.querySelectorAll('[data-slot="carousel-item"]')[index]
+  const list = viewport.firstElementChild
+  if (!slot || !list) return
+  const room = parseFloat(getComputedStyle(list).paddingLeft)
+  // The list scrolls for a finger, and the viewport for a mouse.
+  const scroller = on ? viewport : list
+  scroller.scrollLeft +=
+    slot.getBoundingClientRect().left -
+    viewport.getBoundingClientRect().left -
+    room
 }
 
 type CarouselProps = {
@@ -146,6 +178,9 @@ type CarouselProps = {
   /** The row wraps from 900px (the Galeria's links): Embla runs only for a
    * fine pointer below that. */
   wrapsWide?: boolean
+  /** The card the row opens at, not the first. Another row in its place, by
+   * the `key` of its `CarouselContent`, opens at its own. */
+  start?: number
   children: ReactNode
 }
 
@@ -168,14 +203,16 @@ function usePendingScroll(api: Api | undefined, on: boolean) {
 export function Carousel({
   deferDrag = false,
   wrapsWide = false,
+  start = 0,
   children,
 }: CarouselProps) {
   const [dragless, setDragless] = useState(false)
   const drags = useMedia(wrapsWide ? NARROW_FINE_POINTER : FINE_POINTER)
   const on = drags === true && !dragless
   const [viewport, setViewport] = useState<HTMLElement | null>(null)
-  const [active, setActive] = useState(!deferDrag)
+  const [active, setActive] = useState(!deferDrag || start > 0)
   const [api, setApi] = useState<Api>()
+  useStart(api, on, start)
   const queueNext = usePendingScroll(api, on)
   const measured = useEnds(api, on, viewport)
   const ends = on || drags === null ? measured : NO_ENDS
@@ -200,7 +237,7 @@ export function Carousel({
   }
   return (
     <CarouselContext.Provider
-      value={{ viewport: setViewport, on, ends, prev, next }}
+      value={{ viewport: setViewport, on, start, ends, prev, next }}
     >
       {on && active && (
         <Suspense fallback={null}>
@@ -282,10 +319,17 @@ export function CarouselContent({
   'aria-label'?: string
   'aria-labelledby'?: string
 }) {
-  const { viewport, on } = useCarousel()
+  const { viewport, on, start } = useCarousel()
+  const [box, setBox] = useState<HTMLElement | null>(null)
+  useLayoutEffect(() => {
+    if (box && start > 0) scrollToCard(box, on, start)
+  }, [box, on, start])
+  useLayoutEffect(() => {
+    if (on) viewport(box)
+  }, [box, on, viewport])
   return (
     <div
-      ref={on ? viewport : undefined}
+      ref={setBox}
       data-slot="carousel-content"
       className={cx(
         'group-data-[carousel=on]/carousel:overflow-hidden',

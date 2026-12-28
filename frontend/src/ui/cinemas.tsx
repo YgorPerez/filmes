@@ -35,7 +35,9 @@ function CheckSeats({
   const [pending, setPending] = useState(false)
   async function check() {
     setPending(true)
-    await inventory.check(seatCheckKey(item)).finally(() => setPending(false))
+    await inventory
+      .check({ ids: [seatCheckKey(item)], purchase: false })
+      .finally(() => setPending(false))
   }
   return (
     <div className="flex flex-wrap gap-2">
@@ -43,7 +45,7 @@ function CheckSeats({
         <Button
           variant="secondary"
           onClick={check}
-          disabled={inventory.pending}
+          disabled={!!inventory.pending}
         >
           {pending ? 'Verificando assentos' : 'Verificar assentos'} ·{' '}
           {item.time}
@@ -270,7 +272,7 @@ export function Cinemas({
   const [search, setSearch] = useState(initialTitle ?? '')
   const [mode, setMode] = useState<boolean | null>(initialTitle ? false : null)
   const filters = useShowtimeFilters(owner)
-  const { inventory, updated, read } = useInventory(schedules, filters, refresh)
+  const { inventory, updated } = useInventory(schedules, filters, refresh)
   const { results, missing, excluded, blocks } = matchingFilms(
     updated,
     search,
@@ -299,7 +301,7 @@ export function Cinemas({
       />
       <ShowtimeFilters schedules={schedules} filters={filters} />
       <Coverage schedules={schedules} />
-      <SeatComparison items={results} pending={inventory.pending} read={read} />
+      <SeatComparison items={results} inventory={inventory} />
       <Exclusions excluded={excluded} />
       {!filters.invalid &&
         !filters.seats.invalid &&

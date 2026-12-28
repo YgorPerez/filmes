@@ -1,5 +1,6 @@
 import { composeStory } from '@storybook/react-vite'
 import { act } from 'react'
+import { screen, within } from 'storybook/test'
 import { expect, it, vi } from 'vite-plus/test'
 import meta, { TranslationPreparing } from '../../ui/outside-reviews.stories'
 
@@ -19,9 +20,12 @@ it('stops waiting, keeps the original and lets the reader try again', async () =
         },
       },
       play: async ({ canvas, userEvent }) => {
-        await userEvent.click(canvas.getByText('Resenhas do Trakt'))
-        const translate = await canvas.findByRole('button', {
-          name: 'Traduzir: Sample Long',
+        await userEvent.click(
+          await canvas.findByRole('button', { name: /Sample Long/ }),
+        )
+        const sheet = within(await screen.findByRole('dialog'))
+        const translate = await sheet.findByRole('button', {
+          name: 'Traduzir',
         })
         vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
         try {
@@ -31,8 +35,8 @@ it('stops waiting, keeps the original and lets the reader try again', async () =
             vi.advanceTimersByTime(300_000)
           })
           expect(signal?.aborted).toBe(true)
-          expect(canvas.getByText(/^The lighthouse/)).toBeVisible()
-          expect(canvas.getByText(/A tradução não funcionou/)).toBeVisible()
+          expect(sheet.getByText('lighthouse')).toBeVisible()
+          expect(sheet.getByText(/A tradução não funcionou/)).toBeVisible()
           expect(translate.getAttribute('aria-disabled')).toBe('false')
         } finally {
           vi.useRealTimers()

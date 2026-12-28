@@ -1,5 +1,6 @@
-import { errorFacts, isCancelled } from './error-facts.ts'
+import { errorFacts } from './error-facts.ts'
 import {
+  isCancelled,
   readWaiting,
   saveWaiting,
   WAITING,
