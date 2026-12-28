@@ -5,9 +5,14 @@ import type {
   ServiceTitle,
 } from '../sources/connected-service.ts'
 import type { ServiceId } from '../sources/service-ids.ts'
-import type { Agreement, Observation } from './service-agreement.ts'
-import { without } from './service-list.ts'
-import { changeOf } from './service-titles.ts'
+import {
+  isNumbered,
+  redated,
+  type Agreement,
+  type Observation,
+} from './service-agreement.ts'
+import { without, type PlacedEntry } from './service-list.ts'
+import { changeOf, lastWatched } from './service-titles.ts'
 
 // What may be written to a service where a title is one entry (`oneEntry`, #4232). By Simkl's documentation of 2026-12-27:
 //
@@ -181,12 +186,12 @@ export const FIELD = {
 } as const
 
 export const shares = (
-  a: Pick<ServiceTitle, 'ids'>,
-  b: Pick<ServiceTitle, 'ids'>,
+  a: Pick<ServiceTitle, 'kind' | 'ids'>,
+  b: Pick<ServiceTitle, 'kind' | 'ids'>,
 ) => {
   const bases = Object.keys(a.ids) as (keyof ServiceTitle['ids'])[]
   const shared = bases.find((base) => b.ids[base] !== undefined)
-  return shared !== undefined && a.ids[shared] === b.ids[shared]
+  return shared !== undefined && isNumbered(shared, a, b)
 }
 
 /** The season of an Episódio: an entry of an anime site may leave out its
@@ -233,18 +238,150 @@ export const isWide = (change: ServiceChange) =>
     change.title.kind === 'film' &&
     isAway(change.state))
 
+/** What the service has where a change says so. */
+export const toldBy = (change: ServiceChange) => ({
+  value:
+    change.change === 'rated'
+      ? change.rating
+      : change.change === 'state'
+        ? change.state
+        : change.change === 'watched'
+          ? ('watched' as const)
+          : null,
+  at: 'at' in change ? change.at : null,
+})
+
 /** Something of a title that is meant to leave. */
 export interface Taken {
   readonly field: Observation['field']
   readonly title: ServiceTitle
+  /** What the agreement last saw there. Anything else came since, and is not
+   * what is meant to leave. Absent: whoever asks has looked at the values. */
+  readonly seen?: {
+    readonly value: Observation['value']
+    readonly at?: string | null | undefined
+  }
+}
+
+/** Whether the service still has what was seen there. */
+const isStill = ({ seen }: Taken, change: ServiceChange) => {
+  if (seen === undefined) return true
+  const { value, at } = toldBy(change)
+  return value === seen.value && !redated(seen.at, at)
 }
 
 /** What the service may call one title of the Finder: as it goes there, and as
  * each entry of her list there that was placed on it. */
 export type Names = readonly ServiceTitle[]
 
-const isOne = (title: ServiceTitle, names: Names) =>
+export const isOne = (title: ServiceTitle, names: Names) =>
   names.some((name) => shares(title, name))
+
+/** Whether a list of changes may say something of the title: any of its things,
+ * or that it left. Without the number the service lists it by, it may. */
+export const touches = (
+  { changes, complete, listed }: ServiceRead,
+  names: Names,
+  base: NumberBase,
+) =>
+  changes.some(({ title }) => isOne(title, names)) ||
+  (complete?.some((title) => isOne(title, names)) ?? false) ||
+  (listed !== undefined &&
+    !names.some(({ ids }) => {
+      const id = ids[base]
+      return id !== undefined && listed.includes(id)
+    }))
+
+/** Whether the change is of the thing that is meant to leave. By another
+ * number it is the same title, but an entry of an anime site counts its
+ * episodes in its own way. */
+const isOf = (one: Taken, { change, title }: ServiceChange, names: Names) =>
+  one.field === FIELD[change] &&
+  (isSame(one.title, title) ||
+    (one.title.anime === title.anime &&
+      isOne(one.title, names) &&
+      samePlace(one.title, title)))
+
+/** Whether both are of one entry there: no number they both have differs. */
+const ofOneEntry = (a: ServiceTitle, b: ServiceTitle) => {
+  const both = (Object.keys(a.ids) as NumberBase[]).filter(
+    (base) => b.ids[base] !== undefined,
+  )
+  return both.length > 0 && both.every((base) => a.ids[base] === b.ids[base])
+}
+
+/** What a read leaves of the title, its changes taken in order. One that says
+ * that something left takes only that thing of that entry. */
+const standing = ({ changes }: ServiceRead, names: Names) => {
+  let left: ServiceChange[] = []
+  for (const change of changes) {
+    if (!isOne(change.title, names)) continue
+    if (toldBy(change).value !== null) left.push(change)
+    else
+      left = left.filter(
+        (one) =>
+          FIELD[one.change] !== FIELD[change.change] ||
+          !samePlace(one.title, change.title) ||
+          !ofOneEntry(one.title, change.title),
+      )
+  }
+  return left
+}
+
+/** Whether she has put something else there since the agreement saw it. */
+export const isNew = (one: Taken, read: ServiceRead, names: Names) =>
+  standing(read, names).some(
+    (change) => isOf(one, change, names) && !isStill(one, change),
+  )
+
+/** Whether a later read of the same run has something that the entries of the
+ * first one (`had`) did not: nothing of ours went there between the two, so she
+ * put it there. Each entry is compared with itself. */
+const isHers = (
+  change: ServiceChange,
+  had: readonly PlacedEntry[],
+  base: NumberBase,
+  since: number,
+) => {
+  const { title } = change
+  const { value, at } = toldBy(change)
+  const entry = had.find(({ ids }) => ids[base] === title.ids[base])
+  if (!entry) return true
+  if (change.change === 'rated')
+    return entry.rating !== value || redated(entry.ratedAt ?? null, at)
+  const watch =
+    title.number === undefined
+      ? entry.watched[0]
+      : entry.watched.find(
+          (one) =>
+            one.number === title.number &&
+            (one.season ?? 1) === (title.season ?? 1),
+        )
+  if (!watch) return true
+  const known = lastWatched(watch)
+  // Episodes marked in one go get their dates as soon as another one has its own.
+  return title.number !== undefined && known === null
+    ? at !== null && Date.parse(at) > since
+    : redated(known, at)
+}
+
+/** What she put there again, between two reads of one run, of a thing that is
+ * meant to leave. */
+export const givenAgain = (
+  { field, title }: Pick<Taken, 'field' | 'title'>,
+  read: ServiceRead,
+  names: Names,
+  had: readonly PlacedEntry[],
+  base: NumberBase,
+  since: number,
+) =>
+  field === 'state'
+    ? undefined
+    : standing(read, names).findLast(
+        (change) =>
+          isOf({ field, title }, change, names) &&
+          isHers(change, had, base, since),
+      )
 
 /** What stays of a title on the service once `taken` leaves, as it told all of
  * the title in this run; null when it did not, or does not have it. */
@@ -254,22 +391,15 @@ export function leftThere(
   taken: readonly Taken[],
 ) {
   if (read === null || !names.every((name) => toldAll(read, name))) return null
-  const has = read.changes.filter((change) => isOne(change.title, names))
+  const has = standing(read, names)
   if (has.length === 0) return null
-  // By another number it is the same title, but an entry of an anime site
-  // counts its episodes in its own way.
-  const same = (one: ServiceTitle, there: ServiceTitle) =>
-    isSame(one, there) ||
-    (one.anime === there.anime && isOne(one, names) && samePlace(one, there))
   const left = new Set(
     has
       .filter(
         (change) =>
           !byItself(change) &&
           !taken.some(
-            (one) =>
-              one.field === FIELD[change.change] &&
-              same(one.title, change.title),
+            (one) => isOf(one, change, names) && isStill(one, change),
           ),
       )
       .map(({ change }) => FIELD[change]),

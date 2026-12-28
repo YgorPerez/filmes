@@ -3,9 +3,13 @@
 import { Effect } from 'effect'
 import { afterEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
+  episodeHistory,
   forgetService,
   makeEngine,
+  personRate,
   personRatingsOf,
+  personSeen,
+  personSeenOf,
   setShowState,
   simklService,
   syncServices,
@@ -369,6 +373,613 @@ test('an undo keeps what she adds on Simkl right after its read', async () => {
   await run(undoServiceSends({ person, service: 'simkl' }))
   await sync(2)
   expect(there(HARBOR)?.episodes).toEqual(EPISODES)
+})
+
+/** Her second service, read after Simkl and before anything is sent. */
+const whileRead = () => {
+  const during = { does: () => {} }
+  const kitsu = new FakeService({ id: 'kitsu', sinceCursor: false }).connect(
+    person,
+  )
+  const live = liveOf(kitsu)
+  const all = simklScene(
+    {},
+    {
+      ...live,
+      read: (...args) => {
+        const { does } = during
+        during.does = () => {}
+        does()
+        return live.read!(...args)
+      },
+    },
+  )
+  return { ...all, kitsu, during }
+}
+
+test.each(['here', 'on the second service'])(
+  'a film listed %s and seen on Simkl meanwhile stays seen there',
+  async (where) => {
+    const { kitsu, during, site, sync, run, there, asks } = whileRead()
+    await sync(2)
+    if (where === 'here') await run(watchlistAdd({ person, film }))
+    else
+      kitsu.does(person, {
+        change: 'state',
+        title,
+        state: 'planned',
+        at: '2026-11-19T10:00:00Z',
+      })
+    during.does = () => {
+      site.put(seenFilm)
+    }
+    await sync()
+    expect(there()?.status).toBe('completed')
+    await sync(2)
+    expect(there()?.status).toBe('completed')
+    expect(await run(personSeenOf({ person, films: [film] }))).toHaveProperty(
+      film,
+    )
+    expect(await asks()).toEqual(SETTLED)
+  },
+)
+
+test('listing films costs one question more in the sync that sends them', async () => {
+  const { site, sync, run, asks, there } = simklScene()
+  await sync(2)
+  for (const id of FILMS.slice(0, 3))
+    await run(watchlistAdd({ person, film: id }))
+  expect(await asks()).toEqual([...SETTLED, ...SETTLED])
+  expect(FILMS.slice(0, 3).map((id) => there(id)?.status)).toEqual(
+    Array.from({ length: 3 }, () => 'plantowatch'),
+  )
+  site.asked.length = 0
+  await sync()
+  expect(await asks()).toEqual(SETTLED)
+})
+
+test('a film waits to be listed while Simkl does not say whether it moved', async () => {
+  const { site, sync, run, there } = simklScene()
+  await sync(2)
+  await run(watchlistAdd({ person, film }))
+  const real = () => SimklSite.prototype.activities.call(site)
+  let asked = 0
+  const said = vi
+    .spyOn(site, 'activities')
+    .mockImplementation(() => (++asked > 1 ? ({} as never) : real()))
+  await sync()
+  expect([asked, there()]).toEqual([2, undefined])
+  said.mockImplementation(() => real())
+  await sync()
+  expect(there()?.status).toBe('plantowatch')
+})
+
+test.each(['a new Nota', 'a new watch'])(
+  '%s on Simkl is not taken for the one that leaves',
+  async (what) => {
+    const { kitsu, during, site, sync, there } = whileRead()
+    site.put({ ...seenFilm, rating: 8, ratedAt: at })
+    await sync(2)
+    kitsu.does(
+      person,
+      { change: 'unwatched', title },
+      { change: 'unrated', title },
+    )
+    during.does = () => {
+      if (what === 'a new Nota') site.rate(77, 10)
+      else site.put({ ...there()!, watchedAt: '2026-11-20T09:00:00Z' })
+    }
+    await sync()
+    expect(there()).toMatchObject(
+      what === 'a new Nota'
+        ? { status: 'completed', rating: 10 }
+        : { status: 'completed', watchedAt: '2026-11-20T09:00:00Z' },
+    )
+  },
+)
+
+const NOW = '2026-11-20T10:00:00Z'
+const setNow = (now: string) => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date(now))
+}
+
+/** What the film is in each place after a few syncs, in which nothing moves
+ * any more. */
+const settles = async ({ sync, run, there, kitsu, asks }: Watched) => {
+  for (let i = 0; i < 4; i++) {
+    await sync()
+    if (vi.isFakeTimers()) vi.setSystemTime(Date.now() + 10 * 60_000)
+  }
+  const has = async () => ({
+    here: {
+      seen: film in (await run(personSeenOf({ person, films: [film] }))),
+      nota: film in (await run(personRatingsOf({ person, films: [film] }))),
+    },
+    simkl: {
+      seen: there()?.status === 'completed',
+      nota: there()?.rating ?? null,
+    },
+    kitsu: kitsu
+      .all(person)
+      .map(({ change }) => change)
+      .filter((change) => change !== 'state')
+      .toSorted(),
+  })
+  const settled = await has()
+  expect(await asks()).toEqual(SETTLED)
+  expect(await has()).toEqual(settled)
+  return settled
+}
+type Watched = Omit<ReturnType<typeof kitsuScene>, never>
+
+test.each([
+  // The day of a viewing says nothing of when she marked it.
+  ['a watch', 'while it is read', '2026-11-20T10:05:00Z'],
+  ['a watch of long ago', 'while it is read', '2025-05-01T20:00:00Z'],
+  ['a watch', 'after a refusal', '2026-11-20T10:05:00Z'],
+])(
+  '%s made again on Simkl %s stays everywhere (%s)',
+  async (_what, when, again) => {
+    setNow(NOW)
+    const all = whileRead()
+    const { kitsu, during, site, sync, there } = all
+    site.put(seenFilm)
+    await sync(2)
+    kitsu.does(person, { change: 'unwatched', title })
+    const rewatch = () => {
+      site.put({ ...there()!, watchedAt: again })
+    }
+    if (when === 'while it is read') during.does = rewatch
+    else {
+      site.refuses.add('/sync/history/remove')
+      await sync()
+      site.refuses.clear()
+      rewatch()
+    }
+    expect(await settles(all)).toEqual({
+      here: { seen: true, nota: false },
+      simkl: { seen: true, nota: null },
+      kitsu: ['watched'],
+    })
+    expect(there()?.watchedAt).toBe(again)
+  },
+)
+
+test('a Nota given again on Simkl with the same value stays everywhere', async () => {
+  setNow(NOW)
+  const all = whileRead()
+  const { kitsu, during, site, sync } = all
+  site.put({ ...seenFilm, rating: 8, ratedAt: at })
+  await sync(2)
+  kitsu.does(
+    person,
+    { change: 'unwatched', title },
+    { change: 'unrated', title },
+  )
+  during.does = () => {
+    site.runUntil(Date.parse('2026-11-20T10:05:00Z'))
+    site.rate(77, 8)
+  }
+  expect(await settles(all)).toEqual({
+    here: { seen: true, nota: true },
+    simkl: { seen: true, nota: 8 },
+    kitsu: ['rated'],
+  })
+})
+
+test('an episode watched again on Simkl after a refused removal stays', async () => {
+  setNow(NOW)
+  const all = whileRead()
+  const { kitsu, site, sync, there } = all
+  const episode = {
+    kind: 'episode',
+    ids: { imdb: HARBOR },
+    season: 1,
+    number: 1,
+  } as const
+  const show: SimklItem = {
+    kind: 'shows',
+    simkl: 501,
+    ids: { imdb: HARBOR },
+    title: 'Quiet Harbor',
+    status: 'watching',
+    watchedAt: at,
+    episodes: EPISODES,
+  }
+  site.put(show)
+  await sync(2)
+  kitsu.does(person, { change: 'unwatched', title: episode })
+  site.refuses.add('/sync/history/remove')
+  await sync()
+  site.refuses.clear()
+  const again: SimklItem['episodes'] = [
+    [1, 1, '2026-11-20T10:05:00Z'],
+    [1, 2, at],
+  ]
+  site.put({ ...show, episodes: again })
+  await sync(4)
+  expect(there(HARBOR)?.episodes).toEqual(again)
+  expect(
+    kitsu.all(person).filter(({ change }) => change === 'watched'),
+  ).toHaveLength(2)
+})
+
+// A date that changes with no edit of hers
+
+const PLAYS = ['2026-09-01T20:00:00Z', at] as const
+/** The film as seen on Simkl, and her second service, which the Finder only reads, with two plays of it. */
+const twoPlays = async () => {
+  setNow(NOW)
+  const kitsu = new FakeService({ id: 'kitsu', sinceCursor: false }).connect(
+    person,
+    PLAYS.map((day) => ({ change: 'watched', title, at: day })),
+  )
+  const live = liveOf(kitsu)
+  const all = {
+    kitsu,
+    ...simklScene(
+      {},
+      { ...live, connection: { ...live.connection, sendsAll: false } },
+    ),
+  }
+  all.site.put(seenFilm)
+  await all.sync(2)
+  return all
+}
+
+test.each([
+  ['moved to her list on Simkl', PLAYS[1]],
+  ['moved to her list on Simkl', PLAYS[0]],
+  ['taken out on Simkl', PLAYS[1]],
+])(
+  'a film %s stays so when she deletes a play elsewhere (%s)',
+  async (how, play) => {
+    const all = await twoPlays()
+    const { kitsu, site, sync, there } = all
+    if (how === 'taken out on Simkl') site.remove(77)
+    else site.put({ ...there()!, status: 'plantowatch', addedAt: NOW })
+    vi.setSystemTime(Date.now() + 10 * 60_000)
+    await sync(2)
+    vi.setSystemTime(Date.now() + 10 * 60_000)
+    const before = there()?.status
+    kitsu.losesPlay(person, title, play)
+    const { here, simkl } = await settles(all)
+    expect([here.seen, simkl.seen]).toEqual([false, false])
+    expect(there()?.status).toBe(before)
+  },
+)
+
+test('an episode unmarked here stays so when she deletes a play of it elsewhere', async () => {
+  setNow(NOW)
+  const episode = {
+    kind: 'episode',
+    ids: { imdb: HARBOR },
+    season: 1,
+    number: 1,
+  } as const
+  const kitsu = new FakeService({ id: 'kitsu', sinceCursor: false }).connect(
+    person,
+    PLAYS.map((day) => ({ change: 'watched', title: episode, at: day })),
+  )
+  const live = liveOf(kitsu)
+  const { site, sync, run, there } = simklScene(
+    {},
+    { ...live, connection: { ...live.connection, sendsAll: false } },
+  )
+  await sync(2)
+  expect(there(HARBOR)?.episodes).toHaveLength(1)
+  site.put({ ...there(HARBOR)!, episodes: EPISODES })
+  await sync(2)
+  await run(unmarkEpisodes({ person, episodes: ['tt9050711'] }))
+  await sync(2)
+  vi.setSystemTime(Date.now() + 10 * 60_000)
+  kitsu.losesPlay(person, episode, PLAYS[1])
+  await sync(3)
+  expect(there(HARBOR)?.episodes?.map(([, n]) => n)).toEqual([2])
+  expect(JSON.stringify(await run(episodeHistory(person)))).not.toContain(
+    'tt9050711',
+  )
+})
+
+test.each([
+  [77, 78],
+  [78, 77],
+])(
+  'a film with two entries on Simkl (%i and %i) stays unseen as she takes one out by hand',
+  async (newer, older) => {
+    setNow(NOW)
+    const all = kitsuScene()
+    const { kitsu, site, sync } = all
+    site.put(
+      { ...seenFilm, simkl: older, watchedAt: PLAYS[0] },
+      { ...seenFilm, simkl: newer, watchedAt: PLAYS[1] },
+    )
+    await sync(2)
+    kitsu.does(person, { change: 'unwatched', title })
+    await sync(2)
+    vi.setSystemTime(Date.now() + 10 * 60_000)
+    if (site.find({ simkl: newer })) site.remove(newer)
+    const { here, kitsu: other } = await settles(all)
+    expect([here.seen, other]).toEqual([false, []])
+  },
+)
+
+test.each([
+  ['undated', false],
+  ['undated', true],
+  ['dated', false],
+] as const)(
+  'an episode an undo puts back on Simkl stays out here (%s, dated by Simkl: %s)',
+  async (how, itself) => {
+    setNow(NOW)
+    const { kitsu, site, sync, run, there } = kitsuScene()
+    site.put({
+      kind: 'shows',
+      simkl: 501,
+      ids: { imdb: HARBOR },
+      title: 'Quiet Harbor',
+      status: how === 'undated' ? 'completed' : 'watching',
+      watchedAt: at,
+      episodes: [
+        [1, 1, how === 'undated' ? at : PLAYS[0]],
+        [1, 2, at],
+      ],
+    })
+    await sync(2)
+    const later = () => vi.setSystemTime(Date.now() + 10 * 60_000)
+    later()
+    await run(unmarkEpisodes({ person, episodes: ['tt9050711'] }))
+    await sync(2)
+    later()
+    site.datesUndated = itself
+    await run(undoServiceSends({ person, service: 'simkl' }))
+    for (let i = 0; i < 4; i++) {
+      later()
+      await sync()
+    }
+    expect(
+      there(HARBOR)
+        ?.episodes?.map(([, n]) => n)
+        .toSorted(),
+    ).toEqual([1, 2])
+    expect(JSON.stringify(await run(episodeHistory(person)))).not.toContain(
+      'tt9050711',
+    )
+    expect(
+      kitsu.all(person).filter(({ change }) => change === 'watched'),
+    ).toHaveLength(1)
+  },
+)
+
+test('a film with no day that an undo puts back on Simkl, which dates it, stays out here', async () => {
+  setNow(NOW)
+  const all = kitsuScene()
+  const { kitsu, site, sync, run } = all
+  site.put({ ...seenFilm, watchedAt: null })
+  await sync(2)
+  kitsu.does(person, { change: 'unwatched', title })
+  await sync(2)
+  vi.setSystemTime(Date.now() + 10 * 60_000)
+  site.datesUndated = true
+  await run(undoServiceSends({ person, service: 'simkl' }))
+  vi.setSystemTime(Date.now() + 10 * 60_000)
+  expect(await settles(all)).toEqual({
+    here: { seen: false, nota: false },
+    simkl: { seen: true, nota: null },
+    kitsu: [],
+  })
+})
+
+test('a removal of the same read as a new watch wins, as before', async () => {
+  setNow(NOW)
+  const all = kitsuScene()
+  const { kitsu, site, sync, there } = all
+  site.put(seenFilm)
+  await sync(2)
+  vi.setSystemTime(Date.now() + 10 * 60_000)
+  site.put({ ...there()!, watchedAt: '2026-11-20T10:05:00Z' })
+  kitsu.does(person, { change: 'unwatched', title })
+  expect(await settles(all)).toMatchObject({
+    here: { seen: false },
+    simkl: { seen: false },
+    kitsu: [],
+  })
+})
+
+test('a watch made while Simkl is read stays, though the second list does not come', async () => {
+  setNow(NOW)
+  const all = whileRead()
+  const { kitsu, during, site, sync, there } = all
+  site.put(seenFilm)
+  await sync(2)
+  kitsu.does(person, { change: 'unwatched', title })
+  during.does = () => {
+    site.put({ ...there()!, watchedAt: '2026-11-20T10:05:00Z' })
+    site.silent = true
+  }
+  await sync()
+  site.silent = false
+  expect(await settles(all)).toMatchObject({
+    here: { seen: true },
+    simkl: { seen: true },
+    kitsu: ['watched'],
+  })
+})
+
+test('an entry taken out on Simkl while it is read is no new watch of the other one', async () => {
+  setNow(NOW)
+  const all = whileRead()
+  const { kitsu, during, site, sync } = all
+  site.put(
+    { ...seenFilm, simkl: 77, watchedAt: PLAYS[1] },
+    { ...seenFilm, simkl: 78, watchedAt: PLAYS[0] },
+  )
+  await sync(2)
+  kitsu.does(person, { change: 'unwatched', title })
+  during.does = () => site.remove(77)
+  expect(await settles(all)).toMatchObject({ here: { seen: false }, kitsu: [] })
+})
+
+test('episodes with no day that an undo puts back stay out here when Simkl gives them one', async () => {
+  setNow(NOW)
+  const { site, sync, run, there } = kitsuScene()
+  const show: SimklItem = {
+    kind: 'shows',
+    simkl: 501,
+    ids: { imdb: HARBOR },
+    title: 'Quiet Harbor',
+    status: 'completed',
+    watchedAt: at,
+    episodes: EPISODES,
+  }
+  site.put(show)
+  await sync(2)
+  const later = () => vi.setSystemTime(Date.now() + 10 * 60_000)
+  const episodes = ['tt9050711', 'tt9050712']
+  await run(unmarkEpisodes({ person, episodes }))
+  await sync(2)
+  later()
+  await run(undoServiceSends({ person, service: 'simkl' }))
+  // It has them as finished in one go again, and then she watches another one.
+  const day = '2026-11-20T10:10:00Z'
+  const both = EPISODES.map(([season, n]) => [season, n, day] as const)
+  site.put({ ...show, watchedAt: day, episodes: both.map((one) => [...one]) })
+  await sync(2)
+  later()
+  const last = '2026-11-20T10:20:00Z'
+  site.put({
+    ...there(HARBOR)!,
+    status: 'watching',
+    watchedAt: last,
+    episodes: [
+      ...both.map((one) => [...one] as [number, number, string]),
+      [2, 1, last],
+    ],
+  })
+  for (let i = 0; i < 3; i++) {
+    later()
+    await sync()
+  }
+  const history = JSON.stringify(await run(episodeHistory(person)))
+  expect(episodes.filter((id) => history.includes(id))).toEqual([])
+  expect(history).toContain('tt9050713')
+  expect(there(HARBOR)?.episodes).toHaveLength(3)
+})
+
+test('a film with no day kept back for its Nota comes back once she watches it on Simkl', async () => {
+  setNow(NOW)
+  const all = kitsuScene()
+  const { kitsu, site, sync, there } = all
+  site.put({ ...seenFilm, watchedAt: null, rating: 8, ratedAt: at })
+  await sync(2)
+  kitsu.does(person, { change: 'unwatched', title })
+  await sync(2)
+  expect(there()?.status).toBe('completed')
+  site.put({ ...there()!, watchedAt: '2026-11-20T10:05:00Z' })
+  expect(await settles(all)).toEqual({
+    here: { seen: true, nota: true },
+    simkl: { seen: true, nota: 8 },
+    kitsu: ['rated', 'watched'],
+  })
+})
+
+test('the date Simkl gives to a watch of the Finder is no edit of hers', async () => {
+  setNow(NOW)
+  const all = whileRead()
+  const { kitsu, site, sync, run, there } = all
+  await sync(2)
+  await run(personSeen({ person, film, watched: '2026-10-02' }))
+  await sync()
+  // Taken out here while Simkl, which has it with a date of its own, answers no read.
+  site.put({ ...there()!, watchedAt: '2026-10-02T12:34:00Z' })
+  kitsu.does(person, { change: 'unwatched', title })
+  site.answers.push(Response.json({ error: 'down' }, { status: 400 }))
+  await sync()
+  vi.setSystemTime(Date.now() + 10 * 60_000)
+  expect(await settles(all)).toEqual({
+    here: { seen: false, nota: false },
+    simkl: { seen: false, nota: null },
+    kitsu: [],
+  })
+})
+
+test('a Nota taken out on Simkl holds nothing back there', async () => {
+  const all = whileRead()
+  const { kitsu, site, sync, there } = all
+  site.put({ ...seenFilm, rating: 8, ratedAt: at })
+  await sync(2)
+  site.put({ ...there()!, watchedAt: '2026-10-03T21:00:00Z' })
+  site.rate(77, null)
+  kitsu.does(person, { change: 'unwatched', title })
+  await sync(3)
+  expect(there()).toBeUndefined()
+  expect(await settles(all)).toMatchObject({ here: { seen: false }, kitsu: [] })
+})
+
+test('nor that of a show', async () => {
+  const { site, sync, run, there, asks } = simklScene()
+  await run(watchlistAdd(listing))
+  await sync(2)
+  site.rate(there(HARBOR)!.simkl, 8)
+  await sync(2)
+  site.put({ ...there(HARBOR)!, title: 'Changed there' })
+  site.rate(there(HARBOR)!.simkl, null)
+  await run(watchlistRemove(listing))
+  await sync(3)
+  expect(there(HARBOR)).toBeUndefined()
+  expect(await asks()).toEqual(SETTLED)
+})
+
+test.each(['a show', 'an episode of a show'])(
+  'a film taken out on Simkl leaves, though %s there has its TMDB number',
+  async (what) => {
+    const { site, sync, run, there } = simklScene()
+    const ids = { imdb: film, tmdb: '9001' }
+    site.put({ ...seenFilm, ids })
+    await sync(2)
+    await run(personRate({ person, ratings: [{ film, rating: 4 }] }))
+    await sync()
+    expect(there()?.rating).toBe(4)
+    site.remove(77)
+    site.put({
+      kind: 'shows',
+      simkl: 501,
+      ids: { imdb: HARBOR, tmdb: '9001' },
+      title: 'Quiet Harbor',
+      status: 'watching',
+      rating: 7,
+      ratedAt: at,
+      episodes: what === 'a show' ? [] : EPISODES,
+    })
+    await sync(3)
+    expect(
+      Object.keys(await run(personRatingsOf({ person, films: [film] }))),
+    ).toEqual([])
+    expect(there()).toBeUndefined()
+  },
+)
+
+test('what is kept back is not read again for a change of another title', async () => {
+  const { site, run, asks, there } = await listedWithNota(false)
+  expect(await asks()).toEqual(SETTLED)
+  // The Finder sends one, and she takes another out there.
+  await run(personSeen({ person, film: FILMS[1]!, watched: '2026-10-02' }))
+  await asks()
+  const since = expect.stringMatching('^/sync/all-items/movies.*since$')
+  expect(await asks()).toEqual([...SETTLED, since])
+  site.put({ ...seenFilm, simkl: 78, ids: { imdb: FILMS[2]! } })
+  await asks()
+  site.remove(78)
+  expect(await asks()).toEqual([
+    ...SETTLED,
+    '/sync/all-items?extended=simkl_ids_only',
+  ])
+  expect(there()).toMatchObject({ status: 'completed', rating: 8 })
+  // Its own change still lets it go.
+  site.rate(77, null)
+  await asks()
+  expect(there()).toMatchObject({ status: 'plantowatch' })
 })
 
 // Smaller
