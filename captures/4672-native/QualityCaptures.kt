@@ -35,6 +35,14 @@ import org.robolectric.annotation.GraphicsMode
 class QualityCaptures {
     @get:Rule val screens = Screens()
 
+    /** The app's theme has no title bar. The module alone has no theme, and Android's own would put one over the player. */
+    class Screen : LanguageOrderTest.Viewing() {
+        override fun onCreate(savedInstanceState: android.os.Bundle?) {
+            setTheme(android.R.style.Theme_Material_NoActionBar)
+            super.onCreate(savedInstanceState)
+        }
+    }
+
     private class Copy(val n: Int, val height: Int, val gigabytes: Long) {
         val id = "$n".repeat(64)
     }
@@ -114,7 +122,7 @@ class QualityCaptures {
     private fun capture(device: String, tv: Boolean) {
         InstrumentationRegistry.getInstrumentation().setInTouchMode(!tv)
         shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature("amazon.hardware.fire_tv", tv)
-        val viewing = screens.open(LanguageOrderTest.Viewing::class.java, Intent().putExtra("viewing", """{"film":"tt9050701",
+        val viewing = screens.open(Screen::class.java, Intent().putExtra("viewing", """{"film":"tt9050701",
             "household":"home","attendees":["bruno"],"playbackProfile":{"preferredAudioLanguage":"de","fallbackAudioLanguage":"en",
             "subtitleLanguage":"pt","maxResolution":2160,"subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium",
             "subtitleStyle":"white"}}""")).get()
