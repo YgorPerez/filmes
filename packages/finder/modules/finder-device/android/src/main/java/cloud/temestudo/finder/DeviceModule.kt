@@ -276,6 +276,16 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
         window.decorView.post { window.decorView.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK) }
     }
 
+    /** The pairing screen's window stays on while its code shows (#4635), so the screensaver of Fire OS or Google TV
+     * doesn't pause the app before the Dono confirms. Only this window's flag: the player's views keep their own. */
+    fun keepAwake(on: Boolean) {
+        val activity = reactApplicationContext.currentActivity ?: return
+        activity.runOnUiThread {
+            val flag = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+            if (on) activity.window.addFlags(flag) else activity.window.clearFlags(flag)
+        }
+    }
+
     fun crashed(failure: String) = AppCrashes.screens(reactApplicationContext, JSONObject(failure))
 
     override fun invalidate() {
