@@ -273,7 +273,7 @@ test('an empty or missing answer keeps the season it had, and says why', async (
   )
   const before = await fixture.ok(seasonPreviews(SHOW, 1), vars)
   const said = vi.spyOn(console, 'log').mockReturnValue()
-  onTestFinished(() => void said.mockRestore())
+  onTestFinished(() => said.mockRestore())
   const season = async (day: string) => {
     const at = { ...vars, FILMES_HOJE: day }
     await fixture.ok(nameWatchedShows, at)
