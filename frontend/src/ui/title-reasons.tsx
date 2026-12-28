@@ -31,8 +31,9 @@ function Fold({ label, children }: { label: string; children: ReactNode }) {
 const reasonKey = (line: ReasonLine) => line.text
 
 /** As many cards to a row as its column holds, whatever that is wide. */
-const GRID =
-  'grid grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),1fr))] gap-3'
+const GRID = {
+  gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 19rem), 1fr))',
+}
 
 /** The three that count most, named by the element `titled` is the id of,
  * and the rest in their fold. */
@@ -49,14 +50,14 @@ function Lines({
   const more = REASONS.more(rest.length)
   return (
     <>
-      <ul aria-labelledby={titled} className={GRID}>
+      <ul aria-labelledby={titled} className="grid gap-3" style={GRID}>
         {shown.map((line) => (
           <ReasonCard key={reasonKey(line)} line={line} against={against} />
         ))}
       </ul>
       {rest.length > 0 && (
         <Fold label={more}>
-          <ul aria-label={more} className={`mt-1.5 ${GRID}`}>
+          <ul aria-label={more} className="mt-1.5 grid gap-3" style={GRID}>
             {rest.map((line) => (
               <ReasonCard key={reasonKey(line)} line={line} against={against} />
             ))}
