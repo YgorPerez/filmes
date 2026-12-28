@@ -20,7 +20,7 @@ const SCREEN = '../../../packages/finder/use-screen.ts'
 const KEPT = '../../../packages/finder/use-kept-pages.ts'
 const { useScreen } = await vi.importActual<{
   useScreen: () => {
-    screen: { shelf?: unknown }
+    screen: { kind: string; shelf?: unknown }
     open: (
       load: () => Promise<{ kind: string }>,
       options?: { shelves: boolean },
@@ -65,23 +65,77 @@ async function launch() {
     })
     stop()
   }
-  return { result, refresh }
+  return { result, refresh, home }
 }
 
-test('a late home refresh does not start a second playback approval (#5057)', async () => {
-  const { result, refresh } = await launch()
-  const start = vi.fn<() => Promise<{ kind: string }>>(async () => ({
-    kind: 'administration',
-    section: 'playback',
-  }))
-  await act(() => result.current.open(start))
-  await refresh()
-  expect(start).toHaveBeenCalledTimes(1)
-})
+test.each(['pending', 'approved'])(
+  'a late refresh does not repeat a %s playback approval (#5057)',
+  async (stage) => {
+    const approval = Promise.withResolvers<void>()
+    const { result, refresh } = await launch()
+    const start = vi.fn<() => Promise<{ kind: string }>>(async () => {
+      await approval.promise
+      return { kind: 'administration', section: 'playback' }
+    })
+    await act(async () => {
+      const opening = result.current.open(start)
+      if (stage === 'pending') await refresh()
+      approval.resolve()
+      await opening
+    })
+    if (stage === 'approved') await refresh()
+    expect(result.current.screen.kind).toBe('administration')
+    expect(start).toHaveBeenCalledTimes(1)
+  },
+)
 
 test('the new shelves still replace the saved ones on Home', async () => {
   const { result, refresh } = await launch()
   expect(result.current.screen.shelf).toBe('old')
   await refresh()
   expect(result.current.screen.shelf).toBe('new')
+})
+
+test('a shelf refreshed while waiting for sessions opens with the newer rows', async () => {
+  const { result, refresh, home } = await launch()
+  const sessions = Promise.withResolvers<void>()
+  const cached = Promise.withResolvers<void>()
+  const viewers = vi.fn<() => ReturnType<typeof home>>(async () => {
+    const screen = await home()
+    cached.resolve()
+    await sessions.promise
+    return screen
+  })
+  await act(async () => {
+    const opening = result.current.open(viewers, { shelves: false })
+    await cached.promise
+    await refresh()
+    expect(viewers).toHaveBeenCalledTimes(1)
+    sessions.resolve()
+    await opening
+  })
+  expect(result.current.screen.shelf).toBe('new')
+})
+
+test('a superseded opening cannot replay its pending refresh on either shelf', async () => {
+  const { result, refresh } = await launch()
+  const sessions = Promise.withResolvers<void>()
+  const previous = vi.fn<() => Promise<{ kind: string }>>(async () => {
+    await sessions.promise
+    return { kind: 'shelf', shelf: 'previous' }
+  })
+  const next = vi.fn<() => Promise<{ kind: string }>>(async () => ({
+    kind: 'shelf',
+    shelf: 'next',
+  }))
+  await act(async () => {
+    const opening = result.current.open(previous)
+    await refresh()
+    await result.current.open(next)
+    sessions.resolve()
+    await opening
+  })
+  expect(previous).toHaveBeenCalledTimes(1)
+  expect(next).toHaveBeenCalledTimes(1)
+  expect(result.current.screen.shelf).toBe('next')
 })
