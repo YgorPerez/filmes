@@ -65,8 +65,8 @@ internal class PlayerControls(context: Context, private val television: Boolean)
             field = value
             bands()
         }
-    /** The frame at a point of the title (#1948), shown over the bar while scrubbing; none shows only the time. */
-    var thumbnail: (Long) -> Bitmap? = { null }
+    /** Saved frames around a point of the title. The phone requests only the centre. */
+    var thumbnails: (Long, Int) -> List<Bitmap?> = { _, _ -> emptyList() }
     /** The frame and its time come and go over the bar, where the subtitle is. */
     var onPreview: (Boolean) -> Unit = {}
 
@@ -141,24 +141,40 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     }
     /** The bar's first line: the seek bar between its times. */
     private val seekRow = LinearLayout(context)
-    private val previewFrame = ImageView(context).apply {
-        tag = "seek-thumbnail"
-        scaleType = ImageView.ScaleType.CENTER_CROP
-        setBackgroundColor(token(R.color.finder_canvas))
-        outlineProvider = object : ViewOutlineProvider() {
-            override fun getOutline(view: View, outline: Outline) =
-                outline.setRoundRect(0, 0, view.width, view.height, dp(6).toFloat())
+    private val radius = if (television) 2 else 0
+    private val previewFrames = (-radius..radius).map { offset ->
+        ImageView(context).apply {
+            if (offset == 0) tag = "seek-thumbnail"
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            setBackgroundColor(token(R.color.finder_canvas))
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) =
+                    outline.setRoundRect(0, 0, view.width, view.height, dp(6).toFloat())
+            }
+            clipToOutline = true
+            visibility = INVISIBLE
         }
-        clipToOutline = true
-        visibility = GONE
+    }
+    private val strip = LinearLayout(context).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        previewFrames.forEachIndexed { index, image ->
+            val width = when {
+                !television -> 160
+                index == radius -> 224
+                else -> 128
+            }
+            addView(image, LinearLayout.LayoutParams(dp(width), dp(width * 9 / 16)).apply {
+                if (index > 0) leftMargin = dp(6)
+            })
+        }
     }
     private val previewTime = clockText()
-    /** Over the bar while scrubbing: the frame there, when the local server made it, over its time. */
+    /** Empty slots keep the landing frame over its time, even at either end of the title. */
     private val preview = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
         visibility = GONE
-        addView(previewFrame, LinearLayout.LayoutParams(dp(if (television) 224 else 160), dp(if (television) 126 else 90)))
+        addView(strip, LinearLayout.LayoutParams(-2, -2))
         addView(previewTime, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(4) })
     }
     /** The phone's volume in percent, from each change of it until a second later (#3943). [level] says it to TalkBack. */
@@ -865,9 +881,13 @@ internal class PlayerControls(context: Context, private val television: Boolean)
      */
     private fun preview(at: Int, from: Int? = null) {
         bar.mark = from
-        val frame = thumbnail(at.toLong())
-        previewFrame.setImageBitmap(frame)
-        previewFrame.visibility = if (frame != null) VISIBLE else GONE
+        val frames = thumbnails(at.toLong(), radius)
+        previewFrames.forEachIndexed { index, image ->
+            val frame = frames.getOrNull(index)
+            image.setImageBitmap(frame)
+            image.visibility = if (frame != null) VISIBLE else INVISIBLE
+        }
+        strip.visibility = if (frames.any { it != null }) VISIBLE else GONE
         previewTime.text = barClock(at)
         preview.visibility = VISIBLE
         transport.alpha = 0f
