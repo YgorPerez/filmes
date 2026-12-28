@@ -236,9 +236,9 @@ class RailFocusTest {
 
     private fun key(action: Int, code: Int) = rail.dispatchKeyEvent(KeyEvent(action, code))
 
-    /** As the window hands it on. */
+    /** To what has the focus, as the window hands it on. */
     private fun ok(action: Int) = KeyEvent(action, KeyEvent.KEYCODE_DPAD_CENTER).let {
-        if (!rail.dispatchKeyEvent(it)) root.dispatchKeyEvent(it)
+        if (!rail.dispatchKeyEvent(it)) root.findFocus().dispatchKeyEvent(it)
     }
 
     /** OK on Início, and Down to Explorar before Início is there: its card comes with the focus in it. */
