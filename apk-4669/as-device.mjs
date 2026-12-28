@@ -231,9 +231,16 @@ async function start(film, height) {
   return r
 }
 
+/** An app from before the field `marksAudio`: it says that a quality was picked,
+ * and not whether the row was marked. */
+let older = false
 /** What a request says of a quality picked in this play, and of one kept from an
  * earlier play. */
-const PICKED = (height) => ({ exactQuality: height, anyAudio: true })
+const PICKED = (height) => ({
+  exactQuality: height,
+  anyAudio: true,
+  ...(!older && { marksAudio: true }),
+})
 const KEPT = (height) => ({ exactQuality: height })
 
 /** What a player does with a clip it is offered. Over a film that plays, the
@@ -367,18 +374,28 @@ async function further(
 /** A pick of `asked` in this play, over the film in `playing` or, with none,
  * while the title opens. Only clips of `opens` may be asked for after it, and
  * with none it opens nothing. `voice` is one picked by hand, a hard limit, and
- * `row` the language of a row marked as only in it. */
+ * `row` the language of a row marked as only in it, which goes in the place of
+ * the one asked for. With `only`, no language but hers is allowed. */
 async function pick(
   film,
   asked,
   opens,
-  { playing, ceiling, voice, row, what = `${film}, ${asked}p picked` } = {},
+  {
+    playing,
+    ceiling,
+    voice,
+    row,
+    only,
+    what = `${film}, ${asked}p picked`,
+  } = {},
 ) {
   const wanted = row ?? voice ?? 'pt-BR'
   await begin(what, opens ?? asked, opens !== undefined, wanted.slice(0, 2))
   const more = {
     ...(ceiling && { maxResolution: ceiling }),
     ...(voice && { requestedAudio: voice }),
+    ...(row && !older && { audio: row }),
+    ...(only && !voice && { acceptedAudio: [...(row ? [row] : []), 'pt-BR'] }),
   }
   const done = await askOn(
     film,
@@ -407,6 +424,22 @@ async function castPick(film, height, listed) {
     reasons.push(`${r.status} ${r.error}`)
   }
   return reasons.join()
+}
+/** What Cast asks once the file it picked breaks: with no steps, so one answer
+ * brings what plays next. */
+async function castGoesOn(film, asked, failedFiles, more = {}) {
+  const r = await through(film, {
+    step: undefined,
+    blocked: undefined,
+    links: undefined,
+    from: 0,
+    ...PICKED(asked),
+    failedFiles,
+    ...more,
+  })
+  return r.url
+    ? offered(r, asked, undefined, failedFiles)
+    : { why: `${r.status} ${r.error}` }
 }
 /** The film that played before a pick that failed is still there. */
 async function filmGoesOn(film, height, url) {
@@ -666,10 +699,79 @@ check(
 )
 const row = await pick(NIGHT, 480, 480, {
   row: 'en',
+  only: true,
   what: `${NIGHT}, the row of 480p, marked as only in English`,
 })
 check('the marked row plays English', plays(row, 480), `${row.opened}p`)
 await start(NIGHT, 1080)
+await begin(`${NIGHT}, the next playback, with the 480p kept`, 1080, true)
+const again = await askOn(NIGHT, KEPT(480))
+check('it is in Portuguese again', plays(again, 1080), `${again.opened}p`)
+await begin(
+  `${NIGHT}, only Portuguese allowed, and none of it left`,
+  720,
+  false,
+)
+const alone = await askOn(
+  NIGHT,
+  { ...PICKED(720), acceptedAudio: ['pt-BR'] },
+  { asked: 720, failed: portuguese },
+)
+check(
+  'English does not play by itself',
+  !alone.got && alone.reasons.length > 0,
+  `${alone.opened ?? 'nothing'} ${alone.reasons}`,
+)
+await begin(
+  `${NIGHT}, a file named by its id after the pick failed`,
+  1080,
+  true,
+)
+const known = night.sourceDetails.find((d) => d.resolution === 1080)
+const named = await through(NIGHT, {
+  ...PICKED(720),
+  step: undefined,
+  manual: true,
+  from: known.next - 1,
+  expectedFile: known.fileId,
+  failedFiles: portuguese.filter((id) => id !== known.fileId),
+})
+check(
+  'the file that was named opens',
+  heightOf(named, named.fileId ?? known.fileId) === 1080 &&
+    (await follow(named.url)).sent,
+)
+console.log('the same on Cast')
+const castNight = await castPick(NIGHT, 720, night.sourceDetails)
+check('the 720p is refused', castNight === '451 file_restricted', castNight)
+await begin(`${NIGHT} on Cast, the 720p failed`, 1080, true)
+const castNext = await castGoesOn(
+  NIGHT,
+  720,
+  portuguese.filter((id) => id !== known.fileId),
+)
+check(
+  'Portuguese goes up before English',
+  plays(castNext, 1080),
+  castNext.why ?? `${castNext.opened}p`,
+)
+await begin(`${NIGHT} on Cast, nothing in Portuguese left`, 480, true, 'en')
+const castLast = await castGoesOn(NIGHT, 720, portuguese)
+check(
+  'then English plays',
+  plays(castLast, 480),
+  castLast.why ?? `${castLast.opened}p`,
+)
+await begin('tt9000106 on Cast, both 720p failed', 480, true)
+const both = (await through('tt9000106')).sourceDetails
+  .filter((d) => d.resolution === 720)
+  .map((d) => d.fileId)
+const castDown = await castGoesOn('tt9000106', 720, both)
+check(
+  'it goes down',
+  plays(castDown, 480),
+  castDown.why ?? `${castDown.opened}p`,
+)
 console.log('case 10: a voice picked by hand, and then 720p')
 const en = { voice: 'en' }
 const same = await pick('tt9000201', 720, 720, {
@@ -698,6 +800,31 @@ check(
   !spent.got && spent.reasons.length > 0,
   `${spent.opened ?? 'nothing'} ${spent.reasons}`,
 )
+console.log('case 11: an older app, with no marksAudio')
+older = true
+const was = await pick(NIGHT, 720, 1080, {
+  what: `${NIGHT}, 720p picked in an older app`,
+})
+check('Portuguese goes up first there too', plays(was, 1080), `${was.opened}p`)
+const wasRow = await pick(NIGHT, 480, 480, {
+  row: 'en',
+  what: `${NIGHT}, the marked 480p picked in an older app`,
+})
+check('its marked row plays English', plays(wasRow, 480), `${wasRow.opened}p`)
+const wasDown = await pick('tt9000106', 720, 480, {
+  what: 'tt9000106, 720p picked in an older app',
+})
+check('it goes down', plays(wasDown, 480), `${wasDown.opened}p`)
+const wasUp = await pick('tt9000104', 720, 1080, {
+  what: 'tt9000104, 720p picked in an older app',
+})
+check('it goes up', plays(wasUp, 1080), `${wasUp.opened}p`)
+const wasOver = await pick('tt9000104', 720, undefined, {
+  ...over,
+  what: 'tt9000104, 720p picked over the film in an older app',
+})
+check('over the film, it stays', wasOver.kept === true)
+older = false
 await closePick()
 console.log('the record of the clips')
 const { requests, clips } = await record()
