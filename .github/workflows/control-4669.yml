@@ -1,0 +1,62 @@
+name: Control of the fourth server for 4669
+on:
+  push:
+    branches: [captures/4669-control]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  timeline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        play: [one, new]
+        server: [interim, redmi]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ matrix.server == 'interim' && 'interim-4a536cd33' || 'candidate-88f991959' }}-fixture-server-windows-x64
+          run-id: ${{ matrix.server == 'interim' && '52380603643' || '52368852049' }}
+          github-token: ${{ github.token }}
+          path: got
+      - run: |
+          unzip -q got/finder-fixture-server-windows-x64.zip -d server; echo "LINE server $(cat server/COMMIT), play ${{ matrix.play }}"
+          (cd server/frontend; node --import ./e2e/device-cases.ts .output/server/index.mjs > /tmp/fixture.log 2>&1 &)
+          for i in $(seq 120); do curl -sf -o /dev/null http://127.0.0.1:5182/saude && break; sleep 1; done
+          node control/timeline.mjs ${{ matrix.play }}
+  # The three older servers stand as long as in 52382175026, and no fourth is ever started.
+  alone:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: candidate-2811faad1-fixture-server-windows-x64, run-id: '52342432260', github-token: '${{ github.token }}', path: got/old }
+      - uses: actions/download-artifact@v4
+        with: { name: candidate-5aedc991f-fixture-server-windows-x64, run-id: '52350459037', github-token: '${{ github.token }}', path: got/other }
+      - uses: actions/download-artifact@v4
+        with: { name: candidate-88f991959-fixture-server-windows-x64, run-id: '52368852049', github-token: '${{ github.token }}', path: got/third }
+      - shell: pwsh
+        run: |
+          [Console]::OutputEncoding = [Text.Encoding]::UTF8
+          $pairs = @{ old = '518'; other = '1518'; third = '2518' }; $all = @{}
+          foreach ($n in 'old', 'other', 'third') {
+            7z x -bso0 -y "got/$n/finder-fixture-server-windows-x64.zip" "-oC:\Finder $n"; $p = $pairs[$n]
+            $env:FINDER_FIXTURE_PORT = "${p}2"; $env:FINDER_FIXTURE_GOOGLE_PORT = "${p}1"
+            $all[$n] = Start-Process "C:\Finder $n\node\node.exe" -WorkingDirectory "C:\Finder $n\frontend" -ArgumentList '--import','./e2e/device-cases.ts','.output/server/index.mjs' -WindowStyle Hidden -PassThru -RedirectStandardOutput "$n.log" -RedirectStandardError "$n-errors.log"
+            foreach ($i in 1..120) { if ((curl.exe -s "http://127.0.0.1:${p}2/saude") -eq 'ok') { break }; Start-Sleep 1 }
+          }
+          $node = 'C:\Finder other\node\node.exe'
+          foreach ($n in 'old', 'other', 'third') { $p = $pairs[$n]; & $node control/client.mjs signin "${p}2" "${p}1" $n; & $node control/client.mjs keep "${p}2" "${p}1" $n $all[$n].Id }
+          foreach ($age in 240, 280, 320, 360, 480) {
+            while (((Get-Date) - $all.third.StartTime).TotalSeconds -lt $age) { Start-Sleep 1 }
+            foreach ($n in 'old', 'other', 'third') { $p = $pairs[$n]; "AGE $n $([int]((Get-Date) - $all[$n].StartTime).TotalSeconds) s"; & $node control/client.mjs same "${p}2" "${p}1" $n $all[$n].Id }
+          }
+          Stop-Process -Id $all.old.Id, $all.other.Id, $all.third.Id
+          exit 0
