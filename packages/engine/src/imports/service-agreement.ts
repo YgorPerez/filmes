@@ -52,6 +52,8 @@ const Pending = Schema.Union([
     at: Schema.optionalKey(Schema.NullOr(Schema.String)),
     /** When the last write went out. */
     time: Schema.optionalKey(Schema.Finite),
+    /** A read has shown what was written, though a later one may be older. */
+    told: Schema.optionalKey(Schema.Literal(true)),
     ...Place,
   }),
 ])
@@ -167,6 +169,65 @@ const prior = (pending: typeof Pending.Type) =>
 
 const dateBefore = (pending: typeof Pending.Type) =>
   pending !== null && typeof pending === 'object' ? pending.at : undefined
+
+/** Whether no read has shown yet what the last write put there. */
+const isUntold = (pending: typeof Pending.Type) =>
+  pending === null || typeof pending !== 'object' || pending.told !== true
+
+/** Whether the service has yet to show anything at a place that was empty
+ * there before the Finder wrote. What it lacks of that, it never kept. */
+export const isUnproven = (row: Agreement, service: ServiceId) => {
+  const waits = row.awaiting?.[service]
+  return waits !== undefined && isUntold(waits) && prior(waits) === null
+}
+
+/** The row once a read has what the service had before the write of ours that
+ * it took: it did not keep it, and she took nothing out (#5177). The same value
+ * does not go there again. Null when that is not so. */
+function notKept(
+  row: Agreement,
+  service: ServiceId,
+  { value, at }: Pick<Observation, 'value' | 'at'>,
+): Agreement | null {
+  const waits = row.awaiting?.[service]
+  const wrote = row.observed[service]
+  if (
+    waits === undefined ||
+    wrote == null ||
+    wrote === value ||
+    row.byItself ||
+    !isUntold(waits) ||
+    prior(waits) !== value ||
+    redated(dateBefore(waits), at)
+  )
+    return null
+  const { [service]: _waits, ...awaiting } = row.awaiting ?? {}
+  return {
+    ...row,
+    awaiting,
+    ...observing(row, service, { value, at }),
+    ...(row.value === wrote && { held: { ...row.held, [service]: wrote } }),
+  }
+}
+
+/** Whether the state of a film is only what the service made of a watch the
+ * Finder sent, before any read showed it as finished. */
+const isMadeOfWatch = (
+  row: Agreement,
+  service: ServiceId,
+  { value }: Pick<Observation, 'value'>,
+) => {
+  const waits = row.awaiting?.[service]
+  return (
+    row.kind === 'film' &&
+    row.field === 'state' &&
+    row.observed[service] === 'completed' &&
+    value !== null &&
+    value !== 'completed' &&
+    waits !== undefined &&
+    isUntold(waits)
+  )
+}
 
 /** When our last write went there, whether or not it was answered. */
 const lastSent = (row: Agreement, service: ServiceId) => {
@@ -333,6 +394,8 @@ export function awaitingRead(
       before,
       ...(at !== undefined && { at }),
       time,
+      ...(previous !== undefined &&
+        !isUntold(previous) && { told: true as const }),
       ...placeOf(title, ids),
     },
   }
@@ -493,6 +556,8 @@ export function putAgain(
 const isKeptHeld = ({ origin, observed, held }: Agreement) =>
   origin === 'finder' && observed.finder === undefined && held !== undefined
 
+/** Takes a read, or what the Finder has, into the agreement. Gives how many
+ * writes of ours the service took and did not keep. */
 export function compare(
   ledger: Ledger,
   origin: ServiceId | 'finder',
@@ -527,6 +592,7 @@ export function compare(
     sent?: ((row: Agreement) => boolean) | undefined
   } = {},
 ) {
+  let unkept = 0
   if (origin === 'finder')
     for (const [place, row] of ledger)
       if (isKeptHeld(row) && snapshot.get(place)?.value !== row.value)
@@ -608,6 +674,23 @@ export function compare(
       !(change.at !== null && Date.parse(change.at) > lastSent(saved, origin))
     )
       continue
+    if (old && origin !== 'finder') {
+      const without = notKept(old, origin, change)
+      if (without) {
+        unkept++
+        ledger.set(place, without)
+        continue
+      }
+      if (isMadeOfWatch(old, origin, change)) {
+        const { [origin]: _made, ...awaiting } = old.awaiting ?? {}
+        ledger.set(place, {
+          ...old,
+          awaiting,
+          ...observing(old, origin, change),
+        })
+        continue
+      }
+    }
     // The date of a Nota there may be of anything else in its entry.
     const dates = change.field !== 'rated' || !entryDates
     // It had not left there yet as she took it out, and is no new one.
@@ -626,6 +709,8 @@ export function compare(
     // Until then the next list may be older than this one.
     if (!stale || old?.observed[origin] !== change.value)
       delete awaiting[origin]
+    else if (waits !== null && typeof waits === 'object')
+      awaiting[origin] = { ...waits, told: true }
     // Her scale there has fewer steps, and this one is the Nota the Finder has.
     // Or only the scale changed, and nothing goes there for that.
     if (
@@ -846,6 +931,7 @@ export function compare(
         : { ...old, ...seen, awaiting },
     )
   }
+  return unkept
 }
 
 /** What she undid on an account says nothing of the next one. */

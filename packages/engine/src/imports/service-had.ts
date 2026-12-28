@@ -28,6 +28,7 @@ import {
 import {
   agreements,
   coverage,
+  isUnproven,
   mayBeStale,
   ROWS_PER_TURN,
 } from './service-agreement.ts'
@@ -133,6 +134,8 @@ export const sentThere = Effect.fnUntraced(function* (
   service: LiveService,
   read: ServiceRead,
   had: ReadonlyMap<string, ServiceEntry>,
+  /** An undo ends by what the account has, and minds all that went there. */
+  undoing = false,
 ) {
   const { id } = service
   const known = namesOf(service, read, had)
@@ -158,6 +161,8 @@ export const sentThere = Effect.fnUntraced(function* (
       waits === null ||
       value === null ||
       row.value === null ||
+      // Nothing she had is lost with it, and no removal comes of it.
+      (!undoing && isUnproven(row, id)) ||
       // It may only not show yet.
       mayBeStale(row, id, service.staleMs, now) ||
       !covered(row)

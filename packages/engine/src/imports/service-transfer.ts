@@ -1049,7 +1049,7 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
           ),
         )
         const goneAt = (yield* positions(db, gone)).places
-        compare(ledger, id, entries, now, {
+        const unkept = compare(ledger, id, entries, now, {
           covered: read && coverage(service, read),
           staleMs: service.staleMs,
           places: service.states,
@@ -1073,6 +1073,10 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
               row.observed.finder === 'planned' &&
               watchedHere.has(row.id)),
         })
+        if (unkept > 0)
+          yield* Effect.logWarning(
+            `connected service ${id}: did not keep ${unkept} of what was sent`,
+          )
         // A count dates only its last episode. That one of the others was not
         // there tells, once it is, that she put it there since. One the service
         // hides may have been there all along.
@@ -1438,9 +1442,13 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
             })
           }
           // Known from now on, the state it got there is no news in a read.
-          for (const [place, { row, told }] of confirmed)
+          for (const [place, { row, title, told }] of confirmed)
             if (row.byItself && !saved.has(place))
-              saved.set(place, { ...row, ...observing(row, id, told) })
+              saved.set(place, {
+                ...row,
+                awaiting: awaitingRead(row, id, title, idsOf(title), time),
+                ...observing(row, id, told),
+              })
           yield* keep(slug, saved)
           yield* closeSends(slug, id, time, refused)
           // The account has it again: from now on its loss is a new one.
