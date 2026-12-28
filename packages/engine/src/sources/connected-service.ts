@@ -25,6 +25,10 @@ export const ACCESS_REVOKED: unique symbol = Symbol('service access revoked')
  * `ACCESS_REVOKED`. */
 export type ServiceAccess = string | null | typeof ACCESS_REVOKED
 
+/** Missing titles that one whole read asks about, in time for the rest of it.
+ * More than the limits let go at once: that many gone are a question for her. */
+export const MOST_MISSING = 1000
+
 /** What the last sync of a connection left [sync record]. It goes with the
  * connection: she disconnects or connects again, and it is gone. */
 export interface SyncRecord {

@@ -170,9 +170,13 @@ export class SimklSite {
     const { ids, seasons } = sent
     const found = this.find(ids)
     const film = kind === 'movies'
+    // A title keeps its number there, whoever adds it again.
+    const once = [...this.known.values()].find(
+      (one) => ids.imdb !== undefined && one.ids?.imdb === ids.imdb,
+    )
     const base: SimklItem = found ?? {
       kind,
-      simkl: Number(ids.simkl ?? ++this.lastId),
+      simkl: Number(ids.simkl ?? once?.simkl ?? ++this.lastId),
       ids: ids.imdb === undefined ? {} : { imdb: String(ids.imdb) },
       title: 'Sent',
       status: film ? 'completed' : 'watching',

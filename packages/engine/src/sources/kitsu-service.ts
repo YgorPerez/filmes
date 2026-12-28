@@ -1,6 +1,7 @@
 import { Clock, Duration, Effect } from 'effect'
 import {
   ACCESS_REVOKED,
+  MOST_MISSING,
   type LiveService,
   type NumberBase,
   type ServiceChange,
@@ -78,9 +79,6 @@ const TOGETHER = 3
 const PAGE = 200
 /** Its own limit for a page of titles. */
 const ANIME_PAGE = 20
-/** Missing titles that one read asks about, in time for the rest of it. More
- * than the limits let go at once: that many gone are a question for her. */
-const MOST_MISSING = 1000
 /** Entries looked up or deleted by number at once. */
 const NUMBERS_AT_ONCE = 100
 /** No title is this long: a larger count is not one. */

@@ -1,9 +1,13 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, vi } from 'vite-plus/test'
-import { personRate, personRatingsOf, personSeen } from '../../src/index.ts'
+import {
+  personRate,
+  personRatingsOf,
+  personSeen,
+  type ServiceConnection,
+} from '../../src/index.ts'
 import type { useAnime } from '../anime-shows.ts'
-import type { AniListLogins } from '../sources/anilist-logins.ts'
 import { FakeService } from '../sources/fake-service.ts'
 import { aniListScene } from './anilist-scene.ts'
 import { liveOf, person } from './two-services.ts'
@@ -16,6 +20,8 @@ const DAY_MS = 86_400_000
 export const manyMapped = (
   anime: ReturnType<typeof useAnime>,
   count: number,
+  /** Shows of one season with that many, and not films. */
+  episodes?: number,
 ) => {
   const films = Array.from({ length: count }, (_, n) => ({
     id: `tt88${String(n).padStart(5, '0')}`,
@@ -24,14 +30,30 @@ export const manyMapped = (
   const path = join(anime.recordings, 'anime', 'mappings.json')
   const map = JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>
   for (const { id, there } of films) {
-    anime.add(id)
-    const names = [`anilist:${there}`, `imdb_movie:${id}`, `mal:${there}`]
+    anime.add(id, episodes === undefined ? undefined : [episodes])
+    const own =
+      episodes === undefined ? `imdb_movie:${id}` : `imdb_show:${id}:s1`
+    const range = episodes === undefined ? '1' : `1-${episodes}`
+    const names = [`anilist:${there}`, own, `mal:${there}`]
     for (const from of [`anilist:${there}`, `mal:${there}`])
       map[from] = Object.fromEntries(
-        names.filter((name) => name !== from).map((to) => [to, { 1: '1' }]),
+        names
+          .filter((name) => name !== from)
+          .map((to) => [to, { [range]: range }]),
       )
   }
   writeFileSync(path, JSON.stringify(map))
+  const lists = join(anime.recordings, 'anime', 'anime-lists.json')
+  const known = JSON.parse(readFileSync(lists, 'utf8')) as unknown[]
+  const listed = films.map(({ id, there }) => ({
+    type: episodes === undefined ? 'MOVIE' : 'TV',
+    anidb_id: there,
+    anilist_id: there,
+    mal_id: there,
+    kitsu_id: there,
+    imdb_id: [id],
+  }))
+  writeFileSync(lists, JSON.stringify([...known, ...listed]))
   return films
 }
 
@@ -45,7 +67,10 @@ export const filmThere = ({ there }: { readonly there: number }) => ({
 /** The process dies as the Finder asks the app for something of her connection
  * for the `at`th time from now on: before each request, and before and after
  * each thing it keeps. The answer brings it back, and says whether it died. */
-export const diesAt = (logins: AniListLogins, at: number) => {
+export const diesAt = (
+  logins: { connection: ServiceConnection; running: string | null },
+  at: number,
+) => {
   const { connection } = logins
   let calls = 0
   let isDead = false
