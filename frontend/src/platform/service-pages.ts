@@ -27,7 +27,12 @@ import {
   SERVICES_SYNC,
   SERVICES_UNDO,
 } from '#/content/connected-services'
-import type { ConnectedService, ServiceVisitor } from './connected-service'
+import { AniListLogin, aniListOptions } from './anilist'
+import type {
+  ConnectedService,
+  ServiceIdentity,
+  ServiceVisitor,
+} from './connected-service'
 import {
   appEngine,
   logEngineError,
@@ -61,6 +66,10 @@ const CONNECTIONS: Readonly<
     const options = simklOptions(env)
     return options && new Simkl(options)
   },
+  anilist: (env) => {
+    const options = aniListOptions(env)
+    return options && new AniListLogin(options)
+  },
   kitsu: (env) => {
     const options = kitsuOptions(env)
     return options && new Kitsu(options)
@@ -90,6 +99,19 @@ async function visitorOf(
   const session = auth.verifiedSession(request)
   const person = session && (await auth.current(request))
   return person && session ? { ...person, sessionHash: session.hash } : null
+}
+
+/** An access that is not renewed ends within this: she is asked to connect
+ * again while the sync still goes on. */
+const ENDS_SOON_MS = 30 * 86_400_000
+
+/** When her access ends, and whether that is soon. */
+const endOf = (connection: ConnectedService, identity: ServiceIdentity) => {
+  const endsAt = connection.endsAt(identity)
+  return {
+    endsAt,
+    endsSoon: endsAt !== null && endsAt - Date.now() <= ENDS_SOON_MS,
+  }
 }
 
 /** What the sync record says of a reading that did not end in time. */
@@ -127,7 +149,9 @@ function viewOf(
     failed: last?.failure != null,
     waitUntil: waitUntil > Date.now() ? waitUntil : null,
     slow: last?.failure === SLOW_READ,
-    endsAt: connected ? connection!.endsAt(identity) : null,
+    ...(connected
+      ? endOf(connection!, identity)
+      : { endsAt: null, endsSoon: false }),
     stopped: connected ? (summary?.stopped ?? null) : null,
     undo: connected ? (summary?.undo ?? null) : null,
   }
@@ -172,11 +196,14 @@ export type ServicesPageView = Exclude<
 >
 
 /** What her own page of Importar needs of the services besides Trakt, which
- * has its own row there: the ones that are on, and whether she connected each.
+ * has its own row there: the ones that are on, whether she connected each, and
+ * when the access ends, if that is soon.
  * None for a child. */
 export async function serviceLinks(
   person: string,
-): Promise<{ service: ServiceId; connected: boolean }[]> {
+): Promise<
+  { service: ServiceId; connected: boolean; endsAt: number | null }[]
+> {
   const env = serverEnv()
   const on = SERVICE_IDS.flatMap((service) => {
     const connection = service === 'trakt' ? null : connectionOf(service, env)
@@ -186,10 +213,14 @@ export async function serviceLinks(
   const found = await peopleDirectory(appEngine()).bySlug(person)
   if (!found || (await summaryOf(person, on[0]!.service))?.child !== false)
     return []
-  return on.map(({ service, connection }) => ({
-    service,
-    connected: connection.connected(found),
-  }))
+  return on.map(({ service, connection }) => {
+    const { endsAt, endsSoon } = endOf(connection, found)
+    return {
+      service,
+      connected: connection.connected(found),
+      endsAt: endsSoon ? endsAt : null,
+    }
+  })
 }
 
 /** Syncs her services because she asked. */

@@ -3,6 +3,7 @@ import { onTestFinished, vi } from 'vite-plus/test'
 import { makeEngine } from '@filmes/engine'
 import type { ServiceId } from '@filmes/engine/service-ids'
 import type { Fixture } from '../../packages/engine/test/fixture.ts'
+import { AniListSite } from '../../packages/engine/test/sources/anilist-site.ts'
 import {
   KitsuSite,
   LOGIN,
@@ -73,6 +74,11 @@ export async function appOver(
   const site = new SimklSite()
   let revoking: (() => Promise<void>) | undefined
   const trakt = new TraktSite()
+  // AniList: `answer` is what it gives for a code; null, its token alone.
+  const aniList = Object.assign(new AniListSite(), {
+    asks: [] as { headers: Headers; body: Record<string, string> }[],
+    answer: null as object | null,
+  })
   const kitsu = new KitsuSite()
   const posts: { url: string; body: Record<string, string> }[] = []
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
@@ -84,6 +90,15 @@ export async function appOver(
       })
     if (url === 'https://api.trakt.tv/oauth/revoke') return Response.json({})
     if (url.startsWith('https://api.trakt.tv/')) return trakt.fetch(url, init)
+    if (url === 'https://anilist.co/api/v2/oauth/token') {
+      aniList.asks.push({
+        headers: new Headers(init?.headers),
+        body: JSON.parse(init?.body as string) as Record<string, string>,
+      })
+      return Response.json(aniList.answer ?? { access_token: aniList.token })
+    }
+    if (url.startsWith('https://graphql.anilist.co'))
+      return aniList.fetch(url, init)
     if (url.startsWith('https://kitsu.app/')) return kitsu.fetch(url, init)
     if (!url.startsWith('https://api.simkl.com/oauth2/'))
       return site.fetch(url, init)
@@ -148,6 +163,18 @@ export async function appOver(
         state: searchParams.get('state')!,
       })
       return send(`/trakt/retorno?${query}`)
+    },
+    aniList,
+    connectAniList: async () => {
+      const consent = new URL(
+        String(await post('/anilist/conectar', { consentir: 'sim' })),
+      )
+      const query = new URLSearchParams({
+        code: 'anilist-code',
+        state: consent.searchParams.get('state')!,
+      })
+      const back = `/anilist/retorno?${query}`
+      return { consent, back, landed: await send(back) }
     },
     duringRevoke: (run: () => Promise<void>) => {
       revoking = run

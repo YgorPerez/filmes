@@ -187,8 +187,9 @@ export function appEnv(file: string): Record<string, string> {
     // Recorded answers, never the network: with a key, TMDB answers from the
     // recordings too (the Imports' queue), and OMDb and Does the Dog Die (the
     // child and trigger Restrições of a new Session).
-    // `trakt.ts` answers for the network there, and refuses the rest of it.
-    ...(file !== 'services.e2e.ts' && {
+    // `trakt.ts` and `anilist.ts` answer for the network there, and refuse the
+    // rest of it.
+    ...(!['services.e2e.ts', 'services-anilist.e2e.ts'].includes(file) && {
       FILMES_GRAVACOES: '../tests/fixture/gravacoes',
     }),
     ...(file === 'home-episodes.e2e.ts' && {
@@ -217,6 +218,11 @@ export function appEnv(file: string): Record<string, string> {
     ...(['services.e2e.ts', 'kitsu.e2e.ts'].includes(file) && {
       FILMES_TRAKT_TOKEN_KEY: Buffer.alloc(32, 42).toString('base64'),
     }),
+    ...(file === 'services-anilist.e2e.ts' && {
+      FILMES_ANILIST_CLIENT_ID: 'e2e',
+      FILMES_ANILIST_CLIENT_SECRET: 'e2e-secret',
+      FILMES_TRAKT_TOKEN_KEY: Buffer.alloc(32, 42).toString('base64'),
+    }),
     ...(file === 'operations.e2e.ts' && {
       FILMES_ADDONS: OPERATIONS_ADDONS,
     }),
@@ -243,6 +249,8 @@ function additionalSources(file: string) {
   if (file === 'cinema-seats.e2e.ts')
     return ['--import', './e2e/cinema-seats.ts']
   if (file === 'services.e2e.ts') return ['--import', './e2e/trakt.ts']
+  if (file === 'services-anilist.e2e.ts')
+    return ['--import', './e2e/anilist.ts']
   if (file === 'kitsu.e2e.ts') return ['--import', './e2e/kitsu.ts']
   if (file === 'webrtc-signaling.e2e.ts')
     return ['--import', './e2e/torrent-addons.ts']

@@ -30,7 +30,7 @@ const WAYS = {
     'POST /auth/aceite',
     'POST /auth/perfil',
     'POST /auth/pin',
-    // Outside apps: codes, connections, Trakt, Simkl and Kitsu (their addresses), a device.
+    // Outside apps: codes, connections, the connected services (their addresses), a device.
     'GET /oauth/authorize',
     'POST /oauth/authorize',
     'GET /oauth/device',
