@@ -1942,9 +1942,12 @@ test('an account that listed itself once in 6.9 s and then says nothing has only
     expect(next).toMatchObject({ ms: 0, url: urlOf('f') })
   }
   expect(added()).toEqual(['add a'])
-  expect(
-    await device({ ...play, play: 'play-two', failedFiles }),
-  ).toMatchObject({ ms: 0, url: urlOf('e') })
+  // Another play has its own time, and a turn for each of them.
+  const next = { play: 'play-two', failedFiles: ['a', 'c', 'd'].map(idOf) }
+  expect(await device({ ...play, ...next })).toMatchObject({
+    ms: 0,
+    url: urlOf('e'),
+  })
 })
 
 test.each(HOW)(
