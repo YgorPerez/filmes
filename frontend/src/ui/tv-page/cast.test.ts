@@ -1607,6 +1607,28 @@ test('the site hears which title did not open, and why, and sends it again (#417
   )
 })
 
+test('a source cannot switch to another file under the same number', async () => {
+  const { on, last, of } = chromecast({
+    resolver: (body) => ({
+      ...listed(body),
+      fileId: body.manual ? 'b' : 'a',
+      sourceDetails: ['a', body.manual ? 'c' : 'b'].map((fileId, i) => ({
+        ...files[i],
+        fileId,
+      })),
+    }),
+  })
+  on.hears(title)
+  await settle()
+  on.hears({ ...last('state'), type: 'source', value: 2 })
+  await settle()
+  expect(last('state')).toMatchObject({ source: 1, position: title.position })
+  expect(of('desfecho')).toContainEqual({
+    trouble: 'source',
+    reason: 'source_changed',
+  })
+})
+
 test('a restriction follows only that file across lists within the current grant', async () => {
   const listing = (body: Body) => {
     const ids = body.manual ? ['b', 'd', 'c'] : ['a', 'b', 'c']

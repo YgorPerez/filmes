@@ -2,6 +2,7 @@
 // The viewing knows only this interface, so that the Cast receiver can bring
 // its own (#4029).
 
+import { pictureHeight } from '@filmes/finder/player-pick'
 import { applyDelay } from '@filmes/finder/subtitle-delay'
 
 /** In ms. */
@@ -209,12 +210,7 @@ export class VideoPlayer implements Player {
   }
   height(label = 0) {
     const { videoWidth, videoHeight } = this._video
-    // A release is named by the 16:9 frame around its picture, so a widescreen
-    // one has fewer lines than its name: 1920x800 is 1080p. The frame may be
-    // cropped, or narrow as a DVD's (704x304 in 480p), and the 2K of cinemas is
-    // 7% wider. The closest qualities, 480p and 576p, are 96 lines apart.
-    const lines = Math.max(videoHeight, Math.round(videoWidth * 0.5625))
-    return lines > label - 88 && lines < label * 1.07 ? label : lines
+    return pictureHeight(videoWidth, videoHeight, label)
   }
   now() {
     const { paused, ended, seeking, readyState } = this._video

@@ -7,8 +7,12 @@
 import { languageInWords } from './language-flags.ts'
 import { switchNotice } from './play-labels.ts'
 import { qualityNotice, type qualityHas } from './quality-list.ts'
-import { resolutionLabel, sourceNumber } from './source-details.ts'
-import { languageBase, languageName } from './subtitles.ts'
+import {
+  resolutionLabel,
+  sourceNumber,
+  type SourceDetail,
+} from './source-details.ts'
+import { languageBase, languageName, namesLanguage } from './subtitles.ts'
 
 /** What she asked for or what plays: what is known of it. */
 export type PickedFile = {
@@ -175,3 +179,123 @@ export const choiceAfter = <T>(
 export const PICK_LIMIT_MS = 60_000
 /** How long one file of them has, when others may come after it. */
 export const PICK_FILE_LIMIT_MS = 20_000
+
+// A rank can change on refresh. Without an ID only this listing's row
+// is known to have been refused.
+export class RestrictedFiles extends Set<string> {
+  private rows = new WeakSet<SourceDetail>()
+
+  refuse(file: SourceDetail) {
+    if (file.fileId) this.add(file.fileId)
+    else this.rows.add(file)
+  }
+
+  excludes(file: SourceDetail) {
+    return file.fileId ? this.has(file.fileId) : this.rows.has(file)
+  }
+
+  override clear() {
+    super.clear()
+    this.rows = new WeakSet()
+  }
+}
+
+/** Known matches first, then copies whose language needs confirmation.
+ * Keep the resolver order inside a group and try each identity once. */
+export function pickQueue(
+  choices: SourceDetail[],
+  blocked: RestrictedFiles,
+  wanted?: string,
+) {
+  const seen = new Set<string | SourceDetail>()
+  const matches: SourceDetail[] = []
+  const unknown: SourceDetail[] = []
+  for (const file of choices) {
+    if (blocked.excludes(file)) continue
+    if (!wanted || file.audio?.some((tag) => languageBase(tag) === wanted))
+      matches.push(file)
+    else if (!file.audio?.some(namesLanguage)) unknown.push(file)
+  }
+  return matches.concat(unknown).filter((file) => {
+    const key = file.fileId || file
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+}
+
+export function pictureHeight(
+  videoWidth: number,
+  videoHeight: number,
+  label = 0,
+) {
+  // A release is named by the 16:9 frame around its picture, so a widescreen
+  // one has fewer lines than its name: 1920x800 is 1080p. The frame may be
+  // cropped, or narrow as a DVD's (704x304 in 480p), and the 2K of cinemas is
+  // 7% wider. The closest qualities, 480p and 576p, are 96 lines apart.
+  const lines = Math.max(videoHeight, Math.round(videoWidth * 0.5625))
+  return lines > label - 88 && lines < label * 1.07 ? label : lines
+}
+
+export function matchesQuality(expected?: number, measured?: number) {
+  return !expected || !measured || measured === expected
+}
+
+export function matchesPick(
+  { next, fileId }: Pick<SourceDetail, 'next' | 'fileId'>,
+  found: { next: number; fileId?: string; sourceDetails?: SourceDetail[] },
+) {
+  const listed = found.sourceDetails?.find((file) => file.next === found.next)
+  return (
+    (fileId ? found.fileId === fileId : found.next === next) &&
+    (!listed?.fileId || !found.fileId || listed.fileId === found.fileId)
+  )
+}
+
+/** Keep the first preparing copy in reserve until the others have had
+ * their turn. The enclosing pick owns the one-minute deadline. */
+export class PickRecovery {
+  private preparing?: SourceDetail
+
+  private readonly signal: AbortSignal
+  private readonly blocked: RestrictedFiles
+
+  constructor(signal: AbortSignal, blocked: RestrictedFiles) {
+    this.signal = signal
+    this.blocked = blocked
+  }
+
+  /** Only a file failure allows another copy. */
+  refused(file: SourceDetail, reason?: string) {
+    if (this.signal.aborted) return false
+    if (reason === 'preparing') this.preparing ??= file
+    else if (reason === 'file_restricted') this.blocked.refuse(file)
+    else if (reason && reason !== 'no_source' && reason !== 'voice_unavailable')
+      return false
+    return true
+  }
+
+  async recheck(waiting: (file: SourceDetail) => void) {
+    const file = this.preparing
+    if (!file || this.signal.aborted || this.blocked.excludes(file)) return
+    this.preparing = undefined
+    waiting(file)
+    await this.wait()
+    if (!this.signal.aborted) return file
+  }
+
+  /** A quality request has no single file until the resolver answers. */
+  wait() {
+    const signal = this.signal
+    return new Promise<void>((done) => {
+      if (signal.aborted) return done()
+      const timer = setTimeout(finish, 10_000)
+      function finish() {
+        clearTimeout(timer)
+        signal.removeEventListener('abort', finish)
+        done()
+      }
+      signal.addEventListener('abort', finish)
+    })
+  }
+}
