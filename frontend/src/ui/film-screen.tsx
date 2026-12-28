@@ -29,6 +29,7 @@ const COLUMN = 'mx-auto w-full max-w-page px-gutter pt-10'
 
 type FilmScreenProps = {
   page: FilmPage | null
+  loadingShowtimes?: boolean
   notice?: FilmNotice
   refusal?: FilmRefusal
   /** When Não vi's "Desfazer" stops (epoch ms, #2029). */
@@ -48,6 +49,7 @@ type FilmScreenProps = {
  * (`refusal`); its `view` gives Onde assistir, Amigos que viram and the Listas, each when read. A show's page (#529) takes what its last marking did (`done`). */
 export function FilmScreen({
   page,
+  loadingShowtimes,
   notice,
   refusal,
   undoUntil,
@@ -62,7 +64,7 @@ export function FilmScreen({
   const stamp = useStampOnAnswer(page?.id)
   return (
     <PostAnswers onAnswer={stamp}>
-      <main className={MAIN}>
+      <main className={MAIN} aria-busy={loadingShowtimes}>
         {page === null ? (
           <div className={COLUMN}>
             {back}
