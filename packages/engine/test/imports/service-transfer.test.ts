@@ -1478,3 +1478,93 @@ test('a Nota put back on the service wins even when a single read saw it first',
       .output,
   ).toEqual({ tt9050701: 8 })
 })
+
+// Trakt without one of its lists: the read says nothing of those titles.
+const usePartial = () => {
+  const fixture = useFixture()
+  const trakt = new FakeService({ id: 'trakt', sinceCursor: false }).connect(
+    person,
+  )
+  const simkl = new FakeService({ id: 'simkl' }).connect(person)
+  const partial = { on: false }
+  const engine = makeEngine(fixture.vars, {
+    services: [
+      {
+        ...asLiveService(trakt),
+        read: (...args) =>
+          trakt.read!(...args).pipe(
+            Effect.map((read) =>
+              partial.on && read && read !== ACCESS_REVOKED
+                ? { ...read, changes: [], whole: false }
+                : read,
+            ),
+          ),
+      },
+      asLiveService(simkl),
+    ],
+  })
+  engines.push(engine)
+  const ok = async (done: Promise<{ readonly exitCode: number }>) =>
+    expect((await done).exitCode).toBe(0)
+  const sync = () => ok(engine.run(syncServices({ person, asked: true })))
+  return { trakt, simkl, partial, engine, ok, sync }
+}
+
+test('a list that did not come never brings back a removed episode the service had dated itself', async () => {
+  const { trakt, simkl, partial, engine, ok, sync } = usePartial()
+  await ok(
+    engine.run(
+      markEpisodes({ person, show: 'tt9050701', episodes: ['tt9050711'] }),
+    ),
+  )
+  await sync()
+  // It dates by the release what came without a date.
+  trakt.empties(person)
+  trakt.does(person, episode(1))
+  await sync()
+  await ok(engine.run(unmarkEpisodes({ person, episodes: ['tt9050711'] })))
+  await sync()
+  partial.on = true
+  await sync()
+  expect([...trakt.list(person), ...simkl.list(person)]).toEqual([])
+  simkl.does(person, again)
+  await sync()
+  partial.on = false
+  await sync()
+  await sync()
+  for (const service of [trakt, simkl])
+    expect(service.list(person)).toEqual([again])
+  expect(
+    JSON.stringify((await engine.run(episodeHistory(person))).output),
+  ).toContain('tt9050711')
+})
+
+test('a list that did not come never reverts a newer Finder Nota', async () => {
+  const { trakt, partial, engine, ok, sync } = usePartial()
+  const rated = (when: string): ServiceChange => ({
+    change: 'rated',
+    title,
+    rating: 8,
+    at: when,
+  })
+  trakt.does(person, rated(at))
+  await sync()
+  await sync()
+  trakt.does(person, rated('2026-11-20T14:00:00Z'))
+  await sync()
+  const film = 'tt9050701'
+  await ok(engine.run(personRate({ person, ratings: [{ film, rating: 9 }] })))
+  await sync()
+  partial.on = true
+  await sync()
+  partial.on = false
+  await sync()
+  expect(
+    trakt
+      .list(person)
+      .flatMap((item) => (item.change === 'rated' ? [item.rating] : [])),
+  ).toEqual([9])
+  expect(
+    (await engine.run(personRatingsOf({ person, films: [film] }))).output,
+  ).toEqual({ [film]: 9 })
+})

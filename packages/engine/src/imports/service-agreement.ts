@@ -299,6 +299,12 @@ export function compare(
     // Whatever a read says of the title settles the attempt.
     const old = saved && origin !== 'finder' ? settled(saved, origin) : saved
     const waits = old?.awaiting?.[origin]
+    // The same value may come with a new date. The next send keeps it, to
+    // know the image it leaves behind.
+    const dated =
+      old && origin !== 'finder' && change.at !== null
+        ? { dates: { ...old.dates, [origin]: change.at } }
+        : {}
     // With another date it is no stale image of what we replaced.
     const pending =
       waits !== undefined &&
@@ -327,6 +333,7 @@ export function compare(
         change.field !== 'state' &&
         change.at !== null &&
         redated(old.dates?.[origin], change.at) &&
+        !(origin !== 'finder' && isOurs(saved, origin, change)) &&
         change.at.length > 10 &&
         Date.parse(change.at) > Math.max(last, old.instant)
       if (same && !again) {
@@ -336,7 +343,9 @@ export function compare(
         const observed = { ...old.observed, [origin]: change.value }
         ledger.set(
           place,
-          over ? { ...old, awaiting, observed } : { ...saved, awaiting },
+          over
+            ? { ...old, ...dated, awaiting, observed }
+            : { ...saved, ...dated, awaiting },
         )
         continue
       }
@@ -352,7 +361,7 @@ export function compare(
       }
     }
     if (old?.observed[origin] === change.value && !again) {
-      if (waits !== undefined) ledger.set(place, { ...old, awaiting })
+      ledger.set(place, { ...old, ...dated, awaiting })
       continue
     }
     const had = { observed: old?.observed ?? {}, dates: old?.dates ?? {} }

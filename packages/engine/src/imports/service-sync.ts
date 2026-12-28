@@ -679,10 +679,15 @@ export const bringEntries = Effect.fnUntraced(function* (
   // watches it again there.
   const ledger = yield* agreements(slug)
   const { shownEpisode } = db.releases()
+  // A file of the same service may have another date for the episode.
+  const ofAccount = (entries: readonly PlacedEntry[]) =>
+    episodesOf(entries.filter((entry) => entry.via === 'account'))
+  const [then, now] = [ofAccount(before), ofAccount(list)]
   const fresh = new Map(
-    [...has].flatMap(([id, watch]) => {
-      const previous = had.get(id)
-      if (!previous) return [[id, watch] as const]
+    [...has].flatMap(([id, any]) => {
+      if (!had.has(id)) return [[id, any] as const]
+      const [previous, watch] = [then.get(id), now.get(id)]
+      if (!previous || !watch) return []
       const at = lastWatched(watch)
       const row = ledger.get('watched ' + shownEpisode(id))
       return via === 'account' &&
