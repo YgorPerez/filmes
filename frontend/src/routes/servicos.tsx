@@ -36,6 +36,11 @@ function ServicesRoute() {
     const timer = setInterval(() => void router.invalidate(), AGAIN_MS)
     return () => clearInterval(timer)
   }, [busy, router])
+  // The app asks for one service, which on a phone is far down the page.
+  const asked = app === 1 ? servico : undefined
+  useEffect(() => {
+    if (asked !== undefined) document.getElementById(asked)?.scrollIntoView()
+  }, [asked])
   const screen = (
     <ServicesScreen
       page={page}
