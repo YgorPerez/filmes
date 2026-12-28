@@ -245,6 +245,9 @@ export const OnlyFile: Story = {
   args: { page: open([{ ...FILE, waiting: WAITING.slice(0, 1) }]) },
 }
 
+/** The Finder on her phone opened it, and she goes back there (#4231). */
+export const FromApp: Story = { args: { fromApp: true } }
+
 export const Child: Story = { args: { page: open([], true) } }
 
 /** What a child had from before, she may still take out. */

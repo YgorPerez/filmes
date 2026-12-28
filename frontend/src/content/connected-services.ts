@@ -38,4 +38,6 @@ export const servicesSearch = (search: Record<string, unknown>) => ({
       : undefined,
   feito: isServiceNotice(search.feito) ? search.feito : undefined,
   erro: isServiceError(search.erro) ? search.erro : undefined,
+  /** She came from the app on her phone, and goes back to it (#4231). */
+  app: String(search.app) === '1' ? 1 : undefined,
 })

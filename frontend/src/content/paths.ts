@@ -673,7 +673,7 @@ export const isClaimKey = (value: unknown): value is string =>
 // reads it in the entry chunk.
 
 const LOGIN_DESTINATION =
-  /^\/(?:(?:(?:filme|serie)\/tt|nome\/(?:Q|tmdb-person-))\d{1,12}|u\/[a-z0-9-]{1,64}|casas\/[a-z0-9-]+(?:#membros|\?aparelho=[\w%&=-]+#tvs)|tv(?:\?codigo=[A-HJ-NP-Z]{8}(?:&celular=sim)?)?|meu-gosto(?:\/(?:conta|audio#pin|importar|dados)|\?reivindicada=1)|servicos(?:\?servico=[a-z]{1,20})?|casas|cinemas|transmitir\?titulo=tt\d{7,10}(?:&episodio=tt\d{7,10}&temporada=\d{1,5}&numero=\d{1,5})?(?:&ponto=\d{1,5})?|(?:explorar|lancamentos|para-ver|oauth\/(?:authorize|device)|(?:estudio|pais|idioma)\/(?:Q|tmdb-company-)\d{1,12})(?:\?[\w.~%+=&,*-]{1,1500})?)$|^\/$/
+  /^\/(?:(?:(?:filme|serie)\/tt|nome\/(?:Q|tmdb-person-))\d{1,12}|u\/[a-z0-9-]{1,64}|casas\/[a-z0-9-]+(?:#membros|\?aparelho=[\w%&=-]+#tvs)|tv(?:\?codigo=[A-HJ-NP-Z]{8}(?:&celular=sim)?)?|meu-gosto(?:\/(?:conta|audio#pin|importar|dados)|\?reivindicada=1)|servicos(?:\?servico=[a-z]{1,20}(?:&app=1)?)?|casas|cinemas|transmitir\?titulo=tt\d{7,10}(?:&episodio=tt\d{7,10}&temporada=\d{1,5}&numero=\d{1,5})?(?:&ponto=\d{1,5})?|(?:explorar|lancamentos|para-ver|oauth\/(?:authorize|device)|(?:estudio|pais|idioma)\/(?:Q|tmdb-company-)\d{1,12})(?:\?[\w.~%+=&,*-]{1,1500})?)$|^\/$/
 
 /** Only a recognized local destination may survive login. */
 export const loginBack = (value: unknown): string | undefined =>

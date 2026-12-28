@@ -50,6 +50,7 @@ export function ServicesScreen({
   notice,
   error,
   inApp = false,
+  fromApp = false,
 }: {
   page: ServicesPageView
   /** The one she came for: its form is open, and what happened is said there. */
@@ -58,6 +59,8 @@ export function ServicesScreen({
   error?: ServiceError | undefined
   /** She is in the app shell, with the way back. */
   inApp?: boolean
+  /** The Finder on her phone opened the page, and she goes back to it. */
+  fromApp?: boolean
 }) {
   const services = page.status === 'open' ? page.services : []
   const used = services.filter(({ way }) => way !== 'file')
@@ -73,6 +76,14 @@ export function ServicesScreen({
             : undefined
         }
       />
+      {fromApp && (
+        <a
+          href="finder://voce/servicos"
+          className={buttonClass({ variant: 'secondary' })}
+        >
+          Voltar ao Finder
+        </a>
+      )}
       {page.status === 'login' ? (
         <div className="flex flex-col items-start gap-3 text-body-m">
           <p>{COPY.login}</p>
