@@ -53,6 +53,9 @@ internal class SourceRace<C, T>(
     private val spare: (C) -> Boolean = { false },
     /** Comes from a server, whoever shares the file: ready, it goes before the others once a torrent stopped (#3628). */
     private val served: (C) -> Boolean = { false },
+    /** Told of each candidate that began and that the player did not get, why, and when it began by [clock] (#5013). */
+    private val left: (candidate: C, why: Throwable, since: Long) -> Unit = { _, _, _ -> },
+    private val clock: () -> Long = { 0L },
 ) {
     /** The first stage: which candidates [needs] it, and [run], which answers once somebody shares the file. */
     class Check<C>(
@@ -90,6 +93,13 @@ internal class SourceRace<C, T>(
     private val watches = mutableMapOf<Int, List<Any>>()
     /** The winner is in trouble: others are looked for beside it. */
     private var hurried = false
+    /** When each one on its way began. */
+    private val began = mutableMapOf<Int, Long>()
+
+    private fun leave(i: Int, why: Throwable) {
+        val since = began.remove(i) ?: return
+        if (!spare(candidates[i])) left(candidates[i], why, since)
+    }
 
     fun start() {
         if (candidates.isEmpty()) finish(null, RaceExhausted(null)) else launch()
@@ -118,7 +128,12 @@ internal class SourceRace<C, T>(
             return
         }
         done = true
-        for (state in states) if (state !is State.Playing) stopOf(state)?.cancel()
+        states.forEachIndexed { i, state ->
+            if (state !is State.Playing) {
+                stopOf(state)?.cancel()
+                leave(i, reason)
+            }
+        }
     }
 
     /** A winner plays with the others kept beside it. */
@@ -200,6 +215,7 @@ internal class SourceRace<C, T>(
         states[i] = State.Idle
         unwatch(i)
         stop.cancel()
+        leave(i, AnotherFileWon())
     }
 
     /** [i] prepares: with nothing sent it gives up its place, then, once too many are open, the rest. */
@@ -232,6 +248,7 @@ internal class SourceRace<C, T>(
         timer?.let(timers::cancel)
         timer = null
         states[i] = State.Playing(won.stop, won.value)
+        began -= i
         states.forEachIndexed { other, state ->
             if (state is State.Checking || state is State.Checked) release(other)
         }
@@ -247,7 +264,13 @@ internal class SourceRace<C, T>(
         done = true
         timer?.let(timers::cancel)
         watches.keys.toList().forEach(::unwatch)
-        states.forEachIndexed { i, state -> if (i != winner) stopOf(state)?.cancel() }
+        winner?.let(began::remove)
+        states.forEachIndexed { i, state ->
+            if (i != winner) {
+                stopOf(state)?.cancel()
+                leave(i, if (ready != null) AnotherFileWon() else error as? RaceCancelled ?: RaceCancelled())
+            }
+        }
         finished(if (ready != null) Result.success(candidates[winner] to ready.value) else Result.failure(error!!))
     }
 
@@ -256,6 +279,7 @@ internal class SourceRace<C, T>(
     private fun startCheck(i: Int) {
         val stop = RaceCancel()
         states[i] = State.Checking(stop)
+        began[i] = clock()
         var answered = false
         var limit: Any? = null
         fun answer(result: Result<Unit>) {
@@ -276,6 +300,7 @@ internal class SourceRace<C, T>(
     private fun startPreparing(i: Int) {
         val stop = (states[i] as? State.Checked)?.stop ?: RaceCancel()
         states[i] = State.Preparing(stop)
+        began.getOrPut(i, clock)
         var answered = false
         if (checked(i)) watch(i)
         prepare(candidates[i], stop) { result ->
@@ -295,6 +320,7 @@ internal class SourceRace<C, T>(
     }
 
     private fun lose(i: Int, error: Throwable, silent: Boolean) {
+        leave(i, error)
         if (spare(candidates[i])) {
             states[i] = State.Failed
             return decide()
@@ -413,6 +439,9 @@ internal class RaceExhausted(cause: Throwable?) : Exception("exhausted", cause)
 
 /** Nobody shared the torrent within [SourceRace.CHECK_MS]. */
 internal class NobodyAnswered : Exception("nobody answered")
+
+/** Another file was ready first, and this one was let go. */
+internal class AnotherFileWon : Exception("another won")
 
 /** The play stopped the race. */
 internal class RaceCancelled : Exception("cancelled")

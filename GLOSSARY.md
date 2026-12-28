@@ -200,6 +200,9 @@ O código da Falha de uma tela ou lista que não ficou pronta em 3 segundos, con
 **Fim da troca** [pick ending, `PickEnding`, `ending`]:
 Como terminou uma troca em Qualidade, Voz ou Fonte que não achou fonte (`no_source`). Veio o próprio arquivo do filme [`same_file`], a qualidade achada não toma o lugar do filme [`not_better`], a fonte saiu da lista [`left_list`], as fontes no idioma acabaram [`no_language`] ou nada que abra foi achado [`nothing_found`]. Vai no Relatório de falha e não separa Falhas (#4866).
 
+**Arquivo deixado antes da imagem** [left file, `LeftFile`, `left_file`]:
+O arquivo que começou a abrir e saiu antes de mostrar a imagem. É um dos Últimos passos do Relatório de falha e diz o motivo, de uma lista fixa, e quanto tempo o arquivo teve (#5013). O que falhou depois da imagem não é um.
+
 **Arquivo deixado por último** [set-aside file, `SetAsideFiles`]:
 O arquivo que o app ou o navegador abriu e que não tinha o idioma pedido. O aparelho guarda o id dele e o idioma, e as próximas reproduções que pedem esse idioma só o tentam quando nenhum outro sobra (#4865, #4891). Não é o que faltou para repetir uma Falha [`lacking`].
 _Evitar_: arquivo lembrado, arquivo ruim, lista negra
