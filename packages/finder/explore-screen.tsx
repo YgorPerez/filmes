@@ -44,7 +44,7 @@ import {
 import { TvSearch } from './tv-search'
 import { searchScope } from './tv-title-search'
 import { type Pages } from './use-app'
-import { posterGrid } from './viewport'
+import { posterGrid, searchGrid } from './viewport'
 
 /** The results of Explorar, or of the TV's Buscar. */
 export const ExplorePage = memo(Explore)
@@ -138,14 +138,15 @@ function Explore({
       text: query,
     })
   }
+  // The poster of the skeleton, inside its card's ring on the TV's Buscar.
+  const keys = searchGrid(width)
+  const waiting =
+    device.television && !search.filters
+      ? { poster: keys.cardWidth - 12, count: 2 * keys.columns }
+      : { poster: posters.cardWidth, count: 2 * posters.columns }
   const messages = (
     <>
-      {search.status === 'pending' && (
-        <ResultsSkeleton
-          poster={posters.cardWidth}
-          count={2 * posters.columns}
-        />
-      )}
+      {search.status === 'pending' && <ResultsSkeleton {...waiting} />}
       {search.status === 'short' && (
         <Text className={label}>Digite pelo menos duas letras ou números.</Text>
       )}
@@ -210,6 +211,7 @@ function Explore({
           <TvSearch
             field={field}
             selected={selected}
+            scope={searchScope(search.query)}
             films={films.map((item) =>
               withProgress(item, shelf.unfinished ?? []),
             )}
@@ -220,7 +222,6 @@ function Explore({
               <Text className={label}>Salvo em {savedOn(kept.savedAt)}</Text>
             )}
             {kept?.changed && button('Ver nova ordem', retry)}
-            <Text className={label}>{searchScope(search.query)}</Text>
             {gallery && button(gallery.label, () => explore(gallery.filters))}
             {messages}
           </TvSearch>
