@@ -1,0 +1,39 @@
+name: Kotlin proof for 4669
+on:
+  push:
+    branches: [captures/4669-bundle-2]
+permissions:
+  contents: read
+concurrency:
+  group: kotlin-proof-4669
+  cancel-in-progress: true
+jobs:
+  proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+      - run: pnpm run prebuild
+        working-directory: packages/finder
+      - working-directory: packages/finder/android
+        env:
+          GRADLE_OPTS: >-
+            -Dorg.gradle.caching=true
+            -Dorg.gradle.internal.repository.max.retries=5
+            -Dorg.gradle.internal.repository.initial.backoff=2000
+        run: ./gradlew -PfinderNoEngine :finder-device:testDebugUnitTest --rerun --tests '*PickOverTheFilmTest*'
+      - if: always()
+        run: |
+          find packages/finder -name 'TEST-*PickOverTheFilmTest.xml' -not -path '*/node_modules/*' -exec cat {} + | grep -a 'PROOF\|<testcase\|<failure' || true

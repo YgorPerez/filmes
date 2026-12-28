@@ -1525,4 +1525,43 @@ class PickOverTheFilmTest {
         ready()
         assertEquals(better.url, viewing.player().url)
     }
+
+    /** Throwaway: one thing at a time after the end of the pick. */
+    private fun proof(name: String, plays: Boolean, late: Boolean, ms: Long, moves: Long = 0, state: Int = Player.STATE_READY) = listOf(false, true).forEach { tv ->
+        println("PROOF == $name tv=$tv plays=$plays late=$late ms=$ms moves=$moves state=$state")
+        runCatching { worseFirst(tv, plays) { viewing, before, sought ->
+            val answer = viewing.answer
+            viewing.finds(better)
+            PlayerEvents.listener.breaks()
+            val last = viewing.answer
+            viewing.answers(nothing)
+            assertEquals("1080p não abriu. Continua em 720p.", viewing.notice())
+            val requests = viewing.asked.size
+            if (plays) PlayerEvents.held = PlayerEvents.Held(8_000, state = state)
+            println("PROOF   start state=${before.playbackState} isPlaying=${before.isPlaying} at=${before.currentPosition}")
+            Proof.on = true
+            if (late) { answer(source(better)); last(source(better)); println("PROOF   late answers given") }
+            var changed: Long? = null
+            repeat((ms / 1_000).toInt()) {
+                PlayerEvents.at = PlayerEvents.at!! + moves
+                idle(1_000)
+                if (changed == null && runCatching { viewing.player() }.getOrNull() !== before) {
+                    changed = (it + 1) * 1_000L
+                    println("PROOF   the player changed at $changed ms: ${runCatching { viewing.player().url }}")
+                }
+            }
+            Proof.on = false
+            println("PROOF   RESULT $name tv=$tv same=${changed == null} requests+${viewing.asked.size - requests} notice='${viewing.notice()}' sought=${sought()} asked=${viewing.asked.drop(requests)}")
+        } }.onFailure { println("PROOF   threw $it") }
+        Proof.on = false
+    }
+    @Test fun proofA() = listOf(true, false).forEach { proof("a", it, late = true, ms = 1_000) }
+    @Test fun proofB() = proof("b", true, late = false, ms = 60_000)
+    @Test fun proofC() = proof("c", false, late = false, ms = 60_000)
+    @Test fun proofC2() = proof("c+late", false, late = true, ms = 60_000)
+    @Test fun proofD() = proof("d", true, late = true, ms = 60_000, moves = 1_000)
+    @Test fun proofD2() = proof("d, slower", true, late = true, ms = 60_000, moves = 200)
+    @Test fun proofD3() = proof("d, no late", true, late = false, ms = 60_000, moves = 1_000)
+    @Test fun proofE() = proof("e: as the first run", true, late = true, ms = 60_000)
+    @Test fun proofF() = proof("f: really waiting", true, late = false, ms = 90_000, state = Player.STATE_BUFFERING)
 }

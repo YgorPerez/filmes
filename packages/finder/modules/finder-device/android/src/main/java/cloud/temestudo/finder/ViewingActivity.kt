@@ -1754,6 +1754,7 @@ open class ViewingActivity : Activity() {
 
     /** [source], the resolver's answer to her pick, gets ready beside the film, and takes its place once it may. */
     private fun tryBeside(id: String, source: Source) {
+        Proof.at("tryBeside")
         val now = picking ?: return
         val film = prepared ?: return
         val quality = now.pick.kind == PickKind.QUALITY
@@ -1849,6 +1850,7 @@ open class ViewingActivity : Activity() {
     }
 
     private fun leave(view: PlayerView) {
+        Proof.at("leave")
         val player = view.player
         view.player = null
         player?.release()
@@ -2970,6 +2972,7 @@ open class ViewingActivity : Activity() {
             whole.failed()
         }
         val stopped = stuck || stutters
+        if (stopped) Proof.at("STALL RULE stuck=$stuck stutters=$stutters waiting=$waiting")
         if (!stopped) {
             if (waiting && stallWatch.still(now) >= StallWatch.TROUBLE_MS) race?.takeIf { it.playing }?.let {
                 stopImproving()
@@ -3752,6 +3755,7 @@ open class ViewingActivity : Activity() {
     }
 
     private fun resolve(id: String, from: Int, choice: Int? = null, manual: Boolean = false) {
+        Proof.at("resolve")
         // The one she tapped, by its id: her quality and language number the files, and they may have changed since the
         // list on screen (#3653).
         val tapped = if (!manual) null
@@ -4461,6 +4465,7 @@ open class ViewingActivity : Activity() {
 
     /** [source], got ready beside the video, plays from its place on; [playing] comes back if it does not open. */
     private fun takeOver(source: Source, playing: Source?) {
+        Proof.at("takeOver")
         savePosition()
         remember()
         stalls = 0
@@ -4594,6 +4599,7 @@ open class ViewingActivity : Activity() {
     }
 
     private fun stopSource() {
+        Proof.at("stopSource")
         stopLanguageSearch()
         stopImproving()
         loadingTorrent = null
@@ -4613,6 +4619,7 @@ open class ViewingActivity : Activity() {
     private var openingFailed: () -> Unit = {}
 
     private fun load(id: String, source: Source, previous: Source?) {
+        Proof.at("load")
         val changing = picking?.takeIf { it.taking || it.back != null }
         if (changing == null) {
             dropPick()
@@ -5206,6 +5213,7 @@ open class ViewingActivity : Activity() {
 
     /** [shown] has the title from here on, and the file before it goes once the new picture is in its place. */
     private fun enter(shown: FileBeside.Shown, playback: TitlePlayback) {
+        Proof.at("enter")
         val old = leaving
         // One sound passed on undecoded goes out at a time.
         if (playback.volume.undecoded) old?.player?.release()
@@ -5513,3 +5521,14 @@ private const val KEPT_LINK = "keptLink"
 private val SAME_PLAY = listOf("film", "episodeId", "season", "episode", "household", "attendees", "maxResolution")
 /** Files of a quality she asked for that get ready together, with the film in play (#2499). */
 private const val PICKED_AT_ONCE = 2
+
+/** Throwaway: says who asked for what, while a test listens. */
+internal object Proof {
+    var on = false
+    fun at(what: String) {
+        if (!on) return
+        println("PROOF   $what t=${android.os.SystemClock.elapsedRealtime()} <- " + Throwable().stackTrace.drop(2)
+            .filter { it.className.startsWith("cloud.temestudo.finder") && "Test" !in it.className }.take(7)
+            .joinToString(" <- ") { it.className.substringAfterLast('.') + "." + it.methodName + ":" + it.lineNumber })
+    }
+}
