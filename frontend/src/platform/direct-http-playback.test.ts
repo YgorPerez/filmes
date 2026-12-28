@@ -8,6 +8,7 @@ import { stremioAddon } from '../../server/addons/stremio'
 import { forgetDirectLinks } from '../../server/direct-probe'
 import { closeFileTracks } from '../../server/file-tracks'
 import { forgetKeyFailures } from '../../server/key-rests'
+import { playbackFile } from '../../server/playback-file'
 import { forgetAddonAnswers } from '../../server/sources'
 import {
   pairedDevice,
@@ -431,6 +432,43 @@ test('after three refusals of a title, a link goes before the files Real-Debrid 
   expect(ended).toMatchObject({ status: 200, url: at('one.mp4') })
   expect(added()).toBe(3)
 })
+
+test.each([
+  [
+    'whose add was not answered in time',
+    'torrents/addMagnet',
+    () => {
+      throw new DOMException('late', 'TimeoutError')
+    },
+  ],
+  [
+    'whose link met an outage',
+    'unrestrict/link',
+    () => Response.json({ error_code: 25 }, { status: 503 }),
+  ],
+])(
+  'files of a title %s are no refusals of it, and the next play asks for them before a link (#4669, #5112)',
+  async (_, path, fails) => {
+    const letters = ['a', 'b', 'c', 'd']
+    const { device, rd } = await casa(useFixture(), [link('one.mp4')], {
+      key: `fake-key-direct-late-${path.length}`,
+      held: letters.map((l): [string, Listed] => [l, dubbed]),
+    })
+    rd!.hooks.set(path, fails)
+    const ids = letters.map((l) => playbackFile({ hash: hashOf(l), index: 0 }))
+    for (const at of ids.keys()) {
+      await device({ torrents: undefined, failedFiles: ids.slice(0, at) })
+      // How the key rests after an outage is another rule.
+      forgetKeyFailures()
+    }
+    expect(rd!.log.filter((one) => one === path).length).toBeGreaterThan(2)
+    rd!.hooks.clear()
+    expect(await device({ torrents: undefined })).toMatchObject({
+      status: 200,
+      url: 'https://cdn.example/a1.mkv',
+    })
+  },
+)
 
 test('two refusals say nothing of the title, and neither do three without a link in her language', async () => {
   const opened = { status: 200, url: 'https://cdn.example/e1.mkv' }
