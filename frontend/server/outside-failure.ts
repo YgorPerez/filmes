@@ -21,11 +21,18 @@ export function successful(reply: Response) {
 
 const status = (code: number) => `status ${code}`
 
-function kindOf(error: unknown) {
+/** How a failure of our own says it failed. */
+function saidBy(error: unknown) {
   if (error instanceof DebridFailure) return debridKind(error)
   if (error instanceof LinkFailure) return error.kind
   if (error instanceof AnswerError)
     return typeof error.said === 'number' ? status(error.said) : error.said
+  return undefined
+}
+
+function kindOf(error: unknown) {
+  const said = saidBy(error)
+  if (said !== undefined) return said
   if (error instanceof SyntaxError) return 'malformed'
   if (error instanceof TypeError) return 'unreachable'
   const name = error instanceof Error ? error.name : ''
