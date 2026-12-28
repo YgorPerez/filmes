@@ -18,6 +18,7 @@ const VIEW: ServiceView = {
   remains: false,
   titles: 10,
   own: 0,
+  counted: 0,
   waiting: [],
   syncing: false,
   syncedAt: Date.UTC(2026, 10, 20, 15),
@@ -134,18 +135,24 @@ test.each([
   },
 )
 
-test('before she undoes on Kitsu, she reads that the count of episodes stays', async () => {
-  const undo = { until: 1, changes: 3, checks: true, running: false }
-  for (const [service, says] of [
-    ['kitsu', true],
-    ['simkl', false],
-  ] as const) {
-    await show([{ ...VIEW, service, undo }])
-    fireEvent.click(screen.getByRole('button', { name: 'Desfazer o envio' }))
-    const dialog = await screen.findByRole('dialog')
-    expect(dialog.textContent.includes('não diminui')).toBe(says)
-    cleanup()
-  }
+test('after an undo, she reads how much stayed there and why', async () => {
+  const kitsu = { ...VIEW, service: 'kitsu' } as const
+  await show([kitsu], { service: 'kitsu', notice: 'desfeito', stayed: 3 })
+  expect(text()).toContain('3 mudanças continuam no Kitsu')
+  expect(text()).not.toContain('O Finder desfez o que tinha enviado')
+  cleanup()
+  await show([kitsu], { service: 'kitsu', notice: 'desfeito' })
+  expect(text()).toContain('O Finder desfez o que tinha enviado')
+})
+
+test('she reads which episodes the service goes on counting', async () => {
+  await show([{ ...VIEW, service: 'kitsu', counted: 1 }])
+  expect(text()).toContain(
+    '1 episódio que você desmarcou aqui continua contado no Kitsu',
+  )
+  cleanup()
+  await show([{ ...VIEW, service: 'kitsu' }])
+  expect(text()).not.toContain('continua contado')
 })
 
 test('before she disconnects, she reads that the undo ends then', async () => {

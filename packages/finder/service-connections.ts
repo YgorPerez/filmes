@@ -37,6 +37,8 @@ export interface ServiceView {
   /** Notas of the service that gave way to hers in the Finder. */
   readonly own: number
   readonly waiting: readonly WaitingView[]
+  /** Episódios she took out here that the service can only go on counting. */
+  readonly counted: number
   readonly syncing: boolean
   /** The last whole sync, in milliseconds; null before the first one. */
   readonly syncedAt: number | null
@@ -106,8 +108,6 @@ const GRANT = (name: string) =>
 interface Consent {
   /** She types her password of the service here: it has no page to ask her. */
   readonly password?: true
-  /** What an undo does not take back there, before she asks for it. */
-  readonly undoKeeps?: string
   /** What is read, kept on the server and sent, before she says yes. */
   readonly does: readonly {
     readonly title: string
@@ -179,8 +179,6 @@ export const CONSENTS = {
   },
   kitsu: {
     password: true,
-    undoKeeps:
-      'O número de episódios vistos não diminui: o que o Finder somou a um anime que você já tinha no Kitsu continua contado lá.',
     does: [
       {
         title: 'O Finder lê do seu Kitsu',
@@ -202,7 +200,7 @@ export const CONSENTS = {
         items: [
           'ao conectar, os animes que já estão aqui, inclusive o que veio de outros serviços. Uma lista grande vai aos poucos, em mais de uma sincronização',
           'depois, o que mudar nos episódios vistos, nas notas e nos estados. Um anime que você tirar daqui só sai de lá se não tiver anotações nem reprises',
-          'o número de episódios vistos nunca diminui lá: o que você desmarcar aqui continua contado no Kitsu',
+          'o Kitsu guarda só quantos episódios você viu. O que você desmarcar aqui sai dessa conta se forem os últimos e se o número de lá não tiver mudado. Um episódio do meio continua contado lá',
         ],
       },
     ],
@@ -219,14 +217,6 @@ export const isConnectable = (
 /** Whether she connects it with her password there. */
 export const asksPassword = (service: ConnectableService) =>
   'password' in CONSENTS[service]
-
-/** What she reads besides, before she undoes. */
-export const undoKeeps = (service: ServiceId): string | undefined => {
-  const consent: Consent | undefined = isConnectable(service)
-    ? CONSENTS[service]
-    : undefined
-  return consent?.undoKeeps
-}
 
 const count = (n: number) => n.toLocaleString('pt-BR')
 
@@ -279,6 +269,8 @@ export const SERVICES_WORDS = {
     `${plural(n, 'título', 'títulos')} do ${name} no Finder`,
   own: (n: number) =>
     `${plural(n, 'título já tinha', 'títulos já tinham')} uma nota sua no Finder: vale a que você deu aqui.`,
+  counted: (n: number, name: string) =>
+    `${plural(n, 'episódio que você desmarcou aqui continua contado', 'episódios que você desmarcou aqui continuam contados')} no ${name}: lá só dá para tirar os últimos.`,
   now: { both: 'Sincronizar agora', write: 'Enviar agora' },
   failed: (name: string) =>
     `A última sincronização com o ${name} não deu certo. O que já entrou continua, e o Finder tenta de novo na sua próxima visita.`,
@@ -324,6 +316,9 @@ export const SERVICES_WORDS = {
     /** Nothing goes there before then, and the undo neither. */
     waits: (name: string, at: string) =>
       `Falta desfazer o que o Finder enviou ao ${name}. Isso só continua depois de ${at}. Você pode sair desta página.`,
+    /** What the undo could not put back, or had no right to. */
+    stayed: (n: number, name: string) =>
+      `O Finder desfez o que podia. ${plural(n, 'mudança continua', 'mudanças continuam')} no ${name}: você mexeu nesses títulos lá depois do envio, ou o ${name} não aceitou a volta.`,
     button: 'Desfazer o envio',
     ask: {
       title: (name: string) => `Desfazer o envio ao ${name}?`,

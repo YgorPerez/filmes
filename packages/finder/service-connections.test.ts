@@ -16,6 +16,7 @@ const VIEW: ServiceView = {
   remains: false,
   titles: 0,
   own: 0,
+  counted: 0,
   waiting: [],
   syncing: false,
   syncedAt: null,
@@ -53,7 +54,8 @@ void test('only Kitsu takes a password here, and says where it goes and what sta
   assert.match(warning('Kitsu'), /passa uma vez pelo servidor do Finder/)
   const all = CONSENTS.kitsu.does.flatMap(({ items }) => items).join('\n')
   assert.doesNotMatch(all, /nunca passa/)
-  assert.match(all, /nunca diminui lá/)
+  assert.match(all, /sai dessa conta se forem os últimos/)
+  assert.match(all, /do meio continua contado/)
   // What the other two say stays true.
   for (const service of ['trakt', 'simkl'] as const)
     assert.match(JSON.stringify(CONSENTS[service]), /senha nunca passa/)

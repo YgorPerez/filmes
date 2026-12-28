@@ -26,7 +26,7 @@ const AGAIN_MS = 4000
 function ServicesRoute() {
   const { owner } = Route.useRouteContext()
   const page = Route.useLoaderData()
-  const { servico, feito, erro } = Route.useSearch()
+  const { servico, feito, ficou, erro } = Route.useSearch()
   const router = useRouter()
   const busy = page.status === 'open' && page.services.some(isBusy)
   useEffect(() => {
@@ -39,6 +39,7 @@ function ServicesRoute() {
       page={page}
       service={servico}
       notice={feito}
+      stayed={ficou}
       error={erro}
       inApp={owner !== null}
     />

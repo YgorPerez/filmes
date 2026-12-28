@@ -4,7 +4,6 @@ import {
   CONSENTS,
   isConnectable,
   SERVICES_WORDS as COPY,
-  undoKeeps,
   waitingWords,
   type ConnectableService,
   type ServiceError,
@@ -49,6 +48,7 @@ export function ServicesScreen({
   page,
   service,
   notice,
+  stayed = 0,
   error,
   inApp = false,
 }: {
@@ -56,6 +56,8 @@ export function ServicesScreen({
   /** The one she came for: its form is open, and what happened is said there. */
   service?: ServiceId | undefined
   notice?: ServiceNotice | undefined
+  /** How many changes an undo left there. */
+  stayed?: number | undefined
   error?: ServiceError | undefined
   /** She is in the app shell, with the way back. */
   inApp?: boolean
@@ -101,7 +103,11 @@ export function ServicesScreen({
             <Alert>{COPY.errors[error](SERVICE_NAMES[service])}</Alert>
           )}
           {view.service === service && !error && notice && (
-            <Notice tone="ok">{COPY.notices[notice]}</Notice>
+            <Notice tone="ok">
+              {notice === 'desfeito' && stayed > 0
+                ? COPY.undo.stayed(stayed, SERVICE_NAMES[service])
+                : COPY.notices[notice]}
+            </Notice>
           )}
         </ServicePanel>
       ))}
@@ -218,7 +224,7 @@ function Connected({
   view: ServiceView
   way: 'both' | 'write'
 }) {
-  const { service, titles, own, syncing, syncedAt, failed } = view
+  const { service, titles, own, counted, syncing, syncedAt, failed } = view
   const { waitUntil, slow, endsAt, stopped, undo } = view
   const name = SERVICE_NAMES[service]
   // While it waits for her or undoes, there is nothing to sync.
@@ -235,6 +241,9 @@ function Connected({
         )}
         {titles > 0 && <p>{COPY.brought(titles, name)}</p>}
         {own > 0 && <p className="text-fg-2">{COPY.own(own)}</p>}
+        {counted > 0 && (
+          <p className="text-fg-2">{COPY.counted(counted, name)}</p>
+        )}
       </div>
       {stopped && <Stopped service={service} stopped={stopped} />}
       {endsAt !== null && (
@@ -334,8 +343,7 @@ function Undo({
         fields={<input type="hidden" name="servico" value={service} />}
       >
         {undo.ask.text(name)}{' '}
-        {checks ? undo.ask.checked : undo.ask.unchecked(name)}{' '}
-        {undoKeeps(service)}
+        {checks ? undo.ask.checked : undo.ask.unchecked(name)}
       </Asked>
     </div>
   )

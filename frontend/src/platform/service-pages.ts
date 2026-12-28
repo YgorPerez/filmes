@@ -120,6 +120,7 @@ function viewOf(
       titles + waiting.filter(({ via }) => via === 'account').length > 0,
     titles,
     own: summary?.own ?? 0,
+    counted: summary?.counted ?? 0,
     waiting: waiting.filter(({ dismissed }) => !dismissed),
     syncing: connected && connection!.syncing(identity),
     syncedAt: last?.syncedAt ?? null,
@@ -257,9 +258,10 @@ async function undoSends(person: string, service: ServiceId) {
   )
   if (outcome === null) return servicePath(service)
   if (outcome.exitCode !== 0) return servicePath(service, { erro: 'falha' })
+  const { output } = outcome
   return servicePath(
     service,
-    outcome.output.status === 'undone' ? { feito: 'desfeito' } : {},
+    output.status === 'undone' ? { feito: 'desfeito', ficou: output.left } : {},
   )
 }
 

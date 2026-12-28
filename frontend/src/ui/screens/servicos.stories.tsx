@@ -50,6 +50,7 @@ const NONE: Omit<ServiceView, 'service'> = {
   remains: false,
   titles: 0,
   own: 0,
+  counted: 0,
   waiting: [],
   syncing: false,
   syncedAt: null,
@@ -142,6 +143,24 @@ export const WrongPassword: Story = {
 /** Kitsu is down, which says nothing of her password. */
 export const LoginDown: Story = {
   args: { page: open([KITSU]), service: 'kitsu', error: 'indisponivel' },
+}
+
+/** Kitsu only counts episodes, and an undo left there what she changed. */
+export const Counted: Story = {
+  args: {
+    page: open([
+      {
+        ...KITSU,
+        connected: true,
+        titles: 41,
+        syncedAt: ON.syncedAt,
+        counted: 2,
+      },
+    ]),
+    service: 'kitsu',
+    notice: 'desfeito',
+    stayed: 3,
+  },
 }
 
 /** The first sync, which may take minutes. */

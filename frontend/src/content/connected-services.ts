@@ -22,10 +22,20 @@ export const disconnectPath = (service: ServiceId) => `/${service}/desconectar`
 /** The screen at one service, open, with what its form did or why not. */
 export const servicePath = (
   service: ServiceId,
-  { feito, erro }: { feito?: ServiceNotice; erro?: ServiceError } = {},
+  {
+    feito,
+    ficou = 0,
+    erro,
+  }: {
+    feito?: ServiceNotice
+    /** How many changes an undo left there. */
+    ficou?: number
+    erro?: ServiceError
+  } = {},
 ) => {
   const query = new URLSearchParams({ servico: service })
   if (feito) query.set('feito', feito)
+  if (ficou > 0) query.set('ficou', String(ficou))
   if (erro) query.set('erro', erro)
   return `${SERVICES_PATH}?${query}`
 }
@@ -37,5 +47,9 @@ export const servicesSearch = (search: Record<string, unknown>) => ({
       ? search.servico
       : undefined,
   feito: isServiceNotice(search.feito) ? search.feito : undefined,
+  ficou:
+    Number.isSafeInteger(Number(search.ficou)) && Number(search.ficou) > 0
+      ? Number(search.ficou)
+      : undefined,
   erro: isServiceError(search.erro) ? search.erro : undefined,
 })
