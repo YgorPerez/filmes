@@ -543,7 +543,7 @@ function PictureMarks({ film, className }: { film: Film; className?: string }) {
           maxFontSizeMultiplier={1.2}
           className="overflow-hidden rounded-xs bg-canvas px-1.5 text-caption text-fg tabular-nums"
         >
-          {film.episode.code}
+          {cardInfo(film).episodeLabel}
         </Text>
       )}
       {film.seen != null && <SeenSeal mark={film.seen} />}
@@ -595,7 +595,10 @@ export function TitleCard({
             <Words maxFontSizeMultiplier={1.2}>{seal}</Words>
           </Badge>
         )}
-        <PictureMarks film={film} className="absolute bottom-1.5 left-1.5" />
+        <PictureMarks
+          film={film}
+          className="absolute right-1.5 bottom-1.5 left-1.5"
+        />
       </Artwork>
       {caption && (
         <View className="gap-0.5">

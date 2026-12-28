@@ -454,6 +454,22 @@ open class ViewingActivity : Activity() {
         }) {
             if (!ended && titleView === view) play(id, next)
         }
+        if (nextEpisode.counting && next.isNull("airDate")) holdUntilAired(next.getString("episode"), view)
+    }
+
+    /** The day the next one airs was not known as this one opened: the count stops when the site by now says that it is
+     *  still to come. With no answer it goes on (#4413). */
+    private fun holdUntilAired(next: String, view: PlayerView) {
+        val body = episode?.resolve(0)?.put("navigationOnly", true) ?: return
+        val device = token ?: return
+        worker.execute {
+            val answer = runCatching { requests.resolve(device, body) }
+                .onFailure { android.util.Log.w("Finder", "next episode's day: ${failedSource(it).optString("error")}") }
+                .getOrNull()
+            if (answer?.optString("stillToAir") == next) main.post {
+                if (!ended && titleView === view && nextEpisode.counting) nextEpisode.cancelCountdown()
+            }
+        }
     }
 
     private fun requestNext() {
@@ -611,7 +627,11 @@ open class ViewingActivity : Activity() {
             if (current.season == next.season) "T${current.season}E${current.number + 1}" else ""
         }
         val missing = expected.takeUnless { it == code }
-        nextEpisode.show(code, !paused && broughtToEnd !== titleView && store.autoplay(person), missing, online = true, find = {
+        // A download may stay offline through its premiere. Use the same civil day as the server.
+        val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).apply {
+            timeZone = java.util.TimeZone.getTimeZone("America/Sao_Paulo")
+        }.format(java.util.Date())
+        nextEpisode.show(code, next.airDate <= today && !paused && broughtToEnd !== titleView && store.autoplay(person), missing, online = true, find = {
             if (store.libraryIfUnlocked(person) == null) return@show finish()
             val lookup = JSONObject().put("findShow", current.show).put("person", person)
                 .put("code", expected).put("title", current.title.substringBefore(" · "))
@@ -4591,7 +4611,7 @@ open class ViewingActivity : Activity() {
     private fun show(id: String, source: Source) {
         prepared = source
         active = source.next
-        playerDownload?.successor(source.data.optJSONObject("nextEpisode"))
+        playerDownload?.navigation(source.data)
         if (episode == null && id == titleId) source.data.optJSONObject("details")?.let { filmDetails = it }
         describeTitle()
         showQuality()

@@ -1,3 +1,14 @@
+import { type AirDate, asksAirDate } from './dates.ts'
+import {
+  PlaybackLifecycle,
+  ProgressOwner,
+  samePoint,
+  pastCredits,
+  keepsLanguage,
+  preferred,
+  speaks,
+  subtitleTrack,
+} from './playback-lifecycle'
 import { playbackAttempt } from './playback-attempt'
 import { siteFetch } from './web-profile'
 import {
@@ -170,7 +181,6 @@ import {
   type TorrentObservation,
 } from './browser-torrent'
 import {
-  chooseSubtitle,
   languageName,
   languageBase as language,
   externalLabel,
@@ -213,13 +223,6 @@ type Audio = {
   enabled: boolean
 }
 type Tracks = ArrayLike<Audio> & EventTarget
-
-function preferred<T extends { language: string }>(tracks: T[], code: string) {
-  return (
-    tracks.find((t) => t.language.toLowerCase() === code.toLowerCase()) ??
-    tracks.find((t) => language(t.language) === language(code))
-  )
-}
 
 /** The audio playing: the browser's track, or else the language the server
  * says the source has, when it has only one. */
@@ -437,20 +440,17 @@ function playbackTracks(
   const text = video.textTracks
   function subtitles() {
     const tracks = subtitleTracks(text)
-    const match =
-      selection.subtitles === null
-        ? undefined
-        : selection.subtitles !== undefined
-          ? (tracks.find(
-              (track) =>
-                track === selection.manual ||
-                (track.id &&
-                  track.id === selection.manual?.id &&
-                  track.language === selection.subtitles),
-            ) ??
-            preferred(tracks, selection.subtitles) ??
-            automatic(tracks, spokenLanguage(audio, selection.hint), profile))
-          : automatic(tracks, spokenLanguage(audio, selection.hint), profile)
+    const choice =
+      selection.subtitles == null
+        ? selection.subtitles
+        : (selection.manual ?? { language: selection.subtitles })
+    const match = subtitleTrack(
+      tracks,
+      choice,
+      spokenLanguage(audio, selection.hint),
+      profile,
+      subtitleCandidate,
+    )
     for (const track of tracks)
       track.mode = track === match ? 'showing' : 'disabled'
     selection.lastShown = showing(tracks)
@@ -527,21 +527,6 @@ export function subtitleCandidate(track: {
         : 'embedded',
     forced: /forced|forçad/i.test(track.label ?? ''),
   }
-}
-
-/** The track the choice order (subtitles.ts) starts showing. */
-function automatic(
-  tracks: TextTrack[],
-  audio: string | null | undefined,
-  profile: PlaybackProfile,
-) {
-  const index = chooseSubtitle(tracks.map(subtitleCandidate), {
-    audio,
-    subtitleLanguage: profile.subtitleLanguage,
-    subtitleFallbacks: profile.subtitleFallbacks,
-    onlyWhenAudioDiffers: profile.subtitlesOnlyWhenAudioDiffers,
-  })
-  return index === null ? undefined : tracks[index]
 }
 
 /** Puts the server's subtitles in the element as `<track>`s; the choice
@@ -916,7 +901,7 @@ export type Source = {
   styledSubtitles?: StyledSubtitle[]
   allEpisodes?: ReturnType<typeof playerEpisodes>['allEpisodes']
   seasonEpisodes?: ReturnType<typeof playerEpisodes>['seasonEpisodes']
-  nextEpisode?: {
+  nextEpisode?: AirDate & {
     episode: string
     season?: number | null
     number?: number | null
@@ -1364,7 +1349,7 @@ function silent(video: HTMLVideoElement, jumped = 0) {
 }
 
 function watched(video: HTMLVideoElement) {
-  return video.duration > 0 && video.currentTime > video.duration * 0.9
+  return pastCredits(video.currentTime, video.duration)
 }
 
 async function reportViewing(
@@ -1388,10 +1373,6 @@ async function reportViewing(
 type Checkpoint = { position: number; revisions: number[]; completed?: boolean }
 
 type Sample = { duration?: number; position: number; completed: boolean }
-
-function samePoint(a: Sample, b: Sample | Checkpoint) {
-  return a.position === b.position && a.completed === Boolean(b.completed)
-}
 
 // A close can race the final keepalive. Only replay a local sample
 // against exactly the server revision on which it was taken.
@@ -1450,12 +1431,15 @@ function checkpointWriter(
 ) {
   let saved = initial
   let pending: (Sample & { checkpoint: string }) | undefined
-  let queued: Sample | undefined
   let failed: typeof pending
   /** Why the last save did not get there. */
   let why: string | undefined
 
-  async function send(sample: Sample, previous?: string) {
+  async function send(
+    sample: Sample,
+    exiting: boolean,
+  ): Promise<'saved' | 'retry' | 'released'> {
+    const previous = exiting ? pending?.checkpoint : undefined
     const checkpoint =
       failed && samePoint(sample, failed)
         ? failed.checkpoint
@@ -1472,46 +1456,39 @@ function checkpointWriter(
         previous,
       })
       const result = (await response.json()) as Checkpoint
-      if (pending !== writing) return
+      if (pending !== writing) return 'released'
       saved = { ...result, completed: sample.completed }
       failed = undefined
       if (props.episode) finish(sample.completed)
     } catch (error) {
-      if (error instanceof LeftHousehold) return left()
-      if (pending !== writing) return
+      if (pending !== writing) return 'released'
+      if (error instanceof LeftHousehold) {
+        left()
+        return 'released'
+      }
       failed = writing
       why = kindOf(error)
+      if (why === 'http_400') {
+        console.warn('Playback position refused', 400)
+        return 'released'
+      }
     }
     pending = undefined
-    const next = queued
-    queued = undefined
-    if (next && !samePoint(next, saved)) await send(next)
+    return failed ? 'retry' : 'saved'
   }
-  /** The last save, with the one queued after it. */
-  let sending = Promise.resolve()
-
+  const owner = new ProgressOwner<Sample>(send, initial)
   function write(sample: Sample | undefined, exiting: boolean) {
-    // On exit Chrome can already have detached the media. Flush the last
-    // confirmed seek even if the element can no longer supply a fresh sample.
-    sample ??= queued
-    if (!sample) return
-    localPosition(props, saved, sample)
-    if (pending) {
-      queued = undefined
-      if (samePoint(sample, pending)) return
-      // Start keepalive before the document disappears, even if the prior
-      // POST has committed but its response has not reached this tab.
-      if (exiting) void send(sample, pending.checkpoint)
-      else queued = sample
-    } else if (!samePoint(sample, saved)) sending = send(sample)
+    if (sample && owner.owns) localPosition(props, saved, sample)
+    return owner.save(sample, exiting)
   }
   return {
+    owner,
     write,
-    /** Saves it, and says why the server does not have it. */
     async keep(sample: Sample) {
-      write(sample, false)
-      await sending
-      return samePoint(sample, saved) ? undefined : (why ?? 'not_saved')
+      await write(sample, false)
+      return owner.owns && samePoint(sample, saved)
+        ? undefined
+        : (why ?? 'not_saved')
     },
   }
 }
@@ -1530,8 +1507,9 @@ function openWait() {
   return { over, end: () => end() }
 }
 
-function sampleOf(video: HTMLVideoElement): Sample {
-  const completed = video.ended || watched(video)
+function sampleOf(video: HTMLVideoElement, life: PlaybackLifecycle): Sample {
+  const completed =
+    video.ended || life.hasFinished(video.currentTime, video.duration)
   const duration = Math.round(video.duration * 1000)
   return {
     position: completed ? 0 : Math.round(video.currentTime * 1000),
@@ -1547,7 +1525,7 @@ const NEAR = 15
 /** Between two tries to read where her place is kept, after Ver aqui. */
 const SAVES_AGAIN_MS = 10_000
 
-function useCheckpoint(props: FilmPlayerProps) {
+function useCheckpoint(props: FilmPlayerProps, life: PlaybackLifecycle) {
   const [finished, setFinished] = useState(false)
   const position = useRef(props.position / 1000)
   const write = useRef<ReturnType<typeof checkpointWriter> | undefined>(
@@ -1577,6 +1555,7 @@ function useCheckpoint(props: FilmPlayerProps) {
     const at = fromTv?.take()
     if (at === undefined) return
     coming.current = {}
+    write.current?.owner.release()
     write.current = undefined
     position.current = at / 1000
   }
@@ -1651,10 +1630,10 @@ function useCheckpoint(props: FilmPlayerProps) {
   const save = useCallback(
     (video: HTMLVideoElement, exiting = false) => {
       if (isOpen(video) && !video.seeking)
-        write.current?.write(sampleOf(video), exiting)
-      else if (exiting) write.current?.write(undefined, true)
+        void write.current?.write(sampleOf(video, life), exiting)
+      else if (exiting) void write.current?.write(undefined, true)
     },
-    [isOpen],
+    [isOpen, life],
   )
   /** Ver na TV (#3768): saves where `video` stopped and gives it, in ms, or
    * why the server does not have it. */
@@ -1664,12 +1643,13 @@ function useCheckpoint(props: FilmPlayerProps) {
         video.addEventListener('seeked', ended, { once: true }),
       )
     if (!isOpen(video) || !write.current) return 'not_open'
-    const lost = await write.current.keep(sampleOf(video))
+    const lost = await write.current.keep(sampleOf(video, life))
     return lost ?? Math.round(video.currentTime * 1000)
   }
   /** The place is another player's now: this one saves no more, and reads it
    * again before it plays. */
   function handOver() {
+    write.current?.owner.release()
     write.current = undefined
   }
   function rememberPosition(video: HTMLVideoElement) {
@@ -1695,7 +1675,7 @@ function useCheckpoint(props: FilmPlayerProps) {
     restore,
     save,
     keep,
-    keeps: () => write.current !== undefined,
+    keeps: () => write.current?.owner.owns === true,
     handOver,
     rememberPosition,
     setOpened,
@@ -1958,9 +1938,6 @@ function automaticLanguage(
     ) ?? originalAudio[0]
   )
 }
-const speaks = (audio: readonly string[] | undefined, wanted: string) =>
-  Boolean(audio?.some((tag) => language(tag) === language(wanted)))
-
 /** Whether `file` may start by itself (#3937). */
 const mayStart = (
   { profile }: FilmPlayerProps,
@@ -1989,19 +1966,6 @@ function languageProgress(
     ),
   )
   return { total: files.size, tried: [...files].filter(tried).length }
-}
-
-/** Whether `file` may play in place of `first` without passing in front of the
- * language order: hers when `first` has it, else hers or `first`'s own. */
-function keepsLanguage(
-  file: SourceDetail,
-  first: Source,
-  wanted: string | undefined,
-) {
-  if (wanted && speaks(file.audio, wanted)) return true
-  if (wanted && speaks(first.audio, wanted)) return false
-  if (!first.audio?.length) return !file.audio?.length
-  return first.audio.some((tag) => speaks(file.audio, tag))
 }
 
 /** The one language a file has, when it says just one. */
@@ -2842,7 +2806,7 @@ function useSource(
           ![failedFiles, preparing, blocked, passedOver].some((files) =>
             files.current.has(d.fileId!),
           ) &&
-          keepsLanguage(d, first, wanted) &&
+          keepsLanguage(d.audio, first.audio, wanted) &&
           accepts(d)
         )
       })
@@ -3755,12 +3719,11 @@ function useSource(
       if (files.length < least || !source || source.local || source.supplied)
         return
       const wanted = requestedAudio ?? props.profile.preferredAudioLanguage
-      const speaks = (d: SourceDetail) =>
-        Boolean(d.audio?.some((tag) => language(tag) === language(wanted)))
       try {
         const { value } = await raceSources({
           candidates: files,
-          sameLanguage: (a, b) => speaks(a) === speaks(b),
+          sameLanguage: (a, b) =>
+            speaks(a.audio, wanted) === speaks(b.audio, wanted),
           signal: work.signal,
           waiting: () => setRecovering(READY_WAIT),
           prepare: async (d, signal) => {
@@ -5780,7 +5743,8 @@ export function usePlayer(
     /** The film went on on a TV, whose remote is here instead (#3768). */
     onTv?: boolean
   }>()
-  const checkpoint = useCheckpoint(props)
+  const [life] = useState(() => new PlaybackLifecycle())
+  const checkpoint = useCheckpoint(props, life)
   const { position, save, rememberPosition, setOpened, isOpen, finished } =
     checkpoint
   const [ended, setEnded] = useState(false)
@@ -5789,7 +5753,6 @@ export function usePlayer(
   const selection = useRef<Selection>({})
   const successful = useRef<HTMLVideoElement | null>(null)
   const [key] = useState(() => playbackKey(given))
-  const resume = useRef(true)
   /** It played when Ver na TV stopped it. */
   const held = useRef(false)
   /** Ver na TV waits for the TV's answer: over once the film stays here. */
@@ -5828,7 +5791,7 @@ export function usePlayer(
       const video = current.current
       if (video && isOpen(video)) {
         rememberPosition(video)
-        resume.current = !video.paused
+        life.intend(!video.paused)
         rememberTracks(video, selection.current)
         if (language) selection.current.audio = language
         if (switching) video.pause()
@@ -6057,7 +6020,7 @@ export function usePlayer(
   }, [idle])
   function pause(video: HTMLVideoElement) {
     if (!isOpen(video)) return
-    resume.current = !video.paused
+    life.intend(!video.paused)
     rememberPosition(video)
     save(video)
   }
@@ -6105,9 +6068,14 @@ export function usePlayer(
   const silenced = useRef<Source>(undefined)
   const jumped = useRef(0)
   function track(video: HTMLVideoElement) {
-    rememberPosition(video)
-    if (watched(video)) save(video)
-    if (!props.episode) progress(video)
+    if (current.current !== video || video.seeking) return
+    // The active element can report track problems before its resume
+    // position is confirmed. Only confirmed playback counts as progress.
+    if (isOpen(video)) {
+      rememberPosition(video)
+      if (watched(video)) save(video)
+      if (!props.episode) progress(video)
+    }
     const playing = controls.source
     if (!playing) return
     if (
@@ -6125,6 +6093,7 @@ export function usePlayer(
   }
   const attach = useCallback(
     (video: HTMLVideoElement | null) => {
+      if (current.current !== video) life.replace()
       current.current = video
       setVideo(video)
       if (!video) return
@@ -6158,7 +6127,8 @@ export function usePlayer(
       const metadata = () => reached('firstBytes')
       const ready = () => reached('playerReady')
       const changes = () => {
-        if (!video.paused) resume.current = true
+        if (!video.paused) life.intend(true)
+        life.replace()
         setOpened()
       }
       video.addEventListener(STREAM_CHANGES, changes)
@@ -6179,10 +6149,13 @@ export function usePlayer(
         window.removeEventListener('online', retry)
         retry()
         persist()
+        detach()
+        if (current.current !== video) return
+        setOpened()
+        life.replace()
         current.current = null
         showSubtitles.current = undefined
         setVideo(null)
-        detach()
       }
     },
     [
@@ -6192,6 +6165,7 @@ export function usePlayer(
       fileId,
       selfSufficient,
       initialTracks,
+      life,
       reached,
       setOpened,
     ],
@@ -6264,12 +6238,28 @@ export function usePlayer(
   /** Plays `video`. When the browser refuses, it waits paused for her tap,
    * with the focus. */
   function playNow(video: HTMLVideoElement) {
-    void video.play().catch((error: unknown) => {
-      note({ step: 'play', reason: kindOf(error) })
-      video.focus()
-      if ((error as Error).name === 'NotAllowedError')
-        whenReady(video, controls.awaitingTap)
-    })
+    life.intend(true)
+    void life
+      .resume(
+        async () => {
+          try {
+            await video.play()
+          } catch (error) {
+            note({ step: 'play', reason: kindOf(error) })
+            return (error as Error).name
+          }
+        },
+        () => video.pause(),
+      )
+      .then((result) => {
+        const reason = result && !result.paused && result.answer
+        if (!reason || current.current !== video) return
+        video.focus()
+        if (reason === 'NotAllowedError')
+          whenReady(video, () => {
+            if (isOpen(video) && life.playing) controls.awaitingTap()
+          })
+      })
   }
   /** The track of the file she turned to by hand, or why it did not play
    * and another one goes on. */
@@ -6464,30 +6454,49 @@ export function usePlayer(
      * seek she made while it opened, as when another track gives the element
      * a new stream (#3223). */
     loaded(video: HTMLVideoElement, sought = 0) {
+      if (current.current !== video) return
       note({ step: 'link', reason: 'opened' })
       jumped.current = playedSeconds(video)
       setOpened(video)
       if (sought > MOMENT) rememberPosition(video)
       resuming.current = position.current
       video.currentTime = position.current
-      if (!resume.current) return
+      if (!life.playing) return
       playNow(video)
     },
     ended,
     end(video: HTMLVideoElement) {
+      if (!isOpen(video)) return
+      life.finish()
       pause(video)
       setEnded(true)
       // An episode stays fullscreen: the next one's countdown is in the player.
       if (!props.episode && document.fullscreenElement?.contains(video))
         void document.exitFullscreen()
     },
-    seeking: () => setEnded(false),
+    seeking(video: HTMLVideoElement) {
+      if (!isOpen(video)) return
+      life.seek(video.currentTime * 1000, video.duration * 1000)
+      setEnded(false)
+    },
+    seeked(video: HTMLVideoElement) {
+      if (!isOpen(video) || video.seeking) return
+      if (
+        !life.settle(video.currentTime * 1000, (at) => {
+          video.currentTime = at / 1000
+        })
+      )
+        return
+      rememberPosition(video)
+      if (video.paused) pause(video)
+    },
     /** Whether the film plays once its source is there: not one she paused
      * before another source took its place. */
-    resumes: () => resume.current,
-    started: () => {
+    resumes: () => life.playing,
+    started: (video: HTMLVideoElement) => {
+      if (!isOpen(video) || video.paused) return
       setEnded(false)
-      resume.current = true
+      life.intend(true)
     },
     track,
     save: pause,
@@ -6554,11 +6563,35 @@ export function useViewing(props: FilmPlayerProps) {
   }
 }
 
+/** Asks the site again whether `next` is still to air, by what it knows as
+ * this Episódio ends (#4413). With no answer the count goes on. */
+async function stillWaits(
+  props: FilmPlayerProps,
+  next: string,
+  signal: AbortSignal,
+) {
+  try {
+    const answer = await post(
+      props,
+      'resolver',
+      { navigationOnly: true },
+      undefined,
+      signal,
+    )
+    const { stillToAir } = (await answer.json()) as { stillToAir?: string }
+    return stillToAir === next
+  } catch (error) {
+    if (!signal.aborted)
+      reportFailure({ operation: 'playback', code: errorCode(error) })
+    return false
+  }
+}
+
 const COUNTDOWN = 10
 export function useCountdown(
   next: NonNullable<Source['nextEpisode']>,
   autoplay: boolean,
-  advance: (id: string) => void,
+  props: FilmPlayerProps,
 ) {
   const [seconds, setSeconds] = useState(autoplay ? COUNTDOWN : 0)
   const consumed = useRef(false)
@@ -6571,7 +6604,7 @@ export function useCountdown(
     if (consumed.current) return
     consumed.current = true
     window.clearInterval(timer.current)
-    advance(next.episode)
+    props.advance?.(next.episode)
     document.getElementById(next.episode)?.scrollIntoView({ block: 'center' })
   }
   const expire = useEffectEvent(start)
@@ -6593,6 +6626,18 @@ export function useCountdown(
       window.removeEventListener('keydown', escape)
     }
   }, [running, cancel])
+  const asks = autoplay && asksAirDate(next)
+  const waits = useEffectEvent((signal: AbortSignal) =>
+    stillWaits(props, next.episode, signal),
+  )
+  useEffect(() => {
+    if (!asks) return
+    const gone = new AbortController()
+    void waits(gone.signal).then((held) => {
+      if (held && !gone.signal.aborted) cancel()
+    })
+    return () => gone.abort()
+  }, [asks, cancel])
   return { seconds, cancel, start }
 }
 

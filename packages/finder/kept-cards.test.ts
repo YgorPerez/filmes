@@ -2,6 +2,15 @@ import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import { cutShort, keptCards } from './kept-cards.ts'
 
+await test('expansion follows its episode across recycled phone and TV rows', () => {
+  const cards = keptCards()
+  cards.keep('e1', { expanded: true })
+  assert.equal(cards.of('e1').expanded, true)
+  assert.equal(cards.of('e2').expanded, undefined)
+  cards.keep('e1', { expanded: false })
+  assert.equal(cards.of('e1').expanded, false)
+})
+
 await test("what a card keeps goes by its Episódio: one drawn in another's place shows its own", () => {
   const cards = keptCards()
   cards.keep('e1', { cut: true })

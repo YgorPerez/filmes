@@ -4,6 +4,7 @@ import { languageBase, languageName } from '@filmes/finder/subtitles'
 import type { AskedLanguage } from '@filmes/finder/ask-language'
 import type { SourceDetail } from '@filmes/finder/source-details'
 import { requestFailure, type Troubles, troubles } from './trouble'
+import type { AirDate } from '@filmes/finder/dates'
 import type { Film } from './player'
 import { type Answer, type Asking, failureOf, isRead } from './site'
 
@@ -12,7 +13,7 @@ import { type Answer, type Asking, failureOf, isRead } from './site'
 // from: the debrid's converted version comes after them (#4026,
 // `converted-sources.ts`).
 
-export type Episode = {
+export type Episode = AirDate & {
   episode: string
   season?: number | null
   number?: number | null
@@ -78,6 +79,9 @@ export type NoSource = {
 export type PickResult = Found | NoSource['error'] | undefined
 export type Sources = {
   trouble: Troubles
+  /** The Episódio that follows, when the site by now knows that it has not
+   * aired yet. */
+  waits: () => Promise<string | undefined>
   beside?: (
     first: Found,
     cancel: AbortController,
@@ -115,6 +119,8 @@ type Resolved = {
   originalAudio?: string[]
   sourceDetails?: SourceDetail[]
   nextEpisode?: Episode
+  /** The Episódio that follows, when it has not aired yet. */
+  stillToAir?: string
 }
 type Refused = { error?: unknown; debrid?: string; asks?: AskedLanguage }
 
@@ -224,6 +230,11 @@ export function fileSources(
   return {
     end,
     trouble,
+    async waits() {
+      const answer = await resolve({ navigationOnly: true })
+      if (isRead(answer)) return (answer.body as Resolved).stillToAir
+      trouble('source', requestFailure(answer))
+    },
     async pick({ next, fileId }, _, cancel) {
       // A manual choice may go back to a file we opened. An empty list
       // asks the resolver for the file ID without excluding earlier picks.

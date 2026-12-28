@@ -1,9 +1,10 @@
+import type { EpisodeDetails } from '../sources/tmdb-season.ts'
 import { Effect } from 'effect'
 import type { Run } from '../runtime/Run.ts'
 import type { EngineError } from '../runtime/EngineError.ts'
 import { type Connection, Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
 import { numOrNull, text } from '../sqlite/row.ts'
-import { type Card, type EpisodeDetails, Tmdb } from '../sources/Tmdb.ts'
+import { type Card, Tmdb } from '../sources/Tmdb.ts'
 import { searchKey } from './search-key.ts'
 import { seasonByPlace } from './season-places.ts'
 

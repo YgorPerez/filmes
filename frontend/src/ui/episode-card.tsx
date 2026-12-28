@@ -1,7 +1,23 @@
 import { use, useEffect, useRef, useState, type ReactNode } from 'react'
-import { EPISODE_MENU, episodeOffer } from '@filmes/finder/episode-marks'
-import { episodePlayLabel, watchedLabel } from '@filmes/finder/play-labels'
+import {
+  EPISODE_MENU,
+  detailsButtons,
+  episodeCredits,
+  episodeFacts,
+  episodeOffer,
+  inEnglish,
+} from '@filmes/finder/episode-marks'
+import { futureAirDate } from '@filmes/finder/dates'
+import {
+  UPCOMING_HEADING,
+  UPCOMING_WARNING,
+  episodePlayLabel,
+  watchedLabel,
+} from '@filmes/finder/play-labels'
+import { useEpisodeSynopsis } from '@filmes/finder/use-episode-synopsis'
+import { useOwnTranslation } from '@filmes/finder/use-translation'
 import type { FilmPlayerProps } from '@filmes/finder/web-player'
+import { browserTranslator, type BrowserTranslator } from './browser-translator'
 import { cx } from './ds/cx'
 import { PlayIcon } from './ds/icons'
 import { PlaybackBar } from './ds/playback-bar'
@@ -52,8 +68,6 @@ type EpisodeCardProps = {
   show: string
   /** "Continuar" or "A seguir". */
   status?: string | null
-  /** Its year and length. */
-  facts?: string
   seen?: boolean
   /** How far she got in it, 0 to 1. */
   fraction?: number
@@ -61,6 +75,8 @@ type EpisodeCardProps = {
   play?: EpisodePlay
   /** Vi até aqui, or its undo, drawn for its place. */
   mark?: (at: MarkPlace) => ReactNode
+  /** What the browser translates with; none where it has none. */
+  translator?: BrowserTranslator | null
 }
 
 export function EpisodeCard({
@@ -69,15 +85,23 @@ export function EpisodeCard({
   art,
   show,
   status,
-  facts,
   seen = false,
   fraction,
   play,
   mark,
+  translator = browserTranslator(),
 }: EpisodeCardProps) {
   const { many, whole, away } = use(ManyCards)
   const [outcome, setOutcome] = useState<HTMLElement | null>(null)
   const [extras, setExtras] = useState<HTMLElement | null>(null)
+  const credits = episodeCredits(item)
+  const [card, onScreen] = useSeen(!!translator && inEnglish(item))
+  const synopsis = useEpisodeSynopsis(item, {
+    names: [show],
+    translator,
+    place: useOwnTranslation(),
+    seen: onScreen,
+  })
   const [cut, measure] = useState(false)
   const offer = episodeOffer({ more: !!play, mark: !!mark, cut })
   const [player, holdPlayer] = useHeldPlayer(!!play?.playing)
@@ -94,51 +118,85 @@ export function EpisodeCard({
   })
   return (
     <li
+      ref={card}
       id={item.episode}
       hidden={away === item.episode}
       tabIndex={-1}
       // A player's menus go over the card's edge, and a skipped card cuts them.
-      className={cx(CARD, BESIDE, many && !player && SKIPPED)}
+      className={cx(CARD, many && !player && SKIPPED)}
       style={whole ? WHOLE : undefined}
     >
-      <Scene
-        {...{ item, settled, art, fraction, play, extras, outcome }}
-        held={player}
-        onSupplied={() => {
-          play?.select()
-          sheet.close()
-        }}
-      />
-      <CardText
-        name={name}
-        status={status}
-        facts={facts}
-        seen={seen}
-        outcome={setOutcome}
-      >
-        {offer === 'menu' && (
-          <EpisodeMenuButton
-            label={`${EPISODE_MENU.more(item.code)} de ${show}`}
-            open={sheet.open}
-            show={sheet.show}
-          />
+      {item.upcomingHeading && (
+        <h3 className="mb-group border-t border-line pt-group text-title-s">
+          {UPCOMING_HEADING}
+        </h3>
+      )}
+      <div className={BESIDE}>
+        <Scene
+          {...{ item, settled, art, fraction, play, extras, outcome }}
+          held={player}
+          onSupplied={() => {
+            play?.select()
+            sheet.close()
+          }}
+        />
+        <CardText
+          name={name}
+          status={status}
+          facts={episodeFacts(item)}
+          seen={seen}
+          outcome={setOutcome}
+        >
+          {offer === 'menu' && (
+            <EpisodeMenuButton
+              label={`${EPISODE_MENU.more(item.code)} de ${show}`}
+              open={sheet.open}
+              show={sheet.show}
+            />
+          )}
+          {offer === 'mark' && mark?.(place(true))}
+        </CardText>
+        {futureAirDate(item) && (
+          <p className="text-body-m text-brand-ink">{UPCOMING_WARNING}</p>
         )}
-        {offer === 'mark' && mark?.(place(true))}
-      </CardText>
-      <Synopsis item={item} measure={measure} opens={offer === 'synopsis'} />
-      <EpisodeSheet
-        name={name}
-        synopsis={item.synopsis}
-        open={sheet.open}
-        close={sheet.close}
-      >
-        {mark?.(place(false))}
-        {play && <SendToTv title={play} leave={sheet.close} inSheet />}
-        {play && <Download {...play} />}
-        <div ref={setExtras} className="contents" />
-      </EpisodeSheet>
+        <Synopsis
+          synopsis={synopsis}
+          credits={credits}
+          name={item.code ?? item.title}
+          measure={measure}
+          cut={cut}
+        />
+        <EpisodeSheet
+          name={name}
+          synopsis={synopsis.text && <SynopsisText {...synopsis} />}
+          open={sheet.open}
+          close={sheet.close}
+        >
+          {mark?.(place(false))}
+          {play && <SendToTv title={play} leave={sheet.close} inSheet />}
+          {play && <Download {...play} />}
+          <div ref={setExtras} className="contents" />
+        </EpisodeSheet>
+      </div>
     </li>
   )
+}
+
+/** Whether the card is on the screen, asked only while `asks` (#4419): a
+ * season draws many that she never reaches. */
+function useSeen(asks: boolean) {
+  const card = useRef<HTMLLIElement>(null)
+  const [seen, see] = useState(false)
+  useEffect(() => {
+    const node = card.current
+    if (!asks || !node) return
+    const observer = new IntersectionObserver((entries) =>
+      see(entries.at(-1)!.isIntersecting),
+    )
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [asks])
+  return [card, seen] as const
 }
 
 /** Whether the card has its player: while it plays, and, before that, from
@@ -284,6 +342,8 @@ function Picture({
           aria-label={episodePlayLabel({
             code: item.code ?? '',
             title: item.title,
+            today: item.today,
+            airDate: item.airDate,
           })}
           className="group absolute inset-0 flex cursor-pointer items-center justify-center rounded-md focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-fg"
           onClick={play}
@@ -331,51 +391,82 @@ function Composed({ item, art }: { item: Preview; art?: string | null }) {
   )
 }
 
-/** Two lines of it; the whole is in the sheet, or, when the sheet would hold
- * nothing else, opens here on a tap. */
+type Said = ReturnType<typeof useEpisodeSynopsis>
+
+/** The label says the language, or that a machine made it. */
+const SynopsisText = ({ label, text, english }: Said) =>
+  text && (
+    <>
+      {label && label + ' · '}
+      <span lang={english ? 'en' : undefined}>{text}</span>
+    </>
+  )
+
+/** Two lines of it, and what the details open and turn. */
 function Synopsis({
-  item,
+  synopsis,
+  credits,
+  name,
   measure,
-  opens,
+  cut,
 }: {
-  item: Preview
+  synopsis: Said
+  credits: readonly string[]
+  name: string
   measure: (cut: boolean) => void
-  opens: boolean
+  cut: boolean
 }) {
+  const { text: shown, notice } = synopsis
   const [expanded, expand] = useState(false)
   const text = useRef<HTMLParagraphElement>(null)
-  const whole = opens && expanded
   useEffect(() => {
     const node = text.current
-    if (!item.synopsis || !node || whole) return
+    if (!shown || !node || expanded) return
     const observer = new ResizeObserver(() =>
       measure(node.scrollHeight > node.clientHeight),
     )
     observer.observe(node)
     return () => observer.disconnect()
-  }, [whole, item.synopsis, measure])
-  if (!item.synopsis) return null
+  }, [expanded, shown, measure])
+  if (!shown && !credits.length) return null
   return (
-    <div className="relative pt-1">
-      <p
-        ref={text}
-        className={'text-body-m text-fg-2 ' + (whole ? '' : 'line-clamp-2')}
-      >
-        {item.synopsis}
-      </p>
-      {opens && (
-        <button
-          type="button"
-          aria-expanded={expanded}
-          aria-label={
-            (expanded ? 'Recolher' : 'Ler') +
-            ' sinopse de ' +
-            (item.code ?? item.title)
-          }
-          className="absolute inset-0 cursor-pointer rounded-sm focus-visible:outline-2 focus-visible:outline-brand-ink"
-          onClick={() => expand(!expanded)}
-        />
+    <div className="pt-1 text-body-m text-fg-2">
+      <div className="flex flex-wrap gap-x-4">
+        {detailsButtons(name, {
+          more: cut || credits.length > 0,
+          expanded,
+          turn: () => expand(!expanded),
+          action: synopsis.action,
+        }).map(({ id, words, label, busy, press, expanded: open }) => (
+          <button
+            key={id}
+            type="button"
+            aria-label={label}
+            aria-expanded={open}
+            aria-disabled={busy}
+            className="min-h-11 cursor-pointer rounded-sm text-control-m text-brand-ink focus-visible:outline-2 focus-visible:outline-brand-ink"
+            onClick={press}
+          >
+            {words}
+          </button>
+        ))}
+      </div>
+      {expanded && (
+        <p role="status" className="text-caption empty:hidden">
+          {notice}
+        </p>
       )}
+      {shown && (
+        <p ref={text} className={expanded ? undefined : 'line-clamp-2'}>
+          <SynopsisText {...synopsis} />
+        </p>
+      )}
+      {expanded &&
+        credits.map((line) => (
+          <p key={line} className="pt-1 wrap-anywhere">
+            {line}
+          </p>
+        ))}
     </div>
   )
 }

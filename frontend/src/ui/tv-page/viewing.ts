@@ -1,4 +1,9 @@
 import { errorCode } from '@filmes/finder/failure-report'
+import {
+  PlaybackLifecycle,
+  speaks,
+  subtitleTrack,
+} from '@filmes/finder/playback-lifecycle'
 import { playbackAttempt } from '@filmes/finder/playback-attempt'
 import { requestFailure } from './trouble'
 import {
@@ -20,11 +25,7 @@ import type {
   OfferedLanguage,
 } from '@filmes/finder/ask-language'
 import type { PlayerReport } from '@filmes/finder/receiver'
-import {
-  chooseSubtitle,
-  languageName,
-  type ExternalSubtitle,
-} from '@filmes/finder/subtitles'
+import { languageName, type ExternalSubtitle } from '@filmes/finder/subtitles'
 import {
   resolutionLabel,
   type SourceDetail,
@@ -188,7 +189,7 @@ export class Viewing {
   /** Undefined follows the profile, null is explicitly off. */
   private _choice: Pick<ExternalSubtitle, 'language' | 'id'> | null | undefined
   private _spoken: string | undefined
-  private _ended = false
+  private _life = new PlaybackLifecycle()
   /** Past the end already saved, so that it is not said each time. */
   private _crossed = false
   private readonly _proof: Proof
@@ -246,7 +247,7 @@ export class Viewing {
   }
   private _completed() {
     const { position, duration } = this.now()
-    return this._ended || (duration > 0 && position > duration * 0.9)
+    return this._life.hasFinished(position, duration)
   }
 
   /** Whether nothing is left to save. */
@@ -310,28 +311,14 @@ export class Viewing {
   private _subtitle() {
     this._invalidateChoices()
     this._spoken = this._language()
-    const choice = this._choice
-    if (choice === null) return this._applySubtitle(0)
-    if (choice) {
-      const matches = (track: ExternalSubtitle) =>
-        track.language === choice.language
-      const exact = this._listed.findIndex(
-        (track) => matches(track) && track.id === choice.id,
-      )
-      const compatible = exact < 0 ? this._listed.findIndex(matches) : exact
-      if (compatible >= 0) return this._applySubtitle(compatible + 1)
-    }
-    const tastes = this._tastes
-    const at = chooseSubtitle(
-      this._listed.map(({ language, match }) => ({ language, origin: match })),
-      {
-        audio: this._spoken,
-        subtitleLanguage: tastes.subtitleLanguage,
-        subtitleFallbacks: tastes.subtitleFallbacks,
-        onlyWhenAudioDiffers: tastes.subtitlesOnlyWhenAudioDiffers,
-      },
+    const track = subtitleTrack(
+      this._listed,
+      this._choice,
+      this._spoken,
+      this._tastes,
+      ({ language, match }) => ({ language, origin: match }),
     )
-    this._applySubtitle(at === null ? 0 : at + 1)
+    this._applySubtitle(track ? this._listed.indexOf(track) + 1 : 0)
   }
   private _applySubtitle(value: number, explicit = false) {
     const track = this._listed[value - 1]
@@ -412,7 +399,7 @@ export class Viewing {
 
   private async _open() {
     const mine = ++this._turn
-    this._ended = false
+    this._life = new PlaybackLifecycle()
     this._crossed = false
     this._found = undefined
     this._show({ at: 'loading', tried: 0 })
@@ -482,6 +469,7 @@ export class Viewing {
   /** The files from the next one on, until one opens at `position`. */
   private async _play(position: number) {
     const mine = ++this._turn
+    this._life.replace()
     this._found = undefined
     this._abortPick()
     this._pick = undefined
@@ -609,14 +597,23 @@ export class Viewing {
       if (mine !== this._turn) return undefined
     }
   }
+  private _resumePlay() {
+    return this._life.resume(
+      () => this._player.play(),
+      () => this._player.pause(),
+    )
+  }
   private async _begin() {
     const mine = this._turn
-    const sounds = await this._player.play()
-    if (mine !== this._turn) return
+    const result = await this._resumePlay()
+    if (!result || mine !== this._turn) return
+    const sounds = result.paused || result.answer
     if (sounds === 'media_error') return this._stopped(sounds)
     const camera = this._found!.detail.camera
     this._show(
-      sounds ? { at: 'playing', ...(camera && { camera }) } : { at: 'sound' },
+      sounds !== false
+        ? { at: 'playing', ...(camera && { camera }) }
+        : { at: 'sound' },
     )
   }
 
@@ -626,6 +623,11 @@ export class Viewing {
       return
     }
     if (!this._found || this._view.at === 'loading') return
+    if (event === 'seeked') {
+      if (this._life.settle(this.now().position, (at) => this._player.seek(at)))
+        this._changed()
+      return
+    }
     if (event === 'changed') {
       // The other language may not have come, and the one before is back.
       if (this._spoken !== this._language()) this._subtitle()
@@ -664,7 +666,7 @@ export class Viewing {
     return episode?.season && episode.number ? episode : undefined
   }
   private _finish() {
-    this._ended = true
+    this._life.finish()
     const episode = this._next()
     if (!episode) return this._given.over()
     void this.save()
@@ -672,7 +674,15 @@ export class Viewing {
     const { autoplay } = this._tastes
     const counts = autoplay && !episode.missing
     this._show({ at: 'next', episode, ...(counts && { seconds: COUNTDOWN }) })
-    if (counts) this._countdown = setInterval(() => this._count(), 1000)
+    if (!counts) return
+    this._countdown = setInterval(() => this._count(), 1000)
+    if (episode.airDate) return
+    // Nobody knew its day as this one opened (#4413): the count stops when
+    // the site by now says that it is still to air.
+    const mine = this._turn
+    void this._files!.waits().then((waits) => {
+      if (waits === episode.episode && mine === this._turn) this.cancel()
+    })
   }
   private _count() {
     const view = this._view
@@ -690,6 +700,7 @@ export class Viewing {
     this._cancelOpening?.()
     this._spare = this._chosen = undefined
     const mine = ++this._turn
+    this._life.replace()
     this._player.pause()
     const saved = this.save()
     this._opening = undefined
@@ -714,6 +725,7 @@ export class Viewing {
   }
 
   play = () => {
+    this._life.intend(true)
     if (this._opening) {
       this._opening.playing = true
       return this._changed()
@@ -723,6 +735,7 @@ export class Viewing {
   }
   pause = () => {
     if (this._view.at !== 'playing') return
+    this._life.intend(false)
     if (this._opening) {
       this._opening.playing = false
       this._changed()
@@ -751,7 +764,7 @@ export class Viewing {
   seek(position: number) {
     if (this._view.at !== 'playing') return
     const { position: from, duration } = this.now()
-    const to = Math.max(0, Math.min(position, duration || position))
+    const to = this._life.seek(position, duration)
     this._proof.jumps(to - from)
     if (this._opening) this._opening.position = to
     else this._player.seek(to)
@@ -785,7 +798,7 @@ export class Viewing {
       : file.detail.assumedAudio
         ? ''
         : file.audio
-    if (languageBase(heard || '') !== wanted) return 'voice_unavailable'
+    if (!heard || !speaks([heard], wanted)) return 'voice_unavailable'
   }
 
   private async _tryChoice(
@@ -808,6 +821,7 @@ export class Viewing {
     // position for the sender and progress writes until one takes over.
     if (!this._opening) {
       this._opening = { ...this.now() }
+      this._life.intend(this._opening.playing)
       this._turn++
     }
     if (await this._replace(file, this._turn, quality))
@@ -959,6 +973,7 @@ export class Viewing {
   }
 
   private async _replace(file: Found, turn: number, quality?: number) {
+    this._life.replace()
     const player = this._player
     const opening = this._opening!
     const { position } = opening
@@ -987,12 +1002,15 @@ export class Viewing {
     if (this._failure) return
     const player = this._player
     const resume = () => {
-      if (position !== opening.position) player.seek(opening.position)
+      if (position !== opening.position)
+        player.seek(this._life.seek(opening.position, opening.duration))
       position = opening.position
       return resumes(player.now(), position)
     }
     if (!resume()) return 'media_seek'
-    if (opening.playing && (await player.play()) !== true) return 'media_error'
+    const result = await this._resumePlay()
+    if (!result) return
+    if (!result.paused && result.answer !== true) return 'media_error'
     if (opening === this._opening && position !== opening.position && !resume())
       return 'media_seek'
   }
@@ -1088,6 +1106,7 @@ export class Viewing {
   }
   /** Pauses and says whether the place is kept. */
   leave() {
+    this._life.intend(false)
     this._cancelOpening?.()
     this._stopCount()
     this._player.pause()
@@ -1095,6 +1114,7 @@ export class Viewing {
   }
   /** Ends it, and resolves once nothing of it is left to say. */
   async close() {
+    this._life.replace()
     this._cancelOpening?.()
     this._cancelOpening = undefined
     this._turn += 1
