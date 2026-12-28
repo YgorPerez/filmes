@@ -47,16 +47,23 @@ import {
   directOrPeerFile,
   refreshAddon,
   resolveAddon,
+  type SourceOptions,
   torrentSources,
   type Preparation,
 } from '../../server/debrid-playback'
+import { takeUses } from '../../server/debrid-files'
 import { learnBeside } from '../../server/learn-tracks'
 import { directLink } from '../../server/direct-link'
 import { isDirect } from '../../server/direct-http'
 import { linkAudio } from '../../server/direct-tracks'
 import { audioOf, knownAudio } from '../../server/heard-audio'
 import { acceptedAudio, throughAccepted } from '../../server/accepted-audio'
-import { listsOf, passedOver, type ListTime } from '../../server/list-time'
+import {
+  listsOf,
+  listTime,
+  passedOver,
+  type ListTime,
+} from '../../server/list-time'
 import {
   householdViewer,
   issueVideo,
@@ -162,6 +169,7 @@ import {
   browseRequestOf,
 } from '#/content/gallery-search'
 import { createHash, randomBytes } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
 import { renderSVG } from 'uqr'
 import type {
   TvCommand,
@@ -2907,6 +2915,12 @@ type PlaybackRecovery = {
   resume?: ResumeCount
   lists: ListTime
   passesOver?: (file: string) => void
+  /** For a receiver that still starts (#4334): what counts only once a player
+   * has the answer. */
+  ahead?: NonNullable<SourceOptions['ahead']> & {
+    plays?: (from: PlayedFrom) => Promise<void>
+    resumes?: () => void
+  }
 }
 
 /** What a client from before the wait has of the file it waits for (#4669). It
@@ -3068,12 +3082,16 @@ async function addonPlayback(
     check(client),
   ])
   if (denied) return denied
-  // A Chave do Finder opened it, for a player still there (#3452).
-  if (client.cachedOnly && !recovery.signal?.aborted)
-    await countOpen(engine, request.household, playedTitle(body))
-  playStarts(playId(recovery.from, body), client, recovery.from.network)
-  // The page cannot read the link and hears its first audio track (#3110).
-  if (body.browser === true) learnBeside(resolved, url, client)
+  const plays = async (from: PlayedFrom) => {
+    // A Chave do Finder opened it, for a player still there (#3452).
+    if (client.cachedOnly && !recovery.signal?.aborted)
+      await countOpen(engine, request.household, playedTitle(body))
+    playStarts(playId(from, body), client, from.network)
+    // The page cannot read the link and hears its first audio track (#3110).
+    if (body.browser === true) learnBeside(resolved, url, client)
+  }
+  if (recovery.ahead) recovery.ahead.plays = plays
+  else await plays(recovery.from)
   return response({
     url,
     remaining: resolved.remaining,
@@ -3846,6 +3864,31 @@ async function resolvePlayback(
   owner: Owner | undefined,
   asking: Request,
 ) {
+  return resolved(engine, token, body, owner, {
+    signal: asking.signal,
+    from: playedFrom(playerOf(token, owner), asking),
+  })
+}
+
+/** 409: the debrid prepares the file, and the TV asks for it again and again.
+ * The answer that ends the wait is the one that counts, and a service that
+ * fails meanwhile does not (#4669). */
+function endsResume(
+  resume: ResumeCount | undefined,
+  body: Record<string, unknown>,
+  { status }: Response,
+) {
+  const waits = status === 409 || (body.waiting === true && status >= 500)
+  if (!waits) resume?.keep(status === 200)
+}
+
+async function resolved(
+  engine: Engine,
+  token: string | BrowserAccess | null,
+  body: Record<string, unknown>,
+  owner: Owner | undefined,
+  by: Pick<PlaybackRecovery, 'signal' | 'from' | 'ahead'>,
+) {
   const failures = new Map<string, string>()
   const resume = resumeCount(body)
   let answer = await sourceAnswer(
@@ -3853,22 +3896,18 @@ async function resolvePlayback(
     token,
     body,
     {
+      ...by,
       failures,
       preparation: {},
       waiter: waiterOf(body),
       resume,
-      ...listsOf(playedTitle(body), body),
-      signal: asking.signal,
-      from: playedFrom(playerOf(token, owner), asking),
+      // What a search ahead spends or passes over is not taken from the play.
+      ...(by.ahead ? { lists: listTime() } : listsOf(playedTitle(body), body)),
     },
     owner,
   )
-  // 409: the debrid prepares the file, and the TV asks for it again and again.
-  // The answer that ends the wait is the one that counts, and a service that
-  // fails meanwhile does not (#4669).
-  const waits =
-    answer.status === 409 || (body.waiting === true && answer.status >= 500)
-  if (!asking.signal.aborted && !waits) resume?.keep(answer.status === 200)
+  if (by.ahead) by.ahead.resumes = () => resume?.keep(true)
+  else if (!by.signal?.aborted) endsResume(resume, body, answer)
   // A concurrent read may have ruled out a file even when its peer
   // ends the request with a service error. Keep it out of explicit retries.
   if (failures.size) {
@@ -3881,6 +3920,51 @@ async function resolvePlayback(
   return body.details === true && answer.status === 200
     ? withFilm(engine, body, answer, owner)
     : answer
+}
+
+/** Resolves for a Chromecast that still starts (#4334), as `resolvePlayback`
+ * will for the same request. Null when it found no file to play: the receiver's
+ * own request then says why. Whoever takes it is asked again whether she may
+ * play, through the same keys, and only then it counts as a play. */
+async function resolveAhead(
+  body: Record<string, unknown>,
+  owner: Owner,
+  over: AbortSignal,
+) {
+  const engine = appEngine()
+  const stop = new AbortController()
+  const signal = AbortSignal.any([over, stop.signal])
+  const ahead: NonNullable<PlaybackRecovery['ahead']> = {
+    uses: [],
+    giveUp(why) {
+      // It says nothing of its own once it was stopped.
+      if (stop.signal.aborted) return
+      console.log(`Cast ahead: left to the receiver, ${why}`)
+      stop.abort()
+    },
+  }
+  const may = () => authorizedPlay(engine, null, body, owner)
+  const player = playerOf(null, owner)
+  const before = await may()
+  if (before instanceof Response) return null
+  const from = { player, network: '' }
+  const by = { signal, from, ahead }
+  const answer = await resolved(engine, null, body, owner, by)
+  if (answer.status !== 200 || signal.aborted) return null
+  return {
+    async take(asking: Request) {
+      const now = await may()
+      if (
+        now instanceof Response ||
+        !isDeepStrictEqual(now.access.output, before.access.output)
+      )
+        return null
+      if (!(await takeUses(ahead))) return null
+      await ahead.plays?.(playedFrom(player, asking))
+      ahead.resumes?.()
+      return answer
+    },
+  }
 }
 
 /** The film beside the source, once the playback was allowed, for the
@@ -5878,14 +5962,15 @@ const castCasas: CastCasas = async (household, person) => {
 
 const castPlay =
   (request: Request, action: string) =>
-  (body: Record<string, unknown>, owner: Owner) =>
+  (body: Record<string, unknown>, owner: Owner, signal = request.signal) =>
     personalPlayback(
       appEngine(),
       action,
       body,
       owner,
       pairing.handoffs,
-      request,
+      // Its body was read, which a copy of the request itself would not allow.
+      new Request(request.url, { headers: request.headers, signal }),
     )
 
 /** Whether a page of this site posted it, and no device. */
@@ -5944,7 +6029,11 @@ export async function serveTv(request: Request, action: string) {
           ? (body) => outcomeOrProof(appEngine(), body)
           : castPlay(request, action === 'receber' ? 'posicao' : action),
     })
-  if (action === 'transmissao') return serveCastSender(request, castCasas)
+  if (action === 'transmissao')
+    return serveCastSender(request, {
+      casas: castCasas,
+      ahead: { place: castPlay(request, 'posicao'), resolve: resolveAhead },
+    })
   if (action === 'administrar')
     return tvRequest(request, action, appEngine(), pairing, undefined)
   if (action === 'controle') return browserControl(request)
