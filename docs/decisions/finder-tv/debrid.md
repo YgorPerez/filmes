@@ -78,3 +78,8 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
   - Um arquivo que tem o idioma e abre dentro do limite toca. Um que abriu, mas não diz o idioma nas faixas, continua valendo como antes.
   - Com "Só estes", os idiomas dela dividem a mesma procura. Outro idioma escolhido em Voz começa uma procura nova. O arquivo escolhido à mão abre sempre, sem limite.
   - A resposta não espera mais por um pedido que o Finder não cancela no debrid. O de adicionar um torrent e o de ver o estado dele, quando só vale o arquivo pronto, têm 10 segundos cada um e passavam dos 9 da procura. Eles terminam sozinhos, e o que foi adicionado sai da conta.
+- **Um arquivo que o debrid recusou vai para o fim.** Decisão do Dono de 2026-12-28 (#5009), no código desde o #5011. Enquanto a recusa é lembrada, por 6 horas, o arquivo vem depois de todos os que podem abrir, inclusive os de outro idioma, no site, no app, na página da TV e no Chromecast. Do agente, da mesma data:
+  - Vale quando uma chave da Casa recusou o arquivo e nenhuma outra diz que o guarda. Uma chave que não recusou e o guarda continua abrindo, na vez dele. Uma que não recusou e não o guarda só é pedida quando nada mais resta.
+  - A recusa é de cada conta: em outra Casa, com outra conta, o arquivo fica no lugar dele.
+  - O último arquivo que ela viu também vai para o fim se foi recusado. O que ela escolhe à mão é pedido como antes.
+  - Os arquivos de uma reprodução guardam o número que já tinham na lista de "Fonte".

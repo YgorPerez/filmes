@@ -15,8 +15,9 @@ export type Place = {
   /** Its listing names no language, and it is read before it plays (#3778). */
   unstated: boolean
   /** How a file arrives: from a debrid that may have it ready, from one that
-   * has to fetch it or from the device's peers, or not at all. */
-  arrives: 'ready' | 'later' | 'never'
+   * has to fetch it or from the device's peers, from one that refused it
+   * lately (#5011), or not at all. */
+  arrives: 'ready' | 'later' | 'refused' | 'never'
 }
 
 /** Whether an unstated file is no better a picture than a link that names the
@@ -28,6 +29,7 @@ const isDoubted = (file: Place, link: Place) =>
  * that was asked for. */
 const isBehind = (file: Place, link: Place) =>
   file.arrives === 'never' ||
+  file.arrives === 'refused' ||
   file.misses > link.misses ||
   (file.misses === link.misses &&
     (file.arrives === 'later' ||

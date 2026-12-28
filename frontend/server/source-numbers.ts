@@ -55,8 +55,8 @@ export function sourceNumbers(play?: string, starts = false) {
         return known ? { ...s, index: known.index } : s
       }),
     number,
-    /** Keeps the numbers of the files about to be sent, once an addon or the
-     * count of seeds may still change the list (`more`). */
+    /** Keeps the numbers of the files about to be sent, once an addon, the
+     * count of seeds or a refusal may still change the list (`more`). */
     keep: (files: readonly (Stream & { next: number })[], more: boolean) => {
       const known = sent()
       if (play === undefined || (!known && !more)) return
