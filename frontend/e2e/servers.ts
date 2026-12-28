@@ -93,7 +93,11 @@ export const FIXTURE_READ = '.fixture-read'
 const READ_FILES = new Set(['gallery', 'link-preview', 'releases'])
 
 /** The timings that ask whose picture each card shows (`shelf-posters.ts`). */
-const OWN_POSTERS = new Set(['shelf-navigation', 'search-results'])
+const OWN_POSTERS = new Set([
+  'flow-baselines',
+  'shelf-navigation',
+  'search-results',
+])
 
 /** What a file adds to its copy before its server starts: the server reads
  * the config once, so a `beforeAll` is too late for it. */
@@ -241,6 +245,7 @@ function additionalSources(file: string) {
   if (file === 'webrtc-signaling.e2e.ts')
     return ['--import', './e2e/torrent-addons.ts']
   return [
+    'flow-baselines.e2e.ts',
     'live.e2e.ts',
     'remotes.e2e.ts',
     'tv-page.e2e.ts',

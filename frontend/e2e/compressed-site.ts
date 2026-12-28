@@ -11,7 +11,14 @@ export async function compressedSite(origin: string) {
   const server = createServer((request, response) => {
     const upstream = ask(
       origin + (request.url ?? '/'),
-      { method: request.method, headers: request.headers },
+      {
+        method: request.method,
+        // The site takes a change only from its own origin.
+        headers: {
+          ...request.headers,
+          ...(request.headers.origin && { origin: new URL(origin).origin }),
+        },
+      },
       (reply) => {
         const headers = { ...reply.headers }
         const compress =
