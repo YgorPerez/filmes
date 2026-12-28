@@ -105,6 +105,7 @@ function FilmRoute() {
       <CinemaMatches value={listings.isEnabled ? (listings.data ?? {}) : {}}>
         <FilmScreen
           page={page}
+          loadingShowtimes={listings.isEnabled && listings.isPending}
           view={view}
           notice={feito}
           refusal={erro}

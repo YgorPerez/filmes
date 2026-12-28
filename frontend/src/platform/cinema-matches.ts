@@ -1,18 +1,37 @@
 import { searchCatalog, searchKey } from '@filmes/engine'
-import type { Showtime } from '@filmes/finder/cinema-schedules'
+import type { CinemaSchedule, Showtime } from '@filmes/finder/cinema-schedules'
 import { cinemaSchedules } from './cinema-schedules'
 import { appEngine } from './engine'
 
 // Neither venue gives an IMDb ID or release year. Search the whole catalog,
 // including films that could never be recommended to this group.
 export async function cinemaMatches(scope: 'current' | 'all') {
-  const schedules = await cinemaSchedules()
+  const groups = await cinemaTitles(await cinemaSchedules(), scope)
+  return Object.fromEntries(
+    Array.from(groups, ([id, titles]) => [id, titles.at(-1)!] as const),
+  )
+}
+
+// Keep provider spellings intact for the checkout and seat keys. Only a
+// verified catalog ID can join showtimes under different titles.
+export async function cinemaTitles(
+  schedules: CinemaSchedule[],
+  scope: 'current' | 'all',
+) {
   const published = schedules
     .flatMap((schedule) => schedule.showtimes)
     .filter((item) => scope === 'all' || item.preSale === false)
   const titles = Map.groupBy(published, (item) => item.title)
   const matches = await Promise.all(Array.from(titles, catalogMatch))
-  return Object.fromEntries(matches.filter((match) => match !== null))
+  const groups = new Map<string, string[]>()
+  for (const match of matches) {
+    if (!match) continue
+    const [id, title] = match
+    const group = groups.get(id)
+    if (group) group.push(title)
+    else groups.set(id, [title])
+  }
+  return groups
 }
 
 async function catalogMatch([title, times]: [string, Showtime[]]) {

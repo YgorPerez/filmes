@@ -8,7 +8,11 @@ import { STATS_KIND_PARAM, type StatsKind } from '@filmes/finder/stats-kind'
 import { within } from './form-fields'
 import { IMPORT_REFUSALS, type ImportRefusal } from './gallery-search'
 import type { ReleasesRequest } from '@filmes/engine'
-import { redirect } from '@tanstack/react-router'
+import {
+  defaultParseSearch,
+  defaultStringifySearch,
+  redirect,
+} from '@tanstack/react-router'
 
 // "Tenho um código" on `/participar` (#646): the Session's six characters, typed on a TV browser or a borrowed phone
 // instead of the long link, post to `/participar/codigo`, which sends her to the link. Shared by the page and the
@@ -679,13 +683,22 @@ export function loginBack(value: unknown): string | undefined {
     )
   )
     return undefined
-  const title = new URLSearchParams(value.slice('/cinemas'.length)).get('filme')
-  if (!title?.trim() || /[\p{Cc}\uFFFD]/u.test(title)) return undefined
+  const title = defaultParseSearch(value.slice('/cinemas'.length)).filme
+  if (
+    typeof title !== 'string' ||
+    !title.trim() ||
+    /[\p{Cc}\uFFFD]/u.test(title)
+  )
+    return undefined
   return filmCinemaPath(title)
 }
 
 export const filmCinemaPath = (title: string) =>
-  `/cinemas?filme=${encodeURIComponent(title).replaceAll("'", '%27')}&programacao=toda`
+  '/cinemas' +
+  defaultStringifySearch({ filme: title, programacao: 'toda' }).replaceAll(
+    '+',
+    '%20',
+  )
 
 /** The sign-up step (#2534), coming back to `back` after it; `recusa`:
  * a box was left out. */

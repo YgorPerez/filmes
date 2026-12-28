@@ -1,3 +1,14 @@
+import { appendFileSync } from 'node:fs'
+
+// Observe the reader itself, including any calls made on the server during a page load.
+if (process.env.E2E_FILM_CINEMAS === '1')
+  Object.assign(globalThis, {
+    async offlineCinemark() {
+      appendFileSync(process.env.FILMES_DATABASE + '.seat-reads', 'read\n')
+      return null
+    },
+  })
+
 const film = (title: string, id: string | number, day = '2026-11-20') => ({
   titulo: title,
   emPreVenda: day === '2026-12-01',
@@ -42,6 +53,15 @@ function moocaListing(catalog: boolean) {
         filmes: [
           film('Órbita de Vidro', '101'),
           film('Outro filme', '103'),
+          ...(catalog
+            ? [
+                film('Mare Baixa', '112'),
+                {
+                  ...film('MARE BAIXA', '113'),
+                  tituloOriginal: 'Another film',
+                },
+              ]
+            : []),
           ...(process.env.E2E_CINEMARK === '1'
             ? [film('Um desencontro', '110')]
             : []),
@@ -107,4 +127,3 @@ async function offlineCinemaListing(input: string) {
   throw new Error('Unexpected cinema listing')
 }
 Object.assign(globalThis, { offlineCinemaListing })
-export {}

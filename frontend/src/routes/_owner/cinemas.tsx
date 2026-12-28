@@ -14,7 +14,8 @@ export const Route = createFileRoute('/_owner/cinemas')({
   beforeLoad: ({ context: { owner } }) => {
     if (owner.borrowed) throw redirect({ href: '/explorar' })
   },
-  loader: () => readCinemaSchedules(),
+  loaderDeps: ({ search }) => ({ all: search.programacao === 'toda' }),
+  loader: ({ deps }) => readCinemaSchedules({ data: deps.all }),
   pendingComponent: pendingShape('list'),
   component: CinemaPage,
 })
@@ -22,6 +23,7 @@ export const Route = createFileRoute('/_owner/cinemas')({
 function CinemaPage() {
   const owner = Route.useRouteContext().owner.person
   const { filme, programacao } = Route.useSearch()
+  const { schedules, titles } = Route.useLoaderData()
   return (
     <Cinemas
       key={JSON.stringify([owner, filme, programacao])}
@@ -34,7 +36,12 @@ function CinemaPage() {
       initialTitle={filme}
       allShowtimes={programacao === 'toda'}
       owner={owner}
-      schedules={Route.useLoaderData()}
+      schedules={schedules}
+      initialTitles={
+        filme && titles
+          ? (titles.find((group) => group.includes(filme)) ?? [])
+          : undefined
+      }
     />
   )
 }
