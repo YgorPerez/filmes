@@ -1,4 +1,3 @@
-import { NameReader } from '../catalog/title-names.ts'
 import { animeOf, animeSql } from '../catalog/title-kind.ts'
 import { timedPart } from '../runtime/timing.ts'
 import { storedExtras } from '../catalog/film-details.ts'
@@ -60,11 +59,6 @@ import { pyRound, pyIsoDate } from '../compat/text.ts'
 import { warmTaste } from '../recommendation/similarity.ts'
 import { groupSatisfaction } from '../recommendation/header.ts'
 import type { RecommendedFilm } from '../recommendation/ranking.ts'
-import {
-  allowedShelves,
-  shelves,
-  suggestedShows,
-} from '../recommendation/shelves.ts'
 import { openingShows, releases } from '../catalog/availability.ts'
 import { Tmdb } from '../sources/Tmdb.ts'
 import type { EpisodeDetails } from '../sources/tmdb-season.ts'
@@ -83,8 +77,6 @@ import {
   Run,
   sharedRead,
 } from '../runtime/Run.ts'
-import { giveTurn } from '../runtime/RankingTurns.ts'
-import { RestartStore } from '../runtime/RestartStore.ts'
 import {
   attendedSessions,
   listSessions,
@@ -99,6 +91,14 @@ import {
 } from '../sessions/participation.ts'
 import { prepareSession, recommendSession } from '../sessions/redo.ts'
 import { cardBadges } from './card-badges.ts'
+import {
+  digestWithoutPlayback,
+  homeBehind,
+  homeTitles,
+  makeHome,
+  notMade,
+  readBy,
+} from './home-titles.ts'
 import { newEpisodes } from './new-episodes.ts'
 import { delayToHour, sleepWithoutHolding } from '../data/transfer.ts'
 import {
@@ -112,10 +112,8 @@ import {
 } from './access.ts'
 import { confirmOpenTonight } from '../sessions/votes.ts'
 import {
-  readerTitleNames,
   otherReleases,
   Sqlite,
-  type CacheScope,
   type Connection,
   type Row,
 } from '../sqlite/Sqlite.ts'
@@ -168,7 +166,6 @@ import {
   groupLimit,
   profileLimit,
   stricterRating,
-  type ChildLimit,
 } from './child-limit.ts'
 
 export interface HouseholdSession extends Pick<
@@ -1572,100 +1569,6 @@ const homeSections = Effect.fnUntraced(function* (
   ]
 })
 
-/** What of her document the home's rows read: all of it but where she
- * stopped playing, which the TV writes every few seconds (#2632). */
-const digestWithoutPlayback = (viewer: Person) => {
-  const { playbackPositions: _, playbackEvents: __, ...taste } = viewer
-  return digest(
-    JSON.stringify({
-      ...taste,
-      playbackRatings: [...(taste.playbackRatings ?? [])],
-    }),
-  )
-}
-
-/** What names a home's rows across a restart (#3429): their input and the
- * last change of users.sqlite that touches what they read. None when the
- * derived database may lack a change: the rows would lack it too. */
-const homeKey = (
-  person: string,
-  maxRating: ClassIndRating | null,
-  input: unknown,
-  scope: CacheScope,
-) =>
-  Effect.gen(function* () {
-    const store = yield* DataStore
-    if (store.stateFor === undefined) return undefined
-    const state = yield* store.stateFor(scope)
-    if (state.touched === undefined) return undefined
-    if (!(yield* (yield* RestartStore).inSync(state))) return undefined
-    const read = JSON.stringify([
-      input,
-      scope,
-      state.users,
-      state.touched,
-      yield* readerTitleNames,
-    ])
-    return { whose: JSON.stringify([person, maxRating]), read }
-  })
-
-/** Her Prateleiras and Séries within `limit`, for the site and the app
- * (#2795). One computation per Pessoa, limit and day while her taste is
- * the same (#2632): the loads that ask meanwhile wait for it, and a reload
- * reads it back. Of the Sessions, only those she is or was in count: a
- * Voto in one of strangers leaves her rows alone. Nor does a change to a
- * Casa touch them: each cost her some 11 s on the VPS (Falha 10). The shows go first: their
- * job brings the shelves. */
-const homeTitles = Effect.fnUntraced(function* (
-  viewer: Person,
-  limit: ChildLimit | null | undefined,
-  /** Somebody waits for them: the homes made again let these go first. */
-  waited = false,
-) {
-  const { turns } = (yield* ResultCache).homes
-  const inTurn = <A, E, R>(rows: Effect.Effect<A, E, R>) =>
-    waited ? turns.awaited(rows) : rows
-  const person = viewer.slug
-  const scope = {
-    catalog: true,
-    sessions: yield* attendedSessions(person),
-    outsideDocument: [person],
-    households: false,
-  } as const
-  const maxRating = limit?.maxRating ?? null
-  const input = [person, digestWithoutPlayback(viewer), maxRating]
-  return yield* sharedRead(
-    'homeTitles',
-    input,
-    inTurn(
-      Effect.gen(function* () {
-        const shows = yield* timedPart(
-          'finderShows',
-          suggestedShows(
-            person,
-            limit?.maxRating,
-            yield* homeKey(person, maxRating, input, scope),
-          ),
-        )
-        const result = yield* timedPart(
-          'finderFilms',
-          limit ? allowedShelves({ person }, limit) : shelves({ person }),
-        )
-        return { shows, shelves: result.shelves }
-      }),
-    ),
-    {
-      scope,
-      perViewer: false,
-      clone: false,
-    },
-  )
-})
-
-/** Says the titles by the names `person` reads, as her own load asks for them
- * (#4187): the rows are kept by those too. */
-const readBy = (person: string) => Effect.provideService(NameReader, person)
-
 /** Her rows, or in a group's home the chooser's (`person`) with the
  * group's `attendees`: the youngest child among them sets the limit, so a
  * row never shows what the group may not play (#1957). */
@@ -1747,7 +1650,7 @@ const warmHomesOf = Effect.fnUntraced(function* (people: readonly string[]) {
   for (const person of people) {
     const titles = Effect.gen(function* () {
       const viewer = yield* resolvePerson(person)
-      return yield* homeTitles(viewer, profileLimit(viewer, today))
+      return yield* makeHome(viewer, profileLimit(viewer, today))
     }).pipe(readBy(person))
     if (yield* Effect.isSuccess(titles)) ready++
   }
@@ -1965,7 +1868,7 @@ export const prepareTvHome = Effect.fnUntraced(function* (
   const [list, rows] = yield* Effect.all(
     [
       Effect.result(group.as(prepareSession(group.request))),
-      Effect.result(homeTitles(viewer, group.limit).pipe(readBy(chooser))),
+      Effect.result(makeHome(viewer, group.limit).pipe(readBy(chooser))),
     ],
     { concurrency: 'unbounded' },
   )
@@ -1975,26 +1878,6 @@ export const prepareTvHome = Effect.fnUntraced(function* (
   yield* Effect.fromResult(rows)
   return yield* Effect.fromResult(list)
 })
-
-/** What was not made ahead, and only the type of its failure. */
-const notMade = (
-  what: string,
-  error: { readonly _tag: string; readonly code?: unknown },
-) =>
-  Effect.logError(
-    `home: ${what} not made: ${typeof error.code === 'string' ? error.code : error._tag}`,
-  )
-
-/** `home`, made behind everything somebody waits for: a Recomendação or the
- * rows of a home. What runs already is not stopped, as its worker would go on
- * all the same, so who waits is behind one home at most. */
-const homeBehind = <A, E, R>(home: Effect.Effect<A, E, R>) =>
-  Effect.gen(function* () {
-    const { turns, homes } = yield* ResultCache
-    yield* turns.preparation().run(giveTurn)
-    yield* homes.turns.preparation().run(giveTurn)
-    return yield* home
-  })
 
 /** Makes the rows of each of `attendees` again after their Sessão opened
  * (#4869): it changes what their homes read, and the next one to come to hers
@@ -2018,10 +1901,9 @@ export const remakeTvHomes = Effect.fnUntraced(function* (
   const make = Effect.fnUntraced(function* (person: string, inGroup: boolean) {
     if (newest.get(casa) !== mine) return
     const viewer = yield* resolvePerson(person)
-    yield* homeTitles(
-      viewer,
-      inGroup ? limit : profileLimit(viewer, today),
-    ).pipe(readBy(person))
+    yield* makeHome(viewer, inGroup ? limit : profileLimit(viewer, today)).pipe(
+      readBy(person),
+    )
     made.add(person)
   })
   const others = attendees.filter((person) => person !== chooser)
