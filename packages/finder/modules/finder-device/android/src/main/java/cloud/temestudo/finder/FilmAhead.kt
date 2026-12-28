@@ -42,7 +42,7 @@ internal const val SWITCH_BUFFER_MS = 4_000
 
 /** On Wi-Fi two minutes, within [memoryAhead]; what does not fit there, [disk] holds. The connection may change
  * while the film plays, and the amount goes with it. */
-internal class VideoAhead(context: Context, private val disk: FilmAhead? = null,
+internal class VideoAhead(context: Context, @Volatile internal var disk: FilmAhead? = null,
                           private val memory: Int = memoryAhead(context),
                           private var switching: Boolean = false,
                           private val yields: () -> Boolean = { false },
@@ -75,7 +75,7 @@ internal class VideoAhead(context: Context, private val disk: FilmAhead? = null,
         // What the disk's reader keeps in memory counts too.
         val more = super.shouldContinueLoading(parameters) && held < (if (wifi) ahead else minOf(ahead, MOBILE_US)) &&
             allocator.totalBytesAllocated < room(wifi)
-        if (disk != null) {
+        disk?.let { disk ->
             val index = parameters.timeline.getIndexOfPeriod(parameters.mediaPeriodId.periodUid)
             val film = if (index < 0) 0 else parameters.timeline.getPeriod(index, period).durationUs
             disk.hold(!more, if (wifi && film > 0) (ahead - held).coerceAtLeast(0).toDouble() / film else 0.0)

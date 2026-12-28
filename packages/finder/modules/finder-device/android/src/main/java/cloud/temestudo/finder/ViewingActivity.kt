@@ -834,6 +834,7 @@ open class ViewingActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        protoRemote.listen(this)
         listenForBack()
         if (!offline) {
             // Keep the caller authorized while a temporary chooser is on screen.
@@ -1830,7 +1831,10 @@ open class ViewingActivity : Activity() {
             nextForPick(id, source)
         }
         val silent = if (!source.manual && anotherWaits(now, source.data, source.next)) PICK_SILENT_LIMIT_MS else limit
-        now.trial = beside(source, place, limit, silent, ::opened) ?: trial(source, place, limit, ::opened)
+        proto("trial way=${ProtoWay.way} file=${file.hashCode()} kept=${source.data.optBoolean(KEPT_LINK)} torrent=${source.torrent != null}")
+        now.trial = (if (ProtoWay.way == "warm") warm(source, place, limit, ::opened) else null)
+            ?: (if (ProtoWay.way == "1145") beside(source, place, limit, silent, ::opened) else null)
+            ?: trial(source, place, limit, ::opened)
     }
 
     /** Whether a file that may take the place of the film is left to try after the one of [data], the number [next]. */
@@ -1851,6 +1855,32 @@ open class ViewingActivity : Activity() {
         FileTrial(this, source.url, source.video, place,
             uncached = { trace.note("read_ahead", it.kind(), "status" to it.status()) }, limitMs = limitMs, done = done)
 
+    /** PROTOTYPE (#5002) */
+    private fun warm(source: Source, place: () -> FilmPlace?, limitMs: Long, done: (Result<FileTrial.Ready>) -> Unit): WarmFile? {
+        val view = titleView ?: return null
+        val player = view.player as? androidx.media3.exoplayer.ExoPlayer ?: return null
+        return WarmFile(media ?: return null, view, player, source.url, source.video, source.subtitles, source.audioHint, place, limitMs, done)
+    }
+
+    private fun protoAct(asked: Intent) {
+        val player = titleView?.player
+        when (asked.getStringExtra("do")) {
+            "pick" -> {
+                val height = asked.getIntExtra("height", 0).takeIf { it > 0 }
+                proto("TAP height=$height way=${ProtoWay.way} from=${playingHeight()} pos=${player?.currentPosition} held=${player?.totalBufferedDuration} ${ProtoProbe.memory()}")
+                pickQuality(height, foreign = false)
+            }
+            "seek" -> player?.seekTo(asked.getIntExtra("ms", 0).toLong())
+            "play" -> player?.play()
+            "pause" -> player?.pause()
+        }
+        proto("STATE height=${playingHeight()} exact=${exact?.height} pos=${player?.currentPosition} held=${player?.totalBufferedDuration} state=${player?.playbackState} playing=${player?.isPlaying} picking=${picking != null}")
+    }
+
+    private val protoRemote = ProtoRemote(::protoAct)
+    private var protoListener: Player.Listener? = null
+    private var protoWatch: PlayWatch? = null
+
     /** [source] shows its picture beside the film, on a device with room for both (#4616). */
     private fun beside(source: Source, place: () -> FilmPlace?, limitMs: Long, silentMs: Long,
                        done: (Result<FileTrial.Ready>) -> Unit): FileBeside? {
@@ -1865,7 +1895,7 @@ open class ViewingActivity : Activity() {
 
     /** The picture of [player] is not shown any more. */
     private fun leave(player: FileBeside.Shown?) {
-        if (player != null) leave(player.view)
+        if (player != null && player.warm == null) leave(player.view)
     }
 
     private fun leave(view: PlayerView) {
@@ -5220,6 +5250,8 @@ open class ViewingActivity : Activity() {
         stutterWatch = null
         titleView = null
         offlineTracks = null
+        proto("old leaves pos=${view.player?.currentPosition}")
+        if (besideReady?.view === view) return
         if (besideReady != null) {
             leaving = view
             return
@@ -5234,6 +5266,7 @@ open class ViewingActivity : Activity() {
     /** [shown] has the title from here on, and the file before it goes once the new picture is in its place. */
     private fun enter(shown: FileBeside.Shown, playback: TitlePlayback) {
         val old = leaving
+        proto("enter ${Integer.toHexString(System.identityHashCode(shown.player)).takeLast(4)} pos=${shown.player.currentPosition} film=${old?.player?.currentPosition}")
         // One sound passed on undecoded goes out at a time.
         if (playback.volume.undecoded) old?.player?.release()
         shown.backstage.enter()
@@ -5268,6 +5301,10 @@ open class ViewingActivity : Activity() {
         val view = shown?.view ?: titleView(this, playback)
         playback.unread = { trace.note("read_ahead", it.kind(), "status" to it.status()) }
         val media = shown?.player ?: view.createTitlePlayer(playback, source.url, source.video, switching = changingPicture)
+        if (shown?.warm != null) {
+            protoListener?.let(media::removeListener)
+            protoWatch?.let(media::removeAnalyticsListener)
+        }
         attach(view, placed = shown != null)
         val phone = phone
         val query = source.data.optJSONObject("speechQuery")
@@ -5285,6 +5322,7 @@ open class ViewingActivity : Activity() {
             if (code == "media_silent") leaveSilent()
         }
         watch = watching
+        protoWatch = watching
         stutterWatch?.end()
         stutterWatch = StutterWatch { code -> holdFailure(code, source).let { tell -> { said -> tell("stutter", said) } } }
         // Its sound alone would play, over a black screen.
@@ -5426,7 +5464,13 @@ open class ViewingActivity : Activity() {
             }
         }
         media.addListener(listener)
+        protoListener = listener
         keepSubtitleDelay(playback, source.subtitleFile)
+        shown?.warm?.let { warm ->
+            playback.adopt(source.url, source.subtitles)
+            warm.swap()
+            return
+        }
         if (shown != null) {
             playback.adopt(source.url, source.subtitles)
             enter(shown, playback)
@@ -5469,6 +5513,7 @@ open class ViewingActivity : Activity() {
     }
 
     override fun onDestroy() {
+        runCatching { unregisterReceiver(protoRemote) }
         if (::loading.isInitialized) loading.cancel()
         problem?.dismiss()
         incoming?.cancel()

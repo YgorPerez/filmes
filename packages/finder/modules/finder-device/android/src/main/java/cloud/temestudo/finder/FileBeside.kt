@@ -134,7 +134,7 @@ internal class FileBeside(
     class TooFar : Exception()
 
     /** The title is this [player]'s once its [backstage] is live. */
-    class Shown(val view: PlayerView, val player: ExoPlayer, val backstage: Backstage)
+    class Shown(val view: PlayerView, val player: ExoPlayer, val backstage: Backstage, val warm: WarmFile? = null)
 
     private val main = Handler(Looper.getMainLooper())
     private val backstage = Backstage(view.context)

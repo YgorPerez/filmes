@@ -52,6 +52,8 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     internal val arrivals = Arrivals()
     /** What the disk holds of the film in play beyond the player's memory (#3722). */
     @Volatile internal var ahead: FilmAhead? = null
+    /** PROTOTYPE (#5002): what the film's player may hold. */
+    internal var control: VideoAhead? = null
     /** Another file gets ready beside the film, and needs the network more than what is far ahead (#4616). */
     @Volatile internal var yields: () -> Boolean = { false }
     /** Told why the film could not be read ahead. */
@@ -203,6 +205,23 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
         val (next) = choose(player, tracks, audioHint)
         if (player.trackSelectionParameters != next) player.trackSelectionParameters = next
     }
+
+    /** PROTOTYPE (#5002): what [player] will play of the next file, with the film's own choices kept beside. */
+    internal fun warmChoice(player: Player, tracks: Tracks, audioHint: String?): TrackSelectionParameters {
+        if (player === appliedPlayer) rememberChoices(player)
+        val (next) = choose(player, tracks, audioHint)
+        val settings = next.buildUpon()
+        player.trackSelectionParameters.overrides.values.filter { it.mediaTrackGroup !in next.overrides }.forEach { settings.addOverride(it) }
+        return settings.build()
+    }
+
+    internal fun warmApply(player: Player, next: TrackSelectionParameters) {
+        appliedPlayer = player
+        applied = next
+        player.trackSelectionParameters = next
+    }
+
+    internal fun warmItem(url: String, subtitles: List<ExternalSubtitle>) = itemOf(url, subtitles) { it.url }
 
     private fun choose(player: Player, tracks: Tracks, audioHint: String?): Pair<TrackSelectionParameters, Format?> {
         val audio = tracks.available(C.TRACK_TYPE_AUDIO)
@@ -463,15 +482,17 @@ internal fun PlayerView.createTitlePlayer(playback: TitlePlayback?, url: String,
     val ahead = file?.let { FilmAhead(it, VideoCache::ahead, kept = { it !is VideoCache.Phone || it.did == "answered" },
         film = { read -> read.toString() == url }, failed = { error -> playback?.unread?.invoke(error) }) }
     backstage.told { playback?.ahead = ahead }
+    val control = VideoAhead(context, ahead, switching = switching, yields = { playback?.yields?.invoke() == true }, backstage = backstage)
+    backstage.told { playback?.control = control }
     val media = ExoPlayer.Builder(context, TitleRenderers(context, playback, backstage))
-        .setLoadControl(VideoAhead(context, ahead, switching = switching, yields = { playback?.yields?.invoke() == true },
-            backstage = backstage))
+        .setLoadControl(control)
         .apply { if (ahead != null) setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(ahead)) }
         .apply { if (playback != null) setBandwidthMeter(playback.arrivals.over(DefaultBandwidthMeter.getSingletonInstance(context)) {
             backstage?.live != false
         }) }
         .setAudioAttributes(AudioAttributes.DEFAULT, true)
         .build()
+    ProtoProbe(media)
     player = media
     backstage.told {
         playback?.volume?.attach(media)
