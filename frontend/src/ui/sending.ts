@@ -90,7 +90,8 @@ export function sending(
       show,
       tell(step) {
         if (step.step === 'refused') return over.refused(step.words)
-        if (step.step !== 'accepted') return over.show(step, tvs.late)
+        if (step.step === 'ask') through?.asked()
+        if (step.step !== 'accepted') return over.show(step, late)
         over.clear()
         accepted?.(connection)
       },
@@ -103,6 +104,10 @@ export function sending(
     },
     through !== undefined,
   )
+  function late() {
+    through?.failed('connection')
+    tvs.late()
+  }
   const searches = () => !through && (metMotor() || hasApp())
   const offers = () => offer(searches() || tvOpen(link) === true)
   const unsubscribe = link.subscribe(offers)
@@ -182,6 +187,7 @@ export function sending(
       document.removeEventListener('visibilitychange', seen)
       tvs.shut()
       tvs.cancel()
+      through?.gaveUp()
       unsubscribe()
       tvs.rest()
       over.clear()

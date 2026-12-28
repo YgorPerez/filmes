@@ -205,7 +205,7 @@ it('closing the choice of device changes nothing, and a failure says why', async
   cast.device.refuses = 'cancel'
   await press()
   expect(screen.queryByRole('dialog')).toBeNull()
-  cast.device.refuses = 'timeout'
+  cast.device.refuses = 'session_error'
   await press()
   const refused = await screen.findByRole('dialog', {
     name: /^Não foi possível conectar ao Chromecast/,

@@ -1,4 +1,5 @@
 import { type Receiver, receiver } from '@filmes/finder/receiver'
+import { startClock } from '@filmes/finder/start-intent'
 import {
   sameTitle,
   type TvFrame,
@@ -11,7 +12,9 @@ import { titleSources } from './converted-sources'
 import type { Player } from './player'
 import { castHeight } from './request'
 import { asker, askingBy, type Answer, type Casa } from './site'
+import { receiverStarts, type Got } from './receiver-starts'
 import { Stage } from './stage'
+import type { StartStamp } from '../cast-start'
 import type { Named } from './viewing'
 import { Openings } from './openings'
 import type { Messages } from './words'
@@ -70,7 +73,12 @@ const WORDS = { unauthorized: ENDED, unknown: ENDED }
 
 /** `replace`: whether its sender said yes to replacing what is on (#4921). A
  * page from before asked too, and does not say it. */
-type Sent = TvTitle & { code?: string; named?: Named; replace?: boolean }
+type Sent = TvTitle & {
+  code?: string
+  named?: Named
+  replace?: boolean
+  start?: StartStamp
+}
 type Show = {
   casting: (opening?: boolean) => void
   stage: (shown: ReturnType<Stage['shown']>) => void
@@ -120,7 +128,14 @@ export function castTv({
   let turn: Promise<void> = Promise.resolve()
   /** The last title sent, while it has the TV: whose it is, and whether it is
    * still on its way to the stage. */
-  let holder: { sent: Sent; sender?: string; coming: boolean } | undefined
+  let holder:
+    | {
+        sent: Sent
+        sender?: string
+        coming: boolean
+        got: Got | undefined
+      }
+    | undefined
   /** Calls off the code of a title that gave its place meanwhile. */
   let claiming: AbortController | undefined
   let idle: ReturnType<typeof setTimeout> | undefined
@@ -205,7 +220,7 @@ export function castTv({
 
   async function play(mine: NonNullable<typeof holder>) {
     if (holder !== mine) return
-    const { code, named, replace: _, ...title } = mine.sent
+    const { code, named, replace: _, start: __, ...title } = mine.sent
     show.casting(true)
     rest(true)
     await leave()
@@ -227,7 +242,7 @@ export function castTv({
     const granted = answer.body as Casa & { place?: Answer; play?: string }
     const casa = forDevice(granted)
     const tv = receiver(casa.household, Date.now, generation)
-    on = { stage: staged(granted, tv, named), tv }
+    on = { stage: staged(granted, tv, mine.got, named), tv }
     const remotes = [{ id: SENDER, name: '', connected: true }]
     hear({ type: 'opened', id: CAST_RECEIVER, remotes })
     const [{ person }] = casa.profiles as [Casa['profiles'][number]]
@@ -236,6 +251,7 @@ export function castTv({
   function staged(
     { place, play: first, ...casa }: Casa & { place?: Answer; play?: string },
     tv: Receiver,
+    got: Got | undefined,
     named?: Named,
   ) {
     return new Stage({
@@ -268,6 +284,9 @@ export function castTv({
       readMessages,
       words: WORDS,
       named,
+      starts: receiverStarts(got, (start) =>
+        grant('desfecho', { body: { start } }),
+      ),
       changed: draw,
     })
   }
@@ -285,10 +304,20 @@ export function castTv({
     if (old && sent.replace === false)
       return tell({ type: 'title', controller: SENDER, answer: 'busy' }, sender)
     if (old) gavePlace(old, sent, sender)
-    const mine = { sent, sender, coming: true }
+    const got = gets(sent, sender)
+    const mine = { sent, sender, coming: true, got }
     holder = mine
     claiming?.abort()
     turn = turn.then(() => play(mine))
+  }
+  /** The clocks of the two never meet: the site's comes in the title and this
+   * one's goes back at once, which is all that places here what she waits for
+   * there (#4328). A page from before sends none. */
+  function gets({ start }: Sent, sender?: string): Got | undefined {
+    if (typeof start?.id !== 'string' || typeof start.sent !== 'number') return
+    const received = startClock()
+    tell({ type: 'start', id: start.id, sent: received }, sender)
+    return { id: start.id, message: { sent: start.sent, received } }
   }
   /** Whoever sent the old title hears that another took its place. */
   function gavePlace(
@@ -297,7 +326,8 @@ export function castTv({
     sender?: string,
   ) {
     if (whose === sender && sameTitle(old, next)) return
-    const { code: _, named: __, position: ___, replace: ____, ...title } = old
+    const { film, episodeId, season, episode } = old
+    const title = { film, episodeId, season, episode }
     tell({ ...title, type: 'replaced' }, whose)
   }
   function heard(data: unknown, sender?: string) {
