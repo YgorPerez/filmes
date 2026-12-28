@@ -4133,7 +4133,8 @@ function AnimeFile({
 }: {
   slug: string
   label: string
-  /** Its button is the page's main one. */
+  /** The page is for this alone: until she picks the file, that is the only
+   * button. */
   lead?: boolean
   /** Where she goes once it is in. */
   after?: ReactNode
@@ -4218,9 +4219,9 @@ function AnimeFile({
         />
       )}
       {done && after}
-      {!done && !asking && (
+      {!done && !asking && (file || !lead) && (
         <Button
-          variant={lead && file ? 'primary' : 'secondary'}
+          variant={lead ? 'primary' : 'secondary'}
           disabled={!file || busy}
           onClick={() => void send()}
         >
