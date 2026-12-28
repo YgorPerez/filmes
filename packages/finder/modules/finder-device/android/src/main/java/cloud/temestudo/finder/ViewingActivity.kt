@@ -733,9 +733,7 @@ open class ViewingActivity : Activity() {
 
     private fun offerDownload(person: String, current: Download) {
         val library = store.libraryIfUnlocked(person) ?: return finish()
-        val next = library.filter { it.show == current.show &&
-            (it.season > current.season || it.season == current.season && it.number > current.number) }
-            .minWithOrNull(compareBy({ it.season }, { it.number })) ?: return
+        val next = current.next(library) ?: return
         val code = "T${next.season}E${next.number}"
         // An older download cannot prove the last episode of a season.
         val expected = current.successorCode.ifEmpty {
