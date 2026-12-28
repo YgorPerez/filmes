@@ -3,6 +3,8 @@ import { type ReactNode, useEffect, useState } from 'react'
 import { type EpisodesLine, StartOver } from './tv-title-list'
 import { Text, View } from 'react-native'
 import { PartNotOpened } from './not-opened'
+import { toast } from './toast'
+import { reportFailure } from './failure-report'
 import { listRead } from './app-openings'
 import { Choice, label, PinPrompt, primaryLabel } from './access'
 import { device, network, pages, client, liveAccount } from './app-device'
@@ -13,6 +15,10 @@ import type { EpisodeExtras } from './episode-menu'
 import { savedOn, pageKey } from './page-cache'
 import { personalClient } from './personal'
 import { SeasonSelector } from './phone-episodes'
+import { PartSelector } from './part-selector'
+import type { Part } from './show-parts'
+import { actionFailed } from './app-failure-report'
+import { isOnline } from './connection'
 import { PhonePlay, TvPlay } from './play-action'
 import { ask } from './question'
 import {
@@ -50,25 +56,28 @@ const noticeRow = (said: ReactNode): EpisodesPart => ({
   draw: () => said,
 })
 
-export function ShowEpisodes({
-  lookupCode,
-  chooser,
-  show,
-  title,
-  seriesImage,
-  resume,
-  download,
-  more,
-  initialAttendees,
-  profiles,
-  play,
-  onTv,
-  getReady,
-  viewerProgress,
-  layout,
-  open,
-  newSeason,
-}: {
+async function revealEpisode(attendees: string[], show: string, item: Episode) {
+  try {
+    const rows = await client.seasons(
+      attendees,
+      show,
+      item.season,
+      item.episode,
+    )
+    const opened = rows
+      .flatMap((row) => row.episodes)
+      .find((e) => e.episode === item.episode && !e.hidden)
+    if (!opened) reportFailure({ operation: 'page', code: 'missing_episode' })
+    return opened
+  } catch (error) {
+    reportFailure({ operation: 'page', error })
+    return undefined
+  }
+}
+
+type ShowProps = {
+  anime?: boolean
+  saved: () => void
   lookupCode?: string
   /** The season its card stood for (#4087). */
   newSeason?: number
@@ -92,14 +101,47 @@ export function ShowEpisodes({
   /** Beside the season's button. */
   download: (season: Season) => ReactNode
   /** What the sheet of an episode that plays offers. */
-  more?: (episode: Episode, ...sheet: Parameters<EpisodeExtras>) => ReactNode
-  initialAttendees: string[]
+  more: (
+    attendees: string[],
+  ) =>
+    | ((episode: Episode, ...sheet: Parameters<EpisodeExtras>) => ReactNode)
+    | undefined
+  attendees: string[]
+  setAttendees: (people: string[]) => void
   profiles: Profile[]
   play: (episode: Episode, attendees: string[], startOver?: boolean) => void
   /** Assistir na TV (#3037), on the phone. */
   onTv?: (episode: Episode) => ReactNode
   getReady: (episode: Episode, attendees: string[]) => ReactNode
-}) {
+}
+
+export function ShowEpisodes(props: ShowProps) {
+  // A change of audience discards all previous previews and in-flight reveals.
+  return <GroupEpisodes key={JSON.stringify(props.attendees)} {...props} />
+}
+
+function GroupEpisodes({
+  anime,
+  saved,
+  lookupCode,
+  newSeason,
+  chooser,
+  show,
+  title,
+  seriesImage,
+  resume,
+  download,
+  more: extras,
+  attendees,
+  setAttendees,
+  profiles,
+  play,
+  onTv,
+  getReady,
+  viewerProgress,
+  layout,
+  open,
+}: ShowProps) {
   const [pairedClient] = useState(() =>
     personalClient(async (_, input) =>
       network('acao', {
@@ -116,7 +158,47 @@ export function ShowEpisodes({
     chooser.name,
     device.television ? undefined : liveAccount,
     pairedClient,
+    saved,
   )
+  const [parts, setParts] = useState<Part[]>([])
+  useEffect(() => {
+    if (!anime) return
+    let active = true
+    const key = pageKey('titulo', {
+      person: chooser.person,
+      film: show,
+      part: 'parts',
+    })
+    const read = () =>
+      void client.showParts(chooser.person, show).then(
+        (found) => {
+          if (active) setParts(found)
+        },
+        (error) => {
+          if (isOnline()) actionFailed('read_parts', error, [chooser.person])
+        },
+      )
+    const stop = pages.listen((event) => {
+      if (event.kind === 'fresh' && event.key === key) read()
+    })
+    read()
+    return () => {
+      active = false
+      stop()
+    }
+  }, [anime, chooser.person, show])
+  async function rate(part: Part, value: number | null) {
+    try {
+      setParts(
+        await client.ratePart(chooser.person, show, part.episodes, value),
+      )
+      saved()
+      return true
+    } catch (error) {
+      if (isOnline()) actionFailed('rate_part', error, [chooser.person])
+      return false
+    }
+  }
   const { progress } = history
   const [known, setSeasons] = useState<Season[] | null>()
   const seasons = known && withSeason(known, newSeason)
@@ -124,9 +206,8 @@ export function ShowEpisodes({
     lookupCode ? Number(/^T(\d+)E/.exec(lookupCode)?.[1]) : newSeason,
   )
   const [savedAt, setSavedAt] = useState<string>()
-  const person = initialAttendees[0]
-  const [tvAttendees, setAttendees] = useState(initialAttendees)
-  const attendees = device.television ? tvAttendees : initialAttendees
+  const person = attendees[0]
+  const more = extras(attendees)
   const [locked, setLocked] = useState<Profile>()
   const [step, setStep] = useState<EpisodesStep>('opened')
   const viewer = progress?.person === chooser.person ? progress : viewerProgress
@@ -142,7 +223,12 @@ export function ShowEpisodes({
       pages.listen((event) => {
         if (
           !('key' in event) ||
-          event.key !== pageKey('episodios', { person, show })
+          event.key !==
+            pageKey('episodios', {
+              person,
+              show,
+              ...(attendees.length > 1 && { attendees }),
+            })
         )
           return
         if (event.kind === 'saved' && device.television)
@@ -150,14 +236,14 @@ export function ShowEpisodes({
         if (event.kind === 'current' || event.kind === 'fresh')
           setSavedAt(undefined)
         if (event.kind === 'fresh')
-          void client.seasons(person, show).then(setSeasons, () => undefined)
+          void client.seasons(attendees, show).then(setSeasons, () => undefined)
       }),
-    [person, show],
+    [person, attendees, show],
   )
   useEffect(() => {
     let active = true
     if (known !== undefined) return
-    const asked = client.seasons(person, show)
+    const asked = client.seasons(attendees, show)
     const leave = listRead(asked)
     void asked.then(
       (rows) => {
@@ -171,7 +257,7 @@ export function ShowEpisodes({
       active = false
       leave()
     }
-  }, [person, show, known])
+  }, [attendees, show, known])
   const selectedSeason = seasonFor(seasons ?? [], current, {
     interrupted,
     next: viewer?.next,
@@ -190,7 +276,7 @@ export function ShowEpisodes({
   useEffect(() => {
     if (seasonNumber === undefined) return
     const controller = new AbortController()
-    void client.seasons(person, show, seasonNumber).then(
+    void client.seasons(attendees, show, seasonNumber).then(
       (rows) => {
         const season = rows.find((row) => row.number === seasonNumber)
         if (!controller.signal.aborted && season)
@@ -205,7 +291,14 @@ export function ShowEpisodes({
     return () => {
       controller.abort()
     }
-  }, [person, show, seasonNumber])
+  }, [attendees, show, seasonNumber])
+  const [revealed, setRevealed] = useState<ReadonlyMap<string, Episode>>()
+  async function reveal(item: Episode) {
+    const opened = await revealEpisode(attendees, show, item)
+    if (opened)
+      setRevealed((before) => new Map(before).set(item.episode, opened))
+    else toast('Não foi possível mostrar os detalhes. Tente novamente.')
+  }
   const choose = () => {
     open()
     // It may be in another range than the one open.
@@ -290,9 +383,10 @@ export function ShowEpisodes({
     )
   )
   const rows = seasonRows(kept, {
+    seasons: seasons.length,
     progress: !!said,
     next: seasons[seasons.indexOf(chosen) + 1]?.number,
-    details,
+    details: revealed ? new Map([...(details ?? []), ...revealed]) : details,
     viewer,
     watched: new Set((progress ?? viewer)?.watched),
     resume: resume && {
@@ -335,6 +429,26 @@ export function ShowEpisodes({
     return { state, name: chooser.name, press: press[state] }
   }
   const selector = {
+    parts: parts.length > 0 && (
+      <PartSelector
+        parts={parts}
+        seasons={seasons.length}
+        television={device.television}
+        watched={new Set(viewer?.watched)}
+        name={chooser.name}
+        markOf={history.markOfPart}
+        change={(key, episodes) => void history.change(key, episodes)}
+        retry={history.retry}
+        rate={rate}
+        go={(part) => {
+          const season = seasons.find((s) => s.number === part.from.season)
+          if (!season) return
+          setCurrent(season.number)
+          kept.choosePart(season, part.episodes[0]!)
+          setStep('range')
+        }}
+      />
+    ),
     seasons,
     chosen,
     select,
@@ -449,6 +563,7 @@ export function ShowEpisodes({
       draw: (row) => (
         <SeasonRowView
           row={row}
+          reveal={reveal}
           kept={kept}
           history={historyOf}
           more={more}

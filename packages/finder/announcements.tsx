@@ -36,7 +36,9 @@ function Announced({ announcement }: { announcement: Open }) {
     const own = button.current
     return () => {
       listener.remove()
-      if (focusedSpot() === own) landFocus(true, back)
+      // One that took its place has the remote, and gives it back itself.
+      if (focusedSpot() === own && !openAnnouncement()?.action)
+        landFocus(true, back)
     }
   }, [announcement, action, back])
   return (

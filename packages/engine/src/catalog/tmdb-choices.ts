@@ -4,7 +4,7 @@ import type { Connection } from '../sqlite/Sqlite.ts'
 import type { Clause } from './list-filters.ts'
 import { isShownSql } from './shown-entry.ts'
 import { type TmdbKind, tmdbNumberOf } from './tmdb-credits.ts'
-import { displayTitleSql, searchKey } from './title.ts'
+import { titlesSql, searchKey } from './title.ts'
 
 // What she chose about someone only TMDB has (#3820, ADR 0022): a filter, a Veto, a Declarado or a Relato on
 // `tmdb-person-7`. The choice keeps that id for good, and each read takes it through Wikidata's match: the titles of
@@ -304,7 +304,7 @@ export const entryKnownFor = (db: Connection, id: string) =>
   Effect.gen(function* () {
     const links = (yield* entryLinks(db, [id])).get(id) ?? []
     const films = yield* db.all(
-      `SELECT f.id, ${displayTitleSql('f')} AS titulo, f.ano FROM filmes f
+      `SELECT f.id, ${titlesSql('f')}, f.ano FROM filmes f
        WHERE f.id IN (SELECT value FROM json_each(?)) AND ${isShownSql('f.id')}
        ORDER BY f.votos DESC, f.id LIMIT 2`,
       JSON.stringify(links.map(({ film }) => film)),

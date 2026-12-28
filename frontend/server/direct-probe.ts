@@ -139,7 +139,8 @@ function tracksForLink(
 ) {
   const codecs = checksCodecs(asked)
   const video = codecs && !file.codec
-  if (askedLanguages(asked) || video)
+  // Only its list tells an addon's notice from the title (#5130).
+  if (askedLanguages(asked) || video || isPlaylist(found))
     return learnLinkTracks(file, found, signal)
   return codecs ? linkTracks(file.hash) : undefined
 }

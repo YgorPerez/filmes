@@ -77,6 +77,7 @@ const watch = (
   id: 'fato-' + id,
   film: id,
   title,
+  ...(id === 'tt9000101' && { secondTitle: 'Suna no Tōdai' }),
   year,
   kind: 'film',
   day,
@@ -168,6 +169,7 @@ const LISTS: ListJsonView[] = [
       {
         film: 'tt9000601',
         title: 'Milagres de Domingo',
+        secondTitle: 'Sunday Miracles',
         year: 2019,
         note: 'Ela pediu este.',
       },
@@ -224,6 +226,7 @@ const PROFILE: ProfileView = {
       film: 'tt9000101',
       kind: 'film',
       title: 'O Farol de Areia',
+      secondTitle: 'Suna no Tōdai',
       year: 2012,
       poster: farol,
     },
@@ -839,6 +842,7 @@ const RATED: readonly FavoriteTitle[] = [
   ).map(([film, title, year, kind, poster]) => ({
     film,
     title,
+    ...(film === 'tt9000801' && { secondTitle: 'The Boy and the Tide' }),
     year,
     kind,
     poster,

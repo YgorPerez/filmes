@@ -1973,6 +1973,7 @@ test(
       'Prêmios e listas',
       'País e idioma',
       'Pessoas, saga e estúdio',
+      'Origem e tags de anime',
       'Tags',
       'Votos e classificação',
     ])

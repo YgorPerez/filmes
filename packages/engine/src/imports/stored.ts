@@ -9,8 +9,10 @@ import { DataStore } from '../data/DataStore.ts'
 import {
   checkImportsQuota,
   isMapping,
+  isSequence,
   pyStrValue,
   type YamlMapping,
+  type YamlValue,
 } from '../data/yaml.ts'
 import { savePerson } from '../people/people.ts'
 import type { Person } from '../people/Person.ts'
@@ -18,7 +20,7 @@ import { Run } from '../runtime/Run.ts'
 import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
 import { shownIdSql } from '../catalog/shown-entry.ts'
 import { titleAndYear } from '../catalog/search.ts'
-import { searchKey } from '../catalog/title.ts'
+import { type Named, type SecondTitle, searchKey } from '../catalog/title.ts'
 import type { LetterboxdRow } from './backups.ts'
 
 /** Runs a reader that throws the `EngineError` of a bad file (as Python
@@ -55,7 +57,12 @@ const recordsOf = (person: Person, kind: string): YamlMapping[] =>
 export const storedImports = <A>(
   person: Person,
   kind: string,
-  read: (path: string, content: Buffer) => Effect.Effect<A, EngineError>,
+  read: (
+    path: string,
+    content: Buffer,
+    importedOn: string,
+    file: string,
+  ) => Effect.Effect<A, EngineError>,
 ): Effect.Effect<A[], EngineError, DataStore> =>
   Effect.gen(function* () {
     const store = yield* DataStore
@@ -72,6 +79,8 @@ export const storedImports = <A>(
         yield* read(
           yield* store.locate(file),
           Buffer.from(content.buffer, content.byteOffset, content.byteLength),
+          pyStrValue(record.get('date') ?? null),
+          file,
         ),
       )
     }
@@ -86,36 +95,221 @@ export interface Stored {
   readonly new: boolean
 }
 
+const uploads = (record: YamlMapping) => {
+  const hashes = record.get('upload_sha256')
+  return isSequence(hashes) ? hashes : []
+}
+
+const importedOn = (record: YamlMapping) =>
+  pyStrValue(record.get('date') ?? null)
+
+/** The days of the copies that became this one. */
+const mergedDays = (record: YamlMapping) => {
+  const days = record.get('merged_dates')
+  return isSequence(days) ? days.map(pyStrValue) : []
+}
+
+/** One place per copy the Pessoa ever stored, in order of day: a copy that
+ * merged into a later one still says what she had on its own day. */
+export const copiesOf = (
+  records: readonly YamlMapping[],
+): { index: number; day: string }[] => {
+  const copies = records.map((record, index) => ({
+    index,
+    day: importedOn(record),
+    merged: false,
+  }))
+  for (const [index, record] of records.entries())
+    for (const day of mergedDays(record)) {
+      const at = copies.findIndex(
+        (copy) => copy.day > day || (copy.index === index && !copy.merged),
+      )
+      copies.splice(at, 0, { index, day, merged: true })
+    }
+  return copies
+}
+
+// Once equal, two copies are one. It keeps the place and the day of the
+// later, whose values win over those of the copies between them.
+const mergedInto = (later: YamlMapping, earlier: YamlMapping): YamlMapping => {
+  const record = new Map([...earlier, ...later])
+  const days = new Set([
+    ...mergedDays(earlier),
+    ...mergedDays(later),
+    importedOn(earlier),
+  ])
+  days.delete(importedOn(later))
+  if (days.size) record.set('merged_dates', [...days].sort())
+  const [before, now] = [earlier.get('tmdb'), later.get('tmdb')]
+  if (isMapping(before) && isMapping(now))
+    record.set('tmdb', new Map([...before, ...now]))
+  return record
+}
+
+// Rewrite a stored copy in its original position. Preserve all upload
+// identities, including the digest of a previously exported copy.
+export const replaceStoredImport = Effect.fnUntraced(function* (
+  person: Person,
+  kind: string,
+  path: string,
+  content: Uint8Array,
+  extension: string,
+) {
+  const records = recordsOf(person, kind)
+  const legacy = records.find((record) => record.get('file') === path)
+  if (!legacy) return yield* engineError('invalid_data', 'Backup ausente')
+  const sha = createHash('sha256').update(content).digest('hex')
+  const same = records.find((record) => record.get('sha256') === sha)
+  if (same === legacy) return { person, file: path, new: false }
+  const target =
+    same && records.indexOf(same) > records.indexOf(legacy) ? same : legacy
+  const other = target === same ? legacy : same
+  const file = same
+    ? pyStrValue(same.get('file') ?? null)
+    : `imports/${person.slug}/${kind}-${sha}.${extension}`
+  const clean = new Map(other ? mergedInto(target, other) : target)
+  clean.set('upload_sha256', [
+    ...new Set([
+      ...uploads(same ?? legacy),
+      ...uploads(legacy),
+      pyStrValue(legacy.get('sha256') ?? null),
+    ]),
+  ])
+  clean.set('file', file).set('sha256', sha)
+  const imports = person.imports
+    .filter((record) => record !== other)
+    .map((record) => (record === target ? clean : record))
+  const updated = { ...person, imports }
+  const store = yield* DataStore
+  if (!same) yield* store.write(file, content)
+  yield* savePerson(updated)
+  yield* store.remove(path)
+  return { person: updated, file, new: false }
+})
+
+// What one upload shows to be private leaves the other copies too. The
+// upload's own copy is left to `storeImport`, which knows it by its digest.
+export const redactOtherImports = Effect.fnUntraced(function* (
+  person: Person,
+  kind: string,
+  upload: Uint8Array,
+  redact: (bytes: Uint8Array) => Uint8Array,
+) {
+  const raw = createHash('sha256').update(upload).digest('hex')
+  const store = yield* DataStore
+  let updated = person
+  for (const record of recordsOf(person, kind)) {
+    if (record.get('sha256') === raw || uploads(record).includes(raw)) continue
+    const file = pyStrValue(record.get('file') ?? null)
+    const bytes = yield* store.readBytes(file)
+    if (!bytes) return yield* engineError('invalid_data', 'Backup ausente')
+    const clean = yield* attempt(() => redact(bytes))
+    if (clean === bytes) continue
+    updated = (yield* replaceStoredImport(updated, kind, file, clean, 'json'))
+      .person
+  }
+  return updated
+})
+
 /** Keeps the original file and records it in the Pessoa's file
  * (`arquivos.guardar`); the same content of the same kind is kept once. */
 export const storeImport = (
   person: Person,
   kind: string,
   original: string,
-  content: Uint8Array,
-  extension: string,
+  filtered: Uint8Array,
+  suffix: string,
+  unfiltered?: {
+    content: Uint8Array
+    extension: string
+    redact?: ((bytes: Uint8Array) => Uint8Array) | undefined
+  },
 ): Effect.Effect<Stored, EngineError, DataStore | Environment | Run> =>
   Effect.gen(function* () {
-    const sha = createHash('sha256').update(content).digest('hex')
-    const same = recordsOf(person, kind).find(
-      (record) => record.get('sha256') === sha,
-    )
-    if (same !== undefined)
+    let content = filtered
+    let extension = suffix
+    let sha = createHash('sha256').update(content).digest('hex')
+    const records = recordsOf(person, kind)
+    // Classification may change between uploads. Identify the original
+    // bytes by digest while keeping only the filtered copy.
+    const raw =
+      unfiltered && unfiltered.content !== content
+        ? createHash('sha256').update(unfiltered.content).digest('hex')
+        : sha
+    const originalRecord =
+      unfiltered && records.find((r) => uploads(r).includes(raw))
+    if (originalRecord) {
+      const file = pyStrValue(originalRecord.get('file') ?? null)
+      const redact = unfiltered?.redact
+      if (!redact) return { person, file, new: false }
+      const bytes = yield* (yield* DataStore).readBytes(file)
+      if (!bytes) return yield* engineError('invalid_data', 'Backup ausente')
+      content = yield* attempt(() => redact(bytes))
+      if (content === bytes) return { person, file, new: false }
+      sha = createHash('sha256').update(content).digest('hex')
+      extension = 'json'
+    }
+    const same = records.find((record) => record.get('sha256') === sha)
+    const prefix = `imports/${person.slug}/${kind}-`
+    const file = `${prefix}${sha}.${extension}`
+    // Earlier importers kept the upload verbatim. Replace its bytes and
+    // digest in the original slot, keeping the date and resolution data.
+    if (unfiltered && (originalRecord || raw !== sha)) {
+      const path = originalRecord
+        ? pyStrValue(originalRecord.get('file') ?? null)
+        : `${prefix}${raw}.${unfiltered.extension}`
+      const legacy =
+        originalRecord ??
+        records.find(
+          (record) =>
+            record.get('sha256') === raw && record.get('file') === path,
+        )
+      if (legacy && legacy !== same)
+        return yield* replaceStoredImport(
+          person,
+          kind,
+          path,
+          content,
+          extension,
+        )
+    }
+    if (same !== undefined && raw === sha)
       return { person, file: pyStrValue(same.get('file') ?? null), new: false }
+    if (same !== undefined && same === records.at(-1)) {
+      // A ZIP and JSON upload may produce the same filtered copy.
+      const alias = new Map(same).set('upload_sha256', [...uploads(same), raw])
+      const imports = person.imports.map((record) =>
+        record === same ? alias : record,
+      )
+      const updated = { ...person, imports }
+      yield* savePerson(updated)
+      const stored = pyStrValue(same.get('file') ?? null)
+      return { person: updated, file: stored, new: false }
+    }
     const { today } = yield* Run
     if (kind !== TRAKT_API_KIND) yield* checkImportsQuota(today, TRAKT_API_KIND)
-    const file = `imports/${person.slug}/${kind}-${sha}.${extension}`
-    yield* (yield* DataStore).write(file, content)
-    const record: YamlMapping = new Map<string, string>([
+    // Another upload may be left with an older filtered copy. It is still
+    // the latest, and says what she has now.
+    const stored = same && pyStrValue(same.get('file') ?? null)
+    if (!stored) yield* (yield* DataStore).write(file, content)
+    const record = new Map<string, YamlValue>([
       ['kind', kind],
-      ['file', file],
+      ['file', stored ?? file],
       ['date', today],
       ['original', original],
       ['sha256', sha],
     ])
-    const updated: Person = { ...person, imports: [...person.imports, record] }
+    if (raw !== sha)
+      record.set('upload_sha256', [...(same ? uploads(same) : []), raw])
+    const updated: Person = {
+      ...person,
+      imports: [
+        ...person.imports.filter((one) => one !== same),
+        same ? mergedInto(record, same) : record,
+      ],
+    }
     yield* savePerson(updated)
-    return { person: updated, file, new: true }
+    return { person: updated, file: stored ?? file, new: true }
   })
 
 // Python's `json.loads(bytes)` for the Trakt export, keeping the Python types the reader looks at: an int is a
@@ -589,7 +783,7 @@ interface TasteSnapshot {
 }
 
 /** A film whose Nota in force changed. */
-export interface RatingChange {
+export interface RatingChange extends SecondTitle {
   readonly film: string
   readonly title: string | null
   readonly year: number | null
@@ -663,7 +857,7 @@ export const tasteChange = (
     let newSeen = 0
     for (const film of after.seen)
       if (!before.seen.has(film) && !after.ratings.has(film)) newSeen += 1
-    const titles = new Map<string, { title: string; year: number | null }>()
+    const titles = new Map<string, Named & { year: number | null }>()
     for (const { film } of changed) {
       const known = yield* titleAndYear(db, film)
       if (known !== undefined) titles.set(film, known)
@@ -674,8 +868,7 @@ export const tasteChange = (
         .toSorted((a, b) => a.film.localeCompare(b.film))
         .map((change) => ({
           ...change,
-          title: titles.get(change.film)?.title ?? null,
-          year: titles.get(change.film)?.year ?? null,
+          ...(titles.get(change.film) ?? { title: null, year: null }),
         })),
       repeatedRatings,
       newSeen,

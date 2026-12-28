@@ -236,17 +236,6 @@
           "--cue-box": "0%",
           "--cue-back": "#000000"
         }
-      },
-      "ass": {
-        "FontName": "Arial",
-        "FontSize": 40,
-        "PrimaryColour": "FFB52E00",
-        "OutlineColour": "00000000",
-        "BackColour": "00000080",
-        "BorderStyle": 1,
-        "Outline": 2.5,
-        "Shadow": 0,
-        "MarginV": 20
       }
     },
     {
@@ -269,17 +258,6 @@
           "--cue-box": "0%",
           "--cue-back": "#000000"
         }
-      },
-      "ass": {
-        "FontName": "Georgia",
-        "FontSize": 60,
-        "PrimaryColour": "FFFFFF00",
-        "OutlineColour": "0D2B5200",
-        "BackColour": "0D2B5280",
-        "BorderStyle": 1,
-        "Outline": 7.5,
-        "Shadow": 0,
-        "MarginV": 180
       }
     },
     {
@@ -300,17 +278,6 @@
           "--cue-box": "75%",
           "--cue-back": "#424242"
         }
-      },
-      "ass": {
-        "FontName": "Arial",
-        "FontSize": 40,
-        "PrimaryColour": "FFB52E00",
-        "OutlineColour": "42424240",
-        "BackColour": "00000080",
-        "BorderStyle": 3,
-        "Outline": 5,
-        "Shadow": 0,
-        "MarginV": 568
       }
     }
   ],

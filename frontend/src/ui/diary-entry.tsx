@@ -97,9 +97,9 @@ function Entry({
           <Poster src={item.poster} title={item.title} sizes="96px" />
         </div>
         <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
-          {item.originalTitle !== null && (
-            <p className="text-caption text-fg-2 italic">
-              {item.originalTitle}
+          {item.secondTitle && (
+            <p className="text-caption text-fg-2 italic wrap-anywhere">
+              {item.secondTitle}
             </p>
           )}
           <WatchMeta

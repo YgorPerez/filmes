@@ -389,6 +389,52 @@ test('a file the debrid refused goes after a link in another language in the nex
   expect(await device(alone)).toMatchObject({ status: 200, url: at('en.mp4') })
 })
 
+/** One play that goes on past `refused` files of the title; how it ended. */
+async function pastRefusals(
+  fixture: Fixture,
+  refused: number,
+  links: object[],
+) {
+  const letters = ['a', 'b', 'c', 'd'].slice(0, refused)
+  const { device, rd } = await casa(fixture, links, {
+    key: `fake-key-direct-title-${refused}-${links.length}`,
+    held: [
+      ...letters.map((l): [string, Listed] => [
+        l,
+        { ...dubbed, refused: true },
+      ]),
+      ['e', dubbed],
+    ],
+  })
+  const failedFiles: string[] = []
+  // Files of the same rank come in the order the addon lists them.
+  for (const _ of letters) {
+    const step = (await device({ torrents: undefined, failedFiles })) as Answer
+    expect(step).toMatchObject({ advance: { reason: 'file_restricted' } })
+    failedFiles.push(step.advance!.fileId)
+  }
+  const added = () => rd!.log.filter((p) => p === 'torrents/addMagnet').length
+  expect(added()).toBe(refused)
+  return { ended: await device({ torrents: undefined, failedFiles }), added }
+}
+
+test('after three refusals of a title, a link goes before the files Real-Debrid was not asked for (#5112)', async () => {
+  const { ended, added } = await pastRefusals(useFixture(), 3, [
+    link('one.mp4'),
+  ])
+  expect(ended).toMatchObject({ status: 200, url: at('one.mp4') })
+  expect(added()).toBe(3)
+})
+
+test('two refusals say nothing of the title, and neither do three without a link in her language', async () => {
+  const opened = { status: 200, url: 'https://cdn.example/e1.mkv' }
+  const two = await pastRefusals(useFixture(), 2, [link('one.mp4')])
+  expect(two.ended).toMatchObject(opened)
+  const other = link('en.mp4', { title: 'Film English' })
+  const three = await pastRefusals(useFixture(), 3, [other, other])
+  expect(three.ended).toMatchObject(opened)
+})
+
 test("a file Real-Debrid still has to fetch gives way to a link, and to the device's own peers without one", async () => {
   const { device, asked } = await casa(
     useFixture(),
@@ -1192,6 +1238,36 @@ const playlists =
       headers: { 'content-type': 'application/vnd.apple.mpegurl' },
     })
   }
+
+const pieces = (count: number, end = '#EXT-X-ENDLIST') =>
+  [
+    '#EXTM3U',
+    '#EXT-X-TARGETDURATION:6',
+    ...Array.from({ length: count }, (_, i) => `#EXTINF:6.0,\n${i}.ts`),
+    end,
+  ].join('\n')
+
+test("an addon's one-minute notice in place of the title gives way to the next link (#5130)", async () => {
+  const { device } = await casa(
+    useFixture(),
+    [link('notice.m3u8'), link('title.m3u8')],
+    {
+      probe: playlists({
+        'notice.m3u8': pieces(10),
+        'title.m3u8': pieces(400),
+      }),
+    },
+  )
+  const played = await device({})
+  expect(played).toMatchObject({ status: 200, url: at('title.m3u8') })
+})
+
+test('a short list that goes on is not a notice (#5130)', async () => {
+  const { device } = await casa(useFixture(), [link('open.m3u8')], {
+    probe: playlists({ 'open.m3u8': pieces(3, '') }),
+  })
+  expect(await device({})).toMatchObject({ status: 200, url: at('open.m3u8') })
+})
 
 test('a playlist that does not declare the original language gives way to one that does (#3662)', async () => {
   const { device, asked } = await casa(

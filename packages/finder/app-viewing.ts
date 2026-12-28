@@ -1,6 +1,7 @@
 // What a play sends to the player, for the pages that start one.
+import { titleLine } from './title-card'
 import { actionFailed } from './app-failure-report'
-import { client, device, request } from './app-device'
+import { client, device, liveClient, request } from './app-device'
 import {
   nextVisit,
   type Menu,
@@ -8,8 +9,9 @@ import {
   type ShelfScreen,
   type ToWatchScreen,
 } from './app-screens'
-import { newerHome } from './app-shelves'
+import { lastShelves, newerHome } from './app-shelves'
 import { askedNow, startOrResume } from './app-start-intent'
+import type { StatedShelves } from './card-marks'
 import {
   discoveryViewers,
   type Episode,
@@ -25,9 +27,11 @@ import {
   viewingFromTv,
   type targetViewing,
 } from './handoff'
-import { returnToShelf, withoutContinue } from './home'
+import { isOnline } from './connection'
+import { returnToShelf, withoutContinue, withShowState } from './home'
 import type { TvTitle } from './live'
-import { withStop } from './newer-shelves'
+import { withContinuing, withStop } from './newer-shelves'
+import { throughShelves } from './through-shelves'
 import { sender } from './app-remote'
 import { REMOVE_CONTINUE } from './remove-continue'
 import { toast } from './toast'
@@ -120,6 +124,56 @@ function removedFrom(
   if (leave && (from?.kind === 'toWatch' || from?.kind === 'menu'))
     return { ...withShelf(from, shelf), visit: nextVisit() }
   return { ...current, ...(leave && { film: undefined }), shelf }
+}
+
+/** Her shelves as the server has them now, for the next time she comes to
+ * Início. Nothing when no answer came. */
+async function shelvesAgain(shell: ShelfScreen) {
+  const { shelf, viewers, chooser } = shell
+  if (device.television) return newerHome.renew(shell, true)
+  try {
+    const next = await liveClient.refreshShelf(shelf, viewers, chooser)
+    lastShelves.remember(
+      viewers.map((viewer) => viewer.person),
+      chooser.person,
+      next,
+    )
+    return next
+  } catch (error) {
+    // What she sees is right already, and the next reading says the same.
+    if (isOnline()) actionFailed('renew_shelves', error, [chooser.person])
+    return undefined
+  }
+}
+
+/** Continuar assistindo as she says a série is Pausado or Larguei (#4230), on
+ * every page that has it. `shell` has her shelves when she does. */
+export function statedShelves(
+  setShelves: (change: <S extends Screen>(screen: S) => S) => void,
+  shell: () => ShelfScreen | undefined,
+): StatedShelves {
+  return {
+    say: (person, film, state) =>
+      setShelves((screen) =>
+        throughShelves(screen, person, (shelf) =>
+          withShowState(shelf, film, state),
+        ),
+      ),
+    saved: (person, state) => {
+      const home = shell()
+      if (home?.chooser.person !== person || home.pending) return
+      void shelvesAgain(home).then((own) => {
+        // Put aside, its card waits hidden where it was, for Desfazer. Taken
+        // back, it may have left with an answer from before.
+        if (own && state === null)
+          setShelves((screen) =>
+            throughShelves(screen, person, (shelf) =>
+              withContinuing(shelf, own),
+            ),
+          )
+      })
+    },
+  }
 }
 
 /** Ver aqui (#3767): what the TV plays goes on in this phone's player. The TV
@@ -237,6 +291,7 @@ export function shelfPlay(
       screen.chooser,
       episode,
       device.television ? participants : undefined,
+      profiles,
       startOver,
     )
     return {
@@ -244,7 +299,7 @@ export function shelfPlay(
       ...selection,
       downloadName: device.television ? undefined : primary.name,
       film: id,
-      title: viewing?.id === id ? viewing?.title : undefined,
+      title: viewing && viewing.id === id ? titleLine(viewing) : undefined,
       details:
         viewing && viewing.id === id ? playbackDetails(viewing) : undefined,
       resolution:

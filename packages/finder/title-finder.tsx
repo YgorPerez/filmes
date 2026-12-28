@@ -1,3 +1,4 @@
+import { titleLine } from './title-card'
 import { useState } from 'react'
 import { titleWord } from '@filmes/engine/title-word'
 import { Text, View } from 'react-native'
@@ -15,6 +16,8 @@ import { Skeleton } from './ui/skeleton'
 type FoundTitle = {
   id: string
   title: string
+  mainTitle?: string
+  secondTitle?: string
   year?: number | string | null
   kind?: 'film' | 'show'
   anime?: true
@@ -101,7 +104,7 @@ function Rows<T extends FoundTitle>({
       {titles.map((title) => {
         const { anime, kind } = title
         const name = tileLabel({
-          title: title.title,
+          title: titleLine({ ...title, title: title.mainTitle ?? title.title }),
           year: Number(title.year) || null,
         })
         return (

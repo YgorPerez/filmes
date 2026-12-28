@@ -90,7 +90,9 @@ import {
   type SetupStep,
 } from './Person.ts'
 import {
-  displayTitlesOf,
+  type SecondTitle,
+  namesOf,
+  withNames,
   titleColumnsSql,
   titlesOfRow,
   imdbGenresOf,
@@ -102,6 +104,7 @@ import { numOrNull, text } from '../sqlite/row.ts'
 import { loadLetterboxd } from '../imports/letterboxd.ts'
 import { reloadPersonImdb } from '../imports/ratings.ts'
 import { reloadPersonSimkl } from '../imports/backups.ts'
+import { hasServiceList } from '../imports/service-list.ts'
 import { reloadPersonTrakt, requireImportTables } from '../imports/trakt.ts'
 
 // The `pessoa` actions (`filmes/comandos/pessoa.py`): create a Pessoa, show what is known of her, and record a
@@ -140,7 +143,7 @@ export interface PersonSummary {
   readonly owner: boolean
 }
 
-export interface VetoJson {
+export interface VetoJson extends SecondTitle {
   readonly text: string
   readonly target: string
   readonly label: string
@@ -160,7 +163,7 @@ export interface OpenQuestionJson {
 }
 
 /** A Declarado or a Relato. */
-export interface StatementJson {
+export interface StatementJson extends SecondTitle {
   readonly text: string
   readonly source: string
   readonly date: string
@@ -176,7 +179,7 @@ export interface StatementJson {
   readonly factId: string
 }
 
-export interface SeenJson {
+export interface SeenJson extends SecondTitle {
   readonly film: string
   readonly title: string
   readonly rating: number | null
@@ -197,7 +200,7 @@ export interface SeenJson {
 }
 
 /** A Nota in force (view `notas_vigentes`). */
-export interface RatingJson {
+export interface RatingJson extends SecondTitle {
   readonly filmId: string
   /** The display title (`catalog/title.ts`); null out of the Catálogo. */
   readonly title: string | null
@@ -451,18 +454,21 @@ export const importedStated = (db: Connection, slug: string) =>
 
 const ratingsOf = (db: Connection, slug: string) =>
   Effect.map(
-    db.all(
-      `SELECT n.filme_id, f.id AS no_catalogo, ${titleColumnsSql('f')}, n.nota, n.data, n.fonte, n.tipo, n.fato_id
+    Effect.all([
+      db.all(
+        `SELECT n.filme_id, f.id AS no_catalogo, ${titleColumnsSql('f')}, n.nota, n.data, n.fonte, n.tipo, n.fato_id
        FROM notas_vigentes n LEFT JOIN filmes f ON f.id = n.filme_id
        WHERE n.pessoa = ? ORDER BY n.data DESC, n.filme_id`,
-      slug,
-    ),
-    (rows) =>
+        slug,
+      ),
+      db.titleNames,
+    ]),
+    ([rows, names]) =>
       rows.map((row): RatingJson => ({
         filmId: String(row.filme_id),
         ...(row.no_catalogo === null
           ? { title: null, originalTitle: null }
-          : titlesOfRow(row)),
+          : titlesOfRow(row, names)),
         rating: Number(row.nota),
         date: String(row.data),
         source: String(row.fonte),
@@ -479,6 +485,22 @@ const oncePerWork = (all: readonly VetoJson[]): VetoJson[] => {
       vetoes.set(veto.target, veto)
   return [...vetoes.values()]
 }
+
+/** What a line of her file names, as who asks reads it (#4187): the file keeps
+ * the default names. A target that is no film keeps its label. */
+export const asRead = <T extends object>(db: Connection | null, line: T) =>
+  Effect.gen(function* () {
+    const { film, target } = line as {
+      readonly film?: string
+      readonly target?: string | null
+    }
+    const id = film ?? target
+    if (db === null || !id?.startsWith('tt')) return line
+    const named = (yield* namesOf(db, [id])).get(id)
+    if (named === undefined) return line
+    const { title, ...second } = named
+    return { ...line, ...(film ? { title } : { label: title }), ...second }
+  })
 
 /** Everything the engine knows of the Pessoa (`pessoa ver`). */
 export const personView = (
@@ -535,7 +557,7 @@ export const personView = (
           : null
         const { shown } = db.releases()
         const statements = [...stated, ...imported]
-        const titles = yield* displayTitlesOf(db, [
+        const titles = yield* namesOf(db, [
           ...[...statements, ...reports, ...view.vetoes].flatMap((s) =>
             s.target === null ? [] : [s.target],
           ),
@@ -549,7 +571,12 @@ export const personView = (
           const title = s.target === null ? undefined : titles.get(s.target)
           return title === undefined || s.target === null
             ? s
-            : { ...s, target: shown(s.target), label: title }
+            : {
+                ...s,
+                target: shown(s.target),
+                label: title.title,
+                ...(title.secondTitle && { secondTitle: title.secondTitle }),
+              }
         }
         return {
           ...view,
@@ -560,7 +587,7 @@ export const personView = (
           seen: seen.map((s) => ({
             ...s,
             film: shown(s.film),
-            title: titles.get(s.film) ?? s.title,
+            ...(titles.get(s.film) ?? { title: s.title }),
           })),
           favorites: yield* favoritesOf(db, slug),
           ratings: yield* ratingsOf(db, slug),
@@ -671,7 +698,7 @@ const recordStatement = (
         if (added) yield* savePersonAndSync(db, updated)
         return {
           person: person.slug,
-          json: statementJson(table, person.slug, statement),
+          json: yield* asRead(db, statementJson(table, person.slug, statement)),
           added,
         }
       }),
@@ -759,7 +786,7 @@ export const personSeen = (
       if (added) yield* savePersonAndSync(db, updated)
       return {
         person: person.slug,
-        seen: seenJson(person.slug, seen),
+        seen: yield* asRead(db, seenJson(person.slug, seen)),
         new: added,
       }
     }),
@@ -870,7 +897,7 @@ interface NeverAgainAsked {
 }
 
 /** A Veto a Nunca mais recorded, or found already recorded. */
-export interface NeverAgainVeto {
+export interface NeverAgainVeto extends SecondTitle {
   readonly person: string
   readonly film: string
   readonly title: string
@@ -910,7 +937,7 @@ export const recordNeverAgain = (
   asked: ReadonlyArray<NeverAgainAsked>,
   today: string,
 ): Effect.Effect<
-  NeverAgainVeto[],
+  ReadonlyArray<NeverAgainVeto>,
   EngineError | SqliteError,
   Environment | DataStore
 > =>
@@ -940,7 +967,7 @@ export const recordNeverAgain = (
     }
     for (const [slug, person] of people)
       if (changed.has(slug)) yield* savePersonAndSync(db, person)
-    return vetoes
+    return yield* withNames(connection, vetoes, (veto) => veto.film)
   })
 
 // Já vi em lote (#542): many Já vistos of one Pessoa, with or without a Nota, in one commit. The rating screen's
@@ -1155,10 +1182,11 @@ const queueOrder = (db: Connection, person: string, limit: number) =>
       person,
       limit * POOL_FACTOR,
     )
+    const names = yield* db.titleNames
     return varied(
       rows.map((row) => ({
         id: text(row, 'id'),
-        ...titlesOfRow(row),
+        ...titlesOfRow(row, names),
         year: numOrNull(row, 'ano'),
         runtime: numOrNull(row, 'duracao_min'),
         genre: row.genero === null ? null : text(row, 'genero'),
@@ -1198,14 +1226,10 @@ export const ratingQueue = (
           person: person.slug,
           rated,
           needed: weights.rating_percentile.min_ratings,
-          films: order.map(({ id, title, originalTitle, year, runtime }) => ({
-            id,
-            title,
-            originalTitle,
-            year,
-            genres: genres.get(id) ?? [],
-            directors: directors.get(id) ?? [],
-            runtime,
+          films: order.map(({ genre: _genre, ...film }) => ({
+            ...film,
+            genres: genres.get(film.id) ?? [],
+            directors: directors.get(film.id) ?? [],
           })),
         }
       }),
@@ -1480,7 +1504,11 @@ export const personRename = (
           yield* nameFreeFor(person.slug, name)
           const renamed = { ...person, name }
           yield* savePersonAndSync(db, renamed)
-          if (db !== null && renamed.imports.length > 0) {
+          if (
+            db !== null &&
+            (renamed.imports.length > 0 ||
+              (yield* hasServiceList(renamed.slug)))
+          ) {
             yield* requireImportTables(db)
             yield* loadLetterboxd(db)
             yield* reloadPersonTrakt(db, renamed)
@@ -1549,7 +1577,8 @@ export const setupGuide = (
 > =>
   Effect.gen(function* () {
     const person = yield* resolvePerson(input.person)
-    const imported = person.imports.length > 0
+    const imported =
+      person.imports.length > 0 || (yield* hasServiceList(person.slug))
     const ratings = yield* ratingCount(person)
     const needed = (yield* Environment).weights.rating_percentile.min_ratings
     const done: Record<SetupStep, boolean> = {

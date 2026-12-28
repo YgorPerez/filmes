@@ -11,7 +11,7 @@ import {
 } from 'react'
 import type { EpisodeMarkers } from '@filmes/finder/web-player'
 import { movesByItself } from '@filmes/finder/playback-start-watch'
-import { inCredits, skipAt } from '@filmes/finder/skip-markers'
+import { episodeSkips, inCredits, skipAt } from '@filmes/finder/skip-markers'
 
 /** The video's time, as it plays and as it seeks. */
 function useMediaTime(video: HTMLVideoElement | null) {
@@ -40,15 +40,19 @@ function jump(video: HTMLVideoElement, to: number) {
 /** The button, on its own. */
 export function SkipButton({
   label,
+  source,
   onSkip,
 }: {
   label: string
+  source?: string
   onSkip: () => void
 }) {
   return (
     <button
       type="button"
       data-skip
+      data-source={source}
+      aria-description={source ? 'Fonte: ' + source : undefined}
       onClick={onSkip}
       className="absolute top-3 right-28 z-30 min-h-11 rounded-sm bg-scrim/50 px-3 @lg:top-auto @lg:right-4 @lg:bottom-32 @lg:px-5 text-control-m text-fg transition-colors hover:bg-scrim focus-visible:outline-2 focus-visible:outline-fg"
     >
@@ -61,7 +65,7 @@ export function SkipButton({
  * once the credits start or the episode ended. */
 export function OverPicture({
   video,
-  markers,
+  markers: candidates,
   autoSkip,
   ended,
   children,
@@ -73,6 +77,7 @@ export function OverPicture({
   children?: ReactNode
 }) {
   const time = useMediaTime(video)
+  const markers = episodeSkips(candidates, video?.duration ?? 0)
   const skip = !autoSkip && video && skipAt(markers, time)
   useEffect(() => {
     if (!autoSkip || !video || !markers) return
@@ -96,7 +101,11 @@ export function OverPicture({
   return (
     <>
       {skip && (
-        <SkipButton label={skip.label} onSkip={() => jump(video, skip.to)} />
+        <SkipButton
+          label={skip.label}
+          source={skip.source}
+          onSkip={() => jump(video, skip.to)}
+        />
       )}
       {countdown && (
         <div

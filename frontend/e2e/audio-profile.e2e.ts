@@ -19,6 +19,7 @@ import {
   snap,
   test,
   engineRun,
+  inventNames,
   type OwnCasa,
 } from './support'
 
@@ -42,6 +43,52 @@ async function chooseAvatarAndTheme(page: Page, info: TestInfo) {
   await page.getByLabel('Tema no celular e na web').selectOption('dark')
   await expect(page.getByText('Preferências salvas.')).toBeVisible()
   await snap(page, info, 'my-profile')
+}
+
+/** The two names of a title (#4187): chosen in Editar perfil, read on its
+ * page. */
+async function chooseTitleNames(page: Page, info: TestInfo) {
+  inventNames('tt9000601', 'Small Miracles', 'Pequeños milagros')
+  await page.goto('/filme/tt9000601')
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Pequenos Milagres' }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole('main').getByText('Pequeños milagros', { exact: true }),
+  ).toBeVisible()
+  await snap(page, info, 'title-default')
+  await page.goto('/voce/perfil')
+  await expect(
+    page.getByText(
+      'Se o principal for original ou romaji, o segundo será o brasileiro.',
+      { exact: false },
+    ),
+  ).toBeVisible()
+  const main = page.getByLabel('Nome principal')
+  await expect(main).toHaveValue('brazilian')
+  await main.selectOption('english')
+  await expect(page.getByText('Preferências salvas.')).toBeVisible()
+  await page.getByLabel('Segundo nome').selectOption('brazilian')
+  await expect
+    .poll(async () => {
+      const { titleNames } = await engineRun((engine) =>
+        engine.run(audioProfile({ person: 'bruno' }), { owner: 'bruno' }),
+      )
+      return titleNames
+    })
+    .toEqual({ main: 'english', second: 'brazilian' })
+  await page.reload()
+  await expect(main).toHaveValue('english')
+  await expect(page.getByLabel('Segundo nome')).toHaveValue('brazilian')
+  await snap(page, info, 'title-names')
+  await page.goto('/filme/tt9000601')
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Small Miracles' }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole('main').getByText('Pequenos Milagres', { exact: true }),
+  ).toBeVisible()
+  await snap(page, info, 'title-names-page')
 }
 
 const audio = (page: Page) => page.getByRole('region', { name: 'Áudio' })
@@ -108,6 +155,7 @@ test('Bruno saves his Finder TV audio and subtitle preferences', async ({
     audioLanguages: ['ja', 'en'],
     onlyAudioLanguages: true,
     onlySubtitleLanguages: false,
+    animeAudio: 'dubbed',
     preferredAudioLanguage: 'ja',
     fallbackAudioLanguage: 'en',
     subtitleLanguage: 'es',
@@ -137,6 +185,7 @@ test('Bruno saves his Finder TV audio and subtitle preferences', async ({
   await chooseAvatarAndTheme(page, info)
   // The theme alone went, and every other setting kept its value (#2961).
   expect(await savedProfile()).toEqual({ ...profile, theme: 'dark' })
+  await chooseTitleNames(page, info)
   const other = await browser.newContext()
   try {
     const second = await other.newPage()
@@ -144,6 +193,7 @@ test('Bruno saves his Finder TV audio and subtitle preferences', async ({
     await second.goto('/reproducao')
     await expect(audioItems(second)).toHaveText(AUDIO)
     await expect(onlyThese(second)).toBeChecked()
+    await expect(second.getByLabel('Áudio de animes')).toHaveValue('dubbed')
     await expect(second.getByText('1. Espanhol')).toBeVisible()
     await expect(browserQuality(second)).toHaveValue('2160')
     await expect(second.getByLabel('Novo PIN')).toHaveCount(0)
@@ -181,6 +231,7 @@ async function chooseLanguages(page: Page) {
   await expect(skip).not.toBeChecked()
   await skip.check()
   await chooseAudio(page)
+  await page.getByLabel('Áudio de animes').selectOption('dubbed')
   await setLanguages(page)
   await page
     .getByRole('checkbox', {

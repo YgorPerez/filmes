@@ -394,6 +394,7 @@ export type AccountPage =
       /** Null for a profile without a Conta, which has no Perfil. */
       public: boolean | null
       showHistory: boolean
+      titleNames?: { main: string; second: string }
       /** Her playback preferences and whether a PIN guards her profile (#1952). */
       playback: PlaybackPreferences
       pin: boolean

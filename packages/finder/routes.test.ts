@@ -121,6 +121,12 @@ void test('what a Resenha opens stands over its title, which stays as it was (#3
   })
 })
 
+void test('the browser leads back to the connected services (#4231)', () => {
+  assert.deepEqual(linkPlace('finder://voce/servicos'), { page: 'services' })
+  assert.equal(placePath({ page: 'services' }), '/voce/servicos')
+  assert.equal(linkPlace('finder://voce/servicos/simkl'), null)
+})
+
 void test('every other page has a path, the site one when the site has it', () => {
   const paths = {
     sessions: '/sessoes',
@@ -133,6 +139,7 @@ void test('every other page has a path, the site one when the site has it', () =
     accounts: '/voce/contas',
     device: '/voce/aparelho',
     reports: '/voce/relatorios',
+    services: '/voce/servicos',
     about: '/voce/sobre',
     import: '/voce/importar',
     site: '/voce/no-site',

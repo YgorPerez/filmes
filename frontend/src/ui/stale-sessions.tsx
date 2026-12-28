@@ -1,4 +1,4 @@
-import { nextAirDate } from '@filmes/finder/title-card'
+import { nextAirDate, titleLine } from '@filmes/finder/title-card'
 import type { ReactNode } from 'react'
 import { type ShowFormTarget, personTarget } from './show-form'
 import { type ShowFormWhere, type ShowDone } from '#/content/person-action'
@@ -8,7 +8,7 @@ import { NativeSelect, NativeSelectOption } from './shadcn/native-select'
 import { InlineIcon } from './ds/icons'
 import { ValidatedForm } from './post-form'
 import { householdShowsSubmit } from '#/content/lists'
-import { showActionSubmit } from '#/content/gallery'
+import { showActionSubmit } from '#/content/show-action'
 import { SessionButton } from './session-button'
 import { BusyLabel, AppLink } from './ds/button'
 import { SessionCover } from './session-frame'
@@ -131,7 +131,7 @@ function WatchingRow({
               href={titlePath(entry.show, 'show')}
               className="underline after:absolute after:inset-0 after:content-['']"
             >
-              {entry.title}
+              {titleLine(entry)}
             </AppLink>
           </h3>
           <p className="text-control-s">
@@ -188,7 +188,7 @@ function FinishedRow({ entry }: { entry: ShowEntry }) {
           href={titlePath(entry.show, 'show')}
           className="truncate text-title-s underline after:absolute after:inset-0 after:content-['']"
         >
-          {entry.title}
+          {titleLine(entry)}
         </AppLink>
         <span className="text-caption text-fg-2">
           {SHOW_PROGRESS.last(entry.last.code)}
@@ -244,9 +244,9 @@ export function ShowDoneStatus({
     <Notice tone="ok" as="div">
       <div className="flex flex-wrap items-center gap-x-2">
         <span>
-          {done.kind === 'undone'
-            ? SHOW_PROGRESS.undone(title)
-            : SHOW_PROGRESS.marked(title, done.episodes.length)}
+          {done.kind === 'marked'
+            ? SHOW_PROGRESS.marked(title, done.episodes.length)
+            : SHOW_PROGRESS[done.kind](title)}
         </span>
         {done.kind === 'marked' && done.episodes.length > 0 && (
           <UndoMarked done={done} target={target}>

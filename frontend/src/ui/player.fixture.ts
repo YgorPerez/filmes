@@ -100,6 +100,7 @@ export const storyPlayer = {
   tracksRead: idle,
   audioChosen: idle,
   changes: idle,
+  styledFailed: idle,
   awaitingTap: idle,
   askedFirst: undefined,
   viewing: {

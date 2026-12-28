@@ -22,6 +22,8 @@ void test('one situation is on, and another keeps the kinds and the order', () =
       ['Todos', false],
       ['Começados', true],
       ['Minha lista', false],
+      ['Pausadas', false],
+      ['Larguei', false],
     ],
   )
   assert.deepEqual(
@@ -30,6 +32,8 @@ void test('one situation is on, and another keeps the kinds and the order', () =
       { tipo: 'serie', ordem: 'curtos' },
       { tipo: 'serie', ordem: 'curtos', situacao: 'comecados' },
       { tipo: 'serie', ordem: 'curtos', situacao: 'minha-lista' },
+      { tipo: 'serie', ordem: 'curtos', situacao: 'pausadas' },
+      { tipo: 'serie', ordem: 'curtos', situacao: 'larguei' },
     ],
   )
 })
@@ -79,4 +83,20 @@ void test('a started card stays off the list, and out of Continuar assistindo st
     afterSheet({ started: true }, { seen: false, removed: true }),
     'leaves',
   )
+})
+
+void test('a série she put aside stays there, whatever she says of it', () => {
+  const card = { state: 'paused', watchlist: 'filmes' } as const
+  assert.equal(afterSheet(card, { ...NOTHING, seen: true }), 'stays')
+  assert.equal(afterSheet(card, { ...NOTHING, watchlist: null }), 'stays')
+})
+
+void test('Pausado and Larguei take a card to a filter of their own (#4230)', () => {
+  const started = { started: true, watchlist: 'filmes' } as const
+  assert.equal(afterSheet(started, { ...NOTHING, state: null }), 'stays')
+  assert.equal(afterSheet(started, { ...NOTHING, state: 'paused' }), 'leaves')
+  const paused = { state: 'paused', watchlist: 'filmes' } as const
+  assert.equal(afterSheet(paused, { ...NOTHING, state: 'paused' }), 'stays')
+  assert.equal(afterSheet(paused, { ...NOTHING, state: 'left' }), 'leaves')
+  assert.equal(afterSheet(paused, { ...NOTHING, state: null }), 'leaves')
 })

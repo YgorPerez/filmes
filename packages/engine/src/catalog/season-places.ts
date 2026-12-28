@@ -4,7 +4,7 @@ import { addDays } from '../compat/days.ts'
 import type { EngineError } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
 import { ON_DEMAND_CONCURRENCY } from '../sources/concurrency.ts'
-import { type SeasonSizes, Tmdb } from '../sources/Tmdb.ts'
+import { type ListedEpisode, type SeasonSizes, Tmdb } from '../sources/Tmdb.ts'
 import { num, numOrNull, text } from '../sqlite/row.ts'
 import { type Connection, Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
 import { searchKey } from './search-key.ts'
@@ -26,11 +26,11 @@ interface Episode {
 }
 
 interface Candidate {
-  readonly pt: EpisodeDetails | undefined
-  readonly en: EpisodeDetails | undefined
+  readonly pt: ListedEpisode | undefined
+  readonly en: ListedEpisode | undefined
 }
 
-type Listed = ReadonlyMap<number, EpisodeDetails>
+type Listed = ReadonlyMap<number, ListedEpisode>
 
 type Language = 'pt-BR' | 'en-US'
 
@@ -277,6 +277,36 @@ const placed = (
     )
   })
 
+/** Where TMDB puts an Episódio. */
+export interface TmdbPlace {
+  readonly season: number
+  readonly number: number
+}
+
+/** The IMDb's season and number of each regular episode TMDB lists of `show`, by TMDB's, as `TmdbPlace` keys
+ * (`placeKey`): only the certain ones. `undefined` when TMDB gives no split. */
+export const episodesByTmdbPlace = Effect.fnUntraced(function* (show: string) {
+  const tmdb = yield* Tmdb
+  const run = yield* wholeRun(show)
+  const sizes = yield* tmdb.seasonSizes(show)
+  if (sizes === undefined) return undefined
+  const places = new Map<string, TmdbPlace>()
+  if (sameSplit(sizesOf(run), sizes)) {
+    for (const { season, number } of run)
+      places.set(placeKey({ season, number }), { season, number })
+    return places
+  }
+  for (const [season, episodes] of Map.groupBy(run, (e) => e.season)) {
+    const numbers = new Set(episodes.map(({ number }) => number))
+    const listed = yield* placed(show, run, sizes, season, numbers, 'pt-BR')
+    for (const [number, { place }] of listed)
+      places.set(placeKey(place), { season, number })
+  }
+  return places
+})
+
+export const placeKey = ({ season, number }: TmdbPlace) => `${season}:${number}`
+
 /** What TMDB says of the episodes `numbers` of a season, by number. A show it splits as the IMDb costs the request of
  * the season and no other: the split comes with the page of the show, and is asked for only when it did not and the
  * season does not fit. */
@@ -304,7 +334,18 @@ export const seasonByPlace = (
     return sizes !== undefined && sameSplit(own, sizes)
       ? yield* asIs
       : yield* placed(show, run, sizes ?? new Map(), season, numbers, language)
-  })
+  }).pipe(
+    // TMDB's own place stays here.
+    Effect.map(
+      (list) =>
+        new Map(
+          [...list].map(([number, { place: _place, ...told }]) => [
+            number,
+            told,
+          ]),
+        ),
+    ),
+  )
 
 /** How old TMDB's answer may be to speak for a season of this year. */
 const RECENT_DAYS = 7

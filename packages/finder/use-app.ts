@@ -4,6 +4,7 @@ import {
   useEffect,
   useEffectEvent,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react'
@@ -64,7 +65,13 @@ import {
   lastShelfMemory,
   newerHome,
 } from './app-shelves'
-import { showFromTv, showViewing, stoppedOn, withShelf } from './app-viewing'
+import {
+  showFromTv,
+  showViewing,
+  statedShelves,
+  stoppedOn,
+  withShelf,
+} from './app-viewing'
 import { backStep, leavesWithCasa } from './back'
 import { useCardMarks } from './card-marks'
 import {
@@ -122,9 +129,11 @@ import { type MenuRow } from './settings-screens'
 import type { TvTitle } from './live'
 import { useAccountReturn } from './use-account-return'
 import { toWatchList } from './to-watch-list'
+import { openServices } from './services-page'
 import { useExitHint } from './use-exit-hint'
 import { useEditSync } from './use-edit-sync'
 import { inSettings } from './you-words'
+import { throughShelves } from './through-shelves'
 import { useKeptPages, useNewerShelves } from './use-kept-pages'
 import { useReports } from './use-reports'
 import { useWaitingNotices } from './use-waiting-notices'
@@ -273,6 +282,7 @@ export function useApp() {
     screen: nextScreen,
     shelfShell: nextShell,
     setScreen,
+    setShelves,
     open,
     interrupt,
     reread,
@@ -985,6 +995,30 @@ export function useApp() {
       )
     const { focus, kept, back } = profileReturn(menu, section, visit)
     if (back && back !== menu?.back) lastShelf.keep(back)
+    if (
+      back &&
+      !back.pending &&
+      personal === back.chooser.person &&
+      visit?.namesChanged()
+    ) {
+      toWatch.forget()
+      void newerHome.renamed(back).then((next) => {
+        if (!next) return
+        lastShelves.remember(
+          back.viewers.map((v) => v.person),
+          personal,
+          next,
+        )
+        setShelves((current) =>
+          throughShelves(current, personal, (shelf) =>
+            shelf === back.shelf ||
+            (next.session && shelf.session === next.session)
+              ? next
+              : shelf,
+          ),
+        )
+      })
+    }
     if (!personal || !back || !kept)
       return settings(back, personal ? focus : 'household')
     interrupt()
@@ -1262,9 +1296,14 @@ export function useApp() {
       openViewers,
     })
   const [skipped, skip] = useState<readonly string[]>([])
+  const stated = useMemo(
+    () => statedShelves(setShelves, lastShelf.last),
+    [setShelves, lastShelf],
+  )
   const marks = useCardMarks(
     liveClient,
     shelfShell?.viewers.find((v) => v.person === shelfShell.chooser.person),
+    stated,
   )
   const [savedThemes, setSavedThemes] = useVisitState<
     Record<string, ThemePreference>
@@ -1523,6 +1562,8 @@ export function useApp() {
         return tabActions(shell).friends()
       case 'search':
         return tabActions(shell)[device.television ? 'search' : 'explore']()
+      case 'services':
+        return openServices({ open }, shell)
       default:
         return tabActions(shell)[place.page]()
     }
@@ -1555,11 +1596,32 @@ export function useApp() {
       })
     openTitle(shelfShell, film, undefined, code)
   })
+  const [conversation, setConversation] = useState<{
+    person: string
+    target: string
+    code: string
+  }>()
   useEffect(() => {
     return visit.listen('FinderPlayerDetails', (data: string) => {
-      const { film, code } = JSON.parse(data) as {
+      const {
+        film,
+        code,
+        conversation: comments,
+        person,
+      } = JSON.parse(data) as {
+        conversation?: boolean
+        person?: string
         film: string
         code?: string
+      }
+      const parts = code?.match(/^T(\d+):?E(\d+)$/)
+      if (comments && person && code && parts) {
+        setConversation({
+          person,
+          code,
+          target: `episode:${film}.${parts[1]}.${parts[2]}`,
+        })
+        return
       }
       openPlayed(film, code)
     })
@@ -1733,6 +1795,19 @@ export function useApp() {
     offline,
     openRemote,
     owner,
+    conversation:
+      conversation &&
+      shelfShell &&
+      conversation.person === shelfShell.chooser.person &&
+      !watching(shelfShell).some((p) => p.child)
+        ? {
+            target: conversation.target,
+            code: conversation.code,
+            viewer: conversation.person,
+            account: accountOf(conversation.person, verifiedPerson),
+            close: () => setConversation(undefined),
+          }
+        : undefined,
     pages: pageParts(drawn),
     phone,
     playbackTerms,

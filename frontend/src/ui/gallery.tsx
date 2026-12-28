@@ -191,7 +191,6 @@ type GalleryPosterProps = {
   anchor?: string
   date?: string
   place?: string
-  originalTitle?: string | null
   /** The season it opens the show at (#4085). */
   season?: number
 }
@@ -225,7 +224,6 @@ function GalleryPosterLink({
   cinema,
   date,
   place,
-  originalTitle,
   season,
   film,
   n,
@@ -245,9 +243,7 @@ function GalleryPosterLink({
       // On a cinema card the tap opens the page, which the router reads ahead.
       {...(cinema ? undefined : titleIntent(client, film.id))}
       data-card-title={film.title}
-      aria-label={[cardLabel(card), originalTitle, date, place]
-        .filter(Boolean)
-        .join(', ')}
+      aria-label={[cardLabel(card), date, place].filter(Boolean).join(', ')}
       className={CARD_LINK}
     >
       <FinderCard
@@ -256,7 +252,7 @@ function GalleryPosterLink({
         open={open}
         priority={n === 1}
         sizes={sizes}
-        release={date ? { date, place, originalTitle } : undefined}
+        release={date ? { date, place } : undefined}
       />
     </AppLink>
   )

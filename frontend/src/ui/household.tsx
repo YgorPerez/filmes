@@ -66,7 +66,8 @@ import type {
   HouseholdPerson,
   HouseholdEntry,
 } from '#/platform/households'
-import { FoldRow, RowMenu } from './ds/fold-row'
+import { FoldRow } from './ds/fold-row'
+import { RowMenu } from './ds/row-menu'
 import { LinkList } from './ds/link-list'
 import { FoldSection } from './ds/fold-section'
 import { Option } from './ds/option'

@@ -1,5 +1,6 @@
 import type { EpisodeDetails } from '@filmes/finder/episode-marks'
-import { upcomingStart, type EpisodeCalendar } from '@filmes/finder/play-labels'
+import type { EpisodeCalendar } from '@filmes/finder/dates'
+import { upcomingStart } from '@filmes/finder/play-labels'
 import {
   queryOptions,
   useQueries,
@@ -26,6 +27,10 @@ import { SeasonSelectors } from './season-selectors'
 export type Preview = EpisodeCalendar &
   EpisodeDetails & {
     upcomingHeading?: boolean
+    episodeKind?: 'canon' | 'mixed' | 'filler'
+    skipFiller?: boolean
+    hidden?: boolean
+    reveal?: () => Promise<Preview | undefined>
     episode: string
     title: string
     code: string | null
@@ -234,6 +239,19 @@ export function useSeason<E extends Listed>({
       ?.querySelector<HTMLElement>('li:not([hidden])')
       ?.focus({ preventScroll: true })
   }
+  /** Takes her to an Episódio, whatever she was looking at. */
+  function goTo(episode: string) {
+    const season = seasons.find((s) => placeOf(s.episodes, episode) >= 0)
+    if (!season) return
+    const range = rangeAt(
+      episodeRanges(season.episodes),
+      placeOf(season.episodes, episode),
+    )?.first
+    flushSync(() => change(season.number, { range, episode }))
+    const card = document.getElementById(episode)
+    card?.focus({ preventScroll: true })
+    card?.scrollIntoView({ block: 'start' })
+  }
   const onward = (end: number) => {
     const range = ranges.find((r) => end >= r.start && end < r.end)
     const after = seasons[seasons.findIndex((s) => s === open) + 1]
@@ -252,6 +270,7 @@ export function useSeason<E extends Listed>({
     )
   }
   return {
+    goTo,
     /** It has ranges, and its selectors a row of their own. */
     long: ranges.length > 0,
     selector: open && (
@@ -298,10 +317,27 @@ export function useSeason<E extends Listed>({
       </div>
     ),
     preview: (episode: Preview) => {
-      const item = details.rows.get(episode.episode) ?? episode
-      return heading === item.episode
-        ? { ...item, upcomingHeading: true }
-        : item
+      const read = details.rows.get(episode.episode)
+      // A previous read may predate a mark or a change of profile.
+      const known = read && !!episode.hidden === !!read.hidden ? read : episode
+      const item =
+        heading === known.episode ? { ...known, upcomingHeading: true } : known
+      if (!item.hidden || !access || !open) return item
+      const household = access === true ? undefined : access
+      return {
+        ...item,
+        reveal: async () => {
+          const result = await readSeason({
+            data: {
+              show,
+              season: open.number,
+              household,
+              reveal: item.episode,
+            },
+          })
+          return result?.episodes.find((e) => e.episode === item.episode)
+        },
+      }
     },
     /** Keeps this season open when her place moves on. */
     stay: () => open && change(open.number, current?.jump),

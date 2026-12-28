@@ -1,6 +1,20 @@
-import { episodeAirDate, type EpisodeCalendar } from './play-labels.ts'
+import type { savedPages } from './page-cache.ts'
+import type { PersonalClient } from './personal.ts'
+import { episodeAirDate, type EpisodeCalendar } from './dates.ts'
 import { imdbText, runtimeText } from './title-card.ts'
 import type { Translated } from './use-translation'
+
+const episodeKindLabel = (kind?: 'filler' | 'mixed' | 'canon') =>
+  kind && { filler: 'Filler', mixed: 'Misto', canon: 'Canônico' }[kind]
+
+export const episodeLabel = (episode: {
+  code: string | null
+  episodeKind?: 'canon' | 'mixed' | 'filler'
+  title: string
+}) =>
+  [episode.code, episodeKindLabel(episode.episodeKind), episode.title]
+    .filter(Boolean)
+    .join(' · ')
 
 export type EpisodeDetails = {
   synopsis?: string
@@ -23,12 +37,19 @@ export function episodeCredits(item: EpisodeDetails) {
   return credits
 }
 
-/** "Estreou em 1 mai · 45min · IMDb 7,9": the line under its name. */
+/** "Nº 26 na série · Estreou em 1 mai · 45min · IMDb 7,9": the line under its
+ * name. */
 export const episodeFacts = (
-  item: EpisodeCalendar & EpisodeDetails & { runtime?: number | null },
+  item: EpisodeCalendar &
+    EpisodeDetails & {
+      /** `absoluteText` of the Episódio. */
+      absolute?: string | null
+      runtime?: number | null
+    },
   watched?: string | false,
 ) =>
   [
+    item.absolute,
     episodeAirDate(item),
     item.runtime && runtimeText(item.runtime),
     item.imdbRating != null && imdbText(item.imdbRating),
@@ -135,14 +156,19 @@ export function detailsButtons(
 
 /** A batch counts only new history, including holes before the next episode. */
 export function episodeCounts(
-  seasons: readonly { episodes: readonly { episode: string }[] }[],
+  seasons: readonly {
+    episodes: readonly { episode: string; skipFiller?: boolean }[]
+  }[],
   watched: ReadonlySet<string>,
 ) {
   const counts = new Map<string, number>()
   let count = 0
   for (const season of seasons)
-    for (const { episode } of season.episodes)
-      if (!watched.has(episode)) counts.set(episode, ++count)
+    for (const { episode, skipFiller } of season.episodes) {
+      if (watched.has(episode)) continue
+      counts.set(episode, count + 1)
+      if (!skipFiller) count++
+    }
   return counts
 }
 
@@ -150,7 +176,55 @@ export const confirmEpisodes = (name: string, count: number) =>
   'Marcar ' + count + ' episódios como vistos por ' + name + '?'
 
 export type Receipt = { token: string; episode: string }
-export type Change = { episode: string; undo?: string; requestId: string }
+export type Change = {
+  /** The Episódio pressed, or the part (`partKey`). */
+  episode: string
+  /** The Episódios of the part, which it marks. */
+  part?: readonly string[]
+  undo?: string
+  requestId: string
+}
+
+export async function saveShowProgress(
+  action: Change,
+  {
+    client,
+    show,
+    person,
+    pages,
+    read,
+    saved,
+  }: {
+    pages: Pick<ReturnType<typeof savedPages>, 'forgetTitle'>
+    client: PersonalClient
+    show: string
+    person: string
+    read: () => Promise<void>
+    saved: () => void
+  },
+) {
+  const result = await saveEpisodes(
+    action,
+    async (request) => {
+      if (request.undo) {
+        await client.undoMark(show, person, request.undo)
+        return null
+      }
+      const { episode, part, requestId } = request
+      return part
+        ? client.markPart(show, person, part, requestId)
+        : client.markThrough(show, person, episode, requestId)
+    },
+    read,
+  )
+  // The live account and the paired device both bypass the page cache.
+  // A mark ends Pausado or Larguei even when the progress read failed.
+  if (result.failed !== 'write') {
+    await pages.forgetTitle(person, show)
+    saved()
+  }
+  return result
+}
 
 /** Once acknowledged, a write must never be retried to repair a failed read. */
 export async function saveEpisodes(
@@ -161,15 +235,15 @@ export async function saveEpisodes(
   let token
   try {
     token = await write(action)
-  } catch {
-    return { failed: 'write', action } as const
+  } catch (error) {
+    return { failed: 'write', action, error } as const
   }
   const receipt = token ? { token, episode: action.episode } : undefined
   try {
     await refresh()
     return { receipt, failed: false } as const
-  } catch {
-    return { receipt, failed: 'refresh' } as const
+  } catch (error) {
+    return { receipt, failed: 'refresh', error } as const
   }
 }
 
@@ -218,6 +292,20 @@ export const MARK_SHORT: Record<EpisodeMark, string> = {
   undo: 'Desfazer',
   retry: 'Tentar de novo',
   refresh: 'Atualizar',
+}
+
+/** What stands for a whole part among the Episódios she pressed (#4228). */
+export const partKey = (episodes: readonly string[]) => 'parte ' + episodes[0]
+
+type History = Parameters<typeof episodeMark>[1]
+
+/** What the button of a part does: it marks its Episódios, takes that back, and
+ * says how that goes. None once she has them all. */
+export function partMark(episodes: readonly string[], history: History) {
+  const key = partKey(episodes)
+  const seen = new Set(history.watched)
+  const watched = episodes.every((episode) => seen.has(episode)) ? [key] : []
+  return episodeMark(key, { ...history, watched })
 }
 
 /** What one button of an episode does with her history: it marks up to here,

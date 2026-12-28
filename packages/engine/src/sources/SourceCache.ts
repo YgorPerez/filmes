@@ -231,9 +231,32 @@ const readManyFrom =
       )
     })
 
+type Indexer<A> = (entries: Iterable<readonly [string, unknown]>) => A
+function* freshEntries(db: DatabaseSync, source: string, today: string) {
+  const query = db.prepare(
+    // The last archive to report a moved broadcast wins, including same-day writes.
+    'SELECT chave, corpo FROM respostas WHERE fonte = ? AND expira_em > ?' +
+      (source === 'simkl-calendar' ? ' ORDER BY obtido_em, rowid' : ''),
+  )
+  for (const row of query.iterate(source, today)) {
+    yield [
+      String(row['chave']),
+      JSON.parse(String(row['corpo'])) as unknown,
+    ] as const
+  }
+}
+
 export class SourceCache extends Context.Service<
   SourceCache,
   {
+    /** Successful schedule writes in this engine, for cached completion reads. */
+    readonly airingRevision: () => number
+    /** Compact catalogue indexes, invalidated when the source changes. */
+    readonly index: <A>(
+      source: string,
+      today: string,
+      build: Indexer<A>,
+    ) => Effect.Effect<A, CacheError>
     /** The answer of `source` for `key` that is still valid `today`. */
     readonly read: (
       source: string,
@@ -306,7 +329,31 @@ export class SourceCache extends Context.Service<
               ),
         )
 
+        // A search runs on every keystroke. Rebuild this small vocabulary
+        // only after another answer or at midnight.
+        const indexes = new Map<
+          string,
+          { day: string; build: Indexer<unknown>; index: unknown }
+        >()
+        let cleaned: string | undefined
+        let revision = 0
         return SourceCache.of({
+          airingRevision: () => revision,
+          index: <A>(source: string, today: string, build: Indexer<A>) =>
+            Effect.flatMap(openExisting, (opened) =>
+              Effect.try({
+                try: () => {
+                  if (!opened) return build([])
+                  const cached = indexes.get(source)
+                  if (cached?.day === today && cached.build === build)
+                    return cached.index as A
+                  const index = build(freshEntries(opened, source, today))
+                  indexes.set(source, { day: today, build, index })
+                  return index
+                },
+                catch: fail,
+              }),
+            ),
           read: readFrom(open, memory),
           readMany: readManyFrom(openExisting, memory),
           peek: readFrom(openExisting, memory),
@@ -314,11 +361,27 @@ export class SourceCache extends Context.Service<
             Effect.flatMap(open, (opened) =>
               Effect.try({
                 try: () => {
+                  indexes.delete(source)
+                  if (source === 'anilist') {
+                    if (cleaned !== today) {
+                      opened
+                        .prepare(
+                          "DELETE FROM respostas WHERE fonte = 'anilist' AND expira_em <= ?",
+                        )
+                        .run(today)
+                      cleaned = today
+                    }
+                  }
                   const entry = writeAnswer(
                     opened,
                     { source, key, body, today },
                     validityDays,
                   )
+                  if (
+                    source === 'simkl-calendar' ||
+                    (source === 'tmdb' && key.startsWith('temporadas-tv-'))
+                  )
+                    revision++
                   memory.set(source, key, entry)
                   return { body: entry.body, fetchedOn: entry.fetchedOn }
                 },

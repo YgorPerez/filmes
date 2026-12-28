@@ -10,6 +10,9 @@ import { text, targetOf } from '../sqlite/row.ts'
 import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
 import { entryFilms, isTmdbEntry } from '../catalog/tmdb-choices.ts'
 import type { TagRemoval } from './constraints.ts'
+import { readShowStates } from '../episodes/show-states.ts'
+import type { DataStore } from '../data/DataStore.ts'
+import { displayTitlesOf } from '../catalog/title.ts'
 
 // The Presentes' Vetos: they remove films from the Candidates before any ordering (`recomendacao/vetos.py`).
 //
@@ -26,6 +29,9 @@ import type { TagRemoval } from './constraints.ts'
 // A Veto to a genre the request's Climas ask for ("nunca vê romance" with the Clima romântico) is contradicted by
 // the request: it stays in the Pessoa's file but removes nothing in this recommendation, and the caller warns about
 // it (decision of the Dono of 2026-11-29, #436).
+//
+// A show a Presente left (Larguei, #4190) goes out here too, as a Veto on that show alone would take it: whatever the
+// Restrições and the Clima ask. One she paused stays.
 
 export interface TagGroup {
   /** How it reads, in Portuguese ("comédia boba"). */
@@ -286,6 +292,48 @@ const sortVetoes = (
   }
 }
 
+/** What a Larguei says where a Veto's text goes. */
+export const LEFT_TEXT = 'Larguei'
+
+/** Whether the Candidates are films, which no one leaves: a list never mixes the kinds (#512), so its first one says it. */
+const areFilms = (candidates: ReadonlyMap<string, unknown>) => {
+  const [first] = candidates.values()
+  return (
+    typeof first === 'object' &&
+    first !== null &&
+    'kind' in first &&
+    first.kind === 'film'
+  )
+}
+
+/** The shows the Presentes left, each as a Veto on it, among the Candidates. */
+const leftShows = Effect.fnUntraced(function* (
+  db: Connection,
+  attendees: ReadonlyArray<string>,
+  candidates: ReadonlyMap<string, unknown>,
+) {
+  if (areFilms(candidates)) return []
+  const { idsOf } = db.releases()
+  const left: { person: string; target: string }[] = []
+  for (const person of attendees)
+    for (const { show, state } of yield* readShowStates(person))
+      if (state === 'left')
+        for (const target of idsOf(show))
+          if (candidates.has(target)) left.push({ person, target })
+  const titles = yield* displayTitlesOf(
+    db,
+    left.map(({ target }) => target),
+  )
+  return left.map(({ person, target }): VetoReport => ({
+    person,
+    text: LEFT_TEXT,
+    target,
+    label: titles.get(target) ?? target,
+    filmsRemoved: 1,
+    byPath: { direct: 1 },
+  }))
+})
+
 /** The Candidates left after the Presentes' Vetos, the Vetos that removed
  * something, and the ones `lifted` (the genres of the Climas asked for)
  * kept from acting. `few` says the Candidates are the titles of a screen. */
@@ -307,7 +355,7 @@ export const applyVetoes = <A>(
     readonly removedByTag: ReadonlyMap<string, TagRemoval>
   },
   EngineError | SqliteError,
-  Environment
+  Environment | DataStore
 > =>
   Effect.gen(function* () {
     if (attendees.length === 0)
@@ -355,6 +403,9 @@ export const applyVetoes = <A>(
           byPath,
         })
     }
+    const left = yield* leftShows(db, attendees, candidates)
+    for (const { target } of left) remaining.delete(target)
+    acted.push(...left)
     return {
       remaining,
       acted,

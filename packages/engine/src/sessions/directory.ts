@@ -29,8 +29,7 @@ import {
   type EarlierFilm,
   syncSession,
 } from './facts.ts'
-import { existsSync } from 'node:fs'
-import { brTitlesOf, displayTitlesOf } from '../catalog/title.ts'
+import { inReaderNames, type SecondTitle } from '../catalog/title.ts'
 import {
   Environment,
   type EngineError,
@@ -552,11 +551,14 @@ export interface SessionSummary extends OpenSession {
    * Catálogo's (#470); null without a chosen film or when the Catálogo
    * does not have it (#1034). */
   readonly chosenTitle: string | null
+  /** Its second name, as `SecondTitle` says one. */
+  readonly chosenSecondTitle?: string
   /** The film a Dono confirmed for tonight (Hoje é este, #398), or null:
    * "Contar como foi" starts with it. */
   readonly tonight: string | null
-  /** That film's title as the screen kept it, or null. */
+  /** That film's title, or null. */
   readonly tonightTitle: string | null
+  readonly tonightSecondTitle?: string
   readonly moods: ReadonlyArray<string>
   readonly constraints: ReadonlyArray<string>
   /** What the Dono added from the Cartaz, in order (#272). */
@@ -691,43 +693,46 @@ const shownTitle = (front: YamlMapping, film: string): string | null => {
   return shown?.title ?? null
 }
 
-/** The title a list shows of each film of `films`, given the one its Session
- * stored, by the Catálogo's rule (`catalog/title.ts`, #470): the Brazilian
- * title even when a version stored another (a Sessão from before #470 kept
- * the original; #1365). Without one, the stored title (maybe TMDB's pt-BR),
- * then the Catálogo's, or null. */
-export const listedTitles = (db: Connection, films: ReadonlyArray<string>) =>
-  Effect.map(
-    Effect.all([brTitlesOf(db, films), displayTitlesOf(db, films)]),
-    ([br, catalog]) =>
-      (film: string, stored: string | null): string | null =>
-        br.get(film) ?? stored ?? catalog.get(film) ?? null,
-  )
-
-/** The sessions with the chosen film's title (`listedTitles`); a missing
- * database or a failed read leaves the stored one, or null. */
+/** The sessions with the names of the chosen film and of tonight's, by the
+ * Catálogo's rule (`catalog/title.ts`, #470): over what a version stored (a
+ * Sessão from before #470 kept the original; #1365). A missing database or a
+ * failed read leaves the stored one, or null. */
 const withCatalogTitles = (sessions: SessionSummary[]) =>
   Effect.gen(function* () {
-    const chosen = [
-      ...new Set(
-        sessions.flatMap((s) => (s.chosen === null ? [] : [s.chosen])),
+    const named = sessions.flatMap((s) => [
+      ...(s.chosen === null
+        ? []
+        : [{ film: s.chosen, title: s.chosenTitle, of: s.id, chosen: true }]),
+      ...(s.tonight === null
+        ? []
+        : [
+            { film: s.tonight, title: s.tonightTitle, of: s.id, chosen: false },
+          ]),
+    ])
+    if (named.length === 0) return sessions
+    const titles = yield* inReaderNames(named, ({ film }) => film).pipe(
+      Effect.orElseSucceed(
+        (): ReadonlyArray<(typeof named)[number] & SecondTitle> => [],
       ),
-    ]
-    if (chosen.length === 0) return sessions
-    const path = yield* (yield* Environment).path('database')
-    if (!(yield* Effect.sync(() => existsSync(path)))) return sessions
-    const titleOf = yield* (yield* Sqlite)
-      .read((db) => listedTitles(db, chosen))
-      .pipe(
-        Effect.orElseSucceed(
-          () => (_film: string, stored: string | null) => stored,
-        ),
-      )
-    return sessions.map((s) =>
-      s.chosen === null
-        ? s
-        : { ...s, chosenTitle: titleOf(s.chosen, s.chosenTitle) },
     )
+    const byRole = (chosen: boolean) =>
+      new Map(titles.filter((t) => t.chosen === chosen).map((t) => [t.of, t]))
+    const chosen = byRole(true)
+    const tonight = byRole(false)
+    return sessions.map((s): SessionSummary => {
+      const [film, night] = [chosen.get(s.id), tonight.get(s.id)]
+      return {
+        ...s,
+        ...(film && {
+          chosenTitle: film.title,
+          ...(film.secondTitle && { chosenSecondTitle: film.secondTitle }),
+        }),
+        ...(night && {
+          tonightTitle: night.title,
+          ...(night.secondTitle && { tonightSecondTitle: night.secondTitle }),
+        }),
+      }
+    })
   })
 
 /** One Session's summary, or `null` when it does not exist, was deleted, or

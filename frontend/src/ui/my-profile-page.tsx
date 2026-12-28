@@ -1,9 +1,12 @@
 import type { PlaybackProfileJson } from '@filmes/engine'
 import { personColors } from '@filmes/engine/person-colors'
 import {
+  MAIN_NAME_OPTIONS,
   PLAYBACK_LABELS,
+  SECOND_NAME_OPTIONS,
   SETTINGS,
   THEME_OPTIONS,
+  TITLE_NAMES,
 } from '@filmes/finder/settings'
 import { lazy, Suspense } from 'react'
 import type { ProfileNotice } from '#/content/owner'
@@ -88,6 +91,7 @@ export function MyProfile({
               ) : (
                 <PinSection profile={read} done={done} refusal={refusal} />
               )}
+              <NamesSection profile={read} />
               <ThemeSection profile={read} />
             </>
           }
@@ -122,7 +126,7 @@ function AvatarSection({ profile }: { profile: PlaybackProfileJson }) {
         </div>
       }
     >
-      <PreferencesForm key={id} person={id} label="Avatar" avatar>
+      <PreferencesForm key={id} person={id} label="Avatar" saves="avatar">
         {() => (
           <FoldRow summary="Trocar avatar">
             <AvatarGallery
@@ -133,6 +137,36 @@ function AvatarSection({ profile }: { profile: PlaybackProfileJson }) {
         )}
       </PreferencesForm>
     </Panel>
+  )
+}
+
+/** The names of a title she reads (#4187): the main one and the one beside it. */
+function NamesSection({ profile }: { profile: PlaybackProfileJson }) {
+  const { main = 'brazilian', second = 'automatic' } = profile.titleNames ?? {}
+  return (
+    <PreferencesForm
+      key={profile.person}
+      person={profile.person}
+      label={TITLE_NAMES.title}
+      saves="names"
+    >
+      {() => (
+        <Panel id="nomes" title={TITLE_NAMES.title} lead={TITLE_NAMES.lead}>
+          <PreferenceSelect
+            name="nome-principal"
+            label={TITLE_NAMES.main}
+            options={MAIN_NAME_OPTIONS}
+            defaultValue={main}
+          />
+          <PreferenceSelect
+            name="segundo-nome"
+            label={TITLE_NAMES.second}
+            options={SECOND_NAME_OPTIONS}
+            defaultValue={second}
+          />
+        </Panel>
+      )}
+    </PreferencesForm>
   )
 }
 

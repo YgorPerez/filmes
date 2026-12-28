@@ -15,6 +15,7 @@ import { tenScaleText } from '../evidence/wording.ts'
 import { sessionOrder } from '../sessions/directory.ts'
 import { satisfaction } from '../sessions/shortfall.ts'
 import {
+  type SecondTitle,
   displayTitleSql,
   filmTitles,
   genreInPortuguese,
@@ -376,7 +377,7 @@ export const satisfactionLine = (
 // Poster, title and synopsis come from one TMDB lookup in pt-BR, only for the films returned; without a key or on a
 // failure they are null and the source warns once. The title follows the display rule of `catalog/title.ts` (#470).
 
-export interface FilmHeader {
+export interface FilmHeader extends SecondTitle {
   /** Only on an anime (#3188). */
   readonly anime?: true
   readonly imdbUrl: string
@@ -471,7 +472,7 @@ export const filmHeader = (
       imdbUrl: `https://www.imdb.com/title/${film.id}/`,
       genres: genres.map((row) => genreInPortuguese(text(row, 'genero'))),
       poster: card.poster,
-      ...filmTitles(film, card.titlePt),
+      ...filmTitles(film, yield* db.titleNames, card.titlePt),
       synopsis: firstSentence(card.overview),
       imdbRating: film.imdbRating,
       imdbVotes: film.votes,

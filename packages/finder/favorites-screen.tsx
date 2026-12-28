@@ -21,10 +21,17 @@ import {
   type FavoriteTitle,
 } from './favorites'
 import { BackLink, PageTitle, SectionTitle } from './page-parts'
-import { FAVORITES_MAX, PROFILE_WORDS, titled } from './profile-words'
+import { FAVORITES_MAX, PROFILE_WORDS } from './profile-words'
 import { ask } from './question'
 import { SearchField } from './search-field'
-import { Busy, Failed, PagesFoot, usePages, useRead } from './social-parts'
+import {
+  Busy,
+  Failed,
+  PagesFoot,
+  usePages,
+  useRead,
+  titled,
+} from './social-parts'
 import { Text } from './ui/text'
 import { PageFrameContext, useBroughtIn } from './use-landing'
 import { useNearEnd } from './use-near-end'
@@ -114,7 +121,7 @@ function Editor({
         press={(title, at) => {
           pressed('places', at)
           ask({
-            title: titled(title.title, title.year),
+            title: titled(title),
             even: true,
             answers: placeChoices(editor, title).map(({ text, act }) => ({
               text,
@@ -135,7 +142,7 @@ function Editor({
             title: words.whoLeaves(title.title),
             even: true,
             answers: favorites.map((leaving) => ({
-              text: titled(leaving.title, leaving.year),
+              text: titled(leaving),
               onPress: () => editor.swap(leaving.film, title),
             })),
           })
@@ -199,10 +206,7 @@ function Places({
                 <Choice
                   card
                   preferred={stands?.landing && stands.at === at}
-                  accessibilityLabel={words.filled(
-                    titled(title.title, title.year),
-                    at + 1,
-                  )}
+                  accessibilityLabel={words.filled(titled(title), at + 1)}
                   onPress={() => press(title, at)}
                 >
                   <Picture title={title} />
@@ -341,9 +345,7 @@ function Titles({
                     <Choice
                       card
                       preferred={stands?.landing && stands.at === at}
-                      accessibilityLabel={words.put(
-                        titled(title.title, title.year),
-                      )}
+                      accessibilityLabel={words.put(titled(title))}
                       onPress={() => pick(title, at)}
                     >
                       <View
@@ -355,7 +357,7 @@ function Titles({
                           className="text-caption text-fg-2"
                           numberOfLines={2}
                         >
-                          {titled(title.title, title.year)}
+                          {titled(title)}
                         </Text>
                       </View>
                     </Choice>

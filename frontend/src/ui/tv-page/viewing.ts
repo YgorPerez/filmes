@@ -348,7 +348,8 @@ export class Viewing {
       this._listed,
       this._choice,
       this._spoken,
-      this._tastes,
+      // Only a title known to be an anime follows that preference (#4207).
+      { ...this._tastes, animeAudio: undefined },
       ({ language, match }) => ({ language, origin: match }),
     )
     this._applySubtitle(track ? this._listed.indexOf(track) + 1 : 0)

@@ -27,6 +27,7 @@ import {
 } from './season-window'
 import { seasonReading, type SeasonReading } from './season-reading'
 import {
+  wholeOf,
   settledPart,
   type EpisodeRow,
   type KeptPart,
@@ -124,6 +125,14 @@ export function useKeptSeason(
       open(openAt(whole, hers >= start && hers < end ? hers : start))
       if (!television) goTo(true)
     },
+    /** Open the list at the first episode of the chosen part, even in another season or range. */
+    choosePart: (chosen: Season, episode: string) => {
+      const at = chosen.episodes.findIndex((item) => item.episode === episode)
+      if (at < 0) return
+      keep({ season: chosen.number, window: openAt(wholeOf(chosen), at) })
+      reading.read(undefined)
+      goTo(true)
+    },
     /** She chose another season, whose line keeps the TV's remote. */
     choseSeason: () => {
       if (!television) goTo(true)
@@ -216,6 +225,7 @@ const onwardWords = (to: Onward) =>
 /** A row of Episódios, whichever it is. */
 export function SeasonRowView({
   row,
+  reveal,
   kept,
   progress,
   controls,
@@ -229,6 +239,7 @@ export function SeasonRowView({
   television,
 }: SeasonProps & {
   row: SeasonRow
+  reveal?: (item: Episode) => void
   /** The line that says how her history goes. */
   progress: ReactNode
   /** The season's button, with what stands beside it. */
@@ -260,6 +271,7 @@ export function SeasonRowView({
         <PhoneEpisode
           row={row}
           cards={kept.cards}
+          reveal={reveal && (() => reveal(row.listed))}
           translation={kept.translation}
           preferred={row.key === landing}
           landed={landed}

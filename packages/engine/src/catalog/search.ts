@@ -1,3 +1,4 @@
+import { voiceIndex } from './anime-facts.ts'
 import { Effect } from 'effect'
 import {
   num,
@@ -28,10 +29,13 @@ import {
   type EngineError,
 } from '../runtime/EngineError.ts'
 import {
+  type SecondTitle,
   genreInPortuguese,
   WIKIDATA_GENRE,
   searchKey,
-  displayTitleSql,
+  titlesSql,
+  secondOf,
+  rankOf,
 } from './title.ts'
 import {
   placeholdersIn,
@@ -107,11 +111,13 @@ export interface TitleSpan extends TitleKindMark {
  * Catálogo does not have. */
 export const titleAndYear = (db: Connection, film: string) =>
   Effect.map(
-    db.get(
-      `SELECT ${displayTitleSql('filmes')} AS titulo, ano FROM filmes WHERE id = ?`,
-      film,
-    ),
-    (row) => row && { title: text(row, 'titulo'), year: numOrNull(row, 'ano') },
+    db.get(`SELECT ${titlesSql('filmes')}, ano FROM filmes WHERE id = ?`, film),
+    (row) =>
+      row && {
+        title: text(row, 'titulo'),
+        ...secondOf(row),
+        year: numOrNull(row, 'ano'),
+      },
   )
 
 /** The span of title `id`, of the kind `title` says. */
@@ -164,6 +170,8 @@ export const showLine = (
 // anywhere, a film by its best-matching title; among equals, the film with more IMDb votes, the entity with more
 // films.
 //
+// A short name an anime goes by (`siglas_de_titulos`, #4187) is found whole, never in part: "snk" is Shingeki no Kyojin.
+//
 // The titles of other countries (`titulos_de_paises`, #3816) are read only when those do not fill the list, and the
 // films they find go after: a search that was answered before them has the same answer, as fast.
 
@@ -196,13 +204,20 @@ export interface CatalogSearchRequest {
   readonly onlyCatalog?: boolean
 }
 
-export interface FilmRef {
+export interface FilmRef extends SecondTitle {
   readonly id: string
   readonly title: string
   readonly year: number | null
 }
 
-export interface FilmMatch extends FilmRef {
+/** The names of a title a search found, beside the Catálogo's `title`. */
+interface FoundNames {
+  /** The main name whoever searches reads (#4187); `secondTitle` goes with
+   * it. */
+  readonly mainTitle: string
+}
+
+export interface FilmMatch extends FilmRef, FoundNames {
   /** Only on an anime (#3188). */
   readonly anime?: true
   /** The Brazilian title (`filmes.titulo_br`), if the Catálogo has one. */
@@ -222,7 +237,7 @@ export interface FilmMatch extends FilmRef {
 }
 
 /** A Série de TV [show]: an IMDb `tvSeries` or `tvMiniSeries`. */
-export interface ShowMatch extends FilmRef {
+export interface ShowMatch extends FilmRef, FoundNames {
   /** Only on an anime (#3188). */
   readonly anime?: true
   /** The last year; null while it runs. */
@@ -291,8 +306,11 @@ const WITH_YEAR = /^(.*\S)\s*\((\d{4})\)$/u
 const FILM_ID = /^tt\d+$/u
 const ENTITY_ID = /^Q\d+$/u
 
-/** 0 the whole name, 1 its start, 2 a word's start, 3 anywhere. */
-const RANK = `CASE WHEN k = ?1 THEN 0 WHEN instr(k, ?1) = 1 THEN 1
+/** 0 the whole name, 1 its start, 2 a word's start, 3 anywhere. A title found
+ * by its short name has no key: it goes before the ones that only have those
+ * letters somewhere. */
+const RANK = `CASE WHEN k IS NULL THEN 2.5 WHEN k = ?1 THEN 0
+  WHEN instr(k, ?1) = 1 THEN 1
   WHEN instr(' ' || k, ' ' || ?1) > 0 THEN 2 ELSE 3 END`
 
 /** The trigram tokenizer finds nothing in a shorter query. */
@@ -317,10 +335,17 @@ const matchOf = (key: string): string =>
  * ones of other countries. */
 type TitleKeys = 'titulos_busca' | 'titulos_de_paises'
 
-/** `keysWith` of the titles, each with its film's votes and year. */
+/** The anime whose short name (#4187, "snk") is the whole query. */
+const SHORT_NAMES = `SELECT s.filme_id, NULL AS k, v.votos, v.ano
+  FROM siglas_de_titulos s JOIN filmes v ON v.id = s.filme_id
+  WHERE s.sigla = ?1`
+
+/** `keysWith` of the titles, each with its film's votes and year; the short
+ * names go with the films' own. */
 const titlesWith = (keys: TitleKeys, key: string): string =>
   keys === 'titulos_busca'
-    ? keysWith(keys, key)
+    ? `SELECT filme_id, k, votos, ano FROM (${keysWith(keys, key)})
+       UNION ALL ${SHORT_NAMES}`
     : `SELECT t.filme_id, t.k, v.votos, v.ano FROM (${keysWith(keys, key)}) t
        JOIN filmes v ON v.id = t.filme_id`
 
@@ -365,8 +390,20 @@ const ownFirst = <A>(
 const filmRef = (row: Row): FilmRef => ({
   id: text(row, 'id'),
   title: text(row, 'titulo'),
+  ...secondOf(row),
   year: numOrNull(row, 'ano'),
 })
+
+/** The Catálogo's title of a film found, and the names of `MAIN_NAMES`. */
+const foundNames = (row: Row): FoundNames & FilmRef => ({
+  id: text(row, 'id'),
+  title: text(row, 'titulo'),
+  mainTitle: text(row, 'nome_principal'),
+  ...secondOf(row, 'nome_principal'),
+  year: numOrNull(row, 'ano'),
+})
+
+const MAIN_NAMES = titlesSql('f', 'nome_principal')
 
 const directorsOf = (db: Connection, film: string) =>
   db
@@ -388,7 +425,7 @@ interface Found {
   readonly otherCountry?: true
 }
 
-const FILM_COLUMNS = `id, titulo, ano, ano_fim, votos, nota_imdb, titulo_br, titulo_original,
+const FILM_COLUMNS = `id, titulo, ano, ano_fim, votos, nota_imdb, titulo_br, titulo_original, ${MAIN_NAMES},
   ${titleKindSql('f')}`
 
 /** All kinds compete for the same eight slots. Within a name tier, forty
@@ -410,7 +447,7 @@ export const rankedTitles = (
       Effect.gen(function* () {
         const find = (source: string) =>
           db.all(
-            `SELECT f.id, f.titulo, f.titulo_original, f.ano, ${titleKindSql('f')}, min(${RANK}) AS posicao
+            `SELECT f.id, f.titulo, f.titulo_original, ${MAIN_NAMES}, f.ano, ${titleKindSql('f')}, min(${RANK}) AS posicao
          FROM (${source}) hits JOIN filmes f ON f.id=${shownIdSql('hits.filme_id')}
          WHERE (?2 IS NULL OR f.ano=?2) AND ${restriction?.sql ?? '1'}
          GROUP BY f.id ORDER BY posicao,
@@ -437,7 +474,7 @@ export const rankedTitles = (
         return yield* Effect.forEach(rows, (row) =>
           Effect.gen(function* () {
             const ref = {
-              ...filmRef(row),
+              ...foundNames(row),
               originalTitle: textOrNull(row, 'titulo_original'),
             }
             const kind = titleKindOf(row)
@@ -542,7 +579,7 @@ const searchFilms = (
 const filmMatch = (db: Connection, { row, ...match }: Found) =>
   directorsOf(db, text(row, 'id')).pipe(
     Effect.map((directors): FilmMatch => ({
-      ...filmRef(row),
+      ...foundNames(row),
       ...animeOf(row),
       brTitle: textOrNull(row, 'titulo_br'),
       originalTitle: textOrNull(row, 'titulo_original'),
@@ -565,7 +602,7 @@ const searchShows = (
     return yield* Effect.forEach(found, ({ row, ...match }) =>
       showSeasons(db, text(row, 'id')).pipe(
         Effect.map((seasons): ShowMatch => ({
-          ...filmRef(row),
+          ...foundNames(row),
           ...animeOf(row),
           endYear: numOrNull(row, 'ano_fim'),
           seasons,
@@ -659,7 +696,14 @@ const entryMatch = (db: Connection, { id, label, rank, films }: EntryMatch) =>
 
 /** The people a query finds: the Catálogo's and those only TMDB has, in one
  * order. */
-const searchPeople = (db: Connection, query: string, limit: number) =>
+type Voices = Effect.Success<typeof voiceIndex>
+
+const searchPeople = (
+  db: Connection,
+  query: string,
+  limit: number,
+  voices: Voices,
+) =>
   Effect.gen(function* () {
     const rows = yield* entityRows(db, query, 'person', limit)
     const entries = yield* searchEntries(db, 'person', query, limit)
@@ -673,9 +717,35 @@ const searchPeople = (db: Connection, query: string, limit: number) =>
       })),
       ...entries,
     ]
+    const seen = new Set(found.map((one) => one.id))
+    const key = searchKey(query)
+    const added = new Map<string, string[]>()
+    for (const [id, actor] of voices) {
+      if (seen.has(id)) continue
+      const rank = id === query ? 0 : rankOf(searchKey(actor.name), key)
+      if (rank === null) continue
+      found.push({ id, label: actor.name, rank, films: actor.titles.length })
+      added.set(id, actor.titles)
+    }
     // The Catálogo's alone keep their order.
-    if (entries.length > 0) found.sort(byRank)
+    if (entries.length > 0 || added.size > 0) found.sort(byRank)
     return yield* Effect.forEach(found.slice(0, limit), (one) => {
+      const titles = added.get(one.id)
+      if (titles)
+        return Effect.map(
+          db.all(
+            `SELECT f.id, ${titlesSql('f')}, f.ano FROM filmes f WHERE f.id IN (SELECT value FROM json_each(?)) AND ${isShownSql('f.id')} ORDER BY f.votos DESC,f.id LIMIT 2`,
+            JSON.stringify(titles),
+          ),
+          (known): EntityMatch => ({
+            id: one.id,
+            label: one.label,
+            links: ['cast'],
+            filmCount: one.films,
+            knownFor: known.map(filmRef),
+            exact: one.rank === 0,
+          }),
+        )
       const row = rowOf.get(one.id)
       return row === undefined
         ? entryMatch(db, one)
@@ -697,7 +767,7 @@ const entityMatch = (
       id,
     )
     const known = yield* db.all(
-      `SELECT DISTINCT f.id, ${displayTitleSql('f')} AS titulo, f.ano, f.votos FROM arestas a
+      `SELECT DISTINCT f.id, ${titlesSql('f')}, f.ano, f.votos FROM arestas a
        JOIN filmes f ON f.id = a.filme_id
        WHERE a.entidade_id = ?1
          AND a.predicado IN (SELECT value FROM json_each(?2))
@@ -733,6 +803,11 @@ interface TitleClause {
   readonly params: string[]
 }
 
+const orClause = (a: TitleClause, b: TitleClause): TitleClause => ({
+  sql: `(${a.sql} OR ${b.sql})`,
+  params: [...a.params, ...b.params],
+})
+
 const clauseOf = (keys: TitleKeys, key: string): TitleClause =>
   key.length >= TRIGRAM
     ? {
@@ -750,7 +825,8 @@ const clauseOf = (keys: TitleKeys, key: string): TitleClause =>
 /** The films (or shows) one of whose titles has `query`, folded, as WHERE
  * clauses (the Galeria's title search, #1477): the trigram index, or below
  * a trigram the keys that start with it, as `searchCatalog` matches. `own`
- * takes the films' own titles, `others` the ones of other countries (#3816),
+ * takes the films' own titles, `others` the ones of other countries (#3816)
+ * and the short names,
  * `whole` those that are the whole query and `any` own and others. Null when the query is under `SEARCH_MIN_LENGTH`. */
 export const titleClause = (
   query: string,
@@ -758,7 +834,10 @@ export const titleClause = (
   const key = searchKey(query.trim())
   if (key.length < SEARCH_MIN_LENGTH) return null
   const own = clauseOf('titulos_busca', key)
-  const others = clauseOf('titulos_de_paises', key)
+  const others = orClause(clauseOf('titulos_de_paises', key), {
+    sql: `f.id IN (SELECT ${shownIdSql('filme_id')} FROM siglas_de_titulos WHERE sigla = ?)`,
+    params: [key],
+  })
   return {
     own,
     others,
@@ -767,10 +846,7 @@ export const titleClause = (
              WHERE chave = ?)`,
       params: [key],
     },
-    any: {
-      sql: `(${own.sql} OR ${others.sql})`,
-      params: [...own.params, ...others.params],
-    },
+    any: orClause(own, others),
   }
 }
 
@@ -825,8 +901,9 @@ export const searchTitles = (request: {
 
 /** Searches the Catálogo for `query` (a name, "Título (ano)", a tt… or a
  * Q…). Fails `invalid_usage` on a query too short or a limit out of range. */
-export const searchCatalog = (
+export const searchStored = (
   request: CatalogSearchRequest,
+  voices: Voices = new Map(),
 ): Effect.Effect<
   CatalogSearch,
   EngineError | SqliteError,
@@ -858,7 +935,7 @@ export const searchCatalog = (
             : [],
           people:
             kinds.has('person') && request.onlyCatalog !== true
-              ? yield* searchPeople(db, query, limit)
+              ? yield* searchPeople(db, query, limit, voices)
               : yield* entities('person'),
           genres: yield* entities('genre'),
           series: yield* entities('series'),
@@ -866,3 +943,12 @@ export const searchCatalog = (
       }),
     )
   })
+
+export const searchCatalog = Effect.fnUntraced(function* (
+  request: CatalogSearchRequest,
+) {
+  const people =
+    !request.onlyCatalog &&
+    (!request.kinds?.length || request.kinds.includes('person'))
+  return yield* searchStored(request, people ? yield* voiceIndex : undefined)
+})

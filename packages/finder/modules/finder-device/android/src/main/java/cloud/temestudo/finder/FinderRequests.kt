@@ -147,7 +147,9 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         if (action != "files") recovery = null
         body.put("proof", proof)
         if (action == "exit") proof = null
-        val transfer = action in setOf("compartilhar", "files", "exportar", "backup", "preview", "restore", "cancel")
+        // What the site gives only with her own profile open here, by its PIN.
+        val transfer = action in setOf("compartilhar", "files", "exportar", "backup", "preview", "restore", "cancel",
+            "servico-lista", "servico-codigo", "servico-espera")
         val bearer = if (transfer) store.bearer(token) else token
         val checking = action == "files" && body.optString("step") == "status"
         if (action == "files" && !checking) {
@@ -168,6 +170,7 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
             store.revoke(token)
             return status to result.toString()
         }
+        if (action == "playback") store.rememberSpoilers(token, result)
         if (action != "exit") proof = next as? String
         return status to result.toString()
     }
@@ -233,6 +236,8 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
             for (i in 0 until profiles.length()) profiles.getJSONObject(i).remove("recovery")
             return status to roster.toString()
         }
+        if (action == "meu-perfil" && body != null && JSONObject(body).optString("action") == "playback")
+            store.rememberSpoilers(token, JSONObject(data))
         if (action != "desbloquear") return response
         val input = JSONObject(requireNotNull(body))
         store.unlock(token, input.getString("person"), JSONObject(data).getString("unlock"), input.getString("pin"))

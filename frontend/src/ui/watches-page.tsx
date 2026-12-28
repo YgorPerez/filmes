@@ -1,3 +1,4 @@
+import { titleLine } from '@filmes/finder/title-card'
 import type { PublicCommentJson } from '@filmes/engine'
 import { FEED_ITEM } from '@filmes/finder/feed-words'
 import type { ReactNode } from 'react'
@@ -101,7 +102,7 @@ function About({ watch }: { watch: BlockWatchCard }) {
   return (
     <>
       <p aria-hidden="true" className="line-clamp-2 text-body-m text-fg">
-        {watch.title}
+        {titleLine(watch)}
       </p>
       {(watch.year !== null || watch.text !== null) && (
         <p className="text-caption text-fg-2 tabular-nums">

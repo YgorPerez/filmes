@@ -3,11 +3,13 @@
 // read as they came by the web routes and by `/api/pessoal/*` on the phone and the TV. Plain JSON types: each host
 // draws them its own way, and the words several hosts say live in `personal.ts`.
 
+import type { ShowState } from './show-state.ts'
 import type { TitleKindName } from '@filmes/engine/title-word'
 import type { KindFields } from './kind-choices.ts'
 import type { DiaryDone, DiaryPost } from './diary.ts'
 import type { FriendInviteView } from './friend-invite.ts'
 import type { SeenCounts } from './seen-words.ts'
+import { DERIVED_RATING } from './show-parts.ts'
 import { starsLabel } from './stars.ts'
 
 /** A Pessoa with her own Conta, as a social page names her. */
@@ -30,6 +32,7 @@ export type WatchView = {
   readonly id: string
   readonly film: string
   readonly title: string
+  readonly secondTitle?: string
   readonly year: number | null
   readonly kind: 'film' | 'show'
   /** The day watched; `null` for "não lembro". */
@@ -94,6 +97,7 @@ export type HistoryView = {
 export type FeedFilmView = {
   readonly film: string
   readonly title: string
+  readonly secondTitle?: string
   readonly year: number | null
 }
 
@@ -194,6 +198,7 @@ export type ListItemView = {
   readonly kind?: 'film' | 'show'
   readonly anime?: true
   readonly title: string
+  readonly secondTitle?: string
   readonly year: number | null
   readonly note: string | null
 }
@@ -229,6 +234,7 @@ export type ListView = {
 export type FavoriteView = {
   readonly film: string
   readonly title: string
+  readonly secondTitle?: string
   readonly year: number | null
   readonly poster: string | null
   /** A series or a film (#3197); a page kept from before does not say. */
@@ -264,6 +270,8 @@ export type ProfileView = {
    * before has none. */
   readonly listCovers?: Readonly<Record<string, string | null>>
   readonly favorites: readonly FavoriteView[]
+  /** The séries she paused and the ones she left (#4190); absent with none. */
+  readonly aside?: Readonly<Record<ShowState, readonly FavoriteView[]>>
   /** The Avatar she chose, only in her own view of it (#2984). */
   readonly avatar?: string
   readonly today?: string
@@ -312,6 +320,47 @@ export type CommentView = {
   readonly hidden?: HiddenNoticeView
 }
 
+export type EpisodeComment = CommentView & {
+  target: string
+  watched?: boolean
+  spoiler?: boolean
+  hearts?: number
+  hearted?: boolean
+}
+
+export type EpisodeConversation = {
+  target: string
+  page: number
+  watched: boolean
+  admin: boolean
+  total: number
+  more: boolean
+  comments: readonly EpisodeComment[]
+}
+
+/** A unique place survives an id change. Where it cannot identify an episode, only its id can. */
+export const episodeCommentTarget = (
+  show: string,
+  item: {
+    episode: string
+    season: number | null
+    number: number | null
+    ambiguous?: boolean
+  },
+) =>
+  item.ambiguous || item.season === null || item.number === null
+    ? 'episode:' + item.episode
+    : `episode:${show}.${item.season}.${item.number}`
+
+export const EPISODE_COMMENTS = {
+  title: 'Comentários',
+  failed: 'Não foi possível abrir os comentários.',
+  more: 'Mais comentários',
+  warning:
+    'Você ainda não viu este episódio. A conversa pode contar o que acontece.',
+  reveal: 'Mostrar mesmo assim',
+}
+
 /** An item's Curtidas and comments, and who may do what with them. */
 export type ReactionsView = {
   readonly target: string
@@ -347,7 +396,9 @@ export type SocialActions = {
   'convite-criar': { open: boolean }
   'convite-cancelar': Record<string, never>
   curtir: { target: string; on: boolean }
-  comentar: { target: string; text: string }
+  comentar: { target: string; text: string; spoiler?: boolean }
+  'comentario-editar': { id: string; text: string; spoiler: boolean }
+  'comentario-ocultar': { id: string; reason: FlagReasonView }
   'comentario-apagar': { id: string }
   /** `film`: the title it starts with. */
   'lista-criar': { title: string; film?: string }
@@ -386,7 +437,7 @@ export function seriesLabel(item: HistorySeries) {
   return (
     item.title +
     ' · ' +
-    (item.derived ? 'Nota derivada dos episódios' : 'Nota da série') +
+    (item.derived ? DERIVED_RATING : 'Nota da série') +
     ' · ' +
     starsLabel(item.rating)
   )

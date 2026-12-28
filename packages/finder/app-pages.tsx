@@ -32,6 +32,7 @@ import { inNoCasa } from './no-casa'
 import { ProfilesPage } from './profiles-screen'
 import { RemotePage } from './remote-screen'
 import { ReportsPage } from './reports-screen'
+import { ServicesPage } from './services-page'
 import { AskPage, sessionPage, SessionsPage } from './session-pages'
 import { SimilarFilters } from './similar-screen'
 import { similarOn } from './similar-list'
@@ -89,6 +90,9 @@ const views: Views = {
   about: (pages, screen) => <AboutPage {...pages.about} screen={screen} />,
   reports: (pages, screen) => (
     <ReportsPage {...pages.reports} screen={screen} />
+  ),
+  services: (pages, screen) => (
+    <ServicesPage {...pages.services} screen={screen} />
   ),
   accounts: (pages, screen) => (
     <AccountsPage {...pages.accounts} screen={screen} />

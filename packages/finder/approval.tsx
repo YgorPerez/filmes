@@ -86,8 +86,11 @@ export function ApprovalForm({
               Quem estiver com o aparelho poderá abrir ou fechar seu Perfil (@
               {personal}), mostrar ou ocultar seu Diário e alterar ou remover
               seu PIN. Se você é Dono e o aparelho é uma TV, ela também pode
-              mostrar o QR que entra na Casa. Confira o aparelho e o código. A
-              autorização termina ao sair ou após 5 minutos sem atividade.
+              mostrar o QR que entra na Casa. A TV também mostra quais serviços
+              você conectou, como o Simkl, e pode conectar outro; o código que
+              ela mostrar para isso vale até vencer. Confira o aparelho e o
+              código. A autorização termina ao sair ou após 5 minutos sem
+              atividade.
             </p>
           </>
         ) : (

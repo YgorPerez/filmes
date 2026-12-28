@@ -16,6 +16,7 @@ import { Sheet } from './ds/sheet'
 import { FILM_PAGE, type Kind } from './film-declared'
 import type { ReactNode } from 'react'
 import { AppLink } from './ds/button'
+import { calendarKey } from '#/content/calendar'
 import { seasonPath } from '#/content/paths'
 import { buttonClass } from './ds/button-class'
 import { keepOnOpen, nameClicks } from './keep-sheet'
@@ -251,6 +252,12 @@ export function useFilmAnswer(id: string) {
     if (answer === null) return false
     setAfter(answer)
     void client?.invalidateQueries({ queryKey: filmViewQuery(id).queryKey })
+    const person = router?.state.matches[0]?.context.owner?.person
+    if (person)
+      void client?.invalidateQueries({
+        queryKey: calendarKey(person),
+        type: 'active',
+      })
     if (client) void stampPoster(client, id)
     void router?.invalidate({
       filter: (match) =>

@@ -15,6 +15,9 @@ export type Place = {
   /** Only the debrid's converter opens it, and it is down (#4917): a link
    * never needs it. */
   needsConverter?: boolean
+  /** The debrid refused several files of the title, and no key holds this one
+   * (#5112): a link is likelier to open. */
+  likelyRefused?: boolean
   /** Its listing names no language, and it is read before it plays (#3778). */
   unstated: boolean
   /** How a file arrives: from a debrid that may have it ready, from one that
@@ -51,6 +54,7 @@ const isWorse = (file: Place, link: Place) =>
   (file.misses === link.misses &&
     (file.arrives === 'later' ||
       file.needsConverter === true ||
+      file.likelyRefused === true ||
       file.height < link.height ||
       isDoubted(file, link) ||
       isConvertedFor(file, link)))

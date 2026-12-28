@@ -32,6 +32,10 @@ export const starsText = (rating: number) => decimal(nearestHalf(rating) / 2)
 /** "4,5 de 5 estrelas": to a screen reader, and in a sentence. */
 export const starsLabel = (rating: number) => outOfFive(starsText(rating))
 
+/** Her Nota now and its day: the name of the scale that changes it. */
+export const ratingNow = (rating: number, date: string) =>
+  `Sua nota: ${starsLabel(rating)} · ${date}`
+
 /** A mean of Notas, or a step of a calculation, with its decimal: "3,8". */
 export const meanStars = (rating: number) => decimal(rating / 2)
 

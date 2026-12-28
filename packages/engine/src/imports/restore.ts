@@ -27,7 +27,7 @@ import {
   personFile,
   readPersonBySlug,
 } from '../people/people.ts'
-import { type Person, addItem, items } from '../people/Person.ts'
+import { type Person, addItem, finderSource, items } from '../people/Person.ts'
 import {
   engineError,
   type EngineError,
@@ -58,6 +58,7 @@ import {
 } from './trakt.ts'
 import { basename } from 'node:path'
 import {
+  alsoFrom,
   syncEpisodes,
   episodesFile,
   parseHistory,
@@ -65,6 +66,19 @@ import {
   writeHistory,
   type WatchedEpisode,
 } from '../episodes/facts.ts'
+import {
+  isOfPart,
+  parsePartRatings,
+  partRatingsFile,
+  readPartRatings,
+  writePartRatings,
+} from '../episodes/part-ratings.ts'
+import {
+  parseShowStates,
+  readShowStates,
+  showStatesFile,
+  writeShowStates,
+} from '../episodes/show-states.ts'
 import { MY_DATA_VERSION } from '../export/kinds/index.ts'
 import { savePersonAndSync } from '../people/actions.ts'
 import { groupPickId, seenId, statementId } from '../people/facts.ts'
@@ -79,6 +93,12 @@ import {
   isEmpty,
 } from '../recommendation/choice-settings.ts'
 import { mergedPrograms } from '../recommendation/programs.ts'
+import { dropFile } from './mal-record.ts'
+import { ANIME_LISTS, readServiceList, readUnmatched } from './service-list.ts'
+import { bringEntries, type Placing } from './service-sync.ts'
+import { remainingSimklSeries } from './simkl-file.ts'
+import type { AnimeMapStore } from '../catalog/anime-map.ts'
+import type { Tmdb } from '../sources/Tmdb.ts'
 import { Zip } from './zip.ts'
 
 // Removing an import (`importar/remover.py`): its record in the Pessoa's file, the stored file and its Fatos. The
@@ -108,7 +128,7 @@ const countFacts = (
     const counts: Record<string, number> = {}
     for (const [table, name] of FACT_TABLES) {
       const row = yield* db.get(
-        `SELECT count(*) AS n FROM ${table} WHERE pessoa = ? AND (fato_id LIKE 'letterboxd:%' OR fato_id LIKE 'trakt:%' OR fato_id LIKE 'imdb:%' OR fato_id LIKE 'simkl:%' OR fato_id LIKE 'tvtime:%' OR fato_id LIKE 'csv:%' OR fato_id LIKE 'netflix:%')`,
+        `SELECT count(*) AS n FROM ${table} WHERE pessoa = ? AND (fato_id LIKE 'letterboxd:%' OR fato_id LIKE 'trakt:%' OR fato_id LIKE 'imdb:%' OR fato_id LIKE 'simkl:%' OR fato_id LIKE 'myanimelist:%' OR fato_id LIKE 'kitsu:%' OR fato_id LIKE 'anilist:%' OR fato_id LIKE 'tvtime:%' OR fato_id LIKE 'csv:%' OR fato_id LIKE 'netflix:%')`,
         slug,
       )
       counts[name] = Number(row?.n ?? 0)
@@ -165,27 +185,42 @@ const findImport = (input: ImportRemovalInput) =>
     return match
   })
 
-/** Saves the Pessoa without the import, reloads her Fatos and deletes the
- * stored file, counting the Fatos before and after. */
+/** Saves the Pessoa without the import, reloads her Fatos,
+ * counting the Fatos before and after. */
 const dropImport = (
   db: Connection,
   removal: {
     readonly person: Person
     readonly record: YamlMapping
-    readonly file: string
+    readonly series: readonly Placing[]
   },
 ) =>
   Effect.gen(function* () {
-    const { person, record, file } = removal
+    const { person, record } = removal
     yield* requireImportTables(db)
     const before = yield* countFacts(db, person.slug)
     yield* savePerson(person)
+    const service = [...ANIME_LISTS, 'simkl' as const].find(
+      (id) => id === record.get('kind'),
+    )
+    if (service) {
+      const list = yield* readServiceList(person.slug, service)
+      const waiting = (yield* readUnmatched(person.slug)).filter(
+        (one) => one.service === service,
+      )
+      const keys = new Set(
+        [...list, ...waiting.map((one) => one.entry)]
+          .filter((entry) => entry.via === 'file')
+          .map((entry) => entry.key),
+      )
+      yield* bringEntries(db, person, service, 'file', removal.series, keys)
+      if (service === 'myanimelist') yield* dropFile(person.slug)
+    }
     yield* loadLetterboxd(db)
     yield* reloadPersonTrakt(db, person)
     yield* reloadPersonImdb(db, person)
     yield* reloadPersonSimkl(db, person)
     const after = yield* countFacts(db, person.slug)
-    yield* (yield* DataStore).remove(file)
     return {
       person: person.slug,
       removed: yamlToJson(record),
@@ -205,7 +240,7 @@ export const removeImport = (
 ): Effect.Effect<
   ImportRemoval,
   EngineError | SqliteError | GitError,
-  Environment | Sqlite | Run | DataStore
+  Environment | Sqlite | Run | DataStore | AnimeMapStore | Tmdb
 > =>
   Effect.gen(function* () {
     const match = yield* findImport(input)
@@ -215,13 +250,31 @@ export const removeImport = (
       ...match.person,
       imports: match.person.imports.filter((_, at) => at !== index),
     }
+    const remaining =
+      record.get('kind') === 'simkl'
+        ? yield* remainingSimklSeries(
+            person,
+            { ...person, imports: [record] },
+            input.author,
+          )
+        : { series: [], sanitize: Effect.succeed(person) }
     const writer = yield* DataStore
     return yield* writer.transaction(
       {
         author: input.author,
         message: `remove import ${person.slug}: ${file}`,
       },
-      (db) => dropImport(db, { person, record, file }),
+      (db) =>
+        Effect.gen(function* () {
+          // A redacted copy can have exactly the bytes of the file being removed.
+          yield* writer.remove(file)
+          const updated = yield* remaining.sanitize
+          return yield* dropImport(db, {
+            person: updated,
+            record,
+            series: remaining.series,
+          })
+        }),
     )
   })
 
@@ -229,14 +282,14 @@ export const removeImport = (
 // manifest's version and takes only the taste of the package's own Pessoa (`self` in `account.json`): her Vetos, elo weights
 // (#1300), Declarados, Já vistos with their Notas (her Diário's entries of an older package among them, as the Histórico's
 // watches they became, #1744), Escolhas de grupo, her Lista do Finder (#564), her imports, her Programas, her episode
-// history and her Favoritos (#928). They go into the restoring Conta's own Pessoa and nowhere else; Sessions, the Pessoas
+// history, the shows she paused or left (#4190), her Notas of a show's parts (#4189) and her Favoritos (#928). They go into the restoring Conta's own Pessoa and nowhere else; Sessions, the Pessoas
 // she kept, the social documents, the Casas and the devices (push subscriptions; the Stremio add-on of
 // a package made before #1818) stay out, counted in
 // `ignored`.
 //
 // Merge, never replace: an item she already has stays as it is. A Veto is the same by its target, an elo weight by
 // its elo, a Lista do Finder entry by its film (it comes in as hers), an import by its kind and hash, a Programa by
-// its name (folded), an episode by its tconst (the line comes as it was), a Favorito by its film while she has room
+// its name (folded), an episode by its tconst (a connected service’s line becomes hers), a Favorito by its film while she has room
 // for one (`FAVORITES_MAX`); the other items by their fato_id as her file would give it. Everything is one change
 // (`dryRun` writes nothing and gives the same counts).
 
@@ -266,6 +319,10 @@ export interface RestoreCounts {
   /** Watched episodes of her episode history (#513). */
   readonly episodes: number
   readonly favorites: number
+  /** Séries de TV she paused or left (#4190). */
+  readonly showStates: number
+  /** Her Notas of a show's parts (#4189). */
+  readonly partRatings: number
 }
 
 export interface RestoreReport {
@@ -295,6 +352,8 @@ export interface RestoreReport {
      * restored. An older package's Stremio add-on (retired in #1818)
      * counts here too. */
     readonly devices: number
+    /** Connected lists and unmatched titles need a new connection. */
+    readonly services: number
   }
 }
 
@@ -368,6 +427,7 @@ const readPackage = (bytes: Uint8Array): Effect.Effect<Package, EngineError> =>
   })
 
 const HOUSEHOLDS = new Set(['households', 'household-collections'])
+const SERVICES = new Set(['connected-services', 'unmatched'])
 const DEVICES = new Set(['push', 'stremio'])
 /** The kinds that are not the social ones of map #459. */
 const NOT_SOCIAL = new Set([
@@ -377,9 +437,13 @@ const NOT_SOCIAL = new Set([
   'programs',
   'episodes',
   'favorites',
+  'show-states',
+  ...SERVICES,
+  'part-ratings',
   'diary',
   'lists',
   'release-notices',
+  'episode-notices',
   ...HOUSEHOLDS,
   ...DEVICES,
 ])
@@ -396,12 +460,15 @@ const ignoredOf = (pack: Package) => {
     lists: count((f) => f.kind === 'lists'),
     social: count((f) => !NOT_SOCIAL.has(f.kind)),
     households: count((f) => HOUSEHOLDS.has(f.kind)),
+    services: count((f) => SERVICES.has(f.kind)),
     devices: count((f) => DEVICES.has(f.kind)),
   }
 }
 
 interface Merge {
   person: Person
+  /** The names of a title she reads (#4187) came with the package. */
+  tookNames?: boolean
   readonly added: Record<keyof RestoreCounts, number>
   readonly kept: Record<keyof RestoreCounts, number>
   /** Import files to write, at her paths. */
@@ -419,6 +486,8 @@ const zero = (): Record<keyof RestoreCounts, number> => ({
   programs: 0,
   episodes: 0,
   favorites: 0,
+  showStates: 0,
+  partRatings: 0,
 })
 
 /** Counts `item` as added or kept, and adds it when it is new. */
@@ -548,7 +617,14 @@ const merged = (pack: Package, slug: string, releases: OtherReleases) =>
     merge.added.favorites = favorites?.added ?? 0
     merge.kept.favorites = favorites?.kept ?? 0
     const episodes = yield* mergedEpisodes(merge, pack)
-    return { merge, programs, favorites, episodes }
+    const states = yield* mergedShowStates(
+      merge,
+      pack,
+      releases,
+      episodes ?? (yield* readHistory(slug)),
+    )
+    const parts = yield* mergedPartRatings(merge, pack, releases)
+    return { merge, programs, favorites, episodes, states, parts }
   })
 
 const mergePreferences = Effect.fnUntraced(function* (
@@ -582,9 +658,12 @@ const mergePreferences = Effect.fnUntraced(function* (
   const watchlist = from.watchlist
     .filter((e) => tally(merge, 'watchlist', !films.has(e.film)))
     .map((e) => ({ ...e, addedBy: hers.slug }))
+  merge.tookNames =
+    hers.titleNames === undefined && from.titleNames !== undefined
   merge.person = {
     ...rest,
     ...(!isEmpty(settings) && { settings }),
+    ...(merge.tookNames && { titleNames: from.titleNames }),
     vetoes: [...hers.vetoes, ...vetoes],
     adjustments: [],
     watchlist: [...hers.watchlist, ...watchlist],
@@ -606,9 +685,64 @@ const mergedEpisodes = (merge: Merge, pack: Package) =>
     for (const line of incoming) {
       if (!tally(merge, 'episodes', !hers.has(line.episode))) continue
       hers.add(line.episode)
-      lines.push(line)
+      lines.push(alsoFrom(line, finderSource))
     }
     return merge.added.episodes > 0 ? lines : null
+  })
+
+/** Her Pausado and Larguei with the package's of the shows she has none of; null when none is added. One she watched
+ * after, by the history she ends with, is over. */
+const mergedShowStates = (
+  merge: Merge,
+  pack: Package,
+  { same }: OtherReleases,
+  history: readonly WatchedEpisode[],
+) =>
+  Effect.gen(function* () {
+    const file = showStatesFile(pack.self)
+    if (!pack.zip.names().includes(file)) return null
+    const incoming = yield* parseShowStates(
+      file,
+      pack.zip.read(file).toString('utf8'),
+    ).pipe(Effect.mapError(() => notPackage(`${file} não se lê`)))
+    const marks = [...(yield* readShowStates(merge.person.slug))]
+    for (const mark of incoming) {
+      const over = history.some(
+        (e) => same(e.show, mark.show) && !e.undated && e.date > mark.date,
+      )
+      if (over) continue
+      const has = marks.some((m) => same(m.show, mark.show))
+      if (tally(merge, 'showStates', !has)) {
+        const { show, state, date, at } = mark
+        marks.push({ show, state, date, at })
+      }
+    }
+    return merge.added.showStates > 0 ? marks : null
+  })
+
+/** Her Notas of parts with the package's of the parts she has none of; null when none is added. */
+const mergedPartRatings = (
+  merge: Merge,
+  pack: Package,
+  releases: OtherReleases,
+) =>
+  Effect.gen(function* () {
+    const file = partRatingsFile(pack.self)
+    if (!pack.zip.names().includes(file)) return null
+    const incoming = yield* parsePartRatings(
+      file,
+      pack.zip.read(file).toString('utf8'),
+    ).pipe(Effect.mapError(() => notPackage(`${file} não se lê`)))
+    const ratings = [...(yield* readPartRatings(merge.person.slug))]
+    for (const rating of incoming) {
+      const has = ratings.some(
+        (one) =>
+          releases.same(one.show, rating.show) &&
+          isOfPart(releases, rating.episodes, one),
+      )
+      if (tally(merge, 'partRatings', !has)) ratings.push(rating)
+    }
+    return merge.added.partRatings > 0 ? ratings : null
   })
 
 const someAdded = (counts: RestoreCounts) =>
@@ -643,12 +777,9 @@ export const restoreMyData = (input: RestoreInput) =>
       },
       (db) =>
         Effect.gen(function* () {
-          const { merge, programs, favorites, episodes } = yield* merged(
-            pack,
-            slug,
-            releasesIn(db),
-          )
-          if (!someAdded(merge.added)) return merge
+          const { merge, programs, favorites, episodes, states, parts } =
+            yield* merged(pack, slug, releasesIn(db))
+          if (!someAdded(merge.added) && !merge.tookNames) return merge
           for (const { path, content } of merge.files)
             yield* store.write(path, content)
           if (programs?.file) yield* store.write(programs.path, programs.file)
@@ -657,11 +788,12 @@ export const restoreMyData = (input: RestoreInput) =>
             if (db !== null) yield* syncFavorites(db, slug, favorites.films)
           }
           yield* savePersonAndSync(db, merge.person)
-          if (episodes !== null) {
-            yield* writeHistory(slug, episodes)
-            // After her Notas: a show Nota of hers beats a derived one.
-            if (db !== null) yield* syncEpisodes(db, slug)
-          }
+          if (states !== null) yield* writeShowStates(slug, states)
+          if (parts !== null) yield* writePartRatings(slug, parts)
+          if (episodes !== null) yield* writeHistory(slug, episodes)
+          // After her Notas: a show Nota of hers beats a derived one.
+          if (db !== null && (parts ?? episodes) !== null)
+            yield* syncEpisodes(db, slug)
           return merge
         }),
     )

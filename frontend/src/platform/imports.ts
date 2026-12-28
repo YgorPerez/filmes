@@ -3,6 +3,7 @@ import {
   exportFilmList,
   exportRatings,
   previewImport,
+  importAnimeFile,
   type ImportItem,
   type Engine,
   type ExportFormat,
@@ -68,12 +69,7 @@ import {
   feedbackPath,
   sessionPath,
 } from '#/content/paths'
-import {
-  currentOwner,
-  currentRightsHolder,
-  type Owner,
-  authFromEnvironment,
-} from './owners'
+import { currentOwner, currentRightsHolder, type Owner } from './owners'
 import { appEngine, logEngineError, appLinkEngine } from './engine'
 import { peopleDirectory } from './people-directory'
 import type { RateCommand, MutationFields } from '#/content/form-fields'
@@ -97,9 +93,6 @@ import {
   type ImportRefusal,
   type QueueNotice,
   type QueueRefusal,
-  TRAKT_PATH as PAGE,
-  TRAKT_CONNECT as CONNECT,
-  TRAKT_DISCONNECT as DISCONNECT,
 } from '#/content/gallery-search'
 import {
   MAX_UPLOAD_BYTES,
@@ -130,59 +123,23 @@ import {
   quickReactionSigned,
   signedSessionLinkPath,
 } from './session-link'
-import { CALLBACK, Trakt, traktOptions } from './trakt'
+import { serviceOff } from './connected-service'
+import { serviceLinks } from './service-pages'
+import { Trakt, traktOptions } from './trakt'
 import type { QuickReactionCommand } from '#/content/session-mutations'
 
-// The browser's side of Trakt (#295): the `/trakt` page, its connect and disconnect, and whether a Pessoa's import
-// page offers it (#269). The Pessoa is the logged-in account's own (#497).
-
-async function browserTrakt(request: Request) {
-  const options = traktOptions(serverEnv())
-  if (!options) return null
-  const auth = authFromEnvironment()
-  if (!auth.google) return null
-  const session = auth.verifiedSession(request)
-  const person = session && (await auth.current(request))
-  return {
-    trakt: new Trakt(options),
-    identity:
-      person && session ? { ...person, sessionHash: session.hash } : null,
-  }
-}
-
-export async function traktPage(request: Request) {
-  const browser = await browserTrakt(request)
-  if (!browser) return { status: 'unavailable' } as const
-  if (!browser.identity) return { status: 'login' } as const
-  return {
-    status: browser.trakt.connected(browser.identity)
-      ? 'connected'
-      : 'disconnected',
-    name: browser.identity.name,
-  } as const
-}
-
-export async function handleTraktRequest(request: Request) {
-  const { pathname } = new URL(request.url)
-  if (pathname !== CONNECT && pathname !== CALLBACK && pathname !== DISCONNECT)
-    return null
-  const browser = await browserTrakt(request)
-  return browser
-    ? browser.trakt.handle(request, browser.identity)
-    : new Response(null, {
-        status: 303,
-        headers: { Location: PAGE, 'Cache-Control': 'private, no-store' },
-      })
-}
+// Whether a Pessoa's import page offers Trakt (#269). Its connect and disconnect are in `service-pages.ts`.
 
 /** What a Pessoa's import page needs of Trakt (#269): whether the server
  * reads Trakt at all (a client id), and whether she connected her account
- * (which only she can do, at `/trakt`). */
+ * (which only she can do, in Serviços conectados). */
 export async function traktLink(
   slug: string,
   variables: NodeJS.ProcessEnv = process.env,
-): Promise<{ available: boolean; connected: boolean }> {
+): Promise<{ available: boolean; connected: boolean; off?: true }> {
   const env = serverEnv(variables)
+  if (serviceOff('trakt', env))
+    return { available: false, connected: false, off: true }
   if (!env.FILMES_TRAKT_CLIENT_ID) return { available: false, connected: false }
   const options = traktOptions(env)
   const found = options && (await peopleDirectory(appEngine()).bySlug(slug))
@@ -416,6 +373,7 @@ const entryOf = (item: DetailedQueueItem): QueueEntry => ({
 /** What an import or a removal did, for the page's notice. */
 export type ImportDone = {
   notice: ImportNotice
+  adult?: number
   unresolvedShows?: number
   unresolvedEpisodes?: number
   matched?: number
@@ -624,6 +582,11 @@ function runImport(
         (r) => ({
           ...filed('simkl', r),
           outside: r.unresolved.length,
+          shows: r.shows,
+          episodes: r.episodes,
+          unresolvedShows: r.outside,
+          unresolvedEpisodes: r.unresolvedEpisodes,
+          adult: r.adult,
         }),
       )
     case 'trakt-sync':
@@ -833,6 +796,7 @@ const TRAKT_REFUSALS: Partial<Record<string, ImportRefusal>> = {
   trakt_private: 'trakt-privado',
   trakt_not_linked: 'trakt-sem',
   trakt_off: 'trakt-off',
+  trakt_stopped: 'trakt-parado',
   trakt_partial: 'trakt-incompleto',
 }
 
@@ -940,6 +904,11 @@ export async function importAction(
       lista: done.watchlist || undefined,
       fora: done.outside,
       series: done.shows || undefined,
+      adultospulados: done.adult || undefined,
+      seriespendentes:
+        run.kind === 'simkl' ? done.unresolvedShows || undefined : undefined,
+      episodiospendentes:
+        run.kind === 'simkl' ? done.unresolvedEpisodes || undefined : undefined,
       episodios: done.episodes || undefined,
       semseries: done.showsMissing ? 1 : undefined,
       parcial: done.partial ? 1 : undefined,
@@ -1014,7 +983,10 @@ export const appImportsPage = async (person: string, viewer: Owner) => {
           ? { available: false, connected: false }
           : await traktLink(page.person),
         ...(page.own &&
-          !viewer.borrowed && { lists: await exportLists(page.person) }),
+          !viewer.borrowed && {
+            lists: await exportLists(page.person),
+            services: await serviceLinks(page.person),
+          }),
       }
     : page
 }
@@ -1023,6 +995,56 @@ export const appQueuePage = () => queuePage(appImports())
 
 export const appCsvPreview = (request: CsvPreviewRequest) =>
   csvPreview(request, appImports())
+
+/** The web form and the device readers keep the same counts and never
+ * send back a title, a filename, a comment or a parser diagnostic. */
+export async function animeList(
+  engine: Engine,
+  person: string,
+  author: Author,
+  content: Uint8Array,
+  preview: boolean,
+  scale?: unknown,
+) {
+  const operation = importAnimeFile({ person, author, content, scale })
+  const done = await engine.run(preview ? previewImport(operation) : operation)
+  if (done.exitCode !== 0) {
+    const { code, message, reason } = done.output.error
+    if (code === 'invalid_file' && reason?.startsWith('anime_'))
+      return { error: reason, message } as const
+    logEngineError(done)
+    return {
+      error: 'invalid_file',
+      message: 'Não foi possível ler a lista agora.',
+    } as const
+  }
+  const { service, ...counts } = done.output
+  return { source: service, ...counts } as const
+}
+
+export async function serveAnimeList(request: Mutation, person: string) {
+  const { owner, origin } = await actingIdentity(request.http)
+  const signer = authorize(request, owner, origin)
+  if (isResult(signer))
+    return {
+      error: 'forbidden',
+      message: 'Entre de novo para importar.',
+    } as const
+  const file = request.fields.get('arquivo')
+  if (!file || typeof file === 'string' || file.size > MAX_UPLOAD_BYTES)
+    return {
+      error: 'invalid_file',
+      message: 'Escolha um arquivo de até 20 MB.',
+    } as const
+  return animeList(
+    appEngine(),
+    person,
+    ownerAuthor(signer),
+    new Uint8Array(await file.arrayBuffer()),
+    request.fields.get('confirmar') !== 'sim',
+    request.fields.get('escala'),
+  )
+}
 
 export const serveImportAction = async (request: Mutation, person: string) => {
   const { owner, origin } = await actingIdentity(request.http)

@@ -1,9 +1,19 @@
+import type { ShowState } from '@filmes/engine'
+import {
+  isShowStateAction,
+  SHOW_STATE_ACTIONS,
+} from '@filmes/finder/show-state'
 import { within, oneOf, dayOf } from './form-fields'
 import { historyWatchPath } from './history-paths'
-import { isCommentId, type ReactionAnswer } from './reaction-search'
+import {
+  isCommentId,
+  isEpisodeTarget,
+  type ReactionAnswer,
+} from './reaction-search'
 import { EPISODE } from './show-search'
 import { personPath, titlePath } from './paths'
-import type { FilmActionInput, ShowActionInput } from '#/content/gallery'
+import type { FilmActionInput } from '#/content/gallery'
+import type { ShowActionInput } from '#/content/show-action'
 import type { HistoryInput } from './lists'
 import type { ReactionsInput } from '#/content/reactions'
 
@@ -22,6 +32,11 @@ const FILM_ACTIONS = [
   'vez',
   'nao-vi',
   'desfazer-nao-vi',
+  'pular-fillers',
+  'incluir-fillers',
+  'pausar',
+  'largar',
+  'retomar',
 ] as const
 
 /** A Nota, a Veto on the film or one taken out, a Declarado about the film, or the film put on her Lista do Finder or taken
@@ -44,6 +59,10 @@ export type FilmAction =
   // Não vi (#2029): her app Já visto, Nota and logged watch of the film deleted; and "Desfazer", which brings them back.
   | { kind: 'unsee' }
   | { kind: 'restore' }
+  | { kind: 'skipFiller' }
+  | { kind: 'includeFiller' }
+  // Pausado or Larguei of a série (#4190), or neither.
+  | { kind: 'showState'; state: ShowState | null }
 
 /** What she says of the watch of her Nota (#1742): the day (`today`, a date, or null for "não lembro"), "já tinha visto", "o
  * que achou" with its spoiler, and "só eu". */
@@ -134,6 +153,17 @@ const FILM_ACTION_READERS: Record<
   registrar: readWatch,
   'nao-vi': () => ({ kind: 'unsee' }),
   'desfazer-nao-vi': () => ({ kind: 'restore' }),
+  'pular-fillers': () => ({ kind: 'skipFiller' }),
+  'incluir-fillers': () => ({ kind: 'includeFiller' }),
+  pausar: readShowState,
+  largar: readShowState,
+  retomar: readShowState,
+}
+
+function readShowState({ action }: FilmActionInput): FilmAction | null {
+  const key = action?.trim()
+  if (!key || !isShowStateAction(key)) return null
+  return { kind: 'showState', state: SHOW_STATE_ACTIONS[key] }
 }
 
 function readWatch(form: FilmActionInput): FilmAction | null {
@@ -349,8 +379,14 @@ const BACK = /^\/(?!\/)(?:[\w.~/-]|%3A)*$/
  * page it came from (`back`) is where the answer goes. */
 export type ReactionPost =
   | { kind: 'heart' | 'unheart'; target: string; back: string }
-  | { kind: 'comment'; target: string; text: string; back: string }
-  | { kind: 'edit'; id: string; text: string; back: string }
+  | {
+      kind: 'comment'
+      target: string
+      text: string
+      spoiler?: boolean
+      back: string
+    }
+  | { kind: 'edit'; id: string; text: string; spoiler?: boolean; back: string }
   | { kind: 'remove'; id: string; back: string }
 
 /** The post, or null when a field holds what the page never sends. */
@@ -361,10 +397,15 @@ export function parseReactionForm(form: ReactionsInput): ReactionPost | null {
   const id = form.id?.trim() || undefined
   // The engine says what an empty or too long text is.
   const text = form.text ?? ''
+  const episode = isEpisodeTarget(target)
+  const spoiler = episode ? { spoiler: form.spoiler === 'sim' } : {}
   switch (form.action) {
     case 'curtir':
     case 'descurtir':
-      return isReactionTarget(target)
+      return target &&
+        ((target.startsWith('comment:') &&
+          isCommentId(target.slice('comment:'.length))) ||
+          isReactionTarget(target))
         ? {
             kind: form.action === 'curtir' ? 'heart' : 'unheart',
             target,
@@ -372,11 +413,13 @@ export function parseReactionForm(form: ReactionsInput): ReactionPost | null {
           }
         : null
     case 'comentar':
-      return isReactionTarget(target)
-        ? { kind: 'comment', target, text, back }
+      return target && (episode || isReactionTarget(target))
+        ? { kind: 'comment', target, text, back, ...spoiler }
         : null
     case 'editar-comentario':
-      return isCommentId(id) ? { kind: 'edit', id, text, back } : null
+      return isCommentId(id)
+        ? { kind: 'edit', id, text, back, ...spoiler }
+        : null
     case 'apagar-comentario':
       return isCommentId(id) ? { kind: 'remove', id, back } : null
     default:
@@ -426,20 +469,54 @@ export type ShowMarking =
   | { kind: 'mark'; show: string; upTo: string; now: boolean }
   | { kind: 'undo'; show: string; episodes: string[] }
 
-/** A marking of a Pessoa's list. */
-export type ShowAction = ShowMarking & { person: string }
+/** What the title page asks of a Parte (#4189), by its Episódios: to mark them all, or to give it a Nota (null takes it
+ * out). */
+type PartAction =
+  | { kind: 'markPart'; show: string; episodes: string[] }
+  | {
+      kind: 'ratePart'
+      show: string
+      episodes: string[]
+      rating: number | null
+    }
+
+/** A marking of a Pessoa's list, or of a part of a show. */
+export type ShowAction = (ShowMarking | PartAction) & { person: string }
+
+/** What `acao` says of a Parte. */
+export const PART_ACTIONS = { mark: 'parte', rate: 'nota-da-parte' } as const
+
+/** The episodes the form names, or null with none or one it cannot name. */
+function episodesOf(form: ShowActionInput) {
+  const episodes = [
+    ...new Set(form.episodes.map((value) => value.trim()).filter(Boolean)),
+  ]
+  return episodes.length > 0 && episodes.every((e) => EPISODE.test(e))
+    ? episodes
+    : null
+}
+
+/** What the form asks of a part, or null when it is of none. */
+function parsePartAction(form: ShowActionInput): PartAction | null {
+  const show = form.show?.trim()
+  const episodes = episodesOf(form)
+  if (!show || !EPISODE.test(show) || !episodes) return null
+  const action = form.action?.trim()
+  if (action === PART_ACTIONS.mark) return { kind: 'markPart', show, episodes }
+  if (action !== PART_ACTIONS.rate) return null
+  const rating = form.rating?.trim()
+  if (!rating) return { kind: 'ratePart', show, episodes, rating: null }
+  if (!FILM_ACTION_RATING.test(rating)) return null
+  return { kind: 'ratePart', show, episodes, rating: Number(rating) }
+}
 
 /** The form's marking, or null when a field is missing or wrong. */
 export function parseShowMarking(form: ShowActionInput): ShowMarking | null {
   const show = form.show?.trim() || undefined
   if (!show || !EPISODE.test(show)) return null
   if (form.action?.trim() === 'desfazer') {
-    const episodes = [
-      ...new Set(form.episodes.map((value) => value.trim()).filter(Boolean)),
-    ]
-    return episodes.length > 0 && episodes.every((e) => EPISODE.test(e))
-      ? { kind: 'undo', show, episodes }
-      : null
+    const episodes = episodesOf(form)
+    return episodes && { kind: 'undo', show, episodes }
   }
   const upTo = form.upTo?.trim() || undefined
   return upTo && EPISODE.test(upTo)
@@ -455,7 +532,7 @@ export function parseShowMarking(form: ShowActionInput): ShowMarking | null {
 /** The form's action on her list, or null when a field is missing or wrong. */
 export function parseShowAction(form: ShowActionInput): ShowAction | null {
   const person = form.person?.trim() || undefined
-  const marking = parseShowMarking(form)
+  const marking = parsePartAction(form) ?? parseShowMarking(form)
   return person && marking ? { ...marking, person } : null
 }
 
@@ -479,6 +556,8 @@ export type ShowDone =
   | { kind: 'marked'; show: string; episodes: string[]; receipt?: string }
   | { kind: 'undone'; show: string }
   | { kind: 'refused'; show: string }
+  /** Her Nota of a part was given or taken out. */
+  | { kind: 'rated'; show: string }
 
 /** The query a marking comes back with: `serie`, `resultado` and, for a
  * marking, the episodes it marked (`marcados`), which its undo takes out. */
@@ -487,6 +566,7 @@ export function showDoneQuery(done: ShowDone): Record<string, string> {
     marked: 'marcado',
     undone: 'desfeito',
     refused: 'recusado',
+    rated: 'avaliado',
   } as const
   return {
     serie: done.show,

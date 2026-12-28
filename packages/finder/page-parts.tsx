@@ -92,6 +92,7 @@ export function ListRow({
   ref,
   title,
   detail,
+  under,
   rating,
   aside,
   leading,
@@ -106,6 +107,8 @@ export function ListRow({
   ref?: Ref<ViewNode>
   title: string
   detail?: string | null
+  /** One more line, under it. */
+  under?: ReactNode
   /** Her Nota, 1 to 10, in stars under the name. */
   rating?: number
   /** A short value at the right, before the arrow: a version. */
@@ -148,6 +151,7 @@ export function ListRow({
           <Text>{title}</Text>
           {rating !== undefined && <Stars rating={rating} />}
           {!!detail && <Text className="text-body-m text-fg-2">{detail}</Text>}
+          {under}
         </View>
         {aside && <Text className="text-body-m text-fg-2">{aside}</Text>}
         <RowMark mark={mark} expanded={expanded} />

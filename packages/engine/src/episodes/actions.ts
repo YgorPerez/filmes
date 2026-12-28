@@ -1,15 +1,19 @@
-import { DataStore } from '../data/DataStore.ts'
+import { defaultNameSql } from '../catalog/title-names.ts'
+import { targetLabel } from '../people/facts.ts'
+import { stillAiring } from '../catalog/episode-calendar.ts'
 import { Effect } from 'effect'
+import { SERVICE_NAMES } from '../sources/service-ids.ts'
 import type { Transport } from '../sources/Source.ts'
 import {
+  alsoFrom,
   type WatchedEpisode,
   episodeLines,
-  syncEpisodes,
   readHistory,
-  writeHistory,
+  undoWatch,
   ratingOnMark,
-  rerated,
-  withoutWatch,
+  replacedRating,
+  receiptsFor,
+  saveHistory,
 } from './facts.ts'
 import { pyReprStr } from '../compat/text.ts'
 import {
@@ -22,36 +26,41 @@ import {
   type PersonWriteError,
   type WrittenBy,
 } from '../people/actions.ts'
+import { readShowStates } from './show-states.ts'
 import { onlineRating, finderSource } from '../people/Person.ts'
-import { resolvePerson, savePerson } from '../people/people.ts'
-import { engineError, type EngineError } from '../runtime/EngineError.ts'
-import { numOrNull, text } from '../sqlite/row.ts'
 import {
-  Sqlite,
-  type Connection,
-  type Row,
-  type SqliteError,
-} from '../sqlite/Sqlite.ts'
+  readPersonBySlug,
+  resolvePerson,
+  savePerson,
+} from '../people/people.ts'
+import { engineError } from '../runtime/EngineError.ts'
+import { numOrNull, text } from '../sqlite/row.ts'
+import { Sqlite, type Connection, type Row } from '../sqlite/Sqlite.ts'
 import {
   type EpisodeAirDate,
-  episodeCalendar,
+  episodeAirDates,
   episodeNameSql,
   labelOfEpisode,
 } from '../catalog/episode-names.ts'
 import {
-  placeholdersIn,
-  seasonsIn,
-  type PlaceholderServices,
-} from '../catalog/placeholder-seasons.ts'
+  type SecondTitle,
+  titlesSql,
+  secondOf,
+  namesOf,
+} from '../catalog/title.ts'
+import { placeholdersIn, seasonsIn } from '../catalog/placeholder-seasons.ts'
 import { currentEpisodes } from './move.ts'
 import { sendEpisodesToTrakt } from './trakt.ts'
-import { displayTitleSql, displayTitlesOf } from '../catalog/title.ts'
+import { titleKindOf, titleKindSql } from '../catalog/title-kind.ts'
 import type { OtherReleases } from '../catalog/shown-entry.ts'
 
 // Progress follows the furthest numbered episode, excluding specials and unaired pilots.
 
 /** An Episódio of the Catalog. */
 export interface EpisodeJson extends EpisodeAirDate {
+  readonly episodeKind?: 'canon' | 'filler' | 'mixed'
+  readonly skipFiller?: true
+  readonly hidden?: true
   readonly episode: string
   readonly season: number | null
   readonly number: number | null
@@ -66,7 +75,7 @@ export interface EpisodeJson extends EpisodeAirDate {
 export interface ShowProgress extends FinishedShow {
   readonly next: EpisodeJson
 }
-export interface FinishedShow {
+export interface FinishedShow extends SecondTitle {
   readonly show: string
   readonly title: string
   readonly last: EpisodeJson
@@ -97,6 +106,26 @@ const episodeJson = (row: Row): EpisodeJson => {
   }
 }
 
+// One IMDb number listed twice counts once, both for display and for the guide.
+function absoluteEpisodeNumber() {
+  const codes = new Set<string | null>()
+  return (episode: EpisodeJson) => codes.add(episode.code).size
+}
+
+/** New playback may pass a filler. Explicitly opening or resuming it never does. */
+export const followsEpisode = (
+  episode: EpisodeJson,
+  index: number,
+  after: number,
+  skipFiller: boolean | undefined,
+) => index > after && !(skipFiller && episode.episodeKind === 'filler')
+
+const episodeKinds: Readonly<Record<string, EpisodeJson['episodeKind']>> = {
+  C: 'canon',
+  M: 'mixed',
+  F: 'filler',
+}
+
 /** One catalogue read per shelf, the placeholders of seasons to come
  * included: what finds an Episódio by its id. Episode zero and season zero are specials. */
 const episodeCatalog = Effect.fnUntraced(function* (
@@ -110,7 +139,16 @@ const episodeCatalog = Effect.fnUntraced(function* (
     JSON.stringify(shows),
   )
   const grouped = Map.groupBy(rows, (row) => text(row, 'serie_id'))
-  return (show: string) => (grouped.get(show) ?? []).map(episodeJson)
+  return (show: string) => {
+    const episodes = (grouped.get(show) ?? []).map(episodeJson)
+    const guide = db.filler[show]
+    if (!guide) return episodes
+    const absolute = absoluteEpisodeNumber()
+    return episodes.map((episode): EpisodeJson => {
+      const episodeKind = episodeKinds[guide.charAt(absolute(episode) - 1)]
+      return episodeKind ? { ...episode, episodeKind } : episode
+    })
+  }
 })
 
 /** `episodeCatalog` with what is only a placeholder marked (#4950), unless
@@ -171,6 +209,12 @@ export const episodesUpTo = Effect.fnUntraced(function* (
 export const orderedEpisodes = (db: Connection, show: string) =>
   Effect.map(episodeCatalog(db, [show]), (read) => read(show))
 
+/** `ordered` with the number of each one in the whole show (#4189). One the IMDb lists twice under a number counts once. */
+export function withAbsolute<T extends EpisodeJson>(ordered: readonly T[]) {
+  const absolute = absoluteEpisodeNumber()
+  return ordered.map((episode) => ({ ...episode, absolute: absolute(episode) }))
+}
+
 /** The release (#3377) her Progresso of a show is in: the one of her latest episode, and of those of the same day the one
  * she has more of. */
 const releaseWatched = (marks: readonly Row[]) => {
@@ -186,6 +230,8 @@ const releaseWatched = (marks: readonly Row[]) => {
 const progressIn = Effect.fnUntraced(function* (
   db: Connection,
   slug: string,
+  hideSpoilers?: boolean,
+  skipFiller?: readonly string[],
   within?: string,
 ) {
   const { episodeIds, shown, shownEpisode } = db.releases()
@@ -211,7 +257,7 @@ const progressIn = Effect.fnUntraced(function* (
         .reduce((a, b) => (a > b ? a : b)),
     }),
   )
-  const titles = yield* displayTitlesOf(
+  const titles = yield* namesOf(
     db,
     watched.map((w) => w.show),
   )
@@ -229,31 +275,54 @@ const progressIn = Effect.fnUntraced(function* (
     const at = episodes.findLastIndex((e) => seen.has(e.episode))
     if (at < 0) continue
     const last = episodes[at],
-      next = episodes[at + 1]
-    const title = titles.get(show)
-    if (title === undefined) continue
-    const base = { show, title, last, watched: count, date }
-    if (next) shows.push({ ...base, next })
+      next = episodes.find((e, i) =>
+        followsEpisode(e, i, at, skipFiller?.includes(show)),
+      )
+    const named = titles.get(show)
+    if (named === undefined) continue
+    const base = { show, ...named, last, watched: count, date }
+    if (next) shows.push({ ...base, next: hideSpoilers ? covered(next) : next })
     else finished.push(base)
   }
   return { shows, finished }
 })
 
-/** Her shows in progress, each with the next episode. */
-export const progress = (input: {
-  readonly person: string
-}): Effect.Effect<
-  ProgressResult,
-  EngineError | SqliteError,
-  PersonServices | PlaceholderServices
-> =>
+/** Her `progress`, and apart the shows on air whose last episode so far she watched: neither in progress nor finished. */
+export const progressNow = (input: { readonly person: string }) =>
   Effect.gen(function* () {
     const person = yield* resolvePerson(input.person)
-    const read = yield* (yield* Sqlite).read((db) =>
-      progressIn(db, person.slug),
+    const stopped = yield* readShowStates(person.slug)
+    const result = yield* (yield* Sqlite).read((db) =>
+      Effect.gen(function* () {
+        const { same } = db.releases()
+        const { shows, finished } = yield* progressIn(
+          db,
+          person.slug,
+          person.audioProfile?.hideSpoilers,
+          person.audioProfile?.skipFiller,
+        )
+        return {
+          person: person.slug,
+          shows: shows.filter(
+            ({ show }) => !stopped.some((mark) => same(mark.show, show)),
+          ),
+          finished,
+        }
+      }),
     )
-    return { person: person.slug, ...read }
+    const active = yield* stillAiring(result.finished.map(({ show }) => show))
+    const [finished, caughtUp] = [false, true].map((onAir) =>
+      result.finished.filter(({ show }) => active.has(show) === onAir),
+    ) as [FinishedShow[], FinishedShow[]]
+    return {
+      progress: { ...result, finished } satisfies ProgressResult,
+      caughtUp,
+    }
   })
+
+/** Her shows in progress, each with the next episode. One she paused or left is not (#4190). */
+export const progress = (input: { readonly person: string }) =>
+  Effect.map(progressNow(input), (now) => now.progress)
 
 const editableEpisode = (source: string) =>
   source === finderSource || source === 'conversa com o Dono'
@@ -269,6 +338,7 @@ function groupEpisodeHistory(rows: readonly Row[], ratings: readonly Row[]) {
       return {
         show,
         title: String(first.title ?? show),
+        ...secondOf(first, 'title'),
         rating: value == null ? null : value * 2,
         derived:
           !!rating && text(rating, 'fato_id').startsWith('notas_de_episodios:'),
@@ -304,57 +374,142 @@ export const episodeHistory = (person: string) =>
     const db = yield* Sqlite
     return yield* db.read(
       Effect.fnUntraced(function* (connection: Connection) {
+        // Ratings without a watch stay visible here, outside episodios_vistos and progress.
+        const ratingsOnly = (yield* readHistory(person)).filter(
+          (line) => line.ratingOnly,
+        )
         const rows = yield* connection.all(
-          `SELECT v.serie_id, v.episodio_id, v.data, v.sem_data, v.fonte, v.nota,
-                  e.temporada, e.numero, ${episodeNameSql('e')} AS episode_title, ${displayTitleSql('f')} AS title
-           FROM episodios_vistos v
+          `WITH marks AS (
+             SELECT serie_id, episodio_id, data, sem_data, fonte, nota FROM episodios_vistos WHERE pessoa = ?
+             UNION ALL
+             SELECT shown_title(value ->> 'show'), value ->> 'episode', value ->> 'date', 1,
+                    value ->> 'source', value ->> 'rating' FROM json_each(?)
+           )
+           SELECT v.serie_id, v.episodio_id, v.data, v.sem_data, v.fonte, v.nota,
+                  e.temporada, e.numero, ${episodeNameSql('e')} AS episode_title, ${titlesSql('f', 'title')}
+           FROM marks v
            LEFT JOIN episodios e ON e.id = v.episodio_id
            LEFT JOIN filmes f ON f.id = v.serie_id
-           WHERE v.pessoa = ? ORDER BY title, v.serie_id, e.temporada, e.numero, v.episodio_id`,
+           ORDER BY title, v.serie_id, e.temporada, e.numero, v.episodio_id`,
           person,
+          JSON.stringify(ratingsOnly),
         )
         // Keep the latest rating per series, preferring an explicit Nota.
         const ratings = yield* connection.all(
           `SELECT filme_id, fato_id, nota FROM notas
-           WHERE pessoa = ? AND filme_id IN (SELECT serie_id FROM episodios_vistos WHERE pessoa = ?)
+           WHERE pessoa = ? AND filme_id IN (SELECT value FROM json_each(?))
            ORDER BY fato_id LIKE 'notas_de_episodios:%' DESC, data, fato_id`,
           person,
-          person,
+          JSON.stringify([
+            ...new Set(rows.map((row) => text(row, 'serie_id'))),
+          ]),
         )
         return groupEpisodeHistory(rows, ratings)
       }),
     )
   })
 
-export interface ShowEpisodesResult {
+export interface NumberedEpisode extends EpisodeJson {
+  /** Only on an anime: its number in the whole show, without the specials
+   * (#4189). */
+  readonly absolute?: number
+}
+
+export interface ShowEpisodesResult extends SecondTitle {
   readonly show: string
   readonly title: string
   /** In watching order: seasons from 1, numbered (#520's marking sheet). */
-  readonly episodes: readonly EpisodeJson[]
+  readonly episodes: readonly NumberedEpisode[]
 }
+
+const covered = <T extends EpisodeJson>(item: T): T => ({
+  ...item,
+  title: '',
+  hidden: true,
+})
+
+export type EpisodeViewer = (
+  | { readonly person: string }
+  | { readonly attendees: readonly string[] }
+) & {
+  readonly reveal?: string
+}
+
+const viewersOf = (viewer?: EpisodeViewer) =>
+  !viewer ? [] : 'person' in viewer ? [viewer.person] : viewer.attendees
+
+/** An explicit reveal lasts one read. A shared screen respects every viewer who opted in. */
+export const episodeVisibility = Effect.fnUntraced(function* (
+  db: Connection,
+  shows: readonly string[],
+  viewer?: EpisodeViewer,
+) {
+  const people = viewersOf(viewer)
+  const histories: Set<string>[] = []
+  let skip = shows.length === 1 && people.length > 0
+  for (const slug of new Set(people)) {
+    const person = yield* readPersonBySlug(slug)
+    skip = skip && !!person.audioProfile?.skipFiller?.includes(shows[0]!)
+    if (!person.audioProfile?.hideSpoilers) continue
+    const marks = yield* db.all(
+      `SELECT episodio_id FROM episodios_vistos WHERE pessoa = ?
+       AND serie_id IN (SELECT shown_title(value) FROM json_each(?))`,
+      person.slug,
+      JSON.stringify(shows),
+    )
+    histories.push(
+      new Set(
+        marks.flatMap((row) =>
+          db.releases().episodeIds(text(row, 'episodio_id')),
+        ),
+      ),
+    )
+  }
+  return <T extends EpisodeJson>(item: T): T => {
+    if (skip && item.episodeKind === 'filler')
+      item = { ...item, skipFiller: true }
+    return item.episode === viewer?.reveal ||
+      histories.every((seen) => seen.has(item.episode))
+      ? item
+      : covered(item)
+  }
+})
 
 /** The episodes of a Série de TV, the ones a Pessoa marks one after the
  * other. */
 export const showEpisodes = Effect.fnUntraced(function* (input: {
   readonly show: string
+  /** Who it is for: a season to come that one of them marked is there. */
+  readonly viewer?: EpisodeViewer
   /** With the air date of each. */
   readonly airDates?: boolean
-  /** Who it is for: a season to come that one of them marked is there. */
-  readonly people?: readonly string[]
   /** The placeholders too, each saying so, to find one by its id. */
   readonly whole?: boolean
 }) {
-  const { show, people = [], whole } = input
+  const { show, viewer, whole } = input
   const catalog = yield* (yield* Sqlite).read((db) =>
     Effect.gen(function* () {
-      const title = yield* showTitle(db, show)
-      const all = (yield* markedCatalog(db, [show], people))(show)
-      return { show, title, episodes: whole ? all : all.filter(isShown) }
+      const named = yield* showTitle(db, show)
+      const all = (yield* markedCatalog(db, [show], viewersOf(viewer)))(show)
+      const ordered = whole ? all : all.filter(isShown)
+      const row = yield* db.get(
+        `SELECT ${titleKindSql('filmes')} FROM filmes WHERE id = ?`,
+        show,
+      )
+      const episodes: readonly NumberedEpisode[] = titleKindOf(row).anime
+        ? withAbsolute(ordered)
+        : ordered
+      const visible = yield* episodeVisibility(db, [show], viewer)
+      return {
+        show,
+        ...named,
+        episodes: episodes.map(visible),
+      } satisfies ShowEpisodesResult
     }),
   )
   if (!input.airDates) return catalog
   const seasons = new Set(catalog.episodes.flatMap((e) => e.season ?? []))
-  const dated = yield* episodeCalendar(show, [...seasons])
+  const dated = yield* episodeAirDates(show, [...seasons])
   return { ...catalog, episodes: catalog.episodes.map(dated) }
 })
 
@@ -388,9 +543,31 @@ export interface MarkEpisodesResult {
   readonly progress: ShowProgress | null
 }
 
-const showTitle = Effect.fnUntraced(function* (db: Connection, show: string) {
+/** The show's name for who made no choice (#4187): what is written down, or
+ * compared with what a Fonte says. */
+export const defaultShowTitle = (db: Connection, show: string) =>
+  Effect.flatMap(
+    db.get(
+      `SELECT ${defaultNameSql('filmes')} AS titulo FROM filmes WHERE id = ? AND kind = 'show'`,
+      show,
+    ),
+    (row) =>
+      row === undefined
+        ? Effect.fail(
+            engineError(
+              'unknown_target',
+              `'${show}' não é uma Série de TV do Catálogo`,
+            ),
+          )
+        : Effect.succeed(text(row, 'titulo')),
+  )
+
+export const showTitle = Effect.fnUntraced(function* (
+  db: Connection,
+  show: string,
+) {
   const row = yield* db.get(
-    `SELECT ${displayTitleSql('filmes')} AS titulo FROM filmes WHERE id = ? AND kind = 'show'`,
+    `SELECT ${titlesSql('filmes')} FROM filmes WHERE id = ? AND kind = 'show'`,
     show,
   )
   if (!row)
@@ -398,7 +575,7 @@ const showTitle = Effect.fnUntraced(function* (db: Connection, show: string) {
       'unknown_target',
       `'${show}' não é uma Série de TV do Catálogo`,
     )
-  return text(row, 'titulo')
+  return { title: text(row, 'titulo'), ...secondOf(row) }
 })
 
 const allEpisodes = (db: Connection, show: string) =>
@@ -411,7 +588,12 @@ const allEpisodes = (db: Connection, show: string) =>
   )
 
 /** The episodes the input names, in watching order for `upTo`. */
-const chosen = (db: Connection, slug: string, input: MarkEpisodesInput) =>
+const chosen = (
+  db: Connection,
+  slug: string,
+  input: MarkEpisodesInput,
+  skipFiller = false,
+) =>
   Effect.gen(function* () {
     const all = yield* allEpisodes(db, input.show)
     const current = yield* currentEpisodes(
@@ -438,7 +620,14 @@ const chosen = (db: Connection, slug: string, input: MarkEpisodesInput) =>
     }
     const end = yield* find(input.upTo!)
     const range = yield* episodesUpTo(db, input.show, end.episode, [slug])
-    return range ?? [end]
+    return (
+      range?.filter(
+        (e) =>
+          e.episode === end.episode ||
+          !skipFiller ||
+          e.episodeKind !== 'filler',
+      ) ?? [end]
+    )
   })
 
 const ratingOf = (rating: number | undefined, count: number) => {
@@ -467,23 +656,8 @@ export const markEpisodes = (
     return warnings.length > 0 ? { ...result, warnings } : result
   })
 
-const changesRating = (
-  line: WatchedEpisode,
-  rating: number | null,
-): rating is number => rating !== null && rating !== line.rating
-
-// Keep receipts in the same document transaction as history. An empty entry
-// remains a completed request even after undo. Never persist device credentials.
-const receiptsFor = Effect.fnUntraced(function* (slug: string) {
-  const store = yield* DataStore
-  const path = 'episode-receipts/' + slug + '.json'
-  const raw = yield* store.read(path)
-  const entries: Record<string, string[]> = raw
-    ? (JSON.parse(raw) as Record<string, string[]>)
-    : {}
-  const save = () => store.write(path, JSON.stringify(entries) + '\n')
-  return { entries, save }
-})
+const changesRating = (line: WatchedEpisode, rating: number | null) =>
+  rating !== null && rating !== line.rating
 
 function replayMark(episodes: readonly EpisodeJson[], prior: string[]) {
   const ids = new Set(prior)
@@ -494,16 +668,6 @@ function replayMark(episodes: readonly EpisodeJson[], prior: string[]) {
     ratings: [],
   }
 }
-
-/** What a mark over a rating alone keeps of it. */
-const overRating = (
-  prior: WatchedEpisode,
-  rating: number | null,
-  date: string,
-) => ({
-  ...ratingOnMark(prior, rating),
-  ...(rating !== null && { ratedOn: date }),
-})
 
 function addMarks(
   releases: OtherReleases,
@@ -523,8 +687,8 @@ function addMarks(
     if (at === undefined || lines[at]!.ratingOnly) {
       line = {
         ...entry,
-        rating,
-        ...(at !== undefined && overRating(lines[at]!, rating, entry.date)),
+        ...ratingOnMark(at === undefined ? undefined : lines[at], rating),
+        ...(rating !== null && at !== undefined && { ratedOn: entry.date }),
         episode: e.episode,
         episodeLabel: labelOfEpisode(e),
       }
@@ -534,9 +698,20 @@ function addMarks(
       history.push(line)
     } else {
       already.push(e)
-      const before = lines[at]!
+      const before = alsoFrom(lines[at]!, entry.source)
+      lines[at] = before
       if (!changesRating(before, rating)) continue
-      line = rerated(before, rating, { finderOn: entry.date })
+      line = {
+        ...before,
+        ratedOn: entry.date,
+        replacedRating: replacedRating(before),
+        rating,
+        ratingService:
+          before.ratingService ||
+          before.source.startsWith(SERVICE_NAMES.trakt + ' de ')
+            ? 'finder'
+            : undefined,
+      }
       lines[at] = line
     }
     if (rating !== null) ratings.push(line)
@@ -567,8 +742,14 @@ const writeMarking = (input: MarkEpisodesInput) =>
     Effect.gen(function* () {
       const db = yield* required(maybeDb)
       const person = yield* resolvePerson(input.person)
-      const showLabel = yield* showTitle(db, input.show)
-      const episodes = yield* chosen(db, person.slug, input)
+      yield* showTitle(db, input.show)
+      const showLabel = yield* targetLabel(db, input.show)
+      const episodes = yield* chosen(
+        db,
+        person.slug,
+        input,
+        person.audioProfile?.skipFiller?.includes(input.show),
+      )
       const rating = yield* ratingOf(input.rating, episodes.length)
       const source = yield* sourceOf(input.source ?? 'conversa com o Dono')
       const date = yield* dateOf(input.date)
@@ -591,10 +772,15 @@ const writeMarking = (input: MarkEpisodesInput) =>
         yield* savePerson(yield* onlineRating(person, rated.episode))
       if (!prior) {
         if (receipt) yield* receipt.record(marked)
-        yield* writeHistory(person.slug, lines)
-        yield* syncEpisodes(db, person.slug)
+        yield* saveHistory(db, person.slug, lines)
       }
-      const { shows } = yield* progressIn(db, person.slug, show)
+      const { shows } = yield* progressIn(
+        db,
+        person.slug,
+        person.audioProfile?.hideSpoilers,
+        person.audioProfile?.skipFiller,
+        show,
+      )
       const progress = shows.find((s) => s.show === show) ?? null
       const result = { person: person.slug, show, marked, already, progress }
       return { result, person, due: { history, ratings } }
@@ -656,21 +842,6 @@ export const unmarkEpisodes = (
 export const correctEpisode = (input: UnmarkEpisodeInput) =>
   unmarkIn(input, [input.episode], `desmarcar ${input.episode}`, true)
 
-function revokeAdditions(
-  entries: Record<string, string[]>,
-  gone: ReadonlySet<string>,
-) {
-  let changed = false
-  for (const [key, ids] of Object.entries(entries)) {
-    const remaining = ids.filter((id) => !gone.has(id))
-    if (remaining.length !== ids.length) {
-      entries[key] = remaining
-      changed = true
-    }
-  }
-  return changed
-}
-
 const unmarkIn = (
   by: WrittenBy & { readonly person: string; readonly receipt?: string },
   asked: readonly string[],
@@ -684,9 +855,10 @@ const unmarkIn = (
       const episodes = [...new Set(asked.map(current))]
       const person = yield* resolvePerson(by.person)
       const history = yield* readHistory(person.slug)
-      const book = yield* receiptsFor(person.slug)
       const allowed = new Set(
-        by.receipt ? (book.entries[by.receipt] ?? []) : episodes,
+        by.receipt
+          ? ((yield* receiptsFor(person.slug)).entries[by.receipt] ?? [])
+          : episodes,
       )
       const undone = episodes.filter((id) => allowed.has(id))
       // The line may be under another release's id (#3377), but not the one a receipt marked.
@@ -711,12 +883,11 @@ const unmarkIn = (
         ),
       ]
       if (removed.length > 0) {
-        if (revokeAdditions(book.entries, gone)) yield* book.save()
-        yield* writeHistory(
+        yield* saveHistory(
+          db,
           person.slug,
-          history.flatMap((h) => (gone.has(h.episode) ? withoutWatch(h) : [h])),
+          history.flatMap((h) => (gone.has(h.episode) ? undoWatch(h) : [h])),
         )
-        yield* syncEpisodes(db, person.slug)
       }
       return { person: person.slug, removed }
     }),

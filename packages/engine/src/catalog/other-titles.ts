@@ -6,7 +6,7 @@ import { text, textOrNull } from '../sqlite/row.ts'
 import { usualLanguage } from './aka-language.ts'
 import { countryOf } from './country.ts'
 import { titleCard } from './same-work.ts'
-import { filmTitles, titleColumnsSql } from './title.ts'
+import { namesOfRow, filmTitles, titleColumnsSql } from './title.ts'
 
 // The names a film or a Série de TV has in other countries (#3815), from `titulos_de_paises` (#3816): one entry for
 // each title, with every country that uses it. The titles at the top of its page are left out.
@@ -96,7 +96,7 @@ const listOf = (rows: ReadonlyArray<AkaRow>, top: ReadonlySet<string>) =>
  * out of the Catálogo. */
 export const otherTitles = ({ film }: OtherTitlesRequest) =>
   Effect.gen(function* () {
-    const { names, rows } = yield* (yield* Sqlite).read((db) =>
+    const { names, chosen, rows } = yield* (yield* Sqlite).read((db) =>
       Effect.gen(function* () {
         const row = yield* db.get(
           `SELECT ${titleColumnsSql('f')} FROM filmes f WHERE f.id = ?`,
@@ -112,10 +112,8 @@ export const otherTitles = ({ film }: OtherTitlesRequest) =>
           film,
         )
         return {
-          names: {
-            brTitle: textOrNull(row, 'titulo_br'),
-            originalTitle: text(row, 'titulo_original'),
-          },
+          names: namesOfRow(row),
+          chosen: yield* db.titleNames,
           rows: akas.map((aka): AkaRow => ({
             title: text(aka, 'titulo'),
             codes: text(aka, 'paises').split(',').filter(Boolean),
@@ -127,9 +125,9 @@ export const otherTitles = ({ film }: OtherTitlesRequest) =>
     // As the page's header picks them: TMDB's only without a Brazilian one.
     const card =
       rows.length > 0 && names.brTitle === null ? yield* titleCard(film) : null
-    const shown = filmTitles(names, card?.titlePt)
+    const { title, secondTitle } = filmTitles(names, chosen, card?.titlePt)
     const top = new Set(
-      [shown.title, names.originalTitle].map((title) => titleKey(title)),
+      [title, secondTitle ?? title, names.originalTitle].map(titleKey),
     )
     return { film, titles: listOf(rows, top) } satisfies OtherTitles
   })

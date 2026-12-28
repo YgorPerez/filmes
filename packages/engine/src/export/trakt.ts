@@ -10,6 +10,12 @@ import {
 } from '../runtime/EngineError.ts'
 import { ownSignIn, type Run } from '../runtime/Run.ts'
 import { filmName, unknownToTrakt } from '../sessions/history.ts'
+import {
+  alone,
+  noPlayOnTheWay,
+  playedLately,
+  sendingPlays,
+} from '../imports/service-plays.ts'
 import { field } from '../sources/json.ts'
 import {
   type Transport,
@@ -23,6 +29,7 @@ import {
   writeTrakt,
   type TraktConnection,
 } from '../sources/Source.ts'
+import { logServiceFailure } from '../sources/failure.ts'
 import { numOrNull, text } from '../sqlite/row.ts'
 import { Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
 
@@ -138,6 +145,9 @@ const tokenOf = (connection: TraktConnection, slug: string) =>
 /** Her account's films, or `source_unavailable`. */
 const readAccount = (connection: TraktConnection, token: string) =>
   readOwnTraktFilms(connection.clientId, token).pipe(
+    Effect.tapErrorTag('SourceFailure', (failure) =>
+      logServiceFailure('trakt', 'read', failure),
+    ),
     Effect.catchTag('SourceFailure', (failure) =>
       Effect.fail(
         engineError(
@@ -181,16 +191,22 @@ const postHistory = (
 ) =>
   Effect.gen(function* () {
     if (films.length === 0) return true
-    const out = yield* writeTrakt(
-      'history',
-      {
-        movies: films.map(({ film, watched }) => ({
-          ids: { imdb: film },
-          watched_at: watched === null ? 'released' : traktTimestamp(watched),
-        })),
-      },
-      connection,
+    yield* noPlayOnTheWay(slug, 'trakt')
+    const out = yield* sendingPlays(
       slug,
+      'trakt',
+      films.map(({ film }) => film),
+      writeTrakt(
+        'history',
+        {
+          movies: films.map(({ film, watched }) => ({
+            ids: { imdb: film },
+            watched_at: watched === null ? 'released' : traktTimestamp(watched),
+          })),
+        },
+        connection,
+        slug,
+      ),
     )
     if (out === TRAKT_REVOKED || out === null) {
       sent.revoked = out === TRAKT_REVOKED
@@ -274,11 +290,33 @@ const sendLacking = Effect.fnUntraced(function* (
   EngineError | SqliteError,
   Environment | Sqlite | Run | DataStore | Transport
 > {
-  const trakt = yield* readAccount(connection, token)
-  const todo = due(yield* mine(slug), trakt)
-  if (todo.history.length === 0 && todo.ratings.length === 0)
-    return { person: slug, history: 0, ratings: 0, unknown: 0 }
-  const sent = yield* post(connection, slug, name, todo)
+  const sent = yield* alone(
+    slug,
+    connection,
+    Effect.gen(function* () {
+      const trakt = yield* readAccount(connection, token)
+      const all = due(yield* mine(slug), trakt)
+      const lately = yield* playedLately(slug, 'trakt')
+      const todo = {
+        ...all,
+        history: all.history.filter(({ film }) => !lately.has(film)),
+      }
+      return todo.history.length === 0 && todo.ratings.length === 0
+        ? null
+        : yield* post(connection, slug, name, todo)
+    }),
+  ).pipe(
+    Effect.catchTag('SourceFailure', (failure) =>
+      Effect.andThen(
+        logServiceFailure('trakt', 'send', failure),
+        engineError(
+          'source_unavailable',
+          'o Trakt está em outra sincronização; tente de novo daqui a pouco',
+        ),
+      ),
+    ),
+  )
+  if (sent === null) return { person: slug, history: 0, ratings: 0, unknown: 0 }
   return {
     person: slug,
     history: sent.history,

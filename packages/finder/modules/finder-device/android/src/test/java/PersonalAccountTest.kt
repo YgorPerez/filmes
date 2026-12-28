@@ -56,6 +56,156 @@ class PersonalAccountTest {
         "/oauth/token" to mutableListOf(400 to """{"error":"authorization_pending"}""", 200 to tokens(1)),
     ))
 
+    @Test fun brokenAniListDownloadsDiscardAnyPriorSelectionBeforeUpload() {
+        val file = ImportFile()
+        val partial = """{"user":{"name":"private"},"messages":["private"],"activity":[]}"""
+        for (data in listOf(
+            partial, "\uFEFF$partial",
+            """{"lists":[{"series_type":0,"series_id":123,"progress":1e400}]}""",
+            """{"lists":[{"series_type":0,"series_id":123,"score":1e400}]}""",
+            """{"user":{"score_type":1e400},"lists":[]}""",
+        )) {
+            val prior = JSONObject(file.select("ok.csv", "Title,Year".toByteArray()))
+            assertThrows(Exception::class.java) { file.select("partial.csv", data.toByteArray()) }
+            assertThrows(IllegalArgumentException::class.java) { file.upload(prior) }
+        }
+    }
+
+    @Test fun onlySingleBoundedAnimeXmlLeavesThePickerForGzip() {
+        fun gzip(text: String): ByteArray {
+            val out = java.io.ByteArrayOutputStream()
+            java.util.zip.GZIPOutputStream(out).use { it.write(text.toByteArray()) }
+            return out.toByteArray()
+        }
+        val file = ImportFile()
+        val xml = "<myanimelist><anime><series_animedb_id>123</series_animedb_id><my_status>2</my_status></anime></myanimelist>"
+        val valid = gzip(xml)
+        val json = """{"lists":[],"messages":["private"]}"""
+        for (bad in listOf(
+            gzip(json), valid + gzip(json), valid + json.toByteArray(), gzip(xml + json),
+            gzip("<myanimelist>$json<anime/></myanimelist>"), gzip("<other/>"), gzip("<myanimelist>"), valid.copyOf(valid.size - 1),
+            gzip("<myanimelist>" + " ".repeat(20 * 1024 * 1024) + "</myanimelist>"),
+        )) {
+            val prior = JSONObject(file.select("list.xml.gz", valid))
+            assertThrows(Exception::class.java) { file.select("renamed.csv", bad) }
+            assertThrows(IllegalArgumentException::class.java) { file.upload(prior) }
+        }
+        val selected = JSONObject(file.select("renamed.txt", valid))
+        assertEquals("lista.xml", selected.getString("original"))
+        val body = Buffer().also(requireNotNull(file.upload(selected))::writeTo).readUtf8()
+        assertTrue(body.contains("<my_status>Completed</my_status>"))
+    }
+
+    @Test fun onlyListFieldsReachPreviewOrTransferFromPlainAndCompressedXml() {
+        val file = ImportFile()
+        val json = """{"messages":["private"]}"""
+        val xml = """<?xml version="1.0" encoding="UTF-8"?>
+            <myanimelist>
+              <myinfo><user_export_type>1</user_export_type></myinfo>
+              <anime>
+                <series_animedb_id>123</series_animedb_id>
+                <series_title><![CDATA[private & title]]></series_title>
+                <my_status><![CDATA[Plan to Watch]]></my_status>
+                <my_score>8</my_score><my_start_date>2024-02-29</my_start_date>
+                <messages>$json</messages><my_comments>private</my_comments>
+              </anime>
+              <manga><manga_title>private</manga_title></manga>
+            </myanimelist><!--private-->"""
+        for (compressed in listOf(false, true)) {
+            fun encode(text: String): ByteArray {
+                if (!compressed) return text.toByteArray()
+                val out = java.io.ByteArrayOutputStream()
+                java.util.zip.GZIPOutputStream(out).use { it.write(text.toByteArray()) }
+                return out.toByteArray()
+            }
+            val selected = JSONObject(file.select("private.csv", encode(xml)))
+            val body = Buffer().also(requireNotNull(file.upload(selected))::writeTo).readUtf8()
+            assertFalse(body.contains("private"))
+            assertFalse(body.contains("messages"))
+            assertTrue(body.contains("<user_export_type>1</user_export_type>"))
+            assertTrue(body.contains("<series_animedb_id>123</series_animedb_id>"))
+            assertTrue(body.contains("<my_status>Plan to Watch</my_status>"))
+            assertTrue(body.contains("<my_score>8</my_score>"))
+            assertTrue(body.contains("<my_start_date>2024-02-29</my_start_date>"))
+            assertTrue(body.contains("<manga/>"))
+            for (bad in listOf(xml + json, xml.replace(">8<", ">$json<"),
+                xml.replace("Plan to Watch", "private"), xml.replace("2024-02-29", "private"))) {
+                assertThrows(Exception::class.java) { file.select("renamed.txt", encode(bad)) }
+                assertThrows(IllegalArgumentException::class.java) { file.upload(selected) }
+            }
+        }
+    }
+
+    @Test fun rejectEncodedAndNestedAccountsBeforePreviewOrTransfer() {
+        val file = ImportFile()
+        val account = """{"messages":["private"],"lists":[]}"""
+        for (bytes in listOf(
+            byteArrayOf(-1, -2) + account.toByteArray(Charsets.UTF_16LE),
+            account.toByteArray(Charsets.UTF_16BE),
+            "[$account]".toByteArray(),
+            JSONObject.quote(account).toByteArray(),
+            "T\u00edtulo\r\nMar\u00e9 Baixa\r\n$account".toByteArray(),
+            "T\u00edtulo\r\n[REC]\r\n$account".toByteArray(charset("windows-1252")),
+            "Title,Year\nCais,2025\n${JSONObject.quote(account)}".toByteArray(),
+            ("\uFFFD" + account).toByteArray(),
+            """[{"id":{"tvdb":1},"extra":$account}]""".toByteArray(),
+            """{"movies":[],"more":{"messages":["private"]}}""".toByteArray(),
+            """{"movies":[]} $account""".toByteArray(),
+            """{"shows":[$account]}""".toByteArray(),
+            byteArrayOf(0, 65, 44, 65),
+        )) {
+            val prior = JSONObject(file.select("ok.csv", "Title,Year".toByteArray()))
+            assertThrows(Exception::class.java) { file.select("private.csv", bytes) }
+            assertThrows(IllegalArgumentException::class.java) { file.upload(prior) }
+        }
+    }
+
+    @Test fun tvTimeAndSpreadsheetExportsRemainIntact() {
+        val file = ImportFile()
+        for (bytes in listOf(
+            """[{"id":{"tvdb":123},"seasons":[]}]""".toByteArray(),
+            """{"shows":[{"show":{"ids":{"imdb":"tt9050701"}},"user_rating":8}]}""".toByteArray(),
+            "T\u00edtulo\r\nMar\u00e9 Baixa".toByteArray(charset("windows-1252")),
+            "T\u00edtulo\r\n[REC]".toByteArray(charset("windows-1252")),
+            "T\u00edtulo\r\n[REC]".toByteArray(),
+            "Title,Year\nCaf\u00e9,2025".toByteArray(charset("windows-1252")),
+        )) {
+            val metadata = JSONObject(file.select("export", bytes))
+            val body = Buffer().also(requireNotNull(file.upload(metadata))::writeTo)
+            assertTrue(body.indexOf(okio.ByteString.of(*bytes)) >= 0)
+        }
+    }
+
+    @Test fun pickerRefusalsExposeOnlyFixedCodes() {
+        for ((bytes, code) in listOf(
+            byteArrayOf(31, -117, 0) to "anime_gzip",
+            "{\"lists\":[\"private\"".toByteArray() to "anime_json",
+            "<myanimelist>private".toByteArray() to "anime_xml",
+        )) {
+            val error = assertThrows(ImportRefusal::class.java) { ImportFile().select("private.csv", bytes) }
+            assertEquals(code, error.code)
+            assertFalse(error.toString().contains("private"))
+        }
+    }
+
+    @Test fun simklBackupsRemainIntact() {
+        val file = ImportFile()
+        val data = """{"movies":[],"anime":[{"title":"Example"}]}"""
+        val metadata = JSONObject(file.select("simkl.json", data.toByteArray()))
+        val body = Buffer().also(requireNotNull(file.upload(metadata))::writeTo).readUtf8()
+        assertTrue(body.contains(data))
+    }
+
+    @Test fun onlyAniListMarksLeaveThePhone() {
+        val file = ImportFile()
+        val data = """{"user":{"score_type":3,"name":"private"},"lists":[{"series_type":0,"series_id":123,"notes":"private","score":4}],"messages":["private"]}"""
+        val metadata = JSONObject(file.select("private.json", data.toByteArray()))
+        val body = Buffer().also(requireNotNull(file.upload(metadata))::writeTo).readUtf8()
+        assertFalse(body.contains("private"))
+        assertTrue(body.contains("score_type"))
+        assertTrue(body.contains("series_id"))
+    }
+
     @Test fun fullSizeExportStaysBelowGatewayLimitAndUsesPersonalBearer() {
         val site = site()
         val file = ImportFile()
@@ -65,6 +215,7 @@ class PersonalAccountTest {
         phone.poll()
         site.routes["/api/pessoal/importar"] = mutableListOf(200 to "{}")
         val bytes = ByteArray(20 * 1024 * 1024) { 65 }
+        "Title,Year\n".toByteArray().copyInto(bytes)
         val metadata = JSONObject(file.select("seen.csv", bytes)).put("person", "bruno").put("action", "preview")
         assertEquals(200, phone.act("importar", metadata.toString()).first)
         val (_, bearer, body) = site.seen.last()
@@ -642,6 +793,32 @@ class PersonalAccountTest {
         assertFalse(bearer!!.contains("casa"))
         assertEquals("senha", JSONObject(body).getString("acao"))
         assertEquals("home", JSONObject(body).getString("casa"))
+    }
+
+    @Test fun aServiceOpensOnTheSiteAsHerOnItsOwnPageOnly() {
+        val phone = SharedPhone()
+        phone.account.read("perfil")
+        val link = "$ORIGIN/auth/app?chave=one-use"
+        phone.site.routes["/api/pessoal/site"] = MutableList(9) { 200 to JSONObject().put("url", link).toString() }
+        assertEquals(link, phone.account.siteLink("/servicos?servico=trakt&app=1"))
+        assertEquals("/servicos?servico=trakt&app=1", JSONObject(phone.site.seen.last().third).getString("path"))
+        for (other in listOf("/servicos?servico=trakt&app=1&voltar=/conta", "/servicos?servico=Trakt", "/servicos/desfazer", "/servicos?servico=&app=1"))
+            assertThrows(IllegalArgumentException::class.java) { phone.account.siteLink(other) }
+    }
+
+    @Test fun herServicesAreActedOnWithHerContaAndNeverInAProfileTheCasaOpened() {
+        val phone = SharedPhone()
+        phone.account.read("perfil")
+        phone.site.routes["/api/pessoal/servicos"] = mutableListOf(200 to """{"services":[]}""")
+        phone.site.routes["/api/pessoal/servico"] = mutableListOf(200 to """{"notice":"lendo"}""")
+        assertEquals(200, phone.account.read("servicos").first)
+        assertEquals(200, phone.account.act("servico", """{"service":"simkl","action":"sincronizar"}""").first)
+        assertFalse(phone.site.seen.last().second!!.contains("casa"))
+        phone.choose("bruno", pin = true)
+        assertThrows(IllegalArgumentException::class.java) {
+            phone.requests.personal("bruno", "servico", emptyMap(), """{"service":"simkl","action":"sincronizar"}""")
+        }
+        assertEquals(1, phone.site.seen.count { it.first == "/api/pessoal/servico" })
     }
 
     @Test fun aQrSheReadsOpensTheSiteAsHerOnlyFromHerOwnProfile() {

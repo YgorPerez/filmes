@@ -1,7 +1,7 @@
 import { SAVE_REFUSALS } from '@filmes/finder/words'
 import { FLAG_REASON_LABELS } from '@filmes/finder/social-views'
 import type { LoginRefusal } from '#/content/paths'
-import type { TraktError, PeopleRefusal } from '#/content/gallery-search'
+import type { PeopleRefusal } from '#/content/gallery-search'
 import { FLAG_REASONS } from '#/content/moderation-form'
 import { reportSource } from '#/content/person-form'
 import {
@@ -84,50 +84,6 @@ export const LOGIN = {
   } satisfies Record<LoginRefusal, string>,
 } as const
 
-/** `/trakt` (#295, #269, #274): a Pessoa connects her own Trakt, which the
- * filmes reads and sends to, or disconnects it. */
-export const TRAKT_SCREEN = {
-  heading: 'Trakt',
-  /** The title of the page it goes back to (#348). */
-  back: 'Importar e exportar',
-  title: 'Histórico e notas',
-  google: 'Entrar com Google',
-  disconnect: 'Desconectar Trakt',
-  /** One name for the action, on every page (#348). */
-  connect: 'Conectar o Trakt',
-  unavailable: 'A conexão com o Trakt está indisponível.',
-  login: 'Entre com a sua conta Google para conectar sua conta do Trakt.',
-  connected:
-    'Sua conta está conectada. O Finder lê seu histórico a cada Sessão nova e envia o filme escolhido. Se você desconectar, ele para de ler e de enviar e apaga os dados de acesso. O que já entrou no seu gosto e o seu histórico no Trakt ficam como estão.',
-  does: [
-    {
-      title: 'O Finder lê do seu Trakt',
-      items: [
-        'o histórico, as notas e a watchlist, de filmes e séries',
-        'a cada Sessão nova, e quando você pedir em Importar',
-      ],
-    },
-    {
-      title: 'O Finder envia ao seu Trakt, ao salvar o Feedback',
-      items: [
-        'o filme escolhido na Sessão',
-        'os filmes marcados como Já vi no Cartaz, com as notas que você deu',
-      ],
-    },
-  ],
-  consent: 'Autorizo a leitura e o envio acima',
-  after:
-    'O Trakt pede que você entre e aprove. Depois você volta para esta página com a conta conectada, e o histórico entra na próxima Sessão.',
-  notEndorsed:
-    'O Finder usa o Trakt e não é endossado nem certificado pelo Trakt.',
-  errors: {
-    login: 'Entre com a sua conta Google.',
-    trakt: 'O Trakt não concluiu a conexão. Tente de novo.',
-    consentimento:
-      'Marque a caixa para autorizar a leitura e o envio ao Trakt.',
-  } satisfies Record<TraktError, string>,
-} as const
-
 // "Restaurar de um pacote" on Meu gosto (#642).
 
 /** "1 Veto", "12 Já vistos": a count and its noun. */
@@ -168,6 +124,8 @@ export const MY_DATA_RESTORE = {
       `${count('Lista sua', 'Listas suas')(lists)}: a restauração traz só o gosto. ${lists === 1 ? 'Ela continua' : 'Elas continuam'} no ZIP.`,
     households: (n: number) =>
       `${count('arquivo das suas Casas', 'arquivos das suas Casas')(n)}: a Casa é de todos os membros, e quem está nela continua com ela.`,
+    services: (n: number) =>
+      `${count('arquivo de serviços conectados', 'arquivos de serviços conectados')(n)}. Conecte os serviços de novo para trazer as listas e os títulos que o Finder ainda não achou.`,
     devices: (n: number) =>
       `${count('aparelho ou link', 'aparelhos e links')(n)} (Avisos; o add-on do Stremio saiu): ${n === 1 ? 'vale' : 'valem'} para um navegador só; ligue de novo neste.`,
     social: (n: number) =>
@@ -184,6 +142,11 @@ export const MY_DATA_RESTORE = {
     programs: count('Programa', 'Programas'),
     episodes: count('episódio visto', 'episódios vistos'),
     favorites: count('Favorito', 'Favoritos'),
+    showStates: count(
+      'série pausada ou largada',
+      'séries pausadas ou largadas',
+    ),
+    partRatings: count('Nota de parte', 'Notas de partes'),
   },
   confirm: 'Restaurar',
   restoring: 'Restaurando…',
@@ -258,6 +221,7 @@ export const PUSH_SETTINGS = {
     invite: 'Convite para Sessão',
     arrival: 'Título da lista chegou num serviço da Casa',
     release: 'Filme da lista estreou nos cinemas ou saiu em digital',
+    episode: 'Episódios de hoje das séries que você acompanha',
     newcomer: 'Alguém pôs você numa Casa',
     failure: 'Falha nova no Finder, ou uma que voltou',
     keyRequest: 'Casa pediu a Chave do Finder',
