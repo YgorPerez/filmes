@@ -1591,6 +1591,31 @@ class SourceTest {
         staysWithheld()
     }
 
+    // She has a panel open, or opens it while the site is asked: the offer comes all the same.
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun aWithheldEpisodeIsOfferedOverAnOpenPanel() {
+        endWithheld(aired, answers = false)
+        bar("Legenda").performClick()
+        phone.worker.runAll()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(phone.state().getBoolean("countdown"))
+    }
+
+    // Media3 tells the end twice, and the second is a report: an idle there takes the title from the remote.
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun aRemoteKeepsTheTitleWhileTheSiteIsAsked() {
+        shadowOf(org.robolectric.RuntimeEnvironment.getApplication().packageManager)
+            .setSystemFeature("amazon.hardware.fire_tv", true)
+        endWithheld(future, answers = false)
+        val asking = phone.state()
+        assertEquals("state", asking.getString("type"))
+        assertFalse(asking.getBoolean("playing"))
+        assertFalse(asking.getBoolean("countdown"))
+        phone.worker.runAll()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(phone.state().has("countdown"))
+    }
+
     // The day turns between the credits and the end: each asks once.
     @Config(shadows = [PausedTitle::class, PlayerEvents::class])
     @Test fun aWithheldEpisodeIsAskedAtTheCreditsAndAgainAtTheEnd() {
