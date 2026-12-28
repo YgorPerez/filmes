@@ -92,7 +92,7 @@ import {
 } from '../../server/sources'
 import { processSignaling } from '../../server/signaling'
 import { playbackHistory, recordOutcome } from './playback-history'
-import { keepStart } from '../../server/playback-starts'
+import { keepStart, MOST_BYTES } from '../../server/playback-starts'
 import { checkCounter, countOpen } from './platform-opens'
 import { playbackContextOf } from '../../server/playback-aggregates'
 import { timeResolver } from '../../server/playback-stages'
@@ -1956,13 +1956,19 @@ export const runHouseholdAction = (
 const invalid = () => response({ error: 'invalid_request' }, 400)
 const isStart = (body: unknown) =>
   typeof body === 'object' && body !== null && 'start' in body
-/** A client's report of a playback start (#4329), or of how a source played:
+/** Whether a report of how something played says it is longer than any is:
+ * nothing of it is read. */
+const isTooLong = (request: Request, action: string) =>
+  action === 'desfecho' &&
+  Number(request.headers.get('content-length')) > MOST_BYTES
+/** A client's report of a playback start (#4329), which `source` told, or of how a source played:
  * kept, or no report at all. */
-async function outcomeAnswer(engine: Engine, body: unknown) {
+async function outcomeAnswer(engine: Engine, body: unknown, source: string) {
   const done = new Response(null, { status: 204 })
   if (!isStart(body)) return recordOutcome(body) ? done : invalid()
-  const kept = await keepStart(engine, body)
-  if (!kept) return invalid()
+  const kept = await keepStart(engine, body, source)
+  if (kept === 'invalid') return invalid()
+  if (kept === 'busy') return response({ error: 'busy' }, 429)
   if (kept.exitCode === 0) return done
   logEngineError(kept)
   return result(kept)
@@ -5776,7 +5782,10 @@ const PERSONAL_OWN = new Map<
   ) => Promise<Response>
 >([
   ['continuar', ownHandoff],
-  ['desfecho', outcomeAnswer],
+  [
+    'desfecho',
+    (engine, body, { person }) => outcomeAnswer(engine, body, person),
+  ],
 ])
 
 async function personalPlayback(
@@ -5895,6 +5904,7 @@ export async function tvRequest(
 ) {
   // It gave a paired TV its Casa's debrid key (#3446); no key leaves the server.
   if (action === 'debrid') return response({ error: 'retired' }, 410)
+  if (isTooLong(request, action)) return invalid()
   if (request.method !== (action === 'perfis' ? 'GET' : 'POST'))
     return response({ error: 'method' }, 405)
   if (action === 'aprovar')
@@ -6041,9 +6051,9 @@ export const appProvenTvKinds = async (): Promise<TestedTvKind[]> =>
 
 /** How a file opened, or a player's word that a title played whole on its kind
  * of TV. */
-async function outcomeOrProof(engine: Engine, body: unknown) {
+async function outcomeOrProof(engine: Engine, body: unknown, source: string) {
   if (typeof body !== 'object' || body === null || !('finished' in body))
-    return outcomeAnswer(engine, body)
+    return outcomeAnswer(engine, body, source)
   const proof = await engine.run(proveTvKind(body.finished))
   return proof.exitCode === 0
     ? new Response(null, { status: 204 })
@@ -6081,7 +6091,8 @@ const DEVICE_ANSWERS = new Map<
     async (request, engine, __, token) => {
       const paired = await engine.run(tvProfiles(token))
       if (paired.exitCode !== 0) return result(paired)
-      return outcomeOrProof(engine, await request.json().catch(() => null))
+      const body: unknown = await request.json().catch(() => null)
+      return outcomeOrProof(engine, body, devicePlayer(token))
     },
   ],
 ])
@@ -6221,12 +6232,13 @@ export async function serveTv(request: Request, action: string) {
       tvRequest(asked, action, appLinkEngine(), pairing, site),
     )
   }
+  if (isTooLong(request, action)) return invalid()
   if (isCastReceiver(request))
     return serveCastReceiver(request, action, {
       casas: castCasas,
       play:
         action === 'desfecho'
-          ? (body) => outcomeOrProof(appEngine(), body)
+          ? (body, { person }) => outcomeOrProof(appEngine(), body, person)
           : castPlay(request, action === 'receber' ? 'posicao' : action),
     })
   if (action === 'transmissao')
@@ -7432,11 +7444,12 @@ const SHARED_SOURCE = new Map([
 async function sharedPlayback(request: Request, action: string) {
   const entry = sharedSession(request)
   if (!entry) return response({ error: 'unauthorized' }, 401)
+  if (isTooLong(request, action)) return invalid()
   const body: unknown = await request.json().catch(() => null)
   if (!object(body)) return invalid()
   // It says nothing of what this browser plays, not even for whom.
   if (action === 'desfecho' && isStart(body))
-    return outcomeAnswer(appEngine(), body)
+    return outcomeAnswer(appEngine(), body, entry.hash)
   if (action === 'baixar') return sharedDownload(entry, body)
   if (action === 'termos-reproducao')
     return acceptTerms(appEngine(), entry.access, {
@@ -7459,7 +7472,7 @@ function playSelection(
   if (action === 'posicao')
     return sharedPosition(request, entry, body, selection)
   // It names no title, and a play that found no source reports too (#3236).
-  if (action === 'desfecho') return outcomeAnswer(appEngine(), body)
+  if (action === 'desfecho') return outcomeAnswer(appEngine(), body, entry.hash)
   if (entry.playing.get(selection.key) !== selection.binding) return invalid()
   const bound = SHARED_BOUND.get(action)
   if (bound) return bound(entry, body, selection)

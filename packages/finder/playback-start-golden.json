@@ -1850,6 +1850,113 @@
       }
     },
     {
+      "name": "the sender loses the session once the title is on the TV: only the TV's half decides",
+      "start": {
+        "sender": {
+          "events": [
+            {
+              "type": "started",
+              "at": 1000,
+              "trigger": "play"
+            },
+            {
+              "type": "failed",
+              "at": 4500,
+              "why": "connection"
+            }
+          ],
+          "got": [
+            {
+              "sent": 700500,
+              "received": 1700
+            }
+          ]
+        },
+        "receiver": {
+          "events": [
+            {
+              "type": "picture",
+              "at": 705000,
+              "moving": true
+            },
+            {
+              "type": "sound",
+              "at": 705000,
+              "state": "playing"
+            },
+            {
+              "type": "seen",
+              "at": 715000
+            }
+          ],
+          "got": [
+            {
+              "sent": 1000,
+              "received": 700000
+            }
+          ]
+        }
+      },
+      "outcome": {
+        "verdict": "passed",
+        "startMs": 5000,
+        "startByMs": 5200
+      }
+    },
+    {
+      "name": "a TV that was left with a lost session misses by what it saw itself",
+      "start": {
+        "sender": {
+          "events": [
+            {
+              "type": "started",
+              "at": 1000,
+              "trigger": "play"
+            },
+            {
+              "type": "failed",
+              "at": 4500,
+              "why": "connection"
+            }
+          ],
+          "got": [
+            {
+              "sent": 700500,
+              "received": 1700
+            }
+          ]
+        },
+        "receiver": {
+          "events": [
+            {
+              "type": "stage",
+              "stage": "list",
+              "from": 700000,
+              "at": 701000
+            },
+            {
+              "type": "seen",
+              "at": 709000
+            }
+          ],
+          "got": [
+            {
+              "sent": 1000,
+              "received": 700000
+            }
+          ]
+        }
+      },
+      "outcome": {
+        "verdict": "missed",
+        "reason": "slow",
+        "waiting": true,
+        "stages": {
+          "list": 1000
+        }
+      }
+    },
+    {
       "name": "a connection that never ends misses past 8,000 ms",
       "start": {
         "sender": {

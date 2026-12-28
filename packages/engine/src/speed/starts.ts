@@ -37,40 +37,52 @@ export interface KeptStart extends ClosedStart {
 }
 
 /** Keeps what was told of a start until `quietAt`, or until more is told. One
- * already closed stays as it was. */
+ * already closed stays as it was. False when `most` others wait already, and
+ * this one did not: nothing is kept of it. */
 export const keepPlaybackStart = Effect.fnUntraced(function* (
   { id, part, events, last, report }: ToldStart,
   quietAt: number,
+  most: number,
 ) {
   const { today } = yield* Run
-  yield* withSpeeds(today, (db) =>
-    db
+  return yield* withSpeeds(today, (db) => {
+    const { closed, waits, open } = db
       .prepare(
-        `INSERT INTO open_starts (id, part, events, last, quiet_at, report)
-         SELECT ?1, ?2, ?3, ?4, ?5, ?6
-         WHERE NOT EXISTS (SELECT 1 FROM closed_starts WHERE id = ?1)
-         ON CONFLICT DO UPDATE SET events = excluded.events, last = excluded.last,
-           quiet_at = excluded.quiet_at, report = excluded.report
-         WHERE (excluded.events, excluded.last) >= (events, last)`,
+        `SELECT EXISTS (SELECT 1 FROM closed_starts WHERE id = ?1) AS closed,
+           EXISTS (SELECT 1 FROM open_starts WHERE id = ?1) AS waits,
+           (SELECT count(DISTINCT id) FROM open_starts) AS open`,
       )
-      .run(id, part, events, last, quietAt, report),
-  )
+      .get(id) as { closed: number; waits: number; open: number }
+    if (closed) return true
+    if (!waits && open >= most) return false
+    db.prepare(
+      `INSERT INTO open_starts (id, part, events, last, quiet_at, report)
+       VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT DO UPDATE SET events = excluded.events, last = excluded.last,
+         quiet_at = excluded.quiet_at, report = excluded.report
+       WHERE (excluded.events, excluded.last) >= (events, last)`,
+    ).run(id, part, events, last, quietAt, report)
+    return true
+  })
 })
 
-/** Turns into a row each start nobody told more of by `now`, with what `judge`
- * makes of its reports. */
+/** Turns into a row each of the first `most` starts nobody told more of by
+ * `now`, with what `judge` makes of its reports, and says how many they were.
+ * All of it holds the process, so the caller asks again for the rest. */
 export const closePlaybackStarts = Effect.fnUntraced(function* (
   judge: (reports: readonly string[]) => ClosedStart,
   now: number,
+  most = 10,
 ) {
   const { today } = yield* Run
-  yield* withSpeeds(today, (db) => {
+  return yield* withSpeeds(today, (db) => {
     const quiet = db
       .prepare(
-        `SELECT id, json_group_array(report) AS reports FROM open_starts
-         GROUP BY id HAVING max(quiet_at) <= ? ORDER BY max(quiet_at)`,
+        `SELECT id FROM open_starts
+         GROUP BY id HAVING max(quiet_at) <= ? ORDER BY max(quiet_at) LIMIT ?`,
       )
-      .all(now) as { id: string; reports: string }[]
+      .all(now, most) as { id: string }[]
+    const told = db.prepare('SELECT report FROM open_starts WHERE id = ?')
     const add = db.prepare(
       `INSERT INTO playback_starts
          (day, mode, sample, verdict, reason, start_ms, start_by_ms, cancelled, retries, stages)
@@ -78,8 +90,8 @@ export const closePlaybackStarts = Effect.fnUntraced(function* (
     )
     const close = db.prepare('INSERT INTO closed_starts VALUES (?, ?)')
     const forget = db.prepare('DELETE FROM open_starts WHERE id = ?')
-    for (const { id, reports } of quiet) {
-      const row = judge(JSON.parse(reports) as string[])
+    for (const { id } of quiet) {
+      const row = judge(told.all(id).map(({ report }) => String(report)))
       add.run(
         today,
         row.mode,
@@ -95,6 +107,7 @@ export const closePlaybackStarts = Effect.fnUntraced(function* (
       close.run(id, today)
       forget.run(id)
     }
+    return quiet.length
   })
 })
 

@@ -6,8 +6,19 @@ import {
   type Fixture,
 } from '../../../packages/engine/test/fixture.ts'
 import native from '../../../packages/finder/playback-start-native.json'
-import { closeStarts, QUIET_MS } from '../../server/playback-starts'
-import { casaBrowser, pairedDevice, personalPlayback } from '../../test/finder'
+import {
+  closeStarts,
+  MOST_BYTES,
+  MOST_OPEN_EACH,
+  MOST_TOLD_A_MINUTE,
+  QUIET_MS,
+} from '../../server/playback-starts'
+import {
+  casaBrowser,
+  pairedDevice,
+  personalPlayback,
+  tvOwner,
+} from '../../test/finder'
 
 // The playback starts a player tells (#4329): who may, what a report may say,
 // and the one row each start becomes.
@@ -195,6 +206,77 @@ test.each<[string, object]>([
   const it = telling(useFixture())
   expect(await it.tell(body)).toBe(400)
   expect(await it.rows()).toEqual([])
+})
+
+const ids = (count: number) =>
+  Array.from({ length: count }, (_, i) => String(i).padStart(32, '0'))
+
+test('one account has only so many starts open, and the others go on', async () => {
+  const it = telling(useFixture())
+  const said: number[] = []
+  for (const id of ids(MOST_OPEN_EACH + 1))
+    said.push(await it.tell(start([STARTED], { id })))
+  expect(said.filter((status) => status === 204)).toHaveLength(MOST_OPEN_EACH)
+  expect(said.at(-1)).toBe(429)
+  // What it already told goes on, and so does whoever else plays.
+  expect(await it.tell(start(PASSED, { id: ids(1)[0] }))).toBe(204)
+  const vera = { ...tvOwner, person: 'vera', name: 'Vera' }
+  const other = await it.post('desfecho', start(PASSED), {}, vera)
+  expect(other.status).toBe(204)
+  expect(await it.rows()).toHaveLength(MOST_OPEN_EACH + 1)
+})
+
+test('one account that tells without end is asked to wait', async () => {
+  const it = telling(useFixture())
+  const said = new Set<number>()
+  for (let i = 0; i <= MOST_TOLD_A_MINUTE; i++)
+    said.add(await it.tell(start([STARTED])))
+  expect([...said]).toEqual([204, 429])
+})
+
+test('a report longer than any player writes is refused, and one that says so is not even read', async () => {
+  const it = telling(useFixture())
+  const events = Array.from({ length: 400 }, (_, i) => ({
+    type: 'stage' as const,
+    stage: 'preparation' as const,
+    from: (i + 1) * -1.2345678901234567e-100,
+    at: (i + 1) * -1.2345678901234567e-100,
+  }))
+  const got = events.map(({ at }) => ({ sent: at, received: at }))
+  expect(await it.tell(half('receiver', { events, got }))).toBe(400)
+  expect(await it.tell(half('receiver', { events, got: [] }))).toBe(204)
+  const long = { 'content-length': String(MOST_BYTES + 1) }
+  const said = await it.post('desfecho', start(PASSED), long)
+  expect(said.status).toBe(400)
+})
+
+test('many starts are closed without holding every request until the last of them', async () => {
+  const it = telling(useFixture())
+  for (const id of ids(MOST_OPEN_EACH)) await it.tell(start(PASSED, { id }))
+  const seen: number[] = []
+  const closing = closeStarts(it.engine, Date.now() + QUIET_MS)
+  let over = false
+  void closing.then(() => (over = true))
+  while (!over) {
+    const kept = await it.engine.run(playbackStarts)
+    if (kept.exitCode === 0) seen.push(kept.output.length)
+    await new Promise((done) => setImmediate(done))
+  }
+  // Another request was answered between two parts of the work.
+  expect(seen.some((n) => n > 0 && n < MOST_OPEN_EACH)).toBe(true)
+  expect(await rows(it.engine)).toHaveLength(MOST_OPEN_EACH)
+})
+
+test('a start whose halves never agree on when it was is unmeasured, never undecided', async () => {
+  const it = telling(useFixture())
+  // All the TV told is from before she asked.
+  const back = [{ sent: TV0 + 1000, received: T0 - 1000 }]
+  await it.tell(half('sender', { events: SENDER.events, got: back }))
+  const there = [{ sent: T0 - 3000, received: TV0 }]
+  await it.tell(half('receiver', { events: [seen(0, TV0)], got: there }))
+  expect(await it.rows()).toMatchObject([
+    { verdict: 'inconclusive', reason: 'unmeasured' },
+  ])
 })
 
 test('only who may play tells it: a paired device and a browser of the Casa', async () => {

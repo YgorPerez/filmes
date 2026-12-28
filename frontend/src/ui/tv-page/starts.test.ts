@@ -43,6 +43,7 @@ function tv(resolver?: (body: Body) => Answer, measured = true) {
     ],
   } as unknown as Casa
   const told = new Map<string, StartReport>()
+  const site = { down: false }
   const answers: Record<string, (body: Body) => Answer | Promise<Answer>> = {
     posicao: ({ position = 0 }) => ok({ position, revisions: [1] }),
     transmitir: () => ok([]),
@@ -55,6 +56,7 @@ function tv(resolver?: (body: Body) => Answer, measured = true) {
       )
     },
     desfecho: (body) => {
+      if (site.down) return { status: 503, body: null }
       const start = body.start as StartReport | undefined
       if (start) told.set(start.id, start)
       return { status: 204, body: null }
@@ -93,6 +95,7 @@ function tv(resolver?: (body: Body) => Answer, measured = true) {
     on,
     player,
     told,
+    site,
     send: async (more: object = {}) => {
       const remotes = [{ id: 'bb', name: 'Celular', connected: true }]
       await hears({ type: 'opened', id: 'tv', remotes })
@@ -159,6 +162,19 @@ test('misses when the picture freezes while the time goes on', async () => {
   await run(5000)
   film.picture = false
   await run(3000)
+  expect(starts()).toMatchObject([{ verdict: 'missed', reason: 'stalled' }])
+})
+
+test('a stall told while the site was down gets there later', async () => {
+  const { send, run, starts, film, site } = tv()
+  await send()
+  await run(5000)
+  site.down = true
+  film.picture = false
+  await run(5000)
+  expect(starts()).toMatchObject([{ verdict: 'undecided' }])
+  site.down = false
+  await run(15_000)
   expect(starts()).toMatchObject([{ verdict: 'missed', reason: 'stalled' }])
 })
 

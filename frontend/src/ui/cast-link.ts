@@ -203,7 +203,7 @@ class CastWire {
     this.#dropEarly()
     if (this.#code !== undefined) void endGrant(this.#code)
     this.#code = undefined
-    this.#starts.failed('connection')
+    this.#starts.ended()
     this.#ears.receive({ type: 'closed' })
     this.#ears.ended()
   }

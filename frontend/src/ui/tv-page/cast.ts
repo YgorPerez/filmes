@@ -1,4 +1,5 @@
 import { type Receiver, receiver } from '@filmes/finder/receiver'
+import { isTold } from '@filmes/finder/playback-start-report'
 import { startClock } from '@filmes/finder/start-intent'
 import {
   sameTitle,
@@ -284,8 +285,8 @@ export function castTv({
       readMessages,
       words: WORDS,
       named,
-      starts: receiverStarts(got, (start) =>
-        grant('desfecho', { body: { start } }),
+      starts: receiverStarts(got, async (start) =>
+        isTold((await grant('desfecho', { body: { start } }))?.status),
       ),
       changed: draw,
     })

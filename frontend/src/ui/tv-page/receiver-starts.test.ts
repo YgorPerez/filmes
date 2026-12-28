@@ -76,6 +76,7 @@ function casts({
 } = {}) {
   const told: Told[] = []
   const asked: string[] = []
+  const site = { down: false }
   vi.stubGlobal('fetch', async (_: string, { body }: { body: string }) => {
     const { start } = JSON.parse(body) as { start?: Told }
     if (!start) return Response.json({ code: 'one-time' })
@@ -112,6 +113,7 @@ function casts({
     const action = url.replace('/api/tv/', '')
     const body = JSON.parse(init.body as string) as Body
     asked.push(body.start ? 'inicio' : action)
+    if (body.start && site.down) return new Response(null, { status: 503 })
     if (body.start) told.push(byItsClock(body.start as Told))
     if (action !== 'resolver')
       return Response.json(answers[action]?.(body) ?? {})
@@ -153,6 +155,7 @@ function casts({
     hand,
     told,
     asked,
+    site,
     accepted,
     send: (more: object = {}) =>
       void hand.send(
@@ -224,6 +227,19 @@ test('a film that freezes within the ten seconds is a miss', async () => {
   await run(4000)
   film.goes = film.picture = film.sound = false
   await run(3000)
+  expect(starts()).toMatchObject([{ verdict: 'missed', reason: 'stalled' }])
+})
+
+test('a freeze the TV told while the site was down gets there later', async () => {
+  const { send, run, starts, film, site } = casts()
+  send()
+  await run(4000)
+  site.down = true
+  film.goes = film.picture = film.sound = false
+  await run(5000)
+  expect(starts()).toMatchObject([{ verdict: 'undecided' }])
+  site.down = false
+  await run(15_000)
   expect(starts()).toMatchObject([{ verdict: 'missed', reason: 'stalled' }])
 })
 

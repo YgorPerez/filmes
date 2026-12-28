@@ -9,12 +9,9 @@
 // between as its doubt. With a session already there, her tap is exact.
 //
 // Nothing here waits for a report, nor changes what she sees.
-import type {
-  StartFailure,
-  StartReport,
-  StartTrigger,
-} from '@filmes/finder/playback-start'
+import type { StartFailure, StartTrigger } from '@filmes/finder/playback-start'
 import {
+  type SendStart,
   sendWebStart,
   startId,
   type StartTeller,
@@ -37,6 +34,8 @@ type Start = {
   sent: boolean
   /** The TV opens it. */
   taken: boolean
+  /** The TV has the title, and tells its half. */
+  there: boolean
   /** The receiver was greeted, and did not answer yet. */
   greeting: boolean
   /** When what it waits for now began. */
@@ -45,14 +44,14 @@ type Start = {
 }
 
 export class CastStarts {
-  readonly #send: (report: StartReport) => unknown
+  readonly #send: SendStart
   /** When Chrome's window opened, while nobody knows what came of it. */
   #opened: number | undefined
   /** She left with that window open. */
   #gone: number | undefined
   #start: Start | undefined
 
-  constructor(send: (report: StartReport) => unknown = sendWebStart()) {
+  constructor(send: SendStart = sendWebStart()) {
     this.#send = send
   }
 
@@ -74,13 +73,14 @@ export class CastStarts {
         (report) => {
           if (start.held) return
           start.reported = true
-          this.#send(report)
+          return this.#send(report)
         },
       ),
       held: true,
       reported: false,
       sent: false,
       taken: false,
+      there: false,
       greeting: false,
       since: at,
       late: setTimeout(() => this.#waits(start), SLOW_START_MS + 1),
@@ -93,10 +93,7 @@ export class CastStarts {
   /** Sends what is known, held until now. */
   #reveal(start: Start) {
     start.held = false
-    start.told.flush()
-    if (start.reported) return
-    start.reported = true
-    this.#send(start.told.report())
+    start.told.flush(!start.reported)
   }
   /** Eight seconds, and no film for sure while the title did not leave. Once
    * it did, only the TV knows. */
@@ -198,6 +195,7 @@ export class CastStarts {
   got({ id, sent }: StartStamp) {
     const start = this.#start
     if (start?.id !== id) return
+    start.there = true
     start.told.got({ sent, received: startClock() })
     this.#reveal(start)
   }
@@ -216,6 +214,14 @@ export class CastStarts {
   }
   failed(why: StartFailure) {
     this.#end({ type: 'failed', why })
+  }
+  /** The session is gone. Once the TV has the title it may play it with this
+   * browser far away, so its half says what came of it. */
+  ended() {
+    const start = this.#start
+    if (!start?.there && !start?.taken) return this.failed('connection')
+    this.#reveal(start)
+    this.#over()
   }
   /** She cancelled, or stopped the TV. */
   left() {

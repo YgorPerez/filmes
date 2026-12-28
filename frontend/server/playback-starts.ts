@@ -37,6 +37,17 @@ import { MOST_TOLD } from '@filmes/finder/playback-start-report'
 export const QUIET_MS = 5 * 60_000
 const SWEEP_MS = 60_000
 
+/** What one account or device may have open, and tell. A start is some six
+ * reports, and an evening of them does not come near either. */
+export const MOST_OPEN_EACH = 30
+export const MOST_TOLD_A_MINUTE = 120
+const MINUTE = 60_000
+/** Of everyone together. */
+const MOST_OPEN = 1000
+/** Longer than `MOST_TOLD` events take, and what a browser sends as its page
+ * closes. */
+export const MOST_BYTES = 64 * 1024
+
 /** The latest moment a clock may say: past any date in milliseconds. */
 const FURTHEST = 1e15
 /** Times are kept in steps, rounded up so that 8,001 is not 8,000. */
@@ -184,13 +195,18 @@ const stepped = (ms: number) =>
 const steppedOrNone = (ms: number | undefined) =>
   ms === undefined ? null : stepped(ms)
 
+const UNMEASURED = { verdict: 'inconclusive', reason: 'unmeasured' } as const
+
 /** The row of a start, from the last report of each device that told it. A
  * test run on one of them is one on both. */
 function rowOf(told: readonly string[]): ClosedStart {
   const reports = told.map((report) => JSON.parse(report) as StartReport)
   const samples = reports.map(({ sample }) => sample)
-  const { verdict, reason, startMs, startByMs, cancelled, retries, stages } =
+  const { startMs, startByMs, cancelled, retries, stages, ...judged } =
     outcomeOf(reports)
+  // Nobody will tell the rest: what is not decided by now never is.
+  const { verdict, reason } =
+    judged.verdict === 'undecided' ? UNMEASURED : judged
   return {
     mode: reports[0]!.mode,
     sample:
@@ -208,17 +224,68 @@ function rowOf(told: readonly string[]): ClosedStart {
   }
 }
 
-/** Keeps a player's report of a start; none when `body` is not one, whole and
- * alone. */
-export function keepStart(engine: Engine, body: unknown, now = Date.now()) {
-  if (!has(body, { start: isReport })) return undefined
-  const told = toldOf(body.start as StartReport)
-  return engine.run(keepPlaybackStart(told, now + QUIET_MS))
+/** What a source, an account or a device, told lately. */
+type Telling = {
+  /** The starts it has open, and until when. */
+  open: Map<string, number>
+  told: number
+  /** When `told` counts from zero again. */
+  until: number
+}
+/** In memory alone: the database never says whose a start is (ADR 0010). */
+const telling = new WeakMap<Engine, Map<string, Telling>>()
+
+function sourcesOf(engine: Engine, now: number) {
+  const sources = telling.get(engine) ?? new Map<string, Telling>()
+  telling.set(engine, sources)
+  for (const [source, { open, until }] of sources) {
+    for (const [id, quiet] of open) if (quiet <= now) open.delete(id)
+    if (!open.size && until <= now) sources.delete(source)
+  }
+  return sources
+}
+/** Whether `source` may tell of the start `id` now, this time counted. */
+function mayTell(engine: Engine, source: string, id: string, now: number) {
+  const sources = sourcesOf(engine, now)
+  const mine = sources.get(source) ?? { open: new Map(), told: 0, until: 0 }
+  sources.set(source, mine)
+  if (mine.until <= now) Object.assign(mine, { told: 0, until: now + MINUTE })
+  if (++mine.told > MOST_TOLD_A_MINUTE) return false
+  if (!mine.open.has(id) && mine.open.size >= MOST_OPEN_EACH) return false
+  mine.open.set(id, now + QUIET_MS)
+  return true
 }
 
-/** Closes the starts nobody told more of. */
-export const closeStarts = (engine: Engine, now = Date.now()) =>
-  engine.run(closePlaybackStarts(rowOf, now))
+/** Keeps the report of a start that `source` tells, by a name that stays in
+ * memory. `invalid` when `body` is not one, whole and alone; `busy` when it, or
+ * everyone together, told too much. */
+export async function keepStart(
+  engine: Engine,
+  body: unknown,
+  source: string,
+  now = Date.now(),
+) {
+  if (!has(body, { start: isReport })) return 'invalid'
+  const told = toldOf(body.start as StartReport)
+  if (told.report.length > MOST_BYTES) return 'invalid'
+  if (!mayTell(engine, source, told.id, now)) return 'busy'
+  const kept = await engine.run(
+    keepPlaybackStart(told, now + QUIET_MS, MOST_OPEN),
+  )
+  return kept.exitCode === 0 && !kept.output ? 'busy' : kept
+}
+
+/** Lets whatever else the process was asked go first. */
+const others = () => new Promise<void>((go) => void setImmediate(go))
+
+/** Closes the starts nobody told more of, a few at a time. */
+export async function closeStarts(engine: Engine, now = Date.now()) {
+  for (;;) {
+    const closed = await engine.run(closePlaybackStarts(rowOf, now))
+    if (closed.exitCode !== 0 || closed.output === 0) return closed
+    await others()
+  }
+}
 
 /** Closes them from now on, those a stopped process left open among them. */
 export function startClosingStarts(
@@ -228,7 +295,7 @@ export function startClosingStarts(
   const sweep = async () => {
     const outcome = await closeStarts(engine())
     if (outcome.exitCode !== 0) failed(outcome)
+    setTimeout(() => void sweep(), SWEEP_MS).unref()
   }
   void sweep()
-  setInterval(() => void sweep(), SWEEP_MS).unref()
 }

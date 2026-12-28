@@ -14,7 +14,11 @@ import {
   type StartStage,
   type StartTrigger,
 } from './playback-start.ts'
-import { tellStart, type StartTeller } from './playback-start-report.ts'
+import {
+  type SendStart,
+  type StartTeller,
+  tellStart,
+} from './playback-start-report.ts'
 import { LOOK_MS, watchFilm, type Heard } from './playback-start-watch.ts'
 import { startClock } from './start-intent.ts'
 
@@ -33,7 +37,7 @@ const isOver = (teller: StartTeller) => {
 export function playbackStarts(
   /** A start with nothing told yet. */
   open: (sample: StartSample) => StartReport,
-  send: (report: StartReport) => unknown,
+  send: SendStart,
 ) {
   let start:
     | { teller: StartTeller; at: number; sample: StartSample }

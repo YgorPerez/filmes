@@ -70,6 +70,60 @@ test('a new start puts the oldest out, and an inconclusive puts out none', () =>
   expect(phone([paused, ...many(100)])).toMatchObject({ inconclusive: {} })
 })
 
+const lost = start({ verdict: 'inconclusive', reason: 'unmeasured' })
+
+test('the goal is met only if it would be with every start nobody measured as a miss', () => {
+  // The stalls of a network that dropped: nobody told the server.
+  const dropped = [
+    ...many(70),
+    ...Array.from({ length: 30 }, () => [lost, start()]).flat(),
+  ]
+  expect(phone(dropped)).toMatchObject({
+    passed: 100,
+    unmeasured: 30,
+    passedAtWorst: 70,
+    goalMet: null,
+  })
+  expect(phone([...many(95), ...many(5, lost)])).toMatchObject({
+    partial: true,
+    goalMet: null,
+  })
+  expect(phone([...many(100), ...many(5, lost)])).toMatchObject({
+    passedAtWorst: 95,
+    goalMet: true,
+  })
+  expect(phone([...many(100), ...many(6, lost)])).toMatchObject({
+    passedAtWorst: 94,
+    goalMet: null,
+  })
+  // They would take the place of older ones, as any miss does.
+  expect(phone([...many(5, missed('slow')), ...many(95), lost])).toMatchObject({
+    passed: 95,
+    passedAtWorst: 95,
+    goalMet: true,
+  })
+  // Already short of it, whatever they were.
+  expect(phone([...many(94), ...many(6, missed('slow')), lost])).toMatchObject({
+    goalMet: false,
+  })
+  // A pause is no miss that nobody saw.
+  expect(phone([...many(100), ...many(20, paused)])).toMatchObject({
+    unmeasured: 0,
+    passedAtWorst: 100,
+    goalMet: true,
+  })
+})
+
+test('only a pass counts as one', () => {
+  const undecided = start({ verdict: 'undecided', startMs: null })
+  expect(phone([start(), undecided])).toMatchObject({
+    conclusive: 1,
+    passed: 1,
+    unmeasured: 1,
+    neverStarted: 0,
+  })
+})
+
 test('fewer than 100 are partial, and never meet nor miss the goal', () => {
   for (const starts of [many(99), many(99, { verdict: 'missed' })])
     expect(phone(starts)).toMatchObject({

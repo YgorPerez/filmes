@@ -131,6 +131,66 @@ void test('a wait with no end never grows past what the server takes', () => {
   assert.equal(start.outcome().cancelled, true)
 })
 
+/** Lets what a timer set off go on. */
+const settle = () => new Promise<void>((done) => setImmediate(done))
+
+/** A start told by a network that is there or not. */
+function dropping(t: TestContext) {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const net = { there: true, tries: 0 }
+  const got: StartReport[] = []
+  const start = tellStart(phone(), (report) => {
+    net.tries++
+    if (net.there) got.push(report)
+    return Promise.resolve(net.there)
+  })
+  const pass = async (seconds: number) => {
+    for (let i = 0; i < seconds; i++) {
+      t.mock.timers.tick(1000)
+      await settle()
+    }
+  }
+  return { net, got, start, pass }
+}
+
+void test('a stall that the network took with it still gets there, once it is back', async (t) => {
+  const { net, got, start, pass } = dropping(t)
+  start.tell({ type: 'started', at: 0, trigger: 'play' })
+  start.tell({ type: 'picture', at: 3000, moving: true })
+  start.tell({ type: 'sound', at: 3000, state: 'playing' })
+  net.there = false
+  start.tell({ type: 'picture', at: 9000, moving: false })
+  await pass(30)
+  assert.equal(got.length, 2)
+  net.there = true
+  await pass(60)
+  assert.equal(got.length, 3)
+  assert.deepEqual(eventsOf(got[2])?.at(-1), {
+    type: 'picture',
+    at: 9000,
+    moving: false,
+  })
+  // It got there: nothing more is sent.
+  const { tries } = net
+  await pass(600)
+  assert.equal(net.tries, tries)
+})
+
+void test('with no network at all it gives up before the server does', async (t) => {
+  const { net, start, pass } = dropping(t)
+  net.there = false
+  start.tell({ type: 'started', at: 0, trigger: 'play' })
+  await pass(300)
+  // One nobody can judge yet is told whole by the next.
+  assert.equal(net.tries, 1)
+  start.tell({ type: 'failed', at: 7000, why: 'network' })
+  await pass(300)
+  const { tries } = net
+  assert.ok(tries > 3 && tries < 12, String(tries))
+  await pass(3600)
+  assert.equal(net.tries, tries)
+})
+
 /** The page `siteFetch` asks from. */
 const onSite = (t: TestContext) => {
   Object.assign(globalThis, { document: { documentElement: { dataset: {} } } })
@@ -145,8 +205,8 @@ void test('the site sends it alone, also from a page being closed', async (t) =>
     return Promise.resolve(new Response(null, { status: 204 }))
   })
   const report = phone()
-  await sendWebStart()(report)
-  await sendWebStart({ shared: true })(report)
+  assert.equal(await sendWebStart()(report), true)
+  assert.equal(await sendWebStart({ shared: true })(report), true)
   assert.deepEqual(
     asked.map(({ url }) => url),
     ['/api/tv/desfecho', '/api/casa/desfecho'],
@@ -161,11 +221,11 @@ void test('a report that does not get there is said by its kind, and fails nothi
   const answer = t.mock.method(globalThis, 'fetch', () =>
     Promise.resolve(new Response(null, { status: 503 })),
   )
-  await sendWebStart()(phone())
+  assert.equal(await sendWebStart()(phone()), false)
   answer.mock.mockImplementation(() =>
     Promise.reject(new TypeError('https://secret.test')),
   )
-  await sendWebStart()(phone())
+  assert.equal(await sendWebStart()(phone()), false)
   assert.deepEqual(
     warned.mock.calls.map((call) => call.arguments),
     [
@@ -173,4 +233,17 @@ void test('a report that does not get there is said by its kind, and fails nothi
       ['playback start: not told:', 'TypeError'],
     ],
   )
+})
+
+void test('one the server refuses is not sent again, and one it is too busy for is', async (t) => {
+  onSite(t)
+  t.mock.method(console, 'warn', () => undefined)
+  const answer = t.mock.method(globalThis, 'fetch', () =>
+    Promise.resolve(new Response(null, { status: 400 })),
+  )
+  assert.equal(await sendWebStart()(phone()), true)
+  answer.mock.mockImplementation(() =>
+    Promise.resolve(new Response(null, { status: 429 })),
+  )
+  assert.equal(await sendWebStart()(phone()), false)
 })
