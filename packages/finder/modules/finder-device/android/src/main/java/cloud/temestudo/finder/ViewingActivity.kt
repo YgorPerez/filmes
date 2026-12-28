@@ -3935,9 +3935,9 @@ open class ViewingActivity : Activity() {
     /**
      * The debrid downloads the file that comes next, as [look] says: [again] looks once more in a moment, for as long as
      * it takes. Once nobody can tell how that goes, a film stays, and with none on the screen she says whether it looks
-     * [again] or asks for what comes [after] (#4669).
+     * [again] or asks for what comes [after] (#4669). [holds]: the screen stays on meanwhile.
      */
-    private fun waitFor(look: Preparing, first: Boolean, again: () -> Unit, after: () -> Unit) {
+    private fun waitFor(look: Preparing, first: Boolean, holds: Boolean, again: () -> Unit, after: () -> Unit) {
         // From here the wait is the debrid's.
         stages.drop()
         slowStart.drop()
@@ -3954,9 +3954,8 @@ open class ViewingActivity : Activity() {
             }
         } else if (first) sayWait()
         else loading.note(preparingNote(WaitsOver.STARTS, episode != null))
-        // Nobody touches the device meanwhile, and the title is to start on a screen that is on. A look that tells
-        // nothing does not hold it.
-        if (now != null) overlay.holdScreen(!look.unsure) else loading.keepScreenOn = !look.unsure
+        // Nobody touches the device meanwhile, and the title is to start on a screen that is on.
+        if (now != null) overlay.holdScreen(holds) else loading.keepScreenOn = holds
         main.postDelayed(again, LOOK_MS)
     }
 
@@ -4114,7 +4113,7 @@ open class ViewingActivity : Activity() {
                 picking?.clock?.go()
                 return false
             }
-            waitFor(said, first, ::lookAgain) {
+            waitFor(said, first, looks.holds, ::lookAgain) {
                 said.file?.let(preparingFiles::add)
                 looks.end()
                 loading.search(attemptNote())

@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
@@ -222,18 +223,13 @@ class DownloadWaitTest {
         val viewing = waits(tv)
         goesBy(LOOK_MS)
         viewing.looks(12) { preparing(download).also { assertTrue(viewing.lit()) } }
-        viewing.answers(preparing(download, unsure = true))
-        assertFalse("the server cannot tell now", viewing.lit())
-        goesBy(LOOK_MS)
-        viewing.answers(preparing(download))
-        assertTrue("confirmed again", viewing.lit())
-        goesBy(LOOK_MS)
-        viewing.answers(lost)
-        assertFalse("nobody answered", viewing.lit())
-        goesBy(LOOK_MS)
-        viewing.answers(preparing(download))
-        assertTrue(viewing.lit())
-        goesBy(LOOK_MS)
+        // The service falls silent for the two minutes that the server lets it.
+        repeat(12) {
+            viewing.answers(preparing(download, unsure = true))
+            assertTrue("silent for ${it * 10} s", viewing.lit())
+            goesBy(LOOK_MS)
+            assertTrue("and until the next look", viewing.lit())
+        }
         viewing.answers(preparing(download, unknown = true))
         assertTrue(viewing.says(UNKNOWN_PREPARATION))
         assertFalse("the recovery choices", viewing.lit())
@@ -241,6 +237,9 @@ class DownloadWaitTest {
         idle()
         assertTrue(viewing.says(preparingNote(WaitsOver.STARTS)))
         assertFalse("not confirmed yet", viewing.lit())
+        viewing.answers(preparing(download, unsure = true))
+        assertFalse("nor by a look that tells nothing", viewing.lit())
+        goesBy(LOOK_MS)
         viewing.answers(preparing(download))
         assertTrue("confirmed once more", viewing.lit())
         goesBy(LOOK_MS)
@@ -248,6 +247,52 @@ class DownloadWaitTest {
         viewing.button(PREPARATION_NEXT)!!.performClick()
         idle()
         assertFalse("another file is looked for", viewing.lit())
+    }
+
+    @Test fun onThePhoneTheScreenStaysOnWithNoAnswerUntilSheIsAsked() = unanswered(false)
+    @Test fun onTheTvTheScreenStaysOnWithNoAnswerUntilSheIsAsked() = unanswered(true)
+
+    private fun unanswered(tv: Boolean) {
+        val viewing = waits(tv)
+        goesBy(LOOK_MS)
+        viewing.looks(LOST_LOOKS - 1) { lost.also { assertTrue(viewing.lit()) } }
+        assertTrue(viewing.lit())
+        viewing.answers(lost)
+        assertTrue(viewing.says(UNKNOWN_PREPARATION))
+        assertFalse("the recovery choices", viewing.lit())
+    }
+
+    @Test fun onThePhoneAWaitThatNoLookConfirmedDoesNotKeepTheScreenOn() = neverConfirmed(false)
+    @Test fun onTheTvAWaitThatNoLookConfirmedDoesNotKeepTheScreenOn() = neverConfirmed(true)
+
+    private fun neverConfirmed(tv: Boolean) {
+        val viewing = open(tv)
+        repeat(12) {
+            viewing.answers(preparing(download, unsure = true))
+            assertTrue(viewing.says(preparingNote(WaitsOver.STARTS)))
+            assertFalse(viewing.lit())
+            goesBy(LOOK_MS)
+        }
+        viewing.answers(preparing(download, unknown = true))
+        assertTrue(viewing.says(UNKNOWN_PREPARATION))
+        assertFalse(viewing.lit())
+    }
+
+    /** Looks more than a minute apart start the server's two minutes again, and it might never ask her. */
+    @Test fun silenceDoesNotKeepTheScreenOnForEver() {
+        val viewing = waits(false)
+        goesBy(LOOK_MS)
+        val waited = SystemClock.elapsedRealtime()
+        while (viewing.lit()) {
+            assertTrue("held for ${SystemClock.elapsedRealtime() - waited} ms", SystemClock.elapsedRealtime() - waited <= HELD_MS)
+            viewing.looks(6) { lost }
+            viewing.answers(preparing(download, unsure = true))
+            goesBy(LOOK_MS)
+        }
+        assertFalse(viewing.says(UNKNOWN_PREPARATION))
+        assertTrue("the wait goes on", viewing.says(preparingNote(WaitsOver.STARTS)))
+        viewing.answers(preparing(download))
+        assertTrue("and holds it again once confirmed", viewing.lit())
     }
 
     @Test fun onThePhoneCancellingTheWaitLetsTheScreenGo() = cancelled(false)
@@ -298,10 +343,13 @@ class DownloadWaitTest {
         assertEquals(preparingNote(WaitsOver.PAUSED), viewing.notice())
         assertTrue("confirmed", viewing.lit())
         viewing.answers(preparing(download, unsure = true))
-        assertFalse("the server cannot tell now", viewing.lit())
+        assertTrue("silent, with the notice still there", viewing.lit())
+        goesBy(LOOK_MS)
+        viewing.answers(lost)
+        assertTrue("nobody answered", viewing.lit())
         goesBy(LOOK_MS)
         viewing.answers(preparing(download))
-        assertTrue("confirmed again", viewing.lit())
+        assertTrue(viewing.lit())
         viewing.quality("720p")
         assertEquals("Continua em 720p.", viewing.notice())
         assertFalse("cancelled", viewing.lit())
@@ -315,6 +363,30 @@ class DownloadWaitTest {
         answers(preparing(download, unknown = true))
         assertEquals("$UNKNOWN_PREPARATION 1080p não abriu. Continua em 720p.", notice())
     }
+    @Test fun onThePhoneAPausedFilmKeepsTheScreenOnInSilenceUntilThePickFails() = pausedEnds(false) { minuteOfSilence() }
+    @Test fun onTheTvAPausedFilmKeepsTheScreenOnInSilenceUntilThePickFails() = pausedEnds(true) { minuteOfSilence() }
+
+    /** The minute of a pick counts from the first look that tells nothing. */
+    private fun LanguageOrderTest.Viewing.minuteOfSilence() {
+        repeat(6) {
+            answers(if (it % 2 == 0) preparing(download, unsure = true) else lost)
+            assertTrue("silent for ${it * 10} s", lit())
+            goesBy(LOOK_MS)
+        }
+        assertEquals("1080p não abriu. Continua em 720p.", notice())
+    }
+
+    @Test fun onThePhoneAPausedFilmWhosePickNoLookConfirmedDoesNotKeepTheScreenOn() {
+        val viewing = watching()
+        viewing.quality("1080p")
+        repeat(3) {
+            viewing.answers(preparing(download, unsure = true))
+            assertEquals(preparingNote(WaitsOver.PAUSED), viewing.notice())
+            assertFalse(viewing.lit())
+            goesBy(LOOK_MS)
+        }
+    }
+
     @Test fun onThePhoneTheSwapIntoAPausedFilmLetsTheScreenGo() = pausedEnds(false) { swaps() }
     @Test fun onTheTvTheSwapIntoAPausedFilmLetsTheScreenGo() = pausedEnds(true) { swaps() }
     @Test fun onThePhoneLeavingAPausedFilmLetsTheScreenGo() = pausedEnds(false) { finish() }

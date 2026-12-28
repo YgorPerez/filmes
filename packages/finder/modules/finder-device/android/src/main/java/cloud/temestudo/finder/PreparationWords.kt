@@ -30,6 +30,9 @@ internal const val PREPARATION_NEXT = "Próxima fonte"
 /** How long the player lets pass between two looks, and how many in a row may bring no answer at all before she is asked. */
 internal const val LOOK_MS = 10_000L
 internal const val LOST_LOOKS = 12
+/** The longest that [LOST_LOOKS] take, each with all of a request's time: past it without a word that the file is being
+ * prepared, the screen is held no more. */
+internal const val HELD_MS = LOST_LOOKS * (LOOK_MS + PlaybackRecovery.RESOLVER_TIMEOUT_MS)
 
 /** What a look says of the file the play waits for: whether this one told nothing, and whether none did for so long
  * that she is asked. */
@@ -56,6 +59,13 @@ internal class Looks {
 
     val waiting get() = file != null
 
+    /** When a look last said that the file is being prepared; none in a wait that no look confirmed. */
+    private var confirmed: Long? = null
+
+    /** The wait keeps the screen on: from its first confirmation, through looks that tell nothing. The server asks her
+     * after 2 minutes of those, but looks far apart start its time again, so there is an end here too. */
+    val holds get() = confirmed?.let { SystemClock.elapsedRealtime() - it < HELD_MS } == true
+
     /** What the last look says of the wait: [look] from the server, or a request that nobody answered. Null when it is
      * over, or never was one. */
     fun after(look: Preparing?, unanswered: Boolean): Preparing? {
@@ -66,15 +76,26 @@ internal class Looks {
         }
         lost = if (look != null) 0 else lost + 1
         file = look ?: known
-        if (look != null) return look
+        if (look != null) {
+            confirmed = when {
+                look.unknown -> null
+                !look.unsure -> SystemClock.elapsedRealtime()
+                // Another file, of which nothing is known yet.
+                look.file != known?.file -> null
+                else -> confirmed
+            }
+            return look
+        }
         if (lost < LOST_LOOKS) return Preparing(known?.file, unsure = true)
         lost = 0
+        confirmed = null
         return Preparing(known?.file, unknown = true)
     }
 
     fun end() {
         file = null
         lost = 0
+        confirmed = null
     }
 }
 
