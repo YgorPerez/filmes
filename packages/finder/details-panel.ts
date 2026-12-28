@@ -139,6 +139,7 @@ function everyLanguage(detail: SourceDetail, listener: Listener) {
 const IN_PLACE_OF: Record<LeftSource, string> = {
   unopened: 'no lugar de uma fonte que não abriu',
   stopped: 'no lugar de uma fonte que parou de carregar',
+  slow: 'no lugar de uma fonte lenta',
 }
 
 function technicalFacts(playing: NowPlaying): TechnicalFact[] {

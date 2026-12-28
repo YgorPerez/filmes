@@ -62,6 +62,7 @@ internal fun switchNotice(change: Switch): String = when (change) {
     is Switch.Source -> when (change.previous) {
         PlaybackRecovery.LeftSource.UNOPENED -> "A fonte anterior não abriu. "
         PlaybackRecovery.LeftSource.STOPPED -> "A fonte anterior parou de carregar. "
+        PlaybackRecovery.LeftSource.SLOW -> "A fonte anterior estava lenta. "
         null -> ""
     } + "Tocando: " + change.label
     is Switch.Audio -> "Áudio: " + change.label

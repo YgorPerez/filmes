@@ -13,6 +13,8 @@ import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.Player
 import androidx.media3.datasource.ByteArrayDataSource
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.FileDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
@@ -53,10 +55,11 @@ class FileBesideTest {
 
     private fun file(name: String) = checkNotNull(javaClass.classLoader!!.getResource(name)).toExternalForm()
 
-    private fun open(name: String = "keyframes.mkv", silentMs: Long = 60_000): PlayerView {
+    private fun open(name: String = "keyframes.mkv", silentMs: Long = 60_000, slow: SlowTrial? = null,
+                     from: DataSource.Factory = FileDataSource.Factory()): PlayerView {
         val view = titleView(activity, playback)
         stage.addView(view, 0, FrameLayout.LayoutParams(FileBeside.SIDE, FileBeside.SIDE))
-        beside = FileBeside(playback, view, file(name), FileDataSource.Factory(), emptyList(), null, { plays() }, 60_000, silentMs) { said = it }
+        beside = FileBeside(playback, view, file(name), from, emptyList(), null, { plays() }, 60_000, silentMs, slow) { said = it }
         view.player?.setVideoSurface(surface)
         return view
     }
@@ -247,5 +250,50 @@ class FileBesideTest {
         assertFalse(SecondPicture.fits(activity, null))
         decoders.only("video/avc" to CodecProfileLevel.AVCProfileHigh)
         assertFalse("In software", SecondPicture.fits(activity, of(1280, 720)))
+    }
+
+    /** What opens the file comes at once, and the rest at a ninth of what it plays, by the test's clock. */
+    private class Dripping(private val file: DataSource) : DataSource by file {
+        private var began = 0L
+        private var given = 0
+        override fun open(spec: DataSpec): Long {
+            began = SystemClock.elapsedRealtime()
+            return file.open(spec)
+        }
+        override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+            while (given >= 1_500 + (SystemClock.elapsedRealtime() - began) * RATE / 1_000) Thread.sleep(2)
+            return file.read(buffer, offset, minOf(length, 100)).also { given += it }
+        }
+        private companion object { const val RATE = 100L }
+    }
+
+    /** In the place of a slow file (#4999), it shows its picture as any other once it proved that it keeps up. */
+    @Test fun aFileThatKeepsUpTakesTheSlowOnesPlace() {
+        film = FilmPlace(5_000, moving = false)
+        val slow = SlowTrial(FilmFirst(.5)) { 1f }
+        val view = open(slow = slow)
+        val ready = answer()
+        assertEquals(true, slow.keeps)
+        assertEquals(5_000L, ready.at)
+        assertSame(view, ready.player?.view)
+    }
+
+    @Test fun aFileThatDoesNotKeepUpSaysSo() {
+        film = FilmPlace(5_000, moving = false)
+        open(slow = SlowTrial(FilmFirst(.5)) { 1f }, from = { Dripping(FileDataSource()) })
+        pass(25_000)
+        assertTrue("$said", said?.exceptionOrNull() is SlowTrial.TooSlow)
+    }
+
+    @Test fun whileTheFilmReadsFirstItHoldsASecondAndNoMore() {
+        val first = FilmFirst(1.0)
+        val backstage = Backstage(activity, SlowTrial(first) { 1f })
+        assertTrue(backstage.reads(2_000_000, 0))
+        // Nothing more came of the film in three seconds.
+        for (now in 0L..3_500 step 500) first.look(now, now, 4_500 - now, stands = false)
+        assertFalse(backstage.reads(2_000_000, 0))
+        assertTrue("With nothing held and nothing read the player would take itself for broken", backstage.reads(500_000, 0))
+        first.look(4_000, 4_000, 0, stands = true)
+        assertTrue("Only this one helps a film that stands", backstage.reads(2_000_000, 0))
     }
 }

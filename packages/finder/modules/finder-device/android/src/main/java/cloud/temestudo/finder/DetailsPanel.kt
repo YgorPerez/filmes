@@ -38,6 +38,7 @@ internal fun technicalFacts(playing: NowPlaying): List<PanelFact> {
             when (playing.previous) {
                 PlaybackRecovery.LeftSource.UNOPENED -> "no lugar de uma fonte que não abriu"
                 PlaybackRecovery.LeftSource.STOPPED -> "no lugar de uma fonte que parou de carregar"
+                PlaybackRecovery.LeftSource.SLOW -> "no lugar de uma fonte lenta"
                 null -> null
             }),
         fact("Arquivo", detail.release, kind = PanelFact.Kind.FILE),

@@ -138,6 +138,14 @@
     },
     {
       "change": {
+        "kind": "source",
+        "label": "Fonte 2 · 4K · HEVC",
+        "previous": "slow"
+      },
+      "notice": "A fonte anterior estava lenta. Tocando: Fonte 2 · 4K · HEVC"
+    },
+    {
+      "change": {
         "kind": "audio",
         "label": "Alemão · comentário"
       },

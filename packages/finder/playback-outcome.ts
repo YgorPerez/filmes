@@ -50,8 +50,9 @@ export type PlayEnd = keyof typeof PLAY_ENDS
 /** What the app tells of a film that had started (#3245), each in a report of
  * its own. `stalled`: how long it stood still in all, once she leaves it.
  * `switched`: how long after it began it went on from another source by
- * itself. */
-export const PLAY_TROUBLES = ['stalled', 'switched'] as const
+ * itself. `slow`: the same, when it left a source for arriving slower than it
+ * played (#4999), by the route of the source it left. */
+export const PLAY_TROUBLES = ['stalled', 'switched', 'slow'] as const
 type PlayStage = (typeof PLAY_STAGES)[number]
 type PlayReport = {
   route: PlayRoute

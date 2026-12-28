@@ -150,6 +150,9 @@ internal class PlayStages(
     /** The film went on from another source by itself, [ms] after the one it had started. */
     @Synchronized fun switched(ms: Long) = report(JSONObject().put("switched", ms.coerceAtLeast(0)))
 
+    /** The film left a file that came by [via] for being slower than it, [ms] after it began (#4999). */
+    fun slow(ms: Long, via: String) = report(JSONObject().put("slow", ms.coerceAtLeast(0)), via)
+
     /** The tap. A play still on its way was left for this one. */
     @Synchronized fun start() {
         left()
@@ -216,6 +219,6 @@ internal class PlayStages(
         report(told)
     }
 
-    private fun report(told: JSONObject) =
-        send(JSONObject().put("client", "app").put("context", context()).put("route", route).put("stages", told))
+    private fun report(told: JSONObject, via: String = route) =
+        send(JSONObject().put("client", "app").put("context", context()).put("route", via).put("stages", told))
 }
