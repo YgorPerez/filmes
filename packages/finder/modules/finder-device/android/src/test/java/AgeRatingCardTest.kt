@@ -32,7 +32,10 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35], application = Application::class, shadows = [SilentTitle::class, PlayerEvents::class], qualifiers = "w960dp-h540dp-land-mdpi")
 class AgeRatingCardTest {
     @get:Rule val screens = Screens()
-    @After fun letGo() { PlayerEvents.held = null }
+    @After fun letGo() {
+        PlayerEvents.held = null
+        PlayerEvents.at = null
+    }
 
     private fun later(seconds: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(seconds))
 
@@ -137,6 +140,12 @@ class AgeRatingCardTest {
         viewing.answer(source(1, RATED).put("sourceDetails", heights))
         later(0)
         PlayerEvents.held = PlayerEvents.Held(60_000)
+        PlayerEvents.at = 1_000
+        // A film that stands still for so long is left for another.
+        fun goesOn(seconds: Int) = repeat(seconds) {
+            PlayerEvents.at = PlayerEvents.at!! + 1_000
+            later(1)
+        }
         PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_READY)
         later(0)
         fun tap(what: (Button) -> Boolean) {
@@ -146,15 +155,15 @@ class AgeRatingCardTest {
         tap { it.contentDescription?.startsWith("Qualidade: ") == true }
         tap { (it.tag as? String)?.startsWith("quality:") == true && it.text.contains("480p") }
         val notice = viewing.root.allViews.filterIsInstance<PickNotice>().single()
-        later(10)
-        assertFalse("DIAG panel=${viewing.controls.panel.isOpen} notice=${notice.text} asked=${viewing.asked.size} playing=${viewing.player.isPlaying} words=${viewing.root.allViews.filterIsInstance<android.widget.TextView>().filter { it.isShown }.map { "${it.text}" }.toList()}", viewing.controls.shown)
+        goesOn(10)
+        assertFalse(viewing.controls.shown)
         assertEquals("Mudando para 480p…", notice.text.toString())
         assertNull(viewing.rating)
         viewing.answer(JSONObject().put("error", "no_source"))
-        later(1)
+        goesOn(1)
         assertEquals("480p não abriu. Continua em 1080p.", notice.text.toString())
         assertNull(viewing.rating)
-        later(5)
+        goesOn(5)
         assertEquals("", notice.text.toString())
         assertEquals(SAID, viewing.rating)
     }

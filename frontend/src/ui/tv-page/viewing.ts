@@ -311,8 +311,9 @@ export class Viewing {
     void this._open()
   }
 
+  /** None while another file she picked is tried (#4669). */
   get brazilianRating() {
-    return this._found?.brazilianRating
+    return this._pending?.picks ? undefined : this._found?.brazilianRating
   }
 
   private _notice = 0
