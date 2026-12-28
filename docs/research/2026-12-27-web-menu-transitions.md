@@ -180,3 +180,32 @@ node scripts/transition-report.ts /tmp/page-transitions.jsonl
 - `E2E_TRANSITION_MOTION=reduce` pede menos movimento.
 - Para comparar versões, guarde o `.output` de cada uma, troque a pasta entre as rodadas em ABBA e use `E2E_BUILT=1` com o nome dela em `E2E_TRANSITION_BUILD`.
 - O arquivo só tem dados da fixture. Não o commite.
+
+## #4986 em 28/12
+
+### Quanto custa tornar a p?gina inerte
+
+O In?cio da fixture tem 27 cart?es. Para medir uma p?gina maior sem dados reais, repetimos o conte?do das prateleiras no DOM at? ter 12 fileiras de 20 cart?es, cerca de 5.330 elementos. No mesmo documento, alternamos desenhar tudo e usar [content-visibility autom?tico](https://web.dev/articles/content-visibility) nos cart?es de filme. Foram duas rodadas de 12 aberturas e fechamentos por variante, com o mesmo di?logo m?nimo. Cada c?lula traz a mediana em ms do trabalho s?ncrono at? o navegador atualizar os estilos, com tudo desenhado ? com a mudan?a.
+
+| Ambiente         | Abrir 1   | Fechar 1  | Abrir 2   | Fechar 2  | Links fora do desenho | Altura nas duas variantes |
+| ---------------- | --------- | --------- | --------- | --------- | --------------------- | ------------------------- |
+| Desktop          | 44 ? 25   | 45 ? 24   | 51 ? 16   | 47 ? 16   | 142                   | 3.824 px                  |
+| Celular simulado | 372 ? 116 | 421 ? 107 | 368 ? 104 | 308 ? 102 | 152                   | 4.093 px                  |
+
+O PC tinha carga vari?vel. O ganho apareceu nas duas rodadas e numa medi??o anterior mais r?pida (celular simulado, abertura de 129 para 71 ms na segunda rodada). Na fixture original, um trace de reabertura passou de 937 para 701 elementos na principal atualiza??o de estilo. Os clones medem o custo do navegador, sem eventos de React. N?o provam a meta de 100 ms do toque at? a resposta.
+
+A altura reservada acompanha a propor??o do p?ster, a legenda e o segundo t?tulo. Se mudar a tipografia, conferir a hist?ria que compara a altura com todos os cart?es desenhados. A margem de recorte preserva o contorno do foco e a parte do bot?o que sai do cart?o. Sem suporte ? margem o navegador desenha tudo. O cart?o que pede a pr?xima leva continua desenhado para o observador funcionar.
+
+### Onde ainda demora
+
+A experi?ncia anterior na fixture pequena combinava essa mudan?a com montar a folha fechada ao apertar. Descartamos a montagem antecipada porque n?o se separou o benef?cio dela e um gesto cancelado deixava a folha montada. As medianas abaixo em ms s?o dessa experi?ncia, com quatro primeiras aberturas por vers?o pelo mouse e pelo toque, oito reaberturas e doze fechamentos. A rodada interrompida de teclado teve falhas de abertura do rosto na base. N?o h? veredito de 95% para a vers?o final.
+
+| Comando           | Mouse     | Toque simulado | O que falta                                                                                                            |
+| ----------------- | --------- | -------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Cart?o, primeira  | 115 ? 118 | 544 ? 479      | Baixar e iniciar a folha. No teclado, focar antes de apertar antecipa a carga e impede comparar com a abertura a frio. |
+| Cart?o, novamente | 82 ? 75   | 185 ? 117      | Tornar inerte o que continua vis?vel e posicionar o di?logo.                                                           |
+| Cart?o, fechar    | 84 ? 77   | 182 ? 134      | Reativar o restante da p?gina e devolver o foco.                                                                       |
+| Rosto, primeira   | 210 ? 200 | Sem menu       | Painel e rostos sob demanda. A base de teclado incompleta n?o permite concluir.                                        |
+| Rosto, novamente  | 96 ? 84   | Sem menu       | A press?o e o posicionamento ainda deixaram uma de oito acima de 100 ms com mouse.                                     |
+
+Antes da hidrata??o, o script inicial marca o bot?o como ocupado e repete o clique quando o React assume. Outro comando cancela a espera. Falta medir essa linha e conferir em celular f?sico. Recomendamos manter o carregamento por inten??o por enquanto. A diferen?a entre primeira e segunda abertura inclui montagem e execu??o, ent?o atribu?-la inteira aos 34 kB seria exagerar o ganho de baix?-los em todo In?cio. Mudar esse teto depende do Dono.
