@@ -71,6 +71,7 @@ import {
   spokenAudio,
   withAudioFirst,
 } from './language-lists'
+import { recordingsLeft } from './cinema-recording'
 import type { playerEpisodes } from './player-options'
 import {
   sourceLabel,
@@ -1118,6 +1119,8 @@ class NoSource extends Error {
     readonly notAired?: NotAired,
     /** Why a pick found none, when it is known here (#4866). */
     readonly ending?: PickEnding,
+    /** The files of the title, when only recordings are left (#4331). */
+    readonly listing?: Listing,
   ) {
     super('no_source')
   }
@@ -1279,16 +1282,19 @@ async function post(
     throw error
   })
   if (!response.ok && action === 'resolver') {
-    const data = (await response.json().catch(() => null)) as {
-      error?: string
-      tried?: number
-      failures?: Record<string, string>
-      torrents?: Torrent[]
-      debrid?: string
-      language?: string
-      asks?: AskedLanguage
-      notAired?: NotAired
-    } | null
+    const data = (await response.json().catch(() => null)) as
+      | ({
+          error?: string
+          tried?: number
+          failures?: Record<string, string>
+          torrents?: Torrent[]
+          debrid?: string
+          language?: string
+          asks?: AskedLanguage
+          notAired?: NotAired
+          cameraOnly?: boolean
+        } & Listing)
+      | null
     if (!signal?.aborted) remember?.(data?.failures)
     if (data?.error === 'playback_terms') {
       trace?.(response, data.error, true)
@@ -1316,7 +1322,14 @@ async function post(
       )
     // With the question, every file of hers may also be blocked.
     if (code === 'no_source' || data?.asks)
-      throw new NoSource(tried, status, data?.asks, data?.notAired)
+      throw new NoSource(
+        tried,
+        status,
+        data?.asks,
+        data?.notAired,
+        undefined,
+        data?.cameraOnly ? data : undefined,
+      )
     throw new PlaybackProblem(code, tried, status)
   }
   if (!response.ok) {
@@ -1835,6 +1848,9 @@ type Failure = {
   languages?: OfferedLanguage[]
   /** The Episódio has not aired (#4920): the last one that did. */
   last?: LastAired
+  unaired?: true
+  /** Only recordings are left (#4331): she picks one of these, or none. */
+  recordings?: SourceDetail[]
 }
 
 /** Nothing to find yet, unless another language of the title may play. */
@@ -1894,6 +1910,7 @@ function failureOf(
       message: unaired.message,
       actions: ['retry'],
       last: unaired.last,
+      unaired: true,
     }
   // Anything else broke in this page before an answer, as `app_error` does
   // on Android (#2171).
@@ -2103,7 +2120,7 @@ function automaticLanguage(
   if (wanted !== 'original') return wanted || undefined
   return (
     originalAudio.find((code) =>
-      sourceDetails.some((d) => speaks(d.audio, code)),
+      sourceDetails.some((d) => !d.camera && speaks(d.audio, code)),
     ) ?? originalAudio[0]
   )
 }
@@ -2140,7 +2157,7 @@ function languageProgress(
 ) {
   const files = new Set(
     sourceDetails.flatMap((d) =>
-      d.fileId && speaks(d.audio, wanted) ? [d.fileId] : [],
+      d.fileId && !d.camera && speaks(d.audio, wanted) ? [d.fileId] : [],
     ),
   )
   return { total: files.size, tried: [...files].filter(tried).length }
@@ -2236,8 +2253,7 @@ function useSource(
     // A pick that failed over a film that goes on ends no start.
     const goesOn = source && !failed.mediaFailed
     // Nor does one that asks her, or that has not aired: nothing broke.
-    const unaired = failed.refused && failed.code === 'no_source'
-    if (failed.languages || unaired) starts.asks()
+    if (failed.languages || failed.unaired) starts.asks()
     else if (failed.terms || failed.refused || !goesOn)
       starts.fails(whyFailed(failed))
     if (failed.terms || failed.refused) return timer.drop()
@@ -2590,6 +2606,39 @@ function useSource(
       props.profile.preferredAudioLanguage
     void requestPlay({ from: 0, avoid: wanted })
   }
+  /** With only recordings left, the failure says so and offers them (#4331):
+   * nothing else to say of it holds then. */
+  function offeringRecordings(
+    failed: Failure,
+    { sourceDetails = [] }: Listing,
+    tried = 0,
+  ): Failure {
+    const out = [failedFiles.current, preparing.current, blocked.current]
+    const recordings = recordingsLeft(
+      sourceDetails.filter(
+        ({ fileId = '' }) => !out.some((s) => s.has(fileId)),
+      ),
+    )
+    if (!recordings.length || failed.languages || failed.last) return failed
+    const tries = failedFiles.current.size || tried
+    const { message, actions } = resolverRecovery('camera_only', {
+      episode: Boolean(props.episode),
+      tried: tries,
+    })
+    const { mediaFailed, code, status, resume } = failed
+    // Her own limit: with nothing tried, nothing broke.
+    const refused = !tries
+    return {
+      mediaFailed,
+      code,
+      status,
+      resume,
+      refused,
+      message,
+      actions,
+      recordings,
+    }
+  }
   /** The automatic attempts ended on `shown`: what else plays it, and the
    * files Real-Debrid did not block (#2762). */
   async function ranOut(shown: Source, chosen?: number, error?: string) {
@@ -2604,6 +2653,8 @@ function useSource(
       blocked: Object.keys(refused).length,
       motor: engine.hasMotor(),
     })
+    const offered = shown.supplied ? failed : offeringRecordings(failed, shown)
+    if (offered.recordings) return fail(offered, chosen, error)
     if (shown.manual || shown.supplied || chosen || !onlyAudio(props.profile))
       return fail(failed, chosen, error)
     const version = revision.current
@@ -3371,7 +3422,9 @@ function useSource(
   async function chooseSource(next: number, language?: string) {
     if (source && changing && !language && next === source.next)
       return cancelPick(source)
-    const file = source?.sourceDetails?.find((d) => d.next === next)
+    const file = (source ?? listed.current).sourceDetails?.find(
+      (d) => d.next === next,
+    )
     if (!language && file && blocked.current.excludes(file)) return
     return requestPlay({
       from: next - 1,
@@ -4005,6 +4058,7 @@ function useSource(
         : undefined
     const opens =
       kept?.fileId &&
+      (!detailOf(kept)?.camera || isPicked(kept.fileId)) &&
       !blocked.current.has(kept.fileId) &&
       mayStart(props, detailOf(kept) ?? kept, kept.originalAudio) &&
       answersQuality(kept)
@@ -4240,6 +4294,7 @@ function useSource(
             !aside.has(d.fileId) &&
             !failedFiles.current.has(d.fileId) &&
             !blocked.current.has(d.fileId) &&
+            !d.camera &&
             speaks(d.audio, wanted),
         )
         if (!unseen) return found
@@ -4262,12 +4317,14 @@ function useSource(
           d.fileId &&
           !setAsideFor(browserStorage(), wanted).has(d.fileId) &&
           !blocked.current.has(d.fileId) &&
+          !d.camera &&
           (d.resolution ?? 0) <= cap &&
           speaks(d.audio, wanted),
       )
     async function search() {
       let details = tiersOf(
-        source?.sourceDetails ?? [],
+        // A recording is picked before anything played (#4331).
+        (source ?? (manual ? listed.current : undefined))?.sourceDetails ?? [],
         requestedAudio ?? preferredLanguage(),
       ).flat()
 
@@ -4299,6 +4356,7 @@ function useSource(
       function eligible(d: SourceDetail, external = false) {
         return (
           d.next !== listing?.next &&
+          !d.camera &&
           listing?.sources.includes(d.next) &&
           (d.resolution ?? 0) <= cap &&
           (!d.fileId ||
@@ -4748,7 +4806,7 @@ function useSource(
         await ranOut(source, manual ? from + 1 : undefined)
         if (version !== revision.current) return
       } else {
-        const failed =
+        let failed: Failure =
           error instanceof PreviewFailure
             ? {
                 mediaFailed: false,
@@ -4788,6 +4846,9 @@ function useSource(
               refused: !tried.current && !error.tried,
             })
         }
+        // What she plays goes on, and a pick says how it ended.
+        if (!pick && fileFailure(error) && !notAiredOf(error))
+          failed = offeringRecordings(failed, listed.current, Number(manual))
         if (pick && error instanceof NoSource)
           failed.ending =
             error.ending ?? (requestedAudio ? 'no_language' : 'nothing_found')
@@ -5733,7 +5794,10 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
       finish,
       signal,
       remember,
-    )
+    ).catch((error: unknown) => {
+      if (error instanceof NoSource && error.listing) listed(error.listing)
+      throw error
+    })
     const value = (await response.json().catch(() => {
       finish(response, 'malformed')
       throw new PlaybackProblem('app_error')

@@ -33,4 +33,5 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
   - O toque num link que abre o player fica guardado na aba por 60 segundos, e a carga da página conta na espera. Um endereço aberto direto não diz quando ela pediu, e o início fica inconclusivo.
   - Na TV, o relógio começa quando o título chega ou, com PIN, quando ela termina de digitá-lo. O caminho do celular até a TV não entra.
   - Um episódio que ainda não estreou, ou uma pergunta sobre o idioma, encerra o início como inconclusivo. A resposta dela abre outro.
+  - Quando só resta gravação de cinema, o início é uma perda por falta de fonte. A gravação que a pessoa escolhe ali é outro início.
   - O resolvedor devolve a lista e o primeiro arquivo juntos, e o tempo dos dois conta como `list`.

@@ -214,6 +214,31 @@ test('her answer to a question before the film is the start', async () => {
   ])
 })
 
+test('has no source with only cinema recordings left, and the one she picks is another start', async () => {
+  const sourceDetails = [{ next: 1, camera: true, resolution: 1080 }]
+  let picked = false
+  const { send, run, on, starts } = tv(() =>
+    picked
+      ? ok({ url: 'https://link.example/1', next: 1, sourceDetails })
+      : {
+          status: 404,
+          body: { error: 'no_source', cameraOnly: true, sourceDetails },
+        },
+  )
+  await send()
+  await run(2000)
+  expect(starts()).toMatchObject([
+    { trigger: 'play', verdict: 'missed', reason: 'no-source' },
+  ])
+  picked = true
+  on.key('ok')
+  await run(13_000)
+  expect(starts()).toMatchObject([
+    { verdict: 'missed' },
+    { trigger: 'file-confirmed', verdict: 'passed' },
+  ])
+})
+
 const EPISODE = {
   film: 'tt2',
   episodeId: 'tt21',

@@ -54,6 +54,7 @@ import { isDirect } from '../../server/direct-http'
 import { linkAudio } from '../../server/direct-tracks'
 import { audioOf, knownAudio } from '../../server/heard-audio'
 import { acceptedAudio, throughAccepted } from '../../server/accepted-audio'
+import { mayOpen, withRecordings } from '../../server/cinema-recording'
 import {
   householdViewer,
   issueVideo,
@@ -2928,6 +2929,8 @@ type PlaybackRecovery = {
   /** The files are ranked for a converter that is down (#4917). */
   converterDown?: boolean
   failures: Map<string, string>
+  /** The recordings that this play left out (#4331). */
+  recordings?: Set<string>
   signal: AbortSignal | undefined
   from: PlayedFrom
   resume?: ResumeCount
@@ -3355,15 +3358,13 @@ async function independentPlayback(
   viaDebrid: Response,
   {
     authorize,
-    refused,
     own,
-    signal,
+    recovery,
   }: {
     authorize: () => Promise<Outcome<PlaybackCredential>>
-    refused: ReadonlyMap<string, string>
     /** The debrid is the Casa's: a page says that it failed. */
     own: boolean
-    signal: AbortSignal | undefined
+    recovery: PlaybackRecovery
   },
 ) {
   if (!devicePlays(body).independent || asksReadyDebrid(body)) return null
@@ -3374,7 +3375,7 @@ async function independentPlayback(
   if (access instanceof Response) return access
   const blocked = [
     ...(strings(body.blocked) ? body.blocked : []),
-    ...[...refused].flatMap(([file, why]) =>
+    ...[...recovery.failures].flatMap(([file, why]) =>
       why === 'preparing' ? [] : [file],
     ),
   ]
@@ -3382,7 +3383,7 @@ async function independentPlayback(
     engine,
     request,
     { ...body, blocked },
-    signal,
+    recovery,
     own ? error : undefined,
   )
 }
@@ -3397,20 +3398,21 @@ async function torrentPlayback(
   engine: Engine,
   request: PlaybackRequest,
   body: Record<string, unknown>,
-  signal: AbortSignal | undefined,
+  { signal, recordings }: Pick<PlaybackRecovery, 'signal' | 'recordings'>,
   debrid?: string,
 ) {
   const title = await addonTitle(engine, request, body)
   if (!title) return invalid()
-  const options = sourceOptions(body)
+  const options = { ...sourceOptions(body), recordings }
   const found = await torrentSources(request, options, undefined, listing(body))
   if (found.error !== undefined) return addonFailure(found.error)
   const choices = found.choices
     .filter((c) => !options.blocked?.has(playbackFile(c)))
     .map((c) => (isDirect(c) ? c : { ...c, route: 'torrent' as const }))
   if (listing(body)) return response(playbackOptions(choices, body, undefined))
-  if (!choices.length) return response({ error: 'no_source' }, 404)
-  const eligible = choices.filter(
+  const own = choices.filter((c) => mayOpen(c, options))
+  if (!own.length) return response({ error: 'no_source' }, 404)
+  const eligible = own.filter(
     (c) => playsAlone(c, options) && compatibleTorrent(c, request, options),
   )
   preferLastFile(eligible, options)
@@ -3421,7 +3423,7 @@ async function torrentPlayback(
   const step = {
     remaining:
       options.step || found.more
-        ? remainingFiles(options.step ? left : choices, found.toCome)
+        ? remainingFiles(options.step ? left : own, found.toCome)
         : undefined,
     more: found.more,
     rejectedFiles,
@@ -3442,7 +3444,7 @@ async function torrentPlayback(
       title,
       step,
     })
-  const torrents = choices.filter((c) => !isDirect(c))
+  const torrents = own.filter((c) => !isDirect(c))
   return options.torrents || !torrents.length
     ? response({ error: 'no_source' }, 404)
     : torrentList(torrents, options, debrid)
@@ -4019,9 +4021,8 @@ async function debridPlayback(
   return (
     (await independentPlayback(engine, request, body, viaDebrid, {
       authorize,
-      refused: recovery.failures,
       own: !keys[0]?.client.cachedOnly,
-      signal: recovery.signal,
+      recovery,
     })) ?? viaDebrid
   )
 }
@@ -4087,7 +4088,7 @@ function dynamicPlayback(
             authorize,
             recovery,
           )
-        : torrentPlayback(engine, request, body, recovery.signal))
+        : torrentPlayback(engine, request, body, recovery))
       unaired = await unairedEpisode(engine, request, body, credential, answer)
       return withNotAired(answer, unaired)
     },
@@ -4184,6 +4185,7 @@ async function sourceAnswer(
     return response(await playbackEpisodes(engine, request, access.output))
   const body = { ...asked, originalAudio: await originals(engine, asked) }
   if (dynamicSources()) {
+    const recordings = new Set<string>()
     const play = (asking: Record<string, unknown>) =>
       dynamicPlayback(
         engine,
@@ -4191,10 +4193,13 @@ async function sourceAnswer(
         asking,
         access.output,
         authorizePlayback,
-        recovery,
+        { ...recovery, recordings },
       )
     const accepted = acceptedAudio(body)
-    return accepted ? throughAccepted(body, accepted, play) : play(body)
+    const answer = accepted
+      ? await throughAccepted(body, accepted, play)
+      : await play(body)
+    return withRecordings(body, answer, recordings, play)
   }
   const options = playbackSources(request, request.quality)
   if (!options) return response({ error: 'unavailable' }, 503)

@@ -2,6 +2,18 @@
   "sources": [
     {
       "detail": {
+        "next": 3,
+        "resolution": 1080,
+        "codec": "H.264",
+        "size": 2147483648,
+        "addons": ["torrentio"],
+        "camera": true
+      },
+      "summary": "Fonte 3 · 1080p · H.264 · 2 GB · gravação de cinema",
+      "label": "Fonte 3 · 1080p · H.264 · 2 GB · gravação de cinema · Torrentio"
+    },
+    {
+      "detail": {
         "next": 1,
         "resolution": 1080,
         "release": "A.Noite.dos.Mortos.Vivos.1968.1080p.BluRay.x264",

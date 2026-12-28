@@ -1,3 +1,4 @@
+import { RECORDING } from '@filmes/finder/cinema-recording'
 import type { RestrictedFiles } from '@filmes/finder/player-pick'
 import {
   castDelivery,
@@ -49,16 +50,19 @@ export function castSources(
       offersConversion(file, detail)
     )
   })
+  // Only she picks a recording, by its number (#4331).
+  const copies = choices.filter((detail) => !detail.camera)
   const heights = new Set<number>()
   if (quality) heights.add(quality)
-  for (const detail of choices) {
+  for (const detail of copies) {
     if (detail.resolution && !sameFile(file, detail))
       heights.add(detail.resolution)
   }
   const qualities = [...heights].sort((a, b) => b - a)
-  const voices = castVoices(file, choices, profile)
+  const voices = castVoices(file, copies, profile)
   return {
     choices,
+    copies,
     voices,
     report: {
       ...voiceReport(voices),
@@ -67,9 +71,10 @@ export function castSources(
       source,
       sources: choices.map(({ next }) => next),
       sourceNames: choices.map(
-        ({ next, resolution }) =>
+        ({ next, resolution, camera }) =>
           sourceNumber(next) +
-          (resolution ? ' · ' + resolutionLabel(resolution) : ''),
+          (resolution ? ' · ' + resolutionLabel(resolution) : '') +
+          (camera ? ' · ' + RECORDING : ''),
       ),
     },
   }

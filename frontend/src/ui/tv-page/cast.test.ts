@@ -578,6 +578,8 @@ test('Cast offers each playable quality once and confirms the decoded picture', 
         ...files,
         { ...files[1], next: 5 },
         { ...files[0], next: 6, resolution: 2160 },
+        // Only she picks a recording, by its number (#4331).
+        { ...files[1], next: 7, resolution: 480, camera: true },
       ],
     }),
   })

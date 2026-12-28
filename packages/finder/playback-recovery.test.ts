@@ -27,6 +27,9 @@ type Case = {
   onlyHers?: boolean
 }
 const CASES: Case[] = [
+  { error: 'camera_only' },
+  { error: 'camera_only', episode: true, onlyHers: true },
+  { error: 'camera_only', tried: 1 },
   { error: 'no_source' },
   { error: 'no_source', episode: true },
   { error: 'no_source', from: 2 },
