@@ -440,7 +440,9 @@ async function recoveryOpening(
       try {
         return await throughWays(waysOf(source), work, ({ client, id }) =>
           turn.through(client.account, () =>
-            inspectHeld(client, source, id, work),
+            unlessRefused(client, source, () =>
+              inspectHeld(client, source, id, work),
+            ),
           ),
         )
       } catch (error) {
