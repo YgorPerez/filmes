@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [changed, reverted, first]
+        what: [changed, without, forever]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -31,12 +31,17 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           cache-read-only: true
-      # The player as it was before the change, or in the first version of it, which let the screen go in silence.
-      - if: matrix.what != 'changed'
+      # The wait without the screen, or the screen held past the choices.
+      - if: matrix.what == 'without'
+        run: git checkout origin/ticket/4669-bounded-wait-player -- packages/finder/modules/finder-device/android/src/main
+      - if: matrix.what == 'forever'
         run: |
-          M=packages/finder/modules/finder-device/android/src/main
-          git checkout ${{ matrix.what == 'reverted' && 'origin/spec/4669-source-recovery' || '3d9e73071a74b905bd981730bf5ca3c295463b9e' }} -- $M
-          echo 'internal const val HELD_MS = 840_000L' >> $M/java/cloud/temestudo/finder/PreparationWords.kt
+          python3 - <<'P'
+          m='packages/finder/modules/finder-device/android/src/main/java/cloud/temestudo/finder/'
+          for f,a,b in ((m+'PreparationWords.kt','        holds = holds && !unknown\n',''),(m+'PreparationWords.kt','holds = !look.unknown && (','holds = ('),
+              (m+'PlayerLoading.kt','        visibility = VISIBLE\n        keepScreenOn = false\n','        visibility = VISIBLE\n')):
+              s=open(f).read(); assert s.count(a)==1,a; open(f,'w').write(s.replace(a,b))
+          P
       - run: pnpm run prebuild
         working-directory: packages/finder
       - working-directory: packages/finder/android
@@ -46,7 +51,7 @@ jobs:
             -Dorg.gradle.internal.repository.max.retries=5
             -Dorg.gradle.internal.repository.initial.backoff=2000
         run: |
-          ./gradlew -PfinderNoEngine :finder-device:testDebugUnitTest --rerun --tests '*DownloadWaitTest*' --tests '*PickOverTheFilmTest*'
+          ./gradlew -PfinderNoEngine :finder-device:testDebugUnitTest --rerun --tests '*DownloadWaitTest*' --tests '*PickOverTheFilmTest*' --tests '*UnansweredWaitTest*' --tests '*PreparationWordsTest*'
       - if: always()
         run: |
           python3 - <<'P'
@@ -56,7 +61,7 @@ jobs:
               for c in E.parse(f).getroot().iter('testcase'):
                   n+=1; x=c.find('failure'); name=c.get('classname').split('.')[-1]+'.'+c.get('name')
                   if x is not None: bad.append(name+' | '+x.get('message','')[:240].replace('\n',' '))
-                  elif 'DownloadWait' in name or 'OnlyThePhoneSays' in name: print('PASSED',name)
+                  elif 'DownloadWait' in name or 'UnansweredWait' in name or 'OnlyThePhoneSays' in name: print('PASSED',name)
           print('RAN',n,'FAILED',len(bad))
           for b in bad: print('RED',b)
           P
