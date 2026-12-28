@@ -113,12 +113,13 @@ const after = (entry: ServiceEntry, change: ServiceChange): ServiceEntry => {
   switch (change.change) {
     case 'rated':
       return {
-        ...without(entry, 'ratedAt'),
+        ...without(entry, 'ratedAt', 'exact'),
         rating: change.rating,
+        ...(change.exact !== undefined && { exact: change.exact }),
         ...(change.at !== null && { ratedAt: change.at }),
       }
     case 'unrated':
-      return without(entry, 'rating', 'ratedAt')
+      return without(entry, 'rating', 'exact', 'ratedAt')
     case 'state':
       return {
         ...without(entry, 'stateAt'),
@@ -173,6 +174,7 @@ export const titlesOf = (
       ids: Object.fromEntries(Object.entries(change.title.ids)),
       watched: start?.watched ?? [],
       ...(start?.rating !== undefined && { rating: start.rating }),
+      ...(start?.exact !== undefined && { exact: start.exact }),
       ...(start?.ratedAt !== undefined && { ratedAt: start.ratedAt }),
       ...(start?.state !== undefined && { state: start.state }),
       ...(start?.stateAt !== undefined && { stateAt: start.stateAt }),
@@ -241,7 +243,14 @@ export const numbered = Effect.fnUntraced(function* (read: ServiceRead) {
 
 /** A value of the agreement as the service takes it. */
 export function changeOf(
-  { field, value, at }: Pick<Observation, 'field' | 'value' | 'at'>,
+  {
+    field,
+    value,
+    at,
+    exact,
+  }: Pick<Observation, 'field' | 'value' | 'at'> & {
+    readonly exact?: number | undefined
+  },
   title: ServiceTitle,
 ): ServiceChange {
   if (value === null)
@@ -255,7 +264,13 @@ export function changeOf(
       title,
     }
   if (typeof value === 'number')
-    return { change: 'rated', title, rating: value, at }
+    return {
+      change: 'rated',
+      title,
+      rating: value,
+      at,
+      ...(exact !== undefined && { exact }),
+    }
   return value === 'watched'
     ? { change: 'watched', title, at }
     : { change: 'state', title, state: value, at }

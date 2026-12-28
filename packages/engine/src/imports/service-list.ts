@@ -60,6 +60,8 @@ const FIELDS = {
   watched: Schema.Array(Watch),
   /** From 1 to 10. */
   rating: Schema.optionalKey(Schema.Int),
+  /** The service's own score, when it is finer than that. */
+  exact: Schema.optionalKey(Schema.Finite),
   ratedAt: Schema.optionalKey(Schema.String),
   state: Schema.optionalKey(
     Schema.Literals(['planned', 'watching', 'paused', 'left', 'completed']),

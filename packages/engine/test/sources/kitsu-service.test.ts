@@ -84,9 +84,10 @@ const watched = (number: number, at: string | null = null): ServiceChange => ({
   title: { ...show, kind: 'episode', number },
   at,
 })
-const unwatched = (number: number): ServiceChange => ({
+const unwatched = (number: number, counted?: number): ServiceChange => ({
   change: 'unwatched',
   title: { ...show, kind: 'episode', number },
+  ...(counted !== undefined && { counted }),
 })
 const rated = (rating: number): ServiceChange => ({
   change: 'rated',
@@ -133,7 +134,7 @@ test('an entry is its episodes in order, its Nota and its state, by the numbers 
     episode(1, null),
     episode(2, null),
     episode(3, entry.progressedAt),
-    { change: 'rated', title, rating: 8, at: entry.updatedAt },
+    { change: 'rated', exact: 15, title, rating: 8, at: entry.updatedAt },
     { change: 'state', title, state: 'watching', at: entry.updatedAt },
   ])
   expect(list.changes[5]).toMatchObject({
@@ -351,7 +352,71 @@ test('the next episodes raise the progress, with the day she saw the last one', 
     )
 })
 
-test('the progress never goes down, and never jumps over an episode', async () => {
+test('the progress goes down only by its last episodes, from the number both agree on', async () => {
+  const { site, write } = useKitsu()
+  const hers = {
+    notes: 'n',
+    private: true,
+    ratingTwenty: 15,
+    startedAt: NOON,
+    progressedAt: NOON,
+  }
+  site.put(11, { progress: 5, status: 'on_hold', ...hers })
+  // She changed it there since, or nobody knows what it was.
+  for (const counted of [undefined, 4, 6]) {
+    const out = unwatched(5, counted)
+    expect((await write(out)).leftOut).toEqual([out])
+  }
+  expect(site.written).toEqual([])
+  const [last, middle, before] = [
+    unwatched(5, 5),
+    unwatched(2, 5),
+    unwatched(4, 5),
+  ]
+  expect((await write(middle, before, last)).leftOut).toEqual([middle])
+  expect(site.of(11)).toMatchObject({ progress: 3, status: 'on_hold', ...hers })
+  // All of them out, the entry stays.
+  await write(unwatched(1, 3), unwatched(2, 3), unwatched(3, 3))
+  expect(site.of(11)).toMatchObject({ progress: 0, status: 'on_hold', ...hers })
+})
+
+test('a finished entry without its last episode is being watched, with its dates', async () => {
+  const { site, write } = useKitsu()
+  const dates = { startedAt: NOON, finishedAt: NOON, progressedAt: NOON }
+  site.put(11, { status: 'completed', progress: 12, ...dates })
+  await write(unwatched(12, 12))
+  expect(site.of(11)).toMatchObject({
+    status: 'current',
+    progress: 11,
+    ...dates,
+  })
+  // One seen more than once counts another viewing.
+  site.put(11, { status: 'completed', progress: 12, reconsumeCount: 1 })
+  const out = unwatched(12, 12)
+  expect((await write(out)).leftOut).toEqual([out])
+  expect(site.of(11)).toMatchObject({ progress: 12, reconsumeCount: 1 })
+})
+
+test('a paused entry with all of its episodes stays paused', async () => {
+  const { site, write } = useKitsu()
+  site.put(11, { status: 'completed', progress: 12, progressedAt: NOON })
+  await write(stated('paused'))
+  expect(site.of(11)).toMatchObject({ status: 'on_hold', progress: 12 })
+})
+
+test('her own score goes back as it was', async () => {
+  const { site, read, write } = useKitsu()
+  site.put(11, { progress: 1, ratingTwenty: 15 })
+  const [hers] = (await read()).changes.filter(
+    ({ change }) => change === 'rated',
+  )
+  expect(hers).toMatchObject({ rating: 8, exact: 15 })
+  await write(rated(3))
+  await write(hers!)
+  expect(site.of(11)!.ratingTwenty).toBe(15)
+})
+
+test('an unproven removal, and an episode after a gap, stay out', async () => {
   const { site, write } = useKitsu()
   site.put(11, { progress: 5 })
   const changes = [unwatched(5), watched(2), watched(7), unwatched(9)]

@@ -718,11 +718,31 @@ const entriesGoing = Effect.fnUntraced(function* (
   const stays = new Set(
     going.flatMap(({ place, change }) => (again.has(place) ? [change] : [])),
   )
+  /** With the count that a removal goes by, where the service has only that. */
+  const counting = (one: Going): Going =>
+    service.counts && one.change.change === 'unwatched'
+      ? {
+          ...one,
+          change: {
+            ...one.change,
+            counted: Math.max(
+              0,
+              ...byEntry
+                .get(entryOf(one))!
+                .flatMap(({ row, title }) =>
+                  row.field === 'watched' && row.observed[id] === 'watched'
+                    ? [title.number ?? 0]
+                    : [],
+                ),
+            ),
+          },
+        }
+      : one
   return {
     again,
-    going: going.filter(
-      (one) => !stays.has(one.change) && (still || !whole.has(one)),
-    ),
+    going: going
+      .filter((one) => !stays.has(one.change) && (still || !whole.has(one)))
+      .map(counting),
     withheld:
       at !== null && Object.keys(withheld).length > 0
         ? { at, left: withheld }
@@ -1202,11 +1222,27 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
     if (service.states) going = going.map((one) => moved(one, id))
     const changes = [...new Set(going.map(({ change }) => change))]
     if (!(yield* stillHeld())) return nothing
+    const listed = (
+      service.read && changes.length ? yield* readServiceList(slug, id) : []
+    ).filter((entry) => entry.via === 'account')
     const numbers = new Map(
-      (service.read && changes.length ? yield* readServiceList(slug, id) : [])
-        .filter((entry) => entry.via === 'account' && !entry.anime)
+      listed
+        .filter((entry) => !entry.anime)
         .map((entry) => [entry.title, entry.ids]),
     )
+    const base = service.numbers[0]!
+    const finer = new Map(
+      listed.flatMap((entry) =>
+        entry.exact === undefined
+          ? []
+          : [[entry.ids[base] ?? '', entry] as const],
+      ),
+    )
+    /** Her own score there, when `value` is what the Finder read it as. */
+    const exactOf = (title: ServiceTitle, value: Observation['value']) => {
+      const entry = finer.get(title.ids[base] ?? '')
+      return entry?.rating === value ? entry?.exact : undefined
+    }
     const idsOf = (title: ServiceTitle) =>
       numbers.get(title.ids.imdb ?? '') ?? {}
     // The answer can be lost after the service took the write. Keep what goes
@@ -1219,6 +1255,10 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
         const seen = id in row.observed
         const was = is.file.get(place)
         const holder = holderOf(row)
+        const exact =
+          seen && row.field === 'rated' && title.kind !== 'episode'
+            ? exactOf(title, row.observed[id] ?? null)
+            : undefined
         return [
           {
             place,
@@ -1230,6 +1270,7 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
               ? {
                   value: row.observed[id] ?? null,
                   at: row.dates?.[id] ?? null,
+                  ...(exact !== undefined && { exact }),
                 }
               : { value: was?.value ?? null, at: was?.at ?? null },
             created: !is.has(title, holder),

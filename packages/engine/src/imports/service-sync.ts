@@ -41,6 +41,7 @@ import { numOrNull, text } from '../sqlite/row.ts'
 import { type Connection, Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
 import {
   agreements,
+  isHeld,
   forgetAgreement,
   isOurs,
   dropHeld,
@@ -1091,6 +1092,9 @@ export interface ServiceSummary {
     readonly titles: number
     readonly of: number
   } | null
+  /** Episódios she took out here that the service still counts, since it can
+   * only take out the last ones. */
+  readonly counted: number
   /** What the Finder wrote there and she may still take back
    * (`undoServiceSends`). */
   readonly undo: {
@@ -1118,6 +1122,17 @@ export const serviceSummary = Effect.fnUntraced(function* (input: {
     stopped: stop
       ? { id: stop.id, at: stop.at, titles: stop.titles, of: stop.of }
       : null,
+    counted: service?.counts
+      ? [...(yield* agreements(person.slug)).values()].filter(
+          (row) =>
+            row.kind === 'episode' &&
+            row.field === 'watched' &&
+            row.value === null &&
+            row.observed[service.id] === 'watched' &&
+            // An undo put it back there, as she asked.
+            !isHeld(row, service.id),
+        ).length
+      : 0,
     undo: yield* undoOf(person.slug, input.service),
     child: yield* childNow(person),
     reads: service !== undefined && service.read !== null,

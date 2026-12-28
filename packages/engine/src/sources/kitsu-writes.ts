@@ -7,10 +7,13 @@ import { traktTimestamp } from './Source.ts'
 
 // What goes to Kitsu of each title (#4200), by what her entry there has right before the write. The rules:
 //
-// - The progress never goes down, and only goes up by the next episode: it is a count, so a later one would mark the ones
-//   between as watched. What does not fit is left out, and is tried again.
+// - The progress is a count, so it only goes up by the next episode: a later one would mark the ones between as watched.
+// - It only goes down by its last episodes, and only while it is the number that Kitsu and the Finder agree on (`counted`):
+//   anything else there is news of hers. One from the middle stays counted.
+// - What does not fit is left out, and is tried again.
 // - An entry leaves whole only as the sync says so, and not when it has notes or a rewatch, which the Finder does not show.
-// - The score is only touched when it is another Nota: 15 there and 16 are both an 8 here, and hers stays.
+// - The score is only touched when it is another Nota: 15 there and 16 are both an 8 here, and hers stays. An undo has the
+//   very one it was (`exact`).
 // - A status always goes with a progress, or Kitsu would choose one.
 
 export const KITSU_STATUS = {
@@ -160,29 +163,43 @@ export function planOf(
     last = at
   }
   const raised = progress > before
+  // Never in a save that raises it: the count would not say which one left.
+  if (entry && !film && !raised && !entry.rewatching && entry.rewatches === 0) {
+    const out = new Set(
+      changes.flatMap((one) =>
+        one.change === 'unwatched' && one.counted === before
+          ? [numberOf(one.title)]
+          : [],
+      ),
+    )
+    while (out.has(progress)) progress -= 1
+  }
+  const lowered = progress < before
+  const until = lowered ? progress : Math.max(seen.until, progress)
 
   let status: KitsuStatus = entry?.status ?? 'current'
   let twenty = entry?.twenty ?? null
   for (const one of changes) {
-    if (one.change === 'unwatched' && numberOf(one.title)! <= seen.until)
+    if (one.change === 'unwatched' && numberOf(one.title)! <= until)
       leftOut.push(one)
     else if (one.change === 'rated') {
-      if (twenty === null || tenOf(twenty) !== one.rating)
+      if (one.exact !== undefined) twenty = one.exact
+      else if (twenty === null || tenOf(twenty) !== one.rating)
         twenty = one.rating * 2
     } else if (one.change === 'unrated') twenty = null
   }
   const full = anime.episodes !== null && progress >= anime.episodes
   if (raised && (film || full)) status = 'completed'
-  else if (raised) status = 'current'
+  else if (raised || (lowered && status === 'completed')) status = 'current'
   for (const one of changes) {
     if (one.change === 'unlisted') leftOut.push(one)
     if (one.change !== 'state') continue
-    const watched = Math.max(seen.until, progress) > 0
+    const watched = until > 0
     const fits =
       one.state === 'planned'
         ? !watched
         : one.state === 'completed'
-          ? status === 'completed'
+          ? status === 'completed' || (full && !entry?.rewatching)
           : !film || (one.state === 'left' && !watched)
     if (!fits) leftOut.push(one)
     // It has seen all of it by now, and that is where Kitsu puts it.
@@ -197,15 +214,16 @@ export function planOf(
   )
   if (!entry && !placed && !rated && !listed) return { leftOut }
   const moved = status !== entry?.status
-  if (entry && !raised && !rated && !moved) return { leftOut }
+  const counts = raised || lowered
+  if (entry && !counts && !rated && !moved) return { leftOut }
   const first = watches.find(({ number }) => number === 1)?.at ?? null
   return {
     leftOut,
     save: {
       status,
       attributes: {
-        ...((!entry || raised || moved) && { status }),
-        ...((!entry || raised) && { progress }),
+        ...((!entry || counts || moved) && { status }),
+        ...((!entry || counts) && { progress }),
         ...(rated && { ratingTwenty: twenty }),
         ...(raised &&
           first !== null &&
@@ -215,14 +233,18 @@ export function planOf(
           last !== null &&
           !entry?.finishedAt && { finishedAt: instantOf(last) }),
       },
-      progressedAt: raised
-        ? // The end of a finished one has gone with the save.
-          last === null || (status === 'completed' && !entry?.finishedAt)
+      // Any save of a full one that is not finished would finish it.
+      progressedAt:
+        full && status !== 'completed'
           ? null
-          : instantOf(last)
-        : entry && moved
-          ? entry.progressedAt
-          : null,
+          : raised
+            ? // The end of a finished one has gone with the save.
+              last === null || (status === 'completed' && !entry?.finishedAt)
+              ? null
+              : instantOf(last)
+            : entry && (lowered || moved)
+              ? entry.progressedAt
+              : null,
     },
   }
 }

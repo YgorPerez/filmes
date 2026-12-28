@@ -403,7 +403,14 @@ const changesOf = (
     at: i + 1 === seen ? last : null,
   }))
   if (twenty !== null)
-    changes.push({ change: 'rated', title, rating: tenOf(twenty), at: savedAt })
+    changes.push({
+      change: 'rated',
+      title,
+      rating: tenOf(twenty),
+      at: savedAt,
+      // Between two of ours: only an undo needs to know.
+      ...(twenty % 2 !== 0 && { exact: twenty }),
+    })
   if (!film || (state !== 'watching' && state !== 'paused'))
     changes.push({ change: 'state', title, state, at: savedAt })
   return { changes, sure }
@@ -730,8 +737,7 @@ const put = (
     // Its own rules moved it: a paused one with its last episode is finished.
     if (saved.status !== status)
       saved = yield* save(ask, user, anime, saved.id, { status })
-    // With no status in it, this one would finish it again.
-    else if (progressedAt !== null)
+    if (saved !== null && progressedAt !== null)
       yield* save(ask, user, anime, saved.id, { progressedAt })
     return true
   })
@@ -830,6 +836,7 @@ export const kitsuService = (
     scale: { max: 20, step: 1 },
     connection,
     oneEntry: true,
+    counts: true,
     entryDates: true,
     account: (person, lease) =>
       asking(person, lease, (ask) => Effect.map(userOf(ask), (id) => ({ id }))),

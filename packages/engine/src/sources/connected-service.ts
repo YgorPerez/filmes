@@ -147,6 +147,9 @@ export type ServiceChange =
        * are the same ten steps): the service turns it from and to its own
        * scale. */
       readonly rating: number
+      /** The service's own score, when it is finer than `rating` tells: an
+       * undo puts that one back. */
+      readonly exact?: number
       readonly at: string | null
     }
   | {
@@ -164,6 +167,9 @@ export type ServiceChange =
       readonly title: ServiceTitle
       /** Only these viewings of an `unwatched` title. */
       readonly plays?: readonly string[]
+      /** On a service that `counts`: the number that it and the Finder agree
+       * on. With any other one there, or none here, nothing is lowered. */
+      readonly counted?: number
       readonly leaves?: Leaves
     }
 
@@ -219,7 +225,7 @@ export interface LiveService {
   /** The numbers it takes and gives. */
   readonly numbers: readonly NumberBase[]
   /** Its own scores: from `step` to `max`. One finer than ten steps loses
-   * detail in `rating`, so its own score comes back changed. */
+   * detail in `rating`, and says it in `exact`. */
   readonly scale: { readonly max: number; readonly step: number }
   readonly connection: ServiceConnection
   /** Accepts each episode by its own IMDb number. */
@@ -232,6 +238,9 @@ export interface LiveService {
    * same Nota with a new date is no edit of hers, and one the Finder sent has
    * the time it got there. */
   readonly entryDates?: true
+  /** It keeps how many episodes of an entry she has seen, and not which: only
+   * the last ones can be taken out. */
+  readonly counts?: true
   /** It counts every viewing: a watch sent twice is there twice, and only an
    * `unwatched` with its `plays` spares the others. What goes there is in
    * `imports/service-plays.ts`. */
