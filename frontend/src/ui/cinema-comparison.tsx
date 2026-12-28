@@ -34,6 +34,7 @@ async function readMaps(
   try {
     return await refresh(request, signal)
   } catch (error) {
+    // The viewer cancelled or changed criteria. No provider failure occurred.
     if (signal?.aborted) return []
     reportFailure({
       operation: 'action',
@@ -117,12 +118,20 @@ export function useChecks(refresh: Refresh = async () => [], film = false) {
     setProgress((current) => current && { ...current, cancelled: true })
   }
 
+  const comparing =
+    !!progress && !progress.cancelled && progress.done < progress.total
+
   async function read(request: SeatRequest, compare = false) {
-    if (active.current) return
+    if (active.current) {
+      if (compare || !comparing) return
+      cancel()
+    }
     const controller = new AbortController()
     active.current = controller
     setPending(request)
     if (compare) {
+      // A new search invalidates previous checkout confirmations.
+      setChecks(new Map())
       const queue = request.ids.values()
       setProgress({ done: 0, total: request.ids.length, cancelled: false })
       async function worker() {
@@ -141,7 +150,14 @@ export function useChecks(refresh: Refresh = async () => [], film = false) {
       setPending(null)
     }
   }
-  return { checks, read, pending, progress, cancel }
+  return {
+    checks,
+    read,
+    pending: comparing ? null : pending,
+    progress,
+    cancel,
+    comparing,
+  }
 }
 
 export function useInventory(

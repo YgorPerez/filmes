@@ -7,6 +7,7 @@ import {
   googleLogin,
   loginAsBruno,
   reactHydrated,
+  snap,
   snapSizes,
   test,
 } from './support'
@@ -135,18 +136,31 @@ test(
 
 test('direct and legacy links open the exact pre-sale listing', async ({
   page,
-}) => {
+}, info) => {
   await loginAsBruno(page)
   await page.goto('/filme/tt9000101#no-cinema')
   const article = await expectListing(page, 'O Farol de Areia')
   await expect(article).toContainText('Pré-venda')
   await page.goto('/cinemas?filme=O%20Farol%20de%20Areia&programacao=toda')
-  await expect(
-    page.getByRole('searchbox', { name: 'Buscar filme' }),
-  ).toHaveValue('O Farol de Areia')
-  const legacy = page.getByRole('article')
-  await expect(legacy.getByRole('heading')).toHaveText('O Farol de Areia')
-  await expect(legacy).toContainText('Pré-venda')
+  await expect(page).toHaveURL(/tt9000101#no-cinema$/)
+  await expectListing(page, 'O Farol de Areia')
+  await snap(page, info, '4722-legacy-after')
+})
+
+test('sign-in resolves a verified legacy shortcut to the film', async ({
+  page,
+}) => {
+  await page.goto('/cinemas?filme=As%20Horas%20Lentas&programacao=toda')
+  await googleLogin(page, 'bruno@example.org')
+  await expect(page).toHaveURL(/tt9000104#no-cinema$/)
+  await expectListing(page, 'As Horas Lentas')
+})
+
+test('an ambiguous all-sale title stays in the search', async ({ page }) => {
+  await loginAsBruno(page)
+  await page.goto('/cinemas?filme=Reprise&programacao=toda')
+  await expect(page.getByRole('searchbox')).toHaveValue('Reprise')
+  await expect(page.getByRole('tab', cinema)).toHaveCount(0)
 })
 
 test('show both venues only for spellings verified against the same film', async ({

@@ -507,9 +507,10 @@ export async function firstPageOptions(
 }
 
 async function programmeOf(search: GallerySearch) {
-  if (!search.cinema) return undefined
+  if (!search.cinema) return { filters: {}, warning: undefined }
   const { cinemaProgramme } = await import('./cinema-matches')
-  return cinemaProgramme()
+  const { filmIds, warning } = await cinemaProgramme()
+  return { filters: { filmIds }, warning }
 }
 
 type GalleryPageOptions = {
@@ -538,7 +539,7 @@ async function readGalleryPage(
           ...browseRequestOf(request, subject),
           cursor,
           within,
-          ...(programme && { filmIds: programme.filmIds }),
+          ...programme.filters,
         }),
         owner,
       )
@@ -549,7 +550,7 @@ async function readGalleryPage(
   const options = galleryValueOf(await engine.run(browseOptions, owner))
   const page = await (reading ?? (options && read(knownMoods(search, options))))
   if (options === null || page === null) return null
-  const warnings = galleryWarnings(page.warnings, programme?.warning)
+  const warnings = galleryWarnings(page.warnings, programme.warning)
   return { page, options, warnings }
 }
 
@@ -627,7 +628,7 @@ async function galleryCount(
       browseCount({
         ...request,
         within,
-        ...(programme && { filmIds: programme.filmIds }),
+        ...programme.filters,
       }),
       owner,
     ),
@@ -676,7 +677,7 @@ async function tagFiltersOf(
   const programme = await programmeOf(search)
   const request = {
     ...browseRequestOf(knownMoods(search, options), about),
-    ...(programme && { filmIds: programme.filmIds }),
+    ...programme.filters,
     within,
   }
   return listed ? listed(request) : request

@@ -1,4 +1,4 @@
-import { expect, loginAsBruno, test } from './support'
+import { expect, loginAsBruno, snap, test } from './support'
 
 test(
   'compare six times in one search without moving the chosen time',
@@ -76,6 +76,7 @@ test(
     await expect(
       selected.getByRole('button', { name: /Comprar.*18:10/ }),
     ).toBeInViewport()
+    await expect(button(/Comprar.*18:10/)).toHaveCount(1)
     await expect(chosen).toBeFocused()
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
     const y = await page.evaluate(() => scrollY)
@@ -83,5 +84,53 @@ test(
     await expect(button(/Comprar/)).toHaveCount(0)
     await expect(chosen).toBeFocused()
     expect(await page.evaluate(() => scrollY)).toBe(y)
+    await selected
+      .getByRole('button', { name: /Tentar de novo.*18:10/ })
+      .click()
+    await expect(button(/Comprar.*18:10/)).toHaveCount(1)
+    expect(
+      await selected.evaluate((node) => node.contains(document.activeElement)),
+    ).toBe(true)
+    expect(await page.evaluate(() => scrollY)).toBe(y)
+  },
+)
+
+test(
+  'act on a completed result while other maps are pending',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    await loginAsBruno(page)
+    await page.goto('/filme/tt9000104#no-cinema')
+    const panel = page.getByRole('tabpanel', { name: 'No cinema' })
+    const button = (name: RegExp) => panel.getByRole('button', { name })
+    const held = Promise.withResolvers<void>()
+    let calls = 0
+    await page.route('**/_serverFn/**', async (route) => {
+      if (route.request().method() === 'POST') {
+        calls++
+        if (calls === 3 || calls === 4) await held.promise
+      }
+      await route.continue()
+    })
+    await button(/Encontrar lugares juntos/).click()
+    await expect(panel.getByText(/2 de 6/)).toBeVisible()
+    const buy = button(/Comprar.*14:10/)
+    await expect(buy).toBeEnabled()
+    await snap(page, info, '4722-compare-after')
+    await buy.click()
+    await expect(panel.getByText(/Busca cancelada/)).toBeVisible()
+    held.resolve()
+    await expect(button(/Copiar assentos/)).toBeVisible()
+    expect(calls).toBe(5)
+    await button(/14:10.*Verificar assentos/).click()
+    await expect(buy).toHaveCount(1)
+    await expect(button(/Copiar assentos/)).toHaveCount(0)
+    await button(/13:10.*Verificar assentos/).click()
+    const retry = panel
+      .getByRole('article')
+      .getByRole('button', { name: /Tentar de novo/ })
+    await retry.click()
+    await expect(retry).toBeFocused()
+    await expect.poll(() => calls).toBe(8)
   },
 )

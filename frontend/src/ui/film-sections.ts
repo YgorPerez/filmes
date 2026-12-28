@@ -1,3 +1,4 @@
+import { CINEMA_ANCHOR } from '#/content/paths'
 import type { FilmPage, FilmDetails, FilmPageViewer } from '@filmes/engine'
 import { SEASONS_ANCHOR } from '#/content/person-action'
 import {
@@ -46,7 +47,7 @@ export const PEOPLE_SECTION_ID = 'fatos-de-cada-um'
 export const TAB_IDS: Record<TitleTab, string> = {
   episodes: 'episodios',
   about: 'sobre',
-  cinema: 'no-cinema',
+  cinema: CINEMA_ANCHOR,
   cast: 'elenco',
   similar: 'parecidos',
 }

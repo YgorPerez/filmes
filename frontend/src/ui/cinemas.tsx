@@ -38,87 +38,92 @@ const CinemaCheckout = lazy(() => import('./cinema-checkout'))
 const fold = (text: string) =>
   text.trim().normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 
-function CheckSeats({
-  item,
-  inventory,
-  compact,
-  select,
-  selected,
-}: {
-  select?: () => void
-  selected?: boolean
-  compact?: boolean
-  item: Showtime
-  inventory: Inventory
-}) {
+type TimeProps = { item: Showtime; inventory: Inventory }
+
+function CheckSeats({ item, inventory }: TimeProps) {
   const [pending, setPending] = useState(false)
-  const time = useRef<HTMLButtonElement>(null)
-  // Make room on tap after reserving the result slot, never on a slow response.
-  useLayoutEffect(() => {
-    const target = time.current
-    if (
-      selected &&
-      pending &&
-      target &&
-      target.getBoundingClientRect().bottom > window.innerHeight * 0.42
-    )
-      target.scrollIntoView({ block: 'start' })
-  }, [selected, pending])
   async function check() {
-    if (inventory.pending) return
-    select?.()
     setPending(true)
     await inventory
       .check({ ids: [seatCheckKey(item)], purchase: false })
       .finally(() => setPending(false))
   }
   return (
-    <div className={compact ? 'flex flex-col' : 'flex flex-wrap gap-2'}>
+    <div className="flex flex-wrap gap-2">
       {item.canCheckSeats && (
         <Button
           variant="secondary"
-          aria-label={
-            compact
-              ? [
-                  item.time,
-                  pending ? 'Verificando assentos' : 'Verificar assentos',
-                  item.title,
-                  dateLabel(item.day),
-                  item.room,
-                  item.cinema.name,
-                ].join(' · ')
-              : undefined
-          }
+          onClick={check}
+          disabled={!!inventory.pending}
+          aria-busy={pending}
+        >
+          {pending ? 'Verificando assentos' : 'Verificar assentos'} ·{' '}
+          {item.time}
+        </Button>
+      )}
+      <ShowtimeLink showtime={item} />
+    </div>
+  )
+}
+
+function checkingTime({ pending }: Inventory, id: string) {
+  return !!pending && !pending.purchase && pending.ids[0] === id
+}
+
+function FilmTime({
+  item,
+  inventory,
+}: {
+  item: Showtime
+  inventory: FilmInventory
+}) {
+  const time = useRef<HTMLButtonElement>(null)
+  const id = seatCheckKey(item)
+  const selected = inventory.selected === id
+  const pending = selected && checkingTime(inventory, id)
+  // Make room on tap after reserving the result slot, never on a slow response.
+  useLayoutEffect(() => {
+    const target = time.current
+    if (
+      pending &&
+      target === document.activeElement &&
+      target &&
+      target.getBoundingClientRect().bottom > window.innerHeight * 0.42
+    )
+      target.scrollIntoView({ block: 'start' })
+  }, [pending])
+  return (
+    <div className="flex flex-col">
+      {item.canCheckSeats && (
+        <Button
+          variant="secondary"
+          aria-label={[
+            item.time,
+            pending ? 'Verificando assentos' : 'Verificar assentos',
+            item.title,
+            dateLabel(item.day),
+            item.room,
+            item.cinema.name,
+          ].join(' · ')}
           ref={time}
           className="scroll-mt-[20svh]"
-          onClick={check}
-          disabled={!compact && !!inventory.pending}
+          onClick={() => !inventory.pending && inventory.choose?.(id)}
           aria-disabled={!!inventory.pending}
           aria-pressed={selected}
           selected={selected}
           aria-busy={pending}
         >
-          {compact ? (
-            <strong className="tabular-nums">
-              {item.time}
-              {pending && (
-                <span className="absolute" aria-hidden="true">
-                  …
-                </span>
-              )}
-            </strong>
-          ) : (
-            (pending ? 'Verificando assentos' : 'Verificar assentos') +
-            ' · ' +
-            item.time
-          )}
+          <strong className="tabular-nums">
+            {item.time}
+            {pending && (
+              <span className="absolute" aria-hidden="true">
+                …
+              </span>
+            )}
+          </strong>
         </Button>
       )}
-      <ShowtimeLink
-        showtime={item}
-        fallback={compact && item.canCheckSeats}
-        compact={compact}
-      />
+      <ShowtimeLink showtime={item} fallback={item.canCheckSeats} compact />
     </div>
   )
 }
@@ -163,7 +168,11 @@ function ShowtimeLink({
   )
 }
 
-type FilmInventory = Inventory & { detail?: (item: Showtime) => ReactNode }
+type FilmInventory = Inventory & {
+  selected?: string
+  choose?: (id: string) => void
+  detail?: (item: Showtime) => ReactNode
+}
 
 type FilmTimesProps = {
   compact?: boolean
@@ -215,6 +224,26 @@ function shortTag(feature: string) {
   return feature
 }
 
+function RoomTags({ item }: { item: Showtime }) {
+  const { day, room, features, preSale } = item
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 text-caption">
+      {[...new Set(features)].map((feature) => (
+        <span
+          key={feature}
+          className="rounded-sm bg-sunken px-2 py-1 font-bold"
+        >
+          <span aria-hidden="true">{shortTag(feature)}</span>
+          <span className="sr-only">{feature}</span>
+        </span>
+      ))}
+      <span className="text-fg-2">
+        {[dateLabel(day).slice(0, 5), room, saleLabel(preSale)].join(' · ')}
+      </span>
+    </div>
+  )
+}
+
 function RoomTimes({
   compact,
   items: times,
@@ -231,20 +260,7 @@ function RoomTimes({
     <div className="flex flex-col gap-2 border-t border-line pt-3">
       {!compact && <p className="text-body-m font-bold">{label(cinema)}</p>}
       {compact ? (
-        <div className="flex flex-wrap items-center gap-1.5 text-caption">
-          {[...new Set(features)].map((feature) => (
-            <span
-              key={feature}
-              className="rounded-sm bg-sunken px-2 py-1 font-bold"
-            >
-              <span aria-hidden="true">{shortTag(feature)}</span>
-              <span className="sr-only">{feature}</span>
-            </span>
-          ))}
-          <span className="text-fg-2">
-            {[dateLabel(day).slice(0, 5), room, saleLabel(preSale)].join(' · ')}
-          </span>
-        </div>
+        <RoomTags item={item} />
       ) : (
         <p className="text-caption text-fg-2">
           {[dateLabel(day), room, ...features, saleLabel(preSale)].join(' · ')}
@@ -286,20 +302,14 @@ function TimeChoices({
   items,
   inventory,
 }: Pick<FilmTimesProps, 'compact' | 'items' | 'inventory'>) {
-  const [selected, select] = useState<string>()
-  const chosen = items.find((item) => item.id === selected)
+  const chosen =
+    compact && items.find((item) => seatCheckKey(item) === inventory.selected)
+  const Time = compact ? FilmTime : CheckSeats
   return (
     <>
       <div className="flex flex-wrap gap-2">
         {items.map((item) => (
-          <CheckSeats
-            compact={compact}
-            key={item.id}
-            item={item}
-            inventory={inventory}
-            select={compact ? () => select(item.id) : undefined}
-            selected={compact ? item.id === selected : undefined}
-          />
+          <Time key={item.id} item={item} inventory={inventory} />
         ))}
       </div>
       {chosen && <div className="min-h-80">{inventory.detail?.(chosen)}</div>}
@@ -452,16 +462,14 @@ function filmSelection(
   return { exact: titles, days: [...days].sort() }
 }
 
-export function Cinemas({
+function useListings({
   refresh,
   initialTitle,
   initialTitles,
   filmTitles,
-  today,
   allShowtimes = false,
   owner,
   schedules,
-  location,
 }: CinemasProps) {
   const radius = useCinemaRadius(owner)
   const [search, setSearch] = useState(initialTitle ?? '')
@@ -488,6 +496,42 @@ export function Cinemas({
     selectedDays,
   )
   const { results, missing, excluded, blocks } = selection
+  const visible = showResults(schedules, filters, selection)
+  return {
+    radius,
+    days,
+    selectedDays,
+    filters,
+    inventory,
+    visible,
+    searchProps: { search, setSearch, mode, setMode, schedules },
+    common: { items: results, radius, blocks, missing },
+    excluded,
+  }
+}
+
+function filmCriteria({
+  inventory,
+  filters,
+  radius,
+  common,
+}: ReturnType<typeof useListings>) {
+  return JSON.stringify([
+    inventory.criteria,
+    [...filters.days],
+    filters.from,
+    filters.until,
+    radius.km,
+    radius.origin,
+    [...radius.favorites],
+    common.items.map(seatCheckKey),
+  ])
+}
+
+export function Cinemas(props: CinemasProps) {
+  const { schedules, refresh, today, location } = props
+  const listing = useListings(props)
+  const { radius, days, filters, inventory, visible, common } = listing
   const distance = (
     <CinemaRadius
       location={location}
@@ -495,12 +539,13 @@ export function Cinemas({
       cinemas={schedules.map((schedule) => schedule.cinema)}
     />
   )
-  const coverage = <Coverage schedules={schedules} days={selectedDays} />
-  const comparison = <SeatComparison items={results} inventory={inventory} />
-  const exclusions = <Exclusions excluded={excluded} compact={!!days} />
-  const programme = (
-    <>
-      {days ? (
+  const coverage = (
+    <Coverage schedules={schedules} days={listing.selectedDays} />
+  )
+  const exclusions = <Exclusions excluded={listing.excluded} compact={!!days} />
+  if (days)
+    return (
+      <div className="flex flex-col gap-4">
         <FilmShowtimeFilters
           days={days}
           today={today}
@@ -509,67 +554,31 @@ export function Cinemas({
         >
           {distance}
         </FilmShowtimeFilters>
-      ) : (
-        <>
-          {distance}
-          <ShowtimeFilters schedules={schedules} filters={filters} />
-          {coverage}
-          {comparison}
-          {exclusions}
-        </>
-      )}
-      {showResults(schedules, filters, selection) &&
-        (days ? (
+        {visible && (
           <FilmChecks
-            key={JSON.stringify([
-              inventory.criteria,
-              [...filters.days],
-              filters.from,
-              filters.until,
-              radius.km,
-              radius.origin,
-              [...radius.favorites],
-              results.map(seatCheckKey),
-            ])}
+            key={filmCriteria(listing)}
             refresh={refresh}
-            items={results}
-            radius={radius}
             filters={filters}
-            blocks={blocks}
-            missing={missing}
+            {...common}
           />
-        ) : (
-          <FilmResults
-            inventory={inventory}
-            blocks={blocks}
-            items={results}
-            radius={radius}
-            missing={missing}
-          />
-        ))}
-      {days && (
-        <>
-          {exclusions}
-          {coverage}
-        </>
-      )}
-    </>
-  )
-  if (filmTitles) return <div className="flex flex-col gap-4">{programme}</div>
+        )}
+        {exclusions}
+        {coverage}
+      </div>
+    )
   return (
     <Screen
       title="Cinemas"
       back={BACK_TO_EXPLORE}
       lead="Escolha um horário para abrir a venda oficial."
     >
-      <CinemaSearch
-        search={search}
-        setSearch={setSearch}
-        mode={mode}
-        setMode={setMode}
-        schedules={schedules}
-      />
-      {programme}
+      <CinemaSearch {...listing.searchProps} />
+      {distance}
+      <ShowtimeFilters schedules={schedules} filters={filters} />
+      {coverage}
+      <SeatComparison items={common.items} inventory={inventory} />
+      {exclusions}
+      {visible && <FilmResults inventory={inventory} {...common} />}
     </Screen>
   )
 }
@@ -586,6 +595,53 @@ function resultMessage(item: Showtime, stale: boolean, excluded: boolean) {
 }
 
 // Keep the slot even if a map expires while the viewer is reading further down.
+function useResultSlot() {
+  const slot = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const node = slot.current
+    if (!node) return
+    const observer = new ResizeObserver(() => {
+      if (node.isConnected) node.style.minHeight = node.offsetHeight + 'px'
+    })
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [])
+  return slot
+}
+
+function RetryCheck({
+  item,
+  inventory,
+  message,
+}: TimeProps & { message: string }) {
+  const retry = useRef<HTMLButtonElement>(null)
+  // Move focus before React detaches the retry button on success.
+  useLayoutEffect(() => {
+    const button = retry.current
+    return () => {
+      if (button && document.activeElement === button)
+        button.parentElement?.focus({ preventScroll: true })
+    }
+  }, [])
+  const id = seatCheckKey(item)
+  return (
+    <>
+      <p role="status">{message}</p>
+      <Button
+        ref={retry}
+        variant="secondary"
+        aria-disabled={!!inventory.pending}
+        aria-busy={checkingTime(inventory, id)}
+        onClick={() =>
+          !inventory.pending && inventory.check({ ids: [id], purchase: false })
+        }
+      >
+        Tentar de novo · {item.time}
+      </Button>
+    </>
+  )
+}
+
 function SeatResult({
   item,
   inventory,
@@ -597,24 +653,12 @@ function SeatResult({
   ranked: ReturnType<typeof filterShowtimes>
   stale: boolean
 }) {
-  const slot = useRef<HTMLDivElement>(null)
   const block = ranked.blocks.get(item)
   const unknown = ranked.missing.get(item)
-  const show = !!block && !stale
-  useLayoutEffect(() => {
-    const node = slot.current
-    if (!node || !show) return
-    const observer = new ResizeObserver(() => {
-      if (node.isConnected) node.style.minHeight = node.offsetHeight + 'px'
-    })
-    observer.observe(node)
-    return () => {
-      observer.disconnect()
-      if (node.contains(document.activeElement))
-        node.focus({ preventScroll: true })
-    }
-  }, [show])
   const id = seatCheckKey(item)
+  const retrying = checkingTime(inventory, id)
+  const show = !!block && !stale && !retrying
+  const slot = useResultSlot()
   return (
     <div
       ref={slot}
@@ -634,41 +678,32 @@ function SeatResult({
           <CinemaCheckout item={item} block={block} inventory={inventory} />
         </Suspense>
       ) : (
-        <>
-          <p role="status">
-            {resultMessage(
-              item,
-              stale,
-              ranked.excluded.some((match) => match.item === item),
-            )}
-          </p>
-          <Button
-            variant="secondary"
-            aria-disabled={!!inventory.pending}
-            onClick={() => inventory.check({ ids: [id], purchase: false })}
-          >
-            Tentar de novo · {item.time}
-          </Button>
-        </>
+        <RetryCheck
+          item={item}
+          inventory={inventory}
+          message={
+            retrying
+              ? 'Verificando assentos'
+              : resultMessage(
+                  item,
+                  stale,
+                  ranked.excluded.some((match) => match.item === item),
+                )
+          }
+        />
       )}
     </div>
   )
 }
 
-function FilmChecks({
-  refresh,
-  filters,
-  ...props
-}: FilmProps & {
-  refresh?: Refresh
-  filters: ReturnType<typeof useShowtimeFilters>
-}) {
-  const { checks, pending, read, progress, cancel } = useChecks(refresh, true)
-  const ids = [
-    ...new Set(
-      props.items.filter((item) => item.canCheckSeats).map(seatCheckKey),
-    ),
-  ]
+type FilmFilters = ReturnType<typeof useShowtimeFilters>
+type Comparison = ReturnType<typeof useChecks>
+
+function rankChecks(
+  props: FilmProps,
+  filters: FilmFilters,
+  checks: Comparison['checks'],
+) {
   const checked = props.items.flatMap((item) => {
     const check = checks.get(seatCheckKey(item))
     return check ? [{ ...item, seatMap: check.map }] : []
@@ -684,6 +719,34 @@ function FilmChecks({
     () => [],
     { showSeatRequirement: false },
   )
+  const ordered = [
+    ...ranked.results,
+    ...ranked.excluded.map(({ item }) => item),
+  ]
+  const expired = (item: Showtime) =>
+    Number(!!checks.get(seatCheckKey(item))?.stale)
+  return { ranked, ordered: ordered.sort((a, b) => expired(a) - expired(b)) }
+}
+
+function checkableIds(items: Showtime[]) {
+  return [
+    ...new Set(items.filter((item) => item.canCheckSeats).map(seatCheckKey)),
+  ]
+}
+
+function FilmChecks({
+  refresh,
+  filters,
+  ...props
+}: FilmProps & {
+  refresh?: Refresh
+  filters: FilmFilters
+}) {
+  const comparison = useChecks(refresh, true)
+  const { checks, pending, read, progress } = comparison
+  const [selected, select] = useState<string>()
+  const ids = checkableIds(props.items)
+  const { ranked, ordered } = rankChecks(props, filters, checks)
   const inventory: Inventory = { pending, check: read, criteria: '' }
   function detail(item: Showtime) {
     const id = seatCheckKey(item)
@@ -698,60 +761,73 @@ function FilmChecks({
     )
   }
   function individual(item: Showtime) {
-    const id = seatCheckKey(item)
-    const result = checked.find((candidate) => seatCheckKey(candidate) === id)
-    if (
-      !result ||
-      (pending &&
-        !pending.purchase &&
-        pending.ids.length === 1 &&
-        pending.ids[0] === id)
+    const result = ordered.find(
+      (candidate) => seatCheckKey(candidate) === selected,
     )
-      return <p role="status">Verificando assentos · {item.time}</p>
-    return detail(result)
+    return detail(result ?? item)
   }
-  const comparing =
-    !!progress && !progress.cancelled && progress.done < progress.total
+  function choose(id: string) {
+    select(id)
+    return read({ ids: [id], purchase: false })
+  }
+  function compare() {
+    if (pending) return
+    select(undefined)
+    return read({ ids, purchase: false }, true)
+  }
   return (
     <>
       {ids.length > 0 && (
-        <div className="flex flex-col gap-2">
-          <Button
-            aria-disabled={!!pending && !comparing}
-            onClick={() =>
-              comparing ? cancel() : read({ ids, purchase: false }, true)
-            }
-          >
-            {comparing ? 'Cancelar busca' : 'Encontrar lugares juntos'}
-          </Button>
-          {progress && (
-            <>
-              <p role="status" className="text-caption">
-                {progress.cancelled ? 'Busca cancelada · ' : ''}
-                {progress.done} de {progress.total} horários · Validade de até
-                30 segundos
-              </p>
-              <div className="flex h-[52svh] max-h-[36rem] flex-col gap-3 overflow-auto">
-                {!checked.length && (
-                  <p role="status" className="text-caption text-fg-2">
-                    {comparing
-                      ? 'Buscando assentos nos mapas…'
-                      : 'Nenhum mapa consultado.'}
-                  </p>
-                )}
-                {ranked.results.map(detail)}
-                {ranked.excluded.map(({ item }) => detail(item))}
-              </div>
-            </>
-          )}
-        </div>
+        <ComparisonPanel comparison={comparison} compare={compare}>
+          {progress &&
+            ordered
+              .filter((item) => seatCheckKey(item) !== selected)
+              .map(detail)}
+        </ComparisonPanel>
       )}
       <FilmResults
         {...props}
         compact
-        inventory={{ ...inventory, detail: individual }}
+        inventory={{ ...inventory, selected, choose, detail: individual }}
       />
     </>
+  )
+}
+
+function ComparisonPanel({
+  comparison: { comparing, cancel, pending, progress },
+  compare,
+  children,
+}: {
+  comparison: Comparison
+  compare: () => void
+  children: ReactNode[] | null
+}) {
+  return (
+    <div className="flex flex-col gap-2">
+      <Button aria-disabled={!!pending} onClick={comparing ? cancel : compare}>
+        {comparing ? 'Cancelar busca' : 'Encontrar lugares juntos'}
+      </Button>
+      {progress && (
+        <>
+          <p role="status" className="text-caption">
+            {progress.cancelled ? 'Busca cancelada · ' : ''}
+            {progress.done} de {progress.total} horários · Validade de até 30
+            segundos
+          </p>
+          <div className="flex h-[52svh] max-h-[36rem] flex-col gap-3 overflow-auto">
+            {!children?.length && (
+              <p role="status" className="text-caption text-fg-2">
+                {comparing
+                  ? 'Buscando assentos nos mapas…'
+                  : 'Nenhum outro mapa consultado.'}
+              </p>
+            )}
+            {children}
+          </div>
+        </>
+      )}
+    </div>
   )
 }
 
