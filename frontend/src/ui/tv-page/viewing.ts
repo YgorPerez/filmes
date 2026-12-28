@@ -16,7 +16,7 @@ import {
   pickQueue,
 } from '@filmes/finder/player-pick'
 import type { Messages } from './words'
-import { recoveryFallback } from '@filmes/finder/playback-recovery'
+import { JUMP_MS, recoveryFallback } from '@filmes/finder/playback-recovery'
 import { appearanceOf, steppedScale } from '@filmes/finder/subtitle-appearance'
 import { steppedDelay } from '@filmes/finder/subtitle-delay'
 import type { TestedTvKind } from '@filmes/engine/tv-kinds'
@@ -51,6 +51,7 @@ import {
 } from './player'
 import { Proof } from './proof'
 import type { Asking, Profile } from './site'
+import { type SlowReady, SlowSource } from './slow-source'
 import {
   type Episode,
   type Found,
@@ -109,6 +110,8 @@ type Given = {
 
 const COUNTDOWN = 10
 const STEP_MS = 10_000
+/** How often it looks at how the film arrives (#5001). */
+const LOOKS_MS = 500
 /** A TV is turned off at the wall, which says nothing to the page. */
 const SAVES_MS = 60_000
 /** How long after a jump the place is where she wants it. */
@@ -204,6 +207,11 @@ export class Viewing {
   private _settling: ReturnType<typeof setTimeout> | undefined
   private _countdown: ReturnType<typeof setInterval> | undefined
   private _clock: ReturnType<typeof setInterval> | undefined
+  private _looks: ReturnType<typeof setInterval> | undefined
+  private _slow: SlowSource | undefined
+  /** When she last jumped, and when the first file of the title began. */
+  private _jumpedAt = -Infinity
+  private _beganAt = 0
 
   private readonly _changed: Given['changed']
   private readonly _player: Player
@@ -228,6 +236,8 @@ export class Viewing {
   start() {
     this._player.heard = (event) => this._heard(event)
     this._clock = setInterval(() => this._tick(), 5000)
+    // A Chromecast has one decoder, and little room (#5001).
+    if (!this._casting) this._looks = setInterval(() => this._look(), LOOKS_MS)
     void this._open()
   }
 
@@ -270,6 +280,41 @@ export class Viewing {
     if (this._view.at !== 'playing' || !this.now().playing) return
     const late = Date.now() - this._savedAt >= SAVES_MS
     if (late || (!this._crossed && this._completed())) void this.save()
+  }
+
+  private _look() {
+    const { video } = this._player
+    if (!video || !this._slow || !this._found) return
+    const counts =
+      this._view.at === 'playing' &&
+      !this._cancelOpening &&
+      performance.now() - this._jumpedAt >= JUMP_MS
+    this._slow.look(video(), this._found, this._heardIn(), counts)
+  }
+  /** With nobody knowing what the film is heard in, it is what she asked for. */
+  private _heardIn() {
+    const language = this._language()
+    if (language && namesLanguage(language)) return language
+    const first = this._accepted?.code || this._tastes.preferredAudioLanguage
+    return first === 'original' ? this._found!.converts.original[0] : first
+  }
+  /** Another file takes the place of a slow one, at the same point. */
+  private _takeOver({ file, probe }: SlowReady, told?: string) {
+    const { position } = this.now()
+    const mine = ++this._turn
+    this._proof.spoil()
+    this._life.replace()
+    this._player.promote!(probe)
+    this._player.seek(position)
+    this._useFile(file, mine)
+    void this._given.ask('desfecho', {
+      client: 'site',
+      route: 'debrid',
+      context: CONTEXT,
+      stages: { slow: Math.round(performance.now() - this._beganAt) },
+    })
+    if (told) this._notify(told)
+    void this._begin()
   }
 
   private async _name(mine: number) {
@@ -443,7 +488,16 @@ export class Viewing {
     if (mine !== this._turn) return
     if (typeof read === 'string')
       return this._given.over({ error: read, tried: 0 })
-    this._files = sources(ask, this._request(opens))
+    const files = sources(ask, this._request(opens))
+    this._files = files
+    this._beganAt = performance.now()
+    this._slow = new SlowSource({
+      files,
+      blocked: this._blocked,
+      maxResolution: this._tastes.maxResolution,
+      now: this.now,
+      takes: (ready, told) => this._takeOver(ready, told),
+    })
     // Where the sender stopped is newer than what was saved.
     const begins = position ?? read
     this._proof.begins(begins)
@@ -505,6 +559,7 @@ export class Viewing {
   /** The files from the next one on, until one opens at `position`. */
   private async _play(position: number) {
     const mine = ++this._turn
+    this._slow!.cancel()
     this._life.replace()
     this._found = undefined
     this._abortPick()
@@ -616,7 +671,7 @@ export class Viewing {
     const stop = new AbortController()
     const cancel = () => stop.abort()
     this._cancelOpening = cancel
-    const next = await this._files!.next(stop)
+    const next = await this._slow!.next(stop)
     if (this._cancelOpening === cancel) this._cancelOpening = undefined
     if (!stop.signal.aborted) return next
   }
@@ -688,6 +743,8 @@ export class Viewing {
       return this._replaceSilent(this._turn)
     }
     this._cancelOpening?.()
+    // The one that got ready beside it may be what broke it: it opens again.
+    if (this._slow!.broke(this._found!, reason)) this._spare = this._found
     this._recover()
   }
   private async _replaceSilent(mine: number) {
@@ -760,6 +817,7 @@ export class Viewing {
   private async _goOn({ episode, season, number, code }: Episode) {
     this._stopCount()
     this._cancelOpening?.()
+    this._slow!.cancel()
     this._spare = this._chosen = undefined
     const mine = ++this._turn
     this._life.replace()
@@ -827,6 +885,7 @@ export class Viewing {
     if (this._view.at !== 'playing') return
     const { position: from, duration } = this.now()
     const to = this._life.seek(position, duration)
+    this._jumpedAt = performance.now()
     this._proof.jumps(to - from)
     if (this._opening) this._opening.position = to
     else this._player.seek(to)
@@ -1182,6 +1241,8 @@ export class Viewing {
     this._abortPick()
     this._stopCount()
     clearInterval(this._clock)
+    clearInterval(this._looks)
+    this._slow?.cancel()
     const player = this._player
     player.heard = () => undefined
     player.pause()

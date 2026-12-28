@@ -35,6 +35,8 @@ export const TV_REASONS = [
   'media_decoding',
   'media_decoder',
   'media_error',
+  /** It arrived slower than it plays (#5001). */
+  'slow',
   'abort_error',
   'error',
   'invalid_state_error',

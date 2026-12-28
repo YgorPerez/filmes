@@ -1,0 +1,241 @@
+// @vitest-environment happy-dom
+// On the page of a TV, a film whose file arrives slower than it plays goes on
+// from another one before it stops (#5001).
+import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
+import { Reel } from '../reel.fixture'
+import { titleSources } from './converted-sources'
+import { Openings } from './openings'
+import { videoPlayer } from './player'
+import type { Answer, Profile } from './site'
+import { Viewing } from './viewing'
+import { readMessages } from './words'
+
+const file = (next: number, letter: string, resolution: number) => ({
+  next,
+  fileId: letter.repeat(64),
+  resolution,
+  audio: ['pt-BR'],
+})
+type Body = Record<string, unknown>
+let files: ReturnType<typeof file>[]
+let reels: Record<string, Reel>
+let rates: Record<string, number>
+let asked: [string, Body][]
+let viewing: Viewing | undefined
+
+/** The `<video>` of the page: a file it is given arrives as `rates` say. */
+function videoOf() {
+  const reel = new Reel(0)
+  const { video } = reel
+  reel.paused = true
+  video.play = async () => void (reel.paused = false)
+  video.pause = () => void (reel.paused = true)
+  Object.defineProperties(video, {
+    videoWidth: { value: 1920 },
+    videoHeight: { value: 1080 },
+    played: { value: { length: 0 } },
+    // happy-dom says at once that any address can play.
+    src: {
+      set(url: string) {
+        video.setAttribute('src', url)
+      },
+    },
+  })
+  video.load = () => {
+    const letter = video.getAttribute('src')
+    if (!letter) return
+    reels[letter] = reel
+    reel.rate = rates[letter] ?? 2
+    reel.from = reel.at = reel.end = 0
+    queueMicrotask(() => {
+      video.dispatchEvent(new Event('loadedmetadata'))
+      reel.end += 1
+      video.dispatchEvent(new Event('canplay'))
+    })
+  }
+  return video
+}
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  Object.assign(HTMLMediaElement, { HAVE_FUTURE_DATA: 3, NETWORK_IDLE: 1 })
+  files = [file(1, 'a', 1080), file(2, 'b', 1080), file(3, 'c', 720)]
+  reels = {}
+  rates = { a: 0.5 }
+  asked = []
+  const create = document.createElement.bind(document)
+  vi.spyOn(document, 'createElement').mockImplementation((name: string) =>
+    // `Reel` makes one of its own.
+    name === 'video' && !new Error().stack!.includes('new Reel')
+      ? videoOf()
+      : create(name),
+  )
+})
+afterEach(async () => {
+  void viewing?.close()
+  viewing = undefined
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
+
+const answers: Record<string, (body: Body) => Answer> = {
+  posicao: () => ({ status: 200, body: { position: 40_000, revisions: [1] } }),
+  legendas: () => ({ status: 200, body: { subtitles: [] } }),
+  resolver({ expectedFile, from }) {
+    const found = expectedFile
+      ? files.find(({ fileId }) => fileId === expectedFile)
+      : files[Number(from)]
+    return found
+      ? {
+          status: 200,
+          body: { ...found, url: found.fileId[0], sourceDetails: files },
+        }
+      : { status: 404, body: { error: 'no_source' } }
+  },
+}
+
+/** The title plays in the browser of a TV, with `held` seconds of film. */
+async function playing(held = 20, kind?: 'chromecast') {
+  const { player, video } = videoPlayer()
+  document.body.append(video)
+  viewing = new Viewing({
+    openings: new Openings(),
+    readMessages,
+    ask: async (action, body) => {
+      asked.push([action, body as Body])
+      return answers[action]?.(body as Body) ?? { status: 204, body: null }
+    },
+    household: 'casa',
+    profile: {
+      person: 'bruno',
+      name: 'Bruno',
+      playbackProfile: {
+        preferredAudioLanguage: 'pt-BR',
+        fallbackAudioLanguage: 'en',
+        subtitleLanguage: 'pt-BR',
+        subtitleFallbacks: [],
+        maxResolution: 0,
+      },
+    } as unknown as Profile,
+    title: { film: 'tt1' },
+    player,
+    capabilities: async () => ({}),
+    sources: (ask, body) =>
+      titleSources(ask, body, async () => () => undefined),
+    kind,
+    named: { title: 'Filme' },
+    changed: () => undefined,
+    advanced: () => undefined,
+    invalidateChoices: () => undefined,
+    over: () => undefined,
+  })
+  viewing.start()
+  await vi.advanceTimersByTimeAsync(0)
+  const on = () => player.video().getAttribute('src')!
+  reels.a!.end = reels.a!.at + held
+  return {
+    on,
+    reel: () => reels[on()]!,
+    viewing,
+    async runs(seconds: number) {
+      for (let look = 0; look < seconds * 2; look++) {
+        for (const reel of new Set(Object.values(reels))) reel.goes(true)
+        await vi.advanceTimersByTimeAsync(500)
+      }
+    },
+    fails: () => player.heard({ failed: 'media_error' }),
+  }
+}
+
+test('another file of the same quality takes over where the film is', async () => {
+  const { on, runs, reel, viewing } = await playing()
+  await runs(16)
+  expect(on()).toBe('b')
+  expect(reel().paused).toBe(false)
+  expect(reel().at).toBeCloseTo(56, 0)
+  expect(document.querySelectorAll('video')).toHaveLength(1)
+  expect(viewing.view()).toMatchObject({ at: 'playing' })
+  expect(viewing.view().pick).toBeUndefined()
+  expect(
+    asked.flatMap(([, { stages, client }]) => (stages ? [client] : [])),
+  ).toEqual(['site'])
+})
+
+test('one quality down is said, and the next file is none above it', async () => {
+  files = [
+    file(1, 'a', 1080),
+    file(2, 'c', 720),
+    file(3, 'd', 720),
+    file(4, 'e', 1080),
+  ]
+  rates.e = 0.1
+  const { on, runs, viewing, fails } = await playing(30)
+  await runs(50)
+  expect(on()).toBe('c')
+  files.push(file(5, 'f', 1080))
+  await runs(1)
+  fails()
+  await runs(1)
+  expect(on()).toBe('d')
+  expect(viewing.view().at).toBe('playing')
+})
+
+test('says which quality it went down to', async () => {
+  files = [file(1, 'a', 1080), file(3, 'c', 720)]
+  const { on, runs, viewing } = await playing()
+  for (let second = 0; second < 20 && on() === 'a'; second++) await runs(1)
+  expect(viewing.view().pick).toBe(
+    'A fonte de 1080p estava lenta. Tocando em 720p.',
+  )
+})
+
+test('a film that breaks as another opens beside it plays again, alone', async () => {
+  rates.b = 0.9
+  const { on, runs, fails } = await playing()
+  await runs(12)
+  expect(reels.b).toBeDefined()
+  rates.a = 0.5
+  delete reels.b
+  fails()
+  await runs(20)
+  expect(on()).toBe('a')
+  expect(reels.b).toBeUndefined()
+})
+
+test('nothing changes while paused, after a jump, nor on a Chromecast', async () => {
+  const paused = await playing()
+  await paused.runs(5)
+  paused.viewing.pause()
+  await paused.runs(15)
+  expect(paused.on()).toBe('a')
+  await paused.viewing.close()
+  const jumped = await playing()
+  await jumped.runs(5)
+  jumped.viewing.seek(50_000)
+  await jumped.runs(15)
+  expect(jumped.on()).toBe('a')
+  await jumped.viewing.close()
+  const cast = await playing(20, 'chromecast')
+  await cast.runs(20)
+  expect(cast.on()).toBe('a')
+})
+
+test('a converted file goes on giving film to whoever takes it', async () => {
+  let lost = () => {}
+  const stop = vi.fn<() => void>()
+  const [main, probe] = [videoPlayer(), videoPlayer()]
+  document.body.append(main.video)
+  const opened = probe.player.open('', 0, {
+    start: (_video, _at, over) => void (lost = over),
+    stop,
+  })
+  probe.video.dispatchEvent(new Event('canplay'))
+  expect(await opened).toBeUndefined()
+  main.player.promote(probe.player)
+  const heard = vi.fn<(event: unknown) => void>()
+  main.player.heard = heard
+  expect(stop).not.toHaveBeenCalled()
+  lost()
+  expect(heard).toHaveBeenCalledWith({ failed: 'media_stalled' })
+  expect(stop).toHaveBeenCalledOnce()
+})

@@ -6,6 +6,7 @@ import { usePlayer, type FilmPlayerProps } from '@filmes/finder/web-player'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
 import { film } from './film-props.fixture'
+import { Reel } from './reel.fixture'
 
 type Body = {
   list?: boolean
@@ -97,46 +98,6 @@ const kept = () => {
 
 const pass = (ms = 0) =>
   act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
-
-/** A file as it arrives, `rate` seconds of film a second, at an element. */
-class Reel {
-  readonly video = document.createElement('video')
-  paused = false
-  at = 0
-  from = 0
-  end = 0
-  constructor(public rate: number) {
-    const buffered = {
-      length: 1,
-      start: () => this.from,
-      end: () => this.end,
-    }
-    const at = (place: number) => {
-      this.at = place
-      if (place < this.from || place > this.end) this.from = this.end = place
-    }
-    Object.defineProperties(this.video, {
-      paused: { get: () => this.paused },
-      readyState: { get: () => (this.end - this.at > 0.1 ? 4 : 2) },
-      networkState: { value: 2 },
-      duration: { value: 5400 },
-      currentTime: { get: () => this.at, set: at },
-      buffered: { value: buffered },
-      textTracks: { value: Object.assign(new EventTarget(), { length: 0 }) },
-    })
-    this.video.play = async () => {}
-    this.video.pause = () => {}
-  }
-  breaks() {
-    this.end = this.at
-    this.rate = 0
-  }
-  /** Half a second passes; `plays`: on the screen. */
-  goes(plays: boolean) {
-    if (this.video.preload !== 'metadata') this.end += this.rate / 2
-    if (plays && !this.paused) this.at = Math.min(this.at + 0.5, this.end)
-  }
-}
 
 /** The title plays from its first file, with `held` seconds of film; one that
  * `converts` gave no picture yet. */

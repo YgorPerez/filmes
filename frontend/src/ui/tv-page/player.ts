@@ -28,7 +28,9 @@ export type Player = {
     film?: Film,
     limit?: number,
   ) => Promise<string | undefined>
-  /** Adopt a paused direct copy without loading its URL again. */
+  /** The `<video>` on now, for whoever looks at how the film arrives. */
+  video?: () => HTMLVideoElement
+  /** Adopt a paused file without loading it again. */
   promote?: (prepared: VideoPlayer) => void
   /** False when the browser wants a key of the TV before any sound. */
   play: () => Promise<boolean | 'media_error'>
@@ -70,6 +72,8 @@ export class VideoPlayer implements Player {
   private _pending: HTMLTrackElement | undefined
   private _paused = false
   private _film: Film | undefined
+  /** Whoever has the film this one opened. */
+  private _owner: VideoPlayer = this
   /** Some browser may count zero for every file, so a zero means silence only
    * after this one has counted some sound. */
   private _counts = false
@@ -108,12 +112,17 @@ export class VideoPlayer implements Player {
     this._unbind = []
   }
 
+  video = () => this._video
+
   promote(prepared: VideoPlayer) {
     const old = this._video
     const next = prepared._video
     this._detach()
     this.close()
     prepared._detach()
+    this._film = prepared._film
+    prepared._film = undefined
+    prepared._owner = this
     // Counting is a browser capability. Silence belongs to one file.
     this._counts ||= prepared._counts
     this._silent = false
@@ -209,7 +218,8 @@ export class VideoPlayer implements Player {
       this._film = film
       if (film)
         return film.start(video, at, () => {
-          if (film === this._film) this._fails('media_stalled')
+          const { _owner: owner } = this
+          if (film === owner._film) owner._fails('media_stalled')
         })
       video.src = url
       video.load()

@@ -132,9 +132,9 @@ export class SlowChange<F, S> {
       this.done = true
       return this.of.won(trial.opened!, trial.began)
     }
-    if (trial.pace.keeps === false) this.drop(trial, new TooSlow())
+    if (trial.pace.keeps === false) this.passOver(trial, new TooSlow())
     else if (!trial.opened && now - trial.began >= PICK_FILE_LIMIT_MS)
-      this.drop(trial, new TooLate())
+      this.passOver(trial, new TooLate())
   }
 
   /** Whether the file has its picture, and enough from where the film is. */
@@ -187,13 +187,13 @@ export class SlowChange<F, S> {
           trial.opened = opened
         },
         (error: unknown) => {
-          if (trial === this.trial) this.drop(trial, error)
+          if (trial === this.trial) this.passOver(trial, error)
         },
       )
   }
 
   /** The next look tries another. */
-  private drop(trial: Trial<F, S>, error: unknown) {
+  private passOver(trial: Trial<F, S>, error: unknown) {
     this.trial = undefined
     trial.stop.abort()
     if (!this.of.failed(trial.file, error)) this.end()

@@ -7,6 +7,7 @@ import {
   type ConvertedFile,
 } from '@filmes/finder/converted-file'
 import { errorCode } from '@filmes/finder/failure-report'
+import { readBy } from '@filmes/finder/media-reading'
 import { covers } from '../embedded-file'
 import { isFull } from '../film-ahead'
 import { CONVERTED_TYPE, Fragments } from '../mp4-fragments'
@@ -25,6 +26,8 @@ const MOST_BYTES = 24 * 1024 * 1024
 /** Held ahead at most, and the least it waits on, however heavy. */
 const AHEAD = 60
 const LEAST = 8
+/** Held while another film reads first. */
+const HELD_BACK = 1
 /** Kept for a short jump back. */
 const BEHIND = 5
 /** A jump this far past the buffer waits for the piece on its way. */
@@ -87,6 +90,9 @@ export class JoinedFilm {
   /** Each fragment in the buffer, by where the film got to with it. */
   private _held: { until: number; bytes: number }[] = []
   private _most = MOST_BYTES
+  /** It holds all it may, and waits for room. */
+  private _rests = false
+  private _second = false
 
   constructor(
     video: HTMLVideoElement,
@@ -99,6 +105,12 @@ export class JoinedFilm {
     this._track = track
     this._from = at
     this._heard = heard
+    readBy(video, {
+      rests: () => this._rests,
+      hold: (on) => {
+        this._second = on
+      },
+    })
     this._media.addEventListener('sourceopen', this._opened, { once: true })
     video.addEventListener('seeking', this._seeking)
     // Record it before VideoPlayer closes the stream and advances the title.
@@ -375,7 +387,9 @@ export class JoinedFilm {
       await this._forget(this._now() - BEHIND, run)
       const ahead = this._ahead()
       const fits = ahead < AHEAD && this._bytes() + bytes <= this._most
-      if (run.over || fits || ahead < LEAST) return
+      const waits = this._second ? ahead >= HELD_BACK : !fits && ahead >= LEAST
+      this._rests = waits && !run.over
+      if (!this._rests) return
       await wait(CHECK_MS)
     }
   }
