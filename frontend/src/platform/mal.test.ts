@@ -29,7 +29,7 @@ const MAL = {
 const scene = async (anime: ReturnType<typeof useAnime>) => {
   // The app has one engine for its process: each test takes an app of its own.
   vi.resetModules()
-  const { importAnimeFile, personRate, personSeen } =
+  const { answerSends, importAnimeFile, personRate, personSeen } =
     await import('@filmes/engine')
   const { appOver } = await import('../../test/service-app')
   const { appEngine, syncServicesOf } = await import('./engine')
@@ -52,6 +52,9 @@ const scene = async (anime: ReturnType<typeof useAnime>) => {
   return {
     ...app,
     fixture: anime.fixture,
+    /** Her word on all that waits, past the page. */
+    answerAll: () =>
+      appEngine().run(answerSends({ person: 'vera', create: true })),
     /** Her file, with Naruto's third episode and what else she has. */
     file: (more = '') =>
       run(
@@ -283,6 +286,20 @@ test('she says which titles to create, and deleting the Conta leaves nothing', a
     { resposta: 'criar' },
   ]
   for (const body of wrong) expect(await create(body)).toMatch(/erro=falha$/)
+  // A child's profile answers nothing, and its page says why.
+  const file = 'people/vera.md'
+  const adult = app.fixture.docs.read(file)
+  app.fixture.docs.write(
+    file,
+    adult.replace('---\n', '---\nbirth_year: 2016\n'),
+  )
+  expect(await create({ resposta: 'criar', titulos: String(FILM) })).toBe(
+    '/servicos',
+  )
+  expect(await app.answerAll()).toMatchObject({
+    output: { status: 'child', answered: 0 },
+  })
+  app.fixture.docs.write(file, adult)
   expect(await create({ resposta: 'criar', titulos: String(FILM) })).toBe(
     `${HERE}&feito=respondido`,
   )

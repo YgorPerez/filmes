@@ -302,6 +302,8 @@ async function answerCreate(
     answerSends({ person, create: answer === 'criar', ids: asked }),
   )
   if (outcome.exitCode === 0) {
+    // The page of a child's profile says why nothing goes.
+    if (outcome.output.status === 'child') return servicePath(service)
     if (answer === 'criar') await withPatience(syncAsked(person))
     // Another tab, or a new file, settled some of them first.
     return outcome.output.answered < asked.length
