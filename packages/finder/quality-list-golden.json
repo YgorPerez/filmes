@@ -85,17 +85,20 @@
         {
           "quality": 2160,
           "label": "4K",
-          "size": "20 GB"
+          "size": "20 GB",
+          "proof": "announced"
         },
         {
           "quality": 1080,
           "label": "1080p",
-          "size": "3 GB"
+          "size": "3 GB",
+          "proof": "announced"
         },
         {
           "quality": 720,
           "label": "720p",
-          "size": "1 GB"
+          "size": "1 GB",
+          "proof": "announced"
         }
       ]
     },
@@ -120,7 +123,8 @@
         {
           "quality": 720,
           "label": "720p",
-          "size": "1 GB"
+          "size": "1 GB",
+          "proof": "announced"
         }
       ]
     },
@@ -158,7 +162,8 @@
         },
         {
           "quality": 720,
-          "label": "720p"
+          "label": "720p",
+          "proof": "announced"
         }
       ]
     },
@@ -194,16 +199,19 @@
           "quality": 2160,
           "label": "4K",
           "size": "20 GB",
-          "note": "só em inglês"
+          "note": "só em inglês",
+          "proof": "announced"
         },
         {
           "quality": 1080,
           "label": "1080p",
-          "note": "só em espanhol latino"
+          "note": "só em espanhol latino",
+          "proof": "announced"
         },
         {
           "quality": 720,
-          "label": "720p"
+          "label": "720p",
+          "proof": "announced"
         }
       ]
     },
@@ -235,12 +243,14 @@
         },
         {
           "quality": 2160,
-          "label": "4K"
+          "label": "4K",
+          "proof": "announced"
         },
         {
           "quality": 1080,
           "label": "1080p",
-          "note": "só em inglês"
+          "note": "só em inglês",
+          "proof": "announced"
         }
       ]
     },
@@ -265,11 +275,13 @@
         },
         {
           "quality": 1080,
-          "label": "1080p"
+          "label": "1080p",
+          "proof": "announced"
         },
         {
           "quality": 720,
-          "label": "720p"
+          "label": "720p",
+          "proof": "announced"
         }
       ]
     },
@@ -298,12 +310,14 @@
         },
         {
           "quality": 1080,
-          "label": "1080p"
+          "label": "1080p",
+          "proof": "announced"
         },
         {
           "quality": 720,
           "label": "720p",
-          "note": "só em inglês"
+          "note": "só em inglês",
+          "proof": "announced"
         }
       ]
     },
@@ -335,12 +349,14 @@
         {
           "quality": 1080,
           "label": "1080p",
-          "size": "3 GB"
+          "size": "3 GB",
+          "proof": "announced"
         },
         {
           "quality": 720,
           "label": "720p",
-          "size": "1 GB"
+          "size": "1 GB",
+          "proof": "announced"
         }
       ]
     },
@@ -379,7 +395,8 @@
         {
           "quality": 1080,
           "label": "1080p",
-          "size": "3 GB"
+          "size": "3 GB",
+          "proof": "announced"
         }
       ]
     },
@@ -419,14 +436,90 @@
         {
           "quality": 2160,
           "label": "4K",
-          "size": "5 GB"
+          "size": "5 GB",
+          "proof": "announced"
         },
         {
           "quality": 1080,
           "label": "1080p",
-          "note": "só em inglês"
+          "note": "só em inglês",
+          "proof": "announced"
         }
       ]
+    },
+    {
+      "name": "what this play knows: a picture that came, copies that are all being prepared, and one still to open",
+      "details": [
+        { "next": 1, "resolution": 1080, "audio": ["pt-BR"] },
+        { "next": 2, "resolution": 2160, "audio": ["en"] },
+        { "next": 3, "resolution": 2160, "audio": ["en"] },
+        { "next": 4, "resolution": 720, "audio": ["pt-BR"] },
+        { "next": 5, "resolution": 720, "audio": ["pt-BR"] },
+        { "next": 6, "resolution": 480, "audio": ["pt-BR"] }
+      ],
+      "playing": 1,
+      "preparing": [2, 3, 4],
+      "shown": [1080, 480],
+      "ceiling": 2160,
+      "languages": ["pt-BR"],
+      "lines": [
+        { "label": "Automática", "note": "agora em 1080p" },
+        {
+          "quality": 2160,
+          "label": "4K",
+          "note": "só em inglês",
+          "proof": "preparing"
+        },
+        { "quality": 1080, "label": "1080p", "proof": "played" },
+        { "quality": 720, "label": "720p", "proof": "announced" },
+        { "quality": 480, "label": "480p", "proof": "played" }
+      ]
+    },
+    {
+      "name": "a quality stays while one copy may open, even after its picture came, and goes with the last one",
+      "details": [
+        { "next": 1, "resolution": 720, "audio": ["pt-BR"] },
+        { "next": 2, "resolution": 1080, "audio": ["pt-BR"] },
+        { "next": 3, "resolution": 1080, "audio": ["pt-BR"] },
+        { "next": 4, "resolution": 2160, "audio": ["pt-BR"] },
+        { "next": 5, "resolution": 2160, "audio": ["pt-BR"] }
+      ],
+      "playing": 1,
+      "blocked": [2, 4, 5],
+      "shown": [720, 2160],
+      "ceiling": 2160,
+      "languages": ["pt-BR"],
+      "lines": [
+        { "label": "Automática", "note": "agora em 720p" },
+        { "quality": 1080, "label": "1080p", "proof": "announced" },
+        { "quality": 720, "label": "720p", "proof": "played" }
+      ]
+    }
+  ],
+  "notes": [
+    {
+      "name": "the language comes before what is known of the quality",
+      "line": { "label": "4K", "note": "só em inglês", "proof": "announced" },
+      "note": "só em inglês · a confirmar"
+    },
+    {
+      "name": "its picture came in this play",
+      "line": { "label": "1080p", "proof": "played" },
+      "note": "já tocou"
+    },
+    {
+      "name": "the debrid still prepares all of it",
+      "line": { "label": "720p", "proof": "preparing" },
+      "note": "preparando"
+    },
+    {
+      "name": "Automática says only what plays",
+      "line": { "label": "Automática", "note": "agora em 1080p" },
+      "note": "agora em 1080p"
+    },
+    {
+      "name": "while the title opens nothing is said",
+      "line": { "label": "4K" }
     }
   ],
   "fallbacks": [

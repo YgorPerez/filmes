@@ -421,7 +421,7 @@ function Panels({
         description={note}
       >
         <div className="flex flex-col gap-2">
-          {list?.options.map(({ label, selected, run }) => (
+          {list?.options.map(({ label, note: known, selected, run }) => (
             <Button
               key={label}
               variant="choice"
@@ -432,6 +432,7 @@ function Panels({
               }}
             >
               {label}
+              {known && <span className="text-caption text-fg-2">{known}</span>}
             </Button>
           ))}
           {list?.icon === 'subtitles' && (

@@ -1,4 +1,5 @@
 import type { RestrictedFiles } from '@filmes/finder/player-pick'
+import type { TriedCopies } from '@filmes/finder/quality-proof'
 import {
   sourceNumber,
   resolutionLabel,
@@ -32,6 +33,7 @@ export function castSources(
   profile: AudioLists & { maxResolution: number },
   quality: number | undefined,
   blocked: RestrictedFiles,
+  tried: TriedCopies,
 ) {
   const cap = profile.maxResolution
   const source = file.detail.next
@@ -47,13 +49,8 @@ export function castSources(
       (!converts.never && !!converts.download)
     )
   })
-  const heights = new Set<number>()
-  if (quality) heights.add(quality)
-  for (const detail of choices) {
-    if (detail.resolution && !sameFile(file, detail))
-      heights.add(detail.resolution)
-  }
-  const qualities = [...heights].sort((a, b) => b - a)
+  const copies = qualityCopies(file, choices, quality, tried)
+  const qualities = [...copies.keys()].sort((a, b) => b - a)
   const voices = castVoices(file, choices, profile)
   return {
     choices,
@@ -62,6 +59,9 @@ export function castSources(
       ...voiceReport(voices),
       quality,
       qualities,
+      qualityProofs: qualities.map((height) =>
+        tried.proof(height, copies.get(height)!),
+      ),
       source,
       sources: choices.map(({ next }) => next),
       sourceNames: choices.map(
@@ -71,6 +71,24 @@ export function castSources(
       ),
     },
   }
+}
+
+/** The copies left of each quality, besides the file on now. One that this
+ * play tried stays in Fonte, where she can ask for it again. */
+function qualityCopies(
+  file: Found,
+  choices: SourceDetail[],
+  quality: number | undefined,
+  tried: TriedCopies,
+) {
+  const copies = new Map<number, SourceDetail[]>()
+  if (quality) copies.set(quality, [])
+  for (const detail of choices) {
+    const { resolution } = detail
+    if (!resolution || sameFile(file, detail) || tried.spent(detail)) continue
+    copies.set(resolution, (copies.get(resolution) ?? []).concat(detail))
+  }
+  return copies
 }
 
 /** Ten bits a colour, and more frames than level 4.1 has at 1080p. */

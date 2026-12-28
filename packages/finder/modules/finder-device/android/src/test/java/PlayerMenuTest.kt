@@ -154,11 +154,11 @@ class PlayerMenuTest {
 
     @Test fun qualidadeMarksWhatShePickedAndLeadsToEverySource() {
         var chosen: QualityLine? = null
-        val lines = listOf(QualityLine(label = AUTOMATIC), QualityLine(2160, "4K", "20 GB", "só em inglês"), QualityLine(1080, "1080p", "3 GB"))
+        val lines = listOf(QualityLine(label = AUTOMATIC), QualityLine(2160, "4K", "20 GB", "só em inglês"), QualityLine(1080, "1080p", "3 GB", proof = QualityProof.PLAYED))
         val sources = PanelSection("source", SOURCES, listOf(PanelChoice("Fonte 1", true) {}, PanelChoice("Fonte 2", false) {}))
         val quality = qualitySection(lines, 1080, sources) { chosen = it }
         assertEquals(listOf(AUTOMATIC, "4K", "1080p", "Ver todas as fontes (2)"), quality.choices.map { it.label })
-        assertEquals(listOf(null, "20 GB · só em inglês", "3 GB", null), quality.choices.map { it.note })
+        assertEquals(listOf(null, "20 GB · só em inglês", "3 GB · já tocou", null), quality.choices.map { it.note })
         assertEquals("1080p", quality.choices.single { it.selected }.label)
         quality.choices[1].pick()
         assertEquals(lines[1], chosen)

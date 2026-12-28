@@ -7,6 +7,7 @@ import { usePlayer, type FilmPlayerProps } from '@filmes/finder/web-player'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
 import { film } from './film-props.fixture'
+import { qualityGroup } from './player-choices'
 
 type Body = {
   list?: boolean
@@ -35,6 +36,9 @@ let files: File[]
 let refused: Set<string>
 let asked: Body[]
 let preparing: string | undefined
+/** The server says what it passed over before its answer, as it does for a
+ * page that asks for the steps. */
+let tells: boolean
 let restricted: string | undefined
 /** What the resolver waits for. */
 let held: Promise<void> | undefined
@@ -62,6 +66,16 @@ function wanted(body: Body) {
   )
 }
 
+/** What the server says of the files it could not open for `body`. */
+function passed(body: Body) {
+  if (!tells || body.manual) return
+  const failures: Record<string, string> = {}
+  for (const { fileId } of ranked(body))
+    if (refused.has(fileId)) failures[fileId] = 'no_source'
+    else if (fileId === preparing) failures[fileId] = 'preparing'
+  return { failures }
+}
+
 async function resolveFile(body: Body) {
   if (!body.list) asked.push(body)
   await held
@@ -69,11 +83,15 @@ async function resolveFile(body: Body) {
   if (found && found.fileId === restricted)
     return Response.json({ error: 'file_restricted' }, { status: 451 })
   if (found && found.fileId === preparing)
-    return Response.json({ error: 'preparing' }, { status: 409 })
+    return Response.json(
+      { error: 'preparing', ...passed(body) },
+      { status: 409 },
+    )
   if (!found || refused.has(found.fileId))
     return Response.json({ error: 'no_source' }, { status: 404 })
   return Response.json({
     ...found,
+    ...passed(body),
     url: 'https://link.example/' + found.fileId[0],
     sources: files.map((f) => f.next),
     sourceDetails: files,
@@ -93,6 +111,7 @@ beforeEach(() => {
   refused = new Set()
   restricted = undefined
   preparing = undefined
+  tells = false
   asked = []
   held = undefined
   reported = []
@@ -169,6 +188,11 @@ async function playing(paused = false) {
     file: () => player().source?.fileId?.[0],
     beside: () => player().replacement?.source.fileId?.[0],
     said: () => player().pick?.told,
+    /** Qualidade, as the panel draws it. */
+    rows: () =>
+      qualityGroup(player(), player().source, () => {}).choices.map(
+        ({ label, note }) => [label, note],
+      ),
   }
 }
 
@@ -274,6 +298,97 @@ it('tries every file of the quality, and leaves the film alone when none opens',
   // The panel ticks what plays, and what failed is not the title's choice.
   expect(player().pickedQuality).toBeUndefined()
   expect(kept()).toBeUndefined()
+})
+
+const UNTRIED = [
+  ['Automática', 'agora em 720p'],
+  ['4K', 'a confirmar'],
+  ['1080p', 'a confirmar'],
+  ['720p', 'já tocou'],
+  ['480p', 'a confirmar'],
+]
+
+it('says which quality played, and takes one away once its last copy failed', async () => {
+  tells = true
+  const { player, quality, source, breaks, beside, rows, file, video } =
+    await playing(true)
+  expect(rows()).toEqual(UNTRIED)
+  // Nothing is asked to find that out.
+  expect(asked).toEqual([])
+  refused = new Set([id('b')])
+  await source(2)
+  // The other copy may still open.
+  expect(rows()).toEqual(UNTRIED)
+  await quality(1080)
+  expect(beside()).toBe('c')
+  await breaks()
+  expect(rows()).toEqual(UNTRIED.filter(([label]) => label !== '1080p'))
+  expect(file()).toBe('a')
+  expect(video).toMatchObject({ paused: true, currentTime: 40 })
+  expect(player().failure).toBeUndefined()
+  expect(asked).toHaveLength(3)
+})
+
+it('a quality she left is known to have played', async () => {
+  const { player, quality, opens, rows } = await playing(true)
+  await quality(1080)
+  await opens()
+  expect(rows()[2]).toEqual(['1080p', 'a confirmar'])
+  await act(async () => player().recovered())
+  await quality(480)
+  await opens()
+  await act(async () => player().recovered())
+  expect(rows().slice(1)).toEqual([
+    ['4K', 'a confirmar'],
+    ['1080p', 'já tocou'],
+    ['720p', 'já tocou'],
+    ['480p', 'já tocou'],
+  ])
+})
+
+it('a picture that is not of the quality of its label proves nothing of it', async () => {
+  const { player, quality, opens, rows } = await playing(true)
+  await quality(1080)
+  await opens()
+  const video = element()
+  Object.defineProperties(video, {
+    videoWidth: { value: 854 },
+    videoHeight: { value: 480 },
+  })
+  await act(async () => void player().attach(video))
+  await act(async () => player().recovered())
+  expect(rows().slice(2)).toEqual([
+    ['1080p', 'a confirmar'],
+    ['720p', 'já tocou'],
+    ['480p', 'já tocou'],
+  ])
+})
+
+it('a quality being prepared is offered and says so, and closing forgets it', async () => {
+  tells = true
+  refused = new Set([id('c')])
+  const { player, quality, source, rows } = await playing(true)
+  vi.useFakeTimers()
+  try {
+    preparing = id('b')
+    await quality(1080)
+    expect(rows()[2]).toEqual(['1080p', 'preparando'])
+    // She gives up: it was not refused.
+    await source(1)
+    expect(rows()[2]).toEqual(['1080p', 'preparando'])
+    await pass(60_000)
+    expect(asked).toHaveLength(1)
+    await act(async () => player().leave())
+    await act(() => player().play(0))
+    expect(rows()).toEqual(
+      UNTRIED.map(([label, note]) => [
+        label,
+        label === '720p' ? 'a confirmar' : note,
+      ]),
+    )
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 it('after two picks in a row, the one that fails gives back the quality of before the first', async () => {

@@ -160,7 +160,7 @@ it('goes on to the next quality down when all of it fails, says so once and goes
   expect(letters(asked)[0]).toBe('b')
   expect(letters(asked)).not.toContain('a')
   // Neither is offered again, and the choice holds.
-  expect(player.current.source?.failed?.toSorted()).toEqual([id('a'), id('b')])
+  expect(player.current.copies.spent.toSorted()).toEqual([id('a'), id('b')])
   expect(player.current.pickedQuality).toBe(1080)
   await act(() => player.current.play(3, true))
   expect(player.current.source).toMatchObject({ fileId: id('d') })
