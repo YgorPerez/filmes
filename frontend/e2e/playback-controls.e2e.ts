@@ -169,7 +169,7 @@ test('Qualidade plays the exact quality from the paused time, and keeps it for t
   })
   await reactHydrated(start)
   const video = await startFilm(page, start)
-  await expect(video).toHaveAttribute('src', /fixture.webm$/)
+  await expect(video).toHaveAttribute('src', /fixture-wide-2160.webm$/)
   await video.evaluate((v: HTMLVideoElement) => {
     v.pause()
     v.currentTime = 18
@@ -193,7 +193,7 @@ test('Qualidade plays the exact quality from the paused time, and keeps it for t
   expect(asked).toMatchObject({ exactQuality: 720, anyAudio: true, from: 0 })
   // The file that played last does not come back in its place (#3240).
   expect(asked).not.toHaveProperty('preferredFile')
-  await expect(video).toHaveAttribute('src', /fixture-96.webm$/)
+  await expect(video).toHaveAttribute('src', /fixture-wide-720.webm$/)
   await expect(video).toHaveCSS('object-fit', 'cover')
   await expect(video).toHaveJSProperty('currentTime', 18)
   await expect(video).toHaveJSProperty('paused', true)
@@ -204,7 +204,7 @@ test('Qualidade plays the exact quality from the paused time, and keeps it for t
   const back = page.waitForRequest('**/api/tv/resolver')
   await picked.getByRole('radio', { name: 'Automática' }).click()
   expect((await back).postDataJSON()).not.toHaveProperty('exactQuality')
-  await expect(video).toHaveAttribute('src', /fixture.webm$/)
+  await expect(video).toHaveAttribute('src', /fixture-wide-2160.webm$/)
   // The ceiling stays in Ajustes.
   await page.goto('/reproducao')
   await expect(
@@ -223,7 +223,7 @@ test('a quality answers at once, and the film goes on until its file is ready (#
   })
   await reactHydrated(start)
   const video = await startFilm(page, start)
-  await expect(video).toHaveAttribute('src', /fixture.webm$/)
+  await expect(video).toHaveAttribute('src', /fixture-wide-2160.webm$/)
   await video.evaluate((v: HTMLVideoElement) => {
     v.currentTime = 18
     v.dataset.original = 'yes'
@@ -274,7 +274,7 @@ test('a quality answers at once, and the film goes on until its file is ready (#
   await expect(changing).toBeVisible()
   const left = await time()
   answer()
-  await expect(video).toHaveAttribute('src', /fixture-96.webm$/)
+  await expect(video).toHaveAttribute('src', /fixture-wide-720.webm$/)
   await expect(frame.getByText('Tocando em 720p.')).toBeVisible()
   await expect(video).toHaveJSProperty('paused', false)
   expect(await time()).toBeGreaterThanOrEqual(left)
