@@ -2,7 +2,7 @@
 // wrong once, connects, and both sides end up the same. `E2E_SCREENSHOTS=<folder>` saves each screen there.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { markEpisodes, updateAnimeMap } from '@filmes/engine'
+import { markEpisodes, unmarkEpisodes, updateAnimeMap } from '@filmes/engine'
 import {
   LOGIN,
   type KitsuEntry,
@@ -32,6 +32,8 @@ test('she connects Kitsu with her password there, and nothing of it stays', asyn
   context,
 }, info) => {
   test.skip(info.project.name !== 'desktop', 'one project writes her account')
+  // Kitsu's own limit makes her wait between one thing and the next.
+  test.setTimeout(120_000)
   writeFileSync(
     beside('kitsu.json'),
     JSON.stringify({ 701: { progress: 1, ratingTwenty: 15 } }),
@@ -97,13 +99,39 @@ test('she connects Kitsu with her password there, and nothing of it stays', asyn
   await expect(
     kitsu.getByRole('button', { name: 'Desfazer o envio' }),
   ).toBeVisible()
+
+  // The first of two cannot leave a count, and she reads so.
+  await engineRun((engine) =>
+    engine.run(unmarkEpisodes({ person: 'bruno', episodes: ['tt9050711'] })),
+  )
+  const sync = kitsu.getByRole('button', { name: 'Sincronizar agora' })
+  await expect(sync).toBeVisible({ timeout: 40_000 })
+  await reactHydrated(sync)
+  await sync.click()
+  await expect(
+    kitsu.getByText(
+      '1 episódio que você desmarcou aqui continua contado no Kitsu',
+    ),
+  ).toBeVisible({ timeout: 30_000 })
+  // It is there again once the sync has ended.
+  await expect(sync).toBeVisible({ timeout: 40_000 })
   await snap(page, info, 'kitsu-conectado')
+
+  const undo = kitsu.getByRole('button', { name: 'Desfazer o envio' })
+  await reactHydrated(undo)
+  await undo.click()
+  await page.getByRole('button', { name: 'Desfazer', exact: true }).click()
+  // Kitsu takes few requests at a time: it ends after the page has answered.
+  await expect
+    .poll(() => now().entries, { timeout: 40_000 })
+    .toMatchObject([{ progress: 1, status: 'current', ratingTwenty: 15 }])
+  await expect(undo).toHaveCount(0)
 
   await kitsu.getByRole('button', { name: 'Desconectar o Kitsu' }).click()
   await expect(connect).toBeAttached()
   await expect(kitsu.getByText('Conectado', { exact: true })).toHaveCount(0)
   expect(now().logins.at(-1)?.[0]).toBe('revoke')
-  expect(now().entries).toMatchObject([{ progress: 2, ratingTwenty: 15 }])
+  expect(now().entries).toMatchObject([{ progress: 1, ratingTwenty: 15 }])
 })
 
 test(
