@@ -1,5 +1,6 @@
 import { clockText } from './clock.ts'
 import type { PanelFrame } from './remote-panels.ts'
+import type { QualityProof } from './quality-proof.ts'
 import { barClock } from './seek-drag.ts'
 
 export { clockText }
@@ -9,6 +10,9 @@ export type Playback = {
   subtitles?: number[]
   qualities?: number[]
   quality?: number
+  /** Beside `qualities`: what the play knows of each (#4672). An older
+   * receiver says none. */
+  qualityProofs?: QualityProof[]
   sources?: number[]
   /** Beside `audio`, `subtitles` and `sources`, one name for each (#3036). */
   audioNames?: string[]

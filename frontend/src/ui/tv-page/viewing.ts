@@ -9,6 +9,7 @@ import {
   matchesQuality,
   pickQueue,
 } from '@filmes/finder/player-pick'
+import { TriedCopies } from '@filmes/finder/quality-proof'
 import type { Messages } from './words'
 import { recoveryFallback } from '@filmes/finder/playback-recovery'
 import { appearanceOf, steppedScale } from '@filmes/finder/subtitle-appearance'
@@ -169,6 +170,8 @@ export class Viewing {
   private _accepted: OfferedLanguage | undefined
   private _found: Found | undefined
   private readonly _blocked = new RestrictedFiles()
+  /** What this title learned of its files, for Qualidade (#4672). */
+  private readonly _tried = new TriedCopies()
   /** The file she picked by hand. */
   private _chosen: Found | undefined
   /** The file that takes over from a silent one, already asked for. */
@@ -496,6 +499,7 @@ export class Viewing {
         this._useFile(opened, mine)
         return this._begin()
       }
+      this._tried.failed(next.detail)
     }
   }
   private _offer(next: NoSource, position: number) {
@@ -569,6 +573,7 @@ export class Viewing {
       if (signal.aborted) return
       if (reason) {
         this._files!.trouble('source', { reason })
+        this._tried.failed(file.detail)
         return
       }
       prepared = true
@@ -614,6 +619,7 @@ export class Viewing {
     const sounds = await this._player.play()
     if (mine !== this._turn) return
     if (sounds === 'media_error') return this._stopped(sounds)
+    if (sounds) this._pictured()
     const camera = this._found!.detail.camera
     this._show(
       sounds ? { at: 'playing', ...(camera && { camera }) } : { at: 'sound' },
@@ -653,6 +659,7 @@ export class Viewing {
     this._recover()
   }
   private _recover() {
+    this._tried.failed(this._found!.detail)
     const { position } = this.now()
     this._proof.spoil()
     void this.save()
@@ -704,6 +711,7 @@ export class Viewing {
     }
     if (this._called) this._called = { title: this._called.title, code }
     this._blocked.clear()
+    this._tried.clear()
     this._accepted = undefined
     this._choice = undefined
     this.subtitleScale = undefined
@@ -761,7 +769,13 @@ export class Viewing {
   }
   private _options() {
     const file = this._found!
-    return castSources(file, this._tastes, this._height(file), this._blocked)
+    return castSources(
+      file,
+      this._tastes,
+      this._height(file),
+      this._blocked,
+      this._tried,
+    )
   }
 
   select(kind: 'quality' | 'source', value: number) {
@@ -771,7 +785,9 @@ export class Viewing {
     const quality = kind === 'quality'
     const choices = options.choices.filter((detail) =>
       quality
-        ? detail.resolution === value && !sameFile(this._found!, detail)
+        ? detail.resolution === value &&
+          !sameFile(this._found!, detail) &&
+          !this._tried.spent(detail)
         : detail.next === value,
     )
     return this._switchFile(choices, quality ? value : undefined)
@@ -832,6 +848,7 @@ export class Viewing {
       if (!detail || !current()) return result
       result = await pick(detail)
       if (!current() || typeof result === 'object') return result
+      this._tried.failed(detail, result)
       if (!retry.refused(detail, result)) return result
       if (result === 'file_restricted') this._invalidateChoices()
     }
@@ -915,6 +932,12 @@ export class Viewing {
     return why + ' Continua na Fonte ' + this._found!.detail.next + '.'
   }
 
+  /** The picture of the file on now came. */
+  private _pictured() {
+    const file = this._found!
+    this._tried.shown(file.detail, this._height(file))
+  }
+
   private _height(file: Found) {
     const { resolution } = file.detail
     return this._player.height(resolution) || resolution
@@ -939,6 +962,7 @@ export class Viewing {
     if (!restored) return this._stopped('media_error')
     this._opening = undefined
     this._useFile(file, turn)
+    this._pictured()
     this._pick = !next
       ? failed
       : quality

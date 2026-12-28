@@ -3,9 +3,18 @@ import {
   PLAYER_BAR_ACTIONS,
   optionRowLabel,
 } from '@filmes/finder/player-options'
-import { openingQualities, qualityLines } from '@filmes/finder/quality-list'
+import {
+  lineNote,
+  openingQualities,
+  qualityLines,
+} from '@filmes/finder/quality-list'
+import type { KnownCopies } from '@filmes/finder/quality-proof'
 import { qualityButton } from '@filmes/finder/player-pick'
-import { detailsOf, type ListedSources } from '@filmes/finder/source-details'
+import {
+  detailsOf,
+  type ListedSources,
+  type SourceDetail,
+} from '@filmes/finder/source-details'
 import type { PanelGroup } from './finder-player-panel'
 import { shownOpener, tap } from './player-frame'
 import type { About } from './player-details'
@@ -69,9 +78,8 @@ export function usePanel({ panel, show }: Wait, opening = false) {
 
 type Playing = Pick<
   ReturnType<typeof usePlayer>,
-  'pickedQuality' | 'pick' | 'ceiling' | 'viewing' | 'audioResults'
+  'pickedQuality' | 'pick' | 'ceiling' | 'viewing' | 'audioResults' | 'copies'
 >
-type Listed = ListedSources & { failed?: readonly string[] }
 
 /** What a panel's button says besides its name. */
 export type Said = {
@@ -95,7 +103,7 @@ export function pickNow(
  * quality playing now, or, before there is one, what she asked for. */
 export function qualityNow(
   player: Pick<Playing, 'pickedQuality' | 'pick'>,
-  source?: Listed,
+  source?: ListedSources,
 ): Said & { now: string } {
   const playing =
     source && detailsOf(source).find((d) => d.next === source.next)?.resolution
@@ -114,26 +122,36 @@ export const saidLabel = (label: string, { now, changing }: Said) =>
 const AUTOMATIC = 'auto'
 const REFUSED = ['restricted', 'incompatible', 'missing']
 
+/** The files of the list by what the play knows of them. One being prepared
+ * was left aside, not refused. */
+function copiesNow(
+  details: readonly SourceDetail[],
+  { spent, preparing, shown }: KnownCopies,
+  results: Playing['audioResults'],
+) {
+  const waits = ({ fileId = '' }: SourceDetail) => preparing.includes(fileId)
+  const refused = (detail: SourceDetail) =>
+    spent.includes(detail.fileId ?? '') ||
+    (!waits(detail) && REFUSED.includes(results[detail.next] ?? ''))
+  const numbers = (are: (detail: SourceDetail) => boolean) =>
+    details.filter(are).map(({ next }) => next)
+  return { blocked: numbers(refused), preparing: numbers(waits), shown }
+}
+
 /** Qualidade (#3652): Automática, then each quality that plays here; before
  * the title has a list, what she can ask for. */
 export function qualityGroup(
-  { pickedQuality, ceiling, viewing, audioResults }: Playing,
-  source: Listed | undefined,
+  { pickedQuality, ceiling, viewing, audioResults, copies }: Playing,
+  source: ListedSources | undefined,
   choose: (quality?: number, foreign?: boolean) => void,
 ): PanelGroup {
   const details = source?.sourceDetails ?? []
-  const failed = new Set(source?.failed)
   const lines = details.length
     ? qualityLines({
         details,
         playing: source?.next,
         picked: pickedQuality,
-        blocked: details
-          .filter(
-            ({ next, fileId = '' }) =>
-              failed.has(fileId) || REFUSED.includes(audioResults[next] ?? ''),
-          )
-          .map((d) => d.next),
+        ...copiesNow(details, copies, audioResults),
         ceiling,
         languages: [viewing.audio],
         original: source?.originalAudio,
@@ -142,11 +160,11 @@ export function qualityGroup(
   return {
     label: qualityLabel,
     value: String(pickedQuality ?? AUTOMATIC),
-    choices: lines.map(({ quality, label, size, note }) => ({
-      value: String(quality ?? AUTOMATIC),
-      label,
-      detail: size,
-      note,
+    choices: lines.map((line) => ({
+      value: String(line.quality ?? AUTOMATIC),
+      label: line.label,
+      detail: line.size,
+      note: lineNote(line),
     })),
     empty: '',
     choose(value) {

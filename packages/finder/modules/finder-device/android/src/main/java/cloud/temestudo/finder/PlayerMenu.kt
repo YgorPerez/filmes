@@ -50,7 +50,7 @@ internal fun qualitySection(lines: List<QualityLine>, picked: Int?, sources: Pan
         PanelChoice(label, false, page = PanelPage(SOURCES, label) { listOf(it) }) {}
     }
     return PanelSection("quality", PlayerOptions.QUALITY, lines.map { line ->
-        PanelChoice(line.label, line.quality == picked, note = listOfNotNull(line.size, line.note).joinToString(" · ").ifEmpty { null }) { choose(line) }
+        PanelChoice(line.label, line.quality == picked, note = listOfNotNull(line.size, line.said()).joinToString(" · ").ifEmpty { null }) { choose(line) }
     } + listOfNotNull(all))
 }
 
