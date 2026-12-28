@@ -464,26 +464,27 @@ export const Falha: StoryObj<typeof Operations> = {
   render: () => <FailureScreen failure={{ ...FAILURE, reports: [FAILED] }} />,
 }
 
-/** A pick in Qualidade that found no source, and how it ended (#4866). */
+/** A report of a pick in Qualidade that found no source, and how it ended
+ * (#4866). */
 export const TrocaSemFonte: StoryObj<typeof Operations> = {
   render: () => (
-    <FailureScreen
-      failure={{
-        ...FAILURES[1]!,
-        reports: [
-          {
-            ...FAILED,
-            report: {
-              ...FAILED.report,
-              code: 'no_source',
-              ending: 'not_better',
-              status: 404,
-            },
-          },
-        ],
+    <FailureReportScreen
+      kept={{
+        ...FAILED,
+        report: {
+          ...FAILED.report,
+          code: 'no_source',
+          ending: 'not_better',
+          status: 404,
+        },
       }}
     />
   ),
+}
+
+/** A report of a slow page, and where its time went (#4867). */
+export const RelatorioLento: StoryObj<typeof Operations> = {
+  render: () => <FailureReportScreen kept={{ ...SLOW, image: null }} />,
 }
 
 /** A page slow to open (#3167): its route, and how long each one took. */
