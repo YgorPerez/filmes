@@ -30,7 +30,11 @@ import {
   type RemoteTitle,
   type remoteKeys,
 } from '@filmes/finder/remote-control'
-import { connectCode, type RemoteLinkState } from '@filmes/finder/remote-link'
+import {
+  connectCode,
+  type RemoteLinkState,
+  type RemoteTv,
+} from '@filmes/finder/remote-link'
 import type { PanelAsk } from '@filmes/finder/remote-panels'
 import { TV_GUIDE, tvGuidePath } from '@filmes/finder/tv-guide'
 import { useRemoteFace } from '@filmes/finder/use-remote-face'
@@ -54,6 +58,11 @@ export type TvRemoteViewProps = Pick<
   RemoteLinkState,
   'tv' | 'tvs' | 'lost' | 'notice' | 'screen' | 'frame' | 'panel' | 'accepts'
 > & {
+  /** The TVs this computer opens Finder on, by the Motor (#4937). */
+  opensHere?: {
+    tvs: readonly RemoteTv[]
+    forget: (id: string) => void
+  }
   /** The title it plays, once this browser read it. */
   title?: RemoteTitle
   playback: ReturnType<typeof liveController>
@@ -257,7 +266,7 @@ function Top({
   )
 }
 
-function Picker({ tvs, lost, control, claim }: TvRemoteViewProps) {
+function Picker({ tvs, lost, control, claim, opensHere }: TvRemoteViewProps) {
   const [typed, setTyped] = useState('')
   const field = useId()
   const code = connectCode(typed)
@@ -328,6 +337,24 @@ function Picker({ tvs, lost, control, claim }: TvRemoteViewProps) {
           Conectar
         </Button>
       </form>
+      {!!opensHere?.tvs.length && (
+        <>
+          <p className="text-body-m text-pretty text-fg-2">
+            Este computador abre o Finder nas TVs abaixo. Depois de desfazer,
+            abrir de novo pede outro código.
+          </p>
+          {opensHere.tvs.map(({ id, name }) => (
+            <Button
+              key={id}
+              variant="quiet"
+              className="-ml-2 self-start"
+              onClick={() => opensHere.forget(id)}
+            >
+              Não abrir mais o Finder em {name}
+            </Button>
+          ))}
+        </>
+      )}
     </div>
   )
 }

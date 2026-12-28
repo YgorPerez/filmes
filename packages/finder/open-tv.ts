@@ -27,37 +27,82 @@ export type OpenFailure =
   | 'no_finder'
   | 'household'
   | 'forgotten'
+  | 'no-motor'
 
 /** The TV answers the setup itself, in steps of its own. */
 const SETUP_SECONDS = 45
 /** An app that opens cold, on a slow TV. */
 const OPEN_SECONDS = 20
 
-const FAILED: Record<OpenFailure, (tv: string) => string> = {
-  away: (tv) =>
-    `${tv} não respondeu. Veja se ela está ligada e no mesmo Wi-Fi do celular.`,
-  'no-wifi': () => 'O celular está fora do Wi-Fi da TV.',
-  unpaired: (tv) => `${tv} não reconhece mais este celular.`,
-  changed: (tv) =>
-    `Outra TV respondeu no lugar de ${tv}, e nada foi enviado a ela. Se você restaurou a TV, desfaça a configuração em Você › Controlar TV e tente de novo.`,
-  unsupported: (tv) => `${tv} não aceita comandos deste celular.`,
-  expired: () => 'A TV recusou o código, ou o tempo dele acabou.',
-  no_code: () => 'Não foi possível falar com o Finder agora. Tente de novo.',
-  no_finder: (tv) =>
-    `O Finder não abriu em ${tv}. Veja se ele está instalado e conectado à sua Casa.`,
-  household: () =>
-    'Esta TV está em outra Casa, e nada foi enviado a ela. O celular precisa estar na mesma.',
-  forgotten: () =>
-    'A TV tinha removido este celular. Para voltar, tente de novo com o código dela.',
+/** What is said of it, by what opens the TV from here. */
+type OpenWords = {
+  failed: Record<OpenFailure, (tv: string) => string>
+  /** Under the code's title. */
+  code: string
+  /** Under the list: how the search goes. */
+  note: (trouble?: NearTrouble) => string
 }
 
-/** What the list says of the search, under the TVs. */
-export const nearNote = (trouble?: NearTrouble) =>
-  trouble === 'denied'
-    ? 'O Android não deixou o Finder procurar TVs nesta rede. Libere o acesso à rede local nos ajustes do app.'
-    : trouble === 'no-wifi'
-      ? 'Sem Wi-Fi: as TVs com o Finder fechado só aparecem na mesma rede delas.'
-      : 'Procurando outras TVs ligadas nesta rede…'
+const SEARCHING = 'Procurando outras TVs ligadas nesta rede…'
+
+const PHONE: OpenWords = {
+  failed: {
+    away: (tv) =>
+      `${tv} não respondeu. Veja se ela está ligada e no mesmo Wi-Fi do celular.`,
+    'no-wifi': () => 'O celular está fora do Wi-Fi da TV.',
+    unpaired: (tv) => `${tv} não reconhece mais este celular.`,
+    changed: (tv) =>
+      `Outra TV respondeu no lugar de ${tv}, e nada foi enviado a ela. Se você restaurou a TV, desfaça a configuração em Você › Controlar TV e tente de novo.`,
+    unsupported: (tv) => `${tv} não aceita comandos deste celular.`,
+    expired: () => 'A TV recusou o código, ou o tempo dele acabou.',
+    no_code: () => 'Não foi possível falar com o Finder agora. Tente de novo.',
+    no_finder: (tv) =>
+      `O Finder não abriu em ${tv}. Veja se ele está instalado e conectado à sua Casa.`,
+    household: () =>
+      'Esta TV está em outra Casa, e nada foi enviado a ela. O celular precisa estar na mesma.',
+    forgotten: () =>
+      'A TV tinha removido este celular. Para voltar, tente de novo com o código dela.',
+    'no-motor': () => 'O Finder parou de procurar TVs. Tente de novo.',
+  },
+  code: 'Digite o código de 6 letras e números que está na TV. É só desta vez neste celular. Para desfazer, abra Você › Controlar TV.',
+  note: (trouble) =>
+    trouble === 'denied'
+      ? 'O Android não deixou o Finder procurar TVs nesta rede. Libere o acesso à rede local nos ajustes do app.'
+      : trouble === 'no-wifi'
+        ? 'Sem Wi-Fi: as TVs com o Finder fechado só aparecem na mesma rede delas.'
+        : SEARCHING,
+}
+
+/** The site on a computer, by the Motor do filmes (#4937). */
+export const COMPUTER: OpenWords = {
+  failed: {
+    ...PHONE.failed,
+    away: (tv) =>
+      `${tv} não respondeu. Veja se ela está ligada e na mesma rede do computador.`,
+    'no-wifi': () => 'O computador está fora da rede da TV.',
+    unpaired: (tv) => `${tv} não reconhece mais este computador.`,
+    changed: (tv) =>
+      `Outra TV respondeu no lugar de ${tv}, e nada foi enviado a ela. Se você restaurou a TV, desfaça a configuração em Controlar TV e tente de novo.`,
+    unsupported: (tv) => `${tv} não aceita comandos deste computador.`,
+    household: () =>
+      'Esta TV está em outra Casa, e nada foi enviado a ela. Abra a página da Casa dela.',
+    forgotten: () =>
+      'A TV tinha removido este navegador. Para voltar, tente de novo com o código dela.',
+    'no-motor': () =>
+      'O Motor do filmes parou de responder. Veja se ele está aberto e tente de novo.',
+  },
+  code: 'Digite o código de 6 letras e números que está na TV. É só desta vez neste computador. Para desfazer, abra Controlar TV.',
+  note: (trouble) =>
+    trouble === 'get-motor'
+      ? 'Para abrir o Finder numa TV em que ele está fechado, use o Motor do filmes neste computador.'
+      : trouble === 'no-motor'
+        ? 'O Motor do filmes não respondeu. Com ele aberto, o Finder abre também nas TVs em que está fechado.'
+        : trouble === 'old-motor'
+          ? 'Atualize o Motor do filmes para abrir o Finder também nas TVs em que ele está fechado.'
+          : trouble === 'no-wifi'
+            ? 'Este computador está sem rede: as TVs com o Finder fechado só aparecem na mesma rede delas.'
+            : SEARCHING,
+}
 
 /** The TVs around whose Finder is not open. One is the same as an open one by
  * what an earlier code tied, or by its place on the network: never by name. */
@@ -82,8 +127,10 @@ export function tvOpener(
     ReturnType<typeof remoteLink>,
     'state' | 'subscribe' | 'call' | 'hangUp' | 'release'
   >,
-  /** The native side, as `wholeTv`'s. */
+  /** What speaks to the TV: the app's native side, as `wholeTv`'s, or the
+   * Motor (`motor-tvs.ts`). */
   act: (action: string, body: object) => void,
+  words = PHONE,
 ) {
   type Opening = {
     /** The setup on it, as the native side has it. */
@@ -115,7 +162,7 @@ export function tvOpener(
     if (!going) return
     const { name, fail: tell } = going
     leave()
-    tell(FAILED[reason](name), reason)
+    tell(words.failed[reason](name), reason)
   }
   function setUp(mine: Opening) {
     mine.at = 'setup'
@@ -134,7 +181,7 @@ export function tvOpener(
     show({
       step: 'code',
       title: `Código de ${name}`,
-      text: 'Digite o código de 6 letras e números que está na TV. É só desta vez neste celular. Para desfazer, abra Você › Controlar TV.',
+      text: words.code,
       wrong,
     })
   }
@@ -178,7 +225,8 @@ export function tvOpener(
   return {
     /** The TVs around, for `closedTvs`. */
     near: () => near,
-    trouble: () => trouble,
+    /** How the search goes, for under the list. */
+    note: () => words.note(trouble),
     onChange: (run: () => void) => void (changed = run),
     /** Only while the list of Ver na TV is on the screen. */
     search: () => act('search', {}),
@@ -218,6 +266,7 @@ export function tvOpener(
       if (frame.type === 'nearby') {
         near = frame.near ?? []
         trouble = frame.trouble
+        if (trouble === 'no-motor') fail(trouble)
         return changed()
       }
       if (!going) return

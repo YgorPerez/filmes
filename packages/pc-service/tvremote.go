@@ -416,7 +416,9 @@ func openLink(ctx context.Context, identity tvIdentity, pin, address, link strin
 			return err
 		}
 		if started {
-			// Some TVs drop what they still read of a connection that closed.
+			// Some TVs drop what they still read of a connection that closed, so it
+			// outlives the page that asked.
+			wire.stop()
 			time.AfterFunc(tvLinger, wire.Close)
 			return nil
 		}
