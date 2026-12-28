@@ -497,6 +497,10 @@ export async function launchPhoneViewing(
           start.chooser,
         )
       : undefined
+  // Another profile's, or behind her PIN: who is watching is asked, and the
+  // link waits for the answer.
+  if (opened?.keep && screen.kind === 'profiles' && 'start' in screen)
+    screen.start = undefined
   return { screen, viewing: opened?.viewing, opened }
 }
 
