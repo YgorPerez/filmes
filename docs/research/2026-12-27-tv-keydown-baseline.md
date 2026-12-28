@@ -4,6 +4,43 @@
 
 Em todas as 104 setas respondidas, o anel saiu do lugar fixo e foi para o pôster vizinho antes de o título novo chegar ao lugar. Em 102 delas, as palavras do título novo apareceram sobre a imagem do anterior. É o quadro que o #4406 descreve: o anel ao lado, e a imagem antiga ainda no lugar.
 
+**Compare com a coluna "Sem espelho" da seção abaixo, não com a linha de base de 27/12.** No dia 27 provavelmente havia um espelho de tela ligado no Stick, e a rota foi repetida sem ele no [#4823](https://github.com/YgorPerez/filmes/issues/4823). A conclusão é a mesma: nenhuma seta chegou a 100 ms.
+
+## Repetição sem o espelho ([#4823](https://github.com/YgorPerez/filmes/issues/4823))
+
+Um espelho de tela (`scrcpy`, 1280 px, 60 fps) ficou ligado no Stick das 12h25 de 27/12 até perto das 2h de 28/12. Se foi o mesmo processo o tempo todo, ele rodava durante a coleta abaixo, que não conferiu isso. A repetição foi em 28/12/2026, das 4h57 às 5h24, com seis aberturas com vídeo e duas sem. Nenhum `scrcpy.Server` rodava no Stick antes nem depois de cada uma. App: `cloud.temestudo.finder.debug`, versionCode 1144, SHA-256 `ae2e54132aad602642fb938559a7cac7bec7d2324ec9b8f575e1d195838be066`, em `speed-profile`. A rota e o julgamento são os mesmos.
+
+Tempos em ms, da tecla descer. Cada célula traz p50 / p95. O traço quer dizer que o p95 cai numa falha ou que a coleta de 27/12 não publicou o número.
+
+| Medida                                          | Amostras | 27/12, com espelho |       Sem espelho | Falhas, antes → agora | ≤ 100 ms, agora |
+| ----------------------------------------------- | -------: | -----------------: | ----------------: | --------------------: | --------------: |
+| Primeira seta depois de abrir                   |        6 |      299,8 / 404,3 |     552,9 / 677,9 |                 0 → 0 |              0% |
+| Toques à direita                                |       48 |          279,1 / — |     214,1 / 296,2 |                 4 → 0 |              0% |
+| Toques à esquerda                               |       54 |    217,9 / 1.002,5 |     169,7 / 233,1 |                 0 → 0 |              0% |
+| Todas as setas simples, primeira incluída       |      108 |    246,0 / 1.871,0 |     194,6 / 491,9 |                 4 → 0 |              0% |
+| Limite de baixo das setas simples               |      108 |    234,3 / 1.871,0 |     192,2 / 491,9 |                 4 → 0 |              0% |
+| Setas simples, até a imagem pronta              |      108 |    570,4 / 2.104,8 |     381,3 / 821,4 |                 4 → 0 |              0% |
+| Toques em rajada (150 ms)                       |       72 |          310,0 / — |     168,4 / 211,5 |                24 → 1 |              0% |
+| Para cima e para baixo                          |       30 |    434,9 / 1.175,6 |     183,8 / 254,3 |                 0 → 0 |              0% |
+| Seta segurada, da última repetição até assentar |       12 |    592,3 / 1.061,7 |     246,0 / 804,5 |                 0 → 0 |           33,3% |
+| Seta segurada, da soltura até assentar          |       12 |    587,9 / 1.058,8 |     243,7 / 802,6 |                 0 → 0 |           33,3% |
+| Abertura, do OK no perfil até o Início assentar |        6 |  2.639,3 / 3.252,7 | 2.024,6 / 2.134,3 |                 0 → 0 |              0% |
+| Primeira apresentação do app, com vídeo (proxy) |      108 |           68,8 / — |      48,7 / 109,4 |                     — |           94,4% |
+| Primeira apresentação do app, sem vídeo (proxy) |       36 |           52,8 / — |      48,9 / 141,5 |                     — |           94,4% |
+
+- **A pior seta simples levou 678 ms, e foi a primeira de uma abertura.** Fora as primeiras, a pior levou 377 ms. As travas de 1,4 s e as setas sem resposta não voltaram em nenhuma das seis aberturas com vídeo. Sem vídeo, uma seta (a segunda de uma abertura) ficou 1.012 ms sem quadro novo.
+- **A primeira seta é a exceção: ficou mais lenta**, com 492 a 678 ms contra 243 a 404 ms em 27/12. A segunda seta foi estável, de 149 a 175 ms. O motivo da diferença não foi investigado.
+- **O anel ainda sai do lugar antes do título**, nas 108 setas, e nas 108 as palavras novas aparecem sobre a imagem antiga.
+- **Rajadas.** As 24 terminaram no título certo. Um toque, dos 72, não teve o anel no lugar fixo.
+- **Seta segurada.** À direita (1,5 s), as seis assentaram entre 58 e 246 ms depois da última repetição, dentro da meta de 350 ms. À esquerda (0,8 s, logo depois de voltar da página do título), nenhuma: de 437 a 805 ms.
+- **Gravar não mudou a mediana da primeira apresentação** (48,7 ms com vídeo, 48,9 sem). O atraso de 16 ms descrito abaixo não apareceu.
+- **O gravador perdeu 574 das 4.337 apresentações** (13%), contra 24% em 27/12.
+- **OK** abriu a página do título em foco nas seis aberturas, e Voltar devolveu o foco a ele, conferido nos quadros, a olho.
+
+**O que esta comparação não prova.** As duas coletas diferem no espelho, na versão do app (1139 e 1144), na hora e nos títulos da Casa. Ela troca a linha de base, mas não mede quanto da diferença é do espelho.
+
+As seções abaixo descrevem a coleta de 27/12.
+
 ## O que se mede
 
 Para cada seta, o tempo vai da tecla descer até o primeiro quadro apresentado que tem, ao mesmo tempo:
@@ -39,7 +76,7 @@ A gravação mostra títulos e a Casa de uma Pessoa real. Ela fica só neste PC,
 
 **O controle de verdade ficou de fora.** A injeção entra no despacho de teclas do Android. Ela não passa pelo rádio do controle nem pelo driver, cujo atraso esta medida não inclui.
 
-## Linha de base
+## Linha de base de 27/12 (com o espelho)
 
 Seis aberturas com vídeo e duas sem. Os tempos vão da tecla descer, em ms. O p95 em branco quer dizer que ele cai numa falha.
 

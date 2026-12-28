@@ -18,6 +18,7 @@ import { createServer } from 'node:net'
 import { basename, join } from 'node:path'
 import { FIXTURE_TODAY } from '../../packages/engine/test/paths.ts'
 import { addReleases } from '../../packages/engine/test/releases.ts'
+import { lengthenCatalog } from './long-catalog.ts'
 import { recordPosters } from './shelf-posters.ts'
 import { fillTitles } from './title-fixture.ts'
 
@@ -99,6 +100,7 @@ const OWN_POSTERS = new Set([
   'shelf-navigation',
   'search-results',
   'title-pages',
+  'long-lists',
 ])
 
 /** What a file adds to its copy before its server starts: the server reads
@@ -109,8 +111,10 @@ const PREPARE = new Map<string, (copy: Copy) => void>([
     (name) =>
       [
         name,
-        ({ database, config }: Copy) =>
-          recordPosters(database, join(config, '../recordings')),
+        ({ database, config }: Copy) => {
+          if (name === 'long-lists') lengthenCatalog(database)
+          recordPosters(database, join(config, '../recordings'))
+        },
       ] as const,
   ),
   // Its own preparation, which records the posters too.

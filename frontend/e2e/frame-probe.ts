@@ -129,3 +129,14 @@ export const seenOf = <Look>(
       [HEARD, since] as const,
     )
     .catch(() => ({ samples: [], cost: 0, heard: [] }))
+
+/** The last look alone. A long motion asks for it again and again, and to
+ * hand over every sample would take the page's own thread for longer each
+ * time. */
+export const lastOf = <Look>(page: Page): Promise<Sampled<Look>> =>
+  page.evaluate(
+    () =>
+      (window as unknown as ProbeWindow).frameProbe.samples.at(
+        -1,
+      ) as Sampled<Look>,
+  )

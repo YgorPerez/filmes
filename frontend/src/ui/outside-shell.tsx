@@ -18,6 +18,17 @@ type Props = ComponentProps<'a'> & {
   preload?: false
 }
 
+/** A title's card stays pressed until the router has its page, as the ones the
+ * browser opens do (`early-press-script.ts`). */
+function waitOnCard(link: Element, router: ReturnType<typeof useRouter>) {
+  if (!link.querySelector('.title-card')) return
+  link.setAttribute('data-going', '')
+  const stop = router.subscribe('onResolved', () => {
+    stop()
+    link.removeAttribute('data-going')
+  })
+}
+
 /** Use the browser for downloads, external links, and pages that reset their
  * local state on a new query. Standalone pieces also render outside a router. */
 export function AppLink({ preload, ...props }: Props) {
@@ -60,6 +71,7 @@ export function AppLink({ preload, ...props }: Props) {
           event.preventDefault()
           router.history.back()
         }
+        if (plainClick(event)) waitOnCard(event.currentTarget, router)
       }}
     />
   )

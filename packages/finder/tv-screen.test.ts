@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
+  commandDistance,
   frameBudget,
   judgeScreen,
   readFrameStats,
+  regionDistance,
   screenPlan,
   tileDistance,
   type ScreenLook,
@@ -81,6 +83,64 @@ void test('a burst that passes its last item on the way is answered only when it
   assert.equal(trial.verdict, 'answered')
   assert.deepEqual(trial.firstChange, { presented: 1098, composed: 1100 })
   assert.deepEqual(trial.response, { presented: 1398, composed: 1400 })
+})
+
+// 480 x 270 gray frames; a mark is a bright block on a dark page.
+const page = (...marks: [x: number, y: number, w: number, h: number][]) => {
+  const bytes = new Uint8Array(480 * 270).fill(20)
+  for (const [x, y, w, h] of marks)
+    for (let row = y; row < y + h; row++)
+      bytes.fill(200, row * 480 + x, row * 480 + x + w)
+  return bytes
+}
+
+void test('a typed I, one faint pixel wide in the query, is a change', () => {
+  // Scaled down to this frame, the letter's stroke is blended with the page.
+  const typed = page()
+  for (let row = 24; row < 30; row++) typed[row * 480 + 100] = 80
+  assert.ok(regionDistance(page(), typed, 'query') > 3)
+})
+
+void test('a trailer over the tabs does not move them; the ring and the section do', () => {
+  const still = page()
+  const trailer = page([300, 14, 170, 70])
+  assert.equal(regionDistance(still, trailer, 'tabs'), 0)
+  assert.equal(regionDistance(still, trailer, 'section'), 0)
+  // The ring's top edge on Elenco, and a line of the open section.
+  assert.ok(regionDistance(still, page([98, 97, 36, 1]), 'tabs') > 3)
+  assert.ok(regionDistance(still, page([72, 150, 60, 4]), 'section') > 3)
+})
+
+void test('controls that hide are answered when their button leaves, whatever the film shows under it', () => {
+  // The focused play button is a solid disc; the film moves under it.
+  const shown = page([48, 232, 24, 24])
+  const film = page([40, 220, 40, 14])
+  const later = page([44, 240, 10, 30])
+  assert.ok(commandDistance(shown, shown, later, '!toggle') > 3)
+  assert.equal(commandDistance(film, shown, later, '!toggle'), 0)
+  // Without the mark, the film's own motion never matches the end.
+  assert.ok(commandDistance(film, shown, later, 'toggle') > 3)
+})
+
+void test('the time over a film is read by its digits, not by the picture under them', () => {
+  // White strokes, three quarters opaque, on a picture of one brightness.
+  const time = (picture: number, strokes: number[]) => {
+    const frame = new Uint8Array(480 * 270).fill(picture)
+    for (const x of strokes)
+      for (let y = 218; y < 224; y++)
+        frame[y * 480 + x] = picture + 0.75 * (255 - picture)
+    return frame
+  }
+  const before = time(130, [29, 32, 36, 40])
+  const answered = time(130, [29, 32, 37, 40])
+  const end = time(30, [29, 32, 37, 40]) // the new picture came later
+  assert.ok(commandDistance(before, before, end, 'elapsed') > 3)
+  assert.ok(commandDistance(answered, before, end, 'elapsed') <= 3)
+  // A picture that brightens to one side is not a stroke either.
+  const slanted = answered.map((value, at) =>
+    value === 130 ? 60 + 5 * ((at % 480) - 26) : value,
+  )
+  assert.ok(commandDistance(slanted, before, end, 'elapsed') <= 3)
 })
 
 void test('a small ring that moves is a large difference in its tile, not lost in the whole frame', () => {
