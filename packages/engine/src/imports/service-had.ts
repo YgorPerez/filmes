@@ -93,8 +93,7 @@ export const sentThere = Effect.fnUntraced(function* (
 ) {
   const { id } = service
   const covered = coverage(service, read)
-  const places = new Map<string, readonly string[]>()
-  const changes: ServiceChange[] = []
+  const sent = new Map<string, ServiceChange>()
   const { today } = yield* Run
   const told = (all: readonly ServiceChange[]) =>
     titlesOf(
@@ -104,32 +103,44 @@ export const sentThere = Effect.fnUntraced(function* (
       today,
     ).entries
   for (const [place, row] of yield* agreements(person.slug)) {
-    const sent = row.awaiting?.[id]
+    const waits = row.awaiting?.[id]
     const value = row.observed[id] ?? null
     if (
-      typeof sent !== 'object' ||
-      sent === null ||
+      typeof waits !== 'object' ||
+      waits === null ||
       value === null ||
       row.value === null ||
       !covered(row)
     )
       continue
-    const { ids, season, number } = sent
-    const change = changeOf(
-      { field: row.field, value, at: row.dates?.[id] ?? null },
-      {
-        kind: row.kind,
-        ids,
-        ...(season !== undefined && { season }),
-        ...(number !== undefined && { number }),
-        // Only an entry of an anime site goes without the IMDb number.
-        ...(ids['imdb'] === undefined && { anime: true }),
-      },
+    const { ids, season, number } = waits
+    sent.set(
+      place,
+      changeOf(
+        { field: row.field, value, at: row.dates?.[id] ?? null },
+        {
+          kind: row.kind,
+          ids,
+          ...(season !== undefined && { season }),
+          ...(number !== undefined && { number }),
+          // Only an entry of an anime site goes without the IMDb number.
+          ...(ids['imdb'] === undefined && { anime: true }),
+        },
+      ),
     )
-    changes.push(change)
-    places.set(place, [...factsOf(told([change])[0])])
   }
-  return { entries: told(changes), places }
+  const all = { changes: [...sent.values()], cursor: null, whole: true }
+  // As the read it is weighed with: an Episódio is of its show.
+  const { changes } = service.episodeIds ? yield* numbered(all) : all
+  return {
+    entries: told(changes),
+    places: new Map(
+      [...sent.keys()].map((place, i) => [
+        place,
+        [...factsOf(told([changes[i]!])[0])],
+      ]),
+    ),
+  }
 })
 
 /** Fails when the new snapshot of her own Trakt has lost too much at once,

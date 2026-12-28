@@ -362,6 +362,18 @@ describe('imports', () => {
   })
 
   describe('import', () => {
+    test('imports a shows-only Simkl backup once', async () => {
+      const c = await connect(useFixture())
+      const input = {
+        person: 'vera',
+        simklJson: JSON.stringify({
+          shows: [{ show: { ids: { imdb: 'tt9050701' } }, user_rating: 8 }],
+        }),
+      }
+      assert.equal((await c.ok('import', input)).shows, 1)
+      assert.equal((await c.ok('import', input)).shows, 0)
+    })
+
     test("imports a Pessoa's Netflix history: films are Já vistos, series left out, the rest queued", async () => {
       const c = await connect(useFixture())
       const history = readFileSync(

@@ -12,6 +12,7 @@ import {
   episodeHistory,
   forgetService,
   history,
+  importSimkl,
   personEdit,
   personSeen,
   syncService,
@@ -1304,7 +1305,7 @@ test.each(
 )
 
 const useDated = (
-  { vars }: ReturnType<typeof useFixture>,
+  { vars, docs }: ReturnType<typeof useFixture>,
   id: 'trakt' | 'simkl',
   sinceCursor: boolean,
 ) => {
@@ -1366,7 +1367,18 @@ const useDated = (
     )
   const watches = () =>
     fake.list(person).filter(({ change }) => change === 'watched')
-  return { fake, engine, sending, ok, sync, mark, unmark, seen, watches }
+  return {
+    docs,
+    fake,
+    engine,
+    sending,
+    ok,
+    sync,
+    mark,
+    unmark,
+    seen,
+    watches,
+  }
 }
 
 test.each(
@@ -1568,3 +1580,200 @@ test('a list that did not come never reverts a newer Finder Nota', async () => {
     (await engine.run(personRatingsOf({ person, films: [film] }))).output,
   ).toEqual({ [film]: 9 })
 })
+
+test.each([false, true])(
+  'an episode that a Simkl file also has comes back when she watches it again there (cursor %s)',
+  async (sinceCursor) => {
+    const { fake, engine, ok, sync, unmark, seen, watches } = useDated(
+      useFixture(),
+      'simkl',
+      sinceCursor,
+    )
+    await ok(
+      engine.run(
+        importSimkl({
+          person,
+          original: 'SimklBackup.json',
+          content: Buffer.from(
+            JSON.stringify({
+              movies: [],
+              shows: [
+                {
+                  status: 'watching',
+                  show: { ids: { simkl: 501, imdb: 'tt9050701' } },
+                  seasons: [
+                    { number: 1, episodes: [{ number: 1, watched_at: at }] },
+                  ],
+                },
+              ],
+            }),
+          ),
+          author: { name: 'Teo', email: 'teo@example.org' },
+        }),
+      ),
+    )
+    fake.connect(person, [episode(1)])
+    await sync()
+    await sync()
+    expect(await seen()).toBe(true)
+    await unmark()
+    await sync()
+    await sync()
+    expect(watches()).toEqual([])
+    expect(await seen()).toBe(false)
+    fake.does(person, again)
+    for (let run = 0; run < 3; run++) await sync()
+    expect(watches()).toEqual([again])
+    expect(await seen()).toBe(true)
+  },
+)
+
+// A Simkl file with both episodes.
+const withSimklFile = async ({
+  engine,
+  ok,
+  docs,
+}: Pick<ReturnType<typeof useDated>, 'engine' | 'ok' | 'docs'>) => {
+  const lines = () => {
+    const path = `episodes/${person}.md`
+    return docs.exists(path) ? docs.read(path).split('\n') : []
+  }
+  /** The ones she watched: a Nota alone is no watch. */
+  const has = () =>
+    ['tt9050711', 'tt9050712'].filter((id) =>
+      lines().some((line) => line.includes(id) && !line.includes('só nota')),
+    )
+  const notaOf = (id: string) => {
+    const nota = lines()
+      .filter((line) => line.includes(id))
+      .map((line) => / · nota (\d+)/.exec(line)?.[1])[0]
+    return nota === undefined ? undefined : Number(nota)
+  }
+  const episodes = [1, 2].map((number) => ({ number, watched_at: at }))
+  await ok(
+    engine.run(
+      importSimkl({
+        person,
+        original: 'SimklBackup.json',
+        content: Buffer.from(
+          JSON.stringify({
+            movies: [],
+            shows: [
+              {
+                status: 'watching',
+                show: { ids: { simkl: 501, imdb: 'tt9050701' } },
+                seasons: [{ number: 1, episodes }],
+              },
+            ],
+          }),
+        ),
+        author: { name: 'Teo', email: 'teo@example.org' },
+      }),
+    ),
+  )
+  return { has, notaOf }
+}
+
+const withFileAndAccount = async (dated: ReturnType<typeof useDated>) => {
+  const { has } = await withSimklFile(dated)
+  dated.fake.connect(person, [episode(1), episode(2)])
+  await dated.sync()
+  await dated.sync()
+  expect(has()).toEqual(['tt9050711', 'tt9050712'])
+  return { ...dated, has }
+}
+
+test.each(
+  [false, true].flatMap((sinceCursor) =>
+    ['the Finder', 'Simkl'].map((where) => ({ sinceCursor, where })),
+  ),
+)(
+  'an episode removed in $where does not come back from a file as she disconnects (cursor $sinceCursor)',
+  async ({ sinceCursor, where }) => {
+    const { fake, engine, ok, sync, unmark, has } = await withFileAndAccount(
+      useDated(useFixture(), 'simkl', sinceCursor),
+    )
+    if (where === 'Simkl')
+      fake.does(person, { change: 'unwatched', title: episode(1).title })
+    else await unmark()
+    await sync()
+    await sync()
+    expect(has()).toEqual(['tt9050712'])
+    fake.revoke(person)
+    await ok(engine.run(forgetService({ person, service: 'simkl' })))
+    expect(has()).toEqual(['tt9050712'])
+  },
+)
+
+test.each([false, true])(
+  'episodes unmarked one by one do not come back from a file once the account has none (cursor %s)',
+  async (sinceCursor) => {
+    const { engine, ok, sync, unmark, has, watches } = await withFileAndAccount(
+      useDated(useFixture(), 'simkl', sinceCursor),
+    )
+    await unmark()
+    await sync()
+    await ok(engine.run(unmarkEpisodes({ person, episodes: ['tt9050712'] })))
+    await sync()
+    await ok(engine.run(syncService({ person, service: 'simkl', asked: true })))
+    expect(has()).toEqual([])
+    await sync()
+    await sync()
+    expect(has()).toEqual([])
+    expect(watches()).toEqual([])
+  },
+)
+
+// The page reads only the new account, and the sync of all comes after.
+test.each(
+  [false, true].flatMap((sinceCursor) =>
+    (['kitsu', 'myanimelist'] as const).flatMap((id) =>
+      // Her Nota alone stays on the line when the watch leaves it.
+      [undefined, 8].map((rating) => ({ sinceCursor, id, rating })),
+    ),
+  ),
+)(
+  'an episode only the file has is no removal when an account comes without it (cursor $sinceCursor, with $id, Nota $rating)',
+  async ({ sinceCursor, id, rating }) => {
+    const { vars, docs } = useFixture()
+    const fake = new FakeService({ id: 'simkl', sinceCursor })
+    const other = new FakeService({
+      id,
+      sinceCursor,
+      writeOnly: id === 'myanimelist',
+    }).connect(person)
+    const engine = makeEngine(vars, {
+      services: [asLiveService(fake), asLiveService(other)],
+    })
+    engines.push(engine)
+    const ok = async (done: Promise<{ readonly exitCode: number }>) =>
+      expect((await done).exitCode).toBe(0)
+    const sync = () => ok(engine.run(syncServices({ person, asked: true })))
+    const one = { person, show: 'tt9050701', episodes: ['tt9050711'] }
+    await ok(engine.run(markEpisodes(one)))
+    if (rating) await ok(engine.run(markEpisodes({ ...one, rating })))
+    await ok(engine.run(unmarkEpisodes(one)))
+    const { has, notaOf } = await withSimklFile({ engine, ok, docs })
+    const both = ['tt9050711', 'tt9050712']
+    await sync()
+    fake.connect(person, [episode(2)])
+    await ok(engine.run(syncService({ person, service: 'simkl', asked: true })))
+    expect(has()).toEqual(['tt9050712'])
+    expect(notaOf('tt9050711')).toBe(rating)
+    for (let run = 0; run < 3; run++) await sync()
+    // Watched in one place is watched in all: the account gets it.
+    expect(
+      fake.list(person).filter(({ change }) => change === 'watched'),
+    ).toHaveLength(2)
+    expect(has()).toEqual(both)
+    expect(
+      other.written
+        .flatMap(({ changes }) => changes)
+        .filter(({ change }) => change === 'unwatched'),
+    ).toEqual([])
+    fake.revoke(person)
+    await ok(engine.run(forgetService({ person, service: 'simkl' })))
+    expect(has()).toEqual(both)
+    expect(notaOf('tt9050711')).toBe(rating)
+  },
+)

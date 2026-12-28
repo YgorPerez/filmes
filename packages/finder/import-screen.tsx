@@ -200,6 +200,9 @@ export function Summary({ report: r }: { report: Report }) {
           correspondência: {r.unresolvedEpisodes}
         </Text>
       )}
+      {!!r.adult && (
+        <Text className={body}>Títulos adultos ignorados: {r.adult}</Text>
+      )}
       {r.unmatched?.length ? (
         <Text className={body}>
           Fora do catálogo: {r.unmatched.slice(0, 10).join(', ')}

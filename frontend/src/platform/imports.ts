@@ -443,6 +443,7 @@ const entryOf = (item: DetailedQueueItem): QueueEntry => ({
 /** What an import or a removal did, for the page's notice. */
 export type ImportDone = {
   notice: ImportNotice
+  adult?: number
   unresolvedShows?: number
   unresolvedEpisodes?: number
   matched?: number
@@ -649,6 +650,11 @@ function runImport(
         (r) => ({
           ...filed('simkl', r),
           outside: r.unresolved.length,
+          shows: r.shows,
+          episodes: r.episodes,
+          unresolvedShows: r.outside,
+          unresolvedEpisodes: r.unresolvedEpisodes,
+          adult: r.adult,
         }),
       )
     case 'trakt-sync':
@@ -961,6 +967,11 @@ export async function importAction(
       lista: done.watchlist || undefined,
       fora: done.outside,
       series: done.shows || undefined,
+      adultospulados: done.adult || undefined,
+      seriespendentes:
+        run.kind === 'simkl' ? done.unresolvedShows || undefined : undefined,
+      episodiospendentes:
+        run.kind === 'simkl' ? done.unresolvedEpisodes || undefined : undefined,
       episodios: done.episodes || undefined,
       semseries: done.showsMissing ? 1 : undefined,
       seriesfora: done.series || undefined,

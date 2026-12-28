@@ -151,6 +151,7 @@ class PersonalAccountTest {
             """[{"id":{"tvdb":1},"extra":$account}]""".toByteArray(),
             """{"movies":[],"more":{"messages":["private"]}}""".toByteArray(),
             """{"movies":[]} $account""".toByteArray(),
+            """{"shows":[$account]}""".toByteArray(),
             byteArrayOf(0, 65, 44, 65),
         )) {
             val prior = JSONObject(file.select("ok.csv", "Title,Year".toByteArray()))
@@ -163,6 +164,7 @@ class PersonalAccountTest {
         val file = ImportFile()
         for (bytes in listOf(
             """[{"id":{"tvdb":123},"seasons":[]}]""".toByteArray(),
+            """{"shows":[{"show":{"ids":{"imdb":"tt9050701"}},"user_rating":8}]}""".toByteArray(),
             "T\u00edtulo\r\nMar\u00e9 Baixa".toByteArray(charset("windows-1252")),
             "T\u00edtulo\r\n[REC]".toByteArray(charset("windows-1252")),
             "T\u00edtulo\r\n[REC]".toByteArray(),

@@ -1351,13 +1351,13 @@ export {
   readLetterboxdRss,
   type ExportSource,
   exportSource,
-  importSimkl,
   type SimklFactCounts,
   type SimklImport,
   type SimklImportInput,
   type SimklReport,
   type SimklUnresolved,
 } from './imports/backups.ts'
+export { importSimkl } from './imports/simkl-file.ts'
 export * from './imports/preview.ts'
 export * from './imports/history.ts'
 export {

@@ -14,6 +14,7 @@ import {
   type PlacedEntry,
   type ServiceEntry,
   type Unmatched,
+  type Via,
 } from './service-list.ts'
 
 // From changes to titles
@@ -154,6 +155,7 @@ export const titlesOf = (
   read: ServiceRead,
   had: ReadonlyMap<string, ServiceEntry>,
   today: string,
+  via: Via = 'account',
 ) => {
   const complete = new Set(
     (read.complete ?? []).map((title) => keyOf(service, title)),
@@ -166,7 +168,7 @@ export const titlesOf = (
     const start = entries.get(key) ?? (fresh ? undefined : had.get(key))
     const entry: ServiceEntry = {
       key,
-      via: 'account',
+      via,
       kind: change.title.kind === 'film' ? 'film' : 'show',
       ids: Object.fromEntries(Object.entries(change.title.ids)),
       watched: start?.watched ?? [],
