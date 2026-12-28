@@ -142,8 +142,24 @@ class PickOverTheFilmTest {
         assertEquals("Qualidade: 480p, mudando", viewing.says("Qualidade"))
         ready()
         assertEquals("Qualidade: 360p", viewing.says("Qualidade"))
-        assertEquals("Nenhuma fonte em 480p abriu. Tocando em 360p.", viewing.notice())
+        assertEquals("A fonte de 480p tem outra qualidade. Tocando em 360p.", viewing.notice())
     }
+
+    /** What the notice says once the file listed as 480p shows a picture of [width] by [height]. */
+    private fun opens480pAt(width: Int, height: Int): String {
+        val viewing = watching(tv = true)
+        viewing.quality("480p")
+        viewing.finds(lower)
+        ready()
+        PlayerEvents.listener.onVideoSizeChanged(VideoSize(width, height))
+        ready()
+        return viewing.notice()
+    }
+
+    @Test fun aFileListedInTheWrongQualityIsNotSaidToHaveFailed() =
+        assertEquals("A fonte de 480p tem outra qualidade. Tocando em 720p.", opens480pAt(1280, 544))
+
+    @Test fun aCroppedPictureKeepsItsQuality() = assertEquals("Tocando em 480p.", opens480pAt(854, 364))
 
     @Test fun onThePhoneAQualityIsSaidAtOnceAndTheFilmGoesOnUntilItsFileIsReady() = atOnce(false)
 

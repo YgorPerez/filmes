@@ -1747,7 +1747,7 @@ open class ViewingActivity : Activity() {
         val details = SourceDetail.list(source.data.optJSONArray("sourceDetails"))
         val height = pictureHeight ?: playingResolution(source.data, source.next)
         val other = if (now.pick.kind == PickKind.QUALITY) qualityTold(source) else null
-        val has = exact?.let { qualityHas(details, askedQuality(it)) } ?: HasQuality.HERS
+        val has = exact?.let { hasPicked(details, it, source) } ?: HasQuality.HERS
         return listOfNotNull(other, missed).joinToString(" ").ifEmpty {
             pickTold(now.pick, PickStage.CHANGED, OpenedPick(height, has)).notice
         }
@@ -1833,8 +1833,13 @@ open class ViewingActivity : Activity() {
         val height = pictureHeight ?: (details.find { it.next == source.next } ?: return null).resolution
         if (toldQuality == (height ?: 0)) return null
         toldQuality = height ?: 0
-        return qualityNotice(wanted.height, height, qualityHas(details, askedQuality(wanted)))
+        return qualityNotice(wanted.height, height, hasPicked(details, wanted, source))
     }
+
+    /** What the title has of [wanted], now that [source] plays. */
+    private fun hasPicked(details: List<SourceDetail>, wanted: ExactQuality, source: Source) =
+        if (details.any { it.next == source.next && it.resolution == wanted.height }) HasQuality.MISLABELED
+        else qualityHas(details, askedQuality(wanted))
 
     /** She chose this very file, now or in another play. */
     private fun isPicked(source: Source) =
@@ -4918,15 +4923,7 @@ open class ViewingActivity : Activity() {
         media.addListener(object : Player.Listener {
             override fun onVideoSizeChanged(videoSize: VideoSize) {
                 if (ended || titleView !== view || videoSize.height <= 0) return
-                // Widescreen releases often crop the black bars, e.g. 1280 x 544 is still 720p.
-                pictureHeight = maxOf(videoSize.height, when (videoSize.width) {
-                    7680 -> 4320
-                    3840 -> 2160
-                    2560 -> 1440
-                    1920 -> 1080
-                    1280 -> 720
-                    else -> 0
-                })
+                pictureHeight = pictureQuality(videoSize.width, videoSize.height)
                 showQuality()
             }
 
