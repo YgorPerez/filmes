@@ -781,6 +781,49 @@ it.each([undefined, 'de'])(
   },
 )
 
+it('a lower quality that took over from her pick goes up to the nearest once it breaks, and stays the stored one', async () => {
+  files = [
+    file(1, 'a', 360),
+    file(2, 'b', 720),
+    file(3, 'c', 480),
+    file(4, 'd', 2160),
+    file(5, 'e', 1080),
+  ]
+  const { open, plays, row, untilNothing } = watch()
+  await open()
+  refused = new Set([id('b')])
+  await row(720)
+  expect(plays()).toBe('pt-BR-480')
+  expect(kept()).toBe(480)
+  refused.add(id('a'))
+  expect(await untilNothing()).toEqual([
+    'pt-BR-480',
+    'pt-BR-1080',
+    'pt-BR-2160',
+  ])
+  expect(kept()).toBe(480)
+})
+
+it('above a quality kept from another play the files get ready in the order of the server, not from the nearest up', async () => {
+  files = [720, 2160, 1440, 1080].map((height, at) =>
+    file(at + 1, 'abcd'[at]!, height),
+  )
+  const { household, person, film } = props
+  const owner = JSON.stringify([household, person, film])
+  localStorage.setItem('finder:quality:' + owner, '720')
+  const { open, plays, untilNothing } = watch()
+  await open()
+  expect(plays()).toBe('pt-BR-720')
+  asked = []
+  expect(await untilNothing()).toEqual([
+    'pt-BR-720',
+    'pt-BR-2160',
+    'pt-BR-1440',
+    'pt-BR-1080',
+  ])
+  expect(asked.every((body) => body.anyAudio === undefined)).toBe(true)
+})
+
 it('copies that do not play here are spent: with only those left at the pick and below it, the one above plays', async () => {
   const dead = { unplayable: true } as const
   files = [

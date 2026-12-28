@@ -1668,7 +1668,7 @@ open class ViewingActivity : Activity() {
      * not kept (#3916). */
     private fun settleQuality(now: Picking, stage: PickStage, opened: Int? = null) {
         val asked = choice()
-        val plays = opened?.takeIf { asked.exact != null && it != asked.exact.height }?.let { Choice(ExactQuality(it, marked = asked.exact?.marked, now = true), it) }
+        val plays = opened?.takeIf { asked.exact != null && it != asked.exact.height }?.let { Choice(ExactQuality(it, anyAudio = true, marked = asked.exact?.marked), it) }
         val left = choiceAfter(stage, asked, now.before, plays ?: asked)
         if (left === asked) return
         exact = left.exact
