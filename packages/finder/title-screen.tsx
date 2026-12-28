@@ -14,8 +14,7 @@ import {
 } from './app-device'
 import { playOnTv, useTvOpen } from './app-remote'
 import { dismissCredit } from './back'
-import { FACET_PARAM } from './facet-page'
-import { facetScreen, type ShelfScreen } from './app-screens'
+import { facetScreen, nameScreen, type ShelfScreen } from './app-screens'
 import { sessionAccess } from './app-shelves'
 import { PLAYBACK_OFF, removeContinue, shelfPlay } from './app-viewing'
 import { phoneAction, type Episode, type Profile } from './client'
@@ -37,7 +36,7 @@ import type { TellForm } from './tell'
 import { TellButton, TellScreen } from './tell-session'
 import type { RareActions } from './title-actions'
 import { TitleHeader } from './title-header'
-import { filledFilm, filmographyGroup, themeFilters } from './title-page'
+import { filledFilm, themeFilters, type CreditVisit } from './title-page'
 import { TitleSections } from './title-sections'
 import { TvAction } from './tv-action'
 import { type Pages } from './use-app'
@@ -176,6 +175,12 @@ function Title({
       </Choice>
     ),
   ]
+  /** The title under the page of `credit`: the phone keeps it as she left it;
+   * the TV mounts it again. */
+  const leftBy = (credit: CreditVisit) =>
+    device.television ? { ...screen, film: { ...film, credit } } : screen
+  const openName = (credit: CreditVisit) =>
+    setScreen(nameScreen(leftBy(credit), credit))
   const wayBack = (
     <BackLink
       label={
@@ -220,13 +225,10 @@ function Title({
           account: device.television
             ? client.friends(chooser.person)
             : accountOf(chooser.person, app.verifiedPerson),
+          origin: device.origin,
           go: (route) => setScreen({ kind: 'friends', back: screen, route }),
         }}
-        key={JSON.stringify([
-          chooser.person,
-          film.id,
-          filmographyGroup(attendees),
-        ])}
+        key={JSON.stringify([chooser.person, film.id])}
         revision={viewingRevision}
         name={chooser.name}
         listen={pages.listen}
@@ -238,24 +240,21 @@ function Title({
         synopsis={film.synopsis}
         room={pageRoom(width, device.television, 'film')}
         // Back from it brings her here again.
-        initialCredit={screen.film?.credit}
-        dismissCredit={() => setScreen(dismissCredit(screen))}
-        open={(card, credit) =>
+        open={(card) =>
           setScreen({
             ...screen,
             film: card,
-            from:
-              credit || screen.film?.credit
-                ? { ...screen, film: { ...film, credit } }
-                : screen,
+            from: screen,
             fromSession: undefined,
           })
         }
-        openFacet={
-          device.television
-            ? (facet) =>
-                exploreFrom(screen, { [FACET_PARAM[facet.kind]]: facet.id })
-            : (facet, name) => setScreen(facetScreen(screen, facet, { name }))
+        openName={openName}
+        returned={screen.film?.credit}
+        arrived={() => setScreen(dismissCredit(screen))}
+        openFacet={(facet, name, role) =>
+          setScreen(
+            facetScreen(leftBy({ id: facet.id, name, role }), facet, { name }),
+          )
         }
         askSimilar={() => askSimilar(screen, film)}
         similarList={similarList}

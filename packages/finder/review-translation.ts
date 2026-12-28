@@ -1,7 +1,6 @@
 import { excerpt } from './excerpt.ts'
 import {
   reading,
-  textInSight,
   type OutsideReviewView,
   type ReviewRunView,
 } from './outside-reviews.ts'
@@ -163,8 +162,8 @@ export async function translatedReview(
     ...review,
     language: TRANSLATED,
     blocks,
-    // The presses are the original's: no start where it has one would skip a step.
-    start: review.start === null ? null : excerpt(textInSight(blocks)),
+    // Its card keeps the original's: a translation is asked for in the sheet.
+    start: null,
   }
 }
 
@@ -173,17 +172,12 @@ export async function translatedReview(
 const LONGEST = 5000
 const CUT = '\n\n[…]'
 
-/** What another app gets of `review` after `taken` presses: its text, all of
- * it but the spoilers still closed. A longer one ends at a paragraph, with
- * "[…]". */
-export function textToSend(review: OutsideReviewView, taken: number): string {
-  const { next } = reading(review, taken)
-  if (next === 'spoiler') return ''
-  const text = next
-    ? textInSight(review.blocks)
-    : review.blocks
-        .map(({ runs }) => runs.map((run) => run.text).join(''))
-        .join('\n\n')
+/** What another app gets of `review`: its text, all of it but the spoilers in
+ * it until she `opened` them. A longer one ends at a paragraph, with "[…]". */
+export function textToSend(review: OutsideReviewView, opened: boolean): string {
+  const text = reading(review, opened)
+    .blocks.map(({ runs }) => runs.map((run) => run.text).join(''))
+    .join('\n\n')
   if (text.length <= LONGEST) return text
   const end = text.lastIndexOf('\n\n', LONGEST - CUT.length)
   return end > 0 ? text.slice(0, end) + CUT : excerpt(text, LONGEST - 1)

@@ -1,6 +1,11 @@
 import { pyRound } from '../compat/text.ts'
 import type { Weights } from '../runtime/EngineError.ts'
-import { contribution, type Evidence, type RatedLink } from './ruler.ts'
+import {
+  contribution,
+  type Evidence,
+  type PictureOf,
+  type RatedLink,
+} from './ruler.ts'
 import { ratingText, tenScaleText } from './wording.ts'
 
 // The Motivos [reasons] of one title for one Pessoa, as she reads them (#3825): what her own Notas show ("Você deu
@@ -18,6 +23,23 @@ export interface ReasonDetail {
   readonly text: string
   readonly source: string | null
 }
+
+interface NamedTitle {
+  readonly id: string
+  /** "Cais (2010)". */
+  readonly title: string
+}
+
+/** What a card shows of a reason (#4527): `PictureOf` with its titles named.
+ * The card finds each image by its id. */
+export type ReasonPicture =
+  | {
+      readonly kind: 'person'
+      readonly person: string
+      readonly titles: ReadonlyArray<NamedTitle>
+    }
+  | { readonly kind: 'titles'; readonly titles: ReadonlyArray<NamedTitle> }
+  | { readonly kind: 'people' }
 
 export interface Reason {
   /** The whole sentence, to her. */
@@ -39,6 +61,8 @@ export interface Reason {
   /** Null when it joins several Evidências: each has its own. */
   readonly source: string | null
   readonly details: ReadonlyArray<ReasonDetail>
+  /** Null when it is about neither a person nor a title she rated. */
+  readonly picture: ReasonPicture | null
 }
 
 /** Words as a sentence, with no "de 10" after a Nota. */
@@ -111,6 +135,10 @@ const onlyText = (
   members.find((e) => e.kind === 'rating')?.text ??
   `deu ${tenScaleText(mean)} a ${only}, também ${OF_LINK[link]} ${name}`
 
+/** A reason before its picture is read. */
+export type PicturedReason = Omit<Reason, 'picture'> &
+  Pick<RankedReason, 'picture'>
+
 /** A reason as a Sessão stores it: words that name nobody, and the Evidências
  * it joins. */
 export interface RankedReason extends Pick<
@@ -118,6 +146,23 @@ export interface RankedReason extends Pick<
   'text' | 'against' | 'weight' | 'link' | 'rated'
 > {
   readonly members: ReadonlyArray<Evidence>
+  readonly picture: PictureOf | null
+}
+
+const POSTERS = 3
+
+/** The titles that speak for the reason's side: her highest Notas, or her
+ * lowest when it is against. */
+const pictureOf = (
+  picture: PictureOf | null,
+  against: boolean,
+): PictureOf | null => {
+  if (picture === null || picture.kind === 'people') return picture
+  const { titles } = picture
+  return {
+    ...picture,
+    titles: (against ? titles.toReversed() : titles).slice(0, POSTERS),
+  }
 }
 
 const rankedReason = (
@@ -139,6 +184,7 @@ const rankedReason = (
     weight: pyRound(Math.abs(weight), 4),
     link: rated && { link: rated.link, name: rated.name },
     rated: numbers,
+    picture: pictureOf(first.picture, weight < 0),
     members,
   }
 }
@@ -188,11 +234,11 @@ export const rankReasons = (
     .sort((a, b) => b.weight - a.weight)
 }
 
-/** Her reasons, to her. */
+/** Her reasons, to her, with what the picture of each shows. */
 export const reasonsOf = (
   evidence: ReadonlyArray<Evidence>,
   weights: Pick<Weights, 'strength' | 'utility'>,
-): ReadonlyArray<Reason> =>
+): ReadonlyArray<PicturedReason> =>
   rankReasons(evidence, weights).map(({ members, text, ...reason }) => ({
     text: toHer(text),
     ...reason,

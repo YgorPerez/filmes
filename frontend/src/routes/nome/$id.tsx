@@ -6,7 +6,7 @@ import {
   readNamePage,
 } from '#/content/film-page'
 import { loadNameCovers } from '#/content/name-covers'
-import { nameGridSearch } from '#/content/name-search'
+import { nameGridSearch } from '@filmes/finder/name-search'
 import { signInPath } from '#/content/paths'
 import { NameScreen, UnknownName } from '#/ui/name-screen'
 import { pendingShape } from '#/ui/page-pending'

@@ -4,33 +4,28 @@ import {
   type PlacedBlock,
   type ReviewRunView,
 } from '@filmes/finder/outside-reviews'
+import { outsideCard } from '@filmes/finder/review-card'
 import { TITLE_PAGE } from '@filmes/finder/title-page'
-import {
-  useEffect,
-  useRef,
-  useState,
-  type CSSProperties,
-  type ReactNode,
-} from 'react'
-import { readOutsideReviews } from '#/content/outside-reviews'
-import { browserTranslator, type BrowserTranslator } from './browser-translator'
 import { useTranslation } from '@filmes/finder/use-translation'
+import { useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { browserTranslator, type BrowserTranslator } from './browser-translator'
 import { AppLink } from './ds/button'
-import { AskedFold } from './film-fold-read'
+import { StarRow } from './ds/star-row'
+import { SECTION_IDS } from './film-sections'
+import {
+  outsideReviewsQuery,
+  type LoadOutsideReviews,
+} from './outside-reviews-query'
+import { StrangerFace } from './review-card'
+import { ReviewSection } from './review-section'
 
-// The reviews from Trakt (#3833, spec #3810), below the Finder's Resenhas on the page of a film and of a series: a
-// closed section that asks for them when it opens. Strangers wrote them, so the text comes from the server as marked
-// runs, never as HTML, and what is closed is not in the page at all. One in another language has Traduzir where her
-// browser translates by itself (#3847): the text never leaves her device, and the translation goes with the page.
+// The reviews from Trakt (#3833, spec #3810), below the Finder's Resenhas on the page of a film and of a series: a rail
+// of cards (#4536), asked for once as it comes near the screen, and each opens whole in a sheet. Strangers wrote them,
+// so the text comes from the server as marked runs, never as HTML, and what is closed is not in the page at all. One in
+// another language has Traduzir where her browser translates by itself (#3847): the text never leaves her device, and
+// the translation goes with the sheet.
 
 const WORDS = TITLE_PAGE.outside
-
-/** The title's reviews; null when they did not come. */
-export type LoadOutsideReviews = (
-  id: string,
-) => Promise<readonly OutsideReviewView[] | null>
-
-const read: LoadOutsideReviews = (id) => readOutsideReviews({ data: id })
 
 const ACTION =
   'inline-flex min-h-11 items-center text-control-s underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink'
@@ -39,7 +34,7 @@ const READY = `${ACTION} text-fg hover:underline`
 export function OutsideReviews({
   id,
   names,
-  load = read,
+  load,
   translator = browserTranslator(),
 }: {
   /** The title's. */
@@ -50,34 +45,31 @@ export function OutsideReviews({
   /** None where the browser has none. */
   translator?: BrowserTranslator | null
 }) {
-  useEffect(() => {
-    if (location.hash !== '#resenhas-trakt') return
-    const section = document.getElementById('resenhas-trakt')
-    if (section instanceof HTMLDetailsElement) section.open = true
-  }, [])
   return (
-    <AskedFold
-      id="resenhas-trakt"
-      words={WORDS}
-      ask={() => load(id)}
-      note="text-caption"
+    <ReviewSection
+      id={SECTION_IDS.outside}
+      words={{ title: WORDS.title }}
+      query={outsideReviewsQuery(id, load)}
+      view={(one) => ({
+        id: String(one.id),
+        review: outsideCard(one),
+        face: <StrangerFace name={one.author} />,
+      })}
     >
-      {(reviews) => (
-        <ul className="-mt-2 flex flex-col">
-          {reviews.map((review) => (
-            <Review
-              key={review.id}
-              review={review}
-              names={names}
-              translator={translator}
-            />
-          ))}
-        </ul>
+      {(review, open) => (
+        <Review
+          // Closing the sheet gives up what is still being translated.
+          key={String(open)}
+          review={review}
+          names={names}
+          translator={translator}
+        />
       )}
-    </AskedFold>
+    </ReviewSection>
   )
 }
 
+/** A whole one, in the sheet. */
 function Review({
   review,
   names,
@@ -87,22 +79,20 @@ function Review({
   names: readonly string[]
   translator: BrowserTranslator | null
 }) {
-  const [taken, setTaken] = useState(0)
+  const [opened, setOpened] = useState(false)
   const { shown, said, turn, press, download } = useTranslation(
     review,
     names,
     translator,
   )
-  const { next, dir, blocks } = reading(shown, taken)
-  // The button may go with its press: the focus goes on to what it opened.
+  const { locked, dir, blocks } = reading(shown, opened)
+  // The button goes with its press: the focus goes on to what it opened.
   const text = useRef<HTMLDivElement>(null)
   return (
-    <li className="flex flex-col gap-1 border-t border-line py-3 first:border-t-0">
+    <div className="flex flex-col gap-3 pb-4">
+      {review.rating !== null && <StarRow rating={review.rating} />}
       <p className="text-caption text-fg-2">
-        <span className="text-control-m text-fg">
-          <bdi>{review.author}</bdi>
-        </span>{' '}
-        <span className="tabular-nums">{WORDS.when(review)}</span>
+        <span className="tabular-nums">{outsideCard(review).day}</span>
         <span role="status">{said && ` · ${WORDS.translation[said]}`}</span>
       </p>
       <div
@@ -116,28 +106,25 @@ function Review({
           <Block key={block.at} block={block} />
         ))}
       </div>
-      {download && blocks.length > 0 && !said && (
+      {download && !said && (
         <p className="text-caption text-fg-2">{WORDS.translation.download}</p>
       )}
       <div className="flex flex-wrap items-center gap-x-4">
-        {next && (
+        {locked && (
           <button
             type="button"
-            aria-label={WORDS.of(WORDS.step[next], review.author)}
             className={READY}
             onClick={() => {
-              setTaken(taken + 1)
+              setOpened(true)
               text.current?.focus()
             }}
           >
-            {WORDS.step[next]}
+            {WORDS.spoilers}
           </button>
         )}
-        {/* One closed whole has nothing to translate in sight. */}
-        {turn && blocks.length > 0 && (
+        {turn && (
           <button
             type="button"
-            aria-label={WORDS.of(WORDS.translation[turn], review.author)}
             aria-disabled={said === 'making'}
             className={said === 'making' ? `${ACTION} text-fg-2` : READY}
             onClick={press}
@@ -153,7 +140,7 @@ function Review({
           {WORDS.open}
         </Outside>
       </div>
-    </li>
+    </div>
   )
 }
 

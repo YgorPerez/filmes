@@ -2,6 +2,7 @@ import { onOwnList, seenBy } from '#/ui/film-marks'
 import { createHash } from 'node:crypto'
 import { filmVersion } from '@filmes/finder/edits'
 import {
+  audioProfile,
   favoritedBy,
   filmPage,
   filmReleases,
@@ -32,7 +33,9 @@ import type {
   TitleWriteupsView,
   TitleYou,
 } from '@filmes/finder/title-page'
+import type { SagaFilm } from '@filmes/finder/sagas'
 import type { WatchOffers } from '@filmes/finder/watch-offers'
+import { titlePrizes, titleScores } from '@filmes/finder/prizes'
 import { firstNames, TITLE_PAGE } from '@filmes/finder/title-page'
 import { brazilLine } from '@filmes/finder/release-dates'
 import { titlesElsewhere } from './other-titles'
@@ -42,6 +45,7 @@ import {
   FILM_DETAILS,
   foreignRating,
   hasCrew,
+  isFaceRole,
   ratingCountry,
 } from '#/ui/ficha-words'
 import {
@@ -149,12 +153,12 @@ async function watchOf(
   return null
 }
 
-/** When film `id` opens out of Brazil (#3812), for the section that asks
- * when it opens; `unknown` out of the Catálogo, null when the engine failed
+/** When film `id` opens in every country (#3812), for the section that asks
+ * when it comes near; `unknown` out of the Catálogo, null when the engine failed
  * (logged). */
-export async function foreignReleases(engine: Engine, id: string, log: Log) {
+export async function releasesEverywhere(engine: Engine, id: string, log: Log) {
   const outcome = await engine.run(filmReleases({ film: id }))
-  if (outcome.exitCode === 0) return outcome.output.elsewhere
+  if (outcome.exitCode === 0) return outcome.output.releases
   if (outcome.output.error.code === 'unknown_target') return 'unknown'
   log(outcome)
   return null
@@ -169,7 +173,9 @@ async function releasesOf(engine: Engine, page: FilmPage, log: Log) {
   if (!found) return {}
   return {
     brazil: brazilLine(found.brazil),
-    foreignReleases: found.elsewhere.length > 0 ? (true as const) : null,
+    foreignReleases: found.releases.some(({ code }) => code !== 'BR')
+      ? (true as const)
+      : null,
   }
 }
 
@@ -206,6 +212,14 @@ export async function titleWriteupsPage(
   )
   if (!page) return null
   const { total, next, canReact } = page
+  // To anyone else, her initial (#1951).
+  const avatar =
+    viewer !== null &&
+    page.items.some(({ person }) => person.handle === viewer) &&
+    outputOf(
+      await engine.run(audioProfile({ person: viewer }), { owner: viewer }),
+      log,
+    )?.avatar
   return {
     total,
     next,
@@ -213,7 +227,10 @@ export async function titleWriteupsPage(
     items: page.items.map(({ person, entry, hidden, ...given }) => ({
       id: entry.id,
       target: entry.target,
-      person,
+      person: {
+        ...person,
+        ...(avatar && person.handle === viewer && { avatar }),
+      },
       watched: entry.watched,
       rating: entry.rating,
       rewatched: entry.rewatched,
@@ -246,7 +263,7 @@ async function firstWriteups(
   return first
 }
 
-/** Whether the page has the closed section of the reviews from Trakt
+/** Whether the page has the rail of the reviews from Trakt
  * (#3833). Asking takes none of Trakt's time. */
 const outsideOf = async (
   engine: Engine,
@@ -302,13 +319,17 @@ const withNames = (
 const facetRow = (
   kind: FacetKind,
   words: readonly [string, string],
-  list: FilmDetails['studios'],
+  list: FilmDetails['countries'],
+  look?: { look: FichaRow['look']; logos?: Readonly<Record<string, string>> },
 ): FichaRow[] =>
   row(words, list).map((r) => ({
     ...r,
-    ...(list.some(({ id }) => id !== null) && {
-      links: list.map(({ id, name }) => ({
+    ...(look && { look: look.look }),
+    ...((look || list.some(({ id }) => id !== null)) && {
+      links: list.map(({ id, name, code }) => ({
         name,
+        ...(look?.look === 'countries' && code && { code }),
+        ...(id !== null && look?.logos?.[id] && { logo: look.logos[id] }),
         ...(id !== null && { facet: { kind, id } }),
       })),
     }),
@@ -321,7 +342,9 @@ function fichaOf(details: FilmDetails): FichaRow[] {
     ...(details.runtime
       ? [{ label: FILM_DETAILS.runtime, value: details.runtime }]
       : []),
-    ...facetRow('country', FILM_DETAILS.countries, details.countries),
+    ...facetRow('country', FILM_DETAILS.countries, details.countries, {
+      look: 'countries',
+    }),
     ...facetRow('language', FILM_DETAILS.languages, details.originalLanguages),
     ...CREW_ROLES.flatMap((role) =>
       withNames(
@@ -331,18 +354,25 @@ function fichaOf(details: FilmDetails): FichaRow[] {
         ),
         details.crew[role],
       ).map((r) =>
-        details.crew[role].some((member) => member.id)
+        isFaceRole(role) || details.crew[role].some((member) => member.id)
           ? {
               ...r,
+              ...(isFaceRole(role) && { look: 'faces' as const }),
               credits: details.crew[role].map(({ id, name }) => ({
                 name,
                 ...(id && { id }),
+                ...(isFaceRole(role) &&
+                  id &&
+                  present({ photo: details.pictures?.people[id] })),
               })),
             }
           : r,
       ),
     ),
-    ...facetRow('studio', FILM_DETAILS.studios, details.studios),
+    ...facetRow('studio', FILM_DETAILS.studios, details.studios, {
+      look: 'studios',
+      logos: details.pictures?.studios,
+    }),
     ...row(FILM_DETAILS.distributors, details.distributors),
   ]
 }
@@ -357,32 +387,31 @@ function present<T extends object>(fields: T) {
   ) as { [K in keyof T]?: NonNullable<T[K]> }
 }
 
-/** The films of its series and of its TMDB collection, as cards, the
- * page's own film left out. */
+/** Its series and its TMDB collection, with the heading of each. */
+const sagaGroups = (page: FilmPage) => [
+  ...page.series.map((s) => ({ ...s, heading: FILM_PAGE.series(s.name) })),
+  ...(page.tmdbCollection
+    ? [
+        {
+          ...page.tmdbCollection,
+          id: 'tmdb',
+          heading: FILM_PAGE.tmdbCollection(page.tmdbCollection.name),
+        },
+      ]
+    : []),
+]
+
+/** The films of its series and of its TMDB collection, as cards: the sagas
+ * of the page (#4535), and the rows of an app from before them. */
 async function relatedOf(
   engine: Engine,
   page: FilmPage,
   person: string | null,
   allowed: Allowed | undefined,
 ) {
-  const groups = [
-    ...page.series.map((s) => ({
-      heading: FILM_PAGE.series(s.name),
-      films: s.films,
-    })),
-    ...(page.tmdbCollection
-      ? [
-          {
-            heading: FILM_PAGE.tmdbCollection(page.tmdbCollection.name),
-            films: page.tmdbCollection.films,
-          },
-        ]
-      : []),
-  ]
-  const ids = [
-    ...new Set(groups.flatMap((g) => g.films.map((film) => film.id))),
-  ].filter((id) => id !== page.id)
-  if (ids.length === 0) return []
+  const groups = sagaGroups(page)
+  const ids = [...new Set(groups.flatMap((g) => g.films.map(({ id }) => id)))]
+  if (ids.length === 0) return {}
   const kept = new Set(allowed ? await allowed(ids) : ids)
   const sources: CardSource[] = groups
     .flatMap((g) => g.films)
@@ -394,11 +423,40 @@ async function relatedOf(
   const cards = new Map(
     (await titleCards(engine, person, sources)).map((card) => [card.id, card]),
   )
-  return groups.flatMap(({ heading, films }) => {
-    const shown = films.flatMap((film) => cards.get(film.id) ?? [])
-    return shown.length ? [{ heading, films: shown }] : []
+  const shown = groups.flatMap(({ id, name, heading, films }) => {
+    const own = films.flatMap(({ id: film, current }, at): SagaFilm[] => {
+      const card = cards.get(film)
+      if (!card) return []
+      return [{ ...card, place: at + 1, ...(current && { current }) }]
+    })
+    const others = films.flatMap((film) =>
+      film.id === page.id ? [] : (cards.get(film.id) ?? []),
+    )
+    // A saga of this title alone goes with nothing.
+    return own.some(({ current }) => !current)
+      ? [{ heading, others, whole: films, saga: { id, name, films: own } }]
+      : []
   })
+  return {
+    related: shown.map(({ heading, others }) => ({ heading, films: others })),
+    // Of two as short, the series come by name, and before the collection.
+    sagas: shown
+      .toSorted((a, b) => a.whole.length - b.whole.length)
+      // The same films under two names, as a series and TMDB's collection of
+      // it, are one saga: the first.
+      .filter(
+        ({ whole }, at, all) =>
+          all.findIndex((other) => sameFilms(other.whole, whole)) === at,
+      )
+      .map(({ saga }) => saga),
+  }
 }
+
+type Films = readonly { readonly id: string }[]
+
+const sameFilms = (some: Films, others: Films) =>
+  some.length === others.length &&
+  some.every(({ id }) => others.some((film) => film.id === id))
 
 /** The Catálogo's part of the page, the same for anyone who looks. */
 export function catalogDetails(details: FilmDetails) {
@@ -466,10 +524,14 @@ async function aboutOf(
       ...releases,
       otherTitles:
         Array.isArray(titles) && titles.length > 0 ? (true as const) : null,
-      related,
+      ...related,
       otherRelease: await otherReleaseOf(engine, page, person, allowed),
-      distinctions: [...page.awards, ...page.curatedLists],
-      critics: page.critics,
+      prizes: titlePrizes(page),
+      scores: titleScores(page),
+      distinctions: [...page.awards, ...page.curatedLists].map(
+        ({ text }) => text,
+      ),
+      critics: page.critics.map(({ text }) => text),
       fullCrew: hasCrew(details) ? (true as const) : null,
     }),
   }

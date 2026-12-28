@@ -31,8 +31,7 @@ export function useSimilarList({
     { kind: 'similar', id: film },
     screen.chooser.person,
     filtering?.filters ?? NONE,
-    asked,
-    similarOn(screen)?.results,
+    { asked, before: similarOn(screen)?.results },
   )
   const start = asked ? undefined : () => ask(true)
   return { read, start, opened: filtering && start, filtering }

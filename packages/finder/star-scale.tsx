@@ -275,3 +275,37 @@ export function Stars({
     </View>
   )
 }
+
+const FIVE = [1, 2, 3, 4, 5]
+
+/** A Nota drawn large, five stars with halves (#4536): on a card where the
+ * Nota is the picture. A screen reader hears it in words. */
+export function StarRow({ rating }: { rating: number }) {
+  const colors = useColors()
+  const five = (source: typeof FULL, tint: string) =>
+    FIVE.map((star) => (
+      <Image
+        key={star}
+        source={source}
+        tintColor={tint}
+        className="size-6 shrink-0"
+      />
+    ))
+  return (
+    <View
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel={starsLabel(rating)}
+      className="flex-row self-start"
+    >
+      {five(OUTLINE, colors.lineStrong)}
+      {/* The same five, full, as far as the Nota goes. */}
+      <View
+        className="absolute inset-y-0 left-0 flex-row overflow-hidden"
+        style={{ width: nearestHalf(rating) * 12 }}
+      >
+        {five(FULL, colors.brandInk)}
+      </View>
+    </View>
+  )
+}

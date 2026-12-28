@@ -6,7 +6,6 @@ import {
   SEEN_STRENGTH,
   type Evidence,
   awardStrength,
-  curatedListStrength,
   type ContentLink,
   imdbRatingStrength,
   neighborStrength,
@@ -27,6 +26,7 @@ import {
   pathStrength,
   sharesGenre,
   type RatingScale,
+  type PictureOf,
   type RatedLink,
   statedStrength,
 } from '../../evidence/ruler.ts'
@@ -271,49 +271,64 @@ const awardRows = (round: Round, ids: readonly string[]) =>
     ...(round.few ? [candidatesJson(round)] : []),
   )
 
+/** A prize a film won or was nominated for, with its edge. */
+interface FilmAward {
+  readonly filmId: string
+  readonly award: PageAward
+  readonly row: Row
+}
+
+/** A prize as the title's page gives it. */
+export interface PageAward {
+  /** Its key in `config/awards.toml`. */
+  readonly id: string
+  /** "Palma de Ouro", won or not. */
+  readonly name: string
+  readonly won: boolean
+  /** "Palma de Ouro", "indicado à Palma de Ouro". */
+  readonly text: string
+}
+
+/** Each prize once: a win says more than a nomination for the same one. */
+export const filmAwards = Effect.fnUntraced(function* (round: Round) {
+  if (round.candidates.size === 0) return []
+  const labels = yield* (yield* Environment).readConfig('awards', AwardsToml)
+  const seen = new Set<string>()
+  const found: FilmAward[] = []
+  // A win comes first.
+  for (const row of yield* awardRows(round, Object.keys(labels))) {
+    const filmId = String(row['filme_id'])
+    const id = String(row['entidade_id'])
+    if (!round.candidates.has(filmId) || seen.has(`${filmId} ${id}`)) continue
+    seen.add(`${filmId} ${id}`)
+    // The query reads only the prizes of the config.
+    const { win, nomination } = labels[id]!
+    const won = row['predicado'] === 'premio'
+    const award = { id, name: win, won, text: won ? win : nomination }
+    found.push({ filmId, award, row })
+  }
+  return found
+})
+
 export const awards: Signal = {
   module: 'premios',
   forFilm: (round) =>
-    Effect.gen(function* () {
-      if (round.candidates.size === 0) return []
-
-      const labels = yield* (yield* Environment).readConfig(
-        'awards',
-        AwardsToml,
-      )
-      const rows = yield* awardRows(round, Object.keys(labels))
-
-      const byFilm = new Map<string, Set<string>>()
-      const lines: Evidence[] = []
-      for (const row of rows) {
-        const filmId = String(row['filme_id'])
-        if (!round.candidates.has(filmId)) continue
-        const awardId = String(row['entidade_id'])
-        const label = labels[awardId]
-        if (label === undefined) continue
-
-        // A win comes before a nomination for the same award.
-        const seen = byFilm.get(filmId) ?? new Set<string>()
-        if (seen.has(awardId)) continue
-        lines.push(
-          makeEvidence({
-            person: null,
-            filmId,
-            text: row['predicado'] === 'premio' ? label.win : label.nomination,
-            source: String(row['fonte']),
-            date: String(row['data']),
-            strength: awardStrength(),
-            kind: 'metadata',
-            factId: factId('awards', String(row['fato_id'])),
-            base: 0,
-            countsAsFact: false,
-          }),
-        )
-        seen.add(awardId)
-        byFilm.set(filmId, seen)
-      }
-      return lines
-    }),
+    Effect.map(filmAwards(round), (found) =>
+      found.map(({ filmId, award, row }) =>
+        makeEvidence({
+          person: null,
+          filmId,
+          text: award.text,
+          source: String(row['fonte']),
+          date: String(row['data']),
+          strength: awardStrength(),
+          kind: 'metadata',
+          factId: factId('awards', String(row['fato_id'])),
+          base: 0,
+          countsAsFact: false,
+        }),
+      ),
+    ),
 }
 
 // The curated lists (#411): a film in the Criterion Collection (edge `colecao`, from Wikidata) or in the main
@@ -324,81 +339,54 @@ export const awards: Signal = {
 export const CuratedListsToml = Schema.Record(
   Schema.String,
   Schema.Struct({
+    name: Schema.String,
     label: Schema.String,
     top_prize: Schema.optionalKey(Schema.String),
   }),
 )
 
-export const curatedLists: Signal = {
-  module: 'listas_curadas',
-  forFilm: (round) =>
-    Effect.gen(function* () {
-      if (round.candidates.size === 0) return []
-
-      const lists = yield* (yield* Environment).readConfig(
-        'curated_lists',
-        CuratedListsToml,
-      )
-      const candidates = JSON.stringify([...round.candidates.keys()])
-      // A film with the festival's top prize, won or nominated, already
-      // says it competed there: winning implies competing.
-      const prizes = new Set(
-        (yield* round.db.all(
-          `SELECT filme_id, entidade_id FROM arestas
-            WHERE predicado IN ('premio', 'indicacao')
-              AND entidade_id IN (SELECT value FROM json_each(?))`,
-          JSON.stringify(
-            Object.values(lists).flatMap((list) => list.top_prize ?? []),
-          ),
-        )).map(
-          (row) => `${String(row['filme_id'])} ${String(row['entidade_id'])}`,
-        ),
-      )
-      const rows = yield* round.db.all(
-        `SELECT filme_id, entidade_id, fato_id, fonte, data
-           FROM arestas
-          WHERE predicado IN ('colecao', 'competicao')
-            AND entidade_id IN (SELECT value FROM json_each(?))
-            AND filme_id IN (SELECT value FROM json_each(?))
-          ORDER BY filme_id, predicado, entidade_id, data DESC, fato_id`,
-        JSON.stringify(Object.keys(lists)),
-        candidates,
-      )
-
-      const byFilm = new Map<string, Set<string>>()
-      const lines: Evidence[] = []
-      for (const row of rows) {
-        const filmId = String(row['filme_id'])
-        const listId = String(row['entidade_id'])
-        // The query reads only the lists of the config.
-        const list = lists[listId]!
-        const seen = byFilm.get(filmId) ?? new Set<string>()
-        if (seen.has(listId)) continue
-        if (
-          list.top_prize !== undefined &&
-          prizes.has(`${filmId} ${list.top_prize}`)
-        )
-          continue
-        lines.push(
-          makeEvidence({
-            person: null,
-            filmId,
-            text: list.label,
-            source: String(row['fonte']),
-            date: String(row['data']),
-            strength: curatedListStrength(),
-            kind: 'metadata',
-            factId: factId('curated_lists', String(row['fato_id'])),
-            base: 0,
-            countsAsFact: false,
-          }),
-        )
-        seen.add(listId)
-        byFilm.set(filmId, seen)
-      }
-      return lines
-    }),
+/** A curated list as the title's page gives it. */
+export interface PageList {
+  /** Its key in `config/curated_lists.toml`. */
+  readonly id: string
+  /** "Criterion Collection". */
+  readonly name: string
+  /** "na Criterion Collection". */
+  readonly text: string
 }
+
+/** The lists `film` is on, but the competition of a festival whose top prize
+ * it won or was nominated for: that already says it competed there. */
+export const curatedLists = Effect.fnUntraced(function* (
+  db: Connection,
+  film: string,
+) {
+  const lists = yield* (yield* Environment).readConfig(
+    'curated_lists',
+    CuratedListsToml,
+  )
+  const rows = yield* db.all(
+    `SELECT DISTINCT entidade_id, predicado IN ('premio', 'indicacao') AS premio
+       FROM arestas
+      WHERE filme_id = ?
+        AND predicado IN ('colecao', 'competicao', 'premio', 'indicacao')
+      ORDER BY predicado, entidade_id`,
+    film,
+  )
+  const [prizes, on] = [1, 0].map(
+    (prize) =>
+      new Set(
+        rows
+          .filter((row) => num(row, 'premio') === prize)
+          .map((row) => text(row, 'entidade_id')),
+      ),
+  ) as [Set<string>, Set<string>]
+  return [...on].flatMap((id): PageList[] => {
+    const list = lists[id]
+    if (!list || (list.top_prize && prizes.has(list.top_prize))) return []
+    return [{ id, name: list.name, text: list.label }]
+  })
+})
 
 // The IMDb rating bonus: a film line for the Candidate rated above the minimum
 // (`recomendacao/sinais/nota_imdb.py`).
@@ -464,6 +452,13 @@ const imdbRating: Signal = {
 // content path and has the stated seed strength. A rating against is not a seed: liking Y when you liked X says
 // nothing about someone who did not like X.
 
+/** What a seed gives besides its strength: how much it faded, and the title
+ * the picture shows when it is a Nota of hers. */
+interface SeedExtras {
+  readonly decay?: number
+  readonly picture?: PictureOf | null
+}
+
 /** The review Evidence of a `vizinhos` row (`candidato`, `fato_id`, `base`,
  * `ambos`, `fonte`, `data`, and the Candidate's `avaliacoes` and `altas`
  * from `altas_movielens`) for a seed of strength `seed`, or none when its
@@ -476,7 +471,7 @@ const neighborEvidence = (
   row: Row,
   seed: Strength,
   line: (base: number, both: number) => string,
-  decay = 1,
+  { decay = 1, picture = null }: SeedExtras = {},
 ) => {
   const base = num(row, 'base')
   const both = num(row, 'ambos')
@@ -500,6 +495,7 @@ const neighborEvidence = (
       strength,
       kind: 'review',
       factId: text(row, 'fato_id'),
+      picture,
       base: round.weights.neighbors.weight * decay,
     }),
   ]
@@ -518,18 +514,27 @@ WHERE v.filme_id IN (SELECT value FROM json_each(?1))
 ORDER BY v.vizinho_id, v.fato_id
 `
 
+/** A Nota she gave: no "ama" nor pairwise answer. */
+const isGivenNota = (kind: SeedKind, row: Row): boolean =>
+  kind === 'rating' && num(row, 'par_a_par') !== 1
+
 /** The neighbours of `films` that are Candidates, each with the seed film it
  * comes from (`semente`). */
 const neighborsOf = (round: Round, films: Iterable<string>) =>
   round.db.all(NEIGHBORS, JSON.stringify([...films]), candidatesJson(round))
 
-/** The Nota seed of a neighbourhood row (`nota`, `nota_data`, `sessao`,
+/** The Nota seed of `filmId` from its row (`nota`, `nota_data`, `sessao`,
  * `par_a_par`, `nota_tipo`, `titulo` and `ano`, which may be null): its
  * strength, the line's opening ("deu 9 de 10 a X (2021)", with her own
  * scale's words) and its Decaimento; null for a Nota against, which seeds
  * nothing. The TMDB recommendations (`tmdb-recommendations.ts`) read their
  * seeds the same way. */
-const neighborSeed = (round: Round, person: string, row: Row) => {
+const neighborSeed = (
+  round: Round,
+  person: string,
+  filmId: string,
+  row: Row,
+) => {
   const kind = kindOf(text(row, 'nota_tipo')) as SeedKind
   const rating = num(row, 'nota')
   const [strength, direction] = seedStrength(
@@ -545,11 +550,15 @@ const neighborSeed = (round: Round, person: string, row: Row) => {
   )
   if (direction < 0) return null
   const film = filmText(text(row, 'titulo'), numOrNull(row, 'ano'))
+  const picture: PictureOf | null = isGivenNota(kind, row)
+    ? { kind: 'titles', titles: [filmId] }
+    : null
   return {
     strength,
     film,
     opening: `${seedText(kind, rating, film)}${ownScaleText(kind, rating, [strength, direction])}`,
     belowCut: belowNeighborhoodCut(kind, rating),
+    picture,
     decay: seedDecay(
       kind,
       text(row, 'nota_data'),
@@ -571,8 +580,9 @@ const neighbors: Signal = {
       >()
       for (const row of yield* ownRatings(round.db, person)) {
         if (row['titulo'] === null) continue
-        const seed = neighborSeed(round, person, row)
-        if (seed !== null) seeds.set(text(row, 'filme_id'), seed)
+        const film = text(row, 'filme_id')
+        const seed = neighborSeed(round, person, film, row)
+        if (seed !== null) seeds.set(film, seed)
       }
       if (seeds.size === 0) return []
       return (yield* neighborsOf(round, seeds.keys())).flatMap((row) => {
@@ -584,7 +594,7 @@ const neighbors: Signal = {
           seed.strength,
           (base, both) =>
             `${seed.opening}; ${neighborhoodText(base, both, seed.belowCut)}`,
-          seed.decay,
+          seed,
         )
       })
     }),
@@ -628,6 +638,7 @@ const tasteNeighbors: Signal = {
             strength,
             kind: 'review',
             factId: factId(TASTE_NEIGHBORS_TABLE, person, filmId),
+            picture: { kind: 'people' },
             base: weight * 2 * tilt * p.freshness,
           }),
         )
@@ -643,7 +654,8 @@ const tasteNeighbors: Signal = {
 
 const RECOMMENDATIONS = `
 SELECT r.fato_id, r.recomendado_id AS candidato, r.fonte, r.data,
-       n.nota, n.data AS nota_data, n.sessao, n.par_a_par, n.tipo AS nota_tipo,
+       n.filme_id AS semente, n.nota, n.data AS nota_data, n.sessao,
+       n.par_a_par, n.tipo AS nota_tipo,
        ${displayTitleSql('f')} AS titulo, f.ano
   FROM notas_vigentes n
   JOIN recomendacoes_tmdb r ON r.filme_id = n.filme_id
@@ -655,7 +667,7 @@ SELECT r.fato_id, r.recomendado_id AS candidato, r.fonte, r.data,
 `
 
 const evidence = (round: Round, person: string, row: Row) => {
-  const seed = neighborSeed(round, person, row)
+  const seed = neighborSeed(round, person, text(row, 'semente'), row)
   if (seed === null) return []
   return [
     makeEvidence({
@@ -667,6 +679,7 @@ const evidence = (round: Round, person: string, row: Row) => {
       strength: tmdbRecommendationStrength(),
       kind: 'review',
       factId: text(row, 'fato_id'),
+      picture: seed.picture,
       base: round.weights.neighbors.weight * seed.decay,
     }),
   ]
@@ -1314,7 +1327,7 @@ interface Edge {
 }
 
 const isOwnRating = ({ facts, row }: LinkedSeed): boolean =>
-  facts.kind === 'rating' && num(row, 'par_a_par') !== 1
+  isGivenNota(facts.kind, row)
 
 /** Her Notas on the titles of the edge's entity (#3825), out of the seeds
  * already read: no "ama" nor pairwise answer, which are no Nota she gave. */
@@ -1346,6 +1359,16 @@ const ratedLink = (path: LinkPath, edge: Edge): RatedLink | null => {
   }
 }
 
+/** An actor or a series, with the titles of it she rated, her highest Notas
+ * first. */
+const edgePicture = (path: LinkPath, edge: Edge): PictureOf | null => {
+  const rated = new Set(edge.linked.filter(isOwnRating).map((s) => s.film))
+  const titles = [...rated]
+  if (path.link === 'cast')
+    return { kind: 'person', person: text(edge.row, 'entidade_id'), titles }
+  return titles.length === 0 ? null : { kind: 'titles', titles }
+}
+
 interface EvidenceOutput {
   readonly out: Evidence[]
   readonly seeds: Map<string, Evidence>
@@ -1355,7 +1378,7 @@ interface EvidenceOutput {
 const seedEvidence = (
   path: LinkPath,
   edge: Edge,
-  rated: RatedLink | null,
+  about: Pick<Evidence, 'rated' | 'picture'>,
   seeds: EvidenceOutput['seeds'],
 ) => {
   const { link, person, weight } = path
@@ -1394,7 +1417,7 @@ const seedEvidence = (
         kind,
         factId: facts.factId,
         link: edge.link,
-        rated,
+        ...about,
         base,
       }),
     )
@@ -1406,8 +1429,11 @@ const seedEvidence = (
 const edgeEvidence = (path: LinkPath, edge: Edge, into: EvidenceOutput) => {
   const { link, person, weight } = path
   const { candidate, linked } = edge
-  const rated = ratedLink(path, edge)
-  seedEvidence(path, edge, rated, into.seeds)
+  const about = {
+    rated: ratedLink(path, edge),
+    picture: edgePicture(path, edge),
+  }
+  seedEvidence(path, edge, about, into.seeds)
 
   const high = linked.filter((s) => s.facts.high)
   const nodeStrength = pathStrength(high.length, link)
@@ -1424,7 +1450,7 @@ const edgeEvidence = (path: LinkPath, edge: Edge, into: EvidenceOutput) => {
       kind: 'metadata',
       factId: text(edge.row, 'fato_id'),
       link: edge.link,
-      rated,
+      ...about,
       base: weight,
     }),
   )
@@ -1767,6 +1793,17 @@ const LATER_ROLES = [
   'producao_de_elenco',
 ]
 
+/** The predicates whose entity is a person. */
+const OF_PERSON: ReadonlySet<string> = new Set([
+  'diretor',
+  'roteiro',
+  'elenco',
+  'fotografia',
+  'produtor',
+  'criador',
+  ...LATER_ROLES,
+])
+
 /** The links of a row of `statedLinks`: its own edge, or those of the entry
  * it speaks of. */
 const linksOf = (
@@ -1867,6 +1904,9 @@ const stated: Signal = {
               kind,
               factId: text(fact, 'fato_id'),
               base: weight * direction,
+              picture: OF_PERSON.has(predicate)
+                ? { kind: 'person', person: text(fact, 'alvo'), titles: [] }
+                : null,
             }),
           )
         }

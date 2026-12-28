@@ -22,6 +22,7 @@ import {
   AdministrationPage,
   HouseholdPage,
 } from './manage-screens'
+import { NamePage } from './name-screen'
 import { type PageFrame } from './page-frame'
 import { HomeOpening } from './home-opening'
 import { PageSkeleton } from './page-skeleton'
@@ -66,6 +67,9 @@ const views: Views = {
   error: (pages, screen) => <ErrorPage {...pages.error} screen={screen} />,
   shelf: shelfPage,
   facet: (pages, screen) => <FacetPage {...pages.facet} screen={screen} />,
+  name: (pages, screen) => (
+    <NamePage key={screen.id} {...pages.name} screen={screen} />
+  ),
   menu: menuPage,
   you: (pages, screen) => <PersonalPage {...pages.personal} screen={screen} />,
   friends: (pages, screen) => (
