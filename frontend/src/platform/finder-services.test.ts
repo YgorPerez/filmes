@@ -304,7 +304,7 @@ async function television(fixture: Fixture, child = false) {
       : answer.status
   }
   const list = async (proof: string) =>
-    (await (await step(proof, 'servicos')).json()) as TvServices
+    (await (await step(proof, 'servico-lista')).json()) as TvServices
   /** She disconnects Simkl on the site. */
   const leaveSimkl = async () => {
     const { simklOptions, Simkl } = await import('./simkl')
@@ -397,7 +397,7 @@ test('the TV shows Simkl’s code after her approval, waits and connects her Con
 test('without her own fresh approval the TV learns and connects nothing', async () => {
   const tv = await television(useFixture())
   const { start, step, confirmed, advance, deviceToken, post, approve } = tv
-  const steps = ['servicos', 'servico-codigo', 'servico-espera']
+  const steps = ['servico-lista', 'servico-codigo', 'servico-espera']
   const refused = async (proof: string, more: object = {}) => {
     for (const action of steps)
       expect([

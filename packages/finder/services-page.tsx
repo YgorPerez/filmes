@@ -55,7 +55,7 @@ const onTv = (id: string, person: string) => ({
       approval: await approvalQr({ household, device: id, code, person }),
     }
   },
-  services: () => network('administrar', { action: 'servicos', person }),
+  services: () => network('administrar', { action: 'servico-lista', person }),
   code: (service: string) =>
     network('administrar', { action: 'servico-codigo', person, service }),
   ask: () => network('administrar', { action: 'servico-espera', person }),

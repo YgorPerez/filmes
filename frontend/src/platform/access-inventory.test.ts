@@ -702,7 +702,7 @@ test('what the phone does as her own Conta alone, and what a TV does with her ap
       )![0],
       /'([^']+)'/g,
     ),
-  ).toEqual(['servicos', 'servico-codigo', 'servico-espera'])
+  ).toEqual(['servico-lista', 'servico-codigo', 'servico-espera'])
 })
 
 test('one place reads what the session keeps of the profile', () => {

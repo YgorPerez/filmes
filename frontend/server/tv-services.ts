@@ -15,7 +15,7 @@ import type { AppVisitor } from '#/platform/connected-service'
 /** What an approval keeps of them. */
 export type ServiceSteps = { serviceCode?: TvCode | undefined }
 
-const STEPS = ['servicos', 'servico-codigo', 'servico-espera'] as const
+const STEPS = ['servico-lista', 'servico-codigo', 'servico-espera'] as const
 export type ServiceStep = (typeof STEPS)[number]
 export const isServiceStep = (action: unknown): action is ServiceStep =>
   (STEPS as readonly unknown[]).includes(action)
@@ -40,7 +40,7 @@ export async function serviceStep(
     return (await visitor.live()) ? { state, every: code.every } : null
   }
   if (!entry.fresh?.()) return null
-  if (body.action === 'servicos') {
+  if (body.action === 'servico-lista') {
     const page = await tvServices(visitor)
     return (await visitor.live()) ? page : null
   }
