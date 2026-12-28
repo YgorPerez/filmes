@@ -153,6 +153,8 @@ async function memoryOf(cdp: CDPSession) {
 
 async function openPage({ chrome, context }: Stage) {
   const page = await (await chrome.newContext(context)).newPage()
+  // What a command left out of reach fails here, and does not hang.
+  page.setDefaultTimeout(20_000)
   await addListProbe(page)
   return page
 }
