@@ -30,6 +30,8 @@ export const RELEASE_NOTES: readonly [ReleaseNote, ...ReleaseNote[]] = [
       'Na TV, no Início, o destaque chega na hora ao próximo título e o cartão abre logo depois.',
       'Na TV, a seta para a esquerda em “Ver todos” volta ao último título da fileira.',
       'No aplicativo, se a imagem falhar durante uma troca de fonte, o filme continua do mesmo ponto.',
+      'No aplicativo, filmes com arquivos mal identificados procuram o seu idioma em vários arquivos ao mesmo tempo.',
+      'No aplicativo, um vídeo que o aparelho não consegue mostrar fica por último.',
     ],
   },
   {
