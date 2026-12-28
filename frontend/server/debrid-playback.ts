@@ -3,7 +3,7 @@
 // addon sees the catalog id, and only an account's client (`DebridClient`)
 // sees its service.
 import { languageBase } from '@filmes/finder/source-details'
-import { FileLanguages, ReconsiderFile } from './debrid-tracks'
+import { FileTrackChecks, ReconsiderFile } from './debrid-tracks'
 import { isDirect } from './direct-http'
 import { firstAnswering, type OpenLink } from './direct-probe'
 import { askedLanguages, heardIn, linkAudio, speaksAny } from './direct-tracks'
@@ -289,8 +289,8 @@ type Opening = {
   cachedOnly: boolean
   /** Which accounts a check leaves alone meanwhile. */
   turn: PlayTurn
-  /** Which files turn out to lack her language (#3660). */
-  languages: FileLanguages<Candidate, OpenedThrough>
+  /** What the tracks reveal about language and compatibility. */
+  languages: FileTrackChecks<Candidate, OpenedThrough>
 }
 
 /** A file that a debrid opened, and the key it opened through. */
@@ -397,6 +397,8 @@ async function openThrough(
     )
     const opened = { ...got, selected, client: way.client }
     await languages.check(selected, opened, work)
+    if (opening.options.capabilities?.skipUnplayable)
+      selected.converts = way.client.converted !== undefined
     return opened
   } catch (error) {
     throw orLeftUnread(error, selected, opening, limit)
@@ -1158,6 +1160,7 @@ function videoChecks(
     return undefined
   return {
     plays: (file: Candidate) => playsHere(file, ranking),
+    routes: (file: Candidate) => waysOf(file).now.map(({ client }) => client),
     held: (file: Candidate) =>
       viaDebrid(file) && waysOf(file).now[0]?.id !== undefined,
   }
@@ -1180,7 +1183,7 @@ async function resolveThrough(
   if (denied) return denied
   signal.throwIfAborted()
   const cachedOnly = clients.every((client) => client.cachedOnly)
-  const languages: Opening['languages'] = new FileLanguages(
+  const languages: Opening['languages'] = new FileTrackChecks(
     compatible,
     options,
     enough,

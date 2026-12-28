@@ -40,6 +40,7 @@ const unstatedTries = playCounter()
 type Listed = StatedRelease & {
   kind?: SourceKind
   hash: string
+  unplayable?: true
   index?: number
   direct?: DirectHttp
   /** The languages its listing names. */
@@ -93,8 +94,8 @@ function sink<F>(
   ]
 }
 
-/** What one request knows of the languages of its files. */
-export class FileLanguages<F extends Listed, O extends Opened> {
+/** Track evidence and deferred choices for one request. */
+export class FileTrackChecks<F extends Listed, O extends Opened> {
   /** Unsupported here only. No debrid account refused these files. */
   readonly #unsupported = new Set<F>()
   /** An open file with inconclusive video, kept while a ready peer is tried. */
@@ -119,6 +120,7 @@ export class FileLanguages<F extends Listed, O extends Opened> {
     private readonly enough: AbortSignal,
     private readonly video?: {
       plays: (file: F) => boolean
+      routes: (file: F) => readonly DebridClient[]
       held: (file: F) => boolean
     },
   ) {
@@ -297,17 +299,24 @@ export class FileLanguages<F extends Listed, O extends Opened> {
       this.video &&
       fileId &&
       !file.codec &&
-      this.#files.length > 1 &&
+      (this.#files.length > 1 || this.video.routes(file).length > 1) &&
       this.#reads < MOST_READ &&
       !this.enough.aborted
     )
   }
 
-  #checkCodecs(file: F, tracks: FileTracks) {
+  #checkCodecs(file: F, tracks: FileTracks, client: DebridClient) {
     if (!this.video) return
     Object.assign(file, withTrackCodecs(file, tracks))
-    if (this.video.plays(file)) return
+    if (this.video.plays(file)) {
+      const routes = this.video.routes(file)
+      if (routes.includes(client)) return
+      // Reopen through the remaining keys in Casa order. The first account
+      // did not refuse the file and the header is already cached.
+      throw new ReconsiderFile<F>('incompatible key')
+    }
     console.info('Finder resolver debrid tracks unsupported')
+    file.unplayable = true
     this.#unsupported.add(file)
     throw new ReconsiderFile<F>('unsupported')
   }
@@ -344,7 +353,7 @@ export class FileLanguages<F extends Listed, O extends Opened> {
     return tracks
   }
 
-  /** Use one bounded read for both language and delivery. A file alone
+  /** Use one bounded read for both language and delivery. A file alone on one key
    * keeps the existing asynchronous browser check. */
   async check(file: F, opened: O, signal: AbortSignal) {
     const fileId = definiteFile(file, opened)
@@ -354,7 +363,7 @@ export class FileLanguages<F extends Listed, O extends Opened> {
     opened.checkedTracks = true
     this.#tried(file)
     const tracks = await this.#readTracks(fileId, opened.url, opened, signal)
-    if (fileId && tracks) this.#checkCodecs(file, tracks)
+    if (fileId && tracks) this.#checkCodecs(file, tracks, opened.client)
     if (language) this.#checkLanguage(file, opened, tracks)
     else if (checkVideo) this.#deferForKnownVideo(file, opened)
   }

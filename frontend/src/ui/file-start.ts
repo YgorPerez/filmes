@@ -13,6 +13,7 @@ import type { LanguageChoice } from '@filmes/finder/ask-first'
 import { converterBack, type Conversion } from '@filmes/finder/converted-file'
 import { extensionVersion } from '@filmes/finder/extension'
 import {
+  RestrictedFile,
   failureOf,
   type EmbeddedFile,
   type EmbeddedPlayback,
@@ -20,7 +21,6 @@ import {
   type SwitchFailure,
 } from './embedded-file'
 import {
-  RestrictedFile,
   listTracks,
   openTracks,
   type Left,
@@ -83,6 +83,7 @@ function startTrack(
 const READERS: Record<EmbeddedFile['reader'], string> = {
   page: 'device',
   proxy: 'proxy',
+  motor: 'motor',
   converter: 'server',
 }
 
@@ -130,7 +131,26 @@ class Start {
     this.from().converting?.(on)
   }
 
+  private restricted() {
+    const { converted } = this
+    if (!converted?.failures?.restricted(converted.download)) return false
+    this.refused()
+    return true
+  }
+
+  private refused(status?: number) {
+    if (this.stopped) return
+    const { converted } = this
+    if (converted && status)
+      converted.failures?.missing(converted.download, status)
+    this.native.abort()
+    this.video.removeAttribute('src')
+    this.fail()
+    this.stop()
+  }
+
   async open() {
+    if (this.restricted()) return
     // Likely in her language: the browser has it while the server answers.
     // With the extension the page reads the link itself (#3116).
     if (this.converted?.oneLanguage && !extensionVersion())
@@ -182,11 +202,11 @@ class Start {
         read ? this.takeOver(read.track) : this.fail(),
       )
     })
+    const available = await reading
+    if (this.stopped || this.restricted()) return
     const read =
-      (await reading) || (await this.unheardHere())
-        ? await this.read()
-        : undefined
-    if (refused || this.stopped) return
+      available || (await this.unheardHere()) ? await this.read() : undefined
+    if (refused || this.stopped || this.restricted()) return
     if (!read?.needed) return this.waits(false)
     this.native.abort()
     if (!(await this.play(read.track))) this.asItIs()
@@ -209,9 +229,17 @@ class Start {
   /** The track to start on, and whether only the page can play it. */
   private async read() {
     const file = await openTracks(new URL(this.url, location.href).href, {
+      signal: this.left.signal,
       converted: this.converted,
       proxy: this.proxy,
       preferOriginal: true,
+      motorUnread: (why) =>
+        this.from().note?.({
+          step: 'link',
+          reason: 'unread',
+          format: 'motor',
+          ...why,
+        }),
       originalUnread: (why) =>
         !this.stopped &&
         this.from().note?.({
@@ -228,7 +256,13 @@ class Start {
           format: READERS.proxy,
           ...why,
         }),
-    }).catch(() => undefined)
+    }).catch((error: unknown) => {
+      if (error instanceof RestrictedFile) {
+        this.note('failed', error.reason, error.converter)
+        this.refused(error.converter?.status)
+      } else this.note('failed', failureOf(error, 'connection').reason)
+      return undefined
+    })
     if (this.stopped) {
       file?.dispose()
       return undefined
@@ -245,7 +279,7 @@ class Start {
   }
 
   private tellReader({ reader }: EmbeddedFile) {
-    if (reader === 'proxy')
+    if (reader === 'proxy' || reader === 'motor')
       this.from().note?.({ step: 'link', reason: 'read', format: reader })
   }
 
@@ -329,7 +363,8 @@ class Start {
         time,
         (reason, converter) => {
           this.note('failed', reason, converter)
-          if (converter?.status === 451) return this.fail()
+          if (converter?.status === 451) return this.refused(451)
+          if (this.restricted()) return
           this.unconverted(track)
           if (!this.leaveConverter(track)) this.fail()
         },
@@ -347,7 +382,7 @@ class Start {
       this.note('failed', failureOf(error, 'format').reason)
       this.track = undefined
       if (error instanceof RestrictedFile) {
-        this.fail()
+        this.refused(error.converter?.status)
         return true
       }
       return this.stopped

@@ -302,6 +302,213 @@ function mediaSource() {
 const startsGerman = (file: EmbeddedFile, lost: Lost = () => undefined) =>
   file.start(document.createElement('video'), 2, 0, lost)
 
+const motor = 'http://127.0.0.1:11471/'
+const relay = motor + 'proxy/stream?d=' + encodeURIComponent(LINK)
+
+function localReader(
+  read: (init?: RequestInit) => Response | Promise<Response> = originalClip(),
+  ready = true,
+) {
+  localStorage.setItem('finder-motor', '1')
+  onTestFinished(() => localStorage.removeItem('finder-motor'))
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    asked.push(url)
+    if (url === LINK) return cors()
+    if (url === motor + 'filmes')
+      return Response.json({ service: 'filmes-motor', ready })
+    if (url === relay) return read(init)
+    if (url === own) return originalClip()(init)
+    return refusing()
+  })
+}
+
+test('after conversion fails the known Motor relays the selected track', async () => {
+  mediaSource()
+  localReader()
+  const video = document.createElement('video')
+  const steps: object[] = []
+  startFile(
+    video,
+    LINK,
+    () => ({
+      time: 1,
+      languages: ['de'],
+      note: (step) => void steps.push(step),
+    }),
+    { converted: converter(), proxy: PROXY },
+  )
+  await soon(() =>
+    expect(steps).toContainEqual({
+      step: 'link',
+      reason: 'read',
+      format: 'motor',
+    }),
+  )
+  const piece = asked.findIndex((url) => url.includes('ger1'))
+  expect(piece).toBeGreaterThan(0)
+  expect(piece).toBeLessThan(asked.indexOf(motor + 'filmes'))
+  expect(asked.indexOf(relay)).toBeGreaterThan(asked.indexOf(motor + 'filmes'))
+  expect(asked).not.toContain(own)
+  expect(video.dataset.audioTrack).toBe('2')
+  expect(JSON.stringify(steps)).not.toContain('https')
+})
+
+test('without converter metadata a reachable Motor still reads the original', async () => {
+  localReader()
+  const file = await openTracks(LINK, {
+    converted: converter(false),
+    proxy: PROXY,
+  })
+  expect(file?.reader).toBe('motor')
+  expect(asked).not.toContain(own)
+  file?.dispose()
+})
+
+test('a restricted relay stops the player without trying the proxy or the native link', async () => {
+  mediaSource()
+  localReader(() => new Response(null, { status: 451 }))
+  const video = document.createElement('video')
+  const failed = vi.fn<() => void>()
+  video.addEventListener('error', failed)
+  const converted = { ...converter(), failures: conversionAttempt()() }
+  startFile(video, LINK, () => ({ time: 1, languages: ['de'] }), {
+    converted,
+    proxy: PROXY,
+  })
+  await soon(() => expect(asked).toContain(relay))
+  expect(asked).not.toContain(own)
+  expect(failed).toHaveBeenCalled()
+  expect(video.getAttribute('src')).not.toBe(LINK)
+  const count = asked.length
+  await expect(
+    openTracks(LINK, { converted, proxy: PROXY }),
+  ).rejects.toMatchObject({
+    converter: { status: 451 },
+  })
+  expect(asked).toHaveLength(count)
+})
+
+test.each([401, 403, 451])(
+  'metadata refusal %i prevents any original, Motor or proxy read',
+  async (status) => {
+    localReader()
+    const converted = converter(false)
+    const failures = conversionAttempt()()
+    const ask = async () => {
+      failures.missing(converted.download, status)
+      return undefined
+    }
+    const video = document.createElement('video')
+    const failed = vi.fn<() => void>()
+    video.addEventListener('error', failed)
+    startFile(video, LINK, () => ({ time: 1, languages: ['de'] }), {
+      converted: { ...converted, ask, failures },
+      proxy: PROXY,
+    })
+    await vi.waitFor(() => expect(failed).toHaveBeenCalled())
+    expect(asked).toEqual([])
+    expect(video.hasAttribute('src')).toBe(false)
+  },
+)
+
+test('a Motor returning the wrong language in the selected slot leaves the permitted proxy available', async () => {
+  mediaSource()
+  const reversed = new Uint8Array(readFileSync('e2e/audio-tracks-reversed.mkv'))
+  localReader((init) => ranged(init, reversed))
+  const file = await listTracks(LINK, { converted: converter(), proxy: PROXY })
+  const playback = await startsGerman(file!)
+  await soon(() => expect(asked).toContain(relay))
+  expect(file?.reader).toBe('proxy')
+  expect(file?.tracks[1]?.language).toBe('ger')
+  playback.stop()
+  file?.dispose()
+})
+
+test('a Motor that is not ready receives no link and leaves the authorized proxy available', async () => {
+  localReader(originalClip(), false)
+  const file = await openTracks(LINK, {
+    converted: converter(false),
+    proxy: PROXY,
+  })
+  expect(file?.reader).toBe('proxy')
+  expect(asked.slice(0, 4)).toEqual(['converter', LINK, motor + 'filmes', own])
+  expect(asked).not.toContain(relay)
+  file?.dispose()
+})
+
+test.each(['cancel', 'timeout'])(
+  'a Motor read releases its range on %s',
+  async (end) => {
+    const left = new AbortController()
+    const deadline = new AbortController()
+    vi.spyOn(AbortSignal, 'timeout').mockReturnValue(deadline.signal)
+    const reading = Promise.withResolvers<AbortSignal>()
+    localReader((init) => {
+      reading.resolve(init!.signal!)
+      return new Promise<Response>((_, reject) => {
+        init!.signal!.addEventListener('abort', () =>
+          reject(new DOMException('Aborted', 'AbortError')),
+        )
+      })
+    })
+    const opening = openTracks(LINK, {
+      converted: converter(false),
+      proxy: PROXY,
+      signal: left.signal,
+    })
+    const range = await reading.promise
+    if (end === 'cancel') left.abort()
+    else deadline.abort()
+    const file = await opening
+    expect(range.aborted).toBe(true)
+    expect(file?.reader).toBe(end === 'cancel' ? undefined : 'proxy')
+    expect(asked.includes(own)).toBe(end === 'timeout')
+    file?.dispose()
+  },
+)
+
+test('switching tracks through the Motor seeks the new stream to the fractional playhead', async () => {
+  mediaSource()
+  localReader()
+  const video = document.createElement('video')
+  const file = await listTracks(LINK, { converted: converter() })
+  // Happy DOM omits the media readiness constants.
+  class ReadyMedia extends HTMLMediaElement {
+    static override readonly HAVE_FUTURE_DATA = 3 as const
+  }
+  vi.stubGlobal('HTMLMediaElement', ReadyMedia)
+  const switching = file!.play(video, 2, 1.25)
+  await vi.advanceTimersByTimeAsync(0)
+  await soon(() => expect(file?.reader).toBe('motor'))
+  Object.defineProperties(video, {
+    readyState: { value: HTMLMediaElement.HAVE_FUTURE_DATA },
+    buffered: { value: { length: 1, start: () => 0, end: () => 2 } },
+  })
+  await soon(() => {
+    video.dispatchEvent(new Event('loadedmetadata'))
+    expect(video.currentTime).toBe(1.25)
+  })
+  const playback = await switching
+  expect(file?.tracks[1]?.language).toBe('ger')
+  playback.stop()
+  file?.dispose()
+})
+
+test('a restricted proxy never falls back to the native host', async () => {
+  mediaSource()
+  hosts(cors, () => new Response(null, { status: 451 }))
+  const failed = vi.fn<() => void>()
+  const video = document.createElement('video')
+  video.addEventListener('error', failed)
+  startFile(video, FILE, () => ({ time: 0, languages: ['en'] }), {
+    proxy: PROXY,
+  })
+  await soon(() => expect(asked).toContain(own))
+  expect(asked).toEqual([FILE, own])
+  expect(video.hasAttribute('src')).toBe(false)
+  expect(failed).toHaveBeenCalled()
+})
+
 test('a Real-Debrid link whose converter answers is not asked of the Finder', async () => {
   mediaSource()
   linkHosts()

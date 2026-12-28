@@ -86,6 +86,8 @@ function converter(
   let doubted = false
   const wanted = acceptedAudio ?? [body.audio, fallback]
   return {
+    restricted: ({ converts: { download, debridRef } }: Found) =>
+      Boolean(download && attempt(debridRef).restricted(download)),
     asked: () => asked,
     isOut: () => asked >= MOST,
     async of(
@@ -150,7 +152,8 @@ export function titleSources(
   const { fallback: _, ...body } = request
   const files = fileSources(ask, body, restricted)
   const refused = (file: Found) =>
-    file.detail.fileId && restricted?.has(file.detail.fileId)
+    conversions.restricted(file) ||
+    (file.detail.fileId && restricted?.has(file.detail.fileId))
   const { trouble } = files
   const opensMkv = body.capabilities.nativeContainers?.includes('mkv')
   const conversions = converter(ask, request, film, trouble)
@@ -182,7 +185,7 @@ export function titleSources(
   ) {
     const file = await files.pick(detail, language, cancel)
     if (typeof file !== 'object') return file
-    if (!file.detail.unplayable) {
+    if (!file.detail.unplayable && !refused(file)) {
       const said = verdict(file, language)
       if (said === 'plays') return file
       if (file.converts.download && !file.converts.never) {
@@ -190,7 +193,7 @@ export function titleSources(
         if (cancel.signal.aborted) return
         if (converted) return converted
       }
-      if (said !== 'convert') return file
+      if (said !== 'convert' && !refused(file)) return file
     }
     trouble('source', { reason: 'source_unsupported' })
     return undefined
@@ -215,6 +218,7 @@ export function titleSources(
   function direct(file: Found, first: Found) {
     const detail = file.detail
     if (
+      refused(file) ||
       sameFile(first, detail) ||
       !eligibleChallenger(detail, body.maxResolution) ||
       detail.assumedAudio ||
