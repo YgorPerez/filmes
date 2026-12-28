@@ -173,7 +173,13 @@ import {
   destination,
   failureOf,
 } from './form-post'
-import { playableHere, readCookie, serverEnv, tokenHash } from './server-env'
+import {
+  playableHere,
+  readCookie,
+  serverEnv,
+  tokenHash,
+  withServerMs,
+} from './server-env'
 import { ownSignInOf } from './profile-session'
 import {
   AUDIO_LANGUAGES,
@@ -5631,7 +5637,11 @@ async function deviceCommand(
           ? response(value ? { unlock: value } : { confirmed: true })
           : value,
     )
-  return play(engine, action, token, body, request)
+  if (!object(body) || body.serverTime !== true)
+    return play(engine, action, token, body, request)
+  // The app reads no header (#4867).
+  const { serverTime: _, ...asked } = body
+  return withServerMs(await play(engine, action, token, asked, request))
 }
 
 /** What a Chromecast plays in (#4029). */

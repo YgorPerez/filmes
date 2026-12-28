@@ -20,6 +20,7 @@ import {
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, onTestFinished, vi } from 'vite-plus/test'
 import { listOpening, pageReady, watchOpeningsOf } from './page-openings'
+import { readFetch } from './page-reads'
 
 afterEach(() => {
   cleanup()
@@ -214,4 +215,63 @@ it('what a page waits for outside the queries counts by its promise', async () =
   pass(3500)
   await shelves.answer()
   expect(said).toEqual([slow('/', 3500)])
+})
+
+it('the server’s time comes with its answer, and the slow page says it', async () => {
+  const film = held()
+  const { said, go, pass } = await site({
+    film: async () => {
+      const response = await readFetch('/_serverFn/film', { method: 'GET' })
+      return response.text()
+    },
+  })
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+    await film.read()
+    return new Response('ok', {
+      headers: { 'Server-Timing': 'server;dur=2900.4, engine;dur=5000' },
+    })
+  })
+  await go('/filme/tt9000301')
+  pass(3400)
+  await film.answer()
+  await screen.findByText('Film')
+  expect(said).toEqual([
+    {
+      ...slow('/filme/$id', 3400, 'tt9000301'),
+      answer: 3400,
+      server: 2900,
+      after: 0,
+    },
+  ])
+})
+
+it('the page the browser loaded says what the document’s answer took', async () => {
+  vi.spyOn(performance, 'now').mockReturnValue(4000)
+  vi.spyOn(performance, 'getEntriesByType').mockImplementation((type) =>
+    type === 'navigation'
+      ? [
+          {
+            responseStart: 3100,
+            responseEnd: 3200,
+            serverTiming: [{ name: 'server', duration: 2500 }],
+          } as unknown as PerformanceEntry,
+        ]
+      : [{ name: 'visible', startTime: 0 } as PerformanceEntry],
+  )
+  const said: unknown[] = []
+  onTestFinished(
+    receiveFailures({
+      leaves: async () => true,
+      send: (failure) => void said.push(failure),
+    }),
+  )
+  const router = createRouter({
+    routeTree: createRootRoute(),
+    history: createMemoryHistory({ initialEntries: ['/'] }),
+  })
+  onTestFinished(watchOpeningsOf(router, new QueryClient()))
+  pageReady()
+  expect(said).toMatchObject([
+    { took: 4000, answer: 3100, server: 2500, after: 900 },
+  ])
 })
