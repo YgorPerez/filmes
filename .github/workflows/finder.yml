@@ -8,6 +8,9 @@ name: Finder client
       - 'frontend/src/ui/ds/button-class.ts'
       - 'frontend/src/ui/ds/icons.tsx'
       - 'frontend/src/ui/ds/tokens.css'
+      # The clips the Kotlin tests read.
+      - 'frontend/e2e/fixture-voices-*.webm'
+      - 'frontend/e2e/fixture-english-480.webm'
       - '.github/scripts/run-tests.ts'
       - '.github/workflows/finder.yml'
   # A push to master saves the caches every PR reads. Not one to a spec: its
@@ -22,6 +25,9 @@ name: Finder client
       - 'frontend/src/ui/ds/button-class.ts'
       - 'frontend/src/ui/ds/icons.tsx'
       - 'frontend/src/ui/ds/tokens.css'
+      # The clips the Kotlin tests read.
+      - 'frontend/e2e/fixture-voices-*.webm'
+      - 'frontend/e2e/fixture-english-480.webm'
       - '.github/scripts/run-tests.ts'
       - '.github/workflows/finder.yml'
   # On the commit `auto-fix-push` of `pr.yml` pushed.
@@ -228,7 +234,7 @@ jobs:
         id: green
         with:
           path: ${{ runner.temp }}/green
-          key: kotlin-green-${{ steps.native.outputs.runtime }}-${{ hashFiles('packages/finder/modules/*/android/src/test/**', 'packages/finder/*-golden.json', 'packages/finder/kotlin-forks.gradle', '.github/workflows/finder.yml') }}
+          key: kotlin-green-${{ steps.native.outputs.runtime }}-${{ hashFiles('packages/finder/modules/*/android/src/test/**', 'packages/finder/*-golden.json', 'packages/finder/kotlin-forks.gradle', 'frontend/e2e/fixture-voices-*.webm', 'frontend/e2e/fixture-english-480.webm', '.github/workflows/finder.yml') }}
           lookup-only: true
       - uses: actions/setup-java@v4
         if: steps.green.outputs.cache-hit != 'true'
