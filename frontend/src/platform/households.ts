@@ -2378,20 +2378,29 @@ async function deviceFilmRequest(
     body.guide === undefined &&
     body.request === undefined &&
     strings(body.attendees)
-  ) {
-    const { attendees } = body
-    const opened = await engine.run(tvSession(token, attendees))
-    // An older app does not say who chooses: she is the first.
-    const chooser =
-      attendees.find((person) => person === body.chooser) ?? attendees[0]
-    if (opened.exitCode === 0 && chooser !== undefined)
-      remakeBehind(engine, token, { attendees, chooser })
-    return groupShelf(engine, body, opened)
-  }
+  )
+    return openDeviceGroup(engine, token, body, body.attendees)
   const profiles = await engine.run(tvProfiles(token))
   if (profiles.exitCode !== 0) return result(profiles)
   if (body.guide === true) return deviceGuide(engine)
   return submitDeviceRequest(engine, token, body)
+}
+
+/** Opens a group's Sessão on a device: its home, and everyone's rows behind
+ * it. */
+async function openDeviceGroup(
+  engine: Engine,
+  token: string,
+  body: Record<string, unknown>,
+  attendees: readonly string[],
+) {
+  const opened = await engine.run(tvSession(token, attendees))
+  // An older app does not say who chooses: she is the first.
+  const chooser =
+    attendees.find((person) => person === body.chooser) ?? attendees[0]
+  if (opened.exitCode === 0 && chooser !== undefined)
+    remakeBehind(engine, token, { attendees, chooser })
+  return groupShelf(engine, body, opened)
 }
 
 /** The rows of each one in a Sessão just opened, made ahead of who asks for
