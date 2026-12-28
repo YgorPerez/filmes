@@ -1,6 +1,7 @@
 import type { Outcome } from '@filmes/engine'
 import { TODAY, type FilmAction } from '#/content/person-action'
 import { type PersonAction, type PersonDone } from '#/content/person-form'
+import type { FilmNotice } from '#/content/film-search'
 import type { Acting, People } from './people'
 
 /** Where what the page writes says it came from. */
@@ -88,6 +89,13 @@ function personActions(action: PersonFilmAction, film: string): PersonAction[] {
       return [{ kind: 'want', film }]
     case 'unwant':
       return [{ kind: 'unwant', film }]
+    case 'skipFiller':
+    case 'includeFiller':
+      return [
+        { kind: 'skipFiller', show: film, skip: action.kind === 'skipFiller' },
+      ]
+    case 'showState':
+      return [{ kind: 'showState', show: film, state: action.state }]
   }
 }
 
@@ -117,4 +125,26 @@ export async function runFilmAction(
     if (done.exitCode !== 0) return done
   }
   return done
+}
+
+const NOTICES: Record<
+  Exclude<PersonFilmAction['kind'], 'showState'>,
+  FilmNotice
+> = {
+  skipFiller: 'sem-fillers',
+  includeFiller: 'com-fillers',
+  rate: 'nota',
+  veto: 'vetado',
+  unveto: 'veto-removido',
+  state: 'declarado',
+  want: 'na-lista',
+  unwant: 'fora-da-lista',
+  watch: 'vez',
+}
+
+/** What the page says once the action went through. */
+export const noticeOf = (action: PersonFilmAction): FilmNotice => {
+  if (action.kind !== 'showState') return NOTICES[action.kind]
+  if (action.state === null) return 'retomada'
+  return action.state === 'paused' ? 'pausada' : 'largada'
 }

@@ -1,3 +1,4 @@
+import { reportImportFailure } from './app-failure-report'
 import { fileResult, type TransferKind, type TransferStage } from './transfer'
 import { button } from './file-button'
 import { useState, useEffect } from 'react'
@@ -6,7 +7,13 @@ import { FinderDevice } from './device'
 import { label } from './access'
 import { body } from './cinema'
 import { Details, type Report as ZipReport } from './account-zip'
-import { Mapping, Summary, type Report as ImportReport } from './import-screen'
+import {
+  animeRefusal,
+  ScoreScale,
+  Mapping,
+  Summary,
+  type Report as ImportReport,
+} from './import-screen'
 
 const device: {
   call(action: string, json: string): Promise<string>
@@ -31,6 +38,7 @@ const messages: Record<string, string> = {
   listening: 'Aguardando a TV. Escolha este celular na TV e atualize aqui.',
   select: 'Escolha o arquivo no aparelho indicado. Até 20 MB.',
   reading: 'Conferindo o arquivo…',
+  scale: 'Escolha a escala das notas na TV.',
   map: 'Confira as colunas na TV.',
   preview: 'Confira a prévia na TV. Nada foi salvo.',
   applying: 'Salvando na Conta…',
@@ -52,6 +60,7 @@ type State = {
   destination: string
   source: string
   original?: string
+  refusal?: string
   columns?: string[]
   report?: ZipReport | ImportReport
 }
@@ -76,7 +85,7 @@ export function FileTransfer({ person, television, picker }: Props) {
     stage &&
     (['listening', 'reading', 'applying', 'saving'].includes(stage) ||
       (!moving && ['select', 'save'].includes(stage)) ||
-      (!television && ['preview', 'map', 'confirm'].includes(stage)))
+      (!television && ['preview', 'scale', 'map', 'confirm'].includes(stage)))
   useEffect(() => {
     if (!view || !waiting || busy || error) return
     let active = true
@@ -143,10 +152,9 @@ export function FileTransfer({ person, television, picker }: Props) {
       show(next)
       if (next.stage === 'idle') choose('')
     } catch (e) {
+      const refusal = reportImportFailure(e)
       warn(
-        e instanceof Object &&
-          'code' in e &&
-          (e.code === 'picker' || e.code === 'file')
+        refusal
           ? 'Seletor indisponível ou arquivo inválido. Atualize para tentar de novo ou cancelar e usar outro aparelho.'
           : 'Sem confirmação. Atualize para consultar o resultado. Se o acesso expirou, confirme a mesma Conta nos dois aparelhos.',
       )
@@ -187,7 +195,10 @@ export function FileTransfer({ person, television, picker }: Props) {
         </Text>
       )}
       <Text accessibilityLiveRegion="polite" className={body}>
-        {busy || error || (stage && messages[stage])}
+        {busy ||
+          error ||
+          animeRefusal(view?.refusal) ||
+          (stage && messages[stage])}
       </Text>
       {!!path && <Text className={body}>Arquivo salvo em {path}</Text>}
       {!busy &&
@@ -246,6 +257,13 @@ export function FileTransfer({ person, television, picker }: Props) {
                 () =>
                   void run('Aguardando destino e salvando…', () => save(view)),
               )}
+            {stage === 'scale' && television && (
+              <ScoreScale
+                preview={(scale) =>
+                  void run('Conferindo…', () => send('scale', { scale }))
+                }
+              />
+            )}
             {stage === 'map' && view?.columns && (
               <Mapping
                 columns={view.columns}
@@ -272,7 +290,9 @@ export function FileTransfer({ person, television, picker }: Props) {
               )}
             {stage !== 'idle' && !terminal && retry}
             {stage &&
-              ['select', 'save', 'map', 'preview', 'confirm'].includes(stage) &&
+              ['select', 'save', 'scale', 'map', 'preview', 'confirm'].includes(
+                stage,
+              ) &&
               command('Cancelar transferência', 'cancel')}
             {(terminal || stage === 'listening') &&
               button(

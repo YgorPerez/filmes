@@ -63,7 +63,7 @@ type ToWatchProps = {
 
 export function ToWatchScreen(props: ToWatchProps) {
   const { page, fields, pending = false, onFields } = props
-  if (page.total === 0 && !pending && !toWatchFiltered(fields))
+  if (page.total === 0 && !page.aside && !pending && !toWatchFiltered(fields))
     return <NothingToWatch />
   return (
     <SocialPage
@@ -125,8 +125,9 @@ function Filters({
   const { tipo, 'sem-tipo': without, ...rest } = fields
   return (
     <div className="flex flex-wrap items-center gap-3">
-      <div className="w-full max-w-md">
+      <div className="w-full max-w-lg">
         <SegmentedLinks
+          scroll
           label={TO_WATCH.situation}
           options={situationChoices(fields).map(({ label, on, next }) => ({
             href: toWatchHref(next),

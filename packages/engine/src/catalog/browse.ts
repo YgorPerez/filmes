@@ -1,3 +1,8 @@
+import {
+  discoveryIndex,
+  discoveryOptions,
+  usesDiscovery,
+} from './anime-discovery.ts'
 import { Effect } from 'effect'
 import type { Link } from '../evidence/ruler.ts'
 import {
@@ -75,7 +80,13 @@ import {
   ratingAge,
   type ClassIndRating,
 } from './credits.ts'
-import { genreInPortuguese, imdbGenresOf, displayTitleSql } from './title.ts'
+import {
+  type SecondTitle,
+  genreInPortuguese,
+  imdbGenresOf,
+  titlesSql,
+  secondOf,
+} from './title.ts'
 import {
   type StoredPrediction,
   type StoredSet,
@@ -291,7 +302,7 @@ export interface BrowseRequest extends ShelfRequest {
   readonly cursor?: string
 }
 
-export interface BrowseFilm extends TitleKindMark {
+export interface BrowseFilm extends TitleKindMark, SecondTitle {
   readonly id: string
   readonly title: string
   readonly year: number | null
@@ -342,6 +353,9 @@ export interface BrowseOption {
 }
 
 export interface BrowseOptions extends ShelfOptions {
+  readonly animeTags?: readonly BrowseOption[]
+  readonly animeSources?: readonly BrowseOption[]
+  readonly demographics?: readonly BrowseOption[]
   readonly genres: ReadonlyArray<BrowseOption>
   readonly countries: ReadonlyArray<OriginOption>
   readonly languages: ReadonlyArray<OriginOption>
@@ -688,7 +702,7 @@ const rowsAfter =
     return Effect.gen(function* () {
       const rows = yield* (yield* Sqlite).read((db) =>
         db.all(
-          `SELECT f.id, ${displayTitleSql('f')} AS titulo, f.ano, f.duracao_min, f.nota_imdb, f.votos, ${titleKindSql('f')},
+          `SELECT f.id, ${titlesSql('f')}, f.ano, f.duracao_min, f.nota_imdb, f.votos, ${titleKindSql('f')},
                     ${key} AS chave
              FROM filmes f
              ${release ? 'LEFT JOIN estreias rel ON rel.filme_id = f.id' : ''}
@@ -728,6 +742,7 @@ const filmsOf = (rows: ReadonlyArray<Row>) =>
     return rows.map(({ id, row, predicted }): BrowseFilm => ({
       id,
       title: text(row, 'titulo'),
+      ...secondOf(row),
       year: numOrNull(row, 'ano'),
       runtime: numOrNull(row, 'duracao_min'),
       rating: numOrNull(row, 'nota_imdb'),
@@ -769,7 +784,7 @@ const NOT_RATED =
   'NOT EXISTS (SELECT 1 FROM notas n WHERE n.pessoa = ? AND n.filme_id = f.id)'
 
 /** The columns of a page's films. */
-export const PAGE_COLUMNS = `f.id, ${displayTitleSql('f')} AS titulo, f.ano, f.duracao_min, f.nota_imdb, f.votos, ${titleKindSql('f')}`
+export const PAGE_COLUMNS = `f.id, ${titlesSql('f')}, f.ano, f.duracao_min, f.nota_imdb, f.votos, ${titleKindSql('f')}`
 
 /** The films of her set that pass the filters and she has not rated, by
  * the safe score of her Nota prevista (#1702), the highest first; a tie
@@ -1223,8 +1238,13 @@ const whereOf = (request: BrowseCountRequest, person: string | null) =>
     const personTitles = forSession
       ? new Map<string, string[]>()
       : yield* titlesOfPeople(filters)
+    const discovery =
+      usesDiscovery(filters.include) || usesDiscovery(filters.exclude)
+        ? yield* discoveryIndex
+        : null
     const lists = yield* (yield* Sqlite).read((db) =>
       listFilterClauses(db, filters, {
+        discovery,
         personTitles,
         ...(request.awardStatus && { awardStatus: request.awardStatus }),
         kind: !forSession && holdsShows(filters) ? 'show' : 'film',
@@ -1507,6 +1527,8 @@ const browseRead = <A, R>(
       ? (yield* resolvePerson(request.person ?? 'dono')).slug
       : null
     const read = compute(page, person)
+    if (usesDiscovery(request.include) || usesDiscovery(request.exclude))
+      return yield* read
     // The prediction store has its own generation key (#1703).
     if (name === 'browseCatalog' && page.sort === 'predicted')
       return yield* read
@@ -1531,12 +1553,16 @@ export const browseCount = (request: BrowseCountRequest) =>
   )
 
 /** The Galeria's filter values, from the cache of results (#890). */
-export const browseOptions = cachedRead(
+const baseOptions = cachedRead(
   'browseOptions',
   null,
   { perViewer: false },
   computeBrowseOptions,
 )
+
+export const browseOptions = Effect.gen(function* () {
+  return { ...(yield* baseOptions), ...discoveryOptions(yield* discoveryIndex) }
+})
 
 export interface BrowseTagsRequest extends BrowseCountRequest {
   /** Only this group (`BrowseTagGroup.id`). */
@@ -1646,7 +1672,7 @@ export const browseTags = ({
       null,
       (db, passes) =>
         Effect.gen(function* () {
-          const { genres, awards, curatedLists } = yield* browseOptions
+          const { genres, awards, curatedLists } = yield* baseOptions
           return yield* groupedTags(
             db,
             passes,

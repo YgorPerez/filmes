@@ -81,6 +81,8 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     internal var sample = false
     /** Where the text renderers' cues go, to place them again after a change. */
     internal var cues: PlacedCues? = null
+    internal var overlay: StyledOverlay? = null
+    internal var subtitleFailure: (String) -> Unit = {}
     internal var captioned: ((List<Cue>) -> Unit)? = null
 
     /** The level of the title's own sound (#3556), kept across sources. */
@@ -217,7 +219,7 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
         }
         val listed = captions.map {
             Caption(it.language, ExternalSubtitle.origin(it.format.id),
-                it.format.selectionFlags and C.SELECTION_FLAG_FORCED != 0)
+                it.format.selectionFlags and C.SELECTION_FLAG_FORCED != 0, it.format.label)
         }
         val chosen = if (captionsOff) null else captions.match(written)
             ?: askedCaption?.let(listed::indexIn)?.let { captions[it] }
@@ -413,8 +415,10 @@ internal class PlacedCues(private val output: TextOutput, private val live: () -
     private fun send() {
         val current = playback()
         val cues = last.cues.ifEmpty { if (current?.sample == true) listOf(SAMPLE) else emptyList() }
-        placed = current?.dress(cues) ?: cues
-        if (live()) current?.captioned?.invoke(placed)
+        val visible = current?.overlay?.takeIf { live() }?.visible(cues) ?: cues
+        placed = current?.dress(visible) ?: visible
+        // The age rating also keeps off the lines the styled drawing took over.
+        if (live()) current?.captioned?.invoke(if (visible.size == cues.size) placed else current.dress(cues))
         output.onCues(CueGroup(placed, last.presentationTimeUs))
     }
 
@@ -467,10 +471,15 @@ internal fun PlayerView.createTitlePlayer(playback: TitlePlayback?, url: String,
     val ahead = file?.let { FilmAhead(it, VideoCache::ahead, kept = { it !is VideoCache.Phone || it.did == "answered" },
         film = { read -> read.toString() == url }, failed = { error -> playback?.unread?.invoke(error) }) }
     backstage.told { playback?.ahead = ahead }
+    val styled = playback?.let { StyledFile() }
     val media = ExoPlayer.Builder(context, TitleRenderers(context, playback, backstage))
         .setLoadControl(VideoAhead(context, ahead, switching = switching, yields = { playback?.yields?.invoke() == true },
             backstage = backstage))
-        .apply { if (ahead != null) setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(ahead)) }
+        .apply {
+            if (styled != null) setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(
+                ahead ?: androidx.media3.datasource.DefaultDataSource.Factory(context), styled.factory()))
+            else if (ahead != null) setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(ahead))
+        }
         .apply { if (playback != null) setBandwidthMeter(playback.arrivals.over(DefaultBandwidthMeter.getSingletonInstance(context)) {
             backstage?.live != false
         }) }
@@ -478,6 +487,7 @@ internal fun PlayerView.createTitlePlayer(playback: TitlePlayback?, url: String,
         .build()
     player = media
     backstage.told {
+        if (styled != null) StyledOverlay(this, media, playback, styled).attach()
         playback?.volume?.attach(media)
         playback?.loading = backstage == null || media.isLoading || media.playbackState == Player.STATE_BUFFERING
     }

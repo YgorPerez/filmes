@@ -7,6 +7,7 @@ import type { ShelfData } from './client.ts'
 import type { HomeCard, HomePlace } from './home-place.ts'
 import type { Film } from './screens.tsx'
 import { heroAction } from './title-facts.ts'
+import type { ShowState } from './show-state.ts'
 import { cardInfo, type CardProgress } from './title-card.ts'
 export { cardInfo, cardLabel, type CardProgress } from './title-card.ts'
 
@@ -79,10 +80,13 @@ export type HomeRow<F> = {
   films: readonly F[]
 }
 
-/** Where a row of the server's goes: Para você first, the mood
+export const UPCOMING = 'proximos-episodios'
+
+/** Upcoming episodes, Para você, the mood
  * Prateleiras in their order, then the lists, the Lançamentos, the Estreias de
  * séries (#4087) and the Aposta. Series close the home. */
 const ORDER = [
+  UPCOMING,
   'para-voce',
   '*',
   'da-sua-lista',
@@ -137,6 +141,36 @@ export const withoutContinue = <
   ),
 })
 
+/** Keep progress and broadcasts in place for undo or a rejected change.
+ * A listed show can have a broadcast without any progress. */
+export function withShowState<S extends Pick<ShelfData, 'home' | 'unfinished'>>(
+  shelf: S,
+  film: string,
+  state: ShowState | null,
+): S {
+  const matches = (item: Film) => item.id === film
+  const mark = <F extends Film>(item: F) =>
+    matches(item) ? { ...item, state } : item
+  const { unfinished, home } = shelf
+  const upcoming = home?.shelves.find((row) => row.slug === UPCOMING)
+  const progress = unfinished?.some(matches) ? unfinished.map(mark) : undefined
+  const airing = upcoming?.films.some(matches)
+  if (!progress && !airing) return shelf
+  return {
+    ...shelf,
+    ...(progress && { unfinished: progress }),
+    ...(home &&
+      airing && {
+        home: {
+          ...home,
+          shelves: home.shelves.map((row) =>
+            row === upcoming ? { ...row, films: row.films.map(mark) } : row,
+          ),
+        },
+      }),
+  }
+}
+
 export function withProgress<F extends { id: string }>(
   film: F,
   points: readonly (CardProgress & { id: string })[],
@@ -151,6 +185,28 @@ export function withProgress<F extends { id: string }>(
         dismissed: point.dismissed,
       }
     : film
+}
+
+/** Before hydration the server cannot know the viewer’s local hour. */
+export function withoutAiringTime<F extends CardProgress>(film: F): F {
+  return film.airing?.airsAt
+    ? { ...film, airing: { ...film.airing, airsAt: null } }
+    : film
+}
+
+/** A dismissed episode is no longer an offer to play now. */
+export function upcomingFilms<F extends { id: string } & CardProgress>(
+  films: readonly F[],
+  unfinished: readonly ({ id: string } & CardProgress)[] = [],
+) {
+  const excluded = new Set(
+    unfinished
+      .filter(
+        (film) => film.state || (film.episode && cardInfo(film).continuing),
+      )
+      .map((film) => film.id),
+  )
+  return films.filter((film) => !film.state && !excluded.has(film.id))
 }
 
 /**
@@ -184,14 +240,20 @@ export function homeRows<F extends { id: string } & CardProgress>({
     ...own.map((shelf, index) => ({
       key: shelf.slug ?? 'row-' + index,
       title: personal(shelf.title),
-      films: shelf.films,
+      films:
+        shelf.slug === UPCOMING
+          ? upcomingFilms(shelf.films, unfinished)
+          : shelf.films,
     })),
   ]
   return rows
     .filter((row) => row.films.length > 0)
     .map((row) => ({
       ...row,
-      films: row.films.map((f) => withProgress(f, unfinished)),
+      films:
+        row.key === UPCOMING
+          ? row.films
+          : row.films.map((f) => withProgress(f, unfinished)),
     }))
 }
 
@@ -207,6 +269,11 @@ export function shelfRows(shelf: ShelfData, chooser: string): HomeRow<Film>[] {
   const unfinished = (shelf.unfinished ?? []).map((f) => ({
     ...films.find((item) => item.id === f.id),
     ...f,
+    // The other rows may be older than this one (#3422): she may have gone
+    // back to it since.
+    state: f.state,
+    // A future date is a fact of its own row, never of Continue.
+    airing: undefined,
   }))
   if (shelf.home)
     return homeRows({
@@ -231,7 +298,11 @@ export function heroRow<F>(rows: readonly HomeRow<F>[]) {
   const lead = rows.find(
     (row) => row.key === 'grupo' || row.key === 'para-voce',
   )
-  return lead ?? rows.find((row) => row.key !== 'continuar') ?? rows[0]
+  return (
+    lead ??
+    rows.find((row) => row.key !== 'continuar' && row.key !== UPCOMING) ??
+    rows.find((row) => row.key === 'continuar')
+  )
 }
 
 export function homeHero<F>(rows: readonly HomeRow<F>[]): F | undefined {

@@ -1,3 +1,4 @@
+import { gzipSync } from 'node:zlib'
 import { expect, test } from 'vite-plus/test'
 import { useFixture } from '../../packages/engine/test/fixture.ts'
 import { administrationDevices, tvOwner } from '../test/finder'
@@ -162,4 +163,119 @@ test('local CSV mapping is previewed on TV and cancellation consumes the selecti
     stage: 'cancelled',
   })
   expect((await tv.raw('confirm', { operation })).status).toBe(403)
+})
+
+test('anime lists from a phone show only counts or a safe refusal on the TV', async () => {
+  const { tv, mobile, begin } = await devices(useFixture())
+  const manga = '<manga><manga_title>private</manga_title></manga>'
+  const anime =
+    '<anime><series_animedb_id>912378</series_animedb_id><series_title>private</series_title><my_status>Completed</my_status></anime>'
+  for (const [rows, says] of [
+    [manga, { stage: 'failed', refusal: 'anime_manga' }],
+    [anime + manga, { stage: 'preview', report: { manga: 1 } }],
+  ] as const) {
+    const { operation } = await begin('import')
+    await mobile.act(
+      'upload',
+      { operation, original: 'kitsu-private-anime.xml' },
+      new Blob([`<myanimelist>${rows}</myanimelist>`]),
+    )
+    const status = await tv.act('status')
+    expect(status).toMatchObject(says)
+    expect(JSON.stringify(status)).not.toContain('private')
+  }
+})
+
+test('a TV asks for the missing AniList scale before previewing and applying the same file', async () => {
+  const { tv, mobile, begin } = await devices(useFixture())
+  const { operation } = await begin('import')
+  await mobile.act(
+    'upload',
+    { operation, original: 'private.json' },
+    new Blob([
+      JSON.stringify({
+        lists: [{ series_type: 0, series_id: 912378, status: 2, score: 4 }],
+        messages: ['private'],
+      }),
+    ]),
+  )
+  const status = await tv.act('status')
+  expect(status).toMatchObject({ stage: 'scale' })
+  expect(JSON.stringify(status)).not.toContain('private')
+  expect(await tv.act('scale', { operation, scale: '5' })).toMatchObject({
+    stage: 'preview',
+    report: { source: 'anilist', outside: 1 },
+  })
+  expect(await tv.act('confirm', { operation })).toMatchObject({
+    stage: 'done',
+    report: { source: 'anilist' },
+  })
+})
+
+test('the TV rejects a partial AniList account before keeping the file or its name', async () => {
+  const { tv, mobile, begin } = await devices(useFixture())
+  const { operation } = await begin('import')
+  await mobile.act(
+    'upload',
+    { operation, original: 'private.csv' },
+    new Blob(['{"user":{},"messages":["private"],"activity":[]}']),
+  )
+  const status = await tv.act('status')
+  expect(status).toMatchObject({ stage: 'failed', refusal: 'anime_json' })
+  expect(JSON.stringify(status)).not.toContain('private')
+  expect((await tv.raw('confirm', { operation })).status).toBe(403)
+})
+
+test('a raw gzip sent from a phone never reaches TV preview or exposes its name', async () => {
+  const { tv, mobile, begin } = await devices(useFixture())
+  const { operation } = await begin('import')
+  await mobile.act(
+    'upload',
+    { operation, original: 'private.csv' },
+    new Blob([new Uint8Array(gzipSync('{"lists":[],"messages":["private"]}'))]),
+  )
+  const status = await tv.act('status')
+  expect(status).toMatchObject({ stage: 'failed', refusal: 'anime_gzip' })
+  expect(JSON.stringify(status)).not.toContain('private')
+})
+
+test('the TV refuses trailing private data and accepts a complete XML list with a trailing comment', async () => {
+  const { mobile, tv, begin } = await devices(useFixture())
+  const xml =
+    '<myanimelist><myinfo><user_export_type>1</user_export_type></myinfo><anime><series_animedb_id>912378</series_animedb_id><my_status>Completed</my_status></anime><manga><manga_title><![CDATA[private]]></manga_title></manga></myanimelist>'
+  for (const suffix of ['{"messages":["private"]}', '<!--end-->']) {
+    const { operation } = await begin('import')
+    await mobile.act(
+      'upload',
+      { operation, original: 'private.csv' },
+      new Blob([xml + suffix]),
+    )
+    const status = await tv.act('status')
+    expect(status).toMatchObject(
+      suffix.startsWith('{')
+        ? { stage: 'failed', refusal: 'anime_xml' }
+        : { stage: 'preview', report: { source: 'kitsu', manga: 1 } },
+    )
+    expect(JSON.stringify(status)).not.toContain('private')
+  }
+})
+
+test('unsupported encodings and wrapped accounts never reach the TV', async () => {
+  const { tv, mobile, begin } = await devices(useFixture())
+  const data = '{"messages":["private"],"lists":[]}'
+  for (const bytes of [
+    new Uint8Array(Buffer.from('\uFEFF' + data, 'utf16le')),
+    '[' + data + ']',
+    '{"movies":[' + data + ']}',
+  ]) {
+    const { operation } = await begin('import')
+    await mobile.act(
+      'upload',
+      { operation, original: 'private.csv' },
+      new Blob([bytes]),
+    )
+    const status = await tv.act('status')
+    expect(status.stage).toBe('failed')
+    expect(JSON.stringify(status)).not.toContain('private')
+  }
 })

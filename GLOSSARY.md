@@ -24,7 +24,7 @@ _Evitar_: Meu perfil, o nome dela até o #3671
 A página de Ajustes onde a Pessoa ajusta seu Perfil de reprodução. Com a opção de pular automaticamente [`autoSkip`] ligada, o player pula o resumo e a abertura pelos Marcadores do episódio.
 
 **Perfil de reprodução** [playback profile, `PlaybackProfile`]:
-As preferências de uma Pessoa no Finder para o áudio que aceita, em ordem (original ou um idioma [`audioLanguages`]), as legendas (idiomas em ordem [`subtitleLanguage`, `subtitleFallbacks`], regra de exibição e Aparência da legenda), o "Só estes" de cada uma das duas listas [`onlyAudioLanguages`, `onlySubtitleLanguages`], com o qual nenhum outro idioma começa sozinho, a reprodução automática do próximo episódio [`autoplay`] e o salto automático de resumos e aberturas. Fica em `audio_profile:` no arquivo da Pessoa; quem cuida dela também pode editar.
+As preferências de uma Pessoa no Finder para o áudio que aceita, em ordem (original ou um idioma [`audioLanguages`]), o áudio de animes [`animeAudio`] (dublado ou legendado) e as exceções por série [`animeVoices`], as legendas (idiomas em ordem [`subtitleLanguage`, `subtitleFallbacks`], regra de exibição e Aparência da legenda), o "Só estes" de cada uma das duas listas [`onlyAudioLanguages`, `onlySubtitleLanguages`], com o qual nenhum outro idioma começa sozinho, a reprodução automática do próximo episódio [`autoplay`] e o salto automático de resumos e aberturas. Fica em `audio_profile:` no arquivo da Pessoa; quem cuida dela também pode editar.
 
 **Linha do idioma** [language line, `LanguageLine`; cada versão [`LanguageVersion`]]:
 A linha de um idioma em Legenda ou em Voz, no player e no controle remoto. O toque nela liga a melhor versão do idioma, ou mantém a que já toca. Uma versão é uma faixa ou uma legenda daquele idioma; com duas ou mais, elas ficam atrás da seta da linha. A ordem e o que "Só estes" esconde estão em `packages/finder/language-lines.ts` (#3938, #3939).
@@ -120,7 +120,7 @@ O texto que a Pessoa escreve sobre o filme numa vez do Diário (o Já vi ou a No
 _Evitar_: review (é o Tipo de Evidência de terceiros), crítica, comentário
 
 **Spoiler** [spoiler, `spoiler`]:
-A marca de que uma Resenha conta o que acontece no filme. Quem lê vê a Resenha escondida até pedir para abrir.
+A marca de que uma Resenha ou um Comentário público de Episódio conta o que acontece. O texto fica escondido até quem lê pedir para abrir. No Perfil de reprodução, ocultar spoilers [`hideSpoilers`] esconde a imagem, o nome e a sinopse de cada Episódio ainda não visto, até a Pessoa pedir para revelar aquele Episódio.
 
 **Lista** [film list, `FilmList`]:
 Uma coleção de filmes que a Pessoa monta e nomeia, numerada ou não, com uma nota de texto por filme, pública ou só dela. Copiar a Lista de outra Pessoa cria uma cópia privada que lembra de onde veio. Não é Evidência.
@@ -165,11 +165,11 @@ O coração que uma Pessoa dá a uma vez do Diário, a um filme do Já viu ou a 
 _Evitar_: like, gostei (são Reações)
 
 **Comentário público** [public comment, `PublicComment`]:
-O que uma Pessoa escreve embaixo de uma vez do Diário, de um filme do Já viu ou de uma Lista pública, que o Perfil mostra a quem pode vê-la. A autora do item também responde ali.
+O que uma Pessoa escreve embaixo de uma vez do Diário, de um filme do Já viu, de uma Lista pública ou de um Episódio, que o Perfil mostra a quem pode vê-la. A autora do item também responde ali.
 _Evitar_: comentário (é o que um Presente diz no Feedback), resposta
 
 **Alvo** [target, `target`]:
-Um item social nomeado por `<tipo>:<id>`: `diary:2026-11-20-1` (uma vez do Diário que foi uma entrada do antigo Diário), `list:0123456789` (uma Lista), `comment:2026-11-21-1` (um Comentário público), `profile:ana` (um Perfil), `seen:ana.tt0000001` (um filme do Já viu dela). A Curtida, o Comentário público, a Denúncia e o Oculto dizem do que tratam por ele.
+Um item social nomeado por `<tipo>:<id>`: `diary:2026-11-20-1` (uma vez do Diário que foi uma entrada do antigo Diário), `list:0123456789` (uma Lista), `comment:2026-11-21-1` (um Comentário público), `profile:ana` (um Perfil), `seen:ana.tt0000001` (um filme do Já viu dela), `episode:tt9050701.1.2` (um Episódio por série, temporada e número, ou `episode:tt9050712` quando falta temporada ou número). A Curtida, o Comentário público, a Denúncia e o Oculto dizem do que tratam por ele.
 _Evitar_: objeto, referência
 
 **Denúncia** [flag, `flag`]:
@@ -380,8 +380,8 @@ _Evitar_: Posição de reprodução, que é o ponto salvo na Casa
 **Evento de reprodução** [playback event, `PlaybackEvent`, `playbackEvents`]:
 Uma pausa, conclusão ou Nota registrada no aparelho para uma Pessoa. O identificador acompanha o evento até o Finder confirmar que o recebeu, mesmo que o aparelho fique dias sem conexão.
 
-**Para ver** [to watch, `toWatch`; situação [situation: começado `started`, minha lista `list`]]:
-O que falta uma Pessoa ver, numa grade só: a Watchlist dela sem o Já visto e o que Continuar assistindo mostra, cada título uma vez. O que está nos dois conta como começado. Uma Série de TV da lista fica enquanto há um Episódio para continuar. O que ela já terminou é do Diário (#3539). É uma página própria, em `/para-ver` no site, aberta de Você no site e no celular e do menu na TV (#3671). Não é a Coleção, que é o que uma Casa tem, nem os Downloads, que no código do aplicativo são `library`.
+**Para ver** [to watch, `toWatch`; situação [situation: começado `started`, minha lista `list`, pausada `paused`, larguei `left`]]:
+O que falta uma Pessoa ver, numa grade só: a Watchlist dela sem o Já visto e o que Continuar assistindo mostra, cada título uma vez. O que está nos dois conta como começado. Uma Série de TV da lista fica enquanto há um Episódio para continuar. As pausadas e as que ela largou têm cada uma a sua situação, e só aparecem ali (#4190). O que ela já terminou é do Diário (#3539). É uma página própria, em `/para-ver` no site, aberta de Você no site e no celular e do menu na TV (#3671). Não é a Coleção, que é o que uma Casa tem, nem os Downloads, que no código do aplicativo são `library`.
 _Evitar_: biblioteca (o nome de antes, #3539), pendentes, salvos
 
 **Download** [download, `Download`]:
@@ -445,7 +445,7 @@ Um arquivo que toca sozinho no site, no idioma pedido, sem o Conversor, o Motor 
 O servidor abre arquivos de Faixas ainda desconhecidas, na ordem das fontes, até achar um Arquivo autossuficiente, com no máximo 5 arquivos e 20 segundos. Usa todas as Chaves da Casa, ou a Chave do Finder quando é ela que atende a Casa; pelo TorBox, só arquivos em cache (#3456), NZBs também (#3604). Depois remove de cada conta só o que ela mesma acrescentou (#3316). O site a pede com a página do título aberta e, durante um episódio, para o próximo (#3318). O app a pede com a página do título aberta [`lookAhead`, `ahead`]: ali ela procura o primeiro arquivo que tem o idioma e abre, na ordem da reprodução (#5015).
 
 **Marcadores do episódio** [episode markers, `EpisodeMarkers`]:
-Os trechos de um episódio que o player oferece pular, em segundos desde o começo: o resumo [`recap`] e a abertura [`intro`], com "Pular resumo" e "Pular abertura" enquanto passam, e os créditos [`credits`], cujo começo abre a contagem do próximo episódio. Vêm do IntroDB, por episódio; quando ele não tem nenhum, vêm da Impressão do áudio, por arquivo. Um episódio sem marcador não mostra botão nenhum (mapa #1932, #1946, #1947).
+Os trechos de um episódio que o player oferece pular, em segundos desde o começo: o resumo [`recap`] e a abertura [`intro`], com "Pular resumo" e "Pular abertura" enquanto passam, e os créditos [`credits`], cujo começo abre a contagem do próximo episódio. Um encerramento [ending, `ending`] antes de outra cena oferece "Pular encerramento" até o fim do trecho. Valem por trecho, nesta ordem: Capítulo do arquivo [chapter, `chapter`], AniSkip [`aniskip`], IntroDB [`introdb`] e Impressão do áudio [`fingerprint`]. Um episódio sem marcador não mostra botão nenhum (mapa #1932, #1946, #1947).
 
 **Impressão do áudio** [audio fingerprint, `Fingerprint`]:
 O áudio de um arquivo de episódio reduzido a um número de 32 bits a cada oitavo de segundo, mais ou menos (uns 80 KB em 45 minutos). Quem lê é o aparelho que toca: o Motor do filmes no PC, pelo ffmpeg, e o app Android, do som que sai. Só a impressão vai ao servidor, que compara as da temporada: o trecho repetido no começo de dois episódios é a abertura, o repetido no fim são os créditos, e o começo que cita o meio de um episódio anterior é o resumo. Valem por arquivo, para todas as Casas, e outra versão do mesmo episódio recebe os marcadores alinhando as duas impressões. Nada vai ao IntroDB (#1947).
@@ -678,12 +678,24 @@ Um filme ou uma Série de TV do Catálogo. O código antigo diz filme (a tabela 
 _Evitar_: obra, item
 
 **Série de TV** [show, `kind = 'show'`]:
-Um `tvSeries` ou `tvMiniSeries` do IMDb, com o mesmo mínimo de votos de um filme. Não é a série de filmes da Série na ordem (`series`, do Wikidata). Telefilme, especial e curta de TV ficam fora (#507).
+Um `tvSeries` ou `tvMiniSeries` do IMDb, com o mesmo mínimo de votos de um filme. Não é a série de filmes da Série na ordem (`series`, do Wikidata). Telefilme, especial, curta de TV e vídeo (`tvMovie`, `tvSpecial`, `tvShort`, `video`) só entram quando são Anime, e aí são filmes, como um OVA (#4185).
 _Evitar_: seriado (no código), programa
 
+**Música de anime** [anime theme, `AnimeTheme`]:
+A abertura ou o encerramento que o AnimeThemes associa a uma parte do anime, com a música, quem canta, os números dos episódios daquela parte e links externos quando disponíveis (#4219).
+
 **Anime** [anime, `FilterKind` `anime`, `titleWord`]:
-Um Título, filme ou Série de TV, que o IMDb diz animação (`Animation`) e que é em japonês ou do Japão (o País do filme). É um dos três tipos do Explorar, com Filmes e Séries, que se incluem, se excluem e se combinam (#3172). O motor diz `anime: true` em cada Título que devolve e o é, e o `kind` dele continua `film` ou `show`: ele se chama Anime em todo cliente, e conta e aparece também entre os filmes ou as séries (#3188). A regra mora só em `packages/engine/src/catalog/title-kind.ts`, e a palavra, em `titleWord`. Num Lançamento, que o IMDb e o Wikidata podem ainda não descrever, vale também o que a lista do TMDB diz: animação em japonês ou do Japão (`isListedAnime`, #4084). Pedir um anime é a Restrição `anime`, sobre uma lista toda de séries ou toda de filmes (#3190). O Diário, as Listas e a página do nome se cortam pelos três tipos com `KindSides`: os incluídos somados, menos os excluídos (#3189).
+Um Título, filme ou Série de TV, que o IMDb diz animação (`Animation`) e que é em japonês, chinês ou coreano, ou do Japão, da China, de Taiwan, de Hong Kong ou da Coreia do Sul (o País do filme): o donghua e o aeni também são Anime (#4186). É um dos três tipos do Explorar, com Filmes e Séries, que se incluem, se excluem e se combinam (#3172). O motor diz `anime: true` em cada Título que devolve e o é, e o `kind` dele continua `film` ou `show`: ele se chama Anime em todo cliente, e conta e aparece também entre os filmes ou as séries (#3188). A regra mora só em `packages/engine/src/catalog/title-kind.ts`, e a palavra, em `titleWord`. Num Lançamento, que o IMDb e o Wikidata podem ainda não descrever, vale também o que a lista do TMDB diz: animação em japonês ou do Japão (`isListedAnime`, #4084). Pedir um anime é a Restrição `anime`, sobre uma lista toda de séries ou toda de filmes (#3190). O Diário, as Listas e a página do nome se cortam pelos três tipos com `KindSides`: os incluídos somados, menos os excluídos (#3189).
 _Evitar_: animação japonesa (no código)
+
+**Ordem para assistir** [watch order, `watchOrder`]:
+A sequência de Títulos de uma história de anime. Distingue a história principal [main], as histórias paralelas [side] e os resumos [recap]. Destaca o primeiro da história principal que a Pessoa ainda não viu.
+
+**Lista de anime** [anime list, `importAnimeFile`]:
+O arquivo que a Pessoa exporta do MyAnimeList ou do Kitsu. Cada parte traz o progresso, a Nota e o estado dela, as datas de início e fim, quantas vezes reviu (`rewatches`) e se está revendo (`rewatching`).
+
+**Ficha do anime** [anime facts, `AnimeFacts`]:
+Os Fatos que dizem de qual obra veio o Anime [source work, `sourceWorks`], a autoria [`authors`], o tipo de obra [`animeSources`], as tags de anime [`animeTags`], para qual público [demographic, `demographics`], de qual estúdio [studio, `studios`] e quem dá voz a cada personagem [voice, `voices`] (#4214).
 
 **Episódio** [episode, `Episode`]:
 Um `tvEpisode` do IMDb, de uma Série de TV do Catálogo, com a temporada e o número do `title.episode`; a temporada 0 é a dos especiais. Entra sem mínimo de votos (#507). O de uma série que é Título acrescentado vem do TMDB enquanto o IMDb não o tem no Catálogo (#4083).
@@ -719,10 +731,30 @@ Até 100 Episódios seguidos de uma Temporada com mais de 100, contados pelo nú
 _Evitar_: página, bloco; Faixa sozinha (é a do arquivo de vídeo)
 
 **Episódio visto** [watched episode, `WatchedEpisode`; tabela `episodios_vistos`]:
-Um Episódio que uma Pessoa viu, com a data (ou sem data), a Fonte e, se ela deu, a nota do episódio, de 1 a 10. Fica no arquivo `episodes/<slug>.md` do repo de dados, pelo DataStore. Um episódio é um Fato só, por mais vezes que seja marcado. A nota do episódio não é Nota: sem Nota da própria Série de TV, 3 ou mais episódios com nota dão à série uma Nota derivada, a mediana delas (#513).
+Um Episódio que uma Pessoa viu, com a data (ou sem data), a Fonte e, se ela deu, a nota do episódio, de 1 a 10. Fica no arquivo `episodes/<slug>.md` do repo de dados, pelo DataStore. Um episódio é um Fato só, por mais vezes que seja marcado. A nota do episódio não é Nota: sem Nota da própria Série de TV nem Nota da parte, 3 ou mais episódios com nota dão à série uma Nota derivada, a mediana delas (#513).
+
+**Parte** [show part, `ShowPart`, `showParts`]:
+Um trecho de uma Série de TV que os sites de anime (AniList, MyAnimeList…) contam como uma obra só, como a segunda metade de uma Temporada: um nome sobre os Episódios que ela já tem, que não muda o que está guardado. Só existe quando o mapa de IDs a liga com certeza aos Episódios e a série tem duas ou mais. O nome vem da temporada do TMDB; sem ele, a parte se chama pelo lugar dela ("Temporada 3, parte 2") (#4189).
+_Evitar_: cour, arco, temporada (é a do IMDb)
+
+**Nota da parte** [part rating, `PartRating`, `ratePart`]:
+O que uma Pessoa achou de uma Parte, de 1 a 10. Guarda os Episódios que a Parte tinha, e por isso sobrevive a uma mudança do mapa. Não é a Nota da Série de TV, que continua a que ela deu; sem essa, a média das Notas das partes, com o peso dos Episódios de cada uma, é a Nota derivada da série, antes da mediana dos Episódios (#4189).
+
+**Filler** [filler, `filler`]:
+Um Episódio de Anime fora da história principal. A classificação [`episodeKind`] distingue Filler, Misto [`mixed`, com trechos da história principal] e Canônico [`canon`]. Pular fillers [`skipFiller`] vale por Pessoa e Série de TV (#4206).
+
+**Número absoluto** [absolute number, `absolute`]:
+O lugar de um Episódio na série inteira, contado do primeiro, sem os especiais: o primeiro da segunda Temporada de uma série com 25 na primeira é o 26. Só um Anime o diz, e a tela só o mostra numa série de mais de uma Temporada (#4189).
+
+**Pausado** [paused, `paused`] e **Larguei** [left, `left`; os dois são o estado da série [show state, `ShowState`]; desde quando, a marca dele [`ShowStateMark`]]:
+O que uma Pessoa diz de uma Série de TV que parou de ver: Pausado, para voltar um dia, ou Larguei, porque não quer mais. Uma série tem um só. Os dois a tiram de Continuar assistindo, sem apagar onde ela parou nem os Episódios vistos. A que ela largou também não lhe é recomendada, nem num grupo com ela; a pausada pode ser. Ver outro Episódio depois disso acaba com qualquer um deles. Para ver e o Perfil listam as duas (#4190).
+_Evitar_: abandonado, dropado, `dropped` (é a Saída), Remover de Continuar assistindo, que esquece onde ela parou
 
 **Progresso** [progress, `ShowProgress`]:
 Onde uma Pessoa está numa Série de TV: o Episódio visto mais adiante por temporada e número, sem a temporada 0, e o próximo Episódio do Catálogo depois dele. A série sem próximo acabou e sai do Progresso (a página da Pessoa a lista à parte, #520); a que só tem especiais vistos não começou (#513).
+
+**Calendário de episódios** [episode calendar, `episodeCalendar`]:
+Os Episódios da semana ou de uma temporada de anime do Japão, com o dia e, quando conhecido, o horário de exibição no fuso de quem consulta.
 
 **Lançamento** [release, `Release`, `releases`]:
 Um filme com estreia no Brasil de 30 dias antes de Hoje a 90 depois, das listas do TMDB de agora nos cinemas e de próximas estreias, ou uma Estreia de série (#4084) ou uma Temporada nova (#4085) da mesma janela. Diz o tipo (`kind`, `film`, `show` ou `season`; `anime: true` no Anime), a temporada (`season`, só na Temporada nova) e onde estreia (`where`): o cinema ou, na série, o serviço que a tem no Brasil, quando o TMDB diz. O que tem ID do IMDb no TMDB está sempre no Catálogo: o que faltava entra como Título acrescentado quando a lista é lida (#2459). Só o que o TMDB não liga ao IMDb fica fora, e aí vem só com o título, o cartaz, os gêneros e a data do TMDB. No do Catálogo, quem olha vê a Nota prevista dela; não é Evidência nem Fato.
@@ -737,7 +769,7 @@ Os títulos de um filme ou de uma Série de TV nos outros países, do `title.aka
 Os vídeos oficiais de um filme ou de uma Série de TV no TMDB, além do trailer da página: outros trailers, teasers, cenas, bastidores. Cada um tem o nome, o tipo e o idioma, português ou inglês (#3838). A seção "Vídeos" da página os mostra depois do trailer [title videos, `PageVideo`, `titleVideos`] (#4520).
 
 **Título acrescentado** [catalog addition, `CatalogAddition`, `catalogAdditions`]:
-Um Lançamento ou uma Estreia de série com ID do IMDb que entrou no Catálogo quando a lista foi lida, abaixo do mínimo de votos dos dumps, com o título, o título original e o ano que o TMDB deu e sem votos. Diz se é filme ou Série de TV (`kind`); uma entrada antiga, sem o tipo, é um filme. Fica para sempre na lista dos Títulos acrescentados, no users.sqlite pelo `DataStore` (ADR 0018), e é um título como outro qualquer: Já vi, Watchlist, Nota, Galeria, busca. Só vira Candidato quando um `rebuild` lhe dá os votos e a nota de `[catalog]`. Antes se chamava Filme acrescentado.
+Um Lançamento ou uma Estreia de série com ID do IMDb que entrou no Catálogo quando a lista foi lida, ou um título que um import trouxe (#4185), abaixo do mínimo de votos dos dumps, com o título, o título original e o ano que o TMDB deu e sem votos. Diz se é filme ou Série de TV (`kind`); uma entrada antiga, sem o tipo, é um filme. Fica para sempre na lista dos Títulos acrescentados, no users.sqlite pelo `DataStore` (ADR 0018), e é um título como outro qualquer: Já vi, Watchlist, Nota, Galeria, busca. Só vira Candidato quando um `rebuild` lhe dá os votos e a nota de `[catalog]`. Antes se chamava Filme acrescentado.
 
 **Estreia de série** [show premiere, `ShowPremiere`, `showPremieres`]:
 Uma Série de TV cuja primeira temporada estreia de 30 dias antes de Hoje a 90 depois, a janela do Lançamento, e que tem um serviço no Brasil no TMDB ou está entre as `[show_premieres] popular` mais populares da janela. A data é a do TMDB, que não a tem por país. A que tem ID do IMDb está sempre no Catálogo, como Título acrescentado (#4082).
@@ -797,11 +829,31 @@ O Título que o Finder mostra de uma obra a que o IMDb deu dois IDs: o original,
 O outro ID da mesma obra no IMDb, como o Dragon Ball Z americano de 1996. Tem página e Episódios próprios e não aparece em lista nenhuma. O par vem de `config/other_releases.toml` ou da regra de mesma obra (#3368). Um Episódio dele só conta na Entrada mostrada com par certo.
 _Evitar_: duplicata, cópia
 
+**Entrada de fora** [outside entry, `OutsideEntry`]:
+Um anime como o AniList, o MyAnimeList, o AniDB, o Kitsu ou o Simkl o divide: uma temporada, meia temporada, um filme ou um OVA, com os números de episódio de lá. O mapa de anime [anime map, `AnimeMapStore`] diz de qual Título ela é e qual Episódio é cada número. Ele junta todo dia o AniBridge e o Fribb, e `config/anime_ids.toml` vale mais que os dois. O que não é certo não resolve, e a resposta diz por quê (#4184).
+_Evitar_: entrada (sozinha; há a Entrada mostrada e a Entrada pessoal)
+
+**Tag do AniList** [AniList tag, `AniListTag`]:
+Uma tag de uma Entrada de fora do AniList [`AniListMedia`], com a porcentagem de relevância [`rank`] e o aviso de spoiler [`spoiler`]. Só aparece com rótulo brasileiro. A nota do AniList [`score`], de 0 a 100, é da mesma entrada (#4215).
+
 **Título brasileiro** [Brazilian title, `brTitle`, `titulo_br`]:
 O título com que o filme saiu no Brasil, escolhido entre os títulos que as Fontes dão pela ordem de `BR_TITLE_SOURCES` (TMDB pt-BR, IMDb BR, rótulo `pt-br` do Wikidata, rótulo `pt`). Pode faltar. Cada título conhecido do filme fica em `titulos`, com a Fonte e a chave da busca (#466).
 
 **Título original** [original title, `originalTitle`, `titulo_original`]:
-O título na língua em que o filme foi feito, o `originalTitle` do IMDb. Não é o título do Catálogo (`titulo`, o `primaryTitle` do IMDb), que costuma ser o inglês.
+O título na língua em que o filme foi feito, o `originalTitle` do IMDb. Não é o título do Catálogo (`titulo`, o `primaryTitle` do IMDb), que costuma ser o inglês. Num título do Japão ele costuma vir em letras latinas, e então é também o Romaji.
+
+**Nome em inglês** [English title, `englishTitle`, `titulo_en`]:
+O nome de um título em inglês: o título do Catálogo quando difere do original, ou o rótulo `en` do Wikidata. Pode faltar (#4187).
+
+**Romaji** [romaji title, `romajiTitle`, `titulo_romaji`]:
+O nome de um título japonês em letras latinas, como Shingeki no Kyojin: o original do IMDb quando ele já vem assim, ou o do Japão no `title.akas`. Pode faltar (#4187).
+
+**Nomes de título** [title names, `TitleNames`, `title_names`]:
+Os dois nomes de um título que uma Pessoa escolhe ler, os mesmos em todo título e em todo cliente: o Nome principal [main name, `main`], que toda resposta traz em `title`, e o Segundo nome [second name, `second`, `secondTitle`], ao lado dele. Sem escolha, o principal é o Título brasileiro, e o segundo, o Romaji num anime e o original no resto. O nome que falta vira o Título original, e este, o título do Catálogo; o segundo não aparece quando é igual ao principal. Fica em `title_names:` no arquivo da Pessoa. O que se escreve para todos, como o arquivo de uma Sessão e uma notificação, usa os nomes de quem não escolheu (#4187).
+_Evitar_: título alternativo (há os Outros títulos)
+
+**Sigla** [short name, `siglas_de_titulos`]:
+As iniciais de um nome de anime com três palavras ou mais, em romaji ou em inglês, como SNK. A busca só a acha inteira, e depois de quem começa por ela (#4187).
 
 **Galeria** [gallery, `browseCatalog`]:
 O Catálogo inteiro para folhear, em páginas, com filtros de gênero do IMDb, ano, país, idioma original, nota e votos do IMDb, lista curada, prêmio e os 250 de maior nota, que ela também pode tirar (`topRated`, `notTopRated`) (os Destaques da Galeria, #658, que não são Prateleiras) e, para uma Pessoa, visto ou não e na Watchlist ou fora dela (`onWatchlist`, `notOnWatchlist`). Não é Recomendação: a nota mínima e os votos mínimos dos Candidatos não valem, e a ordem é por votos, nota, ano ou título (#554).
@@ -1008,7 +1060,7 @@ O Fato de que uma Pessoa já assistiu a um filme. Pesa contra o filme e aparece 
 _Evitar_: assistido, histórico
 
 **Não vi** [unsee, `unseeFilm`, `restoreUnseen`, `sendDueUnseen`]:
-O toque no Vi de um filme que a Pessoa já viu, na página do filme: apaga numa gravação os Já vistos dela no próprio arquivo (o Já vi, a Nota dada no app, a vez registrada, a antiga entrada do Diário) e guarda o que saiu até uma hora em que vence. Antes dela, "Desfazer" os traz de volta com os mesmos `fato_id`, datas e Fonte; depois, a retirada vai ao Trakt dela, se ela o conectou e consentiu. O Já visto de um import ou de uma Sessão não sai por ali: a página diz de onde ele veio (#2029).
+O toque no Vi de um filme que a Pessoa já viu, na página do filme: apaga numa gravação os Já vistos dela no próprio arquivo (o Já vi, a Nota dada no app, a vez registrada, a antiga entrada do Diário) e guarda o que saiu até uma hora em que vence. Antes dela, "Desfazer" os traz de volta com os mesmos `fato_id`, datas e Fonte; depois, a retirada vai aos Serviços conectados dela pela Sincronização dos serviços. O Já visto de um import ou de uma Sessão não sai por ali: a página diz de onde ele veio (#2029).
 _Evitar_: desmarcar, desver
 
 **Favorito** [favorite, `favoritesSet`]:
@@ -1029,8 +1081,8 @@ _Evitar_: revisto, rever (são do Já vi, mas reveria)
 
 ## Avisos
 
-**Aviso** [notification, `Notification`; tipo [kind, `NotificationKind`: `reminder`, `invite`, `arrival`, `newcomer`, `release`, `failure`]]:
-Uma notificação push do app para uma Pessoa sobre uma Sessão, um filme ou uma Casa, com um tipo: o Lembrete, o Convite, o Chegou, o Pôs você na Casa ou o Estreou. Outro tipo, `failure`, vai só aos admins e fala de uma Falha (#2927). Cada tipo diz quais Avisos vencem hoje e em que campo do arquivo da Sessão o enviado fica guardado, para ninguém receber o mesmo duas vezes; o Chegou e o Pôs você na Casa, que não são de Sessão, guardam na Casa, e o Estreou, por Pessoa. Tocar o Aviso abre a página Como foi da Pessoa (`quickReaction`), o Contar como foi da Sessão (`tell`), o Link da Sessão com ela escolhida (`sessionLink`), a página do filme (`film`) ou o PIN em Editar perfil (`pin`). Só em português, e só para quem tem uma Inscrição de aviso (mapa #457).
+**Aviso** [notification, `Notification`; tipo [kind, `NotificationKind`: `reminder`, `invite`, `arrival`, `newcomer`, `release`, `episode`, `failure`]]:
+Uma notificação push do app para uma Pessoa sobre uma Sessão, um filme, uma série ou uma Casa, com um tipo: o Lembrete, o Convite, o Chegou, o Pôs você na Casa, o Estreou ou os Episódios de hoje. Outro tipo, `failure`, vai só aos admins e fala de uma Falha (#2927). Cada tipo diz quais Avisos vencem hoje e em que campo do arquivo da Sessão o enviado fica guardado, para ninguém receber o mesmo duas vezes; o Chegou e o Pôs você na Casa, que não são de Sessão, guardam na Casa, e o Estreou e os Episódios de hoje, por Pessoa. Tocar o Aviso abre a página Como foi da Pessoa (`quickReaction`), o Contar como foi da Sessão (`tell`), o Link da Sessão com ela escolhida (`sessionLink`), a página do filme (`film`), a série no Episódio (`episode`) ou o PIN em Editar perfil (`pin`). Só em português, e só para quem tem uma Inscrição de aviso (mapa #457).
 _Evitar_: notificação, alerta, push
 
 **Lembrete** [reminder, `reminder`, `reminded`]:
@@ -1048,6 +1100,9 @@ _Evitar_: alerta de chegada, disponível
 **Pôs você na Casa** [newcomer, `newcomer`, `newcomers`]:
 O Aviso a quem tem Conta própria e foi posto numa Casa por outra Pessoa: quem pôs, em qual Casa, que os membros dela abrem o perfil inteiro e que um PIN o fecha. Leva ao PIN, em Editar perfil. Quem ainda não foi avisado fica em `newcomers:` no arquivo da Casa, com quem a pôs, e sai de lá no envio, que espera ela ter Conta e um navegador que o receba (#3671).
 _Evitar_: convite (é da Sessão), aceite
+
+**Episódios de hoje** [`episode`, `episode-notices`]:
+O Aviso diário reúne os Episódios ainda não vistos das séries que a Pessoa acompanha. Abre a série no primeiro Episódio do aviso ou só a série se o Catálogo ainda não tem esse Episódio. O dia e a hora seguem o fuso informado pelo último navegador inscrito que aceita esse aviso ou, na falta dele, o de São Paulo. Cada Pessoa tem seu histórico em `episode-notices/<slug>.json` para que uma mudança de data não repita o Aviso (#4212).
 
 **Estreou** [release, `release`, `release-notices`]:
 O Aviso de que um filme da Watchlist dela estreou nos cinemas do Brasil ou saiu em digital aqui: o título é o filme, e o texto começa pela novidade ("Estreia hoje nos cinemas. Está na sua lista"), até três dias depois se o envio perdeu o dia. Uma vez por Pessoa, filme e tipo, nunca mais, mesmo se a data muda; leva à página do filme. Só sai com a data que o TMDB deu no próprio dia. Filme que já tinha estreado quando entrou na lista, que ela viu ou tirou, ou que já teve o Chegou não dá Aviso. O que cada uma recebeu fica em `release-notices/<slug>.json` (#3834).
@@ -1075,8 +1130,48 @@ _Evitar_: origem
 Um export de uma Pessoa (o ZIP do Letterboxd ou do Trakt, o CSV de avaliações ou da Watchlist do IMDb, o backup do Simkl, o do TV Time, o histórico de visualização da Netflix, um CSV de qualquer lugar com as colunas que ela mapeou, o RSS público do Letterboxd dela ou a foto do Trakt dela lida pela API) guardado no repo de dados e registrado no arquivo dela. Do backup do TV Time (o export GDPR ou o do TV Time Liberator) fica só a parte dos filmes: as linhas de filme, com as colunas que o import lê, nunca as credenciais da conta, as séries nem o `user_id`. É a Fonte das Notas, dos Já vistos e da Watchlist que traz; tirar o Import tira os Fatos que só ele trazia. O RSS só entra com o sim da Pessoa.
 _Evitar_: upload; "sincronização" para o Import de um arquivo (o termo vale só para a Leitura do Trakt)
 
-**Conexão com o Trakt** [Trakt connection, `TraktConnection`; o registro, `trakt_grants`]:
-A autorização que uma Pessoa dá ao Finder para ler e gravar na conta dela do Trakt: ela entra em `/trakt` com o e-mail do arquivo dela, marca o consentimento e conecta pelo Trakt. O registro só existe com o consentimento e fica no banco de login da VPS (`auth.sqlite`), com os tokens cifrados, fora do repo de dados. Desconectar apaga o registro e revoga o token no Trakt; um token que o Trakt recusa também apaga o registro, e ela precisa conectar de novo. O motor recebe do app só o acesso de cada Pessoa [Trakt access, `TraktAccess`]: o token, nada sem conexão, ou "recusado" [`TRAKT_REVOKED`].
+**Serviço conectado** [connected service, `LiveService`; o nome dele, `ServiceId`: `trakt`, `simkl`, `anilist`, `myanimelist`, `kitsu`]:
+Um site de fora em que a Pessoa tem a lista dela e que o Finder lê e grava na conta dela, com o sim dela. No MyAnimeList ele só grava: a lista de lá entra pelo arquivo. O Dono desliga um pelo nome em `FILMES_CONNECTIONS_OFF`: desligado, ele não tem tela, leitura nem envio, e quem estava conectado continua assim para quando voltar.
+_Evitar_: Conexão sozinha (em Meu gosto, são os aparelhos e conectores que entram no Finder), integração, provedor
+
+**Mudança de um Serviço conectado** [service change, `ServiceChange`]:
+Uma coisa que mudou na lista de uma Pessoa, de um Serviço conectado para o Finder ou de volta: viu, deu Nota, pôs num estado (quer ver, vendo, Pausado, Larguei, terminou), ou tirou uma delas, com a data de quando foi.
+
+**Registro da sincronização** [sync record, `SyncRecord`; a linha, `service_syncs`]:
+O que a última sincronização de um Serviço conectado deixou de cada Pessoa: de onde a próxima leitura começa, quando deu certo e o código da falha desde então. Acaba com a conexão.
+
+**Acordo da sincronização** [agreement, `Agreement`, `syncServices`; o arquivo, `connected-services/<slug>/agreement.json`]:
+Para cada Nota, estado e Já visto da Pessoa, o que ficou no Finder, de onde veio, quando mudou e o que cada Serviço conectado confirmou, ou recebeu sem responder. Um valor que volta igual a um desses é um eco. Do MyAnimeList só se sabe o que foi enviado ou veio no arquivo.
+
+**Leitura de um Serviço conectado** [service sync, `syncService`]:
+O que o Finder traz da conta de uma Pessoa num Serviço conectado: o que ela viu, as notas, os estados e a lista para ver, só o que mudou desde a última vez. Uma Nota que ela deu no Finder não muda por uma leitura.
+
+**Sincronização dos serviços** [`syncServices`]:
+A leitura de todos os Serviços conectados de uma Pessoa e o envio, a cada um, do que o acordo diz que falta lá. Roda quando ela conecta, abre o Finder ou uma Sessão (no máximo a cada 15 minutos), pede em "Sincronizar agora" ou muda algo no Finder [`ServiceWake`], sem que nenhuma página espere.
+
+**Limite da sincronização** [service limits, `Limits`; o arquivo, `connected-services/<slug>/<serviço>-limits.json`]:
+Quantos títulos podem sumir de uma vez da lista de um Serviço conectado. Acima dele a sincronização daquele serviço fica **parada** [`stopped`]: nada é apagado em lugar nenhum e nada vai para lá até a Pessoa responder [`answerServiceStop`] se apaga também [`confirm`] ou se o serviço recebe de volta [`keep`].
+
+**Vez vista** [play, `playsOf`; o que está a caminho, `connected-services/<slug>/<serviço>-plays.json`]:
+Um registro de que a Pessoa viu um título, com número próprio, num Serviço conectado que guarda cada vez à parte, como o Trakt. Cada envio soma uma, então o Finder só envia quando sabe que lá não há nenhuma, e só tira a que conhece pelo número. Por uma hora depois do envio, a mesma não vai de novo: a leitura pode ainda não mostrá-la.
+_Evitar_: reprise (é ver de novo), play
+
+**Desfazer o envio** [undo of the sends, `undoServiceSends`; o registro, `connected-services/<slug>/<serviço>-undo.json`]:
+Pôr de volta, por 30 dias depois de conectar, o que o Finder criou ou mudou num Serviço conectado, sem tocar no que a Pessoa mudou lá desde então. O valor desfeito fica **retido** [`held`] no acordo: não vai de novo àquele serviço enquanto ela não o mudar. Num serviço em que um título é uma entrada só [`oneEntry`], o que não pode sair sem levar algo dela fica.
+
+**Registro do envio** [`EntrySends`, `sendEntries`, `mal-send.ts`; o arquivo, `connected-services/<slug>/myanimelist-sends.json`]:
+O que o Finder sabe de cada entrada do MyAnimeList de uma Pessoa, que ele não lê: o que o último arquivo dizia e o que ele enviou depois. Um anime que o último arquivo não tem, e que ela pode ter posto lá, espera a palavra dela [`asks`].
+
+**Lista de um serviço** [service list, `ServiceEntry`, `PlacedEntry`; o arquivo, `connected-services/<slug>/<serviço>.json`]:
+Os títulos que um Serviço conectado, ou um arquivo dele, trouxe de uma Pessoa e que têm lugar no Catálogo, com o que o serviço diz de cada um. Os Fatos dela saem daí a cada reconstrução. Desconectar a apaga, com os Fatos e os episódios que vieram só de lá.
+_Evitar_: Lista sozinha (é a que ela monta), espelho
+
+**Sem lugar** [unmatched, `Unmatched`; o arquivo, `unmatched/<slug>.json`]:
+Um título de um serviço, ou alguns episódios dele, que o Finder não achou com certeza no Catálogo. Fica guardado com o motivo, aparece para ela e passa por outra tentativa a cada leitura. Ela pode dispensar um [`dismissed`]: ele some da tela enquanto o motivo for o mesmo. Um título adulto não fica aí, nem o nome; um que ninguém sabe dizer se é fica só com o número de lá.
+_Evitar_: Fila de resolução (é dos filmes de um Import e espera o Dono), pendência
+
+**Conexão com o Trakt** [Trakt connection, `TraktConnection`; o registro, `trakt_grants`, e o dos outros Serviços conectados, `service_grants`]:
+A autorização que uma Pessoa dá ao Finder para ler e gravar na conta dela do Trakt: ela entra em `/servicos` com o e-mail do arquivo dela, marca o consentimento, que é de ler e de enviar tudo, e conecta pelo Trakt. O registro só existe com o consentimento e fica no banco de login da VPS (`auth.sqlite`), com os tokens cifrados, fora do repo de dados. Desconectar apaga o registro e revoga o token no Trakt; um token que o Trakt recusa também apaga o registro, e ela precisa conectar de novo. O motor recebe do app só o acesso de cada Pessoa [Trakt access, `TraktAccess`]: o token, nada sem conexão, ou "recusado" [`TRAKT_REVOKED`].
 _Evitar_: login do Trakt, integração
 
 **Leitura do Trakt** [Trakt sync, `syncTrakt`]:
@@ -1134,6 +1229,9 @@ Uma distinção do Wikidata da lista de `config/awards.toml`. Cada distinção a
 **Lista curada** [curated list, `curated_lists`]:
 Uma lista de filmes escolhidos por alguém de fora, da lista de `config/curated_lists.toml`: a Criterion Collection (do Wikidata, aresta `colecao`) e a competição principal de Cannes, Berlim e Veneza (das páginas de cada edição na Wikipedia em inglês, aresta `competicao`). Cada lista aparece na página do título e filtra a Galeria. Não dá bônus nem Motivo (#3823) e não conta como Fato; só o Cartaz de uma Sessão gravada antes tem a linha dela.
 _Evitar_: seleção, coleção (para o conjunto das listas)
+
+**Nota externa de anime** [anime score, `AnimeScore`]:
+A média pública do MyAnimeList, AniList ou Simkl para um Anime ou uma parte dele. Não é Nota da Pessoa nem Evidência (#4216).
 
 **Selo de prêmio** [seal, `SealView`]:
 O desenho nosso de um Prêmio ou indicação ou de uma Lista curada na página do título, com a palavra ("Venceu", "Indicação", "Lista") e o nome embaixo. Quem não tem desenho próprio usa a estrela, e nenhum copia a marca de um prêmio (#4526). Não é o Selo do cartão.

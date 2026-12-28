@@ -52,7 +52,11 @@ function listGroups(options: Options): Group[] {
     ...row.flatMap((id) => lists.services.filter((s) => s.value === id)),
     ...lists.services.filter((s) => !row.includes(s.value)),
   ]
-  return LIST_GROUPS.map((group) => ({
+  return LIST_GROUPS.filter(
+    (group) =>
+      !['animeSources', 'demographics', 'animeTags'].includes(group) ||
+      lists[group].length > 0,
+  ).map((group) => ({
     key: GALLERY_PARAMS[group].include,
     exclude: GALLERY_PARAMS[group].exclude,
     title: galleryTitle(group),

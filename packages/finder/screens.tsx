@@ -58,7 +58,7 @@ export function FilmIdentity({
 }: {
   film: {
     title: string
-    originalTitle?: string | null
+    secondTitle?: string | null
     facts: string
     logo?: string | null
   }
@@ -71,7 +71,7 @@ export function FilmIdentity({
       <Title as={heading} logo={film.logo}>
         {film.title}
       </Title>
-      {film.originalTitle && <Original>{film.originalTitle}</Original>}
+      {film.secondTitle && <Original>{film.secondTitle}</Original>}
       <Facts badge={badge}>{film.facts}</Facts>
       {children}
     </Identity>

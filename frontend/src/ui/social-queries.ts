@@ -309,6 +309,7 @@ export function profileView(
     lists: first.lists,
     covers: first.listCovers ?? {},
     favorites: first.favorites,
+    aside: first.aside,
     avatar: first.avatar,
     today: first.today ?? null,
   }

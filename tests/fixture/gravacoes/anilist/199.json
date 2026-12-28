@@ -1,0 +1,22 @@
+{
+  "request": {
+    "path": "/",
+    "body": {
+      "query": "query($id: Int!) { Media(id: $id, type: ANIME) { id averageScore tags { name rank isGeneralSpoiler isMediaSpoiler } } }",
+      "variables": { "id": 199 }
+    }
+  },
+  "response": {
+    "data": {
+      "Media": {
+        "id": 199,
+        "averageScore": 86,
+        "tags": [
+          { "name": "Coming of Age", "rank": 88, "isGeneralSpoiler": false, "isMediaSpoiler": false },
+          { "name": "Shapeshifting", "rank": 78, "isGeneralSpoiler": false, "isMediaSpoiler": true },
+          { "name": "Primarily Child Cast", "rank": 53, "isGeneralSpoiler": false, "isMediaSpoiler": false }
+        ]
+      }
+    }
+  }
+}

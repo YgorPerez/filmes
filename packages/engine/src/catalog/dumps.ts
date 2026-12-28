@@ -16,6 +16,7 @@ import {
 import { createGunzip, gunzipSync, crc32, createInflateRaw } from 'node:zlib'
 import { Effect } from 'effect'
 import { createHash } from 'node:crypto'
+import { ANIME_COUNTRIES, ANIME_LANGUAGES } from './title-kind.ts'
 import { basename, dirname, join } from 'node:path'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import type { Readable } from 'node:stream'
@@ -745,10 +746,21 @@ export const FILM_SERIES = 'Q24856'
 const MEDIA_FRANCHISE = 'Q196600'
 const SERIES = [FILM_SERIES, MEDIA_FRANCHISE]
 
+/** `x` has an IMDb id and one of the items as its `property`. */
+const withOneOf = (x: string, property: string, items: readonly string[]) =>
+  `{ VALUES ?${property} { ${items.map((item) => `wd:${item}`).join(' ')} } ${x} wdt:P345 [] ; wdt:${property} ?${property} }`
+
 /** `?x` is a film, or a TV series (under Q5398426) with an IMDb id: the
- * Catálogo's Séries de TV get the same edges as films (#509, map #460). */
+ * Catálogo's Séries de TV get the same edges as films (#509, map #460). An
+ * OVA or a special is neither (#4185): what has an IMDb id and a language or
+ * a country of the rule of Anime comes too, whatever its class. */
 const title = (x: string): string =>
-  `{ ${x} wdt:P31 wd:Q11424 } UNION { ${x} wdt:P31/wdt:P279* wd:Q5398426 ; wdt:P345 [] }`
+  [
+    `{ ${x} wdt:P31 wd:Q11424 }`,
+    `{ ${x} wdt:P31/wdt:P279* wd:Q5398426 ; wdt:P345 [] }`,
+    withOneOf(x, 'P364', ANIME_LANGUAGES),
+    withOneOf(x, 'P495', ANIME_COUNTRIES),
+  ].join(' UNION ')
 
 const SCOPES: Readonly<Record<string, string>> = {
   ids: `${title('?item')} UNION { ?item wdt:P6127 ?slug }`,

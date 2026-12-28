@@ -64,16 +64,16 @@ const sendOwed = (path: string, nameOf: ReadonlyMap<string, string>) =>
       },
     )
     // Only how many: never whose.
-    const again = marked
+    const again = due.history.every((id) => marked.has(id))
       ? '; only the ratings are sent again later'
       : '; they are sent again later'
     if (warnings.length > 0)
       yield* Effect.logWarning(
         `Trakt: ${warnings.length} warnings about episodes that got their IMDb id${taken ? '' : again}`,
       )
-    if (!taken && !marked) return
+    if (!taken && marked.size === 0) return
     const sent = [
-      new Set(due.history),
+      taken ? new Set(due.history) : marked,
       new Set(taken ? due.ratings : []),
     ] as const
     yield* (yield* DataStore)

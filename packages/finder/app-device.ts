@@ -88,6 +88,10 @@ export function openWeb(path: string) {
 /** TMDB's page of a title out of the Catálogo (#4086). The TV has no browser. */
 export function openAtTmdb(url: string) {
   if (device.television) return toast(AT_TMDB.none)
+  openSource(url)
+}
+
+export function openSource(url: string) {
   goesOut()
   Linking.openURL(url).catch((error: unknown) => {
     reportFailure({ operation: 'action', error })

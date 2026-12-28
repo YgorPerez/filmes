@@ -1,3 +1,4 @@
+import { type Named, namesFor } from '../catalog/title.ts'
 import { animeOf } from '../catalog/title-kind.ts'
 import { Effect } from 'effect'
 import { resolvePerson } from '../people/people.ts'
@@ -41,8 +42,9 @@ export interface SimilarTitlesRequest {
 
 export type SimilarTitle = Pick<
   Candidate,
-  'id' | 'title' | 'year' | 'imdbRating' | 'kind' | 'anime'
->
+  'id' | 'year' | 'imdbRating' | 'kind' | 'anime'
+> &
+  Named
 
 /** The ids of what is most like `film`. It measures every Candidato, so once
  * per database file (`Connection.memo`). */
@@ -97,16 +99,15 @@ export const keptSimilar = ({
           similar,
           weights,
         )
-        return [...remaining.values()].map(
-          ({ id, title, year, imdbRating, kind, anime }) => ({
-            id,
-            title,
-            year,
-            imdbRating,
-            kind,
-            ...animeOf({ anime }),
-          }),
-        )
+        const names = yield* db.titleNames
+        return [...remaining.values()].map((similar) => ({
+          id: similar.id,
+          ...namesFor(similar, names),
+          year: similar.year,
+          imdbRating: similar.imdbRating,
+          kind: similar.kind,
+          ...animeOf(similar),
+        }))
       }),
     )
   })

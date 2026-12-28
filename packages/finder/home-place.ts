@@ -31,6 +31,7 @@ export function homePlace() {
   let stopping: ReturnType<typeof setTimeout> | undefined
   let from: HomeCard | undefined
   const steps = heard()
+  const landings = heard()
   const stops = heard()
   const openings = heard()
   stops.listen(openings.tell)
@@ -124,6 +125,12 @@ export function homePlace() {
       stop()
       from = undefined
     },
+    /** The remote goes back to the card she was on, or to the one in its
+     * place (#4230): what stood over the page, and had it, is gone. */
+    land() {
+      if (!away) landings.tell()
+    },
+    onLand: landings.listen,
     down: () => y,
     along: (row: string) => across.get(row) ?? 0,
     /** How tall a shelf was with its cards, which it stays without them

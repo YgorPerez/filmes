@@ -334,6 +334,7 @@ function Ajustes({ television }: { television: boolean }) {
           device: press,
           reports: press,
           account: press,
+          services: press,
           ...(television && { import: press, site: press }),
         }}
       />

@@ -18,8 +18,10 @@ export const readSharedHousehold = createServerFn({ method: 'GET' })
       explore?: string
       film?: string
       refresh?: boolean
+      timeZone?: string
     }) => ({
       refresh: value?.refresh === true,
+      timeZone: searchText(value?.timeZone)?.slice(0, 100),
       film: searchText(value?.film),
       person: searchText(value?.person) ?? '',
       explore: searchText(value?.explore)?.slice(0, 8000),

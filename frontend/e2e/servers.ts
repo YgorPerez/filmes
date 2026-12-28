@@ -17,8 +17,13 @@ import {
 import { createServer } from 'node:net'
 import { basename, join } from 'node:path'
 import { FIXTURE_TODAY } from '../../packages/engine/test/paths.ts'
+import {
+  addThemes,
+  addWatchOrder,
+} from '../../packages/engine/test/make-anime.ts'
 import { addReleases } from '../../packages/engine/test/releases.ts'
 import { lengthenCatalog } from './long-catalog.ts'
+import { addMalFilms } from './mal-films.ts'
 import { recordPosters } from './shelf-posters.ts'
 import { fillTitles } from './title-fixture.ts'
 
@@ -107,6 +112,8 @@ const OWN_POSTERS = new Set([
  * the config once, so a `beforeAll` is too late for it. */
 const PREPARE = new Map<string, (copy: Copy) => void>([
   ['one-entry', addReleases],
+  ['anime-themes', addThemes],
+  ['watch-order', addWatchOrder],
   ...[...OWN_POSTERS].map(
     (name) =>
       [
@@ -123,6 +130,7 @@ const PREPARE = new Map<string, (copy: Copy) => void>([
     ({ database, config }) =>
       fillTitles(database, join(config, '../recordings')),
   ],
+  ['services-mal', addMalFilms],
 ])
 interface Copy {
   readonly database: string
@@ -224,9 +232,24 @@ export function appEnv(file: string): Record<string, string> {
     // Recorded answers, never the network: with a key, TMDB answers from the
     // recordings too (the Imports' queue), and OMDb and Does the Dog Die (the
     // child and trigger Restrições of a new Session).
-    FILMES_GRAVACOES: OWN_POSTERS.has(basename(file, '.e2e.ts'))
-      ? `${engine}/recordings`
-      : '../tests/fixture/gravacoes',
+    // `trakt.ts`, `anilist.ts` and `mal.ts` answer for the network there, and
+    // refuse the rest of it.
+    ...(![
+      'services.e2e.ts',
+      'services-anilist.e2e.ts',
+      'services-mal.e2e.ts',
+    ].includes(file) && {
+      FILMES_GRAVACOES: OWN_POSTERS.has(basename(file, '.e2e.ts'))
+        ? `${engine}/recordings`
+        : '../tests/fixture/gravacoes',
+    }),
+    ...(file === 'home-episodes.e2e.ts' && {
+      FILMES_GRAVACOES: join(engine, 'broadcasts'),
+      FILMES_SIMKL_CLIENT_ID: 'e2e',
+      TZ: 'UTC',
+    }),
+    // Without it the site has no anime calendar (#4207).
+    ...(file === 'releases.e2e.ts' && { FILMES_SIMKL_CLIENT_ID: 'e2e' }),
     FILMES_TMDB_CHAVE: 'e2e',
     FILMES_OMDB_CHAVE: 'e2e',
     FILMES_DDD_CHAVE: 'e2e',
@@ -241,6 +264,24 @@ export function appEnv(file: string): Record<string, string> {
     FILMES_SEED_SCRAPE: 'off',
     // The Casa's torrent addons answer from `torrent-addons.ts` at a host that
     // never resolves; the other files' servers run with the addons off.
+    ...(file === 'services.e2e.ts' && {
+      FILMES_TRAKT_CLIENT_ID: 'e2e',
+    }),
+    // The key of the tokens of every connected service, and all Kitsu needs.
+    ...(['services.e2e.ts', 'kitsu.e2e.ts'].includes(file) && {
+      FILMES_TRAKT_TOKEN_KEY: Buffer.alloc(32, 42).toString('base64'),
+    }),
+    ...(file === 'services-anilist.e2e.ts' && {
+      FILMES_ANILIST_CLIENT_ID: 'e2e',
+      FILMES_ANILIST_CLIENT_SECRET: 'e2e-secret',
+      FILMES_TRAKT_TOKEN_KEY: Buffer.alloc(32, 42).toString('base64'),
+    }),
+    ...(file === 'services-mal.e2e.ts' && {
+      FILMES_MAL_CLIENT_ID: 'e2e',
+      FILMES_MAL_CLIENT_SECRET: 'e2e-secret',
+      FILMES_MAL_ON: 'on',
+      FILMES_TRAKT_TOKEN_KEY: Buffer.alloc(32, 42).toString('base64'),
+    }),
     ...(file === 'operations.e2e.ts' && {
       FILMES_ADDONS: OPERATIONS_ADDONS,
     }),
@@ -268,6 +309,11 @@ function additionalSources(file: string) {
     return ['--import', './e2e/cinema-stalled.ts']
   if (file === 'cinema-seats.e2e.ts')
     return ['--import', './e2e/cinema-seats.ts']
+  if (file === 'services.e2e.ts') return ['--import', './e2e/trakt.ts']
+  if (file === 'services-anilist.e2e.ts')
+    return ['--import', './e2e/anilist.ts']
+  if (file === 'kitsu.e2e.ts') return ['--import', './e2e/kitsu.ts']
+  if (file === 'services-mal.e2e.ts') return ['--import', './e2e/mal.ts']
   if (file === 'webrtc-signaling.e2e.ts')
     return ['--import', './e2e/torrent-addons.ts']
   return [
@@ -281,6 +327,7 @@ function additionalSources(file: string) {
     'playback-start.e2e.ts',
     'playback-controls.e2e.ts',
     'playback-handoff.e2e.ts',
+    'episode-comments.e2e.ts',
     'playback-recovery.e2e.ts',
     'playback-language.e2e.ts',
     'browser-torrent.e2e.ts',
@@ -290,6 +337,7 @@ function additionalSources(file: string) {
     'embedded-audio.e2e.ts',
     'original-video.e2e.ts',
     'drawn-picture.e2e.ts',
+    'styled-subtitles.e2e.ts',
     'extension.e2e.ts',
     'sustained-playback.e2e.ts',
     'self-sufficient.e2e.ts',

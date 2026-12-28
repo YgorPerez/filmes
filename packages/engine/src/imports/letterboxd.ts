@@ -52,6 +52,7 @@ import {
 } from '../sqlite/Sqlite.ts'
 import { field, truthy } from '../sources/json.ts'
 import { TMDB_ATTRIBUTION, Tmdb, type TmdbMovie } from '../sources/Tmdb.ts'
+import { joinTitles, titlesToJoin } from '../catalog/additions.ts'
 import {
   filmKey,
   hasLetterboxdWatchlist,
@@ -924,6 +925,42 @@ export const loadLetterboxd = (
     }
   })
 
+/** The tconsts her rows name or were resolved to, for what the Catálogo
+ * lacks to join it. */
+export const letterboxdTconsts = (db: Connection, person: Person) =>
+  Effect.gen(function* () {
+    const named = (yield* personLetterboxdRows(person)).flatMap(({ imdb }) =>
+      imdb ? [imdb] : [],
+    )
+    const resolved = yield* db.all(
+      `SELECT DISTINCT filme_id FROM itens_letterboxd
+       WHERE pessoa = ? AND situacao = 'resolvido' AND filme_id IS NOT NULL
+       ORDER BY filme_id`,
+      person.slug,
+    )
+    return [...named, ...resolved.map((row) => String(row.filme_id))]
+  })
+
+/** `loadLetterboxd` after an import of `slug`, once the titles her files
+ * name are in the Catálogo. A Fato of a film resolved by its title does not
+ * wait for the film, so the load comes first and says which those are. */
+export const loadJoining = (
+  db: Connection,
+  slug: string,
+  resolutions: Resolutions,
+): Effect.Effect<
+  void,
+  EngineError | SqliteError,
+  Services | Tmdb | DataStore
+> =>
+  Effect.gen(function* () {
+    yield* loadLetterboxd(db, resolutions)
+    const person = yield* resolvePerson(slug)
+    const titles = yield* titlesToJoin(yield* letterboxdTconsts(db, person))
+    if ((yield* joinTitles(db, titles)) > 0)
+      yield* loadLetterboxd(db, resolutions)
+  })
+
 /** `loadLetterboxd` in its own write: what the app runs on start (E23). */
 export const reloadLetterboxd: Effect.Effect<
   void,
@@ -1187,7 +1224,7 @@ const importRows = (
             original.content,
             original.extension,
           )
-          yield* loadLetterboxd(db, resolutions)
+          yield* loadJoining(db, found.slug, resolutions)
           const after = yield* countFacts(db, found.slug)
           const tmdbItem = yield* db.get(
             "SELECT 1 FROM itens_letterboxd WHERE pessoa = ? AND caminho = 'tmdb'",

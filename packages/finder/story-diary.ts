@@ -33,6 +33,7 @@ export const diaryEntries = (
       id: `seen:${at}`,
       film: `tt${9_100_000 + (at % TITLES.length)}`,
       title,
+      ...(at === 0 && { secondTitle: 'Suna no Tōdai' }),
       originalTitle: at % TITLES.length === 5 ? 'Viento Sur' : null,
       year,
       kind: 'film',

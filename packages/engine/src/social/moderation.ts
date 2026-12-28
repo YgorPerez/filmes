@@ -19,7 +19,7 @@ import {
   type SqliteError,
   type Connection,
 } from '../sqlite/Sqlite.ts'
-import { shownTarget } from '../catalog/shown-entry.ts'
+import { shownTarget } from '../catalog/shown-target.ts'
 import { dropFollow } from './profile.ts'
 import { forgetAccepted } from './friend-invite.ts'
 import {
@@ -681,7 +681,6 @@ export const forgetSocial = (
       // Her watches that were Diário entries keep the entry's target.
       ...formerEntries.map((row) => String(row['target'])),
     ])
-    yield* forgetHearts(db, (t) => goneTarget(t, slugs, gone), slugs)
     for (const said of yield* readPublicComments) {
       if (!goneComment(said, slugs, gone)) continue
       yield* removePublicComment(said)
@@ -690,6 +689,7 @@ export const forgetSocial = (
       removed.push(commentPath(said.target, said.id))
       gone.add(`comment:${said.id}`)
     }
+    yield* forgetHearts(db, (t) => goneTarget(t, slugs, gone), slugs)
     for (const path of yield* store.list(FOLLOWS_FOLDER)) {
       const follower = fileSlug(FOLLOWS_FOLDER, path)
       if (slugs.has(follower)) continue
