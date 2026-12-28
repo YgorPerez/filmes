@@ -54,14 +54,17 @@ class OneDecoderPrototypeTest {
         WarmFile(playback, view, player, url, FileDataSource.Factory(), emptyList(), null, { FilmPlace(at, true) }, 60_000) { said = it }
         pass(4_000) { false }
         assertNull("The film is not there yet: $said", said)
-        at = 4_010
-        pass(4_000) { said != null }
+        // It outran the first aim, and the file is sent on to another whole picture.
+        at = 5_000
+        pass(500) { false }
+        assertNull("It waits for the next one", said)
+        pass(20_000) { at += 20; said != null }
         val ready = said!!.getOrThrow()
-        assertEquals(4_000L, ready.at)
+        assertTrue("${ready.at}", ready.at!! > 4_000 && ready.at!! % 4_000 == 0L)
         ready.player!!.warm!!.swap()
         pass(500) { false }
         pass(8_000) { player.playbackState == Player.STATE_READY }
-        println("AFTER state=${player.playbackState} pos=${player.currentPosition} held=${player.totalBufferedDuration} error=${player.playerError}")
+        println("AFTER aim=${ready.at} state=${player.playbackState} pos=${player.currentPosition} held=${player.totalBufferedDuration} error=${player.playerError}")
         assertEquals(Player.STATE_READY, player.playbackState)
         assertTrue(player.currentPosition >= ready.at!!)
         player.release()

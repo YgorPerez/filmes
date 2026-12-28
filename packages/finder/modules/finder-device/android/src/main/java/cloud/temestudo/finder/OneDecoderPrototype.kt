@@ -151,7 +151,7 @@ internal class WarmFile(
     private val most = maxOf(LEAST_BYTES, memoryAhead(view.context) / 2)
     private val share = Share(control.allocator)
     private val file = video ?: runCatching { VideoCache.factory(view.context, url) }.getOrNull()
-    private val ahead = file?.let { FilmAhead(it, VideoCache::ahead, kept = { it !is VideoCache.Phone || it.did == "answered" },
+    private val ahead: FilmAhead? = file?.let { FilmAhead(it, VideoCache::ahead, kept = { it !is VideoCache.Phone || it.did == "answered" },
         film = { read -> read.toString() == url }, failed = { error -> playback.unread(error) }) }
     @Volatile private var swapped = false
     private val meter = playback.arrivals.over(DefaultBandwidthMeter.getSingletonInstance(view.context)) { swapped }
@@ -160,8 +160,10 @@ internal class WarmFile(
         parameters = player.trackSelectionParameters as? DefaultTrackSelector.Parameters ?: parameters
     }
     private val capabilities = Array<RendererCapabilities>(player.rendererCount) { player.getRenderer(it).capabilities }
-    private val seen: Seen
-    private val source: PreloadMediaSource
+    private val factory = if (ahead != null) DefaultMediaSourceFactory(ahead) else DefaultMediaSourceFactory(view.context)
+    @Volatile private lateinit var seen: Seen
+    /** One for each aim: [PreloadMediaSource.clear] leaves what the period it lets go of had already asked to read, and that crashes. */
+    @Volatile private lateinit var source: PreloadMediaSource
     private var tracks = Tracks.EMPTY
     private var over = false
     private var opened = false
@@ -174,23 +176,28 @@ internal class WarmFile(
     @Volatile private var held = 0L
     @Volatile private var full = false
     private val look = Runnable { look() }
-    private val late = Runnable { fail(FileTrial.Stuck()) }
+    private val late: Runnable = Runnable { if (ready && waits++ < 3) main.postDelayed(late(), 10_000) else fail(FileTrial.Stuck()) }
+    private var waits = 0
+    private fun late(): Runnable = late
 
     init {
-        val item = playback.warmItem(url, subtitles)
-        seen = Seen((if (ahead != null) DefaultMediaSourceFactory(ahead) else DefaultMediaSourceFactory(view.context)).createMediaSource(item))
-        source = PreloadMediaSource.Factory(DefaultMediaSourceFactory(view.context), this, selector, meter, capabilities, share, player.playbackLooper)
-            .createMediaSource(seen as MediaSource)
+        make()
         proto("warm begins film=${film()?.at} most=${most shr 20}M pool=${control.allocator.totalBytesAllocated shr 20}M ${ProtoProbe.memory()}")
         source.preload((film()?.at ?: 0) * 1000)
         main.postDelayed(late, limitMs)
+    }
+
+    private fun make() {
+        seen = Seen(factory.createMediaSource(playback.warmItem(url, subtitles)))
+        source = PreloadMediaSource.Factory(factory, this, selector, meter, capabilities, share, player.playbackLooper)
+            .createMediaSource(seen as MediaSource)
     }
 
     override fun onSourcePrepared(mediaSource: PreloadMediaSource) = true
 
     /** On the playback thread. The first time only says what the file has. */
     override fun onTracksSelected(mediaSource: PreloadMediaSource): Boolean {
-        if (aim >= 0) return true
+        if (aim >= 0) return mediaSource === source
         val period = seen.period ?: return false
         val groups = period.trackGroups
         val read = Tracks((0 until groups.length).map { at ->
@@ -219,7 +226,13 @@ internal class WarmFile(
         val place = film() ?: return fail(FileBeside.NoRoom())
         aims++
         // The second read opens the file again, and then takes the seconds it holds.
-        val lead = if (place.moving) ((openMs + LEAD_MS * aims) * place.speed).toLong() else 0L
+        val spent = SystemClock.elapsedRealtime() - aimedAt
+        val need = when {
+            aims == 1 -> maxOf(openMs + LEAD_MS, usualMs * 6 / 5)
+            held > 0 -> spent * READY_MS / held * 6 / 5 + LEAD_MS / 2
+            else -> spent * 2
+        }.coerceAtMost(MOST_LEAD_MS)
+        val lead = if (place.moving) (need * place.speed).toLong() else 0L
         val from = (place.at + lead) * 1000
         Handler(player.playbackLooper).post {
             val whole = runCatching { seen.period?.getAdjustedSeekPositionUs(from, SeekParameters.NEXT_SYNC) }.getOrNull() ?: from
@@ -230,7 +243,8 @@ internal class WarmFile(
             aim = at
             proto("warm aims at=$at whole=${whole / 1000} wanted=${from / 1000} aims=$aims")
             aimedAt = SystemClock.elapsedRealtime()
-            source.clear()
+            source.releasePreloadMediaSource()
+            make()
             source.preload(at * 1000)
             main.removeCallbacks(look)
             main.post(look)
@@ -238,9 +252,10 @@ internal class WarmFile(
     }
 
     override fun onContinueLoadingRequested(mediaSource: PreloadMediaSource, bufferedDurationUs: Long): Boolean {
-        if (aim < 0) return false
+        if (aim < 0 || mediaSource !== source) return false
         val before = held
         held = bufferedDurationUs / 1000
+        if (before < READY_MS && held >= READY_MS) usualMs = SystemClock.elapsedRealtime() - aimedAt
         if (before < READY_MS && held >= READY_MS)
             proto("warm holds=$held in=${SystemClock.elapsedRealtime() - aimedAt} bytes=${share.bytes shr 20}M pool=${control.allocator.totalBytesAllocated shr 20}M ${ProtoProbe.memory()}")
         full = share.bytes >= most
@@ -250,7 +265,7 @@ internal class WarmFile(
     override fun onUsedByPlayer(mediaSource: PreloadMediaSource) = proto("warm used by the player holds=$held bytes=${share.bytes shr 20}M")
     override fun onLoadedToTheEndOfSource(mediaSource: PreloadMediaSource) { full = true; proto("warm holds to the end") }
     override fun onPreloadError(error: PreloadException, mediaSource: PreloadMediaSource) {
-        main.post { fail(error.cause as? Exception ?: error) }
+        if (mediaSource === source) main.post { fail(error.cause as? Exception ?: error) }
     }
 
     private val ready get() = aim >= 0 && (held >= READY_MS || full)
@@ -320,6 +335,9 @@ internal class WarmFile(
         const val READY_MS = SWITCH_BUFFER_MS.toLong()
         const val HELD_MS = 8_000L
         const val LEAD_MS = 1_500L
+        const val MOST_LEAD_MS = 15_000L
+        /** What the last file took to hold enough, on this device and connection. */
+        @Volatile var usualMs = 0L
         const val FAR_US = 12_000_000L
         const val LOOK_MS = 30L
         /** The film may go back this much; later than that it waits a little, and is then sent on. */
