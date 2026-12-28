@@ -16,6 +16,19 @@ import {
   summarize,
 } from './tv-latency.ts'
 
+void test('the route can walk a longer shelf further down, and further along it', () => {
+  const lines = launchPlan('layer#0', { shelf: 6, far: 10 }).split('\n')
+  const trials = lines.filter((line) => line.startsWith('mark trial '))
+  // Five shelves passed on the way are not measured apart: one mark for all.
+  assert.equal(trials[3], 'mark trial 3 way down -')
+  assert.equal(trials[4], 'mark trial 4 vertical down -')
+  assert.equal(trials[5], 'mark trial 5 tap right p2')
+  assert.equal(trials[14], 'mark trial 14 tap right p11')
+  assert.equal(trials[24], 'mark trial 24 tap left p1')
+  const way = lines.slice(lines.indexOf(trials[3]!), lines.indexOf(trials[4]!))
+  assert.equal(way.filter((line) => line === 'down 20').length, 5)
+})
+
 void test('a summary counts a missing response as slower than any other', () => {
   // 20 taps: 18 answered between 40 and 125 ms, two never answered.
   const answered = [

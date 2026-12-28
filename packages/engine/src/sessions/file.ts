@@ -14,7 +14,12 @@ import {
   type YamlMapping,
   type YamlValue,
 } from '../data/yaml.ts'
-import type { EvidenceJson, Kind, Strength } from '../evidence/ruler.ts'
+import type {
+  EvidenceJson,
+  Kind,
+  PictureOf,
+  Strength,
+} from '../evidence/ruler.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { seeSession } from '../people/people.ts'
 import type { Nomination } from '../recommendation/kept.ts'
@@ -496,6 +501,7 @@ export interface BodyFilm {
         readonly against: boolean
         readonly weight: number
         readonly evidence: ReadonlyArray<number>
+        readonly picture: PictureOf | null
       }>
     >
   >
@@ -534,9 +540,21 @@ export const fullLine = (evidence: EvidenceJson): string => {
   return parts.join(' · ') + (evidence.contribution < 0 ? AGAINST_IN_BODY : '')
 }
 
+const PEOPLE_IN_BODY = ' · Gosto parecido'
+
+/** What the picture of a reason shows (#4527), by id: her numbers and the
+ * titles she rated stay in one line. */
+const pictureInBody = (picture: PictureOf | null): string => {
+  if (picture === null) return ''
+  if (picture.kind === 'people') return PEOPLE_IN_BODY
+  const face = picture.kind === 'person' ? ` · Retrato: ${picture.person}` : ''
+  const { titles } = picture
+  return titles.length === 0 ? face : `${face} · Pôsteres: ${titles.join(', ')}`
+}
+
 /** One reason under its Presente, after her Evidências, which it names by
  * their number: "Motivo: deu nota a 6 filmes com X: média 8,9, 1,4 acima da
- * própria média · Evidências: 1, 3 · Peso: 1.25". It stays in her block of
+ * própria média · Evidências: 1, 3 · Peso: 1.25 · Retrato: Q42". It stays in her block of
  * the body, never in the frontmatter: her numbers go where her Evidência
  * goes, and leave with it. */
 const reasonLine = ({
@@ -544,8 +562,10 @@ const reasonLine = ({
   evidence,
   weight,
   against,
+  picture,
 }: BodyFilm['reasons'][string][number]): string =>
   `     - Motivo: ${text} · Evidências: ${evidence.map((at) => at + 1).join(', ')} · Peso: ${weight}` +
+  pictureInBody(picture) +
   (against ? AGAINST_IN_BODY : '')
 
 const yearAndDuration = (film: BodyFilm): string => {
@@ -601,6 +621,8 @@ export interface BodyReason {
   readonly weight: number
   /** The Evidências it joins, the one that counts most first. */
   readonly evidence: ReadonlyArray<BodyEvidence>
+  /** Null too in a Session from before the pictures (#4527). */
+  readonly picture: PictureOf | null
 }
 
 export interface FilmInBody {
@@ -670,7 +692,17 @@ const bodyEvidence = (full: string): BodyEvidence => {
 }
 
 const REASON_START = '     - Motivo: '
-const REASON_LINE = /^(.*) · Evidências: (\d+(?:, \d+)*) · Peso: ([\d.]+)$/u
+const REASON_LINE =
+  /^(.*) · Evidências: (\d+(?:, \d+)*) · Peso: ([\d.]+)( · Gosto parecido)?(?: · Retrato: ([\w-]+))?(?: · Pôsteres: (tt\d+(?:, tt\d+)*))?$/u
+
+const pictureFromBody = ([people, person, inBody]: ReadonlyArray<
+  string | undefined
+>): PictureOf | null => {
+  if (people !== undefined) return { kind: 'people' }
+  const titles = inBody?.split(', ') ?? []
+  if (person !== undefined) return { kind: 'person', person, titles }
+  return titles.length === 0 ? null : { kind: 'titles', titles }
+}
 
 /** What a reason's line says, before its Evidências; null when the line is
  * no reason's. */
@@ -697,7 +729,13 @@ const bodyReason = (
     .flatMap((at) => hers[Number(at) - 1] ?? [])
   return evidence.length === 0
     ? null
-    : { text: match[1] ?? '', against, weight: Number(match[3]), evidence }
+    : {
+        text: match[1] ?? '',
+        against,
+        weight: Number(match[3]),
+        evidence,
+        picture: pictureFromBody(match.slice(4)),
+      }
 }
 
 interface ParsedFilm {

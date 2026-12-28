@@ -47,21 +47,69 @@ async function opened({ canvas, userEvent }: Play) {
   return { button, sheet: within(sheet) }
 }
 
-/** More than a hundred people, by department: one row a person, with a link
- * where she has a page, and the focus back on the button after. */
+/** More than a hundred people, by department: the portraits, then who has no
+ * photo, with a link where she has a page, and the focus back on the button
+ * after. */
 export const Equipe: Story = {
   decorators: [withCrew(MANY_CREW)],
   play: async (play) => {
     const { button, sheet } = await opened(play)
     const [director, other] = sheet.getAllByText('Helena Prates')
-    await expect(director).toHaveAttribute('href', '/nome/Q9000001')
+    const link = director!.closest('a')!
+    await expect(link).toHaveAttribute('href', '/nome/Q9000001')
+    await expect(link.querySelector('img')).toHaveAttribute('loading', 'lazy')
     await expect(sheet.getByText('Direção, Roteiro, Produção')).toBeVisible()
-    // The other of the same name is not her.
+    // The other of the same name is not her, and has no photo: her name alone.
     await expect(other!.closest('a')).toBeNull()
-    await expect(sheet.getByText('CQ')).toBeVisible()
+    await expect(sheet.queryByText('CQ')).toBeNull()
+    await expect(
+      sheet.getByText('Caio Quadros').getBoundingClientRect().top,
+    ).toBeGreaterThan(link.getBoundingClientRect().bottom)
     await expect(sheet.getAllByRole('listitem').length).toBeGreaterThan(100)
     await play.userEvent.click(sheet.getByRole('button', { name: 'Fechar' }))
     await waitFor(() => expect(button).toHaveFocus())
+  },
+}
+
+/** A chip leads to its department, and scrolling marks the current one. */
+export const Departamentos: Story = {
+  decorators: [withCrew(MANY_CREW)],
+  play: async (play) => {
+    const { sheet } = await opened(play)
+    const chip = (name: string) => sheet.getByRole('button', { name })
+    const marked = (name: string) =>
+      waitFor(() =>
+        expect(
+          sheet
+            .getAllByRole('button')
+            .filter((each) => each.ariaPressed === 'true')
+            .map((each) => each.textContent),
+        ).toEqual([name]),
+      )
+    const body = chip('Direção').closest<HTMLElement>('[data-sheet-body]')!
+    /** How far under the chips a department starts. */
+    const under = (name: string) =>
+      sheet.getByRole('heading', { name }).getBoundingClientRect().top -
+      sheet.getByRole('navigation').getBoundingClientRect().bottom
+    await marked('Direção')
+    await play.userEvent.click(chip('Efeitos visuais'))
+    await marked('Efeitos visuais')
+    // The people over it take their own height as they are drawn.
+    await waitFor(() =>
+      expect(Math.abs(under('Efeitos visuais') - 20)).toBeLessThan(20),
+    )
+    // Too short to reach the top.
+    await play.userEvent.click(chip('Outras funções'))
+    await expect(sheet.getByText('Zuleica Maia')).toBeVisible()
+    await marked('Outras funções')
+    // Nobody there has a photo: only the compact list.
+    await expect(
+      sheet
+        .getByRole('region', { name: 'Outras funções' })
+        .querySelector('img'),
+    ).toBeNull()
+    body.scrollTop = 0
+    await marked('Direção')
   },
 }
 

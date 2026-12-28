@@ -9,7 +9,7 @@ import {
   type Change,
   type Receipt,
 } from '@filmes/finder/episode-marks'
-import { cardInfo, runtimeText } from '@filmes/finder/title-card'
+import { cardInfo } from '@filmes/finder/title-card'
 import { EpisodePicker, type Film } from '@filmes/finder/screens'
 import {
   actionLabel,
@@ -408,7 +408,6 @@ function casaEpisode(
   episode: CasaEpisode,
   item: Film,
   progress: ComponentProps<typeof CasaEpisodes>['viewerProgress'],
-  runtime: number | null | undefined,
 ) {
   const interrupted = item.position && item.episode?.episode === episode.episode
   return {
@@ -419,7 +418,6 @@ function casaEpisode(
       : progress?.next === episode.code
         ? 'A seguir'
         : null,
-    facts: runtime ? runtimeText(runtime) : undefined,
     seen: progress?.watched.includes(episode.episode),
     fraction: interrupted ? cardInfo(item).percent / 100 : undefined,
   }
@@ -477,7 +475,7 @@ function CasaEpisodePicker({
               key={episode.episode}
               item={preview}
               settled={browse.settled}
-              {...casaEpisode(episode, item, viewerProgress, preview.runtime)}
+              {...casaEpisode(episode, item, viewerProgress)}
               mark={history.mark(episode, browse.stay)}
               play={{
                 ...playback,

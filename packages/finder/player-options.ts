@@ -4,6 +4,7 @@
 // never a separate row (#4359). Android reads
 // player-options-golden.json, which player-options.test.ts keeps in step.
 
+import { type AirDate, futureAirDate } from './dates.ts'
 import type { RemoteTv } from './remote-link.ts'
 import timing from './player-timing.json' with { type: 'json' }
 
@@ -55,7 +56,7 @@ export const PLAYER_BAR_ACTIONS = [
   'Opções',
 ] as const
 
-type Episode = {
+type Episode = AirDate & {
   episode: string
   season: number | null
   number: number | null
@@ -77,11 +78,14 @@ export function playerEpisodes(
     (e) => e.season === season && e.number === number,
   )
   if (at < 0 || !unique(episodes[at]!)) return {}
-  const nextEpisode = episodes
+  const candidate = episodes
     .slice(at + 1)
     .find(
       (e) => unique(e) && e.season && e.number && available(e.season, e.number),
     )
+  // Older clients start any successor. Keep future episodes in the manual menu.
+  const waits = futureAirDate(candidate)
+  const nextEpisode = waits ? undefined : candidate
   const allEpisodes = episodes.flatMap((e, index) => {
     if (!unique(e) || !e.season || !e.number || !e.code) return []
     const current = index === at
@@ -106,7 +110,9 @@ export function playerEpisodes(
       seasonEpisodes,
       allEpisodes,
     }
-  return { nextEpisode, seasonEpisodes, allEpisodes }
+  // A player asks again at the end: it stops counting to a day it did not know (#4413), or counts to one that arrived (#4691).
+  const stillToAir = waits ? candidate.episode : undefined
+  return { nextEpisode, seasonEpisodes, allEpisodes, stillToAir }
 }
 
 /** The sender knows Finder's TVs by ID. Chrome owns its picker and never

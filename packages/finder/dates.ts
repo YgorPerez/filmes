@@ -60,6 +60,39 @@ export function shortDate(iso: string, currentYear?: number): string {
   return year === currentYear ? date : `${date} ${year}`
 }
 
+/** The day an Episódio first aired and Hoje, both from the engine. Hoje alone:
+ * its season's calendar was read and has no day for it. */
+export type AirDate = { airDate?: string; today?: string }
+
+/** Only a confirmed air date still to come stops automatic advance. */
+export function futureAirDate(
+  episode?: AirDate | null,
+): episode is Required<AirDate> {
+  return (
+    !!episode?.airDate && !!episode.today && episode.airDate > episode.today
+  )
+}
+
+/** Whether the count to `next` has the site to ask again as it starts: the
+ * day it airs was not known when the Episódio before it opened (#4413). */
+export const asksAirDate = (next: AirDate & { missing?: unknown }) =>
+  !next.missing && !next.airDate
+
+/** How long the end of an Episódio waits for the site to decide on the one it
+ * withheld (#4691). Android has the same in `ViewingActivity.kt`. */
+export const AIRED_WAIT_MS = 5000
+
+/** What the site knows of the next Episódio as this one ends. */
+export type AtTheEnd<Next> = { nextEpisode?: Next; stillToAir?: string }
+
+/** The Episódio `withheld` as this one opened, once the site says that its
+ * day arrived (#4691). With no answer it stays withheld. */
+export const airedByNow = <Next extends { episode: string }>(
+  withheld: string,
+  answer: AtTheEnd<Next> | undefined,
+) =>
+  answer?.nextEpisode?.episode === withheld ? answer.nextEpisode : undefined
+
 /** "8 dez": a day close to today, whose year nobody asks (#1175). */
 export function dayAndMonth(iso: string): string {
   const parts = partsOf(iso)

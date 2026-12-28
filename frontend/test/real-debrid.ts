@@ -1,4 +1,5 @@
 import { onTestFinished, vi } from 'vite-plus/test'
+import { forgetKeptLists } from '../server/kept-list'
 import { forgetAddonAnswers } from '../server/sources'
 import { audioTrack, matroska, videoTrack } from './matroska'
 
@@ -11,6 +12,7 @@ type Torrent = {
 export type Listed = {
   /** The first track's language; none stated without it. */
   language?: string
+  videoCodec?: 'V_MPEG4/ISO/AVC' | 'V_MPEGH/ISO/HEVC'
   /** Of a second track, when it has one. */
   second?: string
   name?: string
@@ -23,9 +25,9 @@ export type Listed = {
 
 export const hashOf = (letter: string) => letter.repeat(40)
 /** The start of a file; `over` is called once it was read. */
-function header({ language, second }: Listed, over: () => void) {
+function header({ language, second, videoCodec }: Listed, over: () => void) {
   const bytes = matroska([
-    videoTrack('V_MPEG4/ISO/AVC', 1920, 800),
+    videoTrack(videoCodec ?? 'V_MPEG4/ISO/AVC', 1920, 800),
     audioTrack({ codec: 'A_AAC', language, channels: 2 }),
     ...(second
       ? [audioTrack({ codec: 'A_AAC', language: second, channels: 2 })]
@@ -213,6 +215,7 @@ export function realDebrid(listed: [string, Listed][]) {
       })),
     })
   forgetAddonAnswers()
+  forgetKeptLists()
   // The pause between two looks at a torrent passes at once, and so do the
   // waits after a request too many.
   const wait = setTimeout

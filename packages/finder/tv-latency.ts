@@ -384,8 +384,9 @@ const AFTER_DUMP_MS = 300
 /** The key presser's script for one launch of the app, from the profile
  * picker with the profile focused: what each trial presses, marked with its
  * kind, key and, on the second row, the poster it aims at (`p1` the first).
- * `layer`: the app's layer in SurfaceFlinger. */
-export function launchPlan(layer: string) {
+ * `layer`: the app's layer in SurfaceFlinger; `shelf`: how many shelves down
+ * the taps go, and `far` how many titles along it (#4408). */
+export function launchPlan(layer: string, { shelf = 1, far = 8 } = {}) {
   const lines = ['clock']
   let index = 0
   let poster = 0
@@ -414,10 +415,18 @@ export function launchPlan(layer: string) {
   dump(PRESS_MS - 6500)
   tap('first', 'right')
   tap('tap', 'left')
+  if (shelf > 1) {
+    mark('way', 'down')
+    for (let passed = 1; passed < shelf; passed++) {
+      press('down')
+      lines.push(`wait ${TRIAL_MS}`)
+    }
+    dump(0)
+  }
   tap('vertical', 'down')
   poster = 1
   for (const key of ['right', 'left'] as const)
-    for (let step = 0; step < 8; step++) tap('tap', key)
+    for (let step = 0; step < far; step++) tap('tap', key)
   for (const key of ['right', 'right', 'left', 'left'] as const) {
     for (let step = 0; step < 3; step++) {
       if (step > 0) lines.push(`wait ${BURST_MS - PRESS_MS}`)

@@ -9,6 +9,15 @@ import {
   type SystemTrace,
 } from './tv-trace.ts'
 
+void test('the trace route can go to a shelf further down', () => {
+  const trials = tracePlan({ shelf: 6 })
+    .split('\n')
+    .filter((line) => line.startsWith('mark trial '))
+  assert.equal(trials.filter((line) => line.endsWith(' way down')).length, 5)
+  assert.equal(trials[8], 'mark trial 8 vertical down')
+  assert.equal(trials[9], 'mark trial 9 slow right')
+})
+
 void test('the trace route paces taps slow, quick and rapid on the same row', () => {
   const lines = tracePlan().split('\n')
   const trials = lines.filter((line) => line.startsWith('mark trial '))

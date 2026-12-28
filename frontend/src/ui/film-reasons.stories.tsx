@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect } from 'storybook/test'
+import { expect, waitFor, within } from 'storybook/test'
+import { ReasonImages } from '@filmes/finder/reason-images'
 import { dark } from './ds/theme-decorators'
 import { WhyLines } from './film-reasons'
 import {
@@ -30,17 +31,65 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
+const sizes = (cards: readonly Element[]) =>
+  new Set(cards.map((card) => card.getBoundingClientRect().height)).size
+
 export const Three: Story = {
   play: async ({ canvas }) => {
-    const list = canvas.getByRole('list', { name: WILL })
-    await expect(list.children).toHaveLength(3)
-    // The whole reason is one sentence, with no mark beside it.
-    await expect(list.children[1]!.textContent).toBe(
-      'Você deu 9 a Ponte Aérea (2016); das 1.204 pessoas que deram 8 ou mais a ele, 64% fizeram o mesmo com este.Fonte: MovieLens',
+    const list = within(canvas.getByRole('list', { name: WILL }))
+    const [face, posters, stated, ...rest] = list.getAllByRole('button')
+    await expect(rest).toHaveLength(0)
+    await expect(sizes([face!, posters!, stated!])).toBe(1)
+    await expect(face!.querySelectorAll('img')).toHaveLength(1)
+    await expect(posters!.querySelectorAll('img')).toHaveLength(1)
+    // What she stated of an actor has his face too.
+    await expect(stated!.querySelectorAll('img')).toHaveLength(1)
+    // The card is the sentence and its source: nothing says what it weighs.
+    await expect(posters).toHaveAccessibleName(
+      'Você deu 9 a Ponte Aérea (2016); das 1.204 pessoas que deram 8 ou mais a ele, 64% fizeram o mesmo com este. Fonte: MovieLens',
     )
-    await expect(canvas.queryByRole('img')).toBeNull()
     await expect(canvas.queryByText(MAY_NOT)).toBeNull()
-    await expect(canvas.queryByText(/motivo/)).toBeNull()
+    await expect(canvas.queryByText(/^Mais \d/)).toBeNull()
+  },
+}
+
+/** The card opens the whole reason, with what it joins, and takes the focus
+ * back. */
+export const Opened: Story = {
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const card = canvas.getByRole('button', { name: /6 filmes com Marta Lume/ })
+    await expect(card).toHaveTextContent('Ver de onde vem')
+    await userEvent.click(card)
+    const page = within(canvasElement.ownerDocument.body)
+    const whole = within(
+      await page.findByRole('dialog', { name: 'O motivo inteiro' }),
+    )
+    await expect(
+      whole.getByRole('region', { name: 'De onde vem' }),
+    ).toHaveTextContent('Fonte: letterboxd-2026-11-02.zip')
+  },
+}
+
+const LONG =
+  'Você deu nota a 12 filmes da série As Extraordinárias Viagens do Capitão Anselmo pelos Mares do Sul e pelas Ilhas que Nenhum Mapa Mostra: média 9,1, 1,6 acima da sua média, e o último deles foi o que você mais recomendou aos seus amigos.'
+
+/** A sentence longer than its card: the card keeps the size of the others and
+ * opens it whole. */
+export const LongSentence: Story = {
+  args: withReasons([{ ...REASONS_FOR[1]!, text: LONG }, REASONS_FOR[2]!]),
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const cards = within(canvas.getByRole('list', { name: WILL })).getAllByRole(
+      'button',
+    )
+    await expect(sizes(cards)).toBe(1)
+    await userEvent.click(cards[0]!)
+    const page = within(canvasElement.ownerDocument.body)
+    const whole = await page.findByRole('dialog', { name: 'O motivo inteiro' })
+    const sentence = whole.querySelector('p')!
+    await expect(sentence).toHaveTextContent(LONG)
+    await expect(sentence.scrollHeight).toBeLessThanOrEqual(
+      sentence.clientHeight + 1,
+    )
   },
 }
 
@@ -51,8 +100,42 @@ export const MoreThanThree: Story = {
     await expect(last).not.toBeVisible()
     await userEvent.click(canvas.getByText('Mais 2 motivos'))
     await expect(last).toBeVisible()
+    // Her photo does not load: the title Bruno rated takes its place.
+    await waitFor(() =>
+      expect(last.closest('button')!.querySelector('img')).toHaveAttribute(
+        'width',
+        '185',
+      ),
+    )
+    // People of similar taste are neither one face nor a film.
+    const alike = canvas.getByRole('button', { name: /gosto parecido/ })
+    await expect(alike.querySelector('img')).toBeNull()
     const against = canvas.getByRole('region', { name: MAY_NOT })
     await expect(against).toHaveTextContent('4,5 abaixo da sua média')
+    // The posters the sentence does not name are in words.
+    await expect(
+      within(against).getByRole('button', {
+        name: /Entre eles, Faróis do Norte 2 \(2011\), Faróis do Norte \(2009\) e Faróis do Norte 3 \(2013\)\./,
+      }),
+    ).toBeVisible()
+  },
+}
+
+/** TMDB is out: each card has the icon of what it comes from. */
+export const NoImages: Story = {
+  args: withReasons([REASONS_FOR[0]!, REASONS_FOR[1]!, MORE_REASONS[0]!]),
+  decorators: [
+    (Story) => (
+      <ReasonImages value={() => 'data:,'}>
+        <Story />
+      </ReasonImages>
+    ),
+  ],
+  play: async ({ canvas }) => {
+    const list = canvas.getByRole('list', { name: WILL })
+    await waitFor(() => expect(list.querySelector('img')).toBeNull())
+    const cards = within(list).getAllByRole('button')
+    await expect(sizes(cards)).toBe(1)
   },
 }
 

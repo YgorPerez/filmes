@@ -66,6 +66,12 @@ void test('Brave says who it is beside the user agent of Chrome', () => {
   )
 })
 
+const browsesWith = (userAgent: string) =>
+  Object.defineProperty(navigator, 'userAgent', {
+    configurable: true,
+    value: userAgent,
+  })
+
 /** This device: what it keeps, whether it is connected, and what the server
  * took. The page is `route`, of whoever is `who`. */
 function device() {
@@ -100,6 +106,7 @@ function device() {
     return Promise.resolve(new Response(null, { status: state.status }))
   }
   Object.assign(globalThis, { localStorage, location, fetch })
+  browsesWith(AGENTS[0]![0])
   const reports = siteFailures('V1', () => ({
     route: '/_owner/filme/$id',
     who: state.who,
@@ -212,6 +219,33 @@ void test('a server that is busy keeps it waiting, and one that refuses it does 
   state.status = 400
   await flush()
   assert.deepEqual(waiting(), [])
+})
+
+void test('how slow a page was for a crawler is not told, and an error it met is', async () => {
+  const CRAWLERS = [
+    // Google's and Bing's on a computer name no system.
+    'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; Googlebot/2.1; +http://www.google.com/bot.html) Chrome/159.0.0.0 Safari/537.36',
+    'Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X Build/MMB29P) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Mobile Safari/537.36 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)',
+    'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36',
+  ]
+  const fps = { low: 7, mean: 13, worst: 150, ms: 2050 }
+  const route = '/nome/$id'
+  for (const agent of CRAWLERS) {
+    const { state, fail, waiting } = device()
+    browsesWith(agent)
+    await fail({ operation: 'page', code: 'slow', route, took: 4200 })
+    await fail({ operation: 'page', code: 'low_fps', route, fps })
+    assert.deepEqual([state.took, waiting()], [[], []])
+    await fail({ operation: 'page', error: at(OURS) })
+    assert.equal(state.took[0]?.report.code, 'type_error')
+  }
+  // A phone's brand is not a crawler.
+  const { state, fail } = device()
+  browsesWith(
+    'Mozilla/5.0 (Linux; Android 11; CUBOT P40) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36',
+  )
+  await fail({ operation: 'page', code: 'low_fps', route, fps })
+  assert.equal(state.took[0]?.report.code, 'low_fps')
 })
 
 void test('a slow page leaves with its own route, title and time, and one of another route is another', async () => {

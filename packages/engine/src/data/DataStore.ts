@@ -15,6 +15,7 @@ import {
   Sqlite,
   SqliteError,
   touchesScope,
+  type WriteScopedOptions,
 } from '../sqlite/Sqlite.ts'
 import {
   Environment,
@@ -726,7 +727,7 @@ export const authorOf = (person: Person): Author => ({
  * a script. */
 export const ENGINE_AUTHOR: Author = { name: 'filmes', email: '' }
 
-export interface WriteOptions {
+export interface WriteOptions extends WriteScopedOptions {
   readonly author: Author
   /** The commit message: what the action was. */
   readonly message: string
@@ -843,6 +844,9 @@ export interface DataStoreShape {
     ReadonlyArray<CatalogAddition>,
     EngineError
   >
+  readonly addedEpisodes: (
+    show: string,
+  ) => Effect.Effect<ReadonlyArray<AddedEpisode>, EngineError>
   /** The same list with the extras each film keeps; only what writes the
    * Catálogo or exports the list needs them. */
   readonly keptAdditions: Effect.Effect<
@@ -919,6 +923,47 @@ const withGitPaths = <A, E, R>(
     paths,
   )
 
+function folderCatalog(
+  documents: ReturnType<typeof folderDocuments>,
+): Pick<
+  DataStoreShape,
+  | 'keptAdditions'
+  | 'addedEpisodes'
+  | 'catalogAdditions'
+  | 'addToCatalog'
+  | 'keepEpisodes'
+> {
+  const keptAdditions = Effect.flatMap(
+    documents.read(CATALOG_ADDITIONS_PATH),
+    (text) => (text === null ? Effect.succeed([]) : parseAdditions(text)),
+  )
+  const writeAdditions = (additions: ReadonlyArray<KeptAddition>) =>
+    Effect.andThen(
+      documents.write(CATALOG_ADDITIONS_PATH, formatAdditions(additions)),
+      trackGitPath(CATALOG_ADDITIONS_PATH),
+    )
+  return {
+    keptAdditions,
+    addedEpisodes: (show) =>
+      Effect.map(
+        keptAdditions,
+        (list) => list.find((entry) => entry.tconst === show)?.episodes ?? [],
+      ),
+    catalogAdditions: Effect.map(keptAdditions, (kept) =>
+      kept.map(bareAddition),
+    ),
+    addToCatalog: (additions) =>
+      Effect.flatMap(keptAdditions, (kept) => {
+        const merged = mergedAdditions(kept, additions)
+        return merged === kept ? Effect.void : writeAdditions(merged)
+      }),
+    keepEpisodes: (episodes) =>
+      Effect.flatMap(keptAdditions, (kept) =>
+        writeAdditions(withEpisodes(kept, episodes)),
+      ),
+  }
+}
+
 export class DataStore extends Context.Service<DataStore, DataStoreShape>()(
   '@filmes/engine/data/DataStore',
 ) {
@@ -932,43 +977,21 @@ export class DataStore extends Context.Service<DataStore, DataStoreShape>()(
         const documents = folderDocuments(env)
         const pusher = yield* makePusher(env)
 
-        const keptAdditions = Effect.flatMap(
-          documents.read(CATALOG_ADDITIONS_PATH),
-          (text) => (text === null ? Effect.succeed([]) : parseAdditions(text)),
-        )
-        const writeAdditions = (additions: ReadonlyArray<KeptAddition>) =>
-          Effect.andThen(
-            documents.write(CATALOG_ADDITIONS_PATH, formatAdditions(additions)),
-            trackGitPath(CATALOG_ADDITIONS_PATH),
-          )
         return DataStore.of({
           ...documents,
-          keptAdditions,
-          catalogAdditions: Effect.map(keptAdditions, (kept) =>
-            kept.map(bareAddition),
-          ),
-          addToCatalog: (additions) =>
-            Effect.flatMap(keptAdditions, (kept) => {
-              const merged = mergedAdditions(kept, additions)
-              return merged === kept ? Effect.void : writeAdditions(merged)
-            }),
-          keepEpisodes: (episodes) =>
-            Effect.flatMap(keptAdditions, (kept) =>
-              writeAdditions(withEpisodes(kept, episodes)),
-            ),
+          ...folderCatalog(documents),
           write: (path, content) =>
             documents
               .write(path, content)
               .pipe(Effect.tap(() => trackGitPath(path))),
           remove: (path) =>
             documents.remove(path).pipe(Effect.tap(() => trackGitPath(path))),
-          transaction: (options, use) => {
+          transaction: (options, body) => {
             const paths = new Set<string>()
+            const run = (db: Connection) =>
+              withGitPaths(pusher.openRepo, options, paths, body(db))
             return sqlite
-              .writeScoped(
-                () => paths,
-                (db) => withGitPaths(pusher.openRepo, options, paths, use(db)),
-              )
+              .writeScoped(() => paths, run, options)
               .pipe(Effect.tap(() => pusher.kick))
           },
           transactionFiles: (options, body) =>
@@ -978,7 +1001,7 @@ export class DataStore extends Context.Service<DataStore, DataStoreShape>()(
               const run = (db: Parameters<typeof body>[0]) =>
                 withGitPaths(pusher.openRepo, options, paths, body(db))
               if (yield* Effect.sync(() => existsSync(database)))
-                return yield* sqlite.writeScoped(() => paths, run)
+                return yield* sqlite.writeScoped(() => paths, run, options)
               return yield* sqlite.exclusiveScoped(() => paths, run(null))
             }).pipe(Effect.tap(() => pusher.kick)),
           push: pusher.push,
@@ -1407,6 +1430,15 @@ const makeSqliteStore = Effect.gen(function* () {
         .all()
         .map(additionOfRow),
     ),
+    addedEpisodes: (show) =>
+      reading((db) => {
+        const row = db
+          .prepare('SELECT episodes FROM catalog_additions WHERE tconst = ?')
+          .get(show)
+        return row?.['episodes'] == null
+          ? []
+          : (JSON.parse(String(row['episodes'])) as AddedEpisode[])
+      }),
     keptAdditions: reading((db) =>
       db
         .prepare('SELECT * FROM catalog_additions ORDER BY tconst')
@@ -1524,6 +1556,7 @@ const makeSqliteStore = Effect.gen(function* () {
         .writeScoped(
           () => paths,
           (db) => committed(options, use(db), paths, changes),
+          options,
         )
         .pipe(Effect.tap(() => advanceMark(changes)))
     },
@@ -1537,6 +1570,7 @@ const makeSqliteStore = Effect.gen(function* () {
             .writeScoped(
               () => paths,
               (db) => committed(options, use(db), paths, changes),
+              options,
             )
             .pipe(Effect.tap(() => advanceMark(changes)))
         return yield* sqlite.exclusiveScoped(

@@ -32,7 +32,9 @@ internal class FocusOutline(private val activity: Activity) {
             // A link from another app opens its sheet before the page has the window's focus to lose (#3202). The page
             // draws as React Native puts the sheet's place in it.
             if (!root.hasWindowFocus()) sheets().forEach(::follow)
-            val focused = root.rootView.findFocus()?.takeIf { it.isFocused && it.isClickable && it.width > 0 }
+            // What fills the window has nothing beside it to tell it from: a video over the whole TV (#4521).
+            val focused = root.rootView.findFocus()
+                ?.takeIf { it.isFocused && it.isClickable && it.width > 0 && (it.width < root.width || it.height < root.height) }
             if (focused !== outlined) {
                 outlined?.let { if (it.foreground === outline) it.foreground = null }
                 outlined = focused

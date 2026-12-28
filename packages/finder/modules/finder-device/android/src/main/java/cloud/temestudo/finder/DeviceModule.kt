@@ -66,6 +66,7 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
 
     private val store = FinderStore(context, key = key)
     private val last = LastViewers(context)
+    private val translations = if (android.os.Build.VERSION.SDK_INT >= 31) ReviewTranslator(context) else null
     private val supportsLocalVideo by lazy {
         runCatching {
             android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS).codecInfos.any { codec ->
@@ -207,9 +208,13 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
             }
         }
     }
+    /** What the pairing screen asked of the window (#4635), for the window the app has next. */
+    @Volatile private var awake = false
     private val fpsLifecycle = object : LifecycleEventListener {
         override fun onHostResume() {
             if (!playback.active()) fpsMonitor.attach(reactApplicationContext.currentActivity?.window)
+            // A window made again, or none yet when the screen asked, gets what it asked.
+            if (awake) keepWindowOn(true)
         }
         override fun onHostPause() = fpsMonitor.detach()
         override fun onHostDestroy() = fpsMonitor.detach()
@@ -275,6 +280,21 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
         window.decorView.post { window.decorView.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK) }
     }
 
+    /** The pairing screen's window stays on while its code shows (#4635), so the screensaver of Fire OS or Google TV
+     * doesn't pause the app before the Dono confirms. Only this window's flag: the player's views keep their own. */
+    fun keepAwake(on: Boolean) {
+        awake = on
+        keepWindowOn(on)
+    }
+
+    private fun keepWindowOn(on: Boolean) {
+        val activity = reactApplicationContext.currentActivity ?: return
+        activity.runOnUiThread {
+            val flag = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+            if (on) activity.window.addFlags(flag) else activity.window.clearFlags(flag)
+        }
+    }
+
     fun crashed(failure: String) = AppCrashes.screens(reactApplicationContext, JSONObject(failure))
 
     override fun invalidate() {
@@ -296,6 +316,7 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
         }
         wholeTv?.shutdown()
         downloads.close()
+        translations?.shutdown()
         calls.shutdownNow()
         failureWorker.shutdownNow()
         logos.shutdownNow()
@@ -723,6 +744,23 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
             val open = if (input.optBoolean("chrome")) reactApplicationContext::openInChrome else ::openBrowser
             if (path.startsWith("/") && !path.startsWith("//") && open("$ORIGIN$path")) promise.resolve("{}")
             else promise.reject("missing", "No browser")
+            return
+        }
+        if (action == "resenhasChrome") {
+            runCatching {
+                val browser = reactApplicationContext.reviewTab()
+                if (body == null) (browser != null).toString()
+                else {
+                    val input = JSONObject(body)
+                    requireNotNull(reactApplicationContext.currentActivity).openReviewTab(
+                        requireNotNull(browser), input.getString("film"), input.optBoolean("show"))
+                    "{}"
+                }
+            }.onSuccess(promise::resolve).onFailure { promise.reject("missing", "No Chrome tab") }
+            return
+        }
+        if (action == "traducao") {
+            translations?.call(JSONObject(requireNotNull(body)), promise) ?: promise.resolve("unavailable")
             return
         }
         if (action == "tradutor") {

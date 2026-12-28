@@ -6,7 +6,7 @@ import {
 } from '@filmes/finder/outside-reviews'
 import type { Allowed, Log } from './title-page'
 
-// The reviews from Trakt on a title's page (#3833), read when she opens the section, on the site and in the app. Apart
+// The reviews from Trakt on a title's page (#3833), read when their section comes near the screen, on the site and in the app. Apart
 // from the page, which never waits for them. Server only.
 
 /** The first reviews of title `id` on Trakt as `viewer` may see them;

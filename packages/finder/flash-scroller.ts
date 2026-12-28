@@ -6,6 +6,7 @@ type List = Pick<
   FlashListRef<unknown>,
   | 'getLayout'
   | 'getFirstItemOffset'
+  | 'getWindowSize'
   | 'getAbsoluteLastScrollOffset'
   | 'computeVisibleIndices'
   | 'scrollToIndex'
@@ -34,6 +35,10 @@ export const flashScroller = (list: () => List | null): Scroller => ({
       animated: false,
       viewOffset: into - over,
     })
+  },
+  wide: () => {
+    const now = list()
+    return now?.getLayout(0) && now.getWindowSize().width
   },
   toOffset: (offset) => list()?.scrollToOffset({ offset, animated: false }),
 })

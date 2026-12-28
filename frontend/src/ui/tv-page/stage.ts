@@ -7,8 +7,8 @@ import type { Player, Playing } from './player'
 import type { Casa, Profile, TvSite } from './site'
 import type { Listing } from './converted-sources'
 import type { NoSource } from './sources'
-import { type Named, type View, Viewing } from './viewing'
-import { whyNot, type Words } from './words'
+import { type Named, type SlowOpen, type View, Viewing } from './viewing'
+import { whyNot, type Messages, type Words } from './words'
 
 // What the page of a TV does with what the receiver heard and with the keys
 // (#4025): the question before a title, the title itself, and why one did not
@@ -31,6 +31,7 @@ export type Shown = {
 type Panel = { name: string; row: number; buttons: Button[] }
 
 type Given = {
+  slow?: SlowOpen
   receiver: Receiver
   say: (frames: TvFrame[]) => void
   site: Pick<TvSite, 'casa' | 'unlock' | 'lock' | 'asking'>
@@ -40,6 +41,7 @@ type Given = {
    * say what it is. */
   kind?: TestedTvKind
   sources?: Listing
+  readMessages: Messages
   /** What it says otherwise of a title that does not play (#4029). */
   words?: Words
   /** The title's name, when whoever sent it said it. */
@@ -77,6 +79,7 @@ const isArrow = (key: TvKey) => ['left', 'right', 'up', 'down'].includes(key)
 export class Stage implements Taker {
   private readonly _given: Given
   private _casa: Casa | undefined
+  private readonly _slow: SlowOpen
   private _session: Viewing | undefined
   private _profile: Profile | undefined
   private _failure: string | undefined
@@ -94,16 +97,19 @@ export class Stage implements Taker {
 
   constructor(given: Given) {
     this._given = given
-    this._pulse = setInterval(() => this._report(), REPORT_MS)
+    this._slow = given.slow ?? {}
+    this._pulse = setInterval(() => this.report(), REPORT_MS)
     this._clock = setInterval(() => {
       if (this._session) given.changed()
     }, 1000)
   }
 
   private _question = () => this._given.receiver.state().question
-  private _report() {
+  report() {
     const { receiver, say } = this._given
-    if (this._session) say(receiver.report(this._session.report()))
+    if (!this._session) return false
+    say(receiver.report(this._session.report()))
+    return true
   }
   private _run({ say: frames, act: action }: Step) {
     this._given.say(frames)
@@ -140,7 +146,7 @@ export class Stage implements Taker {
     )
   }
   private _whyNot = (why: NoSource, episode = false) =>
-    whyNot(why, { episode, words: this._given.words })
+    whyNot(why, this._given.readMessages, { episode, words: this._given.words })
   private _profileOf = (person: string) =>
     this._casa?.profiles.find((each) => each.person === person)
   private async _leave() {
@@ -158,13 +164,14 @@ export class Stage implements Taker {
     const session: Viewing = new Viewing({
       ...given,
       ask: site.asking,
+      slow: this._slow,
       household: this._casa!.household,
       profile,
       title,
       changed: () => {
         if (this._session !== session) return
         changed()
-        this._report()
+        this.report()
       },
       advanced: (next) => receiver.advanced(next),
       invalidateChoices: receiver.invalidateChoices,
@@ -176,7 +183,7 @@ export class Stage implements Taker {
     this._session = session
     this._profile = profile
     session.start()
-    this._report()
+    this.report()
   }
 
   private async _submit() {

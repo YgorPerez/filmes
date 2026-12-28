@@ -1,14 +1,16 @@
 // @vitest-environment happy-dom
-import { usePlayer } from '@filmes/finder/web-player'
+import { useCountdown, usePlayer } from '@filmes/finder/web-player'
 import {
   act,
   renderHook,
   cleanup,
+  fireEvent,
   render,
   screen,
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi, type Mock } from 'vite-plus/test'
+import { receiveFailures } from '@filmes/finder/failure-report'
 import { EpisodeMenu } from './finder-player-menu'
 import { playerEpisodes } from '@filmes/finder/player-options'
 import { FilmPlayer, AfterFilm } from './film-watch'
@@ -16,6 +18,7 @@ import { PLAYBACK_TERMS } from '#/content/terms'
 
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   localStorage.clear()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
@@ -76,6 +79,178 @@ it('names the failed episode and links to playback settings when no source match
     .setup()
     .click(screen.getByRole('button', { name: 'Tentar novamente' }))
   expect(resolutions(resolve)).toBe(2)
+})
+
+it('counts to the next episode only while the site does not say that it is still to air', async () => {
+  vi.useFakeTimers()
+  const next = { episode: 'tt9050714', season: 2, number: 2, code: 'T2E2' }
+  const count = async (stillToAir?: string, answers = true) => {
+    const ask = vi.fn<typeof fetch>(async () => {
+      if (!answers) throw new TypeError('offline')
+      return Response.json({ stillToAir })
+    })
+    vi.stubGlobal('fetch', ask)
+    const advance = vi.fn<(id: string) => void>()
+    const { unmount } = renderHook(() =>
+      useCountdown({ ...next, title: '' }, true, { ...film, advance }),
+    )
+    await act(() => vi.advanceTimersByTimeAsync(10_000))
+    unmount()
+    expect(
+      JSON.parse(ask.mock.calls[0]![1]!.body as string) as unknown,
+    ).toMatchObject({ navigationOnly: true })
+    return advance.mock.calls
+  }
+  expect(await count(next.episode)).toEqual([])
+  expect(await count()).toEqual([[next.episode]])
+  expect(await count(undefined, false)).toEqual([[next.episode]])
+  vi.useRealTimers()
+})
+
+it('counts to a withheld episode once the site says that it airs today', async () => {
+  const next = {
+    episode: 'tt9050714',
+    season: 2,
+    number: 2,
+    code: 'T2E2',
+    title: 'O Farol',
+    airDate: '2026-11-21',
+    today: '2026-11-21',
+  }
+  const advance = vi.fn<(id: string) => void>()
+  let atTheEnd: (signal?: AbortSignal | null) => Response | Promise<Response>
+  const asked = vi.fn<() => void>()
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (url.endsWith('posicao'))
+      return Response.json({ position: 0, revisions: [1] })
+    const body = JSON.parse((init?.body as string) ?? '{}') as {
+      list?: boolean
+      navigationOnly?: boolean
+    }
+    if (body.navigationOnly) {
+      asked()
+      return atTheEnd(init?.signal)
+    }
+    return url.endsWith('resolver') && !body.list
+      ? Response.json({
+          url: 'https://link.example/episode.mp4',
+          fileId: 'a'.repeat(64),
+          next: 1,
+          sources: [1],
+          stillToAir: next.episode,
+        })
+      : Response.json({ subtitles: [], sources: [] })
+  })
+  const end = async () => {
+    render(
+      <FilmPlayer
+        {...film}
+        advance={advance}
+        episode={{
+          episodeId: 'tt9050713',
+          season: 2,
+          episode: 1,
+          code: 'T2E1',
+        }}
+      />,
+    )
+    await act(() => vi.dynamicImportSettled())
+    const video = await screen.findByLabelText<HTMLVideoElement>(/^Reprodução/)
+    Object.defineProperty(video, 'readyState', { value: 4 })
+    await act(async () => fireEvent.loadedMetadata(video))
+    expect(asked).not.toHaveBeenCalled()
+    vi.useFakeTimers()
+    await act(async () => fireEvent.ended(video))
+  }
+  const over = () => {
+    cleanup()
+    vi.useRealTimers()
+    asked.mockClear()
+  }
+
+  atTheEnd = () => Response.json({ nextEpisode: next })
+  await end()
+  await act(() => vi.advanceTimersByTimeAsync(0))
+  expect(screen.getByText(/Próximo episódio em 10 s/)).not.toBeNull()
+  await act(() => vi.advanceTimersByTimeAsync(10_000))
+  expect(advance.mock.calls).toEqual([[next.episode]])
+  over()
+
+  atTheEnd = () => Response.json({ stillToAir: next.episode })
+  await end()
+  await act(() => vi.advanceTimersByTimeAsync(20_000))
+  expect(asked).toHaveBeenCalledOnce()
+  expect(screen.queryByText(/Próximo episódio/)).toBeNull()
+  over()
+
+  const failures = vi.fn<(failure: { code?: string }) => void>()
+  const stop = receiveFailures({ leaves: async () => true, send: failures })
+  atTheEnd = () => Response.json({}, { status: 500 })
+  await end()
+  await act(() => vi.advanceTimersByTimeAsync(20_000))
+  expect(screen.queryByText(/Próximo episódio/)).toBeNull()
+  over()
+  atTheEnd = (signal) =>
+    new Promise((resolve, reject) => {
+      signal!.addEventListener('abort', () => reject(signal!.reason as Error))
+      setTimeout(() => resolve(Response.json({ nextEpisode: next })), 9000)
+    })
+  await end()
+  await act(() => vi.advanceTimersByTimeAsync(20_000))
+  expect(screen.queryByText(/Próximo episódio/)).toBeNull()
+  expect(failures.mock.calls.map(([{ code }]) => code)).toEqual([
+    'gateway_error',
+    'network_timeout',
+  ])
+  stop()
+  expect(advance).toHaveBeenCalledOnce()
+})
+
+it('asks at the credits and again at the end, for a day that turns between them', async () => {
+  const next = { episode: 'tt9050714', code: 'T2E2', title: 'O Farol' }
+  const answers = [{ stillToAir: next.episode }, { nextEpisode: next }]
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    const body = JSON.parse((init?.body as string) ?? '{}') as {
+      list?: boolean
+      navigationOnly?: boolean
+    }
+    if (body.navigationOnly) return Response.json(answers.shift())
+    if (url.endsWith('posicao'))
+      return Response.json({ position: 0, revisions: [1] })
+    return url.endsWith('resolver') && !body.list
+      ? Response.json({
+          url: 'https://link.example/episode.mp4',
+          fileId: 'a'.repeat(64),
+          next: 1,
+          sources: [1],
+          stillToAir: next.episode,
+          markers: { credits: { start: 50, end: 60 } },
+        })
+      : Response.json({ subtitles: [], sources: [] })
+  })
+  render(
+    <FilmPlayer
+      {...film}
+      advance={vi.fn<(id: string) => void>()}
+      episode={{ episodeId: 'tt9050713', season: 2, episode: 1, code: 'T2E1' }}
+    />,
+  )
+  const video = await screen.findByLabelText<HTMLVideoElement>(/^Reprodução/)
+  Object.defineProperty(video, 'readyState', { value: 4 })
+  await act(async () => fireEvent.loadedMetadata(video))
+  for (const [seconds, left] of [
+    [40, 2],
+    [51, 1],
+    [52, 1],
+  ] as const) {
+    video.currentTime = seconds
+    await act(async () => fireEvent.timeUpdate(video))
+    expect(answers).toHaveLength(left)
+  }
+  expect(screen.queryByText(/Próximo episódio/)).toBeNull()
+  await act(async () => fireEvent.ended(video))
+  expect(answers).toHaveLength(0)
+  expect(await screen.findByText(/Próximo episódio em/)).not.toBeNull()
 })
 
 it('offers the chosen film without submitting and lets the viewer dismiss it', async () => {
@@ -1472,48 +1647,61 @@ it('keeps VLC alone for a chosen language that is missing, not unplayable here',
   expect(result.current.preferredInApp).toBeUndefined()
 })
 
-it('after a file in the chosen language fails, prepares the next two in that language side by side', async () => {
-  const sourceDetails = ['en', 'de', 'en', 'de', 'de'].map((tag, i) => ({
-    next: i + 1,
-    fileId: String(i + 1),
-    audio: [tag],
-  }))
-  const waiting: number[] = []
-  let open!: () => void
-  const gate = new Promise<void>((done) => (open = done))
-  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
-    if (!url.endsWith('resolver')) return Response.json({ position: 13 })
-    if (typeof init.body !== 'string')
-      throw new Error('Expected a resolver body')
-    const { from } = JSON.parse(init.body) as { from: number }
-    if (from === 1)
-      return Response.json({ error: 'no_source' }, { status: 404 })
-    if (from) {
-      waiting.push(from + 1)
-      await gate
+it.each([4, 5])(
+  'prepares both German replacements and plays file %i after the language grace period',
+  async (winner) => {
+    vi.useFakeTimers()
+    try {
+      const sourceDetails = ['en', 'de', 'en', 'de', 'de'].map((tag, i) => ({
+        next: i + 1,
+        fileId: String(i + 1),
+        audio: [tag],
+      }))
+      const waiting: number[] = []
+      let open!: () => void
+      const gate = new Promise<void>((done) => (open = done))
+      vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+        if (!url.endsWith('resolver')) return Response.json({ position: 13 })
+        if (typeof init.body !== 'string')
+          throw new Error('Expected a resolver body')
+        const { from } = JSON.parse(init.body) as { from: number }
+        if (from === 1)
+          return Response.json({ error: 'no_source' }, { status: 404 })
+        if (from) {
+          waiting.push(from + 1)
+          if (from === 3) await gate
+        }
+        return Response.json({
+          ...sourceDetails[from],
+          url: 'https://fixture.test/' + from,
+          sources: [1, 2, 3, 4, 5],
+          sourceDetails,
+        })
+      })
+      const { result } = renderHook(() => usePlayer(film, () => {}))
+      await act(() => result.current.play(0))
+      await act(async () => {
+        void result.current.chooseSource(2, 'de')
+      })
+      // Neither English file is prepared, and both German ones are at once.
+      expect(waiting).toEqual([4, 5])
+      expect(result.current.replacement).toBeUndefined()
+      if (winner === 4) await act(async () => open())
+      else
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(5000)
+        })
+      expect(result.current.replacement?.source.next).toBe(winner)
+      await act(async () =>
+        result.current.replacement?.check(document.createElement('video')),
+      )
+      expect(result.current.source?.next).toBe(winner)
+      expect(result.current.audioResults[2]).toBe('missing')
+    } finally {
+      vi.useRealTimers()
     }
-    return Response.json({
-      ...sourceDetails[from],
-      url: 'https://fixture.test/' + from,
-      sources: [1, 2, 3, 4, 5],
-      sourceDetails,
-    })
-  })
-  const { result } = renderHook(() => usePlayer(film, () => {}))
-  await act(() => result.current.play(0))
-  await act(async () => {
-    void result.current.chooseSource(2, 'de')
-  })
-  // Neither English file is prepared, and both German ones are at once.
-  expect(waiting).toEqual([4, 5])
-  await act(async () => open())
-  expect(result.current.replacement?.source.next).toBe(4)
-  await act(async () =>
-    result.current.replacement?.check(document.createElement('video')),
-  )
-  expect(result.current.source?.next).toBe(4)
-  expect(result.current.audioResults[2]).toBe('missing')
-})
+  },
+)
 
 it('without Real-Debrid, says this browser cannot reach the sources in the language asked for, and offers the app (#2638)', async () => {
   vi.stubGlobal('fetch', async (url: string) => {
@@ -1715,4 +1903,33 @@ it('goes back without playing when she declines the Termos de reprodução', asy
   expect(screen.queryByRole('alert')).toBeNull()
   expect(screen.getByRole('button', { name: 'Assistir filme' })).toBeTruthy()
   expect(posted.map((p) => p.url)).toEqual(['/api/tv/resolver'])
+})
+
+it('a revision refusal ends progress ownership even when the browser reconnects', async () => {
+  const refuse = vi.fn<() => Response>(() => Response.json({}, { status: 400 }))
+  const { result, detach } = await savesWith(refuse, false)
+  await act(async () => window.dispatchEvent(new Event('online')))
+  expect(result.current.toTv.ready()).toBe(false)
+  await act(async () => detach?.())
+  expect(refuse).toHaveBeenCalledOnce()
+})
+
+it('never prepares a known dead end beside the next file after a player failure', async () => {
+  const asked = germanFiles((from) => ({
+    ...opened(from + 1, 'de'),
+    sourceDetails: [1, 2, 3].map((next) => ({
+      next,
+      fileId: String(next),
+      audio: ['de'],
+      unplayable: next === 2,
+    })),
+  }))
+  const { result } = renderHook(() =>
+    usePlayer({ ...film, profile: originalProfile }, () => {}),
+  )
+  await act(() => result.current.play(0))
+  await act(() => result.current.play(1, true))
+  expect(asked[0]).toMatchObject({ capabilities: { skipUnplayable: true } })
+  expect(asked.map((body) => body.expectedFile)).not.toContain('2')
+  expect(result.current.source?.fileId).toBe('3')
 })

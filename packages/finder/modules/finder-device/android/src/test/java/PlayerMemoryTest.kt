@@ -7,8 +7,12 @@ import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.Timeline
 import androidx.media3.datasource.BaseDataSource
 import androidx.media3.datasource.DataSpec
+import androidx.media3.exoplayer.LoadControl
+import androidx.media3.exoplayer.analytics.PlayerId
+import androidx.media3.exoplayer.source.MediaSource.MediaPeriodId
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.extractor.Extractor
 import androidx.media3.extractor.ExtractorInput
@@ -35,6 +39,24 @@ private const val MB = 1024 * 1024
 class PlayerMemoryTest {
     // Media3 keeps the decoders it found, so another class in this JVM may have found none (#4259).
     @get:Rule val decoders = Decoders()
+
+    @Test fun thePlayerTakingOverWaitsForFourSecondsOnlyOnItsFirstStart() {
+        val app = RuntimeEnvironment.getApplication()
+        val player = PlayerId("replacement")
+        val ahead = VideoAhead(app, switching = true)
+        ahead.onPrepared(player)
+        fun starts(ms: Long, control: VideoAhead = ahead) = control.shouldStartPlayback(LoadControl.Parameters(player, Timeline.EMPTY,
+            MediaPeriodId("film"), 0L, ms * 1000, 1f, true, false, C.TIME_UNSET, C.TIME_UNSET))
+        assertFalse(starts(2_400))
+        assertTrue(starts(4_000))
+        assertTrue(starts(1_000))
+
+        val small = VideoAhead(app, memory = C.DEFAULT_BUFFER_SEGMENT_SIZE, switching = true)
+        small.onPrepared(player)
+        val segment = small.allocator.allocate()
+        assertTrue(starts(2_400, small))
+        small.allocator.release(segment)
+    }
 
     /** Failure 474: the video ahead of her filled the TV's heap, and the next small text had no room. */
     @Test fun aHeavyFilmLeavesTheAppMostOfItsMemory() {

@@ -1,3 +1,4 @@
+import { airedByNow, asksAirDate } from './dates.ts'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
@@ -91,6 +92,59 @@ void test('the immediate catalog successor can cross seasons but a later source 
     playerEpisodes(episodes, 1, 1, () => false).nextEpisode,
     undefined,
   )
+})
+
+void test('a future successor stops autoplay without removing manual play or skipping ahead', () => {
+  const rows = ['2026-11-19', '2026-11-21', '2026-11-20', undefined].map(
+    (airDate, i) => ({
+      episode: 'tt' + i,
+      number: i + 1,
+      season: 1,
+      code: 'T1E' + (i + 1),
+      title: '',
+      airDate,
+      today: '2026-11-20',
+    }),
+  )
+  const after = (number: number) => playerEpisodes(rows, 1, number, () => true)
+  assert.equal(after(1).nextEpisode, undefined)
+  assert.equal(after(1).stillToAir, 'tt1')
+  assert.equal(after(2).stillToAir, undefined)
+  assert.equal(after(1).allEpisodes?.[1]?.unavailable, false)
+  assert.equal(after(2).nextEpisode?.code, 'T1E3')
+  assert.equal(after(3).nextEpisode?.code, 'T1E4')
+})
+
+void test('the site is asked again only of a day nobody knew', () => {
+  assert.equal(asksAirDate({}), true)
+  assert.equal(asksAirDate({ airDate: '2026-11-19' }), false)
+  assert.equal(asksAirDate({ missing: { code: 'T1E2' } }), false)
+})
+
+void test('a withheld episode is the next one once its day arrives, and only then', () => {
+  const at = (today: string, available = true) =>
+    playerEpisodes(
+      ['2026-11-19', '2026-11-21'].map((airDate, i) => ({
+        episode: 'tt' + i,
+        number: i + 1,
+        season: 1,
+        code: 'T1E' + (i + 1),
+        title: '',
+        airDate,
+        today,
+      })),
+      1,
+      1,
+      () => available,
+    )
+  const { stillToAir } = at('2026-11-20')
+  assert.equal(stillToAir, 'tt1')
+  assert.equal(airedByNow('tt1', at('2026-11-21'))?.code, 'T1E2')
+  assert.equal(airedByNow('tt1', at('2026-11-22'))?.code, 'T1E2')
+  assert.equal(airedByNow('tt1', at('2026-11-20')), undefined)
+  assert.equal(airedByNow('tt1', at('2026-11-21', false)), undefined)
+  assert.equal(airedByNow('tt9', at('2026-11-21')), undefined)
+  assert.equal(airedByNow('tt1', undefined), undefined)
 })
 
 void test('an ambiguous successor blocks automatic advance even across seasons', () => {

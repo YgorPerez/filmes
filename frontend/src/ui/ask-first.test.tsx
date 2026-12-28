@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 // The converter gave nothing of a file whose first track is not hers: another
 // is looked for, and she is asked before another language plays (#3319).
+import type { ConversionProbe } from '@filmes/finder/converted-file'
 import { receiveFailures } from '@filmes/finder/failure-report'
 import { usePlayer, type FilmPlayerProps } from '@filmes/finder/web-player'
 import { act, cleanup, renderHook } from '@testing-library/react'
@@ -139,7 +140,7 @@ async function open(play?: (player: ReturnType<typeof usePlayer>) => unknown) {
     chosen: () => chosen,
     /** The converter gave nothing: German is one of the file's tracks, or
      * (`undefined`) nobody could read which it has. */
-    async fails(language?: string, gives?: () => Promise<boolean>) {
+    async fails(language?: string, gives?: ConversionProbe) {
       chosen = 'waiting'
       await act(async () => {
         const start = player().fileStart()
@@ -179,7 +180,7 @@ it('the notice is a failure the server hears of, once, with what the converter a
   page.player().fileStart().note({
     step: 'conversion',
     reason: 'failed',
-    origin: 'converter/refused',
+    origin: 'converter/unreachable',
     status: 503,
   })
   await page.fails('de')
@@ -194,7 +195,7 @@ it('the notice is a failure the server hears of, once, with what the converter a
     code: 'converter_failed',
     file: { id: A },
     steps: expect.arrayContaining([
-      expect.objectContaining({ origin: 'converter/refused', status: 503 }),
+      expect.objectContaining({ origin: 'converter/unreachable', status: 503 }),
     ]),
   })
 })
@@ -686,4 +687,16 @@ it('a manually picked file is still asked about rather than swapped after a 409 
     language: 'de',
     picked: true,
   })
+})
+
+it('a refused probe ends automatic recovery without choosing another language', async () => {
+  const page = await open()
+  const gives = vi.fn<ConversionProbe>(async () => 'refused')
+  await page.fails('de', gives)
+  await answer({})
+  await pass(10_000)
+  expect(page.player().askedFirst?.waiting).toBe(false)
+  await pass(600_000)
+  expect(gives).toHaveBeenCalledOnce()
+  expect(page.chosen()).toBe('waiting')
 })

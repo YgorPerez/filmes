@@ -16,6 +16,7 @@ import {
   type SourceKeyVariable,
   type EngineError,
 } from '../runtime/EngineError.ts'
+import { askingSource } from '../runtime/OpeningClock.ts'
 import { Run } from '../runtime/Run.ts'
 import type { SqliteError } from '../sqlite/Sqlite.ts'
 import { SourceCache, type CachedAnswer } from './SourceCache.ts'
@@ -90,13 +91,14 @@ type RecordedPost = Readonly<{ path: string; body: unknown }>
 export class Transport extends Context.Service<
   Transport,
   {
-    /** The answer for `key`, with transient failures tried again. `live`
-     * asks the API once. */
+    /** The answer for `key`, with transient failures tried again, up to
+     * `tries` times in all. `live` asks the API once. */
     readonly answer: (
       profile: RecordingProfile,
       key: string,
       live: Effect.Effect<unknown, SourceFailure>,
       post?: RecordedPost,
+      tries?: number,
     ) => Effect.Effect<unknown, SourceFailure, Run>
   }
 >()('@filmes/engine/sources/Transport') {
@@ -104,12 +106,14 @@ export class Transport extends Context.Service<
   static readonly live: Layer.Layer<Transport> = Layer.succeed(
     Transport,
     Transport.of({
-      answer: (_profile, _key, live) =>
-        Effect.retry(live, {
-          schedule: Schedule.exponential(PAUSE),
-          times: TRIES - 1,
-          while: (failure) => failure.transient,
-        }),
+      answer: (_profile, _key, live, _post, tries = TRIES) =>
+        askingSource(
+          Effect.retry(live, {
+            schedule: Schedule.exponential(PAUSE),
+            times: tries - 1,
+            while: (failure) => failure.transient,
+          }),
+        ),
     }),
   )
 
@@ -118,11 +122,13 @@ export class Transport extends Context.Service<
     Layer.succeed(
       Transport,
       Transport.of({
-        answer: (profile, key, _live, post) =>
-          Effect.retry(readRecording(dir, profile, key, post), {
-            times: TRIES - 1,
-            while: (failure) => failure.transient,
-          }),
+        answer: (profile, key, _live, post, tries = TRIES) =>
+          askingSource(
+            Effect.retry(readRecording(dir, profile, key, post), {
+              times: tries - 1,
+              while: (failure) => failure.transient,
+            }),
+          ),
       }),
     )
 
@@ -209,6 +215,8 @@ export const networkReason = (error: unknown): string => {
   return message
 }
 
+const NOT_JSON = 'resposta não é JSON'
+
 /** Reads JSON within `TIMEOUT`, with the answer's headers. A 404 has a null
  * body, other errors fail. */
 const requestAnswer = (
@@ -254,8 +262,7 @@ const requestAnswer = (
     })
     const json = yield* Effect.try({
       try: (): unknown => JSON.parse(body),
-      catch: () =>
-        new SourceFailure({ reason: 'resposta não é JSON', transient: false }),
+      catch: () => new SourceFailure({ reason: NOT_JSON, transient: false }),
     })
     return { body: json, headers: response.headers }
   }).pipe(
@@ -273,6 +280,9 @@ export const getJson = (
   headers: Readonly<Record<string, string>> = {},
 ) => requestJson(url, headers)
 
+const countOf = (header: string | null) =>
+  header !== null && /^\d+$/.test(header) ? Number(header) : null
+
 /** A page of a list, with how many pages the API's headers count: a page
  * with fewer items than asked for may not be the last. */
 export const getPage = (
@@ -282,6 +292,8 @@ export const getPage = (
   Effect.map(requestAnswer(url, headers), (answer) => ({
     items: answer.body,
     pages: Number(answer.headers.get('x-pagination-page-count')),
+    /** How many items the whole list has, or null with no such header. */
+    count: countOf(answer.headers.get('x-pagination-item-count')),
   }))
 
 const postJson = (
@@ -298,13 +310,15 @@ export const failureKind = ({ reason }: SourceFailure) =>
 /** Asks a source for `key`: the cache, then (with the key, unless the
  * source is off in this request) the transport. `live` gets the API key.
  * A cached answer `current` rejects is asked for again, and serves when the
- * source gives no new one. `undefined` when there is no answer: no key, or
+ * source gives no new one. An answer `accepts` refuses is not kept, and what
+ * was cached serves instead. `undefined` when there is no answer: no key, or
  * the source failed. */
 export type Obtain = (
   profile: SourceProfile,
   key: string,
   live: (apiKey: string) => Effect.Effect<unknown, SourceFailure>,
   current?: (cached: CachedAnswer) => boolean,
+  accepts?: (body: unknown) => boolean,
 ) => Effect.Effect<CachedAnswer | undefined, EngineError | SqliteError, Run>
 
 const validityDays = (profile: SourceProfile, answer: unknown) =>
@@ -321,7 +335,7 @@ export const makeObtain: Effect.Effect<
   const cache = yield* SourceCache
   const transport = yield* Transport
 
-  return (profile, key, live, current = () => true) =>
+  return (profile, key, live, current = () => true, accepts = () => true) =>
     Effect.gen(function* () {
       const run = yield* Run
       const keptOnly = yield* KeptAnswersOnly
@@ -359,6 +373,7 @@ export const makeObtain: Effect.Effect<
         )
         return read
       }
+      if (!accepts(answer.success)) return read
       return yield* cache.write(
         profile.folder,
         key,
@@ -923,23 +938,42 @@ const notFound = (response: unknown): ReadonlyArray<string> | null => {
   })
 }
 
-// Only the date is known. Noon UTC keeps the date in the app's time zone and gives a stable timestamp when Trakt
-// deduplicates a retried POST.
+// Only the date is known: noon UTC keeps it in the app's time zone. Trakt does not look for duplicates, so the same play
+// posted twice is two plays, whatever its time.
 export const traktTimestamp = (date: string) => `${date}T12:00:00.000Z`
+
+/** What she is told of plays that Trakt may have taken without saying so. */
+export const TRAKT_UNSURE =
+  'O Trakt não confirmou o envio, e não dá para saber se ele chegou. Confira o histórico no Trakt.'
+
+/** Whether a send has plays out that Trakt did not answer for. */
+const PlaysOut = Context.Reference<{ unanswered: boolean }>(
+  '@filmes/engine/sources/PlaysOut',
+  { defaultValue: () => ({ unanswered: false }) },
+)
+
+/** Whether Trakt may have taken a POST that failed so. */
+const mayHaveArrived = ({ reason, transient }: SourceFailure) =>
+  reason === NOT_JSON || (transient && reason !== 'HTTP 429')
 
 /** Runs a send to Trakt after the write it follows: the warnings it
  * gathered, with `failed` added when Trakt failed, took too long or the
- * send broke. The write stays either way. */
+ * send broke, or `unsure` when plays may have arrived all the same. The
+ * write stays either way. */
 export const guardTraktSend = <E, R>(
   failed: string,
   send: (warnings: string[]) => Effect.Effect<ReadonlyArray<string>, E, R>,
+  unsure: string = failed,
 ): Effect.Effect<ReadonlyArray<string>, never, R> => {
   const warnings: string[] = []
+  const out = { unanswered: false }
+  const ended = () => [...warnings, out.unanswered ? unsure : failed]
   return send(warnings).pipe(
+    Effect.provideService(PlaysOut, out),
     // Leave room for the write under the web proxy's timeout.
     Effect.timeoutOrElse({
       duration: '45 seconds',
-      orElse: () => Effect.succeed([...warnings, failed]),
+      orElse: () => Effect.sync(ended),
     }),
     // A bug, not Trakt: logged without the tokens or the request, and the
     // write still answers with the warning.
@@ -947,16 +981,29 @@ export const guardTraktSend = <E, R>(
       Effect.logError(
         'Trakt sync defect',
         defect instanceof Error ? `${defect.name}: ${defect.message}` : '',
-      ).pipe(Effect.as([...warnings, failed])),
+      ).pipe(Effect.map(ended)),
     ),
-    Effect.orElseSucceed(() => [...warnings, failed]),
+    Effect.orElseSucceed(ended),
   )
 }
+
+/** Logs why a send failed, and keeps whether its plays may be there. */
+const noteFailedSend =
+  (kind: TraktSyncPath, out: { unanswered: boolean }) =>
+  (failed: SourceFailure) => {
+    out.unanswered = kind === 'history' && mayHaveArrived(failed)
+    return Effect.logWarning('Trakt send failed', {
+      kind,
+      why: failureKind(failed),
+      unanswered: out.unanswered,
+    })
+  }
 
 /** Posts `body` to the Pessoa's Trakt. `null` when she has not consented,
  * `TRAKT_REVOKED` when her grant was refused; otherwise the titles Trakt did
  * not find, which are a gap in its data and not a failure: the rest was
- * written. */
+ * written. Plays are posted once: Trakt would take a second try as a second
+ * play. The rest may go again and changes nothing. */
 export const writeTrakt = (
   kind: TraktSyncPath,
   body: TraktItems,
@@ -978,45 +1025,58 @@ export const writeTrakt = (
     const path = `/sync/${kind}`
     const json = JSON.stringify(body)
     const hash = createHash('sha256').update(json).digest('hex').slice(0, 12)
-    const response = yield* transport.answer(
-      TraktPROFILE,
-      `post-${kind.replace('/', '-')}-${hash}`,
-      Effect.gen(function* () {
-        // Recheck consent before each attempt, including retries.
-        const token = yield* tokenFor
-        if (!token) return SKIPPED
-        if (token === TRAKT_REVOKED) return TRAKT_REVOKED
-        return yield* postJson(
-          `https://api.trakt.tv${path}`,
-          {
-            Authorization: `Bearer ${token}`,
-            'trakt-api-key': connection.clientId,
-            'trakt-api-version': '2',
-          },
-          json,
-        )
-      }),
-      { path, body },
-    )
-    if (response === SKIPPED) return null
-    if (response === TRAKT_REVOKED) return TRAKT_REVOKED
-    const missing = notFound(response)
+    const out = yield* PlaysOut
+    const plays = kind === 'history'
+    out.unanswered = plays
+    const response = yield* transport
+      .answer(
+        TraktPROFILE,
+        `post-${kind.replace('/', '-')}-${hash}`,
+        Effect.gen(function* () {
+          // Recheck consent before each attempt, including retries.
+          const token = yield* tokenFor
+          if (!token) return SKIPPED
+          if (token === TRAKT_REVOKED) return TRAKT_REVOKED
+          return yield* postJson(
+            `https://api.trakt.tv${path}`,
+            {
+              Authorization: `Bearer ${token}`,
+              'trakt-api-key': connection.clientId,
+              'trakt-api-version': '2',
+            },
+            json,
+          )
+        }),
+        { path, body },
+        plays ? 1 : TRIES,
+      )
+      .pipe(Effect.tapError(noteFailedSend(kind, out)))
+    const missing =
+      response === SKIPPED || response === TRAKT_REVOKED
+        ? []
+        : notFound(response)
     if (missing === null)
       return yield* failure('o Trakt respondeu sem a lista de não encontrados')
-    return missing
+    out.unanswered = false
+    if (response === SKIPPED) return null
+    return response === TRAKT_REVOKED ? TRAKT_REVOKED : missing
   })
 
-/** Films per page of the history; Trakt caps a page there. */
-const PAGE = 1000
-/** Pages read at most: 50,000 plays. */
-const PAGES = 50
+/** Items per page asked of Trakt: the most it gives. It cuts a higher number down to its own cap without a word. */
+const PAGE = 250
+/** Pages read at most: 50,000 items. */
+const PAGES = 200
+/** Trakt takes 500 reads in 5 minutes from an account. */
+const PAGES_AT_ONCE = 4
+/** Tries at a list that changes while its pages are read. */
+const PAGED_TRIES = 3
 
 /** What reading a Trakt profile can meet: no such user, or a private one. */
 type TraktReadFailure = 'missing' | 'private'
 
 /** The lists of a Trakt profile, as the API gives them: the same items the
  * Raw Export's JSONs hold. */
-interface TraktLists {
+export interface TraktLists {
   readonly history: ReadonlyArray<unknown>
   readonly ratings: ReadonlyArray<unknown>
   readonly watchlist: ReadonlyArray<unknown>
@@ -1025,6 +1085,8 @@ interface TraktLists {
   readonly shows: Partial<Record<TraktShowList, ReadonlyArray<unknown>>>
   /** Why a list of the shows did not answer, or null. */
   readonly showsFailed: string | null
+  /** The lists that did not come whole: what they lack may be there. */
+  readonly cut: ReadonlyArray<TraktList>
 }
 
 /** The snapshot's keys of a profile's Séries de TV lists (#515). */
@@ -1036,17 +1098,49 @@ export const TRAKT_SHOW_LISTS = [
 ] as const
 
 type TraktShowList = (typeof TRAKT_SHOW_LISTS)[number]
+/** The snapshot's keys of every list of a profile. */
+export type TraktList = 'history' | 'ratings' | 'watchlist' | TraktShowList
+
+/** A list as Trakt gave it. */
+interface TraktListed {
+  readonly items: ReadonlyArray<unknown>
+  /** Every item of it came: what is not in it is not there. */
+  readonly whole: boolean
+}
+
+interface TraktPage {
+  readonly items: ReadonlyArray<unknown>
+  readonly pages: number
+  readonly count: number | null
+}
+
+/** What makes an item the same on two pages: a play and a watchlist entry
+ * have a number; a Nota is all there is of it. */
+const itemKey = (item: unknown) => JSON.stringify(field(item, 'id') ?? item)
+
+/** Joins pages. An item that moved to the next page while they were read is
+ * in both, and counts once. */
+const joined = (pages: readonly TraktPage[]) => {
+  const seen = new Set<string>()
+  return pages.flatMap(({ items }) => {
+    const fresh = items.filter((item) => !seen.has(itemKey(item)))
+    for (const item of items) seen.add(itemKey(item))
+    return fresh
+  })
+}
+
+const isSamePage = (a: TraktPage, b: TraktPage) =>
+  a.count === b.count &&
+  isDeepStrictEqual(a.items.map(itemKey), b.items.map(itemKey))
 
 /** The recordings' name of a profile: `me` (the connected account) or the
  * username, lower case. */
 const recordingUser = (user: string) => user.toLowerCase()
 
-/** The GETs of a Trakt profile: `user` is `me` with the Pessoa's `token`,
- * or a public username with the client id alone. `list` answers a list or
- * `'private'` (a 401 or 403); `paged` reads every page of a paged list, or
- * gives the first page's failure. Recorded as
- * `get-<user>-<key>[-<page>].json`. */
-const traktGets = (user: string, clientId: string, token: string | null) => {
+/** The pages of a Trakt profile's lists: `user` is `me` with the Pessoa's
+ * `token`, or a public username with the client id alone. Recorded as
+ * `get-<user>-<key>-<page>.json`. */
+const traktPages = (user: string, clientId: string, token: string | null) => {
   const headers = {
     'trakt-api-key': clientId,
     'trakt-api-version': '2',
@@ -1054,121 +1148,190 @@ const traktGets = (user: string, clientId: string, token: string | null) => {
   }
   const base = `https://api.trakt.tv/users/${encodeURIComponent(user)}`
   const name = recordingUser(user)
-  const list = (path: string, key: string) =>
-    Effect.flatMap(Transport, (transport) =>
-      transport.answer(
-        TraktPROFILE,
-        `get-${name}-${key}`,
-        getJson(`${base}${path}`, headers),
-      ),
-    ).pipe(
-      Effect.catchTag('SourceFailure', (failure) =>
-        /^HTTP 40[13]$/.test(failure.reason)
-          ? Effect.succeed('private' as const)
-          : Effect.fail(failure),
-      ),
-    )
-  const outcome = (
-    answer: unknown,
-  ): ReadonlyArray<unknown> | TraktReadFailure =>
-    answer === 'private'
-      ? 'private'
-      : Array.isArray(answer)
-        ? answer
-        : 'missing'
-  /** Every page of a paged list, or the first page's failure. */
-  const paged = (path: string, key: string) =>
+  const read = (path: string, key: string, page: number) =>
     Effect.gen(function* () {
-      const items: unknown[] = []
-      for (let page = 1; page <= PAGES; page++) {
-        const answer = outcome(
-          yield* list(`${path}?page=${page}&limit=${PAGE}`, `${key}-${page}`),
-        )
-        if (typeof answer === 'string') {
-          if (page === 1) return answer
-          break
-        }
-        items.push(...answer)
-        if (answer.length < PAGE) break
-      }
-      return items
+      const transport = yield* Transport
+      const answer = yield* transport.answer(
+        TraktPROFILE,
+        `get-${name}-${key}-${page}`,
+        getPage(`${base}${path}?page=${page}&limit=${PAGE}`, headers),
+      )
+      const items = field(answer, 'items')
+      const count = field(answer, 'count')
+      return Array.isArray(items)
+        ? ({
+            items,
+            pages: Number(field(answer, 'pages')) || 0,
+            count: typeof count === 'number' ? count : null,
+          } satisfies TraktPage)
+        : null
     })
-  return { list, outcome, paged }
+  /** A page after the first: without it the list is not whole. */
+  const next = (path: string, key: string, page: number) =>
+    Effect.filterOrFail(
+      read(path, key, page),
+      (answer) => answer !== null,
+      () => failure('a página seguinte veio sem a lista'),
+    )
+
+  return { read, next }
 }
+
+type TraktPages = ReturnType<typeof traktPages>
+
+/** With no counts Trakt gave all there is, or says so with an empty page:
+ * a list that takes no pages answers each of them the same. */
+const uncounted = Effect.fnUntraced(function* (
+  { next }: TraktPages,
+  path: string,
+  key: string,
+  first: TraktPage,
+) {
+  const all = [first]
+  while (all.at(-1)!.items.length > 0) {
+    if (all.length === PAGES) return { items: joined(all), cut: 'ceiling' }
+    const page = yield* next(path, key, all.length + 1)
+    if (page.items.length > 0 && isSamePage(page, first)) break
+    all.push(page)
+  }
+  const items = joined(all)
+  const moved =
+    items.length !== all.reduce((n, page) => n + page.items.length, 0) ||
+    (all.length > 1 && !isSamePage(first, yield* next(path, key, 1)))
+  return { items, cut: moved ? 'moved' : null }
+})
+
+/** One try at every page of a list, with why it may lack an item. */
+const once = Effect.fnUntraced(function* (
+  pages: TraktPages,
+  path: string,
+  key: string,
+) {
+  const { read, next } = pages
+  const first = yield* read(path, key, 1).pipe(
+    Effect.catchTag('SourceFailure', (failure) =>
+      /^HTTP 40[13]$/.test(failure.reason)
+        ? Effect.succeed('private' as const)
+        : Effect.fail(failure),
+    ),
+  )
+  if (first === 'private') return first
+  if (first === null) return 'missing' as const
+  if (first.count === null) return yield* uncounted(pages, path, key, first)
+  const last = Math.min(first.pages, PAGES)
+  const rest = yield* Effect.forEach(
+    Array.from({ length: Math.max(last - 1, 0) }, (_, i) => i + 2),
+    (page) => next(path, key, page),
+    { concurrency: PAGES_AT_ONCE },
+  )
+  const all = [first, ...rest]
+  const items = joined(all)
+  if (first.pages > PAGES) return { items, cut: 'ceiling' }
+  // What she adds or takes out meanwhile shifts the pages, and an item can
+  // fall between two of them.
+  const moved =
+    all.some(({ count }) => count !== first.count) ||
+    (all.length > 1 && !isSamePage(first, yield* next(path, key, 1)))
+  if (moved) return { items, cut: 'moved' }
+  return { items, cut: items.length === first.count ? null : 'short' }
+})
+
+/** Every page of a list, or why the first one did not come: no such user,
+ * or a 401 or 403. A later page that fails fails the read. */
+const traktList = Effect.fnUntraced(function* (
+  pages: TraktPages,
+  path: string,
+  key: string,
+) {
+  for (let tries = 1; ; tries++) {
+    const answer = yield* once(pages, path, key)
+    if (typeof answer === 'string') return answer satisfies TraktReadFailure
+    const { items, cut } = answer
+    if (cut === 'moved' && tries < PAGED_TRIES) continue
+    if (cut !== null)
+      yield* Effect.logWarning('Trakt list not whole', { list: key, cut })
+    return { items, whole: cut === null } satisfies TraktListed
+  }
+})
 
 /** The films her own Trakt account has (#1301): its whole movie history
  * and its movie ratings, read with her `token`, as `readTraktLists` reads
- * them (the same recordings). */
+ * them (the same recordings). `whole` when nothing of either is missing. */
 export const readOwnTraktFilms = (clientId: string, token: string) =>
   Effect.gen(function* () {
-    const { list, outcome, paged } = traktGets('me', clientId, token)
-    const history = yield* paged('/history/movies', 'history')
+    const pages = traktPages('me', clientId, token)
+    const history = yield* traktList(pages, '/history/movies', 'history')
     if (typeof history === 'string') return history
-    const ratings = outcome(yield* list('/ratings/movies', 'ratings'))
+    const ratings = yield* traktList(pages, '/ratings/movies', 'ratings')
     if (typeof ratings === 'string') return ratings
-    return { history, ratings }
+    return {
+      history: history.items,
+      ratings: ratings.items,
+      whole: history.whole && ratings.whole,
+    }
   })
 
-/** Reads the films of a Trakt profile (#269): its whole history, page by
- * page, its ratings and its watchlist; and its Séries de TV (#515): the
- * episode history, page by page, the show and episode ratings and the show
- * watchlist. `user` is `me` with the Pessoa's `token` (her own account,
- * private or not), or a public username with the client id alone. A 404 is
- * `missing`, a 401 or 403 `private`; the rest is a `SourceFailure`. A list
- * of the shows that fails is left out, with its reason: the films still
- * come. Recorded as `get-<user>-<list>[-<page>].json`. */
+const SHOW_LISTS: Record<TraktShowList, readonly [path: string, key: string]> =
+  {
+    episodeHistory: ['/history/episodes', 'history-episodes'],
+    showRatings: ['/ratings/shows', 'ratings-shows'],
+    episodeRatings: ['/ratings/episodes', 'ratings-episodes'],
+    showWatchlist: ['/watchlist/shows', 'watchlist-shows'],
+  }
+
+/** Reads the films of a Trakt profile (#269): its history, its ratings and
+ * its watchlist; and its Séries de TV (#515): the episode history, the show
+ * and episode ratings and the show watchlist, each page by page (#4779).
+ * `user` is `me` with the Pessoa's `token` (her own account, private or
+ * not), or a public username with the client id alone. A 404 is `missing`,
+ * a 401 or 403 `private`; the rest is a `SourceFailure`. A list of the shows
+ * that fails is left out, with its reason: the films still come. A list that
+ * may lack an item is in `cut`. */
 export const readTraktLists = (
   user: string,
   clientId: string,
   token: string | null,
 ) =>
   Effect.gen(function* () {
-    const { list, outcome, paged } = traktGets(user, clientId, token)
-    const history = yield* paged('/history/movies', 'history')
+    const pages = traktPages(user, clientId, token)
+    const history = yield* traktList(pages, '/history/movies', 'history')
     if (typeof history === 'string') return history
-    const ratings = outcome(yield* list('/ratings/movies', 'ratings'))
+    const ratings = yield* traktList(pages, '/ratings/movies', 'ratings')
     if (typeof ratings === 'string') return ratings
-    const watchlist = outcome(yield* list('/watchlist/movies', 'watchlist'))
+    // A profile may hide its watchlist alone: then it has none here. From her
+    // own account a refusal says nothing of what is in it.
+    const orHidden = (answer: TraktListed | TraktReadFailure): TraktListed =>
+      typeof answer === 'string' ? { items: [], whole: token === null } : answer
+    const watchlist = orHidden(
+      yield* traktList(pages, '/watchlist/movies', 'watchlist'),
+    )
+    const cut: TraktList[] = []
+    if (!history.whole) cut.push('history')
+    if (!ratings.whole) cut.push('ratings')
+    if (!watchlist.whole) cut.push('watchlist')
     const shows: Partial<Record<TraktShowList, ReadonlyArray<unknown>>> = {}
     let showsFailed: string | null = null
-    const reads: ReadonlyArray<
-      readonly [
-        TraktShowList,
-        Effect.Effect<
-          ReadonlyArray<unknown> | TraktReadFailure,
-          SourceFailure,
-          Run | Transport
-        >,
-      ]
-    > = [
-      ['episodeHistory', paged('/history/episodes', 'history-episodes')],
-      [
-        'showRatings',
-        Effect.map(list('/ratings/shows', 'ratings-shows'), outcome),
-      ],
-      [
-        'episodeRatings',
-        Effect.map(list('/ratings/episodes', 'ratings-episodes'), outcome),
-      ],
-      [
-        'showWatchlist',
-        Effect.map(list('/watchlist/shows', 'watchlist-shows'), outcome),
-      ],
-    ]
-    for (const [key, read] of reads) {
-      const answer = yield* Effect.result(read)
-      if (Result.isFailure(answer)) showsFailed ??= answer.failure.reason
-      else if (typeof answer.success !== 'string') shows[key] = answer.success
-      // A profile may hide its watchlist alone: then it has none here.
-      else if (key === 'showWatchlist') shows[key] = []
-      else showsFailed ??= 'resposta sem a lista'
+    for (const key of TRAKT_SHOW_LISTS) {
+      const read = yield* Effect.result(traktList(pages, ...SHOW_LISTS[key]))
+      if (Result.isFailure(read)) {
+        showsFailed ??= read.failure.reason
+        continue
+      }
+      const answer =
+        key === 'showWatchlist' ? orHidden(read.success) : read.success
+      if (typeof answer === 'string') {
+        showsFailed ??= 'resposta sem a lista'
+        continue
+      }
+      shows[key] = answer.items
+      if (!answer.whole) cut.push(key)
     }
     return {
-      history,
-      ratings,
-      // A profile may hide its watchlist alone: then it has none here.
-      watchlist: typeof watchlist === 'string' ? [] : watchlist,
+      history: history.items,
+      ratings: ratings.items,
+      watchlist: watchlist.items,
       shows,
       showsFailed,
+      cut,
     } satisfies TraktLists
   })

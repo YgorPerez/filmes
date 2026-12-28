@@ -9,6 +9,7 @@ import android.widget.Button
 import androidx.core.view.allViews
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
 import androidx.media3.ui.PlayerView
 import java.time.Duration
 import org.json.JSONArray
@@ -112,6 +113,53 @@ class PickOverTheFilmTest {
         idle()
     }
     private val nothing get() = JSONObject().put("error", "no_source")
+
+    @Test fun theButtonFollowsThePictureEvenWhenTheFileWasAdvertisedAtAnotherQuality() {
+        val viewing = watching(tv = true)
+        film.onVideoSizeChanged(VideoSize(1280, 544))
+        assertEquals("Qualidade: 720p", viewing.says("Qualidade"))
+        viewing.quality("480p")
+        film.onVideoSizeChanged(VideoSize(1024, 576))
+        assertEquals("Qualidade: 480p, mudando", viewing.says("Qualidade"))
+        viewing.finds(lower)
+        ready()
+        ready()
+        val current = PlayerEvents.listener
+        current.onVideoSizeChanged(VideoSize(640, 360))
+        assertEquals("Qualidade: 360p", viewing.says("Qualidade"))
+        film.onVideoSizeChanged(VideoSize(1920, 1080))
+        assertEquals("Qualidade: 360p", viewing.says("Qualidade"))
+        current.onVideoSizeChanged(VideoSize(1024, 576))
+        assertEquals("Qualidade: 576p", viewing.says("Qualidade"))
+    }
+
+    @Test fun aPictureKnownBeforeReadyAlsoGoesInTheNotice() {
+        val viewing = watching()
+        viewing.quality("480p")
+        viewing.finds(lower)
+        ready()
+        PlayerEvents.listener.onVideoSizeChanged(VideoSize(640, 360))
+        assertEquals("Qualidade: 480p, mudando", viewing.says("Qualidade"))
+        ready()
+        assertEquals("Qualidade: 360p", viewing.says("Qualidade"))
+        assertEquals("A fonte de 480p tem outra qualidade. Tocando em 360p.", viewing.notice())
+    }
+
+    /** What the notice says once the file listed as 480p shows a picture of [width] by [height]. */
+    private fun opens480pAt(width: Int, height: Int): String {
+        val viewing = watching(tv = true)
+        viewing.quality("480p")
+        viewing.finds(lower)
+        ready()
+        PlayerEvents.listener.onVideoSizeChanged(VideoSize(width, height))
+        ready()
+        return viewing.notice()
+    }
+
+    @Test fun aFileListedInTheWrongQualityIsNotSaidToHaveFailed() =
+        assertEquals("A fonte de 480p tem outra qualidade. Tocando em 720p.", opens480pAt(1280, 544))
+
+    @Test fun aCroppedPictureKeepsItsQuality() = assertEquals("Tocando em 480p.", opens480pAt(854, 364))
 
     @Test fun onThePhoneAQualityIsSaidAtOnceAndTheFilmGoesOnUntilItsFileIsReady() = atOnce(false)
 
@@ -262,6 +310,102 @@ class PickOverTheFilmTest {
         assertEquals(1080, kept())
     }
 
+    /** She went to 1080p, and the film plays there. */
+    private fun inFullHd(): LanguageOrderTest.Viewing = watching().also { viewing ->
+        viewing.quality("1080p")
+        viewing.finds(better)
+        ready()
+        ready()
+        assertEquals(better.url, viewing.player().url)
+    }
+
+    @Test fun aQualityThatAlreadyPlayedComesBackWithNoSearch() {
+        val viewing = inFullHd()
+        val asked = viewing.asked.size
+        viewing.quality("720p")
+        assertEquals("Mudando para 720p…", viewing.notice())
+        ready()
+        ready()
+        assertEquals(playing.url, viewing.player().url)
+        assertEquals("Qualidade: 720p", viewing.says("Qualidade"))
+        viewing.quality("1080p")
+        ready()
+        ready()
+        assertEquals(better.url, viewing.player().url)
+        assertEquals(asked, viewing.asked.size)
+        // One that did not play yet is searched for.
+        viewing.quality("480p")
+        assertEquals(asked + 1, viewing.asked.size)
+    }
+
+    @Test fun aLinkThatNoLongerOpensIsAskedForAgainAndItsFileDidNotFail() {
+        val viewing = inFullHd()
+        val asked = viewing.asked.size
+        viewing.quality("720p")
+        PlayerEvents.listener.breaks()
+        assertEquals(asked + 1, viewing.asked.size)
+        assertEquals("[]", viewing.asked.last().getJSONArray("failedFiles").toString())
+        assertEquals("Mudando para 720p…", viewing.notice())
+        viewing.finds(playing)
+        ready()
+        ready()
+        assertEquals(playing.url, viewing.player().url)
+    }
+
+    private val ultra = listOf(best, File(6, 2160), File(7, 2160))
+
+    /** [file] in a list with three in 4K. */
+    private fun inUltra(file: File) = (ultra + files.drop(1)).let { all ->
+        source(file).put("sources", JSONArray(all.map { it.n })).put("sourceDetails", JSONArray(all.map {
+            JSONObject().put("next", it.n).put("fileId", it.id).put("resolution", it.height).put("audio", JSONArray().put(it.audio))
+        }))
+    }
+
+    /** The server did not open the first file in 4K, and there are two more. */
+    private fun firstFails(viewing: LanguageOrderTest.Viewing) {
+        viewing.quality("4K")
+        viewing.answers(inUltra(best).put("advance", JSONObject().put("fileId", best.id).put("next", best.n).put("reason", "no_source").put("remaining", 5))
+            .apply { remove("url") })
+    }
+
+    @Test fun afterAFileThatDoesNotOpenTheNextTwoOfTheQualityGetReadyTogether() {
+        val viewing = watching()
+        val asked = viewing.asked.size
+        firstFails(viewing)
+        assertEquals(asked + 1, viewing.asked.size)
+        val together = viewing.beside.filter { it.first.has("expectedFile") }
+        assertEquals(ultra.drop(1).map { it.id }, together.map { it.first.getString("expectedFile") })
+        together[0].second(nothing)
+        together[1].second(inUltra(ultra[2]))
+        idle()
+        assertEquals("Mudando para 4K…", viewing.notice())
+        ready()
+        ready()
+        assertEquals(ultra[2].url, viewing.player().url)
+    }
+
+    @Test fun whenNoneOfThemOpensTheServerGoesOnAndACancelledPickHearsNothing() {
+        val viewing = watching()
+        firstFails(viewing)
+        val asked = viewing.asked.size
+        viewing.beside.filter { it.first.has("expectedFile") }.forEach { it.second(nothing) }
+        idle()
+        assertEquals(asked + 1, viewing.asked.size)
+        val failed = viewing.asked.last().getJSONArray("failedFiles").toString()
+        assertTrue(failed, ultra.all { it.id in failed })
+        screens.close(viewing)
+
+        val other = watching()
+        firstFails(other)
+        val together = other.beside.filter { it.first.has("expectedFile") }
+        other.quality("720p")
+        assertEquals("Continua em 720p.", other.notice())
+        together.forEach { it.second(inUltra(ultra[1])) }
+        idle()
+        assertEquals("Continua em 720p.", other.notice())
+        assertEquals(playing.url, other.player().url)
+    }
+
     @Test fun aWorseQualityThanTheOneInPlayNeverTakesItsPlace() {
         val viewing = watching()
         viewing.quality("1080p")
@@ -354,8 +498,12 @@ class PickOverTheFilmTest {
         assertEquals("Tocando: Fonte 2 · 1080p", viewing.notice())
         val asked = viewing.asked.size
         viewing.quality("Automática")
-        assertEquals(asked + 1, viewing.asked.size)
         assertEquals("Mudando para a qualidade automática…", viewing.notice())
+        // It chose this one before, and its link is still here (#4616).
+        assertEquals(asked, viewing.asked.size)
+        ready()
+        ready()
+        assertEquals(playing.url, viewing.player().url)
     }
 
     @Test fun aVoiceInAnotherFileIsSaidTheSameWay() {
@@ -884,5 +1032,82 @@ class PickOverTheFilmTest {
         viewing.quality("720p")
         assertEquals(720, kept())
         assertEquals("720p", viewing.ticked())
+    }
+
+    /** A torrent engine that is still looking for who shares a file while [searching], and the reports sent. */
+    class Searching : LanguageOrderTest.Viewing() {
+        var searching = false
+        val waiting = mutableListOf<Runnable>()
+        val sent = mutableListOf<JSONObject>()
+        private val fake = FakeEngine()
+        private val engine = TorrentEngine(fake, okhttp3.OkHttpClient())
+        override val torrentEngine get() = engine.takeIf { searching }
+        override val torrentWorker = java.util.concurrent.Executor { if (searching) waiting += it else it.run() }
+        override val requests by lazy {
+            FinderRequests(okhttp3.OkHttpClient.Builder().addInterceptor { chain ->
+                val asked = chain.request()
+                if (asked.url.encodedPath != "/api/falhas") throw java.io.IOException("No network in a test")
+                if (asked.method == "POST")
+                    sent += JSONObject(okio.Buffer().also { asked.body!!.writeTo(it) }.readUtf8()).getJSONObject("report")
+                okhttp3.Response.Builder().request(asked).protocol(okhttp3.Protocol.HTTP_1_1).message("fixture").code(200)
+                    .body(okhttp3.ResponseBody.create(null, """{"automatic":true,"words":true}""")).build()
+            }.build(), store)
+        }
+        /** What the player hands over from here on is done at once; the engine still answers nothing. */
+        fun tells() { searching = false }
+    }
+
+    private fun torrent(file: File) = source(file).apply {
+        remove("url")
+        put("torrent", JSONObject().put("infoHash", "${file.n}".repeat(40)).put("fileIdx", 0))
+    }
+
+    /** Reported failure 631: the server had answered, and what took the whole minute was the file. */
+    @Test fun aTorrentThatTakesTheWholeMinuteIsNotAServerThatDidNotAnswer() {
+        val viewing = watching(tv = true, player = Searching::class.java) as Searching
+        viewing.source(2)
+        viewing.searching = true
+        viewing.answers(torrent(better))
+        assertEquals(1, viewing.waiting.size)
+        idle(58_000)
+        assertEquals("Mudando para a Fonte 2…", viewing.notice())
+        viewing.tells()
+        idle(3_000)
+        assertEquals("Fonte 2 não abriu. Continua na Fonte 3.", viewing.notice())
+        assertEquals(playing.url, viewing.player().url)
+        val report = viewing.sent.single()
+        assertEquals("media_stalled", report.getString("code"))
+        assertEquals(better.id, report.getJSONObject("file").getString("id"))
+    }
+
+    @Test fun aServerThatDoesNotAnswerInTheMinuteIsReportedAsThat() {
+        val viewing = watching(tv = true, player = Searching::class.java) as Searching
+        viewing.source(2)
+        idle(61_000)
+        assertEquals("network_timeout", viewing.sent.single().getString("code"))
+    }
+
+    /** Reported failure 631: one torrent nobody sends does not keep the minute from the files after it. */
+    @Test fun aTorrentThatDoesNotOpenInItsTimeGivesWayToTheNextFile() {
+        val viewing = watching(tv = true, player = Searching::class.java) as Searching
+        viewing.quality("4K")
+        viewing.searching = true
+        val asked = viewing.asked.size
+        viewing.answers(torrent(best))
+        idle(PICK_FILE_LIMIT_MS - 1_000)
+        assertEquals(asked, viewing.asked.size)
+        idle(2_000)
+        assertEquals(asked + 1, viewing.asked.size)
+        assertEquals("""["${best.id}"]""", viewing.asked.last().getJSONArray("failedFiles").toString())
+        assertEquals("Mudando para 4K…", viewing.notice())
+        assertEquals(playing.url, viewing.player().url)
+        // The engine's late answer changes nothing.
+        viewing.waiting.toList().forEach(Runnable::run)
+        idle()
+        assertEquals(asked + 1, viewing.asked.size)
+        viewing.tells()
+        viewing.finds(better)
+        ready()
+        assertEquals(better.url, viewing.player().url)
     }
 }

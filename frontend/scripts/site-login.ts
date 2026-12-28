@@ -1,18 +1,23 @@
-// An agent's login on the site for one test (#4069), with the Dono's authorization by a code. The steps are in
-// `docs/agents/finder-login.md`. From the repository root:
+// An agent's login on the site, with the Dono's authorization by a code: one that stays on the machine, or one for a
+// single test (#4069). The steps are in `docs/agents/finder-login.md`. From the repository root:
 //
 //   node frontend/scripts/site-login.ts login <file>        # prints the link to send, then waits for the Dono
 //   node frontend/scripts/site-login.ts link <file> <path>  # a link that signs a browser in and opens <path>
+//   node frontend/scripts/site-login.ts approve <file> <code> <app>  # confirms a code this agent asked for
 //   node frontend/scripts/site-login.ts end <file>          # ends the access and deletes the file
+//
+// `lasting` in place of <file> is the machine's own login, which every session on it shares.
 //
 // `login` ends as soon as the Dono confirms, so an agent that ran it in the background is called back. The tokens go to
 // <file> (mode 600), which each session keeps for itself outside the repository, and are never printed. The link of
-// `link` opens once and by whoever has it: it goes to the test's browser and nowhere else.
+// `link` opens once and by whoever has it: it goes to the test's browser and nowhere else. `approve` confirms only when
+// the site shows that very code and <app> as the one that asks.
 //
 // `FILMES_MCP_ORIGIN` names another site. Plain `node`, no dependencies, like `mcp-token.ts`.
 
 import { existsSync, rmSync } from 'node:fs'
-import { resolve, sep } from 'node:path'
+import { homedir, hostname } from 'node:os'
+import { join, resolve, sep } from 'node:path'
 import {
   deviceLogin,
   form,
@@ -24,6 +29,7 @@ import {
 } from './mcp-token.ts'
 
 const REPOSITORY = resolve(import.meta.dirname, '../..')
+const LASTING = join(homedir(), '.config', 'filmes', 'agent-site-login.json')
 
 async function login(io: Io) {
   if (io.file.startsWith(REPOSITORY + sep))
@@ -33,14 +39,17 @@ async function login(io: Io) {
   save(
     io.file,
     await deviceLogin(io, {
-      client: 'Agente de código, teste do site',
+      client:
+        io.file === LASTING
+          ? `Agente permanente (${hostname()})`
+          : 'Agente de código, teste do site',
       scope: 'finder',
     }),
   )
   io.print('Autorizado.')
 }
 
-async function link(io: Io, path: string) {
+async function siteLink(io: Io, path: string) {
   const token = await liveToken(io)
   const tokens = load(io.file)
   if (token === null || !tokens) throw new Error('no login: run `login` first')
@@ -53,7 +62,69 @@ async function link(io: Io, path: string) {
     body: JSON.stringify({ path }),
   })
   if (!answer.ok) throw new Error(`the site answered ${answer.status}`)
-  io.print(((await answer.json()) as { url: string }).url)
+  return {
+    origin: tokens.origin,
+    url: ((await answer.json()) as { url: string }).url,
+  }
+}
+
+async function link(io: Io, path: string) {
+  io.print((await siteLink(io, path)).url)
+}
+
+/** The value of a hidden field of the page, or undefined. */
+const field = (page: string, name: string) =>
+  [...page.matchAll(/<input\b[^>]*>/g)]
+    .map(([input]) => input)
+    .find((input) => input.includes(`name="${name}"`))
+    ?.match(/\bvalue="([^"]*)"/)?.[1]
+
+/** Confirms `code` as the Dono does on `/oauth/device`, in a session of the site that ends right after. */
+async function approve(io: Io, code: string, app: string) {
+  const { origin, url } = await siteLink(io, '/')
+  const opened = await io.fetch(url, { redirect: 'manual' })
+  const cookie = opened.headers
+    .getSetCookie()
+    .map((set) => set.split(';')[0])
+    .join('; ')
+  if (!cookie) throw new Error('the site did not sign this session in')
+  try {
+    const page = await io.fetch(
+      `${origin}/oauth/device?${new URLSearchParams({ user_code: code })}`,
+      { headers: { cookie }, redirect: 'manual' },
+    )
+    const html = await page.text()
+    const person = field(html, 'pessoa')
+    if (!page.ok || field(html, 'user_code') !== code || !person)
+      throw new Error(`the site has no code ${code} waiting (${page.status})`)
+    if (!html.includes(`<strong>${app}</strong>`))
+      throw new Error(`the code ${code} is not of "${app}": not confirmed`)
+    const household = field(html, 'casa')
+    const done = await io.fetch(`${origin}/oauth/device`, {
+      ...form({
+        user_code: code,
+        pessoa: person,
+        ...(household && { casa: household }),
+      }),
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+        origin,
+        cookie,
+      },
+      redirect: 'manual',
+    })
+    if (done.status !== 200)
+      throw new Error(`the site did not confirm the code (${done.status})`)
+    io.print('Confirmado.')
+  } finally {
+    const left = await io.fetch(`${origin}/auth/logout`, {
+      method: 'POST',
+      headers: { origin, cookie },
+      redirect: 'manual',
+    })
+    if (left.status >= 400)
+      io.warn(`site-login: the session stayed open (${left.status})`)
+  }
 }
 
 /** The file goes only once the site ended the access, so a failed `end` can run again. */
@@ -70,18 +141,22 @@ async function end(io: Io) {
 }
 
 export async function siteLogin(argv: string[], world: Io) {
-  const [command, file, path] = argv
-  const io = { ...world, file: resolve(file ?? '') }
+  const [command, file, target, app] = argv
+  const io = {
+    ...world,
+    file: file === 'lasting' ? LASTING : resolve(file ?? ''),
+  }
   const run =
     file &&
     {
       login: () => login(io),
-      link: () => link(io, path ?? '/'),
+      link: () => link(io, target ?? '/'),
+      approve: target && app ? () => approve(io, target, app) : undefined,
       end: () => end(io),
     }[command ?? '']
   if (!run) {
     io.warn(
-      'Usage: node frontend/scripts/site-login.ts login <file> | link <file> <path> | end <file>',
+      'Usage: node frontend/scripts/site-login.ts login <file> | link <file> <path> | approve <file> <code> <app> | end <file>',
     )
     process.exitCode = 2
     return

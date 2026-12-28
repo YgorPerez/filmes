@@ -6,12 +6,12 @@ import {
 } from '@filmes/finder/title-reasons'
 import type { ReasonSide } from '@filmes/finder/session-view'
 import { useId, type ReactNode } from 'react'
-import { TitlesInItalics } from './ds/film-header'
 import { InlineIcon } from './ds/icons'
+import { ReasonCard } from './reason-card'
 
 // "Por que você vai gostar" and "Por que você pode não gostar" (#3825), on a
-// title's page and on the title open in a Casa: each reason a sentence with
-// her own numbers, three in sight and the rest folded.
+// title's page and on the title open in a Casa: each reason a card
+// (`reason-card.tsx`), three in sight and the rest folded.
 
 function Fold({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -28,59 +28,38 @@ function Fold({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
-const Source = ({ children }: { children: string }) => (
-  <span className="block text-caption text-fg-2">
-    {REASONS.source(children)}
-  </span>
-)
-
-const Reason = ({ line: { text, source, details } }: { line: ReasonLine }) => (
-  <li className="font-ui text-body-m text-pretty text-fg">
-    <TitlesInItalics text={text} />
-    {source && <Source>{source}</Source>}
-    {details && (
-      <details className="text-caption text-fg-2">
-        <summary className="flex min-h-control w-fit cursor-pointer list-none items-center underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink [&::-webkit-details-marker]:hidden">
-          {REASONS.details}
-        </summary>
-        <ul className="flex flex-col gap-1 border-l-2 border-line pl-2.5">
-          {details.map((detail) => (
-            <li key={`${detail.text}:${detail.source ?? ''}`}>
-              <TitlesInItalics text={detail.text} />
-              {detail.source && <Source>{detail.source}</Source>}
-            </li>
-          ))}
-        </ul>
-      </details>
-    )}
-  </li>
-)
-
 const reasonKey = (line: ReasonLine) => line.text
+
+/** As many cards to a row as its column holds, whatever that is wide. */
+const GRID = {
+  gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 19rem), 1fr))',
+}
 
 /** The three that count most, named by the element `titled` is the id of,
  * and the rest in their fold. */
 function Lines({
   lines,
+  against,
   titled,
 }: {
   lines: readonly ReasonLine[]
+  against?: boolean | undefined
   titled: string
 }) {
   const { shown, rest } = splitReasons(lines)
   const more = REASONS.more(rest.length)
   return (
     <>
-      <ul aria-labelledby={titled} className="flex flex-col gap-3">
+      <ul aria-labelledby={titled} className="grid gap-3" style={GRID}>
         {shown.map((line) => (
-          <Reason key={reasonKey(line)} line={line} />
+          <ReasonCard key={reasonKey(line)} line={line} against={against} />
         ))}
       </ul>
       {rest.length > 0 && (
         <Fold label={more}>
-          <ul aria-label={more} className="mt-1.5 flex flex-col gap-3">
+          <ul aria-label={more} className="mt-1.5 grid gap-3" style={GRID}>
             {rest.map((line) => (
-              <Reason key={reasonKey(line)} line={line} />
+              <ReasonCard key={reasonKey(line)} line={line} against={against} />
             ))}
           </ul>
         </Fold>
@@ -90,7 +69,7 @@ function Lines({
 }
 
 function Side({
-  section: { title, lines },
+  section: { title, against, lines },
   heading: Heading,
 }: {
   section: ReasonSection
@@ -105,7 +84,7 @@ function Side({
       >
         {title}
       </Heading>
-      <Lines lines={lines} titled={id} />
+      <Lines lines={lines} against={against} titled={id} />
     </section>
   )
 }
@@ -114,8 +93,12 @@ function Side({
 function PersonReasons({
   name,
   lines,
+  against,
   titled,
-}: ReasonSide['people'][number] & { titled: string }) {
+}: ReasonSide['people'][number] & {
+  against?: boolean | undefined
+  titled: string
+}) {
   const id = useId()
   return (
     <div className="flex flex-col gap-1.5">
@@ -124,7 +107,11 @@ function PersonReasons({
           {name}
         </p>
       )}
-      <Lines lines={lines} titled={name ? `${titled} ${id}` : titled} />
+      <Lines
+        lines={lines}
+        against={against}
+        titled={name ? `${titled} ${id}` : titled}
+      />
     </div>
   )
 }
@@ -142,7 +129,12 @@ export function GroupReasons({ sides }: { sides: readonly ReasonSide[] }) {
           {title}
         </p>
         {people.map((person) => (
-          <PersonReasons key={person.name ?? title} {...person} titled={id} />
+          <PersonReasons
+            key={person.name ?? title}
+            {...person}
+            against={against}
+            titled={id}
+          />
         ))}
       </section>
     )

@@ -392,10 +392,16 @@ function serveClip(
  * the English 440 Hz or the German 880 Hz tone. converted-dia.mp4 is the
  * same of the first 95 s of dialogue.webm's sound. `piece` serves them.
  * sustained.mkv is the marked clip of sustained-clip.ts: 60 s, English and
- * German AAC. */
+ * German AAC.
+ * The fixture-wide clips run 60 s of one color at 3840x1600,
+ * 1920x800 and 1280x534: what 4K, 1080p and 720p widescreen releases decode
+ * (#4605). */
 const CLIPS = new Set([
   '/fixture.webm',
   '/fixture-96.webm',
+  '/fixture-wide-2160.webm',
+  '/fixture-wide-1080.webm',
+  '/fixture-wide-720.webm',
   '/long.webm',
   '/720.mkv',
   '/audio-tracks.mkv',

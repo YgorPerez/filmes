@@ -20,3 +20,21 @@ internal fun Context.openInChrome(url: String): Boolean = try {
     // Who asked says so to her, and keeps the reason.
     false
 }
+
+/** Only a Custom Tab (Chrome 161+, #4360). The site checks the device and
+ * language pair. Back closes the tab in the calling activity's task. */
+internal fun Context.reviewTab(): String? {
+    val service = Intent("android.support.customtabs.action.CustomTabsService")
+    return listOf(CHROME, "com.chrome.beta", "com.chrome.dev", "com.chrome.canary").firstOrNull { browser ->
+        packageManager.resolveService(service.setPackage(browser), 0) != null &&
+            (packageManager.getPackageInfo(browser, 0).versionName?.substringBefore('.')?.toIntOrNull() ?: 0) >= 161
+    }
+}
+
+internal fun android.app.Activity.openReviewTab(browser: String, film: String, show: Boolean) {
+    require(Regex("tt[0-9]+").matches(film))
+    val kind = if (show) "serie" else "filme"
+    val url = "$ORIGIN/$kind/$film#resenhas-trakt"
+    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage(browser)
+        .putExtras(android.os.Bundle().apply { putBinder("android.support.customtabs.extra.SESSION", null) }))
+}

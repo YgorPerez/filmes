@@ -217,6 +217,10 @@ const APP_ENV = 'app.env'
  * first deploy of map #458, and the user data after the cutover. */
 const USERS_DB = '/data/users.sqlite'
 
+/** The codes of the TVs and phones that wait to be paired (ADR 0014, #4634),
+ * in the volume: the two containers of a swap share them. */
+const TV_CODES = '/data/tv-codes.sqlite'
+
 /** Where the cutover writes the filmes-dados commit it imported and that
  * commit's tree, in the volume, for the empty diff after the first nightly
  * export. */
@@ -394,8 +398,9 @@ mv -f ${APP_ENV}.new ${APP_ENV}`
  * da Sessão and push are built from it. */
 const APP_ORIGIN = `https://${APP.host}`
 
-/** The volume, users.sqlite's place in it, the app's address and the
- * Relatórios de falha, on since #2934, in `app.env`, with the source maps' key when the deploy brings it (#2929);
+/** The volume, the places of users.sqlite and of the TV codes in it, the app's
+ * address and the Relatórios de falha, on since #2934, in `app.env`, with the
+ * source maps' key when the deploy brings it (#2929);
  * the addon settings and MediaFusion's databases the deploy
  * brings, and the addresses of Comet and our MediaFusion for the app while
  * the VPS has what each needs. */
@@ -408,6 +413,7 @@ function volumeStep(
   return String.raw`${ensureVolume(paths)}${setAppEnv({
     APP_ORIGIN,
     FILMES_USERS_DB: USERS_DB,
+    FILMES_TV_CODES: TV_CODES,
     FILMES_FAILURE_REPORTS: 'on',
     ...(sourceMaps && { FILMES_SOURCE_MAPS_KEY: sourceMaps }),
   })}
@@ -921,6 +927,9 @@ probe_new_container() {
   docker network inspect ${ADDONS.network} >/dev/null 2>&1 || docker network create ${ADDONS.network} >/dev/null
   ENV_FILE=()
   if [ -f ${APP_ENV} ]; then ENV_FILE=(--env-file ${APP_ENV}); fi
+  if grep -qx 'FILMES_CINEMARK=1' app.env 2>/dev/null; then
+    ENV_FILE+=(--mount=type=volume,src=filmes-cinemark-run,dst=/run/cinemark,readonly)
+  fi
   docker run -d --name "$NEW" --restart unless-stopped --init \
     --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
     --log-opt max-size=10m --log-opt max-file=3 "${'$'}{ENV_FILE[@]}" "${'$'}{DB_ENV[@]}" \

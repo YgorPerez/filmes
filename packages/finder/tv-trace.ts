@@ -19,8 +19,9 @@ const SETTLE_MS = 1500
 
 /** The key presser's script for one traced launch, from the profile picker
  * with the profile focused: the first arrow, then four taps each way on the
- * second row at each pace. No dump in between, which would load the device. */
-export function tracePlan() {
+ * second row, or `shelf` rows down, at each pace. No dump in between, which
+ * would load the device. */
+export function tracePlan({ shelf = 1 } = {}) {
   const lines = ['clock']
   let index = 0
   const press = (kind: string, key: KeyName, gap: number) =>
@@ -34,6 +35,7 @@ export function tracePlan() {
   press('startup', 'select', STARTUP_MS)
   press('first', 'right', SETTLE_MS)
   press('tap', 'left', SETTLE_MS)
+  for (let passed = 1; passed < shelf; passed++) press('way', 'down', SETTLE_MS)
   press('vertical', 'down', SETTLE_MS)
   for (const [pace, gap] of Object.entries(PACE_MS))
     for (const key of ['right', 'left'] as const)

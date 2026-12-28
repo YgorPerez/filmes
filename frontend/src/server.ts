@@ -4,6 +4,7 @@ import {
   handleAuthRequest,
   startSignUpSweep,
 } from '#/platform/owners'
+import { startUncollectedSweep } from '#/platform/households'
 import { finishAsked } from '#/platform/google-wait'
 import { engineReady, warmEngine } from '#/platform/engine'
 import { approvalRequestRedirect } from '#/platform/approval-address'
@@ -51,6 +52,18 @@ void ready.then(() => startNotificationSender())
 // The sign-ups' IP summaries, gone within ten minutes after their hour
 // (#2531, `platform/owners.ts`), as the privacy policy says.
 startSignUpSweep()
+
+// The TVs a Dono confirmed that never came for their grant, out of the Casa
+// (#4636, `platform/households.ts`).
+void ready.then(() => startUncollectedSweep())
+
+// The malls' listings, read before anyone opens Cinemas (#4791). A replay
+// (`FILMES_GRAVACOES`) reads them only when a page asks.
+if (import.meta.env.PROD && !process.env.FILMES_GRAVACOES)
+  void ready.then(async () => {
+    const { startCinemaReads } = await import('#/platform/cinema-schedules')
+    startCinemaReads()
+  })
 
 // The Não vi holds whose Desfazer ran out while no process had their timer
 // (a restart, the other container), sent to Trakt now; the timer for the

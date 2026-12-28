@@ -1,12 +1,10 @@
 import type { FilmPage } from '@filmes/engine'
-import type { TitlePage, TitleTab } from '@filmes/finder/title-page'
+import type { TitlePage } from '@filmes/finder/title-page'
 import type { ShowDone } from '#/content/person-action'
 import { type CSSProperties, type ReactNode, useState } from 'react'
 import { useShowControls } from './show-controls'
-import { FilmHeaderSkeleton } from './ds/film-header'
 import { FilmHead, FilmWatch } from './film-head'
 import { OwnActions, OwnPart, type OwnPartProps } from './film-own-part'
-import { FILM_PAGE } from './film-declared'
 import { FilmAboutTab } from './film-about-tab'
 import { PageCast } from './film-cast'
 import { playerOf } from './episode-player'
@@ -15,9 +13,10 @@ import { isRestored } from './kept-sheet'
 import { SimilarTitles } from './film-similar'
 import { useSimilarTitles } from './similar-titles'
 import { FilmTabPanel, FilmTabs } from './film-tabs'
+import type { TitleTab } from './film-sections'
 import { useTitleTabs } from './title-tabs'
-import { SkeletonText } from './ds/skeleton'
 import { cx } from './ds/cx'
+import { PAGE } from './film-view-skeleton'
 import { FilmMore, TitleTop } from './film-more'
 import { SendToTv, SendsToTv } from './send-to-tv'
 import { ShowOnTv } from './show-on-tv'
@@ -57,13 +56,12 @@ export type FilmViewProps = OwnPartProps & {
   back?: ReactNode
   /** The tab it opens on, when not its first. */
   tab?: TitleTab
+  loadingShowtimes?: boolean
+  cinema?: ReactNode
   /** Opened from a Session (#1534): the night's actions (`top`), right under Assistir, and each Presente's Evidência
    * (`people`), after "Por que". */
   session?: { top?: ReactNode; people?: ReactNode }
 }
-
-/** The page's column; the art alone runs past it, as wide as the window. */
-const PAGE = 'mx-auto w-full max-w-page px-gutter min-[900px]:max-w-wide'
 
 /** The room the tabs take over the Episódios, their line with it; in a sheet
  * they cover its body's margin, and what stays under them has its ground. */
@@ -103,6 +101,19 @@ function usePageShowControls(
   )
 }
 
+// Wait for the first visit, then keep seat checks and filters across tab changes.
+function CinemaPanel({
+  open,
+  children,
+}: {
+  open: boolean
+  children: ReactNode
+}) {
+  const [opened, setOpened] = useState(open)
+  if (open && !opened) setOpened(true)
+  return opened ? children : null
+}
+
 export function FilmView({
   page,
   view = null,
@@ -112,6 +123,8 @@ export function FilmView({
   address,
   back,
   tab,
+  cinema,
+  loadingShowtimes,
   session,
   ...own
 }: FilmViewProps) {
@@ -120,6 +133,7 @@ export function FilmView({
   const parts = useTitleTabs(page, {
     paged,
     first: tab,
+    cinema: Boolean(cinema),
     similar: similar.titles.length,
   })
   const show = usePageShowControls(page, view, () => parts.choose('episodes'))
@@ -163,6 +177,13 @@ export function FilmView({
           <OwnPart page={page} notice={own.notice} />
         </div>
         <div>
+          {loadingShowtimes && !cinema && (
+            <div className={column}>
+              <p role="status" className="text-caption text-fg-2">
+                Consultando horários de cinema…
+              </p>
+            </div>
+          )}
           <FilmTabs {...parts} column={column} linked={paged} />
           <div className={column} data-paged={paged || undefined}>
             <FilmTabPanel
@@ -182,6 +203,11 @@ export function FilmView({
             <FilmTabPanel {...parts} name="about">
               <FilmAboutTab page={page} view={view} people={session?.people} />
             </FilmTabPanel>
+            <FilmTabPanel {...parts} name="cinema">
+              <CinemaPanel key={page.id} open={parts.tab === 'cinema'}>
+                {cinema}
+              </CinemaPanel>
+            </FilmTabPanel>
             <FilmTabPanel {...parts} name="cast">
               <PageCast cast={page.details.cast} />
             </FilmTabPanel>
@@ -197,32 +223,5 @@ export function FilmView({
         </div>
       </article>
     </SendsToTv>
-  )
-}
-
-/** The page while it loads (#990): its first screen and a section, in their
- * sizes, so nothing jumps when the film lands. */
-export function FilmViewSkeleton({
-  back,
-  paged = false,
-}: {
-  back?: ReactNode
-  paged?: boolean
-}) {
-  return (
-    <div aria-busy="true" className="flex flex-col gap-section font-ui">
-      <p className="sr-only" role="status">
-        {FILM_PAGE.loading}
-      </p>
-      <FilmHeaderSkeleton
-        column={paged ? PAGE : undefined}
-        top={back && <TitleTop back={back} />}
-      />
-      <div aria-hidden="true" className={paged ? PAGE : undefined}>
-        <SkeletonText width="40%" className="text-title-m" />
-        <SkeletonText width="100%" className="mt-3 text-body-m" />
-        <SkeletonText width="85%" className="text-body-m" />
-      </div>
-    </div>
   )
 }

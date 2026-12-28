@@ -2,6 +2,7 @@
 // The viewing knows only this interface, so that the Cast receiver can bring
 // its own (#4029).
 
+import { pictureHeight } from '@filmes/finder/player-pick'
 import { applyDelay } from '@filmes/finder/subtitle-delay'
 
 /** In ms. */
@@ -11,7 +12,7 @@ export type Playing = {
   duration: number
   buffering: boolean
 }
-export type PlayerEvent = 'changed' | 'ended' | { failed: string }
+export type PlayerEvent = 'seeked' | 'changed' | 'ended' | { failed: string }
 /** A film that the page itself feeds to the `<video>` (#4026). */
 export type Film = {
   /** From `at`, in ms. `lost`: it gives nothing more. */
@@ -21,12 +22,21 @@ export type Film = {
 export type Player = {
   /** Shows the first picture from `at`, or says why it cannot, as a
    * `media_` reason. With a `film`, it plays that and no address. */
-  open: (url: string, at: number, film?: Film) => Promise<string | undefined>
+  open: (
+    url: string,
+    at: number,
+    film?: Film,
+    limit?: number,
+  ) => Promise<string | undefined>
+  /** Adopt a paused direct copy without loading its URL again. */
+  promote?: (prepared: VideoPlayer) => void
   /** False when the browser wants a key of the TV before any sound. */
   play: () => Promise<boolean | 'media_error'>
   pause: () => void
   seek: (position: number) => void
-  height: () => number
+  /** The quality of the picture on now, 0 with none: `label`, the one its
+   * file is named by, when the picture fits it, or else its own. */
+  height: (label?: number) => number
   now: () => Playing
   /** None takes the ones on away. */
   subtitles: (url: string | undefined, applied: (ok: boolean) => void) => void
@@ -36,8 +46,12 @@ export type Player = {
   close: () => void
 }
 
+/** A paused direct copy shares the converter's first-picture deadline. */
+export const FIRST_MS = 20_000
 const OPENS_MS = 45_000
 const STALLS_MS = 30_000
+/** In seconds, as on the site. */
+const SILENCE = 2
 
 const ms = (seconds: number) =>
   Number.isFinite(seconds) ? Math.round(seconds * 1000) : 0
@@ -47,7 +61,7 @@ const wordsOf = (cues: TextTrackCueList | null) =>
     .join('\n')
 
 export class VideoPlayer implements Player {
-  private readonly _video: HTMLVideoElement
+  private _video: HTMLVideoElement
   /** Where the subtitles go, drawn by the page. */
   private readonly _line: HTMLElement
   private _opening: ((reason?: string) => void) | undefined
@@ -56,33 +70,84 @@ export class VideoPlayer implements Player {
   private _pending: HTMLTrackElement | undefined
   private _paused = false
   private _film: Film | undefined
+  /** Some browser may count zero for every file, so a zero means silence only
+   * after this one has counted some sound. */
+  private _counts = false
+  /** The file was already found silent. */
+  private _silent = false
   heard: Player['heard'] = () => undefined
 
   constructor(video: HTMLVideoElement, line: HTMLElement) {
     this._video = video
     this._line = line
+    this._listen(video)
+  }
+
+  private _unbind: (() => void)[] = []
+  private _listen(video: HTMLVideoElement) {
     const on = (events: string[], act: () => void) => {
-      for (const event of events) video.addEventListener(event, act)
+      for (const event of events) {
+        video.addEventListener(event, act)
+        this._unbind.push(() => video.removeEventListener(event, act))
+      }
     }
     on(['timeupdate', 'playing', 'pause'], () => this._moves())
-    on(['playing', 'pause', 'seeked', 'waiting'], () => this._changed())
+    on(['playing', 'pause', 'waiting'], () => this._changed())
+    on(['seeked'], () => {
+      if (!this._opening && !video.seeking) this.heard('seeked')
+    })
+    on(['timeupdate'], () => this._listens())
     on(['waiting'], () => this._waits())
     on(['canplay'], () => this._ready())
     on(['ended'], () => this.heard('ended'))
     on(['error'], () => this._failed())
   }
 
+  private _detach() {
+    for (const remove of this._unbind) remove()
+    this._unbind = []
+  }
+
+  promote(prepared: VideoPlayer) {
+    const old = this._video
+    const next = prepared._video
+    this._detach()
+    this.close()
+    prepared._detach()
+    // Counting is a browser capability. Silence belongs to one file.
+    this._counts ||= prepared._counts
+    this._silent = false
+    next.className = old.className
+    next.onclick = old.onclick
+    old.onclick = null
+    this._video = next
+    this._listen(next)
+    old.replaceWith(next)
+  }
+
   private _quiet() {
-    this._pending?.remove()
+    if (this._pending) this._pending.remove()
     this._pending = undefined
-    if (this._track) this._track.track.oncuechange = null
-    this._track?.remove()
-    this._track = undefined
+    if (this._track) {
+      this._track.track.oncuechange = null
+      this._track.remove()
+      this._track = undefined
+    }
     this._line.textContent = ''
   }
   private _moves() {
     clearTimeout(this._stall)
     this._stall = undefined
+  }
+  private _listens() {
+    const { played, webkitAudioDecodedByteCount: bytes } =
+      this._video as HTMLVideoElement & { webkitAudioDecodedByteCount?: number }
+    if (bytes) this._counts = true
+    // A jump starts another range, so this is time played without one.
+    const last = played.length - 1
+    if (bytes !== 0 || !this._counts || this._silent || last < 0) return
+    this._silent = played.end(last) - played.start(last) > SILENCE
+    if (this._silent) this.heard({ failed: 'media_silent' })
   }
   private _waits() {
     if (this._opening || this._video.paused) return
@@ -96,8 +161,8 @@ export class VideoPlayer implements Player {
   }
   private _ready() {
     // A file whose picture it cannot decode may still play its sound.
-    const blind = this._video.videoWidth === 0
-    if (this._opening) this._opening(blind ? 'media_decoder' : undefined)
+    if (this._opening)
+      this._opening(this._video.videoWidth ? undefined : 'media_decoder')
     else this.heard('changed')
   }
   private _failed() {
@@ -114,21 +179,26 @@ export class VideoPlayer implements Player {
   }
 
   private _leaveFilm() {
-    this._film?.stop()
+    if (this._film) this._film.stop()
     this._film = undefined
   }
 
-  open(url: string, at: number, film?: Film) {
+  private _reset() {
     this._quiet()
     this._moves()
     this._opening?.('media_error')
     this._leaveFilm()
+  }
+
+  open(url: string, at: number, film?: Film, limit = OPENS_MS) {
+    this._reset()
+    this._silent = false
     const video = this._video
     return new Promise<string | undefined>((resolve) => {
       const place = () => {
         if (at > 0) video.currentTime = at / 1000
       }
-      const late = setTimeout(() => this._opening?.('media_stalled'), OPENS_MS)
+      const late = setTimeout(() => this._opening?.('media_stalled'), limit)
       this._opening = (reason) => {
         this._opening = undefined
         clearTimeout(late)
@@ -137,7 +207,10 @@ export class VideoPlayer implements Player {
       }
       video.addEventListener('loadedmetadata', place)
       this._film = film
-      if (film) return film.start(video, at, () => this._fails('media_stalled'))
+      if (film)
+        return film.start(video, at, () => {
+          if (film === this._film) this._fails('media_stalled')
+        })
       video.src = url
       video.load()
     })
@@ -160,8 +233,9 @@ export class VideoPlayer implements Player {
   seek(position: number) {
     this._video.currentTime = position / 1000
   }
-  height() {
-    return this._video.videoHeight
+  height(label = 0) {
+    const { videoWidth, videoHeight } = this._video
+    return pictureHeight(videoWidth, videoHeight, label)
   }
   now() {
     const { paused, ended, seeking, readyState } = this._video
@@ -176,11 +250,11 @@ export class VideoPlayer implements Player {
     applyDelay(this._video.textTracks, delay)
   }
   subtitles(url: string | undefined, applied: (ok: boolean) => void) {
-    this._pending?.remove()
     if (url === undefined) {
       this._quiet()
       return applied(true)
     }
+    if (this._pending) this._pending.remove()
     const element = document.createElement('track')
     this._pending = element
     element.kind = 'subtitles'
@@ -208,11 +282,16 @@ export class VideoPlayer implements Player {
     element.track.mode = 'hidden'
   }
   close() {
-    this._quiet()
-    this._moves()
-    this._opening?.('media_error')
-    this._leaveFilm()
+    this._reset()
     this._video.removeAttribute('src')
     this._video.load()
   }
+}
+
+/** The same decoding and resume checks for the visible player and the paused probe. */
+export function videoPlayer() {
+  const video = document.createElement('video')
+  video.preload = 'auto'
+  const line = document.createElement('span')
+  return { video, line, player: new VideoPlayer(video, line) }
 }

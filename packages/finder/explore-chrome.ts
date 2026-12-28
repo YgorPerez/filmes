@@ -436,6 +436,8 @@ export function chipLabel(
     case 'lista':
     case 'sem-lista':
       return EXPLORE_WORDS.watchlist
+    case 'cinema':
+      return 'No cinema'
     case 'maior_nota':
     case 'sem-maior_nota':
       return EXPLORE_WORDS.topRated(topRated)
@@ -455,7 +457,9 @@ export const otherChips = (
   quick: boolean,
 ) =>
   OTHER_FILTERS.filter(
-    (key) => search[key] !== undefined && !(quick && key === 'visto'),
+    (key) =>
+      search[key] !== undefined &&
+      !(quick && (key === 'visto' || key === 'cinema')),
   ).map((key) => {
     const { [key]: _gone, ...without } = search
     return {
