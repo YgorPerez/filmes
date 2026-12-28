@@ -91,7 +91,7 @@ Nenhum cartão mostrou o pôster de outro título. Em toda busca com resultado, 
 
 ## Trabalho dos quadros
 
-Oito aberturas por entrada, com o trace do Chrome. O custo de um quadro é todo o tempo da thread principal desde o anterior, scripts e medidor inclusos. **É uma medida parcial:** composição, rasterização e GPU ficam de fora, o Chrome desenha por software e a cadência vem de uma saída virtual. Nenhuma das duas metas de cadência fica provada por ela, nem onde o número está dentro.
+Oito aberturas por entrada, com o trace do Chrome. O custo de um quadro é todo o tempo da thread principal desde o anterior, scripts e medidor inclusos. **É uma medida parcial:** composição, rasterização e GPU ficam de fora, o Chrome desenha por software e a cadência vem de uma saída virtual. Nenhuma das duas metas de cadência fica provada por ela, nem onde o número está dentro. Gravar o trace também encarece o quadro, sobretudo no celular (#4426), e por isso os números do celular tendem ao exagero.
 
 | Perfil e entrada    | Trecho                   | Quadros | Média (meta 6,06) | Pior 1% (meta 16,67) |
 | ------------------- | ------------------------ | ------: | ----------------: | -------------------: |
