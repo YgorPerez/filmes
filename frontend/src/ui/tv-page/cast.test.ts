@@ -3,7 +3,14 @@
 // with the site's sender at the other end.
 import { liveController } from '@filmes/finder/live'
 import { playbackLists, remoteNow } from '@filmes/finder/remote-control'
-import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
+import {
+  afterEach,
+  beforeEach,
+  expect,
+  onTestFinished,
+  test,
+  vi,
+} from 'vite-plus/test'
 import { fakeCast, fakeReceiver } from '../../../test/fake-cast'
 import { castLink } from '../cast-link'
 import { SLOW_LAST_FILE } from '../../../test/slow-last-file'
@@ -804,7 +811,7 @@ test('both copies of 720p fail on Cast: 1080p is not asked for, and the film goe
       }),
     ),
   ).toEqual([
-    { from: 0 },
+    { from: 0, failedFiles: [] },
     { manual: true, from: 1, expectedFile: 'b', failedFiles: [] },
     { manual: true, from: 2, expectedFile: 'c', failedFiles: [] },
   ])
@@ -843,6 +850,7 @@ async function castFrom(
     onlyAudioLanguages?: boolean
     audioLanguages?: string[]
   },
+  converter: (download: unknown) => object | number = () => ({}),
 ) {
   const refused = new Set<string>()
   /** After how long each one fails; without it, at the end of its time. */
@@ -901,11 +909,11 @@ async function castFrom(
           next: file.next,
           fileId: file.fileId,
           sourceDetails: listing,
-          ...(film ? { download: 'private' } : { converts: false }),
+          ...(film ? { download: file.fileId } : { converts: false }),
           ...(body.successor === true && { nextEpisode: NEXT_ONE }),
         }
       },
-      conversao: () => ({}),
+      conversao: ({ download }) => converter(download),
     },
     fakeCast(),
     film,
@@ -1532,6 +1540,97 @@ test.each([
     goesBack()
   },
 )
+
+// A list opens eight files at most (#4783), and her language comes first (#4669).
+// What the server passes over does not count.
+test('a ready file in English still has its turn on Cast after two copies of each quality in hers break', async () => {
+  const names = ['de-720', 'de-480', 'de-900', 'de-1080']
+  const copies = names.flatMap((name) =>
+    inLanguage(name, name, name).map((row, copy) => ({
+      ...row,
+      fileId: `${name}-${copy + 1}`,
+    })),
+  )
+  const cast = await castFrom(
+    [...inLanguage('en-1080'), ...copies, ...inLanguage('en-720')],
+    undefined,
+    german1st,
+  )
+  for (const name of names) cast.refused.add(name + '-1')
+  await cast.says('quality', 720)
+  expect(await untilNothing(cast)).toEqual([
+    ...names.flatMap((name) => [name + '-2', name + '-3']),
+    'en-720',
+  ])
+})
+
+// The converter's refusal of a file holds for the title, also in the list that a
+// picked quality starts (#4783, #4669).
+test('a file the converter refused is not asked of it again once a picked quality breaks', async () => {
+  const cast = await castFrom(
+    [{ fileId: 'r', resolution: 480, codec: 'HEVC' }, FULL, B!, LOW],
+    twoVoices(),
+    undefined,
+    (download) => (download === 'r' ? 451 : {}),
+  )
+  const refusals = () =>
+    cast.of('conversao').filter(({ download }) => download === 'r')
+  expect(cast.plays()).toBe('a')
+  expect(refusals()).toHaveLength(1)
+  await cast.says('quality', 720)
+  expect(cast.plays()).toBe('b')
+  await cast.breaks()
+  expect(cast.plays()).toBe('z')
+  // By hand, under the link that this list gives it: refused all the same.
+  const asked = cast.of('resolver').length
+  await cast.says('source', 1)
+  expect(cast.of('resolver')).toHaveLength(asked)
+  expect(cast.plays()).toBe('z')
+  expect(cast.notices().at(-1)).toMatch(
+    /^O serviço de debrid bloqueou o arquivo/,
+  )
+  await cast.breaks()
+  expect(refusals()).toHaveLength(1)
+})
+
+test('a converted copy without the voice she picked never plays, in the pick and after it breaks', async () => {
+  const has: Record<string, string[]> = { a: ['en', 'de'], c: ['en', 'de'] }
+  const rows = [FULL, ...[B!, C!, LOW].map(german)]
+  const cast = await castFrom(
+    rows.map((row) => ({ ...row, codec: 'HEVC' })),
+    async () =>
+      ({ download }, { languages }) => {
+        const spoken = has[download] ?? ['en']
+        const wanted = languages.find((tag) => spoken.includes(tag))
+        let voice = wanted ? spoken.indexOf(wanted) : 0
+        return {
+          start: () => undefined,
+          stop: () => undefined,
+          voices: {
+            names: spoken,
+            languages: spoken,
+            language: () => spoken[voice]!,
+            on: () => voice,
+            hear: (at: number, applied?: (ok: boolean) => void) => {
+              voice = at
+              applied?.(true)
+            },
+          },
+        }
+      },
+    { preferredAudioLanguage: 'en' },
+  )
+  await cast.says('audio', 2)
+  const opened = vi.spyOn(cast.player, 'open')
+  await cast.says('quality', 720)
+  expect(cast.plays()).toBe('c')
+  await cast.breaks()
+  // The copy in 480p turns out to have English alone.
+  expect(opened.mock.calls.map(([url]) => url.at(-1))).toEqual(['c'])
+  expect(cast.last('idle')).toMatchObject({
+    failed: { why: expect.any(String) as string },
+  })
+})
 
 test('a source she picks ends the picked quality on Cast', async () => {
   const { says, breaks, asks } = await castFrom(VOICES)
@@ -3390,4 +3489,47 @@ test('the sender and receiver skip a dead end during recovery without asking for
   expect(of('resolver')[0]).toMatchObject({
     capabilities: { cast: true, convertLinks: true, skipUnplayable: true },
   })
+})
+
+test('the receiver does not retry a restricted file through the sender Motor or its direct link', async () => {
+  localStorage.setItem('finder-motor', '1')
+  onTestFinished(() => localStorage.removeItem('finder-motor'))
+  const fetcher = vi.fn<typeof fetch>(async () =>
+    Response.json({ code: 'one-time' }),
+  )
+  vi.stubGlobal('fetch', fetcher)
+  const { cast, video, of, on } = chromecast({
+    resolver: (body) =>
+      body.from === 0
+        ? {
+            url: 'https://private.example/film',
+            next: 1,
+            sourceDetails: [
+              {
+                next: 1,
+                resolution: 720,
+                codec: 'H.264',
+                release: 'Film.x264',
+              },
+            ],
+            download: 'fixture',
+          }
+        : 404,
+    conversao: () => 451,
+  })
+  const { connection, connect } = castLink(
+    { household: 'casa-do-bruno', person: 'bruno' },
+    cast.context,
+    () => title.named,
+  )
+  const { link } = connection
+  link.follow(connection.viewer)
+  await connect()
+  link.control(link.state().tvs![0]!.id)
+  link.send({ type: 'title', film: title.film, position: title.position })
+  await settle()
+  expect(of('conversao')).toHaveLength(1)
+  expect(video.url).toBe('')
+  expect(JSON.stringify(fetcher.mock.calls)).not.toContain('127.0.0.1')
+  expect(JSON.stringify(on.said)).not.toMatch(/private|127\.0\.0\.1|fixture/)
 })

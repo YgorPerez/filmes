@@ -193,3 +193,97 @@ test('after a converted file that gave nothing the next one has less time, until
   await sources.next()
   expect(waits()).toBeUndefined()
 })
+
+test('automatic recovery skips a new link to the same failed conversion and an incompatible file', async () => {
+  const first = { ...plain, fileId: 'a', codec: 'HEVC', download: 'first' }
+  expect(
+    await opens([
+      first,
+      { ...plain, fileId: 'a', download: 'alias' },
+      { ...plain, fileId: 'b', unplayable: true },
+      { ...plain, fileId: 'c' },
+    ]),
+  ).toMatchObject({
+    played: ['converted file-1', 'file-4'],
+    asked: ['first'],
+  })
+})
+
+test.each([451, 503])(
+  'a manual alias respects a conversion refusal but can retry a transient failure (%i)',
+  async (status) => {
+    const alias = { ...plain, next: 2, fileId: 'a' }
+    const sources = titleSources(
+      async (action, body) => {
+        if (action === 'conversao') return { status, body: {} }
+        const { manual, from, failedFiles } = body as {
+          manual?: boolean
+          from: number
+          failedFiles?: string[]
+        }
+        if (manual)
+          return {
+            status: 200,
+            body: {
+              url: 'alias',
+              fileId: 'a',
+              next: 2,
+              sourceDetails: [alias],
+            },
+          }
+        if (from !== 0) return { status: 404, body: { error: 'no_source' } }
+        return {
+          status: 200,
+          body: {
+            url: 'first',
+            fileId: failedFiles && 'a',
+            next: 1,
+            download: 'converted',
+            sourceDetails: [{ ...plain, next: 1, codec: 'HEVC' }, alias],
+          },
+        }
+      },
+      { audio: 'en', fallback: 'pt', capabilities: CAST_CAPABILITIES },
+      undefined,
+      castPlays,
+    )
+    expect(await sources.next()).toMatchObject({ error: 'conversion' })
+    const picked = await sources.pick(alias, undefined, new AbortController())
+    expect(typeof picked === 'object' ? picked.url : picked).toBe(
+      status === 451 ? 'file_restricted' : 'alias',
+    )
+  },
+)
+
+// A slow file did not open: it is not one the queue already gave (#4669).
+test('another row of a file the debrid was slow with has its turn', async () => {
+  const rows = ['a', 'b', 'a'].map((fileId, index) => ({
+    ...plain,
+    fileId,
+    next: index + 1,
+  }))
+  const sources = titleSources(
+    async (_, body) => {
+      const { from } = body as { from: number }
+      // The first one was too slow, and the second one opened.
+      const file = rows[from || 1]
+      if (!file) return { status: 404, body: { error: 'no_source' } }
+      return {
+        status: 200,
+        body: {
+          url: `file-${file.next}`,
+          fileId: file.fileId,
+          next: file.next,
+          sourceDetails: rows,
+          ...(!from && { failures: { a: 'file_stalled' } }),
+        },
+      }
+    },
+    { audio: 'en', fallback: 'pt', capabilities: CAST_CAPABILITIES },
+    undefined,
+    castPlays,
+  )
+  expect(await sources.next()).toMatchObject({ url: 'file-2' })
+  expect(await sources.next()).toMatchObject({ url: 'file-3' })
+  expect(await sources.next()).toMatchObject({ error: 'no_source', tried: 2 })
+})

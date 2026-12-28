@@ -89,6 +89,9 @@ import {
   type RecoveryAction,
 } from './playback-recovery'
 import {
+  conversionAttempt,
+  type ConversionProbe,
+  type ConversionFailures,
   convertedQuality,
   converterRests,
   converterWorked,
@@ -2357,7 +2360,7 @@ function useSource(
    * unreadable after a converter failure (#4050). */
   const proxyUnread = useRef(new Set<string>())
   /** Asks the converter again for the last film it did not give (#3391). */
-  const givesAgain = useRef<() => Promise<boolean>>(undefined)
+  const givesAgain = useRef<ConversionProbe>(undefined)
   /** She chose the file that plays, not only its language. */
   const onlyThis = useRef(false)
   /** What was prepared beside the source on the screen and would not play in
@@ -2534,6 +2537,7 @@ function useSource(
     endAttempt()
     setLooking(undefined)
     setSelectedSource(undefined)
+    engine.newAttempt()
     failedFiles.current.clear()
     learned.current.clear()
     tellCopies()
@@ -3371,6 +3375,7 @@ function useSource(
     }
     if (next) restartReplay.current?.()
     if (next !== 'again') return next
+    engine.newAttempt()
     converterWorked()
     if (picked) return next
     forgetLink(browserStorage(), key)
@@ -3627,6 +3632,7 @@ function useSource(
     setEndSearch(undefined)
     began.current = performance.now()
     // A switch from one that plays is no wait for a first frame.
+    if (failure && !mediaFailed) engine.newAttempt()
     if ((!source || failure) && !mediaFailed) timer.start()
     setAudioResults(restrictions(source))
     setSelectedLanguage(requestedAudio)
@@ -4749,7 +4755,7 @@ function useSource(
     askedFirst: asking.asked,
     another,
     /** How to ask the converter again for what it did not give (#3391). */
-    converterFailed: (gives: () => Promise<boolean>) => {
+    converterFailed: (gives: ConversionProbe) => {
       givesAgain.current = gives
     },
     /** Records that the server video proxy refused or could not read `file` (#4050). */
@@ -5253,6 +5259,7 @@ function conversion(
   props: FilmPlayerProps,
   download: string,
   { next, audio, sourceDetails, debridRef }: KeptSource,
+  failures: ConversionFailures,
   note: Note,
 ): Conversion {
   const resolution = sourceDetails?.find((s) => s.next === next)?.resolution
@@ -5260,11 +5267,14 @@ function conversion(
   const left = new AbortController()
   const { signal } = left
   const about = () => {
+    if (signal.aborted || !failures.mayAsk(download))
+      return Promise.resolve(undefined)
     const began = performance.now()
     const answered = (reason: string, status?: number) => {
       if (signal.aborted) return
       note({
         step: 'conversion',
+        origin: 'metadata',
         reason,
         status,
         duration: Math.round(performance.now() - began),
@@ -5285,7 +5295,9 @@ function conversion(
         return { ...file, download, quality: convertedQuality(resolution) }
       })
       .catch(({ cause }: Error) => {
-        answered('unavailable', typeof cause === 'number' ? cause : undefined)
+        const status = typeof cause === 'number' ? cause : undefined
+        if (!signal.aborted) failures.missing(download, status)
+        answered('unavailable', status)
         asked = undefined
         return undefined
       })
@@ -5293,6 +5305,17 @@ function conversion(
   }
   return {
     download,
+    failures,
+    trouble: (reason, { answer, stage, status }) => {
+      if (!signal.aborted)
+        note({
+          step: 'conversion',
+          format: 'server',
+          reason: reason + '/' + stage,
+          origin: 'converter/' + answer,
+          status,
+        })
+    },
     oneLanguage: audio?.length === 1,
     about,
     ask: async () => {
@@ -5309,6 +5332,7 @@ function conversion(
  * only torrents and this computer has an engine, a torrent in it. */
 function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
   const engine = useEngineService(reached)
+  const conversions = useRef(conversionAttempt())
   const [speed] = useState(() =>
     torrentSpeeds((status) =>
       note({ step: 'engine_speed', reason: 'refused', status }),
@@ -5513,7 +5537,15 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
       rememberUnreadLinks(browserStorage(), props.household)
     return {
       ...link,
-      converted: download ? conversion(props, download, link, note) : undefined,
+      converted: download
+        ? conversion(
+            props,
+            download,
+            link,
+            conversions.current(link.debridRef),
+            note,
+          )
+        : undefined,
       ...(link.selfSufficient && { file: link.url, container: 'direct' }),
     }
   }
@@ -5780,7 +5812,15 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
     return {
       ...kept,
       sources: [kept.next],
-      converted: download ? conversion(props, download, kept, note) : undefined,
+      converted: download
+        ? conversion(
+            props,
+            download,
+            kept,
+            conversions.current(kept.debridRef),
+            note,
+          )
+        : undefined,
     }
   }
   /** What the server says of the title while it plays from the kept link:
@@ -5841,6 +5881,9 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
       !remux &&
       !torrentOnly.current &&
       !readsEveryLink(browserStorage(), props.household),
+    newAttempt: () => {
+      conversions.current = conversionAttempt()
+    },
     linked,
     resolve,
     refresh,
@@ -6463,7 +6506,7 @@ export function usePlayer(
         },
         besideOver: () => waits.current.besideOver(file),
         another: (own?: string) => waits.current.another(file, own, languages),
-        unconverted: (gives: () => Promise<boolean>) =>
+        unconverted: (gives: ConversionProbe) =>
           waits.current.converterFailed(gives),
         note: (step: Omit<FailureStep, 'ago'>) => {
           if (
