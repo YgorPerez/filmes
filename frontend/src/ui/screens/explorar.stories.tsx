@@ -220,3 +220,32 @@ export const Order: StoryObj<typeof GalleryScreen> = {
     }
   },
 }
+
+export const Cinema: StoryObj<typeof GalleryScreen> = {
+  render: (args) => (
+    <GalleryScreen
+      {...args}
+      gallery={{
+        ...args.gallery!,
+        films: SAMPLE_CARDS.slice(0, 2),
+        total: 2,
+        warnings: [
+          'Parte da programação não carregou. Pode haver outros filmes em exibição.',
+        ],
+      }}
+    />
+  ),
+  args: {
+    cinemas: true,
+    search: { cinema: 'sim' },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByRole('link', { name: 'No cinema' }),
+    ).toHaveAttribute('aria-current', 'true')
+    await expect(
+      canvas.getByRole('link', { name: /O Farol de Areia/ }),
+    ).toHaveAttribute('href', '/filme/tt9000101#no-cinema')
+  },
+}

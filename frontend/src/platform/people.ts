@@ -506,6 +506,12 @@ export async function firstPageOptions(
   }
 }
 
+async function programmeOf(search: GallerySearch) {
+  if (!search.cinema) return undefined
+  const { cinemaProgramme } = await import('./cinema-matches')
+  return cinemaProgramme()
+}
+
 /** The page of the Galeria `search` asks for after `cursor` (the first without one), as the Pessoa `person` (who looks) sees
  * it, "Já vi" and "Na minha lista" about `subject` (whoever looks, but in the rating mode, #569), or null when the engine
  * cannot run here. A visitor (`person` null, #2061) reads the Catálogo alone: `visitorSearch`'s filters, and no mark,
@@ -528,10 +534,16 @@ export async function galleryPage(
   } = {},
 ): Promise<GalleryPage | null> {
   const owner = lookerOf(person)
+  const programme = await programmeOf(search)
   const read = (request: GallerySearch) =>
     engine
       .run(
-        browseCatalog({ ...browseRequestOf(request, subject), cursor, within }),
+        browseCatalog({
+          ...browseRequestOf(request, subject),
+          cursor,
+          within,
+          ...(programme && { filmIds: programme.filmIds }),
+        }),
         owner,
       )
       .then(galleryValueOf)
@@ -541,6 +553,10 @@ export async function galleryPage(
   const options = galleryValueOf(await engine.run(browseOptions, owner))
   const page = await (reading ?? (options && read(knownMoods(search, options))))
   if (options === null || page === null) return null
+  const warnings = [
+    ...(page.warnings ?? []),
+    ...(programme?.warning ? [programme.warning] : []),
+  ]
   const ids = page.films.map((film) => film.id)
   const about = subject === null ? null : { person: subject, films: ids }
   const other = about !== null && subject !== person ? about : null
@@ -568,8 +584,7 @@ export async function galleryPage(
     total: page.total,
     next: page.next,
     ...(page.streaming !== undefined && { streaming: page.streaming }),
-    ...(page.warnings !== undefined &&
-      page.warnings.length > 0 && { warnings: page.warnings }),
+    ...(warnings.length > 0 && { warnings }),
     ...(first !== null && { options: first }),
     ...(cursor === undefined &&
       page.people !== undefined &&
@@ -594,8 +609,16 @@ async function galleryCount(
   if (options === null) return null
   // The sort stays: the Nota do IMDb order has its vote floor (#1700).
   const request = browseRequestOf(knownMoods(search, options), subject)
+  const programme = await programmeOf(search)
   const count = galleryValueOf(
-    await engine.run(browseCount({ ...request, within }), owner),
+    await engine.run(
+      browseCount({
+        ...request,
+        within,
+        ...(programme && { filmIds: programme.filmIds }),
+      }),
+      owner,
+    ),
   )
   return count?.total ?? null
 }
@@ -638,8 +661,10 @@ async function tagFiltersOf(
   )
   if (!options) return null
   const about = person === null ? null : (subject ?? person)
+  const programme = await programmeOf(search)
   const request = {
     ...browseRequestOf(knownMoods(search, options), about),
+    ...(programme && { filmIds: programme.filmIds }),
     within,
   }
   return listed ? listed(request) : request
@@ -787,6 +812,8 @@ export function appVisitorGallery(
   within?: BrowseWithin,
 ) {
   const asked = visitorSearch(search)
+  if (asked.cinema)
+    return galleryPage(appEngine(), null, asked, { cursor, within })
   return visitorGalleries.read(
     `${within ? `${within.kind}/${within.id}` : ''}${galleryHref(asked)}#${cursor ?? ''}`,
     (spoil) =>

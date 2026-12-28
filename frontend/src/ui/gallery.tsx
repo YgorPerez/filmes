@@ -180,6 +180,7 @@ function PosterActionRows({
 }
 
 type GalleryPosterProps = {
+  cinema?: boolean
   film: GalleryFilm
   n: number
   anchor?: string
@@ -216,6 +217,7 @@ export function GalleryPoster({ anchor, ...props }: GalleryPosterProps) {
 }
 
 function GalleryPosterLink({
+  cinema,
   date,
   place,
   originalTitle,
@@ -224,12 +226,15 @@ function GalleryPosterLink({
   n,
 }: Omit<GalleryPosterProps, 'anchor'>) {
   const { openFilm } = useContext(PosterActions)!
-  const { mark, open, link } = useRateTap(film, () => openFilm(film.id))
+  const { mark, open, link } = useRateTap(
+    film,
+    cinema ? undefined : () => openFilm(film.id),
+  )
   const card = mark === undefined ? film : { ...film, seen: mark }
   const sizes = usePosterImage()
   return (
     <AppLink
-      href={pathOf(film, season)}
+      href={cinema ? pathOf(film) + '#no-cinema' : pathOf(film, season)}
       {...link}
       data-card-title={film.title}
       aria-label={[cardLabel(card), originalTitle, date, place]
@@ -642,6 +647,10 @@ type ResultsPage = {
   readonly poster: NonNullable<GridProps['poster']>
 }
 
+function cinemaPoster(film: GalleryFilm, n: number) {
+  return <GalleryPoster cinema film={film} n={n} />
+}
+
 type ResultsProps = {
   gallery: GalleryView
   search: GallerySearch
@@ -676,7 +685,7 @@ export function Results({ gallery, search, go, more, page }: ResultsProps) {
           label={words.list}
           focusOn={focusOn}
           onEnd={auto}
-          poster={page?.poster}
+          poster={page?.poster ?? (search.cinema ? cinemaPoster : undefined)}
         />
       )}
       {gallery.more && more && (
@@ -727,6 +736,8 @@ export function CatalogFilters({
   cinemas = false,
 }: CatalogFiltersProps) {
   const apply = onSearch ?? (() => undefined)
+  const { cinema, ...rest } = search
+  const next: GallerySearch = cinema ? rest : { ...search, cinema: 'sim' }
   const field = useTitleSearch(search, (next) => apply(next, true))
   const { options } = gallery
   const visitor = useVisitorSignIn() !== null
@@ -755,9 +766,21 @@ export function CatalogFilters({
             }
             row={catalogRow({
               cinemaLink: cinemas && (
-                <ChipLink href="/cinemas" on={false}>
-                  Cinemas
-                </ChipLink>
+                <>
+                  <ChipLink
+                    href={galleryHref(next)}
+                    on={!!cinema}
+                    current="true"
+                    go={onSearch && (() => apply(next))}
+                  >
+                    No cinema
+                  </ChipLink>
+                  {!visitor && (
+                    <ChipLink href="/cinemas" on={false}>
+                      Cinemas
+                    </ChipLink>
+                  )}
+                </>
               ),
               search,
               onSearch,
@@ -803,7 +826,9 @@ function catalogRow({
       <KindChips search={search} none={sagas} hrefOf={hrefOf} go={onSearch} />
     ),
     // A title search has no Destaques on the web, as before.
-    highlights: !search.q && (
+    highlights: search.q ? (
+      cinemaLink
+    ) : (
       <HighlightChips lists={!rating} arrivals={arrivals}>
         {cinemaLink}
         {lead && (
@@ -871,6 +896,7 @@ export function GalleryScreen({
   arrivals = false,
   cinemas = false,
 }: GalleryScreenProps) {
+  const visitor = useVisitorSignIn() !== null
   if (gallery === null) return <Unavailable />
   // The sheet's kind is the title's own: a page may hold both (#2713).
   const kindOf = (id: string) =>
@@ -892,6 +918,19 @@ export function GalleryScreen({
         arrivals={arrivals}
       >
         <div className="flex flex-col gap-3 min-[560px]:gap-4">
+          {search.cinema && cinemas && (
+            <p className="font-ui text-caption text-fg-2">
+              Inclui pré-vendas.{' '}
+              {!visitor && (
+                <AppLink
+                  className="text-brand-ink underline"
+                  href="/cinemas?programacao=toda"
+                >
+                  Ver também os filmes fora do Catálogo
+                </AppLink>
+              )}
+            </p>
+          )}
           {pending ? (
             <PendingResults label={titleWords(search).list} />
           ) : (
