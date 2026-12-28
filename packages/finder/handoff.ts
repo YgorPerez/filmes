@@ -408,10 +408,14 @@ export async function handoffViewing(
     ...viewingSelection(viewers, chooser),
   }
   if (target.episode === undefined) return viewing
-  const seasons = await client.seasons(viewing.chooser, target.film)
-  const episode = seasons
-    .find((season) => season.number === target.season)
-    ?.episodes.find((entry) => entry.number === target.episode)
+  const find = (seasons: Awaited<ReturnType<typeof client.seasons>>) =>
+    seasons
+      .find((season) => season.number === target.season)
+      ?.episodes.find((entry) => entry.number === target.episode)
+  // A season to come is out of the list and found by its number (#4950).
+  const episode =
+    find(await client.seasons(viewing.chooser, target.film)) ??
+    find(await client.seasons(viewing.chooser, target.film, target.season))
   if (!episode || !/^tt\d{7,10}$/.test(episode.episode)) return null
   return { ...viewing, episode }
 }

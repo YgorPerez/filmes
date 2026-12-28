@@ -967,6 +967,27 @@ await test('what the TV plays opens here at its place, for this profile alone (#
   })
 })
 
+await test('a link to a season to come, which the list leaves out, asks for it by its number (#4950)', async () => {
+  const episode = {
+    episode: 'tt9000700',
+    season: 3,
+    number: 1,
+    code: 'T3E1',
+    title: '',
+  }
+  const film = 'tt9000102'
+  const viewing = await handoffViewing(
+    { film, season: 3, episode: 1 },
+    'casa',
+    [profile],
+    finderClient(async (_, body) => ({
+      show: film,
+      episodes: (body as { season?: number }).season === 3 ? [episode] : [],
+    })),
+  )
+  assert.deepEqual(viewing?.episode, episode)
+})
+
 await test('only a unique catalog episode for the selected profile reaches the player', async () => {
   const target = { film: 'tt9000102', season: 2, episode: 7 }
   const entry = {
@@ -986,7 +1007,9 @@ await test('only a unique catalog episode for the selected profile reaches the p
       [profile],
       finderClient(async (action, body) => {
         assert.equal(action, 'episodios')
-        assert.deepEqual(body, { person: profile.person, show: target.film })
+        const { season, ...asked } = body as { season?: number }
+        assert.deepEqual(asked, { person: profile.person, show: target.film })
+        assert.ok(season === undefined || season === target.season)
         return { show: target.film, episodes }
       }),
     )
