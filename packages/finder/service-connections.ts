@@ -194,6 +194,7 @@ export const CONSENTS = {
         title: 'O Finder lê só o arquivo que você importa',
         items: [
           'a sua lista de lá não é lida pela conexão. O que você mudar no MyAnimeList só chega ao Finder com um arquivo novo',
+          'um episódio já visto no Finder continua visto. Se você baixar o progresso lá e importar o arquivo, o próximo envio o sobe de novo',
           'nada é enviado antes do primeiro arquivo: é ele que diz o que já está na sua lista',
         ],
       },
@@ -207,7 +208,9 @@ export const CONSENTS = {
       {
         title: 'O Finder envia ao seu MyAnimeList',
         items: [
-          'até que episódio você viu, a nota e o estado dos animes que o arquivo não tem e dos que você mudar aqui depois dele, inclusive o que chegou ao Finder por outros serviços',
+          'até que episódio você viu, a nota e o estado dos animes do arquivo, como aparecem no Finder, inclusive o que chegou aqui por outro serviço ou por outro arquivo',
+          'um anime que o arquivo não tem só é criado lá depois que você confirmar, um por um ou todos de uma vez',
+          'se você tirar a sua nota aqui, vai a que o Finder passar a mostrar. A nota de lá só é apagada quando não sobra nenhuma',
           'uma série que lá são várias entradas recebe em cada uma os episódios dela. A nota e o estado da série inteira ficam só no Finder',
           'se você mudou um anime lá depois do último arquivo, o próximo envio desse anime pode passar por cima. Importe um arquivo novo antes',
           'nada de título adulto',
@@ -323,17 +326,17 @@ export const SERVICES_WORDS = {
     title: (n: number) =>
       `${plural(n, 'anime espera', 'animes esperam')} a sua resposta`,
     lead: (name: string) =>
-      `O seu último arquivo do ${name} não tinha estes animes, e o Finder não vê se você os pôs lá depois. Criar um que já está lá troca o progresso, a nota e o estado dele pelos do Finder. Crie só os que faltam lá, ou importe um arquivo novo, que responde por todos.`,
+      `O seu último arquivo do ${name} não tem o que está nesta lista, e o Finder não vê se você pôs lá depois de exportar. Criar um anime que já está lá troca o progresso, a nota e o estado dele pelos do Finder, e desfazer o envio o apaga de lá. Na dúvida, exporte a lista de novo e importe esse arquivo.`,
+    list: 'Ver a lista e responder um por um',
     /** `id`: the parts of a show have the same name. */
     line: ({ id, name, year }: AskedView) =>
       `${name}${year === null ? '' : ` (${year})`} · entrada ${id}`,
     create: (name: string) => `Criar no ${name}`,
-    leave: 'Deixar fora',
-    createAll: 'Criar todos',
-    leaveAll: 'Deixar todos fora',
+    leave: 'Deixar de fora',
+    createAll: (n: number) => (n === 1 ? 'Criar' : 'Criar todos'),
     label: (action: string, line: string) => `${action}: ${line}`,
     leftOut:
-      'Um anime que você deixar fora só volta a receber envios quando um arquivo novo o tiver.',
+      'Um anime que você deixar de fora só volta a receber envios quando um arquivo novo o tiver.',
   },
   /** The undo of what the Finder sent, for 30 days. */
   undo: {
@@ -392,7 +395,7 @@ export const SERVICES_WORDS = {
     mantida: 'Certo. Nada sai do Finder, e ele devolve ao serviço o que sumiu.',
     desfeito: 'O Finder desfez o que tinha enviado.',
     dispensado: 'Certo. Esse título não aparece mais aqui.',
-    respondido: 'Certo. O Finder faz como você respondeu no próximo envio.',
+    respondido: 'Certo. O Finder faz como você respondeu.',
   } satisfies Record<ServiceNotice, string>,
   errors: {
     servico: (name: string) =>

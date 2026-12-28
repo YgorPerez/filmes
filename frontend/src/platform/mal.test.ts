@@ -52,13 +52,15 @@ const scene = async (anime: ReturnType<typeof useAnime>) => {
   return {
     ...app,
     fixture: anime.fixture,
-    /** Her file, with nothing but Naruto's third episode. */
-    file: () =>
+    /** Her file, with Naruto's third episode and what else she has. */
+    file: (more = '') =>
       run(
         importAnimeFile({
           person: 'vera',
           content: Buffer.from(
-            '<myanimelist><anime><series_animedb_id>20</series_animedb_id><my_status>Watching</my_status><my_watched_episodes>3</my_watched_episodes><my_score>0</my_score></anime></myanimelist>',
+            '<myanimelist><anime><series_animedb_id>20</series_animedb_id><my_status>Watching</my_status><my_watched_episodes>3</my_watched_episodes><my_score>0</my_score></anime>' +
+              more +
+              '</myanimelist>',
           ),
         }),
       ),
@@ -152,6 +154,18 @@ test('she connects, brings her file, and what changes here goes there', async ()
   })
   await app.file()
   await app.sync()
+  // Her file lacks the film: one yes of hers creates it, and it goes at once.
+  expect(mal.sent).toEqual([])
+  expect(await view('myanimelist')).toMatchObject({
+    sends: { needsFile: false, asks: [{ id: FILM }] },
+  })
+  expect(
+    await post('/servicos/criar', {
+      servico: 'myanimelist',
+      resposta: 'criar',
+      titulos: String(FILM),
+    }),
+  ).toBe(`${HERE}&feito=respondido`)
   expect(mal.sent).toEqual([`${FILM} status=completed&num_watched_episodes=1`])
   expect(await view('myanimelist')).toMatchObject({
     syncedAt: expect.any(Number),
@@ -212,7 +226,9 @@ test('a renewal whose answer is lost is asked again; a refused one ends the acce
     vi.spyOn(console, level).mockImplementation(() => {}),
   )
   await connectMal()
-  await app.file()
+  await app.file(
+    `<anime><series_animedb_id>${FILM}</series_animedb_id><my_status>Plan to Watch</my_status></anime>`,
+  )
   await app.see()
   const auth = app.auth()
   const again = () => auth.exec('UPDATE service_syncs SET tried_at = 0')
@@ -253,8 +269,6 @@ test('she says which titles to create, and deleting the Conta leaves nothing', a
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   await connectMal()
   await app.file()
-  // Two days after her file: she may have added it there since.
-  vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 2 * 86_400_000)
   await app.see()
   await app.sync()
   expect(mal.sent).toEqual([])
@@ -264,14 +278,14 @@ test('she says which titles to create, and deleting the Conta leaves nothing', a
   const create = (body: Record<string, string>) =>
     post('/servicos/criar', { servico: 'myanimelist', ...body })
   const wrong: Record<string, string>[] = [
-    { resposta: 'talvez' },
-    { resposta: 'criar', titulo: 'x' },
+    { resposta: 'talvez', titulos: String(FILM) },
+    { resposta: 'criar', titulos: 'x' },
+    { resposta: 'criar' },
   ]
   for (const body of wrong) expect(await create(body)).toMatch(/erro=falha$/)
-  expect(await create({ resposta: 'criar', titulo: String(FILM) })).toBe(
+  expect(await create({ resposta: 'criar', titulos: String(FILM) })).toBe(
     `${HERE}&feito=respondido`,
   )
-  await app.sync()
   expect(mal.sent).toEqual([`${FILM} status=completed&num_watched_episodes=1`])
 
   await app.deleteAccount()

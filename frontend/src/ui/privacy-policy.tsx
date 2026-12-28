@@ -457,9 +457,10 @@ function Sharing() {
         <li>
           <strong>MyAnimeList</strong> (fora do Brasil): se você conectar a sua
           conta, com a autorização dada ao conectar, enviamos até que episódio
-          você viu, a nota e o estado dos animes que o seu arquivo não tem e dos
-          que você mudar depois dele, inclusive o que veio de outros serviços.
-          Título adulto não vai. A sua lista de lá não é lida.
+          você viu, a nota e o estado dos animes como aparecem no Finder,
+          inclusive o que veio de outros serviços e arquivos. Um anime que o seu
+          arquivo não tem só vai depois que você confirmar. Título adulto não
+          vai. A sua lista de lá não é lida.
         </li>
         <li>
           <strong>O serviço de push do seu navegador</strong> (do Google, da

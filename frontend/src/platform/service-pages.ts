@@ -290,22 +290,24 @@ async function answerCreate(
   form: FormData,
 ) {
   const answer = textOf(form, 'resposta')
-  const id = textOf(form, 'titulo')
+  const ids = textOf(form, 'titulos') ?? ''
   if (
     service !== 'myanimelist' ||
     (answer !== 'criar' && answer !== 'deixar') ||
-    (id !== null && !/^\d{1,10}$/.test(id))
+    !/^\d{1,10}(,\d{1,10})*$/.test(ids)
   )
     return servicePath(service, { erro: 'falha' })
   const outcome = await appEngine().run(
     answerSends({
       person,
       create: answer === 'criar',
-      ...(id !== null && { ids: [Number(id)] }),
+      ids: ids.split(',').map(Number),
     }),
   )
-  if (outcome.exitCode === 0)
+  if (outcome.exitCode === 0) {
+    if (answer === 'criar') await withPatience(syncAsked(person))
     return servicePath(service, { feito: 'respondido' })
+  }
   logEngineError(outcome)
   return servicePath(service, { erro: 'falha' })
 }

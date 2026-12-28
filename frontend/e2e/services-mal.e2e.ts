@@ -1,7 +1,7 @@
 // MyAnimeList's connection over the build (#4199), with a MyAnimeList in the server's own process (`mal.ts`): she reads what her yes
-// is to, connects, brings her file, and what changes here goes there; a title the file lacked waits for her word; the
+// is to, connects, brings her file, and what changes here goes there; a title the file lacks waits for her word; the
 // undo and the disconnect. `E2E_SCREENSHOTS=<folder>` saves each screen there.
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { personSeen, updateAnimeMap } from '@filmes/engine'
 import { SERVICES_WORDS as COPY } from '@filmes/finder/service-connections'
@@ -88,35 +88,30 @@ test('she connects MyAnimeList, brings her file, and says what else may go', asy
   await page.goto('/servicos?servico=myanimelist')
   const send = mal.getByRole('button', { name: 'Enviar agora' })
   await send.click()
+  // Her file has not the film she saw here: one yes sends it at once.
+  const asks = mal.getByText('1 anime espera a sua resposta')
+  await expect(asks).toBeVisible(SENT)
+  // Its MyAnimeList keeps this file from the first request on.
+  expect(existsSync(inEngine('mal.json'))).toBe(false)
+  await snap(page, info, 'mal-pergunta')
+  await mal.getByRole('button', { name: 'Criar', exact: true }).click()
+  await expect(
+    page.getByText('Certo. O Finder faz como você respondeu.'),
+  ).toBeVisible(SENT)
+  await expect(asks).toHaveCount(0)
   await expect(mal.getByText(/Último envio/)).toBeVisible(SENT)
   await snap(page, info, 'mal-enviado')
   const film = { status: 'completed', progress: 1, score: 0 }
   expect(there()).toEqual({ list: [[9_990_001, film]], forbidden: [] })
 
-  // Two days after the file, one more: she may have added it there since.
-  const record = inEngine(
-    'data/connected-services/bruno/myanimelist-sends.json',
-  )
-  const kept = JSON.parse(readFileSync(record, 'utf8')) as { file: number }
-  writeFileSync(
-    record,
-    JSON.stringify({
-      ...kept,
-      file: kept.file - 2 * 86_400_000,
-    }),
-  )
+  // One more, answered by itself in the list.
   await see('tt9271303')
   await send.click()
-  const asks = mal.getByText('1 anime espera a sua resposta')
   await expect(asks).toBeVisible(SENT)
-  await asks.click()
-  await snap(page, info, 'mal-pergunta')
+  await mal.getByText('Ver a lista e responder um por um').click()
+  await snap(page, info, 'mal-lista')
   await mal.getByRole('button', { name: /^Criar no MyAnimeList: / }).click()
-  await expect(
-    page.getByText('O Finder faz como você respondeu no próximo envio.'),
-  ).toBeVisible()
-  await send.click()
-  await expect(asks).toHaveCount(0)
+  await expect(asks).toHaveCount(0, SENT)
   await expect.poll(() => there().list.length, SENT).toBe(2)
 
   // The undo takes out the two the Finder created.

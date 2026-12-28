@@ -152,7 +152,7 @@ test('without her file, MyAnimeList asks for it and has nothing to send', async 
   expect(formTo('/servicos/sincronizar')).toEqual([])
 })
 
-test('she says of each title her file lacked, or of all, if it goes', async () => {
+test('she says at once of all the titles her file lacks, or of each one, if it goes', async () => {
   const asks = [
     { id: 199, name: 'Glass City', year: 2001 },
     { id: 35760, name: 'Vila Serena', year: null },
@@ -160,19 +160,23 @@ test('she says of each title her file lacked, or of all, if it goes', async () =
   await show([{ ...MAL, sends: { ...SENDS, left: 40, asks } }])
   expect(text()).toContain('40 animes ainda vão')
   expect(text()).toContain('2 animes esperam a sua resposta')
-  const of = (resposta: string, titulo?: string) => ({
+  const of = (resposta: string, titulos = '199,35760') => ({
     servico: 'myanimelist',
     resposta,
-    ...(titulo && { titulo }),
+    titulos,
   })
   expect(formTo('/servicos/criar')).toEqual([
+    of('criar'),
+    of('deixar'),
     of('criar', '199'),
     of('deixar', '199'),
     of('criar', '35760'),
     of('deixar', '35760'),
-    of('criar'),
-    of('deixar'),
   ])
+  // The answer for all is in sight, outside the fold.
+  expect(
+    screen.getByRole('button', { name: 'Criar todos' }).closest('details'),
+  ).toBeNull()
   expect(
     [...document.querySelectorAll('a')]
       .map((link) => link.getAttribute('href'))

@@ -4073,7 +4073,9 @@ function AnimeList({ slug }: { slug: string }) {
       <p>
         Escolha o JSON do AniList ou o XML ou XML.gz do MyAnimeList ou do Kitsu.
         O Kitsu só exporta títulos com código do MyAnimeList. Suas Notas do
-        Finder ficam como estão.
+        Finder ficam como estão. Um episódio já visto no Finder continua visto,
+        mesmo que o arquivo novo tenha menos; se você conectou o MyAnimeList, o
+        próximo envio sobe o progresso de lá de novo.
       </p>
       <fieldset className="min-w-0" disabled={busy}>
         <FilePicker

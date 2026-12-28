@@ -170,7 +170,10 @@ export function Summary({ report: r }: { report: Report }) {
           Mangás ignorados: {r.manga} · Títulos adultos ignorados: {r.adult}
         </Text>
         <Text className={body}>
-          Suas Notas do Finder ficam como estão.
+          Suas Notas do Finder ficam como estão. Um episódio já visto no Finder
+          continua visto, mesmo que o arquivo tenha menos.
+          {r.source === 'myanimelist' &&
+            ' Se você conectou o MyAnimeList, o próximo envio sobe o progresso de lá de novo.'}
           {r.source === 'kitsu' &&
             ' O Kitsu só exporta títulos com código do MyAnimeList.'}
         </Text>

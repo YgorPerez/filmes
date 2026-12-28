@@ -276,18 +276,25 @@ function Answer({
   service,
   answer,
   label,
+  of,
   one,
 }: {
   service: ServiceId
   answer: 'criar' | 'deixar'
   label: string
+  /** The ones she sees: another may have come since. */
+  of: readonly AskedView[]
   one?: AskedView
 }) {
   return (
     <form action={SERVICES_CREATE} method="post">
       <input type="hidden" name="servico" value={service} />
       <input type="hidden" name="resposta" value={answer} />
-      {one && <input type="hidden" name="titulo" value={one.id} />}
+      <input
+        type="hidden"
+        name="titulos"
+        value={of.map(({ id }) => id).join()}
+      />
       <FormButton
         type="submit"
         variant={one ? 'link' : 'option'}
@@ -299,8 +306,8 @@ function Answer({
   )
 }
 
-/** The titles that may already be on her list there: she says which ones to
- * create. A list may be long: it is folded. */
+/** The titles that may already be on her list there. One answer does for all;
+ * the list, which may be long, is folded with one for each. */
 function Asks({
   service,
   asks,
@@ -311,54 +318,67 @@ function Asks({
   const words = COPY.sends
   const name = SERVICE_NAMES[service]
   return (
-    <FoldRow summary={words.title(asks.length)} className="w-full">
+    <div className="flex w-full flex-col gap-3">
+      <h3 className="text-title-s">{words.title(asks.length)}</h3>
       <p>{words.lead(name)}</p>
+      <div className="flex flex-wrap gap-2">
+        <Answer
+          service={service}
+          answer="criar"
+          label={words.createAll(asks.length)}
+          of={asks}
+        />
+        <Answer
+          service={service}
+          answer="deixar"
+          label={words.leave}
+          of={asks}
+        />
+      </div>
       <p className="text-caption text-fg-2">{words.leftOut}</p>
-      <ul className="flex flex-col divide-y divide-line">
-        {asks.map((one) => (
-          <li
-            key={one.id}
-            className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2"
-          >
-            <p className="min-w-0 font-semibold break-words">
-              {words.line(one)}
-            </p>
-            <div className="flex flex-wrap gap-x-4">
-              <a
-                href={`https://myanimelist.net/anime/${one.id}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label={COPY.waiting.thereLabel(words.line(one), name)}
-                className={buttonClass({
-                  variant: 'quiet',
-                  className: '-mx-2',
-                })}
-              >
-                {COPY.waiting.there(name)}
-              </a>
-              <Answer
-                service={service}
-                answer="criar"
-                label={words.create(name)}
-                one={one}
-              />
-              <Answer
-                service={service}
-                answer="deixar"
-                label={words.leave}
-                one={one}
-              />
-            </div>
-          </li>
-        ))}
-      </ul>
-      {asks.length > 1 && (
-        <div className="flex flex-wrap gap-2">
-          <Answer service={service} answer="criar" label={words.createAll} />
-          <Answer service={service} answer="deixar" label={words.leaveAll} />
-        </div>
-      )}
-    </FoldRow>
+      <FoldRow summary={words.list}>
+        <ul className="flex flex-col divide-y divide-line">
+          {asks.map((one) => (
+            <li
+              key={one.id}
+              className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2"
+            >
+              <p className="min-w-0 font-semibold break-words">
+                {words.line(one)}
+              </p>
+              <div className="flex flex-wrap gap-x-4">
+                <a
+                  href={`https://myanimelist.net/anime/${one.id}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={COPY.waiting.thereLabel(words.line(one), name)}
+                  className={buttonClass({
+                    variant: 'quiet',
+                    className: '-mx-2',
+                  })}
+                >
+                  {COPY.waiting.there(name)}
+                </a>
+                <Answer
+                  service={service}
+                  answer="criar"
+                  label={words.create(name)}
+                  of={[one]}
+                  one={one}
+                />
+                <Answer
+                  service={service}
+                  answer="deixar"
+                  label={words.leave}
+                  of={[one]}
+                  one={one}
+                />
+              </div>
+            </li>
+          ))}
+        </ul>
+      </FoldRow>
+    </div>
   )
 }
 
