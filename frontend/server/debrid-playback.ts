@@ -346,6 +346,32 @@ function accountsOf(beside: SideSearch) {
   return known
 }
 
+/** What ends a look that failed with `error`: a key that fails as a whole is
+ * told of and joins `failed`. */
+function whyNotLooked(
+  error: unknown,
+  signal: AbortSignal,
+  failed: Set<string>,
+): unknown {
+  if (error instanceof CannotLook) return error
+  if (!(error instanceof KeyFailed)) {
+    if (!signal.aborted)
+      console.info('Finder resolver search beside', whyUnopened(error))
+    return error
+  }
+  // The end of the time, and not the key.
+  if (signal.aborted) return signal.reason
+  failed.add(error.client.account)
+  console.warn(
+    'Finder resolver search beside left a key',
+    error.client.service,
+    error.failure instanceof DebridFailure
+      ? debridKind(error.failure)
+      : reason(error.failure),
+  )
+  return new CannotLook()
+}
+
 /** How the search beside the play opens a file: only when the service has it
  * ready, through the keys it would play through, and one key that fails as a
  * whole is left out. It never waits for a service that asks for fewer requests:
@@ -397,34 +423,19 @@ function lookThrough(
       signal.throwIfAborted()
       return { opened, keep, drop, read: { client, tracks } }
     } catch (error) {
-      if (error instanceof CannotLook) throw error
-      if (!(error instanceof KeyFailed)) {
-        if (!signal.aborted)
-          console.info('Finder resolver search beside', whyUnopened(error))
-        throw error
-      }
-      // The end of the time, and not the key.
-      signal.throwIfAborted()
-      failed.add(error.client.account)
-      console.warn(
-        'Finder resolver search beside left a key',
-        error.client.service,
-        error.failure instanceof DebridFailure
-          ? debridKind(error.failure)
-          : reason(error.failure),
-      )
-      throw new CannotLook()
+      throw whyNotLooked(error, signal, failed)
     }
   }
 }
 
 /** The files that the search beside the play may look at, by their id. */
-const filesToSearch = (
-  { languages, waysOf }: Opening,
+function filesToSearch(
+  opening: Opening,
   compatible: Candidate[],
   playsNow: (file: Candidate) => boolean,
-) =>
-  new Map(
+) {
+  const { languages, waysOf } = opening
+  return new Map(
     languages
       .searchable(compatible)
       .filter(
@@ -435,6 +446,7 @@ const filesToSearch = (
       )
       .map((file) => [playbackFile(file), file]),
   )
+}
 
 /** Whether the play reads its only file itself: to look first would add it
  * twice. */
@@ -1578,6 +1590,30 @@ function videoChecks(
   }
 }
 
+/** How a play opens its `candidates`, with the search beside it. */
+function openingOf(
+  candidates: Awaited<ReturnType<typeof rankedCandidates>>,
+  { clients, options, turn }: Pick<Opening, 'clients' | 'options' | 'turn'>,
+): Opening {
+  const { ranking, compatible, signal, search, waysOf, playsNow } = candidates
+  const alone: Opening = {
+    clients,
+    waysOf,
+    signal,
+    search,
+    options,
+    cachedOnly: clients.every((client) => client.cachedOnly),
+    turn,
+    languages: new FileTrackChecks(
+      compatible,
+      options,
+      search,
+      videoChecks(options, ranking, waysOf),
+    ),
+  }
+  return { ...alone, beside: besidePlay(alone, compatible, playsNow) }
+}
+
 async function resolveThrough(
   media: Media,
   clients: readonly DebridClient[],
@@ -1586,8 +1622,7 @@ async function resolveThrough(
   from: readonly Addon[],
 ) {
   const candidates = await rankedCandidates(media, clients, options, from)
-  const { ranking, allowed, compatible, signal, search, waysOf, waiting } =
-    candidates
+  const { allowed, compatible, signal, search, waiting } = candidates
   const [first] = compatible
   // Only a file the debrid opens is asked of it beside the device's peers.
   if (!first || (options.readyDebrid && isDirect(first)))
@@ -1596,25 +1631,8 @@ async function resolveThrough(
   if (denied) return denied
   signal.throwIfAborted()
   options.resume?.weigh(new Set(compatible.map(playbackFile)))
-  const cachedOnly = clients.every((client) => client.cachedOnly)
-  const languages: Opening['languages'] = new FileTrackChecks(
-    compatible,
-    options,
-    search,
-    videoChecks(options, ranking, waysOf),
-  )
-  const alone: Opening = {
-    clients,
-    waysOf,
-    signal,
-    search,
-    options,
-    cachedOnly,
-    turn,
-    languages,
-  }
-  const beside = besidePlay(alone, compatible, candidates.playsNow)
-  const opening: Opening = { ...alone, beside }
+  const opening = openingOf(candidates, { clients, options, turn })
+  const { beside } = opening
   const opened = await (
     options.readyDebrid
       ? openBeside(opening, first)
@@ -1646,7 +1664,11 @@ async function resolveThrough(
   const about = { ...left, more: waiting > 0 || undefined }
   const file = openedFile(opened, options)
   options.resume?.opened('fileId' in file ? file.fileId : undefined)
-  return { ...file, ...about, learned: goesOn(opened, beside, languages) }
+  return {
+    ...file,
+    ...about,
+    learned: goesOn(opened, beside, opening.languages),
+  }
 }
 
 /** What the answer tells the search beside the play: it ends once the file that
@@ -1655,7 +1677,7 @@ async function resolveThrough(
 function goesOn(
   opened: OpenedRanked | Awaited<ReturnType<typeof openBeside>>,
   beside: SideSearch | undefined,
-  languages: Opening['languages'],
+  languages: FileTrackChecks<Candidate, OpenedThrough>,
 ) {
   if (!beside) return undefined
   if (!('url' in opened)) {
