@@ -21,6 +21,7 @@ import {
   keep,
   LEASE_MS,
   observing,
+  CLOCKS_APART_MS,
   second,
   sending,
   settled,
@@ -32,6 +33,7 @@ import {
 } from './service-agreement.ts'
 import { claim, failed, saveResult, type Account } from './service-lease.ts'
 import {
+  agreedOf,
   byItself,
   FIELD,
   isSame,
@@ -45,7 +47,7 @@ import {
 import { hadOn, sentThere } from './service-had.ts'
 import { changesNear } from './service-near.ts'
 import { playedLately, playsOnTheWay, writeTo } from './service-plays.ts'
-import { without } from './service-list.ts'
+import { Dates, without } from './service-list.ts'
 import { limitsOf, readLimits, weigh, writeLimits } from './service-limits.ts'
 import { changeOf, numbered } from './service-titles.ts'
 
@@ -60,13 +62,13 @@ import { changeOf, numbered } from './service-titles.ts'
 const DAY_MS = 86_400_000
 /** For how long after she connects the sends can be undone. */
 export const UNDO_MS = 30 * DAY_MS
-/** How far a service's clock may be from ours. */
-const CLOCKS_APART_MS = 60_000
 /** Changes in one write of an undo: what an interruption repeats. */
 const AT_ONCE = 200
 /** After this many tries that did not end it, the next ones wait: until then
  * nothing else is read or sent there. */
 const TRIES = 3
+/** The writes of one thing that are remembered. */
+const MOST_TRIES = 20
 const TRY_EVERY_MS = 6 * 60 * 60_000
 
 const Title = Schema.Struct({
@@ -87,7 +89,11 @@ const Sent = Schema.Struct({
     at: Schema.NullOr(Schema.String),
     /** Her own score there, when it was finer than `value`. */
     exact: Schema.optionalKey(Schema.Finite),
+    /** Those of its entry, on a service that only `counts`. */
+    dates: Schema.optionalKey(Dates),
   }),
+  /** When the first write over that went. */
+  since: Schema.optionalKey(Schema.Finite),
   /** The Finder's own values since. */
   tries: Schema.Array(Try),
   /** The service has not answered the last one. */
@@ -188,7 +194,7 @@ export interface Sending {
  * the send. `since`: when she connected. */
 export const noteSends = Effect.fnUntraced(function* (
   slug: string,
-  service: Pick<LiveService, 'id' | 'read'>,
+  service: Pick<LiveService, 'id' | 'read' | 'counts'>,
   since: number,
   sends: readonly Sending[],
   time: number,
@@ -232,6 +238,7 @@ export const noteSends = Effect.fnUntraced(function* (
             place,
             field,
             before,
+            since: time,
             ...((is.created || created.has(holderOf(named))) && {
               created: true as const,
             }),
@@ -239,9 +246,13 @@ export const noteSends = Effect.fnUntraced(function* (
           }),
       title: named,
       tries: [
-        ...(same ? known.tries : []).filter(
-          (one) => one.value !== value || one.at !== at,
-        ),
+        ...(same ? known.tries : [])
+          .filter(
+            (one) =>
+              // Its dates are of one of the times it went, whichever landed.
+              service.counts || one.value !== value || one.at !== at,
+          )
+          .slice(-MOST_TRIES),
         { value, at, time },
       ],
       open: true,
@@ -265,7 +276,11 @@ export const closeSends = Effect.fnUntraced(function* (
       if (one.tries.at(-1)?.time !== time) return [one]
       const { open: _open, ...answered } = one
       if (!refused.has(one.place)) return [answered]
-      const tries = one.tries.slice(0, -1)
+      // An earlier one that was just the same did not get there either.
+      const last = one.tries.at(-1)!
+      const tries = one.tries.filter(
+        ({ value, at }) => value !== last.value || at !== last.at,
+      )
       return tries.length > 0 ? [{ ...answered, tries }] : []
     }),
   })
@@ -343,6 +358,54 @@ const countsOf = (sent: readonly Sent[], read: ServiceRead) => {
   }
 }
 
+/** The entry of the title, by a read of a service that only counts. */
+const knownIn = (read: ServiceRead, [first]: readonly Sent[]) => {
+  const changes = changesNear(read, first!.title).filter(({ title }) =>
+    shares(title, first!.title),
+  )
+  return {
+    agreed: agreedOf(changes),
+    dates: changes.find(({ dates }) => dates !== undefined)?.dates,
+  }
+}
+
+const DATES = ['started', 'progressed', 'finished'] as const
+
+/** Whether the service itself dated it, as one of the writes got there. */
+const isMoment = (tries: readonly Try[], at: string) =>
+  tries.some(
+    ({ time }) =>
+      Date.parse(at) >= time - CLOCKS_APART_MS &&
+      Date.parse(at) <= time + LEASE_MS,
+  )
+
+/** The dates that the entry had before the send, of the ones there now by a
+ * write of the Finder's. Another one she put there. */
+const datesBack = (
+  { before }: Sent,
+  sent: readonly Sent[],
+  now: ServiceChange['dates'],
+) => {
+  const { dates: was } = before
+  if (!was || !now) return undefined
+  const tries = sent.flatMap((one) => one.tries)
+  const isOurs = (at: string) =>
+    isMoment(tries, at) || tries.some((one) => isDate(at, one.at))
+  // Taking an episode out clears its day, which nobody does by hand.
+  const cleared = tries.some(({ value }) => value === null)
+  return Object.fromEntries(
+    DATES.flatMap((name) => {
+      const at = now[name]
+      return (at ? isOurs(at) : name === 'progressed' && cleared)
+        ? [[name, was[name]]]
+        : []
+    }),
+  )
+}
+
+const isDate = (at: string | null, other: string | null | undefined) =>
+  at !== null && other != null && second(at) === second(other)
+
 /** What to do with each send: put back what was there, count it as undone,
  * leave what is there now, or ask again in a moment. */
 function verdictOf(
@@ -355,6 +418,8 @@ function verdictOf(
     entryDates,
     counts,
   }: Pick<LiveService, 'plays' | 'staleMs' | 'entryDates' | 'counts'>,
+  /** All that went to the title. */
+  wrotes: readonly Try[],
   /** The titles whose play went there and may not be in this read yet. */
   lately: ReadonlySet<string>,
 ) {
@@ -401,7 +466,14 @@ function verdictOf(
           wrote(tries, field, { ...value, at: null }) ||
           (value.value === 'completed' &&
             wrote(tries, field, { value: 'watching', at: null }))
-        : wrote(tries, field, value, entryDates),
+        : wrote(tries, field, value, entryDates) ||
+          // The last episode has the end that the entry had, or the moment of
+          // any write of ours to it.
+          (counts &&
+            value.at !== null &&
+            (isDate(value.at, before.dates?.finished) ||
+              isMoment(wrotes, value.at)) &&
+            wrote(tries, field, { ...value, at: null })),
     )
     ? 'revert'
     : 'leave'
@@ -514,18 +586,21 @@ function entry(
   judged: Judged,
   read: ServiceRead | null,
   counts = false,
-  /** The last episode it has there, where the service only counts. */
-  counted?: number,
 ): { changes: Step['changes']; back: ReadonlyMap<string, Told> } {
   const sent = judged.map(([one]) => one)
-  const reverts = judged.flatMap(([one, is]) => (is === 'revert' ? [one] : []))
+  // The oldest first: its dates are from before any write of the Finder's.
+  const reverts = judged
+    .flatMap(([one, is]) => (is === 'revert' ? [one] : []))
+    .toSorted((a, b) => (a.since ?? 0) - (b.since ?? 0))
+  const known = read && counts ? knownIn(read, sent) : null
   const changes = new Map<ServiceChange, readonly string[]>()
   const back = new Map<string, Told>()
-  const backThere = (one: Sent) => {
-    const change = backOf(one)
-    return change.change === 'unwatched' && counted !== undefined
-      ? { ...change, counted }
-      : change
+  const backThere = (one: Sent, value = one.before.value) => {
+    const dates = known && datesBack(one, sent, known.dates)
+    return {
+      ...backOf({ ...one, before: { ...one.before, value } }),
+      ...(dates && { dates }),
+    }
   }
   const undo = (
     one: Sent,
@@ -535,11 +610,22 @@ function entry(
     changes.set(change, [...(changes.get(change) ?? []), one.place])
     back.set(one.place, told)
   }
-  const done = { changes, back }
+  /** Each with the entry that it goes by, where the service only counts. */
+  const based = () => ({
+    changes: known
+      ? new Map(
+          [...changes].map(([change, places]) => [
+            { ...change, agreed: known.agreed },
+            places,
+          ]),
+        )
+      : changes,
+    back,
+  })
   const [first] = sent
   // Its episodes out by now, an entry the Finder put there is still there.
-  const empty = counted !== undefined && first?.created === true
-  if (first === undefined || (reverts.length === 0 && !empty)) return done
+  const empty = known !== null && first?.created === true
+  if (first === undefined || (reverts.length === 0 && !empty)) return based()
   const others = othersOf(sent, read) ?? []
   // A service that is never read has only her file to go by, and she is told so.
   const left = leftThere(read, [first.title], sent)
@@ -564,7 +650,7 @@ function entry(
     const out = takenOut(first.title)
     changes.set(out, [])
     for (const one of reverts) if (!back.has(one.place)) undo(one, out)
-    return done
+    return based()
   }
   const state = reverts.find(({ field }) => field === 'state')
   const was = state?.before.value
@@ -583,9 +669,16 @@ function entry(
     else if (field === 'state' && !film) {
       if (was === 'paused' || was === 'left' || was === 'watching') undo(one)
       else if (was === 'planned' && !hasWatch) undo(one)
-      // Only with all of its episodes, which the write sees to.
-      else if (was === 'completed' && counts) undo(one)
-      else if (
+      else if (was === 'completed' && counts) {
+        // A watch of the Finder's finished it, and leaves with this undo.
+        const given = reverts.some(
+          (other) => other.field === 'watched' && other.before.value === null,
+        )
+        const told = { value: 'watching' as const, at: null }
+        // Only with all of its episodes, which the write sees to.
+        if (given) undo(one, backThere(one, told.value), told)
+        else undo(one)
+      } else if (
         was === null &&
         hasWatch &&
         one.tries.at(-1)?.value !== 'planned'
@@ -604,7 +697,7 @@ function entry(
       if (one.field === 'watched' && one.before.value === null)
         undo(one, change)
   }
-  return done
+  return based()
 }
 
 /** The sends of one title, whole. */
@@ -618,8 +711,17 @@ function stepOf(
   const count = service.counts && read ? countsOf(sent, read) : null
   // Another number there by now is hers, and so is the state it goes with.
   const moved = count !== null && count.has !== count.left
+  const dates = service.counts && read ? knownIn(read, sent).dates : undefined
+  /** The value is back, and not a date that the Finder left on the entry. */
+  const isRedated = (one: Sent) =>
+    !one.unknown &&
+    Object.entries(datesBack(one, sent, dates) ?? {}).some(
+      ([name, at]) => at !== dates![name as (typeof DATES)[number]],
+    )
+  const wrotes = sent.flatMap(({ tries }) => tries)
   const judged = sent.map((one) => {
-    const is = verdictOf(one, read, now, service, lately)
+    const by = verdictOf(one, read, now, service, wrotes, lately)
+    const is = !moved && by === 'done' && isRedated(one) ? 'revert' : by
     return [
       one,
       moved && is === 'revert' && one.field !== 'rated' ? 'leave' : is,
@@ -629,7 +731,7 @@ function stepOf(
   if (judged.some(([, is]) => is === 'wait'))
     return { waits: true, step: { changes: new Map(), sent: [] } }
   const { changes, back } = service.oneEntry
-    ? entry(judged, read, service.counts, count?.has)
+    ? entry(judged, read, service.counts)
     : { changes: pieces(judged, read, service), back: null }
   return {
     waits: false,

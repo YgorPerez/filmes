@@ -6,13 +6,12 @@ import {
   type ServiceChange,
   type ServiceConnection,
   type ServiceRead,
-  type ServiceState,
   type ServiceTitle,
 } from './connected-service.ts'
 import {
   adds,
   isKitsu,
-  KITSU_STATUS,
+  STATES,
   planOf,
   seenOf,
   tenOf,
@@ -55,10 +54,6 @@ const SITES: Readonly<Record<string, NumberBase>> = {
   anidb: 'anidb',
 }
 
-const STATES = Object.fromEntries(
-  Object.entries(KITSU_STATUS).map(([state, status]) => [status, state]),
-) as Readonly<Record<KitsuStatus, ServiceState>>
-
 // Asking
 
 /** No limit is written anywhere. Mihon, which its users have on their phones,
@@ -69,11 +64,15 @@ const RETRIES = 3
 const DOWN = Duration.seconds(2)
 /** When it asks for a pause and does not say how long. */
 const PAUSE_S = 60
-/** Her whole list, with every pause. */
-const READ_LIMIT = Duration.minutes(4)
-/** The lease of a sync is of six minutes, and this is a part of it. What does
- * not go now is found by the next read, and goes then. */
-const WRITE_MS = 3 * 60_000
+/** Her whole list, with every pause. A sync has a lease of six minutes, and
+ * is cut half a minute before its end: with what a send takes, and the request
+ * that is under way as its time ends, this has to fit in it. */
+export const KITSU_READ_MS = 3 * 60_000
+/** What does not go now is found by the next read, and goes then. */
+export const KITSU_WRITE_MS = 100_000
+/** The question, the save and the dates of one entry: they go together, and
+ * no pause comes between them. */
+const TOGETHER = 3
 
 /** Rows in a page of her list, which come with their titles. */
 const PAGE = 200
@@ -180,11 +179,16 @@ type Ask = (
   path: string,
   query?: Readonly<Record<string, string>>,
   payload?: unknown,
+  /** How many requests, this one the first, are to go with no pause. */
+  together?: number,
 ) => Effect.Effect<Answered, SourceFailure | AccessEnded>
 
 /** The requests of one run, one after another. Only a question is asked again
  * when nobody answers: a write may have landed. */
-const asker = (tokenOf: Token, turn: Effect.Effect<void>): Ask => {
+const asker = (
+  tokenOf: Token,
+  turn: (together: number) => Effect.Effect<void>,
+): Ask => {
   let token: string | null = null
   const renew = (refused?: string) =>
     Effect.gen(function* () {
@@ -194,7 +198,7 @@ const asker = (tokenOf: Token, turn: Effect.Effect<void>): Ask => {
       token = access
       return access
     })
-  return (method, path, query = {}, payload) =>
+  return (method, path, query = {}, payload, together = 1) =>
     Effect.gen(function* () {
       const search = new URLSearchParams(query).toString()
       const url = `${API}${path}${search && `?${search}`}`
@@ -202,7 +206,7 @@ const asker = (tokenOf: Token, turn: Effect.Effect<void>): Ask => {
       let renewed = false
       for (let tries = 1; ; tries++) {
         const bearer = token ?? (yield* renew())
-        yield* turn
+        yield* turn(together)
         const answered = yield* Effect.catchTag(
           request(method, url, bearer, payload),
           'SourceFailure',
@@ -397,6 +401,11 @@ const changesOf = (
           : null
   const seen = film ? Math.min(1, status === 'completed' ? 1 : until) : until
   const state = STATES[status]
+  const dates = {
+    started: entry.startedAt,
+    progressed: progressedAt,
+    finished: finishedAt,
+  }
   const changes: ServiceChange[] = Array.from({ length: seen }, (_, i) => ({
     change: 'watched',
     title: film ? title : { ...title, kind: 'episode', number: i + 1 },
@@ -412,7 +421,7 @@ const changesOf = (
       ...(twenty % 2 !== 0 && { exact: twenty }),
     })
   if (!film || (state !== 'watching' && state !== 'paused'))
-    changes.push({ change: 'state', title, state, at: savedAt })
+    changes.push({ change: 'state', title, state, at: savedAt, dates })
   return { changes, sure }
 }
 
@@ -422,6 +431,10 @@ interface Page {
   readonly ids: readonly string[]
   readonly changes: readonly ServiceChange[]
   readonly complete: readonly ServiceTitle[]
+  /** The numbers of the adult ones and of the ones that cannot be read. */
+  readonly withheld: readonly string[]
+  /** What could not be read, one for each entry. */
+  readonly unread: readonly ('nsfw' | 'entry')[]
   readonly count: number
   /** The newest save, and how many entries are from after the last read. */
   readonly newest: string | null
@@ -453,29 +466,47 @@ const pageOf = (
   const ids: string[] = []
   const changes: ServiceChange[] = []
   const complete: ServiceTitle[] = []
+  const withheld: string[] = []
+  const unread: ('nsfw' | 'entry')[] = []
   let newest: string | null = null
   let created = 0
   for (const row of rows) {
+    const id = idOf(row)
+    const number = idOf(relatedOf(row, 'anime'))
     const entry = entryOf(row)
     const savedAt = instantOf(field(attributesOf(row), 'updatedAt'))
     const createdAt = instantOf(field(attributesOf(row), 'createdAt'))
-    const own = entry && included.get(`anime ${entry.anime}`)
+    // Without these nobody knows what there is, nor what is new.
+    if (!id || !number || !savedAt || !createdAt) return null
+    const own = included.get(`anime ${number}`)
     const anime = animeOf(own)
-    // One that cannot be read may be adult, or be taken for one that left.
-    if (!entry || !savedAt || !createdAt || !anime) return null
-    ids.push(entry.id)
-    if (entry.id === last) continue
+    ids.push(id)
+    if (id === last) continue
     newest = later(newest, savedAt)
     if (since !== null && Date.parse(createdAt) > Date.parse(since))
       created += 1
-    if (anime.adult) continue
+    // One that does not say may be adult too.
+    if (!entry || !anime || anime.adult) {
+      withheld.push(`kitsu:${number}`)
+      if (!entry || !anime) unread.push(anime ? 'entry' : 'nsfw')
+      continue
+    }
     const title = titleOf(entry.anime, own, anime, included)
     const said = changesOf(title, entry, anime, savedAt)
     // One at a time: an account may have a hundred thousand.
     for (const change of said.changes) changes.push(change)
     if (said.sure) complete.push(title)
   }
-  return { ids, changes, complete, count, newest, created } satisfies Page
+  return {
+    ids,
+    changes,
+    complete,
+    withheld,
+    unread,
+    count,
+    newest,
+    created,
+  } satisfies Page
 }
 
 interface Cursor {
@@ -578,16 +609,35 @@ const pagesOf = (ask: Ask, user: string, since: string | null) =>
 const newestOf = (pages: readonly Page[], start: string | null = null) =>
   pages.reduce((newest, page) => later(newest, page.newest), start)
 
-const told = (pages: readonly Page[]) => ({
-  changes: pages.flatMap(({ changes }) => changes),
-  complete: pages.flatMap(({ complete }) => complete),
-})
+const told = (pages: readonly Page[]) => {
+  const withheld = pages.flatMap((page) => page.withheld)
+  return {
+    changes: pages.flatMap(({ changes }) => changes),
+    complete: pages.flatMap(({ complete }) => complete),
+    ...(withheld.length > 0 && { withheld }),
+  }
+}
+
+/** Says which kind of thing could not be read, and of how many entries. */
+const logUnread = (pages: readonly Page[]) =>
+  Effect.forEach(
+    Map.groupBy(
+      pages.flatMap(({ unread }) => unread),
+      (kind) => kind,
+    ),
+    ([kind, all]) =>
+      Effect.logWarning(
+        `connected service kitsu: read withheld ${all.length} with no usable ${kind}`,
+      ),
+    { discard: true },
+  )
 
 const readWhole = (ask: Ask, user: string) =>
   Effect.gen(function* () {
     for (let tries = 1; ; tries++) {
       const pages = yield* pagesOf(ask, user, null)
-      if (pages)
+      if (pages) {
+        yield* logUnread(pages)
         return {
           ...told(pages),
           cursor: cursorOf({
@@ -597,6 +647,7 @@ const readWhole = (ask: Ask, user: string) =>
           }),
           whole: true,
         } satisfies ServiceRead
+      }
       if (tries >= RETRIES)
         return yield* new SourceFailure({
           reason: 'HTTP 200 list_changed',
@@ -623,6 +674,7 @@ const readList = (ask: Ask, before: string | null) =>
     const created = pages.reduce((sum, page) => sum + page.created, 0)
     // As many as there were, with the new ones: none left.
     if (now.count !== saved.count + created) return yield* readWhole(ask, user)
+    yield* logUnread(pages)
     return {
       ...told(pages),
       // By the question: what she changed after it comes in the next read too.
@@ -641,31 +693,43 @@ const chunks = <A>(all: readonly A[], size: number) =>
 interface Holding {
   readonly entry: KitsuEntry | null
   readonly anime: KitsuAnime | null
+  /** She has one, and its answer does not say all of it. */
+  readonly unread?: true
 }
+
+const NO_ENTRY: Holding = { entry: null, anime: null }
 
 /** What she has there now of each of the titles, by its number. */
 const holdingsOf = (
   ask: Ask,
   user: string,
   groups: ReadonlyMap<string, readonly ServiceChange[]>,
+  together?: number,
 ) =>
   Effect.gen(function* () {
     const found = new Map<string, Holding>()
     for (const ids of chunks([...groups.keys()], NUMBERS_AT_ONCE)) {
-      const answered = yield* ask('GET', '/library-entries', {
-        ...mine(user),
-        'filter[animeId]': ids.join(','),
-        include: 'anime',
-        'page[limit]': String(NUMBERS_AT_ONCE),
-      })
+      const answered = yield* ask(
+        'GET',
+        '/library-entries',
+        {
+          ...mine(user),
+          'filter[animeId]': ids.join(','),
+          include: 'anime',
+          'page[limit]': String(NUMBERS_AT_ONCE),
+        },
+        undefined,
+        together,
+      )
       const rows = yield* rowsOf(answered)
       const included = includedIn(answered.body)
       for (const row of rows) {
-        const entry = entryOf(row)
-        const anime = entry && animeOf(included.get(`anime ${entry.anime}`))
-        if (!entry || !anime || !ids.includes(entry.anime))
+        const number = idOf(relatedOf(row, 'anime'))
+        if (number === null || !ids.includes(number))
           return yield* invalid(answered.status)
-        found.set(entry.anime, { entry, anime })
+        const entry = entryOf(row)
+        const anime = animeOf(included.get(`anime ${number}`))
+        found.set(number, { entry, anime, ...(!entry && { unread: true }) })
       }
       if (rows.length !== countOf(field(field(answered.body, 'meta'), 'count')))
         return yield* invalid(answered.status)
@@ -717,28 +781,49 @@ const save = (
     if (REFUSED.has(answered.status)) return null
     if (answered.status >= 400) return yield* failed(answered)
     const row = field(answered.body, 'data')
+    const own = attributesOf(row)
     const saved = idOf(row)
-    const status = field(attributesOf(row), 'status')
+    const status = field(own, 'status')
     if (saved === null || !isStatus(status))
       return yield* invalid(answered.status)
-    return { id: saved, status }
+    return {
+      id: saved,
+      status,
+      startedAt: instantOf(field(own, 'startedAt')),
+      finishedAt: instantOf(field(own, 'finishedAt')),
+      progressedAt: instantOf(field(own, 'progressedAt')),
+    }
   })
+
+const DATES = ['startedAt', 'finishedAt', 'progressedAt'] as const
+
+const isAt = (at: string | null, other: string | null) =>
+  at === other ||
+  (at !== null && other !== null && Date.parse(at) === Date.parse(other))
 
 const put = (
   ask: Ask,
   user: string,
   anime: string,
   entry: KitsuEntry | null,
-  { attributes, status, progressedAt }: NonNullable<KitsuPlan['save']>,
+  { attributes, status, dates, finishes }: NonNullable<KitsuPlan['save']>,
 ) =>
   Effect.gen(function* () {
     let saved = yield* save(ask, user, anime, entry?.id ?? null, attributes)
     if (saved === null) return false
     // Its own rules moved it: a paused one with its last episode is finished.
     if (saved.status !== status)
-      saved = yield* save(ask, user, anime, saved.id, { status })
-    if (saved !== null && progressedAt !== null)
-      yield* save(ask, user, anime, saved.id, { progressedAt })
+      saved = yield* save(ask, user, anime, saved.id, {
+        status,
+        ...(finishes && dates),
+      })
+    if (saved === null || finishes) return true
+    const lacks = DATES.flatMap((name) => {
+      const at = dates[name]
+      return at === undefined || isAt(saved[name], at) ? [] : [[name, at]]
+    })
+    if (lacks.length > 0)
+      yield* save(ask, user, anime, saved.id, Object.fromEntries(lacks))
     return true
   })
 
@@ -747,43 +832,64 @@ const writeList = (ask: Ask, changes: readonly ServiceChange[]) =>
     const known = changes.filter(isKitsu)
     const leftOut = changes.filter((change) => !isKitsu(change))
     if (known.length === 0) return { leftOut }
-    const until = (yield* Clock.currentTimeMillis) + WRITE_MS
+    const until = (yield* Clock.currentTimeMillis) + KITSU_WRITE_MS
     const groups = Map.groupBy(known, ({ title }) => title.ids.kitsu!)
     const user = yield* userOf(ask)
+    const planned = (held: ReadonlyMap<string, Holding>, anime: string) => {
+      const own = groups.get(anime)!
+      const { entry, anime: about, unread } = held.get(anime) ?? NO_ENTRY
+      const plan: KitsuPlan = unread
+        ? { leftOut: own }
+        : planOf(own, entry, about)
+      return { own, entry, plan }
+    }
+    /** What is there right now of some of them. */
+    const lookAgain = (ids: readonly string[], together?: number) =>
+      holdingsOf(
+        ask,
+        user,
+        new Map(ids.map((id) => [id, groups.get(id)!])),
+        together,
+      )
     const held = yield* holdingsOf(ask, user, groups)
     const gone: string[] = []
-    const saves: (() => ReturnType<typeof put>)[] = []
-    const of = new Map<(typeof saves)[number], readonly ServiceChange[]>()
-    for (const [anime, own] of groups) {
-      const { entry, anime: about } = held.get(anime) ?? {
-        entry: null,
-        anime: null,
-      }
-      const plan = planOf(own, entry, about)
-      leftOut.push(...plan.leftOut)
-      if (plan.remove && entry) gone.push(entry.id)
-      if (!plan.save) continue
-      const next = plan.save
-      const run = () => put(ask, user, anime, entry, next)
-      saves.push(run)
-      of.set(
-        run,
-        own.filter((one) => !plan.leftOut.includes(one)),
-      )
+    const saves: string[] = []
+    for (const anime of groups.keys()) {
+      const { plan } = planned(held, anime)
+      if (plan.remove) gone.push(anime)
+      else if (plan.save) saves.push(anime)
+      else leftOut.push(...plan.leftOut)
     }
-    // By their own numbers alone: with any other filter, or none, it would
-    // take more than these.
+    // The first look only says what there is to do. She may move any of them
+    // while the others go, so each is looked at again right before its write.
     for (const ids of chunks(gone, NUMBERS_AT_ONCE)) {
+      const now = yield* lookAgain(ids, 2)
+      const out = ids.flatMap((anime) => {
+        const { own, entry, plan } = planned(now, anime)
+        if (plan.remove && entry) return [entry.id]
+        leftOut.push(...own)
+        return []
+      })
+      if (out.length === 0) continue
+      // By their own numbers alone: with any other filter, or none, it would
+      // take more than these.
       const answered = yield* ask('DELETE', '/library-entries/_bulk', {
-        'filter[id]': ids.join(','),
+        'filter[id]': out.join(','),
       })
       if (answered.status >= 400 && answered.status !== 404)
         return yield* failed(answered)
     }
-    for (const run of saves) {
+    for (const anime of saves) {
       if ((yield* Clock.currentTimeMillis) > until)
         return yield* new SourceFailure({ reason: 'EPACED', transient: true })
-      if (!(yield* run())) leftOut.push(...of.get(run)!)
+      // Kitsu refuses a second entry of one title by itself.
+      const now = held.get(anime)?.entry
+        ? yield* lookAgain([anime], TOGETHER)
+        : held
+      const { own, entry, plan } = planned(now, anime)
+      const saved =
+        !plan.save || (yield* put(ask, user, anime, entry, plan.save))
+      leftOut.push(...(saved && !plan.remove ? plan.leftOut : own))
     }
     return { leftOut }
   })
@@ -796,13 +902,13 @@ export const kitsuService = (
 ): LiveService => {
   /** When each Pessoa's last requests went. */
   const recent = new Map<string, number[]>()
-  const turnOf = (person: string) =>
+  const turnOf = (person: string) => (together: number) =>
     Effect.gen(function* () {
       const now = yield* Clock.currentTimeMillis
       for (const [other, times] of recent)
         if ((times.at(-1) ?? 0) + windowMs <= now) recent.delete(other)
       const times = recent.get(person) ?? []
-      const oldest = times.at(-AT_ONCE)
+      const oldest = times.at(together - 1 - AT_ONCE)
       const at = oldest === undefined ? now : Math.max(now, oldest + windowMs)
       recent.set(person, [...times.slice(1 - AT_ONCE), at])
       if (at > now) yield* Effect.sleep(Duration.millis(at - now))
@@ -847,7 +953,7 @@ export const kitsuService = (
     read: (person, cursor, lease) =>
       asking(person, lease, (ask) => readList(ask, cursor)).pipe(
         Effect.timeoutOrElse({
-          duration: READ_LIMIT,
+          duration: Duration.millis(KITSU_READ_MS),
           orElse: () =>
             Effect.fail(
               new SourceFailure({ reason: 'timed out', transient: true }),

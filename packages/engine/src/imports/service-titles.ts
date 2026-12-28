@@ -88,6 +88,8 @@ const episodeAfter = (
   }
 }
 
+const NO_DATES = { started: null, progressed: null, finished: null }
+
 /** The entry after a change. An Episódio has one watch. */
 const after = (entry: ServiceEntry, change: ServiceChange): ServiceEntry => {
   const { title } = change
@@ -122,12 +124,13 @@ const after = (entry: ServiceEntry, change: ServiceChange): ServiceEntry => {
       return without(entry, 'rating', 'exact', 'ratedAt')
     case 'state':
       return {
-        ...without(entry, 'stateAt'),
+        ...without(entry, 'stateAt', 'dates'),
         state: change.state,
         ...(change.at !== null && { stateAt: change.at }),
+        ...(change.dates && { dates: { ...NO_DATES, ...change.dates } }),
       }
     case 'unlisted':
-      return without(entry, 'state', 'stateAt')
+      return without(entry, 'state', 'stateAt', 'dates')
   }
 }
 
@@ -178,6 +181,7 @@ export const titlesOf = (
       ...(start?.ratedAt !== undefined && { ratedAt: start.ratedAt }),
       ...(start?.state !== undefined && { state: start.state }),
       ...(start?.stateAt !== undefined && { stateAt: start.stateAt }),
+      ...(start?.dates !== undefined && { dates: start.dates }),
       since: had.get(key)?.since ?? today,
       ...textFields(change.title),
     }
@@ -187,11 +191,15 @@ export const titlesOf = (
     read.listed === undefined
       ? null
       : new Set(read.listed.map((id) => `${service.numbers[0]}:${id}`))
+  const withheld = new Set(read.withheld)
   const gone = new Set(
     [...had.keys()].filter(
       (key) =>
-        ((read.whole || complete.has(key)) && !entries.has(key)) ||
-        (there !== null && !there.has(key) && !entries.has(key)),
+        !withheld.has(key) &&
+        !entries.has(key) &&
+        (read.whole ||
+          complete.has(key) ||
+          (there !== null && !there.has(key))),
     ),
   )
   for (const [key, entry] of entries)

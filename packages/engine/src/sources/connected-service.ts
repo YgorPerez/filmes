@@ -130,9 +130,40 @@ export type ServiceState =
  * title leaves with this change. It stays in the others, which may be hers. */
 type Leaves = readonly ServiceState[]
 
+/** The dates of an entry, on a service that `counts`: one for all that was
+ * watched last, and not one for each episode. */
+export interface EntryDates {
+  readonly started: string | null
+  readonly progressed: string | null
+  readonly finished: string | null
+}
+
+/** An entry as the Finder last read it, on a service that `counts`. */
+export interface AgreedEntry {
+  /** Its last episode seen; of a film, 1. */
+  readonly seen: number
+  readonly rating: number | null
+  readonly exact?: number | undefined
+  readonly state: ServiceState | null
+}
+
+/** What a write to a service that `counts` goes by, besides its change. */
+interface WriteBasis {
+  /** The entry as the Finder knows it, null for none. What is otherwise there
+   * by now she moved, and the write leaves it. Absent: nobody looked, and
+   * nothing is lowered. */
+  readonly agreed?: AgreedEntry | null
+  /** To or from the service: the dates of the entry. In an undo, the ones to
+   * put back, only those that the Finder moved. */
+  readonly dates?: Partial<EntryDates>
+  /** The day that the Finder itself gave there to a watch that leaves. */
+  readonly wrote?: string
+}
+
 /** One change of her list, to or from a service. `at` is when it happened, a
  * day or an instant in ISO 8601; null when nobody knows. */
-export type ServiceChange =
+export type ServiceChange = WriteBasis & Change
+type Change =
   | {
       readonly change: 'watched'
       readonly title: ServiceTitle
@@ -167,9 +198,6 @@ export type ServiceChange =
       readonly title: ServiceTitle
       /** Only these viewings of an `unwatched` title. */
       readonly plays?: readonly string[]
-      /** On a service that `counts`: the number that it and the Finder agree
-       * on. With any other one there, or none here, nothing is lowered. */
-      readonly counted?: number
       readonly leaves?: Leaves
     }
 
@@ -188,6 +216,13 @@ export interface ServiceRead {
   /** Every title she has there now, by its own number, when the service can
    * only say that of what left: the ones not here are gone. */
   readonly listed?: readonly string[]
+  /** The titles she has there that this read does not tell, for being adult or
+   * impossible to read: each by the first of the service's own `numbers`, as
+   * `kitsu:66`, and with nothing else of it. They are not told, which is not
+   * the same as gone: what was known of them stays, nothing goes there, and an
+   * undo leaves them. A service that keeps some back refuses their writes too,
+   * since a later read of changes alone may not name them again. */
+  readonly withheld?: readonly string[]
 }
 
 /** What a write left out: the title is not one the service knows, or it has no

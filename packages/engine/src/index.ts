@@ -937,6 +937,7 @@ export {
   type LiveService,
   type NumberBase,
   type ServiceAccess,
+  type AgreedEntry,
   type ServiceChange,
   type ServiceConnection,
   type ServiceRead,

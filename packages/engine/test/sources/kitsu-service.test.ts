@@ -4,12 +4,18 @@ import { Effect } from 'effect'
 import { afterEach, expect, test, vi } from 'vite-plus/test'
 import {
   ACCESS_REVOKED,
+  type AgreedEntry,
   kitsuService,
   makeEngine,
   type ServiceChange,
   type ServiceRead,
 } from '../../src/index.ts'
 import { useFixture } from '../fixture.ts'
+import { LEASE_MS } from '../../src/imports/service-agreement.ts'
+import {
+  KITSU_READ_MS,
+  KITSU_WRITE_MS,
+} from '../../src/sources/kitsu-service.ts'
 import { KitsuSite, refusal, type KitsuEntry } from './kitsu-site.ts'
 import { KitsuLogins, onNetwork } from './kitsu-logins.ts'
 
@@ -84,10 +90,15 @@ const watched = (number: number, at: string | null = null): ServiceChange => ({
   title: { ...show, kind: 'episode', number },
   at,
 })
-const unwatched = (number: number, counted?: number): ServiceChange => ({
+/** `seen`: what the Finder knows as the last one there. */
+const unwatched = (
+  number: number,
+  seen?: number,
+  state: AgreedEntry['state'] = 'paused',
+): ServiceChange => ({
   change: 'unwatched',
   title: { ...show, kind: 'episode', number },
-  ...(counted !== undefined && { counted }),
+  ...(seen !== undefined && { agreed: { seen, rating: 8, exact: 15, state } }),
 })
 const rated = (rating: number): ServiceChange => ({
   change: 'rated',
@@ -135,7 +146,17 @@ test('an entry is its episodes in order, its Nota and its state, by the numbers 
     episode(2, null),
     episode(3, entry.progressedAt),
     { change: 'rated', exact: 15, title, rating: 8, at: entry.updatedAt },
-    { change: 'state', title, state: 'watching', at: entry.updatedAt },
+    {
+      change: 'state',
+      title,
+      state: 'watching',
+      at: entry.updatedAt,
+      dates: {
+        started: null,
+        progressed: entry.progressedAt,
+        finished: null,
+      },
+    },
   ])
   expect(list.changes[5]).toMatchObject({
     change: 'watched',
@@ -149,7 +170,10 @@ test('an entry is its episodes in order, its Nota and its state, by the numbers 
 test('an adult title stops at the boundary, whichever of the two fields says so', async () => {
   const { site, read, write } = useKitsu()
   site.put(66, { progress: 2, ratingTwenty: 20 }).put(11, { progress: 1 })
-  expect(JSON.stringify(await read())).not.toMatch(/Hidden|"66"/)
+  const list = await read()
+  // Only its number, so that nobody takes it for gone.
+  expect(list.withheld).toEqual(['kitsu:66'])
+  expect(JSON.stringify(list)).not.toMatch(/Hidden|"66"/)
   site.remove(66)
   const adult: ServiceChange = {
     change: 'watched',
@@ -160,9 +184,13 @@ test('an adult title stops at the boundary, whichever of the two fields says so'
   expect(site.written).toEqual([])
 })
 
-test('an answer that does not say whether a title is adult is no answer', async () => {
+test.each([
+  ['says nothing of being adult', 'nsfw', 'nsfw'],
+  ['has a count nobody knows', 'progress', 'entry'],
+] as const)('an entry that %s is kept back alone', async (_, name, kind) => {
   const { site, read } = useKitsu()
-  site.put(11, { progress: 1 })
+  const said = vi.spyOn(console, 'log').mockImplementation(() => {})
+  site.put(11, { progress: 1 }).put(7442, { progress: 2 })
   const real = site.fetch
   const page = (await (
     await real(
@@ -179,13 +207,22 @@ test('an answer that does not say whether a title is adult is no answer', async 
         },
       },
     )
-  ).json()) as { included: { attributes: Record<string, unknown> }[] }
-  delete page.included[0]!.attributes.nsfw
+  ).json()) as Record<
+    'data' | 'included',
+    { attributes: Record<string, unknown> }[]
+  >
+  delete page[kind === 'nsfw' ? 'included' : 'data'][0]!.attributes[name]
   site.answers.push(
     Response.json({ data: [{ id: '4200', type: 'users' }] }),
     Response.json(page),
   )
-  expect(await read()).toEqual({ failed: 'HTTP 200 invalid_response' })
+  const list = await read()
+  expect(list).toMatchObject({ whole: true, withheld: ['kitsu:11'] })
+  expect(summary(list).episodes).toEqual([1, 2])
+  const warned = JSON.stringify(said.mock.calls)
+  said.mockRestore()
+  expect(warned).toContain(`read withheld 1 with no usable ${kind}`)
+  expect(warned).not.toMatch(/Naruto|"11"|:11/)
 })
 
 const at = '2026-11-01T10:00:00.000Z'
@@ -384,7 +421,7 @@ test('a finished entry without its last episode is being watched, with its dates
   const { site, write } = useKitsu()
   const dates = { startedAt: NOON, finishedAt: NOON, progressedAt: NOON }
   site.put(11, { status: 'completed', progress: 12, ...dates })
-  await write(unwatched(12, 12))
+  await write(unwatched(12, 12, 'completed'))
   expect(site.of(11)).toMatchObject({
     status: 'current',
     progress: 11,
@@ -392,7 +429,7 @@ test('a finished entry without its last episode is being watched, with its dates
   })
   // One seen more than once counts another viewing.
   site.put(11, { status: 'completed', progress: 12, reconsumeCount: 1 })
-  const out = unwatched(12, 12)
+  const out = unwatched(12, 12, 'completed')
   expect((await write(out)).leftOut).toEqual([out])
   expect(site.of(11)).toMatchObject({ progress: 12, reconsumeCount: 1 })
 })
@@ -549,6 +586,59 @@ test('what Kitsu refuses or has no place for is left out, and the rest goes', as
   site.asked.length = 0
   await write(nota)
   expect(site.asked).toEqual([])
+})
+
+/** The Finder's basis for a raise of an entry it knows at 1. */
+const raised = (kitsu: number): ServiceChange => ({
+  change: 'watched',
+  title: {
+    kind: 'episode',
+    ids: { kitsu: String(kitsu) },
+    anime: true,
+    number: 2,
+  },
+  at: null,
+  agreed: { seen: 1, rating: null, state: 'watching' },
+})
+const LIST = Array.from({ length: 30 }, (_, i) => 1001 + i)
+
+test('one she moves while the others of a send go is hers, at any place in it', async () => {
+  const hers = { progress: 9, status: 'dropped' } as const
+  const useMany = () => {
+    const kitsu = useKitsu()
+    for (const id of LIST) {
+      kitsu.site.knows({ id, title: `Show ${id}`, episodes: 12 })
+      kitsu.site.put(id, { progress: 1 })
+    }
+    return kitsu
+  }
+  // The last one while the first ones go, one in the middle, and the next.
+  for (const [at, moved] of [
+    [12, 1030],
+    [12, 1012],
+    [40, 1022],
+  ] as const) {
+    const { site, write } = useMany()
+    let asked = 0
+    site.onRequest = () => {
+      if (++asked === at) site.put(moved, hers)
+    }
+    const { leftOut } = await write(...LIST.map(raised))
+    // Even that episode, which is there by now, is of hers.
+    expect(leftOut).toEqual([raised(moved)])
+    expect(site.of(moved)).toMatchObject(hers)
+    expect(
+      LIST.filter((id) => id !== moved && site.of(id)!.progress !== 2),
+    ).toEqual([])
+  }
+})
+
+test('a full read and a full send, one after the other, end before the lease of a sync', () => {
+  // A request may be under way as each one ends, and takes 30 seconds at most.
+  const request = 30_000
+  expect(KITSU_READ_MS + KITSU_WRITE_MS + request).toBeLessThanOrEqual(
+    LEASE_MS - 30_000,
+  )
 })
 
 test('no more than eight requests go in fifteen seconds', async () => {

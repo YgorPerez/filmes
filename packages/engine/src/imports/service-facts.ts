@@ -86,6 +86,7 @@ export function joined(
     ...(kept.ratedAt !== undefined && { ratedAt: kept.ratedAt }),
     ...(kept.state !== undefined && { state: kept.state }),
     ...(kept.stateAt !== undefined && { stateAt: kept.stateAt }),
+    ...(kept.dates !== undefined && { dates: kept.dates }),
     watched: [
       ...watched,
       ...kept.watched.filter(

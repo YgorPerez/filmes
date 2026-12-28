@@ -81,7 +81,7 @@ import {
 } from './service-list.ts'
 import { matchEntries, type Match } from './service-match.ts'
 import { mappedOf } from './service-snapshot.ts'
-import { lastWatched, numbered, sameWatch } from './service-titles.ts'
+import { keyOf, lastWatched, numbered, sameWatch } from './service-titles.ts'
 import { dropUndo, readUndo, undoIsDue, undoOf } from './service-undo.ts'
 import { reloadPersonTrakt, requireImportTables } from './trakt.ts'
 
@@ -436,7 +436,7 @@ const waitingOf = (
       title,
       entry: {
         ...(match.placed !== null
-          ? without(entry, 'rating', 'ratedAt', 'state', 'stateAt')
+          ? without(entry, 'rating', 'ratedAt', 'state', 'stateAt', 'dates')
           : match.named
             ? entry
             : without(entry, 'name', 'slug')),
@@ -771,8 +771,25 @@ export const readAndBring = Effect.fnUntraced(function* (
       reason: 'mapping changed',
       transient: false,
     })
+  // One placed before that turns out to be adult is told no more, and that is
+  // no removal of hers: what was known of it stays.
+  const hidden = new Set(
+    asked.flatMap(({ key }, i) =>
+      matches[i]!.kind === 'adult' && placed.has(key) ? [key] : [],
+    ),
+  )
+  const withheld = hidden.size
+    ? placedRead.changes.flatMap(({ title }, i) =>
+        hidden.has(keyOf(service, title) ?? '')
+          ? [title, read.changes[i]!.title].flatMap(({ ids }) =>
+              Object.entries(ids).map(([base, id]) => `${base}:${id}`),
+            )
+          : [],
+      )
+    : []
   const placing = asked.flatMap((entry, i): Placing[] => {
     const match = matches[i]!
+    if (hidden.has(entry.key)) return []
     // Still with no place, and nothing new of it.
     const same =
       match.kind === 'kept' &&
@@ -850,7 +867,7 @@ export const readAndBring = Effect.fnUntraced(function* (
           unmatched: waiting.length,
         })
   const brought = yield* withRecord(record, apply)
-  return brought && { brought, placed }
+  return brought && { brought, placed, withheld }
 })
 
 const childNow = (person: Person) =>
@@ -1131,6 +1148,8 @@ export const serviceSummary = Effect.fnUntraced(function* (input: {
             row.field === 'watched' &&
             row.value === null &&
             row.observed[service.id] === 'watched' &&
+            // One that waits to be sent may still leave.
+            row.counted?.[service.id] &&
             // An undo put it back there, as she asked.
             !isHeld(row, service.id),
         ).length

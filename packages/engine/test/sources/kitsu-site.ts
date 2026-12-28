@@ -95,6 +95,8 @@ export class KitsuSite {
   readonly answers: Response[] = []
   /** What happens there right before it answers the next question. */
   readonly before: Array<(asked: string) => void> = []
+  /** What happens there right before any request, a write too. */
+  onRequest: ((method: string, path: string) => void) | null = null
   token = 'kitsu_at_1'
   account = 4200
   /** Her password there; her name is `LOGIN`. */
@@ -433,6 +435,7 @@ export class KitsuSite {
       return refusal(401, 'Invalid token')
     const method = init?.method ?? 'GET'
     const path = url.pathname.replace('/api/edge', '')
+    this.onRequest?.(method, `${path}${decodeURIComponent(url.search)}`)
     if (method !== 'GET')
       return this.write(
         method,
