@@ -1,0 +1,68 @@
+# A throwaway branch that is never merged: the whole Kotlin suite of the head of
+# ticket/4669-preparing, by test name, and pictures of the native player before
+# and after it. It publishes nothing and reads no secret.
+name: Preparing 4669
+'on':
+  push:
+    branches: [captures/4669-preparing]
+permissions:
+  contents: read
+concurrency:
+  group: preparing-4669
+  cancel-in-progress: true
+jobs:
+  kotlin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: cp captures/DownloadWaitCauses.kt packages/finder/modules/finder-device/android/src/test/java/
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+      - run: pnpm run prebuild
+        working-directory: packages/finder
+      - working-directory: packages/finder/android
+        env:
+          GRADLE_OPTS: >-
+            -Dorg.gradle.caching=true
+            -Dorg.gradle.internal.repository.max.retries=5
+            -Dorg.gradle.internal.repository.initial.backoff=2000
+        run: ./gradlew -PfinderNoEngine :finder-device:testDebugUnitTest --rerun --continue --init-script ../kotlin-forks.gradle
+      - name: Results by name
+        if: ${{ !cancelled() }}
+        run: |
+          python3 - <<'P'
+          import glob, xml.etree.ElementTree as E
+          ran = bad = skipped = 0
+          for f in sorted(glob.glob('packages/finder/modules/finder-device/android/build/test-results/testDebugUnitTest/TEST-*.xml')):
+              suite = E.parse(f).getroot()
+              name = suite.get('name').split('.')[-1]
+              cases = suite.findall('testcase')
+              fails = [c for c in cases if c.find('failure') is not None or c.find('error') is not None]
+              skips = [c for c in cases if c.find('skipped') is not None]
+              ran += len(cases); bad += len(fails); skipped += len(skips)
+              print('SUITE', name, 'ran', len(cases), 'failed', len(fails), 'skipped', len(skips), suite.get('time'))
+              if name in ('DownloadWaitTest', 'DownloadWaitCauses', 'PreparationWordsTest', 'PlayerPickTest', 'SourceTest', 'PickOverTheFilmTest'):
+                  for c in cases:
+                      print('CASE', name, c.get('name'), c.get('time'), 'FAILED' if c in fails else 'passed')
+              for c in fails:
+                  e = c.find('failure') if c.find('failure') is not None else c.find('error')
+                  lines = [l for l in (e.text or '').split('\n') if 'temestudo' in l or not l.startswith('\tat')][:14]
+                  print('RED', name, c.get('name')); print('\n'.join('  ' + l[:400] for l in lines))
+          for f in glob.glob('packages/finder/modules/finder-device/android/build/test-results/testDebugUnitTest/TEST-*DownloadWaitCauses.xml'):
+              for l in open(f, errors='replace'):
+                  if 'CAUSE ' in l: print(l.strip()[:400])
+          print('TOTAL ran', ran, 'failed', bad, 'skipped', skipped)
+          P
