@@ -253,13 +253,61 @@ test('one that is not ready is removed, and so is one whose time ends', async ()
 test('an entry of the link that a play came to use stays, though the link is closed or the server restarts', async () => {
   for (const restarts of [false, true]) {
     made++
+    // Another account, with the same ids.
+    closeCheckEntries()
     const { rd, device, open, close } = await links(useFixture())
     const { ticket } = await open()
     expect(await device()).toMatchObject({ status: 200 })
     if (restarts) closeCheckEntries()
-    await close(ticket!)
+    // Its own download goes, and then there is nothing more to delete.
+    expect(await close(ticket!)).toEqual({ deleted: true })
+    expect(await close(ticket!)).toEqual({ deleted: false })
     expect([...rd.torrents.keys()]).toEqual(['T1'])
   }
+})
+
+test.each([
+  ['before the first is closed', false],
+  ['after a restart', true],
+])(
+  'a report opened again %s has the same entry, which is removed once, with the last link',
+  async (_, restarts) => {
+    const { rd, open, close, changes } = await links(useFixture())
+    const first = await open()
+    if (restarts) closeCheckEntries()
+    const second = await open()
+    expect(second.ticket!.split('.')[1]).toBe('T1')
+    expect(changes().filter((path) => path.includes('addMagnet'))).toHaveLength(
+      1,
+    )
+    const removed = () =>
+      rd.log.filter((path) => path.startsWith('torrents/delete'))
+    await close(first.ticket!)
+    expect(removed()).toEqual([])
+    expect(await close(second.ticket!)).toEqual({ deleted: true })
+    await close(first.ticket!)
+    expect(removed()).toEqual(['torrents/delete/T1'])
+    expect(rd.torrents.size + rd.downloads.size).toBe(0)
+  },
+)
+
+test('an error of a report opened again leaves the entry to the first link', async () => {
+  const { rd, open, close } = await links(useFixture())
+  const { ticket } = await open()
+  rd.hooks.set('unrestrict/link', () => rejected(503, 19))
+  expect(await open()).toHaveProperty('error')
+  expect([...rd.torrents.keys()]).toEqual(['T1'])
+  expect(await close(ticket!)).toEqual({ deleted: true })
+  expect(rd.torrents.size).toBe(0)
+})
+
+test('an answer with no download asks for the removal of none', async () => {
+  const { rd, open } = await links(useFixture())
+  rd.hooks.set('unrestrict/link', () => Response.json({}))
+  expect(await open()).toEqual({ error: 'provider_unavailable' })
+  expect(rd.log.filter((path) => path.includes('delete'))).toEqual([
+    'torrents/delete/T1',
+  ])
 })
 
 test('after a restart the link still removes its own entry', async () => {

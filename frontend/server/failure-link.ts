@@ -20,6 +20,7 @@ import {
   isCheckEntry,
   moment,
   recordEntry,
+  stillOurs,
   takeEntry,
   type Entry,
 } from './check-entries'
@@ -39,8 +40,8 @@ function sealed(text: string, key: string) {
   return Buffer.concat([nonce, cipher.getAuthTag(), body]).toString('base64url')
 }
 
-/** What was added for this: the download and the torrent, each only when the account
- * did not have it. Signed with the account's own key: it deletes nothing else of the
+/** What this server added for a link: the download and the torrent, each only when the
+ * account did not have it from somebody else. Signed with the account's own key: it deletes nothing else of the
  * Casa's, and still works after a deploy. */
 const ticketOf = (key: string, download: string, torrent: string) => {
   const mac = createHmac('sha256', key)
@@ -51,7 +52,11 @@ const ticketOf = (key: string, download: string, torrent: string) => {
 
 const noList = () => new Failure('provider_unavailable')
 
-/** The file's link, and what this added for it: what the Casa already had stays.
+/** The open links that use each torrent added for one, by its id. After a restart only
+ * the ones opened since: closing the last of them removes it. */
+const using = new Map<string, Set<string>>()
+
+/** The file's link, and what is this server's own of it: what the Casa already had stays.
  * Decision of the Owner (#5008): the whole account is read before the add, an entry
  * that was there is only read, and without the list nothing is asked for. Opening a
  * report is no Play. */
@@ -67,15 +72,17 @@ async function openedFile(
   // A check may be looking at the torrent.
   const end = await turnToCheck(client, source, signal)
   if (!end) throw noList()
-  const mine: Entry[] = []
+  const added: Entry[] = []
   try {
     const { entry, ours } = await addedEntry(client, source, signal, noList)
-    if (ours) mine.push(entry)
-    // Off the record that a check deletes from.
-    else if (!(await takeEntry(entry))) throw new Failure('no_source')
+    if (ours) added.push(entry)
+    // One that another link added goes on as that. Any other is the Casa's, off the
+    // record that a check deletes from.
+    const own = ours || stillOurs(entry)
+    if (!own && !(await takeEntry(entry))) throw new Failure('no_source')
     const ready = await client.ready(entry.id, source, signal, {
-      mayPrepare: () => ours && isCheckEntry(entry),
-      atOnce: !ours,
+      mayPrepare: () => own && isCheckEntry(entry),
+      atOnce: !own,
     })
     if (ready.link === undefined) throw new Failure('no_source')
     // Not cancelled once sent: nobody else would know of the download.
@@ -84,14 +91,20 @@ async function openedFile(
       ready,
       AbortSignal.timeout(10_000),
     )
-    const link: Entry = { kind: 'downloads', id: download ?? '' }
-    if (!before.ids.has(link.id) && recordEntry(client.account, link, sent))
-      mine.push(link)
-    if (!url || !download) throw new Failure('provider_unavailable')
-    return { url, mine }
+    if (!download) throw new Failure('provider_unavailable')
+    const link: Entry = { kind: 'downloads', id: download }
+    const newLink =
+      !before.ids.has(download) && recordEntry(client.account, link, sent)
+    if (newLink) added.push(link)
+    if (!url) throw new Failure('provider_unavailable')
+    return {
+      url,
+      download: newLink || stillOurs(link) ? download : '',
+      torrent: own ? entry.id : '',
+    }
   } catch (error) {
     const time = AbortSignal.timeout(10_000)
-    for (const entry of mine)
+    for (const entry of added)
       await removeAdded(client, entry, time, 'failure link')
     throw error
   } finally {
@@ -163,13 +176,15 @@ export function failureLinks(engine: Engine, as: As): FailureLinks {
     open: (file, sealingKey) =>
       withKey(async (key) => {
         const signal = AbortSignal.timeout(30_000)
-        const { url, mine } = await openedFile(realDebrid(key), file, signal)
-        const idOf = (kind: Entry['kind']) =>
-          mine.find((entry) => entry.kind === kind)?.id ?? ''
-        return {
-          link: sealed(url, sealingKey),
-          ticket: ticketOf(key, idOf('downloads'), idOf('torrents')),
-        }
+        const { url, download, torrent } = await openedFile(
+          realDebrid(key),
+          file,
+          signal,
+        )
+        const ticket = ticketOf(key, download, torrent)
+        if (torrent)
+          using.set(torrent, (using.get(torrent) ?? new Set()).add(ticket))
+        return { link: sealed(url, sealingKey), ticket }
       }),
     close: (ticket) =>
       withKey(async (key) => {
@@ -183,9 +198,13 @@ export function failureLinks(engine: Engine, as: As): FailureLinks {
         )
           return { error: 'invalid_ticket' }
         const client = realDebrid(key)
-        if (download) await remove(client, 'downloads', download)
-        if (torrent) await remove(client, 'torrents', torrent)
-        return { deleted: true }
+        const link = download && (await remove(client, 'downloads', download))
+        const others = using.get(torrent)
+        others?.delete(ticket)
+        if (!torrent || others?.size) return { deleted: Boolean(link) }
+        using.delete(torrent)
+        const entry = await remove(client, 'torrents', torrent)
+        return { deleted: entry || Boolean(link) }
       }),
   }
 }
