@@ -1919,12 +1919,13 @@ test('the sender and receiver skip a dead end during recovery without asking for
   link.send({ type: 'title', film: title.film, position: title.position })
   await settle()
   expect(link.state().frame).toMatchObject({ source: 1, sources: [1, 3, 4] })
+  expect(of('conversao')).toEqual([])
   player.heard({ failed: 'media_error' })
   await settle()
   expect(of('conversao')).toEqual([])
   expect(video.url).toBe('https://private.example/2')
   expect(link.state().frame).toMatchObject({ source: 3 })
   expect(of('resolver')[0]).toMatchObject({
-    capabilities: { convertLinks: true, skipUnplayable: true },
+    capabilities: { cast: true, convertLinks: true, skipUnplayable: true },
   })
 })

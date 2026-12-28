@@ -1294,3 +1294,85 @@ test('each TV choice reports its own conversion route even when the first key ca
     url: viaRealDebrid('b'),
   })
 })
+
+test('Cast prefers stereo over surround while native phone and TV keep the first playable MP4', async () => {
+  const { site, device, rd } = await casa(
+    useFixture(),
+    ['real-debrid'],
+    [
+      [
+        'a',
+        {
+          held: true,
+          filename: 'a.1080p.mp4',
+          name: 'Filme Dublado 1080p x264 AAC 5.1',
+        },
+      ],
+      [
+        'b',
+        {
+          held: true,
+          filename: 'b.1080p.mp4',
+          name: 'Filme Dublado 1080p x264 AAC 2.0',
+        },
+      ],
+    ],
+  )
+  const capabilities = { video: ['H.264'], audio: [], skipUnplayable: true }
+  const request = {
+    ...stepped,
+    sources: true,
+    context: { device: 'tv', network: 'unknown' },
+  }
+  const receiver = {
+    ...request,
+    capabilities: {
+      ...capabilities,
+      cast: true,
+      nativeContainers: ['mp4'],
+      convertLinks: true,
+    },
+  }
+  expect(await site(receiver)).toMatchObject({ fileId: idOf('b') })
+  expect(rd.log.filter((path) => path === 'unrestrict/link')).toHaveLength(1)
+  expect(await site({ ...receiver, failedFiles: [idOf('b')] })).toMatchObject({
+    fileId: idOf('a'),
+    download: expect.any(String),
+  })
+  for (const kind of ['phone', 'tv']) {
+    expect(
+      await device({
+        ...request,
+        context: { device: kind, network: 'wifi' },
+        capabilities,
+      }),
+    ).toMatchObject({ fileId: idOf('a') })
+  }
+})
+
+test('a TV browser that opens Matroska prefers the file it decodes over a conversion', async () => {
+  const { site } = await casa(
+    useFixture(),
+    ['real-debrid'],
+    [
+      ['a', { held: true, name: 'Filme Dublado 1080p x265 AAC' }],
+      ['b', { held: true, name: 'Filme Dublado 1080p x264 AAC' }],
+    ],
+  )
+  const capabilities = {
+    video: ['H.264'],
+    audio: [],
+    skipUnplayable: true,
+    nativeContainers: ['mp4', 'mkv'],
+    convertLinks: true,
+  }
+  const request = {
+    ...stepped,
+    context: { device: 'tv', network: 'unknown' },
+    capabilities,
+  }
+  expect(await site(request)).toMatchObject({ fileId: idOf('b') })
+  expect(
+    await site({ ...request, manual: true, expectedFile: idOf('a') }),
+  ).toMatchObject({ fileId: idOf('a') })
+})
