@@ -136,6 +136,7 @@ import {
   setAsideForAll,
   lacksAudio,
   listFiles,
+  mayHaveMore,
   otherLength,
   type FileTracks,
 } from './set-aside-files'
@@ -2112,9 +2113,6 @@ const lacksAll = (kept: KeptSource, needed: readonly string[]) =>
   !namesNone(kept) &&
   !guessedAudio(kept) &&
   !needed.some((code) => speaks(kept.audio, code))
-const hasFileId = <T extends { fileId?: string }>(
-  file: T,
-): file is T & { fileId: string } => file.fileId !== undefined
 /** Whether `file` may start by itself (#3937). */
 const mayStart = (
   { profile }: FilmPlayerProps,
@@ -2512,14 +2510,16 @@ function useSource(
     const aside = setAsideForAll(browserStorage(), needed)
     // One that played by itself in another language waits for hers too (#2705).
     if (!aside.has(kept.fileId!) && !lacksAll(kept, needed)) return false
-    const known = filesOf(titleOf(props))
-    const files = known.length
-      ? known
-      : (kept.sourceDetails ?? []).filter(hasFileId)
+    // What is kept with the link names no other file: only what this page
+    // listed, all of it, shows that none has hers.
+    const others = filesOf(titleOf(props)).filter(
+      ({ fileId }) => fileId !== kept.fileId,
+    )
     const cap = capOf(maxResolution)
     if (
-      files.length &&
-      !files.some(
+      others.length &&
+      !mayHaveMore(titleOf(props)) &&
+      !others.some(
         (file) =>
           !aside.has(file.fileId) &&
           eligibleChallenger(file, cap) &&
@@ -5939,15 +5939,17 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
         fileId?: string
         audio?: string[]
         failures?: Record<string, string>
+        more?: boolean
       }
     signal.throwIfAborted()
     remember(value.failures)
     listed(value)
     const { fileId, audio } = value
-    listFiles(titleOf(props), [
-      { fileId, audio },
-      ...(value.sourceDetails ?? []),
-    ])
+    listFiles(
+      titleOf(props),
+      [{ fileId, audio }, ...(value.sourceDetails ?? [])],
+      value.sourceDetails && value.more === true,
+    )
     if (value.advance)
       for (const _ of Object.keys(value.failures ?? {})) skipped()
     finish(response, value.advance?.reason, true)
@@ -6458,8 +6460,10 @@ export function useEarlySources(
       maxResolution: capOf(maxResolution),
     }
     post(props, 'resolver', request, undefined, signal)
-      .then((answer) => answer.json() as Promise<Listing>)
-      .then(({ sourceDetails }) => listFiles(titleOf(props), sourceDetails))
+      .then((answer) => answer.json() as Promise<Listing & { more?: boolean }>)
+      .then(({ sourceDetails, more = false }) =>
+        listFiles(titleOf(props), sourceDetails, more),
+      )
       .catch(() => undefined)
   })
   const title = props && cacheScope(props)

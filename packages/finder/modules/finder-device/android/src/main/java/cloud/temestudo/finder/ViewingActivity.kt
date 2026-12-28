@@ -3730,7 +3730,8 @@ open class ViewingActivity : Activity() {
         val kept = runCatching { parseSource(data) }.getOrNull() ?: return false
         if (kept.guessedAudio || !kept.lacks(wanted)) return false
         val listed = SourceDetail.list(data.optJSONArray("sourceDetails"))
-        return listed.isEmpty() || listed.any {
+        // An addon had still to answer.
+        return listed.isEmpty() || data.optBoolean("more") || listed.any {
             it.fileId != data.optString("fileId") && !it.unplayable && (it.resolution ?: 0) <= ceiling &&
                 (it.audio.none(::namesLanguage) || it.ambiguousAudio || it.assumedAudio || speaksLanguage(JSONArray(it.audio), wanted))
         }

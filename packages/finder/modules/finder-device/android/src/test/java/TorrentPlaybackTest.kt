@@ -461,6 +461,13 @@ class TorrentPlaybackTest {
     }
 
     @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun norWhileAnAddonHadStillToAnswer() {
+        profile("pt-BR")
+        playedLinkTo(17_000, debrid().among(listed(2, "b", "es")).put("more", true))
+        asksFirst()
+    }
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
     @Test fun norWhenSheAsksForTheOriginalAndItIsInAnother() {
         profile("original")
         playedLinkTo(17_000, debrid().among(hers).put("originalAudio", JSONArray(listOf("pt"))))
@@ -514,6 +521,13 @@ class TorrentPlaybackTest {
     @Test fun oneThatDoesNotSayItsLanguageStartsAtOnce() {
         profile("pt-BR")
         playedLinkTo(17_000, debrid().among(hers, audio = emptyList()))
+        startsAtOnce()
+    }
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun theOnlyOneOfTheTitleStartsAtOnce() {
+        profile("pt-BR")
+        playedLinkTo(17_000, debrid().among())
         startsAtOnce()
     }
 
