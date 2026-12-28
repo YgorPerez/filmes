@@ -19,7 +19,12 @@ import {
   type ServiceEntry,
 } from './service-list.ts'
 import { limitsOf, readLimits, weigh, writeLimits } from './service-limits.ts'
-import { agreements, coverage } from './service-agreement.ts'
+import {
+  agreements,
+  coverage,
+  mayBeStale,
+  ROWS_PER_TURN,
+} from './service-agreement.ts'
 import { factsOf } from './service-facts.ts'
 import { changeOf, keyOf, numbered, titlesOf, whole } from './service-titles.ts'
 import { storedImports, TRAKT_API_KIND } from './stored.ts'
@@ -125,7 +130,9 @@ export const sentThere = Effect.fnUntraced(function* (
 ) {
   const { id } = service
   const known = namesOf(service, read, had)
+  yield* Effect.yieldNow
   const covered = coverage(service, read)
+  const now = yield* Clock.currentTimeMillis
   const sent = new Map<string, ServiceChange>()
   const { today } = yield* Run
   const told = (all: readonly ServiceChange[]) =>
@@ -135,7 +142,9 @@ export const sentThere = Effect.fnUntraced(function* (
       new Map(),
       today,
     ).entries
+  let turn = 0
   for (const [place, row] of yield* agreements(person.slug)) {
+    if (++turn % ROWS_PER_TURN === 0) yield* Effect.yieldNow
     const waits = row.awaiting?.[id]
     const value = row.observed[id] ?? null
     if (
@@ -143,6 +152,8 @@ export const sentThere = Effect.fnUntraced(function* (
       waits === null ||
       value === null ||
       row.value === null ||
+      // It may only not show yet.
+      mayBeStale(row, id, service.staleMs, now) ||
       !covered(row)
     )
       continue
@@ -162,6 +173,7 @@ export const sentThere = Effect.fnUntraced(function* (
       ),
     )
   }
+  yield* Effect.yieldNow
   const all = { changes: [...sent.values()], cursor: null, whole: true }
   // As the read it is weighed with: an Episódio is of its show.
   const { changes } = service.episodeIds ? yield* numbered(all) : all
@@ -174,8 +186,11 @@ export const sentThere = Effect.fnUntraced(function* (
     const ids = { ...title.ids, ...same[0]?.ids }
     return [[place, { ...change, title: { ...title, ids } }] as const]
   })
+  yield* Effect.yieldNow
+  const entries = told(named.map(([, change]) => change))
+  yield* Effect.yieldNow
   return {
-    entries: told(named.map(([, change]) => change)),
+    entries,
     places: new Map(
       named.map(([place, change]) => [place, [...factsOf(told([change])[0])]]),
     ),
@@ -264,5 +279,6 @@ export const guardSnapshot = Effect.fnUntraced(function* (
     return yield* engineError(
       'source_unavailable',
       `muitos títulos sumiram do Trakt de ${person.name} de uma vez; nada foi apagado aqui`,
+      'trakt_stopped',
     )
 })

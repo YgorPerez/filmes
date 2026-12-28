@@ -526,7 +526,7 @@ test(
       '/meu-gosto/dados',
       '/meu-gosto/conta',
       '/meu-gosto/excluir-conta',
-      '/trakt',
+      '/servicos',
       '/pessoas/iara/entregar',
     ]) {
       expect((await page.goto(path))?.status(), path).toBe(403)

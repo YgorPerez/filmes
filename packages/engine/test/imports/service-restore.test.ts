@@ -1,7 +1,12 @@
 import { expect, test } from 'vite-plus/test'
-import { episodeHistory, exportMyData, restoreMyData } from '../../src/index.ts'
+import {
+  deleteMyAccount,
+  episodeHistory,
+  exportMyData,
+  restoreMyData,
+} from '../../src/index.ts'
 import { signUp } from '../data/accounts.ts'
-import { useFixture } from '../fixture.ts'
+import { onSqlite, useFixture } from '../fixture.ts'
 import { unzipStored } from './zip.ts'
 
 test('Restaurar counts the service files it skips and makes the restored watches and pauses hers', async () => {
@@ -61,3 +66,28 @@ test('Restaurar counts the service files it skips and makes the restored watches
     { show: 'tt9050701', state: 'paused', date: '2026-11-02', at: 1 },
   ])
 })
+
+test.skipIf(!onSqlite)(
+  'the record of what went to Trakt is in her export, no restore takes it, and it goes with her Conta',
+  async () => {
+    const f = useFixture()
+    const ana = await signUp(f, 'ana', 'Ana')
+    const beto = await signUp(f, 'beto', 'Beto')
+    const plays = `connected-services/${ana.person}/trakt-plays.json`
+    f.docs.write(plays, JSON.stringify({ sent: { tt9000101: 1 } }))
+    const { content: zip } = await f.ok(
+      exportMyData({ account: ana.account }),
+      {},
+      ana.as,
+    )
+    expect(String(unzipStored(zip).get(plays))).toContain('tt9000101')
+    await f.ok(
+      restoreMyData({ account: beto.account, zip, dryRun: false }),
+      {},
+      beto.as,
+    )
+    expect(f.docs.list(`connected-services/${beto.person}`)).toEqual([])
+    await f.ok(deleteMyAccount({ confirm: 'ana' }), {}, ana.as)
+    expect(f.docs.exists(plays)).toBe(false)
+  },
+)

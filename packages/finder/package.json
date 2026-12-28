@@ -11,6 +11,7 @@
     "./web-profile": "./web-profile.ts",
     "./pin-wait": "./pin-wait.ts",
     "./service-ids": "./service-ids.ts",
+    "./service-connections": "./service-connections.ts",
     "./watch-offers": "./watch-offers.ts",
     "./youtube": "./youtube.ts",
     "./ask-first": "./ask-first.ts",

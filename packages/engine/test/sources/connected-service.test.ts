@@ -20,6 +20,7 @@ import {
 import { ROOT, useFixture, type Fixture } from '../fixture.ts'
 import { tempFolder } from '../temp-folder.ts'
 import { FakeService } from './fake-service.ts'
+import { traktPage } from './trakt-paging.ts'
 
 const TOKEN = 'secret-token'
 
@@ -76,7 +77,12 @@ test('Trakt gives her whole list, each title by its own numbers', async () => {
   const farol = { kind: 'film', ids: { imdb: 'tt9000101', tmdb: '9001' } }
   expect(await ok(engine.run(read('teo')))).toEqual({
     changes: [
-      { change: 'watched', title: farol, at: '2025-02-03T19:00:00.000Z' },
+      {
+        change: 'watched',
+        title: farol,
+        at: '2025-02-03T19:00:00.000Z',
+        play: '1111111111',
+      },
       {
         change: 'rated',
         title: farol,
@@ -268,10 +274,10 @@ test('a failure logs the service and the status, never the token or the answer',
       said.push(parts.map(String).join(' '))
     })
   let refused = 418
-  vi.stubGlobal('fetch', async (_url: string, init?: RequestInit) =>
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) =>
     init?.method === 'POST' || refused === 418
       ? Response.json({ token: TOKEN }, { status: refused })
-      : Response.json([]),
+      : traktPage(new URL(url), []),
   )
   const fixture = useFixture()
   const engine = engineWith(fixture, { trakt: traktOf(TOKEN) }, null)

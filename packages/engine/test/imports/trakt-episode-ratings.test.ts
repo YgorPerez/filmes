@@ -102,18 +102,26 @@ test('Trakt ratings stay with the right episodes, independent of watch order and
   const other = 'tt9050712'
   writeFileSync(
     join(folder, 'trakt', 'get-me-history-episodes-1.json'),
-    JSON.stringify([{ episode: { ids: { imdb: episode } }, watched_at: at }]),
+    JSON.stringify({
+      pages: 1,
+      count: 1,
+      items: [{ episode: { ids: { imdb: episode } }, watched_at: at }],
+    }),
   )
   writeFileSync(
-    join(folder, 'trakt', 'get-me-ratings-episodes.json'),
-    JSON.stringify([
-      { episode: { ids: { imdb: other } }, rating: 5, rated_at: at },
-      {
-        episode: { ids: { imdb: episode } },
-        rating: 7,
-        rated_at: '2026-11-10T08:00:00Z',
-      },
-    ]),
+    join(folder, 'trakt', 'get-me-ratings-episodes-1.json'),
+    JSON.stringify({
+      pages: 1,
+      count: 2,
+      items: [
+        { episode: { ids: { imdb: other } }, rating: 5, rated_at: at },
+        {
+          episode: { ids: { imdb: episode } },
+          rating: 7,
+          rated_at: '2026-11-10T08:00:00Z',
+        },
+      ],
+    }),
   )
   const read = () =>
     ok(engine.run(syncService({ person, service: 'trakt', asked: true })))

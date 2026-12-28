@@ -1,8 +1,11 @@
 import { Context, type Effect } from 'effect'
-import type { Environment } from '../runtime/EngineError.ts'
+import type { DataStore } from '../data/DataStore.ts'
+import type { GitError } from '../data/git.ts'
+import type { EngineError, Environment } from '../runtime/EngineError.ts'
 import type { Run } from '../runtime/Run.ts'
 import type { ServiceId } from './service-ids.ts'
 import type { SourceFailure, Transport } from './Source.ts'
+import type { SqliteError } from '../sqlite/Sqlite.ts'
 
 // A connected service [connected service] (#4193, spec #4191): an account outside that a Pessoa connected and the Finder
 // reads and writes, or only writes. Each one is a `LiveService`, with only what differs from the others: the numbers it
@@ -123,6 +126,10 @@ export type ServiceState =
   | 'left'
   | 'completed'
 
+/** On a service where each state is a list of its own (`states`): the ones the
+ * title leaves with this change. It stays in the others, which may be hers. */
+type Leaves = readonly ServiceState[]
+
 /** One change of her list, to or from a service. `at` is when it happened, a
  * day or an instant in ISO 8601; null when nobody knows. */
 export type ServiceChange =
@@ -130,6 +137,8 @@ export type ServiceChange =
       readonly change: 'watched'
       readonly title: ServiceTitle
       readonly at: string | null
+      /** The number of this one viewing, on a service that counts `plays`. */
+      readonly play?: string
     }
   | {
       readonly change: 'rated'
@@ -145,6 +154,7 @@ export type ServiceChange =
       readonly title: ServiceTitle
       readonly state: ServiceState
       readonly at: string | null
+      readonly leaves?: Leaves
     }
   | {
       /** What it had of the title is gone: every watch, its rating, or its
@@ -152,6 +162,9 @@ export type ServiceChange =
        * everything else of it too. */
       readonly change: 'unwatched' | 'unrated' | 'unlisted'
       readonly title: ServiceTitle
+      /** Only these viewings of an `unwatched` title. */
+      readonly plays?: readonly string[]
+      readonly leaves?: Leaves
     }
 
 /** What a read brought. */
@@ -184,6 +197,20 @@ type OnHerAccount<A> = Effect.Effect<
   Environment | Run | Transport
 >
 
+/** What a write can meet besides: it keeps a record as it goes. */
+type OnHerRecord<A> = Effect.Effect<
+  A | null | typeof ACCESS_REVOKED,
+  SourceFailure | EngineError | GitError | SqliteError,
+  Environment | Run | Transport | DataStore
+>
+
+/** Runs one request that adds plays of the `titles` (IMDb), and keeps what
+ * its own answer says of them (`imports/service-plays.ts`). */
+export type NotePlays = <A>(
+  titles: readonly string[],
+  request: OnHerAccount<A>,
+) => OnHerRecord<A>
+
 /** A service that is on, over the connection the app keeps. */
 export interface LiveService {
   readonly id: ServiceId
@@ -201,6 +228,16 @@ export interface LiveService {
    * and go together, and some writes move the state by themselves. What a write
    * may be for it is in `imports/service-entry.ts`. */
   readonly oneEntry?: true
+  /** It counts every viewing: a watch sent twice is there twice, and only an
+   * `unwatched` with its `plays` spares the others. What goes there is in
+   * `imports/service-plays.ts`. */
+  readonly plays?: true
+  /** The states it has a place for, each one a list of its own; absent: all,
+   * and a title has one. */
+  readonly states?: Readonly<Record<'film' | 'show', readonly ServiceState[]>>
+  /** For how long after a write a read may still tell what was there before
+   * it, in milliseconds. Absent: never. */
+  readonly staleMs?: number
   /** Which account this is, in the service's own words, to know hers again as
    * she reconnects; null when it does not say. Absent: it cannot be known. */
   readonly account?: (
@@ -227,12 +264,14 @@ export interface LiveService {
     lease?: string,
   ) => OnHerAccount<{ readonly cursor: string }>
   /** Writes `changes`, in order of kind. Writing one twice changes nothing
-   * more there. */
+   * more there, but for a watch where it counts `plays`: each request of those
+   * goes through `notes`, since a later one may be refused. */
   readonly write: (
     person: string,
     changes: readonly ServiceChange[],
     lease?: string,
-  ) => OnHerAccount<ServiceWritten>
+    notes?: NotePlays,
+  ) => OnHerRecord<ServiceWritten>
 }
 
 /** The services that are on in this process, in the order they are sent to. */

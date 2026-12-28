@@ -493,6 +493,40 @@ test('an episode that Simkl answers under a title nobody can place stays here', 
   expect(await here()).toEqual(new Set(episodes))
 })
 
+test.each([1, 3])(
+  'nor is it taken for one of hers: unmarked here after %i syncs, it leaves Simkl',
+  async (syncs) => {
+    const { site, run, sync, here, anime, meanwhile } = await bothServices(
+      useAnime(),
+      false,
+      false,
+    )
+    await sync(2)
+    await run(watchlistAdd({ person, film: HARBOR }))
+    const episodes = [NARUTO_EPISODES[3]!]
+    await run(
+      markEpisodes({ person, show: NARUTO, episodes, date: '2026-11-19' }),
+    )
+    await sync(syncs)
+    expect(site.find({ simkl: anime.simkl })?.episodes).toHaveLength(1)
+    await run(unmarkEpisodes({ person, episodes }))
+    await run(watchlistRemove({ person, film: HARBOR }))
+    meanwhile.does = () =>
+      site.put({
+        kind: 'movies',
+        simkl: 78,
+        ids: { imdb: FILMS[4]! },
+        title: 'Another one',
+        status: 'completed',
+        watchedAt: '2026-11-19T20:00:00Z',
+      })
+    await sync(4)
+    expect(site.find({ simkl: anime.simkl })?.episodes ?? []).toEqual([])
+    expect(site.find({ imdb: HARBOR })).toBeUndefined()
+    expect(await here()).toEqual(new Set())
+  },
+)
+
 const STEPS = 10
 
 // Of the first 200, each of the first three lines fails without one thing: the look at Simkl before a whole title leaves in a
@@ -724,10 +758,17 @@ test.each(SEEDS)(
         simkl: takes ? back(before[1], simkl) : [],
       }).toEqual({ said, finder: [], simkl: [] })
       const { undo: record, stopped } = await summary('simkl')
-      expect({ said, stopped, record: undoes ? record : null }).toEqual({
+      // Over, and it says how much stayed there.
+      const over =
+        !undoes ||
+        (!record?.running &&
+          !record?.changes &&
+          (answer?.status !== 'undone' ||
+            (record?.stayed ?? 0) === answer.left))
+      expect({ said, stopped, over }).toEqual({
         said,
         stopped: null,
-        record: null,
+        over: true,
       })
       // An undo gives back what the Finder took: that is hers there again.
       for (const fact of simkl)

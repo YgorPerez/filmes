@@ -1,8 +1,6 @@
 import { SAVE_REFUSALS } from '@filmes/finder/words'
-import { Checkbox } from './shadcn/checkbox'
 import {
   EXAMPLE_PATH,
-  MY_TASTE,
   type LoginRefusal,
   googleLoginPath,
   JOIN_PATH,
@@ -14,19 +12,13 @@ import {
   claimLoginPath,
   personPath,
 } from '#/content/paths'
-import {
-  TRAKT_CONNECT,
-  TRAKT_DISCONNECT,
-  type TraktError,
-} from '#/content/gallery-search'
-import { LOGIN, TRAKT_SCREEN as TRAKT } from './account-labels'
+import { LOGIN } from './account-labels'
 import { Alert, PlainNotice } from './ds/notice'
-import { PageHead, PageHeader } from './ds/page-header'
+import { PageHead } from './ds/page-header'
 import { Panel } from './ds/panel'
 import type { ScreenBack } from './ds/screen-back'
 import { Input } from './shadcn/input'
 import { BrandBar } from './brand-bar'
-import { ReportProblem } from './report-button'
 import { SiteFooter } from './feed'
 import { NOTICES_PATH } from '#/content/paths'
 import { ENTRIES, TextColumn } from './legal-page'
@@ -272,117 +264,6 @@ export function Login({ refusal, deleted = false, back }: LoginProps) {
         <LoginIntro />
       </main>
       <SiteFooter width="login" still />
-    </div>
-  )
-}
-
-// `/trakt` (#295): any Pessoa with an email signs in with Google, consents and connects her own Trakt, or disconnects
-// it.
-
-type TraktPage =
-  | { status: 'unavailable' }
-  | { status: 'login' }
-  | { status: 'connected' | 'disconnected'; name: string }
-
-export function TraktScreen({
-  page,
-  error,
-  inApp = false,
-}: {
-  page: TraktPage
-  error?: TraktError
-  /** A Dono is logged in: the page sits in the app shell, with the way
-   * back to Importar (#274). */
-  inApp?: boolean
-}) {
-  const body = (
-    <main
-      className={`mx-auto flex w-full max-w-page flex-col gap-6 px-gutter min-[900px]:pt-6 ${inApp ? 'pt-2' : 'pt-6'}`}
-    >
-      <PageHeader
-        title={TRAKT.heading}
-        back={
-          inApp
-            ? { href: `${MY_TASTE}/importar`, label: TRAKT.back }
-            : undefined
-        }
-      />
-      {error && <Alert>{TRAKT.errors[error]}</Alert>}
-      <Panel id="trakt-history" title={TRAKT.title}>
-        <div className="flex flex-col items-start gap-3 text-body-m">
-          <TraktBody page={page} />
-        </div>
-      </Panel>
-      <p className="text-caption text-fg-2">{TRAKT.notEndorsed}</p>
-    </main>
-  )
-  if (inApp) return body
-  return (
-    <div className="flex min-h-dvh flex-col">
-      {body}
-      <ReportProblem />
-    </div>
-  )
-}
-
-/** What the connection holds: sign in, consent and connect, or the
- * connected account and the way to disconnect it. */
-function TraktBody({ page }: { page: TraktPage }) {
-  if (page.status === 'unavailable') return <p>{TRAKT.unavailable}</p>
-  if (page.status === 'login')
-    return (
-      <>
-        <p>{TRAKT.login}</p>
-        <a href="/auth/google" className={buttonClass()}>
-          {TRAKT.google}
-        </a>
-      </>
-    )
-  return (
-    <>
-      <p className="font-semibold">{page.name}</p>
-      {page.status === 'connected' ? (
-        <>
-          <p>{TRAKT.connected}</p>
-          <form action={TRAKT_DISCONNECT} method="post">
-            <FormButton type="submit" variant="option">
-              {TRAKT.disconnect}
-            </FormButton>
-          </form>
-        </>
-      ) : (
-        <form
-          action={TRAKT_CONNECT}
-          method="post"
-          className="flex w-full flex-col items-start gap-3"
-        >
-          <TraktConsent />
-          <label className="flex min-h-control w-full cursor-pointer items-center gap-2.5 rounded-md bg-sunken px-3 py-2">
-            <Checkbox name="consentir" value="sim" required />
-            <span>{TRAKT.consent}</span>
-          </label>
-          <FormButton type="submit">{TRAKT.connect}</FormButton>
-          <p className="text-caption text-fg-2">{TRAKT.after}</p>
-        </form>
-      )}
-    </>
-  )
-}
-
-/** What the connection reads and what it sends, apart (#274). */
-function TraktConsent() {
-  return (
-    <div className="flex flex-col gap-3">
-      {TRAKT.does.map(({ title, items }) => (
-        <div key={title} className="flex flex-col gap-1">
-          <p className="font-semibold">{title}</p>
-          <ul className="flex list-disc flex-col gap-1 pl-4">
-            {items.map((item) => (
-              <li key={item}>{item}</li>
-            ))}
-          </ul>
-        </div>
-      ))}
     </div>
   )
 }

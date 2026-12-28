@@ -6,6 +6,7 @@ import {
   type Outcome,
   type ErrorReason,
   type CsvPreview,
+  type Engine,
 } from '@filmes/engine'
 import { ROOT } from '../../../packages/engine/test/fixture.ts'
 import {
@@ -19,7 +20,10 @@ import {
 import { queueActionInput } from '#/content/import-actions'
 import { mutation } from '../../test/mutation'
 import { zipOf } from '../../../packages/engine/test/imports/zip.ts'
+import { doneOf, importsSearch } from '#/content/gallery-search'
+import { PERSON_IMPORTS } from '#/ui/import-status'
 import {
+  finderFile,
   importAction,
   type ImportDone,
   type Imports,
@@ -472,13 +476,69 @@ describe('imports', () => {
     })
   })
 
+  describe('what a Trakt read or send lacked', () => {
+    /** What the engine answers to an import, as the site takes it. */
+    const taken = (kind: 'trakt-sync' | 'trakt-send', output: object) =>
+      finderFile(
+        { run: async () => ({ exitCode: 0, output }) } as unknown as Engine,
+        'bruno',
+        kind === 'trakt-sync' ? { kind, user: null } : { kind },
+        BRUNO,
+        false,
+      )
+
+    it('says that a Trakt read brought only part of a list (#4779)', async () => {
+      const nothing = { ratings: 0, seen: 0, watchlist: 0 }
+      const { imports } = fakeImports(
+        await taken('trakt-sync', {
+          partial: true,
+          newFacts: nothing,
+          newShowFacts: nothing,
+          changes: {
+            newRatings: 0,
+            newSeen: 0,
+            changedRatings: [],
+            repeatedRatings: 0,
+          },
+          unresolved: [],
+          episodes: { new: 0 },
+        }),
+      )
+      const { to } = await importAction(
+        post('/importar/bruno/acao', { acao: 'trakt' }),
+        'bruno',
+        BRUNO,
+        imports,
+        ORIGIN,
+      )
+      const search = Object.fromEntries(new URL(to!, ORIGIN).searchParams)
+      const done = doneOf(importsSearch(search))
+      expect(done && PERSON_IMPORTS.notices[done.notice](done)).toContain(
+        'pode faltar algo',
+      )
+    })
+
+    it('says that a send may have arrived, not that it failed (#4779)', async () => {
+      expect(
+        await taken('trakt-send', {
+          history: 0,
+          ratings: 0,
+          unknown: 0,
+          unsure: true,
+        }),
+      ).toMatchObject({ output: { refusal: 'trakt-duvida' } })
+    })
+  })
+
   describe('importAction', () => {
     it.each<[ErrorCode, ErrorReason | undefined, string]>([
       ['invalid_usage', 'trakt_user_missing', 'trakt-usuario'],
       ['source_unavailable', 'trakt_private', 'trakt-privado'],
       ['invalid_usage', 'trakt_not_linked', 'trakt-sem'],
       ['source_unavailable', 'trakt_off', 'trakt-off'],
+      ['source_unavailable', 'trakt_stopped', 'trakt-parado'],
       ['source_unavailable', undefined, 'trakt-fonte'],
+      ['source_unavailable', 'trakt_partial', 'trakt-incompleto'],
     ])('says why her Trakt was not read: %s %s', async (code, reason, erro) => {
       const { imports, calls } = fakeImports({
         exitCode: 1,

@@ -1,6 +1,7 @@
 import { Input } from './shadcn/input'
 import { Checkbox } from './shadcn/checkbox'
-import { type ImportRefusal, TRAKT_PATH } from '#/content/gallery-search'
+import { servicePath } from '#/content/connected-services'
+import type { ImportRefusal } from '#/content/gallery-search'
 import {
   type CsvKindField,
   type CsvColumn,
@@ -190,14 +191,14 @@ const TRAKT_SYNC = {
   title: 'Do Trakt',
   /** Her own page, her account connected. */
   connected:
-    'Sua conta do Trakt está conectada. O Finder lê o histórico, as notas e a watchlist a cada Sessão nova.',
+    'Sua conta do Trakt está conectada. O Finder lê o histórico, as notas e a watchlist quando você abre o Finder ou uma Sessão, e envia o que você marca aqui.',
   /** Her own page, not connected yet (#274): what connecting does, with
    * no ranking against the Letterboxd guide above it (#348). */
   connect:
-    'Conecte a sua conta do Trakt e o Finder lê sozinho o histórico e as notas, mesmo de perfil privado, a cada Sessão nova.',
+    'Conecte a sua conta do Trakt e o Finder lê sozinho o histórico e as notas, mesmo de perfil privado, e envia o que você marca aqui.',
   /** Her own page, a public profile read, no account connected. */
   linkedOwn:
-    'O Finder lê o seu perfil público do Trakt a cada Sessão nova. Conectar a conta lê também um perfil privado e envia o filme escolhido.',
+    'O Finder lê o seu perfil público do Trakt a cada Sessão nova. Conectar a conta lê também um perfil privado e envia o que você marca aqui.',
   /** A server with no Trakt client id: the ZIP is the way. */
   zipOnly:
     'Baixe o ZIP dos dados no Trakt, pelo navegador do celular ou do computador, e envie aqui como veio.',
@@ -765,7 +766,7 @@ function TraktSend({ slug, connected }: { slug: string; connected: boolean }) {
         <div className="flex flex-col gap-2.5">
           <p className="text-body-m text-fg-2">{trakt.connect}</p>
           <AppLink
-            href={TRAKT_PATH}
+            href={servicePath('trakt')}
             aria-label={trakt.connectLabel}
             className={buttonClass({
               variant: 'secondary',
@@ -887,7 +888,7 @@ export function ImportsFrame({
 export type TraktLinkView = {
   /** The server reads Trakt (it has a client id). */
   available: boolean
-  /** She connected her own account at `/trakt`. */
+  /** She connected her own account, in Serviços conectados. */
   connected: boolean
   /** The Dono turned Trakt off (#4193): only the ZIP comes in. */
   off?: true
@@ -912,11 +913,10 @@ type TraktSyncProps = {
 }
 
 /** The one Trakt slip of a Pessoa's import page (#269, #274), with one
- * way recommended. On her own page: connect her account (`/trakt`), read
- * then at each new Session; once connected or linked to a public profile,
+ * way recommended. On her own page: connect her account (`/servicos`); once connected or linked to a public profile,
  * "Ler agora". The profile by its name is folded under it, and so
  * is the ZIP (`zip`). On another Pessoa's page, only she can connect hers:
- * her public profile with her yes, and no way to `/trakt`. On a server
+ * her public profile with her yes, and no way to connect it. On a server
  * with no Trakt client id, the ZIP is the way, unfolded. */
 export function TraktSync({
   slug,
@@ -962,7 +962,7 @@ export function TraktSync({
       )}
       {own && (
         <AppLink
-          href={TRAKT_PATH}
+          href={servicePath('trakt')}
           className={buttonClass({
             // The Letterboxd upload is the page's one velvet button.
             variant: 'secondary',

@@ -24,21 +24,25 @@ test('an episode she finishes goes to her Trakt and to her Simkl, once each, wit
   })
   onTestFinished(() => void vi.useRealTimers())
   const fixture = useFixture()
-  const { site, trakt, connect, connectTrakt, page } = await appOver(fixture, {
+  const { site, trakt, connect, connectTrakt, view } = await appOver(fixture, {
     FILMES_TRAKT_CLIENT_ID: 'public',
   })
-  expect(await connectTrakt()).toBe('/trakt')
+  // It lists what it is sent, as Simkl does.
+  site.applies = true
+  expect(await connectTrakt()).toBe('/servicos?servico=trakt')
   await connect()
   // The page comes back before a long send ends, and Trakt's own comes later.
   await vi.advanceTimersByTimeAsync(5 * 60_000)
   await vi.waitFor(
-    async () => expect(await page()).toMatchObject({ reading: false }),
+    async () => expect(await view('simkl')).toMatchObject({ syncing: false }),
     10_000,
   )
-  // Her history went to Simkl. To Trakt she said yes only to what she does.
+  // Her history went to both (#4196).
   expect(site.sent.length).toBeGreaterThan(0)
-  expect(trakt).toEqual([])
+  expect(trakt.plays.length).toBeGreaterThan(0)
+  const plays = trakt.plays.length
   site.sent.length = 0
+  trakt.sent.length = 0
 
   // As the player does at the end (`households.ts`).
   const marked = await appEngine().run(
@@ -51,13 +55,8 @@ test('an episode she finishes goes to her Trakt and to her Simkl, once each, wit
   )
   expect(marked.exitCode).toBe(0)
   expect(site.sent).toEqual([])
-  const watched = { ids: { imdb: 'tt9050712' } }
-  expect(trakt).toEqual([
-    {
-      path: '/sync/history',
-      body: { episodes: [expect.objectContaining(watched)] },
-    },
-  ])
+  // Only the sync of the services sends it, so no play goes twice.
+  expect(trakt.sent).toEqual([])
   const sent = [
     {
       path: '/sync/history',
@@ -78,6 +77,8 @@ test('an episode she finishes goes to her Trakt and to her Simkl, once each, wit
   // Nor does the sync wake itself, or send to Trakt what is there.
   await vi.advanceTimersByTimeAsync(10 * 60_000)
   expect(site.sent).toEqual(sent)
-  expect(trakt).toHaveLength(1)
+  expect(trakt.sent.map(({ path }) => path)).toEqual(['history'])
+  expect(trakt.plays).toHaveLength(plays + 1)
+  expect(trakt.of('tt9050712')).toHaveLength(1)
   await appEngine().dispose()
 })

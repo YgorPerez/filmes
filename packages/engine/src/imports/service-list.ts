@@ -50,6 +50,8 @@ const FIELDS = {
   /** The base and the number the service itself knows it by: `simkl:444`. */
   key: Schema.String,
   via: VIA,
+  /** It came from an account before the one connected now, and stays. */
+  stayed: Schema.optionalKey(Schema.Literal(true)),
   kind: Schema.Literals(['film', 'show']),
   /** An entry of an anime site, a part of a Título (#4184). */
   anime: Schema.optionalKey(Schema.Literal(true)),
@@ -97,6 +99,8 @@ const Waiting = Schema.Struct({
   title: Schema.NullOr(Schema.String),
   /** With only the watches that have no place. */
   entry: Raw,
+  /** The `reason` it had as she dismissed it: for that one, it shows no more. */
+  dismissed: Schema.optionalKey(Schema.String),
 })
 /** A title, or some of its Episódios, with no place. */
 export type Unmatched = typeof Waiting.Type
@@ -208,17 +212,54 @@ export const entryIdentity = (db: Connection) => {
   }
 }
 
+/** What stayed of an account before is beside the entry of the one now: the episodes only it had, and a Nota or a state
+ * where that one has none. */
+const besides = (entries: readonly PlacedEntry[]) => {
+  const now = entries.filter((entry) => !entry.stayed)
+  if (now.length === 0 || now.length === entries.length) return entries
+  const has = (is: (entry: PlacedEntry) => boolean) => now.some(is)
+  return [
+    ...entries.flatMap((entry): PlacedEntry[] => {
+      if (!entry.stayed) return []
+      const rest = {
+        ...entry,
+        ...(entry.as === 'film' &&
+          has(({ watched }) => watched.length > 0) && { watched: [] }),
+      }
+      if (has(({ rating }) => rating !== undefined)) {
+        delete rest.rating
+        delete rest.ratedAt
+      }
+      if (has(({ state }) => state !== undefined)) {
+        delete rest.state
+        delete rest.stateAt
+      }
+      return rest.watched.length > 0 ||
+        rest.rating !== undefined ||
+        rest.state !== undefined
+        ? [rest]
+        : []
+    }),
+    // An episode that both have is as the account now says.
+    ...now,
+  ]
+}
+
 /** The entries of each Título, the shown entry of its work (#3377). An entry the connection and a file both brought is the
  * connection's. */
 export const byTitle = (db: Connection, entries: readonly PlacedEntry[]) => {
   const identity = entryIdentity(db)
   const once = new Map<string, PlacedEntry>()
-  for (const entry of entries) {
-    const key = identity(entry)
+  for (const [i, entry] of entries.entries()) {
+    const key = entry.stayed ? `stayed ${i}` : identity(entry)
     if (entry.via === 'account' || once.get(key)?.via !== 'account')
       once.set(key, entry)
   }
-  return Map.groupBy(once.values(), ({ title }) => db.releases().shown(title))
+  const titles = Map.groupBy(once.values(), ({ title }) =>
+    db.releases().shown(title),
+  )
+  for (const [title, group] of titles) titles.set(title, [...besides(group)])
+  return titles
 }
 
 /** The entries that say where she is with a show: a special she left behind says nothing of it. */

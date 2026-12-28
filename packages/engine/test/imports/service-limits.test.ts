@@ -19,6 +19,7 @@ import {
 } from '../../src/index.ts'
 import { useFixture } from '../fixture.ts'
 import { FakeService } from '../sources/fake-service.ts'
+import { traktPage } from '../sources/trakt-paging.ts'
 import {
   at,
   expectTitles,
@@ -356,10 +357,10 @@ const useTrakt = (films: () => readonly string[]) => {
   )
   onTestFinished(() => engine.dispose())
   const fetch: typeof globalThis.fetch = async (url) => {
-    const { pathname, searchParams } = new URL(new Request(url).url)
-    const first = (searchParams.get('page') ?? '1') === '1'
-    return Response.json(
-      first && pathname.endsWith('/history/movies')
+    const asked = new URL(new Request(url).url)
+    return traktPage(
+      asked,
+      asked.pathname.endsWith('/history/movies')
         ? films().map((imdb, i) => ({
             id: i + 1,
             watched_at: at,

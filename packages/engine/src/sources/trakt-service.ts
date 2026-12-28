@@ -2,16 +2,18 @@ import { Duration, Effect } from 'effect'
 import {
   ACCESS_REVOKED,
   type LiveService,
+  type NotePlays,
   type ServiceChange,
   type ServiceConnection,
   type ServiceRead,
+  type ServiceState,
   type ServiceTitle,
 } from './connected-service.ts'
 import { field, list } from './json.ts'
 import {
+  logServiceFailure,
   readTraktLists,
   SourceFailure,
-  TRAKT_PAGE,
   traktTimestamp,
   writeTrakt,
   type TraktItems,
@@ -67,11 +69,15 @@ const changesOf = (
     return change ? [change] : []
   })
 
-const watched = (title: ServiceTitle, item: unknown): ServiceChange => ({
-  change: 'watched',
-  title,
-  at: dateOf(item, 'watched_at'),
-})
+const watched = (title: ServiceTitle, item: unknown): ServiceChange => {
+  const play = field(item, 'id')
+  return {
+    change: 'watched',
+    title,
+    at: dateOf(item, 'watched_at'),
+    ...(typeof play === 'number' && { play: String(play) }),
+  }
+}
 
 const rated = (title: ServiceTitle, item: unknown): ServiceChange | null => {
   const rating = field(item, 'rating')
@@ -87,9 +93,39 @@ const planned = (title: ServiceTitle, item: unknown): ServiceChange => ({
   at: dateOf(item, 'listed_at'),
 })
 
-/** Whether a paged list may have stopped at a page that did not come. */
-const cut = (items: Items = []) =>
-  items.length > 0 && items.length % TRAKT_PAGE === 0
+const left = (title: ServiceTitle, item: unknown): ServiceChange => ({
+  change: 'state',
+  title,
+  state: 'left',
+  at: dateOf(item, 'hidden_at'),
+})
+
+const timeOf = (change: ServiceChange) =>
+  'at' in change && change.at !== null ? Date.parse(change.at) : null
+
+/** Her shows on the watchlist and the dropped ones. A show may be in both:
+ * where she is with it is what she said last, and Larguei with no date to
+ * tell. */
+const statesOf = (watchlist: Items, dropped: Items) => {
+  const off = changesOf(dropped, 'show', left)
+  const last = new Map(off.map((one) => [one.title.ids.imdb, one]))
+  const on = changesOf(watchlist, 'show', planned).filter((one) => {
+    const { imdb } = one.title.ids
+    const gone = imdb === undefined ? undefined : last.get(imdb)
+    if (gone === undefined) return true
+    const [listed, hidden] = [timeOf(one), timeOf(gone)]
+    if (listed === null || hidden === null || listed <= hidden) return false
+    last.delete(imdb)
+    return true
+  })
+  return [
+    ...on,
+    ...off.filter((one) => {
+      const { imdb } = one.title.ids
+      return imdb === undefined || last.has(imdb)
+    }),
+  ]
+}
 
 /** Her lists, by their keys in the kept snapshot (`imports/trakt.ts`). */
 export const traktChanges = (lists: object): readonly ServiceChange[] => {
@@ -101,9 +137,11 @@ export const traktChanges = (lists: object): readonly ServiceChange[] => {
     ...changesOf(of('showRatings'), 'show', rated),
     ...changesOf(of('episodeRatings'), 'episode', rated),
     ...changesOf(of('watchlist'), 'film', planned),
-    ...changesOf(of('showWatchlist'), 'show', planned),
+    ...statesOf(of('showWatchlist'), of('droppedShows')),
   ]
 }
+
+const STATE_LISTS = ['showWatchlist', 'droppedShows'] as const
 
 const read = (connection: ServiceConnection, token: string) =>
   Effect.gen(function* () {
@@ -114,12 +152,20 @@ const read = (connection: ServiceConnection, token: string) =>
         reason: lists === 'private' ? 'HTTP 401/403' : 'HTTP 404',
         transient: false,
       })
-    const { history, shows, showsFailed } = lists
+    const { shows, showsFailed, cut } = lists
+    // Where she is with a show is in two lists: without all of both, neither
+    // says it, and what was known of it stays.
+    const placed = STATE_LISTS.every(
+      (key) => shows[key] !== undefined && !cut.includes(key),
+    )
     const brought: ServiceRead = {
-      changes: traktChanges({ ...lists, ...shows }),
+      changes: traktChanges({
+        ...lists,
+        ...shows,
+        ...(!placed && { showWatchlist: [], droppedShows: [] }),
+      }),
       cursor: null,
-      whole:
-        showsFailed === null && !cut(history) && !cut(shows.episodeHistory),
+      whole: showsFailed === null && cut.length === 0,
     }
     return brought
   })
@@ -127,18 +173,32 @@ const read = (connection: ServiceConnection, token: string) =>
 /** Trakt's lists of titles in a send. */
 const LISTS = { film: 'movies', show: 'shows', episode: 'episodes' } as const
 
-/** Where each kind of change goes, in the order they are sent. Only planned
- * has a place here, on the watchlist. */
-const POSTS = [
-  ['watchlist/remove', 'unlisted'],
-  ['watchlist', 'state'],
-  ['history/remove', 'unwatched'],
-  ['history', 'watched'],
-  ['ratings/remove', 'unrated'],
-  ['ratings', 'rated'],
-] as const satisfies ReadonlyArray<
-  readonly [TraktSyncPath, ServiceChange['change']]
->
+/** Quero ver is the watchlist, and Larguei the dropped shows. Pausado has no
+ * place on Trakt, nor has a film she left. */
+const STATES = { film: ['planned'], show: ['planned', 'left'] } as const
+
+const isOf = (kind: ServiceChange['change']) => (one: ServiceChange) =>
+  one.change === kind
+const puts = (state: 'planned' | 'left') => (one: ServiceChange) =>
+  one.change === 'state' && one.state === state
+const leaves = (state: 'planned' | 'left') => (one: ServiceChange) =>
+  'leaves' in one && one.leaves?.includes(state) === true
+
+/** Where each change goes, in the order they are sent: the lists of a title
+ * after the history, since a watch takes it off the watchlist, and it leaves one
+ * only once it is in the other: with that refused, it would be in neither. */
+const POSTS: ReadonlyArray<
+  readonly [TraktSyncPath, (change: ServiceChange) => boolean]
+> = [
+  ['history/remove', isOf('unwatched')],
+  ['history', isOf('watched')],
+  ['watchlist', puts('planned')],
+  ['hidden/dropped', puts('left')],
+  ['watchlist/remove', leaves('planned')],
+  ['hidden/dropped/remove', leaves('left')],
+  ['ratings/remove', isOf('unrated')],
+  ['ratings', isOf('rated')],
+]
 
 /** An instant as it is; of a day alone, its noon. */
 const instant = (at: string) => (at.includes('T') ? at : traktTimestamp(at))
@@ -148,8 +208,11 @@ type Named = { readonly change: ServiceChange; readonly imdb: string }
 
 /** A change as Trakt's sync takes it. A watch with no day goes on the day the
  * title came out; a rating with none, on the day it arrives. */
-const itemOf = ({ change, imdb }: Named) => ({
+const itemOf = (path: TraktSyncPath, { change, imdb }: Named) => ({
   ids: { imdb },
+  ...(path === 'hidden/dropped' &&
+    'at' in change &&
+    change.at !== null && { hidden_at: instant(change.at) }),
   ...(change.change === 'watched' && {
     watched_at: change.at === null ? 'released' : instant(change.at),
   }),
@@ -159,23 +222,40 @@ const itemOf = ({ change, imdb }: Named) => ({
   }),
 })
 
-const bodyOf = (due: readonly Named[]): TraktItems =>
-  Object.fromEntries(
-    [...Map.groupBy(due, ({ change }) => LISTS[change.title.kind])].map(
-      ([list, named]) => [list, named.map(itemOf)],
+const playsIn = (change: ServiceChange) =>
+  change.change === 'unwatched' ? change.plays : undefined
+
+const bodyOf = (path: TraktSyncPath, due: readonly Named[]): TraktItems => {
+  const plays = due.flatMap(({ change }) => playsIn(change) ?? [])
+  const titles = due.filter(({ change }) => playsIn(change) === undefined)
+  return {
+    ...Object.fromEntries(
+      [...Map.groupBy(titles, ({ change }) => LISTS[change.title.kind])].map(
+        ([list, named]) => [list, named.map((one) => itemOf(path, one))],
+      ),
     ),
-  )
+    // By their own numbers: the others of the title stay.
+    ...(plays.length > 0 && { ids: plays.map(Number) }),
+  }
+}
+
+/** The account takes no more titles in a list: a free one's watchlist. */
+const isFull = (path: TraktSyncPath, failure: SourceFailure) =>
+  (path === 'watchlist' || path === 'hidden/dropped') &&
+  failure.reason === 'HTTP 420'
 
 /** The changes Trakt can take, and the ones it has no number or place for. */
 const sorted = (changes: readonly ServiceChange[]) => {
   const named: Named[] = []
   const without: ServiceChange[] = []
   for (const change of changes) {
-    const { ids, number } = change.title
+    const { ids, number, kind } = change.title
+    const places: readonly ServiceState[] =
+      kind === 'episode' ? [] : STATES[kind]
     if (
       ids.imdb === undefined ||
       number !== undefined ||
-      (change.change === 'state' && change.state !== 'planned')
+      (change.change === 'state' && !places.includes(change.state))
     )
       without.push(change)
     else named.push({ change, imdb: ids.imdb })
@@ -188,25 +268,44 @@ const write = (
   person: string,
   changes: readonly ServiceChange[],
   lease?: string,
+  notes?: NotePlays,
 ) =>
   Effect.gen(function* () {
     const { named, without } = sorted(changes)
     const unknown = new Set<string>()
+    const full: ServiceChange[] = []
     let posted = false
-    for (const [path, kind] of POSTS) {
+    for (const [path, goes] of POSTS) {
       // A title Trakt did not know a post ago does not go again.
       const due = named.filter(
-        ({ change, imdb }) => change.change === kind && !unknown.has(imdb),
+        ({ change, imdb }) =>
+          goes(change) && !unknown.has(imdb) && !full.includes(change),
       )
       if (due.length === 0) continue
       for (let i = 0; i < due.length; i += 100) {
         if (lease && posted) yield* Effect.sleep(Duration.millis(1050))
         posted = true
-        const missing = yield* writeTrakt(
-          path,
-          bodyOf(due.slice(i, i + 100)),
-          connection,
-          person,
+        const some = due.slice(i, i + 100)
+        const request = writeTrakt(path, bodyOf(path, some), connection, person)
+        const missing = yield* (
+          path === 'history' && notes
+            ? notes(
+                some.map(({ imdb }) => imdb),
+                request,
+              )
+            : request
+        ).pipe(
+          // What else she has still goes.
+          Effect.catchIf(
+            (failure): failure is SourceFailure =>
+              failure instanceof SourceFailure && isFull(path, failure),
+            (failure) =>
+              Effect.gen(function* () {
+                yield* logServiceFailure('trakt', 'send', failure)
+                full.push(...some.map(({ change }) => change))
+                return []
+              }),
+          ),
         )
         if (missing === null || missing === ACCESS_REVOKED) return missing
         for (const imdb of missing) unknown.add(imdb)
@@ -216,13 +315,27 @@ const write = (
     const left = [...unknown].flatMap((id) =>
       named.filter(({ imdb }) => imdb === id).map(({ change }) => change),
     )
-    return { leftOut: [...left, ...without] }
+    return { leftOut: [...left, ...full, ...without] }
   })
+
+/** For all the pages of her lists, inside the lease of a sync and with time
+ * left to send. 20,000 items are 80 pages, four at a time. */
+const READ_MS = 4 * 60_000
+/** One that took longer than that would again, and spend her quota each time
+ * she opens the Finder. */
+const SLOW_WAIT_S = 6 * 60 * 60
+
+/** Trakt keeps a list it answered for up to an hour (`s-maxage=3600`), and a
+ * write does not always clear it: trakt/trakt-api#733. */
+const STALE_MS = 60 * 60_000
 
 /** Trakt, over the connection the app keeps. */
 export const traktService = (connection: ServiceConnection): LiveService => ({
   id: 'trakt',
   episodeIds: true,
+  plays: true,
+  states: STATES,
+  staleMs: STALE_MS,
   name: 'Trakt',
   numbers: TRAKT_NUMBERS,
   scale: { max: 10, step: 1 },
@@ -243,8 +356,20 @@ export const traktService = (connection: ServiceConnection): LiveService => ({
       return token === null || token === ACCESS_REVOKED
         ? token
         : yield* read(connection, token)
-    }),
-  write: (person, changes, lease) =>
+    }).pipe(
+      Effect.timeoutOrElse({
+        duration: READ_MS,
+        orElse: () =>
+          Effect.fail(
+            new SourceFailure({
+              reason: 'timed out',
+              transient: false,
+              retryAfter: SLOW_WAIT_S,
+            }),
+          ),
+      }),
+    ),
+  write: (person, changes, lease, notes) =>
     write(
       lease === undefined
         ? connection
@@ -256,5 +381,6 @@ export const traktService = (connection: ServiceConnection): LiveService => ({
       person,
       changes,
       lease,
+      notes,
     ),
 })

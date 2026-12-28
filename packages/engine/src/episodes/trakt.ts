@@ -1,13 +1,15 @@
 import { Effect } from 'effect'
+import { syncsAll } from '../imports/service-plays.ts'
 import { unknownToTrakt } from '../sessions/history.ts'
 import {
   guardTraktSend,
   TRAKT_REVOKED,
+  TRAKT_UNSURE,
   TraktAccess,
   type TraktConnection,
   traktRevokedWarning,
 } from '../sources/Source.ts'
-import type { ServiceChange } from '../sources/connected-service.ts'
+import type { NotePlays, ServiceChange } from '../sources/connected-service.ts'
 import { traktService } from '../sources/trakt-service.ts'
 import { isProvisional } from './added.ts'
 import type { WatchedEpisode } from './facts.ts'
@@ -18,6 +20,7 @@ import type { WatchedEpisode } from './facts.ts'
 // out with a warning, a refused grant asks her to reconnect. Nothing is taken back.
 
 const FAILED = 'Os episódios foram marcados. O envio ao Trakt falhou.'
+const UNSURE = `Os episódios foram marcados. ${TRAKT_UNSURE}`
 
 /** What a marking has to send: the episodes it added, and the ones whose
  * rating it gave or changed. */
@@ -81,12 +84,20 @@ const unknownIn = (missing: ReadonlySet<string>, due: EpisodesDue) => {
   })
 }
 
-/** Posts the marks, then the ratings of the ones Trakt knows. */
-const post = (person: Sender, due: EpisodesDue, connection: TraktConnection) =>
+/** Posts the marks, then the ratings of the ones Trakt knows. `onMarks` has
+ * each request of the marks, whatever becomes of the ratings. */
+const post = (
+  person: Sender,
+  due: EpisodesDue,
+  connection: TraktConnection,
+  onMarks: NotePlays,
+) =>
   Effect.gen(function* () {
     const out = yield* traktService(connection).write(
       person.slug,
       changesOf(due),
+      undefined,
+      onMarks,
     )
     if (out === null) return []
     if (out === TRAKT_REVOKED) return [traktRevokedWarning(person.name)]
@@ -97,7 +108,9 @@ const post = (person: Sender, due: EpisodesDue, connection: TraktConnection) =>
   })
 
 /** The same send, with whether it is over: Trakt took it, or she has no Trakt
- * to send to. False when a later try may do better. */
+ * to send to. False when a later try may do better. `marked` are the ones Trakt
+ * has, or may have: those never go again by themselves, even when the ratings
+ * do. */
 export const sendEpisodes = (person: Sender, marked: EpisodesDue) =>
   Effect.gen(function* () {
     const due = {
@@ -105,16 +118,37 @@ export const sendEpisodes = (person: Sender, marked: EpisodesDue) =>
       ratings: known(marked.ratings),
     }
     const none: ReadonlyArray<string> = []
+    const noMarks: ReadonlySet<string> = new Set()
     if (due.history.length + due.ratings.length === 0)
-      return { warnings: none, taken: true }
+      return { warnings: none, taken: true, marked: noMarks }
     const connection = yield* TraktAccess
-    if (!connection) return { warnings: none, taken: false }
-    const warnings = yield* guardTraktSend(FAILED, () =>
-      post(person, due, connection),
+    if (!connection) return { warnings: none, taken: false, marked: noMarks }
+    // The sync of the services has these too, and sends each one once.
+    if (syncsAll(connection))
+      return { warnings: none, taken: true, marked: noMarks }
+    // Each request of the marks by itself: a later one may be refused.
+    const marks = new Set<string>()
+    let going: readonly string[] = []
+    const onMarks: NotePlays = (titles, request) =>
+      Effect.suspend(() => {
+        going = titles
+        return Effect.tap(request, (out) =>
+          Effect.sync(() => {
+            going = []
+            if (out === null || out === TRAKT_REVOKED) return
+            for (const title of titles) marks.add(title)
+          }),
+        )
+      })
+    const warnings = yield* guardTraktSend(
+      FAILED,
+      () => post(person, due, connection, onMarks),
+      UNSURE,
     )
-    const untaken = [FAILED, traktRevokedWarning(person.name)]
+    const untaken = [FAILED, UNSURE, traktRevokedWarning(person.name)]
     return {
       warnings,
       taken: !warnings.some((said) => untaken.includes(said)),
+      marked: new Set([...marks, ...(warnings.includes(UNSURE) ? going : [])]),
     }
   })

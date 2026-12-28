@@ -187,7 +187,10 @@ export function appEnv(file: string): Record<string, string> {
     // Recorded answers, never the network: with a key, TMDB answers from the
     // recordings too (the Imports' queue), and OMDb and Does the Dog Die (the
     // child and trigger Restrições of a new Session).
-    FILMES_GRAVACOES: '../tests/fixture/gravacoes',
+    // `trakt.ts` answers for the network there, and refuses the rest of it.
+    ...(file !== 'services.e2e.ts' && {
+      FILMES_GRAVACOES: '../tests/fixture/gravacoes',
+    }),
     ...(file === 'home-episodes.e2e.ts' && {
       FILMES_GRAVACOES: join(engine, 'broadcasts'),
       FILMES_SIMKL_CLIENT_ID: 'e2e',
@@ -207,6 +210,10 @@ export function appEnv(file: string): Record<string, string> {
     FILMES_SEED_SCRAPE: 'off',
     // The Casa's torrent addons answer from `torrent-addons.ts` at a host that
     // never resolves; the other files' servers run with the addons off.
+    ...(file === 'services.e2e.ts' && {
+      FILMES_TRAKT_CLIENT_ID: 'e2e',
+      FILMES_TRAKT_TOKEN_KEY: Buffer.alloc(32, 42).toString('base64'),
+    }),
     ...(file === 'operations.e2e.ts' && {
       FILMES_ADDONS: OPERATIONS_ADDONS,
     }),
@@ -232,6 +239,7 @@ function additionalSources(file: string) {
   if (file === 'cinemark.e2e.ts') return ['--import', './e2e/cinemark.ts']
   if (file === 'cinema-seats.e2e.ts')
     return ['--import', './e2e/cinema-seats.ts']
+  if (file === 'services.e2e.ts') return ['--import', './e2e/trakt.ts']
   if (file === 'webrtc-signaling.e2e.ts')
     return ['--import', './e2e/torrent-addons.ts']
   return [

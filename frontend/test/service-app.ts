@@ -1,12 +1,13 @@
 import { join } from 'node:path'
 import { onTestFinished, vi } from 'vite-plus/test'
 import { makeEngine } from '@filmes/engine'
+import type { ServiceId } from '@filmes/engine/service-ids'
 import type { Fixture } from '../../packages/engine/test/fixture.ts'
 import { SimklSite } from '../../packages/engine/test/sources/simkl-site.ts'
-import { handleTraktRequest } from '#/platform/imports'
+import { TraktSite } from '../../packages/engine/test/sources/trakt-site.ts'
 import { Auth } from '#/platform/owners'
 import { withRequestScope } from '#/platform/server-env'
-import { handleSimklRequest, simklPage } from '#/platform/service-pages'
+import { handleServiceRequest, servicesPage } from '#/platform/service-pages'
 import { consentingAccounts } from './consent'
 
 export const ORIGIN = 'https://finder.example'
@@ -67,8 +68,7 @@ export async function appOver(
   // Simkl: its login beside its lists.
   const site = new SimklSite()
   let revoking: (() => Promise<void>) | undefined
-  /** What went to her Trakt, whose lists are empty. */
-  const trakt: { path: string; body: unknown }[] = []
+  const trakt = new TraktSite()
   const posts: { url: string; body: Record<string, string> }[] = []
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     if (url.startsWith('https://auth.trakt.tv/oauth/token'))
@@ -77,12 +77,8 @@ export async function appOver(
         refresh_token: 'trakt_rt_1',
         expires_in: 604_800,
       })
-    if (url.startsWith('https://api.trakt.tv/')) {
-      if (init?.method !== 'POST') return Response.json([])
-      const body: unknown = await new Request(url, init).json()
-      trakt.push({ path: new URL(url).pathname, body })
-      return Response.json({ not_found: {} })
-    }
+    if (url === 'https://api.trakt.tv/oauth/revoke') return Response.json({})
+    if (url.startsWith('https://api.trakt.tv/')) return trakt.fetch(url, init)
     if (!url.startsWith('https://api.simkl.com/oauth2/'))
       return site.fetch(url, init)
     posts.push({
@@ -106,7 +102,7 @@ export async function appOver(
     { origin = ORIGIN, ...init }: RequestInit & { origin?: string } = {},
   ) => {
     const answer = await scoped(
-      handleSimklRequest,
+      handleServiceRequest,
       new Request(`${ORIGIN}${path}`, {
         ...init,
         headers: { Cookie: cookie, Origin: origin },
@@ -116,29 +112,22 @@ export async function appOver(
   }
   const post = (path: string, body: Record<string, string> = {}) =>
     send(path, { method: 'POST', body: new URLSearchParams(body) })
+  const page = () =>
+    scoped(
+      servicesPage,
+      new Request(`${ORIGIN}/servicos`, { headers: { Cookie: cookie } }),
+    )
   return {
     site,
     trakt,
     connectTrakt: async () => {
-      const ask = (path: string, init: RequestInit = {}) =>
-        scoped(
-          handleTraktRequest,
-          new Request(`${ORIGIN}${path}`, {
-            ...init,
-            headers: { Cookie: cookie, Origin: ORIGIN },
-          }),
-        )
-      const consent = await ask('/trakt/conectar', {
-        method: 'POST',
-        body: new URLSearchParams({ consentir: 'sim' }),
-      })
-      const { searchParams } = new URL(consent!.headers.get('Location')!)
+      const consent = await post('/trakt/conectar', { consentir: 'sim' })
+      const { searchParams } = new URL(String(consent))
       const query = new URLSearchParams({
         code: 'trakt-code',
         state: searchParams.get('state')!,
       })
-      const landed = await ask(`/trakt/retorno?${query}`)
-      return landed?.headers.get('Location')
+      return send(`/trakt/retorno?${query}`)
     },
     duringRevoke: (run: () => Promise<void>) => {
       revoking = run
@@ -158,11 +147,14 @@ export async function appOver(
       })
       return { consent, landed: await send(`/simkl/retorno?${query}`) }
     },
-    page: () =>
-      scoped(
-        simklPage,
-        new Request(`${ORIGIN}/simkl`, { headers: { Cookie: cookie } }),
-      ),
+    page,
+    /** One service on the page; undefined when it is not there. */
+    view: async (service: ServiceId) => {
+      const found = await page()
+      return found.status === 'open'
+        ? found.services.find((view) => view.service === service)
+        : undefined
+    },
     signed: () =>
       auth.current(new Request(`${ORIGIN}/`, { headers: { Cookie: cookie } })),
   }

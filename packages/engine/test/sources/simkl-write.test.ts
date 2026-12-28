@@ -97,7 +97,9 @@ test('Simkl requires a write grant and reports its 20 second write lock', async 
     replies.push(Response.json({ error: 'rate_limit' }, { status: 400 }))
     const result = await engine.run(
       write('teo', [episode(1)]).pipe(
-        Effect.catch((failure) => Effect.succeed(failure.retryAfter)),
+        Effect.catchTag('SourceFailure', (failure) =>
+          Effect.succeed(failure.retryAfter),
+        ),
       ),
     )
     expect(result.output).toBe(20)

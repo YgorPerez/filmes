@@ -956,6 +956,7 @@ export type { WakeReason } from './runtime/ServiceWake.ts'
 export { simklService } from './sources/simkl-service.ts'
 export {
   forgetService,
+  dismissWaiting,
   serviceSummary,
   syncService,
   type ServiceSummary,
@@ -1417,6 +1418,7 @@ export {
   type TraktSync,
   syncTrakt,
   syncAttendeesTrakt,
+  TraktWait,
 } from './imports/trakt.ts'
 export {
   traktWatchEdit,

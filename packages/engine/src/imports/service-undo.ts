@@ -35,12 +35,24 @@ import {
   FIELD,
   isSame,
   isWide,
+  leaving,
   leftThere,
   shares,
   toldAll,
   toldBy,
 } from './service-entry.ts'
 import { hadOn, sentThere } from './service-had.ts'
+import { changesNear } from './service-near.ts'
+import {
+  isThat,
+  knowing,
+  knownAs,
+  playedLately,
+  playsOnTheWay,
+  writeTo,
+  type Watched,
+} from './service-plays.ts'
+import { without } from './service-list.ts'
 import { limitsOf, readLimits, weigh, writeLimits } from './service-limits.ts'
 import { changeOf, numbered } from './service-titles.ts'
 
@@ -55,6 +67,8 @@ import { changeOf, numbered } from './service-titles.ts'
 const DAY_MS = 86_400_000
 /** For how long after she connects the sends can be undone. */
 export const UNDO_MS = 30 * DAY_MS
+/** How far a service's clock may be from ours. */
+const CLOCKS_APART_MS = 60_000
 /** Changes in one write of an undo: what an interruption repeats. */
 const AT_ONCE = 200
 /** After this many tries that did not end it, the next ones wait: until then
@@ -84,6 +98,10 @@ const Sent = Schema.Struct({
   created: Schema.optionalKey(Schema.Literal(true)),
   /** The read said nothing of it, so it may have been hers. */
   unknown: Schema.optionalKey(Schema.Literal(true)),
+  /** The number of the viewing it became there. */
+  play: Schema.optionalKey(Schema.String),
+  /** The year the title came out, for a viewing with no day. */
+  released: Schema.optionalKey(Schema.Int),
 })
 type Sent = typeof Sent.Type
 const UndoFile = Schema.Struct({
@@ -96,6 +114,9 @@ const UndoFile = Schema.Struct({
   tried: Schema.optionalKey(
     Schema.Struct({ times: Schema.Int, at: Schema.Finite }),
   ),
+  /** How many sends the last undo left there. It stays once that one is over,
+   * for her to read: most end after the page has answered. */
+  stayed: Schema.optionalKey(Schema.Int),
   sent: Schema.Array(Sent),
 })
 type UndoRecord = typeof UndoFile.Type
@@ -135,8 +156,13 @@ const write = Effect.fnUntraced(function* (
   record: UndoRecord,
 ) {
   const store = yield* DataStore
-  if (record.sent.length > 0)
-    yield* store.write(pathOf(slug, service), JSON.stringify(record) + '\n')
+  const { until, stayed = 0, sent } = record
+  if (sent.length > 0 || stayed > 0)
+    yield* store.write(
+      pathOf(slug, service),
+      // With nothing more to undo, it is over: the next send starts anew.
+      JSON.stringify(sent.length > 0 ? record : { until, stayed, sent }) + '\n',
+    )
   else yield* store.remove(pathOf(slug, service))
 })
 
@@ -158,6 +184,8 @@ export interface Sending {
   /** Every number the service has for it. */
   readonly ids: ServiceTitle['ids']
   readonly before: Pick<Observation, 'value' | 'at'>
+  /** The year it came out, of a viewing with no day. */
+  readonly released?: number | undefined
   readonly created: boolean
   readonly unknown: boolean
 }
@@ -179,7 +207,8 @@ export const noteSends = Effect.fnUntraced(function* (
   const created = new Set(
     record.sent.flatMap((one) => (one.created ? [holderOf(one.title)] : [])),
   )
-  for (const { place, field, told, title, ids, before, ...is } of sends) {
+  for (const sending of sends) {
+    const { place, field, told, title, ids, before, released, ...is } = sending
     // The undo is under way: what she changes from then on stays there.
     if (record.holding) {
       sent.delete(place)
@@ -204,7 +233,10 @@ export const noteSends = Effect.fnUntraced(function* (
     }
     sent.set(place, {
       ...(same
-        ? known
+        ? // A removal does not change which one it was.
+          value === 'watched'
+          ? without(known, 'play')
+          : known
         : {
             place,
             field,
@@ -215,6 +247,7 @@ export const noteSends = Effect.fnUntraced(function* (
             ...(is.unknown && { unknown: true as const }),
           }),
       title: named,
+      ...(released !== undefined && { released }),
       tries: [
         ...(same ? known.tries : []).filter(
           (one) => one.value !== value || one.at !== at,
@@ -248,14 +281,89 @@ export const closeSends = Effect.fnUntraced(function* (
   })
 })
 
+/** Keeps the number that each viewing with no day has, once a whole read of
+ * the account has it: from then on no other one passes for it. */
+export const notePlays = Effect.fnUntraced(function* (
+  slug: string,
+  service: ServiceId,
+  read: ServiceRead,
+) {
+  const record = yield* readUndo(slug, service)
+  if (record === null) return
+  let some = false
+  const sent = record.sent.map((one) => {
+    if (one.play !== undefined || one.tries.at(-1)?.at !== null) return one
+    const play = ownPlay(one, read)
+    some ||= play !== null
+    return play === null ? one : { ...one, play }
+  })
+  if (some) yield* write(slug, service, { ...record, sent })
+})
+
 // Undoing
+
+export const playsThere = (
+  { title }: Pick<Sent, 'title'>,
+  read: ServiceRead,
+): readonly Watched[] =>
+  changesNear(read, title).flatMap((one) =>
+    one.change === 'watched' && isSame(one.title, title) ? [one] : [],
+  )
+
+/** The one viewing there, when the Finder wrote it. */
+const ownPlay = (one: Sent, read: ServiceRead) => {
+  const [only, ...others] = playsThere(one, read)
+  if (!only?.play || others.length > 0 || one.unknown) return null
+  const ours = one.play
+    ? [{ id: one.play }]
+    : one.tries.flatMap(({ value, at, time }) => {
+        // One with no day is known only once the service took it.
+        const known =
+          value === 'watched' && (at !== null || !one.open)
+            ? knownAs(at, one.released, time)
+            : null
+        return known ? [known] : []
+      })
+  return ours.some((known) => isThat(known, only)) ? only.play : null
+}
+
+/** The same of a title that has some viewing there. */
+function playVerdict(
+  one: Sent,
+  read: ServiceRead,
+  /** The read may be from before the last send. */
+  early: boolean,
+  lately: ReadonlySet<string>,
+) {
+  const { before, title } = one
+  const { at } = before
+  const there = playsThere(one, read)
+  const back = at === null ? [] : there.filter((play) => isThat({ at }, play))
+  // As it was, whoever put it there.
+  if (back.length > 0 && back.length === there.length)
+    return early ? 'wait' : 'done'
+  if (ownPlay(one, read) !== null)
+    // Hers goes back in its place, once: this read may be from before that.
+    return before.value === 'watched' && lately.has(title.ids['imdb'] ?? '')
+      ? 'wait'
+      : 'revert'
+  if (back.length > 0) return early ? 'wait' : 'done'
+  return 'leave'
+}
 
 /** What to do with each send: put back what was there, count it as undone,
  * leave what is there now, or ask again in a moment. */
-function verdictOf(one: Sent, read: ServiceRead | null, now: number) {
+function verdictOf(
+  one: Sent,
+  read: ServiceRead | null,
+  now: number,
+  { plays, staleMs = 0 }: Pick<LiveService, 'plays' | 'staleMs'>,
+  /** The titles whose play went there and may not be in this read yet. */
+  lately: ReadonlySet<string>,
+) {
   if (read === null) return 'revert'
   const { title, before, tries, field } = one
-  const there = read.changes.filter(
+  const there = changesNear(read, title).filter(
     (change) => FIELD[change.change] === field && isSame(change.title, title),
   )
   // A write nobody answered may still land.
@@ -264,8 +372,20 @@ function verdictOf(one: Sent, read: ServiceRead | null, now: number) {
   if (there.length === 0 && !toldAll(read, title))
     return late ? 'wait' : 'leave'
   const has = there.length > 0 ? there.map(toldBy) : [{ value: null, at: null }]
+  // Or the read may be from before it.
+  const stale = now < (tries.at(-1)?.time ?? 0) + staleMs
+  if (plays && field === 'watched' && there.length > 0)
+    return playVerdict(one, read, late || stale, lately)
   if (has.every(({ value }) => value === before.value))
-    return late ? 'wait' : 'done'
+    return late || stale ? 'wait' : 'done'
+  // It has been put back already, and a second one would count twice.
+  if (
+    plays &&
+    field === 'watched' &&
+    there.length === 0 &&
+    lately.has(title.ids['imdb'] ?? '')
+  )
+    return 'wait'
   return !one.unknown && has.every((value) => wrote(tries, field, value))
     ? 'revert'
     : 'leave'
@@ -290,7 +410,8 @@ interface Step {
 
 /** What the account has of the title besides what the Finder sent. */
 const othersOf = (sent: readonly Sent[], read: ServiceRead | null) =>
-  read?.changes.filter(
+  read &&
+  changesNear(read, sent[0]!.title).filter(
     ({ change, title }) =>
       shares(title, sent[0]!.title) &&
       !sent.some(
@@ -310,13 +431,52 @@ const takenOut = ({ kind, ids, anime }: ServiceTitle): ServiceChange => ({
 const backOf = ({ before, field, title }: Sent) =>
   changeOf({ ...before, field }, title)
 
+/** The same where each state is a list of its own: the title leaves the one
+ * the Finder put it in, and an entry from before the Finder's is hers. */
+const listedBack = (one: Sent, read: ServiceRead | null) => {
+  const back = backOf(one)
+  if (one.field !== 'state') return back
+  const there = (read ? changesNear(read, one.title) : []).find(
+    (change) => change.change === 'state' && isSame(change.title, one.title),
+  )
+  if (there?.change !== 'state')
+    return leaving(
+      back,
+      one.tries.map(({ value }) => value),
+    )
+  const { state, at } = there
+  const since = one.tries.find(({ value }) => value === state)?.time
+  const ours =
+    since !== undefined &&
+    at !== null &&
+    Date.parse(at) >= since - CLOCKS_APART_MS
+  // Back to Larguei, the entry the Finder put on the watchlist goes too.
+  return back.change === 'state' && back.state === 'left' && ours
+    ? { ...back, leaves: [state] }
+    : leaving(back, [state])
+}
+
 /** Each thing of the title goes back alone. With nothing of hers left in a
  * title the Finder put there, the title goes too. */
-function pieces(judged: Judged, read: ServiceRead | null): Step['changes'] {
+function pieces(
+  judged: Judged,
+  read: ServiceRead | null,
+  { plays, states }: Pick<LiveService, 'plays' | 'states'>,
+): Step['changes'] {
   const sent = judged.map(([one]) => one)
   const changes = new Map<ServiceChange, readonly string[]>()
   for (const [one, is] of judged)
-    if (is === 'revert') changes.set(backOf(one), [one.place])
+    if (is === 'revert') {
+      const back = states ? listedBack(one, read) : backOf(one)
+      const own = plays && read && one.field === 'watched'
+      const play = own ? ownPlay(one, read) : null
+      if (play !== null)
+        changes.set(
+          { change: 'unwatched', title: one.title, plays: [play] },
+          back.change === 'unwatched' ? [one.place] : [],
+        )
+      if (!own || back.change !== 'unwatched') changes.set(back, [one.place])
+    }
   const [first] = sent
   if (
     first?.created &&
@@ -325,11 +485,7 @@ function pieces(judged: Judged, read: ServiceRead | null): Step['changes'] {
   ) {
     const others = othersOf(sent, read)
     const listed = sent.some(({ field }) => field === 'state')
-    if (
-      others === undefined
-        ? !listed
-        : others.length > 0 && others.every(byItself)
-    )
+    if (others === null ? !listed : others.length > 0 && others.every(byItself))
       changes.set(takenOut(first.title), [])
   }
   return changes
@@ -418,14 +574,17 @@ function stepOf(
   sent: readonly Sent[],
   read: ServiceRead | null,
   now: number,
+  lately: ReadonlySet<string>,
 ): { step: Step; waits: boolean } {
-  const judged = sent.map((one) => [one, verdictOf(one, read, now)] as const)
+  const judged = sent.map(
+    (one) => [one, verdictOf(one, read, now, service, lately)] as const,
+  )
   // One of them may still land: the title is undone as a whole, once it is known.
   if (judged.some(([, is]) => is === 'wait'))
     return { waits: true, step: { changes: new Map(), sent: [] } }
   const { changes, back } = service.oneEntry
     ? entry(judged, read)
-    : { changes: pieces(judged, read), back: null }
+    : { changes: pieces(judged, read, service), back: null }
   return {
     waits: false,
     step: {
@@ -488,6 +647,8 @@ export const continueUndo = Effect.fnUntraced(function* (
   let done = 0
   let left = 0
   const ended = (over: boolean) => ({ over, undone: done, left })
+  // A viewing may still get there: it would be missed, or put back twice.
+  if (service.plays && (yield* playsOnTheWay(slug, id))) return ended(false)
   const started = yield* saveResult(
     slug,
     account,
@@ -495,7 +656,7 @@ export const continueUndo = Effect.fnUntraced(function* (
     store.transaction(commit, () =>
       Effect.gen(function* () {
         const record = yield* readUndo(slug, id)
-        if (record === null) return
+        if (!record?.sent.length) return
         const ledger = yield* agreements(slug)
         hold(ledger, id, record)
         yield* keep(slug, ledger)
@@ -509,7 +670,7 @@ export const continueUndo = Effect.fnUntraced(function* (
     ),
   )
   if (!started) return ended(false)
-  if ((yield* readUndo(slug, id)) === null) return ended(true)
+  if (!(yield* readUndo(slug, id))?.sent.length) return ended(true)
   /** What is left to undo, by what the account has now; null when that is not
    * known. */
   const look = Effect.fnUntraced(function* () {
@@ -521,13 +682,16 @@ export const continueUndo = Effect.fnUntraced(function* (
         )
       : undefined
     if (there === null || there === ACCESS_REVOKED) return null
+    // What did not come is not known to be gone.
+    if (there && service.plays && !there.whole) return null
     if (there && (yield* stops(there))) return null
     const record = yield* readUndo(slug, id)
+    const lately = yield* playedLately(slug, id)
     const titles = [
       ...Map.groupBy(record?.sent ?? [], ({ title }) =>
         holderOf(title),
       ).values(),
-    ].map((sent) => stepOf(service, sent, there ?? null, now))
+    ].map((sent) => stepOf(service, sent, there ?? null, now, lately))
     return {
       cursor: there?.cursor,
       steps: stepsOf(titles.map(({ step }) => step)),
@@ -600,11 +764,14 @@ export const continueUndo = Effect.fnUntraced(function* (
             const ledger = yield* agreements(slug)
             for (const { one, back } of sent) {
               const row = ledger.get(one.place)
-              if (row && places.has(one.place))
-                ledger.set(
-                  one.place,
-                  sending(row, id, back, time, one.title, {}),
-                )
+              if (!row || !places.has(one.place)) continue
+              const goes = sending(row, id, back, time, one.title, {})
+              ledger.set(
+                one.place,
+                service.plays && back.value === 'watched'
+                  ? knowing(goes, id, knownAs(back.at, undefined, time))
+                  : goes,
+              )
             }
             yield* keep(slug, ledger)
           }),
@@ -614,13 +781,11 @@ export const continueUndo = Effect.fnUntraced(function* (
     }
     const answer =
       changes.size > 0
-        ? yield* service
-            .write(slug, [...changes.keys()], lease)
-            .pipe(
-              Effect.catchTag('SourceFailure', (failure) =>
-                failed(slug, account, 'send', failure),
-              ),
-            )
+        ? yield* writeTo(service, slug, [...changes.keys()], lease).pipe(
+            Effect.catchTag('SourceFailure', (failure) =>
+              failed(slug, account, 'send', failure),
+            ),
+          )
         : { leftOut: [] }
     if (answer === null || answer === ACCESS_REVOKED) return ended(false)
     const refused = new Set(
@@ -642,7 +807,9 @@ export const continueUndo = Effect.fnUntraced(function* (
             if (!row) continue
             ledger.set(one.place, {
               ...settled(row, id),
-              ...(read && { awaiting: awaitingRead(row, id, one.title, {}) }),
+              ...(read && {
+                awaiting: awaitingRead(row, id, one.title, {}, time),
+              }),
               ...observing(row, id, back),
             })
           }
@@ -651,6 +818,7 @@ export const continueUndo = Effect.fnUntraced(function* (
           if (now)
             yield* write(slug, id, {
               ...now,
+              stayed: (now.stayed ?? 0) + sent.length - undone.length,
               sent: now.sent.filter(({ place }) => !over.has(place)),
             })
         }),
@@ -720,12 +888,16 @@ export const undoServiceSends = Effect.fnUntraced(function* (input: {
     () =>
       Effect.gen(function* () {
         const record = yield* readUndo(slug, service.id)
-        if (record) {
-          // Asked for again, it is tried at once.
-          const { tried: _tried, ...asked } = record
-          yield* write(slug, service.id, { ...asked, running: true })
-        }
-        return record !== null
+        if (!record?.sent.length) return false
+        // Asked for again, it is tried at once.
+        const { tried: _tried, stayed, ...asked } = record
+        yield* write(slug, service.id, {
+          ...asked,
+          // One that is still under way goes on counting.
+          ...(record.running && stayed !== undefined && { stayed }),
+          running: true,
+        })
+        return true
       }),
   )
   if (!asked) return { status: 'nothing' } satisfies ServiceUndo
@@ -766,6 +938,7 @@ export const undoOf = Effect.fnUntraced(function* (
        * read MyAnimeList: the screen says so before she undoes. */
       checks: live?.read !== null,
       running: record.running ?? false,
+      stayed: record.stayed ?? 0,
     }
   )
 })

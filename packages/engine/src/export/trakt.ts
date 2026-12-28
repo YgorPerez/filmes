@@ -1,6 +1,8 @@
 import { Effect } from 'effect'
 import type { DataStore } from '../data/DataStore.ts'
+import type { Person } from '../people/Person.ts'
 import { resolvePerson } from '../people/people.ts'
+import { type BackgroundReads, oneAtOnce } from '../runtime/BackgroundReads.ts'
 import {
   engineError,
   type EngineError,
@@ -8,6 +10,12 @@ import {
 } from '../runtime/EngineError.ts'
 import { ownSignIn, type Run } from '../runtime/Run.ts'
 import { filmName, unknownToTrakt } from '../sessions/history.ts'
+import {
+  alone,
+  noPlayOnTheWay,
+  playedLately,
+  sendingPlays,
+} from '../imports/service-plays.ts'
 import { field } from '../sources/json.ts'
 import {
   type Transport,
@@ -15,6 +23,7 @@ import {
   logServiceFailure,
   readOwnTraktFilms,
   TRAKT_REVOKED,
+  TRAKT_UNSURE,
   TraktAccess,
   traktRevokedWarning,
   traktTimestamp,
@@ -49,6 +58,8 @@ export interface TraktSendResult {
   readonly revoked?: true
   /** Trakt failed or took too long: what went before stays there. */
   readonly failed?: true
+  /** Trakt did not answer for the plays: they may be there (#4779). */
+  readonly unsure?: true
   /** The films Trakt did not know, a refused grant, a send that failed. */
   readonly warnings?: readonly string[]
 }
@@ -149,6 +160,16 @@ const readAccount = (connection: TraktConnection, token: string) =>
       (films) => typeof films !== 'string',
       () => engineError('source_unavailable', 'o Trakt não deu o histórico'),
     ),
+    // What did not come would go again, as a second play there.
+    Effect.filterOrFail(
+      ({ whole }) => whole,
+      () =>
+        engineError(
+          'source_unavailable',
+          'o Trakt não deu o histórico inteiro; nada foi enviado',
+          'trakt_partial',
+        ),
+    ),
   )
 
 type Sent = {
@@ -170,16 +191,22 @@ const postHistory = (
 ) =>
   Effect.gen(function* () {
     if (films.length === 0) return true
-    const out = yield* writeTrakt(
-      'history',
-      {
-        movies: films.map(({ film, watched }) => ({
-          ids: { imdb: film },
-          watched_at: watched === null ? 'released' : traktTimestamp(watched),
-        })),
-      },
-      connection,
+    yield* noPlayOnTheWay(slug, 'trakt')
+    const out = yield* sendingPlays(
       slug,
+      'trakt',
+      films.map(({ film }) => film),
+      writeTrakt(
+        'history',
+        {
+          movies: films.map(({ film, watched }) => ({
+            ids: { imdb: film },
+            watched_at: watched === null ? 'released' : traktTimestamp(watched),
+          })),
+        },
+        connection,
+        slug,
+      ),
     )
     if (out === TRAKT_REVOKED || out === null) {
       sent.revoked = out === TRAKT_REVOKED
@@ -230,24 +257,77 @@ const post = (
   todo: ReturnType<typeof due>,
 ) => {
   const sent: Sent = { history: 0, ratings: 0, unknown: 0, revoked: false }
-  const send = guardTraktSend(FAILED, (warnings) =>
-    Effect.gen(function* () {
-      const missing = new Set<string>()
-      if (yield* postHistory(connection, slug, todo.history, sent, missing))
-        yield* postRatings(connection, slug, todo.ratings, sent, missing)
-      if (sent.revoked) warnings.push(traktRevokedWarning(name))
-      sent.unknown = missing.size
-      for (const film of missing)
-        warnings.push(unknownToTrakt(yield* filmName(film)))
-      return warnings
-    }),
+  const send = guardTraktSend(
+    FAILED,
+    (warnings) =>
+      Effect.gen(function* () {
+        const missing = new Set<string>()
+        if (yield* postHistory(connection, slug, todo.history, sent, missing))
+          yield* postRatings(connection, slug, todo.ratings, sent, missing)
+        if (sent.revoked) warnings.push(traktRevokedWarning(name))
+        sent.unknown = missing.size
+        for (const film of missing)
+          warnings.push(unknownToTrakt(yield* filmName(film)))
+        return warnings
+      }),
+    TRAKT_UNSURE,
   )
   return Effect.map(send, (warnings) => ({
     ...sent,
     failed: warnings.includes(FAILED),
+    unsure: warnings.includes(TRAKT_UNSURE),
     warnings,
   }))
 }
+
+/** Reads her account and sends what it lacks. */
+const sendLacking = Effect.fnUntraced(function* (
+  connection: TraktConnection,
+  { slug, name }: Person,
+  token: string,
+): Effect.fn.Return<
+  TraktSendResult,
+  EngineError | SqliteError,
+  Environment | Sqlite | Run | DataStore | Transport
+> {
+  const sent = yield* alone(
+    slug,
+    connection,
+    Effect.gen(function* () {
+      const trakt = yield* readAccount(connection, token)
+      const all = due(yield* mine(slug), trakt)
+      const lately = yield* playedLately(slug, 'trakt')
+      const todo = {
+        ...all,
+        history: all.history.filter(({ film }) => !lately.has(film)),
+      }
+      return todo.history.length === 0 && todo.ratings.length === 0
+        ? null
+        : yield* post(connection, slug, name, todo)
+    }),
+  ).pipe(
+    Effect.catchTag('SourceFailure', (failure) =>
+      Effect.andThen(
+        logServiceFailure('trakt', 'send', failure),
+        engineError(
+          'source_unavailable',
+          'o Trakt está em outra sincronização; tente de novo daqui a pouco',
+        ),
+      ),
+    ),
+  )
+  if (sent === null) return { person: slug, history: 0, ratings: 0, unknown: 0 }
+  return {
+    person: slug,
+    history: sent.history,
+    ratings: sent.ratings,
+    unknown: sent.unknown,
+    ...(sent.revoked && { revoked: true as const }),
+    ...(sent.failed && { failed: true as const }),
+    ...(sent.unsure && { unsure: true as const }),
+    ...(sent.warnings.length > 0 && { warnings: sent.warnings }),
+  }
+})
 
 /** Sends to the Trakt she connected what it lacks of her Já vistos and
  * Notas. A server with no Trakt is `trakt_off`; a Pessoa who did not
@@ -257,7 +337,7 @@ export const sendAllToTrakt = (input: {
 }): Effect.Effect<
   TraktSendResult,
   EngineError | SqliteError,
-  Environment | Sqlite | Run | DataStore | Transport
+  Environment | Sqlite | Run | DataStore | Transport | BackgroundReads
 > =>
   Effect.gen(function* () {
     yield* ownSignIn
@@ -285,18 +365,9 @@ export const sendAllToTrakt = (input: {
         `${person.name} não conectou o Trakt`,
         'trakt_not_linked',
       )
-    const trakt = yield* readAccount(connection, token)
-    const todo = due(yield* mine(person.slug), trakt)
-    if (todo.history.length === 0 && todo.ratings.length === 0)
-      return { person: person.slug, history: 0, ratings: 0, unknown: 0 }
-    const sent = yield* post(connection, person.slug, person.name, todo)
-    return {
-      person: person.slug,
-      history: sent.history,
-      ratings: sent.ratings,
-      unknown: sent.unknown,
-      ...(sent.revoked && { revoked: true as const }),
-      ...(sent.failed && { failed: true as const }),
-      ...(sent.warnings.length > 0 && { warnings: sent.warnings }),
-    }
+    // A second press while one goes would find the same films missing there.
+    return yield* oneAtOnce(
+      `trakt-send:${person.slug}`,
+      sendLacking(connection, person, token),
+    )
   })

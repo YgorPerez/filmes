@@ -11,7 +11,8 @@ import {
   type Agreement,
   type Observation,
 } from './service-agreement.ts'
-import { without, type PlacedEntry } from './service-list.ts'
+import { without, type ServiceEntry } from './service-list.ts'
+import { changesNear, completeNear } from './service-near.ts'
 import { changeOf, lastWatched } from './service-titles.ts'
 
 // What may be written to a service where a title is one entry (`oneEntry`, #4232). By Simkl's documentation of 2026-12-27:
@@ -45,6 +46,37 @@ export const asIs = (due: Due): Going => ({
   told: due.row,
   change: changeOf(due.row, due.title),
 })
+
+/** A state on a service with a list for each one: it leaves only the list
+ * where the Finder knows it is, and Larguei takes nothing out, since the
+ * entry on the watchlist may be hers. */
+export const moved = (going: Going, service: ServiceId): Going => {
+  const { row, change } = going
+  if (row.field !== 'state') return going
+  const had = [
+    row.observed[service],
+    ...(row.sent?.[service]?.tries ?? []).map(({ value }) => value),
+  ]
+  return { ...going, change: leaving(change, had) }
+}
+
+/** The change with the lists it takes the title out of, of the ones that it
+ * `had` there. */
+export const leaving = (
+  change: ServiceChange,
+  had: readonly unknown[],
+): ServiceChange => {
+  const lists = (['planned', 'left'] as const).filter((state) =>
+    had.includes(state),
+  )
+  if (change.change === 'unlisted') return { ...change, leaves: lists }
+  if (change.change !== 'state') return change
+  if (change.state !== 'left')
+    return { ...change, leaves: lists.filter((state) => state === 'left') }
+  // The service dates it: with an older date than the entry that stays on the
+  // watchlist, it would read as Quero ver again.
+  return lists.includes('planned') ? { ...change, at: null } : change
+}
 
 const instead = (due: Due, value: 'watching' | 'paused' | 'left'): Going => {
   const told = { value, at: due.row.at }
@@ -216,8 +248,9 @@ export const isSame = (a: ServiceTitle, b: ServiceTitle) =>
 /** Whether the read says all there is of the title, or that it is not there. */
 export const toldAll = (read: ServiceRead, title: ServiceTitle) =>
   read.complete
-    ? read.complete.some((other) => shares(other, title)) ||
-      (read.whole && !read.changes.some((other) => shares(other.title, title)))
+    ? completeNear(read, title).some((other) => shares(other, title)) ||
+      (read.whole &&
+        !changesNear(read, title).some((other) => shares(other.title, title)))
     : read.whole
 
 /** Some services put a title in a list by themselves when a watch comes. */
@@ -277,19 +310,21 @@ export type Names = readonly ServiceTitle[]
 export const isOne = (title: ServiceTitle, names: Names) =>
   names.some((name) => shares(title, name))
 
+/** Whether the read has anything of the title. */
+export const has = (read: ServiceRead, names: Names) =>
+  changesNear(read, ...names).some(({ title }) => isOne(title, names))
+
 /** Whether a list of changes may say something of the title: any of its things,
  * or that it left. Without the number the service lists it by, it may. */
-export const touches = (
-  { changes, complete, listed }: ServiceRead,
-  names: Names,
-  base: NumberBase,
-) =>
-  changes.some(({ title }) => isOne(title, names)) ||
-  (complete?.some((title) => isOne(title, names)) ?? false) ||
-  (listed !== undefined &&
+export const touches = (read: ServiceRead, names: Names, base: NumberBase) =>
+  has(read, names) ||
+  names.some((name) =>
+    completeNear(read, name).some((title) => shares(title, name)),
+  ) ||
+  (read.listed !== undefined &&
     !names.some(({ ids }) => {
       const id = ids[base]
-      return id !== undefined && listed.includes(id)
+      return id !== undefined && read.listed!.includes(id)
     }))
 
 /** Whether the change is of the thing that is meant to leave. By another
@@ -312,9 +347,9 @@ const ofOneEntry = (a: ServiceTitle, b: ServiceTitle) => {
 
 /** What a read leaves of the title, its changes taken in order. One that says
  * that something left takes only that thing of that entry. */
-const standing = ({ changes }: ServiceRead, names: Names) => {
+const standing = (read: ServiceRead, names: Names) => {
   let left: ServiceChange[] = []
-  for (const change of changes) {
+  for (const change of changesNear(read, ...names)) {
     if (!isOne(change.title, names)) continue
     if (toldBy(change).value !== null) left.push(change)
     else
@@ -339,14 +374,18 @@ export const isNew = (one: Taken, read: ServiceRead, names: Names) =>
  * put it there. Each entry is compared with itself. */
 const isHers = (
   change: ServiceChange,
-  had: readonly PlacedEntry[],
+  had: readonly ServiceEntry[],
   base: NumberBase,
   since: number,
-) => {
+) =>
+  // Part of an entry may wait in the list of what nobody could place.
+  had
+    .filter(({ ids }) => ids[base] === change.title.ids[base])
+    .every((entry) => isNewIn(entry, change, since))
+
+const isNewIn = (entry: ServiceEntry, change: ServiceChange, since: number) => {
   const { title } = change
   const { value, at } = toldBy(change)
-  const entry = had.find(({ ids }) => ids[base] === title.ids[base])
-  if (!entry) return true
   if (change.change === 'rated')
     return entry.rating !== value || redated(entry.ratedAt ?? null, at)
   const watch =
@@ -365,13 +404,25 @@ const isHers = (
     : redated(known, at)
 }
 
+/** Whether a read of the run already had it, just so. */
+export const tells = (read: ServiceRead, change: ServiceChange) => {
+  const { value, at } = toldBy(change)
+  return changesNear(read, change.title).some(
+    (one) =>
+      one.change === change.change &&
+      isSame(one.title, change.title) &&
+      toldBy(one).value === value &&
+      !redated(toldBy(one).at, at),
+  )
+}
+
 /** What she put there again, between two reads of one run, of a thing that is
  * meant to leave. */
 export const givenAgain = (
   { field, title }: Pick<Taken, 'field' | 'title'>,
   read: ServiceRead,
   names: Names,
-  had: readonly PlacedEntry[],
+  had: readonly ServiceEntry[],
   base: NumberBase,
   since: number,
 ) =>
@@ -422,7 +473,7 @@ export function onlyThat(
   base: NumberBase,
 ): ServiceChange {
   const ids = new Set(
-    read.changes.flatMap(({ title }) =>
+    changesNear(read, ...names).flatMap(({ title }) =>
       isOne(title, names) ? [title.ids[base]] : [],
     ),
   )

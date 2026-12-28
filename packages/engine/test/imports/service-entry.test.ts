@@ -326,7 +326,11 @@ test('undoing the watch of a film she rated there since leaves both', async () =
   site.rate(there(film)!.simkl, 10)
   expect(await undo()).toEqual({ status: 'undone', undone: 0, left: 1 })
   expect(there(film)).toMatchObject({ status: 'completed', rating: 10 })
-  expect((await summary()).undo).toBeNull()
+  expect((await summary()).undo).toMatchObject({
+    changes: 0,
+    running: false,
+    stayed: 1,
+  })
   await sync(2)
   expect(there(film)).toMatchObject({ rating: 10 })
 })
@@ -396,7 +400,11 @@ test('an undo ends when Simkl does not say all of a title, and the sync goes on'
   await sync()
   site.applies = true
   expect(await undo()).toMatchObject({ status: 'undone', left: 1 })
-  expect((await summary()).undo).toBeNull()
+  expect((await summary()).undo).toMatchObject({
+    changes: 0,
+    running: false,
+    stayed: 1,
+  })
   expect(there()?.episodes).toHaveLength(2)
   site.put({ ...seenOnSimkl, simkl: 78, ids: { imdb: FILMS[5]! } })
   await sync()

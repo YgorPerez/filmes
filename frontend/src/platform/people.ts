@@ -1841,7 +1841,9 @@ const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
   trakt_user_missing: 'indisponivel',
   trakt_private: 'indisponivel',
   trakt_not_linked: 'indisponivel',
+  trakt_stopped: 'indisponivel',
   trakt_off: 'indisponivel',
+  trakt_partial: 'indisponivel',
   // Not met on create: Não vi on the film page (#2029).
   seen_elsewhere: 'indisponivel',
   playback_off: 'indisponivel',

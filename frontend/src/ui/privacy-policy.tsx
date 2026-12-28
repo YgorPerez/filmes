@@ -68,7 +68,9 @@ function DataWeKeep() {
         nome e os números de cada título, e um código feito do número da sua
         conta lá com uma chave nossa, que não deixa ler o número, para saber se
         ela é a mesma quando você conecta de novo. Título adulto não entra, nem
-        o nome.
+        o nome. Se você conectar a sua conta do Trakt, guardamos o histórico, as
+        notas, a lista para ver e as séries largadas que ele nos dá, com o nome,
+        os números e as datas de cada título, e isso entra no seu gosto.
       </p>
       <p>
         <strong>O que você publica.</strong> O Perfil, as Resenhas, os
@@ -434,8 +436,11 @@ function Sharing() {
         </li>
         <li>
           <strong>Trakt</strong> (Estados Unidos): se você conectar a sua conta,
-          lemos o seu histórico e as suas notas e enviamos o filme da Sessão e
-          as notas que você der no Cartaz.
+          lemos o seu histórico, as suas notas e a sua lista para ver, de filmes
+          e séries, e as séries que você largou, e, com a autorização dada ao
+          conectar, enviamos o que já está aqui, inclusive o que veio de outros
+          serviços. Depois, enviamos as mudanças nos filmes e episódios vistos,
+          nas notas, na lista para ver e nas séries largadas.
         </li>
         <li>
           <strong>Simkl</strong> (fora do Brasil): se você conectar a sua conta,
@@ -496,7 +501,16 @@ function Retention() {
           <strong>A conexão com o Simkl:</strong> enquanto você a mantiver. Ao
           desconectar, apagamos na hora a autorização, a lista dele e o que veio
           só de lá. Nos 30 dias depois de você conectar, guardamos também o que
-          o Finder enviou e o que havia lá antes, para poder desfazer.
+          o Finder enviou e o que havia lá antes, para poder desfazer. Se você
+          desconectar antes disso, esse registro é apagado na hora, e não dá
+          mais para desfazer.
+        </li>
+        <li>
+          <strong>A conexão com o Trakt:</strong> enquanto você a mantiver. Ao
+          desconectar, apagamos na hora a autorização. O que veio do Trakt faz
+          parte do seu gosto e fica, até você tirar em Importar. O que o Finder
+          enviou fica guardado pelos mesmos 30 dias, para poder desfazer, ou só
+          até você desconectar, se for antes.
         </li>
         <li>
           <strong>As cópias de segurança:</strong> uma cópia por noite, e a mais
@@ -672,7 +686,7 @@ const VERSIONS: ReadonlyArray<readonly [version: number, change: string]> = [
   ],
   [
     13,
-    'você pode conectar a sua conta do Simkl. O Finder lê a lista de lá, guarda essa lista enquanto a conexão durar e envia para lá o seu histórico e as mudanças. Ao importar uma lista do AniList, do MyAnimeList ou do Kitsu, o Finder guarda os códigos e as marcações dos animes e descarta o arquivo original.',
+    'você pode conectar a sua conta do Simkl. O Finder lê a lista de lá, guarda essa lista enquanto a conexão durar e envia para lá o seu histórico e as mudanças. Quem conecta a conta do Trakt autoriza o mesmo: o Finder lê de lá e envia o histórico, as notas, a lista para ver e as séries largadas, e não só o filme da Sessão. Ao importar uma lista do AniList, do MyAnimeList ou do Kitsu, o Finder guarda os códigos e as marcações dos animes e descarta o arquivo original.',
   ],
 ]
 

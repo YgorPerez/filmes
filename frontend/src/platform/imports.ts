@@ -14,7 +14,6 @@ import {
   discardQueueItem,
   reopenQueueItem,
   exportSource,
-  forgetService,
   importImdb,
   importLetterboxd,
   importMappedCsv,
@@ -70,18 +69,8 @@ import {
   feedbackPath,
   sessionPath,
 } from '#/content/paths'
-import {
-  currentOwner,
-  currentRightsHolder,
-  type Owner,
-  authFromEnvironment,
-} from './owners'
-import {
-  appEngine,
-  logEngineError,
-  appLinkEngine,
-  syncServicesSoon,
-} from './engine'
+import { currentOwner, currentRightsHolder, type Owner } from './owners'
+import { appEngine, logEngineError, appLinkEngine } from './engine'
 import { peopleDirectory } from './people-directory'
 import type { RateCommand, MutationFields } from '#/content/form-fields'
 import type { QueueActionCommand } from '#/content/import-actions'
@@ -104,9 +93,6 @@ import {
   type ImportRefusal,
   type QueueNotice,
   type QueueRefusal,
-  TRAKT_PATH as PAGE,
-  TRAKT_CONNECT as CONNECT,
-  TRAKT_DISCONNECT as DISCONNECT,
 } from '#/content/gallery-search'
 import {
   MAX_UPLOAD_BYTES,
@@ -138,71 +124,15 @@ import {
   signedSessionLinkPath,
 } from './session-link'
 import { serviceOff } from './connected-service'
-import { simklLink } from './service-pages'
-import { CALLBACK, Trakt, traktOptions } from './trakt'
+import { serviceLinks } from './service-pages'
+import { Trakt, traktOptions } from './trakt'
 import type { QuickReactionCommand } from '#/content/session-mutations'
 
-// The browser's side of Trakt (#295): the `/trakt` page, its connect and disconnect, and whether a Pessoa's import
-// page offers it (#269). The Pessoa is the logged-in account's own (#497).
-
-async function browserTrakt(request: Request) {
-  const options = traktOptions(serverEnv())
-  if (!options) return null
-  const auth = authFromEnvironment()
-  if (!auth.google) return null
-  const session = auth.verifiedSession(request)
-  const person = session && (await auth.current(request))
-  return {
-    trakt: new Trakt(options),
-    identity:
-      person && session ? { ...person, sessionHash: session.hash } : null,
-  }
-}
-
-export async function traktPage(request: Request) {
-  // Turned off (#4193), there is no such page.
-  if (serviceOff('trakt')) return { status: 'off' } as const
-  const browser = await browserTrakt(request)
-  if (!browser) return { status: 'unavailable' } as const
-  if (!browser.identity) return { status: 'login' } as const
-  return {
-    status: browser.trakt.connected(browser.identity)
-      ? 'connected'
-      : 'disconnected',
-    name: browser.identity.name,
-  } as const
-}
-
-export async function handleTraktRequest(request: Request) {
-  const { pathname } = new URL(request.url)
-  if (pathname !== CONNECT && pathname !== CALLBACK && pathname !== DISCONNECT)
-    return null
-  // Turned off (#4193), these are no addresses of the site.
-  if (serviceOff('trakt')) return null
-  const browser = await browserTrakt(request)
-  if (!browser) return back(PAGE)
-  const { trakt, identity } = browser
-  const answer = await trakt.handle(request, identity, async () => {
-    // What came from it stays: this only ends what the sync keeps of the
-    // account.
-    const outcome = await appEngine().run(
-      forgetService({ person: identity!.person, service: 'trakt' }),
-    )
-    if (outcome.exitCode !== 0) logEngineError(outcome)
-    return true
-  })
-  if (
-    identity &&
-    pathname === CALLBACK &&
-    answer.headers.get('Location') === PAGE
-  )
-    syncServicesSoon([identity.person], 'session')
-  return answer
-}
+// Whether a Pessoa's import page offers Trakt (#269). Its connect and disconnect are in `service-pages.ts`.
 
 /** What a Pessoa's import page needs of Trakt (#269): whether the server
  * reads Trakt at all (a client id), and whether she connected her account
- * (which only she can do, at `/trakt`). */
+ * (which only she can do, in Serviços conectados). */
 export async function traktLink(
   slug: string,
   variables: NodeJS.ProcessEnv = process.env,
@@ -469,6 +399,8 @@ export type ImportDone = {
   episodes?: number
   /** Trakt by the API (#515): a list of her shows did not answer. */
   showsMissing?: boolean
+  /** Trakt by the API (#4779): a list did not come whole. */
+  partial?: boolean
   /** Netflix: the series episodes the file left out (#644). */
   series?: number
   /** Enviar tudo ao Trakt (#1301): what it did is no notice but a
@@ -668,6 +600,7 @@ function runImport(
           shows: sum(r.newShowFacts),
           episodes: r.episodes.new,
           ...(r.showsMissing === true && { showsMissing: true }),
+          ...(r.partial === true && { partial: true }),
         }),
       )
     case 'tvtime':
@@ -712,7 +645,9 @@ function runImport(
         outside: r.unknown,
         ...(r.revoked === true
           ? { refusal: 'trakt-recusou' as const }
-          : r.failed === true && { refusal: 'trakt-envio' as const }),
+          : r.unsure === true
+            ? { refusal: 'trakt-duvida' as const }
+            : r.failed === true && { refusal: 'trakt-envio' as const }),
       }))
     case 'remove':
       return map(
@@ -861,6 +796,8 @@ const TRAKT_REFUSALS: Partial<Record<string, ImportRefusal>> = {
   trakt_private: 'trakt-privado',
   trakt_not_linked: 'trakt-sem',
   trakt_off: 'trakt-off',
+  trakt_stopped: 'trakt-parado',
+  trakt_partial: 'trakt-incompleto',
 }
 
 function importRefusal(
@@ -974,6 +911,7 @@ export async function importAction(
         run.kind === 'simkl' ? done.unresolvedEpisodes || undefined : undefined,
       episodios: done.episodes || undefined,
       semseries: done.showsMissing ? 1 : undefined,
+      parcial: done.partial ? 1 : undefined,
       seriesfora: done.series || undefined,
     })}`,
   )
@@ -1047,7 +985,7 @@ export const appImportsPage = async (person: string, viewer: Owner) => {
         ...(page.own &&
           !viewer.borrowed && {
             lists: await exportLists(page.person),
-            simklLink: await simklLink(page.person),
+            services: await serviceLinks(page.person),
           }),
       }
     : page

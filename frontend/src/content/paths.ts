@@ -332,11 +332,14 @@ const NOT_ON_LINK = [
   'item',
   'trakt-sem',
   'trakt-fonte',
+  'trakt-parado',
   // The link runs with no Conta, so no quota (#527).
   'limite-imports',
   // Importar e exportar only (#1301): the link neither sends nor exports.
   'trakt-recusou',
   'trakt-envio',
+  'trakt-incompleto',
+  'trakt-duvida',
   'exportar',
 ] as const
 

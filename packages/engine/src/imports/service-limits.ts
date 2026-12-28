@@ -94,6 +94,9 @@ const Limits = Schema.Struct({
   ),
   /** When the last snapshot of her own Trakt came. */
   snapshotAt: Schema.optionalKey(Schema.Finite),
+  /** When the last play went by the connection she ended, where a play counts:
+   * a read of the next one may not have it for an hour. */
+  lastPlay: Schema.optionalKey(Schema.Finite),
   /** What she keeps and the service has not got back yet. */
   lacking: Schema.optionalKey(Facts),
 })
@@ -270,11 +273,14 @@ export const weigh = Effect.fnUntraced(function* (
     }),
   )
   const { today } = yield* Run
+  yield* Effect.yieldNow
   const { entries, gone } = titlesOf(service, read, there, today)
+  yield* Effect.yieldNow
   const { answer, stop, left: _left, lacking: _before, ...rest } = kept
   const answered = new Set(answer?.facts)
   const keeps = answer?.answer === 'keep'
   const losses = lossesOf(there, entries, gone)
+  yield* Effect.yieldNow
   const news = new Set<string>()
   for (const [key, left] of losses) {
     if (left.some((fact) => !answered.has(fact))) news.add(key)

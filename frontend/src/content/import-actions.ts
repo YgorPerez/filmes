@@ -35,21 +35,12 @@ export const readPushSettings = createServerFn({ method: 'GET' })
     return appPushSettings(context.owner)
   })
 
-/** What `/trakt` shows. */
-export const readTraktPage = createServerFn({ method: 'GET' }).handler(
+/** What `/servicos` shows. */
+export const readServicesPage = createServerFn({ method: 'GET' }).handler(
   async () => {
-    const { traktPage } = await import('#/platform/imports')
+    const { servicesPage } = await import('#/platform/service-pages')
     setResponseHeader('Cache-Control', 'private, no-store')
-    return traktPage(getRequest())
-  },
-)
-
-/** What `/simkl` shows. */
-export const readSimklPage = createServerFn({ method: 'GET' }).handler(
-  async () => {
-    const { simklPage } = await import('#/platform/service-pages')
-    setResponseHeader('Cache-Control', 'private, no-store')
-    return simklPage(getRequest())
+    return servicesPage(getRequest())
   },
 )
 

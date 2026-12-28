@@ -23,7 +23,9 @@ import {
   type ServiceOptions,
   type ServiceProvider,
 } from './connected-service'
-import { handleTraktRequest, traktLink, traktPage } from './imports'
+import { callbackPath, connectPath } from '#/content/connected-services'
+import { traktLink } from './imports'
+import { handleServiceRequest } from './service-pages'
 import { AUTH_MIGRATIONS, openAuthDatabase } from './server-env'
 import { Auth } from './owners'
 import { Trakt, traktConnection } from './trakt'
@@ -56,9 +58,6 @@ const BARE: ServiceProvider = {
   service: 'anilist',
   name: 'Fake AniList',
   app: () => null,
-  page: '/anilist',
-  callback: '/anilist/retorno',
-  disconnect: '/anilist/desconectar',
   authorize: { url: 'https://anilist.test/authorize', pkce: null },
   refreshes: false,
   token: (grant, { clientId, clientSecret = '', redirectUri }) => [
@@ -99,7 +98,7 @@ function serviceOf(
     if (token instanceof Error) fetched.mockRejectedValueOnce(token)
     else fetched.mockResolvedValueOnce(token)
     const sent = await service.handle(
-      new Request(`${ORIGIN}${provider.page}/conectar`, {
+      new Request(`${ORIGIN}${connectPath(provider.service)}`, {
         method: 'POST',
         headers: { Origin: ORIGIN },
         body: new URLSearchParams({ consentir: 'sim' }),
@@ -109,7 +108,7 @@ function serviceOf(
     const authorize = new URL(sent.headers.get('Location')!)
     const back = await service.handle(
       new Request(
-        `${ORIGIN}${provider.callback}?code=the-code&state=${authorize.searchParams.get('state')}`,
+        `${ORIGIN}${callbackPath(provider.service)}?code=the-code&state=${authorize.searchParams.get('state')}`,
       ),
       VERA,
     )
@@ -131,7 +130,7 @@ describe('what a service may lack', () => {
     const { authorize, back } = await connect(
       tokens('one', { refresh_token: 'useless' }),
     )
-    expect(back).toBe('/anilist')
+    expect(back).toBe('/servicos?servico=anilist')
     expect([...authorize.searchParams.keys()].sort()).toEqual([
       'client_id',
       'redirect_uri',
@@ -310,7 +309,7 @@ describe('a failure leaves its status or code in the log, and no token', () => {
   test('the way back', async () => {
     const said = await logged(async ({ connect }) => {
       const { back } = await connect(refusedFetch())
-      expect(back).toBe('/anilist?erro=anilist')
+      expect(back).toBe('/servicos?servico=anilist&erro=servico')
     })
     expect(said).toBe('Fake AniList connection failed: ECONNREFUSED')
   })
@@ -541,16 +540,13 @@ test('turned off, Trakt has no page, no address, no offer and no access, and she
     throw new Error('nobody is looked up')
   }
 
-  expect(await traktPage(new Request(`${ORIGIN}/trakt`))).toEqual({
-    status: 'off',
-  })
   for (const [method, address] of [
     ['POST', 'conectar'],
     ['GET', 'retorno?code=c&state=s'],
     ['POST', 'desconectar'],
   ])
     expect(
-      await handleTraktRequest(
+      await handleServiceRequest(
         new Request(`${ORIGIN}/trakt/${address}`, { method }),
       ),
     ).toBeNull()
