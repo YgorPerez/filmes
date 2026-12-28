@@ -5,12 +5,12 @@ import { appEngine } from './engine'
 
 // Neither venue gives an IMDb ID or release year. Search the whole catalog,
 // including films that could never be recommended to this group.
-export async function cinemaMatches() {
+export async function cinemaMatches(scope: 'current' | 'all') {
   const schedules = await cinemaSchedules()
-  const current = schedules
+  const published = schedules
     .flatMap((schedule) => schedule.showtimes)
-    .filter((item) => item.preSale === false)
-  const titles = Map.groupBy(current, (item) => item.title)
+    .filter((item) => scope === 'all' || item.preSale === false)
+  const titles = Map.groupBy(published, (item) => item.title)
   const matches = await Promise.all(Array.from(titles, catalogMatch))
   return Object.fromEntries(matches.filter((match) => match !== null))
 }

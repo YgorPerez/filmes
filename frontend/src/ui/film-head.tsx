@@ -1,6 +1,7 @@
 import { titleWord } from '@filmes/engine/title-word'
 import type { FilmPage, FilmPageViewer } from '@filmes/engine'
-import { lazy, Suspense, useState, type ReactNode } from 'react'
+import { CinemaMatches } from './cinema-matches'
+import { lazy, Suspense, useContext, useState, type ReactNode } from 'react'
 import { FILM_PAGE } from './film-declared'
 import { FactsAgeRating } from './film-details'
 import { FilmHeader } from './ds/film-header'
@@ -131,6 +132,7 @@ export function FilmHead({
   children?: ReactNode
 }) {
   const { poster, title } = page
+  const listing = useContext(CinemaMatches)[page.id]
   return (
     <FilmHeader
       as={heading}
@@ -148,6 +150,16 @@ export function FilmHead({
           : undefined
       }
       film={headerFilm(page, brazil)}
+      showtimes={
+        listing && (
+          <AppLink
+            href={`/cinemas?filme=${encodeURIComponent(listing)}&programacao=toda`}
+            className="inline-flex min-h-11 items-center rounded-sm text-control-s text-brand-ink underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"
+          >
+            Ver horários e poltronas
+          </AppLink>
+        )
+      }
       badge={<FactsAgeRating details={page.details} />}
     >
       {children}

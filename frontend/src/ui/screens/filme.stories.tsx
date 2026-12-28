@@ -5,6 +5,7 @@ import type { TitlePage } from '@filmes/finder/title-page'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, screen, within } from 'storybook/test'
 import { SAGAS_OF_FAROL } from '../../../../packages/finder/story-sagas'
+import { CinemaMatches } from '../cinema-matches'
 import { FilmScreen } from '../film-screen'
 import { ALL } from '../title-writeups.fixture'
 import { onScreen } from './screen.fixture'
@@ -102,9 +103,24 @@ export const Estreias: StoryObj<typeof FilmScreen> = {
       },
     },
   },
-  decorators: [withReleases(FILM_PAGE.id)],
+  decorators: [
+    withReleases(FILM_PAGE.id),
+    (Story) => (
+      <CinemaMatches value={{ [FILM_PAGE.id]: 'O Farol de Areia' }}>
+        <Story />
+      </CinemaMatches>
+    ),
+  ],
   play: async ({ canvas, userEvent }) => {
     await expect(canvas.getByText(/^No Brasil: 14 jun 2012/)).toBeVisible()
+    const link = canvas.getByRole('link', { name: 'Ver horários e poltronas' })
+    await expect(link).toHaveAttribute(
+      'href',
+      '/cinemas?filme=O%20Farol%20de%20Areia&programacao=toda',
+    )
+    const box = link.getBoundingClientRect()
+    await expect(box.height).toBeGreaterThanOrEqual(44)
+    await expect(box.right).toBeLessThanOrEqual(window.innerWidth)
     const section = canvas.getByRole('region', { name: RELEASES.title })
     section.scrollIntoView()
     await userEvent.click(

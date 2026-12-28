@@ -35,6 +35,9 @@ const film = (title: string, id: string | number, day = '2026-11-20') => ({
 // Replay the two public mall listings in the built app without reaching a provider.
 async function offlineCinemaListing(input: string) {
   const url = new URL(input)
+  if (process.env.E2E_FILM_CINEMAS === 'offline')
+    return new Response(null, { status: 503 })
+  const catalog = process.env.E2E_FILM_CINEMAS === '1'
   if (url.hostname === 'moocaplaza.com.br') {
     return Response.json({
       Sucesso: true,
@@ -52,7 +55,13 @@ async function offlineCinemaListing(input: string) {
         },
         {
           data: '2026-11-22',
-          filmes: [film('Identificador inválido', 105, '2026-11-22')],
+          filmes: [
+            film(
+              catalog ? 'Cidade de Vidro' : 'Identificador inválido',
+              105,
+              '2026-11-22',
+            ),
+          ],
         },
         {
           data: '2026-11-23',
@@ -64,7 +73,13 @@ async function offlineCinemaListing(input: string) {
         },
         {
           data: '2026-12-01',
-          filmes: [film('Contos de Inverno', '104', '2026-12-01')],
+          filmes: [
+            film(
+              catalog ? 'O Farol de Areia' : 'Contos de Inverno',
+              '104',
+              '2026-12-01',
+            ),
+          ],
         },
       ]),
     })
@@ -78,7 +93,7 @@ async function offlineCinemaListing(input: string) {
     return new Response(`
     <div onclick="f_buscafilme('20/11', '1');"></div>
     <div onclick="f_buscafilme('21/11', '2');"></div>
-    <div id="info-1"><img alt="Órbita de Vidro">
+    <div id="info-1"><img alt="${catalog ? 'Maré Baixa' : 'Órbita de Vidro'}">
       <div id="horarios-1"><b>Sala 2</b> - LEG -
        <a class='link-ingresso' href='https://www.cinemark.com.br/partner/00000000-0000-4000-8000-000000000102' target='_blank'>17:20</a>
        ${process.env.E2E_CINEMARK === '1' ? "<a class='link-ingresso' href='https://www.cinemark.com.br/partner/00000000-0000-4000-8000-000000000103' target='_blank'>18:20</a>" : ''}

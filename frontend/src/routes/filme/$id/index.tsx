@@ -1,3 +1,7 @@
+import { readFailed } from '@filmes/finder/failure-report'
+import { useQuery } from '@tanstack/react-query'
+import { readFilmCinemaMatches } from '#/content/cinema-matches'
+import { CinemaMatches } from '#/ui/cinema-matches'
 import { openPageHeaders } from '#/content/open-page'
 import { createFileRoute, notFound, redirect } from '@tanstack/react-router'
 import { filmSearch } from '#/content/film-search'
@@ -89,17 +93,26 @@ function FilmRoute() {
   const { page, view, alert, origin } = Route.useLoaderData()
   const { feito, erro, ate } = Route.useSearch()
   const { owner, path, signIn } = useFrame()
+  const listings = useQuery({
+    queryKey: ['film-cinema-matches'],
+    queryFn: () => readFilmCinemaMatches().catch(readFailed),
+    enabled: !!owner && !owner.borrowed && page?.kind === 'film',
+    staleTime: 60_000,
+    retry: false,
+  })
   return (
     <OpenShell owner={owner} path={path} alert={alert} signIn={signIn}>
-      <FilmScreen
-        page={page}
-        view={view}
-        notice={feito}
-        refusal={erro}
-        undoUntil={ate}
-        address={`${origin}${path}`}
-        visitor={!owner}
-      />
+      <CinemaMatches value={listings.isEnabled ? (listings.data ?? {}) : {}}>
+        <FilmScreen
+          page={page}
+          view={view}
+          notice={feito}
+          refusal={erro}
+          undoUntil={ate}
+          address={`${origin}${path}`}
+          visitor={!owner}
+        />
+      </CinemaMatches>
     </OpenShell>
   )
 }
