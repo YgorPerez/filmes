@@ -56,14 +56,14 @@ class PickOverTheFilmTest {
 
     /** The film is in 720p, in German, 17 s in. */
     private fun watching(tv: Boolean = false, player: Class<out LanguageOrderTest.Viewing> = LanguageOrderTest.Viewing::class.java,
-                         opened: (LanguageOrderTest.Viewing) -> Unit = {}): LanguageOrderTest.Viewing {
+                         start: JSONObject = source(playing), opened: (LanguageOrderTest.Viewing) -> Unit = {}): LanguageOrderTest.Viewing {
         if (tv) androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature("amazon.hardware.fire_tv", tv)
         val viewing = screens.open(player, Intent().putExtra("viewing", """{"film":"tt9050701",
             "household":"home","attendees":["bruno"],"playbackProfile":{"preferredAudioLanguage":"de","fallbackAudioLanguage":"en",
             "subtitleLanguage":"pt","maxResolution":2160,"subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium",
             "subtitleStyle":"white"}}""")).get()
-        viewing.finds(playing)
+        viewing.answers(start)
         opened(viewing)
         ready()
         film = PlayerEvents.listener
@@ -513,7 +513,8 @@ class PickOverTheFilmTest {
     }
 
     @Test fun aSlowFileOfThoseGettingReadyLeavesTheRestTheirTurnAndKeepsItsQuality() {
-        val viewing = watching()
+        // Qualidade draws the list of the film in play, which has the three of them.
+        val viewing = watching(start = inUltra(playing))
         firstFails(viewing)
         val asked = viewing.asked.size
         for ((body, answer) in viewing.beside.filter { it.first.has("expectedFile") }) {
@@ -732,6 +733,21 @@ class PickOverTheFilmTest {
         PlayerEvents.at = 17_000L
         try {
             run()
+        } finally {
+            PlayerEvents.held = null
+            PlayerEvents.at = null
+        }
+    }
+
+    /** For [seconds] a little more of the film comes: slow, and not stopped, whatever the simulated sound does meanwhile
+     * in its own thread (#4251). */
+    private fun arriving(seconds: Int) {
+        PlayerEvents.at = 17_000L
+        try {
+            for (second in 1..seconds) {
+                PlayerEvents.held = PlayerEvents.Held(second * 10L, state = Player.STATE_BUFFERING)
+                idle(1_000)
+            }
         } finally {
             PlayerEvents.held = null
             PlayerEvents.at = null
@@ -1093,12 +1109,13 @@ class PickOverTheFilmTest {
         val viewing = watching()
         viewing.player().playWhenReady = true
         viewing.quality("4K")
-        idle(30_000)
+        arriving(30)
         // The film stops, and it is prepared again where it was.
         starved { repeat(20) { idle(1_000) } }
         assertTrue(viewing.triesAgain())
         assertEquals("Qualidade: 4K, mudando", viewing.says("Qualidade"))
-        idle(11_000)
+        // It is not left a second time before the minute of the pick ends.
+        arriving(11)
         assertEquals("Qualidade: 720p", viewing.says("Qualidade"))
         ready()
         assertEquals(playing.url, viewing.player().url)
