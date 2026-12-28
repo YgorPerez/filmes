@@ -2707,6 +2707,78 @@ test('a slow open is told only to the next play on Cast, with what a search that
   })
 })
 
+// Only what the receiver opens by itself says how a file opens (#4961).
+test.each([
+  ['opens', undefined, 'b'],
+  ['fails', AT_ONCE, 'a'],
+  ['takes its whole time', IN_TIME, 'a'],
+  ['is left while it opens', { after: 19_000, why: 'media_stalled' }, 'a'],
+])(
+  'a file that a pick of quality tries on Cast and that %s says nothing of how it opens',
+  async (how, dead, on) => {
+    const cast = await castFrom(opaque({ a: 1080, b: 720 }))
+    if (dead) cast.dead.set('b', dead)
+    await cast.says('quality', 720)
+    if (how.startsWith('is left')) await cast.says('cancel')
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(cast.plays()).toBe(on)
+    await sendsAgain(cast)
+    expect(cast.of('resolver').at(-1)!.observed).toEqual(promptly('a'))
+  },
+)
+
+test('the files that a picked quality goes on to by itself say how they opened on Cast, and only automatic resumes are said to be ones', async () => {
+  const cast = await castFrom(opaque({ a: 1080, b: 720, c: 720, d: 720 }))
+  const automatic = () =>
+    cast
+      .of('resolver')
+      .filter(({ manual }) => !manual)
+      .map(({ resumed }) => resumed)
+  await cast.says('quality', 720)
+  cast.dead.set('c', AT_ONCE)
+  await cast.breaks()
+  expect(cast.plays()).toBe('d')
+  cast.replies.push(timesUp())
+  await cast.breaks()
+  expect(automatic()).toEqual([true, false, false, false])
+  // The title sent again goes on with her pick: that is none either.
+  await sendsAgain(cast)
+  expect(automatic().at(-1)).toBe(false)
+  expect(cast.of('resolver').at(-1)).toMatchObject({
+    exactQuality: 720,
+    failedFiles: ['b', 'c', 'd'].map((letter) => letter.repeat(64)),
+  })
+  // D opened soon, and then broke.
+  expect(cast.of('resolver').at(-1)!.observed).toEqual({
+    ...promptly('a'),
+    ...failing('c'),
+  })
+  // Her pick is over, and a file that breaks gives way by itself.
+  await sendsAgain(cast, { film: 'tt9000102' })
+  await cast.breaks()
+  expect(automatic().slice(-2)).toEqual([true, true])
+})
+
+test('the wait for a download is no slow open on Cast, and each look says that it waits', async () => {
+  const cast = await castFrom(opaque({ a: 1080, b: 720 }))
+  const look = (status: number, error: string) =>
+    Response.json({ error, fileId: 'a'.repeat(64) }, { status })
+  cast.replies.push(
+    look(409, 'preparing'),
+    look(502, 'provider_unavailable'),
+    look(409, 'preparing'),
+  )
+  await sendsAgain(cast)
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(cast.plays()).toBe('a')
+  const waits = () => cast.of('resolver').map(({ waiting }) => waiting)
+  expect(waits()).toEqual([undefined, undefined, true, true, true])
+  await cast.breaks()
+  expect(waits().at(-1)).toBeUndefined()
+  await sendsAgain(cast)
+  expect(cast.of('resolver').at(-1)!.observed).toEqual(promptly('b'))
+})
+
 test('the 15 minutes of a slow open end no search, and its end forgets no slow open, on Cast (#4929)', async () => {
   const rows = opaque({ a: 1080, b: 720, c: 720, d: 720, e: 720 })
   const cast = await castFrom(rows)
