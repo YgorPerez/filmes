@@ -14,11 +14,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [diag]
+        what: [4908d19cf2b786b808688d1334791e66fc86f17c, 30dfa426f7695441b8699fce5ddb04eaa10672a7, 020dd60e83c4098d83aa35167c0076eb8c24e176]
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - run: |
+          cp ControlsAfterPickTest.kt /tmp/
+          git checkout -q ${{ matrix.what }}
+          git log -1 --format='BASE %H'
+          cp /tmp/ControlsAfterPickTest.kt packages/finder/modules/finder-device/android/src/test/java/
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -31,17 +36,6 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           cache-read-only: true
-      # Without the three rules of the join: what they are for goes red.
-      - if: matrix.what == 'reverted'
-        run: |
-          python3 - <<'P'
-          f='packages/finder/modules/finder-device/android/src/main/java/cloud/temestudo/finder/ViewingActivity.kt'
-          s=open(f).read()
-          for a,b in ((' && !overlay.telling',''),('pressed = if (countedIn) null else true','pressed = true')):
-              assert s.count(a)==1,a
-              s=s.replace(a,b)
-          open(f,'w').write(s)
-          P
       - run: pnpm run prebuild
         working-directory: packages/finder
       - working-directory: packages/finder/android
@@ -51,19 +45,7 @@ jobs:
             -Dorg.gradle.internal.repository.max.retries=5
             -Dorg.gradle.internal.repository.initial.backoff=2000
         run: |
-          T='./gradlew -PfinderNoEngine :finder-device:testDebugUnitTest --rerun'
-          if [ '${{ matrix.what }}' = suite ]; then $T --init-script ../kotlin-forks.gradle
-          elif [ '${{ matrix.what }}' = diag ]; then $T --info --tests '*AgeRatingCardTest*'
-          else
-            alone() { if "$@" > one.log 2>&1; then echo "ALONE green"; else echo "ALONE red"; grep -a "FAILED\|Error\|Failure" one.log | head -5; fi; }
-            for t in aQualityShePicksWaitsForThatFileToo onThePhoneAFileKnownToLackHerLanguageIsNotWaitedFor; do echo "ALONE $t"; alone $T --tests "*DownloadWaitTest.$t"; done
-            for t in aQualityThatOnlyFindsAWorseFileSaysSo aQualityThatOnlyFindsTheFileInPlaySaysItWasTheSame; do
-              echo "ALONE $t, product as it is"; alone $T --tests "*PickOverTheFilmTest.$t"
-              ./gradlew --stop > /dev/null; export ENDS_AT_ONCE=1
-              echo "ALONE $t, ends at once"; alone $T --tests "*PickOverTheFilmTest.$t"
-              ./gradlew --stop > /dev/null; unset ENDS_AT_ONCE
-            done
-          fi
+          ./gradlew -PfinderNoEngine :finder-device:testDebugUnitTest --rerun --tests '*ControlsAfterPickTest*'
       - if: always()
         run: |
           python3 - <<'P'
@@ -74,6 +56,10 @@ jobs:
                   n+=1; x=c.find('failure'); name=c.get('classname').split('.')[-1]+'.'+c.get('name')
                   if x is not None: bad.append(name+' | '+x.get('message','')[:240].replace('\n',' '))
                   elif 'SecondPicture' in name or 'DownloadWait' in name or 'AgeRating' in name or 'startingOver' in name or 'theNextEpisode' in name: print('PASSED',name)
+          for f in glob.glob('packages/finder/**/TEST-*.xml',recursive=True):
+              for o in E.parse(f).getroot().iter('system-out'):
+                  for l in (o.text or '').split('\n'):
+                      if 'DIAG' in l: print(l)
           print('RAN',n,'FAILED',len(bad))
           for b in bad: print('RED',b)
           P
