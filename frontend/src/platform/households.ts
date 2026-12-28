@@ -3859,6 +3859,18 @@ async function resolvePlayback(
   })
 }
 
+/** 409: the debrid prepares the file, and the TV asks for it again and again.
+ * The answer that ends the wait is the one that counts, and a service that
+ * fails meanwhile does not (#4669). */
+function endsResume(
+  resume: ResumeCount | undefined,
+  body: Record<string, unknown>,
+  { status }: Response,
+) {
+  const waits = status === 409 || (body.waiting === true && status >= 500)
+  if (!waits) resume?.keep(status === 200)
+}
+
 async function resolved(
   engine: Engine,
   token: string | BrowserAccess | null,
@@ -3882,13 +3894,8 @@ async function resolved(
     },
     owner,
   )
-  // 409: the debrid prepares the file, and the TV asks for it again and again.
-  // The answer that ends the wait is the one that counts, and a service that
-  // fails meanwhile does not (#4669).
-  const { status } = answer
-  const waits = status === 409 || (body.waiting === true && status >= 500)
   if (by.ahead) by.ahead.resumes = () => resume?.keep(true)
-  else if (!by.signal?.aborted && !waits) resume?.keep(status === 200)
+  else if (!by.signal?.aborted) endsResume(resume, body, answer)
   // A concurrent read may have ruled out a file even when its peer
   // ends the request with a service error. Keep it out of explicit retries.
   if (failures.size) {
