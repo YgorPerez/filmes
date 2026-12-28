@@ -903,6 +903,8 @@ async function castFrom(
     audioLanguages?: string[]
   },
   converter: (download: unknown) => object | number = () => ({}),
+  /** What the grant says of the place; an older server leaves it out. */
+  place?: { position: number },
 ) {
   const refused = new Set<string>()
   /** What the next requests get instead of a file. */
@@ -954,10 +956,16 @@ async function castFrom(
   }
   const receiver = chromecast(
     {
-      ...(playbackProfile && {
+      ...((playbackProfile || place) && {
         receber: () => ({
           household: 'casa-do-bruno',
           playback: true,
+          ...(place && {
+            place: {
+              status: 200,
+              body: { position: place.position, revisions: [7] },
+            },
+          }),
           profiles: [
             {
               person,
@@ -2030,6 +2038,154 @@ test.each<[string, Parameters<typeof picksAgain>[0]]>([
     expect(await picksAgain(async () => {})).toBe('e')
   },
 )
+
+/** Copies by IDs as the server gives them, which end in the letters. */
+const opaque = (heights: Record<string, number>) =>
+  Object.entries(heights).map(([letter, resolution]) => ({
+    fileId: letter.repeat(64),
+    resolution,
+  }))
+/** The film takes 9.5 s to open from here on, which #4929 remembers. */
+function opensSlowly(cast: Awaited<ReturnType<typeof castFrom>>) {
+  const { open } = cast.player
+  cast.player.open = (url, ...asked) => {
+    if (url.endsWith('a')) vi.setSystemTime(Date.now() + 9500)
+    return open(url, ...asked)
+  }
+}
+const SLOW_A = { ['a'.repeat(64)]: { slowDirect: true } }
+
+test('a slow open is told only to the next play on Cast, with what a search that ended by time had gone through (#4929)', async () => {
+  const cast = await castFrom(opaque({ a: 1080, b: 720, c: 720, d: 720 }))
+  opensSlowly(cast)
+  await sendsAgain(cast)
+  const own = cast.of('resolver').length
+  await cast.says('quality', 720)
+  await cast.breaks()
+  expect(cast.plays()).toBe('c')
+  cast.replies.push(timesUp())
+  await cast.breaks()
+  // Every list of one play is asked for in the same way.
+  expect(cast.of('resolver').some(({ observed }) => observed)).toBe(false)
+  expect(cast.of('resolver').length).toBeGreaterThan(own)
+  await sendsAgain(cast)
+  expect(cast.plays()).toBe('d')
+  expect(cast.of('resolver').at(-1)).toMatchObject({
+    exactQuality: 720,
+    failedFiles: ['b'.repeat(64), 'c'.repeat(64)],
+    observed: SLOW_A,
+  })
+})
+
+test('the 15 minutes of a slow open end no search, and its end forgets no slow open, on Cast (#4929)', async () => {
+  const rows = opaque({ a: 1080, b: 720, c: 720, d: 720, e: 720 })
+  const cast = await castFrom(rows)
+  for (const each of 'bcde') cast.dead.set(each, IN_TIME)
+  opensSlowly(cast)
+  await sendsAgain(cast)
+  await sendsAgain(cast, { film: title.film })
+  expect(cast.of('resolver').at(-1)).toMatchObject({ observed: SLOW_A })
+  await cast.says('quality', 720)
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(cast.plays()).toBe('a')
+  await vi.advanceTimersByTimeAsync(16 * 60_000)
+  const { files } = openings(cast)
+  await cast.says('quality', 720)
+  expect(files.map((file) => file.at(-1))).toEqual(['e'])
+  await vi.advanceTimersByTimeAsync(60_000)
+  await sendsAgain(cast)
+  expect(cast.of('resolver').at(-1)!.observed).toBeUndefined()
+})
+
+// The place comes once, with the grant (#4929); the film moves on.
+test.each([
+  ['with its place', { position: 90_000 }],
+  ['from an older server, without it', undefined],
+])(
+  'a grant %s: a pick, the film that comes back, a file that breaks and the title sent again all go on from where the film is on Cast',
+  async (_, place) => {
+    const cast = await castFrom(
+      [FULL, B!, C!, D!],
+      undefined,
+      undefined,
+      undefined,
+      place,
+    )
+    const reads = () =>
+      cast.of('posicao').filter((body) => !('position' in body)).length
+    await sendsAgain(cast, { position: place?.position })
+    expect(cast.video.position).toBe(place?.position ?? 0)
+    const begun = reads()
+    expect(begun).toBe(place ? 0 : 2)
+    const at: [string, number][] = []
+    const { open } = cast.player
+    cast.player.open = (url, position, ...more) => {
+      at.push([url.at(-1)!, position])
+      return open(url, position, ...more)
+    }
+    cast.video.position = 147_000
+    cast.dead.set('b', AT_ONCE)
+    cast.dead.set('c', AT_ONCE)
+    cast.dead.set('d', AT_ONCE)
+    await cast.says('quality', 720)
+    cast.video.position = 180_000
+    cast.dead.delete('c')
+    await cast.says('source', 3)
+    cast.video.position = 210_000
+    cast.dead.set('c', AT_ONCE)
+    await cast.breaks()
+    expect(at).toEqual([
+      ['b', 147_000],
+      ['c', 147_000],
+      ['d', 147_000],
+      ['a', 147_000],
+      ['c', 180_000],
+      ['b', 210_000],
+      ['c', 210_000],
+      ['d', 210_000],
+    ])
+    expect(reads()).toBe(begun)
+    expect(cast.last('idle')).toHaveProperty('failed')
+    // Nothing says a place this time but the site, which has the last one.
+    const { position } = cast.of('posicao').at(-1)!
+    expect(position).toBe(210_000)
+    if (place) place.position = 210_000
+    at.length = 0
+    await sendsAgain(cast, { position: undefined })
+    expect(at[0]).toEqual(['a', place ? 210_000 : 0])
+  },
+)
+
+test('another language that she takes plays from where the film is on Cast, and not from the place of the grant', async () => {
+  const cast = await castFrom(
+    inLanguage('de-1080', 'en-1080'),
+    undefined,
+    { ...german1st, onlyAudioLanguages: true, audioLanguages: ['de'] },
+    undefined,
+    { position: 60_000 },
+  )
+  expect(fileIn(cast)).toBe('de-1080')
+  cast.replies.push(
+    Response.json(
+      {
+        error: 'no_source',
+        asks: { languages: [{ code: 'en', label: 'Inglês' }] },
+      },
+      { status: 404 },
+    ),
+  )
+  await cast.breaks()
+  cast.refused.add('de-1080')
+  cast.on.hears({ type: 'choose', value: 'Inglês' })
+  await settle()
+  expect(fileIn(cast)).toBe('en-1080')
+  expect(cast.video.position).toBe(147_000)
+  // The place of the grant is read once: the site says what it has now.
+  const reads = cast.of('posicao').filter((body) => !('position' in body))
+  expect(reads).toHaveLength(1)
+  await cast.says('pause')
+  expect(cast.of('posicao').at(-1)!.revisions).not.toEqual([7])
+})
 
 test('a pick over a film that ended by time goes on with the next copy on Cast', async () => {
   const cast = await castFrom([
