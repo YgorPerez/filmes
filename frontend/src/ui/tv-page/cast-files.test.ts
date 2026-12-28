@@ -47,7 +47,11 @@ test('a name that does not say enough is not trusted', () => {
   expect(verdict({ resolution: undefined })).toBe('ask')
 })
 
-type File = Partial<SourceDetail> & { download?: string; converts?: false }
+type File = Partial<SourceDetail> & {
+  download?: string
+  converts?: false
+  converterDown?: true
+}
 /** What the Chromecast opens of these files, one after another. */
 async function opens(files: File[], converter = 200) {
   const asked: string[] = []
@@ -61,7 +65,7 @@ async function opens(files: File[], converter = 200) {
       const { from } = body as { from: number }
       const file = files[from]
       if (!file) return { status: 404, body: { error: 'no_source' } }
-      const { download, converts, ...detail } = file
+      const { download, converts, converterDown, ...detail } = file
       const next = from + 1
       return {
         status: 200,
@@ -70,6 +74,7 @@ async function opens(files: File[], converter = 200) {
           next,
           download,
           converts,
+          converterDown,
           sourceDetails: [{ next, ...detail }],
         },
       }
@@ -148,6 +153,13 @@ test('a file whose name does not say enough opens as it is once nothing converte
   // Its converted version came, and the player did not open it.
   expect(await opens([{ ...unsaid, download: 'a' }])).toMatchObject({
     played: ['converted file-1', 'file-1'],
+  })
+})
+
+test('with the converter known to be down, a file that may open is tried before it, and converted only after (#4917)', async () => {
+  const vague = { ...plain, release: 'Filme.1080p', download: 'vague' }
+  expect(await opens([{ ...vague, converterDown: true }])).toMatchObject({
+    played: ['file-1', 'converted file-1'],
   })
 })
 

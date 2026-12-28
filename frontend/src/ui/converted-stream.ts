@@ -163,6 +163,7 @@ async function probe(
       if (++boxes < 2) continue
       piece.recovered()
       converterWorked()
+      failures.gave(file)
       return true
     }
   } finally {
@@ -395,7 +396,10 @@ class Pieces {
       const ended = Math.max(at, reached) >= this.file.duration - ENDING
       if (Math.floor(reached) > at) {
         if (this.answer.answer !== 'empty') this.trouble?.('cut', this.answer)
-        if (!this.works) converterWorked()
+        if (!this.works) {
+          converterWorked()
+          this.failures.gave(this.file)
+        }
         this.works = true
         at = Math.floor(reached)
         empty = 0
@@ -417,6 +421,7 @@ class Pieces {
         })
       ) {
         piece.fail(this.answer, reached)
+        this.failures.gaveNone(this.file, this.answer)
         if (
           !this.works &&
           this.answer.answer === 'refused' &&

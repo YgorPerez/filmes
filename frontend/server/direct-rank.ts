@@ -12,6 +12,9 @@ export type Place = {
   /** The picture's own height. */
   picture: number
   delivery?: 'direct' | 'converted'
+  /** Only the debrid's converter opens it, and it is down (#4917): a link
+   * never needs it. */
+  needsConverter?: boolean
   /** Its listing names no language, and it is read before it plays (#3778). */
   unstated: boolean
   /** How a file arrives: from a debrid that may have it ready, from one that
@@ -31,6 +34,7 @@ const isBehind = (file: Place, link: Place) =>
   file.misses > link.misses ||
   (file.misses === link.misses &&
     (file.arrives === 'later' ||
+      file.needsConverter === true ||
       file.height < link.height ||
       isDoubted(file, link) ||
       (file.picture === link.picture &&
