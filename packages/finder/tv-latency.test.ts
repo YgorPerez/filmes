@@ -362,6 +362,7 @@ void test('a plan looks at the picker before its first key, and at the open prof
   const rest = ['up 23', 'wait 900', 'mark trial 1 first right p2', 'down 22']
   assert.deepEqual(
     guardedPlan([...plan, ...rest].join('\n'), {
+      ring: 'cc',
       picker: 'aa',
       profile: 'bb',
     })
@@ -369,6 +370,7 @@ void test('a plan looks at the picker before its first key, and at the open prof
       .map((line) => line.split(' ').slice(0, 3).join(' ')),
     [
       'wait 10',
+      'expect ring cc',
       'expect picker aa',
       'mark trial 0',
       'down 23',

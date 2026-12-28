@@ -530,24 +530,35 @@ export function earliestPresent(
 /** The screen's pixels, after the header of a raw `screencap`. */
 const PIXELS = 'screencap | tail -c +17'
 
-/** A strip across the profile's picture in the closed menu, on a 1920-wide
- * screen: 64 pixels of 4 bytes. */
-export const PROFILE_STRIP = { from: (272 * 1920 + 96) * 4, bytes: 256 }
+/** Pixels beside each other on a 1920-wide screen, 4 bytes each. */
+const strip = (x: number, y: number, wide: number) => ({
+  from: (y * 1920 + x) * 4,
+  bytes: wide * 4,
+})
+
+/** Where a guarded run looks: on the picker, the left of the ring on the first
+ * profile and across the picture inside it, since a title's art shows behind the
+ * rest; then the picture of the open profile, in the closed menu. */
+export const LOOKS = {
+  ring: strip(352, 282, 6),
+  picker: strip(364, 282, 208),
+  profile: strip(96, 272, 64),
+}
 
 /** `plan` with a look at the screen before its first key, which has to land on
  * the good profile picker, and before its second, when the profile that opened
  * has to be the expected one. The presser stops at the first look that differs:
- * out of step, the keys once entered another person's profile (#4703). Both are
- * MD5 sums: of the whole picker, and of the open profile's `PROFILE_STRIP`. */
+ * out of step, the keys once entered another person's profile (#4703). They are
+ * the MD5 sums of the good `LOOKS`. */
 export function guardedPlan(
   plan: string,
-  looks: { picker: string; profile: string },
+  looks: Record<keyof typeof LOOKS, string>,
 ) {
-  const { from, bytes } = PROFILE_STRIP
-  const checks = [
-    `expect picker ${looks.picker} ${PIXELS} | md5sum`,
-    `expect profile ${looks.profile} ${PIXELS} | tail -c +${from + 1} | head -c ${bytes} | md5sum`,
-  ]
+  const look = (name: keyof typeof LOOKS) => {
+    const { from, bytes } = LOOKS[name]
+    return `expect ${name} ${looks[name]} ${PIXELS} | tail -c +${from + 1} | head -c ${bytes} | md5sum`
+  }
+  const checks = [[look('ring'), look('picker')], [look('profile')]]
   return plan
     .split('\n')
     .flatMap((line, at, lines) => {
@@ -557,7 +568,7 @@ export function guardedPlan(
       const bare =
         line.startsWith('down ') && !lines[at - 1]?.startsWith('mark ')
       const check = first || bare ? checks.shift() : undefined
-      return check ? [check, line] : [line]
+      return check ? [...check, line] : [line]
     })
     .join('\n')
 }

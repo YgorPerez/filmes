@@ -52,7 +52,7 @@ import {
   launchPlan,
   matchPresents,
   OVERLAY,
-  PROFILE_STRIP,
+  LOOKS,
   posterBeside,
   readOverlay,
   readRun,
@@ -279,11 +279,15 @@ function guarded(plan: string) {
       { windowsHide: true, maxBuffer: 16 << 20 },
     )
   }
-  const sum = (bytes: Buffer) => createHash('md5').update(bytes).digest('hex')
-  const { from, bytes } = PROFILE_STRIP
+  const sum = (all: Buffer, { from, bytes }: { from: number; bytes: number }) =>
+    createHash('md5')
+      .update(all.subarray(from, from + bytes))
+      .digest('hex')
+  const picker = pixels('--picker')
   return guardedPlan(plan, {
-    picker: sum(pixels('--picker')),
-    profile: sum(pixels('--profile').subarray(from, from + bytes)),
+    ring: sum(picker, LOOKS.ring),
+    picker: sum(picker, LOOKS.picker),
+    profile: sum(pixels('--profile'), LOOKS.profile),
   })
 }
 
