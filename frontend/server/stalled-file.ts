@@ -22,8 +22,8 @@ export function stalledWith(client: DebridClient, file: string) {
 }
 
 /** What `open` gets, unless it takes its share of the time until `ends` and
- * `givesWay` then. What it does later is not waited for, and its signal is
- * aborted. A half shorter than the silence that says a service is down is not
+ * `givesWay` then. What it does later goes to `keeps`, which may let go of it;
+ * with no `keeps` its signal is aborted. A half shorter than the silence that says a service is down is not
  * worth giving: the file keeps all the time. */
 export async function unlessStalled<A>(
   work: AbortSignal,
@@ -32,12 +32,14 @@ export async function unlessStalled<A>(
     client,
     file,
     givesWay,
+    keeps,
   }: {
     ends: number
     client: DebridClient
     /** Its id, by which a second silent one is told from it. */
     file: string
     givesWay: () => boolean
+    keeps?: (late: { opens: Promise<A>; stop: () => void }) => void
   },
   open: (signal: AbortSignal) => Promise<A>,
 ) {
@@ -45,17 +47,17 @@ export async function unlessStalled<A>(
   if (share < SILENCE_MS) return open(work)
   const stall = new AbortController()
   const over = Promise.withResolvers<never>()
+  const opens = open(AbortSignal.any([work, stall.signal]))
   const timer = setTimeout(() => {
     if (work.aborted || !givesWay()) return
     const error = stalledWith(client, file)
     over.reject(error)
-    stall.abort(error)
+    const stop = () => stall.abort(error)
+    if (keeps) keeps({ opens, stop })
+    else stop()
   }, share)
   try {
-    return await Promise.race([
-      open(AbortSignal.any([work, stall.signal])),
-      over.promise,
-    ])
+    return await Promise.race([opens, over.promise])
   } finally {
     clearTimeout(timer)
   }

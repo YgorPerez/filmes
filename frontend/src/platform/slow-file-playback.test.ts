@@ -245,6 +245,10 @@ async function casa(
     })
     while (!answer) {
       await Promise.race([asking, stuck()])
+      // A slow file may go on beside what is still being done: only once all of that
+      // waits does the clock go on.
+      for (let turns = 0; turns < 40 && !answer; turns++)
+        await new Promise((next) => setImmediate(next))
       if (!answer) await vi.advanceTimersToNextTimerAsync()
     }
     const ms = Date.now() - began
