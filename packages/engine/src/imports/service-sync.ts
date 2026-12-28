@@ -1395,28 +1395,14 @@ export const forgetService = Effect.fnUntraced(function* (input: {
             bringEntries(db, person, service, 'account', [], gone, { agreed }),
           )
           // A state that leaves with the service is no removal of hers: it
-          // stays wherever else it is. One that a file still says goes to no
-          // account where she undid it.
+          // stays wherever else it is.
           const left = new Set(
             (yield* readShowStates(person.slug)).map(({ show }) => show),
           )
           const ledger = yield* agreements(person.slug)
           for (const { show } of marks) {
             const place = 'state ' + db.releases().shown(show)
-            const row = agreed.get(place)
             if (!left.has(show)) ledger.delete(place)
-            else if (!ledger.has(place) && row?.held) {
-              const { observed, dates = {}, held, sent, awaiting } = row
-              ledger.set(place, {
-                ...row,
-                ...(sent && { sent: without(sent, service) }),
-                ...(awaiting && { awaiting: without(awaiting, service) }),
-                origin: 'finder',
-                observed: without(observed, service),
-                dates: without(dates, service),
-                held: without(held, service),
-              })
-            }
           }
           if (marks.length > 0) yield* keep(person.slug, ledger)
         }
