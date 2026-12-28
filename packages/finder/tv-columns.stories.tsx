@@ -124,6 +124,14 @@ function Inside() {
 
 const nameOf = (line: number) => `Temporada ${line}, 12 episódios`
 
+async function backToLineAndOut(line: number) {
+  goBack()
+  await remoteOnLine(nameOf(line))
+  if (left.times) throw new Error('Back left from the right column')
+  goBack()
+  if (left.times !== 1) throw new Error('Back does not leave')
+}
+
 const start = async () => {
   drawn.length = 0
   left.times = 0
@@ -152,11 +160,7 @@ export const TV = {
     await remoteOnLine(nameOf(6))
     goIn()
     await remoteInside()
-    goBack()
-    await remoteOnLine(nameOf(6))
-    if (left.times) throw new Error('Back left from the right column')
-    goBack()
-    if (left.times !== 1) throw new Error('Back does not leave')
+    await backToLineAndOut(6)
   },
 }
 
@@ -203,11 +207,7 @@ export const TVInside = {
     await remoteOn('Entrada da 25')
     await opensBeside(nameOf(25), 'Entrada da 25')
     await settles(() => onScreen([columnLine(nameOf(25))]))
-    goBack()
-    await remoteOnLine(nameOf(25))
-    if (left.times) throw new Error('Back left from the right column')
-    goBack()
-    if (left.times !== 1) throw new Error('Back does not leave')
+    await backToLineAndOut(25)
   },
 }
 

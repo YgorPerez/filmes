@@ -77,7 +77,7 @@ class SubtitlePanelTest {
     private fun legendas() = sections().single { it.key == "subtitles" }
 
     @Test fun tvPairsTheOriginalVoiceWithHerAvailableSubtitleAndFollowsChangesElsewhere() {
-        val profile = FinderPlaybackPlan(LanguageLists(listOf("pt-BR", ORIGINAL), subtitles = listOf("de", "pt-BR")), true)
+        val profile = FinderPlaybackPlan(LanguageLists(listOf("pt-BR", ORIGINAL), subtitles = listOf("de", "pt-BR", "es")), true)
         val title = TitlePlayback(profile).apply { originalAudio = listOf("en") }
         val audio = text(*listOf("en", "pt").map {
             Format.Builder().setSampleMimeType("audio/ac3").setLanguage(it).build()
@@ -93,6 +93,17 @@ class SubtitlePanelTest {
         assertEquals(listOf(3), overrides[tracks.groups.last().mediaTrackGroup]?.trackIndices)
         tracks = Tracks(audio.groups + text(*formats, selected = 1).groups)
         assertEquals("Português com legenda", presets().single { it.selected }.label)
+        tracks = Tracks(audio.groups + text(*formats, selected = 2).groups)
+        val changed = presets()
+        assertEquals(shown.map { it.label }, changed.map { it.label })
+        val current = changed.single { it.selected }
+        assertEquals("Português com legenda", current.label)
+        current.pick()
+        assertEquals(listOf(2), media.trackSelectionParameters.overrides[tracks.groups.last().mediaTrackGroup]?.trackIndices)
+        changed[1].pick()
+        assertEquals(listOf(3), media.trackSelectionParameters.overrides[tracks.groups.last().mediaTrackGroup]?.trackIndices)
+        tracks = Tracks(audio.groups + text(*formats, selected = 4).groups)
+        assertFalse(presets().any { it.selected })
         tracks = text(Format.Builder().setSampleMimeType("audio/ac3").setLanguage("pt").build(), selected = 0)
         assertTrue(presets().isEmpty())
         tracks = Tracks.EMPTY
