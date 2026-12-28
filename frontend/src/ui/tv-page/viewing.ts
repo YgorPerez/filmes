@@ -1091,20 +1091,29 @@ export class Viewing {
     if (!current()) return
     this._pending!.waiting = false
     if (typeof file !== 'object') return file
+    return this._openWays(file, current, { language, wanted, quality })
+  }
+
+  /** `file` as it came. One of a quality she picked has its other way too, in
+   * the same turn and time, before the next file (#4669). */
+  private async _openWays(
+    file: Found,
+    current: () => boolean,
+    {
+      language,
+      wanted,
+      quality,
+    }: { language?: string; wanted?: string; quality?: number },
+  ) {
     const ends = Date.now() + PICK_FILE_LIMIT_MS
     const open = (way: Found) =>
       this._openChoice(way, ends - Date.now(), wanted, quality)
     const opened = await open(file)
-    // A file of a quality she picked has both ways in its turn, before the next
-    // one: they share its time (#4669).
     const over = () => !current() || Date.now() >= ends
     if (opened || !quality || this._failure === 'source_changed' || over())
       return opened
-    const other = await this._files!.besidesThis?.(
-      file,
-      language,
-      this._pending!,
-    )
+    const { besidesThis } = this._files!
+    const other = await besidesThis?.(file, language, this._pending!)
     if (typeof other !== 'object') return other
     return over() ? undefined : open(other)
   }
