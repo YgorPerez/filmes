@@ -154,6 +154,7 @@ it('counts to a withheld episode once the site says that it airs today', async (
         }}
       />,
     )
+    await act(() => vi.dynamicImportSettled())
     const video = await screen.findByLabelText<HTMLVideoElement>(/^Reprodução/)
     Object.defineProperty(video, 'readyState', { value: 4 })
     await act(async () => fireEvent.loadedMetadata(video))
