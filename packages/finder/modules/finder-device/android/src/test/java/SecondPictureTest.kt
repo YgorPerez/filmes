@@ -1,5 +1,6 @@
 package cloud.temestudo.finder
 
+import android.app.ActivityManager
 import android.app.Application
 import android.content.Intent
 import android.graphics.SurfaceTexture
@@ -18,6 +19,7 @@ import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
+import okhttp3.mockwebserver.SocketPolicy
 import okio.Buffer
 import org.junit.After
 import org.json.JSONArray
@@ -33,6 +35,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.annotation.RealObject
+import org.robolectric.shadows.ShadowLog
 
 /** Opens the title's own file, paused. */
 @Implements(TitlePlayback::class)
@@ -60,11 +63,16 @@ class SecondPictureTest {
         val at = (0..bytes.size - size.size).first { from -> size.indices.all { bytes[from + it] == size[it] } }
         bytes[at + size.lastIndex] = 0xf0.toByte()
     }
+    /** The paths the host takes a request for and never answers. */
+    private val silent = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    /** The paths of the files that are not the usual one. */
+    private val others = java.util.concurrent.ConcurrentHashMap<String, ByteArray>()
     /** The files' host, on this machine: it gives the film from the byte it is asked for. */
     private val host = MockWebServer().apply {
         dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
-                val file = if (request.path == "/2.mkv") small else file
+                if (request.path in silent) return MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE)
+                val file = others[request.path] ?: file
                 val from = request.getHeader("Range")?.removePrefix("bytes=")?.substringBefore('-')?.toIntOrNull() ?: 0
                 return MockResponse().setResponseCode(206).setHeader("Accept-Ranges", "bytes")
                     .setHeader("Content-Range", "bytes $from-${file.size - 1}/${file.size}")
@@ -75,10 +83,10 @@ class SecondPictureTest {
     @After fun close() = host.shutdown()
 
     private fun id(n: Int) = "$n".repeat(64)
-    private fun source(n: Int) = JSONObject().put("url", host.url("/$n.mkv").toString()).put("next", n).put("fileId", id(n))
-        .put("audio", JSONArray().put("de")).put("sources", JSONArray(listOf(1, 2)))
-        .put("sourceDetails", JSONArray(listOf(1 to 1080, 2 to 240).map { (next, height) ->
-            JSONObject().put("next", next).put("fileId", id(next)).put("resolution", height).put("audio", JSONArray().put("de"))
+    private fun source(n: Int, heights: List<Int> = listOf(1080, 480)) = JSONObject().put("url", host.url("/$n.mkv").toString()).put("next", n).put("fileId", id(n))
+        .put("audio", JSONArray().put("de")).put("sources", JSONArray(heights.indices.map { it + 1 }))
+        .put("sourceDetails", JSONArray(heights.mapIndexed { i, height ->
+            JSONObject().put("next", i + 1).put("fileId", id(i + 1)).put("resolution", height).put("audio", JSONArray().put("de"))
         }))
 
     private fun ViewingActivity.screen() = findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ViewGroup
@@ -104,39 +112,366 @@ class SecondPictureTest {
         }
     }
 
-    private fun changes(tv: Boolean) {
-        decoders.have(true, 1920, 1080, "video/avc" to CodecProfileLevel.AVCProfileHigh)
+    /** The film is in 1080p, 5 s in, with files of [heights] in its list. */
+    private fun watching(tv: Boolean, heights: List<Int> = listOf(1080, 480), twoPictures: Boolean = true,
+                         player: Class<out PickOverTheFilmTest.Searching> = PickOverTheFilmTest.Searching::class.java,
+                         start: JSONObject = source(1, heights)): PickOverTheFilmTest.Searching {
+        decoders.have(twoPictures, 1920, 1080, "video/avc" to CodecProfileLevel.AVCProfileHigh)
         if (tv) androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature("amazon.hardware.fire_tv", tv)
-        val viewing = screens.open(LanguageOrderTest.Viewing::class.java, Intent().putExtra("viewing", """{"film":"tt9050701",
+        val viewing = screens.open(player, Intent().putExtra("viewing", """{"film":"tt9050701",
             "household":"home","attendees":["bruno"],"playbackProfile":{"preferredAudioLanguage":"de","fallbackAudioLanguage":"en",
             "subtitleLanguage":"pt","maxResolution":2160,"subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium",
             "subtitleStyle":"white"}}""")).get()
-        viewing.answer(source(1))
+        viewing.answer(start)
         viewing.until("it opens") { viewing.pictures().singleOrNull()?.player?.playbackState == Player.STATE_READY }
         val film = viewing.pictures().single()
         film.player!!.seekTo(5_000)
         viewing.until("the film jumps") { film.player!!.playbackState == Player.STATE_READY }
+        return viewing
+    }
 
+    private fun ViewingActivity.picks(label: String) {
+        quality().performClick()
+        idle()
+        screen().allViews.first { it is Button && (it.tag as? String)?.startsWith("quality:") == true && it.text.contains(label) }.performClick()
+        idle()
+    }
+
+    private fun idle(ms: Long = 0) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+
+    private fun changes(tv: Boolean) {
+        // The second file is 240 lines tall, as it is listed.
+        val heights = listOf(1080, 240)
+        others["/2.mkv"] = small
+        val viewing = watching(tv, heights)
+        val film = viewing.pictures().single()
         viewing.quality().performClick()
-        shadowOf(Looper.getMainLooper()).idle()
+        idle()
         assertTrue(viewing.row().text.endsWith("a confirmar"))
         viewing.row().performClick()
-        viewing.answer(source(2))
-        shadowOf(Looper.getMainLooper()).idle()
+        viewing.answer(source(2, heights))
+        idle()
         val (next) = viewing.pictures().filter { it !== film }
         assertEquals("Too small to see", FileBeside.SIDE, next.layoutParams.width)
         assertNotNull("The film goes on", film.player)
+        viewing.turnsTo(next, film)
+        // The picture it showed beside the film counts (#4672).
+        viewing.quality().performClick()
+        idle()
+        assertTrue(viewing.row().text.toString(), viewing.row().text.endsWith("já tocou"))
+        surfaces.forEach(Surface::release)
+    }
 
-        viewing.until("the picture changes") { viewing.pictures() == listOf(next) }
+    private fun ViewingActivity.turnsTo(next: PlayerView, film: PlayerView) {
+        until("the picture changes") { pictures() == listOf(next) }
         assertNull("The film's player is gone", film.player)
         assertEquals(ViewGroup.LayoutParams.MATCH_PARENT, next.layoutParams.width)
         assertEquals(Player.STATE_READY, next.player!!.playbackState)
         assertEquals(5_000L, next.player!!.currentPosition)
-        // The picture it showed beside the film counts (#4672).
+    }
+
+    /** She picked 480p, whose first file gives nothing: how long until the server is asked for the next. */
+    private fun PickOverTheFilmTest.Searching.leavesAfter(answer: JSONObject): Long {
+        silent += "/2.mkv"
+        picks("480p")
+        return waits(answer)
+    }
+
+    private fun PickOverTheFilmTest.Searching.waits(answer: JSONObject): Long {
+        val before = asked.size
+        answer(answer)
+        idle()
+        var waited = 0L
+        while (asked.size == before && waited < 70_000) {
+            idle(500)
+            waited += 500
+        }
+        return waited
+    }
+
+    /** Plays torrents too, each with bytes that are no video. */
+    class Sharing : PickOverTheFilmTest.Searching() {
+        init { searching = true }
+        override val torrentWorker = java.util.concurrent.Executor { it.run() }
+    }
+
+    @Test fun theReasonNamesTheKindOfSourceAndNotTheFile() {
+        val heights = listOf(1080, 480, 480, 480)
+        val viewing = watching(tv = true, heights, player = Sharing::class.java)
+        silent += "/3.mkv"
+        assertEquals(10_000L, viewing.leavesAfter(source(2, heights).put("linkId", "RD2")))
+        assertEquals(10_000L, viewing.waits(source(3, heights)))
+        val asked = viewing.asked.size
+        viewing.answer(source(4, heights).apply { remove("url") }
+            .put("torrent", JSONObject().put("infoHash", "4".repeat(40)).put("fileIdx", 0)))
+        viewing.until("the torrent is left") { viewing.asked.size > asked }
+        viewing.answer(JSONObject().put("error", "no_source"))
+        // Nothing else is left: the link of the first, which the engine relayed, is read directly, and is silent too.
+        idle(21_000)
+        val steps = viewing.sent.first { it.getString("code") != "reported" }.getJSONArray("steps")
+        val left = List(steps.length(), steps::getJSONObject).filter { it.getString("step") == "pick" }
+        assertEquals(listOf("debrid", "link", "torrent", "debrid"), left.map { it.getString("route") })
+        assertEquals(listOf("media_stalled", "media_stalled"), left.take(2).map { it.getString("reason") })
+        assertEquals(setOf("step", "reason", "route", "ago"), left.flatMap { it.keys().asSequence() }.toSet())
+        // The device's own log says it too, with how long it took: a pick that ends well sends no report.
+        val said = ShadowLog.getLogsForTag("FinderOpening").map { it.msg }.filter { it.startsWith("pick left") }
+        val lines = listOf("debrid, media_stalled, in 100\\d\\d", "link, media_stalled, in 100\\d\\d", "torrent, media_\\w+, in \\d+",
+            "debrid, media_stalled, in 200\\d\\d")
+        assertTrue("$said", said.size == lines.size && said.zip(lines).all { (line, like) -> Regex("pick left $like ms").matches(line) })
+    }
+
+    /** The others listed are the one in play, which ends the pick, and one that nothing here plays. */
+    @Test fun theLastFileThatMayTakeOverKeepsItsTime() {
+        val heights = listOf(1080, 480, 480)
+        val viewing = watching(tv = true, heights)
+        val last = source(2, heights)
+        last.getJSONArray("sourceDetails").getJSONObject(2).put("unplayable", true)
+        assertEquals(20_000L, viewing.leavesAfter(last))
+    }
+
+    private fun JSONObject.listed(n: Int) = getJSONArray("sourceDetails").getJSONObject(n - 1)
+    private fun JSONObject.inEnglish(vararg files: Int) = apply { files.forEach { listed(it).put("audio", JSONArray().put("en")) } }
+    private val nothing get() = JSONObject().put("error", "no_source")
+    private fun ViewingActivity.said() = screen().allViews.filterIsInstance<PickNotice>().single().takeIf { it.isShown }?.text?.toString()
+
+    /** What may take the place of the film goes by the order of the languages, and not by the height alone (#4669): over a
+     * film in hers, one of 480p in another language never does. */
+    @Test fun aFileInAnotherLanguageIsNoneThatWaitsOverAFilmInHers() {
+        val heights = listOf(1080, 480, 480)
+        val viewing = watching(tv = true, heights)
+        assertEquals(20_000L, viewing.leavesAfter(source(2, heights).inEnglish(3)))
+    }
+
+    /** And over one in another language, a file in hers above what she picked does. */
+    @Test fun aHigherFileInHersWaitsOverAFilmInAnotherLanguage() {
+        val heights = listOf(1080, 480, 720)
+        val viewing = watching(tv = true, heights, start = source(1, heights).inEnglish(1).put("audio", JSONArray().put("en")))
+        assertEquals(10_000L, viewing.leavesAfter(source(2, heights).inEnglish(1)))
+    }
+
+    @Test fun aFileIsNotLeftSoonerForOneThatHasToBeDownloaded() {
+        val heights = listOf(1080, 480, 480)
+        val viewing = watching(tv = true, heights)
+        assertEquals(20_000L, viewing.leavesAfter(source(2, heights).apply { listed(3).put("toFetch", true) }))
+    }
+
+    /** The debrid's download is waited for past the minute, and the file has its time from when it is there. */
+    @Test fun aDownloadThatIsWaitedForHasNoneOfTheTenSeconds() {
+        val heights = listOf(1080, 480, 480)
+        val viewing = watching(tv = true, heights)
+        val film = viewing.pictures().single()
+        silent += "/2.mkv"
+        viewing.picks("480p")
+        val preparing = source(2, heights).apply {
+            remove("url")
+            listed(2).put("toFetch", true)
+            put("advance", JSONObject().put("fileId", id(2)).put("next", 2).put("reason", "preparing").put("remaining", 0))
+        }
+        repeat(8) {
+            val before = viewing.asked.size
+            viewing.answer(preparing)
+            idle(LOOK_MS)
+            assertEquals("look $it", before + 1, viewing.asked.size)
+            assertEquals(listOf(film), viewing.pictures())
+        }
+        assertEquals(10_000L, viewing.waits(source(2, heights)))
+        assertEquals("""["${id(2)}"]""", viewing.asked.last().getJSONArray("failedFiles").toString())
+        viewing.answer(source(3, heights))
+        idle()
+        viewing.turnsTo(viewing.pictures().single { it !== film }, film)
+        surfaces.forEach(Surface::release)
+    }
+
+    /** It was slow, and nothing refused it: its quality stays in the list, and another pick asks for it again (#4672). */
+    @Test fun aSilentFileIsOnlySetAside() {
+        val heights = listOf(1080, 480, 480)
+        val viewing = watching(tv = true, heights)
+        val film = viewing.pictures().single()
+        assertEquals(10_000L, viewing.leavesAfter(source(2, heights).apply { listed(3).put("resolution", 360) }))
+        viewing.answer(nothing)
+        idle()
+        assertEquals("480p não abriu. Continua em 1080p.", viewing.said())
+        // What comes after the end opens nothing.
+        viewing.answer(source(3, heights))
+        idle(1_000)
+        assertEquals(listOf(film), viewing.pictures())
+        viewing.picks("480p")
+        assertEquals("[]", viewing.asked.last().getJSONArray("failedFiles").toString())
+    }
+
+    @Test fun aSilentRelayThatPlaysDirectlyIsLeftOutOfNothing() {
+        val viewing = silentRelay()
+        val film = viewing.pictures().single()
+        viewing.answer(nothing)
+        idle()
+        viewing.turnsTo(viewing.pictures().single { it !== film }, film)
+        idle(1_000)
+        silent += "/1.mkv"
+        val asked = viewing.asked.size
+        viewing.picks("1080p")
+        idle(21_000)
+        assertTrue(viewing.asked.size > asked)
+        assertEquals("[]", viewing.asked[asked].getJSONArray("failedFiles").toString())
+        surfaces.forEach(Surface::release)
+    }
+
+    @Test fun whyADownloadWasNotWaitedForIsSaidAfterTheLastFileWasRead() {
+        val viewing = silentRelay()
+        val film = viewing.pictures().single()
+        silent += "/22.mkv"
+        viewing.answer(source(3, listOf(1080, 480, 480)).apply { remove("url") }
+            .put("advance", JSONObject().put("fileId", id(3)).put("next", 3).put("reason", "preparing").put("remaining", 0).put("unknown", true)))
+        idle(19_000)
+        assertEquals("The link is read first", 2, viewing.pictures().size)
+        idle(2_000)
+        assertEquals(listOf(film), viewing.pictures())
+        assertEquals("$UNKNOWN_PREPARATION 480p não abriu. Continua em 1080p.", viewing.said())
+    }
+
+    @Test fun withOneDecoderAFileKeepsItsTime() {
+        val heights = listOf(1080, 480, 480)
+        assertEquals(20_000L, watching(tv = true, heights, twoPictures = false).leavesAfter(source(2, heights)))
+    }
+
+    /** Its link by the app's engine gives nothing, and the same link read directly is not one more wait. */
+    @Test fun aSilentFileOfTheEnginesRelayIsNotTriedAgain() {
+        val heights = listOf(1080, 480, 480)
+        val relayed = source(2, heights).put("relay", "d".repeat(40)).put("direct", host.url("/1.mkv").toString())
+        assertEquals(10_000L, watching(tv = true, heights).leavesAfter(relayed))
+    }
+
+    /** She picked 480p, whose only file gave nothing by the engine's relay. */
+    private fun silentRelay(): PickOverTheFilmTest.Searching {
+        val heights = listOf(1080, 480, 480)
+        val relayed = source(2, heights).put("relay", "d".repeat(40)).put("direct", host.url("/22.mkv").toString())
+        return watching(tv = true, heights).also { assertEquals(10_000L, it.leavesAfter(relayed)) }
+    }
+
+    /** More of the same bytes by its other link would end the same way. */
+    @Test fun aFileWhoseFirstPictureIsTooFarGivesWayAndItsOtherLinkIsNotRead() {
+        shadowOf(RuntimeEnvironment.getApplication().getSystemService(ActivityManager::class.java)).setMemoryClass(192)
+        val heights = listOf(1080, 480, 480)
+        val viewing = watching(tv = true, heights)
+        val film = viewing.pictures().single()
+        others["/2.mkv"] = farPicture(megabytes = 40)
+        viewing.picks("480p")
+        val asked = viewing.asked.size
+        val far = source(2, heights).put("relay", "d".repeat(40)).put("direct", host.url("/22.mkv").toString())
+        // The last that may take over, so it is not left for being silent.
+        far.getJSONArray("sourceDetails").getJSONObject(2).put("unplayable", true)
+        viewing.answer(far)
+        viewing.until("the file is left") { viewing.asked.size > asked }
+        assertEquals("The film stays", listOf(film), viewing.pictures())
+        val said = ShadowLog.getLogsForTag("FinderOpening").map { it.msg }.filter { it.startsWith("pick left") }
+        assertTrue("$said", said.single().contains("media_too_far"))
+    }
+
+    @Test fun theLinkOfASilentRelayIsReadDirectlyOnceNothingElseIsLeft() {
+        val viewing = silentRelay()
+        val film = viewing.pictures().single()
+        val asked = viewing.asked.size
+        viewing.answer(JSONObject().put("error", "no_source"))
+        idle()
+        viewing.turnsTo(viewing.pictures().single { it !== film }, film)
+        assertEquals(asked, viewing.asked.size)
+        surfaces.forEach(Surface::release)
+    }
+
+    @Test fun theLinkOfASilentRelayIsReadDirectlyOnlyOnce() {
+        val viewing = silentRelay()
+        val film = viewing.pictures().single()
+        silent += "/22.mkv"
+        val asked = viewing.asked.size
+        viewing.answer(JSONObject().put("error", "no_source"))
+        idle(19_000)
+        assertEquals("The last one has the time of a last file", 2, viewing.pictures().size)
+        idle(2_000)
+        assertEquals(listOf(film), viewing.pictures())
+        idle(5_000)
+        assertEquals(listOf(film), viewing.pictures())
+        assertEquals(asked, viewing.asked.size)
+    }
+
+    @Test fun theLinkOfASilentRelayIsNotReadAfterTheMinute() {
+        val viewing = silentRelay()
+        val film = viewing.pictures().single()
+        idle(51_000)
+        assertEquals(listOf(film), viewing.pictures())
+        viewing.answer(JSONObject().put("error", "no_source"))
+        idle(1_000)
+        assertEquals(listOf(film), viewing.pictures())
+    }
+
+    /** The server may give the same file by a link that opens. */
+    @Test fun aKeptLinkThatGivesNothingIsAskedForAgainAndItsFileDidNotFail() {
+        val viewing = watching(tv = true)
+        val film = viewing.pictures().single()
+        viewing.picks("480p")
+        viewing.answer(source(2))
+        idle()
+        viewing.turnsTo(viewing.pictures().single { it !== film }, film)
+        idle(1_000)
+        silent += "/1.mkv"
+        val asked = viewing.asked.size
+        viewing.picks("1080p")
+        idle(9_500)
+        assertEquals(asked, viewing.asked.size)
+        idle(1_000)
+        assertEquals(asked + 1, viewing.asked.size)
+        assertEquals("[]", viewing.asked.last().getJSONArray("failedFiles").toString())
+        surfaces.forEach(Surface::release)
+    }
+
+    @Test fun aSourcePickedByHandIsWaitedFor() {
+        val heights = listOf(1080, 480, 480)
+        val viewing = watching(tv = true, heights)
+        val film = viewing.pictures().single()
+        silent += "/2.mkv"
         viewing.quality().performClick()
-        shadowOf(Looper.getMainLooper()).idle()
-        assertTrue(viewing.row().text.toString(), viewing.row().text.endsWith("já tocou"))
+        idle()
+        viewing.screen().allViews.first { it.isShown && it.contentDescription?.startsWith("Ver todas as fontes") == true }.performClick()
+        idle()
+        viewing.screen().allViews.filterIsInstance<SourceCardView>().filter { it.isShown }.toList()[1].performClick()
+        idle()
+        viewing.answer(source(2, heights))
+        idle(58_000)
+        assertEquals("Still beside the film", 2, viewing.pictures().size)
+        idle(3_000)
+        assertEquals(listOf(film), viewing.pictures())
+    }
+
+    /** The second decoder fails late: the way of one decoder starts then, with all of its own time. */
+    @Test @Config(shadows = [PausedFile::class, PlayerEvents::class])
+    fun aFileWithNoRoomBesideTheFilmStartsItsTimeAgain() {
+        val heights = listOf(1080, 480, 480)
+        val viewing = watching(tv = true, heights)
+        PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_READY)
+        silent += "/2.mkv"
+        viewing.picks("480p")
+        val before = viewing.asked.size
+        viewing.answer(source(2, heights))
+        idle(8_000)
+        PlayerEvents.listener.onPlayerError(androidx.media3.common.PlaybackException("full", null,
+            androidx.media3.common.PlaybackException.ERROR_CODE_DECODING_FAILED))
+        idle(19_000)
+        assertEquals(before, viewing.asked.size)
+        idle(2_000)
+        assertEquals(before + 1, viewing.asked.size)
+    }
+
+    @Test fun aSilentFileBesideTheFilmGivesWayInTenSeconds() {
+        val heights = listOf(1080, 480, 480)
+        val viewing = watching(tv = true, heights)
+        val film = viewing.pictures().single()
+        val player = film.player
+        assertEquals(10_000L, viewing.leavesAfter(source(2, heights)))
+        assertEquals("""["${id(2)}"]""", viewing.asked.last().getJSONArray("failedFiles").toString())
+        assertSame("The film keeps its picture and sound", player, film.player)
+        assertEquals("and its place", 5_000L, player!!.currentPosition)
+        viewing.answer(source(3, heights))
+        idle()
+        viewing.turnsTo(viewing.pictures().single { it !== film }, film)
         surfaces.forEach(Surface::release)
     }
 

@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import {
   PICK_FILE_LIMIT_MS,
   PICK_LIMIT_MS,
+  PICK_SILENT_LIMIT_MS,
   choiceAfter,
   pickTold,
   type OpenedPick,
@@ -18,6 +19,7 @@ const golden = JSON.parse(
 ) as {
   limitMs: number
   fileLimitMs: number
+  silentLimitMs: number
   told: {
     name: string
     pick: PlayerPick
@@ -85,4 +87,5 @@ for (const { name, stage, asked, before, opened, choice } of golden.choice)
 void test('a pick has as long on the site as in the app', () => {
   assert.equal(PICK_LIMIT_MS, golden.limitMs)
   assert.equal(PICK_FILE_LIMIT_MS, golden.fileLimitMs)
+  assert.equal(PICK_SILENT_LIMIT_MS, golden.silentLimitMs)
 })

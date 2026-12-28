@@ -117,10 +117,10 @@ export const Automatic: Story = {
     ])
     await expect(list.getByRole('radio', { name: /Automática/ })).toHaveFocus()
     await userEvent.click(list.getByRole('radio', { name: /720p/ }))
-    await expect(chose).toHaveBeenLastCalledWith(720, false)
+    await expect(chose).toHaveBeenLastCalledWith(720, undefined)
     // The language is told, so the play may leave hers.
     await userEvent.click(list.getByRole('radio', { name: /4K/ }))
-    await expect(chose).toHaveBeenLastCalledWith(2160, true)
+    await expect(chose).toHaveBeenLastCalledWith(2160, 'en')
     await userEvent.keyboard('{Escape}')
     await expect(button).toHaveFocus()
   },
@@ -237,7 +237,7 @@ export const Changing: Story = {
     )
     await expect(list.getByRole('radio', { name: /1080p/ })).toBeChecked()
     await userEvent.click(list.getByRole('radio', { name: /720p/ }))
-    await expect(chose).toHaveBeenLastCalledWith(720, false)
+    await expect(chose).toHaveBeenLastCalledWith(720, undefined)
     await userEvent.keyboard('{Escape}')
   },
 }
