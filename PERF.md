@@ -294,3 +294,45 @@ partly off screen below Continue Watching in both debug builds (two of
 two attempts each, before and after the fix). Up then Down restored the
 alignment on the fixed debug build. Both release builds aligned the card
 in both attempts. This behavior predates the fix in debug.
+
+### TCL return to Início (#3963, #4828, 2026-12-28)
+
+On the physical TCL Smart TV Pro, both release fixtures used the same
+ARMv7 shell (1144), synthetic shelves, no remote artwork and no mirroring.
+Each batch started with a warm-up round trip. Baseline A and candidate B
+ran ABBA for 40 titles and BAAB for 24. We repeated one baseline OK and
+Back with Left pair after a missed step put focus on the wrong card.
+
+Back shows both runs’ longest zero-flag UI intervals (HandleInputStart
+to SyncQueued) and pooled janky/rendered frames. OK and repeated Right
+show the maximum and totals across both sizes. Right after rest used
+eight synthetic repeats. A sustained physical remote press and time
+from key to display remain unmeasured.
+
+| Navigation               | Baseline (e476f032)      | Candidate (d1d04e66)     |
+| ------------------------ | ------------------------ | ------------------------ |
+| Back to card 1 of 40     | 116.9 · 119.5 ms, 27/94  | 99.7 · 127.7 ms, 28/93   |
+| Back to card 8 of 40     | 174.6 · 144.3 ms, 22/94  | 96.5 · 103.0 ms, 22/101  |
+| Back to card 1 of 24     | 113.4 · 105.5 ms, 50/113 | 87.2 · 100.2 ms, 52/121  |
+| Back to card 8 of 24     | 157.0 · 172.9 ms, 31/105 | 119.7 · 131.9 ms, 31/119 |
+| OK across both sizes     | 38.3 ms, 21/557          | 38.5 ms, 22/558          |
+| Right with eight repeats | 41.7 ms, 13/177          | 39.7 ms, 14/179          |
+
+In separate returns to card 8, arrows dispatched 283–289 ms after Back
+moved one card on 1/4 → 4/4 attempts to the right and 3/4 → 4/4 to the
+left. Peaks fell on card 8, with no consistent overall jank improvement
+in this small sample. From 400 ms after Back to card 8, summed UI time
+rose from 398/407 to 431/445 ms on 24 titles and fell from 298/337 to
+291/306 ms on 40. This window can include transition work and miss late
+refills.
+
+An untimed debug probe still mounted 11 cards on cold entry. On return,
+the window shrank from 11 to 8 cards at the first title and from 16 to
+10 at the eighth. At rest the shorter shelf filled all 24 slots. The
+longer one still had 10 mounted at the last observation.
+
+In a separate untimed check with numbered local artwork (#4830), both
+candidate shelves showed matching images on Home and in details. Back
+from the drawer restored 01 and Back from details restored 08. Right
+and Left reached 09 and 07 on separate returns. Nine more Rights reached
+16 with 17 and 18 visible. No gaps appeared in the sampled frames.
