@@ -566,8 +566,12 @@ const actions = () => {
     bodyOf('content/household-share.ts', 'HOUSEHOLD_SHARE_ACTIONS'),
     /'([^']+)'/g,
   )
+  const picker = every(
+    bodyOf('platform/households.ts', 'PICKER_ACTIONS'),
+    /\['([^']+)', \w+\]/g,
+  )
   return [
-    ...[...casa, ...share].map((action) => `/api/casa/${action}`),
+    ...[...casa, ...share, ...picker].map((action) => `/api/casa/${action}`),
     ...tv.map((action) => `/api/tv/${action}`),
   ]
 }
