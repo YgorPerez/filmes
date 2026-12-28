@@ -1,6 +1,6 @@
 // Assistir na TV (#4023), on a title's page: beside its play and in the menu
-// of each episode, only while Finder is open on a TV that remembers this
-// browser. What it needs loads after the page (`sending.ts`).
+// of each episode, while Finder is open on a TV that remembers this browser, or
+// this computer has a Motor that opens it on one (#4937). What it needs loads after the page (`sending.ts`).
 import type { FilmPage } from '@filmes/engine'
 import {
   acceptPlaybackTerms,
@@ -137,6 +137,9 @@ export function SendsAs({
       {shown && (
         <HandDialog
           shown={shown}
+          pick={(picked) => current.current?.pick(picked)}
+          code={(typed) => current.current?.code(typed)}
+          guide={() => current.current?.cancel()}
           answer={(id) => current.current?.answer(id)}
           cancel={() => current.current?.cancel()}
         />

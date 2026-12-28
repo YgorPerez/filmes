@@ -1,18 +1,9 @@
 import { castPath } from './cast-address.ts'
+import { chooseTv, type SendStep } from './choose-tv.ts'
 import { tellHere } from './from-tv.ts'
-import { handToTv, openTvs, type HandStep } from './hand-to-tv.ts'
-import {
-  closedTvs,
-  nearNote,
-  type OpenFailure,
-  type OpenStep,
-  type tvOpener,
-} from './open-tv.ts'
-import {
-  CHROMECAST_LABEL,
-  tvChoices,
-  type PlayerTvChoice,
-} from './player-options.ts'
+import { openTvs } from './hand-to-tv.ts'
+import type { tvOpener } from './open-tv.ts'
+import type { PlayerTvChoice } from './player-options.ts'
 import type { TvTitle } from './live.ts'
 import type { remoteLink } from './remote-link.ts'
 import type { watchOnTv } from './watch-on-tv.ts'
@@ -55,9 +46,8 @@ type PlayerHears =
     }
   /** The TV let go of that title: this player keeps the place from now on. */
   | { step: 'letGo' }
-  | HandStep
-  | OpenStep
-  | { step: 'refused'; words: string; reason: 'no_chrome' | OpenFailure }
+  | SendStep
+  | { step: 'refused'; words: string; reason: 'no_chrome' }
 
 const NO_CHROME = 'Para transmitir, instale ou ative o Chrome neste celular.'
 
@@ -84,21 +74,21 @@ export function playerToTv(
   let looking = false
   let told: string | undefined
   let telling: (() => void) | undefined
-  let searching = false
-  /** The film a TV did not open for, which Chrome can still cast. */
-  let instead: TvTitle | undefined
-  const hand = handToTv(link, play, (step) => {
-    // Before the player closes over it.
-    if (step.step === 'accepted') accepted()
-    tell(step)
+  const tvs = chooseTv(link, play, opener, {
+    tell(step) {
+      // Before the player closes over it.
+      if (step.step === 'accepted') accepted()
+      tell(step)
+    },
+    changed: () => look(),
+    casts: link.casts,
+    cast: (title) => void openChrome(title),
   })
   function look() {
     if (!looking) return
     const open = openTvs(link)
     const cast = link.casts()
-    const closed = searching ? closedTvs(open ?? [], opener.near()) : []
-    const choices = tvChoices(open, cast, closed)
-    const note = searching ? nearNote(opener.trouble()) : undefined
+    const { choices, note } = tvs.list()
     const key = JSON.stringify([choices, note])
     if (key === told) return
     told = key
@@ -111,44 +101,6 @@ export function playerToTv(
       ...(note !== undefined && { note }),
     })
   }
-  opener.onChange(look)
-  /** Finder opens there first; from then on it is a TV as any other. */
-  function openThere(service: string, title: TvTitle, name: string) {
-    opener.open(service, {
-      show: tell,
-      opened: ({ id }) => hand.start(title, name, undefined, id),
-      fail(words, reason) {
-        if (!link.casts()) return tell({ step: 'refused', words, reason })
-        instead = title
-        tell({
-          step: 'ask',
-          title: 'O filme não foi para a TV',
-          text: words,
-          answers: [CHROMECAST_LABEL],
-          reason,
-        })
-      },
-    })
-  }
-  function answer(index: number) {
-    const title = instead
-    instead = undefined
-    if (title) return void openChrome(title)
-    hand.answer(index)
-  }
-  function giveUp() {
-    instead = undefined
-    opener.cancel()
-    hand.cancel()
-  }
-  function search(on: boolean) {
-    if (searching === on) return
-    searching = on
-    if (on) {
-      opener.search()
-      look()
-    } else opener.stop()
-  }
   const unsubscribe = link.subscribe(look)
   async function openChrome(title: TvTitle) {
     const opened = await chrome(castPath(title))
@@ -160,8 +112,8 @@ export function playerToTv(
   }
   function closed() {
     looking = false
-    search(false)
-    giveUp()
+    tvs.search(false)
+    tvs.cancel()
     telling?.()
     telling = undefined
     if (hidden()) link.pause()
@@ -175,23 +127,19 @@ export function playerToTv(
           link.resume()
           return look()
         case 'search':
-          return search(true)
+          return tvs.search(true)
         case 'searched':
-          return search(false)
+          return tvs.search(false)
         case 'start':
-          // The setup needs what the search found: it ends the search itself.
-          searching = false
-          if (frame.service !== undefined)
-            return openThere(frame.service, frame.title, frame.name)
-          return hand.start(frame.title, frame.name, undefined, frame.id)
+          return tvs.start(frame.title, frame.name, frame)
         case 'code':
-          return opener.code(frame.code)
+          return tvs.code(frame.code)
         case 'answer':
-          return answer(frame.index)
+          return tvs.answer(frame.index)
         case 'cancel':
-          return giveUp()
+          return tvs.cancel()
         case 'late':
-          return opener.going() ? opener.late() : hand.late()
+          return tvs.late()
         case 'here':
           telling?.()
           telling = tellHere(link, frame.title, () => tell({ step: 'letGo' }))

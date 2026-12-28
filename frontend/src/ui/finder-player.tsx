@@ -832,7 +832,7 @@ function optionRows(
 /** Keep the single Finder TV shortcut, but always let her choose Cast
  * explicitly, even while Finder is still looking for open TVs. */
 function useTvRows(
-  { tvs, start }: ToTv,
+  { tvs, start, lists, list }: ToTv,
   cast: OwnCast,
   video: HTMLVideoElement | null,
   onClose: () => void,
@@ -843,13 +843,18 @@ function useTvRows(
   const chrome = 'chrome' in globalThis
   const choices = tvChoices(tvs, cast.own ? cast.offered : chrome && available)
   const [only] = choices
+  const listed = lists === 'always' || (lists && choices.length > 1)
+  const open = () => list(onClose)
+  // Google's own button works only when it is pressed itself: it stays here.
+  const google = !cast.own && chrome && available
+  if (listed && !google) return { tv: tvRow(open), guide: null }
   if (!only) return { tv: null, guide: null }
-  if (choices.length === 1) {
+  if (!listed && choices.length === 1) {
     if (only.route === 'guide') return { tv: null, guide: guideRow(video) }
     if (only.route === 'finder')
       return { tv: tvRow(() => start(onClose, only.id)), guide: null }
   }
-  const rows = choices.map((choice): MenuRow => {
+  const ways = choices.map((choice): MenuRow => {
     if (choice.route === 'guide') return guideRow(video)
     if (choice.route === 'finder')
       return tvRow(() => start(onClose, choice.id), choice.label)
@@ -859,7 +864,7 @@ function useTvRows(
     tv: {
       label: optionRowLabel('tv'),
       icon: <Icon name="tv" size={20} />,
-      rows,
+      rows: listed ? [tvRow(open, 'TV com o Finder'), ACTION_ROWS.cast] : ways,
     },
     guide: null,
   }
@@ -2516,11 +2521,22 @@ function Skin(
     loading: Boolean(preview || status),
     pick: preview ? undefined : player.pick,
   })
-  const { dialog, ...toTv } = useHandToTv({ ...props, tell: notice.tell })
-  const { dialog: castDialog, ...toCast } = useCastToTv({
+  const {
+    dialog: castDialog,
+    device: castDevice,
+    ...toCast
+  } = useCastToTv({ ...props, tell: notice.tell })
+  const { dialog, busy, ...toTv } = useHandToTv({
     ...props,
     tell: notice.tell,
+    cast: {
+      offered: toCast.own && castDevice,
+      start: () => toCast.start(() => undefined),
+    },
   })
+  // The list over the film outlives Opções, and so does the way to cast.
+  const { look: lookCast } = toCast
+  useEffect(() => (busy ? lookCast() : undefined), [busy, lookCast])
   const embedded = useEmbeddedAudio(preview ? null : video, source, notice.tell)
   const way = useLanguageWay(player, embedded)
   const line = useLanguageLine(frame, {

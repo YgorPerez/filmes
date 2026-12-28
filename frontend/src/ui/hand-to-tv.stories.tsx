@@ -12,6 +12,10 @@ const meta = {
   parameters: { axe: true },
   args: {
     shown: { step: 'wait', words: 'Esperando TV da sala…' },
+    pick: fn(),
+    code: fn(),
+    guide: fn(),
+    cast: fn(),
     answer: fn(),
     cancel: fn(),
   },
@@ -45,6 +49,75 @@ export const WhichTv: Story = {
     const which = await dialog('Ver em qual TV?')
     await userEvent.click(which.getByRole('button', { name: 'TV do quarto' }))
     await expect(args.answer).toHaveBeenLastCalledWith(1)
+  },
+}
+
+/** A computer with the Motor do filmes (#4937): an open TV, one whose Finder is
+ * closed, and the Chromecast. */
+export const Tvs: Story = {
+  args: {
+    shown: {
+      step: 'list',
+      choices: [
+        { route: 'finder', id: 'aabbccdd', label: 'TV do quarto · Finder' },
+        {
+          route: 'closed',
+          service: 'TV da sala',
+          label: 'TV da sala · abrir o Finder',
+        },
+        { route: 'cast', label: 'Chromecast pelo Chrome' },
+      ],
+      note: 'Procurando outras TVs ligadas nesta rede…',
+    },
+  },
+  play: async ({ args }) => {
+    const tvs = await dialog('Ver na TV')
+    await userEvent.click(
+      tvs.getByRole('button', { name: 'TV da sala · abrir o Finder' }),
+    )
+    await expect(args.pick).toHaveBeenLastCalledWith({ service: 'TV da sala' })
+    await userEvent.click(
+      tvs.getByRole('button', { name: 'TV do quarto · Finder' }),
+    )
+    await expect(args.pick).toHaveBeenLastCalledWith({ id: 'aabbccdd' })
+    await userEvent.click(
+      tvs.getByRole('button', { name: 'Chromecast pelo Chrome' }),
+    )
+    await expect(args.cast).toHaveBeenCalledOnce()
+  },
+}
+
+/** No TV with Finder open, and a browser that never found the Motor. */
+export const NoTvs: Story = {
+  args: {
+    shown: {
+      step: 'list',
+      choices: [
+        { route: 'cast', label: 'Chromecast pelo Chrome' },
+        { route: 'guide', label: 'Finder na sua TV' },
+      ],
+      note: 'Para abrir o Finder numa TV em que ele está fechado, use o Motor do filmes neste computador.',
+    },
+  },
+}
+
+export const GoogleCode: Story = {
+  args: {
+    shown: {
+      step: 'code',
+      title: 'Código de TV da sala',
+      text: 'Digite o código de 6 letras e números que está na TV. É só desta vez neste computador. Para desfazer, abra Controlar TV.',
+      wrong: true,
+    },
+  },
+  play: async ({ args }) => {
+    const code = await dialog('Código de TV da sala')
+    await expect(code.getByRole('alert')).toBeVisible()
+    await userEvent.type(
+      code.getByLabelText('Código que está na TV'),
+      'ab12cd{Enter}',
+    )
+    await expect(args.code).toHaveBeenLastCalledWith('ab12cd')
   },
 }
 

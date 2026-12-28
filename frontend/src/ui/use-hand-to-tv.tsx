@@ -6,7 +6,7 @@ import type { RemoteTv } from '@filmes/finder/remote-link'
 import { useCastDevice } from './cast-device'
 import { castReceiver } from './cast-sender'
 import { HandDialog } from './hand-to-tv'
-import type { handing, Handing, Offered, Shown } from './handing'
+import type { handing, Handing, Lists, Offered, Picked, Shown } from './handing'
 
 /** The dialog comes with the remote, not with the player: a TV is offered only
  * once both are here. */
@@ -42,16 +42,17 @@ export function useCastToTv(given: Handing) {
   return {
     ...cast,
     own: receiver !== undefined,
+    /** There is a device, whether or not Opções is open. */
+    device,
     offered: device && cast.offered === 'tv',
   }
 }
 
 function useHanding(given: Handing, begin?: Begin) {
   const { household, person } = given.tv?.viewer ?? {}
-  const [{ offered, tvs }, setOffer] = useState<Pick<ToTv, 'offered' | 'tvs'>>({
-    offered: undefined,
-    tvs: undefined,
-  })
+  const [{ offered, tvs, lists }, setOffer] = useState<
+    Pick<ToTv, 'offered' | 'tvs' | 'lists'>
+  >({ offered: undefined, tvs: undefined, lists: undefined })
   const [shown, setShown] = useState<Shown>()
   const latest = useRef(given)
   useEffect(() => {
@@ -72,7 +73,7 @@ function useHanding(given: Handing, begin?: Begin) {
           { household, person },
           {
             now: () => latest.current,
-            offer: (offered, tvs) => setOffer({ offered, tvs }),
+            offer: (offered, tvs, lists) => setOffer({ offered, tvs, lists }),
             show: setShown,
           },
         )
@@ -86,17 +87,32 @@ function useHanding(given: Handing, begin?: Begin) {
     }
   }, [household, person, begin])
   const start = useCallback((close: () => void, selected?: string) => {
-    void current.current?.start(selected)
+    void current.current?.start(
+      selected === undefined ? undefined : { id: selected },
+    )
+    close()
+  }, [])
+  /** Ver na TV as a list, which outlives Opções (#4937). */
+  const list = useCallback((close: () => void) => {
+    current.current?.list()
     close()
   }, [])
   return {
     look,
     offered,
     tvs,
+    lists,
     start,
+    list,
+    /** Something of it stands over the film. */
+    busy: shown !== undefined,
     dialog: shown && (
       <HandDialog
         shown={shown}
+        pick={(picked: Picked) => void current.current?.start(picked)}
+        code={(typed) => current.current?.code(typed)}
+        guide={() => current.current?.guide()}
+        cast={() => current.current?.cast()}
         answer={(id) => current.current?.answer(id)}
         cancel={() => current.current?.cancel()}
       />
@@ -108,6 +124,11 @@ export type ToTv = {
   look: () => (() => void) | undefined
   tvs: readonly RemoteTv[] | undefined
   offered: Offered
+  lists: Lists
   start: (close: () => void, selected?: string) => void
+  list: (close: () => void) => void
 }
-export type OwnCast = Omit<ToTv, 'offered'> & { own: boolean; offered: boolean }
+export type OwnCast = Omit<ToTv, 'offered' | 'lists' | 'list'> & {
+  own: boolean
+  offered: boolean
+}

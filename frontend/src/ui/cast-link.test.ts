@@ -55,6 +55,7 @@ function player(cast: ReturnType<typeof fakeCast>) {
   const offers: unknown[] = []
   const given = {
     player: {
+      video: () => null,
       toTv: {
         ...storyPlayer.toTv,
         ready: () => true,

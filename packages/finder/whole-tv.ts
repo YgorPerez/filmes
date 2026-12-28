@@ -46,8 +46,15 @@ export type NearTv = {
   near?: string
 }
 export const NEW_TV = 'new:'
-/** Why this phone finds no TV. */
-export type NearTrouble = 'no-wifi' | 'denied'
+/** Why this phone, or this computer, finds no TV. */
+export type NearTrouble =
+  | 'no-wifi'
+  | 'denied'
+  /** On a computer (#4937): the browser never met a Motor, it does not answer,
+   * or it is from before it opened TVs. */
+  | 'get-motor'
+  | 'no-motor'
+  | 'old-motor'
 /** `sent`: the TV has the link. */
 export type LaunchStep =
   | 'sent'
