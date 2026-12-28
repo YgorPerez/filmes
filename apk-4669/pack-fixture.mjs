@@ -22,6 +22,10 @@ const PATHS = [
   'packages/engine/package.json',
   'packages/engine/src',
   'packages/engine/test',
+  // The players' own rules, which the check of a pick follows.
+  'packages/finder/package.json',
+  ':(glob)packages/finder/*.ts',
+  ':(glob)packages/finder/*.json',
 ]
 const tracked = execFileSync('git', ['ls-files', '-z', ...PATHS], {
   cwd: repo,
