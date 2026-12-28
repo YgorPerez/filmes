@@ -512,6 +512,22 @@ test('a quality that played leaves with the file of it that stopped, when it was
   ])
 })
 
+test('a file that stops on pause gives way paused, and the picture of the next one counts', async () => {
+  const { last, proofs, says, player, video } = await proving(() => undefined)
+  await says('pause')
+  player.heard({ failed: 'media_error' })
+  await settle()
+  expect(video).toMatchObject({
+    url: 'https://private.example/1',
+    playing: false,
+  })
+  expect(last('state')).toMatchObject({ playing: false })
+  expect(proofs()).toEqual([
+    [720, 'played'],
+    [480, 'announced'],
+  ])
+})
+
 test.each(['another title', 'the next episode'])(
   'what a play learned of its qualities does not reach %s',
   async (next) => {
