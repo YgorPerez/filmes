@@ -6,6 +6,7 @@
 // `open`: a receiver opens its half.
 import { SLOW_START_MS } from './playback-outcome.ts'
 import {
+  startOutcome,
   STEADY_MS,
   type StartEvent,
   type StartFailure,
@@ -19,7 +20,13 @@ import {
   type StartTeller,
   tellStart,
 } from './playback-start-report.ts'
-import { LOOK_MS, watchFilm, type Heard } from './playback-start-watch.ts'
+import {
+  type Heard,
+  LOOK_MS,
+  staysPut,
+  UNTOLD_MS,
+  watchFilm,
+} from './playback-start-watch.ts'
 import { startClock } from './start-intent.ts'
 
 export type Intent = {
@@ -40,7 +47,14 @@ export function playbackStarts(
   send: SendStart,
 ) {
   let start:
-    | { teller: StartTeller; at: number; sample: StartSample }
+    | {
+        teller: StartTeller
+        at: number
+        sample: StartSample
+        /** All that may begin the film, each at the earliest it may have
+         * happened. */
+        soonest: StartEvent[]
+      }
     | undefined
   let film: ReturnType<typeof watchFilm> | undefined
   let element: HTMLVideoElement | undefined
@@ -49,12 +63,26 @@ export function playbackStarts(
 
   function stop() {
     clearInterval(timer)
+    document.removeEventListener('visibilitychange', hides)
     film?.end()
     film = start = undefined
   }
-  function tell(event: StartEvent) {
+  /** Whether nobody can say on which side of the eight seconds the film
+   * began, which `event` tells. */
+  function straddles({ at }: StartEvent) {
+    if (!start || !waits() || at - start.at <= SLOW_START_MS) return false
+    const { startMs = Infinity } = startOutcome(start.soonest)
+    return startMs <= SLOW_START_MS
+  }
+  function tell(event: StartEvent, earliest = event.at) {
     if (!start) return
-    start.teller.tell(event)
+    const begins = event.type === 'started' || waits()
+    if (begins && event.type !== 'seen' && event.type !== 'stage')
+      start.soonest.push({ ...event, at: earliest })
+    const told: StartEvent = straddles(event)
+      ? { type: 'lost', at: earliest }
+      : event
+    start.teller.tell(told)
     if (isOver(start.teller)) {
       start.teller.flush()
       stop()
@@ -67,19 +95,30 @@ export function playbackStarts(
   /** What nobody can say of the film before she or the player leaves it: it
    * may have begun, and a wait or a stop would be a guess. A film with no
    * sound counted is left by the player itself for being silent, which the
-   * next one may prove. */
+   * next one may prove while she still waits. */
   function admits(retries = false) {
-    const unsure = waits() ? film?.unsure() : undefined
-    if (unsure && !(retries && unsure.of === 'sound'))
-      tell({ type: 'lost', at: unsure.at })
+    const unsure = film?.unsure()
+    if (!unsure || (retries && waits() === (unsure.of === 'sound'))) return
+    if (retries || waits()) tell({ type: 'lost', at: unsure.at })
+  }
+  /** Out of sight, neither the wait nor the film is hers to see. A wait that
+   * was too long by then stays a miss. */
+  function hides() {
+    if (document.hidden && waits()) now('lost')
   }
   function look() {
     film?.look()
     if (!start) return
-    const { startMs } = start.teller.outcome()
+    const { startMs, verdict } = start.teller.outcome()
     const at = startClock()
     if (startMs === undefined) {
-      if (at - start.at > SLOW_START_MS && !film?.unsure())
+      const unsure = film?.unsure()
+      const ran = film?.ran() ?? 0
+      if (unsure?.of === 'picture' && ran >= UNTOLD_MS)
+        tell({ type: 'lost', at: unsure.at })
+      // The wait is judged, and what plays will never say that it began.
+      else if (verdict !== 'undecided' && ran >= STEADY_MS) now('lost')
+      else if (at - start.at > SLOW_START_MS && !unsure)
         tell({ type: 'seen', at })
       return
     }
@@ -89,8 +128,11 @@ export function playbackStarts(
   function begins(sample: StartSample, at: number) {
     // Whatever was still under way is left for this one.
     if (start) left()
-    start = { teller: tellStart(open(sample), send), at, sample }
+    if (element) staysPut(element)
+    const teller = tellStart(open(sample), send)
+    start = { teller, at, sample, soonest: [] }
     timer = setInterval(look, LOOK_MS)
+    document.addEventListener('visibilitychange', hides)
   }
   function left() {
     admits()
@@ -128,6 +170,7 @@ export function playbackStarts(
       if (waits() && start?.sample === sample) return again()
       begins(sample, at)
       tell({ type: 'started', trigger, at })
+      hides()
     },
     /** A film that opens with nobody knowing when she asked for it. */
     unknown() {

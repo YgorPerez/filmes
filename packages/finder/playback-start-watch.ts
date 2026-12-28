@@ -16,6 +16,9 @@ export const LOOK_MS = 250
 const STOPPED_MS = 1000
 /** The film goes on this long and its picture, or its sound, does not. */
 const LAGS_MS = 2000
+/** The film went on this long and this browser told nothing of its frames, or
+ * of its sound: it never will. */
+export const UNTOLD_MS = 4000
 
 type Video = HTMLVideoElement & {
   /** Chromium alone counts it. */
@@ -26,11 +29,25 @@ type Video = HTMLVideoElement & {
   audioTracks?: { length: number }
 }
 
-const byItself = new WeakSet<HTMLVideoElement>()
-/** The player, and not her, is about to send `video` elsewhere. */
+/** Each with what forgets it. */
+const byItself = new WeakMap<HTMLVideoElement, () => void>()
+/** The player, and not her, is about to send `video` elsewhere. It is of the
+ * next seek alone, watched or not, and of the file that `video` has now. */
 export function movesByItself(video: HTMLVideoElement) {
-  byItself.add(video)
+  staysPut(video)
+  // Whoever watches hears the same event, before or after this.
+  const went = () => void setTimeout(forget)
+  function forget() {
+    video.removeEventListener('seeking', went)
+    video.removeEventListener('emptied', forget)
+    if (byItself.get(video) === forget) byItself.delete(video)
+  }
+  byItself.set(video, forget)
+  video.addEventListener('seeking', went)
+  video.addEventListener('emptied', forget)
 }
+/** The player did not send `video` anywhere after all. */
+export const staysPut = (video: HTMLVideoElement) => byItself.get(video)?.()
 
 export type Heard = {
   /** Whether this browser ever counted some sound: only then a zero is
@@ -40,13 +57,17 @@ export type Heard = {
 
 export function watchFilm(
   element: HTMLVideoElement,
-  tell: (event: StartEvent) => void,
+  /** `earliest`: where only a look every `LOOK_MS` finds the film, when what
+   * is told of it may have happened already. */
+  tell: (event: StartEvent, earliest?: number) => void,
   heard: Heard,
 ) {
   const video: Video = element
   const byFrame = typeof video.requestVideoFrameCallback === 'function'
   const picture = {
     moving: false,
+    /** When it began to move. */
+    since: 0,
     /** When the last new frame came. */
     at: 0,
     /** A frame was ever told, so that none is a picture that stands still. */
@@ -59,6 +80,8 @@ export function watchFilm(
     state: undefined as 'playing' | 'stopped' | 'none' | 'unknown' | undefined,
     at: 0,
     bytes: 0,
+    /** `unknown` is only that no sound was ever counted. */
+    untold: false,
     /** What was decoded by then is not of what plays now. */
     before: 0,
   }
@@ -68,6 +91,8 @@ export function watchFilm(
     time: video.currentTime,
     at: 0,
     since: undefined as number | undefined,
+    /** For how long it went on, added up. */
+    ran: 0,
   }
   let looked = startClock()
   let callback: number | undefined
@@ -79,21 +104,24 @@ export function watchFilm(
   /** Whether the film went on since the last look. */
   function advances(now: number, before: number) {
     const { currentTime } = video
-    const on = runs() && currentTime > clock.time
+    const went = ((currentTime - clock.time) * 1000) / (video.playbackRate || 1)
     clock.time = currentTime
-    if (!on) return false
+    if (!runs() || !(went > 0)) return undefined
     clock.at = now
     clock.since ??= before
-    return true
+    clock.ran += now - before
+    /** When it went on from, at the earliest. */
+    return Math.max(before, now - went)
   }
 
   function hears(
     state: 'playing' | 'stopped' | 'none' | 'unknown',
     at: number,
+    earliest?: number,
   ) {
     if (sound.state === state) return
     sound.state = state
-    tell({ type: 'sound', state, at })
+    tell({ type: 'sound', state, at }, earliest)
   }
   /** This browser counts no sound: all it may know is that there is none. */
   function uncounted(now: number) {
@@ -103,26 +131,35 @@ export function watchFilm(
       (video.audioTracks?.length === 0 && video.mozHasAudio === undefined)
     hears(none ? 'none' : 'unknown', now)
   }
-  function listen(now: number, on: boolean) {
+  /** A browser that counts sound, and counted none of any film so far: this
+   * one may be silent, or the count may not work here. */
+  function untold() {
+    if (heard.counts || sound.state || !picture.moving) return
+    if (clock.ran < UNTOLD_MS) return
+    sound.untold = true
+    hears('unknown', picture.since)
+  }
+  function listen(now: number, on: boolean, earliest?: number) {
     const bytes = decoded()
     if (bytes === undefined) return uncounted(now)
     if (bytes > 0) heard.counts = true
     const more = bytes > sound.bytes
     sound.bytes = bytes
     const starts = sound.state !== 'playing' && bytes > sound.before
-    if (!on || !(more || starts)) return
+    if (!on || !(more || starts)) return untold()
     sound.at = now
-    hears('playing', now)
+    hears('playing', now, earliest)
   }
 
-  function moves(now: number) {
+  function moves(now: number, earliest?: number) {
     picture.at = now
     clock.since ??= now
-    listen(now, true)
+    listen(now, true, earliest)
     if (picture.moving) return
     picture.moving = true
-    tell({ type: 'picture', moving: true, at: now })
-    listen(now, true)
+    picture.since = now
+    tell({ type: 'picture', moving: true, at: now }, earliest)
+    listen(now, true, earliest)
   }
   /** Only of a film that plays: asked of a paused one, Chromium opens and seeks
    * it in another order, and the player follows those events. */
@@ -143,15 +180,16 @@ export function watchFilm(
     asksFrame()
   }
   /** Where the browser tells of no frame, how many it counts. */
-  function countFrames(now: number, on: boolean) {
+  function countFrames(now: number, from: number | undefined) {
     const count = video.getVideoPlaybackQuality?.()
     if (!count) return
     const shown = count.totalVideoFrames - count.droppedVideoFrames
     const more = picture.shown !== undefined && shown > picture.shown
     picture.shown = shown
-    if (!more || !on) return
+    // The first one stands still.
+    if (!more || shown < 2 || from === undefined) return
     picture.any = true
-    moves(now)
+    moves(now, from)
   }
 
   function stands(now: number) {
@@ -192,14 +230,14 @@ export function watchFilm(
       picture.last = undefined
       clock.time = video.currentTime
       sound.before = sound.bytes = decoded() ?? 0
-      if (!byItself.delete(video)) tell({ type: 'seek', at: startClock() })
+      if (!byItself.has(video)) tell({ type: 'seek', at: startClock() })
     },
     ended: () => tell({ type: 'ended', at: startClock() }),
     // Another file, or the same one again: nothing seen is of it.
     emptied() {
       picture.last = picture.shown = undefined
       picture.any = false
-      sound.before = sound.bytes = clock.time = 0
+      sound.before = sound.bytes = clock.time = clock.ran = 0
       clock.since = undefined
     },
   }
@@ -214,10 +252,10 @@ export function watchFilm(
       const now = startClock()
       // The page was held up: what it was not told may still come.
       const late = now - looked > LOOK_MS * 3
-      const on = advances(now, looked)
+      const from = advances(now, looked)
       looked = now
-      if (!byFrame) countFrames(now, on)
-      listen(now, on)
+      if (!byFrame) countFrames(now, from)
+      listen(now, from !== undefined, byFrame ? undefined : from)
       if (late || !runs()) return
       stands(now)
       if (!over) silences(now)
@@ -231,9 +269,11 @@ export function watchFilm(
       const { since: at } = clock
       if (at === undefined) return undefined
       if (!picture.any) return { of: 'picture', at }
-      const silent = picture.moving && !sound.state && !heard.counts
-      return silent ? { of: 'sound', at } : undefined
+      const silent = picture.moving && (!sound.state || sound.untold)
+      return silent && !heard.counts ? { of: 'sound', at } : undefined
     },
+    /** For how long this file went on. */
+    ran: () => clock.ran,
     /** When its picture last moved, while it does. */
     moving: () => (picture.moving ? picture.at : undefined),
     end() {
