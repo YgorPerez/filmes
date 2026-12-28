@@ -1088,7 +1088,7 @@ class FinderRequestsTest {
                     """{"household":"home","target":true,"profiles":[{"person":"iara","name":"Iara"},{"person":"teo","name":"Teo","locked":$pinRequired,
                     "playbackProfile":{"preferredAudioLanguage":"en","fallbackAudioLanguage":"pt","subtitleLanguage":"en",
                     "maxResolution":720,"subtitlesOnlyWhenAudioDiffers":false}}]}"""
-                } else if (paths.last().endsWith("transmitir")) """[{"film":"tt9000101","title":"Outro"},{"film":"tt9050703","title":"Estação Norte",
+                } else if (paths.last().endsWith("transmitir")) """[{"film":"tt9000101","title":"Outro"},{"film":"tt9000102","title":"Maré Baixa"},{"film":"tt9050703","title":"Estação Norte",
                     "item":{"episode":"tt9050705","season":1,"number":2,"title":"Plataforma 2","code":"T1E2"}}]"""
                 else if (paths.last().endsWith("desbloquear")) """{"unlock":"fixture"}"""
                 else if (request.url.encodedPath.endsWith("resolver")) {
