@@ -1,4 +1,5 @@
-import type { KeyboardEvent, ReactNode } from 'react'
+import { useState, type KeyboardEvent, type ReactNode } from 'react'
+import { reportFailure } from './failure-report'
 import { UIManager } from 'react-native-web'
 
 function move(event: KeyboardEvent) {
@@ -38,10 +39,75 @@ export function Identity({ children }: { children: ReactNode }) {
   )
 }
 
+/** Same sRGB luminance and aspect limits as FilmLogo.kt. The browser can
+ * inspect only a CORS-enabled picture, and only after it has loaded. */
+function readable(image: HTMLImageElement) {
+  if (image.naturalWidth < image.naturalHeight * 1.3) return false
+  const canvas = document.createElement('canvas')
+  canvas.width = 64
+  canvas.height = 64
+  const context = canvas.getContext('2d')
+  if (!context) {
+    reportFailure({ operation: 'page', code: 'logo_canvas' })
+    return false
+  }
+  context.imageSmoothingEnabled = false
+  context.drawImage(image, 0, 0, 64, 64)
+  const { data } = context.getImageData(0, 0, 64, 64)
+  let drawn = 0
+  let light = 0
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3]! < 128) continue
+    drawn++
+    const luminance =
+      0.2126 * linear(data[i]!) +
+      0.7152 * linear(data[i + 1]!) +
+      0.0722 * linear(data[i + 2]!)
+    if (luminance >= 0.15) light++
+  }
+  return drawn > 0 && light * 2 >= drawn
+}
+
+function linear(channel: number) {
+  const value = channel / 255
+  return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
+}
+
+function WebLogo({ url, title }: { url: string; title: string }) {
+  const [shown, show] = useState(false)
+  return (
+    <>
+      <span className={shown ? 'sr-only' : undefined}>{title}</span>
+      <img
+        hidden={!shown}
+        crossOrigin="anonymous"
+        src={url}
+        alt=""
+        decoding="async"
+        data-theme="dark"
+        className="max-h-16 max-w-full rounded-sm bg-canvas p-1 @min-[40rem]:max-h-24"
+        onLoad={(event) => {
+          try {
+            show(readable(event.currentTarget))
+          } catch (error) {
+            reportFailure({ operation: 'page', code: 'logo_pixels', error })
+          }
+        }}
+        onError={() => {
+          show(false)
+          reportFailure({ operation: 'page', code: 'logo_load' })
+        }}
+      />
+    </>
+  )
+}
+
 export function Title({
   as: Heading,
+  logo,
   children,
 }: {
+  logo?: string | null
   as: 'h1' | 'h2'
   children: string
 }) {
@@ -53,7 +119,7 @@ export function Title({
         ' text-balance break-words font-stretch-condensed @min-[40rem]:text-display-wide'
       }
     >
-      {children}
+      {logo ? <WebLogo key={logo} url={logo} title={children} /> : children}
     </Heading>
   )
 }

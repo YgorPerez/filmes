@@ -54,14 +54,21 @@ export function FilmIdentity({
   badge,
   children,
 }: {
-  film: { title: string; originalTitle?: string | null; facts: string }
+  film: {
+    title: string
+    originalTitle?: string | null
+    facts: string
+    logo?: string | null
+  }
   heading: 'h1' | 'h2'
   badge?: ReactNode
   children?: ReactNode
 }) {
   return (
     <Identity>
-      <Title as={heading}>{film.title}</Title>
+      <Title as={heading} logo={film.logo}>
+        {film.title}
+      </Title>
       {film.originalTitle && <Original>{film.originalTitle}</Original>}
       <Facts badge={badge}>{film.facts}</Facts>
       {children}

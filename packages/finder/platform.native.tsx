@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
+import { FilmLogo } from './film-logo'
 import { PageTitle, SectionTitle } from './page-parts'
 import { theme } from './theme'
 import { View, Text } from 'react-native'
@@ -38,9 +39,35 @@ export function Identity({
   )
 }
 
-export function Title({ as, children }: { as: 'h1' | 'h2'; children: string }) {
+export function Title({
+  as,
+  children,
+  logo,
+}: {
+  as: 'h1' | 'h2'
+  children: string
+  logo?: string | null
+}) {
+  const [width, setWidth] = useState(0)
   const Heading = as === 'h1' ? PageTitle : SectionTitle
-  return <Heading>{children}</Heading>
+  const words = <Heading>{children}</Heading>
+  if (!logo) return words
+  return (
+    <View
+      accessible
+      role="heading"
+      accessibilityLabel={children}
+      onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}
+    >
+      <FilmLogo
+        url={logo}
+        room={{ width, height: 64 }}
+        backgroundColor={theme.color.canvas}
+      >
+        <View aria-hidden>{words}</View>
+      </FilmLogo>
+    </View>
+  )
 }
 
 export function Original({ children }: { children: string }) {

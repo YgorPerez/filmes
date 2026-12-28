@@ -789,7 +789,12 @@ export function showAction<T extends { episode: string; code: string | null }>(
   const watched = new Set(viewerProgress?.watched)
   return {
     play: item?.code
-      ? { item, label: (paused ? 'Continuar ' : 'Assistir ') + item.code }
+      ? {
+          item,
+          label: (paused ? 'Continuar ' : 'Assistir ') + item.code,
+          /** In the middle: it may also start over (#3965). */
+          stopped: !!paused,
+        }
       : undefined,
     caughtUp:
       !item &&

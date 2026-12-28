@@ -98,6 +98,7 @@ const headerFilm = (page: FilmPage, brazil?: string) => ({
   posterUrl: page.poster,
   fraction: page.viewer?.playbackFraction,
   backdropUrl: page.details.backdrop,
+  logo: page.details.logo,
   imdb: page.imdbRating,
   imdbVotes: FILM_PAGE.votes(page.votesText),
   imdbHref: page.imdbUrl,
