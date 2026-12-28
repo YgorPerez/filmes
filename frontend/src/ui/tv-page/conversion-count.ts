@@ -23,12 +23,12 @@ export function conversionCount(
     began = undefined
     if (ended) say({ ended, ms, wait: limit / 1000 })
   }
-  /** Who stopped it: a player with the same limit may do it just before the
-   * film gives up by itself. */
+  /** A player with the same limit may stop it just before the film gives up by
+   * itself. */
+  const isOver = () => performance.now() - began! >= limit - SLACK_MS
   function stop(video: HTMLVideoElement) {
     if (video.error) return ends('failed')
-    const isOver = performance.now() - began! >= limit - SLACK_MS
-    ends(isOver ? 'silent' : 'left')
+    ends(isOver() ? 'silent' : 'left')
   }
   const trouble: Troubles = (kind, cause) => {
     // It only repeats that the film is lost.
@@ -40,6 +40,13 @@ export function conversionCount(
     trouble,
     works: () => ends('answered'),
     replaced: () => ends('replaced'),
+    /** The time of her pick ended, with this film in the middle of its own:
+     * nobody left it, and its wait proves nothing (#4669). True when so. */
+    cutShort() {
+      const isCut = began !== undefined && !isOver()
+      ends(isCut ? undefined : 'silent')
+      return isCut
+    },
     of: <F extends Film>(film: F): F => ({
       ...film,
       start(video, at, lost) {

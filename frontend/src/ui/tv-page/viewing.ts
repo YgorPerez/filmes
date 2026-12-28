@@ -1419,6 +1419,7 @@ export class Viewing {
     this._pickClock?.end()
     const clock = pickClock(PICK_LIMIT_MS, () => {
       if (!current()) return
+      this._files!.cutShort?.()
       attempt.abort()
       this._searchEnds(true)
       this._files!.trouble('source', { reason: 'no_answer' })

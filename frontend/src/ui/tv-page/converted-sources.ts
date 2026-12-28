@@ -111,7 +111,13 @@ function fileRestrictions(attempt: ReturnType<typeof conversionAttempt>) {
  * them: the one of a picked quality starts from the first file again. */
 export function conversionMemory() {
   const attempt = conversionAttempt()
-  return { attempt, ...fileRestrictions(attempt) }
+  return {
+    attempt,
+    ...fileRestrictions(attempt),
+    /** The conversions already counted (#4758). One asked for again was under way
+     * before: its new wait is none that a conversion takes. */
+    counted: new Set<string>(),
+  }
 }
 
 /** Asks for the converted version of a file, `MOST` times at most. */
@@ -124,12 +130,14 @@ function converter(
   /** Whether another copy could already be converted in place of this one. */
   waits: (first: Found) => boolean,
 ) {
-  const { attempt, remember, denied, restricted } = memory
+  const { attempt, remember, denied, restricted, counted } = memory
   let asked = 0
   /** Whether it was given a file and brought no film of it. */
   let doubted = false
   const wanted = acceptedAudio ?? [body.audio, fallback]
-  let count: ReturnType<typeof conversionCount> | undefined
+  let count:
+    | (ReturnType<typeof conversionCount> & { download: string })
+    | undefined
   /** For the server's anonymous counts. Async, so that nothing it throws
    * reaches the film that is being counted. */
   async function say(said: Omit<TvConversion, 'mode' | 'waiting'>, of: Found) {
@@ -141,6 +149,9 @@ function converter(
     trouble('conversion_count', { reason: errorCode(error.name) })
   return {
     replaced: () => count?.replaced(),
+    cutShort() {
+      if (count?.cutShort()) counted.add(count.download)
+    },
     denied,
     restricted,
     /** For a pick by hand. */
@@ -174,11 +185,14 @@ function converter(
       try {
         const counting = conversionCount(
           () => patience() ?? FIRST_MS,
-          (said) =>
+          (said) => {
+            if (counted.has(download)) return
+            counted.add(download)
             void say(said, opens)
               .catch(broke)
               // The report broke too: nobody is left to tell.
-              .catch(() => {}),
+              .catch(() => {})
+          },
         )
         const play = (await film())(
           { ...(answer.body as ConvertedFile), download },
@@ -197,7 +211,7 @@ function converter(
             },
           },
         )
-        count = counting
+        count = { ...counting, download }
         const opens: Found = { ...file, film: play && counting.of(play) }
         return play && opens
       } catch (error) {
@@ -494,6 +508,7 @@ export function titleSources(
     besidesThis,
     beside,
     take,
+    cutShort: conversions.cutShort,
     look: files.look,
     again: files.again,
   }

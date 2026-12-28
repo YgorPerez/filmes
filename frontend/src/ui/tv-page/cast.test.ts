@@ -1998,6 +1998,126 @@ test('a converted copy over a film has its 20 s on Cast after one that the conve
   expect(waits).toEqual([undefined, undefined])
 })
 
+/** `castWays` with a player that runs each converted film as the real one does,
+ * and what the receiver counts of them (#4758). */
+async function counting(rows: Row[], ways: Ways) {
+  let works = () => {}
+  const { cast, ...rest } = await castWays(rows, {
+    ways,
+    opens: 'converted',
+    film: async () => (_, given) => ({
+      ...HEARS_GERMAN,
+      start: () => void (works = () => given.works?.()),
+    }),
+  })
+  const { open } = cast.player
+  let running: Parameters<Player['open']>[2]
+  const leaves = () => {
+    running?.stop()
+    running = undefined
+  }
+  cast.player.open = async (url, at, film, limit) => {
+    leaves()
+    running = film
+    const video = { error: null as object | null }
+    film?.start(video as HTMLVideoElement, at, () => undefined)
+    const reason = await open(url, at, film, limit)
+    if (running !== film) return reason
+    if (reason === 'media_decoding') video.error = {}
+    if (reason) leaves()
+    else if (film) works()
+    return reason
+  }
+  const counts = () =>
+    cast.of('desfecho').filter((body) => 'conversion' in body)
+  return { cast, ...rest, counts }
+}
+const counted = (ended: string, ms: number) => ({
+  conversion: { mode: 'cast', ended, ms, wait: 20, waiting: false },
+})
+
+test('each conversion of a pick on Cast is counted once, with the 20 s it had, and changes nothing of the pick', async () => {
+  const rows = above('de-1000', 'de-1080')
+  const { cast, opened, at, counts } = await counting(rows, {
+    [CONVERTS]: HANGS,
+    [ABOVE]: DEAD,
+    'de-1000 converted': HANGS,
+    'de-1000': DEAD,
+    'de-1080 converted': { ready: 12_000 },
+  })
+  await cast.says('quality', 720)
+  await pass(90_000)
+  const tries = [CONVERTS, ABOVE, 'de-1000 converted', 'de-1000']
+  expect(opened).toEqual([...tries, 'de-1080 converted'])
+  const from = at[CONVERTS]!
+  expect(opened.map((way) => at[way]! - from)).toEqual([
+    0, 20_000, 20_000, 40_000, 40_000,
+  ])
+  // Nothing else goes with them: no title, file, link or name.
+  expect(counts()).toEqual([
+    counted('silent', 20_000),
+    counted('silent', 20_000),
+    counted('answered', 12_000),
+  ])
+})
+
+test('a conversion that the minute of the pick cut short on Cast is not counted, as nobody left it and its time was not whole', async () => {
+  const { ways, copies } = copiesThat(
+    [
+      [HANGS, HANGS],
+      [{ fails: 13_000 }, DEAD],
+      [HANGS, HANGS],
+    ],
+    'converted',
+  )
+  const { cast, opened, at, counts } = await counting([FULL, ...copies], ways)
+  await cast.says('quality', 720)
+  await pass(120_000)
+  expect(opened.slice(0, -1)).toEqual([
+    'b converted',
+    'b',
+    'c converted',
+    'c',
+    'd converted',
+  ])
+  expect(at['d converted']! - at['b converted']!).toBe(53_000)
+  expect(cast.plays()).toBe('a')
+  expect(counts()).toEqual([
+    counted('silent', 20_000),
+    counted('failed', 13_000),
+  ])
+})
+
+test('a conversion she cancels on Cast is one she left, and the same file picked again is no other one', async () => {
+  const { ways, copies } = copiesThat([[HANGS, HANGS]], 'converted')
+  const { cast, opened, counts } = await counting([FULL, ...copies], ways)
+  await cast.says('quality', 720)
+  await pass(5000)
+  cast.on.hears({ ...cast.state(), type: 'cancel' })
+  await settle()
+  expect(counts()).toEqual([counted('left', 5000)])
+  await cast.says('quality', 720)
+  await pass(40_000)
+  expect(opened.filter((way) => way === 'b converted')).toHaveLength(2)
+  expect(counts()).toHaveLength(1)
+})
+
+test('a converted film that comes back after a pick on Cast is the conversion that was counted', async () => {
+  const { ways, copies } = copiesThat([[HANGS, DEAD]], 'converted')
+  const { cast, opened, counts } = await counting(
+    [FULL, ...copies, { fileId: 'c', resolution: 480, audio: 'de' }],
+    ways,
+  )
+  await cast.says('quality', 480)
+  await pass(1000)
+  expect(counts()).toEqual([counted('answered', 0)])
+  await cast.says('quality', 720)
+  await pass(30_000)
+  expect(opened.slice(-3)).toEqual(['b converted', 'b', 'c converted'])
+  expect(cast.plays()).toBe('c')
+  expect(counts()).toEqual([counted('answered', 0), counted('silent', 20_000)])
+})
+
 const NOT_OPENED = 'A qualidade 720p não abriu. Continua na Fonte 1.'
 const CANCELLED = 'Troca cancelada.'
 type Way = Ways[string]
