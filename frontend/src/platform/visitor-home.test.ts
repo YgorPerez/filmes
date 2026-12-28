@@ -26,7 +26,7 @@ import { RECORDINGS } from '../../../packages/engine/test/sources/support'
 import * as engines from './engine'
 import { pairedDevice, tvCasa, withRecordings } from '../../test/finder'
 import { appHomeShelves, appShelfPage, type ShelfView } from './sessions'
-import { logEngineError } from './engine'
+import { logEngineError, warmOnStart, warmWhileServing } from './engine'
 import { appVisitorHome } from './operations'
 import { visitorHome, visitorHomeReader } from './visitor-home'
 
@@ -217,6 +217,24 @@ test('a visitor’s Hoje the engine refused is left without its rows, and read a
   failing.mockRestore()
   const { shelves } = await appVisitorHome()
   expect(shelves.length).toBeGreaterThan(0)
+})
+
+// The weekly publish opens "/" with no login as soon as the app is live, and
+// undoes the swap when it takes over 8 s (#5181).
+test('a visitor’s Hoje is ready as the app goes live, while the homes left and the imported titles wait', async () => {
+  const engine = await useFixtureEngine()
+  const home = visitorHomeReader(() => engine, logEngineError)
+  await warmOnStart(
+    engine,
+    () => {},
+    () => home(() => new Promise(() => {})),
+  )
+  const run = vi.spyOn(engine, 'run').mockReturnValue(new Promise(() => {}))
+  void warmWhileServing(engine, () => {})
+  expect(run).toHaveBeenCalledOnce()
+  const { shelves } = await home()
+  expect(shelves.map((row) => row.key)).toContain('genre')
+  expect(run).toHaveBeenCalledOnce()
 })
 
 test('the app keeps a visitor’s Hoje, and a Dono still gets her own Prateleiras', async () => {
