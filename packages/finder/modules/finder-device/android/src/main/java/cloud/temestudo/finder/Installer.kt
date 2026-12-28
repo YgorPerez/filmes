@@ -1,7 +1,13 @@
 package cloud.temestudo.finder
 
 import android.app.Activity
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInstaller
+import android.os.Build
+import android.util.Log
 import android.content.pm.PackageManager
 import androidx.core.content.FileProvider
 import java.io.File
@@ -40,4 +46,77 @@ private fun validatedIntent(activity: Activity, update: Update, input: InputStre
     val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.updates", apk)
     return Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+}
+
+private const val FALLBACK = "apk"
+private const val TAG = "FinderUpdate"
+
+internal fun profileName(): String? = when {
+    Build.VERSION.SDK_INT >= 31 -> "Finder-31.dm"
+    Build.VERSION.SDK_INT >= 28 -> "Finder-28.dm"
+    else -> null
+}
+
+// Keep the validated APK available for the system installer until the session has a final result.
+internal class ProfileInstall(private val context: Context, private val apk: Intent) {
+    private val installer = context.packageManager.packageInstaller
+    private val id = installer.createSession(
+        PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
+            setAppPackageName(context.packageName)
+        }
+    )
+
+    fun stage(profile: ByteArray) {
+        installer.openSession(id).use { session ->
+            context.contentResolver.openInputStream(requireNotNull(apk.data))!!.use { input ->
+                session.openWrite("base.apk", 0, -1).use { input.copyTo(it) }
+            }
+            session.openWrite("base.dm", 0, profile.size.toLong()).use { it.write(profile) }
+        }
+    }
+
+    fun abandon() {
+        runCatching { installer.abandonSession(id) }.onFailure { updateFailure(it) }
+    }
+
+    fun launch() {
+        try {
+            commit()
+        } catch (failure: Exception) {
+            updateFailure(failure)
+            abandon()
+            context.startActivity(apk)
+        }
+    }
+
+    private fun commit() {
+        val result = Intent(context, InstallResult::class.java).putExtra(FALLBACK, apk)
+        // Android supplies the status and confirmation intent on each callback.
+        val flags = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
+        val receiver = PendingIntent.getBroadcast(context, id, result, flags or PendingIntent.FLAG_UPDATE_CURRENT)
+        installer.openSession(id).use { it.commit(receiver.intentSender) }
+    }
+}
+
+internal fun updateFailure(error: Throwable) {
+    Log.w(TAG, "Update failed: ${error.javaClass.simpleName}")
+}
+
+class InstallResult : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
+        val apk = intent.getParcelableExtra<Intent>(FALLBACK) ?: return
+        if (status != PackageInstaller.STATUS_PENDING_USER_ACTION && status != PackageInstaller.STATUS_SUCCESS)
+            Log.w(TAG, "Install status: $status")
+        val next = when (status) {
+            PackageInstaller.STATUS_PENDING_USER_ACTION -> intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT) ?: apk
+            PackageInstaller.STATUS_SUCCESS -> context.packageManager.getLaunchIntentForPackage(context.packageName)
+            PackageInstaller.STATUS_FAILURE_INVALID, PackageInstaller.STATUS_FAILURE_INCOMPATIBLE,
+            PackageInstaller.STATUS_FAILURE -> apk
+            else -> null // Cancellation and policy refusals must not ask again.
+        }
+        if (next != null) runCatching {
+            context.startActivity(next.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.onFailure { updateFailure(it) }
+    }
 }

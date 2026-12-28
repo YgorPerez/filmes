@@ -6,6 +6,7 @@ import android.app.Activity
 import android.app.Application
 import android.content.Intent
 import android.content.pm.PackageInfo
+import android.content.pm.PackageInstaller
 import android.content.pm.Signature
 import androidx.core.content.FileProvider
 import java.io.File
@@ -67,13 +68,18 @@ class InstallerTest {
         activity.contentResolver.openInputStream(intent.data!!)!!.bufferedReader().use { it.readText() }
 
     /** Her tap on Atualizar in the test channel; the answer brings the APK when called. */
-    private fun confirmTestUpdate(answer: Answer): Pair<AppUpdates, () -> Unit> {
+    private fun confirmTestUpdate(answer: Answer, profile: String? = null): Pair<AppUpdates, () -> Unit> {
+        val profiles = profile?.let { ""","profiles":{"Finder-31.dm":"${hash("modern")}","Finder-28.dm":"${hash("legacy")}"}""" }.orEmpty()
         lateinit var deliver: () -> Unit
         val updates = AppUpdates(activity, { safe }) { path, read ->
             when (path) {
                 "teste/versions.json", "estavel/versions.json" ->
-                    read(Result.success("""[{"code":$version,"name":"next","sha256":"${hash("test")}"}]""".byteInputStream()))
+                    read(Result.success("""[{"code":$version,"name":"next","sha256":"${hash("test")}"$profiles}]""".byteInputStream()))
                 "$version/Finder.apk" -> deliver = { fixture("test").use { read(Result.success(it)) } }
+                "$version/Finder-31.dm", "$version/Finder-28.dm" -> {
+                    if (profile == "missing") read(Result.failure(java.io.IOException()))
+                    else read(Result.success(requireNotNull(profile).byteInputStream()))
+                }
                 else -> fail(path)
             }
         }
@@ -109,6 +115,46 @@ class InstallerTest {
         confirmTestUpdate(answer).second()
         assertEquals("test", contents(shadowOf(activity).nextStartedActivity))
         assertEquals("{}", answer.value)
+    }
+
+    @Test fun matchingProfileCommitsASessionInsteadOfOpeningTheApk() {
+        val answer = Answer()
+        confirmTestUpdate(answer, "modern").second()
+        assertEquals("{}", answer.value)
+        assertNull(shadowOf(activity).nextStartedActivity)
+        assertEquals(1, activity.packageManager.packageInstaller.mySessions.size)
+    }
+
+    @Test @Config(sdk = [28]) fun androidNineUsesTheLegacyProfile() {
+        confirmTestUpdate(Answer(), "legacy").second()
+        assertEquals(1, activity.packageManager.packageInstaller.mySessions.size)
+    }
+
+    @Test fun unavailableOrCorruptProfileStillOffersTheVerifiedApk() {
+        for (profile in listOf("missing", "corrupt")) {
+            confirmTestUpdate(Answer(), profile).second()
+            assertEquals("test", contents(shadowOf(activity).nextStartedActivity))
+            assertTrue(activity.packageManager.packageInstaller.mySessions.isEmpty())
+        }
+    }
+
+    @Test fun systemConfirmationIsForwardedAndCancellationDoesNotPromptAgain() {
+        val callback = Intent().putExtra("apk", download("verified"))
+            .putExtra(Intent.EXTRA_INTENT, Intent("confirm"))
+        fun deliver(status: Int) {
+            InstallResult().onReceive(activity, callback.putExtra(PackageInstaller.EXTRA_STATUS, status))
+        }
+        deliver(PackageInstaller.STATUS_PENDING_USER_ACTION)
+        assertEquals("confirm", shadowOf(activity).nextStartedActivity.action)
+        deliver(PackageInstaller.STATUS_FAILURE_ABORTED)
+        assertNull(shadowOf(activity).nextStartedActivity)
+    }
+
+    @Test fun rejectedMetadataReopensOnlyTheValidatedApk() {
+        val callback = Intent().putExtra("apk", download("verified"))
+            .putExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE_INVALID)
+        InstallResult().onReceive(activity, callback)
+        assertEquals("verified", contents(shadowOf(activity).nextStartedActivity))
     }
 
     @Test fun rejectedDownloadCannotReplaceAPendingInstall() {
