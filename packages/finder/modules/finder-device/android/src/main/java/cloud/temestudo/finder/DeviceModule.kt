@@ -24,10 +24,11 @@ internal class ViewingLauncher(private val resume: () -> Unit = {}, private val 
     private var viewing = false
     fun active() = viewing
 
-    fun open(activity: Activity, body: String) {
+    /** [start]: how she asked for it (#4327). */
+    fun open(activity: Activity, body: String, start: String? = null) {
         activity.runOnUiThread {
             if (activity.isFinishing || activity.isDestroyed || viewing) return@runOnUiThread
-            val intent = Intent(activity, ViewingActivity::class.java).putExtra("viewing", body)
+            val intent = Intent(activity, ViewingActivity::class.java).putExtra("viewing", body).putExtra("start", start)
             try {
                 // The TV waits for the result too: Continuar asks for the quality that played (#2189).
                 viewing = true
@@ -150,6 +151,7 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
 
     private fun reconnect() {
         sendFailures()
+        if (!failureWorker.isShutdown) failureWorker.execute(::sendStarts)
         if (!calls.isShutdown) worker.execute {
             runCatching {
                 if (store.hasEvents()) {
@@ -250,7 +252,16 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
                 }
             }
             sendFailures()
+            sendStarts()
         }
+    }
+
+    private val starts by lazy { StartOutbox(context) }
+
+    /** The playback starts the player could not tell, of an app that was closed too (#4327). */
+    private fun sendStarts() = starts.send { said ->
+        val token = store.deviceToken() ?: throw java.io.IOException("No access")
+        requests.request("desfecho", token, said.toString()).first
     }
 
     /** The failures that waited, once there is a network, with the login a change before them left. */
@@ -349,7 +360,9 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
         fpsMonitor.detach()
         try {
             warmup?.handOver()
-            reactApplicationContext.currentActivity?.let { playback.open(it, body) }
+            val viewing = JSONObject(body)
+            val start = viewing.remove("start")?.toString()
+            reactApplicationContext.currentActivity?.let { playback.open(it, viewing.toString(), start) }
         } catch (error: Throwable) {
             fpsMonitor.attach(reactApplicationContext.currentActivity?.window)
             throw error
@@ -762,6 +775,18 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
                     "{}"
                 }
             }.onSuccess(promise::resolve).onFailure { promise.reject("missing", "No Chrome tab") }
+            return
+        }
+        if (action == "inicio-recusado") {
+            // The Termos asked her before the player opened (#4327).
+            StartIntent.of(JSONObject(requireNotNull(body)))?.let { intent ->
+                val report = PlaybackStarts.refused(reactApplicationContext, intent)
+                failureWorker.execute {
+                    starts.keep(report)
+                    sendStarts()
+                }
+            }
+            promise.resolve("{}")
             return
         }
         if (action == "traducao") {

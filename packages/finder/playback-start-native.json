@@ -1,0 +1,16 @@
+{
+  "start": {
+    "id": "3f0c1b9e-6a57-4f0e-9d53-0c5f6f1f2a10",
+    "sample": "real",
+    "mode": "fire-tv",
+    "events": [
+      { "at": 1000, "type": "started", "trigger": "countdown-ended" },
+      { "at": 1800, "type": "stage", "from": 1000, "stage": "list" },
+      { "at": 2000, "type": "retry" },
+      { "at": 3000, "type": "picture", "moving": true },
+      { "at": 3100, "type": "sound", "state": "playing" },
+      { "at": 3100, "type": "stage", "from": 2000, "stage": "buffering" },
+      { "at": 13100, "type": "seen" }
+    ]
+  }
+}
