@@ -2364,10 +2364,8 @@ async function deviceFilmRequest(
   token: string,
   body: Record<string, unknown>,
 ) {
-  if (body.seeds !== undefined) {
-    const seeds = await deviceSeeds(engine, token, body.seeds)
-    return seeds ? result(seeds) : invalid()
-  }
+  if (body.seeds !== undefined)
+    return seedsAnswer(await deviceSeeds(engine, token, body.seeds))
   if (typeof body.repeat === 'string')
     return result(await deviceRepeat(engine, token, body.repeat))
   if ('prepare' in body) return prepareDeviceGroup(engine, token, body.prepare)
@@ -2382,6 +2380,9 @@ async function deviceFilmRequest(
   if (body.guide === true) return deviceGuide(engine)
   return submitDeviceRequest(engine, token, body)
 }
+
+const seedsAnswer = (seeds: Awaited<ReturnType<typeof deviceSeeds>>) =>
+  seeds ? result(seeds) : invalid()
 
 function prepareDeviceGroup(engine: Engine, token: string, prepare: unknown) {
   const asked = askedAhead(prepare)
@@ -5832,11 +5833,7 @@ const entries = requestLimit({ max: 20, windowMs: 60_000, waitMs: 60_000 })
 const entryWaits = (client: string) =>
   attempts.waiting(client, Date.now()) || entries.waiting(client, Date.now())
 const sharedLifetime = 86400
-type StoredGroup = NonNullable<Awaited<ReturnType<typeof openGroup>>> & {
-  chooser: string
-  /** The chooser's rows as they were made ahead, for the first page. */
-  rows?: SharedRows
-}
+type StoredGroup = NonNullable<Awaited<ReturnType<typeof openGroup>>>
 // A single authorized home per live browser session. Never serialize this
 // into a cookie, service worker response or shared HTTP cache.
 type SharedSession = {
@@ -5865,7 +5862,8 @@ async function openGroup(
   access: BrowserAccess,
   attendees: string[],
   query: string | null,
-  chooser: string,
+  /** Her rows as they were made ahead, for the first page. */
+  { chooser, rows }: { chooser: string; rows: SharedRows | null },
 ) {
   const explore = query ?? undefined
   const filters = Object.fromEntries(new URLSearchParams(explore))
@@ -5891,7 +5889,7 @@ async function openGroup(
   // Her next choice drops the PINs of this one.
   const proofs = new Map(access.proofs)
   remakeBehind(appEngine(), { ...access, proofs }, { attendees, chooser })
-  return { ...opened, attendees, explore }
+  return { ...opened, attendees, explore, chooser, rows }
 }
 
 // POST once. Back, reload and preloading the resulting GET never open another Session.
@@ -5961,9 +5959,12 @@ async function filteredGroup(
     return sharedRedirect(profilePath(primary, explore, null, chooser))
   }
   const rows = await rowsAhead(entry, people, explore, chooser)
-  const group = await openGroup(entry.access, people, explore, chooser)
+  const group = await openGroup(entry.access, people, explore, {
+    chooser,
+    rows,
+  })
   if (!group) return sharedRedirect('/perfis?erro=perfis')
-  return storeGroup(entry, { ...group, chooser, ...(rows && { rows }) })
+  return storeGroup(entry, group)
 }
 
 /** The rows made ahead for the group she goes in with. The Sessão changes what
@@ -6732,6 +6733,14 @@ export async function householdTitle(
   return updated === 'unknown' ? null : updated
 }
 
+/** The rows made ahead for `group`, which serve one page and no other. */
+function takeRows(group: StoredGroup | undefined, reuse: boolean) {
+  if (!group) return null
+  const { rows } = group
+  group.rows = null
+  return reuse ? rows : null
+}
+
 async function sessionHome(
   entry: SharedSession,
   {
@@ -6750,13 +6759,12 @@ async function sessionHome(
   const primary = entry.primary
   if (reuse && entry.savedHome?.scope === scope)
     return { own: entry.savedHome.value, cached: true }
-  const ahead = reuse ? group?.rows : undefined
-  if (group) delete group.rows
+  const ahead = takeRows(group, reuse)
   const read =
     ahead ?? (await sharedRows(entry.access, chooser, group?.attendees))
   const own = await homeShelves(read, chooser, enabled, group)
   if (own && entry.primary === primary) entry.savedHome = { scope, value: own }
-  return { own, cached: ahead !== undefined }
+  return { own, cached: ahead !== null }
 }
 
 /** The home's rows (#1953): hers, or in a group the chooser's, with the
