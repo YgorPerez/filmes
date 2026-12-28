@@ -24,6 +24,7 @@ import {
   chooseSource,
   describedSources,
   filmPage,
+  holdClock,
   isolateEpisodePosition,
   openSources,
   sourceRadio,
@@ -872,8 +873,7 @@ for (const better of ['late', 'within'] as const)
     const video = page.getByLabel('Reprodução do filme')
     await expect(video).toHaveAttribute('src', /file=a/)
     // From here the page's clock moves only when the test says.
-    const now = await page.evaluate(() => Date.now())
-    await page.clock.pauseAt(now + 100)
+    await holdClock(page, 100)
     await video.dispatchEvent('error')
     // The next three prepare side by side; the fourth waits its turn.
     await expect.poll(() => prepared.toSorted()).toEqual(['b', 'c', 'd'])
