@@ -23,6 +23,7 @@ import {
 import {
   approvalQr,
   device,
+  drafts,
   network,
   openPlayer,
   pendingLink,
@@ -1119,7 +1120,9 @@ export function useApp() {
   /** Enters the Casa of the link (#3206): the app starts over, with nothing
    * kept of the one it left. */
   async function enterHousehold() {
+    const { step } = householdLink
     if (!(await householdLink.enter())) return
+    if (step?.step === 'invite' && step.leaves) drafts.forget()
     interrupt()
     void pages.reset().catch(() => undefined)
     if (!device.television) return accountChanged()
