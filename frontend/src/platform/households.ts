@@ -40,6 +40,7 @@ import {
 } from '../../server/debrid-client'
 import { debridClient, keySaved } from '../../server/debrid-clients'
 import {
+  type Ahead,
   compatibleTorrent,
   directOrPeerFile,
   refreshAddon,
@@ -2902,7 +2903,7 @@ type PlaybackRecovery = {
   resume?: ResumeCount
   /** For a receiver that still starts (#4334): what counts only once a player
    * has the answer. */
-  ahead?: ((from: PlayedFrom) => unknown)[]
+  ahead?: Ahead & { counts: ((from: PlayedFrom) => unknown)[] }
 }
 
 async function addonPlayback(
@@ -2998,7 +2999,7 @@ async function addonPlayback(
     // The page cannot read the link and hears its first audio track (#3110).
     if (body.browser === true) learnBeside(resolved, url, client)
   }
-  if (recovery.ahead) recovery.ahead.push(plays)
+  if (recovery.ahead) recovery.ahead.counts.push(plays)
   else await plays(recovery.from)
   return response({
     url,
@@ -3768,7 +3769,7 @@ async function resolved(
   // 409: the debrid prepares the file, and the TV asks for it again and again.
   // The answer that ends the wait is the one that counts.
   const { status } = answer
-  if (by.ahead) by.ahead.push(() => resume?.keep(true))
+  if (by.ahead) by.ahead.counts.push(() => resume?.keep(true))
   else if (!by.signal?.aborted && status !== 409) resume?.keep(status === 200)
   // A concurrent read may have ruled out a file even when its peer
   // ends the request with a service error. Keep it out of explicit retries.
@@ -3791,10 +3792,20 @@ async function resolved(
 async function resolveAhead(
   body: Record<string, unknown>,
   owner: Owner,
-  signal: AbortSignal,
+  over: AbortSignal,
 ) {
   const engine = appEngine()
-  const ahead: NonNullable<PlaybackRecovery['ahead']> = []
+  const stop = new AbortController()
+  const signal = AbortSignal.any([over, stop.signal])
+  const counts: NonNullable<PlaybackRecovery['ahead']>['counts'] = []
+  const ahead = {
+    counts,
+    giveUp() {
+      // It says nothing of its own once it was stopped.
+      console.log('Cast ahead: left to the receiver, a file would be added')
+      stop.abort()
+    },
+  }
   const may = () => authorizedPlay(engine, null, body, owner)
   const player = playerOf(null, owner)
   const before = await may()
@@ -3802,7 +3813,7 @@ async function resolveAhead(
   const from = { player, network: '' }
   const by = { signal, from, ahead }
   const answer = await resolved(engine, null, body, owner, by)
-  if (answer.status !== 200) return null
+  if (answer.status !== 200 || signal.aborted) return null
   return {
     async take(asking: Request) {
       const now = await may()
@@ -3811,7 +3822,7 @@ async function resolveAhead(
         !isDeepStrictEqual(now.access.output, before.access.output)
       )
         return null
-      for (const counts of ahead) await counts(playedFrom(player, asking))
+      for (const count of counts) await count(playedFrom(player, asking))
       return answer
     },
   }
@@ -5805,15 +5816,14 @@ const castCasas: CastCasas = async (household, person) => {
 
 const castPlay =
   (request: Request, action: string) =>
-  (body: Record<string, unknown>, owner: Owner, signal = request.signal) =>
+  (body: Record<string, unknown>, owner: Owner) =>
     personalPlayback(
       appEngine(),
       action,
       body,
       owner,
       pairing.handoffs,
-      // Its body was read, which a copy of the request itself would not allow.
-      new Request(request.url, { headers: request.headers, signal }),
+      request,
     )
 
 /** Whether a page of this site posted it, and no device. */

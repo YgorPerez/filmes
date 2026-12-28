@@ -320,7 +320,8 @@ async function openCached(
  * service does not have it cached and is asked to fetch it; with `readyOnly`,
  * only a file the service has ready opens. Only a `patient` play waits when
  * the service asks for fewer requests: another key may open the file
- * meanwhile (#3455). */
+ * meanwhile (#3455). `adding` is how long the add itself may take, when it goes
+ * on after its play is over. */
 export async function addAndOpen(
   client: DebridClient,
   source: DebridSource,
@@ -330,10 +331,11 @@ export async function addAndOpen(
     patient = true,
     fetches = false,
     readyOnly = client.cachedOnly ?? false,
+    adding: until = signal,
   } = {},
 ) {
   if (readyOnly) return openCached(client, source, signal, attempted)
-  const adding = () => job(client, source, signal, fetches)
+  const adding = () => job(client, source, until, fetches)
   const added = () => (patient ? patiently(signal, adding) : adding())
   const opening = ({ id }: { id: string }) =>
     openEntry(client, id, source, signal, attempted, fetches)

@@ -446,8 +446,8 @@ test('the search runs while the receiver starts, and once', async () => {
   const now = await coldStart(2000, 1100, true)
   expect(now).toEqual({ searches: [0], playing: 2070 })
   // A search longer than the start is waited for from where it is.
-  const slow = await coldStart(2000, 3500, true)
-  expect(slow).toEqual({ searches: [0], playing: 3570 })
+  const slow = await coldStart(2000, 2900, true)
+  expect(slow).toEqual({ searches: [0], playing: 2970 })
 })
 
 test('a film resumes with the grant without a second round trip for its place', async () => {

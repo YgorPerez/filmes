@@ -25,9 +25,9 @@ type Early = {
 
 /** Of everyone together: each is one search on a server of one core. */
 const MOST = 4
-/** How long the receiver waits for a search that goes on before it makes its own beside it (#4334). One that hangs would
- * end only at the resolver's limit, and the start would be that much later than with no early search. */
-const PATIENCE_MS = 2000
+/** How long the receiver waits for a search that still runs, which then stops. Most take 1.1 s and began over a second
+ * before. One that hangs would end only at the resolver's limit, and the receiver's own would begin after it (#4334). */
+const PATIENCE_MS = 1000
 /** By the hash of its code. */
 const waiting = new Map<string, Early>()
 
@@ -78,61 +78,36 @@ const current = (code: string) => {
 /** The id its request has, which the receiver plays by. */
 export const earlyPlay = (code: string) => current(code)?.play
 
-type Now = (signal: AbortSignal) => Promise<Response>
-
 /** What the search found, if it was for this very request. */
 async function foundFor(asked: Body, search: Early['found']) {
   const found = await search
   return found && isDeepStrictEqual(found.asked, asked) ? found.answer : null
 }
 
-/** Both searches, and the first to end answers. Null when the first one found nothing to give. */
-async function either(
-  first: ReturnType<typeof foundFor>,
-  asking: Request,
-  now: Now,
-) {
-  const stop = new AbortController()
-  const second = now(AbortSignal.any([asking.signal, stop.signal]))
-  const won = await Promise.race([first.then((it) => it ?? second), second])
-  if (won instanceof Response) return won
-  stop.abort()
-  // It was stopped, and how it ends says nothing of this play.
-  second.catch(() => undefined)
-  return won.take(asking)
-}
-
-/** The answer to the first request of the receiver with this code: what was found for it, or what `now` finds. */
+/** The answer for the first request of the receiver with this code, or null when it is to be resolved now. */
 export async function takeEarly(
   code: string,
   asked: Body,
   asking: Request,
-  now: Now,
-): Promise<Response> {
+): Promise<Response | null> {
   const there = current(code)
   const early = forget(code)
-  const { signal } = asking
   if (!early || !there) {
     early?.stop.abort()
-    return now(signal)
+    return null
   }
   const leave = () => early.stop.abort()
-  if (signal.aborted) leave()
-  signal.addEventListener('abort', leave, { once: true })
-  const { promise: late, resolve } = Promise.withResolvers<'late'>()
-  const timer = setTimeout(() => resolve('late'), PATIENCE_MS)
+  if (asking.signal.aborted) leave()
+  asking.signal.addEventListener('abort', leave, { once: true })
+  const { promise: late, resolve } = Promise.withResolvers<null>()
+  const timer = setTimeout(() => resolve(null), PATIENCE_MS)
   try {
-    const first = foundFor(asked, early.found)
-    const won = await Promise.race([first, late])
-    const answer =
-      won === 'late'
-        ? await either(first, asking, now)
-        : await won?.take(asking)
-    return answer ?? (await now(signal))
+    const found = await Promise.race([foundFor(asked, early.found), late])
+    return (await found?.take(asking)) ?? null
   } finally {
     clearTimeout(timer)
-    // Whatever still runs of it has nobody to answer.
+    asking.signal.removeEventListener('abort', leave)
+    // Two searches never run for one receiver: they could add the same file twice.
     leave()
-    signal.removeEventListener('abort', leave)
   }
 }
