@@ -1,0 +1,32 @@
+name: Kotlin results by name for 4669
+on:
+  push:
+    branches: [captures/4669-bundle-2]
+    paths: [.github/workflows/kotlin-names-4669.yml]
+permissions:
+  actions: read
+jobs:
+  names:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/${{ github.repository }}/actions/artifacts/18028930567/zip > a.zip
+          unzip -o -q a.zip -d a && ls -l a
+          python3 - <<'P'
+          import json,glob
+          names=['ALowerQualityTakesOver','ExactQualityTest','aQualityIsTriedWholeBeforeTheNextOne','whenTheTimeEndsOnASlowFile','aSlowFileOfThoseGettingReady','aPickEndsWhileItsFilm','afterALastFileThatWasOnlySlow']
+          def walk(v,p=''):
+              if isinstance(v,dict):
+                  t=json.dumps(v)
+                  if len(t)<700 and any(n in t for n in names): print(t); return
+                  for k,x in v.items():
+                      if any(n in k for n in names) and not isinstance(x,(dict,list)): print(k,x)
+                      walk(x,p+'/'+k)
+              elif isinstance(v,list):
+                  for x in v: walk(x,p)
+              elif isinstance(v,str) and any(n in v for n in names): print(v)
+          for f in glob.glob('a/**/*.json',recursive=True):
+              d=json.load(open(f)); print(f,list(d)[:12],'exit',d.get('exitCode')); walk(d)
+          P
