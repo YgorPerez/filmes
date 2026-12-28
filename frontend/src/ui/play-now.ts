@@ -3,14 +3,24 @@
 // drops it as the play starts, so Back and a reload find the player closed (`use-play-now.ts`). Every page loads this one.
 import { forgetStart, noteStart } from '@filmes/finder/start-intent'
 
+function sameTabLink({
+  target,
+  button,
+  ctrlKey,
+  metaKey,
+  shiftKey,
+}: MouseEvent) {
+  if (button || ctrlKey || metaKey || shiftKey) return
+  const link = target instanceof Element ? target.closest('a') : null
+  if (link?.href && link.target !== '_blank') return link
+}
+
 /** Keeps when she tapped a link that plays, for the page it opens: its load is
  * part of her wait (#4326). One that opens another tab says nothing there. */
 export function followPlayTaps() {
   const hear = (event: MouseEvent) => {
-    const { target, button, ctrlKey, metaKey, shiftKey } = event
-    const link = target instanceof Element ? target.closest('a') : null
-    if (!link?.href || link.target === '_blank') return
-    if (button || ctrlKey || metaKey || shiftKey) return
+    const link = sameTabLink(event)
+    if (!link) return
     const { origin, pathname, search, hash } = new URL(link.href)
     const address = pathname + search + hash
     if (origin !== location.origin || withoutPlayNow(address) === address)
