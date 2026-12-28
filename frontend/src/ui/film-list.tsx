@@ -1059,8 +1059,9 @@ function NewListSheet({
   close: () => void
 }) {
   const field = useRef<HTMLInputElement>(null)
-  // The page has its form already, so the sheet around it comes along.
-  useEffect(() => void preloadSheet(), [])
+  // The page has its form already, so the sheet around it comes along. As it opens, it loads again and shows why it
+  // failed.
+  useEffect(() => void preloadSheet().catch(() => {}), [])
   const { send, busy, failed } = useMutationSubmit()
   const create = async (_: string, form: FormData) => {
     const made = await saveEdit({

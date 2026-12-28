@@ -34,12 +34,15 @@ export function CardOptions({
   const [listing, setListing] = useState(false)
   const create = marks?.onNewList
   useEffect(() => {
-    if (create) void newList.preload()
+    // The press loads it again, and shows there why it failed.
+    if (create) void newList.preload().catch(() => {})
   }, [create])
   // At once when the form is in, so its field takes the focus in the press itself: a phone opens the keyboard only then.
   const startList = () => {
-    if (newList.isLoaded()) setListing(true)
-    else void newList.preload().then(() => setListing(true))
+    const start = () => setListing(true)
+    if (newList.isLoaded()) start()
+    // The failure is thrown again where the form is drawn.
+    else void newList.preload().then(start, start)
   }
   if (listing && create)
     return newList.draw(
