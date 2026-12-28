@@ -36,6 +36,7 @@ import {
   goBack,
   keptPage,
   seen,
+  titleArrival,
   watchCard,
 } from './title-probe'
 
@@ -469,7 +470,12 @@ function around({ samples, heard, similar, at }: Outcome, wanted: Wanted) {
   return {
     /** The card she pressed showed it. */
     held: held && at && held - at,
-    gap: longestGap([...(left ? [{ at: left }] : []), ...samples]),
+    // A restored document still has the frames from before she left it.
+    // The time spent on the title is not a stall on the way back.
+    gap:
+      wanted.kind === 'card' && at
+        ? longestGap([{ at }, ...samples], at)
+        : longestGap([...(left ? [{ at: left }] : []), ...samples]),
     similar: wanted.kind === 'title' && similar && at && similar - at,
   }
 }
@@ -505,6 +511,10 @@ async function command(
     cost,
     similar,
     ...answer,
+    arrival:
+      wanted.kind === 'title' && at && answer?.agree
+        ? await titleArrival(page, at)
+        : undefined,
     ...(name === 'back' && (await keptPage(page))),
     seen: answer?.agree && !answer.stale ? undefined : steps(samples),
   }

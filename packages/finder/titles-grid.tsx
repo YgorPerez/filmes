@@ -1,8 +1,7 @@
 // The posters of a page of titles, a studio's (#3818) or a person's (#4518), which reads on as she scrolls.
 import type { ReactNode } from 'react'
-import { Text, View } from 'react-native'
-import { Choice, label } from './access'
-import { HeldGrid } from './held-grid'
+import { View } from 'react-native'
+import { HeldGrid, MoreTitles } from './held-grid'
 import type { Film } from './screens'
 import { Busy, Failed } from './social-parts'
 import { useNearEnd } from './use-near-end'
@@ -35,9 +34,7 @@ export function TitlesGrid({
       {stopped && (
         <>
           <Failed>Não deu para trazer mais.</Failed>
-          <Choice onPress={more}>
-            <Text className={label}>Mais resultados</Text>
-          </Choice>
+          <MoreTitles onPress={more} />
         </>
       )}
     </>
