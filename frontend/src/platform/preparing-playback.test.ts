@@ -521,3 +521,16 @@ test('a press covers the first file, and not the one that the play goes on to', 
   await device({ ...without('a'), pressed: idOf('a') })
   expect(touched(rd)).toEqual(['torrents/selectFiles/T1'])
 })
+
+test('an NZB that TorBox unpacks is waited for, and then she is asked: no other file starts by itself', async () => {
+  const { box, device } = await casa(useFixture(), {
+    a: en(1080, ready),
+    b: pt(1080, { usenet: true }),
+  })
+  box.going = 'extracting'
+  await device(PLAIN)
+  expect(await waitsFor(device, PLAIN)).toMatchObject({
+    ms: LIMITS.stageMs,
+    unknown: true,
+  })
+})

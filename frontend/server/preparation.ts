@@ -10,11 +10,13 @@ import type { DebridClient } from './debrid-client'
 export const LIMITS = {
   /** No progress, as the service reports it. */
   stoppedMs: 3 * 60_000,
-  /** In the queue of the service, or at a stage it gives no numbers of, as when
-   * it unpacks an NZB. */
+  /** In the queue of the service. */
   queuedMs: 10 * 60_000,
   /** Nothing that can be told of it. */
   unknownMs: 2 * 60_000,
+  /** At a stage that the service names and gives no numbers of, as when it unpacks
+   * an NZB. That is no stop either: then she is asked. */
+  stageMs: 10 * 60_000,
   /** Without a look for this long nobody was waiting, and the times start
    * again: two looks far apart say nothing of what went on between them. */
   gapMs: 60_000,
@@ -44,6 +46,7 @@ type Followed = {
   progress?: number
   /** Since when each has been so, without a break. */
   queued?: number
+  stage?: number
   still?: number
   unclear?: number
   stopped?: true
@@ -68,7 +71,7 @@ export function isFollowed(client: DebridClient, hash: string) {
 export const unfollow = (client: DebridClient, hash: string) =>
   void downloads.delete(nameOf(client, hash))
 
-type Meaning = 'moves' | 'still' | 'queued' | 'unclear'
+type Meaning = 'moves' | 'still' | 'queued' | 'stage' | 'unclear'
 
 /** What the look says of the download. */
 function meaning(
@@ -81,7 +84,7 @@ function meaning(
   const changed =
     progress !== undefined && before !== undefined && progress !== before
   if (changed || (speed ?? 0) > 0) return 'moves'
-  if (state === 'working') return 'queued'
+  if (state === 'working') return 'stage'
   if (state === 'stalled') return 'still'
   // The same number is only half of it: the service may count in steps that
   // take minutes. It has to say that nothing comes in, too.
@@ -100,13 +103,16 @@ function after(
 ): Followed {
   const now = Date.now()
   const watched = now - known.looked <= LIMITS.gapMs
-  const { queued, still, unclear }: Partial<Followed> = watched ? known : {}
+  const { queued, stage, still, unclear }: Partial<Followed> = watched
+    ? known
+    : {}
   // A look that says nothing neither starts nor ends the time of a stop.
   const says = what !== 'unclear'
   return {
     looked: now,
     progress: reading?.progress ?? known.progress,
     queued: since(what === 'queued', queued),
+    stage: since(what === 'stage', stage),
     still: says ? since(what === 'still', still) : still,
     unclear: since(!says, unclear),
     stopped: what === 'still' || !says ? known.stopped : undefined,
@@ -132,7 +138,10 @@ export function follow(
     downloads.delete(downloads.keys().next().value!)
   downloads.set(name, known)
   if (known.stopped || past(known.queued, LIMITS.queuedMs)) return 'stopped'
-  if (!past(known.unclear, LIMITS.unknownMs))
+  if (
+    !past(known.unclear, LIMITS.unknownMs) &&
+    !past(known.stage, LIMITS.stageMs)
+  )
     return what === 'unclear' ? 'unsure' : 'waiting'
   // Asked for again, it has all of the time again.
   downloads.set(name, { looked: known.looked, progress: known.progress })

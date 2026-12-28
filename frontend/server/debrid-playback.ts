@@ -881,11 +881,16 @@ async function readyInstead(
     if (way.fetches || !languages.mayReplace(selected, file)) continue
     const readyOnly = way.id === undefined || undefined
     if (readyOnly && checks-- <= 0) continue
+    // One that says nothing in this time keeps no other from its turn.
+    const signal = AbortSignal.any([
+      opening.signal,
+      AbortSignal.timeout(SILENCE_MS),
+    ])
     try {
       return await openThrough(
         file,
         { ways: { ...waysOf(file), going: undefined }, rest: () => [] },
-        opening,
+        { ...opening, signal, ends: Date.now() + SILENCE_MS },
         (one, until) => openFile(file, one, until, attempted, { readyOnly }),
       )
     } catch (error) {

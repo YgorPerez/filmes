@@ -69,10 +69,11 @@ test('the queue has a longer time, which ends as it starts to download', () => {
   ).toBe('waiting')
 })
 
-test('so has a stage that the service gives no numbers of', () => {
-  expect(watch(() => ({ state: 'working', progress: 1, speed: 0 }))).toEqual(
-    stopped(LIMITS.queuedMs),
-  )
+test('at a stage with no numbers it is never stopped: after a while she is asked', () => {
+  expect(watch(() => ({ state: 'working', progress: 1, speed: 0 }))).toEqual({
+    verdict: 'unknown',
+    after: LIMITS.stageMs,
+  })
 })
 
 test.each([

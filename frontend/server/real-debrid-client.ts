@@ -361,10 +361,9 @@ function readingOf(data: Record<string, unknown>): Reading | undefined {
     case 'queued':
       return { state: 'queued' }
     case 'downloading':
-      return { state: 'going', ...about }
     case 'compressing':
     case 'uploading':
-      return { state: 'working', ...about }
+      return { state: 'going', ...about }
     default:
       return undefined
   }
