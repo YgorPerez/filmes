@@ -160,7 +160,9 @@ async function casa(
       const answer = await ask({ failedFiles })
       failedFiles.push(...Object.keys(answer.failures ?? {}))
       if (answer.advance) failedFiles.push(answer.advance.fileId)
-      else if ([...lacking].some((letter) => answer.url === linkOf(letter))) {
+      else if (
+        lacking.split('').some((letter) => answer.url === linkOf(letter))
+      ) {
         await takes(reading)
         failedFiles.push(answer.fileId!)
       } else return answer
@@ -240,7 +242,7 @@ test.each([
     // One for each labelled file, and one for all the others.
     expect(it.asked()).toBe(4)
     expect(it.adding.letters).toHaveLength(1 + Math.min(letters.length, 6))
-    const failedFiles = [...'abc'].map(idOf)
+    const failedFiles = 'abc'.split('').map(idOf)
     expect(
       await it.ask({ failedFiles, requestedAudio: undefined }),
     ).toMatchObject({ url: linkOf('f') })
@@ -278,7 +280,7 @@ test('a slow labelled file that has the language ends the search it began, and n
 })
 
 test('a play looks at four files side by side and six in all, far from the 250 requests a minute', async () => {
-  const letters = [...'12345678']
+  const letters = '12345678'.split('')
   const it = await casa(useFixture(), [
     ['a', labelled({ refused: true, adds: 1500 })],
     ['b', labelled({ refused: true, adds: 1500 })],
@@ -293,9 +295,9 @@ test('a play looks at four files side by side and six in all, far from the 250 r
   // One of them is the labelled file.
   expect(it.adding.most).toBe(5)
   expect(it.adding.letters.filter((one) => one > '9')).toEqual(['a', 'b'])
-  expect(it.adding.letters.filter((one) => one <= '9').sort()).toEqual([
-    ...'123456',
-  ])
+  expect(it.adding.letters.filter((one) => one <= '9').sort()).toEqual(
+    '123456'.split(''),
+  )
   expect(it.has()).toEqual([])
   expect(it.rd.downloads.size).toBe(0)
   // For each of the six: add, three looks, the choice, the link, two removals.
@@ -308,20 +310,24 @@ test('with a second key, a file goes through the one that has it, and the six ar
     useFixture(),
     [
       ['a', labelled({ refused: true, adds: 1500 })],
-      ...[...'1234'].map((letter): [string, File] => [
-        letter,
-        unstated('eng', { cached: true }),
-      ]),
-      ...[...'5678'].map((letter): [string, File] => [
-        letter,
-        unstated('eng', { held: true }),
-      ]),
+      ...'1234'
+        .split('')
+        .map((letter): [string, File] => [
+          letter,
+          unstated('eng', { cached: true }),
+        ]),
+      ...'5678'
+        .split('')
+        .map((letter): [string, File] => [
+          letter,
+          unstated('eng', { held: true }),
+        ]),
     ],
     ['torbox', 'real-debrid'],
   )
   await timed(it.watch())
   await pass(12_000)
-  expect(it.has()).toEqual([...'5678'])
+  expect(it.has()).toEqual('5678'.split(''))
   // Its own play had TorBox fetch the first, as before.
   expect([...it.box.torrents.values()]).toEqual(['a'])
   expect(it.rd.log.length + it.box.log.length).toBeLessThanOrEqual(6 * 8 + 10)
@@ -400,7 +406,9 @@ test('nothing is added when nobody can tell what the account had', async () => {
 test('a key asked for fewer requests is asked for no more by the search', async () => {
   const it = await casa(useFixture(), [
     ['a', labelled({ refused: true, adds: 1500 })],
-    ...[...'123456'].map((letter): [string, File] => [letter, unstated('por')]),
+    ...'123456'
+      .split('')
+      .map((letter): [string, File] => [letter, unstated('por')]),
   ])
   it.rd.hooks.set('downloads', () => rejected(429, 34))
   await timed(it.ask({ failedFiles: [] }))
@@ -423,10 +431,12 @@ test.each<[string, (it: Casa) => Promise<unknown>, string]>([
 ])('the search ends when the player %s', async (_, ends, more) => {
   const it = await casa(useFixture(), [
     ['a', labelled({ refused: true, adds: 1500 })],
-    ...[...'123456'].map((letter): [string, File] => [
-      letter,
-      unstated('eng', { adds: 8000 }),
-    ]),
+    ...'123456'
+      .split('')
+      .map((letter): [string, File] => [
+        letter,
+        unstated('eng', { adds: 8000 }),
+      ]),
   ])
   await timed(it.ask({ failedFiles: [] }))
   expect(it.adding.letters).toEqual(['a', '1', '2', '3', '4'])
