@@ -307,12 +307,41 @@ async function readSchedule(
     return await schedules.read(cinema.id + today, async (spoil) => {
       const schedule = await read(today)
       if (schedule.unavailable) spoil()
+      else lastRead.set(cinema.id, { today, schedule })
       return schedule
     })
   } catch (error) {
     report(error)
     return empty(cinema)
   }
+}
+
+/** How long Cinemas waits for a mall's site: the page has 3 s to open, and
+ * one that does not answer is only given up after 5. */
+const PAGE_WAIT_MS = 2000
+
+/** The last listing each cinema gave, and the day it was asked on. */
+const lastRead = new Map<
+  Cinema['id'],
+  { today: string; schedule: CinemaSchedule }
+>()
+
+/** `reading`, or after `PAGE_WAIT_MS` the last listing of today, or that the
+ * cinema did not answer. The read goes on, for whoever opens the page next. */
+async function timely(
+  cinema: Cinema,
+  today: string,
+  reading: Promise<CinemaSchedule>,
+) {
+  let timer: NodeJS.Timeout | undefined
+  const late = new Promise<CinemaSchedule>((done) => {
+    timer = setTimeout(() => {
+      report(new ListingFailure('late for the page'))
+      const last = lastRead.get(cinema.id)
+      done(last?.today === today ? last.schedule : empty(cinema))
+    }, PAGE_WAIT_MS)
+  })
+  return Promise.race([reading, late]).finally(() => clearTimeout(timer))
 }
 
 function validSeat(value: unknown) {
@@ -385,18 +414,23 @@ function recordedMaps(replay: string) {
   return maps
 }
 
-async function listings() {
+async function listings({ forPage = false } = {}) {
   const today = await appEngine().run(requestToday)
   if (today.exitCode !== 0) throw new ListingFailure('missing local date')
+  const read = (cinema: Cinema, from: typeof moocaSchedule) => {
+    const reading = readSchedule(cinema, today.output, from)
+    return forPage ? timely(cinema, today.output, reading) : reading
+  }
   const schedules = await Promise.all([
-    readSchedule(mooca, today.output, moocaSchedule),
-    readSchedule(guarulhos, today.output, guarulhosSchedule),
+    read(mooca, moocaSchedule),
+    read(guarulhos, guarulhosSchedule),
   ])
   return { schedules, today: today.output }
 }
 
-export async function cinemaSchedules() {
-  const { schedules } = await listings()
+/** `forPage`: a page waits for it, so a late cinema does not hold it. */
+export async function cinemaSchedules(options?: { forPage: boolean }) {
+  const { schedules } = await listings(options)
   // Only offline replays can supply maps on page load.
   const replay = offline && process.env.E2E_CINEMA_MAPS
   if (!replay) return schedules

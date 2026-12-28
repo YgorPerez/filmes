@@ -7,7 +7,7 @@ export const readCinemaSchedules = createServerFn({ method: 'GET' })
   .handler(async ({ context }) => {
     requireOwner(context.owner)
     const { cinemaSchedules } = await import('#/platform/cinema-schedules')
-    return cinemaSchedules()
+    return cinemaSchedules({ forPage: true })
   })
 
 export const refreshSeats = createServerFn({ method: 'POST' })

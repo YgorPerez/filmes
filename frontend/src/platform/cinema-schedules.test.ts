@@ -79,6 +79,45 @@ test('keeps complete days and never offers an unrelated checkout', async () => {
   })
 })
 
+test('a mall that does not answer holds the page 2 s, which shows the last listing of the day', async () => {
+  const { cinemaSchedules } = await import('./cinema-schedules')
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+  onTestFinished(() => void vi.useRealTimers())
+  mockListings()
+  const answers = fetch
+  const stalled = Promise.withResolvers<void>()
+  const stall = () =>
+    vi.stubGlobal('fetch', async (input: string) => {
+      if (!input.includes('moocaplaza')) await stalled.promise
+      return answers(input)
+    })
+  const open = async () => {
+    let shown: Awaited<ReturnType<typeof cinemaSchedules>> | undefined
+    void cinemaSchedules({ forPage: true }).then((came) => (shown = came))
+    await vi.waitFor(() => expect(vi.getTimerCount()).toBeGreaterThan(0))
+    await vi.advanceTimersByTimeAsync(2000)
+    await vi.waitFor(() => expect(shown).toBeDefined())
+    return shown!
+  }
+  stall()
+  const [mooca, late] = await open()
+  expect(mooca.days).toEqual(['2026-11-20'])
+  expect(late).toMatchObject({ unavailable: true, showtimes: [] })
+
+  // The read she did not wait for is there for the next opening.
+  stalled.resolve()
+  const [, came] = await cinemaSchedules()
+  expect(came.days).toEqual(['2026-12-31'])
+
+  // Past the five minutes it is kept, with the mall stalled again.
+  vi.setSystemTime(Date.now() + 6 * 60_000)
+  vi.stubGlobal('fetch', async (input: string) =>
+    input.includes('moocaplaza') ? answers(input) : new Promise(() => {}),
+  )
+  const [, last] = await open()
+  expect(last).toEqual(came)
+})
+
 test('keeps the showtime without a suggestion when the chart is incomplete', async () => {
   mockListings()
   vi.stubGlobal('offlineCinemaListing', fetch)
