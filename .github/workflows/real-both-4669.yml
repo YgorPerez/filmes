@@ -1,0 +1,64 @@
+name: The app against the fixture server for 4669
+on:
+  push:
+    branches: [captures/4669-both]
+permissions:
+  contents: read
+concurrency:
+  group: real-both-4669
+  cancel-in-progress: true
+jobs:
+  real:
+    strategy:
+      fail-fast: false
+      matrix:
+        server: [after]
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - if: matrix.server == 'before'
+        run: git checkout 95936a2febdb97c685a3d227c16dc06f4fe51a01 -- frontend/server/debrid-playback.ts frontend/src/platform/households.ts && git diff --cached --stat
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+      - run: node ./e2e/build-app.ts < <(sleep 1500)
+        working-directory: frontend
+      - run: cp RealFixtureTest.kt packages/finder/modules/finder-device/android/src/test/java/
+      - run: pnpm run prebuild
+        working-directory: packages/finder
+      - working-directory: packages/finder/android
+        env:
+          GRADLE_OPTS: -Dorg.gradle.caching=true -Dorg.gradle.internal.repository.max.retries=5
+        run: |
+          ./gradlew -PfinderNoEngine -PfinderFixture :finder-device:compileDebugUnitTestKotlin
+          (cd "$GITHUB_WORKSPACE/frontend" && exec node --import ./e2e/device-cases.ts .output/server/index.mjs > /tmp/fixture.log 2>&1) &
+          for i in $(seq 120); do curl -sf -o /dev/null http://127.0.0.1:5182/saude && break; sleep 1; done
+          ./gradlew -PfinderNoEngine -PfinderFixture :finder-device:testDebugUnitTest --rerun --tests '*RealFixtureTest*'
+      - if: always()
+        run: |
+          python3 - <<'P'
+          import glob, xml.etree.ElementTree as E
+          n=0
+          for f in glob.glob('packages/finder/**/TEST-*.xml',recursive=True):
+              r=E.parse(f).getroot()
+              for c in r.iter('testcase'):
+                  n+=1; x=c.find('failure')
+                  if x is not None: print('RED',c.get('name'),(x.text or '')[:1500])
+              for o in r.iter('system-out'):
+                  for l in (o.text or '').split('\n'):
+                      if 'REAL ' in l: print(l)
+          print('RAN',n)
+          P
+          grep -a "fixture: \|resolver" /tmp/fixture.log | grep -v password | tail -120 | sed 's/^/SERVER /'
