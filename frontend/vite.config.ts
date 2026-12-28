@@ -167,12 +167,14 @@ export default defineConfig({
           output: {
             // Each lazy page repeats its imported filenames. Shorten the most
             // frequent names, keeping the PWA's prefix and eight-character
-            // content hash. The entry already loads the v group.
+            // content hash. Routes repeat their page group in the entry (#4694).
+            // The entry already loads the v group.
             chunkFileNames: ({ name }) => {
               if (/^(?:rolldown-runtime|react|vendor)$/.test(name))
                 return 'assets/v-[hash].js'
               if (
-                /^(?:shell|shared|explore|social|profiles|home|viewing|reads|film-labels|floating|sheet-dialog|finder-apk|film-list|filter-lists|catalog-picker|profile-controls|profile-menu-panel|household|household-page|session-link|session-votes|DialogRoot|to-tv|shelf-pages)$/.test(
+                name.endsWith('-pages') ||
+                /^(?:shell|shared|explore|social|profiles|home|viewing|reads|film-labels|floating|sheet-dialog|finder-apk|film-list|filter-lists|catalog-picker|profile-controls|profile-menu-panel|household|household-page|session-link|session-votes|DialogRoot|to-tv)$/.test(
                   name,
                 )
               )
