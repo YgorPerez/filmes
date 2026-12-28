@@ -20,6 +20,7 @@ import {
   type Fixture,
   useFixture,
 } from '../../../packages/engine/test/fixture.ts'
+import { NARUTO, useAnime } from '../../../packages/engine/test/anime-shows.ts'
 import { LOGIN } from '../../../packages/engine/test/sources/kitsu-site.ts'
 
 /** The app has one engine a process: each test starts the app again, on its own
@@ -67,6 +68,12 @@ const ANILIST = {
   FILMES_ANILIST_CLIENT_SECRET: 'ani-secret',
 }
 
+const MAL = {
+  FILMES_MAL_CLIENT_ID: 'mal-app',
+  FILMES_MAL_CLIENT_SECRET: 'mal-app-word',
+  FILMES_MAL_ON: 'on',
+}
+
 async function phone(fixture: Fixture, env?: Record<string, string>) {
   const { appOver, withRequestScope, personalRequest, appEngine, tvOrigin } =
     await freshApp()
@@ -109,7 +116,10 @@ async function phone(fixture: Fixture, env?: Record<string, string>) {
   }
   const one = async (service: string) =>
     (await read()).services.find((view) => view.service === service)
-  return { ...app, tokens, ask, read, act, one }
+  const run = async (
+    effect: Parameters<ReturnType<typeof appEngine>['run']>[0],
+  ) => expect((await appEngine().run(effect)).exitCode).toBe(0)
+  return { ...app, tokens, ask, read, act, one, run }
 }
 
 const entrar = {
@@ -264,6 +274,82 @@ test('she syncs, dismisses, answers, undoes and leaves by the site’s own steps
     expect(await act(service, { action })).toEqual([400, { error: 'falha' }])
   await act('simkl', { action: 'desconectar' })
   expect(posts.at(-1)?.url).toBe('/oauth2/revoke')
+})
+
+test('she says on the phone which titles go to MyAnimeList, as on the site', async () => {
+  const SPIRITED = 'tt0245429'
+  const FILM = 199
+  const anime = useAnime()
+  anime.add(NARUTO, [220])
+  anime.add(SPIRITED)
+  await anime.update()
+  const app = await phone(anime.fixture, { ...anime.vars, ...MAL })
+  const { act, one, mal, connectMal, run, posts } = app
+  const { importAnimeFile, personSeen } = await import('@filmes/engine')
+  const say = (answer: unknown, ids: unknown) =>
+    act('myanimelist', { action: 'criar', answer, ids })
+  // Not connected, there is no question.
+  expect((await say('criar', [FILM]))[1].notice).toBeNull()
+  expect(await one('myanimelist')).toMatchObject({
+    login: 'page',
+    way: 'write',
+    sends: null,
+  })
+  await connectMal()
+  expect((await one('myanimelist'))?.sends?.needsFile).toBe(true)
+  await run(
+    importAnimeFile({
+      person: 'vera',
+      content: Buffer.from(
+        '<myanimelist><anime><series_animedb_id>20</series_animedb_id><my_status>Watching</my_status><my_watched_episodes>3</my_watched_episodes><my_score>0</my_score></anime></myanimelist>',
+      ),
+    }),
+  )
+  const see = (film: string) =>
+    run(personSeen({ person: 'vera', film, watched: '2026-11-19' }))
+  const waits = async () => {
+    await act('myanimelist', { action: 'sincronizar' })
+    return (await one('myanimelist'))?.sends?.asks.map(({ id }) => id)
+  }
+  await see(SPIRITED)
+  expect(await waits()).toEqual([FILM])
+  for (const [answer, ids] of [
+    ['talvez', [FILM]],
+    ['criar', []],
+    ['criar', undefined],
+    ['criar', String(FILM)],
+    ['criar', [String(FILM)]],
+    ['criar', [FILM, -1]],
+    ['criar', [1.5]],
+  ])
+    expect(await say(answer, ids)).toEqual([400, { error: 'falha' }])
+  expect(
+    await act('simkl', { action: 'criar', answer: 'criar', ids: [FILM] }),
+  ).toMatchObject([200, { notice: null }])
+  // A child's profile answers nothing.
+  const file = 'people/vera.md'
+  const adult = anime.fixture.docs.read(file)
+  anime.fixture.docs.write(
+    file,
+    adult.replace('---\n', '---\nbirth_year: 2016\n'),
+  )
+  expect(await say('criar', [FILM])).toMatchObject([
+    200,
+    { notice: null, page: { child: true } },
+  ])
+  anime.fixture.docs.write(file, adult)
+  expect(await waits()).toEqual([FILM])
+  expect(mal.sent).toEqual([])
+  // One she did not see is no part of her answer.
+  expect(await say('criar', [FILM, FILM + 1])).toEqual([
+    400,
+    { error: 'mudou' },
+  ])
+  expect(mal.sent).toEqual([`${FILM} status=completed&num_watched_episodes=1`])
+  expect((await one('myanimelist'))?.sends?.asks).toEqual([])
+  expect(await say('deixar', [FILM])).toEqual([400, { error: 'mudou' }])
+  expect(posts).toEqual([])
+  expect(mal.forbidden).toEqual([])
 })
 
 test('a child connects nothing from the phone, and may only leave', async () => {

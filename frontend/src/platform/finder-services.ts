@@ -20,6 +20,7 @@ import type {
 import { failureOf } from './connected-service'
 import { serverEnv } from './server-env'
 import {
+  answerCreate,
   answerStop,
   connectionOf,
   dismiss,
@@ -114,6 +115,8 @@ async function step(
   if (!connection.connected(visitor)) return {}
   if (action === 'responder')
     return answerStop(person, service, text(body.stop), text(body.answer))
+  if (action === 'criar')
+    return answerCreate(person, service, text(body.answer), body.ids)
   if (action === 'desfazer') return undoSends(person, service)
   if (action !== 'sincronizar') return { erro: 'falha' }
   await withPatience(syncAsked(person))
