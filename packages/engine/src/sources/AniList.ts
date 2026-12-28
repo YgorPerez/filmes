@@ -1,7 +1,8 @@
-import { Context, Effect, Layer, Option, Queue, Schema } from 'effect'
+import { Clock, Context, Effect, Layer, Option, Queue, Schema } from 'effect'
 import { animeIdsOf, animeTitlesOf } from '../catalog/anime-entries.ts'
 import { keywordLabeller, tagLabels } from '../catalog/title.ts'
 import { Run } from '../runtime/Run.ts'
+import { aniListGate } from './anilist-gate.ts'
 import { Fetch, SourceFailure, Transport } from './Source.ts'
 import { serviceNames } from './service-ids.ts'
 import { SourceCache } from './SourceCache.ts'
@@ -60,7 +61,7 @@ const httpFailure = (response: Response) => {
 
 const ask = Effect.fnUntraced(function* ({ id, fetch }: Job) {
   const body = { query, variables: { id } }
-  const live = Effect.tryPromise({
+  const asked = Effect.tryPromise({
     try: (signal) =>
       fetch('https://graphql.anilist.co', {
         method: 'POST',
@@ -83,7 +84,14 @@ const ask = Effect.fnUntraced(function* ({ id, fetch }: Job) {
       duration: '10 seconds',
       orElse: () => Effect.fail(failure('timeout')),
     }),
+    Effect.tapError(({ reason, retryAfter }) =>
+      Effect.map(Clock.currentTimeMillis, (now) => {
+        if (retryAfter !== undefined) aniListGate.close(now, retryAfter, reason)
+      }),
+    ),
   )
+  // Her lists ask the same address (`anilist-service.ts`), under one limit.
+  const live = Effect.andThen(aniListGate.turn, asked)
   const answer = yield* (yield* Transport).answer(profile, String(id), live, {
     path: '/',
     body,
