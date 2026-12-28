@@ -50,6 +50,7 @@ import {
   torrentSources,
   type Preparation,
 } from '../../server/debrid-playback'
+import { atLastHeight } from '../../server/last-height'
 import { learnBeside } from '../../server/learn-tracks'
 import { directLink } from '../../server/direct-link'
 import { isDirect } from '../../server/direct-http'
@@ -3293,6 +3294,14 @@ function pressedOf({
     : undefined
 }
 
+/** The height a play is limited to. The app says the one that played last when
+ * she comes back to a title: with `pickedQuality: false` nobody picked it, and it
+ * is only a hint (#4669). An app from before that field could pick one here. */
+const heightOf = ({ resolution, pickedQuality }: Record<string, unknown>) =>
+  pickedQuality === false && validResolution(resolution)
+    ? { lastHeight: resolution }
+    : { resolution }
+
 function sourceOptions(body: Record<string, unknown>) {
   const { audio, maxResolution, exactQuality } = body
   return {
@@ -3328,7 +3337,7 @@ function sourceOptions(body: Record<string, unknown>) {
     failedFiles: strings(body.failedFiles)
       ? new Set(body.failedFiles.filter((id) => !isStandIn(id)))
       : undefined,
-    resolution: body.resolution,
+    ...heightOf(body),
     passed: strings(body.passed) ? new Set(body.passed) : undefined,
     play: playOf(body),
     readyDebrid: asksReadyDebrid(body),
@@ -3458,8 +3467,11 @@ async function torrentPlayback(
     .map((c) => (isDirect(c) ? c : { ...c, route: 'torrent' as const }))
   if (listing(body)) return response(playbackOptions(choices, body, undefined))
   if (!choices.length) return response({ error: 'no_source' }, 404)
-  const eligible = choices.filter(
-    (c) => playsAlone(c, options) && compatibleTorrent(c, request, options),
+  const eligible = atLastHeight(
+    choices.filter(
+      (c) => playsAlone(c, options) && compatibleTorrent(c, request, options),
+    ),
+    options,
   )
   preferLastFile(eligible, options)
   const { selected, linked, rejectedFiles, left } = await directOrPeerFile(
