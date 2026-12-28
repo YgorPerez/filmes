@@ -11,13 +11,8 @@
 
 import { readFileSync } from 'node:fs'
 import { commandTimes, frameWork } from './command-timing.ts'
+import { ms, table, type Launch } from './timing-table.ts'
 
-interface Launch {
-  readonly project: string
-  readonly build: string
-  readonly traced: boolean
-  readonly by: string
-}
 interface Command extends Launch {
   readonly name: string
   readonly first: boolean
@@ -54,29 +49,6 @@ const isReturn = (line: Line): line is Return => line.name === 'return'
 const isTrace = (line: Line): line is Trace => line.name === 'trace'
 const isCommand = (line: Line): line is Command =>
   !isReturn(line) && !isTrace(line)
-
-const ms = (value: number | null) =>
-  value === null || Number.isNaN(value)
-    ? '—'
-    : value.toFixed(value < 20 ? 2 : 0)
-
-/** `of` by project, input, `name` and build, one table row each. */
-function table<L extends Launch>(
-  title: string,
-  head: readonly string[],
-  of: readonly L[],
-  name: (line: L) => string,
-  cells: (group: readonly L[]) => readonly (string | number)[],
-) {
-  const columns = ['profile', 'input', 'command', 'build', ...head]
-  console.log(`\n${title}\n\n| ${columns.join(' | ')} |`)
-  console.log(`|${' --- |'.repeat(columns.length)}`)
-  const groups = Map.groupBy(of, (line) =>
-    [line.project, line.by, name(line), line.build].join(' | '),
-  )
-  for (const [key, group] of [...groups].sort(([a], [b]) => (a < b ? -1 : 1)))
-    console.log(`| ${key} | ${cells(group).join(' | ')} |`)
-}
 
 const commands = lines.filter(isCommand)
 const plain = commands.filter(({ traced }) => !traced)

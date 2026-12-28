@@ -1,50 +1,21 @@
-// What the timing of the shelves (`shelf-navigation.e2e.ts`, #4428) runs in
-// the page: at each frame, where the row stands, the card with the focus and
-// the cards in sight with no picture. The page is read right after a frame is
-// drawn, when nothing is left to lay out, and the sample takes the time the
-// next frame began: it was on the screen by then.
+// What the timing of the shelves (`shelf-navigation.e2e.ts`, #4428) sees at
+// each frame (`frame-probe.ts`): where the row stands, the card with the focus
+// and the cards in sight with no picture.
 
 import type { Page } from '@playwright/test'
 import type { Sample } from '../scripts/shelf-timing'
+import { addFrameProbe, seenOf } from './frame-probe'
 
-/** A press, a key, a wheel's turn, a finger's first move or its lift, by the
- * time the browser gave its event. */
-export interface Heard {
-  type: string
-  at: number
-}
+export { forget, rest } from './frame-probe'
 
-interface ShelfProbe {
-  samples: Sample[]
-  /** Its own work, in ms. */
-  cost: number
-  still: () => boolean
-}
-type ProbeWindow = { shelf: ShelfProbe }
-
-const HEARD = 'shelf-heard'
+type Look = Omit<Sample, 'at'>
 
 export const addShelfProbe = (page: Page, name: string) =>
-  page.addInitScript(
-    ({ row, key }) => {
-      const now = () => performance.timeOrigin + performance.now()
-      const samples: Sample[] = []
-      const probe: ShelfProbe = {
-        samples,
-        cost: 0,
-        // Nothing moved nor waited for a picture in the last 12 frames.
-        still: () => {
-          const last = samples.slice(-12)
-          const same = (now: Sample) =>
-            now.x === last[0]!.x &&
-            now.y === last[0]!.y &&
-            !now.blank.length &&
-            !now.wrong.length
-          return last.length === 12 && last.every(same)
-        },
-      }
+  addFrameProbe(
+    page,
+    (row: string) => {
       let section: Element | undefined
-      const look = (): Omit<Sample, 'at'> => {
+      return (): Omit<Sample, 'at'> => {
         const heading = document.querySelector('main h1')?.textContent ?? ''
         const base = {
           x: 0,
@@ -96,74 +67,14 @@ export const addShelfProbe = (page: Page, name: string) =>
           wrong,
         }
       }
-      const frame = () => {
-        const { port1, port2 } = new MessageChannel()
-        port1.onmessage = () => {
-          const from = performance.now()
-          const seen = look()
-          probe.cost += performance.now() - from
-          requestAnimationFrame(() => {
-            samples.push({ at: now(), ...seen })
-            frame()
-          })
-        }
-        port2.postMessage(null)
-      }
-      requestAnimationFrame(frame)
-      // In the tab's session: a press may open another document.
-      for (const type of [
-        'pointerdown',
-        'keydown',
-        'wheel',
-        'touchmove',
-        'touchend',
-      ])
-        addEventListener(
-          type,
-          (event) => {
-            const heard = JSON.parse(
-              sessionStorage.getItem(key) ?? '[]',
-            ) as Heard[]
-            // A swipe starts at its first move; the others only follow it.
-            if (type === 'touchmove' && heard.at(-1)?.type === type) return
-            heard.push({ type, at: performance.timeOrigin + event.timeStamp })
-            sessionStorage.setItem(key, JSON.stringify(heard))
-          },
-          { capture: true, passive: true },
-        )
-      Object.assign(window, { shelf: probe } satisfies ProbeWindow)
     },
-    { row: name, key: HEARD },
+    (now: Look, before: Look) =>
+      now.x === before.x &&
+      now.y === before.y &&
+      !now.blank.length &&
+      !now.wrong.length,
+    name,
   )
 
-/** Forgets what was heard; the last sample stays, to compare with. */
-export const forget = (page: Page) =>
-  page.evaluate((key) => {
-    sessionStorage.removeItem(key)
-    const { samples } = (window as unknown as ProbeWindow).shelf
-    samples.splice(0, samples.length - 1)
-  }, HEARD)
-
-/** Waits for the row to rest, `limit` ms at most. */
-export const rest = (page: Page, limit = 4000) =>
-  page
-    .waitForFunction(
-      () => (window as unknown as ProbeWindow).shelf.still(),
-      undefined,
-      { timeout: limit },
-    )
-    // What did not come by then is a failure of the command, counted so.
-    .catch(() => undefined)
-
-/** What the page drew and heard since `forget`; nothing while it leaves for
- * another document. */
-export const seen = (
-  page: Page,
-): Promise<{ samples: Sample[]; cost: number; heard: Heard[] }> =>
-  page
-    .evaluate((key) => {
-      const { samples, cost } = (window as unknown as ProbeWindow).shelf
-      const heard = JSON.parse(sessionStorage.getItem(key) ?? '[]') as Heard[]
-      return { samples, cost, heard }
-    }, HEARD)
-    .catch(() => ({ samples: [], cost: 0, heard: [] }))
+/** What the page drew and heard since `forget`. */
+export const seen = (page: Page) => seenOf<Look>(page)
