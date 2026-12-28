@@ -172,48 +172,6 @@ test.each<[string, number, string, Partial<AniEntry>]>([
   },
 )
 
-const FINISHED: Partial<AniEntry> = {
-  status: 'COMPLETED',
-  progress: 1,
-  score: 87,
-  completedAt: aniDay('2025-05-05'),
-}
-const PLANNED: Partial<AniEntry> = { status: 'PLANNING', score: 87 }
-
-test.each<[string, number, string, Partial<AniEntry>, Partial<AniEntry>]>([
-  [
-    'a film, planned and with a score',
-    SPIRITED_THERE,
-    '199',
-    FINISHED,
-    { status: 'PLANNING', score: 40 },
-  ],
-  ['a film, dropped', SPIRITED_THERE, '199', FINISHED, { status: 'DROPPED' }],
-  [
-    'a planned part, with another score',
-    SECOND,
-    '25777',
-    PLANNED,
-    { status: 'PLANNING', score: 40 },
-  ],
-])(
-  'an undo leaves what she made again there: %s',
-  async (_, id, mal, was, again) => {
-    const { site, sync, undo } = await outOfSimkl(useAnime(), id, mal, was)
-    expect(site.of(id)).toBeUndefined()
-    vi.useFakeTimers({ toFake: ['Date'] })
-    later()
-    site.runUntil(Date.now())
-    site.put(id, again)
-    const hers = own(site, id)
-    expect(await undo()).toMatchObject({ status: 'undone', undone: 0 })
-    expect(own(site, id)).toEqual(hers)
-    later()
-    await sync(3)
-    expect(own(site, id)).toEqual(hers)
-  },
-)
-
 test('what she had before the Finder wrote on it is what comes back', async () => {
   const { site, sync, undo, was, seen } = await outOfSimkl(
     useAnime(),

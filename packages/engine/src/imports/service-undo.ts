@@ -63,7 +63,7 @@ import {
   toldBy,
 } from './service-entry.ts'
 import { hadOn, sentThere } from './service-had.ts'
-import { changesNear, isWithheld } from './service-near.ts'
+import { changesNear, completeNear, isWithheld } from './service-near.ts'
 import {
   isThat,
   knowing,
@@ -134,6 +134,9 @@ const Sent = Schema.Struct({
   /** The run of an undo that found no such title there, when the Finder had
    * taken it out: a later one looks again before it gives up. */
   missedAt: Schema.optionalKey(Schema.Finite),
+  /** An undo has gone to put its title back: what is there may be of it. Kept
+   * before the first write of that, and until the send leaves the record. */
+  begun: Schema.optionalKey(Schema.Literal(true)),
   /** The title was not in her list there. */
   created: Schema.optionalKey(Schema.Literal(true)),
   /** The read said nothing of it, so it may have been hers. */
@@ -311,7 +314,7 @@ export interface Sending {
  * the send. `since`: when she connected. */
 export const noteSends = Effect.fnUntraced(function* (
   slug: string,
-  service: Pick<LiveService, 'id' | 'read' | 'counts'>,
+  service: Pick<LiveService, 'id' | 'read' | 'counts' | 'oneEntry'>,
   since: number,
   sends: readonly Sending[],
   time: number,
@@ -320,14 +323,34 @@ export const noteSends = Effect.fnUntraced(function* (
   const until = since + UNDO_MS
   if (time >= until) return yield* dropUndo(slug, id)
   const record = (yield* readUndo(slug, id)) ?? { until, sent: [] }
-  const sent = new Map(record.sent.map((one) => [one.place, one]))
+  // Taken out, and there again by her: what it had before is over, and the undo
+  // goes back to what she has made.
+  const again = new Set(
+    service.oneEntry
+      ? sends.flatMap(({ title, ids, created }) =>
+          created ? [] : [holderOf({ ids: { ...ids, ...title.ids } })],
+        )
+      : [],
+  )
+  const over = new Set(
+    [...Map.groupBy(record.sent, ({ title }) => holderOf(title))]
+      .filter(
+        ([holder, all]) =>
+          again.has(holder) &&
+          isTakenOut(all) &&
+          !all.some(({ begun }) => begun),
+      )
+      .flatMap(([, all]) => all),
+  )
+  const standing = record.sent.filter((one) => !over.has(one))
+  const sent = new Map(standing.map((one) => [one.place, one]))
   const created = new Set(
-    record.sent.flatMap((one) => (one.created ? [holderOf(one.title)] : [])),
+    standing.flatMap((one) => (one.created ? [holderOf(one.title)] : [])),
   )
   /** Whether an episode of the Finder's is in it: with the last one, what she
    * watches is finished there, and that is no change of hers. */
   const gaveEpisode = (holder: string) =>
-    record.sent.some(
+    standing.some(
       (one) =>
         one.field === 'watched' &&
         one.tries.at(-1)?.value === 'watched' &&
@@ -662,6 +685,8 @@ interface Undoing {
   readonly one: Sent
   readonly undone: boolean
   readonly back: Told
+  /** Something of its title goes with the step. */
+  readonly goes?: boolean
 }
 
 interface Step {
@@ -898,42 +923,38 @@ function entry(
   return based()
 }
 
-/** Whether she made the title again after the Finder took it out: something of
- * the one that is there is not as it was. All of that one is hers. */
+/** Whether the Finder took all of the title out, by the last send of each thing
+ * of it, and every one of those was answered. */
+const isTakenOut = (sent: readonly Sent[]) =>
+  sent.some(({ field }) => field === 'state') &&
+  sent.every(({ tries, open }) => !open && tries.at(-1)?.value === null)
+
+/** Whether she made the title again after the Finder took it out: it is there,
+ * and no undo has begun to put it back. All of that one is hers. */
 const isRemade = (
-  judged: Judged,
+  service: LiveService,
+  sent: readonly Sent[],
   read: ServiceRead,
-  { takeBack }: Pick<LiveService, 'takeBack'>,
-) => {
-  const sent = judged.map(([one]) => one)
-  if (
-    !sent.some(({ field }) => field === 'state') ||
-    !sent.every(({ tries }) => tries.at(-1)?.value === null)
+) =>
+  service.oneEntry === true &&
+  isTakenOut(sent) &&
+  !sent.some(({ begun }) => begun) &&
+  // A film she has only paused has nothing to tell but that it is there.
+  [
+    ...changesNear(read, sent[0]!.title).map(({ title }) => title),
+    ...completeNear(read, sent[0]!.title),
+  ].some((title) => shares(title, sent[0]!.title))
+
+/** Whether an undo that was cut short put the title back, and not yet in the
+ * list it was in: the service gave it one by itself. */
+const isHalfBack = (one: Sent, read: ServiceRead | null) =>
+  one.begun === true &&
+  one.field === 'state' &&
+  one.tries.at(-1)?.value === null &&
+  read !== null &&
+  changesNear(read, one.title).some(
+    (change) => byItself(change) && isSame(change.title, one.title),
   )
-    return false
-  const { title } = sent[0]!
-  const there = changesNear(read, title).filter((one) =>
-    shares(one.title, title),
-  )
-  // By its own record, that service puts back only on what the Finder left.
-  if (takeBack && judged.some(([, is]) => is === 'revert')) return false
-  return (
-    there.length > 0 &&
-    (judged.some(([, is]) => is === 'leave') ||
-      othersOf(sent, read)!.length > 0) &&
-    // With a date from before, an undo that was cut short has begun it.
-    !judged.some(
-      ([{ field, title, before }, is]) =>
-        is === 'done' &&
-        there.some(
-          (one) =>
-            FIELD[one.change] === field &&
-            isSame(one.title, title) &&
-            isDate(toldBy(one).at, before.at),
-        ),
-    )
-  )
-}
 
 /** The sends of one title, whole. */
 function stepOf(
@@ -943,6 +964,14 @@ function stepOf(
   now: number,
   lately: ReadonlySet<string>,
 ): { step: Step; waits: boolean } {
+  if (read && isRemade(service, sent, read))
+    return {
+      waits: false,
+      step: {
+        changes: new Map(),
+        sent: sent.map((one) => ({ one, undone: false, back: one.before })),
+      },
+    }
   const count = service.counts && read ? countsOf(sent, read) : null
   // Another number there by now is hers, and so is the state it goes with.
   const moved = count !== null && count.has !== count.left
@@ -954,9 +983,13 @@ function stepOf(
       ([name, at]) => at !== dates![name as (typeof DATES)[number]],
     )
   const wrotes = sent.flatMap(({ tries }) => tries)
-  let judged: Judged = sent.map((one) => {
+  const judged = sent.map((one) => {
     const by = verdictOf(one, read, now, service, wrotes, lately)
-    const is = !moved && by === 'done' && isRedated(one) ? 'revert' : by
+    const is =
+      (!moved && by === 'done' && isRedated(one)) ||
+      (by === 'leave' && isHalfBack(one, read))
+        ? 'revert'
+        : by
     return [
       one,
       moved && is === 'revert' && one.field !== 'rated' ? 'leave' : is,
@@ -965,8 +998,6 @@ function stepOf(
   // One of them may still land: the title is undone as a whole, once it is known.
   if (judged.some(([, is]) => is === 'wait'))
     return { waits: true, step: NO_STEP }
-  if (service.oneEntry && read && isRemade(judged, read, service))
-    judged = judged.map(([one]) => [one, 'leave'])
   /** Hers by value may be another one by the service's own record, which has
    * the last word on her score (`LiveService.takeBack`). */
   const asked = judged.map(([one, is]) =>
@@ -995,6 +1026,7 @@ function stepOf(
         undone:
           is === 'done' || (is === 'revert' && (back?.has(one.place) ?? true)),
         back: back?.get(one.place) ?? one.before,
+        goes: changes.size > 0,
       })),
     },
   }
@@ -1406,10 +1438,17 @@ export const continueUndo = Effect.fnUntraced(function* (
               )
             }
             yield* keep(slug, ledger)
-            const record = service.tookBack && (yield* readRecord(slug, id))
-            if (record)
-              yield* write(slug, id, {
-                ...record,
+            const record = yield* readRecord(slug, id)
+            if (!record) return
+            const begins = new Set(
+              sent.flatMap(({ one, goes }) => (goes ? [one.place] : [])),
+            )
+            yield* write(slug, id, {
+              ...record,
+              sent: record.sent.map((one) =>
+                begins.has(one.place) ? { ...one, begun: true } : one,
+              ),
+              ...(service.tookBack && {
                 step: {
                   sent: sent.map(({ one: { place }, undone, back }) => ({
                     place,
@@ -1421,7 +1460,8 @@ export const continueUndo = Effect.fnUntraced(function* (
                     places,
                   })),
                 },
-              })
+              }),
+            })
           }),
         ),
       )

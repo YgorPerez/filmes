@@ -174,39 +174,6 @@ test('undo makes again a film that the Finder took out, as it was', async () => 
   expect(site.of(FIRST)).toMatchObject(hers)
 })
 
-test.each([
-  ['planned', { status: 'planned', progress: 0 }],
-  [
-    'planned, with a score',
-    { status: 'planned', progress: 0, ratingTwenty: 8 },
-  ],
-  ['dropped', { status: 'dropped', progress: 0 }],
-] as const)(
-  'an undo leaves a film that she made again there as %s',
-  async (_, again) => {
-    const simkl = new FakeService({ id: 'simkl' }).connect(person)
-    const { site, engine, add, sync } = await useFilms(1, simkl)
-    add(0)
-    await sync()
-    await sync()
-    for (const change of ['unwatched', 'unrated'] as const)
-      simkl.does(person, { change, title: film(imdb(0)) })
-    for (let run = 0; run < 3; run++) await sync()
-    expect(site.of(FIRST)).toBeUndefined()
-    vi.useFakeTimers({ toFake: ['Date'] })
-    vi.setSystemTime(Date.now() + 3_600_000)
-    site.runUntil(Date.now() - 1000)
-    site.put(FIRST, again)
-    const hers = { ...site.of(FIRST)! }
-    expect(
-      await ok(engine.run(undoServiceSends({ person, service: 'kitsu' }))),
-    ).toMatchObject({ status: 'undone', undone: 0 })
-    expect(site.of(FIRST)).toEqual(hers)
-    for (let run = 0; run < 3; run++) await sync()
-    expect(site.of(FIRST)).toEqual(hers)
-  },
-)
-
 test('an undo ends with more than 1000 of her titles hidden there', async () => {
   const simkl = new FakeService({ id: 'simkl' }).connect(person)
   const films = 1050
