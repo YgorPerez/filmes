@@ -1,9 +1,15 @@
 import { readFileSync, writeFileSync } from 'node:fs'
-const [, , phase] = process.argv
-const G = 'http://127.0.0.1:15181', A = 'http://127.0.0.1:15182', state = new URL('state.json', import.meta.url)
-const call = async (a, t, b, method = 'POST') => { const r = await fetch(A + '/api/tv/' + a, { method, headers: { 'content-type': 'application/json', origin: 'http://localhost:15182', ...(t && { authorization: 'Bearer ' + t }) }, ...(method === 'POST' && { body: JSON.stringify(b ?? {}) }) }); const x = await r.text(); let j; try { j = JSON.parse(x) } catch { j = { text: x.slice(0, 100) } } return { s: r.status, ...j } }
+const [, , phase, sitePort = '15182', casesPort = '15181', name = 'state'] = process.argv
+const G = 'http://127.0.0.1:' + casesPort, A = 'http://127.0.0.1:' + sitePort, state = new URL(name + '.json', import.meta.url)
+const call = async (a, t, b, method = 'POST') => { const r = await fetch(A + '/api/tv/' + a, { method, headers: { 'content-type': 'application/json', origin: 'http://localhost:' + sitePort, ...(t && { authorization: 'Bearer ' + t }) }, ...(method === 'POST' && { body: JSON.stringify(b ?? {}) }) }); const x = await r.text(); let j; try { j = JSON.parse(x) } catch { j = { text: x.slice(0, 100) } } return { s: r.status, ...j } }
 const who = { household: 'casa-do-bruno', person: 'bruno' }, film = 'tt9000201'
 const profileOf = (x) => { if (!x || typeof x !== 'object') return; if ([x.slug, x.id, x.person].includes('bruno') && x.playbackProfile) return x.playbackProfile; for (const y of Object.values(x)) { const f = profileOf(y); if (f) return f } }
+if (phase === 'writes') {
+  // The app saves its place while the copy is made.
+  const { t } = JSON.parse(readFileSync(state, 'utf8')); let n = 0
+  for (const end = Date.now() + 15_000; Date.now() < end; n++) { const read = await call('posicao', t, { ...who, film: 'tt9000302' }); await call('posicao', t, { ...who, film: 'tt9000302', position: 6000 + n, duration: 60000, revisions: read.revisions }) }
+  console.log('writes meanwhile', n); process.exit(0)
+}
 const { login } = await (await fetch(G + '/casos')).json()
 const play = (t, more) => call('resolver', t, { ...who, attendees: ['bruno'], chooser: 'bruno', film, play: crypto.randomUUID(), from: 0, step: true, waits: true, pressed: true, details: true, sources: true, torrents: true, check: true, failedFiles: [], blocked: [], links: [], capabilities: { video: ['H.264'], audio: [] }, context: { client: 'app', device: 'phone' }, ...more })
 let t

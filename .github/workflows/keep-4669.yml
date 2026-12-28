@@ -1,4 +1,4 @@
-name: Keep the data of a fixture server
+name: The changeover of the fixture servers
 'on':
   push:
     branches: [captures/4669-keep]
@@ -8,52 +8,79 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 15
-    defaults:
-      run:
-        shell: pwsh
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [powershell, pwsh]
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - id: runs
+        shell: bash
+        # keep/RUNS: the old one, the new one: the run and the prefix of its artifacts.
+        run: |
+          { read -r old po; read -r new pn; } < keep/RUNS
+          printf 'old=%s\nnew=%s\npo=%s\npn=%s\n' "$old" "$new" "$po" "$pn" | tee -a "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v4
         with:
-          name: candidate-2811faad1-fixture-server-windows-x64
-          run-id: 52342432260
+          name: ${{ steps.runs.outputs.po }}fixture-server-windows-x64
+          run-id: ${{ steps.runs.outputs.old }}
           github-token: ${{ github.token }}
           path: got/old
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ steps.runs.outputs.pn }}fixture-server-windows-x64
+          run-id: ${{ steps.runs.outputs.new }}
+          github-token: ${{ github.token }}
+          path: got/new
       - uses: actions/download-artifact@v4
         with:
           name: candidate-5aedc991f-fixture-server-windows-x64
           run-id: 52350459037
           github-token: ${{ github.token }}
-          path: got/new
-      - run: |
-          $ErrorActionPreference = 'Stop'
-          Expand-Archive got/old/finder-fixture-server-windows-x64.zip 'C:\Finder antigo'
-          Expand-Archive got/new/finder-fixture-server-windows-x64.zip 'C:\Finder novo'
-          $repo = $PWD
-          $env:FINDER_FIXTURE_PORT = '15182'; $env:FINDER_FIXTURE_GOOGLE_PORT = '15181'
-          function Ready { foreach ($i in 1..180) { try { if ((Invoke-WebRequest 'http://127.0.0.1:15182/saude' -TimeoutSec 5).StatusCode -eq 200) { return } } catch {}; Start-Sleep 1 }; Get-Content fixture.log, fixture-errors.log; throw 'not ready' }
-
-          Set-Location 'C:\Finder antigo'
-          $server = Start-Process -FilePath "$PWD\node\node.exe" -WorkingDirectory "$PWD\frontend" -ArgumentList '--import','./e2e/device-cases.ts','.output/server/index.mjs' -WindowStyle Hidden -PassThru -RedirectStandardOutput "$PWD\fixture.log" -RedirectStandardError "$PWD\fixture-errors.log"
-          $server.Id | Set-Content fixture.pid
-          Ready
-          .\node\node.exe "$repo\keep\client.mjs" old
-
-          '== the steps of the guide'
-          $velho = Get-Content fixture.pid
-          Stop-Process -Id $velho; Wait-Process -Id $velho -ErrorAction SilentlyContinue
-          Copy-Item (Get-ChildItem $env:TEMP -Directory -Filter "e2e-run-$velho-*").FullName 'C:\finder-dados' -Recurse
-          Get-ChildItem C:\finder-dados | Select-Object Name
-
-          Set-Location 'C:\Finder novo'
-          Copy-Item "$repo\keep\keep-data.mjs" .\frontend\
-          $env:KEEP_DATA = 'C:\finder-dados\live'
-          $server = Start-Process -FilePath "$PWD\node\node.exe" -WorkingDirectory "$PWD\frontend" -ArgumentList '--import','./keep-data.mjs','.output/server/index.mjs' -WindowStyle Hidden -PassThru -RedirectStandardOutput "$PWD\fixture.log" -RedirectStandardError "$PWD\fixture-errors.log"
-          $server.Id | Set-Content fixture.pid
-          Ready
-          .\node\node.exe "$repo\keep\client.mjs" new
-          Select-String 'goes on with' fixture.log | ForEach-Object Line
-          Stop-Process -Id $server.Id
+          path: got/other
+      - name: Two servers run, and then the blocks of the text one by one
+        shell: bash
+        env:
+          SHELL_NAME: ${{ matrix.shell }}
+        run: |
+          python keep/blocks.py keep/swap.md blocks
+          for n in old new other; do 7z x -bso0 -y "got/$n/finder-fixture-server-windows-x64.zip" "-oC:\\Finder $n"; done
+          python - <<'PY'
+          import re
+          f = open('blocks/keep-data.mjs', encoding='utf8').read()
+          # As a browser and an editor of Windows may save it.
+          open('C:/Finder new/frontend/keep-data.mjs', 'w', encoding='utf8', newline='\r\n').write(f)
+          b = [open(f'blocks/{i}.ps1', encoding='utf8').read() for i in range(6)]
+          b[0] = re.sub(r"\$antigo = .*", r"$antigo = 'C:\\Finder old'", re.sub(r"\$novo   = .*", r"$novo   = 'C:\\Finder new'", re.sub(r'\$velho = .*', '$velho = $a.Id; $outro = $b.Id', b[0])))
+          ask = lambda phase, ports, name: f'& "C:\\Finder new\\node\\node.exe" keep/client.mjs {phase} {ports} {name}'
+          start = lambda folder: f'''Start-Process -FilePath "C:\\Finder {folder}\\node\\node.exe" -WorkingDirectory "C:\\Finder {folder}\\frontend" -ArgumentList '--import','./e2e/device-cases.ts','.output/server/index.mjs' -WindowStyle Hidden -PassThru -RedirectStandardOutput "C:\\Finder {folder}\\fixture.log" -RedirectStandardError "C:\\Finder {folder}\\fixture-errors.log"'''
+          wait = lambda port: f'foreach ($i in 1..120) {{ if ((curl.exe -s http://127.0.0.1:{port}/saude) -eq "ok") {{ break }}; Start-Sleep 1 }}'
+          out = [
+            '[Console]::OutputEncoding = [Text.Encoding]::UTF8; "PowerShell $($PSVersionTable.PSVersion)"',
+            '$a = ' + start('old'), wait(5182),
+            "$env:FINDER_FIXTURE_PORT = '15182'; $env:FINDER_FIXTURE_GOOGLE_PORT = '15181'",
+            '$b = ' + start('other'), wait(15182),
+            ask('old', '5182 5181', 'state'), ask('old', '15182 15181', 'second') + ' | Out-Null',
+            '"##### 0 and 1"', b[0], b[1], '"##### 2"', b[2],
+            '"##### 3, while the app writes"',
+            '$w = Start-Process "C:\\Finder new\\node\\node.exe" -ArgumentList "keep/client.mjs","writes","5182","5181","state" -NoNewWindow -PassThru; Start-Sleep 1',
+            b[3 - 0], '$w.WaitForExit()',
+          ]
+          open('all.ps1', 'w', encoding='utf-8-sig').write('\n'.join(out + [
+            '"##### 4"', open('blocks/4.ps1', encoding='utf8').read(),
+            '"##### 5"', open('blocks/5.ps1', encoding='utf8').read(),
+            '"##### the app on the new one"', ask('new', '5182 5181', 'state'),
+            '"##### the other one, untouched"', ask('new', '15182 15181', 'second') + ' | Select-Object -Skip 1 -First 3',
+            '(Get-ChildItem $env:TEMP -Directory -Filter "e2e-run-*").Name',
+            '"##### back"', open('blocks/6.ps1', encoding='utf8').read(),
+            '"##### the app on the old one again"', ask('new', '5182 5181', 'state'),
+            'Get-Process -Id $b.Id | Format-Table Id, ProcessName',
+            'Stop-Process -Id $servidor.Id, $b.Id',
+          ]))
+          PY
+          "$SHELL_NAME" -NoProfile -ExecutionPolicy Bypass -File all.ps1 2>&1 | tee out.txt
+          ! grep -a 'PARE' out.txt
+          grep -ac 'CÓPIA BOA' out.txt
