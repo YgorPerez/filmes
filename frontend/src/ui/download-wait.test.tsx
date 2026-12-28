@@ -19,6 +19,7 @@ import {
   renderHook,
   screen,
 } from '@testing-library/react'
+import { declineMotor } from '@filmes/finder/local-service'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
 import { film } from './film-props.fixture'
 import { FilmPlayer } from './film-watch'
@@ -531,6 +532,8 @@ it('nothing is downloaded that would not take the place of the film', async () =
 })
 
 it('the screen asks in words, and its buttons are the answers', async () => {
+  // She said no to the Motor do filmes before (#4919): its card has a status too.
+  declineMotor(localStorage)
   render(<FilmPlayer {...film} />)
   fireEvent.click(screen.getByRole('button', { name: 'Assistir filme' }))
   await pass(0)
