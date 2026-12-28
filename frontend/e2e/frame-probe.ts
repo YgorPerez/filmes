@@ -22,7 +22,8 @@ interface FrameProbe<Look> {
 }
 type ProbeWindow = { frameProbe: FrameProbe<object> }
 
-const HEARD = 'probe-heard'
+/** Where the tab keeps what was heard. */
+export const HEARD = 'probe-heard'
 
 /** Looks at the page with `reader(arg)` at each frame. `rests` says whether
  * a look is one at rest, given an earlier one. Both run in the page: they
@@ -111,15 +112,20 @@ export const rest = (page: Page, limit = 4000) =>
     // What did not come by then is a failure of the command, counted so.
     .catch(() => undefined)
 
-/** What the page drew and heard since `forget`; nothing while it leaves for
- * another document. */
+/** What the page drew after `since`, and what it heard, since `forget`;
+ * nothing while it leaves for another document. */
 export const seenOf = <Look>(
   page: Page,
+  since = 0,
 ): Promise<{ samples: Sampled<Look>[]; cost: number; heard: Heard[] }> =>
   page
-    .evaluate((key) => {
-      const { samples, cost } = (window as unknown as ProbeWindow).frameProbe
-      const heard = JSON.parse(sessionStorage.getItem(key) ?? '[]') as Heard[]
-      return { samples: samples as Sampled<Look>[], cost, heard }
-    }, HEARD)
+    .evaluate(
+      ([key, from]) => {
+        const { samples, cost } = (window as unknown as ProbeWindow).frameProbe
+        const heard = JSON.parse(sessionStorage.getItem(key) ?? '[]') as Heard[]
+        const news = samples.filter(({ at }) => at > from)
+        return { samples: news as Sampled<Look>[], cost, heard }
+      },
+      [HEARD, since] as const,
+    )
     .catch(() => ({ samples: [], cost: 0, heard: [] }))
