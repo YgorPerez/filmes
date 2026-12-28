@@ -210,6 +210,8 @@ const under = async (number: number) => {
     throw new Error(`${number} is behind the tabs`)
 }
 
+const SCROLL_STEP = 2400
+
 /** Scrolls as a finger does, some screens at a time, until `number` stands
  * under the tabs, and rests there. In a browser, a list that measures a card
  * goes back to the last scroll it heard of, and on a busy machine that undoes
@@ -230,7 +232,8 @@ async function scrollTo(number: number) {
     on = sight[0]?.number ?? on
     const away = number - on
     scroller().scrollTop +=
-      Math.sign(away) * Math.min(2400, Math.max(200, Math.abs(away) * 200))
+      Math.sign(away) *
+      Math.min(SCROLL_STEP, Math.max(200, Math.abs(away) * 200))
     await new Promise(requestAnimationFrame)
   }
   throw new Error(`Never got to ${number}`)
@@ -272,7 +275,12 @@ const starts = (number: number) =>
 /** The page's end, with `number` the last card there is. */
 const ends = (number: number) =>
   settles(() => {
-    scroller().scrollTop = scroller().scrollHeight
+    // A single jump can land while FlashList ignores scroll events after a
+    // range change. Setting the same offset again sends no event (#4176).
+    const page = scroller()
+    page.scrollTop += SCROLL_STEP
+    if (page.scrollTop + page.clientHeight < page.scrollHeight - 1)
+      throw new Error('Still scrolling')
     if (cards().at(-1)?.number !== number)
       throw new Error(`To ${cards().at(-1)?.number}, not ${number}`)
     few()
