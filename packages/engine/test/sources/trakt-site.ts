@@ -1,4 +1,7 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import type { SyncRecord, TraktConnection } from '../../src/index.ts'
+import { ROOT } from '../paths.ts'
 import { traktPage } from './trakt-paging.ts'
 
 // Trakt's API in memory (#4196), by its documentation: each `/sync/history` adds a play with a number of its own, even the
@@ -23,8 +26,19 @@ interface Item {
 type Body = Partial<Record<Kind, Item[]>> & { ids?: number[] }
 
 const ONE = { movies: 'movie', episodes: 'episode', shows: 'show' } as const
-/** When every title here came out. */
-export const RELEASED = '2001-05-04T00:00:00.000Z'
+/** The day in May each title of the fixture came out, and 2001 any other. */
+const YEARS = new Map(
+  ['filmes', 'episodios'].flatMap((table) =>
+    readFileSync(join(ROOT, `tests/fixture/catalogo/${table}.csv`), 'utf8')
+      .split('\n')
+      .flatMap((row) => {
+        const [, id, year] = /^(tt\d+),.*?,(\d{4}),/.exec(row) ?? []
+        return id && year ? [[id, year] as const] : []
+      }),
+  ),
+)
+const releaseOf = (imdb: string) =>
+  `${YEARS.get(imdb) ?? 2001}-05-04T00:00:00.000Z`
 
 /** When what a test puts on the watchlist got there. */
 const LISTED = '2026-01-02T12:00:00.000Z'
@@ -72,7 +86,9 @@ export class TraktSite {
     items: readonly unknown[],
   ) => Response | undefined = () => undefined
   /** Its lists as they were, which a cache still answers with. */
-  private cached: Map<string, unknown[]> | null = null
+  private readonly cached = new Map<string, unknown[]>()
+  /** The number of each play that a list, answered as it should, had. */
+  readonly told = new Set<number>()
   watchlistFull = false
   /** Runs before each page of a list is read. */
   beforeRead: ((list: string, page: number) => Promise<void>) | null = null
@@ -96,6 +112,11 @@ export class TraktSite {
     return this.sent.filter((one) => one.path === path)
   }
 
+  /** Whether a write is still on its way. */
+  get awaits() {
+    return this.late.length > 0
+  }
+
   /** The writes that were on their way get there. */
   land() {
     for (const body of this.late.splice(0)) this.take('history', body)
@@ -103,12 +124,17 @@ export class TraktSite {
 
   /** From now on a read tells what is there now, whatever is written, until
    * `clears`. */
-  caches() {
-    this.cached = new Map(LISTS.map((list) => [list, this.list(list)]))
+  caches(lists: readonly string[] = LISTS) {
+    for (const list of lists) this.cached.set(list, this.list(list))
   }
 
   clears() {
-    this.cached = null
+    this.cached.clear()
+  }
+
+  /** The day of a play with no day of its own. */
+  releaseOf(imdb: string) {
+    return releaseOf(imdb)
   }
 
   private take(path: string, body: Body) {
@@ -129,7 +155,11 @@ export class TraktSite {
         const imdb = item.ids.imdb!
         const at = item.watched_at
         if (path === 'history' && kind !== 'shows')
-          this.watch(kind, imdb, !at || at === 'released' ? RELEASED : at)
+          this.watch(
+            kind,
+            imdb,
+            !at || at === 'released' ? this.releaseOf(imdb) : at,
+          )
         else if (path === 'ratings')
           this.ratings.set(ratingKey(kind, imdb), item.rating!)
         else if (path === 'ratings/remove')
@@ -195,8 +225,12 @@ export class TraktSite {
       if (this.silent.has(path)) return new Response(null, { status: 418 })
       const page = Number(searchParams.get('page') ?? 1)
       await this.beforeRead?.(path, page)
-      const items = this.cached?.get(path) ?? this.list(path)
-      return this.answers(path, page, url, items) ?? traktPage(url, items)
+      const items = this.cached.get(path) ?? this.list(path)
+      const instead = this.answers(path, page, url, items)
+      if (instead) return instead
+      if (path.startsWith('history'))
+        for (const { id } of items as { id: number }[]) this.told.add(id)
+      return traktPage(url, items)
     }
     const path = pathname.replace(/^\/(sync|users)\//, '')
     const body = JSON.parse(init.body as string) as Body
@@ -226,7 +260,8 @@ export class TraktSite {
 
 /** The app's connection to it, whose consent is to send everything: one
  * lease at a time, as the site keeps it. */
-export const traktConnectionOf = (people: readonly string[]) => {
+export const traktConnectionOf = (all: readonly string[]) => {
+  const people = [...all]
   const syncs = new Map<string, SyncRecord>()
   const running = new Map<string, string>()
   let leases = 0
@@ -254,6 +289,22 @@ export const traktConnectionOf = (people: readonly string[]) => {
             failure: null,
           }),
     keepSync: async (person, record) => void syncs.set(person, record),
+    stageSync: async (person, lease, record) =>
+      running.get(person) === lease
+        ? (commit) => {
+            if (commit) syncs.set(person, record)
+          }
+        : null,
   }
-  return { connection, running }
+  return {
+    connection,
+    running,
+    /** The app takes her access out, before it tells the engine. */
+    disconnects: (person: string) => {
+      people.splice(0, people.length, ...people.filter((one) => one !== person))
+      syncs.delete(person)
+      running.delete(person)
+    },
+    connects: (person: string) => void people.push(person),
+  }
 }

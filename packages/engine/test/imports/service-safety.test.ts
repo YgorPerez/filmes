@@ -758,10 +758,17 @@ test.each(SEEDS)(
         simkl: takes ? back(before[1], simkl) : [],
       }).toEqual({ said, finder: [], simkl: [] })
       const { undo: record, stopped } = await summary('simkl')
-      expect({ said, stopped, record: undoes ? record : null }).toEqual({
+      // Over, and it says how much stayed there.
+      const over =
+        !undoes ||
+        (!record?.running &&
+          !record?.changes &&
+          (answer?.status !== 'undone' ||
+            (record?.stayed ?? 0) === answer.left))
+      expect({ said, stopped, over }).toEqual({
         said,
         stopped: null,
-        record: null,
+        over: true,
       })
       // An undo gives back what the Finder took: that is hers there again.
       for (const fact of simkl)

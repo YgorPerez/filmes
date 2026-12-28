@@ -469,8 +469,15 @@ export const bringEntries = Effect.fnUntraced(function* (
   via: Via,
   placing: readonly Placing[],
   gone: ReadonlySet<string> = new Set(),
-  /** The agreement she had, when a disconnection already dropped it. */
-  agreed?: Effect.Success<ReturnType<typeof agreements>>,
+  {
+    agreed,
+    stay,
+  }: {
+    /** The agreement she had, when a disconnection already dropped it. */
+    agreed?: Effect.Success<ReturnType<typeof agreements>> | undefined
+    /** What stays of her list, when another account may be connected. */
+    stay?: ((list: readonly PlacedEntry[]) => PlacedEntry[]) | undefined
+  } = {},
 ) {
   const { slug } = person
   yield* requireImportTables(db)
@@ -479,7 +486,10 @@ export const bringEntries = Effect.fnUntraced(function* (
   const stays = (entry: ServiceEntry) =>
     entry.via !== via || !touched.has(entry.key)
   const before = yield* readServiceList(slug, service)
-  const list = [...before.filter(stays), ...placing.flatMap(placedOf)]
+  const list = [
+    ...(stay?.(before) ?? before).filter(stays),
+    ...placing.flatMap(placedOf),
+  ]
   yield* writeServiceList(slug, service, list)
   const waited = yield* readUnmatched(slug)
   const dismissed = new Map(
@@ -582,6 +592,54 @@ export const bringEntries = Effect.fnUntraced(function* (
     unmatched: waiting.filter((one) => one.service === service).length,
   } satisfies ServiceBrought
 })
+
+/** Her list once another account may be connected: what the one before had
+ * stays in the Finder, without what the one of `now` has too, and without what
+ * she took out here before a read could tell. */
+const staying = (
+  db: Connection,
+  list: readonly PlacedEntry[],
+  now: readonly PlacedEntry[],
+  agreed: Effect.Success<ReturnType<typeof agreements>>,
+) => {
+  const { shown } = db.releases()
+  const episodes = episodesOf(now)
+  const byKey = new Map(now.map((entry) => [entry.key, entry]))
+  return list.flatMap((entry): PlacedEntry[] => {
+    if (entry.via !== 'account') return [entry]
+    const there = byKey.get(entry.key)
+    const isOut = (field: 'watched' | 'rated' | 'state') =>
+      entry.as === 'film' &&
+      agreed.get(`${field} ${shown(entry.title)}`)?.value === null
+    const left: PlacedEntry = {
+      ...entry,
+      via: 'file',
+      stayed: true,
+      watched:
+        entry.as === 'film'
+          ? isOut('watched') || there?.watched.length
+            ? []
+            : entry.watched
+          : entry.watched.filter(
+              ({ episodes: of = [] }) => !of.every((one) => episodes.has(one)),
+            ),
+    }
+    const { rating: _rating, ratedAt: _ratedAt, ...unrated } = left
+    const scored: PlacedEntry =
+      isOut('rated') || there?.rating !== undefined ? unrated : left
+    const { state: _state, stateAt: _stateAt, ...stateless } = scored
+    const rest: PlacedEntry =
+      isOut('state') || there?.state !== undefined ? stateless : scored
+    // With nothing of its own beside the one of now, it says nothing.
+    return there === undefined && entry.as === 'show'
+      ? [rest]
+      : rest.watched.length > 0 ||
+          rest.rating !== undefined ||
+          rest.state !== undefined
+        ? [rest]
+        : []
+  })
+}
 
 // One sync
 
@@ -704,6 +762,8 @@ export const readAndBring = Effect.fnUntraced(function* (
         triedAt,
       ),
       ...(who !== null && { account: who }),
+      // She may come back to that one within its hour.
+      ...(kept?.lastPlay !== undefined && { lastPlay: kept.lastPlay }),
     },
     sent,
   )
@@ -800,15 +860,16 @@ export const readAndBring = Effect.fnUntraced(function* (
             }
             if (other) yield* forgetAgreement(slug, id)
             // What stayed of the account before is of none by now.
-            if (stayed)
+            const agreed = yield* agreements(slug)
+            const stay = stayed
+              ? (list: readonly PlacedEntry[]) =>
+                  staying(db, list, placing.flatMap(placedOf), agreed)
+              : undefined
+            if (stay && !changed)
               yield* writeServiceList(
                 slug,
                 id,
-                (yield* readServiceList(slug, id)).map((entry) =>
-                  entry.via === 'account' && !came.has(entry.key)
-                    ? { ...entry, via: 'file' as const }
-                    : entry,
-                ),
+                stay(yield* readServiceList(slug, id)),
               )
             if (!changed)
               return {
@@ -827,6 +888,7 @@ export const readAndBring = Effect.fnUntraced(function* (
               'account',
               placing,
               gone,
+              { stay },
             )
             if (givenBack.length > 0)
               yield* giveBack(
@@ -1100,6 +1162,8 @@ export interface ServiceSummary {
      * writes, and the screen says so before she undoes. */
     readonly checks: boolean
     readonly running: boolean
+    /** What the last undo left there. */
+    readonly stayed: number
   } | null
 }
 
@@ -1240,7 +1304,9 @@ export const forgetService = Effect.fnUntraced(function* (input: {
             .map(({ key }) => key),
         )
         if (gone.size > 0)
-          yield* bringEntries(db, person, service, 'account', [], gone, agreed)
+          yield* bringEntries(db, person, service, 'account', [], gone, {
+            agreed,
+          })
         return { titles: gone.size }
       }),
   )

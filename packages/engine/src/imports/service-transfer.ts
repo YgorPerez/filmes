@@ -77,6 +77,10 @@ import {
   type Withheld,
 } from './service-limits.ts'
 import {
+  isKnown,
+  reading,
+  knowing,
+  knownAs,
   playedLately,
   playing,
   playsOf,
@@ -122,6 +126,7 @@ import {
   dropUndo,
   notePlays,
   noteSends,
+  playsThere,
   readUndo,
   undoIsDue,
   type Sending,
@@ -213,7 +218,21 @@ const positions = Effect.fnUntraced(function* (db: Connection, ledger: Ledger) {
       JSON.stringify(ids),
     )).map((row) => text(row, 'id')),
   )
-  return { places: result, anime }
+  const undated = [...ledger.values()].flatMap(({ field, value, at, id }) =>
+    field === 'watched' && value === 'watched' && at === null ? [id] : [],
+  )
+  /** The year each one watched on no day came out. */
+  const released = new Map<string, number>()
+  if (undated.length > 0)
+    for (const row of yield* db.all(
+      `SELECT id, ano FROM filmes WHERE id IN (SELECT value FROM json_each(?1))
+       UNION ALL SELECT id, ano FROM episodios WHERE id IN (SELECT value FROM json_each(?1))`,
+      JSON.stringify(undated),
+    )) {
+      const year = numOrNull(row, 'ano')
+      if (year !== null) released.set(text(row, 'id'), year)
+    }
+  return { places: result, anime, released }
 })
 
 // A rating changes the fact ID. Use the unrated form to keep the same
@@ -942,6 +961,7 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
           before.delete(place)
       }
       const snapshots = new Map<ServiceId, Snapshot>()
+      const playsOn = new Map<ServiceId, Plays>()
       const limits = new Map<ServiceId, Limits>()
       for (const { service, previous } of ready) {
         const { id } = service
@@ -1025,10 +1045,34 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
         if (!entries) continue
         yield* Effect.yieldNow
         const there = read && stillThere(service, read)
+        const own = histories.get(id)
+        const plays =
+          own &&
+          playsOf(
+            db,
+            service,
+            read!,
+            own,
+            (yield* readServiceList(slug, id)).filter(
+              ({ via }) => via === 'account',
+            ),
+          )
+        if (plays) playsOn.set(id, plays)
+        const gone = new Map(
+          [...(plays ? ledger : [])].filter(
+            ([, row]) =>
+              row.value === null &&
+              (row.plays?.[id] ?? row.others?.[id]) !== undefined,
+          ),
+        )
+        const goneAt = (yield* positions(db, gone)).places
         compare(ledger, id, entries, now, {
           covered: read && coverage(service, read),
           staleMs: service.staleMs,
           places: service.states,
+          known: (row) =>
+            plays !== undefined &&
+            isKnown(row, id, plays.of(key(row), goneAt.get(row.id))),
           // Trakt takes a title off the watchlist as its watch gets there. One
           // she keeps here with both did not leave by her hand.
           still: (row) =>
@@ -1039,21 +1083,6 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
               row.observed.finder === 'planned' &&
               watchedHere.has(row.id)),
         })
-        // What she took out here goes by the viewing the Finder knew, not by
-        // one she has put in its place there since.
-        if (service.plays)
-          for (const [place, row] of ledger) {
-            const known = baseline.get(place)?.dates?.[id]
-            if (
-              row.field === 'watched' &&
-              row.value === null &&
-              known !== undefined
-            )
-              ledger.set(place, {
-                ...row,
-                dates: { ...row.dates, [id]: known },
-              })
-          }
       }
       yield* Effect.yieldNow
       const updated = yield* applyLocal(db, current, ledger, removed)
@@ -1067,6 +1096,16 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
             finder: after.get(place)?.value ?? null,
           },
         })
+      const at = yield* positions(db, ledger)
+      for (const [id, there] of playsOn) {
+        yield* Effect.yieldNow
+        for (const [place, row] of ledger)
+          if (row.field === 'watched') {
+            const found = there.of(place, at.places.get(row.id))
+            ledger.set(place, reading(row, id, found))
+          }
+        yield* notePlays(slug, id, told.get(id)!)
+      }
       yield* keep(slug, ledger)
       for (const { service } of ready)
         if (service.read) yield* reloadFacts(db, updated, service.id)
@@ -1078,29 +1117,11 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
           yield* knownOf(db, slug, service, limits.get(service.id)!, mapped),
         )
       }
-      const plays = new Map<ServiceId, Plays>()
-      for (const { service } of ready) {
-        const own = histories.get(service.id)
-        yield* Effect.yieldNow
-        if (own)
-          plays.set(
-            service.id,
-            playsOf(
-              db,
-              service,
-              told.get(service.id)!,
-              own,
-              (yield* readServiceList(slug, service.id)).filter(
-                ({ via }) => via === 'account',
-              ),
-            ),
-          )
-      }
-      return { ledger, known, plays, ...(yield* positions(db, ledger)) }
+      return { ledger, known, plays: playsOn, ...at }
     }),
   )
   if (!planned) return nothing
-  const { ledger, places, anime } = planned
+  const { ledger, places, anime, released } = planned
   for (const account of ready) {
     const { service, lease, previous } = account
     const { id } = service
@@ -1194,7 +1215,6 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
         id,
         planned.plays.get(id) ?? null,
         (episode) => places.get(episode),
-        baseline,
         yield* playsOnTheWay(slug, id),
         yield* playedLately(slug, id),
       )
@@ -1225,6 +1245,7 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
             told,
             title,
             ids: idsOf(title),
+            ...(service.plays && { released: released.get(row.id) }),
             before: seen
               ? {
                   value: row.observed[id] ?? null,
@@ -1248,11 +1269,15 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
             const saved = yield* agreements(slug)
             for (const { place, told, title } of going) {
               const current = saved.get(place)
-              if (current)
-                saved.set(
-                  place,
-                  sending(current, id, told, time, title, idsOf(title)),
-                )
+              if (!current) continue
+              const goes = sending(current, id, told, time, title, idsOf(title))
+              // One with no day is known once it is there.
+              saved.set(
+                place,
+                service.plays && told.value === 'watched'
+                  ? knowing(goes, id, knownAs(told.at, undefined, time))
+                  : goes,
+              )
             }
             yield* keep(slug, saved)
             yield* noteSends(slug, service, is.limits.since, sends, time)
@@ -1303,8 +1328,16 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
               continue
             }
             const { title, told } = gone
+            const known =
+              service.plays && told.value === 'watched' && told.at === null
+                ? knowing(
+                    current,
+                    id,
+                    knownAs(null, released.get(row.id), time),
+                  )
+                : current
             saved.set(place, {
-              ...current,
+              ...known,
               ...(service.read
                 ? {
                     awaiting: awaitingRead(
@@ -1341,21 +1374,34 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
         }),
       ),
     )
-    // A viewing with no day got one of the service's: only its number tells
-    // it from one of hers, and an undo takes no other out.
-    if (
-      service.plays &&
-      service.read &&
-      changes.some((one) => one.change === 'watched' && one.at === null)
-    ) {
-      const read = yield* service.read(slug, null, lease).pipe(
-        // The undo leaves alone what it cannot tell.
-        Effect.catchTag('SourceFailure', (failure) =>
-          Effect.as(logServiceFailure(id, 'read', failure), null),
-        ),
-      )
+    // A viewing with no day got one of the service's. The sooner its number is
+    // known, the less another one can pass for it: a later read may have to
+    // tell, when this one is from before it.
+    const undated = [...confirmed.values()].filter(
+      ({ told }) => told.value === 'watched' && told.at === null,
+    )
+    if (service.plays && service.read && undated.length > 0) {
+      const read = yield* service
+        .read(slug, null, lease)
+        .pipe(
+          Effect.catchTag('SourceFailure', (failure) =>
+            Effect.as(logServiceFailure(id, 'read', failure), null),
+          ),
+        )
       if (read && read !== ACCESS_REVOKED && read.whole)
-        yield* store.transaction(commit, () => notePlays(slug, id, time, read))
+        yield* store.transaction(commit, () =>
+          Effect.gen(function* () {
+            const saved = yield* agreements(slug)
+            for (const { place, title } of undated) {
+              const row = saved.get(place)
+              // She may have disconnected, and then it is of no account.
+              if (row?.plays?.[id])
+                saved.set(place, reading(row, id, playsThere({ title }, read)))
+            }
+            yield* keep(slug, saved)
+            yield* notePlays(slug, id, read)
+          }),
+        )
     }
   }
   return nothing
