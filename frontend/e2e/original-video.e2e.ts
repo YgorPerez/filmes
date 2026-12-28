@@ -36,26 +36,39 @@ for (const file of ['audio-tracks.mkv', 'dolby-tracks.mkv'])
     })
     await page.addInitScript(
       (packet) => {
-        const encode = AudioEncoder.prototype.encode
-        AudioEncoder.prototype.encode = function (sample) {
-          document.documentElement.dataset.encodedAudio = 'yes'
-          encode.call(this, sample)
-        }
-        const append = SourceBuffer.prototype.appendBuffer
-        SourceBuffer.prototype.appendBuffer = function (data) {
-          const bytes = ArrayBuffer.isView(data)
-            ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
-            : new Uint8Array(data)
-          if (
-            bytes.some(
-              (byte, offset) =>
-                byte === packet[0] &&
-                packet.every((value, i) => value === bytes[offset + i]),
-            )
-          )
-            document.documentElement.dataset.originalFrame = 'yes'
-          append.call(this, data)
-        }
+        AudioEncoder.prototype.encode = new Proxy(
+          Reflect.get(AudioEncoder.prototype, 'encode'),
+          {
+            apply(target, receiver, args) {
+              document.documentElement.dataset.encodedAudio = 'yes'
+              return Reflect.apply(target, receiver, args)
+            },
+          },
+        )
+        SourceBuffer.prototype.appendBuffer = new Proxy(
+          Reflect.get(SourceBuffer.prototype, 'appendBuffer'),
+          {
+            apply(
+              target,
+              receiver,
+              args: Parameters<SourceBuffer['appendBuffer']>,
+            ) {
+              const [data] = args
+              const bytes = ArrayBuffer.isView(data)
+                ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
+                : new Uint8Array(data)
+              if (
+                bytes.some(
+                  (byte, offset) =>
+                    byte === packet[0] &&
+                    packet.every((value, i) => value === bytes[offset + i]),
+                )
+              )
+                document.documentElement.dataset.originalFrame = 'yes'
+              return Reflect.apply(target, receiver, args)
+            },
+          },
+        )
       },
       await keyframe(file, 12),
     )
