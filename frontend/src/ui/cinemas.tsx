@@ -1,7 +1,20 @@
 import { seatCheckKey } from '#/content/seat-checks'
-import { SeatComparison, useInventory, type Refresh } from './cinema-comparison'
+import {
+  SeatComparison,
+  useInventory,
+  type Refresh,
+  useChecks,
+} from './cinema-comparison'
 import type { Inventory } from './cinema-checkout'
-import { lazy, Suspense, useState } from 'react'
+import {
+  lazy,
+  Suspense,
+  useState,
+  type ReactNode,
+  type MouseEvent,
+  useLayoutEffect,
+  useRef,
+} from 'react'
 import type { CinemaSchedule, Showtime } from '@filmes/finder/cinema-schedules'
 import { CinemaRadius, useCinemaRadius } from './cinema-radius'
 import type { LocationProvider } from './trip-origin'
@@ -26,17 +39,30 @@ const CinemaCheckout = lazy(() => import('./cinema-checkout'))
 const fold = (text: string) =>
   text.trim().normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 
+function revealTime(target: HTMLButtonElement) {
+  if (target.getBoundingClientRect().bottom > window.innerHeight - 340)
+    target.scrollIntoView({ block: 'center' })
+}
+
 function CheckSeats({
   item,
   inventory,
   compact,
+  select,
+  selected,
 }: {
+  select?: () => void
+  selected?: boolean
   compact?: boolean
   item: Showtime
   inventory: Inventory
 }) {
   const [pending, setPending] = useState(false)
-  async function check() {
+  async function check(event: MouseEvent<HTMLButtonElement>) {
+    if (inventory.pending) return
+    // Make room for the result on the tap itself, never when a slow read returns.
+    if (compact) revealTime(event.currentTarget)
+    select?.()
     setPending(true)
     await inventory
       .check({ ids: [seatCheckKey(item)], purchase: false })
@@ -60,12 +86,20 @@ function CheckSeats({
               : undefined
           }
           onClick={check}
-          disabled={!!inventory.pending}
+          disabled={!compact && !!inventory.pending}
+          aria-disabled={!!inventory.pending}
+          aria-pressed={selected}
+          selected={selected}
+          aria-busy={pending}
         >
           {compact ? (
             <strong className="tabular-nums">
               {item.time}
-              {pending && '…'}
+              {pending && (
+                <span className="absolute" aria-hidden="true">
+                  …
+                </span>
+              )}
             </strong>
           ) : (
             (pending ? 'Verificando assentos' : 'Verificar assentos') +
@@ -123,10 +157,12 @@ function ShowtimeLink({
   )
 }
 
+type FilmInventory = Inventory & { detail?: (item: Showtime) => ReactNode }
+
 type FilmTimesProps = {
   compact?: boolean
   items: Showtime[]
-  inventory: Inventory
+  inventory: FilmInventory
   blocks: ReturnType<typeof filterShowtimes>['blocks']
   label: ReturnType<typeof useCinemaRadius>['label']
   missing: Map<Showtime, string[]>
@@ -233,18 +269,35 @@ function RoomTimes({
           />
         </Suspense>
       ) : (
-        <div className="flex flex-wrap gap-2">
-          {times.map((item) => (
-            <CheckSeats
-              compact={compact}
-              key={item.id}
-              item={item}
-              inventory={inventory}
-            />
-          ))}
-        </div>
+        <TimeChoices compact={compact} items={times} inventory={inventory} />
       )}
     </div>
+  )
+}
+
+function TimeChoices({
+  compact,
+  items,
+  inventory,
+}: Pick<FilmTimesProps, 'compact' | 'items' | 'inventory'>) {
+  const [selected, select] = useState<string>()
+  const chosen = items.find((item) => item.id === selected)
+  return (
+    <>
+      <div className="flex flex-wrap gap-2">
+        {items.map((item) => (
+          <CheckSeats
+            compact={compact}
+            key={item.id}
+            item={item}
+            inventory={inventory}
+            select={compact ? () => select(item.id) : undefined}
+            selected={compact ? item.id === selected : undefined}
+          />
+        ))}
+      </div>
+      {chosen && inventory.detail?.(chosen)}
+    </>
   )
 }
 
@@ -459,19 +512,37 @@ export function Cinemas({
           {exclusions}
         </>
       )}
-      {showResults(schedules, filters, selection) && (
-        <FilmResults
-          compact={!!days}
-          inventory={inventory}
-          blocks={blocks}
-          items={results}
-          radius={radius}
-          missing={missing}
-        />
-      )}
+      {showResults(schedules, filters, selection) &&
+        (days ? (
+          <FilmChecks
+            key={JSON.stringify([
+              inventory.criteria,
+              [...filters.days],
+              filters.from,
+              filters.until,
+              radius.km,
+              radius.origin,
+              [...radius.favorites],
+              results.map(seatCheckKey),
+            ])}
+            refresh={refresh}
+            items={results}
+            radius={radius}
+            filters={filters}
+            blocks={blocks}
+            missing={missing}
+          />
+        ) : (
+          <FilmResults
+            inventory={inventory}
+            blocks={blocks}
+            items={results}
+            radius={radius}
+            missing={missing}
+          />
+        ))}
       {days && (
         <>
-          {comparison}
           {exclusions}
           {coverage}
         </>
@@ -497,6 +568,180 @@ export function Cinemas({
   )
 }
 
+type FilmProps = Pick<FilmTimesProps, 'items' | 'blocks' | 'missing'> & {
+  radius: ReturnType<typeof useCinemaRadius>
+}
+
+function resultMessage(item: Showtime, stale: boolean, excluded: boolean) {
+  if (stale) return 'Consulta expirada. Verifique novamente.'
+  if (!item.seatMap) return 'Não foi possível verificar os assentos.'
+  if (excluded) return 'Sem bloco de assentos para o grupo.'
+  return 'Mapa inconclusivo. Confira na venda oficial.'
+}
+
+// Keep the slot even if a map expires while the viewer is reading further down.
+function SeatResult({
+  item,
+  inventory,
+  ranked,
+  stale,
+}: {
+  item: Showtime
+  inventory: Inventory
+  ranked: ReturnType<typeof filterShowtimes>
+  stale: boolean
+}) {
+  const slot = useRef<HTMLDivElement>(null)
+  const block = ranked.blocks.get(item)
+  const unknown = ranked.missing.get(item)
+  const show = !!block && !stale
+  useLayoutEffect(() => {
+    const node = slot.current
+    if (!node || !show) return
+    const observer = new ResizeObserver(() => {
+      if (node.isConnected) node.style.minHeight = node.offsetHeight + 'px'
+    })
+    observer.observe(node)
+    return () => {
+      observer.disconnect()
+      if (node.contains(document.activeElement))
+        node.focus({ preventScroll: true })
+    }
+  }, [show])
+  const id = seatCheckKey(item)
+  return (
+    <div
+      ref={slot}
+      tabIndex={-1}
+      className="flex flex-col gap-2 rounded-md bg-sunken p-3"
+    >
+      <p className="text-body-m font-bold">
+        {item.time} · {dateLabel(item.day).slice(0, 5)} · {item.cinema.name} ·{' '}
+        {item.room}
+      </p>
+      <p className="text-caption text-fg-2">{ticketPrice(item)}</p>
+      {!stale && !!unknown?.length && (
+        <p className="text-caption">Conferir: {unknown.join(', ')}</p>
+      )}
+      {show ? (
+        <Suspense fallback={null}>
+          <CinemaCheckout item={item} block={block} inventory={inventory} />
+        </Suspense>
+      ) : (
+        <>
+          <p role="status">
+            {resultMessage(
+              item,
+              stale,
+              ranked.excluded.some((match) => match.item === item),
+            )}
+          </p>
+          <Button
+            variant="secondary"
+            aria-disabled={!!inventory.pending}
+            onClick={() => inventory.check({ ids: [id], purchase: false })}
+          >
+            Tentar de novo · {item.time}
+          </Button>
+        </>
+      )}
+    </div>
+  )
+}
+
+function FilmChecks({
+  refresh,
+  filters,
+  ...props
+}: FilmProps & {
+  refresh?: Refresh
+  filters: ReturnType<typeof useShowtimeFilters>
+}) {
+  const { checks, pending, read, progress, cancel } = useChecks(refresh, true)
+  const ids = [
+    ...new Set(
+      props.items.filter((item) => item.canCheckSeats).map(seatCheckKey),
+    ),
+  ]
+  const checked = props.items.flatMap((item) => {
+    const check = checks.get(seatCheckKey(item))
+    return check ? [{ ...item, seatMap: check.map }] : []
+  })
+  checked.sort(
+    (a, b) =>
+      props.radius.proximity(a.cinema) - props.radius.proximity(b.cinema),
+  )
+  const ranked = filterShowtimes(
+    checked,
+    filters.choices,
+    filters.seats,
+    () => [],
+    { showSeatRequirement: false },
+  )
+  const inventory: Inventory = { pending, check: read, criteria: '' }
+  function detail(item: Showtime) {
+    const id = seatCheckKey(item)
+    return (
+      <SeatResult
+        key={id}
+        item={item}
+        inventory={inventory}
+        ranked={ranked}
+        stale={!!checks.get(id)?.stale}
+      />
+    )
+  }
+  function individual(item: Showtime) {
+    const id = seatCheckKey(item)
+    const result = checked.find((candidate) => seatCheckKey(candidate) === id)
+    if (!result) return <p role="status">Verificando assentos · {item.time}</p>
+    return detail(result)
+  }
+  const comparing =
+    !!progress && !progress.cancelled && progress.done < progress.total
+  return (
+    <>
+      {ids.length > 0 && (
+        <div className="flex flex-col gap-2">
+          <Button
+            aria-disabled={!!pending && !comparing}
+            onClick={() =>
+              comparing ? cancel() : read({ ids, purchase: false }, true)
+            }
+          >
+            {comparing ? 'Cancelar busca' : 'Encontrar lugares juntos'}
+          </Button>
+          {progress && (
+            <>
+              <p role="status" className="text-caption">
+                {progress.cancelled ? 'Busca cancelada · ' : ''}
+                {progress.done} de {progress.total} horários · Validade de até
+                30 segundos
+              </p>
+              <div className="flex h-[52svh] max-h-[36rem] flex-col gap-3 overflow-auto">
+                {!checked.length && (
+                  <p role="status" className="text-caption text-fg-2">
+                    {comparing
+                      ? 'Buscando assentos nos mapas…'
+                      : 'Nenhum mapa consultado.'}
+                  </p>
+                )}
+                {ranked.results.map(detail)}
+                {ranked.excluded.map(({ item }) => detail(item))}
+              </div>
+            </>
+          )}
+        </div>
+      )}
+      <FilmResults
+        {...props}
+        compact
+        inventory={{ ...inventory, detail: individual }}
+      />
+    </>
+  )
+}
+
 function FilmResults({
   compact,
   inventory,
@@ -506,7 +751,7 @@ function FilmResults({
   radius,
 }: {
   items: Showtime[]
-  inventory: Inventory
+  inventory: FilmInventory
   blocks: ReturnType<typeof filterShowtimes>['blocks']
   missing: Map<Showtime, string[]>
   radius: ReturnType<typeof useCinemaRadius>

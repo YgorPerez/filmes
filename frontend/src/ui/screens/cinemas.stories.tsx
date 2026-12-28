@@ -530,3 +530,56 @@ export const CompareShowtimes: Story = {
     ).toBeDisabled()
   },
 }
+
+export const Together: Story = {
+  args: {
+    owner: 'cinema-together',
+    filmTitles: [film.title],
+    today,
+    schedules: [
+      {
+        ...schedule,
+        showtimes: ['13:10', '14:10', '15:10', '16:10', '17:10', '18:10'].map(
+          (time, i) => ({
+            ...film,
+            id: String(i + 1),
+            time,
+            canCheckSeats: true,
+          }),
+        ),
+      },
+    ],
+    refresh: async ({ ids }) =>
+      ids.map((id) =>
+        listingKey(id) === 'mooca:1'
+          ? null
+          : {
+              ...exampleMap,
+              screenWidth: 9,
+              screenCenter: 4,
+              rows: [
+                [],
+                [],
+                Array.from({ length: 9 }, (_, i) => normalSeat('C' + (i + 1))),
+              ],
+            },
+      ),
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    const plus = await page.findByRole('button', { name: 'Adicionar pessoa' })
+    for (let i = 0; i < 6; i++) await userEvent.click(plus)
+    await userEvent.click(page.getByRole('button', { name: 'Filtros' }))
+    const row = page.getByLabelText('Fileira mínima')
+    await userEvent.clear(row)
+    await userEvent.type(row, '3')
+    await userEvent.click(page.getByRole('button', { name: 'Ver horários' }))
+    await userEvent.click(
+      page.getByRole('button', { name: 'Encontrar lugares juntos' }),
+    )
+    await expect(await page.findByText(/6 de 6 horários/)).toBeVisible()
+    await expect(
+      await page.findAllByText(/C2, C3, C4, C5, C6, C7, C8.*3ª fileira/),
+    ).toHaveLength(5)
+  },
+}

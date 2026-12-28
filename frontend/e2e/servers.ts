@@ -151,6 +151,8 @@ const OPERATIONS_ADDONS = JSON.stringify(
 )
 
 function cinemaReplay(file: string): Record<string, string> {
+  if (file === 'film-comparison.e2e.ts')
+    return { E2E_FILM_CINEMAS: '1', E2E_COMPARE: '1' }
   if (file === 'film-cinemas-unavailable.e2e.ts')
     return { E2E_FILM_CINEMAS: 'offline' }
   if (file === 'film-cinemas.e2e.ts' || file === 'explore-cinema.e2e.ts')
