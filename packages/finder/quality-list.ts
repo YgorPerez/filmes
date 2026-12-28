@@ -24,6 +24,8 @@ export type QualityLine = {
   size?: string
   /** `só em inglês`, or what Automática plays now. */
   note?: string
+  /** The language `só em` names: this playback alone asks for it (#4669). */
+  language?: string
   /** What this play knows of it (#4672); none of Automática, nor while the
    * title opens. */
   proof?: QualityProof
@@ -37,7 +39,7 @@ export const lineNote = ({ note, proof }: QualityLine) =>
 export type Asked = {
   /** The quality she picked for the title; none is Automática. */
   picked?: number
-  /** She picked it for this very play, whatever language it has. */
+  /** She picked it for this very play: the ones above it have an order. */
   anyAudio?: boolean
   /** The audio languages this play asks for; `original` stands for the
    * title's own. */
@@ -62,8 +64,9 @@ export type Qualities = Omit<Asked, 'anyAudio'> & {
 /** Whether a source speaks a language she asks for; every one does when she
  * asks for none. */
 function speaker({ languages, original = [] }: Asked) {
-  const asked = languages
-    .flatMap((tag) => (tag === 'original' ? original : [tag]))
+  // No `flatMap`: the browser of an old TV has none.
+  const asked = ([] as string[])
+    .concat(...languages.map((tag) => (tag === 'original' ? original : tag)))
     .map(languageBase)
   return ({ audio = [] }: SourceDetail) =>
     !asked.length || audio.some((tag) => asked.includes(languageBase(tag)))
@@ -82,6 +85,27 @@ function distance(asked: Asked) {
     return namesNone(detail) ? 1 : 2
   }
 }
+
+/** The language `só em` names for the `copies` of one quality: none while one
+ * has, or may have, a language she asks for. The one that is `heard` now, when
+ * a copy has it, needs no other change. */
+export function onlyIn(
+  copies: readonly SourceDetail[],
+  asked: Asked,
+  heard?: string,
+) {
+  const distanceOf = distance(asked)
+  if (copies.some((copy) => distanceOf(copy) < 2)) return undefined
+  const tags = ([] as string[])
+    .concat(...copies.map(({ audio = [] }) => audio))
+    .filter(namesLanguage)
+  const same = heard && tags.find((tag) => languageBase(tag) === heard)
+  return same || tags[0]
+}
+
+/** What the row says of it. */
+export const onlyInWords = (language: string) =>
+  'só em ' + languageInWords(language)
 
 const AUTOMATIC = 'Automática'
 
@@ -128,15 +152,14 @@ export function qualityLines({
     ...[...groups]
       .sort(([a], [b]) => b - a)
       .map(([quality, { opens, copies }]) => {
-        const other = opens.audio?.find(namesLanguage)
+        const other =
+          distanceOf(opens) === 2 ? opens.audio?.find(namesLanguage) : undefined
         return {
           quality,
           label: resolutionLabel(quality),
           size: opens.size === undefined ? undefined : sizeLabel(opens.size),
-          note:
-            other && distanceOf(opens) === 2
-              ? 'só em ' + languageInWords(other)
-              : undefined,
+          note: other && onlyInWords(other),
+          language: other,
           proof: qualityProof(shown.includes(quality), copies, (next) =>
             preparing.includes(next),
           ),
@@ -184,10 +207,10 @@ export const qualityShown = (picked?: number, playing = 0) =>
  * the next one. In Automática there is one: by number, but what is known to
  * play by itself goes first, though a late addon numbered it last (#3239).
  * With a quality picked, its files come first, then the next qualities down,
- * then the ones above it, the nearest first (#4669); a quality kept from
- * another play goes down before it leaves her language, and has no order among
- * the ones above. In a height, what names no language comes between hers and
- * the others (#3778). */
+ * then the ones above it, all in her language before any in another (#4669).
+ * Above one picked for this play the nearest goes first; one kept from another
+ * play has no order there. In a height, what names no language comes after
+ * hers (#3778). */
 export function fallbackTiers(
   details: readonly SourceDetail[],
   asked: Asked,
@@ -197,15 +220,11 @@ export function fallbackTiers(
   function placeOf(detail: SourceDetail) {
     if (picked === undefined) return []
     const { resolution = 0, unplayable } = detail
-    if (unplayable) return [Infinity, Infinity, Infinity]
+    if (unplayable) return [Infinity]
     const away = distanceOf(detail)
-    if (!anyAudio) {
-      const down = resolution > picked ? Infinity : picked - resolution
-      return [Number(away === 2), down, away]
-    }
-    return resolution > picked
-      ? [Infinity, resolution, away]
-      : [picked - resolution, away, 0]
+    const above = resolution > picked
+    const down = above ? Infinity : picked - resolution
+    return [Number(away === 2), down, anyAudio && above ? resolution : 0, away]
   }
   const tiers = new Map<string, { place: number[]; files: SourceDetail[] }>()
   for (const detail of details) {

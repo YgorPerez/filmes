@@ -96,6 +96,7 @@ export const storyPlayer = {
   }),
   note: idle,
   audioChosen: idle,
+  voice: undefined,
   awaitingTap: idle,
   askedFirst: undefined,
   viewing: {

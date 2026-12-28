@@ -2180,8 +2180,7 @@ function useSource(
       reportFailure({ ...failure, file: { ...file, link } }, watchers()),
     )
   }
-  const wantedAudio = () =>
-    selectedLanguage ?? automaticLanguage(props, listed.current)
+  const wantedAudio = () => selectedLanguage ?? languageNow()
   const [pending, setPending] = useState(false)
   /** Her last pick that needs another file, and what is said of it (#3914). */
   const [picked, setPicked] = useState<PickNow>()
@@ -2231,6 +2230,22 @@ function useSource(
     toldQuality.current = undefined
     setPickedQuality(quality?.height)
   }
+  /** The voice she picked by hand: a quality she picks keeps it (#4669). */
+  const [voice, setVoice] = useState<string>()
+  /** She picked `language` by hand, or a source, which says what is heard too:
+   * no other plays in the quality she picked, or picks next. */
+  function holdVoice(language?: string) {
+    setVoice(language)
+    const { current } = exact
+    if (current)
+      exact.current = { ...current, voice: language, marked: undefined }
+  }
+  /** The language this play looks for first: the one of a row marked "só em",
+   * the voice she picked, else hers. */
+  const languageNow = () =>
+    exact.current?.marked ??
+    exact.current?.voice ??
+    automaticLanguage(props, listed.current)
   /** What a play of `files` tries, tier by tier. */
   function tiersOf(files: readonly SourceDetail[], wanted?: string) {
     return fallbackTiers(files, {
@@ -2384,7 +2399,8 @@ function useSource(
   async function askedLanguage(): Promise<AskedLanguage | undefined> {
     const { profile } = props
     const acceptedAudio = onlyAudio(profile)
-    if (!acceptedAudio || avoided.current || exact.current?.foreign) return
+    const { marked, voice } = exact.current ?? {}
+    if (!acceptedAudio || avoided.current || marked || voice) return
     try {
       await post(props, 'resolver', {
         audio: profile.preferredAudioLanguage,
@@ -2531,6 +2547,7 @@ function useSource(
     engine.activate('')
     asksAnew.current = false
     askFor()
+    setVoice(undefined)
     viewed()
   }
   /** A source found while where she stopped could not be read (#2092). */
@@ -2583,9 +2600,11 @@ function useSource(
   }
   /** Whether the title has the quality she picked. */
   function hasPicked({ sourceDetails = [], originalAudio }: Listing) {
-    const wanted = exact.current?.anyAudio
-      ? undefined
-      : automaticLanguage(props, { sourceDetails, originalAudio })
+    const { marked, voice } = exact.current ?? {}
+    const wanted =
+      marked ??
+      voice ??
+      automaticLanguage(props, { sourceDetails, originalAudio })
     return qualityHas(sourceDetails, {
       picked: exact.current?.height,
       languages: wanted ? [wanted] : [],
@@ -2704,7 +2723,7 @@ function useSource(
   /** The other language's first frame: it may not be the one she wanted. */
   function seekPreferred() {
     if (!source || source.manual || source.fileId === soughtFor.current) return
-    // She took the quality in whatever language it has.
+    // A quality she picked was looked for in all of hers already.
     if (exact.current?.anyAudio) return
     const last = previousPlay(props)
     const wanted = automaticLanguage(props, listed.current)
@@ -2724,6 +2743,7 @@ function useSource(
     // The server numbers the list by these too (#3359).
     avoidAudio: avoided.current,
     exact: exact.current,
+    requestedAudio: exact.current?.voice,
     links: [],
     failedFiles: [],
     blocked: blocked.current,
@@ -2876,10 +2896,17 @@ function useSource(
     if (beside.current) leaveBeside(beside.current)
   }
   /** Whether `file` may play here by itself: any may once she asked for
-   * another language than hers. */
-  const accepts = (file: SourceDetail) =>
-    Boolean(avoided.current || exact.current?.foreign) ||
-    mayStart(props, file, listed.current.originalAudio)
+   * another language than hers, and the one of a row marked "só em". With a
+   * voice she picked, no other. */
+  function accepts(file: SourceDetail) {
+    const { marked, voice } = exact.current ?? {}
+    if (voice) return speaks(file.audio, voice) || namesNone(file)
+    return (
+      Boolean(avoided.current) ||
+      Boolean(marked && speaks(file.audio, marked)) ||
+      mayStart(props, file, listed.current.originalAudio)
+    )
+  }
   /** Those of `files` that may be prepared beside `first`: in the same language, and
    * not tried yet. */
   function besideFiles(
@@ -2926,10 +2953,7 @@ function useSource(
     const first = source
     const last = previousPlay(props)
     if (last.picked && last.fileId === first.fileId) return
-    const wanted =
-      avoided.current || exact.current?.foreign
-        ? undefined
-        : automaticLanguage(props, listed.current)
+    const wanted = avoided.current ? undefined : languageNow()
     return besideFiles(first, first.sourceDetails, wanted).map((detail) => ({
       first,
       detail,
@@ -3108,10 +3132,12 @@ function useSource(
     searchAnew()
   }
   /** The quality she picks from now on, in this title and its other episodes;
-   * `foreign` when the list told her it is only in another language. */
-  function pickExact(height?: number, foreign = false) {
+   * `marked`, the language the list told her it is only in, is for this
+   * playback alone (#4669). */
+  function pickExact(height?: number, marked?: string) {
     keepQuality(browserStorage(), props, height)
-    askFor(height ? { height, anyAudio: true, foreign } : undefined)
+    const kept = marked ? undefined : voice
+    askFor(height ? { height, anyAudio: true, marked, voice: kept } : undefined)
   }
   /** The quality of the title now. */
   const choice = (): QualityChoice => ({
@@ -3128,7 +3154,14 @@ function useSource(
       before,
       opened === asked.exact?.height || opened === undefined
         ? asked
-        : { exact: { height: opened }, kept: opened },
+        : {
+            exact: {
+              height: opened,
+              marked: asked.exact?.marked,
+              voice: asked.exact?.voice,
+            },
+            kept: opened,
+          },
     )
     if (left === asked) return
     keepQuality(browserStorage(), props, left.kept)
@@ -3150,15 +3183,13 @@ function useSource(
     )
   }
   /** Whether a pick of `height` is what `playing` plays already. */
-  function playsQuality(playing: Source, height?: number, foreign?: boolean) {
+  function playsQuality(playing: Source, height?: number) {
     // A tap on what plays, while another file is on its way.
     if (changing)
       return height
         ? heightOf(playing) === height
         : !changing.before.exact && !playing.manual
-    const wanted = foreign
-      ? undefined
-      : automaticLanguage(props, listed.current)
+    const wanted = languageNow()
     return (
       height !== undefined &&
       !pending &&
@@ -3170,10 +3201,10 @@ function useSource(
   }
   /** Qualidade, in the player: the best source of `height` from the same
    * point; without one, Automática. */
-  async function chooseQuality(height?: number, foreign?: boolean) {
+  async function chooseQuality(height?: number, marked?: string) {
     const before = changing?.before ?? choice()
-    pickExact(height, foreign)
-    if (source && playsQuality(source, height, foreign)) {
+    pickExact(height, marked)
+    if (source && playsQuality(source, height)) {
       if (changing) cancelPick(source, true)
       // It plays already: only its list takes the new order.
       return restOfList({ ...source, more: true }, revision.current, {
@@ -3229,8 +3260,8 @@ function useSource(
     }
   }
   /** Qualidade, while the title opens (#3466): searched for at once. */
-  function searchQuality(height?: number, foreign?: boolean) {
-    pickExact(height, foreign)
+  function searchQuality(height?: number, marked?: string) {
+    pickExact(height, marked)
     forget()
     searchWith()
   }
@@ -3243,7 +3274,8 @@ function useSource(
   /** A file that plays by itself, known or found now, takes the place of the
    * one the converter gives nothing of (#3319). */
   async function playAlone(signal: AbortSignal) {
-    const check = checkOf(props, selectedLanguage, () => [
+    const only = selectedLanguage ?? exact.current?.voice
+    const check = checkOf(props, only, () => [
       ...failedFiles.current,
       ...setAside.current,
     ])
@@ -3287,7 +3319,7 @@ function useSource(
         links: links.current,
         failedFiles: leftOut(),
         blocked: blocked.current,
-        requestedAudio: selectedLanguage,
+        requestedAudio: selectedLanguage ?? exact.current?.voice,
         remaining: shown.remaining,
       })
       .catch((error: unknown) => {
@@ -3518,7 +3550,7 @@ function useSource(
       else failFile(source.fileId)
       unplayableHere.current.add(source.fileId)
     }
-    const wanted = automaticLanguage(props, listed.current)
+    const wanted = languageNow()
     if (wanted && !source?.manual && speaks(source?.audio, wanted)) {
       preferredUnplayable.current++
       if (source?.fileId && source.converted && !source.selfSufficient)
@@ -3658,12 +3690,15 @@ function useSource(
     const retry = pick && new PickRecovery(work.signal, blocked.current)
     const attempted = new Set<number>()
     const automatic = !manual && !requestedAudio
+    if (avoid) holdVoice()
+    /** The one language whose files may play: the one she asks for now, or the
+     * voice she had picked before she picked the quality (#4669). */
+    const only = () =>
+      requestedAudio ?? (automatic ? exact.current?.voice : undefined)
     /** The language an automatic play looks for first (#2578), until she
      * asks for another (#2703). */
     const preferredLanguage = () =>
-      automatic && !avoided.current && !exact.current?.foreign
-        ? automaticLanguage(props, listed.current)
-        : undefined
+      automatic && !avoided.current ? languageNow() : undefined
     /** Files this play tried and will not go back to. */
     const gone = new Set<string>()
     function lookingNote() {
@@ -3691,7 +3726,7 @@ function useSource(
         : attemptNote(tried.current + 1)
     }
     const recovery = {
-      requestedAudio,
+      requestedAudio: only(),
       avoidAudio: avoided.current,
       exact: exact.current,
       listed: (found: Listing) => {
@@ -3803,7 +3838,7 @@ function useSource(
         }
         const check = previewCheck(
           candidate,
-          requestedAudio,
+          only(),
           (result) => {
             window.clearTimeout(timeout)
             work.signal.removeEventListener('abort', cancel)
@@ -3811,7 +3846,7 @@ function useSource(
           },
           () => {
             if (candidate.fileId)
-              mismatches.current.add(requestedAudio + ':' + candidate.fileId)
+              mismatches.current.add(only() + ':' + candidate.fileId)
           },
           pick?.kind === 'quality' ? heightOf(candidate) : undefined,
         )
@@ -3856,7 +3891,10 @@ function useSource(
       if (automatic) files = files.filter(accepts)
       if (files.length < least || !source || source.local || source.supplied)
         return
-      const wanted = requestedAudio ?? props.profile.preferredAudioLanguage
+      const wanted =
+        requestedAudio ??
+        preferredLanguage() ??
+        props.profile.preferredAudioLanguage
       try {
         const { value } = await raceSources({
           candidates: files,
@@ -4349,6 +4387,8 @@ function useSource(
           drop()
           if (asked && asked !== heightOf(playing)) throw new NoSource()
           relist(playing, playing.sourceDetails ?? [], found, playing.fileId)
+          // Now it plays for its quality: another copy takes over from it.
+          if (asked) setSource((now) => now && { ...now, manual: undefined })
           return undefined
         }
         if (!takesOver(asked, heightOf(found), heightOf(playing))) {
@@ -4524,9 +4564,10 @@ function useSource(
       work.signal.removeEventListener('abort', letGo)
       if (version !== revision.current) return
       setReplacement(undefined)
-      show(chosen, false, requestedAudio)
+      show(chosen, false, only() ?? exact.current?.marked)
     } else await resume(chosen, version)
     if (version !== revision.current) return
+    if (manual) holdVoice(requestedAudio)
     if (pick?.kind === 'quality') endChoice('changed', before, heightOf(chosen))
     // Until the new source shows: the wait it ends is still on (#3237).
     setRecovering('')
@@ -4748,6 +4789,8 @@ function useSource(
         : undefined,
     chooseQuality,
     searchQuality,
+    voice,
+    holdVoice,
     searchWith,
     close,
     settle,
@@ -4888,12 +4931,18 @@ const saysNoMore = (error: unknown) =>
 /** The quality a play asks for beside the ceiling (#3652). */
 type ExactQuality = {
   height: number
-  /** She picked it for this very play: every file of it, in any language,
-   * goes before the next quality down. */
+  /** She picked it for this very play. */
   anyAudio?: boolean
-  /** She knew it has no file in her language. */
-  foreign?: boolean
+  /** The language of the row she picked, marked "só em": hers has no file of
+   * it. It is the first of this playback, and nothing keeps it (#4669). */
+  marked?: string
+  /** The voice she had picked by hand, in place of `marked`: no other plays. */
+  voice?: string
 }
+
+/** Her languages under "Só estes", after the one of a row marked "só em". */
+const withMarked = (hers?: readonly string[], marked?: string) =>
+  hers && marked ? [marked, ...hers] : hers
 
 type Listed = Pick<Source, 'next' | 'sourceDetails'>
 const detailOf = ({ next, sourceDetails }: Listed) =>
@@ -5339,19 +5388,22 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
       'resolver',
       {
         ...data,
+        ...(exact?.marked && { audio: exact.marked }),
         capabilities: { ...capabilities, ...ofLinks, skipUnplayable: true },
         expectedFile,
         requestedAudio,
         // "Só estes": the server starts no other language by itself (#3937).
         acceptedAudio:
-          manual || requestedAudio || avoidAudio || exact?.foreign
+          manual || requestedAudio || avoidAudio
             ? undefined
-            : onlyAudio(props.profile),
+            : withMarked(onlyAudio(props.profile), exact?.marked),
         avoidAudio,
         // Said, or the server takes a phone for an old app that picked (#3359).
         pickedQuality: false,
         exactQuality: exact?.height,
         anyAudio: exact?.anyAudio,
+        // `audio` says the language of a row marked "só em".
+        marksAudio: exact?.anyAudio,
         preferredFile: lastFile,
         pickedFile: (lastFile && last.picked) || undefined,
         manual,
@@ -6022,6 +6074,7 @@ export function usePlayer(
   const {
     searchWith,
     searchQuality,
+    holdVoice,
     close,
     found,
     stalledVideo,
@@ -6458,7 +6511,10 @@ export function usePlayer(
       ...(reader === 'proxy' && { format: reader }),
     })
     if (failed) tell('wrong_audio', { audio: language })
-    else heard.current.set(fileId, { language, hers: true })
+    else {
+      heard.current.set(fileId, { language, hers: true })
+      controls.holdVoice(language)
+    }
   }
   /** Only the converter keeps her language from playing here (#3004). */
   const converterOut = Boolean(
@@ -6480,6 +6536,7 @@ export function usePlayer(
       audio: audio === 'original' ? undefined : audio,
     }
     pick((now) => ({ ...now, audio }))
+    holdVoice(pickedTracks.current.audio)
     searchWith()
   }
   /** Another subtitle while the title opens, or null for none: it waits for
