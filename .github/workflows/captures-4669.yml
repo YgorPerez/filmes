@@ -1,7 +1,6 @@
 # Before and after pictures for the tickets of #4669, on a throwaway branch
-# that is never merged. Each ticket is one entry of the matrix, with its specs
-# in `captures/<ticket>-specs/`: they take the place of the e2e files of the
-# same names in the runner's checkout, because the e2e server is set up by name.
+# that is never merged. This push takes the native ones of #4672; the site's and
+# the Chromecast's came from the version of this file before it.
 name: Captures 4669
 'on':
   push:
@@ -10,25 +9,11 @@ permissions:
   contents: read
 jobs:
   captures:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - ticket: 4671
-            before: 546c17a3330d5652a4a104a51dd1d1fdbacfca62
-            after: 7635135d82de85e45d104407de01e4d6d4c85a1c
-            pictures: 7
-          - ticket: 4672
-            before: 7635135d82de85e45d104407de01e4d6d4c85a1c
-            after: 18230ef1f6f6ab1b6fe4405216a3b3c08da85ba9
-            pictures: 7
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     env:
-      TICKET: ${{ matrix.ticket }}
-      BEFORE: ${{ matrix.before }}
-      AFTER: ${{ matrix.after }}
-      PICTURES: ${{ matrix.pictures }}
+      BEFORE: 7635135d82de85e45d104407de01e4d6d4c85a1c
+      AFTER: 18230ef1f6f6ab1b6fe4405216a3b3c08da85ba9
     steps:
       - uses: actions/checkout@v4
         with:
@@ -36,12 +21,12 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: ${{ matrix.before }}
+          ref: 7635135d82de85e45d104407de01e4d6d4c85a1c
           path: before
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: ${{ matrix.after }}
+          ref: 18230ef1f6f6ab1b6fe4405216a3b3c08da85ba9
           path: after
           persist-credentials: false
       - uses: pnpm/action-setup@v4
@@ -50,57 +35,70 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Install both commits
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+      - run: sudo apt-get update -q && sudo apt-get install -yq imagemagick
+      - name: Capture both with the module's own tests
+        env:
+          GRADLE_OPTS: -Dorg.gradle.caching=true
         run: |
-          for side in before after; do
-            (cd "$side" && pnpm install --frozen-lockfile)
+          for side in after before; do
+            export CAPTURES="$PWD/out/$side"
+            mkdir -p "$CAPTURES"
+            cp specs/captures/4672-native/QualityCaptures.kt \
+              "$side/packages/finder/modules/finder-device/android/src/test/java/"
+            (
+              cd "$side"
+              pnpm install --frozen-lockfile
+              cd packages/finder
+              pnpm run prebuild
+              cd android
+              ./gradlew --no-daemon --init-script ../kotlin-forks.gradle \
+                -PfinderNoEngine :finder-device:testDebugUnitTest --rerun \
+                --tests cloud.temestudo.finder.QualityCaptures
+            )
+            for device in phone-upright phone-sideways tv; do
+              for state in 1-start 2-1080p-preparing 3-480p-refused; do
+                picture="$CAPTURES/$device-$state.png"
+                colours="$(identify -format '%k' "$picture")"
+                echo "$side $device-$state: $colours colours"
+                [ "$colours" -gt 50 ]
+              done
+            done
           done
-      - name: Capture both, with no network but the machine's own
+      - name: What the tests said
+        if: ${{ !cancelled() }}
         run: |
-          specs="$PWD/specs/captures/$TICKET-specs"
-          names="$(cd "$specs" && ls -- *.e2e.ts | xargs)"
-          for side in before after; do
-            cp "$specs"/*.e2e.ts "$side/frontend/e2e/"
-            mkdir -p "out/$side"
-            sudo unshare --net -- bash -c '
-              ip link set lo up
-              # An address that leads nowhere: with none, Chrome is offline,
-              # and the pages wait for a connection.
-              ip link add outside type veth peer name nowhere
-              ip addr add 192.0.2.1/24 dev outside
-              ip link set outside up
-              ip link set nowhere up
-              cd "$1" && exec sudo -u "$2" env PATH="$3" HOME="$4" CI=true \
-                E2E_SCREENSHOTS="$5" E2E_SPECS="$6" \
-                pnpm --filter frontend exec playwright test --project desktop --workers=1
-            ' -- "$PWD/$side" "$USER" "$PATH" "$HOME" "$PWD/out/$side" "$names"
-            count="$(find "out/$side" -name '*.png' | wc -l)"
-            echo "$side: $count pictures"
-            [ "$count" -eq "$PICTURES" ]
+          for side in after before; do
+            results="$side/packages/finder/modules/finder-device/android/build/test-results/testDebugUnitTest"
+            [ -d "$results" ] || continue
+            echo "== $side"
+            cut -c1-300 "$results"/*QualityCaptures.xml | grep -vE '^\s+at (org.junit|org.gradle|java|jdk|org.robolectric)' | head -150
           done
       - name: Describe and sum
         run: |
-          cp "specs/captures/$TICKET-specs/README.md" out/README.md
+          cp specs/captures/4672-native/README.md out/README.md
           printf '\n- `before/`: %s\n- `after/`: %s\n' "$BEFORE" "$AFTER" >> out/README.md
           cd out && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: captures-${{ matrix.ticket }}
+          name: captures-4672-native
           path: out
           if-no-files-found: error
           retention-days: 90
   look:
     needs: captures
-    strategy:
-      fail-fast: false
-      matrix:
-        ticket: [4671, 4672]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: captures-${{ matrix.ticket }}
+          name: captures-4672-native
           path: art
       - name: Check the sums
         run: cd art && sha256sum -c SHA256SUMS && cat SHA256SUMS README.md
