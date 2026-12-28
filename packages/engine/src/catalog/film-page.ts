@@ -41,7 +41,12 @@ import { sessionDuration } from '../sessions/file.ts'
 import { imdbRatingLabel, votesText } from '../billboard/billboard.ts'
 import { withPictures } from './reason-pictures.ts'
 import { cardsWithPosters, titleCard } from './same-work.ts'
-import { titleSpan, type TitleSpan } from './search.ts'
+import {
+  placeholdersIn,
+  seasonsIn,
+  type PlaceholderServices,
+} from './placeholder-seasons.ts'
+import { seasonsByShow, titleSpan, type TitleSpan } from './search.ts'
 import {
   filmTitles,
   titleColumnsSql,
@@ -178,7 +183,6 @@ const tileRow = (row: Row) => {
       year: numOrNull(row, 'ano'),
       runtimeMinutes:
         kind.kind === 'film' ? numOrNull(row, 'duracao_min') : null,
-      seasonCount: numOrNull(row, 'season_count'),
       ...kind,
       imdbRating: numOrNull(row, 'nota_imdb'),
     },
@@ -193,7 +197,7 @@ export const filmTileMeta = (
 ): Effect.Effect<
   ReadonlyArray<FilmTileMeta>,
   EngineError | SqliteError,
-  Sqlite | Tmdb | Run
+  Sqlite | PlaceholderServices
 > =>
   Effect.gen(function* () {
     if (ids.length === 0) return []
@@ -202,10 +206,7 @@ export const filmTileMeta = (
     const rows = yield* sqlite.read((db) =>
       db.all(
         `SELECT f.id, f.ano, ${titleKindSql('f')}, f.nota_imdb, f.duracao_min,
-                CASE WHEN f.kind = 'show' THEN
-                  (SELECT nullif(count(DISTINCT temporada), 0) FROM episodios
-                   WHERE serie_id = f.id AND temporada > 0)
-                END AS season_count, ${titleColumnsSql('f')}
+                ${titleColumnsSql('f')}
            FROM filmes f
           WHERE f.id IN (SELECT value FROM json_each(?))`,
         JSON.stringify(unique),
@@ -213,6 +214,14 @@ export const filmTileMeta = (
     )
     const rowsById = new Map(rows.map((row) => [text(row, 'id'), tileRow(row)]))
     if (rowsById.size === 0) return []
+    const seasons = yield* sqlite.read((db) =>
+      seasonsByShow(
+        db,
+        [...rowsById].flatMap(([id, { meta }]) =>
+          meta.kind === 'show' ? [id] : [],
+        ),
+      ),
+    )
     const cards = yield* cardsWithPosters([...rowsById.keys()])
     const tiles: FilmTileMeta[] = []
     for (const id of ids) {
@@ -223,6 +232,7 @@ export const filmTileMeta = (
         id,
         title: filmTitles(row.names, card?.titlePt ?? null).title,
         poster: card?.poster?.replace('/w185/', '/w342/') ?? null,
+        seasonCount: seasons.get(id) || null,
         ...row.meta,
       })
     }
@@ -237,7 +247,7 @@ export const filmCards = (
 ): Effect.Effect<
   ReadonlyArray<PublicFilmCard>,
   EngineError | SqliteError,
-  Sqlite | Environment | Tmdb | Run
+  Sqlite | Environment | PlaceholderServices
 > =>
   Effect.gen(function* () {
     const sqlite = yield* Sqlite
@@ -421,7 +431,7 @@ export const filmCard = (
 ): Effect.Effect<
   FilmCard,
   EngineError | SqliteError,
-  Sqlite | Environment | Tmdb | Run | DataStore
+  Sqlite | Environment | PlaceholderServices
 > =>
   Effect.gen(function* () {
     const sqlite = yield* Sqlite
@@ -778,6 +788,9 @@ export interface FilmPage extends TitleKindMark {
   readonly endYear: number | null
   /** A show's seasons with their episodes; empty for a film. */
   readonly seasons: ReadonlyArray<ShowSeason>
+  /** The seasons to come that are only a placeholder (#4950), out of `seasons`
+   * and of every count: for a link to one of their Episódios. */
+  readonly placeholders?: ReadonlyArray<ShowSeason>
   /** The Brazilian title (`titulo_br`), else TMDB's pt-BR title, else
    * the original. */
   readonly title: string
@@ -1306,6 +1319,27 @@ const catalogPage = (
     )
   })
 
+/** `page` with the seasons of `hidden` apart. Her next Episódio is none when
+ * it would be one of them: they are the last ones. */
+const withoutPlaceholders = (
+  page: FilmPage,
+  hidden: ReadonlySet<string>,
+): FilmPage => {
+  const isHidden = ({ episodes }: ShowSeason) =>
+    episodes.some(({ episode }) => hidden.has(episode))
+  const { viewer } = page
+  const next = viewer?.progress?.next
+  return {
+    ...page,
+    seasons: page.seasons.filter((season) => !isHidden(season)),
+    placeholders: page.seasons.filter(isHidden),
+    viewer:
+      viewer?.progress && next && hidden.has(next.episode)
+        ? { ...viewer, progress: { ...viewer.progress, next: null } }
+        : viewer,
+  }
+}
+
 /** The page of a film, from the cache of results when the data did not
  * change (#890). Fails as `computeFilmPage`; a page that warned (no TMDB
  * key, a source down) is never kept. */
@@ -1321,17 +1355,26 @@ export const filmPage = (request: FilmPageRequest): PageEffect<FilmPage> =>
       computeFilmPage(request),
     )
     if (!page.seasons.length) return page
+    const hidden = yield* (yield* Sqlite).read((db) =>
+      placeholdersIn(
+        db,
+        new Map([
+          [page.id, seasonsIn(page.seasons.flatMap((s) => s.episodes))],
+        ]),
+        request.viewer === undefined ? [] : [request.viewer],
+      ),
+    )
     const dated = yield* episodeCalendar(
       page.id,
       page.seasons.map((s) => s.number),
     )
-    return {
-      ...page,
-      seasons: page.seasons.map((season) => ({
-        ...season,
-        episodes: season.episodes.map(dated),
-      })),
-    }
+    const seasons = page.seasons.map((season) => ({
+      ...season,
+      episodes: season.episodes.map(dated),
+    }))
+    return hidden.size === 0
+      ? { ...page, seasons }
+      : withoutPlaceholders({ ...page, seasons }, hidden)
   })
 
 // The name page (#474): the films in the Catálogo of anyone a title's page names, one list per role, newest first.
