@@ -1,4 +1,10 @@
-import { type AirDate, asksAirDate } from './dates.ts'
+import {
+  AIRED_WAIT_MS,
+  type AirDate,
+  airedByNow,
+  asksAirDate,
+  type AtTheEnd,
+} from './dates.ts'
 import {
   PlaybackLifecycle,
   ProgressOwner,
@@ -911,6 +917,8 @@ export type Source = {
     title: string
     missing?: { episode: string; code: string }
   }
+  /** The Episódio that follows, when it had not aired as this one opened. */
+  stillToAir?: string
   url: string
   fileId?: string
   linkId?: string
@@ -4619,6 +4627,9 @@ function useSource(
   }
   return {
     supply,
+    /** The Episódio withheld as this one opened airs today by now (#4691). */
+    aired: (nextEpisode: NonNullable<Source['nextEpisode']>) =>
+      setSource((now) => now && { ...now, nextEpisode, stillToAir: undefined }),
     askedFirst: asking.asked,
     another,
     /** How to ask the converter again for what it did not give (#3391). */
@@ -4818,10 +4829,17 @@ const heightOf = (source: Listed) => detailOf(source)?.resolution
 /** What the server says around the file that already plays; an answer for
  * another file leaves out what is that file's. */
 function around(answer: Source, playing: string | undefined): Partial<Source> {
-  const { nextEpisode, allEpisodes, seasonEpisodes, markers, originalAudio } =
-    answer
+  const {
+    nextEpisode,
+    stillToAir,
+    allEpisodes,
+    seasonEpisodes,
+    markers,
+    originalAudio,
+  } = answer
   const title = {
     nextEpisode,
+    stillToAir,
     allEpisodes,
     seasonEpisodes,
     markers,
@@ -6650,13 +6668,9 @@ export function useViewing(props: FilmPlayerProps) {
   }
 }
 
-/** Asks the site again whether `next` is still to air, by what it knows as
- * this Episódio ends (#4413). With no answer the count goes on. */
-async function stillWaits(
-  props: FilmPlayerProps,
-  next: string,
-  signal: AbortSignal,
-) {
+/** What the site knows of the next Episódio by now, as this one ends; none
+ * when no answer came. */
+async function askAtTheEnd(props: FilmPlayerProps, signal: AbortSignal) {
   try {
     const answer = await post(
       props,
@@ -6665,13 +6679,43 @@ async function stillWaits(
       undefined,
       signal,
     )
-    const { stillToAir } = (await answer.json()) as { stillToAir?: string }
-    return stillToAir === next
+    return (await answer.json()) as AtTheEnd<NonNullable<Source['nextEpisode']>>
   } catch (error) {
-    if (!signal.aborted)
-      reportFailure({ operation: 'playback', code: errorCode(error) })
-    return false
+    // `gone` is her leaving the end, which is no failure.
+    if (signal.reason !== GONE)
+      reportFailure({
+        operation: 'playback',
+        code: error instanceof PlaybackProblem ? error.code : kindOf(error),
+      })
+    return undefined
   }
+}
+const GONE = 'gone'
+
+/** While the end of an Episódio is on screen, from its credits on: whether
+ * the one `withheld` as it opened airs today by now (#4691). Its component
+ * mounts again at the very end, for a day that turned during the credits. */
+export function useWithheld(
+  withheld: string,
+  props: FilmPlayerProps,
+  aired: (next: NonNullable<Source['nextEpisode']>) => void,
+) {
+  const decide = useEffectEvent(async (signal: AbortSignal) => {
+    const next = airedByNow(withheld, await askAtTheEnd(props, signal))
+    if (next && !signal.aborted) aired(next)
+  })
+  useEffect(() => {
+    const asking = new AbortController()
+    const late = window.setTimeout(
+      () => asking.abort(new DOMException('late', 'TimeoutError')),
+      AIRED_WAIT_MS,
+    )
+    void decide(asking.signal).finally(() => window.clearTimeout(late))
+    return () => {
+      window.clearTimeout(late)
+      asking.abort(GONE)
+    }
+  }, [])
 }
 
 const COUNTDOWN = 10
@@ -6714,8 +6758,9 @@ export function useCountdown(
     }
   }, [running, cancel])
   const asks = autoplay && asksAirDate(next)
-  const waits = useEffectEvent((signal: AbortSignal) =>
-    stillWaits(props, next.episode, signal),
+  const waits = useEffectEvent(
+    async (signal: AbortSignal) =>
+      (await askAtTheEnd(props, signal))?.stillToAir === next.episode,
   )
   useEffect(() => {
     if (!asks) return
@@ -6723,7 +6768,7 @@ export function useCountdown(
     void waits(gone.signal).then((held) => {
       if (held && !gone.signal.aborted) cancel()
     })
-    return () => gone.abort()
+    return () => gone.abort(GONE)
   }, [asks, cancel])
   return { seconds, cancel, start }
 }

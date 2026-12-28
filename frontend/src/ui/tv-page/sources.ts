@@ -4,7 +4,7 @@ import { languageBase, languageName } from '@filmes/finder/subtitles'
 import type { AskedLanguage } from '@filmes/finder/ask-language'
 import type { SourceDetail } from '@filmes/finder/source-details'
 import { requestFailure, type Troubles, troubles } from './trouble'
-import type { AirDate } from '@filmes/finder/dates'
+import type { AirDate, AtTheEnd } from '@filmes/finder/dates'
 import type { Film } from './player'
 import { type Answer, type Asking, failureOf, isRead } from './site'
 
@@ -68,6 +68,7 @@ export type Found = {
   /** Who lists it, for the anonymous counts. */
   provider: string
   nextEpisode?: Episode
+  stillToAir?: string
 }
 /** Why there is no other: the resolver's word, and how many were tried. */
 export type NoSource = {
@@ -79,9 +80,9 @@ export type NoSource = {
 export type PickResult = Found | NoSource['error'] | undefined
 export type Sources = {
   trouble: Troubles
-  /** The Episódio that follows, when the site by now knows that it has not
-   * aired yet. */
-  waits: () => Promise<string | undefined>
+  /** What the site knows by now of the Episódio that follows; none with no
+   * answer, or a later one than `limit`, in ms. */
+  atTheEnd: (limit?: number) => Promise<AtTheEnd<Episode> | undefined>
   beside?: (
     first: Found,
     cancel: AbortController,
@@ -142,7 +143,7 @@ function heard(
     : { audio: [...codes][0] }
 }
 function fileOf(said: Resolved, wanted: string, only: boolean): Found {
-  const { url, next, nextEpisode, sourceDetails = [] } = said
+  const { url, next, nextEpisode, stillToAir, sourceDetails = [] } = said
   const detail: Partial<SourceDetail> =
     sourceDetails.find((each) => each.next === next) ?? {}
   return {
@@ -161,6 +162,7 @@ function fileOf(said: Resolved, wanted: string, only: boolean): Found {
     release: detail.release,
     provider: detail.addons?.[0] ?? 'unknown',
     nextEpisode,
+    stillToAir,
   }
 }
 /** Whether the server wrote it: a gateway answers in words, or in a shape of its
@@ -232,9 +234,12 @@ export function fileSources(
   return {
     end,
     trouble,
-    async waits() {
-      const answer = await resolve({ navigationOnly: true })
-      if (isRead(answer)) return (answer.body as Resolved).stillToAir
+    async atTheEnd(limit) {
+      const late = new AbortController()
+      const timer = limit && setTimeout(() => late.abort(), limit)
+      const answer = await resolve({ navigationOnly: true }, late)
+      clearTimeout(timer)
+      if (isRead(answer)) return answer.body as AtTheEnd<Episode>
       trouble('source', requestFailure(answer))
     },
     async pick({ next, fileId }, _, cancel) {

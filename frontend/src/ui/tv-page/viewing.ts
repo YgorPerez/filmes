@@ -1,3 +1,4 @@
+import { AIRED_WAIT_MS, airedByNow } from '@filmes/finder/dates'
 import { errorCode } from '@filmes/finder/failure-report'
 import {
   PlaybackLifecycle,
@@ -680,7 +681,25 @@ export class Viewing {
   private _finish() {
     this._life.finish()
     const episode = this._next()
-    if (!episode) return this._given.over()
+    if (episode) return this._offerNext(episode)
+    const withheld = this._found!.stillToAir
+    if (!withheld) return this._given.over()
+    void this.save()
+    void this._decide(withheld)
+  }
+  /** Whether the episode withheld as this one opened airs today by now
+   * (#4691). Unless she went back into this one meanwhile. */
+  private async _decide(withheld: string) {
+    const mine = this._turn
+    const answer = await this._files!.atTheEnd(AIRED_WAIT_MS)
+    const ended = this._view.at === 'playing' && this._life.hasEnded
+    if (mine !== this._turn || !ended) return
+    this._found!.nextEpisode = airedByNow(withheld, answer)
+    const episode = this._next()
+    if (episode) this._offerNext(episode)
+    else this._given.over()
+  }
+  private _offerNext(episode: Episode) {
     void this.save()
     // It jumps no episode by itself.
     const { autoplay } = this._tastes
@@ -692,8 +711,9 @@ export class Viewing {
     // Nobody knew its day as this one opened (#4413): the count stops when
     // the site by now says that it is still to air.
     const mine = this._turn
-    void this._files!.waits().then((waits) => {
-      if (waits === episode.episode && mine === this._turn) this.cancel()
+    void this._files!.atTheEnd().then((answer) => {
+      if (answer?.stillToAir === episode.episode && mine === this._turn)
+        this.cancel()
     })
   }
   private _count() {
