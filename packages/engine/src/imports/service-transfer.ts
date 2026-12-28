@@ -64,10 +64,13 @@ import {
   type Account,
 } from './service-lease.ts'
 import {
+  digest,
+  keepWithheld,
   limitsOf,
   readLimits,
   writeLimits,
   type Limits,
+  type Withheld,
 } from './service-limits.ts'
 import {
   currentSeen,
@@ -83,9 +86,13 @@ import {
   fitted,
   isWide,
   leftThere,
+  onlyThat,
+  shares,
   toldAll,
   type Due,
   type Going,
+  type Left,
+  type Names,
 } from './service-entry.ts'
 import { readAndBring, reloadFacts } from './service-sync.ts'
 import {
@@ -350,6 +357,10 @@ interface Known {
   readonly inPart: ReadonlySet<string>
   /** Whether it has, or may have, watches the agreement does not know. */
   readonly more: (title: ServiceTitle, holder: string) => boolean
+  /** Whether it has some for sure. */
+  readonly sure: (title: ServiceTitle, holder: string) => boolean
+  /** The numbers of each entry of her list there placed on a title. */
+  readonly named: ReadonlyMap<string, readonly ServiceTitle['ids'][]>
 }
 
 const knownOf = Effect.fnUntraced(function* (
@@ -386,16 +397,15 @@ const knownOf = Effect.fnUntraced(function* (
     list.flatMap(({ key, title }) => (partial.has(key) ? [shown(title)] : [])),
   )
   const waits = waiting.filter(({ entry }) => entry.watched.length > 0)
-  const unknown = new Set([
-    ...partial,
-    ...waits.flatMap(({ entry: { key, ids } }) => [
-      key,
-      `${base}:${ids[base]}`,
-    ]),
-  ])
+  const waitingKeys = new Set(
+    waits.flatMap(({ entry: { key, ids } }) => [key, `${base}:${ids[base]}`]),
+  )
   const unplaced = new Set(
     waits.flatMap(({ title }) => (title ? [shown(title)] : [])),
   )
+  const sure = (title: ServiceTitle, holder: string) =>
+    waitingKeys.has(`${base}:${title.ids[base]}`) ||
+    (!title.anime && unplaced.has(holder))
   return {
     limits,
     lacking: new Map(
@@ -410,8 +420,15 @@ const knownOf = Effect.fnUntraced(function* (
       (!title.anime && titles.has(holder)),
     inPart,
     more: (title, holder) =>
-      unknown.has(`${base}:${title.ids[base]}`) ||
-      (!title.anime && (inPart.has(holder) || unplaced.has(holder))),
+      sure(title, holder) ||
+      partial.has(`${base}:${title.ids[base]}`) ||
+      (!title.anime && inPart.has(holder)),
+    sure,
+    named: new Map(
+      [...Map.groupBy(list, ({ title }) => shown(title))].map(
+        ([title, entries]) => [title, entries.map(({ ids }) => ids)],
+      ),
+    ),
   } satisfies Known
 })
 
@@ -437,6 +454,7 @@ const entriesGoing = Effect.fnUntraced(function* (
   },
 ) {
   const { id } = service
+  const base = service.numbers[0]!
   const holderOf = (row: Observation) => places.get(row.id)?.ids.imdb ?? row.id
   const entryOf = ({ row, title }: Due) =>
     JSON.stringify([holderOf(row), title.ids])
@@ -451,16 +469,22 @@ const entriesGoing = Effect.fnUntraced(function* (
     if (title) rows.push({ place, row, title })
     else if (row.value !== null) loose.add(`${row.field} ${holder}`)
   }
-  const known = Map.groupBy(rows, entryOf)
+  const byEntry = Map.groupBy(rows, entryOf)
   const taken = due.flatMap(({ row: { field, value }, title }) =>
     value === null || field === 'state' ? [{ field, title }] : [],
+  )
+  // What was kept back stays so while nothing moved there: her whole list would
+  // say the same again. It saves that question, and no removal goes by it.
+  const at = read?.cursor ? digest(read.cursor) : null
+  const before = is.limits.withheld
+  const known = new Map(
+    at !== null && before?.at === at ? Object.entries(before.left) : [],
   )
   // A list of changes says nothing of most titles, and what goes for good goes
   // only by what is there now. Her whole list is asked once.
   let now = read
   let asked = read?.whole ?? service.read === null
-  const nowOf = Effect.fnUntraced(function* (title: ServiceTitle) {
-    if (asked || (now && toldAll(now, title))) return now
+  const askAll = Effect.fnUntraced(function* () {
     asked = true
     const whole = yield* service.read!(slug, null, lease).pipe(
       Effect.catch((failure) =>
@@ -468,56 +492,131 @@ const entriesGoing = Effect.fnUntraced(function* (
       ),
     )
     now = whole === ACCESS_REVOKED ? null : whole
-    return now
   })
-  const going: Going[] = []
-  for (const [entry, own] of Map.groupBy(due, entryOf)) {
-    const [{ row, title }] = own as [Due]
-    const holder = holderOf(row)
-    const all = known.get(entry)!
-    const listed = is.has(title, holder)
-    // What she undid there, and does not have here.
-    const stays = (field: Observation['field']) =>
-      loose.has(`${field} ${holder}`) ||
-      all.some(
-        (one) =>
-          one.row.field === field &&
-          one.row.value === null &&
-          one.row.observed[id] != null &&
-          !own.some(({ place }) => place === one.place),
-      )
-    const plan = (has?: { watched: boolean; rated: boolean }) =>
-      fitted(id, {
-        due: own,
-        rows: all,
-        more: has?.watched || is.more(title, holder) || stays('watched'),
-        noted: has?.rated || stays('rated'),
-        listed,
-        // The parts of a split show have a state each.
-        unstated:
-          (mapped.get(holder)?.length ?? 0) > 1
-            ? undefined
-            : { id: holder, kind: title.kind === 'film' ? 'film' : 'show' },
-      })
-    // A film the service never had has no watch to lose.
-    const there =
-      listed || all.some((one) => one.row.observed[id] ?? one.row.sent?.[id])
-    const wide = ({ change }: Going) =>
-      isWide(change) && (there || change.change !== 'state')
-    const goes = plan()
-    if (!goes.some(wide)) {
-      going.push(...goes)
-      continue
-    }
-    const left = leftThere(yield* nowOf(title), title, taken)
-    const clear = left && !Object.values(left).some((is) => is)
-    going.push(
-      ...(clear
-        ? goes
-        : (left ? plan(left) : goes).filter((one) => !wide(one))),
+  /** What the service has of a title besides what leaves, by this run's read,
+   * or as it was remembered (`kept`), which proves nothing. */
+  const leftOf = Effect.fnUntraced(function* (names: Names) {
+    const what = digest(
+      JSON.stringify([
+        names.map(({ ids }) => ids),
+        taken.filter((one) => names.some((name) => shares(one.title, name))),
+      ]),
     )
+    if (!asked && !(now && names.every((name) => toldAll(now!, name)))) {
+      const left = known.get(what)
+      if (left !== undefined) return { what, left, kept: true }
+      yield* askAll()
+    }
+    return { what, left: leftThere(now, names, taken), kept: false }
+  })
+  /** What goes, by what the service told until now. `proofs` are the cursors
+   * of the reads that let a removal of a whole title go. */
+  const decided = Effect.fnUntraced(function* () {
+    const going: Going[] = []
+    const whole = new Set<Going>()
+    const proofs = new Set<string | null>()
+    const withheld: Record<string, Left | null> = {}
+    for (const [entry, own] of Map.groupBy(due, entryOf)) {
+      const [{ row, title }] = own as [Due]
+      const holder = holderOf(row)
+      const all = byEntry.get(entry)!
+      const listed = is.has(title, holder)
+      // What she undid there, and does not have here.
+      const stays = (field: Observation['field']) =>
+        loose.has(`${field} ${holder}`) ||
+        all.some(
+          (one) =>
+            one.row.field === field &&
+            one.row.value === null &&
+            one.row.observed[id] != null &&
+            !own.some(({ place }) => place === one.place),
+        )
+      const plan = (has?: Left) => {
+        const sure = has?.watched || is.sure(title, holder) || stays('watched')
+        return fitted(id, {
+          due: own,
+          rows: all,
+          more: sure || is.more(title, holder),
+          sure,
+          noted: has?.rated || stays('rated'),
+          listed,
+          // The parts of a split show have a state each.
+          unstated:
+            (mapped.get(holder)?.length ?? 0) > 1
+              ? undefined
+              : { id: holder, kind: title.kind === 'film' ? 'film' : 'show' },
+        })
+      }
+      // A film the service never had has no watch to lose.
+      const there =
+        listed || all.some((one) => one.row.observed[id] ?? one.row.sent?.[id])
+      const wide = ({ change }: Going) =>
+        isWide(change) && (there || change.change !== 'state')
+      const goes = plan()
+      if (!goes.some(wide)) {
+        going.push(...goes)
+        continue
+      }
+      // It may have the title by other numbers than the ones it goes with.
+      const names = [
+        title,
+        ...(title.anime ? [] : (is.named.get(holder) ?? [])).map((ids) => ({
+          ...title,
+          ids,
+        })),
+      ]
+      const { what, left, kept } = yield* leftOf(names)
+      if (!kept && left && !Object.values(left).some((is) => is)) {
+        proofs.add(now!.cursor)
+        for (const one of goes) {
+          if (!wide(one)) {
+            going.push(one)
+            continue
+          }
+          const change = onlyThat(one.change, now!, names, base)
+          const out = { ...one, change }
+          going.push(out)
+          whole.add(out)
+        }
+        continue
+      }
+      // A read that failed says nothing, and is made again.
+      if (kept || now !== null) withheld[what] = left
+      going.push(...(left ? plan(left) : goes).filter((one) => !wide(one)))
+    }
+    return { going, whole, proofs, withheld }
+  })
+  /** Whether nothing moved there since the reads the removals go by; null
+   * when it does not say. */
+  const isStill = Effect.fnUntraced(function* (proofs: Set<string | null>) {
+    if (!service.cursor || proofs.size === 0) return true
+    const current = yield* service
+      .cursor(slug, lease)
+      .pipe(
+        Effect.catch((failure) =>
+          Effect.as(logServiceFailure(id, 'read', failure), null),
+        ),
+      )
+    return current === null || current === ACCESS_REVOKED
+      ? null
+      : [...proofs].every((cursor) => cursor === current.cursor)
+  })
+  let result = yield* decided()
+  let still = yield* isStill(result.proofs)
+  if (still === false) {
+    // She changed something there meanwhile: it is all looked at once more.
+    yield* askAll()
+    result = yield* decided()
+    still = yield* isStill(result.proofs)
   }
-  return going
+  const { going, whole, withheld } = result
+  return {
+    going: still ? going : going.filter((one) => !whole.has(one)),
+    withheld:
+      at !== null && Object.keys(withheld).length > 0
+        ? { at, left: withheld }
+        : null,
+  } satisfies { going: readonly Going[]; withheld: Withheld | null }
 })
 
 const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
@@ -841,8 +940,8 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
       if (title) due.push({ place, row, title })
     }
     let going: readonly Going[] = due.map(asIs)
-    if (service.oneEntry)
-      going = yield* entriesGoing(
+    if (service.oneEntry) {
+      const entries = yield* entriesGoing(
         slug,
         account,
         due,
@@ -855,6 +954,20 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
           anime,
         },
       )
+      going = entries.going
+      const { withheld } = entries
+      if (
+        JSON.stringify(withheld) !==
+          JSON.stringify(is.limits.withheld ?? null) &&
+        !(yield* saveResult(
+          slug,
+          account,
+          previous,
+          store.transaction(commit, () => keepWithheld(slug, id, withheld)),
+        ))
+      )
+        return nothing
+    }
     const changes = [...new Set(going.map(({ change }) => change))]
     if (!(yield* stillHeld())) return nothing
     const numbers = new Map(

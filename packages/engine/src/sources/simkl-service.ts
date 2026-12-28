@@ -24,6 +24,7 @@ import {
 // - `/sync/activities` before any list, always. The first read takes one kind after another, with every Episódio; from then
 //   on, only what changed since, and only of what the activities say moved.
 // - One request at a time, under ten a second, and 500 a day of hers on a free account, shared with her other apps.
+// - Right before a write that takes a whole title out, the activities again: did anything move since the read it goes by?
 // - No reading by a timer: who calls `read` does it because she opened the Finder, or asked.
 //
 // A removal is in no list of changes. The activities say that something left, and then her numbers there, all of them, say
@@ -698,6 +699,36 @@ export const simklService = (
           transient: false,
         }),
     })
+  /** Asks as her, unless Simkl refuses the app itself. */
+  const asking = Effect.fnUntraced(
+    function* <A>(
+      person: string,
+      lease: string | undefined,
+      ask: (get: Get) => Effect.Effect<A, SourceFailure | AccessEnded>,
+    ) {
+      const now = yield* Clock.currentTimeMillis
+      if (now < refusedUntil)
+        return yield* new SourceFailure({
+          reason: 'HTTP 412 client_id_failed',
+          transient: false,
+          retryAfter: Math.ceil((refusedUntil - now) / 1000),
+        })
+      const get = getter(
+        connection.clientId,
+        gapMs,
+        tokenOf(person, lease),
+        (forMs) =>
+          Effect.gen(function* () {
+            refusedUntil = (yield* Clock.currentTimeMillis) + forMs
+            yield* Effect.logError(
+              'connected service simkl: the app itself was refused (HTTP 412): check FILMES_SIMKL_CLIENT_ID and the app at simkl.com; nobody reads for an hour',
+            )
+          }),
+      )
+      return yield* ask(get)
+    },
+    Effect.catchTag('AccessEnded', ({ access }) => Effect.succeed(access)),
+  )
   return {
     id: 'simkl',
     name: 'Simkl',
@@ -723,29 +754,12 @@ export const simklService = (
         ? null
         : `https://simkl.com/${anime ? 'anime' : kind === 'film' ? 'movies' : 'tv'}/${ids.simkl}/${slug ?? ''}`,
     read: (person, cursor, lease) =>
-      Effect.gen(function* () {
-        const now = yield* Clock.currentTimeMillis
-        if (now < refusedUntil)
-          return yield* new SourceFailure({
-            reason: 'HTTP 412 client_id_failed',
-            transient: false,
-            retryAfter: Math.ceil((refusedUntil - now) / 1000),
-          })
-        const get = getter(
-          connection.clientId,
-          gapMs,
-          tokenOf(person, lease),
-          (forMs) =>
-            Effect.gen(function* () {
-              refusedUntil = (yield* Clock.currentTimeMillis) + forMs
-              yield* Effect.logError(
-                'connected service simkl: the app itself was refused (HTTP 412): check FILMES_SIMKL_CLIENT_ID and the app at simkl.com; nobody reads for an hour',
-              )
-            }),
-        )
-        return yield* readList(get, cursor)
-      }).pipe(
-        Effect.catchTag('AccessEnded', ({ access }) => Effect.succeed(access)),
+      asking(person, lease, (get) => readList(get, cursor)),
+    cursor: (person, lease) =>
+      asking(person, lease, (get) =>
+        Effect.map(get('/sync/activities'), (activities) => ({
+          cursor: cursorOf(activities),
+        })),
       ),
     write: (person, changes, lease) =>
       Effect.gen(function* () {
