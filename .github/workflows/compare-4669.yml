@@ -1,0 +1,142 @@
+# What two builds of the candidates of spec #4669 have different. A throwaway branch that
+# is never merged: it reads artifacts of this repository, and publishes nothing.
+name: Compare two candidates of 4669
+'on':
+  push:
+    branches: [captures/4669-compare]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  runs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      a: ${{ steps.read.outputs.a }}
+      b: ${{ steps.read.outputs.b }}
+      pa: ${{ steps.read.outputs.pa }}
+      pb: ${{ steps.read.outputs.pb }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: read
+        run: |
+          # compare/RUNS: A and B, a line each: the run and the prefix of its artifacts.
+          { read -r a pa; read -r b pb; } < compare/RUNS
+          for one in "$a" "$b"; do [[ $one =~ ^[0-9]+$ ]]; done
+          for one in "$pa" "$pb"; do [[ $one =~ ^[a-z0-9-]+$ ]]; done
+          printf 'a=%s\nb=%s\npa=%s\npb=%s\n' "$a" "$b" "$pa" "$pb" | tee -a "$GITHUB_OUTPUT"
+
+  apks:
+    needs: runs
+    strategy:
+      fail-fast: false
+      matrix:
+        name: [finder-fixture, finder-debug]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.runs.outputs.pa }}${{ matrix.name }}
+          run-id: ${{ needs.runs.outputs.a }}
+          github-token: ${{ github.token }}
+          path: a
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.runs.outputs.pb }}${{ matrix.name }}
+          run-id: ${{ needs.runs.outputs.b }}
+          github-token: ${{ github.token }}
+          path: b
+      - name: Side by side
+        env:
+          NAME: ${{ matrix.name }}
+        run: |
+          for side in a b; do
+            (cd "$side" && sha256sum -c SHA256SUMS)
+            echo "SIDE $side: commit $(cat "$side/COMMIT"), $NAME.apk $(sha256sum < "$side/$NAME.apk" | cut -d' ' -f1)"
+            python3 compare/entries.py list "$side/$NAME.apk" "$side.list"
+            echo "  JavaScript, dex and native libraries:"
+            grep -E '  (assets/index\.android\.bundle|classes[0-9]*\.dex|lib/.*\.so)$' "$side.list" | sed 's/^/  /'
+          done
+          python3 compare/entries.py compare a.list b.list "$NAME"
+          for kind in 'assets/index.android.bundle' 'classes[0-9]*.dex' 'lib/.*[.]so'; do
+            if diff <(grep -E "  $kind\$" a.list) <(grep -E "  $kind\$" b.list) > /dev/null; then echo "RESULT $NAME $kind: equal"; else echo "RESULT $NAME $kind: DIFFERENT"; fi
+          done
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
+          for dex in $(comm -3 <(grep -E 'classes[0-9]*\.dex$' a.list) <(grep -E 'classes[0-9]*\.dex$' b.list) | awk '{ print $3 }' | sort -u); do
+            for side in a b; do
+              unzip -p "$side/$NAME.apk" "$dex" > "$side.dex"
+              # A class each: what it says, without the places in the file.
+              "${tools}dexdump" -d "$side.dex" 2> /dev/null | sed -E 's/^[0-9a-f]+:[0-9a-f ]*\|/|/; s/\/\/ ?(string|type|method|field|proto|call_site)@[0-9a-f]+//g; s/\(offset [0-9a-fx]+\)//g; s/^Class #[0-9]+/Class/' \
+                | awk '/^  Class descriptor/ { split($0, p, "\x27"); name = p[2] } name { print name "\t" $0 }' \
+                | python3 -c 'import sys,hashlib
+          seen={}
+          for line in sys.stdin:
+              name,_,rest=line.partition("\t"); seen.setdefault(name,hashlib.sha256()).update(rest.encode())
+          for name in sorted(seen): print(seen[name].hexdigest()[:16],name)' > "$side.classes"
+            done
+            echo "RESULT $NAME $dex by class: $(comm -12 a.classes b.classes | wc -l) equal, $(comm -3 a.classes b.classes | awk '{ print $2 }' | sort -u | wc -l) differ"
+            comm -3 a.classes b.classes | awk '{ print "    " $2 }' | sort -u | head -80
+          done
+
+  bundles:
+    needs: runs
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.runs.outputs.pa }}fixture-server-windows-x64
+          run-id: ${{ needs.runs.outputs.a }}
+          github-token: ${{ github.token }}
+          path: got/a
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.runs.outputs.pb }}fixture-server-windows-x64
+          run-id: ${{ needs.runs.outputs.b }}
+          github-token: ${{ github.token }}
+          path: got/b
+      - name: The files of both
+        run: |
+          $env:PYTHONUTF8 = '1'
+          foreach ($side in 'a', 'b') {
+            Expand-Archive "got/$side/finder-fixture-server-windows-x64.zip" "C:\$side"
+            "SIDE ${side}: commit $(Get-Content C:\$side\COMMIT)"
+            python compare/entries.py list "C:\$side" "$side.list"
+          }
+          python compare/entries.py compare a.list b.list 'the server for Windows'
+      - name: Both asked as a device, by the check of B
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Copy-Item C:\b\check\* C:\a\check\ -Force
+          $env:FINDER_FIXTURE_PORT = '15182'; $env:FINDER_FIXTURE_GOOGLE_PORT = '15181'
+          foreach ($side in 'a', 'b') {
+            $node = "C:\$side\node\node.exe"
+            $server = Start-Process $node -WorkingDirectory "C:\$side\frontend" -ArgumentList '--import','./e2e/device-cases.ts','.output/server/index.mjs' -WindowStyle Hidden -PassThru -RedirectStandardOutput "C:\$side.log" -RedirectStandardError "C:\$side-errors.log"
+            foreach ($i in 1..180) {
+              try { if ((Invoke-WebRequest 'http://127.0.0.1:15182/saude' -TimeoutSec 5).StatusCode -eq 200) { break } } catch {}
+              Start-Sleep 1
+            }
+            $forward = Start-Process $node -ArgumentList "C:\$side\check\forward.mjs",'127.0.0.2','5182:15182','5181:15181' -WindowStyle Hidden -PassThru
+            Start-Sleep 2
+            & $node "C:\$side\check\as-device.mjs" 127.0.0.2 15182 15181 > "$side.txt"
+            "RESULT as-device on ${side}: exit $LASTEXITCODE, $(@(Select-String '^ok ' "$side.txt").Count) ok, $(@(Select-String '^FAIL' "$side.txt").Count) FAIL"
+            Stop-Process -Id $forward.Id
+            Stop-Process -Id $server.Id; $server.WaitForExit()
+            cmd /c "$node compare\normal.mjs $side.txt > $side.normal"
+          }
+          git diff --no-index --stat a.normal b.normal
+          git -c core.autocrlf=false diff --no-index -U0 a.normal b.normal | Select-Object -First 300
+          if ((Get-FileHash a.normal).Hash -eq (Get-FileHash b.normal).Hash) { 'RESULT as-device, side by side: the same' } else { 'RESULT as-device, side by side: DIFFERENT, above' }
+          exit 0

@@ -1,4 +1,0 @@
-{
-  "platforms": ["android"],
-  "android": { "modules": ["cloud.temestudo.finder.FinderDeviceModule"] }
-}
