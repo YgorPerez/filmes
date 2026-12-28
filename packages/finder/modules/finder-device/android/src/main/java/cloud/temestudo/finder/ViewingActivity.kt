@@ -1720,6 +1720,8 @@ open class ViewingActivity : Activity() {
 
     /** The pick ended with the film as it was. */
     private fun keepFilm(now: Picking, notice: String?) {
+        // An answer for the pick that ended opens nothing over the film.
+        ++resolution
         dropPick(notice)
         chosenSource = false
         fellBack = false
