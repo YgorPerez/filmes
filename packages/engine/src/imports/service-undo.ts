@@ -8,6 +8,7 @@ import { ownSignIn, Run } from '../runtime/Run.ts'
 import {
   ACCESS_REVOKED,
   LiveServices,
+  MOST_MISSING,
   type LiveService,
   type ServiceChange,
   type ServiceRead,
@@ -251,7 +252,8 @@ export const dropUndo = Effect.fnUntraced(function* (
 })
 
 /** The numbers of all that the Finder knows of hers on the service, for its
- * whole read to say which it hides; none where it `hides` nothing. */
+ * whole read to say which it hides; none where it `hides` nothing. It may ask
+ * about no more than the first ones, and an undo waits for its own. */
 export const knownThere = Effect.fnUntraced(function* (
   slug: string,
   { id, numbers, hides }: LiveService,
@@ -275,8 +277,8 @@ export const knownThere = Effect.fnUntraced(function* (
   return [
     ...new Set(
       [
-        ...listed.map(({ ids }) => ids),
         ...sent.map(({ title }) => title.ids),
+        ...listed.map(({ ids }) => ids),
         ...onTheWay,
       ].flatMap((ids) => ids?.[base] ?? []),
     ),
@@ -895,6 +897,43 @@ function entry(
   return based()
 }
 
+/** Whether she made the title again after the Finder took it out: something of
+ * the one that is there is not as it was. All of that one is hers. */
+const isRemade = (
+  judged: Judged,
+  read: ServiceRead,
+  { takeBack }: Pick<LiveService, 'takeBack'>,
+) => {
+  const sent = judged.map(([one]) => one)
+  if (
+    !sent.some(({ field }) => field === 'state') ||
+    !sent.every(({ tries }) => tries.at(-1)?.value === null)
+  )
+    return false
+  const { title } = sent[0]!
+  const there = changesNear(read, title).filter((one) =>
+    shares(one.title, title),
+  )
+  // By its own record, that service puts back only on what the Finder left.
+  if (takeBack && judged.some(([, is]) => is === 'revert')) return false
+  return (
+    there.length > 0 &&
+    (judged.some(([, is]) => is === 'leave') ||
+      othersOf(sent, read)!.length > 0) &&
+    // With a date from before, an undo that was cut short has begun it.
+    !judged.some(
+      ([{ field, title, before }, is]) =>
+        is === 'done' &&
+        there.some(
+          (one) =>
+            FIELD[one.change] === field &&
+            isSame(one.title, title) &&
+            isDate(toldBy(one).at, before.at),
+        ),
+    )
+  )
+}
+
 /** The sends of one title, whole. */
 function stepOf(
   service: LiveService,
@@ -914,7 +953,7 @@ function stepOf(
       ([name, at]) => at !== dates![name as (typeof DATES)[number]],
     )
   const wrotes = sent.flatMap(({ tries }) => tries)
-  const judged = sent.map((one) => {
+  let judged: Judged = sent.map((one) => {
     const by = verdictOf(one, read, now, service, wrotes, lately)
     const is = !moved && by === 'done' && isRedated(one) ? 'revert' : by
     return [
@@ -925,6 +964,8 @@ function stepOf(
   // One of them may still land: the title is undone as a whole, once it is known.
   if (judged.some(([, is]) => is === 'wait'))
     return { waits: true, step: NO_STEP }
+  if (service.oneEntry && read && isRemade(judged, read, service))
+    judged = judged.map(([one]) => [one, 'leave'])
   /** Hers by value may be another one by the service's own record, which has
    * the last word on her score (`LiveService.takeBack`). */
   const asked = judged.map(([one, is]) =>
@@ -1192,8 +1233,9 @@ export const continueUndo = Effect.fnUntraced(function* (
   /** What is left to undo, by what the account has now; null when that is not
    * known. */
   const look = Effect.fnUntraced(function* () {
+    const known = read ? yield* knownThere(slug, service) : []
     const there = read
-      ? yield* read(slug, null, lease, yield* knownThere(slug, service)).pipe(
+      ? yield* read(slug, null, lease, known).pipe(
           Effect.catchTag('SourceFailure', (failure) =>
             failed(slug, account, 'read', failure),
           ),
@@ -1210,8 +1252,12 @@ export const continueUndo = Effect.fnUntraced(function* (
         holderOf(title),
       ).values(),
     ]
+    // With no cursor, the read did not ask about all of them. The others come
+    // to be asked about as the first ones leave the record.
+    const unasked = new Set(
+      there?.cursor === null ? known.slice(MOST_MISSING) : [],
+    )
     // One that the Finder took out, and that the service does not show now.
-    // With no cursor, the read did not ask about all of them.
     const missed = new Set(
       all
         .filter(
@@ -1220,13 +1266,17 @@ export const continueUndo = Effect.fnUntraced(function* (
             there &&
             isWithheld(there, sent[0]!.title) &&
             sent.every(({ tries }) => tries.at(-1)?.value === null) &&
-            (there.cursor === null ||
+            (sent.some((one) => unasked.has(ownNumber(service, one.title))) ||
               sent.every(({ missedAt = now }) => missedAt === now)),
         )
         .flat()
         .map(({ place }) => place),
     )
-    if (record?.sent.some((one) => missed.has(one.place) && !one.missedAt))
+    const isMissed = (one: Sent) =>
+      missed.has(one.place) &&
+      !one.missedAt &&
+      !unasked.has(ownNumber(service, one.title))
+    if (record?.sent.some(isMissed))
       yield* saveResult(
         slug,
         account,
@@ -1238,7 +1288,7 @@ export const continueUndo = Effect.fnUntraced(function* (
               yield* write(slug, id, {
                 ...saved,
                 sent: saved.sent.map((one) =>
-                  missed.has(one.place) ? { missedAt: now, ...one } : one,
+                  isMissed(one) ? { ...one, missedAt: now } : one,
                 ),
               })
           }),
