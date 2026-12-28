@@ -1,6 +1,7 @@
 package cloud.temestudo.finder
 
 import android.app.AlertDialog
+import android.content.Context
 import android.content.DialogInterface
 import android.os.Handler
 import android.os.Looper
@@ -67,11 +68,12 @@ internal class HandToTv(private val screen: ViewingActivity, private val film: F
     private var list: TvList? = null
 
     /** The rows never change places under her finger: a TV found goes last, and one that is there twice by now leaves. */
-    private inner class TvList : ArrayAdapter<String>(screen, android.R.layout.simple_list_item_1) {
+    private class TvList(dialog: Context, private val choices: () -> List<JSONObject>) :
+        ArrayAdapter<String>(dialog, android.R.layout.select_dialog_item) {
         private val rows = mutableListOf<JSONObject>()
         fun row(at: Int) = rows[at]
         fun update() {
-            val now = choices.associateBy { it.key() }
+            val now = choices().associateBy { it.key() }
             rows.removeAll { it.getString("route") == "closed" && it.key() !in now }
             val shown = rows.mapTo(mutableSetOf()) { it.key() }
             rows += now.filterKeys { it !in shown }.values
@@ -87,13 +89,15 @@ internal class HandToTv(private val screen: ViewingActivity, private val film: F
     fun choose() {
         if (going) return
         close()
-        val list = TvList().also { list = it; it.update() }
+        val builder = AlertDialog.Builder(screen, android.R.style.Theme_Material_Dialog_Alert)
+        // In the dialog's own theme, its rows line up with the title.
+        val list = TvList(builder.context) { choices }.also { list = it; it.update() }
         val note = TextView(screen).apply {
             setPadding(dp(24), dp(12), dp(24), 0)
             accessibilityLiveRegion = TextView.ACCESSIBILITY_LIVE_REGION_POLITE
         }.also { note = it }
         var picked = false
-        dialog = AlertDialog.Builder(screen, android.R.style.Theme_Material_Dialog_Alert)
+        dialog = builder
             .setTitle(PlayerOptions.label("tv"))
             .setAdapter(list) { _, index ->
                 picked = true
