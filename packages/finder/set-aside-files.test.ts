@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { forgetFiles, forgetLinks } from './forget-links.ts'
-import { addLacking, lackingOf, otherLength } from './lacking-files.ts'
+import { setAside, setAsideFor, otherLength } from './set-aside-files.ts'
 
 function storage() {
   const values = new Map<string, string>()
@@ -15,23 +15,23 @@ const id = (n: number) => n.toString(16).padStart(64, '0')
 
 void test('keeps the 300 newest, a file found again among them', () => {
   const kept = storage()
-  for (let n = 0; n < 300; n++) addLacking(kept, id(n), ['de'])
-  addLacking(kept, id(0), ['de'])
-  addLacking(kept, id(300), ['de'])
-  const files = lackingOf(kept, 'de-AT')
+  for (let n = 0; n < 300; n++) setAside(kept, id(n), ['de'])
+  setAside(kept, id(0), ['de'])
+  setAside(kept, id(300), ['de'])
+  const files = setAsideFor(kept, 'de-AT')
   assert.equal(files.size, 300)
   assert.ok(files.has(id(0)))
   assert.ok(!files.has(id(1)))
-  assert.equal(lackingOf(kept, 'en').size, 0)
+  assert.equal(setAsideFor(kept, 'en').size, 0)
 })
 
 void test('stays when the profile changes, and goes on signing out', () => {
   const kept = storage()
-  addLacking(kept, id(1), ['de'])
+  setAside(kept, id(1), ['de'])
   forgetLinks(kept)
-  assert.equal(lackingOf(kept, 'de').size, 1)
+  assert.equal(setAsideFor(kept, 'de').size, 1)
   forgetFiles(kept)
-  assert.equal(lackingOf(kept, 'de').size, 0)
+  assert.equal(setAsideFor(kept, 'de').size, 0)
 })
 
 void test('knows a video that is not the film, as the app does', () => {

@@ -65,7 +65,7 @@ class SourceWarmupTest {
 
     /** #4865: an earlier play read their tracks, and the next one leaves them for last too. */
     @Test fun aFileKnownToLackTheLanguageDoesNotWait() {
-        LackingFiles(RuntimeEnvironment.getApplication()).add("fileb", listOf("de"))
+        SetAsideFiles(RuntimeEnvironment.getApplication()).add("fileb", listOf("de"))
         list = answer(file('b', 1, "de"), file('c', 2, "de"))
         warmup.prepare(viewing())
         run()

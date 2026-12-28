@@ -57,7 +57,7 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
     - O app só diz ao servidor os ids que são do título. Um id de outro título faria toda reprodução parecer uma que já falhou. Quem mostra os arquivos do título é a lista pedida pela página dele; sem ela, a primeira resposta do servidor mostra, e o arquivo é pulado antes de abrir.
     - Sem outro arquivo no idioma, tocam os de outro idioma, e depois os guardados, sem erro na tela. Se o último arquivo que ela viu é um dos guardados, ele volta assim que o idioma acaba.
     - Pedir outro idioma, escolher o arquivo ou escolher uma qualidade abre o arquivo como antes.
-  - O site guarda o mesmo no navegador, com as mesmas regras (`packages/finder/lacking-files.ts`). Decisão do agente de 2026-12-28 (#4891, spec #4864):
+  - O site guarda o mesmo no navegador, com as mesmas regras (`packages/finder/set-aside-files.ts`). Decisão do agente de 2026-12-28 (#4891, spec #4864):
     - Contam as faixas que a página leu do arquivo, pelo Motor, por um torrent do navegador, pela Extensão, pelo caminho do Finder ou pelo conversor do Real-Debrid, e as que o próprio navegador lista. Um arquivo que o navegador toca sozinho e do qual ninguém leu as faixas não entra.
     - O site não troca de arquivo na primeira vez: o arquivo toca até o fim, e só a próxima reprodução o deixa por último. Por isso o link guardado dele também dá lugar à busca, a menos que a lista do título já mostre que nenhum outro pode ter o idioma.
     - Sair da conta ou da Casa apaga a memória. Trocar de perfil não apaga, porque ela é do navegador.

@@ -7,8 +7,8 @@ import org.json.JSONObject
  * The files whose tracks, read here, lack a language a play asked for (#4865): the next plays that ask for it leave them
  * for last. On the disk it is only the file's id and the language, the [KEPT] newest, and leaving the Casa deletes it.
  */
-internal class LackingFiles(context: Context) {
-    private val saved = context.getSharedPreferences("lacking_files", Context.MODE_PRIVATE)
+internal class SetAsideFiles(context: Context) {
+    private val saved = context.getSharedPreferences("set_aside_files", Context.MODE_PRIVATE)
     private fun entries() = saved.getString(ENTRIES, null)?.lines().orEmpty()
 
     fun add(file: String, languages: List<String>) = synchronized(titles) {

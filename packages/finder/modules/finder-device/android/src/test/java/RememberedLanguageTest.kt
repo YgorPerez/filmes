@@ -181,6 +181,56 @@ class RememberedLanguageTest {
         assertEquals(asked, viewing.asked.size)
     }
 
+    private fun breaks() {
+        PlayerEvents.listener.onPlayerError(PlaybackException("decoder", null, PlaybackException.ERROR_CODE_DECODING_FAILED))
+        idle()
+    }
+
+    /** Buffering for ever: once tried again in place, then given up. */
+    private fun stalls() {
+        PlayerEvents.at = 5_000L
+        PlayerEvents.held = PlayerEvents.Held(0, state = Player.STATE_BUFFERING)
+        repeat(100) { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(500)) }
+        PlayerEvents.at = null
+        PlayerEvents.held = null
+        idle()
+    }
+
+    /** The only other file, in another language, opened with none after it, and [ends]. The remembered one has its turn, once. */
+    private fun comesBackAfter(ends: () -> Unit) {
+        gaveUp()
+        val two = JSONArray().put(listed(1, mislabeled, "de")).put(listed(3, english, "en"))
+        val again = play()
+        again.reply(nothing)
+        again.reply(source(3, english, "en", two).put("remaining", 0))
+        tracks("en")
+        ready()
+        assertEquals("https://fixture.test/3", again.url())
+        ends()
+        assertEquals(listOf(english), again.excluded())
+        assertTrue(again.shown("Tentando fonte compatível"))
+        again.reply(source(1, mislabeled, "de", two).put("remaining", 0))
+        tracks("en")
+        ready()
+        assertEquals("https://fixture.test/1", again.url())
+        val asked = again.asked.size
+        breaks()
+        assertEquals(asked, again.asked.size)
+        assertNull(again.url())
+    }
+
+    @Test fun itComesBackWhenTheLastOtherFileBreaks() = comesBackAfter(::breaks)
+    @Test fun itComesBackWhenTheLastOtherFileStalls() = comesBackAfter(::stalls)
+
+    /** The server answers with a file already given up: that is no file either. */
+    @Test fun itComesBackWhenTheServerHasOnlyFilesGivenUp() {
+        gaveUp()
+        val again = play()
+        again.reply(nothing)
+        again.reply(source(1, mislabeled, "de"))
+        assertEquals(emptyList<String>(), again.excluded())
+    }
+
     /** What the next play of the title leaves out, after one in which [happens] with the file open. */
     private fun afterwards(film: String, more: String = "", happens: () -> Unit): List<String> {
         val viewing = play(film, more = more)
@@ -211,13 +261,13 @@ class RememberedLanguageTest {
     /** The oldest leave first, and only ids and languages are kept. */
     @Test fun theMemoryIsBounded() {
         val context = RuntimeEnvironment.getApplication()
-        val memory = LackingFiles(context)
+        val memory = SetAsideFiles(context)
         val files = List(301) { "%064x".format(it) }
         for (file in files) memory.add(file, listOf("de"))
         memory.listed("tt9000804", JSONObject().put("sourceDetails", JSONArray(files.map { JSONObject().put("fileId", it) })))
-        assertEquals(files.drop(1).toSet(), LackingFiles(context).of("tt9000804", "de-AT"))
+        assertEquals(files.drop(1).toSet(), SetAsideFiles(context).of("tt9000804", "de-AT"))
         assertEquals(emptySet<String>(), memory.of("tt9000804", "en"))
-        val saved = context.getSharedPreferences("lacking_files", 0).all.values.joinToString("\n")
+        val saved = context.getSharedPreferences("set_aside_files", 0).all.values.joinToString("\n")
         assertTrue(saved.lines().all { it.matches(Regex("[a-f0-9]{64} [a-z]{3}")) })
     }
 }
