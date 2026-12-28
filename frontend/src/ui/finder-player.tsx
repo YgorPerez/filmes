@@ -111,6 +111,7 @@ import {
   tvChoices,
   CHROMECAST_LABEL,
   type PlayerOptionKey,
+  type PlayerTvChoice,
 } from '@filmes/finder/player-options'
 import {
   isSearch,
@@ -164,7 +165,7 @@ import {
   type OwnCast,
   type ToTv,
 } from './use-hand-to-tv'
-import type { HandedTo } from './handing'
+import type { HandedTo, Handing } from './handing'
 import { AppLink } from './outside-shell'
 import { ReportProblem } from './report-button'
 import { AUDIO_PROFILE_PATH, TV_GUIDE_PATH } from '#/content/paths'
@@ -838,7 +839,7 @@ function optionRows(
 /** Keep the single Finder TV shortcut, but always let her choose Cast
  * explicitly, even while Finder is still looking for open TVs. */
 function useTvRows(
-  { tvs, start }: ToTv,
+  { tvs, start, lists, list }: ToTv,
   cast: OwnCast,
   video: HTMLVideoElement | null,
   onClose: () => void,
@@ -846,30 +847,57 @@ function useTvRows(
   const available = useMediaStore(
     (s) => s.remotePlaybackAvailability === 'available',
   )
-  const chrome = 'chrome' in globalThis
-  const choices = tvChoices(tvs, cast.own ? cast.offered : chrome && available)
-  const [only] = choices
-  if (!only) return { tv: null, guide: null }
-  if (choices.length === 1) {
-    if (only.route === 'guide') return { tv: null, guide: guideRow(video) }
-    if (only.route === 'finder')
-      return { tv: tvRow(() => start(onClose, only.id)), guide: null }
-  }
-  const rows = choices.map((choice): MenuRow => {
-    if (choice.route === 'guide') return guideRow(video)
-    if (choice.route === 'finder')
-      return tvRow(() => start(onClose, choice.id), choice.label)
-    return cast.own ? castRow(() => cast.start(onClose)) : ACTION_ROWS.cast
+  const google = !cast.own && 'chrome' in globalThis && available
+  const choices = tvChoices(tvs, cast.own ? cast.offered : google)
+  if (lists === 'always' || (lists && choices.length > 1))
+    return listedTvs(() => list(onClose), google)
+  return waysToTv(choices, {
+    guide: guideRow(video),
+    start: (tv) => start(onClose, tv),
+    cast: cast.own ? castRow(() => cast.start(onClose)) : ACTION_ROWS.cast,
   })
-  return {
-    tv: {
-      label: optionRowLabel('tv'),
-      icon: <Icon name="tv" size={20} />,
-      rows,
-    },
-    guide: null,
-  }
 }
+
+/** Ver na TV with every way there is: one alone is its own row. */
+function waysToTv(
+  choices: readonly PlayerTvChoice[],
+  {
+    guide,
+    start,
+    cast,
+  }: { guide: MenuRow; start: (tv: string) => void; cast: MenuRow },
+) {
+  const [only, ...others] = choices
+  if (!only) return { tv: null, guide: null }
+  if (!others.length && only.route === 'guide') return { tv: null, guide }
+  if (!others.length && only.route === 'finder')
+    return { tv: tvRow(() => start(only.id)), guide: null }
+  return tvSubmenu(
+    choices.map((choice) => {
+      if (choice.route === 'guide') return guide
+      if (choice.route === 'finder')
+        return tvRow(() => start(choice.id), choice.label)
+      return cast
+    }),
+  )
+}
+
+/** Ver na TV where the TVs are a list over the film (#4937). Google's own
+ * button works only when it is pressed itself: it stays here, beside the list. */
+const listedTvs = (open: () => void, google: boolean) =>
+  google
+    ? tvSubmenu([tvRow(open, 'TV com o Finder'), ACTION_ROWS.cast])
+    : { tv: tvRow(open), guide: null }
+
+/** Ver na TV with a row for each way to one. */
+const tvSubmenu = (rows: MenuRow[]) => ({
+  tv: {
+    label: optionRowLabel('tv'),
+    icon: <Icon name="tv" size={20} />,
+    rows,
+  },
+  guide: null,
+})
 
 /** Continuar no app (#3186), at this place, on an Android phone. */
 const appRow = (app: NonNullable<PlayerControls['inApp']>): MenuRow => ({
@@ -2541,6 +2569,36 @@ function loadingStatus(
   return step && note ? note + ' · ' + step : step
 }
 
+/** The TVs with Finder open, by the list over the film, and Finder's own
+ * receiver, which that list offers too (#4937). */
+function useTvs(given: Handing) {
+  const {
+    dialog: castDialog,
+    device: castDevice,
+    ...toCast
+  } = useCastToTv(given)
+  const { dialog, busy, ...toTv } = useHandToTv({
+    ...given,
+    cast: {
+      offered: toCast.own && castDevice,
+      start: () => toCast.start(() => undefined),
+    },
+  })
+  // The list over the film outlives Opções, and so does the way to cast.
+  const { look } = toCast
+  useEffect(() => (busy ? look() : undefined), [busy, look])
+  return {
+    toTv,
+    toCast,
+    dialogs: (
+      <>
+        {dialog}
+        {castDialog}
+      </>
+    ),
+  }
+}
+
 function Skin(
   props: Props & StyledChoice & { wait: Wait } & Pick<SeekFrames, 'kept'>,
 ) {
@@ -2564,11 +2622,7 @@ function Skin(
     loading: Boolean(preview || status),
     pick: preview ? undefined : player.pick,
   })
-  const { dialog, ...toTv } = useHandToTv({ ...props, tell: notice.tell })
-  const { dialog: castDialog, ...toCast } = useCastToTv({
-    ...props,
-    tell: notice.tell,
-  })
+  const { toTv, toCast, dialogs } = useTvs({ ...props, tell: notice.tell })
   const embedded = useEmbeddedAudio(
     preview ? null : video,
     source,
@@ -2648,8 +2702,7 @@ function Skin(
         {line.under}
         {/* Out of the player, which hears every tap inside it and would play the
             film. */}
-        {dialog}
-        {castDialog}
+        {dialogs}
       </Player>
     </I18nProvider>
   )

@@ -24,7 +24,7 @@ const RESTS: Partial<Record<DebridFailureKind, number>> = {
 const REMEMBERED_MS = 6 * 60 * MINUTE
 
 type KeyFailure = { kind: DebridFailureKind; until: number }
-type Key = Pick<DebridClient, 'service' | 'account'>
+export type Key = Pick<DebridClient, 'service' | 'account'>
 
 const failures = new Map<string, KeyFailure>()
 const nameOf = ({ service, account }: Key) => `${service} ${account}`

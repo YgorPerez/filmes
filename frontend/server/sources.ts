@@ -382,6 +382,12 @@ export type Ranking = {
   /** How each provider's files played on comparable devices and networks
    * (#2576): the last tie-break before seeds. None, or failing, is neutral. */
   history?: (route: PlaybackRoute) => Standing
+  /** The debrid's converter does not work now (`converter-state.ts`, #4917):
+   * what the page or the receiver opens without it goes first. */
+  converterDown?: boolean
+  /** The converter failed this file lately, for anyone (`converter-files.ts`,
+   * #4918): it ranks as it would with the converter down. */
+  converterFailed?: (stream: Stream) => boolean
 }
 
 /** One of the debrid keys a file may open through (#3455). */
@@ -736,6 +742,54 @@ const opensAlone = (stream: Ranked, ranking: Ranking, route: PlaybackRoute) =>
 const readByPage = ({ debrid, capabilities = {} }: Ranking) =>
   debrid !== false && readsLinks(capabilities, debrid)
 
+/** Whether a link of the debrid plays on the asking device through the
+ * debrid's converter: on the site, the page of a TV and the Cast receiver, and
+ * not beside the Motor nor with the Extensão, which read any link. */
+export const usesConverter = (
+  { browser, motor, remux, capabilities = {} }: Omit<Ranking, 'debrid'>,
+  { converts }: { converts: boolean },
+) =>
+  browser === true &&
+  !motor &&
+  !remux &&
+  converts &&
+  capabilities.convertLinks === true &&
+  !readsLinks(capabilities, { converts })
+
+/** Whether the asking device would play the file through a converter that is
+ * down, or that failed this one. */
+const converterFails = (
+  stream: Ranked,
+  ranking: Ranking,
+  route: PlaybackRoute,
+) =>
+  route === 'debrid' &&
+  ranking.debrid !== false &&
+  usesConverter(ranking, ranking.debrid) &&
+  (ranking.converterDown === true || ranking.converterFailed?.(stream) === true)
+
+/** How the device plays the file with no converter: `ask` when it may turn out
+ * not to. */
+function withoutConverter(stream: Stream, capabilities: Capabilities) {
+  if (capabilities.cast) return castDelivery(false, stream)
+  return ownDelivery(stream, capabilities) ? 'plays' : 'convert'
+}
+
+/** How much of the play is lost with the converter down, or with a file that
+ * it failed: 0 when the device
+ * opens the file by itself, 1 when it does and may be heard in another
+ * language, or may turn out not to, and 2 when only the converter opens it. */
+function converterNeed(stream: Ranked, ranking: Ranking, route: PlaybackRoute) {
+  if (!converterFails(stream, ranking, route)) return 0
+  const { capabilities = {} } = ranking
+  if (!capabilities.cast && stream.selfSufficient) return 0
+  const alone = withoutConverter(stream, capabilities)
+  if (alone !== 'plays') return alone === 'ask' ? 1 : 2
+  // The first track is heard, and only the converter plays another one.
+  const languages = new Set((stream.heard ?? stream.audio).map(languageBase))
+  return last(languages.size > 1 || stream.ambiguousAudio === true)
+}
+
 /** How the device plays the stream: as it is, after converting it on the
  * device (repackaging the container or the audio), or not at all. */
 function delivery(
@@ -793,6 +847,12 @@ export function debridWays<K extends RankedKey>(
       delivery(s, ranked, 'debrid') !== undefined
     )
   })
+  // With the converter down, one whose link plays without it goes ahead.
+  playing.sort(
+    (a, b) =>
+      converterNeed(s, viaKey(ranking, a), 'debrid') -
+      converterNeed(s, viaKey(ranking, b), 'debrid'),
+  )
   const [first, ...rest] = playing.length ? playing : ways
   // None opens it: one that refused it says so, else the first.
   if (!first)
@@ -938,9 +998,21 @@ export function goodEnough(s: Ranked, ranking: Ranking, limit = Infinity) {
       !s.heard &&
       askedLanguages(ranking) !== undefined
     ) &&
-    playsWithout(s, ranking)
+    playsWithout(s, ranking) &&
+    // Another addon may still list one that opens by itself.
+    (hasPicked(ranking) || needOf(s, ranking) === 0)
   )
 }
+
+/** Whether she picked the quality by hand. */
+const hasPicked = ({ pickedQuality, exactQuality }: Ranking) =>
+  pickedQuality === true || exactQuality !== undefined
+
+/** What the converter is to a file by the key it opens through. */
+const needOf = (s: Ranked, asked: Ranking) =>
+  isDirect(s) || s.route === 'torrent'
+    ? 0
+    : converterNeed(s, throughKey(s, asked), 'debrid')
 
 /** Whether it plays on the device with nothing from the addons still to
  * answer: a debrid may have ready what another one still lists. */
@@ -960,7 +1032,7 @@ export function goodEnoughLate(s: Ranked, ranking: Ranking, limit = Infinity) {
       !s.camera && s.resolution === exactQuality && playsWithout(s, ranking)
     )
   const least = pickedQuality ? limit : Math.min(720, limit)
-  return goodEnough(s, ranking, least)
+  return goodEnough(s, { ...ranking, converterDown: false }, least)
 }
 
 /** The height that is all she asked for. */
@@ -1003,6 +1075,13 @@ function fetchedFirst(s: Ranked, asked: Ranking) {
     cached?.has(s.hash) === false
   )
 }
+
+/** Whether the device never plays the file: known only of one that says what
+ * it plays. */
+const neverPlays = (s: Ranked, asked: Ranking) =>
+  asked.capabilities !== undefined &&
+  !s.selfSufficient &&
+  arrivalOf(s, asked) === 'never'
 
 /** How the best route of a file brings it. A debrid that does not tell its
  * cache may have any file ready, until it refuses it. */
@@ -1130,6 +1209,7 @@ function placeIn(asked: Ranking) {
       misses,
       picture,
       delivery: browserDelivery(s, asked),
+      needsConverter: !hasPicked(asked) && needOf(s, asked) === 2,
       unstated: isUnstated(s),
     }
   }
@@ -1149,6 +1229,9 @@ type Ranked = Stream & {
   route?: 'torrent'
   /** Known to play by itself for whoever asks (`known-sufficient.ts`). */
   selfSufficient?: true
+  /** Only the converter opens it, and it is down (#4917) or failed the file
+   * (#4918). */
+  needsConverter?: true
 }
 
 function directMp4(s: Ranked, ranking: Ranking) {
@@ -1250,7 +1333,8 @@ function byOpening(ranked: FileRank[], asked: Ranking) {
 /** The order source choice follows (#2575): plays on this device > not one a
  * debrid that tells its cache would have to fetch first (#3454) > audio in
  * the requested language, else the profile's > no camera recording
- * (#3598) > known to play by itself in it, on the website alone (#3315), below a quality she picked only between equal
+ * (#3598) > with the converter down, what the page opens without it, below a
+ * quality she picked (#4917), and a file the converter failed likewise (#4918) > known to play by itself in it, on the website alone (#3315), below a quality she picked only between equal
  * pictures (#3240) > sustainable by what the device
  * saw > at the exact height she picked, held by the debrid (#4807) > held by
  * Real-Debrid from 1080p up (#3240, #3735); for a browser, also
@@ -1285,6 +1369,7 @@ function rankFiles(
   ) => {
     const alone = opensAlone(s, ranking, route)
     const way = alone ? 'direct' : delivery(s, ranking, route)
+    const need = converterNeed(s, ranking, route)
     const seen = ranking.observed?.get(playbackFile(s))
     // The device's own peers bring a file that nobody read.
     const unstated = isUnstated(s) && route === 'debrid'
@@ -1296,6 +1381,7 @@ function rankFiles(
       last(mustWait(s, ranking, route)),
       last(!wanted(s, language, ranking) && !unstated),
       last(s.camera === true),
+      ranking.pickedQuality ? 0 : need,
       last(!(alone && leadsAlone(s, ranking))),
       last(!sustainable(s, seen)),
       last(!(asked.atExact && heldAtExact(s, route, ranking))),
@@ -1304,6 +1390,7 @@ function rankFiles(
           !(heldInFullHd(s, route, ranking) || readyInBrowser(ranking, seen)),
       ),
       qualityOrder(s),
+      need,
       last(unstated),
       last(!alone),
       last(preferredDelivery(s, ranking, way, route) === 'converted'),
@@ -1358,15 +1445,12 @@ function rankFiles(
   keyed.sort((a, b) => before(a.key, b.key))
   return byOpening(keyed, asked).map(
     ({ stream: { assumedEnglish, ...listed }, route, converts }) => {
-      // Known only of a device that says what it plays.
-      const unplayable =
-        asked.capabilities !== undefined &&
-        !listed.selfSufficient &&
-        arrivalOf(listed, asked) === 'never'
       const stream = {
         ...listed,
         saysMulti: listed.ambiguousAudio,
-        ...(unplayable && { unplayable }),
+        ...(route === 'debrid' &&
+          needOf(listed, asked) === 2 && { needsConverter: true as const }),
+        ...(neverPlays(listed, asked) && { unplayable: true as const }),
         ...(asked.capabilities?.skipUnplayable && {
           converts: route === 'debrid' && converts,
         }),

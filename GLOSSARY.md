@@ -327,8 +327,8 @@ _Evitar_: modo do controle, aba
 Um painel do player da TV aberto no controle remoto: Voz, Legenda, Qualidade, Episódios, Detalhes ou Opções. O controle o pede pelo nome, e a TV responde com as linhas do próprio player e uma amostra [`sample`], que diz de que linhas são os números. Uma linha de amostra antiga é recusada, e a TV manda o painel de novo (#3765).
 _Evitar_: lista do controle, menu remoto
 
-**Assistir na TV** [`watchOnTv`, `SendToTv`, `sending`]:
-O título vai da página dele, no celular ou no site, para uma TV com o Finder aberto, sem tocar aqui antes. A TV começa de onde o servidor sabe (#3037, #4023).
+**Assistir na TV** [`watchOnTv`, `SendToTv`, `sending`; no app, `sender`]:
+O título vai da página dele, no celular ou no site, para uma TV, sem tocar aqui antes. Se o Finder está fechado nela, o celular ou o Motor do filmes o abre. A TV começa de onde o servidor sabe (#3037, #4023, #4937).
 _Evitar_: transmitir, espelhar
 
 **Ver na TV** [`handToTv`, `HandToTv`, `toTv`]:
@@ -342,6 +342,10 @@ _Evitar_: puxar da TV, transferir para o celular
 **Controle da TV toda** [whole TV, `WholeTv`, `wholeTv`]:
 O controle remoto do celular fora do Finder: o início da TV, os outros apps e desligar, pelo protocolo do controle remoto do Google na rede local. Cada celular configura a TV uma vez [setup, `TvSetups`], com o código do Google que ela mostra. O caminho de uma tecla [path, `tvPath`] é o do Finder enquanto ele está aberto na TV, e o do Google fora dele (#3145).
 _Evitar_: controle do Google, pareamento do Google
+
+**Chamado da TV** [TV call, `tvCall`; na TV, `called`]:
+O pedido do celular para o Finder abrir numa TV em que ele está fechado. Leva um código do servidor que vale uma vez e por 60 segundos. O Finder da TV devolve o código, e só isso diz ao celular qual TV da Casa ele abriu [tie, `tie`]: nunca o nome (#4924).
+_Evitar_: convite (é o de Conectar celular), pareamento
 
 **QR do Finder** [Finder QR, `FinderQr`]:
 Um endereço do próprio site que o Finder põe num QR: o do Pareamento da TV (`tv`), o de Conectar celular (`control`), o da autorização de administração (`admin`) e o Link da Sessão (`session`). O leitor do app recusa qualquer outro (#3034).
@@ -393,6 +397,10 @@ _Evitar_: link direto (na interface), HTTP stream
 **Proxy de vídeo** [video proxy, `issueVideo`, `streamVideo`; no player [`proxy`]]:
 O caminho do próprio Finder por onde a página lê um arquivo que o servidor de origem não deixa nenhuma página ler. O servidor repassa os trechos pedidos sem guardar nem converter nada, e a página só conhece uma senha que vale para aquela Conta ou Casa, nunca o endereço de origem. Vale para o TorBox e o Direct HTTP, só depois que a leitura direta é recusada (#3619), e para o Real-Debrid, só depois que o conversor dele também falha (#3620).
 _Evitar_: remux (é do Motor), conversor (é do Real-Debrid)
+
+**Conversor** [converter, `converted`; estado [`converterIsDown`, `ConverterVerdict`]]:
+O serviço do Real-Debrid que entrega um arquivo em H.264 e AAC, na faixa de áudio pedida, para quem não consegue abrir ou ler o arquivo: o site sem o Motor nem a Extensão, a página da TV e o Chromecast (#2879, #4026). O servidor sabe se ele funciona agora, para todas as Casas, e põe as fontes em ordem por isso (#4917). Um arquivo que ele falhou, conferido pelo servidor, vai para o fim por 1 hora [`converterFailedFile`] (#4918).
+_Evitar_: transcodificador, remux (é do Motor)
 
 **Qualidade escolhida** [picked quality, `exactQuality`]:
 A Qualidade exata que a Pessoa escolheu no player para um título: as fontes dela vêm primeiro, depois a qualidade de baixo. Fica guardada no aparelho, por perfil e título, até ela voltar para Automática. A Qualidade do perfil é só um limite e não conta como escolhida (#3240, #3652). Quando ela a escolheu nesta mesma reprodução, vale em qualquer idioma [`anyAudio`]. Um app antigo manda só `pickedQuality`: a maior até o limite vem primeiro.
@@ -684,6 +692,13 @@ _Evitar_: premiere (no código), que é a Estreia de série
 **Episódio retido** [withheld, `stillToAir`]:
 O próximo Episódio que ficou fora da reprodução automática porque ainda ia estrear quando o atual abriu. No fim do atual, o player pergunta de novo se o dia chegou (#4691).
 _Evitar_: indisponível, que é o Episódio sem arquivo
+
+**Último que estreou** [last aired, `LastAired`]:
+O Episódio mais recente da Série de TV que já estreou, oferecido no lugar de um que não tem fonte porque ainda não estreou (`notAired`, #4920).
+
+**Temporada por vir sem Episódios** [placeholder, `placeholder`, `placeholdersIn`]:
+Uma das últimas Temporadas de uma Série de TV que o IMDb lista com um Episódio só, sem dia, e que o TMDB ainda não tem. Fica fora do que se lista e se conta, menos para quem marcou o Episódio (#4950).
+_Evitar_: Temporada vazia, que é a de um Lançamento sem Episódio no Catálogo
 
 **Calendário da Temporada** [season calendar, `EpisodeCalendar`]:
 O dia de estreia de cada Episódio de uma Temporada, lido do TMDB em português do Brasil e guardado. Uma Temporada pode não ter sido lida: só depois da leitura a falta de um dia quer dizer “Data a confirmar” (#4413).

@@ -1,13 +1,15 @@
-import type {
-  ClaimRefusal,
-  FailedTitle,
-  LoadingTitle,
-  PhoneFrame,
-  PhoneReply,
-  RemoteFrame,
-  TitleAnswer,
-  TvAccepts,
-  TvScreen,
+import {
+  sameTitle,
+  type ClaimRefusal,
+  type FailedTitle,
+  type LoadingTitle,
+  type PhoneFrame,
+  type PhoneReply,
+  type RemoteFrame,
+  type TitleAnswer,
+  type TvAccepts,
+  type TvScreen,
+  type TvTitle,
 } from './live.ts'
 import type { PanelFrame } from './remote-panels.ts'
 import { isTvCode } from './tv-code.ts'
@@ -17,7 +19,21 @@ import { isTvCode } from './tv-code.ts'
 // when either side comes back. The one connection is the native socket, or
 // the page's; here is only what to say on it.
 
-export type RemoteTv = { id: string; name: string }
+export type RemoteTv = {
+  id: string
+  name: string
+  /** Marks of where it is on the house's network (#4924). */
+  near?: readonly string[]
+}
+/** A TV this phone opens Finder on (#4924), from asking for the code on. */
+type TvCall = {
+  /** For the link that opens it. */
+  code?: string
+  /** The TV that gave the code back. */
+  opened?: RemoteTv
+  /** Another Casa's TV gave it back, or one that removed this phone. */
+  refused?: 'household' | 'forgotten'
+}
 export type RemoteLinkState = {
   /** The open TVs that remember this phone; none while not connected. */
   tvs?: readonly RemoteTv[]
@@ -37,6 +53,8 @@ export type RemoteLinkState = {
   answer?: { answer: TitleAnswer }
   /** Its last word that a title it played goes on here (#3767). */
   here?: object
+  /** None while it opens no TV, and once the connection falls. */
+  call?: TvCall
   /** What the last code or connection came to, for the person to read. */
   notice?: string
 }
@@ -70,6 +88,11 @@ export const BROWSER_WORDS: Words = {
   taken: 'Outra aba deste navegador passou a controlar a TV.',
 }
 
+/** To whoever sent the title, on any page or device (#4921). */
+export const REPLACED =
+  'O título que você mandou para a TV foi substituído por outro.'
+
+const TITLES: readonly unknown[] = ['title', 'start', 'replace']
 const FIRST_WAIT = 3000
 const LAST_WAIT = 60_000
 
@@ -96,8 +119,28 @@ export function remoteLink(
   /** A code not answered yet: read before the profile was open, or sent on a
    * connection that fell. */
   let code: string | undefined
+  /** The last title this page sent, until another takes its place. */
+  let mine: TvTitle | undefined
   const listeners = new Set<() => void>()
 
+  function send(message: object) {
+    if (
+      'type' in message &&
+      TITLES.includes(message.type) &&
+      'film' in message &&
+      typeof message.film === 'string'
+    ) {
+      mine = { ...message, film: message.film }
+      if (state.notice !== undefined) set({ ...state, notice: undefined })
+    }
+    wire.send(message)
+  }
+  /** Another page of this browser may have sent the one replaced. */
+  function lostPlace(title?: TvTitle) {
+    if (!title || !mine || !sameTitle(title, mine)) return
+    mine = undefined
+    set({ ...state, notice: REPLACED })
+  }
   function set(next: RemoteLinkState) {
     state = next
     for (const listener of listeners) listener()
@@ -135,8 +178,10 @@ export function remoteLink(
   function listed(tvs: readonly RemoteTv[]) {
     const here = (id?: string) => tvs.find((tv) => tv.id === id)
     const tv = here(state.tv?.id)
-    if (state.tv && !tv) set({ tvs, lost: state.tv, notice: state.notice })
-    else set({ ...state, tvs, tv })
+    if (state.tv && !tv) {
+      const { tv: lost, notice, call } = state
+      set({ tvs, lost, notice, call })
+    } else set({ ...state, tvs, tv })
     if (wanted !== undefined && !state.tv && here(wanted))
       wire.send({ type: 'control', id: wanted })
   }
@@ -199,6 +244,21 @@ export function remoteLink(
       wanted = tv.id
       set({ ...state, lost: tv, notice: undefined })
     },
+    /** Asks for the code that opens Finder on a TV (#4924). `tv`: the one it
+     * is, as an earlier code told. False while not connected. */
+    call: (tv?: string) => {
+      if (!connected) return false
+      set({ ...state, call: {} })
+      wire.send({ type: 'call', ...(tv !== undefined && { tv }) })
+      return true
+    },
+    /** The call is over: its code opens nothing from here on. */
+    hangUp: () => {
+      if (!state.call) return
+      const { opened, refused } = state.call
+      set({ ...state, call: undefined })
+      if (!opened && !refused) wire.send({ type: 'hangUp' })
+    },
     /** Stops controlling, still remembered. The TV ends what it plays with
      * her profile, which a connection that only falls leaves on. */
     release() {
@@ -207,7 +267,7 @@ export function remoteLink(
       set({ tvs })
       if (tv) wire.send({ type: 'release' })
     },
-    send: wire.send,
+    send,
     receive(
       frame:
         | Exclude<RemoteFrame, { type: 'idle' | 'closed' }>
@@ -221,7 +281,8 @@ export function remoteLink(
         case 'tvs':
           answered()
           casts = frame.cast === true
-          return listed(frame.tvs)
+          listed(frame.tvs)
+          return lostPlace(frame.replaced)
         case 'refused':
           answered()
           code = undefined
@@ -234,7 +295,20 @@ export function remoteLink(
             tvs: state.tvs,
             tv: { id: frame.tv, name: frame.name },
             accepts: frame.accepts,
+            call: state.call,
           })
+        case 'call':
+          // One given up before the code came is not a call any more.
+          if (state.call) set({ ...state, call: { code: frame.code } })
+          return
+        case 'called': {
+          const { tv: id, name } = frame
+          if (state.call) set({ ...state, call: { opened: { id, name } } })
+          return
+        }
+        case 'uncalled':
+          if (state.call) set({ ...state, call: { refused: frame.reason } })
+          return
         case 'screen':
           if (state.tv) set({ ...state, screen: frame })
           return

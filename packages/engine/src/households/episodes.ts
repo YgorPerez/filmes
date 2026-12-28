@@ -2,7 +2,13 @@ import { labelOfEpisode } from '../catalog/episode-names.ts'
 import { Effect } from 'effect'
 import { authorOf, DataStore } from '../data/DataStore.ts'
 import type { GitError } from '../data/git.ts'
-import { orderedEpisodes, type EpisodeJson } from '../episodes/actions.ts'
+import {
+  episodesUpTo,
+  isShown,
+  markedCatalog,
+  type EpisodeJson,
+} from '../episodes/actions.ts'
+import type { PlaceholderServices } from '../catalog/placeholder-seasons.ts'
 import { sendEpisodesToTrakt, type EpisodesDue } from '../episodes/trakt.ts'
 import { currentEpisodes } from '../episodes/move.ts'
 import {
@@ -86,7 +92,8 @@ const showProgress = (
   entries: readonly HouseholdEpisode[],
 ) =>
   Effect.gen(function* () {
-    const ordered = yield* orderedEpisodes(db, show)
+    // No Pessoa's marks: what one member marked is not next for the Casa (#4950).
+    const ordered = (yield* markedCatalog(db, [show], []))(show)
     let at = -1
     let entry: HouseholdEpisode | undefined
     for (const e of entries) {
@@ -107,7 +114,7 @@ const showProgress = (
       show,
       title: row === undefined ? show : text(row, 'titulo'),
       last,
-      next: ordered[at + 1] ?? null,
+      next: ordered.slice(at + 1).find(isShown) ?? null,
       date: entry.date,
       source: entry.source,
       by: entry.by,
@@ -144,7 +151,7 @@ export const householdProgress = (input: {
 }): Effect.Effect<
   HouseholdProgressResult,
   EngineError | SqliteError,
-  DataStore | Sqlite | Run
+  DataStore | Sqlite | Run | PlaceholderServices
 > =>
   Effect.gen(function* () {
     const h = yield* visible(input.household, yield* reader)
@@ -214,14 +221,13 @@ export interface MarkHouseholdEpisodesResult {
 /** The episodes up to `upTo`, in watching order. */
 const rangeOf = (db: Connection, show: string, upTo: string) =>
   Effect.gen(function* () {
-    const ordered = yield* orderedEpisodes(db, show)
     const current = yield* currentEpisodes(db, [upTo])
-    const at = ordered.findIndex((e) => e.episode === current(upTo))
-    if (at === -1)
+    const range = yield* episodesUpTo(db, show, current(upTo), [])
+    if (range === undefined)
       return yield* invalidUsage(
         `'${upTo}' não é um episódio numerado de ${show}`,
       )
-    return ordered.slice(0, at + 1)
+    return range
   })
 
 /** Adds the range to a member's history: each episode she does not have

@@ -7,6 +7,7 @@ import { beforeEach, expect, vi, test, onTestFinished } from 'vite-plus/test'
 import { downloadReceiver, type Download } from '@filmes/finder/client'
 import {
   childBirthYearSet,
+  nameEpisodes,
   orderHouseholdDebrid,
   pairTv,
   progress,
@@ -19,6 +20,7 @@ import {
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import {
   RECORDED,
+  recordFailure,
   recordingsCopy,
 } from '../../../packages/engine/test/sources/support.ts'
 import { readFileSync, writeFileSync } from 'node:fs'
@@ -651,6 +653,281 @@ test('the resolver preserves an ambiguous gap before the next season', async () 
     })
   }
 })
+
+/** Vila Serena's first season by TMDB's calendar, one day per Episódio. */
+async function calendarOf(
+  fixture: ReturnType<typeof useFixture>,
+  days: string[],
+) {
+  const dir = recordingsCopy(fixture)
+  const season = days.map((air_date, n) => ({
+    season_number: 1,
+    episode_number: n + 1,
+    name: 'Expostos',
+    air_date,
+  }))
+  for (const language of ['pt-BR', 'en-US'])
+    writeFileSync(
+      join(dir, `tmdb/temporada-9501-1-${language}.json`),
+      JSON.stringify({ episodes: season }),
+    )
+  const db = new DatabaseSync(fixture.database)
+  try {
+    // TMDB's days are taken only for the year IMDb has.
+    db.exec(
+      "UPDATE episodios SET ano = 2026 WHERE serie_id = 'tt9050701' AND temporada = 1",
+    )
+  } finally {
+    db.close()
+  }
+  const vars = { ...RECORDED, FILMES_GRAVACOES: dir }
+  await fixture.ok(nameEpisodes('tt9050701', { first: 1 }), vars)
+}
+const unairedPlay = {
+  household: tvCasa,
+  attendees: ['bruno'],
+  film: 'tt9050701',
+  season: 1,
+  episode: 2,
+  episodeId: 'tt9050712',
+}
+
+test('with nothing found, an Episódio that has not aired says so and offers the last one that did (#4920)', async () => {
+  const f = useFixture()
+  await calendarOf(f, ['2026-11-13', '2026-11-27'])
+  const { api, deviceToken } = await pairedDevice(f)
+  const { film } = unairedPlay
+  const first = { ...direct, film, season: 1, episode: 1 }
+  sources(first)
+  const ask = async (more: object = {}) => {
+    const answer = await api('resolver', deviceToken, {
+      ...unairedPlay,
+      ...more,
+    })
+    return [answer.status, await answer.json()]
+  }
+  const nothing = { error: 'no_source' }
+  expect(await ask()).toEqual([
+    404,
+    {
+      ...nothing,
+      notAired: {
+        message: 'Este episódio ainda não estreou · Estreia em 27 nov',
+        last: {
+          episode: 'tt9050711',
+          season: 1,
+          number: 1,
+          code: 'T1E1',
+          title: expect.any(String),
+          label: 'Assistir ao último que estreou · T1E1',
+        },
+      },
+    },
+  ])
+  // A file was found before this: it is that one that did not open.
+  expect(await ask({ from: 1 })).toEqual([404, nothing])
+  expect(await ask({ failedFiles: ['one'] })).toEqual([404, nothing])
+  // One that exists plays.
+  sources(first, { ...first, episode: 2 })
+  expect(await ask()).toMatchObject([200, { url: direct.url }])
+})
+
+test('an aired Episódio with nothing found keeps its own words', async () => {
+  const f = useFixture()
+  await calendarOf(f, ['2026-11-13', '2026-11-20'])
+  const { api, deviceToken } = await pairedDevice(f)
+  sources()
+  const answer = await api('resolver', deviceToken, unairedPlay)
+  expect(await answer.json()).toEqual({ error: 'no_source' })
+})
+
+test('the server does not count an Episódio that has not aired as a failed search (#4920)', async () => {
+  const { stages } = keptStages()
+  const f = useFixture()
+  await calendarOf(f, ['2026-11-13', '2026-11-27'])
+  const { post } = personalPlayback(f)
+  forgetAddonAnswers()
+  vi.stubGlobal('fetch', () => Promise.resolve(Response.json({ streams: [] })))
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  const context = phoneOnData
+  const search = async (episode: number, episodeId: string) =>
+    (
+      await post('resolver', { ...unairedPlay, context, episode, episodeId })
+    ).json()
+  const resolver = () => stages().filter((s) => s.stage === 'resolver')
+  expect(await search(2, 'tt9050712')).toMatchObject({
+    error: 'no_source',
+    notAired: { last: { code: 'T1E1' } },
+  })
+  expect(resolver()).toMatchObject([{ ended: 'ok', count: 1 }])
+  expect(await search(1, 'tt9050711')).toEqual({ error: 'no_source' })
+  expect(
+    resolver()
+      .map((s) => s.ended)
+      .sort(),
+  ).toEqual(['failed', 'ok'])
+})
+
+/** Vila Serena with a last season that TMDB's answer for the show does not
+ * have: it lists `sizes`, or fails. `year`: the IMDb's, of that season. */
+async function unlistedSeason(
+  fixture: ReturnType<typeof useFixture>,
+  {
+    sizes,
+    year = null,
+    status = 'Returning Series',
+    answered,
+  }: {
+    sizes?: number[]
+    year?: number | null
+    status?: string
+    /** The day of TMDB's answer, when it is not today. */
+    answered?: string
+  },
+) {
+  const dir = recordingsCopy(fixture)
+  const write = (key: string, body: unknown) =>
+    writeFileSync(join(dir, `tmdb/${key}.json`), JSON.stringify(body))
+  if (sizes)
+    write('extras-tv-9501', {
+      id: 9501,
+      status,
+      aggregate_credits: {},
+      seasons: sizes.map((episode_count, n) => ({
+        season_number: n + 1,
+        episode_count,
+      })),
+    })
+  else
+    for (const key of ['extras-tv-9501', 'temporada-9501-3-pt-BR'])
+      recordFailure(dir, 'tmdb', key, { motivo: 'timed out' })
+  const db = new DatabaseSync(fixture.database)
+  try {
+    db.prepare("UPDATE episodios SET ano = ? WHERE id = 'tt9050715'").run(year)
+  } finally {
+    db.close()
+  }
+  const vars = { ...RECORDED, FILMES_GRAVACOES: dir }
+  await fixture.run(nameEpisodes('tt9050701', { first: 3 }), vars)
+  if (answered) {
+    const cache = new DatabaseSync(join(fixture.root, 'filmes-cache.sqlite'))
+    try {
+      cache
+        .prepare(
+          "UPDATE respostas SET obtido_em = ? WHERE chave = 'extras-tv-9501'",
+        )
+        .run(answered)
+    } finally {
+      cache.close()
+    }
+  }
+  const { api, deviceToken } = await pairedDevice(fixture)
+  sources({ ...direct, film: 'tt9050701', season: 2, episode: 2 })
+  const answer = await api('resolver', deviceToken, {
+    ...unairedPlay,
+    season: 3,
+    episode: 1,
+    episodeId: 'tt9050715',
+  })
+  return answer.json()
+}
+
+test.each([
+  ['with no year', null],
+  ['of this year', 2026],
+  ['of a later year', 2027],
+])(
+  'a last season %s that TMDB does not have has not aired (#4920)',
+  async (_, year) => {
+    expect(
+      await unlistedSeason(useFixture(), { sizes: [2, 2], year }),
+    ).toMatchObject({
+      error: 'no_source',
+      notAired: {
+        message: 'Este episódio ainda não estreou · Sem data de estreia',
+        last: { code: 'T2E2', episode: 'tt9050714' },
+      },
+    })
+  },
+)
+
+test('a season to come is out of the next Episódio, the lists and the downloads, and its Episódio still opens (#4950)', async () => {
+  const f = useFixture()
+  await unlistedSeason(f, { sizes: [2, 2] })
+  const { api, deviceToken } = await pairedDevice(f)
+  const film = 'tt9050701'
+  const at = { ...direct, film }
+  sources({ ...at, season: 2, episode: 2 }, { ...at, season: 3, episode: 1 })
+  const codesOf = (list: { code: string }[]) => list.map(({ code }) => code)
+  const play = async (season: number, episode: number, episodeId: string) =>
+    (
+      await api('resolver', deviceToken, {
+        ...unairedPlay,
+        season,
+        episode,
+        episodeId,
+        successor: true,
+        navigationOnly: true,
+      })
+    ).json() as Promise<{
+      nextEpisode?: object
+      allEpisodes: { code: string }[]
+    }>
+  const last = await play(2, 2, 'tt9050714')
+  expect(last.nextEpisode).toBeUndefined()
+  expect(codesOf(last.allEpisodes)).toEqual(['T1E1', 'T1E2', 'T2E1', 'T2E2'])
+  const linked = await play(3, 1, 'tt9050715')
+  expect(codesOf(linked.allEpisodes)).toContain('T3E1')
+
+  const listed = async (more: object = {}) => {
+    const asked = { person: 'bruno', show: film, ...more }
+    const answer = await api('episodios', deviceToken, asked)
+    const { episodes } = (await answer.json()) as {
+      episodes: { code: string }[]
+    }
+    return codesOf(episodes)
+  }
+  expect(await listed()).toEqual(['T1E1', 'T1E2', 'T2E1', 'T2E2'])
+  expect(await listed({ season: 3 })).toEqual(['T3E1'])
+
+  vi.stubEnv('AUTH_DATABASE_PATH', join(tempFolder('coming'), 'auth'))
+  onTestFinished(() => {
+    vi.unstubAllEnvs()
+  })
+  const download = async (more: object) =>
+    (
+      await api('baixar', deviceToken, {
+        household: tvCasa,
+        person: 'bruno',
+        film,
+        season: 3,
+        ...more,
+      })
+    ).status
+  expect(await download({})).toBe(400)
+  expect(await download({ episodeId: 'tt9050715' })).toBe(200)
+})
+
+test.each([
+  ['TMDB failed', {}],
+  ['TMDB has its Episódios under other seasons', { sizes: [2, 3] }],
+  ['TMDB has the whole show as one season', { sizes: [5], year: 2026 }],
+  ['the IMDb says it is of a past year', { sizes: [2, 2], year: 2022 }],
+  [
+    'it is of this year and TMDB answered long ago',
+    { sizes: [2, 2], year: 2026, answered: '2026-08-01' },
+  ],
+  ['TMDB says the show ended', { sizes: [2, 2], status: 'Ended' }],
+])(
+  'nobody says that a season has not aired when %s (#4920)',
+  async (_, season) => {
+    expect(await unlistedSeason(useFixture(), season)).toEqual({
+      error: 'no_source',
+    })
+  },
+)
 
 const episodesAcrossSeasons = [
   expect.objectContaining({ code: 'T1E1', current: true }),
