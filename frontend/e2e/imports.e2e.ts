@@ -448,20 +448,40 @@ test('the Dono imports a Simkl backup ZIP', async ({ page }, info) => {
   await loginAsBruno(page)
   await page.goto('/importar/sara')
 
+  const backup: unknown = JSON.parse(
+    readFileSync(join(FIXTURE, 'simkl/SimklBackup.json'), 'utf8'),
+  )
+  if (!backup || typeof backup !== 'object' || Array.isArray(backup))
+    throw new Error('Invalid Simkl fixture')
+
   await upload(
     page,
     'SimklBackup.zip',
     zipOf([
       [
         'SimklBackup.json',
-        readFileSync(join(FIXTURE, 'simkl/SimklBackup.json')),
+        JSON.stringify({
+          ...backup,
+          shows: [
+            {
+              show: { ids: { imdb: 'tt9050701' } },
+              user_rating: 8,
+              seasons: [
+                {
+                  number: 1,
+                  episodes: [{ number: 1, watched_at: '2026-11-03T14:00:00Z' }],
+                },
+              ],
+            },
+          ],
+        }),
       ],
     ]),
     'application/zip',
     'outro',
   )
   await expect(notice(page)).toHaveText(
-    /^O backup do Simkl entrou: entraram 3 Notas novas.* 2 filmes ficaram de fora: o Catálogo do Finder não tem\.$/,
+    /^O backup do Simkl entrou: entraram 3 Notas novas.* 2 filmes ficaram de fora: o Catálogo do Finder não tem\. Séries de TV: entraram .* e 1 episódio\./,
   )
   await expect(section(page, RESULTS)).toContainText(
     'Simkl: 3 Notas, 2 Já vistos sem Nota e 1 filme na watchlist',

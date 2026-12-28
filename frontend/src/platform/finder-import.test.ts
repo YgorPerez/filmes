@@ -2,6 +2,50 @@ import { expect, test } from 'vite-plus/test'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import { protectedPair } from '../../test/finder'
 
+test('a shows-only Simkl preview leaves the same new episodes for confirmation', async () => {
+  const { api, partial } = await protectedPair(useFixture())
+  const item = {
+    person: 'bruno',
+    original: 'SimklBackup.json',
+    content: Buffer.from(
+      JSON.stringify({
+        shows: [
+          {
+            show: { ids: { imdb: 'tt9050701' } },
+            user_rating: 8,
+            seasons: [
+              {
+                number: 1,
+                episodes: [{ number: 1, watched_at: '2026-11-04T15:00:00Z' }],
+              },
+            ],
+          },
+          {
+            show: { ids: { simkl: 902 }, title: 'private', adult: true },
+            user_rating: 8,
+          },
+        ],
+      }),
+    ).toString('base64'),
+  }
+  for (const [action, count] of [
+    ['preview', 1],
+    ['apply', 1],
+    ['preview', 0],
+  ] as const) {
+    const response = await api('importar', partial, { ...item, action })
+    expect(response.status).toBe(200)
+    const result = await response.json()
+    expect(result).toMatchObject({
+      source: 'simkl',
+      shows: count,
+      episodes: count,
+      adult: 1,
+    })
+    expect(JSON.stringify(result)).not.toContain('private')
+  }
+})
+
 test('TV cannot resolve an import shared with a locked profile (#2372)', async () => {
   const { api, partial, complete } = await protectedPair(useFixture())
   const both = await complete('0456')

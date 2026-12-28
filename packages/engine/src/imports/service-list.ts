@@ -1,4 +1,5 @@
 import { Effect, Schema } from 'effect'
+import { ANIME_SITES } from '../catalog/anime-map.ts'
 import { factId, pyFloat } from '../compat/text.ts'
 import { DataStore } from '../data/DataStore.ts'
 import type { ShowState } from '../episodes/show-states.ts'
@@ -77,6 +78,9 @@ const Raw = Schema.Struct(FIELDS)
 export type ServiceEntry = typeof Raw.Type
 
 const Placed = Schema.Struct({
+  // All site numbers of the resolved anime part, independent of which
+  // numbers the account or file actually supplied.
+  partNumbers: Schema.optionalKey(Schema.Array(Schema.String)),
   ...FIELDS,
   /** The Título (tt...), and whether it is a film there. */
   title: Schema.String,
@@ -183,13 +187,37 @@ export const latest = (instants: readonly (string | null | undefined)[]) =>
     .toSorted((a, b) => Date.parse(a) - Date.parse(b))
     .at(-1) ?? null
 
+/** Index the numbers of a part together. A backup can lack Simkl's
+ * number, and the IMDb number alone covers several anime parts. */
+export const entryIdentity = (db: Connection) => {
+  const parts = new Map<string, string>()
+  return (entry: PlacedEntry) => {
+    if (entry.as !== 'show') return entry.key
+    const title = db.releases().shown(entry.title)
+    if (!entry.anime) return 'show:' + title
+    const numbers =
+      entry.partNumbers?.map((number) => title + ':' + number) ??
+      ANIME_SITES.flatMap((site) => {
+        const id = entry.ids[site]
+        return id === undefined ? [] : [title + ':' + site + ':' + id]
+      })
+    const known = numbers.find((number) => parts.has(number))
+    const key = known === undefined ? entry.key : parts.get(known)!
+    for (const number of numbers) parts.set(number, key)
+    return key
+  }
+}
+
 /** The entries of each Título, the shown entry of its work (#3377). An entry the connection and a file both brought is the
  * connection's. */
 export const byTitle = (db: Connection, entries: readonly PlacedEntry[]) => {
+  const identity = entryIdentity(db)
   const once = new Map<string, PlacedEntry>()
-  for (const entry of entries)
-    if (entry.via === 'account' || !once.has(entry.key))
-      once.set(entry.key, entry)
+  for (const entry of entries) {
+    const key = identity(entry)
+    if (entry.via === 'account' || once.get(key)?.via !== 'account')
+      once.set(key, entry)
+  }
   return Map.groupBy(once.values(), ({ title }) => db.releases().shown(title))
 }
 
@@ -213,6 +241,7 @@ export const showStanding = (
 ): {
   readonly state: ShowState | 'planned'
   readonly at: string | null
+  readonly via?: Via
 } | null => {
   const about = regular(entries).filter(({ state }) => state !== undefined)
   const begun = about.filter(({ state }) => state !== 'planned')
@@ -227,7 +256,7 @@ export const showStanding = (
   const at = latest(begun.map(({ stateAt }) => stateAt))
   const last = begun.find(({ stateAt = null }) => stateAt === at) ?? begun[0]!
   return last.state === 'paused' || last.state === 'left'
-    ? { state: last.state, at }
+    ? { state: last.state, at, via: last.via }
     : null
 }
 

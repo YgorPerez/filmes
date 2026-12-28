@@ -94,7 +94,10 @@ import {
 } from '../recommendation/choice-settings.ts'
 import { mergedPrograms } from '../recommendation/programs.ts'
 import { ANIME_LISTS, readServiceList, readUnmatched } from './service-list.ts'
-import { bringEntries } from './service-sync.ts'
+import { bringEntries, type Placing } from './service-sync.ts'
+import { remainingSimklSeries } from './simkl-file.ts'
+import type { AnimeMapStore } from '../catalog/anime-map.ts'
+import type { Tmdb } from '../sources/Tmdb.ts'
 import { Zip } from './zip.ts'
 
 // Removing an import (`importar/remover.py`): its record in the Pessoa's file, the stored file and its Fatos. The
@@ -181,22 +184,24 @@ const findImport = (input: ImportRemovalInput) =>
     return match
   })
 
-/** Saves the Pessoa without the import, reloads her Fatos and deletes the
- * stored file, counting the Fatos before and after. */
+/** Saves the Pessoa without the import, reloads her Fatos,
+ * counting the Fatos before and after. */
 const dropImport = (
   db: Connection,
   removal: {
     readonly person: Person
     readonly record: YamlMapping
-    readonly file: string
+    readonly series: readonly Placing[]
   },
 ) =>
   Effect.gen(function* () {
-    const { person, record, file } = removal
+    const { person, record } = removal
     yield* requireImportTables(db)
     const before = yield* countFacts(db, person.slug)
     yield* savePerson(person)
-    const service = ANIME_LISTS.find((id) => id === record.get('kind'))
+    const service = [...ANIME_LISTS, 'simkl' as const].find(
+      (id) => id === record.get('kind'),
+    )
     if (service) {
       const list = yield* readServiceList(person.slug, service)
       const waiting = (yield* readUnmatched(person.slug)).filter(
@@ -207,14 +212,13 @@ const dropImport = (
           .filter((entry) => entry.via === 'file')
           .map((entry) => entry.key),
       )
-      yield* bringEntries(db, person, service, 'file', [], keys)
+      yield* bringEntries(db, person, service, 'file', removal.series, keys)
     }
     yield* loadLetterboxd(db)
     yield* reloadPersonTrakt(db, person)
     yield* reloadPersonImdb(db, person)
     yield* reloadPersonSimkl(db, person)
     const after = yield* countFacts(db, person.slug)
-    yield* (yield* DataStore).remove(file)
     return {
       person: person.slug,
       removed: yamlToJson(record),
@@ -234,7 +238,7 @@ export const removeImport = (
 ): Effect.Effect<
   ImportRemoval,
   EngineError | SqliteError | GitError,
-  Environment | Sqlite | Run | DataStore
+  Environment | Sqlite | Run | DataStore | AnimeMapStore | Tmdb
 > =>
   Effect.gen(function* () {
     const match = yield* findImport(input)
@@ -244,13 +248,31 @@ export const removeImport = (
       ...match.person,
       imports: match.person.imports.filter((_, at) => at !== index),
     }
+    const remaining =
+      record.get('kind') === 'simkl'
+        ? yield* remainingSimklSeries(
+            person,
+            { ...person, imports: [record] },
+            input.author,
+          )
+        : { series: [], sanitize: Effect.succeed(person) }
     const writer = yield* DataStore
     return yield* writer.transaction(
       {
         author: input.author,
         message: `remove import ${person.slug}: ${file}`,
       },
-      (db) => dropImport(db, { person, record, file }),
+      (db) =>
+        Effect.gen(function* () {
+          // A redacted copy can have exactly the bytes of the file being removed.
+          yield* writer.remove(file)
+          const updated = yield* remaining.sanitize
+          return yield* dropImport(db, {
+            person: updated,
+            record,
+            series: remaining.series,
+          })
+        }),
     )
   })
 

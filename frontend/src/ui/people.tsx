@@ -2950,6 +2950,11 @@ const traktUser = (page: PersonImports) =>
 
 /** What the last action did: the notice and its counts. */
 export type ImportDoneView = {
+  adult?: number
+  unresolvedShows?: number
+  unresolvedEpisodes?: number
+  shows?: number
+  episodes?: number
   notice: ImportNotice
   /** Fatos in (or out, for a removal). */
   facts: number

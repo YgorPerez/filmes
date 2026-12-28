@@ -16,6 +16,9 @@ import { starsAmount, starsLabel } from '@filmes/finder/stars'
  * Nota, the ones seen for the first time, the Notas it replaced (the
  * first few by name) and the films that kept theirs. */
 type Gave = {
+  adult?: number
+  unresolvedShows?: number
+  unresolvedEpisodes?: number
   /** Fatos in or out: only a removal's notice reads it. */
   facts: number
   ratings: number
@@ -113,6 +116,21 @@ const tv = ({ shows = 0, episodes = 0 }: Gave) => {
     episodes > 0 && plural(episodes, 'episódio', 'episódios'),
   ].filter((part) => part !== false)
   return parts.length === 0 ? '' : ` Séries de TV: entraram ${listed(parts)}.`
+}
+
+function simklNotice(done: Gave) {
+  const { adult = 0, unresolvedShows = 0, unresolvedEpisodes = 0 } = done
+  const head = 'O backup do Simkl entrou'
+  const films = news(done) || done.repeated ? entered(head, done) : head
+  return [
+    films + '.' + left(done.outside) + tv(done),
+    unresolvedShows && 'Séries sem correspondência: ' + unresolvedShows + '.',
+    unresolvedEpisodes &&
+      'Episódios sem correspondência: ' + unresolvedEpisodes + '.',
+    adult && 'Títulos adultos ignorados: ' + adult + '.',
+  ]
+    .filter(Boolean)
+    .join(' ')
 }
 
 const tvCame = ({ shows = 0, episodes = 0 }: Gave) => shows + episodes > 0
@@ -228,8 +246,7 @@ export const PERSON_IMPORTS = {
       `${entered('O ZIP do Trakt entrou', done)}.${left(done.outside)}${tv(done)}`,
     imdb: (done: Gave) =>
       `${entered('O CSV do IMDb entrou', done)}.${left(done.outside)}`,
-    simkl: (done: Gave) =>
-      `${entered('O backup do Simkl entrou', done)}.${left(done.outside)}`,
+    simkl: simklNotice,
     tvtime: (done: Gave) =>
       `${entered('O backup do TV Time entrou', done)}.${left(done.outside)}`,
     netflix: (done: Gave) =>

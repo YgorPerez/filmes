@@ -220,11 +220,12 @@ const isEmpty = ({ watched, rating, state }: ServiceEntry) =>
   watched.length === 0 && rating === undefined && state === undefined
 
 /** A read as what to do with her list: the titles that came or changed, and the ones that left. */
-const titlesOf = (
+export const titlesOf = (
   service: Pick<LiveService, 'numbers'>,
   read: ServiceRead,
   had: ReadonlyMap<string, ServiceEntry>,
   today: string,
+  via: Via = 'account',
 ) => {
   const complete = new Set(
     (read.complete ?? []).map((title) => keyOf(service, title)),
@@ -237,7 +238,7 @@ const titlesOf = (
     const start = entries.get(key) ?? (fresh ? undefined : had.get(key))
     const entry: ServiceEntry = {
       key,
-      via: 'account',
+      via,
       kind: change.title.kind === 'film' ? 'film' : 'show',
       ids: Object.fromEntries(Object.entries(change.title.ids)),
       watched: start?.watched ?? [],
@@ -309,6 +310,14 @@ const numbered = Effect.fnUntraced(function* (read: ServiceRead) {
 })
 
 // Into her data
+
+// Use the same part and account precedence as ratings and show states.
+// Keep the underlying files for rollback and disconnection.
+const activeEntries = (
+  db: Connection,
+  service: ServiceId,
+  list: readonly PlacedEntry[],
+) => (service === 'simkl' ? [...byTitle(db, list).values()].flat() : list)
 
 /** The Episódios of her entries, each with its watch. */
 const episodesOf = (entries: Iterable<PlacedEntry>) =>
@@ -393,7 +402,7 @@ const reconcileEpisodes = Effect.fnUntraced(function* (
   for (const id of SERVICE_IDS) {
     if (id === service) continue
     for (const [episode, watch] of episodesOf(
-      yield* readServiceList(person.slug, id),
+      activeEntries(db, id, yield* readServiceList(person.slug, id)),
     ))
       if (!watch.ratingOnly && !others.has(episode)) others.set(episode, id)
   }
@@ -557,16 +566,23 @@ const applyStates = Effect.fnUntraced(function* (
   let next: readonly ShowStateMark[] = marks
   for (const title of new Set([...was.keys(), ...is.keys()])) {
     const then = showStanding(was.get(title) ?? [])
-    const standing = showStanding(is.get(title) ?? [])
-    if ((then?.state ?? null) === (standing?.state ?? null)) continue
+    const entries = is.get(title) ?? []
+    const standing = showStanding(entries)
+    const backup = service === 'simkl' && standing?.via === 'file'
+    const unchanged = then?.state === standing?.state
+    if (unchanged && (!backup || then?.at === standing?.at)) continue
     const mark = next.find((one) => same(one.show, title))
     if (mark !== undefined && mark.source !== service) continue
+    // A different backup can date the same pause differently. Only
+    // refresh an existing mark, never one she cleared in the Finder.
+    if (unchanged && !mark) continue
     next = next.filter((one) => one !== mark)
     if (standing === null || standing.state === 'planned') continue
-    if (!(is.get(title) ?? []).some((entry) => entry.as === 'show')) continue
-    // Simkl does not say when a title changed list. With the title there already, it was since the last read.
+    if (!entries.some((entry) => entry.as === 'show')) continue
+    // Only a live list change is known to have happened since the last
+    // read. A restored backup still describes its original day.
     const at =
-      was.has(title) || standing.at === null
+      (!backup && was.has(title)) || standing.at === null
         ? yield* Clock.currentTimeMillis
         : Date.parse(
             standing.at.length === 10
@@ -601,7 +617,7 @@ export const reloadFacts = Effect.fnUntraced(function* (
   return yield* reloadListFacts(db, person, service)
 })
 
-interface Placing {
+export interface Placing {
   readonly entry: ServiceEntry
   readonly match: Match
 }
@@ -653,6 +669,8 @@ export const bringEntries = Effect.fnUntraced(function* (
   via: Via,
   placing: readonly Placing[],
   gone: ReadonlySet<string> = new Set(),
+  /** The agreement she had, when a disconnection already dropped it. */
+  agreed?: Effect.Success<ReturnType<typeof agreements>>,
 ) {
   const { slug } = person
   yield* requireImportTables(db)
@@ -670,28 +688,65 @@ export const bringEntries = Effect.fnUntraced(function* (
     ...placing.flatMap((one) => waitingOf(service, one)),
   ]
   yield* writeUnmatched(slug, waiting)
-  yield* reloadFacts(db, person, service)
+  // Saving and removing a Simkl file reload the films and series together.
+  if (via !== 'file' || service !== 'simkl')
+    yield* reloadFacts(db, person, service)
 
-  const had = episodesOf(before)
-  const has = episodesOf(list)
+  const had = episodesOf(activeEntries(db, service, before))
+  const has = episodesOf(activeEntries(db, service, list))
+  const watchedBefore = yield* readHistory(slug)
   yield* reconcileEpisodes(db, person, service, had, has, today, via)
   // Only what is new: one she took out of the Finder stays out, until she
   // watches it again there.
-  const ledger = yield* agreements(slug)
+  const ledger = agreed ?? (yield* agreements(slug))
   const { shownEpisode } = db.releases()
   // A file of the same service may have another date for the episode.
   const ofAccount = (entries: readonly PlacedEntry[]) =>
     episodesOf(entries.filter((entry) => entry.via === 'account'))
   const [then, now] = [ofAccount(before), ofAccount(list)]
+  if (via === 'account' && !agreed) {
+    // The account came without an episode that only a file had. The Finder
+    // stops showing it, but she removed it nowhere: the agreement stands, and
+    // the next combined run sends it to the account.
+    // A Nota alone, on a line or in a list, is no watch.
+    const inFiles = episodesOf(list.filter((entry) => entry.via === 'file'))
+    const watchedIn = (entries: ReadonlyMap<string, ListedWatch>, id: string) =>
+      entries.has(id) && !entries.get(id)!.ratingOnly
+    const watchedOf = (lines: readonly WatchedEpisode[]) =>
+      lines.filter((line) => !line.ratingOnly).map((line) => line.episode)
+    const left = new Set(watchedOf(yield* readHistory(slug)))
+    let dirty = false
+    for (const episode of watchedOf(watchedBefore)) {
+      if (
+        left.has(episode) ||
+        watchedIn(then, episode) ||
+        !watchedIn(inFiles, episode)
+      )
+        continue
+      const place = 'watched ' + shownEpisode(episode)
+      const row = ledger.get(place)
+      if (row?.value !== 'watched') continue
+      ledger.set(place, { ...row, observed: { ...row.observed, finder: null } })
+      dirty = true
+    }
+    if (dirty) yield* keep(slug, ledger)
+  }
   const fresh = new Map(
     [...has].flatMap(([id, any]) => {
-      if (!had.has(id)) return [[id, any] as const]
+      if (!had.has(id)) {
+        // Only a file under the account's list still has what she removed.
+        const removed =
+          via === 'account' &&
+          !now.has(id) &&
+          ledger.get('watched ' + shownEpisode(id))?.value === null
+        return removed ? [] : [[id, any] as const]
+      }
       const [previous, watch] = [then.get(id), now.get(id)]
-      if (!previous || !watch) return []
+      if (!watch) return []
       const at = lastWatched(watch)
       const row = ledger.get('watched ' + shownEpisode(id))
       return via === 'account' &&
-        watchedAgain(row, service, lastWatched(previous), at)
+        watchedAgain(row, service, previous ? lastWatched(previous) : null, at)
         ? [[id, { ...watch, at }] as const]
         : []
     }),
@@ -1182,9 +1237,10 @@ export const forgetService = Effect.fnUntraced(function* (input: {
             .filter(mine)
             .map(({ key }) => key),
         )
+        const agreed = yield* agreements(person.slug)
         yield* forgetAgreement(person.slug, service)
         if (gone.size > 0)
-          yield* bringEntries(db, person, service, 'account', [], gone)
+          yield* bringEntries(db, person, service, 'account', [], gone, agreed)
         return { titles: gone.size }
       }),
   )

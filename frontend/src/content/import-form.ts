@@ -492,7 +492,7 @@ const accountKeys = new Set([
   'favorites',
 ])
 
-// Bare Simkl backups have movies or anime. A TV Time app export is an
+// Bare Simkl backups have movies, shows or anime. A TV Time app export is an
 // array with TVDB identifiers. Neither may wrap an account export.
 function supportedJson(data: unknown, text: string) {
   const supported = Array.isArray(data)
@@ -508,6 +508,7 @@ function supportedJson(data: unknown, text: string) {
     : data &&
       typeof data === 'object' &&
       (('movies' in data && Array.isArray(data.movies)) ||
+        ('shows' in data && Array.isArray(data.shows)) ||
         ('anime' in data && Array.isArray(data.anime)))
   if (!supported) return false
   // Read the keys of the already parsed document, even those shadowed by
