@@ -2106,6 +2106,15 @@ function neededLanguages(props: FilmPlayerProps, listing: Listing) {
     ? [wanted]
     : audioOrder(onlyAudio(props.profile) ?? [], listing.originalAudio)
 }
+/** Whether the source says its languages, and has none of the `needed` ones. */
+const lacksAll = (kept: KeptSource, needed: readonly string[]) =>
+  needed.length > 0 &&
+  !namesNone(kept) &&
+  !guessedAudio(kept) &&
+  !needed.some((code) => speaks(kept.audio, code))
+const hasFileId = <T extends { fileId?: string }>(
+  file: T,
+): file is T & { fileId: string } => file.fileId !== undefined
 /** Whether `file` may start by itself (#3937). */
 const mayStart = (
   { profile }: FilmPlayerProps,
@@ -2115,7 +2124,11 @@ const mayStart = (
 
 /** Whether the source's language is only the server's guess: English alone,
  * marked ambiguous, for a release that names none. It promises nothing. */
-function guessedAudio({ next, audio = [], sourceDetails }: Source) {
+function guessedAudio({
+  next,
+  audio = [],
+  sourceDetails,
+}: Pick<Source, 'next' | 'audio' | 'sourceDetails'>) {
   const detail = sourceDetails?.find((item) => item.next === next)
   return Boolean(
     detail?.ambiguousAudio && audio.every((tag) => language(tag) === 'en'),
@@ -2497,8 +2510,12 @@ function useSource(
     if (takenBack.current || isPicked(kept.fileId)) return false
     const needed = neededLanguages(props, kept)
     const aside = setAsideForAll(browserStorage(), needed)
-    if (!aside.has(kept.fileId!)) return false
-    const files = filesOf(titleOf(props))
+    // One that played by itself in another language waits for hers too (#2705).
+    if (!aside.has(kept.fileId!) && !lacksAll(kept, needed)) return false
+    const known = filesOf(titleOf(props))
+    const files = known.length
+      ? known
+      : (kept.sourceDetails ?? []).filter(hasFileId)
     const cap = capOf(maxResolution)
     if (
       files.length &&

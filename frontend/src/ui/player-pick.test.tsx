@@ -18,6 +18,7 @@ import { film } from './film-props.fixture'
 import { qualityNow, qualityGroup } from './player-choices'
 
 type Body = {
+  pickedFile?: true
   list?: boolean
   exactQuality?: number
   anyAudio?: boolean
@@ -998,6 +999,32 @@ it.each([undefined, 'de'])(
       expect(asked[0]).not.toHaveProperty('marksAudio')
       cleanup()
     }
+  },
+)
+
+it.each([false, true])(
+  'the next play after a row marked "só em inglês" says nothing of its file as hers, and one she picked by hand comes back: %s',
+  async (byHand) => {
+    files = inEach(['pt-BR', 'en'], ['pt-BR-720'])
+    const more = { film: byHand ? 'tt9000778' : 'tt9000779' }
+    const first = watch({}, more)
+    await first.open()
+    const note = byHand ? await first.voice('en') : await first.row(720)
+    expect(note).toBe(byHand ? undefined : 'só em inglês · a confirmar')
+    expect(first.plays()).toMatch(/^en/)
+    await act(async () => first.player().recovered())
+    const film = element(40)
+    await act(async () => void first.player().attach(film))
+    await act(async () => first.player().loaded(film))
+    await act(async () => first.player().recovered())
+    await act(async () => first.player().leave())
+    cleanup()
+    asked = []
+    const next = watch({}, more)
+    await next.open()
+    expect(next.plays()).toMatch(byHand ? /^en/ : /^pt-BR/)
+    expect(asked[0]?.pickedFile).toBe(byHand || undefined)
+    expect(asked[0]).not.toHaveProperty('marksAudio')
   },
 )
 
