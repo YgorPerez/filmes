@@ -231,7 +231,7 @@ function changing() {
       films = [late!, second!, third!, first!]
       version++
     },
-    async answer(data: object): Promise<GuestResponse> {
+    async answer(this: void, data: object): Promise<GuestResponse> {
       const { path, action, answers } = data as {
         path: string
         action?: string
