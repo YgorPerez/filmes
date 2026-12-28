@@ -116,7 +116,13 @@ import {
 import {
   PICK_FILE_LIMIT_MS,
   PICK_LIMIT_MS,
+  PickRecovery,
+  RestrictedFiles,
+  pickQueue,
   choiceAfter,
+  matchesPick,
+  matchesQuality,
+  pictureHeight,
   pickTold,
   takesOver,
   type PickStage,
@@ -1278,6 +1284,7 @@ function previewCheck(
   requestedAudio: string | undefined,
   finish: (failure?: PreviewFailure['result']) => void,
   mismatch: () => void,
+  quality?: number,
 ) {
   let stop: (() => void) | undefined
   let done = false
@@ -1290,6 +1297,14 @@ function previewCheck(
     if (done) return
     if (!video || video.error) return complete('incompatible')
     if (stop) return
+    if (
+      quality &&
+      !matchesQuality(
+        quality,
+        pictureHeight(video.videoWidth, video.videoHeight, quality),
+      )
+    )
+      return complete('unconfirmed')
     if (requestedAudio) {
       const audio = (video as { audioTracks?: Tracks }).audioTracks
       if (audio?.length) {
@@ -2301,7 +2316,7 @@ function useSource(
   /** Looks for the wanted language while another plays (#2704). */
   const seeking = useRef<LanguageSearch<string>>(undefined)
   const links = useRef<string[]>([])
-  const blocked = useRef(new Set<string>())
+  const blocked = useRef(new RestrictedFiles())
   function restrictions(listing?: Source) {
     const results: Record<number, AudioResult> = {}
     if (!listing) return results
@@ -3116,6 +3131,8 @@ function useSource(
   async function chooseSource(next: number, language?: string) {
     if (source && changing && !language && next === source.next)
       return cancelPick(source)
+    const file = source?.sourceDetails?.find((d) => d.next === next)
+    if (!language && file && blocked.current.excludes(file)) return
     return play(next - 1, false, undefined, true, language)
   }
   /** Her pick, when it takes the place of a film that plays. */
@@ -3548,6 +3565,7 @@ function useSource(
             : new PlaybackProblem('network_timeout'),
         )
       }, PICK_LIMIT_MS)
+    const retry = pick && new PickRecovery(work.signal, blocked.current)
     const attempted = new Set<number>()
     const automatic = !manual && !requestedAudio
     /** The language an automatic play looks for first (#2578), until she
@@ -3701,6 +3719,7 @@ function useSource(
               if (candidate.fileId)
                 mismatches.current.add(requestedAudio + ':' + candidate.fileId)
             },
+            pick?.kind === 'quality' ? heightOf(candidate) : undefined,
           )
           // The preview mounts the same player that will announce the switch.
           setReplacement({
@@ -4009,9 +4028,13 @@ function useSource(
           d.fileId !== playing
         )
       }
-      function alternative() {
-        return details.find(
-          (d) => (refreshed || !attempted.has(d.next)) && eligible(d),
+      function alternatives() {
+        return pickQueue(
+          details.filter(
+            (d) => (refreshed || !attempted.has(d.next)) && eligible(d),
+          ),
+          blocked.current,
+          requestedAudio,
         )
       }
       function automaticFiles() {
@@ -4074,26 +4097,20 @@ function useSource(
         if (prepared) return prepared
       }
       const skip = requestedAudio && selected && !eligible(selected)
-      let next = skip ? alternative()?.next : from + 1
+      let next = skip ? alternatives()[0]?.next : from + 1
       let lastAttempt = from + 1
       let exhausted: unknown = new NoSource()
       /** A file in her language failed: the next ones prepare side by side. */
       let afterFailure = false
-      /** The files in her language still to try, best first, once each. */
-      function inLanguage() {
-        const seen = new Set<string>()
-        return details.filter(
-          (d) =>
-            d.fileId !== undefined &&
-            (refreshed || !attempted.has(d.next)) &&
-            eligible(d) &&
-            !seen.has(d.fileId) &&
-            seen.add(d.fileId),
-        )
+      function confirmPick(candidate: Source, next: number, fileId?: string) {
+        if (matchesPick({ next, fileId }, candidate)) return
+        tell('source_changed', {}, next)
+        throw new NoSource()
       }
       /** A file that failed while it prepared beside another. */
       function failedBeside(d: SourceDetail, error: unknown) {
         attempted.add(d.next)
+        if (error instanceof PlaybackProblem) retry?.refused(d, error.code)
         const result = fileFailure(error)
         if (result === 'restricted')
           restrict(listing ?? source!, d.next, d.fileId)
@@ -4101,6 +4118,16 @@ function useSource(
           setAudioResults((results) => ({ ...results, [d.next]: result }))
       }
       while (true) {
+        if (!next && retry) {
+          const ready = await retry.recheck((file) =>
+            setSelectedSource(file.next),
+          )
+          work.signal.throwIfAborted()
+          if (ready) {
+            next = ready.next
+            afterFailure = false
+          }
+        }
         if (!next) {
           if (refreshed) {
             offer()
@@ -4133,12 +4160,15 @@ function useSource(
         let prepared: Source | undefined
         if (afterFailure) {
           if (requestedAudio) setSelectedSource(next)
-          prepared = await prepareAlternatives(inLanguage(), failedBeside)
+          prepared = await prepareAlternatives(
+            alternatives().filter((d) => d.fileId !== undefined),
+            failedBeside,
+          )
           work.signal.throwIfAborted()
           // One failure, then a race over every file left: none opened.
           afterFailure = false
           if (!prepared) {
-            next = alternative()?.next
+            next = alternatives()[0]?.next
             continue
           }
           next = prepared.next
@@ -4152,6 +4182,7 @@ function useSource(
         try {
           const candidate = prepared ?? (await resolve(number - 1, id))
           work.signal.throwIfAborted()
+          if (manual) confirmPick(candidate, number, id)
           if (filmInPlay && manual) await preview(candidate)
           work.signal.throwIfAborted()
           if (requestedAudio)
@@ -4165,10 +4196,16 @@ function useSource(
           if (result === 'restricted') restrict(listing ?? source, number, id)
           else if (requestedAudio)
             setAudioResults((results) => ({ ...results, [number]: result }))
-          if (!requestedAudio) throw error
+          const reason =
+            error instanceof PlaybackProblem ? error.code : undefined
+          const detail = details.find((d) => d.next === number) ?? {
+            next: number,
+          }
+          if (retry && !retry.refused(detail, reason)) throw error
+          if (!requestedAudio && !(retry && reason === 'preparing')) throw error
           exhausted = error
           afterFailure = true
-          next = alternative()?.next
+          next = requestedAudio ? alternatives()[0]?.next : undefined
         }
       }
     }
@@ -4185,7 +4222,25 @@ function useSource(
     async function findBeside(playing: Source) {
       const asked = exact.current?.height
       while (true) {
-        const found = await find()
+        let found: Source
+        try {
+          found = await find()
+        } catch (error) {
+          if (
+            !retry ||
+            !(error instanceof PlaybackProblem) ||
+            error.code !== 'preparing'
+          )
+            throw error
+          await retry.wait()
+          work.signal.throwIfAborted()
+          // Reopen only temporary exclusions. A refusal survives every poll.
+          recovery.failedFiles = recovery.failedFiles.filter(
+            (id) => !preparing.current.has(id) || failedFiles.current.has(id),
+          )
+          preparing.current.clear()
+          continue
+        }
         work.signal.throwIfAborted()
         const drop = () => {
           found.converted?.leave()

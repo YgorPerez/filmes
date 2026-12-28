@@ -1,3 +1,4 @@
+import { matchesPick } from '@filmes/finder/player-pick'
 import { LANGUAGES } from '@filmes/finder/settings'
 import { languageBase, languageName } from '@filmes/finder/subtitles'
 import { httpFailure } from '@filmes/finder/playback-recovery'
@@ -170,7 +171,7 @@ function picked(
     !said ||
     !said.url ||
     said.next !== next ||
-    (fileId && said.fileId !== fileId)
+    !matchesPick({ next, fileId }, said)
   ) {
     trouble('source', { reason: 'source_changed' })
     return
