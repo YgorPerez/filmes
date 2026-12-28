@@ -98,7 +98,7 @@ open class ViewingActivity : Activity() {
         }
         fun speaks(code: String) = speaksLanguage(saidAudio, code)
         /** The server's guess for a release that names no language: English alone, marked ambiguous. */
-        private val guessedAudio: Boolean get() =
+        val guessedAudio: Boolean get() =
             SourceDetail.list(data.optJSONArray("sourceDetails")).find { it.next == next }?.ambiguousAudio == true &&
                 saidAudio.let { audio -> (0 until audio.length()).all { language(audio.optString(it)) == language("en") } }
         /** Whether the file itself, and not a guess, says it has [code]. */
@@ -3659,9 +3659,11 @@ open class ViewingActivity : Activity() {
     /**
      * Starts the title [id] from the bytes its last play left on the device, at the place it stopped,
      * with the server and the engine asked meanwhile, as Stremio opens the stream it stored. False when
-     * nothing kept serves this play: another quality or file was chosen, or the bytes are gone.
+     * nothing kept serves this play: another quality or file was chosen, or the bytes are gone. [alone]: the server
+     * does not answer.
      */
-    private fun startReplay(id: String, wanted: Int): Boolean {
+    private fun startReplay(id: String, wanted: Int, alone: Boolean = false): Boolean {
+        withoutHers = false
         val key = replayKey ?: return false
         if (pickedAudio != null || handedOver != null || sentPlace != null) return false
         val last = lastPlays.of(key) ?: return false
@@ -3670,6 +3672,10 @@ open class ViewingActivity : Activity() {
         val before = store.lastFile(chooser, playedTitle(id))
         if (before?.file != file || !language.accepts(data)) return false
         if (!before.picked && !answersQuality(data)) return false
+        // In another language, the files in hers go first (#2705): the server is asked, and only without its answer does
+        // this one start.
+        withoutHers = !before.picked && !alone && othersMayHaveHers(data)
+        if (withoutHers) return false
         if (wanted > 0 && playingResolution(data, data.getInt("next")) != wanted) return false
         if (availableCopy(resolverBody(id, 0, null, false, emptySet())) != null) return false
         val torrent = data.optJSONObject("torrent") ?: return startLink(id, key, last)
@@ -3708,6 +3714,27 @@ open class ViewingActivity : Activity() {
         }
         confirmReplay(id, self)
         return true
+    }
+
+    /** What the device kept of the title waits for the server's answer: it is in another language than hers. */
+    private var withoutHers = false
+
+    /**
+     * Whether the file kept says its languages, hers is none of them, and another file of the title may have it. Only the
+     * list kept with it can say that none does: a file to download, or one that names no language, still may.
+     */
+    private fun othersMayHaveHers(data: JSONObject): Boolean {
+        val originals = data.optJSONArray("originalAudio").strings()
+        val wanted = language.preferred ?: originals.firstOrNull { language.spokenBy(data.optJSONArray("sourceDetails"), it) }
+            ?: originals.firstOrNull() ?: return false
+        val kept = runCatching { parseSource(data) }.getOrNull() ?: return false
+        if (kept.guessedAudio || !kept.lacks(wanted)) return false
+        val listed = SourceDetail.list(data.optJSONArray("sourceDetails"))
+        // An addon had still to answer.
+        return listed.isEmpty() || data.optBoolean("more") || listed.any {
+            it.fileId != data.optString("fileId") && !it.unplayable && (it.resolution ?: 0) <= ceiling &&
+                (it.audio.none(::namesLanguage) || it.ambiguousAudio || it.assumedAudio || speaksLanguage(JSONArray(it.audio), wanted))
+        }
     }
 
     /** Whether the file kept is of the quality she picked, in her language: a play that ended in another one starts from it no more. */
@@ -4122,6 +4149,8 @@ open class ViewingActivity : Activity() {
         }
         ask = { requestSource(body.apply { put("pressed", pressed) }) { response ->
             if (!current()) return@requestSource
+            // From here on the play is the server's: what was kept takes no later pick's place.
+            if (!isUnanswered(response)) withoutHers = false
             if (response?.opt("local") === localSource) {
                 val file = availableCopy(body)
                 if (file == null) {
@@ -4156,6 +4185,12 @@ open class ViewingActivity : Activity() {
                 if (response.has("advance")) deviceTried += failures.length()
             }
             if (waits(response)) return@requestSource
+            // With no answer her last file plays, in whichever language it is.
+            if (withoutHers && isUnanswered(response) && startReplay(id, choice ?: 0, alone = true)) {
+                pictureStays = true
+                pressed = null
+                return@requestSource
+            }
             val advance = response?.optJSONObject("advance")
             if (advance != null) {
                 val file = advance.optString("fileId")
