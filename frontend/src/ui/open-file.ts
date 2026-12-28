@@ -62,7 +62,8 @@ async function readFile(
 /** The file as the converter gives it; undefined when it gives none. */
 async function convertFile({ ask, failures, download }: Conversion) {
   const file = await ask()
-  if (failures?.restricted(download)) throw new RestrictedFile()
+  const denied = failures?.restricted(download)
+  if (denied) throw new RestrictedFile(denied)
   if (!file) return undefined
   const stream = await import('./converted-stream')
   return stream.convertedFile(file, failures)
@@ -75,8 +76,8 @@ export async function openTracks(
 ): Promise<EmbeddedFile | undefined> {
   const { converted, proxy, moved } = others
   if (!converted) return readFile(url, others)
-  if (converted.failures?.restricted(converted.download))
-    throw new RestrictedFile()
+  const denied = converted.failures?.restricted(converted.download)
+  if (denied) throw new RestrictedFile(denied)
   const convert = () => convertFile(converted)
   const byFinder: NextReader[] = []
   const direct = original(url, others, byFinder)

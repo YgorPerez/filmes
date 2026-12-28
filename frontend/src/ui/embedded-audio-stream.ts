@@ -120,8 +120,8 @@ class Reader {
   read = false
   /** A read failed, and nothing came since. */
   failing = false
-  /** How the last read failed, when the host gave no bytes. */
   private readonly left = new AbortController()
+  /** How the last read failed, when the host gave no bytes. */
   private refusal?: Unread
   input: Input
 

@@ -370,14 +370,22 @@ test('a restricted relay stops the player without trying the proxy or the native
   const video = document.createElement('video')
   const failed = vi.fn<() => void>()
   video.addEventListener('error', failed)
+  const converted = { ...converter(), failures: conversionAttempt()() }
   startFile(video, LINK, () => ({ time: 1, languages: ['de'] }), {
-    converted: converter(),
+    converted,
     proxy: PROXY,
   })
   await soon(() => expect(asked).toContain(relay))
   expect(asked).not.toContain(own)
   expect(failed).toHaveBeenCalled()
   expect(video.getAttribute('src')).not.toBe(LINK)
+  const count = asked.length
+  await expect(
+    openTracks(LINK, { converted, proxy: PROXY }),
+  ).rejects.toMatchObject({
+    converter: { status: 451 },
+  })
+  expect(asked).toHaveLength(count)
 })
 
 test.each([401, 403, 451])(

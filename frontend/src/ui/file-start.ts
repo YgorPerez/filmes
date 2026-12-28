@@ -134,11 +134,19 @@ class Start {
   private restricted() {
     const { converted } = this
     if (!converted?.failures?.restricted(converted.download)) return false
+    this.refused()
+    return true
+  }
+
+  private refused(status?: number) {
+    if (this.stopped) return
+    const { converted } = this
+    if (converted && status)
+      converted.failures?.missing(converted.download, status)
     this.native.abort()
     this.video.removeAttribute('src')
     this.fail()
     this.stop()
-    return true
   }
 
   async open() {
@@ -251,8 +259,7 @@ class Start {
     }).catch((error: unknown) => {
       if (error instanceof RestrictedFile) {
         this.note('failed', error.reason, error.converter)
-        this.fail()
-        this.stop()
+        this.refused(error.converter?.status)
       } else this.note('failed', failureOf(error, 'connection').reason)
       return undefined
     })
@@ -356,7 +363,8 @@ class Start {
         time,
         (reason, converter) => {
           this.note('failed', reason, converter)
-          if (converter?.status === 451) return this.fail()
+          if (converter?.status === 451) return this.refused(451)
+          if (this.restricted()) return
           this.unconverted(track)
           if (!this.leaveConverter(track)) this.fail()
         },
@@ -374,7 +382,7 @@ class Start {
       this.note('failed', failureOf(error, 'format').reason)
       this.track = undefined
       if (error instanceof RestrictedFile) {
-        this.fail()
+        this.refused(error.converter?.status)
         return true
       }
       return this.stopped

@@ -52,8 +52,8 @@ export class EmbeddedSwitchError extends Error {
 }
 
 export class RestrictedFile extends EmbeddedSwitchError {
-  constructor() {
-    super('connection', { answer: 'refused', stage: 'first_byte', status: 451 })
+  constructor(status = 451) {
+    super('connection', { answer: 'refused', stage: 'first_byte', status })
   }
 }
 
