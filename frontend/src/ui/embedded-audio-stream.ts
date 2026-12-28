@@ -376,6 +376,7 @@ async function readTracks(reader: Reader): Promise<EmbeddedFile | undefined> {
     }
     return {
       reader: reader.by,
+      duration: length,
       pictureConverts: !picture.plays,
       wrongColours: picture.wrong,
       tracks: audio.map((track, index) => ({

@@ -1,6 +1,13 @@
-import { type ReactNode, useContext, useEffect, useState } from 'react'
+import {
+  type ReactNode,
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useState,
+} from 'react'
 import {
   MenuRow,
+  onReach,
   type MenuLinkProps,
   type PopoverBase,
   type PopoverProps,
@@ -27,8 +34,20 @@ function LazyPopover(props: PopoverProps) {
   const [loaded, setLoaded] = useState<Parts | undefined>(parts)
   const [startOpen, setStartOpen] = useState(props.defaultOpen === true)
   const [host, setHost] = useState<HTMLElement>()
+  const { preload } = props
+  // With its panel, when that loads too: one that came after the popover would wait up to 300 ms more, as React holds
+  // what replaces a fallback.
+  const loadAll = async () => {
+    const [module] = await Promise.all([
+      load(),
+      // The panel loads it again as it draws, and shows there why it failed.
+      preload?.().catch(() => {}),
+    ])
+    return module
+  }
+  const open = useEffectEvent(() => void loadAll().then(setLoaded))
   useEffect(() => {
-    if (startOpen && !loaded) void load().then(setLoaded)
+    if (startOpen && !loaded) open()
   }, [startOpen, loaded])
   if (loaded)
     return <loaded.LoadedPopover {...props} startOpen={startOpen} host={host} />
@@ -40,6 +59,7 @@ function LazyPopover(props: PopoverProps) {
       aria-expanded={false}
       className={props.triggerClassName}
       onPointerDown={() => props.instead || void load()}
+      {...onReach(preload && (async () => void (await loadAll())))}
       onClick={(event) => {
         if (props.instead?.()) return
         setHost(sheetOf(event.currentTarget))
