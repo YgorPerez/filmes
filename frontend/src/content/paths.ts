@@ -345,6 +345,8 @@ const NOT_ON_LINK = [
   // Importar e exportar only (#1301): the link neither sends nor exports.
   'trakt-recusou',
   'trakt-envio',
+  'trakt-incompleto',
+  'trakt-duvida',
   'exportar',
 ] as const
 
