@@ -54,7 +54,7 @@ jobs:
           # As a browser and an editor of Windows may save it.
           open('C:/Finder new/frontend/keep-data.mjs', 'w', encoding='utf8', newline='\r\n').write(f)
           b = [open(f'blocks/{i}.ps1', encoding='utf8').read() for i in range(6)]
-          b[0] = re.sub(r"\$antigo = .*", r"$antigo = 'C:\\Finder old'", re.sub(r"\$novo   = .*", r"$novo   = 'C:\\Finder new'", re.sub(r'\$velho = .*', '$velho = $a.Id; $outro = $b.Id', b[0])))
+          b[0] = re.sub(r"\$novo   = .*", r"$novo   = 'C:\\Finder new'", re.sub(r'\$velho = .*', '$velho = $a.Id; $outro = $b.Id', b[0]))
           ask = lambda phase, ports, name: f'& "C:\\Finder new\\node\\node.exe" keep/client.mjs {phase} {ports} {name}'
           start = lambda folder: f'''Start-Process -FilePath "C:\\Finder {folder}\\node\\node.exe" -WorkingDirectory "C:\\Finder {folder}\\frontend" -ArgumentList '--import','./e2e/device-cases.ts','.output/server/index.mjs' -WindowStyle Hidden -PassThru -RedirectStandardOutput "C:\\Finder {folder}\\fixture.log" -RedirectStandardError "C:\\Finder {folder}\\fixture-errors.log"'''
           wait = lambda port: f'foreach ($i in 1..120) {{ if ((curl.exe -s http://127.0.0.1:{port}/saude) -eq "ok") {{ break }}; Start-Sleep 1 }}'
@@ -73,7 +73,7 @@ jobs:
             '"##### 4"', open('blocks/4.ps1', encoding='utf8').read(),
             '"##### 5"', open('blocks/5.ps1', encoding='utf8').read(),
             '"##### the app on the new one"', ask('new', '5182 5181', 'state'),
-            '"##### the other one, untouched"', ask('new', '15182 15181', 'second') + ' | Select-Object -Skip 1 -First 3',
+            '"##### the other one, untouched"', ask('new', '15182 15181', 'second') + '',
             '(Get-ChildItem $env:TEMP -Directory -Filter "e2e-run-*").Name',
             '"##### back"', open('blocks/6.ps1', encoding='utf8').read(),
             '"##### the app on the old one again"', ask('new', '5182 5181', 'state'),

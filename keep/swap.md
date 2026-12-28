@@ -6,14 +6,14 @@ O servidor **antigo** (processo 22704, portas 5181 e 5182) dá lugar ao **novo**
 - **Não suba nenhum outro servidor de teste** antes do passo 5. Cada servidor, **só ao subir**, apaga as pastas dos que já **pararam**. Ele não toca na pasta de um que está rodando, e um que já subiu (41868) não apaga mais nada.
 - Rode tudo na **mesma** janela do PowerShell, um bloco por vez. Se aparecer **PARE**, pare e me mande o que apareceu.
 
-**0. Os nomes.** Troque só os dois caminhos.
+**0. Os nomes.** Descompacte o servidor novo numa pasta própria e troque só o caminho dele.
 
 ```powershell
 $velho = 22704; $outro = 41868
-$antigo = 'C:\caminho\da\pasta\do\servidor\antigo'
 $novo   = 'C:\caminho\da\pasta\do\servidor\novo'
 $dados  = "$env:USERPROFILE\finder-dados"
 if (Test-Path $dados) { Write-Host "PARE: $dados já existe" }
+if (-not (Test-Path "$novo\node\node.exe")) { Write-Host "PARE: o servidor novo não está em $novo" }
 ```
 
 **1. Quem é quem.** Só lê.
@@ -21,13 +21,14 @@ if (Test-Path $dados) { Write-Host "PARE: $dados já existe" }
 ```powershell
 Get-CimInstance Win32_Process -Filter "ProcessId = $velho or ProcessId = $outro" | Format-List ProcessId, CreationDate, ExecutablePath, CommandLine
 Get-NetTCPConnection -State Listen -LocalPort 5181,5182,15181,15182 -ErrorAction SilentlyContinue | Sort-Object LocalPort | Format-Table LocalPort, OwningProcess
+$antigo = Split-Path (Split-Path (Get-CimInstance Win32_Process -Filter "ProcessId = $velho").ExecutablePath)
 function EhOVelho {
   $p = Get-CimInstance Win32_Process -Filter "ProcessId = $velho"
   $portas = @(Get-NetTCPConnection -State Listen -OwningProcess $velho -ErrorAction SilentlyContinue | ForEach-Object LocalPort)
   $pasta = @(Get-ChildItem $env:TEMP -Directory -Filter "e2e-run-$velho-*")
-  $p -and $p.Name -eq 'node.exe' -and $p.ExecutablePath -eq "$antigo\node\node.exe" -and $p.CommandLine -like '*device-cases.ts*' -and $portas -contains 5181 -and $portas -contains 5182 -and $pasta.Count -eq 1
+  $p -and $p.Name -eq 'node.exe' -and $p.ExecutablePath -eq "$antigo\node\node.exe" -and (Get-Content "$antigo\COMMIT") -like '2811faad1*' -and $p.CommandLine -like '*device-cases.ts*' -and $portas -contains 5181 -and $portas -contains 5182 -and $pasta.Count -eq 1
 }
-if (EhOVelho) { $viva = (Get-ChildItem $env:TEMP -Directory -Filter "e2e-run-$velho-*").FullName + '\live'; "É o antigo. Os dados dele: $viva" } else { Write-Host 'PARE: o processo não é o servidor antigo, ou o caminho do passo 0 está errado' }
+if (EhOVelho) { $viva = (Get-ChildItem $env:TEMP -Directory -Filter "e2e-run-$velho-*").FullName + '\live'; "É o antigo. Os dados dele: $viva" } else { Write-Host 'PARE: o processo não é o servidor antigo' }
 ```
 
 O nome da pasta de dados leva o número do processo: `e2e-run-22704-…` é a do antigo, e `e2e-run-41868-…` a do outro.
@@ -54,13 +55,13 @@ Tem de dizer **CÓPIA BOA**. Ela é a reserva.
 **4. Parar só o antigo, e a cópia que vale.** Ele é conferido de novo no instante de parar.
 
 ```powershell
-if (EhOVelho) {
+if ((EhOVelho) -and (Test-Path "$dados\antes\engine\filmes-users.sqlite")) {
   Stop-Process -Id $velho; Wait-Process -Id $velho -ErrorAction SilentlyContinue
   & "$novo\node\node.exe" $ajuda copy $viva "$dados\final"
   if ($LASTEXITCODE -eq 0) { $usar = "$dados\final" } else { $usar = "$dados\antes" }
   & "$novo\node\node.exe" $ajuda compare "$dados\antes" $usar
   "Vai usar: $usar"
-} else { Write-Host 'PARE: o processo não é mais o antigo' }
+} else { Write-Host 'PARE: o processo não é mais o antigo, ou falta a cópia do passo 3. Nada foi parado' }
 ```
 
 Vale a segunda cópia, feita com ele parado. "Iguais" é o esperado se ninguém usou o app no meio; se diferir, só `bruno.md` (onde ele parou) é normal.
@@ -84,7 +85,7 @@ if (Get-Process -Id $outro -ErrorAction SilentlyContinue) { "O outro ($outro) co
 
 **Vale a senha do servidor antigo**, se o app pedir; a que o registro novo mostra não entra. O app **não** deve pedir.
 
-**6. Conferir no Redmi.** Volte ao Início e abra Ponte Aérea: a página diz **"1min"** (é o servidor novo) e o botão ainda diz "Continuar de 0:05 · 480p". Só então comece o teste.
+**6. Conferir no Redmi.** Volte ao Início e abra Ponte Aérea: a página diz **"1min"** (é o servidor novo; pode mostrar 1h41 por um instante) e o botão ainda diz "Continuar de 0:05 · 480p". Só então comece o teste.
 
 **Se algo falhar: voltar ao antigo,** com os mesmos dados e nas mesmas portas.
 
