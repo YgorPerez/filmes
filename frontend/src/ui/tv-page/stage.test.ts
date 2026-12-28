@@ -445,21 +445,17 @@ test('an episode that ends is completed and the next one comes, counted down', a
 })
 
 test('the count stops when the site by then says that the next episode is still to air', async () => {
-  const waiting = (airDate?: string) =>
+  const waiting = (stillToAir?: string) =>
     playing(
       {
         site: {
           resolver: (body) =>
-            body.navigationOnly
-              ? ok({
-                  allEpisodes: [{ ...second, airDate, today: '2026-11-20' }],
-                })
-              : series.resolver(body),
+            body.navigationOnly ? ok({ stillToAir }) : series.resolver(body),
         },
       },
       episode,
     )
-  const held = await waiting('2026-11-21')
+  const held = await waiting(second.episode)
   held.player.heard('ended')
   await vi.advanceTimersByTimeAsync(20_000)
   expect(held.on.shown().view).toEqual(

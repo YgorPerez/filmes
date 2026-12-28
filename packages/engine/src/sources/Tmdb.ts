@@ -2021,6 +2021,21 @@ export class Tmdb extends Context.Service<
         }
         return reading
       })
+      /** Whether a read with no answer kept goes on without one: her page
+       * never waits for the English of a season it has in Portuguese. */
+      const answeredLater = Effect.fnUntraced(function* (
+        key: string,
+        brazilian: string,
+      ) {
+        const page = yield* PageSeason
+        if (!page) return false
+        const asked = page.asked.has(brazilian)
+        page.asked.add(key)
+        if (asked || key === brazilian) return false
+        const kept = yield* cache.peek(POSTERS.folder, brazilian, '0001-01-01')
+        page.englishLater = kept !== undefined
+        return page.englishLater
+      })
       const search = searchWith(ask)
       const find = (tconst: string) =>
         TCONST.test(tconst)
@@ -2450,24 +2465,16 @@ export class Tmdb extends Context.Service<
               return rows
             // It asks nothing, and a page that does must not join its turn.
             if (yield* KeptAnswersOnly) return rows
-            const page = yield* PageSeason
-            const brazilian = `temporada-${id}-${season}-pt-BR`
-            const later =
-              !kept &&
-              language === 'en-US' &&
-              page !== undefined &&
-              !page.asked.has(brazilian) &&
-              (yield* cache.peek(POSTERS.folder, brazilian, '0001-01-01')) !==
-                undefined
-            if (!kept) page?.asked.add(key)
+            const later = kept
+              ? !(yield* RefreshSeasons)
+              : yield* answeredLater(key, `temporada-${id}-${season}-pt-BR`)
             const reading = yield* refreshSeason(
               key,
               `/tv/${id}/season/${season}`,
               language,
               rows.size > 0,
             )
-            if (later) page.englishLater = true
-            if (later || (kept && !(yield* RefreshSeasons))) return rows
+            if (later) return rows
             const answer = yield* Fiber.join(reading)
             return answer ? listedEpisodes(answer.body, season) : rows
           }),

@@ -466,7 +466,7 @@ open class ViewingActivity : Activity() {
             val answer = runCatching { requests.resolve(device, body) }
                 .onFailure { android.util.Log.w("Finder", "next episode's day: ${failedSource(it).optString("error")}") }
                 .getOrNull()
-            if (answer != null && stillToAir(next, answer)) main.post {
+            if (answer?.optString("stillToAir") == next) main.post {
                 if (!ended && titleView === view && nextEpisode.counting) nextEpisode.cancelCountdown()
             }
         }

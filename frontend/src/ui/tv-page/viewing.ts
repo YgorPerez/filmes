@@ -27,7 +27,6 @@ import {
   languageBase,
   namesLanguage,
 } from '@filmes/finder/language-lists'
-import { asksAirDate } from '@filmes/finder/dates'
 import { castSources, fileKey, sameFile } from './cast-files'
 import { type Listing, titleSources } from './converted-sources'
 import type { TvKey } from './keys'
@@ -610,13 +609,13 @@ export class Viewing {
     this._show({ at: 'next', episode, ...(counts && { seconds: COUNTDOWN }) })
     if (!counts) return
     this._countdown = setInterval(() => this._count(), 1000)
-    if (asksAirDate(episode)) void this._holds(episode.episode)
-  }
-  /** The count stops when the site by now says that it is still to air. */
-  private async _holds(next: string) {
+    if (episode.airDate) return
+    // Nobody knew its day as this one opened (#4413): the count stops when
+    // the site by now says that it is still to air.
     const mine = this._turn
-    if (!(await this._files!.waits(next)) || mine !== this._turn) return
-    this.cancel()
+    void this._files!.waits().then((waits) => {
+      if (waits === episode.episode && mine === this._turn) this.cancel()
+    })
   }
   private _count() {
     const view = this._view

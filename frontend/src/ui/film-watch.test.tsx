@@ -81,12 +81,10 @@ it('names the failed episode and links to playback settings when no source match
 it('counts to the next episode only while the site does not say that it is still to air', async () => {
   vi.useFakeTimers()
   const next = { episode: 'tt9050714', season: 2, number: 2, code: 'T2E2' }
-  const count = async (airDate?: string, answers = true) => {
+  const count = async (stillToAir?: string, answers = true) => {
     const ask = vi.fn<typeof fetch>(async () => {
       if (!answers) throw new TypeError('offline')
-      return Response.json({
-        allEpisodes: [{ ...next, airDate, today: '2026-11-20' }],
-      })
+      return Response.json({ stillToAir })
     })
     vi.stubGlobal('fetch', ask)
     const advance = vi.fn<(id: string) => void>()
@@ -100,7 +98,7 @@ it('counts to the next episode only while the site does not say that it is still
     ).toMatchObject({ navigationOnly: true })
     return advance.mock.calls
   }
-  expect(await count('2026-11-21')).toEqual([])
+  expect(await count(next.episode)).toEqual([])
   expect(await count()).toEqual([[next.episode]])
   expect(await count(undefined, false)).toEqual([[next.episode]])
   vi.useRealTimers()

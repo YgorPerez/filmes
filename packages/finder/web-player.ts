@@ -1,4 +1,4 @@
-import { type AirDate, asksAirDate, stillToAir } from './dates.ts'
+import { type AirDate, asksAirDate } from './dates.ts'
 import { siteFetch } from './web-profile'
 import {
   playbackTrace,
@@ -6523,7 +6523,8 @@ async function stillWaits(
       undefined,
       signal,
     )
-    return stillToAir(next, await answer.json())
+    const { stillToAir } = (await answer.json()) as { stillToAir?: string }
+    return stillToAir === next
   } catch (error) {
     if (!signal.aborted)
       reportFailure({ operation: 'playback', code: errorCode(error) })

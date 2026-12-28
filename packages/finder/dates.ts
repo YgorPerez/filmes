@@ -78,16 +78,6 @@ export function futureAirDate(
 export const asksAirDate = (next: AirDate & { missing?: unknown }) =>
   !next.missing && !next.airDate
 
-/** Whether the site's answer says that `episode` is still to air. */
-export const stillToAir = (episode: string, answer: unknown): boolean =>
-  futureAirDate(
-    (
-      answer as {
-        allEpisodes?: readonly (AirDate & { episode: string })[]
-      } | null
-    )?.allEpisodes?.find((row) => row.episode === episode),
-  )
-
 /** "8 dez": a day close to today, whose year nobody asks (#1175). */
 export function dayAndMonth(iso: string): string {
   const parts = partsOf(iso)

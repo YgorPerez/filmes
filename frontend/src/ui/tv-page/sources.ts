@@ -4,7 +4,7 @@ import { httpFailure } from '@filmes/finder/playback-recovery'
 import type { AskedLanguage } from '@filmes/finder/ask-language'
 import type { SourceDetail } from '@filmes/finder/source-details'
 import { requestFailure, type Troubles, troubles } from './trouble'
-import { type AirDate, stillToAir } from '@filmes/finder/dates'
+import type { AirDate } from '@filmes/finder/dates'
 import type { Film } from './player'
 import type { Answer, Asking } from './site'
 
@@ -79,8 +79,9 @@ export type NoSource = {
 export type PickResult = Found | NoSource['error'] | undefined
 export type Sources = {
   trouble: Troubles
-  /** Whether the Episódio is still to air, by what the site knows now. */
-  waits: (episode: string) => Promise<boolean>
+  /** The Episódio that follows, when the site by now knows that it has not
+   * aired yet. */
+  waits: () => Promise<string | undefined>
   beside?: (first: Found, cancel: AbortController) => Promise<Found | undefined>
   next: (cancel?: AbortController) => Promise<Found | NoSource>
   pick: (
@@ -109,6 +110,8 @@ type Resolved = {
   originalAudio?: string[]
   sourceDetails?: SourceDetail[]
   nextEpisode?: Episode
+  /** The Episódio that follows, when it has not aired yet. */
+  stillToAir?: string
 }
 type Refused = { error?: string; debrid?: string; asks?: AskedLanguage }
 
@@ -217,11 +220,10 @@ export function fileSources(
   return {
     end,
     trouble,
-    async waits(episode) {
+    async waits() {
       const answer = await resolve({ navigationOnly: true })
-      if (answer?.status === 200) return stillToAir(episode, answer.body)
+      if (answer?.status === 200) return (answer.body as Resolved).stillToAir
       trouble('source', requestFailure(answer))
-      return false
     },
     async pick({ next, fileId }, _, cancel) {
       // A manual choice may go back to a file we opened. An empty list

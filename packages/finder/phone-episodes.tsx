@@ -11,7 +11,7 @@ import {
   earlierEpisodes,
   hideEarlier,
   seasonLabel,
-  TITLE_PAGE,
+  APP_TITLE_PAGE,
 } from './title-page'
 import {
   useCallback,
@@ -579,7 +579,7 @@ function DetailsRow({
     </>
   )
 }
-const ELSEWHERE = TITLE_PAGE.outside.translation.elsewhere
+const ELSEWHERE = APP_TITLE_PAGE.translateElsewhere
 
 /** "A seguir · 45min · Já visto", under the name. */
 function Facts({

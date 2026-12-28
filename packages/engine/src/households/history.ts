@@ -61,6 +61,7 @@ import {
 } from '../recommendation/shelves.ts'
 import { openingShows, releases } from '../catalog/availability.ts'
 import { Tmdb } from '../sources/Tmdb.ts'
+import type { EpisodeDetails } from '../sources/tmdb-season.ts'
 import {
   dayThere,
   type EngineError,
@@ -2298,6 +2299,18 @@ const seasonFacts = Effect.fnUntraced(function* (show: string, season: number) {
   )
 })
 
+const NO_FACTS = { year: null, imdbRating: null, runtime: null }
+
+/** What TMDB says of the Episódio, but its day: the calendar kept that. */
+function toldOf(
+  { number }: EpisodeJson,
+  details: ReadonlyMap<number, EpisodeDetails> | undefined,
+): Omit<EpisodeDetails, 'airDate'> {
+  if (number === null) return {}
+  const { airDate: _date, ...told } = details?.get(number) ?? {}
+  return told
+}
+
 export const seasonPreviews = Effect.fnUntraced(function* (
   show: string,
   season: number,
@@ -2309,16 +2322,13 @@ export const seasonPreviews = Effect.fnUntraced(function* (
   const facts = yield* seasonFacts(show, season)
   const dated = yield* episodeCalendar(show, [season])
   const preview = (item: EpisodeJson) => {
-    // The calendar kept what this read says of the days.
-    const { airDate: _date, ...detail } =
-      (item.number === null ? undefined : details?.get(item.number)) ?? {}
-    const known = facts.get(item.episode)
+    const told = toldOf(item, details)
+    const { year, ...known } = facts.get(item.episode) ?? NO_FACTS
     return {
-      ...detail,
+      ...told,
       ...dated(item),
-      year: known?.year ?? detail.year ?? null,
-      imdbRating: known?.imdbRating ?? null,
-      runtime: known?.runtime ?? null,
+      ...known,
+      year: year ?? told.year ?? null,
     }
   }
   return {

@@ -84,7 +84,8 @@ export function playerEpisodes(
       (e) => unique(e) && e.season && e.number && available(e.season, e.number),
     )
   // Older clients start any successor. Keep future episodes in the manual menu.
-  const nextEpisode = futureAirDate(candidate) ? undefined : candidate
+  const waits = futureAirDate(candidate)
+  const nextEpisode = waits ? undefined : candidate
   const allEpisodes = episodes.flatMap((e, index) => {
     if (!unique(e) || !e.season || !e.number || !e.code) return []
     const current = index === at
@@ -109,7 +110,9 @@ export function playerEpisodes(
       seasonEpisodes,
       allEpisodes,
     }
-  return { nextEpisode, seasonEpisodes, allEpisodes }
+  // A player that did not know the day as its Episódio opened asks again at the end, and stops counting (#4413).
+  const stillToAir = waits ? candidate.episode : undefined
+  return { nextEpisode, seasonEpisodes, allEpisodes, stillToAir }
 }
 
 /** The sender knows Finder's TVs by ID. Chrome owns its picker and never
