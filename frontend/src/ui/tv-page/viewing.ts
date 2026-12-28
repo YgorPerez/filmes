@@ -192,6 +192,22 @@ function resumes(now: Playing, at: number) {
   )
 }
 
+function recordingRetries() {
+  let prepares = 0
+  let asked = 0
+  return (reason: string) => {
+    if (reason === 'preparing')
+      return prepares++ < PREPARING_TIMES ? PREPARING_MS : undefined
+    if (NO_ANSWER.includes(reason)) return AGAIN_MS[++asked]
+  }
+}
+
+function stillPreparing(next: Found | NoSource, asked: number) {
+  return (
+    'error' in next && next.error === 'preparing' && asked < PREPARING_TIMES
+  )
+}
+
 export class Viewing {
   private readonly _given: Given
   private readonly _who: { household: string; attendees: string[] }
@@ -646,15 +662,12 @@ export class Viewing {
     stop: AbortController,
     gone: () => boolean,
   ) {
-    let prepares = 0
-    let asked = 0
+    const retryAfter = recordingRetries()
     for (;;) {
       const found = await this._files!.pick(file, undefined, stop)
       if (gone() || typeof found !== 'string') return found
       const preparing = found === 'preparing'
-      let again: number | undefined
-      if (preparing && prepares++ < PREPARING_TIMES) again = PREPARING_MS
-      else if (NO_ANSWER.includes(found)) again = AGAIN_MS[++asked]
+      const again = retryAfter(found)
       if (again === undefined) return found
       this._show({ at: 'loading', tried: 0, preparing: preparing || undefined })
       await wait(again)
@@ -763,21 +776,21 @@ export class Viewing {
     if (!stop.signal.aborted) return next
   }
 
+  private _fileStage(tried: number, asked: number) {
+    // The first answer includes both the list and its file.
+    return this._starts?.stage(tried || asked ? 'preparation' : 'list')
+  }
+
   /** The next file, waited for while the debrid prepares it; none when
    * something else is on by then. */
   private async _ready(tried: number, mine: number) {
     for (let asked = 0; ; asked++) {
-      // The first answer has the list and its file: nothing says how long each
-      // took.
-      const answered = this._starts?.stage(
-        tried || asked ? 'preparation' : 'list',
-      )
+      const answered = this._fileStage(tried, asked)
       const next = this._spare ?? (await this._nextFile())
       answered?.()
       if (!next || mine !== this._turn) return
       this._spare = undefined
-      const waits = 'error' in next && next.error === 'preparing'
-      if (!waits || asked >= PREPARING_TIMES) return next
+      if (!stillPreparing(next, asked)) return next
       this._show({ at: 'loading', tried, preparing: true })
       const prepared = this._starts?.stage('preparation')
       await wait(PREPARING_MS)

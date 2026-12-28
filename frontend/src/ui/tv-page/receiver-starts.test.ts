@@ -110,6 +110,15 @@ function casts({
     legendas: () => ({ subtitles: [] }),
     transmitir: () => [],
   }
+  async function resolveFile(body: Body) {
+    await new Promise((done) => setTimeout(done, RESOLVER_MS))
+    const next = Number(body.from) + 1
+    const found = resolver?.(body) ?? {
+      status: 200,
+      body: { url: `https://link.example/${next}`, next },
+    }
+    return Response.json(found.body, { status: found.status })
+  }
   const request = async (url: string, init: RequestInit) => {
     const action = url.replace('/api/tv/', '')
     const body = JSON.parse(init.body as string) as Body
@@ -118,13 +127,7 @@ function casts({
     if (body.start) told.push(byItsClock(body.start as Told))
     if (action !== 'resolver')
       return Response.json(answers[action]?.(body) ?? {})
-    await new Promise((done) => setTimeout(done, RESOLVER_MS))
-    const next = Number(body.from) + 1
-    const found = resolver?.(body) ?? {
-      status: 200,
-      body: { url: `https://link.example/${next}`, next },
-    }
-    return Response.json(found.body, { status: found.status })
+    return resolveFile(body)
   }
   castTv({
     readMessages,
@@ -136,8 +139,9 @@ function casts({
   })
   const toTv = cast.device.hears!
   cast.device.hears = (message) => {
-    const sent = JSON.parse(JSON.stringify(message)) as object
-    setTimeout(() => toTv(sent), LAG)
+    // Cast serializes at send time, dropping undefined fields on the wire.
+    const sent = JSON.stringify(message)
+    setTimeout(() => toTv(JSON.parse(sent) as object), LAG)
   }
   const accepted: BrowserLink[] = []
   const hand = sending(
