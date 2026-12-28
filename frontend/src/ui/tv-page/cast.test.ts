@@ -1350,6 +1350,30 @@ test('after a picked quality breaks on Cast her voice goes before another, and a
   expect(other.asks().at(-1)).not.toHaveProperty('exactQuality')
 })
 
+test('Cast waits for a file to download once the time ended on a slow one, and plays it', async () => {
+  let ready = false
+  const { on, of, last, video } = chromecast({
+    resolver: () =>
+      ready
+        ? { ...listed({ from: 1 }), fileId: 'b' }
+        : Response.json(
+            { error: 'preparing', failures: SLOW_LAST_FILE.failures },
+            { status: 409 },
+          ),
+  })
+  on.hears(title)
+  await vi.advanceTimersByTimeAsync(20_000)
+  expect(of('resolver')).toHaveLength(3)
+  expect(last('idle')).toMatchObject({ loading: { film: title.film } })
+  ready = true
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(video).toMatchObject({
+    url: 'https://private.example/1',
+    playing: true,
+    position: 60_000,
+  })
+})
+
 test('a file she picked is not replaced on Cast when it was only slow', async () => {
   const { says, of, last, video } = await proving(() =>
     Response.json(

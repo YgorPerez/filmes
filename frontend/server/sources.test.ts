@@ -1524,8 +1524,8 @@ test('The exact quality she picks leads in every language, hers first, then the 
     'en-720.mkv',
     'de-480.mkv',
     'de-1080.mkv',
-    'de-2160.mkv',
     'en-1080.mkv',
+    'de-2160.mkv',
   ])
   // Never above her ceiling.
   expect(
@@ -1575,7 +1575,8 @@ test('Above a quality she picked for this play the nearest one comes first, and 
   ]
   const kept = { ...app, exactQuality: 720 }
   const picked = { ...kept, anyAudio: true }
-  const nearest = ['de-480.mkv', 'de-1080.mkv', 'de-2160.mkv', 'en-1080.mkv']
+  // A 1080p in another language goes before a 4K in hers.
+  const nearest = ['de-480.mkv', 'de-1080.mkv', 'en-1080.mkv', 'de-2160.mkv']
   expect(await ranking(above, picked)).toEqual(nearest)
   // The one the debrid holds does not pass it.
   expect(await ranking(above, picked, [hashOf(0)])).toEqual(nearest)

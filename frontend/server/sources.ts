@@ -1284,8 +1284,7 @@ export const groupOf = (
 ) => (resolution > exact ? Infinity : exact - resolution)
 
 /** Which group of `rankExact` the file is in: none without a quality. Above
- * one she picked for this very play her language goes before the others, and
- * the nearest height first (#4669). */
+ * one she picked for this very play the nearest height goes first (#4669). */
 const exactPlace = (s: Stream, asked: Omit<Ranking, 'debrid'>) => {
   const { exactQuality: exact, anyAudio, requestedAudio, language } = asked
   if (exact === undefined) return [0, 0]
@@ -1294,7 +1293,7 @@ const exactPlace = (s: Stream, asked: Omit<Ranking, 'debrid'>) => {
   )
   const down = groupOf(s, exact)
   if (!anyAudio) return [other, down]
-  return down === Infinity ? [0, down, other, s.resolution!] : [0, down]
+  return down === Infinity ? [0, down, s.resolution!] : [0, down]
 }
 
 /** The files at the exact quality she picked, then the next ones down, then
@@ -1316,7 +1315,7 @@ function rankExact(streams: readonly Stream[], picked: Ranking): Ranked[] {
       const [, down = 0] = place
       // All that is asked of a group is its own height. The ones above a kept
       // quality are one group, which has none.
-      const height = down === Infinity ? place.at(3) : exact - down
+      const height = down === Infinity ? place.at(2) : exact - down
       return { place, streams, height }
     })
     .filter(({ height = 0 }) => height <= cap)

@@ -486,7 +486,8 @@ class PickOverTheFilmTest {
             assertEquals(lower.url, viewing.player().url)
             assertEquals(if (plays) 20_000L else 17_000L, place)
             assertEquals(place, viewing.player().currentPosition)
-            assertEquals(place, openedPlayback!!.positionMs)
+            // The held place is of every player: this is the one that the new player itself was given.
+            assertEquals(place, openedAt)
             assertEquals(listOf(17_000L), sought())
             assertEquals(plays, openedPlayback!!.playWhenReady)
             // The title's own state goes on: the voice, the subtitle, the speed and the volume are in it.

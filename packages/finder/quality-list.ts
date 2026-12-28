@@ -184,10 +184,10 @@ export const qualityShown = (picked?: number, playing = 0) =>
  * the next one. In Automática there is one: by number, but what is known to
  * play by itself goes first, though a late addon numbered it last (#3239).
  * With a quality picked, its files come first, then the next qualities down,
- * then the ones above it, in her language first and the nearest before the
- * others (#4669); a quality kept from another play goes down before it leaves
- * her language, and has no order among the ones above. In a height, what names no language comes between
- * hers and the others (#3778). */
+ * then the ones above it, the nearest first (#4669); a quality kept from
+ * another play goes down before it leaves her language, and has no order among
+ * the ones above. In a height, what names no language comes between hers and
+ * the others (#3778). */
 export function fallbackTiers(
   details: readonly SourceDetail[],
   asked: Asked,
@@ -204,7 +204,7 @@ export function fallbackTiers(
       return [Number(away === 2), down, away]
     }
     return resolution > picked
-      ? [Infinity, away, resolution]
+      ? [Infinity, resolution, away]
       : [picked - resolution, away, 0]
   }
   const tiers = new Map<string, { place: number[]; files: SourceDetail[] }>()

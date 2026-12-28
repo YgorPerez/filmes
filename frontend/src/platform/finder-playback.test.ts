@@ -2471,7 +2471,7 @@ test('with "Só estes" a quality above her pick waits for the lower ones in ever
       acceptedAudio: ['it', 'en'],
       step: true,
       failedFiles,
-      maxResolution: 1080,
+      maxResolution: 2160,
       ...more,
     })
     const said = (await answer.json()) as {
@@ -2482,11 +2482,13 @@ test('with "Só estes" a quality above her pick waits for the lower ones in ever
     return said.torrent?.infoHash[0] ?? answer.status
   }
   // One kept from another play goes through her first language.
-  expect(await ask({ exactQuality: 720 })).toBe('a')
+  expect(await ask({ exactQuality: 720, maxResolution: 1080 })).toBe('a')
   expect(await ask()).toBe('b')
   expect(await ask()).toBe('a')
+  // The 1080p in her other language, before the 4K in her first.
   expect(await ask()).toBe('c')
-  // The 4K is above Ajustes.
+  expect(await ask({ ...pick, maxResolution: 1080 })).toBe(404)
+  expect(await ask()).toBe('d')
   expect(await ask()).toBe(404)
 })
 

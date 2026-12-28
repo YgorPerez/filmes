@@ -2798,6 +2798,9 @@ type OpenDebrids = { own: OpenDebrid[]; fallback?: OpenDebrid }
  * (#3451). */
 type KeyAnswer = { answer: Response; failure?: DebridFailureKind }
 
+const stalledIn = (failures: ReadonlyMap<string, string>) =>
+  [...failures].flatMap(([file, why]) => (why === 'file_stalled' ? [file] : []))
+
 type PlaybackRecovery = {
   failures: Map<string, string>
   signal: AbortSignal | undefined
@@ -3134,6 +3137,7 @@ function sourceOptions(body: Record<string, unknown>) {
       : undefined,
     resolution: body.resolution,
     upTo: validResolution(body.upTo) ? body.upTo : undefined,
+    passed: strings(body.passed) ? new Set(body.passed) : undefined,
     play: playOf(body),
     readyDebrid: asksReadyDebrid(body),
     language:
@@ -3873,7 +3877,8 @@ async function sourceAnswer(
       dynamicPlayback(
         engine,
         request,
-        asking,
+        // One request gives each file its time once, in however many turns.
+        { ...asking, passed: stalledIn(recovery.failures) },
         access.output,
         authorizePlayback,
         recovery,

@@ -34,11 +34,14 @@ internal fun offline(store: FinderStore) = FinderRequests(okhttp3.OkHttpClient.B
 var openedSubtitles: List<ExternalSubtitle> = emptyList()
 /** The playback of the last title opened. */
 var openedPlayback: TitlePlayback? = null
+/** Where its player was told to start. */
+var openedAt: Long? = null
 
 /** A minute of silence in place of the source, opened where the title would open it. */
 private fun open(real: TitlePlayback, media: Player, url: String, subtitles: List<ExternalSubtitle> = emptyList()) {
     openedSubtitles = subtitles
     openedPlayback = real
+    openedAt = real.positionMs
     val minuteUs = 60_000_000L
     val silence = SilenceMediaSource.Factory().setDurationUs(minuteUs).setTag(url).createMediaSource()
     // Tests can send READY before the playback thread publishes the silence's seekable timeline.

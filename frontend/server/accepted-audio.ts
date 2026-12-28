@@ -79,10 +79,16 @@ function goingOn(answer: Response, said: Answer, languages: number) {
   return Response.json(body, { status: answer.status, headers: answer.headers })
 }
 
+/** A quality, and then the ones above it, but for the highest. */
+const heightsFrom = (picked: number) => [
+  picked,
+  ...[576, 720, 1080, 1440].filter((height) => height > picked),
+]
+
 /** What `play` is asked for, in turn: the file she picked by hand, when it
  * speaks one of her languages; then all of a quality she picked, in any of
- * them, before a lower one (#3652), and those before a higher one (#4669);
- * then each language. */
+ * them, before a lower one (#3652), and those before each higher one, the
+ * nearest first (#4669); then each language. */
 function asksOf(body: Body, codes: readonly string[]) {
   const { preferredFile, pickedFile, expectedFile, anyAudio } = body
   const inEach = (ask: Body) => codes.map((code) => ({ code, ask }))
@@ -93,7 +99,9 @@ function asksOf(body: Body, codes: readonly string[]) {
     ...(anyAudio === true && body.exactQuality && !body.resolution
       ? [
           ...inEach({ resolution: body.exactQuality }),
-          ...inEach({ upTo: body.exactQuality }),
+          ...heightsFrom(Number(body.exactQuality)).flatMap((upTo) =>
+            inEach({ upTo }),
+          ),
         ]
       : []),
     ...inEach({}),

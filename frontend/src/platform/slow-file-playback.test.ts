@@ -596,6 +596,70 @@ test.each([
   },
 )
 
+/** One key refuses A at once and the other says nothing of it until the time
+ * ends. B is of neither, and has to be downloaded. */
+async function toDownload(
+  fixture: Fixture,
+  services: readonly DebridService[],
+  before: Record<string, File> = {},
+) {
+  const quality = '720p'
+  const made = await casa(
+    fixture,
+    {
+      ...before,
+      a: { ...bothKeys, quality },
+      b: { quality, neverReady: true },
+    },
+    { services: [...services] },
+  )
+  if (services[0] === 'torbox')
+    made.box.hooks.set('torrents/requestdl', refusedBy(403, 'ITEM_NOT_ALLOWED'))
+  else
+    made.rd.hooks.set('unrestrict/link', () =>
+      made.asked.at(-1) === 'link a' ? rejected(451, 35) : undefined,
+    )
+  made.silent.add(services[0] === 'torbox' ? 'info a' : 'torbox requestdl')
+  return made
+}
+const TV = { browser: true }
+const HELD_720 = { ...TV, exactQuality: 720, anyAudio: true, failedFiles: [] }
+
+test.each([
+  ['the page of a TV and Cast', TV],
+  ['Cast after a quality she picked', HELD_720],
+  ['Cast with "Só estes"', { ...HELD_720, acceptedAudio: ['pt-BR'] }],
+  ['an older client', {}],
+])(
+  'when the time ends on a slow file %s, with no steps, waits for the one to download',
+  async (_, body) => {
+    const first = await toDownload(useFixture(), ['torbox', 'real-debrid'])
+    const waits = {
+      status: 409,
+      error: 'preparing',
+      failures: { [idOf('a')]: 'file_stalled' },
+    }
+    expect(await first.device(body)).toMatchObject({ ...waits, ms: ALL })
+    expect(first.box.fetched).toEqual(['b'])
+    made++
+    const mirrored = await toDownload(useFixture(), ['real-debrid', 'torbox'])
+    expect(await mirrored.device(body)).toMatchObject({ ...waits, ms: HALF })
+    expect(mirrored.asked).toContain('add b')
+    // Also after another slow one, which left it out of the first files tried.
+    made++
+    const later = await toDownload(useFixture(), ['torbox', 'real-debrid'], {
+      d: held,
+    })
+    later.silent.add('info d')
+    expect(await later.device(body)).toMatchObject({
+      status: 409,
+      error: 'preparing',
+      ms: ALL,
+    })
+    expect(later.box.fetched).toEqual(['b'])
+  },
+)
+
 const picks720 = { ...stepped, exactQuality: 720, anyAudio: true }
 const sd = { held: true, quality: '480p' }
 
@@ -1169,3 +1233,34 @@ test('a header moves the file to the key that plays it, which may be slow with i
     failures: { [idOf('a')]: 'file_stalled' },
   })
 })
+test.each([
+  ['the silent key first', 'silent', HALF],
+  ['the refusing key first', 'refused', ALL],
+] as const)(
+  'with "Só estes" the slow copy of a picked quality has its time once, however many languages and heights are looked in, %s',
+  async (_, first, ms) => {
+    const picks = {
+      ...picks720,
+      audio: 'pt-BR',
+      acceptedAudio: ['pt-BR', 'en'],
+    }
+    const failures = { [idOf('a')]: 'file_stalled' }
+    const a = { ...bothKeys, quality: '720p' }
+    const alone = await silentAndRefused(useFixture(), { a }, { first })
+    expect(await alone.device(picks)).toMatchObject({
+      status: 404,
+      ms,
+      failures,
+    })
+    for (const quality of ['480p', '1080p']) {
+      made++
+      const b = { ...english, quality }
+      const more = await silentAndRefused(useFixture(), { a, b }, { first })
+      expect(await more.device(picks)).toMatchObject({
+        ms,
+        url: urlOf('b'),
+        failures,
+      })
+    }
+  },
+)

@@ -34,6 +34,7 @@ import {
   notReady,
   reason,
   refusedFile,
+  SILENCE_MS,
   type DebridClient,
   type DebridFailureKind,
   type ReadyFile,
@@ -105,6 +106,8 @@ export type SourceOptions = Omit<Ranking, 'debrid' | 'cached' | 'keys'> & {
   resolution?: unknown
   /** The highest that may open now, with higher ones left for later. */
   upTo?: number
+  /** Files that this request already gave their time. */
+  passed?: ReadonlySet<string>
   /** The play this request is part of, from a client that asks for the late
    * files afterwards: it may be answered before every addon (#3239), and its
    * files keep their numbers. Any other client waits for all, as it always
@@ -140,6 +143,7 @@ export function compatibleTorrent(
     requestedAudio,
     expectedFile,
     upTo = Infinity,
+    passed,
   }: SourceOptions,
 ) {
   // A file named by its id is that file wherever this request ranks it: what
@@ -155,6 +159,7 @@ export function compatibleTorrent(
     (!requestedAudio || mayHaveAudio(source, requestedAudio)) &&
     (!resolution || source.resolution === resolution) &&
     (source.resolution ?? 0) <= upTo &&
+    !passed?.has(playbackFile(source)) &&
     (!media.quality || media.quality === source.resolution)
   )
 }
@@ -783,19 +788,31 @@ function passOver(
   selected: Candidate,
   rest: readonly Candidate[],
   opening: Opening,
-  { attempted, all }: { attempted: Set<string>; all: Candidate[] },
+  {
+    attempted,
+    all,
+    tried,
+  }: {
+    attempted: Set<string>
+    all: Candidate[]
+    tried: ReadonlySet<Candidate>
+  },
 ) {
   if (!keepStalled(error, selected, opening)) return undefined
   const { options } = opening
   if (rest.some(mayFollow(selected, options)) && !outOfTime(opening))
     return 'next' as const
-  const left = rest.filter(mayFollow(selected, options, true))
+  // The batch of this request has only some of them.
+  const left = all.filter(
+    (file) => !tried.has(file) && mayFollow(selected, options, true)(file),
+  )
   return timeOver(opening, left, { selected, attempted, all })
 }
 
 /** The answer once slow files took the time: a stepped play goes on to the ones
- * `left`, which it never asked for. With none, or for a client that has no
- * steps, no file opened: another key refused the last one. */
+ * `left`, which it never asked for. A client that has no steps waits for the
+ * one of them to download, and asks again. With none, no file opened: another
+ * key refused the last one. */
 function timeOver(
   opening: Opening,
   left: readonly Candidate[],
@@ -805,10 +822,37 @@ function timeOver(
     all,
   }: { selected: Candidate; attempted: Set<string>; all: Candidate[] },
 ) {
-  if (!left.length || !opening.options.step)
-    throw new Tried(opening.stalled.size, false)
+  const none = new Tried(opening.stalled.size, false)
+  if (!left.length) throw none
+  if (!opening.options.step) return download(opening, left, attempted, none)
   const remaining = filesLeft(all, opening, selected)
   return advanceFile(selected, 'no_source', attempted, remaining, true)
+}
+
+/** Has the service fetch the first of `files` that it has to, which takes no
+ * time of the play: the answer is that it is being prepared, or `none`. */
+async function download(
+  { waysOf, options }: Opening,
+  files: readonly Candidate[],
+  attempted: Set<string>,
+  none: Tried,
+): Promise<never> {
+  const file = files.find((one) => viaDebrid(one) && mustFetch(waysOf(one)))
+  const [way] = file ? waysOf(file).now : []
+  if (!file || !way) throw none
+  const limit = AbortSignal.timeout(SILENCE_MS)
+  const signal = options.signal
+    ? AbortSignal.any([limit, options.signal])
+    : limit
+  try {
+    await openFile(file, way, signal, attempted)
+  } catch (error) {
+    if (notReady(error)) throw error
+    console.warn('Finder resolver download', way.client.service, reason(error))
+    throw none
+  }
+  // It is there already: the next request opens it.
+  return fail('preparing')
 }
 
 /** How many files are left besides the one `answered`: not the others that took
@@ -868,7 +912,9 @@ async function firstOpening(
       return { ...opened, skipped, rejected }
     } catch (error) {
       leftForLanguage(error, candidates.slice(0, skipped), rejected)
-      const slow = passOver(error, selected, rest, opening, { attempted, all })
+      const tried = new Set(candidates.slice(0, skipped + 1))
+      const state = { attempted, all, tried }
+      const slow = passOver(error, selected, rest, opening, state)
       if (slow === 'next') continue
       if (slow) return slow
       failure = candidateFailure(error, selected, rejected, failure)

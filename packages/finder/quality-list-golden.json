@@ -753,7 +753,7 @@
       "tiers": [[8, 3], [2], [4], [5], [6], [7], [1]]
     },
     {
-      "name": "picked for this play, above it: hers first, each height from the nearest up",
+      "name": "picked for this play, above it: from the nearest height up, hers first in each",
       "details": [
         { "next": 1, "resolution": 2160, "audio": ["pt-BR"] },
         { "next": 2, "resolution": 1080, "audio": ["en"] },
@@ -764,7 +764,7 @@
       "picked": 720,
       "anyAudio": true,
       "languages": ["pt-BR"],
-      "tiers": [[4], [3], [1], [2], [5]]
+      "tiers": [[4], [3], [2], [1], [5]]
     },
     {
       "name": "kept from another play, above it: in the usual order",
