@@ -9,7 +9,7 @@ import { playbackAttempt } from '@filmes/finder/playback-attempt'
 import {
   fallbackTiers,
   namesNone,
-  overFilm,
+  replacesFilm,
   qualityNotice,
 } from '@filmes/finder/quality-list'
 import { requestFailure } from './trouble'
@@ -940,7 +940,7 @@ export class Viewing {
       left.filter(
         (detail) =>
           detail.resolution &&
-          overFilm(asked, detail, playing) === 'takes' &&
+          replacesFilm(asked, detail, playing) &&
           mayPlay(detail),
       ),
       asked,
