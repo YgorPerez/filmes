@@ -1,10 +1,3 @@
-import { vi } from 'vite-plus/test'
-import {
-  ACCESS_REVOKED,
-  type ServiceConnection,
-  type SyncRecord,
-} from '../../src/index.ts'
-
 // AniList's GraphQL in memory (#4198), by its documentation of 2026-12 (docs.anilist.co: guide/rate-limiting,
 // guide/graphql/errors, reference/mutation SaveMediaListEntry and DeleteMediaListEntry): it gives only the fields a question
 // names, an omitted argument changes nothing, `errors` may come with HTTP 200, and a list comes in parts. What the
@@ -153,10 +146,6 @@ export const aniError = (
     { data: null, errors: [{ message, status, ...more }] },
     { status, headers },
   )
-
-/** The engine keeps the first `fetch` it finds, so it is one for the file. */
-let installed: typeof fetch | undefined
-const network: typeof fetch = (address, init) => installed!(address, init)
 
 export class AniListSite {
   /** What each request asked for: `Viewer`, `MediaListCollection`, `Page`,
@@ -377,74 +366,5 @@ export class AniListSite {
       }),
     )
     return Response.json({ data, ...(errors.length > 0 && { errors }) })
-  }
-
-  /** Nothing in the test reaches another address. */
-  install() {
-    installed = this.fetch
-    vi.stubGlobal('fetch', network)
-    return this
-  }
-}
-
-/** The app's side of a connection: an access with no renewal, that ends. */
-export class AniListLogins {
-  readonly records = new Map<string, SyncRecord>()
-  readonly people: Set<string>
-  /** The accesses AniList said no to. */
-  readonly refused: string[] = []
-  running: string | null = null
-  private serial = 0
-
-  constructor(
-    private readonly site: AniListSite,
-    ...people: string[]
-  ) {
-    this.people = new Set(people)
-  }
-
-  token = 'anilist_at_1'
-
-  /** She connects again, with a new access. */
-  connect(person: string, token = this.site.token) {
-    this.people.add(person)
-    this.records.delete(person)
-    this.token = token
-  }
-
-  readonly connection: ServiceConnection = {
-    clientId: 'app',
-    signed: (account) => `signed ${Number(account) * 7}`,
-    accessToken: async (person, _signal, refused) => {
-      if (refused !== undefined) {
-        this.refused.push(refused)
-        this.people.delete(person)
-        return ACCESS_REVOKED
-      }
-      return this.people.has(person) ? this.token : null
-    },
-    connected: async (person) => this.people.has(person),
-    lastSync: async (person, lease) =>
-      lease && lease !== this.running
-        ? null
-        : (this.records.get(person) ??
-          (lease ? { cursor: null, syncedAt: null, failure: null } : null)),
-    keepSync: async (person, record) => {
-      if (this.people.has(person)) this.records.set(person, record)
-    },
-    startSync: async () => {
-      if (this.running) return null
-      this.running = String(++this.serial)
-      return this.running
-    },
-    stageSync: async (person, lease, record) => {
-      if (this.running !== lease || !this.people.has(person)) return null
-      return (commit) => {
-        if (commit) this.records.set(person, record)
-      }
-    },
-    endSync: async (_person, lease) => {
-      if (this.running === lease) this.running = null
-    },
   }
 }

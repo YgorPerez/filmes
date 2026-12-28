@@ -4,8 +4,9 @@ import { rawOf, ratingOf, type ScoreFormat } from './anilist-score.ts'
 import type { ServiceChange } from './connected-service.ts'
 
 // What one AniList entry becomes with the Finder's changes (#4198), by how it is there at that moment. A change it cannot
-// hold is left out and stays the Finder's: an episode with a gap before it, or less progress than she has. Only the
-// Finder's own progress goes back, and an entry with her notes, rewatches or own lists is not removed.
+// hold is left out and stays the Finder's: an episode with a gap before it, or one she took out here from the middle, which
+// goes on counted there. Progress goes down only by its last episodes, from the number both had agreed on, and in an undo.
+// An entry with her notes, rewatches or own lists is not removed.
 
 export interface Current {
   readonly media: number
@@ -21,6 +22,15 @@ export interface Current {
     /** It has what the Finder does not keep. */
     readonly hers: boolean
   } | null
+  /** How far she was when this run first read her list; null when it did not
+   * see the entry. */
+  readonly agreed: number | null
+}
+
+interface Written {
+  readonly write: Write | null
+  readonly before: Before | null
+  readonly leftOut: readonly ServiceChange[]
 }
 
 type FuzzyDay = {
@@ -59,22 +69,36 @@ const fuzzy = (at: string | null | undefined): FuzzyDay | undefined => {
   return { year: year!, month: month!, day: day! }
 }
 
+/** The change from one value to another, over the one before it, if that is
+ * where it stands. */
+const onto = <A>(
+  known: { readonly from: A; readonly to: unknown } | undefined,
+  from: A,
+) => (known?.to === from ? known.from : from)
+
+/** What the Finder wrote on the entry and is still there: the rest she has
+ * changed since, and it is hers. */
+const standing = (known: Before | undefined, entry: Current['entry']) => ({
+  ...(known?.raw?.to === entry?.score && known?.raw && { raw: known.raw }),
+  ...(known?.progress?.to === entry?.progress &&
+    known?.progress && { progress: known.progress }),
+  ...(known?.status?.to === entry?.status &&
+    known?.status && { status: known.status }),
+})
+
+const isRemoval = ({ change, title }: ServiceChange) =>
+  change === 'unlisted' ||
+  (change === 'unwatched' && title.number === undefined)
+
 export function mediaWrite(
-  { media, episodes, entry }: Current,
+  { media, episodes, entry, agreed }: Current,
   changes: readonly ServiceChange[],
   known: Before | undefined,
   format: ScoreFormat,
   time: number,
-): {
-  readonly write: Write | null
-  readonly before: Before | null
-  readonly leftOut: readonly ServiceChange[]
-} {
+): Written {
   const leftOut: ServiceChange[] = []
   // The core proved that nothing else is left of it (`imports/service-entry.ts`).
-  const isRemoval = ({ change, title }: ServiceChange) =>
-    change === 'unlisted' ||
-    (change === 'unwatched' && title.number === undefined)
   if (changes.some(isRemoval)) {
     if (entry === null) return { write: null, before: null, leftOut }
     return entry.hers
@@ -99,10 +123,7 @@ export function mediaWrite(
   let moved = false
   let last: string | null = null
   let first: string | null = null
-  const note: { -readonly [K in keyof Before]: Before[K] } = {
-    ...known,
-    time,
-  }
+  const ours = standing(known, entry)
 
   // Episodes
   const watched = new Map<number, ServiceChange>()
@@ -143,17 +164,15 @@ export function mediaWrite(
       if (number > Math.max(had, episodes ?? 0)) leftOut.push(one)
 
   if (unwatched.size > 0) {
-    const ours = known?.progress
-    // She went on since, or it was never the Finder's.
-    const floor =
-      ours && !isAgain && ours.to === had && progress === had ? ours.from : had
-    while (progress > floor && unwatched.has(progress)) progress -= 1
+    // Only the last ones of the count she had when the Finder last looked.
+    if (!isAgain && progress === had && agreed === had)
+      while (unwatched.has(progress)) progress -= 1
     for (const [number, one] of unwatched)
       if (number <= progress) leftOut.push(one)
     if (progress < had) {
-      const back = known?.status
-      if (progress === floor && back?.from && back.to === from)
-        status = back.from
+      const { status: moved } = ours
+      if (moved?.follows && moved.from && progress === ours.progress?.from)
+        status = moved.from
       else if (from === 'COMPLETED') status = 'CURRENT'
     }
   }
@@ -173,9 +192,8 @@ export function mediaWrite(
       // An episode that ends it ends it, whatever it was before.
       status = isWhole && wanted === 'CURRENT' ? 'COMPLETED' : wanted
       moved = false
-      const ours = known?.progress
-      if (film && wanted === 'PLANNING' && ours?.to === had)
-        progress = ours.from
+      if (film && wanted === 'PLANNING' && ours.progress)
+        progress = ours.progress.from
     }
   }
 
@@ -190,29 +208,11 @@ export function mediaWrite(
     if (ratingOf(score, format) !== step)
       raw =
         // Hers, from before the Finder's, says the same and says it finer.
-        known?.raw !== undefined && ratingOf(known.raw, format) === step
-          ? known.raw
+        ours.raw && ratingOf(ours.raw.from, format) === step
+          ? ours.raw.from
           : rawOf(rated.rating, format)
   }
-  if (
-    raw !== undefined &&
-    score > 0 &&
-    rawOf(ratingOf(score, format)!, format) !== score
-  )
-    note.raw = Math.round(score)
-
   if (entry === null && status === null && raw) status = 'CURRENT'
-  if (progress > had)
-    note.progress = {
-      from: known?.progress?.to === had ? known.progress.from : had,
-      to: progress,
-    }
-  if (progress > had && moved && status !== null)
-    note.status = {
-      from:
-        known?.status && known.status.to === from ? known.status.from : from,
-      to: status,
-    }
   const ends = status === 'COMPLETED' && from !== 'COMPLETED'
   const started = entry === null ? fuzzy(first) : undefined
   const completed = ends && !entry?.finished ? fuzzy(last) : undefined
@@ -223,14 +223,122 @@ export function mediaWrite(
     ...(started && { startedAt: started }),
     ...(completed && { completedAt: completed }),
   }
-  const goes = changes.filter((one) => !leftOut.includes(one))
-  const isKept =
-    note.raw !== known?.raw ||
-    note.progress !== known?.progress ||
-    note.status !== known?.status
+  const isSaved = Object.keys(save).length > 0
   return {
-    write: Object.keys(save).length > 0 ? { media, save, changes: goes } : null,
-    before: isKept ? note : null,
+    write: isSaved
+      ? {
+          media,
+          save,
+          changes: changes.filter((one) => !leftOut.includes(one)),
+        }
+      : null,
+    before: isSaved
+      ? {
+          ...ours,
+          ...(raw !== undefined && {
+            raw: { from: onto(ours.raw, Math.round(score)), to: raw },
+          }),
+          ...(progress !== had && {
+            progress: { from: onto(ours.progress, had), to: progress },
+          }),
+          ...(status !== null &&
+            status !== from && {
+              status: {
+                from: onto(ours.status, from),
+                to: status,
+                ...(moved && { follows: true as const }),
+              },
+            }),
+          time,
+        }
+      : null,
+    leftOut,
+  }
+}
+
+/** The undo of what the Finder wrote on an entry: what she had before, to the
+ * exact score, and only while the entry has just what the Finder put there.
+ * Otherwise all of it stays, and is counted as left. */
+export function mediaTakeBack(
+  { media, entry }: Current,
+  changes: readonly ServiceChange[],
+  known: Before | undefined,
+  time: number,
+): Written {
+  const stays: Written = { write: null, before: null, leftOut: changes }
+  const removal = changes.some(isRemoval)
+  // She has taken it out already.
+  if (entry === null) return removal ? { ...stays, leftOut: [] } : stays
+  if (known === undefined) return stays
+  const { raw, progress, status } = standing(known, entry)
+  if (
+    raw !== known.raw ||
+    progress !== known.progress ||
+    status !== known.status
+  )
+    return stays
+  if (removal)
+    return entry.hers || !status || status.from !== null
+      ? stays
+      : {
+          write: { media, remove: entry.id, changes },
+          before: null,
+          leftOut: [],
+        }
+
+  const leftOut: ServiceChange[] = []
+  const film = changes.some(({ title }) => title.kind === 'film')
+  const numbers = new Set<number>()
+  const states: ServiceChange[] = []
+  const scores: ServiceChange[] = []
+  for (const one of changes)
+    if (one.change === 'watched' || one.change === 'unwatched')
+      numbers.add(one.title.number ?? 1)
+    else if (one.change === 'state') states.push(one)
+    else scores.push(one)
+  const [low, high] = progress
+    ? [
+        Math.min(progress.from, progress.to),
+        Math.max(progress.from, progress.to),
+      ]
+    : [0, 0]
+  const isBack =
+    progress !== undefined &&
+    (film
+      ? states.length > 0
+      : Array.from({ length: high - low }, (_, i) => low + 1 + i).every(
+          (number) => numbers.has(number),
+        ))
+  for (const one of changes)
+    if (one.change === 'watched' || one.change === 'unwatched') {
+      const number = one.title.number ?? 1
+      if (!isBack || number <= low || number > high) leftOut.push(one)
+    }
+  const isMoved =
+    status !== undefined &&
+    status.from !== null &&
+    (states.length > 0 || (isBack && status.follows === true))
+  if (!isMoved) leftOut.push(...states)
+  const isRated = raw !== undefined && scores.length > 0
+  if (!isRated) leftOut.push(...scores)
+  const save = {
+    ...(isMoved && { status: status.from! }),
+    ...(isRated && { scoreRaw: raw.from }),
+    ...(isBack && { progress: progress.from }),
+  }
+  if (Object.keys(save).length === 0) return { ...stays, leftOut }
+  return {
+    write: {
+      media,
+      save,
+      changes: changes.filter((one) => !leftOut.includes(one)),
+    },
+    before: {
+      ...(raw && !isRated && { raw }),
+      ...(progress && !isBack && { progress }),
+      ...(status && !isMoved && { status }),
+      time,
+    },
     leftOut,
   }
 }

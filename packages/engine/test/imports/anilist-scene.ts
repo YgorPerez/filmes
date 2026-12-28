@@ -21,7 +21,8 @@ import {
   TITAN_SEASONS,
   type useAnime,
 } from '../anime-shows.ts'
-import { AniListLogins, AniListSite } from '../sources/anilist-site.ts'
+import { AniListLogins, installed } from '../sources/anilist-logins.ts'
+import { AniListSite } from '../sources/anilist-site.ts'
 import { ok, person } from './two-services.ts'
 
 // Teo's AniList (#4198): Attack on Titan, whose third season is two entries there, and Spirited Away.
@@ -53,7 +54,7 @@ export const aniListScene = async (
   scene.add(TITAN, TITAN_SEASONS)
   scene.add(SPIRITED)
   await scene.update()
-  const site = new AniListSite().install()
+  const site = installed(new AniListSite())
   site.knows(
     { id: FIRST, idMal: 16498, episodes: 25, title: 'Titan' },
     { id: SECOND, idMal: 25777, episodes: 12, title: 'Titan 2' },

@@ -9,7 +9,12 @@ import {
 } from './anilist-api.ts'
 import { readBefore, writeBefore, type Before } from './anilist-before.ts'
 import { aniListGate, type AniListGate } from './anilist-gate.ts'
-import { mediaWrite, type Current, type Write } from './anilist-writes.ts'
+import {
+  mediaTakeBack,
+  mediaWrite,
+  type Current,
+  type Write,
+} from './anilist-writes.ts'
 import {
   keptScore,
   ratingOf,
@@ -51,8 +56,6 @@ const MOST_PASSES = 3
 /** Entries looked at in a question, and mutations in one. */
 const LOOKED = 50
 const WRITTEN = 25
-/** A write nobody answered is there by then, or never. */
-const LANDS_MS = 6 * 60_000
 /** No show has more; a larger number is a mistake of hers. */
 const MOST_EPISODES = 5000
 
@@ -273,6 +276,14 @@ const changesOf = (entry: Entry, format: ScoreFormat): ServiceChange[] => {
   ]
 }
 
+const progressOf = (entries: ReadonlyMap<number, Entry>) =>
+  new Map(
+    [...entries.values()].map(({ mediaId, progress }) => [
+      mediaId,
+      progress ?? 0,
+    ]),
+  )
+
 /** Her list as it is now, in one word. */
 const cursorOf = (entries: ReadonlyMap<number, Entry>, format: ScoreFormat) =>
   createHash('sha256')
@@ -407,6 +418,12 @@ export const aniListService = (
   connection: ServiceConnection,
   gate: AniListGate = aniListGate,
 ): LiveService => {
+  /** How far she was in each title when a run first read her list: what the
+   * agreement of that run goes by. Only the last run of each Pessoa. */
+  const firsts = new Map<
+    string,
+    { lease: string; progress: ReadonlyMap<number, number> }
+  >()
   /** Who each access is, so that it is asked once. */
   const viewers = new Map<string, { token: string; id: number }>()
   const asking = <A, E, R>(
@@ -459,77 +476,13 @@ export const aniListService = (
     })
     return record !== null
   })
-  /** She moved an entry on or back since the Finder did: its progress is hers
-   * from here on, even when it comes to the same number again. */
-  const giveBack = Effect.fnUntraced(function* (
-    person: string,
-    lease: string | undefined,
-    entries: ReadonlyMap<number, Entry>,
-  ) {
-    const before = yield* readBefore(person)
-    if (before.size === 0) return
-    const now = yield* Clock.currentTimeMillis
-    const progress = new Map(
-      [...entries.values()].map((one) => [
-        String(one.mediaId),
-        one.progress ?? 0,
-      ]),
-    )
-    const kept = new Map(
-      [...before].map(([id, note]) => {
-        const has = progress.get(id) ?? 0
-        const isOurs =
-          note.progress === undefined ||
-          has === note.progress.to ||
-          // The write may still land.
-          (has === note.progress.from && now < note.time + LANDS_MS)
-        if (isOurs) return [id, note]
-        const { progress: _progress, status: _status, ...rest } = note
-        return [id, rest]
-      }),
-    )
-    if ([...kept].every(([id, note]) => before.get(id) === note)) return
-    if (yield* isHeld(person, lease)) yield* writeBefore(person, kept)
-  })
-  return {
-    id: 'anilist',
-    name: 'AniList',
-    numbers: ANILIST_NUMBERS,
-    scale: { max: 100, step: 1 },
-    connection,
-    oneEntry: true,
-    account: (person, lease) =>
-      asking(person, lease, (_ask, viewer) =>
-        Effect.map(viewer, (id) => ({ id: String(id) })),
-      ),
-    page: ({ ids }) =>
-      ids.anilist === undefined
-        ? null
-        : `https://anilist.co/anime/${ids.anilist}`,
-    read: (person, cursor, lease) =>
-      Effect.gen(function* () {
-        const list = yield* readNow(person, lease, cursor)
-        if (list === null || typeof list === 'symbol') return list
-        yield* giveBack(person, lease, list.entries)
-        return {
-          changes: [...list.entries.values()]
-            .filter(({ media }) => !media.isAdult)
-            .flatMap((entry) => changesOf(entry, list.format)),
-          cursor: list.cursor,
-          whole: true,
-          kept: (rating) => keptScore(rating, list.format),
-        } satisfies ServiceRead
-      }),
-    cursor: (person, lease) =>
-      Effect.map(readNow(person, lease, null), (list) =>
-        list === null || typeof list === 'symbol'
-          ? list
-          : { cursor: list.cursor },
-      ),
-    write: (person, changes, lease) =>
+  const writing =
+    (isUndo: boolean) =>
+    (person: string, changes: readonly ServiceChange[], lease?: string) =>
       asking(person, lease, (ask) =>
         Effect.gen(function* () {
           const leftOut: ServiceChange[] = []
+          const first = firsts.get(person)
           const byMedia = Map.groupBy(changes, ({ title }) => title.ids.anilist)
           leftOut.push(...(byMedia.get(undefined) ?? []))
           byMedia.delete(undefined)
@@ -553,6 +506,10 @@ export const aniListService = (
               const { mediaListEntry: entry } = media
               const current: Current = {
                 media: media.id,
+                agreed:
+                  first?.lease === lease
+                    ? (first?.progress.get(media.id) ?? null)
+                    : null,
                 episodes: media.episodes || null,
                 entry: entry && {
                   ...entry,
@@ -565,13 +522,10 @@ export const aniListService = (
                     isOwnList(entry.customLists),
                 },
               }
-              const done = mediaWrite(
-                current,
-                own,
-                before.get(id!),
-                scoreFormat,
-                time,
-              )
+              const known = before.get(id!)
+              const done = isUndo
+                ? mediaTakeBack(current, own, known, time)
+                : mediaWrite(current, own, known, scoreFormat, time)
               leftOut.push(...done.leftOut)
               if (done.write) writes.push(done.write)
               if (done.before) noted.set(id!, done.before)
@@ -592,6 +546,44 @@ export const aniListService = (
           }
           return { leftOut }
         }),
+      )
+  return {
+    id: 'anilist',
+    name: 'AniList',
+    numbers: ANILIST_NUMBERS,
+    scale: { max: 100, step: 1 },
+    connection,
+    oneEntry: true,
+    account: (person, lease) =>
+      asking(person, lease, (_ask, viewer) =>
+        Effect.map(viewer, (id) => ({ id: String(id) })),
       ),
+    page: ({ ids }) =>
+      ids.anilist === undefined
+        ? null
+        : `https://anilist.co/anime/${ids.anilist}`,
+    read: (person, cursor, lease) =>
+      Effect.gen(function* () {
+        const list = yield* readNow(person, lease, cursor)
+        if (list === null || typeof list === 'symbol') return list
+        if (lease !== undefined && firsts.get(person)?.lease !== lease)
+          firsts.set(person, { lease, progress: progressOf(list.entries) })
+        return {
+          changes: [...list.entries.values()]
+            .filter(({ media }) => !media.isAdult)
+            .flatMap((entry) => changesOf(entry, list.format)),
+          cursor: list.cursor,
+          whole: true,
+          kept: (rating) => keptScore(rating, list.format),
+        } satisfies ServiceRead
+      }),
+    cursor: (person, lease) =>
+      Effect.map(readNow(person, lease, null), (list) =>
+        list === null || typeof list === 'symbol'
+          ? list
+          : { cursor: list.cursor },
+      ),
+    write: writing(false),
+    takeBack: writing(true),
   }
 }

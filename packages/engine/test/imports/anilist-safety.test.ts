@@ -88,6 +88,8 @@ test.each(Array.from({ length: 10 }, (_, seed) => seed))(
     const hers = new Map<number, Partial<AniEntry> & { floor: number }>()
     /** The titles whose Nota somebody gave outside AniList. */
     const ratedHere = new Set<number>()
+    /** The episodes of each entry that she unmarked in the Finder. */
+    const lowered = new Map<number, Set<number>>()
     /** The episodes that anybody ever took out. */
     const taken = new Set<string>()
     const onAniList = (id: number, change: Partial<AniEntry>) => {
@@ -119,9 +121,17 @@ test.each(Array.from({ length: 10 }, (_, seed) => seed))(
         return mark([id(from), id(from + 1)])
       },
       'unmarks an episode': () => {
-        const id = one(PARTS).id(one(SIX))
-        taken.add(id)
-        return unmark([id])
+        const { there, id } = one(PARTS)
+        const number = one(SIX)
+        taken.add(id(number))
+        // Hers may go down by this one, or by the ones before it that she
+        // unmarked too, and never below them.
+        const own = hers.get(there)
+        if (own) {
+          const out = lowered.get(there) ?? new Set()
+          lowered.set(there, out.add(number))
+        }
+        return unmark([id(number)])
       },
       'sees the film': () =>
         run(personSeen({ person, film, watched: '2026-10-02' })),
@@ -218,6 +228,12 @@ test.each(Array.from({ length: 10 }, (_, seed) => seed))(
     }
     const done: string[] = [site.scoreFormat]
     const seen = new Set<string>()
+    /** Whether it went below hers by more than what she unmarked. */
+    const tooLow = (id: number, progress: number, floor: number) =>
+      Array.from(
+        { length: Math.max(0, floor - progress) },
+        (_, i) => floor - i,
+      ).some((number) => !lowered.get(id)?.has(number))
     /** What went wrong, after the steps that led to it. */
     const wrong: unknown[] = []
     const check = async () => {
@@ -230,7 +246,8 @@ test.each(Array.from({ length: 10 }, (_, seed) => seed))(
           hers.delete(id)
           continue
         }
-        if (entry.progress < floor) wrong.push([id, entry.progress, floor])
+        if (tooLow(id, entry.progress, floor))
+          wrong.push([id, entry.progress, floor])
         for (const field of ['notes', 'customLists', 'repeat'] as const)
           if (
             field in kept &&
@@ -288,7 +305,7 @@ test.each(Array.from({ length: 10 }, (_, seed) => seed))(
     for (const [id, { floor, notes }] of hers) {
       const entry = site.of(id)
       if (notes && entry?.notes !== notes) wrong.push([id, 'notes'])
-      if (entry && entry.progress < floor)
+      if (entry && tooLow(id, entry.progress, floor))
         wrong.push([id, entry.progress, floor])
     }
     expect({ done, back, left, wrong }).toEqual({

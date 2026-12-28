@@ -2,22 +2,27 @@ import { Clock, Effect, Schema } from 'effect'
 import { DataStore, ENGINE_AUTHOR } from '../data/DataStore.ts'
 import { engineError } from '../runtime/EngineError.ts'
 
-// What her AniList had of an entry that the agreement cannot say (#4198): the exact score that a Nota of the Finder's replaced,
-// and how far she was before the Finder moved her on. `connected-services/<slug>/anilist-before.json` keeps it for the 30
-// days of the undo (`imports/service-undo.ts`). Progress goes down only by it: back over what the Finder wrote, never over hers.
+// What an entry of her AniList had before the Finder wrote there, and what the Finder put in its place (#4198): the agreement
+// cannot say the exact score, nor how far she was. The undo puts it back only while the entry has just that
+// (`anilist-writes.ts`). `connected-services/<slug>/anilist-before.json` keeps it for the 30 days of the undo
+// (`imports/service-undo.ts`).
 
 const KEPT_MS = 30 * 86_400_000
 
 const Before = Schema.Struct({
-  /** Her score there, finer than a Nota. */
-  raw: Schema.optionalKey(Schema.Int),
-  /** The Finder took her from one episode to the other. */
+  /** Her exact score there; 0 for none. */
+  raw: Schema.optionalKey(Schema.Struct({ from: Schema.Int, to: Schema.Int })),
   progress: Schema.optionalKey(
     Schema.Struct({ from: Schema.Int, to: Schema.Int }),
   ),
-  /** And the list of the entry with it; null where it was in none. */
+  /** Its list; null before there was an entry. */
   status: Schema.optionalKey(
-    Schema.Struct({ from: Schema.NullOr(Schema.String), to: Schema.String }),
+    Schema.Struct({
+      from: Schema.NullOr(Schema.String),
+      to: Schema.String,
+      /** It moved with the episodes, not by a state of hers. */
+      follows: Schema.optionalKey(Schema.Literal(true)),
+    }),
   ),
   time: Schema.Finite,
 })

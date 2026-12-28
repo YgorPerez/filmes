@@ -275,6 +275,15 @@ export interface LiveService {
     lease?: string,
     notes?: NotePlays,
   ) => OnHerRecord<ServiceWritten>
+  /** The undo's write, for an account that keeps more than the agreement
+   * says: a count, or a finer score. It puts back what it had, only while it
+   * has just what the Finder put there, and leaves out the rest. Absent: the
+   * undo goes by `write`. */
+  readonly takeBack?: (
+    person: string,
+    changes: readonly ServiceChange[],
+    lease?: string,
+  ) => OnHerRecord<ServiceWritten>
 }
 
 /** The services that are on in this process, in the order they are sent to. */

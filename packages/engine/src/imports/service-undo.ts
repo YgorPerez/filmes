@@ -753,7 +753,10 @@ export const continueUndo = Effect.fnUntraced(function* (
     }
     const answer =
       changes.size > 0
-        ? yield* writeTo(service, slug, [...changes.keys()], lease).pipe(
+        ? yield* (
+            service.takeBack?.(slug, [...changes.keys()], lease) ??
+            writeTo(service, slug, [...changes.keys()], lease)
+          ).pipe(
             Effect.catchTag('SourceFailure', (failure) =>
               failed(slug, account, 'send', failure),
             ),

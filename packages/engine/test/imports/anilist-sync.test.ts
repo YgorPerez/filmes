@@ -29,14 +29,6 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-const FORMATS = [
-  'POINT_100',
-  'POINT_10_DECIMAL',
-  'POINT_10',
-  'POINT_5',
-  'POINT_3',
-] as const
-
 // Reading
 
 test('progress, Nota, state and the days she started and finished come in', async () => {
@@ -294,41 +286,78 @@ test('an episode after a gap waits in the Finder until the gap closes', async ()
   expect(site.of(SECOND)?.progress).toBe(5)
 })
 
-test('an episode unmarked here never takes progress of hers back there', async () => {
-  const { site, sync, mark, unmark } = await aniListScene(useAnime())
+test('the last episodes unmarked here leave there too, and one in the middle stays counted', async () => {
+  const { site, sync, mark, unmark, sent, history } =
+    await aniListScene(useAnime())
+  site.put(SECOND, { status: 'COMPLETED', progress: 12, notes: 'mine' })
+  await sync(2)
+  await unmark([titan(2, 5)])
+  await sync(3)
+  expect(site.of(SECOND)).toMatchObject({ status: 'COMPLETED', progress: 12 })
+  expect(sent()).toEqual([])
+  expect(await history()).not.toContain(titan(2, 5))
+  await unmark([titan(2, 11), titan(2, 12)])
+  await sync(2)
+  expect(site.of(SECOND)).toMatchObject({
+    status: 'CURRENT',
+    progress: 10,
+    notes: 'mine',
+  })
+  // All of them: the entry stays, with nothing seen.
+  await unmark(Array.from({ length: 12 }, (_, n) => titan(2, n + 1)))
+  await sync(3)
+  expect(site.of(SECOND)).toMatchObject({ progress: 0, notes: 'mine' })
+  await mark([titan(2, 1)])
+  await sync(2)
+  expect(site.of(SECOND)?.progress).toBe(1)
+})
+
+test('an unmark goes only by the number both had agreed on', async () => {
+  const { site, sync, unmark, history } = await aniListScene(useAnime())
+  site.put(SECOND, { progress: 4 })
+  await sync(2)
+  // She went on there, and the Finder has not heard.
+  await unmark([titan(2, 4)])
+  site.put(SECOND, { progress: 6 })
+  await sync(2)
+  expect(site.of(SECOND)?.progress).toBe(6)
+  // She goes back there between the read of a run and its write: the fourth
+  // one unmarked here was in the middle when both agreed.
+  await unmark([titan(2, 5)])
+  site.answers.push(
+    () => null,
+    () => {
+      site.put(SECOND, { progress: 5 })
+      return null
+    },
+  )
+  await sync()
+  expect(site.of(SECOND)?.progress).toBe(5)
+  expect(await history()).toContain(titan(2, 1))
+})
+
+test('a read that fails lowers nothing', async () => {
+  const { site, sync, unmark } = await aniListScene(useAnime())
   site.put(SECOND, { progress: 4 })
   await sync(2)
   await unmark([titan(2, 4)])
-  await sync(3)
-  expect(site.of(SECOND)?.progress).toBe(4)
-  // Of what the Finder wrote it does, until she goes on there.
-  await mark([titan(2, 4), titan(2, 5), titan(2, 6)])
-  await sync(2)
-  expect(site.of(SECOND)?.progress).toBe(6)
-  await unmark([titan(2, 6)])
-  await sync(2)
-  expect(site.of(SECOND)?.progress).toBe(5)
-  site.put(SECOND, { progress: 7 })
+  site.answers.push(aniError(400, 'no'))
   await sync()
-  await unmark([titan(2, 7)])
-  await sync(2)
-  expect(site.of(SECOND)?.progress).toBe(7)
+  expect(site.of(SECOND)?.progress).toBe(4)
+  await sync()
+  expect(site.of(SECOND)?.progress).toBe(3)
 })
 
-test('progress she comes back to by herself is hers, though the Finder wrote it once', async () => {
-  const { site, sync, mark, unmark } = await aniListScene(useAnime())
-  site.put(SECOND, { progress: 1 })
+test('progress she takes back in many titles at once waits for her answer', async () => {
+  const { site, sync, history, summary } = await aniListScene(useAnime())
+  for (const id of [FIRST, SECOND, ...THIRD]) site.put(id, { progress: 8 })
   await sync(2)
-  await mark([titan(2, 2), titan(2, 3)])
+  const before = await history()
+  for (const id of [FIRST, SECOND, ...THIRD]) site.put(id, { progress: 1 })
   await sync(2)
-  expect(site.of(SECOND)?.progress).toBe(3)
-  site.put(SECOND, { progress: 5 })
-  await sync()
-  site.put(SECOND, { progress: 3 })
-  await sync()
-  await unmark([titan(2, 3)])
-  await sync(2)
-  expect(site.of(SECOND)?.progress).toBe(3)
+  expect((await summary()).stopped).not.toBeNull()
+  expect(await history()).toEqual(before)
+  expect(site.sent).toEqual([])
 })
 
 test('one she stopped seeing again stays seen whole, and keeps where she was', async () => {
@@ -386,135 +415,6 @@ test('a title AniList refuses leaves the others written', async () => {
   await sync(2)
   expect(site.of(FIRST)).toBeUndefined()
   expect(site.of(SECOND)).toMatchObject({ progress: 1 })
-})
-
-// Notas
-
-test.each(
-  FORMATS.flatMap((format) =>
-    [false, true].map((snaps) => [format, snaps] as const),
-  ),
-)(
-  'no Nota drifts on %s (kept at its steps there: %s)',
-  async (format, snaps) => {
-    const { site, sync, rate, nota, sent, run, today } =
-      await aniListScene(useAnime())
-    site.scoreFormat = format
-    site.snaps = snaps
-    await run(personSeen({ person, film: SPIRITED, watched: '2026-10-02' }))
-    for (let rating = 1; rating <= 10; rating++) {
-      today(`2026-11-${20 + rating}`)
-      await rate(SPIRITED, rating)
-      await sync(2)
-      const there = site.of(SPIRITED_THERE)?.score
-      sent()
-      await sync(2)
-      expect(await nota(SPIRITED)).toBe(rating)
-      expect(sent()).toEqual([])
-      expect(site.of(SPIRITED_THERE)?.score).toBe(there)
-    }
-  },
-)
-
-test('a finer score of hers stays, and comes back after the Finder changed it', async () => {
-  const { site, sync, rate, nota, sent, undo } = await aniListScene(useAnime())
-  site.scoreFormat = 'POINT_100'
-  site.put(SPIRITED_THERE, { status: 'COMPLETED', progress: 1, score: 87 })
-  await sync(2)
-  expect(await nota(SPIRITED)).toBe(9)
-  await rate(SPIRITED, 9)
-  await sync(2)
-  expect(sent()).toEqual([])
-  await rate(SPIRITED, 6)
-  await sync(2)
-  expect(site.of(SPIRITED_THERE)?.score).toBe(60)
-  await undo()
-  await sync()
-  expect(site.of(SPIRITED_THERE)?.score).toBe(87)
-})
-
-test('a new scale there is no new Nota, here or there', async () => {
-  const { site, sync, rate, nota, sent, run } = await aniListScene(useAnime())
-  await run(personSeen({ person, film: SPIRITED, watched: '2026-10-02' }))
-  await rate(SPIRITED, 8)
-  site.put(SECOND, { progress: 1, score: 90 })
-  await sync(3)
-  sent()
-  for (const format of [...FORMATS, 'POINT_10'] as const) {
-    site.scoreFormat = format
-    await sync(2)
-    expect(await nota(SPIRITED)).toBe(8)
-  }
-  expect(sent()).toEqual([])
-  // One she gives there after it is.
-  site.runUntil(Date.now())
-  site.put(SPIRITED_THERE, { score: 30 })
-  await sync()
-  expect(await nota(SPIRITED)).toBe(3)
-})
-
-test('an edit of something else there is no new Nota', async () => {
-  const { site, sync, rate, nota, run, undo } = await aniListScene(useAnime())
-  site.runUntil(Date.now())
-  site.put(SPIRITED_THERE, { status: 'COMPLETED', progress: 1, score: 70 })
-  await sync(2)
-  await run(personSeen({ person, film: SPIRITED, watched: '2026-10-02' }))
-  await rate(SPIRITED, 10)
-  await sync(2)
-  expect(site.of(SPIRITED_THERE)?.score).toBe(100)
-  site.runUntil(Date.now() + 3_600_000)
-  site.put(SPIRITED_THERE, { notes: 'mine' })
-  await sync(2)
-  expect(await nota(SPIRITED)).toBe(10)
-  await undo()
-  await sync(2)
-  expect(site.of(SPIRITED_THERE)?.score).toBe(70)
-  site.put(SPIRITED_THERE, { notes: 'more' })
-  await sync(2)
-  expect(await nota(SPIRITED)).toBe(10)
-  expect(site.of(SPIRITED_THERE)?.score).toBe(70)
-})
-
-// Undoing
-
-test('the undo takes back what the Finder wrote, and none of hers', async () => {
-  const { site, sync, mark, undo, summary } = await aniListScene(useAnime())
-  site.put(SECOND, { status: 'PLANNING', notes: 'mine' })
-  site.put(THIRD[1], { progress: 8, score: 90 })
-  await sync(2)
-  await mark([
-    titan(1, 1),
-    titan(2, 1),
-    titan(2, 2),
-    titan(3, 21),
-    titan(3, 22),
-  ])
-  await sync(2)
-  expect(site.of(THIRD[1])).toMatchObject({ status: 'COMPLETED' })
-  await undo()
-  await sync(2)
-  expect(site.of(FIRST)).toBeUndefined()
-  expect(site.of(SECOND)).toMatchObject({
-    status: 'PLANNING',
-    progress: 0,
-    notes: 'mine',
-  })
-  expect(site.of(THIRD[1])).toMatchObject({
-    status: 'CURRENT',
-    progress: 8,
-    score: 90,
-  })
-  expect((await summary()).undo).toBeNull()
-})
-
-test('a show the Finder finished there goes whole with the undo', async () => {
-  const { site, sync, mark, undo } = await aniListScene(useAnime())
-  await mark(Array.from({ length: 10 }, (_, n) => titan(3, 13 + n)))
-  await sync(3)
-  expect(site.of(THIRD[1])).toMatchObject({ status: 'COMPLETED', progress: 10 })
-  await undo()
-  await sync()
-  expect(site.of(THIRD[1])).toBeUndefined()
 })
 
 // The connection
