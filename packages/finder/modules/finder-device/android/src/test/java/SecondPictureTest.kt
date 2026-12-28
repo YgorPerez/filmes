@@ -34,6 +34,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.annotation.RealObject
+import org.robolectric.shadows.ShadowLog
 
 /** Opens the title's own file, paused. */
 @Implements(TitlePlayback::class)
@@ -181,12 +182,18 @@ class SecondPictureTest {
             .put("torrent", JSONObject().put("infoHash", "4".repeat(40)).put("fileIdx", 0)))
         viewing.until("the torrent is left") { viewing.asked.size > asked }
         viewing.answer(JSONObject().put("error", "no_source"))
-        idle()
+        // Nothing else is left: the link of the first, which the engine relayed, is read directly, and is silent too.
+        idle(21_000)
         val steps = viewing.sent.first { it.getString("code") != "reported" }.getJSONArray("steps")
         val left = List(steps.length(), steps::getJSONObject).filter { it.getString("step") == "pick" }
-        assertEquals(listOf("debrid", "link", "peers"), left.map { it.getString("origin") })
+        assertEquals(listOf("debrid", "link", "torrent", "debrid"), left.map { it.getString("route") })
         assertEquals(listOf("media_stalled", "media_stalled"), left.take(2).map { it.getString("reason") })
-        assertEquals(setOf("step", "reason", "origin", "ago"), left.flatMap { it.keys().asSequence() }.toSet())
+        assertEquals(setOf("step", "reason", "route", "ago"), left.flatMap { it.keys().asSequence() }.toSet())
+        // The device's own log says it too, with how long it took: a pick that ends well sends no report.
+        val said = ShadowLog.getLogsForTag("FinderOpening").map { it.msg }.filter { it.startsWith("pick left") }
+        val lines = listOf("debrid, media_stalled, in 100\\d\\d", "link, media_stalled, in 100\\d\\d", "torrent, media_\\w+, in \\d+",
+            "debrid, media_stalled, in 200\\d\\d")
+        assertTrue("$said", said.size == lines.size && said.zip(lines).all { (line, like) -> Regex("pick left $like ms").matches(line) })
     }
 
     /** The others listed are the one in play, which ends the pick, and one that nothing here plays. */
@@ -208,6 +215,49 @@ class SecondPictureTest {
         val heights = listOf(1080, 480, 480)
         val relayed = source(2, heights).put("relay", "d".repeat(40)).put("direct", host.url("/1.mkv").toString())
         assertEquals(10_000L, watching(tv = true, heights).leavesAfter(relayed))
+    }
+
+    /** She picked 480p, whose only file gave nothing by the engine's relay. */
+    private fun silentRelay(): PickOverTheFilmTest.Searching {
+        val heights = listOf(1080, 480, 480)
+        val relayed = source(2, heights).put("relay", "d".repeat(40)).put("direct", host.url("/22.mkv").toString())
+        return watching(tv = true, heights).also { assertEquals(10_000L, it.leavesAfter(relayed)) }
+    }
+
+    @Test fun theLinkOfASilentRelayIsReadDirectlyOnceNothingElseIsLeft() {
+        val viewing = silentRelay()
+        val film = viewing.pictures().single()
+        val asked = viewing.asked.size
+        viewing.answer(JSONObject().put("error", "no_source"))
+        idle()
+        viewing.turnsTo(viewing.pictures().single { it !== film }, film)
+        assertEquals(asked, viewing.asked.size)
+        surfaces.forEach(Surface::release)
+    }
+
+    @Test fun theLinkOfASilentRelayIsReadDirectlyOnlyOnce() {
+        val viewing = silentRelay()
+        val film = viewing.pictures().single()
+        silent += "/22.mkv"
+        val asked = viewing.asked.size
+        viewing.answer(JSONObject().put("error", "no_source"))
+        idle(19_000)
+        assertEquals("The last one has the time of a last file", 2, viewing.pictures().size)
+        idle(2_000)
+        assertEquals(listOf(film), viewing.pictures())
+        idle(5_000)
+        assertEquals(listOf(film), viewing.pictures())
+        assertEquals(asked, viewing.asked.size)
+    }
+
+    @Test fun theLinkOfASilentRelayIsNotReadAfterTheMinute() {
+        val viewing = silentRelay()
+        val film = viewing.pictures().single()
+        idle(51_000)
+        assertEquals(listOf(film), viewing.pictures())
+        viewing.answer(JSONObject().put("error", "no_source"))
+        idle(1_000)
+        assertEquals(listOf(film), viewing.pictures())
     }
 
     /** The server may give the same file by a link that opens. */

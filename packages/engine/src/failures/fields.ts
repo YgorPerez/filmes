@@ -173,6 +173,8 @@ const step = shape({
   reason: code,
   format: code,
   origin: code,
+  /** The Via of the file a `pick` step left; `link` for one that has none. */
+  route: oneOf(['debrid', 'torrent', 'link']),
   /** The audio or subtitle a `track` step turned to; `off` for none. */
   language,
   /** In seconds. */
