@@ -202,13 +202,17 @@ class AgeRatingCardTest {
         for (part in card.allViews.filter { it !== card }) assertFalse(part.isImportantForAccessibility)
     }
 
-    @Test fun thePhoneDoesNotShowIt() {
+    @Test fun thePhoneShowsTheSameRatingOnceWithoutTakingTouches() {
         val viewing = open(tv = false)
         viewing.starts()
-        repeat(12) {
-            later(1)
-            assertNull(viewing.rating)
-        }
+        assertNull(viewing.rating)
+        later(6)
+        assertEquals(SAID, viewing.rating)
+        val card = viewing.root.allViews.single { it.tag == "age-rating" }
+        assertFalse(card.isClickable)
+        assertFalse(card.hasFocusable())
+        later(6)
+        assertNull(viewing.rating)
     }
 
     private companion object {

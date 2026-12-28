@@ -182,6 +182,7 @@ function playerDetails(
     backdrop,
     originalLanguages,
     ageRating: ageRating ?? convertedRating?.rating,
+    brazilianRating: ageRating,
     score: scoreOf(viewer),
     evidence: topLine(viewer),
   }

@@ -849,7 +849,8 @@ export type FilmPlayerProps = {
     episodeTitle?: string
     /** What the pause screen tells besides (#2050): ClassInd's rating,
      * else another country's on its scale. */
-    ageRating?: 'L' | '10' | '12' | '14' | '16' | '18' | null
+    ageRating?: import('./details-panel.ts').AgeRating | null
+    brazilianRating?: import('./details-panel.ts').AgeRating | null
     directors?: readonly { name: string }[]
     /** The top-billed first. */
     cast?: readonly { name: string }[]

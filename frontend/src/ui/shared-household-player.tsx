@@ -198,6 +198,7 @@ export function CasaPlayer(
         item.backdrop ??
         (item.kind === 'show' ? title?.about.backdrop : undefined),
       originalLanguages: title?.about.originalLanguages,
+      brazilianRating: title?.about.brazilianRating,
     },
     position: 0,
     profile: chooser.playbackProfile,
