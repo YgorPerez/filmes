@@ -151,8 +151,15 @@ function sameSeriesAs(
   adults: readonly ServiceEntry[],
   known: readonly ServiceEntry[],
 ) {
-  const all = known.map((entry) => ({ entry, numbers: ownNumbers(entry) }))
-  const groups = adults.map((adult) => {
+  const all = [...adults, ...known].map((entry) => ({
+    entry,
+    numbers: ownNumbers(entry),
+  }))
+  const groups: Set<string>[] = []
+  for (const adult of adults) {
+    // The group that has its Simkl number has already followed it.
+    const { simkl } = adult.ids
+    if (groups.some((group) => group.has('simkl:' + simkl))) continue
     const group = new Set(ownNumbers(adult))
     const next = (base: string) =>
       all.find(
@@ -164,8 +171,8 @@ function sameSeriesAs(
     // Simkl's own number is never wrong about it, so follow it first.
     for (let row; (row = next('simkl:') ?? next(''));)
       for (const number of row.numbers) group.add(number)
-    return group
-  })
+    groups.push(group)
+  }
   return (entry: ServiceEntry) => groups.some((group) => joins(group, entry))
 }
 

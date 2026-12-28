@@ -784,3 +784,26 @@ test('a show before the row that gives the adult series its IMDb number stays', 
   expect(kept()).toContain('tt9050701')
   expect(kept()).not.toMatch(/888|tt9999901/)
 })
+
+test.each(['an older copy', 'the same backup'])(
+  'another row marked adult in %s gives the series its IMDb number too',
+  async (where) => {
+    const { upload, kept, keepVerbatim } = await simklOf(useFixture())
+    const show = series({ simkl: 501, imdb: 'tt9050701', tvdb: 5551 })
+    const marked = series(ADULT_IDS, { adult: true })
+    await upload({ movies: [], shows: [show] })
+    if (where === 'an older copy') {
+      const old = await upload({ movies: [], shows: [], anime: [] })
+      keepVerbatim(old.file, { movies: [], shows: [marked] })
+    }
+    await upload({
+      movies: [],
+      shows: [
+        series({ simkl: 888, tvdb: 5551 }, { adult: true }),
+        ...(where === 'the same backup' ? [marked] : []),
+      ],
+    })
+    expect(kept()).toContain('tt9050701')
+    expect(kept()).not.toMatch(/888|tt9999901/)
+  },
+)
