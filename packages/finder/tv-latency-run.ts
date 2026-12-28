@@ -8,6 +8,7 @@
 //   node packages/finder/tv-latency-run.ts analyze <folder>
 //   node packages/finder/tv-latency-run.ts report <folder>...
 //   node packages/finder/tv-latency-run.ts trace <folder>
+//   node packages/finder/tv-latency-run.ts trace-report <folder>...
 //
 // Before `record`, open the app on the profile picker with the profile
 // focused. The folder keeps the video, which shows private titles: keep it
@@ -44,7 +45,13 @@ import {
   type Moment,
   type Trial,
 } from './tv-latency.ts'
-import { tracePlan } from './tv-trace.ts'
+import {
+  costSummary,
+  frameCosts,
+  readTrace,
+  tapStages,
+  tracePlan,
+} from './tv-trace.ts'
 
 const serial = option('--serial') ?? '192.168.31.30:5555'
 const app = option('--package') ?? 'cloud.temestudo.finder.debug'
@@ -258,8 +265,8 @@ function trace(folder: string) {
     join(folder, 'setup.json'),
     JSON.stringify({ ...setup(), video: false, trace: true }, null, 2),
   )
-  const categories = 'sched freq idle gfx view input am wm dalvik'
-  adb('shell', `atrace --async_start -c -b 12288 -a ${app} ${categories}`)
+  const categories = 'sched gfx view input dalvik'
+  adb('shell', `atrace --async_start -c -b 16384 -a ${app} ${categories}`)
   try {
     const log = adb(
       'shell',
@@ -271,6 +278,95 @@ function trace(folder: string) {
   }
   adb('pull', `${DEVICE}/tv.trace`, join(folder, 'trace.txt'))
   adb('shell', `rm -f ${DEVICE}/tv.trace`)
+}
+
+/** Each traced trial's stages and the frames' CPU, in `stages.json`. The
+ * presser's clock lines give the trace's boot clock from its monotonic one. */
+function traceStages(folder: string) {
+  const log = readFileSync(join(folder, 'run.txt'), 'utf8')
+  const run = readRun(log)
+  const clock = log
+    .split('\n')
+    .find((line) => line.startsWith('clock '))
+    ?.trim()
+    .split(' ')
+  if (!clock?.[4]) throw new Error('the run has no boot clock')
+  const boot = (Number(clock[4]) - Number(clock[2])) / 1e6
+  const trace = readTrace(readFileSync(join(folder, 'trace.txt'), 'utf8'))
+  const pid = [...trace.slices.keys()].find((tid) =>
+    trace.slices
+      .get(tid)
+      ?.some((each) => each.name.startsWith('MountItemDispatcher')),
+  )
+  if (pid === undefined) throw new Error('no React Native mount in the trace')
+  const trials = run.marks.flatMap((mark, index) => {
+    const [, , kind = '', key = ''] = mark.name.split(' ')
+    const down = run.keys.find(
+      (each) => each.at >= mark.at && each.action === 'down',
+    )
+    if (!down) return []
+    const at = down.at + boot
+    const until = (run.marks[index + 1]?.at ?? down.at + 1500) + boot
+    return [
+      { index, kind, key, at, until, ...tapStages(trace, pid, { at, until }) },
+    ]
+  })
+  const windows = trials
+    .filter((each) => each.kind !== 'startup')
+    .map(({ at, until }) => ({ at, until }))
+  const result = {
+    setup: JSON.parse(readFileSync(join(folder, 'setup.json'), 'utf8')),
+    trials,
+    frames: costSummary(frameCosts(trace, pid, windows)),
+  }
+  writeFileSync(join(folder, 'stages.json'), JSON.stringify(result, null, 2))
+  return result
+}
+
+function traceReport(folders: string[]) {
+  const all = folders.map(traceStages)
+  const median = (values: (number | undefined)[]) => {
+    const sorted = values
+      .filter((each): each is number => each !== undefined)
+      .sort((a, b) => a - b)
+    return sorted.length === 0
+      ? '—'
+      : sorted[Math.floor((sorted.length - 1) / 2)]!.toFixed(1)
+  }
+  const lines = [
+    '| Trials | n | Native ring frame | Focus to JS | Mount | Mount frame | Its UI CPU | Drawn | JS on CPU | JS waiting for CPU | JS blocked | JIT CPU | Longest gap |',
+    '| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |',
+  ]
+  const kinds = ['first', 'tap', 'vertical', 'slow', 'quick', 'rapid']
+  for (const kind of kinds) {
+    const trials = all.flatMap((each) =>
+      each.trials.filter((t) => t.kind === kind),
+    )
+    if (trials.length === 0) continue
+    lines.push(
+      `| ${kind} | ${trials.length} | ${[
+        median(trials.map((t) => t.nativeFrame)),
+        median(trials.map((t) => t.focusEvent)),
+        median(trials.map((t) => t.mount)),
+        median(trials.map((t) => t.mountFrame?.length)),
+        median(trials.map((t) => t.mountFrame?.uiCpu)),
+        median(trials.map((t) => t.drawn)),
+        median(trials.map((t) => t.js?.running)),
+        median(trials.map((t) => t.js?.runnable)),
+        median(trials.map((t) => t.js?.blocked)),
+        median(trials.map((t) => t.jit)),
+        median(trials.map((t) => t.longestGap)),
+      ].join(' | ')} |`,
+    )
+  }
+  lines.push(
+    '',
+    ...all.map(
+      (each, index) =>
+        `${folders[index]}: ${each.frames.frames} frames, mean ${each.frames.mean} ms, slowest ${each.frames.tail} mean ${each.frames.tailMean} ms; mounts missing in ${each.trials.filter((t) => t.kind !== 'startup' && t.mount === undefined).length} trials.`,
+    ),
+  )
+  return lines.join('\n')
 }
 
 /** The video's frames, each as raw gray bytes of one crop. */
@@ -715,6 +811,8 @@ const folders = rest.filter(
 if (command === 'record')
   await record(resolve(folders[0] ?? ''), !rest.includes('--no-video'))
 else if (command === 'trace') trace(resolve(folders[0] ?? ''))
+else if (command === 'trace-report')
+  console.log(traceReport(folders.map((folder) => resolve(folder))))
 else if (command === 'analyze')
   console.log(
     JSON.stringify(
