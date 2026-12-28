@@ -555,6 +555,19 @@ const lookFailed = (error: unknown) =>
 const isPreparing = (error: unknown) =>
   notReady(error) && reason(error) === 'preparing'
 
+/** Whether `error` says something of a download that somebody waits for: that it is
+ * under way, or nothing at all of one that was. */
+const isOfDownload = (
+  error: unknown,
+  client: DebridClient,
+  file: Candidate,
+  options: SourceOptions,
+) =>
+  (isPreparing(error) ||
+    (lookFailed(error) && isFollowed(client, file.hash))) &&
+  !options.signal?.aborted &&
+  !forPeers(error, file, options)
+
 /** What a look at a file that the service downloads comes to: the wait goes on, the
  * next file has its turn, or she is asked (`preparation.ts`). */
 function afterLook(
@@ -563,21 +576,21 @@ function afterLook(
   file: Candidate,
   { options }: Pick<Opening, 'options'>,
 ) {
+  if (!isOfDownload(error, client, file, options)) return error
   const waits = isPreparing(error)
-  if (!waits && !(lookFailed(error) && isFollowed(client, file.hash)))
-    return error
-  if (options.signal?.aborted || forPeers(error, file, options)) return error
   const reading = waits ? (error as DebridFailure).reading : undefined
   const verdict = follow(client, file.hash, reading)
   if (verdict === 'stopped') {
     console.warn('Finder resolver download stopped', client.service)
     return new DebridFailure('file_stopped')
   }
+  const known = verdict === 'waiting' ? undefined : { [verdict]: true }
   if (options.preparation)
     Object.assign(options.preparation, {
       fileId: playbackFile(file),
-      unknown: verdict === 'unknown' || undefined,
-      unsure: verdict === 'unsure' || undefined,
+      unknown: undefined,
+      unsure: undefined,
+      ...known,
     })
   return waits ? error : new DebridFailure('file_not_ready')
 }
@@ -727,6 +740,28 @@ class RecoveredFiles {
     this.rejected.add(playbackFile(file))
   }
 
+  /** The answer when the failure of `file` ends the recovery: the device's own peers
+   * play it, or the service began to fetch it. */
+  async ends(
+    error: unknown,
+    file: Candidate,
+    waited: boolean,
+  ): Promise<OpenedRanked | Advanced | undefined> {
+    const peers = this.forPeers(error, file)
+    if (peers) return peers
+    this.fail(error, file)
+    const { attempted, rejected } = this
+    const { fetching, other } = await whileFetching(
+      error,
+      file,
+      this.left(this.all),
+      this.opening,
+      { attempted, waited },
+    )
+    if (other) return { ...other, skipped: rejected.size, rejected }
+    return fetching ? advanceFile(file, 'preparing', attempted, 0) : undefined
+  }
+
   /** What the entry of the file says, without a change to it. */
   async inspect(file: Candidate, work: AbortSignal) {
     const known = this.#inspected.get(file)
@@ -780,19 +815,8 @@ async function recoveryOpening(
     try {
       return await held.open(selected, next.result)
     } catch (error) {
-      const peers = held.forPeers(error, selected)
-      if (peers) return peers
-      held.fail(error, selected)
-      const { attempted, rejected } = held
-      const { fetching, other } = await whileFetching(
-        error,
-        selected,
-        held.left(all),
-        opening,
-        { attempted, waited },
-      )
-      if (other) return { ...other, skipped: rejected.size, rejected }
-      if (fetching) return advanceFile(selected, 'preparing', attempted, 0)
+      const answer = await held.ends(error, selected, waited)
+      if (answer) return answer
       // Only a slow one gives its place to the next in this request.
       const goesOn = isStalled(error) && !outOfTime(opening)
       left = goesOn ? held.left(candidates) : []
@@ -878,15 +902,14 @@ async function readyInstead(
 ) {
   let checks = first ? MORE_CHECKS : 0
   for (const file of rest) {
-    if (outOfTime(opening)) break
+    if (opening.signal.aborted) break
     const id = heldInstead(selected, file, opening)
     if (id === 'none') continue
-    const readyOnly = id === undefined || undefined
+    const readyOnly = id === undefined
     if (readyOnly && checks-- <= 0) continue
     try {
       return await openReadyNow(file, opening, attempted, readyOnly)
     } catch (error) {
-      if (opening.signal.aborted) break
       // What the check met of the account ends the checks, and not the play.
       if (error instanceof KeyFailed) checks = 0
       console.warn('Finder resolver not ready instead', whyUnopened(error))
@@ -913,7 +936,7 @@ function openReadyNow(
   file: Candidate,
   opening: Opening,
   attempted: Set<string>,
-  readyOnly: true | undefined,
+  readyOnly: boolean,
 ) {
   const signal = AbortSignal.any([
     opening.signal,
@@ -923,7 +946,10 @@ function openReadyNow(
     file,
     { ways: { ...opening.waysOf(file), going: undefined }, rest: () => [] },
     { ...opening, signal, ends: Date.now() + SILENCE_MS },
-    (one, until) => openFile(file, one, until, attempted, { readyOnly }),
+    (one, until) =>
+      openFile(file, one, until, attempted, {
+        readyOnly: readyOnly || undefined,
+      }),
   )
 }
 
@@ -965,7 +991,7 @@ function afterFailure(
     attempted: Set<string>
     remaining: number
     /** Its download does not move: nothing refused it, and it may open later. */
-    stopped?: true
+    stopped: boolean
   },
 ) {
   if (forPeers(error, selected, options))
@@ -977,7 +1003,7 @@ function afterFailure(
   if (stopped && !options.step)
     options.failures?.set(playbackFile(selected), 'file_stalled')
   return options.step
-    ? advanceFile(selected, failure, attempted, remaining, stopped)
+    ? advanceFile(selected, failure, attempted, remaining, stopped || undefined)
     : undefined
 }
 
@@ -1204,7 +1230,7 @@ async function firstOpening(
         rejected,
         attempted,
         remaining: leftUnlessFetching(fetching, all, opening),
-        stopped: isStopped(error) || undefined,
+        stopped: isStopped(error),
       })
       if (answer) return answer
       // The service is on it: nothing after it has its turn meanwhile (#4669).

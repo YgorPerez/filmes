@@ -73,9 +73,9 @@ import {
   type Sources,
 } from './sources'
 import { wait } from './wait'
+import { Looks } from '@filmes/finder/preparation-wait'
 import {
   LOOK_MS,
-  LOST_LOOKS,
   PREPARATION_CHOICES,
   type Preparing,
   preparingNote,
@@ -104,6 +104,11 @@ type Now =
   | { at: 'playing'; camera?: true }
   /** `seconds` until it goes by itself. */
   | { at: 'next'; episode: Episode; seconds?: number }
+/** What `next` says of the wait for a download, when there is one. */
+const lookAt = (looks: Looks, next: Found | NoSource) =>
+  'error' in next
+    ? looks.after(next.preparing, isPassing(next.error))
+    : undefined
 type Answers = { label: string; code?: string }[]
 export type View = { name?: string; pick?: string } & Now
 /** The title as its sender names it, and which episode. */
@@ -815,30 +820,23 @@ export class Viewing {
   /** The next file, waited for while the debrid downloads it (#4669); none when
    * something else is on by then. */
   private async _ready(tried: number, mine: number) {
-    /** What it waits for, from the first look that said so, and how many since
-     * then got no answer at all. */
-    let waited: Preparing | undefined
-    let lost = 0
+    const looks = new Looks()
     for (;;) {
       const next = this._spare ?? (await this._nextFile())
       if (!next || mine !== this._turn) return
       this._spare = undefined
-      const look = 'error' in next ? next.preparing : undefined
-      const gone = waited && 'error' in next && isPassing(next.error)
-      if (!look && !gone) return next
-      lost = look ? 0 : lost + 1
-      waited = look ?? waited
-      const asks = look?.unknown || lost >= LOST_LOOKS
-      if (asks) lost = 0
-      if (asks && !(await this._askOf(waited!, mine))) return
-      await this._waitsToLook(tried, asks ? 0 : LOOK_MS)
+      const look = lookAt(looks, next)
+      if (!look) return next
+      if (look.unknown && !(await this._askOf(look, mine))) return
+      await this._waitsToLook(tried, look)
       if (mine !== this._turn) return
     }
   }
-  private async _waitsToLook(tried: number, ms: number) {
+  /** At once after her answer. */
+  private async _waitsToLook(tried: number, { unknown }: Preparing) {
     const preparing = this._title.episodeId === undefined ? 'film' : 'episode'
     this._show({ at: 'loading', tried, preparing })
-    if (ms) await wait(ms)
+    if (!unknown) await wait(LOOK_MS)
   }
   private _answer?: (label: string) => void
   /** Whether what opens now is what she pressed for: a title sent to this TV is, and
@@ -1318,6 +1316,8 @@ export class Viewing {
         const over = this.now().playing ? 'playing' : 'paused'
         this._notify(preparingNote(over, this._title.episodeId !== undefined))
       })
+    const waitsFor = async (detail: SourceDetail, reason?: string) =>
+      retry.holds(detail, reason) && (await recheck()) !== undefined
     while (current()) {
       const detail = queue.shift() ?? (await recheck())
       if (!detail || !current()) return { result }
@@ -1325,18 +1325,27 @@ export class Viewing {
       this._hadTurn(detail, true)
       result = await pick(detail)
       if (!current() || typeof result === 'object') return { result }
-      this._failedPick(detail, result)
-      // Nobody can tell: the film goes on, and she picks again, or another.
-      if (this._isUnknown(result))
-        return { result: 'preparing_unknown', over: true }
-      if (!retry.refused(detail, result)) return { result, over: true }
-      if (retry.holds(detail, result) && (await recheck()))
-        queue.unshift(detail)
-      if (result === 'file_restricted') this._invalidateChoices()
+      const ends = this._endsPick(detail, result, retry)
+      if (ends) return ends
+      if (await waitsFor(detail, result)) queue.unshift(detail)
     }
     return { result, over: true }
   }
 
+  /** What the pick comes to when no other file has its turn after this one. */
+  private _endsPick(
+    detail: SourceDetail,
+    result: Exclude<PickResult, Found>,
+    retry: PickRecovery,
+  ): { result: PickResult; over: true } | undefined {
+    this._failedPick(detail, result)
+    // Nobody can tell: the film goes on, and she picks again, or another.
+    if (this._isUnknown(result))
+      return { result: 'preparing_unknown', over: true }
+    if (!retry.refused(detail, result)) return { result, over: true }
+    if (result === 'file_restricted') this._invalidateChoices()
+    return undefined
+  }
   /** Whether nobody can tell how the download goes. Only what the debrid says it
    * downloads is left out of her minute. */
   private _isUnknown(result: PickResult) {

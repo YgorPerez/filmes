@@ -91,6 +91,7 @@
     "./clock": "./clock.ts",
     "./seek-drag": "./seek-drag.ts",
     "./player-pick": "./player-pick.ts",
+    "./preparation-wait": "./preparation-wait.ts",
     "./preparation-words": "./preparation-words.ts",
     "./remote-control": "./remote-control.ts",
     "./remote-link": "./remote-link.ts",
