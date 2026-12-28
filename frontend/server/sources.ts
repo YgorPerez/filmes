@@ -100,10 +100,10 @@ async function ask(
   const search = (until: AbortSignal) =>
     timed('addon-' + addon.name, () => listStreams(addon, media, until, ref))
   const running = pending.get(ref)
-  const failed = failedLate.get(ref)
-  if (!running && !refresh && others && failed && failed.until > now)
-    throw failed.error
-  if (!running) return search(signal)
+  if (!running) {
+    if (others && !refresh) throwLateFailure(ref)
+    return search(signal)
+  }
   const ahead = now - running.began
   return running.listing.catch((error: unknown) => {
     if (ahead < WORTH_ASKING_MS || rests(addon)) throw error
@@ -144,6 +144,11 @@ async function listStreams(
   } finally {
     if (pending.get(ref)?.listing === listing) pending.delete(ref)
   }
+}
+
+function throwLateFailure(ref: string) {
+  const failed = failedLate.get(ref)
+  if (failed && failed.until > Date.now()) throw failed.error
 }
 
 function keepFailure(ref: string, error: AddonFailure, began: number) {
