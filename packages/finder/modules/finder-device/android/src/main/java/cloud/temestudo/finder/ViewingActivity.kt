@@ -1495,6 +1495,8 @@ open class ViewingActivity : Activity() {
         /** Asked for in a phone's remote, which says it: the TV says nothing over the film. */
         val onPhone: Boolean,
     ) {
+        /** The server's answer whose file the pick waits for; none while it is the server that is waited for. */
+        var file: JSONObject? = null
         /** The file got ready beside the film. */
         @Volatile var trial: FileTrial? = null
         /** The files that get ready by their ids, after one the server did not open. */
@@ -1537,7 +1539,9 @@ open class ViewingActivity : Activity() {
         trace.note("pick", "late")
         lastMedia = "media_stalled" to null
         ++resolution
-        val answered = now.trial != null || now.back != null || now.held != null
+        // The engine and the subtitles take time too, before the file is tried: the server is not who was late.
+        val answered = now.file != null || now.back != null
+        now.file?.let { lastFailed = it }
         cancelOpening()
         failPick(if (answered) null else "network_timeout")
     }
@@ -3569,7 +3573,10 @@ open class ViewingActivity : Activity() {
             else SourceDetail.list(prepared?.data?.optJSONArray("sourceDetails")).find { it.next == from + 1 }?.fileId
         endReplay()
         race?.cancel()
-        picking?.let(::endTrial)
+        picking?.let {
+            endTrial(it)
+            it.file = null
+        }
         stopLanguageSearch()
         stopImproving()
         cameFrom = null
@@ -3703,8 +3710,11 @@ open class ViewingActivity : Activity() {
                 return@requestSource accept(JSONObject().put("error", "no_source"))
             countCandidate(response)
             stalls = 0
+            picking?.file = response
             if (torrent == null) return@requestSource prepare(response, body, ::current, ::accept)
-            fun open() = openTorrent(response, torrent) { opened ->
+            // Beside the film each file has its time, unless it is the only one.
+            val limitMs = PICK_FILE_LIMIT_MS.takeIf { picking != null && controls.prepared != null && !manual && remaining > 0 }
+            fun open() = openTorrent(response, torrent, limitMs) { opened ->
                 if (!current()) return@openTorrent false
                 when (opened) {
                     is JSONObject -> prepare(opened, body, ::current, ::accept)
@@ -3804,6 +3814,7 @@ open class ViewingActivity : Activity() {
     private fun refreshLanguage(id: String, from: Int, choice: Int?) {
         val wanted = language.requested ?: return resolve(id, from, choice)
         val request = ++resolution
+        picking?.file = null
         if (controls.prepared == null) {
             loading.search("Atualizando fontes para áudio em ${languageName(wanted)}")
             cancelAction()
@@ -3838,9 +3849,10 @@ open class ViewingActivity : Activity() {
     /**
      * Opens the torrent in the app's engine, off the main thread (metadata can take a while), and
      * hands [done] the response with the local URL the player reads, or the failure. [done] says
-     * whether the viewing still wants this torrent; when it does not, the torrent closes.
+     * whether the viewing still wants this torrent; when it does not, the torrent closes. One that
+     * did not open in [limitMs] failed, and what the engine says of it later changes nothing.
      */
-    private fun openTorrent(response: JSONObject, torrent: JSONObject, done: (Any) -> Boolean) {
+    private fun openTorrent(response: JSONObject, torrent: JSONObject, limitMs: Long?, done: (Any) -> Boolean) {
         val engine = torrentEngine
         if (engine == null) {
             done(EngineUnavailable())
@@ -3852,8 +3864,20 @@ open class ViewingActivity : Activity() {
             cancelAction()
         }
         val version = resolution
-        fun stale() = ended || version != resolution
-        openInEngine(engine, response, torrent, ::stale, { opening = it }) { opened -> done(opened.getOrElse { it }) }
+        val over = java.util.concurrent.atomic.AtomicBoolean()
+        fun stale() = ended || version != resolution || over.get()
+        val limit = Runnable {
+            if (stale()) return@Runnable
+            over.set(true)
+            opening?.cancel()
+            response.optString("fileId").takeIf { it.isNotBlank() }?.let { observations.record(it, TorrentObservation.NO_PEERS) }
+            done(NobodyAnswered())
+        }
+        limitMs?.let { main.postDelayed(limit, it) }
+        openInEngine(engine, response, torrent, ::stale, { opening = it }) { opened ->
+            main.removeCallbacks(limit)
+            !over.get() && done(opened.getOrElse { it })
+        }
     }
 
     /**
