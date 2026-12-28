@@ -45,7 +45,7 @@ const formTo = (action: string) =>
     .filter((form) => form.getAttribute('action') === action)
     .map((form) => Object.fromEntries(new FormData(form)))
 
-test.each(['trakt', 'simkl'] as const)(
+test.each(['trakt', 'simkl', 'myanimelist'] as const)(
   'before she connects %s, she reads what is read, kept and sent, and says yes',
   async (service) => {
     expect(isConnectable(service)).toBe(true)
@@ -115,6 +115,70 @@ test('a service only written to says its last send, and how its changes come in'
       .getByRole('link', { name: 'Importar o arquivo do MyAnimeList' })
       .getAttribute('href'),
   ).toBe('/meu-gosto/importar?fonte=anime#anime')
+})
+
+const SENDS: NonNullable<ServiceView['sends']> = {
+  needsFile: false,
+  left: 0,
+  asks: [],
+}
+const MAL: ServiceView = {
+  ...VIEW,
+  service: 'myanimelist',
+  way: 'write',
+  titles: 0,
+  sends: SENDS,
+}
+
+test('before MyAnimeList, she reads that nothing is read there, and says yes to no reading', async () => {
+  await show([{ ...MAL, connected: false, syncedAt: null, sends: null }])
+  expect(text()).toContain('só chega ao Finder com um arquivo novo')
+  expect(text()).toContain('pode passar por cima')
+  expect(text()).toContain('Autorizo a guarda e o envio descritos acima')
+  expect(text()).not.toContain('Autorizo a leitura')
+})
+
+test('without her file, MyAnimeList asks for it and has nothing to send', async () => {
+  await show([{ ...MAL, syncedAt: null, sends: { ...SENDS, needsFile: true } }])
+  expect(text()).toContain('Para começar, importe o arquivo')
+  expect(formTo('/servicos/sincronizar')).toEqual([])
+})
+
+test('she says of each title her file lacked, or of all, if it goes', async () => {
+  const asks = [
+    { id: 199, name: 'Glass City', year: 2001 },
+    { id: 35760, name: 'Vila Serena', year: null },
+  ]
+  await show([{ ...MAL, sends: { ...SENDS, left: 40, asks } }])
+  expect(text()).toContain('40 animes ainda vão')
+  expect(text()).toContain('2 animes esperam a sua resposta')
+  const of = (resposta: string, titulo?: string) => ({
+    servico: 'myanimelist',
+    resposta,
+    ...(titulo && { titulo }),
+  })
+  expect(formTo('/servicos/criar')).toEqual([
+    of('criar', '199'),
+    of('deixar', '199'),
+    of('criar', '35760'),
+    of('deixar', '35760'),
+    of('criar'),
+    of('deixar'),
+  ])
+  expect(
+    [...document.querySelectorAll('a')]
+      .map((link) => link.getAttribute('href'))
+      .filter((href) => href?.includes('myanimelist.net')),
+  ).toEqual([
+    'https://myanimelist.net/anime/199',
+    'https://myanimelist.net/anime/35760',
+  ])
+})
+
+test('MyAnimeList with its access ended says to use the same account', async () => {
+  await show([{ ...MAL, connected: false, remains: true, sends: null }])
+  expect(text()).toContain('Conecte a mesma conta de novo')
+  expect(text()).toContain('Apagar o registro do envio')
 })
 
 test('a reading that does not end in time says so, and what an undo waits for', async () => {

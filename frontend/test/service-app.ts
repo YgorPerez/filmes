@@ -3,6 +3,7 @@ import { onTestFinished, vi } from 'vite-plus/test'
 import { makeEngine } from '@filmes/engine'
 import type { ServiceId } from '@filmes/engine/service-ids'
 import type { Fixture } from '../../packages/engine/test/fixture.ts'
+import { MalSite } from '../../packages/engine/test/sources/mal-site.ts'
 import { SimklSite } from '../../packages/engine/test/sources/simkl-site.ts'
 import { TraktSite } from '../../packages/engine/test/sources/trakt-site.ts'
 import { Auth } from '#/platform/owners'
@@ -69,6 +70,12 @@ export async function appOver(
   const site = new SimklSite()
   let revoking: (() => Promise<void>) | undefined
   const trakt = new TraktSite()
+  // MyAnimeList: `answers` are what its token address says next, before the
+  // usual tokens.
+  const mal = Object.assign(new MalSite(), {
+    asks: [] as Record<string, string>[],
+    answers: [] as (Response | 'lost')[],
+  })
   const posts: { url: string; body: Record<string, string> }[] = []
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     if (url.startsWith('https://auth.trakt.tv/oauth/token'))
@@ -79,6 +86,23 @@ export async function appOver(
       })
     if (url === 'https://api.trakt.tv/oauth/revoke') return Response.json({})
     if (url.startsWith('https://api.trakt.tv/')) return trakt.fetch(url, init)
+    if (url === 'https://myanimelist.net/v1/oauth2/token') {
+      mal.asks.push(
+        Object.fromEntries(new URLSearchParams(init?.body as string)),
+      )
+      const n = mal.asks.length
+      const answer = mal.answers.shift()
+      if (answer instanceof Response) return answer
+      mal.tokens = new Set([`fake-mal-access-${n}`])
+      if (answer === 'lost') throw new TypeError('fetch failed')
+      return Response.json({
+        access_token: `fake-mal-access-${n}`,
+        refresh_token: `fake-mal-refresh-${n}`,
+        token_type: 'Bearer',
+        expires_in: 2_415_600,
+      })
+    }
+    if (url.includes('myanimelist.net')) return mal.answer(url, init)
     if (!url.startsWith('https://api.simkl.com/oauth2/'))
       return site.fetch(url, init)
     posts.push({
@@ -128,6 +152,18 @@ export async function appOver(
         state: searchParams.get('state')!,
       })
       return send(`/trakt/retorno?${query}`)
+    },
+    mal,
+    connectMal: async () => {
+      const consent = new URL(
+        String(await post('/myanimelist/conectar', { consentir: 'sim' })),
+      )
+      const query = new URLSearchParams({
+        code: 'fake-mal-code',
+        state: consent.searchParams.get('state')!,
+      })
+      const back = `/myanimelist/retorno?${query}`
+      return { consent, back, landed: await send(back) }
     },
     duringRevoke: (run: () => Promise<void>) => {
       revoking = run

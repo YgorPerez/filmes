@@ -4,6 +4,7 @@ import {
   isConnectable,
   SERVICES_WORDS as COPY,
   waitingWords,
+  type AskedView,
   type ConnectableService,
   type ServiceError,
   type ServiceNotice,
@@ -16,6 +17,7 @@ import {
   disconnectPath,
   servicePath,
   SERVICES_ANSWER,
+  SERVICES_CREATE,
   SERVICES_DISMISS,
   SERVICES_SYNC,
   SERVICES_UNDO,
@@ -155,14 +157,24 @@ function ServicePanel({
         )}
         {remains && (
           <>
-            <PlainNotice>{COPY.remains(name)}</PlainNotice>
-            <Post action={disconnectPath(service)} label={COPY.erase(name)} />
+            <PlainNotice>
+              {way === 'write' ? COPY.remainsWrite(name) : COPY.remains(name)}
+            </PlainNotice>
+            <Post
+              action={disconnectPath(service)}
+              label={way === 'write' ? COPY.eraseWrite : COPY.erase(name)}
+            />
           </>
         )}
         {!connected && !child && isConnectable(service) && way !== 'file' && (
           <>
             <p>{COPY.offer(service)}</p>
-            <Consent service={service} open={open} unticked={unticked} />
+            <Consent
+              service={service}
+              way={way}
+              open={open}
+              unticked={unticked}
+            />
           </>
         )}
         {way !== 'both' && !child && <FileWay view={view} />}
@@ -212,7 +224,7 @@ function Connected({
   way: 'both' | 'write'
 }) {
   const { service, titles, own, syncing, syncedAt, failed } = view
-  const { waitUntil, slow, endsAt, stopped, undo } = view
+  const { waitUntil, slow, endsAt, stopped, undo, sends } = view
   const name = SERVICE_NAMES[service]
   // While it waits for her or undoes, there is nothing to sync.
   const still = stopped !== null || undo?.running === true
@@ -227,8 +239,12 @@ function Connected({
           </p>
         )}
         {titles > 0 && <p>{COPY.brought(titles, name)}</p>}
+        {sends && sends.left > 0 && <p>{COPY.sends.left(sends.left)}</p>}
         {own > 0 && <p className="text-fg-2">{COPY.own(own)}</p>}
       </div>
+      {sends?.needsFile && (
+        <PlainNotice>{COPY.sends.needsFile(name)}</PlainNotice>
+      )}
       {stopped && <Stopped service={service} stopped={stopped} />}
       {endsAt !== null && (
         <p className="text-fg-2">{COPY.endsAt(name, at(endsAt))}</p>
@@ -239,13 +255,85 @@ function Connected({
         </PlainNotice>
       )}
       {failed && waitUntil === null && !syncing && !still && (
-        <Alert>{COPY.failed(name)}</Alert>
+        <Alert>
+          {(way === 'write' ? COPY.failedWrite : COPY.failed)(name)}
+        </Alert>
       )}
-      {waitUntil === null && !syncing && !still && (
+      {waitUntil === null && !syncing && !still && !sends?.needsFile && (
         <Post action={SERVICES_SYNC} label={COPY.now[way]} service={service} />
+      )}
+      {sends && sends.asks.length > 0 && !still && (
+        <Asks service={service} asks={sends.asks} />
       )}
       {undo && <Undo service={service} undo={undo} waitUntil={waitUntil} />}
     </>
+  )
+}
+
+/** The titles that may already be on her list there: she says which ones to
+ * create. A list may be long: it is folded. */
+function Asks({
+  service,
+  asks,
+}: {
+  service: ServiceId
+  asks: readonly AskedView[]
+}) {
+  const words = COPY.sends
+  const name = SERVICE_NAMES[service]
+  const form = (answer: 'criar' | 'deixar', label: string, one?: AskedView) => (
+    <form action={SERVICES_CREATE} method="post">
+      <input type="hidden" name="servico" value={service} />
+      <input type="hidden" name="resposta" value={answer} />
+      {one && <input type="hidden" name="titulo" value={one.id} />}
+      <FormButton
+        type="submit"
+        variant={one ? 'link' : 'option'}
+        aria-label={one && words.label(label, words.line(one))}
+      >
+        {label}
+      </FormButton>
+    </form>
+  )
+  return (
+    <FoldRow summary={words.title(asks.length)} className="w-full">
+      <p>{words.lead(name)}</p>
+      <p className="text-caption text-fg-2">{words.leftOut}</p>
+      <ul className="flex flex-col divide-y divide-line">
+        {asks.map((one) => (
+          <li
+            key={one.id}
+            className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2"
+          >
+            <p className="min-w-0 font-semibold break-words">
+              {words.line(one)}
+            </p>
+            <div className="flex flex-wrap gap-x-4">
+              <a
+                href={`https://myanimelist.net/anime/${one.id}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={COPY.waiting.thereLabel(words.line(one), name)}
+                className={buttonClass({
+                  variant: 'quiet',
+                  className: '-mx-2',
+                })}
+              >
+                {COPY.waiting.there(name)}
+              </a>
+              {form('criar', words.create(name), one)}
+              {form('deixar', words.leave, one)}
+            </div>
+          </li>
+        ))}
+      </ul>
+      {asks.length > 1 && (
+        <div className="flex flex-wrap gap-2">
+          {form('criar', words.createAll)}
+          {form('deixar', words.leaveAll)}
+        </div>
+      )}
+    </FoldRow>
   )
 }
 
@@ -398,10 +486,12 @@ function Asked({
  * the service. */
 function Consent({
   service,
+  way,
   open,
   unticked,
 }: {
   service: ConnectableService
+  way: 'both' | 'write'
   open: boolean
   unticked: boolean
 }) {
@@ -438,7 +528,7 @@ function Consent({
             aria-invalid={unticked || undefined}
             aria-describedby={unticked ? missing : undefined}
           />
-          <span>{COPY.consent}</span>
+          <span>{way === 'write' ? COPY.consentWrite : COPY.consent}</span>
         </label>
         {unticked && (
           <div id={missing}>
@@ -446,7 +536,9 @@ function Consent({
           </div>
         )}
         <FormButton type="submit">{COPY.connect(name)}</FormButton>
-        <p className="text-caption text-fg-2">{COPY.after(name)}</p>
+        <p className="text-caption text-fg-2">
+          {(way === 'write' ? COPY.afterWrite : COPY.after)(name)}
+        </p>
       </form>
     </FoldRow>
   )

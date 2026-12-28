@@ -63,6 +63,24 @@ export interface ServiceView {
     /** How many changes the last undo left there. */
     readonly stayed: number
   } | null
+  /** Of a service that is only written to, entry by entry (#4199). */
+  readonly sends?: SendsView | null
+}
+
+/** A title her last file did not have, which she may have added there since. */
+export interface AskedView {
+  /** Its entry there: a show in several parts has one for each. */
+  readonly id: number
+  readonly name: string
+  readonly year: number | null
+}
+
+export interface SendsView {
+  /** Nothing goes until she brings a file of her list. */
+  readonly needsFile: boolean
+  /** How many titles wait for the next sends. */
+  readonly left: number
+  readonly asks: readonly AskedView[]
 }
 
 /** What a form of the screen did, as it says when she comes back. */
@@ -71,6 +89,7 @@ export const SERVICE_NOTICES = [
   'mantida',
   'desfeito',
   'dispensado',
+  'respondido',
 ] as const
 export type ServiceNotice = (typeof SERVICE_NOTICES)[number]
 export const isServiceNotice = (value: unknown): value is ServiceNotice =>
@@ -169,6 +188,36 @@ export const CONSENTS = {
     leaving:
       'Ao desconectar, o Finder apaga a autorização e o que veio só do Simkl. O que você marcou aqui ou trouxe de outro lugar fica, e a sua lista no Simkl continua como está, com o que o Finder enviou.',
   },
+  myanimelist: {
+    does: [
+      {
+        title: 'O Finder lê só o arquivo que você importa',
+        items: [
+          'a sua lista de lá não é lida pela conexão. O que você mudar no MyAnimeList só chega ao Finder com um arquivo novo',
+          'nada é enviado antes do primeiro arquivo: é ele que diz o que já está na sua lista',
+        ],
+      },
+      {
+        title: 'O Finder guarda no servidor dele',
+        items: [
+          'o que o seu último arquivo dizia de cada anime e o que o Finder enviou depois, para não passar por cima do que é seu e para você poder desfazer o envio por 30 dias',
+          GRANT('MyAnimeList'),
+        ],
+      },
+      {
+        title: 'O Finder envia ao seu MyAnimeList',
+        items: [
+          'até que episódio você viu, a nota e o estado dos animes que o arquivo não tem e dos que você mudar aqui depois dele, inclusive o que chegou ao Finder por outros serviços',
+          'uma série que lá são várias entradas recebe em cada uma os episódios dela. A nota e o estado da série inteira ficam só no Finder',
+          'se você mudou um anime lá depois do último arquivo, o próximo envio desse anime pode passar por cima. Importe um arquivo novo antes',
+          'nada de título adulto',
+          WHEN,
+        ],
+      },
+    ],
+    leaving:
+      'Ao desconectar, o Finder para de enviar e apaga a autorização e o registro do que enviou. A sua lista no MyAnimeList continua como está, e o que veio do arquivo fica no Finder. Para enviar de novo, conecte e importe um arquivo novo.',
+  },
 } as const satisfies Partial<Record<ServiceId, Consent>>
 
 export type ConnectableService = keyof typeof CONSENTS
@@ -189,14 +238,19 @@ export const SERVICES_WORDS = {
   offer: (service: ServiceId) =>
     service === 'trakt'
       ? 'Filmes e séries: histórico, notas, lista para ver e séries largadas.'
-      : 'Filmes, séries e animes: histórico, notas, estados e lista para ver.',
+      : service === 'myanimelist'
+        ? 'Animes: o Finder envia o que você viu, as notas e os estados.'
+        : 'Filmes, séries e animes: histórico, notas, estados e lista para ver.',
   connected: 'Conectado',
   onlyFile: 'Só por arquivo',
   before: 'O que é lido, guardado e enviado',
   consent: 'Autorizo a leitura, a guarda e o envio descritos acima',
+  consentWrite: 'Autorizo a guarda e o envio descritos acima',
   connect: (name: string) => `Conectar o ${name}`,
   after: (name: string) =>
     `O ${name} pede que você entre e aprove. Depois você volta para esta página, e a sincronização começa.`,
+  afterWrite: (name: string) =>
+    `O ${name} pede que você entre e aprove. Depois você volta para esta página, e o envio começa.`,
   syncing: {
     both: 'Lendo a sua lista e enviando o que falta lá. A primeira vez pode levar alguns minutos; você pode sair desta página.',
     write:
@@ -220,6 +274,8 @@ export const SERVICES_WORDS = {
   now: { both: 'Sincronizar agora', write: 'Enviar agora' },
   failed: (name: string) =>
     `A última sincronização com o ${name} não deu certo. O que já entrou continua, e o Finder tenta de novo na sua próxima visita.`,
+  failedWrite: (name: string) =>
+    `O último envio ao ${name} não deu certo. Nada se perdeu, e o Finder tenta de novo na sua próxima visita.`,
   wait: (name: string, at: string) =>
     `O Finder deu um tempo nos pedidos ao seu ${name} e volta a sincronizar depois de ${at}.`,
   /** The reading passed the time the Finder gives it. */
@@ -233,6 +289,9 @@ export const SERVICES_WORDS = {
     `Ao desconectar, o registro do que o Finder enviou ao ${name} é apagado na hora, e não dá mais para desfazer. Se quiser desfazer, faça isso antes.`,
   remains: (name: string) =>
     `A conexão com o ${name} acabou, e o que veio dele continua aqui. Conecte de novo para atualizar, ou apague.`,
+  remainsWrite: (name: string) =>
+    `A autorização do ${name} acabou, e nada se perdeu. Conecte a mesma conta de novo, e o Finder envia o que mudou. Para usar outra conta, apague antes o registro do envio.`,
+  eraseWrite: 'Apagar o registro do envio',
   erase: (name: string) => `Apagar o que veio do ${name}`,
   notEndorsed: (names: readonly string[]) =>
     `O Finder usa ${listed(names.map((name) => `o ${name}`))} e não é endossado nem certificado por ${names.length === 1 ? 'ele' : 'eles'}.`,
@@ -251,6 +310,27 @@ export const SERVICES_WORDS = {
       yes: 'Tirar do Finder',
       no: 'Cancelar',
     },
+  },
+  /** Where it only writes, by what her last file said. */
+  sends: {
+    needsFile: (name: string) =>
+      `Para começar, importe o arquivo da sua lista do ${name}. Sem ele, o Finder não sabe o que já está lá e não envia nada.`,
+    left: (n: number) =>
+      `${plural(n, 'anime ainda vai', 'animes ainda vão')} nos próximos envios. O Finder continua sozinho.`,
+    title: (n: number) =>
+      `${plural(n, 'anime espera', 'animes esperam')} a sua resposta`,
+    lead: (name: string) =>
+      `O seu último arquivo do ${name} não tinha estes animes, e o Finder não vê se você os pôs lá depois. Criar um que já está lá troca o progresso, a nota e o estado dele pelos do Finder. Crie só os que faltam lá, ou importe um arquivo novo, que responde por todos.`,
+    /** `id`: the parts of a show have the same name. */
+    line: ({ id, name, year }: AskedView) =>
+      `${name}${year === null ? '' : ` (${year})`} · entrada ${id}`,
+    create: (name: string) => `Criar no ${name}`,
+    leave: 'Deixar fora',
+    createAll: 'Criar todos',
+    leaveAll: 'Deixar todos fora',
+    label: (action: string, line: string) => `${action}: ${line}`,
+    leftOut:
+      'Um anime que você deixar fora só volta a receber envios quando um arquivo novo o tiver.',
   },
   /** The undo of what the Finder sent, for 30 days. */
   undo: {
@@ -309,6 +389,7 @@ export const SERVICES_WORDS = {
     mantida: 'Certo. Nada sai do Finder, e ele devolve ao serviço o que sumiu.',
     desfeito: 'O Finder desfez o que tinha enviado.',
     dispensado: 'Certo. Esse título não aparece mais aqui.',
+    respondido: 'Certo. O Finder faz como você respondeu no próximo envio.',
   } satisfies Record<ServiceNotice, string>,
   errors: {
     servico: (name: string) =>

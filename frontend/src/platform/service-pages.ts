@@ -1,4 +1,5 @@
 import {
+  answerSends,
   answerServiceStop,
   dismissWaiting,
   forgetService,
@@ -22,6 +23,7 @@ import {
   disconnectPath,
   servicePath,
   SERVICES_ANSWER,
+  SERVICES_CREATE,
   SERVICES_DISMISS,
   SERVICES_PATH,
   SERVICES_SYNC,
@@ -35,6 +37,7 @@ import {
   syncServicesSoon,
 } from './engine'
 import { authFromEnvironment, type Owner } from './owners'
+import { MyAnimeListLogin, malOptions } from './mal'
 import { peopleDirectory } from './people-directory'
 import { serverEnv } from './server-env'
 import { Simkl, simklOptions } from './simkl'
@@ -59,6 +62,10 @@ const CONNECTIONS: Readonly<
   simkl: (env) => {
     const options = simklOptions(env)
     return options && new Simkl(options)
+  },
+  myanimelist: (env) => {
+    const options = malOptions(env)
+    return options && new MyAnimeListLogin(options)
   },
 }
 
@@ -103,6 +110,7 @@ function viewOf(
   const waitUntil = last?.waitUntil ?? 0
   // With no answer of the engine, as most are.
   const reads = summary?.reads ?? true
+  const sends = summary?.sends
   return {
     service,
     way: connection === null ? 'file' : reads ? 'both' : 'write',
@@ -112,18 +120,22 @@ function viewOf(
       connection !== null &&
       !connected &&
       service !== 'trakt' &&
-      titles + waiting.filter(({ via }) => via === 'account').length > 0,
+      (sends
+        ? sends.last !== null
+        : titles + waiting.filter(({ via }) => via === 'account').length > 0),
     titles,
     own: summary?.own ?? 0,
     waiting: waiting.filter(({ dismissed }) => !dismissed),
     syncing: connected && connection!.syncing(identity),
-    syncedAt: last?.syncedAt ?? null,
+    // Where it only sends, a sync with nothing to send is no news.
+    syncedAt: sends ? sends.last : (last?.syncedAt ?? null),
     failed: last?.failure != null,
     waitUntil: waitUntil > Date.now() ? waitUntil : null,
     slow: last?.failure === SLOW_READ,
     endsAt: connected ? connection!.endsAt(identity) : null,
     stopped: connected ? (summary?.stopped ?? null) : null,
     undo: connected ? (summary?.undo ?? null) : null,
+    sends: connected ? (sends ?? null) : null,
   }
 }
 
@@ -271,11 +283,39 @@ async function dismiss(person: string, service: ServiceId, form: FormData) {
   return servicePath(service, { erro: 'falha' })
 }
 
+/** Her word on the titles that may already be on her list there. */
+async function answerCreate(
+  person: string,
+  service: ServiceId,
+  form: FormData,
+) {
+  const answer = textOf(form, 'resposta')
+  const id = textOf(form, 'titulo')
+  if (
+    service !== 'myanimelist' ||
+    (answer !== 'criar' && answer !== 'deixar') ||
+    (id !== null && !/^\d{1,10}$/.test(id))
+  )
+    return servicePath(service, { erro: 'falha' })
+  const outcome = await appEngine().run(
+    answerSends({
+      person,
+      create: answer === 'criar',
+      ...(id !== null && { ids: [Number(id)] }),
+    }),
+  )
+  if (outcome.exitCode === 0)
+    return servicePath(service, { feito: 'respondido' })
+  logEngineError(outcome)
+  return servicePath(service, { erro: 'falha' })
+}
+
 const FORMS = [
   SERVICES_SYNC,
   SERVICES_ANSWER,
   SERVICES_UNDO,
   SERVICES_DISMISS,
+  SERVICES_CREATE,
 ] as const
 
 /** A form of the screen, about the service it names. */
@@ -303,6 +343,8 @@ async function handleForm(
     return seeOther(SERVICES_PATH)
   if (pathname === SERVICES_ANSWER)
     return seeOther(await answerStop(person, service, form))
+  if (pathname === SERVICES_CREATE)
+    return seeOther(await answerCreate(person, service, form))
   if (pathname === SERVICES_UNDO)
     return seeOther(await undoSends(person, service))
   await withPatience(syncAsked(person))
