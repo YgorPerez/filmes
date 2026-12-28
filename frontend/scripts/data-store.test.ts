@@ -10,6 +10,7 @@ import { makeEngine, type SchemaMigration } from '@filmes/engine'
 import { useFixture } from '../../packages/engine/test/fixture.ts'
 import { signedUp } from '../../packages/engine/test/consent.ts'
 import { playbackStages } from '../server/playback-stages.ts'
+import { closeStarts, keepStart, QUIET_MS } from '../server/playback-starts.ts'
 import { runDataStore } from './data-store.ts'
 
 const git = (cwd: string, ...args: string[]) => {
@@ -363,4 +364,42 @@ it('prints how long the plays took between two days, and opens nothing that is n
     conversions: [],
   })
   expect(await run('ontem')).toBe(2)
+})
+
+it('prints what the last starts of each mode say, and opens nothing that is not there', async () => {
+  const fixture = useFixture()
+  const path = join(fixture.root, 'filmes-speed.sqlite')
+  const output: string[] = []
+  const run = (...more: string[]) =>
+    runDataStore({
+      argv: ['starts', ...more],
+      env: { FILMES_SPEED_DB: path, FILMES_HOJE: '2026-11-20' },
+      print: (text) => output.push(text),
+    })
+  expect(await run()).toBe(1)
+  const at = 1_797_000_000_000
+  const events = [
+    { type: 'started', at, trigger: 'play' },
+    { type: 'failed', at: at + 900, why: 'no-source' },
+  ]
+  const id = 'a'.repeat(32)
+  const start = { id, mode: 'computer', sample: 'real', events }
+  const engine = makeEngine({ ...fixture.vars, FILMES_SPEED_DB: path })
+  expect((await keepStart(engine, { start }))?.exitCode).toBe(0)
+  await closeStarts(engine, Date.now() + QUIET_MS)
+  await engine.dispose()
+  expect(await run()).toBe(0)
+  expect(JSON.parse(output[1]!)).toMatchObject({
+    real: {
+      computer: {
+        partial: true,
+        goalMet: null,
+        conclusive: 1,
+        otherMisses: { 'no-source': 1 },
+      },
+    },
+    withoutStarts: ['cast', 'fire-tv', 'android-tv', 'tv-browser', 'phone'],
+  })
+  expect(output[1]).not.toContain(id)
+  expect(await run('2026-11-20')).toBe(2)
 })
