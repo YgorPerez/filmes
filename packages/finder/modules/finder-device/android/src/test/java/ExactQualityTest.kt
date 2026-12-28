@@ -47,12 +47,12 @@ class ExactQualityTest {
         .put("sourceDetails", JSONArray(listed.map { it.detail() }))
 
     private fun open(tv: Boolean = false, episode: Int = 0, cap: Int = 2160, only: Boolean = false,
-                     hers: List<String> = listOf("de"), more: String = ""): LanguageOrderTest.Viewing {
+                     hers: List<String> = listOf("de"), more: String = "", anime: String = ""): LanguageOrderTest.Viewing {
         shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature("amazon.hardware.fire_tv", tv)
         val item = if (episode == 0) "" else
             ""","episode":{"episode":"tt905071$episode","season":2,"number":$episode,"title":"Parte $episode","code":"T2E$episode"}"""
         return screens.open(LanguageOrderTest.Viewing::class.java, Intent().putExtra("viewing", """{"film":"tt9050701","household":"home",
-            "attendees":["bruno"],"playbackProfile":{"preferredAudioLanguage":"de","fallbackAudioLanguage":"en","subtitleLanguage":"pt",
+            "attendees":["bruno"],"playbackProfile":{$anime"preferredAudioLanguage":"de","fallbackAudioLanguage":"en","subtitleLanguage":"pt",
             "audioLanguages":${JSONArray(hers)},"onlyAudioLanguages":$only,"maxResolution":$cap,"subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium","subtitleStyle":"white"}$item$more}""")).get()
     }
 
@@ -640,6 +640,34 @@ class ExactQualityTest {
     }
     @Test fun onThePhoneTheNextPlayAfterAMarkedRowIsInHerLanguage() = afterTheMarkedRow(false)
     @Test fun onTheTvTheNextPlayAfterAMarkedRowIsInHerLanguage() = afterTheMarkedRow(true)
+
+    /** An anime keeps a voice for the show (#4203): the one she picks, and not the language of that row. */
+    private fun markedInAnAnime(tv: Boolean) {
+        val listed = listOf(File(1, 1080, "pt"), File(2, 720, "en"), File(3, 480, "pt"))
+        val viewing = open(tv, episode = 1, more = ""","details":{"title":"Anime","anime":true}""", anime = """"animeAudio":"dubbed",""")
+        assertEquals("pt", viewing.asked.single().getString("audio"))
+        viewing.plays(listed[0], listed)
+        viewing.button().performClick()
+        idle()
+        viewing.tap { it is Button && it.text.lines().first() == "720p" && it.text.contains("só em inglês") }
+        assertEquals("en", viewing.asked.last().getString("audio"))
+        viewing.answer(source(listed[1], listed).put("nextEpisode",
+            JSONObject("""{"episode":"tt9050712","season":2,"number":2,"title":"Parte 2","code":"T2E2"}""")))
+        idle()
+        repeat(2) { ready() }
+        assertEquals(listed[1].url, viewing.player().url)
+        val voices = RuntimeEnvironment.getApplication().getSharedPreferences("anime-audio", android.content.Context.MODE_PRIVATE)
+        assertTrue(voices.all.isEmpty())
+        PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_ENDED)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(11))
+        assertEquals("tt9050712", viewing.asked.last().getString("episodeId"))
+        assertEquals("pt", viewing.asked.last().getString("audio"))
+        viewing.plays(listed[0], listed)
+        viewing.pickVoice("Inglês")
+        assertTrue("en" in voices.all.values)
+    }
+    @Test fun onThePhoneAMarkedRowKeepsNoVoiceForAnAnime() = markedInAnAnime(false)
+    @Test fun onTheTvAMarkedRowKeepsNoVoiceForAnAnime() = markedInAnAnime(true)
 
     /** By Continuar it starts at once, as it did; from the start the server is asked for that file. */
     private fun comesBack(next: LanguageOrderTest.Viewing, more: String) {
