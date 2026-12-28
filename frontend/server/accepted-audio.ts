@@ -96,15 +96,17 @@ function asksOf(body: Body, codes: readonly string[]) {
   ]
 }
 
-/** `play` in the first of her `codes` that has something to play. */
+/** `play` in the first of her `codes` that has something to play.
+ * `converterDown`: this device plays through a converter that is down. */
 export async function throughAccepted(
   body: Body,
   codes: readonly string[],
   play: (body: Body) => Promise<Response>,
+  converterDown: () => Promise<boolean>,
 ): Promise<Response> {
   // The page of a TV stops before the files end, and has the question left.
   if (body.askOnly === true)
-    return withQuestion(body, codes, nothingLeft(), play)
+    return withQuestion(body, codes, nothingLeft(), play, converterDown)
   const asks = asksOf(body, codes)
   let first: Response | undefined
   for (const [i, { code, ask }] of asks.entries()) {
@@ -116,7 +118,7 @@ export async function throughAccepted(
     // A file on its way, or a torrent for the app, says more than nothing.
     if (!first || first.status === 404) first = answer
   }
-  return withQuestion(body, codes, first ?? nothingLeft(), play)
+  return withQuestion(body, codes, first ?? nothingLeft(), play, converterDown)
 }
 const nothingLeft = () => Response.json({ error: 'no_source' }, { status: 404 })
 
@@ -130,6 +132,7 @@ async function withQuestion(
   codes: readonly string[],
   answer: Response,
   play: (body: Body) => Promise<Response>,
+  converterDown: () => Promise<boolean>,
 ) {
   // The app at one of her languages has the others to come.
   if (
@@ -152,6 +155,9 @@ async function withQuestion(
     ),
   )
   const said = (await answer.json()) as { tried?: number }
+  const tried =
+    (strings(body.failedFiles) ? body.failedFiles.length : 0) +
+    (said.tried ?? 0)
   const asks = askLanguage(
     sourceDetails.filter(({ fileId }) => !fileId || !gone.has(fileId)),
     {
@@ -159,9 +165,8 @@ async function withQuestion(
       list: strings(body.acceptedAudio) ? body.acceptedAudio : codes,
       original: strings(originalAudio) ? originalAudio : [],
       episode: body.episodeId !== undefined,
-      tried:
-        (strings(body.failedFiles) ? body.failedFiles.length : 0) +
-        (said.tried ?? 0),
+      tried,
+      converterDown: tried > 0 && (await converterDown()),
     },
   )
   return Response.json(
