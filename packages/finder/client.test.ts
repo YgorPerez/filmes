@@ -98,6 +98,19 @@ await test('a new viewer gets the setup invitation alongside titles, including a
   }
 })
 
+await test('the title behind a face is its name and picture, or nothing (#3971)', async () => {
+  const answers: Record<string, unknown> = {
+    iara: { title: 'Maré Baixa', backdrop: 'https://image.tmdb.org/a.jpg' },
+    bruno: {},
+  }
+  const { titleBehind } = finderClient(async (action, body) => {
+    assert.equal(action, 'perfil-fundo')
+    return answers[String(body?.person)]
+  })
+  assert.deepEqual(await titleBehind('iara'), answers.iara)
+  assert.equal(await titleBehind('bruno'), null)
+})
+
 await test('a controller waits for the player, never retries and forgets stale state', async () => {
   const { liveController } = await import('./live.ts')
   let now = 0

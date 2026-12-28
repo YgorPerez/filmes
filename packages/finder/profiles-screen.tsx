@@ -51,6 +51,7 @@ export const ProfilesPage = memo(function ProfilesPage({
       group={'group' in screen && screen.group}
       editing={device.editingForm}
       cancelTarget={target ? forgetTarget : undefined}
+      titleBehind={device.television ? client.titleBehind : undefined}
       choose={(viewers, chooser) => {
         const people = viewers.map((v) => v.person)
         const saved =
