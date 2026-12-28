@@ -1,0 +1,212 @@
+package cloud.temestudo.finder
+
+import android.app.Application
+import android.content.Intent
+import android.os.Looper
+import android.view.ViewGroup
+import android.widget.TextView
+import androidx.core.view.allViews
+import androidx.media3.common.C
+import androidx.media3.common.Format
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.TrackGroup
+import androidx.media3.common.Tracks
+import androidx.media3.ui.PlayerView
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+/** A file whose tracks lacked the language asked for is left for last in the next plays (#4865). */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class, shadows = [SilentTitle::class, PlayerEvents::class])
+class RememberedLanguageTest {
+    @get:Rule val screens = Screens()
+
+    private val mislabeled = "b".repeat(64)
+    private val german = "d".repeat(64)
+    private val english = "a".repeat(64)
+
+    /** A play of its own activity and store, as after Finder closes. */
+    private fun play(film: String = "tt9000101", audio: String = "de", tv: Boolean = false, more: String = ""): LanguageOrderTest.Viewing {
+        shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature("amazon.hardware.fire_tv", tv)
+        return screens.open(LanguageOrderTest.Viewing::class.java, Intent().putExtra("viewing", """{"film":"$film",
+            "household":"home","attendees":["bruno"],$more"playbackProfile":{"preferredAudioLanguage":"$audio",
+            "fallbackAudioLanguage":"en","subtitleLanguage":"pt","subtitlesOnlyWhenAudioDiffers":true}}""")).get()
+    }
+
+    private fun listed(next: Int, file: String, vararg audio: String) =
+        JSONObject().put("next", next).put("fileId", file).put("audio", JSONArray(audio.toList()))
+
+    /** The server's list: the mislabeled file leads it, and another is said to be in German too. */
+    private val list get() = JSONArray().put(listed(1, mislabeled, "de")).put(listed(2, german, "de")).put(listed(3, english, "en"))
+
+    private fun source(n: Int, file: String, audio: String, files: JSONArray = list) = JSONObject()
+        .put("url", "https://fixture.test/$n").put("next", n).put("fileId", file).put("audio", JSONArray().put(audio))
+        .put("sources", JSONArray(List(files.length()) { files.getJSONObject(it).getInt("next") })).put("sourceDetails", files)
+
+    private val nothing get() = JSONObject().put("error", "no_source")
+
+    private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+    private fun LanguageOrderTest.Viewing.reply(answer: JSONObject) {
+        this.answer(answer)
+        idle()
+    }
+    private fun LanguageOrderTest.Viewing.screen() = findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ViewGroup
+    private fun LanguageOrderTest.Viewing.url() = screen().allViews.filterIsInstance<PlayerView>().singleOrNull()?.player?.url
+    private fun LanguageOrderTest.Viewing.shown(text: String) =
+        screen().allViews.filterIsInstance<TextView>().any { it.isShown && it.text.contains(text) }
+    private fun LanguageOrderTest.Viewing.excluded() =
+        asked.last().getJSONArray("failedFiles").let { files -> List(files.length()) { files.getString(it) } }
+
+    /** The player read the file's tracks, and their languages. */
+    private fun tracks(vararg audio: String) {
+        PlayerEvents.listener.onTracksChanged(Tracks(audio.map {
+            Tracks.Group(TrackGroup(it, Format.Builder().setSampleMimeType("audio/mp4a-latm").setLanguage(it).build()),
+                false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(true))
+        }))
+        idle()
+    }
+    private fun ready() {
+        PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_READY)
+        idle()
+    }
+
+    /** A play that gave the mislabeled file up for its language. */
+    private fun gaveUp(tv: Boolean = false) {
+        val viewing = play(tv = tv)
+        viewing.reply(source(1, mislabeled, "de"))
+        assertEquals("https://fixture.test/1", viewing.url())
+        tracks("en")
+        assertNull(viewing.url())
+        screens.close(viewing)
+    }
+
+    @Test fun phoneDoesNotOpenItInTheNextPlay() = leftOut(false)
+    @Test fun tvDoesNotOpenItInTheNextPlay() = leftOut(true)
+
+    private fun leftOut(tv: Boolean) {
+        gaveUp(tv)
+        val again = play(tv = tv)
+        assertEquals(listOf(mislabeled), again.excluded())
+        assertEquals("de", again.asked.last().getString("requestedAudio"))
+        again.reply(source(2, german, "de"))
+        tracks("de")
+        ready()
+        assertEquals("https://fixture.test/2", again.url())
+    }
+
+    /** The title's list is not known yet: the server still leads with it, and it does not open. */
+    @Test fun theServersFirstAnswerDoesNotOpenItEither() {
+        gaveUp()
+        val another = play(film = "tt9000777")
+        assertEquals(emptyList<String>(), another.excluded())
+        another.reply(source(1, mislabeled, "de"))
+        assertNull(another.url())
+        assertEquals(listOf(mislabeled), another.excluded())
+        assertEquals("de", another.asked.last().getString("requestedAudio"))
+    }
+
+    @Test fun anotherLanguageStillOpensIt() {
+        gaveUp()
+        val again = play(audio = "en")
+        assertEquals(emptyList<String>(), again.excluded())
+        again.reply(source(1, mislabeled, "en"))
+        tracks("en")
+        ready()
+        assertEquals("https://fixture.test/1", again.url())
+    }
+
+    @Test fun oneShePickedByHandStillOpens() {
+        gaveUp()
+        FinderStore(RuntimeEnvironment.getApplication()) { LanguageOrderTest.Viewing.key }
+            .saveLastFile("bruno", "tt9000101", mislabeled, picked = true)
+        val again = play()
+        assertEquals(mislabeled, again.asked.last().getString("preferredFile"))
+        assertEquals(emptyList<String>(), again.excluded())
+        again.reply(source(1, mislabeled, "de"))
+        tracks("en")
+        ready()
+        assertEquals("https://fixture.test/1", again.url())
+    }
+
+    @Test fun withNoOtherFileItPlaysWithoutAnError() {
+        gaveUp()
+        val again = play()
+        again.reply(nothing)
+        // First the ones in any other language.
+        assertFalse(again.asked.last().has("requestedAudio"))
+        assertEquals(listOf(mislabeled), again.excluded())
+        again.reply(nothing)
+        assertEquals(emptyList<String>(), again.excluded())
+        assertTrue(again.shown("Procurando"))
+        again.reply(source(1, mislabeled, "de", JSONArray().put(listed(1, mislabeled, "de"))))
+        tracks("en")
+        ready()
+        assertEquals("https://fixture.test/1", again.url())
+    }
+
+    /** No other was said to have it, so it played: her last file is no worse than the others without the language. */
+    @Test fun oneThatPlayedAnywayComesBackOnceTheLanguageRanOut() {
+        val only = JSONArray().put(listed(1, mislabeled, "de")).put(listed(3, english, "en"))
+        val viewing = play()
+        viewing.reply(source(1, mislabeled, "de", only))
+        tracks("en")
+        ready()
+        assertEquals("https://fixture.test/1", viewing.url())
+        screens.close(viewing)
+        val again = play()
+        assertEquals(listOf(mislabeled), again.excluded())
+        assertEquals("de", again.asked.last().getString("requestedAudio"))
+        again.reply(nothing)
+        assertEquals(mislabeled, again.asked.last().getString("preferredFile"))
+        assertEquals(emptyList<String>(), again.excluded())
+    }
+
+    /** What the next play of the title leaves out, after one in which [happens] with the file open. */
+    private fun afterwards(film: String, more: String = "", happens: () -> Unit): List<String> {
+        val viewing = play(film, more = more)
+        viewing.reply(source(1, mislabeled, "de"))
+        happens()
+        screens.close(viewing)
+        return play(film).excluded()
+    }
+
+    @Test fun aFileThatBreaksIsNotRemembered() = assertEquals(emptyList<String>(), afterwards("tt9000801") {
+        PlayerEvents.listener.onPlayerError(PlaybackException("timeout", null, PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT))
+        idle()
+    })
+
+    @Test fun aTrackThatDoesNotNameItsLanguageIsNotRemembered() =
+        assertEquals(emptyList<String>(), afterwards("tt9000802") { tracks("en", "und") })
+
+    @Test fun aVideoOfAnotherLengthIsNotRemembered() {
+        // The simulated video has one minute.
+        val viewing = play("tt9000803")
+        viewing.reply(source(1, mislabeled, "de").put("details", JSONObject().put("duration", "2h00")))
+        tracks("en")
+        assertNull(viewing.url())
+        screens.close(viewing)
+        assertEquals(emptyList<String>(), play("tt9000803").excluded())
+    }
+
+    /** The oldest leave first, and only ids and languages are kept. */
+    @Test fun theMemoryIsBounded() {
+        val context = RuntimeEnvironment.getApplication()
+        val memory = LackingFiles(context)
+        val files = List(301) { "%064x".format(it) }
+        for (file in files) memory.add(file, listOf("de"))
+        memory.listed("tt9000804", JSONObject().put("sourceDetails", JSONArray(files.map { JSONObject().put("fileId", it) })))
+        assertEquals(files.drop(1).toSet(), LackingFiles(context).of("tt9000804", "de-AT"))
+        assertEquals(emptySet<String>(), memory.of("tt9000804", "en"))
+        val saved = context.getSharedPreferences("lacking_files", 0).all.values.joinToString("\n")
+        assertTrue(saved.lines().all { it.matches(Regex("[a-f0-9]{64} [a-z]{3}")) })
+    }
+}
