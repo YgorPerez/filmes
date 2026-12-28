@@ -235,10 +235,13 @@ function reserve(db: DatabaseSync, now: number, code: string) {
 }
 
 /** False when the code ended while the Casa was written. */
-function approve(db: DatabaseSync, code: string, grant: Grant) {
+function approve(db: DatabaseSync, now: number, code: string, grant: Grant) {
   const row = db
-    .prepare('SELECT public_key FROM tv_codes WHERE code = ? AND reserved = 1')
-    .get(code)
+    .prepare(
+      `SELECT public_key FROM tv_codes
+       WHERE code = ? AND reserved = 1 AND expires > ?`,
+    )
+    .get(code, now)
   if (!row) return false
   const { changes } = db
     .prepare(
@@ -303,7 +306,7 @@ export function tvCodes(now: () => number) {
         )
         .run(code)
     },
-    approve: (code: string, grant: Grant) => approve(db(), code, grant),
+    approve: (code: string, grant: Grant) => approve(db(), now(), code, grant),
     /** The grant, once, for who has the secret. */
     collect: (pollToken: string, web: boolean) =>
       collect(db(), now(), pollToken, web),

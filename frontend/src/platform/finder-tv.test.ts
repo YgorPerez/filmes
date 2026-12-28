@@ -226,6 +226,17 @@ test('Finder TV: the log says why a code did not work, and nothing else', async 
   expect(logged()).toEqual([])
 })
 
+test('Finder TV: a code that runs out while the Casa is written does not say it connected', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  onTestFinished(() => warn.mockRestore())
+  const { start, act, expire } = tvPairingSetup(useFixture())
+  const { code } = await start()
+  const confirming = act(code)
+  expire()
+  expect(await confirming).toEqual({ to: '/tv?erro=codigo' })
+  expect(warn.mock.calls).toEqual([['tv pairing: approve: expired']])
+})
+
 test('Finder TV: a store out of reach asks the TV to wait, and the log says so', async () => {
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
   onTestFinished(() => warn.mockRestore())
