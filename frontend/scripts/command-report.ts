@@ -12,6 +12,7 @@
 
 import { readFileSync } from 'node:fs'
 import { commandTimes, frameWork } from './command-timing.ts'
+import { ms } from './timing-table.ts'
 
 interface Launch {
   readonly project: string
@@ -41,11 +42,6 @@ const launches = readFileSync(file, 'utf8')
   .trim()
   .split('\n')
   .map((line) => JSON.parse(line) as Launch)
-
-const ms = (value: number | null | undefined) =>
-  value === null || value === undefined || Number.isNaN(value)
-    ? '—'
-    : value.toFixed(value < 20 ? 2 : 0)
 
 type Key = 'project' | 'by' | 'ask' | 'when' | 'launch' | 'build'
 

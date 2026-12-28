@@ -170,6 +170,13 @@ table(
 const notes = plain.filter(
   (line): line is Note => !isCommand(line) && !isEnd(line) && !isTrace(line),
 )
+const isAsItShould = ({ name, saved, ok, still, drafted, kept }: Note) =>
+  ({
+    save: saved,
+    restored: ok,
+    buffering: still,
+    return: kept && kept === drafted,
+  })[name]
 table(
   'Beside the commands',
   ['n', 'save sent', 'save answered', 'as it should be'],
@@ -181,13 +188,7 @@ table(
       group.length,
       saves.length ? spread(saves.map(({ saved }) => saved!.sent)) : '—',
       saves.length ? spread(saves.map(({ saved }) => saved!.came)) : '—',
-      group.filter(
-        ({ name, saved, ok, still, drafted, kept }) =>
-          (name === 'save' && saved) ||
-          ok ||
-          still ||
-          (kept && kept === drafted),
-      ).length,
+      group.filter(isAsItShould).length,
     ]
   },
 )

@@ -55,6 +55,19 @@ export function frameWork(work: readonly number[]) {
   }
 }
 
+/** The longest without a frame, in ms: among the `samples` from `from` on, up
+ * to the one that came `within` ms of it. */
+export function longestGap(
+  samples: readonly { readonly at: number }[],
+  from = 0,
+  within: number | null = null,
+) {
+  const seen = samples.filter(
+    ({ at }) => at >= from && at - from <= (within ?? Infinity),
+  )
+  return Math.max(0, ...seen.slice(1).map(({ at }, i) => at - seen[i]!.at))
+}
+
 interface TraceEvent {
   readonly name: string
   readonly pid: number
