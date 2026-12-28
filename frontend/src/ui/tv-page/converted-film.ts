@@ -44,6 +44,7 @@ export function convertedFilm(
     trouble,
     patience,
     works,
+    yielded,
   }: {
     failures?: ConversionFailures
     languages: string[]
@@ -53,6 +54,8 @@ export function convertedFilm(
     patience?: () => number | undefined
     /** It gave film. */
     works?: () => void
+    /** It is about to be lost, only for another copy to have its turn. */
+    yielded?: () => void
   },
 ): Found['film'] {
   const spoken = about.audio.map(({ language }) => baseOf(language))
@@ -89,8 +92,11 @@ export function convertedFilm(
             confirm(true)
             works?.()
           },
-          lost: () => {
-            if (before === undefined) return lost()
+          lost: (gaveTurn) => {
+            if (before === undefined) {
+              if (gaveTurn) yielded?.()
+              return lost()
+            }
             const back = before
             turn(back)
             confirm(false)

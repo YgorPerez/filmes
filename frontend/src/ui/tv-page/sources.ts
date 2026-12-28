@@ -93,6 +93,10 @@ export type Sources = {
     cancel: AbortController,
   ) => Promise<Found | null | undefined>
   take?: (file: Found) => void
+  /** Nothing else is being tried beside `first`, so the next file could start
+   * at once. */
+  idle?: (first: Found) => void
+  /** `speculative`: the one on now stays when there is no other. */
   next: (
     cancel?: AbortController,
     speculative?: boolean,

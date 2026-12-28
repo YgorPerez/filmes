@@ -554,6 +554,7 @@ export class Viewing {
           return true
         },
         discard: ({ probe }) => probe.close(),
+        idle: () => files.idle?.(first),
         won: ({ file, probe, began }) => {
           this._cancelOpening = undefined
           files.take?.(file)
@@ -616,11 +617,11 @@ export class Viewing {
     this._accepted = view.asks.languages.find((each) => each.label === label)
     void this._open()
   }
-  private async _nextFile() {
+  private async _nextFile(speculative = false) {
     const stop = new AbortController()
     const cancel = () => stop.abort()
     this._cancelOpening = cancel
-    const next = await this._files!.next(stop)
+    const next = await this._files!.next(stop, speculative)
     if (this._cancelOpening === cancel) this._cancelOpening = undefined
     if (!stop.signal.aborted) return next
   }
@@ -695,7 +696,7 @@ export class Viewing {
     this._recover()
   }
   private async _replaceSilent(mine: number) {
-    const next = await this._nextFile()
+    const next = await this._nextFile(true)
     if (!next || 'error' in next || mine !== this._turn) return
     if (this._pending || this._view.at !== 'playing') return
     this._spare = next

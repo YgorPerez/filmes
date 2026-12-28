@@ -99,16 +99,19 @@ function copyHeight(alternative: string, next: number) {
   return 1080
 }
 
+const THREE = [
+  'foreign-then-direct',
+  'silent-winner',
+  'packed-three',
+  'packed-then-direct',
+]
+
 function listedCopies(alternative: string) {
   const audio = (next: number) =>
     alternative === 'direct'
       ? undefined
       : [next === 2 && alternative.includes('foreign') ? 'fr' : 'en']
-  return (
-    ['foreign-then-direct', 'silent-winner'].includes(alternative)
-      ? [1, 2, 3]
-      : [1, 2]
-  ).map((next) => ({
+  return (THREE.includes(alternative) ? [1, 2, 3] : [1, 2]).map((next) => ({
     next,
     resolution: copyHeight(alternative, next),
     ambiguousAudio: (next === 2 && alternative === 'ambiguous') || undefined,
@@ -145,6 +148,7 @@ function grant(alternative: string, place?: object) {
 /** What the converter takes: the first copy, and the next one if packed. */
 function packedCopy(alternative: string, copy: number) {
   if (copy > 1 && !alternative.startsWith('packed')) return undefined
+  if (copy === 3 && alternative === 'packed-then-direct') return undefined
   const download = alternative === 'packed-same' ? 'private' : String(copy)
   return { download, remux: true }
 }
@@ -157,7 +161,7 @@ function copyResolver(
   let copies = 0
   return async function resolve(signal: AbortSignal) {
     resolving.push(signal)
-    await wait(200)
+    await wait(copies === 2 && alternative === 'packed-slow-end' ? 8000 : 200)
     copies++
     if (
       copies === 2 &&
@@ -243,13 +247,25 @@ function receiverRequests(
   }
 }
 
+/** When each request to the converter sends its first byte, in ms from the
+ * request, by its order from 1; none where it never does. */
+type FirstByte = (request: number) => number | undefined
+
+function firstByte(video: HTMLVideoElement, signal: AbortSignal) {
+  if (signal.aborted) return
+  video.dispatchEvent(new Event('loadedmetadata'))
+  video.dispatchEvent(new Event('canplay'))
+}
+
 async function connectSender(
   cast: ReturnType<typeof fakeCast>,
   pieces: AbortSignal[],
+  gives: (request: number, signal: AbortSignal) => void,
 ) {
   vi.stubGlobal('fetch', async (url: string, options: RequestInit) => {
     if (url === '/api/tv/transmissao') return Response.json({ code: 'private' })
     pieces.push(options.signal!)
+    gives(pieces.length, options.signal!)
     return new Promise<Response>((_, reject) => {
       options.signal!.addEventListener('abort', () =>
         reject(new DOMException('', 'AbortError')),
@@ -298,7 +314,7 @@ function installProbe(
   ) {
     if (!this.getAttribute('src')) return
     probes.push(this)
-    if (alternative === 'stalled') return
+    if (['stalled', 'packed-then-direct'].includes(alternative)) return
     if (alternative === 'failed') {
       this.dispatchEvent(new Event('error'))
       return
@@ -327,7 +343,11 @@ function mediaCalls(element: HTMLVideoElement) {
   return { play: vi.spyOn(element, 'play'), load: vi.spyOn(element, 'load') }
 }
 
-async function baseline(silent = false, alternative = 'direct') {
+async function baseline(
+  silent = false,
+  alternative = 'direct',
+  sends: FirstByte = () => undefined,
+) {
   const resolving: AbortSignal[] = []
   const probes: HTMLMediaElement[] = []
   const pieces: AbortSignal[] = []
@@ -365,7 +385,14 @@ async function baseline(silent = false, alternative = 'direct') {
     show: { casting: () => undefined, stage: () => undefined },
     dress: () => undefined,
   })
-  const { connectionMs, link } = await connectSender(cast, pieces)
+  const { connectionMs, link } = await connectSender(
+    cast,
+    pieces,
+    (request, signal) => {
+      const after = sends(request)
+      if (after !== undefined) setTimeout(() => firstByte(video, signal), after)
+    },
+  )
   return {
     screen,
     calls,
@@ -512,6 +539,109 @@ test.each(['packed-foreign', 'packed-same', 'packed-unplayable', 'no_source'])(
     expect(pieces[0]?.aborted).toBe(false)
   },
 )
+
+test.each(['packed', 'packed-three'])(
+  'a converter that takes 12 seconds for its first byte still plays (%s)',
+  async (mode) => {
+    const { pieces, timing, link } = await baseline(true, mode, () => 12_000)
+    await advance(21_000)
+    expect(pieces).toHaveLength(2)
+    expect(pieces.map(({ aborted }) => aborted)).toEqual([true, false])
+    expect(timing.copies).toMatchObject([
+      { converted: true, open: 250, failedAfter: 8000 },
+      { converted: true, open: 8300, playing: 20_310 },
+    ])
+    expect(link.state().frame).toMatchObject({ source: 2, playing: true })
+  },
+)
+
+test.each([
+  // The third copy follows one that failed, so it has 8 seconds (#4173).
+  ['packed', 3, 28_300],
+  ['packed-three', 4, 36_350],
+])(
+  'the copy that gave its turn plays when no other one does (%s)',
+  async (mode, last, open) => {
+    const { pieces, timing, link } = await baseline(true, mode, (request) =>
+      request === 1 || request === last ? 12_000 : undefined,
+    )
+    await advance(open + 12_100)
+    expect(pieces).toHaveLength(last)
+    expect(timing.copies.at(-1)).toMatchObject({
+      converted: true,
+      open,
+      playing: open + 12_010,
+    })
+    expect(link.state().frame).toMatchObject({ source: 1, playing: true })
+  },
+)
+
+test('the last copy has its full deadline and is not asked for a third time', async () => {
+  const { pieces, timing } = await baseline(true, 'packed')
+  await advance(48_200)
+  expect(pieces).toHaveLength(3)
+  expect(pieces[2]?.aborted).toBe(false)
+  await advance(60_000)
+  expect(pieces).toHaveLength(3)
+  expect(timing.copies.map(({ failedAfter }) => failedAfter)).toEqual([
+    8000, 20_000, 20_000,
+  ])
+})
+
+test('a stalled probe holds the hand-over, since the queued copy could not start', async () => {
+  const slow = await baseline(true, 'packed-then-direct', () => 12_000)
+  await advance(13_000)
+  expect(slow.probes).toHaveLength(1)
+  expect(slow.pieces).toHaveLength(1)
+  expect(slow.timing.copies).toMatchObject([{ playing: 12_260 }])
+})
+
+test('a silent conversion beside a stalled probe leaves the queued copy next, as before', async () => {
+  const { pieces, timing } = await baseline(true, 'packed-then-direct')
+  await advance(19_900)
+  expect(pieces).toHaveLength(1)
+  expect(pieces[0]?.aborted).toBe(false)
+  await advance(600)
+  expect(pieces).toHaveLength(2)
+  expect(timing.copies[0]).toMatchObject({ failedAfter: 20_000 })
+})
+
+test('a slow search for a third copy holds the hand-over until it ends', async () => {
+  const { pieces } = await baseline(true, 'packed-slow-end')
+  await advance(10_400)
+  expect(pieces).toHaveLength(1)
+  expect(pieces[0]?.aborted).toBe(false)
+  await advance(200)
+  expect(pieces[0]?.aborted).toBe(true)
+  expect(pieces).toHaveLength(2)
+})
+
+test('a copy with no sound keeps its picture instead of the one that gave its turn', async () => {
+  const { pieces, video, link } = await baseline(true, 'packed', (request) =>
+    request === 2 ? 1000 : undefined,
+  )
+  await advance(9500)
+  let bytes = 4096
+  Object.defineProperties(video, {
+    webkitAudioDecodedByteCount: { get: () => bytes },
+    played: { value: { length: 1, start: () => 60, end: () => 65 } },
+  })
+  video.dispatchEvent(new Event('timeupdate'))
+  bytes = 0
+  video.dispatchEvent(new Event('timeupdate'))
+  await advance(5000)
+  expect(pieces).toHaveLength(2)
+  expect(link.state().frame).toMatchObject({ source: 2, playing: true })
+})
+
+test('a conversion that failed is not asked for again, and the next one has 8 seconds', async () => {
+  const { pieces, timing } = await baseline(true, 'packed-foreign')
+  await advance(60_000)
+  expect(pieces).toHaveLength(2)
+  expect(timing.copies.map(({ failedAfter }) => failedAfter)).toEqual([
+    20_000, 8000,
+  ])
+})
 
 test('a rejected voice leaves the next direct copy a turn before conversion times out', async () => {
   const { probes, link, pieces, resolving } = await baseline(

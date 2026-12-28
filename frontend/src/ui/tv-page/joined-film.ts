@@ -66,8 +66,8 @@ type Run = {
 type Heard = {
   /** The film is on from here, by the first piece. */
   works: () => void
-  /** Nothing more comes. */
-  lost: () => void
+  /** Nothing more comes. `yielded`: it gave its turn, and did not fail. */
+  lost: (yielded: boolean) => void
   failures: ConversionFailures
   trouble: Troubles
   /** How long it has now for its first film, when not `FIRST_MS`. */
@@ -179,7 +179,7 @@ export class JoinedFilm {
       if (run.over) return
       this._heard.trouble('converted_film', { reason: reasonOf(error) })
       this._leave()
-      this._heard.lost()
+      this._heard.lost(run.yielded)
     })
   }
   /** Before its first metadata the element says 0. */

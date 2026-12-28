@@ -178,6 +178,7 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
     - O idioma se troca em Voz, no controle do celular ou do site, e só enquanto toca a versão convertida: de um arquivo que a TV abre sozinha, a página não sabe as faixas. Se o outro idioma não vem, volta o de antes.
     - Quando o servidor já sabe que o navegador não abre o arquivo, e a TV não abre MKV, a página converte sem tentar o arquivo antes.
     - São no máximo 3 arquivos convertidos por título. O conversor tem 20 segundos para dar o primeiro filme.
+      - Emenda de 2026-12-28 (#4758): se ele não mandou nada em 8 segundos e o próximo arquivo da fila também pode ser convertido, no mesmo idioma, o próximo começa. Isso acontece uma vez por título, e só quando o próximo pode começar na hora. Quem cedeu a vez não conta como falha: o seguinte tem os 20 segundos inteiros, e, se nenhum outro tocar, quem cedeu é tentado de novo, também com 20.
     - A página guarda até 24 MB de filme, porque um Chromecast antigo só tem uns 30 MB para isso.
 - **Transmitir abre o receptor do Finder no Chromecast.** De 2026-12-26 (#4029, spec #4020).
   - No Chrome, Transmitir, em Opções do player, abre o receptor do Finder num Chromecast, mesmo num antigo. O título continua do mesmo ponto, com a legenda e a aparência de legenda do perfil, e o site vira o controle, como em Ver na TV. O volume também se muda por ele.

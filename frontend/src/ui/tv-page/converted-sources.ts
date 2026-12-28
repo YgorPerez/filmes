@@ -106,12 +106,22 @@ function converter(
   let asked = 0
   /** Whether it was given a file and brought no film of it. */
   let doubted = false
+  /** The copy that gave its turn (#4758), once in a title. */
+  let gave: { file?: Found } | undefined
   const wanted = acceptedAudio ?? [body.audio, fallback]
   return {
     denied,
     restricted,
     asked: () => asked,
     isOut: () => asked >= MOST,
+    mayYield: () => !gave,
+    /** The copy that gave its turn, for its one other try. It did not fail, so
+     * it has the full wait and is not one more of the `MOST`. */
+    again() {
+      const file = gave?.file
+      if (gave) gave.file = undefined
+      return file
+    },
     async of(
       file: Found,
       language?: string,
@@ -143,9 +153,14 @@ function converter(
             works: () => {
               doubted = false
             },
+            yielded: () => {
+              doubted = false
+              gave = { file: opens }
+            },
           },
         )
-        return play && { ...file, film: play }
+        const opens = { ...file, film: play }
+        return play && opens
       } catch (error) {
         // The part did not load: the file does not open, as any other.
         trouble('converted_part', { reason: errorCode((error as Error).name) })
@@ -244,10 +259,20 @@ export function titleSources(
     if (cancel.signal.aborted) return
     ahead.push(file)
     if ('error' in file) return
-    if (direct(file, first)) return file
-    if (convertsInstead(file, first))
-      first.film!.standby?.(file, body.maxResolution, DOUBTED_MS)
-    return null
+    return direct(file, first) ? file : null
+  }
+
+  /** The first file waits no more than `DOUBTED_MS` for its first film when
+   * the next one could also be converted. */
+  function idle(first: Found) {
+    const file = ahead.find(
+      (each): each is Found =>
+        !('error' in each) &&
+        eligibleChallenger(each.detail, body.maxResolution) &&
+        !refused(each),
+    )
+    if (file && conversions.mayYield() && convertsInstead(file, first))
+      first.film?.standby?.(file, body.maxResolution, DOUBTED_MS)
   }
 
   /** Whether the converter may still be asked for `file`, as a different one
@@ -255,7 +280,6 @@ export function titleSources(
   function convertsInstead(file: Found, first: Found) {
     return (
       !conversions.isOut() &&
-      !refused(file) &&
       !sameFile(first, file.detail) &&
       file.converts.download !== first.converts.download
     )
@@ -294,27 +318,32 @@ export function titleSources(
         )
   }
 
-  async function next(cancel?: AbortController) {
+  async function next(cancel?: AbortController, speculative = false) {
     restart()
     for (;;) {
       if (cancel?.signal.aborted) return { error: 'cancelled', tried: 0 }
-      const opens = converting ? await fallback(cancel) : await listed(cancel)
+      const opens = converting
+        ? await fallback(speculative, cancel)
+        : await listed(cancel)
       if (opens) return opens
     }
   }
 
-  async function fallback(cancel?: AbortController) {
+  async function fallback(speculative: boolean, cancel?: AbortController) {
     if (conversions.isOut()) end ??= await files.end(cancel)
     else if (kept.length) {
       const file = kept.shift()!
       if (!refused(file)) return conversions.of(file, undefined, cancel)
       return
     }
-    return end ? last(end) : listed(cancel)
+    return end ? last(end, speculative) : listed(cancel)
   }
 
-  function last(why: NoSource) {
-    const file = unsaid.shift()
+  /** The copy that gave its turn never proved to play, so it does not replace
+   * one that does. */
+  function last(why: NoSource, speculative: boolean) {
+    const file =
+      (speculative ? undefined : conversions.again()) ?? unsaid.shift()
     if (file && refused(file)) return
     return file ?? whyNone(why, conversions.asked(), never)
   }
@@ -362,5 +391,5 @@ export function titleSources(
     converting ||= isOut
     return isOut ? undefined : file
   }
-  return { trouble, atTheEnd: files.atTheEnd, next, pick, beside, take }
+  return { trouble, atTheEnd: files.atTheEnd, next, pick, beside, take, idle }
 }
