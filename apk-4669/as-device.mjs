@@ -8,10 +8,14 @@ import { request } from 'node:http'
 const root = process.env.FINDER_ROOT
   ? new URL(`file://${process.env.FINDER_ROOT}/`)
   : new URL('../', import.meta.url)
-const { pickTold, takesOver } = await import(
-  new URL('packages/finder/player-pick.ts', root)
-)
-const mayTakeOver = process.env.RULE_OFF ? () => true : takesOver
+const shared = (file) => import(new URL(`packages/finder/${file}`, root))
+const { pickTold } = await shared('player-pick.ts')
+const { replacesFilm, wellKnown } = await shared('quality-list.ts')
+/** Whether `opened` takes the place of the film in `playing`, for one who picked
+ * `picked` and asks for `wanted`. */
+const mayTakeOver = (picked, opened, playing, wanted) =>
+  Boolean(process.env.RULE_OFF) ||
+  replacesFilm({ picked, languages: [wanted] }, opened, playing)
 const [, , via, sitePort, googlePort] = process.argv
 const SITE = 'http://localhost:5182'
 let bad = 0
@@ -19,6 +23,17 @@ const check = (what, ok, more = '') => {
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${what} ${more}`)
   if (!ok) bad++
 }
+/** Each case has its time: one that hangs ends the check, and says which. */
+let limit
+function beginCase(name, minutes = 3) {
+  clearTimeout(limit)
+  console.log(name)
+  limit = setTimeout(() => {
+    console.log(`FAIL ${name}: not over in ${minutes} min`)
+    process.exit(1)
+  }, minutes * 60_000)
+}
+beginCase('the start')
 const seen = []
 function ask(address, { method = 'GET', headers = {}, body } = {}) {
   const url = new URL(address)
@@ -122,6 +137,9 @@ if (first.error === 'playback_terms') {
   })
   console.log('terms accepted:', page.status)
 }
+/** An app from before: it does not say whether the row of a quality was marked
+ * (`marksAudio`), nor that it can wait for a download. */
+let older = false
 const say = (r) =>
   JSON.stringify({
     status: r.status,
@@ -132,6 +150,8 @@ const say = (r) =>
     advance: r.advance && {
       reason: r.advance.reason,
       remaining: r.advance.remaining,
+      unsure: r.advance.unsure,
+      unknown: r.advance.unknown,
     },
     failures: r.failures && Object.values(r.failures),
     skipped: r.skipped,
@@ -145,6 +165,8 @@ async function through(film, body = {}) {
     ...base,
     play: crypto.randomUUID(),
     film,
+    // It knows how to wait for a download, and she pressed for this file.
+    ...(!older && { waits: true, pressed: true }),
     ...body,
   })
   console.log(
@@ -218,6 +240,25 @@ const follow = (url) =>
     (error) => ({ sent: false, error: error.code }),
   )
 
+/** How much of a clip comes in `ms`; -1 when it does not even answer. */
+const bytesIn = (address, ms) =>
+  new Promise((resolve) => {
+    const { port, host, pathname } = new URL(address)
+    let bytes = -1
+    const out = request({ host: via, port, path: pathname, headers: { host } })
+    out.on('response', (reply) => {
+      bytes = 0
+      reply.on('data', (part) => (bytes += part.length))
+      reply.on('error', () => {})
+    })
+    out.on('error', () => {})
+    out.end()
+    setTimeout(() => {
+      out.destroy()
+      resolve(bytes)
+    }, ms)
+  })
+
 /** A play in Automática, which opens in `height`. */
 async function start(film, height) {
   await begin(`${film} in Automática`, height, true)
@@ -231,9 +272,6 @@ async function start(film, height) {
   return r
 }
 
-/** An app from before the field `marksAudio`: it says that a quality was picked,
- * and not whether the row was marked. */
-let older = false
 /** What a request says of a quality picked in this play, and of one kept from an
  * earlier play. */
 const PICKED = (height) => ({
@@ -260,12 +298,34 @@ async function offered(r, asked, playing, failedFiles, wanted = 'pt-BR') {
       stage,
       { quality: opened },
     )
-  if (asked && playing && !mayTakeOver(asked, opened, playing)) {
+  const listed = r.sourceDetails ?? []
+  const film = listed.find((d) => d.resolution === playing)
+  if (
+    asked &&
+    playing &&
+    !mayTakeOver(
+      asked,
+      listed.find((d) => d.fileId === r.fileId),
+      film ?? { resolution: playing, audio: ['pt-BR'] },
+      wanted,
+    )
+  ) {
     const { notice } = told('failed')
     console.log(
       `  the player's rule keeps the film: the ${opened}p does not take its place. "${notice}"`,
     )
-    return { opened, kept: true, notice }
+    // As the players do, it leaves out this file and every one that may never
+    // take the film's place, and asks again while one that may is left.
+    const takes = (d) => mayTakeOver(asked, d, film, wanted)
+    const passed = listed.filter((d) => d !== film && wellKnown(d) && !takes(d))
+    const out = [r.fileId, ...passed.map((d) => d.fileId)]
+    const left = listed.some(
+      (d) =>
+        !d.unplayable &&
+        ![...failedFiles, ...out].includes(d.fileId) &&
+        takes(d),
+    )
+    return { opened, kept: true, notice, out, left }
   }
   const has = (d) => d?.audio?.includes(wanted)
   const rest = (r.sourceDetails ?? []).filter(
@@ -327,11 +387,16 @@ async function askOn(
       ...(preparing && failedFiles.length === 1 && { preparingOnly: true }),
     })
     const ms = Date.now() - began
-    if (last.url)
-      return {
-        ...state(await offered(last, asked, playing, failedFiles, wanted)),
-        ms,
-      }
+    if (last.url) {
+      const got = await offered(last, asked, playing, failedFiles, wanted)
+      if (!got.left) return { ...state(got), ms }
+      const fresh = got.out.filter((id) => !failedFiles.includes(id))
+      check('each one it passes by is passed by once', fresh.length > 0)
+      failedFiles.push(...fresh)
+      from = 0
+      links = []
+      continue
+    }
     const reason = last.advance?.reason ?? last.error
     check(
       'an answer with no address says why',
@@ -340,6 +405,9 @@ async function askOn(
     )
     reasons.push(reason)
     if (!last.advance?.fileId) return state()
+    // It is waited for: a player asks the same again, and leaves out nothing.
+    if (reason === 'preparing' && last.advance.remaining === 0)
+      return state({ waits: last.advance })
     failedFiles.push(last.advance.fileId)
     if (reason === 'file_restricted') out.push(last.advance.fileId)
     preparing ||= reason === 'preparing'
@@ -405,7 +473,8 @@ async function pick(
     { ...PICKED(asked), ...more },
     { asked, playing, wanted },
   )
-  if (!done.got) await further(film, asked, playing, done, more, wanted)
+  if (!done.got && !done.waits)
+    await further(film, asked, playing, done, more, wanted)
   return done
 }
 /** The same on Cast: each copy of the list by its id, and nothing more. */
@@ -444,6 +513,34 @@ async function castGoesOn(film, asked, failedFiles, more = {}) {
     ? offered(r, asked, undefined, failedFiles, more.requestedAudio)
     : { why: `${r.status} ${r.error}` }
 }
+/** The same request again, as a player that waits sends it: `kept` is what it
+ * knew when the wait began. */
+const lookAgain = (film, said, { failedFiles, blocked, from, waits }) =>
+  through(film, {
+    ...said,
+    failedFiles,
+    blocked,
+    from,
+    pressed: waits?.fileId,
+  })
+const isWaiting = (r, { waits }) =>
+  r.status === 202 &&
+  !r.url &&
+  r.advance?.reason === 'preparing' &&
+  r.advance.remaining === 0 &&
+  r.advance.fileId === waits?.fileId
+/** Looks every 10 s, as the players do, until `over` holds. */
+async function waitUntil(film, said, kept, over, most) {
+  const began = Date.now()
+  for (;;) {
+    const r = await lookAgain(film, said, kept)
+    const ms = Date.now() - began
+    if (over(r) || ms > most) return { r, ms }
+    await pause(10_000)
+  }
+}
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+const tellServer = (what) => ask(`http://localhost:5181/casos/${what}`)
 /** The film that played before a pick that failed is still there. */
 async function filmGoesOn(film, height, url) {
   await begin(`${film}, the film after the pick that failed`, height, true)
@@ -465,14 +562,14 @@ check(
     part.headers['content-range'].startsWith('bytes 100-1099/'),
   p101.url,
 )
-console.log('case 1: an exact quality whose only copy is slow')
+beginCase('case 1: an exact quality whose only copy is slow')
 const slow = await pick('tt9000101', 720, 720, over)
 check(
   'it is waited for',
   plays(slow, 720) && slow.ms >= 9500 && slow.ms < 15000,
   `${slow.ms} ms ${slow.got?.size}`,
 )
-console.log('case 2: a slow copy with a good alternative')
+beginCase('case 2: a slow copy with a good alternative')
 const other = await start('tt9000102', 720)
 check(
   'the alternative plays after half of the time',
@@ -490,18 +587,22 @@ check(
   plays(waited, 1080) && waited.ms >= 9500,
   `${waited.ms} ms`,
 )
-console.log('case 3: a file being prepared')
+beginCase('case 3: a file being prepared')
 const film3 = await start('tt9000103', 1080)
 const prep = await pick('tt9000103', 720, undefined, over)
 check(
-  'it says preparing, and the film stays',
-  prep.reasons.join() === 'preparing' && prep.kept,
+  'it is waited for by its id, and nothing takes its place',
+  prep.reasons.join() === 'preparing' && Boolean(prep.waits?.fileId),
   `${prep.reasons}`,
+)
+check(
+  'the same on the next look',
+  isWaiting(await lookAgain('tt9000103', PICKED(720), prep), prep),
 )
 const castPrep = await castPick('tt9000103', 720, film3.sourceDetails)
 check('and so on Cast', castPrep === '409 preparing', castPrep)
 await filmGoesOn('tt9000103', 1080, film3.url)
-await ask('http://localhost:5181/casos/preparado')
+await tellServer('preparado')
 check(
   'once prepared it plays',
   plays(
@@ -512,7 +613,7 @@ check(
     720,
   ),
 )
-console.log('case 4: refused copies, and only the 1080p is left')
+beginCase('case 4: refused copies, and only the 1080p is left')
 const film4 = await start('tt9000104', 1080)
 const refused = await pick('tt9000104', 720, undefined, {
   ...over,
@@ -577,7 +678,7 @@ check(
   'a quality kept from an earlier play goes up, as today',
   plays(await askOn('tt9000104', KEPT(720)), 1080),
 )
-console.log('case 5: a lost connection')
+beginCase('case 5: a lost connection')
 const paced = await start('tt9000105', 1080)
 const cut = ask(paced.url).then(
   (r) =>
@@ -607,11 +708,11 @@ check(
     720,
   ),
 )
-console.log('case 6: another quality at once, for the second player')
-await start('tt9000201', 1080)
-const next = await pick('tt9000201', 720, 720, over)
+beginCase('case 6: another quality at once, for the second player')
+await start('tt9000302', 1080)
+const next = await pick('tt9000302', 720, 720, over)
 check('720p with no wait', plays(next, 720) && next.ms < 3000, `${next.ms} ms`)
-console.log('case 7: refused copies, and a lower one is left')
+beginCase('case 7: refused copies, and a lower one is left')
 await start('tt9000106', 1080)
 for (const [when, options] of [
   ['over the film', over],
@@ -632,37 +733,37 @@ for (const [when, options] of [
     `"${down.notice}" [${down.button}]`,
   )
 }
-console.log('case 8: the quality picked breaks later')
+beginCase('case 8: the quality picked breaks later')
 const brokenAt = (done) => ({
   failed: [...done.failedFiles, done.last.fileId],
   blocked: done.blocked,
   from: done.last.next,
 })
-const opening = await pick('tt9000201', 720, 720, {
-  what: 'tt9000201, 720p picked while the title opens',
+const opening = await pick('tt9000302', 720, 720, {
+  what: 'tt9000302, 720p picked while the title opens',
 })
 await begin(
-  'tt9000201, that 720p breaks, and only the 1080p is left',
+  'tt9000302, that 720p breaks, and only the 1080p is left',
   1080,
   true,
 )
 check(
   'the 1080p plays',
   plays(
-    await askOn('tt9000201', PICKED(720), { asked: 720, ...brokenAt(opening) }),
+    await askOn('tt9000302', PICKED(720), { asked: 720, ...brokenAt(opening) }),
     1080,
   ),
 )
-const tall = await pick('tt9000201', 1080, 1080)
-await begin('tt9000201, that 1080p breaks, and the 720p is left', 720, true)
+const tall = await pick('tt9000302', 1080, 1080)
+await begin('tt9000302, that 1080p breaks, and the 720p is left', 720, true)
 check(
   'the 720p plays',
   plays(
-    await askOn('tt9000201', PICKED(1080), { asked: 1080, ...brokenAt(tall) }),
+    await askOn('tt9000302', PICKED(1080), { asked: 1080, ...brokenAt(tall) }),
     720,
   ),
 )
-console.log('case 9: two languages in the list')
+beginCase('case 9: two languages in the list')
 const NIGHT = 'tt9000203'
 const night = await start(NIGHT, 1080)
 const listed = night.sourceDetails?.map(
@@ -687,6 +788,15 @@ const kept = await pick(NIGHT, 720, undefined, {
 })
 check('over the film, it stays', kept.kept === true, `${kept.opened}p`)
 await filmGoesOn(NIGHT, 1080, night.url)
+const back = await pick(NIGHT, 720, 1080, {
+  playing: 480,
+  what: `${NIGHT}, 720p picked over the 480p in English`,
+})
+check(
+  'over a film in English, the 1080p in Portuguese takes its place',
+  plays(back, 1080),
+  `${back.opened}p`,
+)
 await begin(`${NIGHT}, with nothing in Portuguese left`, 480, true, 'en')
 const portuguese = night.sourceDetails
   .filter((d) => d.audio?.includes('pt-BR'))
@@ -775,15 +885,15 @@ check(
   plays(castDown, 480),
   castDown.why ?? `${castDown.opened}p`,
 )
-console.log('case 10: a voice picked by hand, and then 720p')
+beginCase('case 10: a voice picked by hand, and then 720p')
 for (const [who, en] of [
   ['the web', { voice: 'en' }],
   ['the app', { voice: 'en', asks: 'en' }],
 ]) {
   const by = `with the English voice, as ${who} asks`
-  const same = await pick('tt9000201', 720, 720, {
+  const same = await pick('tt9000302', 720, 720, {
     ...en,
-    what: `tt9000201, 720p picked ${by}`,
+    what: `tt9000302, 720p picked ${by}`,
   })
   check('it opens, with that voice', plays(same, 720), `${same.opened}p`)
   const lower = await pick('tt9000106', 720, 480, {
@@ -833,7 +943,193 @@ check(
   castSpent.why === '404 no_source',
   castSpent.why ?? `${castSpent.opened}p`,
 )
-console.log('case 11: an older app, with no marksAudio')
+const BRIDGE = 'tt9000201'
+const TRAM = 'tt9000202'
+beginCase('case 12: her language has to be downloaded, and English is ready')
+await tellServer('baixar')
+await begin(`${BRIDGE} in Automática, while it downloads`, 1080, false)
+const first12 = await askOn(BRIDGE, {})
+const rows = first12.last.sourceDetails?.map(
+  (d) => `${d.resolution} ${d.audio?.join('+')}${d.toFetch ? ' to fetch' : ''}`,
+)
+check(
+  'the list says which one has to be downloaded',
+  rows?.join() === '1080 pt-BR to fetch,480 en',
+  rows?.join(),
+)
+check(
+  'the Portuguese one is waited for, and English does not start',
+  Boolean(first12.waits?.fileId) &&
+    heightOf(first12.last, first12.waits.fileId) === 1080,
+)
+await pause(3000)
+const second12 = await lookAgain(BRIDGE, {}, first12)
+check(
+  'it goes on, and the service says how',
+  isWaiting(second12, first12) && !second12.advance.unsure,
+)
+const castWaits = await through(BRIDGE, { step: undefined })
+check(
+  'the page of a TV and Cast wait too, and are told for what',
+  castWaits.status === 409 &&
+    castWaits.error === 'preparing' &&
+    castWaits.fileId === first12.waits?.fileId &&
+    !castWaits.url,
+  `${castWaits.status} ${castWaits.error}`,
+)
+const spoken = await through(BRIDGE, { requestedAudio: 'pt-BR' })
+check('a voice picked by hand waits for it too', isWaiting(spoken, first12))
+await tellServer('preparado')
+await begin(`${BRIDGE}, once it is there`, 1080, true)
+const there = await lookAgain(BRIDGE, {}, first12)
+check(
+  'the Portuguese one plays by itself',
+  heightOf(there, there.fileId) === 1080 && (await follow(there.url)).sent,
+)
+beginCase('case 13: a quality picked over a film has to be downloaded')
+await tellServer('baixar')
+const tram = await start(TRAM, 720)
+const wait13 = await pick(TRAM, 1080, undefined, {
+  playing: 720,
+  what: `${TRAM}, 1080p picked over the film, while it downloads`,
+})
+check(
+  'it is waited for, and nothing takes its place',
+  wait13.reasons.join() === 'preparing' && Boolean(wait13.waits?.fileId),
+  `${wait13.reasons}`,
+)
+await filmGoesOn(TRAM, 720, tram.url)
+await begin(
+  `${TRAM}, the 720p breaks, and 1080p has to be downloaded`,
+  1080,
+  false,
+)
+const broken13 = await askOn(TRAM, PICKED(720), {
+  asked: 720,
+  failed: [tram.fileId],
+})
+check(
+  'Portuguese is waited for before English has its turn',
+  broken13.waits?.fileId === wait13.waits?.fileId,
+  broken13.opened && `${broken13.opened}p`,
+)
+await tellServer('preparado')
+await begin(`${TRAM}, the 1080p is there`, 1080, true)
+const ready13 = await lookAgain(TRAM, PICKED(1080), wait13)
+check(
+  'it takes the place of the film',
+  heightOf(ready13, ready13.fileId) === 1080 &&
+    (await follow(ready13.url)).sent,
+)
+const RIVER = 'tt9000303'
+beginCase('case 14: a copy that is ready goes before one to download')
+await tellServer('baixar')
+const film14 = await start(RIVER, 1080)
+const held = await pick(RIVER, 720, 720, over)
+const rows14 = held.last.sourceDetails?.filter((d) => d.resolution === 720)
+check(
+  'two 720p are listed, and one has to be downloaded',
+  rows14
+    ?.map((d) => Boolean(d.toFetch))
+    .sort()
+    .join() === 'false,true',
+)
+check(
+  'the held 720p plays, with no wait',
+  plays(held, 720) &&
+    held.ms < 3000 &&
+    !rows14.find((d) => d.fileId === held.last.fileId).toFetch,
+)
+beginCase('case 16: a 720p with no picture, and a 480p is left')
+await tellServer('calar')
+await begin(`${RIVER}, a 720p that sends nothing`, 720, false)
+const dumb = await through(RIVER, PICKED(720))
+check(
+  'its clip answers, and none of its film comes',
+  heightOf(dumb, dumb.fileId) === 720 && (await bytesIn(dumb.url, 3000)) === 0,
+)
+await begin(`${RIVER}, after the 720p with no picture`, 480, true)
+check(
+  'the 480p in Portuguese has its turn',
+  plays(
+    await askOn(RIVER, PICKED(720), {
+      asked: 720,
+      playing: 1080,
+      failed: [dumb.fileId],
+    }),
+    480,
+  ),
+)
+await tellServer('voltar')
+await filmGoesOn(RIVER, 1080, film14.url)
+if (process.env.LONG) {
+  beginCase(
+    'case 15: a download that stands still, and one nobody can tell of',
+    9,
+  )
+  await tellServer('baixar')
+  await begin(`${BRIDGE}, whose download stands still`, 1080, false)
+  const still = await askOn(BRIDGE, {})
+  await tellServer('parado')
+  const over15 = (r) => !isWaiting(r, still)
+  const stopped = await waitUntil(BRIDGE, {}, still, over15, 240_000)
+  check(
+    'it is left after 3 minutes, and not before',
+    stopped.ms >= 175_000 && stopped.ms < 215_000,
+    `${stopped.ms} ms`,
+  )
+  await begin(`${BRIDGE}, after the download was left`, 480, true, 'en')
+  let turn = stopped.r
+  if (!turn.url)
+    turn = await through(BRIDGE, {
+      failedFiles: [turn.advance?.fileId],
+      from: turn.advance?.next,
+    })
+  check(
+    'then English has its turn',
+    heightOf(turn, turn.fileId) === 480 && (await follow(turn.url)).sent,
+    say(turn),
+  )
+  await tellServer('baixar')
+  await begin(`${BRIDGE}, whose service says nothing`, 1080, false)
+  const silent = await askOn(BRIDGE, {})
+  await tellServer('mudo')
+  const unsure = await lookAgain(BRIDGE, {}, silent)
+  check(
+    'a look that tells nothing is told as such, and is no stop',
+    isWaiting(unsure, silent) && unsure.advance.unsure === true,
+  )
+  const asks = await waitUntil(
+    BRIDGE,
+    {},
+    silent,
+    (r) => !isWaiting(r, silent) || r.advance.unknown === true,
+    180_000,
+  )
+  check(
+    'after 2 minutes she is asked, and nothing else started',
+    asks.r.advance?.unknown === true && asks.ms >= 105_000 && asks.ms < 150_000,
+    `${asks.ms} ms`,
+  )
+  await tellServer('anda')
+  const again15 = await lookAgain(BRIDGE, {}, silent)
+  check(
+    '"Tentar novamente": it is waited for again',
+    isWaiting(again15, silent) && !again15.advance.unknown,
+  )
+  await begin(`${BRIDGE}, after "Próxima fonte"`, 480, true, 'en')
+  const nextOne = await through(BRIDGE, {
+    failedFiles: [silent.waits.fileId],
+  })
+  check(
+    '"Próxima fonte": English plays, since she asked',
+    heightOf(nextOne, nextOne.fileId) === 480 &&
+      (await follow(nextOne.url)).sent,
+    say(nextOne),
+  )
+}
+await tellServer('baixar')
+beginCase('case 11: an older app, with no marksAudio')
 older = true
 const was = await pick(NIGHT, 720, 1080, {
   what: `${NIGHT}, 720p picked in an older app`,
@@ -857,6 +1153,37 @@ const wasOver = await pick('tt9000104', 720, undefined, {
   what: 'tt9000104, 720p picked over the film in an older app',
 })
 check('over the film, it stays', wasOver.kept === true)
+await begin(`${BRIDGE}, in an older app, while it downloads`, 1080, false)
+const old = await through(BRIDGE)
+check(
+  'it is held for 10 s, and told to ask again, with no address',
+  old.status === 202 &&
+    old.advance?.reason === 'preparing' &&
+    !old.url &&
+    old.advance.remaining > 0 &&
+    old.ms >= 9500,
+  `${old.ms} ms`,
+)
+const oldAgain = await through(BRIDGE, {
+  failedFiles: [old.advance?.fileId],
+  from: old.advance?.next,
+  links: old.advance?.links,
+})
+check(
+  'and again, for the same file: English does not start',
+  oldAgain.advance?.reason === 'preparing' && !oldAgain.url,
+)
+await tellServer('preparado')
+await begin(`${BRIDGE}, in an older app, once it is there`, 1080, true)
+const oldPlays = await through(BRIDGE, {
+  failedFiles: [old.advance?.fileId, oldAgain.advance?.fileId],
+  from: oldAgain.advance?.next,
+})
+check(
+  'then the Portuguese one plays',
+  heightOf(oldPlays, oldPlays.fileId) === 1080 &&
+    (await follow(oldPlays.url)).sent,
+)
 older = false
 await closePick()
 console.log('the record of the clips')

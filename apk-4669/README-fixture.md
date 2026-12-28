@@ -63,7 +63,9 @@ A browser of this PC works too, at `http://localhost:<site port>` (not 127.0.0.1
 
 ## Cases
 
-`http://127.0.0.1:<Google port>/casos` lists the titles and the login. `/casos/cair` drops the connection of every clip and refuses new ones, `/casos/voltar` ends that, `/casos/preparado` makes the files being prepared ready. `/casos/devagar` makes every link take 10 s, so that there is time to pick a quality while a title opens, and `/casos/depressa` ends that. `fixture.log` says which file each play opened.
+`http://127.0.0.1:<Google port>/casos` lists the titles and the login. `/casos/cair` drops the connection of every clip and refuses new ones, `/casos/calar` has every 720p answer and send nothing of its film, `/casos/voltar` ends both, `/casos/preparado` makes the files being prepared ready. `/casos/devagar` makes every link take 10 s, so that there is time to pick a quality while a title opens, and `/casos/depressa` ends that. `fixture.log` says which file each play opened.
+
+A file that has to be downloaded moves 1% a second, up to 99%, and is there only after `/casos/preparado`. `/casos/baixar` starts every download anew: ask for it before each case of the wait. Meanwhile `/casos/parado` holds the downloads where they are, `/casos/mudo` has the debrid say nothing of them, and `/casos/anda` ends both.
 
 | Title              | Files                                                                                    |
 | ------------------ | ---------------------------------------------------------------------------------------- |
@@ -73,14 +75,17 @@ A browser of this PC works too, at `http://localhost:<site port>` (not 127.0.0.1
 | As Horas Lentas    | 1080p plays; of the two 720p, one is refused and one is gone, and only the 1080p is left |
 | Curta da Madrugada | the same, with a 480p left                                                               |
 | Noite de Estreia   | 1080p plays and the 720p is refused, both in Portuguese alone; 480p is only in English   |
+| Ponte Aérea        | 1080p in Portuguese has to be downloaded; 480p in English is ready                       |
+| O Último Bonde     | 720p in Portuguese plays; its 1080p has to be downloaded; 480p is only in English        |
+| Rio Abaixo         | 1080p, 720p and 480p play; another 720p, listed before, has to be downloaded             |
 | Sal e Ferrugem     | 1080p comes little by little, for a connection lost while it plays; 720p plays           |
-| any other          | 1080p and 720p that play                                                                 |
+| any other (Vento Norte) | 1080p and 720p that play                                                                 |
 
 ## Which clip plays
 
 720p and 1080p are the same gray, and 480p is brown. `/fixture-96.webm` carries the 1080p picture here, `/fixture-wide-2160.webm` the 480p with both voices, and `/fixture.webm` the 480p with the English voice alone. `http://127.0.0.1:<Google port>/casos/pedidos` has each request of a clip: the time in UTC, the title, the quality, the size of the picture, its voices, the bytes asked for, and whether it was sent. `Select-String '^fixture: clip' fixture.log` has the same. The title is the last one that the address was given for, so it is right while one device plays one title. The quality and the size are always right.
 
-`node\node.exe check\as-device.mjs 127.0.0.1 5182 5181` asks for all of them as the app does, when the ports are the default ones. It stands for the device only by asking the server, and by following the addresses it gets. After each quality it asks for, the record may hold only clips that may play: in the language asked for, the quality picked, then the next one down, and a higher one only once none of those is left, within the ceiling of Ajustes; another language only after that, and never after a voice picked by hand. Over a film that plays, it uses the product's own rule, `takesOver` in `packages/finder/player-pick.ts`, to say whether the film stays. What the app itself does with an answer is only proven on the device.
+`node\node.exe check\as-device.mjs 127.0.0.1 5182 5181` asks for all of them as the app does, when the ports are the default ones. With `$env:LONG = '1'` it also waits for the 3 minutes of a download that stands still and the 2 of one nobody can tell of. It stands for the device only by asking the server, and by following the addresses it gets. After each quality it asks for, the record may hold only clips that may play: in the language asked for, the quality picked, then the next one down, and a higher one only once none of those is left, within the ceiling of Ajustes; another language only after that, and never after a voice picked by hand. Over a film that plays, it uses the product's own rule, `replacesFilm` in `packages/finder/quality-list.ts`, to say whether the film stays. What the app itself does with an answer is only proven on the device.
 
 ## Stop
 
@@ -93,6 +98,6 @@ Only that process is stopped. It writes its data to `%TEMP%\e2e-run-<pid>-*` (th
 ## Limits
 
 - The server asks nothing of the internet, and the apps built for it take no JavaScript from it (their updates are off).
-- The clips are 60 s of one color in VP8, and their link names say nothing of their height. Each has two voices, which are quiet steady tones: Portuguese at 220 Hz and English at 440 Hz. The 480p of Noite de Estreia has the English one alone. They prove no decoding of a real film, nor the times of a real provider.
+- The clips are 60 s of one color in VP8, and their link names say nothing of their height. Each has two voices, which are quiet steady tones: Portuguese at 220 Hz and English at 440 Hz. The 480p of Noite de Estreia, Ponte Aérea and O Último Bonde has the English one alone. They prove no decoding of a real film, nor the times of a real provider.
 - The slowness, the refusals and the lost connection are of this server, not of a network.
 - No torrent, no poster, no real title.
