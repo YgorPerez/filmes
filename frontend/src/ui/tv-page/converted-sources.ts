@@ -63,7 +63,7 @@ function converter(
         cancel,
       )
       if (cancel?.signal.aborted) return
-      if (answer?.status !== 200) {
+      if (answer?.status !== 200 || !answer.body) {
         trouble('conversion', requestFailure(answer))
         return undefined
       }

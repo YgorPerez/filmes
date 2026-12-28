@@ -192,7 +192,7 @@ export function castTv({
     rest(true)
     await leave()
     const answer = await grant('receber', { body: { code } })
-    if (!answer || answer.status !== 200) {
+    if (answer?.status !== 200 || !answer.body) {
       console.warn('Cast: code', answer ? answer.status : 'no answer')
       return refuse()
     }

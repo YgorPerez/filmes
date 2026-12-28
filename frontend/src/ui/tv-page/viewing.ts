@@ -271,7 +271,7 @@ export class Viewing {
     }
     const { film, episodeId } = this._title
     const answer = await this._given.ask('transmitir', { ...this._who, film })
-    if (mine !== this._turn || answer?.status !== 200) return
+    if (mine !== this._turn || answer?.status !== 200 || !answer.body) return
     const told = (answer.body as Told[]).find(
       ({ item }) => item?.episode === episodeId,
     )
@@ -290,7 +290,7 @@ export class Viewing {
       release,
     })
     if (mine !== this._turn) return
-    if (answer?.status !== 200)
+    if (answer?.status !== 200 || !answer.body)
       return this._files!.trouble('subtitle', requestFailure(answer))
     const { subtitles } = answer.body as { subtitles: ExternalSubtitle[] }
     this._listed = this._casting

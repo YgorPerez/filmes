@@ -55,8 +55,8 @@ import {
 import {
   LEFT_HOUSEHOLD,
   POSITION_FAILURE,
-  httpFailure,
   recoveryKind,
+  unnamedFailure,
   RESOLVER_TIMEOUT_MS,
   resolverRecovery,
   leaving,
@@ -1241,18 +1241,11 @@ async function post(
     }
     const tried = typeof data?.tried === 'number' ? data.tried : 0
     const { status } = response
-    const header = response.headers.get('X-Finder-Error')
-    const fallback =
-      status === 502 &&
-      header &&
-      ['provider', 'account'].includes(recoveryKind(header))
-        ? header
-        : httpFailure(status)
     const code =
       typeof data?.error === 'string' &&
       (data.error === 'torrent_only' || recoveryKind(data.error) !== 'unknown')
         ? data.error
-        : fallback
+        : unnamedFailure(status, response.headers.get('X-Finder-Error'))
     trace?.(response, code, data !== null)
     if (data?.error === 'torrent_only' && Array.isArray(data.torrents))
       throw new TorrentOnly(

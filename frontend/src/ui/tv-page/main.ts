@@ -34,8 +34,8 @@ function picture() {
 async function casaNow(show: Screens) {
   for (;;) {
     const casa = await site.casa()
-    if (casa) return casa
-    show.trouble('offline')
+    if (casa === 'out' || !('error' in casa)) return casa
+    show.trouble(casa.error === 'network_error' ? 'offline' : 'service')
     await wait(5000)
   }
 }

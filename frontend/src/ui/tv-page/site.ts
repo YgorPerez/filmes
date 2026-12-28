@@ -1,3 +1,4 @@
+import { unnamedFailure } from '@filmes/finder/playback-recovery'
 import type { PlaybackPreferences } from '@filmes/finder/settings'
 
 // What the page of a TV's browser asks the site (#4024). Each request says it
@@ -18,6 +19,9 @@ export type Code = {
   expiresIn: number
   interval: number
 }
+/** Too many asked from this network, no reply, or one that is a failure of the
+ * service. */
+export type NoCode = 'busy' | 'offline' | 'service'
 /** Whoever a title plays as. */
 export type Profile = {
   person: string
@@ -33,7 +37,16 @@ export type Casa = {
   playbackTerms?: { pending: string[] }
   profiles: Profile[]
 }
-export type Answer = { status: number; body: unknown } | null
+/** `body`: null when the reply had none, or one that is not of the site, as the
+ * page a gateway puts in its place. `named`: the reason in its header, which a
+ * gateway leaves. Null when no reply came. */
+export type Answer = {
+  status: number
+  body: unknown
+  named?: string | null
+} | null
+/** Why there is no Casa to show, as the resolver's word for it. */
+export type NoCasa = { error: string }
 /** What the player asks, by the last segment of its address. */
 export type Asking = (
   action:
@@ -76,6 +89,20 @@ function unlocked(answer: Answer): Unlocked {
   }
 }
 
+/** What a reply says; null when it is not the site's. */
+function read(said: string): unknown {
+  try {
+    const body: unknown = JSON.parse(said)
+    return typeof body === 'object' ? body : null
+  } catch {
+    // The status of the reply is the reason, and whoever asked has it.
+    return null
+  }
+}
+/** Why a reply that is not of use is not. */
+export const failureOf = (answer: Answer) =>
+  answer ? unnamedFailure(answer.status, answer.named) : 'network_error'
+
 type Request = typeof fetch
 const pageFetch: Request = (...asked) => fetch(...asked)
 
@@ -106,10 +133,15 @@ export function asker(device: string, request: Request = pageFetch) {
         // The last place is said as the TV goes off.
         keepalive: action === 'posicao',
       })
-      const said = await answer.text()
+      const said = await answer.text().catch((error: unknown) => {
+        if (answer.ok || late.signal.aborted) throw error
+        // A refusal that was cut short still has its status.
+        return ''
+      })
       return {
         status: answer.status,
-        body: said ? (JSON.parse(said) as unknown) : null,
+        body: read(said),
+        named: answer.headers.get('X-Finder-Error'),
       }
     } catch (error) {
       // The screen says there is no connection, and it is asked again.
@@ -134,19 +166,20 @@ export function tvSite(request?: Request) {
   const ask = asker('web-tv', request)
   return {
     asking: askingBy(ask),
-    /** The Casa of this TV; `out` when it is in none, and null when the site
-     * could not say. */
-    async casa(): Promise<Casa | 'out' | null> {
+    /** The Casa of this TV; `out` when it is in none, or why the site could
+     * not say. */
+    async casa(): Promise<Casa | 'out' | NoCasa> {
       const answer = await ask('perfis')
-      if (answer?.status === 200) return answer.body as Casa
+      if (answer?.status === 200 && answer.body) return answer.body as Casa
       if (answer?.status === 401 || answer?.status === 410) return 'out'
-      return null
+      return { error: failureOf(answer) }
     },
     /** A new code to show, or why there is none. */
-    async code(): Promise<Code | 'busy' | 'offline'> {
+    async code(): Promise<Code | NoCode> {
       const answer = await ask('codigo')
-      if (answer?.status === 200) return answer.body as Code
-      return answer?.status === 429 ? 'busy' : 'offline'
+      if (!answer) return 'offline'
+      if (answer.status === 200 && answer.body) return answer.body as Code
+      return answer.status === 429 ? 'busy' : 'service'
     },
     /** What became of the code. Once `confirmed`, the browser has the TV's
      * cookie. */

@@ -332,6 +332,26 @@ test('what the site says of a PIN, and of no connection', async () => {
   expect(request.mock.lastCall![1]).toMatchObject({ keepalive: true })
 })
 
+test('a gateway page is a failure of the service, not a lost connection (#4671)', async () => {
+  vi.spyOn(console, 'warn').mockReturnValue(undefined)
+  const request = vi.fn<typeof fetch>()
+  const site = tvSite(request)
+  for (const [body, status] of [
+    ['<html>', 502],
+    [null, 503],
+  ] as const) {
+    request.mockImplementation(async () => new Response(body, { status }))
+    expect(await site.casa()).toEqual({ error: 'gateway_error' })
+    expect(await site.code()).toBe('service')
+  }
+  request.mockImplementation(async () => new Response('<html>'))
+  expect(await site.casa()).toEqual({ error: 'http_error' })
+  expect(await site.code()).toBe('service')
+  request.mockRejectedValue(new TypeError('offline'))
+  expect(await site.casa()).toEqual({ error: 'network_error' })
+  expect(await site.code()).toBe('offline')
+})
+
 const tastes = {
   preferredAudioLanguage: 'original',
   fallbackAudioLanguage: 'en',
