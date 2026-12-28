@@ -58,11 +58,12 @@ export function CountryFlag({
     <span
       aria-hidden
       className={cx(
-        'inline-flex shrink-0 items-center justify-center bg-sunken tracking-normal text-fg-2',
+        'inline-flex shrink-0 items-center justify-center bg-sunken text-fg-2',
         frame(size),
         codeBox,
         text,
       )}
+      style={{ letterSpacing: 0 }}
     >
       {mark.code}
     </span>

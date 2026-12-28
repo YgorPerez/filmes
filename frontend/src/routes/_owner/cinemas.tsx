@@ -4,26 +4,29 @@ import { Cinemas } from '#/ui/cinemas'
 import { pendingShape } from '#/ui/page-pending'
 
 export const Route = createFileRoute('/_owner/cinemas')({
-  validateSearch: ({ filme }): { filme: string | undefined } => ({
+  validateSearch: ({ filme, programacao }) => ({
+    ...(programacao === 'toda' && { programacao: 'toda' as const }),
     filme:
       typeof filme === 'string' || typeof filme === 'number'
         ? String(filme)
         : undefined,
   }),
+  loaderDeps: ({ search }) => ({ all: search.programacao === 'toda' }),
   beforeLoad: ({ context: { owner } }) => {
     if (owner.borrowed) throw redirect({ href: '/explorar' })
   },
-  loader: () => readCinemaSchedules(),
+  loader: ({ deps }) => readCinemaSchedules({ data: deps.all }),
   pendingComponent: pendingShape('list'),
   component: CinemaPage,
 })
 
 function CinemaPage() {
   const owner = Route.useRouteContext().owner.person
-  const { filme } = Route.useSearch()
+  const { filme, programacao } = Route.useSearch()
+  const { schedules, titles } = Route.useLoaderData()
   return (
     <Cinemas
-      key={JSON.stringify([owner, filme])}
+      key={JSON.stringify([owner, filme, programacao])}
       refresh={(data) =>
         refreshSeats({
           data,
@@ -31,8 +34,14 @@ function CinemaPage() {
         })
       }
       initialTitle={filme}
+      allShowtimes={programacao === 'toda'}
       owner={owner}
-      schedules={Route.useLoaderData()}
+      schedules={schedules}
+      initialTitles={
+        filme && titles
+          ? (titles.find((group) => group.includes(filme)) ?? [])
+          : undefined
+      }
     />
   )
 }

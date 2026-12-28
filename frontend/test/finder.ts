@@ -185,38 +185,50 @@ export function tvPairingSetup(
 ) {
   const engine = tvEngine(fixture, options)
   let now = 0
-  const pairing = tvPairing(() => now)
-  const api = deviceApi(engine, pairing)
-  const start = async () => {
-    const response = await api('codigo')
-    expect(response.headers.get('cache-control')).toContain('no-store')
-    return (await response.json()) as {
-      code: string
-      pollToken: string
-      qrSvg: string
-      url: string
+  /** One server over the engine, with a pairing exchange of its own. */
+  const server = () => {
+    const pairing = tvPairing(() => now)
+    onTestFinished(pairing.close)
+    const api = deviceApi(engine, pairing)
+    const start = async () => {
+      const response = await api('codigo')
+      expect(response.headers.get('cache-control')).toContain('no-store')
+      return (await response.json()) as {
+        code: string
+        pollToken: string
+        qrSvg: string
+        url: string
+      }
     }
+    const act = (
+      code: string,
+      user: typeof tvOwner | null = tvOwner,
+      from = tvOrigin,
+      device?: string,
+    ) => {
+      const headers = new Headers({ origin: from })
+      const data = { household: tvCasa }
+      return device
+        ? tvAction(
+            { headers, data: { ...data, device } },
+            user,
+            tvOrigin,
+            engine,
+          )
+        : tvConfirmAction(
+            { headers, data: { ...data, code } },
+            user,
+            tvOrigin,
+            engine,
+            pairing,
+          )
+    }
+    return { pairing, api, start, act }
   }
-  const act = (
-    code: string,
-    user: typeof tvOwner | null = tvOwner,
-    from = tvOrigin,
-    device?: string,
-  ) => {
-    const headers = new Headers({ origin: from })
-    const data = { household: tvCasa }
-    return device
-      ? tvAction({ headers, data: { ...data, device } }, user, tvOrigin, engine)
-      : tvConfirmAction(
-          { headers, data: { ...data, code } },
-          user,
-          tvOrigin,
-          engine,
-          pairing,
-        )
-  }
+  const { pairing, api, start, act } = server()
   return {
     engine,
+    server,
     api,
     start,
     act,

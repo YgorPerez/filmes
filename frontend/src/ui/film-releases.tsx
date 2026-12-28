@@ -48,7 +48,7 @@ export function FilmReleases({ film }: { film: string }) {
                 aria-expanded={shown}
                 aria-controls={shown ? panel : undefined}
                 onClick={() => setOpen(shown ? undefined : day.day)}
-                className="group/day flex size-full cursor-pointer flex-col rounded-md text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-fg"
+                className="group flex size-full cursor-pointer flex-col rounded-md text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-fg"
               >
                 <Day day={day} open={shown} />
               </button>
@@ -60,28 +60,39 @@ export function FilmReleases({ film }: { film: string }) {
   )
 }
 
+// Styles, since no other screen has these sizes.
+const YEAR = { height: '1.125rem' }
+/** To the next card's mark, over the space between the two. */
+const LINE = { width: 'calc(100% + var(--spacing-group))', borderTopWidth: 2 }
+const DOT = { width: '0.75rem', height: '0.75rem' }
+
 /** The year where it starts, the line with the date's mark, which is the word
  * "Brasil" where it opened here, and the date's own card. */
 const Day = ({ day, open }: { day: ReleaseDay; open: boolean }) => (
   <>
-    <span className="h-4.5 shrink-0 text-caption text-fg-2 tabular-nums">
+    <span className="shrink-0 text-caption text-fg-2 tabular-nums" style={YEAR}>
       {day.year}
     </span>
     <span className="relative flex h-7 shrink-0 items-center">
-      {/* To the next card's mark, over the space between the two. */}
       <span
         className={cx(
-          'absolute top-1/2 left-0 border-t-2 border-line-strong',
-          'w-[calc(100%+var(--spacing-group))] in-[li:last-child]:hidden',
+          'absolute top-1/2 left-0 border-line-strong in-[li:last-child]:hidden',
           day.breaks && 'border-dashed',
         )}
+        style={LINE}
       />
       {day.brazil ? (
-        <span className="relative rounded-full bg-fg px-2 py-0.5 text-overline tracking-normal text-canvas">
+        <span
+          className="relative rounded-full bg-fg px-2 py-0.5 text-overline text-canvas"
+          style={{ letterSpacing: 0 }}
+        >
           {RELEASES.brazil}
         </span>
       ) : (
-        <span className="relative size-3 rounded-full border-2 border-line-strong bg-canvas" />
+        <span
+          className="relative rounded-full border-2 border-line-strong bg-canvas"
+          style={DOT}
+        />
       )}
     </span>
     <span
@@ -89,7 +100,7 @@ const Day = ({ day, open }: { day: ReleaseDay; open: boolean }) => (
         'flex min-h-0 grow flex-col justify-between rounded-md border p-3',
         open
           ? 'border-brand bg-brand-tint'
-          : 'border-line bg-raised group-hover/day:bg-sunken',
+          : 'border-line bg-raised group-hover:bg-sunken',
       )}
     >
       <span className="text-title-s tabular-nums">{day.day}</span>
@@ -118,7 +129,12 @@ function OpenDay({ id, day }: { id: string; day: ReleaseDay }) {
       <h3 id={heading} className="pb-2 text-title-s tabular-nums">
         {day.day}
       </h3>
-      <ul className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-x-4 gap-y-3">
+      <ul
+        className="grid gap-x-4 gap-y-3"
+        style={{
+          gridTemplateColumns: 'repeat(auto-fill, minmax(9.5rem, 1fr))',
+        }}
+      >
         {day.countries.map(({ code, name, line }) => (
           <li key={code + line} className="flex min-w-0 gap-2">
             <CountryFlag code={code} />

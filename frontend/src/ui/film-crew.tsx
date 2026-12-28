@@ -85,7 +85,7 @@ function Departments({ sections }: { sections: readonly CrewSection[] }) {
               </ul>
             )}
             {names.length > 0 && (
-              <ul className="-mx-1 grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-x-3 pt-2">
+              <ul className="-mx-1 grid gap-x-3 pt-2" style={NAMES}>
                 {names.map((person) => (
                   <li key={person.key} className={FAR} style={NAME}>
                     <PersonWords {...shown(person)} />
@@ -109,6 +109,9 @@ const UNDER_CHIPS = { scrollMarginTop: '4.75rem' } as const
 const FAR = 'min-w-0 p-1 [content-visibility:auto]'
 /** The height each counts for until it is drawn once. */
 const FACE = { containIntrinsicHeight: 'auto 13rem' } as const
+const NAMES = {
+  gridTemplateColumns: 'repeat(auto-fill, minmax(10rem, 1fr))',
+}
 const NAME = { containIntrinsicHeight: 'auto 3rem' } as const
 
 const shown = ({ id, name, jobs, jobParts }: CrewPerson) => ({

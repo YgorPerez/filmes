@@ -4,10 +4,15 @@ import { ownerMiddleware, requireOwner } from './owner'
 
 export const readCinemaSchedules = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
-  .handler(async ({ context }) => {
+  .validator((all: boolean) => all === true)
+  .handler(async ({ context, data }) => {
     requireOwner(context.owner)
     const { cinemaSchedules } = await import('#/platform/cinema-schedules')
-    return cinemaSchedules()
+    const schedules = await cinemaSchedules()
+    if (!data) return { schedules, titles: undefined }
+    const { cinemaTitles } = await import('#/platform/cinema-matches')
+    const groups = await cinemaTitles(schedules, 'all')
+    return { schedules, titles: [...groups.values()] }
   })
 
 export const refreshSeats = createServerFn({ method: 'POST' })

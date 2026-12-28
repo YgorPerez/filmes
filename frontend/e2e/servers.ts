@@ -158,6 +158,10 @@ export function appEnv(file: string): Record<string, string> {
       FILMES_DATA_STORE: 'sqlite',
       FILMES_USERS_DB: `${engine}/users.sqlite`,
     }),
+    ...(file === 'film-cinemas.e2e.ts' && { E2E_FILM_CINEMAS: '1' }),
+    ...(file === 'film-cinemas-unavailable.e2e.ts' && {
+      E2E_FILM_CINEMAS: 'offline',
+    }),
     APP_ORIGIN: origin,
     GOOGLE_CLIENT_ID: 'e2e',
     GOOGLE_CLIENT_SECRET: 'e2e',
