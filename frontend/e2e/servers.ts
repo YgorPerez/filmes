@@ -150,6 +150,16 @@ const OPERATIONS_ADDONS = JSON.stringify(
   })),
 )
 
+function cinemaReplay(file: string): Record<string, string> {
+  if (file === 'film-comparison.e2e.ts')
+    return { E2E_FILM_CINEMAS: '1', E2E_COMPARE: '1' }
+  if (file === 'film-cinemas-unavailable.e2e.ts')
+    return { E2E_FILM_CINEMAS: 'offline' }
+  if (file === 'film-cinemas.e2e.ts' || file === 'explore-cinema.e2e.ts')
+    return { E2E_FILM_CINEMAS: '1' }
+  return {}
+}
+
 /** The variables of a file's server. */
 export function appEnv(file: string): Record<string, string> {
   const { port, origin, engine, authDatabase } = serverOf(file)
@@ -158,10 +168,7 @@ export function appEnv(file: string): Record<string, string> {
       FILMES_DATA_STORE: 'sqlite',
       FILMES_USERS_DB: `${engine}/users.sqlite`,
     }),
-    ...(file === 'film-cinemas.e2e.ts' && { E2E_FILM_CINEMAS: '1' }),
-    ...(file === 'film-cinemas-unavailable.e2e.ts' && {
-      E2E_FILM_CINEMAS: 'offline',
-    }),
+    ...cinemaReplay(file),
     APP_ORIGIN: origin,
     GOOGLE_CLIENT_ID: 'e2e',
     GOOGLE_CLIENT_SECRET: 'e2e',

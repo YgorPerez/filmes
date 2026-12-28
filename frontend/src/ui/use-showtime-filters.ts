@@ -90,10 +90,14 @@ export function useSeats(owner: string) {
   }
 }
 
-export function useShowtimeFilters(owner: string) {
+export function useShowtimeFilters(owner: string, available?: string[]) {
   const seats = useSeats(owner)
   const { choices, choose } = useChoices(owner)
-  const [days, setDays] = useState(() => new Set<string>())
+  const [selected, setDays] = useState(() => new Set<string>())
+  const relevant = available?.filter((day) => selected.has(day))
+  const days = relevant
+    ? new Set(relevant.length ? relevant : available?.slice(0, 1))
+    : selected
   const [from, setFrom] = useState('')
   const [until, setUntil] = useState('')
   const invalid = Boolean(until && from > until)
@@ -109,12 +113,12 @@ export function useShowtimeFilters(owner: string) {
     choices,
     choose,
     days,
-    clearDays: () => setDays(new Set()),
+    clearDays: () => setDays(new Set(available)),
     toggleDay(day: string) {
       const next = new Set(days)
       if (next.has(day)) next.delete(day)
       else next.add(day)
-      setDays(next)
+      if (!available || next.size) setDays(next)
     },
     from,
     setFrom,
