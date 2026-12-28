@@ -197,11 +197,49 @@ As linhas da marca dizem quando a aba pedida leva a marca. A parte dela chega no
 
 **Voltar com o cache do navegador.** O Chrome guarda o Início apesar do `no-store`: 80 de 80 no computador, em cada versão. No celular ele também guarda quase sempre, menos quando o convite do app ainda não foi respondido: o convite pergunta pelo APK (`HEAD`, também com `no-store`), e isso impede o cache. O tempo no celular emulado não prova nada sobre um aparelho. O trace não mostra script do site depois da volta, só o estilo e o layout da página inteira refeitos duas ou três vezes a pedido do navegador, provavelmente pela emulação.
 
+## O que o Redmi mostrou no #4930
+
+Em 28/12/2026, no Redmi Note 11 Pro com Chrome 159.0.8154.112, **o cartão voltou ao lugar em até 95 ms nas 16 voltas**. O Chrome restaurou o Início do cache em todas. Abrir o título e esperar os filtros de Parecidos continuou acima de 100 ms em todas as tentativas.
+
+O pedido 31 do devq usou o build de produção de `fdc4cd036`, a mesma fixture, gzip, uma aba nova e o convite de instalação já recusado. O keeper ligou o Chrome ao servidor local por USB. Só o servidor da fixture respondia. Imagens externas e service worker ficaram bloqueados. A tela adormeceu antes da primeira amostra e o keeper a reacendeu. A tentativa 28 parou antes da primeira medida e não entra na conta.
+
+A cada rodada, um filme e uma série. O toque de 50 ms no cartão abre a página. Depois da hidratação, outro toque abre Parecidos. Com o botão Filtros e os 24 itens no lugar, `history.back()` volta ao mesmo cartão, a até 1 px da posição original. A sequência foi A-B-B-A duas vezes, sem reduzir a CPU. A é a conexão local e B limita a mesma conexão a 150 ms e 1,6 Mbps. A comparação isola o efeito da rede no mesmo código. O PC serviu outros testes durante a medição.
+
+| Perfil e comando                      |   n | Primeiro (ms) | p50 / p95 (ms) | Máximo (ms) | Até 100 ms | Estado  |
+| ------------------------------------- | --: | ------------: | -------------: | ----------: | ---------: | ------- |
+| Redmi A, abrir                        |   8 |           529 |      320 / 529 |         529 |          0 | aberta  |
+| Redmi B, abrir                        |   8 |           418 |      418 / 440 |         440 |          0 | aberta  |
+| Redmi A, voltar                       |   8 |            94 |        79 / 95 |          95 |          8 | parcial |
+| Redmi B, voltar                       |   8 |            90 |        87 / 95 |          95 |          8 | parcial |
+| Redmi A, filtros de Parecidos         |   8 |           644 |      604 / 644 |         644 |          0 | aberta  |
+| Redmi B, filtros de Parecidos         |   8 |           730 |      730 / 749 |         749 |          0 | aberta  |
+| Computador, mouse, abrir              |   4 |           272 |      176 / 272 |         272 |          0 | aberta  |
+| Computador, teclado, abrir            |   4 |           179 |      122 / 179 |         179 |          0 | aberta  |
+| Computador, mouse, voltar             |   4 |            43 |        35 / 44 |          44 |          4 | parcial |
+| Computador, teclado, voltar           |   4 |            53 |        38 / 53 |          53 |          4 | parcial |
+| Celular emulado, abrir                |   4 |           621 |      502 / 621 |         621 |          0 | aberta  |
+| Celular emulado, voltar               |   4 |           196 |      208 / 409 |         409 |          0 | aberta  |
+| Celular emulado, filtros de Parecidos |   2 |          1612 |     851 / 1612 |        1612 |          0 | aberta  |
+
+Todos os comandos terminaram no lugar certo. Com tão poucas amostras o p95 é o máximo. No computador e na emulação, uma execução do roteiro acima por entrada com os pôsteres da fixture e o cache de voltar ligado. As voltas cumpriram o tempo nesta amostra do computador e do Redmi. Ficam parciais pelo tamanho da amostra, pela falta das imagens no Redmi e pelos resultados anteriores no computador. O custo médio e o do pior 1% dos quadros, a cadência exibida e a pior pausa física seguem em aberto em todas as linhas.
+
+**Entre a marca da aba e o painel.** Nos 16 toques em Parecidos, houve leituras em que a aba já estava marcada e o medidor ainda não detectava o painel correspondente na janela. Foram 4 a 6 dessas leituras (`stale`) por comando no perfil A e 5 a 6 no B. A marca se manteve e os 16 comandos terminaram com os filtros e os 24 itens no lugar. O contador registra o desencontro no DOM, inclusive quando nenhum painel é detectado. Ele não diz se a pessoa viu o painel anterior nem por quanto tempo. Os 604 e 730 ms da tabela medem do toque até o conteúdo completo.
+
+### Onde o tempo passou
+
+No Redmi B, a mediana do início da navegação foi **108 ms** desde o toque. O primeiro byte chegou aos **290 ms**, o último aos **358 ms** e o nome correto apareceu no medidor aos **418 ms**. A primeira pintura com conteúdo registrada pelo Chrome veio aos **501 ms**. O medidor lê o DOM entre quadros e pode ver o título antes da pintura. Não dá para afirmar que a tela já o exibia aos 418 ms.
+
+A espera entre começar a navegação e receber o primeiro byte passou de 78 para 181 ms e a transferência do HTML de 14 para 68 ms (medianas de cada intervalo). Os dois recursos que bloqueavam a pintura vieram do cache. A rede mais lenta atrasou a abertura nos dois blocos, de 320 para 418 ms e de 315 para 414 ms. Mesmo na conexão local a primeira pintura demorou 404 ms. Só reduzir o HTML, de 13 a 14 kB comprimido, deixaria em aberto a espera até começar a navegação e a pintura depois da resposta.
+
+**Tentativa descartada.** No Chrome headless com toque, janela de 390 × 844, CPU normal e rede B, antecipei o import do módulo dos filtros depois da hidratação do título. Em A-B-B-A, com filme e série por rodada, as medianas por rodada foram 595, 601, 593 e 598 ms. O pior tempo com a antecipação foi 892 ms, contra 846 ms sem ela. Sem ganho repetido, o site ficou como estava.
+
+O relatório agora dá os tempos cumulativos da navegação a partir do comando e o tamanho do HTML. Cada mediana traz entre parênteses o número de valores disponíveis para aquela medida. Sem valores, a célula mostra `— (0)`. Na volta, o maior intervalo entre amostras começa na chamada ao histórico. Antes, o medidor contava os segundos passados lendo o título como uma pausa do Início restaurado.
+
 ## O que falta
 
 - Todas as linhas abertas e parciais acima, em [#4754](https://github.com/YgorPerez/filmes/issues/4754). O Voltar entre as abas do site está em [#4693](https://github.com/YgorPerez/filmes/issues/4693).
-- O tempo de abrir um título, e o de voltar num celular físico.
-- Aparelho físico, GPU e cadência exibida. Nada aqui os mede.
+- Repetir no celular físico com os pôsteres e medir a apresentação dos quadros.
+- Custo da GPU e cadência exibida.
 - A ficha de um título sobre a busca, medida no [#4434](2026-12-27-web-search.md).
 
 ## Como repetir

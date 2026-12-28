@@ -1,6 +1,7 @@
 import { Profiler, useState } from 'react'
 import { Text, View } from 'react-native'
 import { Choice, label, primaryLabel } from './access'
+import { MoreTitles } from './held-grid'
 import { PosterGrid } from './titles-grid'
 import {
   BackLink,
@@ -82,7 +83,8 @@ export const TVReading = {
 const drawings: string[] = []
 
 /** The lines under the fold come right after the page, in order, and what
- * stands under the last line comes with it (#4875). */
+ * stands under the last line comes with it (#4875). `FinderHost.kt` finds both
+ * by their names, the button out of the grid (#4878). */
 export const GridInPieces = {
   ...phone,
   render: () => {
@@ -103,7 +105,7 @@ export const GridInPieces = {
                   {`${at};`}
                 </Text>
               ))}
-              after={<Text className={label}>fim</Text>}
+              after={<MoreTitles onPress={press} />}
             />
           </View>
         </Profiler>
@@ -114,13 +116,18 @@ export const GridInPieces = {
     const all = Array.from({ length: 60 }, (_, at) => `${at};`).join('')
     const shown = () => document.querySelector('#grid')?.textContent
     const late = Date.now() + 5000
-    while (shown() !== all + 'fim') {
+    while (shown() !== all + 'Mais resultados') {
       if (Date.now() > late) throw new Error(`Not all came: ${shown()}`)
       await new Promise((resolve) => setTimeout(resolve, 20))
     }
     const first = drawings.find(Boolean) ?? ''
     if (!first.startsWith('0;1;2;') || first.length >= all.length)
       throw new Error(`Not in pieces: ${first}`)
-    if (first.includes('fim')) throw new Error('The end came before the lines')
+    if (first.includes('Mais'))
+      throw new Error('The button came before the lines')
+    const grid = document.querySelector('[data-testid="grid"]')
+    const more = document.querySelector('[data-testid="grid/more"]')
+    if (grid?.textContent !== all || !more || grid.contains(more))
+      throw new Error('The TV cannot tell the button from the grid')
   },
 }

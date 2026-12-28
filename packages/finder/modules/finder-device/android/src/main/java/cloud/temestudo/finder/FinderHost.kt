@@ -35,6 +35,9 @@ object FinderHost {
     /** The activity in front, which the phone's remote acts on (#3036). */
     @Volatile internal var shown: WeakReference<Activity>? = null
 
+    /** The TV's menu, which the phone's Início leaves (#4875). */
+    @Volatile internal var rail: WeakReference<RailFocus>? = null
+
     internal fun reactContext(context: Context): ReactContext? =
         (context.applicationContext as? ReactApplication)?.reactHost?.currentReactContext
 }
@@ -103,6 +106,7 @@ internal class FinderActivity : ReactActivityLifecycleListener {
         }
         FocusOutline(activity).follow(root)
         val rail = RailFocus(root, { FinderHost.reactContext(activity)?.emitDeviceEvent("FinderArrow", null) })
+        FinderHost.rail = WeakReference(rail)
         // The rails see a key before the activity, as MainActivity.dispatchKeyEvent did.
         val window = activity.window
         val callback = window.callback
@@ -144,6 +148,15 @@ internal class RailFocus(
     // The poster of Buscar she left for the keys. Its key says its place too: another search has none there (#3969).
     private var resultKey = FIRST_RESULT
     private var last: View? = null
+    // The menu's item an arrow took her to, or OK is down on. What she asked for before may open only now, and it does
+    // not take the remote from there: OK landed on its first card and played it (#4875).
+    private var walked: View? = null
+    /** Up or Down went down, and the focus has not moved yet. */
+    private var walking = false
+    /** What OK went down on, until it comes up. */
+    private var pressing: View? = null
+    /** Where the card was, from side to side, that she left for the button under its grid (#4878). */
+    private var column: IntRange? = null
     private val slide = RowSlide(root)
 
     init {
@@ -151,6 +164,7 @@ internal class RailFocus(
         // A page that comes with its focus already in it takes it from the menu with no event: the next frame
         // tells, or the menu stayed open over the page (#3327).
         root.viewTreeObserver.addOnPreDrawListener {
+            keepInMenu()
             val current = root.findFocus()
             if (current != null && current !== last) moved(last, current)
             true
@@ -170,7 +184,34 @@ internal class RailFocus(
             .map { it.getFlingAnimator() }.filter { it.isRunning }.forEach { it.end() }
     }
 
+    /** The page that opens may have the remote: she asked for it, or goes into it. */
+    fun letGo() {
+        walked = null
+    }
+
+    /** Whether `current` took the remote from the item she walked to. */
+    private fun taken(current: View?) = walked?.let { it.isAttachedToWindow && it.isShown } == true &&
+        current != null && generateSequence(current) { it.parent as? View }.none { it.tag == "menu" || it.inMenu() }
+
+    /** Gives the remote back to the item she walked to, before a frame or a key finds it on the page. Right goes
+     * to where the page wanted it. */
+    private fun keepInMenu() {
+        val item = walked ?: return
+        val current = root.findFocus()
+        if (!taken(current)) return
+        if (current?.isClickable == true) left = WeakReference(current)
+        if (!item.requestFocus()) return letGo()
+        // Losing the focus ended her press, which goes on.
+        if (pressing === item) item.isPressed = true
+    }
+
     private fun moved(previous: View?, current: View?) {
+        if (taken(current)) return
+        if (current?.inMenu() != true) walked = null
+        else if (walking && previous?.inMenu() == true) walked = current
+        walking = false
+        if (current?.tag == MORE && previous != null && previous.gridAround() != null)
+            column = previous.inRoot().let { it.left until it.right }
         // Android scrolls to a new focus before it tells of it.
         if (held) settle(current)
         slide.stepTo(current, held, repeats)
@@ -184,7 +225,22 @@ internal class RailFocus(
     }
 
     fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (event.action != KeyEvent.ACTION_DOWN) return false
+        keepInMenu()
+        val ok = event.keyCode in OK
+        if (event.action != KeyEvent.ACTION_DOWN) {
+            if (ok) {
+                pressing = null
+                letGo()
+            }
+            return false
+        }
+        if (ok && event.repeatCount == 0) {
+            pressing = root.findFocus()
+            // Nor does a page come between the two halves of a press: its item stayed lit.
+            if (pressing?.inMenu() == true) walked = pressing
+        }
+        walking = event.keyCode == KeyEvent.KEYCODE_DPAD_UP || event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN
+        if (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT || event.keyCode == KeyEvent.KEYCODE_BACK) letGo()
         if (event.keyCode in ARROWS) {
             repeats = event.repeatCount > 0
             held = repeats || event.eventTime - arrowAt < REST_MS
@@ -194,6 +250,7 @@ internal class RailFocus(
             if (event.repeatCount == 0) pressed()
         }
         if (pastTheCards(event.keyCode)) return true
+        if (event.keyCode == KeyEvent.KEYCODE_DPAD_UP && (backToTheColumn() || repeats && atTheGridsTop())) return true
         val focused = root.findFocus()?.tag as? String ?: return false
         if (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && focused.startsWith("keyboard/edge/")) {
             keyboardKey = focused
@@ -233,6 +290,36 @@ internal class RailFocus(
         return generateSequence(card.focusSearch(direction)) { it.parent as? View }.any { it.tag == "menu" || it.inMenu() }
     }
 
+    private fun View.inRoot() = Rect().also {
+        getDrawingRect(it)
+        (root as? ViewGroup)?.offsetDescendantRectToMyCoords(this, it)
+    }
+
+    private fun View.gridAround() =
+        generateSequence(parent) { it.parent }.filterIsInstance<ViewGroup>().firstOrNull { it.tag == GRID }
+
+    /** Up from the button under a grid, in the column she came down by: Android takes the card nearest to the middle
+     * of the button. */
+    private fun backToTheColumn(): Boolean {
+        val more = root.findFocus()?.takeIf { it.tag == MORE } ?: return false
+        val from = column ?: return false
+        // The page she left may still dissolve over this one, with a grid of its own.
+        val grid = generateSequence(more.parent) { it.parent }.filterIsInstance<ViewGroup>()
+            .firstNotNullOfOrNull { it.findViewWithTag<View>(GRID) as? ViewGroup } ?: return false
+        val under = more.inRoot().apply { left = from.first; right = from.last + 1 }
+        val at = Rect().also { (root as? ViewGroup)?.offsetDescendantRectToMyCoords(grid, it) }
+        under.offset(-at.left, -at.top)
+        return FocusFinder.getInstance().findNextFocusFromRect(grid, under, View.FOCUS_UP)
+            ?.requestFocus(View.FOCUS_UP) == true
+    }
+
+    /** Up held stops on a grid's first line. A new press goes on to what is over it (#4878). */
+    private fun atTheGridsTop(): Boolean {
+        val card = root.findFocus() ?: return false
+        val grid = card.gridAround() ?: return false
+        return FocusFinder.getInstance().findNextFocus(grid, card, View.FOCUS_UP) == null
+    }
+
     /** To what is nearest to the closed menu: Android looks from the open one's edge, past what it covers (#3552). */
     private fun intoThePage(): Boolean {
         val group = root as? ViewGroup ?: return false
@@ -253,6 +340,10 @@ internal class RailFocus(
         const val REST_MS = 250
         /** The first poster of Buscar (`TvSearch` in tv-search.tsx). */
         const val FIRST_RESULT = "search/first"
+        /** The posters of a page, and the button under them (`held-grid.tsx`). */
+        const val GRID = "grid"
+        const val MORE = "grid/more"
+        val OK = setOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER)
         val ARROWS = setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT)
     }
 }

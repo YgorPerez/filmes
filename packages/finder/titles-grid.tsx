@@ -1,9 +1,8 @@
 // The posters of Explorar and of a page of titles: a studio's (#3818) or a person's (#4518), which reads on as she
 // scrolls.
 import type { ReactElement, ReactNode } from 'react'
-import { Text, View } from 'react-native'
-import { Choice, label } from './access'
-import { HeldGrid } from './held-grid'
+import { View } from 'react-native'
+import { HeldGrid, MoreTitles } from './held-grid'
 import { firstPosters, usePieces } from './in-pieces'
 import type { Film } from './screens'
 import { Busy, Failed } from './social-parts'
@@ -86,9 +85,7 @@ function End({ more, reading, stopped }: Read) {
       {stopped && (
         <>
           <Failed>Não deu para trazer mais.</Failed>
-          <Choice onPress={more}>
-            <Text className={label}>Mais resultados</Text>
-          </Choice>
+          <MoreTitles onPress={more} />
         </>
       )}
     </>

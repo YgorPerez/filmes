@@ -24,7 +24,7 @@ import {
 import { EXPLORE_WORDS } from './explore-words'
 import { viewerFilters } from './filter-fields'
 import { GridRating } from './grid-rating'
-import { HeldGrid } from './held-grid'
+import { HeldGrid, MoreTitles } from './held-grid'
 import { SORT_FACET } from './filter-facets'
 import { restoreCard, cardLabel, withProgress } from './home'
 import { NotOpened } from './not-opened'
@@ -345,13 +345,11 @@ function Explore({
     ? sectionsOf(films, search.results?.sections)
     : []
   const more = search.results?.next && (
-    <Choice
+    <MoreTitles
       onPress={() =>
         explore({ ...search.filters, cursor: search.results?.next ?? '' })
       }
-    >
-      <Text className={label}>Mais resultados</Text>
-    </Choice>
+    />
   )
   // Explorar's two rows (#2716, spec #2709 D5): the search with Filtros
   // and Ordenar (#2942), then the chip row, which Dar notas opens (#2970).
