@@ -21,7 +21,12 @@ import {
 } from './personal-stats.ts'
 import { statsReads } from './stats-reads.ts'
 import type { TitleWriteupsPage } from './title-page.ts'
-import { toWatchView, type ToWatchFields } from './to-watch.ts'
+import {
+  type EpisodeChoice,
+  type EpisodeTracking,
+  toWatchView,
+  type ToWatchFields,
+} from './to-watch.ts'
 import { plural } from './words.ts'
 import { shownSessions } from './home-sessions.ts'
 import type { SessionRow } from './session-list.ts'
@@ -251,6 +256,35 @@ export function personalClient(
         ) {
           const { id } = await store()
           return queue.submit({ ...change, id, person }, send)
+        },
+      }
+    },
+    tracking(this: void, person: string): EpisodeTracking {
+      return {
+        async read(id) {
+          return shaped<{ person: string; choices: EpisodeChoice[] }>(
+            await read('progresso', { id, mostrar: 'episodios' }),
+            'episodes',
+            (v) => v.person === person && Array.isArray(v.choices),
+          ).choices
+        },
+        async save(show, episode, through, requestId) {
+          shaped<{ ok: boolean }>(
+            await request('conta', {
+              op: 'agir',
+              path: 'marcar',
+              body: {
+                person,
+                show,
+                episode,
+                through,
+                requestId,
+                tracking: true,
+              },
+            }),
+            'mark',
+            (v) => v.ok === true,
+          )
         },
       }
     },

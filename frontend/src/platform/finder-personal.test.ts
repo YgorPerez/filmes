@@ -2536,3 +2536,25 @@ test('only an admin can hide another profile’s episode comment from the phone'
     comments: [{ id, hidden: { reason: 'Spam' } }],
   })
 })
+
+test('Para ver loads the episodes of one show and tracks one or through the end for its viewer', async () => {
+  const { ask, bearer } = await signedIn(useFixture())
+  const phone = openPhone(ask, bearer)
+  const show = 'tt9050701'
+  const track = phone.tracking('bruno')
+  expect(await track.read(show)).toContainEqual({
+    episode: 'tt9050715',
+    code: 'T3E1',
+    title: 'Despedida',
+  })
+  await track.save(show, 'tt9050712', false, 'one')
+  expect(await phone.showProgress(show)).toMatchObject({
+    watched: ['tt9050712'],
+    next: 'T2E1',
+  })
+  await track.save(show, 'tt9050715', true, 'through')
+  expect(await phone.showProgress(show)).toMatchObject({ next: null })
+  expect(
+    (await phone.toWatch({ situacao: 'comecados' })).films.map((f) => f.id),
+  ).not.toContain(show)
+})

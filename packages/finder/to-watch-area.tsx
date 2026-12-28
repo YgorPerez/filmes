@@ -29,7 +29,13 @@ import type { PosterSize } from './poster-size'
 import { Failed, useVisit } from './social-parts'
 import { theme } from './theme'
 import { cardLabel } from './title-card'
-import type { ToWatchCard, ToWatchFields } from './to-watch'
+import { TRACKING, useEpisodeTracking } from './use-episode-tracking'
+import type {
+  EpisodeTracking,
+  EpisodeChoice,
+  ToWatchCard,
+  ToWatchFields,
+} from './to-watch'
 import {
   OPENING,
   shownToWatch,
@@ -66,6 +72,8 @@ type Sheet = {
 }
 
 type Actions = {
+  tracking?: EpisodeTracking
+  saved?: (show: string) => Promise<void>
   /** Resumes a title she stopped here, and opens the page of any other. */
   press: (film: ToWatchCard) => void
   /** What a card's sheet does; none on a phone in no Casa, where nothing
@@ -145,10 +153,11 @@ const Card = memo(function Card({
       <TitleCard film={film} caption={caption} lettering />
     </Choice>
   )
-  const { sheet } = actions
+  const { sheet, tracking } = actions
   const removal = useRemoval(() => sheet?.remove(film))
-  if (!sheet) return card()
-  const resumes = sheet.resumes(film)
+  const next = film.started && film.kind === 'show' && film.episode
+  if (!sheet && !(next && tracking)) return card()
+  const resumes = !!sheet?.resumes(film)
   return (
     <CardMenu
       film={offered(film, resumes)}
@@ -156,8 +165,25 @@ const Card = memo(function Card({
       marks={marks}
       tv={tv}
       dots={caption}
-      select={() => sheet.open(film)}
-      resume={() => sheet.play(film)}
+      select={() => (sheet?.open ?? actions.press)(film)}
+      resume={sheet && (() => sheet.play(film))}
+      episodes={
+        next && tracking
+          ? (close) => (
+              <EpisodeActions
+                show={film.id}
+                next={next}
+                tracking={tracking}
+                saved={() => {
+                  close()
+                  void Promise.resolve(actions.saved?.(film.id)).then(() =>
+                    list.renew(),
+                  )
+                }}
+              />
+            )
+          : undefined
+      }
       remove={resumes ? removal.toggle : undefined}
       removing={removal.asked}
       sheet={(open) => {
@@ -519,6 +545,81 @@ export function ToWatchArea({
             <Text>{TO_WATCH.pages.more}</Text>
           </Button>
         </View>
+      )}
+    </>
+  )
+}
+
+/** Keep the remote on a stable set of controls, even for shows with thousands of episodes. */
+function EpisodeActions({
+  show,
+  next,
+  tracking,
+  saved,
+}: {
+  show: string
+  next: EpisodeChoice
+  tracking: EpisodeTracking
+  saved: () => void
+}) {
+  const { choices, selected, select, busy, error, run, one } =
+    useEpisodeTracking(show, next, tracking, saved)
+  const index = choices?.findIndex((item) => item.episode === selected) ?? -1
+  const current = choices?.[index]
+  const previous = choices?.[index - 1]
+  const following = choices?.[index + 1]
+  return (
+    <>
+      <Button focusable disabled={!!busy} onPress={() => void run('one')}>
+        <Text>{one}</Text>
+      </Button>
+      <Button
+        focusable
+        disabled={!!busy}
+        accessibilityState={{ expanded: !!choices }}
+        onPress={() => void run('pick')}
+      >
+        <Text>{TRACKING.pick}</Text>
+      </Button>
+      {current && (
+        <>
+          <Text
+            accessibilityLiveRegion="polite"
+            className="text-body-m text-fg"
+          >
+            {TRACKING.last} · {current.code} · {current.title}
+          </Text>
+          <View className="flex-row gap-2">
+            <Button
+              className="flex-1"
+              focusable
+              disabled={!previous || !!busy}
+              onPress={() => previous && select(previous.episode)}
+            >
+              <Text>Anterior</Text>
+            </Button>
+            <Button
+              className="flex-1"
+              focusable
+              disabled={!following || !!busy}
+              onPress={() => following && select(following.episode)}
+            >
+              <Text>Próximo</Text>
+            </Button>
+          </View>
+          <Button
+            focusable
+            disabled={!!busy}
+            onPress={() => void run('through')}
+          >
+            <Text>{TRACKING.through}</Text>
+          </Button>
+        </>
+      )}
+      {(busy || error) && (
+        <Text accessibilityLiveRegion="polite" className="text-body-m text-fg">
+          {busy ?? error}
+        </Text>
       )}
     </>
   )
