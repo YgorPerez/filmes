@@ -401,6 +401,46 @@ class PickOverTheFilmTest {
         }
     }
 
+    @Test fun temporaryScreenOfEachCode() {
+        val seen = StringBuilder()
+        for (code in listOf(2001, 2002, PlaybackException.ERROR_CODE_DECODING_FAILED, null, -1)) {
+            val viewing = watching()
+            val before = viewing.player()
+            fun button() = viewing.buttons().any { it.isShown && it.contentDescription?.startsWith("Qualidade: ") == true }
+            fun look(at: String) {
+                val shown = viewing.buttons().filter { it.isShown }.map { it.contentDescription ?: it.text }.toList()
+                seen.append(" ## [$code $at] film=${viewing.player() === before} loading=${viewing.screen().allViews.filterIsInstance<PlayerLoading>().single().isShown}" +
+                    " qualidade=${button()} saysAnyway=${viewing.says("Qualidade")} buttons=$shown")
+            }
+            if (code != -1) viewing.quality("4K")
+            starved {
+                if (code != -1) viewing.finds(best)
+                if (code == null || code == -1) for (second in 1..30) {
+                    val was = button()
+                    idle(1_000)
+                    if (was != button()) seen.append(" ## [$code] qualidade=${button()} after ${second}s")
+                } else {
+                    PlayerEvents.listener.onPlayerError(PlaybackException("lost", null, code))
+                    idle()
+                }
+            }
+            if (code != -1) viewing.finds(playing)
+            look("line 394")
+            if (!button()) {
+                val screen = viewing.screen()
+                for (action in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP)) {
+                    val at = android.os.SystemClock.uptimeMillis()
+                    viewing.dispatchTouchEvent(android.view.MotionEvent.obtain(at, at, action, screen.width / 2f, screen.height / 2f, 0))
+                }
+                idle(500)
+                look("one touch")
+            }
+            if (button()) seen.append(" ## [$code] list=${viewing.known()}")
+            screens.close(viewing)
+        }
+        fail(seen.toString())
+    }
+
     @Test fun aQualityBeingPreparedStaysSoAfterAnotherOneIsPicked() {
         val viewing = watching()
         viewing.quality("1080p")
