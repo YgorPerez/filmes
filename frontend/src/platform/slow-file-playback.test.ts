@@ -1557,6 +1557,7 @@ const KEYS: DebridService[][] = [
   ['torbox', 'real-debrid'],
 ]
 let plays = 0
+type Asked = { play?: string; failedFiles: string[]; step?: boolean }
 /** `lists` begins with the second list: the first only orders the files. */
 async function unlisted(
   fixture: Fixture,
@@ -1574,22 +1575,22 @@ async function unlisted(
   })
   const turn = plays++
   let listed = 0
+  const adds: string[] = []
   return {
     ...made,
-    device: async ({
-      play,
-      ...body
-    }: {
-      play?: string
-      failedFiles: string[]
-    }) => {
+    device: async ({ play, ...body }: Asked) => {
       // No play of another test has the same name.
       const named = play && { play: play + String(turn) }
       const answer = await made.device({ ...body, ...named })
       listed += answer.asked.filter((name) => name === 'torrents').length
+      adds.push(...answer.asked.filter((name) => name.startsWith('add ')))
       return answer
     },
-    added: () => asked.filter((name) => name.startsWith('add ')),
+    /** In every request, and what was asked after the last one. */
+    added: () => {
+      const last = asked.filter((name) => name.startsWith('add '))
+      return adds.length > last.length ? adds : last
+    },
     /** The entries that nobody but this play put there. */
     left: () => [...rd.torrents.keys()].filter((id) => !id.startsWith('KEPT')),
     lists: () => listed - 1,
@@ -1878,6 +1879,119 @@ test.each(
     expect(await device(play)).toMatchObject({ url: viaTorBox('a') })
   },
 )
+
+/** One of her files after another is refused, and each needs the list again. */
+const refusedInTurn = {
+  a: { refused: true },
+  c: { refused: true, quality: '720p' },
+  d: { refused: true, quality: '480p' },
+  e: { quality: '360p' },
+}
+test('the 7.5 s of an account are of the whole play: a slow list that does come has no more, however many files are refused', async () => {
+  const files = { ...refusedInTurn, b: english }
+  const { added, lists, device } = await unlisted(
+    useFixture(),
+    files,
+    ({ slow }) => void slow.set('torrents', 3000),
+  )
+  let failedFiles: string[] = []
+  let waited = 0
+  let url: string | undefined
+  for (let n = 0; n < 8 && !url; n++) {
+    const answer = await device({
+      ...byItself,
+      step: true,
+      failedFiles,
+    })
+    waited += answer.ms
+    url = answer.url
+    failedFiles = leavesOut(failedFiles, answer)
+  }
+  // Two lists came, and the third had what was left.
+  expect({ waited, url }).toEqual({ waited: LIST, url: urlOf('b') })
+  expect(lists()).toBe(3)
+  expect(added()).toEqual(['add a', 'add c'])
+})
+
+test('an account that listed itself once in 6.9 s and then says nothing has only the rest, and it has none after a pause of the film', async () => {
+  const files = {
+    ...refusedInTurn,
+    b: english,
+    f: { ...english, quality: '720p' },
+  }
+  const { slow, silent, added, device } = await unlisted(
+    useFixture(),
+    files,
+    ({ slow }) => void slow.set('torrents', 6900),
+  )
+  const play = { ...byItself, step: true }
+  const first = await device(play)
+  expect(first).toMatchObject({ ms: 6900 })
+  slow.clear()
+  silent.add('torrents')
+  let failedFiles = leavesOut([], first)
+  const second = await device({ ...play, failedFiles })
+  expect(second).toMatchObject({ ms: LIST - 6900, url: urlOf('b') })
+  // English breaks, now and then much later: the account is asked for no list.
+  for (const minutes of [1, 10]) {
+    failedFiles = leavesOut(failedFiles, second)
+    vi.setSystemTime(Date.now() + minutes * 61_000)
+    forgetKeptLists()
+    silent.clear()
+    const next = await device({ ...play, failedFiles })
+    expect(next).toMatchObject({ ms: 0, url: urlOf('f') })
+  }
+  expect(added()).toEqual(['add a'])
+  expect(
+    await device({ ...play, play: 'play-two', failedFiles }),
+  ).toMatchObject({ ms: 0, url: urlOf('e') })
+})
+
+test.each(HOW)(
+  'the time of one account is taken from no other: TorBox downloads the next file of hers, before English: %s',
+  async (_, body) => {
+    const files = {
+      a: { refused: true },
+      b: english,
+      c: { quality: '720p', neverReady: true },
+    }
+    const { box, added, device } = await unlisted(
+      useFixture(),
+      files,
+      ({ slow }) => void slow.set('torrents', 6900),
+      ['real-debrid', 'torbox'],
+    )
+    box.hooks.clear()
+    const play = { ...byItself, ...body }
+    let answer = await device(play)
+    let waited = answer.ms
+    if (answer.advance && answer.advance.reason !== 'preparing') {
+      const failedFiles = leavesOut([], answer)
+      answer = await device({ ...play, failedFiles })
+      waited += answer.ms
+    }
+    expect(answer.advance?.fileId ?? answer.fileId).toBe(idOf('c'))
+    expect(waited).toBe(LIST)
+    expect(added()).toEqual(['add a'])
+    expect(box.fetched).toEqual(['c'])
+  },
+)
+
+test('a player with no steps that names no play has the limit in each request alone, and the file has a turn in the next one', async () => {
+  const files = { a: {}, b: english }
+  const { silent, lists, device } = await unlisted(
+    useFixture(),
+    files,
+    silently,
+  )
+  const { play: _, ...unnamed } = byItself
+  expect(await device(unnamed)).toMatchObject({ ms: LIST, url: urlOf('b') })
+  // Nobody can tell whether this is the same play: it waits again.
+  expect(await device(unnamed)).toMatchObject({ ms: LIST, url: urlOf('b') })
+  expect(lists()).toBe(2)
+  silent.clear()
+  expect(await device(unnamed)).toMatchObject({ ms: 0, url: urlOf('a') })
+})
 
 test('once no key is left that can bring it, the file is passed over for the play', async () => {
   const files = { a: { neverReady: true }, b: english }
