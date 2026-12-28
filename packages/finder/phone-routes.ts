@@ -63,7 +63,15 @@ const openCard = (kind: string, card: Find = CARD): PhoneStep[] => [
 ]
 
 const KEYCODE_A = 29
+/** Explorar keeps its kinds on the phone from one opening to the next: a
+ * route leaves none on, taking one from wanted to avoided to off. */
+const clearKind = (name: string): PhoneStep[] => [
+  { do: [BACK], pause: 2500 },
+  { do: [words(name)], pause: 2000 },
+  { do: [words(name)], pause: 2000 },
+]
 const DELETE: Act = { key: 67 }
+const ENTER: Act = { key: 66 }
 const letters = (text: string): Act[] =>
   text
     .split('')
@@ -71,7 +79,7 @@ const letters = (text: string): Act[] =>
 const typed = { response: 'top', ready: 'results' } as const
 const typeOne = (text: string): PhoneStep[] =>
   letters(text).map((each) => ({ kind: 'type', do: [each], ...typed }))
-const FIELD: Find = { words: 'Buscar' }
+const FIELD: Find = { words: 'Buscar no Catálogo' }
 
 const TABS = ['Explorar', 'Sessões', 'Amigos', 'Você', 'Início']
 const tab = (name: string, kind = 'tab'): PhoneStep => ({
@@ -184,8 +192,10 @@ export const PHONE_ROUTES: Record<string, Route> = {
         ...typed,
         window: 4000,
       },
+      // Enter closes the keyboard: open, it would take the title's first Back.
+      { do: [ENTER], pause: 1500 },
       ...times(3, () => openCard('open-result', { tall: 300, under: 300 })),
-      { do: [tap({ words: 'Buscar' })], pause: 1500 },
+      { do: [tap(FIELD)], pause: 1500 },
       { do: times(6, () => [DELETE]), pause: 400 },
       // Nothing has this name.
       {
@@ -232,6 +242,7 @@ export const PHONE_ROUTES: Record<string, Route> = {
           ...TITLE_TAB,
         },
       ]),
+      ...clearKind('Filmes'),
     ],
   },
   'title-series': {
@@ -249,6 +260,7 @@ export const PHONE_ROUTES: Record<string, Route> = {
           ...TITLE_TAB,
         })),
       ),
+      ...clearKind('Séries'),
     ],
   },
   lists: {
@@ -287,6 +299,8 @@ export const PHONE_ROUTES: Record<string, Route> = {
     steps: (app) => [
       ...toHome(app),
       toTab('Você'),
+      // Ajustes ends Você, two screens down.
+      scroll(-1100),
       scroll(-1100),
       { kind: 'open-settings', do: [words('Ajustes')], ...page },
       { kind: 'open-playback', do: [words('Reprodução')], ...page },
@@ -315,6 +329,8 @@ export const PHONE_ROUTES: Record<string, Route> = {
       ...toHome(app),
       ...times(5, (): PhoneStep[] => [
         { ...tab('Você', 'open-you'), window: 2500 } as PhoneStep,
+        // Ajustes ends Você, two screens down.
+        scroll(-1100),
         scroll(-1100),
         { kind: 'open-settings', do: [words('Ajustes')], ...page },
         { kind: 'open-account', do: [words('Conta')], ...page },
@@ -357,9 +373,11 @@ export const PHONE_ROUTES: Record<string, Route> = {
     steps: (app) => [
       ...toHome(app),
       toTab('Explorar'),
-      { do: [words('Filmes')], pause: 3500 },
+      { do: [tap(FIELD)], pause: 1500 },
+      { do: letters('matrix'), pause: 3000 },
+      { do: [ENTER], pause: 1500 },
       { do: [tap(CARD)], pause: 3500 },
-      { do: [words('Assistir')], pause: 25_000 },
+      { do: [words('Assistir neste celular')], pause: 25_000 },
       {
         kind: 'show',
         do: [tap(PICTURE)],
