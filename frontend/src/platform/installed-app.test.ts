@@ -173,12 +173,11 @@ async function markedShow(fixture: Fixture) {
 
 test('an episode starts, names the next one and offers IntroDB’s skips', async () => {
   const { play } = await markedShow(withRecordings(useFixture()))
-  const source = await play(2)
-  expect(preparedSource(source)).toMatchObject({
-    url: 'https://media.example/estacao-2.mp4',
-    next: { code: 'T2E1' },
+  expect(preparedSource(await play(1))).toMatchObject({
+    url: 'https://media.example/estacao-1.mp4',
+    next: { code: 'T1E2' },
   })
-  const markers = skipMarkers(source.markers)
+  const markers = skipMarkers((await play(2)).markers)
   expect(markers.skipAt(4)).toBe('Pular resumo')
   expect(markers.skipAt(15)).toBe('Pular abertura')
   expect(markers.inCredits(55)).toBe(true)
